@@ -41,13 +41,13 @@ void MixerButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
     paintBody(g, isHovered, isPressed);
     if (!hasKeyboardFocus(false)) { // The ring around the focused control is more important.
         constexpr float edge = 2.0f;
-        g.setColour(look::colour::ribbitGreen);
+        g.setColour(look::colour::mixerGreen);
         g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(edge / 2), look::size::corner, edge);
     }
     paintFaders(g);
 
     constexpr int wordHeight = 28;
-    g.setColour(getToggleState() ? look::colour::textOnActive : look::colour::textOnDark);
+    g.setColour(getToggleState() ? look::colour::textOnActive : look::colour::mixerWord);
     g.setFont(look::font::readout());
     g.drawText(getButtonText(), getLocalBounds().removeFromBottom(wordHeight).withTrimmedBottom(4),
                juce::Justification::centred, false);
@@ -59,8 +59,8 @@ void MixerButton::paintFaders(juce::Graphics& g) const
         juce::Colour colour;
         float knob; // The middle of it, from the top of the button.
     };
-    const std::array faders{Fader{look::colour::ribbitGreen, 28.0f}, Fader{look::colour::mixerPink, 43.0f},
-                            Fader{look::colour::ribbitGreen, 21.0f}, Fader{look::colour::mixerWhite, 35.0f}};
+    const std::array faders{Fader{look::colour::mixerGreen, 28.0f}, Fader{look::colour::mixerPink, 43.0f},
+                            Fader{look::colour::mixerGreen, 21.0f}, Fader{look::colour::mixerWhite, 35.0f}};
     constexpr float top = 13.0f, bottom = 61.0f, between = 17.0f, line = 3.0f, knobWidth = 13.0f, knobHeight = 8.5f;
 
     const bool isOn = getToggleState();

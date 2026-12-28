@@ -1,4 +1,5 @@
 #include "FaderMouse.h"
+#include "mixer/VolumeFader.h"
 
 #include <doctest/doctest.h>
 

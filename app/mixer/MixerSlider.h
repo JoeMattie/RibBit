@@ -1,0 +1,42 @@
+#pragma once
+
+#include "../controls/EscapableSlider.h"
+
+namespace iconsequence::mixer {
+
+// Any slider of the mixer. Its amounts are whole numbers. A subclass sets their range.
+class MixerSlider : public EscapableSlider {
+public:
+    // How much one notch of the mouse wheel changes.
+    MixerSlider(SliderStyle, int amountPerNotch);
+
+    int amount() const { return juce::roundToInt(getValue()); }
+
+    // Shows an amount without calling onValueChange. Another amount than before ends a drag: undo, or a song that
+    // opens, would otherwise be written over by the hand that still holds the slider.
+    void showAmount(int);
+
+    // Called before a hand or a key changes anything, for a last call of showAmount().
+    std::function<void()> beforeMove = [] {};
+
+    // A double-click has set the amount that it has already, so onValueChange did not come.
+    std::function<void()> onSetAgain = [] {};
+
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
+    void mouseDoubleClick(const juce::MouseEvent&) override;
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    bool keyPressed(const juce::KeyPress&) override;
+
+protected:
+    static constexpr float tapSlip = 5.0f; // How far the mouse or a finger may slip during a tap.
+
+private:
+    const int perNotch;
+    double notYetScrolled = 0; // The part of the wheel's turn that did not add up to a whole number.
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerSlider)
+};
+
+} // namespace iconsequence::mixer

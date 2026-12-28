@@ -89,6 +89,7 @@ public:
             closeDrawer(); // Its button goes with the panel.
         giveFocusBack(panel.get(), focusedBeforePanel);
         panel.reset();
+        context.workspace.setGridCovered(false);
         controls.placeMessage();
         const bool wasWindow = std::exchange(isWindowOpen, false);
         if (wasWindow)
@@ -205,14 +206,15 @@ private:
             focusedBeforePanel = getCurrentlyFocusedComponent();
         panel = std::make_unique<LargePanel>(title, std::move(content));
         panel->onClose = [this] { closePanel(); };
-        // Clone, and Shift with the arrow keys, are in reach beside the mixer.
+        // Shift with an arrow key works beside a panel that leaves the grid free, and a screen reader can press Clone.
         panel->onEscape = [&workspace = context.workspace] {
             const bool wasBusy = workspace.isHalfDone() || workspace.isCarrying();
             workspace.cancelHalfDone();
             workspace.putCarriedBack();
             return wasBusy;
         };
-        panel->place(titlePart, contentPart);
+        panel->place(titlePart, contentPart, layout::areaBounds().grid);
+        context.workspace.setGridCovered(panel->coversGrid());
         addAndMakeVisible(*panel);
         controls.placeMessage();
         guardKeys();

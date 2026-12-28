@@ -214,13 +214,13 @@ void ControlsArea::changeSpeed(const Command& command, HeldSlider slider)
 
 void ControlsArea::connectRecord()
 {
-    record.setLampColour(look::colour::ribbitRed);
+    record.setLampColour(&look::Skin::ribbitRed);
     connect(record, [this] { workspace.setRecordOn(!workspace.isRecordOn()); });
 }
 
 void ControlsArea::connectBack()
 {
-    automation.setLitColours(look::colour::automation, look::colour::textOnAutomation);
+    automation.setLitColours(&look::Skin::automation, &look::Skin::textOnAutomation);
     connectEdit(automation, [this] {
         const bool showsNotes = workspace.side() == PatternSide::notes;
         workspace.showSide(showsNotes ? PatternSide::automation : PatternSide::notes);
@@ -268,7 +268,7 @@ void ControlsArea::refresh()
     record.setOn(workspace.isRecordOn());
     refreshDragAction();
 
-    const bool canEdit = !workspace.isHalfDone();
+    const bool canEdit = workspace.canEditNotes();
     const bool canSelect = canEdit && !workspace.cursorFollows();
     const bool showsNotes = workspace.side() == PatternSide::notes;
     const auto isGliding = canSelect ? workspace.glideAtCursor() : std::nullopt;

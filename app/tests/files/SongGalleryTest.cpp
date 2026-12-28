@@ -72,7 +72,7 @@ juce::Image withAllIcons(SongGallery& gallery)
 bool hasPictureOf(const Song& song, const juce::Image& image, juce::Rectangle<int> entry)
 {
     const auto layout = songs::songPictureLayout(static_cast<int>(song.order.size()), pictureSize, 1);
-    const auto expected = songs::songPicture(song, layout, songs::digitShapes());
+    const auto expected = songs::songPicture(song, layout, songs::digitShapes(), *look::palette());
     const auto corner = entry.getPosition() + juce::Point{6, 6};
     for (int y = 0; y < pictureSize; ++y)
         for (int x = 0; x < pictureSize; ++x)

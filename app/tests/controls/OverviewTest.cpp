@@ -115,6 +115,8 @@ struct OverviewBefore final : juce::Component {
     {
         auto keys = getLocalBounds().toFloat();
         const auto names = keys.removeFromTop(15);
+        g.setColour(look::colour::panel); // It was behind the overview. Now the overview paints it, too.
+        g.fillRect(keys);
         for (const bool blackKeys : {false, true})
             for (int value = Pitch::lowest; value <= Pitch::highest; ++value) {
                 const Pitch pitch(value);

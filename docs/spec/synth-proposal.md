@@ -536,7 +536,7 @@ A song must sound the same on another copy of the app, so it never points to a p
 - **A number newer than the app knows** plays by the newest rules the app has, and is kept when saving.
 - **A new control or choice** does not need a new number, because its default leaves old sounds unchanged.
 
-The file itself, and what the app says when something does not fit, are described in [Sound settings](saving-and-export.md#sound-settings). This is a complete sound in that form. None of its 29 values is the default, so it is a good test for saving. Width is not among them, because the wave is at 50%:
+The file itself, and what the app says when something does not fit, are described in [Sound controls](saving-and-export.md#sound-controls). This is a complete sound in that form. None of its 29 values is the default, so it is a good test for saving. Width is not among them, because the wave is at 50%:
 
 ```json
 {

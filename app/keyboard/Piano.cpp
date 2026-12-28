@@ -125,7 +125,7 @@ KeyState Piano::stateOf(Key key) const
 
 void Piano::paint(juce::Graphics& g)
 {
-    g.fillAll(look::colour::page);
+    g.fillAll(look::colour::behindKeys);
     layout->paint(g, first, getLocalBounds().toFloat(), [this](Key key) { return stateOf(key); });
 }
 
