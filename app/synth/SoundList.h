@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../controls/DeliberatePress.h"
+#include "../controls/DragOnto.h"
 #include "NotePreview.h"
 #include "OpenInstrument.h"
 
@@ -15,13 +16,18 @@ namespace iconsequence {
 //
 // A tap puts the sound into the open instrument, and plays it for a moment. While the song plays notes of that
 // instrument, those let the new sound be heard, and only another tap plays it. The list stays open to try another.
+//
+// The mouse drags an own sound onto another own folder. Rename and Delete are for what was pressed last: an own folder,
+// or the sound that is in use.
 class SoundList final : public juce::Component, private juce::Timer {
 public:
     SoundList(OpenInstrument&, NotePreview&);
 
     std::function<void()> onDone;
     std::function<void()> onRename;
+    std::function<void(const std::string& folder)> onRenameFolder;
     std::function<void()> onNewFolder;
+    std::function<void(OwnPresetNumber, const std::string& folder)> onMove;
 
     // For a sound that is being saved: somebody wants it in this folder.
     std::function<void(const SoundFolder&)> onSaveInto;
@@ -31,9 +37,12 @@ public:
     void refresh(const std::optional<SoundFolder>& folderToSaveIn = {});
     // As a press on this folder does.
     void choose(SoundFolder);
+    // In place of the heading, for a few seconds. Many words take the place of New folder too.
+    void say(const juce::String&);
 
     void paint(juce::Graphics&) override;
     void resized() override;
+    void mouseUp(const juce::MouseEvent&) override;
 
 private:
     class Shelf;
@@ -45,22 +54,33 @@ private:
     using WhichSound = std::pair<SoundId, std::string>;
     static WhichSound whichIs(const PresetList::Entry&);
 
-    // One that somebody can rename and delete.
-    struct OwnSound {
-        SoundId id;
-        juce::String name; // With its folder.
+    using SoundDrag = DragOnto<OwnPresetNumber, std::string>; // The folder is an own one.
 
-        bool operator==(const OwnSound&) const = default;
+    // What Rename and Delete are for: a sound of the person's own or of the song, or an own folder.
+    struct Owned {
+        std::optional<SoundId> sound; // Nothing for a folder.
+        std::string folder = {};      // Nothing for a sound.
+        juce::String shownName;       // That of a sound says its folder too.
+        size_t soundsInside = 0;
+
+        bool isFolder() const { return !sound; }
+        bool operator==(const Owned&) const = default;
+        juce::String words() const;
+        juce::String question() const { return "Really delete " + words() + "?"; }
     };
 
     void showFolders();
     void showInstruments();
     void showSounds(const std::optional<WhichSound>& inUse);
-    std::optional<OwnSound> ownSoundInUse() const;
-    void deleteOwn();
-    // Asks about this one sound only. Choosing another one, or waiting, takes the question back.
-    void askBeforeDeleting(std::optional<OwnSound>);
-    void timerCallback() override { askBeforeDeleting(std::nullopt); }
+    juce::String longWords() const;
+    void showHeading();
+    void showTarget();
+    std::optional<Owned> inHand() const;
+    void showWhatIsInHand(const std::optional<Owned>&);
+    void deleteOwned(const Owned&);
+    // Asks about this one only. Choosing another one, or waiting, takes the question back.
+    void askBeforeDeleting(std::optional<Owned>);
+    void timerCallback() override;
 
     OpenInstrument& instrument;
     NotePreview& preview;
@@ -70,13 +90,16 @@ private:
     juce::TextButton rename{"Rename"};
     juce::TextButton remove;
     DeliberatePress deleting{remove};
-    std::optional<OwnSound> soundToDelete; // While the question is open.
+    std::optional<Owned> toDelete; // While the question is open.
+    juce::String said;
     juce::Rectangle<int> questionArea;
     SoundFolder chosen;
+    bool wasFolderPressed = false; // After the last sound.
     bool isSaving = false;
     std::optional<SoundFolder> shown; // The one whose sounds are on the buttons.
     std::optional<WhichSound> lastInUse;
     std::unique_ptr<Shelf> folders, sounds, instruments;
+    SoundDrag drag;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SoundList)
 };
