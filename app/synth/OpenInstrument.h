@@ -215,10 +215,11 @@ public:
     double msPerStep() const; // At the tempo of the song.
     void setDrum(bool);
 
-    // Presets. An instrument belongs to the one it came from, whatever that is called by now. A song does not say
-    // which that is. Then it is the preset with its name, for as long as there is one. When several folders have that
-    // name, it is the one with the same settings, and otherwise the one that the song keeps. Without that one too, the
-    // instrument belongs to none and counts as changed.
+    // Presets. An instrument belongs to the one that somebody last chose for it or saved it as, whatever that is called
+    // by now. When that one is deleted, it belongs to none. A song does not say which it is. Until somebody chooses or
+    // saves, this is then only the one that fits best: the preset with its name, for as long as there is one. When
+    // several folders have that name, it is the one with the same settings, and otherwise the one that the song keeps.
+    // Without that one too, it is none, and the instrument counts as changed.
     std::optional<PresetList::Entry> preset() const;
     // What the list calls that preset, because every button works on it. After Undo, or when the drive has refused a
     // new name, the instrument itself can be called something else. Its own name when it belongs to no preset.
@@ -246,9 +247,10 @@ public:
         std::optional<Sound> onlyWhenAsked = {}; // Only the person can say whether this one may go.
     };
     // Keeps the sound where it came from, without a question. One of Defaults, or that no folder has, becomes a new one
-    // in the song. Any other goes over the one in the song or its file, but only while that is still the version that
-    // this instrument came from or was saved as. Another sound can have the same name, and another instrument or
-    // program can have put something newer there. For an own one the answer comes later.
+    // in the song. Any other goes over the one in the song or its file, but only when it is sure that the instrument
+    // belongs to it, and while it is still the version that this instrument came from or was saved as. Another sound
+    // can have the same name, and another instrument or program can have put something newer there. For an own one the
+    // answer comes later.
     void save(const std::function<void(const SaveAnswer&)>& then);
     bool canSave() const;                               // Something has changed, or no list has this sound.
     juce::String suggestName(const SoundFolder&) const; // To save the sound in there.
@@ -336,17 +338,26 @@ private:
     SongSounds::Also checkOfSizeWith(const Instrument&) const; // Nothing when any song has room for this sound.
     void tellAboutFile(const SoundId& loaded);
     bool isDeleted(const SoundId&) const;
+    // Which sound an instrument belongs to. Without `isSure` it is only the one that fitted best at some time.
+    struct Origin {
+        SoundId sound; // SoundId{} is one of Defaults, or none.
+        bool isSure;
+    };
+    const Origin* originOf(const Instrument&) const; // Null when nobody has said anything about it yet.
+    bool isSureOfOrigin() const;
     void remember(const SoundId&);
     void rememberPresetOf(const Instrument&);
     void rememberAllPresets();
+    void rememberAsBest(const SoundId&);
+    void takeOver(const Instrument& copied); // Where it belongs, and its versions.
     void lookAtInstruments();
     bool isSameVersion(const Instrument&, const Instrument&) const;
     bool isVersionOfOpen(const Instrument& kept) const;
     void addVersion(const Instrument&);
-    void passOnVersions(const Identity& from, const Identity& to);
-    // For the open instrument, as this sound of the list. Nothing stands for one that is not in the list yet.
+    // Gives the open instrument this name, and lets it belong to this sound of the list. Nothing stands for one that is
+    // not in the list yet. Call remember() afterwards.
     Command nameCommand(const std::string&, const std::optional<SoundId>&) const;
-    void giveName(const std::string&, const SoundId&);
+    void takeName(const std::string&);
     const Instrument* shownSound() const;
     const Instrument* soundWithNote() const;
     ControlName nameOf(const ControlInfo& info) const { return nameOf(info, oscillator()); }
@@ -365,12 +376,10 @@ private:
     PresetList& allPresets;
     const PresetList allWaves;
     std::vector<DrawnWave> deletedWaves; // Since the app started.
-    // Which sounds of the list the instruments came from, as far as this class knows it. The name is part of the key,
-    // because undo can bring back the one before SAVE AS.
-    std::map<std::pair<Identity, std::string>, SoundId> cameFrom;
+    // By Instrument::sound and Instrument::origin. Undo brings back the second one, and a copy has another first one.
+    std::map<std::pair<Identity, Identity>, Origin> origins;
     // What each instrument came from or was saved as: how it was when this class first saw it, such as when its song
-    // was opened or somebody chose the sound, and then each time that somebody saved it. More careful than the names
-    // above, because save() asks nobody.
+    // was opened or somebody chose the sound, and then each time that somebody saved it.
     std::map<Identity, std::vector<Instrument>> versions;
     std::optional<Told> toldAbout; // While its sound is open, the message may stay.
     std::weak_ptr<const Turn> turnByFinger;

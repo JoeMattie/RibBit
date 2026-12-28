@@ -432,13 +432,10 @@ void OpenInstrument::addCopy()
     if (isEmptySlot() || belongsToTrack() || workspace.refusesWhileArmed()) // The page shows another sound then.
         return;
     rememberPresetOf(*sound());
-    const auto copied = sound()->sound;
-    const auto from = cameFrom.find({copied, sound()->name});
-    if (workspace.change(addInstrument(*sound()))) {
+    const auto copied = *sound();
+    if (workspace.change(addInstrument(copied))) {
         open(instrumentCount());
-        passOnVersions(copied, sound()->sound);
-        if (from != cameFrom.end())
-            remember(from->second);
+        takeOver(copied);
     }
 }
 
@@ -979,17 +976,19 @@ std::vector<PresetList::Entry> OpenInstrument::allNamedLike(const Instrument& in
 std::optional<PresetList::Entry> OpenInstrument::presetOf(const Instrument& instrument) const
 {
     const auto sameName = allNamedLike(instrument);
-    const auto known = cameFrom.find({instrument.sound, instrument.name});
-    if (known == cameFrom.end() && sameName.size() == 1)
+    const auto* known = originOf(instrument);
+    if (known == nullptr && sameName.size() == 1)
         return sameName.front();
-    if (known != cameFrom.end()) // It can have another name by now, unless it is a built-in one.
-        for (const auto& entry : known->second == SoundId{} ? sameName : allPresets.all())
-            if (entry.id == known->second)
+    if (known != nullptr) // It can have another name by now, unless it is a built-in one.
+        for (const auto& entry : known->sound == SoundId{} ? sameName : allPresets.all())
+            if (entry.id == known->sound)
                 return entry;
+    if (known != nullptr && known->isSure) // Another sound with the same name is still another one.
+        return std::nullopt;
     for (const auto& entry : sameName) // An opened song names every setting, a sound only the ones that somebody chose.
         if (haveSameSettings(instrument, *entry.sound))
             return entry;
-    if (known == cameFrom.end() && !sameName.empty() && sameName.front().folder.kind == SoundFolder::Kind::song)
+    if (known == nullptr && !sameName.empty() && sameName.front().folder.kind == SoundFolder::Kind::song)
         return sameName.front();
     return std::nullopt;
 }
@@ -1033,8 +1032,11 @@ bool OpenInstrument::hasAlready(const Instrument& chosen, const SoundId& from) c
 
 void OpenInstrument::load(const Instrument& preset, const SoundId& from)
 {
-    if (hasAlready(preset, from)) // Or else there would be an Undo step in which nothing changes.
+    if (hasAlready(preset, from)) { // Or else there would be an Undo step in which nothing changes.
+        remember(from);
+        addVersion(preset);
         return;
+    }
     if (putSound(preset)) {
         remember(isDeleted(from) ? SoundId{} : from);
         lookAtInstruments();
@@ -1060,13 +1062,9 @@ void OpenInstrument::loadFrom(InstrumentNumber other)
     if (theirs == nullptr || hasSoundOf(other))
         return;
     rememberPresetOf(*theirs);
-    const auto copied = theirs->sound;
-    const auto from = cameFrom.find({copied, theirs->name});
-    if (!putSound(*theirs))
-        return;
-    passOnVersions(copied, sound()->sound);
-    if (from != cameFrom.end())
-        remember(from->second);
+    const auto copied = *theirs;
+    if (putSound(copied))
+        takeOver(copied);
 }
 
 // The song keeps the old one when this one does not fit in.
@@ -1124,10 +1122,31 @@ void OpenInstrument::loadNext(int direction)
     load(*next.sound, next.id);
 }
 
+const OpenInstrument::Origin* OpenInstrument::originOf(const Instrument& instrument) const
+{
+    const auto found = origins.find({instrument.sound, instrument.origin});
+    return found == origins.end() ? nullptr : &found->second;
+}
+
+bool OpenInstrument::isSureOfOrigin() const
+{
+    const auto* known = isEmptySlot() ? nullptr : originOf(*sound());
+    return known != nullptr && known->isSure;
+}
+
+/// Somebody has said so, by choosing the sound or by saving it.
 void OpenInstrument::remember(const SoundId& from)
 {
     if (!isEmptySlot())
-        cameFrom[{sound()->sound, sound()->name}] = from;
+        origins.insert_or_assign({sound()->sound, sound()->origin}, Origin{from, true});
+}
+
+void OpenInstrument::takeOver(const Instrument& copied)
+{
+    if (const auto* known = originOf(copied))
+        origins.insert_or_assign({sound()->sound, sound()->origin}, Origin{*known});
+    if (const auto known = versions.find(copied.sound); known != versions.end())
+        versions.insert_or_assign(sound()->sound, std::vector<Instrument>{known->second});
 }
 
 bool OpenInstrument::isDeleted(const SoundId& id) const
@@ -1142,8 +1161,22 @@ bool OpenInstrument::isDeleted(const SoundId& id) const
 void OpenInstrument::rememberPresetOf(const Instrument& instrument)
 {
     lookAtInstruments();
+    if (const auto* known = originOf(instrument); known != nullptr && known->isSure)
+        return;
     if (const auto from = presetOf(instrument); from && haveSameSettings(instrument, *from->sound))
-        cameFrom[{instrument.sound, instrument.name}] = from->id;
+        origins.insert_or_assign({instrument.sound, instrument.origin}, Origin{from->id, false});
+}
+
+/// When the sound gets another name together with the open instrument, because the old name is gone then.
+void OpenInstrument::rememberAsBest(const SoundId& from)
+{
+    if (!isSureOfOrigin())
+        origins.insert_or_assign({sound()->sound, sound()->origin}, Origin{from, false});
+}
+
+void OpenInstrument::takeName(const std::string& name)
+{
+    workspace.change(renameInstrument(number(), name));
 }
 
 // Before the person's own sounds change, because afterwards a name can stand for another sound.
@@ -1181,36 +1214,25 @@ void OpenInstrument::addVersion(const Instrument& saved)
         versions[sound()->sound].push_back(saved);
 }
 
-// A copy came from the same sound, whatever somebody has done to it before it was copied.
-void OpenInstrument::passOnVersions(const Identity& from, const Identity& to)
-{
-    if (const auto known = versions.find(from); known != versions.end() && from != to)
-        versions.insert_or_assign(to, std::vector<Instrument>{known->second});
-}
-
-// When the instrument had this name before as another sound of the list, it gets a new identity. Or else Undo would
-// bring it back as this one.
+// Undo brings back the sound that the instrument belonged to before. When nobody was sure about that one, or when its
+// file is deleted, and the name stays too, there is nothing to bring back and so no Undo step.
 Command OpenInstrument::nameCommand(const std::string& name, const std::optional<SoundId>& from) const
 {
     auto command = renameInstrument(number(), name);
-    const auto before = cameFrom.find({sound()->sound, name});
-    if (before != cameFrom.end() && before->second != from && !isDeleted(before->second))
-        command.change = [rename = command.change, index = static_cast<size_t>(number().value() - 1),
-                          identity = Identity()](Song& song) -> Status {
-            const auto renamed = rename(song);
-            if (renamed)
-                song.instruments.at(index).sound = identity;
-            return renamed;
-        };
+    const auto* known = originOf(*sound());
+    const auto isSure = known != nullptr && known->isSure;
+    const auto isFileGone = isSure && std::holds_alternative<OwnPresetNumber>(known->sound) && isDeleted(known->sound);
+    const auto isNothingLost = name == sound()->name && (!isSure || isFileGone);
+    if (from && (isNothingLost || (isSure && known->sound == *from)))
+        return command;
+    command.change = [rename = command.change, index = static_cast<size_t>(number().value() - 1),
+                      origin = Identity()](Song& song) -> Status {
+        const auto renamed = rename(song);
+        if (renamed)
+            song.instruments.at(index).origin = origin;
+        return renamed;
+    };
     return command;
-}
-
-void OpenInstrument::giveName(const std::string& name, const SoundId& from)
-{
-    const auto before = sound()->sound;
-    if (workspace.change(nameCommand(name, from)))
-        remember(from);
-    passOnVersions(before, sound()->sound);
 }
 
 juce::String OpenInstrument::suggestName(const SoundFolder& folder) const
@@ -1242,10 +1264,11 @@ void OpenInstrument::save(const std::function<void(const SaveAnswer&)>& then)
         return;
     rememberAllPresets();
     const auto from = preset();
-    if (from && !from->isBuiltIn() && !isVersionOfOpen(*from->sound))
+    if (from && !from->isBuiltIn() && !(isSureOfOrigin() && isVersionOfOpen(*from->sound)))
         return then(
-            onlyWhenAsked({from->folder, from->sound->name}, nameWithFolder(shownName(), from->folder.shownName()) +
-                                                                 " has changed, or is another sound."));
+            onlyWhenAsked({from->folder, from->sound->name},
+                          nameWithFolder(shownName(), from->folder.shownName()) +
+                              (isSureOfOrigin() ? " has changed, or is another sound." : " may be another sound.")));
     if (from && from->isOwn())
         return saveOverOwn(*from, then);
     const SoundFolder song{SoundFolder::Kind::song};
@@ -1267,9 +1290,7 @@ void OpenInstrument::saveOverOwn(const PresetList::Entry& old, const std::functi
     auto own = ownPresetFrom(*sound(), id);
     if (!own)
         return then({.whyNot = toText(own.error().message)});
-    remember(number);
-    if (sound()->name != id.name) // Undo can have given it another one.
-        giveName(id.name, number);
+    takeName(id.name); // Undo can have given it another one.
     addVersion(*sound());
     allPresets.own().saveOver(number, std::move(own).value(), [then, id, folder](const SavedOver& answer) {
         if (answer.end == SavedOver::End::refused)
@@ -1280,14 +1301,9 @@ void OpenInstrument::saveOverOwn(const PresetList::Entry& old, const std::functi
 
 Status OpenInstrument::saveOverInSong(const PresetList::Entry& old)
 {
-    const auto from = old.id;
-    const auto name = old.sound->name;
-    remember(from); // Undo can give the instrument back another name.
-    const auto saved = allPresets.inSong().saveOver(number(), name, nameCommand(name, from).change);
-    if (saved) {
-        remember(from);
+    const auto saved = allPresets.inSong().saveOver(number(), std::string{old.sound->name});
+    if (saved)
         addVersion(*sound());
-    }
     return saved;
 }
 
@@ -1322,11 +1338,9 @@ Status OpenInstrument::saveInSong(const juce::String& name)
     const auto toReplace = old != nullptr ? std::optional{old->name} : std::nullopt;
     const auto from = old != nullptr ? std::optional{SoundId{old->sound}} : std::nullopt;
     rememberAllPresets();
-    const auto before = sound()->sound;
     const auto saved = inSong.save(number(), name, toReplace, nameCommand(newName, from).change);
     if (saved) {
         remember(inSong.find(name)->sound);
-        passOnVersions(before, sound()->sound);
         addVersion(*sound());
     }
     return saved;
@@ -1350,8 +1364,9 @@ Status OpenInstrument::saveInFolder(const juce::String& name, const std::string&
         if (const auto saved = allPresets.own().save(std::move(preset).value()); !saved)
             return saved;
     }
-    const auto number = allPresets.ownNumber(id);
-    giveName(id.name, number);
+    const auto kept = allPresets.ownNumber(id);
+    if (workspace.change(nameCommand(id.name, kept)))
+        remember(kept);
     addVersion(*sound());
     return Done{};
 }
@@ -1378,13 +1393,8 @@ Status OpenInstrument::renamePreset(const juce::String& name)
         return Error{ErrorKind::refused, problem->toStdString()};
     if (!from->isOwn()) {
         rememberAllPresets();
-        remember(from->id); // The person says so by renaming it here.
-        const auto before = sound()->sound;
-        const auto renamed = allPresets.inSong().rename(old.name, name, nameCommand(newName, from->id).change);
-        if (renamed)
-            remember(from->id);
-        passOnVersions(before, sound()->sound);
-        return renamed;
+        rememberAsBest(from->id);
+        return allPresets.inSong().rename(old.name, name, renameInstrument(number(), newName).change);
     }
     const auto number = std::get<OwnPresetNumber>(from->id);
     const OwnPresetId id{newName, old.folder};
@@ -1395,10 +1405,10 @@ Status OpenInstrument::renamePreset(const juce::String& name)
     if (const auto isFree = allPresets.own().mayTake(id, number); !isFree)
         return isFree;
     rememberAllPresets();
-    remember(number);
+    rememberAsBest(from->id);
     if (const auto renamed = allPresets.own().rename(old, newName); !renamed)
         return renamed;
-    giveName(newName, number);
+    takeName(newName);
     return Done{};
 }
 
@@ -1434,8 +1444,10 @@ Status OpenInstrument::movePreset(OwnPresetNumber number, const OwnPresetId& to)
     rememberAllPresets();
     if (const auto isMoved = allPresets.own().move(number, to); !isMoved)
         return isMoved;
-    if (getsName)
-        giveName(to.name, number);
+    if (getsName) {
+        rememberAsBest(number);
+        takeName(to.name);
+    }
     allPresets.own().changes.sendChangeMessage(); // The song can stay as it is, as for deletePreset().
     return Done{};
 }

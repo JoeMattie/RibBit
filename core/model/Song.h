@@ -86,7 +86,7 @@ struct Song {
 };
 
 /// True when the two have the same patterns, places and sounds in the same order, and not only equal ones.
-/// When two equal patterns change places, only this shows it.
+/// When two equal patterns change places, only this shows it. So it does when an instrument belongs to another kept sound.
 bool haveSameIdentities(const Song& one, const Song& other);
 
 /// The instrument that belongs to a track, which counts from 0, while Song::trackLock is on.

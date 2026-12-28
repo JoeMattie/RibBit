@@ -663,6 +663,9 @@ struct OwnRig : SongRig {
     OwnPresetNumber number = 0;
     test::Ear ear{app.workspace};
 };
+
+const juce::String mayBeAnother = " may be another sound.";           // Nobody has said that it is this one.
+const juce::String hasChanged = " has changed, or is another sound."; // It is this one, but not as it was.
 } // namespace
 
 TEST_CASE("the button Save writes a sound over the own one that it came from, and nothing else changes")
@@ -680,20 +683,27 @@ TEST_CASE("the button Save writes a sound over the own one that it came from, an
         REQUIRE(rig.instrument.saveAs("Zap", {SoundFolder::Kind::own, "Drums"}, SoundId{rig.number}).ok());
         rig.settle();
     }
-    SUBCASE("it had the same settings when the song was opened")
+    SUBCASE("somebody has chosen it in an opened song, where it was marked already")
     {
-        rig.openSongWith(named("Zap", 6));
+        rig.openSongWith(named("Zap", 3));
+        rig.turn(6);
+        const auto steps = rig.undoSteps();
+        rig.pressHere("Drums");
+        rig.pressHere("Zap");
+        CHECK(rig.undoSteps() == steps);
     }
     SUBCASE("it is a copy of such an instrument")
     {
-        rig.openSongWith(named("Zap", 6));
+        rig.pressHere("Drums");
+        rig.pressHere("Zap");
         rig.turn(4);
         rig.instrument.addCopy();
         rig.settle();
     }
     SUBCASE("it has been chosen from In use")
     {
-        rig.openSongWith(named("Zap", 6));
+        rig.pressHere("Drums");
+        rig.pressHere("Zap");
         rig.turn(4);
         rig.instrument.open(2);
         rig.settle();
@@ -719,8 +729,13 @@ TEST_CASE("the button Save writes a sound over the own one that it came from, an
 TEST_CASE("the button Save never writes over an own sound that only has the same name")
 {
     OwnRig rig{named("Zap", 6)};
-    juce::String name = "Zap";
+    juce::String name = "Zap", why = mayBeAnother;
     double there = 6;
+    SUBCASE("in an opened song, also with the same settings")
+    {
+        rig.openSongWith(named("Zap", 6));
+        rig.turn(3);
+    }
     SUBCASE("in a song from somebody else")
     {
         rig.openSongWith(named("Zap", 3));
@@ -750,6 +765,7 @@ TEST_CASE("the button Save never writes over an own sound that only has the same
         rig.own.changes.sendChangeMessage();
         rig.settle();
         there = 8;
+        why = hasChanged;
     }
     SUBCASE("also after somebody has given the own one another name")
     {
@@ -768,8 +784,7 @@ TEST_CASE("the button Save never writes over an own sound that only has the same
     rig.save();
     CHECK(rig.tuneInFolder() == there);
     CHECK(rig.app.editor.song() == before);
-    CHECK(rig.ear.message.startsWith(juce::String::fromUTF8("“") + name +
-                                     juce::String::fromUTF8("” in Drums has changed, or is another sound.")));
+    CHECK(rig.ear.message.startsWith(juce::String::fromUTF8("“") + name + juce::String::fromUTF8("” in Drums") + why));
 
     // Save as is open, with this folder and name.
     REQUIRE(rig.isNaming());
@@ -792,7 +807,7 @@ TEST_CASE("the button Save never writes over an own sound that only has the same
 TEST_CASE("the button Save never replaces a sound of the song that is not the version that the instrument came from")
 {
     OwnRig rig{named("Bass", 6)};
-    juce::String name = "Bass";
+    juce::String name = "Bass", why = mayBeAnother;
     const auto saveInSongAs = [&](const char* wanted) {
         REQUIRE(rig.instrument.saveAs(wanted, {SoundFolder::Kind::song}).ok());
         rig.settle();
@@ -857,6 +872,7 @@ TEST_CASE("the button Save never replaces a sound of the song that is not the ve
             rig.replaceOnceWarned();
             REQUIRE(tuneOf(rig.savedSounds().front()) == 3);
             rig.undo();
+            why = hasChanged; // The person has said that it is this one.
         }
         SUBCASE("when the settings were the same for a moment")
         {
@@ -880,6 +896,7 @@ TEST_CASE("the button Save never replaces a sound of the song that is not the ve
         rig.save();
         openInstrument(1);
         rig.turn(3);
+        why = hasChanged;
     }
     REQUIRE(rig.shownSoundName() == name + " (changed)");
     const auto before = rig.app.editor.song();
@@ -888,8 +905,8 @@ TEST_CASE("the button Save never replaces a sound of the song that is not the ve
     rig.save();
     CHECK(rig.app.editor.song() == before);
     CHECK(rig.tuneInFolder() == 6);
-    CHECK(rig.ear.message.startsWith(juce::String::fromUTF8("“") + name +
-                                     juce::String::fromUTF8("” in This song has changed, or is another sound.")));
+    CHECK(rig.ear.message.startsWith(juce::String::fromUTF8("“") + name + juce::String::fromUTF8("” in This song") +
+                                     why));
 
     // Save as is open, with This song and the name.
     REQUIRE(rig.isNaming());
@@ -908,7 +925,8 @@ TEST_CASE("the button Save never replaces a sound of the song that is not the ve
 TEST_CASE("the button Save never puts an older version into a file that another instrument has just saved")
 {
     OwnRig rig{named("Zap", 6)};
-    rig.openSongWith(named("Zap", 6));
+    rig.pressHere("Drums");
+    rig.pressHere("Zap");
     rig.instrument.addCopy();
     rig.settle();
     rig.turn(9);
@@ -959,6 +977,95 @@ TEST_CASE("the button Save never writes over an own sound that was deleted and m
     rig.save();
     REQUIRE(rig.own.all().size() == 1);
     CHECK(rig.tuneInFolder() == 7);
+}
+
+TEST_CASE("an instrument whose sound is deleted belongs to none, and never to another sound with that name")
+{
+    OwnRig rig{named("Snare", 6), "Pads"};
+    SUBCASE("deleted from the song")
+    {
+        rig.turn(6);
+        REQUIRE(rig.instrument.saveAs("Snare", {SoundFolder::Kind::song}).ok());
+        REQUIRE(rig.app.workspace.change(removeSavedSound("Snare")));
+    }
+    SUBCASE("deleted from another folder")
+    {
+        REQUIRE(rig.own.save({named("Snare", 6), "Drums"}).ok());
+        rig.own.changes.sendChangeMessage();
+        rig.settle();
+        rig.pressHere("Drums");
+        rig.pressHere("Snare");
+        REQUIRE(rig.own.remove({"Snare", "Drums"}).ok());
+        rig.own.changes.sendChangeMessage();
+    }
+    rig.settle();
+    CHECK_FALSE(rig.instrument.preset());
+    rig.turn(9);
+    rig.save();
+    CHECK_FALSE(rig.isNaming());
+    REQUIRE(rig.own.all().size() == 1);
+    CHECK(rig.tuneInFolder() == 6);
+    REQUIRE(rig.savedSounds().size() == 1);
+    CHECK(tuneOf(rig.savedSounds().front()) == 9);
+}
+
+TEST_CASE("Undo brings back the sound that an instrument belonged to, also when its name was the same")
+{
+    OwnRig rig{named("Zap", 6)};
+    rig.pressHere("Drums");
+    rig.pressHere("Zap");
+    const auto sound = rig.sound().sound;
+    const auto folderNow = [&] { return rig.instrument.preset().value().folder; };
+    const auto saveIn = [&](const SoundFolder& folder) {
+        REQUIRE(rig.instrument.saveAs("Zap", folder).ok());
+        rig.settle();
+        CHECK(folderNow() == folder);
+        CHECK(rig.sound().sound == sound); // It is still the same sound, so its open oscillator stays open.
+        rig.undo();
+        CHECK(folderNow().name == "Drums");
+        rig.app.workspace.redo();
+        rig.settle();
+        CHECK(folderNow() == folder);
+        rig.undo();
+    };
+    saveIn({SoundFolder::Kind::own, "Bells"});
+    SUBCASE("then the song keeps it no longer either")
+    {
+        REQUIRE(rig.instrument.saveAs("Zap", {SoundFolder::Kind::song}).ok());
+        rig.settle();
+        CHECK(folderNow().kind == SoundFolder::Kind::song);
+        rig.undo();
+        CHECK(rig.savedSounds().empty());
+        CHECK(folderNow().name == "Drums");
+    }
+}
+
+TEST_CASE("in an opened song, Save asks once for each instrument before it writes over a sound")
+{
+    OwnRig rig{named("Snare", 6)};
+    rig.pressHere("Drums");
+    rig.pressHere("Snare");
+    REQUIRE(rig.instrument.copySound(SoundId{rig.number}, {SoundFolder::Kind::song}).ok());
+    REQUIRE(rig.savedSounds().size() == 1);
+    REQUIRE(rig.app.workspace.change(renameSavedSound(rig.savedSounds().front().name, "Snare")));
+    rig.openAgain(); // Now both have the name and the settings, and the file does not say which one it is.
+    rig.turn(9);
+    rig.save();
+    REQUIRE(rig.isNaming());
+    CHECK(rig.nameField().getText() == "Snare");
+    CHECK(rig.ear.message.contains(mayBeAnother));
+    CHECK(rig.tuneInFolder() == 6);
+    CHECK(tuneOf(rig.savedSounds().front()) == 6);
+
+    rig.pressInTitle("Cancel");
+    REQUIRE(rig.instrument.saveAs("Snare", {SoundFolder::Kind::own, "Drums"}, SoundId{rig.number}).ok());
+    rig.settle();
+    CHECK(rig.tuneInFolder() == 9);
+    rig.turn(3);
+    rig.save();
+    CHECK_FALSE(rig.isNaming());
+    CHECK(rig.tuneInFolder() == 3);
+    CHECK(tuneOf(rig.savedSounds().front()) == 6);
 }
 
 TEST_CASE("the button Save never asks about a sound that no folder has, and puts it into the song")

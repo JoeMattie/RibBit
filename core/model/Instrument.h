@@ -63,9 +63,12 @@ struct Instrument {
     /// Tells whether this is still the same sound. It stays when a setting or the name changes. Whoever
     /// puts another sound in its place gives that one an Identity() of its own.
     Identity sound{};
+    /// Stands for the kept sound that the instrument belongs to. Which one that is, only the app knows. Whoever lets the
+    /// same instrument belong to another one gives it an Identity() here, so that Undo brings back the old one.
+    Identity origin{};
     MapCount mapCount{};
 
-    /// Compares what is saved, so not the identity.
+    /// Compares what is saved, so not the identities.
     friend bool operator==(const Instrument& one, const Instrument& other)
     {
         return std::tie(one.name, one.isDrum, one.synthVersion, one.controls, one.otherOscillators, one.colour)
