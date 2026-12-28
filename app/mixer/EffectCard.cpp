@@ -215,6 +215,13 @@ void EffectCard::showLargeViewOpen(bool isOpen, const juce::String& hint)
     nameEdit();
 }
 
+void EffectCard::standAsBox(bool isBox)
+{
+    for (auto* each : controls)
+        each->standAsBox(isBox);
+    changeKind();
+}
+
 void EffectCard::showEditInNote(bool isInNote)
 {
     if (std::exchange(isEditInNote, isInNote) != isInNote)
@@ -230,8 +237,9 @@ void EffectCard::nameEdit()
     edit.setTitle(leadsBack ? "Back to all effects"
                             : "Edit " + getName() + (edit.isInNote() ? ", changed by the note" : ""));
     glass.setTitle(isOnPedal && pedal->hatch ? "Glass of " + getName() : "Edit " + getName());
-    const juce::String opens = isOnPedal ? "Shows the sound in " + getName() + " large, over the sends."
-                                         : "Shows all settings of " + getName() + ".";
+    const juce::String opens = isOnPedal && controlsBehindEdit(shown).empty()
+                                   ? "Shows the sound in " + getName() + " large, over the sends."
+                                   : "Shows all settings of " + getName() + ".";
     const juce::String closes = isOnPedal ? "Shows the sends again." : "Shows the sends and all effects again.";
     for (auto* button : std::initializer_list<juce::Button*>{&edit, &glass}) {
         button->setTooltip(isLargeViewOpen ? closes : opens);
@@ -275,10 +283,12 @@ void EffectCard::paintPedal(juce::Graphics& g)
     pedal->body.draw(g, {});
     if (g.clipRegionIntersects(pedal->screen))
         pedal->paintScreen(g, shown, sound);
-    g.setFont(look::font::heading());
-    drawOnPedal(g, pedal->lettersOfTitle(), getName(), pedal->place, juce::Justification::centredLeft);
-    g.setFont(look::font::label());
-    drawOnPedal(g, pedal->lettersOfTitle(), shortNameOf(shown), pedal->kind, juce::Justification::centredLeft);
+    if (!pedal->place.isEmpty()) {
+        g.setFont(look::font::heading());
+        drawOnPedal(g, pedal->lettersOfTitle(), getName(), pedal->place, juce::Justification::centredLeft);
+        g.setFont(look::font::label());
+        drawOnPedal(g, pedal->lettersOfTitle(), shortNameOf(shown), pedal->kind, juce::Justification::centredLeft);
+    }
     pedal->paintName(g);
 }
 

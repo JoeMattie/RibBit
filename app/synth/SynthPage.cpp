@@ -19,7 +19,7 @@ constexpr auto howToSaveAs = "Keeps this sound under a name, in this song or in 
 constexpr auto whySaveIsOff =
     "Off while you are drawing a wave that has no name yet. Select an empty slot to go on with it.";
 
-// Until somebody chooses another folder. So a sound goes along when they give away the song.
+// Unless a folder of their own is open, or somebody chooses one. So a sound goes along when they give away the song.
 const SoundFolder whereToSave{SoundFolder::Kind::song};
 
 // What a click on such a switch changes: this sound or an automation note, and from which state.
@@ -262,8 +262,11 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
     title->save.onClick = [this] { save(); };
     title->saveAs.onClick = [this] {
         refresh();
-        if (title->saveAs.isEnabled())
-            startSavingAs(whereToSave, instrument.suggestName(whereToSave));
+        if (!title->saveAs.isEnabled())
+            return;
+        const auto open = sounds.isVisible() ? sounds.openOwnFolder() : std::nullopt;
+        const auto folder = open.value_or(whereToSave);
+        startSavingAs(folder, instrument.suggestName(folder));
     };
     sounds.onDone = [this] { show(Shows::controls); };
     sounds.onRename = [this] { startRenaming(); };

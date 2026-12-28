@@ -110,6 +110,7 @@ void LastInput::mouseDown(const juce::MouseEvent& event)
 {
     pressCame();
     returnedAt.reset();
+    wasPressOnQuestion = false;
     const auto place = event.getEventRelativeTo(&page).position;
     if (dynamic_cast<RefusedClicks*>(event.eventComponent) != nullptr) {
         // An answer can throw work away, so a question waits until the clicking ends. Any other button would seem dead.
@@ -147,6 +148,13 @@ void LastInput::questionCame()
 {
     followFocus(); // JUCE tells about it a moment later, and a key can be faster.
     lookForWindow();
+}
+
+void LastInput::questionWent()
+{
+    if (std::exchange(wasPressOnQuestion, false))
+        answeredAt = juce::Time::getMillisecondCounter();
+    endPresses();
 }
 
 // What JUCE tells about the focus is not enough. A question that comes while another program is in front asks for the
@@ -214,6 +222,10 @@ bool LastInput::keyPressed(const juce::KeyPress& key, juce::Component* part)
     if (!isHeld)
         keyCame();
     const auto isForOther = isForOtherQuestion(key);
+    if (isSecondAfterAnswer(key)) {
+        isHeldKeyOver = true;
+        return true;
+    }
     const auto isAnswer = key.isKeyCode(juce::KeyPress::returnKey) || key.isKeyCode(juce::KeyPress::escapeKey);
     const auto isLost = isAnswer && findQuestion() != nullptr && (isHeld || isForOther || isForBehind);
     if (isLost)
@@ -245,6 +257,15 @@ bool LastInput::isForOtherQuestion(const juce::KeyPress& key)
     if (!isOther)
         questionAtReturn = question;
     return isOther;
+}
+
+// Whether the first one has just answered a question, and this one would press what was behind it. The space bar would
+// play. It counts too, because in other programs it answers questions.
+bool LastInput::isSecondAfterAnswer(const juce::KeyPress& key)
+{
+    const auto isAnswer = key.isKeyCode(juce::KeyPress::returnKey) || key.isKeyCode(juce::KeyPress::spaceKey);
+    wasPressOnQuestion = isAnswer && findQuestion() != nullptr;
+    return isAnswer && !wasPressOnQuestion && answeredAt && isWithinDoubleClick(*answeredAt);
 }
 
 // When the window has just come back, the focus can still be behind the question for a moment. Return would press a

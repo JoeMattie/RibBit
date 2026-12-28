@@ -80,7 +80,7 @@ TEST_CASE("a suggested name is always free and short enough")
     CHECK(presets.suggestName(builtIn, customOne) == "Plain 2");
     CHECK(presets.suggestName(builtIn, drums) == "Plain 1");
     const auto mine = presets.allNamed("Plain 1").front();
-    CHECK(presets.suggestName(mine, customOne) == "Plain 1"); // To save it again.
+    CHECK(presets.suggestName(mine, customOne) == "Plain 2"); // Not its own name, or Save as would replace it.
     CHECK(presets.suggestName(mine, drums) == "Plain 1");
     REQUIRE(own.save({named("PLAIN 1"), "Drums"}).ok());
     CHECK(presets.suggestName(presets.allNamed("Plain 1").front(), drums) == "Plain 2");

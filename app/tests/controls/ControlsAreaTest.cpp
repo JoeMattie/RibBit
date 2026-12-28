@@ -4,6 +4,7 @@
 #include "KeyboardRig.h"
 
 #include "controls/ControlsArea.h"
+#include "core/edit/TrackLockCommands.h"
 
 #include <cstdlib>
 
@@ -212,6 +213,28 @@ TEST_CASE("the message to choose a sound goes as soon as the next key has one")
         REQUIRE(workspace.change(addInstrument({.name = "Second"})));
         CHECK(rig.message.isVisible());
         REQUIRE(workspace.change(addInstrument({.name = "Third"})));
+        CHECK_FALSE(rig.message.isVisible());
+    }
+    SUBCASE("a song that is opened, because its first instrument has one")
+    {
+        REQUIRE(workspace.openSong(songWithFourPatterns()).ok());
+        REQUIRE(workspace.instrument() == InstrumentNumber{1});
+        CHECK_FALSE(rig.message.isVisible());
+    }
+    SUBCASE("the other one of two songs, and then this one again")
+    {
+        SongAside other;
+        workspace.swapSong(other);
+        CHECK_FALSE(rig.message.isVisible());
+        workspace.swapSong(other);
+        CHECK_FALSE(rig.message.isVisible());
+    }
+    SUBCASE("Track Lock, with which the track of the cursor chooses the instrument")
+    {
+        workspace.setInstrument(InstrumentNumber{trackCount + 1});
+        REQUIRE(rig.message.isVisible());
+        REQUIRE(workspace.change(switchTrackLockOn(makeNewSong().instruments.front())));
+        REQUIRE(workspace.instrument() == InstrumentNumber{1});
         CHECK_FALSE(rig.message.isVisible());
     }
 }
