@@ -2051,12 +2051,12 @@ TEST_CASE("with Arp on and Rec. wipes, an old stop right after the keys does not
     for (int block = 0; block < 20; ++block)
         CHECK(rig.levelOf(1) > silent);
     rig.touch(3, 55); // At 205 ms, for step 5.
-    for (int block = 0; block < 10; ++block)
+    for (int block = 0; block < 15; ++block) // So long that it cannot be the next note of a melody.
         CHECK(rig.levelOf(1) > silent);
     for (const int finger : {1, 2, 3})
-        rig.lift(finger); // At 305 ms, for step 7.
+        rig.lift(finger); // At 355 ms, for step 8.
     rig.goTo(420);
-    CHECK(rig.steps() == "n...n.-.");
+    CHECK(rig.steps() == "n...n..-");
     CHECK(rig.keysAt(1) == std::vector{48, 52});
     CHECK(rig.keysAt(5) == std::vector{48, 52, 55});
 }
