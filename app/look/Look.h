@@ -101,6 +101,9 @@ juce::Colour colourOf(ColourName);
 // juce::Label::textColourId.
 void setColour(juce::Component&, int id, ColourName);
 
+// Takes such a colour back. The component has that of the whole app again.
+void removeColour(juce::Component&, int id);
+
 // Gives the app another skin, as long as there is nothing to see yet.
 void changeSkin(const Skin&);
 
