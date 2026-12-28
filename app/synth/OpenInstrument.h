@@ -130,12 +130,17 @@ public:
     juce::String text(const ControlInfo&) const;
     // Does nothing when nobody can read it as a value for this control.
     void setText(const ControlInfo&, const juce::String& typed);
-    // An armed note also takes the value that the control has already. So a song can come back to it.
-    void set(const ControlInfo&, double value);
+    // A note also takes the value that the control has already. So a song can come back to it.
+    // `before` is what it held before the first half of a double tap, if this is the second one.
+    struct Setting;
+    void set(const ControlInfo&, double value, const Setting* before = nullptr);
     // What the song holds for it, or the automation note that a change of it goes into.
     struct Setting {
         std::optional<ControlValue> value; // Nothing when it is at its default because nobody has changed it.
         std::optional<ControlValue> drawnWave = {}; // For the wave only. It can be there while another one plays.
+        // Only for a switch that goes into a note, such as Length sync: what the note gives to the controls that the
+        // switch shows and hides, by id. Another choice leaves those that count with it.
+        ControlValues switched = {};
 
         bool operator==(const Setting&) const = default;
     };
@@ -332,6 +337,9 @@ private:
     ControlName nameOf(const ControlInfo& info) const { return nameOf(info, oscillator()); }
     ControlName nameOf(const ControlInfo&, int oscillator) const;
     bool goesIntoNote(const ControlInfo& info) const { return workspace.noteFor(nameOf(info)).has_value(); }
+    std::vector<const ControlInfo*> switchedBy(const ControlInfo&) const;
+    void putIntoNote(const ControlInfo&, const Setting& wanted, HeldSlider);
+    bool canCountAgain(const ControlInfo&, const ControlInfo& itsSwitch) const;
 
     const Editor& editor;
     Workspace& workspace;

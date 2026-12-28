@@ -3,6 +3,7 @@
 #include <PedalData.h>
 
 #include <cmath>
+#include <numbers>
 
 namespace iconsequence::mixer {
 
@@ -26,10 +27,10 @@ double toneAt(float x)
     return Cutoff::lowest * std::pow(static_cast<double>(Cutoff::highest) / Cutoff::lowest, part);
 }
 
-void drawCurve(juce::Graphics& g, const TrackFilter& filter)
+void drawCurve(juce::Graphics& g, const TrackFilter& filter, double sampleRate)
 {
     const juce::Colour line{0xffe3f25a};
-    const auto points = filterCurve(filter);
+    const auto points = filterCurve(filter, sampleRate);
     juce::Path curve;
     curve.startNewSubPath(points.front());
     for (size_t next = 1; next < points.size(); ++next)
@@ -56,23 +57,27 @@ void drawCurve(juce::Graphics& g, const TrackFilter& filter)
 } // namespace
 
 // As FilterEffect does it in synth/mix, for a tone that goes on. A test compares them.
-double loudnessAt(const TrackFilter& filter, double hertz)
+double loudnessAt(const TrackFilter& filter, double hertz, double sampleRate)
 {
     constexpr double flatQ = 0.7071, mostBoost = 28.28;
+    constexpr double highestCutoff = 0.45, highestTone = 0.4999; // In cycles per sample. No tone goes up to a half.
+    const auto tuning = [sampleRate](double cycles, double highest) {
+        return std::tan(std::numbers::pi * std::min(cycles / sampleRate, highest));
+    };
     const double boost = std::pow(mostBoost, static_cast<double>(filter.resonance.value()) / Resonance::highest);
     const double damping = 1 / (flatQ * boost);
-    const double tone = hertz / filter.cutoff.value();
+    const double tone = tuning(hertz, highestTone) / tuning(filter.cutoff.value(), highestCutoff);
     const double through = filter.type == TrackFilter::Type::low    ? 1
                            : filter.type == TrackFilter::Type::band ? tone
                                                                     : tone * tone;
     return 20 * std::log10(through / std::sqrt(boost) / std::hypot(1 - tone * tone, damping * tone));
 }
 
-std::vector<juce::Point<float>> filterCurve(const TrackFilter& filter)
+std::vector<juce::Point<float>> filterCurve(const TrackFilter& filter, double sampleRate)
 {
     constexpr float step = 1;
     const auto pointAt = [&](float x, double hertz) {
-        const auto y = unchangedY - unitsPerDecibel * static_cast<float>(loudnessAt(filter, hertz));
+        const auto y = unchangedY - unitsPerDecibel * static_cast<float>(loudnessAt(filter, hertz, sampleRate));
         return juce::Point{x, std::min(y, glass.getBottom() + 4)}; // Nobody can see it farther down.
     };
     const float top = placeOf(filter.cutoff.value()); // A sharp one would fall between two steps.
@@ -104,9 +109,9 @@ std::shared_ptr<const PedalDesign> toadFilter()
         .lyingCap = PedalPicture{{filtercaplying_png, filtercaplying_pngSize}, juce::Point{13.9f, 20.04f}},
         .buttonOn = PedalPicture{{filterbuttonon_png, filterbuttonon_pngSize}, cornerOfFace},
         .buttonOff = PedalPicture{{filterbuttonoff_png, filterbuttonoff_pngSize}, cornerOfFace},
-        .letters = juce::Colour{0xff14302a},
-        .edge = juce::Colour{0x80ffffff},
-        .title = {48, 8, 94, 16},
+        .letters = {.colour = juce::Colour{0xff14302a}, .edge = juce::Colour{0x80ffffff}},
+        .place = {48, 8, 34, 16},
+        .kind = {82, 8, 60, 16},
         .remove = {296, 10, 24, 24},
         .onField = {290, 36, 44, 70},
         .onWord = {308, 39, 22, 16},
@@ -134,9 +139,9 @@ std::shared_ptr<const PedalDesign> toadFilter()
 
     design.screen = {46, 33, 122, 26};
     const PedalPicture shine{{filterscreenshine_png, filterscreenshine_pngSize}};
-    design.paintScreen = [shine](juce::Graphics& g, const Effect& effect) {
+    design.paintScreen = [shine](juce::Graphics& g, const Effect& effect, const SoundNow& sound) {
         if (const auto* filter = std::get_if<TrackFilter>(&effect); filter != nullptr && filter->isOn)
-            drawCurve(g, *filter);
+            drawCurve(g, *filter, sound.sampleRate);
         shine.draw(g, {46, 33});
     };
 
