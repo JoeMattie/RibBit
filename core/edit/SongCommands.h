@@ -21,6 +21,9 @@ Command setMuted(int track, bool isMuted);
 /// More than one track can be on solo.
 Command setSolo(int track, bool isSolo);
 Command setMasterVolume(Volume volume);
+/// Places in the rack count from 0.
+Command setSend(int track, int place, Volume amount);
+Command setEffect(int place, Effect effect);
 
 // In the playing order, places and rows count from 0. A new pattern gets the lowest number that is not played and holds
 // nothing. A column that holds no pattern any more goes away. The last pattern of a song cannot be taken out.

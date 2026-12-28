@@ -434,7 +434,7 @@ TEST_CASE("of a name that appears twice, the first one counts")
 
 TEST_CASE("an unknown field is a repair in our own version, and newer in a newer file")
 {
-    const std::string text = with(plain, "\"order\":", R"("effects":{"echo":1},"order":)");
+    const std::string text = with(plain, "\"order\":", R"("later":{"a":1},"order":)");
     const OpenedSong same = opened(text);
     CHECK(same.report.repairs.count() == 1);
     CHECK(same.report.losesParts);
@@ -443,7 +443,7 @@ TEST_CASE("an unknown field is a repair in our own version, and newer in a newer
     CHECK(newer.report.repairs.empty());
     CHECK(newer.report.losesParts);
     CHECK(newer.report.newer);
-    CHECK(newer.report.newerParts.kept() == std::vector<std::string>{"The file: effects"});
+    CHECK(newer.report.newerParts.kept() == std::vector<std::string>{"The file: later"});
 }
 
 TEST_CASE("something new in every note is one line for the pattern")

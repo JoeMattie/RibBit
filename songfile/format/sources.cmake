@@ -19,6 +19,7 @@ set(tests
     tests/ColourTest.cpp
     tests/DamagedFileTest.cpp
     tests/DrawnWavesTest.cpp
+    tests/EffectsTest.cpp
     tests/Environment.cpp
     tests/JsonTest.cpp
     tests/LaterSoundsTest.cpp
