@@ -99,7 +99,8 @@ public:
     explicit ReverbEffect(double sampleRate);
 
     /// Counts for what comes next. It moves there without a click, or is there at once while nothing sounds.
-    void follow(const Reverb& reverb);
+    /// `stepFrames` is the length of a step now, with half speed, also while the song is stopped.
+    void follow(const Reverb& reverb, double stepFrames);
 
     /// Adds the reverb, and not the sound itself.
     void addTo(StereoBlock out, StereoBlock in);
@@ -118,7 +119,8 @@ private:
         float next(float sound, float lowShare, float highShare);
     };
 
-    void set(const Reverb& reverb);
+    double gapOf(const Reverb& reverb, double stepFrames) const;
+    void set(const Reverb& reverb, double newGap);
     void arrive();
     int framesAtOnce();
     void render(StereoBlock out, StereoBlock in);
@@ -127,6 +129,7 @@ private:
     double sampleRate;
     int fadeFrames;
     Reverb settings;
+    double gap = 0; ///< In seconds.
 
     ReadLines entrance; ///< The left and the right side.
     ReadLines rounds;   ///< One line for each echo that goes round.

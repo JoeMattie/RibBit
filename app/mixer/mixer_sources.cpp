@@ -1,5 +1,6 @@
 // Every .cpp in this folder is listed here and nowhere else.
 #include "EffectCard.cpp"
+#include "EffectControls.cpp"
 #include "EffectSettings.cpp"
 #include "MixerBoard.cpp"
 #include "MixerButton.cpp"

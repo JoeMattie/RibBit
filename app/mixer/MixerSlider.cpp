@@ -1,8 +1,11 @@
 #include "MixerSlider.h"
 
+#include <cmath>
+
 namespace iconsequence::mixer {
 
-MixerSlider::MixerSlider(SliderStyle style) : EscapableSlider(style, NoTextBox)
+MixerSlider::MixerSlider(SliderStyle style, int amountPerNotch)
+    : EscapableSlider(style, NoTextBox), perNotch(amountPerNotch)
 {
     constexpr bool controlKeyChangesSpeed = false;
     setVelocityModeParameters(1.0, 1, 0.0, controlKeyChangesSpeed);
@@ -50,11 +53,13 @@ void MixerSlider::mouseWheelMove(const juce::MouseEvent& event, const juce::Mous
     if (!isEnabled() || event.mods.isAnyMouseButtonDown() || wheel.isInertial)
         return;
     beforeMove();
-    const int change = changeByWheel(wheel.isReversed ? -wheel.deltaY : wheel.deltaY, wheel.isSmooth);
+    const int turned = notches.add(movementOverValue(wheel, event.mods), wheel.isSmooth);
+    if (turned == 0)
+        return;
     const int before = amount();
-    setValue(getValue() + change, juce::sendNotificationSync);
-    if (change != 0)
-        tellIfItStays(before);
+    const double steps = static_cast<double>(before) / perNotch;
+    setValue(((turned > 0 ? std::floor(steps) : std::ceil(steps)) + turned) * perNotch, juce::sendNotificationSync);
+    tellIfItStays(before);
 }
 
 bool MixerSlider::keyPressed(const juce::KeyPress& key)
