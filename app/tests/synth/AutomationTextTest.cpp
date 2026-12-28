@@ -55,6 +55,11 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.5.compressor.ratio", 3.5}}) == "FX 5 Compressor, Ratio = 3.5:1");
     CHECK(linesOf({{"effect.5.compressor.attack_ms", 33.0}}) == "FX 5 Compressor, Attack = 33 ms");
     CHECK(linesOf({{"effect.5.compressor.gain", 4.5}}) == "FX 5 Compressor, Gain = +4.5 dB");
+    CHECK(linesOf({{"effect.6.pumper.depth", 70.0}}) == "FX 6 Pumper, Depth = 70%");
+    CHECK(linesOf({{"effect.6.pumper.speed_steps", 8.0}}) == "FX 6 Pumper, Speed = 8 steps");
+    CHECK(linesOf({{"effect.6.pumper.speed_hz", 2.5}}) == "FX 6 Pumper, Speed = 2.5 Hz");
+    CHECK(linesOf({{"effect.6.pumper.sync", off}}) == "FX 6 Pumper, Speed sync = Off");
+    CHECK(linesOf({{"effect.6.pumper.on", off}}) == "FX 6 Pumper = Off");
 
     // A song of a newer version can have these. They are kept, so they are shown.
     CHECK(linesOf({{"instrument.2.wobble", 3.0}}) == "Instrument 2, a control of a newer version = 3");
@@ -137,6 +142,27 @@ TEST_CASE("a note says which of its Gaps counts only with Sync, and which only w
           inSteps + " (only with Sync on)");
 }
 
+TEST_CASE("a note says the same of the two Speeds of a pumper")
+{
+    const auto lines = [](bool isSynced, const ControlChanges& changes) {
+        Song song;
+        song.effects[2] = Pumper{.sync = isSynced};
+        juce::StringArray all;
+        for (const auto& change : textOf(changes, song))
+            all.add(inOneLine(change));
+        return all;
+    };
+    const ControlChanges both{{"effect.3.pumper.speed_steps", 8.0}, {"effect.3.pumper.speed_hz", 2.5}};
+    const juce::String inSteps{"FX 3 Pumper, Speed: 8 steps"}, inHertz{"FX 3 Pumper, Speed: 2.5 Hz"};
+    CHECK(lines(true, both) == juce::StringArray{inSteps, inHertz + " (only with Sync off)"});
+    CHECK(lines(false, both) == juce::StringArray{inSteps + " (only with Sync on)", inHertz});
+
+    auto switched = both;
+    switched["effect.3.pumper.sync"] = std::string{"off"};
+    CHECK(lines(true, switched) ==
+          juce::StringArray{inSteps + " (only with Sync on)", inHertz, "FX 3 Pumper, Speed sync: Off"});
+}
+
 TEST_CASE("a note that chooses a drawn wave has the name of that wave in its list")
 {
     Song song;
@@ -214,6 +240,7 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"effect.6.eq.band.2.frequency", 100.0}}) == "Freq");
     CHECK(shortTextOf({{"effect.6.eq.band.2.gain", 1.0}}) == "Gain");
     CHECK(shortTextOf({{"effect.6.delay.on", std::string("off")}}) == "On/Off");
+    CHECK(shortTextOf({{"effect.6.pumper.sync", std::string("off")}}) == "Sync");
     CHECK(shortTextOf({{"effect.6.chorus.volume", 1.0}}) == "?");
     CHECK(shortTextOf({{"nobody knows", 1.0}}) == "?");
     CHECK(shortTextOf({{"instrument.6.cutoff", 1.0}, {"track.6.volume", 1.0}, {"master.volume", 1.0}}) == "3");

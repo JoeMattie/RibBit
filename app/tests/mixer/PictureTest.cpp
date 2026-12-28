@@ -4,6 +4,7 @@
 #include "../TimeGoesBy.h"
 #include "../controls/Rig.h"
 #include "look/Skins.h"
+#include "mixer/EffectCard.h"
 #include "mixer/TrackStrip.h"
 #include "synth/instruments/Presets.h"
 #include "tests/support/Songs.h"
@@ -197,7 +198,8 @@ TEST_CASE("pictures of the mixer over a song that plays, with every kind of effe
     const Compressor squashing{.threshold = CompressorThreshold{-36}};
     std::vector<Command> commands{setEffect(1, longer),   setEffect(2, Delay{}),   switchEffect(2, false),
                                   setEffect(3, Reverb{}), setEffect(4, largeRoom), setEffect(5, TrackFilter{}),
-                                  setEffect(6, Eq{}),     setEffect(7, squashing), setMuted(7, true)};
+                                  setEffect(6, Eq{}),     setEffect(7, squashing), setMuted(7, true),
+                                  setEffect(0, Pumper{})};
     for (int track = 0; track < trackCount; ++track)
         commands.push_back(setTrackVolume(track, Volume{volumes.at(static_cast<size_t>(track))}));
     for (const auto& [track, place, amount] :
@@ -270,6 +272,36 @@ TEST_CASE("pictures of the large view of a compressor while a song plays")
     }
     test::find<juce::Button>(page, "Edit FX 4").onClick();
     keepToLookAt(page, "compressor-in-the-rack-1280x800");
+}
+
+TEST_CASE("pictures of the pedal of the pumper, alone and on the page")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    const auto change = [&](const Command& command) {
+        REQUIRE(rig.app.workspace.change(command));
+        test::letTimeGoBy(50);
+    };
+    change(setEffect(0, Pumper{}));
+    change(setEffect(1, Compressor{}));
+    change(setEffect(2, Reverb{}));
+    for (const int track : {0, 1, 2, 5})
+        change(setSend(track, 0, Volume{100}));
+    buttonWithText(page, "Mixer").onClick();
+    for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "pumper-on-page-" + juce::String(size.x) + "x" + juce::String(size.y), 2.0f);
+    }
+    auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
+    keepToLookAt(pedal, "pumper", 4.0f);
+    keepToLookAt(pedal, "pumper-in-its-own-size");
+    change(setEffect(0, Pumper{.sync = false}));
+    test::find<mixer::SliderBox>(page, "FX 1 Pumper Release").setValue(45, juce::sendNotificationSync); // Chooses it.
+    keepToLookAt(pedal, "pumper-release", 4.0f);
+    change(switchEffect(0, false));
+    keepToLookAt(pedal, "pumper-off", 4.0f);
 }
 
 TEST_CASE("MUTE lights up grey and SOLO yellow, both with a bar, and all the words can be read in every window")

@@ -57,7 +57,7 @@ private:
 
     void set(const HeardPumper& wanted);
     void moveTo(const Amounts& amounts);
-    void followRounds(const std::optional<PlaceInPattern>& place, int frames);
+    void followRounds(const std::optional<PlaceInPattern>& place);
     void letThrough(const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place, int start, int frames);
     float next(const std::optional<PlaceInPattern>& place, int frame);
     double openness(const PlaceInPattern& place, int frame, const Duck& duck) const;
@@ -81,9 +81,9 @@ private:
     SmoothGain shift;
 
     // Without Sync, see followRounds().
-    double ahead = 0;                      ///< Of where the song has the round, in rounds.
-    double ticksBefore = 1;                ///< Of a round in the last block.
-    std::optional<std::int64_t> comesNext; ///< Where the song is when it goes on, as its clock counts.
+    double ahead = 0;                     ///< Of where the song has the round, in rounds.
+    double ticksBefore = 1;               ///< Of a round in the last block.
+    std::optional<std::uint32_t> stretch; ///< Of the song in the last block. Empty while nobody heard this.
 
     float gain = 1;
     bool jumps = true; ///< Nobody hears it now, so the next frame has its gain at once.

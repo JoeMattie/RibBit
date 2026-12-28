@@ -20,7 +20,7 @@ void FootSwitch::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
         const bool isOn = getToggleState();
         (isPressed ? design->switchPressed : design->switchUp).draw(g, design->footSwitch);
         (isOn ? design->lampOn : design->lampOff).draw(g, design->lamp);
-        g.setFont(look::font::label());
+        g.setFont(design->fontOfButtons());
         drawOnPedal(g, design->letters, isOn ? "On" : "Off", design->onWord, juce::Justification::centredLeft);
     }
     if (hasKeyboardFocus(false))
