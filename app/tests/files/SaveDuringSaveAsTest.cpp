@@ -1,4 +1,3 @@
-#include "ChosenFolderRig.h"
 #include "QuickPage.h"
 #include "RealRig.h"
 #include "files/SongWindow.h"
@@ -93,22 +92,28 @@ TEST_CASE("Save during a Save as is not lost when somebody opens the window for 
     rig.isAllInNewFile();
 }
 
-TEST_CASE("Save during a Save as is not lost when the app waits for a slow folder for exports at that moment")
+TEST_CASE("Save during the first Save as of a new song is not lost when somebody cancels a second Save as")
 {
-    DuringSaveAs<test::ChosenFolderRig> rig;
-    const auto mixes = rig.make("Mixes");
-    rig.choose(rig.exports(), mixes);
-    test::SlowFolder slow{rig.chosenDisk, mixes};
-    slow.stop();
-    rig.desk.exportProjectFile();
+    DeskRig rig;
+    const auto song = rig.song("Tram");
+    rig.edit(133);
+    rig.keeper->holdsSavesBack = true;
+    rig.desk.saveAs();
+    rig.settle();
+    rig.windows->choose(song);
+    rig.settle();
+    rig.edit(144);
     rig.desk.save();
-    slow.answer();
+    rig.desk.saveAs();
     rig.settle();
     REQUIRE(rig.windows->isOpen());
     rig.windows->cancel();
     rig.settle();
-    rig.saveAsWorks();
-    rig.isAllInNewFile();
+    rig.keeper->holdsSavesBack = false;
+    rig.keeper->endSaveWell();
+    rig.settle();
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    CHECK(rig.keeper->files.at(pathTo(song)).song.tempo == Tempo{144});
 }
 
 TEST_CASE("Save during a Save as goes into the new file after the answer when the app has something to say meanwhile")

@@ -455,14 +455,12 @@ void SongDesk::save()
 {
     // The open song can be the one that gets another place. A Save new that waits will have the same changes.
     saveWaits = saveWaits || isMovingSong || (waitsForFolder && !newFileWaits);
-    if (!isFreeOrSaysWhy() && !waitsForFolder)
+    if (!isFreeOrSaysWhy())
         return;
     if (savesAsRunning > 0) { // It belongs into the new file. The old one is what somebody wanted to keep.
         saveWaits = true;
         return keeper->whenNoSaveRuns([this] { saveAtLast(); });
     }
-    if (waitsForFolder)
-        return;
     saveThen([](const SongState&) {});
 }
 
