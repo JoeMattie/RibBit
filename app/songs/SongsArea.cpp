@@ -257,6 +257,13 @@ SongsArea::Selected SongsArea::selectedNow() const
     return {workspace.shownColumn().identity, workspace.selectedRow()};
 }
 
+// What a hand has begun here was meant for the song that was in view before.
+void SongsArea::otherSongInView()
+{
+    for (auto* arrow : {&back, &forward, &numberDown, &numberUp})
+        arrow->endPress();
+}
+
 // When it led back to what plays, the strip is there already, or the person has scrolled away from it.
 void SongsArea::historyLedHere(bool hasArranged)
 {
