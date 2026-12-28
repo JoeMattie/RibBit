@@ -4,6 +4,7 @@
 #include <bit>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 namespace iconsequence {
 
@@ -283,7 +284,7 @@ double ReverbEffect::gapOf(const HeardReverb& reverb, double stepFrames) const
 
 void ReverbEffect::set(const HeardReverb& reverb, double newGap)
 {
-    settings = reverb;
+    const HeardReverb before = std::exchange(settings, reverb);
     gap = newGap;
     const double seconds = reverb.length.now / 1000.0;
     const double scale = std::sqrt(static_cast<double>(reverb.length.now) / ReverbLength::highest);
@@ -295,7 +296,10 @@ void ReverbEffect::set(const HeardReverb& reverb, double newGap)
     entrance.moveTo(timesFor(entranceTimes, scale, std::max(shortestGap, gap - firstWay), sampleRate));
 
     const Damping damping = dampingFor(times, reverb.highCut.now, sampleRate * seconds, sampleRate);
-    const bool dampingSlides = reverb.length.slides || reverb.highCut.slides;
+    // It goes by both of them. A slide of one must not hurry a person who moves the other.
+    const auto isAtMostASlide = [](HeardValue from, HeardValue to) { return to.slides || to.now == from.now; };
+    const bool dampingSlides =
+        isAtMostASlide(before.length, reverb.length) && isAtMostASlide(before.highCut, reverb.highCut);
     fresh.follow(damping.shareOfNew, dampingSlides, fadeFrames);
     held.follow(damping.shareOfOld, dampingSlides, fadeFrames);
     loudness.follow({static_cast<float>(std::sqrt(1 - damping.energyKept)), dampingSlides}, fadeFrames);

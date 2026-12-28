@@ -330,6 +330,7 @@ TEST_CASE("a setting of an effect slides evenly for the ear, and is on time all 
         return changed;
     };
     double last = 100;
+    int stepsLater = 0; // That it is heard.
     const auto percent = [](double share) { return static_cast<int>(std::lround(100 * share)); };
     SUBCASE("Cutoff goes in octaves")
     {
@@ -352,6 +353,16 @@ TEST_CASE("a setting of an effect slides evenly for the ear, and is on time all 
             return still(Delay{.left = EchoSteps{1}, .right = EchoSteps{1}, .volume = Volume{percent(share)}});
         };
     }
+    SUBCASE("High cut of a delay, in octaves too")
+    {
+        control = "effect.1.delay.high_cut";
+        last = 12800;
+        stepsLater = 1; // It makes darker what goes in.
+        stillAt = [&](double share) {
+            const auto highCut = HighCut::clamped(static_cast<int>(std::lround(200 * std::pow(64, share))));
+            return still(Delay{.left = EchoSteps{1}, .right = EchoSteps{1}, .repeats = Repeats{0}, .highCut = highCut});
+        };
+    }
     SUBCASE("the volume of a reverb")
     {
         control = "effect.1.reverb.volume";
@@ -366,7 +377,7 @@ TEST_CASE("a setting of an effect slides evenly for the ear, and is on time all 
     const int late = SongPlayer(sampleRate).delayFrames(); // All sound is.
     for (const double share : {0.3, 0.7}) {
         CAPTURE(share);
-        const int from = static_cast<int>(share * slideEnd * step) + late - window / 2;
+        const int from = static_cast<int>((share * slideEnd + stepsLater) * step) + late - window / 2;
         const auto distance = [&](int hundredths) {
             const std::vector<float> other = soundOf(stillAt(share + hundredths / 100.0), from + window);
             return std::transform_reduce(other.begin() + from, other.end(), sound.begin() + from, 0.0, std::plus{},
