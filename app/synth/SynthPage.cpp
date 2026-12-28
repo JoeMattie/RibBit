@@ -259,6 +259,7 @@ SynthPage::~SynthPage()
 {
     drawing.onBeginOrEnd = [] {};
     drawing.cancel();
+    instrument.setSolo(false); // Nothing would show any more why the others are silent.
     workspace.removeListener(this);
     instrument.presets().own().changes.removeChangeListener(this);
     songChanges.removeChangeListener(this);
