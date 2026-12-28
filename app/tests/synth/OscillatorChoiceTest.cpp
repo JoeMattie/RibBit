@@ -513,6 +513,36 @@ TEST_CASE("Solo goes off when another instrument, sound or song opens, and when 
     CHECK(rig.isHeard());
 }
 
+TEST_CASE("Solo goes off when the list of sounds hides its button, and stays off after that")
+{
+    SoloRig rig;
+    rig.pressSolo();
+    rig.app.engine.keyDown(0, c2);
+    REQUIRE_FALSE(rig.isHeard());
+    juce::String way, back;
+    SUBCASE("the list of sounds")
+    {
+        way = back = "Sound: " + rig.shownSoundName();
+    }
+    SUBCASE("Save as")
+    {
+        way = "Save as";
+        back = "Cancel";
+    }
+    const auto& controls = *rig.choice().findParentComponentOfClass<ControlsView>();
+    test::press(rig.page->titleRow(), way);
+    rig.settle();
+    REQUIRE_FALSE(controls.isVisible());
+    CHECK_FALSE(rig.instrument.isSolo());
+    CHECK(rig.isHeard());
+
+    test::press(rig.page->titleRow(), back);
+    rig.settle();
+    REQUIRE(controls.isVisible());
+    CHECK_FALSE(rig.solo().getToggleState());
+    CHECK(rig.isHeard());
+}
+
 TEST_CASE("Solo stands between the switch and Copy from..., and a finger can hit each of them")
 {
     ChoiceRig rig;
