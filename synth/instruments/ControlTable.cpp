@@ -151,7 +151,7 @@ constexpr ControlInfo arpeggioPitch(
 {
     return {.control = control, .id = id, .name = name, .group = "Arpeggiator", .explanation = explanation,
             .unit = "semitones", .lowest = pitchOff, .highest = 24, .defaultValue = usual, .scale = ControlScale::whole,
-            .offBelow = -24, .ofWholeSound = true, .cameLater = true, .hidden = true};
+            .offBelow = -24, .ofWholeSound = true, .cameLater = true};
 }
 
 constexpr double fourSteps = 5; // Its place in lfoLengths.
@@ -188,7 +188,7 @@ constexpr std::array<ControlInfo, controlCount> table{{
     {.control = Control::arpeggioSpeed, .id = "arpeggio_speed", .name = "Speed", .group = "Arpeggiator",
      .explanation = "How many pitches the arpeggiator plays in a step, or all of them at once.",
      .highest = lastOf(arpeggioSpeeds), .defaultValue = 3, .scale = ControlScale::choice, .choices = arpeggioSpeeds,
-     .ofWholeSound = true, .cameLater = true, .hidden = true},
+     .ofWholeSound = true, .cameLater = true},
 
     {.control = Control::tune, .id = "tune", .name = "Tune", .group = "Sound",
      .explanation = "Moves this oscillator up or down from the note.",
