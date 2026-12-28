@@ -287,6 +287,29 @@ TEST_CASE("a dropped skin with the name of an unsaved own skin leaves the other 
     }
 }
 
+TEST_CASE("after a new start, a dropped skin brings the question only when the one before has changes")
+{
+    for (const auto isChanged : {false, true}) {
+        CAPTURE(isChanged);
+        SkinsWithOneName first;
+        first.chooseNight();
+        if (isChanged)
+            first.change();
+        SkinsWithOneName rig{first.folders, first.app.settings}; // Nobody has opened the settings in it.
+        const auto before = rig.textOf("Night");
+        rig.drop(skinCalled("Tram", juce::Colours::darkred));
+        if (isChanged) {
+            CHECK(rig.asked() == quoted("Save changes to", "Night", "?"));
+            rig.answer("Don't save");
+            rig.settle();
+        }
+        CHECK(rig.asked().isEmpty());
+        CHECK(rig.chosen() == skinCalled("Tram", juce::Colours::darkred));
+        CHECK(rig.textOf("Night") == before);
+        CHECK(rig.files() == juce::StringArray{"Night.skin", "Tram.skin"});
+    }
+}
+
 TEST_CASE("Save in the question gives an unsaved skin another name when a file has a skin with its name")
 {
     struct Other {
