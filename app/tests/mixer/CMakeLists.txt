@@ -11,6 +11,7 @@ iconsequence_app_test(mixer SOURCES
     MovedByHandTest.cpp
     MovingFadersTest.cpp
     MuteSoloTest.cpp
+    PedalTest.cpp
     PictureTest.cpp
     SelectedNoteTest.cpp
     VolumeFaderTest.cpp
