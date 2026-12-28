@@ -12,8 +12,10 @@ ControlName ofTrack(int track, const char* setting)
 }
 } // namespace
 
-MixerPanel::MixerPanel(AppContext& contextToUse)
-    : context(contextToUse), shownSong(context.editor.song().identity.value)
+MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& positionsToUse,
+                       mixer::EffectShelf::WidthOf widthOf)
+    : context(contextToUse), positions(positionsToUse), shownSong(context.editor.song().identity.value),
+      shelf(std::move(widthOf))
 {
     setTitle("Effects");
     setFocusContainerType(FocusContainerType::focusContainer);
@@ -23,6 +25,9 @@ MixerPanel::MixerPanel(AppContext& contextToUse)
     connect(board.masterStrip(), mixer::masterVolume());
     for (int place = 0; place < effectPlaceCount; ++place)
         addCard(place);
+    addAndMakeVisible(shelf);
+    shelf.slideTo(positions[shownSong]);
+    shelf.onSlide = [this] { positions[shownSong] = shelf.position(); };
 
     context.songChanges.addChangeListener(this);
     showSong();
@@ -75,7 +80,7 @@ void MixerPanel::addCard(int place)
     card->onSwitch = [this, place] {
         press(switchEffect(place, !isSwitchedOn(context.editor.song().effects[static_cast<size_t>(place)])));
     };
-    addAndMakeVisible(card);
+    shelf.add(*card);
 }
 
 void MixerPanel::connect(mixer::VolumeControl& control, const ControlName& name)
@@ -165,6 +170,7 @@ void MixerPanel::showSong()
     const auto& song = context.workspace.songOnControls();
     const int armings = context.workspace.armings();
     const bool isOtherSong = std::exchange(shownSong, song.identity.value) != song.identity.value;
+    const int position = positions[shownSong];
     if (std::exchange(shownArmings, armings) != armings || isOtherSong) {
         board.forgetInput();
         for (auto* card : cards)
@@ -173,6 +179,9 @@ void MixerPanel::showSong()
     board.show(song);
     for (int place = 0; place < cards.size(); ++place)
         cards[place]->show(song.effects[static_cast<size_t>(place)]);
+    shelf.show(song.effects);
+    if (isOtherSong)
+        shelf.slideTo(position);
     showWhatIsInNote();
 }
 
@@ -199,13 +208,7 @@ void MixerPanel::showWhatIsInNote()
 
 void MixerPanel::resized()
 {
-    constexpr int spaceBetween = 7;
-    auto area = getLocalBounds();
-    const int width = (area.getWidth() - spaceBetween * (cards.size() - 1)) / cards.size();
-    for (auto* card : cards) {
-        card->setBounds(area.removeFromLeft(width));
-        area.removeFromLeft(spaceBetween);
-    }
+    shelf.setBounds(getLocalBounds());
 }
 
 } // namespace iconsequence
