@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../controls/ColourSliders.h"
 #include "OpenInstrument.h"
 
 namespace iconsequence {
@@ -28,17 +29,7 @@ public:
     };
 
 private:
-    class ColourSlider;
-
-    // Where the sliders stand, each from 0 to 1. The colour alone does not say it: grey has no hue, and black has no
-    // saturation either.
-    struct Mix {
-        float hue = 0, saturation = 0, brightness = 0;
-
-        // Keeps from `before` what this colour does not say.
-        static Mix of(juce::Colour, const Mix& before);
-        juce::Colour colour() const { return juce::Colour::fromHSV(hue, saturation, brightness, 1.0f); }
-    };
+    using Mix = ColourMix;
 
     // From the first movement of a slider until it is let go. The wheel and the arrow keys let go by themselves, a
     // moment after the last movement, but not while an arrow key is still down. The system can take longer than that
@@ -49,13 +40,11 @@ private:
         Mix mixBefore;
     };
 
-    void add(ColourSlider&, float Mix::* part);
     void moveTo(const Mix&);
     void takeBack();
     void endTurn();
     void choose(std::optional<juce::Colour>);
     void refresh();
-    void showMix();
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
     void modeChanged() override { refresh(); }
@@ -71,7 +60,7 @@ private:
     Mix mix;
     std::optional<Turn> turn;
 
-    std::unique_ptr<ColourSlider> hue, saturation, brightness;
+    ColourSliders sliders;
     juce::TextButton randomize{"Randomize"};
     juce::TextButton reset{"Reset to default"};
 

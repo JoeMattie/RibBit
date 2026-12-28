@@ -275,6 +275,43 @@ TEST_CASE("each new note begins with the first pitch, and a glide note takes the
     CHECK(heard(recorder) == Pitches{0, 4, 0, 4 - 5, 7 - 5, 12 - 5, 0 - 5});
 }
 
+TEST_CASE("keys that are added to a held note change its chord, and the note does not start again")
+{
+    const auto chord = [](const Pitches& pitches) { return *withChord(noteOf(typed), pitches).arp; };
+    Recorder recorder({sineWith({{"arpeggio_speed", "1_per_step"}})});
+    recorder.start(noteOf(typed));
+    recordSteps(recorder, 1);
+    recorder.changeChord(chord({0, 4}));
+    recordSteps(recorder, 2);
+    recorder.changeChord(chord({-5, 0, 7}));
+    recordSteps(recorder, 3);
+    CHECK(heard(recorder) == Pitches{0, 0, 4, 7, -5, 0});
+    CHECK(recorder.activeVoices() == 1);
+
+    Recorder together({sineWith({{"arpeggio_speed", "all_at_once"}})});
+    together.start(noteOf(typed));
+    recordSteps(together, 1);
+    together.changeChord(chord({-5, 0, 4}));
+    recordSteps(together, 1);
+    CHECK(isTogether({0}, {-5, 4}, together, 0));
+    CHECK(isTogether({-5, 0, 4}, {}, together, 1));
+}
+
+TEST_CASE("a note that was let go keeps its chord, whatever keys come")
+{
+    const auto played = [](bool changes) {
+        Recorder recorder({with(sineWith({}), {{"release", 500.0}})});
+        recorder.start(noteOf(typed));
+        recordSteps(recorder, 1);
+        recorder.release();
+        if (changes)
+            recorder.changeChord(*withChord(noteOf(typed), {0, 4}).arp);
+        recordSteps(recorder, 2);
+        return recorder.left;
+    };
+    CHECK(played(true) == played(false));
+}
+
 TEST_CASE("the run goes on while the note fades")
 {
     Recorder recorder({with(sineWith(arpeggio("1_per_step", {0, 4, 7, 12})), {{"release", 5000.0}})});
@@ -396,8 +433,8 @@ TEST_CASE("the arpeggiator changes nothing in how loud a note is and when it end
 TEST_CASE("the arpeggiator allocates and frees no memory, also while its controls are turned")
 {
     Recorder recorder({arpeggio("8_per_step", {0, 4, 7, 12, 16})});
-    recorder.left.reserve(100000);
-    recorder.right.reserve(100000);
+    recorder.left.reserve(200000);
+    recorder.right.reserve(200000);
     recorder.start(noteOf(60));
     const Note next = withChord(noteOf(62, true), {0, 3, 7, 10, 14});
     for (const char* speed : {"8_per_step", "all_at_once", "4_per_step"})
@@ -407,6 +444,8 @@ TEST_CASE("the arpeggiator allocates and frees no memory, also while its control
             const std::size_t freed = releasesOnThisThread();
             recorder.record(3000);
             recorder.start(next);
+            recorder.record(3000);
+            recorder.changeChord(*next.arp);
             recorder.record(3000);
             CHECK(allocationsOnThisThread() == allocated);
             CHECK(releasesOnThisThread() == freed);

@@ -19,6 +19,9 @@ public:
     void start(const NoteStart& start, std::span<const InstrumentSound> instruments);
     void release();
 
+    /// The held note plays these pitches from now on. Does nothing when none is held.
+    void changeChord(const ArpPitches& pitches);
+
     /// Silences the track within 5 ms.
     void cutOff();
 

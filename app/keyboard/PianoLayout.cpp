@@ -101,7 +101,9 @@ void drawPianoKey(juce::Graphics& g, Pitch pitch, juce::Rectangle<float> whole, 
     auto key = whole.reduced(1.0f, 0).withTop(-look::size::corner);
     if (state.isDown)
         key.removeFromBottom(3.0f);
-    g.setColour(state.isDown ? look::colour::active : (black ? look::colour::blackKey : look::colour::whiteKey));
+    const auto held = black ? look::colour::heldDarkKey : look::colour::active;
+    const auto textOnHeld = black ? look::colour::textOnHeldDarkKey : look::colour::textOnActive;
+    g.setColour(state.isDown ? held : (black ? look::colour::blackKey : look::colour::whiteKey));
     g.fillRoundedRectangle(key, look::size::corner);
     if (black) {
         g.setColour(look::colour::outline);
@@ -109,14 +111,14 @@ void drawPianoKey(juce::Graphics& g, Pitch pitch, juce::Rectangle<float> whole, 
     }
 
     const auto names = whole.withTop(whole.getBottom() - keyNameHeight);
-    g.setColour(state.isDown ? look::colour::textOnActive : look::colour::textOnWhiteKey);
+    g.setColour(state.isDown ? textOnHeld : look::colour::textOnWhiteKey);
     g.setFont(look::font::heading());
     if (piano::isC(pitch) || (state.isDown && !black))
         g.drawText(piano::nameOf(pitch), names, juce::Justification::centredTop, false);
 
     if (state.letter.isNotEmpty()) {
         const auto atRest = black ? look::colour::textOnBlackKey : look::colour::textOnWhiteKey;
-        g.setColour(state.isDown ? look::colour::textOnActive : atRest);
+        g.setColour(state.isDown ? textOnHeld : atRest);
         g.setFont(look::font::label());
         drawComputerKey(g, state.letter, black ? names : names.translated(0, -names.getHeight()));
     }

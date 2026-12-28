@@ -669,12 +669,13 @@ TEST_CASE("a title that was typed for the open song is still there after the son
 
 TEST_CASE("the words about a move fit beside Cancel, and only names are cut")
 {
-    Moved moved{.name = "Night bus", .folder = "Drafts", .end = {}};
+    Moved moved{.name = "Night bus", .folder = "Drafts"};
     juce::StringArray lines;
-    const auto fails = [&](DiskResult reason) { moved.end.reason = reason; };
+    const auto fails = [&](std::optional<DiskResult> reason, const char* why = "") {
+        moved.whyNot = {SaveTrouble::other, {ErrorKind::refused, why}, reason};
+    };
     SUBCASE("moved")
     {
-        moved.end.renamed = true;
         lines = {"Night bus is in Drafts now."};
     }
     SUBCASE("taken")
@@ -720,17 +721,17 @@ TEST_CASE("the words about a move fit beside Cancel, and only names are cut")
     SUBCASE("a drive on which a move can lose something")
     {
         fails(DiskResult::failed);
-        moved.end.trouble = SaveTrouble::driveIsNotSafe;
+        moved.whyNot->trouble = SaveTrouble::driveIsNotSafe;
         lines = {"Night bus was not moved.", "RibBit can't move files safely on this drive."};
     }
     SUBCASE("another file is being saved, read or deleted")
     {
-        moved.end.error = {ErrorKind::refused, "RibBit is busy with another file."};
+        fails({}, "RibBit is busy with another file.");
         lines = {"Night bus was not moved.", "RibBit is busy with another file."};
     }
     SUBCASE("a reason that the disk did not give")
     {
-        moved.end.error = {ErrorKind::refused, "It is only a link to a song in another folder."};
+        fails({}, "It is only a link to a song in another folder.");
         lines = {"Night bus was not moved.", "It is only a link to a song in another folder."};
     }
     const SongsWithFolder songs;

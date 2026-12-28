@@ -35,11 +35,11 @@ Clicking an empty slot while the song plays selects it and shows its column with
 
 ## Change tempo and shuffle
 
-**Tempo** is in the upper control row. It runs from 40 to 280 beats per minute and starts at 120. Drag the slider, click to jump to a value, use the mouse wheel, or click the number to type one. A double click returns it to 120. **Slower** and **Faster** are in the lower control row and change the tempo by one beat per minute. Tempo belongs to the song.
+**Tempo** is in the lower control row next to the **Mixer**, below **Volume**. It runs from 40 to 280 beats per minute and starts at 120. Drag the slider, click to jump to a value, use the mouse wheel, or click the number to type one. A double click returns it to 120. **Slower** and **Faster** are under **Glide** and **Automation** in the lower control row and change the tempo by one beat per minute. Tempo belongs to the song.
 
 **Shuffle %** is in the lower control row. It runs from 0 to 100 and starts at 0. Drag the slider, click to jump, use the mouse wheel, or click the number to type a value. A double click returns it to 0. Shuffle moves every second step later in proportion to the value. At 100% an even step comes half a step late. Shuffle belongs to the song.
 
-**Tempo** and **Shuffle %** are saved with the song and can be undone. A right click on **Tempo** moves it too, and **Undo** brings it back. A message after a save or another action appears over the upper control row. A short message ends at **Glide**, so **Tempo** stays readable. A longer message covers **Tempo** for a few seconds. **Volume** is never covered. Click the message to dismiss it.
+**Tempo** and **Shuffle %** are saved with the song and can be undone. A right click on **Tempo** moves it too, and **Undo** brings it back. A message after a save or another action stands over the upper row for a few seconds, from **Velocity** to **Glide**, or to **Automation** if it is longer. Only a very long message also covers **Track**, **All** and **Drag**. None covers **Record**, **Volume** or **Tempo**. On the back of a pattern it stands in the lower row, from **Shuffle %** to **Faster**, unless a panel lies there. Click the message to dismiss it.
 
 ## Keep time with Metro
 

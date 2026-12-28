@@ -39,6 +39,7 @@ public:
 
     void start(const Note& note, const OscillatorSound& sound, RandomStream forLfo);
     void glideTo(const Note& note);
+    void changeChord(const ArpPitches& chordOfNote) { arpeggio.changeChord(chordOfNote); }
 
     /// The one place where settings and the tempo come in, before a tick is worked out from them.
     void aimAt(const OscillatorSound& sound, double framesPerStep);

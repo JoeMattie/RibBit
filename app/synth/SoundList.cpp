@@ -178,6 +178,7 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
     heading.setFont(look::font::label());
     look::setColour(heading, juce::Label::textColourId, &look::Skin::textQuiet);
     heading.setMinimumHorizontalScale(1.0f);
+    heading.setBorderSize({});
     newFolder.onClick = [this] { onNewFolder(); };
     done.onClick = [this] { onDone(); };
     rename.onClick = [this] { onRename(); };
@@ -228,35 +229,37 @@ void SoundList::refresh(const std::optional<std::string>& folderToSaveIn)
                     juce::dontSendNotification);
 }
 
-// The question stands in the place of the heading and New folder, because a long name needs four lines. A label would
-// cut off the end of a name in one long word.
+// The question stands in the place of New folder, where a long name has room for four lines. A label would cut off the
+// end of a name in one long word.
 void SoundList::paint(juce::Graphics& g)
 {
     if (!soundToDelete)
         return;
-    const auto room = heading.getBorderSize().subtractedFrom(questionArea).toFloat();
+    const auto room = questionArea.toFloat();
     questionIn(room, askToDelete(*soundToDelete)).draw(g, room);
 }
 
+// The buttons beside the lists are in line with the rows in them. Edit is where the button of that name is while no
+// panel is open.
 void SoundList::resized()
 {
     auto area = getLocalBounds();
-    auto side = area.removeFromLeft(sideWidth);
-    area.removeFromLeft(2 * look::size::gap);
-    questionArea = side.removeFromTop(side.getHeight() - 2 * look::size::touchTarget - look::size::gap);
-    auto top = questionArea.withTrimmedBottom(look::size::gap);
-    newFolder.setBounds(top.removeFromBottom(look::size::touchTarget));
-    heading.setBounds(top);
-    done.setBounds(side.removeFromBottom(look::size::touchTarget));
-    side.removeFromBottom(look::size::gap);
-    auto ownRow = side.removeFromBottom(look::size::touchTarget);
-    rename.setBounds(ownRow.removeFromLeft((ownRow.getWidth() - look::size::gap) / 2));
-    ownRow.removeFromLeft(look::size::gap);
-    remove.setBounds(ownRow);
-
+    auto side = area.removeFromRight(sideWidth);
+    area.removeFromRight(2 * look::size::gap);
     folders->setBounds(area.removeFromLeft(foldersWidth));
     area.removeFromLeft(gapBetweenLists);
     sounds->setBounds(area);
+
+    heading.setBounds(side.removeFromTop(shelfHeadingHeight));
+    const auto rowHeight = side.getHeight() / rowsInView;
+    const auto takeRow = [&] { return side.removeFromTop(rowHeight).withTrimmedBottom(gapBetweenButtons); };
+    done.setBounds(takeRow());
+    newFolder.setBounds(takeRow());
+    auto ownRow = takeRow();
+    questionArea = newFolder.getBounds().withTop(done.getBottom() + 1).withBottom(ownRow.getY() - 1);
+    rename.setBounds(ownRow.removeFromLeft((ownRow.getWidth() - gapBetweenButtons) / 2));
+    ownRow.removeFromLeft(gapBetweenButtons);
+    remove.setBounds(ownRow);
 }
 
 void SoundList::choose(SoundFolder folder)
@@ -331,7 +334,6 @@ void SoundList::askBeforeDeleting(std::optional<OwnPresetId> id)
     if (isNewQuestion)
         deleting.warningAppears();
     const auto isAsking = soundToDelete.has_value();
-    heading.setVisible(!isAsking);
     newFolder.setVisible(!isAsking);
     repaint();
     remove.setButtonText(isAsking ? "Really delete?" : "Delete");
@@ -340,7 +342,7 @@ void SoundList::askBeforeDeleting(std::optional<OwnPresetId> id)
                                : "Deletes your own sound from this list. Songs that use it keep it.");
     rename.setEnabled(!isAsking); // It stays where it is, so that a click there by mistake does not delete.
     look::setWarning(remove, isAsking);
-    remove.setMouseClickGrabsKeyboardFocus(!isAsking); // A click that asks leads the focus to Show controls, see below.
+    remove.setMouseClickGrabsKeyboardFocus(!isAsking); // A click that asks leads the focus to Edit, see below.
     if (isAsking) {
         deleting.moveOldFocusTo(done); // So that Return does not answer when it is held or pressed once more.
         startTimer(1000 * secondsToConfirm);

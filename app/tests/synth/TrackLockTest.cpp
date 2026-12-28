@@ -69,7 +69,7 @@ TEST_CASE("with Track Lock, a tap on another track closes the list of sounds, an
     rig.page->show(SynthPage::Shows::sounds);
     rig.workspace.tapSlot({0, 4});
     rig.settle();
-    test::buttonNamed(*rig.page, "Show controls"); // The same track, so the list is still there.
+    test::buttonNamed(*rig.page, "Edit"); // The same track, so the list is still there.
     rig.workspace.tapSlot({2, 0});
     rig.settle();
     CHECK(rig.instrument.number().value() == 3);

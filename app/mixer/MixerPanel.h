@@ -27,7 +27,7 @@ private:
     void connectTrack(int track);
     void addCard(int place);
     void change(const juce::Component& slider, const Command&);
-    void replace(int place, const Effect&);
+    void press(const Command&);
     void press(const ControlName&, bool isOn);
     void beginOrGoOn(const juce::Component& slider);
     void showWhatIsInNote();
