@@ -388,6 +388,14 @@ TEST_CASE("the point of a pass goes up and down with its Q, and the wheel does n
     eq.bands[0].q = EqQ{20};
     CHECK(rig.eq() == eq);
 
+    hand.press(curve.placeOf(100, 6));
+    hand.moveBy(0.0f, -20000.0f); // Far beyond the window.
+    hand.release();
+    CHECK(rig.eq().bands[0].q == EqQ{EqQ::highest});
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.eq() == eq);
+
     hand.turnWheel(curve.placeOf(100, 6), 30);
     eq.bands[0].q = EqQ{EqQ::highest};
     CHECK(rig.eq() == eq);

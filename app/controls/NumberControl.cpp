@@ -108,6 +108,15 @@ void NumberControl::endRunOfWheel()
         onLetGo();
 }
 
+void NumberControl::forgetInput()
+{
+    constexpr bool dropsWhatIsTyped = true;
+    number.hideEditor(dropsWhatIsTyped);
+    slider.endDrag();
+    isHeld = false;
+    endRunOfWheel();
+}
+
 void NumberControl::enterText(const juce::String& text)
 {
     const auto digits = text.trim();

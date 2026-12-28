@@ -136,7 +136,7 @@ struct PartlyReadRig : Rig {
             for (const SaveEnd& end : {save(each), app->saveCopy(each, app->agree(each))}) {
                 CHECK_FALSE(end.saved);
                 CHECK(end.error.kind == ErrorKind::refused);
-                CHECK(end.error.message.find("not all of it could be read") != std::string::npos);
+                CHECK(end.error.message.find("not everything is as it was") != std::string::npos);
             }
             CHECK(disk.at(each) == content);
         }
