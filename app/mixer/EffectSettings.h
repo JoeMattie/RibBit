@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/EffectControls.h"
 #include "pedals/PedalDesign.h"
 
 #include <vector>
@@ -9,6 +10,7 @@ namespace iconsequence::mixer {
 // One thing that a person can set about an effect, as whole numbers for a slider. The functions need an effect of the
 // kind that the setting belongs to.
 struct EffectSetting {
+    const char* id; // As automation notes call it, in core/model/EffectControls.h. Null when they cannot change it.
     const char* name;
     const char* explanation;
     int lowest, highest;
@@ -16,13 +18,13 @@ struct EffectSetting {
     void (*write)(Effect&, int);
     juce::String (*text)(int);
     bool (*isShown)(const Effect&) = [](const Effect&) { return true; };
-    int perNotch = 1; // Of the mouse wheel.
+    int perNotch = 1;                                                   // Of the mouse wheel.
     bool (*counts)(const Effect&) = [](const Effect&) { return true; }; // False while it changes nothing.
 
-    // For a setting that can also stand between two amounts of the slider: how to copy it as it is, and what the box
-    // shows then instead of the nearest amount.
-    void (*copy)(Effect& to, const Effect& from) = nullptr;
+    // For a setting that can also stand between two amounts of the slider: what the box shows then instead of the
+    // nearest amount. Without an id, it also needs to say how to copy it as it is.
     juce::String (*exactText)(const Effect&) = nullptr;
+    void (*copy)(Effect& to, const Effect& from) = nullptr;
 };
 
 // A button among the sliders. It is lit while isOn says so.
@@ -49,7 +51,7 @@ struct EffectKind {
     const char* note = "";
     // For an effect with more settings than its box has room for. The box has the button Edit then.
     std::unique_ptr<LargeView> (*makeLargeView)(AppContext&) = nullptr;
-    int width = 149; // On the shelf. Eight of these stand there side by side without sliding.
+    int width = 149;                 // On the shelf. Eight of these stand there side by side without sliding.
     const char* shortName = nullptr; // For the head of its box and beside the sends, if the name is too long for these.
     // Null as long as it is only a box with rows.
     std::shared_ptr<const PedalDesign> (*pedal)() = [] { return std::shared_ptr<const PedalDesign>{}; };
@@ -67,5 +69,8 @@ const EffectKind* kindOf(const Effect&); // Null for an empty place.
 juce::String shortNameOf(const Effect&); // Empty for an empty place.
 
 juce::String gainText(int halfDecibels); // Such as "+3.5 dB"
+
+// What automation notes change with this setting of the effect. Null when it has no such setting.
+const EffectControl* controlOf(const Effect&, std::string_view id);
 
 } // namespace iconsequence::mixer

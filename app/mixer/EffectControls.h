@@ -9,6 +9,13 @@
 
 namespace iconsequence::mixer {
 
+// A slider of the rack, and what it sets.
+struct BoxOfSetting {
+    SliderBox& box;
+    const EffectKind& kind;
+    const EffectSetting& setting;
+};
+
 // The settings of one kind of effect in one place of the rack, or some of them. They hide while something else stands
 // there. They never go away, because a hand may still hold one of them.
 class EffectControls final : public juce::Component {
@@ -20,12 +27,14 @@ public:
     void showHint(const juce::String&); // In the place of the note of the effect. Empty to show that again.
     void forgetInput();
 
-    const juce::OwnedArray<SliderBox>& boxes() const { return sliders; }
+    std::vector<BoxOfSetting> boxes() const;
     const std::shared_ptr<const PedalDesign>& design() const { return pedal; } // Null for a box with rows.
 
-    std::function<void(SliderBox&, const Effect&)> onChange; // A box was moved, and this is the effect with it.
-    std::function<void()> beforePress;                       // For a last call of show().
-    std::function<void(const Effect&)> onPress;              // A button was pressed, and this is the effect with it.
+    // Only for a setting without an id: its box was moved, and this is the effect with it.
+    std::function<void(SliderBox&, const Effect&)> onChange;
+    std::function<void()> beforePress; // For a last call of show().
+    std::function<void(const EffectButton&)> onPress;
+    const Effect& effect() const { return shown; }
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -33,6 +42,7 @@ public:
 private:
     void add(const EffectSetting&, size_t placeOnPedal);
     void add(const EffectButton&);
+    void connect(const EffectSetting&, SliderBox&);
     void changeWith(const EffectSetting&, SliderBox&);
     void takeBack(const EffectSetting&, SliderBox&);
     void press(const EffectButton&);

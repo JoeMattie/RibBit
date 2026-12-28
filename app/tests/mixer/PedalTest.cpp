@@ -365,8 +365,8 @@ TEST_CASE("an effect whose pedal does not fit it stands in a box with all its co
             CHECK_FALSE(control->getBounds().isEmpty());
             CHECK(controls.getLocalBounds().contains(control->getBounds()));
         }
-        for (auto* box : controls.boxes())
-            CHECK(box->getTooltip().contains("\nDrag to change."));
+        for (const auto& each : controls.boxes())
+            CHECK(each.box.getTooltip().contains("\nDrag to change."));
     }
 }
 

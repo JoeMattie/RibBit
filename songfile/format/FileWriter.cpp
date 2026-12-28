@@ -418,7 +418,7 @@ void FileWriter::writeSetting(const SettingRule* rule, const ControlValue& value
         json.compact(drawnWaveText(*wave), mostSize);
     else if (const auto* choice = std::get_if<std::string>(&value))
         json.text(*choice);
-    else if (rule && rule->whole)
+    else if (rule && rule->whole && rule->partsInOne == 1)
         json.whole(std::llround(std::get<double>(value)));
     else
         json.number(std::get<double>(value));

@@ -264,10 +264,11 @@ TEST_CASE("an automation note has whole volumes and sends, as the sound and the 
     Editor editor(songWithNotes());
     const SlotPosition there{0, 0};
     REQUIRE(editor.apply(setAutomationNote(0, there, {})).ok());
-    for (const char* text : {"master.volume", "track.3.volume", "track.3.send_8"}) {
+    for (const char* text : {"master.volume", "track.3.volume", "track.3.send_8", "effect.7.reverb.length_ms"}) {
         const ControlName volume = ControlName::from(text).value();
-        REQUIRE(editor.apply(setInAutomationNote(0, there, volume, 50.4)).ok());
-        CHECK(backOf(editor).at(there).changes.at(text) == ControlValue(50.0));
+        const double around = volume.owner == ControlName::Owner::effect ? 1000 : 50;
+        REQUIRE(editor.apply(setInAutomationNote(0, there, volume, around + 0.4)).ok());
+        CHECK(backOf(editor).at(there).changes.at(text) == ControlValue(around));
     }
 }
 
@@ -297,7 +298,9 @@ TEST_CASE("no control gets a value that it cannot have, neither in an automation
     const std::vector<std::pair<std::string, ControlValue>> wrong{{"master.volume", on}, {"master.volume", 101.0},
         {"track.1.volume", -1.0}, {"track.1.mute", 1.0}, {"track.1.solo", std::string("yes")}, {"master.mute", on},
         {"track.1.pan", 5.0}, {"instrument.1.cutoff", UnknownValue{"[]"}}, {"track.1.send_2", 101.0},
-        {"track.1.send_2", on}, {"track.1.send_9", 5.0}, {"master.send_2", 5.0}};
+        {"track.1.send_2", on}, {"track.1.send_9", 5.0}, {"master.send_2", 5.0},
+        {"effect.1.delay.left", 17.0}, {"effect.1.delay.left", on}, {"effect.1.delay.volume", -1.0},
+        {"effect.1.delay.cutoff", 500.0}, {"effect.1.chorus.volume", 5.0}};
     for (const auto& [text, value] : wrong) {
         CAPTURE(text);
         const ControlName name = ControlName::from(text).value();
@@ -316,7 +319,7 @@ TEST_CASE("by hand, a control changes the settings of the song")
     const std::string on = "on";
     for (const auto& [text, value] : std::vector<std::pair<std::string, ControlValue>>{{"master.volume", 12.0},
              {"track.3.volume", 34.0}, {"track.4.mute", on}, {"track.5.solo", on}, {"instrument.1.cutoff", 56.0},
-             {"track.6.send_7", 78.0}})
+             {"track.6.send_7", 78.0}, {"effect.1.delay.high_cut", 910.0}})
         REQUIRE(editor.apply(setControl(ControlName::from(text).value(), value)).ok());
     const Song& song = editor.song();
     CHECK(song.masterVolume == Volume(12));
@@ -324,6 +327,10 @@ TEST_CASE("by hand, a control changes the settings of the song")
     CHECK(song.tracks[3].mute);
     CHECK(song.tracks[4].solo);
     CHECK(song.tracks[5].sends[6] == Volume(78));
+    CHECK(song.effects[0] == Effect{Delay{.highCut = HighCut{910}}});
+    // Something else stands there.
+    checkRefused(editor, setControl(ControlName::from("effect.1.filter.cutoff").value(), 910.0));
+    checkRefused(editor, setControl(ControlName::from("effect.2.delay.high_cut").value(), 910.0));
     CHECK(song.instruments[0].controls.at("cutoff") == ControlValue(56.0));
 }
 

@@ -1,5 +1,6 @@
 // The automation notes on the back of a pattern, in the song file.
 
+#include "core/model/EffectControls.h"
 #include "songfile/format/FileKind.h"
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/SongText.h"
@@ -88,7 +89,14 @@ std::pair<std::string, ControlValue> randomChange(std::mt19937& random)
     case 1: return {"own_track." + std::to_string(1 + below(4)) + "." + strip.first, strip.second};
     case 2: return {"track." + std::to_string(1 + below(16)) + "." + strip.first, strip.second};
     case 3: return {"master.volume", static_cast<double>(below(101))};
-    case 4: return {"effect." + std::to_string(1 + below(8)) + ".delay.repeats", UnknownValue{"\"a \\\" b\""}};
+    case 4: {
+        const std::string place = "effect." + std::to_string(1 + below(8));
+        if (below(3) == 0)
+            return {place + ".chorus.depth", UnknownValue{"\"a \\\" b\""}};
+        const EffectControl& control = effectControls()[below(effectControlCount)];
+        return {place + "." + std::string(control.kind) + "." + std::string(control.setting),
+                control.stored(control.lowest + static_cast<int>(below(4)))};
+    }
     case 5:
         return {"instrument." + std::to_string(1 + below(99)) + ".oscillator." + std::to_string(2 + below(3)) + "."
                     + setting.first,
@@ -143,10 +151,12 @@ TEST_CASE("only a song with automation gets the new number and the new field, an
     CHECK(opened(textOf(both)).song == both);
 }
 
-TEST_CASE("only a song in which a note changes a send gets the number of that, so older releases say that it is newer")
+TEST_CASE("a song whose notes change sends or effects gets the number of that, so older releases say that it is newer")
 {
-    CHECK(automatedSendsVersion > filterVersion);
-    CHECK(songFile.version >= automatedSendsVersion);
+    // Songs out there have these numbers, so they stay.
+    CHECK(automatedSendsVersion == 14);
+    CHECK(automatedSettingsVersion == 17);
+    CHECK(songFile.version >= automatedSettingsVersion);
     const auto numberOf = [](const std::string& control, const ControlValue& value) {
         const std::string text = textOf(songWith({.changes = {{"track.1.volume", 5.0}, {control, value}}}));
         const std::string field = "\"formatVersion\": ";
@@ -155,6 +165,12 @@ TEST_CASE("only a song in which a note changes a send gets the number of that, s
     CHECK(numberOf("track.16.send_1", 0.0) == automatedSendsVersion);
     CHECK(numberOf("own_track.4.send_8", 100.0) == automatedSendsVersion);
     CHECK(numberOf("track.16.mute", std::string("on")) == automationVersion);
+    for (const EffectControl& control : effectControls()) {
+        CAPTURE(control.setting);
+        const std::string name = "effect.8." + std::string(control.kind) + "." + std::string(control.setting);
+        CHECK(numberOf(name, control.stored(control.highest)) == automatedSettingsVersion);
+    }
+    CHECK(numberOf("effect.8.chorus.depth", UnknownValue{"5"}) == automationVersion);
     // What this app does not know has the number of a newer one, which is not known here.
     CHECK(numberOf("track.16.send_9", UnknownValue{"5"}) == automationVersion);
     CHECK(numberOf("master.send_1", UnknownValue{"5"}) == automationVersion);
@@ -186,19 +202,19 @@ TEST_CASE("songs with random automation come back with every value the same")
 
 TEST_CASE("changes that only a newer app knows are reported, kept and written back")
 {
-    const std::string changes = R"("instrument.1.cutoff": 500, "effect.1.delay.repeats": [1, 2.50], "song.tempo": 90,
+    const std::string changes = R"("instrument.1.cutoff": 500, "effect.1.chorus.depth": [1, 2.50], "song.tempo": 90,
         "instrument.1.later": "x", "instrument.1.waveform": "later_wave", "track.3.send.1": 5, "own_track.1.send": null)";
-    const std::string more = R"(, {"track": 1, "step": 9, "glide": true, "changes": {"effect.1.delay.repeats": 3}})";
+    const std::string more = R"(, {"track": 1, "step": 9, "glide": true, "changes": {"effect.1.chorus.depth": 3}})";
     const OpenedSong song = opened(with(songWithChanges(changes, more), "\"formatVersion\": 2", "\"formatVersion\": 99"));
     CHECK(song.report.newer);
     CHECK(song.report.keepOriginal());
     CHECK_FALSE(song.report.losesParts);
     CHECK(song.report.repairs.empty());
     CHECK(song.report.newerParts.kept() ==
-          Lines{"Pattern 00: effect.1.delay.repeats, song.tempo, instrument.1.later, instrument.1.waveform, track.3.send.1, "
+          Lines{"Pattern 00: effect.1.chorus.depth, song.tempo, instrument.1.later, instrument.1.waveform, track.3.send.1, "
                 "own_track.1.send"});
     CHECK(changesOf(song.song) == ControlChanges{{"instrument.1.cutoff", 500.0},
-                                                 {"effect.1.delay.repeats", UnknownValue{"[1,2.50]"}},
+                                                 {"effect.1.chorus.depth", UnknownValue{"[1,2.50]"}},
                                                  {"song.tempo", UnknownValue{"90"}},
                                                  {"instrument.1.later", UnknownValue{"\"x\""}},
                                                  {"instrument.1.waveform", "later_wave"},
@@ -245,6 +261,12 @@ TEST_CASE("wrong values are moved into range, and a change that makes no sense i
              {R"("track.1.volume": 50.4)", {{"track.1.volume", 50.0}}},
              {R"("own_track.2.send_8": 100.6)", {{"own_track.2.send_8", 100.0}}},
              {R"("track.1.send_1": "on")", {}},
+             {R"("effect.3.filter.cutoff": 5)", {{"effect.3.filter.cutoff", 20.0}}},
+             {R"("effect.3.reverb.gap_steps": 20.6)", {{"effect.3.reverb.gap_steps", 2.0}}},
+             {R"("effect.3.reverb.gap_steps": 0.72)", {{"effect.3.reverb.gap_steps", 0.7}}},
+             {R"("effect.3.compressor.ratio": 4.4)", {{"effect.3.compressor.ratio", 4.5}}},
+             {R"("effect.3.compressor.gain": 1e300)", {{"effect.3.compressor.gain", 24.0}}},
+             {R"("effect.3.delay.left": "2_steps")", {}},
              {R"("instrument.1.cutoff": "loud")", {}},
              {R"("instrument.1.cutoff": [])", {}},
              {R"("instrument.1.waveform": 4)", {}},
