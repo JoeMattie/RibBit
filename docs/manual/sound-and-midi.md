@@ -1,12 +1,12 @@
 # Set up sound and MIDI keyboards
 
-Use **Settings** to choose the audio device and buffer, check for dropouts, see MIDI keyboard information, and choose the folders for songs and exports. For playing and writing notes with the keyboard or MIDI keys, see [Play notes with the keyboard](keyboards.md).
+Use **Settings** to choose the audio device and buffer, check for dropouts, see MIDI keyboard information, choose the folders for songs and exports, and change the colours with skins. For playing and writing notes with the keyboard or MIDI keys, see [Play notes with the keyboard](keyboards.md).
 
 ## Open Settings
 
 1. Click **Options** in the lower control row, right of **Paste**.
 2. Click **Settings**.
-3. Click **Sound**, **MIDI**, or **Folders** at the top of the panel for that section. **Sound** is open at first.
+3. Click **Sound**, **MIDI**, **Folders**, or **Skins** at the top of the panel for that section. **Sound** is open at first.
 
 **Settings** and **About** close the **Options** switches and open their panel. **Help** opens the manual instead. Escape or the close button closes the panel. Tab and Shift+Tab move around inside the open panel. The panel covers the whole lower control row, including **Options** and **Tempo**; close it to reach those.
 
@@ -34,7 +34,7 @@ The **Sound** section of Settings shows the full status and the warning too. Whe
 
 **Settings** > **Folders** has a **Songs** row and an **Exports** row. Press **Choose…** on a row to choose that folder, or **Usual folder** to go back to the usual folder. No file is moved.
 
-New songs go to the chosen Songs folder, and the **SONG** window begins there. In the **SONG** window, a **Usual folder** row leads to RibBit's own `Songs` folder, and **Chosen folder** leads back; you can drop a song on either row to move it. New exports go to the chosen Exports folder. If a chosen folder is not there when RibBit starts, such as on a stick that is out, a message says so, and new files go to the usual folder until it is back. As soon as it is back, RibBit uses it again, for songs and for exports. Songs in a chosen folder outside RibBit's own folders get no spare copies. See [Settings, Help, and About](controls.md#settings-help-and-about) for the picture and the details, and [Song window and files](song-window.md#file-locations) for the full rules.
+New songs go to the chosen Songs folder, and the **SONG** window begins there. In the **SONG** window, a **Usual folder** row leads to RibBit's own `Songs` folder, and **Chosen folder** leads back; you can drop a song on either row to move it. New exports go to the chosen Exports folder. If a chosen folder is not there when RibBit starts, such as on a stick that is out, a message says so, and new files go to the usual folder until it is back. As soon as it is back, RibBit uses it again, for songs and for exports. Songs in a chosen folder outside RibBit's own folders get no spare copies. **Skins** is the fourth section: it chooses the colours of the whole app and holds your own skins. See [Change the colours with skins](skins.md). See [Settings, Help, and About](controls.md#settings-help-and-about) for the picture and the details, and [Song window and files](song-window.md#file-locations) for the full rules.
 
 ## Connect a MIDI keyboard
 
@@ -54,7 +54,7 @@ Connect a MIDI keyboard before or after you start RibBit, and turn it on. Its ke
 
 The **MIDI** section of **Settings** has a field under **MIDI keyboard** that names every MIDI keyboard that RibBit hears. It also names a keyboard it cannot use, with a note that another program may be using it, and one that was unplugged or switched off, as no longer connected, until it returns. Long names are shortened in the middle on screen, but the tooltip and screen reader give the whole name. With no keyboards, the field says "None connected".
 
-We have tested this only with simulated keyboards so far, and nobody has tried a real MIDI keyboard with **Keytar** on. Nobody has used automation, the oscillators, wave drawing or chords in **Record** with a real MIDI keyboard. If you have a real one, please tell us how it goes.
+We have tested this only with simulated keyboards so far, and nobody has tried a real MIDI keyboard with **Keytar** on. Nobody has used automation, the oscillators, wave drawing, chords in **Record**, the arpeggiator, effects, skins, song versions, sound folders or **Rec. wipes** with a real MIDI keyboard. Nobody has tried these new features by hand on Windows or with a touch screen. If you have a real MIDI keyboard or a touch screen, please tell us how it goes.
 
 ## If a MIDI keyboard does not play
 
