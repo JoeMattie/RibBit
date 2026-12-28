@@ -205,6 +205,8 @@ void EffectControls::forgetInput()
 {
     for (auto* box : sliders)
         box->endDrag();
+    if (parts != nullptr)
+        parts->forgetInput();
 }
 
 int EffectControls::rowHeight() const

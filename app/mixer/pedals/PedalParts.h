@@ -19,6 +19,9 @@ public:
 
     virtual void show(const Effect&) = 0; // All boxes show it already.
 
+    // Something else can stand in this place from now on. What a hand still holds here was not meant for that.
+    virtual void forgetInput() = 0;
+
     // For the tooltip of each setting.
     virtual juce::String howToChange(const juce::String& usual) const = 0;
 };

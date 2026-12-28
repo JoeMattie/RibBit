@@ -90,8 +90,8 @@ void StereoKey::step(int way)
 
 void StereoKey::mouseDown(const juce::MouseEvent& event)
 {
-    if (!rightClick.uses(event))
-        onChoose();
+    rightClick.uses(event);
+    onChoose();
 }
 
 // It is no slider for the eye, so the wheel slides the shelf, as over a button.
@@ -100,9 +100,12 @@ void StereoKey::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseW
     juce::Component::mouseWheelMove(event, wheel);
 }
 
-void StereoKey::focusGained(FocusChangeType)
+void StereoKey::focusGained(FocusChangeType cause)
 {
-    onChoose();
+    if (cause == focusChangedByMouseClick)
+        onKeyboardByPress(); // A press on this key chooses it after that.
+    else
+        onChoose();
 }
 
 void StereoKey::valueChanged()
@@ -145,6 +148,7 @@ StereoDial::StereoDial(const StereoArt& artToUse, std::function<StereoKey&()> ch
 {
     setTooltip("Changes the value of the lit key. Double-click to return to its usual amount.");
     setMouseCursor(juce::MouseCursor::DraggingHandCursor);
+    setMouseClickGrabsKeyboardFocus(false); // The shelf would slide to the keyboard, and the dial leave the hand.
     setRepaintsOnMouseActivity(true);
     setViewportIgnoreDragFlag(true); // A press here is not for the shelf.
     setBounds(dialField);
@@ -260,7 +264,8 @@ void StereoDial::mouseWheelMove(const juce::MouseEvent& event, const juce::Mouse
 
 class StereoPad::Side final : public juce::Button {
 public:
-    Side(int numberToUse, const StereoArt& artToUse) : Button(juce::String{}), number(numberToUse), art(artToUse)
+    Side(int numberToUse, StereoPad& padToUse)
+        : Button(juce::String{}), number(numberToUse), pad(padToUse), art(padToUse.art)
     {
         setMouseClickGrabsKeyboardFocus(false);
         setWantsKeyboardFocus(false); // The keyboard has the arrow keys for this.
@@ -277,13 +282,42 @@ public:
         return nearest == number && inCircle.getDistanceFromOrigin() <= 1;
     }
 
-    void paintButton(juce::Graphics& g, bool isHovered, bool isPressed) override
+    bool counts() const { return press != Press::isOver; }
+    void forgetPress()
+    {
+        if (std::exchange(press, Press::isOver) != Press::isOver)
+            repaint();
+    }
+
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        press = Press::hasBegun;
+        Button::mouseDown(event);
+    }
+
+    // JUCE clicks while up or down is held, and then once more here. That would be one step too many.
+    void mouseUp(const juce::MouseEvent& event) override
+    {
+        if (press == Press::hasClicked)
+            forgetPress();
+        Button::mouseUp(event);
+    }
+
+    void clicked() override
+    {
+        if (!counts())
+            return;
+        press = Press::hasClicked;
+        pad.onPress(number);
+    }
+
+    void paintButton(juce::Graphics& g, bool isHovered, bool isHeld) override
     {
         static const std::array<juce::Point<float>, 4> corners{{{388, 36}, {368, 52}, {349, 36}, {368, 19}}};
         const auto place = static_cast<size_t>(number);
         const juce::Graphics::ScopedSaveState inField{g};
         g.setOrigin(-padField.getPosition());
-        if (isPressed)
+        if (isHeld && counts())
             return art.heldSides[place].draw(g, corners[place]);
         if (!isHovered)
             return;
@@ -296,8 +330,12 @@ public:
     }
 
 private:
+    enum class Press { isOver, hasBegun, hasClicked };
+
     const int number;
+    StereoPad& pad;
     const StereoArt& art;
+    Press press = Press::isOver;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Side)
 };
@@ -309,12 +347,30 @@ StereoPad::StereoPad(const StereoArt& artToUse) : art(artToUse)
     int number = 0;
     for (const char* tooltip : {"Goes to the next value.", "Lowers the value by one small step. Hold to go on.",
                                 "Goes to the value before.", "Raises the value by one small step. Hold to go on."}) {
-        auto* added = sides.add(new Side(number++, art));
+        auto* added = sides.add(new Side(number++, *this));
         added->setTooltip(tooltip);
         addAndMakeVisible(added);
     }
     for (const int upOrDown : {1, 3})
         side(upOrDown).setRepeatSpeed(400, 60);
+}
+
+StereoPad::~StereoPad() = default;
+
+juce::Button& StereoPad::side(int number)
+{
+    return *sides[number];
+}
+
+bool StereoPad::pressCounts() const
+{
+    return std::ranges::any_of(sides, [](const Side* side) { return side->counts(); });
+}
+
+void StereoPad::forgetPress()
+{
+    for (auto* side : sides)
+        side->forgetPress();
 }
 
 void StereoPad::setLit(bool isNowLit)
@@ -335,6 +391,7 @@ void StereoPad::paint(juce::Graphics& g)
 StereoValue::StereoValue(const StereoArt& artToUse, std::function<StereoKey&()> chosenKey)
     : art(artToUse), chosen(std::move(chosenKey))
 {
+    setMouseClickGrabsKeyboardFocus(false); // As on the dial.
     setBounds(valueField);
 }
 
@@ -370,11 +427,7 @@ StereoControls::StereoControls(std::shared_ptr<const StereoArt> artToUse) : art(
     setAccessible(false); // Screen readers have a slider for each setting, and need no dial.
     for (auto* part : std::initializer_list<juce::Component*>{&dial, &pad, &value})
         addAndMakeVisible(part);
-    const auto goOn = [this](size_t places) { choose((chosenPlace + places) % art->keys.size()); };
-    pad.side(0).onClick = [goOn] { goOn(1); };
-    pad.side(1).onClick = [this] { chosen().step(-1); };
-    pad.side(2).onClick = [this, goOn] { goOn(art->keys.size() - 1); };
-    pad.side(3).onClick = [this] { chosen().step(1); };
+    pad.onPress = [this](int side) { pressPad(side); };
 }
 
 std::unique_ptr<SliderBox> StereoControls::boxFor(const juce::String& name, const SliderBox::Range& range,
@@ -383,6 +436,7 @@ std::unique_ptr<SliderBox> StereoControls::boxFor(const juce::String& name, cons
     auto key = std::make_unique<StereoKey>(name, range, std::move(textOf), row, *art);
     key->showChosen(row == chosenPlace);
     key->onChoose = [this, row] { choose(row); };
+    key->onKeyboardByPress = [this] { chosen().grabKeyboardFocus(); };
     keys.push_back(key.get());
     return key;
 }
@@ -397,6 +451,18 @@ StereoKey& StereoControls::chosen() const
     const auto isChosen = [this](const StereoKey* key) { return key->place == chosenPlace; };
     const auto shown = std::ranges::find_if(keys, [&](const auto* key) { return isChosen(key) && key->isVisible(); });
     return **(shown != keys.end() ? shown : std::ranges::find_if(keys, isChosen));
+}
+
+void StereoControls::pressPad(int side)
+{
+    const auto places = art->keys.size();
+    if (side == 0)
+        return choose((chosenPlace + 1) % places);
+    if (side == 2)
+        return choose((chosenPlace + places - 1) % places);
+    chosen().beforeMove(); // Another song can be in view already, and this press was not meant for that.
+    if (pad.pressCounts())
+        chosen().step(side == 3 ? 1 : -1);
 }
 
 void StereoControls::choose(size_t place)

@@ -28,6 +28,8 @@ public:
     const size_t place; // From the left. Two settings can share one, and only one of them is shown then.
 
     std::function<void()> onChoose = [] {}; // Also when something other than the pedal has changed the amount.
+    // JUCE gives the keyboard to the first key after a press beside all keys. That chooses nothing.
+    std::function<void()> onKeyboardByPress = [] {};
     void showChosen(bool);
 
     // A hand turns the dial. Each of these also takes what comes with every other slider, such as Escape.
@@ -101,9 +103,14 @@ private:
 class StereoPad final : public juce::Component {
 public:
     explicit StereoPad(const StereoArt&);
+    ~StereoPad() override;
+
+    std::function<void(int side)> onPress = [](int) {}; // Again and again while a hand holds up or down.
+    bool pressCounts() const; // Not after this, until a hand presses again:
+    void forgetPress();
 
     void setLit(bool);
-    juce::Button& side(int number) { return *sides[number]; } // Right, down, left and up.
+    juce::Button& side(int number); // Right, down, left and up.
 
     void paint(juce::Graphics&) override;
 
@@ -112,7 +119,7 @@ private:
 
     const StereoArt& art;
     bool isLit = false;
-    juce::OwnedArray<juce::Button> sides;
+    juce::OwnedArray<Side> sides;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StereoPad)
 };
@@ -146,6 +153,7 @@ public:
     std::unique_ptr<SliderBox> boxFor(const juce::String& name, const SliderBox::Range&,
                                       std::function<juce::String(int)> textOf, size_t row) override;
     void show(const Effect&) override;
+    void forgetInput() override { pad.forgetPress(); }
     juce::String howToChange(const juce::String& usual) const override;
 
     StereoKey& chosen() const;
@@ -155,6 +163,7 @@ public:
     StereoValue value{*art, [this]() -> StereoKey& { return chosen(); }};
 
 private:
+    void pressPad(int side);
     void choose(size_t place);
     void showValue();
 

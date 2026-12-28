@@ -156,6 +156,58 @@ TEST_CASE("six degrees of the dial are one percent, and the mark goes with the h
     CHECK(afterwards - mark == doctest::Approx(-60).epsilon(0.01)); // Another key does not move it.
 }
 
+TEST_CASE("a press beside the keys never chooses another setting, wherever the keyboard is")
+{
+    StereoRig rig;
+    for (int click = 0; click < 5; ++click)
+        rig.click(padRight); // The pad leaves the keyboard where it is.
+    REQUIRE(rig.value() == "Shape 50%");
+    auto& send = rig.send(3, 1);
+    send.grabKeyboardFocus();
+    REQUIRE(send.hasKeyboardFocus(false));
+    const juce::Point<float> value{300, 23}, screen{225, 50}, besideGrip{32, 80};
+
+    SUBCASE("on the dial")
+    {
+        rig.pressDial(0);
+        CHECK(rig.value() == "Shape 50%");
+        rig.turnTo(100);
+        rig.release();
+        CHECK(rig.pumper().shape.value() > 60);
+        CHECK(rig.pumper() == Pumper{.shape = rig.pumper().shape});
+        CHECK(send.hasKeyboardFocus(false));
+        rig.undo();
+        CHECK(rig.pumper() == Pumper{});
+    }
+    SUBCASE("on the value")
+    {
+        rig.click(value);
+        CHECK(send.hasKeyboardFocus(false));
+    }
+    SUBCASE("on the screen and on the empty parts")
+    {
+        for (const auto place : {screen, besideGrip}) {
+            send.grabKeyboardFocus();
+            rig.click(place);
+            CHECK(rig.value() == "Shape 50%");
+            CHECK(rig.key("Shape").hasKeyboardFocus(false)); // JUCE brings it to the first key.
+        }
+        rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::upKey});
+        rig.settle();
+        CHECK(rig.pumper() == Pumper{.shape = PumperShape{51}});
+        rig.undo();
+    }
+    SUBCASE("on a key, which is the one that chooses")
+    {
+        rig.click(rig.key("Hold"));
+        CHECK(rig.value() == "Hold 0%");
+        CHECK(rig.key("Hold").hasKeyboardFocus(false));
+        return;
+    }
+    CHECK(rig.value() == "Shape 50%");
+    CHECK(rig.stereo().chosen().name == "Shape");
+}
+
 TEST_CASE("the value stops at an end of its range, and turning back counts at once")
 {
     StereoRig rig{{.depth = PumperDepth{95}}};
@@ -298,6 +350,66 @@ TEST_CASE("up on the pad goes on while it is held, and all of that is one step t
     CHECK(rig.depth() > 75);
     rig.undo();
     CHECK(rig.depth() == 70);
+}
+
+TEST_CASE("the value that a held pad shows is the one that stays when it is let go")
+{
+    for (const auto side : {padUp, padDown}) {
+        CAPTURE(side.y);
+        StereoRig rig;
+        rig.window.pressAt(rig.card(), side, rig.time += 1000);
+        test::letTimeGoBy(1000);
+        rig.settle();
+        const int shown = rig.depth();
+        REQUIRE(std::abs(shown - 70) > 5);
+        rig.window.releaseAt(rig.card(), side, rig.time += 1000);
+        rig.settle();
+        CHECK(rig.depth() == shown);
+        rig.click(side);
+        CHECK(rig.depth() == (shown > 70 ? shown + 1 : shown - 1)); // A tap is a step, as ever.
+    }
+}
+
+TEST_CASE("a held pad changes nothing any more once something else stands in the place of its pumper")
+{
+    constexpr int longEnough = 600; // For some steps.
+    const Pumper other{.depth = PumperDepth{20}};
+    StereoRig rig{other};
+    rig.set(Delay{});
+    rig.set(Pumper{});
+    rig.window.pressAt(rig.card(), padUp, rig.time += 1000);
+    test::letTimeGoBy(longEnough);
+    rig.settle();
+    REQUIRE(rig.depth() > 70);
+
+    SUBCASE("Undo takes it out, and then brings back the one before")
+    {
+        rig.undo();
+        REQUIRE(rig.pumper() == Pumper{});
+        rig.undo();
+        REQUIRE(std::holds_alternative<Delay>(rig.app.editor.song().effects[0]));
+        test::letTimeGoBy(longEnough);
+        rig.settle();
+        REQUIRE(std::holds_alternative<Delay>(rig.app.editor.song().effects[0]));
+        rig.undo();
+    }
+    SUBCASE("another song comes, and the mixer does not know it yet")
+    {
+        Song song = makeNewSong();
+        song.effects[0] = other;
+        REQUIRE(rig.app.workspace.openSong(song).ok());
+    }
+    REQUIRE(rig.pumper() == other);
+    test::letTimeGoBy(longEnough);
+    rig.settle();
+    test::letTimeGoBy(longEnough);
+    rig.window.releaseAt(rig.card(), padUp, rig.time += 1000);
+    rig.settle();
+    CHECK(rig.pumper() == other);
+    CHECK(rig.value() == "Depth 20%");
+
+    rig.click(padUp);
+    CHECK(rig.depth() == 21);
 }
 
 TEST_CASE("Sync changes the number of Speed, also under the keyboard, and Speed stays chosen")
