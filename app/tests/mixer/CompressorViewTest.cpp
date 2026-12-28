@@ -307,9 +307,9 @@ TEST_CASE("the line of the threshold goes exactly with the hand, and one drag is
     CHECK(rig.threshold() == -9);
     CHECK(line.lineAt() == doctest::Approx(before));
 
-    for (const auto& [far, end] : {std::pair{4000.0f, -36}, {-4000.0f, 0}}) {
+    for (const auto& [place, end] : {std::pair{4000.0f, -36}, {-4000.0f, 0}}) {
         hand.press(line.lineAt());
-        hand.moveTo(far);
+        hand.moveTo(place);
         hand.release();
         CHECK(rig.threshold() == end);
         CHECK(line.getLocalBounds().contains(line.labelArea()));

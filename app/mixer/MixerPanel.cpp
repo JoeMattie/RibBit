@@ -519,6 +519,7 @@ void MixerPanel::showSong()
         showNeedles();
     }
     closeLargeViewUnlessItFits(context.editor.song());
+    board.findUsedPlaces(context.editor.song());
     board.show(song);
     showEffects(song);
     showOnShelf(heldSliders > 0 ? mixer::EffectShelf::ChangedBy::hand : mixer::EffectShelf::ChangedBy::elsewhere);

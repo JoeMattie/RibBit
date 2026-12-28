@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/Eq.h"
+#include "core/model/Maximizer.h"
 #include "core/model/Pumper.h"
 #include "core/model/Song.h"
 #include "core/model/TubeDrive.h"
@@ -99,6 +100,15 @@ struct HeardPumper {
     friend bool operator==(const HeardPumper&, const HeardPumper&) = default;
 };
 
+struct HeardMaximizer {
+    HeardValue loudness; ///< In decibels, no longer in halves. The ceiling too.
+    HeardValue ceiling;
+    HeardValue release;  ///< In milliseconds.
+    bool isOn = true;
+
+    friend bool operator==(const HeardMaximizer&, const HeardMaximizer&) = default;
+};
+
 using HeardEffect =
     std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor, HeardPumper>;
 
@@ -118,6 +128,7 @@ HeardEq asHeard(const Eq& eq);
 HeardCompressor asHeard(const Compressor& compressor);
 HeardTubeDrive asHeard(const TubeDrive& drive);
 HeardPumper asHeard(const Pumper& pumper);
+HeardMaximizer asHeard(const Maximizer& maximizer);
 
 /// As the song has it, without any automation. Safe on the sound thread.
 HeardRack rackOf(const Song& song);
