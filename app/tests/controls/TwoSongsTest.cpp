@@ -566,7 +566,7 @@ TEST_CASE("Stop in the song that is still heard ends both, before and after the 
             const PlayState other = isOver ? PlayState::playing : PlayState::stopped;
             REQUIRE(rig.app.engine.playheadInBackground().state == other);
             REQUIRE(workspace.isPlaying());
-            REQUIRE(workspace.isPlayingInBackground());
+            REQUIRE_FALSE(workspace.isPlayingInBackground()); // Because this one is still heard.
             workspace.togglePlay();
             CHECK_FALSE(workspace.isPlaying());
             CHECK_FALSE(workspace.isPlayingInBackground()); // At once, and not only when the ears have got there.
