@@ -2,6 +2,7 @@
 #include "EffectCard.cpp"
 #include "EffectControls.cpp"
 #include "EffectSettings.cpp"
+#include "EffectShelf.cpp"
 #include "EqBands.cpp"
 #include "EqCurve.cpp"
 #include "EqSettings.cpp"

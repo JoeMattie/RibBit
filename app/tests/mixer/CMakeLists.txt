@@ -1,5 +1,6 @@
 iconsequence_app_test(mixer SOURCES
     ArmedNoteTest.cpp
+    EffectShelfTest.cpp
     EffectsTest.cpp
     EqViewTest.cpp
     LevelBlocksTest.cpp

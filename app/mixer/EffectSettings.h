@@ -44,6 +44,7 @@ struct EffectKind {
     const char* note = "";
     // For an effect with more settings than its box has room for. The box has the button Edit then.
     std::unique_ptr<LargeView> (*makeLargeView)(AppContext&) = nullptr;
+    int width = 149; // On the shelf. Eight of these stand there side by side without sliding.
 };
 
 const std::vector<EffectKind>& effectKinds();
