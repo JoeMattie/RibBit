@@ -37,6 +37,9 @@ public:
     void leaveSong(float masterGain);
     void addEndsTo(StereoBlock out) { endsAfterMaster.addTo(out); }
 
+    /// The next block has its sends at once, because the song starts again and no track sounds. What rings goes on.
+    void startAfresh() { startsAfresh = true; }
+
     /// Whether anything can still come from addTo() without new sound.
     bool isRinging() const;
     bool isSilent() const;
@@ -76,6 +79,7 @@ private:
     int fadeFrames;
     int moveFrames;
     bool isFirstBlock = true;
+    bool startsAfresh = false;
     std::vector<Place> places;
     std::vector<float> incoming; ///< For one place, first the left side and then the right one.
     std::vector<float> ending;

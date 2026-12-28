@@ -12,8 +12,8 @@
 
 namespace iconsequence {
 
-/// The sounds and faders that are heard: the ones of the song, and over them what automation notes have changed. The
-/// song itself never changes through this.
+/// The sounds, faders and sends that are heard: the ones of the song, and over them what automation notes have changed.
+/// The song itself never changes through this.
 ///
 /// A change holds until another automation note changes the same control, or until a person does, also by putting another
 /// sound into the slot. It also holds for an oscillator that is off, until it is switched on. A step that does not
@@ -45,11 +45,12 @@ public:
 
     std::span<const InstrumentSound> instruments() const { return sounds; }
     const FaderPlaces& faders() const { return faderPlaces; }
+    const HeardRack& rack() const { return heardRack; }
 
 private:
     struct Change {
         bool holds = false;
-        float value = 0;
+        HeardValue value;
         std::optional<float> inSong; ///< To notice when a person changes it. Empty while the oscillator is off.
         bool isByHand = false; ///< A person has changed it, so it does not slide until the next automation note.
     };
@@ -58,9 +59,9 @@ private:
     void takeOver(const PlayableSong& song);
     void beginColumn(const PlayableSong& song, const Sequencer& sequencer);
     void changeOnStep(const PlayableSong& song, const Sequencer& sequencer, int step);
-    void change(std::size_t control, float value, const PlayableSong& song);
-    void write(std::size_t control, float value);
-    void writeToTrack(std::size_t control, float value);
+    void change(std::size_t control, HeardValue value, const PlayableSong& song);
+    void write(std::size_t control, HeardValue value);
+    void writeToTrack(std::size_t control, HeardValue value);
     void writeSetting(const automated::Setting& setting, float value);
     bool hasOtherWave(std::size_t instrument, std::size_t oscillator) const;
     void writeWave(std::size_t instrument, std::size_t oscillator, const PlayableSong& song);
@@ -83,6 +84,7 @@ private:
     std::vector<InstrumentSound> sounds;
     std::array<TrackSettings, trackCount> switches{}; ///< Only MUTE and SOLO count here.
     FaderPlaces faderPlaces;
+    HeardRack heardRack;
 };
 
 } // namespace iconsequence

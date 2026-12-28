@@ -50,9 +50,16 @@ void FilterEffect::follow(const HeardFilter& wanted, const Amounts& amounts)
     if (wanted != settings)
         set(wanted);
     if (std::ranges::none_of(amountOf, isUsed)) // Nobody can hear a jump.
-        for (SmoothGain* value : {&tuning, &damping, &inputGain, &typeShares[0], &typeShares[1], &typeShares[2]})
-            value->arrive();
+        arrive();
     moveTo(amounts);
+}
+
+void FilterEffect::arrive()
+{
+    for (SmoothGain* value : {&tuning, &damping, &inputGain, &typeShares[0], &typeShares[1], &typeShares[2]})
+        value->arrive();
+    for (SmoothGain& amount : amountOf)
+        amount.arrive();
 }
 
 void FilterEffect::leave()

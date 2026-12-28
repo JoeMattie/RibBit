@@ -72,12 +72,16 @@ TEST_CASE("every control changes on the first sample of its step, exactly as if 
 {
     Song song = ringingSong();
     startArpeggiator(song.instruments[1]);
+    song.effects[2] = Reverb{};
+    song.effects[7] = TrackFilter{};
+    song.tracks[1].sends[7] = Volume{40};
     std::vector<std::pair<std::string, ControlValue>> all{
-        {"track.2.volume", 25.0}, {"track.6.mute", "on"}, {"track.2.solo", "on"}, {"master.volume", 30.0}};
+        {"track.2.volume", 25.0}, {"track.6.mute", "on"}, {"track.2.solo", "on"}, {"master.volume", 30.0},
+        {"track.2.send_1", 50.0}, {"track.6.send_3", 80.0}, {"track.2.send_8", 100.0}};
     for (const ControlInfo& info : controlTable())
         if (const std::string name = "instrument.2." + std::string(info.id); ControlName::from(name))
             all.emplace_back(name, anotherValue(info, song.instruments[1]));
-    REQUIRE(all.size() == controlCount - 3 + 4);
+    REQUIRE(all.size() == controlCount - 3 + 7);
 
     // All but the ones that do nothing here, such as the length in steps while Length is in ms.
     CHECK(heardWhenChanged(song, all) >= static_cast<int>(all.size()) - 8);

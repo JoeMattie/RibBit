@@ -38,6 +38,7 @@ std::optional<PreparedChange> changeOfInstrument(const ControlName& name, const 
         static_cast<float>(*value)};
 }
 
+/// For a send, too.
 std::optional<float> volumeFrom(const ControlValue& stored)
 {
     const auto* number = std::get_if<double>(&stored);
@@ -56,7 +57,8 @@ std::optional<float> switchFrom(const ControlValue& stored)
 std::optional<PreparedChange> changeOfTrack(const ControlName& name, const ControlValue& stored)
 {
     const auto number = automated::numberOf(name);
-    const auto value = name.setting == "volume" ? volumeFrom(stored) : switchFrom(stored);
+    const bool isSwitch = name.setting == "mute" || name.setting == "solo";
+    const auto value = isSwitch ? switchFrom(stored) : volumeFrom(stored);
     if (!number || !value)
         return std::nullopt;
     const std::size_t perRow = name.owner == Owner::ownTrack ? tracksInPattern * automated::controlsOfTrack : 0;
@@ -99,7 +101,7 @@ bool canSlide(std::size_t control)
         return info.scale != ControlScale::choice && !isSwitch && !isOfArpeggiator(info.control);
     }
     const auto ofTrack = static_cast<TrackControl>((control - automated::firstOfTracks) % automated::controlsOfTrack);
-    return control == automated::masterVolume || ofTrack == TrackControl::volume;
+    return control == automated::masterVolume || (ofTrack != TrackControl::mute && ofTrack != TrackControl::solo);
 }
 
 float ofTrack(const TrackSettings& track, automated::TrackControl control)
@@ -110,8 +112,10 @@ float ofTrack(const TrackSettings& track, automated::TrackControl control)
         return track.mute ? 1.0f : 0.0f;
     case TrackControl::solo:
         return track.solo ? 1.0f : 0.0f;
-    default:
+    case TrackControl::volume:
         return static_cast<float>(track.volume.value());
+    default:
+        return static_cast<float>(track.sends[automated::placeOf(control)].value());
     }
 }
 
@@ -145,11 +149,15 @@ std::optional<std::size_t> automated::numberOf(const ControlName& name)
             return std::nullopt;
         return Setting{owner, static_cast<std::size_t>(name.oscillator - 1), *control}.number();
     }
-    constexpr std::array<std::string_view, controlsOfTrack> settings{"volume", "mute", "solo"}; // As TrackControl.
-    const auto setting = std::ranges::find(settings, name.setting);
-    if (setting == settings.end())
+    constexpr auto firstSend = static_cast<std::size_t>(TrackControl::firstSend);
+    constexpr std::array<std::string_view, firstSend> others{"volume", "mute", "solo"}; // As TrackControl.
+    const auto place = placeOfSend(name.setting);
+    const auto other = std::ranges::find(others, name.setting);
+    if (!place && other == others.end())
         return std::nullopt;
-    return firstOfTracks + owner * controlsOfTrack + static_cast<std::size_t>(setting - settings.begin());
+    const std::size_t inTrack = place ? firstSend + static_cast<std::size_t>(*place)
+                                      : static_cast<std::size_t>(other - others.begin());
+    return firstOfTracks + owner * controlsOfTrack + inTrack;
 }
 
 std::optional<float> valueInSong(std::size_t control, const Song& song, std::span<const InstrumentSound> sounds)

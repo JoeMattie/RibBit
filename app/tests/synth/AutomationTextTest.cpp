@@ -37,11 +37,13 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"instrument.2.arpeggio_speed", together}}) == "Instrument 2, Arp speed = All at once");
     CHECK(linesOf({{"track.16.volume", 80.0}}) == "Track 16, Volume = 80%");
     CHECK(linesOf({{"track.3.mute", on}}) == "Track 3, MUTE = on");
+    CHECK(linesOf({{"track.3.send_8", 40.0}}) == "Track 3, Send to FX 8 = 40%");
     CHECK(linesOf({{"master.volume", 100.0}}) == "Master, Volume = 100%");
 
     // A song of a newer version can have these. They are kept, so they are shown.
     CHECK(linesOf({{"instrument.2.wobble", 3.0}}) == "Instrument 2, a control of a newer version = 3");
     CHECK(linesOf({{"track.2.pan", -0.25}}) == "Track 2, a control of a newer version = -0.25");
+    CHECK(linesOf({{"track.2.send_9", 40.0}}) == "Track 2, a control of a newer version = 40");
     CHECK(linesOf({{"effect 1", never}}) == "Something of a newer version = never");
 }
 
@@ -65,13 +67,16 @@ TEST_CASE("the changes stand in the order of the screen, not of the alphabet")
                                  {"track.10.volume", 20.0},     {"instrument.10.cutoff", 400.0},
                                  {"instrument.2.volume", 1.0},  {"instrument.2.cutoff", 400.0},
                                  {"instrument.2.attack", 10.0}, {"something else", 1.0},
-                                 {"instrument.2.oscillator.3.cutoff", 400.0}, {"instrument.2.glide_time", 1.0}};
+                                 {"instrument.2.oscillator.3.cutoff", 400.0}, {"instrument.2.glide_time", 1.0},
+                                 {"track.2.send_2", 10.0},      {"track.2.send_1", 10.0},
+                                 {"track.2.mute", std::string("on")}};
     juce::StringArray controls;
     for (const auto& change : textOf(changes, Song{}))
         controls.add(change.control);
     CHECK(controls.joinIntoString("; ") ==
           "Instrument 2, Glide; Instrument 2, Volume; Instrument 2, Attack; Instrument 2, Cutoff; "
-          "Instrument 2, oscillator 3, Cutoff; Instrument 10, Cutoff; Track 2, Volume; Track 10, Volume; "
+          "Instrument 2, oscillator 3, Cutoff; Instrument 10, Cutoff; Track 2, Send to FX 1; "
+          "Track 2, Send to FX 2; Track 2, Volume; Track 2, MUTE; Track 10, Volume; "
           "Master, Volume; Something of a newer version");
 }
 
@@ -105,6 +110,7 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"instrument.6.oscillator.2.cutoff", 1.0}}) == "Cutoff");
     CHECK(shortTextOf({{"instrument.6.sound_volume", 1.0}}) == "Volume");
     CHECK(shortTextOf({{"track.6.solo", std::string("on")}}) == "SOLO");
+    CHECK(shortTextOf({{"track.6.send_3", 1.0}}) == "FX 3");
     CHECK(shortTextOf({{"nobody knows", 1.0}}) == "?");
     CHECK(shortTextOf({{"instrument.6.cutoff", 1.0}, {"track.6.volume", 1.0}, {"master.volume", 1.0}}) == "3");
 }

@@ -555,8 +555,12 @@ std::size_t leastBytesInSong(std::string_view id, const ControlValue& value)
 std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules& rules)
 {
     int version = song.trackLock ? trackLockVersion : songFile.plainVersion;
-    if (std::ranges::any_of(song.patterns, [](const Pattern& pattern) { return !pattern.automation.empty(); }))
-        version = automationVersion;
+    for (const Pattern& pattern : song.patterns)
+        for (const auto& [position, note] : pattern.automation) {
+            version = std::max(version, automationVersion);
+            for (const auto& [control, value] : note.changes)
+                version = std::max(version, versionOfControl(control));
+        }
     if (std::ranges::any_of(song.patterns, hasArpNote))
         version = std::max(version, songFile.arpeggiatorVersion);
     for (const std::vector<Instrument>* sounds : {&song.instruments, &song.savedSounds})
