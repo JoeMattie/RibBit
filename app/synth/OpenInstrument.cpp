@@ -519,7 +519,7 @@ double OpenInstrument::presetValue(const ControlInfo& info) const
     return storedValue(info, from ? from->sound : nullptr).value_or(info.defaultValue);
 }
 
-void OpenInstrument::set(const ControlInfo& info, double newValue)
+void OpenInstrument::set(const ControlInfo& info, double newValue, const Setting* before)
 {
     if (showsArpNote(info)) {
         if (newValue != value(info))
@@ -528,7 +528,7 @@ void OpenInstrument::set(const ControlInfo& info, double newValue)
     }
     const auto now = storedValue(info, soundWithNote());
     if (goesIntoNote(info) || !now || newValue != placeOf(info, *now))
-        put(info, settingAt(info, newValue, setting(info)));
+        put(info, settingAt(info, newValue, before != nullptr ? *before : setting(info)));
     else
         workspace.keepByHand(nameOf(info));
 }
@@ -632,19 +632,35 @@ void OpenInstrument::putIntoNote(const ControlInfo& info, const Setting& wanted,
         refusesDrawing();
     else if (!wanted.value)
         workspace.takeOutOfNote(nameOf(info), slider);
-    else if (wanted.value != before.value)
-        workspace.moveControl(nameOf(info), *wanted.value, slider);
+    else if (wanted.value != before.value && !workspace.moveControl(nameOf(info), *wanted.value, slider))
+        return; // The note is full, and nothing of it may go.
 
     // What comes back goes straight into the note. If that is only selected, it has just lost this control, and
     // moveControl() would change the song.
     for (const auto* other : switchedBy(info)) {
         const auto value = stored(wanted.switched, other->id);
-        if (!value)
-            workspace.takeOutOfNote(nameOf(*other), slider);
-        else if (value != stored(before.switched, other->id))
+        if (value == stored(before.switched, other->id))
+            continue;
+        if (value)
             workspace.change(setInAutomationNote(workspace.shownPlace(), slot, nameOf(*other), *value), slider);
+        else if (!canCountAgain(*other, info))
+            workspace.takeOutOfNote(nameOf(*other), slider);
     }
     lastSeen = seenNow();
+}
+
+/// Whether a note in the song switches back to this control and has no value for it. Then the last one before that is
+/// heard again. Any note can be the next one, because of loops and jumps.
+bool OpenInstrument::canCountAgain(const ControlInfo& info, const ControlInfo& itsSwitch) const
+{
+    const auto back = toStore(itsSwitch, info.shownWhen->value);
+    return std::ranges::any_of(editor.song().order, [&](const Column& column) {
+        return std::ranges::any_of(automationOf(editor.song(), column), [&](const auto& at) {
+            const ControlChanges& changes = at.second.changes;
+            const auto found = changes.find(nameOf(itsSwitch).text());
+            return found != changes.end() && found->second == back && !changes.contains(nameOf(info).text());
+        });
+    });
 }
 
 void OpenInstrument::takeBack(const ControlInfo& info, const Setting& before, const Turn& turn)

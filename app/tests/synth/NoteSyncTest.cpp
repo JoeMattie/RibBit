@@ -3,6 +3,7 @@
 
 #include "../HiddenWindow.h"
 #include "SynthRig.h"
+#include "core/edit/AutomationCommands.h"
 #include "synth/instruments/ControlTable.h"
 
 #include <array>
@@ -88,6 +89,107 @@ TEST_CASE("Sync in an armed note takes out the value that does not count any mor
         rig.set(kind.sync, off);
         CHECK(rig.inArmedNote() == ControlChanges{{nameOf(kind.sync), asStored(kind.sync, off)}});
         CHECK(rig.newUndoSteps() == 4);
+    }
+}
+
+TEST_CASE("a double click on Sync, or a triple one, leaves the note the value that counts again")
+{
+    for (const auto& kind : bothKinds) {
+        CAPTURE(nameOf(kind.sync));
+        SyncRig rig;
+        rig.set(kind.asTime, kind.time);
+        auto expected = rig.inArmedNote();
+        expected.emplace(nameOf(kind.sync), asStored(kind.sync, off));
+        auto& tile = rig.tileOf(kind.sync);
+        Pointer mouse{tile};
+        mouse.tap();
+        REQUIRE(rig.inArmedNote() == ControlChanges{{nameOf(kind.sync), asStored(kind.sync, on)}});
+        for (const int clicks : {2, 3}) {
+            CAPTURE(clicks);
+            mouse.press(tile.getLocalBounds().toFloat().getCentre(), clicks);
+            mouse.release();
+            rig.settle();
+            CHECK(rig.inArmedNote() == expected);
+        }
+    }
+}
+
+TEST_CASE("a double click on Sync gives a note nothing that another one held")
+{
+    for (const auto& kind : bothKinds) {
+        CAPTURE(nameOf(kind.sync));
+        SyncRig rig;
+        rig.set(kind.asTime, kind.time);
+        auto& tile = rig.tileOf(kind.sync);
+        Pointer mouse{tile};
+        mouse.tap();
+        rig.app.workspace.setArmed(false);
+        rig.app.workspace.putAutomationNote({0, 8});
+        rig.app.workspace.setArmed(true);
+        rig.settle();
+        REQUIRE(rig.inArmedNote().empty());
+        mouse.press(tile.getLocalBounds().toFloat().getCentre(), 2);
+        mouse.release();
+        rig.settle();
+        CHECK(rig.inArmedNote() == ControlChanges{{nameOf(kind.sync), asStored(kind.sync, off)}});
+    }
+}
+
+TEST_CASE("a note that is full refuses Sync and keeps its value")
+{
+    for (const auto& kind : bothKinds) {
+        CAPTURE(nameOf(kind.sync));
+        SyncRig rig;
+        ControlChanges full{{nameOf(kind.asTime), asStored(kind.asTime, kind.time)}};
+        for (int number = 2; full.size() < mostChangesInNote; ++number)
+            for (const Control control : {Control::cutoff, Control::resonance, Control::volume})
+                if (full.size() < mostChangesInNote)
+                    full.emplace("instrument." + std::to_string(number) + "." + std::string{controlInfo(control).id},
+                                 asStored(control, controlInfo(control).defaultValue));
+        auto& workspace = rig.app.workspace;
+        REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), workspace.cursor(), {.changes = full})));
+        rig.settle();
+        REQUIRE(rig.inArmedNote() == full);
+        const int steps = undoStepsIn(rig.app.editor);
+        rig.set(kind.sync, on);
+        CHECK(rig.inArmedNote() == full);
+        CHECK(undoStepsIn(rig.app.editor) == steps);
+    }
+}
+
+TEST_CASE("a value stays while another note switches back to it without one of its own")
+{
+    for (const auto& kind : bothKinds) {
+        const auto back = std::pair{nameOf(kind.sync), asStored(kind.sync, off)};
+        const struct {
+            ControlChanges changes;
+            bool stays;
+        } cases[]{{{back}, true},
+                  {{back, {nameOf(kind.asTime), asStored(kind.asTime, kind.time * 2)}}, false},
+                  {{back, {nameOf(kind.asTime, 2), asStored(kind.asTime, kind.time)}}, true},
+                  {{{nameOf(kind.sync), asStored(kind.sync, on)}}, false},
+                  {{{nameOf(kind.sync, 2), asStored(kind.sync, off)}}, false}};
+        for (const auto& other : cases) {
+            CAPTURE(nameOf(kind.sync));
+            CAPTURE(other.changes.size());
+            CAPTURE(other.changes.begin()->first);
+            SyncRig rig;
+            rig.set(kind.asTime, kind.time);
+            auto& workspace = rig.app.workspace;
+            const SlotPosition later{3, 12};
+            REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), later, {.changes = other.changes})));
+            rig.settle();
+            auto expected = rig.inArmedNote();
+            if (!other.stays)
+                expected.clear();
+            expected.emplace(nameOf(kind.sync), asStored(kind.sync, on));
+            const int steps = undoStepsIn(rig.app.editor);
+            rig.set(kind.sync, on);
+            CHECK(rig.inArmedNote() == expected);
+            rig.set(kind.sync, on); // The same once more.
+            CHECK(rig.inArmedNote() == expected);
+            CHECK(undoStepsIn(rig.app.editor) == steps + 1);
+        }
     }
 }
 
