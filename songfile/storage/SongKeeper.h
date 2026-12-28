@@ -210,6 +210,6 @@ public:
 std::unique_ptr<SongKeeper> makeSongKeeper(const std::filesystem::path& folder, SoundRules rules,
                                            std::function<void(std::function<void()>)> runOnScreen,
                                            const std::filesystem::path& home = {}, const UserFolders& user = {},
-                                           Disk& disk = realDisk());
+                                           Disk& disk = realDisk(), WhichSong openAs = WhichSong::a);
 
 } // namespace iconsequence

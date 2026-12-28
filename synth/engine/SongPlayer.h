@@ -26,6 +26,8 @@ namespace iconsequence {
 struct PlayFromStep {
     PlayPosition from;
     std::optional<StepName> name = {};
+    std::optional<int> ticksLate = {}; ///< When it goes on in the beat of another song. See Sequencer::play().
+    std::uint64_t press = 0;           ///< With two songs, which of all presses of Play and Stop it was.
 };
 struct JumpToStep {
     PlayPosition to;
@@ -35,7 +37,9 @@ struct JumpToPlace {
     int place;
     std::optional<Identity> name = {};
 };
-struct StopPlaying {};
+struct StopPlaying {
+    std::uint64_t press = 0; ///< See PlayFromStep.
+};
 struct SetPlayOptions {
     PlayOptions options;
     std::optional<GroupName> group = {};
@@ -111,7 +115,7 @@ class SongPlayer {
 public:
     static constexpr std::size_t mostWaiting = 1024;
 
-    explicit SongPlayer(double sampleRate, PlayOptions options = {});
+    explicit SongPlayer(double sampleRate, PlayOptions options = {}, Limiting limiting = Limiting::byMixer);
 
     /// Goes on with the song where another player is, for a change of sample rate. See
     /// Sequencer::carryOnFrom(). Notes that sound now are not taken over.
@@ -152,6 +156,12 @@ public:
     Levels render(
         const PlayableSong& song, StereoBlock out, StepTimes* times = nullptr, std::uint64_t lastCommand = 0);
 
+    /// Carries out the commands that wait, and says in how many frames the next step begins. Empty while nothing plays.
+    /// What is added after this still counts from the beginning of the next render(), which has to be for this song.
+    std::optional<std::int64_t> framesUntilNextStep(const PlayableSong& song);
+    /// Which step that is. Only while playing.
+    Sequencer::NextStep nextStep(const PlayableSong& song) const { return sequencer.nextStepInColumn(song.song()); }
+
     /// The state and the step after the last render().
     PlayState state() const { return sequencer.state(); }
     const PlayPosition& position() const { return sequencer.position(); }
@@ -161,6 +171,9 @@ public:
     bool isJumpWaiting() const { return sequencer.isJumpWaiting(); }
     /// True once every note has faded out and the last echo is over.
     bool isSilent() const { return synth.isSilent() && mixer.isSilent(); }
+    /// Whether nothing plays, sounds or is held. When it stays like that for a while, also the last fader has arrived,
+    /// and render() changes nothing any more until there is a command or another song.
+    bool isAtRest() const;
 
     /// How many samples late everything comes out, because the limiter looks ahead. This many are still to
     /// come when isSilent() turns true. An export leaves out this many at the beginning.
@@ -184,6 +197,7 @@ private:
         bool isHeldKey() const { return state != Sounding::nothing && !framesLeft && !isLetGo; }
     };
 
+    void beginSlice(const Song& song);
     void carryOutWaiting(const Song& song);
     void giveGroupsTheirNewestEnds(const Song& song);
     void carryOut(const PlayFromStep& command, const Song& song);
@@ -222,6 +236,7 @@ private:
     std::optional<Identity> playedSong;
     int sliceFrames; ///< So few that no more than one step starts in a slice, as StepTimes needs it.
     std::vector<PlayerCommand> waiting;
+    bool sliceHasBegun = false; ///< Then `events` already has some for the next one.
     bool startOrStopFollows = false; ///< Later in the same list.
     bool playWasRefused = false;
     std::vector<NoteEvent> events;

@@ -1,12 +1,13 @@
 #pragma once
 
 #include "../shell/RefusedClicks.h"
+#include "RightClick.h"
 
 namespace iconsequence {
 
 /// A number that a click turns into a field. JUCE closes that field on any click beside it, but a click that the page
 /// refuses must change nothing.
-class TypedNumber final : public juce::Label {
+class TypedNumber final : public WithRightClick<juce::Label> {
 public:
     TypedNumber() { setEditable(true); }
 
