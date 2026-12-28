@@ -475,3 +475,48 @@ TEST_CASE("nothing that happens to a filter clicks")
             CHECK(worstClick(song, each.change, pitch) < limit);
         }
 }
+
+TEST_CASE("nothing that happens to four tracks together clicks, whatever they go through")
+{
+    Eq ringing;
+    ringing.bands[1] = {.frequency = EqFrequency{260}, .gain = EqGain{EqGain::highest}, .q = EqQ{EqQ::highest}};
+    const std::vector<std::pair<std::string, Effect>> passages{{"nothing", NoEffect{}},
+        {"a filter", TrackFilter{.cutoff = Cutoff{400}, .resonance = Resonance{80}}}, {"an EQ", ringing},
+        {"a compressor", Compressor{.threshold = CompressorThreshold{-30}, .attack = CompressorAttack{1}}}};
+    const auto opened = [](Tape& tape) {
+        Song other = songWithEchoes();
+        other.identity = Identity();
+        tape.change(other);
+    };
+    const std::vector<Named> all{
+        {"volume to 0", edit([](Song& edited) { edited.trackGroups[0].volume = Volume{0}; })},
+        {"volume to 0 and back", [](Tape& tape) {
+             edit([](Song& edited) { edited.trackGroups[0].volume = Volume{0}; })(tape);
+             tape.recordSeconds(0.011);
+             edit([](Song& edited) { edited.trackGroups[0].volume = Volume{100}; })(tape);
+         }},
+        {"MUTE", edit([](Song& edited) { edited.trackGroups[0].mute = true; })},
+        {"SOLO of others", edit([](Song& edited) { edited.trackGroups[1].solo = true; })},
+        {"another song while they are quiet", [&](Tape& tape) {
+             edit([](Song& edited) { edited.trackGroups[0].volume = Volume{20}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             opened(tape);
+         }},
+        {"another song on their way down", [&](Tape& tape) {
+             edit([](Song& edited) { edited.trackGroups[0].volume = Volume{0}; })(tape);
+             tape.recordSeconds(0.011);
+             opened(tape);
+         }},
+    };
+    for (const auto& [passage, effect] : passages)
+        for (const Named& each : all)
+            for (const int pitch : {60, 108}) {
+                CAPTURE(passage);
+                CAPTURE(each.name);
+                CAPTURE(pitch);
+                Song song = songWithEchoes();
+                song.effects[1] = effect;
+                song.tracks[0].sends[1] = Volume{100};
+                CHECK(worstClick(song, each.change, pitch) < limit);
+            }
+}

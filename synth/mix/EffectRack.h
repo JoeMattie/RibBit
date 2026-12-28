@@ -53,7 +53,8 @@ public:
     void end(float masterGain);
 
     /// The same, because another song is opened. The next block starts with its settings instead of moving there.
-    void leaveSong(float masterGain);
+    /// `groupGains` is what the tracks were multiplied by after filter(). From now on, `earlier` has both gains in it.
+    void leaveSong(float masterGain, const std::array<float, rowCount>& groupGains = {1, 1, 1, 1});
     void addEndsTo(StereoBlock out) { endsAfterMaster.addTo(out); }
 
     /// The next block has its sends and amounts at once, because the song starts again and no track sounds. The
@@ -61,7 +62,9 @@ public:
     /// click.
     void startAfresh() { startsAfresh = true; }
 
-    /// Whether anything can still come from addTo() without new sound.
+    /// Whether anything can still come from filter() without new sound.
+    bool isRingingInTracks() const;
+    /// The same, or from addTo().
     bool isRinging() const;
     bool isSilent() const;
     /// The same, and each compressor and pumper has let go completely. That can take longer than the last sound.
@@ -85,7 +88,7 @@ private:
             WatchedEq* watchedEq = nullptr,
             Squash* shown = nullptr,
             WatchedCompressor* watchedCompressor = nullptr);
-        void turnDown(float gain);
+        void turnDown(float gain, const std::array<float, rowCount>& groupGains);
         void beginSteps() { eq.beginSteps(); }
         /// A compressor and a pumper hold no sound.
         bool isSilent() const { return filter.isSilent() && eq.isSilent(); }

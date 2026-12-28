@@ -175,11 +175,11 @@ bool FilterEffect::isMoving() const
         && std::ranges::all_of(amountOf, isStill));
 }
 
-void FilterEffect::turnDown(float gain)
+void FilterEffect::turnDown(const std::array<float, trackCount>& gains)
 {
     for (Lanes* half : {&first, &second})
-        for (float& value : *half)
-            value *= gain;
+        for (std::size_t lane = 0; lane < half->size(); ++lane)
+            (*half)[lane] *= gains[lane / 2];
 }
 
 bool FilterEffect::isSilent() const

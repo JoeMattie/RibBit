@@ -14,7 +14,7 @@ namespace iconsequence {
 
 /// The loudest sample in a stretch of sound. 1 is full scale.
 struct Levels {
-    std::array<float, trackCount> tracks{}; ///< After the track's volume. 0 for a silent track.
+    std::array<float, trackCount> tracks{}; ///< As they are heard, but for the master volume. 0 for a silent track.
     /// Of all tracks and effects, on the louder side, after the master volume. Without the metronome, and from before
     /// the limiter, so it can be above 1.
     float song = 0;
@@ -29,10 +29,11 @@ float loudestSample(std::span<const float> samples);
 struct FaderPlaces {
     std::array<float, trackCount> tracks{};
     std::array<bool, trackCount> isSilent{}; ///< By MUTE and SOLO.
+    std::array<float, rowCount> groups{1, 1, 1, 1}; ///< See Song::trackGroups.
     float master = 1;
 };
 
-FaderPlaces fadersOf(const std::array<TrackSettings, trackCount>& settings, Volume master);
+FaderPlaces fadersOf(const Song& song);
 
 /// `volume` counts from 0 to 100.
 constexpr float placeOfFader(float volume)
@@ -74,8 +75,9 @@ struct MixSettings {
 /// Who keeps the result at or below -1 dBFS. When several mixes are added together, only the sum can be limited.
 enum class Limiting { byMixer, byCaller };
 
-/// Applies MUTE, SOLO and the track volumes, adds the tracks and what comes back from the effects together, applies
-/// the master volume and limits the result. Safe on the sound thread, apart from the constructor.
+/// Applies MUTE, SOLO and the track volumes, and after the effects that the tracks go through, the volumes of the
+/// groups. Then it adds the tracks and what comes back from the other effects together, applies the master volume and
+/// limits the result. Safe on the sound thread, apart from the constructor.
 class Mixer {
 public:
     Mixer(double sampleRate, int mostFrames, Limiting limiting = Limiting::byMixer);
@@ -91,14 +93,14 @@ public:
         StereoBlock out,
         const MetronomeClick& click = {});
 
-    /// What each track is multiplied by now, with the master volume.
+    /// What each track is multiplied by now, with the volume of its group and the master volume.
     std::array<float, trackCount> faders() const;
 
     /// Another song is opened. The next mix starts with its settings instead of moving there, and the effects end.
     void leaveSong();
 
-    /// The next mix starts with its settings in the same song. The effects ring on, and while they do, the master
-    /// volume still moves, because a jump would click.
+    /// The next mix starts with its settings in the same song. The effects ring on, and while they do, the volumes that
+    /// come after them still move, because a jump would click.
     void startAfresh();
 
     /// Ends what still comes back from the effects with a short fade.
@@ -114,10 +116,14 @@ public:
     int delayFrames() const { return limiter ? limiter->delayFrames() : 0; }
 
 private:
+    void turnDownGroups(const TrackBlocks& tracks);
+
     int gainFrames;
     bool isFirstMix = true;
-    bool masterJumps = true; ///< In the first mix.
+    bool groupsJump = true; ///< In the first mix.
+    bool masterJumps = true; ///< The same.
     std::array<SmoothGain, trackCount> gains;
+    std::array<SmoothGain, rowCount> groupGains;
     EffectRack effects;
     SmoothGain masterGain;
     SmoothGain clickGain;

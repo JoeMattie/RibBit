@@ -187,10 +187,10 @@ bool EqEffect::isInUse() const
     return std::ranges::any_of(isUsed, [](bool used) { return used; });
 }
 
-void EqEffect::turnDown(float gain)
+void EqEffect::turnDown(const std::array<float, trackCount>& gains)
 {
     for (EqBandFilter& band : bands)
-        band.turnDown(gain);
+        band.turnDown(gains);
 }
 
 bool EqEffect::isSilent() const

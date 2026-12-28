@@ -109,7 +109,9 @@ private:
     std::optional<int> lastPlace;
 
     std::vector<InstrumentSound> sounds;
-    std::array<TrackSettings, trackCount> switches{}; ///< Only MUTE and SOLO count here.
+    // Of these two, only MUTE and SOLO count here.
+    std::array<TrackSettings, trackCount> switches{};
+    std::array<TrackGroupSettings, rowCount> switchesOfGroups{};
     FaderPlaces faderPlaces;
     HeardRack heardRack;
 };

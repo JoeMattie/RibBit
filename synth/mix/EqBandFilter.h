@@ -44,7 +44,7 @@ public:
     /// Goes through frames that lie in one step. `first` is the number of the first one in it.
     void letThrough(std::span<Lanes> frames, std::size_t first);
 
-    void turnDown(float gain);
+    void turnDown(const std::array<float, trackCount>& gains);
     bool isSilent() const;
 
 private:

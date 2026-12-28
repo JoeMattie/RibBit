@@ -109,7 +109,7 @@ public:
             voices[index].follow(&sounds[track], framesInStep);
             voices[index].addTo(tracks[track]);
         }
-        const FaderPlaces faders = fadersOf(song.tracks, Volume{Volume::highest});
+        const FaderPlaces faders = fadersOf(song);
         mixer.mix({faders, rack, framesInStep}, tracks, earlier, {left, right});
     }
 

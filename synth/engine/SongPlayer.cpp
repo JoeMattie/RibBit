@@ -171,7 +171,7 @@ Levels SongPlayer::renderSlice(
     const double stepFrames = sequencer.stepLength(song.song());
     synth.render(events, isAutomated ? heard.instruments() : song.instruments(), stepFrames, tracks, earlier);
     const Song& saved = song.song();
-    const MixSettings settings{.faders = isAutomated ? heard.faders() : fadersOf(saved.tracks, saved.masterVolume),
+    const MixSettings settings{.faders = isAutomated ? heard.faders() : fadersOf(saved),
         .rack = isAutomated ? heard.rack() : rackOf(saved),
         .stepFrames = stepFrames,
         .place = placeSince(saved, out.frames()),

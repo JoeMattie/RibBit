@@ -30,8 +30,8 @@ public:
     /// Changes the tracks where they are.
     void letThrough(const TrackBlocks& tracks);
 
-    /// Turns down what still rings in it, because all tracks are this much quieter from now on.
-    void turnDown(float gain);
+    /// Turns down what still rings in it, because each track is this much quieter from now on.
+    void turnDown(const std::array<float, trackCount>& gains);
 
     /// Whether nothing would come any more without a new sound.
     bool isSilent() const;

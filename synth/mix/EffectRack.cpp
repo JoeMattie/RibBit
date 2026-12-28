@@ -135,11 +135,15 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     pumper.letThrough(tracks, place, shown);
 }
 
-/// A pumper goes by the song and not by the sound, so it stays as it is.
-void EffectRack::Passage::turnDown(float gain)
+/// A pumper goes by the song and not by the sound, so it stays as it is. A compressor goes by all tracks together. So
+/// where a group is quieter, it lets go a little, with its Release.
+void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>& groupGains)
 {
-    filter.turnDown(gain);
-    eq.turnDown(gain);
+    std::array<float, trackCount> gains{};
+    for (std::size_t track = 0; track < gains.size(); ++track)
+        gains[track] = gain * groupGains[track / tracksInPattern];
+    filter.turnDown(gains);
+    eq.turnDown(gains);
     compressor.turnDown(gain);
 }
 
@@ -250,12 +254,12 @@ void EffectRack::end(float masterGain)
         leftovers.addTo(endsAfterMaster.roomForAnother(), masterGain);
 }
 
-void EffectRack::leaveSong(float masterGain)
+void EffectRack::leaveSong(float masterGain, const std::array<float, rowCount>& groupGains)
 {
     end(masterGain);
     for (Place& place : places) {
         place.passageOfSongBefore = place.passage;
-        place.passageOfSongBefore.turnDown(masterGain); // The faders are already in the notes that ring on.
+        place.passageOfSongBefore.turnDown(masterGain, groupGains); // They are already in the notes that ring on.
         place.passage = Passage(sampleRate);
     }
     isFirstBlock = true;
@@ -279,11 +283,15 @@ void EffectRack::end(Place& place)
     }
 }
 
+bool EffectRack::isRingingInTracks() const
+{
+    return std::ranges::any_of(places, [](const Place& place) { return !place.passage.isSilent(); });
+}
+
 bool EffectRack::isRinging() const
 {
-    return !leftovers.isEmpty()
-        || std::ranges::any_of(places,
-            [](const Place& place) { return !place.isSilent() || !place.passage.isSilent(); });
+    return !leftovers.isEmpty() || isRingingInTracks()
+        || std::ranges::any_of(places, [](const Place& place) { return !place.isSilent(); });
 }
 
 bool EffectRack::isSilent() const

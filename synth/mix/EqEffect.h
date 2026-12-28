@@ -34,8 +34,8 @@ public:
     /// Its steps of a few frames begin anew with the next frame. A song that starts here sounds the same each time.
     void beginSteps();
 
-    /// Turns down what still rings in it, because all tracks are this much quieter from now on.
-    void turnDown(float gain);
+    /// Turns down what still rings in it, because each track is this much quieter from now on.
+    void turnDown(const std::array<float, trackCount>& gains);
 
     /// Whether nothing would come any more without a new sound.
     bool isSilent() const;

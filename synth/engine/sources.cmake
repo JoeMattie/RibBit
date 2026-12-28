@@ -29,6 +29,7 @@ set(tests
     tests/SeveralOscillatorsTest.cpp
     tests/StepTimesTest.cpp
     tests/TakeoverTest.cpp
+    tests/TrackGroupsTest.cpp
     tests/TrackLockEditsTest.cpp
     tests/TrackLockTest.cpp
     tests/TwoSongsTest.cpp
