@@ -20,7 +20,9 @@ Volume volumeIn(const Song& song, const ControlName& name)
 
 MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& positionsToUse,
                        mixer::EffectShelf::WidthOf widthOf)
-    : context(contextToUse), positions(positionsToUse), shownSong(context.editor.song().identity.value),
+    : context(contextToUse),
+      positions(positionsToUse),
+      shownSong(context.editor.song().identity.value),
       shelf(std::move(widthOf))
 {
     setTitle("Effects");
@@ -91,7 +93,73 @@ void MixerPanel::addCard(int place)
     card->onSwitch = [this, place] {
         press(switchEffect(place, !isSwitchedOn(context.editor.song().effects[static_cast<size_t>(place)])));
     };
+    card->onEdit = [this, place] {
+        if (!goBack())
+            openLargeView(place);
+    };
     shelf.add(*card);
+}
+
+void MixerPanel::openLargeView(int place)
+{
+    showSong(); // The news of a change from elsewhere may still be on its way.
+    const auto* kind = mixer::kindOf(context.workspace.songOnControls().effects[static_cast<size_t>(place)]);
+    if (kind == nullptr || kind->makeLargeView == nullptr)
+        return;
+    auto& view = largeViews[kind];
+    if (view == nullptr) {
+        view = kind->makeLargeView(context);
+        connect(*view);
+    }
+    open.emplace(OpenView{*view, *kind, place});
+    view->open(place);
+    shelf.showOnly(static_cast<size_t>(place));
+    cards[place]->showLargeViewOpen(true, view->hint());
+    addAndMakeVisible(view->settings());
+    board.showPicture(view->picture(), place);
+    showSong();
+    resized();
+}
+
+bool MixerPanel::goBack()
+{
+    if (!open)
+        return false;
+    const auto closing = *open;
+    open.reset();
+    closing.view.close();
+    cards[closing.place]->showLargeViewOpen(false);
+    if (closing.view.settings().hasKeyboardFocus(true))
+        cards[closing.place]->focusEdit(); // JUCE would give it to On, where Return switches the effect off.
+    removeChildComponent(&closing.view.settings());
+    board.showAllSends();
+    shelf.showAll();
+    resized();
+    return true;
+}
+
+void MixerPanel::connect(mixer::LargeView& view)
+{
+    for (auto* box : view.boxes())
+        connect(*box);
+    view.onChange = [this](juce::Component& part, const Effect& effect) {
+        if (open)
+            change(part, setEffect(open->place, effect));
+    };
+    view.onPress = [this](const Effect& effect) {
+        if (open)
+            press(setEffect(open->place, effect));
+    };
+    view.onGrab = [this] { grab(); };
+    view.onLetGo = [this] { letGo(); };
+    view.beforePress = [this] { showSong(); };
+}
+
+/// Undo can put another effect there, or none.
+void MixerPanel::closeLargeViewUnlessItFits(const Song& song)
+{
+    if (open && mixer::kindOf(song.effects[static_cast<size_t>(open->place)]) != &open->kind)
+        goBack();
 }
 
 void MixerPanel::connect(mixer::VolumeControl& control, const ControlName& name)
@@ -193,10 +261,17 @@ void MixerPanel::showSong()
         board.forgetInput();
         for (auto* card : cards)
             card->forgetInput();
+        if (open)
+            open->view.forgetInput();
     }
+    if (isOtherSong)
+        goBack();
+    closeLargeViewUnlessItFits(song);
     board.show(song);
     for (int place = 0; place < cards.size(); ++place)
         cards[place]->show(song.effects[static_cast<size_t>(place)]);
+    if (open)
+        open->view.show(song.effects[static_cast<size_t>(open->place)]);
     showOnShelf(heldSliders > 0 ? mixer::EffectShelf::ChangedBy::hand : mixer::EffectShelf::ChangedBy::elsewhere);
     if (isOtherSong)
         shelf.slideTo(position);
@@ -234,6 +309,11 @@ void MixerPanel::resized()
 {
     shelf.setBounds(getLocalBounds());
     board.linkNames(shelf.canSlide());
+    if (open) {
+        constexpr int spaceBetween = 7;
+        const int besideCard = cards[open->place]->getWidth() + spaceBetween;
+        open->view.settings().setBounds(getLocalBounds().withTrimmedLeft(besideCard));
+    }
 }
 
 } // namespace iconsequence
