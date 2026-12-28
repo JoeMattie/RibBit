@@ -30,6 +30,24 @@ void EffectCard::PlusButton::paintButton(juce::Graphics& g, bool isHovered, bool
     g.drawText(getName(), words.withTrimmedTop(24), juce::Justification::centred, false);
 }
 
+void EffectCard::RemoveButton::standOnPedal(bool isPedal)
+{
+    isOnPedal = isPedal;
+    repaint();
+}
+
+void EffectCard::RemoveButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
+{
+    if (!isOnPedal)
+        return TextButton::paintButton(g, isHovered, isPressed);
+    if (isHovered)
+        drawTouched(g, getLocalBounds(), isPressed);
+    g.setFont(look::font::heading());
+    drawOnPedal(g, getButtonText(), getLocalBounds(), juce::Justification::centred);
+    if (hasKeyboardFocus(false))
+        drawFocusOnPedal(g, getLocalBounds());
+}
+
 EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
 {
     setName("FX " + juce::String(number));
@@ -52,7 +70,7 @@ EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
     takeOut.onClick = [this] { onReplace(NoEffect{}); };
     edit.onClick = [this] { onEdit(); };
     showLargeViewOpen(false);
-    for (auto* button : {&onButton, &edit, &takeOut}) {
+    for (auto* button : std::initializer_list<juce::TextButton*>{&onButton, &edit, &takeOut}) {
         look::setSmallWords(*button);
         button->setMouseClickGrabsKeyboardFocus(false);
         button->setViewportIgnoreDragFlag(true); // Only the empty parts of the card slide the shelf.
@@ -90,7 +108,7 @@ void EffectCard::openListOfKinds()
 
 void EffectCard::show(const Effect& effect)
 {
-    const bool isOtherKind = std::exchange(shown, effect).index() != effect.index();
+    const auto before = std::exchange(shown, effect);
     plus.setVisible(isEmpty());
     onButton.setVisible(!isEmpty());
     onButton.setToggleState(isSwitchedOn(effect), juce::dontSendNotification);
@@ -101,8 +119,22 @@ void EffectCard::show(const Effect& effect)
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
-    if (isOtherKind)
-        repaint();
+    if (before.index() != effect.index())
+        changeKind();
+    else if (pedal != nullptr && before != effect)
+        repaint(pedal->screen);
+}
+
+void EffectCard::changeKind()
+{
+    pedal = nullptr;
+    for (const auto* each : controls)
+        if (each->isVisible())
+            pedal = each->design();
+    onButton.standOn(pedal);
+    takeOut.standOnPedal(pedal != nullptr);
+    resized();
+    repaint();
 }
 
 void EffectCard::showLargeViewOpen(bool isOpen, const juce::String& hint)
@@ -124,6 +156,8 @@ void EffectCard::paint(juce::Graphics& g)
 {
     if (plus.isVisible())
         return;
+    if (pedal != nullptr)
+        return paintPedal(g);
     g.setColour(look::colour::divider);
     g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), look::size::corner, 1.0f);
     g.setColour(look::colour::text);
@@ -134,9 +168,28 @@ void EffectCard::paint(juce::Graphics& g)
     g.drawText(shortNameOf(shown), words, juce::Justification::centredLeft, false);
 }
 
+void EffectCard::paintPedal(juce::Graphics& g)
+{
+    pedal->body.draw(g, {});
+    pedal->paintScreen(g, shown);
+    auto words = pedal->title;
+    g.setFont(look::font::heading());
+    drawOnPedal(g, getName(), words.removeFromLeft(placeNameWidth), juce::Justification::centredLeft);
+    g.setFont(look::font::label());
+    drawOnPedal(g, shortNameOf(shown), words, juce::Justification::centredLeft);
+    pedal->paintName(g);
+}
+
 void EffectCard::resized()
 {
     plus.setBounds(getLocalBounds());
+    if (pedal != nullptr) {
+        onButton.setBounds(pedal->onField);
+        takeOut.setBounds(pedal->remove);
+        for (auto* each : controls)
+            each->setBounds(getLocalBounds());
+        return;
+    }
     auto area = getLocalBounds().reduced(insideEdge, 5);
     auto header = area.removeFromTop(headerHeight);
     onButton.setBounds(header.removeFromLeft(onWidth));

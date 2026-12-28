@@ -4,6 +4,7 @@
 #include "FaderMouse.h"
 #include "MixerRig.h"
 #include "core/edit/AutomationCommands.h"
+#include "mixer/pedals/GlassDelay.h"
 
 using namespace iconsequence;
 using mixer::EffectShelf;
@@ -17,7 +18,7 @@ constexpr float oneNotch = test::FaderMouse::oneNotch;
 int wide(const mixer::EffectKind& kind)
 {
     const juce::String name{kind.name};
-    return name == "Delay" ? 438 : name == "Reverb" ? 394 : name == "EQ" ? 149 : 358;
+    return name == "Delay" ? mixer::glassDelayWidth : name == "Reverb" ? 394 : name == "EQ" ? 149 : 358;
 }
 
 const juce::Point<float> besideName{120.0f, 10.0f}; // On a card, where it has no control.
@@ -317,7 +318,7 @@ TEST_CASE("the shelf follows the keyboard, and not a click")
     SUBCASE("a click")
     {
         auto& volume = rig.setting(1, "Volume");
-        rig.window->click(volume, rig.time, {60, 0});
+        rig.window->click(volume, rig.time);
         rig.settle();
         CHECK(volume.hasKeyboardFocus(false));
         CHECK(rig.shelf().position() == 200);
@@ -352,7 +353,7 @@ TEST_CASE("a place where an effect comes or goes stays where it is, and all of i
     {
         REQUIRE_FALSE(rig.isWhole(4));
         rig.add("Delay", 4);
-        CHECK(rig.placeOf(4) == juce::Range<int>{room - 438, room});
+        CHECK(rig.placeOf(4) == juce::Range<int>{room - mixer::glassDelayWidth, room});
     }
     SUBCASE("one that is taken out, and comes back with Undo")
     {
@@ -452,6 +453,7 @@ TEST_CASE("a setting that Undo changes comes into view, and one below a hand doe
 }
 
 const juce::Point<float> besideControls{100.0f, 100.0f}; // On the card of an EQ.
+const juce::Point<float> belowSliders{100.0f, 130.0f};   // On a pedal.
 
 TEST_CASE("a flick ends when the large view of an effect opens")
 {
@@ -514,10 +516,10 @@ TEST_CASE("a hand that drags on while a large view closes does not take the shel
     CHECK(rig.shelf().position() == 200);
     rig.window->releaseAt(rig.shelf(), besideControls.translated(-40.0f, 0), rig.time += 10);
 
-    rig.window->pressAt(rig.shelf(), besideControls, rig.time += 1000);
-    rig.window->dragTo(rig.shelf(), besideControls.translated(-40.0f, 0), rig.time += 10);
+    rig.window->pressAt(rig.shelf(), belowSliders, rig.time += 1000);
+    rig.window->dragTo(rig.shelf(), belowSliders.translated(-40.0f, 0), rig.time += 10);
     CHECK(rig.shelf().position() == 240);
-    rig.window->releaseAt(rig.shelf(), besideControls.translated(-40.0f, 0), rig.time += 10);
+    rig.window->releaseAt(rig.shelf(), belowSliders.translated(-40.0f, 0), rig.time += 10);
 }
 
 TEST_CASE("Tab does not reach an effect that has made room for the large view of another")
@@ -778,6 +780,82 @@ TEST_CASE("what a trackpad still reports of a flick does not pull the shelf away
     CHECK(rig.shelf().position() == first);
 }
 
+TEST_CASE("a hand that still drags the shelf does not pull it back from where something else has put it")
+{
+    for (const bool isOnBar : {false, true})
+        for (const bool opensSong : {false, true})
+            for (const bool letsGoAtOnce : {false, true}) {
+                CAPTURE(isOnBar);
+                CAPTURE(opensSong);
+                CAPTURE(letsGoAtOnce);
+                ShelfRig rig;
+                auto other = rig.app.editor.song();
+                other.identity = Identity{};
+                rig.turn(rig.left(), 0, oneNotch); // For Undo.
+                const auto bar = rig.shelf().getHorizontalScrollBar().getBounds().toFloat();
+                const auto start = isOnBar ? bar.getTopLeft().translated(50.0f, bar.getHeight() / 2)
+                                           : rig.shelf().getLocalPoint(&rig.card(2), besideName);
+                const auto after = [&](float way) { return start.translated(isOnBar ? way : -way, 0); };
+                const auto dragTo = [&](float way) {
+                    rig.window->dragTo(rig.shelf(), after(way), rig.time += 10);
+                    rig.settle();
+                };
+                rig.window->pressAt(rig.shelf(), start, rig.time += 1000);
+                dragTo(50);
+                dragTo(100);
+                REQUIRE(rig.shelf().position() > 50);
+                if (opensSong)
+                    rig.openSong(other);
+                else
+                    rig.app.workspace.undo();
+                rig.settle();
+                if (!letsGoAtOnce) {
+                    test::letTimeGoBy(300);
+                    dragTo(120);
+                    CHECK(rig.shelf().position() == 0);
+                }
+                rig.window->releaseAt(rig.shelf(), after(120), rig.time += 10);
+                test::letTimeGoBy(1000);
+                CHECK(rig.shelf().position() == 0);
+            }
+}
+
+TEST_CASE("a second finger does not give the shelf back to a hand that has lost it")
+{
+    constexpr auto pen = juce::MouseInputSource::InputSourceType::pen; // JUCE knows no fingers on a Mac.
+    ShelfRig rig;
+    const auto start = rig.shelf().getLocalPoint(&rig.card(2), besideName);
+    const auto dragTo = [&](float x) { rig.window->dragTo(rig.shelf(), start.translated(x, 0), rig.time += 10); };
+    rig.window->clickAt(*rig.panel, {1.0f, 1.0f}, 1, pen); // The first event of a new source can be lost.
+    rig.window->pressAt(rig.shelf(), start, rig.time += 1000);
+    dragTo(-100);
+    REQUIRE(rig.shelf().position() > 50);
+    rig.shelf().slideTo(0);
+    rig.window->clickAt(rig.shelf(), start.translated(20.0f, 0), rig.time += 10, pen);
+    dragTo(-120);
+    CHECK(rig.shelf().position() == 0);
+    rig.window->releaseAt(rig.shelf(), start.translated(-120.0f, 0), rig.time += 100);
+}
+
+TEST_CASE("a swipe up right after a flick sideways changes the slider below the pointer")
+{
+    ShelfRig rig;
+    const auto swipe = [&rig](float x, float y, bool isInertial) {
+        constexpr bool isReversed = false, isSmooth = true;
+        rig.window->turnWheelAt(rig.cutoff(), rig.cutoff().getLocalBounds().toFloat().getCentre(),
+                                {x, y, isReversed, isSmooth, isInertial}, rig.time += 10);
+        rig.settle();
+    };
+    swipe(-oneNotch / 4, 0, false);
+    swipe(-oneNotch / 4, 0, true);
+    const int position = rig.shelf().position();
+    REQUIRE(position > 0);
+    const int before = rig.cutoff().amount();
+    swipe(0, -oneNotch, false);
+    CHECK(rig.cutoff().amount() < before);
+    CHECK(rig.shelf().position() == position);
+}
+
 TEST_CASE("the last effect that is asked for is in view in the end")
 {
     ShelfRig rig;
@@ -810,13 +888,13 @@ TEST_CASE("a control does not change out of view when the keyboard is on it")
         rig.shelf().slideTo(position);
         REQUIRE(rig.shelf().position() == position);
     };
-    auto& volume = rig.setting(1, "Volume");
-    const int before = volume.amount();
+    auto& left = rig.left(); // Near the end that is out of view.
+    const int before = left.amount();
     SUBCASE("an arrow key on a slider brings its effect into view")
     {
-        focusAndSlideTo(200, volume);
+        focusAndSlideTo(200, left);
         rig.press(juce::KeyPress{juce::KeyPress::leftKey});
-        CHECK(volume.amount() == before - 1);
+        CHECK(left.amount() == before - 1);
         CHECK(rig.shelf().position() == 0);
     }
     SUBCASE("and so does Return on a button")
@@ -828,15 +906,15 @@ TEST_CASE("a control does not change out of view when the keyboard is on it")
     }
     SUBCASE("a key that changes nothing there does not")
     {
-        focusAndSlideTo(200, volume);
+        focusAndSlideTo(200, left);
         rig.press(juce::KeyPress{juce::KeyPress::spaceKey});
         CHECK(rig.shelf().position() == 200);
     }
     SUBCASE("nor does an arrow key while only the edge of the effect is out of view")
     {
-        focusAndSlideTo(5, volume);
+        focusAndSlideTo(5, left);
         rig.press(juce::KeyPress{juce::KeyPress::leftKey});
-        CHECK(volume.amount() == before - 1);
+        CHECK(left.amount() == before - 1);
         CHECK(rig.shelf().position() == 5);
     }
 }

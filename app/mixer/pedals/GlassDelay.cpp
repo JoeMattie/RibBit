@@ -1,0 +1,140 @@
+#include "GlassDelay.h"
+
+#include <PedalData.h>
+
+#include <cmath>
+
+namespace iconsequence::mixer {
+
+namespace {
+constexpr int cornerOfTubeX = 39, cornerOfTubeY = 23;
+constexpr float middleOfTube = 48.32f;
+constexpr float tubeBegin = 57.75f, tubeEnd = 118.5f; // Between these, a filament can be seen as a whole.
+constexpr float perStep = 2.875f;
+constexpr float tallestLeft = 20, tallestRight = 18;
+constexpr float shortest = 1; // A lower one could not be seen.
+
+juce::Path nameAsLine()
+{
+    const auto drawing = juce::parseXML(juce::String::fromUTF8(PedalData::delayname_svg, PedalData::delayname_svgSize));
+    const auto* line = drawing == nullptr ? nullptr : drawing->getChildByName("path");
+    jassert(line != nullptr);
+    return line == nullptr ? juce::Path{} : juce::Drawable::parseSVGPath(line->getStringAttribute("d"));
+}
+
+// Light gets weaker towards the outside, in rings that overlap. The widest comes first.
+template <typename Function>
+void forEachRing(float farthest, const Function& function)
+{
+    constexpr int rings = 5;
+    for (int ring = rings; ring > 0; --ring)
+        function(farthest * static_cast<float>(ring) / rings);
+}
+
+void drawFilaments(juce::Graphics& g, const std::vector<Filament>& all, bool standUp, juce::Colour bright,
+                   juce::Colour weak)
+{
+    constexpr float weakest = 0.25f;
+    const juce::Colour glow{0xffffc83c};
+    // Where echoes follow each other quickly, thinner ones still stand apart.
+    const float gap = all.size() > 1 ? all[1].x - all[0].x : tubeEnd - tubeBegin;
+    const float width = std::min(4.0f, gap * 0.7f);
+    for (const auto& each : all) {
+        const juce::Rectangle<float> wire{each.x - width / 2, middleOfTube - (standUp ? each.height : 0), width,
+                                          each.height};
+        g.setColour(glow.withAlpha(0.04f));
+        forEachRing(3.0f, [&](float wider) {
+            g.fillRoundedRectangle(wire.expanded(wider), width / 2 + wider);
+        });
+        g.setColour(weak.interpolatedWith(bright, std::max(0.0f, (each.strength - weakest) / (1 - weakest))));
+        g.fillRoundedRectangle(wire, std::min(width, each.height) / 2);
+    }
+}
+
+void drawEchoes(juce::Graphics& g, const Delay& delay)
+{
+    const auto left = filaments(delay, delay.left, tallestLeft), right = filaments(delay, delay.right, tallestRight);
+    drawFilaments(g, left, true, juce::Colour{0xffffff6e}, juce::Colour{0xffffad41});
+    drawFilaments(g, right, false, juce::Colour{0xffffffde}, juce::Colour{0xffffd682});
+}
+} // namespace
+
+std::vector<Filament> filaments(const Delay& delay, EchoSteps side, float tallest)
+{
+    const float lower = std::sqrt(static_cast<float>(delay.repeats.value()) / 100);
+    const float first = tallest * std::sqrt(static_cast<float>(delay.volume.value()) / 100);
+    std::vector<Filament> all;
+    float strength = 1;
+    for (int echo = 1;; ++echo) {
+        const Filament next{tubeBegin + static_cast<float>(echo * side.value()) * perStep, first * strength, strength};
+        if (next.x > tubeEnd || next.height < shortest)
+            return all;
+        all.push_back(next);
+        strength *= lower;
+    }
+}
+
+std::shared_ptr<const PedalDesign> glassDelay()
+{
+    // The mixer keeps it while it is open, and the pictures go with it.
+    static std::weak_ptr<const PedalDesign> inUse;
+    if (auto design = inUse.lock())
+        return design;
+
+    using namespace PedalData;
+    const juce::Point middleOfSwitch{26.0f, 25.99f}, middleOfLamp{7.0f, 7.99f};
+    PedalDesign design{
+        .body = PedalPicture{{delaybody_jpg, delaybody_jpgSize}, {delaybodymask_png, delaybodymask_pngSize}},
+        .cap = PedalPicture{{delaycapupright_png, delaycapupright_pngSize}, juce::Point{18.0f, 17.91f}},
+        .switchUp = PedalPicture{{delayswitchup_png, delayswitchup_pngSize}, middleOfSwitch},
+        .switchPressed = PedalPicture{{delayswitchpressed_png, delayswitchpressed_pngSize}, middleOfSwitch},
+        .lampOn = PedalPicture{{delaylampon_png, delaylampon_pngSize}, middleOfLamp},
+        .lampOff = PedalPicture{{delaylampoff_png, delaylampoff_pngSize}, middleOfLamp},
+        .title = {66, 6, 90, 16},
+        .remove = {350, 1, 36, 20},
+        .onField = {46, 82, 82, 46},
+        .onWord = {110, 94, 18, 16},
+        .footSwitch = {72, 102.49f},
+        .lamp = {101, 102.49f},
+    };
+    constexpr int fieldWidth = 60;
+    for (int x = 128; x < 428; x += fieldWidth) {
+        const juce::Rectangle field{x, 21, fieldWidth, 99};
+        const auto middle = static_cast<float>(field.getCentreX());
+        design.sliders.push_back({.field = field,
+                                  .lowest = {middle, 81.28f},
+                                  .highest = {middle, 33.79f},
+                                  .name = field.withY(89).withHeight(14),
+                                  .value = field.withY(102).withHeight(17)});
+    }
+
+    design.screen = {cornerOfTubeX, cornerOfTubeY, 100, 61};
+    const PedalPicture frontOfTube{{delaytubefront_png, delaytubefront_pngSize}};
+    design.paintScreen = [frontOfTube](juce::Graphics& g, const Effect& effect) {
+        if (const auto* delay = std::get_if<Delay>(&effect); delay != nullptr && delay->isOn)
+            drawEchoes(g, *delay);
+        frontOfTube.draw(g, {cornerOfTubeX, cornerOfTubeY});
+    };
+
+    const auto wider = [line = nameAsLine()](float by) {
+        constexpr float width = 1.3f;
+        return outlineOf(line, {width + 2 * by, juce::PathStrokeType::curved, juce::PathStrokeType::rounded});
+    };
+    std::vector<juce::Path> light;
+    forEachRing(3.2f, [&](float by) { light.push_back(wider(by)); });
+    design.paintName = [light, line = wider(0)](juce::Graphics& g) {
+        if (!g.clipRegionIntersects(light.front().getBounds().getSmallestIntegerContainer()))
+            return;
+        g.setColour(juce::Colour{0xff4fe8cc}.withAlpha(0.1f));
+        for (const auto& ring : light)
+            g.fillPath(ring);
+        g.setColour(juce::Colour{0xffe9fffa});
+        g.fillPath(line);
+    };
+
+    const auto kept = std::make_shared<const PedalDesign>(std::move(design));
+    inUse = kept;
+    return kept;
+}
+
+} // namespace iconsequence::mixer

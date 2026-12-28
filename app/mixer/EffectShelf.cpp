@@ -35,6 +35,15 @@ bool changesControl(const juce::KeyPress& key, const juce::Component& control)
     return key == Key::leftKey || key == Key::rightKey || key == Key::upKey || key == Key::downKey;
 }
 
+juce::MouseEvent eventOn(juce::Component& component)
+{
+    using Source = juce::MouseInputSource;
+    const auto now = juce::Time::getCurrentTime();
+    return {juce::Desktop::getInstance().getMainMouseSource(), {}, {}, Source::defaultPressure,
+            Source::defaultOrientation, Source::defaultRotation, Source::defaultTiltX, Source::defaultTiltY,
+            &component, &component, now, {}, now, 1, false};
+}
+
 std::optional<size_t> onlyChange(const EffectPlaces& before, const EffectPlaces& now)
 {
     const auto change = std::ranges::mismatch(before, now);
@@ -142,16 +151,15 @@ void EffectShelf::arrange()
 
 void EffectShelf::showOnly(size_t place)
 {
-    stopSliding();
+    takeFromHand();
     letGoOfSliders();
     only = Only{place, places[place].getLength(), position()};
-    setScrollOnDragMode(ScrollOnDragMode::never);
     arrange();
 }
 
 void EffectShelf::showAll()
 {
-    stopSliding();
+    takeFromHand();
     const auto alone = std::exchange(only, std::nullopt);
     arrange();
     slideTo(alone->position);
@@ -168,7 +176,7 @@ void EffectShelf::resized()
 
 void EffectShelf::slideTo(int newPosition)
 {
-    stopSliding();
+    takeFromHand();
     if (getWidth() == 0)
         positionToCome = newPosition;
     else
@@ -197,7 +205,7 @@ void EffectShelf::glideTo(size_t place)
 {
     if (places.empty())
         return;
-    stopSliding();
+    takeFromHand();
     gliding = {position(), positionToShow(place), juce::Time::getMillisecondCounter()};
     if (gliding.to != gliding.from)
         glideStep.startTimerHz(60);
@@ -219,13 +227,22 @@ void EffectShelf::stopSliding()
 {
     glideStep.stopTimer();
     isFlickOver = true;
-    // JUCE stops only for a press on the bar, so this looks like one.
-    using Source = juce::MouseInputSource;
+    stopFlickOfDrag();
+}
+
+// JUCE stops only for a press on the bar, so this looks like one.
+void EffectShelf::stopFlickOfDrag()
+{
+    Viewport::mouseDown(eventOn(getHorizontalScrollBar()));
+}
+
+// The next movement of a hand that still drags the shelf or its bar would pull the shelf back to where the hand had it.
+void EffectShelf::takeFromHand()
+{
+    stopSliding();
+    row.setViewportIgnoreDragFlag(true); // Until the next press.
     auto& bar = getHorizontalScrollBar();
-    const auto now = juce::Time::getCurrentTime();
-    Viewport::mouseDown({juce::Desktop::getInstance().getMainMouseSource(), {}, {}, Source::defaultPressure,
-                         Source::defaultOrientation, Source::defaultRotation, Source::defaultTiltX,
-                         Source::defaultTiltY, &bar, &bar, now, {}, now, 1, false});
+    bar.mouseUp(eventOn(bar));
 }
 
 void EffectShelf::visibleAreaChanged(const juce::Rectangle<int>&)
@@ -248,10 +265,17 @@ void EffectShelf::letGoOfSliders()
 void EffectShelf::mouseDown(const juce::MouseEvent& event)
 {
     stopSliding();
-    if (!only) // Not before, or a hand that was down when the others came back would take them along.
-        setScrollOnDragMode(ScrollOnDragMode::all);
+    if (!isCurrentlyScrollingOnDrag()) // A second finger does not give the shelf back to the first.
+        row.setViewportIgnoreDragFlag(false);
     Viewport::mouseDown(event);
     pressed = event.eventComponent->getMouseClickGrabsKeyboardFocus() ? event.eventComponent : nullptr;
+}
+
+// Also after a drag that has lost the shelf, JUCE goes on from where the hand had it.
+void EffectShelf::mouseUp(const juce::MouseEvent&)
+{
+    if (row.getViewportIgnoreDragFlag())
+        stopFlickOfDrag();
 }
 
 // This comes a moment after the change. A press does not slide the shelf, or its control would leave the pointer.
@@ -313,9 +337,11 @@ std::optional<bool> EffectShelf::slidesWith(const juce::MouseEvent& event, const
                                             bool isOverSlider)
 {
     const auto pause = juce::RelativeTime::milliseconds(millisecondsUntilTurnEnds);
-    if (!turn || event.eventTime - turn->last > pause)
+    const bool isNextSwipe = turn && turn->isInertial && !wheel.isInertial; // Fingers are down again after a flick.
+    if (!turn || isNextSwipe || event.eventTime - turn->last > pause)
         turn.emplace();
     turn->last = event.eventTime;
+    turn->isInertial = wheel.isInertial;
     if (turn->slides)
         return turn->slides;
     if (!isOverSlider) {
