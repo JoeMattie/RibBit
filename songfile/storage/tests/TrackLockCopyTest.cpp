@@ -133,6 +133,41 @@ TEST_CASE("the first save after Track Lock went on keeps a copy of the file, and
     CHECK(rig.disk.filesIn(songs).size() == 2);
 }
 
+TEST_CASE("Rename after Track Lock went on leaves the song from before under its old name")
+{
+    const fs::path renamed = songs / "Night loop v2.rib";
+    Rig rig;
+    rig.switchOn();
+    Agreed agreed;
+    SUBCASE("the file is still the one that was opened") {}
+    SUBCASE("another program has put that song there again")
+    {
+        REQUIRE(rig.app->save(song).saved);
+        rig.disk.files.erase(kept);
+        rig.disk.put(song, rig.old);
+        CHECK_FALSE(rig.app->rename(renamed).save.saved); // Not without a question.
+        CHECK(rig.disk.at(song) == rig.old);
+        agreed = rig.app->agree(song);
+    }
+    const TestApp::Renamed end = rig.app->rename(renamed, agreed);
+    REQUIRE(end.save.saved);
+    CHECK(end.rename.renamed);
+    CHECK(end.save.oldSong == kept);
+    CHECK(end.save.oldSongReason == OldSongReason::beforeTrackLock);
+    CHECK(rig.disk.at(kept) == rig.old);
+    CHECK(songFromText(rig.disk.at(renamed).value(), rules).value().song.trackLock);
+    CHECK_FALSE(rig.app->keeper->hasUnsavedChanges());
+
+    // One copy is enough, and what comes now goes into the file with the new name.
+    rig.write(1, 1);
+    CHECK(rig.app->save(renamed).oldSong.empty());
+    const Song edited = songFromText(rig.disk.at(renamed).value(), rules).value().song;
+    CHECK(std::holds_alternative<Note>(slotAt(edited, edited.order.at(0), {1, 0})));
+    CHECK(rig.app->rename(songs / "Night loop v3.rib").save.oldSong.empty());
+    CHECK(rig.disk.filesIn(songs).size() == 2);
+    CHECK(rig.disk.at(kept) == rig.old);
+}
+
 TEST_CASE("a song that was saved in this run of the app gets its copy, too")
 {
     Rig rig;

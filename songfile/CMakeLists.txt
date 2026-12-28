@@ -3,14 +3,16 @@ include(Yyjson.cmake)
 
 iconsequence_library(songfile
     FOLDERS format storage
-    DEPENDS_ON iconsequence::core)
+    DEPENDS_ON iconsequence::core
+    SLOW_TESTS RealFilesTest.cpp SpareCopiesTest.cpp)
 target_compile_definitions(iconsequence_songfile
     PUBLIC ICONSEQUENCE_PRODUCT_NAME="${ICONSEQUENCE_PRODUCT_NAME}"
     PRIVATE ICONSEQUENCE_VERSION="${PROJECT_VERSION}")
 
 if(TARGET songfile_tests)
-    target_compile_definitions(songfile_tests PRIVATE
-        SONGFILE_FORMAT_TESTS="${CMAKE_CURRENT_SOURCE_DIR}/format/tests")
+    # Only for the file that reads the examples. See app/tests/files/CMakeLists.txt.
+    set_source_files_properties(format/tests/TestSongs.cpp
+        PROPERTIES COMPILE_DEFINITIONS SONGFILE_FORMAT_TESTS="${CMAKE_CURRENT_SOURCE_DIR}/format/tests")
 
     # These kill real processes, which takes long. In a run of their own, no run comes near its time limit.
     add_test(NAME songfile_tests_crash COMMAND songfile_tests --no-skip "--test-case=crash:*")

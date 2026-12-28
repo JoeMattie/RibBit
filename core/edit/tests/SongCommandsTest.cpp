@@ -372,6 +372,14 @@ TEST_CASE("a clone gets the automation notes too, and changing them in one leave
     CHECK(pattern(editor, 3).automation == back);
     CHECK(pattern(editor, 3).slots == pattern(editor, 1).slots);
 
+    const Command changeTheClone{"Automation", 0, [](Song& changed) -> Status {
+        changed.findPattern(numbered(3))->automation[{2, 5}].changes["master.volume"] = 70.0;
+        return Done{};
+    }};
+    REQUIRE(editor.apply(changeTheClone).ok());
+    CHECK(pattern(editor, 3).automation != back);
+    CHECK(pattern(editor, 1).automation == back);
+
     // A clone that a song has no room for is refused as a whole.
     song = editor.song();
     for (int number = 0; number < 200; ++number) {

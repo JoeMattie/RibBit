@@ -1,0 +1,114 @@
+#pragma once
+
+#include "core/model/Song.h"
+#include "synth/instruments/ControlTable.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace iconsequence {
+
+/// The controls of a song that automation notes can change have numbers here, so that the sound thread needs no names.
+/// First come the settings of all instruments that a song can have, then the tracks, then the master volume.
+namespace automated {
+
+enum class TrackControl { volume, mute, solo, count };
+
+inline constexpr std::size_t controlsOfTrack = static_cast<std::size_t>(TrackControl::count);
+inline constexpr std::size_t firstOfTracks = InstrumentNumber::highest * controlCount;
+inline constexpr std::size_t masterVolume = firstOfTracks + trackCount * controlsOfTrack;
+inline constexpr std::size_t count = masterVolume + 1;
+
+} // namespace automated
+
+/// One change of an automation note.
+struct PreparedChange {
+    std::uint16_t control;
+    std::uint16_t perRow; ///< How much further on the control is with each row, for one that belongs to the row.
+    float value;          ///< As in InstrumentSound. A volume goes from 0 to 100, and a switch is 0 or 1.
+    bool slides = false;  ///< The control gets to the value on this step, and is on its way before.
+
+    std::size_t controlIn(int row) const { return control + static_cast<std::size_t>(row) * perRow; }
+};
+
+/// The way of a control to an automation note with Glide. It is where a person would have it who moves the slider evenly.
+struct Slide {
+    std::uint16_t control;
+    float from;
+    float to;
+    std::int64_t begins; ///< In ticks from the start of the song.
+    std::int64_t ends;
+
+    bool isUnderWay(double tick) const
+    {
+        return tick >= static_cast<double>(begins) && tick < static_cast<double>(ends);
+    }
+    float valueAt(double tick) const;
+};
+
+/// When a song is a part of a longer one, what that one plays before and after it. Automation reaches over the borders.
+struct Surroundings {
+    std::span<const Column> before = {};
+    std::span<const Column> after = {};
+};
+
+/// What the song itself has for a control. Empty for an instrument that it does not have.
+std::optional<float> valueInSong(std::size_t control, const Song& song, std::span<const InstrumentSound> sounds);
+
+/// The automation of a song, worked out for the sound thread. It never changes, and empty it takes no memory.
+class SongAutomation {
+public:
+    SongAutomation() = default;
+
+    /// Allocates memory and builds waveforms, so call it away from the sound thread. `sounds` are the ones of the song.
+    SongAutomation(const Song& song, std::span<const InstrumentSound> sounds, const Surroundings& surroundings);
+
+    bool isEmpty() const { return patterns.empty(); }
+
+    /// What the pattern with this index in Song::patterns changes on a step, in the order in which it counts.
+    std::span<const PreparedChange> changesOn(std::size_t pattern, int step) const;
+
+    /// The controls that change anywhere, and beside them their values at the start of a column, when the song has played
+    /// from its beginning up to there. One that is still as the song has it is not a number.
+    std::span<const std::uint16_t> controls() const { return changed; }
+    std::span<const float> valuesBefore(int place) const;
+
+    /// The slides that are under way at some time in a column, by their numbers in allSlides().
+    std::span<const std::uint32_t> slidesIn(int place) const;
+    std::span<const Slide> allSlides() const { return slides; }
+    std::int64_t startTickOf(int place) const { return startTicks[static_cast<std::size_t>(place)]; }
+
+    /// Any sound with this wave at this width, or the nearest width that there is. Null when automation never leads to it.
+    const InstrumentSound* soundWithWave(Waveform waveform, float width) const;
+
+private:
+    struct StepsOfPattern {
+        std::array<std::uint32_t, stepCount + 1> first{}; ///< In changes. The last one is the end of step 32.
+    };
+
+    void addPattern(const Pattern& pattern);
+    void addNote(const AutomationNote& note);
+    void findControls(const Song& song, const Surroundings& surroundings);
+    void workOutColumns(const Song& song, std::span<const InstrumentSound> sounds, const Surroundings& surroundings);
+    void prepareWaves(std::span<const InstrumentSound> sounds);
+
+    template <typename Action, typename EndOfStep>
+    void forEachChange(const Song& song, const Column& column, int steps, Action action, EndOfStep endOfStep) const;
+
+    std::vector<int> numberOfPattern; ///< By the index in the song. It counts in patterns, or is -1.
+    std::vector<StepsOfPattern> patterns;
+    std::vector<PreparedChange> changes;
+    std::vector<std::uint16_t> changed;
+    std::vector<float> values; ///< Of all columns, one after the other.
+    std::vector<Slide> slides;
+    std::vector<std::uint32_t> slidesOfColumns; ///< One column after the other.
+    std::vector<std::uint32_t> firstSlideOf;    ///< Of each column, in slidesOfColumns, and then the end of the last one.
+    std::vector<std::int64_t> startTicks;       ///< Of each column.
+    std::vector<InstrumentSound> waves; ///< Sorted by wave, then by width.
+};
+
+} // namespace iconsequence

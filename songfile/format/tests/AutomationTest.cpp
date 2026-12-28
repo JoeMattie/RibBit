@@ -306,6 +306,11 @@ TEST_CASE("changes that this app does not know have a limit, which counts for re
     const std::string text = textOf(songWith(noteOf(fits)));
     CHECK(opened(text).song == finishedSong(songWith(noteOf(fits)), rules));
 
+    // Changes that this app knows do not count, also when they come after the others.
+    AutomationNote both = noteOf(fits);
+    both.changes["track.3.volume"] = 40.0;
+    CHECK(opened(textOf(songWith(both))).song == finishedSong(songWith(both), rules));
+
     // The file of another program, with a little more.
     const auto result = songFromText(with(text, "\"later\": \"", "\"later\": \"" + std::string(200, 'a')), rules);
     REQUIRE_FALSE(result.ok());

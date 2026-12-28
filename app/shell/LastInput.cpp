@@ -162,12 +162,16 @@ void LastInput::keyCame()
     clickedPlace.reset();
 }
 
-bool LastInput::keyCameToNobody(const juce::KeyPress& key)
+bool LastInput::isHeldEscape(const juce::KeyPress& key)
 {
-    const auto isHeldEscape = isRepeat(key) && key.isKeyCode(juce::KeyPress::escapeKey);
-    if (!isHeldEscape)
+    // JUCE tells of the focus a moment later, and a key can be faster.
+    const auto* part = juce::Component::getCurrentlyFocusedComponent();
+    if (part != nullptr && part == focused)
+        return false; // keyPressed() has heard it, and uses up a held Escape.
+    const auto isHeld = isRepeat(key) && key.isKeyCode(juce::KeyPress::escapeKey);
+    if (!isHeld)
         keyCame();
-    return isHeldEscape;
+    return isHeld;
 }
 
 bool LastInput::keyPressed(const juce::KeyPress& key, juce::Component* part)
@@ -184,15 +188,15 @@ bool LastInput::keyPressed(const juce::KeyPress& key, juce::Component* part)
     return isLost || (isHeld && key.isKeyCode(juce::KeyPress::escapeKey));
 }
 
-// Whether the key has not been released since the last time. JUCE does not say so, and another window can get the
-// release. So this ends by itself after the longest time that the systems wait before a held key repeats.
+// Whether the key has not been released since the last time. Where the system does not say so, another window can have
+// got the release. So this ends by itself after the longest time that the systems wait before a held key repeats.
 bool LastInput::isRepeat(const juce::KeyPress& key)
 {
     constexpr juce::uint32 longest = 2000;
     const auto now = juce::Time::getMillisecondCounter();
     const auto isSoon = now - std::exchange(heldKeyCameAt, now) < longest;
     const auto isSame = std::exchange(heldKey, key.getKeyCode()) == key.getKeyCode();
-    return (isSame && isSoon) || isRepeatForSystem();
+    return isRepeatForSystem().value_or(isSame && isSoon);
 }
 
 // Whether this is a second Return, and the first one has brought the question.

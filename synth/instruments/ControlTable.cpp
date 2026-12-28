@@ -377,6 +377,14 @@ InstrumentSound::InstrumentSound(const Instrument& instrument) : sound(instrumen
     toPlay = sourceOf(waveform, hasWidth(waveform) ? static_cast<double>((*this)[Control::width]) : 50);
 }
 
+void InstrumentSound::takeWaveFrom(const InstrumentSound& other)
+{
+    for (const Control control : {Control::waveform, Control::width})
+        set(control, other[control]);
+    waveToPlay = other.waveToPlay;
+    toPlay = other.toPlay;
+}
+
 double InstrumentSound::chosenAmount(Control control) const
 {
     return controlInfo(control).choices[choice<std::size_t>(control)].amount;

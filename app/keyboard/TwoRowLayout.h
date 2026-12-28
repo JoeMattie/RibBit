@@ -22,6 +22,7 @@ public:
     Pitch nearestStart(int pitch) const override;
     KeySpan keysInView(Pitch start) const override;
     std::optional<Key> keyAt(juce::Point<float>, Pitch start, juce::Rectangle<float> area) const override;
+    Key keyThatShows(Key held, Pitch start) const override;
     void paint(juce::Graphics&, Pitch start, juce::Rectangle<float> area,
                const std::function<KeyState(Key)>& stateOf) const override;
 

@@ -42,7 +42,8 @@ TEST_CASE("a name of another form is not one that this app knows")
              "instrument.0.cutoff", "instrument.100.cutoff", "instrument.-1.cutoff", "instrument.+6.cutoff",
              "instrument.06.cutoff", "instrument. 6.cutoff", "instrument.6 .cutoff", "instrument.99999999999.cutoff",
              "Instrument.6.cutoff", "track.0.volume", "track.17.volume", "track.3.send.1", "master.", "master.1.volume",
-             "own_track.5.volume", "own_instrument.0.cutoff", "instrument.6.oscillator.2.cutoff", "effect.1.delay.repeats"}) {
+             "own_track.5.volume", "own_instrument.0.cutoff", "instrument.6.oscillator.2.cutoff", "effect.1.delay.repeats",
+             "instrument.6.chord", "own_instrument.2.roll", "instrument.6.wave_start"}) {
         CAPTURE(text);
         CHECK(ControlName::from(text) == std::nullopt);
     }

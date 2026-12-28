@@ -37,14 +37,19 @@ EffectRack::EffectRack(double sampleRate, int mostFrames)
     for (int number = 0; number < effectPlaceCount; ++number)
         places.emplace_back(sampleRate);
     leftovers.prepare(fadeFrames);
-    earlierLeftovers.prepare(fadeFrames);
+    endsAfterMaster.prepare(fadeFrames);
 }
 
-void EffectRack::addTo(StereoBlock out, const TrackBlocks& heard, const Song& song, double stepFrames)
+void EffectRack::addTo(StereoBlock out,
+    const TrackBlocks& heard,
+    const EffectPlaces& effects,
+    const std::array<TrackSettings, trackCount>& settings,
+    double stepFrames)
 {
     for (std::size_t number = 0; number < places.size(); ++number) {
         Place& place = places[number];
-        follow(place, song, number);
+        follow(place, effects[number]);
+        followSends(place, number, settings);
         const auto* delay = std::get_if<Delay>(&place.effect);
         if (!delay)
             continue;
@@ -58,9 +63,9 @@ void EffectRack::addTo(StereoBlock out, const TrackBlocks& heard, const Song& so
     isFirstBlock = false;
 }
 
-void EffectRack::follow(Place& place, const Song& song, std::size_t number)
+void EffectRack::follow(Place& place, const Effect& wanted)
 {
-    const Effect effect = isSwitchedOn(song.effects[number]) ? song.effects[number] : NoEffect{};
+    const Effect effect = isSwitchedOn(wanted) ? wanted : NoEffect{};
     if (isFirstBlock) {
         place.entrance.jumpTo(1);
     } else if (effect.index() != place.effect.index()) {
@@ -69,9 +74,15 @@ void EffectRack::follow(Place& place, const Song& song, std::size_t number)
     }
     place.effect = effect;
     place.entrance.moveTo(1, fadeFrames);
+}
+
+void EffectRack::followSends(
+    Place& place, std::size_t number, const std::array<TrackSettings, trackCount>& settings)
+{
     for (std::size_t track = 0; track < place.sends.size(); ++track) {
-        const float amount = shareOf(song.tracks[track].sends[number]);
-        if (isFirstBlock || !isSwitchedOn(effect)) // Nobody hears it, and later nothing may be left of the way there.
+        const float amount = shareOf(settings[track].sends[number]);
+        // While the effect is off, nobody hears a jump, and later nothing may be left of the way there.
+        if (isFirstBlock || !isSwitchedOn(place.effect))
             place.sends[track].jumpTo(amount);
         else
             place.sends[track].moveTo(amount, moveFrames);
@@ -104,17 +115,17 @@ bool EffectRack::collect(Place& place, const TrackBlocks& heard, StereoBlock in)
     return isUsed;
 }
 
-void EffectRack::end()
+void EffectRack::end(float masterGain)
 {
     for (Place& place : places)
         end(place);
+    if (!leftovers.isEmpty())
+        leftovers.addTo(endsAfterMaster.roomForAnother(), masterGain);
 }
 
 void EffectRack::leaveSong(float masterGain)
 {
-    end();
-    if (!leftovers.isEmpty())
-        leftovers.addTo(earlierLeftovers.roomForAnother(), masterGain);
+    end(masterGain);
     isFirstBlock = true;
 }
 
@@ -137,10 +148,10 @@ void EffectRack::end(Place& place)
     }
 }
 
-bool EffectRack::isSilent() const
+bool EffectRack::isRinging() const
 {
-    return leftovers.isEmpty() && earlierLeftovers.isEmpty()
-        && std::ranges::all_of(places, [](const Place& place) { return place.delay.isSilent(); });
+    return !leftovers.isEmpty()
+        || std::ranges::any_of(places, [](const Place& place) { return !place.delay.isSilent(); });
 }
 
 } // namespace iconsequence
