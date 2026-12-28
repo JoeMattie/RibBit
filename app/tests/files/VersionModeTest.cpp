@@ -2,6 +2,7 @@
 
 #include "OtherSongRig.h"
 #include "files/MovedNote.h"
+#include "shell/Picture.h"
 
 using namespace iconsequence;
 using test::contentOf;
@@ -424,4 +425,49 @@ TEST_CASE("Version mode: when the newest version is damaged, a sentence says how
     CHECK(rig.chosen() == "Tram");
     rig.chooseEntry("Lake");
     CHECK_FALSE(rig.message().contains(hint)); // There is no older one.
+}
+
+// Draws the window when this names a folder:
+//   ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures of Version mode"
+TEST_CASE("pictures of Version mode")
+{
+    const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
+    if (folder.isEmpty())
+        return;
+    look::AppLookAndFeel style;
+    juce::LookAndFeel::setDefaultLookAndFeel(&style);
+    {
+        const SongsWithVersions songs;
+        VersionPage rig{songs, "Night bus v3"};
+        const auto save = [&](const juce::String& name) {
+            for (const juce::Point size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+                rig.page.setSize(size.x, size.y);
+                for (int time = 0; time < 2; ++time) { // The first one asks for the icons.
+                    rig.settle();
+                    REQUIRE(rig.waitUntil([&] { return !rig.songWindow()->songGallery().isWorking(); }));
+                    const auto file = juce::File{folder}.getChildFile(name + "-" + juce::String{size.x} + ".png");
+                    CHECK(savePicture(rig.page, file).wasOk());
+                }
+            }
+        };
+        rig.edit(150);
+        rig.settle();
+        save("versions-list-older-open");
+        rig.typeTitle("Late bus v3");
+        save("versions-list-rename-all");
+        rig.typeTitle("Tram v3");
+        save("versions-list-rename-grey");
+        rig.typeTitle("Night bus v3");
+        rig.chooseEntry("Tram");
+        save("versions-list-other");
+        rig.press("Delete");
+        rig.waitForQuestion();
+        save("versions-delete");
+        rig.answer("Cancel");
+        rig.click(rig.button("Gallery"));
+        save("versions-gallery");
+        rig.click(rig.button("Version mode"));
+        save("versions-gallery-off");
+    }
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
 }
