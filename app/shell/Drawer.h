@@ -2,7 +2,8 @@
 
 namespace iconsequence {
 
-// Shows something right under the button that opens it, and keeps that button lit for as long as it lives.
+// Shows something right under the button that opens it, or above it where the page ends, and keeps that button lit for
+// as long as it lives.
 //
 // It is as large as the page, so that a click beside its content lands here and not on what is behind. Only the button
 // itself stays in reach.

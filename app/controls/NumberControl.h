@@ -44,8 +44,6 @@ private:
     void change(int newValue);
     void display(int value);
     void enablementChanged() override;
-    void lookAndFeelChanged() override;
-    void colourSlider();
     void paint(juce::Graphics&) override;
 
     Range range;

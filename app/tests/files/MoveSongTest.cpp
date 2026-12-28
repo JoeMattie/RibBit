@@ -17,10 +17,10 @@ struct MoveRig {
         saved = bus.loadFileAsString();
     }
 
-    RenameEnd move(const juce::File& song, const juce::File& folder)
+    SeveralFilesEnd move(const juce::File& song, const juce::File& folder)
     {
-        std::optional<RenameEnd> answer;
-        app.desk.moveSong(song, folder, [&](const RenameEnd& end) { answer = end; });
+        std::optional<SeveralFilesEnd> answer;
+        app.desk.moveSongs({song}, folder, [&](const SeveralFilesEnd& end) { answer = end; });
         REQUIRE(app.waitUntil([&] { return answer.has_value(); }));
         return *answer;
     }
@@ -52,7 +52,7 @@ TEST_CASE("the open song is moved: it stays open with its changes, and Save and 
     MoveRig rig;
     REQUIRE(rig.hasSpareCopy(rig.bus));
     const auto filesChanged = rig.app.desk.filesChanged();
-    CHECK(rig.move(rig.bus, rig.drafts).renamed);
+    CHECK(rig.move(rig.bus, rig.drafts).isWhole());
     CHECK(rig.app.desk.file() == rig.busInDrafts);
     CHECK(rig.app.desk.title() == "Bus");
     CHECK(rig.app.desk.hasUnsavedChanges());
@@ -73,7 +73,7 @@ TEST_CASE("another song is moved, and the open one stays as it is")
     MoveRig rig;
     const auto tram = rig.folders.songs.getChildFile("Tram.rib");
     DeskRig::putOnDisk(tram, "tram");
-    CHECK(rig.move(tram, rig.drafts).renamed);
+    CHECK(rig.move(tram, rig.drafts).isWhole());
     CHECK_FALSE(tram.exists());
     CHECK(rig.drafts.getChildFile("Tram.rib").loadFileAsString() == "tram");
     CHECK(rig.app.desk.file() == rig.bus);
@@ -92,8 +92,8 @@ TEST_CASE("a song that cannot be moved stays, and the desk says why without a qu
         reason = DiskResult::unreachable;
     }
     const auto end = rig.move(rig.bus, rig.drafts);
-    CHECK_FALSE(end.renamed);
-    CHECK(end.reason == reason);
+    REQUIRE(end.inTheWay);
+    CHECK(end.inTheWay->why.reason == reason);
     CHECK(rig.app.desk.question() == nullptr);
     CHECK(rig.app.desk.file() == rig.bus);
     CHECK(rig.bus.loadFileAsString() == rig.saved);
@@ -115,7 +115,7 @@ struct HeldMove : DeskRig {
 
     void beginMove()
     {
-        desk.moveSong(song("Bus"), drafts, [this](const RenameEnd& end) { ends.push_back(end); });
+        desk.moveSongs({song("Bus")}, drafts, [this](const SeveralFilesEnd& end) { ends.push_back(end); });
     }
     void beginSaveAs()
     {
@@ -130,14 +130,14 @@ struct HeldMove : DeskRig {
     void isBusyNow() const
     {
         REQUIRE_FALSE(ends.empty());
-        CHECK_FALSE(ends.back().renamed);
-        CHECK_FALSE(ends.back().reason);
-        CHECK(ends.back().error.message == "RibBit is busy with another file.");
+        REQUIRE(ends.back().inTheWay);
+        CHECK_FALSE(ends.back().inTheWay->why.reason);
+        CHECK(ends.back().inTheWay->why.error.message == "RibBit is busy with another file.");
     }
 
     const juce::File drafts = folders.songs.getChildFile("Drafts");
     const juce::File busInDrafts = drafts.getChildFile("Bus.rib");
-    std::vector<RenameEnd> ends;
+    std::vector<SeveralFilesEnd> ends;
 };
 } // namespace
 
@@ -152,7 +152,7 @@ TEST_CASE("Save during a move waits for it and goes to the new place, and no sec
     rig.isBusyNow();
     rig.settle();
     REQUIRE(rig.ends.size() == 2);
-    CHECK(rig.ends.back().renamed);
+    CHECK(rig.ends.back().isWhole());
     REQUIRE(rig.keeper->allSaves.size() == saves + 1);
     CHECK(rig.keeper->allSaves.back().file == pathTo(rig.busInDrafts));
     CHECK(rig.desk.file() == rig.busInDrafts);
@@ -171,7 +171,7 @@ TEST_CASE("a move during a Save as waits for it and takes the old file, and Save
     rig.keeper->endSaveWell();
     rig.settle();
     REQUIRE(rig.ends.size() == 1);
-    CHECK(rig.ends.back().renamed);
+    CHECK(rig.ends.back().isWhole());
     CHECK(rig.desk.file() == rig.song("Tram"));
     CHECK_FALSE(rig.desk.hasUnsavedChanges());
     CHECK(rig.keeper->allSaves.back().file == pathTo(rig.song("Tram")));
@@ -233,7 +233,7 @@ TEST_CASE("the answer to a Save that failed goes to the new place, when the song
             rig.keeper->endSaveBadly(failure.trouble);
             rig.settle();
             REQUIRE(rig.ends.size() == 1);
-            REQUIRE(rig.ends.back().renamed);
+            REQUIRE(rig.ends.back().isWhole());
             REQUIRE(rig.desk.file() == rig.busInDrafts);
 
             CHECK(rig.asked().contains(failure.question));
@@ -271,7 +271,7 @@ TEST_CASE("the answer to a Save that failed waits for a move that still runs, an
         CHECK(rig.ends.empty());
         rig.settle();
         REQUIRE(rig.ends.size() == 1);
-        CHECK(rig.ends.back().renamed);
+        CHECK(rig.ends.back().isWhole());
         CHECK(rig.desk.file() == rig.busInDrafts);
         CHECK(rig.keeper->allSaves.back().file == pathTo(rig.busInDrafts));
         CHECK_FALSE(rig.keeper->files.contains(pathTo(rig.song("Bus"))));
@@ -287,7 +287,7 @@ TEST_CASE("Try again after a Save as to another place still goes there, when the
     rig.keeper->endSaveBadly(SaveTrouble::driveIsFull);
     rig.settle();
     REQUIRE(rig.ends.size() == 1);
-    REQUIRE(rig.ends.back().renamed);
+    REQUIRE(rig.ends.back().isWhole());
     rig.answer("Try again");
     CHECK(rig.desk.file() == rig.song("Tram"));
     CHECK(rig.keeper->files.contains(pathTo(rig.busInDrafts)));

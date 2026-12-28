@@ -74,7 +74,7 @@ TEST_CASE("Save as shows the folders, and takes no click on anything but the per
     CHECK(rig.markedFolder() == "Custom 1");
     CHECK_FALSE(test::buttonNamed(*rig.page, "Defaults").isEnabled());
     CHECK(test::buttonNamed(*rig.page, "Drums").isEnabled());
-    CHECK_FALSE(test::buttonNamed(*rig.page, "Show controls").isVisible());
+    CHECK_FALSE(test::buttonNamed(*rig.page, "Edit").isVisible());
 
     rig.pressFolder("Bass");
     CHECK(rig.markedFolder() == "Bass");
@@ -115,7 +115,7 @@ TEST_CASE("after Save as the list goes back to the folder of the sound in use")
         CHECK(rig.markedFolder() == "Defaults");
     }
     CHECK(test::buttonNamed(*rig.page, "Defaults").isEnabled());
-    CHECK(test::buttonNamed(*rig.page, "Show controls").isVisible());
+    CHECK(test::buttonNamed(*rig.page, "Edit").isVisible());
 }
 
 TEST_CASE("the suggested name follows the marked folder until somebody types one")

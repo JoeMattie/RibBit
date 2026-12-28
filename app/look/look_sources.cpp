@@ -2,5 +2,7 @@
 #include "Look.cpp"
 #include "Metal.cpp"
 #include "NoteColours.cpp"
+#include "OwnSkin.cpp"
+#include "OwnSkinText.cpp"
 #include "SilentTrackText.cpp"
 #include "Skins.cpp"

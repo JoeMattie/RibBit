@@ -1,4 +1,5 @@
 #include "WrittenChord.h"
+#include "ArpKeys.h"
 
 #include <algorithm>
 #include <utility>
@@ -23,8 +24,8 @@ void sortByPitch(auto& notes)
 
 } // namespace
 
-WrittenChord::WrittenChord(int placeInSong, SlotPosition cursorNow, const SlotGrid& slots)
-    : place(placeInSong), cursor(cursorNow), before(copySlots(slots, slotsOfChord(cursorNow)))
+WrittenChord::WrittenChord(int placeInSong, SlotPosition cursorNow, const SlotGrid& slots, bool isOneNote)
+    : isArp(isOneNote), place(placeInSong), cursor(cursorNow), before(copySlots(slots, slotsOfChord(cursorNow)))
 {
 }
 
@@ -40,13 +41,13 @@ std::optional<int> WrittenChord::press(Press key, const Note& note, Press slidFr
 
     auto same = std::ranges::find(next.notes, note.pitch, [](const auto& one) { return one.note.pitch; });
     if (same == next.notes.end()) {
-        if (next.notes.size() == ChordTracks::count)
+        if (next.isFull())
             return std::nullopt;
         same = next.notes.insert(same, {.note = note, .soundsOn = std::nullopt});
     }
     same->note = note; // Its loudness and instrument can be others now.
     if (!same->soundsOn) {
-        const auto own = heldKeys.trackOf(key);
+        const auto own = isArp ? std::nullopt : heldKeys.trackOf(key);
         same->soundsOn = own ? own : next.newTrack(note.pitch, slidFrom, heldKeys);
     }
     if (!same->soundsOn)
@@ -62,7 +63,7 @@ bool WrittenChord::add(const Note& note)
     const auto same = std::ranges::find(notes, note.pitch, [](const auto& one) { return one.note.pitch; });
     if (same != notes.end())
         same->note = note;
-    else if (notes.size() < ChordTracks::count)
+    else if (!isFull())
         notes.push_back({.note = note, .soundsOn = std::nullopt});
     else
         return false;
@@ -90,7 +91,7 @@ bool WrittenChord::isWholeHeld() const
 SlotRect WrittenChord::box() const
 {
     const SlotRect row = slotsOfChord(cursor);
-    const int tracks = std::max(size(), 1);
+    const int tracks = isArp ? 1 : std::max(size(), 1);
     if (cursor.track + tracks > row.track + row.tracks)
         return row; // Its notes are on the last track of the row and on the first.
     return {.track = cursor.track, .step = cursor.step, .tracks = tracks, .steps = 1};
@@ -105,6 +106,8 @@ bool WrittenChord::letGo(Press key)
 /// For a pitch that has no track in this chord yet.
 std::optional<int> WrittenChord::newTrack(Pitch pitch, Press slidFrom, const ChordTracks& heldKeys) const
 {
+    if (isArp)
+        return cursor.track;
     const auto hasNote = [this](int track) {
         return std::ranges::any_of(notes, [track](const auto& one) { return one.soundsOn == track; });
     };
@@ -115,6 +118,12 @@ void WrittenChord::takeVelocitiesFrom(const Song& song)
 {
     const SlotRect all = slotsOfChord(cursor);
     const SlotBlock now = copySlots(slotsOf(song, song.order.at(static_cast<std::size_t>(place))), all);
+    if (isArp) {
+        const auto* written = std::get_if<Note>(&now.slots[static_cast<std::size_t>(cursor.track - all.track)]);
+        for (auto& one : notes)
+            one.note.velocity = written != nullptr ? written->velocity : one.note.velocity;
+        return;
+    }
     sortByPitch(notes);
     for (int index = 0; index < ChordTracks::count; ++index) {
         const auto slot = static_cast<std::size_t>(ChordTracks::after(cursor.track, index) - all.track);
@@ -125,19 +134,31 @@ void WrittenChord::takeVelocitiesFrom(const Song& song)
     }
 }
 
-Command WrittenChord::command() const
+std::vector<NewSlot> WrittenChord::slotsToWrite() const
 {
+    std::vector<NewSlot> slots;
+    if (isArp && !isEmpty()) {
+        std::vector<Pitch> pitches;
+        for (const auto& one : notes)
+            pitches.push_back(one.note.pitch);
+        slots.push_back({cursor, noteOfKeys(notes.front().note, pitches)}); // The first key gives the velocity.
+        return slots;
+    }
     auto fromLowest = notes;
     sortByPitch(fromLowest);
-    std::vector<NewSlot> slots;
     for (const auto& one : fromLowest) {
         const int track = ChordTracks::after(cursor.track, static_cast<int>(slots.size()));
         slots.push_back({{track, cursor.step}, one.note});
     }
+    return slots;
+}
+
+Command WrittenChord::command() const
+{
     // Pasting asks no questions, so it also puts back a note whose instrument is not in the song any more.
     const SlotRect all = slotsOfChord(cursor);
     const Command putBack = pasteSlots(place, {all.track, all.step}, before);
-    const Command write = setSlots(place, std::move(slots));
+    const Command write = setSlots(place, slotsToWrite());
     return {write.label, place, [putBack, write](Song& song) {
                 const Status status = putBack.change(song);
                 return status ? write.change(song) : status;
