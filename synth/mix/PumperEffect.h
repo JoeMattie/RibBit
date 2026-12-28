@@ -4,6 +4,7 @@
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
+#include "synth/mix/WatchedPlaces.h"
 
 #include <array>
 #include <cstdint>
@@ -31,7 +32,11 @@ public:
 
     /// Changes the tracks where they are. `place` is that of the first frame, and no step may begin after that. It is
     /// empty while the song stands still. Then the sound comes back and stays whole.
-    void letThrough(const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place);
+    ///
+    /// `shown` is for the screen. It gets the duck also while no track goes through, because the song alone makes it.
+    /// After leave(), it stays as it is.
+    void letThrough(
+        const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place, Squash* shown = nullptr);
 
     /// Is at once where it was going, also with the amounts. That clicks while anything goes through a track.
     void arrive();
@@ -60,6 +65,7 @@ private:
     void followRounds(const std::optional<PlaceInPattern>& place);
     void letThrough(const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place, int start, int frames);
     float next(const std::optional<PlaceInPattern>& place, int frame);
+    float gainUnheard(const std::optional<PlaceInPattern>& place, int frame) const;
     double openness(const PlaceInPattern& place, int frame, const Duck& duck) const;
     double openness(const PlaceInPattern& place, const Round& round, double tick, const Duck& duck) const;
     Round roundOf(const PlaceInPattern& place, int step, double roundsAhead) const;

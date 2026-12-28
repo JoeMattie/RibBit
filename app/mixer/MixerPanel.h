@@ -6,6 +6,7 @@
 #include "LevelMeters.h"
 #include "MixerBoard.h"
 #include "ReverbNeedles.h"
+#include "../grid/LineMotion.h"
 #include "../shell/LessMovement.h"
 
 namespace iconsequence {
@@ -31,6 +32,7 @@ public:
     bool goBack() override; // From a large view.
 
     std::function<bool()> showsLessMovement = systemShowsLessMovement; // Tests do not go by the settings of a computer.
+    std::function<LiveEngine::Clock::time_point()> clock = LiveEngine::Clock::now; // Nor all of them by its clock.
 
     void resized() override;
 
@@ -65,6 +67,7 @@ private:
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void heardControlsMoved() override;
+    void otherSongInView() override { motion.changeSongs(); }
     void showSong();
     void showEffects(const Song&);
     void showOnShelf(mixer::EffectShelf::ChangedBy);
@@ -72,6 +75,7 @@ private:
     void followSquash(LiveEngine::Clock::time_point now);
     void showSquash();
     void followReverbs(LiveEngine::Clock::time_point now);
+    void followPumpers(LiveEngine::Clock::time_point now);
     void showNeedles();
     void useSampleRate();
     const EffectControl* controlOf(int place, const mixer::EffectButton&) const; // Null when nothing here has it now.
@@ -122,6 +126,7 @@ private:
     mixer::HeardSquash squash;
     mixer::ReverbNeedles needles;
     LiveEngine::Clock::time_point lastPicture{}; // Of the fish.
+    LineMotion motion{StepReader::mixer};        // For the dolphins.
     juce::TimedCallback meterPace{[this] { moveWithSound(); }};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanel)

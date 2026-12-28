@@ -8,8 +8,13 @@
 
 namespace iconsequence {
 
-/// For each place of the rack, how many decibels a compressor takes away there. Its Gain does not count. Never below 0,
-/// and 0 where none is at work.
+/// How many decibels a compressor or a pumper takes away. The Gain of a compressor does not count.
+struct Squash {
+    float most = 0; ///< While a block went through.
+    float last = 0; ///< At its end.
+};
+
+/// The same for each place of the rack. Never below 0, and 0 where neither is at work.
 using SquashOfPlaces = std::array<float, effectPlaceCount>;
 
 /// For each place of the rack, how loud the reverb there is by itself, after its Volume and before Master. 1 is 0 dB on
