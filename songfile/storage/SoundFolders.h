@@ -27,6 +27,9 @@ MovedSound moveOwnSound(Disk& disk, FileSaver& saver, const std::filesystem::pat
 /// Gives a folder another name, in one step with everything in it. Never the name of something else.
 Status renameSoundFolder(Disk& disk, const std::filesystem::path& folder, const std::filesystem::path& newFolder);
 
+/// Refused for a link, because the sounds in it belong to another place. Ask before the first one is deleted.
+Status mayRemoveSoundFolder(Disk& disk, const std::filesystem::path& folder);
+
 /// Deletes a folder that holds nothing any more but what the system puts there by itself. With anything else in it, it
 /// stays as it is.
 Status removeSoundFolder(Disk& disk, const std::filesystem::path& folder);

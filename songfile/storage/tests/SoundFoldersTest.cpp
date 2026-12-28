@@ -204,3 +204,30 @@ TEST_CASE("a folder goes when only the system has something in it, and stays wit
         CHECK(rig.disk.folders.contains(drums));
     }
 }
+
+TEST_CASE("a file that comes into a folder while it is being deleted stays, whenever it comes")
+{
+    const fs::path arrived = drums / "Arrived.bit";
+    const auto removeWhileOneComes = [&](Rig& rig, int before) {
+        rig.disk.put(drums / ".DS_Store", "how Finder shows it");
+        int calls = 0;
+        rig.disk.beforeCall = [&, before](const auto&, const auto&) {
+            if (++calls == before)
+                rig.disk.put(arrived, "from somebody");
+        };
+        const auto removed = removeSoundFolder(rig.disk, drums);
+        rig.disk.beforeCall = nullptr;
+        CHECK(removed.ok() == (before == 0));
+        return calls;
+    };
+    Rig alone;
+    const int calls = removeWhileOneComes(alone, 0);
+    REQUIRE(calls > 4);
+    for (int before = 1; before <= calls; ++before) {
+        CAPTURE(before);
+        Rig rig;
+        removeWhileOneComes(rig, before);
+        CHECK(rig.disk.at(arrived) == "from somebody");
+        CHECK(rig.disk.folders.contains(drums));
+    }
+}

@@ -275,6 +275,28 @@ TEST_CASE("a deleted folder goes with its sounds, and stays when something else 
     CHECK(rig.shownFolders() == folders);
 }
 
+#if !JUCE_WINDOWS // Only an administrator can make links there.
+TEST_CASE("a folder that is a link to another place stays, with every sound in that place")
+{
+    MovingRig rig;
+    const auto elsewhere = rig.disk.folder.getChildFile("Elsewhere");
+    const auto horn = rig.putSoundInto(elsewhere, "Horn", 0.6);
+    const auto flute = rig.putSoundInto(elsewhere, "Flute", 0.7);
+    REQUIRE(elsewhere.createSymbolicLink(rig.folderOnDisk("Band"), false));
+    rig.startAgain();
+    REQUIRE(rig.shownSounds() == "Band/Flute, Band/Horn, Custom 1/Air, Drums/Kick, Drums/Snare");
+    REQUIRE(rig.own->removeFolder("Band"));
+    rig.settle();
+    CHECK(horn.existsAsFile());
+    CHECK(flute.existsAsFile());
+    CHECK(rig.folderOnDisk("Band").isSymbolicLink());
+    CHECK(rig.shownSounds() == "Band/Flute, Band/Horn, Custom 1/Air, Drums/Kick, Drums/Snare");
+    REQUIRE(rig.asked.size() == 1);
+    CHECK(rig.asked.front().first.lines == juce::StringArray{"Flute", "Horn"});
+    CHECK(rig.asked.front().first.text.contains("a link to another place"));
+}
+#endif
+
 TEST_CASE("the person hears once about all sounds that stay in a folder")
 {
     MovingRig rig;

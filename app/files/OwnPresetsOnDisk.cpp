@@ -345,9 +345,20 @@ public:
         return result;
     }
 
+    Status mayRemoveFolder(const std::string& folder)
+    {
+        for (const auto& place : differentPlaces())
+            for (const auto& path : foldersOnDisk(place, folder))
+                if (auto may = mayRemoveSoundFolder(disk, path); !may)
+                    return may;
+        return Done{};
+    }
+
     // Only when nothing of the person is in there.
     Status removeFolder(const std::string& folder)
     {
+        if (auto may = mayRemoveFolder(folder); !may)
+            return may;
         for (const auto& place : differentPlaces())
             for (const auto& path : foldersOnDisk(place, folder))
                 if (auto removed = removeSoundFolder(disk, path); !removed)
@@ -355,8 +366,11 @@ public:
         return Done{};
     }
 
-    Removed remove(const OwnPreset& preset)
+    // `mayGo` is what mayRemoveFolder() has said, for a sound that goes with its folder.
+    Removed remove(const OwnPreset& preset, const Status& mayGo)
     {
+        if (!mayGo)
+            return {mayGo, takeNews(), idOf(preset)};
         const auto sound = preset.number;
         settleSaver();
         lookAfterGiveUp(sound);
@@ -926,6 +940,8 @@ Status OwnPresetsOnDisk::removeFolder(const std::string& folder)
     if (!isRead)
         return stillReading();
     const auto together = std::make_shared<Staying>();
+    changeFiles( // Before the first sound goes.
+        0, [this, folder, together] { return together->mayGo = files->mayRemoveFolder(folder); }, [](const Status&) {});
     for (const auto& id : list.soundsIn(folder))
         if (auto removed = remove(id, together); !removed)
             return removed;
@@ -1107,7 +1123,8 @@ Status OwnPresetsOnDisk::remove(const OwnPresetId& id, const Together& together)
         return isGone;
     oldNames.emplace(removed.number, id);
     changeFiles(
-        removed.number, [this, removed] { return files->remove(removed); },
+        removed.number,
+        [this, removed, together] { return files->remove(removed, together ? together->mayGo : Status{Done{}}); },
         [this, removed, together](const auto& result) {
             const auto& isGone = result.isGone;
             tell(result.news);

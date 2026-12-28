@@ -16,6 +16,11 @@ Error because(const char* message)
     return {ErrorKind::cannotWrite, message};
 }
 
+Error somethingElseIsThere()
+{
+    return because("Something else is in this folder, so it stays.");
+}
+
 fs::path withNumber(const fs::path& name, int number)
 {
     return number == 1 ? name
@@ -73,19 +78,29 @@ Status renameSoundFolder(Disk& disk, const fs::path& folder, const fs::path& new
     }
 }
 
-Status removeSoundFolder(Disk& disk, const fs::path& folder)
+Status mayRemoveSoundFolder(Disk& disk, const fs::path& folder)
 {
     if (disk.isLink(folder))
         return because("This folder is a link to another place. It can be used, but not deleted.");
+    return Done{};
+}
+
+Status removeSoundFolder(Disk& disk, const fs::path& folder)
+{
+    if (auto may = mayRemoveSoundFolder(disk, folder); !may)
+        return may;
     if (isDeleted(disk, folder))
         return Done{};
     if (!isMissingOrEmpty(disk, folder))
-        return because("Something else is in this folder, so it stays.");
+        return somethingElseIsThere();
     std::vector<FileInFolder> files;
     static_cast<void>(disk.list(folder, files));
-    for (const FileInFolder& file : files) // Of the system only. Finder makes one when it shows a folder.
+    for (const FileInFolder& file : files) {
+        if (!isMadeBySystem(file)) // It has come just now.
+            return somethingElseIsThere();
         if (const auto content = contentNow(disk, folder / pathOf(file.name)))
             static_cast<void>(disk.removeOurs(folder / pathOf(file.name), *content));
+    }
     switch (const DiskResult removed = disk.removeEmptyFolder(folder)) {
     case DiskResult::notAllowed: return because("Deleting this folder is not allowed.");
     case DiskResult::inUse: return because("Another program uses this folder. Close it there and try again.");

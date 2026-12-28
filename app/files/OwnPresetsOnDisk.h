@@ -60,6 +60,7 @@ private:
     struct Staying {
         juce::StringArray sounds;
         std::optional<Error> why;
+        Status mayGo = Done{}; // Only for the thread of the files.
     };
     using Together = std::shared_ptr<Staying>;
 
