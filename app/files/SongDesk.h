@@ -253,7 +253,7 @@ private:
         // For whatever else is going on. It goes ahead as soon as that is over, however it ends. Only one that belongs
         // to a Save as ends with that.
         bool saveWaits = false;
-        std::optional<NewFile> newFileWaits = {}; // A Save new, for a chosen folder.
+        std::optional<NewFile> newFileWaits = {}; // A Save new, for a chosen folder or for the end of the start.
         int failedSavesBeingAnswered = 0;
         Then afterFailedSaves = {};
         std::unique_ptr<SongKeeper> keeper; // Last, so that it goes first. No answer arrives after that.

@@ -40,6 +40,36 @@ struct ChangedBus : DeskRig {
 };
 } // namespace
 
+TEST_CASE("a Save that waits: right after the start, while RibBit still looks for songs that a crash left behind")
+{
+    for (const juce::String button : {"Save", "Save as", "Save new", "Save new, twice"}) {
+        CAPTURE(button);
+        DeskRig rig;
+        const auto ferry = rig.song("Ferry");
+        rig.desk.start(); // The answer comes no sooner than settle().
+        rig.edit(133);
+        if (button == "Save")
+            rig.desk.save();
+        if (button == "Save as")
+            rig.desk.saveAs();
+        for (int press = 0; press < (button == "Save new" ? 1 : button == "Save new, twice" ? 2 : 0); ++press)
+            rig.desk.saveNew(pathTo(ferry.getParentDirectory()), "Ferry");
+        CHECK(rig.ear.message == "RibBit is looking for unsaved songs. Save goes on after that.");
+        CHECK(rig.keeper->allSaves.empty());
+        rig.settle();
+        if (!button.startsWith("Save new")) {
+            REQUIRE(rig.windows->isOpen());
+            rig.windows->choose(ferry);
+            rig.settle();
+        }
+        CHECK(rig.desk.question() == nullptr);
+        CHECK_FALSE(rig.windows->isOpen());
+        CHECK(rig.desk.file() == ferry);
+        CHECK_FALSE(rig.desk.hasUnsavedChanges());
+        CHECK(rig.keeper->allSaves.size() == 1);
+    }
+}
+
 TEST_CASE("a Save that waits: an export finds only at the end that its name is taken")
 {
     ChangedBus rig;

@@ -514,7 +514,8 @@ void SongDesk::tellWhatItWaitsFor()
         askedToWait = questionsAsked;
         return;
     }
-    const auto saveWaits = std::ranges::any_of(allSongs(), &OpenSong::saveWaits);
+    const auto saveWaits =
+        std::ranges::any_of(allSongs(), [](const OpenSong* own) { return own->saveWaits || own->newFileWaits; });
     waitMessage = whatItWaitsFor() + (saveWaits ? " Save goes on after that." : "");
     workspace.say(waitMessage);
 }
@@ -529,7 +530,7 @@ juce::String SongDesk::whatItWaitsFor()
     for (const auto* own : allSongs())
         if (isBeingLeft(*own) && own->keeper->isSaving())
             return "Waiting until " + questions::quoted(titleWithPlace(*own)) + " is saved.";
-    return "RibBit is busy with a file.";
+    return lookingForLeftCopies ? "RibBit is looking for unsaved songs." : "RibBit is busy with a file.";
 }
 
 void SongDesk::waitForDrive(const juce::String& fileName)
@@ -987,6 +988,8 @@ void SongDesk::giveUp(OpenSong& own, const KeeperTrouble& trouble)
 
 void SongDesk::saveSongAs(OpenSong& own)
 {
+    if (isStarting && own.file() == juce::File{}) // Save asks for a name, too, and can wait.
+        return saveSong(own);
     if (isFreeOrSaysWhy())
         saveAsThen(own, [](const SongState&) {});
 }
@@ -1000,7 +1003,7 @@ void SongDesk::saveNew(OpenSong& own, const std::filesystem::path& folder, const
     // As after a double click. It also gets what has changed since.
     if (own.savesAsRunning > 0 && place.file == own.savingAs.file)
         return saveSong(own);
-    if (waitsForFolder)
+    if (waitsForFolder || isStarting)
         own.newFileWaits = NewFile{folder, title};
     if (!isFreeOrSaysWhy())
         return;
