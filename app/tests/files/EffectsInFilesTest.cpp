@@ -103,12 +103,13 @@ TEST_CASE("a reverb from the mixer sounds in the exported file, and just the sam
 
 TEST_CASE("a track that goes through a filter from the mixer is quieter in the exported file, also after Save and Open")
 {
+    Mixed without{oneShortNote()};
+    without.exportTo(without.wav);
+    const auto dry = readWav(without.wav);
+
     Mixed rig{oneShortNote()};
     REQUIRE(rig.app.workspace.change(setEffect(1, TrackFilter{.type = TrackFilter::Type::high})));
     rig.settle();
-    rig.exportTo(rig.wav);
-    const auto dry = readWav(rig.wav);
-
     rig.press(rig.page(), "Mixer");
     rig.set("Track 1 send to FX 2", 100);
     rig.set("FX 2 Filter Cutoff", 59);
