@@ -155,7 +155,7 @@ TEST_CASE("the Mixer button opens the mixer over the grid, and the settings of t
     keepToLookAt(page, "mixer-large-window");
 }
 
-TEST_CASE("pictures of the mixer over a song that plays, with delays and reverbs")
+TEST_CASE("pictures of the mixer over a song that plays, with every kind of effect")
 {
     AppLook look;
     test::Rig rig;
@@ -165,7 +165,8 @@ TEST_CASE("pictures of the mixer over a song that plays, with delays and reverbs
     const Delay longer{.left = EchoSteps{4}, .right = EchoSteps{6}, .repeats = Repeats{55}};
     const Reverb largeRoom{.length = ReverbLength{4200}, .gapSync = true, .gapSteps = ReverbGapSteps{15}};
     std::vector<Command> commands{setEffect(1, longer),   setEffect(2, Delay{}),   switchEffect(2, false),
-                                  setEffect(3, Reverb{}), setEffect(4, largeRoom), setMuted(7, true)};
+                                  setEffect(3, Reverb{}), setEffect(4, largeRoom), setEffect(5, TrackFilter{}),
+                                  setMuted(7, true)};
     for (int track = 0; track < trackCount; ++track)
         commands.push_back(setTrackVolume(track, Volume{volumes.at(static_cast<size_t>(track))}));
     for (const auto& [track, place, amount] :

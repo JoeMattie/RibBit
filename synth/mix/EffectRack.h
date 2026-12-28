@@ -2,6 +2,7 @@
 
 #include "core/model/Song.h"
 #include "synth/mix/DelayEffect.h"
+#include "synth/mix/FilterEffect.h"
 #include "synth/mix/ReverbEffect.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
@@ -18,7 +19,14 @@ namespace iconsequence {
 class EffectRack {
 public:
     /// Allocates the memory for every kind of effect in every place. No block may be longer than `mostFrames`.
-    EffectRack(double sampleRate, int mostFrames);
+    EffectRack(double sampleRateToUse, int mostFrames);
+
+    /// Lets the tracks go through the filters, one after the other. Comes before addTo(), so that the other effects get
+    /// what is left. `earlier` is what each track still plays of the song before, and goes through the filters of that.
+    void filter(const TrackBlocks& tracks,
+        const TrackBlocks& earlier,
+        const EffectPlaces& effects,
+        const std::array<TrackSettings, trackCount>& settings);
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
     /// the length of a step now, also while the song is stopped.
@@ -38,11 +46,14 @@ public:
 
     /// Whether anything can still come from addTo() without new sound.
     bool isRinging() const;
-    bool isSilent() const { return !isRinging() && endsAfterMaster.isEmpty(); }
+    bool isSilent() const;
 
 private:
     struct Place {
-        explicit Place(double sampleRate) : delay(sampleRate), reverb(sampleRate) {}
+        explicit Place(double sampleRate)
+            : delay(sampleRate), reverb(sampleRate), filter(sampleRate), filterOfSongBefore(sampleRate)
+        {
+        }
 
         void addTo(StereoBlock out, StereoBlock in, double stepFrames);
         /// Goes on without any new sound for as long as `out` is, and then ends.
@@ -59,6 +70,8 @@ private:
         // No more than one of them sounds, because another kind of effect ends the one before.
         DelayEffect delay;
         ReverbEffect reverb;
+        FilterEffect filter;
+        FilterEffect filterOfSongBefore;
     };
 
     void follow(Place& place, const Effect& wanted);
@@ -66,6 +79,7 @@ private:
     bool collect(Place& place, const TrackBlocks& heard, StereoBlock in);
     void end(Place& place);
 
+    double sampleRate;
     int fadeFrames;
     int moveFrames;
     bool isFirstBlock = true;
