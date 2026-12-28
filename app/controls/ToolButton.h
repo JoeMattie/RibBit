@@ -30,18 +30,18 @@ public:
 
     /// Gives the picture and the edge a colour of their own, but not the label or the fill. While the button is lit or
     /// cannot be pressed, both look like any other.
-    void setSignColour(juce::Colour);
+    void setSignColour(look::ColourName);
 
     /// While the button is on, the picture, the edge and the bar that says "on" have this colour, and the button does
     /// not light up. For something that is not done yet.
-    void setColourWhenOn(juce::Colour);
+    void setColourWhenOn(look::ColourName);
 
     /// For a button that is a lamp, such as Record. The picture has this colour, and while the button is on, all of the
     /// button lights up in it.
-    void setLampColour(juce::Colour);
+    void setLampColour(look::ColourName);
 
     /// The colours of the whole button while it is on, and of what is drawn on it. Green and dark unless set.
-    void setLitColours(juce::Colour fill, juce::Colour ink);
+    void setLitColours(look::ColourName fill, look::ColourName ink);
 
     /// Shows it lit, and tells screen readers that it can be on or off.
     void setOn(bool);
@@ -59,16 +59,16 @@ protected:
 
 private:
     void setWords(const juce::String& fullName, const juce::String& explanation);
-    std::optional<juce::Colour> signColourNow() const;
+    std::optional<look::ColourName> signColourNow() const;
     bool isLit() const { return getToggleState() && !colourWhenOn; }
-    std::optional<juce::Colour> pictureColour() const;
-    juce::Colour ink() const; ///< For the label, and for a picture without a colour of its own.
+    std::optional<look::ColourName> pictureColour() const;
+    look::ColourName ink() const; ///< For the label, and for a picture without a colour of its own.
     void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
 
     std::optional<Icon> icon;
     juce::String letters;
-    std::optional<juce::Colour> signColour, colourWhenOn, lampColour;
-    juce::Colour litFill = look::colour::active, litInk = look::colour::textOnActive;
+    std::optional<look::ColourName> signColour, colourWhenOn, lampColour;
+    look::ColourName litFill = &look::Skin::active, litInk = &look::Skin::textOnActive;
     juce::BorderSize<int> margins;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ToolButton)

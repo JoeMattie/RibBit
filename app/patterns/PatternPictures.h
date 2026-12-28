@@ -16,8 +16,8 @@ namespace iconsequence::patterns {
 // its pattern has changed, so a long song costs no more than the patterns that are in view. Not for paint(), and only
 // for the message thread.
 //
-// A changed note counts at once. The tempo, the shuffle and the controls of the sounds can change every pattern in view
-// with each movement, so they count only when they rest.
+// A changed note counts at once. The tempo, the shuffle, the controls of the sounds and the colours of the instruments
+// can change every pattern in view with each movement, so they count only when they rest.
 class PatternPictures {
 public:
     // The 80 that fit in view, and enough others to scroll through most songs without working any out again. On a Mac
@@ -25,10 +25,13 @@ public:
     static constexpr size_t mostKept = 256;
 
     // The song whose patterns count from now on. Costs nothing while it is still the same.
-    // Returns whether notes now ring longer or shorter than in the song before. Then call soundsRest() as soon as that
-    // has not happened again for a moment. Another song that was opened does not have to wait.
+    // Returns whether notes now ring longer or shorter than in the song before, or an instrument has another colour.
+    // Then call soundsRest() as soon as that has not happened again for a moment. Another song that was opened does not
+    // have to wait.
     [[nodiscard]] bool show(std::shared_ptr<const Song>);
     void soundsRest();
+    // The app has another skin. Each picture is drawn again when somebody next asks for it.
+    void coloursChanged();
 
     // Whether a kept picture still waits for the sounds that last rested.
     bool hasWaiting() const;

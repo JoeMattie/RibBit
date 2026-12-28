@@ -575,6 +575,7 @@ private:
     void beginTake();
     void endTake();
     void tellTakeOfSteps();
+    void silenceWhatIsWiped();
     Press pressToRecord(const Note&, Press slidFrom, LiveEngine::Clock::time_point when);
     void writeRecorded(const WaitingKeys::Keys&);
     void writeRecorded(const WaitingKeys::Key&, int track);
@@ -754,6 +755,7 @@ private:
     HeardSteps heardSteps;
     juce::TimedCallback hearStepsSoon{[this] { hearSteps(); }};
     RecordedKeys recorded;
+    Take::Silence silenced; // What the engine was told last.
 
     // What the listeners were told last.
     bool toldPlaying = false;

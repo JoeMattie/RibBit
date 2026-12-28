@@ -32,6 +32,7 @@ private:
     struct Icon {
         std::optional<std::filesystem::file_time_type> changed; // The file that was drawn.
         int side;
+        std::shared_ptr<const look::Palette> palette; // Only compared: a picture of another skin has to be drawn again.
         juce::Image picture;
     };
     // What the thread uses. It can still go on when this is gone.
@@ -41,7 +42,8 @@ private:
         songs::DigitShapes digits;
     };
 
-    static juce::Image draw(const Tools&, const std::filesystem::path& song, int side, float pixelsInUnit);
+    static juce::Image draw(const Tools&, const look::Palette&, const std::filesystem::path& song, int side,
+                            float pixelsInUnit);
     bool isThere(const SongBrowser::Row&) const;
     void drawNext();
 
