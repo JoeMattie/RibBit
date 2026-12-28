@@ -32,11 +32,11 @@ public:
 
     void prepare(double newSampleRate);
 
-    void start(const Note& note, const InstrumentSound& sound, RandomStream forLfo);
+    void start(const Note& note, const OscillatorSound& sound, RandomStream forLfo);
     void glideTo(const Note& note) { glide.slideTo(note); }
 
     /// The one place where settings and the tempo come in, before a tick is worked out from them.
-    void aimAt(const InstrumentSound& sound, double framesPerStep);
+    void aimAt(const OscillatorSound& sound, double framesPerStep);
 
     /// Ends the tick where something jumps, turns or ends, so that it does so on its exact sample.
     int framesInNextTick() const;
@@ -56,6 +56,7 @@ public:
     const MovingPitch& subOscillator() const { return subPitch; }
     double loopsOfSub() const;
     double notePitch() const { return typedPitch.pitch(); }
+    double startCycle() const { return controls[Control::waveStart] / 100; }
 
     double waveGain() const;
     double subGain() const;

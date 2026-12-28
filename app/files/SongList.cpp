@@ -1,5 +1,6 @@
 #include "SongList.h"
 #include "../controls/Icons.h"
+#include "PathText.h"
 
 namespace iconsequence {
 
@@ -13,6 +14,12 @@ constexpr int iconSize = 16;
 constexpr int nameAfterIcon = 24;
 constexpr int dateWidth = 136;
 constexpr int openMarkWidth = 72;
+
+int widthOfName(const SongBrowser::Row& row)
+{
+    constexpr int spaceAfter = 24;
+    return widthOfLine(look::font::body(), row.name) + spaceAfter;
+}
 
 int widthForName(const SongBrowser::Row& row, int width)
 {
@@ -158,6 +165,8 @@ juce::String SongList::getTooltipForRow(int row)
     const auto* shown = rowAt(row);
     if (shown == nullptr)
         return {};
+    if (shown->where.isNotEmpty())
+        return shown->where;
     const auto width = juce::GlyphArrangement::getStringWidthInt(look::font::body(), shown->name);
     return width > widthForName(*shown, list.getVisibleRowWidth()) ? shown->name : juce::String{};
 }
@@ -193,6 +202,9 @@ void SongList::paintListBoxItem(int row, juce::Graphics& g, int width, int heigh
     } else {
         const auto icon = area.removeFromLeft(nameAfterIcon).removeFromLeft(iconSize);
         drawIcon(g, shown->kind == Kind::drive ? Icon::drive : Icon::folder, icon.toFloat());
+        g.setFont(look::font::label());
+        g.drawText(endThatFits(shown->where, look::font::label(), area.getWidth() - widthOfName(*shown)), area,
+                   juce::Justification::centredRight);
     }
     g.setColour(isChosen ? look::colour::textOnActive : look::colour::text);
     g.setFont(look::font::body());

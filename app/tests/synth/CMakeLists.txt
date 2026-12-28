@@ -10,6 +10,7 @@ iconsequence_app_test(synth SOURCES
     MovedByHandTest.cpp
     NameUsedAgainTest.cpp
     NewFolderTest.cpp
+    OscillatorChoiceTest.cpp
     OwnPresetsTest.cpp
     SameNameTest.cpp
     SavingIntoFoldersTest.cpp
