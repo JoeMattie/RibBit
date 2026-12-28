@@ -229,6 +229,11 @@ bool LiveEngine::keyUp(int track, std::optional<std::uint32_t> visit)
     return inbox.send(LetGoOfNote{std::clamp(track, 0, trackCount - 1), {}, visit});
 }
 
+bool LiveEngine::keyChord(int track, const ArpPitches& pitches)
+{
+    return inbox.send(ChangeChordOfKey{std::clamp(track, 0, trackCount - 1), pitches});
+}
+
 bool LiveEngine::leaveOut(int track, std::uint32_t visit)
 {
     return inbox.send(LeaveOutStep{std::clamp(track, 0, trackCount - 1), visit});

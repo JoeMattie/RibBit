@@ -56,6 +56,8 @@ inline const juce::Colour& emptyPlace = detail::current.emptyPlace;
 inline const juce::Colour& behindSongPicture = detail::current.behindSongPicture;
 inline const juce::Colour& behindKeys = detail::current.behindKeys;
 inline const juce::Colour& behindSmallKeys = detail::current.behindSmallKeys;
+inline const juce::Colour& heldDarkKey = detail::current.heldDarkKey;
+inline const juce::Colour& textOnHeldDarkKey = detail::current.textOnHeldDarkKey;
 inline const juce::Colour& whiteKey = detail::current.whiteKey;
 inline const juce::Colour& blackKey = detail::current.blackKey;
 inline const juce::Colour& textOnWhiteKey = detail::current.textOnWhiteKey;
@@ -99,6 +101,9 @@ juce::Colour colourOf(ColourName);
 // Instead of setColour() of the component, which would keep the colour of the old skin. The id is one of JUCE, such as
 // juce::Label::textColourId.
 void setColour(juce::Component&, int id, ColourName);
+
+// Takes such a colour back. The component has that of the whole app again.
+void removeColour(juce::Component&, int id);
 
 // Gives the app another skin, as long as there is nothing to see yet.
 void changeSkin(const Skin&);

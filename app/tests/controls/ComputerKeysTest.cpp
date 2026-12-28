@@ -1,4 +1,5 @@
 #include "../Messages.h"
+#include "../OtherSkin.h"
 #include "Checks.h"
 #include "KeyboardRig.h"
 
@@ -183,6 +184,34 @@ TEST_CASE("the 17 keys of the piano that the computer plays show their letters, 
         const auto key = piano::keyBounds(Pitch(pitch), piano::whiteKeyOf(Pitch(48)), 14, without.getBounds().toFloat());
         const auto middle = key.withSizeKeepingCentre(16, key.getHeight()); // Clear of the black keys beside it.
         CHECK(isSame(withLetters, without, middle) == (pitch > 64));
+    }
+}
+
+TEST_CASE("a held key that is dark at rest has a colour of its own, on both keyboards")
+{
+    look::Skin skin;
+    skin.heldDarkKey = juce::Colours::orange;
+    const SkinForATest ofApp{skin};
+    for (const auto& [hasTwoRows, light, dark] : {std::tuple{false, 'z', 's'}, {true, 'z', 'x'}}) { // C-1 and C#1
+        CAPTURE(hasTwoRows);
+        TypingRig rig(us, hasTwoRows);
+        const auto shows = [&](juce::Colour colour) {
+            constexpr int partOfKey = 200;
+            const auto picture = rig.pictureOfKeys();
+            int found = 0;
+            for (int y = 0; y < picture.getHeight(); ++y)
+                for (int x = 0; x < picture.getWidth(); ++x)
+                    found += picture.getPixelAt(x, y) == colour ? 1 : 0;
+            return found > partOfKey;
+        };
+        for (const auto& [key, held, other] : {std::tuple{light, look::colour::active, skin.heldDarkKey},
+                                               {dark, skin.heldDarkKey, look::colour::active}}) {
+            CAPTURE(key);
+            CHECK(rig.type(key));
+            CHECK(rig.waitUntil([&, colour = held] { return shows(colour); }));
+            CHECK_FALSE(shows(other));
+            rig.letGo();
+        }
     }
 }
 
