@@ -266,6 +266,7 @@ private:
     const AppFolders folders;
     LastFolders lastFolders;
     const std::function<bool(const juce::File&)> moveToRecycleBin;
+    const std::function<void(const juce::File&)> waitUntilFree;
     const std::function<void(const juce::File&)> showInFolder;
     const std::function<void()> tidyUp;
     const BrowsedDisk browsed;

@@ -132,6 +132,14 @@ TEST_CASE("Delete: the answer counts only for the song that was there when the a
         CHECK(rig.asked().isEmpty());
         CHECK_FALSE(rig.bus.exists());
     }
+    SUBCASE("another program holds the file for a moment, and changes it before it lets go")
+    {
+        rig.whileFileIsHeld = [&rig] { DeskRig::putOnDisk(rig.bus, "bus from another program"); };
+        rig.answer("Delete");
+        CHECK(rig.askedText() == "It has changed since the app asked. The file is still there.");
+        CHECK(rig.bus.loadFileAsString() == "bus from another program");
+        CHECK(rig.recycled.empty());
+    }
     SUBCASE("the same is written again")
     {
         DeskRig::putOnDisk(rig.bus, "bus");

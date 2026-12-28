@@ -85,6 +85,7 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
       folders(std::move(files.folders)),
       lastFolders(appSettings, folders),
       moveToRecycleBin(std::move(files.moveToRecycleBin)),
+      waitUntilFree(std::move(files.waitUntilFree)),
       showInFolder(std::move(files.showInFolder)),
       tidyUp(std::move(files.tidyUp)),
       browsed(std::move(files.browsed)),
@@ -1310,8 +1311,9 @@ void SongDesk::deleteAsAsked(const FileStep& step, const FileThen& then, const S
     };
     background.run(
         [path = step.file, open = keeper->file(), then, recovery = pathTo(folders.recovery),
-         move = moveToRecycleBin] {
+         wait = waitUntilFree, move = moveToRecycleBin] {
             auto& disk = realDisk();
+            wait(fileOf(path)); // First, because whoever holds the file can also change it.
             const auto found = isItStillThere(disk, path, then);
             if (leadsToOpenSong(disk, path, open) != LeadsToOpenSong::no) // Then nothing is noted about it either.
                 return Deleted{IsItStillThere::nobodyKnows, false, true};
