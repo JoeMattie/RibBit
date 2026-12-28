@@ -750,7 +750,7 @@ juce::String GridArea::tooltipAt(juce::Point<float> point) const
     if (!note)
         return {};
     juce::StringArray lines;
-    for (const auto& change : textOf(note->changes))
+    for (const auto& change : textOf(note->changes, editor.song()))
         lines.add(change.control + ": " + change.value);
     return lines.isEmpty() ? juce::String{"Changes nothing yet"} : lines.joinIntoString("\n");
 }
