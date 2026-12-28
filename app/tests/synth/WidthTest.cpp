@@ -79,11 +79,12 @@ bool isSamePicture(const juce::Image& one, const juce::Image& other)
 }
 } // namespace
 
-TEST_CASE("there are 15 waves, and Pulse stands where Square was, after Stair Saw")
+TEST_CASE("there are 15 waves and the drawn one, and Pulse stands where Square was, after Stair Saw")
 {
     WidthRig rig;
     const auto& waves = controlInfo(Control::waveform).choices;
-    CHECK(waves.size() == 15);
+    CHECK(waves.size() == 16);
+    CHECK(waves.back().id == drawnWaveform);
     CHECK(waves[4].name == "Stair Saw");
     CHECK(waves[5].name == "Pulse");
     CHECK(test::buttonNamed(*rig.page, "Wave Pulse").getToggleState());
@@ -99,7 +100,7 @@ TEST_CASE("Width stands below Sub with every wave, and is grey for Hiss and Clap
     CHECK(below.getY() > sub.getBottom());
     CHECK(below.getY() - sub.getBottom() < 10);
 
-    for (const auto& wave : controlInfo(Control::waveform).choices) {
+    for (const auto& wave : controlInfo(Control::waveform).choices.first(15)) { // Without the drawn one.
         CAPTURE(wave.id);
         rig.chooseWave(toText(wave.name));
         const std::set<std::string_view> noise{"hiss", "clap"};
@@ -317,7 +318,7 @@ TEST_CASE("a sound of any wave is saved with its Width and comes back with it, a
 {
     const auto rules = soundRulesOf(controlTable());
     const std::array widths{5.0, 6.25, 12.5, 25.0, 37.4, 50.0};
-    for (int wave = 0; wave < static_cast<int>(Waveform::count); ++wave) {
+    for (int wave = 0; wave < static_cast<int>(Waveform::drawn); ++wave) {
         const auto width = widths[static_cast<std::size_t>(wave) % widths.size()];
         CAPTURE(wave);
         CAPTURE(width);
