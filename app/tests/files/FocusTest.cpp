@@ -316,6 +316,7 @@ TEST_CASE("a quick second Return or a space after an answer does nothing, and a 
             rig.desk.ask(questions::saveChanges("Bus"), {});
             rig.settle();
             test::PageRig::button(*partOf<QuestionBox>(rig.page), "Cancel").grabKeyboardFocus();
+            rig.wait(1100); // By then, the page has heard where the keyboard is.
             rig.type(returnKey);
             REQUIRE(partOf<QuestionBox>(rig.page) == nullptr);
             REQUIRE(rig.focused() == &loop);
