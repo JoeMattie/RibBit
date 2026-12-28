@@ -37,7 +37,7 @@ Song shortNoteWithEchoes()
 
 class Playing {
 public:
-    explicit Playing(const Song& song) { change(song); }
+    explicit Playing(const Song& song, PlayOptions options = {}) : player(sampleRate, options) { change(song); }
 
     void change(const Song& song) { playable = std::make_unique<PlayableSong>(std::make_shared<const Song>(song)); }
 
@@ -66,7 +66,7 @@ public:
         record(4 * step + 1000);
     }
 
-    SongPlayer player{sampleRate};
+    SongPlayer player;
 
 private:
     std::unique_ptr<PlayableSong> playable;
@@ -330,6 +330,7 @@ TEST_CASE("a setting of an effect slides evenly for the ear, and is on time all 
         return changed;
     };
     double last = 100;
+    int stepsLater = 0; // That it is heard.
     const auto percent = [](double share) { return static_cast<int>(std::lround(100 * share)); };
     SUBCASE("Cutoff goes in octaves")
     {
@@ -352,6 +353,16 @@ TEST_CASE("a setting of an effect slides evenly for the ear, and is on time all 
             return still(Delay{.left = EchoSteps{1}, .right = EchoSteps{1}, .volume = Volume{percent(share)}});
         };
     }
+    SUBCASE("High cut of a delay, in octaves too")
+    {
+        control = "effect.1.delay.high_cut";
+        last = 12800;
+        stepsLater = 1; // It makes darker what goes in.
+        stillAt = [&](double share) {
+            const auto highCut = HighCut::clamped(static_cast<int>(std::lround(200 * std::pow(64, share))));
+            return still(Delay{.left = EchoSteps{1}, .right = EchoSteps{1}, .repeats = Repeats{0}, .highCut = highCut});
+        };
+    }
     SUBCASE("the volume of a reverb")
     {
         control = "effect.1.reverb.volume";
@@ -366,7 +377,7 @@ TEST_CASE("a setting of an effect slides evenly for the ear, and is on time all 
     const int late = SongPlayer(sampleRate).delayFrames(); // All sound is.
     for (const double share : {0.3, 0.7}) {
         CAPTURE(share);
-        const int from = static_cast<int>(share * slideEnd * step) + late - window / 2;
+        const int from = static_cast<int>((share * slideEnd + stepsLater) * step) + late - window / 2;
         const auto distance = [&](int hundredths) {
             const std::vector<float> other = soundOf(stillAt(share + hundredths / 100.0), from + window);
             return std::transform_reduce(other.begin() + from, other.end(), sound.begin() + from, 0.0, std::plus{},
@@ -376,14 +387,115 @@ TEST_CASE("a setting of an effect slides evenly for the ear, and is on time all 
     }
 }
 
-TEST_CASE("the first note is sent as its automation note says from its first sample on, also at a later start")
+/// A long note on track 1 that goes through a filter, as far as automation says.
+Song longNoteThroughFilter()
+{
+    Song song = makeNewSong();
+    slotIn(song, 0, {0, 0}) = Note{};
+    song.effects[0] = TrackFilter{.cutoff = Cutoff{300}};
+    song.tracks[0].sends[0] = Volume{0};
+    return song;
+}
+
+/// `glide` says whether the control slides there.
+void sendOnStep(Song& song, int at, double amount, bool glide = false)
+{
+    song.patterns[0].automation[{0, at}] = {.changes = {{"track.1.send_1", amount}}, .glide = glide};
+}
+
+TEST_CASE("only on the way of a slide is a send quick, and what jumps there takes as long as without the slide")
+{
+    Song still = longNoteThroughFilter();
+    // Adds a slide from 100 to 100, wherever the send comes from.
+    std::function<void(Song&)> changeNothing = [](Song& song) { sendOnStep(song, 12, 100, true); };
+    std::function<void(SongPlayer&)> meanwhile = [](SongPlayer&) {};
+    PlayOptions options;
+    SUBCASE("after a note without Glide on the step where it begins") { sendOnStep(still, 4, 100); }
+    SUBCASE("after another slide")
+    {
+        sendOnStep(still, 4, 0);
+        sendOnStep(still, 5, 100, true);
+    }
+    SUBCASE("in a pattern that comes round")
+    {
+        sendOnStep(still, 0, 100);
+        sendOnStep(still, 20, 0);
+        options.loopPattern = true;
+    }
+    SUBCASE("in a pattern that comes round on the way to a later one")
+    {
+        still.patterns.push_back({.id = PatternId{2}});
+        still.order.push_back(Column::with(PatternId{2}));
+        still.patterns.back().automation[{0, 16}] = {.changes = {{"track.1.send_1", 100.0}}, .glide = true};
+        still.patterns[0].automation[{1, 0}].changes = {{"track.1.send_1", 100.0}};
+        sendOnStep(still, 0, 0); // It does nothing, because the one on the next track counts.
+        sendOnStep(still, 20, 0);
+        options.loopPattern = true;
+        changeNothing = [](Song& song) { song.patterns[0].automation.erase({0, 0}); };
+    }
+    SUBCASE("in a song that starts over")
+    {
+        still.tracks[0].sends[0] = Volume{100};
+        sendOnStep(still, 20, 0);
+    }
+    SUBCASE("after another Play while it sounds")
+    {
+        sendOnStep(still, 0, 100);
+        sendOnStep(still, 20, 0);
+        meanwhile = [](SongPlayer& player) { player.play({0, 0}); };
+    }
+    Song sliding = still;
+    changeNothing(sliding);
+    const auto heard = [&](const Song& song) {
+        Playing playing(song, options);
+        playing.player.play(startOfSong(song));
+        std::vector<float> sound = playing.record(22 * step + 700);
+        meanwhile(playing.player);
+        const std::vector<float> rest = playing.record(20 * step);
+        sound.insert(sound.end(), rest.begin(), rest.end());
+        return sound;
+    };
+    const std::vector<float> expected = heard(still);
+    CHECK(loudest(std::span(expected).last(step)) > 0);
+    CHECK((heard(sliding) == expected));
+}
+
+TEST_CASE("a send slides on through an automation note on its way, so two short ways sound like one long one")
+{
+    Song one = longNoteThroughFilter();
+    sendOnStep(one, 4, 0);
+    sendOnStep(one, 6, 100, true);
+    Song two = one;
+    sendOnStep(two, 5, 50, true);
+    const std::vector<float> expected = soundOf(one, 8 * step);
+    std::vector<float> apart = soundOf(two, 8 * step);
+    std::ranges::transform(apart, expected, apart.begin(), std::minus{});
+    CHECK(loudest(apart) < 0.0001f * loudest(expected));
+}
+
+TEST_CASE("the first note has its effects as its automation note says from its first sample on, also at a later start")
 {
     Song byHand = shortNoteWithEchoes();
-    SUBCASE("to a delay") {}
-    SUBCASE("through a filter") { byHand.effects[0] = TrackFilter{.cutoff = Cutoff{300}}; }
-    Song automated = byHand;
-    automated.tracks[0].sends[0] = Volume{0};
-    automated.patterns[0].automation[{0, 0}].changes = {{"track.1.send_1", 100.0}};
+    Song automated;
+    const auto sendsByNote = [&] {
+        automated = byHand;
+        automated.tracks[0].sends[0] = Volume{0};
+        automated.patterns[0].automation[{0, 0}].changes = {{"track.1.send_1", 100.0}};
+    };
+    SUBCASE("a send to a delay") { sendsByNote(); }
+    SUBCASE("a send through a filter")
+    {
+        byHand.effects[0] = TrackFilter{.cutoff = Cutoff{300}};
+        sendsByNote();
+    }
+    SUBCASE("the settings of a filter")
+    {
+        byHand.effects[0] = TrackFilter{.cutoff = Cutoff{300}, .resonance = Resonance{70}};
+        automated = byHand;
+        automated.effects[0] = TrackFilter{.cutoff = Cutoff{9000}, .resonance = Resonance{0}};
+        automated.patterns[0].automation[{0, 0}].changes = {
+            {"effect.1.filter.cutoff", 300.0}, {"effect.1.filter.resonance", 70.0}};
+    }
     const std::vector<float> expected = soundOf(byHand, 10 * step);
     REQUIRE(expected != soundOf(withoutAutomation(automated), 10 * step));
 

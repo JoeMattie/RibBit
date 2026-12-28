@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <vector>
@@ -65,6 +66,7 @@ private:
     void takeOver(const PlayableSong& song);
     void beginColumn(const PlayableSong& song, const Sequencer& sequencer);
     void changeOnStep(const PlayableSong& song, const Sequencer& sequencer, int step);
+    bool hasSlidTo(std::size_t control, float value, std::int64_t tick) const;
     void change(std::size_t control, HeardValue value, const PlayableSong& song);
     void write(std::size_t control, HeardValue value);
     void writeToTrack(std::size_t control, HeardValue value);
@@ -85,6 +87,21 @@ private:
         float value = 0;
     };
     std::vector<ColumnStart> slideStarts; ///< By control.
+
+    /// Tells a slide from every other one of its control, also after a change of the song that leaves it alone.
+    struct Way {
+        float from = 0;
+        float to = 0;
+        std::int64_t begins = 0;
+        std::int64_t ends = 0;
+
+        friend bool operator==(const Way&, const Way&) = default;
+    };
+    /// What has moved a control last, if that was a slide. Only for those that the rack goes by, from firstOfTracks on.
+    std::vector<std::optional<Way>> ways;
+    std::optional<Way> wayOf(std::size_t control) const;
+    void setWay(std::size_t control, const std::optional<Way>& way);
+
     int columnsBegun = 0;                 ///< Since the song started anew.
     std::optional<int> lastPlace;
 
