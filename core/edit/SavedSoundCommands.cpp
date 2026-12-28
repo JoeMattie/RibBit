@@ -34,6 +34,7 @@ std::optional<Instrument> nameAndCopy(Song& song, InstrumentNumber number, const
     Instrument& instrument = song.instruments.at(number.value() - 1);
     instrument.name = name;
     Instrument copy = instrument;
+    copy.sound = Identity();
     copy.colour.reset(); // It belongs to the number.
     return copy;
 }
@@ -68,6 +69,7 @@ Command saveSoundOver(std::string oldName, InstrumentNumber number, std::string 
             auto sound = nameAndCopy(song, number, newName);
             if (!sound)
                 return refused("There is no such instrument.");
+            sound->sound = replaced->sound; // It is the same one with other settings, for whoever came from it.
             *replaced = std::move(*sound);
             return Done{};
         }};

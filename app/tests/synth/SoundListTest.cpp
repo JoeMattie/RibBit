@@ -108,21 +108,21 @@ struct ListRig : SynthRig {
     bool isInView(const std::string& name) { return isInView(&buttonFor(name)); }
 };
 
-const auto everyFolder = {"Defaults", "Custom 1"};
+const auto everyFolder = {"This song", "Defaults", "Custom 1"};
 } // namespace
 
-TEST_CASE("the list has Defaults first, then Custom 1 and the other folders by their names")
+TEST_CASE("the list has This song first, then Defaults, Custom 1 and the other folders by their names")
 {
     ListRig rig{0};
     rig.openList();
-    CHECK(ListRig::namesOn(rig.folders()) == "Defaults, Custom 1"); // Also before there is any own sound.
+    CHECK(ListRig::namesOn(rig.folders()) == "This song, Defaults, Custom 1"); // Also before there is any own sound.
     CHECK(ListRig::namesOn(rig.sounds()).startsWith(toText(builtInPresets().front().sound.name)));
 
     for (const auto* folder : {"Set 10", "bass", "Set 2", ""})
         saveOwnSounds(rig.own, 1, folder);
     rig.own.changes.sendChangeMessage();
     rig.settle();
-    CHECK(ListRig::namesOn(rig.folders()) == "Defaults, Custom 1, bass, Set 2, Set 10");
+    CHECK(ListRig::namesOn(rig.folders()) == "This song, Defaults, Custom 1, bass, Set 2, Set 10");
 }
 
 TEST_CASE("a folder shows its own sounds and no others")
@@ -140,7 +140,7 @@ TEST_CASE("a folder shows its own sounds and no others")
 
     test::press(*rig.page, "Mine 1");
     rig.settle();
-    CHECK(rig.instrument.preset()->folder == "Bass");
+    CHECK(rig.instrument.preset()->folder.name == "Bass");
     CHECK(rig.chosenIn(rig.sounds()) == "Mine 1");
     rig.openFolder("Custom 1");
     CHECK(rig.sounds().size() == 2);
@@ -166,10 +166,10 @@ TEST_CASE("the list opens the folder of a sound that comes from somewhere else, 
     CHECK(rig.chosenIn(rig.sounds()) == toText(rig.own.all()[1].sound.name));
 }
 
-TEST_CASE("Defaults and five own folders are in view, and so is every built-in sound")
+TEST_CASE("This song, Defaults and four own folders are in view, and so is every built-in sound")
 {
     ListRig rig{0};
-    for (const auto* folder : {"Bass", "Drums", "Leads", "Pads"})
+    for (const auto* folder : {"Bass", "Drums", "Leads"})
         saveOwnSounds(rig.own, 50, folder);
     rig.openList();
     CHECK(rig.folders().size() == 6);
@@ -257,7 +257,7 @@ TEST_CASE("the list shows the sound that is in use")
             test::press(rig.page->titleRow(), "Next sound");
             rig.settle();
         }
-        CHECK(rig.instrument.preset()->isOwn);
+        CHECK(rig.instrument.preset()->isOwn());
     }
     CHECK(rig.isInView(rig.sound().name));
 }
@@ -295,7 +295,7 @@ TEST_CASE("New folder is always in view, except while the question before Delete
     CHECK_FALSE(newFolder.isVisible());
     test::letTimeGoBy(4500); // Until nobody has answered.
     checkRoom();
-    test::press(rig.page->titleRow(), "Save as");
+    rig.pressSaveAs();
     rig.settle();
     checkRoom();
 }

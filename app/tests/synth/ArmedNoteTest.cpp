@@ -183,8 +183,25 @@ TEST_CASE("what a note cannot change stays as it is while one is armed, and a me
     refused([&] { rig.instrument.addCopy(); });
     refused([&] { rig.instrument.set(controlInfo(Control::chord), 2); });
     refused([&] { rig.instrument.set(controlInfo(Control::roll), 1); });
-    CHECK_FALSE(rig.instrument.saveAs("Mine", {}).ok());
+    for (const auto kind : {SoundFolder::Kind::own, SoundFolder::Kind::song})
+        CHECK_FALSE(rig.instrument.saveAs("Mine", {kind}).ok());
     CHECK(rig.own.all().empty());
+    CHECK(rig.app.editor.song().savedSounds.empty());
+}
+
+TEST_CASE("while a note is armed, an instrument cannot get the sound of another one, and a message says why")
+{
+    ArmedSynth rig;
+    const InstrumentNumber another{2};
+    REQUIRE(rig.app.workspace.change(addInstrument(builtInPresets().back().sound)));
+    REQUIRE(rig.app.workspace.isArmed());
+    rig.before = rig.app.editor.song();
+    REQUIRE_FALSE(rig.instrument.hasSoundOf(another));
+    Ear ear{rig.app.workspace};
+    rig.instrument.loadFrom(another);
+    rig.settle();
+    CHECK(ear.message.contains("Armed"));
+    CHECK(rig.app.editor.song() == rig.before);
 }
 
 TEST_CASE("while the song is stopped, the keys sound as the armed note has it")

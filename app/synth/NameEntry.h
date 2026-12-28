@@ -14,17 +14,17 @@ public:
     NameEntry(const PresetList&, Names);
 
     // Says what went wrong, or nothing when the name was taken. `toReplace` is the sound with this name in the folder,
-    // when the line has warned about it, or 0 for a new sound.
-    using Accept = std::function<Status(const juce::String& name, OwnPresetNumber toReplace)>;
+    // when the line has warned about it, or nothing for a new sound.
+    using Accept = std::function<Status(const juce::String& name, const std::optional<SoundId>& toReplace)>;
 
     // For a new preset in this folder. Another one with this name in there is replaced, after a warning.
-    void openForSaving(const std::string& folder, const juce::String& suggestion, Accept);
+    void openForSaving(const SoundFolder&, const juce::String& suggestion, Accept);
     // Another folder for it. A name that somebody has typed stays.
-    void saveInto(const std::string& folder, const juce::String& suggestion);
+    void saveInto(const SoundFolder&, const juce::String& suggestion);
     // Where it goes. Nothing while the line gives an old sound another name.
-    std::optional<std::string> folderToSaveIn() const;
+    std::optional<SoundFolder> folderToSaveIn() const;
     // For a preset that has a name. It cannot take the name of another one in its folder.
-    void openForRenaming(const OwnPresetId& old, Accept);
+    void openForRenaming(const juce::String& oldName, const SoundFolder&, Accept);
     void openForFolder(const juce::String& suggestion, Accept);
     // For a new wave that is still being made. It leaves the keyboard where it is, and nobody can agree before
     // setReady(true). Another one with this name is replaced, after a warning.
@@ -34,22 +34,24 @@ public:
     std::function<void()> onClose;
 
     // The list has changed without a choice on this line, such as own sounds arriving.
-    void ownPresetsChanged() { showWhatNameMeans(); }
+    void listChanged() { showWhatNameMeans(); }
 
     void resized() override;
 
 private:
     enum class Purpose { newSound, oldSound, newFolder, newWave };
 
-    void open(const OwnPresetId& start, Purpose, Accept);
+    void open(const juce::String& name, const SoundFolder&, Purpose, Accept);
+    std::optional<juce::String> problemWithSoundName(const juce::String& typed) const;
     void showWhatNameMeans();
     void accept();
     void say(const juce::String&, look::ColourName = &look::Skin::warning);
 
     const PresetList& presets;
-    OwnPresetId start; // The name that the line began with, and the folder.
+    juce::String startName; // The one that the line began with.
+    SoundFolder folder;
     Purpose purpose;
-    OwnPresetNumber toReplace = 0; // When there is one, Return does nothing. It takes a click on Replace.
+    std::optional<SoundId> toReplace; // When there is one, Return does nothing. It takes a click on Replace.
     Accept acceptName;
     bool isReady = true;
     TextField name;

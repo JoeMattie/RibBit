@@ -13,8 +13,6 @@
 namespace iconsequence {
 
 namespace {
-const juce::String lastFolderSetting = "synth.lastFolder";
-
 // Empty when the song holds something that only a newer version of the app can use.
 std::optional<double> readableValue(const ControlValues& settings, const ControlInfo& info)
 {
@@ -126,10 +124,9 @@ private:
 OpenInstrument::OpenInstrument(AppContext& context, std::span<const ControlInfo> controls, PresetList& presets)
     : editor(context.editor),
       workspace(context.workspace),
-      appSettings(context.settings),
       allControls(controls),
       allPresets(presets),
-      allWaves(builtInWaves(), presets.own(), PresetList::Of::waves),
+      allWaves(PresetList::ofWaves(presets.own())),
       emptySlotIsOpen(isEmptySlot())
 {
 }
@@ -597,8 +594,9 @@ std::vector<OpenInstrument::DrawnChoice> OpenInstrument::drawnChoices() const
 {
     std::vector<DrawnChoice> choices;
     for (const auto& wave : allWaves.all())
-        if (wave.isOwn)
-            choices.push_back({wave.sound->name, &drawnWaveIn(wave.sound->controls)->points, wave.number});
+        if (wave.isOwn())
+            choices.push_back(
+                {wave.sound->name, &drawnWaveIn(wave.sound->controls)->points, std::get<OwnPresetNumber>(wave.id)});
     const auto* here = drawnWaveIn(settingsIn(oscillator()));
     if (here != nullptr && std::ranges::none_of(choices, [&](const auto& choice) { return choice.isSameAs(*here); }))
         choices.push_back({here->name, &here->points});
@@ -697,10 +695,10 @@ Status OpenInstrument::saveWave(const DrawnWave& wave, OwnPresetNumber toReplace
 Status OpenInstrument::deleteWave(OwnPresetNumber number)
 {
     for (const auto& entry : allWaves.all()) {
-        if (!entry.isOwn || entry.number != number)
+        if (!entry.isOwn() || entry.id != SoundId{number})
             continue;
         const DrawnWave wave{entry.sound->name, drawnWaveIn(entry.sound->controls)->points};
-        const auto removed = allPresets.own().remove(entry.id());
+        const auto removed = allPresets.own().remove(entry.ownId());
         if (removed) {
             deletedWaves.push_back(wave);
             allPresets.own().changes.sendChangeMessage(); // The song stays as it is, so nothing else tells the page.
@@ -768,17 +766,15 @@ std::optional<PresetList::Entry> OpenInstrument::presetOf(const Instrument& inst
     const auto known = cameFrom.find({instrument.sound, instrument.name});
     if (known == cameFrom.end() && sameName.size() == 1)
         return sameName.front();
-    if (known != cameFrom.end())
-        for (const auto& entry : known->second > 0 ? allPresets.all() : sameName) // It can have another name by now.
-            if (entry.number == known->second)
+    if (known != cameFrom.end()) // It can have another name by now, unless it is a built-in one.
+        for (const auto& entry : known->second == SoundId{} ? sameName : allPresets.all())
+            if (entry.id == known->second)
                 return entry;
-    for (const auto& entry : sameName) {
-        auto same = *entry.sound;
-        same.name = instrument.name; // Its letters may be in another case.
-        same.colour = instrument.colour;
-        if (same == instrument)
+    for (const auto& entry : sameName) // An opened song names every setting, a sound only the ones that somebody chose.
+        if (haveSameSettings(instrument, *entry.sound))
             return entry;
-    }
+    if (known == cameFrom.end() && !sameName.empty() && sameName.front().folder.kind == SoundFolder::Kind::song)
+        return sameName.front();
     return std::nullopt;
 }
 
@@ -808,19 +804,55 @@ bool OpenInstrument::differsFromPreset() const
     return !haveSameSettings(*sound(), *from->sound);
 }
 
-bool OpenInstrument::hasAlready(const Instrument& chosen, OwnPresetNumber from) const
+bool OpenInstrument::hasStartingSound() const
 {
-    const auto now = preset();
-    return now && *now->sound == chosen && now->number == from && sound()->name == chosen.name && !differsFromPreset();
+    return !isEmptySlot() && !preset() && haveSameSettings(*sound(), Instrument{});
 }
 
-void OpenInstrument::load(const Instrument& preset, OwnPresetNumber from)
+bool OpenInstrument::hasAlready(const Instrument& chosen, const SoundId& from) const
+{
+    const auto now = preset();
+    return now && *now->sound == chosen && now->id == from && sound()->name == chosen.name && !differsFromPreset();
+}
+
+void OpenInstrument::load(const Instrument& preset, const SoundId& from)
 {
     if (hasAlready(preset, from)) // Or else there would be an Undo step in which nothing changes.
         return;
-    if (workspace.refusesWhileArmed())
-        return;
+    if (putSound(preset)) {
+        remember(isDeleted(from) ? SoundId{} : from);
+        tellIfNewer(from);
+    }
+}
 
+bool OpenInstrument::hasSoundOf(InstrumentNumber other) const
+{
+    const auto* theirs = editor.song().findInstrument(other);
+    if (isEmptySlot() || theirs == nullptr)
+        return false;
+    auto same = *theirs;
+    same.colour = sound()->colour; // It belongs to the number.
+    const auto from = presetOf(*theirs), mine = preset();
+    return same == *sound() &&
+           (from ? std::optional{from->id} : std::nullopt) == (mine ? std::optional{mine->id} : std::nullopt);
+}
+
+void OpenInstrument::loadFrom(InstrumentNumber other)
+{
+    const auto* theirs = editor.song().findInstrument(other);
+    if (theirs == nullptr || hasSoundOf(other))
+        return;
+    rememberPresetOf(*theirs);
+    const auto from = cameFrom.find({theirs->sound, theirs->name});
+    if (putSound(*theirs) && from != cameFrom.end())
+        remember(from->second);
+}
+
+// The song keeps the old one when this one does not fit in.
+bool OpenInstrument::putSound(const Instrument& preset)
+{
+    if (workspace.refusesWhileArmed())
+        return false;
     auto command = isEmptySlot() ? addInstrument(preset) : replaceInstrument(number(), preset);
     if (hasUnknownSetting(preset, allControls)) // Only those can make a song too big to be saved.
         command.change = [change = command.change, rules = soundRulesOf(allControls)](Song& song) -> Status {
@@ -829,18 +861,17 @@ void OpenInstrument::load(const Instrument& preset, OwnPresetNumber from)
         };
     if (!isEmptySlot())
         rememberPresetOf(*sound()); // Undo can bring it back when its name stands for another sound.
-    if (workspace.change(command)) {
-        remember(isDeleted(from) ? 0 : from);
-        tellIfNewer(from);
-    }
+    const auto isIn = workspace.change(command);
     emptySlotIsOpen = isEmptySlot();
+    return isIn;
 }
 
 // In a message that goes away by itself, so that going through the list stays quick.
-void OpenInstrument::tellIfNewer(OwnPresetNumber loaded)
+void OpenInstrument::tellIfNewer(const SoundId& loaded)
 {
     const auto& own = allPresets.own().all();
-    const auto found = std::ranges::find(own, loaded, &OwnPreset::number);
+    const auto found =
+        std::ranges::find_if(own, [&](const OwnPreset& preset) { return SoundId{preset.number} == loaded; });
     if (found == own.end() || !found->report.newer)
         return;
     toldIsNewer = soundHere();
@@ -859,17 +890,20 @@ void OpenInstrument::loadNext(int direction)
     // Without a preset to go on from, forwards starts at the first one and backwards at the last.
     const auto from = found != entries.end() ? static_cast<int>(found - entries.begin()) : (direction > 0 ? -1 : 0);
     const auto& next = entries[static_cast<size_t>(juce::negativeAwareModulo(from + direction, count))];
-    load(*next.sound, next.number);
+    load(*next.sound, next.id);
 }
 
-void OpenInstrument::remember(OwnPresetNumber from)
+void OpenInstrument::remember(const SoundId& from)
 {
     if (!isEmptySlot())
         cameFrom[{sound()->sound, sound()->name}] = from;
 }
 
-bool OpenInstrument::isDeleted(OwnPresetNumber number) const
+bool OpenInstrument::isDeleted(const SoundId& id) const
 {
+    if (const auto* identity = std::get_if<Identity>(&id))
+        return std::ranges::count(allPresets.inSong().all(), *identity, &Instrument::sound) == 0;
+    const auto number = std::get<OwnPresetNumber>(id);
     return number > 0 && std::ranges::count(allPresets.own().all(), number, &OwnPreset::number) == 0;
 }
 
@@ -877,7 +911,7 @@ bool OpenInstrument::isDeleted(OwnPresetNumber number) const
 void OpenInstrument::rememberPresetOf(const Instrument& instrument)
 {
     if (const auto from = presetOf(instrument); from && haveSameSettings(instrument, *from->sound))
-        cameFrom[{instrument.sound, instrument.name}] = from->number;
+        cameFrom[{instrument.sound, instrument.name}] = from->id;
 }
 
 // Before the person's own sounds change, because afterwards a name can stand for another sound.
@@ -887,9 +921,9 @@ void OpenInstrument::rememberAllPresets()
         rememberPresetOf(instrument);
 }
 
-// When the instrument had this name before as another of the person's sounds, it gets a new identity. Or else Undo
-// would bring it back as this one.
-void OpenInstrument::giveName(const std::string& name, OwnPresetNumber from)
+// When the instrument had this name before as another sound of the list, it gets a new identity. Or else Undo would
+// bring it back as this one.
+Command OpenInstrument::nameCommand(const std::string& name, const std::optional<SoundId>& from) const
 {
     auto command = renameInstrument(number(), name);
     const auto before = cameFrom.find({sound()->sound, name});
@@ -901,51 +935,63 @@ void OpenInstrument::giveName(const std::string& name, OwnPresetNumber from)
                 song.instruments.at(index).sound = identity;
             return renamed;
         };
-    if (workspace.change(command))
+    return command;
+}
+
+void OpenInstrument::giveName(const std::string& name, const SoundId& from)
+{
+    if (workspace.change(nameCommand(name, from)))
         remember(from);
 }
 
-std::string OpenInstrument::folderToSaveIn() const
-{
-    if (const auto from = preset(); from && from->isOwn)
-        return from->folder;
-    const auto last = appSettings.getValue(lastFolderSetting).toStdString();
-    return allPresets.hasOwnFolder(last) ? last : std::string{};
-}
-
-void OpenInstrument::useFolder(const std::string& own)
-{
-    appSettings.setValue(lastFolderSetting, toText(own));
-}
-
-juce::String OpenInstrument::suggestName(const std::string& folder) const
+juce::String OpenInstrument::suggestName(const SoundFolder& folder) const
 {
     // A sound that somebody else has made is as good as an own one, only that no folder has it yet.
-    const PresetList::Entry fromElsewhere{
-        .sound = sound(), .purpose = {}, .isOwn = true, .folder = {}, .isNewer = false};
+    const PresetList::Entry fromElsewhere{.sound = sound(), .purpose = {}, .folder = {SoundFolder::Kind::own}};
     return allPresets.suggestName(preset().value_or(fromElsewhere), folder);
 }
 
-Status OpenInstrument::saveAs(const juce::String& name, const std::string& folder, OwnPresetNumber toReplace)
+Status OpenInstrument::saveAs(const juce::String& name, const SoundFolder& folder,
+                              const std::optional<SoundId>& toReplace)
 {
-    const OwnPresetId id{name.trim().toStdString(), folder};
-    if (const auto problem = allPresets.problemWith(id))
+    if (const auto problem = PresetList::problemWithName(name))
         return Error{ErrorKind::refused, problem->toStdString()};
     if (isEmptySlot())
         return Error{ErrorKind::refused, "Choose a sound first."};
     if (isNoteArmed()) // The page shows the values of the note, and not those of the sound.
         return Error{ErrorKind::refused, "An automation note is armed. Switch that off first."};
+    if (allPresets.soundNamed(name, folder) != toReplace)
+        return Error{ErrorKind::refused, "Your sounds have changed just now. Look at the name again."};
+    return folder.kind == SoundFolder::Kind::song ? saveInSong(name) : saveInFolder(name, folder.name);
+}
 
+Status OpenInstrument::saveInSong(const juce::String& name)
+{
+    auto& inSong = allPresets.inSong();
+    const auto newName = name.trim().toStdString();
+    const auto* old = inSong.find(name);
+    const auto toReplace = old != nullptr ? std::optional{old->name} : std::nullopt;
+    const auto from = old != nullptr ? std::optional{SoundId{old->sound}} : std::nullopt;
+    rememberAllPresets();
+    const auto saved = inSong.save(number(), name, toReplace, nameCommand(newName, from).change);
+    if (saved)
+        remember(inSong.find(name)->sound);
+    return saved;
+}
+
+Status OpenInstrument::saveInFolder(const juce::String& name, const std::string& folder)
+{
     auto own = *sound();
     own.colour.reset(); // It belongs to the number.
-    own.name = id.name;
-    if (allPresets.ownNumber(id) != toReplace)
-        return Error{ErrorKind::refused, "Your sounds have changed just now. Look at the name again."};
+    own.name = name.trim().toStdString();
+    const OwnPresetId id{own.name, folder};
+    if (const auto problem = allPresets.problemWith(id))
+        return Error{ErrorKind::refused, problem->toStdString()};
     OwnPreset preset{own, folder, reportOnceSaved(own, soundRulesOf(allControls))};
     if (ownWaveIn(preset) != nullptr)
         return Error{ErrorKind::refused, "This folder is for your waves. Choose another folder."};
     rememberAllPresets();
-    if (toReplace > 0) {
+    if (const auto toReplace = allPresets.ownNumber(id); toReplace > 0) {
         if (const auto saved = allPresets.own().replace(toReplace, std::move(preset)); !saved)
             return saved;
     } else {
@@ -954,7 +1000,6 @@ Status OpenInstrument::saveAs(const juce::String& name, const std::string& folde
         if (const auto saved = allPresets.own().save(std::move(preset)); !saved)
             return saved;
     }
-    useFolder(folder);
     giveName(id.name, allPresets.ownNumber(id));
     return Done{};
 }
@@ -962,32 +1007,45 @@ Status OpenInstrument::saveAs(const juce::String& name, const std::string& folde
 Status OpenInstrument::renamePreset(const juce::String& name)
 {
     const auto from = preset();
-    if (!from || !from->isOwn)
+    if (!from || from->isBuiltIn())
         return Error{ErrorKind::refused, "Only your own sounds can be renamed."};
-    const auto old = from->id();
+    const auto old = from->ownId();
     const auto newName = name.trim().toStdString();
+    if (const auto problem = PresetList::problemWithName(name))
+        return Error{ErrorKind::refused, problem->toStdString()};
+    if (!from->isOwn()) {
+        rememberAllPresets();
+        remember(from->id); // The person says so by renaming it here.
+        const auto renamed = allPresets.inSong().rename(old.name, name, nameCommand(newName, from->id).change);
+        if (renamed)
+            remember(from->id);
+        return renamed;
+    }
+    const auto number = std::get<OwnPresetNumber>(from->id);
     const OwnPresetId id{newName, old.folder};
     if (const auto problem = allPresets.problemWith(id))
         return Error{ErrorKind::refused, problem->toStdString()};
-    if (const auto other = allPresets.ownNumber(id); other != 0 && other != from->number)
+    if (const auto other = allPresets.ownNumber(id); other != 0 && other != number)
         return Error{ErrorKind::refused, "This folder already has a sound with this name."};
-    if (const auto isFree = allPresets.own().mayTake(id, from->number); !isFree)
+    if (const auto isFree = allPresets.own().mayTake(id, number); !isFree)
         return isFree;
     rememberAllPresets();
-    remember(from->number); // The person says so by renaming it here.
+    remember(number);
     if (const auto renamed = allPresets.own().rename(old, newName); !renamed)
         return renamed;
-    giveName(newName, from->number);
+    giveName(newName, number);
     return Done{};
 }
 
 Status OpenInstrument::deletePreset()
 {
     const auto from = preset();
-    if (!from || !from->isOwn)
+    if (!from || from->isBuiltIn())
         return Error{ErrorKind::refused, "Only your own sounds can be deleted."};
     rememberAllPresets();
-    const auto removed = allPresets.own().remove(from->id());
+    if (!from->isOwn())
+        return allPresets.inSong().remove(from->sound->name);
+    const auto removed = allPresets.own().remove(from->ownId());
     if (removed) // The song stays as it is, so nothing else tells the page and the strip that the name has changed.
         allPresets.own().changes.sendChangeMessage();
     return removed;
