@@ -169,24 +169,71 @@ TEST_CASE("High cut goes through even numbers from 200 Hz to 20 kHz, and shows a
     CHECK(texts[texts.size() - 1] == "20 kHz");
 }
 
+TEST_CASE("one notch of the wheel changes a send and each percent and number of steps of a delay by exactly 1")
+{
+    EffectsRig rig;
+    REQUIRE(rig.app.workspace.change(setSend(2, 0, Volume{50})));
+    rig.deliverChanges();
+    const auto check = [&](mixer::SliderBox& box, const juce::String& up, const juce::String& now,
+                           const juce::String& down) {
+        FaderMouse mouse{box};
+        const auto turn = [&](int notches, const juce::String& expected) {
+            mouse.turnWheel(notches);
+            rig.deliverChanges();
+            CHECK(box.getTextFromValue(box.getValue()) == expected);
+        };
+        turn(1, up);
+        turn(-1, now);
+        turn(-1, down);
+        for (int part = 1; part <= 3; ++part)
+            mouse.swipe(0.25f);
+        turn(0, down);
+        mouse.swipe(0.25f);
+        turn(0, now);
+    };
+    check(rig.send(3, 1), "51%", "50%", "49%");
+    check(rig.setting(1, "Left"), "3 steps", "2 steps", "1 step");
+    check(rig.setting(1, "Right"), "4 steps", "3 steps", "2 steps");
+    check(rig.setting(1, "Repeats"), "31%", "30%", "29%");
+    check(rig.setting(1, "Volume"), "71%", "70%", "69%");
+    check(rig.setting(1, "High cut"), "4.5 kHz", "4 kHz", "3.6 kHz"); // A frequency keeps its larger steps.
+    CHECK(rig.sent(3, 1) == 50);
+    CHECK(rig.delay() == Delay{});
+}
+
+TEST_CASE("a box with a larger step for the wheel goes to the next multiple of it, and an arrow key still by 1")
+{
+    mixer::SliderBox box{"Gap", {0, 250, 12, 5}, [](int amount) { return juce::String(amount) + " ms"; }};
+    FaderMouse mouse{box};
+    mouse.turnWheel(1);
+    CHECK(box.amount() == 15);
+    mouse.turnWheel(2);
+    CHECK(box.amount() == 25);
+    CHECK(box.keyPressed(juce::KeyPress{juce::KeyPress::upKey}));
+    CHECK(box.amount() == 26);
+    mouse.turnWheel(-1);
+    CHECK(box.amount() == 25);
+    mouse.turnWheel(-6);
+    CHECK(box.amount() == 0);
+}
+
 TEST_CASE("turns of the wheel over a box are one step to undo until another one moves")
 {
     EffectsRig rig;
     FaderMouse send{rig.send(3, 1)}, repeats{rig.setting(1, "Repeats")}, left{rig.setting(1, "Left")};
-    send.turnWheel(2);
-    CHECK(rig.sent(3, 1) == 5);
-    send.turnWheel(2);
-    CHECK(rig.sent(3, 1) == 10);
-    repeats.turnWheel(2);
-    CHECK(rig.delay().repeats == Repeats{34});
-    left.turnWheel(2);
+    send.turnWheel(1);
+    send.turnWheel(1);
+    CHECK(rig.sent(3, 1) == 2);
+    repeats.turnWheel(1);
+    CHECK(rig.delay().repeats == Repeats{31});
+    left.turnWheel(1);
     CHECK(rig.delay().left == EchoSteps{3});
 
     rig.app.workspace.undo();
-    CHECK(rig.delay() == Delay{.repeats = Repeats{34}});
+    CHECK(rig.delay() == Delay{.repeats = Repeats{31}});
     rig.app.workspace.undo();
     CHECK(rig.delay() == Delay{});
-    CHECK(rig.sent(3, 1) == 10);
+    CHECK(rig.sent(3, 1) == 2);
     rig.app.workspace.undo();
     CHECK(rig.sent(3, 1) == 0);
     CHECK_FALSE(rig.app.editor.canUndo());
@@ -199,7 +246,7 @@ TEST_CASE("neither the wheel nor a hand changes a send to an empty place, and th
     auto& send = rig.send(3, 2);
     REQUIRE_FALSE(send.isEnabled());
     FaderMouse mouse{send};
-    mouse.turnWheel(2);
+    mouse.turnWheel(1);
     mouse.drag(-105.0f);
     mouse.doubleClick();
     CHECK(rig.app.editor.song() == before);
@@ -207,8 +254,8 @@ TEST_CASE("neither the wheel nor a hand changes a send to an empty place, and th
 
     rig.add("Delay", 2);
     CHECK(rig.sent(3, 2) == 0);
-    mouse.turnWheel(2);
-    CHECK(rig.sent(3, 2) == 5);
+    mouse.turnWheel(1);
+    CHECK(rig.sent(3, 2) == 1);
 }
 
 TEST_CASE("arrow keys change a box by the smallest amount, and a double-click returns it to its usual one")
