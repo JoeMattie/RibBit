@@ -35,14 +35,7 @@ void PedalSlider::paint(juce::Graphics& g)
         g.setFont(look::font::heading());
         drawOnPedal(g, design->letters, getTextFromValue(getValue()), place().value, place().valueAt);
     }
-    if (hasKeyboardFocus(false))
-        drawFocusOnPedal(g, getLocalBounds());
-}
-
-void PedalSlider::paintOverChildren(juce::Graphics& g)
-{
-    if (isInNote())
-        drawInNoteOnPedal(g, getLocalBounds());
+    drawEdgesOnPedal(g, getLocalBounds(), {.hasKeyboard = hasKeyboardFocus(false), .isInNote = isInNote()});
 }
 
 } // namespace iconsequence::mixer

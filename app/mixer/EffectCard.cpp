@@ -247,7 +247,7 @@ void EffectCard::nameEdit()
         button->setToggleState(isLargeViewOpen && isOnPedal, juce::dontSendNotification);
     }
     if (edit.isInNote())
-        edit.setTooltip(edit.getTooltip() + howToTakeAllOutOfNote);
+        edit.setTooltip(edit.getTooltip() + "\nA right click takes " + kindOf(shown)->behindEdit + " out of the note.");
 }
 
 void EffectCard::focusEdit()

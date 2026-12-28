@@ -482,7 +482,7 @@ TEST_CASE("Edit is purple while a note changes what only the large view shows, a
     auto all = others;
     all["effect.4.eq.band.3.frequency"] = 1500.0;
     all["effect.4.eq.band.5.q"] = 3.0;
-    constexpr auto howToTakeOut = "A right click takes all its values out of the note.";
+    constexpr auto howToTakeOut = "A right click takes Frequency and Q of all bands out of the note.";
     for (const bool isArmed : {false, true}) {
         CAPTURE(isArmed);
         EqWithNote rig{all, isArmed};
