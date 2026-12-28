@@ -104,8 +104,9 @@ void paintTrackNumbers(juce::Graphics& g, const GridLayout& layout, const GridPi
 void paintSlots(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
 {
     constexpr float edge = 1.5f;
-    const auto bright = look::colour::divider;
-    const auto dark = look::colour::control.interpolatedWith(look::colour::panel, 0.4f);
+    const auto bright = picture.back ? look::colour::backBright : look::colour::divider;
+    const auto dark = picture.back ? look::colour::backDark
+                                   : look::colour::control.interpolatedWith(look::colour::panel, 0.4f);
     forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
         const auto isOdd = isOddBeat(position.step);
         const auto isEmpty = std::holds_alternative<Empty>(picture.slots.at(position));
@@ -131,6 +132,24 @@ void paintNotesAndStops(juce::Graphics& g, const GridLayout& layout, const GridP
     forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
         drawSlotMark(g, bounds, picture.slots.at(position), picture.instrumentColours, pixels);
     });
+}
+
+// What stands on the front shines through a little, so that it is clear where a note of the back belongs.
+void paintFrontBehindBack(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture,
+                          const Pixels& pixels)
+{
+    constexpr float strength = 0.32f;
+    g.beginTransparencyLayer(strength);
+    paintTails(g, layout, *picture.tails, pixels);
+    paintNotesAndStops(g, layout, picture, pixels);
+    g.endTransparencyLayer();
+}
+
+void paintBack(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture, const Pixels& pixels)
+{
+    for (const auto& [position, note] : *picture.back)
+        if (const auto bounds = layout.slot(position); g.clipRegionIntersects(bounds.getSmallestIntegerContainer()))
+            drawAutomationNote(g, bounds, note, picture.armed == position, pixels);
 }
 
 // The slots that hold the break, which stay bright so that it is clear what ends the pattern.
@@ -252,8 +271,13 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
     paintGroupLines(g, layout, pixels);
     paintSelectionTint(g, layout, picture);
 
-    paintTails(g, layout, *picture.tails, pixels);
-    paintNotesAndStops(g, layout, picture, pixels);
+    if (picture.back) {
+        paintFrontBehindBack(g, layout, picture, pixels);
+        paintBack(g, layout, picture, pixels);
+    } else {
+        paintTails(g, layout, *picture.tails, pixels);
+        paintNotesAndStops(g, layout, picture, pixels);
+    }
 
     const auto playedSteps = playedStepCount(picture.slots);
     paintStepsThatNeverPlay(g, layout, playedSteps);

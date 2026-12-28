@@ -62,7 +62,11 @@ void ControlTurn::moveTo(double position, bool isDrag)
     }
     running->position = position;
     const auto value = valueNow();
-    instrument.put(info, value == running->value ? running->setting : toStore(info, value), running->turn.get());
+    running->hasChangedValue |= value != running->value;
+    // An automation note that somebody turned away and back again keeps the value, so the song comes back to it there.
+    const auto isForNote = instrument.isNoteArmed() && !running->setting && running->hasChangedValue;
+    const auto isAsBefore = value == running->value && !isForNote;
+    instrument.put(info, isAsBefore ? running->setting : toStore(info, value), running->turn.get());
 }
 
 bool ControlTurn::beginMovement(double movement, bool isDrag)
@@ -81,7 +85,11 @@ bool ControlTurn::start(bool isDrag)
         return false;
     const auto value = instrument.value(info);
     const auto position = positionOf(info, value);
-    running = Running{std::move(turn), instrument.setting(info), value, position, position};
+    running = Running{.turn = std::move(turn),
+                      .setting = instrument.setting(info),
+                      .value = value,
+                      .start = position,
+                      .position = position};
     if (const auto step = stepDistance(); step > 0 && valueAt(info, position) != value) {
         running->toStepBelow = position - std::floor(position / step) * step;
         running->toStepAbove = step - running->toStepBelow;

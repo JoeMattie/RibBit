@@ -22,7 +22,7 @@ constexpr int shelfWidth = 344;
 constexpr int synthHeight = 48;
 constexpr int titleHeight = 58;
 constexpr int titleOverControls = 53; // As much as covers the lower row and leaves the upper one free.
-constexpr int titleWidth = 1087;
+constexpr int titleWidth = 1159;
 } // namespace
 
 AreaBounds areaBounds()
