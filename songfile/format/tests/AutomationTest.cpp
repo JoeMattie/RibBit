@@ -81,12 +81,16 @@ std::pair<std::string, ControlValue> randomChange(std::mt19937& random)
     const auto below = [&](std::size_t limit) { return std::uniform_int_distribution<std::size_t>(0, limit - 1)(random); };
     const auto& setting = all[below(all.size())];
     const auto& strip = mixer[below(mixer.size())];
-    switch (below(6)) {
+    switch (below(7)) {
     case 0: return {"own_instrument." + std::to_string(1 + below(4)) + "." + setting.first, setting.second};
     case 1: return {"own_track." + std::to_string(1 + below(4)) + "." + strip.first, strip.second};
     case 2: return {"track." + std::to_string(1 + below(16)) + "." + strip.first, strip.second};
     case 3: return {"master.volume", static_cast<double>(below(101))};
     case 4: return {"effect." + std::to_string(1 + below(8)) + ".delay.repeats", UnknownValue{"\"a \\\" b\""}};
+    case 5:
+        return {"instrument." + std::to_string(1 + below(99)) + ".oscillator." + std::to_string(2 + below(3)) + "."
+                    + setting.first,
+                setting.second};
     default: return {"instrument." + std::to_string(1 + below(99)) + "." + setting.first, setting.second};
     }
 }
@@ -181,6 +185,19 @@ TEST_CASE("changes that only a newer app knows are reported, kept and written ba
                                                  {"instrument.1.waveform", "later_wave"},
                                                  {"track.3.send.1", UnknownValue{"5"}},
                                                  {"own_track.1.send", UnknownValue{"null"}}});
+    CHECK(opened(textOf(song.song)).song == song.song);
+}
+
+TEST_CASE("a change can belong to one of the other oscillators, and never gives it a setting of the whole sound")
+{
+    const std::string changes = R"("instrument.1.oscillator.2.cutoff": 1e9, "own_instrument.4.oscillator.4.pan": -7,
+        "instrument.1.glide_time": 2, "instrument.1.oscillator.3.glide_time": 2)";
+    const OpenedSong song = opened(songWithChanges(changes));
+    CHECK(changesOf(song.song) == ControlChanges{{"instrument.1.oscillator.2.cutoff", rules.find("cutoff")->highest},
+                                                 {"own_instrument.4.oscillator.4.pan", -7.0},
+                                                 {"instrument.1.glide_time", 2.0},
+                                                 {"instrument.1.oscillator.3.glide_time", UnknownValue{"2"}}});
+    CHECK(song.report.newerParts.kept() == Lines{"Pattern 00: instrument.1.oscillator.3.glide_time"});
     CHECK(opened(textOf(song.song)).song == song.song);
 }
 

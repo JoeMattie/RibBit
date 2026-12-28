@@ -76,7 +76,7 @@ Reference::Reference(const Values& settings, const Note& note, std::uint64_t see
     typeShares[static_cast<std::size_t>(wanted[Control::filterType])] = 1;
     waveComesIn = subComesIn = true;
     for (std::size_t index = 0; index < oscillators.size(); ++index)
-        oscillators[index].cycles = static_cast<double>(index) / 4;
+        oscillators[index].cycles = static_cast<double>(index) / 4 + settings[Control::waveStart] / 100;
 }
 
 void Reference::glideTo(const Note& note)
@@ -102,7 +102,8 @@ Reference::Sample Reference::next(double framesPerStep)
     const double sign = volumeAmount < 0 ? -1 : 1;
     const double tremolo = 1 - std::abs(volumeAmount) * (1 - sign * lfoForOthers) / 2;
     const double gain =
-        tone * nextLevel() * std::lerp(velocityFrom, velocityTo, slid) * played[Control::volume] * tremolo;
+        tone * nextLevel() * std::lerp(velocityFrom, velocityTo, slid) * played[Control::volume] * tremolo
+        * played[Control::soundVolume];
     const double panAmount = amounts[static_cast<std::size_t>(LfoTarget::pan)];
     const double side = std::clamp(played[Control::pan] / 100 + panAmount * lfoForOthers, -1.0, 1.0);
     const double angle = (side + 1) * std::numbers::pi / 4;
@@ -123,6 +124,7 @@ void Reference::moveControls()
         case Control::sweepToCutoff:
         case Control::volume:
         case Control::pan:
+        case Control::soundVolume:
             value += share * (target - value);
             break;
         case Control::cutoff: // In octaves.

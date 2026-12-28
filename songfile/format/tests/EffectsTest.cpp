@@ -61,6 +61,25 @@ TEST_CASE("the sample song with effects opens, and is written back as it is")
     CHECK(song.song == expected);
 }
 
+TEST_CASE("the usual effects have the values that all songs without a word about them were saved with")
+{
+    EffectPlaces always; // Never to be changed, or old songs would sound different.
+    always[0] = Delay{EchoSteps{2}, EchoSteps{3}, Repeats{30}, HighCut{4000}, Volume{70}, true};
+    CHECK(usualEffects() == always);
+    CHECK(opened(test::sampleSong()).song.effects == always);
+    CHECK(TrackSettings{}.sends == noSends);
+}
+
+TEST_CASE("a song that goes back to the usual effects and sends nothing is written as before")
+{
+    const Song before = opened(test::sampleSong()).song;
+    Song song = opened(test::songWithEffects()).song;
+    song.effects = usualEffects();
+    for (TrackSettings& track : song.tracks)
+        track.sends = noSends;
+    CHECK(textOfSong(song) == textOfSong(before));
+}
+
 TEST_CASE("only a song that uses the effects gets the new number, so older releases open all others without a message")
 {
     const Song before = opened(test::sampleSong()).song;
@@ -117,6 +136,10 @@ TEST_CASE("effects that another program has written wrong are repaired")
     CHECK(tooFew.song.tracks[0].sends[0] == Volume{100});
     CHECK(tooFew.song.tracks[0].sends[7] == Volume{0});
     CHECK(repairsOf(tooFew) == Lines{"Track 1: sends"});
+
+    const OpenedSong tooMany = opened(with(text, "        0,\n        35\n", "        0,\n        35,\n        50\n"));
+    CHECK(tooMany.song.tracks[0].sends == opened(text).song.tracks[0].sends);
+    CHECK(repairsOf(tooMany) == Lines{"Track 1: sends"});
 
     const OpenedSong settings = opened(with(text, "\"left\": 6", "\"left\": 0"));
     CHECK(std::get<Delay>(settings.song.effects[7]).left == EchoSteps{1});
