@@ -48,11 +48,14 @@ struct EffectKind {
     // For an effect with more settings than its box has room for. The box has the button Edit then.
     std::unique_ptr<LargeView> (*makeLargeView)(AppContext&) = nullptr;
     int width = 149; // On the shelf. Eight of these stand there side by side without sliding.
+    const char* shortName = nullptr; // For the head of its box and beside the sends, if the name is too long for these.
 };
 
 const std::vector<EffectKind>& effectKinds();
 
 const EffectKind* kindOf(const Effect&); // Null for an empty place.
-juce::String nameOf(const Effect&);      // Empty for an empty place.
+juce::String shortNameOf(const Effect&); // Empty for an empty place.
+
+juce::String gainText(int halfDecibels); // Such as "+3.5 dB"
 
 } // namespace iconsequence::mixer

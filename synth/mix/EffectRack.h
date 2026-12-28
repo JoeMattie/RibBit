@@ -41,9 +41,9 @@ public:
     void leaveSong(float masterGain);
     void addEndsTo(StereoBlock out) { endsAfterMaster.addTo(out); }
 
-    /// The next block has its sends at once, because the song starts again and no track sounds. What rings goes on. The
-    /// compressors begin anew with that block. When a filter or an EQ rings on into them, they go on as before, or it
-    /// would click.
+    /// The next block has its sends and amounts at once, because the song starts again and no track sounds. The
+    /// compressors begin anew with it. What rings goes on, and no amount jumps in what it goes through, or that would
+    /// click.
     void startAfresh() { startsAfresh = true; }
 
     /// Whether anything can still come from addTo() without new sound.
@@ -59,8 +59,9 @@ private:
         explicit Passage(double sampleRate) : filter(sampleRate), eq(sampleRate), compressor(sampleRate) {}
 
         void follow(const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts);
-        /// Whatever holds no sound stands where it goes at once.
-        void arriveInSilence();
+        /// Whatever holds no sound stands where it goes at once, unless something rings into it. `isQuiet` says whether
+        /// nothing rings in the places before, and the answer says the same for the next place.
+        bool arriveInSilence(bool isQuiet);
         void letThrough(const TrackBlocks& tracks);
         void turnDown(float gain);
         void beginSteps() { eq.beginSteps(); }

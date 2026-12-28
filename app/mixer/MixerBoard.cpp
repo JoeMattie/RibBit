@@ -112,7 +112,7 @@ void MixerBoard::paint(juce::Graphics& g)
         const int above = picture != nullptr ? TrackStrip::aboveOnlySend : place * TrackStrip::sendStep;
         const int y = TrackStrip::aboveSends + above;
         const auto& effect = shownEffects[static_cast<size_t>(place)];
-        const auto name = nameOf(effect);
+        const auto name = shortNameOf(effect);
         g.setColour(isSwitchedOn(effect) ? look::colour::text : look::colour::outline);
         g.setFont(look::font::label().boldened());
         drawName("FX " + juce::String(place + 1), y);

@@ -171,9 +171,7 @@ juce::String hertzText(int hertz)
 
 juce::String gainText(EqGain gain)
 {
-    const auto minus = juce::String::charToString(0x2212);
-    const auto sign = gain.value() > 0 ? juce::String{"+"} : gain.value() < 0 ? minus : juce::String{};
-    return sign + juce::String(std::abs(gain.value()) / 2.0, 1) + " dB";
+    return gainText(gain.value());
 }
 
 } // namespace iconsequence::mixer

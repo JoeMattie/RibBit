@@ -560,6 +560,7 @@ TEST_CASE("one that starts afresh squashes the next sound as a new one does, and
     CHECK_FALSE(effect.isAtRest());
     effect.follow(Settings{}, allTracks(0.8f));
     effect.startAfresh();
+    effect.arrive();
     CHECK(effect.isAtRest());
 
     const Sound sound = tone(110, 0.2, 0);

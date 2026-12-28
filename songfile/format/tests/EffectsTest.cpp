@@ -6,6 +6,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <functional>
 #include <string>
 #include <utility>
@@ -305,6 +306,17 @@ TEST_CASE("only a song with a compressor gets the number of the compressor, also
     CHECK(has(textOfSong(song), numbered(filterVersion) + ","));
 }
 
+TEST_CASE("a song with a compressor and an EQ gets the higher number of the two")
+{
+    Song song = opened(test::songWithCompressor()).song;
+    song.effects[3] = Eq{};
+    const std::string text = textOfSong(song);
+    CHECK(has(text, numbered(std::max(compressorVersion, eqVersion)) + ","));
+    const OpenedSong again = opened(text);
+    CHECK_FALSE(again.report.keepOriginal());
+    CHECK(again.song == song);
+}
+
 TEST_CASE("each half of a ratio and each half decibel of a compressor comes back from the file as it was")
 {
     Song song = opened(test::songWithCompressor()).song;
@@ -343,6 +355,36 @@ TEST_CASE("the settings of a compressor that another program has written wrong a
         [](Compressor& compressor) { compressor.release = CompressorRelease{2000}; });
     check("\"gain\": 7.5", "\"gain\": 1e300", "gain",
         [](Compressor& compressor) { compressor.gain = CompressorGain{48}; });
+    check("\"on\": false", "\"on\": \"no\"", "on", [](Compressor& compressor) { compressor.isOn = true; });
+}
+
+TEST_CASE("a setting that a file lacks is as in a new compressor, and the report names it")
+{
+    const Compressor good = std::get<Compressor>(opened(test::songWithCompressor()).song.effects[7]);
+    const auto check = [](const std::string& leftOut, const Compressor& expected, const Lines& repairs) {
+        CAPTURE(leftOut);
+        const OpenedSong song = opened(with(test::songWithCompressor(), leftOut, ""));
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == repairs);
+    };
+    Compressor compressor = good;
+    compressor.threshold = Compressor{}.threshold;
+    check("\"threshold\": -23,", compressor, {"FX 8: threshold missing"});
+    compressor = good;
+    compressor.ratio = Compressor{}.ratio;
+    check("\"ratio\": 3.5,", compressor, {"FX 8: ratio missing"});
+    compressor = good;
+    compressor.attack = Compressor{}.attack;
+    check("\"attack_ms\": 45,", compressor, {"FX 8: attack_ms missing"});
+    compressor = good;
+    compressor.release = Compressor{}.release;
+    check("\"release_ms\": 678,", compressor, {"FX 8: release_ms missing"});
+    compressor = good;
+    compressor.gain = Compressor{}.gain;
+    check(",\n        \"gain\": 7.5", compressor, {"FX 8: gain missing"});
+    compressor = good;
+    compressor.isOn = true;
+    check("\"on\": false,", compressor, {});
 }
 
 TEST_CASE("a song with an EQ opens, and is written back as it is")
