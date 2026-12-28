@@ -37,6 +37,9 @@ struct AppContext {
     // The sound device, its buffer, dropouts and delay.
     SoundOutput& sound;
 
+    // How loud the person hears everything. Master in the mixer is another volume, which belongs to the song.
+    ListeningVolume& listeningVolume;
+
     // The MIDI keyboards, and everything that they send.
     MidiKeyboards& midi;
 

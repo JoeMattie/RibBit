@@ -7,6 +7,8 @@ namespace iconsequence::look {
 namespace {
 const juce::String nameSetting = "look.skin", ownSkinSetting = "look.ownSkin", fileSetting = "look.ownSkinFile";
 const juce::String betweenContentAndName = " ";
+const juce::String instrumentInNotesSetting = "look.instrumentInNotes";
+constexpr double shareOfInstrument = 0.25;
 
 constexpr juce::uint32 opaque = 0xff000000;
 juce::Colour rgb(juce::uint32 value)
@@ -185,10 +187,12 @@ const NamedSkin* readyMadeSkin(const juce::String& name)
 
 NamedSkin chosenSkin(const juce::PropertySet& settings)
 {
+    const auto isMixed = isInstrumentInNotes(settings);
     if (const auto own = chosenOwnSkin(settings))
-        return {own->skin.name, skinOf(own->skin)};
+        return {own->skin.name, withInstrumentInNotes(skinOf(own->skin), isMixed)};
     const auto* found = readyMadeSkin(settings.getValue(nameSetting));
-    return found != nullptr ? *found : readyMadeSkins().front();
+    const auto& [name, skin] = found != nullptr ? *found : readyMadeSkins().front();
+    return {name, withInstrumentInNotes(skin, isMixed)};
 }
 
 // An older version of the app leaves the own skin there when somebody chooses another one, but it changes the name.
@@ -207,18 +211,35 @@ std::optional<OwnSkinWithFile> chosenOwnSkin(const juce::PropertySet& settings)
     return own;
 }
 
+bool isInstrumentInNotes(const juce::PropertySet& settings)
+{
+    return settings.getBoolValue(instrumentInNotesSetting);
+}
+
+void setInstrumentInNotes(bool isOn, juce::PropertySet& settings, juce::Component& window)
+{
+    settings.setValue(instrumentInNotesSetting, isOn);
+    changeSkin(chosenSkin(settings).skin, window);
+}
+
+Skin withInstrumentInNotes(Skin skin, bool isOn)
+{
+    skin.notesAndInstruments.instrumentInNotes = isOn ? shareOfInstrument : 0;
+    return skin;
+}
+
 void choose(const NamedSkin& chosen, juce::PropertySet& settings, juce::Component& window)
 {
     settings.setValue(nameSetting, chosen.name);
     settings.removeValue(ownSkinSetting);
     settings.removeValue(fileSetting);
-    changeSkin(chosen.skin, window);
+    changeSkin(withInstrumentInNotes(chosen.skin, isInstrumentInNotes(settings)), window);
 }
 
 void choose(const OwnSkinWithFile& chosen, juce::PropertySet& settings, juce::Component& window)
 {
     remember(chosen, settings);
-    changeSkin(skinOf(chosen.skin), window);
+    changeSkin(withInstrumentInNotes(skinOf(chosen.skin), isInstrumentInNotes(settings)), window);
 }
 
 void remember(const OwnSkinWithFile& chosen, juce::PropertySet& settings)

@@ -6,10 +6,11 @@ namespace iconsequence {
 namespace {
 constexpr int titleGap = 4;
 constexpr int gapBetweenGroups = 14;
-constexpr int saveWidth = 84;
-constexpr int drumWidth = 88;
-constexpr int arpWidth = 66;
-constexpr int holdWidth = 124;
+constexpr int saveWidth = 60;
+constexpr int saveAsWidth = 78;
+constexpr int drumWidth = 72;
+constexpr int arpWidth = 60;
+constexpr int holdWidth = 110;
 
 // Until somebody chooses another folder. So a sound goes along when they give away the song.
 const SoundFolder whereToSave{SoundFolder::Kind::song};
@@ -84,6 +85,9 @@ public:
         };
         previous.onClick = [step] { step(-1); };
         next.onClick = [step] { step(1); };
+        save.setTitle("Save sound"); // The song has a Save too.
+        save.setTooltip("Keeps your changes in the sound that this one came from. A sound from Defaults goes into This "
+                        "song.");
         saveAs.setTooltip("Keeps this sound under a name, in this song or in a folder of your own");
         drum.setTooltip("Marks this sound as a drum. It changes nothing you hear: transposing leaves drums alone.");
         arp.setTooltip(toText(controlInfo(Control::arpeggio).explanation));
@@ -97,8 +101,8 @@ public:
             naming.takeKeyboard();
         };
 
-        for (auto* component :
-             std::initializer_list<juce::Component*>{&picker, &previous, &name, &next, &saveAs, &drum, &arp, &hold})
+        for (auto* component : std::initializer_list<juce::Component*>{&picker, &previous, &name, &next, &save, &saveAs,
+                                                                       &drum, &arp, &hold})
             addAndMakeVisible(component);
         addChildComponent(naming);
         addChildComponent(folderNaming);
@@ -110,9 +114,10 @@ public:
         const auto* sound = instrument.sound();
         picker.refresh();
         const auto isChanged = instrument.differsFromPreset();
-        name.showName(sound == nullptr ? "Choose a sound" : instrument.shownName() + (isChanged ? " (changed)" : ""));
+        name.showName(sound == nullptr ? "Choose a sound" : instrument.shownName() + (isChanged ? " (changed)" : ""),
+                      listIsOpen ? "Shows the controls again" : "Shows all sounds to choose from");
         name.setToggleState(listIsOpen, juce::dontSendNotification);
-        name.setTooltip(listIsOpen ? "Shows the controls again" : "Shows all sounds to choose from");
+        save.setEnabled(instrument.canSave());
         saveAs.setEnabled(sound != nullptr);
         drum.refresh();
         arp.refresh();
@@ -175,8 +180,9 @@ public:
         placeLast(hold, holdWidth, look::size::gap);
         namingWave.setBounds(area);
         placeLast(arp, arpWidth, look::size::gap);
-        placeLast(drum, drumWidth, gapBetweenGroups);
-        placeLast(saveAs, saveWidth, look::size::gap);
+        placeLast(drum, drumWidth, look::size::gap);
+        placeLast(saveAs, saveAsWidth, titleGap);
+        placeLast(save, saveWidth, look::size::gap);
         place(previous, look::size::touchTarget, titleGap);
         next.setBounds(area.removeFromRight(look::size::touchTarget));
         area.removeFromRight(titleGap);
@@ -192,6 +198,7 @@ public:
     std::function<void()> onNamingEnd;
     // Tapped by the page's user, handled by the page.
     SoundNameButton name;
+    juce::TextButton save{"Save"};
     juce::TextButton saveAs{"Save as"};
     NameEntry naming;
     NameEntry folderNaming;
@@ -214,7 +221,8 @@ private:
         folderNaming.setVisible(isNamingFolder());
         naming.setVisible(soundToName && !isNamingFolder());
         namingWave.setVisible(!isNaming() && drawing.isOn());
-        for (auto* component : std::initializer_list<juce::Component*>{&previous, &name, &next, &saveAs, &drum, &arp})
+        for (auto* component :
+             std::initializer_list<juce::Component*>{&previous, &name, &next, &save, &saveAs, &drum, &arp})
             component->setVisible(!isNaming() && !drawing.isOn());
         hold.setVisible(!isNaming()); // One wants to hear what one draws.
     }
@@ -246,7 +254,12 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
 {
     setTitle("Edit instrument");
     title->name.onClick = [this] { show(sounds.isVisible() ? Shows::controls : Shows::sounds); };
-    title->saveAs.onClick = [this] { startSavingAs(); };
+    title->save.onClick = [this] { save(); };
+    title->saveAs.onClick = [this] {
+        refresh();
+        if (instrument.sound() != nullptr)
+            startSavingAs(whereToSave, instrument.suggestName(whereToSave));
+    };
     sounds.onDone = [this] { show(Shows::controls); };
     sounds.onRename = [this] { startRenaming(); };
     sounds.onNewFolder = [this] { startNewFolder(); };
@@ -359,13 +372,35 @@ bool SynthPage::keepsInstrument() const
     return sounds.isVisible() || title->isNaming() || drawing.isOn();
 }
 
-void SynthPage::startSavingAs()
+void SynthPage::save()
 {
     refresh();
-    if (instrument.sound() == nullptr)
-        return;
+    instrument.save([page = SafePointer<SynthPage>{this}, &space = workspace,
+                     pressedFor = instrument.soundHere()](const OpenInstrument::SaveAnswer& answer) {
+        if (answer.whereItIs.isNotEmpty())
+            space.say("Saved " + answer.whereItIs + ".");
+        else if (answer.whyNot.isNotEmpty())
+            space.say(answer.whyNot); // Also when somebody has closed this page meanwhile.
+        if (page != nullptr)
+            page->showSaved(answer, pressedFor);
+    });
+    refresh();
+}
+
+void SynthPage::showSaved(const OpenInstrument::SaveAnswer& answer,
+                          const std::optional<OpenInstrument::SoundAt>& pressedFor)
+{
+    refresh();
+    const auto here = instrument.soundHere();
+    const auto isStillOpen = here && pressedFor && here->isSameSound(*pressedFor);
+    if (answer.onlyWhenAsked && isStillOpen && !title->isNaming() && !drawing.isOn())
+        startSavingAs(answer.onlyWhenAsked->folder, toText(answer.onlyWhenAsked->name));
+}
+
+void SynthPage::startSavingAs(const SoundFolder& folder, const juce::String& suggestion)
+{
     title->showNaming(true);
-    title->naming.openForSaving(whereToSave, instrument.suggestName(whereToSave),
+    title->naming.openForSaving(folder, suggestion,
                                 [this](const juce::String& chosen, const auto& toReplace) -> Status {
                                     if (!title->isNamingOpenSound())
                                         return Done{};

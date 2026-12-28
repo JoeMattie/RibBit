@@ -70,6 +70,7 @@ AppContext AppModel::contextWith(PanelHost& panels)
             .workspace = workspace,
             .toggles = toggles,
             .sound = sound,
+            .listeningVolume = listeningVolume,
             .midi = midi,
             .settings = *settings,
             .panels = panels,

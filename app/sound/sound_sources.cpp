@@ -1,5 +1,6 @@
 // Every .cpp in this folder is listed here and nowhere else.
 #include "EngineSource.cpp"
+#include "ListeningVolume.cpp"
 #include "MidiKeyboardField.cpp"
 #include "MidiSettings.cpp"
 #include "OverloadLine.cpp"

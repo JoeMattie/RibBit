@@ -488,7 +488,7 @@ TEST_CASE("Undo and Redo of a change that touches no note leave Velocity as it i
         {"Tempo", setTempo(Tempo(90)), setTempo(Tempo(91))},
         {"Shuffle", setShuffle(Shuffle(60)), setShuffle(Shuffle(61))},
         {"a fader", setTrackVolume(1, Volume(50)), setTrackVolume(1, Volume(51))},
-        {"Volume, which is Master", setMasterVolume(Volume(50)), setMasterVolume(Volume(51))},
+        {"Master", setMasterVolume(Volume(50)), setMasterVolume(Volume(51))},
         {"a send", setSend(1, 0, Volume(50)), setSend(1, 0, Volume(51))},
         {"an effect", setEffect(0, Delay{.left = EchoSteps{5}}), setEffect(0, Delay{.left = EchoSteps{6}})},
         {"MUTE", setMuted(1, true), setMuted(1, false)},

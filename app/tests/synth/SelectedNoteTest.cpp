@@ -66,6 +66,28 @@ TEST_CASE("Save as and Copy take the sound of the song, and nothing that a selec
     CHECK(rig.cutoffInNote() == 400);
 }
 
+TEST_CASE("the button Save takes the sound of the song, and nothing that a selected note only shows")
+{
+    for (const auto kind : {SoundFolder::Kind::own, SoundFolder::Kind::song}) {
+        const auto rig = std::make_unique<SelectedSynth>();
+        REQUIRE(rig->instrument.saveAs("Mine", {kind}).ok());
+        rig->settle();
+        auto& save = rig->inTitle("Save sound");
+        CHECK_FALSE(save.isEnabled()); // What the note changes makes no difference.
+        Pointer{*rig->tile("resonance")}.turnWheel(1);
+        rig->settle();
+        REQUIRE(rig->valueOf("cutoff") == 400);
+        REQUIRE(save.isEnabled());
+        save.onClick();
+        rig->settle();
+        const auto& saved = kind == SoundFolder::Kind::own ? rig->own.all().front().sound.controls
+                                                           : rig->app.editor.song().savedSounds.front().controls;
+        CHECK(saved == rig->sound().controls);
+        CHECK(saved.contains("resonance"));
+        CHECK_FALSE(saved.contains("cutoff"));
+    }
+}
+
 TEST_CASE("the panel shows what a selected note changes, with its purple edge, and all else as the song has it")
 {
     SelectedSynth rig;

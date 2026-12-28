@@ -181,6 +181,7 @@ public:
     const HeardValues& heardValues() const { return heard; }
 
     /// The loudest sound since the last call. For meters: call it from one place only.
+    /// This is the song, from before Volume on the main page, so a meter of it stays up while a person listens quietly.
     Levels takeLevels();
 
     /// How many samples late everything comes out, because the limiter looks ahead. Add it to the delay
