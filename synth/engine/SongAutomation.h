@@ -4,6 +4,7 @@
 #include "synth/instruments/ControlTable.h"
 
 #include <array>
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -107,8 +108,10 @@ public:
     std::span<const Slide> allSlides() const { return slides; }
     std::int64_t startTickOf(int place) const { return startTicks[static_cast<std::size_t>(place)]; }
 
-    /// Anything with this wave at this width, or the nearest width that there is. Null when automation never leads to it.
-    const OscillatorSound* soundWithWave(Waveform waveform, float width) const;
+    /// Anything with this wave at this width, or the nearest width that there is. A drawn wave is the one of that
+    /// oscillator. Null when automation never leads to it, or when nothing is drawn there.
+    const OscillatorSound* soundWithWave(
+        std::size_t instrument, std::size_t oscillator, Waveform waveform, float width) const;
 
 private:
     struct StepsOfPattern {
@@ -119,7 +122,7 @@ private:
     void addNote(const AutomationNote& note);
     void findControls(const Song& song, const Surroundings& surroundings);
     void workOutColumns(const Song& song, std::span<const InstrumentSound> sounds, const Surroundings& surroundings);
-    void prepareWaves(std::span<const InstrumentSound> sounds);
+    void prepareWaves(const Song& song, std::span<const InstrumentSound> sounds);
 
     template <typename Action, typename EndOfStep>
     void forEachChange(const Song& song, const Column& column, int steps, Action action, EndOfStep endOfStep) const;
@@ -133,7 +136,20 @@ private:
     std::vector<std::uint32_t> slidesOfColumns; ///< One column after the other.
     std::vector<std::uint32_t> firstSlideOf;    ///< Of each column, in slidesOfColumns, and then the end of the last one.
     std::vector<std::int64_t> startTicks;       ///< Of each column.
-    std::vector<OscillatorSound> waves; ///< Sorted by wave, then by width.
+
+    struct WaveOf {
+        std::size_t oscillator; ///< Of all in the song, for a drawn wave. It is 0 for the others, which all can use.
+        Waveform waveform;
+
+        auto operator<=>(const WaveOf&) const = default;
+    };
+    struct PreparedWave {
+        WaveOf wave;
+        OscillatorSound sound;
+    };
+    static WaveOf waveOfOscillator(std::size_t instrument, std::size_t oscillator, Waveform waveform);
+
+    std::vector<PreparedWave> waves; ///< Sorted by wave, then by width.
 };
 
 } // namespace iconsequence

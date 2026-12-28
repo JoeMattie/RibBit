@@ -1,5 +1,6 @@
 #include "songfile/format/SoundReader.h"
 
+#include "songfile/format/DrawnWaveText.h"
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/FileWriter.h"
 #include "songfile/format/SoundText.h"
@@ -44,6 +45,11 @@ public:
         for (const SettingRule& rule : rules.settings)
             settings.try_emplace(rule.id, rule.whenMissing);
         takeWidthOfWave(settings, rules);
+        for (const SettingRule& rule : rules.settings)
+            if (lacksDrawnWave(settings, rules, rule)) {
+                repaired.add(rule.id);
+                settings[rule.id] = rule.whenMissing;
+            }
         return true;
     }
 
@@ -81,8 +87,19 @@ private:
             repaired.add(member.name);
             return true;
         }
+        if (id == drawnWaveSetting && knowsDrawnWaves(rules))
+            if (auto wave = drawnWaveFrom(member.value))
+                return keep(id, std::move(*wave));
         const SettingRule* rule = ruleForName(id, rules);
         return rule ? readKnown(*rule, member) : readUnknown(id, member);
+    }
+
+    /// Counts it, too.
+    bool keep(const std::string& id, ControlValue value)
+    {
+        unknownBytes += leastBytesInSong(id, value);
+        settings.emplace(id, std::move(value));
+        return unknownBytes <= mostUnknownBytes;
     }
 
     bool readKnown(const SettingRule& rule, const JsonMember& member)
@@ -112,11 +129,8 @@ private:
         auto json = member.value.compactText(mostUnknownBytes);
         if (!json)
             return false;
-        const ControlValue value = UnknownValue{std::move(*json)};
         newer.add(member.name);
-        unknownBytes += leastBytesInSong(id, value);
-        settings.emplace(id, value);
-        return unknownBytes <= mostUnknownBytes;
+        return keep(id, UnknownValue{std::move(*json)});
     }
 
     const SoundRules& rules;

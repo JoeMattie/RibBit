@@ -89,6 +89,15 @@ ControlValue randomValue(Dice& dice, const SettingRule& rule)
     return dice.between(rule.lowest, rule.highest);
 }
 
+DrawnWave randomWave(Dice& dice)
+{
+    DrawnWave wave{randomText(dice, DrawnWave::longestName), {}};
+    wave.points.resize(static_cast<std::size_t>(dice.from(DrawnWave::fewestPoints, 40)));
+    for (std::int16_t& point : wave.points)
+        point = static_cast<std::int16_t>(dice.from(-DrawnWave::highest, DrawnWave::highest));
+    return wave;
+}
+
 ControlValues randomSettings(Dice& dice, const SoundRules& rules)
 {
     static const std::vector<ControlValue> unknown{UnknownValue{"[1,2.50,null,{\"a\":[]},\"x y\"]"}, UnknownValue{"1e999"},
@@ -99,6 +108,8 @@ ControlValues randomSettings(Dice& dice, const SoundRules& rules)
             settings[rule.id] = randomValue(dice, rule);
     if (dice.oneIn(10))
         settings["zz_later"] = dice.pick(unknown);
+    if (dice.oneIn(5))
+        settings[std::string(drawnWaveSetting)] = randomWave(dice);
     return settings;
 }
 
@@ -199,7 +210,7 @@ const SoundRules& synthRules()
         .settings = {
             choice("waveform",
                    {"sine", "triangle", "stair_triangle", "saw", "stair_saw", "pulse", "bump", "organ",
-                    "chime", "voice", "tear", "metal", "crunch", "hiss", "clap"},
+                    "chime", "voice", "tear", "metal", "crunch", "hiss", "clap", "drawn"},
                    "pulse"),
             number("width", 5, 50, 50),
             whole("tune", -36, 36, 0),
@@ -245,14 +256,22 @@ const SoundRules& synthRules()
                 "off")),
         },
         .wavesWithWidth = {"sine", "triangle", "stair_triangle", "saw", "stair_saw", "pulse", "bump", "organ", "chime",
-            "voice", "tear", "metal", "crunch"},
+            "voice", "tear", "metal", "crunch", "drawn"},
         .wavesWithoutWidth = {"hiss", "clap"}};
     return rules;
 }
 
-SoundRules rulesBeforeWaveWidth()
+SoundRules rulesBeforeDrawnWaves()
 {
     SoundRules before = synthRules();
+    std::erase(before.wavesWithWidth, "drawn");
+    std::erase(std::ranges::find(before.settings, std::string("waveform"), &SettingRule::id)->choices, "drawn");
+    return before;
+}
+
+SoundRules rulesBeforeWaveWidth()
+{
+    SoundRules before = rulesBeforeDrawnWaves();
     before.wavesWithWidth = {"pulse"};
     before.wavesWithoutWidth.clear();
     return before;
@@ -310,6 +329,11 @@ std::string songWithEffects()
 std::string fileWithOscillators(std::string_view name)
 {
     return testFile("version7/" + std::string(name));
+}
+
+std::string fileWithDrawnWaves(std::string_view name)
+{
+    return testFile("version8/" + std::string(name));
 }
 
 std::string laterFile(std::string_view name)
