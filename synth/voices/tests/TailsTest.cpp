@@ -1104,6 +1104,25 @@ TEST_CASE("a glide note goes on with a run also in a gap, but a plain one only w
     CHECK(tailOfSecond(note(), 1, glidingChord).end == stepCount);
 }
 
+TEST_CASE("after a glide from a plain note into a run, the first pitch is as loud as that note was")
+{
+    Note glidingChord;
+    glidingChord.glide = true;
+    glidingChord.arp.emplace().set(1, 7);
+    const auto tailOfRun = [&](Settings settings, int step) { // At 120 beats a minute, a step takes 125 ms.
+        settings["arpeggio_speed"] = "1_per_2_steps";
+        return tailsAt({120, 0}, {{0, note()}, {step, glidingChord}}, {soundWith(settings)}).at(1);
+    };
+    const Tail half = tailOfRun({{"decay", 10.0}, {"sustain", 50.0}}, 4);
+    CHECK(half.loudnessAt(4) == doctest::Approx(0.5).epsilon(0.01));
+    CHECK(half.loudnessAt(5.9) == doctest::Approx(0.5).epsilon(0.01));
+    CHECK(half.loudnessAt(6.1) == doctest::Approx(1)); // The second pitch has an Attack of its own.
+
+    const Tail rising = tailOfRun({{"attack", 1000.0}}, 5);
+    CHECK(rising.loudnessAt(6) == doctest::Approx(6.0 / 8).epsilon(0.01));
+    CHECK(rising.loudnessAt(9) == doctest::Approx(2.0 / 8).epsilon(0.01));
+}
+
 TEST_CASE("a glide within a run starts the Length of the pitch that sounds again")
 {
     const std::vector sounds{soundWith({{"length_sync", "on"}, {"length_steps", "1.5_steps"}, {"release", 10.0},
