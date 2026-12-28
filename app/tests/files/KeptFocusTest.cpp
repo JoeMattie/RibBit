@@ -181,7 +181,10 @@ TEST_CASE("after a question that came while another program was in front, the ke
         rig.ask();
         rig.comeInFront();
         rig.hearOfFocus();
-        REQUIRE(test::partOf<QuestionBox>(rig.page)->hasKeyboardFocus(true));
+        // The app looks every tenth of a second whether it is in front. On a slow computer that takes longer.
+        for (int more = 0; more < 1000 && !rig.answer("Save").hasKeyboardFocus(false); ++more)
+            rig.waitInRealTime(5);
+        REQUIRE(rig.answer("Save").hasKeyboardFocus(false));
         rig.type(juce::KeyPress{juce::KeyPress::escapeKey});
         REQUIRE_FALSE(rig.isAsking());
         CHECK(juce::Component::getCurrentlyFocusedComponent() == &loop);

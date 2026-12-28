@@ -270,13 +270,15 @@ TEST_CASE("after a message about the song that was opened, the keyboard is where
     ReadReport report;
     report.newer = true;
     rig.addSong("Old", report);
-    rig.open("Song");
+    auto& loop = rig.button("Loop");
+    loop.grabKeyboardFocus();
+    rig.openByScreenReader("Song");
     rig.desk.open(rig.song("Old"));
     rig.settle();
     REQUIRE(rig.panel() == nullptr);
     REQUIRE(partOf<QuestionBox>(rig.page) != nullptr);
     rig.type(escape);
-    CHECK(rig.focused() == rig.opener);
+    CHECK(rig.focused() == &loop);
 }
 
 TEST_CASE("Return that is still held after an answer does not press the button that has the keyboard again")
