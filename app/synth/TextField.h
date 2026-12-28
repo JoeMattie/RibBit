@@ -9,10 +9,10 @@ public:
     {
         setTitle(title);
         setFont(look::font::body());
-        setColour(backgroundColourId, look::colour::page);
-        setColour(textColourId, look::colour::text);
-        setColour(outlineColourId, look::colour::outline);
-        setColour(focusedOutlineColourId, look::colour::focus);
+        look::setColour(*this, backgroundColourId, &look::Skin::page);
+        look::setColour(*this, textColourId, &look::Skin::text);
+        look::setColour(*this, outlineColourId, &look::Skin::outline);
+        look::setColour(*this, focusedOutlineColourId, &look::Skin::focus);
     }
 
 private:

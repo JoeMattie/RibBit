@@ -539,6 +539,28 @@ TEST_CASE("real files: a read-only song, or one in a read-only folder, keeps its
     CHECK(namesIn(songs) == Names{"Night bus.rib"});
 }
 
+#ifdef __APPLE__
+TEST_CASE("real files: a song that is locked in Finder does not move, and the reason names the file")
+{
+    const TemporaryFolder folder;
+    const fs::path song = folder.path / "Bus.rib";
+    RealApp app(folder.path / "private");
+    app.keeper->songChanged(songNamed("A"));
+    REQUIRE(app.save(song).saved);
+    REQUIRE(::chflags(song.c_str(), UF_IMMUTABLE) == 0);
+    std::optional<RenameEnd> answer;
+    fs::create_directories(folder.path / "Drafts");
+    app.keeper->moveFile(song, folder.path / "Drafts/Bus.rib", [&](const RenameEnd& end) { answer = end; });
+    CHECK(app.workUntil([&] { return answer.has_value(); }));
+    REQUIRE(::chflags(song.c_str(), 0) == 0);
+    REQUIRE(answer);
+    CHECK_FALSE(answer->renamed);
+    CHECK(answer->reason == DiskResult::locked);
+    CHECK(answer->error.message == "This file is locked.");
+    CHECK(fs::exists(song));
+}
+#endif
+
 TEST_CASE("real files: a song that another program has open gets its new name on a Mac, and keeps the old one on Windows")
 {
     const TemporaryFolder folder;

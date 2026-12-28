@@ -4,6 +4,7 @@ iconsequence_app_test(synth SOURCES
     ChoosingSoundsTest.cpp
     ControlLayoutTest.cpp
     ControlsTest.cpp
+    DrawnWaveTest.cpp
     FineTuneTest.cpp
     HoldToHearTest.cpp
     InstrumentColourTest.cpp
@@ -11,6 +12,7 @@ iconsequence_app_test(synth SOURCES
     NameUsedAgainTest.cpp
     OscillatorChoiceTest.cpp
     OwnPresetsTest.cpp
+    OwnWavesTest.cpp
     SameNameTest.cpp
     SetNotesTest.cpp
     SongSoundsTest.cpp
@@ -20,6 +22,8 @@ iconsequence_app_test(synth SOURCES
     SynthRig.cpp
     TrackLockTest.cpp
     ValueTextTest.cpp
+    WaveDrawingTest.cpp
+    WaveStrokeTest.cpp
     WidthTest.cpp
     SLOW
     DoubleClickBesideTest.cpp

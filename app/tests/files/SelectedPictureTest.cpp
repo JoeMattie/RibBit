@@ -56,7 +56,7 @@ struct PictureRig : SongWindowRig {
         const auto image = shown();
         const auto side = image.getWidth() - 2 * frameAndSpace;
         const auto layout = songs::songPictureLayout(static_cast<int>(song.order.size()), side, 1);
-        const auto expected = songs::songPicture(song, layout, songs::digitShapes());
+        const auto expected = songs::songPicture(song, layout, songs::digitShapes(), *look::palette());
         for (int y = 0; y < side; ++y)
             for (int x = 0; x < side; ++x)
                 if (image.getPixelAt(x + frameAndSpace, y + frameAndSpace).withAlpha(1.0f) != expected.getPixelAt(x, y))
