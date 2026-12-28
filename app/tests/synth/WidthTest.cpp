@@ -48,7 +48,7 @@ struct WidthRig : test::SynthRig {
         settle();
     }
 
-    void turnWheel(float notches)
+    void turnWheel(int notches)
     {
         Pointer{knob()}.turnWheel(notches);
         knob().letGo();
@@ -375,7 +375,7 @@ TEST_CASE("a typed Width moves to the next stop in the direction of an arrow key
 TEST_CASE("one notch of the wheel takes a typed Width to the next stop in its direction")
 {
     WidthRig rig;
-    const auto checkNotch = [&](const juce::String& text, double typed, float notches, double expected) {
+    const auto checkNotch = [&](const juce::String& text, double typed, int notches, double expected) {
         CAPTURE(text);
         CAPTURE(notches);
         rig.type(text);
@@ -398,11 +398,11 @@ TEST_CASE("one notch of the wheel takes a typed Width to the next stop in its di
         rig.type("37.9");
         Pointer pointer{rig.knob()};
         for (int part = 0; part < 3; ++part) {
-            pointer.turnWheel(-0.25f);
+            pointer.turnWheelBy(-0.25f * Pointer::oneNotch);
             rig.settle();
             CHECK(rig.value() == 37.9);
         }
-        pointer.turnWheel(-0.4f);
+        pointer.turnWheelBy(-0.4f * Pointer::oneNotch);
         rig.settle();
         CHECK(rig.value() == 37);
     }
@@ -411,11 +411,11 @@ TEST_CASE("one notch of the wheel takes a typed Width to the next stop in its di
         rig.type("37.9");
         Pointer pointer{rig.knob()};
         for (int part = 0; part < 3; ++part) {
-            pointer.turnWheel(0.25f);
+            pointer.turnWheelBy(0.25f * Pointer::oneNotch);
             rig.settle();
             CHECK(rig.value() == 37.9);
         }
-        pointer.turnWheel(0.4f);
+        pointer.turnWheelBy(0.4f * Pointer::oneNotch);
         rig.settle();
         CHECK(rig.value() == 38);
     }

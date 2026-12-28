@@ -1,6 +1,7 @@
 #include "SynthRig.h"
 
 #include <array>
+#include <cstdlib>
 
 namespace iconsequence::test {
 
@@ -214,16 +215,20 @@ void Pointer::doubleTap()
     release();
 }
 
-void Pointer::turnWheel(float notches)
+void Pointer::turnWheel(int notches)
 {
-    turnWheelBy(notches * (15.0f / 64.0f)); // One logical wheel action on the pinned Windows path.
+    for (int notch = 0; notch < std::abs(notches); ++notch)
+        turnWheel({0.0f, notches < 0 ? -oneNotch : oneNotch, false, false, false});
 }
 
 void Pointer::turnWheelBy(float deltaY)
 {
-    juce::MouseWheelDetails wheel{};
-    wheel.deltaY = deltaY;
-    touched.mouseWheelMove(event({}), wheel);
+    turnWheel({0.0f, deltaY, false, true, false});
+}
+
+void Pointer::turnWheel(const juce::MouseWheelDetails& wheel, int keys)
+{
+    touched.mouseWheelMove(event(keys), wheel);
 }
 
 juce::String nameOf(const juce::Component& component)

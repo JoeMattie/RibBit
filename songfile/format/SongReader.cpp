@@ -55,6 +55,19 @@ std::optional<ControlValue> valueOfChange(JsonValue source, const SettingRule* r
     return text->size() <= mostBytes ? std::optional<ControlValue>(std::string(*text)) : std::nullopt;
 }
 
+/// The file has steps with one decimal place, and the song has tenths of a step.
+ReverbGapSteps readGapSteps(FieldReader& fields, ReverbGapSteps fallback)
+{
+    constexpr std::string_view name = "gap_steps";
+    const JsonValue value = fields.any(name);
+    const auto steps = value.number();
+    const double tenths = std::clamp<double>(
+        std::round(10 * steps.value_or(fallback.value() / 10.0)), ReverbGapSteps::lowest, ReverbGapSteps::highest);
+    if (value.exists() && (!steps || *steps != tenths / 10))
+        fields.markRepaired(name);
+    return ReverbGapSteps(static_cast<int>(tenths));
+}
+
 /// Reads the parts of a song file one after the other. It keeps the song within limits while it reads, so
 /// that a small file cannot make a huge song.
 class SongReader {
@@ -78,6 +91,7 @@ private:
     void readEffects();
     Effect readEffect(const std::string& part, FieldReader& fields);
     Delay readDelay(const std::string& part, JsonValue source);
+    Reverb readReverb(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
     void fillInstruments(std::map<int, Instrument> found, bool listMissing);
@@ -304,13 +318,16 @@ void SongReader::readEffects()
 
 Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
 {
-    const JsonValue kind = fields.any("kind");
-    if (kind.text() == "delay") {
-        Delay delay = readDelay(part, fields.object("settings"));
+    const auto withSwitch = [&](auto effect) -> Effect {
         if (fields.has("on"))
-            delay.isOn = fields.flag("on", true);
-        return delay;
-    }
+            effect.isOn = fields.flag("on", true);
+        return effect;
+    };
+    const JsonValue kind = fields.any("kind");
+    if (kind.text() == "delay")
+        return withSwitch(readDelay(part, fields.object("settings")));
+    if (kind.text() == "reverb")
+        return withSwitch(readReverb(part, fields.object("settings")));
     if (const auto laterKind = kind.text()) {
         NameList unknown;
         unknown.add(*laterKind);
@@ -334,6 +351,23 @@ Delay SongReader::readDelay(const std::string& part, JsonValue source)
     delay.volume = fields.bounded("volume", delay.volume);
     notes.add(part, fields);
     return delay;
+}
+
+Reverb SongReader::readReverb(const std::string& part, JsonValue source)
+{
+    Reverb reverb;
+    if (!source.exists())
+        return reverb;
+    FieldReader fields(source, {"length_ms", "gap_sync", "gap_ms", "gap_steps", "low_cut", "high_cut", "volume"});
+    reverb.length = fields.bounded("length_ms", reverb.length);
+    reverb.gapSync = fields.flag("gap_sync", reverb.gapSync);
+    reverb.gap = fields.bounded("gap_ms", reverb.gap);
+    reverb.gapSteps = readGapSteps(fields, reverb.gapSteps);
+    reverb.lowCut = fields.bounded("low_cut", reverb.lowCut);
+    reverb.highCut = fields.bounded("high_cut", reverb.highCut);
+    reverb.volume = fields.bounded("volume", reverb.volume);
+    notes.add(part, fields);
+    return reverb;
 }
 
 void SongReader::readMaster()
