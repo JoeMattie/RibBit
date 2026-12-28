@@ -94,12 +94,4 @@ void drawPolish(juce::Graphics& g, juce::Rectangle<float> area, float corner, co
     drawLights(g, surface);
 }
 
-void drawPolishedFace(juce::Graphics& g, juce::Rectangle<float> area, float corner, juce::Colour fill,
-                      const Shine& shine)
-{
-    g.setColour(fill);
-    g.fillRoundedRectangle(area, corner);
-    drawPolish(g, area, corner, shine);
-}
-
 } // namespace iconsequence::look

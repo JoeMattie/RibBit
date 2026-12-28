@@ -98,12 +98,6 @@ private:
     juce::Rectangle<float> keptFace;
     float perUnit = 0;
 };
-
-class MetalShades final : public MetalPictures, private juce::DeletedAtShutdown {
-public:
-    ~MetalShades() override { clearSingletonInstance(); }
-    JUCE_DECLARE_SINGLETON_INLINE(MetalShades, false)
-};
 } // namespace
 
 OnPixels::OnPixels(juce::Point<float> corner, const Pixels& pixels) : places{placesInPixel(pixels.perUnit)}
@@ -135,18 +129,18 @@ RaisedKey::RaisedKey(juce::Rectangle<float> tile, float lip, const Pixels& pixel
 }
 
 void drawRaisedKey(juce::Graphics& g, const RaisedKey& key, juce::Colour body, juce::Colour face, const Pixels& pixels,
-                   Metal metal)
+                   Body kind)
 {
     // When a shape reaches over the edge of a pixel by a rounding error, a Mac can fill that whole pixel.
     const auto lessThanSeen = 0.01f / pixels.perUnit;
     g.setColour(body);
     g.fillRoundedRectangle(key.body.reduced(lessThanSeen), keyCorner);
-    if (!metal.key)
+    if (kind == Body::plain)
         Shades::getInstance()->draw(g, key, pixels);
     g.setColour(face);
     g.fillRoundedRectangle(key.face.reduced(lessThanSeen), faceCorner);
-    if (metal.key || metal.face)
-        MetalShades::getInstance()->draw(g, key, metal, pixels);
+    if (kind == Body::metal)
+        drawMetal(g, key, pixels);
 }
 
 } // namespace iconsequence::grid

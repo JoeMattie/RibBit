@@ -18,7 +18,9 @@ juce::Image polished(juce::Rectangle<float> area, juce::Colour fill, const look:
     juce::Image image{juce::Image::RGB, size.getWidth(), size.getHeight(), true};
     juce::Graphics g{image};
     g.fillAll(behind);
-    look::drawPolishedFace(g, area, corner, fill, shine);
+    g.setColour(fill);
+    g.fillRoundedRectangle(area, corner);
+    look::drawPolish(g, area, corner, shine);
     return image;
 }
 
@@ -32,7 +34,7 @@ std::vector<float> brightnessDown(const juce::Image& image, juce::Rectangle<int>
 }
 } // namespace
 
-TEST_CASE("a polished face of any size and colour is light at both edges and dark across the middle")
+TEST_CASE("a polished area of any size and colour is light at both edges and dark across the middle")
 {
     for (const auto& area : {juce::Rectangle{4.0f, 4.0f, 33.0f, 13.0f}, juce::Rectangle{4.0f, 4.0f, 64.0f, 48.0f},
                              juce::Rectangle{4.0f, 4.0f, 170.0f, 128.0f}})

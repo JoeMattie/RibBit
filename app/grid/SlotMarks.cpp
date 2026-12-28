@@ -49,7 +49,7 @@ void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& 
     const RaisedKey key{slotBounds.reduced(noteMargin), lipFor(note.velocity), pixels};
     const auto instrument = static_cast<size_t>(note.instrument.value() - 1);
     drawRaisedKey(g, key, instruments.colours[instrument], look::noteFill(note.pitch), pixels,
-                  {.key = instruments.hasArp[instrument], .face = note.arp.has_value()});
+                  instruments.hasArp[instrument] ? Body::metal : Body::plain);
     g.setColour(look::colour::textOnNote);
     drawName(g, key.face, note.pitch, note.glide);
 }

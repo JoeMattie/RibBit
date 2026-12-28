@@ -19,15 +19,12 @@ struct Slope {
 Slope downMetal(juce::Rectangle<float> area, float degrees);
 
 // The lights that lie across metal, all a little slanted. At 1 there is the brightest light, and at -1 the darkest
-// reflection. The key of a note and its face have them in common.
+// reflection.
 Slope acrossMetal(juce::Rectangle<float> area);
 float lightAt(float across);
 
 // Polishes what is in this area already, with light and shadow over its colours. It draws with a few gradients and
 // keeps nothing, so whoever draws many of them had better keep the picture.
 void drawPolish(juce::Graphics&, juce::Rectangle<float> area, float corner, const Shine& = {});
-
-// The same on a face of one colour.
-void drawPolishedFace(juce::Graphics&, juce::Rectangle<float> area, float corner, juce::Colour, const Shine& = {});
 
 } // namespace iconsequence::look

@@ -386,7 +386,7 @@ TEST_CASE("how long a full pattern takes to draw")
 {
     constexpr int rounds = 20;
     for (const auto& [name, slots, isMetal] : {std::tuple{std::string{"A full pattern: "}, test::fullPattern(), false},
-                                               {"All of it metal: ", test::withChords(test::fullPattern()), true},
+                                               {"All of it metal: ", test::fullPattern(), true},
                                                {"Many stops: ", test::patternWithManyStops(), false},
                                                {"Many tails: ", test::patternWithManyTails(), false}}) {
         auto picture = test::withTails({.slots = slots, .cursor = {3, 9}, .selection = SlotRect::single({3, 9})});
@@ -414,10 +414,7 @@ TEST_CASE("drawing keeps up with playback")
     const auto milliseconds = [] { return juce::Time::getMillisecondCounterHiRes(); };
 
     const auto plain = busyPicture();
-    const auto metal = with(plain, [](auto& p) {
-        p.slots = test::withChords(p.slots);
-        p.hasArp.set();
-    });
+    const auto metal = with(plain, [](auto& p) { p.hasArp.set(); });
     for (const auto& [name, first, style] : {std::tuple{"plain", plain, PlayheadStyle::box},
                                              {"plain", plain, PlayheadStyle::dash},
                                              {"metal", metal, PlayheadStyle::box}}) {
