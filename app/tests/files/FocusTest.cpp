@@ -287,7 +287,7 @@ TEST_CASE("Return that is still held after an answer does not press the button t
     rig.button("New").grabKeyboardFocus();
     rig.type(returnKey);
     REQUIRE(rig.asked().isNotEmpty());
-    PageRig::button(*partOf<QuestionBox>(rig.page), "Cancel").grabKeyboardFocus();
+    test::PageRig::button(*partOf<QuestionBox>(rig.page), "Cancel").grabKeyboardFocus();
     rig.wait(1100); // Or the next Return would count as a second press of the first one.
     for (int times = 0; times < 3; ++times) {
         rig.window.getPeer()->handleKeyPress(returnKey);
