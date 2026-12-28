@@ -22,29 +22,30 @@ public:
     virtual ~LargeView() = default;
 
     virtual juce::Component& picture() = 0;
-    // What a hand can move in the picture and automation notes can hold. The frame connects it like a slider of the
-    // rack.
-    virtual std::vector<BoxOfSetting> settingsInPicture() { return {}; }
+    virtual juce::Component* settings() { return nullptr; } // Of its own, or null when the rack stays.
+    virtual juce::String hint() const { return {}; }        // What a hand can do in the picture, for beside them.
 
-    // Settings of its own, or null when the rack stays.
-    virtual juce::Component* settings() { return nullptr; }
-    virtual std::vector<SliderBox*> boxes() const { return {}; } // Of the settings. Each one tells of itself.
-    virtual juce::String hint() const { return {}; }             // What a hand can do in the picture, for beside them.
+    // Every slider in both. The frame connects each like one of the rack, so automation notes can hold it too.
+    virtual std::vector<BoxOfSetting> boxes() { return {}; }
+    virtual void showWhatIsInNote() {} // The boxes know by now which of them the note on the controls changes.
 
     virtual void open(int place) = 0; // Of the rack. Each place has a view of its own, and only one is open at a time.
     virtual void close() = 0;
-    // Whether it calls onChange or onPress. Then show() gets the effect without what automation has made of it.
-    virtual bool changesWholeEffect() const { return false; }
     virtual void show(const Effect&) = 0; // Always of the kind that the view belongs to.
     virtual void forgetInput() = 0;       // Forgets a drag. For another song, or when the view closes.
     virtual void moveWithSound() = 0;     // Called for each picture while it is open.
 
-    // Something was moved, or a button pressed, and this is the effect with it. Not for settingsInPicture().
-    std::function<void(juce::Component&, const Effect&)> onChange;
-    std::function<void(const Effect&)> onPress;
+    std::function<void(const EffectButton&)> onPress;
+    std::function<void()> beforePress; // For a last call of show().
 
-    std::function<void()> onGrab, onLetGo; // Of something in the picture. All between them is one step to undo.
-    std::function<void()> beforePress;     // For a last call of show().
+    // For a point in the picture, which has no slider of its own and sets several things at once. They are called as in
+    // EffectSetting::id. Automation leaves them alone while a hand holds the point.
+    using Settings = std::vector<std::string_view>;
+    std::function<void(const Settings&)> onGrab;
+    std::function<void(const Settings&, const Effect&)> onMove; // Of what is in this effect, only what is new counts.
+    std::function<void()> onTakeBack;                           // Escape. All is as it was at onGrab again.
+    std::function<void()> onLetGo;                              // All since onGrab is one step to undo.
+    std::function<void(const Settings&)> onTakeOutOfNote;       // A right click.
 };
 
 } // namespace iconsequence::mixer

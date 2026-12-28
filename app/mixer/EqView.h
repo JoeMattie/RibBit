@@ -15,11 +15,11 @@ public:
 
     juce::Component& picture() override { return curve; }
     juce::Component* settings() override { return &bands; }
-    std::vector<SliderBox*> boxes() const override { return bands.boxes(); }
+    std::vector<BoxOfSetting> boxes() override { return bands.boxes(); }
+    void showWhatIsInNote() override;
 
     void open(int place) override;
     void close() override;
-    bool changesWholeEffect() const override { return true; }
     void show(const Effect&) override;
     void forgetInput() override;
     void moveWithSound() override;

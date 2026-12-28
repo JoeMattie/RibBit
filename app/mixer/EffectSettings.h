@@ -23,9 +23,8 @@ struct EffectSetting {
     bool (*counts)(const Effect&) = [](const Effect&) { return true; }; // False while it changes nothing.
 
     // For a setting that can also stand between two amounts of the slider: what the box shows then instead of the
-    // nearest amount. In a large view, it also needs to say how to copy it as it is.
+    // nearest amount.
     juce::String (*exactText)(const Effect&) = nullptr;
-    void (*copy)(Effect& to, const Effect& from) = nullptr;
 };
 
 // A button of an effect. It switches something on and off, or it is one of several of which only one is lit.
@@ -84,5 +83,8 @@ const EffectSetting* sliderFor(const EffectControl&);
 // What automation notes change with this setting of the effect. Null when it has no such setting.
 const EffectControl* controlOf(const Effect&, std::string_view id);
 bool isLit(const EffectButton&, const Effect&);
+
+// What automation notes change about this effect and only its large view shows. In the rack, Edit stands for all of it.
+std::vector<const EffectControl*> controlsBehindEdit(const Effect&);
 
 } // namespace iconsequence::mixer
