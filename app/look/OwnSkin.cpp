@@ -188,6 +188,12 @@ Skin skinOf(const OwnSkin& own)
     for (const auto& [value, colour] : pickedColours)
         skin.*colour = (own.*value).value_or(usual.*colour);
     followPicked(skin, usual);
+    const auto& yellow = Skin{};
+    const auto& daylight = readyMadeSkin("Daylight")->skin;
+    const auto amberIsClearer =
+        contrastOf(daylight.soloOn, skin.control) > contrastOf(yellow.soloOn, skin.control);
+    skin.soloOn = amberIsClearer ? daylight.soloOn : yellow.soloOn;
+    skin.textOnSolo = amberIsClearer ? daylight.textOnSolo : yellow.textOnSolo;
     changeRule(skin.notesAndInstruments, own);
     return skin;
 }

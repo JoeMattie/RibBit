@@ -30,6 +30,8 @@ public:
     Status makeFolder(const std::string& name) override;
     Status save(OwnPreset) override;
     Status replace(OwnPresetNumber, OwnPreset) override;
+    void saveOver(OwnPresetNumber, OwnPreset, std::function<void(const SavedOver&)> then) override;
+    void whenSaved(OwnPresetNumber, std::function<void(const OwnPresetId&)> then) override;
     Status rename(const OwnPresetId&, const std::string& newName) override;
     Status remove(const OwnPresetId&) override;
     Status mayTake(const OwnPresetId&, OwnPresetNumber) override;
@@ -51,6 +53,7 @@ private:
     struct Opened;
     struct Found;
     struct Saved;
+    struct SavedIfKnown;
     struct LookedAgain;
     struct NewOnDisk;
     struct KnownSound;
@@ -59,6 +62,8 @@ private:
     template <typename Work, typename Then>
     void changeFiles(OwnPresetNumber, Work, Then);
     void write(const OwnPreset&);
+    void showWritten(const OwnPreset&, const Saved&);
+    void takeBack(const OwnPreset& before);
     void rememberEnd(OwnPresetNumber, const SaveEnd&);
     bool isNotSaved(OwnPresetNumber) const;
     OwnPresetNumber numberForLateRename(const OwnPreset& renamed);

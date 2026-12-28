@@ -116,7 +116,7 @@ TEST_CASE("the wheel over the waves scrolls their list, and the sound stays as i
     rig.choose(Waveform::triangle);
     const auto before = rig.sound();
     const auto steps = test::undoStepsIn(rig.app.editor);
-    const auto turnOver = [&](const juce::String& wave, float notches) {
+    const auto turnOver = [&](const juce::String& wave, int notches) {
         Pointer{test::buttonNamed(*rig.page, "Wave " + wave)}.turnWheel(notches);
         rig.settle();
     };

@@ -560,11 +560,12 @@ namespace {
 struct NumberField {
     const char* panel;
     const char* title;
+    bool isInSong = true; // Volume is not, so Undo leaves it alone.
 };
 constexpr std::array numberFields{NumberField{"", "Tempo number"}, NumberField{"", "Shuffle % number"},
                                   NumberField{"", "Velocity number"}, NumberField{"Mixer", "Track 1 volume number"},
-                                  NumberField{"Mixer", "Master volume number"}, NumberField{"", "Volume number"},
-                                  NumberField{"Mixer", "Volume number"}};
+                                  NumberField{"Mixer", "Master volume number"}, NumberField{"", "Volume number", false},
+                                  NumberField{"Mixer", "Volume number", false}};
 
 /// A page on which somebody has clicked a number and typed 78. The 8 is selected.
 struct TypingMidiPage : MidiPage {
@@ -627,9 +628,9 @@ TEST_CASE("MIDI keys play and write while a number is typed, and the field stays
                 CHECK(rig.pitchAt(3, 1) == Pitch(60));
                 rig.app.workspace.undo();
                 rig.settle();
-                CHECK_FALSE(rig.number().getText().startsWith("78"));
-                CHECK(rig.isWritten());
-                CHECK(rig.undoAll() == 1);
+                CHECK(rig.number().getText().startsWith("78") != field.isInSong);
+                CHECK(rig.isWritten() == field.isInSong);
+                CHECK(rig.undoAll() == (field.isInSong ? 1 : 0));
                 CHECK_FALSE(rig.isWritten());
             }
         }

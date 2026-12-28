@@ -17,7 +17,7 @@ namespace {
 struct Value {
     const char* name;
     int lowest, highest;
-    std::function<int(const Rig&)> inSong;
+    std::function<int(const Rig&)> amount;
     bool isInMixer = false;
 };
 
@@ -38,6 +38,10 @@ int masterOf(const Rig& rig)
 {
     return rig.app.editor.song().masterVolume.value();
 }
+int volumeOf(const Rig& rig)
+{
+    return rig.app.listeningVolume.now().value();
+}
 int thirdTrackOf(const Rig& rig)
 {
     return rig.app.editor.song().tracks[2].volume.value();
@@ -46,14 +50,19 @@ int thirdTrackOf(const Rig& rig)
 const Value velocity{"Velocity", 1, 127, velocityOf}, tempo{"Tempo", 40, 280, tempoOf},
     shuffle{"Shuffle %", 0, 100, shuffleOf};
 const std::vector<Value> besideSliders{velocity, tempo, shuffle};
-const std::vector<Value> allValues{velocity,
-                                   tempo,
-                                   shuffle,
-                                   {"Volume", 0, 100, masterOf},
-                                   {"Master volume", 0, 100, masterOf, true},
-                                   {"Track 3 volume", 0, 100, thirdTrackOf, true}};
+const std::vector<Value> valuesOfSong{velocity,
+                                      tempo,
+                                      shuffle,
+                                      {"Master volume", 0, 100, masterOf, true},
+                                      {"Track 3 volume", 0, 100, thirdTrackOf, true}};
+const std::vector<Value> allValues = [] { // Volume is only for listening, so Undo does not know it.
+    auto values = valuesOfSong;
+    values.push_back({"Volume", 0, 100, volumeOf});
+    return values;
+}();
 
-constexpr float oneNotch = 60.0f / 256.0f; // As JUCE reports it on Windows, and for 120 points of a trackpad.
+constexpr float oneNotch = 60.0f / 256.0f; // As JUCE reports it on Windows.
+constexpr float onePoint = 0.5f / 256.0f;  // Of a trackpad.
 constexpr int atFirst = 50, longerThanPause = 750;
 
 struct WheelPage : PageWithButtons {
@@ -96,7 +105,7 @@ struct WheelPage : PageWithButtons {
 
     void checkThatItIs(int amount)
     {
-        CHECK(value.inSong(*this) == amount);
+        CHECK(value.amount(*this) == amount);
         CHECK(juce::roundToInt(slider().getValue()) == amount);
         CHECK(number().getText().getIntValue() == amount);
     }
@@ -130,21 +139,51 @@ TEST_CASE("one notch of the wheel over a number or over its slider changes the n
     }
 }
 
-TEST_CASE("small movements of a trackpad add up to whole notches, and what runs on after them does not count")
+TEST_CASE("with Shift, one notch does the same, and a wheel that goes to the right turns every value up")
+{
+    struct Way {
+        const char* name;
+        int keys;
+        float x, y; // As JUCE reports one notch. To the right is negative.
+    };
+    const std::vector<Way> ways{{"Shift on Windows", juce::ModifierKeys::shiftModifier, 0.0f, oneNotch},
+                                {"Shift on a Mac", juce::ModifierKeys::shiftModifier, oneNotch, 0.0f},
+                                {"to the right", juce::ModifierKeys::noModifiers, -oneNotch, 0.0f}};
+    for (const auto& value : allValues) {
+        WheelPage rig{value};
+        for (const auto& way : ways) {
+            CAPTURE(value.name);
+            CAPTURE(way.name);
+            rig.window.changeKeys(way.keys);
+            for (auto* over : rig.places()) {
+                rig.turn(*over, {way.x, way.y, false, false, false});
+                rig.checkThatItIs(atFirst + 1);
+                rig.turn(*over, {-way.x, -way.y, false, false, false});
+                rig.checkThatItIs(atFirst);
+                rig.turn(*over, {way.x, way.y, true, false, false}); // Where the pages scroll the other way round.
+                rig.checkThatItIs(atFirst - 1);
+                rig.turn(*over, {-way.x, -way.y, true, false, false});
+                rig.checkThatItIs(atFirst);
+            }
+        }
+    }
+}
+
+TEST_CASE("48 points of a trackpad change a value by 1, and what runs on after them does not count")
 {
     for (const auto& value : allValues) {
         CAPTURE(value.name);
         WheelPage rig{value};
         for (auto* over : rig.places()) {
-            for (int part = 1; part <= 3; ++part) {
-                rig.turn(*over, {0.0f, -oneNotch / 4, false, true, false});
+            for (const float points : {1.0f, 16.0f, 30.0f}) {
+                rig.turn(*over, {0.0f, -points * onePoint, false, true, false});
                 rig.checkThatItIs(atFirst);
             }
-            rig.turn(*over, {0.0f, -oneNotch / 4, false, true, false});
+            rig.turn(*over, {0.0f, -onePoint, false, true, false});
             rig.checkThatItIs(atFirst - 1);
-            rig.turn(*over, {0.0f, -3 * oneNotch, false, true, true});
+            rig.turn(*over, {0.0f, -100 * onePoint, false, true, true});
             rig.checkThatItIs(atFirst - 1);
-            rig.turn(*over, {0.0f, oneNotch, false, true, false});
+            rig.turn(*over, {0.0f, 48 * onePoint, false, true, false});
             rig.checkThatItIs(atFirst);
         }
     }
@@ -152,7 +191,7 @@ TEST_CASE("small movements of a trackpad add up to whole notches, and what runs 
 
 TEST_CASE("one run of the wheel is one step to undo, and a pause ends it")
 {
-    for (const auto& value : allValues) {
+    for (const auto& value : valuesOfSong) {
         CAPTURE(value.name);
         WheelPage rig{value};
         rig.turnByOne(rig.slider(), 1);
@@ -212,7 +251,7 @@ TEST_CASE("what a hand does right after the wheel is a step of its own")
             WheelPage rig{value};
             rig.turnByOne(rig.slider(), 1);
             way.change(rig);
-            CHECK(value.inSong(rig) > atFirst + 1);
+            CHECK(value.amount(rig) > atFirst + 1);
             rig.undo();
             rig.checkThatItIs(atFirst + 1);
             rig.undo();
@@ -227,7 +266,7 @@ TEST_CASE("Escape during a drag right after the wheel takes back only the drag")
         WheelPage rig{value};
         rig.turnByOne(rig.slider(), 1);
         drag(rig, nothing, [&rig, &value] {
-            CHECK(value.inSong(rig) > atFirst + 1);
+            CHECK(value.amount(rig) > atFirst + 1);
             rig.type(juce::KeyPress::escapeKey);
         });
         rig.checkThatItIs(atFirst + 1);
@@ -242,14 +281,14 @@ TEST_CASE("the wheel over Velocity makes a step for each note")
     rig.turnByOne(rig.slider(), 1);
     rig.workspace.tapSlot(other);
     rig.turnByOne(rig.slider(), 1);
-    CHECK(velocity.inSong(rig) == atFirst + 1);
+    CHECK(velocity.amount(rig) == atFirst + 1);
     CHECK(rig.noteAt(other.track, other.step)->velocity == Velocity{81});
 
     rig.undo();
-    CHECK(velocity.inSong(rig) == atFirst + 1);
+    CHECK(velocity.amount(rig) == atFirst + 1);
     CHECK(rig.noteAt(other.track, other.step)->velocity == Velocity{80});
     rig.undo();
-    CHECK(velocity.inSong(rig) == atFirst);
+    CHECK(velocity.amount(rig) == atFirst);
 }
 
 TEST_CASE("the wheel leaves a number alone while somebody types there")
@@ -267,7 +306,7 @@ TEST_CASE("the wheel leaves a number alone while somebody types there")
                 rig.turnByOne(*over, upOrDown);
                 REQUIRE(number.isBeingEdited());
                 CHECK(number.getCurrentTextEditor()->getText() == "7");
-                CHECK(value.inSong(rig) == atFirst);
+                CHECK(value.amount(rig) == atFirst);
             }
         typeSeven();
         rig.type(juce::KeyPress::returnKey);

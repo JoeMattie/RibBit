@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../controls/Workspace.h"
 #include "../look/Skins.h"
 #include "../shell/PanelHost.h"
 
@@ -12,7 +13,10 @@ class SkinTile;
 //
 // The whole app gets every change at once, and the settings hold it, so closing the panel or the app loses nothing.
 // Save puts the skin into its file. Before that replaces an older state, it has to be pressed again.
-class SkinPage final : public juce::Component, public PanelTitleRow, private juce::ChangeListener {
+class SkinPage final : public juce::Component,
+                       public PanelTitleRow,
+                       private juce::ChangeListener,
+                       private Workspace::Listener {
 public:
     explicit SkinPage(AppContext&);
     ~SkinPage() override;
@@ -46,7 +50,9 @@ private:
     void takeChosen();
     void remove();
     void openAllSkins();
-    void changeListenerCallback(juce::ChangeBroadcaster*) override { takeChosen(); }
+    void showNotes();
+    void changeListenerCallback(juce::ChangeBroadcaster*) override;
+    void modeChanged() override { showNotes(); }
 
     AppContext& context;
     look::OwnSkin skin;
@@ -58,6 +64,7 @@ private:
     juce::OwnedArray<ColourField> colourFields;
     std::vector<Tile> tiles;
     std::unique_ptr<AllNotes> allNotes;
+    juce::String headingOfNotes;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SkinPage)
 };
