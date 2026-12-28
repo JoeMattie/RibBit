@@ -171,6 +171,22 @@ TEST_CASE("the chosen skin and its card keep their name when others with the sam
     CHECK(look::colour::panel == juce::Colours::teal);
 }
 
+TEST_CASE("when a skin goes, the others keep their numbers until the app closes, and the chosen one keeps it longer")
+{
+    SkinsWithOneName rig;
+    rig.chooseSecondAndChangeIt();
+    REQUIRE(rig.file("Candy 2").deleteFile());
+    rig.openPage();
+    rig.goBack();
+    CHECK(rig.ownCards() == juce::StringArray{"Candy 3", "Candy 4"});
+    CHECK(rig.card("Candy 3").getToggleState());
+
+    SkinsWithOneName again{rig.folders, rig.app.settings};
+    again.openSection();
+    CHECK(again.ownCards() == juce::StringArray{"Candy 3", "Candy 2"});
+    CHECK(again.card("Candy 3").getToggleState());
+}
+
 TEST_CASE("a skin whose file is gone or changed gets a new one, and somebody else's stays as it is")
 {
     for (const bool isGone : {true, false})
@@ -284,6 +300,29 @@ TEST_CASE("a dropped skin with the name of an unsaved own skin leaves the other 
         CHECK(rig.inFile("Candy 2").saturation == 30);
         CHECK(rig.chosen().name.equalsIgnoreCase("Candy 3"));
         CHECK(look::colour::panel == juce::Colours::darkred);
+    }
+}
+
+TEST_CASE("after a new start, a dropped skin brings the question only when the one before has changes")
+{
+    for (const auto isChanged : {false, true}) {
+        CAPTURE(isChanged);
+        SkinsWithOneName first;
+        first.chooseNight();
+        if (isChanged)
+            first.change();
+        SkinsWithOneName rig{first.folders, first.app.settings}; // Nobody has opened the settings in it.
+        const auto before = rig.textOf("Night");
+        rig.drop(skinCalled("Tram", juce::Colours::darkred));
+        if (isChanged) {
+            CHECK(rig.asked() == quoted("Save changes to", "Night", "?"));
+            rig.answer("Don't save");
+            rig.settle();
+        }
+        CHECK(rig.asked().isEmpty());
+        CHECK(rig.chosen() == skinCalled("Tram", juce::Colours::darkred));
+        CHECK(rig.textOf("Night") == before);
+        CHECK(rig.files() == juce::StringArray{"Night.skin", "Tram.skin"});
     }
 }
 

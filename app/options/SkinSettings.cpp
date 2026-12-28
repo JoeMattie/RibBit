@@ -306,10 +306,16 @@ void SkinSettings::leaveSkin(std::function<void()> then)
 void SkinSettings::makeOwn()
 {
     const auto chosen = look::chosenSkin(context.settings).name;
+    const auto isTaken = [this](const juce::String& name) { return context.ownSkins.isTaken(name); };
     look::OwnSkinWithFile copy{.skin{.madeFrom = chosen}};
-    if (const auto own = look::chosenOwnSkin(context.settings))
+    if (const auto own = look::chosenOwnSkin(context.settings)) {
         copy.skin = own->skin;
-    copy.skin.name = nextFreeName(chosen, [this](const juce::String& name) { return context.ownSkins.isTaken(name); });
+        if (context.ownSkins.wouldLose(own->skin)) { // The answer was that the changes are not wanted.
+            const auto* kept = context.ownSkins.find(own->file);
+            copy.skin = kept != nullptr ? kept->skin : look::OwnSkin{.madeFrom = own->skin.madeFrom};
+        }
+    }
+    copy.skin.name = isTaken(chosen) ? nextFreeName(chosen, isTaken) : chosen;
     look::choose(copy, context.settings, *getTopLevelComponent());
     openPage();
 }

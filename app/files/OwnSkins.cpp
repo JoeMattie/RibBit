@@ -411,15 +411,17 @@ void OwnSkins::bring(const juce::File& from, std::function<void(const std::files
     if (folders.empty())
         return;
     const auto brought = std::make_shared<Kept>();
+    const auto now = std::make_shared<Found>();
     const auto work = [&usedDisk = disk, all = folders, names = namesSoFar(), chosen = look::chosenOwnSkin(settings),
-                       from, brought](FileSaver& files) -> SaveEnd {
+                       from, brought, now](FileSaver& files) -> SaveEnd {
         const auto text = readWholeFile(usedDisk, pathTo(from), look::skinFile);
         if (!text)
             return noFile(from, {SaveTrouble::other, text.error()});
         const auto opened = look::skinFromText(text.value());
         if (!opened)
             return noFile(from, {SaveTrouble::other, opened.error()});
-        const auto here = read(usedDisk, all, names).skins;
+        *now = read(usedDisk, all, names);
+        const auto& here = now->skins;
         const auto same = std::ranges::find(here, checksumOf(text.value()), &Kept::content);
         if (same != here.end()) {
             *brought = *same;
@@ -438,13 +440,14 @@ void OwnSkins::bring(const juce::File& from, std::function<void(const std::files
         brought->file = freeFileFor(usedDisk, all.back(), brought->skin.name);
         return saveBytes(files, std::as_bytes(std::span{text.value()}), fileOf(brought->file), {});
     };
-    saver.save({}, work, [this, name = from.getFileName(), brought, then = std::move(then)](const SaveEnd& end) {
+    saver.save({}, work, [this, name = from.getFileName(), brought, now, then = std::move(then)](const SaveEnd& end) {
         if (!end.saved) {
             if (end.finished) // Or else the saver asks about it.
                 ask(questions::skinNotOpened(name, end.error), {});
             return;
         }
-        wasSaved(*brought); // With the name that it has here, which can be another one than in its file.
+        found = std::move(*now); // Nobody may have looked before, and `then` asks whether the old skin is saved.
+        wasSaved(*brought);      // With the name that it has here, which can be another one than in its file.
         then(brought->file);
     });
 }

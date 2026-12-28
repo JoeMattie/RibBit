@@ -70,7 +70,7 @@ public:
     void remove(const look::OwnSkinWithFile&, std::function<void()> then); // The person has to agree before.
 
     // Copies a skin file from anywhere into the folder as it is, unless it is there already, and calls `then` with the
-    // one in the folder. The person hears when it cannot be opened or copied.
+    // one in the folder. By then, the list is as the folder is. The person hears when it cannot be opened or copied.
     void bring(const juce::File&, std::function<void(const std::filesystem::path&)> then);
 
     // Whether it still reads or saves.
