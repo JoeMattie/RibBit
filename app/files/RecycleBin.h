@@ -13,8 +13,9 @@ namespace iconsequence {
 // app_files_windows.cpp.
 bool moveToRecycleBin(const std::filesystem::path&);
 
-// On Windows, a virus scanner or OneDrive may hold a file for a moment, and the Recycle Bin does not wait for them. This
-// waits for up to two seconds, and does nothing on a Mac. The file can be another one afterwards, so look at it again.
+// On Windows, a virus scanner or OneDrive may hold a file for a moment, and the Recycle Bin does not wait for them.
+// This waits for up to two seconds, and does nothing on a Mac. The file can be another one afterwards, so look at it
+// again.
 void waitUntilFree(const std::filesystem::path&);
 
 } // namespace iconsequence

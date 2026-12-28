@@ -73,7 +73,7 @@ public:
     void rename(const juce::String& title);
     // The same, and then the other versions of the song get their new names. Nothing begins if one of all these names
     // is taken, or if the folder has versions of the new title. The others are not written.
-    void renameAll(const juce::String& title, const std::vector<FileStep>& others);
+    void renameAll(const juce::String& newTitle, const std::vector<FileStep>& others);
     // Whether Save has to ask for another place, because the file that the song came from stays as it is.
     bool needsOtherFile() const;
     bool canRename() const; // Not without a file of its own, or with one that Save may not simply replace.
