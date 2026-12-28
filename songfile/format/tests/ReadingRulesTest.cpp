@@ -574,7 +574,7 @@ TEST_CASE("the person hears which sounds of a song sound a little different now,
     CHECK(song.value().song.instruments[0].name == "Brought up to date");
     CHECK(report.differentSounds.kept() == std::vector<std::string>{"Instrument 1: Bass", "Saved sound \"Pad\""});
     CHECK_FALSE(report.keepOriginal());
-    CHECK(openingMessage(report, songFile) == "The arpeggiator now does what Roll did, and it moves the whole sound. "
+    CHECK(openingMessage(report, songFile) == "The arpeggiator has changed, and it does what Roll did. "
                                               "So some sounds may be a little different.");
     CHECK(opened(plain).report.differentSounds.empty());
 }

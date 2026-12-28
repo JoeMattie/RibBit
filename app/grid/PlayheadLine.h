@@ -23,6 +23,8 @@ private:
 // step are heard, and takes as long as the step to cross it. While nothing plays, it waits at the start of the step
 // where the playhead is.
 //
+// When the song that plays is not the one in view, it crosses the steps of the one in view as that song plays them.
+//
 // It lies on top of the grid and draws nothing else. So when it moves, only two narrow strips are drawn again.
 class PlayheadLine final : public juce::Component, private Workspace::Listener, private Toggles::Listener {
 public:
@@ -43,8 +45,10 @@ public:
 
 private:
     std::optional<float> placeNow() const;
+    double stepsNow() const;
     void refresh();
 
+    void otherSongInView() override { motion.changeSongs(); }
     void shownPlaceChanged() override { refresh(); }
     void playheadMoved() override { refresh(); }
     void modeChanged() override { refresh(); }

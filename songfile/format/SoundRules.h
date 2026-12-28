@@ -25,14 +25,20 @@ struct SettingRule {
     bool canBeOff = false;            ///< settingIsOff is allowed in place of a number.
     bool ofWholeSound = false;        ///< The other oscillators do not have it, such as the glide time.
     /// It came after releases that say that a sound is newer when they do not know a setting. So a file has it only when
-    /// it is not at its startingValue, which must be the same as whenMissing.
+    /// it is not what a file without it means, which is whenMissing.
     bool leftOutUnlessChanged = false;
-    /// The switch, the pitches and the speed of the arpeggiator belong together. As soon as one of them is not at its
-    /// startingValue, a file has them all, and a newer version number. For these, leftOutUnlessChanged is true as well.
+    /// The switch, the pitches and the speed of the arpeggiator belong together. As soon as one of them is not what a
+    /// file without them means, a file has them all, and a newer version number. For these, leftOutUnlessChanged is true
+    /// as well. Here, whenMissing counts only where the arpeggiator can be heard. See ArpeggiatorUse.h.
     bool ofArpeggiator = false;
     std::vector<std::string> choices; ///< The ids, such as "square". Empty for a number.
+    /// Those of the choices that came after releases that know the control. A file with one of them has a newer version
+    /// number, FileKind::laterSpeedVersion.
+    std::vector<std::string> laterChoices{};
     ControlValue startingValue;       ///< For a new instrument, and for a setting that is not in Instrument::controls.
-    ControlValue whenMissing;         ///< For a file that lacks it: how a song sounded before the control existed.
+    /// For a file that lacks it: how a song sounded before the control existed. It never changes, also when a new
+    /// instrument starts with something else.
+    ControlValue whenMissing;
 };
 
 /// All controls of the synth that this app has.
@@ -59,8 +65,14 @@ struct SoundRules {
 /// The rules for each of the other oscillators: those of a sound without the settings of the whole sound, and the switch.
 SoundRules rulesOfOscillator(const SoundRules& rules);
 
-/// Whether any setting of the arpeggiator is not at its startingValue.
-bool usesArpeggiator(const ControlValues& settings, const SoundRules& rules);
+/// Whether a value is one of the rule's laterChoices.
+bool isLaterChoice(const SettingRule& rule, const ControlValue& value);
+
+/// What a file without the setting means. `arpIsPlayed` is what ArpeggiatorUse says about the instrument.
+const ControlValue& valueWhenLeftOut(const SettingRule& rule, bool arpIsPlayed);
+
+/// Whether a file has the settings of the arpeggiator, because one of them is not what it would mean without them.
+bool needsArpeggiatorInFile(const ControlValues& settings, const SoundRules& rules, bool arpIsPlayed);
 
 /// Says what is wrong with the rules themselves, such as a default outside its range.
 std::optional<std::string> findProblem(const SoundRules& rules);

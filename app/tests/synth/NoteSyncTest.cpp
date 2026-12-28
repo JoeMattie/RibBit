@@ -1,5 +1,5 @@
-// Length and the speed of the LFO are two controls each: one for a time, and one for steps. Sync says which of them counts
-// and is on the panel. An armed note keeps none that its own Sync has put out of use.
+// Length and the speed of the LFO are two controls each: one for a time, and one for steps. Sync says which of them
+// counts and is on the panel. A note keeps none that its own Sync has put out of use.
 
 #include "../HiddenWindow.h"
 #include "SynthRig.h"
@@ -150,24 +150,57 @@ TEST_CASE("a drag over Sync that comes back, or that Escape ends, leaves the not
         }
 }
 
-TEST_CASE("a value from before that does not count stays until somebody switches Sync again")
+TEST_CASE("a value from before that does not count stays until somebody chooses Sync again, armed or not")
 {
     for (const auto& kind : bothKinds)
-        for (const double chosen : {on, off}) {
+        for (const bool isArmed : {true, false})
+            for (const double chosen : {on, off}) {
+                CAPTURE(nameOf(kind.sync));
+                CAPTURE(isArmed);
+                CAPTURE(chosen);
+                SyncRig rig;
+                rig.putLeftover(kind);
+                rig.app.workspace.setArmed(false);
+                rig.settle();
+                rig.app.workspace.setArmed(isArmed);
+                rig.set(Control::cutoff, 400);
+                auto expected = rig.inArmedNote();
+                REQUIRE(expected.size() == (isArmed ? 4 : 3)); // A note that is only selected takes no new control.
+
+                const int steps = undoStepsIn(rig.app.editor);
+                rig.set(kind.sync, chosen);
+                expected.erase(nameOf(chosen == on ? kind.asTime : kind.inSteps));
+                expected.insert_or_assign(nameOf(kind.sync), asStored(kind.sync, chosen));
+                CHECK(rig.inArmedNote() == expected);
+                CHECK(undoStepsIn(rig.app.editor) == steps + 1);
+            }
+}
+
+TEST_CASE("in a note that is only selected, a drag over Sync gives the value back to the note and not to the song")
+{
+    for (const auto& kind : bothKinds)
+        for (const bool withEscape : {false, true}) {
             CAPTURE(nameOf(kind.sync));
-            CAPTURE(chosen);
+            CAPTURE(withEscape);
             SyncRig rig;
-            rig.putLeftover(kind);
+            rig.set(kind.asTime, kind.time);
+            rig.set(kind.sync, off);
             rig.app.workspace.setArmed(false);
             rig.settle();
-            rig.app.workspace.setArmed(true);
-            rig.set(Control::cutoff, 400);
-            REQUIRE(rig.inArmedNote().size() == 4);
+            const Song before = rig.app.editor.song();
+            REQUIRE(rig.inArmedNote().size() == 2);
 
-            const int steps = undoStepsIn(rig.app.editor);
-            rig.set(kind.sync, chosen);
-            CHECK(rig.inArmedNote().size() == 3);
-            CHECK_FALSE(rig.inArmedNote().contains(nameOf(chosen == on ? kind.asTime : kind.inSteps)));
-            CHECK(undoStepsIn(rig.app.editor) == steps + 1);
+            HiddenWindow window{*rig.page};
+            Pointer finger{rig.tileOf(kind.sync)};
+            finger.press();
+            finger.moveBy(0, -40);
+            REQUIRE(rig.inArmedNote() == ControlChanges{{nameOf(kind.sync), asStored(kind.sync, on)}});
+            if (withEscape)
+                CHECK(window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey}));
+            else
+                finger.moveBy(0, 40);
+            finger.release();
+            rig.settle();
+            CHECK(rig.app.editor.song() == before);
         }
 }

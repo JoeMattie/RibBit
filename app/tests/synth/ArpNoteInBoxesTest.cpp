@@ -6,11 +6,11 @@ using namespace iconsequence;
 using namespace iconsequence::test;
 
 namespace {
-constexpr std::array pitches{"arpeggio_1", "arpeggio_2", "arpeggio_3", "arpeggio_4", "arpeggio_5"};
+constexpr std::array pitches{"arpeggio_2", "arpeggio_3", "arpeggio_4", "arpeggio_5"}; // Pitch 1 to 4.
 constexpr SlotPosition arpSlot{1, 4}, otherArpSlot{1, 8}, plainSlot{1, 12}, emptySlot{1, 16};
 using Chord = std::array<std::optional<int>, ArpPitches::count>;
 constexpr Chord majorChord{0, 4, 7, std::nullopt, std::nullopt};
-constexpr Chord wideChord{0, 12, 31, std::nullopt, std::nullopt}; // The third key is further away than a box turns.
+constexpr Chord wideChord{0, 12, 31, std::nullopt, std::nullopt}; // The highest key is further away than a box turns.
 
 ArpPitches arpOf(const Chord& chord)
 {
@@ -70,11 +70,11 @@ struct BoxesRig : SynthRig {
     Instrument soundBefore;
 };
 
-const juce::StringArray pitchesOfSound{"0 st", "+5 st", "Off", "Off", "Off"};
-const juce::StringArray pitchesOfMajor{"0 st", "+4 st", "+7 st", "Off", "Off"};
+const juce::StringArray pitchesOfSound{"+5 st", "Off", "Off", "Off"};
+const juce::StringArray pitchesOfMajor{"+4 st", "+7 st", "Off", "Off"};
 } // namespace
 
-TEST_CASE("a click on an arp note shows its chord in the five boxes, and any other slot shows the pitches of the sound")
+TEST_CASE("a click on an arp note shows its chord in the four boxes, and any other slot shows the pitches of the sound")
 {
     BoxesRig rig;
     CHECK(rig.shownPitches() == pitchesOfSound);
@@ -83,7 +83,7 @@ TEST_CASE("a click on an arp note shows its chord in the five boxes, and any oth
     rig.click(plainSlot);
     CHECK(rig.shownPitches() == pitchesOfSound);
     rig.click(otherArpSlot);
-    CHECK(rig.shownPitches() == juce::StringArray{"0 st", "+12 st", "+31 st", "Off", "Off"});
+    CHECK(rig.shownPitches() == juce::StringArray{"+12 st", "+31 st", "Off", "Off"});
     rig.app.workspace.showSide(PatternSide::automation);
     rig.settle();
     CHECK(rig.shownPitches() == pitchesOfSound);
@@ -158,7 +158,7 @@ TEST_CASE("a pitch of a note can be typed as far as the keyboard goes, and turne
     for (const auto* id : pitches)
         rig.typeInto(id, "off");
     CHECK(rig.chordAt(arpSlot) == ArpPitches{}); // It stays an arp note.
-    CHECK(rig.tile("arpeggio_1")->isEnabled());
+    CHECK(rig.tile("arpeggio_2")->isEnabled());
     rig.checkSoundIsAsBefore();
 }
 
@@ -214,7 +214,7 @@ TEST_CASE("the rest of a drag goes nowhere after another slot is selected, from 
         CAPTURE(first.step);
         CAPTURE(second.step);
         rig.click(first);
-        Pointer pointer{*rig.tile("arpeggio_1")};
+        Pointer pointer{*rig.tile("arpeggio_2")};
         pointer.press();
         pointer.moveBy(0, -20);
         rig.app.workspace.tapSlot(second);
@@ -326,8 +326,8 @@ TEST_CASE("the heading names the note whose chord is in view, and is whole with 
     BoxesRig rig;
     auto& controls = find<juce::Component>(*rig.page, "Controls");
     const auto pictureOfHeading = [&] {
-        const auto& first = *rig.tile("arpeggio_1");
-        const auto& second = *rig.tile("arpeggio_2");
+        const auto& first = *rig.tile("arpeggio_2");
+        const auto& second = *rig.tile("arpeggio_3");
         const auto area = first.getBounds().withRight(second.getRight()).withHeight(15).translated(0, -15);
         return controls.createComponentSnapshot(area.withTop(std::max(0, area.getY())));
     };
@@ -342,12 +342,12 @@ TEST_CASE("the heading names the note whose chord is in view, and is whole with 
     rig.click(arpSlot);
     CHECK(rig.instrument.arpNoteName() == "G-2");
     CHECK_FALSE(isSame(pictureOfHeading(), ofSound));
-    CHECK(rig.tile("arpeggio_2")->getTitle() == "Arpeggiator Pitch 2 of G-2");
+    CHECK(rig.tile("arpeggio_2")->getTitle() == "Arpeggiator Pitch 1 of G-2");
     rig.click(plainSlot);
     CHECK(isSame(pictureOfHeading(), ofSound));
-    CHECK(rig.tile("arpeggio_2")->getTitle() == "Arpeggiator Pitch 2");
+    CHECK(rig.tile("arpeggio_2")->getTitle() == "Arpeggiator Pitch 1");
 
-    const auto room = static_cast<float>(rig.tile("arpeggio_2")->getRight() - rig.tile("arpeggio_1")->getX());
+    const auto room = static_cast<float>(rig.tile("arpeggio_3")->getRight() - rig.tile("arpeggio_2")->getX());
     for (const auto* name : {"ARPEGGIATOR: G-2", "ARPEGGIATOR: G#6"})
         CHECK(juce::GlyphArrangement::getStringWidth(look::font::label(), name) <= room);
 }

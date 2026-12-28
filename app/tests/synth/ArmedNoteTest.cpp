@@ -67,7 +67,7 @@ TEST_CASE("a control that somebody moves while a note is armed goes into the not
     CHECK(rig.newUndoSteps() == 1);         // For the whole drag.
     rig.checkOnlyTheNoteChanged();
 
-    rig.app.workspace.setArmed(false);
+    rig.app.workspace.tapSlot({0, 0});
     rig.settle();
     CHECK(rig.valueOf("cutoff") == controlInfo(Control::cutoff).defaultValue);
 }

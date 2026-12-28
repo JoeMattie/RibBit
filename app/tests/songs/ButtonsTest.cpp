@@ -1419,9 +1419,32 @@ TEST_CASE("another song starts without a group, and without what was copied")
     rig.selectGroup(0, 1);
     rig.press("Copy group");
     rig.press("New");
-    rig.open(test::songPlaying({5, 6}));
+    SUBCASE("without an Undo step") { rig.open(test::songPlaying({5, 6})); }
+    SUBCASE("with an Undo step by the time the buttons hear of it")
+    {
+        REQUIRE(rig.app.workspace.openSong(test::songPlaying({5, 6})).ok());
+        REQUIRE(rig.app.workspace.change(setTempo(Tempo{97})));
+        rig.deliverChanges();
+        REQUIRE(rig.app.editor.canUndo());
+    }
     CHECK_FALSE(test::find(rig.area, "Group").getToggleState());
     CHECK(rig.isGreyedOut("Paste group as repeats"));
+    CHECK(rig.isGreyedOut("Paste group as clones")); // Clones bring their patterns along.
+}
+
+TEST_CASE("what was copied stays when Escape takes back the first change to the song")
+{
+    SongRig rig({0, 1, 2});
+    rig.selectGroup(0, 1);
+    rig.press("Copy group");
+    const juce::Component slider;
+    REQUIRE(rig.app.workspace.change(setTempo(Tempo{97}), &slider));
+    rig.deliverChanges();
+    rig.app.workspace.takeBackSlider(&slider);
+    rig.deliverChanges();
+    REQUIRE_FALSE(rig.app.editor.canUndo());
+    REQUIRE_FALSE(rig.app.editor.canRedo());
+    CHECK_FALSE(rig.isGreyedOut("Paste group as repeats"));
 }
 
 TEST_CASE("what was copied is gone once Track Lock is switched, because its notes would play other instruments")
