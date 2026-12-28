@@ -395,20 +395,20 @@ TEST_CASE("after a crash, B stays closed when its song does not come back")
 
 TEST_CASE("after a crash, work whose file is open in the other place comes back without a file")
 {
-    AfterCrash rig{{{"Bus", a, "Bus"}, {"Bus of last week", b, "Bus"}}};
-    auto why = questions::quoted("Bus.rib") + " is open in A.";
+    auto isCertain = true;
     SUBCASE("for certain") {}
     SUBCASE("or perhaps, because its drive does not answer")
     {
-        rig.spareDisk.cannotCompare = [](const auto&) { return true; };
-        why = questions::isOpenIn(questions::quoted("Bus.rib"), a, false);
+        isCertain = false;
     }
+    AfterCrash rig{{{"Bus", a, "Bus"}, {"Bus of last week", b, isCertain ? "Bus" : "Another way/Bus"}}};
+    rig.spareDisk.cannotCompare = [isCertain](const auto&) { return !isCertain; };
     rig.start();
     rig.answer("Recover");
     CHECK(rig.asked() == recoverQuestion("Bus of last week"));
     rig.answer("Recover");
     CHECK(rig.asked() == questions::quoted("Bus of last week (B)") + " came back without its file.");
-    CHECK(rig.askedText().startsWith(why));
+    CHECK(rig.askedText().startsWith(questions::isOpenIn(questions::quoted("Bus.rib"), a, isCertain)));
     rig.answer("OK");
     CHECK(rig.desk.songInView() == b);
     CHECK(rig.desk.title() == "Bus of last week");

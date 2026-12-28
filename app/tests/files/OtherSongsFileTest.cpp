@@ -405,7 +405,7 @@ TEST_CASE("the other song: it is not moved, and the others go without it")
 
 TEST_CASE("the other song: after Try again, those that went before still count")
 {
-    BesideOther rig;
+    BesideOther rig{"Another way/Night v3"};
     rig.addVersions({1, 3});
     rig.keeper->files.erase(pathTo(rig.version(3))); // Now it cannot be moved.
     rig.desk.moveSongs({rig.version(1), rig.version(3)}, rig.drafts, [](const SeveralFilesEnd&) {});
