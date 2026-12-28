@@ -421,6 +421,27 @@ TEST_CASE("lists and Arp move too, and a click on what the song has lets that be
     CHECK(rig.app.editor.song() == rig.before);
 }
 
+TEST_CASE("Arp that is held stays as it was at the press, and the release switches the other way from there")
+{
+    PlayingSynth rig;
+    rig.putNote(4, {{"instrument.1.arpeggio", std::string{"on"}}});
+    rig.rememberSong();
+    HiddenWindow window{rig.page->titleRow()};
+    auto& arp = rig.inTitle("Arp");
+    rig.playTo(3.5);
+    window.press(arp, 1'000'000);
+    rig.playTo(4.5);
+    CHECK(rig.workspace.isChangedInPlay(*ControlName::from("instrument.1.arpeggio")));
+    CHECK_FALSE(arp.getToggleState());
+    window.release(arp, 1'000'500);
+    rig.settle();
+    CHECK(arp.getToggleState());
+    CHECK(rig.instrument.isArpeggiatorOn());
+    CHECK(rig.newUndoSteps() == 1);
+    rig.workspace.undo();
+    CHECK(rig.app.editor.song() == rig.before);
+}
+
 TEST_CASE("what automation moves opens no other oscillator, scrolls no list and lights up nothing in the display")
 {
     PlayingSynth rig;
