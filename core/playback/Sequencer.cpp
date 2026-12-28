@@ -281,7 +281,8 @@ const Pattern* Sequencer::playingPattern(int row, const Song& song) const
 }
 
 /// Whether the pattern in this slot of the playing column plays in another row, because it was moved from there. One
-/// that still stands in that row was repeated.
+/// that still stands in that row was repeated. After a Track Lock switch nobody can tell: Undo of the switch can have
+/// put it here for a copy that plays on in another row.
 bool Sequencer::playsInOldRow(int row, const Song& song) const
 {
     const Pattern* pattern = patternInOrder(row, song);
@@ -289,7 +290,8 @@ bool Sequencer::playsInOldRow(int row, const Song& song) const
         return false;
     for (int other = 0; other < rowCount; ++other) {
         const auto& playing = playingPatterns[static_cast<std::size_t>(other)];
-        if (playing && playing->identity == pattern->identity && patternInOrder(other, song) != pattern)
+        const bool isRepeat = !wasSwitched && patternInOrder(other, song) == pattern;
+        if (playing && playing->identity == pattern->identity && !isRepeat)
             return true;
     }
     return false;
