@@ -519,6 +519,7 @@ void MixerPanel::showSong()
         showNeedles();
     }
     closeLargeViewUnlessItFits(context.editor.song());
+    board.findUsedPlaces(context.editor.song());
     board.show(song);
     showEffects(song);
     showOnShelf(heldSliders > 0 ? mixer::EffectShelf::ChangedBy::hand : mixer::EffectShelf::ChangedBy::elsewhere);
@@ -530,19 +531,22 @@ void MixerPanel::showSong()
 /// All in one go, because each picture of the window costs time, however little of it is new.
 void MixerPanel::moveWithSound()
 {
-    const auto now = mixer::LevelMeters::Clock::now();
+    const auto now = clock();
     if (meters.update(context.engine.takeLevels(), now, context.heard.delaySeconds()))
         board.showMeters(meters.places());
     followSquash(now);
     followReverbs(now);
+    followPumpers(now);
     if (open)
         open->view.moveWithSound();
 }
 
 void MixerPanel::followSquash(LiveEngine::Clock::time_point now)
 {
-    const auto isRadarInView = [this](const auto* card) { return card->hasRadar() && shelf.isInView(*card); };
-    context.engine.watchCompressors(std::any_of(cards.begin(), cards.end(), isRadarInView));
+    const auto isOneInView = [this](const auto* card) {
+        return (card->hasRadar() || card->hasStereo()) && shelf.isInView(*card);
+    };
+    context.engine.watchCompressors(std::any_of(cards.begin(), cards.end(), isOneInView));
     // Without a sound device, the engine would give the last number for ever.
     const auto workedOut = isMakingSound(context.engine, now) ? context.engine.takeSquash() : SquashOfPlaces{};
     if (squash.update(workedOut, now, context.heard.delaySeconds()))
@@ -572,6 +576,20 @@ void MixerPanel::followReverbs(LiveEngine::Clock::time_point now)
     for (auto* card : cards)
         if (isOceanInView(card))
             card->swimOn(seconds);
+}
+
+// The dolphins go by the place in the song that is heard, and not by when the mixer looks. So they jump with the song.
+void MixerPanel::followPumpers(LiveEngine::Clock::time_point now)
+{
+    // Also while none is in view, so that it is right at once when one comes.
+    motion.update(context.engine, now, context.heard.delaySeconds());
+    const auto& heard = context.heard.heard();
+    const bool dances =
+        heard.state == PlayState::playing && isMakingSound(context.engine, now) && !showsLessMovement();
+    const auto halfSteps = dances ? std::optional{mixer::halfStepsAt(motion.stepNow(heard))} : std::nullopt;
+    for (auto* card : cards)
+        if (card->hasStereo() && shelf.isInView(*card))
+            card->danceTo(halfSteps);
 }
 
 void MixerPanel::showNeedles()

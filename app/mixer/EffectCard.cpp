@@ -1,6 +1,7 @@
 #include "EffectCard.h"
 #include "LargeView.h"
 #include "pedals/OceanReverb.h"
+#include "pedals/StereoPumper.h"
 
 #include <cmath>
 
@@ -45,9 +46,9 @@ void EffectCard::RemoveButton::paintButton(juce::Graphics& g, bool isHovered, bo
     if (pedal == nullptr)
         return TextButton::paintButton(g, isHovered, isPressed);
     if (isHovered)
-        drawTouched(g, pedal->lettersOfTitle(), getLocalBounds(), isPressed);
+        drawTouched(g, pedal->lettersOfCross(), getLocalBounds(), isPressed);
     g.setFont(look::font::heading());
-    drawOnPedal(g, pedal->lettersOfTitle(), getButtonText(), getLocalBounds(), juce::Justification::centred);
+    drawOnPedal(g, pedal->lettersOfCross(), getButtonText(), getLocalBounds(), juce::Justification::centred);
     if (hasKeyboardFocus(false))
         drawFocusOnPedal(g, getLocalBounds());
 }
@@ -60,6 +61,7 @@ EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
     setTitle(getName());
     setFocusContainerType(FocusContainerType::focusContainer);
 
+    addChildComponent(takeOut); // Where a control of a pedal reaches over it, that has the press.
     for (const auto& kind : effectKinds()) {
         auto* each = controls.add(new EffectControls(kind, getName() + " " + kind.name));
         addChildComponent(each);
@@ -81,7 +83,6 @@ EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
     }
     for (auto* button : std::initializer_list<juce::Component*>{&on, &edit, &takeOut})
         button->setViewportIgnoreDragFlag(true); // Only the empty parts of the card slide the shelf.
-    addChildComponent(takeOut);
     plus.onClick = [this] { openListOfKinds(); };
     addAndMakeVisible(plus);
 }
@@ -124,17 +125,22 @@ void EffectCard::openListOfKinds()
 void EffectCard::show(const Effect& effect)
 {
     const auto before = std::exchange(shown, effect);
-    plus.setVisible(isEmpty());
+    if (isEmpty())
+        plus.setVisible(true);
     on.setVisible(!isEmpty());
     on.setToggleState(isLit(onButton(), effect), juce::dontSendNotification);
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
-    const bool isSameSea = hasOcean() && isSwitchedOn(before) == isSwitchedOn(effect); // Whatever the settings are.
+    const bool showsNoSettings = hasOcean() || hasStereo();
+    const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
     if (before.index() != effect.index())
         changeKind();
-    else if (pedal != nullptr && before != effect && !isSameSea)
+    else if (pedal != nullptr && before != effect && !isSamePicture)
         repaint(pedal->screen);
+    // Last, when the controls of a new effect are there. JUCE gives the keyboard from the plus to the first of them, or
+    // else to one in another place, and the shelf would slide there.
+    plus.setVisible(isEmpty());
 }
 
 void EffectCard::changeKind()
@@ -167,7 +173,17 @@ void EffectCard::changeKind()
 void EffectCard::showSquashed(float decibels)
 {
     const auto seen = std::round(decibels * 10) / 10; // Less than that is less than a pixel, also on a sharp screen.
-    if (std::exchange(sound.squashed, seen) != seen && pedal != nullptr)
+    const int level = stereoLevel(decibels);
+    const bool hasOtherRadar = std::exchange(sound.squashed, seen) != seen;
+    const bool hasOtherLevel = std::exchange(sound.stereoLevel, level) != level;
+    if ((hasStereo() ? hasOtherLevel : hasOtherRadar) && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::danceTo(std::optional<int> halfSteps)
+{
+    const bool isNew = std::exchange(sound.halfSteps, halfSteps) != halfSteps;
+    if (isNew && hasStereo() && isSwitchedOn(shown) && pedal != nullptr)
         repaint(pedal->screen);
 }
 

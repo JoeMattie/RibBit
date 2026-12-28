@@ -5,6 +5,7 @@
 #include "pedals/GlassDelay.h"
 #include "pedals/OceanReverb.h"
 #include "pedals/SharkCompressor.h"
+#include "pedals/StereoPumper.h"
 #include "pedals/ToadFilter.h"
 
 #include <algorithm>
@@ -38,6 +39,11 @@ juce::String milliseconds(int count)
 juce::String wholeDecibels(int count)
 {
     return (count < 0 ? juce::String::charToString(0x2212) : juce::String{}) + juce::String(std::abs(count)) + " dB";
+}
+
+juce::String tenthsOfHertz(int count)
+{
+    return (count % 10 == 0 ? juce::String(count / 10) : juce::String(count / 10.0, 1)) + " Hz";
 }
 
 juce::String tenthsOfSecond(int count)
@@ -298,6 +304,63 @@ EffectKind compressor()
     return kind;
 }
 
+juce::String signedPercent(int amount)
+{
+    const auto sign = amount > 0 ? juce::String{"+"} : amount < 0 ? juce::String::charToString(0x2212) : juce::String{};
+    return sign + percent(std::abs(amount));
+}
+
+// It is in steps, or in hertz without Sync. Each has an amount of its own, as the gap of a reverb.
+EffectRow pumperSpeed()
+{
+    auto inSteps = setting<&Pumper::steps>(
+        "speed_steps", "Speed", "The time from one duck to the next. It follows the tempo. Four steps are one beat",
+        steps);
+    inSteps.isShown = [](const Effect& effect) { return std::get<Pumper>(effect).sync; };
+    auto inHertz = setting<&Pumper::speed>(
+        "speed_hz", "Speed", "How often it ducks in a second, whatever the tempo is", tenthsOfHertz);
+    inHertz.isShown = [](const Effect& effect) { return !std::get<Pumper>(effect).sync; };
+    const EffectButton sync{
+        "sync", "Sync", "Speed sync", "On, Speed is in steps and follows the tempo. Off, it is in hertz."};
+    return {{inSteps, inHertz}, {sync}};
+}
+
+EffectKind pumper()
+{
+    EffectKind result{
+        "Pumper",
+        Pumper{},
+        {
+            {{setting<&Pumper::depth>(
+                "depth", "Depth", "How far the sound goes down while the song plays. At 100% there is silence",
+                percent)}},
+            pumperSpeed(),
+            {{setting<&Pumper::attack>("attack", "Attack",
+                                       "How long the sound takes to go down, in percent of the time from one duck to "
+                                       "the next. Without Shift, it is down exactly on the beat",
+                                       percent)}},
+            {{setting<&Pumper::hold>(
+                "hold", "Hold", "How long the sound stays down, in percent of the time from one duck to the next",
+                percent)}},
+            {{setting<&Pumper::release>("release", "Release",
+                                        "How long the sound takes to come back, in percent of the time from one duck "
+                                        "to the next",
+                                        percent)}},
+            {{setting<&Pumper::shape>("shape", "Shape",
+                                      "How the sound comes back. At 0% most of it comes early, at 100% most of it "
+                                      "comes late",
+                                      percent)}},
+            {{setting<&Pumper::shift>("shift", "Shift",
+                                      "Moves each duck against the beat, in percent of the time from one duck to the "
+                                      "next. Below 0% it comes earlier",
+                                      signedPercent)}},
+        },
+        "Tracks go through this effect"};
+    result.width = stereoPumperWidth;
+    result.pedal = stereoPumper;
+    return result;
+}
+
 EffectKind eq()
 {
     return {"EQ", Eq{}, {}, "Tracks go through this effect", [](AppContext& context) -> std::unique_ptr<LargeView> {
@@ -329,12 +392,14 @@ bool fits(const PedalDesign& design, const EffectKind& kind)
         rowsWithSlider += row.settings.empty() ? 0 : 1;
         buttons += row.buttons.size();
     }
-    const bool hasEachCap = std::ranges::all_of(
-        design.sliders, [&design](const auto& slider) { return slider.isUpright() || design.lyingCap.has_value(); });
+    const bool hasEachSlider =
+        design.sliders.size() == rowsWithSlider && std::ranges::all_of(design.sliders, [&design](const auto& slider) {
+            return (slider.isUpright() ? design.cap : design.lyingCap).has_value();
+        });
     const bool hasButtonPictures = buttons == 0 || (design.buttonOn.has_value() && design.buttonOff.has_value());
     const bool canBeDrawn = design.paintScreen != nullptr && design.paintName != nullptr;
-    return design.sliders.size() == rowsWithSlider && design.buttons.size() == buttons && hasEachCap &&
-           hasButtonPictures && canBeDrawn && (kind.makeLargeView == nullptr || !design.glass.isEmpty());
+    return (design.makeParts != nullptr || hasEachSlider) && design.buttons.size() == buttons && hasButtonPictures &&
+           canBeDrawn && (kind.makeLargeView == nullptr || !design.glass.isEmpty());
 }
 
 std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
@@ -345,7 +410,7 @@ std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
 
 const std::vector<EffectKind>& effectKinds()
 {
-    static const std::vector<EffectKind> kinds{delay(), reverb(), filter(), eq(), compressor()};
+    static const std::vector<EffectKind> kinds{delay(), reverb(), filter(), eq(), compressor(), pumper()};
     return kinds;
 }
 

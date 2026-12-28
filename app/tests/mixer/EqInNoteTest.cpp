@@ -613,7 +613,7 @@ TEST_CASE("while a song plays, what a hand brings back to where the drag began d
         Hand hand{*rig.curve()};
         hand.press(rig.point(3));
         hand.moveBy(40, 0);
-        const float aside = isSlip ? 4 : 40;
+        const float aside = isSlip ? 4.0f : 40.0f;
         hand.moveBy(0, aside);
         rig.playTo(5);
         CHECK((rig.eq().bands[2].gain == EqGain{0}) == isSlip);

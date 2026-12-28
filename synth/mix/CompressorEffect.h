@@ -5,17 +5,12 @@
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/mix/WatchedCompressor.h"
+#include "synth/mix/WatchedPlaces.h"
 
 #include <array>
 #include <cstddef>
 
 namespace iconsequence {
-
-/// How many decibels a compressor takes away. Its Gain does not count.
-struct Squash {
-    float most = 0; ///< While a block went through.
-    float last = 0; ///< At its end.
-};
 
 /// The sound of a Compressor. It goes by the sum of all that goes through, and turns all of it down by the same amount.
 /// So a bass makes room for a kick, and a sound stays where it is between left and right.

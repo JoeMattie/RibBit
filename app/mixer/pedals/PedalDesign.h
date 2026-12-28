@@ -5,6 +5,8 @@
 
 namespace iconsequence::mixer {
 
+class PedalParts;
+
 struct PedalLetters {
     juce::Colour colour{0xffffffff}, edge{0xb30b0e12}; // The edge is a soft one, below them.
 };
@@ -15,6 +17,8 @@ struct SoundNow {
     double sampleRate = 48000; // Of the sound device, because very high tones sound a little different with each.
     float needle = -48;        // How loud a reverb is, in dB. 0 is the full level of a track.
     double swum = 0;           // For how many seconds the fish have swum.
+    int stereoLevel = 10;      // How much of the sound a pumper lets through, in tenths.
+    std::optional<int> halfSteps = {}; // How far the song has come in its pattern. Empty while nothing dances to it.
 };
 
 // How one kind of effect looks as a pedal. All places are in page units from the top left corner of its picture.
@@ -37,12 +41,16 @@ struct PedalDesign {
         juce::Rectangle<int> field, face; // The word stands on the face.
     };
 
-    PedalPicture body, cap, switchUp, switchPressed, lampOn, lampOff;
-    std::optional<PedalPicture> lyingCap = {}, buttonOn = {}, buttonOff = {}; // For a pedal that has such a thing.
+    PedalPicture body;
+    std::optional<PedalPicture> cap = {}; // For a pedal that has such a thing, as further down.
+    PedalPicture switchUp, switchPressed, lampOn, lampOff;
+    std::optional<PedalPicture> lyingCap = {}, buttonOn = {}, buttonOff = {};
 
     PedalLetters letters = {};
     std::optional<PedalLetters> titleLetters = {}; // If the title and the cross stand on another material.
+    std::optional<PedalLetters> crossLetters = {}; // If the cross stands on another one than the title.
     std::optional<PedalLetters> litLetters = {};   // If a button that is on needs others, because it is so light.
+    bool hasBoldButtons = false;                   // On and Sync, for example.
 
     juce::Rectangle<int> place, kind; // The title, such as FX 1 and Delay.
     juce::Rectangle<int> remove;      // The cross.
@@ -50,6 +58,7 @@ struct PedalDesign {
     juce::Point<float> footSwitch, lamp;
     std::vector<Slider> sliders = {}; // One for each row of settings in effectKinds().
     std::vector<Button> buttons = {}; // One for each button there.
+    std::function<std::unique_ptr<PedalParts>()> makeParts = {}; // What a pedal has instead of sliders.
 
     // What shows the settings, such as a small screen. It draws only in here.
     juce::Rectangle<int> screen = {};
@@ -63,7 +72,9 @@ struct PedalDesign {
     std::optional<Hatch> hatch = {};
 
     const PedalLetters& lettersOfTitle() const { return titleLetters ? *titleLetters : letters; }
+    const PedalLetters& lettersOfCross() const { return crossLetters ? *crossLetters : lettersOfTitle(); }
     const PedalLetters& lettersOfButton(bool isOn) const { return isOn && litLetters ? *litLetters : letters; }
+    juce::Font fontOfButtons() const;
 };
 
 // The line of an SVG file, for a name that is written by hand.
@@ -81,7 +92,7 @@ void drawOnPedal(juce::Graphics&, const PedalLetters&, const juce::String&, juce
 void drawTouched(juce::Graphics&, const PedalLetters&, juce::Rectangle<int> field, bool isHeld);
 
 // The ring for the keyboard. A line around it, dark or light, shows it on a pedal of any colour in every skin.
-void drawFocusOnPedal(juce::Graphics&, juce::Rectangle<int> field);
+void drawFocusOnPedal(juce::Graphics&, juce::Rectangle<int> field, float corner = look::size::corner);
 
 // A ring like that along any line, such as the edge of a glass.
 void drawEdgeOnPedal(juce::Graphics&, const juce::Path& line, juce::Colour);

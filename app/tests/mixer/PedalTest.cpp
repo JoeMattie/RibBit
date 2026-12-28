@@ -47,8 +47,13 @@ std::shared_ptr<const mixer::PedalDesign> changedFilter(void (*change)(mixer::Pe
     return std::make_shared<const mixer::PedalDesign>(std::move(design));
 }
 
-// Everything that looks like a pedal. With Sync, another Gap stands in the same place.
-const std::vector<Effect> onPedals{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{}, Compressor{}};
+// All pedals with sliders. With Sync, another Gap stands in the same place.
+const std::vector<Effect> withSliders{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{}, Compressor{}};
+const std::vector<Effect> onPedals = [] {
+    auto all = withSliders;
+    all.push_back(Pumper{});
+    return all;
+}();
 
 constexpr int unseen = 24; // Nobody sees less of a difference, of 255.
 struct Difference {
@@ -112,7 +117,7 @@ TEST_CASE("half of a picture has the mean of four pixels in each of its own")
 
 TEST_CASE("each control of a pedal has a field of its own, and its words fit")
 {
-    for (const auto& effect : onPedals) {
+    for (const auto& effect : withSliders) {
         const auto& kind = *mixer::kindOf(effect);
         CAPTURE(std::string{kind.name});
         PedalRig rig;
