@@ -100,6 +100,8 @@ Question exportStillRuns(const juce::String& fileName);
 Question couldNotOpen(const juce::String& fileName, const Error&, const juce::String& openSong = {});
 // OK, Show A or Show B.
 Question alreadyOpen(const juce::String& fileName, WhichSong place, bool isCertain);
+// Keep waiting, Do not open. For a song that is on its way into one of two places, and whose drive says nothing.
+Question driveDoesNotAnswer(const juce::String& fileName, WhichSong place);
 // OK. Only for a report that has something to say.
 Question openedWithReport(const juce::String& fileName, const ReadReport&);
 Question openedFromUnsafeDrive(const juce::String& fileName);

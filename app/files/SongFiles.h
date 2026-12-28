@@ -20,7 +20,7 @@ struct BrowsedDisk {
 struct SongFiles {
     AppFolders folders;
     // For the spare copies, for songs that come from the folder of another copy of the app, and to find out where new
-    // files can be saved.
+    // files can be saved and where links lead. It has to stay as long as that of `browsed`.
     Disk& disk = realDisk();
     std::unique_ptr<SongKeeper> keeper;
     // For song B, with threads and a recovery folder of its own. Nobody needs those before it is opened.

@@ -4,6 +4,7 @@
 #include "songfile/storage/Disk.h"
 
 #include <atomic>
+#include <deque>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -17,6 +18,13 @@ class DiskWithOthers final : public Disk {
     using Path = std::filesystem::path;
 
 public:
+    // Stays until the program ends, because the song desk does not wait for every thread that uses its disk.
+    static DiskWithOthers& make()
+    {
+        static auto& all = *new std::deque<DiskWithOthers>;
+        return all.emplace_back();
+    }
+
     // Called on the thread that saves. An answer takes the place of what the app wanted to do.
     std::function<std::optional<DiskResult>(const Path& from, const Path& to)> beforeRename;
     std::function<std::optional<DiskResult>(const Path&)> beforeRead;
@@ -31,6 +39,7 @@ public:
     std::function<std::optional<bool>(const Path&, const Path&)> insteadOfIsSameFile;
     std::function<bool(const Path&)> cannotCompare;
     std::function<std::optional<Found>(const Path&)> insteadOfLook;
+    std::function<std::optional<Path>(const Path&)> insteadOfResolved;
     std::function<bool(const Path&)> isOut;                     // On a drive that somebody has taken out.
     std::function<std::string(const Path&)> driveNow;           // Its number. Or else the real one.
     std::function<bool(const Path&)> isInCloud;                 // And nowhere else.
@@ -40,7 +49,11 @@ public:
     std::function<bool(const Path& folder)> cannotRename;       // Safely, in this folder only.
     bool canSeeLinks = true;
 
-    Path resolved(const Path& path) override { return real.resolved(path); }
+    Path resolved(const Path& path) override
+    {
+        const auto answer = insteadOfResolved ? insteadOfResolved(path) : std::nullopt;
+        return answer ? *answer : real.resolved(path);
+    }
     Found look(const Path& path) override
     {
         if (isOut && isOut(path))
