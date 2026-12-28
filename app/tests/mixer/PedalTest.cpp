@@ -12,6 +12,7 @@
 #include "mixer/pedals/OceanReverb.h"
 #include "mixer/pedals/PedalSlider.h"
 #include "mixer/pedals/SharkCompressor.h"
+#include "mixer/pedals/StereoPumper.h"
 #include "mixer/pedals/ToadFilter.h"
 #include "synth/mix/EqDesign.h"
 #include "synth/mix/FilterEffect.h"
@@ -341,6 +342,57 @@ void checkThatPartsLookAsInTheWhole(PedalRig& rig, juce::Rectangle<int> all,
     }
 }
 } // namespace
+
+TEST_CASE("the name of a pedal is whole, stays bright while the pedal is off, and no control lies over it")
+{
+    struct Named {
+        Effect on, off;
+        juce::Rectangle<float> place;
+    };
+    for (const auto& pedal :
+         {Named{Compressor{}, Compressor{.isOn = false}, {344.75f, 110, 90.5f, 22}},
+          Named{Reverb{}, Reverb{.isOn = false}, {287.75f, 121.25f, 122.5f, 17.5f}},
+          Named{Pumper{}, Pumper{.isOn = false}, {143.75f, 104.25f, 164.5f, 11.5f}}}) {
+        const auto& kind = *mixer::kindOf(pedal.on);
+        CAPTURE(std::string{kind.name});
+        PedalRig rig;
+        rig.set(pedal.on);
+        const auto design = kind.pedal();
+        const auto name = pedal.place;
+        const auto around = name.getSmallestIntegerContainer().expanded(2);
+        constexpr float pixelsForUnit = mixer::PedalPicture::pixelsPerUnit;
+        const auto withName = rig.picture(around, pixelsForUnit);
+        juce::Image withoutName{juce::Image::ARGB, withName.getWidth(), withName.getHeight(), true};
+        {
+            juce::Graphics g{withoutName};
+            g.addTransform(juce::AffineTransform::scale(pixelsForUnit));
+            g.setOrigin(-around.getPosition());
+            design->body.draw(g, {});
+        }
+        const auto seen = between(withName, withoutName).where.toFloat() / pixelsForUnit;
+        const auto place = name - around.getPosition().toFloat();
+        constexpr float softEdge = 2.5f;
+        CHECK(place.expanded(0.25f).contains(seen));
+        CHECK(seen.contains(place.reduced(softEdge)));
+
+        CHECK_FALSE(design->screen.toFloat().intersects(name));
+        const std::function<void(juce::Component&)> checkControls = [&](juce::Component& parent) {
+            for (auto* control : parent.getChildren()) {
+                if (!control->isVisible())
+                    continue;
+                const auto field = rig.card().getLocalArea(control, control->getLocalBounds());
+                CAPTURE(field.toString());
+                if (field == rig.card().getLocalBounds())
+                    checkControls(*control); // It only holds others.
+                else
+                    CHECK_FALSE(field.toFloat().intersects(name));
+            }
+        };
+        checkControls(rig.card());
+        rig.set(pedal.off);
+        CHECK(areAlike(rig.picture(around, pixelsForUnit), withName));
+    }
+}
 
 TEST_CASE("a part of a pedal that is drawn alone looks as it does in the whole")
 {
