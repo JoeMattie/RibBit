@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <string>
 #include <vector>
 
 using namespace iconsequence;
@@ -44,7 +45,7 @@ struct RowGrid : test::TestGrid {
 };
 
 struct Way {
-    const char* what;
+    std::string what;
     void (*enter)(RowGrid&, SlotPosition there);
 };
 
@@ -167,4 +168,16 @@ TEST_CASE("a stop that is carried out of a note lands in a row without a pattern
     CHECK(t.context.workspace.shownColumn().at(2) == patternWithNumber(1));
     t.context.workspace.undo();
     CHECK(*t.context.editor.snapshot() == *before);
+}
+
+TEST_CASE("a pattern that comes into another row between two clicks does not keep them from being a double-click")
+{
+    test::TestGrid t;
+    REQUIRE(t.context.workspace.openSong(songOf({.id = patternWithNumber(0)})).ok());
+    t.settle();
+    t.tap({1, 4});
+    t.put({5, 0}, Note{}); // As a key does that is recorded there.
+    t.finger.press(t.centreOf({1, 4}), 200);
+    t.finger.release();
+    CHECK(t.slots().at({1, 4}) == Slot{Stop{}});
 }

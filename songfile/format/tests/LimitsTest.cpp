@@ -62,7 +62,7 @@ TEST_CASE("unknown settings are measured to the byte")
 
     // Leaving the setting out makes the file shorter by exactly what was counted.
     const auto with = songToText(songWith(test::unknownSettingOf(5'000)), rules);
-    const auto without = songToText(makeNewSong(), rules);
+    const auto without = songToText(songWithFourPatterns(), rules);
     REQUIRE(with.ok());
     REQUIRE(without.ok());
     CHECK(with.value().size() - without.value().size() == 5'000);

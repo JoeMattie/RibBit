@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <string>
 #include <vector>
 
 using namespace iconsequence;
@@ -67,7 +68,7 @@ struct RowRig : MidiRig {
 };
 
 struct Way {
-    const char* what;
+    std::string what;
     void (*enter)(RowRig&, SlotPosition there);
     bool usesKeys = false;
 };
@@ -109,13 +110,13 @@ const std::vector<Way> waysOnBothSides{
              rig.workspace.carrySelection({.tracks = 1});
          rig.workspace.dropCarried();
      }},
-    {"Clone and an arrow",
-     [](RowRig& rig, SlotPosition) {
-         rig.workspace.select({.track = 0, .step = 0, .tracks = tracksInPattern, .steps = 4});
-         rig.workspace.pressClone();
-         rig.workspace.placeCloneBeside({.tracks = 1});
-     }},
 };
+
+const Way cloneBelow{"Clone and an arrow", [](RowRig& rig, SlotPosition) {
+                         rig.workspace.select({.track = 0, .step = 0, .tracks = tracksInPattern, .steps = 4});
+                         rig.workspace.pressClone();
+                         rig.workspace.placeCloneBeside({.tracks = 1});
+                     }};
 
 /// Two songs in which the same things happen.
 struct BothSongs {
@@ -209,6 +210,8 @@ TEST_CASE("in a row without a pattern, each way to enter a note, a stop or a bre
                     checkMakesPattern(way, mode, PatternSide::notes, track);
             for (const Way& way : waysOnBothSides)
                 checkMakesPattern(way, mode, PatternSide::notes, track);
+            if (mode != Mode::recording) // It is greyed out then.
+                checkMakesPattern(cloneBelow, mode, PatternSide::notes, track);
         }
 }
 
@@ -220,6 +223,7 @@ TEST_CASE("in a row without a pattern, each way to place an automation note make
             checkMakesPattern(newNote, mode, PatternSide::automation, track);
             for (const Way& way : waysOnBothSides)
                 checkMakesPattern(way, mode, PatternSide::automation, track);
+            checkMakesPattern(cloneBelow, mode, PatternSide::automation, track);
         }
 }
 

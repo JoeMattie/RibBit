@@ -22,6 +22,7 @@
 #include "core/edit/Take.h"
 #include "synth/engine/LiveEngine.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -39,6 +40,14 @@ using HeldSlider = const juce::Component*;
 struct ShownPatterns {
     Identity column;
     std::array<std::optional<Identity>, rowCount> patterns;
+
+    /// Whether all of these are still in their rows. A row that had no pattern can have got one since, as from a key
+    /// that was recorded there.
+    bool areStillIn(const ShownPatterns& now) const
+    {
+        const auto isKept = [](const auto& then, const auto& pattern) { return !then || then == pattern; };
+        return column == now.column && std::ranges::equal(patterns, now.patterns, isKept);
+    }
 
     friend bool operator==(const ShownPatterns&, const ShownPatterns&) = default;
 };
