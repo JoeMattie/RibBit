@@ -258,7 +258,7 @@ SongsArea::Selected SongsArea::selectedNow() const
 }
 
 // What a hand has begun here was meant for the song that was in view before.
-void SongsArea::otherSongInView()
+void SongsArea::letGoOfSong()
 {
     for (auto* arrow : {&back, &forward, &numberDown, &numberUp})
         arrow->endPress();

@@ -4,6 +4,8 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
+
 using namespace iconsequence;
 using namespace iconsequence::test;
 
@@ -52,15 +54,21 @@ struct TwoOnPage : PageWithButtons {
 struct TwoLongOnPage : PageWithButtons {
     TwoLongOnPage()
     {
+        for (int opened = 0; opened < 2; ++opened) {
+            open();
+            change();
+        }
+    }
+
+    void open()
+    {
         constexpr int columns = 400;
         const Pattern pattern{.id = patternWithNumber(100)};
         Song longSong = songOf(pattern);
         longSong.order = inFirstRow(std::vector<PatternId>(columns, pattern.id));
-        for (int opened = 0; opened < 2; ++opened) {
-            REQUIRE(workspace.openSong(longSong).ok());
-            workspace.goToSlot({columns / 2, 0});
-            change();
-        }
+        REQUIRE(workspace.openSong(longSong).ok());
+        workspace.goToSlot({columns / 2, 0});
+        deliverMessages();
     }
 
     void change()
@@ -107,6 +115,9 @@ struct TwoLongOnPage : PageWithButtons {
     SongAside other;
 };
 
+constexpr std::array thatRepeat{"Slower",         "Faster",               "Scroll back",
+                                "Scroll forward", "Lower pattern number", "Higher pattern number"};
+
 } // namespace
 
 TEST_CASE("a button that is held when another song comes into view does nothing there until its next press")
@@ -143,8 +154,7 @@ TEST_CASE("a button that is held when another song comes into view does nothing 
 
 TEST_CASE("a button that repeats stops at another song until its next press, also when a second finger taps it there")
 {
-    for (const char* title :
-         {"Slower", "Faster", "Scroll back", "Scroll forward", "Lower pattern number", "Higher pattern number"}) {
+    for (const char* title : thatRepeat) {
         CAPTURE(juce::String{title});
         TwoLongOnPage rig;
         auto& button = rig.watch(title);
@@ -162,6 +172,27 @@ TEST_CASE("a button that repeats stops at another song until its next press, als
         rig.change();
         CHECK(rig.clicksMeanwhile() == 0);
 
+        rig.window.release(button, rig.time += 1000);
+        deliverMessages();
+        CHECK(rig.clicks == 0);
+        rig.clickButton(title);
+        CHECK(rig.clicks == 1);
+    }
+}
+
+TEST_CASE("a button that repeats stops at a song that is opened until its next press")
+{
+    for (const char* title : thatRepeat) {
+        CAPTURE(juce::String{title});
+        TwoLongOnPage rig;
+        auto& button = rig.watch(title);
+        rig.window.press(button, rig.time += 1000);
+        REQUIRE(rig.repeats());
+
+        rig.open();
+        REQUIRE(button.isEnabled());
+        rig.clicks = 0;
+        CHECK(rig.clicksMeanwhile() == 0);
         rig.window.release(button, rig.time += 1000);
         deliverMessages();
         CHECK(rig.clicks == 0);
