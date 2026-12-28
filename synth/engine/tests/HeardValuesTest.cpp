@@ -216,6 +216,8 @@ TEST_CASE("each number of a control leads back to its name, and a value to what 
     CHECK(stored("track.1.solo", 0.0f) == ControlValue(std::string("off")));
     CHECK(stored("instrument.1.cutoff", 400.0f) == ControlValue(400.0));
     CHECK(stored("effect.1.reverb.length_ms", 399.6f) == ControlValue(400.0));
+    CHECK(stored("effect.2.delay.on", 0.0f) == ControlValue(std::string("off")));
+    CHECK(stored("effect.8.filter.type", 2.0f) == ControlValue(std::string("high")));
     CHECK(stored("effect.8.reverb.gap_steps", 15.0f) == ControlValue(1.5));
     CHECK(stored("effect.2.compressor.ratio", 6.6f) == ControlValue(3.5));
 }

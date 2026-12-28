@@ -16,6 +16,7 @@
 #include "MixerButton.cpp"
 #include "MixerPanel.cpp"
 #include "MixerSlider.cpp"
+#include "RackButton.cpp"
 #include "ReverbNeedles.cpp"
 #include "SliderBox.cpp"
 #include "TrackStrip.cpp"

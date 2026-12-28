@@ -3,6 +3,7 @@
 #include "core/model/EffectControls.h"
 
 #include <algorithm>
+#include <type_traits>
 
 namespace iconsequence {
 
@@ -25,32 +26,47 @@ NoEffect asHeard(const NoEffect& nothing)
     return nothing;
 }
 
-template <typename Kind>
-Kind kindWith(HeardValue Kind::*);
+template <typename Kind, typename Value>
+Kind kindWith(Value Kind::*);
+template <typename Kind, typename Value>
+Value valueWith(Value Kind::*);
 
 /// Some effects hear a number itself that the song has in halves.
 template <auto member, int partsInOne = 1>
 void write(HeardEffect& effect, HeardValue value)
 {
-    if (auto* found = std::get_if<decltype(kindWith(member))>(&effect))
+    using Value = decltype(valueWith(member));
+    auto* found = std::get_if<decltype(kindWith(member))>(&effect);
+    if (!found)
+        return;
+    if constexpr (std::is_same_v<Value, HeardValue>)
         found->*member = {value.now / partsInOne, value.slides};
+    else // A switch or a choice.
+        found->*member = static_cast<Value>(static_cast<int>(value.now));
 }
 
 /// In the order of effectControls(). A test compares the two.
 constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> writers{
+    write<&HeardDelay::isOn>,
     write<&HeardDelay::left>,
     write<&HeardDelay::right>,
     write<&HeardDelay::repeats>,
     write<&HeardDelay::highCut>,
     write<&HeardDelay::volume>,
+    write<&HeardReverb::isOn>,
     write<&HeardReverb::length>,
     write<&HeardReverb::gap>,
     write<&HeardReverb::gapSteps>,
+    write<&HeardReverb::gapSync>,
     write<&HeardReverb::lowCut>,
     write<&HeardReverb::highCut>,
     write<&HeardReverb::volume>,
+    write<&HeardFilter::isOn>,
+    write<&HeardFilter::type>,
     write<&HeardFilter::cutoff>,
     write<&HeardFilter::resonance>,
+    write<&HeardEq::isOn>,
+    write<&HeardCompressor::isOn>,
     write<&HeardCompressor::threshold>,
     write<&HeardCompressor::ratio, 2>,
     write<&HeardCompressor::attack>,
