@@ -1,6 +1,5 @@
 #pragma once
 
-#include "../controls/WheelNotches.h"
 #include "MixerSlider.h"
 
 namespace iconsequence::mixer {
@@ -20,9 +19,6 @@ protected:
 
 private:
     static juce::NormalisableRange<double> squareLaw();
-    int changeByWheel(float turned, bool isSmooth) override { return notches.add(turned, isSmooth); }
-
-    WheelNotches notches;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VolumeSlider)
 };
