@@ -133,6 +133,108 @@ TEST_CASE("the level of the song has what still fades of the song that was open 
     CHECK(levels.song == doctest::Approx(levels.tracks[2]));
 }
 
+TEST_CASE("what comes out of an EQ goes to the screen only while that one is watched, also after another sample rate")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Eq{})).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    Rig rig(editor);
+    WatchedEq& watched = rig.engine.watchedEq();
+    rig.engine.play({0, 0});
+    rig.loudestOf(480);
+    CHECK(watched.framesHeard() == 0);
+    watched.watch(4);
+    rig.loudestOf(480);
+    CHECK(watched.framesHeard() == 0);
+
+    watched.watch(3);
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    CHECK(allocationsOnThisThread() == before);
+    CHECK(watched.framesHeard() == 480);
+    std::vector<float> left(480), right(480);
+    watched.copyNewest({left, right});
+    CHECK(std::ranges::any_of(left, [](float sample) { return std::abs(sample) > 0.01f; }));
+
+    rig.engine.prepare(44100.0, 480);
+    rig.loudestOf(480);
+    CHECK(watched.framesHeard() == 960);
+    watched.watch(std::nullopt);
+    rig.loudestOf(480);
+    CHECK(watched.framesHeard() == 960);
+}
+
+TEST_CASE("nothing more goes to the screen once the watched EQ is off, replaced or without a track")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Eq{})).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    Rig rig(editor);
+    WatchedEq& watched = rig.engine.watchedEq();
+    watched.watch(3);
+    rig.engine.play({0, 0});
+    rig.loudestOf(480);
+    REQUIRE(watched.framesHeard() == 480);
+
+    SUBCASE("off") { REQUIRE(editor.apply(switchEffect(3, false)).ok()); }
+    SUBCASE("replaced") { REQUIRE(editor.apply(setEffect(3, Delay{})).ok()); }
+    SUBCASE("without a track") { REQUIRE(editor.apply(setSend(2, 3, Volume{0})).ok()); }
+    rig.engine.setSong(editor.snapshot());
+    rig.loudestOf(4800);
+    const std::uint64_t atTheEnd = watched.framesHeard();
+    CHECK(atTheEnd > 480); // The short way out can still be heard.
+    CHECK(atTheEnd < 480 + 4800);
+    rig.loudestOf(4800);
+    CHECK(watched.framesHeard() == atTheEnd);
+}
+
+TEST_CASE("how much a compressor squashes goes to the screen only while it is watched, and is 0 after a stop")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setSlot(0, {2, 8}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Compressor{.threshold = CompressorThreshold{-36},
+        .release = CompressorRelease{CompressorRelease::highest}})).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    Rig rig(editor);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(rig.engine.takeSquash() == SquashOfPlaces{});
+
+    rig.engine.watchCompressors(true);
+    CHECK(rig.engine.takeSquash() == SquashOfPlaces{});
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    const SquashOfPlaces first = rig.engine.takeSquash();
+    CHECK(allocationsOnThisThread() == before);
+    CHECK(first[3] > 1);
+    for (const std::size_t place : {0u, 1u, 2u, 4u, 5u, 6u, 7u})
+        CHECK(first[place] == 0);
+    const SquashOfPlaces again = rig.engine.takeSquash(); // Another picture, before any new sound.
+    CHECK(again[3] > 1);
+    CHECK(again[3] <= first[3]);
+
+    rig.engine.prepare(44100.0, 480);
+    rig.engine.watchCompressors(false);
+    rig.engine.watchCompressors(true); // So that nothing from before counts.
+    rig.loudestOf(44100); // Into the next note.
+    CHECK(rig.engine.takeSquash()[3] > 1);
+    rig.engine.stop();
+    rig.loudestOf(44100);
+    rig.engine.takeSquash();
+    CHECK(rig.loudestOf(480) == 0);
+    CHECK(rig.engine.takeSquash() == SquashOfPlaces{}); // Its Release would take much longer.
+
+    rig.engine.keyDown(2, Note{});
+    rig.loudestOf(9600);
+    CHECK(rig.engine.takeSquash()[3] > 1);
+    rig.engine.watchCompressors(false);
+    rig.loudestOf(480);
+    CHECK(rig.engine.takeSquash() == SquashOfPlaces{});
+}
+
 TEST_CASE("a slot can be heard while stopped, for one beat")
 {
     Editor editor;

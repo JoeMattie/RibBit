@@ -78,6 +78,8 @@ void LiveEngine::OpenSong::prepare(double sampleRate)
     auto next = std::make_unique<SongPlayer>(sampleRate, PlayOptions{}, Limiting::byCaller);
     if (player)
         next->carryOnFrom(*player);
+    next->showEqTo(eqOnScreen);
+    next->showCompressorsTo(compressorsOnScreen);
     next->showHeardOn(&heard);
     player = std::move(next);
     framesUntilSleep = static_cast<int>(sampleRate * secondsUntilSleep);
@@ -239,7 +241,13 @@ void LiveEngine::changeSongs()
         second = std::move(made);
         heardSecond.store(second.get(), std::memory_order_release);
     }
+    const auto placeOfEq = inView->eqOnScreen.place();
+    const bool areCompressorsWatched = inView->compressorsOnScreen.areWatched();
+    inView->eqOnScreen.watch(std::nullopt);
+    inView->compressorsOnScreen.watch(false);
     inView = inView == &first ? second.get() : &first;
+    inView->eqOnScreen.watch(placeOfEq);
+    inView->compressorsOnScreen.watch(areCompressorsWatched);
     // What was refused and how loud it was while nobody looked says nothing.
     inView->jumpWasRefused.store(false, std::memory_order_relaxed);
     for (std::atomic<float>& level : inView->trackLevels)
@@ -415,14 +423,20 @@ bool LiveEngine::stop()
     return inView->inbox.send(StopPlaying{++presses});
 }
 
+// Older than any press, so it takes none back.
+bool LiveEngine::stopOnlyThis()
+{
+    return inView->inbox.send(StopPlaying{});
+}
+
 bool LiveEngine::stopInBackground()
 {
     OpenSong* other = inBackground();
     return !other || other->inbox.send(StopPlaying{++presses});
 }
 
-// A song whose queue is full gets no new Play either. So never more than one command reaches it beside its queue, and
-// its player has room for that.
+// A song whose queue is full gets no new Play either. So no more than one command reaches it beside its queue, or two
+// when the queue is emptied in between. Its player has room for both.
 bool LiveEngine::stopBoth()
 {
     StopPlaying stop{++presses};

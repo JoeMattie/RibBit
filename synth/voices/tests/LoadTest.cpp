@@ -1,5 +1,6 @@
-// How much of a processor core many notes take whose sounds have four oscillators each. This prints it, for computers that
-// nobody here has. A test build is many times slower than the app, so only the numbers of a release build say something.
+// How much of a processor core many notes take whose sounds have four oscillators each, also when the arpeggiator plays five
+// pitches at once in each of them. This prints it, for computers that nobody here has. A test build is many times slower
+// than the app, so only the numbers of a release build say something.
 
 #include "synth/instruments/ControlTable.h"
 #include "synth/mix/Mixer.h"
@@ -49,7 +50,7 @@ ControlValues busyOscillator(int number)
 /// On each step, every track starts one note in place of its oldest one. So all of them are held all the time.
 class Band {
 public:
-    explicit Band(int notesOnTrack)
+    Band(int notesOnTrack, bool playsChords)
         : voices(static_cast<std::size_t>(trackCount * notesOnTrack)), mixer(rate, framesInBlock)
     {
         int number = 0;
@@ -57,6 +58,9 @@ public:
             Instrument instrument{.name = "Busy", .controls = busyOscillator(number++)};
             for (ControlValues& other : instrument.otherOscillators)
                 other = busyOscillator(number++);
+            if (playsChords)
+                instrument.controls.insert({{"arpeggio", "on"}, {"arpeggio_speed", "all_at_once"}, {"arpeggio_1", 0.0},
+                    {"arpeggio_2", 4.0}, {"arpeggio_3", 7.0}, {"arpeggio_4", 11.0}, {"arpeggio_5", 14.0}});
             sounds.emplace_back(instrument);
         }
         for (Voice& voice : voices)
@@ -113,8 +117,12 @@ private:
 TEST_CASE("many notes with four oscillators each can all be held, and this is what they take")
 {
     using Clock = std::chrono::steady_clock;
-    for (const int notesOnTrack : {4, 5}) {
-        Band band(notesOnTrack);
+    struct Load {
+        int notesOnTrack;
+        bool hasChords;
+    };
+    for (const auto [notesOnTrack, hasChords] : {Load{4, false}, Load{5, false}, Load{4, true}, Load{5, true}}) {
+        Band band(notesOnTrack, hasChords);
         std::vector<double> shares; // Of the time that there is for each block.
         for (double played = 0; played < seconds; played += framesInBlock / rate) {
             const auto start = Clock::now();
@@ -124,7 +132,8 @@ TEST_CASE("many notes with four oscillators each can all be held, and this is wh
         CHECK(band.areAllHeld());
         std::ranges::sort(shares);
         const double all = std::accumulate(shares.begin(), shares.end(), 0.0) / static_cast<double>(shares.size());
-        std::cout << "Found out: " << trackCount * notesOnTrack << " notes with four oscillators each take " << all
+        std::cout << "Found out: " << trackCount * notesOnTrack << " notes with four oscillators each"
+                  << (hasChords ? " and five pitches in each of them" : "") << " take " << all
                   << " % of a core, half of the blocks less than " << shares[shares.size() / 2] << " %, 99 of 100 less than "
                   << shares[shares.size() * 99 / 100] << " %, the slowest " << shares.back() << " %" << std::endl;
     }

@@ -2,7 +2,7 @@
 
 This page explains what a note holds, how a note ends, and what the **Note Grid** draws. For the steps to enter or edit notes, see [Write and edit notes](write-notes.md).
 
-![A close-up of the Note Grid from 0.1.0-test.55: the first 16 steps across all 16 tracks, with solid black lines after tracks 4, 8, and 12. Notes and stops look like small raised keys. A plain note has a glass top: a soft white light lies over its upper half, below the name, and ends in a gentle curve, with a little back at the lower edge. The notes on track 15 are arp notes of an instrument with Arp on, so their keys are polished metal in the colour of the instrument, with lights for the pitches and a tiny line of intervals under each name. Notes are filled by pitch, bordered by instrument, and stand higher for louder velocities. A tail behind each note shows how long it rings and how it fades. Stops are grey and have no glass light. One plain green outline surrounds the selected slot.](../images/grid-close-up.png)
+![A close-up of the Note Grid from 0.1.0-test.56: the first 16 steps across all 16 tracks, with solid black lines after tracks 4, 8, and 12. Notes and stops look like small raised keys. A plain note has a glass top: a soft white light lies over its upper half, below the name, and ends in a gentle curve, with a little back at the lower edge. The notes on track 15 are arp notes of an instrument with Arp on, so their keys are polished metal in the colour of the instrument, with lights for the pitches and a tiny line of intervals under each name. Notes are filled by pitch, bordered by instrument, and stand higher for louder velocities. A tail behind each note shows how long it rings and how it fades. Stops are grey and have no glass light. One plain green outline surrounds the selected slot.](../images/grid-close-up.png)
 
 ## What a note stores
 
@@ -14,9 +14,9 @@ A note stores four values. An arp note also stores a chord of its own:
 | Instrument | 1 to 99. A new note gets the current instrument. | The sound that plays the note. |
 | Velocity | 1 to 127. A new note gets the **Velocity** slider value. | How loud the note starts. |
 | Glide | Off by default. | Whether the note slides from the note before it on the same track. |
-| Arp chord | Up to five pitches from -84 to +84 semitones from the note, or Off. Empty for a plain note. | The chord that the arp note runs through, whatever the arpeggiator of its instrument says. |
+| Arp chord | The note itself and up to four pitches from -84 to +84 semitones from it, or Off. Empty for a plain note. | The pitches that the arp note runs through, whatever the arpeggiator of its instrument says. The note itself always comes first. |
 
-An arp note is still one note in one slot. It plays its chord over and over for as long as it sounds, using the **Speed** of its instrument. With **Arp** on, keys held together write one arp note; see [Use the arpeggiator and arp notes](sounds.md#use-the-arpeggiator-and-arp-notes).
+An arp note is still one note in one slot. It plays the note itself first and then its other pitches over and over for as long as it sounds, using the **Speed** of its instrument. With **Arp** on, keys held together write one arp note, and the lowest key is the note itself; see [Use the arpeggiator and arp notes](sounds.md#use-the-arpeggiator-and-arp-notes).
 
 A slot holds only one item. A note, a stop, or a pattern break replaces what was in the slot. Empty slots, stops, and breaks are not notes, so **Set notes** and transpose leave them alone.
 
@@ -66,7 +66,7 @@ Each pattern chip in the **Pattern Grid** shows the colours of its notes above a
 
 A pattern with arp notes has a chip of metal. The more of its filled slots belong to arp notes, or to notes of an instrument with **Arp** on, the stronger the metal is. Shine and border cover the whole chip evenly. The higher the chords are on average, the closer together the lights are. The metal lies over the colours, and the number lies over the metal.
 
-![The Pattern Grid from 0.1.0-test.55, showing columns 1 to 18 and part of the next column. The chips show the colours of notes and instruments. The slots of pattern 03 in the bottom row have chips of metal, with a shine over their colours and the number 03 over the metal.](../images/pattern-grid.png)
+![The Pattern Grid from 0.1.0-test.56, showing columns 1 to 18 and part of the next column. The row labels 1-4, 5-8, 9-12 and 13-16 show in full at the left. The chips show the colours of notes and instruments. The slots of pattern 03 in the bottom row have chips of metal, with a shine over their colours and the number 03 over the metal.](../images/pattern-grid.png)
 
 With another skin, the default colours of the instruments change in the chips too, and chosen colours stay. Changes to notes, pitch and instrument update the chips at once. While you drag notes, change a pitch, or carry a stop, the chip waits until you release. **Tempo**, **Shuffle %**, the colours of the instruments, and the sound's **Attack**, **Decay**, **Sustain**, **Release**, and **Length** update the chips about 0.15 seconds after you stop turning. Then the chips change one after the other, those in view first and from left to right, so the playhead goes on. Velocity, **MUTE**, and **SOLO** do not change a chip. With **Instrument Track Lock Mode** on, a pattern that stands in several rows shows the note lengths and the instrument colours of its topmost row in all its small pictures; what you hear is right, and so is the Note Grid.
 

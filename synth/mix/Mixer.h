@@ -63,6 +63,9 @@ struct MixSettings {
     FaderPlaces faders;
     HeardRack rack;
     double stepFrames; ///< The length of a step now, for the effects.
+    // For the screen, if there is one. They change nothing of the sound.
+    WatchedEq* watchedEq = nullptr;
+    WatchedCompressors* watchedCompressors = nullptr;
 };
 
 /// Who keeps the result at or below -1 dBFS. When several mixes are added together, only the sum can be limited.

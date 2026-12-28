@@ -297,11 +297,14 @@ void MixerPanel::showSong()
     showWhatIsInNote();
 }
 
-void MixerPanel::moveMeters()
+/// All in one go, because each picture of the window costs time, however little of it is new.
+void MixerPanel::moveWithSound()
 {
     const auto now = mixer::LevelMeters::Clock::now();
     if (meters.update(context.engine.takeLevels(), now, context.heard.delaySeconds()))
         board.showMeters(meters.places());
+    if (open)
+        open->view.moveWithSound();
 }
 
 void MixerPanel::showOnShelf(mixer::EffectShelf::ChangedBy by)

@@ -110,7 +110,8 @@ struct RealRig {
     std::function<bool(const juce::File&)> recycleBin = [](const juce::File&) { return false; };
     FakeWindows* windows = nullptr;
     DiskWithOthers exportDisk;
-    DiskWithOthers spareDisk; // For the spare copies and the songs from other folders only.
+    // For the spare copies, for songs from other folders, and to find out where links lead.
+    DiskWithOthers& spareDisk = DiskWithOthers::make();
     DiskWithOthers keeperDisk;
     Rig::NoPanels panels;
     AppModel model;

@@ -91,7 +91,8 @@ bool removeOldFile(Disk& disk, const OwnSound& old, const fs::path& newFile)
         return true;
     if (!isSame && disk.look(old.file) == Found::file)
         return false;
-    return !old.report.keepOriginal() && isGone(disk.removeOurs(old.file, old.content));
+    return !old.report.keepOriginal() && !whyItMustStay(disk, old.file) &&
+           isGone(disk.removeOurs(old.file, old.content));
 }
 
 } // namespace
@@ -179,6 +180,8 @@ SavedSound renameOwnSound(Disk& disk, FileSaver& saver, const fs::path& folder, 
                         .trouble = SaveTrouble::other,
                         .error = {ErrorKind::refused,
                                   "This sound is a link to a file in another place. It can be used, but not renamed."}}};
+    if (auto whyNot = whyItMustStay(disk, sound.file)) // Before there is a third file on that drive.
+        return {.end = {.file = sound.file, .trouble = whyNot->trouble, .error = std::move(whyNot->error)}};
     Instrument renamed = sound.sound;
     renamed.name = newName;
     // On most drives "Bass" and "bass" are the same file.
@@ -197,6 +200,8 @@ Status removeOwnSound(Disk& disk, const OwnSound& sound)
 {
     if (disk.isLink(sound.file))
         return Error{ErrorKind::refused, "This sound is a link to a file in another place. It can be used, but not deleted."};
+    if (auto whyNot = whyItMustStay(disk, sound.file))
+        return std::move(whyNot->error);
     const auto because = [](const char* message) { return Error{ErrorKind::cannotWrite, message}; };
     switch (disk.removeOurs(sound.file, sound.content)) {
     case DiskResult::done:

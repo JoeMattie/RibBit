@@ -10,6 +10,8 @@ MixerSlider::MixerSlider(SliderStyle style, int amountPerNotch)
     constexpr bool controlKeyChangesSpeed = false;
     setVelocityModeParameters(1.0, 1, 0.0, controlKeyChangesSpeed);
     onTakeBack = [this, bringBack = onTakeBack](double valueBefore) {
+        if (!isEnabled()) // A press on it begins no drag, so what is known here can be from an earlier one.
+            return;
         bringBack(ownBeforeDrag.value_or(juce::roundToInt(valueBefore)));
         if (!wasInNoteBeforeDrag)
             onTakeOutOfNote();
@@ -62,6 +64,8 @@ void MixerSlider::showAmount(int amountToShow)
 
 void MixerSlider::mouseDown(const juce::MouseEvent& event)
 {
+    if (isPressFromOther(event))
+        return;
     if (rightClick.uses(event))
         return endDrag();
     beforeMove();
@@ -74,7 +78,7 @@ void MixerSlider::mouseDrag(const juce::MouseEvent& event)
     beforeMove();
     const int before = amount();
     EscapableSlider::mouseDrag(event);
-    if (!hasDragEnded())
+    if (!hasDragEnded() && !isFromOther(event))
         tellIfItStays(before);
 }
 
@@ -87,7 +91,7 @@ void MixerSlider::mouseUp(const juce::MouseEvent& event)
 
 void MixerSlider::mouseDoubleClick(const juce::MouseEvent& event)
 {
-    if (rightClick.hasUsedPress() || !isEnabled())
+    if (isFromOther(event) || rightClick.hasUsedPress() || !isEnabled())
         return;
     const int before = amount();
     EscapableSlider::mouseDoubleClick(event);
@@ -97,8 +101,8 @@ void MixerSlider::mouseDoubleClick(const juce::MouseEvent& event)
 
 void MixerSlider::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
 {
-    if (leavesWheel(event, wheel))
-        return Component::mouseWheelMove(event, wheel); // On to what is around it.
+    if (isWheelTaken(event, wheel))
+        return;
     if (!isEnabled() || event.mods.isAnyMouseButtonDown() || wheel.isInertial)
         return;
     beforeMove();

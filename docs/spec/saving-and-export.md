@@ -516,7 +516,7 @@ A field missing from an older file, or an unknown one in a newer file, is normal
 | Field | Kind | Range | Default | Notes |
 |---|---|---|---|---|
 | `format` | text | exactly `pattern-song` | none | Missing or different: not our file, so refuse it. |
-| `formatVersion` | whole number | 1 or more | none | The version of these rules that the file needs, from 2 to 12. It is 3 only with a pulse of its own width, 4 only with [another wave of its own width](#the-width-of-a-wave-in-a-file), 5 only with Instrument Track Lock Mode on, 6 with automation notes, 7 with another oscillator or a changed Volume for all four, 8 with a drawn wave, 9 with shared effects or a send, 10 with the arpeggiator or an arp note, 11 with a reverb, and 12 with a filter. [Version 1](#songs-of-version-1) had 8 tracks. Missing or invalid: damaged. |
+| `formatVersion` | whole number | 1 or more | none | The version of these rules that the file needs, from 2 to 13. It is 3 only with a pulse of its own width, 4 only with [another wave of its own width](#the-width-of-a-wave-in-a-file), 5 only with Instrument Track Lock Mode on, 6 with automation notes, 7 with another oscillator or a changed Volume for all four, 8 with a drawn wave, 9 with shared effects or a send, 10 with the arpeggiator or an arp note, 11 with a reverb, 12 with a filter, and 13 with one of the new arpeggiator speeds. [Version 1](#songs-of-version-1) had 8 tracks. Missing or invalid: damaged. |
 | `oldestReader` | whole number | 1 to `formatVersion` | `formatVersion` | The oldest version that can still make sense of this file. Now 2, so an app from before the four rows refuses it and leaves it alone. |
 | `savedBy` | text | up to 100 characters | empty | `PatternSequencer` and the version of the app, for information only. The name that people know is not in the file, because it could change. |
 | `song` | object | – | none | Missing: damaged. |
@@ -596,7 +596,7 @@ The controls, their ranges and their defaults belong to the [synth proposal](syn
 
 - **Choices that look like numbers** are still ids: `"4_steps"` for `lfo_steps`, `"3_per_step"` for `roll`, and `"all_at_once"` for `arpeggio_speed`. So is on and off: `"on"` for `lfo_sync` or `arpeggio`.
 - **`sound_volume`** is the **Volume** of all four oscillators, from 0 to 2, default 1. **`wave_start`** is where in its cycle a wave begins, from 0 to 100%, default 0; it has no control on the panel. A file has them only when they are not at the default.
-- **Arpeggiator:** `arpeggio` (`off`, `on`), `arpeggio_1` to `arpeggio_5` (a whole number from -24 to 24, or `off`), `arpeggio_speed` (`1_per_step`, `2_per_step`, `3_per_step`, `4_per_step`, `6_per_step`, `8_per_step`, `all_at_once`). They stand with the first oscillator and count for all. Usual: `off`, 0, four times `off`, `4_per_step`. If one is different, all seven are in the file.
+- **Arpeggiator:** `arpeggio` (`off`, `on`), `arpeggio_1` to `arpeggio_5` (a whole number from -24 to 24, or `off`), and `arpeggio_speed`. They stand with the first oscillator and count for all. `arpeggio_1` is the note itself now: it is always 0 in a new file and has no control in the panel. Only an older file can have something else there, and RibBit then makes it 0 and says that sounds may differ. `arpeggio_2` to `arpeggio_5` are **Pitch 1** to **Pitch 4** on the screen, and all four start at `off`. `arpeggio_speed` has 21 choices: the seven old ids `1_per_step` (1/16), `2_per_step` (1/32), `3_per_step` (1/48), `4_per_step` (1/64), `6_per_step` (1/96), `8_per_step` (1/128) and `all_at_once` (All at once), and the later choices `1_per_16_steps` (1/1), `1_per_8_steps` (1/2), `1_per_6_steps` (3/8), `1_per_4_steps` (1/4), `1_per_3_steps` (3/16), `3_per_8_steps` (1/6), `1_per_2_steps` (1/8), `2_per_3_steps` (3/32), `3_per_4_steps` (1/12), `5_per_4_steps` (1/20), `4_per_3_steps` (3/64), `3_per_2_steps` (1/24), `5_per_2_steps` (1/40) and `5_per_step` (1/80). A new instrument starts at 1/16 (`1_per_step`) and writes its speed into the file. A file that does not say the speed means 1/64 (`4_per_step`) wherever the arpeggiator can be heard, as before. If any setting of the arpeggiator differs from what a file without it means, all seven are in the file.
 - **Oscillators 2 to 4:** `settings` can end with `oscillators`, a list of up to three entries for oscillators 2 to 4. Each entry is an object with the settings of a sound, without `glide_time`, `sound_volume`, `chord`, `roll`, `arpeggio`, `arpeggio_1` to `arpeggio_5` and `arpeggio_speed`, which belong to the whole sound, and with `oscillator`, which is `"on"` or `"off"`. When `oscillator` is missing, it is on. An oscillator that was never on is `null`, and nothing stands after the last one that was. A sound whose other oscillators were never on has no list. A fifth entry is left out, as a repair.
 - **Drawn wave:** `drawn_wave` is an object with `name` (up to 40 characters) and `points` (2 to 1,024 whole numbers from -10,000 to 10,000). `waveform` is `"drawn"` to play it. A sound holds at most one drawn wave for each oscillator, and it stays in the sound when another wave is chosen. A file has `drawn_wave` only when there is one; if `waveform` is `"drawn"` without one, the reader puts the usual wave back as a repair. An older release plays the notes without the drawn wave, says that the sound was made with a newer version, and keeps the wave.
 - **`tune`, `fine_tune` and `sub_octave`** are whole numbers, and saved as numbers. `fine_tune` counts hundredths of a semitone, from -100 to 100. It is 0 when missing.
@@ -819,7 +819,7 @@ A preset is one instrument in a file, with the same rules. Which screens save an
 | File ending | `.bit` (**Decided**) |
 | Where | On Windows, `RibBit\Sounds` beside the app, or in Documents for the exceptions under [Beside the app, on Windows](#beside-the-app-on-windows). On a Mac, `RibBit\Sounds` in the user's Documents folder. Own waves are `.bit` files in the `Waves` folder inside it |
 | `format` | `pattern-sound` |
-| `formatVersion`, `oldestReader`, `savedBy` | As in a song, with numbers of its own: `formatVersion` is 1, or 2 with a pulse of its own width, 3 with [another wave of its own width](#the-width-of-a-wave-in-a-file), 4 with another oscillator or a changed Volume for all four, 5 with a drawn wave, or 6 with the arpeggiator, and `oldestReader` is 1. |
+| `formatVersion`, `oldestReader`, `savedBy` | As in a song, with numbers of its own: `formatVersion` is 1, or 2 with a pulse of its own width, 3 with [another wave of its own width](#the-width-of-a-wave-in-a-file), 4 with another oscillator or a changed Volume for all four, 5 with a drawn wave, 6 with the arpeggiator, or 7 with one of the new arpeggiator speeds, and `oldestReader` is 1. |
 | `sound` | An object with `name`, `drum`, `synthVersion` and `settings`, exactly as in `instruments[]` but without `number` and `colour` |
 
 Loading a preset copies it into the song, once the song with the preset in it has passed the [check](#limits). Changing or deleting the preset file later has no effect on the song.
@@ -892,16 +892,18 @@ Every release before the one with 16 tracks made them. A pattern had all 8 track
 | | 10 | The arpeggiator, or an arp note | 2 |
 | | 11 | A reverb in the effects rack | 2 |
 | | 12 | A filter in the effects rack | 2 |
+| | 13 | One of the new arpeggiator speeds | 2 |
 | Sound | 1 | – | 1 |
 | | 2 | A pulse of its own width | 1 |
 | | 3 | Any other wave of its own width | 1 |
 | | 4 | More than one oscillator, or a changed Volume for all four | 1 |
 | | 5 | A drawn wave | 1 |
 | | 6 | The arpeggiator | 1 |
+| | 7 | One of the new arpeggiator speeds | 1 |
 
 **When to raise the numbers.** Any release that adds or changes something in the file, even one synth control, takes the next `formatVersion`. It raises `oldestReader` only if an older app could no longer make sense of the file, for example because an existing field now means something else.
 
-**A file gets the number of the newest thing in it,** not the newest number that the app knows. A song with automation notes but no newer thing is version 6; a song with another oscillator or a changed Volume for all four is version 7; a sound with a drawn wave makes the song version 8 and the sound version 5; a song with effects or a send is version 9; a song with the arpeggiator or an arp note is version 10, and a saved sound with the arpeggiator is version 6; a song with a reverb is version 11, and a song with a filter is version 12. A song with Instrument Track Lock Mode on alone is version 5. Otherwise, a song without a width that needs a higher number is still version 2, so older releases open it without a message. That holds for its instruments and for `savedSounds`. A setting that the app does not know does not count. An old song with a `chord` turns its chord notes into oscillators when it opens, and gets version 7 at its next Save. An old sound with a `roll` becomes an arpeggiator when it opens, and gets version 10 at its next Save.
+**A file gets the number of the newest thing in it,** not the newest number that the app knows. A song with automation notes but no newer thing is version 6; a song with another oscillator or a changed Volume for all four is version 7; a sound with a drawn wave makes the song version 8 and the sound version 5; a song with effects or a send is version 9; a song with the arpeggiator or an arp note is version 10, and a saved sound with the arpeggiator is version 6; a song with a reverb is version 11, a song with a filter is version 12, and a song or saved sound with one of the new arpeggiator speeds is version 13 or version 7. A song with Instrument Track Lock Mode on alone is version 5. Otherwise, a song without a width that needs a higher number is still version 2, so older releases open it without a message. That holds for its instruments and for `savedSounds`. A setting that the app does not know does not count. An old song with a `chord` turns its chord notes into oscillators when it opens, and gets version 7 at its next Save. An old sound with a `roll` becomes an arpeggiator when it opens, and gets version 10 at its next Save.
 
 **What is missing** counts as damage only from the version on that brought it. Songs of version 2 and sounds of version 1 have all the fields of the tables above, so a gap in them is reported.
 
@@ -1105,6 +1107,8 @@ The path can be too long as well. That depends on the folder, so it counts only 
 - If a Rename for all versions stops in the middle, turn Version mode off and give the remaining files the new name one by one.
 - With Version mode off, all files are shown separately, as before.
 
+When two songs would show the same name because only the sign before the number differs, such as "Night bus v7" and "Night bus_3", each entry shows the whole name of its newest file.
+
 A number at the end of a name is a version only if a sign stands directly before it, or a letter that stands alone. It can be in brackets.
 
 | Names in a folder | They are | The next version |
@@ -1141,7 +1145,8 @@ Every message says what happened and what to do. If an export fails, an older fi
 | Nothing to export: no notes, or every position is skipped | "There are no notes to export." |
 | Every track with notes is left out | "All tracks with notes are muted, or silent because of SOLO." |
 | No note has an instrument | "The notes have no instrument, so nothing can be heard." |
-| For WAV and MP3, the master volume is at 0, or that of every track with notes | "The volume is at 0, so nothing can be heard." This is said after the choice of the kind. A song whose volume is 0 can be exported as MIDI. All other reasons still come before anything is asked. |
+| For WAV and MP3, **Master** is at 0 | "Master is at 0 in the Mixer, so nothing can be heard." This is said after the choice of the kind. A song whose master volume is 0 can be exported as MIDI. All other reasons still come before anything is asked. |
+| For WAV and MP3, the tracks with notes all have volume at 0 or are silent because of MUTE or SOLO | "All tracks with notes have their volume at 0, or are silent because of MUTE or SOLO." This is said after the choice of the kind. Such a song can be exported as MIDI. All other reasons still come before anything is asked. |
 | The finished sound is silent for any other reason, such as the volume of an instrument | "Nothing in this song can be heard." No file is made, and an older one is kept. |
 | Not enough space | Checked before starting, and again if writing fails: "Not enough space on “Blue stick”. This export needs about 120 MB there." The message names the drive, because the app also needs room in its own folder during an export: about twice the size of a 16-bit WAV. |
 | Not allowed to write there | "Windows does not allow saving in this folder. Choose another one." The save window opens again. |
@@ -1259,7 +1264,7 @@ At the end of the song, every held sound ends with the last step.
 
 **Decided.** The synth can [turn one typed note into a chord](synth-proposal.md#chords-in-detail), but the MIDI file holds only the note in the grid. In Louie's words: "in midi it should only export as the single note trigger in the grid. any chords are being done by the synth and has nothing to do with midi."
 
-So Chord and Roll change nothing in the file, and there is no setting for it. An arp note is the exception. It has a chord of its own, and the file holds that whole chord for the length of the note. The five pitches of an instrument with Arp on stay out, like Chord and Roll. A pitch that is in the chord twice counts once. With all five pitches off, the note is its own key. In a glide, the pitches that both notes have go on as one long note; only the others end and start. MP3 and WAV hold the sound itself, so chords are heard there. Automation notes are not in the MIDI file either; a track that only an automation note opens is in it, as in playback, and WAV and MP3 files sound like playback.
+So Chord and Roll change nothing in the file, and there is no setting for it. An arp note is the exception. It has a chord of its own, and the file holds that whole chord for the length of the note. The four pitches of an instrument with Arp on stay out, like Chord and Roll. A pitch that is in the chord twice counts once. With all four pitches off, the note is its own key. In a glide, the pitches that both notes have go on as one long note; only the others end and start. MP3 and WAV hold the sound itself, so chords are heard there. Automation notes are not in the MIDI file either; a track that only an automation note opens is in it, as in playback, and WAV and MP3 files sound like playback.
 
 ### Exact file layout
 

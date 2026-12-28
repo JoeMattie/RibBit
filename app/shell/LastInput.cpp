@@ -43,6 +43,36 @@ LastInput::~LastInput()
     juce::Desktop::getInstance().removeFocusChangeListener(this);
     juce::Desktop::getInstance().removeGlobalMouseListener(this);
     listenTo(nullptr);
+    for (const auto& press : endedPresses)
+        if (press.button != nullptr)
+            press.button->removeListener(this);
+}
+
+// Presses that another song has ended
+
+void LastInput::endPresses()
+{
+    isHeldKeyOver = true;
+    std::erase_if(endedPresses, [](const auto& press) { return press.button == nullptr; });
+    for (const auto& source : juce::Desktop::getInstance().getMouseSources()) {
+        auto* button = source.isDragging() ? dynamic_cast<juce::Button*>(source.getComponentUnderMouse()) : nullptr;
+        if (button == nullptr)
+            continue;
+        endedPresses.push_back({button, source, source.getLastMouseDownTime()});
+        button->addListener(this);
+        button->setState(juce::Button::buttonNormal);
+    }
+}
+
+// JUCE makes a click of a release only when the button is down until then. Each movement of the hand presses it again.
+void LastInput::buttonStateChanged(juce::Button* button)
+{
+    const auto isOfButton = [button](const auto& press) { return press.button == button; };
+    std::erase_if(endedPresses, [&](const auto& press) { return isOfButton(press) && !press.isHeld(); });
+    if (std::ranges::none_of(endedPresses, isOfButton))
+        button->removeListener(this);
+    else if (button->isDown())
+        button->setState(juce::Button::buttonNormal);
 }
 
 // Clicks
@@ -178,6 +208,9 @@ bool LastInput::keyPressed(const juce::KeyPress& key, juce::Component* part)
 {
     const auto isForBehind = isForPartBehind(key, *part); // First, because the part can go when the focus moves.
     const auto isHeld = isRepeat(key);
+    if (isHeld && isHeldKeyOver)
+        return true;
+    isHeldKeyOver = false;
     if (!isHeld)
         keyCame();
     const auto isForOther = isForOtherQuestion(key);
