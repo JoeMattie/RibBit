@@ -5,6 +5,8 @@
 
 #include "controls/ControlsArea.h"
 
+#include <cstdlib>
+
 using namespace iconsequence;
 using namespace iconsequence::test;
 
@@ -171,7 +173,7 @@ TEST_CASE("a click reaches Automation and Tempo while a short message is there")
     REQUIRE(rig.song().tempo == Tempo{120});
     window.click(find<juce::Slider>(rig.area, "Tempo"), 1000); // In the middle.
     rig.deliverChanges();
-    CHECK(rig.song().tempo == Tempo{160});
+    CHECK(std::abs(rig.song().tempo.value() - 160) <= 3); // A step of the mouse is as much.
     rig.type("Tempo", "90");
     CHECK(rig.song().tempo == Tempo{90});
     window.click(find(rig.area, "Automation"), 2000);
