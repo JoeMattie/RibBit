@@ -159,6 +159,9 @@ TEST_CASE("a slider of every pedal has the purple edge while a selected note cha
     SelectedMixer rig; // FX 1 is a delay already.
     rig.add("Filter", 2);
     rig.add("Compressor", 3);
+    rig.add("Reverb", 4);
+    REQUIRE(rig.workspace.change(setEffect(4, Reverb{.gapSync = true})));
+    rig.deliverChanges();
     rig.before = rig.app.editor.song();
     struct Case {
         int number;
@@ -169,10 +172,14 @@ TEST_CASE("a slider of every pedal has the purple edge while a selected note cha
     const std::vector<Case> cases{{1, "Delay", "Repeats", "Volume", "effect.1.delay.repeats", 20.0, 21.0},
                                   {2, "Filter", "Resonance", "Cutoff", "effect.2.filter.resonance", 20.0, 21.0},
                                   {3, "Compressor", "Threshold", "Gain", "effect.3.compressor.threshold", -20.0, -19.0},
-                                  {3, "Compressor", "Ratio", "Attack", "effect.3.compressor.ratio", 6.0, 6.5}};
+                                  {3, "Compressor", "Ratio", "Attack", "effect.3.compressor.ratio", 6.0, 6.5},
+                                  {4, "Reverb", "Length", "Volume", "effect.4.reverb.length_ms", 2000.0, 2100.0},
+                                  {4, "Reverb", "Gap", "Volume", "effect.4.reverb.gap_ms", 40.0, 45.0},
+                                  {5, "Reverb", "Gap", "Volume", "effect.5.reverb.gap_steps", 1.5, 1.6}};
     for (const auto& each : cases) {
         CAPTURE(each.control);
-        auto& slider = rig.setting(each.number, each.changed, each.kind);
+        auto& slider =
+            each.changed == "Gap" ? gapOf(rig, each.number) : rig.setting(each.number, each.changed, each.kind);
         REQUIRE(dynamic_cast<mixer::PedalSlider*>(&slider) != nullptr);
         CHECK_FALSE(isPurple(slider));
         rig.putNote(place, {{each.control, each.value}});
