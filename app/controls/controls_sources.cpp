@@ -1,5 +1,6 @@
 // Every .cpp in this folder is listed here and nowhere else.
 #include "ArmButton.cpp"
+#include "ArpKeys.cpp"
 #include "ButtonKey.cpp"
 #include "ChordTracks.cpp"
 #include "ColourSliders.cpp"

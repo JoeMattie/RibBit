@@ -186,7 +186,7 @@ TEST_CASE("half speed sounds exactly like half the tempo, also when it is switch
             loudest = std::max(loudest, std::ranges::max(sound));
         }
         CHECK(isSame);
-        CHECK(loudest > 0.01f);
+        CHECK(loudest > 0.001f); // Not silence. Some of these songs are very quiet.
     }
 }
 

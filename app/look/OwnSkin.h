@@ -36,7 +36,15 @@ Skin skinOf(const OwnSkin&);
 // The same skin with a value in every field, for whoever has to show them.
 OwnSkin filledIn(OwnSkin);
 
-inline constexpr FileKind skinFile{".skin", "pattern-skin", "skin", 1, 1, 1, 1, 1, 1, 1};
+// By the names of the fields. What only songs and sounds have stays out of it, whatever comes to that.
+inline constexpr FileKind skinFile = [] {
+    FileKind kind{};
+    kind.ending = ".skin";
+    kind.format = "pattern-skin";
+    kind.noun = "skin";
+    kind.version = kind.plainVersion = kind.oldestReader = 1;
+    return kind;
+}();
 
 // The same skin always gives the same text.
 std::string skinToText(const OwnSkin&);
