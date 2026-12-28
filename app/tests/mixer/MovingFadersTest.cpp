@@ -235,9 +235,9 @@ TEST_CASE("while the song plays, a send shows what is heard, and a notch of the 
     rig.playTo(3.5);
     CHECK(rig.box().amount() == 41);
     CHECK_FALSE(rig.isChangedInPlay("track.3.send_1"));
+    rig.waitForTimers(600); // Until then, the hand is still on the wheel.
     rig.playTo(6.5);
     CHECK(rig.box().amount() == 20);
-    rig.waitForTimers(600);
     rig.workspace.undo();
     CHECK(rig.app.editor.song() == rig.before);
     rig.workspace.togglePlay();
