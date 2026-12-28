@@ -200,6 +200,7 @@ public:
 
     /// The loudest sound since the last call: on the tracks of the song in view, and on the left and the right of all
     /// that is heard. For meters: call it from one place only.
+    /// This is from before Volume on the main page, so a meter stays up while a person listens quietly.
     Levels takeLevels();
 
     /// How many samples late everything comes out, because the limiter looks ahead. Add it to the delay
