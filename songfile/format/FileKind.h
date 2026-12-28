@@ -50,6 +50,8 @@ inline constexpr int automatedSendsVersion = 14;
 inline constexpr int compressorVersion = 15;
 /// Of a song with an EQ among its effects.
 inline constexpr int eqVersion = 16;
+/// Of a song in which an automation note changes a setting of an effect. EffectControls.cpp in core has it too.
+inline constexpr int automatedSettingsVersion = 17;
 /// Of a song with a tube drive among its effects.
 inline constexpr int tubeDriveVersion = 21;
 

@@ -14,12 +14,13 @@
 
 namespace iconsequence {
 
-/// The sounds, faders and sends that are heard: the ones of the song, and over them what automation notes have changed.
+/// The sounds, faders and effects that are heard: those of the song, and over them what automation notes have changed.
 /// The song itself never changes through this.
 ///
 /// A change holds until another automation note changes the same control, or until a person does, also by putting another
-/// sound into the slot. It also holds for an oscillator that is off, until it is switched on. A step that does not
-/// simply follow the one before it begins with everything as if the song had played from its beginning up to there.
+/// sound into the slot. It also holds for an oscillator that is off, until it is switched on, and for an effect that is
+/// gone, until it is back. A step that does not simply follow the one before it begins with everything as if the song
+/// had played from its beginning up to there.
 ///
 /// After the constructor, every function is safe on the sound thread.
 class HeardSettings {
@@ -65,8 +66,7 @@ private:
     void takeOver(const PlayableSong& song);
     void beginColumn(const PlayableSong& song, const Sequencer& sequencer);
     void changeOnStep(const PlayableSong& song, const Sequencer& sequencer, int step);
-    bool hasSlidTo(
-        std::size_t control, float value, std::int64_t tick, const SongAutomation& automation, int place) const;
+    bool hasSlidTo(std::size_t control, float value, std::int64_t tick) const;
     void change(std::size_t control, HeardValue value, const PlayableSong& song);
     void write(std::size_t control, HeardValue value);
     void writeToTrack(std::size_t control, HeardValue value);
@@ -94,12 +94,14 @@ private:
         float to = 0;
         std::int64_t begins = 0;
         std::int64_t ends = 0;
+        std::uint64_t call = 0; ///< Of slide(), when it moved the control last. An edit can take a slide out for a while.
 
         friend bool operator==(const Way&, const Way&) = default;
     };
+    std::uint64_t slideCalls = 0;
     /// What has moved a control last, if that was a slide. Only for those that the rack goes by, from firstOfTracks on.
     std::vector<std::optional<Way>> ways;
-    static Way wayAlong(const Slide& slide);
+    static Way wayAlong(const Slide& slide, std::uint64_t call);
     std::optional<Way> wayOf(std::size_t control) const;
     void setWay(std::size_t control, const std::optional<Way>& way);
 

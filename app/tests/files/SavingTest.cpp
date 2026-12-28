@@ -780,6 +780,20 @@ TEST_CASE("Save over a recovered song whose file cannot be read asks before repl
     CHECK(file.loadFileAsString() == "Newer contents");
 }
 
+TEST_CASE("Save puts a recovered song where its file was, and asks nothing when no file is there any more")
+{
+    RecoveredBus rig;
+    rig.answer("Recover");
+    REQUIRE(rig.desk.hasUnsavedChanges());
+    rig.desk.save();
+    rig.settle();
+    CHECK(rig.desk.question() == nullptr);
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    CHECK(rig.desk.file() == rig.song("Bus"));
+    REQUIRE(rig.keeper->allSaves.size() == 1);
+    CHECK_FALSE(rig.keeper->allSaves.back().agreed); // So a file that comes there meanwhile is not replaced.
+}
+
 TEST_CASE("Save as over the open song's changed file that cannot be read asks before replacing")
 {
     DeskRig rig;

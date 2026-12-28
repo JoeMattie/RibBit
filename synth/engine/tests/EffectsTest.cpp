@@ -250,7 +250,7 @@ TEST_CASE("automation of the volumes counts for the echoes, and leaves the sends
     }
 }
 
-TEST_CASE("blocks of any size give the same reverb while automation changes and slides what goes into it")
+TEST_CASE("blocks of any size give the same effects while automation changes and slides them and what goes into them")
 {
     Song song = shortNoteWithEchoes();
     song.effects[0] = Reverb{.length = ReverbLength{700}, .gapSync = true, .volume = Volume{100}};
@@ -260,6 +260,19 @@ TEST_CASE("blocks of any size give the same reverb while automation changes and 
     automation[{0, 6}] = {.changes = {{"track.1.volume", 10.0}, {"master.volume", 90.0}}, .glide = true};
     automation[{1, 5}].changes = {{"track.1.send_1", 30.0}};
     automation[{1, 9}] = {.changes = {{"track.1.send_1", 95.0}}, .glide = true};
+    song.effects[1] = Delay{.left = EchoSteps{1}};
+    song.effects[2] = TrackFilter{};
+    song.effects[3] = Compressor{.threshold = CompressorThreshold{-30}};
+    song.tracks[0].sends[1] = song.tracks[0].sends[2] = song.tracks[0].sends[3] = Volume{50};
+    automation[{2, 2}].changes = {{"effect.1.reverb.length_ms", 3000.0}, {"effect.2.delay.left", 2.0}};
+    automation[{2, 8}] = {.changes = {{"effect.1.reverb.length_ms", 200.0}, {"effect.1.reverb.low_cut", 900.0},
+                                      {"effect.1.reverb.gap_steps", 0.2}, {"effect.1.reverb.volume", 60.0},
+                                      {"effect.2.delay.repeats", 90.0}, {"effect.2.delay.high_cut", 700.0},
+                                      {"effect.3.filter.cutoff", 9000.0}, {"effect.3.filter.resonance", 70.0},
+                                      {"effect.4.compressor.threshold", -12.0}, {"effect.4.compressor.ratio", 12.5},
+                                      {"effect.4.compressor.attack_ms", 40.0}, {"effect.4.compressor.gain", 9.5},
+                                      {"effect.4.compressor.release_ms", 900.0}},
+                          .glide = true};
     const std::vector<float> whole = soundOf(song, 12 * step);
     CHECK(whole != soundOf(shortNoteWithEchoes(), 12 * step));
     for (const int block : {77, 512, 5000}) {
@@ -319,6 +332,77 @@ TEST_CASE("when a slide moves a track or its send, the echo gets quieter or loud
         const double share = std::min(1.0, (from + part / 2.0 - echo * step) / (slideEnd * step));
         const double heard = 8 * loudness(sound, from) / loudness(constant, from);
         CHECK(std::abs(heard - std::lerp(8.0, last, share)) < 0.017 * std::abs(last - 8));
+    }
+}
+
+TEST_CASE("a setting of an effect slides evenly for the ear, and is on time all the way")
+{
+    constexpr int slideEnd = 8;
+    Song song = makeNewSong();
+    slotIn(song, 0, {0, 0}) = Note{.pitch = Pitch{48}};
+    song.tracks[0].sends[0] = Volume{100};
+    std::string control;
+    std::function<Song(double)> stillAt; // With the value that the slide has after this share of its way.
+    const auto still = [&song](Effect effect) {
+        Song changed = song;
+        changed.effects[0] = effect;
+        return changed;
+    };
+    double last = 100;
+    int stepsLater = 0; // That it is heard.
+    const auto percent = [](double share) { return static_cast<int>(std::lround(100 * share)); };
+    SUBCASE("Cutoff goes in octaves")
+    {
+        control = "effect.1.filter.cutoff";
+        last = 12800;
+        stillAt = [&](double share) {
+            const auto cutoff = Cutoff::clamped(static_cast<int>(std::lround(200 * std::pow(64, share))));
+            return still(TrackFilter{.cutoff = cutoff, .resonance = Resonance{40}});
+        };
+    }
+    SUBCASE("Resonance")
+    {
+        control = "effect.1.filter.resonance";
+        stillAt = [&](double share) { return still(TrackFilter{.resonance = Resonance{percent(share)}}); };
+    }
+    SUBCASE("the volume of a delay")
+    {
+        control = "effect.1.delay.volume";
+        stillAt = [&](double share) {
+            return still(Delay{.left = EchoSteps{1}, .right = EchoSteps{1}, .volume = Volume{percent(share)}});
+        };
+    }
+    SUBCASE("High cut of a delay, in octaves too")
+    {
+        control = "effect.1.delay.high_cut";
+        last = 12800;
+        stepsLater = 1; // It makes darker what goes in.
+        stillAt = [&](double share) {
+            const auto highCut = HighCut::clamped(static_cast<int>(std::lround(200 * std::pow(64, share))));
+            return still(Delay{.left = EchoSteps{1}, .right = EchoSteps{1}, .repeats = Repeats{0}, .highCut = highCut});
+        };
+    }
+    SUBCASE("the volume of a reverb")
+    {
+        control = "effect.1.reverb.volume";
+        stillAt = [&](double share) { return still(Reverb{.volume = Volume{percent(share)}}); };
+    }
+    Song sliding = stillAt(0);
+    sliding.patterns[0].automation[{0, slideEnd}] = {.changes = {{control, last}}, .glide = true};
+    const std::vector<float> sound = soundOf(sliding, slideEnd * step);
+
+    // One hundredth of the way is 10 ms, so the still sound that is nearest tells the time.
+    constexpr int window = 734; // Two waves of the note.
+    const int late = SongPlayer(sampleRate).delayFrames(); // All sound is.
+    for (const double share : {0.3, 0.7}) {
+        CAPTURE(share);
+        const int from = static_cast<int>((share * slideEnd + stepsLater) * step) + late - window / 2;
+        const auto distance = [&](int hundredths) {
+            const std::vector<float> other = soundOf(stillAt(share + hundredths / 100.0), from + window);
+            return std::transform_reduce(other.begin() + from, other.end(), sound.begin() + from, 0.0, std::plus{},
+                [](double one, double two) { return (one - two) * (one - two); });
+        };
+        CHECK(std::ranges::min({-2, -1, 0, 1, 2}, {}, distance) == 0);
     }
 }
 
@@ -458,6 +542,44 @@ TEST_CASE("a send that has left its slide takes 20 ms to the note where that end
     CHECK(std::abs(last) < 0.001);
 }
 
+TEST_CASE("a slide that Undo brings back takes 20 ms to where it is by then, or it would click")
+{
+    Song song = longNoteThroughFilter();
+    sendOnStep(song, 4, 100);
+    sendOnStep(song, 12, 0, true);
+    Song without = song;
+    SUBCASE("Glide was switched off for a while") { sendOnStep(without, 12, 0); }
+    SUBCASE("the note was taken out for a while") { without.patterns[0].automation.erase(SlotPosition{0, 12}); }
+    const auto heard = [](const Song& first, const Song& second) {
+        Playing playing(first);
+        playing.player.play(startOfSong(first));
+        std::vector<float> sound = playing.record(6 * step);
+        for (const Song* next : {&second, &first}) {
+            playing.change(*next);
+            const std::vector<float> rest = playing.record(2 * step);
+            sound.insert(sound.end(), rest.begin(), rest.end());
+        }
+        return sound;
+    };
+    const auto withSend = [&](int amount) {
+        std::array<Song, 2> songs{withoutAutomation(song), withoutAutomation(without)};
+        for (Song& each : songs)
+            each.tracks[0].sends[0] = Volume{amount};
+        return heard(songs[0], songs[1]);
+    };
+    const std::vector<float> dry = withSend(0), filtered = withSend(100), sound = heard(song, without);
+    const auto shareAt = [&](int frame) { return shareOfFilter(sound, dry, filtered, frame); };
+    double last = shareAt(8 * step - 64);
+    CHECK(last == doctest::Approx(0.75).epsilon(0.02)); // Where it was when the slide went away.
+    for (int frame = 8 * step; frame < 8 * step + 1200; frame += 64) {
+        CAPTURE(frame);
+        const double share = shareAt(frame);
+        CHECK(std::abs(share - last) < 0.04); // An even way of 20 ms goes about 0.02 in this time.
+        last = share;
+    }
+    CHECK(last == doctest::Approx(0.475).epsilon(0.02));
+}
+
 TEST_CASE("a send slides on to its note as if nothing were when an edit elsewhere comes on the way")
 {
     Song song = longNoteThroughFilter();
@@ -487,22 +609,46 @@ TEST_CASE("a send slides on through an automation note on its way, so two short 
     CHECK(loudest(apart) < 0.0001f * loudest(expected));
 }
 
-TEST_CASE("the first note is sent as its automation note says from its first sample on, also at a later start")
+TEST_CASE("the first note has its effects as its automation note says from its first sample on, also at a later start")
 {
     Song byHand = shortNoteWithEchoes();
-    SUBCASE("to a delay") {}
-    SUBCASE("through a filter") { byHand.effects[0] = TrackFilter{.cutoff = Cutoff{300}}; }
-    SUBCASE("through an EQ")
+    Song automated;
+    const auto sendsByNote = [&] {
+        automated = byHand;
+        automated.tracks[0].sends[0] = Volume{0};
+        automated.patterns[0].automation[{0, 0}].changes = {{"track.1.send_1", 100.0}};
+    };
+    SUBCASE("a send to a delay") { sendsByNote(); }
+    SUBCASE("a send through a filter")
+    {
+        byHand.effects[0] = TrackFilter{.cutoff = Cutoff{300}};
+        sendsByNote();
+    }
+    SUBCASE("a send through an EQ")
     {
         Eq eq;
         eq.bands[0].gain = EqGain{24};
         byHand.effects[0] = eq;
+        sendsByNote();
     }
-    SUBCASE("through a compressor") { byHand.effects[0] = Compressor{.threshold = CompressorThreshold{-36}}; }
-    SUBCASE("through a tube drive") { byHand.effects[0] = TubeDrive{.drive = TubeDriveAmount{80}}; }
-    Song automated = byHand;
-    automated.tracks[0].sends[0] = Volume{0};
-    automated.patterns[0].automation[{0, 0}].changes = {{"track.1.send_1", 100.0}};
+    SUBCASE("a send through a compressor")
+    {
+        byHand.effects[0] = Compressor{.threshold = CompressorThreshold{-36}};
+        sendsByNote();
+    }
+    SUBCASE("the settings of a filter")
+    {
+        byHand.effects[0] = TrackFilter{.cutoff = Cutoff{300}, .resonance = Resonance{70}};
+        automated = byHand;
+        automated.effects[0] = TrackFilter{.cutoff = Cutoff{9000}, .resonance = Resonance{0}};
+        automated.patterns[0].automation[{0, 0}].changes = {
+            {"effect.1.filter.cutoff", 300.0}, {"effect.1.filter.resonance", 70.0}};
+    }
+    SUBCASE("a send through a tube drive")
+    {
+        byHand.effects[0] = TubeDrive{.drive = TubeDriveAmount{80}};
+        sendsByNote();
+    }
     const std::vector<float> expected = soundOf(byHand, 10 * step);
     REQUIRE(expected != soundOf(withoutAutomation(automated), 10 * step));
 

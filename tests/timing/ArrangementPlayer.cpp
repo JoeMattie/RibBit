@@ -58,6 +58,19 @@ const Pattern* patternAt(const Song& song, int place, int row)
     return id ? &*std::ranges::find(song.patterns, *id, &Pattern::id) : nullptr;
 }
 
+/// Whether a row plays this pattern although it does not stand there any more, because it was moved to another one.
+bool playsInOldRow(const std::array<std::optional<Pattern>, rowCount>& playing, Identity moved, const Song& song,
+                   int place)
+{
+    for (int row = 0; row < rowCount; ++row) {
+        const Pattern* inSlot = patternAt(song, place, row);
+        const bool isStillThere = inSlot && inSlot->identity == moved;
+        if (playing[row] && playing[row]->identity == moved && !isStillThere)
+            return true;
+    }
+    return false;
+}
+
 } // namespace
 
 void ArrangementPlayer::play(const Song& seen, int place, int step)
@@ -189,8 +202,7 @@ void ArrangementPlayer::followPatterns(const Song& song)
         if (playing[row])
             continue;
         const Pattern* inSlot = place ? patternAt(song, *place, row) : nullptr;
-        const auto isTheSame = [&](const auto& other) { return other && other->identity == inSlot->identity; };
-        if (inSlot && std::ranges::none_of(playing, isTheSame))
+        if (inSlot && !playsInOldRow(playing, inSlot->identity, song, *place))
             playing[row] = *inSlot;
     }
 }

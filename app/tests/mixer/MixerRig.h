@@ -17,6 +17,7 @@ struct MixerRig : Rig {
     {
         panel->setSize(1248, 165); // What a large panel gives its content.
         board().setSize(1248, 377);
+        panel->showsLessMovement = [] { return false; }; // Whatever this computer is set to.
     }
 
     juce::Component& board() { return panel->partOverGrid(); }
@@ -98,5 +99,20 @@ struct MixerRig : Rig {
     mixer::ShelfPositions positions;
     std::unique_ptr<MixerPanel> panel = std::make_unique<MixerPanel>(app, positions);
 };
+
+// The Gap of a reverb. There are two of the same name, one for milliseconds and one for steps, and only one of them can
+// be seen.
+inline mixer::SliderBox& gapOf(MixerRig& rig, int place)
+{
+    auto& either = rig.setting(place, "Gap", "Reverb");
+    mixer::SliderBox* found = nullptr;
+    for (auto* child : either.getParentComponent()->getChildren())
+        if (child->isVisible() && child->getTitle() == either.getTitle()) {
+            CHECK(found == nullptr);
+            found = dynamic_cast<mixer::SliderBox*>(child);
+        }
+    REQUIRE(found != nullptr);
+    return *found;
+}
 
 } // namespace iconsequence::test
