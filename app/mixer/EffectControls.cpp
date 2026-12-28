@@ -25,7 +25,8 @@ EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String&
 
 void EffectControls::add(const EffectSetting& setting, size_t placeOnPedal)
 {
-    const SliderBox::Range range{setting.lowest, setting.highest, setting.read(kind.usual), setting.perNotch};
+    const SliderBox::Range range{setting.lowest, setting.highest, setting.read(kind.usual), setting.perNotch,
+                                 setting.skew};
     auto* box = sliders.add(pedal != nullptr
                                 ? new PedalSlider(setting.name, range, setting.text, pedal, placeOnPedal)
                                 : new SliderBox(setting.name, range, setting.text));

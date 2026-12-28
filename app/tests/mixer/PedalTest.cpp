@@ -5,6 +5,7 @@
 #include "MixerRig.h"
 #include "look/Skins.h"
 #include "mixer/pedals/GlassDelay.h"
+#include "mixer/pedals/OceanLife.h"
 #include "mixer/pedals/OceanReverb.h"
 #include "mixer/pedals/PedalSlider.h"
 #include "mixer/pedals/SharkCompressor.h"
@@ -152,6 +153,12 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
                 CHECK(fits(look::font::label(), each.text, place.face.toNearestInt()));
             }
         }
+        auto toLookAt = design->screen; // No control may stand in front of it.
+        if (std::holds_alternative<Reverb>(effect))
+            toLookAt = {64, 10, 63, 53}; // The dial. The sea reaches behind the sliders.
+        if (std::holds_alternative<Delay>(effect))
+            toLookAt = toLookAt.withTrimmedRight(11).withTrimmedBottom(2); // The holder of the tube reaches farther.
+        fields.push_back(toLookAt);
         for (size_t one = 0; one < fields.size(); ++one) {
             CAPTURE(fields[one].toString());
             CHECK(whole.contains(fields[one]));
@@ -180,6 +187,32 @@ TEST_CASE("the cap goes exactly with the hand, wherever on its field that began"
     CHECK(volume.capOnPedal() == volume.place().lowest);
     volume.setValue(volume.getMaximum(), juce::sendNotificationSync);
     CHECK(volume.capOnPedal() == volume.place().highest);
+}
+
+TEST_CASE("the hand goes by small steps through the short gaps of a reverb, and the cap stays with it")
+{
+    PedalRig rig;
+    rig.set(Reverb{.gap = ReverbGap{0}});
+    const auto field = mixer::oceanReverb()->sliders[1].field; // The other Gap, in steps, has the same name.
+    auto& gap = dynamic_cast<PedalSlider&>(*rig.card().getComponentAt(field.getCentre()));
+    REQUIRE(gap.getMaximum() == ReverbGap::highest);
+    const auto lowest = gap.capOnPedal();
+    FaderMouse mouse{gap};
+    mouse.press(80);
+    constexpr int lostToTap = 5;
+    mouse.moveTo(80.0f - lostToTap);
+    int before = gap.amount();
+    CHECK(before == 0);
+    for (int units = 1; units <= 47; ++units) {
+        CAPTURE(units);
+        mouse.moveTo(static_cast<float>(80 - lostToTap - units));
+        if (before < 20)
+            CHECK(gap.amount() - before <= 3);
+        before = gap.amount();
+        CHECK(std::abs(lowest.y - gap.capOnPedal().y - static_cast<float>(units)) < 1.2f); // It has whole milliseconds.
+    }
+    mouse.release();
+    CHECK(gap.amount() == ReverbGap::highest);
 }
 
 TEST_CASE("the filaments of the tube show how often, how loud and how long the echoes come")
@@ -751,4 +784,209 @@ TEST_CASE("a press on the radar or on the closed hatch of the compressor reaches
     SharkRig rig;
     CHECK(rig.card().getComponentAt(rig.design->screen.getCentre()) == &rig.card());
     CHECK(rig.card().getComponentAt(juce::Point{481, 120}) == &rig.card());
+}
+
+// The window of the reverb
+
+namespace {
+struct OceanRig : PedalRig {
+    OceanRig()
+    {
+        for (int step = 0; step < stepCount; ++step)
+            REQUIRE(app.workspace.change(setSlot(0, {2, step}, Note{})));
+        REQUIRE(app.workspace.change(setSend(2, 0, Volume{100})));
+        set(Reverb{});
+    }
+
+    juce::Image dial() { return picture({78, 17, 36, 34}); } // No water is in its corners.
+    juce::Image sea() { return picture({140, 14, 290, 48}); } // Without the dial.
+
+    // As when the song goes on for so long, with pictures in between.
+    void goOn(int pictures = 6)
+    {
+        for (int each = 0; each < pictures; ++each) {
+            record(2400);
+            test::letTimeGoBy(50);
+        }
+    }
+
+    void loseSoundDevice()
+    {
+        std::array<float, 480> left{}, right{};
+        const auto aSecondAgo = LiveEngine::Clock::now() - std::chrono::seconds{1};
+        app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), aSecondAgo);
+    }
+
+    // Whether the fish are somewhere else after a moment.
+    bool swims()
+    {
+        const auto before = sea();
+        goOn();
+        return !areAlike(sea(), before);
+    }
+};
+} // namespace
+
+TEST_CASE("red begins on the dial of the reverb at the full level of a track")
+{
+    CHECK(mixer::needleAngle(-100) == -120);
+    CHECK(mixer::needleAngle(-48) == -120);
+    CHECK(mixer::needleAngle(0) == doctest::Approx(72));
+    CHECK(mixer::needleAngle(12) == 120);
+    CHECK(mixer::needleAngle(30) == 120);
+}
+
+TEST_CASE("fish, manta and bubbles are drawn only in the water, wherever they are")
+{
+    const auto design = mixer::oceanReverb();
+    juce::Path water;
+    water.addRectangle(200.0f, 20.0f, 60.0f, 30.0f);
+    int inside = 0; // Nothing may be there for a moment.
+    for (const double seconds : {0.0, 3.0, 7.7, 11.2, 60.0}) {
+        CAPTURE(seconds);
+        juce::Image image{juce::Image::ARGB, 494, 150, true, juce::SoftwareImageType{}};
+        {
+            juce::Graphics g{image};
+            mixer::drawOceanLife(g, water, seconds);
+        }
+        int outside = 0;
+        for (int y = 0; y < image.getHeight(); ++y)
+            for (int x = 0; x < image.getWidth(); ++x)
+                if (image.getPixelAt(x, y).getAlpha() > 0)
+                    ++(juce::Rectangle{200, 20, 60, 30}.contains(x, y) ? inside : outside);
+        CHECK(outside == 0);
+    }
+    CHECK(inside > 0);
+    for (const auto& slider : design->sliders) // Moving fish would draw all words again with each picture.
+        CHECK_FALSE(design->screen.intersects(slider.name.getUnion(slider.value)));
+}
+
+TEST_CASE("the fish swim while the song plays, and rest while it does not")
+{
+    OceanRig rig;
+    CHECK_FALSE(rig.swims());
+    rig.app.workspace.togglePlay();
+    CHECK(rig.swims());
+
+    const auto before = rig.sea();
+    rig.set(Reverb{.isOn = false});
+    rig.goOn();
+    rig.set(Reverb{});
+    CHECK(areAlike(rig.sea(), before)); // They have rested where nobody saw them.
+    CHECK(rig.swims());
+
+    rig.panel->showsLessMovement = [] { return true; };
+    CHECK_FALSE(rig.swims());
+    rig.panel->showsLessMovement = [] { return false; };
+    CHECK(rig.swims());
+
+    rig.app.workspace.togglePlay();
+    rig.goOn();
+    CHECK_FALSE(rig.swims());
+}
+
+TEST_CASE("the fish rest while the sound device is gone, also when the song counts as playing")
+{
+    OceanRig rig;
+    rig.app.workspace.togglePlay();
+    REQUIRE(rig.swims());
+    rig.loseSoundDevice();
+    const auto before = rig.sea();
+    test::letTimeGoBy(500);
+    REQUIRE(rig.app.workspace.isPlaying());
+    CHECK(areAlike(rig.sea(), before));
+    CHECK(rig.swims()); // The device is back.
+}
+
+TEST_CASE("the sea of the reverb is dark and empty while the reverb is off")
+{
+    OceanRig rig;
+    const auto brightnessOf = [](const juce::Image& image) {
+        float sum = 0;
+        for (int y = 0; y < image.getHeight(); ++y)
+            for (int x = 0; x < image.getWidth(); ++x)
+                sum += image.getPixelAt(x, y).getPerceivedBrightness();
+        return sum / static_cast<float>(image.getWidth() * image.getHeight());
+    };
+    const auto lit = rig.sea();
+    rig.set(Reverb{.isOn = false});
+    const auto dark = rig.sea();
+    CHECK(brightnessOf(dark) < brightnessOf(lit) / 2);
+
+    rig.set(Reverb{});
+    CHECK(areAlike(rig.sea(), lit));
+    rig.card().swimOn(3);
+    CHECK_FALSE(areAlike(rig.sea(), lit));
+    rig.set(Reverb{.isOn = false});
+    CHECK(areAlike(rig.sea(), dark)); // Wherever the fish are.
+}
+
+TEST_CASE("two reverbs side by side do not show the same fish")
+{
+    OceanRig rig;
+    REQUIRE(rig.app.workspace.change(setEffect(1, Reverb{})));
+    rig.deliverChanges();
+    const auto second = test::find<mixer::EffectCard>(*rig.panel, "FX 2")
+                            .createComponentSnapshot({140, 14, 290, 48}, true, 2.0f);
+    CHECK_FALSE(areAlike(rig.sea(), second));
+}
+
+TEST_CASE("the needle rises when a song plays into the reverb, and rests again when another song comes")
+{
+    for (const bool wasOpenToo : {false, true}) {
+        CAPTURE(wasOpenToo);
+        OceanRig rig;
+        const auto resting = rig.dial();
+        rig.goOn();
+        CHECK(areAlike(rig.dial(), resting));
+        rig.app.workspace.togglePlay();
+        rig.goOn(20);
+        CHECK_FALSE(areAlike(rig.dial(), resting));
+
+        auto another = rig.app.editor.song();
+        another.identity = Identity{};
+        SongAside aside{another};
+        if (wasOpenToo)
+            rig.app.workspace.swapSong(aside);
+        else
+            REQUIRE(rig.app.workspace.openSong(another).ok());
+        rig.deliverChanges();
+        CHECK(areAlike(rig.dial(), resting));
+    }
+}
+
+TEST_CASE("the needle falls and comes to rest when the sound device stops in the middle of a sound")
+{
+    OceanRig rig;
+    const auto resting = rig.dial();
+    rig.app.workspace.togglePlay();
+    rig.goOn(20);
+    REQUIRE_FALSE(areAlike(rig.dial(), resting));
+
+    rig.loseSoundDevice();
+    test::letTimeGoBy(100);
+    CHECK_FALSE(areAlike(rig.dial(), resting)); // It does not jump.
+    test::letTimeGoBy(2000);
+    CHECK(areAlike(rig.dial(), resting));
+}
+
+TEST_CASE("nobody works out how loud a reverb is while its pedal is out of view")
+{
+    OceanRig rig;
+    rig.app.workspace.togglePlay();
+    for (int place = 1; place < 4; ++place)
+        REQUIRE(rig.app.workspace.change(setEffect(place, Delay{})));
+    rig.deliverChanges();
+    auto& shelf = *rig.card().findParentComponentOfClass<mixer::EffectShelf>();
+    const auto loudnessAfterAPicture = [&] {
+        test::letTimeGoBy(100);
+        rig.record(9600);
+        return rig.app.engine.takeReverbLoudness()[0];
+    };
+    shelf.slideTo(0); // The new effects have come into view.
+    CHECK(loudnessAfterAPicture() > 0);
+    shelf.slideTo(shelf.getViewedComponent()->getWidth());
+    CHECK(loudnessAfterAPicture() == 0);
+    shelf.slideTo(0);
+    CHECK(loudnessAfterAPicture() > 0);
 }

@@ -5,6 +5,8 @@
 #include "LargeView.h"
 #include "LevelMeters.h"
 #include "MixerBoard.h"
+#include "ReverbNeedles.h"
+#include "../shell/LessMovement.h"
 
 namespace iconsequence {
 
@@ -27,6 +29,8 @@ public:
 
     juce::Component& partOverGrid() override { return board; }
     bool goBack() override; // From a large view.
+
+    std::function<bool()> showsLessMovement = systemShowsLessMovement; // Tests do not go by the settings of a computer.
 
     void resized() override;
 
@@ -63,6 +67,8 @@ private:
     void moveWithSound();
     void followSquash(LiveEngine::Clock::time_point now);
     void showSquash();
+    void followReverbs(LiveEngine::Clock::time_point now);
+    void showNeedles();
     void useSampleRate();
 
     AppContext& context;
@@ -93,6 +99,8 @@ private:
 
     mixer::LevelMeters meters;
     mixer::HeardSquash squash;
+    mixer::ReverbNeedles needles;
+    LiveEngine::Clock::time_point lastPicture{}; // Of the fish.
     juce::TimedCallback meterPace{[this] { moveWithSound(); }};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanel)

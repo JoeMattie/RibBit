@@ -1,4 +1,5 @@
 #include "OceanReverb.h"
+#include "OceanLife.h"
 
 #include <PedalData.h>
 
@@ -7,10 +8,8 @@ namespace iconsequence::mixer {
 namespace {
 const juce::Point<float> middleOfDial{96, 34.3f};
 
-// It rests at the lowest line of the dial.
-void drawNeedle(juce::Graphics& g)
+void drawNeedle(juce::Graphics& g, float degreesFromTop)
 {
-    constexpr float degreesFromTop = -120;
     constexpr float heightOfDial = 0.848f; // Beside its width, because the pedal leans back.
     constexpr float tip = 23, tail = 7, halfOfTip = 0.4f, halfOfTail = 1.5f;
     const auto shape = [](float wider) {
@@ -32,6 +31,11 @@ void drawNeedle(juce::Graphics& g)
     g.fillPath(shape(0), onDial);
 }
 } // namespace
+
+float needleAngle(float decibels)
+{
+    return juce::jmap(oceanDial.clipValue(decibels), oceanDial.getStart(), oceanDial.getEnd(), -120.0f, 120.0f);
+}
 
 std::shared_ptr<const PedalDesign> oceanReverb()
 {
@@ -72,10 +76,17 @@ std::shared_ptr<const PedalDesign> oceanReverb()
                                   .value = field.withY(88).withHeight(17)});
     }
 
-    design.screen = {72, 13, 48, 45};
+    design.screen = {56, 6, 382, 68}; // All open water. The dial lies in it, and the words of the sliders below.
     const PedalPicture hub{{reverbhub_png, reverbhub_pngSize}, juce::Point{7.0f, 7.05f}};
-    design.paintScreen = [hub](juce::Graphics& g, const Effect&, const SoundNow&) {
-        drawNeedle(g);
+    const PedalPicture darkness{{reverbdark_png, reverbdark_pngSize}};
+    design.paintScreen = [hub, darkness, corner = design.screen.getPosition().toFloat(),
+                          water = lineFrom({reverbwater_svg, reverbwater_svgSize})](
+                             juce::Graphics& g, const Effect& effect, const SoundNow& sound) {
+        if (isSwitchedOn(effect))
+            drawOceanLife(g, water, sound.swum);
+        else
+            darkness.draw(g, corner);
+        drawNeedle(g, needleAngle(sound.needle));
         hub.draw(g, middleOfDial);
     };
     design.paintName = [](juce::Graphics&) {}; // It has none yet.
