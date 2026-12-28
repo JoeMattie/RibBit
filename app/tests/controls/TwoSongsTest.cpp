@@ -1,5 +1,6 @@
 #include "SinglePatterns.h"
 
+#include "core/edit/AutomationCommands.h"
 #include "core/edit/SongCommands.h"
 #include "core/edit/TrackLockCommands.h"
 #include "tests/support/Songs.h"
@@ -783,6 +784,30 @@ TEST_CASE("both songs can paste what was copied in one of them")
     const Note* pasted = rig.noteAt(6, 3);
     REQUIRE(pasted);
     CHECK(pasted->pitch == Pitch{61});
+}
+
+TEST_CASE("a note that moves a band of an EQ goes into the other song as it is, and Undo takes it out there")
+{
+    TwoSongs rig;
+    Workspace& workspace = rig.workspace;
+    const SlotPosition slot{1, 2};
+    const AutomationNote note{.changes = {{"effect.4.eq.band.2.frequency", 300.0}, {"effect.4.eq.band.2.q", 2.5}},
+                              .glide = true};
+    workspace.showSide(PatternSide::automation);
+    REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), slot, note)));
+    workspace.tapSlot(slot);
+    workspace.copy();
+    rig.change();
+    workspace.showSide(PatternSide::automation);
+    const Song before = rig.app.editor.song();
+    REQUIRE(workspace.shownAutomation().empty());
+    workspace.paste();
+    REQUIRE(workspace.shownAutomation().contains(slot));
+    CHECK(workspace.shownAutomation().at(slot) == note);
+    workspace.undo();
+    CHECK(rig.app.editor.song() == before);
+    rig.change();
+    CHECK(workspace.shownAutomation().at(slot) == note);
 }
 
 TEST_CASE("the first paste in the other song lands where the copy was taken, wherever the cursor stands")

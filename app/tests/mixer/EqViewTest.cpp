@@ -1,112 +1,15 @@
+#include "EqRig.h"
 #include "FaderMouse.h"
-#include "MixerRig.h"
-#include "mixer/EqCurve.h"
 #include "mixer/EqSettings.h"
 #include "synth/mix/EqDesign.h"
 
 using namespace iconsequence;
+using test::EqRig;
 using test::FaderMouse;
-using test::MixerRig;
+using test::Hand;
+using test::slip;
 
 namespace {
-struct EqRig : MixerRig {
-    EqRig() { add("EQ", 4); }
-
-    Eq eq() const { return std::get<Eq>(app.editor.song().effects[3]); }
-    void change(const Effect& effect)
-    {
-        REQUIRE(app.workspace.change(setEffect(3, effect)));
-        deliverChanges();
-    }
-
-    void press(const juce::String& name)
-    {
-        test::find(*panel, name).onClick();
-        deliverChanges();
-    }
-    void open() { press("Edit FX 4"); }
-
-    mixer::EqCurve* curve()
-    {
-        for (auto* child : board().getChildren())
-            if (auto* found = dynamic_cast<mixer::EqCurve*>(child))
-                return found;
-        return nullptr;
-    }
-    bool isOpen() { return curve() != nullptr; }
-
-    // The number counts from 1, as on screen.
-    mixer::SliderBox& box(int band, const char* name)
-    {
-        return test::find<mixer::SliderBox>(*panel, "Band " + juce::String(band) + " " + name);
-    }
-};
-
-// A mouse or a finger on the curve.
-class Hand {
-public:
-    explicit Hand(juce::Component& curveToTouch,
-                  juce::ModifierKeys buttonToUse = juce::ModifierKeys::leftButtonModifier)
-        : curve(curveToTouch), button(buttonToUse)
-    {
-    }
-
-    void press(juce::Point<float> place)
-    {
-        now = pressedAt = place;
-        curve.mouseDown(event(button));
-    }
-    void moveBy(float x, float y)
-    {
-        now += {x, y};
-        curve.mouseDrag(event(button));
-    }
-    void release() { curve.mouseUp(event(button)); }
-    void doubleClick(juce::Point<float> place)
-    {
-        for (int click = 0; click < 2; ++click) {
-            press(place);
-            release();
-        }
-        curve.mouseDoubleClick(event(button));
-    }
-    void turnWheel(juce::Point<float> place, int notches)
-    {
-        now = place;
-        curve.mouseMove(event({}));
-        const float up = notches < 0 ? -WheelNotches::oneNotch : WheelNotches::oneNotch;
-        for (int notch = 0; notch < std::abs(notches); ++notch)
-            curve.mouseWheelMove(event({}), {0.0f, up, false, false, false});
-    }
-
-private:
-    juce::MouseEvent event(juce::ModifierKeys mods) const
-    {
-        using Source = juce::MouseInputSource;
-        return {juce::Desktop::getInstance().getMainMouseSource(),
-                now,
-                mods,
-                Source::defaultPressure,
-                Source::defaultOrientation,
-                Source::defaultRotation,
-                Source::defaultTiltX,
-                Source::defaultTiltY,
-                &curve,
-                &curve,
-                juce::Time{},
-                pressedAt,
-                juce::Time{},
-                1,
-                now != pressedAt};
-    }
-
-    juce::Component& curve;
-    const juce::ModifierKeys button;
-    juce::Point<float> now, pressedAt;
-};
-
-constexpr float slip = 5.0f; // The first part of a movement can still be a tap.
-
 juce::Rectangle<int> placeIn(const juce::Component& parent, const juce::Component& child)
 {
     return parent.getLocalArea(&child, child.getLocalBounds());
@@ -328,7 +231,8 @@ TEST_CASE("a point goes with the hand to another frequency and gain, and one dra
     CHECK(rig.eq() == Eq{});
     hand.moveBy(3.0f, 0.0f); // Still a tap.
     CHECK(rig.eq() == Eq{});
-    hand.moveBy(slip - 3.0f, 0.0f);
+    hand.moveBy(slip - 3.0f, -slip);
+    CHECK(rig.eq() == Eq{});
     hand.moveBy((to.x - from.x) / 2, 0.0f);
     hand.moveBy((to.x - from.x) / 2, to.y - from.y);
     hand.release();

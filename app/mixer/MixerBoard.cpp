@@ -7,6 +7,22 @@ namespace iconsequence::mixer {
 namespace {
 constexpr int spaceBetween = 4;
 constexpr int namesWidth = 75;
+
+// Beside the sends. While automation moves the settings of an effect, its name stays as it is.
+bool haveSameName(const Effect& one, const Effect& other)
+{
+    return kindOf(one) == kindOf(other) && isSwitchedOn(one) == isSwitchedOn(other);
+}
+
+// Empty for a control that is not the amount of a track.
+std::optional<int> placeSentTo(const std::string& control)
+{
+    // A song can have very many automation notes, and only a few names are worth taking apart.
+    if (!control.starts_with("track.") && !control.starts_with("own_track."))
+        return {};
+    const auto name = ControlName::from(control);
+    return name ? placeOfSend(name->setting) : std::nullopt;
+}
 } // namespace
 
 MixerBoard::NameLink::NameLink(int number) : Button("FX " + juce::String(number))
@@ -43,22 +59,52 @@ MixerBoard::MixerBoard() : master("Master", "Master volume", Song{}.masterVolume
     }
     master.explain("Volume of the song, also in exports");
     addAndMakeVisible(master);
-}
-
-void MixerBoard::showVolumes(const Song& song)
-{
-    for (int track = 0; track < tracks.size(); ++track)
-        tracks[track]->show(song.tracks[static_cast<size_t>(track)], look::whySilent(song.tracks, track));
-    master.show(song.masterVolume);
+    wayBack.setButtonText(wordsOfWayBack());
+    wayBack.setTitle("Back to all effects");
+    wayBack.setTooltip("Shows the sends to all effects again.");
+    wayBack.setMouseClickGrabsKeyboardFocus(false);
+    look::setSmallWords(wayBack);
+    wayBack.onClick = [this] { onWayBack(); };
+    addChildComponent(wayBack);
 }
 
 void MixerBoard::show(const Song& song)
 {
-    showVolumes(song);
-    for (auto* track : tracks)
-        track->showEffects(song.effects);
-    if (std::exchange(shownEffects, song.effects) != song.effects)
+    for (int track = 0; track < tracks.size(); ++track) {
+        tracks[track]->show(song.tracks[static_cast<size_t>(track)], look::whySilent(song.tracks, track));
+        tracks[track]->showEffects(song.effects);
+    }
+    master.show(song.masterVolume);
+    const auto effectsBefore = std::exchange(shownEffects, song.effects);
+    if (!std::ranges::equal(effectsBefore, shownEffects, haveSameName))
         repaint(getLocalBounds().removeFromLeft(namesWidth));
+    showWhereToDrag();
+}
+
+void MixerBoard::findUsedPlaces(const Song& song)
+{
+    isPlaceUsed = {};
+    for (const auto& track : song.tracks)
+        for (size_t place = 0; place < isPlaceUsed.size(); ++place)
+            isPlaceUsed[place] |= track.sends[place].value() > 0;
+    for (const auto& pattern : song.patterns)
+        for (const auto& [slot, note] : pattern.automation)
+            for (const auto& [control, value] : note.changes)
+                if (const auto* amount = std::get_if<double>(&value); amount != nullptr && *amount > 0)
+                    if (const auto place = placeSentTo(control))
+                        isPlaceUsed[static_cast<size_t>(*place)] = true;
+}
+
+void MixerBoard::showWhereToDrag()
+{
+    for (int place = 0; place < effectPlaceCount; ++place) {
+        const auto index = static_cast<size_t>(place);
+        // What an automation note has made of a control goes on for a while after somebody has deleted the note.
+        const auto hasAmount = [place](const auto* track) { return track->sendBoxes()[place]->amount() > 0; };
+        const bool isUsed = isPlaceUsed[index] || std::any_of(tracks.begin(), tracks.end(), hasAmount);
+        for (auto* track : tracks)
+            track->sendBoxes()[place]->showZero(isSwitchedOn(shownEffects[index]) && !isUsed);
+    }
 }
 
 void MixerBoard::showMeters(const MeterPlaces& places)
@@ -68,11 +114,12 @@ void MixerBoard::showMeters(const MeterPlaces& places)
     master.showLevel(places.master);
 }
 
-void MixerBoard::showPicture(juce::Component& pictureToShow, int place)
+void MixerBoard::showPicture(juce::Component& pictureToShow, int place, bool hasWayBack)
 {
     picture = &pictureToShow;
     placeOfPicture = place;
     addAndMakeVisible(picture);
+    wayBack.setVisible(hasWayBack);
     for (auto* track : tracks)
         track->showOnlySendTo(place);
     resized();
@@ -82,15 +129,36 @@ void MixerBoard::showPicture(juce::Component& pictureToShow, int place)
 void MixerBoard::showAllSends()
 {
     removeChildComponent(std::exchange(picture, nullptr));
+    wayBack.setVisible(false);
     for (auto* track : tracks)
         track->showOnlySendTo({});
+    placeLinks();
     repaint();
+}
+
+bool MixerBoard::hasFocusAtPicture() const
+{
+    return wayBack.hasKeyboardFocus(false) || (picture != nullptr && picture->hasKeyboardFocus(true));
 }
 
 void MixerBoard::linkNames(bool areLinks)
 {
-    for (auto* link : links)
-        link->setVisible(areLinks);
+    areNamesLinks = areLinks;
+    placeLinks();
+}
+
+// Beside a picture stands only the name of its effect.
+int MixerBoard::topOfName(int place) const
+{
+    return TrackStrip::aboveSends + (picture != nullptr ? TrackStrip::aboveOnlySend : place * TrackStrip::sendStep);
+}
+
+void MixerBoard::placeLinks()
+{
+    for (int place = 0; place < links.size(); ++place) {
+        links[place]->setVisible(areNamesLinks && (picture == nullptr || place == placeOfPicture));
+        links[place]->setBounds(0, topOfName(place), namesWidth, TrackStrip::sendStep - 3);
+    }
 }
 
 void MixerBoard::forgetInput()
@@ -109,8 +177,7 @@ void MixerBoard::paint(juce::Graphics& g)
         if (picture != nullptr && place != placeOfPicture)
             continue;
         constexpr int widthOfNumber = 34;
-        const int above = picture != nullptr ? TrackStrip::aboveOnlySend : place * TrackStrip::sendStep;
-        const int y = TrackStrip::aboveSends + above;
+        const int y = topOfName(place);
         const auto& effect = shownEffects[static_cast<size_t>(place)];
         const auto name = shortNameOf(effect);
         g.setColour(isSwitchedOn(effect) ? look::colour::text : look::colour::outline);
@@ -135,9 +202,7 @@ void MixerBoard::resized()
 {
     if (picture != nullptr)
         picture->setBounds(getLocalBounds().withHeight(TrackStrip::aboveOnlySend - spaceBetween));
-    for (int place = 0; place < links.size(); ++place)
-        links[place]->setBounds(0, TrackStrip::aboveSends + place * TrackStrip::sendStep, namesWidth,
-                                TrackStrip::sendStep - 3);
+    placeLinks();
     auto area = getLocalBounds().withTrimmedLeft(namesWidth);
     const auto place = [&area](VolumeControl& control) {
         control.setBounds(area.removeFromLeft(VolumeControl::width));
@@ -146,7 +211,8 @@ void MixerBoard::resized()
     for (auto* track : tracks)
         place(*track);
     // Beside the other faders, so that the same height means the same volume on all of them.
-    area.removeFromTop(TrackStrip::spaceForSends);
+    auto aboveMaster = area.removeFromTop(TrackStrip::spaceForSends).withTrimmedTop(TrackStrip::aboveOnlySend);
+    wayBack.setBounds(aboveMaster.withWidth(VolumeControl::width).reduced(0, 2));
     place(master);
 }
 

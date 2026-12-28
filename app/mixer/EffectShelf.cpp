@@ -35,6 +35,13 @@ bool changesControl(const juce::KeyPress& key, const juce::Component& control)
     return key == Key::leftKey || key == Key::rightKey || key == Key::upKey || key == Key::downKey;
 }
 
+// Settings of a row can take turns in one place, such as the gap of a reverb in milliseconds and in steps.
+bool isInPlaceOf(const juce::Component* gone, const juce::Component& other)
+{
+    return gone != nullptr && !gone->isVisible() && gone->getParentComponent() == other.getParentComponent() &&
+           gone->getBounds() == other.getBounds();
+}
+
 juce::MouseEvent eventOn(juce::Component& component)
 {
     using Source = juce::MouseInputSource;
@@ -278,16 +285,18 @@ void EffectShelf::mouseUp(const juce::MouseEvent&)
         stopFlickOfDrag();
 }
 
-// This comes a moment after the change. A press does not slide the shelf, or its control would leave the pointer.
+// This comes a moment after the change. A press does not slide the shelf, or its control would leave the pointer. Nor
+// does a setting that got the keyboard from the one before it in its place, because nobody has moved it.
 void EffectShelf::globalFocusChanged(juce::Component* focused)
 {
     if (focused == nullptr)
         return; // It comes back to the same place when another program was in front.
     const bool hasMoved = followed != focused;
     const bool isByPress = pressed == focused;
+    const bool isHandedOver = isInPlaceOf(followed, *focused);
     followed = focused;
     pressed = nullptr;
-    if (hasMoved && !isByPress)
+    if (hasMoved && !isByPress && !isHandedOver)
         slideToEffectWith(*focused);
 }
 

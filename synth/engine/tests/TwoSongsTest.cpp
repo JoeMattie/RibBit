@@ -259,6 +259,39 @@ TEST_CASE("the EQ on screen is always one of the song in view")
     CHECK_FALSE(rig.engine.watchedEq().place().has_value());
 }
 
+TEST_CASE("the compressor on screen is always one of the song in view")
+{
+    const auto withCompressor = [](Song song) {
+        song.effects[3] = Compressor{};
+        song.tracks[0].sends[3] = Volume{100};
+        return song;
+    };
+    const Song song = withCompressor(songWithNotes(40));
+    Rig rig(song);
+    const auto isHeard = [&] {
+        rig.sound.hear(rig.engine, blocksInStep);
+        return std::ranges::any_of(
+            rig.engine.watchedCompressor().takeNew(), [](const CompressedPiece& piece) { return piece.before > 0; });
+    };
+    rig.engine.watchedCompressor().watch(3);
+    rig.engine.play(startOfSong(song));
+    CHECK(isHeard());
+
+    rig.openSecond(withCompressor(songWithNotes(60)));
+    CHECK(rig.engine.watchedCompressor().place() == 3);
+    CHECK_FALSE(isHeard()); // Only the other one plays.
+    rig.engine.keyDown(0, Note{});
+    CHECK(isHeard());
+
+    rig.engine.changeSongs();
+    CHECK(rig.engine.watchedCompressor().place() == 3);
+    CHECK(rig.engine.watchedCompressor().takeNew().empty()); // Nothing from before.
+    CHECK(isHeard());
+    rig.engine.watchedCompressor().watch(std::nullopt);
+    rig.engine.changeSongs();
+    CHECK_FALSE(rig.engine.watchedCompressor().place().has_value());
+}
+
 TEST_CASE("how much the compressors squash and how loud the reverbs are is always that of the song in view")
 {
     const auto withBoth = [](Song song, std::size_t place) {
@@ -329,6 +362,7 @@ TEST_CASE("after any silence a song sounds just as if it had been worked out all
     {
         song.effects[0] = Compressor{.threshold = CompressorThreshold{-36}, .release = CompressorRelease{2000}};
     }
+    SUBCASE("with a pumper that lets go long after the last sound") { song.effects[0] = Pumper{}; }
     SUBCASE("with a reverb") { song.effects[0] = Reverb{.length = ReverbLength{600}}; }
     SUBCASE("with a filter in the rack that rings for long")
     {

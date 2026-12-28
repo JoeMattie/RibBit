@@ -3,6 +3,7 @@
 #include "core/model/EffectControls.h"
 
 #include <algorithm>
+#include <type_traits>
 
 namespace iconsequence {
 
@@ -25,37 +26,84 @@ NoEffect asHeard(const NoEffect& nothing)
     return nothing;
 }
 
-template <typename Kind>
-Kind kindWith(HeardValue Kind::*);
+template <typename Kind, typename Value>
+Kind kindWith(Value Kind::*);
+template <typename Kind, typename Value>
+Value valueWith(Value Kind::*);
 
-/// Some effects hear a number itself that the song has in halves.
+/// Some effects hear a number itself that the song has in halves or tenths.
 template <auto member, int partsInOne = 1>
 void write(HeardEffect& effect, HeardValue value)
 {
-    if (auto* found = std::get_if<decltype(kindWith(member))>(&effect))
+    using Value = decltype(valueWith(member));
+    auto* found = std::get_if<decltype(kindWith(member))>(&effect);
+    if (!found)
+        return;
+    if constexpr (std::is_same_v<Value, HeardValue>)
         found->*member = {value.now / partsInOne, value.slides};
+    else // A switch or a choice.
+        found->*member = static_cast<Value>(static_cast<int>(value.now));
+}
+
+template <std::size_t band, auto member, int partsInOne = 1>
+void writeToBand(HeardEffect& effect, HeardValue value)
+{
+    if (auto* found = std::get_if<HeardEq>(&effect))
+        found->bands[band].*member = {value.now / partsInOne, value.slides};
 }
 
 /// In the order of effectControls(). A test compares the two.
 constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> writers{
+    write<&HeardDelay::isOn>,
     write<&HeardDelay::left>,
     write<&HeardDelay::right>,
     write<&HeardDelay::repeats>,
     write<&HeardDelay::highCut>,
     write<&HeardDelay::volume>,
+    write<&HeardReverb::isOn>,
     write<&HeardReverb::length>,
     write<&HeardReverb::gap>,
     write<&HeardReverb::gapSteps>,
+    write<&HeardReverb::gapSync>,
     write<&HeardReverb::lowCut>,
     write<&HeardReverb::highCut>,
     write<&HeardReverb::volume>,
+    write<&HeardFilter::isOn>,
+    write<&HeardFilter::type>,
     write<&HeardFilter::cutoff>,
     write<&HeardFilter::resonance>,
+    write<&HeardEq::isOn>,
+    writeToBand<0, &HeardEqBand::frequency>,
+    writeToBand<0, &HeardEqBand::gain, 2>,
+    writeToBand<0, &HeardEqBand::q, 10>,
+    writeToBand<1, &HeardEqBand::frequency>,
+    writeToBand<1, &HeardEqBand::gain, 2>,
+    writeToBand<1, &HeardEqBand::q, 10>,
+    writeToBand<2, &HeardEqBand::frequency>,
+    writeToBand<2, &HeardEqBand::gain, 2>,
+    writeToBand<2, &HeardEqBand::q, 10>,
+    writeToBand<3, &HeardEqBand::frequency>,
+    writeToBand<3, &HeardEqBand::gain, 2>,
+    writeToBand<3, &HeardEqBand::q, 10>,
+    writeToBand<4, &HeardEqBand::frequency>,
+    writeToBand<4, &HeardEqBand::gain, 2>,
+    writeToBand<4, &HeardEqBand::q, 10>,
+    write<&HeardCompressor::isOn>,
     write<&HeardCompressor::threshold>,
     write<&HeardCompressor::ratio, 2>,
     write<&HeardCompressor::attack>,
     write<&HeardCompressor::release>,
     write<&HeardCompressor::gain, 2>,
+    write<&HeardPumper::isOn>,
+    write<&HeardPumper::depth>,
+    write<&HeardPumper::steps>,
+    write<&HeardPumper::speed, 10>,
+    write<&HeardPumper::sync>,
+    write<&HeardPumper::attack>,
+    write<&HeardPumper::hold>,
+    write<&HeardPumper::release>,
+    write<&HeardPumper::shape>,
+    write<&HeardPumper::shift>,
 };
 
 } // namespace
@@ -117,6 +165,14 @@ HeardCompressor asHeard(const Compressor& compressor)
         .isOn = compressor.isOn};
 }
 
+HeardTubeDrive asHeard(const TubeDrive& drive)
+{
+    return {.drive = valueOf(drive.drive),
+        .tone = valueOf(drive.tone),
+        .volume = halvesOf(drive.volume),
+        .isOn = drive.isOn};
+}
+
 HeardPumper asHeard(const Pumper& pumper)
 {
     return {.sync = pumper.sync,
@@ -129,6 +185,14 @@ HeardPumper asHeard(const Pumper& pumper)
         .shape = valueOf(pumper.shape),
         .shift = valueOf(pumper.shift),
         .isOn = pumper.isOn};
+}
+
+HeardMaximizer asHeard(const Maximizer& maximizer)
+{
+    return {.loudness = halvesOf(maximizer.loudness),
+        .ceiling = halvesOf(maximizer.ceiling),
+        .release = valueOf(maximizer.release),
+        .isOn = maximizer.isOn};
 }
 
 HeardRack rackOf(const Song& song)

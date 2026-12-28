@@ -128,12 +128,17 @@ std::shared_ptr<const PedalDesign> sharkCompressor()
         shine.draw(g, {147, 12});
     };
 
-    // The hatch only belongs to the plane. Nothing opens here.
-    const PedalPicture hatch{{compressoreditup_png, compressoreditup_pngSize}};
+    design.glass.addEllipse(radarGlass);
+    design.hatch =
+        PedalDesign::Hatch{.up = PedalPicture{{compressoreditup_png, compressoreditup_pngSize}},
+                           .pressed = PedalPicture{{compressoreditpressed_png, compressoreditpressed_pngSize}},
+                           .corner = {450, 103},
+                           .field = {448, 104, 66, 34},
+                           .face = {456, 109, 50, 23}};
+
     const juce::PathStrokeType brush{1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded};
-    design.paintName = [hatch, name = outlineOf(lineFrom({compressorname_svg, compressorname_svgSize}), brush)](
+    design.paintName = [name = outlineOf(lineFrom({compressorname_svg, compressorname_svgSize}), brush)](
                            juce::Graphics& g) {
-        hatch.draw(g, {450, 103});
         g.setColour(onPaint);
         g.fillPath(name, juce::AffineTransform::translation(0.4f, 0.8f));
         g.setColour(cream);

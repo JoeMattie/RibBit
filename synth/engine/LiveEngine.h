@@ -49,7 +49,7 @@ struct SoundClock {
 };
 
 /// Who follows the steps that are played. Each of them gets every step.
-enum class StepReader { line, recording };
+enum class StepReader { line, recording, mixer };
 
 /// The link between the app and the sound card.
 ///
@@ -211,8 +211,8 @@ public:
     /// out. Empty when there is no new one. Call it from one place only for each reader, after soundClock(). A reader
     /// that does not look for a long time gets only the latest ones.
     std::optional<StepCrossing> nextStepCrossing(StepReader reader = StepReader::line);
-    /// The same for the song that is not in view. Only for StepReader::line, because no recording goes on there.
-    std::optional<StepCrossing> nextStepCrossingInBackground();
+    /// The same for the song that is not in view. Not for StepReader::recording, because none goes on there.
+    std::optional<StepCrossing> nextStepCrossingInBackground(StepReader reader = StepReader::line);
     SoundClock soundClock() const;
 
     /// What automation notes have made of the controls of the song in view by now. After a stop they stay as they were
@@ -228,14 +228,19 @@ public:
     /// the EQ in the same place of the other song. Only its functions for the screen are for here.
     WatchedEq& watchedEq() { return inView->eqOnScreen; }
 
-    /// Whether a picture shows how much the compressors squash. Nothing is worked out for it before that. It goes on
-    /// after changeSongs().
+    /// Whether a picture shows how much the compressors and the pumpers squash. Nothing is worked out for it before
+    /// that. It goes on after changeSongs().
     void watchCompressors(bool areOnScreen) { inView->compressorsOnScreen.watch(areOnScreen); }
-    /// How many decibels the compressor in each place of the rack takes away in the song in view, the most since the
-    /// last call. 0 for every other effect, for one that is switched off, and after Stop as soon as the last note is
-    /// over. It is the whole squashing, also for a track that sends only a small share. When no more sound is made, the
-    /// last number stays. Hold it back until it is heard, and call it from one place only.
+    /// How many decibels the compressor or the pumper in each place of the rack takes away in the song in view, the
+    /// most since the last call. 0 for every other effect, for one that is switched off, and after Stop as soon as the
+    /// last note is over. It is the whole squashing, also for a track that sends only a small share. A pumper goes by
+    /// the song, so it has a number also while no track goes through. When no more sound is made, the last number
+    /// stays. Hold it back until it is heard, and call it from one place only.
     SquashOfPlaces takeSquash() { return inView->compressorsOnScreen.take(); }
+
+    /// What goes through one compressor of the song in view, for a picture of it. The same as with watchedEq(). After
+    /// Stop, nothing more comes as soon as the last note is over.
+    WatchedCompressor& watchedCompressor() { return inView->compressorOnScreen; }
 
     /// The same for how loud the reverb in each place is by itself, after its Volume and before Master. 1 is 0 dB on a
     /// track. After Stop it goes on until the reverb has ended. One that is switched off is 0 at once, although it
@@ -278,7 +283,7 @@ private:
         // Screen's thread only.
         std::shared_ptr<const Song> onScreen;
         PlayOptions sentOptions; ///< Its group counts in onScreen.
-        std::array<std::deque<StepCrossing>, 2> crossings; ///< For each StepReader.
+        std::array<std::deque<StepCrossing>, 3> crossings; ///< For each StepReader.
 
         // prepare() and the sound thread only.
         std::unique_ptr<SongPlayer> player;
@@ -303,6 +308,7 @@ private:
         std::atomic<float> songLevel{0};
         WatchedEq eqOnScreen; ///< Watched only while its song is in view.
         WatchedPlaces compressorsOnScreen; ///< The same.
+        WatchedCompressor compressorOnScreen; ///< The same.
         WatchedPlaces reverbsOnScreen; ///< The same.
 
     private:

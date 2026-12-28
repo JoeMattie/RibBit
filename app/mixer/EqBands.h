@@ -14,11 +14,11 @@ public:
     void choose(int band);
     void forgetInput();
 
-    std::vector<SliderBox*> boxes() const;
+    std::vector<BoxOfSetting> boxes() const;
+    bool isInNote(int band) const; // Whether an automation note changes any setting of it.
 
     std::function<void(int band)> onTouch; // Somebody pressed something in the box of this band, or moved it.
-    std::function<void(SliderBox&, const Effect&)> onChange;
-    std::function<void(const Effect&)> onPress;
+    std::function<void(const EffectButton&)> onPress;
     std::function<void()> beforePress;
 
     void resized() override;

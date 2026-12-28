@@ -4,7 +4,9 @@
 #include "../TimeGoesBy.h"
 #include "../controls/Rig.h"
 #include "look/Skins.h"
+#include "mixer/EffectCard.h"
 #include "mixer/TrackStrip.h"
+#include "synth/instruments/Presets.h"
 #include "tests/support/Songs.h"
 
 using namespace iconsequence;
@@ -100,6 +102,34 @@ Song songToMix()
     return song;
 }
 
+// A kick on each beat and a bass between them. Both go through the compressor in FX 4.
+Song songForCompressor()
+{
+    const auto builtIn = [](std::string_view name) {
+        const auto& presets = builtInPresets();
+        const auto found = std::ranges::find(presets, name, [](const Preset& each) { return each.sound.name; });
+        REQUIRE(found != presets.end());
+        return found->sound;
+    };
+    Song song = songToMix();
+    song.instruments[0] = builtIn("Kick");
+    song.instruments[1] = builtIn("Round Bass");
+    for (int number = 0; number < 2; ++number) {
+        auto& pattern = song.patterns[static_cast<size_t>(number)];
+        for (int step = 0; step < stepCount; ++step) {
+            pattern.at({0, step}) = step % 4 == 0 ? Slot{Note{.instrument = InstrumentNumber{1}}} : Slot{};
+            pattern.at({1, step}) = step % 4 != 0 && step % 3 != 0
+                                        ? Slot{Note{.pitch = Pitch{36}, .instrument = InstrumentNumber{2}}}
+                                        : Slot{};
+        }
+    }
+    song.effects = {Delay{},      Reverb{},      Compressor{.threshold = CompressorThreshold{-20}},
+                    Compressor{}, TrackFilter{}, Eq{}};
+    song.tracks[0].sends[3] = song.tracks[1].sends[3] = Volume{100};
+    song.tracks[4].sends[1] = Volume{40};
+    return song;
+}
+
 constexpr double canBeRead = 4.5; // Between two colours, each of them filling whole pixels.
 // A thin stroke of a letter that fills no pixel is paler than its colour. How pale depends on the font of the system
 // and on where between the pixels the letter happens to stand. In its own size this much has to be left of it.
@@ -168,7 +198,8 @@ TEST_CASE("pictures of the mixer over a song that plays, with every kind of effe
     const Compressor squashing{.threshold = CompressorThreshold{-36}};
     std::vector<Command> commands{setEffect(1, longer),   setEffect(2, Delay{}),   switchEffect(2, false),
                                   setEffect(3, Reverb{}), setEffect(4, largeRoom), setEffect(5, TrackFilter{}),
-                                  setEffect(6, Eq{}),     setEffect(7, squashing), setMuted(7, true)};
+                                  setEffect(6, Eq{}),     setEffect(7, squashing), setMuted(7, true),
+                                  setEffect(0, Pumper{})};
     for (int track = 0; track < trackCount; ++track)
         commands.push_back(setTrackVolume(track, Volume{volumes.at(static_cast<size_t>(track))}));
     for (const auto& [track, place, amount] :
@@ -205,6 +236,103 @@ TEST_CASE("pictures of the mixer over a song that plays, with every kind of effe
         look::changeSkin(skin, page); // While the mixer is open.
         keepToLookAt(page, "mixer-" + name + "-960x600");
     }
+}
+
+TEST_CASE("the faint 0% beside an effect that no track uses can be read in every skin, and is paler than an amount")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    for (const auto& command : {setEffect(1, Reverb{}), setEffect(2, TrackFilter{}), switchEffect(2, false),
+                                setEffect(3, Compressor{}), setSend(5, 0, Volume{40})})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    test::deliverMessages();
+    const auto strongestIn = [&page](const juce::String& name, float scale) {
+        const auto& box = test::find<mixer::SliderBox>(page, name);
+        const auto besideEdge = box.getLocalBounds().withTrimmedLeft(box.getWidth() / 2).reduced(4);
+        return strongestContrast(drawn(page, box, besideEdge, scale), look::colour::page);
+    };
+    const test::SkinForATest usualAfterwards{{}};
+    for (const auto& [name, skin] : look::readyMadeSkins()) {
+        CAPTURE(name);
+        look::changeSkin(skin, page);
+        for (const auto& size : windowSizes) {
+            CAPTURE(size.x);
+            page.setSize(size.x, size.y);
+            const auto faint = strongestIn("Track 4 send to FX 2", untilStrokesFillPixels);
+            CHECK(faint >= canBeRead);
+            CHECK(faint < 0.7 * strongestIn("Track 6 send to FX 1", untilStrokesFillPixels));
+            CHECK(strongestIn("Track 4 send to FX 2", 1) >= isLeftOfThinStroke);
+            keepToLookAt(page, "faint-zero-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y));
+        }
+    }
+}
+
+TEST_CASE("pictures of the large view of a compressor while a song plays")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songForCompressor()).ok());
+    buttonWithText(page, "Mixer").onClick();
+    test::find<juce::Button>(page, "Show FX 4").onClick();
+    test::letTimeGoBy(300);
+    test::find<juce::Button>(page, "Edit FX 4").onClick();
+    rig.app.workspace.togglePlay();
+    const auto play = [&](int steps) {
+        for (int step = 0; step < steps; ++step) {
+            rig.run(test::Rig::framesPerStep);
+            if (step % 4 == 3)
+                test::letTimeGoBy(60);
+        }
+    };
+    play(44);
+    for (const auto& size : windowSizes) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "compressor-large-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+    page.setSize(1280, 800);
+    keepToLookAt(page, "compressor-large-sharp-screen", 2.0f);
+    {
+        const test::SkinForATest usualAfterwards{{}};
+        for (const auto& [name, skin] : look::readyMadeSkins()) {
+            look::changeSkin(skin, page);
+            keepToLookAt(page, "compressor-large-" + name + "-1280x800");
+        }
+    }
+    test::find<juce::Button>(page, "Edit FX 4").onClick();
+    keepToLookAt(page, "compressor-in-the-rack-1280x800");
+}
+
+TEST_CASE("pictures of the pedal of the pumper, alone and on the page")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    const auto change = [&](const Command& command) {
+        REQUIRE(rig.app.workspace.change(command));
+        test::letTimeGoBy(50);
+    };
+    change(setEffect(0, Pumper{}));
+    change(setEffect(1, Compressor{}));
+    change(setEffect(2, Reverb{}));
+    for (const int track : {0, 1, 2, 5})
+        change(setSend(track, 0, Volume{100}));
+    buttonWithText(page, "Mixer").onClick();
+    for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "pumper-on-page-" + juce::String(size.x) + "x" + juce::String(size.y), 2.0f);
+    }
+    auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
+    keepToLookAt(pedal, "pumper", 4.0f);
+    keepToLookAt(pedal, "pumper-in-its-own-size");
+    change(setEffect(0, Pumper{.sync = false}));
+    test::find<mixer::SliderBox>(page, "FX 1 Pumper Release").setValue(45, juce::sendNotificationSync); // Chooses it.
+    keepToLookAt(pedal, "pumper-release", 4.0f);
+    change(switchEffect(0, false));
+    keepToLookAt(pedal, "pumper-off", 4.0f);
 }
 
 TEST_CASE("MUTE lights up grey and SOLO yellow, both with a bar, and all the words can be read in every window")

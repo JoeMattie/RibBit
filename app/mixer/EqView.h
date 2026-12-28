@@ -14,8 +14,9 @@ public:
     ~EqView() override;
 
     juce::Component& picture() override { return curve; }
-    juce::Component& settings() override { return bands; }
-    std::vector<SliderBox*> boxes() const override { return bands.boxes(); }
+    juce::Component* settings() override { return &bands; }
+    std::vector<BoxOfSetting> boxes() override { return bands.boxes(); }
+    void showWhatIsInNote() override;
 
     void open(int place) override;
     void close() override;

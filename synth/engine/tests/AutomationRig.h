@@ -47,7 +47,9 @@ inline Song setByHand(Song song, const Settings& settings)
         }
         const auto number = static_cast<std::size_t>(std::stoi(owner.substr(owner.find('.') + 1))) - 1;
         if (owner.starts_with("effect.")) {
-            const auto found = findEffectControl(owner.substr(owner.find_last_of('.') + 1), setting);
+            const std::string ofPlace = owner.substr(owner.find('.', owner.find('.') + 1) + 1) + "." + setting;
+            const std::size_t kindEnd = ofPlace.find('.');
+            const auto found = findEffectControl(ofPlace.substr(0, kindEnd), ofPlace.substr(kindEnd + 1));
             const EffectControl& control = effectControls()[found.value()];
             control.write(song.effects.at(number), control.from(value).value());
             continue;

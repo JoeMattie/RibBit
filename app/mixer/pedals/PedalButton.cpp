@@ -2,8 +2,9 @@
 
 namespace iconsequence::mixer {
 
-PedalButton::PedalButton(const juce::String& text, std::shared_ptr<const PedalDesign> designToUse, size_t placeOnPedal)
-    : TextButton(text), design(std::move(designToUse)), index(placeOnPedal)
+PedalButton::PedalButton(const juce::String& text, const juce::String& whatItDoes, bool isOneOfSeveral,
+                         std::shared_ptr<const PedalDesign> designToUse, size_t placeOnPedal)
+    : RackButton(text, whatItDoes, isOneOfSeveral), design(std::move(designToUse)), index(placeOnPedal)
 {
 }
 
@@ -19,11 +20,17 @@ void PedalButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
         const auto inside = face.getSmallestIntegerContainer();
         if (isHovered)
             drawTouched(g, letters, inside, isPressed);
-        g.setFont(look::font::label());
+        g.setFont(design->fontOfButtons());
         drawOnPedal(g, letters, getButtonText(), inside, juce::Justification::centred);
     }
     if (hasKeyboardFocus(false))
         drawFocusOnPedal(g, getLocalBounds());
+}
+
+void PedalButton::paintOverChildren(juce::Graphics& g)
+{
+    if (hasPurpleEdge())
+        drawInNoteOnPedal(g, getLocalBounds());
 }
 
 } // namespace iconsequence::mixer

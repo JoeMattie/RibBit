@@ -10,6 +10,9 @@ constexpr int besideText = 6;
 // The whole range is this long for a hand, except where there are so few amounts that each would take too long.
 constexpr int dragForWholeRange = 200;
 constexpr int longestDragForOneAmount = 12;
+
+// Of a zero that is only a hint. It can still be read in every skin.
+constexpr float faint = 0.8f;
 } // namespace
 
 SliderBox::SliderBox(const juce::String& labelToShow, const Range& range, std::function<juce::String(int)> textOf)
@@ -34,6 +37,12 @@ void SliderBox::showExactly(const juce::String& text)
     const bool wasSame = std::exchange(exactAmount, amount()) == amount() && exactText == text;
     exactText = text;
     if (!wasSame)
+        repaint();
+}
+
+void SliderBox::showZero(bool isShown)
+{
+    if (std::exchange(saysZero, isShown) != isShown && label.isEmpty() && amount() == 0)
         repaint();
 }
 
@@ -89,15 +98,16 @@ void SliderBox::paint(juce::Graphics& g)
     g.setColour(isFocused ? look::colour::focus : edge);
     g.strokePath(shape, juce::PathStrokeType{thickness});
 
-    const auto inside = getLocalBounds().reduced(besideText, 0);
-    g.setColour(look::colour::text);
-    if (label.isNotEmpty()) {
-        g.setFont(look::font::label());
-        g.drawText(label, inside, juce::Justification::centredLeft, false);
-    } else if (amount() == 0) {
+    const bool isOnlyHint = label.isEmpty() && amount() == 0;
+    if (isOnlyHint && !saysZero)
         return;
-    }
-    g.setFont(look::font::heading());
+    const auto inside = getLocalBounds().reduced(besideText, 0);
+    g.setColour(isOnlyHint ? look::colour::textQuiet.withAlpha(faint) : look::colour::text);
+    g.setFont(look::font::label());
+    if (label.isNotEmpty())
+        g.drawText(label, inside, juce::Justification::centredLeft, false);
+    if (!isOnlyHint)
+        g.setFont(look::font::heading());
     g.drawText(getTextFromValue(getValue()), inside, juce::Justification::centredRight, false);
 }
 

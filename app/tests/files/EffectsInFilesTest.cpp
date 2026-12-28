@@ -1,9 +1,12 @@
 // What somebody sets in the mixer has to be in both files, the song and the exported sound.
 
 #include "ExportRig.h"
+#include "RealRig.h"
+#include "export/render/SongRender.h"
 #include "files/SynthRules.h"
 #include "mixer/MixerPanel.h"
 #include "songfile/format/SongText.h"
+#include "synth/AutomationText.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -39,6 +42,17 @@ Song savedAndOpened(const Song& song)
     REQUIRE(opened.ok());
     CHECK_FALSE(opened.value().report.keepOriginal());
     return std::move(opened).value().song;
+}
+
+std::vector<float> heard(const Song& song)
+{
+    std::vector<float> left;
+    const auto keep = [&](StereoBlock block) {
+        left.insert(left.end(), block.left.begin(), block.left.end());
+        return Status{Done{}};
+    };
+    REQUIRE(renderSong(song, {.longestTailSeconds = 0}, keep).ok());
+    return left;
 }
 
 } // namespace
@@ -101,6 +115,39 @@ TEST_CASE("a reverb from the mixer sounds in the exported file, and just the sam
     CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
 }
 
+TEST_CASE("a pumper from the mixer ducks the exported file on the beat, and just the same after Save and Open")
+{
+    Song held = oneShortNote();
+    held.instruments.front().controls = {{"attack", 1.0}, {"sustain", 100.0}, {"release", 10.0}};
+    slotIn(held, 0, {0, 4}) = Empty{}; // It lasts for the whole pattern of four seconds.
+    Mixed rig{held};
+    REQUIRE(rig.app.workspace.change(setEffect(1, Pumper{})));
+    rig.settle();
+    rig.press(rig.page(), "Mixer");
+    rig.set("Track 1 send to FX 2", 100);
+    rig.set("FX 2 Pumper Depth", 100);
+    rig.set("FX 2 Pumper Release", 10);
+    rig.set("FX 2 Pumper Shift", 25);
+    rig.press(rig.page(), "Mixer");
+    rig.exportTo(rig.wav);
+
+    const auto wav = readWav(rig.wav);
+    const auto loudest = [&](double from, double to) {
+        const auto frameAt = [&](double seconds) { return static_cast<int>(seconds * wav.sampleRate); };
+        REQUIRE(frameAt(to) <= wav.sound.getNumSamples());
+        return wav.sound.getMagnitude(0, frameAt(from), frameAt(to) - frameAt(from));
+    };
+    // The second beat is after 0.5 s, and the duck comes a quarter of a beat later.
+    CHECK(loudest(0.2, 0.4) > 0.01f);
+    CHECK(loudest(0.5, 0.6) > 0.01f);
+    CHECK(loudest(0.624, 0.626) < 0.1f * loudest(0.2, 0.4));
+    CHECK(loudest(0.7, 0.9) > 0.01f);
+
+    Mixed later{savedAndOpened(rig.app.editor.song())};
+    later.exportTo(later.wav);
+    CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
+}
+
 TEST_CASE("a track that goes through a filter from the mixer is quieter in the exported file, also after Save and Open")
 {
     Mixed without{oneShortNote()};
@@ -126,4 +173,73 @@ TEST_CASE("a track that goes through a filter from the mixer is quieter in the e
     Mixed later{savedAndOpened(rig.app.editor.song())};
     later.exportTo(later.wav);
     CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
+}
+
+TEST_CASE("a type of filter that only a newer version knows stays in the note, and the song sounds as without it")
+{
+    const std::string cutoff{"effect.2.filter.cutoff"}, type{"effect.2.filter.type"}, notch{"notch"};
+    constexpr SlotPosition place{0, 0};
+    auto known = oneShortNote();
+    known.effects[1] = TrackFilter{.type = TrackFilter::Type::high};
+    known.tracks[0].sends[1] = Volume{100};
+    known.patterns[0].automation[place].changes = {{cutoff, 800.0}};
+    const auto withType = [&](const std::string& word) {
+        auto song = known;
+        song.patterns[0].automation[place].changes[type] = word;
+        return song;
+    };
+    const auto rules = soundRulesOf(controlTable());
+    const auto text = songToText(withType(notch), rules);
+    REQUIRE(text.ok());
+    const juce::String number{"\"formatVersion\": "}, now{automatedSwitchesVersion};
+    REQUIRE(juce::String{text.value()}.contains(number + now));
+    const auto newer = juce::String{text.value()}.replace(number + now, number + "99");
+
+    const TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto file = folders.songs.getChildFile("Night bus.rib"), copy = folders.songs.getChildFile("Night bus 2.rib");
+    REQUIRE(folders.songs.createDirectory().wasOk());
+    REQUIRE(file.replaceWithText(newer, false, false, nullptr)); // The ends of the lines stay as they are.
+    const auto changesIn = [&](const RealRig& rig) {
+        return rig.app.editor.song().patterns[0].automation.at(place).changes;
+    };
+    const auto openAndRead = [&](RealRig& rig, const juce::File& song) {
+        rig.open(song);
+        rig.waitForQuestion();
+        CHECK(rig.desk.question()->text.contains("made with a newer version"));
+        CHECK(rig.desk.question()->lines == juce::StringArray{"Pattern 00: " + toText(type)});
+        rig.answer("OK");
+    };
+    {
+        RealRig rig{folders};
+        openAndRead(rig, file);
+        CHECK(changesIn(rig) == ControlChanges{{cutoff, 800.0}, {type, notch}});
+        juce::StringArray listed;
+        for (const auto& change : textOf(changesIn(rig), rig.app.editor.song()))
+            listed.add(inOneLine(change));
+        CHECK(listed == juce::StringArray{"FX 2 Filter, Type: notch", "FX 2 Filter, Cutoff: 800 Hz"});
+
+        const auto sound = heard(rig.app.editor.song());
+        const bool isAsWithout = sound == heard(known), isAsLow = sound == heard(withType("low"));
+        CHECK(isAsWithout);
+        CHECK_FALSE(isAsLow);
+
+        // Another change in the same note, and then Save, which never replaces the newer file.
+        rig.app.workspace.showSide(PatternSide::automation);
+        rig.app.workspace.tapSlot(place);
+        rig.app.workspace.setArmed(true);
+        REQUIRE(rig.app.workspace.moveControl(*ControlName::from("effect.2.filter.resonance"), 40.0));
+        rig.desk.save();
+        REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
+        CHECK(rig.windows->startedAt == copy);
+        rig.windows->choose(copy);
+        REQUIRE(rig.waitUntil([&] { return rig.desk.file() == copy && !rig.desk.hasUnsavedChanges(); }));
+        bool hasClosed = false;
+        rig.desk.close([&] { hasClosed = true; });
+        REQUIRE(rig.waitUntil([&] { return hasClosed; }));
+    }
+    CHECK(file.loadFileAsString() == newer);
+    RealRig next{folders};
+    openAndRead(next, copy);
+    CHECK(changesIn(next) == ControlChanges{{cutoff, 800.0}, {"effect.2.filter.resonance", 40.0}, {type, notch}});
 }

@@ -25,6 +25,7 @@ set(tests
     tests/OscillatorSoloTest.cpp
     tests/PlayedByHandTest.cpp
     tests/PreviewTest.cpp
+    tests/PumperTest.cpp
     tests/SeveralOscillatorsTest.cpp
     tests/StepTimesTest.cpp
     tests/TakeoverTest.cpp

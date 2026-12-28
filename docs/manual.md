@@ -2,7 +2,7 @@
 
 RibBit is a pattern sequencer with a built-in synthesizer for Windows and Mac. This manual is organised by what you want to do. If RibBit is new to you, start with the tutorial. If you already have a song open, choose a task below.
 
-This manual describes the released build, [RibBit 0.1.0-test.57](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.57). Changes on `main` that are not in test 57 are not described here. [Help](manual/controls.md#options) opens the newest manual on `main`, so a link opened from the app can differ a little from your build. [Version notes](manual/version-notes.md) collect what changed in test 57 and in older test builds.
+This manual describes the released build, [RibBit 0.1.0-test.58](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.58). Changes on `main` that are not in test 58 are not described here. [Help](manual/controls.md#options) opens the newest manual on `main`, so a link opened from the app can differ a little from your build. [Version notes](manual/version-notes.md) collect what changed in test 58 and in older test builds.
 
 ## Start here
 
@@ -19,7 +19,8 @@ Start with [Build your first song](manual/first-song.md). It is a guided tutoria
 - Use [Play notes with the keyboard](manual/keyboards.md) to play with the piano, **Keytar** rows, computer keys on the lower two rows, or MIDI keys, to play a MIDI keyboard on the **Keytar** rows, and to write chords.
 - Use [Choose and shape a sound](manual/sounds.md) to choose a sound from folders including **This song**, move your own sounds between your folders and rename or delete your own folders, play up to four oscillators and make a chord from one note, use the arpeggiator and arp notes, draw and keep your own waves, edit the synth controls, see the wave and envelope beside the wave choices, choose the colour of each instrument, and save, rename, or delete your own preset.
 - Use [Change the colours with skins](manual/skins.md) to choose one of five skins, make a skin of your own with eight colours, save it as a file, rename or delete it, share it with other people, and turn **Instrument colour in the notes** on or off.
-- Use [Mix tracks](manual/mixing.md) to set track and master volume, read each fader as a level meter, use **MUTE** and **SOLO**, and send tracks to eight shared effects: a delay, a reverb, a filter, an EQ and a compressor.
+- Use [Mix tracks](manual/mixing.md) to set track and master volume, read each fader as a level meter, use **MUTE** and **SOLO**, and send tracks to eight shared effects: a delay, a reverb, a filter, an EQ and a compressor, shown as pedals.
+- Use [Use two songs at once](manual/two-songs.md) to keep two songs in A and B, switch with the buttons or the key beside **]**, let one play while you work in the other, take over on the beat, copy notes between them, and keep each file and its changes separate.
 - Use [Save, open, and export songs](manual/saving.md) to work in the **SONG** window and its gallery, move songs into folders by dragging, choose the folder for new songs, save and rename `.rib` files, use **Save new**, **Save New Version** and **Overwrite**, group versions with **Version mode**, save a song picture, export WAV, MP3 or MIDI, and answer open or replace prompts.
 - Use [Recover unsaved or missing songs](manual/recovery.md) to recover work after a crash, with the newest copy first, and to find spare copies on Windows.
 - Use [Set up sound and MIDI keyboards](manual/sound-and-midi.md) to open **Settings** and choose the sound device and buffer, check MIDI keyboards, choose the folders for songs and exports, fix dropouts, and connect MIDI keyboards.
@@ -38,5 +39,5 @@ Start with [Build your first song](manual/first-song.md). It is a guided tutoria
 
 ## About this manual
 
-- [Version notes and test 57 changes](manual/version-notes.md) lists what changed in test 57, older test build differences, and picture sources.
+- [Version notes and test 58 changes](manual/version-notes.md) lists what changed in test 58, older test build differences, and picture sources.
 - [RibBit README](../README.md) has the short overview and download links.

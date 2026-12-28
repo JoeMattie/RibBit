@@ -1,22 +1,30 @@
 #pragma once
 
+#include "LargeView.h"
 #include "TrackStrip.h"
 #include "synth/mix/Mixer.h"
 
 namespace iconsequence::mixer {
 
 // The part of the mixer over the grid: the strips of all tracks and Master, with the names of the places of the rack
-// beside the sends. The picture of one effect can take the place of the sends to all others.
+// beside the sends. The picture of one effect can take the place of the sends to all others. All FX, above Master, is
+// the way back from it.
 class MixerBoard final : public juce::Component {
 public:
     MixerBoard();
 
     void show(const Song&);
-    void showVolumes(const Song&); // And the sends, MUTE and SOLO. Automation can move them, and nothing else here.
+    // As long as no track has an amount for an effect, each box of its row says 0%, to show where to drag. This takes the
+    // song itself, without what automation has made of it. An amount in any automation note counts too, or the row would
+    // come and go while the song plays. Call it before show().
+    void findUsedPlaces(const Song&);
     void showMeters(const MeterPlaces&);
-    void showPicture(juce::Component&, int place); // Of the effect in this place.
-    void showAllSends();                           // Takes the picture away.
-    void forgetInput(); // For another song, which a drag or a half typed number was not meant for.
+    // Of the effect in this place. Without All FX when there is another way back beside the settings of that effect.
+    void showPicture(juce::Component&, int place, bool hasWayBack);
+    void showAllSends(); // Takes the picture away.
+    bool hasFocusAtPicture() const;
+    std::function<void()> onWayBack = [] {}; // All FX was pressed.
+    void forgetInput();                      // For another song, which a drag or a half typed number was not meant for.
 
     // Whether the names of the places lead to their effects. They need to only while not all of these are in view.
     void linkNames(bool);
@@ -36,10 +44,17 @@ private:
         void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
     };
 
+    void showWhereToDrag();
+    int topOfName(int place) const;
+    void placeLinks();
+
     juce::OwnedArray<TrackStrip> tracks;
     juce::OwnedArray<NameLink> links;
+    bool areNamesLinks = false;
+    juce::TextButton wayBack;
     VolumeControl master;
     EffectPlaces shownEffects;
+    std::array<bool, effectPlaceCount> isPlaceUsed{};
     juce::Component* picture = nullptr;
     int placeOfPicture = 0;
 

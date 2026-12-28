@@ -160,6 +160,8 @@ Effect anyEffect(Dice& dice)
     if (dice.oneIn(3))
         return Compressor{.threshold = CompressorThreshold{dice.between(-36, 0)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
+        return Pumper{.sync = dice.oneIn(2), .depth = PumperDepth{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
+    if (dice.oneIn(3))
         return Reverb{
             .length = ReverbLength{dice.between(200, 5000)}, .gapSync = dice.oneIn(2), .isOn = dice.oneIn(2)};
     return Delay{
@@ -242,10 +244,11 @@ Command anySavedSoundEdit(Dice& dice)
     const InstrumentNumber number{dice.between(1, 5)};
     const auto anyName = [&] { return "Saved " + std::to_string(dice.between(1, 6)); };
     const std::string name = anyName();
-    switch (dice.between(0, 4)) {
+    switch (dice.between(0, 5)) {
     case 0: return saveSoundOver(name, number, anyName());
     case 1: return renameSavedSound(name, anyName());
     case 2: return removeSavedSound(name);
+    case 3: return addSavedSound({.name = name, .controls = {{"decay", static_cast<double>(dice.between(1, 5000))}}});
     default: return saveSound(number, name);
     }
 }

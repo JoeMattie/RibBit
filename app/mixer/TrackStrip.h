@@ -1,8 +1,8 @@
 #pragma once
 
-#include "../controls/MeantSwitch.h"
 #include "EffectSettings.h"
 #include "SliderBox.h"
+#include "SwitchPlace.h"
 #include "VolumeControl.h"
 
 namespace iconsequence::mixer {
@@ -12,15 +12,6 @@ class SilentSign final : public juce::Component, public juce::SettableTooltipCli
 public:
     void paint(juce::Graphics&) override;
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
-};
-
-// What a click on MUTE or SOLO changes: the song or an automation note, and from which state.
-struct SwitchPlace {
-    std::optional<Identity> song{};
-    std::optional<AutomationNoteAt> note{};
-    bool isOn = false;
-
-    bool operator==(const SwitchPlace&) const = default;
 };
 
 // The strip of one track: what it sends to each place of the rack, and under that its volume, with MUTE and SOLO under

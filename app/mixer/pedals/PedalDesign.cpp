@@ -3,13 +3,18 @@
 namespace iconsequence::mixer {
 
 namespace {
+juce::Colour aroundRing(juce::Colour ring)
+{
+    return ring.getPerceivedBrightness() > 0.5f ? juce::Colour{0xff0b0e12} : juce::Colours::white;
+}
+
 // Draws a line that is dark around a light ring, and light around a dark one. Gives the place for the ring.
-juce::Rectangle<int> insideLineAround(juce::Colour ring, juce::Graphics& g, juce::Rectangle<int> field)
+juce::Rectangle<int> insideLineAround(juce::Colour ring, juce::Graphics& g, juce::Rectangle<int> field,
+                                      float corner = look::size::corner)
 {
     constexpr float width = 1.5f;
-    const bool isRingLight = ring.getPerceivedBrightness() > 0.5f;
-    g.setColour(isRingLight ? juce::Colour{0xff0b0e12} : juce::Colours::white);
-    g.drawRoundedRectangle(field.toFloat().reduced(width / 2), look::size::corner, width);
+    g.setColour(aroundRing(ring));
+    g.drawRoundedRectangle(field.toFloat().reduced(width / 2), corner, width);
     return field.reduced(1);
 }
 } // namespace
@@ -30,6 +35,11 @@ juce::Path outlineOf(const juce::Path& line, const juce::PathStrokeType& stroke)
     return outline;
 }
 
+juce::Font PedalDesign::fontOfButtons() const
+{
+    return hasBoldButtons ? look::font::label().boldened() : look::font::label();
+}
+
 void drawOnPedal(juce::Graphics& g, const PedalLetters& letters, const juce::String& text,
                  juce::Rectangle<int> area, juce::Justification where)
 {
@@ -46,11 +56,23 @@ void drawTouched(juce::Graphics& g, const PedalLetters& letters, juce::Rectangle
     g.fillRoundedRectangle(field.toFloat(), look::size::corner);
 }
 
-void drawFocusOnPedal(juce::Graphics& g, juce::Rectangle<int> field)
+void drawFocusOnPedal(juce::Graphics& g, juce::Rectangle<int> field, float corner)
 {
-    const auto ring = insideLineAround(look::colour::focus, g, field).toFloat().reduced(look::size::focusRing / 2);
+    const auto inside = insideLineAround(look::colour::focus, g, field, corner);
+    const auto ring = inside.toFloat().reduced(look::size::focusRing / 2);
     g.setColour(look::colour::focus);
-    g.drawRoundedRectangle(ring, look::size::corner, look::size::focusRing);
+    g.drawRoundedRectangle(ring, corner, look::size::focusRing);
+}
+
+void drawEdgeOnPedal(juce::Graphics& g, const juce::Path& line, juce::Colour colour)
+{
+    constexpr float besideRing = 1;
+    const auto fill = [&](juce::Colour with, float width) {
+        g.setColour(with);
+        g.fillPath(outlineOf(line, juce::PathStrokeType{width}));
+    };
+    fill(aroundRing(colour), look::size::focusRing + 2 * besideRing);
+    fill(colour, look::size::focusRing);
 }
 
 void drawInNoteOnPedal(juce::Graphics& g, juce::Rectangle<int> field)

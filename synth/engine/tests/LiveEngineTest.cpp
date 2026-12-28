@@ -235,6 +235,80 @@ TEST_CASE("how much a compressor squashes goes to the screen only while it is wa
     CHECK(rig.engine.takeSquash() == SquashOfPlaces{});
 }
 
+TEST_CASE("how far a pumper is down goes to the screen while the song plays, also when no track goes through")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setEffect(4, Pumper{.depth = PumperDepth{100}})).ok());
+    Rig rig(editor);
+    rig.engine.watchCompressors(true);
+    const auto next = [&] {
+        rig.engine.takeSquash();
+        rig.loudestOf(480);
+        return rig.engine.takeSquash();
+    };
+    CHECK(next() == SquashOfPlaces{});
+    rig.engine.play({0, 0});
+    const SquashOfPlaces onBeat = next();
+    CHECK(onBeat[4] > 40);
+    CHECK(std::ranges::count(onBeat, 0.0f) == effectPlaceCount - 1);
+    rig.loudestOf(20000);
+    CHECK(next()[4] < 0.1f); // Just before the next beat.
+
+    rig.engine.play({0, 0});
+    REQUIRE(next()[4] > 40);
+    REQUIRE(editor.apply(switchEffect(4, false)).ok());
+    rig.engine.setSong(editor.snapshot());
+    CHECK(next() == SquashOfPlaces{});
+    REQUIRE(editor.apply(switchEffect(4, true)).ok());
+    rig.engine.setSong(editor.snapshot());
+    CHECK(next()[4] > 10);
+    rig.engine.stop();
+    CHECK(next() == SquashOfPlaces{});
+}
+
+TEST_CASE("what goes through a compressor goes to the screen while that one is watched, until the last note is over")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Compressor{.threshold = CompressorThreshold{-36},
+        .release = CompressorRelease{CompressorRelease::highest}})).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    Rig rig(editor);
+    WatchedCompressor& watched = rig.engine.watchedCompressor();
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(watched.takeNew().empty());
+    watched.watch(4);
+    rig.loudestOf(480);
+    CHECK(watched.takeNew() == std::vector<CompressedPiece>(2)); // Nothing goes through that place.
+
+    watched.watch(3);
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    CHECK(allocationsOnThisThread() == before);
+    const auto pieces = watched.takeNew();
+    REQUIRE(pieces.size() == 2);
+    CHECK(pieces[1].before > 0.1f);
+    CHECK(pieces[1].squashed > 1);
+    CHECK(pieces[1].after < pieces[1].before);
+
+    rig.engine.prepare(44100.0, 480);
+    rig.loudestOf(4410);
+    CHECK(watched.takeNew().size() == 19); // The twentieth needs a few frames more.
+    rig.engine.stop();
+    rig.loudestOf(44100);
+    watched.takeNew();
+    CHECK(rig.loudestOf(4410) == 0);
+    CHECK(watched.takeNew().empty()); // Its Release would take much longer.
+
+    rig.engine.keyDown(2, Note{});
+    rig.loudestOf(4410);
+    CHECK(watched.takeNew().size() > 15);
+    watched.watch(std::nullopt);
+    rig.loudestOf(4410);
+    CHECK(watched.takeNew().empty());
+}
+
 TEST_CASE("how loud a reverb is goes to the screen only while it is watched, and follows its tail after a stop")
 {
     Editor editor;

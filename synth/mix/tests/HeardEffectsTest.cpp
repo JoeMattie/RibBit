@@ -6,21 +6,20 @@
 
 #include <array>
 #include <cstddef>
-#include <optional>
 
 using namespace iconsequence;
 
 TEST_CASE("each setting that a note can change is heard at its own place in the effect")
 {
     Song song;
-    song.effects = {Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, NoEffect{}, NoEffect{}, NoEffect{}};
+    song.effects = {Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, Pumper{}, NoEffect{}, NoEffect{}};
     for (std::size_t index = 0; index < effectControls().size(); ++index) {
         const EffectControl& control = effectControls()[index];
         CAPTURE(control.kind);
         CAPTURE(control.setting);
-        for (std::size_t place = 0; place < 6; ++place) {
+        for (std::size_t place = 0; place < 7; ++place) {
             const auto before = control.valueIn(song.effects[place]);
-            const int another = before == control.lowest + 1 ? control.lowest + 2 : control.lowest + 1;
+            const int another = before == control.lowest ? control.lowest + 1 : control.lowest;
             Song changed = song;
             control.write(changed.effects[place], another);
             HeardEffect heard = rackOf(song).effects[place];

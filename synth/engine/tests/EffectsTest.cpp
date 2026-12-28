@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <functional>
+#include <map>
 #include <memory>
 #include <numeric>
 #include <span>
@@ -263,7 +264,9 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
     song.effects[1] = Delay{.left = EchoSteps{1}};
     song.effects[2] = TrackFilter{};
     song.effects[3] = Compressor{.threshold = CompressorThreshold{-30}};
-    song.tracks[0].sends[1] = song.tracks[0].sends[2] = song.tracks[0].sends[3] = Volume{50};
+    song.effects[4] = Pumper{.sync = false};
+    song.effects[5] = Pumper{};
+    std::fill_n(song.tracks[0].sends.begin() + 1, 5, Volume{50});
     automation[{2, 2}].changes = {{"effect.1.reverb.length_ms", 3000.0}, {"effect.2.delay.left", 2.0}};
     automation[{2, 8}] = {.changes = {{"effect.1.reverb.length_ms", 200.0}, {"effect.1.reverb.low_cut", 900.0},
                                       {"effect.1.reverb.gap_steps", 0.2}, {"effect.1.reverb.volume", 60.0},
@@ -271,7 +274,11 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
                                       {"effect.3.filter.cutoff", 9000.0}, {"effect.3.filter.resonance", 70.0},
                                       {"effect.4.compressor.threshold", -12.0}, {"effect.4.compressor.ratio", 12.5},
                                       {"effect.4.compressor.attack_ms", 40.0}, {"effect.4.compressor.gain", 9.5},
-                                      {"effect.4.compressor.release_ms", 900.0}},
+                                      {"effect.4.compressor.release_ms", 900.0}, {"effect.5.pumper.speed_hz", 9.5},
+                                      {"effect.5.pumper.depth", 100.0}, {"effect.5.pumper.attack", 40.0},
+                                      {"effect.5.pumper.shape", 90.0}, {"effect.6.pumper.speed_steps", 3.0},
+                                      {"effect.6.pumper.hold", 30.0}, {"effect.6.pumper.release", 20.0},
+                                      {"effect.6.pumper.shift", -40.0}},
                           .glide = true};
     const std::vector<float> whole = soundOf(song, 12 * step);
     CHECK(whole != soundOf(shortNoteWithEchoes(), 12 * step));
@@ -286,6 +293,29 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
         }
         CHECK(all == whole);
     }
+}
+
+TEST_CASE("Sync chooses which Gap of a reverb counts, and that one is as the last note left it")
+{
+    const auto soundWith = [](const std::map<int, ControlChanges>& notes) {
+        Song song = shortNoteWithEchoes();
+        song.effects[0] = Reverb{};
+        for (const int again : {5, 9})
+            slotIn(song, 0, {0, again}) = Note{};
+        for (const auto& [at, changes] : notes)
+            song.patterns[0].automation[{0, at}].changes = changes;
+        return soundOf(song, 14 * step);
+    };
+    const std::pair<const std::string, ControlValue> inSteps{"effect.1.reverb.gap_steps", 1.5},
+        inTime{"effect.1.reverb.gap_ms", 200.0}, on{"effect.1.reverb.gap_sync", std::string("on")},
+        off{"effect.1.reverb.gap_sync", std::string("off")};
+    CHECK(soundWith({{0, {inSteps}}}) == soundWith({}));
+    CHECK(soundWith({{0, {on, inTime}}}) == soundWith({{0, {on}}}));
+
+    CHECK(soundWith({{0, {inSteps}}, {4, {on}}}) == soundWith({{4, {on, inSteps}}}));
+    CHECK(soundWith({{0, {inSteps}}, {4, {on}}}) != soundWith({{4, {on}}}));
+    CHECK(soundWith({{0, {on, inTime}}, {8, {off}}}) == soundWith({{0, {on}}, {8, {off, inTime}}}));
+    CHECK(soundWith({{0, {on, inTime}}, {8, {off}}}) != soundWith({{0, {on}}, {8, {off}}}));
 }
 
 TEST_CASE("when a slide moves a track or its send, the echo gets quieter or louder just as evenly, and on time")
@@ -360,6 +390,17 @@ TEST_CASE("a setting of an effect slides evenly for the ear, and is on time all 
             return still(TrackFilter{.cutoff = cutoff, .resonance = Resonance{40}});
         };
     }
+    SUBCASE("the frequency of a band of an EQ, in octaves too")
+    {
+        control = "effect.1.eq.band.2.frequency";
+        last = 12800;
+        stillAt = [&](double share) {
+            Eq eq;
+            eq.bands[1] = {.frequency = EqFrequency{static_cast<int>(std::lround(200 * std::pow(64, share)))},
+                .gain = EqGain{EqGain::highest}};
+            return still(eq);
+        };
+    }
     SUBCASE("Resonance")
     {
         control = "effect.1.filter.resonance";
@@ -380,6 +421,13 @@ TEST_CASE("a setting of an effect slides evenly for the ear, and is on time all 
         stillAt = [&](double share) {
             const auto highCut = HighCut::clamped(static_cast<int>(std::lround(200 * std::pow(64, share))));
             return still(Delay{.left = EchoSteps{1}, .right = EchoSteps{1}, .repeats = Repeats{0}, .highCut = highCut});
+        };
+    }
+    SUBCASE("Depth of a pumper, in one long duck")
+    {
+        control = "effect.1.pumper.depth";
+        stillAt = [&](double share) {
+            return still(Pumper{.steps = PumperSteps{16}, .depth = PumperDepth{percent(share)}});
         };
     }
     SUBCASE("the volume of a reverb")
@@ -636,6 +684,11 @@ TEST_CASE("the first note has its effects as its automation note says from its f
         byHand.effects[0] = Compressor{.threshold = CompressorThreshold{-36}};
         sendsByNote();
     }
+    SUBCASE("a send through a pumper")
+    {
+        byHand.effects[0] = Pumper{};
+        sendsByNote();
+    }
     SUBCASE("the settings of a filter")
     {
         byHand.effects[0] = TrackFilter{.cutoff = Cutoff{300}, .resonance = Resonance{70}};
@@ -643,6 +696,14 @@ TEST_CASE("the first note has its effects as its automation note says from its f
         automated.effects[0] = TrackFilter{.cutoff = Cutoff{9000}, .resonance = Resonance{0}};
         automated.patterns[0].automation[{0, 0}].changes = {
             {"effect.1.filter.cutoff", 300.0}, {"effect.1.filter.resonance", 70.0}};
+    }
+    SUBCASE("the settings of a pumper")
+    {
+        byHand.effects[0] = Pumper{.sync = false, .speed = PumperSpeed{65}, .depth = PumperDepth{100}};
+        automated = byHand;
+        automated.effects[0] = Pumper{.sync = false};
+        automated.patterns[0].automation[{0, 0}].changes = {
+            {"effect.1.pumper.speed_hz", 6.5}, {"effect.1.pumper.depth", 100.0}};
     }
     const std::vector<float> expected = soundOf(byHand, 10 * step);
     REQUIRE(expected != soundOf(withoutAutomation(automated), 10 * step));
