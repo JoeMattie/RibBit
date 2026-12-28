@@ -323,8 +323,8 @@ void SongWindow::lookForNewNames()
     if (change.wouldMixSongs)
         sameSong = toText(versionOf(name, names).song);
     for (const auto& [file, newName] : change.files | std::views::drop(1)) {
-        const auto& path = files[static_cast<size_t>(std::ranges::find(names, file) - names.begin())];
-        otherVersions.push_back({path, path.parent_path() / pathOf(newName + std::string{songFile.ending})});
+        const auto& version = files[static_cast<size_t>(std::ranges::find(names, file) - names.begin())];
+        otherVersions.push_back({version, version.parent_path() / pathOf(newName + std::string{songFile.ending})});
     }
 }
 

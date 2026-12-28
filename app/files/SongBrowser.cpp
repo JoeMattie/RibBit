@@ -379,11 +379,11 @@ void SongBrowser::findOpenSong()
         return;
     comparing.ask(
         [&drive = disk.disk, alike, certain, open = openFile] {
-            auto all = certain;
+            auto found = certain;
             for (const auto& song : alike)
                 if (leadsToOpenSong(drive, song, open) == LeadsToOpenSong::yes)
-                    all.push_back(song);
-            return all;
+                    found.push_back(song);
+            return found;
         },
         [this](const std::vector<Path>& rows) { markOpenSong(rows); });
 }
@@ -501,9 +501,9 @@ void SongBrowser::check(const Row* row, std::function<void(const std::vector<juc
 SongBrowser::Checked SongBrowser::lookBefore(Disk& drive, const std::vector<Path>& files, const Path& open)
 {
     Checked now;
-    const auto folder = drive.resolved(files.front().parent_path());
+    const auto itsFolder = drive.resolved(files.front().parent_path());
     for (const auto& song : files) {
-        const auto file = folder / song.filename();
+        const auto file = itsFolder / song.filename();
         if (drive.look(file) != Found::file)
             continue;
         now.files.push_back(file);
@@ -578,9 +578,9 @@ SongBrowser::ToMove SongBrowser::lookBeforeMove(Disk& drive, const std::vector<P
     ToMove now{.files = {}, .folder = drive.resolved(target), .found = DiskResult::unreachable};
     if (drive.look(now.folder) != Found::folder)
         return now;
-    const auto folder = drive.resolved(files.front().parent_path());
+    const auto itsFolder = drive.resolved(files.front().parent_path());
     for (const auto& song : files) {
-        const auto file = folder / song.filename();
+        const auto file = itsFolder / song.filename();
         const auto there = drive.look(file);
         if (there == Found::unreachable)
             return now;
