@@ -235,16 +235,8 @@ void EqCurve::mouseDoubleClick(const juce::MouseEvent& event)
     if (changed.type == EqBand::Type::pass)
         return; // Its gain counts for nothing, and comes back with another type.
     changed.gain = EqGain{0};
-    beginStep();
+    lastTurned.reset(); // The wheel after this is another step to undo.
     change(*band, changed);
-    beginStep(); // For what comes next, such as the wheel.
-}
-
-// What is held for no time at all ends the step to undo before it.
-void EqCurve::beginStep()
-{
-    onGrab();
-    onLetGo();
 }
 
 void EqCurve::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
@@ -262,8 +254,10 @@ void EqCurve::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWhe
         return;
     const int band = underWheel->band;
     onTouch(band);
-    if (std::exchange(lastTurned, band) != band)
-        beginStep();
+    if (std::exchange(lastTurned, band) != band) {
+        onGrab(); // Held for no time at all, it ends the step to undo before this one.
+        onLetGo();
+    }
     auto changed = shown.bands[static_cast<size_t>(band)];
     changed.q = narrower(changed.q, turned);
     change(band, changed);
