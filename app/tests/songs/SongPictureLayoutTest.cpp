@@ -37,19 +37,33 @@ float heightOf(const songs::SongPictureLayout& layout)
            layout.blockSpace * static_cast<float>(layout.blocks - 1);
 }
 
-// How large a chip becomes in this many columns per block, when it keeps the shape of 39 x 23.
+// How large a chip of 39 x 23 becomes in this many columns per block, with a space of 2 between two blocks.
 double sizeWith(int across, int columns)
 {
     const int blocks = static_cast<int>(std::ceil(static_cast<double>(columns) / across));
-    return std::min(1.0 / (across * 39), 1.0 / (blocks * 4 * 23));
+    return std::min(1.0 / (across * 39), 1.0 / (blocks * 4 * 23 + (blocks - 1) * 2));
+}
+
+// The pixels from one edge to another, when both lie on whole ones.
+float pixelsBetween(float start, float end)
+{
+    return static_cast<float>(std::lround(end) - std::lround(start));
 }
 } // namespace
 
 TEST_CASE("a song picture cuts the song so that its chips are as large as they can be")
 {
     using Cut = std::tuple<int, int, int>; // Columns, columns in a block, blocks
-    for (const auto& [columns, across, blocks] :
-         std::vector<Cut>{{1, 1, 1}, {8, 4, 2}, {24, 8, 3}, {60, 12, 5}, {150, 19, 8}, {500, 34, 15}}) {
+    for (const auto& [columns, across, blocks] : std::vector<Cut>{{1, 1, 1},
+                                                                  {4, 4, 1},
+                                                                  {8, 4, 2},
+                                                                  {11, 6, 2},
+                                                                  {24, 8, 3},
+                                                                  {32, 9, 4},
+                                                                  {45, 11, 5},
+                                                                  {60, 12, 5},
+                                                                  {150, 19, 8},
+                                                                  {500, 36, 14}}) {
         CAPTURE(columns);
         const auto layout = layoutOf(columns, largePicture);
         CHECK(layout.across == across);
@@ -80,25 +94,48 @@ TEST_CASE("a song picture of any length holds the whole song, and no other cut g
                 largest = std::max(largest, sizeWith(across, columns));
             CHECK(sizeWith(layout.across, columns) == doctest::Approx(largest));
 
-            // Stretched by 15 percent at most, and never squeezed. Only the spaces between the blocks take some height.
-            const auto across = layout.slotWidth / (39 * largest * side);
-            const auto down = layout.slotHeight / (23 * largest * side);
-            CHECK(across > 0.9999);
-            CHECK(across < 1.1501);
-            CHECK(down > 0.96);
-            CHECK(down < 1.1501);
+            // The spaces between the blocks are whole pixels, and that costs or gives a little.
+            const auto ofLargest = layout.slotWidth / (39 * largest * side);
+            CHECK(ofLargest > 0.97);
+            CHECK(ofLargest < 1.03);
         }
 }
 
-TEST_CASE("only few lengths leave a strip of a song picture free")
+TEST_CASE("the chips in a song picture of any length have the shape of those in the Pattern Grid")
 {
-    std::vector<int> withStrip;
+    for (const auto size : {largePicture, sharpLargePicture, icon, sharpIcon})
+        for (int columns = 1; columns <= longestSong; ++columns) {
+            CAPTURE(size.side);
+            CAPTURE(columns);
+            const auto layout = layoutOf(columns, size);
+            CHECK(layout.slotWidth / layout.slotHeight == doctest::Approx(39.0 / 23.0));
+
+            // Whole pixels cost less than one of them, for each chip.
+            float mostWrong = 0;
+            for (int column = 0; column < layout.across; ++column) {
+                const auto left = layout.left + static_cast<float>(column) * layout.slotWidth;
+                mostWrong =
+                    std::max(mostWrong, std::abs(pixelsBetween(left, left + layout.slotWidth) - layout.slotWidth));
+            }
+            for (int row = 0; row < layout.blocks * rowCount; ++row) {
+                const auto top = layout.top + static_cast<float>(row) * layout.slotHeight +
+                                 static_cast<float>(row / rowCount) * layout.blockSpace;
+                mostWrong =
+                    std::max(mostWrong, std::abs(pixelsBetween(top, top + layout.slotHeight) - layout.slotHeight));
+            }
+            CHECK(mostWrong < 1);
+        }
+}
+
+TEST_CASE("only short songs leave much of their picture free")
+{
+    std::vector<int> withMuchFree;
     for (int columns = 1; columns <= longestSong; ++columns) {
         const auto layout = layoutOf(columns, largePicture);
-        if (std::max(layout.left, layout.top) > 0.5f)
-            withStrip.push_back(columns);
+        if (widthOf(layout) * heightOf(layout) < 0.82f * 468 * 468)
+            withMuchFree.push_back(columns);
     }
-    CHECK(withStrip == std::vector{1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 25, 26, 27, 66, 67, 68, 69, 70});
+    CHECK(withMuchFree == std::vector{1, 3, 4, 11, 12, 13, 14, 25, 26, 27});
 }
 
 TEST_CASE("60 columns have the chips of the Pattern Grid in the large song picture")
@@ -122,8 +159,8 @@ TEST_CASE("the numbers and thin lines of a song picture go away when its chips g
     };
     CHECK(longestWithDetails(largePicture) == 250);
     CHECK(longestWithDetails(sharpLargePicture) == 250);
-    CHECK(longestWithDetails(icon) == 27);
-    CHECK(longestWithDetails(sharpIcon) == 27);
+    CHECK(longestWithDetails(icon) == 24);
+    CHECK(longestWithDetails(sharpIcon) == 24);
     for (const int columns : {1, 24, 60, 150})
         CHECK(layoutOf(columns, largePicture).hasDetails);
 }
