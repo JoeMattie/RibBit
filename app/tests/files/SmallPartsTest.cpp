@@ -106,7 +106,7 @@ TEST_CASE("an old song with Roll opens with the arpeggiator, and only one with a
         CHECK(controls.at("roll") == ControlValue("off"));
         CHECK(controls.at("arpeggio_2") == ControlValue(4.0));
         CHECK(controls.at("arpeggio_speed") == ControlValue("4_per_step"));
-        CHECK_FALSE(opened.report.keepOriginal()); // Save goes to the same file.
+        CHECK(opened.report.keepOriginalSong() == (level > 0)); // Otherwise Save goes to the same file.
         CHECK(questions::hasSomethingToSay(opened.report) == (level > 0));
         const auto saved = songToText(opened.song, rules);
         REQUIRE(saved.ok());
@@ -117,7 +117,7 @@ TEST_CASE("an old song with Roll opens with the arpeggiator, and only one with a
     }
     const auto question = questions::openedWithReport("Bus.rib", openedWithSub(40).report);
     CHECK(question.text.contains("arpeggiator"));
-    CHECK_FALSE(question.text.contains("Save will ask"));
+    CHECK(question.text.contains("Save will ask"));
 }
 
 TEST_CASE("without files the app works, and never has anything to save or ask")

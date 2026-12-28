@@ -49,7 +49,7 @@ void FakeKeeper::read(const std::filesystem::path& path, std::function<void(Resu
             return then(Error{ErrorKind::fileMissing, "The file is not there."});
         auto read = found->second;
         read.origin.file = path;
-        read.origin.keepOriginal = read.report.keepOriginal();
+        read.origin.keepOriginal = read.report.keepOriginalSong();
         then(std::move(read));
     };
     if (holdsReadsBack)

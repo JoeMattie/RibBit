@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../controls/MeantSwitch.h"
 #include "EffectSettings.h"
 #include "SliderBox.h"
 #include "VolumeControl.h"
@@ -11,6 +12,15 @@ class SilentSign final : public juce::Component, public juce::SettableTooltipCli
 public:
     void paint(juce::Graphics&) override;
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+};
+
+// What a click on MUTE or SOLO changes: the song or an automation note, and from which state.
+struct SwitchPlace {
+    std::optional<Identity> song{};
+    std::optional<AutomationNoteAt> note{};
+    bool isOn = false;
+
+    bool operator==(const SwitchPlace&) const = default;
 };
 
 // The strip of one track: what it sends to each place of the rack, and under that its volume, with MUTE and SOLO under
@@ -31,6 +41,9 @@ public:
     // A button was pressed. It only lights up or goes out when show() says so.
     std::function<void()> onMute;
     std::function<void()> onSolo;
+    // What a press of it would change. When that is something else by the release, onMute or onSolo does not come.
+    std::function<SwitchPlace()> placeOfMute = [] { return SwitchPlace{}; };
+    std::function<SwitchPlace()> placeOfSolo = [] { return SwitchPlace{}; };
     // The same as onRightClick for the two buttons.
     std::function<bool()> onRightClickMute = [] { return false; };
     std::function<bool()> onRightClickSolo = [] { return false; };
@@ -53,8 +66,8 @@ private:
 
     juce::OwnedArray<SliderBox> sends;
     std::array<const EffectKind*, effectPlaceCount> shownKinds{}; // Null for an empty place.
-    WithRightClick<juce::TextButton> mute{"MUTE"};
-    WithRightClick<juce::TextButton> solo{"SOLO"};
+    MeantSwitch<juce::TextButton, SwitchPlace> mute{"MUTE"};
+    MeantSwitch<juce::TextButton, SwitchPlace> solo{"SOLO"};
     SilentSign silentSign;
     bool isMuteInNote = false, isSoloInNote = false;
 

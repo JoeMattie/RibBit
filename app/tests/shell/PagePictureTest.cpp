@@ -3,6 +3,7 @@
 #include "../HiddenWindow.h"
 #include "files/OwnPresetsOnDisk.h"
 #include "files/Paths.h"
+#include "grid/GridPicture.h"
 #include "keyboard/Piano.h"
 
 using namespace iconsequence;
@@ -462,4 +463,29 @@ TEST_CASE("pictures of the picker for the colour of an instrument")
     deliverMessages();
     rightClickNumber();
     rig.keepInEverySize("colour-synth-open");
+}
+
+// A Mac draws each changed place alone, and such a place can be a strip beside the grid.
+TEST_CASE("a frame that reaches outside the grid is there too when only a strip beside the grid is drawn")
+{
+    PageWithNotes rig;
+    rig.app.workspace.selectAll();
+    deliverMessages();
+    const auto whole = rig.page->createComponentSnapshot(rig.page->getLocalBounds());
+    const auto inside = layout::areaBounds().grid;
+    const auto around = inside.expanded(static_cast<int>(grid::outlineReach));
+
+    for (const auto& strip : {around.withLeft(inside.getRight()), around.withTop(inside.getBottom())}) {
+        CAPTURE(strip.toString().toStdString());
+        const auto alone = rig.page->createComponentSnapshot(strip);
+        int other = 0, inFrame = 0;
+        for (int y = 0; y < strip.getHeight(); ++y)
+            for (int x = 0; x < strip.getWidth(); ++x) {
+                const auto wanted = whole.getPixelAt(strip.getX() + x, strip.getY() + y);
+                other += alone.getPixelAt(x, y) != wanted ? 1 : 0;
+                inFrame += wanted != look::colour::page ? 1 : 0;
+            }
+        CHECK(other == 0);
+        CHECK(inFrame > 300);
+    }
 }

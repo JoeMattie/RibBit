@@ -2,6 +2,8 @@
 #include "EffectCard.cpp"
 #include "EffectControls.cpp"
 #include "EffectSettings.cpp"
+#include "EffectShelf.cpp"
+#include "LevelBlocks.cpp"
 #include "LevelMeters.cpp"
 #include "ListeningVolumeControl.cpp"
 #include "MixerBoard.cpp"

@@ -1,6 +1,7 @@
 #pragma once
 
-#include "EffectCard.h"
+#include "EffectShelf.h"
+#include "LevelMeters.h"
 #include "MixerBoard.h"
 
 namespace iconsequence {
@@ -14,7 +15,8 @@ class MixerPanel final : public juce::Component,
                          private juce::ChangeListener,
                          private juce::Timer {
 public:
-    explicit MixerPanel(AppContext&);
+    MixerPanel(AppContext&, mixer::ShelfPositions&,
+               mixer::EffectShelf::WidthOf = mixer::EffectShelf::usualWidth);
     ~MixerPanel() override;
 
     juce::Component& partOverGrid() override { return board; }
@@ -25,6 +27,7 @@ private:
     void connect(mixer::VolumeControl&, const ControlName&);
     void connect(mixer::SliderBox&);
     void connectTrack(int track);
+    mixer::SwitchPlace placeOf(const ControlName&, bool isOn) const;
     void addCard(int place);
     void change(const juce::Component& slider, const Command&);
     void press(const Command&);
@@ -38,8 +41,11 @@ private:
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override { showSong(); }
     void showSong();
+    void showOnShelf(mixer::EffectShelf::ChangedBy);
+    void moveMeters();
 
     AppContext& context;
+    mixer::ShelfPositions& positions;
     Identity shownSong;
     int shownArmings = context.workspace.armings();
 
@@ -51,6 +57,10 @@ private:
     // Last, because a slider that is held when the panel closes still says that it was let go.
     mixer::MixerBoard board;
     juce::OwnedArray<mixer::EffectCard> cards;
+    mixer::EffectShelf shelf;
+
+    mixer::LevelMeters meters;
+    juce::TimedCallback meterPace{[this] { moveMeters(); }};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanel)
 };

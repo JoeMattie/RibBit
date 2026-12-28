@@ -131,6 +131,13 @@ TEST_CASE("an effect that is turned down or off adds no silence at the end")
     CHECK(exported(song).left == dry.left);
     song.effects[0] = TrackFilter{.type = TrackFilter::Type::high};
     CHECK(exported(song).left != dry.left);
+    Eq eq;
+    eq.bands[0].type = EqBand::Type::pass;
+    song.effects[0] = eq;
+    CHECK(exported(song).left != dry.left);
+    eq.isOn = false;
+    song.effects[0] = eq;
+    CHECK(exported(song).left == dry.left);
     song.effects[0] = Reverb{.volume = Volume{1}};
     CHECK(exported(song).left.size() > dry.left.size() + 44100);
 }
@@ -184,9 +191,17 @@ TEST_CASE("a song in which nothing can be heard says why")
     SUBCASE("volume at 0")
     {
         song.tracks[1].mute = true;
-        SUBCASE("of the only track that is left") { song.tracks[0].volume = Volume{0}; }
-        SUBCASE("of the whole song") { song.masterVolume = Volume{0}; }
-        CHECK(reason(song) == "The volume is at 0, so nothing can be heard.");
+        SUBCASE("of the only track that is left")
+        {
+            song.tracks[0].volume = Volume{0};
+            CHECK(reason(song) ==
+                  "All tracks with notes have their volume at 0, or are silent because of MUTE or SOLO.");
+        }
+        SUBCASE("of the whole song")
+        {
+            song.masterVolume = Volume{0};
+            CHECK(reason(song) == "Master is at 0 in the Mixer, so nothing can be heard.");
+        }
         CHECK_FALSE(whyNoNotesToExport(song));
         return;
     }

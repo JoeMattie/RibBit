@@ -85,7 +85,7 @@ struct NewRelease : RealRig {
                 answer("Replace");
             return asked() == "Nothing was saved.";
         }));
-        CHECK(desk.question()->text.contains("not all of it could be read"));
+        CHECK(desk.question()->text.contains("not everything is as it was"));
         choose("Cancel");
         CHECK(file.loadFileAsString() == before);
     }

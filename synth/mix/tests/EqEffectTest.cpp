@@ -1,0 +1,590 @@
+#include "synth/mix/EqEffect.h"
+
+#include "tests/support/AllocationCount.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <functional>
+#include <limits>
+#include <numbers>
+#include <random>
+#include <span>
+#include <vector>
+
+using namespace iconsequence;
+
+namespace {
+
+using Type = EqBand::Type;
+using Amounts = EqEffect::Amounts;
+
+constexpr double sampleRate = 48000;
+constexpr float full = 1;
+
+Amounts allTracks(float amount)
+{
+    Amounts amounts;
+    amounts.fill({amount});
+    return amounts;
+}
+
+HeardEqBand band(Type type, float hertz, float decibels, float q)
+{
+    return {.type = type, .frequency = {hertz}, .gain = {decibels}, .q = {q}};
+}
+
+HeardEq withBand(std::size_t number, const HeardEqBand& wanted, HeardEq eq = asHeard(Eq{}))
+{
+    eq.bands[number] = wanted;
+    return eq;
+}
+
+/// Sixteen tracks that stay when a block is over.
+class Tracks {
+public:
+    explicit Tracks(double seconds, double rate = sampleRate)
+        : frames(static_cast<int>(std::lround(seconds * rate))), buffers(frames)
+    {
+    }
+
+    TrackBlocks blocks() { return buffers.blocks(frames); }
+    std::span<float> left(std::size_t track) { return blocks()[track].left; }
+
+    TrackBlocks part(int start, int count)
+    {
+        TrackBlocks result = blocks();
+        for (StereoBlock& block : result)
+            block = block.part(start, count);
+        return result;
+    }
+
+    std::vector<float> all()
+    {
+        std::vector<float> result;
+        for (const StereoBlock& block : blocks())
+            for (const std::span<float> side : {block.left, block.right})
+                result.insert(result.end(), side.begin(), side.end());
+        return result;
+    }
+
+    const int frames;
+
+private:
+    TrackBuffers buffers;
+};
+
+/// Each side of each track has a noise of its own, between -0.5 and 0.5.
+void fillWithNoise(Tracks& tracks)
+{
+    std::mt19937 dice(1);
+    for (const StereoBlock& block : tracks.blocks())
+        for (const std::span<float> side : {block.left, block.right})
+            for (float& sample : side)
+                sample = static_cast<float>(dice() % 2001) / 2000 - 0.5f;
+}
+
+void fillWithTone(const StereoBlock& track, double hertz, double rate = sampleRate, double level = 1)
+{
+    for (std::size_t frame = 0; frame < track.left.size(); ++frame)
+        track.left[frame] = track.right[frame]
+            = static_cast<float>(level * std::sin(2 * std::numbers::pi * hertz * static_cast<double>(frame) / rate));
+}
+
+/// Lets everything through in blocks. `follow` gets the first frame of each.
+void run(EqEffect& effect, Tracks& tracks, const std::function<void(int)>& follow, int block = 480)
+{
+    for (int done = 0; done < tracks.frames; done += block) {
+        follow(done);
+        effect.letThrough(tracks.part(done, std::min(block, tracks.frames - done)));
+    }
+}
+
+void run(EqEffect& effect, Tracks& tracks, const HeardEq& eq, const Amounts& amounts = allTracks(full))
+{
+    run(effect, tracks, [&](int) { effect.follow(eq, amounts); });
+}
+
+float loudest(std::span<const float> sound)
+{
+    float most = 0;
+    for (const float sample : sound)
+        most = std::max(most, std::abs(sample));
+    return most;
+}
+
+/// A tone that reaches 1 has 0 dB.
+double level(std::span<const float> sound)
+{
+    double sum = 0;
+    for (const float sample : sound)
+        sum += static_cast<double>(sample) * sample;
+    return 10 * std::log10(2 * sum / static_cast<double>(sound.size()) + 1e-30);
+}
+
+/// How loud what lies above 4 kHz is.
+double levelOfHighs(Tracks& tracks)
+{
+    const HeardEq onlyHighs = withBand(0, band(Type::pass, 4000, 0, 0.7f));
+    for (int time = 0; time < 4; ++time) {
+        EqEffect cut(sampleRate);
+        run(cut, tracks, onlyHighs);
+    }
+    return level(tracks.left(0).subspan(4800));
+}
+
+} // namespace
+
+TEST_CASE("with all bands at 0 dB, every sample stays as it is")
+{
+    EqEffect effect(sampleRate);
+    Tracks tracks(0.5);
+    fillWithNoise(tracks);
+    const std::vector<float> before = tracks.all();
+    SUBCASE("as in a new EQ") { run(effect, tracks, asHeard(Eq{})); }
+    SUBCASE("while the bands move about")
+    {
+        run(effect, tracks, [&](int frame) {
+            const float hertz = 100 + static_cast<float>(frame) / 10;
+            effect.follow(withBand(1, band(Type::bell, hertz, 0, 1 + hertz / 1000)), allTracks(full));
+        });
+    }
+    CHECK(tracks.all() == before);
+    CHECK(effect.isSilent());
+}
+
+TEST_CASE("a track that does not go through the EQ keeps its exact samples")
+{
+    EqEffect effect(sampleRate);
+    Tracks tracks(0.2), before(0.2);
+    fillWithNoise(tracks);
+    fillWithNoise(before);
+    const HeardEq eq = withBand(2, band(Type::bell, 1000, 12, 1));
+    Amounts amounts{};
+    SUBCASE("because its amount is 0")
+    {
+        amounts[4] = {full};
+        run(effect, tracks, eq, amounts);
+        CHECK_FALSE(std::ranges::equal(tracks.left(4), before.left(4)));
+    }
+    SUBCASE("because the EQ is gone") { run(effect, tracks, [&](int) { effect.leave(); }); }
+    CHECK(std::ranges::equal(tracks.left(3), before.left(3)));
+    CHECK(std::ranges::equal(tracks.left(5), before.left(5)));
+}
+
+TEST_CASE("every tone gets exactly as loud as the curve says")
+{
+    HeardEq everything = withBand(0, band(Type::pass, 60, 0, 1.5f));
+    everything.bands[1] = band(Type::bell, 250, -7.5f, 3);
+    everything.bands[2] = band(Type::bell, 1100, 18, 10);
+    everything.bands[3] = band(Type::bell, 5000, -18, 0.3f);
+    everything.bands[4] = band(Type::shelf, 12000, 9, 0.7f);
+    const std::array eqs{everything, withBand(0, band(Type::shelf, 90, 12, 0.7f)),
+        withBand(4, band(Type::pass, 7000, 0, 0.7f)), withBand(2, band(Type::bell, 16000, 12, 2))};
+    const std::array tones{40.0, 60.0, 110.0, 250.0, 700.0, 1100.0, 1300.0, 3000.0, 5000.0, 9000.0, 14000.0, 17000.0};
+    for (const double rate : {44100.0, 48000.0, 96000.0})
+        for (std::size_t number = 0; number < eqs.size(); ++number) {
+            EqEffect effect(rate);
+            Tracks tracks(0.6, rate);
+            for (std::size_t track = 0; track < tones.size(); ++track)
+                fillWithTone(tracks.blocks()[track], tones[track], rate);
+            run(effect, tracks, eqs[number]);
+            for (std::size_t track = 0; track < tones.size(); ++track) {
+                CAPTURE(rate);
+                CAPTURE(number);
+                CAPTURE(tones[track]);
+                const auto lastTenth = tracks.left(track).last(static_cast<std::size_t>(rate / 10));
+                CHECK(std::abs(level(lastTenth) - eqGainAt(eqs[number], tones[track], rate)) < 0.05);
+            }
+        }
+}
+
+TEST_CASE("each track goes through by its own amount, and that part is no longer heard as it was")
+{
+    const HeardEq eq = withBand(2, band(Type::bell, 1000, 12, 1));
+    Tracks dry(0.2), wet(0.2), mixed(0.2);
+    for (Tracks* tracks : {&dry, &wet, &mixed})
+        fillWithNoise(*tracks);
+    EqEffect all(sampleRate), some(sampleRate);
+    run(all, wet, eq);
+    Amounts amounts{};
+    amounts[1] = {0.25f};
+    amounts[15] = {full};
+    run(some, mixed, eq, amounts);
+    float furthest = 0;
+    for (std::size_t track = 0; track < amounts.size(); ++track)
+        for (std::size_t frame = 0; frame < dry.left(0).size(); ++frame) {
+            const float before = dry.left(track)[frame], after = wet.left(track)[frame];
+            const float expected = before + amounts[track].now * (after - before);
+            furthest = std::max(furthest, std::abs(mixed.left(track)[frame] - expected));
+        }
+    CHECK(furthest < 0.00001f);
+}
+
+TEST_CASE("nothing clicks while a hand throws a band about")
+{
+    std::mt19937 dice(7);
+    const auto from = [&](double lowest, double highest) {
+        return static_cast<float>(lowest * std::pow(highest / lowest, static_cast<double>(dice() % 1001) / 1000));
+    };
+    std::function<HeardEq()> somewhere;
+    SUBCASE("in frequency")
+    {
+        somewhere = [&] { return withBand(1, band(Type::bell, from(60, 1200), 12, 1)); };
+    }
+    SUBCASE("in gain and Q")
+    {
+        somewhere = [&] {
+            const float decibels = static_cast<float>(dice() % 73) / 2 - 18;
+            const float q = from(0.5, 4); // Not in the call, where each compiler has an order of its own.
+            return withBand(1, band(Type::bell, 110, decibels, q));
+        };
+    }
+    SUBCASE("in type")
+    {
+        somewhere = [&] {
+            const std::array types{Type::bell, Type::shelf, Type::pass};
+            const std::size_t number = dice() % 2 == 0 ? 0 : 4;
+            const Type type = types[dice() % 3];
+            return withBand(number, band(type, from(110, 440), 9, 1));
+        };
+    }
+    EqEffect effect(sampleRate);
+    Tracks tracks(2);
+    fillWithTone(tracks.blocks()[0], 110, sampleRate, 0.25);
+    run(effect, tracks, [&](int) { effect.follow(somewhere(), allTracks(full)); });
+    const double loudness = level(tracks.left(0));
+    CHECK(loudness > -30);
+    CHECK(levelOfHighs(tracks) < loudness - 75);
+}
+
+TEST_CASE("nothing clicks when an amount changes, or when the EQ is put in or taken out")
+{
+    const HeardEq eq = withBand(1, band(Type::bell, 110, 12, 1));
+    std::function<void(EqEffect&, bool)> change;
+    SUBCASE("the amount")
+    {
+        change = [&](EqEffect& effect, bool isAfter) { effect.follow(eq, allTracks(isAfter ? 0.2f : full)); };
+    }
+    SUBCASE("put in")
+    {
+        change = [&](EqEffect& effect, bool isAfter) {
+            if (isAfter)
+                effect.follow(eq, allTracks(full));
+            else
+                effect.leave();
+        };
+    }
+    SUBCASE("put in while its amount slides")
+    {
+        change = [&](EqEffect& effect, bool isAfter) {
+            Amounts sliding;
+            sliding.fill({.now = full, .slides = true});
+            if (isAfter)
+                effect.follow(eq, sliding);
+            else
+                effect.leave();
+        };
+    }
+    SUBCASE("taken out")
+    {
+        change = [&](EqEffect& effect, bool isAfter) {
+            if (isAfter)
+                effect.leave();
+            else
+                effect.follow(eq, allTracks(full));
+        };
+    }
+    for (const int when : {24000, 24120, 24240, 24360}) { // At different moments of the wave.
+        EqEffect effect(sampleRate);
+        Tracks tracks(1);
+        fillWithTone(tracks.blocks()[0], 110, sampleRate, 0.25);
+        run(effect, tracks, [&](int frame) { change(effect, frame >= when); }, 120);
+        CHECK(levelOfHighs(tracks) < -75);
+    }
+}
+
+TEST_CASE("a band that automation slides is there in time, and one that a hand moves takes a moment")
+{
+    const auto levelSoonAfter = [](bool slides) {
+        EqEffect effect(sampleRate);
+        Tracks tracks(0.12);
+        fillWithTone(tracks.blocks()[0], 1000, sampleRate, 0.1);
+        run(effect, tracks, [&](int frame) {
+            HeardEqBand wanted = band(Type::bell, 1000, frame < 4800 ? 0.0f : 12.0f, 0.3f);
+            wanted.gain.slides = slides;
+            effect.follow(withBand(2, wanted), allTracks(full));
+        });
+        return level(tracks.left(0).subspan(4800 + 96, 192)) + 20; // From 2 to 6 ms later.
+    };
+    CHECK(levelSoonAfter(true) > 11);
+    CHECK(levelSoonAfter(false) < 5);
+}
+
+TEST_CASE("settings that change while no track goes through count at once")
+{
+    const HeardEq before = withBand(0, band(Type::pass, 5000, 0, 5));
+    const HeardEq after = withBand(2, band(Type::bell, 300, -12, 2));
+    const auto soundAfter = [&](const HeardEq& start) {
+        EqEffect effect(sampleRate);
+        Tracks tracks(0.1);
+        fillWithNoise(tracks);
+        run(effect, tracks, [&](int frame) {
+            effect.follow(frame < 474 ? start : after, frame < 948 ? Amounts{} : allTracks(full));
+        }, 237);
+        return tracks.all();
+    };
+    CHECK(soundAfter(before) == soundAfter(after));
+}
+
+TEST_CASE("it is silent some time after the last sound, and also after the longest ringing")
+{
+    EqEffect effect(sampleRate);
+    CHECK(effect.isSilent());
+    const auto secondsToRing = [&](const HeardEq& eq) {
+        Tracks sound(1);
+        fillWithNoise(sound);
+        run(effect, sound, eq);
+        CHECK_FALSE(effect.isSilent());
+        double seconds = 0;
+        while (!effect.isSilent() && seconds < 20) {
+            Tracks nothing(0.02);
+            run(effect, nothing, eq);
+            seconds += 0.02;
+        }
+        Tracks nothing(0.1);
+        run(effect, nothing, eq);
+        CHECK(loudest(nothing.left(0)) == 0.0f);
+        return seconds;
+    };
+    CHECK(secondsToRing(withBand(2, band(Type::bell, 1000, 6, 1))) < 0.1);
+    CHECK(secondsToRing(withBand(1, band(Type::bell, 20, 18, 10))) < 7.5);
+}
+
+TEST_CASE("a broken sample is soon gone, and no other track hears of it")
+{
+    float broken = 0;
+    SUBCASE("not a number") { broken = std::numeric_limits<float>::quiet_NaN(); }
+    SUBCASE("without end") { broken = -std::numeric_limits<float>::infinity(); }
+    HeardEq eq = withBand(1, band(Type::bell, 110, 12, 1));
+    eq.bands[0] = band(Type::pass, 40, 0, 2);
+    Tracks usual(0.1), hurt(0.1);
+    for (Tracks* tracks : {&usual, &hurt})
+        fillWithNoise(*tracks);
+    hurt.left(3)[1000] = broken;
+    EqEffect first(sampleRate), second(sampleRate);
+    run(first, usual, eq);
+    run(second, hurt, eq);
+    CHECK(std::ranges::equal(hurt.left(2), usual.left(2)));
+    CHECK(std::ranges::equal(hurt.blocks()[3].right, usual.blocks()[3].right));
+    CHECK(loudest(hurt.left(3).subspan(1100)) < 10);
+    CHECK(std::ranges::all_of(hurt.left(3).subspan(1100), [](float sample) { return std::isfinite(sample); }));
+}
+
+TEST_CASE("a setting outside its range counts as the nearest one in it")
+{
+    const auto soundOf = [](float hertz, float decibels, float q) {
+        EqEffect effect(sampleRate);
+        Tracks tracks(0.1);
+        fillWithNoise(tracks);
+        run(effect, tracks, withBand(1, band(Type::bell, hertz, decibels, q)));
+        return tracks.all();
+    };
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float infinite = std::numeric_limits<float>::infinity();
+    CHECK(soundOf(0, 12, 1) == soundOf(20, 12, 1));
+    CHECK(soundOf(infinite, 12, 1) == soundOf(20000, 12, 1));
+    CHECK(soundOf(1000, 40, 1) == soundOf(1000, 18, 1));
+    CHECK(soundOf(1000, -infinite, 1) == soundOf(1000, -18, 1));
+    CHECK(soundOf(1000, 12, 0) == soundOf(1000, 12, 0.3f));
+    CHECK(soundOf(1000, 12, 1000) == soundOf(1000, 12, 10));
+    CHECK(soundOf(nan, nan, nan) == soundOf(20, -18, 0.3f));
+}
+
+TEST_CASE("what starts anew sounds the same, whatever came before")
+{
+    const HeardEq eq = withBand(1, band(Type::bell, 110, 12, 1));
+    const auto soundAfter = [&](int framesOfNothing) {
+        EqEffect effect(sampleRate);
+        effect.follow(eq, allTracks(full));
+        Tracks nothing(framesOfNothing / sampleRate), tracks(0.1);
+        effect.letThrough(nothing.blocks());
+        effect.beginSteps();
+        fillWithTone(tracks.blocks()[0], 1, sampleRate, 0.0001); // So quiet at first that it counts as silence.
+        run(effect, tracks, eq);
+        return tracks.all();
+    };
+    CHECK(soundAfter(7) == soundAfter(0));
+}
+
+TEST_CASE("a band that moves gets where it was going, also when the steps begin anew on the way")
+{
+    const auto lastOf = [](bool startsAnew) {
+        EqEffect effect(sampleRate);
+        Tracks tracks(0.2);
+        fillWithTone(tracks.blocks()[0], 1000, sampleRate, 0.1);
+        run(effect, tracks, [&](int frame) {
+            effect.follow(withBand(2, band(Type::bell, 1000, frame < 1000 ? 0.0f : 12.0f, 1)), allTracks(full));
+            if (startsAnew)
+                effect.beginSteps();
+        }, 25);
+        return level(tracks.left(0).last(4800));
+    };
+    CHECK(lastOf(true) == doctest::Approx(lastOf(false)).epsilon(0.001));
+}
+
+TEST_CASE("the end of a sound does not click, also when all bands lift the same tone")
+{
+    HeardEq eq = asHeard(Eq{});
+    eq.bands.fill(band(Type::bell, 80, 18, 1));
+    EqEffect effect(sampleRate);
+    Tracks tracks(3);
+    fillWithTone(tracks.blocks()[0], 80, sampleRate, 0.0001);
+    tracks.blocks()[0].part(24000, tracks.frames - 24000).clear();
+    run(effect, tracks, eq);
+    CHECK(effect.isSilent());
+    const std::span<const float> sound = tracks.left(0);
+    std::size_t last = sound.size() - 1;
+    while (sound[last] == 0)
+        --last;
+    CHECK(last > 30000);
+    CHECK(std::abs(sound[last]) < 0.00001f); // -100 dB
+}
+
+TEST_CASE("a band that goes to 0 dB forgets what it heard")
+{
+    const auto at = [](float decibels) { return withBand(1, band(Type::bell, 60, decibels, 10)); };
+    EqEffect effect(sampleRate);
+    Tracks tone(0.5);
+    fillWithTone(tone.blocks()[0], 60);
+    run(effect, tone, at(12));
+    CHECK_FALSE(effect.isSilent());
+    Tracks more(0.1);
+    fillWithTone(more.blocks()[0], 60);
+    run(effect, more, at(0));
+    CHECK(effect.isSilent());
+    Tracks nothing(0.2);
+    run(effect, nothing, at(12));
+    CHECK(loudest(nothing.left(0)) == 0.0f);
+}
+
+TEST_CASE("nothing rings on in an EQ that all tracks have left")
+{
+    EqEffect effect(sampleRate);
+    Tracks tracks(0.1), more(0.03);
+    fillWithNoise(tracks);
+    fillWithNoise(more);
+    run(effect, tracks, withBand(1, band(Type::bell, 30, 18, 10)));
+    run(effect, more, [&](int) { effect.leave(); });
+    CHECK(effect.isSilent());
+}
+
+TEST_CASE("what rings can be turned down")
+{
+    const HeardEq eq = withBand(1, band(Type::bell, 60, 12, 10));
+    EqEffect usual(sampleRate);
+    Tracks tone(0.5);
+    fillWithTone(tone.blocks()[0], 60);
+    run(usual, tone, eq);
+    EqEffect quieter = usual;
+    quieter.turnDown(0.5f);
+    Tracks one(0.1), other(0.1);
+    run(usual, one, eq);
+    run(quieter, other, eq);
+    CHECK(loudest(one.left(0)) > 0.1f);
+    CHECK(loudest(other.left(0)) == doctest::Approx(loudest(one.left(0)) / 2));
+}
+
+TEST_CASE("the narrowest and loudest bands never grow by themselves, however fast they move")
+{
+    for (const double rate : {8000.0, 44100.0, 192000.0}) {
+        CAPTURE(rate);
+        std::mt19937 dice(1);
+        EqEffect effect(rate);
+        Tracks tracks(1, rate);
+        fillWithNoise(tracks);
+        const int half = tracks.frames / 2;
+        for (const StereoBlock& block : tracks.blocks())
+            block.part(half, tracks.frames - half).clear();
+        const auto somewhere = [&](int) {
+            const float hertz = dice() % 2 == 0 ? 20.0f : 20000.0f;
+            const std::size_t number = dice() % 5;
+            effect.follow(withBand(number, band(Type::bell, hertz, 18, 10)), allTracks(full));
+        };
+        run(effect, tracks, somewhere, static_cast<int>(rate / 200));
+        const std::span<const float> sound = tracks.left(0);
+        const std::size_t quarter = sound.size() / 4;
+        CHECK(loudest(sound) < 100);
+        CHECK(loudest(sound.last(quarter)) < loudest(sound.subspan(2 * quarter, quarter)));
+    }
+}
+
+TEST_CASE("blocks of any size give the same sound, also while everything changes")
+{
+    const auto soundIn = [](const std::function<int()>& blockSize) {
+        std::mt19937 dice(3);
+        EqEffect effect(sampleRate);
+        Tracks tracks(2);
+        fillWithNoise(tracks);
+        for (const StereoBlock& block : tracks.blocks()) // With pauses, so that tracks fall silent between.
+            for (int start = 9000; start < tracks.frames; start += 24000)
+                block.part(start, 12000).clear();
+        int done = 0;
+        while (done < tracks.frames) {
+            HeardEq eq = asHeard(Eq{});
+            for (HeardEqBand& one : eq.bands) {
+                const std::array types{Type::bell, Type::shelf, Type::pass};
+                const float decibels = dice() % 2 == 0 ? 0.0f : static_cast<float>(dice() % 37) - 18;
+                const Type type = types[dice() % 3];
+                const float hertz = 20 + static_cast<float>(dice() % 17000);
+                one = band(type, hertz, decibels, 0.3f + static_cast<float>(dice() % 90) / 10);
+                one.frequency.slides = dice() % 2 == 0;
+            }
+            Amounts amounts{};
+            const bool isUsed = dice() % 3 != 0;
+            for (HeardValue& amount : amounts)
+                amount = {isUsed && dice() % 2 == 0 ? static_cast<float>(dice() % 101) / 100 : 0.0f};
+            const bool leaves = dice() % 4 == 0;
+            const int next = std::min(tracks.frames, done + 1 + static_cast<int>(dice() % 3000));
+            while (done < next) {
+                const int frames = std::min(blockSize(), next - done);
+                if (leaves)
+                    effect.leave();
+                else
+                    effect.follow(eq, amounts);
+                effect.letThrough(tracks.part(done, frames));
+                done += frames;
+            }
+        }
+        return tracks.all();
+    };
+    const std::vector<float> inLargeBlocks = soundIn([] { return 4096; });
+    for (const int size : {1, 77, 512}) {
+        CAPTURE(size);
+        CHECK((inLargeBlocks == soundIn([size] { return size; })));
+    }
+    CHECK((inLargeBlocks
+        == soundIn([dice = std::mt19937(5)]() mutable { return 1 + static_cast<int>(dice() % 700); })));
+}
+
+TEST_CASE("the EQ takes no memory on the sound thread")
+{
+    EqEffect effect(sampleRate);
+    Tracks tracks(0.1);
+    fillWithNoise(tracks);
+    const TrackBlocks blocks = tracks.blocks();
+    const HeardEq usual = asHeard(Eq{}), other = withBand(0, band(Type::pass, 300, 0, 2));
+    const std::size_t before = allocationsOnThisThread();
+    effect.follow(usual, allTracks(0.5f));
+    effect.letThrough(blocks);
+    effect.follow(other, allTracks(full));
+    effect.letThrough(blocks);
+    EqEffect ofSongBefore = effect;
+    ofSongBefore.turnDown(0.5f);
+    effect.leave();
+    effect.letThrough(blocks);
+    CHECK(effect.isSilent());
+    CHECK(allocationsOnThisThread() == before);
+}
