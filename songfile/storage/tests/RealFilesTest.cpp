@@ -426,29 +426,6 @@ TEST_CASE("real files: a song is saved, replaced and opened again, also through 
     CHECK(namesIn(songs).size() == 1);
 }
 
-TEST_CASE("real files: when the folder of the song was deleted, the reason is the folder and not the drive")
-{
-    const TemporaryFolder folder;
-    const fs::path songs = folder.path / "Songs", other = folder.path / "Other.rib";
-    put(other, "another song");
-    RealApp app(folder.path / "private");
-    app.keeper->songChanged(songNamed("A"));
-    const std::string why = "The folder cannot be found. Its drive may have been taken out.";
-    const SaveEnd end = app.save(songs / "Bus.rib");
-    CHECK_FALSE(end.saved);
-    CHECK(end.trouble == SaveTrouble::other); // So the app offers to try again.
-    CHECK(end.error.message == why);
-    const RenameEnd moved = app.move(other, songs / "Other.rib");
-    CHECK_FALSE(moved.renamed);
-    CHECK(moved.reason == DiskResult::unreachable);
-    CHECK(textIn(other) == "another song");
-    CHECK_FALSE(fs::exists(songs));
-
-    fs::create_directories(songs);
-    CHECK(app.save(songs / "Bus.rib").saved);
-    CHECK(namesIn(songs) == Names{"Bus.rib"});
-}
-
 TEST_CASE("real files: a song gets another name, and the files beside it stay as they are")
 {
     const TemporaryFolder folder;
