@@ -155,8 +155,8 @@ TEST_CASE("Save, Save as and the recovery copy get the song, and nothing that a 
     const Song song = rig.app.editor.song();
     REQUIRE(song.tracks[0].volume != Volume{5});
     rig.settle();
-    REQUIRE(rig.keeper->current.song);
-    CHECK(*rig.keeper->current.song == song); // The recovery copy is made of this one.
+    REQUIRE(rig.keeper->current != nullptr);
+    CHECK(*rig.keeper->current == song); // The recovery copy is made of this one.
     rig.desk.save();
     rig.settle();
     CHECK(savedSong(rig, rig.song("Bus")).tracks == song.tracks);
