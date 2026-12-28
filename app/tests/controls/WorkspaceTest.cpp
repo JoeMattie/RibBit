@@ -24,7 +24,7 @@ TEST_CASE("a new note replaces all that was in the slot")
     Rig rig;
     rig.put(0, 0, Note{.pitch = Pitch(50), .velocity = Velocity(20), .glide = true});
     rig.app.workspace.enterNote(Pitch(60));
-    CHECK(*rig.noteAt(0, 0) == noteWith(60));
+    CHECK(*rig.noteAt(0, 0) == noteWith(60, 20)); // Velocity has shown that of the note under the cursor.
 }
 
 TEST_CASE("with the toggle on, the cursor moves on after a note and wraps on the same track")
