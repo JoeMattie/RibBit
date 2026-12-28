@@ -308,13 +308,6 @@ Question saveChanges(const juce::String& title)
             .escape = 2};
 }
 
-Question saveChangesIn(const juce::String& title, WhichSong place)
-{
-    auto question = saveChanges(title);
-    question.title = "Save changes to " + quoted(title) + " in " + letterOf(place) + "?";
-    return question;
-}
-
 Question switchTrackLockOn(int changedNotes)
 {
     const auto count = juce::String{changedNotes} + (changedNotes == 1 ? " note." : " notes.");
@@ -515,10 +508,10 @@ Question exportStillRuns(const juce::String& fileName)
             .escape = 0};
 }
 
-Question couldNotOpen(const juce::String& fileName, const Error& error)
+Question couldNotOpen(const juce::String& fileName, const Error& error, const juce::String& openSong)
 {
-    return message(quoted(fileName) + " was not opened.",
-                   toText(error.message) + "\nThe song that was open is still open.");
+    const auto stays = openSong.isEmpty() ? juce::String{"The song that was open"} : quoted(openSong);
+    return message(quoted(fileName) + " was not opened.", toText(error.message) + "\n" + stays + " is still open.");
 }
 
 juce::String letterOf(WhichSong song)
@@ -534,6 +527,14 @@ juce::String isOpenIn(const juce::String& it, WhichSong place, bool isCertain)
            ". RibBit cannot tell, because its drive does not answer.";
 }
 
+Question about(const juce::String& song, Question question)
+{
+    constexpr int longestInOneLine = 60; // The box cuts the end of a longer title, and there the place can be.
+    if (!question.title.contains(quoted(song)) || question.title.length() > longestInOneLine)
+        question.text = ("This is about " + quoted(song) + ".\n" + question.text).trim();
+    return question;
+}
+
 Question alreadyOpen(const juce::String& fileName, WhichSong place, bool isCertain)
 {
     const auto letter = letterOf(place);
@@ -547,7 +548,7 @@ Question alreadyOpen(const juce::String& fileName, WhichSong place, bool isCerta
 
 bool hasSomethingToSay(const ReadReport& report)
 {
-    return report.keepOriginal() || !report.differentSounds.empty();
+    return report.keepOriginalSong();
 }
 
 Question openedWithReport(const juce::String& fileName, const ReadReport& report)
@@ -556,10 +557,10 @@ Question openedWithReport(const juce::String& fileName, const ReadReport& report
     addLines(lines, report.newerParts);
     addLines(lines, report.repairs);
     addLines(lines, report.differentSounds);
-    auto text = toText(openingMessage(report, songFile));
-    if (report.keepOriginal())
-        text += "\nThe file stays as it is. Save will ask for a new name.";
-    return message(quotedOrTheSong(fileName) + " is open, but not everything is as it was.", text, lines);
+    return message(quotedOrTheSong(fileName) + " is open, but not everything is as it was.",
+                   toText(openingMessage(report, songFile)) +
+                       "\nThe file stays as it is. Save will ask for a new name.",
+                   lines);
 }
 
 Question openedFromUnsafeDrive(const juce::String& fileName)

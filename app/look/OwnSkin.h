@@ -18,7 +18,8 @@ struct OwnSkin {
     juce::String madeFrom = {}; // The name of the one that comes with the app.
 
     // The app takes them as they are, also when nobody can read its words any more.
-    std::optional<juce::Colour> background = {}, panels = {}, buttons = {}, words = {}, on = {}, record = {};
+    std::optional<juce::Colour> background = {}, panels = {}, buttons = {}, words = {}, on = {}, record = {},
+                                automation = {}, automationPage = {};
 
     // Of the notes. The hues go up from the first to the last, past 359 degrees if need be. Dark and bright go from 0
     // for black to 100 for white, and belong to the lowest and the highest notes.
@@ -42,7 +43,8 @@ inline constexpr FileKind skinFile = [] {
     kind.ending = ".skin";
     kind.format = "pattern-skin";
     kind.noun = "skin";
-    kind.version = kind.plainVersion = kind.oldestReader = 1;
+    kind.version = 2; // Of a file with a colour for automation or its page.
+    kind.plainVersion = kind.oldestReader = 1;
     return kind;
 }();
 

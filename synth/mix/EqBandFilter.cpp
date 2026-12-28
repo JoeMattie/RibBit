@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace iconsequence {
 
@@ -10,8 +11,31 @@ namespace {
 constexpr double moveSeconds = 0.02; // As for a fader.
 constexpr int stepsOfSlide = framesPerSlide / static_cast<int>(EqBandFilter::framesInStep);
 
-// -180 dB. The bands after this one can lift what is cut off here by 72 dB.
-constexpr float silence = 1e-9f;
+constexpr float silence = 1e-5f; // -100 dB.
+constexpr float mostKept = 1e6f; ///< No sound gets there.
+
+/// Automation works its values out, and none of them may break the filter. NaN counts as the lowest one.
+HeardValue heldWithin(HeardValue value, float lowest, float highest)
+{
+    value.now = value.now >= lowest ? std::min(value.now, highest) : lowest;
+    return value;
+}
+
+HeardEqBand heldWithin(const HeardEqBand& band)
+{
+    return {.type = band.type,
+        .frequency = heldWithin(band.frequency, EqFrequency::lowest, EqFrequency::highest),
+        .gain = heldWithin(band.gain, EqGain::lowest / 2.0f, EqGain::highest / 2.0f),
+        .q = heldWithin(band.q, EqQ::lowest / 10.0f, EqQ::highest / 10.0f)};
+}
+
+/// A shelf and a pass lift the tones at their edge by about Q.
+float mostLiftOf(const HeardEqBand& band)
+{
+    const float ofGain = band.type == EqBand::Type::pass ? 1.0f : std::pow(10.0f, band.gain.now / 20);
+    const float ofEdge = band.type == EqBand::Type::bell ? 1.0f : band.q.now;
+    return std::max(ofGain, 1.0f) * std::max(ofEdge, 1.0f);
+}
 
 } // namespace
 
@@ -27,8 +51,9 @@ EqBandFilter::EqBandFilter(int bandNumber, double sampleRateToUse)
     follow(asHeard(Eq{}).bands[static_cast<std::size_t>(bandNumber)], true);
 }
 
-void EqBandFilter::follow(const HeardEqBand& wanted, bool atOnce)
+void EqBandFilter::follow(const HeardEqBand& asked, bool atOnce)
 {
+    const HeardEqBand wanted = heldWithin(asked);
     if (wanted != settings) {
         if (shapeOf(wanted.type, number) != shapeOf(settings.type, number)) {
             typeBefore = end;
@@ -36,6 +61,7 @@ void EqBandFilter::follow(const HeardEqBand& wanted, bool atOnce)
             change.moveTo(1, stepsOfMove);
         }
         settings = wanted;
+        lift = mostLiftOf(settings);
         const auto go = [this](SmoothGain& value, float target, bool slides) {
             if (slides)
                 value.followTo(target, stepsOfSlide);
@@ -60,7 +86,7 @@ void EqBandFilter::arrive()
     for (SmoothGain* value : {&tuning, &gain, &width, &change})
         value->arrive();
     begin = end = design(tuning.now(), gain.now(), width.now());
-    moves = false;
+    moves = wasCut = false;
     works = changesSound();
 }
 
@@ -78,26 +104,37 @@ EqCoefficients EqBandFilter::design(double octaves, double decibels, double octa
         shapeOf(settings.type, number), std::exp2(octaves), decibels, std::exp2(octavesOfQ), sampleRate);
 }
 
-void EqBandFilter::beginStep(const Lanes& isUsed)
+void EqBandFilter::cutStep(std::size_t frames)
+{
+    if (!moves)
+        return;
+    end = begin.towards(end, static_cast<float>(frames) / static_cast<float>(framesInStep));
+    wasCut = true;
+}
+
+void EqBandFilter::beginStep(const Lanes& isUsed, const Lanes& loudestBefore, float liftAfter)
 {
     begin = end;
-    moves = !isStill();
+    moves = std::exchange(wasCut, false) || !isStill();
     works = changesSound();
     if (moves) {
         end = design(tuning.next(), gain.next(), width.next());
         if (!change.isStill())
             end = typeBefore.towards(end, change.next());
     }
-    forgetSilence(isUsed);
+    forgetSilence(isUsed, loudestBefore, liftAfter);
 }
 
 /// The rest of a sound that has ended would never end by itself. What a band at 0 dB or a track that goes past it still
-/// remembers would be heard much later, when they are used again.
-void EqBandFilter::forgetSilence(const Lanes& isUsed)
+/// remembers would be heard much later, when they are used again. One broken sample must not stay either.
+void EqBandFilter::forgetSilence(const Lanes& isUsed, const Lanes& loudestBefore, float liftAfter)
 {
+    const float ownLift = std::max(1.0f, std::abs(end.bandShare) + std::abs(end.lowShare));
+    const float limit = silence / (ownLift * liftAfter);
     for (std::size_t lane = 0; lane < first.size(); ++lane) {
-        const bool goesOn
-            = works && isUsed[lane] != 0 && std::max(std::abs(first[lane]), std::abs(second[lane])) >= silence;
+        const float rest = std::abs(first[lane]) + std::abs(second[lane]);
+        const bool isHeard = loudestBefore[lane] >= limit || rest >= limit;
+        const bool goesOn = works && isUsed[lane] != 0 && isHeard && rest <= mostKept; // Not for NaN.
         first[lane] = goesOn ? first[lane] : 0.0f;
         second[lane] = goesOn ? second[lane] : 0.0f;
     }

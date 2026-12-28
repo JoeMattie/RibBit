@@ -170,6 +170,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
                  {ErrorKind::refused, "Files cannot be saved safely on this drive. Save somewhere else, then copy the "
                                       "finished file here in Finder."})},
             {"could-not-save", questions::couldNotSave(file, becauseFull)},
+            {"could-not-save-one-of-two", questions::about("Night bus (B)", questions::couldNotSave(file, becauseFull))},
             {"could-not-replace", questions::couldNotReplace(file)},
             {"overwrite-song", questions::overwriteSong("Rain on the tram", "Night bus", {})},
             {"replace-with-recovered", questions::replaceWithRecovered(file)},
