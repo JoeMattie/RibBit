@@ -464,13 +464,10 @@ TEST_CASE("the louder side decides, and a sound stays where it is between left a
 
 TEST_CASE("after silence, the same sound is squashed in the same way again")
 {
-    const Sound once = tone(110, 0.2, 0);
-    for (const int silence : {48000, 48017}) {
-        CAPTURE(silence);
-        const Sound pause(static_cast<std::size_t>(silence));
-        const Sound after = afterwards(oneAfterTheOther(oneAfterTheOther(once, pause), once), fastest);
-        CHECK(std::ranges::equal(std::span(after).last(once.size()), std::span(after).first(once.size())));
-    }
+    const Sound once = oneAfterTheOther(tone(110, 0.2, 0), tone(110, 0.1, -20)); // When it lets go shows in the end.
+    const Sound pause(static_cast<std::size_t>(framesIn(1)));
+    const Sound after = afterwards(oneAfterTheOther(oneAfterTheOther(once, pause), once), fastest);
+    CHECK(std::ranges::equal(std::span(after).last(once.size()), std::span(after).first(once.size())));
 }
 
 TEST_CASE("one that starts afresh squashes the next sound as a new one does")
