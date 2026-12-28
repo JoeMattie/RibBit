@@ -35,6 +35,8 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
     slider->onSetAgain = [this] { onType(slider->volume()); };
     slider->onStay = [this] { onStay(slider->volume()); };
     slider->onTakeBack = [this, bringBack = slider->onTakeBack](double valueBefore) {
+        if (!isInputUpToDate())
+            return;
         bringBack(valueBefore);
         if (!wasInNoteBeforeDrag)
             onTakeOutOfNote();
@@ -67,7 +69,7 @@ void VolumeControl::explain(const juce::String& what, const juce::String& note)
 void VolumeControl::show(Volume volume)
 {
     if (volume != slider->volume())
-        isNumberOutdated = true;
+        isInputOutdated = true;
     slider->show(volume);
     showNumber();
 }
@@ -78,6 +80,7 @@ void VolumeControl::showInNote(bool isNowInNote, const std::optional<AutomationN
         forgetInput();
     if (std::exchange(isInNote, isNowInNote) == isNowInNote)
         return;
+    slider->showInNote(isInNote);
     describe();
     repaint();
 }
@@ -97,7 +100,7 @@ void VolumeControl::paintOverChildren(juce::Graphics& g)
 
 void VolumeControl::forgetInput()
 {
-    isNumberOutdated = true;
+    isInputOutdated = true;
     slider->endDrag();
     number.hideEditor(true);
 }
@@ -121,14 +124,21 @@ void VolumeControl::editNumber()
     editor->selectAll();
 }
 
+// The news of a change from elsewhere may still be on its way. The drag is over by now, or the field is closed, so only
+// the flag can tell that the amount, the note or the song is another one than what somebody meant.
+bool VolumeControl::isInputUpToDate()
+{
+    isInputOutdated = false;
+    beforeMove();
+    return !isInputOutdated;
+}
+
 // Anything that is not a number changes nothing.
 void VolumeControl::useTypedNumber()
 {
     const auto typed = number.getText().trim();
     const auto volume = Volume::clamped(typed.getIntValue());
-    isNumberOutdated = false;
-    beforeMove(); // The field is closed by now, so only the flag can tell that the amount or the song changed.
-    if (!isNumberOutdated && typed.isNotEmpty() && typed.containsOnly(digits) && volume != slider->volume()) {
+    if (isInputUpToDate() && typed.isNotEmpty() && typed.containsOnly(digits) && volume != slider->volume()) {
         slider->show(volume);
         onType(volume);
     }

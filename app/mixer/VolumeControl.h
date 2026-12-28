@@ -28,6 +28,9 @@ public:
 
     void show(Volume);
 
+    // How loud it is at the moment, from 0 for silence to 1.
+    void showLevel(float level) { slider->showLevel(level); }
+
     // Forgets a drag and a number that is being typed. For another song, which neither of them was meant for.
     void forgetInput();
 
@@ -74,13 +77,14 @@ protected:
 private:
     void editNumber();
     void useTypedNumber();
+    bool isInputUpToDate();
     void showNumber();
     void describe();
 
     juce::String tooltipOfSlider, tooltipOfNumber; // While no note changes this.
     bool isInNote = false, wasInNoteBeforeDrag = false;
     std::optional<AutomationNoteAt> noteToChange; // What somebody does here goes into it.
-    bool isNumberOutdated = false; // It was typed for another amount or another song.
+    bool isInputOutdated = false; // It was meant for another amount, another note or another song.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VolumeControl)
 };
