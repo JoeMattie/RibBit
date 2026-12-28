@@ -2,6 +2,7 @@
 
 #include "core/model/Instrument.h"
 #include "core/model/Values.h"
+#include "core/support/MapCount.h"
 
 #include <map>
 #include <optional>
@@ -32,6 +33,7 @@ struct AutomationNote {
     /// before it that changes the same control, also in an earlier column. When there is none, it begins at the start of
     /// this column, with the setting of the song. A choice, MUTE and SOLO do not slide. They change on this step.
     bool glide = false;
+    MapCount mapCount{};
 
     friend bool operator==(const AutomationNote&, const AutomationNote&) = default;
 };

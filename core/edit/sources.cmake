@@ -4,6 +4,7 @@ set(sources
     InstrumentCommands.cpp
     NewPattern.cpp
     OwnStop.cpp
+    SavedSoundCommands.cpp
     Selection.cpp
     SlotCommands.cpp
     SongCommands.cpp
@@ -16,6 +17,7 @@ set(tests
     tests/HistoryTest.cpp
     tests/InstrumentCommandsTest.cpp
     tests/RandomEditsTest.cpp
+    tests/SavedSoundCommandsTest.cpp
     tests/SelectionTest.cpp
     tests/SlotCommandsTest.cpp
     tests/SongCommandsTest.cpp
