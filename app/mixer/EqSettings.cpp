@@ -67,6 +67,9 @@ EffectSetting frequencyOfBand()
         [](const Effect& effect) { return notchOf(bandIn<number>(effect).frequency); },
         [](Effect& effect, int notch) { bandIn<number>(effect).frequency = EqFrequency{frequencyAt(notch)}; },
         [](int notch) { return hertzText(frequencyAt(notch)); }};
+    setting.copy = [](Effect& to, const Effect& from) {
+        bandIn<number>(to).frequency = bandIn<number>(from).frequency;
+    };
     setting.exactText = [](const Effect& effect) { return hertzText(bandIn<number>(effect).frequency.value()); };
     return setting;
 }
@@ -96,6 +99,7 @@ EffectSetting widthOfBand()
         [](const Effect& effect) { return nearestWidth(bandIn<number>(effect).q); },
         [](Effect& effect, int amount) { bandIn<number>(effect).q = EqQ{widths[static_cast<size_t>(amount)]}; },
         [](int amount) { return tenths(widths[static_cast<size_t>(amount)]); }};
+    setting.copy = [](Effect& to, const Effect& from) { bandIn<number>(to).q = bandIn<number>(from).q; };
     setting.exactText = [](const Effect& effect) { return tenths(bandIn<number>(effect).q.value()); };
     return setting;
 }

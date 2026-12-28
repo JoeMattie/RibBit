@@ -27,7 +27,10 @@ void EffectControls::add(const EffectSetting& setting)
     const auto usual = box->getTextFromValue(box->getDoubleClickReturnValue());
     box->setTitle(getTitle() + " " + setting.name);
     box->setTooltip(juce::String(setting.explanation) + ".\nDrag to change. Double-click to return to " + usual + ".");
-    box->onValueChange = [this, &setting, box] { changeWith(setting, *box); };
+    box->onValueChange = box->onSetAgain = [this, &setting, box] { changeWith(setting, *box); };
+    box->onPress = [this, box] { beforeDrag[box] = shown; };
+    if (setting.copy != nullptr)
+        box->onTakeBack = [this, &setting, box](double) { takeBack(setting, *box); };
     addChildComponent(box);
 }
 
@@ -49,7 +52,22 @@ void EffectControls::changeWith(const EffectSetting& setting, SliderBox& box)
         return; // The effect was taken out while a hand held the box.
     Effect changed = shown;
     setting.write(changed, box.amount());
+    if (changed == shown)
+        return;
     shown = changed; // Another setting can change before the next show(), and must not bring back this one.
+    onChange(box, changed);
+}
+
+// Exactly, where the box itself can only go to the nearest of its amounts.
+void EffectControls::takeBack(const EffectSetting& setting, SliderBox& box)
+{
+    if (!isHere())
+        return;
+    Effect changed = shown;
+    setting.copy(changed, beforeDrag[&box]);
+    if (changed == shown)
+        return;
+    show(changed);
     onChange(box, changed);
 }
 

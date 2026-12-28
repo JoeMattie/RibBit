@@ -92,13 +92,16 @@ EffectSetting frequency(const char* name, const char* explanation)
     using Kind = decltype(kindWith(member));
     using Value = decltype(valueIn(member));
     using Scale = Notches<Value>;
-    return {name,
-            explanation,
-            0,
-            Scale::highest(),
-            [](const Effect& effect) { return Scale::of(std::get<Kind>(effect).*member); },
-            [](Effect& effect, int notch) { std::get<Kind>(effect).*member = Value{Scale::frequencyAt(notch)}; },
-            Scale::text};
+    EffectSetting result{
+        name,
+        explanation,
+        0,
+        Scale::highest(),
+        [](const Effect& effect) { return Scale::of(std::get<Kind>(effect).*member); },
+        [](Effect& effect, int notch) { std::get<Kind>(effect).*member = Value{Scale::frequencyAt(notch)}; },
+        Scale::text};
+    result.copy = [](Effect& to, const Effect& from) { std::get<Kind>(to).*member = std::get<Kind>(from).*member; };
+    return result;
 }
 
 EffectKind delay()
@@ -124,13 +127,16 @@ EffectSetting reverbLength()
 {
     constexpr int tenth = 100;
     static_assert(ReverbLength::lowest % tenth == 0 && ReverbLength::highest % tenth == 0);
-    return {"Length",
-            "How long the reverb of a sound rings. A longer one is also a larger room",
-            ReverbLength::lowest / tenth,
-            ReverbLength::highest / tenth,
-            [](const Effect& effect) { return juce::roundToInt(std::get<Reverb>(effect).length.value() / 100.0); },
-            [](Effect& effect, int tenths) { std::get<Reverb>(effect).length = ReverbLength{tenths * tenth}; },
-            tenthsOfSecond};
+    EffectSetting result{
+        "Length",
+        "How long the reverb of a sound rings. A longer one is also a larger room",
+        ReverbLength::lowest / tenth,
+        ReverbLength::highest / tenth,
+        [](const Effect& effect) { return juce::roundToInt(std::get<Reverb>(effect).length.value() / 100.0); },
+        [](Effect& effect, int tenths) { std::get<Reverb>(effect).length = ReverbLength{tenths * tenth}; },
+        tenthsOfSecond};
+    result.copy = [](Effect& to, const Effect& from) { std::get<Reverb>(to).length = std::get<Reverb>(from).length; };
+    return result;
 }
 
 // The gap is in milliseconds, or in steps with Sync. Each has an amount of its own, which stays while the other counts.

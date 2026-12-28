@@ -55,6 +55,7 @@ EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
     for (auto* button : {&onButton, &edit, &takeOut}) {
         look::setSmallWords(*button);
         button->setMouseClickGrabsKeyboardFocus(false);
+        button->setViewportIgnoreDragFlag(true); // Only the empty parts of the card slide the shelf.
     }
     addChildComponent(onButton);
     addChildComponent(takeOut);

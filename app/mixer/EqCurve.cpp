@@ -63,6 +63,7 @@ void EqCurve::show(const Eq& eq)
     if (std::exchange(shown, eq) == eq)
         return;
     forgetInput(); // Or the hand would write over what came from elsewhere.
+    underWheel.reset();
     setDescription(inWords(eq));
     workOut();
     repaint();
@@ -132,7 +133,8 @@ std::optional<int> EqCurve::bandAt(juce::Point<float> place) const
 
 void EqCurve::mouseMove(const juce::MouseEvent& event)
 {
-    underWheel.reset();
+    if (underWheel && underWheel->pointer != event.position) // JUCE calls this after each turn of the wheel as well.
+        underWheel.reset();
     setMouseCursor(bandAt(event.position) ? juce::MouseCursor::UpDownLeftRightResizeCursor
                                           : juce::MouseCursor::NormalCursor);
 }
@@ -219,7 +221,9 @@ void EqCurve::forgetInput()
 
 void EqCurve::takeBack()
 {
-    if (!held)
+    if (held)
+        beforeMove();
+    if (!held) // Also after beforeMove().
         return;
     change(held->band, held->before);
     forgetInput();
@@ -231,11 +235,23 @@ void EqCurve::mouseDoubleClick(const juce::MouseEvent& event)
     if (held || event.mods.isPopupMenu())
         return;
     beforeMove();
-    if (const auto band = bandAt(event.position)) {
-        auto changed = shown.bands[static_cast<size_t>(*band)];
-        changed.gain = EqGain{0};
-        change(*band, changed);
-    }
+    const auto band = bandAt(event.position);
+    if (!band)
+        return;
+    auto changed = shown.bands[static_cast<size_t>(*band)];
+    if (changed.type == EqBand::Type::pass)
+        return; // Its gain counts for nothing, and comes back with another type.
+    changed.gain = EqGain{0};
+    beginStep();
+    change(*band, changed);
+    beginStep(); // For what comes next, such as the wheel.
+}
+
+// What is held for no time at all ends the step to undo before it.
+void EqCurve::beginStep()
+{
+    onGrab();
+    onLetGo();
 }
 
 void EqCurve::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
@@ -244,16 +260,20 @@ void EqCurve::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWhe
         return;
     beforeMove();
     if (!underWheel)
-        underWheel = bandAt(event.position);
+        if (const auto band = bandAt(event.position))
+            underWheel = UnderWheel{*band, event.position};
     if (!underWheel)
         return Component::mouseWheelMove(event, wheel);
     const int turned = notches.add(movementOverValue(wheel, event.mods), wheel.isSmooth);
     if (turned == 0)
         return;
-    onTouch(*underWheel);
-    auto changed = shown.bands[static_cast<size_t>(*underWheel)];
+    const int band = underWheel->band;
+    onTouch(band);
+    if (std::exchange(lastTurned, band) != band)
+        beginStep();
+    auto changed = shown.bands[static_cast<size_t>(band)];
     changed.q = narrower(changed.q, turned);
-    change(*underWheel, changed);
+    change(band, changed);
 }
 
 void EqCurve::workOut()

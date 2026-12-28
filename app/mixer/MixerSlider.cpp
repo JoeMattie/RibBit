@@ -23,6 +23,7 @@ void MixerSlider::mouseDown(const juce::MouseEvent& event)
     if (rightClick.uses(event))
         return endDrag();
     beforeMove();
+    onPress();
     EscapableSlider::mouseDown(event);
 }
 
@@ -54,6 +55,8 @@ void MixerSlider::mouseDoubleClick(const juce::MouseEvent& event)
 
 void MixerSlider::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
 {
+    if (leavesWheel(event, wheel))
+        return Component::mouseWheelMove(event, wheel); // On to what is around it.
     if (!isEnabled() || event.mods.isAnyMouseButtonDown() || wheel.isInertial)
         return;
     beforeMove();

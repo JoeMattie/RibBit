@@ -3,6 +3,8 @@
 #include "EffectSettings.h"
 #include "SliderBox.h"
 
+#include <map>
+
 namespace iconsequence::mixer {
 
 // The settings of one kind of effect in one place of the rack, or some of them. They hide while something else stands
@@ -29,6 +31,7 @@ private:
     void add(const EffectSetting&);
     void add(const EffectButton&);
     void changeWith(const EffectSetting&, SliderBox&);
+    void takeBack(const EffectSetting&, SliderBox&);
     void press(const EffectButton&);
     bool isHere() const { return shown.index() == kind.usual.index(); }
     int rowHeight() const;
@@ -40,6 +43,7 @@ private:
     // Both are in the order of the rows.
     juce::OwnedArray<SliderBox> sliders;
     juce::OwnedArray<juce::TextButton> buttons;
+    std::map<const SliderBox*, Effect> beforeDrag; // As it was at the last press of each box.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectControls)
 };
