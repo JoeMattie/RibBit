@@ -2,6 +2,7 @@
 #include "EqSettings.h"
 #include "EqView.h"
 #include "pedals/GlassDelay.h"
+#include "pedals/HotRodDrive.h"
 #include "pedals/OceanReverb.h"
 #include "pedals/SharkCompressor.h"
 #include "pedals/ToadFilter.h"
@@ -307,7 +308,9 @@ EffectKind tubeDrive()
                 "volume", "Volume", "How loud a track comes out. More Drive alone hardly makes it louder", gainText)}},
         },
         "Tracks go through this effect"};
+    kind.width = hotRodDriveWidth;
     kind.shortName = "Drive";
+    kind.pedal = hotRodDrive;
     return kind;
 }
 

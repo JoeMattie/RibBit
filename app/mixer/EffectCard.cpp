@@ -213,7 +213,8 @@ void EffectCard::paintPedal(juce::Graphics& g)
     g.setFont(look::font::heading());
     drawOnPedal(g, pedal->lettersOfTitle(), getName(), pedal->place, juce::Justification::centredLeft);
     g.setFont(look::font::label());
-    drawOnPedal(g, pedal->lettersOfTitle(), shortNameOf(shown), pedal->kind, juce::Justification::centredLeft);
+    const auto kind = pedal->saysWholeName ? juce::String(kindOf(shown)->name) : shortNameOf(shown);
+    drawOnPedal(g, pedal->lettersOfTitle(), kind, pedal->kind, juce::Justification::centredLeft);
     pedal->paintName(g);
 }
 

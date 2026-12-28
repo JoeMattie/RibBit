@@ -43,6 +43,7 @@ struct PedalDesign {
     juce::Rectangle<int> remove;      // The cross.
     juce::Rectangle<int> onField, onWord;
     juce::Point<float> footSwitch, lamp;
+    bool saysWholeName = false;       // The title. Without it, the effect has the short name that others show.
     std::vector<Slider> sliders = {}; // One for each row of settings in effectKinds().
     std::vector<Button> buttons = {}; // One for each button there.
 
