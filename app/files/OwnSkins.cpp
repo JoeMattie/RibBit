@@ -1,5 +1,4 @@
 #include "OwnSkins.h"
-#include "../look/Skins.h"
 #include "../synth/OwnPresets.h"
 #include "Paths.h"
 #include "songfile/storage/FileNames.h"
@@ -55,6 +54,46 @@ bool isNameIn(const std::vector<OwnSkins::Kept>& skins, const juce::String& name
            std::ranges::any_of(skins, [&](const OwnSkins::Kept& kept) { return hasName(kept.skin.name); });
 }
 
+enum class Now { itself, gone, changed };
+struct FileNow {
+    Now now = Now::gone;
+    std::filesystem::path file;
+};
+
+// Whether a skin has no file any more. When the app has said so before, what is there now is of no interest.
+bool isAlone(const FileNow& found, bool wasKnown)
+{
+    return found.now == Now::gone || (found.now == Now::changed && !wasKnown);
+}
+
+// One that nobody can read now counts as itself. The work on it then says what is wrong.
+FileNow lookFor(Disk& disk, const std::vector<std::filesystem::path>& folders, const look::FileOfSkin& wanted)
+{
+    FileNow found;
+    for (const auto& folder : folders) {
+        const auto file = folder / pathOf(wanted.name.toStdString());
+        Checksum content;
+        const auto wasRead = disk.checksum(file, content) == DiskResult::done;
+        if (wasRead && content == wanted.content)
+            return {Now::itself, file};
+        if (found.now == Now::gone && !isFileDeleted(disk, file))
+            found = {wasRead ? Now::changed : Now::itself, file};
+    }
+    return found;
+}
+
+// A drive can give a name with an accent back in another spelling than the one that the file was saved with.
+template <typename Skins>
+auto keptIn(Skins& skins, const std::filesystem::path& file)
+{
+    const auto exact = std::ranges::find(skins, file, &OwnSkins::Kept::file);
+    return exact != skins.end() ? exact : std::ranges::find_if(skins, [&](const OwnSkins::Kept& kept) {
+        return kept.file.parent_path() == file.parent_path() && haveSameName(kept.file, file);
+    });
+}
+
+const Error changedByOther{ErrorKind::cannotWrite, "Something else has changed its file, which is still there."};
+
 // Named like the skin, or with a number after that when something else is there.
 std::filesystem::path freeFileFor(Disk& disk, const std::filesystem::path& folder, const juce::String& skinName)
 {
@@ -83,17 +122,25 @@ SaveEnd writeSkin(FileSaver& files, OwnSkins::Kept& skin, const std::filesystem:
     return saveBytes(files, std::as_bytes(std::span{text}), fileOf(file), agreed);
 }
 
-Status removeSkinFile(Disk& disk, const OwnSkins::Kept& skin)
+// Something in it would be lost.
+bool mustStay(Disk& disk, const std::filesystem::path& file)
 {
-    if (disk.isLink(skin.file))
+    Checksum content;
+    const auto opened = readSkin(disk, file, content);
+    return opened && opened.value().report.keepOriginal();
+}
+
+Status removeSkinFile(Disk& disk, const std::filesystem::path& file, const Checksum& content)
+{
+    if (disk.isLink(file))
         return Error{ErrorKind::refused, "Its file is a link to another place. It can be used, but not deleted."};
     const auto because = [](const char* message) { return Error{ErrorKind::cannotWrite, message}; };
-    switch (disk.removeOurs(skin.file, skin.content)) {
+    switch (disk.removeOurs(file, content)) {
     case DiskResult::done:
     case DiskResult::missing:
         return Done{};
     case DiskResult::notOurs:
-        return because("Something else has changed its file, which is still there.");
+        return changedByOther;
     case DiskResult::inUse:
         return because("Another program uses its file. Close it there and try again.");
     case DiskResult::notAllowed:
@@ -104,19 +151,41 @@ Status removeSkinFile(Disk& disk, const OwnSkins::Kept& skin)
 }
 } // namespace
 
-OwnSkins::OwnSkins(const AppFolders& appFolders, Ask askPerson, Disk& usedDisk)
-    : ask(std::move(askPerson)),
+OwnSkins::OwnSkins(const AppFolders& appFolders, juce::PropertySet& settingsToUse, Ask askPerson, Disk& usedDisk)
+    : settings(settingsToUse),
+      ask(std::move(askPerson)),
       disk(usedDisk),
       folders(foldersForSkins(appFolders)),
       saver(appFolders.saves, usedDisk, ask, appFolders.home)
 {
 }
 
+look::OwnSkinWithFile OwnSkins::Kept::withFile() const
+{
+    return {skin, look::FileOfSkin{toText(textOf(file.filename())), content}};
+}
+
+bool OwnSkins::Kept::isIn(const look::FileOfSkin& other) const
+{
+    return content == other.content && haveSameName(file, pathOf(other.name.toStdString()));
+}
+
+// The one of the chosen skin comes first. It is in the settings, so it holds after a new start too.
+std::vector<OwnSkins::Named> OwnSkins::namesSoFar() const
+{
+    std::vector<Named> names;
+    if (const auto chosen = look::chosenOwnSkin(settings); chosen && chosen->file)
+        names.push_back({*chosen->file, chosen->skin.name});
+    for (const auto& kept : all())
+        names.push_back({*kept.withFile().file, kept.skin.name});
+    return names;
+}
+
 void OwnSkins::lookAgain(std::function<void()> then)
 {
     if (folders.empty())
         return;
-    background.run([&usedDisk = disk, all = folders] { return read(usedDisk, all); },
+    background.run([&usedDisk = disk, all = folders, names = namesSoFar()] { return read(usedDisk, all, names); },
                    [this, then = std::move(then)](Found&& now) {
                        found = std::move(now);
                        changes.sendChangeMessage();
@@ -124,10 +193,10 @@ void OwnSkins::lookAgain(std::function<void()> then)
                    });
 }
 
-OwnSkins::Found OwnSkins::read(Disk& disk, const std::vector<std::filesystem::path>& folders)
+OwnSkins::Found OwnSkins::read(Disk& disk, const std::vector<std::filesystem::path>& folders,
+                               const std::vector<Named>& names)
 {
     Found found;
-    const auto isTaken = [&](const juce::String& name) { return isNameIn(found.skins, name); };
     for (const auto& folder : folders) {
         std::vector<FileInFolder> files;
         const auto listed = disk.list(folder, files);
@@ -144,18 +213,44 @@ OwnSkins::Found OwnSkins::read(Disk& disk, const std::vector<std::filesystem::pa
             }
             kept.skin = opened.value().skin;
             kept.report = opened.value().report;
-            if (isTaken(kept.skin.name))
-                kept.skin.name = nextFreeName(kept.skin.name, isTaken);
             found.skins.push_back(std::move(kept));
         }
     }
+    giveNames(found.skins, names);
     return found;
 }
 
-const OwnSkins::Kept* OwnSkins::find(const juce::String& name) const
+// A file that has a name here already keeps it. The others get the one that is in them, or the next free one.
+void OwnSkins::giveNames(std::vector<Kept>& skins, const std::vector<Named>& names)
 {
-    const auto kept =
-        std::ranges::find_if(all(), [&](const Kept& one) { return one.skin.name.equalsIgnoreCase(name); });
+    std::vector<Kept> named;
+    std::vector<bool> hasName(skins.size());
+    const auto isTaken = [&](const juce::String& name) { return isNameIn(named, name); };
+    const auto give = [&](size_t index, const juce::String& name) {
+        skins[index].skin.name = isTaken(name) ? nextFreeName(name, isTaken) : name;
+        hasName[index] = true;
+        named.push_back(skins[index]);
+    };
+    for (const auto& [file, name] : names)
+        for (size_t index = 0; index < skins.size(); ++index)
+            if (!hasName[index] && skins[index].isIn(file)) {
+                give(index, name);
+                break;
+            }
+    for (size_t index = 0; index < skins.size(); ++index)
+        if (!hasName[index])
+            give(index, skins[index].skin.name);
+}
+
+const OwnSkins::Kept* OwnSkins::find(const std::optional<look::FileOfSkin>& file) const
+{
+    const auto kept = std::ranges::find_if(all(), [&](const Kept& one) { return file && one.isIn(*file); });
+    return kept == all().end() ? nullptr : &*kept;
+}
+
+const OwnSkins::Kept* OwnSkins::find(const std::filesystem::path& file) const
+{
+    const auto kept = keptIn(all(), file);
     return kept == all().end() ? nullptr : &*kept;
 }
 
@@ -164,15 +259,15 @@ bool OwnSkins::isTaken(const juce::String& name) const
     return isNameIn(all(), name);
 }
 
-bool OwnSkins::isSaved(const look::OwnSkin& skin) const
+bool OwnSkins::isSaved(const look::OwnSkinWithFile& own) const
 {
-    const auto* kept = find(skin.name);
-    return kept != nullptr && kept->skin == skin;
+    const auto* kept = find(own.file);
+    return kept != nullptr && kept->skin == own.skin;
 }
 
-bool OwnSkins::wouldReplace(const juce::String& name) const
+bool OwnSkins::wouldReplace(const look::OwnSkinWithFile& own) const
 {
-    const auto* kept = find(name);
+    const auto* kept = find(own.file);
     return kept != nullptr && !kept->report.keepOriginal();
 }
 
@@ -185,133 +280,196 @@ bool OwnSkins::wouldLose(const look::OwnSkin& skin) const
     return !hasSameValues({.madeFrom = skin.madeFrom}) && std::ranges::none_of(all(), hasSameValues, &Kept::skin);
 }
 
-void OwnSkins::save(const look::OwnSkin& skin, std::function<void(const look::OwnSkin&)> then)
+void OwnSkins::save(const look::OwnSkinWithFile& own, std::function<void(const look::OwnSkinWithFile&)> then)
 {
     if (folders.empty())
         return;
-    const auto toReplace = wouldReplace(skin.name) ? std::optional{*find(skin.name)} : std::nullopt;
-    const auto otherName = nextFreeName(skin.name, [this](const juce::String& name) { return isTaken(name); });
-    const auto saved = std::make_shared<Kept>(Kept{.skin = skin});
-    if (toReplace)
-        saved->file = toReplace->file;
-    else if (isTaken(skin.name))
-        saved->skin.name = otherName;
-
-    const auto work = [&usedDisk = disk, folder = folders.back(), toReplace, otherName, saved](FileSaver& files) {
-        if (toReplace) {
-            auto end = writeSkin(files, *saved, toReplace->file, toReplace->content);
-            if (end.trouble != SaveTrouble::nameIsTaken)
-                return end;
-            saved->skin.name = otherName;
+    const auto saved = std::make_shared<Kept>(Kept{.skin = own.skin});
+    const auto oldFile = std::make_shared<std::optional<Now>>(); // When there was one, and the skin has another now.
+    const auto work = [&usedDisk = disk, all = folders, names = namesSoFar(), own, saved,
+                       oldFile](FileSaver& files) -> SaveEnd {
+        if (own.file) {
+            const auto old = lookFor(usedDisk, all, *own.file);
+            if (old.now == Now::itself && !mustStay(usedDisk, old.file)) {
+                auto end = writeSkin(files, *saved, old.file, own.file->content);
+                if (end.trouble != SaveTrouble::nameIsTaken)
+                    return end;
+            }
+            *oldFile = old.now;
         }
-        makeSkinsFolder(usedDisk, folder);
-        return writeSkin(files, *saved, freeFileFor(usedDisk, folder, saved->skin.name), {});
+        const auto here = read(usedDisk, all, names).skins;
+        const auto isTaken = [&](const juce::String& name) { return isNameIn(here, name); };
+        if (isTaken(own.skin.name))
+            saved->skin.name = nextFreeName(own.skin.name, isTaken);
+        makeSkinsFolder(usedDisk, all.back());
+        return writeSkin(files, *saved, freeFileFor(usedDisk, all.back(), saved->skin.name), {});
     };
-    saver.save(fileOf(saved->file), work, [this, saved, name = skin.name, then = std::move(then)](const SaveEnd& end) {
+    const auto* kept = find(own.file);
+    const auto file = kept != nullptr ? fileOf(kept->file) : juce::File{};
+    saver.save(file, work, [this, own, saved, oldFile, then = std::move(then)](const SaveEnd& end) {
+        const auto& name = own.skin.name;
         if (!end.saved) {
             if (end.finished) // Or else the saver asks about it.
                 ask(questions::skinNotSaved(name, end.error), {});
             return;
         }
+        const auto now = saved->withFile();
+        isNow(own, now);
         wasSaved(*saved);
-        if (saved->skin.name != name)
-            ask(questions::skinGotOtherName(name, saved->skin.name), {});
-        then(saved->skin);
+        if (*oldFile == Now::gone)
+            ask(questions::skinGotNewFile(name, now.skin.name), {});
+        else if (*oldFile)
+            ask(questions::oldFileOfSkinStays(name, now.skin.name), {});
+        else if (now.skin.name != name)
+            ask(questions::skinGotOtherName(name, now.skin.name), {});
+        then(now);
     });
 }
 
-void OwnSkins::rename(const juce::String& name, const juce::String& newName, std::function<void()> then)
+void OwnSkins::rename(const look::OwnSkinWithFile& own, const juce::String& newName,
+                      std::function<void(const look::OwnSkinWithFile&)> then)
 {
-    const auto* kept = find(name);
-    if (kept == nullptr)
-        return then();
-    const auto renamed = std::make_shared<Kept>(*kept);
-    renamed->skin.name = newName;
-    renamed->report = {};
-    const auto oldOneStays = std::make_shared<bool>(true);
-    const auto work = [&usedDisk = disk, old = *kept, renamed, oldOneStays](FileSaver& files) {
-        auto end = writeSkin(files, *renamed, freeFileFor(usedDisk, old.file.parent_path(), renamed->skin.name), {});
-        if (end.saved && !old.report.keepOriginal())
-            *oldOneStays = !removeSkinFile(usedDisk, old);
+    auto withoutFile = [this, own, newName, then] {
+        look::OwnSkinWithFile now{own.skin, std::nullopt};
+        now.skin.name = newName;
+        isNow(own, now);
+        then(now);
+    };
+    if (!own.file || folders.empty())
+        return withoutFile();
+    struct Renamed {
+        FileNow old;
+        Kept skin;
+        bool oldOneStays = true;
+    };
+    const auto renamed = std::make_shared<Renamed>();
+    const auto work = [&usedDisk = disk, all = folders, file = *own.file, newName,
+                       renamed](FileSaver& files) -> SaveEnd {
+        auto& [old, skin, oldOneStays] = *renamed;
+        old = lookFor(usedDisk, all, file);
+        if (old.now != Now::itself)
+            return noFile({}, {SaveTrouble::other, changedByOther});
+        const auto opened = readSkin(usedDisk, old.file, skin.content);
+        if (!opened)
+            return noFile({}, {SaveTrouble::other, opened.error()});
+        skin.skin = opened.value().skin;
+        skin.skin.name = newName;
+        auto end = writeSkin(files, skin, freeFileFor(usedDisk, old.file.parent_path(), newName), {});
+        if (end.saved && !opened.value().report.keepOriginal())
+            oldOneStays = !removeSkinFile(usedDisk, old.file, file.content);
         return end;
     };
-    saver.save({}, work,
-               [this, name, renamed, oldOneStays, oldFile = kept->file, then = std::move(then)](const SaveEnd& end) {
-                   if (!end.saved) {
-                       if (end.finished) // Or else the saver asks about it.
-                           ask(questions::skinNotRenamed(name, end.error), {});
-                       return;
-                   }
-                   if (*oldOneStays)
-                       ask(questions::oldSkinStays(name, renamed->skin.name), {});
-                   else
-                       std::erase_if(found.skins, [&](const Kept& one) { return one.file == oldFile; });
-                   wasSaved(*renamed);
-                   then();
-               });
+    const auto isKnown = find(own.file) != nullptr;
+    saver.save({}, work, [this, own, renamed, isKnown, withoutFile, then = std::move(then)](const SaveEnd& end) {
+        const auto& name = own.skin.name;
+        if (isAlone(renamed->old, isKnown))
+            return withoutFile();
+        if (!end.saved) {
+            if (end.finished) // Or else the saver asks about it.
+                ask(questions::skinNotRenamed(name, end.error), {});
+            return lookAgain();
+        }
+        if (renamed->oldOneStays)
+            ask(questions::oldSkinStays(name, renamed->skin.skin.name), {});
+        else
+            std::erase_if(found.skins, [&](const Kept& one) { return one.isIn(*own.file); });
+        const auto now = renamed->skin.withFile();
+        isNow(own, now);
+        wasSaved(renamed->skin);
+        then(now);
+    });
 }
 
-void OwnSkins::remove(const juce::String& name, std::function<void()> then)
+void OwnSkins::remove(const look::OwnSkinWithFile& own, std::function<void()> then)
 {
-    const auto* kept = find(name);
-    if (kept == nullptr)
+    if (!own.file || folders.empty())
         return then();
-    background.run([&usedDisk = disk, skin = *kept] { return removeSkinFile(usedDisk, skin); },
-                   [this, name, file = kept->file, then = std::move(then)](const Status& removed) {
-                       if (!removed)
-                           return ask(questions::skinNotDeleted(name, removed.error()), {});
-                       std::erase_if(found.skins, [&](const Kept& one) { return one.file == file; });
-                       changes.sendChangeMessage();
-                       then();
-                   });
+    struct Removed {
+        FileNow old;
+        Status end;
+    };
+    const auto work = [&usedDisk = disk, all = folders, file = *own.file]() -> Removed {
+        const auto old = lookFor(usedDisk, all, file);
+        if (old.now == Now::gone)
+            return {old, Done{}};
+        return {old, old.now == Now::changed ? changedByOther : removeSkinFile(usedDisk, old.file, file.content)};
+    };
+    const auto isKnown = find(own.file) != nullptr;
+    background.run(work, [this, own, isKnown, then = std::move(then)](const Removed& removed) {
+        if (!removed.end && !isAlone(removed.old, isKnown)) {
+            ask(questions::skinNotDeleted(own.skin.name, removed.end.error()), {});
+            return lookAgain();
+        }
+        std::erase_if(found.skins, [&](const Kept& one) { return one.isIn(*own.file); });
+        changes.sendChangeMessage();
+        then();
+    });
 }
 
-void OwnSkins::bring(const juce::File& from, std::function<void(const look::OwnSkin&)> then)
+void OwnSkins::bring(const juce::File& from, std::function<void(const std::filesystem::path&)> then)
 {
     if (folders.empty())
         return;
-    const auto file = std::make_shared<std::filesystem::path>();
-    const auto work = [&usedDisk = disk, all = folders, from, file](FileSaver& files) -> SaveEnd {
+    const auto brought = std::make_shared<Kept>();
+    const auto work = [&usedDisk = disk, all = folders, names = namesSoFar(), chosen = look::chosenOwnSkin(settings),
+                       from, brought](FileSaver& files) -> SaveEnd {
         const auto text = readWholeFile(usedDisk, pathTo(from), look::skinFile);
         if (!text)
             return noFile(from, {SaveTrouble::other, text.error()});
         const auto opened = look::skinFromText(text.value());
         if (!opened)
             return noFile(from, {SaveTrouble::other, opened.error()});
-        const auto here = read(usedDisk, all).skins;
+        const auto here = read(usedDisk, all, names).skins;
         const auto same = std::ranges::find(here, checksumOf(text.value()), &Kept::content);
         if (same != here.end()) {
-            *file = same->file;
+            *brought = *same;
             return {.saved = true};
         }
+        const auto isOnlyInSettings = chosen && std::ranges::none_of(here, [&](const Kept& kept) {
+                                          return chosen->file && kept.isIn(*chosen->file);
+                                      });
+        const auto isTaken = [&](const juce::String& name) {
+            return isNameIn(here, name) || (isOnlyInSettings && chosen->skin.name.equalsIgnoreCase(name));
+        };
+        *brought = {opened.value().skin, opened.value().report, {}, checksumOf(text.value())};
+        if (isTaken(brought->skin.name))
+            brought->skin.name = nextFreeName(brought->skin.name, isTaken);
         makeSkinsFolder(usedDisk, all.back());
-        *file = freeFileFor(usedDisk, all.back(), opened.value().skin.name);
-        return saveBytes(files, std::as_bytes(std::span{text.value()}), fileOf(*file), {});
+        brought->file = freeFileFor(usedDisk, all.back(), brought->skin.name);
+        return saveBytes(files, std::as_bytes(std::span{text.value()}), fileOf(brought->file), {});
     };
-    saver.save({}, work, [this, name = from.getFileName(), file, then = std::move(then)](const SaveEnd& end) {
+    saver.save({}, work, [this, name = from.getFileName(), brought, then = std::move(then)](const SaveEnd& end) {
         if (!end.saved) {
             if (end.finished) // Or else the saver asks about it.
                 ask(questions::skinNotOpened(name, end.error), {});
             return;
         }
-        lookAgain([this, file, then] { // It has another name here when that of the file is taken.
-            const auto kept = std::ranges::find(found.skins, *file, &Kept::file);
-            if (kept != found.skins.end())
-                then(look::OwnSkin{kept->skin});
-        });
+        wasSaved(*brought); // With the name that it has here, which can be another one than in its file.
+        then(brought->file);
     });
 }
 
 // The folder can be a slow one, and the page should not say meanwhile that the skin is not saved.
 void OwnSkins::wasSaved(Kept saved)
 {
-    const auto old = std::ranges::find(found.skins, saved.file, &Kept::file);
+    const auto old = keptIn(found.skins, saved.file);
     if (old != found.skins.end())
         *old = std::move(saved);
     else
         found.skins.push_back(std::move(saved));
     changes.sendChangeMessage();
     lookAgain();
+}
+
+// The page of the skin can have closed since, and the skin can have changed.
+void OwnSkins::isNow(const look::OwnSkinWithFile& before, const look::OwnSkinWithFile& now)
+{
+    auto chosen = look::chosenOwnSkin(settings);
+    if (!chosen || chosen->file != before.file || chosen->skin.name != before.skin.name)
+        return; // Somebody has chosen another one.
+    chosen->skin.name = now.skin.name;
+    chosen->file = now.file;
+    look::remember(*chosen, settings);
 }
 
 } // namespace iconsequence

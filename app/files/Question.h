@@ -180,7 +180,9 @@ Question soundsWouldBeLost(const juce::StringArray& names, const Error& why);
 
 // The person's own skins. All of them have only OK.
 Question skinNotSaved(const juce::String& name, const Error&);
-Question skinGotOtherName(const juce::String& name, const juce::String& newName);
+Question skinGotOtherName(const juce::String& name, const juce::String& newName); // Another skin has the first one.
+Question skinGotNewFile(const juce::String& name, const juce::String& newName);   // The old file is gone.
+Question oldFileOfSkinStays(const juce::String& name, const juce::String& newName);
 Question skinNotRenamed(const juce::String& name, const Error&);
 Question skinNotDeleted(const juce::String& name, const Error&);
 Question skinNotOpened(const juce::String& fileName, const Error&);
