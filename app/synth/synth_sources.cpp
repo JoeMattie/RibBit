@@ -17,6 +17,7 @@
 #include "OwnPresets.cpp"
 #include "PresetList.cpp"
 #include "SmallButtons.cpp"
+#include "SongSounds.cpp"
 #include "SoundList.cpp"
 #include "SynthArea.cpp"
 #include "SynthDisplay.cpp"
