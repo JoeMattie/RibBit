@@ -166,7 +166,7 @@ TEST_CASE("a type of filter that only a newer version knows stays in the note, a
     const auto folders = disk.appFolders();
     const auto file = folders.songs.getChildFile("Night bus.rib"), copy = folders.songs.getChildFile("Night bus 2.rib");
     REQUIRE(folders.songs.createDirectory().wasOk());
-    REQUIRE(file.replaceWithText(newer));
+    REQUIRE(file.replaceWithText(newer, false, false, nullptr)); // The ends of the lines stay as they are.
     const auto changesIn = [&](const RealRig& rig) {
         return rig.app.editor.song().patterns[0].automation.at(place).changes;
     };
@@ -194,12 +194,16 @@ TEST_CASE("a type of filter that only a newer version knows stays in the note, a
         // Another change in the same note, and then Save, which never replaces the newer file.
         rig.app.workspace.showSide(PatternSide::automation);
         rig.app.workspace.tapSlot(place);
+        rig.app.workspace.setArmed(true);
         REQUIRE(rig.app.workspace.moveControl(*ControlName::from("effect.2.filter.resonance"), 40.0));
         rig.desk.save();
         REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
         CHECK(rig.windows->startedAt == copy);
         rig.windows->choose(copy);
         REQUIRE(rig.waitUntil([&] { return rig.desk.file() == copy && !rig.desk.hasUnsavedChanges(); }));
+        bool hasClosed = false;
+        rig.desk.close([&] { hasClosed = true; });
+        REQUIRE(rig.waitUntil([&] { return hasClosed; }));
     }
     CHECK(file.loadFileAsString() == newer);
     RealRig next{folders};
