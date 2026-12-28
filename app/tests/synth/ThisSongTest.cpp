@@ -781,6 +781,7 @@ TEST_CASE("the button Save never writes over an own sound that only has the same
     rig.replaceOnceWarned();
     CHECK_FALSE(rig.isNaming());
     CHECK(rig.tuneInFolder() == 3);
+    CHECK(rig.ear.message == juce::String::fromUTF8("Saved “") + name + juce::String::fromUTF8("” in Drums."));
 
     rig.turn(2); // Now it is known to be this one.
     rig.save();
@@ -897,6 +898,7 @@ TEST_CASE("the button Save never replaces a sound of the song that is not the ve
     CHECK(rig.folders().startsWith("This song*"));
     rig.replaceOnceWarned();
     CHECK_FALSE(rig.isNaming());
+    CHECK(rig.ear.message == juce::String::fromUTF8("Saved “") + name + juce::String::fromUTF8("” in This song."));
     REQUIRE(rig.savedSounds().size() == 1);
     CHECK(tuneOf(rig.savedSounds().front()) == 3);
     rig.undo();
