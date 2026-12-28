@@ -917,10 +917,10 @@ private:
 
     bool isEmpty(const std::filesystem::path& folder)
     {
-        std::vector<FileInFolder> files;
-        const auto isListed = disk.list(folder, files) == DiskResult::done;
-        std::erase_if(files, [](const FileInFolder& file) { return file.name.starts_with('.'); });
-        return isListed && files.empty() && foldersInside(folder).empty();
+        std::vector<FileInFolder> inside;
+        const auto isListed = disk.list(folder, inside) == DiskResult::done;
+        std::erase_if(inside, [](const FileInFolder& file) { return file.name.starts_with('.'); });
+        return isListed && inside.empty() && foldersInside(folder).empty();
     }
 
     void read(const std::filesystem::path& place, Found& found)
