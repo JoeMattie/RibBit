@@ -22,6 +22,7 @@ iconsequence_app_test(controls SOURCES
     PlaceGroupTest.cpp
     PlacesTest.cpp
     RootAndScaleTest.cpp
+    SelectedNoteTest.cpp
     SelectionAfterChordTest.cpp
     ShelfHotkeysTest.cpp
     SilentNotesTest.cpp
@@ -29,6 +30,7 @@ iconsequence_app_test(controls SOURCES
     TogglesTest.cpp
     TrackLockTest.cpp
     TwoRowKeyboardTest.cpp
+    TwoSongsTest.cpp
     WorkspaceTest.cpp
     WritingWhilePlayingTest.cpp
     SLOW ChordTest.cpp ChosenSoundTest.cpp DeliberatePressTest.cpp MelodyTest.cpp MovedPlaceTest.cpp

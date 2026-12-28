@@ -37,6 +37,7 @@ using Ask = std::function<void(Question, std::vector<std::function<void()>>)>;
 namespace questions {
 
 juce::String quoted(const juce::String&);
+juce::String letterOf(WhichSong); // As on the buttons.
 
 // Save, Don't save, Cancel
 Question saveChanges(const juce::String& title);
@@ -92,6 +93,9 @@ Question exportStillRuns(const juce::String& fileName);
 
 // OK
 Question couldNotOpen(const juce::String& fileName, const Error&);
+// OK, Show A or Show B. `place` is where the song is open now. Without an answer from its drive, nobody can say whether
+// it is the same file, and isCertain is false.
+Question alreadyOpen(const juce::String& fileName, WhichSong place, bool isCertain);
 // OK. Only for a report that has something to say.
 Question openedWithReport(const juce::String& fileName, const ReadReport&);
 Question openedFromUnsafeDrive(const juce::String& fileName);
@@ -173,7 +177,12 @@ Question soundNotSaved(const juce::String& name, const Error&);
 Question soundNotSavedOver(const juce::String& name, const Error&); // The instrument still has the change.
 Question soundGotOtherName(const juce::String& name, const juce::String& newName);
 Question soundNotRenamed(const OwnPresetId&, const Error&);
+Question soundNotMoved(const OwnPresetId&, const std::string& folder, const Error&);
 Question folderNotMade(const juce::String& name, const Error&);
+Question folderNotRenamed(const juce::String& name, const Error&);
+Question folderNotDeleted(const juce::String& name, const Error&);
+// Of a folder that somebody has renamed or deleted, and the first reason.
+Question soundsStay(const juce::String& folder, const juce::StringArray& names, const Error&);
 Question soundNotDeleted(const OwnPresetId&, const Error&);
 Question oldSoundStays(const juce::String& oldName, const juce::String& newName);
 // Try again, Cancel, Close anyway

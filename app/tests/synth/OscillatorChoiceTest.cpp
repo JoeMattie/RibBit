@@ -370,7 +370,7 @@ TEST_CASE("while a note is armed, the controls of an oscillator go into it under
     CHECK(rig.instrument.isInNote(controlInfo(Control::cutoff)));
     CHECK(rig.instrument.valueIn(1, controlInfo(Control::cutoff)) == 500);
     CHECK(rig.instrument.oscillatorAlone().controls.at("cutoff") == ControlValue{500.0});
-    CHECK(rig.number(2).getTitle() == "Oscillator 2, Pulse");
+    CHECK(rig.number(2).getTitle() == "Oscillator 2, Pulse, changed by the note");
 
     rig.open(1);
     CHECK(rig.valueOf("cutoff") == controlInfo(Control::cutoff).defaultValue);

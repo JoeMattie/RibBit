@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../options/Toggles.h"
+#include "GlideLines.h"
 #include "GridLayout.h"
 #include "NoteTails.h"
 #include "RaisedKey.h"
@@ -12,6 +13,7 @@ namespace iconsequence::grid {
 struct GridPicture {
     SlotGrid slots;
     std::optional<Automation> back; // With it, the grid shows the back of the patterns, and the slots faintly.
+    GlideLines glideLines; // Between the automation notes on the back.
     std::optional<SlotPosition> armed; // The automation note on the back that takes what the person moves.
     SlotPosition cursor;
     SlotRect selection;

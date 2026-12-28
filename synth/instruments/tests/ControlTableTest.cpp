@@ -8,8 +8,10 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <numeric>
 #include <ostream>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -199,11 +201,72 @@ TEST_CASE("a pitch of the arpeggiator goes from -24 to 24, and Off comes before 
         CHECK(lowestNumber(pitch) == -24);
         CHECK(highestNumber(pitch) == 24);
         CHECK(isOff(pitch, pitch.defaultValue) == (control != Control::arpeggio1)); // So one key plays one pitch.
+        CHECK(pitch.hidden == (control == Control::arpeggio1));
     }
+    // The first of the five in the files is the note itself, and that has no box.
     CHECK(controlInfo(Control::arpeggio1).defaultValue == 0);
-    CHECK(canBeOff(controlInfo(Control::arpeggio1)));
+    CHECK(controlInfo(Control::arpeggio2).name == "Pitch 1");
+    CHECK(controlInfo(Control::arpeggio5).name == "Pitch 4");
     CHECK(canBeOff(controlInfo(Control::lengthMs)));
     CHECK_FALSE(canBeOff(controlInfo(Control::tune)));
+}
+
+TEST_CASE("the text of a speed of the arpeggiator is the length of each pitch, where a step is 1/16")
+{
+    for (const ControlChoice& speed : controlInfo(Control::arpeggioSpeed).choices) {
+        CAPTURE(speed.id);
+        CAPTURE(speed.name);
+        if (speed.id == "all_at_once") {
+            CHECK(speed.name == "All at once");
+            CHECK(speed.amount == 0);
+            continue;
+        }
+        std::string words(speed.id); // Such as 3_per_8_steps, or 4_per_step.
+        std::ranges::replace(words, '_', ' ');
+        std::istringstream inFile(words);
+        std::istringstream onScreen{std::string(speed.name)};
+        std::string per;
+        char slash = ' ';
+        int pitches = 0, steps = 0, upper = 0, lower = 0;
+        REQUIRE((inFile >> pitches >> per));
+        if (!(inFile >> steps))
+            steps = 1;
+        REQUIRE((onScreen >> upper >> slash >> lower));
+        CHECK(slash == '/');
+        CHECK(upper * 16 * pitches == lower * steps);
+        CHECK(std::gcd(upper, lower) == 1);
+        CHECK(speed.amount == static_cast<double>(pitches) / steps);
+    }
+}
+
+TEST_CASE("the speeds of the arpeggiator go from slow to fast, and those that came later are marked")
+{
+    std::string laterOnes;
+    double before = 0;
+    for (const ControlChoice& speed : controlInfo(Control::arpeggioSpeed).choices) {
+        CAPTURE(speed.id);
+        laterOnes += speed.cameLater ? std::string(speed.id) + ' ' : "";
+        CHECK((speed.amount > before || speed.id == "all_at_once"));
+        before = speed.amount;
+    }
+    CHECK(controlInfo(Control::arpeggioSpeed).choices.size() == 21);
+    CHECK(laterOnes == "1_per_16_steps 1_per_8_steps 1_per_6_steps 1_per_4_steps 1_per_3_steps 3_per_8_steps "
+                       "1_per_2_steps 2_per_3_steps 3_per_4_steps 5_per_4_steps 4_per_3_steps 3_per_2_steps "
+                       "5_per_2_steps 5_per_step ");
+}
+
+TEST_CASE("Speed starts with one pitch in a step, and a sound from a file that lacks it has four")
+{
+    const ControlInfo& speed = controlInfo(Control::arpeggioSpeed);
+    CHECK(toStore(speed, speed.defaultValue) == ControlValue("1_per_step"));
+    CHECK(toStore(speed, speed.whenMissing.value()) == ControlValue("4_per_step"));
+    for (const Preset& preset : builtInPresets()) {
+        CAPTURE(preset.sound.name);
+        const bool isArcade = preset.sound.name.starts_with("Arcade");
+        CHECK(preset.sound.controls.contains("arpeggio_speed") == isArcade);
+        if (isArcade)
+            CHECK(preset.sound.controls.at("arpeggio_speed") == ControlValue("4_per_step"));
+    }
 }
 
 TEST_CASE("the table says what the screen needs to know")

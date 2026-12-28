@@ -23,6 +23,7 @@
 #include "ShelfHotkeys.cpp"
 #include "SideCommands.cpp"
 #include "SilentNotes.cpp"
+#include "SongAside.cpp"
 #include "ToolButton.cpp"
 #include "WaitingKeys.cpp"
 #include "WheelNotches.cpp"

@@ -2,6 +2,7 @@
 #include "AveragedSoundClock.cpp"
 #include "ChordLine.cpp"
 #include "Glass.cpp"
+#include "GlideLines.cpp"
 #include "GridArea.cpp"
 #include "GridKeys.cpp"
 #include "GridLayout.cpp"

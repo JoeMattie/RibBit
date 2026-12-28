@@ -1,4 +1,7 @@
 #include "SynthRig.h"
+#include "files/SynthRules.h"
+#include "songfile/format/SongText.h"
+#include "synth/ToText.h"
 #include "synth/ValueText.h"
 
 using namespace iconsequence;
@@ -7,7 +10,16 @@ using test::SynthRig;
 
 namespace {
 const std::vector<Preset> plain{{"Test", {.name = "Test", .controls = {{"waveform", "saw"}}}}};
-constexpr std::array pitches{"arpeggio_1", "arpeggio_2", "arpeggio_3", "arpeggio_4", "arpeggio_5"};
+constexpr std::array pitches{"arpeggio_2", "arpeggio_3", "arpeggio_4", "arpeggio_5"}; // Pitch 1 to 4.
+
+// Its new sounds had 4 per step, so that is what its files meant without a speed.
+SoundRules rulesOfTest54()
+{
+    auto rules = soundRulesOf(controlTable());
+    auto& speed = *std::ranges::find(rules.settings, std::string{"arpeggio_speed"}, &SettingRule::id);
+    speed.startingValue = speed.whenMissing;
+    return rules;
+}
 
 struct ArpeggioRig : SynthRig {
     ArpeggioRig() : SynthRig{controlTable(), plain} { openPage(); }
@@ -31,6 +43,23 @@ struct ArpeggioRig : SynthRig {
         auto& box = *tile(id);
         const auto picture = box.createComponentSnapshot(box.getLocalBounds());
         return picture.getPixelAt(juce::roundToInt(along * static_cast<float>(box.getWidth())), box.getHeight() - 8);
+    }
+    // The colour of each notch in the bar of a box, from the left.
+    std::vector<juce::Colour> notchesOf(std::string_view id)
+    {
+        auto& box = *tile(id);
+        const auto picture = box.createComponentSnapshot(box.getLocalBounds());
+        const auto colourAt = [&](int x) { return picture.getPixelAt(x, box.getHeight() - 8); };
+        const auto besideThem = colourAt(2);
+        std::vector<juce::Colour> notches;
+        int left = 0;
+        for (int x = 2; x < box.getWidth() - 1; ++x) {
+            if (colourAt(x) == besideThem && colourAt(x + 1) != besideThem)
+                left = x + 1;
+            if (colourAt(x) != besideThem && colourAt(x + 1) == besideThem)
+                notches.push_back(colourAt((left + x) / 2));
+        }
+        return notches;
     }
 };
 } // namespace
@@ -85,6 +114,57 @@ TEST_CASE("Speed can be turned while Arp is off, because a note can bring its ow
     CHECK_FALSE(rig.arp().getToggleState());
 }
 
+TEST_CASE("Speed is one pitch in a step until somebody turns it, and a double click brings back that of the sound")
+{
+    const auto speedAfterDoubleClick = [](const std::vector<Preset>& sounds) {
+        SynthRig rig{controlTable(), sounds};
+        rig.openPage();
+        rig.instrument.load(sounds.front().sound);
+        rig.instrument.set(controlInfo(Control::arpeggioSpeed), controlInfo(Control::arpeggioSpeed).highest);
+        rig.settle();
+        Pointer{*rig.tile("arpeggio_speed")}.doubleTap();
+        rig.settle();
+        CHECK(rig.shownSoundName() == toText(sounds.front().sound.name));
+        return toStore(controlInfo(Control::arpeggioSpeed), rig.valueOf("arpeggio_speed"));
+    };
+    ArpeggioRig rig;
+    CHECK(toStore(controlInfo(Control::arpeggioSpeed), rig.valueOf("arpeggio_speed")) == ControlValue("1_per_step"));
+    for (const auto& preset : builtInPresets()) {
+        CAPTURE(preset.sound.name);
+        const bool isArcade = preset.sound.name.starts_with("Arcade");
+        CHECK(speedAfterDoubleClick({preset}) == ControlValue(isArcade ? "4_per_step" : "1_per_step"));
+    }
+}
+
+TEST_CASE("the built-in sounds in a song of test 54 do not count as changed, but for one that is heard at 4 per step")
+{
+    auto song = makeNewSong();
+    song.instruments.clear();
+    for (const auto& preset : builtInPresets())
+        song.instruments.push_back(preset.sound);
+    int heard = 0;
+    SUBCASE("without an arp note") {}
+    SUBCASE("with an arp note")
+    {
+        heard = 5;
+        song.patterns.front().at({0, 0}) = Note{.instrument = InstrumentNumber{heard}, .arp = ArpPitches{}};
+    }
+    const auto text = songToText(song, rulesOfTest54());
+    REQUIRE(text.ok());
+    const auto opened = songFromText(text.value(), soundRulesOf(controlTable()));
+    REQUIRE(opened.ok());
+
+    SynthRig rig{controlTable(), builtInPresets()};
+    REQUIRE(rig.app.workspace.openSong(opened.value().song).ok());
+    rig.openPage();
+    for (int number = 1; number <= static_cast<int>(song.instruments.size()); ++number) {
+        rig.app.workspace.setInstrument(InstrumentNumber{number});
+        rig.settle();
+        const auto name = toText(song.instruments[static_cast<size_t>(number - 1)].name);
+        CHECK(rig.shownSoundName() == name + (number == heard ? " (changed)" : ""));
+    }
+}
+
 TEST_CASE("the arpeggiator belongs to the whole sound, whichever oscillator is open")
 {
     ArpeggioRig rig;
@@ -94,8 +174,8 @@ TEST_CASE("the arpeggiator belongs to the whole sound, whichever oscillator is o
     const auto other = rig.sound().otherOscillators[0];
     rig.tapArp();
     CHECK(rig.arp().getToggleState());
-    rig.drag("arpeggio_1", 500);
-    CHECK(rig.sound().controls.at("arpeggio_1") == ControlValue("off"));
+    rig.drag("arpeggio_2", -500);
+    CHECK(rig.sound().controls.at("arpeggio_2") == ControlValue(24.0));
     CHECK(rig.sound().otherOscillators[0] == other);
 }
 
@@ -116,7 +196,7 @@ TEST_CASE("while an automation note is armed, Arp goes into the note, and the so
     CHECK(rig.arp().getToggleState());
     CHECK(rig.tile("arpeggio_3")->isEnabled());
 
-    rig.app.workspace.setArmed(false);
+    rig.app.workspace.tapSlot({0, 0});
     rig.settle();
     CHECK_FALSE(rig.arp().getToggleState());
 }
@@ -133,9 +213,9 @@ TEST_CASE("a pitch and Speed that somebody turns while a note is armed go into t
     const auto sound = rig.sound();
     const auto steps = test::undoStepsIn(rig.app.editor);
 
-    rig.drag("arpeggio_1", 500);
+    rig.drag("arpeggio_2", -500);
     rig.drag("arpeggio_speed", -500);
-    const ControlChanges both{{"instrument.1.arpeggio_1", std::string{"off"}},
+    const ControlChanges both{{"instrument.1.arpeggio_2", 24.0},
                               {"instrument.1.arpeggio_speed", std::string{"all_at_once"}}};
     CHECK(rig.app.workspace.shownAutomation().at(place).changes == both);
     CHECK(test::undoStepsIn(rig.app.editor) == steps + 2);
@@ -175,7 +255,7 @@ TEST_CASE("every value of the arpeggiator is whole in its box, with the letters 
     constexpr int besideText = 4;
     ArpeggioRig rig;
     for (const auto& info : controlTable()) {
-        if (!isOfArpeggiator(info.control) || info.control == Control::arpeggio)
+        if (!isOfArpeggiator(info.control) || info.hidden)
             continue;
         const auto room = static_cast<float>(rig.tile(info.id)->getWidth() - 2 * besideText);
         for (auto value = info.lowest; value <= info.highest; ++value) {
@@ -186,14 +266,36 @@ TEST_CASE("every value of the arpeggiator is whole in its box, with the letters 
     }
 }
 
+TEST_CASE("Speed is as wide as two pitches, with one notch for each speed, and only that of the chosen one is green")
+{
+    ArpeggioRig rig;
+    const auto& speed = controlInfo(Control::arpeggioSpeed);
+    const auto& box = *rig.tile("arpeggio_speed");
+    CHECK(box.getX() == rig.tile("arpeggio_4")->getX());
+    CHECK(box.getRight() == rig.tile("arpeggio_5")->getRight());
+    for (size_t chosen = 0; chosen < speed.choices.size(); ++chosen) {
+        CAPTURE(chosen);
+        rig.instrument.set(speed, static_cast<double>(chosen));
+        rig.settle();
+        const auto notches = rig.notchesOf("arpeggio_speed");
+        REQUIRE(notches.size() == speed.choices.size());
+        for (size_t notch = 0; notch < notches.size(); ++notch) {
+            CAPTURE(notch);
+            CHECK(notches[notch] == (notch == chosen ? look::colour::active : look::colour::page));
+        }
+    }
+}
+
 TEST_CASE("the far left of a pitch is Off, and one step up from there are two octaves down")
 {
     ArpeggioRig rig;
     rig.tapArp();
-    rig.drag("arpeggio_1", 500);
-    CHECK(rig.sound().controls.at("arpeggio_1") == ControlValue("off"));
-    CHECK(rig.tile("arpeggio_1")->keyPressed(juce::KeyPress{juce::KeyPress::upKey}));
-    CHECK(rig.sound().controls.at("arpeggio_1") == ControlValue(-24.0));
+    rig.instrument.set(controlInfo(Control::arpeggio2), 0);
+    rig.settle();
+    rig.drag("arpeggio_2", 500);
+    CHECK(rig.sound().controls.at("arpeggio_2") == ControlValue("off"));
+    CHECK(rig.tile("arpeggio_2")->keyPressed(juce::KeyPress{juce::KeyPress::upKey}));
+    CHECK(rig.sound().controls.at("arpeggio_2") == ControlValue(-24.0));
 }
 
 TEST_CASE("a screen reader steps a pitch down to Off and up again")
@@ -217,11 +319,11 @@ TEST_CASE("a pitch that is Off has no bar, and the lowest one has")
 {
     ArpeggioRig rig;
     rig.tapArp();
-    rig.instrument.set(controlInfo(Control::arpeggio1), -24);
+    rig.instrument.set(controlInfo(Control::arpeggio2), -24);
     rig.settle();
-    const auto filled = rig.barAt("arpeggio_1", 0.3f);
-    rig.instrument.set(controlInfo(Control::arpeggio1), controlInfo(Control::arpeggio1).lowest);
+    const auto filled = rig.barAt("arpeggio_2", 0.3f);
+    rig.instrument.set(controlInfo(Control::arpeggio2), controlInfo(Control::arpeggio2).lowest);
     rig.settle();
-    CHECK(rig.barAt("arpeggio_1", 0.3f) != filled);
-    CHECK(rig.barAt("arpeggio_1", 0.3f) == rig.barAt("arpeggio_1", 0.8f));
+    CHECK(rig.barAt("arpeggio_2", 0.3f) != filled);
+    CHECK(rig.barAt("arpeggio_2", 0.3f) == rig.barAt("arpeggio_2", 0.8f));
 }

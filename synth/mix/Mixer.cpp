@@ -16,22 +16,21 @@ constexpr float headroom = 0.3125f;
 
 /// Half a number. A person moves a fader by a whole one at least, so only a slide of automation makes smaller moves.
 constexpr float smallMove = placeOfFader(0.5f);
-constexpr int framesOfSmallMove = 64;
 
 float placeOf(Volume volume)
 {
     return placeOfFader(static_cast<float>(volume.value()));
 }
 
-float loudestIn(std::span<const float> samples)
+} // namespace
+
+float loudestSample(std::span<const float> samples)
 {
     float loudest = 0;
     for (const float sample : samples)
         loudest = std::max(loudest, std::abs(sample));
     return loudest;
 }
-
-} // namespace
 
 FaderPlaces fadersOf(const std::array<TrackSettings, trackCount>& settings, Volume master)
 {
@@ -41,9 +40,21 @@ FaderPlaces fadersOf(const std::array<TrackSettings, trackCount>& settings, Volu
     return places;
 }
 
-Mixer::Mixer(double sampleRate, int mostFrames)
-    : gainFrames(static_cast<int>(gainSeconds * sampleRate)), effects(sampleRate, mostFrames), limiter(sampleRate)
+/// Full level is one oscillator that nothing turns down but the fader. For the master, it is where the limiter begins.
+MeterPlaces metersOf(const Levels& levels)
 {
+    const auto placeOfLevel = [](float level, float full) { return std::min(level / full, 1.0f); };
+    MeterPlaces places{.master = placeOfLevel(levels.song, Limiter::ceiling)};
+    std::ranges::transform(levels.tracks, places.tracks.begin(),
+                           [&](float level) { return placeOfLevel(level, headroom); });
+    return places;
+}
+
+Mixer::Mixer(double sampleRate, int mostFrames, Limiting limiting)
+    : gainFrames(static_cast<int>(gainSeconds * sampleRate)), effects(sampleRate, mostFrames)
+{
+    if (limiting == Limiting::byMixer)
+        limiter.emplace(sampleRate);
 }
 
 void Mixer::leaveSong()
@@ -76,7 +87,7 @@ Levels Mixer::mix(const MixSettings& settings,
         if (jumps)
             gain.jumpTo(target);
         else if (std::abs(target - gain.target()) < open * smallMove)
-            gain.followTo(target, framesOfSmallMove);
+            gain.followTo(target, framesPerSlide);
         else
             gain.moveTo(target, gainFrames);
     };
@@ -91,7 +102,7 @@ Levels Mixer::mix(const MixSettings& settings,
             tracks[track].right[frame] *= now;
         }
     }
-    effects.filter(tracks, earlier, settings.effects, settings.tracks);
+    effects.filter(tracks, earlier, settings.rack);
 
     out.clear();
     Levels levels;
@@ -106,7 +117,7 @@ Levels Mixer::mix(const MixSettings& settings,
                 std::abs(right + earlier[track].right[frame])});
         }
     }
-    effects.addTo(out, tracks, settings.effects, settings.tracks, settings.stepFrames);
+    effects.addTo(out, tracks, settings.rack, settings.stepFrames);
     follow(masterGain, faders.master, isFirstMix && masterJumps);
     for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
         const float now = masterGain.next();
@@ -118,6 +129,7 @@ Levels Mixer::mix(const MixSettings& settings,
         }
     }
     effects.addEndsTo(out);
+    levels.song = std::max(loudestSample(out.left), loudestSample(out.right));
     follow(clickGain, placeOf(click.volume), isFirstMix);
     for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
         const float now = clickGain.next(); // Also without a click, so that the next one has the right volume.
@@ -128,9 +140,11 @@ Levels Mixer::mix(const MixSettings& settings,
     }
     isFirstMix = false;
 
-    limiter.process(out);
-    levels.left = loudestIn(out.left);
-    levels.right = loudestIn(out.right);
+    if (!limiter)
+        return levels;
+    limiter->process(out);
+    levels.left = loudestSample(out.left);
+    levels.right = loudestSample(out.right);
     return levels;
 }
 

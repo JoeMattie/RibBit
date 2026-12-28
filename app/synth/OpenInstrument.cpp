@@ -98,7 +98,7 @@ juce::String newerSoundMessage()
 
 std::optional<size_t> arpPitchOf(const ControlInfo& info)
 {
-    if (info.control < Control::arpeggio1 || info.control > Control::arpeggio5)
+    if (info.control < Control::arpeggio2 || info.control > Control::arpeggio5)
         return std::nullopt;
     return static_cast<size_t>(info.control) - static_cast<size_t>(Control::arpeggio1);
 }
@@ -149,12 +149,12 @@ const Instrument* OpenInstrument::shownSound() const
 }
 
 /// Among those that automation notes know.
-ControlName OpenInstrument::nameOf(const ControlInfo& info) const
+ControlName OpenInstrument::nameOf(const ControlInfo& info, int index) const
 {
     return {.owner = ControlName::Owner::instrument,
             .number = number().value(),
             .setting = std::string{info.id},
-            .oscillator = info.ofWholeSound ? 1 : oscillator() + 1};
+            .oscillator = info.ofWholeSound ? 1 : index + 1};
 }
 
 std::optional<OpenInstrument::SoundAt> OpenInstrument::soundHere() const
@@ -244,14 +244,14 @@ std::optional<OpenInstrument::ControlAt> OpenInstrument::controlHere(const Contr
     const auto here = oscillatorHere();
     if (!here)
         return std::nullopt;
-    const auto isArpPitch = arpPitchOf(info).has_value();
-    return ControlAt{*here, isArpPitch, isArpPitch ? arpNoteHere() : std::nullopt};
+    return ControlAt{*here, &info, arpPitchOf(info) ? arpNoteHere() : std::nullopt, workspace.noteFor(nameOf(info))};
 }
 
 bool OpenInstrument::isStillOn(const std::optional<ControlAt>& control) const
 {
-    return control && oscillatorHere() == control->oscillator
-        && (!control->isArpPitch || arpNoteHere() == control->arpNote);
+    if (!control)
+        return false;
+    return control->info ? controlHere(*control->info) == control : oscillatorHere() == control->oscillator;
 }
 
 bool OpenInstrument::isOscillatorOn(int index) const
@@ -424,7 +424,7 @@ std::optional<OpenInstrument::Seen> OpenInstrument::seenNow() const
     const auto here = soundHere();
     if (!here)
         return std::nullopt;
-    Seen now{*here, {}};
+    Seen now{*here, workspace.noteOnControls(), {}};
     for (size_t index = 0; index < mostOscillators; ++index)
         now.oscillators.at(index) = settingsOf(*shownSound(), index);
     for (const auto& info : allControls)
@@ -437,6 +437,8 @@ std::optional<OpenInstrument::Seen> OpenInstrument::seenNow() const
 void OpenInstrument::openWhatChanged()
 {
     const auto before = std::exchange(lastSeen, seenNow());
+    if (lastSeen && (before ? before->note : std::nullopt) != lastSeen->note)
+        return openWhatIsInNote();
     if (!before || !lastSeen || before->sound != lastSeen->sound)
         return;
     const auto hasChanged = [&](int index) {
@@ -446,6 +448,15 @@ void OpenInstrument::openWhatChanged()
         return;
     for (int index = 0; index < static_cast<int>(mostOscillators); ++index)
         if (hasChanged(index))
+            return openOscillator(index);
+}
+
+void OpenInstrument::openWhatIsInNote()
+{
+    if (std::ranges::any_of(allControls, [&](const ControlInfo& info) { return isInNote(info); }))
+        return;
+    for (int index = 0; index < static_cast<int>(mostOscillators); ++index)
+        if (isOscillatorInNote(index))
             return openOscillator(index);
 }
 
@@ -516,6 +527,26 @@ bool OpenInstrument::isInNote(const ControlInfo& info) const
     return workspace.valueInNote(nameOf(info)).has_value();
 }
 
+bool OpenInstrument::takeOutOfNote(const ControlInfo& info)
+{
+    if (!workspace.takeOutOfNote(nameOf(info)))
+        return false;
+    lastSeen = seenNow();
+    return true;
+}
+
+bool OpenInstrument::isOscillatorInNote(int index) const
+{
+    return std::ranges::any_of(allControls, [&](const ControlInfo& info) {
+        return !info.ofWholeSound && workspace.valueInNote(nameOf(info, index)).has_value();
+    });
+}
+
+bool OpenInstrument::refusesDrawing()
+{
+    return workspace.refusesInNote(nameOf(controlInfo(Control::waveform)));
+}
+
 OpenInstrument::Setting OpenInstrument::setting(const ControlInfo& info) const
 {
     if (isEmptySlot())
@@ -523,7 +554,7 @@ OpenInstrument::Setting OpenInstrument::setting(const ControlInfo& info) const
     if (const auto pitch = pitchOfNote(info))
         return {pitch->semitones ? ControlValue{static_cast<double>(*pitch->semitones)} : toStore(info, info.lowest)};
     auto stored = settingIn(settingsWith(info, *sound(), oscillator()), info);
-    if (isNoteArmed())
+    if (goesIntoNote(info))
         stored.value = workspace.valueInNote(nameOf(info));
     return stored;
 }
@@ -540,9 +571,9 @@ void OpenInstrument::put(const ControlInfo& info, const Setting& wanted, const T
         workspace.setArpPitch(*arpPitchOf(info), semitones, slider);
         return;
     }
-    if (isNoteArmed()) {
+    if (goesIntoNote(info)) {
         if (wanted.drawnWave != setting(info).drawnWave)
-            workspace.refusesWhileArmed();
+            refusesDrawing();
         else if (wanted.value)
             workspace.moveControl(nameOf(info), *wanted.value, slider);
         else
@@ -683,7 +714,7 @@ OpenInstrument::Setting OpenInstrument::settingAt(const ControlInfo& info, doubl
         return {std::string{drawnWaveform}, DrawnWave{chosen.name, *chosen.points}};
     }
     const auto* drawn = before.drawnWave ? std::get_if<DrawnWave>(&*before.drawnWave) : nullptr;
-    const auto isLeft = isNoteArmed() || drawn == nullptr || !isInListOrDeleted(*drawn);
+    const auto isLeft = goesIntoNote(info) || drawn == nullptr || !isInListOrDeleted(*drawn);
     return {toStore(info, place), isLeft ? before.drawnWave : std::nullopt};
 }
 
@@ -1224,6 +1255,50 @@ Status OpenInstrument::deletePreset()
     const auto removed = allPresets.own().remove(from->ownId());
     if (removed) // The song stays as it is, so nothing else tells the page and the strip that the name has changed.
         allPresets.own().changes.sendChangeMessage();
+    return removed;
+}
+
+Status OpenInstrument::movePreset(OwnPresetNumber number, const OwnPresetId& to)
+{
+    const auto moved = allPresets.numbered(number);
+    if (!moved)
+        return Error{ErrorKind::refused, "That sound is not there any more."};
+    if (const auto problem = allPresets.problemWith(to))
+        return Error{ErrorKind::refused, problem->toStdString()};
+    if (const auto other = allPresets.ownNumber(to); other != 0 && other != number)
+        return Error{ErrorKind::refused, "This folder already has a sound with this name."};
+    if (ownWaveIn({*moved->sound, to.folder}) != nullptr)
+        return Error{ErrorKind::refused, "This folder is for your waves. Choose another folder."};
+    if (const auto isFree = allPresets.own().mayTake(to, number); !isFree)
+        return isFree;
+    const auto from = preset();
+    const auto getsName = from && from->id == SoundId{number} && moved->sound->name != to.name;
+    rememberAllPresets();
+    if (const auto isMoved = allPresets.own().move(number, to); !isMoved)
+        return isMoved;
+    if (getsName)
+        giveName(to.name, number);
+    allPresets.own().changes.sendChangeMessage(); // The song can stay as it is, as for deletePreset().
+    return Done{};
+}
+
+Status OpenInstrument::renameFolder(const std::string& folder, const juce::String& newName)
+{
+    if (const auto problem = allPresets.problemWithFolderName(newName, folder))
+        return Error{ErrorKind::refused, problem->toStdString()};
+    const auto name = newName.trim().toStdString();
+    rememberAllPresets();
+    if (const auto renamed = allPresets.own().renameFolder(folder, name); !renamed)
+        return renamed;
+    allPresets.own().changes.sendChangeMessage();
+    return Done{};
+}
+
+Status OpenInstrument::deleteFolder(const std::string& folder)
+{
+    rememberAllPresets();
+    const auto removed = allPresets.own().removeFolder(folder);
+    allPresets.own().changes.sendChangeMessage(); // Some of its sounds can have gone when it is refused.
     return removed;
 }
 

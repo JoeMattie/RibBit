@@ -5,6 +5,7 @@
 #include "songfile/storage/NumberedName.h"
 #include "songfile/storage/Places.h"
 #include "songfile/storage/RunFolder.h"
+#include "songfile/storage/WhichSong.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -27,6 +28,7 @@ struct CopyFacts {
     std::filesystem::path protectedFile; ///< The file that must not be replaced, when it is known.
     bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
     bool trackLockWasSwitched = false; ///< Instrument Track Lock Mode, since the song's own file was written.
+    WhichSong openAs = WhichSong::a;   ///< Also for copies from before there were two.
     /// Only in the record of a rename: until then, the file had this name. As long as something has it, that is it. The
     /// record names the original, the protected file or both, whichever this file is for the song.
     std::filesystem::path renamedFrom = {};

@@ -30,7 +30,7 @@ public:
     static const std::filesystem::path privateFolder;
 
     explicit TestApp(FakeDisk& usedDisk, const std::filesystem::path& home = {}, const UserFolders& user = {},
-                     const SoundRules& rules = synthRules());
+                     const SoundRules& rules = synthRules(), WhichSong openAs = WhichSong::a);
 
     /// Does the next thing in this line. False when there is none.
     bool step(Lane lane);

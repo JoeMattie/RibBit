@@ -4,6 +4,8 @@
 #include "synth/engine/Inbox.h"
 #include "synth/engine/SongPlayer.h"
 #include "synth/engine/StepTimes.h"
+#include "synth/mix/Limiter.h"
+#include "synth/mix/StereoBlock.h"
 
 #include <array>
 #include <atomic>
@@ -11,7 +13,9 @@
 #include <cstdint>
 #include <deque>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <vector>
 
 namespace iconsequence {
 
@@ -25,6 +29,9 @@ struct Playhead {
     std::uint32_t column = 0;
     /// True while a jump waits for this step to end, so what plays next is not what comes next in the song.
     bool isJumpWaiting = false;
+    /// True while a Play waits for the step of the other song to end. The song does not play before that. See
+    /// LiveEngine::play().
+    bool isTakingOver = false;
     /// Every command up to this number shows in it, and a newer one may too. See LiveEngine::commandsSent().
     std::uint64_t command = 0;
 
@@ -56,11 +63,13 @@ enum class StepReader { line, recording };
 ///
 /// Places count in the song that was sent last, as the person sees it. When a later edit moves them, the
 /// engine finds them again. It never takes another one instead: what is gone by then is refused.
+///
+/// Two songs can be open. Then everything here is about the one in view, unless it says something else, and the other
+/// one goes on in the background: what plays or sounds in it is heard beside the one in view. See changeSongs(). Only
+/// one of them plays at a time. See play().
 class LiveEngine {
 public:
     using Clock = std::chrono::steady_clock;
-
-    LiveEngine();
 
     /// Allocates all memory for playing. When it is called again, as for a new sample rate, a song that
     /// plays goes on from the beginning of the current step, and keys that are held down fall silent.
@@ -73,6 +82,10 @@ public:
     /// several blocks, add the length of the ones before.
     void process(float* left, float* right, int frameCount, Clock::time_point now = Clock::now()) noexcept;
 
+    /// Puts the other song in view. The first call makes room for a second song, which takes a moment and much memory.
+    /// Until setSong() gives it one, it is silent, and its commands wait. Nothing that sounds changes.
+    void changeSongs();
+
     /// Sends the song after every edit. Call it from Editor::onChange with Editor::snapshot().
     /// To open another song, call stop() first. The new one is then not heard before the stop.
     void setSong(std::shared_ptr<const Song> song);
@@ -80,6 +93,12 @@ public:
     /// Starts at this step at once and cuts off notes that still ring from before. A key that is held
     /// down goes on until the song has a note or a stop on its track. See choosePlayStart().
     /// If the place is deleted before the next block, nothing starts, and takeRefusedJump() tells it.
+    ///
+    /// While the other song plays, this one takes over from it on the beat. The step that is heard there ends, and this
+    /// one comes in with the step that would have come next, in the column of `from` and at its own tempo. After the
+    /// last step, or when the column has no such step, it comes in with step 1. The other song ends as with stop().
+    /// If nothing can play here, it goes on. Until then, stop() takes the Play back, and so does any play() or stop()
+    /// for the song that is heard. If that one ends by itself first, this one starts at `from`.
     bool play(const PlayPosition& from);
 
     /// While playing, lets the step that plays now end and goes on from this one, in time. If by then the
@@ -102,17 +121,17 @@ public:
     /// place that plays repeats. After an edit, send the song first and then the group again.
     bool setOptions(const PlayOptions& options);
 
-    /// Whether a click is heard on every fourth step while the song plays. Off at first. It belongs to what is heard
-    /// here and not to the song, so no export has it.
+    /// Whether a click is heard on every fourth step while a song plays. Off at first. It belongs to what is heard
+    /// here and not to the song in view, so the other one has it too, and no export.
     bool setMetronome(bool isOn);
 
     /// Whether everything that follows the tempo goes at exactly half of it. Off at first. It can change while the song
-    /// plays. The song keeps its tempo, so no export has it.
+    /// plays. The song keeps its tempo, so no export has it. It counts for both songs.
     bool setHalfSpeed(bool isOn);
 
     /// Only this oscillator of its sound is heard from now on, whoever plays the note, or all of them again. Nothing at
     /// first. It belongs to what is heard here and not to the song, so no export has it. Unlike a command it always
-    /// arrives, because nobody could see why something is silent.
+    /// arrives, because nobody could see why something is silent. It counts for both songs, which share no sound.
     void setSolo(const std::optional<OscillatorSolo>& solo);
 
     /// A person has set this control to the value that the song has already. When an automation note has changed it, it
@@ -152,14 +171,19 @@ public:
     bool previewUp(int track);
 
     /// The state, column and step always belong together. See settled().
-    Playhead playhead() const;
+    Playhead playhead() const { return inView->playhead(); }
+    /// The one of the song that is not in view. Stopped while there is only one. Its command counts those of that song.
+    Playhead playheadInBackground() const;
 
     /// How many commands were accepted so far, which is also the number of the last one. A playhead with a
     /// lower number may be from before that command, whatever it looks like.
-    std::uint64_t commandsSent() const { return inbox.commandsSent(); }
+    std::uint64_t commandsSent() const { return inView->inbox.commandsSent(); }
 
     /// Whether the next so many commands will all be accepted. For commands that must not be sent by halves.
-    bool hasRoomFor(int commandCount) const { return inbox.room() >= static_cast<std::size_t>(commandCount); }
+    bool hasRoomFor(int commandCount) const
+    {
+        return inView->inbox.room() >= static_cast<std::size_t>(commandCount);
+    }
 
     /// True once the sound thread has carried out every command that was accepted, so that playhead()
     /// shows their effect. A jump counts as carried out when it is noted, before the step ends.
@@ -170,10 +194,13 @@ public:
     /// out. Empty when there is no new one. Call it from one place only for each reader, after soundClock(). A reader
     /// that does not look for a long time gets only the latest ones.
     std::optional<StepCrossing> nextStepCrossing(StepReader reader = StepReader::line);
+    /// The same for the song that is not in view. Only for StepReader::line, because no recording goes on there.
+    std::optional<StepCrossing> nextStepCrossingInBackground();
     SoundClock soundClock() const;
 
-    /// The loudest sound since the last call. For meters: call it from one place only.
-    /// This is the song, from before Volume on the main page, so a meter of it stays up while a person listens quietly.
+    /// The loudest sound since the last call: of the song in view and its tracks, and on the left and the right of all
+    /// that is heard. For meters: call it from one place only.
+    /// This is from before Volume on the main page, so a meter stays up while a person listens quietly.
     Levels takeLevels();
 
     /// How many samples late everything comes out, because the limiter looks ahead. Add it to the delay
@@ -181,29 +208,99 @@ public:
     int delayFrames() const { return framesOfDelay.load(std::memory_order_relaxed); }
 
 private:
+    /// One of the songs that are open, with everything that plays it. Nothing of it reaches the other one.
+    struct OpenSong {
+        OpenSong();
+
+        /// Before the first process(), or while it is not running.
+        void prepare(double sampleRate);
+
+        // Sound thread.
+        /// Takes in what was sent. False while there is nothing to play it with or no song.
+        bool look() noexcept;
+        void takeCommands(const std::optional<OscillatorSolo>& solo, OpenSong* other) noexcept;
+        /// Begins to play now, with the next step of the other song if that one plays.
+        void takeOver(OpenSong* playing) noexcept;
+        /// Whether render() would give silence now, and change nothing. Call pass() then.
+        bool isAsleep() const { return framesAtRest >= framesUntilSleep; }
+        /// Replaces what is in `out`.
+        void render(StereoBlock out) noexcept;
+        void pass(int frameCount) noexcept { stepTimes.pass(frameCount); }
+        void publish() noexcept;
+
+        // Screen's thread.
+        Playhead playhead() const;
+        std::optional<StepCrossing> nextStepCrossing(StepReader reader);
+
+        // Screen's thread only.
+        std::shared_ptr<const Song> onScreen;
+        PlayOptions sentOptions; ///< Its group counts in onScreen.
+        std::array<std::deque<StepCrossing>, 2> crossings; ///< For each StepReader.
+
+        // prepare() and the sound thread only.
+        std::unique_ptr<SongPlayer> player;
+        const PlayableSong* playable = nullptr; ///< Since the last look().
+        std::optional<Identity> heardSong;
+        bool plays = false;                       ///< With the commands that it has taken so far.
+        std::uint64_t newestPress = 0;            ///< Of those that made it play or ended that.
+        std::optional<PlayFromStep> waitingPlay;  ///< For the step of the other song to end.
+        int framesUntilSleep = 0;
+        int framesAtRest = 0;    ///< Since something was sent, played or heard. It stops at framesUntilSleep.
+        bool isCounting = false; ///< Whether its StepTimes have begun.
+
+        StepTimes stepTimes;
+        Inbox inbox;
+
+        std::atomic<std::uint64_t> packedPlayhead;
+        std::atomic<std::uint64_t> commandsCarriedOut{0};
+        std::atomic<bool> jumpWasRefused{false};
+        std::array<std::atomic<float>, trackCount> trackLevels{};
+        std::atomic<float> songLevel{0};
+
+    private:
+        void take(const PlayFromStep& play, OpenSong* other) noexcept;
+        void take(const StopPlaying& stop, OpenSong* other) noexcept;
+        void press(std::uint64_t number, OpenSong* other) noexcept;
+    };
+
+    using Songs = std::array<OpenSong*, 2>; ///< Null for one that has nothing to play.
+
+    /// Null while there is only one song.
+    OpenSong* inBackground() { return inView == &first ? second.get() : &first; }
+    const OpenSong* inBackground() const { return inView == &first ? second.get() : &first; }
+    bool sendToAll(const PlayerCommand& command);
     bool sound(int place, SlotPosition position, Touch by, std::optional<int> steps = std::nullopt);
     void followGroup(const Song& next);
-    void publishPlayhead() noexcept;
-    void publishSoundClock(Clock::time_point now, double secondsBefore) noexcept;
-    void publishLevels(const Levels& levels) noexcept;
+    static void beginToCount(const Songs& songs) noexcept;
+    void render(const Songs& songs, StereoBlock out) noexcept;
+    static int framesUntilTakeover(const Songs& songs, int most) noexcept;
+    void renderPart(Songs songs, StereoBlock out) noexcept;
+    void renderBoth(OpenSong& one, OpenSong& other, StereoBlock out) noexcept;
+    void publishSoundClock(Clock::time_point now, double secondsBefore, double secondsAfter) noexcept;
 
-    // Screen's thread only.
-    std::shared_ptr<const Song> songOnScreen;
-    PlayOptions sentOptions; ///< Its group counts in songOnScreen.
-    std::array<std::deque<StepCrossing>, 2> crossings; ///< For each StepReader.
+    OpenSong first;
+    std::unique_ptr<OpenSong> second;            ///< Empty until the first changeSongs().
+    std::atomic<OpenSong*> heardSecond{nullptr}; ///< The same for the sound thread.
+    OpenSong* inView = &first;                   ///< Screen's thread only.
 
-    std::unique_ptr<SongPlayer> player; // prepare() and process() only.
-    StepTimes stepTimes;
-    Inbox inbox;
+    std::uint64_t presses = 0; ///< Of Play and Stop, in both songs. Screen's thread only.
 
-    std::atomic<std::uint64_t> packedPlayhead;
+    // Screen's thread only, for a second song that is made later.
+    bool hasMetronome = false;
+    bool hasHalfSpeed = false;
+
+    /// So that a second song and another sample rate never come at once. The sound thread stays away from it.
+    std::mutex preparing;
+    std::optional<double> preparedRate;
+
+    // prepare() and process() only.
+    std::optional<Limiter> limiter; ///< For the sum of both, which could be too loud even when neither is.
+    std::vector<float> besideLeft, besideRight; ///< One slice of the second song. Made with it.
+
     std::atomic<std::uint64_t> packedSolo{0};
-    std::atomic<std::uint64_t> commandsCarriedOut{0};
     std::atomic<int> framesOfDelay{0};
     std::atomic<Clock::rep> soundBegan{0};
     std::atomic<double> secondsMade{0};
-    std::atomic<bool> jumpWasRefused{false};
-    std::array<std::atomic<float>, trackCount> trackLevels{};
     std::atomic<float> leftLevel{0};
     std::atomic<float> rightLevel{0};
 };

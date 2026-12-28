@@ -6,6 +6,7 @@
 #include "songfile/format/SoundRules.h"
 #include "songfile/storage/FolderNames.h"
 #include "songfile/storage/SafeSave.h"
+#include "songfile/storage/WhichSong.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -56,6 +57,7 @@ struct LeftCopy {
     std::filesystem::path protectedFile; ///< The file that must not be replaced, when it is known.
     bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
     bool trackLockWasSwitched = false; ///< Instrument Track Lock Mode, since the song's own file was written.
+    WhichSong openAs = WhichSong::a;
     bool otherWorkStays = false; ///< Something else in its folder cannot be read just now, and must not be touched.
     std::uint64_t number = 0;
     std::shared_ptr<SongFolder> folder;
@@ -208,6 +210,6 @@ public:
 std::unique_ptr<SongKeeper> makeSongKeeper(const std::filesystem::path& folder, SoundRules rules,
                                            std::function<void(std::function<void()>)> runOnScreen,
                                            const std::filesystem::path& home = {}, const UserFolders& user = {},
-                                           Disk& disk = realDisk());
+                                           Disk& disk = realDisk(), WhichSong openAs = WhichSong::a);
 
 } // namespace iconsequence

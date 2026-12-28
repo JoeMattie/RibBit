@@ -3,6 +3,7 @@ iconsequence_app_test(synth SOURCES
     ArpNoteInBoxesTest.cpp
     ArpeggiatorTest.cpp
     AutomationTextTest.cpp
+    ChangingFoldersTest.cpp
     ChoosingSoundsTest.cpp
     ControlLayoutTest.cpp
     ControlsTest.cpp
@@ -19,6 +20,7 @@ iconsequence_app_test(synth SOURCES
     PanelSectionsTest.cpp
     SameNameTest.cpp
     SavingIntoFoldersTest.cpp
+    SelectedNoteTest.cpp
     SetNotesTest.cpp
     SongSoundsTest.cpp
     SoundListTest.cpp
