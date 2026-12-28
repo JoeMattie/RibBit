@@ -1,4 +1,5 @@
 set(sources
+    AutomationRules.cpp
     CleanText.cpp
     ColourText.cpp
     FieldReader.cpp
@@ -13,6 +14,7 @@ set(sources
     SoundRules.cpp
     WaveNames.cpp)
 set(tests
+    tests/AutomationTest.cpp
     tests/ColourTest.cpp
     tests/DamagedFileTest.cpp
     tests/Environment.cpp

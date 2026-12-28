@@ -1,4 +1,5 @@
 #include "SettingsPage.h"
+#include "../files/FolderSettings.h"
 #include "../sound/MidiSettings.h"
 #include "../sound/SoundSettings.h"
 
@@ -59,11 +60,12 @@ private:
     juce::OwnedArray<juce::TextButton> buttons;
 };
 
-SettingsPage::SettingsPage(SoundOutput& sound, MidiKeyboards& midi)
+SettingsPage::SettingsPage(SoundOutput& sound, MidiKeyboards& midi, SongDesk& desk)
     : sections{{"Sound", "The sound device and its buffer",
                 [&sound] { return std::make_unique<SoundSettings>(sound); }},
                {"MIDI", "The MIDI keyboards, and what they send",
-                [&midi] { return std::make_unique<MidiSettings>(midi); }}},
+                [&midi] { return std::make_unique<MidiSettings>(midi); }},
+               {"Folders", "Where new files go", [&desk] { return std::make_unique<FolderSettings>(desk); }}},
       title(std::make_unique<TitleRow>(sections, [this](const Section& section) { show(section); }))
 {
     title->first().onClick();

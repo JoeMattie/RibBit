@@ -78,6 +78,10 @@ struct Clock {
 
 HomeFolder homeFolderFor(Disk& disk, const PlaceOfApp& place, const Clock& clock = {});
 
+// Tries it with an empty file that goes at once. Only an attempt shows what rights, a switch on the stick or a
+// protection of folders allow.
+bool canWriteIn(Disk& disk, const std::filesystem::path& folder);
+
 // Removes the empty files that a crash can leave behind beside the app while homeFolderFor() tries to write. A file
 // that another program holds takes some seconds, so do this in the background.
 void removeLeftTries(Disk& disk, const PlaceOfApp& place);

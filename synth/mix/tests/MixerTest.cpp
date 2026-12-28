@@ -158,11 +158,11 @@ TEST_CASE("the master volume turns the whole mix down, but not the level of a tr
     CHECK(silent.mix(quiet).left == 0.0f);
 }
 
-TEST_CASE("the metronome's click gets the master volume and the limiter, but no track's volume, and shows on no track")
+TEST_CASE("the metronome's click gets its own volume and the limiter, but no fader's, and shows on no track")
 {
     Desk desk(2000);
     desk.settings.fill({.volume = Volume{0}, .mute = true});
-    desk.master = Volume{50};
+    desk.master = Volume{0};
     const auto mixWith = [&desk](float loudness) {
         const std::vector<float> click(2000, loudness);
         const Levels levels = desk.mixer.mix(desk.settings,
@@ -170,7 +170,7 @@ TEST_CASE("the metronome's click gets the master volume and the limiter, but no 
             desk.buffers.blocks(2000),
             desk.silence.blocks(2000),
             {desk.left, desk.right},
-            click);
+            {click, Volume{50}});
         CHECK(std::ranges::all_of(levels.tracks, [](float level) { return level == 0.0f; }));
         CHECK(desk.right == desk.left);
         return desk.left.back();

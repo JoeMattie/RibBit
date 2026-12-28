@@ -53,13 +53,6 @@ Note* findNote(Song& song, const Identity& pattern, SlotPosition position)
     return std::get_if<Note>(findSlot(song, pattern, position)); // Which takes null as well.
 }
 
-bool holdsNoteOrStop(const SlotBlock& block)
-{
-    return std::ranges::any_of(block.slots, [](const Slot& slot) {
-        return std::holds_alternative<Note>(slot) || std::holds_alternative<Stop>(slot);
-    });
-}
-
 /// False when all that it writes is there already.
 bool wouldChange(const Song& song, const Command& command)
 {
@@ -483,12 +476,51 @@ Status Workspace::openSong(Song song)
     listeners.call([](Listener& listener) { listener.letGoOfKeys(); });
     followedInHistory.reset();
     setGroup(std::nullopt);
+    turnOver(PatternSide::notes);
     currentInstrument = InstrumentNumber{1};
     placeCursor({}, SlotRect::single({}));
     movedSelections.clear();
     selectInOrder(0, std::nullopt);
     backToStart();
     return Done{};
+}
+
+SideSlot Workspace::shownContents(SlotPosition position) const
+{
+    return slotOn(sideInView, editor.song(), shownColumn(), position);
+}
+
+void Workspace::showSide(PatternSide side)
+{
+    followedInHistory.reset();
+    if (side == sideInView || isDragging())
+        return;
+    dropCarried();
+    holdTogether();
+    finishChord();
+    turnOver(side);
+}
+
+void Workspace::turnOver(PatternSide side)
+{
+    if (side == sideInView)
+        return; // Such as after Undo of a velocity, and the chord that is held goes on.
+    closeChord();
+    sideInView = side;
+    beginOrEndTake();
+    lastErasure.reset();
+    showVelocityOfNoteAtCursor();
+    tellModeChanged();
+}
+
+void Workspace::putAutomationNote(SlotPosition position)
+{
+    if (!showsBack() || !isInGrid(position))
+        return;
+    if (std::holds_alternative<Empty>(shownContents(position)) &&
+        !change(setAutomationNote(shownPlace(), position, {})))
+        return;
+    select(SlotRect::single(position));
 }
 
 void Workspace::tapSlot(SlotPosition position, bool isPlain)
@@ -499,7 +531,7 @@ void Workspace::tapSlot(SlotPosition position, bool isPlain)
     const SlotRect slot = SlotRect::single(position);
     placeCursor({slot.track, slot.step}, slot);
     showVelocityOf(noteAtCursor());
-    if (toggles.isOn(Toggle::tapSwitchesInstrument) && isPlain && !isOneOfSeveral && !isInstrumentKept())
+    if (toggles.isOn(Toggle::tapSwitchesInstrument) && !showsBack() && isPlain && !isOneOfSeveral && !isInstrumentKept())
         switchToInstrumentAt(cursorPosition);
     if (toggles.isOn(Toggle::tapMovesPlayhead))
         movePlayheadTo(cursorPosition.step);
@@ -556,7 +588,7 @@ void Workspace::selectAll()
 
 void Workspace::hearSlot(SlotPosition position)
 {
-    if (toggles.isOn(Toggle::hearTappedNote))
+    if (toggles.isOn(Toggle::hearTappedNote) && !showsBack())
         soundSlot(position);
     else
         letGoOfNotes();
@@ -611,10 +643,15 @@ void Workspace::tryErasing(const SlotRect& slots)
     const auto pattern = shownPatterns().patterns.at(static_cast<std::size_t>(rowOf(slots.track)));
     if (!pattern)
         return;
-    triedChange = [pattern = *pattern, slots](Song& song) {
-        for (int step = slots.step; step < slots.step + slots.steps; ++step)
-            if (Slot* slot = findSlot(song, pattern, {slots.track, step}))
-                *slot = Empty{};
+    triedChange = [pattern = *pattern, slots, isBack = showsBack()](Song& song) {
+        const auto found = std::ranges::find(song.patterns, pattern, &Pattern::identity);
+        for (int step = slots.step; found != song.patterns.end() && step < slots.step + slots.steps; ++step) {
+            const SlotPosition slot = inPattern({slots.track, step});
+            if (isBack)
+                found->automation.erase(slot);
+            else
+                found->at(slot) = Empty{};
+        }
         return true;
     };
     playTriedChange();
@@ -643,7 +680,7 @@ void Workspace::letGoOfNotes()
 
 void Workspace::soundSlotForABeat(SlotPosition position)
 {
-    const auto note = noteAt(position);
+    const auto note = showsBack() ? std::nullopt : noteAt(position);
     if (!note) // Such a slot must not take its track from a key that is held.
         return;
     const double step = framesPerStep(editor.song().tempo, millisecondsPerSecond) * (halfSpeed ? 2 : 1);
@@ -664,7 +701,7 @@ void Workspace::step(int steps)
 Press Workspace::pressStep(int steps)
 {
     const SlotRect wholeStep{.track = 0, .step = moveBySteps(steps).step, .tracks = trackCount, .steps = 1};
-    const bool isHeard = toggles.isOn(Toggle::hearStep) && !playing;
+    const bool isHeard = toggles.isOn(Toggle::hearStep) && !playing && !showsBack();
     held.letGo(std::exchange(stepPress, isHeard ? holdNotes(wholeStep) : Press::none));
     return stepPress;
 }
@@ -937,7 +974,7 @@ void Workspace::setDragging(bool isDragging)
 
 bool Workspace::canClone() const
 {
-    return !cursorFollows() && holdsNoteOrStop(copySlots(shownSlots(), selectedSlots));
+    return !cursorFollows() && holdsNoteOrStop(copyFrom(selectedSlots));
 }
 
 void Workspace::pressClone()
@@ -1020,9 +1057,8 @@ void Workspace::dropSelection(SlotDistance wanted, DragAction action)
     const SlotDistance distance = limitToGrid(selectedSlots, wanted);
     if (distance == SlotDistance{})
         return;
-    const int place = shownPlace();
-    if (change(action == DragAction::move ? moveSlots(place, selectedSlots, distance)
-                                          : copySlots(place, selectedSlots, distance)))
+    const auto command = action == DragAction::move ? commands().move : commands().copy;
+    if (change(command(shownPlace(), selectedSlots, distance)))
         shiftSelection(distance);
 }
 
@@ -1052,8 +1088,7 @@ bool Workspace::pickUpSelection()
     dropCarried();
     holdTogether();
     finishChord();
-    const auto isEmpty = [](const Slot& slot) { return std::holds_alternative<Empty>(slot); };
-    if (std::ranges::all_of(copySlots(shownSlots(), selectedSlots).slots, isEmpty))
+    if (!isAnythingSelected())
         return false;
     hold(nullptr);
     collectStepOf(StepOf::carry);
@@ -1071,7 +1106,7 @@ bool Workspace::isCarriedHere() const
 /// Always from where it began, or it would erase what it passes over.
 bool Workspace::carryTo(SlotDistance distance)
 {
-    auto command = moveSlots(carried->place, carried->before.slots, distance);
+    auto command = commands().move(carried->place, carried->before.slots, distance);
     command.change = [start = carried->start, move = std::move(command.change)](Song& song) {
         song = *start;
         return move(song);
@@ -1144,7 +1179,7 @@ void Workspace::beginOrEndTake()
     if (!take)
         return beginTake();
     letGoOfRecordedKey(keyClock());
-    if (!playing)
+    if (!playing || showsBack()) // What is done on the back is no part of the take, nor of its Undo step.
         take->finishInSilence();
     if (!take->isWaiting())
         endTake();
@@ -1259,12 +1294,16 @@ std::optional<Note> Workspace::noteInsteadOfStop(SlotPosition stop)
 
 void Workspace::enterNote(Pitch pitch)
 {
+    if (showsBack())
+        return;
     if (change(setSlot(shownPlace(), cursorPosition, nextNote(pitch))))
         selectWritten(SlotRect::single(cursorPosition));
 }
 
 void Workspace::enterStop()
 {
+    if (showsBack())
+        return;
     holdTogether();
     finishChord();
     const SlotRect tracks = selectedSlots; // After a chord, those of the chord.
@@ -1277,6 +1316,8 @@ void Workspace::enterStop()
 
 void Workspace::enterBreak()
 {
+    if (showsBack())
+        return;
     finishChord();
     change(setSlot(shownPlace(), cursorPosition, PatternBreak{}));
 }
@@ -1291,14 +1332,24 @@ void Workspace::setVelocity(Velocity velocity, HeldSlider slider)
     const bool wholeSelection = toggles.isOn(Toggle::velocityChangesSelection);
     const SlotRect slots = wholeSelection ? selectedSlots : SlotRect::single(cursorPosition);
     nextVelocity = velocity;
-    if (!cursorFollows())
+    if (!showsBack() && !cursorFollows())
         changeDuringChord(iconsequence::setVelocity(shownPlace(), slots, velocity), slider);
     tellModeChanged();
 }
 
+std::optional<bool> Workspace::glideAtCursor() const
+{
+    const SideSlot contents = shownContents(cursorPosition);
+    if (const auto* note = std::get_if<Note>(&contents))
+        return note->glide;
+    if (const auto* note = std::get_if<AutomationNote>(&contents))
+        return note->glide;
+    return std::nullopt;
+}
+
 void Workspace::setGlideAtCursor(bool shouldGlide)
 {
-    change(setGlide(shownPlace(), SlotRect::single(cursorPosition), shouldGlide));
+    change(commands().setGlide(shownPlace(), SlotRect::single(cursorPosition), shouldGlide));
 }
 
 void Workspace::setInstrument(InstrumentNumber instrument)
@@ -1350,8 +1401,15 @@ void Workspace::hearChosenPreset(const Note& note, bool isChosenAgain)
         held.sound(chosenPresetPress, cursorPosition.track, note, layerBesideSong(), chosenSoundLength);
 }
 
+bool Workspace::isAnythingSelected() const
+{
+    return !isEmpty(copyFrom(selectedSlots));
+}
+
 int Workspace::selectedNotes() const
 {
+    if (showsBack())
+        return 0;
     return static_cast<int>(
         std::ranges::count_if(copySlots(shownSlots(), selectedSlots).slots,
                               [](const Slot& slot) { return std::holds_alternative<Note>(slot); }));
@@ -1361,7 +1419,7 @@ void Workspace::clear()
 {
     holdTogether();
     const auto before = editor.snapshot();
-    if (change(clearSlots(shownPlace(), selectedSlots)) && editor.snapshot() != before)
+    if (change(commands().clear(shownPlace(), selectedSlots)) && editor.snapshot() != before)
         tellErased();
 }
 
@@ -1385,39 +1443,36 @@ float Workspace::redness() const
 void Workspace::cut()
 {
     copy();
-    change(cutSlots(shownPlace(), selectedSlots));
+    change(commands().cut(shownPlace(), selectedSlots));
 }
 
 void Workspace::copy()
 {
     followedInHistory.reset();
     holdTogether();
-    clipboard = copySlots(shownSlots(), selectedSlots);
+    clipboards.at(static_cast<std::size_t>(sideInView)) = copyFrom(selectedSlots);
     tellModeChanged();
 }
 
 void Workspace::paste()
 {
-    if (!clipboard)
+    if (!canPaste() || !pasteAt(cursorPosition, *clipboard()))
         return;
-    if (!pasteAt(cursorPosition, *clipboard))
-        return;
-    const SlotPosition next = stepCursor(cursorPosition, clipboard->steps);
+    const SlotPosition next = stepCursor(cursorPosition, stepsOf(*clipboard()));
     placeCursor(next, SlotRect::single(next));
 }
 
 void Workspace::copySelectionTo(SlotPosition topLeft)
 {
     holdTogether();
-    const SlotBlock block = copySlots(shownSlots(), selectedSlots);
+    const SideBlock block = copyFrom(selectedSlots);
     if (!holdsNoteOrStop(block))
         return; // Gaps alone would only erase what lies beside this slot.
     const auto landing = landingOfCopyAt(topLeft);
     const MovedSelection::Side before{editor.snapshot(), selectedNow()};
-    const bool isSingle = block.slots.size() == 1;
-    const bool isPlaced = landing
-                              ? pasteAt({landing->to.track, landing->to.step}, copySlots(shownSlots(), landing->from))
-                              : pasteAt(topLeft, block);
+    const bool isSingle = selectedSlots.tracks * selectedSlots.steps == 1;
+    const bool isPlaced = landing ? pasteAt({landing->to.track, landing->to.step}, copyFrom(landing->from))
+                                  : pasteAt(topLeft, block);
     if (!isPlaced || !landing)
         return;
     select(landing->to);
@@ -1437,7 +1492,7 @@ std::optional<Workspace::Landing> Workspace::landingOfCopyAt(SlotPosition topLef
     const SlotRect to = SlotRect::spanning(first, last);
     const SlotRect from{selectedSlots.track + first.track - topLeft.track,
                         selectedSlots.step + first.step - topLeft.step, to.tracks, to.steps};
-    return holdsNoteOrStop(copySlots(shownSlots(), from)) ? std::optional(Landing{from, to}) : std::nullopt;
+    return holdsNoteOrStop(copyFrom(from)) ? std::optional(Landing{from, to}) : std::nullopt;
 }
 
 /// The top left of a copy that touches the selection on this side.
@@ -1477,7 +1532,7 @@ void Workspace::eraseToTheLeft()
         .track = selectedSlots.track, .step = selectedSlots.step - 1, .tracks = selectedSlots.tracks, .steps = 1};
     MovedSelection::Side before{editor.snapshot(), selectedNow()};
     const bool wasRed = redness() > 0;
-    if (!change(clearSlots(shownPlace(), column)))
+    if (!change(commands().clear(shownPlace(), column)))
         return;
     const Selected next{{cursorPosition.track, column.step}, column};
     const bool hasErased = editor.snapshot() != before.song;
@@ -1561,25 +1616,27 @@ CopyStep Workspace::copyStepOf(const std::optional<HistoryStep>& done) const
     return isUndo == copied->isTakenOut ? CopyStep::place : CopyStep::takeBack;
 }
 
-bool Workspace::pasteAt(SlotPosition topLeft, const SlotBlock& block)
+bool Workspace::pasteAt(SlotPosition topLeft, const SideBlock& block)
 {
     const Gaps gaps = toggles.isOn(Toggle::pastedGapsErase) ? Gaps::erase : Gaps::keep;
-    return change(pasteSlots(shownPlace(), topLeft, block, {.gaps = gaps}));
+    return change(pasteBlock(shownPlace(), topLeft, block, {.gaps = gaps}));
 }
 
 void Workspace::transpose(int semitones)
 {
-    change(transposeSlots(shownPlace(), selectedSlots, semitones));
+    if (!showsBack())
+        change(transposeSlots(shownPlace(), selectedSlots, semitones));
 }
 
 void Workspace::rotate(int steps)
 {
-    change(rotateSlots(shownPlace(), selectedSlots, steps));
+    change(commands().rotate(shownPlace(), selectedSlots, steps));
 }
 
 void Workspace::setInstrumentOfNotes()
 {
-    change(iconsequence::setInstrumentOfNotes(shownPlace(), selectedSlots, currentInstrument));
+    if (!showsBack())
+        change(iconsequence::setInstrumentOfNotes(shownPlace(), selectedSlots, currentInstrument));
 }
 
 void Workspace::undo()
@@ -1607,6 +1664,8 @@ void Workspace::undoOrRedo(bool isUndo)
         holdTogether(); // What waits is written first, because it came last.
     const auto left = editor.snapshot();
     if (const auto step = goThroughHistory([&] { return isUndo ? editor.undo() : editor.redo(); })) {
+        if (const auto side = changedSide(*left, editor.song()))
+            turnOver(*side);
         crossMovedSelection(*left, step->number, isUndo);
         // While a chord goes on, the next key keeps the velocity that is set, unless this step changed the note itself.
         if (!chord || slotAt(*left, shownColumn(), cursorPosition) != shownSlot(cursorPosition))
@@ -1985,6 +2044,8 @@ void Workspace::showVelocityOfNoteAtCursor()
 
 void Workspace::showVelocityOf(const std::optional<Note>& note)
 {
+    if (showsBack())
+        return;
     if (note && std::exchange(nextVelocity, note->velocity) != note->velocity)
         tellModeChanged();
 }
