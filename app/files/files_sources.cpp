@@ -16,6 +16,7 @@
 #include "LastFolders.cpp"
 #include "MovedNote.cpp"
 #include "OwnPresetsOnDisk.cpp"
+#include "OwnSkins.cpp"
 #include "Question.cpp"
 #include "QuestionBox.cpp"
 #include "RecycleBin.cpp"

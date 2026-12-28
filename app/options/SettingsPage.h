@@ -4,9 +4,7 @@
 
 namespace iconsequence {
 
-class MidiKeyboards;
-class SongDesk;
-class SoundOutput;
+struct AppContext;
 
 // The large panel for what somebody sets once. It has several sections and shows one of them, at first the one about
 // the sound. The buttons that choose the section stand in the title row.
@@ -14,7 +12,7 @@ class SoundOutput;
 // To add a section, add it to the list in the constructor. There is room for eight.
 class SettingsPage final : public juce::Component, public PanelTitleRow {
 public:
-    SettingsPage(SoundOutput&, MidiKeyboards&, SongDesk&, juce::PropertySet&);
+    explicit SettingsPage(AppContext&, const juce::String& firstSection = "Sound");
     ~SettingsPage() override;
 
     juce::Component& titleRow() override;
