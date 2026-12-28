@@ -11,14 +11,14 @@ end, runs, hits = time.time() + 60 * float(sys.argv[1]), [], []
 
 
 def loop(_):
-    while time.time() < end and len(hits) < 3:
+    while time.time() < end and len(hits) < 2:
         try:
             text = subprocess.run([CDB, "-hd", "-cf", "look.txt", app, "-sf=*ExportMp3Test.cpp", "-tc=this computer's own encoder*"],
                                   capture_output=True, text=True, errors="replace", env=env, timeout=240).stdout
         except subprocess.TimeoutExpired:
             text = "too long"
         runs.append(len(text))
-        if "DAMAGED" in text:
+        if "\nDAMAGED" in text:
             hits.append(text)
 
 
@@ -26,4 +26,4 @@ with concurrent.futures.ThreadPoolExecutor(4) as pool:
     list(pool.map(loop, range(4)))
 print(f"RESULT under the debugger: {len(runs)} runs, {len(hits)} damaged", flush=True)
 for text in hits[:3]:
-    print("=========== ONE\n" + text[:50000], flush=True)
+    print("=========== ONE\n" + text[text.find("\nDAMAGED") - 1500:][:60000], flush=True)
