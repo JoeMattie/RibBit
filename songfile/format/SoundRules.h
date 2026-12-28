@@ -27,6 +27,9 @@ struct SettingRule {
     /// It came after releases that say that a sound is newer when they do not know a setting. So a file has it only when
     /// it is not at its startingValue, which must be the same as whenMissing.
     bool leftOutUnlessChanged = false;
+    /// The switch, the pitches and the speed of the arpeggiator belong together. As soon as one of them is not at its
+    /// startingValue, a file has them all, and a newer version number. For these, leftOutUnlessChanged is true as well.
+    bool ofArpeggiator = false;
     std::vector<std::string> choices; ///< The ids, such as "square". Empty for a number.
     ControlValue startingValue;       ///< For a new instrument, and for a setting that is not in Instrument::controls.
     ControlValue whenMissing;         ///< For a file that lacks it: how a song sounded before the control existed.
@@ -46,12 +49,18 @@ struct SoundRules {
     /// May be empty.
     std::function<Instrument(Instrument)> bringSoundUpToDate{};
     std::function<Song(Song)> bringSongUpToDate{};
+    /// Whether a sound of a song from a file sounds a little different after that, so that the person has to know. It
+    /// gets the number of the instrument, or 0 for a saved sound. May be empty.
+    std::function<bool(const Instrument&, const Song&, int)> soundsDifferentNow{};
 
     const SettingRule* find(std::string_view id) const;
 };
 
 /// The rules for each of the other oscillators: those of a sound without the settings of the whole sound, and the switch.
 SoundRules rulesOfOscillator(const SoundRules& rules);
+
+/// Whether any setting of the arpeggiator is not at its startingValue.
+bool usesArpeggiator(const ControlValues& settings, const SoundRules& rules);
 
 /// Says what is wrong with the rules themselves, such as a default outside its range.
 std::optional<std::string> findProblem(const SoundRules& rules);

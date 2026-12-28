@@ -82,7 +82,7 @@ TEST_CASE("a value that is rounded to 0 is shown without a minus, and one below 
         CHECK(zero.startsWith("0"));
         for (const auto value : {-0.0, -0.001, -0.0049})
             CHECK(valueText(info, value) == zero);
-        for (const auto value : {-0.01, -1.0, info.lowest})
+        for (const auto value : {-0.01, -1.0, lowestNumber(info)})
             CHECK(valueText(info, value).startsWith("-"));
     }
 }
@@ -128,6 +128,20 @@ TEST_CASE("choices that are amounts are written with their unit")
     CHECK(valueText(length, 2) == "1 step");
     CHECK(valueText(length, 3) == juce::String::fromUTF8("\xC2\xBD step"));
     CHECK(valueText(test::smallTableControl("chord"), 1) == "Major");
+}
+
+TEST_CASE("a pitch of the arpeggiator can be Off, and two octaves down are not")
+{
+    const auto& pitch = controlInfo(Control::arpeggio2);
+    CHECK(valueText(pitch, pitch.lowest) == "Off");
+    CHECK(valueText(pitch, -24) == "-24 st");
+    CHECK(valueText(pitch, 4) == "+4 st");
+    CHECK(valueFromText(pitch, "off", 4) == pitch.lowest);
+    CHECK(valueFromText(pitch, "-24", 4) == -24);
+    CHECK(valueFromText(pitch, "-25", 4) == -24); // A number never means Off.
+    CHECK(valueFromText(pitch, "99", pitch.lowest) == 24);
+    CHECK(valueText(controlInfo(Control::arpeggioSpeed), 3) == "4 per step");
+    CHECK(valueText(controlInfo(Control::arpeggioSpeed), 6) == "All at once");
 }
 
 TEST_CASE("a length can be Off, and 10 seconds are not")

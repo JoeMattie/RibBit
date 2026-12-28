@@ -56,6 +56,8 @@ inline const juce::Colour& emptyPlace = detail::current.emptyPlace;
 inline const juce::Colour& behindSongPicture = detail::current.behindSongPicture;
 inline const juce::Colour& behindKeys = detail::current.behindKeys;
 inline const juce::Colour& behindSmallKeys = detail::current.behindSmallKeys;
+inline const juce::Colour& heldDarkKey = detail::current.heldDarkKey;
+inline const juce::Colour& textOnHeldDarkKey = detail::current.textOnHeldDarkKey;
 inline const juce::Colour& whiteKey = detail::current.whiteKey;
 inline const juce::Colour& blackKey = detail::current.blackKey;
 inline const juce::Colour& textOnWhiteKey = detail::current.textOnWhiteKey;
@@ -68,7 +70,6 @@ inline const juce::Colour& goldOfC = detail::current.goldOfC;
 inline const juce::Colour& goldOfCEdge = detail::current.goldOfCEdge;
 inline const juce::Colour& hotkey = detail::current.hotkey;
 inline const juce::Colour& textOnHotkey = detail::current.textOnHotkey;
-inline const juce::Colour& logoPlate = detail::current.logoPlate;
 } // namespace colour
 
 // Sizes are in page units. The page is always 1280 x 800 units and is scaled
@@ -100,6 +101,9 @@ juce::Colour colourOf(ColourName);
 // juce::Label::textColourId.
 void setColour(juce::Component&, int id, ColourName);
 
+// Takes such a colour back. The component has that of the whole app again.
+void removeColour(juce::Component&, int id);
+
 // Gives the app another skin, as long as there is nothing to see yet.
 void changeSkin(const Skin&);
 
@@ -121,6 +125,11 @@ juce::Colour instrumentColour(const Song&, InstrumentNumber);
 
 // The same for every number, from the lowest up.
 InstrumentColours instrumentColours(const Song&);
+
+// What the arpeggiator of each instrument runs through, from the lowest number up: its pitches in semitones, in their
+// order and without those that are off. Nothing when Arp is off. With all five off, only the 0 of the note itself.
+using InstrumentArps = std::array<std::vector<int>, InstrumentNumber::highest>;
+InstrumentArps instrumentArps(const Song&);
 
 // For the number on an instrument's colour: near black on a bright one, white on any other. Not for notes.
 juce::Colour textOn(juce::Colour background);

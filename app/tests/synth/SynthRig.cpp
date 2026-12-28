@@ -100,7 +100,7 @@ constexpr std::array table{ControlInfo{.control = static_cast<Control>(201),
 
 constexpr int pageContentWidth = 1248;
 constexpr int pageContentHeight = 169;
-constexpr int pageTitleWidth = 991;
+constexpr int pageTitleWidth = 1063; // What a large panel leaves beside its Close button.
 
 template <typename Kind>
 Kind* findControl(juce::Component& parent, std::string_view id)
@@ -273,7 +273,7 @@ bool typeKey(juce::Component& focused, const juce::KeyPress& key)
 }
 
 SynthRig::SynthRig(std::span<const ControlInfo> controls, const std::vector<Preset>& builtIn)
-    : presets(builtIn, own), instrument(app, controls, presets)
+    : presets(builtIn, own, app), instrument(app, controls, presets)
 {
     auto song = makeNewSong();
     song.instruments = {builtIn.front().sound};
@@ -289,11 +289,17 @@ SynthPage& SynthRig::openPage(SynthPage::Shows shows)
     return *page;
 }
 
+void SynthRig::pressSaveAs(const juce::String& folder)
+{
+    press(page->titleRow(), "Save as");
+    press(*page, folder);
+}
+
 void SynthRig::pressInList(const juce::String& name)
 {
     const auto sounds = presets.allNamed(name.toStdString());
     REQUIRE(sounds.size() == 1);
-    press(*page, sounds.front().place().shownName());
+    press(*page, sounds.front().folder.shownName());
     press(*page, name);
 }
 

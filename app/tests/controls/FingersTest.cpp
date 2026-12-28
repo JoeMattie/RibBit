@@ -2,6 +2,7 @@
 // the letters and MIDI keys do what they do without a touch screen.
 
 #include "RecordingRig.h"
+#include "core/edit/InstrumentCommands.h"
 #include "shell/LostReleases.h"
 
 #include <random>
@@ -213,6 +214,10 @@ TEST_CASE("whatever fingers, the mouse, letters and MIDI keys do in any order, n
     for (const Mode mode : modes)
         for (int sequence = 0; sequence < sequences; ++sequence) {
             FingerRig rig{mode, sequence % 2 == 1};
+            const bool hasArp = sequence % 4 > 1;
+            if (hasArp)
+                REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "arpeggio", "on")));
+            rig.deliverChanges();
             std::string trace;
             bool isMouseDown = false;
             std::set<int> held, struck; // Letters and MIDI keys.
@@ -272,6 +277,7 @@ TEST_CASE("whatever fingers, the mouse, letters and MIDI keys do in any order, n
                 letGoOfMidi(number);
 
             CAPTURE(static_cast<int>(mode));
+            CAPTURE(hasArp);
             CAPTURE(trace);
             CHECK(rig.keysDown() == "");
             CHECK(rig.heardWithoutNotes() == "");

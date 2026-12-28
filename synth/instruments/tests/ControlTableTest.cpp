@@ -182,6 +182,30 @@ TEST_CASE("a length of 10 seconds is not Off, which comes after it at the end of
     CHECK_FALSE(isOff(controlInfo(Control::release), 10000));
 }
 
+TEST_CASE("a pitch of the arpeggiator goes from -24 to 24, and Off comes before that at the start of the knob")
+{
+    for (const Control control :
+        {Control::arpeggio1, Control::arpeggio2, Control::arpeggio3, Control::arpeggio4, Control::arpeggio5}) {
+        const ControlInfo& pitch = controlInfo(control);
+        CAPTURE(pitch.id);
+        CHECK(isOff(pitch, valueAt(pitch, 0)));
+        CHECK(valueAt(pitch, 1.0 / 49) == -24);
+        CHECK_FALSE(isOff(pitch, -24));
+        CHECK(toStore(pitch, -24) == ControlValue(-24.0));
+        CHECK(toStore(pitch, valueAt(pitch, 0)) == ControlValue("off"));
+        CHECK(positionOf(pitch, *valueFrom(pitch, "off")) == 0);
+        CHECK(valueFrom(pitch, -30.0) == -24); // A number is never Off.
+        CHECK(valueFrom(pitch, 30.0) == 24);
+        CHECK(lowestNumber(pitch) == -24);
+        CHECK(highestNumber(pitch) == 24);
+        CHECK(isOff(pitch, pitch.defaultValue) == (control != Control::arpeggio1)); // So one key plays one pitch.
+    }
+    CHECK(controlInfo(Control::arpeggio1).defaultValue == 0);
+    CHECK(canBeOff(controlInfo(Control::arpeggio1)));
+    CHECK(canBeOff(controlInfo(Control::lengthMs)));
+    CHECK_FALSE(canBeOff(controlInfo(Control::tune)));
+}
+
 TEST_CASE("the table says what the screen needs to know")
 {
     std::string_view group;

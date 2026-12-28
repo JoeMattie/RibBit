@@ -1,6 +1,7 @@
 #include "DeskRig.h"
 #include "files/Paths.h"
 #include "files/SynthRules.h"
+#include "songfile/format/SongText.h"
 #include "synth/OwnPresets.h"
 
 using namespace iconsequence;
@@ -54,13 +55,14 @@ TEST_CASE("the song files know every control of the synth")
         const auto& rule = rules.settings[index];
         CAPTURE(rule.id);
         CHECK(rule.id == info.id);
-        CHECK(rule.lowest == info.lowest);
-        CHECK(rule.highest == info.offAbove.value_or(info.highest));
+        CHECK(rule.lowest == lowestNumber(info));
+        CHECK(rule.highest == highestNumber(info));
         CHECK(rule.choices.size() == info.choices.size());
         CHECK(rule.startingValue == toStore(info, info.defaultValue));
-        CHECK(rule.canBeOff == info.offAbove.has_value());
+        CHECK(rule.canBeOff == canBeOff(info));
         CHECK(rule.leftOutUnlessChanged == info.cameLater);
         CHECK(rule.ofWholeSound == info.ofWholeSound);
+        CHECK(rule.ofArpeggiator == rule.id.starts_with("arpeggio"));
     }
     CHECK(findProblem(rules).value_or("") == "");
 }
@@ -79,6 +81,40 @@ TEST_CASE("a length above the highest is repaired to the highest and does not be
         CHECK(makeFit(*length, value) == fit);
         CHECK(value == repaired);
     }
+}
+
+TEST_CASE("an old song with Roll opens with the arpeggiator, and only one with a Sub has a message, until it is saved")
+{
+    const auto rules = soundRulesOf(controlTable());
+    const auto openedWithSub = [&](double level) {
+        Song song = makeNewSong();
+        song.instruments = {{.name = "Old game", .controls = {{"chord", "major"}, {"roll", "4_per_step"}}}};
+        song.instruments[0].controls["sub_level"] = level;
+        const auto text = songToText(song, rules);
+        REQUIRE(text.ok());
+        auto opened = songFromText(text.value(), rules);
+        REQUIRE(opened.ok());
+        return std::move(opened).value();
+    };
+    for (const double level : {0.0, 40.0}) {
+        CAPTURE(level);
+        const auto opened = openedWithSub(level);
+        const auto& controls = opened.song.instruments.at(0).controls;
+        CHECK(controls.at("roll") == ControlValue("off"));
+        CHECK(controls.at("arpeggio_2") == ControlValue(4.0));
+        CHECK(controls.at("arpeggio_speed") == ControlValue("4_per_step"));
+        CHECK_FALSE(opened.report.keepOriginal()); // Save goes to the same file.
+        CHECK(questions::hasSomethingToSay(opened.report) == (level > 0));
+        const auto saved = songToText(opened.song, rules);
+        REQUIRE(saved.ok());
+        const auto again = songFromText(saved.value(), rules);
+        REQUIRE(again.ok());
+        CHECK(again.value().song == opened.song);
+        CHECK_FALSE(questions::hasSomethingToSay(again.value().report));
+    }
+    const auto question = questions::openedWithReport("Bus.rib", openedWithSub(40).report);
+    CHECK(question.text.contains("arpeggiator"));
+    CHECK_FALSE(question.text.contains("Save will ask"));
 }
 
 TEST_CASE("without files the app works, and never has anything to save or ask")

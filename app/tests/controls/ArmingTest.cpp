@@ -4,6 +4,7 @@
 
 #include "controls/ControlsArea.h"
 #include "controls/LeftShelf.h"
+#include "core/edit/InstrumentCommands.h"
 #include "core/edit/TrackLockCommands.h"
 #include "files/SynthRules.h"
 #include "songfile/format/SongText.h"
@@ -310,6 +311,24 @@ TEST_CASE("the left shelf lists what the note changes, and takes one of them out
     rig.workspace.showSide(PatternSide::notes);
     CHECK(find(rig.shelf, "Transpose up a semitone").isVisible());
     CHECK_FALSE(find<NoteChanges>(rig.shelf, "This note changes").isVisible());
+}
+
+TEST_CASE("the list has the name of a drawn wave, also after somebody has given it another one")
+{
+    ArmedPage rig;
+    const auto draw = [&](const std::string& name) {
+        rig.workspace.setArmed(false);
+        REQUIRE(rig.workspace.change(
+            setInstrumentControl(InstrumentNumber{1}, std::string{drawnWaveSetting}, DrawnWave{name, {0, 5'000}})));
+        rig.deliverChanges();
+    };
+    draw("Hill");
+    rig.workspace.setArmed(true);
+    REQUIRE(rig.workspace.moveControl(*ControlName::from("instrument.1.waveform"), std::string{drawnWaveform}));
+    rig.deliverChanges();
+    CHECK(rig.listed() == juce::StringArray{"Instrument 1, Wave: Hill"});
+    draw("Crooked hill");
+    CHECK(rig.listed() == juce::StringArray{"Instrument 1, Wave: Crooked hill"});
 }
 
 TEST_CASE("tempo and shuffle stay while a note is armed, and a message says why")

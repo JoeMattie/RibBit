@@ -2,6 +2,7 @@
 
 #include "../grid/HeardPlayhead.h"
 #include "../options/Toggles.h"
+#include "ArpKeys.h"
 #include "ChordTracks.h"
 #include "CopyStep.h"
 #include "HalfDone.h"
@@ -217,9 +218,12 @@ public:
     /// `slidFrom` is what the same finger lets go of next, so that it stays on its track. When the current number has no
     /// instrument, nothing changes, a message says why, and this returns `slidFrom`, which the finger still holds.
     /// A velocity of its own leaves velocity() as it is, unless the cursor stays on the new note.
+    /// With Arp on, the keys that are held together are one arp note instead, on the cursor's track. A key that may be
+    /// the next note of a melody sounds alone there until that is known. The first key decides whether Arp counts.
     /// While isRecording(), each key writes on the step where it is heard: see Take. Only those that come together
     /// share a step. RecordedKeys gives each held key a track, and when the cursor has gone to another track, the next
-    /// key lets go of those before it.
+    /// key lets go of those before it. With Arp on, a key that comes while others are held writes the arp note of all of
+    /// them on its own step.
     Press pressKey(Pitch, Press slidFrom = Press::none, const KeyTouch& = {});
     /// Sounds a note on the cursor's track until letGo(), and writes nothing. For trying out a sound.
     Press pressNote(const Note&);
@@ -229,6 +233,8 @@ public:
     /// The keys that are down now belong together, also one that has just come. Call this before something other than a
     /// hand lets go of all of them.
     void holdTogether();
+    /// The arp note that the held keys make, as it is written, or nothing while fewer than two belong together.
+    std::optional<Note> heldArpNote() const;
     /// For tests, which move the time by hand.
     std::function<WaitingKeys::Time()> keyClock = [] { return LiveEngine::Clock::now(); };
     /// For tests: what the screen does not show about waiting keys, the chord and the undo group.
@@ -334,6 +340,13 @@ public:
     /// The next note gets the one from before the drag, unless there is a note at the cursor. When a key has written a
     /// note meanwhile, this takes back only what the slider has changed since.
     void takeBackVelocity(Velocity beforeDrag, HeldSlider);
+    /// The arp note at the cursor, if there is one that somebody chose. None on the back and while cursorFollows().
+    std::optional<Note> chosenArpNote() const;
+    /// Changes one of the five pitches of that note, counted from 0, or of every selected arp note when the toggle for
+    /// velocity is on. Nothing means Off. Plain notes stay as they are. See change() about the slider.
+    void setArpPitch(std::size_t which, std::optional<int> semitones, HeldSlider = nullptr);
+    /// Ends the hold of the slider. Every note that it has changed is as it was before, without an undo step.
+    void takeBackSlider(HeldSlider);
     /// Whether the note at the cursor glides, or the automation note on the back. Empty when there is none.
     std::optional<bool> glideAtCursor() const;
     void setGlideAtCursor(bool);
@@ -562,11 +575,22 @@ private:
     {
         return writing && !gridIsCovered && !showsBack() && !isDragging() && !isCarrying() && !isRecording();
     }
+    bool isRecordingKeys() const { return isRecording() && !isDragging() && !isCarrying(); }
     bool showsBack() const { return sideInView == PatternSide::automation; }
     Press pressToWrite(const WaitingKeys::Key&, Press slidFrom);
     bool pressToHear(const WaitingKeys::Key&, Press slidFrom);
     std::optional<int> trackWhileWaiting(Pitch) const;
     void sound(const WaitingKeys::Key&, int track);
+    Note asPlayedOn(int track, Note) const;
+    bool hasArpOn(const Note&) const;
+    void decideArp(const Note& ofFirstKey);
+    void soundInArp(const WaitingKeys::Key&, Press slidFrom, bool beginsChord);
+    void soundWaitingInArp(const WaitingKeys::Key&);
+    void settleArp(const WaitingKeys::Answer&);
+    void joinArp(const WaitingKeys::Keys&);
+    void recordInArp(const WaitingKeys::Key&);
+    std::optional<std::uint32_t> visitOf(Press) const;
+    void tellHeldArp();
     bool needsMoreFingersThanAreDown(Pitch) const;
     void settle(const WaitingKeys::Answer&);
     void settleUntil(WaitingKeys::Time);
@@ -585,7 +609,10 @@ private:
     void endTake();
     void tellTakeOfSteps();
     void silenceWhatIsWiped();
+    void goOnWiping();
     Press pressToRecord(const Note&, Press slidFrom, LiveEngine::Clock::time_point when);
+    bool waitsInRecording(const WaitingKeys::Key&, LiveEngine::Clock::time_point when, bool areOthersHeld);
+    void pressToRecordInArp(const WaitingKeys::Key&, Press slidFrom, bool waits, bool areOthersHeld);
     void writeRecorded(const WaitingKeys::Keys&);
     void writeRecorded(const WaitingKeys::Key&, int track);
     std::uint32_t visitAt(LiveEngine::Clock::time_point when) const;
@@ -653,6 +680,8 @@ private:
     SlotPosition besideSelection(SlotDistance direction) const;
     bool pasteAt(SlotPosition topLeft, const SideBlock&);
     void moveCursorTo(int row);
+    SlotRect slotsOfNoteSliders() const;
+    void undoWhatSliderDid(HeldSlider);
     void showVelocityOfNoteAtCursor();
     void showVelocityOf(const std::optional<Note>&);
     int selectedNotes() const;
@@ -750,6 +779,11 @@ private:
     ChordTracks heldKeys;
     std::optional<WrittenChord> chord;
     WaitingKeys waitingKeys; // What they are is not known yet, so nothing of them is written.
+    bool keysAreArp = false; // The keys that are down now. Or else each has a track of its own.
+    ArpKeys arpKeys;         // Those that belong together.
+    ArpKeys waitingArpKeys;  // Those of waitingKeys. While there are any, only these are heard.
+    int arpTrack = 0;
+    std::optional<Note> toldArpNote;
     juce::TimedCallback settleSoon{[this] { settleWaitingKeys(); }};
     WaitingKeys::Time lastLook;
     Press slotPress = Press::none;

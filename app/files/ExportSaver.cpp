@@ -18,8 +18,8 @@ const SaveProblem isLink{SaveTrouble::other,
                                               "another name or another place."}};
 } // namespace
 
-ExportSaver::ExportSaver(const juce::File& privateFolder, Disk& usedDisk, Ask askPerson)
-    : ask(std::move(askPerson)), disk(usedDisk), saver(usedDisk, pathTo(privateFolder))
+ExportSaver::ExportSaver(const juce::File& privateFolder, Disk& usedDisk, Ask askPerson, const juce::File& home)
+    : ask(std::move(askPerson)), disk(usedDisk), saver(usedDisk, pathTo(privateFolder), pathTo(home))
 {
 }
 
@@ -33,7 +33,7 @@ void ExportSaver::save(const juce::File& target, std::function<SaveEnd(FileSaver
                 return leadsToAnotherFile(disk, pathTo(target)) ? noFile(target, isLink) : work(saver);
             } catch (const std::exception&) { // Such as too little memory. Left alone, it would end the app.
                 return noFile(target, {SaveTrouble::other,
-                                       {ErrorKind::cannotWrite, "Something went wrong, so the export was stopped."}});
+                                       {ErrorKind::cannotWrite, "Something went wrong, so nothing was saved."}});
             }
         },
         [this, then = std::move(then)](const SaveEnd& end) {

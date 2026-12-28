@@ -1,9 +1,12 @@
 #include "Skins.h"
+#include "../synth/ToText.h"
+#include "songfile/format/JsonWriter.h"
 
 namespace iconsequence::look {
 
 namespace {
-const juce::String setting = "look.skin";
+const juce::String nameSetting = "look.skin", ownSkinSetting = "look.ownSkin", fileSetting = "look.ownSkinFile";
+const juce::String betweenContentAndName = " ";
 
 constexpr juce::uint32 opaque = 0xff000000;
 juce::Colour rgb(juce::uint32 value)
@@ -145,13 +148,15 @@ const Skin daylight{
     .automationEdge = rgb(0x43237a),
     .textOnAutomation = rgb(0xffffff),
     .backBright = rgb(0xdbd3ec),
-    .backDark = rgb(0xcabee1),
+    .backDark = rgb(0xcdc2e3),
     .armed = rgb(0xffb3ad),
     .pattern = rgb(0x6d6b63),
     .emptyPlace = rgb(0xc9c6be),
     .behindSongPicture = rgb(0xedebe4),
     .behindKeys = rgb(0x1a1c1e),
     .behindSmallKeys = rgb(0x1a1c1e),
+    .heldDarkKey = rgb(0x6cb4f0),
+    .textOnHeldDarkKey = rgb(0x0a0d12),
     .whiteKey = rgb(0xffffff),
     .blackKey = rgb(0x1a1c1e),
     .textOnWhiteKey = rgb(0x0a0d12),
@@ -161,7 +166,6 @@ const Skin daylight{
     .rowKeyEdge = rgb(0x6a6b6a),
     .hotkey = rgb(0x1d1c17),
     .textOnHotkey = rgb(0xffffff),
-    .logoPlate = rgb(0x181f29),
     .notesAndInstruments = {.sections = {{{30.0, 0.185}, {42.0, 0.2}, {54.0, 0.19}, {65.0, 0.19}, {71.0, 0.19}}}}};
 } // namespace
 
@@ -172,17 +176,60 @@ const std::vector<NamedSkin>& readyMadeSkins()
     return skins;
 }
 
-const NamedSkin& chosenSkin(const juce::PropertySet& settings)
+const NamedSkin* readyMadeSkin(const juce::String& name)
 {
     const auto& skins = readyMadeSkins();
-    const auto found = std::ranges::find(skins, settings.getValue(setting), &NamedSkin::name);
-    return found != skins.end() ? *found : skins.front();
+    const auto found = std::ranges::find(skins, name, &NamedSkin::name);
+    return found != skins.end() ? &*found : nullptr;
+}
+
+NamedSkin chosenSkin(const juce::PropertySet& settings)
+{
+    if (const auto own = chosenOwnSkin(settings))
+        return {own->skin.name, skinOf(own->skin)};
+    const auto* found = readyMadeSkin(settings.getValue(nameSetting));
+    return found != nullptr ? *found : readyMadeSkins().front();
+}
+
+// An older version of the app leaves the own skin there when somebody chooses another one, but it changes the name.
+std::optional<OwnSkinWithFile> chosenOwnSkin(const juce::PropertySet& settings)
+{
+    const auto opened = skinFromText(settings.getValue(ownSkinSetting).toStdString());
+    if (!opened || opened.value().skin.name != settings.getValue(nameSetting))
+        return std::nullopt;
+    OwnSkinWithFile own{.skin = opened.value().skin};
+    const auto file = settings.getValue(fileSetting);
+    const auto name = file.fromFirstOccurrenceOf(betweenContentAndName, false, false);
+    const auto content =
+        Checksum::fromText(file.upToFirstOccurrenceOf(betweenContentAndName, false, false).toStdString());
+    if (content && name.isNotEmpty())
+        own.file = FileOfSkin{name, *content};
+    return own;
 }
 
 void choose(const NamedSkin& chosen, juce::PropertySet& settings, juce::Component& window)
 {
-    settings.setValue(setting, chosen.name);
+    settings.setValue(nameSetting, chosen.name);
+    settings.removeValue(ownSkinSetting);
+    settings.removeValue(fileSetting);
     changeSkin(chosen.skin, window);
+}
+
+void choose(const OwnSkinWithFile& chosen, juce::PropertySet& settings, juce::Component& window)
+{
+    remember(chosen, settings);
+    changeSkin(skinOf(chosen.skin), window);
+}
+
+void remember(const OwnSkinWithFile& chosen, juce::PropertySet& settings)
+{
+    settings.setValue(ownSkinSetting, toText(withoutSpaces(skinToText(chosen.skin))));
+    settings.setValue(nameSetting, chosen.skin.name);
+    if (chosen.file)
+        settings.setValue(fileSetting,
+                          toText(chosen.file->content.toText()) + betweenContentAndName + chosen.file->name);
+    else
+        settings.removeValue(fileSetting);
 }
 
 } // namespace iconsequence::look

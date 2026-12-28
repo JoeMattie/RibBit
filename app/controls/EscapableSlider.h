@@ -14,6 +14,7 @@ public:
 
     /// Ends a drag until the next press.
     void endDrag() { isDragOver = true; }
+    bool hasDragEnded() const { return isDragOver; }
 
     /// The value came from elsewhere during a drag, so Escape brings back this one.
     void setValueBeforeDrag(double value) { valueBeforeDrag = value; }
