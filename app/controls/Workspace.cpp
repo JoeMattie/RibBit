@@ -5,6 +5,7 @@
 #include "core/playback/SilentTracks.h"
 #include "core/playback/SongNames.h"
 #include "core/playback/Timing.h"
+#include "synth/instruments/ControlTable.h"
 
 #include <algorithm>
 #include <array>
@@ -17,6 +18,20 @@
 namespace iconsequence {
 
 namespace {
+
+/// Whether a file keeps this value as it is. The commands in core know that only for the tracks and Master, and this says
+/// yes for them.
+bool isInControlTable(const ControlName& name, const ControlValue& value)
+{
+    if (name.owner != ControlName::Owner::instrument && name.owner != ControlName::Owner::ownInstrument)
+        return true;
+    const auto control = findControl(name.setting);
+    if (!control)
+        return false;
+    const ControlInfo& info = controlInfo(*control);
+    const auto usable = valueFrom(info, value);
+    return usable && toStore(info, *usable) == value;
+}
 
 constexpr double millisecondsPerSecond = 1000;
 constexpr std::chrono::milliseconds chosenSoundLength{500};
@@ -53,13 +68,6 @@ Note* findNote(Song& song, const Identity& pattern, SlotPosition position)
     return std::get_if<Note>(findSlot(song, pattern, position)); // Which takes null as well.
 }
 
-bool holdsNoteOrStop(const SlotBlock& block)
-{
-    return std::ranges::any_of(block.slots, [](const Slot& slot) {
-        return std::holds_alternative<Note>(slot) || std::holds_alternative<Stop>(slot);
-    });
-}
-
 /// False when all that it writes is there already.
 bool wouldChange(const Song& song, const Command& command)
 {
@@ -82,6 +90,7 @@ bool haveSameNotes(const Song& before, Song after)
     after.masterVolume = before.masterVolume;
     for (std::size_t index = 0; index < after.instruments.size(); ++index) {
         after.instruments[index].controls = before.instruments[index].controls;
+        after.instruments[index].otherOscillators = before.instruments[index].otherOscillators;
         after.instruments[index].isDrum = before.instruments[index].isDrum;
         after.instruments[index].colour = before.instruments[index].colour;
     }
@@ -206,11 +215,14 @@ void Workspace::showPlace(int place, std::optional<Identity> heldLoop)
     const bool changedLoop = std::exchange(loopBeforeCopy, heldLoop) != heldLoop;
     if (shownPlace() != place) {
         const bool endsHalfDone = forgetHalfDone();
+        const bool endsArmed = forgetArmed();
         shown = place;
         heldColumn.reset();
         sendPlayOptions();
         listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
-        if (endsHalfDone)
+        if (endsArmed)
+            tellControlsChanged();
+        else if (endsHalfDone)
             tellModeChanged();
     } else if (changedLoop) {
         sendPlayOptions();
@@ -483,12 +495,194 @@ Status Workspace::openSong(Song song)
     listeners.call([](Listener& listener) { listener.letGoOfKeys(); });
     followedInHistory.reset();
     setGroup(std::nullopt);
+    turnOver(PatternSide::notes);
     currentInstrument = InstrumentNumber{1};
     placeCursor({}, SlotRect::single({}));
     movedSelections.clear();
     selectInOrder(0, std::nullopt);
     backToStart();
     return Done{};
+}
+
+SideSlot Workspace::shownContents(SlotPosition position) const
+{
+    return slotOn(sideInView, editor.song(), shownColumn(), position);
+}
+
+void Workspace::showSide(PatternSide side)
+{
+    followedInHistory.reset();
+    if (side == sideInView || isDragging())
+        return;
+    dropCarried();
+    holdTogether();
+    finishChord();
+    turnOver(side);
+}
+
+void Workspace::turnOver(PatternSide side)
+{
+    if (side == sideInView)
+        return; // Such as after Undo of a velocity, and the chord that is held goes on.
+    holdTogether(); // Keys that wait belong to the side on which they came.
+    closeChord();
+    sideInView = side;
+    const bool wasArmed = forgetArmed();
+    if (showsBack())
+        recordOn = false; // Or a recording would begin by itself as soon as the notes are in view again.
+    beginOrEndTake();
+    lastErasure.reset();
+    showVelocityOfNoteAtCursor();
+    if (wasArmed)
+        tellControlsChanged();
+    else
+        tellModeChanged();
+}
+
+void Workspace::putAutomationNote(SlotPosition position)
+{
+    if (!showsBack() || !isInGrid(position))
+        return;
+    if (std::holds_alternative<Empty>(shownContents(position)) &&
+        !change(setAutomationNote(shownPlace(), position, {})))
+        return;
+    select(SlotRect::single(position));
+}
+
+bool Workspace::canArm() const
+{
+    return !isDragging() && !isHalfDone() && !isCarrying() && selectedSlots == SlotRect::single(cursorPosition) &&
+           std::holds_alternative<AutomationNote>(shownContents(cursorPosition));
+}
+
+void Workspace::setArmed(bool shouldBeArmed)
+{
+    followedInHistory.reset();
+    if (shouldBeArmed == isArmed() || (shouldBeArmed && !canArm()))
+        return;
+    holdTogether();
+    hold(nullptr); // What a slider does from now on is meant for something else.
+    if (shouldBeArmed) {
+        const auto pattern = shownPatterns().patterns.at(static_cast<std::size_t>(rowOf(cursorPosition.track)));
+        armed = ArmedNote{.slot = cursorPosition, .pattern = pattern.value()};
+        ++timesArmed;
+    } else {
+        forgetArmed();
+    }
+    tellControlsChanged();
+}
+
+/// Null when nothing is armed, and when the armed note is gone.
+const AutomationNote* Workspace::armedNote() const
+{
+    if (!armed)
+        return nullptr;
+    const auto& patterns = editor.song().patterns;
+    const auto pattern = std::ranges::find(patterns, armed->pattern, &Pattern::identity);
+    const auto onScreen = shownPatterns().patterns.at(static_cast<std::size_t>(rowOf(armed->slot.track)));
+    if (pattern == patterns.end() || onScreen != armed->pattern)
+        return nullptr;
+    const auto note = pattern->automation.find(inPattern(armed->slot));
+    return note == pattern->automation.end() ? nullptr : &note->second;
+}
+
+/// Returns whether one was armed. Then the controls show something else, which their listeners still have to hear of.
+bool Workspace::forgetArmed()
+{
+    if (!std::exchange(armed, std::nullopt))
+        return false;
+    ++timesArmed;
+    hold(nullptr);
+    armedSettings = {};
+    hasEnteredColumn = false; // The screen stayed here while the song went on. It goes along again from the next column.
+    return true;
+}
+
+void Workspace::tellControlsChanged()
+{
+    followTrackOfCursor();
+    if (!playing)
+        sendSong();
+    songChanges.sendChangeMessage(); // Every control that shows the song listens to this.
+    tellModeChanged();
+}
+
+/// By the numbers that the controls have in this song.
+const Workspace::ArmedSettings& Workspace::settingsWhileArmed() const
+{
+    const AutomationNote* note = armedNote();
+    const auto now = editor.snapshot();
+    if (!note || armedSettings.from == now)
+        return armedSettings;
+    armedSettings = {.from = now, .shown = now, .changes = {}};
+    auto withChanges = std::make_shared<Song>(*now);
+    for (const auto& [text, value] : note->changes) {
+        const auto stored = ControlName::from(text);
+        if (!stored)
+            continue;
+        const ControlName name = stored->inRow(rowOf(armed->slot.track));
+        if (setControl(name, value).change(*withChanges).ok()) // Else it does nothing in the song either.
+            armedSettings.changes.insert_or_assign(name.text(), value);
+    }
+    armedSettings.shown = std::move(withChanges);
+    return armedSettings;
+}
+
+const Song& Workspace::songOnControls() const
+{
+    return armedNote() ? *settingsWhileArmed().shown : editor.song();
+}
+
+bool Workspace::moveControl(const ControlName& control, const ControlValue& value, HeldSlider slider)
+{
+    if (armedNote() && !ControlName::from(control.text()))
+        return !refusesWhileArmed();
+    if (!isInControlTable(control, value)) {
+        say("This control cannot be set to that.");
+        return false;
+    }
+    if (armedNote())
+        return change(setInAutomationNote(shownPlace(), armed->slot, control, value), slider);
+    const auto before = editor.snapshot();
+    const bool isDone = change(setControl(control, value), slider);
+    if (isDone && editor.snapshot() == before)
+        keepByHand(control);
+    return isDone;
+}
+
+void Workspace::keepByHand(const ControlName& control)
+{
+    if (playing)
+        engine.keepByHand(control);
+}
+
+std::optional<ControlValue> Workspace::valueInNote(const ControlName& control) const
+{
+    if (!armedNote())
+        return std::nullopt;
+    const ControlChanges& changes = settingsWhileArmed().changes;
+    const auto found = changes.find(control.text());
+    return found == changes.end() ? std::nullopt : std::optional(found->second);
+}
+
+void Workspace::takeOutOfNote(const ControlName& control, HeldSlider slider)
+{
+    if (valueInNote(control))
+        change(takeOutOfAutomationNote(shownPlace(), armed->slot, control), slider);
+}
+
+void Workspace::takeOutOfNoteAtCursor(const ControlName& control)
+{
+    if (showsBack())
+        change(takeOutOfAutomationNote(shownPlace(), cursorPosition, control));
+}
+
+bool Workspace::refusesWhileArmed()
+{
+    if (!armed)
+        return false;
+    say("An automation note cannot change this. Switch Armed off first.");
+    return true;
 }
 
 void Workspace::tapSlot(SlotPosition position, bool isPlain)
@@ -499,7 +693,7 @@ void Workspace::tapSlot(SlotPosition position, bool isPlain)
     const SlotRect slot = SlotRect::single(position);
     placeCursor({slot.track, slot.step}, slot);
     showVelocityOf(noteAtCursor());
-    if (toggles.isOn(Toggle::tapSwitchesInstrument) && isPlain && !isOneOfSeveral && !isInstrumentKept())
+    if (toggles.isOn(Toggle::tapSwitchesInstrument) && !showsBack() && isPlain && !isOneOfSeveral && !isInstrumentKept())
         switchToInstrumentAt(cursorPosition);
     if (toggles.isOn(Toggle::tapMovesPlayhead))
         movePlayheadTo(cursorPosition.step);
@@ -556,7 +750,7 @@ void Workspace::selectAll()
 
 void Workspace::hearSlot(SlotPosition position)
 {
-    if (toggles.isOn(Toggle::hearTappedNote))
+    if (toggles.isOn(Toggle::hearTappedNote) && !showsBack())
         soundSlot(position);
     else
         letGoOfNotes();
@@ -611,10 +805,15 @@ void Workspace::tryErasing(const SlotRect& slots)
     const auto pattern = shownPatterns().patterns.at(static_cast<std::size_t>(rowOf(slots.track)));
     if (!pattern)
         return;
-    triedChange = [pattern = *pattern, slots](Song& song) {
-        for (int step = slots.step; step < slots.step + slots.steps; ++step)
-            if (Slot* slot = findSlot(song, pattern, {slots.track, step}))
-                *slot = Empty{};
+    triedChange = [pattern = *pattern, slots, isBack = showsBack()](Song& song) {
+        const auto found = std::ranges::find(song.patterns, pattern, &Pattern::identity);
+        for (int step = slots.step; found != song.patterns.end() && step < slots.step + slots.steps; ++step) {
+            const SlotPosition slot = inPattern({slots.track, step});
+            if (isBack)
+                found->automation.erase(slot);
+            else
+                found->at(slot) = Empty{};
+        }
         return true;
     };
     playTriedChange();
@@ -623,17 +822,26 @@ void Workspace::tryErasing(const SlotRect& slots)
 /// Gives the engine a changed copy of the song. Only the engine gets it, so undo and files never see it.
 void Workspace::playTriedChange()
 {
-    if (!triedChange)
-        return;
-    auto song = std::make_shared<Song>(editor.song());
-    if (triedChange(*song))
-        engine.setSong(std::move(song)); // Otherwise it has the open song.
+    if (triedChange || hearsArmedNote())
+        sendSong();
 }
 
 void Workspace::forgetTriedChange()
 {
     if (std::exchange(triedChange, nullptr))
-        engine.setSong(editor.snapshot());
+        sendSong();
+}
+
+/// The open song, unless something is tried or armed. An armed note is heard only while nothing plays. A song that plays
+/// makes the change by itself, when it gets there.
+void Workspace::sendSong()
+{
+    if (!triedChange && !hearsArmedNote())
+        return engine.setSong(editor.snapshot());
+    auto song = std::make_shared<Song>(hearsArmedNote() ? songOnControls() : editor.song());
+    if (triedChange)
+        triedChange(*song);
+    engine.setSong(std::move(song));
 }
 
 void Workspace::letGoOfNotes()
@@ -643,7 +851,7 @@ void Workspace::letGoOfNotes()
 
 void Workspace::soundSlotForABeat(SlotPosition position)
 {
-    const auto note = noteAt(position);
+    const auto note = showsBack() ? std::nullopt : noteAt(position);
     if (!note) // Such a slot must not take its track from a key that is held.
         return;
     const double step = framesPerStep(editor.song().tempo, millisecondsPerSecond) * (halfSpeed ? 2 : 1);
@@ -664,7 +872,7 @@ void Workspace::step(int steps)
 Press Workspace::pressStep(int steps)
 {
     const SlotRect wholeStep{.track = 0, .step = moveBySteps(steps).step, .tracks = trackCount, .steps = 1};
-    const bool isHeard = toggles.isOn(Toggle::hearStep) && !playing;
+    const bool isHeard = toggles.isOn(Toggle::hearStep) && !playing && !showsBack();
     held.letGo(std::exchange(stepPress, isHeard ? holdNotes(wholeStep) : Press::none));
     return stepPress;
 }
@@ -937,7 +1145,7 @@ void Workspace::setDragging(bool isDragging)
 
 bool Workspace::canClone() const
 {
-    return !cursorFollows() && holdsNoteOrStop(copySlots(shownSlots(), selectedSlots));
+    return !cursorFollows() && holdsNoteOrStop(copyFrom(selectedSlots));
 }
 
 void Workspace::pressClone()
@@ -993,6 +1201,7 @@ void Workspace::moveSecondCorner(SlotDistance wanted)
 void Workspace::beginHalfDone(HalfDone what)
 {
     closeChord(); // Or the cursor could move on in the middle of it.
+    setArmed(false);
     halfDone = HalfDoneHere{.what = what, .patterns = shownPatterns()};
     tellModeChanged();
 }
@@ -1020,9 +1229,8 @@ void Workspace::dropSelection(SlotDistance wanted, DragAction action)
     const SlotDistance distance = limitToGrid(selectedSlots, wanted);
     if (distance == SlotDistance{})
         return;
-    const int place = shownPlace();
-    if (change(action == DragAction::move ? moveSlots(place, selectedSlots, distance)
-                                          : copySlots(place, selectedSlots, distance)))
+    const auto command = action == DragAction::move ? commands().move : commands().copy;
+    if (change(command(shownPlace(), selectedSlots, distance)))
         shiftSelection(distance);
 }
 
@@ -1052,8 +1260,7 @@ bool Workspace::pickUpSelection()
     dropCarried();
     holdTogether();
     finishChord();
-    const auto isEmpty = [](const Slot& slot) { return std::holds_alternative<Empty>(slot); };
-    if (std::ranges::all_of(copySlots(shownSlots(), selectedSlots).slots, isEmpty))
+    if (!isAnythingSelected())
         return false;
     hold(nullptr);
     collectStepOf(StepOf::carry);
@@ -1071,7 +1278,7 @@ bool Workspace::isCarriedHere() const
 /// Always from where it began, or it would erase what it passes over.
 bool Workspace::carryTo(SlotDistance distance)
 {
-    auto command = moveSlots(carried->place, carried->before.slots, distance);
+    auto command = commands().move(carried->place, carried->before.slots, distance);
     command.change = [start = carried->start, move = std::move(command.change)](Song& song) {
         song = *start;
         return move(song);
@@ -1144,7 +1351,7 @@ void Workspace::beginOrEndTake()
     if (!take)
         return beginTake();
     letGoOfRecordedKey(keyClock());
-    if (!playing)
+    if (!playing || showsBack()) // What is done on the back is no part of the take, nor of its Undo step.
         take->finishInSilence();
     if (!take->isWaiting())
         endTake();
@@ -1259,12 +1466,16 @@ std::optional<Note> Workspace::noteInsteadOfStop(SlotPosition stop)
 
 void Workspace::enterNote(Pitch pitch)
 {
+    if (showsBack())
+        return;
     if (change(setSlot(shownPlace(), cursorPosition, nextNote(pitch))))
         selectWritten(SlotRect::single(cursorPosition));
 }
 
 void Workspace::enterStop()
 {
+    if (showsBack())
+        return;
     holdTogether();
     finishChord();
     const SlotRect tracks = selectedSlots; // After a chord, those of the chord.
@@ -1277,6 +1488,8 @@ void Workspace::enterStop()
 
 void Workspace::enterBreak()
 {
+    if (showsBack())
+        return;
     finishChord();
     change(setSlot(shownPlace(), cursorPosition, PatternBreak{}));
 }
@@ -1291,14 +1504,24 @@ void Workspace::setVelocity(Velocity velocity, HeldSlider slider)
     const bool wholeSelection = toggles.isOn(Toggle::velocityChangesSelection);
     const SlotRect slots = wholeSelection ? selectedSlots : SlotRect::single(cursorPosition);
     nextVelocity = velocity;
-    if (!cursorFollows())
+    if (!showsBack() && !cursorFollows())
         changeDuringChord(iconsequence::setVelocity(shownPlace(), slots, velocity), slider);
     tellModeChanged();
 }
 
+std::optional<bool> Workspace::glideAtCursor() const
+{
+    const SideSlot contents = shownContents(cursorPosition);
+    if (const auto* note = std::get_if<Note>(&contents))
+        return note->glide;
+    if (const auto* note = std::get_if<AutomationNote>(&contents))
+        return note->glide;
+    return std::nullopt;
+}
+
 void Workspace::setGlideAtCursor(bool shouldGlide)
 {
-    change(setGlide(shownPlace(), SlotRect::single(cursorPosition), shouldGlide));
+    change(commands().setGlide(shownPlace(), SlotRect::single(cursorPosition), shouldGlide));
 }
 
 void Workspace::setInstrument(InstrumentNumber instrument)
@@ -1306,7 +1529,7 @@ void Workspace::setInstrument(InstrumentNumber instrument)
     followedInHistory.reset();
     if (instrument == currentInstrument)
         return;
-    if (editor.song().trackLock)
+    if (editor.song().trackLock && !armed)
         return goToTrackOf(instrument);
     currentInstrument = instrument;
     held.letGo(chosenPresetPress);
@@ -1327,7 +1550,7 @@ void Workspace::goToTrackOf(InstrumentNumber instrument)
 /// one now. Then the listeners still have to hear of it.
 bool Workspace::followTrackOfCursor()
 {
-    if (!editor.song().trackLock)
+    if (!editor.song().trackLock || armed)
         return false;
     const auto instrument = instrumentOfTrack(cursorPosition.track);
     if (std::exchange(currentInstrument, instrument) == instrument)
@@ -1350,8 +1573,15 @@ void Workspace::hearChosenPreset(const Note& note, bool isChosenAgain)
         held.sound(chosenPresetPress, cursorPosition.track, note, layerBesideSong(), chosenSoundLength);
 }
 
+bool Workspace::isAnythingSelected() const
+{
+    return !isEmpty(copyFrom(selectedSlots));
+}
+
 int Workspace::selectedNotes() const
 {
+    if (showsBack())
+        return 0;
     return static_cast<int>(
         std::ranges::count_if(copySlots(shownSlots(), selectedSlots).slots,
                               [](const Slot& slot) { return std::holds_alternative<Note>(slot); }));
@@ -1361,7 +1591,7 @@ void Workspace::clear()
 {
     holdTogether();
     const auto before = editor.snapshot();
-    if (change(clearSlots(shownPlace(), selectedSlots)) && editor.snapshot() != before)
+    if (change(commands().clear(shownPlace(), selectedSlots)) && editor.snapshot() != before)
         tellErased();
 }
 
@@ -1385,39 +1615,36 @@ float Workspace::redness() const
 void Workspace::cut()
 {
     copy();
-    change(cutSlots(shownPlace(), selectedSlots));
+    change(commands().cut(shownPlace(), selectedSlots));
 }
 
 void Workspace::copy()
 {
     followedInHistory.reset();
     holdTogether();
-    clipboard = copySlots(shownSlots(), selectedSlots);
+    clipboards.at(static_cast<std::size_t>(sideInView)) = copyFrom(selectedSlots);
     tellModeChanged();
 }
 
 void Workspace::paste()
 {
-    if (!clipboard)
+    if (!canPaste() || !pasteAt(cursorPosition, *clipboard()))
         return;
-    if (!pasteAt(cursorPosition, *clipboard))
-        return;
-    const SlotPosition next = stepCursor(cursorPosition, clipboard->steps);
+    const SlotPosition next = stepCursor(cursorPosition, stepsOf(*clipboard()));
     placeCursor(next, SlotRect::single(next));
 }
 
 void Workspace::copySelectionTo(SlotPosition topLeft)
 {
     holdTogether();
-    const SlotBlock block = copySlots(shownSlots(), selectedSlots);
+    const SideBlock block = copyFrom(selectedSlots);
     if (!holdsNoteOrStop(block))
         return; // Gaps alone would only erase what lies beside this slot.
     const auto landing = landingOfCopyAt(topLeft);
     const MovedSelection::Side before{editor.snapshot(), selectedNow()};
-    const bool isSingle = block.slots.size() == 1;
-    const bool isPlaced = landing
-                              ? pasteAt({landing->to.track, landing->to.step}, copySlots(shownSlots(), landing->from))
-                              : pasteAt(topLeft, block);
+    const bool isSingle = selectedSlots.tracks * selectedSlots.steps == 1;
+    const bool isPlaced = landing ? pasteAt({landing->to.track, landing->to.step}, copyFrom(landing->from))
+                                  : pasteAt(topLeft, block);
     if (!isPlaced || !landing)
         return;
     select(landing->to);
@@ -1437,7 +1664,7 @@ std::optional<Workspace::Landing> Workspace::landingOfCopyAt(SlotPosition topLef
     const SlotRect to = SlotRect::spanning(first, last);
     const SlotRect from{selectedSlots.track + first.track - topLeft.track,
                         selectedSlots.step + first.step - topLeft.step, to.tracks, to.steps};
-    return holdsNoteOrStop(copySlots(shownSlots(), from)) ? std::optional(Landing{from, to}) : std::nullopt;
+    return holdsNoteOrStop(copyFrom(from)) ? std::optional(Landing{from, to}) : std::nullopt;
 }
 
 /// The top left of a copy that touches the selection on this side.
@@ -1477,7 +1704,7 @@ void Workspace::eraseToTheLeft()
         .track = selectedSlots.track, .step = selectedSlots.step - 1, .tracks = selectedSlots.tracks, .steps = 1};
     MovedSelection::Side before{editor.snapshot(), selectedNow()};
     const bool wasRed = redness() > 0;
-    if (!change(clearSlots(shownPlace(), column)))
+    if (!change(commands().clear(shownPlace(), column)))
         return;
     const Selected next{{cursorPosition.track, column.step}, column};
     const bool hasErased = editor.snapshot() != before.song;
@@ -1561,25 +1788,27 @@ CopyStep Workspace::copyStepOf(const std::optional<HistoryStep>& done) const
     return isUndo == copied->isTakenOut ? CopyStep::place : CopyStep::takeBack;
 }
 
-bool Workspace::pasteAt(SlotPosition topLeft, const SlotBlock& block)
+bool Workspace::pasteAt(SlotPosition topLeft, const SideBlock& block)
 {
     const Gaps gaps = toggles.isOn(Toggle::pastedGapsErase) ? Gaps::erase : Gaps::keep;
-    return change(pasteSlots(shownPlace(), topLeft, block, {.gaps = gaps}));
+    return change(pasteBlock(shownPlace(), topLeft, block, {.gaps = gaps}));
 }
 
 void Workspace::transpose(int semitones)
 {
-    change(transposeSlots(shownPlace(), selectedSlots, semitones));
+    if (!showsBack())
+        change(transposeSlots(shownPlace(), selectedSlots, semitones));
 }
 
 void Workspace::rotate(int steps)
 {
-    change(rotateSlots(shownPlace(), selectedSlots, steps));
+    change(commands().rotate(shownPlace(), selectedSlots, steps));
 }
 
 void Workspace::setInstrumentOfNotes()
 {
-    change(iconsequence::setInstrumentOfNotes(shownPlace(), selectedSlots, currentInstrument));
+    if (!showsBack())
+        change(iconsequence::setInstrumentOfNotes(shownPlace(), selectedSlots, currentInstrument));
 }
 
 void Workspace::undo()
@@ -1607,6 +1836,8 @@ void Workspace::undoOrRedo(bool isUndo)
         holdTogether(); // What waits is written first, because it came last.
     const auto left = editor.snapshot();
     if (const auto step = goThroughHistory([&] { return isUndo ? editor.undo() : editor.redo(); })) {
+        if (const auto side = changedSide(*left, editor.song()))
+            turnOver(*side);
         crossMovedSelection(*left, step->number, isUndo);
         // While a chord goes on, the next key keeps the velocity that is set, unless this step changed the note itself.
         if (!chord || slotAt(*left, shownColumn(), cursorPosition) != shownSlot(cursorPosition))
@@ -1832,7 +2063,6 @@ void Workspace::changeListenerCallback(juce::ChangeBroadcaster* source)
 /// tapped during playback or a copy placed by right click then. Otherwise the screen stays at its number.
 void Workspace::followSong(std::optional<PlaceRange> groupNow)
 {
-    playTriedChange(); // Because the engine has just got the song without it.
     const auto& order = editor.song().order;
     const int before = shown;
     const bool showsHeldColumn = heldColumn && heldColumn == identityAt(knownOrder, shown);
@@ -1840,6 +2070,8 @@ void Workspace::followSong(std::optional<PlaceRange> groupNow)
         shown = afterEdit(shown, knownOrder, order);
     shown = shownPlace();
     const bool showsAnother = shown != before;
+    const bool endsArmed = armed && !armedNote() && forgetArmed();
+    playTriedChange(); // Because the engine has just got the song without it.
     if (!areSamePlaces(knownOrder, order))
         rememberGroup();
     const bool isGroupElsewhere = std::exchange(selectedGroup, groupNow) != groupNow;
@@ -1857,7 +2089,9 @@ void Workspace::followSong(std::optional<PlaceRange> groupNow)
     const bool isOtherInstrument = followTrackOfCursor(); // The mode can have been switched on just now.
     if (showsAnother)
         listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
-    if (isGroupElsewhere || endsHalfDone || isOtherInstrument)
+    if (endsArmed)
+        tellControlsChanged();
+    else if (isGroupElsewhere || endsHalfDone || isOtherInstrument)
         tellModeChanged();
 }
 
@@ -1894,6 +2128,7 @@ void Workspace::followPlayback()
         playing = false;
         turnedTo.reset();
         beginOrEndTake();
+        playTriedChange();
         loopBeforeCopy.reset();
         followedInHistory.reset();
         waitAt({placeOfTag(editor.song().order, now.column), now.position.step});
@@ -1920,7 +2155,7 @@ void Workspace::followTo(const Playhead& now)
     if (!place)
         return;
     const bool jumpsFirst = now.command < jumpCommand || now.isJumpWaiting;
-    if (jumpsFirst || isDragging() || isCarrying() || turnedTo)
+    if (jumpsFirst || isDragging() || isCarrying() || turnedTo || armed)
         return;
     // When the place on screen loops, playback follows the screen. If the screen also followed playback, which is
     // heard a moment late, the two could chase each other round.
@@ -1939,11 +2174,14 @@ void Workspace::placeCursor(SlotPosition position, const SlotRect& newSelection)
         return;
     closeChord();
     const bool endsHalfDone = forgetHalfDone();
+    const bool endsArmed = forgetArmed();
     cursorPosition = position;
     selectedSlots = newSelection;
     const bool isOtherInstrument = followTrackOfCursor();
     listeners.call([](Listener& listener) { listener.selectionChanged(); });
-    if (endsHalfDone || isOtherInstrument)
+    if (endsArmed)
+        tellControlsChanged();
+    else if (endsHalfDone || isOtherInstrument)
         tellModeChanged();
 }
 
@@ -1985,6 +2223,8 @@ void Workspace::showVelocityOfNoteAtCursor()
 
 void Workspace::showVelocityOf(const std::optional<Note>& note)
 {
+    if (showsBack())
+        return;
     if (note && std::exchange(nextVelocity, note->velocity) != note->velocity)
         tellModeChanged();
 }
@@ -2088,8 +2328,12 @@ void Workspace::startPlaying()
     const auto firstStep = firstPlayable(editor.song(), start, playOptions());
     if (!firstStep)
         return sayNothingToPlay();
-    if (!sendPlayOptions() || !endPreviewsAndPlay(*firstStep))
+    if (armed)
+        engine.setSong(editor.snapshot()); // The song begins with its own settings, not with those of the note.
+    if (!sendPlayOptions() || !endPreviewsAndPlay(*firstStep)) {
+        playTriedChange();
         return sayEngineIsBehind();
+    }
     playing = true;
     beginOrEndTake();
     heldColumn.reset();
@@ -2163,6 +2407,7 @@ bool Workspace::stopPlaying()
     playing = false;
     turnedTo.reset();
     beginOrEndTake();
+    playTriedChange();
     loopBeforeCopy.reset();
     followedInHistory.reset();
     followPlayback();

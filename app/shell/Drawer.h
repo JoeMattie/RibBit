@@ -15,6 +15,9 @@ public:
     // Both may delete the drawer, but never the button.
     std::function<void()> onClickOutside, onEscape;
 
+    // A screen reader can press the button under a panel. A click there must not reach the panel.
+    bool isButtonCovered = false;
+
     const juce::Button& openedBy() const { return button; }
 
     void paintOverChildren(juce::Graphics&) override;

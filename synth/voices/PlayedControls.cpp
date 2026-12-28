@@ -19,6 +19,7 @@ bool wouldClick(Control control)
     case Control::sustain:
     case Control::volume:
     case Control::pan:
+    case Control::soundVolume:
         return true;
     default:
         return false;
@@ -27,13 +28,13 @@ bool wouldClick(Control control)
 
 } // namespace
 
-void PlayedControls::jumpTo(const InstrumentSound& sound)
+void PlayedControls::jumpTo(const OscillatorSound& sound)
 {
     aimAt(sound);
     values = wanted;
 }
 
-void PlayedControls::aimAt(const InstrumentSound& sound)
+void PlayedControls::aimAt(const OscillatorSound& sound)
 {
     for (std::size_t index = 0; index < values.size(); ++index) {
         const auto control = static_cast<Control>(index);
