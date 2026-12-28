@@ -778,11 +778,26 @@ bool SongDesk::areStillAgreed(const std::vector<Leaving>& all)
 
 void SongDesk::close(std::function<void()> then)
 {
+    readMessageInFront();
+    if (!questions.empty()) {
+        questions.front().holdsUpClosing = true;
+        return changed();
+    }
     if (!isFreeOrSaysWhy())
         return;
     startWith(*inView);
     stopPlaying();
     leaveExport(then);
+}
+
+// Whoever closes the app has seen it. The ones behind it have not been on the screen yet, so they still come.
+void SongDesk::readMessageInFront()
+{
+    if (questions.empty() || !questions.front().question.isMessage())
+        return;
+    const auto next = std::exchange(waitingToOpen, std::nullopt); // Closing is newer. After Cancel, it opens.
+    answer(questions.front().question.escape);
+    waitingToOpen = next;
 }
 
 void SongDesk::stopPlaying()

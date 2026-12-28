@@ -49,6 +49,8 @@ private:
     {
         showTitle();
         showQuestion();
+        if (questionBox != nullptr && desk.isClosingHeldUp())
+            questionBox->sayThatClosingWaits();
     }
 
     AppContext& context;
@@ -58,6 +60,7 @@ private:
     ButtonWithKey save{"Save"};
     WindowKeys keys{*this};
     SafePointer<SongWindow> songWindow; // While it is open.
+    SafePointer<QuestionBox> questionBox; // While it is in front.
     std::pair<int, bool> shown; // The number of the question, and whether it is the export instead.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FilesArea)

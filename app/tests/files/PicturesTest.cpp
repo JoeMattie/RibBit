@@ -474,6 +474,8 @@ TEST_CASE("every answer that loses something has a warning, no other has one, an
 TEST_CASE("every question fits in its box")
 {
     const AppStyle style;
+    CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::body(), questions::closingWaits()) <
+          card::width - 2 * card::padding);
     for (const auto& [name, question] : everyQuestion()) {
         CAPTURE(name);
         QuestionBox box{question};
@@ -618,6 +620,8 @@ TEST_CASE("pictures of the files area")
     REQUIRE(rig.app.workspace.openSong(longSong));
     rig.desk.exportSound();
     rig.saveBothSizes("export-choices");
+    rig.desk.close([] { FAIL("The app must not close now."); });
+    rig.saveBothSizes("export-choices-while-closing");
     rig.answer("Cancel");
     for (const auto& [name, offer] : exportOffers()) {
         rig.desk.ask(questions::exportSong(offer), {});
@@ -643,6 +647,11 @@ TEST_CASE("pictures of the files area")
     startExport();
     rig.saveBothSizes("export-finished");
     rig.answer("OK");
+
+    rig.desk.ask(questions::saveChanges("Night bus"), {});
+    rig.desk.close([] { FAIL("The app must not close now."); });
+    rig.save("question-while-closing");
+    rig.answer("Cancel");
 
     for (const auto& [name, question] : everyQuestion()) {
         rig.desk.ask(question, {});

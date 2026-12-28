@@ -33,6 +33,12 @@ QuestionBox::QuestionBox(const Question& toAsk) : question(toAsk)
     addChildComponent(lines);
     lines.setVisible(!question.lines.isEmpty());
 
+    closing.setText(questions::closingWaits(), juce::dontSendNotification);
+    closing.setFont(look::font::body());
+    closing.setBorderSize({});
+    look::setColour(closing, juce::Label::textColourId, &look::Skin::warning);
+    addChildComponent(closing);
+
     if (question.exportOffer != nullptr) {
         choices = std::make_unique<ExportChoicesView>(*question.exportOffer);
         addAndMakeVisible(*choices);
@@ -169,6 +175,15 @@ void QuestionBox::pressWasLost()
         press->pressWasLost();
 }
 
+void QuestionBox::sayThatClosingWaits()
+{
+    if (closing.isVisible())
+        return;
+    closing.setVisible(true);
+    juce::AccessibilityHandler::postAnnouncement(closing.getText(),
+                                                 juce::AccessibilityHandler::AnnouncementPriority::medium);
+}
+
 // JUCE gives the focus back to the part that had it, and that can lie behind this. A click can come before that.
 void QuestionBox::windowCameBack()
 {
@@ -196,7 +211,7 @@ void QuestionBox::resized()
         answer->setBounds(row.removeFromLeft(width));
         row.removeFromLeft(look::size::gap);
     }
-    area.removeFromBottom(card::padding);
+    closing.setBounds(area.removeFromBottom(card::padding));
     if (choices != nullptr)
         choices->setBounds(area.removeFromBottom(choicesHeight()));
     lines.setBounds(area.removeFromBottom(linesHeight()));

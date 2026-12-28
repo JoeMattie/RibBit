@@ -967,6 +967,49 @@ TEST_CASE("a question lies over the whole page until it is answered")
     }
 }
 
+TEST_CASE("closing the app takes a message off the page, and a question says that the closing waits")
+{
+    PageRig rig;
+    rig.saveOpenSongAs("Bus");
+    auto closed = 0;
+    const auto close = [&] {
+        rig.desk.close([&] { ++closed; });
+        rig.settle();
+    };
+    const auto isSaid = [&rig] {
+        for (const auto* part : rig.box()->getChildren())
+            if (const auto* words = dynamic_cast<const juce::Label*>(part); words != nullptr && words->isVisible())
+                return words->getText() == questions::closingWaits() && !words->getBounds().isEmpty();
+        return false;
+    };
+    SUBCASE("a message")
+    {
+        rig.desk.ask(questions::exported(rig.song("Bus"), {}), {});
+        rig.settle();
+        REQUIRE(rig.box() != nullptr);
+        close();
+        CHECK(rig.box() == nullptr);
+        CHECK(closed == 1);
+    }
+    SUBCASE("a question")
+    {
+        rig.edit();
+        rig.desk.newSong();
+        rig.settle();
+        auto* box = rig.box();
+        REQUIRE(box != nullptr);
+        CHECK_FALSE(isSaid());
+        close();
+        CHECK(rig.box() == box); // The same one, and its answers are where they were.
+        CHECK(isSaid());
+        rig.press(*box, "Cancel");
+        close();
+        REQUIRE(rig.box() != nullptr);
+        CHECK_FALSE(isSaid());
+        CHECK(closed == 0);
+    }
+}
+
 TEST_CASE("a page that opens while something is asked shows the question")
 {
     test::DeskRig rig;

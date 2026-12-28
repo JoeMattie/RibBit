@@ -153,6 +153,7 @@ void FilesArea::showQuestion()
         return context.panels.closeQuestion();
     auto box = std::make_unique<QuestionBox>(*question);
     box->onAnswer = [&songDesk = desk](int answer) { songDesk.answer(answer); };
+    questionBox = box.get();
     context.panels.showQuestion(std::move(box));
 }
 

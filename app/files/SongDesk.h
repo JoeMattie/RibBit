@@ -69,6 +69,8 @@ public:
     // Null while there is nothing to ask. It must be answered before anything else on the page can be used.
     const Question* question() const { return questions.empty() ? nullptr : &questions.front().question; }
     int questionNumber() const { return questions.empty() ? 0 : questions.front().number; } // A new one for each.
+    // Whether somebody has tried to close the app while this question was in front.
+    bool isClosingHeldUp() const { return !questions.empty() && questions.front().holdsUpClosing; }
     void answer(int index);
     // Asks once the questions before it are answered. There is one thing to do for each answer, in the same order.
     // Those that are left out do nothing.
@@ -138,7 +140,8 @@ public:
                    std::function<void(const SeveralFilesEnd&)> then, PressedIn = {});
 
     // Stops the song, asks about an export that runs, finishes the other files, asks about unsaved changes and then
-    // calls this, unless the person cancels. It waits until everything that the app had to say was read.
+    // calls this, unless the person cancels. It waits until everything that the app had to say was read. A message that
+    // is in front goes. For any other question it does nothing, except that isClosingHeldUp() is true from then on.
     void close(std::function<void()> then);
     // They have to be there for as long as close() can be called. They get spare copies like songs.
     void finishBeforeClosing(OtherFiles&);
@@ -167,6 +170,7 @@ private:
         Question question;
         std::vector<Then> then;
         int number;
+        bool holdsUpClosing = false;
     };
     using AskToSave = std::function<Question(const juce::String& title)>;
     // Where another song comes from: nowhere, a file or a recovery copy.
@@ -324,6 +328,7 @@ private:
     bool isStillAgreed(const Leaving&);
     bool areStillAgreed(const std::vector<Leaving>&); // Else they all stay, with their recovery copies.
     void stayWith(const std::vector<Leaving>&);
+    void readMessageInFront();
     void leaveExport(const Then& close);
     void finishOtherFiles(const Then& close);
     void closeSong(const Then& close);
