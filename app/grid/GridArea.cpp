@@ -706,6 +706,12 @@ void GridArea::showBlockLanding(grid::GridPicture& picture, const SlotRect& bloc
     showAfter(picture, (picture.landsAsCopy ? commands.copy : commands.move)(workspace.shownPlace(), block, distance));
 }
 
+// The picture holds the colours of the instruments.
+void GridArea::lookAndFeelChanged()
+{
+    refresh();
+}
+
 void GridArea::refresh()
 {
     auto next = pictureNow();

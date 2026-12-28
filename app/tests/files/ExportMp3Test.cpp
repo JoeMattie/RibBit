@@ -323,7 +323,7 @@ TEST_CASE("an MP3 is made from the same sound as a 16-bit WAV, with the title, t
 
     const auto frames = test::readWav(rig.wav).sound.getNumSamples();
     auto tags = tagsOf(tune());
-    tags.cover = songCover(tune(), songs::digitShapes());
+    tags.cover = songCover(tune(), songs::digitShapes(), *look::palette());
     REQUIRE(tags.cover.size() > 0);
     auto expected = test::tagFor(tags);
     const auto samples = samplesIn(bytesOf(rig.wav), frames);

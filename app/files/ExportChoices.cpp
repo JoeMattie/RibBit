@@ -245,7 +245,7 @@ ExportChoicesView::ExportChoicesView(ExportOffer& toFill)
         addAndMakeVisible(row);
     midiNote.setText("MIDI carries the notes, not the sounds.", juce::dontSendNotification);
     midiNote.setFont(look::font::body());
-    midiNote.setColour(juce::Label::textColourId, look::colour::text);
+    look::setColour(midiNote, juce::Label::textColourId, &look::Skin::text);
     midiNote.setBorderSize({});
     midiNote.setJustificationType(juce::Justification::topLeft);
     addChildComponent(midiNote);
@@ -288,6 +288,11 @@ int ExportChoicesView::neededHeight(int width) const
     const auto reasonAndHelp = (offer.whyNoMp3.isEmpty() ? 0 : look::size::gap + reasonHeight(width)) +
                                (help.isVisible() ? look::size::gap + look::size::touchTarget : 0);
     return 3 * rowHeight + 2 * gapBetweenRows + reasonAndHelp;
+}
+
+void ExportChoicesView::lookAndFeelChanged()
+{
+    reason.setColour(look::colour::text);
 }
 
 void ExportChoicesView::paint(juce::Graphics& g)

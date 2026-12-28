@@ -32,6 +32,7 @@ constexpr ChoicesOf<Waveform> waveforms{{
     {"crunch", "Crunch"},
     {"hiss", "Hiss"},
     {"clap", "Clap"},
+    {drawnWaveform, "Drawn"},
 }};
 
 constexpr ChoicesOf<Chord> chords{{
@@ -453,13 +454,15 @@ ControlValues settingsOfOneOscillator(const ControlValues& settings, std::span<c
     for (const ControlInfo& info : controls)
         if (const auto stored = settings.find(std::string(info.id)); !info.ofWholeSound && stored != settings.end())
             own.insert(*stored);
+    if (const DrawnWave* drawn = drawnWaveIn(settings))
+        own.insert_or_assign(std::string(drawnWaveSetting), *drawn);
     return own;
 }
 
 OscillatorSound::OscillatorSound(const ControlValues& settings, Identity soundItBelongsTo) : sound(soundItBelongsTo)
 {
     take(settings);
-    chooseWave();
+    chooseWave(settings);
 }
 
 OscillatorSound::OscillatorSound(const ControlValues& settings, const OscillatorSound& first) : sound(first.sound)
@@ -471,7 +474,7 @@ OscillatorSound::OscillatorSound(const ControlValues& settings, const Oscillator
             const bool isChord = info.control == Control::chord || info.control == Control::roll;
             values[index] = isChord ? static_cast<float>(info.defaultValue) : first.values[index];
         }
-    chooseWave();
+    chooseWave(settings);
 }
 
 void OscillatorSound::take(const ControlValues& settings)
@@ -482,13 +485,20 @@ void OscillatorSound::take(const ControlValues& settings)
         if (const auto control = findControl(id))
             if (const auto value = valueFrom(controlInfo(*control), stored))
                 values[static_cast<std::size_t>(*control)] = static_cast<float>(*value);
+
+    const DrawnWave* drawn = drawnWaveIn(settings);
+    if (choice<Waveform>(Control::waveform) == Waveform::drawn
+        && (!drawn || drawn->points.size() < DrawnWave::fewestPoints))
+        values[static_cast<std::size_t>(Control::waveform)]
+            = static_cast<float>(controlInfo(Control::waveform).defaultValue);
 }
 
-void OscillatorSound::chooseWave()
+void OscillatorSound::chooseWave(const ControlValues& settings)
 {
     const auto waveform = choice<Waveform>(Control::waveform);
+    const double width = hasWidth(waveform) ? static_cast<double>((*this)[Control::width]) : 50;
     waveToPlay = &waveOf(waveform);
-    toPlay = sourceOf(waveform, hasWidth(waveform) ? static_cast<double>((*this)[Control::width]) : 50);
+    toPlay = waveform == Waveform::drawn ? sourceOf(*drawnWaveIn(settings), width) : sourceOf(waveform, width);
 }
 
 void OscillatorSound::takeWaveFrom(const OscillatorSound& other)
