@@ -372,13 +372,20 @@ bool SynthPage::keepsInstrument() const
     return sounds.isVisible() || title->isNaming() || drawing.isOn();
 }
 
+namespace {
+void saySaved(Workspace& workspace, const juce::String& whereItIs)
+{
+    workspace.say("Saved " + whereItIs + ".");
+}
+} // namespace
+
 void SynthPage::save()
 {
     refresh();
     instrument.save([page = SafePointer<SynthPage>{this}, &space = workspace,
                      pressedFor = instrument.soundHere()](const OpenInstrument::SaveAnswer& answer) {
         if (answer.whereItIs.isNotEmpty())
-            space.say("Saved " + answer.whereItIs + ".");
+            saySaved(space, answer.whereItIs);
         else if (answer.whyNot.isNotEmpty())
             space.say(answer.whyNot); // Also when somebody has closed this page meanwhile.
         if (page != nullptr)
@@ -394,20 +401,29 @@ void SynthPage::showSaved(const OpenInstrument::SaveAnswer& answer,
     const auto here = instrument.soundHere();
     const auto isStillOpen = here && pressedFor && here->isSameSound(*pressedFor);
     if (answer.onlyWhenAsked && isStillOpen && !title->isNaming() && !drawing.isOn())
-        startSavingAs(answer.onlyWhenAsked->folder, toText(answer.onlyWhenAsked->name));
+        startSavingAs(answer.onlyWhenAsked->folder, toText(answer.onlyWhenAsked->name), answer);
 }
 
-void SynthPage::startSavingAs(const SoundFolder& folder, const juce::String& suggestion)
+void SynthPage::startSavingAs(const SoundFolder& folder, const juce::String& suggestion,
+                              const OpenInstrument::SaveAnswer& asked)
 {
+    const bool isFileGone = asked.onlyWhenAsked && asked.onlyWhenAsked->isFileGone;
     title->showNaming(true);
-    title->naming.openForSaving(folder, suggestion,
-                                [this](const juce::String& chosen, const auto& toReplace) -> Status {
-                                    if (!title->isNamingOpenSound())
-                                        return Done{};
-                                    const auto saved = instrument.saveAs(chosen, *title->folderToSaveIn(), toReplace);
-                                    refresh();
-                                    return saved;
-                                });
+    title->naming.openForSaving(
+        folder, suggestion,
+        [this, whyAsked = asked.whyNot](const juce::String& chosen, const auto& toReplace) -> Status {
+            if (!title->isNamingOpenSound())
+                return Done{};
+            const auto saved = instrument.saveAs(chosen, *title->folderToSaveIn(), toReplace);
+            refresh();
+            if (saved && whyAsked.isNotEmpty()) {
+                workspace.takeBack(whyAsked); // It has its name now.
+                instrument.whenSaved(
+                    [&space = workspace](const juce::String& whereItIs) { saySaved(space, whereItIs); });
+            }
+            return saved;
+        },
+        isFileGone);
     refresh();
 }
 
