@@ -5,7 +5,6 @@ namespace iconsequence::mixer {
 namespace {
 constexpr int insideEdge = 6;
 constexpr int headerHeight = 24;
-constexpr int spaceBetweenBoxes = 3;
 constexpr int onWidth = 30;
 constexpr int removeWidth = 22;
 constexpr int besideName = 6;
@@ -14,8 +13,8 @@ constexpr int placeNameWidth = 34;
 
 EffectCard::PlusButton::PlusButton(const juce::String& placeName) : Button(placeName)
 {
-    setTitle("Add a delay to " + placeName);
-    setTooltip("Adds a delay to " + placeName + ". Turn up " + placeName + " on a track to hear it.");
+    setTitle("Add an effect to " + placeName);
+    setTooltip("Adds an effect to " + placeName + ". Turn up " + placeName + " on a track to hear it.");
 }
 
 void EffectCard::PlusButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
@@ -35,15 +34,12 @@ EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
     setTitle(getName());
     setFocusContainerType(FocusContainerType::focusContainer);
 
-    for (const auto& setting : delaySettings()) {
-        const SliderBox::Range range{setting.lowest, setting.highest, setting.read(Delay{})};
-        auto* box = settings.add(new SliderBox(setting.name, range, setting.text));
-        const auto usual = box->getTextFromValue(box->getDoubleClickReturnValue());
-        box->setTitle(getName() + " " + setting.name);
-        box->setTooltip(juce::String(setting.explanation) + ".\nDrag to change. Double-click to return to " + usual +
-                        ".");
-        box->onValueChange = [this, &setting, box] { changeWith(setting, *box); };
-        addChildComponent(box);
+    for (const auto& kind : effectKinds()) {
+        auto* each = controls.add(new EffectControls(kind, getName() + " " + kind.name));
+        each->onChange = [this](SliderBox& box, const Effect& effect) { onChange(box, effect); };
+        each->beforePress = [this] { beforePress(); };
+        each->onPress = [this](const Effect& effect) { onReplace(effect); };
+        addChildComponent(each);
     }
     onButton.setTitle(getName() + " on");
     onButton.setTooltip("Off, you hear the song without the effect. Its settings and what the tracks send here stay.");
@@ -57,43 +53,52 @@ EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
         button->setMouseClickGrabsKeyboardFocus(false);
         addChildComponent(button);
     }
-    plus.onClick = [this] { onReplace(Delay{}); };
+    plus.onClick = [this] { openListOfKinds(); };
     addAndMakeVisible(plus);
 }
 
-void EffectCard::changeWith(const DelaySetting& setting, SliderBox& box)
+std::vector<SliderBox*> EffectCard::boxes() const
 {
-    const auto* delay = std::get_if<Delay>(&shown);
-    if (delay == nullptr)
-        return; // It was taken out while a hand held the box.
-    Delay changed = *delay;
-    setting.write(changed, box.amount());
-    onChange(box, changed);
+    std::vector<SliderBox*> all;
+    for (const auto* each : controls)
+        all.insert(all.end(), each->boxes().begin(), each->boxes().end());
+    return all;
+}
+
+void EffectCard::openListOfKinds()
+{
+    juce::PopupMenu menu;
+    int item = 0;
+    for (const auto& kind : effectKinds())
+        menu.addItem(++item, kind.name);
+    const auto options =
+        juce::PopupMenu::Options{}.withTargetComponent(plus).withStandardItemHeight(look::size::touchTarget);
+    menu.showMenuAsync(options, [card = SafePointer<EffectCard>{this}](int chosen) {
+        if (card == nullptr || chosen == 0)
+            return;
+        card->beforePress();
+        if (card->isEmpty()) // Undo may have brought an effect back while the list was open.
+            card->onReplace(effectKinds()[static_cast<size_t>(chosen - 1)].usual);
+    });
 }
 
 void EffectCard::show(const Effect& effect)
 {
     const bool isOtherKind = std::exchange(shown, effect).index() != effect.index();
-    const auto* delay = std::get_if<Delay>(&effect);
-    plus.setVisible(delay == nullptr);
-    onButton.setVisible(delay != nullptr);
+    plus.setVisible(isEmpty());
+    onButton.setVisible(!isEmpty());
     onButton.setToggleState(isSwitchedOn(effect), juce::dontSendNotification);
-    takeOut.setVisible(delay != nullptr);
-    for (int index = 0; index < settings.size(); ++index) {
-        settings[index]->setVisible(delay != nullptr);
-        if (delay != nullptr)
-            settings[index]->showAmount(delaySettings()[static_cast<size_t>(index)].read(*delay));
-        else
-            settings[index]->endDrag();
-    }
+    takeOut.setVisible(!isEmpty());
+    for (auto* each : controls)
+        each->show(effect);
     if (isOtherKind)
         repaint();
 }
 
 void EffectCard::forgetInput()
 {
-    for (auto* box : settings)
-        box->endDrag();
+    for (auto* each : controls)
+        each->forgetInput();
 }
 
 void EffectCard::paint(juce::Graphics& g)
@@ -117,11 +122,8 @@ void EffectCard::resized()
     auto header = area.removeFromTop(headerHeight);
     onButton.setBounds(header.removeFromLeft(onWidth));
     takeOut.setBounds(header.removeFromRight(removeWidth));
-    const int boxHeight = area.getHeight() / settings.size() - spaceBetweenBoxes;
-    for (auto* box : settings) {
-        area.removeFromTop(spaceBetweenBoxes);
-        box->setBounds(area.removeFromTop(boxHeight));
-    }
+    for (auto* each : controls)
+        each->setBounds(area);
 }
 
 } // namespace iconsequence::mixer
