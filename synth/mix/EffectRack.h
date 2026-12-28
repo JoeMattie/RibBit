@@ -25,15 +25,16 @@ public:
 
     /// Lets the tracks go through the filters and EQs, one after the other. Comes before addTo(), so that the other
     /// effects get what is left. `earlier` is what each track still plays of the song before, and goes through those of
-    /// that song.
-    void filter(const TrackBlocks& tracks, const TrackBlocks& earlier, const HeardRack& wanted);
+    /// that song. `watched` is for the screen, if there is one.
+    void filter(
+        const TrackBlocks& tracks, const TrackBlocks& earlier, const HeardRack& wanted, WatchedEq* watched = nullptr);
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
     /// the length of a step now, also while the song is stopped.
     void addTo(StereoBlock out, const TrackBlocks& heard, const HeardRack& wanted, double stepFrames);
 
     /// Ends what still sounds in here with a short fade. This end keeps the master volume that it had, and comes from
-    /// addEndsTo().
+    /// addEndsTo(). What begins now sounds the same each time, also in an export.
     void end(float masterGain);
 
     /// The same, because another song is opened. The next block starts with its settings instead of moving there.
@@ -51,8 +52,9 @@ private:
         explicit Passage(double sampleRate) : filter(sampleRate), eq(sampleRate) {}
 
         void follow(const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts);
-        void letThrough(const TrackBlocks& tracks);
+        void letThrough(const TrackBlocks& tracks, WatchedEq* watched = nullptr);
         void turnDown(float gain);
+        void beginSteps() { eq.beginSteps(); }
         bool isSilent() const { return filter.isSilent() && eq.isSilent(); }
 
         FilterEffect filter;
