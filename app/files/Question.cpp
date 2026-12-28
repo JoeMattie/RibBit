@@ -1056,6 +1056,12 @@ Question oldSkinStays(const juce::String& oldName, const juce::String& newName)
                        "the app did not delete it.");
 }
 
+Question sameSkinStays(const juce::String& name, const std::filesystem::path& folder)
+{
+    return message("The skin " + quoted(name) + " is in another folder too.",
+                   "That file stays, and so the skin is still in the list. It is in " + placeOf(folder) + ".");
+}
+
 Question skinGotOtherName(const juce::String& name, const juce::String& newName)
 {
     return message("The skin is saved as " + quoted(newName) + ".",

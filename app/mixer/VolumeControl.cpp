@@ -34,6 +34,7 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
     slider->beforeMove = [this] { beforeMove(); };
     slider->onDragEnd = [this] { onLetGo(); };
     slider->onSetAgain = [this] { onType(slider->volume()); };
+    slider->onStay = [this] { onStay(slider->volume()); };
     slider->onTakeBack = [this, bringBack = slider->onTakeBack](double valueBefore) {
         bringBack(valueBefore);
         if (!wasInNoteBeforeDrag)

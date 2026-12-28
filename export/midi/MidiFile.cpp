@@ -157,9 +157,9 @@ void addNotes(const MidiTrack& notes, int channel, TrackWriter& track)
     constexpr int usualReleaseVelocity = 64;
     for (const auto& [tick, isStart, note] : events) {
         if (isStart)
-            track.addNoteEvent(tick, {noteOn | channel, note->pitch.value(), note->velocity.value()});
+            track.addNoteEvent(tick, {noteOn | channel, note->pitch, note->velocity.value()});
         else
-            track.addNoteEvent(tick, {noteOff | channel, note->pitch.value(), usualReleaseVelocity});
+            track.addNoteEvent(tick, {noteOff | channel, note->pitch, usualReleaseVelocity});
     }
 }
 

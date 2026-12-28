@@ -128,6 +128,19 @@ TEST_CASE("a skin that is turned from dark to light has edges, quiet words and s
     CHECK(contrast(skin.pattern, skin.emptyPlace) >= 1.5);
 }
 
+TEST_CASE("the words in the boxes of the Mixer can be read on the filled part too")
+{
+    for (const auto& [name, usual] : readyMadeSkins()) {
+        CAPTURE(name);
+        auto light = lightOne();
+        light.madeFrom = name;
+        const OwnSkin dark{
+            .name = "Night", .madeFrom = name, .background = nearlyBlack, .words = nearlyWhite, .on = pink};
+        for (const auto& skin : {skinOf(light), skinOf(dark)})
+            CHECK(contrast(skin.text, skin.boxFill) >= readable);
+    }
+}
+
 TEST_CASE("the keys of the keyboards stay black and white in a light skin")
 {
     for (const auto& [name, usual] : readyMadeSkins()) {
