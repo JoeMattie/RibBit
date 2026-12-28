@@ -447,25 +447,27 @@ template <int width, int height> struct Points {
     template <typename Other>
     static Row stretched(const std::vector<typename Other::Row>& rows, int y)
     {
-        if constexpr (std::is_same_v<Other, Points>)
+        if constexpr (std::is_same_v<Other, Points>) {
             return rows[static_cast<size_t>(y)];
-        static const auto across = neighboursOf<width, Other::pointsAcross>();
-        static const auto down = neighboursOf<height, Other::pointsDown>();
-        const auto& [above, share] = down[static_cast<size_t>(y)];
-        const auto &first = rows[above], &second = rows[std::min(above + 1, rows.size() - 1)];
-        Row row;
-        for (size_t channel = 0; channel < channels.size(); ++channel) {
-            const auto &upper = first.*Other::channels[channel], &lower = second.*Other::channels[channel];
-            typename Other::Line line;
-            for (size_t x = 0; x < line.size(); ++x)
-                line[x] = upper[x] + share * (lower[x] - upper[x]);
-            for (size_t x = 0; x < width; ++x) {
-                const auto& [left, way] = across[x];
-                const auto right = std::min(left + 1, line.size() - 1);
-                (row.*channels[channel])[x] = line[left] + way * (line[right] - line[left]);
+        } else {
+            static const auto across = neighboursOf<width, Other::pointsAcross>();
+            static const auto down = neighboursOf<height, Other::pointsDown>();
+            const auto& [above, share] = down[static_cast<size_t>(y)];
+            const auto &first = rows[above], &second = rows[std::min(above + 1, rows.size() - 1)];
+            Row row;
+            for (size_t channel = 0; channel < channels.size(); ++channel) {
+                const auto &upper = first.*Other::channels[channel], &lower = second.*Other::channels[channel];
+                typename Other::Line line;
+                for (size_t x = 0; x < line.size(); ++x)
+                    line[x] = upper[x] + share * (lower[x] - upper[x]);
+                for (size_t x = 0; x < width; ++x) {
+                    const auto& [left, way] = across[x];
+                    const auto right = std::min(left + 1, line.size() - 1);
+                    (row.*channels[channel])[x] = line[left] + way * (line[right] - line[left]);
+                }
             }
+            return row;
         }
-        return row;
     }
 
     // The gradient of the instruments is blurred more than a point is wide, so a large one needs only half the points.
