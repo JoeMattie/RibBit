@@ -231,28 +231,32 @@ TEST_CASE("MUTE that automation has switched on goes off with a click, and the s
     CHECK(rig.app.editor.song() == rig.before);
 }
 
-TEST_CASE("MUTE that is held stays as it was at the press, and the release switches the other way from there")
+TEST_CASE("MUTE or SOLO that is held stays as it was at the press, and the release switches the other way from there")
 {
-    PlayingMixer rig;
-    HiddenWindow window{rig.board()};
-    auto& mute = rig.button(1, "mute");
-    rig.playTo(1.5);
-    window.press(mute, 1'000'000);
-    rig.playTo(2.5);
-    CHECK(rig.isChangedInPlay("track.1.mute"));
-    CHECK_FALSE(mute.getToggleState());
-    SUBCASE("on the button")
-    {
-        window.release(mute, 1'000'500);
-        rig.deliverChanges();
-        CHECK(rig.settings(0).mute);
-        rig.workspace.undo();
-    }
-    SUBCASE("beside it, which is no click, and it shows what is heard again")
-    {
-        window.release(mute, 1'000'500, {0, 200});
-        rig.playTo(2.6);
-        CHECK(mute.getToggleState());
-    }
-    CHECK(rig.app.editor.song() == rig.before);
+    for (const char* name : {"mute", "solo"})
+        for (const bool isClick : {true, false}) { // Or else it is let go beside the button.
+            CAPTURE(name);
+            CAPTURE(isClick);
+            const auto rig = std::make_unique<PlayingMixer>();
+            const auto control = std::string{"track.1."} + name;
+            rig->putNote(2, {{control, std::string{"on"}}});
+            rig->deliverChanges();
+            const Song before = rig->app.editor.song();
+            HiddenWindow window{rig->board()};
+            auto& button = rig->button(1, name);
+            rig->playTo(1.5);
+            window.press(button, 1'000'000);
+            rig->playTo(2.5);
+            CHECK(rig->isChangedInPlay(control.c_str()));
+            CHECK_FALSE(button.getToggleState());
+            window.release(button, 1'000'500, {0, isClick ? 0 : 200});
+            rig->playTo(2.6);
+            CHECK(button.getToggleState()); // From the click, or as it is heard.
+            CHECK((rig->app.editor.song() == before) == !isClick);
+            if (isClick) {
+                CHECK((name == std::string{"mute"} ? rig->settings(0).mute : rig->settings(0).solo));
+                rig->workspace.undo();
+                CHECK(rig->app.editor.song() == before);
+            }
+        }
 }
