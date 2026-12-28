@@ -3,6 +3,7 @@
 #include "../OtherSkin.h"
 #include "ExportRig.h"
 #include "files/SynthRules.h"
+#include "look/Skins.h"
 #include "songfile/format/SongText.h"
 #include "synth/SynthPage.h"
 #include "tests/support/Songs.h"
@@ -193,10 +194,11 @@ private:
 
 TEST_CASE("wherever somebody is in the app, a page with new colours looks like one that had them from the start")
 {
+    const auto other = look::withInstrumentInNotes(test::otherSkin(), true);
     const SongsOnDisk songs;
     std::map<juce::String, juce::Image> expected;
     {
-        const test::SkinForATest skin{test::otherSkin()};
+        const test::SkinForATest skin{other};
         const AppStyle style;
         Page page{songs};
         page.walk([&](const juce::String& state) { expected[state] = page.picture(); });
@@ -208,7 +210,7 @@ TEST_CASE("wherever somebody is in the app, a page with new colours looks like o
     page.walk([&](const juce::String& state) {
         CAPTURE(state);
         const auto before = page.picture();
-        look::changeSkin(test::otherSkin(), page.window);
+        look::changeSkin(other, page.window);
         const auto changed = page.picture();
         CHECK_FALSE(areSame(changed, before));
         CHECK(areSame(changed, expected.at(state)));

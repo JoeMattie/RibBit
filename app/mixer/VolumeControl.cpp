@@ -20,9 +20,7 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
 {
     setName(label);
 
-    const auto usualAmount = slider->getTextFromValue(slider->getDoubleClickReturnValue());
     slider->setTitle(name);
-    slider->setTooltip(name + ", from 0 to 100%. Double-click to return to " + usualAmount + ".");
     slider->onValueChange = [this] {
         showNumber();
         onChange(slider->volume());
@@ -43,7 +41,6 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
     addAndMakeVisible(*slider);
 
     number.setTitle(name + " number");
-    number.setTooltip(name + ". Click to type a number from 0 to 100.");
     number.setFont(look::font::heading()); // The next larger one has no room for 100%.
     number.setBorderSize(juce::BorderSize<int>{1});
     number.setJustificationType(juce::Justification::centred);
@@ -53,7 +50,16 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
     number.onEditorShow = [this] { editNumber(); };
     number.onTextChange = [this] { useTypedNumber(); };
     addAndMakeVisible(number);
+    explain(name);
     showNumber();
+}
+
+void VolumeControl::explain(const juce::String& what, const juce::String& note)
+{
+    const auto usualAmount = slider->getTextFromValue(slider->getDoubleClickReturnValue());
+    const auto after = note.isEmpty() ? juce::String{" "} : " " + note + " ";
+    slider->setTooltip(what + ", from 0 to 100%." + after + "Double-click to return to " + usualAmount + ".");
+    number.setTooltip(what + "." + after + "Click to type a number from 0 to 100.");
 }
 
 void VolumeControl::show(Volume volume)

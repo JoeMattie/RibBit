@@ -25,8 +25,8 @@ NoteTails tailsIn(const SlotGrid& slots, std::span<const InstrumentSound> sounds
     for (int track = 0; track < trackCount; ++track) {
         const auto index = static_cast<size_t>(track);
         for (auto& tail : tailsOf(slots.slots[index], ends, sounds, tempo, shuffle)) {
-            const auto pitch = std::get<Note>(slots.at({track, tail.step})).pitch;
-            all[index].push_back({pitch, std::move(tail)});
+            const auto& note = std::get<Note>(slots.at({track, tail.step}));
+            all[index].push_back({note.pitch, note.instrument, std::move(tail)});
         }
     }
     return all;
@@ -86,10 +86,15 @@ float shareOf(int pixel, float from, float to)
     return std::max(0.0f, std::min(left + 1, to) - std::max(left, from));
 }
 
+juce::Colour colourOf(const NoteTail& note, const look::InstrumentColours& instruments)
+{
+    return look::noteFill(note.pitch, instruments[static_cast<size_t>(note.instrument.value() - 1)]);
+}
+
 // One picture for the whole track. A tail that fades has another opacity in every column of pixels. As rectangles they
 // would be thousands of commands for each picture of the window, which macOS and Windows are slow with.
 void drawTails(juce::Graphics& g, const GridLayout& layout, int track, const std::vector<NoteTail>& notes,
-               const Pixels& pixels)
+               const look::InstrumentColours& instruments, const Pixels& pixels)
 {
     const auto toPixels = juce::AffineTransform::scale(pixels.perUnit).translated(pixels.origin);
     const auto clip = g.getClipBounds().toFloat();
@@ -105,7 +110,7 @@ void drawTails(juce::Graphics& g, const GridLayout& layout, int track, const std
         const juce::Image::BitmapData data{picture, juce::Image::BitmapData::writeOnly};
         for (const auto& note : notes) {
             const auto tail = tailBounds(layout, track, note.tail).transformedBy(toPixels);
-            const auto colour = look::noteFill(note.pitch);
+            const auto colour = colourOf(note, instruments);
             const auto last = std::nextafter(note.tail.end, 0.0); // The gap before a stop comes after the end.
             const auto columns = tail.getSmallestIntegerContainer().getIntersection(area);
             for (int x = columns.getX(); x < columns.getRight(); ++x) {

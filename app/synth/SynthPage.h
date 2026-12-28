@@ -34,7 +34,9 @@ private:
     class TitleRow;
 
     void refresh();
-    void startSavingAs();
+    void save();
+    void showSaved(const OpenInstrument::SaveAnswer&, const std::optional<OpenInstrument::SoundAt>& pressedFor);
+    void startSavingAs(const SoundFolder&, const juce::String& suggestion);
     void startRenaming();
     void startNewFolder();
     void drawingBeganOrEnded();

@@ -12,7 +12,9 @@ constexpr int blockFrames = 512;
 struct Playing {
     Editor editor;
     LiveEngine engine;
-    EngineSource source{engine};
+    juce::PropertySet settings;
+    ListeningVolume volume{settings};
+    EngineSource source{engine, volume};
 
     Playing()
     {
@@ -160,7 +162,9 @@ TEST_CASE("Play pressed before there is any sound device starts the song with th
 {
     Editor editor;
     LiveEngine engine;
-    EngineSource source{engine};
+    juce::PropertySet settings;
+    ListeningVolume volume{settings};
+    EngineSource source{engine, volume};
     engine.setSong(editor.snapshot());
     engine.play(startOfSong(editor.song()));
     source.prepare(48000, blockFrames);
@@ -174,7 +178,9 @@ TEST_CASE("a stopped song stays stopped when the device changes")
 {
     Editor editor;
     LiveEngine engine;
-    EngineSource source{engine};
+    juce::PropertySet settings;
+    ListeningVolume volume{settings};
+    EngineSource source{engine, volume};
     engine.setSong(editor.snapshot());
     source.prepare(48000, blockFrames);
     source.prepare(44100, blockFrames);
