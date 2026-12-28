@@ -69,7 +69,7 @@ AutomationNote randomAutomation(Dice& dice)
 /// Two columns with notes, glides, stops, a break and automation, and a delay that every track sends to.
 Song randomSong(Dice& dice)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.tempo = Tempo{80 + 2 * pick(dice, 101)}; // Half of it is a tempo too.
     song.shuffle = Shuffle{pick(dice, 101)};
     song.instruments.clear();

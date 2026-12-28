@@ -23,5 +23,6 @@ iconsequence_app_test(shell SOURCES
     OverviewOnPageTest.cpp
     PageLayoutTest.cpp
     PagePictureTest.cpp
+    WheelByOneTest.cpp
     WindowSizeTest.cpp
     ${tests_for_this_system})

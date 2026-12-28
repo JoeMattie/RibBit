@@ -22,7 +22,7 @@ constexpr int lastTrack = trackCount - 1;
 /// A song with one place, where every row has a pattern.
 Editor editorWith(const Rows& rows)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     const SlotGrid grid = drawn(rows);
     for (int track = 0; track < trackCount; ++track)
         for (int step = 0; step < stepCount; ++step)
@@ -485,7 +485,7 @@ TEST_CASE("each note gets the pitch that it is given, and nothing else changes")
 TEST_CASE("a pitch in one row reaches the same pattern in another row, and both rows can be given it")
 {
     for (const bool isGivenTwice : {false, true}) {
-        Song song = makeNewSong();
+        Song song = songWithFourPatterns();
         song.order.at(0).at(1) = song.order.at(0).at(0);
         song.findPattern(*song.order.at(0).at(0))->at({2, 5}) = Note{.pitch = Pitch{60}};
         Editor editor{song};

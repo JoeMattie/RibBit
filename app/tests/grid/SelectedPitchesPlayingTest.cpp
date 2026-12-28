@@ -25,7 +25,7 @@ struct SelectedNotes {
 // Two that sound one after the other on the dragged track, and one in the next pattern. A long note is not selected.
 Song songOverTwoPatterns(int semitones)
 {
-    auto song = makeNewSong();
+    auto song = songWithFourPatterns();
     SlotGrid slots;
     slots.at(dragged) = Note{.pitch = Pitch{60 + semitones}};
     slots.at({dragged.track, 8}) = Note{.pitch = Pitch{67 + semitones}};
@@ -38,7 +38,7 @@ Song songOverTwoPatterns(int semitones)
 
 Song songWithOnePatternInTwoRows(int semitones)
 {
-    auto song = makeNewSong();
+    auto song = songWithFourPatterns();
     song.order.front().at(1) = song.order.front().at(0);
     auto& pattern = *song.findPattern(song.order.front().at(0).value());
     pattern.at(dragged) = Note{.pitch = Pitch{60 + semitones}};

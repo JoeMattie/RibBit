@@ -99,7 +99,7 @@ using PlayerCommand = std::variant<PlayFromStep,
 
 /// Plays a song into memory: sequencer, synth and mixer together. The live engine and the exporters
 /// both use it, so an exported song sounds like the one in the app. Only the live engine turns on the click of
-/// the metronome and half speed, so an export never has them.
+/// the metronome, half speed and the solo of an oscillator, so an export never has them.
 ///
 /// It uses no threads or locks. After the constructor, every function is safe on the sound thread, as
 /// long as no more than mostWaiting commands are given between two blocks.
@@ -143,6 +143,9 @@ public:
 
     /// Lets go of the note that sound() started. Does nothing once the song has taken the track over.
     void letGo(int track) { add(LetGoOfNote{track}); }
+
+    /// Only this oscillator of its sound is heard from the next render() on, or all of them again.
+    void setSolo(const std::optional<OscillatorSolo>& solo) { synth.setSolo(solo); }
 
     /// Replaces what is in `out`, which may be of any length.
     /// `times` learns when each step plays. `lastCommand` is the number of the last command from add().

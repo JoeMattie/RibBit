@@ -185,6 +185,26 @@ TEST_CASE("a message can be seen beside every panel, on both sides of a pattern"
         }
 }
 
+TEST_CASE("over the open mixer, a message leaves Arm free, and the first click there already works")
+{
+    for (const auto size : sizes) {
+        CAPTURE(size.x);
+        RowsPage rig;
+        rig.setPageSize(size);
+        rig.clickButton("Automation");
+        rig.workspace.putAutomationNote({2, 3});
+        rig.clickButton("Arm automation note");
+        rig.clickButton("Mixer");
+        REQUIRE(rig.isPanelOpen());
+        REQUIRE(rig.workspace.isArmed());
+        rig.workspace.say("An automation note cannot change this. Switch Armed off first.");
+        REQUIRE(rig.message.isVisible());
+        CHECK_FALSE(rig.placeOf(rig.message).intersects(rig.placeOfButton("Arm automation note")));
+        rig.clickButton("Arm automation note");
+        CHECK_FALSE(rig.workspace.isArmed());
+    }
+}
+
 TEST_CASE("on the back, a message goes to the upper row while a panel covers the lower one")
 {
     RowsPage rig;

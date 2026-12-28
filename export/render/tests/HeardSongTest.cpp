@@ -23,7 +23,7 @@ namespace {
 /// long time.
 Song twoTracks()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.name = "Two tracks";
     song.instruments.push_back({.name = "Long", .controls = {{"release", 3000.0}}});
     auto& pattern = song.patterns[0];
@@ -152,7 +152,7 @@ TEST_CASE("a song in which nothing can be heard says why")
     CHECK(reason(song).empty());
     SUBCASE("no notes")
     {
-        CHECK(reason(makeNewSong()) == "There are no notes to export.");
+        CHECK(reason(songWithFourPatterns()) == "There are no notes to export.");
     }
     SUBCASE("only muted tracks")
     {

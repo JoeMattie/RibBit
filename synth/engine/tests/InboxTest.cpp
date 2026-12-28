@@ -23,7 +23,7 @@ constexpr int newTrack = 1;
 /// A note on every step of one track, so that the track tells which song is heard.
 PlayableSong songOnTrack(int track)
 {
-    auto song = std::make_shared<Song>(makeNewSong());
+    auto song = std::make_shared<Song>(songWithFourPatterns());
     for (int step = 0; step < stepCount; ++step)
         slotIn(*song, 0, {track, step}) = Note{};
     return PlayableSong(std::move(song));

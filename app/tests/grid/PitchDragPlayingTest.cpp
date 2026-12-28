@@ -22,7 +22,7 @@ constexpr double framesPerSecond = 44100;
 // The dragged note, a stop that ends it, and a long note on another track.
 Song songWith(const Slot& slot)
 {
-    auto song = makeNewSong();
+    auto song = songWithFourPatterns();
     SlotGrid slots;
     slots.at(dragged) = slot;
     slots.at({dragged.track, dragged.step + 6}) = Stop{};

@@ -323,7 +323,7 @@ TEST_CASE("a full queue is carried out without allocating")
 {
     std::vector<float> left(512);
     std::vector<float> right(512);
-    Song loud = makeNewSong();
+    Song loud = songWithFourPatterns();
     for (int track = 0; track < trackCount; ++track)
         slotIn(loud, 0, {track, 0}) = Note{};
 
