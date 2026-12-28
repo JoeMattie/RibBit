@@ -231,7 +231,8 @@ TEST_CASE("a point goes with the hand to another frequency and gain, and one dra
     CHECK(rig.eq() == Eq{});
     hand.moveBy(3.0f, 0.0f); // Still a tap.
     CHECK(rig.eq() == Eq{});
-    hand.moveBy(slip - 3.0f, 0.0f);
+    hand.moveBy(slip - 3.0f, -slip);
+    CHECK(rig.eq() == Eq{});
     hand.moveBy((to.x - from.x) / 2, 0.0f);
     hand.moveBy((to.x - from.x) / 2, to.y - from.y);
     hand.release();

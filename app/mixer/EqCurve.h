@@ -12,8 +12,9 @@ namespace iconsequence::mixer {
 // number, and the chosen one shows what it does alone. Behind them stands how loud each tone is at the moment.
 //
 // A point can be dragged for Frequency and Gain. A pass has no gain, so its Q changes instead. The right button and the
-// wheel change the Q of every band. A point moves by as much as the hand does, and a tap alone moves nothing. A click
-// with the right button is for a point whose band an automation note changes.
+// wheel change the Q of every band. A point moves by as much as the hand does, but the first bit in each direction does
+// not count. So a tap moves nothing, and a drag to the side leaves the height alone. A click with the right button is
+// for a point whose band an automation note changes.
 class EqCurve final : public juce::Component, public juce::SettableTooltipClient {
 public:
     using Bands = std::array<bool, Eq::bandCount>;
@@ -59,7 +60,6 @@ private:
         bool isForWidth;
         EqBand before;
         bool isMoving = false;
-        juce::Point<float> slipped = {}; // The part of the movement that could still have been a tap.
     };
 
     juce::Rectangle<float> plot() const;

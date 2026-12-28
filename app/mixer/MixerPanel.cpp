@@ -262,23 +262,31 @@ void MixerPanel::grabPoint(int place, const mixer::LargeView::Settings& ofPoint)
 {
     grab();
     heldAtPoint.clear();
+    if (!open)
+        return;
     auto& workspace = context.workspace;
     const auto& effect = effectIn(workspace.songWithNote(), place);
+    const Effect shown = effectIn(workspace.songOnControls(), place);
     for (const auto& id : ofPoint) {
         const auto& control = *mixer::controlOf(effect, id);
         const auto name = ofEffect(place, control);
         heldAtPoint.push_back({.name = name,
+                               .control = control,
                                .still = workspace.keepStill(name),
                                .goesInto = workspace.noteFor(name),
                                .before = storedIn(effect, control),
+                               .atStart = storedIn(shown, control),
                                .wasInNote = workspace.valueInNote(name).has_value()});
     }
 }
 
-/// What the hand has left alone goes nowhere. The point can show what automation has made of it.
+/// What the hand has left alone goes nowhere, nor what it has brought back to where the drag began. The point can show
+/// what automation has made of it.
 void MixerPanel::movePoint(mixer::LargeView& view, int place, const mixer::LargeView::Settings& ofPoint,
                            const Effect& moved)
 {
+    if (!open)
+        return;
     beginOrGoOn(view.picture());
     const Effect shown = effectIn(context.workspace.songOnControls(), place);
     std::vector<HeardControls::Token> still;
@@ -287,10 +295,19 @@ void MixerPanel::movePoint(mixer::LargeView& view, int place, const mixer::Large
         const auto name = ofEffect(place, control);
         still.push_back(context.workspace.keepStill(name));
         const auto value = storedIn(moved, control);
-        if (!value || value == storedIn(shown, control))
+        const auto held = std::ranges::find(heldAtPoint, name, &Held::name);
+        const bool isHeld = held != heldAtPoint.end(); // Not by the wheel.
+        if (isHeld && value == held->atStart) {
+            if (held->hasMoved)
+                putBack(*held);
             continue;
-        for (auto& held : heldAtPoint)
-            held.hasMoved = held.hasMoved || held.name == name;
+        }
+        if (!value || ((!isHeld || held->hasMoved) && value == storedIn(shown, control)))
+            continue;
+        if (isHeld) {
+            held->hasMoved = true;
+            held->isBack = false;
+        }
         context.workspace.moveControl(name, *value, this);
     }
     if (turned == &view.picture()) // Until the wheel has rested, as in move().
@@ -299,18 +316,22 @@ void MixerPanel::movePoint(mixer::LargeView& view, int place, const mixer::Large
     showEffects(context.workspace.songOnControls()); // Also ends the drag when the note has no room for it.
 }
 
+void MixerPanel::putBack(Held& held)
+{
+    held.hasMoved = false;
+    held.isBack = true;
+    if (held.goesInto && !held.wasInNote)
+        context.workspace.takeOutOfNote(held.name, this);
+    else if (held.before)
+        context.workspace.moveControl(held.name, *held.before, this);
+}
+
 void MixerPanel::takePointBack()
 {
-    std::vector<ControlName> added;
-    for (const auto& held : heldAtPoint) {
-        if (!held.hasMoved)
-            continue;
-        if (held.goesInto && !held.wasInNote)
-            added.push_back(held.name);
-        else if (held.before)
-            context.workspace.moveControl(held.name, *held.before, this);
-    }
-    context.workspace.takeOutOfNote(added, this);
+    for (auto& held : heldAtPoint)
+        if (held.hasMoved)
+            putBack(held);
+    heldAtPoint.clear(); // So that the point shows what the song has.
     showOnShelf(mixer::EffectShelf::ChangedBy::hand);
     showEffects(context.workspace.songOnControls());
 }
@@ -468,8 +489,13 @@ void MixerPanel::showEffects(const Song& song)
 {
     for (int place = 0; place < cards.size(); ++place)
         cards[place]->show(effectIn(song, place));
-    if (open && mixer::kindOf(effectIn(song, open->place)) == &open->kind)
-        open->view.show(effectIn(song, open->place));
+    if (!open || mixer::kindOf(effectIn(song, open->place)) != &open->kind)
+        return;
+    Effect effect = effectIn(song, open->place);
+    for (const auto& held : heldAtPoint) // The song can have got another value back than automation had made of it.
+        if (const auto start = held.isBack ? held.control.from(*held.atStart) : std::nullopt)
+            held.control.write(effect, *start);
+    open->view.show(effect);
 }
 
 void MixerPanel::showSong()
