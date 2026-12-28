@@ -466,6 +466,29 @@ TEST_CASE("what starts anew sounds the same, whatever came before")
     CHECK(soundAfter(7) == soundAfter(0));
 }
 
+TEST_CASE("after a change of type, an EQ sounds exactly like one that always had it")
+{
+    std::mt19937 dice(5);
+    int different = 0;
+    for (int time = 0; time < 50; ++time) {
+        const float hertz = 100 + static_cast<float>(dice() % 5000);
+        const float decibels = static_cast<float>(dice() % 37) - 18;
+        const HeardEq before = withBand(0, band(time % 2 == 0 ? Type::bell : Type::shelf, hertz, decibels, 1));
+        const HeardEq after = withBand(0, band(Type::pass, hertz, decibels, 1));
+        EqEffect changed(sampleRate), usual(sampleRate);
+        Tracks nothing(0.05), one(0.02), other(0.02);
+        changed.follow(before, allTracks(full));
+        changed.letThrough(nothing.part(0, 480));
+        run(changed, nothing, after);
+        fillWithNoise(one);
+        fillWithNoise(other);
+        run(changed, one, after);
+        run(usual, other, after);
+        different += one.all() == other.all() ? 0 : 1;
+    }
+    CHECK(different == 0);
+}
+
 TEST_CASE("a band that moves gets where it was going, also when the steps begin anew on the way")
 {
     const auto lastOf = [](bool startsAnew) {
