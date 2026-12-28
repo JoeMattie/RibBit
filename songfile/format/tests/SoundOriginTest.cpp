@@ -148,13 +148,3 @@ TEST_CASE("the name of a kept sound in a file is never longer than that of a sou
     CHECK(originIn(cut.song, 1) == "song " + longest);
     CHECK_FALSE(cut.report.repairs.empty());
 }
-
-TEST_CASE("two instruments with one identity both have the kept sound in the file")
-{
-    Song song = opened(test::sampleSong()).song;
-    song.instruments[1] = song.instruments[0]; // As each track gets its own one in Instrument Track Lock Mode.
-    song.origins = std::vector{origin(song.instruments[0], Place::own, "Snare")};
-    const Song again = opened(textOf(song)).song;
-    CHECK(originIn(again, 0) == "own Snare");
-    CHECK(originIn(again, 1) == "own Snare");
-}

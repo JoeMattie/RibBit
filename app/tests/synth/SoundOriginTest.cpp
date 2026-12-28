@@ -253,9 +253,11 @@ TEST_CASE("when the own sound has changed since the song was saved, Save asks")
 TEST_CASE("in a song from before, Save asks once for each instrument, and the file then knows it")
 {
     OriginRig rig;
+    REQUIRE(rig.own.save({tuned("Zap", 2), "Drums"}).ok());
     rig.choose("Snare", drums);
-    rig.instrument.addCopy();
-    rig.settle();
+    REQUIRE(rig.app.workspace.change(addInstrument(tuned("Zap", 0))));
+    rig.openSlot(second);
+    rig.choose("Zap", drums);
     const auto fromBefore = songToText(rig.app.editor.song(), rules()).value();
     REQUIRE(fromBefore.find("\"from\"") == std::string::npos);
     rig.open(fromBefore);
@@ -269,10 +271,10 @@ TEST_CASE("in a song from before, Save asks once for each instrument, and the fi
     rig.saveAndOpen();
     rig.openSlot(first);
     CHECK_FALSE(rig.changeAndSave(7));
-    CHECK(rig.kept() == "Snare in Drums 7");
+    CHECK(rig.kept() == "Snare in Drums 7, Zap in Drums 2");
     rig.openSlot(second);
-    CHECK(rig.changeAndSave(8)); // Nobody has said anything about this one.
-    CHECK(rig.kept() == "Snare in Drums 7");
+    CHECK(rig.changeAndSave(8)); // It fits, but nobody has said anything about this one.
+    CHECK(rig.kept() == "Snare in Drums 7, Zap in Drums 2");
 }
 
 TEST_CASE("an instrument that belongs to none or to Defaults stays that way beside one with an own sound")
