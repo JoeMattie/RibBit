@@ -27,6 +27,26 @@ struct SongsWithFolder : TwoSongs {
         }
     }
 
+    // "Bus" and "Tram" up to v3, each file with other music.
+    void addVersions() const
+    {
+        test::RealRig rig{folders};
+        for (int tempo = 70; const auto* song : {"Bus v2", "Tram v2", "Bus v3", "Tram v3"}) {
+            const auto file = folders.songs.getChildFile(juce::String{song} + ".rib");
+            rig.edit(tempo++);
+            rig.saveIn(file);
+            setDaysOld(file, 3);
+        }
+    }
+    // Every song in the folder and below, by its place there.
+    std::map<juce::String, juce::MemoryBlock> all() const
+    {
+        std::map<juce::String, juce::MemoryBlock> found;
+        for (const auto& file : folders.songs.findChildFiles(juce::File::findFiles, true, "*.rib"))
+            found[file.getRelativePathFrom(folders.songs).replaceCharacter('\\', '/')] = contentOf(file);
+        return found;
+    }
+
     const juce::File drafts = folders.songs.getChildFile("Drafts");
 };
 
@@ -397,6 +417,45 @@ TEST_CASE("near an edge the list scrolls during a drag, and the release chooses 
         CHECK(rig.names().contains("[Song 39]"));
         CHECK(songs.folders.songs.getChildFile("Song 39.rib").existsAsFile());
     }
+}
+
+TEST_CASE("Version mode: an entry that is dragged takes all of its versions along, into a folder and back")
+{
+    for (const bool isInGallery : {false, true})
+        for (const juce::String name : {"Bus", "Tram"}) {
+            CAPTURE(isInGallery);
+            CAPTURE(name);
+            const SongsWithFolder songs;
+            songs.addVersions();
+            const auto before = songs.all();
+            REQUIRE(before.size() == 6);
+            auto inDrafts = std::map<juce::String, juce::MemoryBlock>{};
+            for (const auto& [file, content] : before)
+                inDrafts[file.startsWith(name) ? "Drafts/" + file : file] = content;
+            const auto isOpen = name == "Bus"; // With a change that is not saved.
+
+            DragPage rig{songs};
+            rig.click(rig.button("Version mode"));
+            if (isInGallery)
+                rig.showGallery();
+            rig.carry(name, rig.placeOf("Drafts"));
+            REQUIRE(rig.title() != nullptr);
+            CHECK((songs.all() == before)); // Not before the release.
+            rig.release(rig.placeOf("Drafts"));
+            CHECK((songs.all() == inDrafts));
+            CHECK(rig.note() == name + " (3 versions) is in Drafts now.");
+            CHECK(rig.desk.file() == (isOpen ? songs.drafts : songs.folders.songs).getChildFile("Bus.rib"));
+
+            rig.songWindow()->songBrowser().goTo(pathTo(songs.drafts));
+            rig.settle();
+            rig.drop(name, above);
+            CHECK((songs.all() == before));
+            CHECK(rig.note() == name + " (3 versions) is in Songs now.");
+            CHECK(rig.desk.file() == songs.bus);
+            CHECK(rig.desk.hasUnsavedChanges());
+            CHECK(rig.tempo() == Tempo{150});
+            CHECK(rig.desk.question() == nullptr);
+        }
 }
 
 TEST_CASE("the gallery drags songs as the list does")
