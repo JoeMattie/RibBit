@@ -17,6 +17,7 @@ struct EffectSetting {
     juce::String (*text)(int);
     bool (*isShown)(const Effect&) = [](const Effect&) { return true; };
     int perNotch = 1; // Of the mouse wheel.
+    double skew = 1;  // Below 1, small amounts get more of the way of the hand.
     bool (*counts)(const Effect&) = [](const Effect&) { return true; }; // False while it changes nothing.
 
     // For a setting that can also stand between two amounts of the slider: how to copy it as it is, and what the box

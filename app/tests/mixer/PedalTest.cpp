@@ -189,6 +189,32 @@ TEST_CASE("the cap goes exactly with the hand, wherever on its field that began"
     CHECK(volume.capOnPedal() == volume.place().highest);
 }
 
+TEST_CASE("the hand goes by small steps through the short gaps of a reverb, and the cap stays with it")
+{
+    PedalRig rig;
+    rig.set(Reverb{.gap = ReverbGap{0}});
+    const auto field = mixer::oceanReverb()->sliders[1].field; // The other Gap, in steps, has the same name.
+    auto& gap = dynamic_cast<PedalSlider&>(*rig.card().getComponentAt(field.getCentre()));
+    REQUIRE(gap.getMaximum() == ReverbGap::highest);
+    const auto lowest = gap.capOnPedal();
+    FaderMouse mouse{gap};
+    mouse.press(80);
+    constexpr int lostToTap = 5;
+    mouse.moveTo(80.0f - lostToTap);
+    int before = gap.amount();
+    CHECK(before == 0);
+    for (int units = 1; units <= 47; ++units) {
+        CAPTURE(units);
+        mouse.moveTo(static_cast<float>(80 - lostToTap - units));
+        if (before < 20)
+            CHECK(gap.amount() - before <= 3);
+        before = gap.amount();
+        CHECK(std::abs(lowest.y - gap.capOnPedal().y - static_cast<float>(units)) < 1.2f); // It has whole milliseconds.
+    }
+    mouse.release();
+    CHECK(gap.amount() == ReverbGap::highest);
+}
+
 TEST_CASE("the filaments of the tube show how often, how loud and how long the echoes come")
 {
     const auto of = [](const Delay& delay) { return mixer::filaments(delay, delay.left, 20); };

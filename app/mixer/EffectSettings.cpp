@@ -205,6 +205,7 @@ EffectRow reverbGap()
                                         milliseconds);
     inTime.isShown = [](const Effect& effect) { return !std::get<Reverb>(effect).gapSync; };
     inTime.perNotch = 5;
+    inTime.skew = 0.6; // A few milliseconds matter in a short gap, and not in a long one.
     auto inSteps = setting<&Reverb::gapSteps>(
         "Gap",
         "The time from a sound to its reverb. It follows the tempo. Four steps are one beat. "
