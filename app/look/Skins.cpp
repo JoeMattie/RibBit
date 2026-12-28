@@ -166,7 +166,6 @@ const Skin daylight{
     .rowKeyEdge = rgb(0x6a6b6a),
     .hotkey = rgb(0x1d1c17),
     .textOnHotkey = rgb(0xffffff),
-    .logoPlate = rgb(0x181f29),
     .notesAndInstruments = {.sections = {{{30.0, 0.185}, {42.0, 0.2}, {54.0, 0.19}, {65.0, 0.19}, {71.0, 0.19}}}}};
 } // namespace
 
