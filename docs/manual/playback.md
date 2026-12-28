@@ -8,7 +8,7 @@ This page covers playback, looping, jumping to a pattern or step, tempo, shuffle
 2. Click **Play** in the same first row of the left shelf.
 3. Click **Stop**, which replaces **Play** while the song runs.
 
-The space bar toggles play and stop too, including while the **Mixer**, Synth panel, **Settings**, or **About** is open.
+The space bar toggles play and stop too, including while the **Mixer**, Synth panel, **Settings**, or **About** is open. While the **Mixer** covers the Note Grid, the buttons and keys that change or select notes are off, and piano keys sound but write nothing. Undo, Redo and a recording go on.
 
 When **½ Speed** is on, the button says **Play ½** while stopped and **Stop ½** while playing. **Play** starts from step 1 of the column on screen when **From start** is on behind **Options**. **From start** is on at first. With **From start** off, **Play** carries on from where you stopped. It plays the step that was playing when you stopped from its beginning. Earlier notes do not restart. After you choose another pattern, **Play** starts at step 1 of that pattern. After **To start**, it starts at the beginning of the song.
 

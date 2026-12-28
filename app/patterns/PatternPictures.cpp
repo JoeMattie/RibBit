@@ -25,12 +25,12 @@ bool PatternPictures::show(std::shared_ptr<const Song> newSong)
         }
         return false;
     }
-    return !colourAlike(soundsBefore, soundsNow);
+    return !patternsLookAlike(soundsBefore, soundsNow);
 }
 
 void PatternPictures::soundsRest()
 {
-    if (colourAlike(soundsAtRest, soundsNow))
+    if (patternsLookAlike(soundsAtRest, soundsNow))
         return;
     soundsAtRest = soundsNow;
     for (auto& [id, entry] : kept)
@@ -52,7 +52,7 @@ bool PatternPictures::drawWaiting(std::span<const PatternId> inView, const std::
 {
     if (!hasWaiting())
         return false;
-    if (!colourAlike(soundsAtRest, soundsNow))
+    if (!patternsLookAlike(soundsAtRest, soundsNow))
         return true; // A control has moved again. Its rest settles the newest sounds first.
 
     std::vector<PatternId> order;
@@ -81,16 +81,28 @@ bool PatternPictures::drawWaiting(std::span<const PatternId> inView, const std::
 
 juce::Image PatternPictures::of(PatternId id)
 {
+    const auto* entry = ask(id);
+    return entry ? entry->picture : juce::Image{};
+}
+
+PatternMetal PatternPictures::metalOf(PatternId id)
+{
+    const auto* entry = ask(id);
+    return entry ? entry->metal : PatternMetal{};
+}
+
+const PatternPictures::Kept* PatternPictures::ask(PatternId id)
+{
     const auto* pattern = song ? song->findPattern(id) : nullptr;
     if (!pattern)
-        return {};
+        return nullptr;
     auto& entry = kept[id];
     entry.lastAsked = ++timesAsked;
     if (kept.size() > mostKept)
         kept.erase(std::ranges::min_element(kept, {}, [](const auto& other) { return other.second.lastAsked; }));
     if (!entry.isUpToDate) // Changed slots, or no picture yet, count at once.
         draw(id, entry);
-    return entry.picture;
+    return &entry;
 }
 
 void PatternPictures::draw(PatternId id, Kept& entry)
@@ -101,6 +113,7 @@ void PatternPictures::draw(PatternId id, Kept& entry)
             entry.colours = colours;
             entry.picture = gradientOf(colours);
         }
+        entry.metal = patterns::metalOf(*pattern, soundsAtRest);
     }
     entry.isUpToDate = true;
     entry.isWaiting = false;

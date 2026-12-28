@@ -21,6 +21,7 @@ public:
     std::function<void()> beforePress;                       // For a last call of show().
     std::function<void(const Effect&)> onPress;              // A button was pressed, and this is the effect with it.
 
+    void paint(juce::Graphics&) override;
     void resized() override;
 
 private:
@@ -29,6 +30,7 @@ private:
     void changeWith(const EffectSetting&, SliderBox&);
     void press(const EffectButton&);
     bool isHere() const { return kindOf(shown) == &kind; }
+    int rowHeight() const;
 
     const EffectKind& kind;
     Effect shown;
