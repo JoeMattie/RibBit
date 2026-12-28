@@ -69,15 +69,26 @@ OwnPresetNumber PresetList::ownNumber(const OwnPresetId& id) const
     return found == own.end() ? 0 : found->number;
 }
 
-std::optional<juce::String> PresetList::problemWithName(const juce::String& name) const
+std::optional<juce::String> PresetList::problemWithName(const juce::String& name)
 {
     if (name.trim().isEmpty())
         return "Type a name.";
     if (name.trim().length() > longestName)
         return "Use " + juce::String(longestName) + " letters at most.";
-    const auto named = allNamed(name.trim().toStdString());
-    if (kind == Of::waves && std::ranges::any_of(named, [](const Entry& entry) { return !entry.isOwn; }))
-        return name.trim() + " is a built-in wave. Choose another name.";
+    return std::nullopt;
+}
+
+std::optional<juce::String> PresetList::problemWith(const OwnPresetId& id) const
+{
+    if (const auto problem = problemWithName(toText(id.name)))
+        return problem;
+    const auto isWave = kind == Of::waves;
+    if (isWave && std::ranges::any_of(allNamed(id.name), [](const Entry& entry) { return !entry.isOwn; }))
+        return toText(id.name) + " is a built-in wave. Choose another name.";
+    const auto isAnother = [&](const OwnPreset& own) { return !isOneOfThese(own) && isSamePreset(own.id(), id); };
+    if (std::ranges::any_of(ownPresets.all(), isAnother))
+        return isWave ? "A sound in your folder Waves already has this name."
+                      : "One of your waves already has this name.";
     return std::nullopt;
 }
 
@@ -89,7 +100,7 @@ std::optional<juce::String> PresetList::problemWithFolderName(const juce::String
     if (hasFolder(wanted))
         return "There is already a folder with this name.";
     if (isFolderOfWaves(wanted.toStdString()))
-        return "This name is for the folder of your waves."; // Without a sound in it, the list would not show it.
+        return "RibBit keeps your drawn waves in a folder with this name. Choose another name.";
     if (wanted.startsWithChar('.'))
         return "A name cannot begin with a dot."; // Such folders are hidden, on the disk and in this list.
     const auto problem = iconsequence::problemWithName(wanted.toStdString());

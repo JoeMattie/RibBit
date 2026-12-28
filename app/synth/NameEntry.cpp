@@ -122,9 +122,10 @@ void NameEntry::showWhatNameMeans()
     const auto isFolder = purpose == Purpose::newFolder;
     const auto isWave = purpose == Purpose::newWave;
     const auto typed = name.getText().trim();
-    const auto problem = isFolder ? presets.problemWithFolderName(typed) : presets.problemWithName(typed);
-    const auto isItsOwn = isRename && isSameName(typed.toStdString(), start.name);
-    const auto other = problem || isItsOwn || isFolder ? 0 : presets.ownNumber({typed.toStdString(), start.folder});
+    const OwnPresetId id{typed.toStdString(), start.folder};
+    const auto problem = isFolder ? presets.problemWithFolderName(typed) : presets.problemWith(id);
+    const auto isItsOwn = isRename && isSameName(id.name, start.name);
+    const auto other = problem || isItsOwn || isFolder ? 0 : presets.ownNumber(id);
     if (const auto lost = isRename ? 0 : other; lost != toReplace) { // A warning about another sound is a new one.
         toReplace = lost;
         replacing.warningAppears();

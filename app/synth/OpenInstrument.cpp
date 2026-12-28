@@ -575,9 +575,9 @@ std::optional<OwnPresetNumber> OpenInstrument::ownWaveHere() const
 
 Status OpenInstrument::saveWave(const DrawnWave& wave, OwnPresetNumber toReplace)
 {
-    if (const auto problem = allWaves.problemWithName(toText(wave.name)))
-        return Error{ErrorKind::refused, problem->toStdString()};
     const auto id = idOfOwnWave(wave.name);
+    if (const auto problem = allWaves.problemWith(id))
+        return Error{ErrorKind::refused, problem->toStdString()};
     if (allWaves.ownNumber(id) != toReplace)
         return Error{ErrorKind::refused, "Your waves have changed just now. Look at the name again."};
     auto& own = allPresets.own();
@@ -807,7 +807,8 @@ juce::String OpenInstrument::suggestName(const std::string& folder) const
 
 Status OpenInstrument::saveAs(const juce::String& name, const std::string& folder, OwnPresetNumber toReplace)
 {
-    if (const auto problem = allPresets.problemWithName(name))
+    const OwnPresetId id{name.trim().toStdString(), folder};
+    if (const auto problem = allPresets.problemWith(id))
         return Error{ErrorKind::refused, problem->toStdString()};
     if (isEmptySlot())
         return Error{ErrorKind::refused, "Choose a sound first."};
@@ -816,14 +817,12 @@ Status OpenInstrument::saveAs(const juce::String& name, const std::string& folde
 
     auto own = *sound();
     own.colour.reset(); // It belongs to the number.
-    own.name = name.trim().toStdString();
-    const auto newName = own.name;
-    const OwnPresetId id{newName, folder};
+    own.name = id.name;
     if (allPresets.ownNumber(id) != toReplace)
         return Error{ErrorKind::refused, "Your sounds have changed just now. Look at the name again."};
     OwnPreset preset{own, folder, reportOnceSaved(own, soundRulesOf(allControls))};
     if (ownWaveIn(preset) != nullptr)
-        return Error{ErrorKind::refused, "In this folder it would only be a wave. Choose another folder."};
+        return Error{ErrorKind::refused, "This folder is for your waves. Choose another folder."};
     rememberAllPresets();
     if (toReplace > 0) {
         if (const auto saved = allPresets.own().replace(toReplace, std::move(preset)); !saved)
@@ -835,7 +834,7 @@ Status OpenInstrument::saveAs(const juce::String& name, const std::string& folde
             return saved;
     }
     useFolder(folder);
-    giveName(newName, allPresets.ownNumber(id));
+    giveName(id.name, allPresets.ownNumber(id));
     return Done{};
 }
 
@@ -846,9 +845,9 @@ Status OpenInstrument::renamePreset(const juce::String& name)
         return Error{ErrorKind::refused, "Only your own sounds can be renamed."};
     const auto old = from->id();
     const auto newName = name.trim().toStdString();
-    if (const auto problem = allPresets.problemWithName(name))
-        return Error{ErrorKind::refused, problem->toStdString()};
     const OwnPresetId id{newName, old.folder};
+    if (const auto problem = allPresets.problemWith(id))
+        return Error{ErrorKind::refused, problem->toStdString()};
     if (const auto other = allPresets.ownNumber(id); other != 0 && other != from->number)
         return Error{ErrorKind::refused, "This folder already has a sound with this name."};
     if (const auto isFree = allPresets.own().mayTake(id, from->number); !isFree)

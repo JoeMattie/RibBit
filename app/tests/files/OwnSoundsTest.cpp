@@ -157,6 +157,35 @@ TEST_CASE("the person's own waves are kept beside the sounds, and still waves th
     CHECK(rig.asked.empty());
 }
 
+TEST_CASE("a sound and a wave share a folder on the disk, and neither takes the place of the other")
+{
+    SoundsRig rig;
+    rig.settle();
+    const DrawnWave tent{"Tent", {-10'000, 10'000, -10'000}};
+    REQUIRE(rig.own->save(asOwnWave(tent)));
+    REQUIRE(rig.own->save({soundCalled("Sea"), "Waves"})); // As in a folder that somebody has made by hand.
+    const auto check = [&](int foldersInList) {
+        rig.restart();
+        const PresetList sounds{builtInPresets(), *rig.own};
+        const PresetList waves{builtInWaves(), *rig.own, PresetList::Of::waves};
+        CHECK(static_cast<int>(sounds.folders().size()) == foldersInList);
+        CHECK(sounds.problemWithFolderName("waves"));
+        CHECK(sounds.problemWith({"tent", "Waves"}));
+        CHECK_FALSE(sounds.problemWith({"tent", ""}));
+        CHECK(waves.problemWith(idOfOwnWave("sea")).has_value() == (foldersInList == 3));
+        CHECK_FALSE(rig.own->save({soundCalled("tent"), "Waves"}));
+        CHECK_FALSE(rig.own->rename({"Sea", "Waves"}, "Tent"));
+        REQUIRE(waves.allNamed("Tent").size() == 1);
+        CHECK(*drawnWaveIn(waves.allNamed("Tent").front().sound->controls) == tent);
+    };
+    check(3);
+    REQUIRE(rig.own->remove({"Sea", "Waves"}));
+    rig.settle();
+    check(2);
+    CHECK(rig.files().size() == 1);
+    CHECK(rig.asked.empty());
+}
+
 TEST_CASE("a sound with a drawn wave is still a sound the next time the app starts, wherever it is")
 {
     SoundsRig rig;

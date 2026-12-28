@@ -111,7 +111,9 @@ juce::String WaveDrawing::suggestName() const
     for (int number = 1;; ++number) {
         const auto name = "Mine " + juce::String(number);
         const auto isTaken = [&](const auto& other) { return isSameName(other, name.toStdString()); };
-        if (std::ranges::none_of(taken, isTaken) && instrument.waves().allNamed(name.toStdString()).empty())
+        const auto id = idOfOwnWave(name.toStdString());
+        if (std::ranges::none_of(taken, isTaken) && !instrument.waves().problemWith(id) &&
+            instrument.waves().ownNumber(id) == 0)
             return name;
     }
 }

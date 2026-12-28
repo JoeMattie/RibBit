@@ -52,12 +52,12 @@ TEST_CASE("names that cannot be used are refused with a reason")
     const PresetList presets{test::smallPresets(), own};
     REQUIRE(own.save({named("Mine")}).ok());
 
-    CHECK(presets.problemWithName(""));
-    CHECK(presets.problemWithName("   "));
-    CHECK(presets.problemWithName(juce::String::repeatedString("x", PresetList::longestName + 1)));
-    CHECK_FALSE(presets.problemWithName(juce::String::repeatedString("x", PresetList::longestName)));
-    CHECK_FALSE(presets.problemWithName("Mine")); // Saving again replaces it.
-    CHECK_FALSE(presets.problemWithName("Plain")); // The built-in one stays as well.
+    CHECK(PresetList::problemWithName(""));
+    CHECK(PresetList::problemWithName("   "));
+    CHECK(PresetList::problemWithName(juce::String::repeatedString("x", PresetList::longestName + 1)));
+    CHECK_FALSE(PresetList::problemWithName(juce::String::repeatedString("x", PresetList::longestName)));
+    CHECK_FALSE(PresetList::problemWithName("Mine")); // Saving again replaces it.
+    CHECK_FALSE(PresetList::problemWithName("Plain")); // The built-in one stays as well.
 }
 
 TEST_CASE("a suggested name is always free and short enough")

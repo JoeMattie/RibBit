@@ -291,7 +291,7 @@ TEST_CASE("own waves are not among the sounds, but a sound in a folder with the 
     CHECK(rig.presets.allNamed("Tent").empty());
     CHECK(rig.presets.allNamed("Sea").size() == 1);
     CHECK(rig.instrument.waves().allNamed("Sea").empty());
-    CHECK_FALSE(rig.presets.problemWithName("Tent"));
+    CHECK(rig.presets.ownNumber({"Tent", "Waves"}) == 0);
 
     const Instrument another{.name = "Tent"};
     const PresetList::Entry sound{.sound = &another, .purpose = {}, .isOwn = true};
@@ -316,6 +316,53 @@ TEST_CASE("the list of sounds shows the folder of the waves only while a sound i
     CHECK(rig.presets.soundsIn({SoundFolder::Kind::own, "Waves"}).size() == 1);
     REQUIRE(rig.own.remove({"Sea", "Waves"}).ok());
     CHECK(folders() == "Defaults, Custom 1");
+}
+
+TEST_CASE("a sound and a wave never have the same name in the folder of the waves, and neither replaces the other")
+{
+    OwnWavesRig rig;
+    rig.keepElsewhere(tent);
+    const auto keepSound = [&](const char* name) {
+        const Instrument sound{.name = name, .controls = {{"waveform", "hiss"}}};
+        REQUIRE(rig.own.save({.sound = sound, .folder = "Waves"}).ok());
+    };
+    keepSound("Sea");
+    SUBCASE("as the line for a sound says")
+    {
+        auto& typed = test::find<juce::TextEditor>(rig.page->titleRow(), "Name of the sound");
+        test::press(rig.page->titleRow(), "Save as");
+        rig.settle();
+        test::press(*rig.page, "Waves");
+        typed.setText("tent");
+        rig.settle();
+        auto& save = test::buttonNamed(*typed.getParentComponent(), "Save"); // And not Replace.
+        CHECK_FALSE(save.isEnabled());
+        typed.onReturnKey();
+        CHECK(rig.own.all().size() == 2);
+        test::press(*rig.page, "Custom 1");
+        rig.settle();
+        CHECK(save.isEnabled());
+    }
+    SUBCASE("as the line for a wave says")
+    {
+        rig.drawNew();
+        rig.draw();
+        rig.name().setText("SEA");
+        rig.settle();
+        CHECK_FALSE(rig.save().isEnabled());
+        rig.name().onReturnKey();
+        CHECK(rig.isDrawing());
+        rig.name().setText("Seas");
+        rig.settle();
+        CHECK(rig.save().isEnabled());
+    }
+    SUBCASE("so the name to begin with is a free one")
+    {
+        keepSound("Mine 1");
+        rig.drawNew();
+        CHECK(rig.name().getText() == "Mine 2");
+    }
+    CHECK(*drawnWaveIn(rig.instrument.waves().allNamed("Tent").front().sound->controls) == tent);
 }
 
 TEST_CASE("Save as into the folder of the waves neither replaces a wave nor makes one")

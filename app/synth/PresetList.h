@@ -50,9 +50,11 @@ public:
     // The person's own one with this name in this folder, or 0.
     OwnPresetNumber ownNumber(const OwnPresetId&) const;
 
-    // Says why the person cannot give one this name in any folder, or nothing when they can. The built-in waves keep
-    // their names, because the list of waves shows no folders.
-    std::optional<juce::String> problemWithName(const juce::String& name) const;
+    // Says why the person cannot give a sound this name in any folder, or nothing when they can.
+    static std::optional<juce::String> problemWithName(const juce::String& name);
+    // The same for this name in this folder. A sound and a wave never take each other's place, although both are files
+    // in there. The built-in waves keep their names, because the list of waves shows no folders.
+    std::optional<juce::String> problemWith(const OwnPresetId&) const;
     // The same for a new folder. It gets this name on the disk too, and that has to work on every system.
     std::optional<juce::String> problemWithFolderName(const juce::String& name) const;
 
