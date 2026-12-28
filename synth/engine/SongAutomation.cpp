@@ -26,6 +26,10 @@ constexpr std::size_t mostExactWidths = 64;
 
 using Owner = ControlName::Owner;
 
+constexpr auto firstSend = static_cast<std::size_t>(automated::TrackControl::firstSend);
+/// As in TrackControl, up to the sends.
+constexpr std::array<std::string_view, firstSend> othersOfTrack{"volume", "mute", "solo"};
+
 std::optional<PreparedChange> changeOfInstrument(const ControlName& name, const ControlValue& stored)
 {
     const auto number = automated::numberOf(name);
@@ -38,6 +42,7 @@ std::optional<PreparedChange> changeOfInstrument(const ControlName& name, const 
         static_cast<float>(*value)};
 }
 
+/// For a send, too.
 std::optional<float> volumeFrom(const ControlValue& stored)
 {
     const auto* number = std::get_if<double>(&stored);
@@ -56,7 +61,8 @@ std::optional<float> switchFrom(const ControlValue& stored)
 std::optional<PreparedChange> changeOfTrack(const ControlName& name, const ControlValue& stored)
 {
     const auto number = automated::numberOf(name);
-    const auto value = name.setting == "volume" ? volumeFrom(stored) : switchFrom(stored);
+    const bool isSwitch = name.setting == "mute" || name.setting == "solo";
+    const auto value = isSwitch ? switchFrom(stored) : volumeFrom(stored);
     if (!number || !value)
         return std::nullopt;
     const std::size_t perRow = name.owner == Owner::ownTrack ? tracksInPattern * automated::controlsOfTrack : 0;
@@ -99,7 +105,7 @@ bool canSlide(std::size_t control)
         return info.scale != ControlScale::choice && !isSwitch && !isOfArpeggiator(info.control);
     }
     const auto ofTrack = static_cast<TrackControl>((control - automated::firstOfTracks) % automated::controlsOfTrack);
-    return control == automated::masterVolume || ofTrack == TrackControl::volume;
+    return control == automated::masterVolume || (ofTrack != TrackControl::mute && ofTrack != TrackControl::solo);
 }
 
 float ofTrack(const TrackSettings& track, automated::TrackControl control)
@@ -110,8 +116,10 @@ float ofTrack(const TrackSettings& track, automated::TrackControl control)
         return track.mute ? 1.0f : 0.0f;
     case TrackControl::solo:
         return track.solo ? 1.0f : 0.0f;
-    default:
+    case TrackControl::volume:
         return static_cast<float>(track.volume.value());
+    default:
+        return static_cast<float>(track.sends[automated::placeOf(control)].value());
     }
 }
 
@@ -145,11 +153,42 @@ std::optional<std::size_t> automated::numberOf(const ControlName& name)
             return std::nullopt;
         return Setting{owner, static_cast<std::size_t>(name.oscillator - 1), *control}.number();
     }
-    constexpr std::array<std::string_view, controlsOfTrack> settings{"volume", "mute", "solo"}; // As TrackControl.
-    const auto setting = std::ranges::find(settings, name.setting);
-    if (setting == settings.end())
+    const auto send = placeOfSend(name.setting);
+    const auto other = std::ranges::find(othersOfTrack, name.setting);
+    if (!send && other == othersOfTrack.end())
         return std::nullopt;
-    return firstOfTracks + owner * controlsOfTrack + static_cast<std::size_t>(setting - settings.begin());
+    const std::size_t inTrack =
+        send ? firstSend + static_cast<std::size_t>(*send) : static_cast<std::size_t>(other - othersOfTrack.begin());
+    return firstOfTracks + owner * controlsOfTrack + inTrack;
+}
+
+ControlName automated::nameOf(std::size_t number)
+{
+    if (number == masterVolume)
+        return {.owner = Owner::master, .setting = "volume"};
+    if (number >= firstOfTracks) {
+        const std::size_t ofTracks = number - firstOfTracks;
+        const std::size_t inTrack = ofTracks % controlsOfTrack;
+        return {.owner = Owner::track,
+            .number = static_cast<int>(ofTracks / controlsOfTrack) + 1,
+            .setting = inTrack < firstSend ? std::string(othersOfTrack[inTrack])
+                                           : nameOfSend(static_cast<int>(inTrack - firstSend))};
+    }
+    const auto [instrument, oscillator, control] = Setting::from(number);
+    return {.owner = Owner::instrument,
+        .number = static_cast<int>(instrument) + 1,
+        .setting = std::string(controlInfo(control).id),
+        .oscillator = static_cast<int>(oscillator) + 1};
+}
+
+ControlValue automated::toStore(std::size_t number, float value)
+{
+    if (number < firstOfTracks)
+        return iconsequence::toStore(controlInfo(Setting::from(number).control), value);
+    const auto ofTrack = static_cast<TrackControl>((number - firstOfTracks) % controlsOfTrack);
+    if (number != masterVolume && (ofTrack == TrackControl::mute || ofTrack == TrackControl::solo))
+        return std::string(value != 0 ? "on" : "off");
+    return std::round(double{value});
 }
 
 std::optional<float> valueInSong(std::size_t control, const Song& song, std::span<const InstrumentSound> sounds)
@@ -302,14 +341,14 @@ void SongAutomation::workOutColumns(
     const auto addSlide = [&](std::size_t control, float to, std::int64_t ends, SlotPosition slot) {
         const LastChange& start = last[control];
         const bool beginsInSong = std::isnan(start.value);
-        const auto from = beginsInSong ? valueInSong(control, song, sounds) : start.value;
+        const auto inSong = valueInSong(control, song, sounds);
         const std::int64_t begins = beginsInSong ? startTick : start.tick;
-        if (!from || begins >= ends)
+        if (!inSong || begins >= ends) // Nobody hears an oscillator that is off.
             return;
         const auto first = std::max<std::ptrdiff_t>(beginsInSong ? place : start.note.place, 0);
         for (auto each = first; each <= std::min(place, columnCount - 1); ++each)
             underWay.emplace_back(each, static_cast<std::uint32_t>(slides.size()));
-        slides.push_back({static_cast<std::uint16_t>(control), *from, to, begins, ends,
+        slides.push_back({static_cast<std::uint16_t>(control), beginsInSong ? *inSong : start.value, to, begins, ends,
             beginsInSong ? std::nullopt : std::optional(start.note), {place, slot}});
     };
     const auto play = [&](const Column& column) {

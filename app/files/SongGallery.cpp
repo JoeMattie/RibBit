@@ -52,7 +52,9 @@ void drawLargeSign(juce::Graphics& g, Icon sign, juce::Rectangle<int> area)
 juce::String detailOf(const SongBrowser& browser, const SongBrowser::Row& song)
 {
     const auto mark = openMark(browser, song);
-    if (mark.isNotEmpty() && browser.canOpen(song)) // An older version is open, and there is no room for more.
+    const auto open = browser.openFileIn(song), other = browser.otherFileIn(song);
+    const auto isNewestAlone = (open.empty() || other.empty()) && (open.empty() ? other : open) == song.path;
+    if (mark.isNotEmpty() && !isNewestAlone) // It says which version is open, and there is no room for more.
         return mark;
     const auto detail = mark.isNotEmpty() ? mark : daySaved(song);
     const auto versions = versionsOf(song);

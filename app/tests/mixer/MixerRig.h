@@ -95,7 +95,8 @@ struct MixerRig : Rig {
         CHECK(number("Master").getText() == juce::String(master()) + "%");
     }
 
-    std::unique_ptr<MixerPanel> panel = std::make_unique<MixerPanel>(app);
+    mixer::ShelfPositions positions;
+    std::unique_ptr<MixerPanel> panel = std::make_unique<MixerPanel>(app, positions);
 };
 
 } // namespace iconsequence::test

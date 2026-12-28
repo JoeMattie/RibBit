@@ -19,7 +19,8 @@ constexpr double easyToSee = 3.0;
 constexpr double readable = 4.5;
 constexpr double readableOnAnyColour = 4.3; // No more is possible on every colour, with the dark words of RibBit.
 
-const juce::Colour nearlyWhite{0xfff4f1ea}, nearlyBlack{0xff15120d}, pink{0xffff7ac8};
+const juce::Colour nearlyWhite{0xfff4f1ea}, nearlyBlack{0xff15120d}, pink{0xffff7ac8}, orange{0xffff8c00},
+    blue{0xff1e3a8a};
 
 void checkSame(const look::Skin& one, const look::Skin& other)
 {
@@ -56,6 +57,8 @@ OwnSkin withEverything()
             .words = juce::Colour{0xfff1f2f3},
             .on = juce::Colour{0xff00ff80},
             .record = juce::Colour{0xffff0010},
+            .automation = orange,
+            .automationPage = blue,
             .firstHue = 0,
             .lastHue = 359,
             .darkest = 10,
@@ -106,9 +109,13 @@ TEST_CASE("the app takes every colour as it was picked, also when nobody can rea
                                       .buttons = colour,
                                       .words = colour,
                                       .on = colour,
-                                      .record = colour});
-            for (const auto picked : {&look::Skin::page, &look::Skin::panel, &look::Skin::control, &look::Skin::text,
-                                      &look::Skin::ribbitGreen, &look::Skin::active, &look::Skin::ribbitRed})
+                                      .record = colour,
+                                      .automation = colour,
+                                      .automationPage = colour});
+            for (const auto picked :
+                 {&look::Skin::page, &look::Skin::panel, &look::Skin::control, &look::Skin::text,
+                  &look::Skin::ribbitGreen, &look::Skin::active, &look::Skin::ribbitRed, &look::Skin::automation,
+                  &look::Skin::backBright})
                 CHECK(skin.*picked == colour);
         }
 }
@@ -197,10 +204,11 @@ TEST_CASE("words on what is lit are dark or light, whichever is easier to read")
                 CAPTURE(name);
                 CAPTURE(hue);
                 CAPTURE(brightness);
-                const auto on = juce::Colour::fromHSV(static_cast<float>(hue) / 360, 0.9f, brightness, 1.0f);
-                const auto skin = skinOf({.name = "Mine", .madeFrom = name, .on = on});
+                const auto lit = juce::Colour::fromHSV(static_cast<float>(hue) / 360, 0.9f, brightness, 1.0f);
+                const auto skin = skinOf({.name = "Mine", .madeFrom = name, .on = lit, .automation = lit});
                 CHECK(contrast(skin.textOnActive, skin.active) >= readableOnAnyColour);
                 CHECK(contrast(skin.textOnHeldDarkKey, skin.heldDarkKey) >= readableOnAnyColour);
+                CHECK(contrast(skin.textOnAutomation, skin.automation) >= readableOnAnyColour);
             }
     // Nobody has touched MUTE, so its words must not turn over with a small change of others.
     const auto usual = look::Skin{};
@@ -223,7 +231,9 @@ TEST_CASE("what follows a colour moves little when the colour moves little")
                                   .buttons = aLittle(usual.control),
                                   .words = aLittle(usual.text),
                                   .on = aLittle(usual.ribbitGreen),
-                                  .record = aLittle(usual.ribbitRed)});
+                                  .record = aLittle(usual.ribbitRed),
+                                  .automation = aLittle(usual.automation),
+                                  .automationPage = aLittle(usual.backBright)});
         for (size_t index = 0; index < test::everyColour.size(); ++index) {
             CAPTURE(index);
             const auto before = usual.*test::everyColour[index], after = skin.*test::everyColour[index];
@@ -231,6 +241,70 @@ TEST_CASE("what follows a colour moves little when the colour moves little")
             CHECK(std::abs(before.getGreen() - after.getGreen()) <= 8);
             CHECK(std::abs(before.getBlue() - after.getBlue()) <= 8);
         }
+    }
+}
+
+TEST_CASE("the colours for automation and for its page change their own places, and nothing else")
+{
+    using Colours = std::vector<look::ColourName>;
+    const auto checkChanges = [](const OwnSkin& own, const Colours& changed, const Colours& perhaps) {
+        const auto skin = skinOf(own);
+        const auto& usual = look::readyMadeSkin(own.madeFrom)->skin;
+        for (size_t index = 0; index < test::everyColour.size(); ++index) {
+            CAPTURE(index);
+            const auto colour = test::everyColour[index];
+            if (std::ranges::find(perhaps, colour) == perhaps.end())
+                CHECK((skin.*colour != usual.*colour) == (std::ranges::find(changed, colour) != changed.end()));
+        }
+    };
+    for (const auto& [name, usual] : readyMadeSkins()) {
+        CAPTURE(name);
+        checkChanges({.name = "Mine", .madeFrom = name, .automation = orange},
+                     {&look::Skin::automation, &look::Skin::automationEdge}, {&look::Skin::textOnAutomation});
+        checkChanges({.name = "Mine", .madeFrom = name, .automationPage = blue},
+                     {&look::Skin::backBright, &look::Skin::backDark}, {});
+    }
+}
+
+TEST_CASE("the edge of an automation note and the second shade of its page are mixed from the picked colours")
+{
+    for (const auto& [name, usual] : readyMadeSkins()) {
+        CAPTURE(name);
+        const auto skin = skinOf({.name = "Mine", .madeFrom = name, .automation = orange, .automationPage = blue});
+        CHECK(std::abs(skin.automationEdge.getHue() - orange.getHue()) < 0.03f);
+        CHECK(std::abs(skin.backDark.getHue() - blue.getHue()) < 0.03f);
+        CHECK(skin.backDark.getPerceivedBrightness() < blue.getPerceivedBrightness());
+
+        auto onOtherPanels = lightOne();
+        onOtherPanels.madeFrom = name;
+        onOtherPanels.automationPage = blue;
+        CHECK(skinOf(onOtherPanels).backDark == skin.backDark);
+    }
+}
+
+TEST_CASE("an own skin of before keeps its colours for automation, and its page still goes along with the panels")
+{
+    // As the app had them before people could pick them.
+    const std::array pages{std::pair{0xffe8d4eeu, 0xfff1e0efu}, std::pair{0xfffdd6d2u, 0xffffe1d7u},
+                           std::pair{0xffb7dfffu, 0xffbdecffu}, std::pair{0xffe5dae7u, 0xffefe4ecu},
+                           std::pair{0xffd9d1ebu, 0xffccc1e2u}};
+    REQUIRE(pages.size() == readyMadeSkins().size());
+    for (size_t index = 0; index < pages.size(); ++index) {
+        const auto& [name, usual] = readyMadeSkins()[index];
+        CAPTURE(name);
+        auto own = lightOne();
+        own.madeFrom = name;
+        const auto skin = skinOf(own);
+        for (const auto colour : {&look::Skin::automation, &look::Skin::automationEdge, &look::Skin::textOnAutomation})
+            CHECK(skin.*colour == usual.*colour);
+        CHECK(skin.backBright == juce::Colour{pages[index].first});
+        CHECK(skin.backDark == juce::Colour{pages[index].second});
+        CHECK(filledIn(own).automation == usual.automation);
+        CHECK(filledIn(own).automationPage == skin.backBright);
+
+        own.automation = orange;
+        CHECK(skinOf(own).backBright == skin.backBright);
+        CHECK(skinOf(own).backDark == skin.backDark);
     }
 }
 
@@ -309,6 +383,20 @@ TEST_CASE("a skin comes back from its text as it was")
     }
 }
 
+TEST_CASE("only a file with a colour for automation says that it is of a newer version")
+{
+    const auto isIn = [](const OwnSkin& skin, const char* line) {
+        return skinToText(skin).find(line) != std::string::npos;
+    };
+    auto own = withEverything();
+    CHECK(isIn(own, "\"formatVersion\": 2,"));
+    CHECK(isIn(own, "\"oldestReader\": 1,"));
+    own.automation.reset();
+    CHECK(isIn(own, "\"formatVersion\": 2,"));
+    own.automationPage.reset();
+    CHECK(isIn(own, "\"formatVersion\": 1,"));
+}
+
 TEST_CASE("a value that makes no sense is as in the skin that this one was made from, and the rest counts")
 {
     const auto text = skinToText(withEverything());
@@ -337,7 +425,7 @@ TEST_CASE("a value that makes no sense is as in the skin that this one was made 
 TEST_CASE("of a skin from a newer version, what this one knows counts, and its file stays")
 {
     const auto text = skinToText(withEverything());
-    const auto withMore = replaced(replaced(text, "\"formatVersion\": 1", "\"formatVersion\": 2"), "\"strength\": 5",
+    const auto withMore = replaced(replaced(text, "\"formatVersion\": 2", "\"formatVersion\": 3"), "\"strength\": 5",
                                    "\"strength\": 5,\n\"glow\": 7");
     const auto opened = open(withMore);
     CHECK(opened.skin == withEverything());
@@ -349,7 +437,7 @@ TEST_CASE("of a skin from a newer version, what this one knows counts, and its f
     CHECK(fromLater.skin.madeFrom == "Pond");
     CHECK(fromLater.report.newer);
 
-    const auto muchLater = replaced(text, "\"formatVersion\": 1", "\"formatVersion\": 1000");
+    const auto muchLater = replaced(text, "\"formatVersion\": 2", "\"formatVersion\": 1000");
     CHECK_FALSE(look::skinFromText(replaced(muchLater, "\"oldestReader\": 1", "\"oldestReader\": 1000")));
 }
 

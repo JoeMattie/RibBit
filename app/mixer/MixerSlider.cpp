@@ -9,6 +9,50 @@ MixerSlider::MixerSlider(SliderStyle style, int amountPerNotch)
 {
     constexpr bool controlKeyChangesSpeed = false;
     setVelocityModeParameters(1.0, 1, 0.0, controlKeyChangesSpeed);
+    onTakeBack = [this, bringBack = onTakeBack](double valueBefore) {
+        if (!isEnabled()) // A press on it begins no drag, so what is known here can be from an earlier one.
+            return;
+        bringBack(ownBeforeDrag.value_or(juce::roundToInt(valueBefore)));
+        if (!wasInNoteBeforeDrag)
+            onTakeOutOfNote();
+    };
+}
+
+bool MixerSlider::showInNote(bool isNowInNote, const std::optional<AutomationNoteAt>& goesInto)
+{
+    const bool goesElsewhere = std::exchange(noteToChange, goesInto) != goesInto;
+    if (goesElsewhere)
+        endDrag();
+    if (std::exchange(isChangedByNote, isNowInNote) != isNowInNote) {
+        describe();
+        repaint();
+    }
+    return goesElsewhere;
+}
+
+void MixerSlider::explain(const juce::String& text)
+{
+    explanation = text;
+    describe();
+}
+
+void MixerSlider::describe()
+{
+    setTooltip(explanation + (isChangedByNote ? howToTakeOutOfNote : ""));
+}
+
+void MixerSlider::startedDragging()
+{
+    wasInNoteBeforeDrag = isChangedByNote;
+    hand = keepStill();
+    ownBeforeDrag.reset();
+}
+
+// Comes before onValueChange, so the song still has the amount from before.
+void MixerSlider::valueChanged()
+{
+    if (hand && !ownBeforeDrag)
+        ownBeforeDrag = ownAmount();
 }
 
 void MixerSlider::showAmount(int amountToShow)
@@ -20,9 +64,12 @@ void MixerSlider::showAmount(int amountToShow)
 
 void MixerSlider::mouseDown(const juce::MouseEvent& event)
 {
+    if (isPressFromOther(event))
+        return;
     if (rightClick.uses(event))
         return endDrag();
     beforeMove();
+    onPress();
     EscapableSlider::mouseDown(event);
 }
 
@@ -31,7 +78,7 @@ void MixerSlider::mouseDrag(const juce::MouseEvent& event)
     beforeMove();
     const int before = amount();
     EscapableSlider::mouseDrag(event);
-    if (!hasDragEnded())
+    if (!hasDragEnded() && !isFromOther(event))
         tellIfItStays(before);
 }
 
@@ -44,7 +91,7 @@ void MixerSlider::mouseUp(const juce::MouseEvent& event)
 
 void MixerSlider::mouseDoubleClick(const juce::MouseEvent& event)
 {
-    if (rightClick.hasUsedPress())
+    if (isFromOther(event) || rightClick.hasUsedPress() || !isEnabled())
         return;
     const int before = amount();
     EscapableSlider::mouseDoubleClick(event);
@@ -54,6 +101,8 @@ void MixerSlider::mouseDoubleClick(const juce::MouseEvent& event)
 
 void MixerSlider::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
 {
+    if (isWheelTaken(event, wheel))
+        return;
     if (!isEnabled() || event.mods.isAnyMouseButtonDown() || wheel.isInertial)
         return;
     beforeMove();
@@ -78,7 +127,7 @@ bool MixerSlider::keyPressed(const juce::KeyPress& key)
 
 void MixerSlider::tellIfItStays(int before)
 {
-    if (amount() == before)
+    if (amount() == before && isEnabled())
         onStay();
 }
 

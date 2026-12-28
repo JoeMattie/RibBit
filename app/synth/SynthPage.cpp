@@ -37,7 +37,7 @@ public:
     using IsOn = bool (OpenInstrument::*)() const;
     using Switch = void (OpenInstrument::*)(bool);
 
-    // Without a control when no automation note can change it.
+    // Without a control when automation cannot move it.
     SoundSwitch(const juce::String& name, OpenInstrument& openInstrument, IsOn askIt, Switch switchIt,
                 const ControlInfo* switchedControl = nullptr)
         : MeantSwitch(name), instrument(openInstrument), isOn(askIt), setOn(switchIt)
@@ -46,6 +46,8 @@ public:
             const auto here = switchedControl != nullptr ? instrument.controlHere(*switchedControl) : std::nullopt;
             return {instrument.soundHere(), here ? here->note : std::nullopt, (instrument.*isOn)()};
         };
+        if (switchedControl != nullptr)
+            keepStill = [this, switchedControl] { return instrument.keepStill(*switchedControl); };
     }
 
     void refresh()
@@ -131,6 +133,8 @@ public:
         hold.setEnabled(sound != nullptr);
         namingWave.setReady(drawing.hasWave());
     }
+
+    void followHeard() { arp.refresh(); }
 
     void showNaming(bool isNaming)
     {
@@ -329,6 +333,7 @@ void SynthPage::refresh()
     const auto numberBefore = std::exchange(numberOnPage, number);
     const auto numberChanged = numberBefore != number;
     const auto soundChanged = std::exchange(soundOnPage, identity) != identity;
+    const auto songChanged = std::exchange(songsShown, workspace.songsShown()) != workspace.songsShown();
     if (numberChanged || !title->isNamingOpenSound())
         title->showNaming(false);
     if (numberChanged) {
@@ -348,7 +353,7 @@ void SynthPage::refresh()
     const auto showsSounds = wanted == Shows::sounds || isChoosingForNew || folderToSaveIn;
     if (showsSounds)
         instrument.setSolo(false); // Its button is out of view.
-    if (numberChanged || soundChanged || showsSounds)
+    if (numberChanged || soundChanged || songChanged || showsSounds)
         controls.letGo();
     controls.setVisible(!showsSounds);
     sounds.setVisible(showsSounds);
@@ -357,6 +362,13 @@ void SynthPage::refresh()
         sounds.refresh(folderToSaveIn);
     else
         controls.refresh();
+}
+
+void SynthPage::heardControlsMoved()
+{
+    title->followHeard(); // Also beside the list of sounds.
+    if (controls.isVisible())
+        controls.followHeard();
 }
 
 // The next sound that somebody picks, the name that they are typing or the wave that they draw is meant for this

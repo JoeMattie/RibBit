@@ -17,13 +17,19 @@ namespace iconsequence {
 /// First come the settings of all instruments that a song can have, then the tracks, then the master volume.
 namespace automated {
 
-enum class TrackControl { volume, mute, solo, count };
+enum class TrackControl { volume, mute, solo, firstSend, count = firstSend + effectPlaceCount };
 
 inline constexpr std::size_t controlsOfTrack = static_cast<std::size_t>(TrackControl::count);
 inline constexpr std::size_t controlsOfInstrument = mostOscillators * controlCount;
 inline constexpr std::size_t firstOfTracks = InstrumentNumber::highest * controlsOfInstrument;
 inline constexpr std::size_t masterVolume = firstOfTracks + trackCount * controlsOfTrack;
 inline constexpr std::size_t count = masterVolume + 1;
+
+/// Where in the rack a send goes to, from 0.
+constexpr std::size_t placeOf(TrackControl send)
+{
+    return static_cast<std::size_t>(send) - static_cast<std::size_t>(TrackControl::firstSend);
+}
 
 /// A setting of an instrument. All of these count from 0. One of the whole sound belongs to the first oscillator.
 struct Setting {
@@ -48,13 +54,17 @@ struct Setting {
 /// newer app has.
 std::optional<std::size_t> numberOf(const ControlName& name);
 
+/// The way back, and what a song would store to have this value there. A fader comes out at a whole number.
+ControlName nameOf(std::size_t number);
+ControlValue toStore(std::size_t number, float value);
+
 } // namespace automated
 
 /// One change of an automation note.
 struct PreparedChange {
     std::uint16_t control;
     std::uint16_t perRow; ///< How much further on the control is with each row, for one that belongs to the row.
-    float value;          ///< As in InstrumentSound. A volume goes from 0 to 100, and a switch is 0 or 1.
+    float value;          ///< As in InstrumentSound. A volume or a send goes from 0 to 100, and a switch is 0 or 1.
     bool slides = false;  ///< The control gets to the value on this step, and is on its way before.
     std::uint8_t track = 0; ///< Where the note stands in its pattern.
 

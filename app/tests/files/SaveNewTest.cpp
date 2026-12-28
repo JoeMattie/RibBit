@@ -92,6 +92,39 @@ TEST_CASE("the two buttons that save, in each case")
         {"another song is selected", with([](S& s) { s.isOtherChosen = true; }), "(Save), Overwrite"},
         {"another song is selected, and the open one has changed",
          with([](S& s) { s.isOtherChosen = s.needsSaving = true; }), "Save, Overwrite"},
+        {"another song is selected that is open in the other place", with([](S& s) {
+             s.isOtherChosen = s.needsSaving = true;
+             s.openIn = WhichSong::b;
+         }),
+         "Save, (Overwrite)", "This song is open in B."},
+        {"a new title that the song in the other place has", with([](S& s) {
+             s.hasNewTitle = s.isTaken = true;
+             s.openIn = WhichSong::a;
+         }),
+         "(Rename), (Overwrite)", "The song with this name is open in A."},
+        {"a new title that it has in another folder, with versions to rename", with([](S& s) {
+             s.folder = Folder::other;
+             s.isVersionMode = s.hasNewTitle = s.isTaken = true;
+             s.versionsToRename = 7;
+             s.openIn = WhichSong::a;
+         }),
+         "Rename, (Overwrite)", "The song with this name is open in A."},
+        {"a new title that it has in another folder, when Rename cannot work either", with([](S& s) {
+             s.folder = Folder::other;
+             s.hasNewTitle = s.isTaken = true;
+             s.canRename = false;
+             s.openIn = WhichSong::a;
+         }),
+         "(Rename), (Overwrite)", "The song with this name is open in A."},
+        {"a new title for all versions, with one of them open in the other place", with([](S& s) {
+             s.isVersionMode = s.hasNewTitle = true;
+             s.versionsToRename = 7;
+             s.versionOpenIn = WhichSong::b;
+         }),
+         "(Rename), Save new", "Another version is open in B."},
+        {"a new song with the title of the song in the other place",
+         {.folder = Folder::other, .isTaken = true, .openIn = WhichSong::a},
+         "(Save), (Overwrite)", "The song with this name is open in A."},
         {"another folder", with([](S& s) { s.folder = Folder::other; }), "(Save), Save new"},
         {"another folder that has a song with this title",
          with([](S& s) {

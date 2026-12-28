@@ -112,6 +112,9 @@ public:
     // The metal over these chips.
     std::function<patterns::PatternMetal(PatternId)> metalOf = [](PatternId) { return patterns::PatternMetal{}; };
 
+    // What their automation notes add.
+    std::function<patterns::PatternGlass(PatternId)> glassOf = [](PatternId) { return patterns::PatternGlass{}; };
+
     // Empty beside the columns of the song.
     juce::String tooltipAt(juce::Point<int> pointInColumns) const;
 

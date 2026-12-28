@@ -39,6 +39,7 @@ struct JumpToPlace {
 };
 struct StopPlaying {
     std::uint64_t press = 0; ///< See PlayFromStep.
+    bool endsBoth = false;   ///< See LiveEngine::stopBoth().
 };
 struct SetPlayOptions {
     PlayOptions options;
@@ -117,6 +118,9 @@ public:
 
     explicit SongPlayer(double sampleRate, PlayOptions options = {}, Limiting limiting = Limiting::byMixer);
 
+    /// See HeardSettings. Call it while nothing is rendered.
+    void showHeardOn(HeardValues* screen) { heard.showOn(screen); }
+
     /// Goes on with the song where another player is, for a change of sample rate. See
     /// Sequencer::carryOnFrom(). Notes that sound now are not taken over.
     void carryOnFrom(const SongPlayer& old);
@@ -151,6 +155,9 @@ public:
     /// Only this oscillator of its sound is heard from the next render() on, or all of them again.
     void setSolo(const std::optional<OscillatorSolo>& solo) { synth.setSolo(solo); }
 
+    /// What comes out of the EQ on screen goes there too. It has to last as long as the player.
+    void showEqTo(WatchedEq& watched) { watchedEq = &watched; }
+
     /// Replaces what is in `out`, which may be of any length.
     /// `times` learns when each step plays. `lastCommand` is the number of the last command from add().
     Levels render(
@@ -160,7 +167,7 @@ public:
     /// What is added after this still counts from the beginning of the next render(), which has to be for this song.
     std::optional<std::int64_t> framesUntilNextStep(const PlayableSong& song);
     /// Which step that is. Only while playing.
-    Sequencer::NextStep nextStep(const PlayableSong& song) const { return sequencer.nextStepInColumn(song.song()); }
+    Sequencer::NextStep nextStep(const PlayableSong& song) const { return sequencer.nextStep(song.song()); }
 
     /// The state and the step after the last render().
     PlayState state() const { return sequencer.state(); }
@@ -217,7 +224,7 @@ private:
     void beginWithSavedSettings();
     int framesOfSlice(const PlayableSong& song, int framesLeft) const;
     Levels renderSlice(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand);
-    bool followAutomation(const PlayableSong& song, int frameCount);
+    bool followAutomation(const PlayableSong& song, int frameCount, bool stepHasBegun);
     void releaseSounded(std::size_t firstSongEvent, int frameCount);
     void releaseSounded(Layer layer, int track, std::size_t firstSongEvent, int frameCount);
     SoundedNote& soundedOn(Layer layer, int track);
@@ -229,6 +236,7 @@ private:
     Mixer mixer;
     TrackBuffers buffers;
     TrackBuffers earlierBuffers; ///< For what still sounds of a song that was open before.
+    WatchedEq* watchedEq = nullptr;
     HeardSettings heard; ///< Only for a song with automation.
     std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.
     int framesSinceSlide = 0; ///< Since what slides was moved last, or could have been. It begins anew with each step.

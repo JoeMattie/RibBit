@@ -189,6 +189,31 @@ TEST_CASE("the notes and the number have the new colour during the drag, and one
     }
 }
 
+TEST_CASE("while the mouse holds a slider of the picker, a pen does nothing to it, and the drag is one step to undo")
+{
+    PickerPage rig;
+    rig.openPicker();
+    rig.press("Hue");
+    rig.moveTo(30);
+    rig.release(30);
+    const auto alone = rig.chosen();
+    rig.workspace.undo();
+    REQUIRE(rig.chosen() != alone);
+
+    rig.press("Hue");
+    rig.moveTo(20);
+    const auto before = rig.chosen();
+    rig.window.press(*rig.held, rig.time += 20, {-30, 0}, PageWithButtons::pen);
+    rig.window.release(*rig.held, rig.time += 20, {-40, 0}, PageWithButtons::pen);
+    rig.deliver();
+    CHECK(rig.chosen() == before);
+    rig.moveTo(30);
+    rig.release(30);
+    CHECK(rig.chosen() == alone);
+    rig.workspace.undo();
+    CHECK(rig.app.editor.song() == *rig.before);
+}
+
 TEST_CASE("Escape during a drag brings back what was there and leaves the picker open, and the next one closes it")
 {
     for (const std::optional<OwnColour> old : {std::optional<OwnColour>{}, std::optional{green}}) {

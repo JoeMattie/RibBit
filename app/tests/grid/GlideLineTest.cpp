@@ -4,6 +4,7 @@
 #include "TestGrid.h"
 #include "core/edit/AutomationCommands.h"
 #include "core/edit/SongCommands.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -89,6 +90,10 @@ TEST_CASE("a line leads to each automation note with Glide from what its control
         {"from one note with Glide to the next",
          {{{1, 2}, gliding({{"instrument.1.cutoff", 400.0}})}, {{1, 9}, gliding({{"instrument.1.cutoff", 900.0}})}},
          {{std::nullopt, {1, 2}}, {SlotPosition{1, 2}, {1, 9}}}},
+        {"what changes an oscillator that is off is never heard, so it has none",
+         {{{1, 2}, changing({{"instrument.1.oscillator.3.tune", 2.0}})},
+          {{1, 9}, gliding({{"instrument.1.oscillator.3.tune", 7.0}})}},
+         {}},
         {"what never slides has none",
          {{{1, 2}, changing({{"instrument.1.waveform", saw}, {"track.1.mute", on}, {"track.2.solo", on}})},
           {{1, 9}, gliding({{"instrument.1.waveform", hiss}, {"track.1.mute", off}, {"track.2.solo", off}})}},
@@ -155,6 +160,48 @@ TEST_CASE("a drag shows the lines as they will be after it")
     CHECK(t.lines() == GlideLines{{std::nullopt, {0, 12}}});
 }
 
+TEST_CASE("the lines of a drag are worked out again only when the column would be another one after it")
+{
+    GlideGrid t{
+        {{{0, 4}, changing({{"instrument.1.cutoff", 400.0}})}, {{0, 12}, gliding({{"instrument.1.cutoff", 900.0}})}}};
+    const auto before = t.context.editor.snapshot();
+    const std::vector<InstrumentSound> sounds(before->instruments.begin(), before->instruments.end());
+    grid::GlideLinesOfDrag lines;
+    const auto linesAt = [&](SlotPosition landing) {
+        Song after = *before; // A new one each time, as during a drag.
+        REQUIRE(moveAutomation(0, SlotRect::single({0, 4}), {.tracks = landing.track, .steps = landing.step - 4})
+                    .change(after)
+                    .ok());
+        const Column& column = after.order.front();
+        return lines.of(before, after, sounds, 0, {slotsOf(after, column), automationOf(after, column)});
+    };
+    for (int refresh = 0; refresh < 3; ++refresh)
+        CHECK(linesAt({3, 7}) == GlideLines{{SlotPosition{3, 7}, {0, 12}}});
+    CHECK(lines.timesWorkedOut() == 1);
+    CHECK(linesAt({5, 9}) == GlideLines{{SlotPosition{5, 9}, {0, 12}}});
+    CHECK(linesAt({3, 7}) == GlideLines{{SlotPosition{3, 7}, {0, 12}}});
+    CHECK(lines.timesWorkedOut() == 3);
+}
+
+TEST_CASE("another song that opens brings its own lines")
+{
+    const Automation notes{{{0, 4}, changing({{"instrument.1.cutoff", 400.0}})},
+                           {{0, 12}, gliding({{"instrument.1.cutoff", 900.0}})}};
+    GlideGrid t{notes};
+    REQUIRE(t.lines().size() == 1);
+    Song other = t.context.editor.song();
+    REQUIRE(moveAutomation(0, SlotRect::single({0, 4}), {.tracks = 2, .steps = 1}).change(other).ok());
+    const auto open = [&](const Song& song) {
+        REQUIRE(t.context.workspace.openSong(song).ok());
+        t.context.workspace.showSide(PatternSide::automation); // Each song begins with its notes.
+        t.settle();
+    };
+    open(other);
+    CHECK(t.lines() == GlideLines{{SlotPosition{2, 5}, {0, 12}}});
+    open(songWithFourPatterns());
+    CHECK(t.lines().empty());
+}
+
 TEST_CASE("a line goes along the track of the first note, and changes the track just before the second one")
 {
     const grid::GridLayout layout{juce::Rectangle{0, 0, grid::GridLayout::wholeWidth, grid::GridLayout::wholeHeight}};
@@ -209,9 +256,18 @@ TEST_CASE("the lines lie under the automation notes, and only what changes is dr
     CHECK_FALSE(differsAt({0, 12}));
     CHECK_FALSE(differsAt({0, 13}));
 
-    for (const auto& [before, after] : {std::pair{with, without}, std::pair{without, with}}) {
+    auto fromElsewhere = with; // As when its first note goes to another track or another step.
+    fromElsewhere.glideLines.front().from = SlotPosition{3, 2};
+    auto fromTheEdge = with;
+    fromTheEdge.glideLines.front().from.reset();
+    for (const auto& [before, after] : {std::pair{with, without},
+                                        {without, with},
+                                        {with, fromElsewhere},
+                                        {fromElsewhere, with},
+                                        {with, fromTheEdge},
+                                        {fromTheEdge, fromElsewhere}}) {
         auto image = drawGrid(before);
         redrawChanges(image, before, after);
-        CHECK(largestDifference(image, drawGrid(after)) == 0);
+        CHECK(largestDifference(image, drawGrid(after)) <= 1); // Clipping can round a soft edge differently.
     }
 }

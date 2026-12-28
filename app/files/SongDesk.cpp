@@ -19,7 +19,7 @@ const juce::String exportFolderSetting = "files.exportFolder";
 
 bool takesNewFiles(Disk& disk, const juce::File& folder)
 {
-    return folder != juce::File{} && folder.isDirectory() && disk.canRenameSafely(pathTo(folder));
+    return folder != juce::File{} && folder.isDirectory() && disk.canSaveSafely(pathTo(folder));
 }
 
 // The first of these folders that is there, or else the usual one. Only that one is made, and it can take a moment on a
@@ -95,6 +95,14 @@ Question alsoSaying(const juce::String& text, Question question)
     return question;
 }
 
+juce::String whyTheyStay(const std::vector<FileThatStays>& files)
+{
+    juce::StringArray lines;
+    for (const auto& [step, problem] : files)
+        lines.add(questions::quoted(fileOf(step.file).getFileName()) + " stays. " + toText(problem.error.message));
+    return lines.joinIntoString("\n");
+}
+
 const SaveProblem isBusyNow{SaveTrouble::other, {ErrorKind::refused, "RibBit is busy with another file."}};
 
 // The drive comes first. Without it, nobody can say whether the song has changed, and it can go once the drive is back.
@@ -167,7 +175,7 @@ juce::File SongDesk::OpenSong::file() const
     return fileOf(keeper->file());
 }
 
-std::vector<std::filesystem::path> SongDesk::OpenSong::files() const
+std::vector<std::filesystem::path> SongDesk::OpenSong::ownFiles() const
 {
     std::vector<std::filesystem::path> all;
     if (!keeper->file().empty())
@@ -176,6 +184,14 @@ std::vector<std::filesystem::path> SongDesk::OpenSong::files() const
         all.push_back(pathTo(openSaveAs->place.file));
     if (savesAsRunning > 0)
         all.push_back(pathTo(savingAs));
+    return all;
+}
+
+std::vector<std::filesystem::path> SongDesk::OpenSong::files() const
+{
+    auto all = ownFiles();
+    if (opening != juce::File{})
+        all.push_back(pathTo(opening));
     return all;
 }
 
@@ -191,7 +207,7 @@ void SongDesk::listenTo(OpenSong& own)
             return showFilesLeft(own, trouble.save);
         if (own.openSaveAs && own.openSaveAs->trouble.save.note == trouble.save.note)
             own.openSaveAs->trouble = trouble; // Now it has the number for giving up.
-        ask(questions::trouble(trouble), {{}, [this, &own, trouble] { giveUp(own, trouble); }});
+        askAbout(own, questions::trouble(trouble), {{}, [this, &own, trouble] { giveUp(own, trouble); }});
     };
 }
 
@@ -218,7 +234,7 @@ void SongDesk::start()
             return true;
         },
         [](bool) {});
-    isBusy = true;
+    startWith(songA);
     isStarting = true;
     lookingForLeftCopies = true;
     songA.keeper->findLeftCopies([this](std::vector<LeftCopy> copies) {
@@ -266,6 +282,11 @@ juce::String SongDesk::titleOf(const OpenSong& own) const
         return titleIn(own.file());
     const auto name = toText(snapshotOf(own)->name).trim();
     return name.isEmpty() ? juce::String{"Untitled song"} : name;
+}
+
+juce::String SongDesk::titleWithPlace(const OpenSong& own) const
+{
+    return isBOpen ? titleOf(own) + " (" + questions::letterOf(placeOf(own)) + ")" : titleOf(own);
 }
 
 juce::File SongDesk::file() const
@@ -317,13 +338,29 @@ SongState SongDesk::snapshotOf(const OpenSong& own) const
     return &own == inView ? editor.snapshot() : aside->snapshot();
 }
 
+OpenElsewhere SongDesk::otherSong() const
+{
+    auto other = elsewhere(*inView);
+    if (!other.files.empty())
+        other.files = (other.place == WhichSong::a ? songA : *songB).ownFiles();
+    return other;
+}
+
 OpenElsewhere SongDesk::elsewhere(const OpenSong& own) const
 {
-    const auto isA = &own == &songA;
-    const auto place = isA ? WhichSong::b : WhichSong::a;
+    if (&own != &songA) // Song A is always open.
+        return {WhichSong::a, songA.files()};
+    return {WhichSong::b, isBOpen ? songB->files() : std::vector<std::filesystem::path>{}};
+}
+
+SongDesk::OpenSong& SongDesk::songAt(PressedIn place)
+{
+    const auto wanted = place.value_or(songInView());
+    if (wanted == WhichSong::a)
+        return songA;
     if (!isBOpen)
-        return {place, {}};
-    return {place, (isA ? *songB : songA).files()};
+        makeSongB();
+    return *songB;
 }
 
 std::vector<SongDesk::OpenSong*> SongDesk::allSongs()
@@ -337,6 +374,7 @@ void SongDesk::show(WhichSong song)
         return;
     if (!isBOpen)
         makeSongB();
+    waitingToShow.reset();
     changeSongs();
     closeUntouchedB();
 }
@@ -352,6 +390,16 @@ void SongDesk::changeSongs()
     ++openedSongs;
     modeChanged();
     changed();
+}
+
+void SongDesk::showWhenFree(WhichSong song)
+{
+    waitingToShow = song;
+    if (inView->savesAsRunning > 0)
+        inView->keeper->whenNoSaveRuns([this] { doWhatWaits(); });
+    doWhatWaits();
+    if (waitingToShow && questions.empty())
+        workspace.say("RibBit is busy with a file. " + questions::letterOf(song) + " comes into view after that.");
 }
 
 void SongDesk::makeSongB()
@@ -380,9 +428,9 @@ void SongDesk::whenNoSaveRuns(const Then& then)
     songA.keeper->whenNoSaveRuns([this, then] { songB == nullptr ? then() : songB->keeper->whenNoSaveRuns(then); });
 }
 
-void SongDesk::openUnlessOther(const juce::File& song, const Then& open)
+void SongDesk::openUnlessOther(const OpenSong& own, const juce::File& song, const Then& open)
 {
-    const auto other = elsewhere(*inView);
+    const auto other = elsewhere(own);
     if (other.files.empty())
         return open();
     background.run([this, path = pathTo(song), other] { return other.has(disk, path); },
@@ -390,8 +438,10 @@ void SongDesk::openUnlessOther(const juce::File& song, const Then& open)
                        if (isOther == LeadsToOpenSong::no)
                            return open();
                        const auto isCertain = isOther == LeadsToOpenSong::yes;
-                       ask(questions::alreadyOpen(song.getFileName(), place, isCertain),
-                           {{}, [this, place] { show(place); }});
+                       auto question = questions::alreadyOpen(song.getFileName(), place, isCertain);
+                       if (place == songInView()) // It shows already.
+                           question.answers.pop_back();
+                       ask(std::move(question), {{}, [this, place] { showWhenFree(place); }});
                        finish();
                    });
 }
@@ -434,25 +484,38 @@ bool SongDesk::isFreeOrSaysWhy()
     return isFree();
 }
 
+void SongDesk::startWith(OpenSong& own)
+{
+    isBusy = true;
+    busyWith = &own;
+}
+
 void SongDesk::finish()
 {
     isClosing = false;
-    opening = juce::File{};
-    closeUntouchedB(); // A song that did not come back in there after all.
+    for (auto* own : allSongs())
+        own->opening = juce::File{};
+    closeUntouchedB(); // Such as after a song that did not come back in there.
     isBusy = !leftCopies.empty();
     if (isBusy)
         askAboutNextCopy();
     else if (std::exchange(isStarting, false))
         spare.lookForSongsElsewhere();
     changed();
-    openWaiting();
+    doWhatWaits();
     saveAtLast();
 }
 
-void SongDesk::openWaiting()
+void SongDesk::doWhatWaits()
 {
-    if (waitingToOpen && isFree())
-        open(*std::exchange(waitingToOpen, std::nullopt));
+    if (isFree())
+        closeUntouchedB(); // It opens again for something that was pressed there, and that can have led to nothing.
+    if (waitingToShow && canChangeSongs())
+        show(*std::exchange(waitingToShow, std::nullopt));
+    if (!waitingToOpen || !isFree())
+        return;
+    const auto next = *std::exchange(waitingToOpen, std::nullopt);
+    open(next.file, next.place);
 }
 
 void SongDesk::ask(Question question, std::vector<Then> then)
@@ -460,6 +523,11 @@ void SongDesk::ask(Question question, std::vector<Then> then)
     then.resize(question.answers.size());
     questions.push_back({std::move(question), std::move(then), ++questionsAsked});
     changed();
+}
+
+void SongDesk::askAbout(const OpenSong& own, Question question, std::vector<Then> then)
+{
+    ask(isBOpen ? questions::about(titleWithPlace(own), std::move(question)) : std::move(question), std::move(then));
 }
 
 void SongDesk::answer(int index)
@@ -473,7 +541,7 @@ void SongDesk::answer(int index)
         then();
     if (questions.empty() && afterAllAnswers)
         std::exchange(afterAllAnswers, nullptr)();
-    openWaiting();
+    doWhatWaits();
     saveAtLast();
 }
 
@@ -483,7 +551,7 @@ void SongDesk::newSong()
 {
     if (!isFreeOrSaysWhy())
         return;
-    isBusy = true;
+    startWith(*inView);
     replaceSong(*inView,
                 {.name = "New song",
                  .read = [](const GiveSong& give) { give(ReadSong{makeNewSong(), {}, {}}); },
@@ -491,25 +559,31 @@ void SongDesk::newSong()
                  .selectedRow = 0}); // So NEW puts a pattern to the right of the first one, and no whole column.
 }
 
-void SongDesk::open(const juce::File& song)
+void SongDesk::open(const juce::File& song, PressedIn pressedIn)
 {
+    const auto place = pressedIn.value_or(songInView());
     if (!isFreeOrSaysWhy()) {
         // The last one counts. A double click on Open asks twice for the one that is on its way.
-        waitingToOpen = song == opening ? std::nullopt : std::optional{song};
+        const auto* its = place == WhichSong::a ? &songA : songB.get();
+        const auto isOnItsWay = its != nullptr && its->opening == song;
+        waitingToOpen = isOnItsWay ? std::nullopt : std::optional{FileToOpen{song, place}};
         return;
     }
-    isBusy = true;
-    opening = song;
+    auto& own = songAt(place);
+    startWith(own);
+    own.opening = song;
     const auto name = song.getFileName();
-    auto& own = *inView;
+    const auto couldNotRead = [this, &own, name](const Error& error) {
+        return questions::couldNotOpen(name, error, isBOpen ? titleWithPlace(own) : juce::String{});
+    };
     const Source source{.name = name,
                         .read = [&own, song](const GiveSong& give) { own.keeper->read(pathTo(song), give); },
-                        .couldNotRead = [name](const Error& error) { return questions::couldNotOpen(name, error); },
+                        .couldNotRead = couldNotRead,
                         .askToSave =
                             [other = song.getFileNameWithoutExtension()](const juce::String& openSong) {
                                 return questions::losesChangesByOpening(openSong, other);
                             }};
-    openUnlessOther(song, [this, &own, source] { replaceSong(own, source); });
+    openUnlessOther(own, song, [this, &own, source] { replaceSong(own, source); });
 }
 
 // The new song is read before the old one is given up, so a file that does not open costs nobody anything.
@@ -518,7 +592,7 @@ void SongDesk::replaceSong(OpenSong& own, const Source& source)
     leaveSong(own, source.askToSave, [this, &own, source](const Leaving& leaving) {
         source.read([this, &own, source, leaving](Result<ReadSong> read) {
             if (!read)
-                return showNotOpened(source, read.error());
+                return showNotOpened(own, source, read.error());
             if (!isStillAgreed(leaving))
                 return replaceSong(own, source);
             const auto song = std::make_shared<const ReadSong>(std::move(read).value());
@@ -531,21 +605,23 @@ void SongDesk::replaceSong(OpenSong& own, const Source& source)
 
 void SongDesk::putOnDesk(OpenSong& own, const Source& source, const ReadSong& read)
 {
-    const auto wasInView = &own == inView;
-    if (!wasInView)
+    const auto hasCome = source.comesIntoView && &own != inView;
+    if (hasCome)
         changeSongs();
+    const auto isInView = &own == inView;
     auto song = read.song;
     if (!read.origin.file.empty())
         song.name = titleIn(fileOf(read.origin.file)).substring(0, longestSongName).toStdString();
     isPuttingSong = true;
-    const auto opened = workspace.openSong(std::move(song), source.selectedRow);
+    const auto opened = isInView ? workspace.openSong(std::move(song), source.selectedRow)
+                                 : workspace.openAside(*aside, std::move(song), source.selectedRow);
     isPuttingSong = false;
     modeChanged();
     if (!opened) {
-        if (!wasInView)
+        if (hasCome)
             changeSongs();
         tellKeeper(own); // It stays, and may need its recovery copies again.
-        return showNotOpened(source, opened.error());
+        return showNotOpened(own, source, opened.error());
     }
     own.keeper->songOpened(snapshotOf(own), read.origin);
     own.toldFile = own.file();
@@ -554,34 +630,45 @@ void SongDesk::putOnDesk(OpenSong& own, const Source& source, const ReadSong& re
     own.newFileWaits.reset();
     own.savingLosesParts = read.report.losesParts;
     findFile(own); // It can have come here at an earlier start.
-    ++openedSongs;
+    openedSongs += isInView ? 1 : 0;
     // One song in each place is enough to go on with. The others are offered again next time.
-    std::erase_if(leftCopies, [place = songInView()](const LeftCopy& copy) { return copy.openAs == place; });
+    std::erase_if(leftCopies, [place = placeOf(own)](const LeftCopy& copy) { return copy.openAs == place; });
     if (!read.origin.file.empty() && read.origin.recoveredIn == nullptr) {
         if (read.canBeSavedThere) // Or the last one that takes files would be forgotten.
             lastFolders.remember(songFolderSetting, fileOf(read.origin.file));
-        ++openedFiles;
+        openedFiles += isInView ? 1 : 0;
     }
+    if (!isInView)
+        workspace.say("Opened " + source.name + " in " + questions::letterOf(placeOf(own)) + ".");
     if (questions::hasSomethingToSay(read.report))
-        ask(questions::openedWithReport(source.name, read.report), {});
+        askAbout(own, questions::openedWithReport(source.name, read.report), {});
     else if (!read.canBeSavedThere)
-        ask(questions::openedFromUnsafeDrive(source.name), {});
+        askAbout(own, questions::openedFromUnsafeDrive(source.name), {});
     finish();
 }
 
-void SongDesk::showNotOpened(const Source& source, const Error& error)
+void SongDesk::showNotOpened(OpenSong& own, const Source& source, const Error& error)
 {
-    opening = juce::File{}; // The file can be repaired and arrive again before anybody answers.
+    own.opening = juce::File{}; // The file can be repaired and arrive again before anybody answers.
     ask(source.couldNotRead(error), {[this] { finish(); }});
 }
 
 // Whether they still agree. If they went on editing after the answer, it was about another song, and this one stays.
 bool SongDesk::isStillAgreed(const Leaving& leaving)
 {
-    workspace.finishRecording();
+    if (&leaving.own == inView)
+        workspace.finishRecording();
     if (snapshotOf(leaving.own) == leaving.song)
         return true;
     tellKeeper(leaving.own); // It needs its recovery copies again.
+    return false;
+}
+
+bool SongDesk::areStillAgreed(const std::vector<Leaving>& all)
+{
+    if (std::ranges::all_of(all, [this](const Leaving& leaving) { return isStillAgreed(leaving); }))
+        return true;
+    stayWith(all);
     return false;
 }
 
@@ -589,7 +676,7 @@ void SongDesk::close(std::function<void()> then)
 {
     if (!isFreeOrSaysWhy())
         return;
-    isBusy = true;
+    startWith(*inView);
     stopPlaying();
     leaveExport(then);
 }
@@ -623,6 +710,8 @@ void SongDesk::closeSong(const Then& close)
 {
     isClosing = true;
     leaveAllSongs([this, close](const std::vector<Leaving>& all) {
+        if (!areStillAgreed(all)) // The first one can be edited while the other one is still being saved.
+            return closeSong(close);
         // Not before every answer. After Cancel for the last song, none of them may have lost its copies.
         dropCopies(all, [this, all, close] { noteAtLast([this, all, close] { closeAtLast(all, close); }); });
     });
@@ -632,14 +721,9 @@ void SongDesk::leaveAllSongs(std::function<void(const std::vector<Leaving>&)> th
 {
     if (!isBOpen)
         return leaveSong(*inView, questions::saveChanges, [then](const Leaving& only) { then({only}); });
-    const auto askIn = [](WhichSong place) {
-        return [place](const juce::String& title) { return questions::saveChangesIn(title, place); };
-    };
-    const auto isA = inView == &songA;
-    auto& other = isA ? *songB : songA;
-    const auto otherPlace = isA ? WhichSong::b : WhichSong::a;
-    leaveSong(*inView, askIn(songInView()), [this, then, &other, askOther = askIn(otherPlace)](const Leaving& first) {
-        leaveSong(other, askOther, [then, first](const Leaving& second) { then({first, second}); });
+    auto& other = inView == &songA ? *songB : songA;
+    leaveSong(*inView, questions::saveChanges, [this, then, &other](const Leaving& first) {
+        leaveSong(other, questions::saveChanges, [then, first](const Leaving& second) { then({first, second}); });
     });
 }
 
@@ -678,10 +762,8 @@ void SongDesk::closeAtLast(const std::vector<Leaving>& all, const Then& close)
         afterExports = again;
         return;
     }
-    if (!std::ranges::all_of(all, [this](const Leaving& leaving) { return isStillAgreed(leaving); })) {
-        stayWith(all);
+    if (!areStillAgreed(all))
         return closeSong(close);
-    }
     if (otherFiles != nullptr && !otherFiles->areFinished()) {
         stayWith(all);
         return finishOtherFiles(close);
@@ -696,7 +778,8 @@ void SongDesk::leaveSong(OpenSong& own, const AskToSave& askToSave, std::functio
             own.afterFailedSaves = [this, &own, askToSave, then] { leaveSong(own, askToSave, then); };
             return;
         }
-        workspace.finishRecording(); // Or its last note could come after the song was saved.
+        if (&own == inView)
+            workspace.finishRecording(); // Or its last note could come after the song was saved.
         if (!own.keeper->hasUnsavedChanges())
             return then({.own = own, .song = snapshotOf(own), .isSaved = true});
 
@@ -714,7 +797,7 @@ void SongDesk::leaveSong(OpenSong& own, const AskToSave& askToSave, std::functio
         const auto dropIt = [this, &own, then] {
             then({.own = own, .song = snapshotOf(own), .isSaved = false});
         };
-        ask(askToSave(titleOf(own)), {saveFirst, dropIt, [this] { finish(); }});
+        askAbout(own, askToSave(titleWithPlace(own)), {saveFirst, dropIt, [this] { finish(); }});
     });
 }
 
@@ -732,8 +815,8 @@ void SongDesk::dropCopies(const std::vector<Leaving>& all, const Then& then, std
             stayWith(all);
             finish();
         };
-        ask(questions::copyStaysBehind(),
-            {[this, all, then, first] { dropCopies(all, then, first); }, cancel, goOn});
+        askAbout(all[first].own, questions::copyStaysBehind(),
+                 {[this, all, then, first] { dropCopies(all, then, first); }, cancel, goOn});
     });
 }
 
@@ -741,8 +824,11 @@ void SongDesk::dropCopies(const std::vector<Leaving>& all, const Then& then, std
 
 void SongDesk::saveSong(OpenSong& own)
 {
-    // The open song can be the one that gets another place. A Save new that waits will have the same changes.
-    own.saveWaits = own.saveWaits || isMovingSong || looksBesideSave > 0 || (waitsForFolder && !own.newFileWaits);
+    // The open song can be the one that gets another place. A Save new that waits will have the same changes. And a
+    // file can be on its way into the other song, which is no reason to lose a Save of this one.
+    const auto isForOther = isBusy && !isBeingLeft(own);
+    own.saveWaits =
+        own.saveWaits || isMovingSong || looksBesideSave > 0 || isForOther || (waitsForFolder && !own.newFileWaits);
     if (!isFreeOrSaysWhy())
         return;
     if (own.savesAsRunning > 0) { // It belongs into the new file. The old one is what somebody wanted to keep.
@@ -838,7 +924,7 @@ void SongDesk::saveNextVersion(OpenSong& own, const std::vector<std::string>& tr
                                          .triedVersions = names};
                        const auto write = [this, &own, place] { saveTo(own, place, [](const SongState&) {}, true); };
                        if (problemWithName(next))
-                           ask(questions::nextVersionTooLong(toText(next)), {});
+                           askAbout(own, questions::nextVersionTooLong(toText(next)), {});
                        else
                            warnAboutLostParts(own, write, {});
                        finishLook();
@@ -861,22 +947,29 @@ void SongDesk::makeSongsFolder(const Then& then)
         });
 }
 
+void SongDesk::overwrite(const juce::File& other, const juce::String& remark, PressedIn place)
+{
+    if (isFreeOrSaysWhy())
+        overwrite(songAt(place), other, remark);
+}
+
 void SongDesk::overwrite(OpenSong& own, const juce::File& other, const juce::String& remark)
 {
     if (!isFreeOrSaysWhy())
         return;
     const auto askFirst = [this, &own, other, remark](const Place& now) {
         if (!now.agreed)
-            return now.isThere ? ask(questions::couldNotReplace(other.getFileName()),
-                                     {[this, &own, other, remark] { overwrite(own, other, remark); },
-                                      [this, &own] { saveSongAs(own); }, {}})
+            return now.isThere ? askAbout(own, questions::couldNotReplace(other.getFileName()),
+                                          {[this, &own, other, remark] { overwrite(own, other, remark); },
+                                           [this, &own] { saveSongAs(own); },
+                                           {}})
                                : ask(questions::songIsGone(other.getFileName()), {});
         const auto replace = [this, &own, now] { saveTo(own, now, [](const SongState&) {}, true); };
-        ask(questions::overwriteSong(titleIn(other), titleOf(own), remark),
-            {[this, &own, replace] { warnAboutLostParts(own, replace, {}); }, {}});
+        askAbout(own, questions::overwriteSong(titleIn(other), titleWithPlace(own), remark),
+                 {[this, &own, replace] { warnAboutLostParts(own, replace, {}); }, {}});
     };
     const auto refuse = [this, &own](const SaveEnd& end) {
-        ask(questions::cannotSaveThere(end.error), {[this, &own] { saveSongAs(own); }, {}});
+        askAbout(own, questions::cannotSaveThere(end.error), {[this, &own] { saveSongAs(own); }, {}});
     };
     unlessOther(own, other, [this, other, askFirst] { lookInto(other, askFirst, false); }, refuse, false);
 }
@@ -916,7 +1009,7 @@ void SongDesk::renameAll(const juce::String& newTitle, const std::vector<FileSte
 
 void SongDesk::renameFrom(OpenSong& own, const std::string& newTitle, const std::vector<FileStep>& others)
 {
-    isBusy = true;
+    startWith(own);
     const Place now{.file = own.file(), .agreed = {}};
     std::vector<FileStep> all{{pathTo(now.file), besides(now.file, newTitle)}};
     all.insert(all.end(), others.begin(), others.end());
@@ -945,12 +1038,15 @@ void SongDesk::renameFrom(OpenSong& own, const std::string& newTitle, const std:
             if (found.isOpen) {
                 const auto name = questions::quoted(fileOf(found.isOpen->file).getFileName());
                 const auto isCertain = found.isOpen->isIt == LeadsToOpenSong::yes;
-                ask(questions::notRenamedHere(titleOf(own), hasVersions, questions::isOpenIn(name, place, isCertain)),
-                    {});
+                askAbout(own,
+                         questions::notRenamedHere(titleWithPlace(own), hasVersions,
+                                                   questions::isOpenIn(name, place, isCertain)),
+                         {});
             } else {
-                ask(found.wouldMix ? questions::versionsAreThere(titleOf(own))
-                                   : questions::versionsNotRenamed(*found.inTheWay),
-                    {});
+                askAbout(own,
+                         found.wouldMix ? questions::versionsAreThere(titleWithPlace(own))
+                                        : questions::versionsNotRenamed(*found.inTheWay),
+                         {});
             }
             finish();
         });
@@ -984,13 +1080,13 @@ void SongDesk::renameTo(OpenSong& own, const std::filesystem::path& newFile, con
             workspace.say("Renamed to " + own.file().getFileName() + ".");
         } else {
             putTitleBack(own);
-            ask(questions::songNotRenamed(titleOf(own), end.error), {});
+            askAbout(own, questions::songNotRenamed(titleWithPlace(own), end.error), {});
         }
         auto kept = save;
         kept.file = end.file; // The message about the old song names this one as it is called now.
         const auto rest = end.renamed ? others : std::vector<FileStep>{};
         const auto goOn = [this, &own, rest] { renameOthers(own, rest); };
-        showFilesLeft(own, save, [this, kept, goOn] { tellAboutOldSong(kept, goOn); });
+        showFilesLeft(own, save, [this, &own, kept, goOn] { tellAboutOldSong(own, kept, goOn); });
     };
     own.keeper->rename(newFile, now.agreed, renamed);
 }
@@ -1037,7 +1133,7 @@ void SongDesk::saveThen(OpenSong& own, const ThenIfSaved& then)
             giveUp(own, trouble);
             then(nullptr);
         };
-        return ask(questions::trouble(own.openSaveAs->trouble), {[then] { then(nullptr); }, giveItUp});
+        return askAbout(own, questions::trouble(own.openSaveAs->trouble), {[then] { then(nullptr); }, giveItUp});
     }
     switch (own.keeper->nextSave()) {
     case NextSave::goesAhead:
@@ -1052,13 +1148,15 @@ void SongDesk::saveThen(OpenSong& own, const ThenIfSaved& then)
 void SongDesk::askAboutRecoveredReplace(OpenSong& own, const ThenIfSaved& then, bool afterUnreadable)
 {
     const auto askNow = [this, &own, then, afterUnreadable](const Place& place) {
+        if (place.hasTwoNames) // The save is refused, and that says what to do. Nobody has agreed to anything yet.
+            return saveTo(own, {.file = place.file, .agreed = {}}, then);
         if (!place.agreed && place.isThere)
             return tellCouldNotReplace(own, then);
         if (afterUnreadable && !place.agreed) // The file is gone, so the save goes on.
             return saveTo(own, place, then);
-        ask(questions::replaceWithRecovered(place.file.getFileName()),
-            {[this, &own, then] { saveAsThen(own, then); }, [this, &own, place, then] { saveTo(own, place, then); },
-             [then] { then(nullptr); }});
+        askAbout(own, questions::replaceWithRecovered(place.file.getFileName()),
+                 {[this, &own, then] { saveAsThen(own, then); },
+                  [this, &own, place, then] { saveTo(own, place, then); }, [then] { then(nullptr); }});
     };
     settleFile(own, [this, &own, then, askNow](bool isKnown) {
         if (!isKnown)
@@ -1072,9 +1170,9 @@ void SongDesk::askAboutRecoveredReplace(OpenSong& own, const ThenIfSaved& then, 
 
 void SongDesk::tellCouldNotReplace(OpenSong& own, const ThenIfSaved& then)
 {
-    ask(questions::couldNotReplace(own.file().getFileName()),
-        {[this, &own, then] { askAboutRecoveredReplace(own, then, true); },
-         [this, &own, then] { saveAsThen(own, then); }, [then] { then(nullptr); }});
+    askAbout(own, questions::couldNotReplace(own.file().getFileName()),
+             {[this, &own, then] { askAboutRecoveredReplace(own, then, true); },
+              [this, &own, then] { saveAsThen(own, then); }, [then] { then(nullptr); }});
 }
 
 void SongDesk::settleFile(OpenSong& own, const std::function<void(bool)>& then)
@@ -1126,7 +1224,8 @@ void SongDesk::saveAsThen(OpenSong& own, const ThenIfSaved& then, const juce::St
                                      ? fileOf(besides(own.file(), fileNameFor(suggestedTitle.toStdString())))
                                      : own.file();
             const NameToSuggest name{.own = own,
-                                     .heading = "Save the song as",
+                                     .heading = isBOpen ? "Save " + questions::quoted(titleWithPlace(own)) + " as"
+                                                        : juce::String{"Save the song as"},
                                      .folderSetting = songFolderSetting,
                                      .folder = forSongs,
                                      .title = suggestedTitle.isEmpty() ? titleOf(own) : suggestedTitle,
@@ -1226,9 +1325,8 @@ void SongDesk::writeTo(OpenSong& own, const Place& place, const ThenIfSaved& the
             workspace.say("Saved " + place.file.getFileName() + ".");
             tellWhereItIs(own, wasRecovered);
             filesMayHaveChanged();
-            return showFilesLeft(own, end, [this, end, then, song] {
-                tellAboutOldSong(end, [then, song] { then(song); });
-            });
+            return showFilesLeft(
+                own, end, [this, &own, end, then, song] { tellAboutOldSong(own, end, [then, song] { then(song); }); });
         }
         showFilesLeft(own, end);
         const auto isLeaving = isBeingLeft(own) && !isPartOfMore;
@@ -1281,7 +1379,7 @@ void SongDesk::exportProjectFile()
         const auto saveIt = [this, &own, song, place, then] {
             own.keeper->saveCopy(song, pathTo(place.file), place.agreed, [this, &own, then](const SaveEnd& end) {
                 showFilesLeft(own, end);
-                tellAboutOldSong(end, [then, end] { then(end); });
+                tellAboutOldSong(own, end, [then, end] { then(end); });
             });
         };
         unlessOther(own, place.file, saveIt, then, false);
@@ -1305,14 +1403,14 @@ void SongDesk::exportSound()
         return;
     const auto song = songIn(*inView, file());
     if (const auto why = whyNoNotesToExport(*song))
-        return ask(questions::nothingToExport(*why), {});
+        return askAboutSong(questions::nothingToExport(*why), {});
     const auto question = questions::exportSong({rememberedExportChoices(settings), sound->whyNoMp3()});
     ask(question, {[this, song, offer = question.exportOffer, offered = question.exportOffer->choices] {
             rememberExportChoices(offered, offer->choices, settings);
             if (offer->choices.format == ExportFormat::midi)
                 exportMidi(song);
             else if (const auto why = whyNothingToExport(*song)) // For sound, the volumes count too.
-                ask(questions::nothingToExport(*why), {});
+                askAboutSong(questions::nothingToExport(*why), {});
             else
                 exportSoundAs(offer->choices, song);
         }});
@@ -1444,9 +1542,9 @@ void SongDesk::askAboutReplacing(const OpenSong& own, const Place& place, Then r
 {
     const auto name = place.file.getFileName();
     if (place.file == own.file())
-        ask(questions::fileChangedOnDisk(name), {elsewhere, replaceIt, cancel});
+        askAbout(own, questions::fileChangedOnDisk(name), {elsewhere, replaceIt, cancel});
     else
-        ask(questions::nameIsTaken(name), {replaceIt, elsewhere, cancel});
+        askAbout(own, questions::nameIsTaken(name), {replaceIt, elsewhere, cancel});
 }
 
 void SongDesk::askAboutNameIsTaken(const FailedSave& failed, bool afterUnreadable)
@@ -1457,8 +1555,8 @@ void SongDesk::askAboutNameIsTaken(const FailedSave& failed, bool afterUnreadabl
         if (placeNow(failed.own, now, failed.isOwnFile).file != now.file) // The song was moved meanwhile.
             return askAboutNameIsTaken(failed, afterUnreadable);
         if (!now.agreed && now.isThere)
-            return ask(questions::couldNotReplace(name),
-                       {[this, failed] { askAboutNameIsTaken(failed, true); }, failed.elsewhere, failed.cancel});
+            return askAbout(failed.own, questions::couldNotReplace(name),
+                            {[this, failed] { askAboutNameIsTaken(failed, true); }, failed.elsewhere, failed.cancel});
         if (afterUnreadable && !now.agreed) // The file is gone, so the save or export goes on.
             return failed.again(now);
         askAboutReplacing(failed.own, now, [again = failed.again, now] { again(now); }, failed.elsewhere,
@@ -1475,9 +1573,10 @@ void SongDesk::askAfterFailedSave(const FailedSave& failed)
             return saveNextVersion(failed.own, failed.place.triedVersions);
         return askAboutNameIsTaken(failed);
     case SaveTrouble::mayNotBeChanged:
-        return ask(questions::fileIsReadOnly(name), {failed.elsewhere, failed.cancel});
+        return askAbout(failed.own, questions::fileIsReadOnly(name), {failed.elsewhere, failed.cancel});
     case SaveTrouble::driveIsNotSafe:
-        return ask(questions::cannotSaveThere(failed.end.error), {failed.elsewhere, failed.cancel});
+    case SaveTrouble::dataHasTwoNames:
+        return askAbout(failed.own, questions::cannotSaveThere(failed.end.error), {failed.elsewhere, failed.cancel});
     case SaveTrouble::none:
     case SaveTrouble::cancelled:
         return failed.cancel();
@@ -1486,35 +1585,36 @@ void SongDesk::askAfterFailedSave(const FailedSave& failed)
         if (!failed.end.finished) // Whoever saves it tells about it, and goes on trying.
             return failed.cancel();
         if (failed.end.error.kind == ErrorKind::refused) // Such as an export over the song's own file.
-            return ask(questions::cannotSaveThere(failed.end.error), {failed.elsewhere, failed.cancel});
-        return ask(questions::couldNotSave(name, failed.end.error),
-                   {[failed] { failed.again(failed.place); }, failed.elsewhere, failed.cancel});
+            return askAbout(failed.own, questions::cannotSaveThere(failed.end.error),
+                            {failed.elsewhere, failed.cancel});
+        return askAbout(failed.own, questions::couldNotSave(name, failed.end.error),
+                        {[failed] { failed.again(failed.place); }, failed.elsewhere, failed.cancel});
     }
 }
 
 void SongDesk::showFilesLeft(OpenSong& own, const SaveEnd& end, const Then& then)
 {
     if (end.finished && !end.leftThere.empty())
-        ask(questions::filesLeft(end), {[&own, end, then] {
-                own.keeper->filesWereShown(end);
-                if (then)
-                    then();
-            }});
+        askAbout(own, questions::filesLeft(end), {[&own, end, then] {
+                     own.keeper->filesWereShown(end);
+                     if (then)
+                         then();
+                 }});
     else if (then)
         then();
 }
 
-void SongDesk::tellAboutOldSong(const SaveEnd& end, const Then& then)
+void SongDesk::tellAboutOldSong(const OpenSong& own, const SaveEnd& end, const Then& then)
 {
     if (end.oldSong.empty())
         return then();
-    ask(questions::keptOldSong(end), {then});
+    askAbout(own, questions::keptOldSong(end), {then});
 }
 
 void SongDesk::warnAboutLostParts(OpenSong& own, const Then& goOn, const Then& cancel)
 {
     if (own.savingLosesParts)
-        ask(questions::savingLosesParts(), {goOn, cancel});
+        askAbout(own, questions::savingLosesParts(), {goOn, cancel});
     else
         goOn();
 }
@@ -1609,7 +1709,7 @@ void SongDesk::windowHasClosed()
 {
     isChoosingFile = false;
     changed();
-    openWaiting();
+    doWhatWaits();
     saveAtLast();
 }
 
@@ -1628,15 +1728,20 @@ void SongDesk::openNameWindow(const NameToSuggest& name, std::function<void(cons
     auto last = lastFolders.find(name.folderSetting);
     if (hasChoice)
         last = [inside = lastFolders.findInside(places.inUse(), name.folderSetting)] { return inside; };
+    const auto song = isNameForSave(name) ? name.own.keeper->file() : std::filesystem::path{};
     background.run(
-        [this, name, fromTitle, places, hasChoice, last, chosenForSongs = forSongs.places().chosen] {
+        [this, name, fromTitle, places, hasChoice, last, song, chosenForSongs = forSongs.places().chosen] {
+            // As long as the data of the song has two names, its drive needs a repair before anything new goes there.
+            const auto needsRepair = !song.empty() && sharesItsData(disk, song) == true;
+            const auto isUsable = [&](const juce::File& folder) {
+                return takesNewFiles(disk, folder) &&
+                       !(needsRepair && disk.numberOfDrive(pathTo(folder)) == disk.numberOfDrive(song.parent_path()));
+            };
             const auto staysThere = name.besides == juce::File{} || liesIn(name.besides, chosenForSongs);
             const auto besides = staysThere ? name.besides : lastFolders.besides(name.besides);
-            if (takesNewFiles(disk, besides.getParentDirectory()))
+            if (isUsable(besides.getParentDirectory()))
                 return freeNameLike(besides);
-            const auto ifUsable = [this](const juce::File& folder) {
-                return takesNewFiles(disk, folder) ? folder : juce::File{};
-            };
+            const auto ifUsable = [&](const juce::File& folder) { return isUsable(folder) ? folder : juce::File{}; };
             const auto usual = lastFolders.forNewFiles(places.usual);
             const auto folder = hasChoice ? folderToStartIn({ifUsable(last()), ifUsable(places.inUse())}, usual)
                                           : folderToStartIn({ifUsable(lastFolders.forNewFiles(last()))}, usual);
@@ -1654,7 +1759,7 @@ void SongDesk::openNameWindow(const NameToSuggest& name, std::function<void(cons
                             isNameForSave(name));
                     else
                         then(chosen ? std::optional{Place{chosen->file, {}}} : std::nullopt);
-                    openWaiting();
+                    doWhatWaits();
                     saveAtLast();
                 });
         });
@@ -1664,13 +1769,14 @@ void SongDesk::chooseWithPlace(const NameToSuggest& name, std::function<void(con
                                const Place& place, bool afterUnreadable)
 {
     if (!place.agreed && place.isThere)
-        return ask(questions::couldNotReplace(place.file.getFileName()),
-                   {[this, name, then, file = place.file] {
-                        lookInto(
-                            file, [this, name, then](const Place& now) { chooseWithPlace(name, then, now, true); },
-                            isNameForSave(name));
-                    },
-                    [this, name, then] { chooseName(name, then); }, [then] { then(std::nullopt); }});
+        return askAbout(name.own, questions::couldNotReplace(place.file.getFileName()),
+                        {[this, name, then, file = place.file] {
+                             const auto choose = [this, name, then](const Place& now) {
+                                 chooseWithPlace(name, then, now, true);
+                             };
+                             lookInto(file, choose, isNameForSave(name));
+                         },
+                         [this, name, then] { chooseName(name, then); }, [then] { then(std::nullopt); }});
     if (afterUnreadable && place.agreed)
         return askAboutReplacing(name.own, place, [then, place] { then(place); },
                                  [this, name, then] { chooseName(name, then); }, [then] { then(std::nullopt); });
@@ -1682,16 +1788,20 @@ void SongDesk::lookInto(const juce::File& file, std::function<void(const Place&)
     struct Looked {
         Agreed agreed;
         bool isThere;
+        bool hasTwoNames;
     };
     beginLook(isForSave);
     background.run(
-        [path = pathTo(file)] {
+        [&givenDisk = disk, path = pathTo(file)] {
             const auto found = realDisk().look(path);
-            return Looked{contentNow(realDisk(), path), found == Found::file};
+            return Looked{contentNow(realDisk(), path), found == Found::file, sharesItsData(givenDisk, path) == true};
         },
         [this, file, then = std::move(then), isForSave](const Looked& found) {
             endLook(isForSave);
-            then({file, found.agreed, found.isThere});
+            then({.file = file,
+                  .agreed = found.agreed,
+                  .isThere = found.isThere,
+                  .hasTwoNames = found.hasTwoNames});
             finishLook();
         });
 }
@@ -1713,7 +1823,7 @@ void SongDesk::finishLook()
     changed();
     if (filesToLookInto == 0 && afterLookInto)
         std::exchange(afterLookInto, nullptr)();
-    openWaiting();
+    doWhatWaits();
     saveAtLast();
 }
 
@@ -1724,25 +1834,24 @@ void SongDesk::deleteSong(const juce::File& song)
     deleteVersions(titleIn(song), {song});
 }
 
-void SongDesk::deleteVersions(const juce::String& title, const std::vector<juce::File>& versions)
+void SongDesk::deleteVersions(const juce::String& title, const std::vector<juce::File>& versions, PressedIn place)
 {
     if (!isFreeOrSaysWhy() || versions.empty())
         return;
-    const auto other = elsewhere(*inView);
+    auto& own = songAt(place);
+    const auto other = elsewhere(own);
     if (other.files.empty())
-        return versions.size() == 1 ? askToDeleteSong(versions.front(), {}) : askToDeleteVersions(title, versions, {});
+        return versions.size() == 1 ? askToDeleteSong(own, versions.front(), {})
+                                    : askToDeleteVersions(own, title, versions, {});
     std::vector<FileStep> all;
     for (const auto& version : versions)
         all.push_back({pathTo(version)});
     beginLook(false);
     background.run(
         [this, all, other] { return other.sorted(disk, all); },
-        [this, title](const OpenElsewhere::Sorted& sorted) {
+        [this, &own, title](const OpenElsewhere::Sorted& sorted) {
             endLook(false);
-            juce::StringArray why;
-            for (const auto& [step, problem] : sorted.stay)
-                why.add(questions::quoted(fileOf(step.file).getFileName()) + " stays. " +
-                        toText(problem.error.message));
+            const auto why = whyTheyStay(sorted.stay);
             std::vector<juce::File> songs;
             for (const auto& step : sorted.steps)
                 songs.push_back(fileOf(step.file));
@@ -1751,48 +1860,62 @@ void SongDesk::deleteVersions(const juce::String& title, const std::vector<juce:
                                           sorted.stay.front().why.error),
                     {});
             else if (songs.size() == 1)
-                askToDeleteSong(songs.front(), why.joinIntoString("\n"));
+                askToDeleteSong(own, songs.front(), why);
             else
-                askToDeleteVersions(title, songs, why.joinIntoString("\n"));
+                askToDeleteVersions(own, title, songs, why);
             finishLook();
         });
 }
 
-void SongDesk::askToDeleteSong(const juce::File& song, const juce::String& alsoSay)
+void SongDesk::askToDeleteSong(OpenSong& own, const juce::File& song, const juce::String& alsoSay)
 {
     const auto name = song.getFileName();
-    askToDelete({song},
-                [name, alsoSay](bool hasCopy) { return alsoSaying(alsoSay, questions::deleteSong(name, hasCopy)); },
-                [this, name](const SeveralFilesEnd& end) {
-                    if (end.isWhole())
-                        return;
-                    const auto why = (end.inTheWay ? *end.inTheWay : end.stayed.front()).why.reason;
-                    if (why == DiskResult::unreachable)
-                        return ask(questions::notDeletedWithoutFolder(name), {});
-                    const auto isThere = why != DiskResult::missing;
-                    ask(isThere && why != DiskResult::notOurs ? questions::couldNotDelete(name)
-                                                              : questions::changedSinceAsked(name, isThere),
-                        {});
-                });
+    askToDelete(
+        own, {song},
+        [name, alsoSay](const auto&, bool hasCopy) {
+            return alsoSaying(alsoSay, questions::deleteSong(name, hasCopy));
+        },
+        [this](const SeveralFilesEnd& end) { tellWhyNotDeleted(end); });
 }
 
-void SongDesk::askToDeleteVersions(const juce::String& title, const std::vector<juce::File>& versions,
+void SongDesk::tellWhyNotDeleted(const SeveralFilesEnd& end)
+{
+    if (end.isWhole())
+        return;
+    const auto& [step, problem] = end.inTheWay ? *end.inTheWay : end.stayed.front();
+    const auto name = fileOf(step.file).getFileName();
+    if (problem.trouble == SaveTrouble::dataHasTwoNames)
+        return ask(questions::notDeleted(name, problem.error), {});
+    const auto why = problem.reason;
+    if (why == DiskResult::unreachable)
+        return ask(questions::notDeletedWithoutFolder(name), {});
+    const auto isThere = why != DiskResult::missing;
+    ask(isThere && why != DiskResult::notOurs ? questions::couldNotDelete(name)
+                                              : questions::changedSinceAsked(name, isThere),
+        {});
+}
+
+void SongDesk::askToDeleteVersions(OpenSong& own, const juce::String& title, const std::vector<juce::File>& versions,
                                    const juce::String& alsoSay)
 {
-    juce::StringArray names;
-    for (const auto& version : versions)
-        names.add(version.getFileName());
-    askToDelete(versions,
-                [title, names, alsoSay](bool hasCopy) {
-                    return alsoSaying(alsoSay, questions::deleteVersions(title, names, hasCopy));
-                },
-                [this, title](const SeveralFilesEnd& end) {
-                    if (end.inTheWay)
-                        ask(questions::notDeletedWithoutFolder(title), {});
-                });
+    askToDelete(
+        own, versions,
+        [title, alsoSay](const std::vector<FileStep>& steps, bool hasCopy) {
+            juce::StringArray names;
+            for (const auto& step : steps)
+                names.add(fileOf(step.file).getFileName());
+            return alsoSaying(alsoSay, names.size() == 1 ? questions::deleteSong(names[0], hasCopy)
+                                                         : questions::deleteVersions(title, names, hasCopy));
+        },
+        [this, title](const SeveralFilesEnd& end) {
+            if (end.inTheWay)
+                ask(questions::notDeletedWithoutFolder(title), {});
+            else if (end.stayed.size() == 1 && end.done.empty()) // The others were not even asked about.
+                tellWhyNotDeleted(end);
+        });
 }
 
-void SongDesk::askToDelete(const std::vector<juce::File>& songs, std::function<Question(bool)> question,
+void SongDesk::askToDelete(OpenSong& own, const std::vector<juce::File>& songs, const DeleteQuestion& question,
                            const ThenChanged& then)
 {
     if (!isFreeOrSaysWhy() || songs.empty())
@@ -1800,17 +1923,25 @@ void SongDesk::askToDelete(const std::vector<juce::File>& songs, std::function<Q
     struct Looked {
         std::map<std::filesystem::path, FileThen> songs;
         bool hasCopy = false;
+        std::vector<FileStep> canGo = {};
+        std::vector<FileThatStays> mustStay = {};
     };
     std::vector<FileStep> steps;
     for (const auto& song : songs)
         steps.push_back({pathTo(song)});
     beginLook(false);
     background.run(
-        [steps, homes = spare.homesFor(songs.front()), keepsCopies = spare.keepsCopies(),
+        [&givenDisk = disk, steps, homes = spare.homesFor(songs.front()), keepsCopies = spare.keepsCopies(),
          copies = pathTo(folders.spareSongs)] {
             auto& disk = realDisk();
             Looked looked;
             for (const auto& step : steps) {
+                if (const auto why = whyItMustStay(givenDisk, step.file);
+                    why && why->trouble == SaveTrouble::dataHasTwoNames) {
+                    looked.mustStay.push_back({step, *why});
+                    continue;
+                }
+                looked.canGo.push_back(step);
                 const auto now = fileNow(disk, homes(), step.file);
                 if (keepsCopies && now.content && !now.homeFolder.empty() && !looked.hasCopy)
                     looked.hasCopy = SpareCopies::hasCopyOf(disk, copies, now.homeFolder, step.file, *now.content);
@@ -1818,17 +1949,23 @@ void SongDesk::askToDelete(const std::vector<juce::File>& songs, std::function<Q
             }
             return looked;
         },
-        [this, &own = *inView, steps, question = std::move(question), then](const Looked& found) {
+        [this, &own, question, then](const Looked& found) {
             endLook(false);
+            if (found.canGo.empty()) {
+                const auto& first = found.mustStay.front();
+                ask(questions::notDeleted(fileOf(first.step.file).getFileName(), first.why.error), {});
+                return finishLook();
+            }
             const auto doStep = [this, &own, asked = found.songs](const auto& step, const auto& tried) {
                 deleteAsAsked(own, step, asked.at(step.file), tried);
             };
             const FileWork work{.own = own,
-                                .steps = steps,
+                                .steps = found.canGo,
                                 .doStep = doStep,
                                 .where = questions::inRecycleBin(),
                                 .then = then};
-            ask(question(found.hasCopy), {[this, work] { changeFiles(work); }, {}});
+            ask(alsoSaying(whyTheyStay(found.mustStay), question(found.canGo, found.hasCopy)),
+                {[this, work] { changeFiles(work); }, {}});
             finishLook();
         });
 }
@@ -1840,6 +1977,7 @@ void SongDesk::deleteAsAsked(OpenSong& own, const FileStep& step, const FileThen
         IsItStillThere found;
         bool isGone;
         Found there;
+        std::optional<SaveProblem> whyNot = {}; // Such as two names for its data since the question.
     };
     background.run(
         [&givenDisk = disk, path = step.file, open = own.keeper->file(), other = elsewhere(own), then,
@@ -1851,6 +1989,8 @@ void SongDesk::deleteAsAsked(OpenSong& own, const FileStep& step, const FileThen
                                 other.has(givenDisk, path) != LeadsToOpenSong::no;
             if (isOpen) // Then nothing is noted about it either.
                 return Deleted{IsItStillThere::nobodyKnows, false, disk.look(path)};
+            if (auto whyNot = found == IsItStillThere::yes ? whyItMustStay(givenDisk, path) : std::nullopt)
+                return Deleted{found, false, disk.look(path), std::move(whyNot)};
             const auto isIt = found == IsItStillThere::yes || found == IsItStillThere::gone;
             const auto notes = isIt && then.content ? RunFolder::notesOfAll(disk, recovery) : std::nullopt;
             if (notes)
@@ -1865,13 +2005,16 @@ void SongDesk::deleteAsAsked(OpenSong& own, const FileStep& step, const FileThen
                 spare.deleted({path, then.content, then.home});
                 return own.keeper->fileWasDeleted(path, [tried] { tried({}); });
             }
+            if (end.whyNot)
+                return tried(end.whyNot);
             tried(whyNotDeleted(end.found, end.there));
         });
 }
 
 // Moving
 
-void SongDesk::moveSongs(const std::vector<juce::File>& songs, const juce::File& folder, ThenChanged then)
+void SongDesk::moveSongs(const std::vector<juce::File>& songs, const juce::File& folder, ThenChanged then,
+                         PressedIn place)
 {
     std::vector<FileStep> steps;
     for (const auto& song : songs)
@@ -1879,12 +2022,24 @@ void SongDesk::moveSongs(const std::vector<juce::File>& songs, const juce::File&
     if (steps.empty() || !isFree())
         return then({.inTheWay = FileThatStays{steps.empty() ? FileStep{} : steps.front(), isBusyNow}});
     isMovingSong = true;
-    auto& own = *inView;
+    auto& own = songAt(place);
     changeFiles({.own = own,
                  .steps = steps,
                  .doStep = [this, &own](const FileStep& step, const auto& tried) { moveFile(own, step, tried); },
                  .where = "in " + folder.getFileName(),
-                 .then = std::move(then)});
+                 .then = [this, then = std::move(then)](const SeveralFilesEnd& end) {
+                     then(end);
+                     tellWhyNotMoved(end);
+                 }});
+}
+
+// The note beside the list has only one line for the reason, and this one comes with advice.
+void SongDesk::tellWhyNotMoved(const SeveralFilesEnd& end)
+{
+    const auto isOne = !end.inTheWay && end.done.empty() && end.stayed.size() == 1; // Or else it is among the versions.
+    const auto* stays = end.inTheWay ? &*end.inTheWay : isOne ? &end.stayed.front() : nullptr;
+    if (stays != nullptr && stays->why.trouble == SaveTrouble::dataHasTwoNames)
+        ask(questions::notMoved(fileOf(stays->step.file).getFileName(), stays->why.error), {});
 }
 
 void SongDesk::moveFile(OpenSong& own, const FileStep& step, const SeveralFilesParts::Tried& tried)
@@ -1979,7 +2134,7 @@ void SongDesk::finishChangingFile()
     changed();
     for (const auto& next : std::exchange(afterChangingFile, {}))
         next();
-    openWaiting();
+    doWhatWaits();
     for (auto* own : allSongs())
         if (own->saveWaits)
             own->keeper->whenNoSaveRuns([this, own] { saveAtLast(*own); });
@@ -2004,6 +2159,7 @@ void SongDesk::recover(const LeftCopy& found)
             makeSongB();
     }
     auto& own = copy.openAs == WhichSong::a ? songA : *songB;
+    startWith(own);
     const auto title = toText(copy.title);
     replaceSong(own,
                 {.name = title,
@@ -2013,7 +2169,8 @@ void SongDesk::recover(const LeftCopy& found)
                              read ? withoutOthersFile(own, read.value(), give) : give(read);
                          });
                      },
-                 .couldNotRead = [title](const Error& error) { return questions::couldNotRecover(title, error); }});
+                 .couldNotRead = [title](const Error& error) { return questions::couldNotRecover(title, error); },
+                 .comesIntoView = true});
 }
 
 void SongDesk::withoutOthersFile(const OpenSong& own, const ReadSong& read, const GiveSong& give)

@@ -412,9 +412,33 @@ TEST_CASE("a song says which step another one has to play next to take its place
         CAPTURE(playing);
         sequencer.play({0, playing});
         sequencer.render(song, 10, events);
-        CHECK(sequencer.nextStepInColumn(song).step == next);
-        CHECK(sequencer.nextStepInColumn(song).ticksLate == ticksLate);
+        CHECK(sequencer.nextStep(song).step == next);
+        CHECK(sequencer.nextStep(song).ticksLate == ticksLate);
     }
+}
+
+TEST_CASE("a jump that waits says which step another song has to play next, unless it cannot happen")
+{
+    Song song = songWithNoteOnEveryStep();
+    song.shuffle = Shuffle{40};
+    song.patterns.push_back({.id = patternWithNumber(rowCount)});
+    song.order.push_back(Column::with(patternWithNumber(rowCount)));
+    slotIn(song, 1, {0, 9}) = PatternBreak{};
+    const auto nextAfter = [&song](int playing, const auto& jump) {
+        Sequencer sequencer(44100);
+        std::vector<NoteEvent> events;
+        sequencer.play({0, playing});
+        jump(sequencer);
+        sequencer.render(song, 10, events);
+        const Sequencer::NextStep next = sequencer.nextStep(song);
+        return std::pair(next.step, next.ticksLate);
+    };
+    CHECK(nextAfter(4, [](Sequencer& sequencer) { sequencer.jumpTo({0, 20}); }) == std::pair(20, 0));
+    CHECK(nextAfter(4, [](Sequencer& sequencer) { sequencer.jumpTo({1, 3}); }) == std::pair(3, 40));
+    CHECK(nextAfter(4, [](Sequencer& sequencer) { sequencer.jumpTo({1, 9}); }) == std::pair(5, 40));
+    CHECK(nextAfter(4, [](Sequencer& sequencer) { sequencer.jumpTo({2, 0}); }) == std::pair(5, 40));
+    CHECK(nextAfter(6, [](Sequencer& sequencer) { sequencer.jumpToPlace(1); }) == std::pair(7, 40));
+    CHECK(nextAfter(8, [](Sequencer& sequencer) { sequencer.jumpToPlace(1); }) == std::pair(0, 0));
 }
 
 TEST_CASE("a song that takes the place of a late step makes that one shorter, and then its own shuffle counts")

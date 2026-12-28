@@ -827,6 +827,12 @@ TEST_CASE("the words about a move fit beside Cancel, and only names are cut")
         moved.whyNot->trouble = SaveTrouble::driveIsNotSafe;
         lines = {"Night bus was not moved.", "RibBit can't move files safely on this drive."};
     }
+    SUBCASE("a drive that has kept two names for the song")
+    {
+        fails({}, "A longer text, which the desk shows.");
+        moved.whyNot->trouble = SaveTrouble::dataHasTwoNames;
+        lines = {"Night bus was not moved.", "The drive has two names for this song."};
+    }
     SUBCASE("another file is being saved, read or deleted")
     {
         fails({}, "RibBit is busy with another file.");

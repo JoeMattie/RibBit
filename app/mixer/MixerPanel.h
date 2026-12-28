@@ -1,24 +1,30 @@
 #pragma once
 
-#include "EffectCard.h"
+#include "EffectShelf.h"
+#include "LargeView.h"
 #include "LevelMeters.h"
 #include "MixerBoard.h"
 
 namespace iconsequence {
 
 // The volume of every track, with MUTE, SOLO and what it sends to each effect, and of the whole song. They lie over the
-// grid, and the settings of the effects under the controls. MixerButton opens it. The volumes, MUTE and SOLO can go into
-// an automation note. See Workspace::noteFor(). It cannot hold what belongs to the effects.
+// grid, and the settings of the effects under the controls. MixerButton opens it. All of a track can go into an
+// automation note. See Workspace::noteFor(). It cannot hold the settings of the effects.
+//
+// An effect can have a large view. It takes the place of the sends to all others and of the boxes of all others.
 class MixerPanel final : public juce::Component,
                          public PanelWithoutTitle,
                          public PanelOverGrid,
+                         public PanelWithStepBack,
                          private juce::ChangeListener,
+                         private Workspace::Listener,
                          private juce::Timer {
 public:
-    explicit MixerPanel(AppContext&);
+    MixerPanel(AppContext&, mixer::ShelfPositions&, mixer::EffectShelf::WidthOf = mixer::EffectShelf::usualWidth);
     ~MixerPanel() override;
 
     juce::Component& partOverGrid() override { return board; }
+    bool goBack() override; // From a large view.
 
     void resized() override;
 
@@ -26,8 +32,13 @@ private:
     void connect(mixer::VolumeControl&, const ControlName&);
     void connect(mixer::SliderBox&);
     void connectTrack(int track);
+    void connectSend(int track, int place);
     mixer::SwitchPlace placeOf(const ControlName&, bool isOn) const;
     void addCard(int place);
+    void openLargeView(int place);
+    void connect(mixer::LargeView&);
+    void closeLargeViewUnlessItFits(const Song&);
+    void move(const juce::Component& slider, const ControlName&, const ControlValue&);
     void change(const juce::Component& slider, const Command&);
     void press(const Command&);
     void press(const ControlName&, bool isOn);
@@ -39,10 +50,14 @@ private:
     void timerCallback() override { endUndoStep(); }
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override { showSong(); }
+    void heardControlsMoved() override { board.showVolumes(context.workspace.songOnControls()); }
     void showSong();
-    void moveMeters();
+    void showOnShelf(mixer::EffectShelf::ChangedBy);
+    void moveWithSound();
 
     AppContext& context;
+    mixer::ShelfPositions& positions;
+    const HeardControls::Token isInView = context.workspace.showInPlay(HeardControls::Part::mixer);
     Identity shownSong;
     int shownArmings = context.workspace.armings();
 
@@ -50,13 +65,23 @@ private:
     // or every small move would be a step of its own.
     int heldSliders = 0;
     const juce::Component* turned = nullptr; // By the wheel or the arrow keys, a moment ago.
+    HeardControls::Token handOnTurned;
 
     // Last, because a slider that is held when the panel closes still says that it was let go.
     mixer::MixerBoard board;
     juce::OwnedArray<mixer::EffectCard> cards;
+    mixer::EffectShelf shelf;
+
+    struct OpenView {
+        mixer::LargeView& view;
+        const mixer::EffectKind& kind;
+        int place;
+    };
+    std::map<const mixer::EffectKind*, std::unique_ptr<mixer::LargeView>> largeViews; // Of each kind that was open.
+    std::optional<OpenView> open;
 
     mixer::LevelMeters meters;
-    juce::TimedCallback meterPace{[this] { moveMeters(); }};
+    juce::TimedCallback meterPace{[this] { moveWithSound(); }};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanel)
 };

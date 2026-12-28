@@ -1,9 +1,11 @@
 #include "synth/engine/HeardSettings.h"
 
 #include "core/playback/SilentTracks.h"
+#include "core/playback/Timing.h"
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace iconsequence {
 
@@ -31,7 +33,8 @@ std::optional<float> valueInSong(std::size_t control, const PlayableSong& song)
 
 } // namespace
 
-HeardSettings::HeardSettings() : changes(automated::count), slideStarts(automated::count)
+HeardSettings::HeardSettings()
+    : changes(automated::count), slideStarts(automated::count), ways(automated::count - automated::firstOfTracks)
 {
     sounds.reserve(InstrumentNumber::highest);
 }
@@ -76,8 +79,20 @@ void HeardSettings::keepByHand(std::size_t control)
 void HeardSettings::endByHand(std::size_t control)
 {
     changes[control] = {.isByHand = true};
+    setWay(control, std::nullopt);
     isAnyByHand = true;
     --changesThatHold;
+    show(control);
+}
+
+void HeardSettings::show(std::size_t control)
+{
+    if (!screen)
+        return;
+    if (const Change& change = changes[control]; change.holds)
+        screen->set(control, change.value.now);
+    else
+        screen->setAsInSong(control);
 }
 
 /// Everything as the song has it, with the changes that hold over it.
@@ -102,6 +117,7 @@ void HeardSettings::takeOver(const PlayableSong& song)
     sounds.erase(sounds.begin() + static_cast<std::ptrdiff_t>(own.size()), sounds.end());
     switches = song.song().tracks;
     faderPlaces = fadersOf(switches, song.song().masterVolume);
+    heardRack = rackOf(song.song());
 
     for (std::size_t control = 0; changesThatHold > 0 && control < changes.size(); ++control)
         if (changes[control].holds) {
@@ -116,7 +132,10 @@ void HeardSettings::forgetChanges()
 {
     if (!hasChanges() && !isAnyByHand)
         return;
-    std::ranges::fill(changes, Change{});
+    for (std::size_t control = 0; control < changes.size(); ++control)
+        if (std::exchange(changes[control], Change{}).holds)
+            show(control);
+    std::ranges::fill(ways, std::nullopt);
     changesThatHold = 0;
     isAnyByHand = false;
     followed.reset();
@@ -133,7 +152,7 @@ void HeardSettings::beginStep(const PlayableSong& song, const Sequencer& sequenc
             const auto values = song.automation().valuesBefore(*position.place);
             for (std::size_t index = 0; index < controls.size(); ++index)
                 if (!std::isnan(values[index]))
-                    change(controls[index], values[index], song);
+                    change(controls[index], {values[index]}, song);
         }
         for (int step = 0; step < position.step; ++step)
             changeOnStep(song, sequencer, step);
@@ -159,7 +178,7 @@ void HeardSettings::beginColumn(const PlayableSong& song, const Sequencer& seque
                 continue;
             const Change& change = changes[slide.control];
             slideStarts[slide.control] = {columnsBegun,
-                change.holds ? change.value : valueInSong(slide.control, song).value_or(slide.from)};
+                change.holds ? change.value.now : valueInSong(slide.control, song).value_or(slide.from)};
         }
     }
 }
@@ -175,6 +194,7 @@ void HeardSettings::slide(const PlayableSong& song, const Sequencer& sequencer, 
         Slide slide = automation.allSlides()[number];
         if (!slide.isUnderWay(now) || changes[slide.control].isByHand)
             continue;
+        const Way way = wayAlong(slide);
         if (const ColumnStart& start = slideStarts[slide.control]; start.column > 0) {
             const int placeOfStart = std::max(*place - (columnsBegun - start.column), 0);
             if (const std::int64_t began = automation.startTickOf(placeOfStart); slide.begins <= began) {
@@ -182,7 +202,12 @@ void HeardSettings::slide(const PlayableSong& song, const Sequencer& sequencer, 
                 slide.from = start.value;
             }
         }
-        change(slide.control, slide.valueAt(now), song);
+        // Its first value may be far from where the control stands, unless another slide has brought it there.
+        const HeardValue next{slide.valueAt(now), true};
+        const Change& last = changes[slide.control];
+        const bool isSmallStep = wayOf(slide.control) == way || (last.holds && last.value == next);
+        change(slide.control, {next.now, isSmallStep}, song);
+        setWay(slide.control, way);
     }
 }
 
@@ -191,30 +216,69 @@ void HeardSettings::changeOnStep(const PlayableSong& song, const Sequencer& sequ
     for (int row = 0; row < rowCount; ++row)
         if (const Pattern* pattern = sequencer.playingPattern(row, song.song())) {
             const auto index = static_cast<std::size_t>(pattern - song.song().patterns.data());
-            for (const PreparedChange& next : song.automation().changesOn(index, step))
-                change(next.controlIn(row), next.value, song);
+            const auto& place = sequencer.position().place;
+            const std::int64_t inColumn = stepStartTick(step, song.song().shuffle);
+            for (const PreparedChange& next : song.automation().changesOn(index, step)) {
+                const std::size_t control = next.controlIn(row);
+                const bool isEndOfSlide = place
+                    && hasSlidTo(control, next.value, song.automation().startTickOf(*place) + inColumn,
+                        song.automation(), *place);
+                change(control, {next.value, isEndOfSlide}, song);
+            }
         }
 }
 
-void HeardSettings::change(std::size_t control, float value, const PlayableSong& song)
+/// Whether a slide that ends there has moved the control up to now. An edit can have taken it out of the song
+/// meanwhile, and then the control has stood still since.
+bool HeardSettings::hasSlidTo(
+    std::size_t control, float value, std::int64_t tick, const SongAutomation& automation, int place) const
+{
+    const auto way = wayOf(control);
+    if (!way || way->to != value || way->ends != tick)
+        return false;
+    return std::ranges::any_of(automation.slidesIn(place), [&](std::uint32_t number) {
+        const Slide& slide = automation.allSlides()[number];
+        return slide.control == control && wayAlong(slide) == way;
+    });
+}
+
+HeardSettings::Way HeardSettings::wayAlong(const Slide& slide)
+{
+    return {slide.from, slide.to, slide.begins, slide.ends};
+}
+
+std::optional<HeardSettings::Way> HeardSettings::wayOf(std::size_t control) const
+{
+    return isOfInstrument(control) ? std::nullopt : ways[control - automated::firstOfTracks];
+}
+
+void HeardSettings::setWay(std::size_t control, const std::optional<Way>& way)
+{
+    if (!isOfInstrument(control))
+        ways[control - automated::firstOfTracks] = way;
+}
+
+void HeardSettings::change(std::size_t control, HeardValue value, const PlayableSong& song)
 {
     if (isOfInstrument(control) && Setting::from(control).instrument >= sounds.size())
         return;
     const auto inSong = valueInSong(control, song);
     changesThatHold += changes[control].holds ? 0 : 1;
     changes[control] = {.holds = true, .value = value, .inSong = inSong};
+    setWay(control, std::nullopt);
+    show(control);
     if (const auto [instrument, oscillator, setting] = Setting::from(control); isOfWave(control))
         writeWave(instrument, oscillator, song);
     else
         write(control, value);
 }
 
-void HeardSettings::write(std::size_t control, float value)
+void HeardSettings::write(std::size_t control, HeardValue value)
 {
     if (control == automated::masterVolume)
-        faderPlaces.master = placeOfFader(value);
+        faderPlaces.master = placeOfFader(value.now);
     else if (isOfInstrument(control))
-        writeSetting(Setting::from(control), value);
+        writeSetting(Setting::from(control), value.now);
     else
         writeToTrack(control - automated::firstOfTracks, value);
 }
@@ -229,18 +293,22 @@ void HeardSettings::writeSetting(const Setting& setting, float value)
             oscillator->set(setting.control, value);
 }
 
-void HeardSettings::writeToTrack(std::size_t control, float value)
+void HeardSettings::writeToTrack(std::size_t control, HeardValue value)
 {
     const std::size_t track = control / automated::controlsOfTrack;
-    switch (static_cast<TrackControl>(control % automated::controlsOfTrack)) {
+    const auto ofTrack = static_cast<TrackControl>(control % automated::controlsOfTrack);
+    switch (ofTrack) {
     case TrackControl::mute:
-        switches[track].mute = value != 0;
+        switches[track].mute = value.now != 0;
         break;
     case TrackControl::solo:
-        switches[track].solo = value != 0;
+        switches[track].solo = value.now != 0;
         break;
+    case TrackControl::volume:
+        faderPlaces.tracks[track] = placeOfFader(value.now);
+        return;
     default:
-        faderPlaces.tracks[track] = placeOfFader(value);
+        heardRack.sends[track][automated::placeOf(ofTrack)] = value;
         return;
     }
     faderPlaces.isSilent = silentTracks(switches);
@@ -259,7 +327,7 @@ void HeardSettings::writeWave(std::size_t instrument, std::size_t oscillator, co
         return;
     const auto valueOf = [&](Control control) {
         const Change& change = changes[Setting{instrument, oscillator, control}.number()];
-        return change.holds ? change.value : (*song.instruments()[instrument].oscillator(oscillator))[control];
+        return change.holds ? change.value.now : (*song.instruments()[instrument].oscillator(oscillator))[control];
     };
     const auto waveform = static_cast<Waveform>(static_cast<int>(valueOf(Control::waveform)));
     if (const OscillatorSound* found =

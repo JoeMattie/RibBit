@@ -41,10 +41,11 @@ juce::String letterOf(WhichSong); // As on the buttons.
 // Why `it` stays as it is. Without an answer from its drive, nobody can say whether it is the same file, and isCertain
 // is false.
 juce::String isOpenIn(const juce::String& it, WhichSong place, bool isCertain);
+// The question with this song in it, unless its title says it already. For two open songs, `song` has its place.
+Question about(const juce::String& song, Question);
 
 // Save, Don't save, Cancel
 Question saveChanges(const juce::String& title);
-Question saveChangesIn(const juce::String& title, WhichSong place); // When two songs are open.
 // Save and open, Lose changes, Cancel
 Question losesChangesByOpening(const juce::String& title, const juce::String& songToOpen);
 // Try again, Cancel, Close anyway
@@ -95,8 +96,8 @@ Question pictureSaved(const juce::File&);
 // Keep exporting, Cancel export
 Question exportStillRuns(const juce::String& fileName);
 
-// OK
-Question couldNotOpen(const juce::String& fileName, const Error&);
+// OK. Of two open songs, it says which one stays.
+Question couldNotOpen(const juce::String& fileName, const Error&, const juce::String& openSong = {});
 // OK, Show A or Show B.
 Question alreadyOpen(const juce::String& fileName, WhichSong place, bool isCertain);
 // OK. Only for a report that has something to say.
@@ -112,6 +113,7 @@ Question couldNotDelete(const juce::String& fileName);
 // The answer was about another file, or about one in another home folder.
 Question changedSinceAsked(const juce::String& fileName, bool isThere);
 Question notDeleted(const juce::String& fileName, const Error&);
+Question notMoved(const juce::String& fileName, const Error&);
 
 // Several versions of a song. Delete, Cancel
 Question deleteVersions(const juce::String& title, const juce::StringArray& fileNames, bool hasSpareCopy);

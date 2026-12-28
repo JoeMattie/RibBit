@@ -1,0 +1,103 @@
+#pragma once
+
+#include "EffectCard.h"
+
+#include <map>
+#include <optional>
+
+namespace iconsequence::mixer {
+
+// Where each place of the rack stands on the shelf, in units from its left end. A place without an effect has no width
+// of its own. All of these share the room that is left, but none gets too narrow for its plus, or very wide.
+using PlacesOnShelf = std::vector<juce::Range<int>>;
+PlacesOnShelf placesOnShelf(const std::vector<std::optional<int>>& widths, int room);
+
+// How far the shelf was slid for each song. It outlives the mixer, which is made anew each time that it opens.
+using ShelfPositions = std::map<Identity, int>;
+
+// The places of the rack side by side. When they need more room than there is, they slide sideways: with the bar below
+// them, with a drag beside the controls, and with the wheel. The keyboard takes them along.
+//
+// A press on a control is only for that control. Over a slider, the wheel changes its value up and down, and slides the
+// shelf sideways. A flick goes on for a while, until a hand or anything else slides the shelf on purpose.
+class EffectShelf final : public juce::Viewport, private juce::FocusChangeListener, private juce::KeyListener {
+public:
+    using WidthOf = std::function<int(const EffectKind&)>;
+    static int usualWidth(const EffectKind& kind) { return kind.width; }
+
+    explicit EffectShelf(WidthOf);
+    ~EffectShelf() override;
+
+    void add(EffectCard&); // For the next place. It has to outlive the shelf.
+
+    // Gives every effect its width. A place where one has come or gone comes into view as a whole. What is left of it
+    // stays, because empty places are as narrow as they get whenever the shelf slides.
+    //
+    // A setting that changed elsewhere, such as by Undo, comes into view as well. Below a hand, nothing slides away.
+    enum class ChangedBy { hand, elsewhere };
+    void show(const EffectPlaces&, ChangedBy);
+
+    // For the large view of an effect, which takes the room of the others. The effect stands at the left end, and
+    // nothing slides. When all come back, they stand where they were, with this one as a whole in view.
+    void showOnly(size_t place);
+    void showAll();
+
+    bool canSlide() const { return row.getWidth() > getWidth(); }
+    int position() const { return only ? only->position : getViewPositionX(); }
+    void slideTo(int position); // Or as far as there is something. It can come before the shelf has a size.
+    void glideTo(size_t place); // Takes a moment, so that the eye can follow. It ends with all of it in view.
+    std::function<void()> onSlide = [] {};
+
+    void resized() override;
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    // The arrow keys belong to what has the focus, and those that it does not use to the rest of the app.
+    bool keyPressed(const juce::KeyPress&) override { return false; }
+
+private:
+    void visibleAreaChanged(const juce::Rectangle<int>&) override;
+    void globalFocusChanged(juce::Component*) override;
+    bool keyPressed(const juce::KeyPress&, juce::Component* control) override;
+    void arrange();
+    int positionToShow(size_t place) const;
+    void slideToEffectWith(const juce::Component& control);
+    void glide();
+    void stopSliding();
+    void letGoOfSliders();
+    bool takeWheel(const juce::MouseEvent&, const juce::MouseWheelDetails&, bool isOverSlider);
+    std::optional<bool> slidesWith(const juce::MouseEvent&, const juce::MouseWheelDetails&, bool isOverSlider);
+
+    // Movements of the wheel without a pause between them.
+    struct WheelTurn {
+        std::optional<bool> slides; // Or it changes the slider below it. Nothing until that is clear.
+        float sideways = 0, upAndDown = 0;
+        juce::Time last;
+    };
+
+    const WidthOf widthOf;
+    juce::Component row;
+    std::vector<EffectCard*> cards;
+    EffectPlaces shown{};
+    PlacesOnShelf places;
+    struct Only {
+        size_t place;
+        int width;
+        int position; // Of the shelf, for when all come back.
+    };
+    std::optional<Only> only;
+    std::optional<int> positionToCome; // Once the shelf has a size.
+    int lastPosition = 0;
+    struct Glide {
+        int from, to;
+        juce::uint32 began;
+    } gliding{};
+    juce::TimedCallback glideStep{[this] { glide(); }};
+    std::optional<WheelTurn> turn;
+    bool isFlickOver = false;              // What a trackpad still reports of it does not count.
+    SafePointer<juce::Component> pressed;  // The last press was here, and it takes the focus with it.
+    SafePointer<juce::Component> followed; // It had the focus when the shelf looked last.
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectShelf)
+};
+
+} // namespace iconsequence::mixer

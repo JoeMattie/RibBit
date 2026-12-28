@@ -62,6 +62,9 @@ Biquad withPoles(double hertz, double q, double sampleRate)
 // The usual formulas for an EQ squeeze a high band against half of the sample rate. These here follow "Matched Second
 // Order Digital Filters" (Martin Vicanek, 2016), written from its formulas: the poles are those of the analogue filter,
 // and the rest is chosen so that the gain is right at 0 Hz, at the frequency of the band and at half the sample rate.
+// Between these, a high band still sounds a little different at 44.1 and at 96 kHz: by 0.4 dB for a high shelf as in a
+// new EQ, by 3.1 dB for a bell of 18 dB at 20 kHz with a Q of 0.7, and by 4.4 dB for a shelf of 18 dB at 8 kHz with a
+// Q of 10.
 Biquad matched(const Analogue& wanted, double sampleRate)
 {
     // The formulas fit a bell and a low shelf that lift, and a high shelf that lowers. The opposite is the same filter
@@ -153,18 +156,30 @@ EqCoefficients designEqBand(EqShape shape, double hertz, double decibels, double
     return stable(matched({.shape = shape, .hertz = possible, .decibels = decibels, .q = q}, sampleRate));
 }
 
+std::array<EqCoefficients, Eq::bandCount> designEq(const HeardEq& eq, double sampleRate)
+{
+    std::array<EqCoefficients, Eq::bandCount> filters;
+    for (std::size_t number = 0; number < filters.size(); ++number) {
+        const HeardEqBand& band = eq.bands[number];
+        filters[number] = designEqBand(
+            shapeOf(band.type, static_cast<int>(number)), band.frequency.now, band.gain.now, band.q.now, sampleRate);
+    }
+    return filters;
+}
+
+double gainAt(const EqCoefficients& band, double hertz, double sampleRate)
+{
+    const std::complex<double> s(0, std::tan(std::numbers::pi * hertz / sampleRate) / band.tuning);
+    const std::complex<double> filtered = (static_cast<double>(band.bandShare) * s + double{band.lowShare})
+        / (s * s + static_cast<double>(band.damping) * s + 1.0);
+    return 10 * std::log10(std::norm(double{band.inputShare} + filtered));
+}
+
 double eqGainAt(const HeardEq& eq, double hertz, double sampleRate)
 {
     double decibels = 0;
-    for (int number = 0; number < Eq::bandCount; ++number) {
-        const HeardEqBand& band = eq.bands[static_cast<std::size_t>(number)];
-        const EqCoefficients filter
-            = designEqBand(shapeOf(band.type, number), band.frequency.now, band.gain.now, band.q.now, sampleRate);
-        const std::complex<double> s(0, std::tan(std::numbers::pi * hertz / sampleRate) / filter.tuning);
-        const std::complex<double> filtered = (static_cast<double>(filter.bandShare) * s + double{filter.lowShare})
-            / (s * s + static_cast<double>(filter.damping) * s + 1.0);
-        decibels += 10 * std::log10(std::norm(double{filter.inputShare} + filtered));
-    }
+    for (const EqCoefficients& band : designEq(eq, sampleRate))
+        decibels += gainAt(band, hertz, sampleRate);
     return decibels;
 }
 

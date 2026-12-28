@@ -94,7 +94,7 @@ struct ChordRig : HeldLetters {
         return notes;
     }
 
-private:
+    /// Where the key is, counted from the middle of all keys.
     juce::Point<int> fromMiddle(int pitch)
     {
         const auto place = keys().getLocalBounds().toFloat();
@@ -106,6 +106,7 @@ private:
         return key.getCentre().withY(key.getBottom() - 5).roundToInt() - keys().getLocalBounds().getCentre();
     }
 
+private:
     juce::int64 time = 1000;
     std::map<Source, juce::Point<int>> places;
 };

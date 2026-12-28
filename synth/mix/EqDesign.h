@@ -2,6 +2,8 @@
 
 #include "synth/mix/HeardEffects.h"
 
+#include <array>
+
 namespace iconsequence {
 
 /// What a band does to the sound. For a shelf and a pass, its place among the bands says which side they count for.
@@ -23,8 +25,14 @@ struct EqCoefficients {
 
 EqCoefficients designEqBand(EqShape shape, double hertz, double decibels, double q, double sampleRate);
 
-/// By how many decibels the EQ makes this tone louder. This is worked out from the very filters that sound, for a
-/// picture of the curve.
+/// The filters of all bands.
+std::array<EqCoefficients, Eq::bandCount> designEq(const HeardEq& eq, double sampleRate);
+
+/// By how many decibels a band makes this tone louder. This is worked out from the very filter that sounds, for a
+/// picture of the curve. Only for tones above 0 Hz and below half of the sample rate.
+double gainAt(const EqCoefficients& band, double hertz, double sampleRate);
+
+/// The same for the whole EQ.
 double eqGainAt(const HeardEq& eq, double hertz, double sampleRate);
 
 } // namespace iconsequence
