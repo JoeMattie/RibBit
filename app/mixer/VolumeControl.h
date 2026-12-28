@@ -5,6 +5,16 @@
 
 namespace iconsequence::mixer {
 
+// The names and values that a song and its automation notes have for these.
+inline ControlName masterVolume()
+{
+    return {.owner = ControlName::Owner::master, .number = 0, .setting = "volume"};
+}
+inline ControlValue toStore(Volume volume)
+{
+    return static_cast<double>(volume.value());
+}
+
 // A slider for a volume, and the amount in digits, which can also be typed.
 //
 // It is one strip of the mixer unless a subclass lays it out in another way: a fader, and to its right a label above
@@ -24,8 +34,14 @@ public:
     std::function<void()> onGrab;         // A finger or the mouse took hold of the slider.
     std::function<void()> beforeMove;     // Something here is about to change the amount. Call show() first.
     std::function<void()> onLetGo;        // And let go of it.
+    // Escape has taken back a drag that has put this into the armed automation note.
+    std::function<void()> onTakeOutOfNote = [] {};
+
+    // Marks it as one that the armed automation note changes.
+    void showInNote(bool);
 
     void paint(juce::Graphics&) override;
+    void paintOverChildren(juce::Graphics&) override;
     void resized() override;
 
     static constexpr int width = 69; // So that all tracks and the master stand side by side.
@@ -47,6 +63,7 @@ private:
     void useTypedNumber();
     void showNumber();
 
+    bool isInNote = false, wasInNoteBeforeDrag = false;
     bool isNumberOutdated = false; // It was typed for another amount or another song.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VolumeControl)

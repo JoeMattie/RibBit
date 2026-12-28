@@ -1,7 +1,9 @@
 #include "Rig.h"
 
 #include <algorithm>
+#include <array>
 #include <functional>
+#include <memory>
 #include <vector>
 
 using namespace iconsequence;
@@ -147,7 +149,9 @@ struct SongAndChoice {
             REQUIRE(isHeardIn(choiceAlone));
     }
 
-    ChoiceRig song, both, choice;
+    // Not in here: nine rigs at once are too much for the stack of a thread on Windows, which has 1 MB.
+    const std::unique_ptr<std::array<ChoiceRig, 3>> rigs = std::make_unique<std::array<ChoiceRig, 3>>();
+    ChoiceRig &song = (*rigs)[0], &both = (*rigs)[1], &choice = (*rigs)[2];
 };
 
 } // namespace

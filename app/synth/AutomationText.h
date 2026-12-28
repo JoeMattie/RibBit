@@ -3,14 +3,16 @@
 #include "app.h"
 #include "core/model/Automation.h"
 
+#include <optional>
 #include <vector>
 
 namespace iconsequence {
 
 // One change of an automation note in words.
 struct ChangeText {
-    juce::String control; // Such as "Instrument 6, LFO speed"
-    juce::String value;   // Such as "400 Hz"
+    juce::String control;            // Such as "Instrument 6, LFO speed"
+    juce::String value;              // Such as "400 Hz"
+    std::optional<ControlName> name; // Empty for what a newer version has put there.
 };
 
 // In the order that the controls have on screen: the instruments, the tracks, the Master. What this version of the app
