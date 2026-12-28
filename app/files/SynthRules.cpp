@@ -1,5 +1,7 @@
 #include "SynthRules.h"
 
+#include "synth/instruments/OldChords.h"
+
 namespace iconsequence {
 
 SoundRules soundRulesOf(std::span<const ControlInfo> controls)
@@ -26,6 +28,8 @@ SoundRules soundRulesOf(std::span<const ControlInfo> controls)
                 (hasWidth(static_cast<Waveform>(index)) ? rules.wavesWithWidth : rules.wavesWithoutWidth)
                     .emplace_back(info.choices[index].id);
     }
+    rules.bringSoundUpToDate = withOscillatorsForChord;
+    rules.bringSongUpToDate = withOscillatorsForChords;
     return rules;
 }
 

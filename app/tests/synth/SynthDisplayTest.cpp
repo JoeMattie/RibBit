@@ -64,7 +64,7 @@ double endOfFirstHalf(const WaveShape& shape, juce::Rectangle<float> area)
 }
 } // namespace
 
-TEST_CASE("the display stands beside the waves, and ten of the waves are in view, large enough for a finger")
+TEST_CASE("the display stands beside the waves, and six of the waves are in view, large enough for a finger")
 {
     DisplayRig rig;
     const auto& waves = *rig.choices("waveform");
@@ -75,7 +75,7 @@ TEST_CASE("the display stands beside the waves, and ten of the waves are in view
     CHECK(display.getHeight() == list.getHeight());
     CHECK(display.getX() > list.getRight());
     CHECK(display.getRight() < rig.page->getLocalArea(rig.tile("tune"), rig.tile("tune")->getLocalBounds()).getX());
-    CHECK(display.getWidth() > 150);
+    CHECK(display.getWidth() > 180);
 
     int inView = 0;
     for (auto* button : waves.getChildren()) {
@@ -84,7 +84,7 @@ TEST_CASE("the display stands beside the waves, and ten of the waves are in view
         inView += rig.waveList().getViewArea().contains(button->getBounds()) ? 1 : 0;
     }
     CHECK(waves.getNumChildComponents() == 15);
-    CHECK(inView == 10);
+    CHECK(inView == 6);
 }
 
 TEST_CASE("the list scrolls to a wave that is chosen, and stays where somebody scrolls it")

@@ -215,10 +215,11 @@ constexpr std::array<ControlInfo, controlCount> table{{
      .unit = "steps", .highest = lastOf(noteLengths), .defaultValue = lastOf(noteLengths),
      .scale = ControlScale::choice, .choices = noteLengths, .shownWhen = ShownWhen{Control::lengthSync, 1}},
 
+    // The next two are only for older sounds that oscillators cannot take over. See OldChords.h.
     {.control = Control::chord, .id = "chord", .name = "Chord", .group = "Chord",
      .explanation = "Adds notes above the one played.",
      .highest = lastOf(chords), .defaultValue = placeOf(Chord::off),
-     .scale = ControlScale::choice, .choices = chords, .choicesInView = true, .ofWholeSound = true},
+     .scale = ControlScale::choice, .choices = chords, .ofWholeSound = true, .hidden = true},
 
     {.control = Control::lfoShape, .id = "lfo_shape", .name = "Shape", .group = "LFO",
      .explanation = "How the LFO moves something by itself: smoothly, falling then jumping back, switching, or in "
@@ -247,7 +248,7 @@ constexpr std::array<ControlInfo, controlCount> table{{
     {.control = Control::roll, .id = "roll", .name = "Roll", .group = "Output",
      .explanation = "Plays the chord's notes in turn, very fast, not together. This is how many in a step.",
      .highest = lastOf(rolls), .defaultValue = 0, .scale = ControlScale::choice, .choices = rolls,
-     .ofWholeSound = true},
+     .ofWholeSound = true, .hidden = true},
     {.control = Control::volume, .id = "volume", .name = "Volume", .group = "Output",
      .explanation = "Loudness of this oscillator.",
      .unit = "gain", .lowest = 0, .highest = 2, .defaultValue = 1, .scale = ControlScale::squared},
@@ -302,8 +303,11 @@ double valueAt(const ControlInfo& info, double position)
 {
     const double range = info.highest - info.lowest;
     switch (info.scale) {
-    case ControlScale::linear:
     case ControlScale::whole:
+        // A half goes up, also below 0 and when it comes out a hair too low. So the notes of a chord that slide side by
+        // side get to their next step at the same moment.
+        return inRange(info, std::floor(info.lowest + range * position + 0.5 + 1e-6));
+    case ControlScale::linear:
     case ControlScale::choice:
         return inRange(info, info.lowest + range * position);
     case ControlScale::logarithmic:

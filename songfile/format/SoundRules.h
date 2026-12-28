@@ -1,7 +1,8 @@
 #pragma once
 
-#include "core/model/Instrument.h"
+#include "core/model/Song.h"
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -40,6 +41,11 @@ struct SoundRules {
     std::vector<std::string> wavesWithWidth{};    ///< The choices of "waveform" that use the setting "width".
     std::vector<std::string> wavesWithoutWidth{}; ///< Those whose width is ignored when a file has one.
     SynthVersion newestSynth{1};
+    /// These give the sounds of an older file the settings of today, without a change of what they sound like. The one for
+    /// a song also looks after its automation notes. They get finished sounds, because a file has other names for a pulse.
+    /// May be empty.
+    std::function<Instrument(Instrument)> bringSoundUpToDate{};
+    std::function<Song(Song)> bringSongUpToDate{};
 
     const SettingRule* find(std::string_view id) const;
 };
