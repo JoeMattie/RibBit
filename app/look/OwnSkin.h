@@ -13,9 +13,6 @@ namespace iconsequence::look {
 // that one, or follows what they changed.
 struct OwnSkin {
     static constexpr int longestName = 40; // In characters, as for a sound.
-    // As bright as the highest note of Candy, where a white name on it can still be read as well as on any ready-made
-    // skin's brightest note.
-    static constexpr int brightestLimit = 89;
 
     juce::String name = {};
     juce::String madeFrom = {}; // The name of the one that comes with the app.

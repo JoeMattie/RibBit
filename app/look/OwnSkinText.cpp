@@ -27,8 +27,7 @@ struct NumberField {
 };
 constexpr std::array noteFields{
     NumberField{"firstHue", &OwnSkin::firstHue, 359}, NumberField{"lastHue", &OwnSkin::lastHue, 359},
-    NumberField{"darkest", &OwnSkin::darkest, OwnSkin::brightestLimit},
-    NumberField{"brightest", &OwnSkin::brightest, OwnSkin::brightestLimit},
+    NumberField{"darkest", &OwnSkin::darkest, 100}, NumberField{"brightest", &OwnSkin::brightest, 100},
     NumberField{"saturation", &OwnSkin::saturation, 100}};
 constexpr std::array instrumentFields{NumberField{"strength", &OwnSkin::strength, 100}};
 

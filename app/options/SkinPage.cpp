@@ -199,8 +199,7 @@ SkinPage::SkinPage(AppContext& appContext)
     addTile({&OwnSkin::darkest, &OwnSkin::brightest}, {juce::Colours::black, juce::Colours::white},
             std::make_unique<SkinTile>(
                 "Brightness", "Of the lowest and of the highest notes",
-                juce::StringArray{"Brightness of the lowest notes", "Brightness of the highest notes"},
-                OwnSkin::brightestLimit, ""));
+                juce::StringArray{"Brightness of the lowest notes", "Brightness of the highest notes"}, 100, ""));
     addTile({&OwnSkin::saturation}, {},
             std::make_unique<SkinTile>("Saturation", "From grey notes to the full colours",
                                        juce::StringArray{"Saturation of the notes"}, 100, "%"));

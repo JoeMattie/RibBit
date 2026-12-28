@@ -103,11 +103,11 @@ TEST_CASE("a drag on a bar moves the nearer end, a double click brings back the 
 TEST_CASE("the ends of the brightness meet but never pass, and each can leave the other again")
 {
     OwnSkinRig rig;
-    rig.makeOwnFrom("RibBit"); // From 35 to 89, the brightest that keeps its white names readable.
+    rig.makeOwnFrom("RibBit"); // From 35 to 90.
     rig.drag("Brightness of the lowest notes", 40, 100);
     rig.release("Brightness of the lowest notes", 100);
-    CHECK(rig.chosen().darkest == 89);
-    CHECK(rig.slider("Brightness of the lowest notes").getValue() == 89);
+    CHECK(rig.chosen().darkest == 90);
+    CHECK(rig.slider("Brightness of the lowest notes").getValue() == 90);
     rig.drag("Brightness of the lowest notes", 80, 20);
     rig.release("Brightness of the lowest notes", 20);
     CHECK(rig.chosen().darkest.value_or(100) < 25);
@@ -410,15 +410,4 @@ TEST_CASE("a dropped skin asks about changes, and an open page goes on with the 
     CHECK(rig.chosen() == skinCalled("Night"));
     CHECK(rig.shownName() == "Night");
     CHECK(rig.inFile("Candy 2").saturation == 30);
-}
-
-TEST_CASE("the brightness of an own skin stops at the brightest note whose white name can still be read")
-{
-    OwnSkinRig rig;
-    rig.makeOwnFrom("Candy");
-    CHECK(rig.slider("Brightness of the lowest notes").getMaximum() == 89.0);
-    CHECK(rig.slider("Brightness of the highest notes").getMaximum() == 89.0);
-    rig.slider("Brightness of the highest notes").setValue(50, juce::sendNotificationSync);
-    rig.slider("Brightness of the highest notes").setValue(99, juce::sendNotificationSync);
-    CHECK(rig.chosen().brightest.value_or(0) == 89);
 }

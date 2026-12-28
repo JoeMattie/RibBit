@@ -59,7 +59,7 @@ OwnSkin withEverything()
             .firstHue = 0,
             .lastHue = 359,
             .darkest = 10,
-            .brightest = 89,
+            .brightest = 95,
             .saturation = 40,
             .strength = 5};
 }
@@ -260,15 +260,6 @@ TEST_CASE("when the hues meet, the notes keep the whole circle, and a step of ei
     }
 }
 
-TEST_CASE("brightness above the brightest ready-made note is brought down to it, in a skin and in a file")
-{
-    const auto text = skinToText(OwnSkin{.name = "Mine", .madeFrom = "RibBit", .brightest = 99});
-    const auto opened = open(text);
-    CHECK(opened.skin.brightest == 89);
-    const auto rule = skinOf(OwnSkin{.name = "Mine", .madeFrom = "RibBit", .brightest = 99}).notesAndInstruments;
-    CHECK(rule.sections.back().brightness <= doctest::Approx(89.0));
-}
-
 TEST_CASE("the brightness of the notes goes evenly from the darkest to the brightest")
 {
     const auto brightnessOf = [](std::optional<int> darkest, std::optional<int> brightest) {
@@ -351,9 +342,9 @@ TEST_CASE("a value that makes no sense is as in the skin that this one was made 
 
     // The notes get brighter as they get higher in every skin.
     expected = withEverything();
-    expected.darkest = 5;
-    expected.brightest = 10;
-    CHECK(open(replaced(text, "\"brightest\": 89", "\"brightest\": 5")).skin == expected);
+    expected.darkest = 95;
+    expected.brightest = 99;
+    CHECK(open(replaced(text, "\"darkest\": 10", "\"darkest\": 99")).skin == expected);
 }
 
 TEST_CASE("of a skin from a newer version, what this one knows counts, and its file stays")

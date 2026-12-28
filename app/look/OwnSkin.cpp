@@ -157,8 +157,8 @@ void changeRule(ColourRule& rule, const OwnSkin& own)
     }
     if (own.darkest || own.brightest) {
         const auto lowest = rule.sections.front().brightness, highest = rule.sections.back().brightness;
-        const auto newLowest = own.darkest ? std::min(*own.darkest, OwnSkin::brightestLimit) : lowest;
-        const auto newHighest = own.brightest ? std::min(*own.brightest, OwnSkin::brightestLimit) : highest;
+        const auto newLowest = own.darkest ? *own.darkest : lowest;
+        const auto newHighest = own.brightest ? *own.brightest : highest;
         for (auto& section : rule.sections)
             section.brightness =
                 newLowest + (section.brightness - lowest) / (highest - lowest) * (newHighest - newLowest);
@@ -211,8 +211,8 @@ OwnSkin filledIn(OwnSkin own)
     };
     fill(own.firstHue, degreesOf(rule.hueOfFirstC));
     fill(own.lastHue, degreesOf(rule.hueOfLastB));
-    fill(own.darkest, std::min(rule.sections.front().brightness, double(OwnSkin::brightestLimit)));
-    fill(own.brightest, std::min(rule.sections.back().brightness, double(OwnSkin::brightestLimit)));
+    fill(own.darkest, rule.sections.front().brightness);
+    fill(own.brightest, rule.sections.back().brightness);
     fill(own.saturation, 100 * mostSaturationIn(rule) / mostSaturation);
     fill(own.strength, 100 * rule.instrumentSaturation.front());
     return own;
