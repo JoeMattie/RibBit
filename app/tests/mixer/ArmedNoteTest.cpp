@@ -63,7 +63,83 @@ TEST_CASE("faders, MUTE and SOLO go into an armed note, and the mixer shows what
     rig.checkThatThePanelShowsTheSong();
 }
 
-TEST_CASE("sends and effects stay as they are while a note is armed, and RibBit says why")
+TEST_CASE("what a track sends goes into an armed note, and one drag of it is one undo step")
+{
+    ArmedMixer rig;
+    auto& box = rig.send(3, 1);
+    FaderMouse{box}.drag(-105.0f);
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"track.3.send_1", 50.0}});
+    CHECK(box.amount() == 50);
+    CHECK(box.isInNote());
+    CHECK_FALSE(rig.send(4, 1).isInNote());
+    rig.checkSettingsStay();
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.changes().empty());
+    CHECK(box.amount() == 0);
+    CHECK_FALSE(box.isInNote());
+}
+
+TEST_CASE("a send that stands at its end goes into the note when somebody moves it further")
+{
+    ArmedMixer rig;
+    auto& box = rig.send(3, 1);
+    FaderMouse mouse{box};
+    mouse.press(80);
+    mouse.release();
+    CHECK(rig.changes().empty()); // Nobody has moved it.
+    SUBCASE("a drag")
+    {
+        mouse.drag(30);
+    }
+    SUBCASE("the wheel")
+    {
+        mouse.turnWheel(-1);
+    }
+    SUBCASE("a key")
+    {
+        CHECK(box.keyPressed(juce::KeyPress{juce::KeyPress::downKey}));
+    }
+    SUBCASE("a double click")
+    {
+        mouse.doubleClick();
+    }
+    CHECK(rig.changes() == ControlChanges{{"track.3.send_1", 0.0}});
+    rig.checkSettingsStay();
+}
+
+TEST_CASE("a send to an empty place never goes into an armed note")
+{
+    ArmedMixer rig;
+    REQUIRE_FALSE(rig.send(3, 2).isEnabled());
+    FaderMouse mouse{rig.send(3, 2)};
+    mouse.drag(-105.0f);
+    mouse.drag(30);
+    mouse.turnWheel(-1);
+    mouse.doubleClick();
+    CHECK(rig.app.editor.song() == rig.before);
+}
+
+TEST_CASE("the rest of a drag of a send goes nowhere when its note is not armed any more")
+{
+    ArmedMixer rig;
+    FaderMouse mouse{rig.send(3, 1)};
+    mouse.press(80);
+    mouse.moveTo(60);
+    REQUIRE(rig.changes().contains("track.3.send_1"));
+    rig.app.workspace.setArmed(false);
+    rig.app.workspace.stepForward();
+    const Song now = rig.app.editor.song();
+    mouse.moveTo(40); // Before the mixer has heard of it.
+    rig.deliverChanges();
+    mouse.moveTo(20);
+    mouse.releaseAt(10);
+    CHECK(rig.app.editor.song() == now);
+}
+
+TEST_CASE("effects stay as they are while a note is armed, and RibBit says why")
 {
     ArmedMixer rig;
     Ear ear{rig.app.workspace};
@@ -76,20 +152,18 @@ TEST_CASE("sends and effects stay as they are while a note is armed, and RibBit 
         CHECK(rig.app.editor.song() == rig.before);
         CHECK(rig.changes().empty());
         CHECK(rig.app.workspace.isArmed());
-        CHECK(rig.send(3, 1).amount() == 0);
         CHECK(rig.setting(1, "Left").amount() == Delay{}.left.value());
         CHECK(rig.isShown(rig.setting(1, "Left")));
         CHECK_FALSE(rig.isShown(rig.setting(2, "Left")));
     };
-    checkRefusal("a send", [&] { FaderMouse{rig.send(3, 1)}.drag(-105.0f); });
     checkRefusal("a setting", [&] { FaderMouse{rig.setting(1, "Left")}.drag(-105.0f); });
     checkRefusal("Remove", [&] { click(*rig.panel, "Remove FX 1"); });
     checkRefusal("another effect", [&] { rig.add("Delay", 2); });
 
     rig.app.workspace.setArmed(false);
     rig.deliverChanges();
-    FaderMouse{rig.send(3, 1)}.drag(-105.0f);
-    CHECK(rig.settings(2).sends[0] == Volume{50});
+    FaderMouse{rig.setting(1, "Repeats")}.turnWheel(1);
+    CHECK(rig.app.editor.song().effects[0] == Effect{Delay{.repeats = Repeats{Delay{}.repeats.value() + 1}}});
 }
 
 TEST_CASE("one drag of a fader into a note is one undo step, and Undo leaves the note there")
@@ -119,9 +193,18 @@ TEST_CASE("a fader that stands at its end goes into the note when somebody moves
     mouse.press(80);
     mouse.release();
     CHECK(rig.changes().empty()); // Nobody has moved it.
-    SUBCASE("a drag") { mouse.drag(-30); }
-    SUBCASE("the wheel") { mouse.turnWheel(1); }
-    SUBCASE("a key") { CHECK(fader.keyPressed(juce::KeyPress{juce::KeyPress::upKey})); }
+    SUBCASE("a drag")
+    {
+        mouse.drag(-30);
+    }
+    SUBCASE("the wheel")
+    {
+        mouse.turnWheel(1);
+    }
+    SUBCASE("a key")
+    {
+        CHECK(fader.keyPressed(juce::KeyPress{juce::KeyPress::upKey}));
+    }
     CHECK(rig.changes() == ControlChanges{{"master.volume", static_cast<double>(Volume::highest)}});
     rig.checkSettingsStay();
     rig.app.workspace.undo();

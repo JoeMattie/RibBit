@@ -1,5 +1,6 @@
 #include "songfile/format/AutomationRules.h"
 
+#include "songfile/format/FileKind.h"
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/FileNotes.h"
 #include "songfile/format/JsonTree.h"
@@ -26,10 +27,13 @@ const SettingRule* ruleOfMixer(const ControlName& name)
     static const SettingRule volume = faderRule();
     static const SettingRule mute = switchRule("mute");
     static const SettingRule solo = switchRule("solo");
+    static const SettingRule send = faderRule(); // For all places.
     if (name.setting == volume.id)
         return &volume;
     if (name.owner == ControlName::Owner::master)
         return nullptr;
+    if (placeOfSend(name.setting))
+        return &send;
     return name.setting == mute.id ? &mute : name.setting == solo.id ? &solo : nullptr;
 }
 
@@ -46,6 +50,14 @@ const SettingRule* ruleForControl(std::string_view text, const SoundRules& rules
         return ruleOfMixer(*name);
     const SettingRule* rule = rules.find(name->setting);
     return rule && rule->ofWholeSound && name->oscillator > 1 ? nullptr : rule;
+}
+
+int versionOfControl(std::string_view text)
+{
+    const auto name = ControlName::from(text);
+    using Owner = ControlName::Owner;
+    const bool isOfTrack = name && (name->owner == Owner::track || name->owner == Owner::ownTrack);
+    return isOfTrack && placeOfSend(name->setting) ? automatedSendsVersion : automationVersion;
 }
 
 bool isOfRightKind(const SettingRule& rule, const ControlValue& value)

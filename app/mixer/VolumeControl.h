@@ -74,6 +74,7 @@ protected:
     VolumeControl(const juce::String& label, const juce::String& name, std::unique_ptr<VolumeSlider>);
 
     juce::Rectangle<int> labelRow() const;
+    void placeLabel(int top);
     juce::Rectangle<int> spaceUnderNumber() const;
     void placeFader(int spaceUnderLabel);
 
@@ -87,14 +88,12 @@ private:
     void showNumber();
     void describe();
 
-    juce::String tooltipOfSlider, tooltipOfNumber; // While no note changes this.
-    bool isInNote = false, wasInNoteBeforeDrag = false;
-    std::optional<AutomationNoteAt> noteToChange; // What somebody does here goes into it.
+    int labelTop = 0;
+    juce::String tooltipOfNumber; // While no note changes this.
     bool isInputOutdated = false; // It was meant for another amount, another note or another song.
     bool hasTyped = false;        // Or else the field still holds the amount that was there when it opened.
 
-    HeardControls::Token handOnSlider, handOnNumber;
-    std::optional<Volume> ownBeforeDrag; // From the first movement on.
+    HeardControls::Token handOnNumber;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VolumeControl)
 };

@@ -6,6 +6,14 @@
 
 namespace iconsequence::patterns {
 
+namespace {
+// Of the automation notes only their number shows, whatever they change and wherever they stand.
+bool isDrawnAlike(const Pattern& one, const Pattern& other)
+{
+    return one.slots == other.slots && one.automation.size() == other.automation.size();
+}
+} // namespace
+
 bool PatternPictures::show(std::shared_ptr<const Song> newSong)
 {
     if (song == newSong)
@@ -13,7 +21,7 @@ bool PatternPictures::show(std::shared_ptr<const Song> newSong)
     const auto before = std::exchange(song, std::move(newSong));
     std::erase_if(kept, [this](const auto& entry) { return !song->findPattern(entry.first); });
     for (auto& [id, entry] : kept)
-        if (before->findPattern(id)->slots != song->findPattern(id)->slots)
+        if (!isDrawnAlike(*before->findPattern(id), *song->findPattern(id)))
             entry.isUpToDate = false;
 
     const auto soundsBefore = std::exchange(soundsNow, SongSounds{*song});
@@ -91,6 +99,12 @@ PatternMetal PatternPictures::metalOf(PatternId id)
     return entry ? entry->metal : PatternMetal{};
 }
 
+PatternGlass PatternPictures::glassOf(PatternId id)
+{
+    const auto* entry = ask(id);
+    return entry ? entry->glass : PatternGlass{};
+}
+
 const PatternPictures::Kept* PatternPictures::ask(PatternId id)
 {
     const auto* pattern = song ? song->findPattern(id) : nullptr;
@@ -114,6 +128,7 @@ void PatternPictures::draw(PatternId id, Kept& entry)
             entry.picture = gradientOf(colours);
         }
         entry.metal = patterns::metalOf(*pattern, soundsAtRest);
+        entry.glass = patterns::glassOf(*pattern, colours);
     }
     entry.isUpToDate = true;
     entry.isWaiting = false;
