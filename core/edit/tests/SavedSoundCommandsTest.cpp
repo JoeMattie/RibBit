@@ -84,6 +84,22 @@ TEST_CASE("a sound is saved without the colour of its number, because its file w
     CHECK(song.savedSounds.at(0).controls == song.instruments[1].controls);
 }
 
+TEST_CASE("a sound from elsewhere goes to the end under its own name, and no instrument changes")
+{
+    Editor editor{songWithTwoSounds()};
+    REQUIRE(editor.apply(saveSound(first, "Kick 1")).ok());
+    const Instrument snare{
+        .name = "Snare", .isDrum = true, .controls = {{"decay", 80.0}}, .colour = OwnColour{0x37, 0xc9, 0x71}};
+    const Song before = editor.song();
+    const Song song = after(editor, addSavedSound(snare));
+    CHECK(namesIn(song) == std::vector<std::string>{"Kick 1", "Snare"});
+    CHECK(song.savedSounds[1].isDrum);
+    CHECK(song.savedSounds[1].controls == snare.controls);
+    CHECK_FALSE(song.savedSounds[1].colour.has_value());
+    CHECK(song.savedSounds[1].sound != snare.sound);
+    CHECK(song.instruments == before.instruments);
+}
+
 TEST_CASE("new sounds go to the end, and one that is saved over keeps its place")
 {
     Editor editor{songWithTwoSounds()};
@@ -163,6 +179,7 @@ TEST_CASE("a name that is taken, a sound that is gone and an instrument that is 
     REQUIRE(editor.apply(saveSound(first, "Kick 1")).ok());
     REQUIRE(editor.apply(saveSound(second, "Bass")).ok());
     checkRefused(editor, saveSound(second, "Kick 1"), isTaken);
+    checkRefused(editor, addSavedSound({.name = "Kick 1", .controls = {}}), isTaken);
     checkRefused(editor, saveSoundOver("Bass", second, "Kick 1"), isTaken);
     checkRefused(editor, renameSavedSound("Bass", "Kick 1"), isTaken);
     checkRefused(editor, saveSoundOver("Gone", second, "Bass"), isGone);
@@ -182,6 +199,8 @@ TEST_CASE("a song with 200 saved sounds takes no more, but each can be saved ove
         full.savedSounds.push_back({.name = "Sound " + std::to_string(count), .controls = {}});
     Editor editor{full};
     checkRefused(editor, saveSound(first, "Kick 1"),
+        "This song already has 200 saved sounds, and no room for more. Delete one first.");
+    checkRefused(editor, addSavedSound({.name = "Snare", .controls = {}}),
         "This song already has 200 saved sounds, and no room for more. Delete one first.");
     CHECK(editor.song() == full);
     after(editor, saveSoundOver("Sound 7", first, "Sound 7"));

@@ -1,4 +1,5 @@
 #include "EffectSettings.h"
+#include "CompressorView.h"
 #include "EqSettings.h"
 #include "EqView.h"
 #include "pedals/GlassDelay.h"
@@ -291,6 +292,9 @@ EffectKind compressor()
     kind.width = sharkCompressorWidth;
     kind.shortName = "Comp";
     kind.pedal = sharkCompressor;
+    kind.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
+        return std::make_unique<CompressorView>(context);
+    };
     return kind;
 }
 
@@ -299,6 +303,22 @@ EffectKind eq()
     return {"EQ", Eq{}, {}, "Tracks go through this effect", [](AppContext& context) -> std::unique_ptr<LargeView> {
                 return std::make_unique<EqView>(context);
             }};
+}
+
+const EffectSetting* sliderIn(const EffectKind& kind, const EffectControl& control)
+{
+    for (const auto& row : kind.rows)
+        for (const auto& setting : row.settings)
+            if (control.valueIn(kind.usual) && control.setting == setting.id)
+                return &setting;
+    return nullptr;
+}
+
+bool isInRack(const EffectKind& kind, const EffectControl& control)
+{
+    const auto isIt = [&](const EffectButton& button) { return button.id != nullptr && control.setting == button.id; };
+    return isIt(onButton()) || sliderIn(kind, control) != nullptr ||
+           std::ranges::any_of(kind.rows, [&](const EffectRow& row) { return std::ranges::any_of(row.buttons, isIt); });
 }
 } // namespace
 
@@ -314,7 +334,7 @@ bool fits(const PedalDesign& design, const EffectKind& kind)
     const bool hasButtonPictures = buttons == 0 || (design.buttonOn.has_value() && design.buttonOff.has_value());
     const bool canBeDrawn = design.paintScreen != nullptr && design.paintName != nullptr;
     return design.sliders.size() == rowsWithSlider && design.buttons.size() == buttons && hasEachCap &&
-           hasButtonPictures && canBeDrawn && kind.makeLargeView == nullptr;
+           hasButtonPictures && canBeDrawn && (kind.makeLargeView == nullptr || !design.glass.isEmpty());
 }
 
 std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
@@ -362,18 +382,11 @@ juce::String gainText(int halfDecibels)
 
 const EffectSetting* sliderFor(const EffectControl& control)
 {
-    const auto findIn = [&control](const EffectKind& kind) -> const EffectSetting* {
-        for (const auto& row : kind.rows)
-            for (const auto& setting : row.settings)
-                if (control.valueIn(kind.usual) && control.setting == setting.id)
-                    return &setting;
-        return nullptr;
-    };
     for (const auto& kind : effectKinds())
-        if (const auto* found = findIn(kind))
+        if (const auto* found = sliderIn(kind, control))
             return found;
     for (const auto& band : eqBandSettings())
-        if (const auto* found = findIn(band.amounts))
+        if (const auto* found = sliderIn(band.amounts, control))
             return found;
     return nullptr;
 }
@@ -392,6 +405,15 @@ bool isLit(const EffectButton& button, const Effect& effect)
         return button.isOn(effect);
     const auto* control = controlOf(effect, button.id);
     return control != nullptr && control->valueIn(effect) == button.choice.value_or(1);
+}
+
+std::vector<const EffectControl*> controlsBehindEdit(const Effect& effect)
+{
+    std::vector<const EffectControl*> behind;
+    for (const auto& control : effectControls())
+        if (control.valueIn(effect) && !isInRack(*kindOf(effect), control))
+            behind.push_back(&control);
+    return behind;
 }
 
 } // namespace iconsequence::mixer

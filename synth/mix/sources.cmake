@@ -14,6 +14,7 @@ set(sources
     ReverbEffect.cpp
     TubeDriveEffect.cpp
     Tubes.cpp
+    WatchedCompressor.cpp
     WatchedEq.cpp
     WatchedPlaces.cpp)
 
@@ -29,5 +30,6 @@ set(tests
     tests/PumperEffectTest.cpp
     tests/ReverbEffectTest.cpp
     tests/TubeDriveEffectTest.cpp
+    tests/WatchedCompressorTest.cpp
     tests/WatchedEqTest.cpp
     tests/WatchedPlacesTest.cpp)

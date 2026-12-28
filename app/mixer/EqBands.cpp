@@ -2,9 +2,11 @@
 #include "EqCurve.h"
 #include "EqSettings.h"
 
+#include <algorithm>
+
 namespace iconsequence::mixer {
 
-class EqBands::Band final : public juce::Component {
+class EqBands::Band final : public juce::Component, private juce::Slider::Listener {
 public:
     Band(EqBands& ownerToTell, int numberToShow)
         : owner(ownerToTell),
@@ -16,19 +18,12 @@ public:
         setTitle(title);
         setFocusContainerType(FocusContainerType::focusContainer);
         for (auto* part : {&types, &amounts}) {
-            part->onChange = [this](SliderBox& box, const Effect& effect) {
-                owner.onTouch(number);
-                owner.onChange(box, effect);
-            };
-            part->onPress = [this, part](const EffectButton& button) {
-                Effect changed = part->effect();
-                button.press(changed);
-                owner.onPress(changed);
-            };
+            part->onPress = [this](const EffectButton& button) { owner.onPress(button); };
             part->beforePress = [this] { owner.beforePress(); };
             addChildComponent(part);
         }
-        amounts.changeEffectAsWhole();
+        for (const auto& each : boxes())
+            each.box.addListener(this);
         addMouseListener(this, true);
     }
 
@@ -73,6 +68,9 @@ public:
     }
 
 private:
+    // By a hand, the wheel or the keyboard.
+    void sliderValueChanged(juce::Slider*) override { owner.onTouch(number); }
+
     static constexpr int insideEdge = 6;
     static constexpr int besideNumber = 30;
 
@@ -116,13 +114,18 @@ void EqBands::forgetInput()
         band->forgetInput();
 }
 
-std::vector<SliderBox*> EqBands::boxes() const
+std::vector<BoxOfSetting> EqBands::boxes() const
 {
-    std::vector<SliderBox*> all;
+    std::vector<BoxOfSetting> all;
     for (const auto* band : bands)
         for (const auto& each : band->boxes())
-            all.push_back(&each.box);
+            all.push_back(each);
     return all;
+}
+
+bool EqBands::isInNote(int band) const
+{
+    return std::ranges::any_of(bands[band]->boxes(), [](const auto& each) { return each.box.isInNote(); });
 }
 
 void EqBands::resized()

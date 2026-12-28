@@ -62,7 +62,8 @@ void EffectRack::filter(const TrackBlocks& tracks,
     const TrackBlocks& earlier,
     const HeardRack& wanted,
     WatchedEq* watchedEq,
-    WatchedPlaces* watchedCompressors)
+    WatchedPlaces* watchedCompressors,
+    WatchedCompressor* watchedCompressor)
 {
     bool isQuiet = true; // Nothing rings yet up to here. What rings in one place goes into all after it.
     for (std::size_t number = 0; number < places.size(); ++number) {
@@ -74,11 +75,15 @@ void EffectRack::filter(const TrackBlocks& tracks,
         if (startsAfresh)
             isQuiet = passage.arriveInSilence(isQuiet);
         const bool isEqOnScreen = watchedEq != nullptr && watchedEq->isWatched(number);
+        const bool isCompressorOnScreen = watchedCompressor != nullptr && watchedCompressor->isWatched(number);
         // One that is switched off or taken out still lets go, but does nothing any more to what is heard.
         const bool showsSquash = watchedCompressors != nullptr
             && std::holds_alternative<HeardCompressor>(wanted.effects[number]) && isSwitchedOn(wanted.effects[number]);
         Squash squash;
-        passage.letThrough(tracks, isEqOnScreen ? watchedEq : nullptr, showsSquash ? &squash : nullptr);
+        passage.letThrough(tracks,
+            isEqOnScreen ? watchedEq : nullptr,
+            showsSquash ? &squash : nullptr,
+            isCompressorOnScreen ? watchedCompressor : nullptr);
         if (watchedCompressors != nullptr)
             watchedCompressors->show(number, squash.most, squash.last);
         places[number].passageOfSongBefore.letThrough(earlier);
@@ -111,11 +116,12 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     return isQuiet;
 }
 
-void EffectRack::Passage::letThrough(const TrackBlocks& tracks, WatchedEq* watched, Squash* shown)
+void EffectRack::Passage::letThrough(
+    const TrackBlocks& tracks, WatchedEq* watchedEq, Squash* shown, WatchedCompressor* watchedCompressor)
 {
     filter.letThrough(tracks);
-    eq.letThrough(tracks, watched);
-    compressor.letThrough(tracks, shown);
+    eq.letThrough(tracks, watchedEq);
+    compressor.letThrough(tracks, shown, watchedCompressor);
     tubeDrive.letThrough(tracks);
 }
 
