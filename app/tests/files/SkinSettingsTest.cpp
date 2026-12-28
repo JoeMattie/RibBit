@@ -178,6 +178,7 @@ TEST_CASE("pictures of the app in every skin")
         rig.clickCard(skin.name);
         save("skins-section-" + skin.name);
     }
+    press("Options");
     press("About");
     saveInEverySkin("about");
     press("Close");
