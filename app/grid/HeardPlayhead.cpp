@@ -14,10 +14,10 @@ bool HeardPlayhead::update(const Playhead& workedOut, Clock::time_point now, dou
     return inBackground.update(workedOutInBackground, now, delay) || hasChanged;
 }
 
-bool HeardPlayhead::OneSong::update(const Playhead& workedOut, Clock::time_point now, double delay)
+bool HeardPlayhead::OneSong::update(const Playhead& workedOut, Clock::time_point now, double secondsToEars)
 {
     if (workedOut != (waiting.empty() ? current : waiting.back().playhead)) {
-        auto heardAt = now + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(delay));
+        auto heardAt = now + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(secondsToEars));
         // Changes stay in order when the delay shrinks, as when headphones are unplugged.
         if (!waiting.empty())
             heardAt = std::max(heardAt, waiting.back().heardAt);
