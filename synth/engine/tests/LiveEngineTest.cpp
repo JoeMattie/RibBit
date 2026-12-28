@@ -97,6 +97,42 @@ TEST_CASE("the level of the song is the loudest since it was asked for, after it
     CHECK(levelAt(50) == doctest::Approx(levelAt(100) / 2));
 }
 
+TEST_CASE("the level of the song goes with Master when an automation note moves it")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    const auto levelInSeventhStep = [&](const Song& song) {
+        Rig rig(editor);
+        rig.engine.setSong(std::make_shared<const Song>(song));
+        rig.engine.play({0, 0});
+        rig.loudestOf(6 * 6000);
+        rig.engine.takeLevels();
+        rig.loudestOf(6000);
+        return rig.engine.takeLevels().song;
+    };
+    Song song = editor.song();
+    const float usual = levelInSeventhStep(song);
+    CHECK(usual > 0.01f);
+    song.patterns[0].automation[{3, 4}].changes = {{"master.volume", 50.0}};
+    CHECK(levelInSeventhStep(song) == doctest::Approx(usual / 2));
+}
+
+TEST_CASE("the level of the song has what still fades of the song that was open before")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    Rig rig(editor);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    rig.engine.stop();
+    rig.engine.setSong(Editor().snapshot());
+    rig.engine.takeLevels();
+    rig.loudestOf(480);
+    const Levels levels = rig.engine.takeLevels();
+    CHECK(levels.song > 0.01f);
+    CHECK(levels.song == doctest::Approx(levels.tracks[2]));
+}
+
 TEST_CASE("a slot can be heard while stopped, for one beat")
 {
     Editor editor;
@@ -475,6 +511,7 @@ TEST_CASE("a song that plays goes on after a change of sample rate, from the sta
     SUBCASE("prepared twice before the next block") { change.changeRate(); }
 
     CHECK(change.rig.loudestOf(5512) > 0.01f);
+    CHECK(change.rig.engine.takeLevels().song > 0.01f);
     CHECK(change.step() == 3);
     change.rig.loudestOf(2);
     CHECK(change.step() == 4);

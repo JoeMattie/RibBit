@@ -69,6 +69,8 @@ struct StateOfSong {
     // The selected note, once it has been on the controls with an instrument that it changes. From then on, the person
     // chooses the instrument.
     std::optional<AutomationNoteAt> openedNote;
+    // The one that was open before such a note opened another one. New notes on the front get it again.
+    std::optional<InstrumentNumber> instrumentOfFront;
 
     std::optional<PlaceRange> selectedGroup; // Counts in knownOrder. An edit can move it, so read group().
     // DELETE takes out the group. Only a choice or something new in the song changes this, no other edit.

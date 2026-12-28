@@ -81,6 +81,15 @@ TEST_CASE("a quieter sound does not pull a meter down, and a louder one lifts it
     CHECK(open.update(loudness(0.6f), 60ms) == doctest::Approx(0.6));
 }
 
+TEST_CASE("a tail that is too soft to hear does not move a meter")
+{
+    OpenMeters open;
+    CHECK(open.update(loudness(0.0009f), 10ms) == 0.0f);
+    CHECK_FALSE(open.hasMoved);
+    CHECK(open.update(loudness(0.0011f), 20ms) > 0.001f);
+    CHECK(open.hasMoved);
+}
+
 TEST_CASE("a meter moves when its sound is heard, not when it is worked out")
 {
     OpenMeters open;
