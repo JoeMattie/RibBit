@@ -60,13 +60,18 @@ struct SettingInRack {
     // each band of an EQ has one.
     juce::String name() const
     {
-        if (slider == nullptr)
-            return control.setting == "on"         ? ""
-                   : control.setting == "type"     ? "Type"
-                   : control.setting == "gap_sync" ? "Gap sync"
-                                                   : "Speed sync";
         const auto parts = juce::StringArray::fromTokens(toText(control.setting), ".", "");
-        return parts[0] == "band" ? "band " + parts[1] + " " + slider->name : juce::String{slider->name};
+        return (parts[0] == "band" ? "band " + parts[1] + " " : juce::String{}) + nameInBand();
+    }
+
+    juce::String nameInBand() const
+    {
+        if (slider != nullptr)
+            return slider->name;
+        return control.setting == "on"         ? ""
+               : control.setting == "gap_sync" ? "Gap sync"
+               : control.setting == "sync"     ? "Speed sync"
+                                               : "Type";
     }
 
     // Empty for something that only a newer version has.
@@ -231,7 +236,7 @@ std::tuple<int, int, int, int, std::size_t> placeOf(const std::optional<ControlN
 
 juce::String shortNameOf(const SettingInRack& inRack)
 {
-    const auto name = inRack.slider != nullptr ? juce::String{inRack.slider->name} : inRack.name();
+    const auto name = inRack.nameInBand();
     if (name.isEmpty())
         return "On/Off";
     if (name == "Resonance")

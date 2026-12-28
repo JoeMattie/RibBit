@@ -92,6 +92,7 @@ TEST_CASE("every setting of the effects and every send changes on the first samp
     Eq eq; // As it comes into the rack, it changes nothing.
     for (EqBand& band : eq.bands)
         band.gain = EqGain{12};
+    eq.bands.front().type = eq.bands.back().type = EqBand::Type::bell; // The notes make a shelf of each.
     song.effects[3] = eq;
     song.effects[4] = Compressor{.threshold = CompressorThreshold{-30}};
     song.effects[5] = Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}};
@@ -132,6 +133,7 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
     Eq eq;
     for (EqBand& band : eq.bands)
         band.gain = EqGain{12};
+    eq.bands.front().type = eq.bands.back().type = EqBand::Type::bell; // The notes make a shelf of each.
     const std::vector<Effect> effects{Delay{}, Reverb{}, eq, Compressor{.threshold = CompressorThreshold{-30}},
         Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}}, TrackFilter{},
         Maximizer{.loudness = MaximizerLoudness{40}},

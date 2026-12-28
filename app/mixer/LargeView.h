@@ -25,9 +25,11 @@ public:
     virtual juce::Component* settings() { return nullptr; } // Of its own, or null when the rack stays.
     virtual juce::String hint() const { return {}; }        // What a hand can do in the picture, for beside them.
 
-    // Every slider in both. The frame connects each like one of the rack, so automation notes can hold it too.
+    // Every slider and every button in both. The frame connects each like one of the rack, so automation notes can hold
+    // it too.
     virtual std::vector<BoxOfSetting> boxes() { return {}; }
-    virtual void showWhatIsInNote() {} // The boxes know by now which of them the note on the controls changes.
+    virtual std::vector<ButtonOfSetting> buttons() { return {}; }
+    virtual void showWhatIsInNote() {} // They know by now which of them the note on the controls changes.
 
     // Each place of the rack and of Master has a view of its own, and only one is open at a time.
     virtual void open(int place) = 0;
@@ -37,9 +39,7 @@ public:
     virtual void moveWithSound() = 0;     // Called for each picture while it is open.
 
     std::function<bool(std::string_view)> isInNote; // Whether that note changes what has this EffectSetting::id.
-
-    std::function<void(const EffectButton&)> onPress;
-    std::function<void()> beforePress; // For a last call of show().
+    std::function<void()> beforeMove;               // For a last call of show().
 
     // For a point in the picture, which has no slider of its own and sets several things at once. They are called as in
     // EffectSetting::id. Automation leaves them alone while a hand holds the point.

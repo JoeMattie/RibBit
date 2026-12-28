@@ -16,7 +16,7 @@ FilterView::FilterView(AppContext& context) : tones(context)
     curve.onTakeBack = [this] { onTakeBack(); };
     curve.onLetGo = [this] { onLetGo(); };
     curve.onRightClick = [this] { onTakeOutOfNote(settingsOfPoint()); };
-    curve.beforeMove = [this] { beforePress(); };
+    curve.beforeMove = [this] { beforeMove(); };
     curve.setSampleRate(tones.sampleRate());
     tones.onNewDevice = [this] {
         curve.setSampleRate(tones.sampleRate());
