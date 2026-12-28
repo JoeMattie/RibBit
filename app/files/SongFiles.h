@@ -23,6 +23,8 @@ struct SongFiles {
     // files can be saved.
     Disk& disk = realDisk();
     std::unique_ptr<SongKeeper> keeper;
+    // For song B, with threads and a recovery folder of its own. Nobody needs those before it is opened.
+    std::function<std::unique_ptr<SongKeeper>()> makeKeeperForB;
     std::unique_ptr<SoundExport> sound;
     std::unique_ptr<FileWindows> windows;
     std::function<void(const juce::File&)> showInFolder;

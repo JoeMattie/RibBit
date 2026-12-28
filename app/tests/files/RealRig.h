@@ -31,12 +31,16 @@ struct RealRig {
             prepareKeeper(keeperDisk);
         auto fakeWindows = std::make_unique<FakeWindows>();
         windows = fakeWindows.get();
+        const auto makeKeeper = [this](WhichSong openAs) {
+            return makeSongKeeper(
+                pathTo(folders.recovery), soundRulesOf(controlTable()),
+                [](auto work) { juce::MessageManager::callAsync(std::move(work)); }, pathTo(folders.home),
+                userFolders(folders), keeperDisk, openAs);
+        };
         return {.folders = folders,
                 .disk = spareDisk,
-                .keeper = makeSongKeeper(
-                    pathTo(folders.recovery), soundRulesOf(controlTable()),
-                    [](auto work) { juce::MessageManager::callAsync(std::move(work)); }, pathTo(folders.home),
-                    userFolders(folders), keeperDisk),
+                .keeper = makeKeeper(WhichSong::a),
+                .makeKeeperForB = [makeKeeper] { return makeKeeper(WhichSong::b); },
                 .sound = std::make_unique<SoundExport>(folders.saves, exportDisk),
                 .windows = std::move(fakeWindows),
                 .showInFolder = [](const juce::File&) {},
