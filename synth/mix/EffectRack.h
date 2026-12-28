@@ -11,6 +11,7 @@
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/mix/WatchedPlaces.h"
+#include "synth/mix/WatchedSends.h"
 #include "synth/voices/Leftovers.h"
 
 #include <array>
@@ -41,12 +42,13 @@ public:
         WatchedCompressor* watchedCompressor = nullptr);
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
-    /// the length of a step now, also while the song is stopped. The last one is for the screen, if there is one.
+    /// the length of a step now, also while the song is stopped. The last two are for the screen, if there is one.
     void addTo(StereoBlock out,
         const TrackBlocks& heard,
         const HeardRack& wanted,
         double stepFrames,
-        WatchedPlaces* watchedReverbs = nullptr);
+        WatchedPlaces* watchedReverbs = nullptr,
+        WatchedSends* watchedSends = nullptr);
 
     /// Ends what still sounds in here with a short fade. This end keeps the master volume that it had, and comes from
     /// addEndsTo(). What begins now sounds the same each time, also in an export.

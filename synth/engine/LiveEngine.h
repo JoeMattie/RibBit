@@ -248,6 +248,10 @@ public:
     void watchReverbs(bool areOnScreen) { inView->reverbsOnScreen.watch(areOnScreen); }
     LoudnessOfPlaces takeReverbLoudness() { return inView->reverbsOnScreen.take(); }
 
+    /// What the tracks send to one delay or reverb of the song in view, for a picture of it, with the length of a step.
+    /// The same as with watchedCompressor(), but after Stop it goes on until nothing comes back any more.
+    WatchedSends& watchedSends() { return inView->sendsOnScreen; }
+
     /// How many samples late everything comes out, because the limiter looks ahead. Add it to the delay
     /// that the sound card reports. It is 0 before prepare() and changes with the sample rate.
     int delayFrames() const { return framesOfDelay.load(std::memory_order_relaxed); }
@@ -310,6 +314,7 @@ private:
         WatchedPlaces compressorsOnScreen; ///< The same.
         WatchedCompressor compressorOnScreen; ///< The same.
         WatchedPlaces reverbsOnScreen; ///< The same.
+        WatchedSends sendsOnScreen; ///< The same.
 
     private:
         void take(const PlayFromStep& play, OpenSong* other) noexcept;

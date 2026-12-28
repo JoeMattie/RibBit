@@ -69,6 +69,7 @@ struct MixSettings {
     WatchedPlaces* watchedCompressors = nullptr;
     WatchedCompressor* watchedCompressor = nullptr;
     WatchedPlaces* watchedReverbs = nullptr;
+    WatchedSends* watchedSends = nullptr;
 };
 
 /// Who keeps the result at or below -1 dBFS. When several mixes are added together, only the sum can be limited.

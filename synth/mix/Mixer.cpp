@@ -123,7 +123,7 @@ Levels Mixer::mix(const MixSettings& settings,
                 std::abs(right + earlier[track].right[frame])});
         }
     }
-    effects.addTo(out, tracks, settings.rack, settings.stepFrames, settings.watchedReverbs);
+    effects.addTo(out, tracks, settings.rack, settings.stepFrames, settings.watchedReverbs, settings.watchedSends);
     follow(masterGain, faders.master, isFirstMix && masterJumps);
     for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
         const float now = masterGain.next();

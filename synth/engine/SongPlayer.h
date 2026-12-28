@@ -163,6 +163,8 @@ public:
     void showCompressorTo(WatchedCompressor& watched) { watchedCompressor = &watched; }
     /// And for how loud each reverb is.
     void showReverbsTo(WatchedPlaces& watched) { watchedReverbs = &watched; }
+    /// And for what the tracks send to the delay or the reverb that is on screen.
+    void showSendsTo(WatchedSends& watched) { watchedSends = &watched; }
 
     /// Replaces what is in `out`, which may be of any length.
     /// `times` learns when each step plays. `lastCommand` is the number of the last command from add().
@@ -249,6 +251,7 @@ private:
     WatchedPlaces* watchedCompressors = nullptr;
     WatchedCompressor* watchedCompressor = nullptr;
     WatchedPlaces* watchedReverbs = nullptr;
+    WatchedSends* watchedSends = nullptr;
     HeardSettings heard; ///< Only for a song with automation.
     std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.
     int framesSinceSlide = 0; ///< Since what slides was moved last, or could have been. It begins anew with each step.

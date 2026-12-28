@@ -17,8 +17,8 @@ set(sources
     ReverbEffect.cpp
     TubeDriveEffect.cpp
     Tubes.cpp
-    WatchedCompressor.cpp
     WatchedEq.cpp
+    WatchedPieces.cpp
     WatchedPlaces.cpp)
 
 set(tests

@@ -38,6 +38,14 @@ bool squashes(const HeardEffect& effect)
     return std::holds_alternative<HeardCompressor>(effect) || std::holds_alternative<HeardPumper>(effect);
 }
 
+void showWhatGoesIn(WatchedSends& watched, StereoBlock in, double stepSeconds)
+{
+    for (std::size_t frame = 0; frame < in.left.size(); ++frame)
+        watched.add({.left = std::abs(in.left[frame]) / fullLevel,
+            .right = std::abs(in.right[frame]) / fullLevel,
+            .stepSeconds = static_cast<float>(stepSeconds)});
+}
+
 template <typename Settings, typename Sound>
 void followIfWanted(Sound& sound, const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts)
 {
@@ -147,7 +155,8 @@ void EffectRack::addTo(StereoBlock out,
     const TrackBlocks& heard,
     const HeardRack& wanted,
     double stepFrames,
-    WatchedPlaces* watchedReverbs)
+    WatchedPlaces* watchedReverbs,
+    WatchedSends* watchedSends)
 {
     for (std::size_t number = 0; number < places.size(); ++number) {
         Place& place = places[number];
@@ -157,9 +166,15 @@ void EffectRack::addTo(StereoBlock out,
         const bool showsLoudness = watchedReverbs != nullptr && std::holds_alternative<HeardReverb>(place.effect)
             && isSwitchedOn(place.effect);
         float loudest = 0;
-        const StereoBlock in = twoSides(incoming, out.frames());
-        if (takesSends(place.effect) && (collect(place, heard, in) || !place.isSilent()))
-            place.addTo(out, in, stepFrames, showsLoudness ? &loudest : nullptr);
+        const bool isOnScreen = watchedSends != nullptr && watchedSends->isWatched(number);
+        if (takesSends(place.effect)) {
+            const StereoBlock in = twoSides(incoming, out.frames());
+            const bool isUsed = collect(place, heard, in);
+            if (isOnScreen)
+                showWhatGoesIn(*watchedSends, in, stepFrames / sampleRate);
+            if (isUsed || !place.isSilent())
+                place.addTo(out, in, stepFrames, showsLoudness ? &loudest : nullptr);
+        }
         if (watchedReverbs != nullptr)
             watchedReverbs->show(number, loudest / fullLevel, loudest / fullLevel);
     }

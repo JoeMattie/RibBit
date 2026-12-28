@@ -347,6 +347,73 @@ TEST_CASE("how loud a reverb is goes to the screen only while it is watched, and
     CHECK(rig.engine.takeReverbLoudness() == LoudnessOfPlaces{});
 }
 
+TEST_CASE("what goes into a delay goes to the screen while that one is watched, until its last echo is over")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Delay{.left = EchoSteps{8}, .right = EchoSteps{8}, .repeats = Repeats{0}})).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    Rig rig(editor);
+    WatchedSends& watched = rig.engine.watchedSends();
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(watched.takeNew().empty());
+
+    watched.watch(3);
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    CHECK(allocationsOnThisThread() == before);
+    const auto pieces = watched.takeNew();
+    REQUIRE(pieces.size() == 2);
+    CHECK(pieces[1].left > 0.1f);
+    CHECK(pieces[1].right > 0.1f);
+
+    rig.engine.stop();
+    rig.loudestOf(24000);
+    watched.takeNew();
+    CHECK(rig.loudestOf(12000) == 0); // The note is over, and its echo comes a second after it.
+    CHECK(watched.takeNew() == std::vector<SentPiece>(50, SentPiece{.stepSeconds = 0.125f}));
+    CHECK(rig.loudestOf(24000) > 0);
+    for (int second = 0; second < 3; ++second)
+        rig.loudestOf(48000);
+    watched.takeNew();
+    CHECK(rig.loudestOf(4800) == 0);
+    CHECK(watched.takeNew().empty());
+
+    rig.engine.keyDown(2, Note{});
+    rig.loudestOf(4800);
+    CHECK(watched.takeNew().size() == 20);
+    watched.watch(std::nullopt);
+    rig.loudestOf(4800);
+    CHECK(watched.takeNew().empty());
+}
+
+TEST_CASE("with what goes into a delay, the screen gets how long a step is at every speed and sample rate")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setEffect(3, Delay{})).ok());
+    Rig rig(editor);
+    WatchedSends& watched = rig.engine.watchedSends();
+    watched.watch(3);
+    const auto stepNow = [&] {
+        rig.engine.keyDown(2, Note{}); // Or the song, which stands still, would soon rest.
+        rig.loudestOf(4800);
+        const auto pieces = watched.takeNew();
+        REQUIRE_FALSE(pieces.empty());
+        return pieces.back().stepSeconds;
+    };
+    CHECK(stepNow() == doctest::Approx(0.125));
+    rig.engine.setHalfSpeed(true);
+    CHECK(stepNow() == doctest::Approx(0.25));
+    REQUIRE(editor.apply(setTempo(Tempo{60})).ok());
+    rig.engine.setSong(editor.snapshot());
+    CHECK(stepNow() == doctest::Approx(0.5));
+    rig.engine.prepare(96000.0, 480);
+    CHECK(stepNow() == doctest::Approx(0.5));
+    rig.engine.setHalfSpeed(false);
+    CHECK(stepNow() == doctest::Approx(0.25));
+}
+
 TEST_CASE("the first picture after another song has opened shows nothing of the one before")
 {
     Editor editor;

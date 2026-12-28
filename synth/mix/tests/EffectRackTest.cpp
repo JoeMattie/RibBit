@@ -40,12 +40,14 @@ struct Rack {
     void playBlock(std::vector<float>& left, const HeardRack& wanted, int frames, bool isSounding = true)
     {
         const TrackBlocks tracks = buffers.blocks(frames);
-        for (std::size_t track = 0; track < tracks.size(); ++track)
-            for (const auto side : {tracks[track].left, tracks[track].right})
-                std::ranges::fill(side, isSounding ? static_cast<float>(track + 1) : 0.0f);
+        for (std::size_t track = 0; track < tracks.size(); ++track) {
+            const float level = isSounding ? static_cast<float>(track + 1) : 0.0f;
+            std::ranges::fill(tracks[track].left, level);
+            std::ranges::fill(tracks[track].right, shareOfRight * level);
+        }
         std::vector<float> outLeft(tracks[0].left.size());
         std::vector<float> outRight(outLeft.size());
-        rack.addTo({outLeft, outRight}, tracks, wanted, step, screen);
+        rack.addTo({outLeft, outRight}, tracks, wanted, step, screen, sends);
         rack.addEndsTo({outLeft, outRight});
         for (const auto& side : {outLeft, outRight})
             for (const float sample : side)
@@ -63,6 +65,8 @@ struct Rack {
     EffectRack rack{sampleRate, blockFrames};
     TrackBuffers buffers{blockFrames};
     WatchedPlaces* screen = nullptr;
+    WatchedSends* sends = nullptr;
+    float shareOfRight = 1; ///< Of how loud each track is on the left side.
     float loudest = 0; ///< On both sides, of all that came back.
 };
 
@@ -611,6 +615,74 @@ TEST_CASE("the screen gets how loud each of two reverbs is by itself, until its 
         return;
     }
     CHECK(screen.take()[3] > 0); // The other one goes on.
+}
+
+TEST_CASE("the screen gets how loud it is what goes into one delay or reverb, and how long a step is")
+{
+    for (const Effect& effect : {Effect{oneStep}, Effect{Reverb{}}}) {
+        CAPTURE(effect.index());
+        Rack rack;
+        Rack alone;
+        WatchedSends watched;
+        watched.prepare(sampleRate);
+        watched.watch(3);
+        rack.sends = &watched;
+        for (Rack* each : {&rack, &alone}) {
+            each->song.effects[3] = effect;
+            each->song.tracks[0].sends[3] = Volume{100};
+            each->song.tracks[2].sends[3] = Volume{50};
+            each->song.tracks[4].sends[0] = Volume{100}; // To another place.
+            each->shareOfRight = -0.5f;
+        }
+        CHECK(rack.play(step) == alone.play(step)); // The sound is the same as when nobody looks.
+        const auto pieces = watched.takeNew();
+        REQUIRE(pieces.size() == 25);
+        for (const SentPiece& piece : pieces) {
+            CHECK(piece.left * fullLevel == doctest::Approx(1 + 3 * 0.5));
+            CHECK(piece.right * fullLevel == doctest::Approx(0.5 * (1 + 3 * 0.5)));
+            CHECK(piece.stepSeconds == doctest::Approx(step / sampleRate));
+        }
+        CHECK(watched.takeNew().empty());
+    }
+}
+
+TEST_CASE("while nothing goes into the delay on screen, silence goes there, also as long as echoes still come")
+{
+    Rack rack;
+    WatchedSends watched;
+    watched.prepare(sampleRate);
+    watched.watch(0);
+    rack.sends = &watched;
+    rack.song.tracks[0].sends[0] = Volume{100};
+    rack.play(step);
+    REQUIRE(watched.takeNew().back().left > 0);
+
+    bool isSounding = true;
+    SUBCASE("it is switched off") { rack.delay().isOn = false; }
+    SUBCASE("no track sends anything") { rack.song.tracks[0].sends[0] = Volume{0}; }
+    SUBCASE("the tracks are silent") { isSounding = false; }
+    rack.play(step / 2, isSounding); // Longer than any fade.
+    REQUIRE(rack.rack.isRinging());
+    watched.takeNew();
+    rack.play(step / 5, isSounding);
+    constexpr SentPiece silence{.stepSeconds = static_cast<float>(step / sampleRate)};
+    CHECK(watched.takeNew() == std::vector<SentPiece>(5, silence));
+}
+
+TEST_CASE("nothing goes to the screen from a place that no delay and no reverb is in")
+{
+    Rack rack;
+    WatchedSends watched;
+    watched.prepare(sampleRate);
+    rack.sends = &watched;
+    rack.song.effects = {oneStep, NoEffect{}, TrackFilter{}, Eq{}, Compressor{}, Pumper{}, NoEffect{}, Reverb{}};
+    rack.song.tracks[0].sends.fill(Volume{100});
+    for (const int place : {1, 2, 3, 4, 5, 6}) {
+        CAPTURE(place);
+        watched.watch(place);
+        rack.play(step);
+        CHECK(watched.takeNew().empty());
+    }
 }
 
 TEST_CASE("another song has new compressors")
