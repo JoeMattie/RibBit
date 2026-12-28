@@ -1,21 +1,27 @@
 #pragma once
 
+#include "../../controls/RightClick.h"
 #include "PedalDesign.h"
 
 namespace iconsequence::mixer {
 
 // Edit, for an effect with a large view. On a pedal it is a hatch, which stays pressed in while the view is open, and
 // elsewhere a button.
-class EditButton final : public juce::TextButton {
+class EditButton final : public WithRightClick<juce::TextButton> {
 public:
-    EditButton() : TextButton("Edit") {}
+    EditButton() : WithRightClick("Edit") {}
 
     void standOn(std::shared_ptr<const PedalDesign>); // Null for what has no hatch.
+
+    // Gives it the edge of what an automation note changes.
+    void showInNote(bool);
+    bool isInNote() const { return isChangedByNote; }
 
     void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
 
 private:
     std::shared_ptr<const PedalDesign> design;
+    bool isChangedByNote = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EditButton)
 };

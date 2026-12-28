@@ -66,12 +66,6 @@ std::vector<BoxOfSetting> EffectControls::boxes() const
     return all;
 }
 
-void EffectControls::changeEffectAsWhole()
-{
-    for (const auto& each : boxes())
-        connect(each.setting, each.box);
-}
-
 std::vector<ButtonOfSetting> EffectControls::rackButtons() const
 {
     std::vector<ButtonOfSetting> all;
@@ -79,41 +73,6 @@ std::vector<ButtonOfSetting> EffectControls::rackButtons() const
         for (const auto& button : row.buttons)
             all.push_back({*buttons[static_cast<int>(all.size())], button});
     return all;
-}
-
-// Automation notes cannot change this setting, so the box changes the effect as a whole.
-void EffectControls::connect(const EffectSetting& setting, SliderBox& box)
-{
-    box.onValueChange = box.onSetAgain = [this, &setting, &box] { changeWith(setting, box); };
-    box.onPress = [this, &box] { beforeDrag[&box] = shown; };
-    if (setting.copy != nullptr)
-        box.onTakeBack = [this, &setting, &box](double) { takeBack(setting, box); };
-}
-
-void EffectControls::changeWith(const EffectSetting& setting, SliderBox& box)
-{
-    if (!isHere())
-        return; // The effect was taken out while a hand held the box.
-    Effect changed = shown;
-    setting.write(changed, box.amount());
-    if (changed == shown)
-        return;
-    shown = changed; // Another setting can change before the next show(), and must not bring back this one.
-    onChange(box, changed);
-}
-
-// Exactly, where the box itself can only go to the nearest of its amounts.
-void EffectControls::takeBack(const EffectSetting& setting, SliderBox& box)
-{
-    const Effect& before = beforeDrag[&box];
-    if (!isHere() || before.index() != shown.index())
-        return;
-    Effect changed = shown;
-    setting.copy(changed, before);
-    if (changed == shown)
-        return;
-    show(changed);
-    onChange(box, changed);
 }
 
 void EffectControls::press(const EffectButton& button)

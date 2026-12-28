@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../controls/EscapeWhileHeld.h"
+#include "../controls/RightClick.h"
 #include "../controls/WheelNotches.h"
 #include "EqSpectrum.h"
 #include "core/model/Eq.h"
@@ -11,20 +12,27 @@ namespace iconsequence::mixer {
 // number, and the chosen one shows what it does alone. Behind them stands how loud each tone is at the moment.
 //
 // A point can be dragged for Frequency and Gain. A pass has no gain, so its Q changes instead. The right button and the
-// wheel change the Q of every band. A point moves by as much as the hand does, and a tap alone moves nothing.
-class EqCurve final : public juce::Component {
+// wheel change the Q of every band. A point moves by as much as the hand does, and a tap alone moves nothing. A click
+// with the right button is for a point whose band an automation note changes.
+class EqCurve final : public juce::Component, public juce::SettableTooltipClient {
 public:
+    using Bands = std::array<bool, Eq::bandCount>;
+
     EqCurve();
 
-    void show(const Eq&); // Another EQ than before ends a drag.
+    void show(const Eq&); // When the band of the point that a hand holds has become another one, this ends the drag.
+    void showInNote(const Bands&); // These points get the edge of what an automation note changes.
     void showSpectrum(const EqSpectrum::Levels&);
     void choose(int band);
     void forgetInput();
 
-    std::function<void(int band)> onTouch;   // A hand took hold of the point of this band, or turned the wheel over it.
-    std::function<void(const Eq&)> onChange; // A point was moved, and this is the EQ with it.
-    std::function<void()> onGrab, onLetGo;   // All between them is one step to undo.
-    std::function<void()> beforeMove;        // For a last call of show().
+    std::function<void(int band)> onTouch; // A hand took hold of the point of this band, or turned the wheel over it.
+    std::function<void(int band)> onGrab;
+    std::function<void(int band, const Eq&)> onMove; // This is the EQ with it.
+    std::function<void()> onTakeBack;                // Escape. The band should be as it was at onGrab.
+    std::function<void()> onLetGo;                   // All since onGrab is one step to undo.
+    std::function<void(int band)> onRightClick;
+    std::function<void()> beforeMove; // For a last call of show().
 
     // Where a tone that gets louder by so much lies in the picture.
     juce::Point<float> placeOf(double hertz, double decibels) const { return {xOf(hertz), yOf(decibels)}; }
@@ -73,6 +81,7 @@ private:
     void paintPoint(juce::Graphics&, int band) const;
 
     Eq shown;
+    Bands inNote{};
     int chosen = 0;
     double sampleRate = 48000;
     std::vector<Gains> columns; // From the left to the right end of the plot.

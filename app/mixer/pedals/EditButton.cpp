@@ -8,10 +8,20 @@ void EditButton::standOn(std::shared_ptr<const PedalDesign> pedal)
     repaint();
 }
 
+void EditButton::showInNote(bool isInNoteNow)
+{
+    if (std::exchange(isChangedByNote, isInNoteNow) != isInNoteNow)
+        repaint();
+}
+
 void EditButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
 {
-    if (design == nullptr)
-        return TextButton::paintButton(g, isHovered, isPressed);
+    if (design == nullptr) {
+        TextButton::paintButton(g, isHovered, isPressed);
+        if (isInNote())
+            look::drawInNote(g, getLocalBounds());
+        return;
+    }
     const auto& hatch = design->hatch.value();
     {
         const juce::Graphics::ScopedSaveState inField{g};
