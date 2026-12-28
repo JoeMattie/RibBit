@@ -51,7 +51,7 @@ double longestOf(const std::array<double, 16>& pattern)
 }
 
 /// The share of the way to each new sample that a filter goes which turns down what is above this.
-float shareFor(int hertz, double sampleRate)
+float shareFor(double hertz, double sampleRate)
 {
     return static_cast<float>(1 - std::exp(-2 * std::numbers::pi * hertz / sampleRate));
 }
@@ -64,7 +64,7 @@ struct Damping {
 
 /// Each round takes away as much as belongs to its time. At `highCut` it takes twice as much, so that high tones end
 /// sooner, as in a real room.
-Damping dampingFor(const Times& times, int highCut, double framesOfLength, double sampleRate)
+Damping dampingFor(const Times& times, double highCut, double framesOfLength, double sampleRate)
 {
     const double turn = std::cos(2 * std::numbers::pi * std::min(0.5, highCut / sampleRate));
     Damping damping;
@@ -97,12 +97,14 @@ void mix(Sixteen& values)
 
 } // namespace
 
-void SmoothSixteen::moveTo(const Sixteen& target, int frames)
+void SmoothSixteen::follow(const Sixteen& target, bool slides, int frames)
 {
+    if (target == aim)
+        return;
     aim = target;
-    framesLeft = frames;
+    framesLeft = slides ? std::max(framesLeft, framesPerSlide) : frames;
     for (std::size_t n = 0; n < aim.size(); ++n)
-        step[n] = (aim[n] - current[n]) / static_cast<float>(frames);
+        step[n] = (aim[n] - current[n]) / static_cast<float>(framesLeft);
 }
 
 void SmoothSixteen::arrive()
@@ -263,7 +265,7 @@ ReverbEffect::ReverbEffect(double sampleRateToUse)
     arrive();
 }
 
-void ReverbEffect::follow(const Reverb& reverb, double stepFrames)
+void ReverbEffect::follow(const HeardReverb& reverb, double stepFrames)
 {
     const double newGap = gapOf(reverb, stepFrames);
     if (reverb != settings || newGap != gap)
@@ -272,19 +274,19 @@ void ReverbEffect::follow(const Reverb& reverb, double stepFrames)
         arrive();
 }
 
-double ReverbEffect::gapOf(const Reverb& reverb, double stepFrames) const
+double ReverbEffect::gapOf(const HeardReverb& reverb, double stepFrames) const
 {
     if (!reverb.gapSync)
-        return reverb.gap.value() / 1000.0;
-    return std::min(reverb.gapSteps.value() / 10.0 * stepFrames / sampleRate, longestGap);
+        return reverb.gap.now / 1000.0;
+    return std::min(reverb.gapSteps.now / 10.0 * stepFrames / sampleRate, longestGap);
 }
 
-void ReverbEffect::set(const Reverb& reverb, double newGap)
+void ReverbEffect::set(const HeardReverb& reverb, double newGap)
 {
     settings = reverb;
     gap = newGap;
-    const double seconds = reverb.length.value() / 1000.0;
-    const double scale = std::sqrt(static_cast<double>(reverb.length.value()) / ReverbLength::highest);
+    const double seconds = reverb.length.now / 1000.0;
+    const double scale = std::sqrt(static_cast<double>(reverb.length.now) / ReverbLength::highest);
     const Times times = timesFor(roundTimes, scale, 0, sampleRate);
     rounds.moveTo(times);
     // The first sound takes the shortest way in and the shortest round. Both are part of the gap, and with a shorter
@@ -292,13 +294,14 @@ void ReverbEffect::set(const Reverb& reverb, double newGap)
     const double firstWay = scale * std::ranges::min(entranceTimes) / 1000 + std::ranges::min(times) / sampleRate;
     entrance.moveTo(timesFor(entranceTimes, scale, std::max(shortestGap, gap - firstWay), sampleRate));
 
-    const Damping damping = dampingFor(times, reverb.highCut.value(), sampleRate * seconds, sampleRate);
-    fresh.moveTo(damping.shareOfNew, fadeFrames);
-    held.moveTo(damping.shareOfOld, fadeFrames);
-    loudness.moveTo(static_cast<float>(std::sqrt(1 - damping.energyKept)), fadeFrames);
-    lowShare.moveTo(shareFor(reverb.lowCut.value(), sampleRate), fadeFrames);
-    highShare.moveTo(shareFor(reverb.highCut.value(), sampleRate), fadeFrames);
-    volume.moveTo(static_cast<float>(reverb.volume.value()) / 100, fadeFrames);
+    const Damping damping = dampingFor(times, reverb.highCut.now, sampleRate * seconds, sampleRate);
+    const bool dampingSlides = reverb.length.slides || reverb.highCut.slides;
+    fresh.follow(damping.shareOfNew, dampingSlides, fadeFrames);
+    held.follow(damping.shareOfOld, dampingSlides, fadeFrames);
+    loudness.follow({static_cast<float>(std::sqrt(1 - damping.energyKept)), dampingSlides}, fadeFrames);
+    lowShare.follow({shareFor(reverb.lowCut.now, sampleRate), reverb.lowCut.slides}, fadeFrames);
+    highShare.follow({shareFor(reverb.highCut.now, sampleRate), reverb.highCut.slides}, fadeFrames);
+    volume.follow(shareOf(reverb.volume), fadeFrames);
 }
 
 void ReverbEffect::addTo(StereoBlock out, StereoBlock in)

@@ -1,0 +1,62 @@
+#pragma once
+
+#include "core/model/Song.h"
+#include "synth/mix/HeardValue.h"
+
+#include <array>
+#include <variant>
+
+namespace iconsequence {
+
+// The effects as they are heard now. That is how the song has them, or how automation has changed them. What each
+// setting means stands with the effect of the song.
+
+struct HeardDelay {
+    HeardValue left;
+    HeardValue right;
+    HeardValue repeats;
+    HeardValue highCut;
+    HeardValue volume;
+    bool isOn = true;
+
+    friend bool operator==(const HeardDelay&, const HeardDelay&) = default;
+};
+
+struct HeardReverb {
+    HeardValue length;
+    bool gapSync = false;
+    HeardValue gap;
+    HeardValue gapSteps;
+    HeardValue lowCut;
+    HeardValue highCut;
+    HeardValue volume;
+    bool isOn = true;
+
+    friend bool operator==(const HeardReverb&, const HeardReverb&) = default;
+};
+
+struct HeardFilter {
+    TrackFilter::Type type = TrackFilter::Type::low;
+    HeardValue cutoff;
+    HeardValue resonance;
+    bool isOn = true;
+
+    friend bool operator==(const HeardFilter&, const HeardFilter&) = default;
+};
+
+using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter>;
+
+/// Everything that the rack goes by.
+struct HeardRack {
+    std::array<HeardEffect, effectPlaceCount> effects;
+    std::array<std::array<HeardValue, effectPlaceCount>, trackCount> sends; ///< What each track sends to each place.
+};
+
+HeardDelay asHeard(const Delay& delay);
+HeardReverb asHeard(const Reverb& reverb);
+HeardFilter asHeard(const TrackFilter& filter);
+
+/// As the song has it, without any automation. Safe on the sound thread.
+HeardRack rackOf(const Song& song);
+
+} // namespace iconsequence
