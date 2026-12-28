@@ -73,19 +73,22 @@ SongDrag::~SongDrag()
 
 void SongDrag::mouseDown(const juce::MouseEvent& event)
 {
-    song.reset();
-    hasCarried = false;
+    const bool isOtherPointerDown = holder && *holder != event.source && holder->isDragging();
+    if (isOtherPointerDown)
+        return;
+    endPress(); // In case the last release never arrived.
     const auto* all = view.getViewedComponent();
     const auto isOnBar = all != event.eventComponent && !all->isParentOf(event.eventComponent);
     if (isOnBar || !event.source.canHover() || !event.mods.isLeftButtonDown() || event.mods.isPopupMenu())
         return;
     pressed = event.eventComponent;
+    holder = event.source;
     song = entries.songOn(event);
 }
 
 void SongDrag::mouseDrag(const juce::MouseEvent& event)
 {
-    if (!song)
+    if (!song || holder != event.source)
         return;
     pointer = event.getEventRelativeTo(&view).getPosition();
     // The press can have scrolled the view, so its place there says nothing.
@@ -134,8 +137,10 @@ void SongDrag::timerCallback()
 
 void SongDrag::mouseUp(const juce::MouseEvent& event)
 {
+    if (holder != event.source)
+        return;
     if (!hasCarried)
-        return song.reset();
+        return endPress();
     if (title != nullptr && isMouseLost())
         stop();
     if (title != nullptr) {
@@ -146,12 +151,18 @@ void SongDrag::mouseUp(const juce::MouseEvent& event)
     }
     const auto what = std::exchange(song, std::nullopt);
     const auto folder = under;
-    stop();
-    hasCarried = false;
-    escape.released();
+    endPress();
     changed();
     if (what && !folder.empty())
         dropped(what->path, folder);
+}
+
+void SongDrag::endPress()
+{
+    stop();
+    holder.reset();
+    if (std::exchange(hasCarried, false))
+        escape.released();
 }
 
 void SongDrag::stop()

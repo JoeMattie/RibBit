@@ -9,7 +9,7 @@ namespace iconsequence {
 // Carries a song onto a folder with the mouse. Its title hangs on the pointer, and near the upper or lower edge the
 // view scrolls. Escape ends it. How the songs are drawn is not known here, so a list and icons can both use it.
 //
-// A finger scrolls the view, so it never carries a song.
+// A finger scrolls the view, so it never carries a song. While one pointer holds a song, no other one changes that.
 class SongDrag final : private juce::MouseListener, private juce::Timer {
 public:
     struct Song {
@@ -47,11 +47,13 @@ private:
 
     void begin();
     void follow();
+    void endPress();
 
     juce::Viewport& view;
     const Entries entries;
     EscapeWhileHeld escape;
-    std::optional<Song> song; // Pressed, and carried as soon as there is a title.
+    std::optional<Song> song;                     // Pressed, and carried as soon as there is a title.
+    std::optional<juce::MouseInputSource> holder; // The mouse or the pen that is down on the view.
     juce::Component::SafePointer<juce::Component> pressed;
     juce::Point<int> pointer; // In the view.
     juce::Point<int> scrolledTo;
