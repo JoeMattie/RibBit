@@ -10,6 +10,10 @@ namespace iconsequence {
 // Every sound to choose from: a list of folders, beside it the sounds in the chosen one, and on the right the buttons.
 // It opens the folder of the sound that is in use, and again whenever that is another one.
 //
+// The folder of the song has two lists. In use has one line for each instrument, and nobody can change what is in
+// there. Saved has what somebody has saved in the song. Every sound in use is in this folder, so it stays open whatever
+// sound comes, and it is the one that opens for a sound that is in no other.
+//
 // A tap puts the sound into the open instrument, and plays it for a moment. While the song plays notes of that
 // instrument, those let the new sound be heard, and only another tap plays it. The list stays open to try another.
 //
@@ -26,11 +30,11 @@ public:
     std::function<void(OwnPresetNumber, const std::string& folder)> onMove;
 
     // For a sound that is being saved: somebody wants it in this folder.
-    std::function<void(const std::string& folder)> onSaveInto;
+    std::function<void(const SoundFolder&)> onSaveInto;
 
     // Call when the song or the presets changed. While a sound is being saved, the list marks the folder that it goes
-    // into, and only takes clicks on the person's folders.
-    void refresh(const std::optional<std::string>& folderToSaveIn = {});
+    // into, and only takes clicks on the folders that can have it.
+    void refresh(const std::optional<SoundFolder>& folderToSaveIn = {});
     // As a press on this folder does.
     void choose(SoundFolder);
     // In place of the heading, for a few seconds. Many words take the place of New folder too.
@@ -44,26 +48,29 @@ private:
     class Shelf;
     class FolderButton;
     class SoundButton;
+    class InstrumentButton;
 
-    // One of the person's own sounds by its number, and a built-in one by its name.
-    using WhichSound = std::pair<OwnPresetNumber, std::string>;
+    // A built-in one by its name too.
+    using WhichSound = std::pair<SoundId, std::string>;
+    static WhichSound whichIs(const PresetList::Entry&);
+
     using SoundDrag = DragOnto<OwnPresetNumber, std::string>; // The folder is an own one.
 
-    // What Rename and Delete are for.
+    // What Rename and Delete are for: a sound of the person's own or of the song, or an own folder.
     struct Owned {
-        bool isFolder;
-        OwnPresetId id;      // For a folder it has no name.
-        size_t soundsInside; // For a sound it is 0.
+        std::optional<SoundId> sound; // Nothing for a folder.
+        std::string folder = {};      // Nothing for a sound.
+        juce::String shownName;       // That of a sound says its folder too.
+        size_t soundsInside = 0;
 
-        bool isSameAs(const Owned& other) const
-        {
-            return isFolder == other.isFolder && isSamePreset(id, other.id) && soundsInside == other.soundsInside;
-        }
+        bool isFolder() const { return !sound; }
+        bool operator==(const Owned&) const = default;
         juce::String words() const;
         juce::String question() const { return "Really delete " + words() + "?"; }
     };
 
     void showFolders();
+    void showInstruments();
     void showSounds(const std::optional<WhichSound>& inUse);
     juce::String longWords() const;
     void showHeading();
@@ -91,7 +98,7 @@ private:
     bool isSaving = false;
     std::optional<SoundFolder> shown; // The one whose sounds are on the buttons.
     std::optional<WhichSound> lastInUse;
-    std::unique_ptr<Shelf> folders, sounds;
+    std::unique_ptr<Shelf> folders, sounds, instruments;
     SoundDrag drag;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SoundList)

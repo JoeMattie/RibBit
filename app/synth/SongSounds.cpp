@@ -34,22 +34,24 @@ juce::String SongSounds::suggestName(const std::string& sound, bool isFromDefaul
     return isTaken(first) ? nextFreeName(first, isTaken) : first;
 }
 
-Status SongSounds::save(InstrumentNumber number, const juce::String& name, const std::optional<std::string>& toReplace)
+Status SongSounds::save(InstrumentNumber number, const juce::String& name, const std::optional<std::string>& toReplace,
+                        const Also& also)
 {
     const auto newName = name.trim().toStdString();
     const auto* old = find(name);
     if ((old != nullptr ? std::optional{old->name} : std::nullopt) != toReplace)
         return Error{ErrorKind::refused, "The sounds of this song have changed just now. Look at the name again."};
-    return change(toReplace ? saveSoundOver(*toReplace, number, newName) : saveSound(number, newName));
+    return change(toReplace ? saveSoundOver(*toReplace, number, newName) : saveSound(number, newName), also);
 }
 
-Status SongSounds::rename(const std::string& oldName, const juce::String& name)
+Status SongSounds::rename(const std::string& oldName, const juce::String& name, const Also& also)
 {
     const auto newName = name.trim().toStdString();
-    if (std::ranges::any_of(
-            all(), [&](const Instrument& sound) { return sound.name != oldName && haveSameName(sound, newName); }))
+    const auto isTaken = std::ranges::any_of(
+        all(), [&](const Instrument& sound) { return sound.name != oldName && haveSameName(sound, newName); });
+    if (isTaken && newName != oldName) // A song from elsewhere can have both already.
         return Error{ErrorKind::refused, "This song already has a saved sound with this name."};
-    return change(renameSavedSound(oldName, newName));
+    return change(renameSavedSound(oldName, newName), also);
 }
 
 Status SongSounds::remove(const std::string& name)
@@ -58,8 +60,13 @@ Status SongSounds::remove(const std::string& name)
 }
 
 // Asks first, because the workspace would tell the person in the status line, and whoever calls shows it elsewhere.
-Status SongSounds::change(const Command& command)
+Status SongSounds::change(Command command, const Also& also)
 {
+    if (also)
+        command.change = [first = std::move(command.change), also](Song& song) -> Status {
+            const auto changed = first(song);
+            return changed ? also(song) : changed;
+        };
     if (auto allowed = editor.check(command); !allowed)
         return allowed;
     workspace.change(command);

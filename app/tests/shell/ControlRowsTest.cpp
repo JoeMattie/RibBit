@@ -138,6 +138,33 @@ TEST_CASE("Arm stands exactly where the velocity is on the front")
     CHECK(rig.placeOfButton("Arm automation note") == velocity);
 }
 
+TEST_CASE("while the mixer covers the notes, an armed note stays armed, Arm works, and Automation waits")
+{
+    RowsPage rig;
+    const auto button = [&rig](const char* title) -> juce::Button& { return find(rig.page, title); };
+    rig.clickButton("Automation");
+    rig.workspace.putAutomationNote({2, 3});
+    rig.clickButton("Arm automation note");
+    REQUIRE(rig.workspace.isArmed());
+
+    rig.clickButton("Mixer");
+    REQUIRE(rig.isPanelOpen());
+    CHECK(rig.workspace.isArmed());
+    CHECK_FALSE(button("Automation").isEnabled());
+    rig.clickButton("Track 4 mute");
+    CHECK(rig.workspace.shownAutomation().at({2, 3}).changes.contains("track.4.mute"));
+    CHECK_FALSE(rig.app.editor.song().tracks[3].mute);
+    rig.clickButton("Arm automation note");
+    CHECK_FALSE(rig.workspace.isArmed());
+    rig.clickButton("Arm automation note");
+    CHECK(rig.workspace.isArmed());
+
+    rig.clickButton("Mixer");
+    REQUIRE_FALSE(rig.isPanelOpen());
+    CHECK(rig.workspace.isArmed());
+    CHECK(button("Automation").isEnabled());
+}
+
 TEST_CASE("a message can be seen beside every panel, on both sides of a pattern")
 {
     for (const char* panel : {"Mixer", "Edit"})
@@ -156,6 +183,26 @@ TEST_CASE("a message can be seen beside every panel, on both sides of a pattern"
             CHECK_FALSE(place.intersects(rig.placeOfButton("Record")));
             CHECK_FALSE(place.intersects(rig.placeOfNumber("Volume")));
         }
+}
+
+TEST_CASE("over the open mixer, a message leaves Arm free, and the first click there already works")
+{
+    for (const auto size : sizes) {
+        CAPTURE(size.x);
+        RowsPage rig;
+        rig.setPageSize(size);
+        rig.clickButton("Automation");
+        rig.workspace.putAutomationNote({2, 3});
+        rig.clickButton("Arm automation note");
+        rig.clickButton("Mixer");
+        REQUIRE(rig.isPanelOpen());
+        REQUIRE(rig.workspace.isArmed());
+        rig.workspace.say("An automation note cannot change this. Switch Armed off first.");
+        REQUIRE(rig.message.isVisible());
+        CHECK_FALSE(rig.placeOf(rig.message).intersects(rig.placeOfButton("Arm automation note")));
+        rig.clickButton("Arm automation note");
+        CHECK_FALSE(rig.workspace.isArmed());
+    }
 }
 
 TEST_CASE("on the back, a message goes to the upper row while a panel covers the lower one")

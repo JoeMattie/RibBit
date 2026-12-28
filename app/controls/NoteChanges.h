@@ -24,6 +24,7 @@ private:
 
     Workspace& workspace;
     std::optional<AutomationNote> note; // As it is shown.
+    std::vector<ChangeText> changes;    // The same in words. A drawn wave can get another name.
     juce::String shownHint;
     juce::Component list;
     juce::OwnedArray<Row> rows;

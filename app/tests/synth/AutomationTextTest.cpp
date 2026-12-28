@@ -6,10 +6,10 @@
 using namespace iconsequence;
 
 namespace {
-juce::String linesOf(const ControlChanges& changes)
+juce::String linesOf(const ControlChanges& changes, const Song& song = {})
 {
     juce::StringArray lines;
-    for (const auto& change : textOf(changes)) {
+    for (const auto& change : textOf(changes, song)) {
         lines.add(change.control + " = " + change.value);
         CHECK((!change.name || changes.contains(change.name->text())));
     }
@@ -19,7 +19,7 @@ juce::String linesOf(const ControlChanges& changes)
 
 TEST_CASE("the changes of an automation note in words")
 {
-    const std::string on = "on", steps = "8_steps", low = "low", never = "never";
+    const std::string on = "on", off = "off", steps = "8_steps", low = "low", never = "never", together = "all_at_once";
     CHECK(linesOf({{"instrument.6.lfo_steps", steps}}) == "Instrument 6, LFO speed = 8 steps");
     CHECK(linesOf({{"instrument.6.length_steps", steps}}) == "Instrument 6, Length = 8 steps (1/2)");
     CHECK(linesOf({{"instrument.2.cutoff", 400.0}}) == "Instrument 2, Cutoff = 400 Hz");
@@ -29,6 +29,10 @@ TEST_CASE("the changes of an automation note in words")
           "Instrument 2, oscillator 4, Sweep time = 200 ms");
     CHECK(linesOf({{"instrument.2.sound_volume", 0.5}}) == "Instrument 2, Volume of all four = -6 dB");
     CHECK(linesOf({{"instrument.2.volume", 0.5}}) == "Instrument 2, Volume = -6 dB");
+    CHECK(linesOf({{"instrument.2.arpeggio", on}}) == "Instrument 2, Arp = On");
+    CHECK(linesOf({{"instrument.2.arpeggio_3", 7.0}}) == "Instrument 2, Arp pitch 3 = +7 st");
+    CHECK(linesOf({{"instrument.2.arpeggio_4", off}}) == "Instrument 2, Arp pitch 4 = Off");
+    CHECK(linesOf({{"instrument.2.arpeggio_speed", together}}) == "Instrument 2, Arp speed = All at once");
     CHECK(linesOf({{"track.16.volume", 80.0}}) == "Track 16, Volume = 80%");
     CHECK(linesOf({{"track.3.mute", on}}) == "Track 3, MUTE = on");
     CHECK(linesOf({{"master.volume", 100.0}}) == "Master, Volume = 100%");
@@ -39,6 +43,20 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect 1", never}}) == "Something of a newer version = never");
 }
 
+TEST_CASE("a note that chooses a drawn wave has the name of that wave in its list")
+{
+    Song song;
+    song.instruments.resize(2);
+    auto& sound = song.instruments[1];
+    sound.controls[std::string{drawnWaveSetting}] = DrawnWave{"Crooked hill", {0, 5'000}};
+    sound.otherOscillators[0][std::string{drawnWaveSetting}] = DrawnWave{"", {0, 5'000}};
+    const std::string drawn{drawnWaveform}, saw = "saw";
+    CHECK(linesOf({{"instrument.2.waveform", drawn}}, song) == "Instrument 2, Wave = Crooked hill");
+    CHECK(linesOf({{"instrument.2.waveform", saw}}, song) == "Instrument 2, Wave = Saw");
+    CHECK(linesOf({{"instrument.2.oscillator.2.waveform", drawn}}, song) == "Instrument 2, oscillator 2, Wave = Drawn");
+    CHECK(linesOf({{"instrument.1.waveform", drawn}}, song) == "Instrument 1, Wave = Drawn"); // It has none.
+}
+
 TEST_CASE("the changes stand in the order of the screen, not of the alphabet")
 {
     const ControlChanges changes{{"master.volume", 50.0},       {"track.2.volume", 10.0},
@@ -47,7 +65,7 @@ TEST_CASE("the changes stand in the order of the screen, not of the alphabet")
                                  {"instrument.2.attack", 10.0}, {"something else", 1.0},
                                  {"instrument.2.oscillator.3.cutoff", 400.0}, {"instrument.2.glide_time", 1.0}};
     juce::StringArray controls;
-    for (const auto& change : textOf(changes))
+    for (const auto& change : textOf(changes, Song{}))
         controls.add(change.control);
     CHECK(controls.joinIntoString("; ") ==
           "Instrument 2, Glide; Instrument 2, Cutoff; Instrument 2, Attack; Instrument 2, Volume; "
@@ -61,6 +79,7 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"instrument.6.lfo_amount", 1.0}}) == "LFO");
     CHECK(shortTextOf({{"instrument.6.resonance", 1.0}}) == "Reso");
     CHECK(shortTextOf({{"instrument.6.sub_octave", 1.0}}) == "Sub");
+    CHECK(shortTextOf({{"instrument.6.arpeggio_2", 4.0}}) == "Arp");
     CHECK(shortTextOf({{"instrument.6.oscillator.2.sound_volume", 1.0}, {"instrument.6.sound_volume", 1.0}}) == "2");
     CHECK(shortTextOf({{"instrument.6.oscillator.2.cutoff", 1.0}}) == "Cutoff");
     CHECK(shortTextOf({{"instrument.6.sound_volume", 1.0}}) == "Volume");

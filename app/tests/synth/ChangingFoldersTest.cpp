@@ -139,16 +139,16 @@ TEST_CASE("a sound that is in use can move, and is still the one in use")
     FoldersOnPage rig;
     rig.drag("Kick", "Pads");
     CHECK(rig.kept() == "Kick in Bass 3, Kick in Pads 1, Snare in Drums 2");
-    CHECK(rig.instrument.preset()->folder == "Pads");
+    CHECK(rig.instrument.preset()->folder.name == "Pads");
     CHECK_FALSE(rig.instrument.differsFromPreset());
     CHECK(test::undoStepsIn(rig.app.editor) == 1); // Only what the rig itself has done.
 }
 
-TEST_CASE("nothing goes into Defaults, into its own folder or beside the folders")
+TEST_CASE("nothing goes into This song or Defaults, into its own folder or beside the folders")
 {
     FoldersOnPage rig;
     const auto before = rig.kept();
-    for (const auto* name : {"Defaults", "Drums", "New folder", "Kick", "Snare"}) {
+    for (const auto* name : {"This song", "Defaults", "Drums", "New folder", "Kick", "Snare"}) {
         CAPTURE(name);
         rig.drag("Snare", name);
         CHECK(rig.kept() == before);
@@ -157,14 +157,25 @@ TEST_CASE("nothing goes into Defaults, into its own folder or beside the folders
     }
 }
 
-TEST_CASE("a built-in sound stays in Defaults")
+TEST_CASE("only own sounds go into another folder")
 {
     FoldersOnPage rig;
-    rig.press("Defaults");
+    REQUIRE(rig.instrument.saveAs("Thud", {SoundFolder::Kind::song}, std::nullopt));
     const auto before = rig.kept();
-    rig.drag("Low", "Pads");
+    SUBCASE("and none of Defaults")
+    {
+        rig.press("Defaults");
+        rig.drag("Low", "Pads");
+        CHECK(rig.presets.soundsIn({}).size() == test::smallPresets().size());
+    }
+    SUBCASE("and none that the song keeps")
+    {
+        rig.press("This song");
+        rig.drag("Thud", "Pads");
+        CHECK(rig.presets.soundsIn({SoundFolder::Kind::song}).size() == 1);
+    }
     CHECK(rig.kept() == before);
-    CHECK(rig.presets.soundsIn({}).size() == test::smallPresets().size());
+    CHECK(rig.line() == nullptr);
 }
 
 TEST_CASE("where a folder has the name already, the page asks for another one and replaces nothing")
@@ -241,26 +252,25 @@ TEST_CASE("a folder that somebody has pressed can get another name")
     {
         rig.type("Beats");
         rig.agree("Rename");
-        CHECK(rig.folders() == "Defaults, Custom 1, Bass, Beats, Pads");
+        CHECK(rig.folders() == "This song, Defaults, Custom 1, Bass, Beats, Pads");
         CHECK(rig.kept() == "Kick in Bass 3, Kick in Beats 1, Snare in Beats 2");
         CHECK(rig.inList("Beats").getToggleState());
-        CHECK(rig.instrument.preset()->folder == "Beats");
-        CHECK(rig.instrument.folderToSaveIn() == "Beats");
+        CHECK(rig.instrument.preset()->folder.name == "Beats");
     }
     SUBCASE("in other capitals")
     {
         rig.type("DRUMS");
         rig.agree("Rename");
-        CHECK(rig.folders() == "Defaults, Custom 1, Bass, DRUMS, Pads");
+        CHECK(rig.folders() == "This song, Defaults, Custom 1, Bass, DRUMS, Pads");
     }
     SUBCASE("but not that of another folder, or of the folder of the waves")
     {
-        for (const auto* name : {"bass", "Defaults", "custom 1", "waves", ""}) {
+        for (const auto* name : {"bass", "this song", "Defaults", "custom 1", "waves", ""}) {
             CAPTURE(name);
             rig.type(name);
             CHECK_FALSE(rig.onLine("Rename").isEnabled());
         }
-        CHECK(rig.folders() == "Defaults, Custom 1, Bass, Drums, Pads");
+        CHECK(rig.folders() == "This song, Defaults, Custom 1, Bass, Drums, Pads");
     }
     SUBCASE("and New folder still asks for a new one")
     {
@@ -270,34 +280,19 @@ TEST_CASE("a folder that somebody has pressed can get another name")
     }
 }
 
-TEST_CASE("the folder that was used last is still that one with its new name")
-{
-    FoldersOnPage rig;
-    rig.press("Pads");
-    rig.instrument.load(test::smallPresets().front().sound);
-    REQUIRE(rig.instrument.folderToSaveIn() == "Pads");
-    REQUIRE(rig.instrument.renameFolder("Pads", "Clouds"));
-    CHECK(rig.instrument.folderToSaveIn() == "Clouds");
-    REQUIRE(rig.instrument.renameFolder("Clouds", "Sky"));
-    REQUIRE(rig.instrument.deleteFolder("Sky"));
-    REQUIRE(rig.instrument.deleteFolder(""));
-    CHECK(rig.folders() == "Defaults, Bass, Drums");
-    CHECK(rig.instrument.folderToSaveIn() == "Bass"); // There is no Custom 1 to fall back on.
-}
-
 TEST_CASE("Delete folder asks with the number of sounds, and deletes them too")
 {
     FoldersOnPage rig;
     rig.press("Drums");
     rig.press("Delete folder");
-    CHECK(rig.folders() == "Defaults, Custom 1, Bass, Drums, Pads");
+    CHECK(rig.folders() == "This song, Defaults, Custom 1, Bass, Drums, Pads");
     const juce::String question = "Really delete 2 sounds and their folder Drums?";
     REQUIRE(rig.hasButton(question));
     SUBCASE("after a click that was meant")
     {
         test::letTimeGoBy(600);
         rig.press(question);
-        CHECK(rig.folders() == "Defaults, Custom 1, Bass, Pads");
+        CHECK(rig.folders() == "This song, Defaults, Custom 1, Bass, Pads");
         CHECK(rig.kept() == "Kick in Bass 3");
         CHECK(rig.inList("Defaults").getToggleState());
         CHECK(rig.sound().name == "Kick"); // The song keeps it.
@@ -331,7 +326,7 @@ TEST_CASE("an empty folder goes without a question")
     FoldersOnPage rig;
     rig.press("Pads");
     rig.press("Delete folder");
-    CHECK(rig.folders() == "Defaults, Custom 1, Bass, Drums");
+    CHECK(rig.folders() == "This song, Defaults, Custom 1, Bass, Drums");
     CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Snare in Drums 2");
 }
 
@@ -345,21 +340,23 @@ TEST_CASE("after a press on a sound, Rename and Delete are for that sound again"
     CHECK(rig.hasButton("Delete"));
     CHECK(rig.hasButton("Rename"));
     CHECK_FALSE(rig.hasButton("Delete folder"));
-    rig.press("Defaults"); // Nobody can change that folder.
-    CHECK(rig.hasButton("Delete"));
+    for (const auto* folder : {"Defaults", "This song"}) { // Nobody can change these.
+        rig.press(folder);
+        CHECK(rig.hasButton("Delete"));
+    }
 }
 
 TEST_CASE("a deleted Custom 1 comes back by its name, or when no other folder is left")
 {
     FoldersOnPage rig;
     REQUIRE(rig.instrument.deleteFolder(""));
-    CHECK(rig.folders() == "Defaults, Bass, Drums, Pads");
+    CHECK(rig.folders() == "This song, Defaults, Bass, Drums, Pads");
     SUBCASE("by its name")
     {
         rig.press("New folder");
         rig.type("Custom 1");
         rig.agree("Create");
-        CHECK(rig.folders() == "Defaults, Custom 1, Bass, Drums, Pads");
+        CHECK(rig.folders() == "This song, Defaults, Custom 1, Bass, Drums, Pads");
         CHECK(rig.inList("Custom 1").getToggleState());
     }
     SUBCASE("as the last one")
@@ -367,7 +364,6 @@ TEST_CASE("a deleted Custom 1 comes back by its name, or when no other folder is
         REQUIRE(rig.own.save(asOwnWave({"Tent", {-10'000, 10'000, -10'000}}))); // The folder of the waves is none.
         for (const auto* folder : {"Bass", "Drums", "Pads"})
             REQUIRE(rig.instrument.deleteFolder(folder));
-        CHECK(rig.folders() == "Defaults, Custom 1");
-        CHECK(rig.instrument.folderToSaveIn().empty());
+        CHECK(rig.folders() == "This song, Defaults, Custom 1");
     }
 }

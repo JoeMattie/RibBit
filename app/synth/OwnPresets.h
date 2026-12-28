@@ -17,12 +17,17 @@ struct OwnPresetId {
     std::string folder = {}; // What it is called on the disk. Empty for Custom 1.
 };
 
-// What the person reads. Custom 1 has no name on the disk, because its sounds lie in the Sounds folder itself.
+// The folder that each song has, in the list of sounds.
+constexpr auto thisSong = "This song";
+
+// What the person reads. Custom 1 has no name on the disk, because its sounds lie in the Sounds folder itself. One that
+// somebody has called This song on the disk says that it is not the one of the song.
 juce::String shownFolderName(const std::string& folder);
 // The other way round. Somebody can have made a folder called Custom 1 by hand. The list shows its sounds with those
 // that lie in no folder.
 std::string folderNamed(const std::string& shownName);
 // Such as “Kick” in Drums, because another folder can have a sound with this name, and that one can be on the screen.
+juce::String nameWithFolder(const juce::String& name, const juce::String& shownFolder);
 juce::String nameWithFolder(const OwnPresetId&);
 
 // As on most disks: capitals do not count, and neither do other ways to write the same letter.

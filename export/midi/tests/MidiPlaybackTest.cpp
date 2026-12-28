@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdint>
 #include <random>
+#include <set>
 #include <span>
 #include <string>
 #include <tuple>
@@ -29,10 +30,22 @@ namespace {
 
 constexpr double sampleRate = 44'100;
 
+/// All that an arp note plays, in turn or together. Any other note has only its own pitch.
+std::set<int> chordOf(const Note& note)
+{
+    std::set<int> chord;
+    const ArpPitches pitches = note.arp.value_or(ArpPitches{});
+    for (std::size_t place = 0; place < ArpPitches::count; ++place)
+        if (pitches.at(place))
+            chord.insert(note.pitch.value() + *pitches.at(place));
+    return chord.empty() ? std::set{note.pitch.value()} : chord;
+}
+
 struct Heard {
     int track = 0;
     int instrument = 0;
     int pitch = 0;
+    std::set<int> chord;
     int velocity = 0;
     std::int64_t start = 0; ///< In samples.
     std::int64_t end = 0;
@@ -67,7 +80,7 @@ public:
         voices.start(start, instruments);
         const bool isNew = voices.activeVoices() > before;
         if (!isNew && holdsSound()) {
-            if (start.note.pitch.value() != heard.back().pitch) {
+            if (chordOf(start.note) != heard.back().chord) {
                 const int instrument = heard.back().instrument;
                 end(true);
                 begin(start.note, instrument);
@@ -99,7 +112,7 @@ private:
 
     void begin(const Note& note, int instrument)
     {
-        heard.push_back({track, instrument, note.pitch.value(), note.velocity.value(), now});
+        heard.push_back({track, instrument, note.pitch.value(), chordOf(note), note.velocity.value(), now});
         isOpen = true;
     }
 
@@ -152,28 +165,46 @@ std::vector<Heard> listenTo(const Song& song)
     return all;
 }
 
-/// What a file says, in the same form.
+std::int64_t frameOf(std::int64_t tick, Tempo tempo)
+{
+    return static_cast<std::int64_t>(std::floor(exactFrame(static_cast<double>(tick), tempo, sampleRate) + 0.5));
+}
+
+int trackOf(const ReadTrack& track)
+{
+    return std::stoi(track.name.substr(1)) - 1;
+}
+
+/// The pitches that a file holds on one track of the song, whatever their instruments.
+std::set<int> heldAt(std::int64_t frame, int track, const ReadMidi& midi, Tempo tempo)
+{
+    std::set<int> pitches;
+    for (const ReadTrack& one : midi.tracks)
+        for (const ReadNote& note : one.notes)
+            if (trackOf(one) == track && frameOf(note.start, tempo) <= frame && frame < frameOf(note.end, tempo))
+                pitches.insert(note.pitch);
+    return pitches;
+}
+
+/// What a file without arp notes says, in the same form.
 std::vector<Heard> heardFrom(const ReadMidi& midi, Tempo tempo)
 {
-    const auto frameOf = [tempo](std::int64_t tick) {
-        return static_cast<std::int64_t>(std::floor(exactFrame(static_cast<double>(tick), tempo, sampleRate) + 0.5));
-    };
     std::vector<std::pair<Heard, std::int64_t>> all; // With the tick of its end.
     for (const ReadTrack& track : midi.tracks)
         for (const ReadNote& note : track.notes)
-            all.push_back({{.track = std::stoi(track.name.substr(1)) - 1,
+            all.push_back({{.track = trackOf(track),
                                .instrument = std::stoi(track.name.substr(track.name.find(' '))),
                                .pitch = note.pitch,
                                .velocity = note.velocity,
-                               .start = frameOf(note.start)},
+                               .start = frameOf(note.start, tempo)},
                 note.end});
     std::ranges::sort(all, {}, [](const auto& note) { return note.first.place(); });
     std::vector<Heard> heard;
     for (std::size_t index = 0; index < all.size(); ++index) {
         auto [note, end] = all[index];
         const bool hasNext = index + 1 < all.size() && all[index + 1].first.track == note.track;
-        note.glidesOn = hasNext && all[index + 1].first.start < frameOf(end);
-        note.end = frameOf(note.glidesOn ? end - 25 : end); // The overlap is only in the file.
+        note.glidesOn = hasNext && all[index + 1].first.start < frameOf(end, tempo);
+        note.end = frameOf(note.glidesOn ? end - 25 : end, tempo); // The overlap is only in the file.
         heard.push_back(note);
     }
     return heard;
@@ -267,6 +298,20 @@ Song randomTune(Dice& dice)
     return song;
 }
 
+/// Half of the notes get a chord. Its pitches lie close together, so that neighbours often have some in common.
+void giveChords(Song& song, Dice& dice)
+{
+    for (Pattern& pattern : song.patterns)
+        for (TrackSlots& track : pattern.slots)
+            for (Slot& slot : track)
+                if (auto* note = std::get_if<Note>(&slot); note && dice.oneIn(2)) {
+                    note->arp.emplace();
+                    for (std::size_t place = 0; place < ArpPitches::count; ++place)
+                        if (dice.oneIn(2))
+                            note->arp->set(place, dice.from(-4, 4));
+                }
+}
+
 } // namespace
 
 TEST_CASE("the file has the notes that the song plays, with the same starts and ends")
@@ -287,7 +332,29 @@ TEST_CASE("the file has the notes that the song plays, with the same starts and 
     CHECK(glides > 50);
 }
 
-TEST_CASE("the file of any song is complete, and Chord, Roll and other settings of a sound change no byte of it")
+TEST_CASE("the file holds the whole chord of an arp note for as long as the song plays it")
+{
+    std::size_t chords = 0;
+    for (unsigned seed = 1; seed <= 12; ++seed) {
+        CAPTURE(seed);
+        Dice dice(seed);
+        Song song = randomTune(dice);
+        giveChords(song, dice);
+        REQUIRE_FALSE(findProblem(song));
+        const ReadMidi midi = readMidi(makeMidiFile(song).bytes);
+        for (const Heard& note : listenTo(song)) {
+            CAPTURE(note.track);
+            CAPTURE(note.start);
+            // Not at its start, where the note before a glide still overlaps it.
+            CHECK(heldAt((note.start + note.end) / 2, note.track, midi, song.tempo) == note.chord);
+            CHECK(heldAt(note.end - 1, note.track, midi, song.tempo) == note.chord);
+            chords += note.chord.size() > 1 ? 1 : 0;
+        }
+    }
+    CHECK(chords > 200);
+}
+
+TEST_CASE("the file of any song is complete, and Chord, Roll, the arpeggiator and the filter change no byte of it")
 {
     for (unsigned seed = 1; seed <= 12; ++seed) {
         CAPTURE(seed);
@@ -307,6 +374,8 @@ TEST_CASE("the file of any song is complete, and Chord, Roll and other settings 
         for (Instrument& instrument : song.instruments) {
             instrument.controls["chord"] = instrument.controls.contains("chord") ? "off" : "minor_7";
             instrument.controls["roll"] = instrument.controls.contains("roll") ? "off" : "4_per_step";
+            instrument.controls["arpeggio"] = "on";
+            instrument.controls["arpeggio_2"] = 7.0;
             instrument.controls["cutoff"] = 200.0;
         }
         CHECK(makeMidiFile(song).bytes == file.bytes);

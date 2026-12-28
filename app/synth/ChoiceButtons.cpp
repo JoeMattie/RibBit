@@ -1,4 +1,5 @@
 #include "ChoiceButtons.h"
+#include "ControlLayout.h"
 #include "ToText.h"
 
 #include <algorithm>
@@ -6,7 +7,7 @@
 namespace iconsequence {
 
 namespace {
-constexpr int choiceGap = 4;
+constexpr int choiceGap = synthpage::gapInBlock;
 constexpr int choiceMargin = 3;
 constexpr float presetDotSize = 6.0f;
 constexpr int anyRadioGroup = 1; // Only tells screen readers that one of the buttons is on at a time.

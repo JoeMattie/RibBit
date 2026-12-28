@@ -36,7 +36,14 @@ Error noSuchSound()
 
 juce::String shownFolderName(const std::string& folder)
 {
-    return folder.empty() ? "Custom 1" : toText(folder);
+    if (folder.empty())
+        return "Custom 1";
+    return isSameName(folder, thisSong) ? toText(folder) + " (yours)" : toText(folder);
+}
+
+juce::String nameWithFolder(const juce::String& name, const juce::String& shownFolder)
+{
+    return juce::String::fromUTF8("“") + name + juce::String::fromUTF8("” in ") + shownFolder;
 }
 
 std::string folderNamed(const std::string& shownName)
@@ -46,7 +53,7 @@ std::string folderNamed(const std::string& shownName)
 
 juce::String nameWithFolder(const OwnPresetId& id)
 {
-    return juce::String::fromUTF8("“") + toText(id.name) + juce::String::fromUTF8("” in ") + shownFolderName(id.folder);
+    return nameWithFolder(toText(id.name), shownFolderName(id.folder));
 }
 
 bool isSameName(const std::string& a, const std::string& b)

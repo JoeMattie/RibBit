@@ -3,8 +3,11 @@
 #include "../controls/LeftShelf.h"
 #include "../controls/WindowKeys.h"
 #include "../files/FilesArea.h"
+#include "../files/OwnSkins.h"
 #include "../grid/GridArea.h"
 #include "../keyboard/KeyboardArea.h"
+#include "../look/Skins.h"
+#include "../options/LeavingSkin.h"
 #include "../songs/SongsArea.h"
 #include "../sound/OverloadLine.h"
 #include "../synth/SynthArea.h"
@@ -20,6 +23,11 @@ namespace {
 bool isSongFile(const juce::String& path)
 {
     return isNamedLike(songFile, path.toStdString());
+}
+
+bool isSkinFile(const juce::String& path)
+{
+    return isNamedLike(look::skinFile, path.toStdString());
 }
 
 // The system closes the app with these, but only when nothing in the window has used the key.
@@ -89,6 +97,7 @@ public:
             closeDrawer(); // Its button goes with the panel.
         giveFocusBack(panel.get(), focusedBeforePanel);
         panel.reset();
+        context.workspace.setGridCovered(false);
         controls.placeMessage();
         const bool wasWindow = std::exchange(isWindowOpen, false);
         if (wasWindow)
@@ -110,7 +119,7 @@ public:
         focusedBeforeDrawer = getCurrentlyFocusedComponent();
         drawer = std::make_unique<Drawer>(button, std::move(content));
         drawer->isButtonCovered = panel != nullptr && !panel->isParentOf(&button) &&
-                                  panel->getBounds().intersects(getLocalArea(&button, button.getLocalBounds()));
+                                  panel->covers(getLocalArea(&button, button.getLocalBounds()));
         drawer->onEscape = [this] { closeDrawer(); };
         drawer->onClickOutside = [this] {
             pauseClicks();
@@ -157,7 +166,24 @@ public:
 
     bool coversLowerRow() const override
     {
-        return panel != nullptr && panel->getBounds().intersects(controls.getBounds());
+        return panel != nullptr && panel->covers(controls.getBounds());
+    }
+
+    void takeSkin(const juce::File& file)
+    {
+        context.ownSkins.bring(file, [here = SafePointer<Page>{this}](const std::filesystem::path& brought) {
+            if (here != nullptr)
+                beforeLeavingSkin(here->context, [here, brought] {
+                    if (here == nullptr)
+                        return;
+                    auto& ownSkins = here->context.ownSkins;
+                    const auto* kept = ownSkins.find(brought); // Saving the old one can have changed this very file.
+                    if (kept == nullptr)
+                        return;
+                    look::choose(kept->withFile(), here->context.settings, *here->getTopLevelComponent());
+                    ownSkins.changes.sendChangeMessage(); // The settings can be open.
+                });
+        });
     }
 
     bool isPageInReach() const override { return drawer != nullptr || (question == nullptr && !isWindowOpen); }
@@ -205,14 +231,15 @@ private:
             focusedBeforePanel = getCurrentlyFocusedComponent();
         panel = std::make_unique<LargePanel>(title, std::move(content));
         panel->onClose = [this] { closePanel(); };
-        // Clone, and Shift with the arrow keys, are in reach beside the mixer.
+        // Shift with an arrow key works beside a panel that leaves the grid free, and a screen reader can press Clone.
         panel->onEscape = [&workspace = context.workspace] {
             const bool wasBusy = workspace.isHalfDone() || workspace.isCarrying();
             workspace.cancelHalfDone();
             workspace.putCarriedBack();
             return wasBusy;
         };
-        panel->place(titlePart, contentPart);
+        panel->place(titlePart, contentPart, layout::areaBounds().grid);
+        context.workspace.setGridCovered(panel->coversGrid());
         addAndMakeVisible(*panel);
         controls.placeMessage();
         guardKeys();
@@ -344,29 +371,37 @@ void PageView::paint(juce::Graphics& g)
 
 void PageView::paintOverChildren(juce::Graphics& g)
 {
-    if (!hasDropHint)
+    if (dropHint.isEmpty())
         return;
     g.fillAll(look::colour::page.withAlpha(0.7f));
     g.setColour(look::colour::text);
     g.setFont(look::font::heading());
-    g.drawText("Drop the song here to open it", getLocalBounds(), juce::Justification::centred);
+    g.drawText(dropHint, getLocalBounds(), juce::Justification::centred);
 }
 
 bool PageView::isInterestedInFileDrag(const juce::StringArray& files)
 {
-    return std::ranges::any_of(files, isSongFile);
+    return std::ranges::any_of(files, isSongFile) || std::ranges::any_of(files, isSkinFile);
+}
+
+void PageView::fileDragEnter(const juce::StringArray& files, int, int)
+{
+    showDropHint(std::ranges::any_of(files, isSongFile) ? "Drop the song here to open it"
+                                                        : "Drop the skin here to give the app its colours");
 }
 
 void PageView::filesDropped(const juce::StringArray& files, int, int)
 {
-    showDropHint(false);
+    showDropHint({});
     if (const auto song = std::ranges::find_if(files, isSongFile); song != files.end())
         desk.open(juce::File{*song});
+    else if (const auto skin = std::ranges::find_if(files, isSkinFile); skin != files.end())
+        page->takeSkin(juce::File{*skin});
 }
 
-void PageView::showDropHint(bool isShown)
+void PageView::showDropHint(const juce::String& text)
 {
-    hasDropHint = isShown;
+    dropHint = text;
     repaint();
 }
 

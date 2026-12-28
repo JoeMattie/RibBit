@@ -15,16 +15,22 @@ struct SaveState {
     std::optional<NameProblem> problem; // With the title as the name of a file.
     enum class Folder { own, other, none } folder = Folder::own; // The one that is shown. None for the list of drives.
     bool isTaken = false; // Another song in the folder that is shown has this title.
+    // Only in Version mode, and for a new title: how many versions get another name with it, and which song in the own
+    // folder of this one has the same words before the version already.
+    bool isVersionMode = false;
+    int versionsToRename = 1;
+    juce::String sameSong = {};
 };
 
 struct SaveButtons {
     // The first saves the open song into its own file, which Rename then gives the new title.
     enum class First { save, rename } first = First::save;
     bool canUseFirst = false;
-    // The second makes a new file, or puts the open song into the file of another one.
-    enum class Second { saveNew, overwrite } second = Second::saveNew;
+    // The second makes a new file, or puts the open song into the file of another one. In Version mode, it makes the
+    // next version where Save new would be grey.
+    enum class Second { saveNew, saveNewVersion, overwrite } second = Second::saveNew;
     bool canUseSecond = false;
-    juce::String why; // One of them is grey although somebody could expect it to work.
+    juce::String why; // One of them is grey although somebody could expect it to work, or does more than that.
 
     bool operator==(const SaveButtons&) const = default;
 };

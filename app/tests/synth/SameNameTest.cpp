@@ -64,7 +64,7 @@ struct TwoBasses : SynthRig {
     std::string folderInUse() const
     {
         const auto preset = instrument.preset();
-        return preset ? preset->folder : "none";
+        return preset ? preset->folder.name : "none";
     }
 
     // Such as "Bass in Soft 1, Bass in Hard 2".
@@ -126,7 +126,7 @@ TEST_CASE("of two sounds with one name, the page loads and replaces the one that
     CHECK(rig.shownSoundName() == "Bass (changed)");
     CHECK(rig.inList(chosen).getToggleState());
 
-    test::press(rig.page->titleRow(), "Save as");
+    rig.pressSaveAs(chosen);
     CHECK(rig.nameField().getText() == "Bass");
     test::letTimeGoBy(600);
     test::press(rig.page->titleRow(), "Replace");
@@ -226,7 +226,7 @@ TEST_CASE("a sound in an opened song belongs to the one with the same settings, 
     CHECK(rig.shownSoundName() == "Bass");
     rig.turnTuneTo(7);
     CHECK(rig.folderInUse() == "Hard");
-    REQUIRE(rig.instrument.saveAs("Bass", "Hard", numberIn(rig.own, "Hard")).ok());
+    REQUIRE(rig.instrument.saveAs("Bass", {SoundFolder::Kind::own, "Hard"}, numberIn(rig.own, "Hard")).ok());
     CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 7");
 }
 
@@ -241,8 +241,8 @@ TEST_CASE("a sound in an opened song that is like neither counts as changed and 
     test::press(*rig.page, "Defaults"); // With one of the person's folders, there would be a button for that.
     CHECK_FALSE(test::buttonNamed(*rig.page, "Delete").isVisible());
 
-    test::press(rig.page->titleRow(), "Save as");
-    CHECK(rig.nameField().getText() == "Bass 2"); // In Hard, which was opened last.
+    rig.pressSaveAs("Hard");
+    CHECK(rig.nameField().getText() == "Bass 2");
     test::press(*rig.page, "Custom 1");
     CHECK(rig.nameField().getText() == "Bass");
     test::press(*rig.page, "Hard");
@@ -256,7 +256,7 @@ TEST_CASE("saving a sound replaces the one with its name in the marked folder, a
     TwoBasses rig;
     rig.choose("Hard");
     rig.turnTuneTo(7);
-    test::press(rig.page->titleRow(), "Save as");
+    rig.pressSaveAs("Hard");
     CHECK(rig.nameField().getText() == "Bass");
     SUBCASE("in its own folder")
     {

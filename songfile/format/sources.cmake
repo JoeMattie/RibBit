@@ -15,10 +15,12 @@ set(sources
     SoundRules.cpp
     WaveNames.cpp)
 set(tests
+    tests/ArpeggiatorTest.cpp
     tests/AutomationTest.cpp
     tests/ColourTest.cpp
     tests/DamagedFileTest.cpp
     tests/DrawnWavesTest.cpp
+    tests/EffectsTest.cpp
     tests/Environment.cpp
     tests/JsonTest.cpp
     tests/LaterSoundsTest.cpp

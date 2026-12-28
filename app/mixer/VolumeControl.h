@@ -17,8 +17,9 @@ inline ControlValue toStore(Volume volume)
 
 // A slider for a volume, and the amount in digits, which can also be typed.
 //
-// It is one strip of the mixer unless a subclass lays it out in another way: a fader, and to its right a label above
-// the digits. The space under the digits and the one above the fader stay free. TrackStrip fills them.
+// It is one strip of the mixer unless a subclass lays it out in another way: a label at the top, and under it a fader
+// with the digits to its right. The space under the digits stays free, and so does as much as wanted between the label
+// and the fader. TrackStrip fills them.
 class VolumeControl : public juce::Component {
 public:
     // The label is short, for the eye. The name is for screen readers and tooltips.
@@ -36,6 +37,8 @@ public:
     std::function<void()> onLetGo;        // And let go of it.
     // Escape has taken back a drag that has put this into the armed automation note.
     std::function<void()> onTakeOutOfNote = [] {};
+    // The slider was moved, and the amount is the same as before, such as at an end.
+    std::function<void(Volume)> onStay = [](Volume) {};
 
     // Marks it as one that the armed automation note changes.
     void showInNote(bool);
@@ -44,7 +47,7 @@ public:
     void paintOverChildren(juce::Graphics&) override;
     void resized() override;
 
-    static constexpr int width = 69; // So that all tracks and the master stand side by side.
+    static constexpr int width = 65; // So that all tracks and the master stand side by side.
 
     // The wheel and the arrow keys have no end that anyone hears of. A pause this long is taken for one.
     static constexpr int pauseMilliseconds = 500;
@@ -52,8 +55,9 @@ public:
 protected:
     VolumeControl(const juce::String& label, const juce::String& name, std::unique_ptr<VolumeSlider>);
 
+    juce::Rectangle<int> labelRow() const;
     juce::Rectangle<int> spaceUnderNumber() const;
-    juce::Rectangle<int> spaceAboveFader() const;
+    void placeFader(int spaceUnderLabel);
 
     const std::unique_ptr<VolumeSlider> slider;
     TypedNumber number;

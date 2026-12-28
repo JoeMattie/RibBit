@@ -45,6 +45,7 @@ Song colouredSong()
     for (int step = 1; step < stepCount; step += 5)
         slotIn(song, 0, {5, step}) = Note{.pitch = Pitch{40 + 2 * step}, .instrument = InstrumentNumber{2}};
     song.tracks[1].mute = song.tracks[2].solo = true;
+    song.tracks[3].sends[0] = Volume{40};
     const auto next = patternWithNumber(rowCount);
     song.patterns.push_back({.id = next, .slots = song.patterns.front().slots});
     song.order.push_back(Column::with(next));
@@ -121,6 +122,13 @@ private:
         press(page(), "Mixer");
         look("mixer");
         press(page(), "Mixer");
+        app.workspace.tapSlot({5, 6}); // A note
+        settle();
+        click(page(), "Clone notes");
+        REQUIRE(app.workspace.isCloning());
+        look("clone that waits for its place");
+        app.workspace.cancelHalfDone();
+        app.workspace.tapSlot({3, 8});
         const juce::String message = "This sound was made with a newer version.";
         app.workspace.say(message);
         look("message");
@@ -207,5 +215,5 @@ TEST_CASE("wherever somebody is in the app, a page with new colours looks like o
         look::changeSkin({}, page.window);
         CHECK(areSame(page.picture(), before));
     });
-    CHECK(expected.size() == 20);
+    CHECK(expected.size() == 21);
 }

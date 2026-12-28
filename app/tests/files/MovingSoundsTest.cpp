@@ -367,7 +367,7 @@ TEST_CASE("the waves stay when somebody renames or deletes the folder that shows
     }
     CHECK(rig.file("Waves/Tent").existsAsFile());
     rig.startAgain();
-    const PresetList waves{builtInWaves(), *rig.own, PresetList::Of::waves};
+    const auto waves = PresetList::ofWaves(*rig.own);
     CHECK(waves.allNamed("Tent").size() == 1);
     CHECK(rig.asked.empty());
 }

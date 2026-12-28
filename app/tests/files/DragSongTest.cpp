@@ -565,6 +565,46 @@ TEST_CASE("when Windows takes the mouse away, nobody has let go, and no song mov
     CHECK(songs.drafts.getChildFile("Tram.rib").existsAsFile());
 }
 
+TEST_CASE("a finger or a pen that comes down during a drag leaves the song with the mouse")
+{
+    using Source = juce::MouseInputSource::InputSourceType;
+    std::vector others{Source::pen};
+#if !JUCE_MAC
+    others.push_back(finger); // A Mac has no touch mouse source.
+#endif
+    for (const auto other : others)
+        for (const bool isInGallery : {false, true}) {
+            CAPTURE(static_cast<int>(other));
+            CAPTURE(isInGallery);
+            const SongsWithFolder songs;
+            DragPage rig{songs};
+            if (isInGallery)
+                rig.showGallery();
+            const auto bus = rig.placeOf("Bus");
+            const auto drafts = rig.placeOf("Drafts");
+            rig.release(bus, other); // JUCE drops the first event of a pen.
+            rig.carry("Tram", bus.translated(0, 60));
+            REQUIRE(rig.title() != nullptr);
+
+            rig.press(bus, other);
+            CHECK(rig.title() != nullptr);
+            rig.songWindow()->songBrowser().refresh();
+            rig.settle();
+            CHECK(rig.title() != nullptr);
+            rig.moveTo(drafts, other);
+            rig.release(drafts, other);
+            CHECK(rig.title() != nullptr);
+            CHECK(songs.tram.existsAsFile());
+            CHECK(songs.bus.existsAsFile());
+
+            rig.moveTo(drafts);
+            rig.release(drafts);
+            CHECK(rig.title() == nullptr);
+            CHECK(songs.drafts.getChildFile("Tram.rib").existsAsFile());
+            CHECK(songs.bus.existsAsFile());
+        }
+}
+
 TEST_CASE("a slip at the border between a folder and the first song moves nothing")
 {
     const SongsWithFolder songs;
@@ -629,12 +669,13 @@ TEST_CASE("a title that was typed for the open song is still there after the son
 
 TEST_CASE("the words about a move fit beside Cancel, and only names are cut")
 {
-    Moved moved{.name = "Night bus", .folder = "Drafts", .end = {}};
+    Moved moved{.name = "Night bus", .folder = "Drafts"};
     juce::StringArray lines;
-    const auto fails = [&](DiskResult reason) { moved.end.reason = reason; };
+    const auto fails = [&](std::optional<DiskResult> reason, const char* why = "") {
+        moved.whyNot = {SaveTrouble::other, {ErrorKind::refused, why}, reason};
+    };
     SUBCASE("moved")
     {
-        moved.end.renamed = true;
         lines = {"Night bus is in Drafts now."};
     }
     SUBCASE("taken")
@@ -680,17 +721,17 @@ TEST_CASE("the words about a move fit beside Cancel, and only names are cut")
     SUBCASE("a drive on which a move can lose something")
     {
         fails(DiskResult::failed);
-        moved.end.trouble = SaveTrouble::driveIsNotSafe;
+        moved.whyNot->trouble = SaveTrouble::driveIsNotSafe;
         lines = {"Night bus was not moved.", "RibBit can't move files safely on this drive."};
     }
     SUBCASE("another file is being saved, read or deleted")
     {
-        moved.end.error = {ErrorKind::refused, "RibBit is busy with another file."};
+        fails({}, "RibBit is busy with another file.");
         lines = {"Night bus was not moved.", "RibBit is busy with another file."};
     }
     SUBCASE("a reason that the disk did not give")
     {
-        moved.end.error = {ErrorKind::refused, "It is only a link to a song in another folder."};
+        fails({}, "It is only a link to a song in another folder.");
         lines = {"Night bus was not moved.", "It is only a link to a song in another folder."};
     }
     const SongsWithFolder songs;

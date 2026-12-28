@@ -55,10 +55,10 @@ TEST_CASE("the list of sounds has the folders on the left, the sounds beside the
     for (const auto size : sizes) {
         CAPTURE(size.x);
         ListPage rig{size};
-        const auto folder = rig.areaOf("Custom 1"), sound = rig.areaOf("Bass");
+        const auto folder = rig.areaOf("Defaults"), sound = rig.areaOf("Bass");
         const auto edit = rig.areaOf("Edit"), newFolder = rig.areaOf("New folder");
         const auto rename = rig.areaOf("Rename"), remove = rig.areaOf("Delete");
-        CHECK(rig.areaOf("Defaults").getX() < size.x / 20);
+        CHECK(rig.areaOf("This song").getX() < size.x / 20);
         CHECK(folder.getRight() < sound.getX());
         for (const auto& button : {edit, newFolder, rename, remove}) {
             CHECK(button.getX() > size.x * 3 / 4);
@@ -82,7 +82,7 @@ TEST_CASE("Tab goes through the folders, then the sounds, then the buttons besid
     for (const auto size : sizes) {
         CAPTURE(size.x);
         ListPage rig{size};
-        rig.inList("Defaults").grabKeyboardFocus();
+        rig.inList("This song").grabKeyboardFocus();
         juce::StringArray way;
         for (int times = 0; times < 20 && way[way.size() - 1] != "Delete"; ++times) {
             // Each list takes the keyboard before its first button does.
@@ -90,7 +90,7 @@ TEST_CASE("Tab goes through the folders, then the sounds, then the buttons besid
                 way.add(button->getButtonText());
             rig.type(juce::KeyPress{juce::KeyPress::tabKey});
         }
-        CHECK(way.joinIntoString(", ") == "Defaults, Custom 1, Low, Bass, Edit, New folder, Rename, Delete");
+        CHECK(way.joinIntoString(", ") == "This song, Defaults, Custom 1, Low, Bass, Edit, New folder, Rename, Delete");
     }
 }
 

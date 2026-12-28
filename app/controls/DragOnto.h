@@ -39,15 +39,14 @@ private:
 
     void begin();
     void follow();
-    // Another pointer than the one that carries, such as a finger while the mouse is held.
-    bool isOther(const juce::MouseEvent& event) const { return title != nullptr && holder != event.source; }
+    void endPress();
 
     juce::Viewport& source;
     juce::Viewport& targets;
     EscapeWhileHeld escape;
-    std::optional<juce::String> words; // Of what is pressed. It is carried as soon as there is a title.
+    std::optional<juce::String> words;            // Of what is pressed. It is carried as soon as there is a title.
+    std::optional<juce::MouseInputSource> holder; // The mouse or the pen that is down on the view.
     juce::Component::SafePointer<juce::Component> pressed;
-    std::optional<juce::MouseInputSource> holder; // Who has pressed it.
     juce::Point<int> pointer; // In the view with the targets.
     juce::Point<int> scrolledTo;
     std::unique_ptr<Title> title;
@@ -61,7 +60,7 @@ private:
 // pointer, and near the upper or lower edge the view with the targets scrolls. Escape ends it. How the entries are
 // drawn is not known here, so a list and icons can both use it.
 //
-// A finger scrolls the view, so it never carries anything.
+// A finger scrolls the view, so it never carries anything. While one pointer holds an entry, no other one changes that.
 template <typename What, typename Where>
 class DragOnto final : public MouseCarry {
 public:

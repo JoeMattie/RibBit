@@ -74,6 +74,10 @@ private:
     void readSongFields(JsonValue source);
     void readTracks();
     void readTrack(int track, JsonValue source);
+    void readSends(Sends& sends, FieldReader& fields);
+    void readEffects();
+    Effect readEffect(const std::string& part, FieldReader& fields);
+    Delay readDelay(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
     void fillInstruments(std::map<int, Instrument> found, bool listMissing);
@@ -81,6 +85,7 @@ private:
     bool readPatterns(JsonValue list);
     ReadTracks readPattern(int number, FieldReader& fields);
     std::optional<Slot> readSlot(FieldReader& fields);
+    std::optional<ArpPitches> readArp(FieldReader& fields);
     bool readAutomation(const std::string& part, JsonValue list, Automation& automation);
     bool readChanges(const std::string& part, JsonValue changes, ControlChanges& found, NameList& newer);
 
@@ -126,6 +131,7 @@ std::optional<Error> SongReader::read()
 
     readSongFields(songFields);
     readTracks();
+    readEffects();
     readMaster();
     if (!readInstruments() || !readSavedSounds())
         return tooBigToOpen(songFile);
@@ -243,11 +249,91 @@ void SongReader::readTrack(int track, JsonValue source)
 {
     TrackSettings& settings = song.tracks[static_cast<std::size_t>(track)];
     const std::string part = "Track " + std::to_string(track + 1);
-    FieldReader fields(source, {"volume", "mute", "solo"});
+    FieldReader fields(source, {"volume", "mute", "solo", "sends"});
     settings.volume = fields.bounded("volume", settings.volume);
     settings.mute = fields.flag("mute", settings.mute);
     settings.solo = fields.flag("solo", settings.solo);
+    if (fields.has("sends"))
+        readSends(settings.sends, fields);
     notes.add(part, fields);
+}
+
+void SongReader::readSends(Sends& sends, FieldReader& fields)
+{
+    const JsonValue list = fields.list("sends");
+    if (!list.exists())
+        return;
+    bool isWhole = list.members().size() == sends.size();
+    std::size_t place = 0;
+    for (const JsonMember& member : list.members()) {
+        if (place == sends.size())
+            break;
+        const double amount = member.value.number().value_or(-1);
+        const double allowed = std::clamp<double>(std::round(amount), Volume::lowest, Volume::highest);
+        isWhole = isWhole && allowed == amount;
+        sends.at(place++) = Volume(static_cast<int>(allowed));
+    }
+    if (!isWhole)
+        fields.markRepaired("sends");
+}
+
+/// Without the list, the song has the effects of a new one. With it, a place that is not named holds nothing.
+void SongReader::readEffects()
+{
+    if (!file.has("effects"))
+        return;
+    const JsonValue list = file.list("effects");
+    if (!list.exists())
+        return;
+    song.effects.fill(NoEffect{});
+    std::set<int> found;
+    int leftOut = 0;
+    for (const JsonMember& member : list.members()) {
+        FieldReader fields(member.value, {"place", "kind", "on", "settings"});
+        const auto place = fields.exact("place", 1, effectPlaceCount);
+        if (!place || !found.insert(*place).second) {
+            ++leftOut;
+            continue;
+        }
+        const std::string part = "FX " + std::to_string(*place);
+        song.effects.at(static_cast<std::size_t>(*place - 1)) = readEffect(part, fields);
+        notes.add(part, fields);
+    }
+    notes.addLeftOut(leftOut, "effect without a valid place of its own", "effects without a valid place of their own");
+}
+
+Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
+{
+    const JsonValue kind = fields.any("kind");
+    if (kind.text() == "delay") {
+        Delay delay = readDelay(part, fields.object("settings"));
+        if (fields.has("on"))
+            delay.isOn = fields.flag("on", true);
+        return delay;
+    }
+    if (const auto laterKind = kind.text()) {
+        NameList unknown;
+        unknown.add(*laterKind);
+        notes.addUnknown(part, unknown);
+    } else if (kind.exists()) {
+        fields.markRepaired("kind");
+    }
+    return NoEffect{};
+}
+
+Delay SongReader::readDelay(const std::string& part, JsonValue source)
+{
+    Delay delay;
+    if (!source.exists())
+        return delay;
+    FieldReader fields(source, {"left", "right", "repeats", "high_cut", "volume"});
+    delay.left = fields.bounded("left", delay.left);
+    delay.right = fields.bounded("right", delay.right);
+    delay.repeats = fields.bounded("repeats", delay.repeats);
+    delay.highCut = fields.bounded("high_cut", delay.highCut);
+    delay.volume = fields.bounded("volume", delay.volume);
+    notes.add(part, fields);
+    return delay;
 }
 
 void SongReader::readMaster()
@@ -466,7 +552,8 @@ ReadTracks SongReader::readPattern(int number, FieldReader& fields)
     NameList unknown;
     int leftOut = 0;
     for (const JsonMember& member : fields.list("cells").members()) {
-        FieldReader cell(member.value, {"track", "step", "type", "pitch", "instrument", "velocity", "glide"});
+        FieldReader cell(
+            member.value, {"track", "step", "type", "pitch", "instrument", "velocity", "glide", "arpeggio"});
         const auto track = cell.exact("track", 1, isOld ? oldTrackCount : tracksInPattern);
         const auto step = cell.exact("step", 1, stepCount);
         const auto read = readSlot(cell);
@@ -506,7 +593,37 @@ std::optional<Slot> SongReader::readSlot(FieldReader& fields)
     note.instrument = fields.bounded("instrument", note.instrument);
     note.velocity = fields.bounded("velocity", note.velocity);
     note.glide = fields.flag("glide", false);
+    if (fields.has("arpeggio"))
+        note.arp = readArp(fields);
     return note;
+}
+
+/// A value that is missing or wrong is off. Without a list, the note is an ordinary one.
+std::optional<ArpPitches> SongReader::readArp(FieldReader& fields)
+{
+    const JsonValue list = fields.list("arpeggio");
+    if (!list.exists())
+        return std::nullopt;
+    ArpPitches arp;
+    std::size_t place = 0;
+    bool isRight = true;
+    for (const JsonMember& member : list.members()) {
+        const auto number = member.value.number();
+        const bool isOff = member.value.text() == "off";
+        if (place == ArpPitches::count || (!number && !isOff)) {
+            isRight = false;
+        } else if (number) {
+            constexpr double furthest = ArpPitches::furthest;
+            const double semitones = std::clamp(std::round(*number), -furthest, furthest);
+            isRight = isRight && semitones == *number;
+            arp.set(place, static_cast<int>(semitones));
+        }
+        if (++place > ArpPitches::count)
+            break;
+    }
+    if (!isRight || place != ArpPitches::count)
+        fields.markRepaired("arpeggio");
+    return arp;
 }
 
 /// The text and its tree are released before the finished song is measured, which takes as much memory again.
@@ -517,11 +634,27 @@ Result<OpenedSong> readParts(std::string_view text, const SoundRules& rules)
     if (!tree)
         return *error;
     FieldReader file(tree->root(), {"format", "formatVersion", "oldestReader", "savedBy", "song", "shape", "tracks",
-                                    "master", "instruments", "savedSounds", "patterns", "order"});
+                                    "effects", "master", "instruments", "savedSounds", "patterns", "order"});
     SongReader reader(file, rules);
     if (const auto refused = reader.read())
         return *refused;
     return OpenedSong{std::move(reader.song), std::move(reader.notes.report)};
+}
+
+void addSoundsThatDiffer(OpenedSong& opened, const SoundRules& rules)
+{
+    if (!rules.soundsDifferentNow)
+        return;
+    const Song& song = opened.song;
+    int number = 0;
+    for (const Instrument& sound : song.instruments) {
+        ++number;
+        if (rules.soundsDifferentNow(sound, song, number))
+            opened.report.differentSounds.add("Instrument " + std::to_string(number) + ": " + sound.name);
+    }
+    for (const Instrument& sound : song.savedSounds)
+        if (rules.soundsDifferentNow(sound, song, 0))
+            opened.report.differentSounds.add("Saved sound \"" + sound.name + '"');
 }
 
 } // namespace
@@ -533,6 +666,7 @@ Result<OpenedSong> songFromText(std::string_view text, const SoundRules& rules)
         return read;
     OpenedSong opened = std::move(read).value();
     opened.song = finishedSong(std::move(opened.song), rules);
+    addSoundsThatDiffer(opened, rules);
     if (rules.bringSongUpToDate)
         opened.song = finishedSong(rules.bringSongUpToDate(std::move(opened.song)), rules);
     if (!writeFinishedSong(opened.song, rules))

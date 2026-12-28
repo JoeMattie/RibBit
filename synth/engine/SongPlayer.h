@@ -64,6 +64,11 @@ struct LetGoOfNote {
     Touch by = {};
     std::optional<std::uint32_t> visit = {}; ///< The one that ends the note of a key. At once when it has begun.
 };
+/// More keys belong to the one that sounds on this track. Does nothing when no key does.
+struct ChangeChordOfKey {
+    int track;
+    ArpPitches chord;
+};
 struct SetMetronome {
     bool isOn;
 };
@@ -86,6 +91,7 @@ using PlayerCommand = std::variant<PlayFromStep,
     SetPlayOptions,
     SoundNote,
     LetGoOfNote,
+    ChangeChordOfKey,
     LeaveOutStep,
     SetMetronome,
     SetHalfSpeed,
@@ -150,7 +156,8 @@ public:
     /// See Sequencer::playingColumn().
     std::optional<Identity> playingColumn() const { return sequencer.playingColumn(); }
     bool isJumpWaiting() const { return sequencer.isJumpWaiting(); }
-    bool isSilent() const { return synth.isSilent(); }
+    /// True once every note has faded out and the last echo is over.
+    bool isSilent() const { return synth.isSilent() && mixer.isSilent(); }
 
     /// How many samples late everything comes out, because the limiter looks ahead. This many are still to
     /// come when isSilent() turns true. An export leaves out this many at the beginning.
@@ -183,6 +190,7 @@ private:
     void carryOut(const SetPlayOptions& command, const Song& song);
     void carryOut(const SoundNote& command, const Song& song);
     void carryOut(const LetGoOfNote& command, const Song& song);
+    void carryOut(const ChangeChordOfKey& command, const Song& song);
     void carryOut(const LeaveOutStep& command, const Song& song);
     void carryOut(const SetMetronome& command, const Song& song);
     void carryOut(const SetHalfSpeed& command, const Song& song);

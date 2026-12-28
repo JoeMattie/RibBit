@@ -17,8 +17,11 @@ SeenSong lookAtSong(Disk& disk, const std::filesystem::path& file, const SoundRu
         return {.song = {}, .message = "This song is only in the cloud, not on this computer. Open downloads it."};
     auto read = openSongFile(disk, real, rules);
     if (!read)
-        return {.song = {}, .message = toText(read.error().message)};
-    auto& found = read.value();
+        return {.song = {},
+                .message = toText(read.error().message),
+                .isDamaged = read.error().kind != ErrorKind::fileMissing && read.error().kind != ErrorKind::cannotRead};
+    auto found = std::move(read).value();
+    found.report.differentSounds = {}; // Opening the song says it, and names them.
     return {.song = std::make_shared<const Song>(std::move(found.song)),
             .message = questions::hasSomethingToSay(found.report) ? toText(openingMessage(found.report, songFile))
                                                                   : juce::String{}};
@@ -32,10 +35,13 @@ SongPreview::SongPreview(const BrowsedDisk& browsed)
 
 void SongPreview::show(const SongBrowser::Row& song)
 {
-    if (shown == song)
+    const auto isSameFile = shown && shown->path == song.path && shown->changed == song.changed &&
+                            shown->leadsTo == song.leadsTo;
+    if (!isSameFile)
+        showNothing();
+    shown = song; // The other versions can be new.
+    if (isSameFile)
         return;
-    showNothing();
-    shown = song;
     const auto now = juce::Time::getMillisecondCounter();
     const auto isHurrying = now - std::exchange(askedAt, now) < static_cast<juce::uint32>(millisecondsOfRest);
     isHurrying ? startTimer(millisecondsOfRest) : read();
@@ -69,13 +75,16 @@ void SongPreview::read()
 
 juce::String SongPreview::title() const
 {
-    return seen.song != nullptr ? shown->name : juce::String{};
+    return seen.song != nullptr ? shown->fileName() : juce::String{};
 }
 
 juce::String SongPreview::message() const
 {
     const auto waiting = forSong.text();
-    return waiting.isNotEmpty() ? waiting : seen.message;
+    if (waiting.isNotEmpty())
+        return waiting;
+    const auto hasOlder = seen.isDamaged && !shown->versions.empty();
+    return hasOlder ? seen.message + " Turn off Version mode to open an older version." : seen.message;
 }
 
 } // namespace iconsequence

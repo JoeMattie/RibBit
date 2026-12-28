@@ -50,6 +50,14 @@ Song shortNoteInLastBlock()
     return song;
 }
 
+/// The echoes end within the longest tail with up to 60 % repeats.
+Song withEchoes(Song song, int repeats)
+{
+    song.effects[0] = Delay{.left = EchoSteps{4}, .right = EchoSteps{3}, .repeats = Repeats{repeats}};
+    song.tracks[0].sends[0] = Volume{80};
+    return song;
+}
+
 std::vector<float> renderedLeft(const Song& song, double sampleRate)
 {
     std::vector<float> left;
@@ -229,4 +237,51 @@ TEST_CASE("the end of the held note is the end of playback without the delay")
 TEST_CASE("the end of a short note in the last block is the end of playback without the delay")
 {
     checkEndMatchesPlayback(shortNoteInLastBlock(), 48000);
+}
+
+TEST_CASE("a render waits for the last echo, and has every sample of playback")
+{
+    const Song dry = shortNoteInLastBlock();
+    const Song song = withEchoes(dry, 30);
+    checkEndMatchesPlayback(song, 48000);
+    const auto echoes = static_cast<int>(renderedLeft(song, 48000).size() - renderedLeft(dry, 48000).size());
+    CHECK(echoes > 5 * 12000); // Four steps are 12,000 samples, and an echo of 30 % is 100 dB down after ten.
+    CHECK(echoes < 11 * 12000);
+}
+
+TEST_CASE("echoes that ring for longer than the longest tail are faded out there")
+{
+    const Song song = withEchoes(shortNoteInLastBlock(), Repeats::highest);
+    const TemporaryFolder folder;
+    auto exported =
+        renderForExport(song, {.end = SongEnd::soundsFadeOut, .scratchFolder = folder.path, .sampleRate = 48000});
+    REQUIRE(exported.ok());
+    RenderedSong rendered = std::move(exported).value();
+    const Sound sound = playAll(rendered);
+    CHECK(static_cast<std::int64_t>(sound.left.size()) == songFrames(song, 48000) + 10 * 48000);
+    CHECK(sound.left.back() == 0.0f);
+}
+
+// Number 5 under "How to check it" in docs/spec/later-features.md.
+TEST_CASE("the echo of a short hit on the last step is in the file, and an exact stop leaves the length as it is")
+{
+    Song hit = makeNewSong();
+    hit.instruments[0].controls = {{"attack", 1.0}, {"decay", 40.0}, {"sustain", 0.0}, {"release", 10.0}};
+    hit.patterns[0].at({0, stepCount - 1}) = Note{};
+    const Song song = withEchoes(hit, 0);
+    const TemporaryFolder folder;
+    const auto framesFrom = [&](SongEnd end) {
+        auto exported = renderForExport(song, {.end = end, .scratchFolder = folder.path, .sampleRate = 48000});
+        REQUIRE(exported.ok());
+        RenderedSong rendered = std::move(exported).value();
+        return playAll(rendered).left;
+    };
+    const std::vector<float> sound = framesFrom(SongEnd::soundsFadeOut);
+    const auto end = sound.begin() + songFrames(song, 48000);
+    const auto echo = std::find_if(end, sound.end(), [](float sample) { return sample != 0.0f; });
+    CHECK(echo - end >= 18000); // 375 ms.
+    CHECK(echo - end <= 18001); // A wave may begin with one sample of silence.
+    CHECK(*std::max_element(echo, sound.end()) > 0.01f);
+
+    CHECK(static_cast<std::int64_t>(framesFrom(SongEnd::stopAtLastStep).size()) == songFrames(song, 48000));
 }

@@ -34,21 +34,28 @@ struct SongRig : SynthRig {
     SongSounds songSounds{app};
 };
 
+// The name for one more sound in a song with these saved sounds. Each rig is large. On the stack, the compiler would put
+// those of all calls into the test function.
+juce::String suggested(const std::vector<const char*>& saved, const std::string& sound, bool fromDefaults)
+{
+    return std::make_unique<SongRig>(saved)->songSounds.suggestName(sound, fromDefaults);
+}
+
 } // namespace
 
 TEST_CASE("a sound from Defaults gets the next free number in the song, and any other keeps its name while it is free")
 {
-    CHECK(SongRig{}.songSounds.suggestName("Kick", true) == "Kick 1");
-    CHECK(SongRig{{"Kick 1"}}.songSounds.suggestName("Kick", true) == "Kick 2");
-    CHECK(SongRig{{"kick 1", "KICK 2"}}.songSounds.suggestName("Kick", true) == "Kick 3");
-    CHECK(SongRig{{"Kick 2"}}.songSounds.suggestName("Kick", true) == "Kick 1");
-    CHECK(SongRig{{"Kick"}}.songSounds.suggestName("Kick", true) == "Kick 1");
+    CHECK(suggested({}, "Kick", true) == "Kick 1");
+    CHECK(suggested({"Kick 1"}, "Kick", true) == "Kick 2");
+    CHECK(suggested({"kick 1", "KICK 2"}, "Kick", true) == "Kick 3");
+    CHECK(suggested({"Kick 2"}, "Kick", true) == "Kick 1");
+    CHECK(suggested({"Kick"}, "Kick", true) == "Kick 1");
 
-    CHECK(SongRig{}.songSounds.suggestName("Night bus", false) == "Night bus");
-    CHECK(SongRig{{"night BUS"}}.songSounds.suggestName("Night bus", false) == "Night bus 2");
-    CHECK(SongRig{{"Kick 1", "Kick 2"}}.songSounds.suggestName("Kick 1", false) == "Kick 3");
+    CHECK(suggested({}, "Night bus", false) == "Night bus");
+    CHECK(suggested({"night BUS"}, "Night bus", false) == "Night bus 2");
+    CHECK(suggested({"Kick 1", "Kick 2"}, "Kick 1", false) == "Kick 3");
     const std::string longest(PresetList::longestName, 'x');
-    CHECK(SongRig{{longest.c_str()}}.songSounds.suggestName(longest, false).length() == PresetList::longestName);
+    CHECK(suggested({longest.c_str()}, longest, false).length() == PresetList::longestName);
 }
 
 TEST_CASE("saving into the song is one Undo step, and the instrument takes the name")
@@ -86,6 +93,17 @@ TEST_CASE("a letter with an accent has a capital as well")
     CHECK(rig.songSounds.find(juce::String::fromUTF8("CAF\xc3\x89")) != nullptr);
     CHECK(rig.songSounds.find("Cafe") == nullptr);
     CHECK(rig.songSounds.suggestName("CAF\xc3\x89", false) == juce::String::fromUTF8("CAF\xc3\x89 2"));
+}
+
+TEST_CASE("of two names that differ only in capital letters, each can stay as it is when somebody renames it")
+{
+    SongRig rig{{"Bass", "bass"}};
+    const auto steps = test::undoStepsIn(rig.app.editor);
+    CHECK(rig.songSounds.rename("Bass", "Bass").ok());
+    CHECK(rig.songSounds.rename("bass", " bass ").ok());
+    CHECK_FALSE(rig.songSounds.rename("bass", "BASS").ok());
+    CHECK(rig.saved() == "Bass, bass");
+    CHECK(test::undoStepsIn(rig.app.editor) == steps);
 }
 
 TEST_CASE("a song with two names that differ only in capital letters keeps both")

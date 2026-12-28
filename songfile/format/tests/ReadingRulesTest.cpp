@@ -434,7 +434,7 @@ TEST_CASE("of a name that appears twice, the first one counts")
 
 TEST_CASE("an unknown field is a repair in our own version, and newer in a newer file")
 {
-    const std::string text = with(plain, "\"order\":", R"("effects":{"echo":1},"order":)");
+    const std::string text = with(plain, "\"order\":", R"("later":{"a":1},"order":)");
     const OpenedSong same = opened(text);
     CHECK(same.report.repairs.count() == 1);
     CHECK(same.report.losesParts);
@@ -443,7 +443,7 @@ TEST_CASE("an unknown field is a repair in our own version, and newer in a newer
     CHECK(newer.report.repairs.empty());
     CHECK(newer.report.losesParts);
     CHECK(newer.report.newer);
-    CHECK(newer.report.newerParts.kept() == std::vector<std::string>{"The file: effects"});
+    CHECK(newer.report.newerParts.kept() == std::vector<std::string>{"The file: later"});
 }
 
 TEST_CASE("something new in every note is one line for the pattern")
@@ -551,4 +551,30 @@ TEST_CASE("the person is told what happened")
     CHECK(opened(repaired).report.repairs.kept() == std::vector<std::string>{"The song: tempo"});
     CHECK(openingMessage(opened(with(plain, "\"saw\"", "\"painted\"")).report, songFile) ==
           "This song was made with a newer version. Some of it will be missing or sound different.");
+}
+
+TEST_CASE("the person hears which sounds of a song sound a little different now, and the file may still be saved")
+{
+    SoundRules rules = rulesForSynth(9);
+    rules.soundsDifferentNow = [](const Instrument& sound, const Song& song, int number) {
+        CHECK(song.instruments.size() == 1);
+        CHECK(number == (sound.name == "Bass" ? 1 : 0));
+        return sound.name != "Lead";
+    };
+    rules.bringSongUpToDate = [](Song song) {
+        song.instruments[0].name = "Brought up to date";
+        return song;
+    };
+    const std::string saved = R"("drum":false,"synthVersion":7,"settings":{"cutoff":500.0,"tune":4,"waveform":"saw"}})";
+    const std::string text = with(plain, "\"patterns\":", R"("savedSounds":[{"name":"Lead",)" + saved + R"(,{"name":"Pad",)"
+                                                              + saved + "],\"patterns\":");
+    const auto song = songFromText(text, rules);
+    REQUIRE(song.ok());
+    const ReadReport& report = song.value().report;
+    CHECK(song.value().song.instruments[0].name == "Brought up to date");
+    CHECK(report.differentSounds.kept() == std::vector<std::string>{"Instrument 1: Bass", "Saved sound \"Pad\""});
+    CHECK_FALSE(report.keepOriginal());
+    CHECK(openingMessage(report, songFile) == "The arpeggiator now does what Roll did, and it moves the whole sound. "
+                                              "So some sounds may be a little different.");
+    CHECK(opened(plain).report.differentSounds.empty());
 }

@@ -73,17 +73,16 @@ MouseCarry::~MouseCarry()
 
 void MouseCarry::mouseDown(const juce::MouseEvent& event)
 {
-    if (isOther(event))
+    const bool isOtherPointerDown = holder && *holder != event.source && holder->isDragging();
+    if (isOtherPointerDown)
         return;
-    holder = event.source;
-    words.reset();
-    forget();
-    hasCarried = false;
+    endPress(); // In case the last release never arrived.
     const auto* all = source.getViewedComponent();
     const auto isOnBar = all != event.eventComponent && !all->isParentOf(event.eventComponent);
     if (isOnBar || !event.source.canHover() || !event.mods.isLeftButtonDown() || event.mods.isPopupMenu())
         return;
     pressed = event.eventComponent;
+    holder = event.source;
     words = take(event);
 }
 
@@ -137,12 +136,10 @@ void MouseCarry::timerCallback()
 
 void MouseCarry::mouseUp(const juce::MouseEvent& event)
 {
-    if (isOther(event))
+    if (holder != event.source)
         return;
-    if (!hasCarried) {
-        words.reset();
-        return forget();
-    }
+    if (!hasCarried)
+        return endPress();
     if (title != nullptr && isMouseLost())
         stop();
     if (title != nullptr) {
@@ -152,12 +149,18 @@ void MouseCarry::mouseUp(const juce::MouseEvent& event)
         follow();
     }
     const auto drop = whatToDrop();
-    stop();
-    hasCarried = false;
-    escape.released();
+    endPress();
     changed();
     if (drop)
         drop();
+}
+
+void MouseCarry::endPress()
+{
+    stop();
+    holder.reset();
+    if (std::exchange(hasCarried, false))
+        escape.released();
 }
 
 void MouseCarry::stop()

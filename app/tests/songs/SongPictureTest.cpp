@@ -41,26 +41,33 @@ bool areSamePixels(const juce::Image& one, const juce::Image& other)
     return true;
 }
 
-void fill(Pattern& pattern, Pitch pitch)
-{
-    for (int track = 0; track < tracksInPattern; ++track)
-        for (int step = 0; step < stepCount; ++step)
-            pattern.at({track, step}) = Note{.pitch = pitch, .instrument = InstrumentNumber{1}};
-}
-
 // The pitches of twelve patterns, which all have different colours.
 Pitch pitchOf(int pattern) { return Pitch{36 + pattern % 12}; }
 
-// Columns whose patterns are full of one note each, so that each chip has one colour. The third row is empty in every
-// second column, and the last row in all.
+// Fills each pattern with one note, and gives its instrument the same colour, so that the whole chip has that one.
+void fillWithOneColourEach(Song& song)
+{
+    song.instruments.resize(12, song.instruments.front());
+    for (auto& pattern : song.patterns) {
+        const auto number = shownNumber(pattern.id);
+        const auto index = number % 12;
+        const auto colour = look::noteFill(pitchOf(number));
+        song.instruments[static_cast<size_t>(index)].colour =
+            OwnColour{colour.getRed(), colour.getGreen(), colour.getBlue()};
+        for (int track = 0; track < tracksInPattern; ++track)
+            for (int step = 0; step < stepCount; ++step)
+                pattern.at({track, step}) = Note{.pitch = pitchOf(number), .instrument = InstrumentNumber{index + 1}};
+    }
+}
+
+// Columns in which each chip has one colour. The third row is empty in every second column, and the last row in all.
 Song colouredSong(int columnCount)
 {
     std::vector<test::ColumnNumbers> columns;
     for (int place = 0; place < columnCount; ++place)
         columns.push_back({place % 12, (place + 5) % 12, place % 2 == 0 ? (place + 9) % 12 : -1, -1});
     auto song = test::songWithColumns(columns);
-    for (auto& pattern : song.patterns)
-        fill(pattern, pitchOf(shownNumber(pattern.id)));
+    fillWithOneColourEach(song);
     return song;
 }
 
@@ -212,6 +219,24 @@ TEST_CASE("a pattern without notes keeps its grey chip and its number in a song 
     CHECK(white > 100);
 }
 
+TEST_CASE("the picture of a song changes with the colour of an instrument, also when its chips are small")
+{
+    auto song = songOfDifferentPatterns(60);
+    for (const int side : {largePicture, 156}) {
+        CAPTURE(side);
+        const auto layout = songPictureLayout(60, side, 1);
+        const auto before = songPicture(song, layout, digitShapes(), *look::palette());
+        auto other = song;
+        other.instruments.front().colour = OwnColour{255, 0, 0};
+        const auto after = songPicture(other, layout, digitShapes(), *look::palette());
+        int most = 0;
+        for (int y = 0; y < side; ++y)
+            for (int x = 0; x < side; ++x)
+                most = std::max(most, largestDifference(before.getPixelAt(x, y), after.getPixelAt(x, y)));
+        CHECK(most > 15);
+    }
+}
+
 TEST_CASE("a chip in a song picture has the pixels of the chip in the Pattern Grid")
 {
     const auto song = songOfDifferentPatterns(60);
@@ -255,7 +280,7 @@ TEST_CASE("each chip of a song picture has a darker edge on all sides, also in t
     // All chips are alike, so that only their shape makes a difference.
     auto alike = [](int columns) {
         auto song = test::songWithColumns(std::vector<test::ColumnNumbers>(static_cast<size_t>(columns), {0, 0, 0, 0}));
-        fill(song.patterns.front(), pitchOf(0));
+        fillWithOneColourEach(song);
         return song;
     };
     struct Case {

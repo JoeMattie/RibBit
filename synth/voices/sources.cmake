@@ -1,4 +1,5 @@
 set(sources
+    Arpeggio.cpp
     Envelope.cpp
     Filter.cpp
     Glide.cpp
@@ -16,6 +17,7 @@ set(sources
     TrackVoices.cpp
     Voice.cpp)
 set(tests
+    tests/ArpeggioTest.cpp
     tests/DesignTest.cpp
     tests/DrumTest.cpp
     tests/FineTuneTest.cpp
@@ -25,6 +27,7 @@ set(tests
     tests/LoadTest.cpp
     tests/Measure.cpp
     tests/OldChordsTest.cpp
+    tests/OldRollTest.cpp
     tests/OscillatorTest.cpp
     tests/Reference.cpp
     tests/SettingsTest.cpp

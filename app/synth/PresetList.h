@@ -1,12 +1,15 @@
 #pragma once
 
 #include "OwnWaves.h"
+#include "SongSounds.h"
+
+#include <variant>
 
 namespace iconsequence {
 
 // One of the folders that a person can open in the list of sounds.
 struct SoundFolder {
-    enum class Kind { defaults, own };
+    enum class Kind { song, defaults, own };
 
     Kind kind = Kind::defaults;
     std::string name = {}; // Of an own one, as in OwnPresetId.
@@ -15,33 +18,37 @@ struct SoundFolder {
     bool operator==(const SoundFolder&) const = default;
 };
 
-// Every sound a person can start from: the built-in ones in their own order, then the person's own, folder by folder.
-// Or the same for the waves, which are all in one folder.
+// Which sound of the list, whatever it is called by now: one of the person's own by its number, one that the song keeps
+// by its identity. All built-in ones are 0, because their names tell them apart. Only good until the app closes.
+using SoundId = std::variant<OwnPresetNumber, Identity>;
+
+// Every sound a person can start from: those that the song keeps, then the built-in ones in their own order, then the
+// person's own, folder by folder.
+// Or the same for the waves. The own ones are all in one folder, and the song has no list of them.
 class PresetList {
 public:
-    enum class Of { sounds, waves };
-
-    PresetList(const std::vector<Preset>& builtIn, OwnPresets&, Of = Of::sounds);
+    PresetList(const std::vector<Preset>& builtIn, OwnPresets&, AppContext&);
+    static PresetList ofWaves(OwnPresets&);
 
     static constexpr int longestName = longestInstrumentName;
 
     struct Entry {
-        const Instrument* sound; // Never null. Good until the person's own presets change.
+        const Instrument* sound; // Never null. Good until the song or the person's own presets change.
         std::string_view purpose;
-        bool isOwn;
-        std::string folder;         // Of the person's own ones.
-        bool isNewer;               // Made with a newer version of the app, or with parts of one.
-        OwnPresetNumber number = 0; // Of the person's own ones too.
+        SoundFolder folder;
+        SoundId id = {};
 
-        OwnPresetId id() const { return {sound->name, folder}; }
-        SoundFolder place() const { return isOwn ? SoundFolder{SoundFolder::Kind::own, folder} : SoundFolder{}; }
+        bool isBuiltIn() const { return folder.kind == SoundFolder::Kind::defaults; }
+        bool isOwn() const { return folder.kind == SoundFolder::Kind::own; }
+        OwnPresetId ownId() const { return {sound->name, folder.name}; }
     };
 
     // What messages call one of them.
-    juce::String noun() const { return kind == Of::waves ? "wave" : "sound"; }
+    juce::String noun() const { return isOfWaves() ? "wave" : "sound"; }
 
     std::vector<Entry> all() const;
-    // In the order of the list. Defaults come first. The folder of the waves is there only when a sound is in it too.
+    // In the order of the list. The one of the song comes first. The folder of the waves is there only when a sound is
+    // in it too.
     std::vector<SoundFolder> folders() const;
     bool hasOwnFolder(const std::string& name) const;
     std::vector<Entry> soundsIn(const SoundFolder&) const;
@@ -50,8 +57,8 @@ public:
     // The person's own one with this name in this folder, or 0.
     OwnPresetNumber ownNumber(const OwnPresetId&) const;
     std::optional<Entry> numbered(OwnPresetNumber) const;
-    // Where sounds go when nobody has said where: the first own folder, which is Custom 1 as long as that is there.
-    std::string usualFolder() const;
+    // The one that a new sound with this name would replace in this folder.
+    std::optional<SoundId> soundNamed(const juce::String& name, const SoundFolder&) const;
 
     // Says why the person cannot give a sound this name in any folder, or nothing when they can.
     static std::optional<juce::String> problemWithName(const juce::String& name);
@@ -63,22 +70,28 @@ public:
     std::optional<juce::String> problemWithFolderName(const juce::String& name,
                                                       const std::optional<std::string>& old = {}) const;
 
-    // The name to begin with when this sound is saved in one of the person's folders. One of Defaults always gets a
-    // number, such as "Kick 1", so that people know their own version from it. Any other keeps its name, and gets a
-    // number only when that name belongs to another sound there.
-    juce::String suggestName(const Entry&, const std::string& folder) const;
+    // The name to begin with when this sound is saved in this folder. One of Defaults always gets a number, such as
+    // "Kick 1", so that people know their own version from it. Any other keeps its name, and gets a number only when
+    // that name belongs to another sound there. In the song, a version of a sound that is there gets the next number.
+    juce::String suggestName(const Entry&, const SoundFolder&) const;
     juce::String suggestFolderName() const; // Such as "Custom 2".
 
     OwnPresets& own() { return ownPresets; }
     const OwnPresets& own() const { return ownPresets; }
+    // Only of a list of sounds.
+    SongSounds& inSong() { return *songSounds; }
+    const SongSounds& inSong() const { return *songSounds; }
 
 private:
-    bool isOneOfThese(const OwnPreset& own) const { return (ownWaveIn(own) != nullptr) == (kind == Of::waves); }
+    PresetList(const std::vector<Preset>& builtIn, OwnPresets&);
+
+    bool isOfWaves() const { return !songSounds; }
+    bool isOneOfThese(const OwnPreset& own) const { return (ownWaveIn(own) != nullptr) == isOfWaves(); }
     bool hasFolder(const juce::String& shownName) const;
 
     const std::vector<Preset>& builtInPresets;
     OwnPresets& ownPresets;
-    const Of kind;
+    std::optional<SongSounds> songSounds; // Only in a list of sounds.
 };
 
 } // namespace iconsequence
