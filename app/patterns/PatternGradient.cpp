@@ -559,7 +559,8 @@ ColouredPattern colouredPattern(const Pattern& pattern, const SongSounds& sounds
         for (size_t step = 0; step < filled.size(); ++step)
             if (const auto noteStep = filled[step]) {
                 const auto& note = std::get<Note>(slots[static_cast<size_t>(*noteStep)]);
-                coloured[track][step] = {palette.noteFill(note.pitch), colourOf(note.instrument, sounds, palette)};
+                const auto instrument = colourOf(note.instrument, sounds, palette);
+                coloured[track][step] = {palette.noteFill(note.pitch, instrument), instrument};
             }
     }
     return coloured;

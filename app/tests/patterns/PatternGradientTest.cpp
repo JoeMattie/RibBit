@@ -1,6 +1,7 @@
 #include "../OtherSkin.h"
 #include "app.h"
 #include "look/Oklab.h"
+#include "look/Skins.h"
 #include "patterns/PatternGradient.h"
 #include "synth/instruments/Presets.h"
 
@@ -651,6 +652,21 @@ TEST_CASE("the colours come from the skin that is given, but not the one that so
     const auto coloured = patterns::colouredPattern(pattern, sounds, other);
     CHECK(coloured[0][0] == NoteColours{other.noteFill(Pitch{40}), other.instrumentColour(1)});
     CHECK(coloured[1][0] == NoteColours{other.noteFill(Pitch{40}), juce::Colour{200, 40, 90}});
+}
+
+TEST_CASE("with the instrument in the notes, a chip has the mixed colours of the grid")
+{
+    std::vector<Instrument> instruments{builtIn("Kick"), builtIn("Kick")};
+    instruments[1].colour = OwnColour{200, 40, 90};
+    Pattern pattern;
+    pattern.at({0, 0}) = Note{.pitch = Pitch{40}};
+    pattern.at({1, 0}) = Note{.pitch = Pitch{40}, .instrument = InstrumentNumber{2}};
+    const look::Palette palette{look::withInstrumentInNotes({}, true)};
+    const auto coloured = patterns::colouredPattern(pattern, soundsAt({}, instruments), palette);
+    const juce::Colour first = palette.instrumentColour(1), second{200, 40, 90};
+    CHECK(coloured[0][0] == NoteColours{palette.noteFill(Pitch{40}, first), first});
+    CHECK(coloured[1][0] == NoteColours{palette.noteFill(Pitch{40}, second), second});
+    CHECK(coloured[0][0]->note != coloured[1][0]->note);
 }
 
 TEST_CASE("songs give notes the same colours when their tempo, shuffle, envelopes and instrument colours are the same")
