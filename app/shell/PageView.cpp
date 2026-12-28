@@ -186,6 +186,18 @@ public:
         });
     }
 
+    // A frame around slots at the edge of the grid reaches a little outside it. When only that part has to be drawn,
+    // JUCE leaves the grid out. A Mac draws each changed place alone, so this happens often there.
+    void paint(juce::Graphics& g) override
+    {
+        const auto place = g.getClipBounds();
+        const auto inside = grid.getBounds();
+        if (place.intersects(inside) || !place.intersects(inside.expanded(static_cast<int>(grid::outlineReach))))
+            return;
+        g.setOrigin(inside.getPosition());
+        grid.paint(g);
+    }
+
     bool isPageInReach() const override { return drawer != nullptr || (question == nullptr && !isWindowOpen); }
 
     bool hitTest(int x, int y) override
