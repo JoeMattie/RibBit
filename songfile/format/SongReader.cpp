@@ -1,3 +1,4 @@
+#include "songfile/format/ArpeggiatorUse.h"
 #include "songfile/format/AutomationRules.h"
 #include "songfile/format/CleanText.h"
 #include "songfile/format/FieldReader.h"
@@ -488,7 +489,7 @@ void SongReader::fillInstruments(std::map<int, Instrument> found, bool listMissi
         Instrument startingSound;
         startingSound.name = name;
         startingSound.synthVersion = rules.newestSynth;
-        song.instruments.push_back(finishedSound(std::move(startingSound), rules));
+        song.instruments.push_back(std::move(startingSound));
         if (!listMissing)
             notes.addRepair(name, "missing, and now has the starting sound");
     }
@@ -699,7 +700,8 @@ std::optional<Slot> SongReader::readSlot(FieldReader& fields)
     return note;
 }
 
-/// A value that is missing or wrong is off. Without a list, the note is an ordinary one.
+/// A value that is missing or wrong is off, and in the first place it is the note itself. Without a list, the note is an
+/// ordinary one.
 std::optional<ArpPitches> SongReader::readArp(FieldReader& fields)
 {
     const JsonValue list = fields.list("arpeggio");
@@ -710,14 +712,17 @@ std::optional<ArpPitches> SongReader::readArp(FieldReader& fields)
     bool isRight = true;
     for (const JsonMember& member : list.members()) {
         const auto number = member.value.number();
-        const bool isOff = member.value.text() == "off";
-        if (place == ArpPitches::count || (!number && !isOff)) {
+        if (place == ArpPitches::count) {
             isRight = false;
         } else if (number) {
             constexpr double furthest = ArpPitches::furthest;
             const double semitones = std::clamp(std::round(*number), -furthest, furthest);
             isRight = isRight && semitones == *number;
             arp.set(place, static_cast<int>(semitones));
+        } else if (member.value.text() == "off") {
+            arp.set(place, std::nullopt); // Also in the first place, in an older song.
+        } else {
+            isRight = false;
         }
         if (++place > ArpPitches::count)
             break;
@@ -740,6 +745,16 @@ Result<OpenedSong> readParts(std::string_view text, const SoundRules& rules)
     if (const auto refused = reader.read())
         return *refused;
     return OpenedSong{std::move(reader.song), std::move(reader.notes.report)};
+}
+
+void fillArpeggiators(Song& song, const SoundRules& rules)
+{
+    const ArpeggiatorUse use(song);
+    int number = 0;
+    for (Instrument& sound : song.instruments)
+        fillArpeggiator(sound.controls, rules, use.has(++number));
+    for (Instrument& sound : song.savedSounds)
+        fillArpeggiator(sound.controls, rules, false);
 }
 
 void addSoundsThatDiffer(OpenedSong& opened, const SoundRules& rules)
@@ -766,6 +781,7 @@ Result<OpenedSong> songFromText(std::string_view text, const SoundRules& rules)
     if (!read)
         return read;
     OpenedSong opened = std::move(read).value();
+    fillArpeggiators(opened.song, rules);
     opened.song = finishedSong(std::move(opened.song), rules);
     addSoundsThatDiffer(opened, rules);
     if (rules.bringSongUpToDate)

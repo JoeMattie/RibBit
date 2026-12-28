@@ -58,6 +58,19 @@ SettingRule ofArpeggiator(SettingRule rule)
     return ofWholeSound(leftOutUnlessChanged(std::move(rule)));
 }
 
+SettingRule arpeggioSpeed()
+{
+    SettingRule rule = ofArpeggiator(choice("arpeggio_speed",
+        {"1_per_step", "2_per_step", "3_per_step", "4_per_step", "6_per_step", "8_per_step", "all_at_once"},
+        "1_per_step"));
+    rule.whenMissing = "4_per_step"; // As new sounds had it in test 54.
+    rule.laterChoices = {"1_per_16_steps", "1_per_8_steps", "1_per_6_steps", "1_per_4_steps", "1_per_3_steps",
+        "3_per_8_steps", "1_per_2_steps", "2_per_3_steps", "3_per_4_steps", "5_per_4_steps", "4_per_3_steps",
+        "3_per_2_steps", "5_per_2_steps", "5_per_step"};
+    rule.choices.insert(rule.choices.end(), rule.laterChoices.begin(), rule.laterChoices.end());
+    return rule;
+}
+
 SettingRule arpeggioPitch(std::string id, ControlValue normal)
 {
     SettingRule rule = ofArpeggiator(numberOrOff(std::move(id), -24, 24));
@@ -311,9 +324,7 @@ const SoundRules& synthRules()
             arpeggioPitch("arpeggio_3", "off"),
             arpeggioPitch("arpeggio_4", "off"),
             arpeggioPitch("arpeggio_5", "off"),
-            ofArpeggiator(choice("arpeggio_speed",
-                {"1_per_step", "2_per_step", "3_per_step", "4_per_step", "6_per_step", "8_per_step", "all_at_once"},
-                "4_per_step")),
+            arpeggioSpeed(),
             number("sweep_to_pitch", -48, 48, 0),
             number("sweep_to_cutoff", -8, 8, 0),
             number("sweep_time", 10, 10'000, 200),
@@ -329,6 +340,16 @@ const SoundRules& synthRules()
             "voice", "tear", "metal", "crunch", "drawn"},
         .wavesWithoutWidth = {"hiss", "clap"}};
     return rules;
+}
+
+SoundRules rulesOfTest54()
+{
+    SoundRules before = synthRules();
+    SettingRule& speed = *std::ranges::find(before.settings, std::string("arpeggio_speed"), &SettingRule::id);
+    speed.startingValue = speed.whenMissing;
+    std::erase_if(speed.choices, [&](const std::string& choice) { return isLaterChoice(speed, choice); });
+    speed.laterChoices.clear();
+    return before;
 }
 
 SoundRules rulesBeforeArpeggiator()
