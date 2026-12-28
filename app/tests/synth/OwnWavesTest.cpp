@@ -118,7 +118,7 @@ TEST_CASE("saving under the name of an own wave asks first, and sounds with the 
     replace.onClick();
     rig.settle();
     CHECK_FALSE(rig.isDrawing());
-    REQUIRE(rig.instrument.waves().ownNamed("mine").size() == 1);
+    REQUIRE(rig.instrument.waves().allNamed("mine").size() == 1);
     CHECK(rig.middleOfDrawing() == -10'000);
     CHECK(rig.drawnInList() == "mine");
 
@@ -153,7 +153,7 @@ TEST_CASE("an own wave can be deleted after a question, and the sounds that use 
         rig.presses.wait(1000);
         rig.deleteButton()->onClick();
         rig.settle();
-        CHECK(rig.instrument.waves().ownNamed("Tent").empty());
+        CHECK(rig.instrument.waves().allNamed("Tent").empty());
         CHECK(*rig.drawnWave() == tent);
         CHECK(rig.deleteButton() == nullptr);
         CHECK(rig.drawnInList() == "Steps, Tent"); // Only here, because this sound still plays it.
@@ -274,7 +274,7 @@ TEST_CASE("an armed automation note takes every wave but another drawn one, and 
         rig.presses.wait(1000);
         rig.deleteButton()->onClick();
         rig.settle();
-        CHECK(rig.instrument.waves().ownNamed("Tent").empty());
+        CHECK(rig.instrument.waves().allNamed("Tent").empty());
         CHECK(rig.inArmedNote().empty());
         CHECK(rig.deleteButton() == nullptr);
         CHECK(rig.button("Tent").getToggleState());
@@ -289,10 +289,125 @@ TEST_CASE("own waves are not among the sounds, but a sound in a folder with the 
     rig.keepElsewhere(tent);
     REQUIRE(rig.own.save({.sound = {.name = "Sea", .controls = {{"waveform", "hiss"}}}, .folder = "Waves"}).ok());
     CHECK(rig.presets.allNamed("Tent").empty());
-    CHECK(rig.presets.ownNamed("Sea").size() == 1);
-    CHECK(rig.instrument.waves().ownNamed("Sea").empty());
-    CHECK(rig.presets.suggestName("Tent") == "Tent 2");
-    CHECK_FALSE(rig.presets.problemWithName("Tent"));
+    CHECK(rig.presets.allNamed("Sea").size() == 1);
+    CHECK(rig.instrument.waves().allNamed("Sea").empty());
+    CHECK(rig.presets.ownNumber({"Tent", "Waves"}) == 0);
+
+    const Instrument another{.name = "Tent"};
+    const PresetList::Entry sound{.sound = &another, .purpose = {}, .isOwn = true};
+    CHECK(rig.presets.suggestName(sound, "Waves") == "Tent 2"); // Both would be the same file.
+    CHECK(rig.presets.suggestName(sound, "") == "Tent");
+}
+
+TEST_CASE("the list of sounds shows the folder of the waves only while a sound is in it too")
+{
+    OwnWavesRig rig;
+    const auto folders = [&] {
+        juce::StringArray names;
+        for (const auto& folder : rig.presets.folders())
+            names.add(folder.shownName());
+        return names.joinIntoString(", ");
+    };
+    rig.keep("Zigzag");
+    rig.keepElsewhere(tent);
+    CHECK(folders() == "Defaults, Custom 1");
+    REQUIRE(rig.own.save({.sound = {.name = "Sea", .controls = {{"waveform", "hiss"}}}, .folder = "Waves"}).ok());
+    CHECK(folders() == "Defaults, Custom 1, Waves");
+    CHECK(rig.presets.soundsIn({SoundFolder::Kind::own, "Waves"}).size() == 1);
+    REQUIRE(rig.own.remove({"Sea", "Waves"}).ok());
+    CHECK(folders() == "Defaults, Custom 1");
+}
+
+TEST_CASE("a sound and a wave never have the same name in the folder of the waves, and neither replaces the other")
+{
+    OwnWavesRig rig;
+    rig.keepElsewhere(tent);
+    const auto keepSound = [&](const char* name) {
+        const Instrument sound{.name = name, .controls = {{"waveform", "hiss"}}};
+        REQUIRE(rig.own.save({.sound = sound, .folder = "Waves"}).ok());
+    };
+    keepSound("Sea");
+    SUBCASE("as the line for a sound says")
+    {
+        auto& typed = test::find<juce::TextEditor>(rig.page->titleRow(), "Name of the sound");
+        test::press(rig.page->titleRow(), "Save as");
+        rig.settle();
+        test::press(*rig.page, "Waves");
+        typed.setText("tent");
+        rig.settle();
+        auto& save = test::buttonNamed(*typed.getParentComponent(), "Save"); // And not Replace.
+        CHECK_FALSE(save.isEnabled());
+        typed.onReturnKey();
+        CHECK(rig.own.all().size() == 2);
+        test::press(*rig.page, "Custom 1");
+        rig.settle();
+        CHECK(save.isEnabled());
+    }
+    SUBCASE("as the line for a wave says")
+    {
+        rig.drawNew();
+        rig.draw();
+        rig.name().setText("SEA");
+        rig.settle();
+        CHECK_FALSE(rig.save().isEnabled());
+        rig.name().onReturnKey();
+        CHECK(rig.isDrawing());
+        rig.name().setText("Seas");
+        rig.settle();
+        CHECK(rig.save().isEnabled());
+    }
+    SUBCASE("so the name to begin with is a free one")
+    {
+        keepSound("Mine 1");
+        rig.drawNew();
+        CHECK(rig.name().getText() == "Mine 2");
+    }
+    CHECK(*drawnWaveIn(rig.instrument.waves().allNamed("Tent").front().sound->controls) == tent);
+}
+
+TEST_CASE("neither do names that differ only in the case of a letter with an accent")
+{
+    OwnWavesRig rig;
+    rig.keepElsewhere({"Été", tent.points});
+    const auto soundCalled = [](const char* name) {
+        return OwnPreset{.sound = {.name = name, .controls = {{"waveform", "hiss"}}}, .folder = "Waves"};
+    };
+    REQUIRE(rig.own.save(soundCalled("Ölig")).ok());
+    for (const auto* name : {"été", "ÉTÉ", "e\u0301te\u0301"}) { // The last one writes its accents as letters.
+        CAPTURE(name);
+        CHECK(rig.presets.problemWith({name, "Waves"}));
+        CHECK_FALSE(rig.instrument.saveAs(juce::String::fromUTF8(name), "Waves", 0).ok());
+        CHECK_FALSE(rig.own.save(soundCalled(name)).ok());
+    }
+    CHECK_FALSE(rig.presets.problemWith({"Ete", "Waves"})); // These are other letters.
+    CHECK(rig.instrument.waves().problemWith(idOfOwnWave("ölig")));
+    CHECK_FALSE(rig.instrument.saveWave({"ölig", steps.points}, 0).ok());
+    CHECK(rig.own.all().size() == 2);
+    REQUIRE(rig.instrument.waves().allNamed("Été").size() == 1);
+    CHECK(drawnWaveIn(rig.instrument.waves().allNamed("Été").front().sound->controls)->points == tent.points);
+}
+
+TEST_CASE("Save as into the folder of the waves neither replaces a wave nor makes one")
+{
+    OwnWavesRig rig;
+    rig.keepElsewhere(tent);
+    SUBCASE("under the name of a wave")
+    {
+        CHECK_FALSE(rig.instrument.saveAs("tent", "Waves", rig.presets.ownNumber({"tent", "Waves"})).ok());
+    }
+    SUBCASE("with a sound that has nothing but a wave")
+    {
+        rig.openNewSound();
+        rig.put("drawn_wave", foreign);
+        rig.put("waveform", "drawn");
+        CHECK_FALSE(rig.instrument.saveAs("Friend", "Waves", 0).ok());
+        REQUIRE(rig.instrument.saveAs("Friend", {}, 0).ok()); // It is a sound everywhere else.
+        CHECK(rig.presets.allNamed("Friend").size() == 1);
+    }
+    REQUIRE(rig.instrument.waves().allNamed("Tent").size() == 1);
+    CHECK(*drawnWaveIn(rig.instrument.waves().allNamed("Tent").front().sound->controls) == tent);
+    CHECK(rig.drawnInList().contains("Tent"));
+    CHECK(rig.instrument.waves().allNamed("Friend").empty());
 }
 
 TEST_CASE("an own wave is still one when its file has named all the other settings at their usual values")
@@ -317,14 +432,14 @@ TEST_CASE("a sound does not get the name of a wave in the same folder, so that D
     rig.keepElsewhere(tent);
     const Instrument sea{.name = "Zig", .controls = {{"waveform", "hiss"}}};
     REQUIRE(rig.own.save({.sound = sea, .folder = "Waves"}).ok());
-    rig.instrument.load(sea, "Waves");
+    rig.instrument.load(sea, rig.presets.ownNumber({"Zig", "Waves"}));
     rig.settle();
 
     CHECK_FALSE(rig.instrument.renamePreset("tent"));
     CHECK(rig.sound().name == "Zig");
-    CHECK(rig.instrument.waves().ownNamed("Tent").size() == 1);
+    CHECK(rig.instrument.waves().allNamed("Tent").size() == 1);
     REQUIRE(rig.instrument.renamePreset("ZIG"));
     REQUIRE(rig.instrument.deletePreset());
-    CHECK(rig.instrument.waves().ownNamed("Tent").size() == 1);
-    CHECK(rig.presets.ownNamed("Zig").empty());
+    CHECK(rig.instrument.waves().allNamed("Tent").size() == 1);
+    CHECK(rig.presets.allNamed("Zig").empty());
 }
