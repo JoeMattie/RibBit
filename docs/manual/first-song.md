@@ -4,11 +4,13 @@ In this tutorial, you write a short phrase, clone its pattern, change the clone,
 
 RibBit opens with one song. If another song is open, choose **Song** and **New**. If RibBit asks whether to save changes, choose **Save** to keep them, **Don't save** to discard them, or **Cancel** to stay in the current song.
 
-![The RibBit main window from 0.1.0-test.54. The Pattern Grid is the top area with four rows of numbered columns, with chips that show the colours of notes and instruments, and the Note Grid is the middle area with 16 tracks and 32 steps with glass-topped notes and metal arp notes. The two rows of controls are under it: Record, Track, All, Drag: Move, Velocity, Glide, Automation and Volume above, and the small keys field, Cut, Copy, Paste, Options, Shuffle %, Slower, Faster and Tempo below, with Mixer at the right and all four sliders equally long. The five-row left shelf is at the bottom left, with To start, Play, Loop, Undo, and Redo in its first row. The instrument row shows Lead with Metro and ½ Speed left of Edit, and the piano keyboard is at the bottom right. The test song Pond at midnight is open, with pattern 03 in the bottom row of column 5 chosen and the E-5 note at track 13, step 1 selected.](../images/main-window.png)
+![The RibBit main window from 0.1.0-test.55. The Pattern Grid is the top area with four rows of numbered columns, with chips that show the colours of notes and instruments, and the Note Grid is the middle area with 16 tracks and 32 steps with glass-topped notes and metal arp notes. The two rows of controls are under it: Record, Track, All, Drag: Move, Velocity, Glide, Automation and Volume above, and the small keys field, Cut, Copy, Paste, Options, Shuffle %, Slower, Faster and Tempo below, with Mixer at the right and all four sliders equally long. The five-row left shelf is at the bottom left, with To start, Play, Loop, Undo, and Redo in its first row. The instrument row shows Lead with Metro and ½ Speed left of Edit, and the piano keyboard is at the bottom right. The test song Pond at midnight is open, with pattern 03 in the bottom row of column 5 chosen and the E-5 note at track 13, step 1 selected.](../images/main-window.png)
 
 ## 1. Find the Pattern Grid and the Note Grid
 
-The **Pattern Grid** is the upper grid. It has four rows, one for each group of four tracks, and numbered columns for the song. A new song has one column with four blank patterns: 00 in the top row, then 01, 02, and 03. At first the whole column is selected, so all four slots have a green frame. Click pattern 00 in the top row to choose that pattern alone.
+The **Pattern Grid** is the upper grid. It has four rows, one for each group of four tracks, and numbered columns for the song. A new song has one blank pattern, 00, in the top row. It is selected, so its slot has a green frame. The rows below are empty. When you put a note on tracks 5 to 16, the pattern for it appears by itself.
+
+![The RibBit main window from 0.1.0-test.55 with a new song. The Pattern Grid has one numbered column, with pattern 00 in the top row chosen in green; the other rows and columns are empty. The Note Grid is empty, with the cursor on track 1, step 1. The five-row left shelf is at the bottom left, the controls to its right, the instrument row shows Instrument 1 with Metro and ½ Speed left of Edit, and the piano keyboard is at the bottom right.](../images/new-song.png)
 
 The **Note Grid** is below it. It shows the 32 steps and four tracks of the chosen pattern. Black lines separate tracks 1 to 4, 5 to 8, 9 to 12, and 13 to 16. The green frame marks the cursor and the selected slot. When a new song opens, the cursor is on track 1, step 1.
 
@@ -24,7 +26,7 @@ Under the **Note Grid** are the control rows. The left shelf is at the bottom le
 4. Click a piano key at the bottom right. For example, click a white key near the middle of the keyboard. A note appears at the cursor on track 1, step 1, and the selected slot moves to step 2.
 5. Click three more piano keys to put notes on steps 2, 3, and 4. You hear each note as you press its key.
 
-If a key writes nothing, check that **Write** is lit beside the piano. Check that the cursor is inside the **Note Grid** and that a sound is chosen. The new song starts with instrument 1 loaded with the **New Sound** preset.
+If a key writes nothing, check that **Write** is lit beside the piano. Check that the cursor is inside the **Note Grid** and that a sound is chosen. The new song starts with instrument 1 loaded with the starting sound.
 
 **Checkpoint.** Track 1 shows four notes on steps 1 to 4 with coloured fills, borders, and tails. Press **Play** in the first row of the left shelf. You hear the four notes loop. Press **Stop**, which replaces **Play** while the song runs.
 
@@ -37,9 +39,9 @@ If a note is wrong, select its slot in the **Note Grid** and click another piano
 3. Click track 1, step 1 in the **Note Grid**.
 4. Click a different piano key to replace that note in the clone.
 
-Step 2 creates pattern 04 with its own number and puts it in the top row of the next column. The new pattern is chosen, and its notes appear in the **Note Grid**. Pattern 00 in the first column keeps its old note. Pattern 04 in the second column has the changed note. Editing pattern 04 changes every place that uses pattern 04, and never changes pattern 00.
+Step 2 creates pattern 01 with its own number and puts it in the top row of the next column. The new pattern is chosen, and its notes appear in the **Note Grid**. Pattern 00 in the first column keeps its old note. Pattern 01 in the second column has the changed note. Editing pattern 01 changes every place that uses pattern 01, and never changes pattern 00.
 
-**Checkpoint.** The **Pattern Grid** has two columns. The first column shows 00 in the top row, with 01, 02, and 03 below it. The second column shows 04 in the top row with the green frame. The pattern chips show the colours of their notes and instruments. Press **Play**. The song plays pattern 00, then pattern 04, and then returns to the start.
+**Checkpoint.** The **Pattern Grid** has two columns. The first column shows only 00 in the top row; its other rows are empty. The second column shows 01 in the top row with the green frame. The pattern chips show the colours of their notes and instruments. Press **Play**. The song plays pattern 00, then pattern 01, and then returns to the start.
 
 ## 4. Save the song
 
@@ -49,7 +51,7 @@ Step 2 creates pattern 04 with its own number and puts it in the top row of the 
 
 The dot beside the song title disappears when the save finishes. RibBit shows a message that starts with "Saved" and the file name.
 
-**Checkpoint.** The title bar and the message show that the song is saved. Choose **Song** and **Open** the file `First loop.rib` from its folder. RibBit opens the song with both columns and pattern 04 chosen. Press **Play** to hear the saved song.
+**Checkpoint.** The title bar and the message show that the song is saved. Choose **Song** and **Open** the file `First loop.rib` from its folder. RibBit opens the song with both columns and pattern 01 chosen. Press **Play** to hear the saved song.
 
 You now have a playable `.rib` file with two patterns. Continue with [Copy and arrange patterns](patterns.md), [Choose and shape a sound](sounds.md), or [Mix tracks](mixing.md).
 

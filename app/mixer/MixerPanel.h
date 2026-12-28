@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EffectCard.h"
+#include "LevelMeters.h"
 #include "MixerBoard.h"
 
 namespace iconsequence {
@@ -39,8 +40,9 @@ private:
     void timerCallback() override { endUndoStep(); }
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override { showSong(); }
-    void heardControlsMoved() override { board.showLevels(context.workspace.songOnControls()); }
+    void heardControlsMoved() override { board.showVolumes(context.workspace.songOnControls()); }
     void showSong();
+    void moveMeters();
 
     AppContext& context;
     const HeardControls::Token isInView = context.workspace.showInPlay(HeardControls::Part::mixer);
@@ -56,6 +58,9 @@ private:
     // Last, because a slider that is held when the panel closes still says that it was let go.
     mixer::MixerBoard board;
     juce::OwnedArray<mixer::EffectCard> cards;
+
+    mixer::LevelMeters meters;
+    juce::TimedCallback meterPace{[this] { moveMeters(); }};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanel)
 };
