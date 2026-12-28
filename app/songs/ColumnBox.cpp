@@ -1,4 +1,5 @@
 #include "ColumnBox.h"
+#include "../patterns/GlassChip.h"
 #include "Chip.h"
 
 namespace iconsequence::songs {
@@ -100,13 +101,13 @@ juce::String describe(const NumberFace& face)
     return words.joinIntoString(", ");
 }
 
-// All chips on the page are of one size, so they share their metal.
-class MetalOnPage final : private juce::DeletedAtShutdown {
+// All chips on the page are of one size, so they share what lies over them.
+class ToolsOnPage final : private juce::DeletedAtShutdown {
 public:
-    ~MetalOnPage() override { clearSingletonInstance(); }
-    JUCE_DECLARE_SINGLETON_INLINE(MetalOnPage, false)
+    ~ToolsOnPage() override { clearSingletonInstance(); }
+    JUCE_DECLARE_SINGLETON_INLINE(ToolsOnPage, false)
 
-    ChipMetals metals{std::make_unique<juce::NativeImageType>()};
+    ChipTools tools = ChipTools::with<juce::NativeImageType>(digitShapes());
 };
 
 std::unique_ptr<juce::AccessibilityHandler> buttonHandler(juce::Component& box, std::function<void()> press)
@@ -150,8 +151,11 @@ void SlotBox::paint(juce::Graphics& g)
     const auto tile = chip();
     const bool isEmpty = !shown.number.has_value();
     const bool isFull = !isEmpty && !shown.isGap;
+    const auto roomForSign = shown.sign == DropSign::none ? 0.0f : signSize + 2.0f;
     if (isFull) {
-        paintChip(g, tile, {shown.fill, shown.metal}, MetalOnPage::getInstance()->metals);
+        const auto behind = patterns::behindGlass(colourOfEmptySlot(shown.slot.place), look::colour::pattern);
+        paintChip(g, tile, {shown.fill, shown.metal, shown.glass, behind, shown.number, roomForSign / 2},
+                  ToolsOnPage::getInstance()->tools);
     } else {
         const auto empty = colourOfEmptySlot(shown.slot.place);
         g.setColour(shown.isGap && shown.copies ? empty.interpolatedWith(colourOf(shown.copies), 0.5f) : empty);
@@ -176,7 +180,7 @@ void SlotBox::paint(juce::Graphics& g)
         return;
     auto numberArea = tile;
     if (shown.sign != DropSign::none)
-        paintSign(g, numberArea.removeFromRight(signSize + 2.0f).withSizeKeepingCentre(signSize, signSize), shown.sign,
+        paintSign(g, numberArea.removeFromRight(roomForSign).withSizeKeepingCentre(signSize, signSize), shown.sign,
                   shown.copies ? colourOf(shown.copies) : look::colour::active);
     g.setColour(look::colour::textOnNote);
     g.setFont(look::font::label().boldened());

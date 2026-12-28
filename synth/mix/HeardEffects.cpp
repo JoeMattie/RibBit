@@ -14,6 +14,12 @@ HeardValue valueOf(Setting setting)
     return {static_cast<float>(setting.value())};
 }
 
+template <typename Setting>
+HeardValue halvesOf(Setting setting)
+{
+    return {static_cast<float>(setting.value()) / 2};
+}
+
 NoEffect asHeard(const NoEffect& nothing)
 {
     return nothing;
@@ -22,35 +28,41 @@ NoEffect asHeard(const NoEffect& nothing)
 template <typename Kind>
 Kind kindWith(HeardValue Kind::*);
 
-template <auto member>
-HeardValue* find(HeardEffect& effect)
+/// Some effects hear a number itself that the song has in halves.
+template <auto member, int partsInOne = 1>
+void write(HeardEffect& effect, HeardValue value)
 {
-    auto* found = std::get_if<decltype(kindWith(member))>(&effect);
-    return found ? &(found->*member) : nullptr;
+    if (auto* found = std::get_if<decltype(kindWith(member))>(&effect))
+        found->*member = {value.now / partsInOne, value.slides};
 }
 
 /// In the order of effectControls(). A test compares the two.
-constexpr std::array<HeardValue* (*)(HeardEffect&), effectControlCount> settings{
-    find<&HeardDelay::left>,
-    find<&HeardDelay::right>,
-    find<&HeardDelay::repeats>,
-    find<&HeardDelay::highCut>,
-    find<&HeardDelay::volume>,
-    find<&HeardReverb::length>,
-    find<&HeardReverb::gap>,
-    find<&HeardReverb::gapSteps>,
-    find<&HeardReverb::lowCut>,
-    find<&HeardReverb::highCut>,
-    find<&HeardReverb::volume>,
-    find<&HeardFilter::cutoff>,
-    find<&HeardFilter::resonance>,
+constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> writers{
+    write<&HeardDelay::left>,
+    write<&HeardDelay::right>,
+    write<&HeardDelay::repeats>,
+    write<&HeardDelay::highCut>,
+    write<&HeardDelay::volume>,
+    write<&HeardReverb::length>,
+    write<&HeardReverb::gap>,
+    write<&HeardReverb::gapSteps>,
+    write<&HeardReverb::lowCut>,
+    write<&HeardReverb::highCut>,
+    write<&HeardReverb::volume>,
+    write<&HeardFilter::cutoff>,
+    write<&HeardFilter::resonance>,
+    write<&HeardCompressor::threshold>,
+    write<&HeardCompressor::ratio, 2>,
+    write<&HeardCompressor::attack>,
+    write<&HeardCompressor::release>,
+    write<&HeardCompressor::gain, 2>,
 };
 
 } // namespace
 
-HeardValue* settingIn(HeardEffect& effect, std::size_t control)
+void writeToEffect(HeardEffect& effect, std::size_t control, HeardValue value)
 {
-    return settings[control](effect);
+    writers[control](effect, value);
 }
 
 HeardDelay asHeard(const Delay& delay)
@@ -93,6 +105,16 @@ HeardEq asHeard(const Eq& eq)
             .q = {static_cast<float>(band.q.value()) / 10}};
     });
     return heard;
+}
+
+HeardCompressor asHeard(const Compressor& compressor)
+{
+    return {.threshold = valueOf(compressor.threshold),
+        .ratio = halvesOf(compressor.ratio),
+        .attack = valueOf(compressor.attack),
+        .release = valueOf(compressor.release),
+        .gain = halvesOf(compressor.gain),
+        .isOn = compressor.isOn};
 }
 
 HeardRack rackOf(const Song& song)

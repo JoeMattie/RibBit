@@ -59,7 +59,7 @@ private:
     void showSong();
     void showEffects(const Song&);
     void showOnShelf(mixer::EffectShelf::ChangedBy);
-    void moveMeters();
+    void moveWithSound();
 
     AppContext& context;
     mixer::ShelfPositions& positions;
@@ -88,7 +88,7 @@ private:
     std::optional<OpenView> open;
 
     mixer::LevelMeters meters;
-    juce::TimedCallback meterPace{[this] { moveMeters(); }};
+    juce::TimedCallback meterPace{[this] { moveWithSound(); }};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanel)
 };

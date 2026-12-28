@@ -97,7 +97,7 @@ void MixerPanel::connectSetting(int place, const mixer::BoxOfSetting& each)
     const auto& control = *mixer::controlOf(each.kind.usual, each.setting.id);
     const auto valueOf = [&control](const Effect& effect) -> std::optional<ControlValue> {
         const auto value = control.valueIn(effect);
-        return value ? std::optional<ControlValue>{static_cast<double>(*value)} : std::nullopt;
+        return value ? std::optional<ControlValue>{control.stored(*value)} : std::nullopt;
     };
     const auto valueIn = [place, valueOf](const Song& song) { return valueOf(effectIn(song, place)); };
     const auto stored = [each, valueOf](int amount) {
@@ -355,11 +355,14 @@ void MixerPanel::showSong()
     showWhatIsInNote();
 }
 
-void MixerPanel::moveMeters()
+/// All in one go, because each picture of the window costs time, however little of it is new.
+void MixerPanel::moveWithSound()
 {
     const auto now = mixer::LevelMeters::Clock::now();
     if (meters.update(context.engine.takeLevels(), now, context.heard.delaySeconds()))
         board.showMeters(meters.places());
+    if (open)
+        open->view.moveWithSound();
 }
 
 void MixerPanel::showOnShelf(mixer::EffectShelf::ChangedBy by)

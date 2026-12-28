@@ -29,8 +29,10 @@ const SettingRule* ruleOfEffect(const ControlName& name)
     static const std::vector<SettingRule> all = [] {
         std::vector<SettingRule> made;
         for (const EffectControl& control : effectControls())
-            made.push_back({.id = std::string(control.setting), .lowest = static_cast<double>(control.lowest),
-                            .highest = static_cast<double>(control.highest), .whole = true});
+            made.push_back({.id = std::string(control.setting),
+                            .lowest = std::get<double>(control.stored(control.lowest)),
+                            .highest = std::get<double>(control.stored(control.highest)), .whole = true,
+                            .partsInOne = control.partsInOne});
         return made;
     }();
     const auto control = findEffectControl(name.kind, name.setting);

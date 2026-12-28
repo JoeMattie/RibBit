@@ -34,9 +34,10 @@ public:
     std::function<bool(const Path&)> isOut;                     // On a drive that somebody has taken out.
     std::function<std::string(const Path&)> driveNow;           // Its number. Or else the real one.
     std::function<bool(const Path&)> isInCloud;                 // And nowhere else.
+    std::function<bool(const Path& folder)> renamesInSteps;     // As on a stick in ExFAT format on a Mac.
     std::function<std::uint64_t(const Path& folder)> bytesFree; // Or else the real number.
     std::optional<int> writesUntilFull;                         // Into each new file. Or else it never gets full.
-    bool isSafe = true;                                         // Or else it is a drive that cannot rename safely.
+    bool isSafe = true;                                         // Or else it is a drive that cannot save safely.
     std::function<bool(const Path& folder)> cannotRename;       // Safely, in this folder only.
     bool canSeeLinks = true;
 
@@ -93,7 +94,11 @@ public:
     std::vector<Path> drives() override { return real.drives(); }
     bool canRenameSafely(const Path& folder) override
     {
-        return isSafe && !(cannotRename && cannotRename(folder)) && real.canRenameSafely(folder);
+        return canSaveSafely(folder) && !(renamesInSteps && renamesInSteps(folder)) && real.canRenameSafely(folder);
+    }
+    bool canSaveSafely(const Path& folder) override
+    {
+        return isSafe && !(cannotRename && cannotRename(folder)) && real.canSaveSafely(folder);
     }
     std::optional<std::uint64_t> freeSpace(const Path& folder) override
     {

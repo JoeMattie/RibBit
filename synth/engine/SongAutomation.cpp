@@ -79,11 +79,10 @@ std::optional<PreparedChange> changeOfEffect(const ControlName& name, const Cont
     const auto control = findEffectControl(name.kind, name.setting);
     if (!control)
         return std::nullopt;
-    const EffectControl& info = effectControls()[*control];
-    const auto value = wholeFrom(stored, info.lowest, info.highest);
+    const auto value = effectControls()[*control].from(stored);
     if (!value)
         return std::nullopt;
-    return PreparedChange{static_cast<std::uint16_t>(*automated::numberOf(name)), 0, *value};
+    return PreparedChange{static_cast<std::uint16_t>(*automated::numberOf(name)), 0, static_cast<float>(*value)};
 }
 
 /// Empty for a control or a value that only a newer app has. The song keeps it, and whoever opened it was told.
@@ -218,8 +217,10 @@ ControlValue automated::toStore(std::size_t number, float value)
 {
     if (number < firstOfTracks)
         return iconsequence::toStore(controlInfo(Setting::from(number).control), value);
+    if (number >= firstOfEffects)
+        return effectControls()[EffectSetting::from(number).control].stored(static_cast<int>(std::lround(value)));
     const auto ofTrack = static_cast<TrackControl>((number - firstOfTracks) % controlsOfTrack);
-    if (number < masterVolume && (ofTrack == TrackControl::mute || ofTrack == TrackControl::solo))
+    if (number != masterVolume && (ofTrack == TrackControl::mute || ofTrack == TrackControl::solo))
         return std::string(value != 0 ? "on" : "off");
     return std::round(double{value});
 }

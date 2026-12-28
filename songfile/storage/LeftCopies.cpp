@@ -10,13 +10,14 @@ namespace {
 
 namespace fs = std::filesystem;
 
-/// Whether this song is in its own file already, so that nobody has to be asked.
+/// Whether this song is safe in its own file already, so that nobody has to be asked.
 bool isSaved(Disk& disk, const RecoveryCopy& copy)
 {
     Checksum content;
     Checksum there;
     return !copy.facts.original.empty() && disk.checksum(copy.file, content) == DiskResult::done &&
-           disk.checksum(copy.facts.original, there) == DiskResult::done && there == content;
+           disk.checksum(copy.facts.original, there) == DiskResult::done && there == content &&
+           sharesItsData(disk, copy.facts.original) == false;
 }
 
 std::optional<fs::file_time_type> lastChange(Disk& disk, const fs::path& file)

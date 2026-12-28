@@ -31,7 +31,7 @@ Stored storedIn(const Song& song, std::size_t control)
     if (control >= automated::firstOfEffects) {
         const auto [place, setting] = automated::EffectSetting::from(control);
         const auto value = effectControls()[setting].valueIn(song.effects.at(place));
-        return {{}, value ? std::optional{ControlValue{static_cast<double>(*value)}} : std::nullopt};
+        return {{}, value ? std::optional{effectControls()[setting].stored(*value)} : std::nullopt};
     }
     if (control >= automated::firstOfTracks) {
         const auto place = control - automated::firstOfTracks;
@@ -116,8 +116,9 @@ HeardControls::Values HeardControls::valuesInView() const
 /// Something that has just come into view shows at once what the engine has. It would jump otherwise.
 void HeardControls::look(const Moment& moment)
 {
-    const View viewNow{instrumentInView.expired() ? std::nullopt : std::optional{moment.instrument},
-                       !mixerInView.expired()};
+    const bool showsInstrument = !moment.isCovered && !instrumentInView.expired();
+    const View viewNow{showsInstrument ? std::optional{moment.instrument} : std::nullopt,
+                       !moment.isCovered && !mixerInView.expired()};
     const bool isOtherView = std::exchange(view, viewNow) != viewNow;
     const bool wasPlaying = std::exchange(isPlaying, moment.isPlaying);
     if (isOtherView || !isPlaying)

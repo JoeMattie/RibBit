@@ -95,7 +95,7 @@ std::pair<std::string, ControlValue> randomChange(std::mt19937& random)
             return {place + ".chorus.depth", UnknownValue{"\"a \\\" b\""}};
         const EffectControl& control = effectControls()[below(effectControlCount)];
         return {place + "." + std::string(control.kind) + "." + std::string(control.setting),
-                static_cast<double>(control.lowest + static_cast<int>(below(2)))};
+                control.stored(control.lowest + static_cast<int>(below(4)))};
     }
     case 5:
         return {"instrument." + std::to_string(1 + below(99)) + ".oscillator." + std::to_string(2 + below(3)) + "."
@@ -168,7 +168,7 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     for (const EffectControl& control : effectControls()) {
         CAPTURE(control.setting);
         const std::string name = "effect.8." + std::string(control.kind) + "." + std::string(control.setting);
-        CHECK(numberOf(name, static_cast<double>(control.highest)) == automatedSettingsVersion);
+        CHECK(numberOf(name, control.stored(control.highest)) == automatedSettingsVersion);
     }
     CHECK(numberOf("effect.8.chorus.depth", UnknownValue{"5"}) == automationVersion);
     // What this app does not know has the number of a newer one, which is not known here.
@@ -262,7 +262,10 @@ TEST_CASE("wrong values are moved into range, and a change that makes no sense i
              {R"("own_track.2.send_8": 100.6)", {{"own_track.2.send_8", 100.0}}},
              {R"("track.1.send_1": "on")", {}},
              {R"("effect.3.filter.cutoff": 5)", {{"effect.3.filter.cutoff", 20.0}}},
-             {R"("effect.3.reverb.gap_steps": 20.6)", {{"effect.3.reverb.gap_steps", 20.0}}},
+             {R"("effect.3.reverb.gap_steps": 20.6)", {{"effect.3.reverb.gap_steps", 2.0}}},
+             {R"("effect.3.reverb.gap_steps": 0.72)", {{"effect.3.reverb.gap_steps", 0.7}}},
+             {R"("effect.3.compressor.ratio": 4.4)", {{"effect.3.compressor.ratio", 4.5}}},
+             {R"("effect.3.compressor.gain": 1e300)", {{"effect.3.compressor.gain", 24.0}}},
              {R"("effect.3.delay.left": "2_steps")", {}},
              {R"("instrument.1.cutoff": "loud")", {}},
              {R"("instrument.1.cutoff": [])", {}},

@@ -142,25 +142,29 @@ bool isAmount(const ControlName& control)
         || (isOfTrack && placeOfSend(control.setting));
 }
 
-/// The value of a control in the Mixer, which is a whole number there. Empty when it has no numbers, or not this one.
-std::optional<int> asWhole(const ControlName& control, const ControlValue& value)
+std::optional<Volume> asVolume(const ControlValue& value)
 {
-    const EffectControl* ofEffect = effectControlFor(control);
     const auto* number = std::get_if<double>(&value);
-    if (!number || (!ofEffect && !isAmount(control)))
-        return std::nullopt;
-    const int lowest = ofEffect ? ofEffect->lowest : Volume::lowest;
-    const int highest = ofEffect ? ofEffect->highest : Volume::highest;
-    const bool fits = *number >= lowest && *number <= highest;
-    return fits ? std::optional(static_cast<int>(std::lround(*number))) : std::nullopt;
+    const bool fits = number && *number >= Volume::lowest && *number <= Volume::highest;
+    return fits ? std::optional(Volume(static_cast<int>(std::lround(*number)))) : std::nullopt;
+}
+
+/// As a note holds it. A setting in the Mixer has no numbers in between.
+ControlValue rounded(const ControlName& control, const ControlValue& value)
+{
+    if (const EffectControl* ofEffect = effectControlFor(control))
+        return ofEffect->stored(ofEffect->from(value).value());
+    return isAmount(control) ? static_cast<double>(asVolume(value).value().value()) : value;
 }
 
 bool canHave(const ControlName& control, const ControlValue& value)
 {
     if (isOfInstrument(control))
         return !std::holds_alternative<UnknownValue>(value);
-    if (isAmount(control) || control.owner == ControlName::Owner::effect)
-        return asWhole(control, value).has_value();
+    if (isAmount(control))
+        return asVolume(value).has_value();
+    if (const EffectControl* ofEffect = effectControlFor(control))
+        return ofEffect->from(value).has_value();
     const bool isSwitch = control.setting == "mute" || control.setting == "solo";
     return isSwitch && control.owner != ControlName::Owner::master && asSwitch(value).has_value();
 }
@@ -266,8 +270,7 @@ Command setInAutomationNote(int place, SlotPosition position, const ControlName&
             return refused("An automation note cannot change this.");
         if (!canHave(control, value))
             return notForThisControl();
-        const auto whole = asWhole(control, value);
-        changes.insert_or_assign(name, whole ? ControlValue(static_cast<double>(*whole)) : value);
+        changes.insert_or_assign(name, rounded(control, value));
         return Done{};
     });
 }
@@ -291,13 +294,13 @@ Command setControl(const ControlName& control, const ControlValue& value)
                     ? setInstrumentControl(*number, control.setting, value)
                     : setOscillatorControl(*number, control.oscillator, control.setting, value);
         if (control.owner == Owner::master)
-            return setMasterVolume(Volume(*asWhole(control, value)));
-        if (control.owner == Owner::effect)
-            return setEffectControl(control.number - 1, *effectControlFor(control), *asWhole(control, value));
+            return setMasterVolume(*asVolume(value));
+        if (const EffectControl* ofEffect = effectControlFor(control))
+            return setEffectControl(control.number - 1, *ofEffect, *ofEffect->from(value));
         if (control.owner == Owner::track && control.setting == "volume")
-            return setTrackVolume(track, Volume(*asWhole(control, value)));
+            return setTrackVolume(track, *asVolume(value));
         if (const auto place = placeOfSend(control.setting); place && control.owner == Owner::track)
-            return setSend(track, *place, Volume(*asWhole(control, value)));
+            return setSend(track, *place, *asVolume(value));
         if (control.owner == Owner::track)
             return control.setting == "mute" ? setMuted(track, *asSwitch(value)) : setSolo(track, *asSwitch(value));
     }

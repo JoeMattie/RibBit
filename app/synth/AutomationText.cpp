@@ -56,12 +56,15 @@ struct SettingInRack {
     const mixer::EffectKind& kind;
     const mixer::EffectSetting& setting;
 
-    // As its slider has it.
-    juce::String textOf(double number) const
+    // As its slider has it. Empty for something that only a newer version has.
+    std::optional<juce::String> textOf(const ControlValue& stored) const
     {
+        const auto value = control.from(stored);
+        if (!value)
+            return std::nullopt;
         Effect effect = kind.usual;
-        control.write(effect, juce::roundToInt(number));
-        return setting.text(setting.read(effect));
+        control.write(effect, *value);
+        return setting.exactText != nullptr ? setting.exactText(effect) : setting.text(setting.read(effect));
     }
 };
 
@@ -159,10 +162,10 @@ juce::String valueOf(const std::optional<ControlName>& name, const ControlValue&
             const auto drawn = isDrawn ? nameOfDrawnWave(*name, song) : std::string{};
             return drawn.empty() ? longValueText(*info, *value) : toText(drawn);
         }
-    const auto* number = std::get_if<double>(&stored);
-    if (const auto inRack = name && number ? settingInRack(*name) : std::nullopt)
-        return inRack->textOf(*number);
-    if (number)
+    if (const auto inRack = name ? settingInRack(*name) : std::nullopt)
+        if (const auto text = inRack->textOf(stored))
+            return *text;
+    if (const auto* number = std::get_if<double>(&stored))
         return isPercent(name) ? juce::String(juce::roundToInt(*number)) + "%" : plainText(*number);
     if (const auto* text = std::get_if<std::string>(&stored))
         return toText(*text);
@@ -188,7 +191,9 @@ std::tuple<int, int, int, int, std::size_t> placeOf(const std::optional<ControlN
 juce::String shortNameOf(const SettingInRack& inRack)
 {
     const juce::String name{inRack.setting.name};
-    return name == "Resonance" ? juce::String{"Reso"} : name.replace("High ", "Hi ").replace("Low ", "Lo ");
+    if (name == "Resonance")
+        return "Reso";
+    return name.replace("High ", "Hi ").replace("Low ", "Lo ").replace("Threshold", "Thresh");
 }
 
 juce::String shortNameOf(const std::optional<ControlName>& name)

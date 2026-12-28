@@ -66,12 +66,10 @@ private:
     void takeOver(const PlayableSong& song);
     void beginColumn(const PlayableSong& song, const Sequencer& sequencer);
     void changeOnStep(const PlayableSong& song, const Sequencer& sequencer, int step);
-    bool hasSlidTo(
-        std::size_t control, float value, std::int64_t tick, const SongAutomation& automation, int place) const;
+    bool hasSlidTo(std::size_t control, float value, std::int64_t tick) const;
     void change(std::size_t control, HeardValue value, const PlayableSong& song);
     void write(std::size_t control, HeardValue value);
     void writeToTrack(std::size_t control, HeardValue value);
-    void writeToEffect(const automated::EffectSetting& setting, HeardValue value);
     void writeSetting(const automated::Setting& setting, float value);
     bool hasOtherWave(std::size_t instrument, std::size_t oscillator) const;
     void writeWave(std::size_t instrument, std::size_t oscillator, const PlayableSong& song);
@@ -96,12 +94,14 @@ private:
         float to = 0;
         std::int64_t begins = 0;
         std::int64_t ends = 0;
+        std::uint64_t call = 0; ///< Of slide(), when it moved the control last. An edit can take a slide out for a while.
 
         friend bool operator==(const Way&, const Way&) = default;
     };
+    std::uint64_t slideCalls = 0;
     /// What has moved a control last, if that was a slide. Only for those that the rack goes by, from firstOfTracks on.
     std::vector<std::optional<Way>> ways;
-    static Way wayAlong(const Slide& slide);
+    static Way wayAlong(const Slide& slide, std::uint64_t call);
     std::optional<Way> wayOf(std::size_t control) const;
     void setWay(std::size_t control, const std::optional<Way>& way);
 

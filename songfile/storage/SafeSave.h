@@ -100,6 +100,8 @@ private:
     struct OpenNote {
         std::uint64_t number;
         SaveNote note;
+        std::string drive = {}; ///< The number of the one that the folder was on before anybody looked into it.
+        bool isRunning = false; ///< Its save goes on right now, so whoever asked for it can write the same once more.
     };
     /// What a name stands for now.
     struct Content {
@@ -120,10 +122,14 @@ private:
     std::optional<bool> hasNoteAbout(const std::filesystem::path& file);
     void noteHome(SaveNote& note);
     void finishEarlier(const std::filesystem::path& target, const Content& there);
+    OpenNote openNote(std::uint64_t number, SaveNote note);
+    bool isOnSameDrive(const OpenNote& open);
     DiskResult start(OpenNote& open);
     MaybeProblem write(const FileToSave& file, OpenNote& open);
     MaybeProblem writeAndCheck(const FileToSave& file, OpenNote& open, NewFile& temporary);
     MaybeProblem swap(const SaveNote& note, const MayReplace& mayReplace);
+    std::filesystem::path newFileOf(const SaveNote& note);
+    DiskResult removeNewFile(const OpenNote& open, SaveEnd& end);
 
     bool isOnOtherStick(const SaveNote& note);
     SaveEnd settle(OpenNote& open);
@@ -132,7 +138,11 @@ private:
     Since sinceSaved(const SaveNote& note);
     SaveEnd finishSaved(OpenNote& open, Since since);
     bool isPutAside(const SaveNote& note);
-    SaveEnd useNewFile(OpenNote& open);
+    SaveEnd useNewFile(OpenNote& open, bool nameIsFree);
+    std::optional<std::vector<std::filesystem::path>> filesThere(const SaveNote& note);
+    std::optional<bool> haveSameData(const SaveNote& note);
+    std::filesystem::path newestOf(const SaveNote& note, const std::vector<std::filesystem::path>& files);
+    SaveEnd leaveAll(const OpenNote& open);
     DiskResult giveName(const OpenNote& open, const std::filesystem::path& file);
     SaveEnd takeBack(const OpenNote& open, const Content& own);
     /// Which of two saves that have put the same file aside is the later one.
@@ -147,7 +157,11 @@ private:
 
     std::filesystem::path pathOfNote(std::uint64_t number) const;
     Content contentOf(const std::filesystem::path& path);
-    DiskResult removeOurs(const std::filesystem::path& path, const std::optional<Checksum>& content, SaveEnd& end);
+    std::optional<bool> canSpareFiles(const OpenNote& open);
+    DiskResult removeOurs(const OpenNote& open, const std::filesystem::path& path,
+                          const std::optional<Checksum>& content, SaveEnd& end);
+    void leave(const std::filesystem::path& path, SaveEnd& end);
+    DiskResult removeEmptyNames(const SaveNote& note);
 
     Disk& disk;
     std::filesystem::path notes;
@@ -174,6 +188,18 @@ void noteThatItIsSaved(Disk& disk, const std::vector<std::filesystem::path>& fol
 /// Call it only when that has really happened. From then on, nobody is asked about the recovery copies of these saves.
 void noteThatItMayGo(Disk& disk, const std::vector<std::filesystem::path>& foldersForNotes,
                      const std::filesystem::path& file, const Checksum& content);
+
+/// Whether this file is only the new one of a save that is not finished, by the notes in these folders. On some drives
+/// it has a name like that of a song, so that a person can open it where nobody knows of the save.
+bool isNewFileOfSave(Disk& disk, const std::vector<std::filesystem::path>& foldersForNotes,
+                     const std::filesystem::path& file);
+
+/// Whether another name in its folder leads to the same data as this file. A stick that was pulled out within a rename
+/// can keep both names. Then the data goes with the first of them that is deleted. Nothing when nobody can say.
+std::optional<bool> sharesItsData(Disk& disk, const std::filesystem::path& file);
+/// Why nobody may delete, move or rename a file for that reason. Ask it before the person has to decide anything, and
+/// again right before that. A link can always go.
+std::optional<SaveProblem> whyItMustStay(Disk& disk, const std::filesystem::path& file);
 
 /// Deletes only the note of a save, once the person knows where its files are.
 Status forgetSave(Disk& disk, const SaveEnd& save);

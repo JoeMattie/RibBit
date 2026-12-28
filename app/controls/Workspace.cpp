@@ -517,6 +517,7 @@ Status Workspace::openSong(Song song, std::optional<int> selectedRow)
     endSteps();
     if (Status opened = editor.open(std::move(song)); !opened)
         return opened;
+    ++timesSongChanged;
     heardControls.forget();
     held.letGoOfAll();
     listeners.call([](Listener& listener) { listener.letGoOfKeys(); });
@@ -553,6 +554,7 @@ void Workspace::swapSong(SongAside& other)
     heard.changeSongs();
     held.changeSongs();
     editor.swapSong(other.edited);
+    ++timesSongChanged;
     comeBack(otherPlays);
     heardControls.changeSongs(editor.snapshot(), playing);
     waitingPlayhead.step = step;
@@ -830,12 +832,12 @@ const Song& Workspace::songOnControls() const
 
 void Workspace::refreshHeardControls(HeardPlayhead::Clock::time_point now)
 {
-    // An armed note keeps the controls for itself.
     const bool haveMoved = heardControls.update({.instrument = currentInstrument,
-                                                 .isPlaying = playing && !armed,
+                                                 .isPlaying = playing,
                                                  .playCommand = playCommand,
                                                  .now = now,
-                                                 .delaySeconds = heard.delaySeconds()});
+                                                 .delaySeconds = heard.delaySeconds(),
+                                                 .isCovered = armed.has_value()});
     if (haveMoved)
         listeners.call([](Listener& listener) { listener.heardControlsMoved(); });
 }
@@ -2445,6 +2447,7 @@ void Workspace::redo()
 
 void Workspace::undoOrRedo(bool isUndo)
 {
+    ++timesInHistory;
     dropCarried();
     held.letGo(chosenPresetPress);
     if (chord)

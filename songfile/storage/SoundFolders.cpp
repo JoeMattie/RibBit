@@ -62,6 +62,9 @@ MovedSound moveOwnSound(Disk& disk, FileSaver& saver, const fs::path& folder, co
 
 Status renameSoundFolder(Disk& disk, const fs::path& folder, const fs::path& newFolder)
 {
+    const fs::path parent = newFolder.parent_path();
+    if (disk.look(parent) == Found::folder && !disk.canRenameSafely(parent)) // Its sounds could go with its name.
+        return because("Folders cannot be renamed safely on this drive.");
     const DiskResult renamed = disk.rename(folder, newFolder);
     // A network can lose only the answer.
     if (renamed == DiskResult::done ||
