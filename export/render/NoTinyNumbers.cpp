@@ -25,15 +25,16 @@ void setMode(std::uint64_t wanted)
 }
 #elif defined(_M_ARM64)
 constexpr std::uint64_t tinyIsZero = 1U << 24U;
+constexpr int modeRegister = 0x5A20; // FPCR. Only the large header of Windows has a name for it.
 
 std::uint64_t mode()
 {
-    return static_cast<std::uint64_t>(_ReadStatusReg(ARM64_FPCR));
+    return static_cast<std::uint64_t>(_ReadStatusReg(modeRegister));
 }
 
 void setMode(std::uint64_t wanted)
 {
-    _WriteStatusReg(ARM64_FPCR, static_cast<__int64>(wanted));
+    _WriteStatusReg(modeRegister, static_cast<__int64>(wanted));
 }
 #elif defined(__aarch64__)
 constexpr std::uint64_t tinyIsZero = 1U << 24U;
