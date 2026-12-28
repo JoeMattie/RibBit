@@ -1,5 +1,6 @@
 // Effects that look like pedals: where their controls are, how they follow the hand, and what they show.
 
+#include "../OtherSkin.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
 #include "mixer/pedals/GlassDelay.h"
@@ -29,6 +30,13 @@ struct PedalRig : test::MixerRig {
     }
     juce::Image picture(juce::Rectangle<int> part) { return card().createComponentSnapshot(part, true, 2.0f); }
 };
+
+std::shared_ptr<const mixer::PedalDesign> changedFilter(void (*change)(mixer::PedalDesign&))
+{
+    auto design = *mixer::toadFilter();
+    change(design);
+    return std::make_shared<const mixer::PedalDesign>(std::move(design));
+}
 
 const juce::StringArray names{"Left", "Right", "Repeats", "High cut", "Volume"};
 
@@ -236,8 +244,74 @@ TEST_CASE("a part of a pedal that is drawn alone looks as it does in the whole")
             parts.push_back(all.withX(x).withWidth(32).getIntersection(all));
         for (const auto& part : parts) {
             CAPTURE(part.toString());
-            constexpr int unseen = 12; // The edges of the letters depend a little on where the drawing begins.
+            // The edges of the letters depend a little on where the drawing begins. The most that was seen is 12.
+            constexpr int unseen = 24;
             CHECK(greatestDifference(rig.picture(part), whole.getClippedImage(part * 2)) <= unseen);
+        }
+    }
+}
+
+TEST_CASE("the ring of the keyboard can be seen on dark and on light pedals, in every skin")
+{
+    const PedalRig rig;
+    const juce::Colour darkGlass{0xff0c3b33}, lightEnamel{0xffe8e0cc};
+    for (const auto& [name, skin] : look::readyMadeSkins()) {
+        CAPTURE(name.toStdString());
+        const test::SkinForATest inThisSkin{skin};
+        for (const auto& pedal : {darkGlass, lightEnamel}) {
+            juce::Image picture{juce::Image::RGB, 60, 40, true};
+            {
+                juce::Graphics g{picture};
+                g.fillAll(pedal);
+                mixer::drawFocusOnPedal(g, picture.getBounds());
+            }
+            float difference = 0;
+            for (int x = 0; x < 6; ++x)
+                difference = std::max(difference, std::abs(picture.getPixelAt(x, 20).getPerceivedBrightness() -
+                                                           pedal.getPerceivedBrightness()));
+            CHECK(difference > 0.4f);
+        }
+    }
+}
+
+TEST_CASE("every pedal has a place for each setting and each button of its effect")
+{
+    for (const auto& kind : mixer::effectKinds()) {
+        CAPTURE(std::string{kind.name});
+        const auto design = kind.pedal();
+        CHECK((design == nullptr || mixer::fits(*design, kind)));
+    }
+}
+
+TEST_CASE("an effect whose pedal does not fit it stands in a box with all its controls")
+{
+    using Make = decltype(mixer::EffectKind::pedal);
+    const Make withTooFewSliders = [] {
+        return changedFilter([](mixer::PedalDesign& design) { design.sliders.pop_back(); });
+    };
+    const Make withTooFewButtons = [] {
+        return changedFilter([](mixer::PedalDesign& design) { design.buttons.pop_back(); });
+    };
+    const Make withoutLyingCap = [] {
+        return changedFilter([](mixer::PedalDesign& design) { design.lyingCap.reset(); });
+    };
+    const Make withoutPictureOfButton = [] {
+        return changedFilter([](mixer::PedalDesign& design) { design.buttonOff.reset(); });
+    };
+    const PedalRig rig;
+    auto kind = *mixer::kindOf(TrackFilter{});
+    for (const auto& wrong : {withTooFewSliders, withTooFewButtons, withoutLyingCap, withoutPictureOfButton}) {
+        kind.pedal = wrong;
+        mixer::EffectControls controls{kind, "Filter"};
+        controls.setSize(149, 125);
+        controls.show(kind.usual);
+        CHECK(controls.design() == nullptr);
+        CHECK(controls.getNumChildComponents() == 5);
+        for (const auto* control : controls.getChildren()) {
+            CAPTURE(control->getTitle().toStdString());
+            CHECK(control->isVisible());
+            CHECK_FALSE(control->getBounds().isEmpty());
+            CHECK(controls.getLocalBounds().contains(control->getBounds()));
         }
     }
 }

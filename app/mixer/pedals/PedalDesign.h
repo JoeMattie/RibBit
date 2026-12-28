@@ -54,7 +54,7 @@ void drawOnPedal(juce::Graphics&, const PedalDesign&, const juce::String&, juce:
 // The light on a field under the pointer, and a stronger one while it is held.
 void drawTouched(juce::Graphics&, const PedalDesign&, juce::Rectangle<int> field, bool isHeld);
 
-// The ring for the keyboard. A dark line beside it shows it on a pedal of any colour.
+// The ring for the keyboard. A line around it, dark or light, shows it on a pedal of any colour in every skin.
 void drawFocusOnPedal(juce::Graphics&, juce::Rectangle<int> field);
 
 // The same for the mark of an automation note.

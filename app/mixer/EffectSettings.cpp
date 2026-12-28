@@ -297,6 +297,26 @@ EffectKind eq()
 }
 } // namespace
 
+bool fits(const PedalDesign& design, const EffectKind& kind)
+{
+    size_t rowsWithSlider = 0, buttons = 0;
+    for (const auto& row : kind.rows) {
+        rowsWithSlider += row.settings.empty() ? 0 : 1;
+        buttons += row.buttons.size();
+    }
+    const bool hasEachCap = std::ranges::all_of(
+        design.sliders, [&design](const auto& slider) { return slider.isUpright() || design.lyingCap.has_value(); });
+    const bool hasButtonPictures = buttons == 0 || (design.buttonOn.has_value() && design.buttonOff.has_value());
+    return design.sliders.size() == rowsWithSlider && design.buttons.size() == buttons && hasEachCap &&
+           hasButtonPictures;
+}
+
+std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
+{
+    auto design = kind.pedal();
+    return design != nullptr && fits(*design, kind) ? design : nullptr;
+}
+
 const std::vector<EffectKind>& effectKinds()
 {
     static const std::vector<EffectKind> kinds{delay(), reverb(), filter(), eq(), compressor()};

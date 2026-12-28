@@ -8,7 +8,7 @@ constexpr int buttonWidth = 36;
 } // namespace
 
 EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String& title, int rowsInHeightToUse)
-    : kind(kindToShow), rowsInHeight(rowsInHeightToUse), pedal(kind.pedal())
+    : kind(kindToShow), rowsInHeight(rowsInHeightToUse), pedal(pedalOf(kind))
 {
     setTitle(title);
     setDescription(kind.note);
