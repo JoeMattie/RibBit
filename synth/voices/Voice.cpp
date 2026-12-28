@@ -26,6 +26,13 @@ void Voice::glideTo(const Note& note, double stepsLate)
             part.glideTo(note, stepsLate);
 }
 
+void Voice::changeChord(const ArpPitches& pitches)
+{
+    for (OscillatorVoice& part : parts)
+        if (part.isHeld())
+            part.changeChord(pitches);
+}
+
 void Voice::release()
 {
     for (OscillatorVoice& part : parts)
