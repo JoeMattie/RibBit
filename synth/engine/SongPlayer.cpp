@@ -304,6 +304,11 @@ void SongPlayer::carryOut(const SetHalfSpeed& command, const Song&)
     sequencer.setHalfSpeed(command.isOn);
 }
 
+void SongPlayer::carryOut(const KeepByHand& command, const Song&)
+{
+    heard.keepByHand(command.control);
+}
+
 SongPlayer::SoundedNote& SongPlayer::soundedOn(Layer layer, int track)
 {
     return (layer == Layer::preview ? previews : sounded).at(track);

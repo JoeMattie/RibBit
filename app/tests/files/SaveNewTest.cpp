@@ -388,11 +388,13 @@ TEST_CASE("real files: the first song is saved although nobody has made the fold
 
     rig.click(rig.button("Save"));
     const auto song = folders.songs.getChildFile("New song.rib");
-    CHECK(rig.waitUntil([&] { return rig.desk.question() != nullptr || rig.desk.file() == song; }));
+    // The song has its file a moment before its recovery copies are gone, and until then it counts as unsaved.
+    const auto isSaved = [&] { return rig.desk.file() == song && !rig.desk.hasUnsavedChanges(); };
+    CHECK(rig.waitUntil([&] { return rig.desk.question() != nullptr || isSaved(); }));
+    CHECK(isSaved());
     CHECK(rig.desk.question() == nullptr);
     CHECK_FALSE(rig.windows->isOpen());
     CHECK(song.existsAsFile());
-    CHECK(rig.waitUntil([&] { return !rig.desk.hasUnsavedChanges(); })); // The app reads the new file first.
 }
 
 TEST_CASE("real files: Save new makes no other folder than the app's own Songs")

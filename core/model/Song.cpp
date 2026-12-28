@@ -105,7 +105,7 @@ SlotGrid slotsOf(const Song& song, const Column& column)
     for (int row = 0; row < rowCount; ++row)
         if (const auto id = column.at(row))
             if (const Pattern* pattern = song.findPattern(*id))
-                grid.setRow(row, *pattern);
+                grid.setRow(row, pattern->slots);
     if (song.trackLock)
         for (int track = 0; track < trackCount; ++track)
             setInstrument(grid.slots.at(track), instrumentOfTrack(track));

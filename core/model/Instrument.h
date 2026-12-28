@@ -2,6 +2,7 @@
 
 #include "core/model/Identity.h"
 #include "core/model/Values.h"
+#include "core/support/MapCount.h"
 
 #include <map>
 #include <optional>
@@ -44,6 +45,7 @@ struct Instrument {
     /// Tells whether this is still the same sound. It stays when a setting or the name changes. Whoever
     /// puts another sound in its place gives that one an Identity() of its own.
     Identity sound{};
+    MapCount mapCount{};
 
     /// Compares what is saved, so not the identity.
     friend bool operator==(const Instrument& one, const Instrument& other)

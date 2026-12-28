@@ -1,5 +1,6 @@
 // Every .cpp in this folder is listed here and nowhere else.
 
+#include "AutomationText.cpp"
 #include "ChoiceButtons.cpp"
 #include "ColourPicker.cpp"
 #include "ControlLayout.cpp"
@@ -15,6 +16,7 @@
 #include "OwnPresets.cpp"
 #include "PresetList.cpp"
 #include "SmallButtons.cpp"
+#include "SongSounds.cpp"
 #include "SoundList.cpp"
 #include "SynthArea.cpp"
 #include "SynthDisplay.cpp"
