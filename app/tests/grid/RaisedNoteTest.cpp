@@ -1,6 +1,7 @@
 #include "Drawing.h"
 #include "ExamplePatterns.h"
 #include "TestGrid.h"
+#include "grid/Glass.h"
 #include "grid/RaisedKey.h"
 #include "grid/SlotMarks.h"
 
@@ -128,6 +129,13 @@ juce::Colour bodyColour(juce::Colour instrument, float up, float lip)
     return mixed(instrument, black, 0.12f + 0.4f * (below - 0.45f) / 0.55f);
 }
 
+// The colour of a face with its glass top, at a place in the tile. GlassTest has the strengths of the glass.
+juce::Colour faceColour(juce::Colour fill, float x, float up, float faceTop)
+{
+    return mixed(fill, white,
+                 grid::glossAt({(x - sideBorder) / (width - 2 * sideBorder), (faceTop - up) / faceHeight}));
+}
+
 struct Key {
     Note note;
     juce::Colour body, face;
@@ -215,7 +223,9 @@ TEST_CASE("the face has the same size on every note and leaves an equal border a
         const Tile tile{pictureOf(place, key.note), scale};
         const auto tall = tile.heightOfKey(), faceTop = tall - topBorder, faceBottom = faceTop - faceHeight;
         const auto middle = faceTop - 6.0f;
-        const auto isFace = [&](float x, float up) { return difference(tile.at(x, up), key.face) <= 2; };
+        const auto isFace = [&](float x, float up) {
+            return difference(tile.at(x, up), faceColour(key.face, x, tile.middleOfPixel(up), faceTop)) <= 6;
+        };
         // Half a pixel and more at each side of the edge.
         CHECK(isFace(6.0f, faceTop - 0.4f));
         CHECK(isFace(18.5f, faceBottom + 0.4f));
@@ -250,8 +260,12 @@ TEST_CASE("the corners of the body and of the face are round")
                 CHECK(((isLow && velocity != loud) || isBody(insideBody))); // A low note has its face there.
             }
             const auto faceTop = tall - topBorder;
-            CHECK(difference(tile.at(x(sideBorder + outsideFace), faceTop - outsideFace), face) > 20);
-            CHECK(difference(tile.at(x(sideBorder + insideFace), faceTop - insideFace), face) <= 2);
+            const auto fromFace = [&](float inwards) {
+                const auto across = x(sideBorder + inwards), up = faceTop - inwards;
+                return difference(tile.at(across, up), faceColour(face, across, tile.middleOfPixel(up), faceTop));
+            };
+            CHECK(fromFace(outsideFace) > 20);
+            CHECK(fromFace(insideFace) <= 6);
         }
     }
 }
@@ -328,7 +342,8 @@ TEST_CASE("a stop is a low grey key, with a white square in the middle of the fa
             for (const auto& [x, up] :
                  {std::pair{18.5f, middle - 5.5f}, {18.5f, middle + 5.5f}, {12.5f, middle}, {24.5f, middle}})
                 CHECK(difference(tile->at(x, up), juce::Colours::white) > 100);
-            CHECK(difference(tile->at(8.0f, 9.0f), fill) <= 2);
+            for (const auto up : {lip + 1.5f, 9.0f, lip + faceHeight - 1.5f}) // It has no glass top.
+                CHECK(difference(tile->at(8.0f, up), fill) <= 2);
             CHECK(difference(tile->at(1.0f, 9.0f), border) <= (scale < 1 ? 60 : 2));
         }
     }
@@ -352,9 +367,10 @@ TEST_CASE("a note shows only its name, and beside it a curve when it glides, and
         CHECK(std::abs(curve.getEnd() - (faceTop - 3.0f)) <= 0.5f);
 
         const auto face = look::noteFill(note.pitch);
+        const auto up = faceTop - 11.5f;
         for (const auto* tile : {&plain, &gliding})
             for (auto x = 5.5f; x < width - 5.5f; x += 0.5f) // Under the name, where the loudness once was.
-                CHECK(difference(tile->at(x, faceTop - 11.5f), face) <= 2);
+                CHECK(difference(tile->at(x, up), faceColour(face, x, tile->middleOfPixel(up), faceTop)) <= 2);
     }
 }
 
@@ -368,7 +384,7 @@ TEST_CASE("the name does not touch the curve of a glide or the edge of the face"
         const auto face = look::noteFill(note.pitch);
         const auto isFree = [&](float x) {
             for (auto up = loudLip + 2.5f; up < loudLip + faceHeight - 2.5f; up += 0.25f) // Between the round corners.
-                if (difference(tile.at(x, up), face) > 24)
+                if (difference(tile.at(x, up), faceColour(face, x, up, loudLip + faceHeight)) > 24)
                     return false;
             return true;
         };
@@ -473,8 +489,11 @@ TEST_CASE("notes of one loudness have the same shape, wherever they lie between 
                         const auto point = (tile.getBottomLeft() + juce::Point{x, -up}) * scale;
                         return image.getPixelAt(static_cast<int>(point.x), static_cast<int>(point.y));
                     };
-                    CHECK(difference(at(18.5f, faceTop - 2.0f), fill) <= 2);
-                    CHECK(difference(at(18.5f, faceTop - 11.5f), fill) <= 2);
+                    for (const auto below : {2.0f, 11.5f}) {
+                        const auto row = std::floor((tile.getBottom() - faceTop + below) * scale) + 0.5f;
+                        const auto wanted = faceColour(fill, 18.5f, tile.getBottom() - row / scale, lip + faceHeight);
+                        CHECK(difference(at(18.5f, faceTop - below), wanted) <= 6);
+                    }
                     if (velocity == loud) {
                         // Windows is up to 6 away from the spec in such a place, and a Mac, with coarser shading, 14.
                         const auto row = std::floor((tile.getBottom() - 4.5f) * scale) + 0.5f;

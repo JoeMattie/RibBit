@@ -1,4 +1,5 @@
 #include "SlotMarks.h"
+#include "Glass.h"
 #include "../synth/AutomationText.h"
 
 namespace iconsequence::grid {
@@ -50,6 +51,7 @@ void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& 
     const auto instrument = static_cast<size_t>(note.instrument.value() - 1);
     drawRaisedKey(g, key, instruments.colours[instrument], look::noteFill(note.pitch), pixels,
                   instruments.arps[instrument].empty() ? Body::plain : Body::metal);
+    drawGlass(g, key, pixels);
     g.setColour(look::colour::textOnNote);
     drawName(g, key.face, note.pitch, note.glide);
 }

@@ -7,6 +7,7 @@ iconsequence_app_test(grid SOURCES
     Drawing.cpp
     EraserTest.cpp
     ExamplePatterns.cpp
+    GlassTest.cpp
     GridLayoutTest.cpp
     HalfDoneTest.cpp
     HeardPlayheadTest.cpp
