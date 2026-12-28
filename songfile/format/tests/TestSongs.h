@@ -40,7 +40,7 @@ std::string songWithTrackLock();
 /// sampleSong() with automation notes in patterns 0 and 3.
 std::string songWithAutomation();
 
-/// The song in songfile/format/tests/version10, made by hand and not by our own code. It is sampleSong() with sends on
+/// The song in songfile/format/tests/version9, made by hand and not by our own code. It is sampleSong() with sends on
 /// two tracks, a delay in FX 1 and one in FX 8 that is off.
 std::string songWithEffects();
 

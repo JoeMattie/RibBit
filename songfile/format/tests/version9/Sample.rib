@@ -1,6 +1,6 @@
 {
   "format": "pattern-song",
-  "formatVersion": 10,
+  "formatVersion": 9,
   "oldestReader": 2,
   "savedBy": "PatternSequencer 0.1.0",
   "song": {
