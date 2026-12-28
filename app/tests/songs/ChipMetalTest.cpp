@@ -149,9 +149,9 @@ TEST_CASE("the picture of a song shows the metal of its patterns, also on small 
         const auto plain = songs::songPicture(song, layout, digits, *look::palette()),
                    metal = songs::songPicture(withArps, layout, digits, *look::palette());
         const auto mostIn = [&](int row) {
-            const auto top = juce::roundToInt(layout.top + static_cast<float>(row) * layout.slotHeight);
+            const auto slot = layout.slotAt(0, row);
             float most = 0;
-            for (int y = top + 1; y < top + juce::roundToInt(layout.slotHeight) - 1; ++y)
+            for (int y = slot.getY() + 1; y < slot.getBottom() - 1; ++y)
                 for (int x = 0; x < side; ++x)
                     most = std::max(most, differenceAt(plain, metal, {x, y}));
             return most;
