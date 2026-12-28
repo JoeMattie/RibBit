@@ -25,7 +25,7 @@ One small synth makes every sound, chiptune first, on one page. The grid stays v
 - Drums are ordinary presets that you can open and change. There are no samples.
 - Later: a small step sequencer inside a sound.
 
-From left to right the panel stands **ALL FOUR** with **Volume** and **Glide**, then **ARPEGGIATOR** with **Pitch 1** to **Pitch 5** and **Speed**, then **OSCILLATOR** with four numbered buttons, a switch and **Copy from...**, then the wave list and display, and then the open oscillator's **Sound**, **Filter**, **Sweep**, **Envelope**, **LFO** and **Output** controls. The title row holds the sound's number and name, **Save as**, **Drum**, **Arp** and **Hold to hear**.
+From left to right the panel stands **ALL FOUR** with **Volume** and **Glide**, then **ARPEGGIATOR** with **Pitch 1** to **Pitch 5** and **Speed**, then **OSCILLATOR** with four numbered buttons, a switch, **Solo** and **Copy from...**, then **OUTPUT** with **Volume** and **Pan**, then the wave list and display, and then **ENVELOPE**, **SOUND**, **FILTER**, **SWEEP** and **LFO**. The title row holds the sound's number and name, **Save**, **Save as**, **Drum**, **Arp**, **Hold to hear** and **Close**; the number has a tiny pencil while the panel is open.
 
 ## Making a sound
 
@@ -33,7 +33,7 @@ From left to right the panel stands **ALL FOUR** with **Volume** and **Glide**, 
 2. Tap one of the 15 waveforms. The list is two columns wide, shows six at a time and scrolls; the rest, then your own drawn waves and **Draw new**, are below. The display beside them shows one cycle of the chosen one. A slider, Width, makes the first half of each wave shorter, which takes Pulse from a full square wave to a thin buzz. While the song is stopped, each one plays for a moment.
 3. Turn a knob or two. Cutoff, Decay and Release change the most.
 
-HOLD TO HEAR plays the sound while you press it, because the panel covers the piano keys. The sound also changes live while the song plays. SAVE AS keeps it as your own preset. Changing a preset never changes the original, or other songs.
+HOLD TO HEAR plays the sound while you press it, because the panel covers the piano keys. The sound also changes live while the song plays. SAVE keeps changes in the sound it came from, and SAVE AS keeps it as your own preset; a first changed Save after the song was closed may prompt once with the place and name filled. Changing a preset never changes the original, or other songs.
 
 ## Drums
 
@@ -99,7 +99,7 @@ Everything else is our own design. The project owner has approved it, but Louie 
 
 ## The controls
 
-The panel lies [over the lower part of the page](feature-spec.md#the-page), under the 16 tracks. Its controls get 1248 by 169 units. At its far left, **ALL FOUR** holds **Volume** (`sound_volume`) and **Glide** (`glide_time`) for the whole sound. Then **ARPEGGIATOR** holds **Pitch 1** to **Pitch 5** and **Speed** for the whole sound. Then **OSCILLATOR** has four numbered buttons, each with a picture of its wave or **Off**, a switch such as **2 is on** or **2 is off**, and **Copy from...**. Everything to the right belongs to the oscillator that is open: **Wave**, **Sound**, **Filter**, **Sweep**, **Envelope**, **LFO**, and its own **Output** **Volume** and **Pan**. The row above it holds the sound's number and name, **Set notes**, **Save as**, **Drum**, **Arp** and **Hold to hear**.
+The panel lies [over the lower part of the page](feature-spec.md#the-page), under the 16 tracks. Its controls get 1248 by 169 units. At its far left, **ALL FOUR** holds **Volume** (`sound_volume`) and **Glide** (`glide_time`) for the whole sound. Then **ARPEGGIATOR** holds **Pitch 1** to **Pitch 5** and **Speed** for the whole sound. Then **OSCILLATOR** has four numbered buttons, each with a picture of its wave or **Off**, a switch such as **2 is on** or **2 is off**, **Solo**, and **Copy from...**. Then **OUTPUT** holds the open oscillator's **Volume** and **Pan**. To its right belong **Wave**, the display, **Envelope**, **Sound**, **Filter**, **Sweep** and **LFO**. The row above it holds the sound's number and name, **Set notes**, **Save**, **Save as**, **Drum**, **Arp**, **Hold to hear** and **Close**. **Solo** lets only the open oscillator be heard, for listening only; it goes off with the panel, another instrument, sound or song, and when the list of sounds opens.
 
 The waves are a list of two columns that scrolls up and down: six are in view at once, and the rest, then any own drawn waves and **Draw new**, are below. To the right of it is the display. Its upper half shows one cycle of the chosen wave with its Width. Its lower half shows a whole note: the envelope, filled with the wave. A thin upright line marks where the key is let go, which is where Length ends. Without a Length the note is held just long enough to see every part. The number above it is the time until the key is let go, plus Release. Both halves follow every change, also during a drag, and the half that changes lights up for a moment. While somebody draws, the display takes the place of **WAVE** and **DISPLAY** together, under the heading **DRAW A WAVE**. Every control and every button has at least the 44 by 44 that a finger needs, less the gap of 4 between two of them. The row above it holds the sound's number and name, **Set notes** and the other buttons for whole sounds.
 
@@ -307,7 +307,7 @@ Our own values. Louie has listened to them, and the two that changed since are m
 |---|---|---|
 | **Where it lives** | One on-off value saved with the sound, in presets and in songs. It changes nothing you hear. | |
 | **Presets** | On for Kick, Snare, Hat, Clap and Cymbal. Off for all others and for New Sound. | |
-| **SAVE AS** | Keeps the mark. | |
+| **Save** and **Save as** | Keeps the mark. | |
 | **Transpose** | With "Transpose also affects drums" off, notes whose instrument is marked are left alone. They also don't count when checking whether a note would leave C-0 to C-7. | |
 | **Changing the mark** | Affects the next transpose. Notes already in the grid do not move. | |
 | **Nothing else** | **Decided:** the app does not steer or limit where drums go. The mark must not lead to rules, hints or warnings about rows. | |
@@ -454,7 +454,15 @@ Tune, a glide, the sweep, the LFO and an arpeggio can all take an oscillator ove
 
 ## Chords in detail
 
-**Chord and Roll are gone from the panel.** This table stays for old sounds and files. A chord from one note is now oscillators 2 and 3 at **Tune** +4 and +7 for major, or +3 and +7 for minor. When a sound has a `chord` without a `roll`, opening it turns each chord note into an oscillator and sets `chord` to `off`. An old sound with a `roll` becomes an arpeggiator with the same notes and speed when it opens, and sets `roll` to `off`.
+**Chord and Roll are gone from the panel.** A chord from one note is now oscillators 2 and 3 at **Tune** +4 and +7 for major, or +3 and +7 for minor. When a sound has a `chord` without a `roll`, opening it turns each chord note into an oscillator and sets `chord` to `off`. An old sound with a `roll` becomes an arpeggiator with the same notes and speed when it opens, and sets `roll` to `off`.
+
+- **Starting points.** Oscillators 1 to 4 start their wave at 0, ¼, ½ and ¾ of a cycle. This avoids a loud spike.
+- **Glide.** Each oscillator keeps its ratio to the typed note, so the chord stays in tune all the way.
+- **MIDI export. Decided:** a chord or a Roll never adds notes to the file. It holds [only the typed note](saving-and-export.md#only-the-typed-note), except that an arp note is written as its whole chord for the length of the note. The export spec also says how glides are written.
+
+### Legacy Chord and Roll
+
+This table stays for old sounds and files only.
 
 | Chord | Semitones above the note | Keep / change / skip |
 |---|---|---|
@@ -471,12 +479,9 @@ Tune, a glide, the sweep, the LFO and an arpeggio can all take an oscillator ove
 
 - **Every chord note is an oscillator of its own,** with its own wave at its own pitch. A chord of four notes therefore uses four oscillators, each with its own sub.
 - **One voice per chord.** The chord notes are oscillators of one voice. Each oscillator has its own wave, sub, filter, sweep, envelope, LFO, **Pan** and **Volume**; **Glide**, the **Volume** for all four, the **Drum** mark and the **arpeggiator** belong to the whole sound.
-- **Starting points.** Chord notes 1 to 4 start their wave at 0, ¼, ½ and ¾ of a cycle. This avoids a loud spike.
-- **Glide.** Each chord note keeps its ratio to the typed note, so the chord stays in tune all the way.
 - **Roll.** Legacy setting: one chord note at a time, lowest first, then round again. The pitch moves to the next one [within a few ms](#no-sudden-jumps), without a new attack. On opening, an old Roll becomes the arpeggiator with the same notes and speed; a Sub or a second oscillator moves along with it.
 - **Crunch, Hiss and Clap** ignore Chord and Roll.
 - **High notes.** Added notes may go above C-7.
-- **MIDI export. Decided:** a chord or a Roll never adds notes to the file. It holds [only the typed note](saving-and-export.md#only-the-typed-note), except that an arp note is written as its whole chord for the length of the note. The export spec also says how glides are written.
 
 **The names `chord` and `roll` stay known to the reader for good,** and never get another meaning. `roll` is only a legacy file setting. On opening, an old Roll becomes the arpeggiator; the file changes only when the person saves. Nothing else depends on Roll, so keep it that way.
 
@@ -488,11 +493,12 @@ Your own waves stand after the built-in ones in the list, for every sound of eve
 
 ## How many voices
 
+The current limits are those in the code: `mostOscillators = 4` oscillators for each sound, `TrackVoices::mostWholeVoices = 4`, and `TrackVoices::voiceCount = 5` voices for each track. There are 16 tracks, and one more set of 5 voices beside each track, for [what the grid lets you hear while the song plays](feature-spec.md#details-that-follow-from-those-decisions). Do not calculate new totals from old trial counts.
+
 | Where | Most voices |
 |---|---|
 | Each of the 16 tracks | 5: at most 4 held or fading, and the rest being cut |
-| **Total** | **16 tracks × 5 = 80 voices** |
-| Beside each track, for [what the grid lets you hear while the song plays](feature-spec.md#details-that-follow-from-those-decisions) | 5 more, by the same rules |
+| Beside each track, for what the grid lets you hear while the song plays | 5 more, by the same rules |
 
 These limits always hold, however fast the events come:
 
@@ -504,7 +510,7 @@ These limits always hold, however fast the events come:
 
 - **Do not shorten rule 4** by letting only the last output of the old voice die away. We tried that with a time constant of 1 ms. It was fine at C-2, but clicked at −31 dBFS at C-6.
 - **In a song, rule 4 is almost never needed.** The shortest possible step is about 27 ms (280 BPM at full shuffle), and a cut takes 5 ms. Only keys, taps, STEP and the start command can come faster than that.
-- **Worst case:** 80 voices × (4 chord notes + 1 sub) = 400 oscillators, and as many again beside the tracks. Set memory aside for all of them at the start.
+- **Worst case in the old trial (2026-12-25, before four oscillators and the arpeggiator):** 80 voices × (4 chord notes + 1 sub) = 400 oscillators, and as many again beside the tracks. This old count is kept only for the trial history; it is not a current limit. The current limits are in the code, as stated above.
 - **The voices beside the tracks cost nothing that can be measured until one sounds.** All 80 voices of the song take 10.6% of the time that the sound thread has. One note from the grid adds 0.2%, and a fast turn of the wheel, which fills all 5 voices of a track, adds 0.7%.
 - **How we measured that,** on 2026-12-25: on an Apple M4 Mac, with an optimised build at 48 kHz and blocks of 512 samples. We took the processor time of 4 seconds of sound, and the lowest of 5 rounds. Every track had a new note on every step, with the heaviest sound we found: Bump with Chord Major 7, Sub 100%, Resonance 50%, an LFO of 20 Hz and a Release of 10 s.
 - **A pulse of its own width costs a third more,** because each oscillator reads the Saw twice: 13.8% for all 80 voices, and 18.5% while its Width moves 60 times a second. That is measured in the same way on 2026-12-26, with this pulse in place of Bump. Bump took 10.5% then, and 10.0% just before Pulse got its Width.
@@ -563,7 +569,7 @@ Do not build any of these yet.
 
 Every check renders to memory or a file, with no sound device. Run them at 44,100 and 48,000 samples per second on every change, and the Sample rates check at every rate it names.
 
-**About the trial.** On 2026-12-23 we built this design as a throwaway program outside the project, to see whether the limits can be met. It ran on an Apple M4 Mac. It is not our app's code, and it has no mixer. It had 8 tracks, as the app had then, so its results for all tracks together, also the speed, are for 8. The results are for the design as it was that day. It had all 18 waves, so the numbers of waves and of changes between them below are for those. The four pulses are [one wave](#the-width-of-a-wave) now, Clap and Snare have changed since, and the project's own tests check them.
+**About the trial.** On 2026-12-23 we built this design as a throwaway program outside the project, to see whether the limits can be met. It ran on an Apple M4 Mac. It is not our app's code, and it has no mixer. It had 8 tracks, as the app had then, so its results for all tracks together, also the speed, are for 8. It was before four oscillators and the arpeggiator. The results are for the design as it was that day. It had all 18 waves, so the numbers of waves and of changes between them below are for those. The later old counts and tests below, dated 2026-12-25 to 2026-12-27 and including the 400 oscillators, are also from before four oscillators and the arpeggiator. The four pulses are [one wave](#the-width-of-a-wave) now, Clap and Snare have changed since, and the project's own tests check them. Current limits must be taken from the code, not from these old figures.
 
 | Check | How | Pass | Trial result |
 |---|---|---|---|
@@ -591,7 +597,7 @@ Every check renders to memory or a file, with no sound device. Run them at 44,10
 | Same after saving | Save, reopen and render the [sound with no default values](#what-to-save-with-a-song) and 300 random ones | Every setting is the same, and every byte of the sound | Identical, with the trial's own reading and writing. The app's is not built yet. |
 | Same on other computers | Compare Windows, Mac, iPad and Android at 44,100 | No sample differs by more than −90 dBFS | Two processor types on one Mac: 9 of 705,600 samples differed, by −175 dBFS at most. Windows not tried. |
 | Any sound is safe | 300 random sounds, one track | No invalid numbers, peaks below +6 dBFS, exact silence at the end | All passed. The loudest was −3.3 dBFS. |
-| Voice limit, in a song | A new 4-note chord with sub on every step at 280 BPM, all tracks, longest Release | Never above 80 voices or 400 oscillators, and no note lost | With 8 tracks, the limits were 40 and 200. It reached both, and none was lost. |
+| Voice limit, in a song (old trial, 2026-12-25, before four oscillators and the arpeggiator) | A new 4-note chord with sub on every step at 280 BPM, all tracks, longest Release | Never above 80 voices or 400 oscillators, and no note lost | With 8 tracks, the limits were 40 and 200. It reached both, and none was lost. |
 | Voice limit, by hand | One minute of random notes, glides, stops and start commands on all tracks, 0 to 10 ms apart and often on the same sample. Also stop a track that has 3 voices fading, then play a note. | Never more than 5 voices on a track, and 5 more beside it. Every new note starts on its sample. No invalid numbers, and exact silence at the end. | 34,569 events with 20,790 new notes. All passed. The trial had no voices beside the tracks. |
 | Start command | Give it while 4 voices sound on every track, and again while a song plays. | The first notes start on that sample. All older voices are gone 5 ms later. From 20 ms on, the sound is the same as after a start in silence, within −90 dBFS. | Passed, with no difference |
 | Play button | Press it while a song plays and a piano key is down. Then press it again. | The first press stops playback and the take. No voice is cut, none starts, and each held voice fades by its own Release. The second press gives the start command. | Passed. All 8 held voices fell by 6 dB in 100 ms with a Release of 1 s. The trial cannot record, so the take is not tested. |
