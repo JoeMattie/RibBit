@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <numeric>
 #include <string>
 #include <utility>
@@ -70,6 +71,23 @@ Song oneRow()
     return song;
 }
 
+float loudestIn(const std::vector<float>& sound)
+{
+    return std::accumulate(sound.begin(), sound.end(), 0.0f,
+        [](float most, float sample) { return std::max(most, std::abs(sample)); });
+}
+
+/// For a slow slide of a fader. A person has only whole numbers, and automation goes evenly between these. So the two
+/// differ by less than one number out of 100.
+bool isNear(const std::vector<float>& sound, const std::vector<float>& hand, const Song& song, const std::string& fader)
+{
+    REQUIRE(sound.size() == hand.size());
+    std::vector<float> apart(sound.size());
+    std::ranges::transform(sound, hand, apart.begin(), std::minus{});
+    const Song wideOpen = setByHand(withoutAutomation(song), {{fader, 100.0}});
+    return loudestIn(apart) < 0.01f * loudestIn(played(wideOpen, static_cast<int>(sound.size() / 2)));
+}
+
 AutomationNote gliding(std::string name, ControlValue value)
 {
     return {.changes = {{std::move(name), std::move(value)}}, .glide = true};
@@ -84,9 +102,7 @@ TEST_CASE("a control slides from the last automation note before to the one with
                                 {"instrument.1.volume", 1.5f, 0.2f, 3, 10},
                                 {"instrument.2.tune", -7, 12, 3, 10},
                                 {"instrument.2.width", 45, 9, 3, 10},
-                                {"instrument.2.lfo_amount", -60, 90, 3, 10},
-                                {"track.2.volume", 90, 10, 3, 10},
-                                {"master.volume", 20, 95, 3, 10}};
+                                {"instrument.2.lfo_amount", -60, 90, 3, 10}};
     for (const Way& way : ways) {
         CAPTURE(way.name);
         Song song = ringingSong();
@@ -185,8 +201,46 @@ TEST_CASE("a loop in the middle of a way begins its second round where the first
     constexpr double lastMove = 15 + static_cast<double>(framesInStep / framesPerMove * framesPerMove) / framesInStep;
     const auto heard = static_cast<float>(std::lerp(96.0, 0.0, (lastMove + 16) / 48));
     const Way secondRound{"track.1.volume", heard, 0, 16, 48};
-    CHECK(isSame(played(song, 32 * framesInStep, {1, 0}, {.loopPattern = true}),
-                 movedByHand(song, {firstRound, secondRound}, 32, {.loopPattern = true}, {1, 0})));
+    CHECK(isNear(played(song, 32 * framesInStep, {1, 0}, {.loopPattern = true}),
+                 movedByHand(song, {firstRound, secondRound}, 32, {.loopPattern = true}, {1, 0}), song,
+                 "track.1.volume"));
+}
+
+TEST_CASE("a fader slides evenly, also near silence, and right after a jump")
+{
+    const std::vector<Way> ways{{"track.1.volume", 8, 2, 4, 28},
+                                {"master.volume", 8, 2, 4, 28},
+                                {"track.1.volume", 90, 10, 4, 11},
+                                {"master.volume", 20, 95, 4, 11}};
+    for (const Way& way : ways) {
+        CAPTURE(way.name);
+        CAPTURE(way.from);
+        Song still = makeNewSong();
+        still.order[0] = Column::with(patternWithNumber(0));
+        still.patterns[0].at({0, 0}) = Note{.velocity = Velocity{40}};
+        still = setByHand(still, {{way.name, 50.0}});
+        Song sliding = still;
+        sliding.patterns[0].automation[{0, 4}].changes[way.name] = way.from;
+        sliding.patterns[0].automation[{0, static_cast<int>(way.endStep)}] = gliding(way.name, way.to);
+        const std::vector<float> constant = played(still, 30 * framesInStep);
+        const std::vector<float> sound = played(sliding, 30 * framesInStep);
+
+        // Both play the same note. So their loudness tells where the fader stands.
+        constexpr int partsOfStep = 4;
+        constexpr std::ptrdiff_t samples = 2 * framesInStep / partsOfStep;
+        const auto loudness = [](const std::vector<float>& of, int part) {
+            const auto first = of.begin() + part * samples;
+            return std::accumulate(first, first + samples, 0.0,
+                [](double sum, float sample) { return sum + std::abs(double{sample}); });
+        };
+        for (int part = 4 * partsOfStep + 1; part < 30 * partsOfStep; ++part) { // The jump takes most of the first one.
+            CAPTURE(part);
+            REQUIRE(loudness(constant, part) > 0);
+            const double share = std::clamp(((part + 0.5) / partsOfStep - 4) / (way.endStep - 4), 0.0, 1.0);
+            const double heard = 50 * loudness(sound, part) / loudness(constant, part);
+            CHECK(std::abs(heard - std::lerp(way.from, way.to, share)) < 0.01 * std::abs(way.to - way.from) + 0.05);
+        }
+    }
 }
 
 TEST_CASE("when the whole song starts over, everything begins as the song says, so a fade-out at its end comes again")

@@ -1,5 +1,7 @@
 #include "synth/engine/HeardSettings.h"
 
+#include "core/playback/SilentTracks.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -29,11 +31,6 @@ constexpr std::size_t numberOf(std::size_t instrument, Control control)
 std::optional<float> valueInSong(std::size_t control, const PlayableSong& song)
 {
     return valueInSong(control, song.song(), song.instruments());
-}
-
-Volume volumeOf(float value)
-{
-    return Volume(static_cast<int>(std::lround(value)));
 }
 
 } // namespace
@@ -93,8 +90,8 @@ void HeardSettings::takeOver(const PlayableSong& song)
             sounds[index].takeWaveFrom(before);
     }
     sounds.erase(sounds.begin() + static_cast<std::ptrdiff_t>(own.size()), sounds.end());
-    trackSettings = song.song().tracks;
-    master = song.song().masterVolume;
+    switches = song.song().tracks;
+    faderPlaces = fadersOf(switches, song.song().masterVolume);
 
     for (std::size_t control = 0; changesThatHold > 0 && control < changes.size(); ++control)
         if (changes[control].holds) {
@@ -205,7 +202,7 @@ void HeardSettings::change(std::size_t control, float value, const PlayableSong&
 void HeardSettings::write(std::size_t control, float value)
 {
     if (control == automated::masterVolume)
-        master = volumeOf(value);
+        faderPlaces.master = placeOfFader(value);
     else if (isOfInstrument(control))
         sounds[control / controlCount].set(static_cast<Control>(control % controlCount), value);
     else
@@ -214,17 +211,19 @@ void HeardSettings::write(std::size_t control, float value)
 
 void HeardSettings::writeToTrack(std::size_t control, float value)
 {
-    TrackSettings& track = trackSettings[control / automated::controlsOfTrack];
+    const std::size_t track = control / automated::controlsOfTrack;
     switch (static_cast<TrackControl>(control % automated::controlsOfTrack)) {
     case TrackControl::mute:
-        track.mute = value != 0;
+        switches[track].mute = value != 0;
         break;
     case TrackControl::solo:
-        track.solo = value != 0;
+        switches[track].solo = value != 0;
         break;
     default:
-        track.volume = volumeOf(value);
+        faderPlaces.tracks[track] = placeOfFader(value);
+        return;
     }
+    faderPlaces.isSilent = silentTracks(switches);
 }
 
 void HeardSettings::writeWave(std::size_t instrument, const PlayableSong& song)
