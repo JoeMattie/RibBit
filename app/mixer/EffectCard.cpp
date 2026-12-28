@@ -55,8 +55,9 @@ EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
     for (auto* button : {&onButton, &edit, &takeOut}) {
         look::setSmallWords(*button);
         button->setMouseClickGrabsKeyboardFocus(false);
-        addChildComponent(button);
     }
+    addChildComponent(onButton);
+    addChildComponent(takeOut);
     plus.onClick = [this] { openListOfKinds(); };
     addAndMakeVisible(plus);
 }
@@ -92,7 +93,10 @@ void EffectCard::show(const Effect& effect)
     plus.setVisible(isEmpty());
     onButton.setVisible(!isEmpty());
     onButton.setToggleState(isSwitchedOn(effect), juce::dontSendNotification);
-    edit.setVisible(hasLargeView());
+    if (hasLargeView())
+        addAndMakeVisible(edit);
+    else
+        removeChildComponent(&edit); // Not only hidden, because the page has another button that says Edit.
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
