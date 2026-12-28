@@ -8,7 +8,8 @@
 
 namespace iconsequence {
 
-/// A song with something on every track: notes, glides, stops, breaks and instruments with random settings.
+/// A song with something on every track: notes, glides, stops, breaks, and instruments and effects with random
+/// settings.
 Song randomSong(std::mt19937& dice);
 
 /// Somebody who edits, plays and touches everything at random. All of it happens on the screen's thread.
