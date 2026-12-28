@@ -99,6 +99,9 @@ TEST_CASE("pictures of the page to check by eye")
     rig.app.toggles.set(Toggle::twoRowKeyboard, false);
     click(*rig.page, "Options");
     rig.keepInEverySize("options-open");
+    rig.app.toggles.set(Toggle::recordingWipes, true);
+    rig.keepInEverySize("options-open-recording-wipes");
+    rig.app.toggles.set(Toggle::recordingWipes, false);
     click(*rig.page, "Options");
     rig.app.toggles.setComputerKeysPlayNotes(true);
     rig.keepInEverySize("piano-letters");
