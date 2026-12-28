@@ -36,6 +36,7 @@ public:
     // first. It closes by itself when it is left and nobody has done anything there.
     WhichSong songInView() const { return placeOf(*inView); }
     bool isOpen(WhichSong) const;
+    bool hasOpen(Identity song) const; // In view or not.
     bool hasUnsavedChanges(WhichSong) const;
     // The one that is heard, in view or not. Nothing while both are stopped. `changes` tells when it is another one,
     // and nothing about its steps.
@@ -319,7 +320,6 @@ private:
     OpenElsewhere elsewhere(const OpenSong& own) const; // No files while no other song is open.
     std::vector<OpenSong*> allSongs(); // Also B when it has closed, because its keeper goes on.
     void makeSongB();
-    void lookWhereSaveAsLeads(OpenSong& own); // While only one song is open, no other could get the same file.
     void changeSongs(); // Whatever runs.
     void closeUntouchedB();
     bool isBeingLeft(const OpenSong& own) const { return isBusy && (isClosing || &own == busyWith); }
@@ -367,7 +367,7 @@ private:
     void saveAtLast(OpenSong& own);
     void tellSaveAsFailed(OpenSong& own, const ThenIfSaved&);
     void giveUp(OpenSong& own, const KeeperTrouble&);
-    void askAboutRecoveredReplace(OpenSong& own, const ThenIfSaved&, bool afterUnreadable);
+    void askAboutRecoveredReplace(OpenSong& own, const ThenIfSaved&);
     // The file of a recovered song can have been brought over from the folder of another copy of the app. Then the song
     // belongs to the one here.
     void findFile(OpenSong& own, const std::function<void(bool isKnown)>& then = {});

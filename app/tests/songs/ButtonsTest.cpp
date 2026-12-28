@@ -1432,6 +1432,55 @@ TEST_CASE("another song starts without a group, and without what was copied")
     CHECK(rig.isGreyedOut("Paste group as clones")); // Clones bring their patterns along.
 }
 
+TEST_CASE("a group that was copied in A or B stays there, and the other song says so")
+{
+    SongRig rig({0, 1, 2});
+    auto& desk = rig.model.songDesk();
+    const auto show = [&rig, &desk](WhichSong song) {
+        desk.show(song);
+        rig.deliverChanges();
+        REQUIRE(desk.songInView() == song);
+    };
+    const auto bothSay = [&rig](const juce::String& words) {
+        for (const char* button : {"Paste group as clones", "Paste group as repeats"}) {
+            CAPTURE(juce::String{button});
+            CHECK(rig.isGreyedOut(button));
+            CHECK(rig.tooltip(button).contains(words));
+        }
+    };
+    rig.selectGroup(0, 1);
+    rig.press("Copy group");
+    show(WhichSong::b);
+    bothSay("This group was copied in A. It can only be pasted there.");
+
+    SUBCASE("back in A, it can be pasted")
+    {
+        show(WhichSong::a);
+        rig.tap(2);
+        rig.press("Paste group as repeats");
+        CHECK(rig.order() == "00 01 02 00 01");
+        rig.press("Paste group as clones");
+        CHECK(rig.order() == "00 01 02 00 01 03 04");
+    }
+    SUBCASE("a group from B takes its place")
+    {
+        rig.press("New");
+        rig.selectGroup(0, 1);
+        rig.press("Copy group");
+        CHECK_FALSE(rig.isGreyedOut("Paste group as repeats"));
+        show(WhichSong::a);
+        bothSay("This group was copied in B. It can only be pasted there.");
+    }
+    SUBCASE("once A has another song, it is gone")
+    {
+        show(WhichSong::a);
+        rig.open(test::songPlaying({5, 6}));
+        bothSay("Nothing is copied yet.");
+        show(WhichSong::b);
+        bothSay("Nothing is copied yet.");
+    }
+}
+
 TEST_CASE("what was copied stays when Escape takes back the first change to the song")
 {
     SongRig rig({0, 1, 2});

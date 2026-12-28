@@ -132,7 +132,7 @@ Command copiesOf(const Song& song, PlaceRange from, int place, CopyOfPattern kin
 }
 } // namespace
 
-Arranger::Arranger(AppContext& context) : editor(context.editor), workspace(context.workspace) {}
+Arranger::Arranger(AppContext& context) : editor(context.editor), workspace(context.workspace), desk(context.desk) {}
 
 std::optional<PlaceRange> Arranger::deleteGroup() const
 {
@@ -171,6 +171,7 @@ void Arranger::rememberGroup()
         return;
     copied = copyPlaces(editor.song(), group->first, sizeOf(*group));
     copiedFrom = editor.song().identity.value;
+    copiedIn = desk.songInView();
     copiedInTrackLock = editor.song().trackLock;
 }
 
@@ -288,8 +289,18 @@ std::optional<PatternId> Arranger::patternIn(OrderSlot slot) const
 void Arranger::songChanged()
 {
     const Song& song = editor.song();
-    if (copiedFrom != song.identity.value || copiedInTrackLock != song.trackLock)
+    if (copiedFrom == song.identity.value && copiedInTrackLock != song.trackLock)
         copied = {};
+}
+
+std::optional<Error> Arranger::whyNotPaste() const
+{
+    if (copied.isEmpty() || !desk.hasOpen(*copiedFrom))
+        return cannot("Nothing is copied yet. Select a group and press Copy first.");
+    if (copiedFrom == editor.song().identity.value)
+        return std::nullopt;
+    return cannot(copiedIn == WhichSong::a ? "This group was copied in A. It can only be pasted there."
+                                           : "This group was copied in B. It can only be pasted there.");
 }
 
 void Arranger::selectBlock(std::optional<PatternBlock> block)
@@ -425,8 +436,8 @@ Result<Arranger::Plan> Arranger::planForColumn(Action action) const
         return cannot(needsOnePattern);
     case Action::pasteClones:
     case Action::pasteRepeats:
-        if (copied.isEmpty())
-            return cannot("Nothing is copied yet. Select a group and press Copy first.");
+        if (const auto reason = whyNotPaste())
+            return *reason;
         return Plan{action == Action::pasteClones ? pasteAsCopies(copied, next)
                                                   : insertGroupInOrder(next, copied.columns),
                     lastPasted};

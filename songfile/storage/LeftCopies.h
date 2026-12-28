@@ -41,6 +41,7 @@ LeftBehind findLeftBehind(Disk& disk, const std::filesystem::path& allFolders,
                           const std::filesystem::path& home = {});
 
 /// Moves a copy with otherWorkStays into a folder of its own, because the app deletes older copies where it goes on.
+/// The folder before that goes when nothing else is in it.
 Result<LeftCopy> moveToOwnFolder(Disk& disk, const std::filesystem::path& allFolders, LeftCopy copy,
                                  const std::filesystem::path& home = {});
 
