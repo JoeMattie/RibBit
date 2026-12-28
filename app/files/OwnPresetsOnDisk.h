@@ -72,6 +72,7 @@ private:
     template <typename Work, typename Then>
     void changeFiles(OwnPresetNumber, Work, Then);
     void write(const OwnPreset&);
+    Status makeFolder(const std::string& name, const std::optional<std::string>& oldName);
     Status move(OwnPresetNumber, const OwnPresetId& to, const Together&);
     Status remove(const OwnPresetId&, const Together&);
     Status moveAll(const std::string& folder, const std::string& newName);

@@ -327,7 +327,7 @@ private:
         return question != nullptr ? *question : *panel;
     }
 
-    void otherSongInView() override { lastInput.endPresses(); }
+    void letGoOfSong() override { lastInput.endPresses(); }
 
     using juce::Component::keyPressed;
     bool keyPressed(const juce::KeyPress& key, juce::Component*) override
