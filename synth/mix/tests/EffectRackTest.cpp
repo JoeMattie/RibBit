@@ -71,6 +71,56 @@ float steepest(const std::vector<float>& sound)
     return most;
 }
 
+/// Behind another effect, a compressor that lets go slowly. It has just squashed a loud sound of track 1.
+struct SlowCompressor {
+    explicit SlowCompressor(const Effect& before)
+    {
+        song.effects.fill(NoEffect{});
+        song.effects[0] = before;
+        song.effects[1] = Compressor{.threshold = CompressorThreshold{-36}, .release = CompressorRelease{2000}};
+        song.tracks[0].sends[0] = song.tracks[0].sends[1] = Volume{100};
+        for (int block = 0; block < 100; ++block)
+            play(0.3f);
+        play(0);
+    }
+
+    /// What is left of one block of track 1.
+    std::vector<float> play(float level) { return playIn(rack, level); }
+
+    std::vector<float> playIn(EffectRack& played, float level)
+    {
+        const TrackBlocks tracks = buffers.blocks(Rack::blockFrames);
+        const TrackBlocks earlier = earlierBuffers.blocks(Rack::blockFrames);
+        for (std::size_t track = 0; track < tracks.size(); ++track) {
+            tracks[track].clear();
+            earlier[track].clear();
+        }
+        std::ranges::fill(tracks[0].left, level);
+        const HeardRack wanted = rackOf(song);
+        played.filter(tracks, earlier, wanted);
+        std::vector<float> left(tracks[0].left.begin(), tracks[0].left.end());
+        std::vector<float> outLeft(left.size());
+        std::vector<float> outRight(left.size());
+        played.addTo({outLeft, outRight}, tracks, wanted, step);
+        return left;
+    }
+
+    /// Whether it squashes what comes next just as a new one does.
+    bool isLikeNew()
+    {
+        EffectRack fresh(sampleRate, Rack::blockFrames);
+        for (int block = 0; block < 3; ++block)
+            if (play(0.1f) != playIn(fresh, 0.1f))
+                return false;
+        return true;
+    }
+
+    Song song;
+    EffectRack rack{sampleRate, Rack::blockFrames};
+    TrackBuffers buffers{Rack::blockFrames};
+    TrackBuffers earlierBuffers{Rack::blockFrames};
+};
+
 } // namespace
 
 TEST_CASE("nothing comes back until a track sends something")
@@ -285,43 +335,37 @@ TEST_CASE("a reverb that is switched off rings out and takes nothing in any more
     CHECK(isAllZero(rack.play(step)));
 }
 
-TEST_CASE("a compressor starts afresh only when no filter rings on into it")
+TEST_CASE("a compressor starts afresh once, and only when it is told to")
 {
-    Song song;
-    song.effects.fill(NoEffect{});
-    song.effects[0] = TrackFilter{.cutoff = Cutoff{100}, .resonance = Resonance{100}};
-    song.effects[1] = Compressor{.threshold = CompressorThreshold{-36}, .release = CompressorRelease{2000}};
-    song.tracks[0].sends[0] = song.tracks[0].sends[1] = Volume{100};
-    TrackBuffers buffers(Rack::blockFrames);
-    TrackBuffers earlierBuffers(Rack::blockFrames);
-    const auto play = [&](EffectRack& rack, float level) {
-        const TrackBlocks tracks = buffers.blocks(Rack::blockFrames);
-        const TrackBlocks earlier = earlierBuffers.blocks(Rack::blockFrames);
-        for (std::size_t track = 0; track < tracks.size(); ++track) {
-            tracks[track].clear();
-            earlier[track].clear();
-        }
-        std::ranges::fill(tracks[0].left, level);
-        rack.filter(tracks, earlier, rackOf(song));
-        return std::vector<float>(tracks[0].left.begin(), tracks[0].left.end());
-    };
-    const auto afterLoudSound = [&] {
-        EffectRack rack(sampleRate, Rack::blockFrames);
-        for (int block = 0; block < 100; ++block)
-            play(rack, 0.3f);
-        play(rack, 0);
-        return rack;
-    };
-    EffectRack one = afterLoudSound();
-    EffectRack other = afterLoudSound();
-    REQUIRE(one.isRinging());
-    one.startAfresh();
-    CHECK(play(one, 0) == play(other, 0));
+    SlowCompressor told(NoEffect{});
+    told.rack.startAfresh();
+    CHECK(told.isLikeNew());
+    SlowCompressor notTold(NoEffect{});
+    CHECK_FALSE(notTold.isLikeNew());
+}
 
-    for (int block = 0; block < 5000 && one.isRinging(); ++block)
-        play(one, 0);
-    REQUIRE(one.isSilent());
-    CHECK_FALSE(one.isAtRest());
-    one.startAfresh();
-    CHECK(one.isAtRest());
+TEST_CASE("a compressor goes on as before while a filter rings into it")
+{
+    constexpr TrackFilter ringing{.cutoff = Cutoff{100}, .resonance = Resonance{100}};
+    SlowCompressor one(ringing);
+    SlowCompressor other(ringing);
+    REQUIRE(one.rack.isRinging());
+    one.rack.startAfresh();
+    for (int block = 0; block < 3; ++block)
+        CHECK(one.play(0) == other.play(0));
+
+    for (int block = 0; block < 5000 && one.rack.isRinging(); ++block)
+        one.play(0);
+    REQUIRE(one.rack.isSilent());
+    CHECK_FALSE(one.rack.isAtRest());
+    one.rack.startAfresh();
+    one.play(0);
+    CHECK(one.rack.isAtRest());
+}
+
+TEST_CASE("another song has new compressors")
+{
+    SlowCompressor one(NoEffect{});
+    one.rack.leaveSong(1);
+    CHECK(one.isLikeNew());
 }

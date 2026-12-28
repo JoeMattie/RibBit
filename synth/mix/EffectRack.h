@@ -40,9 +40,9 @@ public:
     void leaveSong(float masterGain);
     void addEndsTo(StereoBlock out) { endsAfterMaster.addTo(out); }
 
-    /// The compressors begin anew, so that each start sounds the same. Only while no track sounds. When a filter rings
-    /// on into them, they go on as before, because anything else would click.
-    void startAfresh();
+    /// The compressors begin anew with the next block and have their settings and amounts at once, because the song
+    /// starts again and no track sounds. When a filter rings on into them, they go on as before, or it would click.
+    void startAfresh() { startsAfresh = true; }
 
     /// Whether anything can still come from addTo() without new sound.
     bool isRinging() const;
@@ -100,6 +100,7 @@ private:
     int fadeFrames;
     int moveFrames;
     bool isFirstBlock = true;
+    bool startsAfresh = false;
     std::vector<Place> places;
     std::vector<float> incoming; ///< For one place, first the left side and then the right one.
     std::vector<float> ending;

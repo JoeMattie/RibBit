@@ -58,11 +58,15 @@ EffectRack::EffectRack(double sampleRateToUse, int mostFrames)
 
 void EffectRack::filter(const TrackBlocks& tracks, const TrackBlocks& earlier, const HeardRack& wanted)
 {
+    const auto holdsNoFilter = [](const Place& place) { return place.passage.isSilent(); };
+    const bool compressorsStartAfresh = startsAfresh && std::ranges::all_of(places, holdsNoFilter);
     for (std::size_t number = 0; number < places.size(); ++number) {
         std::array<HeardValue, trackCount> amounts;
         for (std::size_t track = 0; track < amounts.size(); ++track)
             amounts[track] = shareOf(wanted.sends[track][number]);
         places[number].passage.follow(wanted.effects[number], amounts);
+        if (compressorsStartAfresh)
+            places[number].passage.compressor.startAfresh();
         places[number].passage.letThrough(tracks);
         places[number].passageOfSongBefore.letThrough(earlier);
     }
@@ -100,6 +104,7 @@ void EffectRack::addTo(StereoBlock out, const TrackBlocks& heard, const HeardRac
     }
     leftovers.addTo(out);
     isFirstBlock = false;
+    startsAfresh = false;
 }
 
 void EffectRack::Place::addTo(StereoBlock out, StereoBlock in, double stepFrames)
@@ -191,13 +196,6 @@ void EffectRack::leaveSong(float masterGain)
         place.passage = Passage(sampleRate);
     }
     isFirstBlock = true;
-}
-
-void EffectRack::startAfresh()
-{
-    if (std::ranges::all_of(places, [](const Place& place) { return place.passage.isSilent(); }))
-        for (Place& place : places)
-            place.passage.compressor.startAfresh();
 }
 
 /// Works out at once how the place goes on without any new sound, and fades that.
