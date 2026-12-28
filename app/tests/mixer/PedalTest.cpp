@@ -810,6 +810,13 @@ struct OceanRig : PedalRig {
         }
     }
 
+    void loseSoundDevice()
+    {
+        std::array<float, 480> left{}, right{};
+        const auto aSecondAgo = LiveEngine::Clock::now() - std::chrono::seconds{1};
+        app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), aSecondAgo);
+    }
+
     // Whether the fish are somewhere else after a moment.
     bool swims()
     {
@@ -878,6 +885,19 @@ TEST_CASE("the fish swim while the song plays, and rest while it does not")
     CHECK_FALSE(rig.swims());
 }
 
+TEST_CASE("the fish rest while the sound device is gone, also when the song counts as playing")
+{
+    OceanRig rig;
+    rig.app.workspace.togglePlay();
+    REQUIRE(rig.swims());
+    rig.loseSoundDevice();
+    const auto before = rig.sea();
+    test::letTimeGoBy(500);
+    REQUIRE(rig.app.workspace.isPlaying());
+    CHECK(areAlike(rig.sea(), before));
+    CHECK(rig.swims()); // The device is back.
+}
+
 TEST_CASE("the sea of the reverb is dark and empty while the reverb is off")
 {
     OceanRig rig;
@@ -943,9 +963,7 @@ TEST_CASE("the needle falls and comes to rest when the sound device stops in the
     rig.goOn(20);
     REQUIRE_FALSE(areAlike(rig.dial(), resting));
 
-    std::array<float, 480> left{}, right{};
-    const auto aSecondAgo = LiveEngine::Clock::now() - std::chrono::seconds{1};
-    rig.app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), aSecondAgo);
+    rig.loseSoundDevice();
     test::letTimeGoBy(100);
     CHECK_FALSE(areAlike(rig.dial(), resting)); // It does not jump.
     test::letTimeGoBy(2000);
