@@ -146,7 +146,7 @@ TEST_CASE("a control is as the song has it again after a hand, a new start or an
     SUBCASE("another song")
     {
         Song other = ringingSong();
-        other.identity = {};
+        other.identity = Identity{};
         rig.engine.stop();
         rig.send(other);
         rig.run(1);

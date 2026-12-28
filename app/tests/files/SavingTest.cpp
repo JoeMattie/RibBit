@@ -172,7 +172,7 @@ TEST_CASE("Save, Save as and the recovery copy get the song, and nothing that th
     DeskRig rig;
     rig.saveOpenSongAs("Bus");
     auto& workspace = rig.app.workspace;
-    REQUIRE(workspace.change(setSlot(0, {0, 0}, noteWith(60))));
+    REQUIRE(workspace.change(setSlot(0, {0, 0}, test::noteWith(60))));
     REQUIRE(workspace.change(setAutomationNote(
         0, {0, 0}, {.changes = {{"track.1.volume", 5.0}, {"master.volume", 7.0}, {"instrument.1.cutoff", 900.0}}})));
     const Song song = rig.app.editor.song();
