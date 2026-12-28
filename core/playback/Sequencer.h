@@ -133,10 +133,10 @@ public:
 
     /// What another song has to play to take over at the end of the step that plays now.
     struct NextStep {
-        int step = 0;      ///< The one after it in the column, or step 1 after the last one.
+        int step = 0;      ///< The one after it, or where a jump that waits goes. Step 1 at the end of the column.
         int ticksLate = 0; ///< See play().
     };
-    NextStep nextStepInColumn(const Song& song) const;
+    NextStep nextStep(const Song& song) const;
 
     /// While playing, how far the column had come so many frames ago, in ticks. The step that plays now must have begun by
     /// then. It is never less than the start of that step, which is moved to a whole sample.
@@ -198,6 +198,7 @@ private:
     void moveOn(const Song& song, int frame, std::vector<NoteEvent>& events);
     bool goToNextStep(const Song& song);
     static bool canHappen(const Jump& jump, const Song& song);
+    int stepAfterThis(const Song& song) const;
     bool goToPlace(int place, const Song& song);
     bool goTo(const std::optional<PlayPosition>& position, const Song& song);
     std::optional<PlayPosition> afterColumnEnd(const Song& song) const;

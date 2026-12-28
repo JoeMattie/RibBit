@@ -77,6 +77,7 @@ struct Skin {
     juce::Colour textOnAutomation{0xff14092e};
     juce::Colour backBright{0xff3b3152}; // These two for its empty slots
     juce::Colour backDark{0xff2a233c};
+    juce::Colour backTint{0xffa78bfa}; // Never drawn. An own skin with other panels mixes the two from them and this
     juce::Colour armed{0xff8a1f26}; // Behind words, while an automation note takes what somebody moves
 
     // Songs.

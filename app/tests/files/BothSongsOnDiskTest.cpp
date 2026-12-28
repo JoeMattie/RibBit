@@ -83,8 +83,8 @@ void recoverBoth(RealRig& rig, const juce::String& first, const juce::String& se
 TEST_CASE("with real files, Cancel at the second song keeps the copies of both, and closing leaves none behind")
 {
     const Songs songs;
-    const auto saveTram = "Save changes to " + questions::quoted("Tram") + " in B?";
-    const auto saveBus = "Save changes to " + questions::quoted("Bus") + " in A?";
+    const auto saveTram = "Save changes to " + questions::quoted("Tram (B)") + "?";
+    const auto saveBus = "Save changes to " + questions::quoted("Bus (A)") + "?";
     {
         RealRig rig{songs.folders};
         rig.edit(101);
@@ -204,7 +204,7 @@ TEST_CASE("with real files, a song that comes back without its file still cannot
     CHECK(rig.desk.file() == juce::File{});
     show(rig, a);
     rig.desk.newSong(); // Bus is not open in A any more after this.
-    answer(rig, "Save changes to " + questions::quoted("Bus") + "?", "Don't save");
+    answer(rig, "Save changes to " + questions::quoted("Bus (A)") + "?", "Don't save");
     REQUIRE(rig.waitUntil([&rig] { return rig.desk.file() == juce::File{}; }));
 
     show(rig, b);

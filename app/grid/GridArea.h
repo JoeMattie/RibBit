@@ -166,9 +166,9 @@ private:
     void endCarrying();
     void lookAtShift(juce::ModifierKeys);
     void restHeldArrows();
-    void showAfter(grid::GridPicture&, const Command&) const;
-    void showWhatTheReleaseWillDo(grid::GridPicture&) const;
-    void showBlockLanding(grid::GridPicture&, const SlotRect& block, SlotDistance, DragAction) const;
+    void showAfter(grid::GridPicture&, const Command&);
+    void showWhatTheReleaseWillDo(grid::GridPicture&);
+    void showBlockLanding(grid::GridPicture&, const SlotRect& block, SlotDistance, DragAction);
     grid::GridPicture pictureNow();
     void refresh();
 
@@ -203,6 +203,7 @@ private:
     juce::TimedCallback shiftWatch{[this] { lookAtShift(modifiersNow()); }};
     grid::TailsOnScreen tails;
     grid::GlideLinesOnScreen glideLines;
+    grid::GlideLinesOfDrag glideLinesOfDrag;
     juce::TimedCallback fading{[this] {
         refresh();
         if (workspace.redness() == 0)

@@ -15,10 +15,11 @@ struct Picked {
 constexpr std::array pickedColours{
     Picked{&OwnSkin::background, &Skin::page}, Picked{&OwnSkin::panels, &Skin::panel},
     Picked{&OwnSkin::buttons, &Skin::control}, Picked{&OwnSkin::words, &Skin::text},
-    Picked{&OwnSkin::on, &Skin::ribbitGreen},  Picked{&OwnSkin::record, &Skin::ribbitRed}};
+    Picked{&OwnSkin::on, &Skin::ribbitGreen},  Picked{&OwnSkin::record, &Skin::ribbitRed},
+    Picked{&OwnSkin::automation, &Skin::automation}};
 
 // The other colours of a skin follow the picked ones in one of these ways, and what is in no list stays: names on
-// notes, SOLO, automation, the light keys of the keyboards and their signs.
+// notes, SOLO, the light keys of the keyboards and their signs.
 
 // Lies as far from one to the other as in the skin that this one was made from.
 struct BetweenTwo {
@@ -34,8 +35,8 @@ constexpr std::array betweenTwo{BetweenTwo{&Skin::outline, &Skin::control, &Skin
                                 BetweenTwo{&Skin::pattern, &Skin::control, &Skin::text},
                                 BetweenTwo{&Skin::boxFill, &Skin::page, &Skin::ribbitGreen},
                                 BetweenTwo{&Skin::armed, &Skin::panel, &Skin::ribbitRed},
-                                BetweenTwo{&Skin::backBright, &Skin::panel, &Skin::automation},
-                                BetweenTwo{&Skin::backDark, &Skin::panel, &Skin::automation}};
+                                BetweenTwo{&Skin::backBright, &Skin::panel, &Skin::backTint},
+                                BetweenTwo{&Skin::backDark, &Skin::panel, &Skin::backTint}};
 
 // Changes in the same way as its leader.
 struct Follower {
@@ -49,6 +50,7 @@ constexpr std::array followers{Follower{&Skin::active, &Skin::ribbitGreen},
                                Follower{&Skin::mixerWord, &Skin::text},
                                Follower{&Skin::hotkey, &Skin::text},
                                Follower{&Skin::warning, &Skin::text},
+                               Follower{&Skin::automationEdge, &Skin::automation},
                                Follower{&Skin::emptyPlace, &Skin::page},
                                Follower{&Skin::behindSongPicture, &Skin::page}};
 
@@ -63,7 +65,8 @@ struct Words {
 };
 constexpr std::array wordsOnColours{Words{&Skin::textOnActive, &Skin::active},
                                     Words{&Skin::textOnHeldDarkKey, &Skin::heldDarkKey},
-                                    Words{&Skin::textOnMute, &Skin::muteOn}, Words{&Skin::textOnHotkey, &Skin::hotkey}};
+                                    Words{&Skin::textOnMute, &Skin::muteOn}, Words{&Skin::textOnHotkey, &Skin::hotkey},
+                                    Words{&Skin::textOnAutomation, &Skin::automation}};
 
 Oklab operator+(const Oklab& one, const Oklab& other)
 {
@@ -135,6 +138,13 @@ void followPicked(Skin& skin, const Skin& usual)
     }
 }
 
+// Until somebody picks it, the page of the automation notes follows the panels. Then the panels no longer change it.
+void changeAutomationPage(Skin& skin, const Skin& usual, juce::Colour picked)
+{
+    skin.backBright = picked;
+    skin.backDark = toColour(oklabOf(usual.backDark) + oklabOf(picked) - oklabOf(usual.backBright));
+}
+
 int degreesOf(double hue)
 {
     return juce::roundToInt(hue) % static_cast<int>(wholeCircle);
@@ -188,6 +198,8 @@ Skin skinOf(const OwnSkin& own)
     for (const auto& [value, colour] : pickedColours)
         skin.*colour = (own.*value).value_or(usual.*colour);
     followPicked(skin, usual);
+    if (own.automationPage)
+        changeAutomationPage(skin, usual, *own.automationPage);
     const auto& yellow = Skin{};
     const auto& daylight = readyMadeSkin("Daylight")->skin;
     const auto amberIsClearer =
@@ -203,6 +215,7 @@ OwnSkin filledIn(OwnSkin own)
     const auto& usual = skinItWasMadeFrom(own);
     for (const auto& [value, colour] : pickedColours)
         own.*value = (own.*value).value_or(usual.*colour);
+    own.automationPage = skinOf(own).backBright;
 
     const auto& rule = usual.notesAndInstruments;
     const auto fill = [](std::optional<int>& value, double usualValue) {

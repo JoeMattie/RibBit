@@ -113,7 +113,9 @@ public:
 
     // Controls. In the empty slot they show their defaults and cannot be changed. While an oscillator is off they show
     // what it comes back with. Those that the automation note on the controls changes show what they are in it, and what
-    // somebody does to them goes into it. While it is armed, that is so for all of them. See Workspace::songOnControls().
+    // somebody does to them goes into it. While it is armed, that is so for all of them. Without a note, they show what
+    // is heard while the song plays, and what somebody does to them goes into the song. See
+    // Workspace::songOnControls().
     std::span<const ControlInfo> controls() const { return allControls; }
     double value(const ControlInfo&) const;
     double valueIn(int oscillator, const ControlInfo&) const;
@@ -140,6 +142,10 @@ public:
         bool operator==(const Setting&) const = default;
     };
     Setting setting(const ControlInfo&) const;
+    // The number on the screen is what is heard now, and the song has another one.
+    bool isOnlyHeard(const ControlInfo&) const;
+    // While a hand is on this control: what is heard does not move it for as long as somebody keeps this.
+    HeardControls::Token keepStill(const ControlInfo& info) { return workspace.keepStill(nameOf(info)); }
     bool isInNote(const ControlInfo&) const; // The one on the controls changes it.
     bool takeOutOfNote(const ControlInfo&);  // Then the control has what the song has. False when it was not in there.
     bool isOscillatorInNote(int oscillator) const; // The same for any control of this oscillator.
@@ -178,7 +184,7 @@ public:
     // the built-in ones: with the person's own by name, and then with the drawn one of the open oscillator when it is
     // none of them.
     int choicesNow(const ControlInfo&) const;
-    double placeNow(const ControlInfo&) const;
+    double placeNow(const ControlInfo& info) const { return placeOf(info, value(info)); }
     std::optional<int> placeInPreset(const ControlInfo&) const;
     juce::String nameOfChoice(const ControlInfo&, int place) const;
     WaveLook lookOfWave(int place) const;
@@ -272,6 +278,7 @@ private:
 
     std::vector<DrawnChoice> drawnChoices() const;
     std::optional<int> placeOf(const DrawnWave&) const;
+    double placeOf(const ControlInfo&, double stored) const;
     bool isInListOrDeleted(const DrawnWave&) const;
     struct PitchOfNote {
         std::optional<int> semitones; // Nothing for one that is off.
@@ -323,6 +330,7 @@ private:
     Command nameCommand(const std::string&, const std::optional<SoundId>&) const;
     void giveName(const std::string&, const SoundId&);
     const Instrument* shownSound() const;
+    const Instrument* soundWithNote() const;
     ControlName nameOf(const ControlInfo& info) const { return nameOf(info, oscillator()); }
     ControlName nameOf(const ControlInfo&, int oscillator) const;
     bool goesIntoNote(const ControlInfo& info) const { return workspace.noteFor(nameOf(info)).has_value(); }
