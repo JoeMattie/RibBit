@@ -35,7 +35,7 @@ Echoes echoesOf(
     const StereoBlock out{echoes.left, echoes.right};
     for (int done = 0; done < in.frames(); done += block) {
         const int frames = std::min(block, in.frames() - done);
-        effect.follow(delay, stepFrames);
+        effect.follow(asHeard(delay), stepFrames);
         effect.addTo(out.part(done, frames), in.part(done, frames));
     }
     return echoes;
@@ -204,6 +204,26 @@ TEST_CASE("another tempo moves the echoes that are still to come, without a jump
     DelayEffect quiet(sampleRate);
     echoesOf(quiet, delay, click(step / 2));
     CHECK(stepsWithSound(echoesOf(quiet, delay, std::vector<float>(3 * step), 2 * step).left).front() == 1);
+}
+
+TEST_CASE("a Volume that automation slides is never later than one of its values")
+{
+    HeardDelay delay = asHeard(Delay{.left = EchoSteps{1}, .repeats = Repeats{0}, .highCut = wideOpen});
+    DelayEffect effect(sampleRate);
+    std::vector<float> sound(framesPerSlide, 1.0f);
+    constexpr int pieces = 200;
+    float furthest = 0;
+    for (int piece = -pieces; piece < pieces; ++piece) { // The echo begins during the first half.
+        const float way = static_cast<float>(std::max(0, piece)) / pieces;
+        delay.volume = {100 * (1 - way), true};
+        std::vector<float> left(sound.size());
+        std::vector<float> right(sound.size());
+        effect.follow(delay, step);
+        effect.addTo({left, right}, {sound, sound});
+        if (piece >= 0)
+            furthest = std::max(furthest, std::abs(left.back() - (1 - way)));
+    }
+    CHECK(furthest < 0.0001f);
 }
 
 TEST_CASE("blocks of any size give the same echoes, also when the settings change")

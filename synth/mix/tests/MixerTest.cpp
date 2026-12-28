@@ -45,7 +45,7 @@ struct Desk {
 
     MixSettings settingsWith(const FaderPlaces& faders) const
     {
-        return {faders, song.tracks, song.effects, framesPerStep(song.tempo, sampleRate)};
+        return {faders, rackOf(song), framesPerStep(song.tempo, sampleRate)};
     }
 
     Song song;

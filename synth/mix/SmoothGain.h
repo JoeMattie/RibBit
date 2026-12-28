@@ -1,5 +1,7 @@
 #pragma once
 
+#include "synth/mix/HeardValue.h"
+
 #include <algorithm>
 
 namespace iconsequence {
@@ -26,6 +28,15 @@ public:
     {
         if (target != aim)
             setOut(target, std::max(framesLeft, frames));
+    }
+
+    /// Goes along with a setting that slides, and takes `frames` for any other change of it.
+    void follow(HeardValue wanted, int frames)
+    {
+        if (wanted.slides)
+            followTo(wanted.now, framesPerSlide);
+        else
+            moveTo(wanted.now, frames);
     }
 
     /// Is at once where it was going.
