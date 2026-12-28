@@ -1,6 +1,7 @@
 #include "EffectSettings.h"
 #include "EqView.h"
 #include "pedals/GlassDelay.h"
+#include "pedals/SharkCompressor.h"
 #include "pedals/ToadFilter.h"
 
 #include <algorithm>
@@ -285,7 +286,9 @@ EffectKind compressor()
             {{setting<&Compressor::gain>("Gain", "Makes everything that goes through louder again", gainText)}},
         },
         "Tracks go through this effect together"};
+    kind.width = sharkCompressorWidth;
     kind.shortName = "Comp";
+    kind.pedal = sharkCompressor;
     return kind;
 }
 

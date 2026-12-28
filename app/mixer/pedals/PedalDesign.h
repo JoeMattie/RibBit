@@ -5,6 +5,10 @@
 
 namespace iconsequence::mixer {
 
+struct PedalLetters {
+    juce::Colour colour{0xffffffff}, edge{0xb30b0e12}; // The edge is a soft one, below them.
+};
+
 // How one kind of effect looks as a pedal. All places are in page units from the top left corner of its picture.
 struct PedalDesign {
     struct Slider {
@@ -23,21 +27,24 @@ struct PedalDesign {
     PedalPicture body, cap, switchUp, switchPressed, lampOn, lampOff;
     std::optional<PedalPicture> lyingCap = {}, buttonOn = {}, buttonOff = {}; // For a pedal that has such a thing.
 
-    // Of the letters, and of the soft edge below them.
-    juce::Colour letters{0xffffffff}, edge{0xb30b0e12};
+    PedalLetters letters = {};
+    std::optional<PedalLetters> titleLetters = {}; // If the title and the cross stand on another material.
 
-    juce::Rectangle<int> title;  // FX 1 Delay
-    juce::Rectangle<int> remove; // The cross.
+    juce::Rectangle<int> place, kind; // The title, such as FX 1 and Delay.
+    juce::Rectangle<int> remove;      // The cross.
     juce::Rectangle<int> onField, onWord;
     juce::Point<float> footSwitch, lamp;
     std::vector<Slider> sliders = {}; // One for each row of settings in effectKinds().
     std::vector<Button> buttons = {}; // One for each button there.
 
-    // What shows the settings, such as a small screen. It draws only in here.
+    // What shows the settings, such as a small screen. It draws only in here. A compressor turns the sound down by this
+    // many dB at the moment, and for all others this is 0.
     juce::Rectangle<int> screen = {};
-    std::function<void(juce::Graphics&, const Effect&)> paintScreen = {};
+    std::function<void(juce::Graphics&, const Effect&, float squashed)> paintScreen = {};
 
     std::function<void(juce::Graphics&)> paintName = {};
+
+    const PedalLetters& lettersOfTitle() const { return titleLetters ? *titleLetters : letters; }
 };
 
 // The line of an SVG file, for a name that is written by hand.
@@ -48,11 +55,11 @@ juce::Path lineFrom(PedalPicture::File svg);
 juce::Path outlineOf(const juce::Path& line, const juce::PathStrokeType&);
 
 // Letters stand right on the material of a pedal. A soft edge helps where it is light and dark in turn.
-void drawOnPedal(juce::Graphics&, const PedalDesign&, const juce::String&, juce::Rectangle<int> area,
+void drawOnPedal(juce::Graphics&, const PedalLetters&, const juce::String&, juce::Rectangle<int> area,
                  juce::Justification);
 
 // The light on a field under the pointer, and a stronger one while it is held.
-void drawTouched(juce::Graphics&, const PedalDesign&, juce::Rectangle<int> field, bool isHeld);
+void drawTouched(juce::Graphics&, const PedalLetters&, juce::Rectangle<int> field, bool isHeld);
 
 // The ring for the keyboard. A line around it, dark or light, shows it on a pedal of any colour in every skin.
 void drawFocusOnPedal(juce::Graphics&, juce::Rectangle<int> field);

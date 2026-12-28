@@ -82,7 +82,8 @@ std::shared_ptr<const PedalDesign> glassDelay()
         .switchPressed = PedalPicture{{delayswitchpressed_png, delayswitchpressed_pngSize}, middleOfSwitch},
         .lampOn = PedalPicture{{delaylampon_png, delaylampon_pngSize}, middleOfLamp},
         .lampOff = PedalPicture{{delaylampoff_png, delaylampoff_pngSize}, middleOfLamp},
-        .title = {66, 6, 90, 16},
+        .place = {66, 6, 34, 16},
+        .kind = {100, 6, 56, 16},
         .remove = {350, 1, 36, 20},
         .onField = {46, 82, 82, 46},
         .onWord = {110, 94, 18, 16},
@@ -102,7 +103,7 @@ std::shared_ptr<const PedalDesign> glassDelay()
 
     design.screen = {cornerOfTubeX, cornerOfTubeY, 100, 61};
     const PedalPicture frontOfTube{{delaytubefront_png, delaytubefront_pngSize}};
-    design.paintScreen = [frontOfTube](juce::Graphics& g, const Effect& effect) {
+    design.paintScreen = [frontOfTube](juce::Graphics& g, const Effect& effect, float) {
         if (const auto* delay = std::get_if<Delay>(&effect); delay != nullptr && delay->isOn)
             drawEchoes(g, *delay);
         frontOfTube.draw(g, {cornerOfTubeX, cornerOfTubeY});

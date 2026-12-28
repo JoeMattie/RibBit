@@ -41,9 +41,9 @@ void EffectCard::RemoveButton::paintButton(juce::Graphics& g, bool isHovered, bo
     if (pedal == nullptr)
         return TextButton::paintButton(g, isHovered, isPressed);
     if (isHovered)
-        drawTouched(g, *pedal, getLocalBounds(), isPressed);
+        drawTouched(g, pedal->lettersOfTitle(), getLocalBounds(), isPressed);
     g.setFont(look::font::heading());
-    drawOnPedal(g, *pedal, getButtonText(), getLocalBounds(), juce::Justification::centred);
+    drawOnPedal(g, pedal->lettersOfTitle(), getButtonText(), getLocalBounds(), juce::Justification::centred);
     if (hasKeyboardFocus(false))
         drawFocusOnPedal(g, getLocalBounds());
 }
@@ -138,6 +138,12 @@ void EffectCard::changeKind()
     repaint();
 }
 
+void EffectCard::showSquashed(float decibels)
+{
+    if (std::exchange(squashed, decibels) != decibels && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
 void EffectCard::showLargeViewOpen(bool isOpen, const juce::String& hint)
 {
     for (auto* each : controls)
@@ -172,12 +178,11 @@ void EffectCard::paint(juce::Graphics& g)
 void EffectCard::paintPedal(juce::Graphics& g)
 {
     pedal->body.draw(g, {});
-    pedal->paintScreen(g, shown);
-    auto words = pedal->title;
+    pedal->paintScreen(g, shown, squashed);
     g.setFont(look::font::heading());
-    drawOnPedal(g, *pedal, getName(), words.removeFromLeft(placeNameWidth), juce::Justification::centredLeft);
+    drawOnPedal(g, pedal->lettersOfTitle(), getName(), pedal->place, juce::Justification::centredLeft);
     g.setFont(look::font::label());
-    drawOnPedal(g, *pedal, shortNameOf(shown), words, juce::Justification::centredLeft);
+    drawOnPedal(g, pedal->lettersOfTitle(), shortNameOf(shown), pedal->kind, juce::Justification::centredLeft);
     pedal->paintName(g);
 }
 

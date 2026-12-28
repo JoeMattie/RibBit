@@ -6,6 +6,7 @@
 #include "look/Skins.h"
 #include "mixer/pedals/GlassDelay.h"
 #include "mixer/pedals/PedalSlider.h"
+#include "mixer/pedals/SharkCompressor.h"
 #include "mixer/pedals/ToadFilter.h"
 #include "synth/mix/FilterEffect.h"
 
@@ -231,7 +232,7 @@ TEST_CASE("the cross of a pedal stands on the glass, with no plate behind it")
 
 TEST_CASE("a part of a pedal that is drawn alone looks as it does in the whole")
 {
-    for (const auto& effect : {Effect{Delay{}}, Effect{TrackFilter{}}}) {
+    for (const auto& effect : {Effect{Delay{}}, Effect{TrackFilter{}}, Effect{Compressor{}}}) {
         const auto& kind = *mixer::kindOf(effect);
         CAPTURE(std::string{kind.name});
         PedalRig rig;
@@ -514,4 +515,85 @@ TEST_CASE("the keyboard goes through the filter pedal in the order of its settin
     const std::vector<juce::Component*> expected{&rig.type("Low"), &rig.type("Band"), &rig.type("High"),
                                                  &rig.cutoff(), &rig.resonance()};
     CHECK(order == expected);
+}
+
+// The compressor
+
+namespace {
+struct SharkRig : PedalRig {
+    SharkRig() { set(Compressor{}); }
+    PedalSlider& slider(const juce::String& name) { return PedalRig::slider(name, "Compressor"); }
+
+    static inline const juce::StringArray sliderNames{"Threshold", "Ratio", "Attack", "Release", "Gain"};
+    const std::shared_ptr<const mixer::PedalDesign> design = mixer::sharkCompressor();
+};
+} // namespace
+
+TEST_CASE("each control of the compressor pedal has a field of its own, and its words fit")
+{
+    SharkRig rig;
+    const auto whole = rig.card().getLocalBounds();
+    CHECK(whole.getWidth() == mixer::sharkCompressorWidth);
+    std::vector<juce::Rectangle<int>> fields{rig.on().getBounds(),
+                                             test::find(*rig.panel, "Remove FX 1").getBounds(), rig.design->screen};
+    for (const auto& name : SharkRig::sliderNames) {
+        CAPTURE(name);
+        auto& slider = rig.slider(name);
+        const auto& place = slider.place();
+        fields.push_back(place.field);
+        CHECK(rig.card().getComponentAt(place.field.getCentre()) == &slider);
+        for (const auto& cap : {place.lowest, place.highest})
+            CHECK(place.field.toFloat().contains({cap.x - 11.2f, cap.y - 12.5f, 22.4f, 17.7f}));
+        CHECK(fits(look::font::label(), name, place.name));
+        for (double amount = slider.getMinimum(); amount <= slider.getMaximum(); ++amount) {
+            CAPTURE(amount);
+            CHECK(fits(look::font::heading(), slider.getTextFromValue(amount), place.value));
+        }
+    }
+    for (size_t one = 0; one < fields.size(); ++one) {
+        CAPTURE(fields[one].toString());
+        CHECK(whole.contains(fields[one]));
+        for (size_t other = one + 1; other < fields.size(); ++other)
+            CHECK_FALSE(fields[one].intersects(fields[other]));
+    }
+    CHECK(fits(look::font::heading(), "FX 8", rig.design->place));
+    CHECK(fits(look::font::label(), "Comp", rig.design->kind));
+    CHECK(fits(look::font::label(), "Off", rig.design->onWord));
+}
+
+TEST_CASE("the rings of the radar stand for 3, 6 and 12 dB")
+{
+    CHECK(mixer::radarReach(0) == 0);
+    CHECK(mixer::radarReach(1.5f) == doctest::Approx(1.0 / 6));
+    CHECK(mixer::radarReach(3) == doctest::Approx(1.0 / 3));
+    CHECK(mixer::radarReach(6) == doctest::Approx(2.0 / 3));
+    CHECK(mixer::radarReach(12) == doctest::Approx(1));
+    CHECK(mixer::radarReach(40) == 1);
+}
+
+TEST_CASE("the light of the radar shows how much the compressor squashes, and is dark while it is off")
+{
+    SharkRig rig;
+    const auto radar = rig.design->screen;
+    const auto quiet = rig.picture(radar);
+    rig.card().showSquashed(6);
+    const auto lit = rig.picture(radar);
+    CHECK_FALSE(areAlike(lit, quiet));
+    rig.card().showSquashed(12);
+    CHECK_FALSE(areAlike(rig.picture(radar), lit));
+    rig.card().showSquashed(0);
+    CHECK(areAlike(rig.picture(radar), quiet));
+
+    rig.set(Compressor{.isOn = false});
+    const auto dark = rig.picture(radar);
+    CHECK_FALSE(areAlike(dark, quiet));
+    rig.card().showSquashed(6);
+    CHECK(areAlike(rig.picture(radar), dark));
+}
+
+TEST_CASE("a press on the radar or on the closed hatch of the compressor reaches no control")
+{
+    SharkRig rig;
+    CHECK(rig.card().getComponentAt(rig.design->screen.getCentre()) == &rig.card());
+    CHECK(rig.card().getComponentAt(juce::Point{481, 120}) == &rig.card());
 }

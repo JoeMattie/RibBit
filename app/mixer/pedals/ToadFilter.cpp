@@ -104,9 +104,9 @@ std::shared_ptr<const PedalDesign> toadFilter()
         .lyingCap = PedalPicture{{filtercaplying_png, filtercaplying_pngSize}, juce::Point{13.9f, 20.04f}},
         .buttonOn = PedalPicture{{filterbuttonon_png, filterbuttonon_pngSize}, cornerOfFace},
         .buttonOff = PedalPicture{{filterbuttonoff_png, filterbuttonoff_pngSize}, cornerOfFace},
-        .letters = juce::Colour{0xff14302a},
-        .edge = juce::Colour{0x80ffffff},
-        .title = {48, 8, 94, 16},
+        .letters = {.colour = juce::Colour{0xff14302a}, .edge = juce::Colour{0x80ffffff}},
+        .place = {48, 8, 34, 16},
+        .kind = {82, 8, 60, 16},
         .remove = {296, 10, 24, 24},
         .onField = {290, 36, 44, 70},
         .onWord = {308, 39, 22, 16},
@@ -134,7 +134,7 @@ std::shared_ptr<const PedalDesign> toadFilter()
 
     design.screen = {46, 33, 122, 26};
     const PedalPicture shine{{filterscreenshine_png, filterscreenshine_pngSize}};
-    design.paintScreen = [shine](juce::Graphics& g, const Effect& effect) {
+    design.paintScreen = [shine](juce::Graphics& g, const Effect& effect, float) {
         if (const auto* filter = std::get_if<TrackFilter>(&effect); filter != nullptr && filter->isOn)
             drawCurve(g, *filter);
         shine.draw(g, {46, 33});

@@ -13,6 +13,7 @@ public:
     explicit EffectCard(int number);
 
     void show(const Effect&);
+    void showSquashed(float decibels); // How much quieter a compressor makes the sound at this moment.
     void showLargeViewOpen(bool, const juce::String& hint = {}); // The hint stands in the card meanwhile.
     void focusEdit() { edit.grabKeyboardFocus(); }
     void forgetInput(); // Forgets a drag. For another song, which it was not meant for.
@@ -53,6 +54,7 @@ private:
     void paintPedal(juce::Graphics&);
 
     Effect shown;
+    float squashed = 0;
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().
     std::shared_ptr<const PedalDesign> pedal; // Null while a box stands here, or nothing.
     FootSwitch onButton{"On"};
