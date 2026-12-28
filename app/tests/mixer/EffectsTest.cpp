@@ -423,7 +423,7 @@ TEST_CASE("a filter has a type, Cutoff and Resonance, and says what the amounts 
     CHECK(lit() == "Band");
     CHECK(rig.app.editor.undoStepNumber() == before);
 
-    FaderMouse{rig.setting(5, "Cutoff", "Filter")}.drag(-500.0f);
+    FaderMouse{rig.setting(5, "Cutoff", "Filter")}.dragBy({500.0f, 0.0f}); // It lies on its pedal.
     FaderMouse{rig.setting(5, "Resonance", "Filter")}.drag(-500.0f);
     CHECK(rig.effect(5) == Effect{TrackFilter{Type::band, Cutoff{Cutoff::highest}, Resonance{Resonance::highest}}});
 
@@ -553,9 +553,8 @@ TEST_CASE("an effect that comes back while the list is open is not written over"
     CHECK(rig.effect(2) == Effect{slow});
 }
 
-TEST_CASE("every setting has room for its name and any amount, and shows again what it has set")
+TEST_CASE("every setting shows again what it has set")
 {
-    EffectsRig rig;
     const std::vector<Effect> effects{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{}, Compressor{}};
     for (const auto& effect : effects) {
         const auto* kind = mixer::kindOf(effect);
@@ -569,18 +568,10 @@ TEST_CASE("every setting has room for its name and any amount, and shows again w
                 Effect changed = effect;
                 setting.write(changed, setting.read(effect));
                 CHECK(changed == effect); // The box shows the usual amount as it is.
-                int widest = 0;
                 for (int amount = setting.lowest; amount <= setting.highest; ++amount) {
                     setting.write(changed, amount);
                     CHECK(setting.read(changed) == amount);
-                    widest = std::max(
-                        widest, juce::GlyphArrangement::getStringWidthInt(look::font::heading(), setting.text(amount)));
                 }
-                if (kind->pedal() != nullptr)
-                    continue; // Name and amount have places of their own there, and tests in PedalTest.cpp.
-                const int name = juce::GlyphArrangement::getStringWidthInt(look::font::label(), setting.name);
-                constexpr int edges = 12, space = 4;
-                CHECK(name + space + widest + edges <= rig.setting(1, setting.name, kind->name).getWidth());
             }
     }
 }

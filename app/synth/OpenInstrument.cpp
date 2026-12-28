@@ -3,11 +3,14 @@
 #include "../keyboard/PianoLayout.h"
 #include "ToText.h"
 #include "ValueText.h"
+#include "core/edit/AutomationCommands.h"
 #include "core/playback/Timing.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
 
 #include <algorithm>
+#include <array>
+#include <set>
 #include <utility>
 
 namespace iconsequence {
@@ -49,6 +52,29 @@ juce::String nameOfDrawn(const std::string& name)
 {
     return name.empty() ? valueText(controlInfo(Control::waveform), firstDrawn) : toText(name);
 }
+
+/// What the notes of a pattern call a control of the song. In Instrument Track Lock Mode that depends on the row.
+class NamesInPatterns {
+public:
+    explicit NamesInPatterns(const ControlName& control) : inSong(control.text())
+    {
+        for (int row = 0; row < rowCount; ++row)
+            own.at(static_cast<size_t>(row)) = control.ownOf(row).text();
+    }
+
+    /// Null when the note does not change the control.
+    const ControlValue* findIn(const ControlChanges& changes, int row) const
+    {
+        for (const auto* name : {&own.at(static_cast<size_t>(row)), &inSong}) // If a note has both, the own one counts.
+            if (const auto found = changes.find(*name); found != changes.end())
+                return &found->second;
+        return nullptr;
+    }
+
+private:
+    std::string inSong;
+    std::array<std::string, rowCount> own;
+};
 
 std::optional<ControlValue> stored(const ControlValues& settings, std::string_view id)
 {
@@ -518,7 +544,7 @@ double OpenInstrument::presetValue(const ControlInfo& info) const
     return storedValue(info, from ? from->sound : nullptr).value_or(info.defaultValue);
 }
 
-void OpenInstrument::set(const ControlInfo& info, double newValue)
+void OpenInstrument::set(const ControlInfo& info, double newValue, const Setting* before)
 {
     if (showsArpNote(info)) {
         if (newValue != value(info))
@@ -526,8 +552,8 @@ void OpenInstrument::set(const ControlInfo& info, double newValue)
         return;
     }
     const auto now = storedValue(info, soundWithNote());
-    if (isNoteArmed() || !now || newValue != placeOf(info, *now))
-        put(info, settingAt(info, newValue, setting(info)));
+    if (goesIntoNote(info) || !now || newValue != placeOf(info, *now))
+        put(info, settingAt(info, newValue, before != nullptr ? *before : setting(info)));
     else
         workspace.keepByHand(nameOf(info));
 }
@@ -544,8 +570,14 @@ bool OpenInstrument::isInNote(const ControlInfo& info) const
 
 bool OpenInstrument::takeOutOfNote(const ControlInfo& info)
 {
-    if (!workspace.takeOutOfNote(nameOf(info)))
+    if (!isInNote(info))
         return false;
+    const auto turn = beginTurn(false, &info); // For one undo step.
+    const HeldSlider slider = turn ? &turn->slider : nullptr;
+    workspace.takeOutOfNote(nameOf(info), slider);
+    for (const auto* other : switchedBy(info))
+        if (!countsWithoutNote(*other, info))
+            workspace.takeOutOfNote(nameOf(*other), slider);
     lastSeen = seenNow();
     return true;
 }
@@ -555,6 +587,18 @@ bool OpenInstrument::isOscillatorInNote(int index) const
     return std::ranges::any_of(allControls, [&](const ControlInfo& info) {
         return !info.ofWholeSound && workspace.valueInNote(nameOf(info, index)).has_value();
     });
+}
+
+bool OpenInstrument::takeOscillatorOutOfNote(int index)
+{
+    std::vector<ControlName> names;
+    for (const auto& info : allControls)
+        if (!info.ofWholeSound)
+            names.push_back(nameOf(info, index));
+    if (!workspace.takeOutOfNote(names))
+        return false;
+    lastSeen = seenNow();
+    return true;
 }
 
 bool OpenInstrument::refusesDrawing()
@@ -569,9 +613,23 @@ OpenInstrument::Setting OpenInstrument::setting(const ControlInfo& info) const
     if (const auto pitch = pitchOfNote(info))
         return {pitch->semitones ? ControlValue{static_cast<double>(*pitch->semitones)} : toStore(info, info.lowest)};
     auto stored = settingIn(settingsWith(info, *sound(), oscillator()), info);
-    if (goesIntoNote(info))
+    if (goesIntoNote(info)) {
         stored.value = workspace.valueInNote(nameOf(info));
+        for (const auto* other : switchedBy(info))
+            if (const auto value = workspace.valueInNote(nameOf(*other)))
+                stored.switched.emplace(other->id, *value);
+    }
     return stored;
+}
+
+/// The controls that this one shows and hides, such as the two for Length.
+std::vector<const ControlInfo*> OpenInstrument::switchedBy(const ControlInfo& info) const
+{
+    std::vector<const ControlInfo*> found;
+    for (const auto& other : allControls)
+        if (other.shownWhen && other.shownWhen->control == info.control)
+            found.push_back(&other);
+    return found;
 }
 
 void OpenInstrument::put(const ControlInfo& info, const Setting& wanted, const Turn* turn)
@@ -593,13 +651,9 @@ void OpenInstrument::put(const ControlInfo& info, const Setting& wanted, const T
         return;
     }
     if (goesIntoNote(info)) {
-        if (wanted.drawnWave != setting(info).drawnWave)
-            refusesDrawing();
-        else if (wanted.value)
-            workspace.moveControl(nameOf(info), *wanted.value, slider);
-        else
-            workspace.takeOutOfNote(nameOf(info), slider);
-        lastSeen = seenNow();
+        const bool isMoreThanOne = wanted.switched != setting(info).switched;
+        const auto own = turn == nullptr && isMoreThanOne ? beginTurn(false, &info) : nullptr; // For one undo step.
+        putIntoNote(info, wanted, own ? &own->slider : slider);
         return;
     }
     const auto index = info.ofWholeSound ? 0 : oscillator();
@@ -611,6 +665,71 @@ void OpenInstrument::put(const ControlInfo& info, const Setting& wanted, const T
     changeOscillator(index, std::move(settings), turn);
     if (storedValue(info, sound()) == before) // As in putWave().
         workspace.keepByHand(nameOf(info));
+}
+
+void OpenInstrument::putIntoNote(const ControlInfo& info, const Setting& wanted, HeldSlider slider)
+{
+    const auto before = setting(info);
+    const auto slot = workspace.noteFor(nameOf(info))->slot;
+    if (wanted.drawnWave != before.drawnWave)
+        refusesDrawing();
+    else if (!wanted.value)
+        workspace.takeOutOfNote(nameOf(info), slider);
+    else if (wanted.value != before.value && !workspace.moveControl(nameOf(info), *wanted.value, slider))
+        return; // The note is full, and nothing of it may go.
+
+    // What comes back goes straight into the note. If that is only selected, it has just lost this control, and
+    // moveControl() would change the song.
+    for (const auto* other : switchedBy(info)) {
+        const auto value = stored(wanted.switched, other->id);
+        if (value == stored(before.switched, other->id))
+            continue;
+        if (value)
+            workspace.change(setInAutomationNote(workspace.shownPlace(), slot, nameOf(*other), *value), slider);
+        else if (!canCountAgain(*other, info))
+            workspace.takeOutOfNote(nameOf(*other), slider);
+    }
+    lastSeen = seenNow();
+}
+
+/// Whether a note in the song switches back to this control and has no value for it. Then the last one before that is
+/// heard again. Any note can be the next one, because of loops and jumps.
+bool OpenInstrument::canCountAgain(const ControlInfo& info, const ControlInfo& itsSwitch) const
+{
+    constexpr bool onlyWithoutValue = true;
+    return anyNoteSwitchesTo(info, itsSwitch, onlyWithoutValue);
+}
+
+/// Whether this control counts where nothing but the song or another note has set its switch.
+bool OpenInstrument::countsWithoutNote(const ControlInfo& info, const ControlInfo& itsSwitch) const
+{
+    constexpr bool onlyWithoutValue = false;
+    const auto inSong = storedValue(itsSwitch, sound()).value_or(itsSwitch.defaultValue);
+    return inSong == info.shownWhen->value || anyNoteSwitchesTo(info, itsSwitch, onlyWithoutValue);
+}
+
+/// Looks through each pattern once for every row in which it plays. A song can have hundreds of columns.
+bool OpenInstrument::anyNoteSwitchesTo(const ControlInfo& info, const ControlInfo& itsSwitch,
+                                       bool onlyWithoutValue) const
+{
+    const auto wanted = toStore(itsSwitch, info.shownWhen->value);
+    const NamesInPatterns ofSwitch{nameOf(itsSwitch)}, ofControl{nameOf(info)};
+    const auto switchesIn = [&](const Pattern& pattern, int row) {
+        return std::ranges::any_of(pattern.automation, [&](const auto& at) {
+            const ControlChanges& changes = at.second.changes;
+            const auto* value = ofSwitch.findIn(changes, row);
+            return value && *value == wanted && !(onlyWithoutValue && ofControl.findIn(changes, row));
+        });
+    };
+    const Song& song = editor.song();
+    std::set<std::pair<PatternId, int>> seen;
+    for (const Column& column : song.order)
+        for (int row = 0; row < rowCount; ++row) {
+            const auto pattern = column.at(row);
+            if (pattern && seen.emplace(*pattern, row).second && switchesIn(*song.findPattern(*pattern), row))
+                return true;
+        }
+    return false;
 }
 
 void OpenInstrument::takeBack(const ControlInfo& info, const Setting& before, const Turn& turn)
@@ -730,8 +849,13 @@ WaveLook OpenInstrument::lookOfWave(int place) const
 
 OpenInstrument::Setting OpenInstrument::settingAt(const ControlInfo& info, double place, const Setting& before) const
 {
-    if (info.control != Control::waveform)
-        return {toStore(info, place)};
+    if (info.control != Control::waveform) {
+        Setting chosen{toStore(info, place)};
+        for (const auto* other : switchedBy(info))
+            if (const auto value = stored(before.switched, other->id); value && other->shownWhen->value == place)
+                chosen.switched.emplace(other->id, *value);
+        return chosen;
+    }
     const auto choices = drawnChoices();
     if (const auto drawn = juce::roundToInt(place) - firstDrawn; drawn >= 0 && !choices.empty()) {
         const auto& chosen = choices[std::min(static_cast<size_t>(drawn), choices.size() - 1)];

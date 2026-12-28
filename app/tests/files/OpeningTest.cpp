@@ -1,4 +1,5 @@
 #include "DeskRig.h"
+#include "QuickPage.h"
 #include "files/Paths.h"
 
 #include <chrono>
@@ -122,6 +123,53 @@ TEST_CASE("New starts an empty song")
     CHECK_FALSE(rig.desk.hasUnsavedChanges());
     CHECK_FALSE(rig.app.workspace.isPlaying());
     CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("a tempo that is half typed goes with its song, whichever way the next one comes")
+{
+    using Step = void (*)(test::QuickPage&);
+    struct Coming {
+        const char* how;
+        Step begin, end; // The field is open in between.
+    };
+    const Step nothing = [](test::QuickPage&) {};
+    const Step askToRecover = [](test::QuickPage& rig) {
+        LeftCopy copy;
+        copy.title = "Tram";
+        copy.original = pathTo(rig.song("Tram"));
+        rig.keeper->leftCopies.push_back(copy);
+        ReadSong read{test::songCalled("Tram"), {}, {}};
+        read.origin.file = copy.original;
+        rig.keeper->recoverable.insert_or_assign(copy.title, read);
+        rig.desk.start();
+        rig.settle();
+        REQUIRE(rig.asked().startsWith("Recover"));
+    };
+    for (const auto& [how, begin, end] :
+         {Coming{"New", nothing, [](test::QuickPage& rig) { rig.desk.newSong(); }},
+          Coming{"Open", nothing, [](test::QuickPage& rig) { rig.desk.open(rig.addSong("Tram")); }},
+          Coming{"Recover", askToRecover, [](test::QuickPage& rig) { rig.answer("Recover"); }},
+          Coming{"the other of two songs", nothing, [](test::QuickPage& rig) { rig.desk.show(WhichSong::b); }}}) {
+        CAPTURE(how);
+        test::QuickPage rig;
+        rig.edit(101);
+        rig.saveOpenSongAs("Bus");
+        begin(rig);
+        auto& number = test::find<juce::Label>(rig.page, "Tempo number");
+        number.showEditor();
+        REQUIRE(number.isBeingEdited());
+        number.getCurrentTextEditor()->setText("77");
+
+        end(rig);
+        rig.settle();
+        REQUIRE(rig.asked().isEmpty());
+        CHECK_FALSE(number.isBeingEdited());
+        number.hideEditor(false); // As a click elsewhere does with a field that is still open.
+        rig.settle();
+        CHECK(rig.app.editor.song().tempo == Tempo{120});
+        CHECK(number.getText() == "120");
+        CHECK_FALSE(rig.app.editor.canUndo());
+    }
 }
 
 TEST_CASE("Open stops the song that plays and puts the other one in its place")
@@ -601,7 +649,7 @@ TEST_CASE("an edit after the answer is never lost")
 
     SUBCASE("while the other song is read")
     {
-        rig.desk.answer(1); // Lose changes. The keeper has not read the file yet.
+        rig.desk.answer(1, rig.desk.questionNumber()); // Lose changes. The keeper has not read the file yet.
         rig.edit(150);
         rig.settle();
     }
@@ -626,7 +674,7 @@ TEST_CASE("a note that is recorded after the answer is never lost, also when its
         LeavingRig rig{Way::open};
         rig.edit(133);
         rig.leave();
-        rig.desk.answer(1); // Lose changes. The keeper has not read the other song yet.
+        rig.desk.answer(1, rig.desk.questionNumber()); // Lose changes. The keeper has not read the other song yet.
         rig.holdKeyInRecording(std::chrono::milliseconds{later});
         rig.settle();
         CHECK_FALSE(rig.hasLeft());

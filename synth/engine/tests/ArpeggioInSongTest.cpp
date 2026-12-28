@@ -11,6 +11,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -26,7 +27,7 @@ Song heldNote()
 {
     Song song = songWithFourPatterns();
     song.instruments.front().controls = {
-        {"waveform", "sine"}, {"arpeggio", "on"}, {"arpeggio_2", 4.0}, {"arpeggio_3", 7.0}};
+        {"waveform", "sine"}, {"release", 10.0}, {"arpeggio", "on"}, {"arpeggio_2", 4.0}, {"arpeggio_3", 7.0}};
     song.patterns.front().at({0, 0}) = Note{};
     return song;
 }
@@ -124,7 +125,7 @@ TEST_CASE("an arp note plays its chord in a song whose instrument has Arp off, a
     const Song boxes = heldNote();
     Song song = boxes;
     ControlValues& controls = song.instruments.front().controls;
-    controls = {{"waveform", "sine"}, {"arpeggio_2", 12.0}};
+    controls = {{"waveform", "sine"}, {"release", 10.0}, {"arpeggio_2", 12.0}};
     ArpPitches chord;
     chord.set(2, 4);
     chord.set(4, 7);
@@ -132,4 +133,66 @@ TEST_CASE("an arp note plays its chord in a song whose instrument has Arp off, a
     CHECK(played(song, 12) == played(boxes, 12));
     controls["arpeggio_speed"] = "6_per_step";
     CHECK(played(song, 12) != played(boxes, 12));
+}
+
+TEST_CASE("an automation note changes the envelope and Length of a run from the next pitch on, and the rest at once")
+{
+    constexpr int steps = 14;
+    constexpr std::size_t change = 6 * framesInStep; // Within the second pitch.
+    constexpr std::size_t nextPitch = 8 * framesInStep;
+    constexpr std::size_t lastPitch = 12 * framesInStep; // Where the third one is let go.
+    Song song = atSpeed(heldNote(), "1_per_4_steps");
+    ControlValues& controls = song.instruments.front().controls;
+    for (const auto& [control, value] : std::vector<std::pair<std::string, double>>{
+             {"decay", 300.0}, {"sustain", 50.0}, {"release", 100.0}, {"volume", 0.5}}) // Too low for the limiter.
+        controls[control] = value;
+    const std::vector<float> before = played(song, steps);
+    const auto delay = static_cast<std::size_t>(std::make_unique<SongPlayer>(48000)->delayFrames());
+    const auto heardFrom = [&](const std::string& control, double value) {
+        Song changed = song;
+        changed.patterns.front().automation[{0, 6}].changes = {{"instrument.1." + control, value}};
+        const std::vector<float> after = played(changed, steps);
+        return static_cast<std::size_t>(std::ranges::mismatch(after, before).in1 - after.begin()) - delay;
+    };
+    for (const auto& [control, value] : std::vector<std::pair<std::string, double>>{
+             {"attack", 20.0}, {"decay", 50.0}, {"sustain", 30.0}, {"length_ms", 60.0}, {"release", 900.0}}) {
+        CAPTURE(control);
+        const std::size_t from = heardFrom(control, value);
+        CHECK(from >= nextPitch);
+        CHECK(from < (control == "release" ? lastPitch : nextPitch) + framesInStep);
+    }
+    for (const auto& [control, value] :
+        std::vector<std::pair<std::string, double>>{{"volume", 0.2}, {"tune", 3.0}, {"cutoff", 300.0}}) {
+        CAPTURE(control);
+        const std::size_t from = heardFrom(control, value);
+        CHECK(from >= change);
+        CHECK(from < change + 100);
+    }
+}
+
+TEST_CASE("a run is not over in the gaps between its pitches, and a stop or the end of the song ends it at once")
+{
+    Song song = atSpeed(heldNote(), "1_per_4_steps");
+    song.instruments.front().controls["length_ms"] = 20.0;
+    const PlayableSong playable(std::make_shared<const Song>(song));
+    const auto loudestOf = [&](SongPlayer& player, int frames) {
+        std::vector<float> left(static_cast<std::size_t>(frames)), right(left.size());
+        player.render(playable, {left, right});
+        return std::abs(*std::ranges::max_element(left, {}, [](float sample) { return std::abs(sample); }));
+    };
+    const auto player = std::make_unique<SongPlayer>(48000);
+    player->play({0, 0});
+    loudestOf(*player, 6 * framesInStep);
+    CHECK(loudestOf(*player, framesInStep) == 0);
+    CHECK_FALSE(player->isSilent());
+    CHECK(loudestOf(*player, 2 * framesInStep) > 0.1f);
+    loudestOf(*player, 2 * framesInStep);
+    player->stop();
+    loudestOf(*player, framesInStep);
+    CHECK(player->isSilent());
+    CHECK(loudestOf(*player, 9 * framesInStep) == 0);
+
+    song.patterns.front().at({0, 9}) = Stop{};
+    const std::vector<float> stopped = played(song, 20);
+    CHECK(std::ranges::all_of(std::span(stopped).subspan(10 * framesInStep), [](float sample) { return sample == 0; }));
 }

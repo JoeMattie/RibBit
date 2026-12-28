@@ -1,5 +1,6 @@
 #include "Workspace.h"
 #include "../grid/StopLines.h"
+#include "SilentNotes.h"
 #include "WheelNotches.h"
 
 #include "core/playback/SilentTracks.h"
@@ -522,6 +523,7 @@ Status Workspace::openSong(Song song, std::optional<int> selectedRow)
     heardControls.forget();
     held.letGoOfAll();
     listeners.call([](Listener& listener) { listener.letGoOfKeys(); });
+    listeners.call([](Listener& listener) { listener.letGoOfSong(); });
     followedInHistory.reset();
     setGroup(std::nullopt);
     turnOver(PatternSide::notes);
@@ -563,6 +565,7 @@ void Workspace::swapSong(SongAside& other)
         if (clip)
             clip->wasOtherSongInView = true;
 
+    listeners.call([](Listener& listener) { listener.letGoOfSong(); });
     listeners.call([](Listener& listener) { listener.otherSongInView(); });
     followTrackOfCursor();
     followPlayback();
@@ -883,9 +886,14 @@ std::optional<AutomationNoteAt> Workspace::noteFor(const ControlName& control) c
 
 bool Workspace::takeOutOfNote(const ControlName& control, HeldSlider slider)
 {
-    if (!valueInNote(control))
+    return takeOutOfNote(std::vector{control}, slider);
+}
+
+bool Workspace::takeOutOfNote(const std::vector<ControlName>& controls, HeldSlider slider)
+{
+    if (std::ranges::none_of(controls, [this](const auto& control) { return valueInNote(control).has_value(); }))
         return false;
-    change(takeOutOfAutomationNote(shownPlace(), noteOnControls()->slot, control), slider);
+    change(takeOutOfAutomationNote(shownPlace(), noteOnControls()->slot, controls), slider);
     return true;
 }
 
@@ -2255,6 +2263,8 @@ void Workspace::paste()
     clip->from.reset();
     const SlotPosition next = stepCursor(topLeft, stepsOf(clip->block));
     carryCursorTo(next, SlotRect::single(next)); // What was copied on the other side still goes where it was taken.
+    if (const auto silent = silentAfterPaste(editor.song(), shownColumn(), topLeft, clip->block); silent.isNotEmpty())
+        say(silent);
 }
 
 void Workspace::copySelectionTo(SlotPosition topLeft)

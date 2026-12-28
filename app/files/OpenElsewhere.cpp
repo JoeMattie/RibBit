@@ -1,11 +1,13 @@
 #include "OpenElsewhere.h"
 #include "Question.h"
 
+#include <algorithm>
+
 namespace iconsequence {
 
 LeadsToOpenSong OpenElsewhere::has(Disk& disk, const std::filesystem::path& file) const
 {
-    if (file == unanswered)
+    if (std::ranges::find(unanswered, file) != unanswered.end())
         return LeadsToOpenSong::yes;
     auto found = unanswered.empty() ? LeadsToOpenSong::no : LeadsToOpenSong::nobodyKnows;
     for (const auto& open : files) {

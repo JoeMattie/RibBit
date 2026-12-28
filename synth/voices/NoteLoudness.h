@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Pattern.h"
 #include "synth/instruments/ControlTable.h"
 
 #include <array>
@@ -13,12 +14,22 @@ namespace iconsequence {
 ///
 /// Times are in milliseconds since the note began. Loudness goes from 0 to 1, the top of the Attack. Of several
 /// oscillators, the loudest one counts. Velocity, Volume, the LFO and the faders do not count.
+///
+/// A note whose pitches take turns goes on until somebody lets go of it. It rises like its first pitch, and stays as
+/// loud as each of them gets. So neither the fall of a pitch nor a gap after it shows. When it began with a glide from
+/// a plain note, its first pitch is as loud as that note was.
 class NoteLoudness {
 public:
+    /// One pitch, whatever the arpeggiator does.
     NoteLoudness(const InstrumentSound& sound, double msPerStep);
+    NoteLoudness(const InstrumentSound& sound, const Note& note, double msPerStep);
 
     /// A glide note takes the sound over. It goes on, and the time of its Length starts again.
     void glideAt(double ms);
+
+    /// The same with the pitches of that note, for the sound with which this began. False when nothing is held any more
+    /// that could go on with it. Then it starts like any other note.
+    bool glideTo(const Note& next, const InstrumentSound& sound, double ms);
 
     /// Lets go of the note before its Length is over, as a stop does.
     void letGoAt(double ms);
@@ -57,11 +68,23 @@ private:
 
     template <typename Level>
     float loudest(Level levelOf) const;
+    float loudestAt(double ms, double powerOfFalls) const;
+
+    double turnAt(double ms) const;
+
+    /// From here on, this is the pitch that plays then.
+    void endRunAt(double ms);
 
     std::span<const Part> parts() const { return std::span(allParts).first(partCount); }
+    std::span<Part> parts() { return std::span(allParts).first(partCount); }
 
     std::array<Part, mostOscillators> allParts;
     std::size_t partCount = 0;
+    double started = 0; ///< The times of the parts count from here.
+    bool isRun = false; ///< Whether pitches take turns, and nobody has let go of them.
+    double runStarted = 0;
+    double msPerPitch = 0;
+    double turnOfLetGo = 0; ///< The pitch of the run that ends at the letGo of the parts. Others have the whole Length.
 };
 
 } // namespace iconsequence

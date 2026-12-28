@@ -7,12 +7,15 @@ namespace iconsequence::mixer {
 
 // One place of the rack: what stands there with its settings, or a large plus to put an effect there. An effect that
 // has a large view has the button Edit. While that view is open, the card stands beside it, and the button leads back.
-class EffectCard final : public juce::Component {
+class EffectCard final : public juce::Component, public juce::SettableTooltipClient {
 public:
     // The number counts from 1, as on screen.
     explicit EffectCard(int number);
 
     void show(const Effect&);
+    bool hasRadar() const { return std::holds_alternative<Compressor>(shown); }
+    void showSquashed(float decibels); // How much quieter a compressor makes the sound at this moment, on its radar.
+    void setSampleRate(double);        // Of the sound device.
     void showLargeViewOpen(bool, const juce::String& hint = {}); // The hint stands in the card meanwhile.
     void focusEdit() { edit.grabKeyboardFocus(); }
     void forgetInput(); // Forgets a drag. For another song, which it was not meant for.
@@ -39,11 +42,11 @@ private:
     class RemoveButton final : public juce::TextButton {
     public:
         RemoveButton() : TextButton(juce::String::charToString(0xd7)) {}
-        void standOnPedal(bool);
+        void standOn(std::shared_ptr<const PedalDesign>); // Null for what is no pedal.
         void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
 
     private:
-        bool isOnPedal = false;
+        std::shared_ptr<const PedalDesign> pedal;
     };
 
     bool isEmpty() const { return kindOf(shown) == nullptr; }
@@ -53,6 +56,7 @@ private:
     void paintPedal(juce::Graphics&);
 
     Effect shown;
+    SoundNow sound;
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().
     std::shared_ptr<const PedalDesign> pedal; // Null while a box stands here, or nothing.
     FootSwitch onButton{"On"};

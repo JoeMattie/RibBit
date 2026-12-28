@@ -14,14 +14,6 @@ constexpr float perStep = 2.875f;
 constexpr float tallestLeft = 20, tallestRight = 18;
 constexpr float shortest = 1; // A lower one could not be seen.
 
-juce::Path nameAsLine()
-{
-    const auto drawing = juce::parseXML(juce::String::fromUTF8(PedalData::delayname_svg, PedalData::delayname_svgSize));
-    const auto* line = drawing == nullptr ? nullptr : drawing->getChildByName("path");
-    jassert(line != nullptr);
-    return line == nullptr ? juce::Path{} : juce::Drawable::parseSVGPath(line->getStringAttribute("d"));
-}
-
 // Light gets weaker towards the outside, in rings that overlap. The widest comes first.
 template <typename Function>
 void forEachRing(float farthest, const Function& function)
@@ -90,7 +82,8 @@ std::shared_ptr<const PedalDesign> glassDelay()
         .switchPressed = PedalPicture{{delayswitchpressed_png, delayswitchpressed_pngSize}, middleOfSwitch},
         .lampOn = PedalPicture{{delaylampon_png, delaylampon_pngSize}, middleOfLamp},
         .lampOff = PedalPicture{{delaylampoff_png, delaylampoff_pngSize}, middleOfLamp},
-        .title = {66, 6, 90, 16},
+        .place = {66, 6, 34, 16},
+        .kind = {100, 6, 56, 16},
         .remove = {350, 1, 36, 20},
         .onField = {46, 82, 82, 46},
         .onWord = {110, 94, 18, 16},
@@ -110,13 +103,13 @@ std::shared_ptr<const PedalDesign> glassDelay()
 
     design.screen = {cornerOfTubeX, cornerOfTubeY, 100, 61};
     const PedalPicture frontOfTube{{delaytubefront_png, delaytubefront_pngSize}};
-    design.paintScreen = [frontOfTube](juce::Graphics& g, const Effect& effect) {
+    design.paintScreen = [frontOfTube](juce::Graphics& g, const Effect& effect, const SoundNow&) {
         if (const auto* delay = std::get_if<Delay>(&effect); delay != nullptr && delay->isOn)
             drawEchoes(g, *delay);
         frontOfTube.draw(g, {cornerOfTubeX, cornerOfTubeY});
     };
 
-    const auto wider = [line = nameAsLine()](float by) {
+    const auto wider = [line = lineFrom({delayname_svg, delayname_svgSize})](float by) {
         constexpr float width = 1.3f;
         return outlineOf(line, {width + 2 * by, juce::PathStrokeType::curved, juce::PathStrokeType::rounded});
     };

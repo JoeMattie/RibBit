@@ -13,6 +13,8 @@ constexpr int titleHeight = 18;
 constexpr int buttonHeight = 26;
 constexpr int spaceBelow = 5;
 constexpr int gapBetweenButtons = 4;
+constexpr int gapBeforeSwitch = 8;
+constexpr int switchWidth = 62;
 
 constexpr auto command = juce::ModifierKeys::commandModifier; // Cmd on a Mac and Ctrl on Windows.
 
@@ -77,14 +79,22 @@ FilesArea::FilesArea(AppContext& appContext)
     save.keyNow = [] { return withCommandKey("S"); };
     song.onClick = [this] { openSongWindow(); };
     save.onClick = [this] { saveSong(); };
+    songs.onSwitch = [this](WhichSong wanted) {
+        desk.show(wanted);
+        showSongs(); // At once, or a quick second press of the key would go to the same song.
+    };
     keys.onDown = [this](const juce::KeyPress& key) { return useShortcut(key); };
 
     addAndMakeVisible(*title);
     addAndMakeVisible(song);
     addAndMakeVisible(save);
+    addAndMakeVisible(songs);
     desk.changes.addChangeListener(this);
     context.songChanges.addChangeListener(this);
     showTitle();
+    showSongs();
+    constexpr int millisecondsBetweenLooks = 100;
+    refusals.startTimer(millisecondsBetweenLooks);
     desk.changes.sendChangeMessage(); // A question can be open already. It has to wait until the page is complete.
 }
 
@@ -104,9 +114,9 @@ juce::Rectangle<int> FilesArea::titlePlace(juce::Rectangle<int> area)
     return area.reduced(spaceBeside, 0).withTrimmedTop(titleTop).withHeight(titleHeight);
 }
 
-bool FilesArea::isShortcut(const juce::KeyPress& key)
+bool FilesArea::isShortcut(const juce::KeyPress& key) const
 {
-    return actionOf(key) != nullptr;
+    return actionOf(key) != nullptr || songs.isItsKey(key);
 }
 
 void FilesArea::openSongWindow()
@@ -127,6 +137,8 @@ void FilesArea::saveSong()
 
 bool FilesArea::useShortcut(const juce::KeyPress& key)
 {
+    if (songs.press(key))
+        return true;
     const auto action = actionOf(key);
     if (action == &SongDesk::save)
         saveSong();
@@ -138,6 +150,17 @@ bool FilesArea::useShortcut(const juce::KeyPress& key)
 void FilesArea::showTitle()
 {
     title->show(desk.title(), desk.hasUnsavedChanges(), desk.isSaving());
+}
+
+void FilesArea::showSongs()
+{
+    canChangeSongs = desk.canChangeSongs();
+    songs.show({.inView = desk.songInView(),
+                .playing = desk.songPlaying(),
+                .isAUnsaved = desk.hasUnsavedChanges(WhichSong::a),
+                .isBUnsaved = desk.hasUnsavedChanges(WhichSong::b),
+                .canChange = canChangeSongs});
+    onSongsShown();
 }
 
 void FilesArea::showQuestion()
@@ -152,7 +175,7 @@ void FilesArea::showQuestion()
     if (question == nullptr)
         return context.panels.closeQuestion();
     auto box = std::make_unique<QuestionBox>(*question);
-    box->onAnswer = [&songDesk = desk](int answer) { songDesk.answer(answer); };
+    box->onAnswer = [&songDesk = desk, number = now.first](int answer) { songDesk.answer(answer, number); };
     context.panels.showQuestion(std::move(box));
 }
 
@@ -165,6 +188,8 @@ void FilesArea::resized()
 {
     title->setBounds(titlePlace(getLocalBounds()));
     auto buttons = getLocalBounds().reduced(spaceBeside, spaceBelow).removeFromBottom(buttonHeight);
+    songs.setBounds(buttons.removeFromRight(switchWidth));
+    buttons.removeFromRight(gapBeforeSwitch);
     song.setBounds(buttons.removeFromLeft((buttons.getWidth() - gapBetweenButtons) / 2));
     buttons.removeFromLeft(gapBetweenButtons);
     save.setBounds(buttons);

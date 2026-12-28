@@ -29,6 +29,7 @@ private:
     virtual void forget() = 0;
     // A place in the view with the targets, or none. Says whether that is another target than before.
     virtual bool pointAt(std::optional<juce::Point<int>>) = 0;
+    virtual std::optional<juce::Rectangle<int>> areaAt(juce::Point<int>) const = 0; // As in Entries.
     // What the release does, or nothing when it does nothing. It is called when all else is over.
     virtual std::function<void()> whatToDrop() = 0;
 
@@ -39,6 +40,8 @@ private:
 
     void begin();
     void follow();
+    bool isInView() const;
+    int mostToScroll() const;
     void endPress();
 
     juce::Viewport& source;
@@ -60,6 +63,9 @@ private:
 // pointer, and near the upper or lower edge the view with the targets scrolls. Escape ends it. How the entries are
 // drawn is not known here, so a list and icons can both use it.
 //
+// What somebody aims at does not scroll away under the pointer. When it is cut off, the view scrolls until all of it is
+// there. Beyond the edge it scrolls on.
+//
 // A finger scrolls the view, so it never carries anything. While one pointer holds an entry, no other one changes that.
 template <typename What, typename Where>
 class DragOnto final : public MouseCarry {
@@ -71,6 +77,8 @@ public:
     struct Entries {
         std::function<std::optional<Entry>(const juce::MouseEvent& press)> entryOn;
         std::function<std::optional<Where>(juce::Point<int> placeInView)> targetAt;
+        // The area in the view of the target there, or of one like it that takes nothing now.
+        std::function<std::optional<juce::Rectangle<int>>(juce::Point<int> placeInView)> areaAt;
     };
 
     DragOnto(juce::Viewport& from, juce::Viewport& onto, Entries what)
@@ -95,6 +103,7 @@ private:
         auto now = place ? entries.targetAt(*place) : std::nullopt;
         return std::exchange(under, now) != now;
     }
+    std::optional<juce::Rectangle<int>> areaAt(juce::Point<int> place) const override { return entries.areaAt(place); }
     std::function<void()> whatToDrop() override
     {
         if (!entry || !under)

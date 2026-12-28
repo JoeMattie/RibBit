@@ -166,7 +166,7 @@ void DeskRig::answer(const juce::String& label)
     const auto& answers = desk.question()->answers;
     const auto found = std::ranges::find(answers, label, &Question::Answer::label);
     REQUIRE_MESSAGE(found != answers.end(), "No answer is called ", label, " in: ", asked());
-    desk.answer(static_cast<int>(found - answers.begin()));
+    desk.answer(static_cast<int>(found - answers.begin()), desk.questionNumber());
     settle();
 }
 

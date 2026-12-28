@@ -487,17 +487,18 @@ TEST_CASE("chosen folder for songs: Save in the SONG window waits for a slow fol
     CHECK(rig.desk.question() == nullptr);
 }
 
-TEST_CASE("chosen folder for songs: a Save in the SONG window that waits never saves another song")
+TEST_CASE("chosen folder for songs: a Save in the SONG window that waits saves its own song, and not the next one")
 {
     WaitingExport rig;
     rig.begin();
     rig.saveInSongWindow("Bus");
+    const auto before = rig.app.editor.song();
     rig.desk.open(rig.addSong("Ferry"));
     rig.cancel();
-    rig.answer("Lose changes");
-    rig.settle();
+    CHECK(rig.asked().isEmpty());
     CHECK(rig.desk.file() == rig.song("Ferry"));
-    CHECK(rig.saves().isEmpty());
+    REQUIRE(rig.saves() == "Bus.rib");
+    CHECK(rig.keeper->allSaves.front().song->tempo == before.tempo);
 }
 
 TEST_CASE("chosen folder: whoever begins something while the app waits for a slow folder learns why nothing happens")

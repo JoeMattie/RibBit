@@ -266,7 +266,7 @@ TEST_CASE("the answer to a Save that failed waits for a move that still runs, an
         const auto saves = rig.keeper->allSaves.size();
         rig.keeper->endSaveBadly(SaveTrouble::driveIsFull);
         REQUIRE(rig.asked().contains("was not saved"));
-        rig.desk.answer(0);
+        rig.desk.answer(0, rig.desk.questionNumber());
         CHECK(rig.keeper->allSaves.size() == saves);
         CHECK(rig.ends.empty());
         rig.settle();

@@ -14,9 +14,9 @@ struct Watching {
     explicit Watching(double rate = 48000) : sampleRate(rate) { spectrum.update(sound, sampleRate, now, 0); }
 
     // The same on both sides.
-    void hear(double hertz, double loudness)
+    void hear(double hertz, double loudness, double seconds = 0.1)
     {
-        std::vector<float> samples(WatchedEq::mostFrames);
+        std::vector<float> samples(static_cast<size_t>(seconds * sampleRate));
         for (size_t frame = 0; frame < samples.size(); ++frame)
             samples[frame] = static_cast<float>(
                 loudness * std::sin(2 * std::numbers::pi * hertz * static_cast<double>(frame) / sampleRate));
@@ -59,6 +59,20 @@ TEST_CASE("a tone stands where it lies on the curve, and as high as it is loud")
             const auto place = Watching::columnOf(hertz);
             CHECK(std::abs(eq.loudestColumn() - place) <= (hertz < 100 ? 25 : 2)); // The lines lie 12 to 23 Hz apart.
             CHECK(eq.levelOf(hertz < 5000 ? 10 * hertz : hertz / 10) == EqSpectrum::bottom);
+        }
+}
+
+TEST_CASE("a short drum is in the picture whenever it came since the last one, at every sample rate")
+{
+    for (const double rate : {44100.0, 48000.0, 96000.0, 192000.0})
+        for (const double secondsBefore : {0.01, 0.025, 0.045}) {
+            CAPTURE(rate);
+            CAPTURE(secondsBefore);
+            Watching eq{rate};
+            eq.hear(1000, 0.5, 0.005);
+            eq.hear(1000, 0, secondsBefore);
+            eq.look(50ms);
+            CHECK(eq.levelOf(1000) > -50);
         }
 }
 

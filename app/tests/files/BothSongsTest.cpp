@@ -439,6 +439,21 @@ TEST_CASE("after a crash, a Save new from before the question goes ahead when th
     CHECK(rig.desk.question() == nullptr);
 }
 
+TEST_CASE("after a crash, a Save new from before the question saves the new song before the other one comes back")
+{
+    AfterCrash rig{{{"Tram", a, "Tram"}}};
+    rig.desk.start();
+    rig.edit(133);
+    rig.desk.saveNew(pathTo(rig.folders.songs), "Ferry");
+    rig.settle();
+    rig.answer("Recover");
+    CHECK(rig.desk.question() == nullptr);
+    REQUIRE(rig.keeper->allSaves.size() == 1);
+    CHECK(rig.keeper->files.at(pathTo(rig.song("Ferry"))).song.tempo == Tempo{133});
+    CHECK(rig.desk.file() == rig.song("Tram"));
+    CHECK(rig.desk.hasUnsavedChanges());
+}
+
 TEST_CASE("after a crash, a second Save while RibBit looks for the file of the song asks nothing twice")
 {
     AfterCrash rig{{{"Bus", a, "Bus"}}};

@@ -1,5 +1,7 @@
 #include "EffectCard.h"
 
+#include <cmath>
+
 namespace iconsequence::mixer {
 
 namespace {
@@ -30,20 +32,20 @@ void EffectCard::PlusButton::paintButton(juce::Graphics& g, bool isHovered, bool
     g.drawText(getName(), words.withTrimmedTop(24), juce::Justification::centred, false);
 }
 
-void EffectCard::RemoveButton::standOnPedal(bool isPedal)
+void EffectCard::RemoveButton::standOn(std::shared_ptr<const PedalDesign> pedalToUse)
 {
-    isOnPedal = isPedal;
+    pedal = std::move(pedalToUse);
     repaint();
 }
 
 void EffectCard::RemoveButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
 {
-    if (!isOnPedal)
+    if (pedal == nullptr)
         return TextButton::paintButton(g, isHovered, isPressed);
     if (isHovered)
-        drawTouched(g, getLocalBounds(), isPressed);
+        drawTouched(g, pedal->lettersOfTitle(), getLocalBounds(), isPressed);
     g.setFont(look::font::heading());
-    drawOnPedal(g, getButtonText(), getLocalBounds(), juce::Justification::centred);
+    drawOnPedal(g, pedal->lettersOfTitle(), getButtonText(), getLocalBounds(), juce::Justification::centred);
     if (hasKeyboardFocus(false))
         drawFocusOnPedal(g, getLocalBounds());
 }
@@ -132,9 +134,23 @@ void EffectCard::changeKind()
         if (each->isVisible())
             pedal = each->design();
     onButton.standOn(pedal);
-    takeOut.standOnPedal(pedal != nullptr);
+    takeOut.standOn(pedal);
+    setTooltip(pedal != nullptr ? kindOf(shown)->note : ""); // A box shows this itself.
     resized();
     repaint();
+}
+
+void EffectCard::showSquashed(float decibels)
+{
+    const auto seen = std::round(decibels * 10) / 10; // Less than that is less than a pixel, also on a sharp screen.
+    if (std::exchange(sound.squashed, seen) != seen && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::setSampleRate(double rate)
+{
+    if (!juce::exactlyEqual(std::exchange(sound.sampleRate, rate), rate) && pedal != nullptr)
+        repaint(pedal->screen);
 }
 
 void EffectCard::showLargeViewOpen(bool isOpen, const juce::String& hint)
@@ -171,12 +187,12 @@ void EffectCard::paint(juce::Graphics& g)
 void EffectCard::paintPedal(juce::Graphics& g)
 {
     pedal->body.draw(g, {});
-    pedal->paintScreen(g, shown);
-    auto words = pedal->title;
+    if (g.clipRegionIntersects(pedal->screen))
+        pedal->paintScreen(g, shown, sound);
     g.setFont(look::font::heading());
-    drawOnPedal(g, getName(), words.removeFromLeft(placeNameWidth), juce::Justification::centredLeft);
+    drawOnPedal(g, pedal->lettersOfTitle(), getName(), pedal->place, juce::Justification::centredLeft);
     g.setFont(look::font::label());
-    drawOnPedal(g, shortNameOf(shown), words, juce::Justification::centredLeft);
+    drawOnPedal(g, pedal->lettersOfTitle(), shortNameOf(shown), pedal->kind, juce::Justification::centredLeft);
     pedal->paintName(g);
 }
 

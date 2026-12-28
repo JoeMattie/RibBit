@@ -35,6 +35,7 @@
 #include "SongList.cpp"
 #include "SongPictureBox.cpp"
 #include "SongPreview.cpp"
+#include "SongSwitch.cpp"
 #include "SongWindow.cpp"
 #include "SoundExport.cpp"
 #include "SpareSongs.cpp"

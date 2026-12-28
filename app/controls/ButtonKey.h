@@ -26,4 +26,7 @@ inline juce::String withCommandKey(const juce::String& letter)
 /// a click that has closed something does not count.
 bool isInReach(const juce::Component&);
 
+/// Whether a number, a text or a list takes every key now, also those that it has no use for.
+bool isTypingOrChoosing();
+
 } // namespace iconsequence

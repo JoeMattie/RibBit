@@ -9,22 +9,13 @@ namespace {
 constexpr std::array boxes{Control::arpeggio2, Control::arpeggio3, Control::arpeggio4, Control::arpeggio5};
 static_assert(1 + boxes.size() == ArpPitches::count);
 
-double pitchesPerStep(const PlayedControls& controls)
-{
-    const auto speed = controls.choice<std::size_t>(Control::arpeggioSpeed);
-    return controlInfo(Control::arpeggioSpeed).choices[speed].amount;
-}
-
 } // namespace
 
-void Arpeggio::start(const Note& note, const PlayedControls& controls)
+void Arpeggio::start(const Note& note, const OscillatorSound& sound)
 {
+    *this = {};
     own = note.arp;
-    wanted = wantedFrom(controls);
-    slideFrom = {};
-    slid = 1;
-    isTogether = pitchesPerStep(controls) == 0;
-    passed.start();
+    aimAt(sound);
 }
 
 void Arpeggio::slideTo(const Note& note)
@@ -36,18 +27,17 @@ void Arpeggio::slideTo(const Note& note)
     own = note.arp;
 }
 
-void Arpeggio::aimAt(const PlayedControls& controls, double framesPerStep)
+void Arpeggio::aimAt(const OscillatorSound& sound)
 {
-    const bool hadNone = wanted.count == 0;
-    wanted = wantedFrom(controls);
-    const double speed = pitchesPerStep(controls);
-    isTogether = speed == 0;
-    if (hadNone || isTogether)
-        passed.start(); // Taking turns again, they begin with the first one.
-    passed.setSpeed(speed / framesPerStep);
+    if (stays)
+        return;
+    wanted = wantedFrom(sound);
+    isTogether = sound.chosenAmount(Control::arpeggioSpeed) == 0;
+    if (!takesTurns())
+        turn = 0;
 }
 
-Arpeggio::Pitches Arpeggio::wantedFrom(const PlayedControls& controls) const
+Arpeggio::Pitches Arpeggio::wantedFrom(const OscillatorSound& sound) const
 {
     Pitches found;
     const auto add = [&](double semitones) { found.semitones[found.count++] = semitones; };
@@ -55,24 +45,13 @@ Arpeggio::Pitches Arpeggio::wantedFrom(const PlayedControls& controls) const
         for (std::size_t place = 0; place < ArpPitches::count; ++place)
             if (const auto semitones = own->at(place))
                 add(*semitones);
-    } else if (controls[Control::arpeggio] != 0) {
+    } else if (sound.choice<bool>(Control::arpeggio)) {
         add(0); // The root.
         for (const Control box : boxes)
-            if (const double semitones = controls[box]; !isOff(controlInfo(box), semitones))
+            if (const auto semitones = static_cast<double>(sound[box]); !isOff(controlInfo(box), semitones))
                 add(semitones);
     }
     return found;
-}
-
-int Arpeggio::framesUntilNext() const
-{
-    return wanted.count > 1 && !isTogether ? passed.framesUntil(passed.passed() + 1) : longestTick;
-}
-
-void Arpeggio::moveOn(int frames)
-{
-    if (!isTogether)
-        passed.move(frames);
 }
 
 double Arpeggio::semitones(std::size_t place) const
@@ -85,7 +64,14 @@ double Arpeggio::semitones(std::size_t place) const
 
 double Arpeggio::semitones() const
 {
-    return wanted.count > 0 ? semitones(static_cast<std::size_t>(passed.passed()) % wanted.count) : 0;
+    return wanted.count > 0 ? semitones(static_cast<std::size_t>(turn % wanted.count)) : 0;
+}
+
+bool takesTurns(const Note& note, const OscillatorSound& sound)
+{
+    Arpeggio pitches;
+    pitches.start(note, sound);
+    return pitches.takesTurns();
 }
 
 } // namespace iconsequence

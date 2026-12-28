@@ -13,7 +13,7 @@ void FootSwitch::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
     if (design == nullptr)
         return TextButton::paintButton(g, isHovered, isPressed);
     if (isHovered)
-        drawTouched(g, getLocalBounds(), isPressed);
+        drawTouched(g, design->letters, getLocalBounds(), isPressed);
     {
         const juce::Graphics::ScopedSaveState inField{g};
         g.setOrigin(-design->onField.getPosition());
@@ -21,7 +21,7 @@ void FootSwitch::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
         (isPressed ? design->switchPressed : design->switchUp).draw(g, design->footSwitch);
         (isOn ? design->lampOn : design->lampOff).draw(g, design->lamp);
         g.setFont(look::font::label());
-        drawOnPedal(g, isOn ? "On" : "Off", design->onWord, juce::Justification::centredLeft);
+        drawOnPedal(g, design->letters, isOn ? "On" : "Off", design->onWord, juce::Justification::centredLeft);
     }
     if (hasKeyboardFocus(false))
         drawFocusOnPedal(g, getLocalBounds());
