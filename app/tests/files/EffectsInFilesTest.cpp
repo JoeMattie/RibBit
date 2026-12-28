@@ -149,7 +149,7 @@ TEST_CASE("a type of filter that only a newer version knows stays in the note, a
     auto known = oneShortNote();
     known.effects[1] = TrackFilter{.type = TrackFilter::Type::high};
     known.tracks[0].sends[1] = Volume{100};
-    known.patterns[0].automation[place].changes = {{cutoff, 3000.0}};
+    known.patterns[0].automation[place].changes = {{cutoff, 800.0}};
     const auto withType = [&](const std::string& word) {
         auto song = known;
         song.patterns[0].automation[place].changes[type] = word;
@@ -180,11 +180,11 @@ TEST_CASE("a type of filter that only a newer version knows stays in the note, a
     {
         RealRig rig{folders};
         openAndRead(rig, file);
-        CHECK(changesIn(rig) == ControlChanges{{cutoff, 3000.0}, {type, notch}});
+        CHECK(changesIn(rig) == ControlChanges{{cutoff, 800.0}, {type, notch}});
         juce::StringArray listed;
         for (const auto& change : textOf(changesIn(rig), rig.app.editor.song()))
             listed.add(inOneLine(change));
-        CHECK(listed == juce::StringArray{"FX 2 Filter, Type: notch", "FX 2 Filter, Cutoff: 3 kHz"});
+        CHECK(listed == juce::StringArray{"FX 2 Filter, Type: notch", "FX 2 Filter, Cutoff: 800 Hz"});
 
         const auto sound = heard(rig.app.editor.song());
         const bool isAsWithout = sound == heard(known), isAsLow = sound == heard(withType("low"));
@@ -208,5 +208,5 @@ TEST_CASE("a type of filter that only a newer version knows stays in the note, a
     CHECK(file.loadFileAsString() == newer);
     RealRig next{folders};
     openAndRead(next, copy);
-    CHECK(changesIn(next) == ControlChanges{{cutoff, 3000.0}, {"effect.2.filter.resonance", 40.0}, {type, notch}});
+    CHECK(changesIn(next) == ControlChanges{{cutoff, 800.0}, {"effect.2.filter.resonance", 40.0}, {type, notch}});
 }
