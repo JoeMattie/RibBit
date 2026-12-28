@@ -36,6 +36,9 @@ target_compile_definitions(iconsequence_juce
         JUCE_WEB_BROWSER=0
         JUCE_MODAL_LOOPS_PERMITTED=0
         JUCE_STRICT_REFCOUNTEDPOINTER=1
+        # A Mac draws one rectangle around everything that has changed, and copies the rest of the page for each picture.
+        # With this, JUCE keeps the page itself and draws each changed place alone.
+        $<$<PLATFORM_ID:Darwin>:JUCE_COREGRAPHICS_RENDER_WITH_MULTIPLE_PAINT_CALLS=1>
     INTERFACE
         $<TARGET_PROPERTY:iconsequence_juce,COMPILE_DEFINITIONS>)
 target_include_directories(iconsequence_juce SYSTEM INTERFACE
