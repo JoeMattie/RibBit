@@ -20,7 +20,7 @@ using CompressorGain = Bounded<struct CompressorGainTag, 0, 48>;
 /// Makes the loud parts of whole tracks quieter. All tracks that go through it are squashed together, so that a bass
 /// makes room for a kick.
 struct Compressor {
-    CompressorThreshold threshold{-12};
+    CompressorThreshold threshold{-9};
     CompressorRatio ratio{8};
     CompressorAttack attack{10};    ///< How fast it takes hold.
     CompressorRelease release{150}; ///< How fast it lets go.
