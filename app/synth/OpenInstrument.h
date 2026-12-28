@@ -345,8 +345,7 @@ private:
     void putIntoNote(const ControlInfo&, const Setting& wanted, HeldSlider);
     bool canCountAgain(const ControlInfo&, const ControlInfo& itsSwitch) const;
     bool countsWithoutNote(const ControlInfo&, const ControlInfo& itsSwitch) const;
-    bool anyNoteSwitchesTo(const ControlInfo&, const ControlInfo& itsSwitch,
-                           const std::function<bool(const ControlChanges&)>& isMeant) const;
+    bool anyNoteSwitchesTo(const ControlInfo&, const ControlInfo& itsSwitch, bool onlyWithoutValue) const;
 
     const Editor& editor;
     Workspace& workspace;
