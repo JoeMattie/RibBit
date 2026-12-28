@@ -1,11 +1,12 @@
 #include "OscillatorChoice.h"
+#include "ControlLayout.h"
 #include "WaveShape.h"
 
 namespace iconsequence {
 
 namespace {
 constexpr int oscillatorCount = static_cast<int>(mostOscillators);
-constexpr int buttonGap = 4;
+constexpr int buttonGap = synthpage::gapInBlock;
 constexpr int numberWidth = 20;
 constexpr int pictureMargin = 7;
 constexpr float pictureLine = 1.5f;

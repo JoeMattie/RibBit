@@ -134,7 +134,7 @@ const std::array<Change, controlCount> changes{{
     {Control::lfoSteps, 1, 11, {{Control::lfoSync, 1}, {Control::lfoTarget, 1}, {Control::lfoAmount, 50}, {Control::cutoff, 600}}},
     {Control::lfoTarget, 0, 3, {{Control::lfoAmount, 45}, {Control::lfoHz, 12}}},
     {Control::lfoAmount, -40, 60, {{Control::lfoShape, 1}, {Control::lfoHz, 15}}},
-    {Control::roll, 0, 6, {{Control::chord, 2}}}, // From the next note.
+    {Control::roll, 0, 6}, // Only a word in old files.
     {Control::volume, 0.4, 1.8},
     {Control::pan, -70, 90},
 }};
@@ -142,7 +142,7 @@ const std::array<Change, controlCount> changes{{
 bool movesPitch(Control control)
 {
     return control == Control::tune || control == Control::fineTune || control == Control::sweepToPitch
-        || control == Control::lfoAmount || control == Control::roll;
+        || control == Control::lfoAmount;
 }
 
 constexpr int glideAt = 1200;

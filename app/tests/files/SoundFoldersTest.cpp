@@ -1,5 +1,6 @@
 #include "PageRig.h"
 #include "SoundsRig.h"
+#include "core/edit/SavedSoundCommands.h"
 #include "shell/Picture.h"
 #include "songfile/format/SoundText.h"
 #include "synth/SynthPage.h"
@@ -168,21 +169,23 @@ TEST_CASE("a sound and a wave that have one name at the start both stay, each in
     REQUIRE(rig.putSoundInto(rig.disk.folder.getChildFile("Elsewhere"), "Tent", 0.8).moveFileTo(soundFileThere));
     rig.restart();
 
-    const auto inWaves = [&](PresetList::Of kind) {
-        const auto& builtIn = kind == PresetList::Of::waves ? builtInWaves() : builtInPresets();
-        const auto found = PresetList{builtIn, *rig.own, kind}.soundsIn({SoundFolder::Kind::own, "Waves"});
+    test::Rig app;
+    const auto inWaves = [](const PresetList& list) {
+        const auto found = list.soundsIn({SoundFolder::Kind::own, "Waves"});
         REQUIRE(found.size() == 1);
         return found.front();
     };
-    CHECK_FALSE(isSamePreset(inWaves(PresetList::Of::sounds).id(), inWaves(PresetList::Of::waves).id()));
-    CHECK(drawnWaveIn(inWaves(PresetList::Of::waves).sound->controls)->points == tent.points);
+    const auto sound = [&] { return inWaves(PresetList{builtInPresets(), *rig.own, app.app}); };
+    const auto drawn = [&] { return inWaves(PresetList::ofWaves(*rig.own)); };
+    CHECK_FALSE(isSamePreset(sound().ownId(), drawn().ownId()));
+    CHECK(drawnWaveIn(drawn().sound->controls)->points == tent.points);
 
-    auto changed = *inWaves(PresetList::Of::sounds).sound;
+    auto changed = *sound().sound;
     changed.controls = soundCalled("", 0.3).controls;
     REQUIRE(rig.replace({changed, "Waves"}));
     rig.restart();
     CHECK(waveFile.loadFileAsString() == wave);
-    CHECK(valueOf(*inWaves(PresetList::Of::sounds).sound) == valueOf(changed));
+    CHECK(valueOf(*sound().sound) == valueOf(changed));
     CHECK(rig.files().size() == 2);
     CHECK(rig.asked.empty());
 }
@@ -282,6 +285,19 @@ TEST_CASE("pictures of sounds in folders")
     save("5-defaults");
     rig.press(page.titleRow(), "Save as");
     save("6-save-as");
+    rig.press(page.titleRow(), "Save");
+    page.show(SynthPage::Shows::sounds);
+    save("10-this-song");
+    for (int number = 2; number <= 9; ++number) {
+        const auto& sound = builtInPresets().at(static_cast<size_t>(2 * number)).sound;
+        REQUIRE(rig.app.workspace.change(addInstrument(sound)));
+        if (number % 2 == 0)
+            REQUIRE(rig.app.workspace.change(
+                saveSound(InstrumentNumber{number}, sound.name + " " + std::to_string(number))));
+    }
+    rig.settle();
+    save("11-this-song-in-use");
+    rig.press(page.titleRow(), "Save as");
     rig.press(page, "Bass");
     rig.press(page.titleRow(), "Save");
     page.show(SynthPage::Shows::sounds);
@@ -289,5 +305,6 @@ TEST_CASE("pictures of sounds in folders")
     rig.press(page, "Delete");
     save("8-really-delete");
     rig.press(page.titleRow(), "Save as");
+    rig.press(page, "Bass");
     save("9-save-as-replaces");
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "OwnSkin.h"
+#include "songfile/storage/Disk.h"
 
 namespace iconsequence::look {
 
@@ -17,12 +18,30 @@ const NamedSkin* readyMadeSkin(const juce::String& name); // Null when this vers
 // the settings, so that another version still finds it.
 NamedSkin chosenSkin(const juce::PropertySet& settings);
 
+// The file of a skin that somebody made. When something else is in it later, it is the file of another skin.
+struct FileOfSkin {
+    juce::String name;
+    Checksum content;
+
+    friend bool operator==(const FileOfSkin&, const FileOfSkin&) = default;
+};
+
+struct OwnSkinWithFile {
+    OwnSkin skin;
+    std::optional<FileOfSkin> file; // The one that it came from or that it was saved in last, if there is any.
+
+    friend bool operator==(const OwnSkinWithFile&, const OwnSkinWithFile&) = default;
+};
+
 // The same, if somebody made it. The settings hold all of it, so the app can begin with it before any file is read, and
 // also without its file.
-std::optional<OwnSkin> chosenOwnSkin(const juce::PropertySet& settings);
+std::optional<OwnSkinWithFile> chosenOwnSkin(const juce::PropertySet& settings);
 
 // Everything in the window changes at once, and the app begins with this skin from now on.
 void choose(const NamedSkin&, juce::PropertySet& settings, juce::Component& window);
-void choose(const OwnSkin&, juce::PropertySet& settings, juce::Component& window);
+void choose(const OwnSkinWithFile&, juce::PropertySet& settings, juce::Component& window);
+
+// For when only the name or the file of the chosen skin is another one now.
+void remember(const OwnSkinWithFile&, juce::PropertySet& settings);
 
 } // namespace iconsequence::look

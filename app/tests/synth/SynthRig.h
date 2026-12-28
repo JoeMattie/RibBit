@@ -60,6 +60,8 @@ struct SynthRig : Rig {
 
     SynthPage& openPage(SynthPage::Shows = SynthPage::Shows::controls);
     void closePage() { page.reset(); }
+    // Opens the line for a name, for a sound that goes into one of the person's own folders.
+    void pressSaveAs(const juce::String& folder = "Custom 1");
     // Opens the folder of the sound with this name in the list, and presses the sound.
     void pressInList(const juce::String& name);
 

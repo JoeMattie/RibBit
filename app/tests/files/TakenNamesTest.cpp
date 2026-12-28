@@ -489,7 +489,7 @@ TEST_CASE("from the button to the file, a new sound waits for its name, and no o
         auto song = makeNewSong();
         song.instruments = {soundCalled("X", 0.5)};
         REQUIRE(app.app.workspace.openSong(song).ok());
-        PresetList presets{builtInPresets(), *rig.own};
+        PresetList presets{builtInPresets(), *rig.own, app.app};
         OpenInstrument instrument{app.app, controlTable(), presets};
         SynthPage page{app.app, instrument, SynthPage::Shows::controls};
         page.setSize(1248, 172);
@@ -503,6 +503,7 @@ TEST_CASE("from the button to the file, a new sound waits for its name, and no o
         const auto isOpen = [&] { return name.getParentComponent()->isVisible(); };
 
         test::PageRig::button(title, "Save as").onClick();
+        test::PageRig::button(page, "Custom 1").onClick();
         settle();
         name.setText("A");
         settle();
@@ -555,7 +556,7 @@ TEST_CASE("an instrument belongs to the sound that it was saved as, whatever tha
         auto song = makeNewSong();
         song.instruments = {soundCalled("X", 0.5)};
         REQUIRE(app.app.workspace.openSong(song).ok());
-        PresetList presets{builtInPresets(), *rig.own};
+        PresetList presets{builtInPresets(), *rig.own, app.app};
         OpenInstrument instrument{app.app, controlTable(), presets};
         REQUIRE(instrument.saveAs("D"));
         REQUIRE(rig.own->rename({"D"}, "E"));
@@ -576,7 +577,7 @@ TEST_CASE("an instrument belongs to the sound that it was saved as, whatever tha
         }
         SUBCASE("Delete")
         {
-            REQUIRE(rig.own->remove(instrument.preset()->id()));
+            REQUIRE(rig.own->remove(instrument.preset()->ownId()));
             CHECK_FALSE(instrument.preset()); // The other sound with its name is not this one.
             expected = "A 0.25, D 0.75";
         }
@@ -656,7 +657,7 @@ struct UsesNameAgain : TakenRig {
     }
 
     test::Rig app;
-    PresetList presets{builtInPresets(), *own};
+    PresetList presets{builtInPresets(), *own, app.app};
     OpenInstrument instrument{app.app, controlTable(), presets};
 };
 } // namespace
@@ -867,7 +868,7 @@ TEST_CASE("an instrument stays with its sound when the app had to call that one 
     const char* expected = nullptr;
     {
         test::Rig app;
-        PresetList presets{builtInPresets(), *rig.own};
+        PresetList presets{builtInPresets(), *rig.own, app.app};
         OpenInstrument instrument{app.app, controlTable(), presets};
         rig.refuseTheName("B");
         REQUIRE(rig.own->rename({"A"}, "B"));
@@ -906,7 +907,7 @@ TEST_CASE("in a song that is opened after a restart, the name decides, and the i
     const auto rules = soundRulesOf(controlTable());
     {
         test::Rig app;
-        PresetList presets{builtInPresets(), *rig.own};
+        PresetList presets{builtInPresets(), *rig.own, app.app};
         OpenInstrument instrument{app.app, controlTable(), presets};
         instrument.load(rig.own->all().front().sound);
         REQUIRE(instrument.renamePreset("B"));
@@ -922,7 +923,7 @@ TEST_CASE("in a song that is opened after a restart, the name decides, and the i
     rig.restart();
     REQUIRE(rig.names() == "A, B");
     test::Rig app;
-    PresetList presets{builtInPresets(), *rig.own};
+    PresetList presets{builtInPresets(), *rig.own, app.app};
     OpenInstrument instrument{app.app, controlTable(), presets};
     REQUIRE(app.app.workspace.openSong(songFromText(text, rules).value().song));
     REQUIRE(instrument.sound()->name == "A");
