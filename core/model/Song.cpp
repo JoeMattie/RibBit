@@ -35,14 +35,22 @@ std::string limitReached(const std::string& what, int most, const std::string& t
     return what + " can have " + std::to_string(most) + " " + things + " at most.";
 }
 
+std::optional<std::string> findProblem(const ControlValues& settings)
+{
+    for (const auto& [control, value] : settings)
+        if (const auto* number = std::get_if<double>(&value); number && !std::isfinite(*number))
+            return "The instrument setting \"" + control + "\" is not a number.";
+    return std::nullopt;
+}
+
 std::optional<std::string> findProblem(const Instrument& instrument)
 {
     if (characterCount(instrument.name) > longestInstrumentName)
         return limitReached("The name of an instrument", longestInstrumentName, "characters");
-    for (const auto& [control, value] : instrument.controls)
-        if (const auto* number = std::get_if<double>(&value); number && !std::isfinite(*number))
-            return "The instrument setting \"" + control + "\" is not a number.";
-    return std::nullopt;
+    for (const ControlValues& oscillator : instrument.otherOscillators)
+        if (auto problem = findProblem(oscillator))
+            return problem;
+    return findProblem(instrument.controls);
 }
 
 std::optional<std::string> findProblemInSavedSounds(const std::vector<Instrument>& sounds)

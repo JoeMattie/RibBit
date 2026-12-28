@@ -28,12 +28,13 @@ using Owner = ControlName::Owner;
 
 std::optional<PreparedChange> changeOfInstrument(const ControlName& name, const ControlValue& stored)
 {
+    const auto number = automated::numberOf(name);
     const auto control = findControl(name.setting);
     const auto value = control ? valueFrom(controlInfo(*control), stored) : std::nullopt;
-    if (!value)
+    if (!number || !value)
         return std::nullopt;
     const std::size_t perRow = name.owner == Owner::ownInstrument ? tracksInPattern * controlCount : 0;
-    return PreparedChange{static_cast<std::uint16_t>(*automated::numberOf(name)), static_cast<std::uint16_t>(perRow),
+    return PreparedChange{static_cast<std::uint16_t>(*number), static_cast<std::uint16_t>(perRow),
         static_cast<float>(*value)};
 }
 
@@ -136,6 +137,8 @@ std::optional<std::size_t> automated::numberOf(const ControlName& name)
     if (name.owner == Owner::master)
         return name.setting == "volume" ? std::optional(masterVolume) : std::nullopt;
     if (name.owner == Owner::instrument || name.owner == Owner::ownInstrument) {
+        if (name.oscillator > 1)
+            return std::nullopt; // The synth does not play these yet.
         const auto control = findControl(name.setting);
         return control ? std::optional(owner * controlCount + static_cast<std::size_t>(*control)) : std::nullopt;
     }

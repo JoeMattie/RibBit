@@ -4,9 +4,13 @@
 #include "core/model/Values.h"
 #include "core/support/MapCount.h"
 
+#include <algorithm>
+#include <array>
+#include <cstddef>
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <variant>
 
@@ -25,6 +29,14 @@ struct UnknownValue {
 /// The value of one setting: a number, or the id of a choice, such as "square".
 using ControlValue = std::variant<double, std::string, UnknownValue>;
 
+using ControlValues = std::map<std::string, ControlValue>;
+
+inline constexpr std::size_t mostOscillators = 4;
+
+/// The setting that switches one of the other oscillators "on" or "off". The first one is always on and has none.
+inline constexpr std::string_view oscillatorSwitch = "oscillator";
+inline constexpr std::string_view oscillatorIsOff = "off";
+
 /// The settings of one instrument.
 ///
 /// The song only stores values by id. What each id means, its range, its choices and its default are in
@@ -37,7 +49,11 @@ struct Instrument {
     bool isDrum = false;
     /// Kept as it is when it is newer than the synth. The synth then plays by its newest rules.
     SynthVersion synthVersion{1};
-    std::map<std::string, ControlValue> controls;
+    /// Of the first oscillator and of the whole sound.
+    ControlValues controls;
+    /// Oscillators 2 to 4, each with the settings that a sound has, but for those of the whole sound. One that is off
+    /// keeps them. One that was never on has none at all, not even the switch.
+    std::array<ControlValues, mostOscillators - 1> otherOscillators{};
     /// Belongs to the number in the song and not to the sound, so a file with only a sound does not have it.
     /// Without one, the number has its default colour.
     std::optional<OwnColour> colour{};
@@ -50,9 +66,24 @@ struct Instrument {
     /// Compares what is saved, so not the identity.
     friend bool operator==(const Instrument& one, const Instrument& other)
     {
-        return std::tie(one.name, one.isDrum, one.synthVersion, one.controls, one.colour)
-            == std::tie(other.name, other.isDrum, other.synthVersion, other.controls, other.colour);
+        return std::tie(one.name, one.isDrum, one.synthVersion, one.controls, one.otherOscillators, one.colour)
+            == std::tie(other.name, other.isDrum, other.synthVersion, other.controls, other.otherOscillators,
+                        other.colour);
     }
 };
+
+/// Whether any but the first was ever on.
+inline bool hasOtherOscillators(const Instrument& sound)
+{
+    return std::ranges::any_of(sound.otherOscillators, [](const ControlValues& oscillator) { return !oscillator.empty(); });
+}
+
+/// Whether one of the other oscillators plays.
+inline bool isOn(const ControlValues& oscillator)
+{
+    const auto position = oscillator.find(std::string(oscillatorSwitch));
+    return !oscillator.empty()
+        && (position == oscillator.end() || position->second != ControlValue(std::string(oscillatorIsOff)));
+}
 
 } // namespace iconsequence

@@ -73,6 +73,7 @@ TEST_CASE("automation that changes nothing here gives the same samples as none")
     for (const Settings& changes : std::vector<Settings>{{},
              {{"instrument.2.cutoff", 3000.0}, {"track.2.volume", 60.0}, {"track.6.mute", "off"}},
              {{"instrument.40.cutoff", 100.0}, {"own_instrument.4.cutoff", 100.0}},
+             {{"instrument.2.oscillator.2.cutoff", 100.0}, {"own_instrument.2.oscillator.4.waveform", "pulse"}},
              {{"effect.1.delay.repeats", UnknownValue{"3"}}, {"instrument.1.later", 5.0}, {"instrument.1.waveform", "later"},
                  {"instrument.1.cutoff", UnknownValue{"[]"}}, {"track.1.mute", "maybe"}, {"instrument.1.chord", "major"}}}) {
         Song automated = song;

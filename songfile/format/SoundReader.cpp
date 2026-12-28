@@ -18,22 +18,41 @@ std::string message(std::string_view start, const FileKind& kind, std::string_vi
     return std::string(start) + std::string(kind.noun) + std::string(end);
 }
 
-/// The settings of one sound, and the names of those that were not right.
+/// The settings of one oscillator, and the names of those that were not right.
 class SettingsReader {
 public:
-    SettingsReader(const SoundRules& soundRules, Instrument& instrument) : rules(soundRules), sound(instrument) {}
-
-    /// Whether the unknown settings are within the limit.
-    bool read(JsonValue settings)
+    /// The bytes are those of the whole sound so far. They never are more than FileWriter counts, which has the last
+    /// word.
+    SettingsReader(const SoundRules& soundRules, SoundSettings& settingsToFill, std::size_t& unknownBytesSoFar)
+        : rules(soundRules), settings(settingsToFill), unknownBytes(unknownBytesSoFar)
     {
-        const std::string_view wave = waveIn(settings);
-        for (const JsonMember& member : settings.members())
-            if (!isUnusedWidth(member.name, wave, rules) && !readSetting(member))
+    }
+
+    /// Whether the unknown settings are within the limit. The first oscillator has the list of the others among its
+    /// settings, and that goes here.
+    bool read(JsonValue source, JsonValue* others = nullptr)
+    {
+        const std::string_view wave = waveIn(source);
+        for (const JsonMember& member : source.members()) {
+            if (others && member.name == oscillatorList && !others->exists())
+                *others = member.value;
+            else if (others && member.name == oscillatorList)
+                repaired.add(member.name);
+            else if (!isUnusedWidth(member.name, wave, rules) && !readSetting(member))
                 return false;
+        }
         for (const SettingRule& rule : rules.settings)
-            sound.controls.try_emplace(rule.id, rule.whenMissing);
-        takeWidthOfWave(sound.controls, rules);
+            settings.try_emplace(rule.id, rule.whenMissing);
+        takeWidthOfWave(settings, rules);
         return true;
+    }
+
+    void addTo(FileNotes& notes, const std::string& part) const
+    {
+        if (!repaired.empty())
+            notes.addRepair(part, listOf(repaired));
+        if (!newer.empty())
+            notes.addNewer(part, newer);
     }
 
     NameList repaired;
@@ -41,13 +60,13 @@ public:
 
 private:
     /// The wave that the sound will have. It can come after its width.
-    std::string_view waveIn(JsonValue settings) const
+    std::string_view waveIn(JsonValue source) const
     {
         const SettingRule* rule = rules.find("waveform");
         if (!rule || rule->choices.empty())
             return {};
         const std::string_view whenMissing = std::get<std::string>(rule->whenMissing);
-        for (const JsonMember& member : settings.members())
+        for (const JsonMember& member : source.members())
             if (member.name == rule->id)
                 return member.value.text().value_or(whenMissing);
         return whenMissing;
@@ -58,7 +77,7 @@ private:
         if (member.name.size() > mostUnknownBytes)
             return false;
         const std::string id(member.name);
-        if (sound.controls.contains(id)) {
+        if (settings.contains(id)) {
             repaired.add(member.name);
             return true;
         }
@@ -84,7 +103,7 @@ private:
             newer.add(member.name);
             unknownBytes += leastBytesInSong(rule.id, value);
         }
-        sound.controls.emplace(std::string(member.name), std::move(value));
+        settings.emplace(std::string(member.name), std::move(value));
         return unknownBytes <= mostUnknownBytes;
     }
 
@@ -96,14 +115,45 @@ private:
         const ControlValue value = UnknownValue{std::move(*json)};
         newer.add(member.name);
         unknownBytes += leastBytesInSong(id, value);
-        sound.controls.emplace(id, value);
+        settings.emplace(id, value);
         return unknownBytes <= mostUnknownBytes;
     }
 
     const SoundRules& rules;
-    Instrument& sound;
-    std::size_t unknownBytes = 0; ///< Never more than FileWriter counts, which has the last word.
+    SoundSettings& settings;
+    std::size_t& unknownBytes;
 };
+
+/// The number of the first of the others that a person sees.
+constexpr std::size_t firstOther = 2;
+
+/// Reads the list of the others. An oscillator that was never on is null there. Whether the unknown settings of the
+/// whole sound are within the limit.
+bool readOscillators(JsonValue list, Instrument& sound, const std::string& part, const SoundRules& rules,
+                     std::size_t& unknownBytes, FileNotes& notes)
+{
+    const SoundRules rulesOfOthers = rulesOfOscillator(rules);
+    std::size_t index = 0;
+    for (const JsonMember& entry : list.members()) {
+        const std::string name = part + ", oscillator " + std::to_string(index + firstOther);
+        if (index == sound.otherOscillators.size()) {
+            notes.addRepair(name, "left out, because a sound has 4 at most");
+            break;
+        }
+        SoundSettings& oscillator = sound.otherOscillators[index++];
+        if (entry.value.isNothing())
+            continue;
+        if (!entry.value.isObject()) {
+            notes.addRepair(name, "all of it");
+            continue;
+        }
+        SettingsReader reader(rulesOfOthers, oscillator, unknownBytes);
+        if (!reader.read(entry.value))
+            return false;
+        reader.addTo(notes, name);
+    }
+    return true;
+}
 
 Error notOurs(const FileKind& kind)
 {
@@ -173,26 +223,33 @@ std::optional<Instrument> readSound(FieldReader& fields, const std::string& part
     sound.isDrum = fields.flag("drum", false);
     sound.synthVersion = fields.bounded("synthVersion", SynthVersion{1});
 
-    SettingsReader settings(rules, sound);
-    if (!settings.read(fields.object("settings")))
+    std::size_t unknownBytes = 0;
+    JsonValue others;
+    SettingsReader settings(rules, sound.controls, unknownBytes);
+    if (!settings.read(fields.object("settings"), &others))
         return std::nullopt;
     if (sound.synthVersion > rules.newestSynth)
         settings.newer.add("synthVersion");
-    if (!settings.repaired.empty())
-        notes.addRepair(part, listOf(settings.repaired));
-    if (!settings.newer.empty())
-        notes.addNewer(part, settings.newer);
+    if (others.exists() && !others.isList())
+        settings.repaired.add(oscillatorList);
+    settings.addTo(notes, part);
+    if (others.isList() && !readOscillators(others, sound, part, rules, unknownBytes, notes))
+        return std::nullopt;
     return sound;
 }
 
 Status findBrokenSetting(const Instrument& sound)
 {
-    for (const auto& [id, value] : sound.controls) {
-        const auto* unknown = std::get_if<UnknownValue>(&value);
-        // One that is over the limit is refused without looking at it.
-        if (unknown && unknown->json.size() <= mostUnknownBytes && !isOneJsonValue(unknown->json))
-            return Error{ErrorKind::refused, "A setting of the sound \"" + sound.name + "\" is damaged and cannot be saved."};
-    }
+    // One that is over the limit is refused without looking at it.
+    const auto isBroken = [](const auto& setting) {
+        const auto* unknown = std::get_if<UnknownValue>(&setting.second);
+        return unknown && unknown->json.size() <= mostUnknownBytes && !isOneJsonValue(unknown->json);
+    };
+    if (std::ranges::any_of(sound.controls, isBroken)
+        || std::ranges::any_of(sound.otherOscillators, [&](const SoundSettings& oscillator) {
+               return std::ranges::any_of(oscillator, isBroken);
+           }))
+        return Error{ErrorKind::refused, "A setting of the sound \"" + sound.name + "\" is damaged and cannot be saved."};
     return Done{};
 }
 
