@@ -43,6 +43,13 @@ SaveButtons forNewTitle(const SaveState& song)
             buttons.why = titleIsTaken;
         }
     }
+    if (buttons.canUseFirst && song.sameSong.isNotEmpty()) { // They would be one song.
+        buttons.canUseFirst = false;
+        const juce::String where = song.folder == SaveState::Folder::own ? "here." : "in the folder of your song.";
+        buttons.why = "There are already versions of " + song.sameSong + " " + where;
+    } else if (buttons.canUseFirst && song.versionsToRename > 1) {
+        buttons.why = "Rename changes all " + juce::String{song.versionsToRename} + " versions.";
+    }
     const auto isOwnFile = song.isSameName && song.folder == SaveState::Folder::own;
     buttons.canUseSecond = song.folder != SaveState::Folder::none && !isOwnFile;
     return buttons;
@@ -54,9 +61,8 @@ SaveButtons forSameTitle(const SaveState& song)
             .second = song.isTaken ? SaveButtons::Second::overwrite : SaveButtons::Second::saveNew,
             .canUseSecond = song.folder == SaveState::Folder::other && !song.problem};
 }
-} // namespace
 
-SaveButtons saveButtonsFor(const SaveState& song)
+SaveButtons withoutVersions(const SaveState& song)
 {
     if (song.isOtherChosen)
         return {.canUseFirst = song.needsSaving, .second = SaveButtons::Second::overwrite, .canUseSecond = true};
@@ -66,6 +72,18 @@ SaveButtons saveButtonsFor(const SaveState& song)
         return {.first = song.hasFile ? SaveButtons::First::rename : SaveButtons::First::save,
                 .why = textFor(*song.problem)};
     return song.hasFile ? forNewTitle(song) : forNewSong(song);
+}
+} // namespace
+
+SaveButtons saveButtonsFor(const SaveState& song)
+{
+    auto buttons = withoutVersions(song);
+    const auto isGreySaveNew = buttons.second == SaveButtons::Second::saveNew && !buttons.canUseSecond;
+    if (song.isVersionMode && isGreySaveNew && !(song.hasFile && song.hasNewTitle)) {
+        buttons.second = SaveButtons::Second::saveNewVersion;
+        buttons.canUseSecond = song.hasFile;
+    }
+    return buttons;
 }
 
 } // namespace iconsequence

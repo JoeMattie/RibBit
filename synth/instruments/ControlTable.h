@@ -21,6 +21,13 @@ enum class Control {
     waveform,
     soundVolume,
     glideTime,
+    arpeggio,
+    arpeggio1,
+    arpeggio2,
+    arpeggio3,
+    arpeggio4,
+    arpeggio5,
+    arpeggioSpeed,
     tune,
     fineTune,
     subLevel,
@@ -98,6 +105,8 @@ struct ControlInfo {
     /// For a number that can be off: the highest one. The end of the knob comes after it and means Off. That is
     /// the value `highest`, and it is stored as "off".
     std::optional<double> offAbove = std::nullopt;
+    /// The same with Off at the other end of the knob: the lowest number. Off is the value `lowest`.
+    std::optional<double> offBelow = std::nullopt;
     bool ofWholeSound = false; ///< There is one for all oscillators together.
     bool cameLater = false; ///< A file has it only when it is not at its default. See SettingRule.
     bool hidden = false; ///< The panel does not show it.
@@ -118,12 +127,20 @@ std::optional<Control> findControl(std::string_view id);
 
 /// Whether this value of a number switches the control off.
 bool isOff(const ControlInfo& info, double value);
+bool canBeOff(const ControlInfo& info);
+
+/// The range without the end of the knob that means Off.
+double lowestNumber(const ControlInfo& info);
+double highestNumber(const ControlInfo& info);
+
+/// Its switch, its pitches and its speed, which a file has together or not at all.
+bool isOfArpeggiator(Control control);
 
 /// The value of a knob turned this far, from 0 to 1, and the way back. Choices come out whole.
 double valueAt(const ControlInfo& info, double position);
 double positionOf(const ControlInfo& info, double value);
 
-/// A stored setting as the table counts it: a number moved into range, the number of a choice, or the highest value
+/// A stored setting as the table counts it: a number moved into range, the number of a choice, or the end of the knob
 /// for a number that is "off". A number never comes out as Off.
 /// Empty when this version cannot use it.
 std::optional<double> valueFrom(const ControlInfo& info, const ControlValue& stored);

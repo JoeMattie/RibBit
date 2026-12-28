@@ -5,7 +5,7 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 | Folder | What goes there | Size in units |
 |---|---|---|
 | `grid` | The Note Grid with 16 tracks by 32 steps with solid black lines after every fourth track, cursor, selection, playhead, note colours, tails of the notes, sign for silent tracks | 1264 x 389 |
-| `controls` | Two rows with velocity, Glide, tempo, Slower, Faster, shuffle, the volume of the song from `mixer`, Record for live recording, the tools for whole selections and Options. The small field left of Cut shows the guide of keys | 912 x 104 |
+| `controls` | Two rows: Record, Track, All, the drag button, Velocity, Glide, Automation and Volume above; Cut, Copy, Paste, Options, Shuffle %, Slower, Faster and Tempo below. The small field left of Cut shows the guide of keys | 912 x 104 |
 | | The left shelf, `LeftShelf`: To start, Play, Loop, Undo, Redo and the 20 buttons that edit a pattern. Each button has a key of the computer, in `ShelfHotkeys`, and `KeyGuide` shows them | 344 x 286 |
 | `keyboard` | Piano keys, or the Keytar's two rows of keys, with a small overview above them. A `KeyLayout` says where the keys lie and how they are painted, and everything else is there once for both. `ComputerKeys` says which key of the computer plays which of them, with the piano on the lower two rows and `[` and `]` for the octave, and `ComputerKeyboard.h` asks the system what stands on it. `RootAndScale` has the table of scales that colour the two rows and the overview. With Keytar on, `TwoRowLayout::keyOfMidi` maps a MIDI key to the two rows, and a held key stays green in whichever row shows its note | 912 x 124 |
 | `midi` | The MIDI keyboards that are connected, and everything that they send. It has no place on the page: the keys go to `keyboard`, and `sound` shows what came last | |
@@ -66,9 +66,9 @@ When an area is too small for something, such as every synth setting or the mixe
 context.panels.openPanel("Edit instrument", std::make_unique<SynthEditor>(context));
 ```
 
-It covers the keyboard, the synth strip and the left shelf below its first row. The grid, the controls and the first row of the left shelf stay visible and usable, and so does Play. The panel draws the title and a Close button over the second row of the left shelf and the lower row of the controls, left of Options, and your content gets 1248 x 169 units. Escape closes it too, unless Clone waits for its place in the grid: the first Escape then only ends that. Only one panel is open at a time.
+It covers the keyboard, the synth strip and the left shelf below its first row. The grid and the upper row of controls stay visible and usable above it, with the Mixer button, and the first row of the left shelf and Play stay in reach. The panel draws the title and a Close button over the second row of the left shelf and the whole lower control row, including Options and Tempo, up to the Mixer button, and your content gets 1248 x 169 units. Escape closes it too, unless Clone waits for its place in the grid: the first Escape then only ends that. Only one panel is open at a time.
 
-To use the room between the title and the Close button, let your content also be a `PanelTitleRow`, from `shell/PanelHost.h`. The component that its `titleRow()` returns then takes the place of the title. It is 991 x 44 units and belongs to your content. The synth page has its presets and buttons there. Content that is a `PanelWithoutTitle` has neither a title nor a Close button and leaves both rows of the controls and the first two rows of the left shelf free. It gets 1248 x 165 units and needs a button elsewhere that closes it, as the Mixer button does. In `openWindow` it gets 1248 x 668 units, and has a Close button of its own, as the SONG window does.
+To use the room between the title and the Close button, let your content also be a `PanelTitleRow`, from `shell/PanelHost.h`. The component that its `titleRow()` returns then takes the place of the title. It is 1063 x 44 units and belongs to your content. The synth page has its presets and buttons there. Content that is a `PanelWithoutTitle` has neither a title nor a Close button and leaves both rows of the controls and the first two rows of the left shelf free. It gets 1248 x 165 units and needs a button elsewhere that closes it, as the Mixer button does. In `openWindow` it gets 1248 x 668 units, and has a Close button of its own, as the SONG window does.
 
 When even that is too small, `openWindow` works the same way and covers everything below the top row. Its content gets 1248 x 637 units. While a window is open, no key reaches the grid, the transport or the piano. Shortcuts with Cmd or Ctrl still work.
 
@@ -85,7 +85,7 @@ For something small that belongs to one button, `openDrawer` opens it right unde
 | `SongBrowser` | What the SONG window shows of the disk: one folder, with **..** first, or the list of drives. It draws nothing. It reads through `FolderReader` in `songfile/storage`, and asks a drive only through that or `LatestAnswer`, so the screen never waits for one. It moves a song into a folder through `SongDesk` |
 | `SongDrag`, `MovedNote` | Carries a song to a folder in the list or gallery, with Escape to end it, and says beside Cancel where it went or why it stayed |
 | `SongCover` | Makes the picture of the song as a JPEG, for the cover of an MP3 |
-| `FolderSettings`, `ChosenFolder` | The Folders section of Settings, and the export folder chosen there. While the chosen folder is not there, the usual Exports folder takes its place and the choice stays |
+| `FolderSettings`, `ChosenFolder` | The Folders section of Settings, and the chosen folders for songs and exports. New songs go to the chosen Songs folder and the SONG window begins there. While a chosen folder is not there, the usual folder takes its place and the choice stays; as soon as it is back, RibBit uses it again. Songs in a chosen folder outside RibBit's own folders get no spare copies |
 | `SettingsPage`, `SoundSettings`, `MidiSettings` | The Settings panel with its sections Sound, MIDI and Folders |
 | `LatestAnswer` | Asks something that can take long on a thread of its own. Only the answer to the last question arrives |
 | `TypedPath` | Makes a whole path of what a person has typed or pasted |
@@ -116,7 +116,7 @@ iconsequence_app_test(grid SOURCES GridAreaTest.cpp)
 
 This makes the program `app_grid_tests`, using doctest. JUCE is ready before the first test runs, so tests can create components.
 
-Each run may take 120 seconds, also while other work goes on. Name files whose tests take long after the word `SLOW` instead of `SOURCES`, and each of them gets a run of its own, such as `app_grid_tests_RedrawTest`.
+Each run may take 120 seconds, also while other work goes on. Name files whose tests take long after the word `SLOW` instead of `SOURCES`, and each of them gets a run of its own, such as `app_grid_tests_RedrawTest`. Name files that measure time after the word `ALONE`. Each gets a run of its own too, and on Windows nothing runs beside it. A library names its slow test files after `SLOW_TESTS`.
 
 ## Building and checking
 

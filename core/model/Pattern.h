@@ -5,8 +5,10 @@
 #include "core/model/Values.h"
 #include "core/support/MapCount.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <tuple>
@@ -22,11 +24,41 @@ inline constexpr int stepCount = 32;
 inline constexpr int trackCount = rowCount * tracksInPattern;
 inline constexpr int stepsPerBeat = 4;
 
+/// What an arp note plays in turn, in semitones from its own pitch and in this order. One that is off is left out.
+class ArpPitches {
+public:
+    static constexpr std::size_t count = 5;
+    /// So every chord of keys fits, however far they are apart.
+    static constexpr int furthest = Pitch::highest - Pitch::lowest;
+
+    /// Nothing for one that is off.
+    std::optional<int> at(std::size_t place) const
+    {
+        const int semitones = stored.at(place);
+        return semitones == off ? std::nullopt : std::optional(semitones);
+    }
+
+    /// One that is too far away is moved to the nearest that is allowed.
+    void set(std::size_t place, std::optional<int> semitones)
+    {
+        stored.at(place) = static_cast<std::int8_t>(semitones ? std::clamp(*semitones, -furthest, furthest) : off);
+    }
+
+    friend bool operator==(const ArpPitches&, const ArpPitches&) = default;
+
+private:
+    static constexpr std::int8_t off = -128; // A song has many notes, so this takes one byte for each pitch.
+    std::array<std::int8_t, count> stored{off, off, off, off, off};
+};
+
 struct Note {
     Pitch pitch{60};
     InstrumentNumber instrument{1};
     Velocity velocity{127};
     bool glide = false;
+    /// Only an arp note has these. It plays them whatever the arpeggiator of its instrument is set to, and takes only the
+    /// speed from there. With all of them off, it plays its own pitch.
+    std::optional<ArpPitches> arp{};
 
     friend bool operator==(const Note&, const Note&) = default;
 };

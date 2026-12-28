@@ -287,7 +287,7 @@ TEST_CASE("the file has the notes that the song plays, with the same starts and 
     CHECK(glides > 50);
 }
 
-TEST_CASE("the file of any song is complete, and Chord, Roll and other settings of a sound change no byte of it")
+TEST_CASE("the file of any song is complete, and Chord, Roll, the arpeggiator and the filter change no byte of it")
 {
     for (unsigned seed = 1; seed <= 12; ++seed) {
         CAPTURE(seed);
@@ -307,6 +307,8 @@ TEST_CASE("the file of any song is complete, and Chord, Roll and other settings 
         for (Instrument& instrument : song.instruments) {
             instrument.controls["chord"] = instrument.controls.contains("chord") ? "off" : "minor_7";
             instrument.controls["roll"] = instrument.controls.contains("roll") ? "off" : "4_per_step";
+            instrument.controls["arpeggio"] = "on";
+            instrument.controls["arpeggio_2"] = 7.0;
             instrument.controls["cutoff"] = 200.0;
         }
         CHECK(makeMidiFile(song).bytes == file.bytes);

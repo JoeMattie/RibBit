@@ -4,7 +4,7 @@ In this tutorial, you write a short phrase, clone its pattern, change the clone,
 
 RibBit opens with one song. If another song is open, choose **Song** and **New**. If RibBit asks whether to save changes, choose **Save** to keep them, **Don't save** to discard them, or **Cancel** to stay in the current song.
 
-![The RibBit main window from 0.1.0-test.52. The Pattern Grid is the top area with four rows of numbered columns, the Note Grid is the middle area with 16 tracks and 32 steps, and the two rows of controls are under it, with Record beside Volume and the small keys field left of Cut. The five-row left shelf is at the bottom left, with To start, Play, Loop, Undo, and Redo in its first row. The instrument row shows Lead with Metro and ½ Speed left of Edit, and the piano keyboard is at the bottom right. The test song Pond at midnight is open, with pattern 03 in the bottom row of column 5 chosen and the E-5 note at track 13, step 1 selected.](../images/main-window.png)
+![The RibBit main window from 0.1.0-test.53. The Pattern Grid is the top area with four rows of numbered columns, the Note Grid is the middle area with 16 tracks and 32 steps with glass-topped notes, and the two rows of controls are under it: Record, Track, All, Drag: Move, Velocity, Glide, Automation and Volume above, and the small keys field, Cut, Copy, Paste, Options, Shuffle %, Slower, Faster and Tempo below, with Mixer at the right and all four sliders equally long. The five-row left shelf is at the bottom left, with To start, Play, Loop, Undo, and Redo in its first row. The instrument row shows Lead with Metro and ½ Speed left of Edit, and the piano keyboard is at the bottom right. The test song Pond at midnight is open, with pattern 03 in the bottom row of column 5 chosen and the E-5 note at track 13, step 1 selected.](../images/main-window.png)
 
 ## 1. Find the Pattern Grid and the Note Grid
 
@@ -18,7 +18,7 @@ Under the **Note Grid** are the control rows. The left shelf is at the bottom le
 
 ## 2. Write a short phrase
 
-1. Click **Options** at the right end of the lower control row.
+1. Click **Options** in the lower control row, right of **Paste**.
 2. Click **Auto step** so it lights up. Each note or stop moves the cursor one step to the right.
 3. Click **Options** again to close the switches.
 4. Click a piano key at the bottom right. For example, click a white key near the middle of the keyboard. A note appears at the cursor on track 1, step 1, and the selected slot moves to step 2.

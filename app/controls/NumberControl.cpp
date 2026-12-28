@@ -102,9 +102,9 @@ void NumberControl::enablementChanged()
     // JUCE paints the number grey by itself, but not the slider.
     for (const int part : {juce::Slider::trackColourId, juce::Slider::thumbColourId})
         if (isEnabled())
-            slider.removeColour(part);
+            look::removeColour(slider, part);
         else
-            slider.setColour(part, look::colour::outline);
+            look::setColour(slider, part, &look::Skin::outline);
     repaint();
 }
 

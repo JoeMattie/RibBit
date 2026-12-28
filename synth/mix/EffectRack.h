@@ -44,9 +44,12 @@ private:
         explicit Place(double sampleRate) : delay(sampleRate) {}
 
         std::array<SmoothGain, trackCount> sends;
-        /// For all that comes in. After an end, what sounds at that moment must not come in with a jump.
+        /// For all that comes in. It is closed while the effect is off, so what the effect still holds rings out. After
+        /// an end, what sounds at that moment must not come in with a jump.
         SmoothGain entrance;
-        Effect effect; ///< None while the one of the song is off.
+        bool isClosed() const { return entrance.isStill() && entrance.now() == 0; }
+
+        Effect effect;
         DelayEffect delay;
     };
 
