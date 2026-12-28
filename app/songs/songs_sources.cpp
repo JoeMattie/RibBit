@@ -3,6 +3,8 @@
 #include "Chip.cpp"
 #include "ChipMetal.cpp"
 #include "ColumnBox.cpp"
+#include "Digits.cpp"
+#include "FinishedChips.cpp"
 #include "Places.cpp"
 #include "Scrolling.cpp"
 #include "SongButton.cpp"
