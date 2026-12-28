@@ -216,11 +216,14 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"sounds-not-opened", questions::soundsNotOpened({"Bass.bit: The file is damaged."})},
             {"sound-not-saved", questions::soundNotSaved("Deep bass", becauseFull)},
             {"sound-got-other-name", questions::soundGotOtherName("Deep bass", "Deep bass 2")},
-            {"sound-not-renamed", questions::soundNotRenamed("Deep bass", becauseFull)},
+            {"sound-not-renamed", questions::soundNotRenamed({"Deep bass"}, becauseFull)},
             {"sound-not-allowed", questions::soundNotSaved("Deep bass", cannotSave(DiskResult::notAllowed))},
+            {"folder-not-made",
+             questions::folderNotMade(
+                 "Drums", {ErrorKind::cannotWrite, "There may be a file with this name. Choose another name."})},
             {"sound-not-deleted",
              questions::soundNotDeleted(
-                 "Deep bass",
+                 {"Deep bass", "Drums"},
                  {ErrorKind::cannotWrite, "This sound is in use by another program. Close it there and try again."})},
             {"old-sound-stays", questions::oldSoundStays("Deep bass", "Deeper bass")},
             {"manual-without-browser", questions::manualNotOpened(manual, true)},

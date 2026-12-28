@@ -931,14 +931,19 @@ Question songNotRenamed(const juce::String& title, const Error& error)
     return message(quoted(title) + " was not renamed.", "Your song is saved under its old name. " + toText(error.message));
 }
 
-Question soundNotRenamed(const juce::String& name, const Error& error)
+Question soundNotRenamed(const OwnPresetId& id, const Error& error)
 {
-    return message("The sound " + quoted(name) + " was not renamed.", reasonForSound(error));
+    return message("The sound " + nameWithFolder(id) + " was not renamed.", reasonForSound(error));
 }
 
-Question soundNotDeleted(const juce::String& name, const Error& error)
+Question folderNotMade(const juce::String& name, const Error& error)
 {
-    return message("The sound " + quoted(name) + " was not deleted.", toText(error.message));
+    return message("The folder " + quoted(name) + " was not made.", toText(error.message));
+}
+
+Question soundNotDeleted(const OwnPresetId& id, const Error& error)
+{
+    return message("The sound " + nameWithFolder(id) + " was not deleted.", toText(error.message));
 }
 
 Question oldSoundStays(const juce::String& oldName, const juce::String& newName)

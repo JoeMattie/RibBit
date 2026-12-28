@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../synth/OwnPresets.h"
 #include "AppFolders.h"
 #include "export/render/HeardSong.h"
 #include "songfile/storage/SongKeeper.h"
@@ -156,8 +157,9 @@ Question soundsNotRead(const Error&);
 Question soundsNotOpened(const juce::StringArray& filesAndReasons);
 Question soundNotSaved(const juce::String& name, const Error&);
 Question soundGotOtherName(const juce::String& name, const juce::String& newName);
-Question soundNotRenamed(const juce::String& name, const Error&);
-Question soundNotDeleted(const juce::String& name, const Error&);
+Question soundNotRenamed(const OwnPresetId&, const Error&);
+Question folderNotMade(const juce::String& name, const Error&);
+Question soundNotDeleted(const OwnPresetId&, const Error&);
 Question oldSoundStays(const juce::String& oldName, const juce::String& newName);
 // Try again, Cancel, Close anyway
 Question soundsWouldBeLost(const juce::StringArray& names, const Error& why);
