@@ -53,6 +53,26 @@ TEST_CASE("a sine wave is read exactly")
         }
 }
 
+TEST_CASE("many places in a wave are read at once like one after the other, to the last bit")
+{
+    const WaveSource organ{.table = &*waveOf(Waveform::organ).table};
+    for (const WaveSource& source : {organ, pulseOf(50), pulseOf(17)})
+        for (const double loopsPerSample : {0.0001, 0.01, 0.4}) {
+            const WaveLayer& layer = source.table->layerFor(loopsPerSample);
+            for (std::size_t count = 1; count <= WaveLayer::mostAtOnce; ++count) {
+                std::vector<double> phases{0, std::nextafter(1.0, 0.0)};
+                while (phases.size() < count)
+                    phases.push_back(std::fmod(0.381966 * static_cast<double>(phases.size() * count), 1.0));
+                phases.resize(count);
+                std::vector<float> wanted, read(count);
+                for (const double phase : phases)
+                    wanted.push_back(source.at(layer, phase));
+                source.read(layer, phases, read);
+                CHECK(read == wanted);
+            }
+        }
+}
+
 TEST_CASE("Bump goes up and down once in the first half of its cycle, and rests in the second")
 {
     for (const double percent : {50.0, 20.0}) {

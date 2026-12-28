@@ -222,7 +222,7 @@ void Motion::workOutGains()
     gainOfSub = withSub * controls[Control::subLevel] / 100 * subOctave.loudness();
 
     // Equal power, so a sound is as loud at the sides as in the middle. In the middle both gains are 1.
-    const auto angleOf = [](double side) { return (side + 1) * pi / 4; };
+    const auto angleOf = [](double place) { return (place + 1) * pi / 4; };
     const double side = std::clamp(controls[Control::pan] / 100 + lfo.pan(), -1.0, 1.0);
     const double atSides = std::numbers::sqrt2 * glide.loudness() * controls[Control::volume] * lfo.loudness()
         * controls[Control::soundVolume];

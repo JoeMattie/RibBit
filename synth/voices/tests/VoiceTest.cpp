@@ -5,6 +5,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <memory>
@@ -426,6 +427,34 @@ TEST_CASE("a voice cut on the sample it started makes no sound")
     CHECK(peakOf(std::span(played.left).subspan(3000 + 221)) == 0);
     CHECK(clickIn(played.left) < highestClick);
     CHECK(played.isSilent());
+}
+
+TEST_CASE("the levels of a whole tick are the same as one by one, up to the last one of the note")
+{
+    const InstrumentSound sound({.name = "Test", .isDrum = false, .controls = {{"attack", 3.0}, {"release", 40.0}}});
+    PlayedControls controls;
+    controls.prepare(48000);
+    controls.jumpTo(sound);
+    Envelope whole, single;
+    for (Envelope* one : {&whole, &single}) {
+        one->prepare(48000);
+        one->start(controls);
+    }
+    for (int tick = 0; !single.isFinished(); ++tick) {
+        std::array<float, longestTick> levels{};
+        std::vector<float> wanted;
+        for (Envelope* one : {&whole, &single}) {
+            if (tick == 30)
+                one->release();
+            one->beginTick(controls, longestTick);
+        }
+        while (wanted.size() < levels.size() && !single.isFinished())
+            wanted.push_back(single.next());
+        const std::size_t count = whole.fill(levels);
+        CHECK(std::vector<float>(levels.begin(), levels.begin() + static_cast<std::ptrdiff_t>(count)) == wanted);
+        REQUIRE(tick < 1000);
+    }
+    CHECK(whole.isFinished());
 }
 
 TEST_CASE("a note cut during its attack only gets quieter")
