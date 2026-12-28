@@ -36,7 +36,7 @@ TEST_CASE("the newest sound of the watched EQ comes last, also when the memory h
 {
     WatchedEq watched;
     watched.watch(3);
-    constexpr int blocks = 1000;
+    constexpr int blocks = 3000;
     constexpr int framesInBlock = 77;
     for (int block = 0; block < blocks; ++block)
         addCounting(watched, 1 + block * framesInBlock, framesInBlock);

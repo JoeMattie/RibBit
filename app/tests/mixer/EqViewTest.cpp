@@ -654,9 +654,11 @@ TEST_CASE("the tones that go through the EQ move behind its curve, and only whil
         rig.app.sound.sendChangeMessage();
         test::deliverMessages();
         CHECK(isSilent());
+        CHECK(isGround(ofTheNote, low));
         CHECK(watched.place() == 3);
-        letItPlay(1);
+        letItPlay(2);
         CHECK_FALSE(isSilent());
+        CHECK_FALSE(isGround(ofTheNote, low));
     }
     SUBCASE("the way back ends it")
     {
