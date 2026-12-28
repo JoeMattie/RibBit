@@ -317,7 +317,7 @@ TEST_CASE("a click on Replace writes nothing right after the warning is about an
     SUBCASE("the same name, after Cancel")
     {
         test::press(title, "Cancel");
-        rig.instrument.load(rig.own.all()[0].sound);
+        rig.instrument.load(rig.own.all()[0].sound, rig.own.all()[0].number);
         rig.settle();
         rig.pressSaveAs();
         REQUIRE(name.getText() == "C");

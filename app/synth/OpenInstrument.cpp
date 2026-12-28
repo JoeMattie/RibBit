@@ -1298,16 +1298,16 @@ void OpenInstrument::addVersion(const Instrument& saved)
         versions[sound()->sound].push_back(saved);
 }
 
-// Undo brings back the sound that the instrument belonged to before. When nobody was sure about that one, or when its
-// file is deleted, and the name stays too, there is nothing to bring back and so no Undo step.
+// Undo brings back the sound that the instrument belonged to before, also when that was only the best guess. When there
+// was none, or when its file is deleted, and the name stays too, there is nothing to bring back and so no Undo step.
 Command OpenInstrument::nameCommand(const std::string& name, const std::optional<SoundId>& from) const
 {
     auto command = renameInstrument(number(), name);
     const auto* known = originOf(*sound());
-    const auto isSure = known != nullptr && known->isSure;
-    const auto isFileGone = isSure && std::holds_alternative<OwnPresetNumber>(known->sound) && isDeleted(known->sound);
-    const auto isNothingLost = name == sound()->name && (!isSure || isFileGone);
-    if (from && (isNothingLost || (isSure && known->sound == *from)))
+    const auto isFileGone =
+        known != nullptr && std::holds_alternative<OwnPresetNumber>(known->sound) && isDeleted(known->sound);
+    const auto isNothingLost = name == sound()->name && (known == nullptr || isFileGone);
+    if (from && (isNothingLost || (known != nullptr && known->sound == *from)))
         return command;
     command.change = [rename = command.change, index = static_cast<size_t>(number().value() - 1),
                       origin = Identity()](Song& song) -> Status {
