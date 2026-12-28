@@ -116,11 +116,12 @@ void paintSlots(juce::Graphics& g, const GridLayout& layout, const GridPicture& 
     });
 }
 
-void paintTails(juce::Graphics& g, const GridLayout& layout, const NoteTails& tails, const Pixels& pixels)
+void paintTails(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture, const Pixels& pixels)
 {
     for (int track = 0; track < trackCount; ++track)
         if (g.clipRegionIntersects(layout.slots(SlotRect::wholeTrack(track)).getSmallestIntegerContainer()))
-            drawTails(g, layout, track, tails[static_cast<size_t>(track)], pixels);
+            drawTails(g, layout, track, (*picture.tails)[static_cast<size_t>(track)], picture.instrumentColours,
+                      pixels);
 }
 
 void paintNotesAndStops(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture, const Pixels& pixels)
@@ -136,7 +137,7 @@ void paintFrontBehindBack(juce::Graphics& g, const GridLayout& layout, const Gri
 {
     constexpr float strength = 0.32f;
     g.beginTransparencyLayer(strength);
-    paintTails(g, layout, *picture.tails, pixels);
+    paintTails(g, layout, picture, pixels);
     paintNotesAndStops(g, layout, picture, pixels);
     g.endTransparencyLayer();
 }
@@ -271,7 +272,7 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
         paintFrontBehindBack(g, layout, picture, pixels);
         paintBack(g, layout, picture, pixels);
     } else {
-        paintTails(g, layout, *picture.tails, pixels);
+        paintTails(g, layout, picture, pixels);
         paintNotesAndStops(g, layout, picture, pixels);
     }
 

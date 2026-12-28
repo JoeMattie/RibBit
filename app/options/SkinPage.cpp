@@ -163,10 +163,16 @@ private:
     juce::Colour colour;
 };
 
-// Every note that there is, in three rows, as the grid draws them now.
+// Every note that there is, in three rows, as the grid draws them now with the instrument that new notes get.
 class SkinPage::AllNotes final : public juce::Component {
 public:
     AllNotes() { setInterceptsMouseClicks(false, false); }
+
+    void show(juce::Colour ofInstrument)
+    {
+        if (std::exchange(instrument, ofInstrument) != ofInstrument)
+            repaint();
+    }
 
     void paint(juce::Graphics& g) override
     {
@@ -175,10 +181,13 @@ public:
         for (int note = 0; note <= Pitch::highest - Pitch::lowest; ++note) {
             const juce::Rectangle<float> place{static_cast<float>(note % notesInRow) * width,
                                                static_cast<float>(note / notesInRow) * height, width, height};
-            g.setColour(look::noteFill(Pitch{Pitch::lowest + note}));
+            g.setColour(look::noteFill(Pitch{Pitch::lowest + note}, instrument));
             g.fillRoundedRectangle(place.withTrimmedRight(1.0f).withTrimmedBottom(3.0f), 2.0f);
         }
     }
+
+private:
+    juce::Colour instrument;
 };
 
 SkinPage::SkinPage(AppContext& appContext)
@@ -220,11 +229,15 @@ SkinPage::SkinPage(AppContext& appContext)
     title->naming.isTaken = [this](const juce::String& name) { return context.ownSkins.isTaken(name); };
     title->naming.onRename = [this](const juce::String& newName) { rename(newName); };
     context.ownSkins.changes.addChangeListener(this);
+    context.songChanges.addChangeListener(this);
+    context.workspace.addListener(this);
     takeChosen();
 }
 
 SkinPage::~SkinPage()
 {
+    context.workspace.removeListener(this);
+    context.songChanges.removeChangeListener(this);
     context.ownSkins.changes.removeChangeListener(this);
 }
 
@@ -282,8 +295,29 @@ void SkinPage::takeChosen()
     refresh();
 }
 
+void SkinPage::changeListenerCallback(juce::ChangeBroadcaster* changed)
+{
+    if (changed == &context.songChanges)
+        showNotes();
+    else
+        takeChosen();
+}
+
+// Somebody can choose another instrument in the grid while the page is open, and Undo can change its colour.
+void SkinPage::showNotes()
+{
+    const auto instrument = context.workspace.instrument();
+    allNotes->show(look::instrumentColour(context.editor.song(), instrument));
+    const auto heading = look::isInstrumentInNotes(context.settings)
+                             ? "NOTES OF INSTRUMENT " + juce::String{instrument.value()} + ", LOW TO HIGH"
+                             : juce::String{"ALL NOTES, FROM LOW TO HIGH"};
+    if (std::exchange(headingOfNotes, heading) != heading)
+        repaint();
+}
+
 void SkinPage::refresh()
 {
+    showNotes();
     const auto shown = look::filledIn(skin);
     for (auto* field : colourFields)
         field->show(shown);
@@ -372,7 +406,7 @@ void SkinPage::openAllSkins()
 
 void SkinPage::paint(juce::Graphics& g)
 {
-    const auto heading = [&](const char* text, int left, int width) {
+    const auto heading = [&](const juce::String& text, int left, int width) {
         g.drawText(text, left, 0, width, headingHeight - gapBelowField, juce::Justification::centredLeft);
     };
     g.setColour(look::colour::textQuiet);
@@ -380,7 +414,7 @@ void SkinPage::paint(juce::Graphics& g)
     heading("APP", leftOfColours, fieldWidth);
     heading("NOTES", leftOfNotes, fieldWidth);
     heading("INSTRUMENTS", leftOfInstruments, fieldWidth);
-    heading("ALL NOTES, FROM LOW TO HIGH", leftOfAllNotes, allNotesWidth);
+    heading(headingOfNotes, leftOfAllNotes, allNotesWidth);
     g.drawText(
         "Click a colour to pick another one. Reset to default in the picker, or a double click on a slider, brings "
         "back what " +
