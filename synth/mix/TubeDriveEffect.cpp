@@ -131,25 +131,29 @@ void TubeDriveEffect::letThrough(std::size_t row, const Stretch& stretch)
         return; // Silence would come out.
 
     const float toFull = full > 0 ? 1 / full : 0.0f;
-    for (std::size_t frame = 0; frame < stretch.frames; ++frame) {
-        Lanes sound{};
-        Lanes insides{};
-        Lanes amounts{};
-        for (std::size_t n = 0; n < tracksInRow; ++n) {
-            const Way& way = stretch.ways[firstTrack + n];
-            if (!way.isUsed)
-                continue;
-            sound[2 * n] = toFull * stretch.tracks[firstTrack + n].left[frame];
-            sound[2 * n + 1] = toFull * stretch.tracks[firstTrack + n].right[frame];
-            insides[2 * n] = insides[2 * n + 1] = way.inside[frame];
-            amounts[2 * n] = amounts[2 * n + 1] = way.amount[frame];
+    std::array<Lanes, mostAtOnce> sounds{};
+    std::array<Lanes, mostAtOnce> insides{};
+    std::array<Lanes, mostAtOnce> amounts{};
+    for (std::size_t n = 0; n < tracksInRow; ++n) {
+        const Way& way = stretch.ways[firstTrack + n];
+        const StereoBlock& track = stretch.tracks[firstTrack + n];
+        for (std::size_t frame = 0; way.isUsed && frame < stretch.frames; ++frame) {
+            sounds[frame][2 * n] = toFull * track.left[frame];
+            sounds[frame][2 * n + 1] = toFull * track.right[frame];
+            insides[frame][2 * n] = insides[frame][2 * n + 1] = way.inside[frame];
+            amounts[frame][2 * n] = amounts[frame][2 * n + 1] = way.amount[frame];
         }
-        tubes[row].next(sound, insides, amounts, stretch.knobs[frame], rates);
-        for (std::size_t n = 0; n < tracksInRow; ++n) {
-            if (insides[2 * n] == 0)
+    }
+    for (std::size_t frame = 0; frame < stretch.frames; ++frame)
+        sounds[frame] = tubes[row].next(sounds[frame], insides[frame], amounts[frame], stretch.knobs[frame], rates);
+    for (std::size_t n = 0; n < tracksInRow; ++n) {
+        const Way& way = stretch.ways[firstTrack + n];
+        const StereoBlock& track = stretch.tracks[firstTrack + n];
+        for (std::size_t frame = 0; way.isUsed && frame < stretch.frames; ++frame) {
+            if (way.inside[frame] == 0)
                 continue; // Its samples stay as they are.
-            stretch.tracks[firstTrack + n].left[frame] = full * sound[2 * n];
-            stretch.tracks[firstTrack + n].right[frame] = full * sound[2 * n + 1];
+            track.left[frame] = full * sounds[frame][2 * n];
+            track.right[frame] = full * sounds[frame][2 * n + 1];
         }
     }
 }
