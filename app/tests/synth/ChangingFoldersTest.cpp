@@ -198,7 +198,8 @@ TEST_CASE("where a folder has the name already, the page asks for another one an
 
         REQUIRE(rig.app.workspace.change(setInstrumentControl(rig.instrument.number(), "tune", 5.0)));
         rig.settle();
-        rig.press("Save sound");
+        test::press(rig.page->titleRow(), "Save sound");
+        rig.settle();
         CHECK(rig.line() == nullptr); // It is the same sound, so nobody is asked.
         CHECK(rig.kept() == "Kick 2 in Bass 5, Kick in Bass 3, Snare in Drums 2");
     }
