@@ -424,6 +424,21 @@ TEST_CASE("after a crash, work whose file is open in the other place comes back 
     CHECK(rig.desk.file() == rig.song("Bus"));
 }
 
+TEST_CASE("after a crash, a Save new from before the question goes ahead when the other song comes back later")
+{
+    AfterCrash rig{{{"Tram", a, "Tram"}}};
+    rig.desk.start();
+    rig.edit(133);
+    rig.desk.saveNew(pathTo(rig.folders.songs), "Ferry");
+    rig.settle();
+    REQUIRE(rig.asked() == recoverQuestion("Tram"));
+    CHECK(rig.keeper->allSaves.empty());
+    rig.answer("Later");
+    CHECK(rig.desk.file() == rig.song("Ferry"));
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    CHECK(rig.desk.question() == nullptr);
+}
+
 TEST_CASE("after a crash, a second Save while RibBit looks for the file of the song asks nothing twice")
 {
     AfterCrash rig{{{"Bus", a, "Bus"}}};

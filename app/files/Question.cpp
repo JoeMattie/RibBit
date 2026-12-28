@@ -546,6 +546,15 @@ Question alreadyOpen(const juce::String& fileName, WhichSong place, bool isCerta
     return question;
 }
 
+Question driveDoesNotAnswer(const juce::String& fileName, WhichSong place)
+{
+    const auto letter = letterOf(place);
+    return {.title = quoted(fileName) + " is not open yet.",
+            .text = "Its drive does not answer, and " + letter + " waits for it. Do not open leaves " + letter +
+                    " as it is, so you can go on.",
+            .answers = {{"Keep waiting"}, {"Do not open"}}};
+}
+
 bool hasSomethingToSay(const ReadReport& report)
 {
     return report.keepOriginalSong();
