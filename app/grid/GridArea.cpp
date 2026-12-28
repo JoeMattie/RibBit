@@ -621,6 +621,7 @@ void GridArea::cancelPress()
 
 grid::GridPicture GridArea::pictureNow()
 {
+    tails.follow(editor.snapshot());
     grid::GridPicture picture{.slots = workspace.shownSlots(),
                               .cursor = workspace.cursor(),
                               .selection = workspace.selection(),
@@ -632,6 +633,7 @@ grid::GridPicture GridArea::pictureNow()
                               .arps = look::instrumentArps(editor.song())};
     if (workspace.side() == PatternSide::automation) {
         picture.back = workspace.shownAutomation();
+        picture.glideLines = glideLines.of(editor.snapshot(), tails.soundsOfSong(), workspace.shownPlace());
         picture.armed = workspace.armedSlot();
     }
     if (picture.playheadStyle != PlayheadStyle::line && workspace.isPlayheadShown())
@@ -662,8 +664,10 @@ void GridArea::showAfter(grid::GridPicture& picture, const Command& command) con
         return;
     const Column& column = song.order.at(static_cast<size_t>(workspace.shownPlace()));
     picture.slots = slotsOf(song, column);
-    if (picture.back)
+    if (picture.back) {
         picture.back = automationOf(song, column);
+        picture.glideLines = grid::glideLinesIn(song, tails.soundsOfSong(), workspace.shownPlace());
+    }
 }
 
 void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture) const

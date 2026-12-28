@@ -44,6 +44,7 @@ enum class WidthInFile { inNameOfWave, besidePulse, besideOtherWave };
 WidthInFile widthInFile(const SoundSettings& finished, const SoundRules& rules);
 
 /// The settings of a finished sound with the names that they have in a file. Those that a file leaves out are gone.
-SoundSettings settingsForFile(SoundSettings finished, const SoundRules& rules);
+/// `arpIsPlayed` is what ArpeggiatorUse says about the instrument.
+SoundSettings settingsForFile(SoundSettings finished, const SoundRules& rules, bool arpIsPlayed);
 
 } // namespace iconsequence

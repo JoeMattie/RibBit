@@ -202,6 +202,7 @@ private:
     // Runs from the first arrow with Shift until Shift is up, because nobody tells when that is.
     juce::TimedCallback shiftWatch{[this] { lookAtShift(modifiersNow()); }};
     grid::TailsOnScreen tails;
+    grid::GlideLinesOnScreen glideLines;
     juce::TimedCallback fading{[this] {
         refresh();
         if (workspace.redness() == 0)

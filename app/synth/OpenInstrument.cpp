@@ -98,7 +98,7 @@ juce::String newerSoundMessage()
 
 std::optional<size_t> arpPitchOf(const ControlInfo& info)
 {
-    if (info.control < Control::arpeggio1 || info.control > Control::arpeggio5)
+    if (info.control < Control::arpeggio2 || info.control > Control::arpeggio5)
         return std::nullopt;
     return static_cast<size_t>(info.control) - static_cast<size_t>(Control::arpeggio1);
 }
@@ -1224,6 +1224,50 @@ Status OpenInstrument::deletePreset()
     const auto removed = allPresets.own().remove(from->ownId());
     if (removed) // The song stays as it is, so nothing else tells the page and the strip that the name has changed.
         allPresets.own().changes.sendChangeMessage();
+    return removed;
+}
+
+Status OpenInstrument::movePreset(OwnPresetNumber number, const OwnPresetId& to)
+{
+    const auto moved = allPresets.numbered(number);
+    if (!moved)
+        return Error{ErrorKind::refused, "That sound is not there any more."};
+    if (const auto problem = allPresets.problemWith(to))
+        return Error{ErrorKind::refused, problem->toStdString()};
+    if (const auto other = allPresets.ownNumber(to); other != 0 && other != number)
+        return Error{ErrorKind::refused, "This folder already has a sound with this name."};
+    if (ownWaveIn({*moved->sound, to.folder}) != nullptr)
+        return Error{ErrorKind::refused, "This folder is for your waves. Choose another folder."};
+    if (const auto isFree = allPresets.own().mayTake(to, number); !isFree)
+        return isFree;
+    const auto from = preset();
+    const auto getsName = from && from->id == SoundId{number} && moved->sound->name != to.name;
+    rememberAllPresets();
+    if (const auto isMoved = allPresets.own().move(number, to); !isMoved)
+        return isMoved;
+    if (getsName)
+        giveName(to.name, number);
+    allPresets.own().changes.sendChangeMessage(); // The song can stay as it is, as for deletePreset().
+    return Done{};
+}
+
+Status OpenInstrument::renameFolder(const std::string& folder, const juce::String& newName)
+{
+    if (const auto problem = allPresets.problemWithFolderName(newName, folder))
+        return Error{ErrorKind::refused, problem->toStdString()};
+    const auto name = newName.trim().toStdString();
+    rememberAllPresets();
+    if (const auto renamed = allPresets.own().renameFolder(folder, name); !renamed)
+        return renamed;
+    allPresets.own().changes.sendChangeMessage();
+    return Done{};
+}
+
+Status OpenInstrument::deleteFolder(const std::string& folder)
+{
+    rememberAllPresets();
+    const auto removed = allPresets.own().removeFolder(folder);
+    allPresets.own().changes.sendChangeMessage(); // Some of its sounds can have gone when it is refused.
     return removed;
 }
 
