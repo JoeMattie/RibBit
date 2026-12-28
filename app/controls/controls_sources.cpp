@@ -9,6 +9,7 @@
 #include "DragOnto.cpp"
 #include "EscapableSlider.cpp"
 #include "EscapeWhileHeld.cpp"
+#include "HeardControls.cpp"
 #include "HeardPlace.cpp"
 #include "HeardSteps.cpp"
 #include "HeldNotes.cpp"

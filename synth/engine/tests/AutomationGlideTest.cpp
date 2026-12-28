@@ -397,6 +397,21 @@ TEST_CASE("a slide knows the notes that it goes between, and a picture gets the 
                       "1.1.3 to 1.6.12", "0.11.20 to 1.11.20"});
 }
 
+TEST_CASE("nothing slides in an oscillator that is off, wherever the slide would begin")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{1, 3}].changes = {{"instrument.1.oscillator.3.tune", 2.0}};
+    song.patterns[0].automation[{1, 9}] = gliding("instrument.1.oscillator.3.tune", 7.0);
+    song.patterns[0].automation[{1, 12}] = gliding("instrument.1.oscillator.4.tune", 7.0);
+    const auto slideCount = [&] {
+        const std::vector<InstrumentSound> sounds(song.instruments.begin(), song.instruments.end());
+        return SongAutomation::slidesOf(song, sounds).size();
+    };
+    CHECK(slideCount() == 0);
+    song.instruments[0].otherOscillators[1]["oscillator"] = std::string("on");
+    CHECK(slideCount() == 1);
+}
+
 TEST_CASE("of two notes on the same step, the one that counts also decides about Glide")
 {
     Song song = ringingSong();
