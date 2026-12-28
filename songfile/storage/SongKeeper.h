@@ -37,6 +37,8 @@ struct ReadSong {
     Song song;
     ReadReport report;
     SongOrigin origin;
+    /// False when the drive with its file takes no saves. Nobody has looked for a song that was recovered.
+    bool canBeSavedThere = true;
 };
 
 /// An unsaved song from a run of the app that did not end well.

@@ -300,7 +300,7 @@ TEST_CASE("Delete: an own sound of another stick stays, and the app says why")
     stick.putIn();
     REQUIRE(rig.app.ownPresets.remove({"Bass"}));
     rig.settle();
-    CHECK(rig.asked() == "The sound " + questions::quoted("Bass") + " was not deleted.");
+    CHECK(rig.asked() == "The sound " + nameWithFolder({"Bass"}) + " was not deleted.");
     CHECK(rig.askedText() == "It has changed since the app asked. The file is still there.");
     CHECK(copies.newer.getChildFile("Sounds/Bass.bit").exists());
     CHECK(stick.first.getChildFile("Sounds/Bass.bit").exists());

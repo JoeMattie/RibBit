@@ -10,10 +10,12 @@ iconsequence_app_test(synth SOURCES
     InstrumentColourTest.cpp
     MovedByHandTest.cpp
     NameUsedAgainTest.cpp
+    NewFolderTest.cpp
     OscillatorChoiceTest.cpp
     OwnPresetsTest.cpp
     OwnWavesTest.cpp
     SameNameTest.cpp
+    SavingIntoFoldersTest.cpp
     SetNotesTest.cpp
     SongSoundsTest.cpp
     SoundListTest.cpp

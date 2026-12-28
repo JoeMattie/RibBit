@@ -46,6 +46,9 @@ struct SavedSound {
 /// Fails when the folder is there but cannot be read.
 Result<SoundsInFolder> readOwnSounds(Disk& disk, const std::filesystem::path& folder, const SoundRules& rules);
 
+/// Makes a folder for sounds, unless it is there.
+Status makeSoundFolder(Disk& disk, const std::filesystem::path& folder);
+
 /// Saves a sound in a new file, or in the file of the one that it takes the place of. That file stays when it is from
 /// a newer app, was damaged or has been changed by something else. Then the sound gets a new file all the same.
 SavedSound saveOwnSound(Disk& disk, FileSaver& saver, const std::filesystem::path& folder, const Instrument& sound,
