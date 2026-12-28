@@ -39,7 +39,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 18;
+inline constexpr std::size_t effectControlCount = 21;
 
 /// Their order stays the same while the app runs, and nothing else depends on it.
 std::span<const EffectControl, effectControlCount> effectControls();

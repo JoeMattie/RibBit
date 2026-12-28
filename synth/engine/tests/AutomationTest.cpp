@@ -90,15 +90,17 @@ TEST_CASE("every setting of the effects and every send changes on the first samp
     Song song = ringingSong();
     song.effects[2] = Reverb{};
     song.effects[4] = Compressor{.threshold = CompressorThreshold{-30}};
+    song.effects[5] = TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}};
     song.effects[7] = TrackFilter{};
     song.tracks[0].sends[0] = Volume{60};
     song.tracks[0].sends[4] = Volume{100};
     song.tracks[5].sends[2] = Volume{30};
+    song.tracks[0].sends[5] = Volume{100};
     song.tracks[1].sends[7] = Volume{40};
     std::vector<std::pair<std::string, ControlValue>> all{
         {"track.2.send_1", 50.0}, {"track.6.send_3", 80.0}, {"track.2.send_8", 100.0}};
     const std::map<std::string_view, std::string> places{
-        {"delay", "1"}, {"reverb", "3"}, {"compressor", "5"}, {"filter", "8"}};
+        {"delay", "1"}, {"reverb", "3"}, {"compressor", "5"}, {"tube_drive", "6"}, {"filter", "8"}};
     for (const EffectControl& control : effectControls())
         all.emplace_back(
             "effect." + places.at(control.kind) + "." + std::string(control.kind) + "." + std::string(control.setting),

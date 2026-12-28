@@ -56,6 +56,9 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardCompressor::attack>,
     write<&HeardCompressor::release>,
     write<&HeardCompressor::gain, 2>,
+    write<&HeardTubeDrive::drive>,
+    write<&HeardTubeDrive::tone>,
+    write<&HeardTubeDrive::volume, 2>,
 };
 
 } // namespace

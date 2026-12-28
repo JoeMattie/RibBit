@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/model/TubeDrive.h"
+
 #include <string_view>
 
 namespace iconsequence {
@@ -52,8 +54,7 @@ inline constexpr int compressorVersion = 15;
 inline constexpr int eqVersion = 16;
 /// Of a song in which an automation note changes a setting of an effect. EffectControls.cpp in core has it too.
 inline constexpr int automatedSettingsVersion = 17;
-/// Of a song with a tube drive among its effects.
-inline constexpr int tubeDriveVersion = 21;
+// tubeDriveVersion stands in TubeDrive.h, because core needs it for the notes too.
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.

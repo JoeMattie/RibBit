@@ -168,7 +168,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     for (const EffectControl& control : effectControls()) {
         CAPTURE(control.setting);
         const std::string name = "effect.8." + std::string(control.kind) + "." + std::string(control.setting);
-        CHECK(numberOf(name, control.stored(control.highest)) == automatedSettingsVersion);
+        const int expected = control.kind == "tube_drive" ? tubeDriveVersion : automatedSettingsVersion;
+        CHECK(numberOf(name, control.stored(control.highest)) == expected);
     }
     CHECK(numberOf("effect.8.chorus.depth", UnknownValue{"5"}) == automationVersion);
     // What this app does not know has the number of a newer one, which is not known here.

@@ -9,17 +9,24 @@ namespace iconsequence {
 
 namespace {
 
+/// Of the effects that were there when notes learned to change them.
+constexpr int firstSongVersion = 17;
+
 template <typename Kind, typename Value>
 Kind kindWith(Value Kind::*);
 template <typename Kind, typename Value>
 Value valueWith(Value Kind::*);
 
 template <auto member>
-constexpr EffectControl control(std::string_view kind, std::string_view setting, SlideBy slides, int partsInOne = 1)
+constexpr EffectControl control(std::string_view kind,
+    std::string_view setting,
+    SlideBy slides,
+    int partsInOne = 1,
+    int songVersion = firstSongVersion)
 {
     using Kind = decltype(kindWith(member));
     using Value = decltype(valueWith(member));
-    return {kind, setting, Value::lowest, Value::highest, slides, 17,
+    return {kind, setting, Value::lowest, Value::highest, slides, songVersion,
         [](const Effect& effect) {
             const auto* found = std::get_if<Kind>(&effect);
             return found ? std::optional((found->*member).value()) : std::nullopt;
@@ -50,6 +57,9 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&Compressor::attack>("compressor", "attack_ms", SlideBy::octaves),
     control<&Compressor::release>("compressor", "release_ms", SlideBy::octaves),
     control<&Compressor::gain>("compressor", "gain", SlideBy::even, 2),
+    control<&TubeDrive::drive>("tube_drive", "drive", SlideBy::even, 1, tubeDriveVersion),
+    control<&TubeDrive::tone>("tube_drive", "tone", SlideBy::even, 1, tubeDriveVersion),
+    control<&TubeDrive::volume>("tube_drive", "volume", SlideBy::even, 2, tubeDriveVersion),
 };
 
 } // namespace

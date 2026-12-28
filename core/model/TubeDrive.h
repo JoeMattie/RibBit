@@ -11,6 +11,9 @@ using TubeDriveTone = Bounded<struct TubeDriveToneTag, 0, 100>;
 /// In halves of a decibel.
 using TubeDriveVolume = Bounded<struct TubeDriveVolumeTag, -24, 24>;
 
+/// The first version of a song that can have one, and a note that changes one.
+inline constexpr int tubeDriveVersion = 21;
+
 /// Makes whole tracks warm or dirty, like a tube amplifier that is turned up too far. Each track goes through by
 /// itself.
 struct TubeDrive {
