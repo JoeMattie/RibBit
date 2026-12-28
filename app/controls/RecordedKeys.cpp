@@ -27,9 +27,18 @@ std::vector<Press> RecordedKeys::allDown() const
 
 void RecordedKeys::add(Press press, Pitch pitch, std::uint32_t visit, int trackOfCursor)
 {
-    if (!isAnyHeld())
+    const bool beginsChord = !isAnyHeld();
+    const bool beginsNote = beginsChord || visitOfNewest() != visit;
+    if (beginsChord)
         cursorTrack = trackOfCursor;
-    keys.push_back({.press = press, .pitch = pitch, .visit = visit});
+    keys.push_back(
+        {.press = press, .pitch = pitch, .visit = visit, .beginsChord = beginsChord, .beginsNote = beginsNote});
+}
+
+void RecordedKeys::placeTogether(Press press, int track)
+{
+    if (const auto found = std::ranges::find(keys, press, &Key::press); found != keys.end())
+        found->track = track;
 }
 
 std::vector<RecordedKeys::Placed> RecordedKeys::place(WaitingKeys::Keys group)

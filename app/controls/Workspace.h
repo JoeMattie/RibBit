@@ -222,7 +222,8 @@ public:
     /// the next note of a melody sounds alone there until that is known. The first key decides whether Arp counts.
     /// While isRecording(), each key writes on the step where it is heard: see Take. Only those that come together
     /// share a step. RecordedKeys gives each held key a track, and when the cursor has gone to another track, the next
-    /// key lets go of those before it.
+    /// key lets go of those before it. With Arp on, a key that comes while others are held writes the arp note of all of
+    /// them on its own step.
     Press pressKey(Pitch, Press slidFrom = Press::none, const KeyTouch& = {});
     /// Sounds a note on the cursor's track until letGo(), and writes nothing. For trying out a sound.
     Press pressNote(const Note&);
@@ -552,10 +553,8 @@ private:
     bool edit(const Command&);
     void collectStepOf(StepOf);
     void endSteps();
-    bool isWritingKeys() const
-    {
-        return writing && !showsBack() && !isDragging() && !isCarrying() && !isRecording();
-    }
+    bool doKeysWrite() const { return writing && !showsBack() && !isDragging() && !isCarrying(); }
+    bool isWritingKeys() const { return doKeysWrite() && !isRecording(); }
     bool showsBack() const { return sideInView == PatternSide::automation; }
     Press pressToWrite(const WaitingKeys::Key&, Press slidFrom);
     bool pressToHear(const WaitingKeys::Key&, Press slidFrom);
@@ -563,9 +562,13 @@ private:
     void sound(const WaitingKeys::Key&, int track);
     Note asPlayedOn(int track, Note) const;
     bool hasArpOn(const Note&) const;
+    void decideArp(const Note& ofFirstKey);
     void soundInArp(const WaitingKeys::Key&, Press slidFrom, bool beginsChord);
     void soundWaitingInArp(const WaitingKeys::Key&);
     void settleArp(const WaitingKeys::Answer&);
+    void joinArp(const WaitingKeys::Keys&);
+    void recordInArp(const WaitingKeys::Key&);
+    std::optional<std::uint32_t> visitOf(Press) const;
     void tellHeldArp();
     bool needsMoreFingersThanAreDown(Pitch) const;
     void settle(const WaitingKeys::Answer&);
@@ -582,6 +585,8 @@ private:
     void endTake();
     void tellTakeOfSteps();
     Press pressToRecord(const Note&, Press slidFrom, LiveEngine::Clock::time_point when);
+    bool waitsInRecording(const WaitingKeys::Key&, LiveEngine::Clock::time_point when, bool areOthersHeld);
+    void pressToRecordInArp(const WaitingKeys::Key&, Press slidFrom, bool waits, bool areOthersHeld);
     void writeRecorded(const WaitingKeys::Keys&);
     void writeRecorded(const WaitingKeys::Key&, int track);
     std::uint32_t visitAt(LiveEngine::Clock::time_point when) const;

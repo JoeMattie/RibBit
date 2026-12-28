@@ -12,13 +12,15 @@ namespace iconsequence {
 
 /// The keys of a live recording. Each one held has a track of its own in the song, from that of the cursor on. That
 /// is clear only once it is known whether a key belongs to a chord or is the next note of a melody. By then it sounds
-/// already, so it can sound on another track than the one where it is written.
+/// already, so it can sound on another track than the one where it is written. With Arp on, all are on one track.
 class RecordedKeys {
 public:
     struct Key {
         Press press;
         Pitch pitch;
         std::uint32_t visit;                  ///< The one for which its note counts.
+        bool beginsChord;                     ///< None of the others was held when it came.
+        bool beginsNote;                      ///< The same, or it counts for another visit than the key before.
         std::optional<int> track = {};        ///< Where its note is written. Empty while the key waits.
         std::optional<std::uint32_t> up = {}; ///< The visit at which it was let go.
         bool isLeaving = false;               ///< Others have begun the next note or chord since.
@@ -42,6 +44,8 @@ public:
     /// Gives each of these keys a track for its note. Those that count for the same step lie by pitch. A key whose
     /// track one of them gets is not here any more, because the new note ends its own.
     std::vector<Placed> place(WaitingKeys::Keys);
+    /// For keys that are written as one note, so that each of them has the same track.
+    void placeTogether(Press, int track);
     void letGo(Press, std::uint32_t visit);
     void forget(Press);
     /// All keys but these are about to go up, and new ones can have their tracks.
