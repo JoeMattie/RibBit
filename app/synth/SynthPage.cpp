@@ -57,6 +57,7 @@ public:
                 return;
             }
             instrument.setDrum(drum.getToggleState());
+            drum.setToggleState(instrument.isDrum(), juce::dontSendNotification); // It can be refused.
         };
         saveAs.setTooltip("Keeps this sound as a preset of your own, for this song and others");
         drum.setTooltip("Marks this sound as a drum. It changes nothing you hear: transposing leaves drums alone.");

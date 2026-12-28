@@ -38,10 +38,11 @@ runs:
         path: build/app-release
         key: ${{ steps.folder.outputs.cache-key }}
 
+    # The presets have 3 jobs for the shared Mac. This machine has 4 processors and nothing else to do.
     # -k 0 carries on after an error, so one paid run reports every problem.
     - name: Build
       shell: pwsh
-      run: cmake --build --preset app-release -- -k 0
+      run: cmake --build --preset app-release --parallel 4 -- -k 0
 
     - name: Pack
       shell: pwsh

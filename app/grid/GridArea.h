@@ -50,7 +50,8 @@ public:
     const grid::GridPicture& shownPicture() const { return shown; }
     const grid::TailsOnScreen& tailsOnScreen() const { return tails; }
     PlayheadLine& playheadLine() { return line; }
-    juce::String tooltipAt(juce::Point<float>) const; // Why a track is silent, on its number.
+    // Why a track is silent, on its number. On the back, what an automation note changes.
+    juce::String tooltipAt(juce::Point<float>) const;
 
     // For tests, which have no real keys.
     std::function<bool(int keyCode)> isKeyDown = juce::KeyPress::isKeyCurrentlyDown;
@@ -61,11 +62,13 @@ private:
     //   tap, secondPress, secondPressOnEmpty, middleClick, rightClick: becomes a drag, selectionBox or block, at
     //   another slot.
     //   secondPress: on a note that was just clicked. It always copies.
-    //   secondPressOnEmpty: on an empty slot that was just clicked. It places a stop unless it becomes a drag.
+    //   secondPressOnEmpty: on an empty slot that was just clicked. It places a stop unless it becomes a drag, and an
+    //   automation note on the back.
     //   middleClick: does nothing unless it becomes a drag. That is a carriedStop on a note or a stop, and copies a
-    //   break.
+    //   break or an automation note.
     //   rightClickOnFilled: the first movement decides. To the left it becomes a selectionBox, and to the right an
-    //   eraser. Up or down it becomes a pitch, also on a stop, which is a note from then on. A break is copied.
+    //   eraser. Up or down it becomes a pitch, also on a stop, which is a note from then on. A break is copied, and
+    //   so is an automation note.
     // A drag then stays what it is, also when it comes back.
     enum class PressKind {
         tap,
@@ -119,7 +122,7 @@ private:
         ShownPatterns patterns;
         SlotPosition slot;
         PressTime pressed;
-        Slot contents; // As the click left it. A note that came there since then was not clicked yet.
+        SideSlot contents; // As the click left it. A note that came there since then was not clicked yet.
     };
 
     // What the wheel does over one note until it rests. It is one step to undo.
@@ -152,6 +155,7 @@ private:
     void drawSelection(const GridPress&);
     void drop(const GridPress&);
     void turnPitches(const std::vector<NotePitch>&);
+    Command clearing(const SlotRect&) const;
     bool isWheelRunOn(SlotPosition) const;
     void leaveNoteToOthers();
     void endWheelRun();
@@ -161,6 +165,7 @@ private:
     void endCarrying();
     void lookAtShift(juce::ModifierKeys);
     void restHeldArrows();
+    void showAfter(grid::GridPicture&, const Command&) const;
     void showWhatTheReleaseWillDo(grid::GridPicture&) const;
     void showBlockLanding(grid::GridPicture&, const SlotRect& block, SlotDistance, DragAction) const;
     grid::GridPicture pictureNow();

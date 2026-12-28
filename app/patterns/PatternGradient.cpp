@@ -389,8 +389,17 @@ bool ringAlike(const SongSounds& one, const SongSounds& other)
 {
     constexpr std::array controls{Control::attack,     Control::decay,    Control::sustain,    Control::release,
                                   Control::lengthSync, Control::lengthMs, Control::lengthSteps};
+    const auto areSame = [&](const OscillatorSound* sound, const OscillatorSound* otherSound) {
+        if (sound == nullptr || otherSound == nullptr)
+            return sound == otherSound;
+        return std::ranges::all_of(controls,
+                                   [&](Control control) { return (*sound)[control] == (*otherSound)[control]; });
+    };
     const auto haveSameTimes = [&](const InstrumentSound& sound, const InstrumentSound& otherSound) {
-        return std::ranges::all_of(controls, [&](Control control) { return sound[control] == otherSound[control]; });
+        for (size_t index = 0; index < mostOscillators; ++index)
+            if (!areSame(sound.oscillator(index), otherSound.oscillator(index)))
+                return false;
+        return true;
     };
     return one.tempo == other.tempo && one.shuffle == other.shuffle &&
            std::ranges::equal(one.instruments, other.instruments, haveSameTimes);

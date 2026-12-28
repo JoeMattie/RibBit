@@ -62,6 +62,14 @@ void VolumeSlider::mouseUp(const juce::MouseEvent& event)
     EscapableSlider::mouseUp(event);
 }
 
+void VolumeSlider::mouseDoubleClick(const juce::MouseEvent& event)
+{
+    const auto before = volume();
+    EscapableSlider::mouseDoubleClick(event);
+    if (volume() == before && before.value() == juce::roundToInt(getDoubleClickReturnValue()))
+        onSetAgain();
+}
+
 void VolumeSlider::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
 {
     if (event.mods.isAnyMouseButtonDown() || wheel.isInertial)

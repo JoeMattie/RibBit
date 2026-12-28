@@ -41,9 +41,11 @@ struct Desk {
         return mixer.mix(settingsNow(), tracks, silence.blocks(frames), {left, right});
     }
 
-    MixSettings settingsNow() const
+    MixSettings settingsNow() const { return settingsWith(fadersOf(settings, master)); }
+
+    MixSettings settingsWith(const FaderPlaces& faders) const
     {
-        return {song.tracks, song.effects, song.masterVolume, framesPerStep(song.tempo, sampleRate)};
+        return {faders, song.tracks, song.effects, framesPerStep(song.tempo, sampleRate)};
     }
 
     Song song;
@@ -71,6 +73,50 @@ float steepest(const std::vector<float>& sound)
 }
 
 } // namespace
+
+TEST_CASE("a fader can stand between two whole numbers")
+{
+    const auto levelAt = [](float track, float master) {
+        Desk desk(2000);
+        const TrackBlocks tracks = desk.buffers.blocks(desk.frames);
+        std::ranges::fill(tracks[0].left, 0.5f);
+        FaderPlaces places;
+        places.tracks[0] = placeOfFader(track);
+        places.master = placeOfFader(master);
+        return desk.mixer
+            .mix(desk.settingsWith(places), tracks, desk.silence.blocks(desk.frames), {desk.left, desk.right})
+            .left;
+    };
+    CHECK(levelAt(2.5f, 100) == doctest::Approx((levelAt(2, 100) + levelAt(3, 100)) / 2));
+    CHECK(levelAt(80, 0.5f) == doctest::Approx(levelAt(80, 1) / 2));
+}
+
+TEST_CASE("a jump of a fader takes 20 ms, also when a slide goes on from there at once")
+{
+    constexpr int piece = 64;
+    for (const bool isMaster : {false, true}) {
+        CAPTURE(isMaster);
+        Desk desk(piece);
+        const TrackBlocks tracks = desk.buffers.blocks(piece);
+        FaderPlaces places = fadersOf(desk.settings, Volume{Volume::highest});
+        float& moving = isMaster ? places.master : places.tracks[0];
+        moving = 0.9f;
+        const auto mix = [&] {
+            std::ranges::fill(tracks[0].left, 0.5f); // The mix before has put the fader into it.
+            desk.mixer.mix(desk.settingsWith(places), tracks, desk.silence.blocks(piece), {desk.left, desk.right});
+            return desk.left.back();
+        };
+        float open = 0;
+        for (int block = 0; block < 10; ++block)
+            open = mix() / moving;
+        moving = 0.2f;
+        for (int frame = 0; frame < static_cast<int>(0.024 * sampleRate); frame += piece) {
+            mix();
+            moving += 0.001f;
+        }
+        CHECK(mix() == doctest::Approx(open * moving).epsilon(0.02));
+    }
+}
 
 TEST_CASE("everything comes out 2 ms late, and unchanged when it is not too loud")
 {

@@ -50,6 +50,22 @@ void TrackStrip::show(const TrackSettings& settings, const juce::String& whySile
     silentSign.setVisible(whySilent.isNotEmpty());
 }
 
+void TrackStrip::showSwitchesInNote(bool isMuteInNoteNow, bool isSoloInNoteNow)
+{
+    const bool wasOther = std::exchange(isMuteInNote, isMuteInNoteNow) != isMuteInNoteNow;
+    if (std::exchange(isSoloInNote, isSoloInNoteNow) != isSoloInNoteNow || wasOther)
+        repaint();
+}
+
+void TrackStrip::paintOverChildren(juce::Graphics& g)
+{
+    VolumeControl::paintOverChildren(g);
+    if (isMuteInNote)
+        look::drawInNote(g, mute.getBounds());
+    if (isSoloInNote)
+        look::drawInNote(g, solo.getBounds());
+}
+
 void TrackStrip::resized()
 {
     VolumeControl::resized();

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+
 namespace iconsequence {
 
 /// A gain that takes a moment to reach a new value, because a jump would click.
@@ -14,17 +16,23 @@ public:
     /// Starts from wherever it has got to. Does nothing when it is on its way there already.
     void moveTo(float target, int frames)
     {
-        if (target == aim)
-            return;
-        aim = target;
-        framesLeft = frames;
-        step = (target - current) / static_cast<float>(frames);
+        if (target != aim)
+            setOut(target, frames);
+    }
+
+    /// Goes along with something that moves on in small pieces. Unlike with moveTo(), a jump that has just begun still
+    /// arrives when it would have.
+    void followTo(float target, int frames)
+    {
+        if (target != aim)
+            setOut(target, std::max(framesLeft, frames));
     }
 
     /// Is at once where it was going.
     void arrive() { jumpTo(aim); }
 
     float now() const { return current; }
+    float target() const { return aim; }
     bool isStill() const { return framesLeft == 0; }
 
     float next()
@@ -35,6 +43,13 @@ public:
     }
 
 private:
+    void setOut(float target, int frames)
+    {
+        aim = target;
+        framesLeft = frames;
+        step = (target - current) / static_cast<float>(frames);
+    }
+
     float current = 0;
     float aim = 0;
     float step = 0;
