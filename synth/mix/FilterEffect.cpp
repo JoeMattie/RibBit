@@ -143,6 +143,13 @@ void FilterEffect::filter(Lanes& sounds, const Lanes& shares)
     }
 }
 
+void FilterEffect::turnDown(float gain)
+{
+    for (Lanes* half : {&first, &second})
+        for (float& value : *half)
+            value *= gain;
+}
+
 bool FilterEffect::isSilent() const
 {
     const auto isNothing = [](float value) { return value == 0; };

@@ -138,6 +138,7 @@ EffectRow reverbGap()
     auto inTime = setting<&Reverb::gap>(
         "Gap", "The time from a sound to its reverb. A longer one keeps the sound clear", milliseconds);
     inTime.isShown = [](const Effect& effect) { return !std::get<Reverb>(effect).gapSync; };
+    inTime.perNotch = 5;
     auto inSteps = setting<&Reverb::gapSteps>(
         "Gap", "The time from a sound to its reverb. It follows the tempo. Four steps are one beat", tenthsOfStep);
     inSteps.isShown = [](const Effect& effect) { return std::get<Reverb>(effect).gapSync; };
@@ -163,11 +164,35 @@ EffectKind reverb()
                 {{setting<&Reverb::volume>("Volume", "How loud the reverb is", percent)}},
             }};
 }
+
+template <TrackFilter::Type type>
+EffectButton filterType(const char* name, const char* explanation)
+{
+    return {name, name, explanation, [](const Effect& effect) { return std::get<TrackFilter>(effect).type == type; },
+            [](Effect& effect) { std::get<TrackFilter>(effect).type = type; }};
+}
+
+EffectKind filter()
+{
+    using Type = TrackFilter::Type;
+    return {"Filter",
+            TrackFilter{},
+            {
+                {{},
+                 {filterType<Type::low>("Low", "Lets everything below Cutoff through."),
+                  filterType<Type::band>("Band", "Lets only what is near Cutoff through."),
+                  filterType<Type::high>("High", "Lets everything above Cutoff through.")}},
+                {{frequency<&TrackFilter::cutoff>("Cutoff", "Where the filter begins to make sounds quieter")}},
+                {{setting<&TrackFilter::resonance>("Resonance", "Makes what is near Cutoff louder, up to a whistle",
+                                                   percent)}},
+            },
+            "Tracks go through this effect"};
+}
 } // namespace
 
 const std::vector<EffectKind>& effectKinds()
 {
-    static const std::vector<EffectKind> kinds{delay(), reverb()};
+    static const std::vector<EffectKind> kinds{delay(), reverb(), filter()};
     return kinds;
 }
 

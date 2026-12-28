@@ -12,6 +12,8 @@
 #include <functional>
 #include <memory>
 #include <numeric>
+#include <span>
+#include <utility>
 #include <vector>
 
 using namespace iconsequence;
@@ -68,6 +70,14 @@ public:
 private:
     std::unique_ptr<PlayableSong> playable;
 };
+
+float loudest(std::span<const float> sound)
+{
+    float most = 0;
+    for (const float sample : sound)
+        most = std::max(most, std::abs(sample));
+    return most;
+}
 
 std::vector<float> soundOf(const Song& song, int frames)
 {
@@ -302,6 +312,38 @@ TEST_CASE("in a song with automation, a jump leaves the echoes alone, and the fi
         const auto wanted = fresh.record(6 * step);
         CHECK(std::equal(heard.begin() + 1000, heard.end(), wanted.begin() + 1000));
     }
+}
+
+TEST_CASE("a filter makes the tracks that go through it darker, and changes no sample of the others")
+{
+    Song song = shortNoteWithEchoes();
+    song.effects.fill(NoEffect{});
+    const std::vector<float> dry = soundOf(song, 2 * step);
+    song.effects[4] = TrackFilter{.cutoff = Cutoff{50}, .resonance = Resonance{0}};
+    song.tracks[1].sends[4] = Volume{100};
+    CHECK(soundOf(song, 2 * step) == dry);
+    song.tracks[0].sends[4] = Volume{100};
+    CHECK(loudest(soundOf(song, 2 * step)) < 0.3f * loudest(dry));
+    song.effects[4] = TrackFilter{.cutoff = Cutoff{50}, .isOn = false};
+    CHECK(soundOf(song, 2 * step) == dry);
+}
+
+TEST_CASE("the echoes of a track have its filtered sound, wherever the filter stands")
+{
+    Song song = shortNoteWithEchoes();
+    const auto firstEcho = [&] {
+        const std::vector<float> sound = soundOf(song, 5 * step);
+        return loudest(std::span(sound).last(step));
+    };
+    const float unfiltered = firstEcho();
+    song.effects[1] = TrackFilter{.cutoff = Cutoff{50}, .resonance = Resonance{0}};
+    song.tracks[0].sends[1] = Volume{100};
+    CHECK(firstEcho() > 0.001f);
+    CHECK(firstEcho() < 0.3f * unfiltered);
+
+    const std::vector<float> filterLast = soundOf(song, 6 * step);
+    std::swap(song.effects[0], song.effects[1]);
+    CHECK(soundOf(song, 6 * step) == filterLast);
 }
 
 TEST_CASE("Play from a step and another song end the echoes that still ring")

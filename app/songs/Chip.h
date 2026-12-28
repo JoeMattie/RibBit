@@ -1,5 +1,8 @@
 #pragma once
 
+#include "../patterns/PatternMetal.h"
+#include "ChipMetal.h"
+
 namespace iconsequence::songs {
 
 // The size of a chip in the Pattern Grid. Chips of other sizes have the same shape.
@@ -11,8 +14,17 @@ namespace chipline {
 inline constexpr float usual = 0.5f, onEmptyPlace = 0.18f;
 }
 
+// What a chip is made of: its colours, and how much metal lies over them.
+struct ChipLook {
+    juce::FillType fill;
+    patterns::PatternMetal metal{};
+
+    friend bool operator==(const ChipLook&, const ChipLook&) = default;
+};
+
 // Draws the chip of a pattern, in the Pattern Grid and in the picture of a song.
-void paintChip(juce::Graphics&, juce::Rectangle<float> area, const juce::FillType&, float line = chipline::usual);
+void paintChip(juce::Graphics&, juce::Rectangle<float> area, const ChipLook&, ChipMetals&,
+               float line = chipline::usual);
 
 // Chips that are too small for that and for a number. They are softer, so that each can still be told from the next,
 // also when a whole slot has only 5 x 3 pixels. All lengths are in real pixels.
@@ -22,7 +34,7 @@ public:
 
     // Without the dark gap at the right and at the bottom, which can be less than a pixel.
     juce::Rectangle<float> chipIn(juce::Rectangle<int> slot) const;
-    void paint(juce::Graphics&, juce::Rectangle<float> area, const juce::FillType&) const;
+    void paint(juce::Graphics&, juce::Rectangle<float> area, const ChipLook&, ChipMetals&) const;
 
 private:
     float gap, corner;
