@@ -1,4 +1,5 @@
 #include "SongWindow.h"
+#include "../shell/LastInput.h"
 #include "../synth/ToText.h"
 #include "UnsavedDot.h"
 #include "songfile/storage/VersionName.h"
@@ -366,14 +367,17 @@ void SongWindow::pressFirst()
 
 void SongWindow::pressSecond()
 {
+    const auto pressedBefore = std::exchange(secondPressedAt, juce::Time::getMillisecondCounter());
+    const auto isDoubleClick = pressedBefore && isWithinDoubleClick(*pressedBefore);
     const auto buttons = saveButtons();
     if (!buttons.canUseSecond)
         return;
     if (buttons.second == SaveButtons::Second::saveNew)
         desk.saveNew(browser.folderToSaveIn(), typedTitle());
-    else if (buttons.second == SaveButtons::Second::saveNewVersion)
-        desk.saveNewVersion();
-    else if (const auto* song = showsOther ? browser.chosen() : browser.otherSongCalled(typedTitle()))
+    else if (buttons.second == SaveButtons::Second::saveNewVersion) {
+        if (!isDoubleClick) // The first click can have saved its new version by now.
+            desk.saveNewVersion();
+    } else if (const auto* song = showsOther ? browser.chosen() : browser.otherSongCalled(typedTitle()))
         browser.overwrite(*song, showsOther ? preview.message() : juce::String{});
 }
 

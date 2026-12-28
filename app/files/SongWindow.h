@@ -98,6 +98,7 @@ private:
     // get their new names.
     std::vector<FileStep> otherVersions;
     juce::String sameSong; // With the new title, it would be one song with the versions of this one.
+    std::optional<juce::uint32> secondPressedAt; // In JUCE's milliseconds.
     const int filesOpenedBefore = desk.filesOpened();
 
     TextField title{"Title"};
