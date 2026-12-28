@@ -311,6 +311,22 @@ TEST_CASE("place of a song: capital letters are the only difference to where a l
     CHECK(rig.placeOf(documents.at(lake)).is == Is::nobodyKnows);
 }
 
+TEST_CASE("place of a song: another one may have its name here in small letters, and nobody can compare them")
+{
+    Rig rig;
+    const std::string small = "Songs/lake.rib";
+    rig.put(documents, lake, "lake");
+    rig.put(older, small, "a small lake");
+    rig.bringOver(documents);
+    rig.disk.takeAway(newer.at(lake));
+    rig.bringOver(older);
+    rig.disk.drivesThatIgnoreCase = {drive};
+    rig.disk.links[newer.at(lake)] = newer.at(small); // Such a disk answers with the names that it has.
+    CHECK(rig.placeOf(documents.at(lake)).is == Is::gone);
+    rig.disk.failComparisons();
+    CHECK(rig.placeOf(documents.at(lake)).is == Is::nobodyKnows);
+}
+
 TEST_CASE("place of a song: the disk does not care about capital letters, and something here is written in another way")
 {
     Rig rig;
@@ -361,6 +377,30 @@ TEST_CASE("place of a song: a file of this home folder is where it is, unless so
     CHECK(rig.placeOf(newer.at(lake)).is == Is::gone);
 }
 
+TEST_CASE("place of a song: its file here was deleted, and another song was brought over into the name")
+{
+    Rig rig;
+    rig.put(documents, lake, "lake");
+    rig.bringOver(documents);
+    rig.disk.takeAway(newer.at(lake));
+    SUBCASE("a later state of the same one")
+    {
+        rig.put(documents, lake, "a later lake");
+        rig.bringOver(documents);
+        CHECK(rig.placeOf(newer.at(lake)).is == Is::here);
+    }
+    SUBCASE("one from another folder")
+    {
+        rig.put(older, lake, "another lake");
+        rig.bringOver(older);
+        CHECK(rig.placeOf(documents.at(lake)).is == Is::gone);
+        CHECK(rig.placeOf(newer.at(lake)).is == Is::gone);
+        CHECK(rig.placeOf(older.at(lake)).file == newer.at(lake));
+    }
+    REQUIRE(rig.disk.at(newer.at(lake)));
+    rig.checkFailures(newer.at(lake));
+}
+
 TEST_CASE("place of a song: it stays in the old folder, and only a link in its place counts as another file")
 {
     Rig rig;
@@ -379,6 +419,41 @@ TEST_CASE("place of a song: an extra directory separator does not make the old f
     Rig rig;
     rig.put(older, lake, "lake");
     CHECK(rig.placeOf(older.at("Songs//Lake.rib")).is == Is::asBefore);
+}
+
+TEST_CASE("place of a song: it stays in the old folder, but a folder around it there leads to another one now")
+{
+    const std::string inBand = "Songs/Band/Lake.rib";
+    for (const HomeOfSongs& home : {older, documents}) // Older releases have left no note in Documents.
+        for (const bool isLink : {false, true}) {
+            CAPTURE(isLink);
+            Rig rig;
+            rig.put(home, inBand, "lake");
+            rig.put(home, "Songs/Other/Lake.rib", "another lake");
+            const HomeOfSongs link{drive / "Link"}; // Further up, people can always have had one.
+            rig.disk.links[link.at(inBand)] = home.at(inBand);
+            rig.disk.links[link.folder] = home.folder;
+            if (isLink) // As a link in the place of Band answers.
+                rig.disk.links[home.at(inBand)] = home.at("Songs/Other/Lake.rib");
+            CHECK(rig.placeOf(home.at(inBand)).is == (isLink ? Is::gone : Is::asBefore));
+            rig.checkFailures(home.at(inBand));
+            if (!isLink)
+                CHECK(rig.placeOf(link.at(inBand)).is == Is::asBefore);
+        }
+}
+
+TEST_CASE("place of a song: it stays in the old folder, and a link there differs only in capital letters")
+{
+    Rig rig;
+    const std::string small = "Songs/lake.rib";
+    rig.put(older, small, "a small lake");
+    rig.disk.links[older.at(lake)] = older.at(small);
+    CHECK(rig.placeOf(older.at(lake)).is == Is::asBefore); // The disk has only one name, so it is the same file.
+    rig.put(older, lake, "lake");
+    rig.disk.links[older.at(lake)] = older.at(small); // The folder still lists the link itself.
+    CHECK(rig.placeOf(older.at(lake)).is == Is::gone);
+    rig.disk.failEvery("list", "Songs", DiskResult::notAllowed);
+    CHECK(rig.placeOf(older.at(lake)).is == Is::nobodyKnows);
 }
 
 TEST_CASE("a song is in the folder of another copy of the app, or not, or nobody can say")

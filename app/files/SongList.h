@@ -35,8 +35,8 @@ private:
     void deleteKeyPressed(int) override { browser.deleteChosen(); }
 
     const Row* rowAt(int row) const;
-    std::optional<SongDrag::Song> songOn(juce::Component&) const;
-    std::filesystem::path folderAt(juce::Point<int>) const;
+    std::optional<SongDrag::Entry> songOn(juce::Component&) const;
+    std::optional<std::filesystem::path> folderAt(juce::Point<int>) const;
     int chosenRow() const; // -1 when none is.
     void chooseAgain();
 

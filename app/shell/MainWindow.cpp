@@ -15,6 +15,7 @@ MainWindow::MainWindow(std::unique_ptr<juce::Component> page)
     : DocumentWindow(ICONSEQUENCE_PRODUCT_NAME " " + thisBuild().version, look::colour::page, allButtons)
 {
     setUsingWindowsMultiTouch(true); // Or JUCE lets only one finger through.
+    look::setColour(*this, backgroundColourId, &look::Skin::page);
     setUsingNativeTitleBar(true);
     setContentOwned(page.release(), true);
 

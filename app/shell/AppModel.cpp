@@ -1,6 +1,7 @@
 #include "../files/OwnPresetsOnDisk.h"
 #include "../files/Paths.h"
 #include "../files/SynthRules.h"
+#include "../look/Skins.h"
 
 namespace iconsequence {
 
@@ -29,6 +30,11 @@ AppModel::AppModel(std::unique_ptr<juce::PropertySet> settingsToUse, SongFiles f
 AppModel::~AppModel()
 {
     sound.removeChangeListener(this);
+}
+
+void AppModel::useChosenSkin() const
+{
+    look::changeSkin(look::chosenSkin(*settings).skin);
 }
 
 void AppModel::openSound()

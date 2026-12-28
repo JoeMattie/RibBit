@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -22,7 +23,7 @@ struct StepVisit {
 };
 
 /// One take of live recording: writes what is played into the song, by the rules under "Live recording" in the feature
-/// spec. Old notes stay, except where a new one lands exactly on one.
+/// spec. Old notes stay, except where a new one lands exactly on one, and except while it wipes.
 ///
 /// It knows nothing of time or sound. Whoever uses it tells each visit when it begins, and says for which visit a key
 /// counts: the one that is heard or the next one, whichever starts nearest to it. That may have begun a while ago,
@@ -51,6 +52,22 @@ public:
 
     /// The song goes on somewhere else than it would have.
     void jump();
+
+    /// While this is on, every old note and stop is deleted that the playhead reaches on the tracks of wipeOn(). Off at
+    /// first.
+    void setWiping(bool);
+    /// The tracks of the last note or chord, in place of those before. None at first, so nothing goes before a key.
+    void wipeOn(std::vector<int> tracks);
+
+    /// Where the song must not be heard, because it still has something old there that is about to be deleted.
+    struct Silence {
+        std::uint32_t visit = 0;
+        std::vector<int> tracks;
+
+        friend bool operator==(const Silence&, const Silence&) = default;
+    };
+    /// For the visit after this one, if the song does not jump. These tracks count as well as those of wipeOn().
+    Silence silenceAfter(const StepVisit&, const std::vector<int>& moreTracks) const;
 
     /// Whether something still waits for a key that is up.
     bool isWaiting() const;
@@ -87,6 +104,10 @@ private:
     bool hasNote(int track, const StepVisit&) const;
     bool canTakeNote(int track, const StepVisit&) const;
     std::optional<StepVisit> newStopOf(int track, const StepVisit& note) const;
+    std::optional<StepVisit> nextAfter(const StepVisit&) const;
+    bool isWipedOn(int track) const;
+    bool isOld(int track, const StepVisit&) const;
+    void wipe(int track, const StepVisit&);
     bool writeNote(int track, const StepVisit&);
     bool write(int track, const StepVisit&, const Slot&);
     void follow(int track, const StepVisit&);
@@ -96,9 +117,12 @@ private:
     const Editor& editor;
     Write writeToSong;
     Options options;
+    std::shared_ptr<const Song> songBefore;
     std::deque<StepVisit> visits; ///< The latest ones.
     std::array<std::optional<Key>, trackCount> keys;
     std::vector<Place> newNotes, newStops; ///< Where this take has put them.
+    std::vector<int> wipedTracks;
+    bool isWiping = false;
 };
 
 } // namespace iconsequence

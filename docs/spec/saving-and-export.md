@@ -50,16 +50,20 @@ One SONG window holds the title, the author and all the buttons. Beside them it 
 |---|---|
 | New (Ctrl+N) | Starts a song with one empty pattern, one instrument with the synth's starting sound, 120 BPM and no shuffle. |
 | Open | Opens the song that is chosen in the SONG window. **Decided** on 2026-12-27: Escape opens and closes that window. However it was opened, the keyboard is in the songs. A song also opens when its file is dropped on the app. **Decided** by Louie, 2026-12-24: when the song is open, the SONG window closes and the grid shows the song. If the app has something to say about it, such as what was repaired, it says so then. |
-| Save (Ctrl+S) | The first time, it asks for a name and place and suggests the title. **Decided:** after that it saves over the same file without asking. With another title typed, this button is **Rename**: it saves the song and gives its file that name. It never replaces another song. Return in the title field does not press it. |
-| Save as (Ctrl+Shift+S) | Asks for a new name. From then on you work in the new file. It suggests the title that was typed. |
+| Save (Ctrl+S) | Grey while there is nothing to save. A new song goes into the folder that is shown, under its title. If the name is taken there, only Overwrite works. The Save below the logo and Ctrl+S ask for a name and place the first time, suggesting the title. **Decided:** after that it saves over the same file without asking. With another title typed, this button is **Rename**: it saves the song and gives its file that name. It never replaces another song. Return in the title field does not press it. |
+| Save new | Saves the song under the title that is typed, into the folder that is shown, and goes on with that file. The old file stays. Grey while the title is the same and the song's own folder is shown. |
+| Overwrite | In place of Save new, with its name in red, when another song in the folder has that name, or when another song is selected. It asks with both names, and Cancel changes nothing. Afterwards the open song is the one with that file. |
+| Save as (Ctrl+Shift+S) | Opens the window of the system. Asks for a new name. From then on you work in the new file. It suggests the title that was typed. |
 | Export project file | Writes a copy to send to someone. The copy is an ordinary song file. You keep working in your own file, and the dot stays as it was. The song's own file cannot be chosen here, because Save is for that. |
-| Export WAV or MP3 | Makes a [sound file](#3-mp3-and-wav) of the whole song. It first asks [what kind](#choices-in-the-export-window), then for a name and place. |
-| Save picture | Saves the picture of the song as a PNG file of 936 x 936 pixels, beside the file of the song and with the same name. It asks before it replaces a file. Grey while the song has no file. |
+| Export WAV, MP3 or MIDI | Makes a [sound file](#3-mp3-and-wav) or a [MIDI file](#4-midi) of the whole song. It first asks [what kind](#choices-in-the-export-window), then for a name and place. |
+| Save picture | Saves the picture of the song as a PNG file of 936 x 936 pixels, beside the file of the song and with the same name. It asks before it replaces a file. Grey while there is no picture of the song to show. |
 | Delete, in the list | Asks first, then moves the file to the Recycle Bin. The answer is only about the file that was there when the app asked. If it has changed since then, or another drive has its letter by now, the app deletes nothing and says so. The same if nobody can tell, because neither the song nor its size and date can be read. If the file is gone already, the song counts as deleted. The question says that there is a [spare copy](#spare-copies) only if it is certain that there is one from this folder. |
 
 On a Mac the shortcuts use Cmd. There is no separate Import button for songs, because Open does the job.
 
-While another song is selected, its title, author and picture are shown and can only be read. **Save** is called **Save (Current)**, saves the open song to its own file, and is grey without unsaved changes. The **Save** button of the page and the shortcut do nothing then either. Both exports are grey. A song that is only in the cloud is not downloaded by a click. **Save picture** saves the picture that is shown, beside the file of that song, and is grey for a song without a file and for one that cannot be shown.
+In the title field, Return presses Save, never Rename or Overwrite. The signs `\ / : * ? " < > |` cannot be typed or pasted. A typed title that was not used survives a click on another song and is forgotten when the window closes.
+
+While another song is selected, its title, author and picture are shown and can only be read. **Save** is called **Save (Current)**, saves the open song to its own file, and is grey without unsaved changes. The **Save** button of the page and the shortcut do nothing then either. Both exports are grey. A song that is only in the cloud is not downloaded by a click. **Save picture** saves the picture that is shown, beside the file of that song, and is grey when there is no picture of that song to show.
 
 ### Folders and songs
 
@@ -98,9 +102,9 @@ On the left is the open song. On the right is one folder with its path, its fold
 
 | Topic | What ours does |
 |---|---|
-| Where songs go | On Windows, `RibBit\Songs` beside the app, or in Documents for the exceptions under [Beside the app, on Windows](#beside-the-app-on-windows). On a Mac, `RibBit\Songs` in the user's Documents folder. Exports start in `RibBit\Exports` in the same place. Both are made when first needed. Ask the system where Documents is, because it can be moved. Should the app get another name after a release that saves songs, it goes on using the folder that is there. The app remembers the last folder used for each kind of file. |
-| Title and file name | One thing. The title is the name of the song's file, also in older songs that had another title. A song without a file has the title that was typed. A typed title counts only after **Rename**, and undo does not change it. |
-| Rename is grey | The title is empty, too long, ends with a dot, has one of `\ / : * ? " < > \|`, or is a name that Windows keeps for itself. Another song in the folder has the name; capitals do not count. The song's file may not simply be replaced, or nobody knows yet how a Save as ended. A short reason shows beside Cancel. |
+| Where songs go | On Windows, `RibBit\Songs` beside the app, or in Documents for the exceptions under [Beside the app, on Windows](#beside-the-app-on-windows). On a Mac, `RibBit\Songs` in the user's Documents folder. Exports start in `RibBit\Exports` in the same place, or in the folder chosen in **Settings** > **Folders**. Both are made when first needed. Ask the system where Documents is, because it can be moved. Should the app get another name after a release that saves songs, it goes on using the folder that is there. The app remembers the last folder used for each kind of file. **Folders** has an **Exports** row that shows where new exports go, with **Choose…** and **Usual folder**. **Usual folder** goes back to the **Exports** folder beside the songs, and choosing another folder moves no file. It is remembered for every copy of the app. If the chosen folder is not there at the start, the app says so once and exports go to the usual folder. Once it is back, **Try again**, a look at this section or a restart brings it into use again. For now this is for exports: WAV, MP3, MIDI and exported project files. |
+| Title and file name | One thing. The title is the name of the song's file, also in older songs that had another title. A song without a file has the title that was typed. A typed title is used by **Rename**, **Save new**, **Overwrite**, or **Save** of a new song in the SONG window, and undo does not change it. |
+| Rename is grey | The title is empty, too long, ends with a dot, or is a name that Windows keeps for itself. The signs `\ / : * ? " < > \|` cannot be typed or pasted. Another song in the folder has the name; capitals and accents do not make another name. The song's file may not simply be replaced, nobody knows yet how a Save as ended, or the song cannot be renamed now. A short reason shows beside Cancel. |
 | Unsaved changes | A dot next to the title. Undoing back to the saved song removes it, if that is still in its file. |
 | What counts as a change | Everything stored in the project file. Moving the cursor, playing, or changing an app setting does not count. |
 | New or closing the app with unsaved changes | "Save changes to *title*?" with **Save**, **Don't save** and **Cancel**. If saving fails, the song stays open. |
@@ -197,7 +201,7 @@ Outside the app's private folder, everything else that somebody changed or put t
 
 ### Saving a file
 
-This is the same for songs, presets and every export. But **only Save and Save as** change the song's own file, the saved state, the dot and the recovery copies. An export of any kind changes none of them, and neither does saving a preset.
+This is the same for songs, presets and every export. But **only Save, Save new, Overwrite, Rename and Save as** change a song's own file, the saved state, the dot and the recovery copies. An export of any kind changes none of them, and neither does saving a preset.
 
 1. **Note.** Write a small file in the app's private folder. It holds the file's own name, two new names next to it for a temporary file and a backup, and the checksum of the file that the user agreed to replace, or "none". For Save and Save as, it also holds the newest [copy number](#recovery-copies) from when the song was copied. Other notes have no copy number.
 2. **Write** the temporary file.
@@ -498,7 +502,7 @@ These apply unless a table says otherwise:
 - **Whole-number field with a fraction:** round it first, then check its range. `120.0` counts as whole.
 - **Text too long:** cut it to the limit.
 - **Same name twice in one object:** the first one counts.
-- **Unknown field:** ignore it, except in `settings`, which has [its own rules](#sound-settings).
+- **Unknown field:** ignore it, except in `settings`, which has [its own rules](#sound-controls).
 
 A field missing from an older file, or an unknown one in a newer file, is normal. Anything else in this list is a **repair**, also in a file of the app's own version, and the app tells the user, as described under [Newer, older and damaged files](#newer-older-and-damaged-files).
 
@@ -556,16 +560,16 @@ The [mixer](feature-spec.md#2-ours-tracks-instruments-and-mixing) has a limiter 
 | Field | Kind | Range | Default | Notes |
 |---|---|---|---|---|
 | `number` | whole number | 1 to 99 | none | The number that the notes refer to. It never changes, even if another instrument is removed. Missing, invalid or used twice: drop the later entry. |
-| `colour` | text | as in [`patterns[]`](#patterns) | none | A colour that somebody chose for this number. It stays when another sound is loaded, and a sound on its own does not have it. The app keeps it, but does not show it yet. |
+| `colour` | text | as in [`patterns[]`](#patterns) | none | A colour that somebody chose for this number. It stays when another sound is loaded, and a sound on its own does not have it. The app shows it on the number and the borders of its notes. |
 | `name` | text | up to 40 characters | `Instrument` and its number | |
 | `drum` | true or false | – | false | Marks a drum sound. It changes nothing you hear. The [transpose toggle](feature-spec.md#toggles-and-edit-buttons) uses it. |
-| `synthVersion` | whole number | 1 to 999,999 | 1 | Which version of the synth's rules the sound was made with. Now 1. See [below](#sound-settings). |
+| `synthVersion` | whole number | 1 to 999,999 | 1 | Which version of the synth's rules the sound was made with. Now 1. See [below](#sound-controls). |
 | `settings` | object | see below | all defaults | One entry for each synth control, including the instrument's own volume, pan and glide time. |
 
 - **The full sound is always written,** even if it came unchanged from a preset, and drums are no exception. A preset can then be improved or removed without changing anyone's song.
 - **A gap in the numbers** is filled with an instrument that has the starting sound. This is a repair, because the app never leaves a gap.
 
-### Sound settings
+### Sound controls
 
 The controls, their ranges and their defaults belong to the [synth proposal](synth-proposal.md). The file uses the ids it gives in `code`, such as `waveform` and `glide_time`, and its [ids of the choices](synth-proposal.md#ids-of-the-choices). New controls need no change to the format, as long as every control has these things in one table in the code:
 
@@ -938,7 +942,7 @@ Everything in this section is **Proposal**, unless it says **Decided**, for the 
 
 ### Choices in the export window
 
-**Export WAV or MP3** in the SONG window opens a small window with the choices, all of them in sight. Only the quality of the chosen kind of file shows. After that, the system's window asks for the name and the place.
+**Export WAV, MP3 or MIDI** in the SONG window opens a small window with the choices, all of them in sight. Only the choices of the chosen kind of file show. After that, the system's window asks for the name and the place.
 
 - **Export** goes on, and so does the Return key, unless the Tab key has led to Cancel or to the button for Microsoft's page. Both count only after [a short rest](#answers). **Cancel** and the Escape key close the window and change nothing.
 - The Tab key goes from one choice to the next, and the arrow keys change it.
@@ -950,7 +954,7 @@ Everything in this section is **Proposal**, unless it says **Decided**, for the 
 
 | Choice | Options | Default |
 |---|---|---|
-| Kind of file | WAV, or MP3 "a much smaller file" | WAV |
+| Kind of file | WAV, MP3 "a much smaller file", or MIDI, "only the notes" | WAV |
 | MP3 quality | High (320 kbps), Medium (192 kbps), Small file (128 kbps) | High |
 | WAV quality | 16-bit, or 24-bit "for editing in another program" | 16-bit, as in iSequence |
 | When the song ends | **Let the last sounds fade out**, or **Stop exactly at the last step** (both **Decided**) | Let them fade out |
@@ -958,6 +962,7 @@ Everything in this section is **Proposal**, unless it says **Decided**, for the 
 - Both formats are stereo at 44,100 samples a second. There is no choice for that.
 - A minute takes about 2.4 MB as High MP3, 1.4 MB as Medium, 1.0 MB as Small, 10.6 MB as 16-bit WAV and 15.9 MB as 24-bit WAV.
 - MP3 adds a very short silence at the start. For loops, the window recommends WAV with "Stop exactly at the last step".
+- With MIDI chosen, the quality and ending rows are hidden, and one line says "MIDI carries the notes, not the sounds." There is nothing else to choose for MIDI.
 
 ### What is in the file
 
@@ -1007,7 +1012,7 @@ The synth says when no voice is left. Do not listen for silence: an LFO on the v
 
 | Topic | What ours does |
 |---|---|
-| Start | A song with nothing to export is refused before anything is asked. Once the name is chosen, playback stops. The export works in the background from the song as it was when the button was pressed, and it changes neither the open song nor its dot. |
+| Start | A song with nothing to export is refused before anything is asked. Once the name is chosen, playback stops for WAV and MP3; a MIDI export leaves it playing. The export works from the song as it was when the button was pressed, and it changes neither the open song nor its dot. |
 | Progress | A box in the middle of the page with the name of the file, a bar, a percentage and Cancel. The Escape key cancels too. The page behind it is out of reach, but Save, the other shortcuts for files and closing the app work, and the recovery copies go on. |
 | Cancel | The export stops within half a second. Then its unfinished file is deleted, with anything that another program has [written into it](#six-rules-that-are-always-true). If another program has put its own file in that place, that file is kept, and the app says where it is. An older file with the same name stays as it was. |
 | Finished | The box says "Exported" with the name of the file and its folder, with **OK** and **Show in folder**. It stays until it is answered, because a long export ends when nobody looks. |
@@ -1078,12 +1083,12 @@ Every message says what happened and what to do. If an export fails, an older fi
 | Nothing to export: no notes, or every position is skipped | "There are no notes to export." |
 | Every track with notes is left out | "All tracks with notes are muted, or silent because of SOLO." |
 | No note has an instrument | "The notes have no instrument, so nothing can be heard." |
-| The master volume is at 0, or that of every track with notes | "The volume is at 0, so nothing can be heard." |
+| For WAV and MP3, the master volume is at 0, or that of every track with notes | "The volume is at 0, so nothing can be heard." This is said after the choice of the kind. A song whose volume is 0 can be exported as MIDI. All other reasons still come before anything is asked. |
 | The finished sound is silent for any other reason, such as the volume of an instrument | "Nothing in this song can be heard." No file is made, and an older one is kept. |
 | Not enough space | Checked before starting, and again if writing fails: "Not enough space on “Blue stick”. This export needs about 120 MB there." The message names the drive, because the app also needs room in its own folder during an export: about twice the size of a 16-bit WAV. |
 | Not allowed to write there | "Windows does not allow saving in this folder. Choose another one." The save window opens again. |
 | The old file is open in another program, so writing or renaming it is refused | "This file is in use by another program. Close it there, or choose another name." |
-| The old file is there but cannot be read, for example because another program has locked it | "“Bus.wav” cannot be replaced, because the app cannot read it. Another program may be using it. Close it there and try again, or choose another name." After the system's window asked about the name, this comes for Save as, Export project file and Export WAV or MP3. With a typed name without the ending, it comes only for Export WAV or MP3. Try again asks again before replacing. |
+| The old file is there but cannot be read, for example because another program has locked it | "“Bus.wav” cannot be replaced, because the app cannot read it. Another program may be using it. Close it there and try again, or choose another name." After the system's window asked about the name, this comes for Save as, Export project file and Export WAV, MP3 or MIDI. With a typed name without the ending, it comes only for Export WAV, MP3 or MIDI. Try again asks again before replacing. |
 | No MP3 encoder, or it does not start | See [MP3 on Windows](#mp3-on-windows). |
 | The encoder fails partway | "Making the MP3 failed. Try WAV." |
 | The synth produces an invalid number | The export stops: "Something went wrong while making the sound." Never write a broken file. This is a bug in our app, so log it. |
@@ -1155,13 +1160,12 @@ Times are counted from the start of the song and rounded only once. iSequence ro
 | Row with mixed instruments | Work out where each note ends **before** splitting the row. A bass note still ends where the lead note on the same row begins. |
 | Names | Row, instrument number and instrument name: `T1 02 Lead`. The order is by row, then instrument number. |
 | Channels | A different channel for each track, in this order: 1 to 9, 11 to 16, then 10. Channel 10 comes last because General MIDI uses it for drums. |
-| More than 16 tracks | Channels are used again from the start. Live should not mind. The window says that FL Studio may join some tracks, and suggests separate files. |
-| Separate files | A setting, off by default. It makes a folder with one file for each track, named like the track. FL Studio describes [dropping several files at once][fl-kb] into separate channels. |
+| More than 16 tracks | Channels are used again from the start. Live should not mind. The window says that FL Studio may join some tracks. |
 | File name | Includes the tempo, such as `Example 120 BPM.mid`, in case the other program does not take it from the file. |
 | Tempo | One tempo event at the start. |
 | Time signature | One 4/4 at the start. Shortened patterns do not change it, so bar lines after them no longer match the patterns. |
 | Repeated patterns | Written out in full each time, in song order. MIDI has no "play again". |
-| Position markers | A text marker at the start of each column with the numbers of its patterns, such as `Patterns 03, 07`. It does no harm if a program ignores it. |
+| Position markers | A text marker at the start of each column with the numbers of its patterns, such as `Patterns 03, 07`. When there is one pattern, it says `Pattern 03`. It does no harm if a program ignores it. |
 | Pattern breaks | As played. Nothing after the break is written, and the next pattern follows at once. A pattern with a break on step 1 is skipped. |
 | Shuffle | In the position of each note, as played. For straight notes, set shuffle to 0 before exporting. |
 | Velocity | The stored number, 1 to 127. Instrument and track volume do not change it. |
@@ -1183,6 +1187,8 @@ Go through each row in playing order and remember what it is **holding**: nothin
 | 6 | Any other note, and its instrument does **not** exist | The held sound ends. Nothing is written, and now nothing is held. |
 
 At the end of the song, every held sound ends with the last step.
+
+**Length** does not shorten a note in the file. When it is over before a glide note comes, that note starts anew, as in playback.
 
 - **Glide note with a missing instrument.** While a sound is held, lines 3 and 4 come first. A glide [keeps the sound that is already playing](feature-spec.md#glide-and-instruments), so the glide note's own instrument is not looked at, whether it exists or not. With nothing held, line 6 applies.
 - **Glide note after a note with a missing instrument.** Nothing is held, so it is an ordinary note, by line 5 or 6.
