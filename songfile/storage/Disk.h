@@ -142,6 +142,10 @@ public:
     virtual std::string numberOfDrive(const std::filesystem::path&) { return {}; }
     /// Whether rename() can work in this folder. Some drives cannot do that without the risk of replacing a file.
     virtual bool canRenameSafely(const std::filesystem::path& folder) = 0;
+    /// Whether a save can work in this folder. That is also so on a USB stick in ExFAT or FAT32 format on a Mac, where
+    /// a rename is not one step: for a moment the file can have no name, and a file that takes the new name in just
+    /// that moment is replaced. A save always has a second whole file beside the one that it renames.
+    virtual bool canSaveSafely(const std::filesystem::path& folder) { return canRenameSafely(folder); }
     /// For new files in this folder, as far as the system says.
     virtual std::optional<std::uint64_t> freeSpace(const std::filesystem::path& folder) = 0;
     /// Whether the two names lead to the same file. Empty when the app cannot tell, and also when one is not there.

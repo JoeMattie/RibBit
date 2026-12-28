@@ -72,7 +72,7 @@ void EqBandFilter::follow(const HeardEqBand& asked, bool atOnce)
         go(gain, wanted.gain.now, wanted.gain.slides);
         go(width, std::log2(wanted.q.now), wanted.q.slides);
     }
-    if (atOnce && (moves || !isStill()))
+    if (atOnce)
         arrive();
 }
 
@@ -83,6 +83,8 @@ bool EqBandFilter::isStill() const
 
 void EqBandFilter::arrive()
 {
+    if (!moves && isStill())
+        return;
     for (SmoothGain* value : {&tuning, &gain, &width, &change})
         value->arrive();
     begin = end = design(tuning.now(), gain.now(), width.now());
@@ -119,8 +121,8 @@ void EqBandFilter::beginStep(const Lanes& isUsed, const Lanes& loudestBefore, fl
     works = changesSound();
     if (moves) {
         end = design(tuning.next(), gain.next(), width.next());
-        if (!change.isStill())
-            end = typeBefore.towards(end, change.next());
+        if (const float share = change.next(); share < 1) // At 1, the sum could miss the end by a last bit for ever.
+            end = typeBefore.towards(end, share);
     }
     forgetSilence(isUsed, loudestBefore, liftAfter);
 }

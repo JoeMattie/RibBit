@@ -9,6 +9,48 @@ MixerSlider::MixerSlider(SliderStyle style, int amountPerNotch)
 {
     constexpr bool controlKeyChangesSpeed = false;
     setVelocityModeParameters(1.0, 1, 0.0, controlKeyChangesSpeed);
+    onTakeBack = [this, bringBack = onTakeBack](double valueBefore) {
+        bringBack(ownBeforeDrag.value_or(juce::roundToInt(valueBefore)));
+        if (!wasInNoteBeforeDrag)
+            onTakeOutOfNote();
+    };
+}
+
+bool MixerSlider::showInNote(bool isNowInNote, const std::optional<AutomationNoteAt>& goesInto)
+{
+    const bool goesElsewhere = std::exchange(noteToChange, goesInto) != goesInto;
+    if (goesElsewhere)
+        endDrag();
+    if (std::exchange(isChangedByNote, isNowInNote) != isNowInNote) {
+        describe();
+        repaint();
+    }
+    return goesElsewhere;
+}
+
+void MixerSlider::explain(const juce::String& text)
+{
+    explanation = text;
+    describe();
+}
+
+void MixerSlider::describe()
+{
+    setTooltip(explanation + (isChangedByNote ? howToTakeOutOfNote : ""));
+}
+
+void MixerSlider::startedDragging()
+{
+    wasInNoteBeforeDrag = isChangedByNote;
+    hand = keepStill();
+    ownBeforeDrag.reset();
+}
+
+// Comes before onValueChange, so the song still has the amount from before.
+void MixerSlider::valueChanged()
+{
+    if (hand && !ownBeforeDrag)
+        ownBeforeDrag = ownAmount();
 }
 
 void MixerSlider::showAmount(int amountToShow)
@@ -23,6 +65,7 @@ void MixerSlider::mouseDown(const juce::MouseEvent& event)
     if (rightClick.uses(event))
         return endDrag();
     beforeMove();
+    onPress();
     EscapableSlider::mouseDown(event);
 }
 
@@ -44,7 +87,7 @@ void MixerSlider::mouseUp(const juce::MouseEvent& event)
 
 void MixerSlider::mouseDoubleClick(const juce::MouseEvent& event)
 {
-    if (rightClick.hasUsedPress())
+    if (rightClick.hasUsedPress() || !isEnabled())
         return;
     const int before = amount();
     EscapableSlider::mouseDoubleClick(event);
@@ -80,7 +123,7 @@ bool MixerSlider::keyPressed(const juce::KeyPress& key)
 
 void MixerSlider::tellIfItStays(int before)
 {
-    if (amount() == before)
+    if (amount() == before && isEnabled())
         onStay();
 }
 

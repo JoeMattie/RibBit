@@ -84,6 +84,17 @@ TEST_CASE("every control changes on the first sample of its step, exactly as if 
     CHECK(heardWhenChanged(song, all) >= static_cast<int>(all.size()) - 8);
 }
 
+TEST_CASE("every send changes on the first sample of its step in the same way")
+{
+    Song song = ringingSong();
+    song.effects[2] = Reverb{};
+    song.effects[7] = TrackFilter{};
+    song.tracks[1].sends[7] = Volume{40};
+    const std::vector<std::pair<std::string, ControlValue>> all{
+        {"track.2.send_1", 50.0}, {"track.6.send_3", 80.0}, {"track.2.send_8", 100.0}};
+    CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()));
+}
+
 TEST_CASE("every control of another oscillator changes in the same way, and a control of the whole sound changes for all")
 {
     Song song = songWithOscillators();

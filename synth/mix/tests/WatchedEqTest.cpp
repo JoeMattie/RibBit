@@ -1,0 +1,78 @@
+#include "synth/mix/WatchedEq.h"
+
+#include <doctest/doctest.h>
+
+#include <vector>
+
+using namespace iconsequence;
+
+namespace {
+
+/// Adds frames that count up from `first` on the left side, and down on the right one.
+void addCounting(WatchedEq& watched, int first, int count)
+{
+    std::vector<float> left;
+    std::vector<float> right;
+    for (int number = first; number < first + count; ++number) {
+        left.push_back(static_cast<float>(number));
+        right.push_back(static_cast<float>(-number));
+    }
+    watched.add(left, right);
+}
+
+struct Copy {
+    explicit Copy(const WatchedEq& watched, std::size_t frames = WatchedEq::mostFrames) : left(frames, 99), right(left)
+    {
+        watched.copyNewest({left, right});
+    }
+
+    std::vector<float> left;
+    std::vector<float> right;
+};
+
+} // namespace
+
+TEST_CASE("the newest sound of the watched EQ comes last, also when the memory has begun anew many times")
+{
+    WatchedEq watched;
+    watched.watch(3);
+    constexpr int blocks = 1000;
+    constexpr int framesInBlock = 77;
+    for (int block = 0; block < blocks; ++block)
+        addCounting(watched, 1 + block * framesInBlock, framesInBlock);
+    constexpr int all = blocks * framesInBlock;
+    CHECK(watched.framesHeard() == all);
+
+    const Copy copy(watched);
+    bool isInOrder = true;
+    for (std::size_t frame = 0; frame < copy.left.size(); ++frame) {
+        const auto expected = static_cast<float>(all - static_cast<int>(copy.left.size() - frame) + 1);
+        isInOrder = isInOrder && copy.left[frame] == expected && copy.right[frame] == -expected;
+    }
+    CHECK(isInOrder);
+}
+
+TEST_CASE("what was heard before an EQ is watched does not show")
+{
+    WatchedEq watched;
+    watched.watch(3);
+    addCounting(watched, 1, 5000);
+    watched.watch(4);
+    CHECK(Copy(watched, 3).left == std::vector<float>{0, 0, 0});
+    addCounting(watched, 7, 2);
+    CHECK(Copy(watched, 3).left == std::vector<float>{0, 7, 8});
+    CHECK(Copy(watched, 3).right == std::vector<float>{0, -7, -8});
+}
+
+TEST_CASE("one EQ is watched at a time, and none at first")
+{
+    WatchedEq watched;
+    CHECK_FALSE(watched.isWatched(0));
+    watched.watch(0);
+    CHECK(watched.isWatched(0));
+    CHECK_FALSE(watched.isWatched(1));
+    watched.watch(1);
+    CHECK_FALSE(watched.isWatched(0));
+    watched.watch(std::nullopt);
+    CHECK_FALSE(watched.isWatched(1));
+}

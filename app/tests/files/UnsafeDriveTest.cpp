@@ -4,7 +4,8 @@ using namespace iconsequence;
 using test::DeskRig;
 using test::RealRig;
 
-// Some drives cannot rename safely, such as a USB stick in ExFAT format on a Mac. Nothing can be saved there.
+// Some drives cannot rename safely, such as a drive in the network. Nothing can be saved there. A USB stick in ExFAT or
+// FAT32 format on a Mac cannot do that either, but a save works there.
 
 namespace {
 // The song "There" lies on such a drive. The other folders are on a drive like any other.
@@ -27,10 +28,16 @@ struct Stick : test::TemporaryFolder {
 
     std::function<void(test::DiskWithOthers&)> refuses() const
     {
-        return [stick = realDisk().resolved(pathTo(drive))](test::DiskWithOthers& disk) {
-            disk.cannotRename = [stick](const std::filesystem::path& other) {
-                return realDisk().resolved(other) == stick;
-            };
+        return [isOnIt = isHere()](test::DiskWithOthers& disk) { disk.cannotRename = isOnIt; };
+    }
+    std::function<void(test::DiskWithOthers&)> renamesInSteps() const
+    {
+        return [isOnIt = isHere()](test::DiskWithOthers& disk) { disk.renamesInSteps = isOnIt; };
+    }
+    std::function<bool(const std::filesystem::path&)> isHere() const
+    {
+        return [stick = realDisk().resolved(pathTo(drive))](const std::filesystem::path& other) {
+            return realDisk().resolved(other) == stick;
         };
     }
 
@@ -105,7 +112,46 @@ void openChangeAndSave(StickRig& rig, const Stick& stick)
     CHECK(rig.desk.question() == nullptr);
     CHECK(stick.isAsBefore());
 }
+
+void openChangeAndSaveThere(StickRig& rig, const Stick& stick)
+{
+    rig.open(stick.song);
+    CHECK(rig.desk.question() == nullptr);
+    rig.edit(133);
+    rig.desk.save();
+    CHECK(rig.waitUntil([&] { return !rig.desk.hasUnsavedChanges(); }));
+    CHECK(rig.desk.question() == nullptr);
+    CHECK_FALSE(stick.isAsBefore());
+
+    rig.desk.rename("Here");
+    rig.waitForQuestion();
+    CHECK(rig.desk.question()->title == questions::quoted("There") + " was not renamed.");
+    CHECK(rig.desk.question()->text ==
+          "Your song is saved under its old name. "
+          "Files cannot be renamed or moved safely on this drive. Save a new one instead.");
+    rig.answer("OK");
+    CHECK(rig.desk.file() == stick.song);
+    REQUIRE(rig.waitUntil([&] { return !rig.desk.isSaving(); }));
+
+    rig.desk.saveNew(pathTo(stick.drive), "Here");
+    const auto here = stick.drive.getChildFile("Here.rib");
+    CHECK(rig.waitUntil([&] { return rig.desk.file() == here && !rig.desk.hasUnsavedChanges(); }));
+    CHECK(rig.desk.question() == nullptr);
+    juce::StringArray names;
+    for (const auto& file : stick.drive.findChildFiles(juce::File::findFiles, false, "*.rib"))
+        names.add(file.getFileName());
+    names.sort(false);
+    CHECK(names == juce::StringArray{"Here.rib", "There.rib"});
+    CHECK(here.deleteFile());
+}
 } // namespace
+
+TEST_CASE("a song on a stick is saved there like any other, and only a new name is refused")
+{
+    const Stick stick;
+    StickRig rig{stick.appFolders(), stick.renamesInSteps()};
+    openChangeAndSaveThere(rig, stick);
+}
 
 TEST_CASE("a song on a drive that cannot take it says so when it opens, and is saved somewhere else")
 {
@@ -210,11 +256,11 @@ TEST_CASE("a song that has to get another name anyway says nothing about its dri
 
 TEST_CASE("real files: a song from a drive that cannot rename safely")
 {
-    // A folder on a small disk image in ExFAT format, as in songfile/README.md. It has to be empty.
+    // A folder on a small disk image in ExFAT or FAT32 format, as in songfile/README.md. It has to be empty.
     const auto where = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_EXFAT_FOLDER", {});
     if (where.isEmpty())
         return;
     const Stick stick{juce::File{where}};
     StickRig rig{stick.appFolders(), {}};
-    openChangeAndSave(rig, stick);
+    openChangeAndSaveThere(rig, stick);
 }
