@@ -15,9 +15,13 @@ float gainOf(Volume volume)
 
 ListeningVolume::ListeningVolume(juce::PropertySet& storage) : stored(storage), wantedGain(gainOf(now())) {}
 
+// Anything but a whole number counts as 100 percent, or a damaged file would start RibBit without a sound.
 Volume ListeningVolume::now() const
 {
-    return Volume::clamped(stored.getIntValue(key, Volume::highest));
+    const auto text = stored.getValue(key).trim();
+    const auto digits = text.startsWithChar('-') ? text.substring(1) : text;
+    const bool isNumber = digits.isNotEmpty() && digits.containsOnly("0123456789");
+    return Volume::clamped(isNumber ? text.getIntValue() : Volume::highest);
 }
 
 void ListeningVolume::set(Volume volume)

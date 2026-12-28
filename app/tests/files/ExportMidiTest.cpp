@@ -308,7 +308,7 @@ TEST_CASE("the app remembers MIDI, also where MP3 is greyed out")
     CHECK(offeredBy(rig) == asMidi);
 }
 
-TEST_CASE("a song with its volume at 0 can be exported as MIDI, and as sound the app says why not")
+TEST_CASE("a song with Master at 0 can be exported as MIDI, and as sound the app says why not")
 {
     auto song = tune();
     song.masterVolume = Volume{0};
@@ -324,7 +324,7 @@ TEST_CASE("a song with its volume at 0 can be exported as MIDI, and as sound the
         rig.answer("Export");
         CHECK_FALSE(rig.windows->isOpen());
         CHECK(rig.asked().contains("nothing to export"));
-        CHECK(rig.askedText().contains("volume"));
+        CHECK(rig.askedText().contains("Master"));
         rig.answer("OK");
         CHECK(rig.desk.question() == nullptr);
     }

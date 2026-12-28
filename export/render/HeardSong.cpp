@@ -217,10 +217,10 @@ std::optional<Error> whyNothingToExport(const Song& song, std::optional<Position
 {
     if (auto why = whyNoNotesToExport(song, positions))
         return why;
-    const auto isPlayed = playsSound(song, neverHeardTracks(song));
-    const bool isMasterDown = song.masterVolume.value() == 0 && !masterMoves(song);
-    if (isMasterDown || !hasNote(song, positions.value_or(allOf(song)), isPlayed))
-        return because("The volume is at 0, so nothing can be heard.");
+    if (song.masterVolume.value() == 0 && !masterMoves(song))
+        return because("Master is at 0 in the Mixer, so nothing can be heard.");
+    if (!hasNote(song, positions.value_or(allOf(song)), playsSound(song, neverHeardTracks(song))))
+        return because("All tracks with notes have their volume at 0, or are silent because of MUTE or SOLO.");
     return std::nullopt;
 }
 
