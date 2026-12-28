@@ -3,6 +3,7 @@
 #include "../OtherSkin.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
+#include "look/Skins.h"
 #include "mixer/pedals/GlassDelay.h"
 #include "mixer/pedals/PedalSlider.h"
 #include "mixer/pedals/ToadFilter.h"
