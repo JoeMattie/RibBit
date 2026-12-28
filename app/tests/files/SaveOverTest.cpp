@@ -2,6 +2,7 @@
 #include "SoundsRig.h"
 #include "core/edit/InstrumentCommands.h"
 #include "songfile/format/SoundText.h"
+#include "synth/SoundList.h"
 #include "synth/SynthPage.h"
 
 using namespace iconsequence;
@@ -305,6 +306,47 @@ TEST_CASE("when somebody else has changed the file meanwhile, Save asks for a na
     CHECK_FALSE(rig.isNaming());
     CHECK(rig.bass.loadFileAsString() == theirs); // The list has never shown this one, so both stay.
     CHECK(rig.folders.sounds.getNumberOfChildFiles(juce::File::findFiles) == 2);
+}
+
+TEST_CASE("Save writes an own sound where it has gone to, without a question")
+{
+    SavePage rig;
+    const auto drums = rig.folders.sounds.getChildFile("Drums");
+    REQUIRE(drums.createDirectory().wasOk());
+    const auto name = rig.bass.getFileName();
+    SUBCASE("its folder has another name")
+    {
+        REQUIRE(rig.bass.moveFileTo(drums.getChildFile(name)));
+        rig.start();
+        rig.page().show(SynthPage::Shows::sounds);
+        for (const auto* button : {"Drums", "Bass", "Drums", "Rename folder"})
+            rig.app->press(rig.page(), button);
+        auto& field = test::find<juce::TextEditor>(rig.page().titleRow(), "Name of the folder");
+        field.setText("Beats");
+        rig.app->settle();
+        rig.app->press(*field.getParentComponent(), "Rename");
+        rig.bass = rig.folders.sounds.getChildFile("Beats").getChildFile(name);
+    }
+    SUBCASE("it is in another folder")
+    {
+        rig.start();
+        rig.chooseBass();
+        constexpr OwnPresetNumber onlyOne = 1;
+        test::partOf<SoundList>(rig.page())->onMove(onlyOne, "Drums"); // As when the mouse has dragged it there.
+        rig.app->settle();
+        rig.bass = drums.getChildFile(name);
+    }
+    REQUIRE(rig.bass.existsAsFile());
+    CHECK_FALSE(rig.save().isEnabled()); // It is still the same sound.
+    rig.change(0.75);
+    rig.pressSave();
+    CHECK_FALSE(rig.isNaming());
+    CHECK(rig.app->box() == nullptr);
+    CHECK_FALSE(rig.save().isEnabled());
+    CHECK(rig.valueOnDisk() == valueOf(soundCalled("", 0.75)));
+    CHECK(rig.folders.sounds.getNumberOfChildFiles(juce::File::findFiles) == 0); // None in the old place.
+    CHECK(rig.folders.sounds.findChildFiles(juce::File::findFiles, true, "*" + toText(soundFile.ending)).size() == 1);
+    CHECK(rig.app->app.editor.song().savedSounds.empty());
 }
 
 TEST_CASE("when the file of a sound is gone, the button Save offers to save it again, and says when it is there")
