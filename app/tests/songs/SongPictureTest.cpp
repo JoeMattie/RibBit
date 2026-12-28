@@ -1,3 +1,4 @@
+#include "../OtherSkin.h"
 #include "SongRig.h"
 #include "look/Look.h"
 #include "patterns/PatternGradient.h"
@@ -40,26 +41,33 @@ bool areSamePixels(const juce::Image& one, const juce::Image& other)
     return true;
 }
 
-void fill(Pattern& pattern, Pitch pitch)
-{
-    for (int track = 0; track < tracksInPattern; ++track)
-        for (int step = 0; step < stepCount; ++step)
-            pattern.at({track, step}) = Note{.pitch = pitch, .instrument = InstrumentNumber{1}};
-}
-
 // The pitches of twelve patterns, which all have different colours.
 Pitch pitchOf(int pattern) { return Pitch{36 + pattern % 12}; }
 
-// Columns whose patterns are full of one note each, so that each chip has one colour. The third row is empty in every
-// second column, and the last row in all.
+// Fills each pattern with one note, and gives its instrument the same colour, so that the whole chip has that one.
+void fillWithOneColourEach(Song& song)
+{
+    song.instruments.resize(12, song.instruments.front());
+    for (auto& pattern : song.patterns) {
+        const auto number = shownNumber(pattern.id);
+        const auto index = number % 12;
+        const auto colour = look::noteFill(pitchOf(number));
+        song.instruments[static_cast<size_t>(index)].colour =
+            OwnColour{colour.getRed(), colour.getGreen(), colour.getBlue()};
+        for (int track = 0; track < tracksInPattern; ++track)
+            for (int step = 0; step < stepCount; ++step)
+                pattern.at({track, step}) = Note{.pitch = pitchOf(number), .instrument = InstrumentNumber{index + 1}};
+    }
+}
+
+// Columns in which each chip has one colour. The third row is empty in every second column, and the last row in all.
 Song colouredSong(int columnCount)
 {
     std::vector<test::ColumnNumbers> columns;
     for (int place = 0; place < columnCount; ++place)
         columns.push_back({place % 12, (place + 5) % 12, place % 2 == 0 ? (place + 9) % 12 : -1, -1});
     auto song = test::songWithColumns(columns);
-    for (auto& pattern : song.patterns)
-        fill(pattern, pitchOf(shownNumber(pattern.id)));
+    fillWithOneColourEach(song);
     return song;
 }
 
@@ -84,7 +92,7 @@ Song songOfDifferentPatterns(int columnCount)
 juce::Image pictureOf(const Song& song, int side = largePicture, float pixelsInUnit = 1.0f)
 {
     const auto layout = songPictureLayout(static_cast<int>(song.order.size()), side, pixelsInUnit);
-    return songPicture(song, layout, digitShapes());
+    return songPicture(song, layout, digitShapes(), *look::palette());
 }
 
 // The slot of one place, with the space around its chip.
@@ -123,7 +131,7 @@ TEST_CASE("a song picture shows each column at its place, block under block, and
         CAPTURE(columns);
         const auto song = colouredSong(columns);
         const auto layout = songPictureLayout(columns, largePicture, 1);
-        const auto picture = songPicture(song, layout, digitShapes());
+        const auto picture = songPicture(song, layout, digitShapes(), *look::palette());
         REQUIRE(picture.getBounds() == juce::Rectangle{largePicture, largePicture});
         for (int row = 0; row < layout.blocks * rowCount; ++row)
             for (int column = 0; column < layout.across; ++column) {
@@ -143,7 +151,7 @@ TEST_CASE("an empty place in a song picture is a black chip with a soft shine, a
     auto song = test::songWithColumns(std::vector<test::ColumnNumbers>(13, test::ColumnNumbers{-1, -1, -1, -1}));
     const auto layout = songPictureLayout(13, largePicture, 1);
     REQUIRE(layout.top > 20);
-    const auto picture = songPicture(song, layout, digitShapes());
+    const auto picture = songPicture(song, layout, digitShapes(), *look::palette());
 
     const auto slot = slotAt(layout, 1, 1);
     const auto middle = slot.getCentreX();
@@ -176,7 +184,7 @@ TEST_CASE("the strips that a song picture leaves free have black chips too, cut 
     for (const auto& [columns, areAtTheSides] : {Strips{1, true}, Strips{4, false}, Strips{13, false}}) {
         CAPTURE(columns);
         const auto layout = songPictureLayout(columns, largePicture, 1);
-        const auto picture = songPicture(colouredSong(columns), layout, digitShapes());
+        const auto picture = songPicture(colouredSong(columns), layout, digitShapes(), *look::palette());
         const auto first = slotAt(layout, 0, 0), last = slotAt(layout, layout.across - 1, layout.blocks * rowCount - 1);
         const auto free = areAtTheSides ? first.getX() : first.getY();
         REQUIRE(free > 20);
@@ -211,6 +219,24 @@ TEST_CASE("a pattern without notes keeps its grey chip and its number in a song 
     CHECK(white > 100);
 }
 
+TEST_CASE("the picture of a song changes with the colour of an instrument, also when its chips are small")
+{
+    auto song = songOfDifferentPatterns(60);
+    for (const int side : {largePicture, 156}) {
+        CAPTURE(side);
+        const auto layout = songPictureLayout(60, side, 1);
+        const auto before = songPicture(song, layout, digitShapes(), *look::palette());
+        auto other = song;
+        other.instruments.front().colour = OwnColour{255, 0, 0};
+        const auto after = songPicture(other, layout, digitShapes(), *look::palette());
+        int most = 0;
+        for (int y = 0; y < side; ++y)
+            for (int x = 0; x < side; ++x)
+                most = std::max(most, largestDifference(before.getPixelAt(x, y), after.getPixelAt(x, y)));
+        CHECK(most > 15);
+    }
+}
+
 TEST_CASE("a chip in a song picture has the pixels of the chip in the Pattern Grid")
 {
     const auto song = songOfDifferentPatterns(60);
@@ -218,7 +244,7 @@ TEST_CASE("a chip in a song picture has the pixels of the chip in the Pattern Gr
     for (const int scale : {1, 2}) {
         CAPTURE(scale);
         const auto layout = songPictureLayout(60, largePicture * scale, static_cast<float>(scale));
-        const auto picture = songPicture(song, layout, digitShapes());
+        const auto picture = songPicture(song, layout, digitShapes(), *look::palette());
         for (const int row : {0, 1, 7, 19}) {
             const int column = row % layout.across;
             const auto place = static_cast<size_t>(row / rowCount * layout.across + column);
@@ -227,7 +253,7 @@ TEST_CASE("a chip in a song picture has the pixels of the chip in the Pattern Gr
 
             songs::SlotBox box;
             songs::SlotFace face{.slot = {0, 0}, .number = shownNumber(id)};
-            const auto colours = patterns::colouredPattern(*song.findPattern(id), sounds);
+            const auto colours = patterns::colouredPattern(*song.findPattern(id), sounds, *look::palette());
             const auto gradient = patterns::gradientOf(colours, juce::SoftwareImageType{});
             face.fill = patterns::fillWith(gradient, songs::SlotBox::chip());
             box.show(face);
@@ -254,7 +280,7 @@ TEST_CASE("each chip of a song picture has a darker edge on all sides, also in t
     // All chips are alike, so that only their shape makes a difference.
     auto alike = [](int columns) {
         auto song = test::songWithColumns(std::vector<test::ColumnNumbers>(static_cast<size_t>(columns), {0, 0, 0, 0}));
-        fill(song.patterns.front(), pitchOf(0));
+        fillWithOneColourEach(song);
         return song;
     };
     struct Case {
@@ -269,7 +295,7 @@ TEST_CASE("each chip of a song picture has a darker edge on all sides, also in t
         CAPTURE(side);
         const auto layout = songPictureLayout(columns, side, pixelsInUnit);
         REQUIRE_FALSE(layout.hasDetails);
-        const auto picture = songPicture(alike(columns), layout, digitShapes());
+        const auto picture = songPicture(alike(columns), layout, digitShapes(), *look::palette());
         const auto brightnessAt = [&](int x, int y) { return picture.getPixelAt(x, y).getBrightness(); };
         for (int place = 0; place < columns; ++place)
             for (int row = 0; row < rowCount; ++row) {
@@ -306,10 +332,11 @@ TEST_CASE("a song picture is the same each time, also when two other threads dra
 
     const auto layout = songPictureLayout(static_cast<int>(song.order.size()), largePicture, 1.0f);
     const auto digits = digitShapes();
+    const auto palette = look::palette();
     std::vector<juce::Image> pictures(2);
     std::vector<std::thread> threads;
     for (auto& picture : pictures)
-        threads.emplace_back([&] { picture = songPicture(song, layout, digits); });
+        threads.emplace_back([&] { picture = songPicture(song, layout, digits, *palette); });
 
     // This thread writes the same letters meanwhile, as the app does.
     juce::Image page{juce::Image::RGB, 200, 40, true, juce::SoftwareImageType{}};
@@ -323,6 +350,17 @@ TEST_CASE("a song picture is the same each time, also when two other threads dra
     for (const auto& picture : pictures)
         CHECK(areSamePixels(picture, expected));
     CHECK(areSamePixels(pictureOf(song), expected));
+}
+
+TEST_CASE("a song picture has the colours that it is given, whatever the app has by then")
+{
+    const auto song = songOfDifferentPatterns(13);
+    const auto usual = pictureOf(song);
+    const auto usualColours = look::palette();
+    const test::SkinForATest skin{test::otherSkin()};
+    CHECK_FALSE(areSamePixels(pictureOf(song), usual));
+    const auto layout = songPictureLayout(static_cast<int>(song.order.size()), largePicture, 1.0f);
+    CHECK(areSamePixels(songPicture(song, layout, digitShapes(), *usualColours), usual));
 }
 
 TEST_CASE("how long a song picture takes")

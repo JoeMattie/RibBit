@@ -1,5 +1,4 @@
 #include "OscillatorChoice.h"
-#include "ValueText.h"
 #include "WaveShape.h"
 
 namespace iconsequence {
@@ -33,12 +32,11 @@ public:
     {
         setEnabled(!instrument.isEmptySlot());
         setToggleState(instrument.oscillator() == oscillator, juce::dontSendNotification);
-        const auto& wave = controlInfo(Control::waveform);
-        const Shown now{instrument.isOscillatorOn(oscillator), instrument.valueIn(oscillator, wave),
-                        instrument.valueIn(oscillator, controlInfo(Control::width))};
+        const Shown now{instrument.isOscillatorOn(oscillator), instrument.waveIn(oscillator),
+                        instrument.nameOfWave(oscillator)};
         if (std::exchange(shown, now) == now)
             return;
-        setTitle(getName() + ", " + (now.isOn ? valueText(wave, now.waveform) : juce::String{"off"}));
+        setTitle(getName() + ", " + (now.isOn ? now.nameOfWave : juce::String{"off"}));
         setTooltip("Shows the controls of oscillator " + juce::String(oscillator + 1));
         repaint();
     }
@@ -59,17 +57,16 @@ public:
             g.drawText("Off", area, juce::Justification::centredRight);
             return;
         }
-        const auto waveform = static_cast<Waveform>(juce::roundToInt(shown->waveform));
         const auto picture = area.reduced(0, pictureMargin).toFloat();
-        g.strokePath(waveShape(waveform, shown->width, picture).line,
+        g.strokePath(waveShape(shown->wave, picture).line,
                      juce::PathStrokeType{pictureLine, juce::PathStrokeType::curved});
     }
 
 private:
     struct Shown {
         bool isOn;
-        double waveform;
-        double width;
+        WaveLook wave;
+        juce::String nameOfWave;
 
         bool operator==(const Shown&) const = default;
     };
@@ -163,10 +160,8 @@ std::vector<int> OscillatorChoice::othersThatAreOn() const
 void OscillatorChoice::openCopyMenu()
 {
     juce::PopupMenu menu;
-    const auto& wave = controlInfo(Control::waveform);
     for (const auto oscillator : othersThatAreOn())
-        menu.addItem(oscillator + 1,
-                     nameOfOscillator(oscillator) + "   " + valueText(wave, instrument.valueIn(oscillator, wave)));
+        menu.addItem(oscillator + 1, nameOfOscillator(oscillator) + "   " + instrument.nameOfWave(oscillator));
     const auto options =
         juce::PopupMenu::Options{}.withTargetComponent(copyFrom).withStandardItemHeight(look::size::touchTarget);
     menu.showMenuAsync(

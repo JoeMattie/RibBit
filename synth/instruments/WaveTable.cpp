@@ -99,7 +99,10 @@ WaveTable::WaveTable(std::span<const Harmonic> harmonics, double room) : roomToR
     for (const std::size_t count : harmonicsInLayer)
         layers.emplace_back(lowest(count));
 
-    const float factor = evenGain(powerOf(lowest(mostHarmonics)), layers.back().peak());
+    const float peak = layers.back().peak();
+    if (peak == 0)
+        return;
+    const float factor = evenGain(powerOf(lowest(mostHarmonics)), peak);
     for (WaveLayer& layer : layers)
         layer.scale(factor);
 }

@@ -266,6 +266,26 @@ TEST_CASE("Width does not click while a hand drags it")
         checkDrag(bentWaves[wave], drags[wave % drags.size()], rateOf(wave + 1), 1);
 }
 
+TEST_CASE("a wave that somebody draws again while it sounds comes in without a click")
+{
+    const DrawnWave hills{"Hills", {0, 9'000, 2'000, 7'000, 0, -4'000, 0}};
+    const DrawnWave jump{"Jump", {-10'000, -2'000, 10'000}};
+    const DrawnWave spikes{"Spikes", {0, 10'000, 0, 0, -10'000, 0, 0, 7'000, 0, 0, 0}};
+    for (const auto& [from, to] : {std::pair(hills, jump), std::pair(jump, spikes), std::pair(spikes, hills)})
+        for (const double width : {50.0, 20.0}) {
+            CAPTURE(from.name);
+            CAPTURE(width);
+            const Turn turn{"drawn_wave", from, to, {{"waveform", "drawn"}, {"width", width}}};
+            checkAgainstBothSettings(turn);
+            CHECK(clickInGap(turn, 108, 6279, 700) < limit);
+        }
+    const Settings drawn{{"drawn_wave", jump}};
+    for (const std::string other : {"sine", "saw", "hiss"}) {
+        checkAgainstBothSettings({"waveform", other, "drawn", drawn});
+        checkAgainstBothSettings({"waveform", "drawn", other, drawn});
+    }
+}
+
 namespace {
 
 void checkWidthsOn(std::size_t firstWave, std::size_t lastWave)

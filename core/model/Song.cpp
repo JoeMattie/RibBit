@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <map>
 #include <set>
 #include <string_view>
@@ -35,11 +36,26 @@ std::string limitReached(const std::string& what, int most, const std::string& t
     return what + " can have " + std::to_string(most) + " " + things + " at most.";
 }
 
+std::optional<std::string> findProblem(const DrawnWave& wave)
+{
+    if (characterCount(wave.name) > DrawnWave::longestName)
+        return limitReached("The name of a drawn wave", DrawnWave::longestName, "characters");
+    if (wave.points.size() < DrawnWave::fewestPoints || wave.points.size() > DrawnWave::mostPoints)
+        return "A drawn wave has too few or too many points.";
+    if (std::ranges::any_of(wave.points, [](int point) { return std::abs(point) > DrawnWave::highest; }))
+        return "A drawn wave has a point that is too high or too low.";
+    return std::nullopt;
+}
+
 std::optional<std::string> findProblem(const ControlValues& settings)
 {
-    for (const auto& [control, value] : settings)
+    for (const auto& [control, value] : settings) {
         if (const auto* number = std::get_if<double>(&value); number && !std::isfinite(*number))
             return "The instrument setting \"" + control + "\" is not a number.";
+        if (const auto* wave = std::get_if<DrawnWave>(&value))
+            if (auto problem = findProblem(*wave))
+                return problem;
+    }
     return std::nullopt;
 }
 
