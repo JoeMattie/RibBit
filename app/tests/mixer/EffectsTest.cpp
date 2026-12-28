@@ -201,6 +201,31 @@ TEST_CASE("one notch of the wheel changes a send and each percent and number of 
     CHECK(rig.delay() == Delay{});
 }
 
+TEST_CASE("one notch of the wheel changes Gap in milliseconds by 5, and all else of a reverb and a filter by 1 amount")
+{
+    EffectsRig rig;
+    rig.add("Reverb", 2);
+    rig.add("Filter", 3);
+    const auto check = [&](mixer::SliderBox& box, int step) {
+        CAPTURE(box.getTitle());
+        FaderMouse mouse{box};
+        const int before = box.amount();
+        mouse.turnWheel(1);
+        rig.deliverChanges();
+        CHECK(box.amount() == before + step);
+        mouse.turnWheel(-1);
+        rig.deliverChanges();
+        CHECK(box.amount() == before);
+    };
+    for (const auto& name : reverbSettingNames)
+        check(name == "Gap" ? gapOf(rig, 2) : rig.setting(2, name, "Reverb"), name == "Gap" ? 5 : 1);
+    REQUIRE(rig.app.workspace.change(setEffect(1, Reverb{.gapSync = true})));
+    rig.deliverChanges();
+    check(gapOf(rig, 2), 1);
+    for (const char* name : {"Cutoff", "Resonance"})
+        check(rig.setting(3, name, "Filter"), 1);
+}
+
 TEST_CASE("a box with a larger step for the wheel goes to the next multiple of it, and an arrow key still by 1")
 {
     mixer::SliderBox box{"Gap", {0, 250, 12, 5}, [](int amount) { return juce::String(amount) + " ms"; }};

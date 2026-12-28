@@ -14,6 +14,7 @@ struct EffectSetting {
     void (*write)(Effect&, int);
     juce::String (*text)(int);
     bool (*isShown)(const Effect&) = [](const Effect&) { return true; };
+    int perNotch = 1; // Of the mouse wheel.
 };
 
 // A button among the sliders. It is lit while isOn says so.

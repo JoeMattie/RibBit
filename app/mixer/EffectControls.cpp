@@ -22,7 +22,7 @@ EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String&
 
 void EffectControls::add(const EffectSetting& setting)
 {
-    const SliderBox::Range range{setting.lowest, setting.highest, setting.read(kind.usual)};
+    const SliderBox::Range range{setting.lowest, setting.highest, setting.read(kind.usual), setting.perNotch};
     auto* box = sliders.add(new SliderBox(setting.name, range, setting.text));
     const auto usual = box->getTextFromValue(box->getDoubleClickReturnValue());
     box->setTitle(getTitle() + " " + setting.name);
