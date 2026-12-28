@@ -477,6 +477,25 @@ TEST_CASE("a Stop for both songs works as long as one of them has room for it, w
     }
 }
 
+TEST_CASE("a Stop for only one song leaves a Play that waits in the other one, and that one starts at once")
+{
+    for (const bool atOnce : {false, true}) {
+        CAPTURE(atOnce);
+        TakeoverRig rig(songWithNotes(40), songWithNotes(60));
+        rig.sound.hearFrames(rig.engine, 13000);
+        rig.engine.play({1, 7});
+        if (!atOnce)
+            rig.sound.hearFrames(rig.engine, 100);
+        rig.engine.changeSongs();
+        CHECK(rig.engine.stopOnlyThis());
+        rig.engine.changeSongs();
+        rig.sound.hearFrames(rig.engine, 100);
+        CHECK(rig.a().state == PlayState::stopped);
+        CHECK(rig.b().state == PlayState::playing);
+        CHECK(rig.b().position == PlayPosition{1, 7});
+    }
+}
+
 TEST_CASE("after a jump that waits, the second song comes in with the step to which the first one was going")
 {
     const Song a = songWithNotes(40), b = songWithNotes(60);

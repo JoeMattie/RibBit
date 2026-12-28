@@ -118,7 +118,9 @@ public:
     bool takeRefusedJump();
 
     bool stop();
-    /// The same for the song that is not in view. Does nothing while there is only one.
+    /// The same, but a Play that waits in the other song stays. That one starts at once then.
+    bool stopOnlyThis();
+    /// Like stop() for the song that is not in view. Does nothing while there is only one.
     bool stopInBackground();
     /// Ends whichever song plays or waits to take over. For a Stop in the song that is still heard while the other one
     /// may have taken over already. One of them having room for a command is enough.

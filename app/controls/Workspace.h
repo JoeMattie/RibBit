@@ -743,7 +743,9 @@ private:
     std::optional<HistoryStep> goThroughHistory(const std::function<std::optional<HistoryStep>()>& step);
     void movePlayheadTo(int step);
     void startPlaying();
-    bool stopPlaying(); ///< False when the engine refuses, and the song plays on.
+    /// False when the engine refuses, and the song plays on. The other song ends too when it is about to take over from
+    /// this one, unless it is told to go on.
+    bool stopPlaying(bool otherGoesOn = false);
     bool jump(std::optional<int> place, const std::function<bool()>& askEngine);
     void rememberGoal(std::optional<int> place);
     void tellOfRefusal();

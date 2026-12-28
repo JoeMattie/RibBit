@@ -11,6 +11,7 @@ iconsequence_app_test(shell SOURCES
     EscapeDuringDragTest.cpp
     HalfDoneOnPageTest.cpp
     HalfSpeedOnPageTest.cpp
+    HeldAtSwitchTest.cpp
     HotkeysOnPageTest.cpp
     KeyGuideTest.cpp
     LargePanelTest.cpp

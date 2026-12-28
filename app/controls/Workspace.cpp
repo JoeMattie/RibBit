@@ -505,7 +505,8 @@ Status Workspace::openSong(Song song, std::optional<int> selectedRow)
     // Both before the song is replaced: a damaged song must not end playback, and a new one must not play.
     if (const auto problem = findProblem(song))
         return Error{ErrorKind::refused, *problem};
-    if (!stopPlaying())
+    constexpr bool otherGoesOn = true;
+    if (!stopPlaying(otherGoesOn))
         return Error{ErrorKind::refused,
                      "The sound is not responding right now, so the song was not opened. Try again."};
     endSteps();
@@ -564,9 +565,10 @@ void Workspace::swapSong(SongAside& other)
 void Workspace::comeBack(bool stillPlays)
 {
     const auto now = heard.heard();
+    if (!stillPlays)
+        loopBeforeCopy.reset(); // Also when a Stop in the other song has ended this one.
     if (playing && !stillPlays) {
         playing = false;
-        loopBeforeCopy.reset();
         waitAt({placeOfTag(editor.song().order, now.column), now.position.step});
     }
     if (isPlayHeard())
@@ -3033,13 +3035,14 @@ bool Workspace::endPreviewsAndPlay(const PlayPosition& start)
     return true;
 }
 
-bool Workspace::stopPlaying()
+bool Workspace::stopPlaying(bool otherGoesOn)
 {
     if (!playing)
         return true;
-    // Then the other song is about to take over from this one, and nobody hears yet whether it has.
-    const bool endsBoth = background.wasPlayedLast && goesOnInBackground();
-    if (!(endsBoth ? engine.stopBoth() : engine.stop()))
+    // The other song can be about to take over from this one, and nobody hears yet whether it has.
+    const bool endsBoth = !otherGoesOn && background.wasPlayedLast && goesOnInBackground();
+    const bool isSent = otherGoesOn ? engine.stopOnlyThis() : endsBoth ? engine.stopBoth() : engine.stop();
+    if (!isSent)
         return false;
     background.playing = background.playing && !endsBoth;
     waitAt(playhead());

@@ -412,6 +412,12 @@ bool LiveEngine::stop()
     return inView->inbox.send(StopPlaying{++presses});
 }
 
+// Older than any press, so it takes none back.
+bool LiveEngine::stopOnlyThis()
+{
+    return inView->inbox.send(StopPlaying{});
+}
+
 bool LiveEngine::stopInBackground()
 {
     OpenSong* other = inBackground();
