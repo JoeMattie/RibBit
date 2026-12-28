@@ -300,6 +300,8 @@ public:
     /// isRecordOn(), and the notes are in view. All that changes the song from then on is one undo step, until the last
     /// note or stop that waits for its step is written.
     bool isRecording() const { return playing && recordOn && writing && !showsBack(); }
+    /// Whether every change to the song goes into the undo step of a recording now, also while its last note still waits.
+    bool hasOpenTake() const { return take.has_value(); }
     /// Turns Record off and writes at once what still waits, where the song would go next. The music goes on.
     void finishRecording();
     /// Looks which steps have begun, and writes what waits for them. It happens by itself every few milliseconds, so

@@ -24,10 +24,11 @@ inline constexpr double largestGapOfTicks = 0.0134;
 
 int framesIn(double seconds, double rate = sampleRate);
 
-/// A number, or the id of a choice.
+/// A number, the id of a choice, or a drawn wave.
 struct Setting {
     Setting(double number = 0) : value(number) {}
     Setting(const char* choice) : value(std::string(choice)) {}
+    Setting(const DrawnWave& wave) : value(wave) {}
 
     ControlValue value;
 };
