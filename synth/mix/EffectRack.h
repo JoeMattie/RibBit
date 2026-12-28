@@ -9,6 +9,7 @@
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/mix/TubeDriveEffect.h"
+#include "synth/mix/WatchedPlaces.h"
 #include "synth/voices/Leftovers.h"
 
 #include <array>
@@ -32,11 +33,15 @@ public:
         const TrackBlocks& earlier,
         const HeardRack& wanted,
         WatchedEq* watchedEq = nullptr,
-        WatchedCompressors* watchedCompressors = nullptr);
+        WatchedPlaces* watchedCompressors = nullptr);
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
-    /// the length of a step now, also while the song is stopped.
-    void addTo(StereoBlock out, const TrackBlocks& heard, const HeardRack& wanted, double stepFrames);
+    /// the length of a step now, also while the song is stopped. The last one is for the screen, if there is one.
+    void addTo(StereoBlock out,
+        const TrackBlocks& heard,
+        const HeardRack& wanted,
+        double stepFrames,
+        WatchedPlaces* watchedReverbs = nullptr);
 
     /// Ends what still sounds in here with a short fade. This end keeps the master volume that it had, and comes from
     /// addEndsTo(). What begins now sounds the same each time, also in an export.
@@ -88,7 +93,8 @@ private:
         {
         }
 
-        void addTo(StereoBlock out, StereoBlock in, double stepFrames);
+        /// `loudestOfReverb` rises to its loudest sample, if there is one.
+        void addTo(StereoBlock out, StereoBlock in, double stepFrames, float* loudestOfReverb = nullptr);
         /// Goes on without any new sound for as long as `out` is, and then ends.
         void addLastTo(StereoBlock out, StereoBlock nothing);
         bool isSilent() const { return delay.isSilent() && reverb.isSilent(); }

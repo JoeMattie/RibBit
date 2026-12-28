@@ -6,11 +6,11 @@
 #include "synth/instruments/ControlTable.h"
 #include "synth/instruments/Random.h"
 #include "synth/voices/Arpeggio.h"
-#include "synth/voices/Glide.h"
 #include "synth/voices/LastResult.h"
 #include "synth/voices/Lfo.h"
 #include "synth/voices/MovingPitch.h"
 #include "synth/voices/PlayedControls.h"
+#include "synth/voices/PlayedNote.h"
 #include "synth/voices/Progress.h"
 #include "synth/voices/Smooth.h"
 
@@ -21,8 +21,8 @@
 
 namespace iconsequence {
 
-/// Everything in a voice that moves slowly: what the notes, the sweep, the LFO and the arpeggio do by
-/// themselves, and what follows the controls. It is worked out once in a tick.
+/// Everything in a voice that moves slowly: what the notes, the sweep and the LFO do by themselves, and what follows
+/// the controls. It is worked out once in a tick.
 ///
 /// A voice keeps a copy from the start of its tick. When something new comes in the middle, the voice goes
 /// back to that copy and moves on only as far as has been heard. So every change counts from its own sample.
@@ -38,9 +38,14 @@ public:
 
     void prepare(double newSampleRate);
 
-    void start(const Note& note, const OscillatorSound& sound, RandomStream forLfo);
-    void glideTo(const Note& note);
-    void changeChord(const ArpPitches& chordOfNote) { arpeggio.changeChord(chordOfNote); }
+    void start(const PlayedNote& noteToPlay, const OscillatorSound& sound, RandomStream forLfo);
+    void glideTo(const Note& next) { note.glideTo(next); }
+    void changeChord(const ArpPitches& chordOfNote) { note.changeChord(chordOfNote); }
+
+    /// Whether this is one pitch of a note whose pitches take turns. It keeps the envelope with which it began, because
+    /// another one counts from the next pitch on.
+    bool isPitchOfRun() const { return note.arpeggio().takesTurns(); }
+    void stayOnPitch() { note.stayOnPitch(); }
 
     /// The one place where settings and the tempo come in, before a tick is worked out from them. It has to come again
     /// after a glide note, and when one of them has changed.
@@ -74,7 +79,7 @@ public:
     double cutoff() const; ///< In Hz, and never too high for the filter.
     std::span<const double> filterShares() const { return typeShares; }
 
-    double velocity() const { return glide.loudness(); }
+    double velocity() const { return note.glide().loudness(); }
     Gains sideGains() const { return gainsOfSides; }
 
 private:
@@ -95,7 +100,7 @@ private:
 
     double sampleRate = 44100;
     PlayedControls controls;
-    Glide glide;
+    PlayedNote note; ///< One pitch of it moves the chord and the sub along. All at once takes the place of a chord.
     Progress sweep; ///< At 1 it is 60 dB down.
     double sweepLevel = 0; ///< 0 also when it moves nothing.
     Lfo lfo;
@@ -130,9 +135,6 @@ private:
     LastResult gainOfEach;
     LastResult leftShare;
     LastResult rightShare;
-
-    /// Its pitches take turns and move the chord and the sub along. Or they sound at once, in place of a chord.
-    Arpeggio arpeggio;
 };
 
 } // namespace iconsequence

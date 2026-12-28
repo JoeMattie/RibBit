@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <limits>
 #include <numbers>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace iconsequence::measure {
@@ -53,9 +55,12 @@ void Reference::moveStraight(double& value, double target, double ms) const
         value = target;
 }
 
-Reference::Reference(const Values& settings, const Note& note, std::uint64_t seed, double rateToUse)
+Reference::Reference(const Values& settings, const Note& firstNote, std::uint64_t seed, double rateToUse)
     : rate(rateToUse)
     , framesPerMs(rate / 1000)
+    , note(firstNote)
+    , firstSeed(seed)
+    , newest(settings)
     , wanted(settings)
     , played(settings)
     , hertzFrom(hertzOf(note.pitch))
@@ -79,8 +84,66 @@ Reference::Reference(const Values& settings, const Note& note, std::uint64_t see
     countForLoudness = static_cast<double>(wavesWanted(arpeggioPitches()));
 }
 
-void Reference::glideTo(const Note& note)
+void Reference::set(const Values& settings)
 {
+    newest = settings;
+    takeSettings();
+    for (Reference& pitch : ringing)
+        pitch.set(settings);
+}
+
+/// In a run, each pitch keeps the envelope and the Length with which it began. When its turn is over, it also stays
+/// where it is.
+void Reference::takeSettings()
+{
+    const Values before = std::exchange(wanted, newest);
+    const auto keep = [&](std::initializer_list<Control> controls) {
+        for (const Control control : controls)
+            wanted[control] = before[control];
+    };
+    if (stays)
+        keep({Control::arpeggio, Control::arpeggio2, Control::arpeggio3, Control::arpeggio4, Control::arpeggio5,
+            Control::arpeggioSpeed});
+    if (takesTurns())
+        keep({Control::attack, Control::decay, Control::sustain, Control::release, Control::lengthSync,
+            Control::lengthMs, Control::lengthSteps});
+}
+
+bool Reference::takesTurns() const
+{
+    return pitchesPerStep() > 0 && arpeggioPitches().size() > 1;
+}
+
+void Reference::release()
+{
+    isReleased = isLetGo = true;
+    stays = takesTurns();
+}
+
+/// Everything starts again as with a new note, but a glide and the run go on. The pitch before rings out.
+void Reference::beginNextPitch()
+{
+    std::vector<Reference> before = std::exchange(ringing, {});
+    before.push_back(*this);
+    before.back().release();
+
+    constexpr std::uint64_t slots = trackCount * stepCount;
+    const std::uint64_t nextTurn = turn + 1;
+    Reference next(newest, note, firstSeed + nextTurn * slots, rate);
+    next.firstSeed = firstSeed;
+    next.hertzFrom = hertzFrom;
+    next.velocityFrom = velocityFrom;
+    next.slid = slid;
+    next.slideFrom = slideFrom;
+    next.arpeggiated = arpeggiated;
+    next.turn = nextTurn;
+    next.ringing = std::move(before);
+    *this = std::move(next);
+}
+
+void Reference::glideTo(const Note& next)
+{
+    note = next;
     hertzFrom = std::lerp(hertzFrom, hertzTo, slid);
     velocityFrom = std::lerp(velocityFrom, velocityTo, slid);
     slideFrom = arpeggioPitches();
@@ -89,9 +152,30 @@ void Reference::glideTo(const Note& note)
     velocityTo = velocityOf(note);
     slid = 0;
     heldFrames = heldSteps = 0;
+    takeSettings();
 }
 
 Reference::Sample Reference::next(double framesPerStep)
+{
+    constexpr double roundingError = 1e-6;
+    if (!takesTurns()) {
+        arpeggiated = 0;
+        turn = 0;
+    } else if (!isLetGo) {
+        if (arpeggiated + roundingError >= static_cast<double>(turn + 1))
+            beginNextPitch();
+        arpeggiated += pitchesPerStep() / framesPerStep;
+    }
+    Sample together = nextOfPitch(framesPerStep);
+    for (Reference& pitch : ringing) {
+        const auto [left, right] = pitch.nextOfPitch(framesPerStep);
+        together.left += left;
+        together.right += right;
+    }
+    return together;
+}
+
+Reference::Sample Reference::nextOfPitch(double framesPerStep)
 {
     letGoWhenTimeIsOver(framesPerStep);
     moveControls();
@@ -99,7 +183,7 @@ Reference::Sample Reference::next(double framesPerStep)
     swept += 1 / (played[Control::sweepTime] * framesPerMs);
     moveLfo(framesPerStep);
 
-    const double tone = filtered(nextTone(framesPerStep));
+    const double tone = filtered(nextTone());
     const double volumeAmount = amounts[static_cast<std::size_t>(LfoTarget::volume)];
     const double sign = volumeAmount < 0 ? -1 : 1;
     const double tremolo = 1 - std::abs(volumeAmount) * (1 - sign * lfoForOthers) / 2;
@@ -271,18 +355,6 @@ double Reference::pitchesPerStep() const
     return controlInfo(Control::arpeggioSpeed).choices[static_cast<std::size_t>(wanted[Control::arpeggioSpeed])].amount;
 }
 
-double Reference::nextArpeggioPitch(const std::vector<double>& pitches, double framesPerStep)
-{
-    if (pitches.empty())
-        return arpeggiated = 0;
-    if (pitchesPerStep() == 0)
-        arpeggiated = 0;
-    constexpr double roundingError = 1e-6;
-    const double pitch = pitches[static_cast<std::size_t>(arpeggiated + roundingError) % pitches.size()];
-    arpeggiated += pitchesPerStep() / framesPerStep;
-    return pitch;
-}
-
 /// "All at once" plays the pitches of the arpeggiator in place of the chord, and one alone is no chord.
 bool Reference::isAllAtOnce(const std::vector<double>& pitches) const
 {
@@ -341,7 +413,7 @@ double Reference::nextWaves(double typed, const std::vector<double>& pitches, do
     return source.table ? waves : nextNoise(source);
 }
 
-double Reference::nextTone(double framesPerStep)
+double Reference::nextTone()
 {
     moveWave();
     moveWidth();
@@ -351,7 +423,7 @@ double Reference::nextTone(double framesPerStep)
     const double typed = std::lerp(hertzFrom, hertzTo, slid) * std::exp2(semitones / 12) / rate;
 
     const std::vector<double> pitches = arpeggioPitches();
-    const double moved = nextArpeggioPitch(pitches, framesPerStep);
+    const double moved = pitches.empty() ? 0 : pitches[static_cast<std::size_t>(turn % pitches.size())];
     const double waves = nextWaves(typed, pitches, moved);
     ++samples;
     const double root = typed * std::exp2(moved / 12);

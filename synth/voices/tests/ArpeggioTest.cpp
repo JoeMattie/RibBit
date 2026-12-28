@@ -305,7 +305,7 @@ TEST_CASE("each new note begins with the first pitch, and a glide note takes the
     CHECK(heard(recorder) == Pitches{0, 4, 0, 4 - 5, 7 - 5, 12 - 5, 0 - 5});
 }
 
-TEST_CASE("keys that are added to a held note change its chord, and the note does not start again")
+TEST_CASE("keys that are added to a held note change its chord, and its first pitch does not start again")
 {
     const auto chord = [](const Pitches& pitches) { return *withChord(noteOf(typed), pitches).arp; };
     Recorder recorder({sineWith({{"arpeggio_speed", "1_per_step"}})});
@@ -342,14 +342,14 @@ TEST_CASE("a note that was let go keeps its chord, whatever keys come")
     CHECK(played(true) == played(false));
 }
 
-TEST_CASE("the run goes on while the note fades")
+TEST_CASE("the run ends when the note is let go, and only the pitch of that moment rings out")
 {
     Recorder recorder({with(sineWith(arpeggio("1_per_step", {0, 4, 7, 12})), {{"release", 5000.0}})});
     recorder.start(noteOf(typed));
     recordSteps(recorder, 1.5);
     recorder.release();
     recordSteps(recorder, 4.5);
-    CHECK(heard(recorder) == Pitches{0, 4, 7, 12, 0, 4});
+    CHECK(heard(recorder) == Pitches{0, 4, 4, 4, 4, 4});
 }
 
 TEST_CASE("switched on in a note that sounds, it begins with the first pitch, and a turned pitch is heard at once")
@@ -436,7 +436,7 @@ TEST_CASE("an old sound with Roll still plays the notes of its chord in turn, wi
         }
 }
 
-TEST_CASE("the arpeggiator changes nothing in how loud a note is and when it ends")
+TEST_CASE("All at once changes nothing in how loud a note is and when it ends, and no speed does for one pitch alone")
 {
     const auto loudnessWith = [](const char* isOn, const char* speed) {
         const Instrument sound{.name = "Test", .controls = {{"attack", 30.0}, {"decay", 200.0}, {"sustain", 40.0},
@@ -450,14 +450,13 @@ TEST_CASE("the arpeggiator changes nothing in how loud a note is and when it end
         CHECK(running.letGoTime() == plain.letGoTime());
         for (int ms = 0; ms < 1500; ms += 10)
             CHECK(running.at(ms) == plain.at(ms));
-
-        Recorder recorder({with(sineWith(arpeggio(speed, {0, 7})), {{"length_ms", 300.0}})});
-        recorder.start(noteOf(typed));
-        recorder.recordSeconds(0.29);
-        CHECK_FALSE(recorder.isSilent());
-        recorder.recordSeconds(0.05);
-        CHECK(recorder.isSilent());
     }
+    Recorder recorder({with(sineWith(arpeggio("all_at_once", {0, 7})), {{"length_ms", 300.0}})});
+    recorder.start(noteOf(typed));
+    recorder.recordSeconds(0.29);
+    CHECK_FALSE(recorder.isSilent());
+    recorder.recordSeconds(0.05);
+    CHECK(recorder.isSilent());
 }
 
 TEST_CASE("the arpeggiator allocates and frees no memory, also while its controls are turned")

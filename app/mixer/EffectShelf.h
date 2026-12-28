@@ -44,6 +44,10 @@ public:
     void showAll();
 
     bool canSlide() const { return row.getWidth() > getWidth(); }
+    bool isInView(const EffectCard& card) const // Or a part of it.
+    {
+        return card.isVisible() && getViewArea().intersects(card.getBounds());
+    }
     int position() const { return only ? only->position : getViewPositionX(); }
     void slideTo(int position); // Or as far as there is something. It can come before the shelf has a size.
     void glideTo(size_t place); // Takes a moment, so that the eye can follow. It ends with all of it in view.

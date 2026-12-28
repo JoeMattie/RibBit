@@ -21,6 +21,10 @@ struct Column : juce::Viewport {
     ~Column() override { setViewedComponent(nullptr); }
 
     int entryAt(juce::Point<int> inView) { return all.getLocalPoint(this, inView).y / entryHeight; }
+    juce::Rectangle<int> areaOf(int entry)
+    {
+        return getLocalArea(&all, juce::Rectangle<int>{0, entry * entryHeight, all.getWidth(), entryHeight});
+    }
 
     juce::Component all;
 };
@@ -52,7 +56,8 @@ struct TwoColumns : juce::Component {
          .targetAt = [this](juce::Point<int> place) -> std::optional<int> {
              const auto entry = places.entryAt(place);
              return entry > 0 ? std::optional{entry} : std::nullopt;
-         }}};
+         },
+         .areaAt = [this](juce::Point<int> place) { return std::optional{places.areaOf(places.entryAt(place))}; }}};
 };
 
 struct DragRig {
@@ -134,15 +139,15 @@ TEST_CASE(
     CHECK(rig.columns.drops == juce::StringArray{"2 on 3", "4 on 1"});
 }
 
-TEST_CASE("only the view with the targets scrolls, when the pointer is near its edge")
+TEST_CASE("only the view with the targets scrolls, when the pointer is beyond its edge")
 {
     DragRig rig;
     rig.press(rig.thing(1));
-    rig.moveTo(rig.thing(4).translated(0, 15));
+    rig.moveTo(rig.thing(4).translated(0, 25));
     test::letTimeGoBy(1000);
     CHECK(rig.columns.things.getViewPositionY() == 0);
     CHECK(rig.columns.places.getViewPositionY() == 0);
-    rig.moveTo(rig.place(4).translated(0, 15));
+    rig.moveTo(rig.place(4).translated(0, 25));
     test::letTimeGoBy(1000);
     CHECK(rig.columns.things.getViewPositionY() == 0);
     const auto scrolled = rig.columns.places.getViewPositionY();
@@ -154,4 +159,57 @@ TEST_CASE("only the view with the targets scrolls, when the pointer is near its 
     CHECK(*target > 5);
     rig.release(rig.place(2));
     CHECK(rig.columns.drops == juce::StringArray{"1 on " + juce::String(*target)});
+}
+
+TEST_CASE("a target near the edge does not scroll away under the pointer, and one that is cut off comes in whole")
+{
+    DragRig rig;
+    auto& view = rig.columns.places;
+    constexpr int tenth = 10 * entryHeight;
+    int scrolled = tenth;
+    int target = 0;
+    auto place = rig.place(0);
+    SUBCASE("in view at the lower edge")
+    {
+        target = 14;
+        place = rig.place(4);
+    }
+    SUBCASE("in view at the upper edge")
+    {
+        target = 10;
+    }
+    SUBCASE("cut off at the lower edge")
+    {
+        scrolled = tenth + 15;
+        target = 15;
+        place = rig.place(4).translated(0, 15);
+    }
+    SUBCASE("cut off at the upper edge")
+    {
+        scrolled = tenth + 15;
+        target = 10;
+        place = rig.place(0).translated(0, -15);
+    }
+    view.setViewPosition(0, scrolled);
+    rig.press(rig.thing(1));
+    rig.moveTo(place);
+    CHECK(rig.columns.drag.target() == target);
+    test::letTimeGoBy(1000);
+    CHECK(rig.columns.drag.target() == target);
+    CHECK(view.getLocalBounds().contains(view.areaOf(target)));
+    CHECK(std::abs(view.getViewPositionY() - scrolled) < entryHeight);
+    rig.release(place);
+    CHECK(rig.columns.drops == juce::StringArray{"1 on " + juce::String(target)});
+}
+
+TEST_CASE("a low view scrolls so slowly that somebody can stop at a target")
+{
+    DragRig rig;
+    auto& view = rig.columns.places;
+    view.setSize(view.getWidth(), 3 * entryHeight);
+    rig.press(rig.thing(1));
+    rig.moveTo(rig.place(3));
+    test::letTimeGoBy(1000);
+    CHECK(view.getViewPositionY() > view.getHeight());
+    CHECK(view.getViewPositionY() < 2 * view.getHeight());
 }
