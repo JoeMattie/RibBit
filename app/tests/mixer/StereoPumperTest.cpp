@@ -3,6 +3,7 @@
 #include "../HiddenWindow.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
+#include "PurpleEdge.h"
 #include "mixer/pedals/StereoControls.h"
 #include "mixer/pedals/StereoPumper.h"
 
@@ -608,7 +609,11 @@ TEST_CASE("after a press on a key of the stereo, all words can be read, and the 
             CHECK(covered == 0);
         }
         const auto middle = 104 + betweenKeys * (static_cast<float>(pressed) + 0.5f);
-        for (const float y : {78.25f, 95.75f}) // Above the word and below the light.
+        for (const float y : {93.0f, 94.0f, 95.0f}) { // The lowest of the light.
+            const auto pixel = ((juce::Point{middle, y} - row.getPosition().toFloat()) * 2).roundToInt();
+            CHECK(std::abs(brightness(framed, pixel) - brightness(plain, pixel)) < 0.05f);
+        }
+        for (const float y : {78.25f, 97.0f}) // Above the word and below the light.
             CHECK(brightness(framed, ((juce::Point{middle, y} - row.getPosition().toFloat()) * 2).roundToInt()) > 0.9f);
     }
 }
@@ -730,6 +735,50 @@ TEST_CASE("a key of the stereo has the purple edge while a selected note changes
     CHECK_FALSE(rig.key("Hold").isInNote());
     CHECK(rig.pumper() == Pumper{});
     CHECK(rig.value() == "Hold 0%");
+}
+
+TEST_CASE("the purple edge goes round a whole key of the stereo, and covers neither its word nor its light")
+{
+    StereoRig rig;
+    const juce::Rectangle row{98, 74, 254, 27};
+    for (int place = 0; place < keyNames.size(); ++place) {
+        CAPTURE(keyNames[place]);
+        auto& key = rig.key(keyNames[place]);
+        rig.click(key);
+        juce::Component::unfocusAllComponents();
+        const auto plain = rig.picture(row);
+        key.showInNote(true, std::nullopt);
+        const auto marked = rig.picture(row);
+        key.showInNote(false, std::nullopt);
+
+        const auto middle = 104 + 34.6f * (static_cast<float>(place) + 0.5f);
+        const auto onPicture = [&](juce::Rectangle<float> part) {
+            return ((part - row.getPosition().toFloat()) * 2.0f).getSmallestIntegerContainer();
+        };
+        const auto countIn = [](juce::Rectangle<int> part, const auto& isWrong) {
+            int wrong = 0;
+            for (int y = part.getY(); y < part.getBottom(); ++y)
+                for (int x = part.getX(); x < part.getRight(); ++x)
+                    wrong += isWrong(x, y) ? 1 : 0;
+            return wrong;
+        };
+        const auto brightness = [](const juce::Image& picture, int x, int y) {
+            return picture.getPixelAt(x, y).getPerceivedBrightness();
+        };
+        const auto width = juce::GlyphArrangement::getStringWidth(look::font::label().withHeight(11).boldened(),
+                                                                  keyNames[place]);
+        const juce::Rectangle word{middle - width / 2, 79.0f, width, 9.0f}, light{middle - 13, 89.0f, 26.0f, 7.0f};
+        CHECK(countIn(onPicture(word), [&](int x, int y) {
+                  return brightness(plain, x, y) > 0.5f && brightness(marked, x, y) < brightness(plain, x, y) - 0.05f;
+              }) == 0);
+        CHECK(countIn(onPicture(light), [&](int x, int y) {
+                  return plain.getPixelAt(x, y) != marked.getPixelAt(x, y);
+              }) == 0);
+        for (const float y : {78.0f, 97.0f}) { // Above the word and below the light.
+            const auto pixel = ((juce::Point{middle, y} - row.getPosition().toFloat()) * 2).roundToInt();
+            CHECK(test::isNearPurple(marked.getPixelAt(pixel.x, pixel.y)));
+        }
+    }
 }
 
 TEST_CASE("On and Sync of the stereo have the purple edge as well, and a right click takes them out")

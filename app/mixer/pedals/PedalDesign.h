@@ -98,6 +98,6 @@ void drawFocusOnPedal(juce::Graphics&, juce::Rectangle<int> field, float corner 
 void drawEdgeOnPedal(juce::Graphics&, const juce::Path& line, juce::Colour);
 
 // The same as for the keyboard, for the mark of an automation note.
-void drawInNoteOnPedal(juce::Graphics&, juce::Rectangle<int> field);
+void drawInNoteOnPedal(juce::Graphics&, juce::Rectangle<int> field, float corner = look::size::corner);
 
 } // namespace iconsequence::mixer
