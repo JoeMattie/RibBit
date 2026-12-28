@@ -224,11 +224,11 @@ void ControlTile::tap()
     }
 }
 
-void ControlTile::mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
+void ControlTile::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
 {
     if (drag || isTyping() || !isEnabled())
         return;
-    turn.turnWheel(wheel);
+    turn.turnWheel(wheel, event.mods);
     refresh();
 }
 
