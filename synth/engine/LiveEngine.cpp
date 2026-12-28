@@ -79,6 +79,7 @@ void LiveEngine::OpenSong::prepare(double sampleRate)
     if (player)
         next->carryOnFrom(*player);
     next->showEqTo(eqOnScreen);
+    next->showHeardOn(&heard);
     player = std::move(next);
     framesUntilSleep = static_cast<int>(sampleRate * secondsUntilSleep);
     framesAtRest = 0;
@@ -196,6 +197,8 @@ void LiveEngine::OpenSong::publish() noexcept
         .column = column ? column->tag() : 0,
         .isJumpWaiting = player->isJumpWaiting(),
         .isTakingOver = waitingPlay.has_value()};
+    if (!waitingPlay) // Until it begins, the values are those of the last time.
+        heard.publish(inbox.songsTaken(), inbox.commandsTaken());
     packedPlayhead.store(pack(now), std::memory_order_release);
     if (player->takeRefusal())
         jumpWasRefused.store(true, std::memory_order_release);

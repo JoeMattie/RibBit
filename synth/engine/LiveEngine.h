@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/playback/PlayOrder.h"
+#include "synth/engine/HeardValues.h"
 #include "synth/engine/Inbox.h"
 #include "synth/engine/SongPlayer.h"
 #include "synth/engine/StepTimes.h"
@@ -190,6 +191,9 @@ public:
     /// lower number may be from before that command, whatever it looks like.
     std::uint64_t commandsSent() const { return inView->inbox.commandsSent(); }
 
+    /// How many times setSong() was called so far. See HeardValues::news().
+    std::uint64_t songsSent() const { return inView->inbox.songsSent(); }
+
     /// Whether the next so many commands will all be accepted. For commands that must not be sent by halves.
     bool hasRoomFor(int commandCount) const
     {
@@ -208,6 +212,10 @@ public:
     /// The same for the song that is not in view. Only for StepReader::line, because no recording goes on there.
     std::optional<StepCrossing> nextStepCrossingInBackground();
     SoundClock soundClock() const;
+
+    /// What automation notes have made of the controls of the song in view by now. After a stop they stay as they were
+    /// last, until something is played.
+    const HeardValues& heardValues() const { return inView->heard; }
 
     /// The loudest sound since the last call: of the song in view and its tracks, and on the left and the right of all
     /// that is heard. For meters: call it from one place only.
@@ -269,6 +277,7 @@ private:
 
         StepTimes stepTimes;
         Inbox inbox;
+        HeardValues heard;
 
         std::atomic<std::uint64_t> packedPlayhead;
         std::atomic<std::uint64_t> commandsCarriedOut{0};

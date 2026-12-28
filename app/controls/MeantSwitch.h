@@ -1,5 +1,6 @@
 #pragma once
 
+#include "HeardControls.h"
 #include "RightClick.h"
 
 namespace iconsequence {
@@ -15,12 +16,15 @@ public:
     using WithRightClick<Base>::WithRightClick;
 
     std::function<Place()> placeNow;
+    /// For a switch that automation moves while the song plays. It stays as it was at the press until after the click.
+    std::function<HeardControls::Token()> keepStill = [] { return nullptr; };
 
     /// Ask this in the click. A key and a screen reader have no press before it, so theirs is always meant.
     bool isStillMeant() const { return !pressedOn || *pressedOn == placeNow(); }
 
     void mouseDown(const juce::MouseEvent& event) override
     {
+        hand = keepStill();
         pressedOn = placeNow();
         WithRightClick<Base>::mouseDown(event);
     }
@@ -28,10 +32,12 @@ public:
     {
         WithRightClick<Base>::mouseUp(event); // This makes the click.
         pressedOn.reset();
+        hand.reset();
     }
 
 private:
     std::optional<Place> pressedOn;
+    HeardControls::Token hand;
 };
 
 } // namespace iconsequence

@@ -50,6 +50,9 @@ public:
     // The same as onRightClick for the two buttons.
     std::function<bool()> onRightClickMute = [] { return false; };
     std::function<bool()> onRightClickSolo = [] { return false; };
+    // The same as keepStill for the two buttons, from the press until after the click.
+    std::function<HeardControls::Token()> keepMuteStill = [] { return nullptr; };
+    std::function<HeardControls::Token()> keepSoloStill = [] { return nullptr; };
 
     const juce::OwnedArray<SliderBox>& sendBoxes() const { return sends; } // One for each place.
 
