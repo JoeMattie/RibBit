@@ -47,7 +47,7 @@ std::function<juce::Image()> SongPictureBox::drawingForFile() const
 
 void SongPictureBox::paint(juce::Graphics& g)
 {
-    g.fillAll(juce::Colours::black);
+    g.fillAll(look::colour::behindSongPicture);
     g.setColour(look::colour::divider);
     g.drawRect(getLocalBounds());
 
