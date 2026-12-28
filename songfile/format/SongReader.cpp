@@ -74,6 +74,10 @@ private:
     void readSongFields(JsonValue source);
     void readTracks();
     void readTrack(int track, JsonValue source);
+    void readSends(Sends& sends, FieldReader& fields);
+    void readEffects();
+    Effect readEffect(const std::string& part, FieldReader& fields);
+    Delay readDelay(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
     void fillInstruments(std::map<int, Instrument> found, bool listMissing);
@@ -127,6 +131,7 @@ std::optional<Error> SongReader::read()
 
     readSongFields(songFields);
     readTracks();
+    readEffects();
     readMaster();
     if (!readInstruments() || !readSavedSounds())
         return tooBigToOpen(songFile);
@@ -244,11 +249,91 @@ void SongReader::readTrack(int track, JsonValue source)
 {
     TrackSettings& settings = song.tracks[static_cast<std::size_t>(track)];
     const std::string part = "Track " + std::to_string(track + 1);
-    FieldReader fields(source, {"volume", "mute", "solo"});
+    FieldReader fields(source, {"volume", "mute", "solo", "sends"});
     settings.volume = fields.bounded("volume", settings.volume);
     settings.mute = fields.flag("mute", settings.mute);
     settings.solo = fields.flag("solo", settings.solo);
+    if (fields.has("sends"))
+        readSends(settings.sends, fields);
     notes.add(part, fields);
+}
+
+void SongReader::readSends(Sends& sends, FieldReader& fields)
+{
+    const JsonValue list = fields.list("sends");
+    if (!list.exists())
+        return;
+    bool isWhole = list.members().size() == sends.size();
+    std::size_t place = 0;
+    for (const JsonMember& member : list.members()) {
+        if (place == sends.size())
+            break;
+        const double amount = member.value.number().value_or(-1);
+        const double allowed = std::clamp<double>(std::round(amount), Volume::lowest, Volume::highest);
+        isWhole = isWhole && allowed == amount;
+        sends.at(place++) = Volume(static_cast<int>(allowed));
+    }
+    if (!isWhole)
+        fields.markRepaired("sends");
+}
+
+/// Without the list, the song has the effects of a new one. With it, a place that is not named holds nothing.
+void SongReader::readEffects()
+{
+    if (!file.has("effects"))
+        return;
+    const JsonValue list = file.list("effects");
+    if (!list.exists())
+        return;
+    song.effects.fill(NoEffect{});
+    std::set<int> found;
+    int leftOut = 0;
+    for (const JsonMember& member : list.members()) {
+        FieldReader fields(member.value, {"place", "kind", "on", "settings"});
+        const auto place = fields.exact("place", 1, effectPlaceCount);
+        if (!place || !found.insert(*place).second) {
+            ++leftOut;
+            continue;
+        }
+        const std::string part = "FX " + std::to_string(*place);
+        song.effects.at(static_cast<std::size_t>(*place - 1)) = readEffect(part, fields);
+        notes.add(part, fields);
+    }
+    notes.addLeftOut(leftOut, "effect without a valid place of its own", "effects without a valid place of their own");
+}
+
+Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
+{
+    const JsonValue kind = fields.any("kind");
+    if (kind.text() == "delay") {
+        Delay delay = readDelay(part, fields.object("settings"));
+        if (fields.has("on"))
+            delay.isOn = fields.flag("on", true);
+        return delay;
+    }
+    if (const auto laterKind = kind.text()) {
+        NameList unknown;
+        unknown.add(*laterKind);
+        notes.addUnknown(part, unknown);
+    } else if (kind.exists()) {
+        fields.markRepaired("kind");
+    }
+    return NoEffect{};
+}
+
+Delay SongReader::readDelay(const std::string& part, JsonValue source)
+{
+    Delay delay;
+    if (!source.exists())
+        return delay;
+    FieldReader fields(source, {"left", "right", "repeats", "high_cut", "volume"});
+    delay.left = fields.bounded("left", delay.left);
+    delay.right = fields.bounded("right", delay.right);
+    delay.repeats = fields.bounded("repeats", delay.repeats);
+    delay.highCut = fields.bounded("high_cut", delay.highCut);
+    delay.volume = fields.bounded("volume", delay.volume);
+    notes.add(part, fields);
+    return delay;
 }
 
 void SongReader::readMaster()
@@ -549,7 +634,7 @@ Result<OpenedSong> readParts(std::string_view text, const SoundRules& rules)
     if (!tree)
         return *error;
     FieldReader file(tree->root(), {"format", "formatVersion", "oldestReader", "savedBy", "song", "shape", "tracks",
-                                    "master", "instruments", "savedSounds", "patterns", "order"});
+                                    "effects", "master", "instruments", "savedSounds", "patterns", "order"});
     SongReader reader(file, rules);
     if (const auto refused = reader.read())
         return *refused;

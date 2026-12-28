@@ -201,8 +201,8 @@ TEST_CASE("the name that the wave has in the app opens too")
 
 TEST_CASE("a wave of a later version keeps its width")
 {
-    const OpenedSong song = opened(with(test::sampleSong(), wave, inFile("drawn", "30")));
-    CHECK(settingOf(song.song, "waveform") == ControlValue("drawn"));
+    const OpenedSong song = opened(with(test::sampleSong(), wave, inFile("painted", "30")));
+    CHECK(settingOf(song.song, "waveform") == ControlValue("painted"));
     CHECK(settingOf(song.song, "width") == ControlValue(30.0));
     CHECK(opened(songToText(song.song, rules).value()).song == song.song);
 }

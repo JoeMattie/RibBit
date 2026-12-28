@@ -25,16 +25,22 @@ bool PatternPictures::show(std::shared_ptr<const Song> newSong)
         }
         return false;
     }
-    return !ringAlike(soundsBefore, soundsNow);
+    return !colourAlike(soundsBefore, soundsNow);
 }
 
 void PatternPictures::soundsRest()
 {
-    if (ringAlike(soundsAtRest, soundsNow))
+    if (colourAlike(soundsAtRest, soundsNow))
         return;
     soundsAtRest = soundsNow;
     for (auto& [id, entry] : kept)
         entry.isWaiting = true;
+}
+
+void PatternPictures::coloursChanged()
+{
+    for (auto& [id, entry] : kept)
+        entry.isUpToDate = false;
 }
 
 bool PatternPictures::hasWaiting() const
@@ -46,7 +52,7 @@ bool PatternPictures::drawWaiting(std::span<const PatternId> inView, const std::
 {
     if (!hasWaiting())
         return false;
-    if (!ringAlike(soundsAtRest, soundsNow))
+    if (!colourAlike(soundsAtRest, soundsNow))
         return true; // A control has moved again. Its rest settles the newest sounds first.
 
     std::vector<PatternId> order;
@@ -90,7 +96,7 @@ juce::Image PatternPictures::of(PatternId id)
 void PatternPictures::draw(PatternId id, Kept& entry)
 {
     if (const auto* pattern = song ? song->findPattern(id) : nullptr) {
-        const auto colours = colouredPattern(*pattern, soundsAtRest);
+        const auto colours = colouredPattern(*pattern, soundsAtRest, *look::palette());
         if (colours != entry.colours) {
             entry.colours = colours;
             entry.picture = gradientOf(colours);

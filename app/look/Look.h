@@ -1,52 +1,74 @@
 #pragma once
 
+#include "Palette.h"
+#include "Skin.h"
+
 // Every shared colour, size and font. Areas use these and never invent their own.
-//
-// Two rules keep the app readable for everyone:
-//  1. Text on any surface in `colour` has a contrast of at least 7:1, and on a lit MUTE at least 4.5:1 (tested).
-//     Notes and instrument colours have rules of their own: `textOnNote` and `textOn`.
-//  2. Colour never carries meaning alone. Pair it with a label, shape or fill.
 
 namespace iconsequence::look {
 
+namespace detail {
+inline Skin current;
+void use(const Skin&); // Only for changeSkin()
+} // namespace detail
+
+// The colours that the app has now, by their names. What each is for, and the rules for all of them, stand in Skin.h.
+// They can change between two messages, so keep a ColourName and not a copy. Only the message thread may read
+// them. For another thread there is Palette.h.
 namespace colour {
-inline const juce::Colour page{0xff0c1016};    // Behind everything
-inline const juce::Colour panel{0xff181f29};   // An area's background
-inline const juce::Colour control{0xff2b3543}; // A button or field at rest
-inline const juce::Colour outline{0xff7a8798}; // Edges of controls
-inline const juce::Colour divider{0xff36414f}; // Quiet lines between things
-inline const juce::Colour text{0xfff6f8fb};
-inline const juce::Colour pattern{0xff5a6778};     // In the arranger, a pattern without notes
-inline const juce::Colour textQuiet{0xffc3ccd8};   // Labels and units
-inline const juce::Colour ribbitGreen{0xff37c971}; // The green of the frog
-inline const juce::Colour ribbitRed{0xffff4b4b};   // The X and edge of Clear, Record, an unfinished box, a clone
-inline const juce::Colour groupLine{0xff000000};   // Only for the lines after tracks 4, 8 and 12 in the grid
-inline const juce::Colour mixerPink{0xffff4b7d};   // These two only for the faders on the Mixer button
-inline const juce::Colour mixerWhite{0xffe8edf2};
-// The back of a pattern, where its automation notes are. Nothing on the front has these.
-inline const juce::Colour automation{0xffa78bfa};
-inline const juce::Colour automationEdge{0xff7256d6}; // Below the face of an automation note
-inline const juce::Colour textOnAutomation{0xff14092e};
-inline const juce::Colour backBright{0xff3b3152}, backDark{0xff2a233c}; // Its empty slots
-inline const juce::Colour armed{0xff8a1f26}; // Behind words, while an automation note takes what somebody moves
-inline const juce::Colour active = ribbitGreen; // On, chosen or filled
-inline const juce::Colour textOnActive{0xff06150f};
-inline const juce::Colour muteOn = outline;
-inline const juce::Colour soloOn{0xffffe83b}; // Only for SOLO
-inline const juce::Colour textOnMuteAndSolo{0xff0a0303};
-// The keyboard with two rows. Its light keys have two shades, so that the narrow row stands out from the wide one.
-inline const juce::Colour topKeyLight{0xffffffff};
-inline const juce::Colour bottomKeyLight{0xffe3e6ea};
-inline const juce::Colour rowKeyDark{0xff12161d};
-inline const juce::Colour rowKeyEdge{0xff4a5361};
-inline const juce::Colour goldOfC{0xffffd91a}; // Only for the circle on every C, which never moves
-inline const juce::Colour goldOfCEdge{0xff5a4a00};
-inline const juce::Colour warning{0xffffc069}; // Always with words beside it
-inline const juce::Colour focus{0xffffffff};   // Ring around the focused control
-inline const juce::Colour textOnDark{0xffffffff};
-inline const juce::Colour textOnBright{0xff0a0d12};
-// The name and every sign on a note.
-inline const juce::Colour textOnNote{0xffffffff};
+inline const juce::Colour& page = detail::current.page;
+inline const juce::Colour& panel = detail::current.panel;
+inline const juce::Colour& control = detail::current.control;
+inline const juce::Colour& outline = detail::current.outline;
+inline const juce::Colour& divider = detail::current.divider;
+inline const juce::Colour& text = detail::current.text;
+inline const juce::Colour& textQuiet = detail::current.textQuiet;
+inline const juce::Colour& ribbitGreen = detail::current.ribbitGreen;
+inline const juce::Colour& ribbitRed = detail::current.ribbitRed;
+inline const juce::Colour& active = detail::current.active;
+inline const juce::Colour& textOnActive = detail::current.textOnActive;
+inline const juce::Colour& warning = detail::current.warning;
+inline const juce::Colour& focus = detail::current.focus;
+inline const juce::Colour& textOnDark = detail::current.textOnDark;
+inline const juce::Colour& textOnBright = detail::current.textOnBright;
+inline const juce::Colour& muteOn = detail::current.muteOn;
+inline const juce::Colour& textOnMute = detail::current.textOnMute;
+inline const juce::Colour& soloOn = detail::current.soloOn;
+inline const juce::Colour& textOnSolo = detail::current.textOnSolo;
+inline const juce::Colour& mixerGreen = detail::current.mixerGreen;
+inline const juce::Colour& mixerPink = detail::current.mixerPink;
+inline const juce::Colour& mixerWhite = detail::current.mixerWhite;
+inline const juce::Colour& mixerWord = detail::current.mixerWord;
+inline const juce::Colour& boxFill = detail::current.boxFill;
+inline const juce::Colour& textOnNote = detail::current.textOnNote;
+inline const juce::Colour& stopFill = detail::current.stopFill;
+inline const juce::Colour& stopBorder = detail::current.stopBorder;
+inline const juce::Colour& playhead = detail::current.playhead;
+inline const juce::Colour& groupLine = detail::current.groupLine;
+inline const juce::Colour& automation = detail::current.automation;
+inline const juce::Colour& automationEdge = detail::current.automationEdge;
+inline const juce::Colour& textOnAutomation = detail::current.textOnAutomation;
+inline const juce::Colour& backBright = detail::current.backBright;
+inline const juce::Colour& backDark = detail::current.backDark;
+inline const juce::Colour& armed = detail::current.armed;
+inline const juce::Colour& pattern = detail::current.pattern;
+inline const juce::Colour& emptyPlace = detail::current.emptyPlace;
+inline const juce::Colour& behindSongPicture = detail::current.behindSongPicture;
+inline const juce::Colour& behindKeys = detail::current.behindKeys;
+inline const juce::Colour& behindSmallKeys = detail::current.behindSmallKeys;
+inline const juce::Colour& whiteKey = detail::current.whiteKey;
+inline const juce::Colour& blackKey = detail::current.blackKey;
+inline const juce::Colour& textOnWhiteKey = detail::current.textOnWhiteKey;
+inline const juce::Colour& textOnBlackKey = detail::current.textOnBlackKey;
+inline const juce::Colour& topKeyLight = detail::current.topKeyLight;
+inline const juce::Colour& bottomKeyLight = detail::current.bottomKeyLight;
+inline const juce::Colour& rowKeyDark = detail::current.rowKeyDark;
+inline const juce::Colour& rowKeyEdge = detail::current.rowKeyEdge;
+inline const juce::Colour& goldOfC = detail::current.goldOfC;
+inline const juce::Colour& goldOfCEdge = detail::current.goldOfCEdge;
+inline const juce::Colour& hotkey = detail::current.hotkey;
+inline const juce::Colour& textOnHotkey = detail::current.textOnHotkey;
+inline const juce::Colour& logoPlate = detail::current.logoPlate;
 } // namespace colour
 
 // Sizes are in page units. The page is always 1280 x 800 units and is scaled
@@ -72,6 +94,19 @@ juce::Font readout();    // Numbers that must be read quickly. Digits do not jum
 juce::Font fixedWidth(); // Licence texts, whose columns only line up when all letters are equally wide.
 } // namespace font
 
+juce::Colour colourOf(ColourName);
+
+// Instead of setColour() of the component, which would keep the colour of the old skin. The id is one of JUCE, such as
+// juce::Label::textColourId.
+void setColour(juce::Component&, int id, ColourName);
+
+// Gives the app another skin, as long as there is nothing to see yet.
+void changeSkin(const Skin&);
+
+// The same with the window on the screen. Everything in it gets the new colours and lookAndFeelChanged(), and is drawn
+// again.
+void changeSkin(const Skin&, juce::Component& window);
+
 // What fills a note. It shows only the pitch, so it is the same with every instrument. Low notes are dark and high ones
 // light, in steps of two octaves, and neighbours have different hues.
 juce::Colour noteFill(Pitch);
@@ -85,7 +120,6 @@ juce::Colour instrumentColour(int instrumentNumber);
 juce::Colour instrumentColour(const Song&, InstrumentNumber);
 
 // The same for every number, from the lowest up.
-using InstrumentColours = std::array<juce::Colour, InstrumentNumber::highest>;
 InstrumentColours instrumentColours(const Song&);
 
 // What the arpeggiator of each instrument runs through, from the lowest number up: its pitches in semitones, in their
@@ -134,6 +168,9 @@ void drawPlaceholder(juce::Graphics&, juce::Rectangle<int> bounds, const juce::S
 class AppLookAndFeel final : public juce::LookAndFeel_V4 {
 public:
     AppLookAndFeel();
+
+    // Again after a change of the skin.
+    void takeColours();
 
     juce::Font getTextButtonFont(juce::TextButton&, int buttonHeight) override;
     juce::Font getComboBoxFont(juce::ComboBox&) override;

@@ -65,7 +65,7 @@ AutomationNote randomAutomation(Dice& dice)
         .glide = pick(dice, 2) == 0};
 }
 
-/// Two columns with notes, glides, stops, a break and automation.
+/// Two columns with notes, glides, stops, a break and automation, and a delay that every track sends to.
 Song randomSong(Dice& dice)
 {
     Song song = makeNewSong();
@@ -85,6 +85,11 @@ Song randomSong(Dice& dice)
     for (Pattern& pattern : song.patterns)
         for (int step = pick(dice, 6); step < stepCount; step += 1 + pick(dice, 8))
             pattern.automation[{pick(dice, tracksInPattern), step}] = randomAutomation(dice);
+    song.effects[0] = Delay{.left = EchoSteps{1 + pick(dice, EchoSteps::highest)},
+        .right = EchoSteps{1 + pick(dice, EchoSteps::highest)},
+        .repeats = Repeats{pick(dice, Repeats::highest + 1)}};
+    for (int track = 0; track < trackCount; ++track)
+        song.tracks[static_cast<std::size_t>(track)].sends[0] = Volume{pick(dice, 101)};
     return song;
 }
 

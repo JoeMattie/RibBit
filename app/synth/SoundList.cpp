@@ -152,7 +152,7 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
 {
     setTitle("Sounds");
     heading.setFont(look::font::label());
-    heading.setColour(juce::Label::textColourId, look::colour::textQuiet);
+    look::setColour(heading, juce::Label::textColourId, &look::Skin::textQuiet);
     heading.setMinimumHorizontalScale(1.0f);
     done.onClick = [this] { onDone(); };
     rename.onClick = [this] { onRename(); };
