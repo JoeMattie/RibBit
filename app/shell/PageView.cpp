@@ -83,6 +83,10 @@ public:
             return false; // So that JUCE goes on from the grid.
         };
         keys.onRelease = [this] { lastInput.keyWentUp(); };
+        files.onSongsShown = [this] {
+            if (keyGuide != nullptr)
+                showHotkeys(true); // The sign of their key has gone to the other letter.
+        };
         context.workspace.addListener(this);
         setSize(layout::pageWidth, layout::pageHeight);
     }
@@ -357,7 +361,7 @@ private:
         if (isPageInReach())
             return inFront.keyPressed(key);
         const auto mayPass =
-            (question == nullptr || questionLetsShortcutsPass) && (FilesArea::isShortcut(key) || closesTheApp(key));
+            (question == nullptr || questionLetsShortcutsPass) && (files.isShortcut(key) || closesTheApp(key));
         return inFront.keyPressed(key) || !mayPass;
     }
 

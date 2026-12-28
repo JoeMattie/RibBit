@@ -189,7 +189,8 @@ TEST_CASE("pictures of the mixer over a song that plays, with every kind of effe
     }
 
     page.setSize(1280, 800);
-    for (const auto& [name, which] : {std::pair{"last", "Show FX 8"}, {"further", "Show FX 6"}}) {
+    for (const auto& [name, which] :
+         {std::pair{"last", "Show FX 8"}, {"further", "Show FX 6"}, {"middle", "Show FX 4"}}) {
         test::find<juce::Button>(page, which).onClick(); // They are out of view until then.
         test::letTimeGoBy(300);
         rig.run(test::Rig::framesPerStep);
