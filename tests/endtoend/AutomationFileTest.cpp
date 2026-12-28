@@ -69,8 +69,10 @@ struct Rig {
     {
         std::vector<float> left(static_cast<std::size_t>(steps * stepFrames));
         std::vector<float> right(left.size());
-        for (std::size_t start = 0; start < left.size(); start += 480)
-            engine.process(left.data() + start, right.data() + start, 480);
+        for (std::size_t start = 0; start < left.size(); start += 480) {
+            const auto frames = static_cast<int>(std::min<std::size_t>(480, left.size() - start));
+            engine.process(left.data() + start, right.data() + start, frames);
+        }
         return left;
     }
 
