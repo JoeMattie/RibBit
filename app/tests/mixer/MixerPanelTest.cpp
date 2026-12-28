@@ -682,6 +682,32 @@ TEST_CASE("the meters move with what is heard, and MUTE empties that of its trac
     CHECK(rig.fader("Master").level() == 0.0f);
 }
 
+TEST_CASE("a Mixer that opens again shows nothing of what was heard while it was closed")
+{
+    MixerRig rig;
+    rig.put(0, 0, test::noteWith(60));
+    const auto letItPlay = [&](int times) {
+        for (int time = 0; time < times; ++time) {
+            rig.run(4800);
+            letTimeGoBy(100);
+        }
+    };
+    rig.app.workspace.togglePlay();
+    letItPlay(2);
+    REQUIRE(rig.fader("Track 1").level() > 0.03f);
+    rig.panel.reset();
+    letItPlay(2);
+    rig.app.workspace.togglePlay();
+    letItPlay(30);
+
+    rig.panel = std::make_unique<MixerPanel>(rig.app);
+    for (int time = 0; time < 5; ++time) {
+        letItPlay(1);
+        CHECK(rig.fader("Track 1").level() == 0.0f);
+        CHECK(rig.fader("Master").level() == 0.0f);
+    }
+}
+
 TEST_CASE("a track's volume is heard at once while the song plays")
 {
     CHECK(loudnessAfter([](MixerRig& rig) { rig.number("Track 1").setText("40", juce::sendNotificationSync); }) ==
