@@ -28,6 +28,9 @@ public:
 
     void show(Volume);
 
+    // How loud it is at the moment, from 0 for silence to 1.
+    void showLevel(float level) { slider->showLevel(level); }
+
     // Forgets a drag and a number that is being typed. For another song, which neither of them was meant for.
     void forgetInput();
 

@@ -3,6 +3,9 @@
 namespace iconsequence {
 
 namespace {
+// Enough for the eye, and it keeps a computer cool: with 16 loud tracks nearly every picture moves all meters.
+constexpr int meterPicturesPerSecond = 20;
+
 ControlName ofTrack(int track, const char* setting)
 {
     return {.owner = ControlName::Owner::track, .number = track + 1, .setting = setting};
@@ -23,6 +26,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse)
 
     context.songChanges.addChangeListener(this);
     showSong();
+    meterPace.startTimerHz(meterPicturesPerSecond);
 }
 
 MixerPanel::~MixerPanel()
@@ -170,6 +174,13 @@ void MixerPanel::showSong()
     for (int place = 0; place < cards.size(); ++place)
         cards[place]->show(song.effects[static_cast<size_t>(place)]);
     showWhatIsInNote();
+}
+
+void MixerPanel::moveMeters()
+{
+    const auto now = mixer::LevelMeters::Clock::now();
+    if (meters.update(context.engine.takeLevels(), now, context.heard.delaySeconds()))
+        board.showMeters(meters.places());
 }
 
 void MixerPanel::showWhatIsInNote()

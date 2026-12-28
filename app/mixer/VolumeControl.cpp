@@ -80,6 +80,7 @@ void VolumeControl::showInNote(bool isNowInNote, const std::optional<AutomationN
         forgetInput();
     if (std::exchange(isInNote, isNowInNote) == isNowInNote)
         return;
+    slider->showInNote(isInNote);
     describe();
     repaint();
 }

@@ -1,6 +1,7 @@
 #include "../Contrast.h"
 #include "../Messages.h"
 #include "../OtherSkin.h"
+#include "../TimeGoesBy.h"
 #include "../controls/Rig.h"
 #include "look/Skins.h"
 #include "mixer/TrackStrip.h"
@@ -176,8 +177,10 @@ TEST_CASE("pictures of the mixer over a song that plays, with every kind of effe
         REQUIRE(rig.app.workspace.change(command));
     buttonWithText(page, "Mixer").onClick();
     rig.app.workspace.togglePlay();
-    rig.run(3 * test::Rig::framesPerStep);
-    test::deliverMessages();
+    for (int part = 0; part < 3; ++part) {
+        rig.run(test::Rig::framesPerStep);
+        test::letTimeGoBy(50); // The meters move.
+    }
     for (const auto& size : windowSizes) {
         page.setSize(size.x, size.y);
         keepToLookAt(page, "mixer-with-song-" + juce::String(size.x) + "x" + juce::String(size.y));
