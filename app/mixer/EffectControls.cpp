@@ -14,7 +14,7 @@ EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String&
       parts(pedal != nullptr && pedal->makeParts != nullptr ? pedal->makeParts() : nullptr)
 {
     setTitle(title);
-    setDescription(kind.note);
+    setNote(kind.note);
     setInterceptsMouseClicks(pedal == nullptr, true); // They cover all of a pedal, and its card has the hint.
     if (parts != nullptr)
         addAndMakeVisible(*parts);
@@ -26,6 +26,13 @@ EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String&
         for (const auto& button : row.buttons)
             add(button);
     }
+}
+
+void EffectControls::setNote(const juce::String& text)
+{
+    note = text;
+    setDescription(note);
+    repaint();
 }
 
 // JUCE gives the keyboard from a control that goes away to the next one, which would tell the parts of a pedal about
@@ -182,7 +189,7 @@ void EffectControls::paint(juce::Graphics& g)
     g.setColour(look::colour::textQuiet);
     g.setFont(look::font::label());
     const auto underRows = getLocalBounds().withTrimmedTop(static_cast<int>(kind.rows.size()) * rowHeight());
-    const auto text = hint.isNotEmpty() ? hint : juce::String{kind.note};
+    const auto& text = hint.isNotEmpty() ? hint : note;
     const int lines = hint.isNotEmpty() ? 5 : 2;
     g.drawFittedText(text, underRows.reduced(2, spaceBetweenRows), juce::Justification::centredLeft, lines, 1.0f);
 }

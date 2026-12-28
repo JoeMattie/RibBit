@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EffectCard.h"
+#include "PlaceOfEffect.h"
 
 #include <map>
 #include <optional>
@@ -15,8 +16,10 @@ PlacesOnShelf placesOnShelf(const std::vector<std::optional<int>>& widths, int r
 // How far the shelf was slid for each song. It outlives the mixer, which is made anew each time that it opens.
 using ShelfPositions = std::map<Identity, int>;
 
-// The places of the rack side by side. When they need more room than there is, they slide sideways: with the bar below
-// them, with a drag beside the controls, and with the wheel. The keyboard takes them along.
+// The places of the rack side by side, and after them the effects of Master, behind a line with its name. The empty
+// places of Master are in its strip, so nothing stands here for them. When all need more room than there is, they slide
+// sideways: with the bar below them, with a drag beside the controls, and with the wheel. The keyboard takes them
+// along.
 //
 // A press on a control is only for that control. Over a slider, the wheel changes its value up and down, and slides the
 // shelf sideways. A flick goes on for a while, until a hand or anything else slides the shelf on purpose. A hand that
@@ -26,14 +29,14 @@ public:
     EffectShelf();
     ~EffectShelf() override;
 
-    void add(EffectCard&); // For the next place. It has to outlive the shelf.
+    void add(EffectCard&); // For the next place of AllEffects. It has to outlive the shelf.
 
     // Gives every effect its width. A place where one has come or gone comes into view as a whole. What is left of it
     // stays, because empty places are as narrow as they get whenever the shelf slides.
     //
     // A setting that changed elsewhere, such as by Undo, comes into view as well. Below a hand, nothing slides away.
     enum class ChangedBy { hand, elsewhere };
-    void show(const EffectPlaces&, ChangedBy);
+    void show(const AllEffects&, ChangedBy);
 
     // For the large view of an effect, which takes the room of the others. The effect stands at the left end, and
     // nothing slides. When all come back, they stand where they were, with this one as a whole in view.
@@ -58,6 +61,19 @@ public:
     bool keyPressed(const juce::KeyPress&) override { return false; }
 
 private:
+    // The line between the rack and Master, with the name beside it, from the bottom up.
+    class MasterSign final : public juce::Component {
+    public:
+        MasterSign();
+        void paint(juce::Graphics&) override;
+        static constexpr int width = 40;
+    };
+
+    bool isOnShelf(size_t place) const
+    {
+        return !isOnMaster(static_cast<int>(place)) || kindOf(shown[place]) != nullptr;
+    }
+    int placeAll();
     void visibleAreaChanged(const juce::Rectangle<int>&) override;
     void globalFocusChanged(juce::Component*) override;
     bool keyPressed(const juce::KeyPress&, juce::Component* control) override;
@@ -82,8 +98,9 @@ private:
 
     juce::Component row;
     std::vector<EffectCard*> cards;
-    EffectPlaces shown{};
-    PlacesOnShelf places;
+    MasterSign masterSign;
+    AllEffects shown{};
+    PlacesOnShelf places; // One of Master without an effect has no width.
     struct Only {
         size_t place;
         int width;

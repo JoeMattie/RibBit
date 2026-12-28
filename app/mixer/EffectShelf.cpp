@@ -51,7 +51,7 @@ juce::MouseEvent eventOn(juce::Component& component)
             &component, &component, now, {}, now, 1, false};
 }
 
-std::optional<size_t> onlyChange(const EffectPlaces& before, const EffectPlaces& now)
+std::optional<size_t> onlyChange(const AllEffects& before, const AllEffects& now)
 {
     const auto change = std::ranges::mismatch(before, now);
     if (change.in1 == before.end() || !std::equal(change.in1 + 1, before.end(), change.in2 + 1))
@@ -80,6 +80,26 @@ PlacesOnShelf placesOnShelf(const std::vector<std::optional<int>>& widths, int r
     return places;
 }
 
+EffectShelf::MasterSign::MasterSign()
+{
+    setInterceptsMouseClicks(false, false); // A drag here slides the shelf.
+    setAccessible(false);                   // Each effect behind it has the word in its name.
+}
+
+void EffectShelf::MasterSign::paint(juce::Graphics& g)
+{
+    constexpr int beforeLine = 8, lineWidth = 2;
+    auto area = getLocalBounds().withTrimmedLeft(beforeLine);
+    g.setColour(look::colour::textQuiet);
+    g.fillRect(area.removeFromLeft(lineWidth));
+    const auto middle = area.toFloat().getCentre();
+    g.addTransform(juce::AffineTransform::rotation(-juce::MathConstants<float>::halfPi, middle.x, middle.y));
+    g.setColour(look::colour::text);
+    g.setFont(look::font::heading());
+    g.drawText("Master", area.withSizeKeepingCentre(area.getHeight(), area.getWidth()), juce::Justification::centred,
+               false);
+}
+
 EffectShelf::EffectShelf()
 {
     constexpr bool vertically = false, horizontally = true;
@@ -87,6 +107,7 @@ EffectShelf::EffectShelf()
     setScrollBarThickness(barHeight);
     setScrollOnDragMode(ScrollOnDragMode::all);
     setWantsKeyboardFocus(false); // The controls have it, and the shelf follows them.
+    row.addChildComponent(masterSign);
     row.addMouseListener(this, true);
     setViewedComponent(&row, false);
     juce::Desktop::getInstance().addFocusChangeListener(this);
@@ -117,7 +138,7 @@ void EffectShelf::add(EffectCard& card)
         };
 }
 
-void EffectShelf::show(const EffectPlaces& effects, ChangedBy by)
+void EffectShelf::show(const AllEffects& effects, ChangedBy by)
 {
     const auto before = std::exchange(shown, effects);
     const auto place = onlyChange(before, shown);
@@ -137,23 +158,48 @@ void EffectShelf::arrange()
     if (getWidth() == 0)
         return;
     for (size_t place = 0; place < cards.size(); ++place)
-        cards[place]->setVisible(!only || place == only->place); // The keyboard cannot reach the others then.
+        cards[place]->setVisible(only ? place == only->place : isOnShelf(place)); // The keyboard reaches no others.
     if (only) {
+        masterSign.setVisible(false);
         row.setSize(getWidth(), getHeight());
         cards[only->place]->setBounds(row.getLocalBounds().withWidth(only->width));
         return;
     }
-    std::vector<std::optional<int>> widths;
-    for (const auto& effect : shown) {
-        const auto* kind = kindOf(effect);
-        widths.push_back(kind != nullptr ? std::optional{kind->width} : std::nullopt);
-    }
-    if (std::exchange(places, placesOnShelf(widths, getWidth())) != places)
-        letGoOfSliders();
     // The room for the bar stays free, so nothing moves up or down when it comes or goes.
-    row.setSize(places.back().getEnd(), getHeight() - barHeight - spaceAboveBar);
+    row.setSize(placeAll(), getHeight() - barHeight - spaceAboveBar);
+    masterSign.setBounds(places[effectPlaceCount - 1].getEnd() + spaceBetweenPlaces, 0, MasterSign::width,
+                         row.getHeight());
     for (size_t place = 0; place < cards.size(); ++place)
         cards[place]->setBounds(places[place].getStart(), 0, places[place].getLength(), row.getHeight());
+}
+
+/// Returns how long the row is. What Master needs is taken from the empty places of the rack first.
+int EffectShelf::placeAll()
+{
+    std::vector<std::optional<int>> ofRack;
+    int ofMaster = 0;
+    for (size_t place = 0; place < shown.size(); ++place) {
+        const auto* kind = kindOf(shown[place]);
+        if (!isOnMaster(static_cast<int>(place)))
+            ofRack.push_back(kind != nullptr ? std::optional{kind->width} : std::nullopt);
+        else if (kind != nullptr)
+            ofMaster += spaceBetweenPlaces + kind->width;
+    }
+    masterSign.setVisible(ofMaster > 0);
+    if (ofMaster > 0)
+        ofMaster += spaceBetweenPlaces + MasterSign::width;
+    auto now = placesOnShelf(ofRack, getWidth() - ofMaster);
+    const int end = now.back().getEnd() + ofMaster;
+    int x = now.back().getEnd() + (ofMaster > 0 ? spaceBetweenPlaces + MasterSign::width : 0);
+    for (size_t place = effectPlaceCount; place < shown.size(); ++place) {
+        const auto* kind = kindOf(shown[place]);
+        now.push_back(kind != nullptr ? juce::Range<int>::withStartAndLength(x + spaceBetweenPlaces, kind->width)
+                                      : juce::Range<int>::emptyRange(x));
+        x = now.back().getEnd();
+    }
+    if (std::exchange(places, std::move(now)) != places)
+        letGoOfSliders();
+    return end;
 }
 
 void EffectShelf::showOnly(size_t place)
@@ -192,7 +238,7 @@ void EffectShelf::slideTo(int newPosition)
 
 int EffectShelf::positionToShow(size_t place) const
 {
-    if (only)
+    if (only || !isOnShelf(place))
         return position();
     const auto wanted = places[place];
     const auto inView = juce::Range<int>::withStartAndLength(position(), getWidth());

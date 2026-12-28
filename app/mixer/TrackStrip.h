@@ -26,7 +26,7 @@ public:
     // Nothing can be sent to an empty place.
     void showEffects(const EffectPlaces&);
     // Without a place, the sends to all of them. The only one stands right above the fader, with the name of the track
-    // over it, and the space above that stays free.
+    // over it, and the space above that stays free. Nobody sends anything to a place of Master.
     void showOnlySendTo(std::optional<int> place);
     // The same as showInNote() for the two buttons.
     void showSwitchesInNote(bool isMuteInNote, bool isSoloInNote);

@@ -118,6 +118,12 @@ inline bool isSwitchedOn(const HeardEffect& effect)
     return std::visit([]([[maybe_unused]] const auto& kind) { return kind.isOn; }, effect); // NoEffect needs no object.
 }
 
+/// Whether it turns down what goes through it, and has a picture of that.
+inline bool squashes(const HeardEffect& effect)
+{
+    return std::holds_alternative<HeardCompressor>(effect) || std::holds_alternative<HeardPumper>(effect);
+}
+
 /// Everything that the rack goes by.
 struct HeardRack {
     std::array<HeardEffect, effectPlaceCount> effects;

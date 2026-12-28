@@ -18,6 +18,14 @@
 
 namespace iconsequence {
 
+/// What the pictures of effects want to know. Null for each that nobody looks at.
+struct EffectsOnScreen {
+    WatchedEq* eq = nullptr;
+    WatchedPlaces* compressors = nullptr;
+    WatchedCompressor* compressor = nullptr;
+    WatchedPlaces* reverbs = nullptr;
+};
+
 /// The sound of a ChainPlaces. One whole sound goes through all of its effects, from the first to the last. A delay and
 /// a reverb add to it, and leave it as it is otherwise. Safe on the sound thread, apart from the constructor and
 /// makeRoomFor().
@@ -32,11 +40,12 @@ public:
     void makeRoomFor(const ChainPlaces& effects);
 
     /// Changes `sound` where it is. `stepFrames` is the length of a step now, also while the song is stopped. `place`
-    /// is for the pumpers, as in EffectRack::filter().
+    /// is for the pumpers, as in EffectRack::filter(). On the screen, the places of a chain count on after the rack.
     void letThrough(StereoBlock sound,
         const HeardChain& wanted,
         double stepFrames,
-        const std::optional<PlaceInPattern>& place = std::nullopt);
+        const std::optional<PlaceInPattern>& place = std::nullopt,
+        const EffectsOnScreen& onScreen = {});
 
     /// The same for what still sounds of the song before, with the effects of that song. It makes no new echoes.
     void letThroughOfSongBefore(StereoBlock sound);
@@ -107,8 +116,16 @@ private:
     };
 
     void follow(Place& place, const HeardEffect& wanted);
-    template <typename Sound, typename Settings>
-    void addEchoes(Place& place, Sound& echoes, const Settings& settings, StereoBlock sound, double stepFrames);
+    void letThroughPassage(Place& place,
+        std::size_t onScreenNumber,
+        const HeardEffect& wanted,
+        StereoBlock sound,
+        const std::optional<PlaceInPattern>& songPlace,
+        const EffectsOnScreen& onScreen);
+    /// `loudestOfReverb` rises to its loudest sample, if there is one.
+    void addEchoes(
+        Place& place, const HeardEffect& wanted, StereoBlock sound, double stepFrames, float* loudestOfReverb);
+    StereoBlock goingInto(Place& place, StereoBlock sound);
     void endEchoes(Place& place);
 
     double sampleRate;
