@@ -1,4 +1,5 @@
 #include "DeskRig.h"
+#include "core/edit/AutomationCommands.h"
 #include "files/Paths.h"
 
 #include <filesystem>
@@ -140,6 +141,30 @@ TEST_CASE("after that, Save writes over the same file without asking")
     REQUIRE(rig.keeper->allSaves.size() == 1);
     CHECK_FALSE(rig.keeper->allSaves[0].agreed);
     CHECK(savedSong(rig, rig.song("Bus")).tempo == Tempo{133});
+}
+
+TEST_CASE("Save, Save as and the recovery copy get the song, and nothing that a selected automation note only shows")
+{
+    DeskRig rig;
+    rig.saveOpenSongAs("Bus");
+    auto& workspace = rig.app.workspace;
+    workspace.showSide(PatternSide::automation);
+    REQUIRE(workspace.change(setAutomationNote(0, {0, 4}, {.changes = {{"track.1.volume", 5.0}}})));
+    workspace.tapSlot({0, 4});
+    REQUIRE(workspace.songOnControls().tracks[0].volume == Volume{5});
+    const Song song = rig.app.editor.song();
+    REQUIRE(song.tracks[0].volume != Volume{5});
+    rig.settle();
+    REQUIRE(rig.keeper->current != nullptr);
+    CHECK(rig.keeper->current->tracks == song.tracks); // The recovery copy is made of this one.
+    rig.desk.save();
+    rig.settle();
+    CHECK(savedSong(rig, rig.song("Bus")).tracks == song.tracks);
+    rig.desk.saveAs();
+    rig.settle();
+    rig.windows->choose(rig.song("Tram"));
+    rig.settle();
+    CHECK(savedSong(rig, rig.song("Tram")).tracks == song.tracks);
 }
 
 TEST_CASE("Save as asks for a new name, and work goes on in the new file")

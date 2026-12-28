@@ -291,6 +291,15 @@ void ControlsArea::refresh()
         placeMessage(); // The side can be another one now.
 }
 
+/// What a hand has begun here was meant for the song that was in view before.
+void ControlsArea::otherSongInView()
+{
+    for (auto* number : {&tempo, &shuffle, &velocity})
+        number->forgetInput();
+    for (auto* button : {&slower, &faster})
+        button->endPress();
+}
+
 /// Velocity is the one of another note now, so what the wheel does there is a step of its own.
 void ControlsArea::showOtherNote()
 {

@@ -116,6 +116,11 @@ public:
     bool takeRefusedJump();
 
     bool stop();
+    /// The same for the song that is not in view. Does nothing while there is only one.
+    bool stopInBackground();
+    /// Ends whichever song plays or waits to take over. For a Stop in the song that is still heard while the other one
+    /// may have taken over already.
+    bool stopBoth();
 
     /// The group shrinks when some of its places are deleted. When all are, or while there is none, the
     /// place that plays repeats. After an edit, send the song first and then the group again.
@@ -169,6 +174,10 @@ public:
     /// changes nothing there. It goes through the track's channel of the mixer. play() and stop() end it.
     bool previewDown(int track, const Note& note);
     bool previewUp(int track);
+
+    /// The same as keyUp() and previewUp() for the song in the background. For a key that went up before changeSongs(),
+    /// when there was no room for it.
+    bool letGoInBackground(int track, Layer layer);
 
     /// The state, column and step always belong together. See settled().
     Playhead playhead() const { return inView->playhead(); }

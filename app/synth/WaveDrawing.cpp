@@ -19,9 +19,9 @@ bool WaveDrawing::canBegin() const
 
 void WaveDrawing::begin()
 {
-    cancel();
-    if (!canBegin() || workspace.refusesWhileArmed()) // An automation note has no room for a drawing.
+    if (!canBegin() || instrument.refusesDrawing())
         return;
+    cancel();
     const auto place = *instrument.oscillatorHere();
     begun = Begun{place, *instrument.waveOf(place)};
     onBeginOrEnd();
@@ -73,12 +73,15 @@ void WaveDrawing::cancel()
 {
     if (!begun)
         return;
+    const bool isOutOfView = isWaiting() && hasWave();
     const auto drawing = *std::exchange(begun, std::nullopt);
     takeBackStrokes(drawing);
     // Something else was changed between two strokes, and that stays.
     if (const auto wave = instrument.waveOf(drawing.place); wave && isDrawing(*wave, drawing))
         instrument.putWave(drawing.place, drawing.before);
     onBeginOrEnd();
+    if (isOutOfView)
+        workspace.say("The wave that you were drawing is gone, because it had no name yet.");
 }
 
 void WaveDrawing::takeBackStrokes(const Begun& drawing)
@@ -99,6 +102,9 @@ void WaveDrawing::followSong()
 {
     if (begun && (!instrument.isStillOn(std::optional{begun->place}) || !canBegin()))
         cancel();
+    const auto isCoveredNow = begun && instrument.isInNote(controlInfo(Control::waveform));
+    if (std::exchange(isCovered, isCoveredNow) != isCoveredNow && begun)
+        onBeginOrEnd();
 }
 
 juce::String WaveDrawing::suggestName() const

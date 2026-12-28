@@ -240,9 +240,11 @@ void LiveEngine::process(float* left, float* right, int frameCount, Clock::time_
     keepLoudest(leftLevel, loudestSample(out.left));
     keepLoudest(rightLevel, loudestSample(out.right));
     publishSoundClock(now, secondsBefore, clock->stepTimes.secondsMade());
-    for (OpenSong* song : songs)
-        if (song)
-            song->publish();
+    // The one that plays comes first, so that nobody sees a takeover in which one has ended and none has begun.
+    for (const bool plays : {true, false})
+        for (OpenSong* song : songs)
+            if (song && (song->player->state() == PlayState::playing) == plays)
+                song->publish();
 }
 
 /// A song that comes later goes on from the time that the other one has counted, so that both mean the same moments.
@@ -372,6 +374,17 @@ bool LiveEngine::stop()
     return inView->inbox.send(StopPlaying{++presses});
 }
 
+bool LiveEngine::stopInBackground()
+{
+    OpenSong* other = inBackground();
+    return !other || other->inbox.send(StopPlaying{++presses});
+}
+
+bool LiveEngine::stopBoth()
+{
+    return sendToAll(StopPlaying{++presses});
+}
+
 bool LiveEngine::setOptions(const PlayOptions& options)
 {
     SetPlayOptions command{options};
@@ -490,6 +503,13 @@ bool LiveEngine::previewDown(int track, const Note& note)
 bool LiveEngine::previewUp(int track)
 {
     return inView->inbox.send(LetGoOfNote{std::clamp(track, 0, trackCount - 1), {.kind = Touch::Kind::preview}});
+}
+
+bool LiveEngine::letGoInBackground(int track, Layer layer)
+{
+    const auto kind = layer == Layer::preview ? Touch::Kind::preview : Touch::Kind::key;
+    OpenSong* other = inBackground();
+    return !other || other->inbox.send(LetGoOfNote{std::clamp(track, 0, trackCount - 1), {.kind = kind}});
 }
 
 std::optional<StepCrossing> LiveEngine::nextStepCrossing(StepReader reader)

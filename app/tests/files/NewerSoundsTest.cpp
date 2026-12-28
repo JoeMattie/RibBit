@@ -274,6 +274,38 @@ TEST_CASE("a song says once that a sound in it is newer: when it opens")
     CHECK(rig.message().isEmpty());
 }
 
+TEST_CASE("an own sound whose arpeggiator began with another pitch says so when it is loaded, until it is saved")
+{
+    const juce::String differentWords = 
+        "Roll and the arpeggiator have changed. So this sound may be a little different.";
+    const juce::String old = "Octave first"; // As test 54 saved it.
+    auto rules = soundRulesOf(controlTable());
+    rules.bringSoundUpToDate = {};
+    const auto text = soundToText(
+        {.name = old.toStdString(), .isDrum = false, .controls = {{"arpeggio", "on"}, {"arpeggio_1", 12.0}}}, rules);
+    REQUIRE(text.ok());
+    NewerSoundsRig rig;
+    rig.put(old, juce::String{text.value()});
+    for (int start = 0; start < 2; ++start) {
+        rig.start();
+        rig.choose(ours);
+        CHECK(rig.message().isEmpty());
+        rig.choose(old);
+        CHECK(rig.message() == differentWords);
+        CHECK(rig.song().instruments.front().controls.at("arpeggio_1") == ControlValue{0.0});
+        rig.choose(fourWaves);
+        CHECK(rig.message() == newerWords);
+    }
+    rig.choose(old);
+    rig.saveAs("Mine");
+    for (int start = 0; start < 2; ++start) {
+        rig.choose(ours);
+        rig.choose("Mine");
+        CHECK(rig.message().isEmpty());
+        rig.start();
+    }
+}
+
 // Draws the page after such a sound was loaded, when this names a folder:
 //   ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures*"
 TEST_CASE("pictures of a newer sound")

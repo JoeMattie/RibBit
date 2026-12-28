@@ -59,6 +59,7 @@ struct PlaybackOfSong {
     /// From the moment the engine accepts Play until it accepts Stop, or runs out of steps to play. It stays on in the
     /// background, so ask goesOnInBackground().
     bool playing = false;
+    bool wasPlayedLast = false;    // Of the two songs, this one got the latest Play.
     std::uint64_t playCommand = 0; // The last Play. What is heard from before it is out of date.
     std::uint64_t jumpCommand = 0; // The last jump. What is heard from before it does not change the screen.
     std::optional<Identity> goal;  // The place in the order that the last Play or jump went for.
@@ -165,6 +166,8 @@ public:
     /// The same, once the ears have got to its last Play. Then heardInBackground() of HeardPlayhead moves the playhead
     /// in this song too.
     bool isHeardInBackground() const;
+    /// Stops the song that is not in view, or takes back the Play that waits there.
+    void stopInBackground();
 
     // The two sides of the patterns. The cursor and the selection are the same on both. Copying, moving and erasing work
     // on the side in view, and so does Glide. On the back, slots and steps are silent, keys sound but write nothing, and
@@ -180,9 +183,10 @@ public:
     /// Puts an automation note there that changes nothing yet, unless there is one, and selects it. Only on the back.
     void putAutomationNote(SlotPosition);
 
-    // Arming. What a person moves while an automation note is armed goes into the note, and the settings of the song stay
-    // as they are. Each control asks here what it shows and tells here where it goes, so that it need not know which of
-    // the two it is.
+    // Automation notes and the controls. While one automation note is selected and the song is stopped, the controls show
+    // what it changes. Those belong to the note, so moving one of them changes the note. All others belong to the song.
+    // Arming is for more of them: what a person moves then goes into the note, and the settings of the song stay as they
+    // are. Each control asks here what it shows and tells here where it goes, so that it need not know which it is.
     /// Whether an automation note is selected, and nothing beside it.
     bool canArm() const;
     /// It also ends when anything else is selected or shown, and when the note is gone. The column stays on screen
@@ -193,23 +197,32 @@ public:
     /// something else, so the rest of it must go nowhere.
     int armings() const { return timesArmed; }
     std::optional<SlotPosition> armedSlot() const { return armed ? std::optional(armed->slot) : std::nullopt; }
-    /// The settings that the controls show: those of the song, and over them what the armed note changes. The keys sound
-    /// with them too, but only while the song is stopped. Good until the next edit.
+    /// The note whose changes the controls show: the armed one, or the selected one while the song is stopped.
+    std::optional<AutomationNoteAt> noteOnControls() const;
+    /// The settings that the controls show: those of the song, and over them what that note changes. This is for the
+    /// screen. Whatever saves or copies something takes it from the song. The keys sound as an armed note has it while the
+    /// song is stopped, and never as a selected one has it. Good until the song or the note is another one.
     const Song& songOnControls() const;
-    /// Moves a control by hand, in the song or in the armed note. See change() about the slider.
+    /// Moves a control by hand, in the song or in the note that noteFor() gives. See change() about the slider.
     bool moveControl(const ControlName&, const ControlValue&, HeldSlider = nullptr);
     /// The same with the value that the song has already. The song stays as it is, but while an automation note lets
     /// another one be heard, this brings back the one of the song.
     void keepByHand(const ControlName&);
-    /// What the armed note gives to this control. None also when nothing is armed.
+    /// What the note on the controls gives to this one. None also when there is no such note.
     std::optional<ControlValue> valueInNote(const ControlName&) const;
-    /// The armed note does not change this control any more, so it shows what the song has.
-    void takeOutOfNote(const ControlName&, HeldSlider = nullptr);
+    /// The note that a hand on this control changes. None when that changes the song. When this has become another one
+    /// since the hand began, the rest of its movement was meant for something else and must go nowhere.
+    std::optional<AutomationNoteAt> noteFor(const ControlName&) const;
+    /// The note on the controls does not change this one any more, so it shows what the song has. Returns whether the
+    /// note did change it.
+    bool takeOutOfNote(const ControlName&, HeldSlider = nullptr);
     /// The same for the note at the cursor, armed or not.
     void takeOutOfNoteAtCursor(const ControlName&);
     /// For something that a person changes and that an automation note cannot hold. While one is armed, says so and
     /// returns true. Then the song must stay as it is, because nobody meant that.
     bool refusesWhileArmed();
+    /// The same for a value of this control that no note can hold. Also when the note is only selected.
+    bool refusesInNote(const ControlName&);
 
     // Cursor and selection. The cursor always lies inside the selection.
     SlotPosition cursor() const { return cursorPosition; }
@@ -392,13 +405,16 @@ public:
     /// Whether the note at the cursor glides, or the automation note on the back. Empty when there is none.
     std::optional<bool> glideAtCursor() const;
     void setGlideAtCursor(bool);
-    /// The current instrument, which new notes get. In Instrument Track Lock Mode, it is that of the cursor's track.
+    /// The current instrument, which new notes get. In Instrument Track Lock Mode, it is that of the cursor's track. A
+    /// selected automation note can open another one, which stays open for as long as the back is in view, unless a
+    /// person chooses one.
     InstrumentNumber instrument() const { return currentInstrument; }
-    /// Silent. In that mode, it moves the cursor to the track of this instrument, unless isDragging(). While isArmed(),
-    /// the cursor stays with the note.
+    /// Silent. In that mode, it moves the cursor to the track of this instrument, unless isDragging(). The cursor stays
+    /// with an automation note that is armed or on the controls, because that can change any instrument.
     void setInstrument(InstrumentNumber);
     /// Lets a waveform be heard that was just chosen: this note, on the cursor's track, for half a second. Silent
-    /// while the song plays, and while something is held on that track, so that a choice never disturbs either.
+    /// while the song plays, and while something is held on that track, so that a choice never disturbs either. When a
+    /// selected automation note is on the controls, the sound is as they show it.
     void hearChosenWaveform(const Note&);
     /// The same for a preset, but this one may sound beside the song while that plays. It is silent then when the
     /// column that is heard plays notes of its instrument, because those let it be heard. Not when it is chosen again.
@@ -569,6 +585,7 @@ private:
     std::optional<PlaceRange> groupInHistory() const;
     void replaceGroup(std::optional<PlaceRange>);
     void followPlayback();
+    void followSongInBackground();
     void followTo(const Playhead&);
     void goTo(int place, std::optional<int> row);
     void select(int place, std::optional<int> row, bool isGroupChosen, std::optional<Identity> heldLoop = std::nullopt);
@@ -645,6 +662,7 @@ private:
     void step(int steps);
     SlotPosition moveBySteps(int steps);
     void placeCursor(SlotPosition, const SlotRect& newSelection);
+    void forgetPlaceOfCopy();
     /// The same when it was not the person who moved it. See paste().
     void carryCursorTo(SlotPosition, const SlotRect& newSelection);
     void selectWritten(const SlotRect&);
@@ -667,20 +685,22 @@ private:
         std::shared_ptr<const Song> now; // As the last arrow left it, so that any other change shows.
     };
 
-    /// The note that takes what a person moves, and the pattern that has it on its back.
-    struct ArmedNote {
-        SlotPosition slot;
-        Identity pattern;
-    };
-    /// The song on the controls and what the armed note changes in it. They are made anew after each edit.
-    struct ArmedSettings {
+    /// The song on the controls and what their note changes in it. They are made anew after each edit.
+    struct SettingsWithNote {
         std::shared_ptr<const Song> from, shown;
+        std::optional<AutomationNoteAt> note;
         ControlChanges changes;
     };
-    const AutomationNote* armedNote() const;
-    const ArmedSettings& settingsWhileArmed() const;
+    const AutomationNote* find(const AutomationNoteAt&) const;
+    std::optional<AutomationNoteAt> selectedAutomationNote() const;
+    const SettingsWithNote& settingsWithNote() const;
+    void controlsChanged();
+    void armingChanged();
     bool forgetArmed();
-    void tellControlsChanged();
+    bool followNote();
+    bool openInstrumentInNote();
+    void takeInstrumentOfFront();
+    void goToInstrumentOfNote();
     void sendSong();
     bool hearsArmedNote() const { return armed && !playing; }
 
@@ -751,9 +771,10 @@ private:
     std::optional<Identity> turnedTo; // By the wheel, while playback has not followed there. See turnTo().
     juce::uint32 lastTurn = 0;
     juce::TimedCallback wheelRests{[this] { goWhereWheelRests(); }};
-    std::optional<ArmedNote> armed;
+    std::optional<AutomationNoteAt> armed;
     int timesArmed = 0; // Counts the ends, too.
-    mutable ArmedSettings armedSettings;
+    std::optional<AutomationNoteAt> toldNote; // Was on the controls when their listeners last heard of it.
+    mutable SettingsWithNote shownSettings;
     SlotPosition cursorPosition;
     SlotRect selectedSlots;
     std::optional<Erasure> lastErasure;
@@ -788,6 +809,9 @@ private:
     // What the drag on the grid will do to the song, or nothing without one. The engine then has a song of its own. It
     // returns false once the drag changes nothing any more.
     std::function<bool(Song&)> triedChange;
+    // The open sound as a selected automation note has it, for the preview of a wave. Only the engine gets it, as one
+    // more instrument, so all else sounds as the song has it.
+    std::optional<Instrument> soundInNote;
     Press stepPress = Press::none;
     const Press beatPreviews = held.newPress(); // Shared by all notes that end by themselves.
     HeldSlider heldSlider = nullptr;

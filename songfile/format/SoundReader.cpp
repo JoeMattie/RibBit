@@ -300,6 +300,8 @@ Result<OpenedSound> soundFromText(std::string_view text, const SoundRules& rules
         return tooBigToOpen(soundFile);
     fillArpeggiator(read->controls, rules, false);
     Instrument sound = finishedSound(std::move(*read), rules);
+    if (rules.soundsDifferentNow && rules.soundsDifferentNow(sound, Song{}, 0))
+        notes.report.differentSounds.add(sound.name);
     if (rules.bringSoundUpToDate)
         sound = finishedSound(rules.bringSoundUpToDate(std::move(sound)), rules);
     notes.add("The file", file);
