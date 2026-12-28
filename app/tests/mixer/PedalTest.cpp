@@ -44,25 +44,44 @@ std::shared_ptr<const mixer::PedalDesign> changedFilter(void (*change)(mixer::Pe
 // Everything that looks like a pedal. With Sync, another Gap stands in the same place.
 const std::vector<Effect> onPedals{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{}, Compressor{}};
 
-// Of the two pixels that differ most, of 255.
-int greatestDifference(const juce::Image& one, const juce::Image& other)
+constexpr int unseen = 24; // Nobody sees less of a difference, of 255.
+struct Difference {
+    int greatest = 0;           // Between two pixels at the same place.
+    int pixels = 0;             // How many differ by more than `unseen`.
+    juce::Rectangle<int> where; // Around all of those.
+};
+
+Difference between(const juce::Image& one, const juce::Image& other)
 {
     REQUIRE(one.getBounds() == other.getBounds());
-    int greatest = 0;
+    Difference found;
     for (int y = 0; y < one.getHeight(); ++y)
         for (int x = 0; x < one.getWidth(); ++x) {
             const auto first = one.getPixelAt(x, y), second = other.getPixelAt(x, y);
-            greatest = std::max({greatest, std::abs(first.getAlpha() - second.getAlpha()),
-                                 std::abs(first.getRed() - second.getRed()),
-                                 std::abs(first.getGreen() - second.getGreen()),
-                                 std::abs(first.getBlue() - second.getBlue())});
+            const int difference = std::max({std::abs(first.getAlpha() - second.getAlpha()),
+                                             std::abs(first.getRed() - second.getRed()),
+                                             std::abs(first.getGreen() - second.getGreen()),
+                                             std::abs(first.getBlue() - second.getBlue())});
+            found.greatest = std::max(found.greatest, difference);
+            if (difference <= unseen)
+                continue;
+            ++found.pixels;
+            found.where = found.where.getUnion({x, y, 1, 1});
         }
-    return greatest;
+    return found;
 }
 
 bool areAlike(const juce::Image& one, const juce::Image& other)
 {
-    return greatestDifference(one, other) == 0;
+    return between(one, other).greatest == 0;
+}
+
+// Where a drawing begins changes its edges a little, and how much is up to the system: a Mac shows 12 at most, and
+// Windows has shown 32. In the wrong place, by one pixel only, each part of a pedal differs by 155 or more.
+bool areAlikeButForEdges(const Difference& found, juce::Rectangle<int> picture)
+{
+    constexpr int halfOfAll = 128, onePixelOf = 30;
+    return found.greatest < halfOfAll && found.pixels * onePixelOf <= picture.getWidth() * picture.getHeight();
 }
 
 bool fits(const juce::Font& font, const juce::String& text, juce::Rectangle<int> place)
@@ -266,9 +285,13 @@ TEST_CASE("a part of a pedal that is drawn alone looks as it does in the whole")
             parts.push_back(all.withX(x).withWidth(32).getIntersection(all));
         for (const auto& part : parts) {
             CAPTURE(part.toString());
-            // The edges of the letters depend a little on where the drawing begins. The most that was seen is 12.
-            constexpr int unseen = 24;
-            CHECK(greatestDifference(rig.picture(part), whole.getClippedImage(part * 2)) <= unseen);
+            const auto alone = rig.picture(part);
+            const auto found = between(alone, whole.getClippedImage(part * 2));
+            CAPTURE(found.greatest);
+            CAPTURE(found.pixels);
+            CAPTURE(found.where.toString());
+            CHECK(areAlikeButForEdges(found, alone.getBounds()));
+            WARN(found.greatest <= unseen); // Fails nothing, but says where, because no run on Windows keeps pictures.
         }
     }
 }
@@ -409,9 +432,10 @@ TEST_CASE("the word on Sync is dark while the button is lit, and light while it 
 {
     PedalRig rig;
     const auto insideFace = mixer::oceanReverb()->buttons.front().face.toNearestInt().reduced(3);
+    constexpr float untilStrokesFillPixels = 8; // In their own size, how pale thin ones are is up to the system.
     const auto lightestWith = [&](bool isOn) {
         rig.set(Reverb{.gapSync = isOn});
-        const auto picture = rig.picture(insideFace);
+        const auto picture = rig.card().createComponentSnapshot(insideFace, true, untilStrokesFillPixels);
         float lightest = 0;
         for (int y = 0; y < picture.getHeight(); ++y)
             for (int x = 0; x < picture.getWidth(); ++x)
