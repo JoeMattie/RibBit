@@ -11,6 +11,7 @@
 #include "KeyTouch.h"
 #include "MousePress.h"
 #include "PlaceGroup.h"
+#include "RecordedKeys.h"
 #include "SideCommands.h"
 #include "WaitingKeys.h"
 #include "WrittenChord.h"
@@ -216,7 +217,9 @@ public:
     /// `slidFrom` is what the same finger lets go of next, so that it stays on its track. When the current number has no
     /// instrument, nothing changes, a message says why, and this returns `slidFrom`, which the finger still holds.
     /// A velocity of its own leaves velocity() as it is, unless the cursor stays on the new note.
-    /// While isRecording(), all this is different: see Take. The key sounds on the cursor's track then.
+    /// While isRecording(), each key writes on the step where it is heard: see Take. Only those that come together
+    /// share a step. RecordedKeys gives each held key a track, and when the cursor has gone to another track, the next
+    /// key lets go of those before it.
     Press pressKey(Pitch, Press slidFrom = Press::none, const KeyTouch& = {});
     /// Sounds a note on the cursor's track until letGo(), and writes nothing. For trying out a sound.
     Press pressNote(const Note&);
@@ -557,7 +560,11 @@ private:
     void sound(const WaitingKeys::Key&, int track);
     bool needsMoreFingersThanAreDown(Pitch) const;
     void settle(const WaitingKeys::Answer&);
+    void settleUntil(WaitingKeys::Time);
+    void giveFreeTracks();
+    void refuseSilent(WaitingKeys::Keys&);
     void join(const WaitingKeys::Key&);
+    void joinAll(const WaitingKeys::Keys&);
     void refuse(const WaitingKeys::Key&);
     void endChord();
     void settleWaitingKeys();
@@ -568,9 +575,14 @@ private:
     void beginTake();
     void endTake();
     void tellTakeOfSteps();
-    Press pressToRecord(const Note&, LiveEngine::Clock::time_point when);
+    Press pressToRecord(const Note&, Press slidFrom, LiveEngine::Clock::time_point when);
+    void writeRecorded(const WaitingKeys::Keys&);
+    void writeRecorded(const WaitingKeys::Key&, int track);
     std::uint32_t visitAt(LiveEngine::Clock::time_point when) const;
-    void letGoOfRecordedKey(LiveEngine::Clock::time_point when);
+    void letGoInRecording(Press, LiveEngine::Clock::time_point when);
+    void placeRecorded(WaitingKeys::Time);
+    void writeStops();
+    void letGoOfAllRecorded(LiveEngine::Clock::time_point when);
     void step(int steps);
     SlotPosition moveBySteps(int steps);
     void placeCursor(SlotPosition, const SlotRect& newSelection);
@@ -618,12 +630,6 @@ private:
         return copyOf(sideInView, editor.song(), shownColumn(), slots);
     }
     const std::optional<SideBlock>& clipboard() const { return clipboards.at(static_cast<std::size_t>(sideInView)); }
-    /// A key whose note the take has.
-    struct RecordedKey {
-        Press press;
-        int track;
-    };
-
     Selected selectedNow() const { return {cursorPosition, selectedSlots}; }
     bool pickUpSelection();
     bool isCarriedHere() const;
@@ -747,7 +753,7 @@ private:
     std::optional<Take> take; // While there is one, all edits belong to its step.
     HeardSteps heardSteps;
     juce::TimedCallback hearStepsSoon{[this] { hearSteps(); }};
-    std::optional<RecordedKey> recorded; // The one that is down.
+    RecordedKeys recorded;
 
     // What the listeners were told last.
     bool toldPlaying = false;
