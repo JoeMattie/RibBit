@@ -21,7 +21,7 @@ iconsequence_app_test(files SOURCES
     RenamedAgainTest.cpp RenameSongTest.cpp SaveNewTest.cpp RecoveryTest.cpp SongPreviewTest.cpp
     SelectedPictureTest.cpp SavePictureTest.cpp SettingsPageTest.cpp SongCoverTest.cpp
     TrackLockTest.cpp DragSongTest.cpp ChosenFolderTest.cpp ChosenSongFolderTest.cpp
-    ChangedSkinTest.cpp SkinSettingsTest.cpp
+    ChangedSkinTest.cpp SkinSettingsTest.cpp UnsafeDriveTest.cpp
     ${windows_only})
 # Where the example files are, only for those who read them. A full path is different in each folder of the project, so
 # a compiler cache could not share what it compiles for the others.

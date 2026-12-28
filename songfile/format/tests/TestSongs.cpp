@@ -179,6 +179,22 @@ Column randomColumn(Dice& dice, const std::vector<Pattern>& patterns)
     return column;
 }
 
+void addRandomEffects(Dice& dice, Song& song)
+{
+    for (Effect& effect : song.effects)
+        effect = dice.oneIn(2) ? Effect{NoEffect{}}
+                               : Effect{Delay{.left = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
+                                     .right = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
+                                     .repeats = Repeats(dice.from(Repeats::lowest, Repeats::highest)),
+                                     .highCut = HighCut(dice.from(HighCut::lowest, HighCut::highest)),
+                                     .volume = Volume(dice.from(0, 100)),
+                                     .isOn = dice.oneIn(2)}};
+    for (TrackSettings& track : song.tracks)
+        if (dice.oneIn(3))
+            for (Volume& amount : track.sends)
+                amount = Volume(dice.from(0, 100));
+}
+
 std::string testFile(const std::string& name)
 {
     std::ifstream file(SONGFILE_FORMAT_TESTS "/" + name, std::ios::binary);
@@ -305,6 +321,11 @@ std::string songWithAutomation()
     return testFile("version6/Sample.rib");
 }
 
+std::string songWithEffects()
+{
+    return testFile("version9/Sample.rib");
+}
+
 std::string fileWithOscillators(std::string_view name)
 {
     return testFile("version7/" + std::string(name));
@@ -379,6 +400,8 @@ Song randomSong(std::mt19937& random)
         song.savedSounds.push_back(randomInstrument(dice));
         song.savedSounds.back().name = std::to_string(count) + randomText(dice, longestInstrumentName - 1);
     }
+    if (dice.oneIn(2))
+        addRandomEffects(dice, song);
     return song;
 }
 

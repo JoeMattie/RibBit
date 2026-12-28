@@ -529,6 +529,13 @@ Question openedWithReport(const juce::String& fileName, const ReadReport& report
         toText(openingMessage(report, songFile)) + "\nThe file stays as it is. Save will ask for a new name.", lines);
 }
 
+Question openedFromUnsafeDrive(const juce::String& fileName)
+{
+    return message(quotedOrTheSong(fileName) + " is open, but it cannot be saved on this drive.",
+                   "Files cannot be saved safely here. When you save, choose a folder on another drive. Then copy the "
+                   "finished file back in Finder.");
+}
+
 Question deleteSong(const juce::String& fileName, bool hasSpareCopy)
 {
     juce::String text = "You can get it back from there.";

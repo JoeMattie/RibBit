@@ -34,21 +34,27 @@ struct SongRig : SynthRig {
     SongSounds songSounds{app};
 };
 
+// The name for one more sound in a song with these saved sounds. Each song is large, and here it is gone before the next.
+juce::String suggested(const std::vector<const char*>& saved, const std::string& sound, bool fromDefaults)
+{
+    return SongRig{saved}.songSounds.suggestName(sound, fromDefaults);
+}
+
 } // namespace
 
 TEST_CASE("a sound from Defaults gets the next free number in the song, and any other keeps its name while it is free")
 {
-    CHECK(SongRig{}.songSounds.suggestName("Kick", true) == "Kick 1");
-    CHECK(SongRig{{"Kick 1"}}.songSounds.suggestName("Kick", true) == "Kick 2");
-    CHECK(SongRig{{"kick 1", "KICK 2"}}.songSounds.suggestName("Kick", true) == "Kick 3");
-    CHECK(SongRig{{"Kick 2"}}.songSounds.suggestName("Kick", true) == "Kick 1");
-    CHECK(SongRig{{"Kick"}}.songSounds.suggestName("Kick", true) == "Kick 1");
+    CHECK(suggested({}, "Kick", true) == "Kick 1");
+    CHECK(suggested({"Kick 1"}, "Kick", true) == "Kick 2");
+    CHECK(suggested({"kick 1", "KICK 2"}, "Kick", true) == "Kick 3");
+    CHECK(suggested({"Kick 2"}, "Kick", true) == "Kick 1");
+    CHECK(suggested({"Kick"}, "Kick", true) == "Kick 1");
 
-    CHECK(SongRig{}.songSounds.suggestName("Night bus", false) == "Night bus");
-    CHECK(SongRig{{"night BUS"}}.songSounds.suggestName("Night bus", false) == "Night bus 2");
-    CHECK(SongRig{{"Kick 1", "Kick 2"}}.songSounds.suggestName("Kick 1", false) == "Kick 3");
+    CHECK(suggested({}, "Night bus", false) == "Night bus");
+    CHECK(suggested({"night BUS"}, "Night bus", false) == "Night bus 2");
+    CHECK(suggested({"Kick 1", "Kick 2"}, "Kick 1", false) == "Kick 3");
     const std::string longest(PresetList::longestName, 'x');
-    CHECK(SongRig{{longest.c_str()}}.songSounds.suggestName(longest, false).length() == PresetList::longestName);
+    CHECK(suggested({longest.c_str()}, longest, false).length() == PresetList::longestName);
 }
 
 TEST_CASE("saving into the song is one Undo step, and the instrument takes the name")
