@@ -14,9 +14,13 @@ constexpr double gainSeconds = 0.02;
 /// Makes eight square waves at full velocity, with the faders where they start, just fit below full scale.
 constexpr float headroom = 0.3125f;
 
-float shareOf(Volume volume)
+/// Half a number. A person moves a fader by a whole one at least, so only a slide of automation makes smaller moves.
+constexpr float smallMove = placeOfFader(0.5f);
+constexpr int framesOfSmallMove = 64;
+
+float placeOf(Volume volume)
 {
-    return static_cast<float>(volume.value()) / static_cast<float>(Volume::highest);
+    return placeOfFader(static_cast<float>(volume.value()));
 }
 
 float loudestIn(std::span<const float> samples)
@@ -28,6 +32,14 @@ float loudestIn(std::span<const float> samples)
 }
 
 } // namespace
+
+FaderPlaces fadersOf(const std::array<TrackSettings, trackCount>& settings, Volume master)
+{
+    FaderPlaces places{.isSilent = silentTracks(settings), .master = placeOf(master)};
+    std::ranges::transform(
+        settings, places.tracks.begin(), [](const TrackSettings& track) { return placeOf(track.volume); });
+    return places;
+}
 
 Mixer::Mixer(double sampleRate, int mostFrames)
     : gainFrames(static_cast<int>(gainSeconds * sampleRate)), effects(sampleRate, mostFrames), limiter(sampleRate)
@@ -60,17 +72,19 @@ Levels Mixer::mix(const MixSettings& settings,
     StereoBlock out,
     const MetronomeClick& click)
 {
-    const auto follow = [this](SmoothGain& gain, float wanted, bool jumps) {
+    const auto follow = [this](SmoothGain& gain, float target, bool jumps, float open = 1) {
         if (jumps)
-            gain.jumpTo(wanted);
+            gain.jumpTo(target);
+        else if (std::abs(target - gain.target()) < open * smallMove)
+            gain.followTo(target, framesOfSmallMove);
         else
-            gain.moveTo(wanted, gainFrames);
+            gain.moveTo(target, gainFrames);
     };
 
-    const std::array<bool, trackCount> isSilent = silentTracks(settings.tracks);
+    const FaderPlaces& faders = settings.faders;
     for (std::size_t track = 0; track < tracks.size(); ++track) {
         SmoothGain& gain = gains[track];
-        follow(gain, isSilent[track] ? 0.0f : headroom * shareOf(settings.tracks[track].volume), isFirstMix);
+        follow(gain, faders.isSilent[track] ? 0.0f : headroom * faders.tracks[track], isFirstMix, headroom);
         for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
             const float now = gain.next();
             tracks[track].left[frame] *= now;
@@ -93,7 +107,7 @@ Levels Mixer::mix(const MixSettings& settings,
         }
     }
     effects.addTo(out, tracks, settings.effects, settings.tracks, settings.stepFrames);
-    follow(masterGain, shareOf(settings.master), isFirstMix && masterJumps);
+    follow(masterGain, faders.master, isFirstMix && masterJumps);
     for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
         const float now = masterGain.next();
         out.left[frame] *= now;
@@ -104,7 +118,7 @@ Levels Mixer::mix(const MixSettings& settings,
         }
     }
     effects.addEndsTo(out);
-    follow(clickGain, shareOf(click.volume), isFirstMix);
+    follow(clickGain, placeOf(click.volume), isFirstMix);
     for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
         const float now = clickGain.next(); // Also without a click, so that the next one has the right volume.
         if (click.samples.empty())

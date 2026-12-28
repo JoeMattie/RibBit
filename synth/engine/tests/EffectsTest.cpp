@@ -9,7 +9,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <memory>
+#include <numeric>
 #include <span>
 #include <utility>
 #include <vector>
@@ -165,16 +167,41 @@ TEST_CASE("a stop lets the echoes ring out")
     CHECK(playing.player.isSilent());
 }
 
-TEST_CASE("a jump and the next round of a loop leave the echoes alone")
+TEST_CASE("a jump and MUTE leave the echoes alone that still ring")
 {
     Song song = shortNoteWithEchoes();
     song.patterns.push_back({.id = PatternId{5}});
     song.order.push_back(Column::with(PatternId{5}));
     Playing playing(song);
     playing.playUpToFirstEcho(song);
-    playing.player.jumpToPlace(1);
+    SUBCASE("a jump") { playing.player.jumpToPlace(1); }
+    SUBCASE("MUTE")
+    {
+        song.tracks[0].mute = true;
+        playing.change(song);
+    }
     playing.record(3 * step);
     CHECK(playing.loudestIn(2 * step) > 0.02f);
+}
+
+TEST_CASE("the next round of a loop or of the whole song leaves the echoes alone")
+{
+    Song song = shortNoteWithEchoes();
+    slotIn(song, 0, {0, 0}) = Empty{};
+    slotIn(song, 0, {0, 4}) = Note{};
+    slotIn(song, 0, {0, 6}) = PatternBreak{}; // So a round has six steps.
+    PlayOptions options;
+    SUBCASE("a loop") { options.loopPattern = true; }
+    SUBCASE("the whole song") {}
+    SUBCASE("the whole song, with automation")
+    {
+        song.patterns[0].automation[{0, 2}].changes = {{"master.volume", 60.0}};
+    }
+    Playing playing(song);
+    playing.player.setOptions(options);
+    playing.player.play(startOfSong(song));
+    playing.record(7 * step);
+    CHECK(playing.loudestIn(3 * step) > 0.02f); // The echo of the first note, before the second one begins.
 }
 
 TEST_CASE("automation of the volumes counts for the echoes, and leaves the sends as they are")
@@ -215,6 +242,43 @@ TEST_CASE("blocks of any size give the same reverb while automation changes and 
             all.insert(all.end(), next.begin(), next.end());
         }
         CHECK(all == whole);
+    }
+}
+
+TEST_CASE("when a slow slide turns a track down, its echo gets quieter just as evenly")
+{
+    constexpr int echo = 4; // How many steps it comes after the note.
+    constexpr int slideEnd = 20; // The slide begins with the song.
+    constexpr int end = slideEnd + echo + 2;
+    Song still = makeNewSong();
+    slotIn(still, 0, {0, 0}) = Note{.velocity = Velocity{40}};
+    still.effects[0] =
+        Delay{.left = EchoSteps{echo}, .right = EchoSteps{echo}, .repeats = Repeats{0}, .volume = Volume{100}};
+    still.tracks[0].volume = Volume{8};
+    still.tracks[0].sends[0] = Volume{100};
+    Song sliding = still;
+    sliding.patterns[0].automation[{0, slideEnd}] = {.changes = {{"track.1.volume", 2.0}}, .glide = true};
+
+    const auto echoOf = [](Song song) {
+        std::vector<float> sound = soundOf(song, end * step);
+        song.tracks[0].sends = noSends;
+        std::ranges::transform(sound, soundOf(song, end * step), sound.begin(), std::minus{});
+        return sound;
+    };
+    // Both play the same note. So the loudness of the echo tells where the fader stood when the echo went in.
+    constexpr int part = step / 4;
+    const auto loudness = [](const std::vector<float>& of, int from) {
+        return std::accumulate(of.begin() + from, of.begin() + from + part, 0.0,
+            [](double sum, float sample) { return sum + std::abs(double{sample}); });
+    };
+    const std::vector<float> constant = echoOf(still);
+    const std::vector<float> sound = echoOf(sliding);
+    for (int from = echo * step + part; from < end * step; from += part) {
+        CAPTURE(from);
+        REQUIRE(loudness(constant, from) > 0);
+        const double share = std::min(1.0, (from + part / 2.0 - echo * step) / (slideEnd * step));
+        const double heard = 8 * loudness(sound, from) / loudness(constant, from);
+        CHECK(std::abs(heard - std::lerp(8.0, 2.0, share)) < 0.1);
     }
 }
 

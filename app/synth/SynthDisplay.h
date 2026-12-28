@@ -5,9 +5,9 @@
 
 namespace iconsequence {
 
-// What the sound of the open instrument looks like: one cycle of its wave above, and below it a whole note, as loud as
-// the envelope makes it and filled with that wave. It follows every change, also in the middle of a drag, and the part
-// that changes lights up for a moment.
+// What the open oscillator looks like: one cycle of its wave above, and below it a whole note, as loud as the envelope
+// makes it and filled with that wave. It follows every change, also in the middle of a drag, and the part that changes
+// lights up for a moment.
 //
 // A click does nothing yet. Each part has a rectangle of its own, so drawing a wave can be added here.
 class SynthDisplay final : public juce::Component, private juce::Timer {
@@ -41,7 +41,7 @@ private:
     void timerCallback() override { lightUp(Part::none); }
 
     const OpenInstrument& instrument;
-    std::optional<OpenInstrument::SoundAt> sound;
+    std::optional<OpenInstrument::OscillatorAt> sound;
     ShownWave wave;
     EnvelopeShape envelope;
     Part lit = Part::none;

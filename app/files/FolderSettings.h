@@ -16,7 +16,7 @@ public:
 private:
     class Row;
 
-    std::unique_ptr<Row> exports;
+    juce::OwnedArray<Row> rows;
     juce::Label explanation;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FolderSettings)

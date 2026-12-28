@@ -4,6 +4,7 @@
 
 #include "controls/LeftShelf.h"
 
+#include <algorithm>
 #include <set>
 
 using namespace iconsequence;
@@ -71,7 +72,7 @@ TEST_CASE("the left shelf has five rows of five, in the order that Louie chose, 
     const auto placeOf = [&](std::size_t row, std::size_t column) {
         return find(rig.area, rows[row][column]).getBounds();
     };
-    CHECK(rig.area.getNumChildComponents() == 25);
+    CHECK(std::ranges::count_if(rig.area.getChildren(), &juce::Component::isVisible) == 25);
     for (std::size_t row = 0; row < rows.size(); ++row)
         for (std::size_t column = 0; column < rows[row].size(); ++column) {
             INFO(rows[row][column]);
@@ -89,6 +90,8 @@ TEST_CASE("all 25 buttons are drawn equally large, in straight columns and rows 
     ShelfRig rig;
     std::set<int> columns, rows;
     for (auto* child : rig.area.getChildren()) {
+        if (!child->isVisible())
+            continue;
         auto& button = dynamic_cast<ToolButton&>(*child);
         INFO(button.getTitle());
         const auto drawn = button.drawnBounds() + button.getPosition() + layout::areaBounds().shelf.getPosition();

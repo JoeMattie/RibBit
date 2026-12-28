@@ -81,12 +81,16 @@ std::pair<std::string, ControlValue> randomChange(std::mt19937& random)
     const auto below = [&](std::size_t limit) { return std::uniform_int_distribution<std::size_t>(0, limit - 1)(random); };
     const auto& setting = all[below(all.size())];
     const auto& strip = mixer[below(mixer.size())];
-    switch (below(6)) {
+    switch (below(7)) {
     case 0: return {"own_instrument." + std::to_string(1 + below(4)) + "." + setting.first, setting.second};
     case 1: return {"own_track." + std::to_string(1 + below(4)) + "." + strip.first, strip.second};
     case 2: return {"track." + std::to_string(1 + below(16)) + "." + strip.first, strip.second};
     case 3: return {"master.volume", static_cast<double>(below(101))};
     case 4: return {"effect." + std::to_string(1 + below(8)) + ".delay.repeats", UnknownValue{"\"a \\\" b\""}};
+    case 5:
+        return {"instrument." + std::to_string(1 + below(99)) + ".oscillator." + std::to_string(2 + below(3)) + "."
+                    + setting.first,
+                setting.second};
     default: return {"instrument." + std::to_string(1 + below(99)) + "." + setting.first, setting.second};
     }
 }
@@ -184,6 +188,19 @@ TEST_CASE("changes that only a newer app knows are reported, kept and written ba
     CHECK(opened(textOf(song.song)).song == song.song);
 }
 
+TEST_CASE("a change can belong to one of the other oscillators, and never gives it a setting of the whole sound")
+{
+    const std::string changes = R"("instrument.1.oscillator.2.cutoff": 1e9, "own_instrument.4.oscillator.4.pan": -7,
+        "instrument.1.glide_time": 2, "instrument.1.oscillator.3.glide_time": 2)";
+    const OpenedSong song = opened(songWithChanges(changes));
+    CHECK(changesOf(song.song) == ControlChanges{{"instrument.1.oscillator.2.cutoff", rules.find("cutoff")->highest},
+                                                 {"own_instrument.4.oscillator.4.pan", -7.0},
+                                                 {"instrument.1.glide_time", 2.0},
+                                                 {"instrument.1.oscillator.3.glide_time", UnknownValue{"2"}}});
+    CHECK(song.report.newerParts.kept() == Lines{"Pattern 00: instrument.1.oscillator.3.glide_time"});
+    CHECK(opened(textOf(song.song)).song == song.song);
+}
+
 TEST_CASE("an app with fewer controls keeps the changes of the others")
 {
     Song song = opened(test::sampleSong()).song;
@@ -274,7 +291,7 @@ TEST_CASE("a file with more automation than a song can hold opens with the first
     ControlChanges& changes = song.patterns.at(0).automation.at({0, 1}).changes;
     while (changes.size() < 5)
         changes["track." + std::to_string(changes.size()) + ".volume"] = 1.0;
-    song.patterns.at(0).automation.erase({0, 0});
+    song.patterns.at(0).automation.erase(SlotPosition{0, 0});
     const OpenedSong changed = opened(with(textOf(song), back, back + extra));
     CHECK(changed.report.repairs.kept() == Lines{"Left out: 1 change above the limit for automation"});
 }

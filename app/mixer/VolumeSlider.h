@@ -19,9 +19,13 @@ public:
     // Called before a hand or a key changes anything, for a last call of show().
     std::function<void()> beforeMove = [] {};
 
+    // A double-click has set the amount that it has already, so onValueChange did not come.
+    std::function<void()> onSetAgain = [] {};
+
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
+    void mouseDoubleClick(const juce::MouseEvent&) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     bool keyPressed(const juce::KeyPress&) override;
 
