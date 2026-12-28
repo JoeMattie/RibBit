@@ -77,6 +77,14 @@ HeardCompressor asHeard(const Compressor& compressor)
         .isOn = compressor.isOn};
 }
 
+HeardTubeDrive asHeard(const TubeDrive& drive)
+{
+    return {.drive = valueOf(drive.drive),
+        .tone = valueOf(drive.tone),
+        .volume = halvesOf(drive.volume),
+        .isOn = drive.isOn};
+}
+
 HeardRack rackOf(const Song& song)
 {
     HeardRack rack;

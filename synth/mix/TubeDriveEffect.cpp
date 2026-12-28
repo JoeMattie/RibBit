@@ -1,0 +1,167 @@
+#include "synth/mix/TubeDriveEffect.h"
+
+#include "synth/mix/Headroom.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace iconsequence {
+
+namespace {
+
+constexpr double moveSeconds = 0.02; // As for a fader.
+
+/// The lowest, for something that is not a number. `partsInOne` is how the song counts this setting.
+template <typename Setting>
+HeardValue withinRange(HeardValue value, float partsInOne = 1)
+{
+    const float lowest = static_cast<float>(Setting::lowest) / partsInOne;
+    const float highest = static_cast<float>(Setting::highest) / partsInOne;
+    return {std::min(std::max(lowest, value.now), highest), value.slides};
+}
+
+bool hasSound(const StereoBlock& track)
+{
+    const auto isSound = [](float sample) { return sample != 0; };
+    return std::ranges::any_of(track.left, isSound) || std::ranges::any_of(track.right, isSound);
+}
+
+} // namespace
+
+TubeDriveEffect::TubeDriveEffect(double sampleRateToUse)
+    : moveFrames(static_cast<int>(moveSeconds * sampleRateToUse)), full(fullLevel), rates(sampleRateToUse)
+{
+    drive.jumpTo(settings.drive.now);
+    tone.jumpTo(settings.tone.now);
+    volume.jumpTo(settings.volume.now);
+    settled = rates.knobsFor(drive.now(), tone.now(), volume.now());
+}
+
+void TubeDriveEffect::follow(const HeardTubeDrive& wanted, const Amounts& amounts)
+{
+    if (wanted != settings) {
+        settings = wanted;
+        drive.follow(withinRange<TubeDriveAmount>(wanted.drive), moveFrames);
+        tone.follow(withinRange<TubeDriveTone>(wanted.tone), moveFrames);
+        volume.follow(withinRange<TubeDriveVolume>(wanted.volume, 2), moveFrames);
+    }
+    bool isAnyUsed = false;
+    for (std::size_t track = 0; track < inside.size(); ++track)
+        isAnyUsed = isAnyUsed || isUsed(track);
+    if (!isAnyUsed) // Nobody can hear a jump.
+        arrive();
+    moveTo(amounts);
+    isIn = true;
+}
+
+void TubeDriveEffect::leave()
+{
+    moveTo({});
+    isIn = false;
+}
+
+void TubeDriveEffect::moveTo(const Amounts& amounts)
+{
+    for (std::size_t track = 0; track < amounts.size(); ++track) {
+        const float isInside = amounts[track].now != 0 ? 1.0f : 0.0f;
+        if (isNew) {
+            amountOf[track].jumpTo(amounts[track].now);
+            inside[track].jumpTo(isInside);
+        } else {
+            amountOf[track].follow({amounts[track].now, amounts[track].slides && isIn}, moveFrames);
+            inside[track].moveTo(isInside, moveFrames);
+        }
+    }
+    isNew = false;
+}
+
+void TubeDriveEffect::arrive()
+{
+    for (SmoothGain* value : {&drive, &tone, &volume})
+        value->arrive();
+    settled = rates.knobsFor(drive.now(), tone.now(), volume.now());
+    for (std::size_t track = 0; track < inside.size(); ++track) {
+        inside[track].arrive();
+        amountOf[track].arrive();
+    }
+}
+
+void TubeDriveEffect::letThrough(const TrackBlocks& tracks)
+{
+    const int frames = tracks.front().frames();
+    for (int done = 0; done < frames; done += mostAtOnce) {
+        Stretch stretch;
+        stretch.frames = static_cast<std::size_t>(std::min(mostAtOnce, frames - done));
+        for (std::size_t track = 0; track < tracks.size(); ++track)
+            stretch.tracks[track] = tracks[track].part(done, static_cast<int>(stretch.frames));
+        letThrough(stretch);
+    }
+}
+
+void TubeDriveEffect::letThrough(Stretch& stretch)
+{
+    bool isAnyUsed = false;
+    for (std::size_t track = 0; track < trackCount; ++track) {
+        Way& way = stretch.ways[track];
+        way.isUsed = isUsed(track);
+        isAnyUsed = isAnyUsed || way.isUsed;
+        for (std::size_t frame = 0; way.isUsed && frame < stretch.frames; ++frame) {
+            way.inside[frame] = inside[track].next();
+            way.amount[frame] = amountOf[track].next();
+        }
+    }
+    if (!isAnyUsed && isSilent())
+        return;
+    for (std::size_t frame = 0; frame < stretch.frames; ++frame) {
+        if (!drive.isStill() || !tone.isStill() || !volume.isStill())
+            settled = rates.knobsFor(drive.next(), tone.next(), volume.next());
+        stretch.knobs[frame] = settled;
+    }
+    for (std::size_t row = 0; row < rows; ++row)
+        letThrough(row, stretch);
+}
+
+void TubeDriveEffect::letThrough(std::size_t row, const Stretch& stretch)
+{
+    const std::size_t firstTrack = row * tracksInRow;
+    bool isNeeded = !tubes[row].isSilent(rates);
+    for (std::size_t track = firstTrack; track < firstTrack + tracksInRow; ++track)
+        isNeeded = isNeeded || (stretch.ways[track].isUsed && hasSound(stretch.tracks[track]));
+    if (!isNeeded)
+        return; // Silence would come out.
+
+    const float toFull = full > 0 ? 1 / full : 0.0f;
+    for (std::size_t frame = 0; frame < stretch.frames; ++frame) {
+        Lanes sound{};
+        Lanes insides{};
+        Lanes amounts{};
+        for (std::size_t n = 0; n < tracksInRow; ++n) {
+            const Way& way = stretch.ways[firstTrack + n];
+            if (!way.isUsed)
+                continue;
+            sound[2 * n] = toFull * stretch.tracks[firstTrack + n].left[frame];
+            sound[2 * n + 1] = toFull * stretch.tracks[firstTrack + n].right[frame];
+            insides[2 * n] = insides[2 * n + 1] = way.inside[frame];
+            amounts[2 * n] = amounts[2 * n + 1] = way.amount[frame];
+        }
+        tubes[row].next(sound, insides, amounts, stretch.knobs[frame], rates);
+        for (std::size_t n = 0; n < tracksInRow; ++n) {
+            if (insides[2 * n] == 0)
+                continue; // Its samples stay as they are.
+            stretch.tracks[firstTrack + n].left[frame] = full * sound[2 * n];
+            stretch.tracks[firstTrack + n].right[frame] = full * sound[2 * n + 1];
+        }
+    }
+}
+
+void TubeDriveEffect::turnDown(float gain)
+{
+    full *= gain;
+}
+
+bool TubeDriveEffect::isSilent() const
+{
+    return std::ranges::all_of(tubes, [this](const Tubes& row) { return row.isSilent(rates); });
+}
+
+} // namespace iconsequence

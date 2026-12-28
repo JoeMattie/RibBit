@@ -2,6 +2,7 @@
 
 #include "core/model/Eq.h"
 #include "core/model/Song.h"
+#include "core/model/TubeDrive.h"
 #include "synth/mix/HeardValue.h"
 
 #include <array>
@@ -72,6 +73,15 @@ struct HeardCompressor {
     friend bool operator==(const HeardCompressor&, const HeardCompressor&) = default;
 };
 
+struct HeardTubeDrive {
+    HeardValue drive;  ///< In percent, and the tone too.
+    HeardValue tone;
+    HeardValue volume; ///< In decibels.
+    bool isOn = true;
+
+    friend bool operator==(const HeardTubeDrive&, const HeardTubeDrive&) = default;
+};
+
 using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor>;
 
 /// Everything that the rack goes by.
@@ -85,6 +95,7 @@ HeardReverb asHeard(const Reverb& reverb);
 HeardFilter asHeard(const TrackFilter& filter);
 HeardEq asHeard(const Eq& eq);
 HeardCompressor asHeard(const Compressor& compressor);
+HeardTubeDrive asHeard(const TubeDrive& drive);
 
 /// As the song has it, without any automation. Safe on the sound thread.
 HeardRack rackOf(const Song& song);
