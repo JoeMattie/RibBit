@@ -9,6 +9,7 @@ iconsequence_app_test(grid SOURCES
     EraserTest.cpp
     ExamplePatterns.cpp
     GlassTest.cpp
+    GlideLineTest.cpp
     GridLayoutTest.cpp
     HalfDoneTest.cpp
     HeardPlayheadTest.cpp

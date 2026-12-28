@@ -269,6 +269,7 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
 
     if (picture.back) {
         paintFrontBehindBack(g, layout, picture, pixels);
+        drawGlideLines(g, layout, picture.glideLines);
         paintBack(g, layout, picture, pixels);
     } else {
         paintTails(g, layout, *picture.tails, pixels);

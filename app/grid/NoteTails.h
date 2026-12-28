@@ -34,6 +34,10 @@ public:
     // Works them out only when the notes or the song have changed. The pointer stays the same as long as the tails do.
     std::shared_ptr<const NoteTails> of(const SlotGrid&, std::shared_ptr<const Song>);
 
+    // Takes in the instruments of the song, if it is another one. of() does it by itself.
+    void follow(std::shared_ptr<const Song>);
+    std::span<const InstrumentSound> soundsOfSong() const { return sounds; }
+
     int timesWorkedOut() const { return times; } // So that a test notices when this happens more often than needed.
 
 private:
@@ -41,8 +45,14 @@ private:
     std::vector<InstrumentSound> sounds;
     SlotGrid slots;
     std::shared_ptr<const NoteTails> tails;
+    bool isOutdated = false; // The song is another one than for the tails.
     int times = 0;
 };
+
+// A line along a track, between these two places. It is as thick as a tail, and in the middle of the faces of all keys.
+// To touch a key, it has to begin or end this far under it.
+inline constexpr float lineThickness = 5.0f, lineUnderKey = 1.25f;
+juce::Rectangle<float> lineOnTrack(const GridLayout&, int track, float start, float end);
 
 // From under the key of the note to where the tail ends. Empty when it does not come out on the other side.
 juce::Rectangle<float> tailBounds(const GridLayout&, int track, const Tail&);
