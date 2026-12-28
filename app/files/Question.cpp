@@ -586,9 +586,9 @@ Question versionsStayed(const SeveralFilesEnd& end, const juce::String& where, b
     return question;
 }
 
-Question versionsNotDeleted(const juce::String& title)
+Question notDeletedWithoutFolder(const juce::String& name)
 {
-    return message(quoted(title) + " was not deleted.", "Its folder or drive is not there any more.");
+    return message(quoted(name) + " was not deleted.", "Its folder or drive is not there any more.");
 }
 
 Question versionsNotRenamed(const FileThatStays& inTheWay)
