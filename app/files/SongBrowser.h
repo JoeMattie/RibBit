@@ -52,14 +52,19 @@ public:
         return std::ranges::find(openRows, row.path) != openRows.end();
     }
 
-    // Whether the folder of the open song is shown and has another song with this name.
-    bool hasOtherSong(const juce::String& name) const;
+    // Where a new song can go. Empty for the list of drives, and for a folder that is not read or cannot be.
+    std::filesystem::path folderToSaveIn() const;
+    bool showsFolderOfOpenSong() const { return !openFile.empty() && folder == openFile.parent_path(); }
+    // Another song than the open one in the folder that is shown, by its name as a drive compares them.
+    const Row* otherSongCalled(const juce::String& name) const;
 
     void choose(const std::filesystem::path&); // Empty for none.
     const Row* chosen() const;
     // Goes into a folder or a drive. A song opens as soon as its drive has answered, if nobody has gone on by then.
     void openChosen();
     void deleteChosen(); // Only a song. Like Open, it does nothing for the open one.
+    // The desk asks before it puts the open song into this file. The remark is about what is in there now.
+    void overwrite(const Row& song, const juce::String& remark);
 
     // Where a song goes that is dropped on this row. Empty when it can go nowhere from there.
     std::filesystem::path folderBehind(const Row&) const;
@@ -93,7 +98,8 @@ private:
     void read();
     void show(const FolderContents&);
     void showDrives(const Path& toChoose);
-    void check(std::function<void(const juce::File&)> then, bool isDelete);
+    enum class Reason { open, remove, overwrite };
+    void check(const Row* song, std::function<void(const juce::File&)> then, Reason);
     static ToMove lookBeforeMove(Disk&, const Path& song, const Path& target, const Path& open);
     void moveEnded(const RenameEnd&);
     void findOpenSong();

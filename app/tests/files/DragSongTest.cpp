@@ -576,13 +576,13 @@ TEST_CASE("where a song went shows before why Rename is grey, until somebody typ
         rig.drop("Tram", "Drafts");
         CHECK(rig.note() == "Tram is in Drafts now.");
         const auto picture = rig.pictureOfNote();
-        rig.typeTitle("Late/bus");
+        rig.typeTitle("Late bus.");
         CHECK(rig.note().isEmpty());
         CHECK_FALSE(rig.button("Rename").isEnabled());
         CHECK_FALSE(areEqual(rig.pictureOfNote(), picture));
         return picture;
     };
-    CHECK(areEqual(moveBeside("Night/bus"), moveBeside({}))); // One text at a time.
+    CHECK(areEqual(moveBeside("Night bus."), moveBeside({}))); // One text at a time.
 }
 
 TEST_CASE("a title that was typed for the open song is still there after the song was moved")
