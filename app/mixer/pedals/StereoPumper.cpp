@@ -165,8 +165,7 @@ std::shared_ptr<const PedalDesign> stereoPumper()
         drawGlow(g, screen, dolphins, number, sound.stereoLevel);
         drawLights(g, dolphins, number, sound.stereoLevel);
     };
-    const PedalPicture name{{pumpername_png, pumpername_pngSize}};
-    design.paintName = [name](juce::Graphics& g) { name.draw(g, {142, 103}); };
+    design.paintName = [](juce::Graphics&) {}; // It has none of its own.
 
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));
     inUse = kept;
