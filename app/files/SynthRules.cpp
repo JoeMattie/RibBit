@@ -12,6 +12,7 @@ SoundRules soundRulesOf(std::span<const ControlInfo> controls)
                          .whole = info.scale == ControlScale::whole,
                          .canBeOff = info.offAbove.has_value(),
                          .ofWholeSound = info.ofWholeSound,
+                         .leftOutUnlessChanged = info.cameLater,
                          .choices = {},
                          .startingValue = toStore(info, info.defaultValue),
                          // With the default of every control so far, older songs sound as they did. One that comes

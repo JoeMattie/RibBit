@@ -16,8 +16,8 @@ namespace iconsequence {
 /// song itself never changes through this.
 ///
 /// A change holds until another automation note changes the same control, or until a person does, also by putting another
-/// sound into the slot. A step that does not simply follow the one before it begins with everything as if the song had
-/// played from its beginning up to there.
+/// sound into the slot. It also holds for an oscillator that is off, until it is switched on. A step that does not
+/// simply follow the one before it begins with everything as if the song had played from its beginning up to there.
 ///
 /// After the constructor, every function is safe on the sound thread.
 class HeardSettings {
@@ -50,7 +50,7 @@ private:
     struct Change {
         bool holds = false;
         float value = 0;
-        float inSong = 0; ///< To notice when a person changes it.
+        std::optional<float> inSong; ///< To notice when a person changes it. Empty while the oscillator is off.
         bool isByHand = false; ///< A person has changed it, so it does not slide until the next automation note.
     };
 
@@ -61,7 +61,9 @@ private:
     void change(std::size_t control, float value, const PlayableSong& song);
     void write(std::size_t control, float value);
     void writeToTrack(std::size_t control, float value);
-    void writeWave(std::size_t instrument, const PlayableSong& song);
+    void writeSetting(const automated::Setting& setting, float value);
+    bool hasOtherWave(std::size_t instrument, std::size_t oscillator) const;
+    void writeWave(std::size_t instrument, std::size_t oscillator, const PlayableSong& song);
 
     std::vector<Change> changes; ///< By the numbers in SongAutomation.h.
     std::size_t changesThatHold = 0;

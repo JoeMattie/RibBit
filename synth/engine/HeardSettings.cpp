@@ -9,6 +9,7 @@ namespace iconsequence {
 
 namespace {
 
+using automated::Setting;
 using automated::TrackControl;
 
 constexpr bool isOfInstrument(std::size_t control)
@@ -19,13 +20,8 @@ constexpr bool isOfInstrument(std::size_t control)
 /// The wave and its width are written together, because they share a table.
 constexpr bool isOfWave(std::size_t control)
 {
-    const auto setting = static_cast<Control>(control % controlCount);
+    const Control setting = Setting::from(control).control;
     return isOfInstrument(control) && (setting == Control::waveform || setting == Control::width);
-}
-
-constexpr std::size_t numberOf(std::size_t instrument, Control control)
-{
-    return instrument * controlCount + static_cast<std::size_t>(control);
 }
 
 std::optional<float> valueInSong(std::size_t control, const PlayableSong& song)
@@ -47,14 +43,24 @@ void HeardSettings::follow(const PlayableSong& song)
     followed = song.identity();
     const auto own = song.instruments();
     const auto hasAnotherSound = [&](std::size_t control) {
-        const std::size_t index = control / controlCount;
-        return isOfInstrument(control) && index < std::min(sounds.size(), own.size())
-            && sounds[index].identity() != own[index].identity();
+        const std::size_t index = Setting::from(control).instrument;
+        return isOfInstrument(control) && index < sounds.size()
+            && (index >= own.size() || sounds[index].identity() != own[index].identity());
+    };
+    // An oscillator that is off has no value. What happened to it meanwhile is heard when it is switched on.
+    const auto isChangedByHand = [&](std::size_t control) {
+        const auto inSong = valueInSong(control, song);
+        const auto before = changes[control].inSong;
+        return hasAnotherSound(control) || (inSong && before && *inSong != *before);
     };
     for (std::size_t control = 0; changesThatHold > 0 && control < changes.size(); ++control) {
-        const Change& change = changes[control];
-        if (change.holds && (valueInSong(control, song) != change.inSong || hasAnotherSound(control)))
+        Change& change = changes[control];
+        if (!change.holds)
+            continue;
+        if (isChangedByHand(control))
             endByHand(control);
+        else if (!change.inSong)
+            change.inSong = valueInSong(control, song);
     }
     takeOver(song);
 }
@@ -86,8 +92,12 @@ void HeardSettings::takeOver(const PlayableSong& song)
         // The wave of a change that holds may be gone from the song, together with its automation note.
         const InstrumentSound before = sounds[index];
         sounds[index] = own[index];
-        if (changes[numberOf(index, Control::waveform)].holds || changes[numberOf(index, Control::width)].holds)
-            sounds[index].takeWaveFrom(before);
+        for (std::size_t oscillator = 0; oscillator < mostOscillators; ++oscillator) {
+            const OscillatorSound* waveBefore = before.oscillator(oscillator);
+            OscillatorSound* now = sounds[index].oscillator(oscillator);
+            if (waveBefore && now && hasOtherWave(index, oscillator))
+                now->takeWaveFrom(*waveBefore);
+        }
     }
     sounds.erase(sounds.begin() + static_cast<std::ptrdiff_t>(own.size()), sounds.end());
     switches = song.song().tracks;
@@ -95,8 +105,8 @@ void HeardSettings::takeOver(const PlayableSong& song)
 
     for (std::size_t control = 0; changesThatHold > 0 && control < changes.size(); ++control)
         if (changes[control].holds) {
-            if (isOfWave(control))
-                writeWave(control / controlCount, song);
+            if (const auto [instrument, oscillator, setting] = Setting::from(control); isOfWave(control))
+                writeWave(instrument, oscillator, song);
             else
                 write(control, changes[control].value);
         }
@@ -188,13 +198,13 @@ void HeardSettings::changeOnStep(const PlayableSong& song, const Sequencer& sequ
 
 void HeardSettings::change(std::size_t control, float value, const PlayableSong& song)
 {
-    const auto inSong = valueInSong(control, song);
-    if (!inSong)
+    if (isOfInstrument(control) && Setting::from(control).instrument >= sounds.size())
         return;
+    const auto inSong = valueInSong(control, song);
     changesThatHold += changes[control].holds ? 0 : 1;
-    changes[control] = {.holds = true, .value = value, .inSong = *inSong};
-    if (isOfWave(control))
-        writeWave(control / controlCount, song);
+    changes[control] = {.holds = true, .value = value, .inSong = inSong};
+    if (const auto [instrument, oscillator, setting] = Setting::from(control); isOfWave(control))
+        writeWave(instrument, oscillator, song);
     else
         write(control, value);
 }
@@ -204,9 +214,19 @@ void HeardSettings::write(std::size_t control, float value)
     if (control == automated::masterVolume)
         faderPlaces.master = placeOfFader(value);
     else if (isOfInstrument(control))
-        sounds[control / controlCount].set(static_cast<Control>(control % controlCount), value);
+        writeSetting(Setting::from(control), value);
     else
         writeToTrack(control - automated::firstOfTracks, value);
+}
+
+/// All oscillators hold the settings of the whole sound. One that is off has none.
+void HeardSettings::writeSetting(const Setting& setting, float value)
+{
+    InstrumentSound& sound = sounds[setting.instrument];
+    const bool isOfAll = controlInfo(setting.control).ofWholeSound;
+    for (std::size_t index = 0; index < mostOscillators; ++index)
+        if (OscillatorSound* oscillator = sound.oscillator(index); oscillator && (isOfAll || index == setting.oscillator))
+            oscillator->set(setting.control, value);
 }
 
 void HeardSettings::writeToTrack(std::size_t control, float value)
@@ -226,15 +246,24 @@ void HeardSettings::writeToTrack(std::size_t control, float value)
     faderPlaces.isSilent = silentTracks(switches);
 }
 
-void HeardSettings::writeWave(std::size_t instrument, const PlayableSong& song)
+bool HeardSettings::hasOtherWave(std::size_t instrument, std::size_t oscillator) const
 {
+    return changes[Setting{instrument, oscillator, Control::waveform}.number()].holds
+        || changes[Setting{instrument, oscillator, Control::width}.number()].holds;
+}
+
+void HeardSettings::writeWave(std::size_t instrument, std::size_t oscillator, const PlayableSong& song)
+{
+    OscillatorSound* heard = sounds[instrument].oscillator(oscillator);
+    if (!heard)
+        return;
     const auto valueOf = [&](Control control) {
-        const Change& change = changes[numberOf(instrument, control)];
-        return change.holds ? change.value : song.instruments()[instrument][control];
+        const Change& change = changes[Setting{instrument, oscillator, control}.number()];
+        return change.holds ? change.value : (*song.instruments()[instrument].oscillator(oscillator))[control];
     };
     const auto waveform = static_cast<Waveform>(static_cast<int>(valueOf(Control::waveform)));
-    if (const InstrumentSound* found = song.automation().soundWithWave(waveform, valueOf(Control::width)))
-        sounds[instrument].takeWaveFrom(*found);
+    if (const OscillatorSound* found = song.automation().soundWithWave(waveform, valueOf(Control::width)))
+        heard->takeWaveFrom(*found);
 }
 
 } // namespace iconsequence

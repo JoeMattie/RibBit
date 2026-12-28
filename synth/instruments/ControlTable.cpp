@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <utility>
 #include <variant>
 
 namespace iconsequence {
@@ -139,6 +140,10 @@ constexpr std::array<ControlInfo, controlCount> table{{
      .explanation = "The basic tone, or noise.",
      .highest = lastOf(waveforms), .defaultValue = placeOf(Waveform::pulse),
      .scale = ControlScale::choice, .choices = waveforms, .choicesInView = true},
+    {.control = Control::soundVolume, .id = "sound_volume", .name = "Volume", .group = "All four",
+     .explanation = "Loudness of all oscillators together.",
+     .unit = "gain", .lowest = 0, .highest = 2, .defaultValue = 1, .scale = ControlScale::squared,
+     .ofWholeSound = true, .cameLater = true, .hidden = true}, // Until the panel shows all oscillators.
 
     {.control = Control::tune, .id = "tune", .name = "Tune", .group = "Sound",
      .explanation = "Moves the whole sound up or down from the note.",
@@ -161,6 +166,9 @@ constexpr std::array<ControlInfo, controlCount> table{{
                     "thinner. Hiss and Clap have none.",
      .unit = "%", .lowest = widths.front(), .highest = widths.back(), .defaultValue = 50,
      .scale = ControlScale::stops, .stops = widths},
+    {.control = Control::waveStart, .id = "wave_start", .name = "Start", .group = "Sound",
+     .explanation = "Where in its cycle the wave begins a note. The notes of an old chord began at different places.",
+     .unit = "%", .lowest = 0, .highest = 100, .defaultValue = 0, .cameLater = true, .hidden = true},
 
     {.control = Control::filterType, .id = "filter_type", .name = "Type", .group = "Filter",
      .explanation = "What the filter lets through: Low is darker, High is thinner, Band is both.",
@@ -366,20 +374,42 @@ ControlValue toStore(const ControlInfo& info, double value)
     return std::string(info.choices[static_cast<std::size_t>(usable)].id);
 }
 
-InstrumentSound::InstrumentSound(const Instrument& instrument) : sound(instrument.sound)
+OscillatorSound::OscillatorSound(const ControlValues& settings, Identity soundItBelongsTo) : sound(soundItBelongsTo)
+{
+    take(settings);
+    chooseWave();
+}
+
+OscillatorSound::OscillatorSound(const ControlValues& settings, const OscillatorSound& first) : sound(first.sound)
+{
+    take(settings);
+    for (const ControlInfo& info : table)
+        if (info.ofWholeSound) {
+            const auto index = static_cast<std::size_t>(info.control);
+            const bool isChord = info.control == Control::chord || info.control == Control::roll;
+            values[index] = isChord ? static_cast<float>(info.defaultValue) : first.values[index];
+        }
+    chooseWave();
+}
+
+void OscillatorSound::take(const ControlValues& settings)
 {
     for (std::size_t index = 0; index < table.size(); ++index)
         values[index] = static_cast<float>(table[index].defaultValue);
-    for (const auto& [id, stored] : instrument.controls)
+    for (const auto& [id, stored] : settings)
         if (const auto control = findControl(id))
             if (const auto value = valueFrom(controlInfo(*control), stored))
                 values[static_cast<std::size_t>(*control)] = static_cast<float>(*value);
+}
+
+void OscillatorSound::chooseWave()
+{
     const auto waveform = choice<Waveform>(Control::waveform);
     waveToPlay = &waveOf(waveform);
     toPlay = sourceOf(waveform, hasWidth(waveform) ? static_cast<double>((*this)[Control::width]) : 50);
 }
 
-void InstrumentSound::takeWaveFrom(const InstrumentSound& other)
+void OscillatorSound::takeWaveFrom(const OscillatorSound& other)
 {
     for (const Control control : {Control::waveform, Control::width})
         set(control, other[control]);
@@ -387,9 +417,29 @@ void InstrumentSound::takeWaveFrom(const InstrumentSound& other)
     toPlay = other.toPlay;
 }
 
-double InstrumentSound::chosenAmount(Control control) const
+double OscillatorSound::chosenAmount(Control control) const
 {
     return controlInfo(control).choices[choice<std::size_t>(control)].amount;
+}
+
+InstrumentSound::InstrumentSound(const Instrument& instrument) : OscillatorSound(instrument.controls, instrument.sound)
+{
+    for (std::size_t index = 0; index < others.size(); ++index)
+        if (isOn(instrument.otherOscillators[index]))
+            others[index] = OscillatorSound(instrument.otherOscillators[index], *this);
+}
+
+const OscillatorSound* InstrumentSound::oscillator(std::size_t index) const
+{
+    if (index == 0)
+        return this;
+    const auto& other = others[index - 1];
+    return other ? &*other : nullptr;
+}
+
+OscillatorSound* InstrumentSound::oscillator(std::size_t index)
+{
+    return const_cast<OscillatorSound*>(std::as_const(*this).oscillator(index));
 }
 
 } // namespace iconsequence

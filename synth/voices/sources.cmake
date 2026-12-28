@@ -9,6 +9,7 @@ set(sources
     MovingPitch.cpp
     NoteLoudness.cpp
     Oscillator.cpp
+    OscillatorVoice.cpp
     PlayedControls.cpp
     Tails.cpp
     Tone.cpp
@@ -18,8 +19,10 @@ set(tests
     tests/DesignTest.cpp
     tests/DrumTest.cpp
     tests/FineTuneTest.cpp
+    tests/FourOscillatorsTest.cpp
     tests/GlideTest.cpp
     tests/LengthTest.cpp
+    tests/LoadTest.cpp
     tests/Measure.cpp
     tests/OscillatorTest.cpp
     tests/Reference.cpp

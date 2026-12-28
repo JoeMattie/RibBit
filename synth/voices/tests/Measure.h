@@ -4,7 +4,9 @@
 #include "synth/mix/StereoBlock.h"
 #include "synth/voices/TrackVoices.h"
 
+#include <cstddef>
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -40,6 +42,10 @@ public:
     void release() { track.release(); }
     void cutOff() { track.cutOff(); }
     void set(int instrument, const Settings& settings); ///< Turns its knobs. It stays the same sound.
+
+    /// Oscillator 2, 3 or 4 of the first instrument gets these settings and is on, or goes off without any.
+    void setOscillator(std::size_t number, const std::optional<Settings>& settings);
+
     void removeInstruments() { sounds.clear(); }
     void removeLastInstrument() { sounds.pop_back(); }
 
@@ -58,6 +64,7 @@ public:
     std::vector<float> right;
 
 private:
+    std::vector<Instrument> models;
     std::vector<InstrumentSound> sounds;
     TrackVoices track;
 };

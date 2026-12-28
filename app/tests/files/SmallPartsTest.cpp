@@ -59,6 +59,7 @@ TEST_CASE("the song files know every control of the synth")
         CHECK(rule.choices.size() == info.choices.size());
         CHECK(rule.startingValue == toStore(info, info.defaultValue));
         CHECK(rule.canBeOff == info.offAbove.has_value());
+        CHECK(rule.leftOutUnlessChanged == info.cameLater);
         CHECK(rule.ofWholeSound == info.ofWholeSound);
     }
     CHECK(findProblem(rules).value_or("") == "");

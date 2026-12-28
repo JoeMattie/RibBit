@@ -263,6 +263,8 @@ void OpenInstrument::setColour(std::optional<juce::Colour> wanted, const Turn* t
 
 bool OpenInstrument::isShown(const ControlInfo& info) const
 {
+    if (info.hidden)
+        return false;
     if (!info.shownWhen)
         return true;
     const auto other = std::ranges::find(allControls, info.shownWhen->control, &ControlInfo::control);

@@ -122,6 +122,27 @@ TEST_CASE("a control slides from the last automation note before to the one with
     }
 }
 
+TEST_CASE("a control of another oscillator slides in the same way, and one of the whole sound slides for all")
+{
+    const Song song = songWithOscillators();
+    for (const Way& way : std::vector<Way>{{"instrument.2.oscillator.2.cutoff", 400, 9000, 3, 10},
+                                           {"instrument.2.oscillator.4.width", 45, 9, 3, 10},
+                                           {"instrument.2.sound_volume", 1.5f, 0.2f, 3, 10}}) {
+        CAPTURE(way.name);
+        Song automated = song;
+        automated.patterns[0].automation[{2, 3}].changes[way.name] = way.from;
+        automated.patterns[0].automation[{2, 10}] = gliding(way.name, way.to);
+        automated.patterns[0].at({1, 4}) = Note{.instrument = InstrumentNumber{2}};
+        CHECK(isSame(played(automated, 15 * framesInStep), movedByHand(automated, {way}, 15)));
+    }
+
+    Song off = song;
+    off.instruments[1].otherOscillators[2]["oscillator"] = std::string("off");
+    Song automated = off;
+    automated.patterns[0].automation[{2, 10}] = gliding("instrument.2.oscillator.4.width", 9.0);
+    CHECK(isSame(played(automated, 15 * framesInStep), played(off, 15 * framesInStep)));
+}
+
 TEST_CASE("without an automation note before, it slides from the setting of the song and from the start of its column")
 {
     Song song = oneRow();

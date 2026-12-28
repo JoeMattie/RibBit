@@ -19,12 +19,14 @@ namespace iconsequence {
 /// table and need no change. The app can build its knobs from the table too.
 enum class Control {
     waveform,
+    soundVolume,
     tune,
     fineTune,
     subLevel,
     subOctave,
     glideTime,
     width,
+    waveStart,
     filterType,
     cutoff,
     resonance,
@@ -97,6 +99,8 @@ struct ControlInfo {
     /// the value `highest`, and it is stored as "off".
     std::optional<double> offAbove = std::nullopt;
     bool ofWholeSound = false; ///< There is one for all oscillators together.
+    bool cameLater = false; ///< A file has it only when it is not at its default. See SettingRule.
+    bool hidden = false; ///< The panel does not show it.
 };
 
 /// All controls, in the order of the Control list.
@@ -122,13 +126,15 @@ std::optional<double> valueFrom(const ControlInfo& info, const ControlValue& sto
 /// The way back: the id of a choice, the number itself, or "off".
 ControlValue toStore(const ControlInfo& info, double value);
 
-/// An instrument's settings in the form the sound thread reads: every control has a value in range.
-/// Make it away from the sound thread, because it may have to build a waveform first.
-class InstrumentSound {
+/// The settings of one oscillator in the form the sound thread reads: every control has a value in range. The controls of
+/// the whole sound are there too.
+class OscillatorSound {
 public:
-    /// Fills gaps with defaults and moves values into range. Skips ids that the table does not know and
-    /// values that it cannot use.
-    explicit InstrumentSound(const Instrument& instrument = {});
+    /// The first oscillator, whose settings are also those of the whole sound.
+    OscillatorSound(const ControlValues& settings, Identity soundItBelongsTo);
+
+    /// Any other one.
+    OscillatorSound(const ControlValues& settings, const OscillatorSound& first);
 
     float operator[](Control control) const { return values[static_cast<std::size_t>(control)]; }
 
@@ -157,16 +163,37 @@ public:
     /// Gives a control another value, which must be in range. For the wave and its width, use takeWaveFrom().
     void set(Control control, float value) { values[static_cast<std::size_t>(control)] = value; }
 
-    /// Takes over the wave of another sound, with its width.
-    void takeWaveFrom(const InstrumentSound& other);
+    /// Takes over the wave of another one, with its width.
+    void takeWaveFrom(const OscillatorSound& other);
 
-    friend bool operator==(const InstrumentSound&, const InstrumentSound&) = default;
+    friend bool operator==(const OscillatorSound&, const OscillatorSound&) = default;
 
 private:
+    void take(const ControlValues& settings);
+    void chooseWave();
+
     std::array<float, controlCount> values{};
     const Wave* waveToPlay;
     HeldSource toPlay;
     Identity sound;
+};
+
+/// An instrument's settings in the form the sound thread reads. By itself it stands for the first oscillator.
+/// Make it away from the sound thread, because it may have to build a waveform first.
+class InstrumentSound : public OscillatorSound {
+public:
+    /// Fills gaps with defaults and moves values into range. Skips ids that the table does not know and
+    /// values that it cannot use.
+    explicit InstrumentSound(const Instrument& instrument = {});
+
+    /// Counts from 0. Null for one that is off, which the first one never is.
+    const OscillatorSound* oscillator(std::size_t index) const;
+    OscillatorSound* oscillator(std::size_t index);
+
+    friend bool operator==(const InstrumentSound&, const InstrumentSound&) = default;
+
+private:
+    std::array<std::optional<OscillatorSound>, mostOscillators - 1> others;
 };
 
 } // namespace iconsequence
