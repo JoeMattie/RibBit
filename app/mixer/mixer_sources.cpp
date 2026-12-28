@@ -27,6 +27,7 @@
 #include "VolumeControl.cpp"
 #include "VolumeFader.cpp"
 #include "VolumeSlider.cpp"
+#include "pedals/BoardEq.cpp"
 #include "pedals/EditButton.cpp"
 #include "pedals/FootSwitch.cpp"
 #include "pedals/GlassDelay.cpp"

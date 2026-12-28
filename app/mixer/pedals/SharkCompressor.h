@@ -4,7 +4,7 @@
 
 namespace iconsequence::mixer {
 
-// "Sound Eater": the nose of a plane with the mouth of a shark. The light on its radar shows how much it turns the
+// "Shark Bite": the nose of a plane with the mouth of a shark. The light on its radar shows how much it turns the
 // sound down at this moment.
 inline constexpr int sharkCompressorWidth = 544;
 std::shared_ptr<const PedalDesign> sharkCompressor();

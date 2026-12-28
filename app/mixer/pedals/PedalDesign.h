@@ -52,7 +52,7 @@ struct PedalDesign {
     std::optional<PedalLetters> litLetters = {};   // If a button that is on needs others, because it is so light.
     bool hasBoldButtons = false;                   // On and Sync, for example.
 
-    juce::Rectangle<int> place, kind; // The title, such as FX 1 and Delay.
+    juce::Rectangle<int> place = {}, kind = {}; // The title, such as FX 1 and Delay, if a pedal has one.
     juce::Rectangle<int> remove;      // The cross.
     juce::Rectangle<int> onField, onWord;
     juce::Point<float> footSwitch, lamp;
@@ -98,6 +98,6 @@ void drawFocusOnPedal(juce::Graphics&, juce::Rectangle<int> field, float corner 
 void drawEdgeOnPedal(juce::Graphics&, const juce::Path& line, juce::Colour);
 
 // The same as for the keyboard, for the mark of an automation note.
-void drawInNoteOnPedal(juce::Graphics&, juce::Rectangle<int> field);
+void drawInNoteOnPedal(juce::Graphics&, juce::Rectangle<int> field, float corner = look::size::corner);
 
 } // namespace iconsequence::mixer

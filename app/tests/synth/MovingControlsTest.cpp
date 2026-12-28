@@ -654,3 +654,25 @@ TEST_CASE("a box that is held or typed in stays when automation of another one w
             CHECK(rig->app.editor.song() == rig->before);
         }
 }
+
+TEST_CASE("Arp that automation switches on brings the line about its pitches, but not when a note of the song sets one")
+{
+    PlayingSynth rig;
+    const auto hint = [&] { return find<juce::Component>(*rig.page, "Controls").getDescription(); };
+    REQUIRE(rig.instrument.text(controlInfo(Control::arpeggio2)) == "Off");
+    rig.putNote(3, {{"instrument.1.arpeggio", std::string{"on"}}});
+    rig.rememberSong();
+    rig.playTo(2.5);
+    CHECK(hint().isEmpty());
+    rig.playTo(4.5);
+    CHECK(rig.valueOf("arpeggio") == 1);
+    CHECK(hint() == "Set Pitch 1 to hear Arp");
+    rig.stop();
+    CHECK(hint().isEmpty());
+
+    rig.putNote(8, {{"instrument.1.arpeggio_2", 12.0}});
+    rig.rememberSong();
+    rig.playTo(4.5); // Before the pitch comes.
+    CHECK(rig.valueOf("arpeggio") == 1);
+    CHECK(hint().isEmpty());
+}

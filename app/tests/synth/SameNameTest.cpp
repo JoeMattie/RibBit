@@ -127,7 +127,9 @@ TEST_CASE("of two sounds with one name, the page loads and replaces the one that
     CHECK(rig.inList(chosen).getToggleState());
 
     rig.pressSaveAs(chosen);
-    CHECK(rig.nameField().getText() == "Bass");
+    CHECK(rig.nameField().getText() == "Bass 2");
+    rig.nameField().setText("Bass");
+    rig.settle();
     test::letTimeGoBy(600);
     test::press(rig.page->titleRow(), "Replace");
     rig.settle();
@@ -257,9 +259,11 @@ TEST_CASE("saving a sound replaces the one with its name in the marked folder, a
     rig.choose("Hard");
     rig.turnTuneTo(7);
     rig.pressSaveAs("Hard");
-    CHECK(rig.nameField().getText() == "Bass");
-    SUBCASE("in its own folder")
+    CHECK(rig.nameField().getText() == "Bass 2");
+    SUBCASE("in its own folder, once somebody has typed it")
     {
+        rig.nameField().setText("Bass");
+        rig.settle();
         test::letTimeGoBy(600);
         test::press(rig.page->titleRow(), "Replace");
         CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 7");

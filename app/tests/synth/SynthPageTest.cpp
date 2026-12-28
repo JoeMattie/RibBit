@@ -317,10 +317,8 @@ TEST_CASE("a click on Replace writes nothing right after the warning is about an
     SUBCASE("the same name, after Cancel")
     {
         test::press(title, "Cancel");
-        rig.instrument.load(rig.own.all()[0].sound, rig.own.all()[0].number);
-        rig.settle();
         rig.pressSaveAs();
-        REQUIRE(name.getText() == "C");
+        type("C");
     }
     auto& replace = test::buttonNamed(title, "Replace");
     test::HiddenWindow window{title};
@@ -408,6 +406,14 @@ struct TwoOwnSounds : SynthRig {
         return names.joinIntoString(" ");
     }
 
+    // Up to the warning that this replaces the sound with that name.
+    void saveAsUpToReplace(const juce::String& name)
+    {
+        pressSaveAs();
+        nameField().setText(name);
+        settle();
+    }
+
     juce::TextEditor& nameField() { return test::find<juce::TextEditor>(page->titleRow(), "Name of the sound"); }
     bool isNaming() { return nameField().getParentComponent()->isVisible(); }
 };
@@ -418,7 +424,7 @@ TEST_CASE("a Replace click with no press seen waits for the warning")
     TwoOwnSounds rig;
     rig.instrument.set(test::smallTableControl("tune"), 3);
     rig.settle();
-    rig.pressSaveAs();
+    rig.saveAsUpToReplace("A");
     auto& replace = dynamic_cast<juce::TextButton&>(test::buttonNamed(rig.page->titleRow(), "Replace"));
     replace.onClick(); // The page did not see a press begin, so the warning has only just shown.
     rig.settle();
@@ -535,8 +541,7 @@ TEST_CASE("the list loads an own sound as it was saved last")
     TwoOwnSounds rig;
     rig.instrument.set(test::smallTableControl("tune"), 3);
     rig.settle();
-    rig.pressSaveAs();
-    CHECK(rig.nameField().getText() == "A");
+    rig.saveAsUpToReplace("A");
     test::letTimeGoBy(600);
     test::press(rig.page->titleRow(), "Replace");
     rig.settle();
@@ -552,7 +557,7 @@ TEST_CASE("Return and Escape never replace an own sound, and a click on Replace 
     TwoOwnSounds rig;
     rig.instrument.set(test::smallTableControl("tune"), 3);
     rig.settle();
-    rig.pressSaveAs();
+    rig.saveAsUpToReplace("A");
     const juce::KeyPress returnKey{juce::KeyPress::returnKey};
     const auto tuneIn = [&](size_t which) { return rig.own.all()[which].sound.controls.contains("tune"); };
     bool replaces = false;
@@ -831,7 +836,7 @@ TEST_CASE("only Replace has a warning on it, and nobody has to see its colour")
         rig.settle();
         return test::pointsUnlikeUsual(dynamic_cast<juce::TextButton&>(test::buttonNamed(title, name)));
     };
-    rig.pressSaveAs();
+    rig.saveAsUpToReplace("A");
     CHECK(points("Replace") > 100);
     CHECK(points("Cancel") == 0);
     rig.nameField().setText("C");
@@ -927,7 +932,7 @@ TEST_CASE("save as right after an undo that takes the copy away works on the ins
     CHECK(rig.app.workspace.instrument() == InstrumentNumber{1});
     auto& name = test::find<juce::TextEditor>(rig.page->titleRow(), "Name of the sound");
     CHECK(name.getParentComponent()->isVisible());
-    CHECK(name.getText() == "Mine");
+    CHECK(name.getText() == "Mine 2");
     name.setText("Saved again");
     rig.settle();
     test::press(rig.page->titleRow(), "Save");
@@ -1423,7 +1428,10 @@ TEST_CASE("pictures of the page")
         auto& title = test::find<SynthPage>(view, "Edit instrument").titleRow();
         test::press(title, "Save");
         test::press(title, "Save as");
+        auto& name = test::find<juce::TextEditor>(title, "Name of the sound");
+        const auto taken = name.getText();
         test::press(view, "Custom 1");
+        name.setText(taken);
         save("naming-taken");
         test::press(title, "Cancel");
         switchView();

@@ -75,9 +75,9 @@ void drawEdgeOnPedal(juce::Graphics& g, const juce::Path& line, juce::Colour col
     fill(colour, look::size::focusRing);
 }
 
-void drawInNoteOnPedal(juce::Graphics& g, juce::Rectangle<int> field)
+void drawInNoteOnPedal(juce::Graphics& g, juce::Rectangle<int> field, float corner)
 {
-    look::drawInNote(g, insideLineAround(look::colour::automation, g, field));
+    look::drawInNote(g, insideLineAround(look::colour::automation, g, field, corner), corner);
 }
 
 } // namespace iconsequence::mixer

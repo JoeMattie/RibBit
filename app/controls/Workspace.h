@@ -409,7 +409,9 @@ public:
     void enterStop();
     void enterBreak();
     std::optional<Note> noteAtCursor() const;
-    /// For the next note, and what the slider shows.
+    /// For the next note, and what the slider shows: the velocity of the note at the cursor, as soon as another one is
+    /// there. On any other slot it stays as it is. It also does while somebody types or records notes, because it is
+    /// what that person has chosen for the next ones: when Auto step goes on to an old note, and while cursorFollows().
     Velocity velocity() const { return nextVelocity; }
     /// Also changes the note at the cursor, or every selected note when that toggle is on. An open chord goes on with
     /// its new velocities, and a key that waits keeps its own. While cursorFollows(), it is only for the next note. See
@@ -764,6 +766,32 @@ private:
     void moveCursorTo(int row);
     SlotRect slotsOfNoteSliders() const;
     void undoWhatSliderDid(HeldSlider);
+    /// A note at the cursor, and where that is.
+    struct NoteInSong {
+        int song; // See timesSongChanged.
+        Identity pattern;
+        SlotPosition slot;
+        Note note;
+        bool operator==(const NoteInSong&) const = default;
+    };
+    /// Lives as long as an action that does several things, such as Paste, which writes and then moves the cursor on.
+    /// Velocity follows only the note where all of that ends, and none at all while somebody types or records.
+    class WholeAction {
+    public:
+        enum class Kind { other, typing };
+        explicit WholeAction(Workspace& w, Kind k = Kind::other) : workspace(w), kind(k)
+        {
+            ++workspace.actionsUnderWay;
+        }
+        ~WholeAction();
+
+    private:
+        Workspace& workspace;
+        Kind kind;
+        JUCE_DECLARE_NON_COPYABLE(WholeAction)
+    };
+    bool followVelocity();
+    std::optional<NoteInSong> noteForVelocity() const;
     void showVelocityOfNoteAtCursor();
     void showVelocityOf(const std::optional<Note>&);
     int selectedNotes() const;
@@ -788,6 +816,7 @@ private:
     std::optional<Note> noteAt(SlotPosition) const;
     void goToTrackOf(InstrumentNumber);
     bool followTrackOfCursor();
+    void playNextKeyWith(InstrumentNumber);
     bool hasSoundFor(const Note&);
     void lookForNeededSound();
     void sayNothingToPlay();
@@ -809,6 +838,8 @@ private:
     int timesArmed = 0; // Counts the ends, too.
     int timesSongChanged = 0;
     int timesInHistory = 0;
+    int actionsUnderWay = 0;                // See WholeAction.
+    std::optional<NoteInSong> velocityFrom; // Was at the cursor when Velocity last looked. See followVelocity().
     std::optional<AutomationNoteAt> toldNote; // Was on the controls when their listeners last heard of it.
     mutable SettingsWithNote shownSettings;
     HeardControls heardControls;

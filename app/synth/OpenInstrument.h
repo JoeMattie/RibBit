@@ -212,6 +212,10 @@ public:
     bool canChange(const ControlInfo&) const;
     bool isArpeggiatorOn() const;
     void setArpeggiator(bool); // Goes into an armed note, as with any control.
+    // Arp is on and all its pitches are Off, so it changes nothing to hear. An arp note has pitches of its own.
+    bool hasOnlyRootInArp() const;
+    // Whether an automation note anywhere in the song sets one of them. Goes through all patterns.
+    bool isArpPitchInNotes() const;
     bool isDrum() const;
     double msPerStep() const; // At the tempo of the song.
     void setDrum(bool);

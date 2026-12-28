@@ -51,6 +51,9 @@ private:
     std::vector<WaveLook> looksNow() const;
     void redrawWaves();
     juce::String headingOf(const synthpage::ControlBlock&) const;
+    // What to do in the block now, in the place of its heading. Mostly empty.
+    juce::String hintFor(const synthpage::ControlBlock&) const;
+    void followArp();
 
     OpenInstrument& instrument;
     NotePreview& preview;
@@ -70,6 +73,8 @@ private:
     std::vector<WaveLook> looks; // Of the waves in the list.
     std::optional<OpenInstrument::ArpNoteAt> arpNote; // Whose chord is in view.
     juce::String arpNoteName;
+    bool needsArpPitch = false;            // Arp is on, and nobody can hear it.
+    std::optional<bool> arpPitchIsInNotes; // Of the song. Empty until somebody has to know it after a refresh().
     std::optional<double> waveInView; // The last one that the list scrolled to.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlsView)
