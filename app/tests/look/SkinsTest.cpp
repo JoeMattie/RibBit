@@ -48,6 +48,7 @@ TEST_CASE("in every skin, all words are easy to read")
         CHECK(contrast(skin.text, skin.armed) >= easyToRead);
         CHECK(contrast(skin.textOnWhiteKey, skin.whiteKey) >= easyToRead);
         CHECK(contrast(skin.textOnBlackKey, skin.blackKey) >= easyToRead);
+        CHECK(contrast(skin.textOnHeldDarkKey, skin.heldDarkKey) >= easyToRead);
         CHECK(contrast(skin.textOnBright, skin.topKeyLight) >= easyToRead);
         CHECK(contrast(skin.textOnBright, skin.bottomKeyLight) >= easyToRead);
         CHECK(contrast(skin.textOnDark, skin.rowKeyDark) >= easyToRead);
@@ -69,6 +70,10 @@ TEST_CASE("in every skin, controls and what is lit stand out from what is behind
         CHECK(contrast(skin.automation, skin.panel) >= easyToSee);
         CHECK(contrast(skin.whiteKey, skin.behindKeys) >= easyToSee);
         CHECK(contrast(skin.whiteKey, skin.behindSmallKeys) >= easyToSee);
+        for (const auto atRest : {skin.blackKey, skin.rowKeyDark})
+            CHECK(contrast(skin.heldDarkKey, atRest) >= easyToSee);
+        for (const auto face : {skin.backDark, skin.backBright})
+            CHECK(contrast(skin.ribbitRed, face) >= easyToSee); // The edge of an armed note that changes nothing yet
     }
 }
 

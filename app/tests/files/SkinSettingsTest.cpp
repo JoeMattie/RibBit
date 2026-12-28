@@ -90,6 +90,27 @@ TEST_CASE("a skin can be chosen with the keyboard and by a screen reader")
     rig.settle();
     CHECK(rig.chosen() == juce::StringArray{"Candy"});
     CHECK(look::chosenSkin(rig.app.settings).name == "Candy");
+
+    // A screen reader on a Mac asks for this first, and it can ask for the chosen one too.
+    for (int time = 0; time < 2; ++time) {
+        juce::Component& other = rig.card("Gunmetal");
+        REQUIRE(other.createAccessibilityHandler()->getActions().invoke(juce::AccessibilityActionType::toggle));
+        rig.settle();
+        CHECK(rig.chosen() == juce::StringArray{"Gunmetal"});
+        CHECK(look::chosenSkin(rig.app.settings).name == "Gunmetal");
+    }
+}
+
+TEST_CASE("a skin is no change of the song, and the song goes on playing")
+{
+    SkinRig rig;
+    rig.app.workspace.togglePlay();
+    REQUIRE(rig.app.workspace.isPlaying());
+    rig.clickCard("Daylight");
+    CHECK(look::colour::page == look::chosenSkin(rig.app.settings).skin.page);
+    CHECK(rig.app.workspace.isPlaying());
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    CHECK_FALSE(rig.app.editor.canUndo());
 }
 
 TEST_CASE("every card is large enough to tap and lies inside the section at both sizes")
