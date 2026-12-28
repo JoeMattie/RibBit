@@ -12,7 +12,7 @@ Changing an instrument's sound changes every note that uses that instrument. To 
 
 ## Instrument Track Lock Mode
 
-**Instrument Track Lock Mode** is behind **Options**. It belongs to the song and is off in a new song. When it is on, the track alone decides which instrument its notes play: track 1 plays instrument 1, track 2 plays instrument 2, and so on up to track 16. A note or pattern that you move, copy, or paste onto another track plays the instrument of the track where it lands. A pattern that stands in several rows stays one pattern, and each row plays it with its own instrument.
+**Instrument Track Lock Mode** is behind **Options**. It belongs to the song and is off in a new song. When it is on, the track alone decides which instrument its notes play: track 1 plays instrument 1, track 2 plays instrument 2, and so on up to track 16. A note or pattern that you move, copy, or paste onto another track plays the instrument of the track where it lands. A pattern that stands in several rows stays one pattern, and each row plays it with its own instrument. While an automation note is armed on the back of a pattern, a change to one of the pattern's own four tracks goes along when the pattern moves to another row.
 
 Switching the mode on asks first and says how many notes will change their instruments. **Undo** brings back the instruments the notes had. Switching it off changes nothing you hear: each note gets the instrument of its track, and a pattern that stands in several rows stays in the topmost one while each other row gets a copy with a new number. While the mode is on, the instrument row shows the instrument of the cursor's track, the arrows and the instrument list go to the track of the instrument on the same step, and **Set notes** and **Copy** are off.
 
@@ -24,11 +24,11 @@ The mode is saved with the song. See [Options](controls.md#options) and [Old son
 
 Sound passes through three stages:
 
-1. **Instrument volume and pan**. These belong to the sound. They follow the instrument to every track that plays it. **Volume** and **Pan** are in the Synth panel.
+1. **Sound and oscillator volume and pan**. **Volume** under **ALL FOUR** belongs to the whole sound, and each oscillator has its own **Output** **Volume** and **Pan** in the Synth panel. These follow the instrument to every track that plays it.
 2. **Track volume**. The **Mixer** fader belongs to the track. It affects every instrument played on that track. Each track also has **MUTE** and **SOLO**.
-3. **Master volume**. This is the volume of the whole song. **Volume** in the upper control row and **Master** in the **Mixer** are the same setting in two places.
+3. **Master volume**. This is the volume of the whole song. **Volume** in the upper control row next to the **Mixer**, and **Master** in the **Mixer**, are the same setting in two places.
 
-An export follows all three stages, including instrument volume and pan, track faders, **MUTE**, **SOLO**, and master volume. To listen more quietly while you work without changing the exported file, use the volume of your computer.
+An export follows all three stages, including the volume and pan of each oscillator and of the whole sound, track faders, **MUTE**, **SOLO**, and master volume. To listen more quietly while you work without changing the exported file, use the volume of your computer.
 
 ## Velocity and volume
 

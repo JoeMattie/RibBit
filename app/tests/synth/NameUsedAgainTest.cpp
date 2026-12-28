@@ -107,9 +107,9 @@ struct AlfaRig : SynthRig {
 juce::Image aboveRenameAndDelete(SynthRig& rig)
 {
     const auto& rename = test::buttonNamed(*rig.page, "Rename");
-    const auto& underneath = test::buttonNamed(*rig.page, "Show controls"); // As wide as both.
+    const auto& edit = test::buttonNamed(*rig.page, "Edit"); // As wide as both.
     return rename.getParentComponent()->createComponentSnapshot(
-        underneath.getBounds().withTop(0).withBottom(rename.getY()));
+        edit.getBounds().withTop(0).withBottom(rename.getY()));
 }
 
 bool looksTheSame(const juce::Image& one, const juce::Image& other)

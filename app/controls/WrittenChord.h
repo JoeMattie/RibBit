@@ -9,14 +9,15 @@
 
 namespace iconsequence {
 
-/// The notes that keys write on one step while they are held together, each on a track of its own. The lowest note is on
-/// the cursor's track and the higher ones on the next tracks, whichever key came first.
+/// The notes that keys write on one step while they are held together, each on a track of its own. The lowest note is
+/// on the cursor's track and the higher ones on the next tracks, whichever key came first. With Arp on, all of them
+/// are one arp note on the cursor's track instead, and there can be any number of keys.
 ///
 /// A key is only a press with a note here. So it does not matter whether it is on the screen.
 class WrittenChord {
 public:
     /// Has no note yet. `before` is what the column at this place of the song holds, and the chord can put it back.
-    WrittenChord(int place, SlotPosition cursor, const SlotGrid& before);
+    WrittenChord(int place, SlotPosition cursor, const SlotGrid& before, bool isArp = false);
 
     /// A key goes down. Returns the track to sound it on, which it keeps while the order by pitch moves its note to
     /// other tracks. A pitch that is there already is not added again, and sounds on the same track as before. Empty
@@ -35,6 +36,7 @@ public:
     bool isHeldOnlyBy(Press key) const { return keys.size() == 1 && keys.contains(key); }
     bool contains(Press key) const { return keys.contains(key); }
     int size() const { return static_cast<int>(notes.size()); }
+    bool isArpNote() const { return isArp; }
     /// Whether the key of every note is still down.
     bool isWholeHeld() const;
 
@@ -53,7 +55,10 @@ private:
     };
 
     std::optional<int> newTrack(Pitch, Press slidFrom, const ChordTracks& heldKeys) const;
+    bool isFull() const { return !isArp && size() == ChordTracks::count; }
+    std::vector<NewSlot> slotsToWrite() const;
 
+    bool isArp;
     int place;
     SlotPosition cursor;
     SlotBlock before;               // On this step, the tracks that the chord can use.

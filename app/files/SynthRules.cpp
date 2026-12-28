@@ -9,12 +9,13 @@ SoundRules soundRulesOf(std::span<const ControlInfo> controls)
     SoundRules rules;
     for (const auto& info : controls) {
         SettingRule rule{.id = std::string{info.id},
-                         .lowest = info.lowest,
-                         .highest = info.offAbove.value_or(info.highest),
+                         .lowest = lowestNumber(info),
+                         .highest = highestNumber(info),
                          .whole = info.scale == ControlScale::whole,
-                         .canBeOff = info.offAbove.has_value(),
+                         .canBeOff = canBeOff(info),
                          .ofWholeSound = info.ofWholeSound,
                          .leftOutUnlessChanged = info.cameLater,
+                         .ofArpeggiator = isOfArpeggiator(info.control),
                          .choices = {},
                          .startingValue = toStore(info, info.defaultValue),
                          // With the default of every control so far, older songs sound as they did. One that comes

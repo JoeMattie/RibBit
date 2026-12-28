@@ -88,7 +88,7 @@ const auto windows = {"Song", "Mixer", "Edit", "Settings", "About"};
 
 TEST_CASE("Tab goes round inside a window or a panel, and never to the page behind")
 {
-    constexpr std::size_t moreThanItHas = 70;
+    constexpr std::size_t moreThanItHas = 120;
     for (const auto* name : windows)
         for (const auto& key : {tab, tabBack}) {
             CAPTURE(std::string{name});
@@ -128,7 +128,7 @@ TEST_CASE("Return after Tab in a window presses nothing behind it")
 
 TEST_CASE("beside a panel the grid keeps its keys, and Tab goes into the panel")
 {
-    for (const auto* name : {"Mixer", "Edit", "Settings", "About"}) {
+    for (const auto* name : {"Edit", "Settings", "About"}) { // The mixer covers the grid.
         CAPTURE(std::string{name});
         FocusPage rig;
         rig.put(2, 5, Note{Pitch{60}, InstrumentNumber{1}, Velocity{100}});
@@ -149,8 +149,8 @@ TEST_CASE("Escape closes a panel from the grid too, and also when nothing has th
 {
     for (const auto* name : windows)
         for (const bool isInGrid : {true, false}) {
-            if (isInGrid && juce::String(name) == "Song")
-                continue; // It lies over the grid.
+            if (isInGrid && (juce::String(name) == "Song" || juce::String(name) == "Mixer"))
+                continue; // They lie over the grid.
             CAPTURE(std::string{name});
             CAPTURE(isInGrid);
             FocusPage rig;

@@ -65,15 +65,15 @@ void EffectRack::addTo(StereoBlock out,
 
 void EffectRack::follow(Place& place, const Effect& wanted)
 {
-    const Effect effect = isSwitchedOn(wanted) ? wanted : NoEffect{};
+    const float opening = isSwitchedOn(wanted) ? 1.0f : 0.0f;
     if (isFirstBlock) {
-        place.entrance.jumpTo(1);
-    } else if (effect.index() != place.effect.index()) {
+        place.entrance.jumpTo(opening);
+    } else if (wanted.index() != place.effect.index()) {
         end(place);
         place.entrance.jumpTo(0);
     }
-    place.effect = effect;
-    place.entrance.moveTo(1, fadeFrames);
+    place.effect = wanted;
+    place.entrance.moveTo(opening, fadeFrames);
 }
 
 void EffectRack::followSends(
@@ -81,8 +81,8 @@ void EffectRack::followSends(
 {
     for (std::size_t track = 0; track < place.sends.size(); ++track) {
         const float amount = shareOf(settings[track].sends[number]);
-        // While the effect is off, nobody hears a jump, and later nothing may be left of the way there.
-        if (isFirstBlock || !isSwitchedOn(place.effect))
+        // Nobody hears a jump while the place is closed, and later nothing may be left of the way there.
+        if (isFirstBlock || place.isClosed())
             place.sends[track].jumpTo(amount);
         else
             place.sends[track].moveTo(amount, moveFrames);
@@ -93,6 +93,8 @@ void EffectRack::followSends(
 bool EffectRack::collect(Place& place, const TrackBlocks& heard, StereoBlock in)
 {
     in.clear();
+    if (place.isClosed())
+        return false;
     bool isUsed = false;
     for (std::size_t track = 0; track < heard.size(); ++track) {
         SmoothGain& send = place.sends[track];

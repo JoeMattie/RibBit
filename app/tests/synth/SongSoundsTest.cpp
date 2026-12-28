@@ -34,10 +34,11 @@ struct SongRig : SynthRig {
     SongSounds songSounds{app};
 };
 
-// The name for one more sound in a song with these saved sounds. Each song is large, and here it is gone before the next.
+// The name for one more sound in a song with these saved sounds. Each rig is large. On the stack, the compiler would put
+// those of all calls into the test function.
 juce::String suggested(const std::vector<const char*>& saved, const std::string& sound, bool fromDefaults)
 {
-    return SongRig{saved}.songSounds.suggestName(sound, fromDefaults);
+    return std::make_unique<SongRig>(saved)->songSounds.suggestName(sound, fromDefaults);
 }
 
 } // namespace

@@ -37,14 +37,21 @@ LargePanel::LargePanel(const juce::String& title, std::unique_ptr<juce::Componen
         contentTitleRow = &withTitleRow->titleRow();
         addAndMakeVisible(*contentTitleRow);
     }
+    if (auto* withPartOverGrid = dynamic_cast<PanelOverGrid*>(content.get())) {
+        overGrid = &withPartOverGrid->partOverGrid();
+        addAndMakeVisible(*overGrid);
+    }
 
     // Closing deletes the button, so it has to wait until the button has finished with this click.
     closeButton.onClick = [this] { triggerAsyncUpdate(); };
 }
 
-void LargePanel::place(juce::Rectangle<int> titlePart, juce::Rectangle<int> contentPart)
+void LargePanel::place(juce::Rectangle<int> titlePart, juce::Rectangle<int> contentPart, juce::Rectangle<int> gridPart)
 {
-    const auto whole = hasTitle ? titlePart.getUnion(contentPart) : contentPart;
+    auto whole = hasTitle ? titlePart.getUnion(contentPart) : contentPart;
+    if (coversGrid())
+        whole = whole.getUnion(gridPart);
+    gridBounds = coversGrid() ? gridPart - whole.getPosition() : juce::Rectangle<int>{};
     titleBounds = hasTitle ? titlePart - whole.getPosition() : juce::Rectangle<int>{};
     contentBounds = contentPart.withTop(hasTitle ? titlePart.getBottom() : contentPart.getY()) - whole.getPosition();
     setBounds(whole);
@@ -59,6 +66,8 @@ void LargePanel::place(juce::Rectangle<int> titlePart, juce::Rectangle<int> cont
         inside.setTop(contentBounds.getY() + spaceUnderTitle);
     }
     content->setBounds(inside);
+    if (coversGrid())
+        overGrid->setBounds(gridBounds.reduced(gap, spaceAroundContent));
 }
 
 void LargePanel::paint(juce::Graphics& g)
@@ -66,14 +75,18 @@ void LargePanel::paint(juce::Graphics& g)
     g.setColour(look::colour::page);
     g.fillRect(titleBounds);
     g.fillRect(contentBounds);
+    g.fillRect(gridBounds);
     g.setColour(look::colour::panel);
     g.fillPath(outlineOf(titleBounds.toFloat(), contentBounds.toFloat()));
+    g.fillPath(outlineOf({}, gridBounds.toFloat()));
     g.setColour(look::colour::outline);
     constexpr float half = look::size::outline / 2;
     const auto title = titleBounds.toFloat().withTrimmedTop(half).withTrimmedRight(half).withTrimmedLeft(half);
     const auto body = contentBounds.toFloat().reduced(half);
     g.strokePath(outlineOf(hasTitle ? title : juce::Rectangle<float>{}, body),
                  juce::PathStrokeType{look::size::outline});
+    if (coversGrid())
+        g.strokePath(outlineOf({}, gridBounds.toFloat().reduced(half)), juce::PathStrokeType{look::size::outline});
 
     if (!hasTitle || contentTitleRow != nullptr)
         return;
@@ -85,7 +98,7 @@ void LargePanel::paint(juce::Graphics& g)
 
 bool LargePanel::hitTest(int x, int y)
 {
-    return titleBounds.contains(x, y) || contentBounds.contains(x, y);
+    return titleBounds.contains(x, y) || contentBounds.contains(x, y) || gridBounds.contains(x, y);
 }
 
 bool LargePanel::keyPressed(const juce::KeyPress& key)

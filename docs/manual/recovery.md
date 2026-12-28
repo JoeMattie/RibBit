@@ -19,7 +19,7 @@ Recovery copies and settings live in RibBit's own `PatternSequencer` folders on 
 
 ## Bring back missing songs or sounds on Windows
 
-On Windows, RibBit keeps a spare copy of each saved song and each sound of your own when there is room. The copies can take up 100 MB in all, not counting copies moved to the `missing` folder. If there is no room for more, RibBit says so and saves your songs as usual.
+On Windows, RibBit keeps a spare copy of each saved song and each sound of your own when there is room. Songs in a chosen folder outside RibBit's own folders get no spare copies. The copies can take up 100 MB in all, not counting copies moved to the `missing` folder. If there is no room for more, RibBit says so and saves your songs as usual.
 
 1. Start RibBit.
 2. If a folder is gone, or at least half of the songs or your own sounds in it are gone, and RibBit has a spare copy of any of them, RibBit offers to bring back the copies it has.
@@ -35,7 +35,7 @@ If only a few songs or sounds are gone, or you delete one in RibBit, RibBit asks
 
 On Windows, when RibBit saves beside `RibBit.exe`, copy into `Songs` or `Sounds` beside `RibBit.exe`. If that folder is read-only and Documents is writable, RibBit reads songs and sounds from both folders. Copy into the writable `Songs` or `Sounds` folder under Documents that RibBit shows for new saves. If RibBit uses Documents, for example because it is in Program Files, copy into `Songs` or `Sounds` under `Documents\RibBit`. RibBit keeps using that folder on later starts, even when it says nothing about where it saves songs. A start with no message does not mean it uses the folder beside `RibBit.exe`. On a Mac, the folder is always `RibBit` inside Documents.
 
-A spare copy is removed only when you choose **Delete the copies** or when you save the song again, because the new state replaces it. A song saved outside RibBit's folder has no spare copy, and exports have none. If you run RibBit from a USB stick, only what you saved on this computer has a copy here. The folders are made when first needed.
+A spare copy is removed only when you choose **Delete the copies** or when you save the song again, because the new state replaces it. A song saved outside RibBit's folder, or in a chosen folder outside RibBit's own folders, has no spare copy, and exports have none. If you run RibBit from a USB stick, only what you saved on this computer has a copy here. The folders are made when first needed.
 
 ## Bring songs from an older app copy on Windows
 
