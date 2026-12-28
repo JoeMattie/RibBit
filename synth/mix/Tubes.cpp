@@ -22,7 +22,7 @@ constexpr float thinning = 0.7f;
 constexpr float leastBias = 0.3f;
 constexpr float coldness = 0.13f; // As a share of the level that counts as 0 dB.
 constexpr float secondBias = 0.3f;
-constexpr double restSeconds = 0.25;
+constexpr double restSeconds = 0.2;
 constexpr float loudestSound = 1e12f; // No sound gets there, also not through several compressors with all their Gain.
 
 /// How many decibels louder or quieter the tubes have to be at each tenth of the way of Drive, so that a sound stays as
