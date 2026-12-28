@@ -51,6 +51,7 @@ private:
     double sampleRate;
     int moveFrames;
     bool isNew = true;
+    bool isIn = false; ///< Until leave().
     HeardCompressor settings = asHeard(Compressor{});
     std::array<SmoothGain, trackCount> amountOf;
 
