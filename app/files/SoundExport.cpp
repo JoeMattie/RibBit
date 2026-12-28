@@ -57,11 +57,11 @@ void SoundExport::start(SongState song, const ExportChoices& choices, const juce
     leftOutText = questions::leftOut(leftOutTracks(*song));
     fraction = 0;
     shouldCancel = false;
-    const auto digits = choices.format == ExportFormat::mp3 ? std::optional{songs::digitShapes()} : std::nullopt;
+    const auto drawCover = choices.format == ExportFormat::mp3 ? coverMaker() : DrawCover{};
     exports.save(
         target,
-        [this, song = std::move(song), digits, choices, target, agreed](FileSaver& saver) {
-            return makeFile(saver, *song, digits, choices, target, agreed);
+        [this, song = std::move(song), drawCover, choices, target, agreed](FileSaver& saver) {
+            return makeFile(saver, *song, drawCover, choices, target, agreed);
         },
         [this, then = std::move(then)](const SaveEnd& end) {
             running = false;
@@ -71,17 +71,20 @@ void SoundExport::start(SongState song, const ExportChoices& choices, const juce
         });
 }
 
-// The sound counts. Nobody loses an export because of its cover.
-std::vector<std::byte> SoundExport::coverOf(const Song& song, const songs::DigitShapes& digits) const
+// The export draws it on its own thread, with the skin that the app has now. The sound counts. Nobody loses an export
+// because of its cover.
+SoundExport::DrawCover SoundExport::coverMaker() const
 {
-    try {
-        return makeCover(song, digits);
-    } catch (const std::exception&) { // Such as too little memory
-        return {};
-    }
+    return [this, digits = songs::digitShapes(), palette = look::palette()](const Song& song) {
+        try {
+            return makeCover(song, digits, *palette);
+        } catch (const std::exception&) { // Such as too little memory
+            return std::vector<std::byte>{};
+        }
+    };
 }
 
-SaveEnd SoundExport::makeFile(FileSaver& saver, const Song& song, const std::optional<songs::DigitShapes>& digits,
+SaveEnd SoundExport::makeFile(FileSaver& saver, const Song& song, const DrawCover& drawCover,
                               const ExportChoices& choices, const juce::File& target, const Agreed& agreed)
 {
     const JobControl job{.onProgress = [this](double done) { fraction = done; },
@@ -118,9 +121,9 @@ SaveEnd SoundExport::makeFile(FileSaver& saver, const Song& song, const std::opt
     auto sound = std::move(rendered).value();
     auto tags = tagsOf(song);
     auto fileBytes = bytesOfFile(sound.frames(), choices);
-    if (digits) {
+    if (drawCover) {
         constexpr int spare = 1'000'000; // The size of the sound is an estimate, and the texts are not in it.
-        tags.cover = coverOf(song, *digits);
+        tags.cover = drawCover(song);
         if (saver.whyNot(path, fileBytes + tags.cover.size() + spare)) // Then it goes without, which needs less space.
             tags.cover.clear();
         fileBytes += tags.cover.size();

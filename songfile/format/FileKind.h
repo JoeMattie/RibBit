@@ -25,13 +25,11 @@ struct FileKind {
     int pulseWidthVersion; ///< Of a file with a pulse of its own width.
     int waveWidthVersion;  ///< Of a file with a width of any other wave. See WaveNames.h for both.
     int oscillatorVersion; ///< Of a file with a sound of more than one oscillator, or with a Volume for all of them.
+    int drawnWaveVersion;  ///< Of a file with a sound that has a drawn wave, also when it plays another one.
     /// The oldest version that can still make sense of what we write.
     int oldestReader;
 };
 
-/// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
-/// are.
-inline constexpr FileKind songFile{".rib", "pattern-song", "song", 11, 2, 3, 4, 7, 2};
 /// Of a song that has Instrument Track Lock Mode on.
 inline constexpr int trackLockVersion = 5;
 /// Of a song that has automation notes.
@@ -40,6 +38,10 @@ inline constexpr int automationVersion = 6;
 inline constexpr int effectsVersion = 9;
 /// Of a song with a reverb among its effects.
 inline constexpr int reverbVersion = 11;
-inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 4, 1, 2, 3, 4, 1};
+
+/// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
+/// are.
+inline constexpr FileKind songFile{".rib", "pattern-song", "song", reverbVersion, 2, 3, 4, 7, 8, 2};
+inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 5, 1, 2, 3, 4, 5, 1};
 
 } // namespace iconsequence

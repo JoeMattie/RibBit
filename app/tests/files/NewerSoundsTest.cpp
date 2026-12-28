@@ -85,11 +85,12 @@ struct NewerSoundsRig {
     void saveAs(const juce::String& name, const juce::String& button = "Save")
     {
         app->press(page().titleRow(), "Save as");
-        test::find<juce::TextEditor>(page().titleRow(), "Name of the sound").setText(name);
+        auto& typed = test::find<juce::TextEditor>(page().titleRow(), "Name of the sound");
+        typed.setText(name);
         app->settle(); // Now the button says Save, or Replace when a sound has this name.
         if (button == "Replace")
             juce::Thread::sleep(600); // The warning has to have shown for half a second.
-        app->press(page().titleRow(), button);
+        app->press(*typed.getParentComponent(), button); // The name of a wave has a line of its own.
         REQUIRE(openSound() == name);
     }
 

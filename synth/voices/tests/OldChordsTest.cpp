@@ -120,6 +120,21 @@ TEST_CASE("a pad gets one oscillator for each note of its chord")
     CHECK(noise.controls.at("chord") == ControlValue("off"));
 }
 
+TEST_CASE("each oscillator from the chord of a drawn wave plays the drawing, and the sound is the same")
+{
+    const ControlValue hills = DrawnWave{"Hills", {0, 9'000, 2'000, 7'000, 0, -4'000, 0}};
+    const Instrument before = with(with(majorPad, "waveform", "drawn"), "drawn_wave", hills);
+    const Instrument after = withOscillatorsForChord(before);
+    CHECK(after.controls.at("chord") == ControlValue("off"));
+    CHECK(after.controls.at("drawn_wave") == hills);
+    for (const std::size_t other : {0, 1}) {
+        REQUIRE(isOn(after.otherOscillators[other]));
+        CHECK(after.otherOscillators[other].at("waveform") == ControlValue("drawn"));
+        CHECK(after.otherOscillators[other].at("drawn_wave") == hills);
+    }
+    CHECK(largestGap(play(before), play(after)) < 0.0001);
+}
+
 TEST_CASE("a sound that would not come out the same stays as it is")
 {
     CHECK(withOscillatorsForChord(with(majorPad, "roll", "4_per_step")) == with(majorPad, "roll", "4_per_step"));
@@ -129,7 +144,7 @@ TEST_CASE("a sound that would not come out the same stays as it is")
     CHECK(withOscillatorsForChord(with(majorPad, "sub_level", 58.0)) == with(majorPad, "sub_level", 58.0));
     CHECK(withOscillatorsForChord(with(majorPad, "chord", "off")) == with(majorPad, "chord", "off"));
     CHECK(withOscillatorsForChord(with(majorPad, "chord", "later")) == with(majorPad, "chord", "later"));
-    CHECK(withOscillatorsForChord(with(majorPad, "waveform", "drawn")) == with(majorPad, "waveform", "drawn"));
+    CHECK(withOscillatorsForChord(with(majorPad, "waveform", "painted")) == with(majorPad, "waveform", "painted"));
 
     Instrument withMore = majorPad;
     withMore.otherOscillators[2] = {{"oscillator", "off"}};
@@ -239,6 +254,7 @@ TEST_CASE("a noise loses a chord that is never heard, but not when an automation
     for (const auto& [name, wave, isKept] : std::vector<std::tuple<std::string, std::string, bool>>{
              {"instrument.1.waveform", "hiss", false}, {"instrument.1.waveform", "saw", true},
              {"instrument.1.waveform", "pulse", true}, {"instrument.1.waveform", "of a newer app", true},
+             {"instrument.1.waveform", "drawn", true},
              {"instrument.2.waveform", "saw", false}, {"own_instrument.1.waveform", "saw", true},
              {"own_instrument.2.waveform", "saw", false}, {"instrument.1.cutoff", "saw", false}}) {
         CAPTURE(name);

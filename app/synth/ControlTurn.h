@@ -38,8 +38,8 @@ private:
 
     struct Running {
         std::shared_ptr<const OpenInstrument::Turn> turn;
-        std::optional<ControlValue> setting; // As it was stored at the start, or none.
-        double value;                        // The same as a number.
+        OpenInstrument::Setting setting; // As it was stored at the start.
+        double value;                    // The same as a number, or as a place in the list.
         double start;
         double position; // Not rounded to a step, so that slow movements add up.
         bool hasChangedValue = false;
@@ -55,6 +55,8 @@ private:
     bool beginMovement(double movement, bool isDrag);
     bool start(bool isDrag);
     double valueNow() const;
+    bool isList() const;
+    double lastPlace() const;
     void timerCallback() override;
 
     OpenInstrument& instrument;
