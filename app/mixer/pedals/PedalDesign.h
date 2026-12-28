@@ -92,7 +92,7 @@ void drawOnPedal(juce::Graphics&, const PedalLetters&, const juce::String&, juce
 void drawTouched(juce::Graphics&, const PedalLetters&, juce::Rectangle<int> field, bool isHeld);
 
 // The ring for the keyboard. A line around it, dark or light, shows it on a pedal of any colour in every skin.
-void drawFocusOnPedal(juce::Graphics&, juce::Rectangle<int> field);
+void drawFocusOnPedal(juce::Graphics&, juce::Rectangle<int> field, float corner = look::size::corner);
 
 // A ring like that along any line, such as the edge of a glass.
 void drawEdgeOnPedal(juce::Graphics&, const juce::Path& line, juce::Colour);
