@@ -4,6 +4,8 @@
 #include "controls/ToolButton.h"
 #include "core/edit/SongCommands.h"
 
+#include <algorithm>
+
 using namespace iconsequence;
 using namespace iconsequence::test;
 
@@ -18,6 +20,14 @@ struct Page : PageWithButtons {
     }
 
     int step() { return app.engine.playhead().position.step; }
+
+    juce::Button& buttonThatSays(const juce::String& text)
+    {
+        const auto buttons = all<juce::Button>();
+        const auto found = std::ranges::find(buttons, text, &juce::Button::getButtonText);
+        REQUIRE(found != buttons.end());
+        return **found;
+    }
 
     ToolButton& button = find<ToolButton>(page, "Half speed");
     bool isOn = false;
@@ -108,4 +118,39 @@ TEST_CASE("when the engine has no room for it, the speed stays as it was and the
     CHECK(find<juce::Component>(rig.page, "Message").isVisible());
     rig.run(1);
     rig.press();
+}
+
+TEST_CASE("Play and Stop show half speed, also while the Mixer or the Synth page covers its button")
+{
+    Page rig;
+    const auto playSays = [&](const char* title, const char* label) {
+        auto& play = find<ToolButton>(rig.page, title);
+        CHECK(play.getButtonText() == juce::String::fromUTF8(label));
+        CHECK(play.getTooltip().contains(juce::String::fromUTF8("switch off ½ Speed")) == rig.isOn);
+    };
+    playSays("Play", "Play");
+    rig.press();
+    playSays("Play", "Play ½");
+    const auto centreIn = [&](juce::Component& part) {
+        return rig.page.getLocalPoint(&part, part.getLocalBounds().getCentre());
+    };
+    for (const char* panel : {"Mixer", "Edit"}) {
+        CAPTURE(panel);
+        auto& opens = rig.buttonThatSays(panel);
+        rig.clickAt(opens, opens.getLocalBounds().toFloat().getCentre());
+        REQUIRE(rig.isPanelOpen());
+        CHECK(rig.page.getComponentAt(centreIn(rig.button)) != &rig.button);
+        CHECK(rig.page.getComponentAt(centreIn(find(rig.page, "Play"))) == &find(rig.page, "Play"));
+        playSays("Play", "Play ½");
+        rig.clickButton("Play");
+        playSays("Stop", "Stop ½");
+        rig.clickButton("Stop");
+        rig.type(juce::KeyPress::escapeKey);
+        REQUIRE_FALSE(rig.isPanelOpen());
+    }
+    rig.clickButton("Play");
+    rig.press();
+    playSays("Stop", "Stop");
+    rig.clickButton("Stop");
+    playSays("Play", "Play");
 }
