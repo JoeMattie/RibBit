@@ -231,7 +231,7 @@ TEST_CASE("the key does nothing while the buttons cannot be pressed")
         REQUIRE(rig.desk.question() != nullptr);
         CHECK_FALSE(find(rig.page, "Song B").isEnabled());
         CHECK(rig.doesNothing());
-        rig.desk.answer(0);
+        rig.desk.answer(0, rig.desk.questionNumber());
         deliverMessages();
     }
     SUBCASE("Options is open")
