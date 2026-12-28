@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../look/OwnSkin.h"
+#include "../look/Skins.h"
 
 namespace iconsequence {
 
@@ -22,7 +22,8 @@ private:
     class Note;
 
     struct Own {
-        look::OwnSkin skin;
+        look::OwnSkinWithFile own;
+        juce::String name; // On its card, which is unlike that of all others.
         juce::String remark;
 
         bool operator==(const Own&) const = default;
