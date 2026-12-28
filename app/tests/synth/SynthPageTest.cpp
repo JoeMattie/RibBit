@@ -588,8 +588,8 @@ TEST_CASE("Return and Escape never delete an own sound, unless somebody goes to 
     TwoOwnSounds rig;
     test::HiddenWindow window{*rig.page};
     auto& remove = test::buttonNamed(*rig.page, "Delete");
-    const auto type = [&](int key, juce::ModifierKeys with = {}) {
-        window.getPeer()->handleKeyPress(juce::KeyPress{key, with, 0});
+    const auto type = [&](int key) {
+        window.getPeer()->handleKeyPress(juce::KeyPress{key, {}, 0});
         test::deliverMessages(); // Without settle(), because the question goes away by itself after a while.
     };
     const auto click = [&](juce::int64 time) {
@@ -628,7 +628,7 @@ TEST_CASE("Return and Escape never delete an own sound, unless somebody goes to 
         type(juce::KeyPress::returnKey);
         REQUIRE(test::nameOf(remove) == test::reallyDelete("A"));
         test::letTimeGoBy(600);
-        type(juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier);
+        type(juce::KeyPress::tabKey);
         REQUIRE(remove.hasKeyboardFocus(false));
         type(juce::KeyPress::returnKey);
         deletes = true;
