@@ -85,6 +85,10 @@ std::string textOfFacts(const CopyFacts& facts, Places& places)
         json.name("trackLockWasSwitched");
         json.flag(true);
     }
+    if (facts.openAs == WhichSong::b) { // Copies of the app that know only one song leave it out.
+        json.name("openAs");
+        json.text("B");
+    }
     json.name("songBegan");
     json.whole(static_cast<std::int64_t>(facts.songBegan));
     if (facts.isRecovered) {
@@ -129,6 +133,8 @@ std::optional<CopyFacts> factsFromText(std::string_view text, Places& places)
             facts.originalUnknown = member.value.flag().value_or(false);
         if (member.name == "trackLockWasSwitched")
             facts.trackLockWasSwitched = member.value.flag().value_or(false);
+        if (member.name == "openAs")
+            facts.openAs = member.value.text() == "B" ? WhichSong::b : WhichSong::a;
         if (member.name == "songBegan")
             facts.songBegan = static_cast<std::uint64_t>(wholeNumber(member.value));
         if (member.name == "isRecovered")
