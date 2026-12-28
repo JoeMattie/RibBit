@@ -560,9 +560,16 @@ void addSoundsThatDiffer(OpenedSong& opened, const SoundRules& rules)
 {
     if (!rules.soundsDifferentNow)
         return;
-    for (std::size_t index = 0; index < opened.song.instruments.size(); ++index)
-        if (const Instrument& sound = opened.song.instruments[index]; rules.soundsDifferentNow(sound))
-            opened.report.differentSounds.add("Instrument " + std::to_string(index + 1) + ": " + sound.name);
+    const Song& song = opened.song;
+    int number = 0;
+    for (const Instrument& sound : song.instruments) {
+        ++number;
+        if (rules.soundsDifferentNow(sound, song, number))
+            opened.report.differentSounds.add("Instrument " + std::to_string(number) + ": " + sound.name);
+    }
+    for (const Instrument& sound : song.savedSounds)
+        if (rules.soundsDifferentNow(sound, song, 0))
+            opened.report.differentSounds.add("Saved sound \"" + sound.name + '"');
 }
 
 } // namespace

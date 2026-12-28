@@ -84,6 +84,7 @@ TEST_CASE("a sound with an old chord sounds the same from oscillators, sample fo
             before.controls["chord"] = std::string(chord.id);
             before.controls["roll"] = "off";
             before.controls["arpeggio"] = "off"; // No sound with an old chord has one.
+            before.controls["arpeggio_speed"] = "3_per_step"; // All at once takes the place of a chord.
             before.controls["wave_start"] = 0.0;
             before.controls["tune"] = static_cast<double>(static_cast<int>(dice() % 49)) - 24;
             before.controls["sub_level"] = static_cast<double>(dice() % 51);
@@ -131,6 +132,9 @@ TEST_CASE("a sound that would not come out the same stays as it is")
     CHECK(withOscillatorsForChord(with(majorPad, "chord", "off")) == with(majorPad, "chord", "off"));
     CHECK(withOscillatorsForChord(with(majorPad, "chord", "later")) == with(majorPad, "chord", "later"));
     CHECK(withOscillatorsForChord(with(majorPad, "waveform", "drawn")) == with(majorPad, "waveform", "drawn"));
+    const Instrument together = with(majorPad, "arpeggio_speed", "all_at_once");
+    CHECK(withOscillatorsForChord(together) == together);
+    CHECK(withOscillatorsForChord(with(majorPad, "arpeggio_speed", "1_per_step")).controls.at("chord") == ControlValue("off"));
 
     Instrument withMore = majorPad;
     withMore.otherOscillators[2] = {{"oscillator", "off"}};
