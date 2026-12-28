@@ -191,9 +191,17 @@ TEST_CASE("a song in which nothing can be heard says why")
     SUBCASE("volume at 0")
     {
         song.tracks[1].mute = true;
-        SUBCASE("of the only track that is left") { song.tracks[0].volume = Volume{0}; }
-        SUBCASE("of the whole song") { song.masterVolume = Volume{0}; }
-        CHECK(reason(song) == "The volume is at 0, so nothing can be heard.");
+        SUBCASE("of the only track that is left")
+        {
+            song.tracks[0].volume = Volume{0};
+            CHECK(reason(song) ==
+                  "All tracks with notes have their volume at 0, or are silent because of MUTE or SOLO.");
+        }
+        SUBCASE("of the whole song")
+        {
+            song.masterVolume = Volume{0};
+            CHECK(reason(song) == "Master is at 0 in the Mixer, so nothing can be heard.");
+        }
         CHECK_FALSE(whyNoNotesToExport(song));
         return;
     }
