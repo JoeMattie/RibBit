@@ -186,7 +186,10 @@ TEST_CASE("Save, Save as and the recovery copy get the song, and nothing that th
     REQUIRE(workspace.songOnControls().instruments != song.instruments);
     rig.settle();
     REQUIRE(rig.keeper->current != nullptr);
-    CHECK(*rig.keeper->current == song); // The recovery copy is made of this one.
+    // The recovery copy is made of this one. It has the title of the file.
+    CHECK(rig.keeper->current->instruments == song.instruments);
+    CHECK(rig.keeper->current->tracks == song.tracks);
+    CHECK(rig.keeper->current->masterVolume == song.masterVolume);
     rig.desk.save();
     rig.settle();
     const auto checkFile = [&](const char* name) {
