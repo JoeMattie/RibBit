@@ -176,8 +176,10 @@ bool EffectRack::collect(Place& place, const TrackBlocks& heard, StereoBlock in)
 
 void EffectRack::end(float masterGain)
 {
-    for (Place& place : places)
+    for (Place& place : places) {
         end(place);
+        place.passage.beginSteps();
+    }
     if (!leftovers.isEmpty())
         leftovers.addTo(endsAfterMaster.roomForAnother(), masterGain);
 }
