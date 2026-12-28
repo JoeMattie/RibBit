@@ -4,6 +4,7 @@
 #include "RackButton.h"
 #include "SliderBox.h"
 #include "pedals/PedalButton.h"
+#include "pedals/PedalParts.h"
 #include "pedals/PedalSlider.h"
 
 namespace iconsequence::mixer {
@@ -27,6 +28,7 @@ class EffectControls final : public juce::Component {
 public:
     // Screen readers say the title before the name of each setting. The height has room for that many rows.
     EffectControls(const EffectKind&, const juce::String& title, int rowsInHeight = 5);
+    ~EffectControls() override;
 
     void show(const Effect&);           // Whatever stands in the place now.
     void showHint(const juce::String&); // In the place of the note of the effect. Empty to show that again.
@@ -43,6 +45,7 @@ public:
     void resized() override;
 
 private:
+    std::unique_ptr<SliderBox> boxFor(const EffectSetting&, size_t placeOnPedal) const;
     void add(const EffectSetting&, size_t placeOnPedal);
     void add(const EffectButton&);
     void press(const EffectButton&);
@@ -53,6 +56,7 @@ private:
     const EffectKind& kind;
     const int rowsInHeight;
     const std::shared_ptr<const PedalDesign> pedal;
+    const std::unique_ptr<PedalParts> parts; // Null for a pedal with sliders, and for no pedal.
     Effect shown;
     juce::String hint;
     // Both are in the order of the rows.

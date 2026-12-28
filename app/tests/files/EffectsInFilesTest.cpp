@@ -115,6 +115,39 @@ TEST_CASE("a reverb from the mixer sounds in the exported file, and just the sam
     CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
 }
 
+TEST_CASE("a pumper from the mixer ducks the exported file on the beat, and just the same after Save and Open")
+{
+    Song held = oneShortNote();
+    held.instruments.front().controls = {{"attack", 1.0}, {"sustain", 100.0}, {"release", 10.0}};
+    slotIn(held, 0, {0, 4}) = Empty{}; // It lasts for the whole pattern of four seconds.
+    Mixed rig{held};
+    REQUIRE(rig.app.workspace.change(setEffect(1, Pumper{})));
+    rig.settle();
+    rig.press(rig.page(), "Mixer");
+    rig.set("Track 1 send to FX 2", 100);
+    rig.set("FX 2 Pumper Depth", 100);
+    rig.set("FX 2 Pumper Release", 10);
+    rig.set("FX 2 Pumper Shift", 25);
+    rig.press(rig.page(), "Mixer");
+    rig.exportTo(rig.wav);
+
+    const auto wav = readWav(rig.wav);
+    const auto loudest = [&](double from, double to) {
+        const auto frameAt = [&](double seconds) { return static_cast<int>(seconds * wav.sampleRate); };
+        REQUIRE(frameAt(to) <= wav.sound.getNumSamples());
+        return wav.sound.getMagnitude(0, frameAt(from), frameAt(to) - frameAt(from));
+    };
+    // The second beat is after 0.5 s, and the duck comes a quarter of a beat later.
+    CHECK(loudest(0.2, 0.4) > 0.01f);
+    CHECK(loudest(0.5, 0.6) > 0.01f);
+    CHECK(loudest(0.624, 0.626) < 0.1f * loudest(0.2, 0.4));
+    CHECK(loudest(0.7, 0.9) > 0.01f);
+
+    Mixed later{savedAndOpened(rig.app.editor.song())};
+    later.exportTo(later.wav);
+    CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
+}
+
 TEST_CASE("a track that goes through a filter from the mixer is quieter in the exported file, also after Save and Open")
 {
     Mixed without{oneShortNote()};

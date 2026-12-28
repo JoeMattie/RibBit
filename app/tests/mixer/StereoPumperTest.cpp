@@ -1,0 +1,736 @@
+// The pedal of the pumper: a car stereo, on which seven keys choose a setting and one dial changes it.
+
+#include "../HiddenWindow.h"
+#include "FaderMouse.h"
+#include "MixerRig.h"
+#include "mixer/pedals/StereoControls.h"
+#include "mixer/pedals/StereoPumper.h"
+
+#include <cmath>
+
+using namespace iconsequence;
+
+namespace {
+constexpr float oneNotch = test::FaderMouse::oneNotch;
+const juce::Point<float> padRight{401, 48.33f}, padDown{381.5f, 64.87f}, padLeft{362, 48.33f}, padUp{381.5f, 31.8f};
+const juce::StringArray keyNames{"Depth", "Speed", "Attack", "Hold", "Release", "Shape", "Shift"};
+
+// On the edge of the dial, in degrees from straight up. It is lower than wide, because the pedal leans back.
+juce::Point<float> onDial(float degrees)
+{
+    constexpr float radius = 30, lean = 0.848f;
+    const auto angle = juce::degreesToRadians(degrees);
+    return {68.5f + radius * std::sin(angle), 38.11f - radius * lean * std::cos(angle)};
+}
+
+// With a hand that goes the whole way through JUCE. All places are those on the pedal.
+struct StereoRig : test::MixerRig {
+    explicit StereoRig(const Pumper& pumper = {}) { set(pumper); }
+
+    mixer::EffectCard& card() { return test::find<mixer::EffectCard>(*panel, "FX 1"); }
+    mixer::StereoControls& stereo() { return test::find<mixer::StereoControls>(card(), {}); }
+    mixer::StereoKey& key(const juce::String& name) // There are two for Speed, and one of them is shown.
+    {
+        for (auto* child : stereo().getParentComponent()->getChildren())
+            if (auto* found = dynamic_cast<mixer::StereoKey*>(child))
+                if (found->isVisible() && found->name == name)
+                    return *found;
+        FAIL("No key says ", name);
+        std::abort();
+    }
+    Pumper pumper() const { return std::get<Pumper>(app.editor.song().effects[0]); }
+    int depth() const { return pumper().depth.value(); }
+    juce::String value() { return stereo().value.text(); } // What the pedal says at the right.
+
+    void set(const Effect& effect)
+    {
+        REQUIRE(app.workspace.change(setEffect(0, effect)));
+        settle();
+    }
+    void settle()
+    {
+        test::deliverMessages();
+        deliverChanges();
+    }
+    void undo()
+    {
+        app.workspace.undo();
+        settle();
+    }
+
+    void click(juce::Point<float> place, int pause = 1000)
+    {
+        window.clickAt(card(), place, time += pause);
+        settle();
+    }
+    void click(const juce::Component& control)
+    {
+        window.click(control, time += 1000);
+        settle();
+    }
+    void pressDial(float degrees)
+    {
+        hand = degrees;
+        window.pressAt(card(), onDial(hand), time += 1000);
+        settle();
+    }
+    void turnTo(float degrees) // In small moves, as a hand does.
+    {
+        const int moves = juce::roundToInt(std::ceil(std::abs(degrees - hand) / 5));
+        const auto each = (degrees - hand) / static_cast<float>(moves);
+        for (int move = 0; move < moves; ++move)
+            window.dragTo(card(), onDial(hand += each), time += 10);
+        settle();
+    }
+    void release()
+    {
+        window.releaseAt(card(), onDial(hand), time += 10);
+        settle();
+    }
+    void turnWheel(juce::Point<float> place, int notches)
+    {
+        time += 1000;
+        for (int notch = 0; notch < std::abs(notches); ++notch)
+            window.turnWheelAt(card(), place, {0, notches < 0 ? -oneNotch : oneNotch, false, false, false}, time += 10);
+        settle();
+    }
+    juce::Image picture(juce::Rectangle<int> part) { return card().createComponentSnapshot(part, true, 2.0f); }
+
+    juce::int64 time = 1000;
+    float hand = 0;
+    test::HiddenWindow window{*panel};
+};
+
+bool areAlike(const juce::Image& one, const juce::Image& other)
+{
+    REQUIRE(one.getBounds() == other.getBounds());
+    for (int y = 0; y < one.getHeight(); ++y)
+        for (int x = 0; x < one.getWidth(); ++x)
+            if (one.getPixelAt(x, y) != other.getPixelAt(x, y))
+                return false;
+    return true;
+}
+} // namespace
+
+TEST_CASE("each key of the stereo chooses its setting, and nothing in the song changes")
+{
+    StereoRig rig;
+    const auto song = rig.app.editor.song();
+    CHECK(rig.value() == "Depth 70%");
+    for (const auto& [name, amount] :
+         {std::pair{"Speed", "4 steps"}, {"Attack", "2%"}, {"Hold", "0%"}, {"Release", "60%"}, {"Shape", "50%"},
+          {"Shift", "0%"}, {"Depth", "70%"}}) {
+        CAPTURE(name);
+        auto& key = rig.key(name);
+        rig.window.press(key, rig.time += 1000);
+        for (int move = 1; move <= 5; ++move)
+            rig.window.dragTo(key, {10.0f, -20.0f * static_cast<float>(move)}, rig.time += 10); // It is no slider.
+        rig.window.release(key, rig.time += 10);
+        rig.settle();
+        CHECK(rig.value() == juce::String(name) + " " + amount);
+        CHECK(&rig.stereo().chosen() == &key);
+    }
+    CHECK(rig.app.editor.song() == song);
+    rig.undo();
+    CHECK(std::holds_alternative<Delay>(rig.app.editor.song().effects[0])); // From before the pumper came.
+}
+
+TEST_CASE("six degrees of the dial are one percent, and the mark goes with the hand")
+{
+    StereoRig rig{{.depth = PumperDepth{50}}};
+    rig.pressDial(0);
+    rig.turnTo(20); // Some of that could have been a tap.
+    const auto mark = rig.stereo().dial.mark();
+    const int depth = rig.depth();
+    rig.turnTo(80);
+    CHECK(rig.stereo().dial.mark() - mark == doctest::Approx(60).epsilon(0.01));
+    CHECK(rig.depth() == depth + 10);
+    CHECK(rig.value() == "Depth " + juce::String(depth + 10) + "%");
+    rig.turnTo(-40);
+    CHECK(rig.depth() == depth - 10);
+    rig.release();
+    CHECK(rig.depth() == depth - 10);
+
+    rig.click(rig.key("Shift"));
+    const auto afterwards = rig.stereo().dial.mark();
+    CHECK(afterwards - mark == doctest::Approx(-60).epsilon(0.01)); // Another key does not move it.
+}
+
+TEST_CASE("a press beside the keys never chooses another setting, wherever the keyboard is")
+{
+    StereoRig rig;
+    for (int click = 0; click < 5; ++click)
+        rig.click(padRight); // The pad leaves the keyboard where it is.
+    REQUIRE(rig.value() == "Shape 50%");
+    rig.window.setSize(1248, 165 + 377); // As in the app, the sends are in the same window.
+    rig.window.addAndMakeVisible(rig.board());
+    rig.board().setTopLeftPosition(0, 165);
+    auto& send = rig.send(3, 1);
+    send.grabKeyboardFocus();
+    REQUIRE(send.hasKeyboardFocus(false));
+    const juce::Point<float> value{300, 23}, screen{225, 50}, besideGrip{32, 80};
+
+    SUBCASE("on the dial")
+    {
+        rig.pressDial(0);
+        CHECK(rig.value() == "Shape 50%");
+        rig.turnTo(100);
+        rig.release();
+        CHECK(rig.pumper().shape.value() > 60);
+        CHECK(rig.pumper() == Pumper{.shape = rig.pumper().shape});
+        CHECK(send.hasKeyboardFocus(false));
+        rig.undo();
+        CHECK(rig.pumper() == Pumper{});
+    }
+    SUBCASE("on the value")
+    {
+        rig.click(value);
+        CHECK(send.hasKeyboardFocus(false));
+    }
+    SUBCASE("on the screen and on the empty parts")
+    {
+        for (const auto place : {screen, besideGrip}) {
+            send.grabKeyboardFocus();
+            rig.click(place);
+            CHECK(rig.value() == "Shape 50%");
+            CHECK(rig.key("Shape").hasKeyboardFocus(false)); // JUCE brings it to the first key.
+        }
+        rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::upKey});
+        rig.settle();
+        CHECK(rig.pumper() == Pumper{.shape = PumperShape{51}});
+        rig.undo();
+    }
+    SUBCASE("on a key, which is the one that chooses")
+    {
+        rig.click(rig.key("Hold"));
+        CHECK(rig.value() == "Hold 0%");
+        CHECK(rig.key("Hold").hasKeyboardFocus(false));
+        return;
+    }
+    CHECK(rig.value() == "Shape 50%");
+    CHECK(rig.stereo().chosen().name == "Shape");
+}
+
+TEST_CASE("the value stops at an end of its range, and turning back counts at once")
+{
+    StereoRig rig{{.depth = PumperDepth{95}}};
+    rig.pressDial(0);
+    rig.turnTo(400);
+    CHECK(rig.depth() == 100);
+    rig.turnTo(388);
+    CHECK(rig.depth() == 98);
+    rig.turnTo(-500);
+    CHECK(rig.depth() == 0);
+    rig.turnTo(-482);
+    CHECK(rig.depth() == 3);
+    rig.release();
+}
+
+TEST_CASE("all of Speed takes as much turning as 0 to 100%")
+{
+    for (const bool sync : {true, false}) {
+        CAPTURE(sync);
+        StereoRig rig{{.sync = sync, .steps = PumperSteps{1}, .speed = PumperSpeed{5}}};
+        rig.click(rig.key("Speed"));
+        rig.pressDial(0);
+        rig.turnTo(560);
+        CHECK(rig.pumper().steps.value() < 16);
+        CHECK(rig.pumper().speed.value() < 100);
+        rig.turnTo(615);
+        CHECK(rig.value() == (sync ? "Speed 16 steps" : "Speed 10 Hz"));
+        CHECK(rig.pumper().steps.value() == (sync ? 16 : 1)); // The other one keeps its number.
+        CHECK(rig.pumper().speed.value() == (sync ? 5 : 100));
+        rig.release();
+    }
+}
+
+TEST_CASE("each key and the dial change only one setting, and one turn is one step to undo")
+{
+    const std::vector<std::pair<juce::String, Pumper>> changed{
+        {"Depth", {.depth = PumperDepth{100}}},       {"Speed", {.steps = PumperSteps{16}}},
+        {"Attack", {.attack = PumperAttack{50}}},     {"Hold", {.hold = PumperHold{50}}},
+        {"Release", {.release = PumperRelease{100}}}, {"Shape", {.shape = PumperShape{100}}},
+        {"Shift", {.shift = PumperShift{50}}}};
+    for (const auto& [name, expected] : changed) {
+        CAPTURE(name);
+        StereoRig rig;
+        rig.click(rig.key(name));
+        rig.pressDial(0);
+        rig.turnTo(700);
+        rig.release();
+        CHECK(rig.pumper() == expected);
+        rig.undo();
+        CHECK(rig.pumper() == Pumper{});
+    }
+}
+
+TEST_CASE("Escape brings back the value from before the turn, and the rest of the turn counts for nothing")
+{
+    StereoRig rig;
+    rig.pressDial(0);
+    rig.turnTo(-90);
+    REQUIRE(rig.depth() < 65);
+    rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
+    rig.settle();
+    CHECK(rig.depth() == 70);
+    rig.turnTo(-200);
+    rig.release();
+    CHECK(rig.depth() == 70);
+    CHECK(rig.value() == "Depth 70%");
+}
+
+TEST_CASE("a double-click on the dial brings back the start value of the setting that is chosen")
+{
+    StereoRig rig{{.depth = PumperDepth{30}, .hold = PumperHold{25}}};
+    rig.click(rig.key("Hold"));
+    rig.click(onDial(0));
+    rig.click(onDial(0), 100);
+    CHECK(rig.pumper() == Pumper{.depth = PumperDepth{30}});
+    rig.undo();
+    CHECK(rig.pumper().hold.value() == 25);
+}
+
+TEST_CASE("the wheel over the dial and over the value goes by one small step, and over a key by none")
+{
+    StereoRig rig;
+    const juce::Point<float> value{300, 23};
+    const auto mark = rig.stereo().dial.mark();
+    rig.turnWheel(onDial(0), 1);
+    CHECK(rig.depth() == 71);
+    CHECK(rig.stereo().dial.mark() - mark == doctest::Approx(6).epsilon(0.01));
+    rig.turnWheel(value, -3);
+    CHECK(rig.depth() == 68);
+    CHECK(rig.value() == "Depth 68%");
+    rig.click(rig.key("Speed"));
+    rig.turnWheel(value, 1);
+    CHECK(rig.value() == "Speed 5 steps");
+    const auto before = rig.pumper();
+    rig.turnWheel(rig.key("Hold").getBounds().getCentre().toFloat(), 2);
+    CHECK(rig.pumper() == before);
+}
+
+TEST_CASE("left and right on the pad go through all settings, and from the last one to the first")
+{
+    StereoRig rig;
+    for (int click = 1; click <= 2 * keyNames.size(); ++click) {
+        rig.click(padRight);
+        CHECK(rig.stereo().chosen().name == keyNames[click % keyNames.size()]);
+    }
+    REQUIRE(rig.stereo().chosen().name == "Depth");
+    for (int click = keyNames.size() - 1; click >= 0; --click) {
+        rig.click(padLeft);
+        CHECK(rig.stereo().chosen().name == keyNames[click]);
+    }
+    CHECK(rig.pumper() == Pumper{});
+}
+
+TEST_CASE("up and down on the pad change the value by one small step")
+{
+    StereoRig rig;
+    const auto changed = [&](const juce::String& name, juce::Point<float> side) {
+        rig.click(rig.key(name));
+        rig.click(side);
+        return rig.value();
+    };
+    CHECK(changed("Depth", padUp) == "Depth 71%");
+    CHECK(changed("Depth", padDown) == "Depth 70%");
+    CHECK(changed("Speed", padUp) == "Speed 5 steps");
+    CHECK(changed("Shift", padDown) == "Shift " + juce::String::charToString(0x2212) + "1%");
+    CHECK(changed("Hold", padDown) == "Hold 0%"); // There is nothing below.
+    rig.set(Pumper{.sync = false});
+    CHECK(changed("Speed", padDown) == "Speed 1.9 Hz");
+    CHECK(changed("Speed", padUp) == "Speed 2 Hz");
+    CHECK(rig.pumper() == Pumper{.sync = false});
+}
+
+TEST_CASE("up on the pad goes on while it is held, and all of that is one step to undo")
+{
+    StereoRig rig;
+    rig.window.pressAt(rig.card(), padUp, rig.time += 1000);
+    test::letTimeGoBy(1000);
+    rig.window.releaseAt(rig.card(), padUp, rig.time += 1000);
+    rig.settle();
+    CHECK(rig.depth() > 75);
+    rig.undo();
+    CHECK(rig.depth() == 70);
+}
+
+TEST_CASE("the value that a held pad shows is the one that stays when it is let go")
+{
+    for (const auto side : {padUp, padDown}) {
+        CAPTURE(side.y);
+        StereoRig rig;
+        rig.window.pressAt(rig.card(), side, rig.time += 1000);
+        test::letTimeGoBy(1000);
+        rig.settle();
+        const int shown = rig.depth();
+        REQUIRE(std::abs(shown - 70) > 5);
+        rig.window.releaseAt(rig.card(), side, rig.time += 1000);
+        rig.settle();
+        CHECK(rig.depth() == shown);
+        rig.click(side);
+        CHECK(rig.depth() == (shown > 70 ? shown + 1 : shown - 1)); // A tap is a step, as ever.
+    }
+}
+
+TEST_CASE("a held pad changes nothing any more once something else stands in the place of its pumper")
+{
+    constexpr int longEnough = 600; // For some steps.
+    const Pumper other{.depth = PumperDepth{20}};
+    StereoRig rig{other};
+    rig.set(Delay{});
+    rig.set(Pumper{});
+    rig.window.pressAt(rig.card(), padUp, rig.time += 1000);
+    test::letTimeGoBy(longEnough);
+    rig.settle();
+    REQUIRE(rig.depth() > 70);
+
+    SUBCASE("Undo takes it out, and then brings back the one before")
+    {
+        rig.undo();
+        REQUIRE(rig.pumper() == Pumper{});
+        rig.undo();
+        REQUIRE(std::holds_alternative<Delay>(rig.app.editor.song().effects[0]));
+        test::letTimeGoBy(longEnough);
+        rig.settle();
+        REQUIRE(std::holds_alternative<Delay>(rig.app.editor.song().effects[0]));
+        rig.undo();
+    }
+    SUBCASE("another song comes, and the mixer does not know it yet")
+    {
+        Song song = makeNewSong();
+        song.effects[0] = other;
+        REQUIRE(rig.app.workspace.openSong(song).ok());
+    }
+    REQUIRE(rig.pumper() == other);
+    test::letTimeGoBy(longEnough);
+    rig.settle();
+    test::letTimeGoBy(longEnough);
+    rig.window.releaseAt(rig.card(), padUp, rig.time += 1000);
+    rig.settle();
+    CHECK(rig.pumper() == other);
+    CHECK(rig.value() == "Depth 20%");
+
+    rig.click(padUp);
+    CHECK(rig.depth() == 21);
+}
+
+TEST_CASE("Sync changes the number of Speed, also under the keyboard, and Speed stays chosen")
+{
+    StereoRig rig;
+    auto& sync = test::find(*rig.panel, "FX 1 Pumper Speed sync");
+    SUBCASE("after a click")
+    {
+        rig.click(rig.key("Speed"));
+    }
+    SUBCASE("with the keyboard")
+    {
+        rig.key("Speed").grabKeyboardFocus();
+    }
+    CHECK(rig.value() == "Speed 4 steps");
+    rig.click(sync);
+    CHECK_FALSE(rig.pumper().sync);
+    CHECK(rig.value() == "Speed 2 Hz");
+    CHECK(rig.key("Speed").hasKeyboardFocus(false));
+    rig.click(sync);
+    CHECK(rig.value() == "Speed 4 steps");
+    CHECK(rig.key("Speed").hasKeyboardFocus(false));
+}
+
+TEST_CASE("the keyboard and screen readers reach all seven settings, each with its name and its amount")
+{
+    StereoRig rig;
+    auto& parent = *rig.stereo().getParentComponent();
+    juce::StringArray order;
+    for (auto* control : parent.createKeyboardFocusTraverser()->getAllComponents(&parent))
+        order.add(control->getTitle().fromFirstOccurrenceOf("FX 1 Pumper ", false, false));
+    CHECK(order.joinIntoString(", ") == "Depth, Speed, Speed sync, Attack, Hold, Release, Shape, Shift");
+    CHECK_FALSE(rig.stereo().isAccessible()); // Dial, pad and value would only say all of it once more.
+    for (const auto& name : keyNames) {
+        CAPTURE(name);
+        auto& key = rig.key(name);
+        CHECK(key.isAccessible());
+        key.grabKeyboardFocus();
+        CHECK(rig.stereo().chosen().name == name);
+        const int before = key.amount();
+        rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::upKey});
+        rig.settle();
+        CHECK(key.amount() == before + 1);
+        CHECK(rig.value() == name + " " + key.getTextFromValue(key.getValue()));
+    }
+
+    // A screen reader can also change one that the keyboard is not on.
+    rig.key("Hold").setValue(20, juce::sendNotificationSync);
+    rig.settle();
+    CHECK(rig.value() == "Hold 20%");
+    CHECK(rig.key("Hold").hasKeyboardFocus(false));
+    rig.click(padRight);
+    CHECK(rig.key("Release").hasKeyboardFocus(false)); // Or the arrow keys would go on with Hold.
+}
+
+TEST_CASE("the mixer can go away while a key of the stereo has the keyboard")
+{
+    StereoRig rig;
+    rig.key("Shift").grabKeyboardFocus();
+    REQUIRE(rig.key("Shift").hasKeyboardFocus(false));
+    rig.panel.reset(); // Any key that was told afterwards would be found by the memory check.
+    CHECK(juce::Component::getCurrentlyFocusedComponent() == nullptr);
+}
+
+TEST_CASE("another key ends the turn of a hand that still holds the dial")
+{
+    StereoRig rig;
+    rig.pressDial(0);
+    rig.turnTo(60);
+    const int depth = rig.depth();
+    REQUIRE(depth > 70);
+    rig.key("Hold").grabKeyboardFocus(); // As a second finger would do.
+    rig.turnTo(200);
+    rig.release();
+    CHECK(rig.pumper() == Pumper{.depth = PumperDepth{depth}});
+    CHECK(rig.value() == "Hold 0%");
+
+    rig.pressDial(0);
+    rig.turnTo(100);
+    rig.release();
+    CHECK(rig.pumper().hold.value() > 0);
+    rig.undo();
+    CHECK(rig.pumper() == Pumper{.depth = PumperDepth{depth}}); // A step of its own, so nothing is still held.
+}
+
+TEST_CASE("each control of the stereo is where one sees it, and the pad has the corner that it shares with the cross")
+{
+    StereoRig rig;
+    auto& card = rig.card();
+    const auto at = [&](float x, float y) { return card.getComponentAt(juce::Point{x, y}); };
+    const auto pad = [&](int side) { return &rig.stereo().pad.side(side); };
+    for (int key = 0; key < keyNames.size(); ++key)
+        for (const float y : {79.0f, 94.0f}) // The word and the light.
+            CHECK(at(103.9f + 34.6f * (static_cast<float>(key) + 0.5f), y) == &rig.key(keyNames[key]));
+    CHECK(at(68.5f, 38) == &rig.stereo().dial);
+    CHECK(at(68.5f, 82) == &rig.stereo().dial); // The grip below it.
+    CHECK(at(32, 80) == &card);                 // Beside the grip.
+    CHECK(at(59, 92) == &test::find(card, "FX 1 on"));
+    CHECK(at(391, 92) == &test::find(card, "FX 1 Pumper Speed sync"));
+    CHECK(at(padRight.x, padRight.y) == pad(0));
+    CHECK(at(padDown.x, padDown.y) == pad(1));
+    CHECK(at(padLeft.x, padLeft.y) == pad(2));
+    CHECK(at(padUp.x, padUp.y) == pad(3));
+    CHECK(at(385, 49) == pad(0)); // The middle belongs to the nearest side.
+    CHECK(at(400, 22) == pad(3));
+    CHECK(at(411, 18) == &test::find(card, "Remove FX 1"));
+    CHECK(at(225, 50) == &card); // The screen is no control, and has the hint of the effect.
+    CHECK(card.getTooltip() == "Tracks go through this effect");
+    CHECK(rig.key("Hold").getTooltip().contains("Double-click the dial to return to 0%."));
+}
+
+TEST_CASE("all words and all values have room on the glass of the stereo")
+{
+    StereoRig rig;
+    const auto widthOf = [](const juce::Font& font, const juce::String& text) {
+        return juce::GlyphArrangement::getStringWidth(font, text);
+    };
+    constexpr float betweenKeys = 34.6f;
+    float before = 0;
+    for (const auto& name : keyNames) {
+        CAPTURE(name);
+        const auto width = widthOf(look::font::label().withHeight(11).boldened(), name);
+        CHECK((before + width) / 2 < betweenKeys);
+        CHECK(width <= static_cast<float>(rig.key(name).getWidth() + 8));
+        before = width;
+    }
+    for (const auto& row : mixer::kindOf(Pumper{})->rows)
+        for (const auto& setting : row.settings)
+            for (int amount = setting.lowest; amount <= setting.highest; ++amount) {
+                const auto text = setting.text(amount);
+                CAPTURE(text);
+                CHECK(widthOf(look::font::label(), setting.name) + 5 + widthOf(look::font::heading(), text) <=
+                      static_cast<float>(rig.stereo().value.getWidth()));
+            }
+    const auto& design = *mixer::stereoPumper();
+    CHECK(widthOf(look::font::heading(), "FX 8") <= static_cast<float>(design.place.getWidth()));
+    CHECK(widthOf(look::font::label(), "Pumper") <= static_cast<float>(design.kind.getWidth()));
+    CHECK(widthOf(design.fontOfButtons(), "Off") <= static_cast<float>(design.onWord.getWidth()));
+    CHECK(widthOf(design.fontOfButtons(), "Sync") <= design.buttons.front().face.getWidth());
+}
+
+TEST_CASE("the lights of the stereo go out while it is off, and its values can still be set")
+{
+    StereoRig rig;
+    const juce::Rectangle ring{27, 10, 70, 60}, pad{350, 25, 60, 50}, onButton{38, 87, 40, 10};
+    const juce::Rectangle key{108, 82, 31, 15}, title{108, 15, 100, 8}; // Beside the light of dial and screen.
+    const auto screen = mixer::stereoPumper()->screen;
+    const std::vector lights{ring, pad, onButton, screen};
+    std::vector<juce::Image> lit;
+    for (const auto& light : lights)
+        lit.push_back(rig.picture(light));
+    const auto chosenKey = rig.picture(key), litTitle = rig.picture(title);
+
+    rig.click(test::find(rig.card(), "FX 1 on"));
+    REQUIRE_FALSE(rig.pumper().isOn);
+    for (size_t light = 0; light < lights.size(); ++light)
+        CHECK_FALSE(areAlike(rig.picture(lights[light]), lit[light]));
+    CHECK(areAlike(rig.picture(key), chosenKey));
+    CHECK(areAlike(rig.picture(title), litTitle)); // No light lies on the letters.
+    CHECK(rig.value() == "Depth 70%");
+    rig.pressDial(0);
+    rig.turnTo(100);
+    rig.release();
+    CHECK(rig.depth() > 80);
+}
+
+TEST_CASE("the screen of the stereo shows the dolphins and two full bars, and is dark while it is off")
+{
+    StereoRig rig;
+    const auto screen = mixer::stereoPumper()->screen;
+    const auto brightnessAt = [&](const juce::Image& picture, juce::Point<float> place) {
+        const auto inScreen = (place - screen.getPosition().toFloat()) * 2;
+        return int{picture.getPixelAt(juce::roundToInt(inScreen.x), juce::roundToInt(inScreen.y)).getGreen()};
+    };
+    std::vector<juce::Point<float>> middlesOfSteps;
+    for (int step = 0; step < 10; ++step)
+        for (const float x : {121.2f, 328.9f})
+            middlesOfSteps.push_back({x, 73.6f - 4.6f * static_cast<float>(step)});
+    const juce::Point<float> backOfDolphin{210, 47.1f}, skyAbove{135, 32};
+
+    const auto on = rig.picture(screen);
+    for (const auto& step : middlesOfSteps)
+        CHECK(brightnessAt(on, step) > 200);
+    CHECK(brightnessAt(on, backOfDolphin) > 120);
+    CHECK(brightnessAt(on, skyAbove) < 60);
+
+    rig.set(Pumper{.isOn = false});
+    const auto off = rig.picture(screen);
+    for (const auto& step : middlesOfSteps)
+        CHECK(brightnessAt(off, step) < 40);
+    CHECK(brightnessAt(off, backOfDolphin) < 40);
+}
+
+namespace {
+constexpr SlotPosition slotOfNote{0, 2};
+
+struct NoteRig : StereoRig {
+    explicit NoteRig(const Pumper& pumper = {}) : StereoRig(pumper) { workspace.showSide(PatternSide::automation); }
+
+    void putNote(const ControlChanges& changes)
+    {
+        REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), slotOfNote, {.changes = changes})));
+        settle();
+    }
+    ControlChanges changes() const { return workspace.shownAutomation().at(slotOfNote).changes; }
+    void playOn(int steps)
+    {
+        for (int part = 0; part < 4 * steps; ++part)
+            run(framesPerStep / 4);
+        settle();
+    }
+
+    Workspace& workspace = app.workspace;
+};
+} // namespace
+
+TEST_CASE("a turn of the dial goes into an armed note for each setting, and Undo takes it out again")
+{
+    for (const bool sync : {true, false})
+        for (const auto& name : keyNames) {
+            CAPTURE(sync);
+            CAPTURE(name);
+            NoteRig rig{Pumper{.sync = sync}};
+            rig.workspace.putAutomationNote(slotOfNote);
+            rig.workspace.setArmed(true);
+            REQUIRE(rig.workspace.isArmed());
+            rig.settle();
+            auto& key = rig.key(name);
+            rig.click(key);
+            const int usual = key.amount();
+            rig.pressDial(0);
+            rig.turnTo(60);
+            rig.release();
+            CHECK(key.amount() > usual);
+            CHECK(key.isInNote());
+            CHECK(rig.pumper() == Pumper{.sync = sync});
+            const bool isInHertz = name == "Speed" && !sync;
+            const auto setting = name == "Speed" ? juce::String{sync ? "speed_steps" : "speed_hz"} : name.toLowerCase();
+            const auto control = ("effect.1.pumper." + setting).toStdString();
+            CHECK(rig.changes() == ControlChanges{{control, key.amount() / (isInHertz ? 10.0 : 1.0)}});
+
+            rig.undo();
+            CHECK(rig.changes().empty());
+            CHECK(key.amount() == usual);
+            CHECK_FALSE(key.isInNote());
+        }
+}
+
+TEST_CASE("a key of the stereo has the purple edge while a selected note changes it, and a right click takes it out")
+{
+    NoteRig rig;
+    const juce::Rectangle depth{104, 82, 35, 15}, hold{208, 82, 34, 15};
+    const auto depthBefore = rig.picture(depth), holdBefore = rig.picture(hold);
+    rig.putNote({{"effect.1.pumper.hold", 30.0}});
+    CHECK(areAlike(rig.picture(hold), holdBefore)); // It is not selected yet.
+    rig.workspace.tapSlot(slotOfNote);
+    rig.settle();
+    CHECK_FALSE(areAlike(rig.picture(hold), holdBefore));
+    CHECK(areAlike(rig.picture(depth), depthBefore));
+    CHECK(rig.key("Hold").getTooltip().contains("right click"));
+
+    rig.window.button = juce::ModifierKeys::rightButtonModifier;
+    rig.click(rig.key("Hold"));
+    CHECK(rig.changes().empty());
+    CHECK_FALSE(rig.key("Hold").isInNote());
+    CHECK(rig.pumper() == Pumper{});
+    CHECK(rig.value() == "Hold 0%");
+}
+
+TEST_CASE("On and Sync of the stereo have the purple edge as well, and a right click takes them out")
+{
+    for (const auto& [name, control] :
+         {std::pair{"FX 1 on", "effect.1.pumper.on"}, {"FX 1 Pumper Speed sync", "effect.1.pumper.sync"}}) {
+        CAPTURE(name);
+        NoteRig rig;
+        auto& button = rig.effectButton(name);
+        const auto place = rig.card().getLocalArea(&button, button.getLocalBounds());
+        const auto before = rig.picture(place);
+        rig.putNote({{control, std::string{"on"}}}); // As it is in the song.
+        CHECK(areAlike(rig.picture(place), before));
+        rig.workspace.tapSlot(slotOfNote);
+        rig.settle();
+        CHECK_FALSE(areAlike(rig.picture(place), before));
+
+        rig.window.button = juce::ModifierKeys::rightButtonModifier;
+        rig.click(button);
+        CHECK(rig.changes().empty());
+        CHECK(rig.pumper() == Pumper{});
+    }
+}
+
+TEST_CASE("while the song plays, a note on Sync changes which Speed the glass shows, and Speed stays chosen")
+{
+    NoteRig rig;
+    rig.putNote({{"effect.1.pumper.sync", std::string{"off"}}});
+    rig.click(rig.key("Speed"));
+    CHECK(rig.value() == "Speed 4 steps");
+    rig.workspace.togglePlay();
+    rig.playOn(3);
+    CHECK(rig.value() == "Speed 2 Hz");
+    CHECK_FALSE(rig.effectButton("FX 1 Pumper Speed sync").getToggleState());
+    rig.workspace.togglePlay();
+    rig.playOn(1);
+    CHECK(rig.value() == "Speed 4 steps");
+    CHECK(rig.pumper() == Pumper{});
+}
+
+TEST_CASE("while the song plays, the value on the glass follows the notes, and after Stop it is the one of the song")
+{
+    NoteRig rig;
+    rig.putNote({{"effect.1.pumper.depth", 20.0}, {"effect.1.pumper.shape", 90.0}});
+    rig.workspace.togglePlay();
+    rig.playOn(1);
+    CHECK(rig.value() == "Depth 70%");
+    rig.playOn(2);
+    CHECK(rig.value() == "Depth 20%"); // And no other setting gets chosen by itself.
+    CHECK(rig.pumper() == Pumper{});
+    rig.workspace.togglePlay();
+    rig.playOn(1);
+    CHECK(rig.value() == "Depth 70%");
+}

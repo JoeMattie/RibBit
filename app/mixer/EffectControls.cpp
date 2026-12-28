@@ -8,11 +8,16 @@ constexpr int buttonWidth = 36;
 } // namespace
 
 EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String& title, int rowsInHeightToUse)
-    : kind(kindToShow), rowsInHeight(rowsInHeightToUse), pedal(pedalOf(kind))
+    : kind(kindToShow),
+      rowsInHeight(rowsInHeightToUse),
+      pedal(pedalOf(kind)),
+      parts(pedal != nullptr && pedal->makeParts != nullptr ? pedal->makeParts() : nullptr)
 {
     setTitle(title);
     setDescription(kind.note);
     setInterceptsMouseClicks(pedal == nullptr, true); // They cover all of a pedal, and its card has the hint.
+    if (parts != nullptr)
+        addAndMakeVisible(*parts);
     size_t placeOnPedal = 0;
     for (const auto& row : kind.rows) {
         for (const auto& setting : row.settings)
@@ -23,20 +28,39 @@ EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String&
     }
 }
 
-void EffectControls::add(const EffectSetting& setting, size_t placeOnPedal)
+// JUCE gives the keyboard from a control that goes away to the next one, which would tell the parts of a pedal about
+// it. They still know both. Nothing in here gets the keyboard once all of it is hidden.
+EffectControls::~EffectControls()
+{
+    setVisible(false);
+}
+
+std::unique_ptr<SliderBox> EffectControls::boxFor(const EffectSetting& setting, size_t placeOnPedal) const
 {
     const SliderBox::Range range{setting.lowest, setting.highest, setting.read(kind.usual), setting.perNotch,
                                  setting.skew};
-    auto* box = sliders.add(pedal != nullptr
-                                ? new PedalSlider(setting.name, range, setting.text, pedal, placeOnPedal)
-                                : new SliderBox(setting.name, range, setting.text));
+    if (parts != nullptr)
+        return parts->boxFor(setting.name, range, setting.text, placeOnPedal);
+    if (pedal != nullptr)
+        return std::make_unique<PedalSlider>(setting.name, range, setting.text, pedal, placeOnPedal);
+    return std::make_unique<SliderBox>(setting.name, range, setting.text);
+}
+
+void EffectControls::add(const EffectSetting& setting, size_t placeOnPedal)
+{
+    auto* box = sliders.add(boxFor(setting, placeOnPedal));
     const auto usual = box->getTextFromValue(box->getDoubleClickReturnValue());
     box->setTitle(getTitle() + " " + setting.name);
-    const char* way = "";
-    if (pedal != nullptr)
-        way = pedal->sliders[placeOnPedal].isUpright() ? " up or down" : " left or right";
-    box->explain(juce::String(setting.explanation) + ".\nDrag" + way + " to change. Double-click to return to " +
-                 usual + ".");
+    juce::String how;
+    if (parts != nullptr) {
+        how = parts->howToChange(usual);
+    } else {
+        const char* way = "";
+        if (pedal != nullptr)
+            way = pedal->sliders[placeOnPedal].isUpright() ? " up or down" : " left or right";
+        how = juce::String("Drag") + way + " to change. Double-click to return to " + usual + ".";
+    }
+    box->explain(juce::String(setting.explanation) + ".\n" + how);
     box->setExplicitFocusOrder(getNumChildComponents() + 1); // As in the rows, wherever it stands on a pedal.
     addChildComponent(box);
 }
@@ -106,6 +130,8 @@ void EffectControls::show(const Effect& effect)
         for (const auto& button : row.buttons)
             buttons[nextButton++]->setToggleState(isLit(button, effect), juce::dontSendNotification);
     }
+    if (parts != nullptr)
+        parts->show(effect);
 }
 
 // The settings of a row take turns in one place, such as the gap of a reverb in milliseconds and in steps. When one
@@ -117,10 +143,12 @@ void EffectControls::handOverKeyboard(const EffectRow& row, int firstBox)
     int next = firstBox;
     for (const auto& setting : row.settings) {
         auto* box = sliders[next++];
-        if (setting.isShown(shown))
+        if (setting.isShown(shown)) {
+            box->showAmount(setting.read(shown)); // Before the keyboard comes, because a screen reader says it then.
             comes = box;
-        else if (box->hasKeyboardFocus(true))
+        } else if (box->hasKeyboardFocus(true)) {
             leaves = box;
+        }
     }
     if (leaves == nullptr || comes == nullptr)
         return;
@@ -138,6 +166,8 @@ void EffectControls::forgetInput()
 {
     for (auto* box : sliders)
         box->endDrag();
+    if (parts != nullptr)
+        parts->forgetInput();
 }
 
 int EffectControls::rowHeight() const
@@ -160,8 +190,11 @@ void EffectControls::paint(juce::Graphics& g)
 void EffectControls::resized()
 {
     if (pedal != nullptr) {
-        for (auto* each : sliders)
-            each->setBounds(static_cast<PedalSlider*>(each)->place().field);
+        if (parts != nullptr)
+            parts->setBounds(getLocalBounds()); // The boxes have their places already.
+        else
+            for (auto* each : sliders)
+                each->setBounds(static_cast<PedalSlider*>(each)->place().field);
         for (int button = 0; button < buttons.size(); ++button)
             buttons[button]->setBounds(pedal->buttons[static_cast<size_t>(button)].field);
         return;

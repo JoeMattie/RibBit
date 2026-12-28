@@ -114,11 +114,11 @@ inline bool isNear(juce::Colour drawn, juce::Colour expected)
            areNear(drawn.getGreen(), expected.getGreen()) && areNear(drawn.getBlue(), expected.getBlue());
 }
 
-// The Gap of a reverb. There are two of the same name, one for milliseconds and one for steps, and only one of them can
-// be seen.
-inline mixer::SliderBox& gapOf(MixerRig& rig, int place)
+// For a setting such as the Gap of a reverb. There are two of the same name, one for a time and one for steps, and only
+// one of them can be seen.
+inline mixer::SliderBox& shownOf(MixerRig& rig, int place, const juce::String& name, const juce::String& kind)
 {
-    auto& either = rig.setting(place, "Gap", "Reverb");
+    auto& either = rig.setting(place, name, kind);
     mixer::SliderBox* found = nullptr;
     for (auto* child : either.getParentComponent()->getChildren())
         if (child->isVisible() && child->getTitle() == either.getTitle()) {
@@ -127,6 +127,11 @@ inline mixer::SliderBox& gapOf(MixerRig& rig, int place)
         }
     REQUIRE(found != nullptr);
     return *found;
+}
+
+inline mixer::SliderBox& gapOf(MixerRig& rig, int place)
+{
+    return shownOf(rig, place, "Gap", "Reverb");
 }
 
 } // namespace iconsequence::test

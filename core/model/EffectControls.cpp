@@ -16,11 +16,15 @@ template <typename Kind, typename Value>
 Value valueWith(Value Kind::*);
 
 template <auto member>
-constexpr EffectControl control(std::string_view kind, std::string_view setting, SlideBy slides, int partsInOne = 1)
+constexpr EffectControl control(std::string_view kind,
+    std::string_view setting,
+    SlideBy slides,
+    int partsInOne = 1,
+    int songVersion = automatedSettingsVersion)
 {
     using Kind = decltype(kindWith(member));
     using Value = decltype(valueWith(member));
-    return {kind, setting, Value::lowest, Value::highest, slides, automatedSettingsVersion,
+    return {kind, setting, Value::lowest, Value::highest, slides, songVersion,
         [](const Effect& effect) {
             const auto* found = std::get_if<Kind>(&effect);
             return found ? std::optional((found->*member).value()) : std::nullopt;
@@ -56,11 +60,12 @@ template <const auto& words>
 constexpr int lastOf = static_cast<int>(words.size()) - 1;
 
 template <auto member, const auto& words>
-constexpr EffectControl choice(std::string_view kind, std::string_view setting)
+constexpr EffectControl choice(
+    std::string_view kind, std::string_view setting, int songVersion = automatedSwitchesVersion)
 {
     using Kind = decltype(kindWith(member));
     using Value = decltype(valueWith(member));
-    return {kind, setting, 0, lastOf<words>, SlideBy::jump, automatedSwitchesVersion,
+    return {kind, setting, 0, lastOf<words>, SlideBy::jump, songVersion,
         [](const Effect& effect) {
             const auto* found = std::get_if<Kind>(&effect);
             return found ? std::optional(static_cast<int>(found->*member)) : std::nullopt;
@@ -70,6 +75,12 @@ constexpr EffectControl choice(std::string_view kind, std::string_view setting)
                 found->*member = static_cast<Value>(std::clamp(value, 0, lastOf<words>));
         },
         1, words};
+}
+
+template <auto member>
+constexpr EffectControl ofPumper(std::string_view setting, SlideBy slides, int partsInOne = 1)
+{
+    return control<member>("pumper", setting, slides, partsInOne, pumperVersion);
 }
 
 constexpr std::array<EffectControl, effectControlCount> all{
@@ -113,6 +124,16 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&Compressor::attack>("compressor", "attack_ms", SlideBy::octaves),
     control<&Compressor::release>("compressor", "release_ms", SlideBy::octaves),
     control<&Compressor::gain>("compressor", "gain", SlideBy::even, 2),
+    choice<&Pumper::isOn, offAndOn>("pumper", "on", pumperVersion),
+    ofPumper<&Pumper::depth>("depth", SlideBy::even),
+    ofPumper<&Pumper::steps>("speed_steps", SlideBy::jump),
+    ofPumper<&Pumper::speed>("speed_hz", SlideBy::octaves, 10),
+    choice<&Pumper::sync, offAndOn>("pumper", "sync", pumperVersion),
+    ofPumper<&Pumper::attack>("attack", SlideBy::even),
+    ofPumper<&Pumper::hold>("hold", SlideBy::even),
+    ofPumper<&Pumper::release>("release", SlideBy::even),
+    ofPumper<&Pumper::shape>("shape", SlideBy::even),
+    ofPumper<&Pumper::shift>("shift", SlideBy::even),
 };
 
 } // namespace
