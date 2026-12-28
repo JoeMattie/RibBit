@@ -50,6 +50,11 @@ Stored storedIn(const Song& song, std::size_t control)
     const auto found = settings.find(std::string{controlInfo(setting.control).id});
     return {instrument.sound, found == settings.end() ? std::nullopt : std::optional{found->second}};
 }
+
+bool isIn(const Song& song, std::size_t control)
+{
+    return control >= automated::firstOfTracks || automated::Setting::from(control).instrument < song.instruments.size();
+}
 } // namespace
 
 HeardControls::Token HeardControls::show(Part part)
@@ -160,6 +165,9 @@ bool HeardControls::update(const Moment& moment)
 void HeardControls::followSong(std::shared_ptr<const Song> now)
 {
     const auto before = std::exchange(song, std::move(now));
+    // Undo can take an instrument away while a hand is still on a button that was for it.
+    std::erase_if(hands, [this](const auto& hand) { return !isIn(*song, hand.first); });
+    std::erase_if(shown, [this](const auto& each) { return !isIn(*song, each.first); });
     if (!before || before == song || (!isPlaying && shown.empty()))
         return;
     forEachInView([&](std::size_t control) {
@@ -223,8 +231,8 @@ const Song* HeardControls::over(const std::shared_ptr<const Song>& original) con
     copy.song->masterVolume = original->masterVolume;
     std::optional<std::size_t> restored;
     for (const auto& [control, value] : copy.values) {
-        if (control >= automated::firstOfTracks)
-            break;
+        if (control >= automated::firstOfTracks || !isIn(*original, control))
+            break; // They come in the order of their numbers, so the next ones are not in it either.
         const auto instrument = automated::Setting::from(control).instrument;
         if (std::exchange(restored, instrument) != instrument)
             copy.song->instruments[instrument] = original->instruments[instrument];

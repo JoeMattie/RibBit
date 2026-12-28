@@ -23,7 +23,7 @@ void MixerButton::openOrClose()
         context.panels.closePanel();
         return;
     }
-    auto panel = std::make_unique<MixerPanel>(context);
+    auto panel = std::make_unique<MixerPanel>(context, shelfPositions);
     panel->addComponentListener(this);
     mixer = panel.get();
     setOn(true);

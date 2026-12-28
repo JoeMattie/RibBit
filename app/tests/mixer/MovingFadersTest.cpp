@@ -375,7 +375,7 @@ TEST_CASE("all that automation can move in the mixer moves, also after an edit, 
     CHECK(rig.workspace.songOnControls() == rig.app.editor.song());
     CHECK(rig.app.editor.song() == rig.before);
 
-    rig.panel = std::make_unique<MixerPanel>(rig.app);
+    rig.panel = std::make_unique<MixerPanel>(rig.app, rig.positions);
     rig.playTo(4);
     CHECK(rig.workspace.songOnControls() == asHeard());
 }

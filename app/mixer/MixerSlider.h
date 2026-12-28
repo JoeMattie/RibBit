@@ -29,6 +29,10 @@ public:
     // come.
     std::function<void()> onStay = [] {};
 
+    // Whether something around it takes this movement of the wheel.
+    std::function<bool(const juce::MouseEvent&, const juce::MouseWheelDetails&)> leavesWheel =
+        [](const auto&, const auto&) { return false; };
+
     RightClick rightClick;
 
     // For an amount that automation moves while the song plays. A drag keeps what the first one gives, so that the

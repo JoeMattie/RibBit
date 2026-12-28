@@ -15,7 +15,8 @@ struct AppContext;
 
 // Everything about the song as a whole. On the left is the open song, with its title and author, the buttons to save
 // and export it, and its picture. On the right are the folders and songs of the disk. It closes when a song was opened
-// from a file, to show that song in the grid.
+// from a file, to show that song in the grid. When the other of two open songs comes into view, it stays open and shows
+// that one.
 //
 // While another song is selected on the right, the left side shows that one, as it was last saved. Then nothing there
 // can be changed, and Save still saves the open song. In Version mode, that is the newest version of the selected song.
@@ -73,6 +74,7 @@ private:
     void refreshSaving();
     juce::String typedTitle() const;
     void lookForNewNames();
+    const SongBrowser::Row* songToOverwrite() const; // None while no song has this title.
     SaveButtons saveButtons() const;
     void pressFirst();
     void pressSecond();
@@ -82,6 +84,7 @@ private:
     void refreshMessage();
     void refreshBrowser();
     void placePicture();
+    void placeNotes();
     juce::String textOf(const Field&) const; // Of the song that is shown.
     void closeLater();
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
@@ -126,10 +129,10 @@ private:
     SongGallery gallery; // In the same place. One of the two shows.
     juce::TextButton open{"Open"};
     juce::TextButton cancel{"Cancel"};
+    juce::Rectangle<int> notePlace; // Beside Cancel, for these three.
+    juce::Label reason;             // Why a button is grey, or how many files Rename changes.
     std::unique_ptr<juce::Component> unsavedNote;
     MovedNote movedNote;
-    juce::String note; // Beside Cancel: why a button is grey, or how many files Rename changes.
-    juce::Rectangle<int> noteBounds;
     juce::TextButton remove{"Delete"};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongWindow)
