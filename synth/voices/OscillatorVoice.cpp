@@ -46,6 +46,12 @@ void OscillatorVoice::glideTo(const Note& note, double stepsLate)
     held.start(stepsLate);
 }
 
+void OscillatorVoice::changeChord(const ArpPitches& pitches)
+{
+    endTick();
+    now.changeChord(pitches);
+}
+
 void OscillatorVoice::release()
 {
     if (active && !envelope.hasBegun())
