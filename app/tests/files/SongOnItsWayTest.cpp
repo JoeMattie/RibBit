@@ -1,3 +1,4 @@
+#include "../TimeGoesBy.h"
 #include "AAndBRig.h"
 
 #include <atomic>
@@ -229,7 +230,7 @@ TEST_CASE("a Save as from before song B was opened keeps only its own two files 
     }
     rig.desk.open(tram, b); // Only this opens B during a Save as.
     if (drive != nullptr) {
-        test::letTimeGoBy(50);
+        test::waitInRealTime(50); // The look is on another thread.
         CHECK(rig.asked().isEmpty());
         drive->answer();
     }
