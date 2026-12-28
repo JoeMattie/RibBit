@@ -97,8 +97,7 @@ bool changesSound(const ControlChanges& changes, const ControlName& sound)
 }
 
 /// The changes of an automation note, with those of the other oscillators beside the ones that it makes in this sound.
-/// Empty when they cannot follow. When one note changes only Volume and another one only Sub, the other of the two counts
-/// as the sound itself has it.
+/// Empty when they cannot follow. When only one of Volume and Sub changes, the other one counts as the sound itself has it.
 std::optional<ControlChanges> forAllOscillators(const ControlChanges& changes, const ControlName& sound,
                                                 const OldChord& chord)
 {
@@ -143,6 +142,30 @@ std::optional<ControlChanges> forAllOscillators(const ControlChanges& changes, c
     return all;
 }
 
+/// The levels of the oscillators depend on Volume and Sub together. So a note that changes only one of them would also
+/// need the other one as an earlier note has left it, and nobody knows which note that will be.
+class LoudnessChanges {
+public:
+    void add(const ControlChanges& changes, ControlName sound)
+    {
+        const auto isChanged = [&](Control control) {
+            sound.setting = controlInfo(control).id;
+            return changes.contains(sound.text());
+        };
+        const bool volume = isChanged(Control::volume);
+        const bool sub = isChanged(Control::subLevel);
+        anyVolume = anyVolume || volume;
+        anySub = anySub || sub;
+        anyAlone = anyAlone || volume != sub;
+    }
+    bool canBeFollowed() const { return !(anyVolume && anySub && anyAlone); }
+
+private:
+    bool anyVolume = false;
+    bool anySub = false;
+    bool anyAlone = false;
+};
+
 /// The rows in which a pattern stands.
 std::bitset<rowCount> rowsOf(const Song& song, PatternId pattern)
 {
@@ -162,6 +185,7 @@ bool letAutomationFollow(Song& song, int instrument, const OldChord& chord)
     const ControlName byTrack = byNumber.ownOf(row);
     std::vector<std::pair<AutomationNote*, ControlChanges>> next;
     std::size_t total = 0;
+    LoudnessChanges loudness;
     for (Pattern& pattern : song.patterns) {
         if (pattern.automation.empty())
             continue;
@@ -175,6 +199,9 @@ bool letAutomationFollow(Song& song, int instrument, const OldChord& chord)
             }
             if (byItsTrack && rows.count() > 1)
                 return false; // In another row, the same names belong to another sound.
+            loudness.add(note.changes, byNumber);
+            if (byItsTrack)
+                loudness.add(note.changes, byTrack);
             auto changes = forAllOscillators(note.changes, byNumber, chord);
             if (changes && byItsTrack)
                 changes = forAllOscillators(*changes, byTrack, chord);
@@ -184,7 +211,7 @@ bool letAutomationFollow(Song& song, int instrument, const OldChord& chord)
             next.emplace_back(&note, std::move(*changes));
         }
     }
-    if (total > static_cast<std::size_t>(mostAutomationChanges))
+    if (total > static_cast<std::size_t>(mostAutomationChanges) || !loudness.canBeFollowed())
         return false;
     for (auto& [note, changes] : next)
         note->changes = std::move(changes);

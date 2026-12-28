@@ -203,6 +203,20 @@ TEST_CASE("a chord stays as it is when its oscillators could not follow an autom
     song.order[0].at(1) = song.patterns.at(0).id; // There it means instrument 5.
     CHECK_FALSE(becomesOscillators());
 
+    song.order[0].at(1) = std::nullopt;
+    ControlChanges& later = song.patterns.at(0).automation[{0, 8}].changes;
+    changes = {{"instrument.1.volume", 0.0}};
+    CHECK(becomesOscillators());
+    later = {{"instrument.1.sub_level", 30.0}}; // It must not bring back the volume that the first note took away.
+    CHECK_FALSE(becomesOscillators());
+    later["instrument.1.volume"] = 0.0;
+    CHECK_FALSE(becomesOscillators());
+    changes["instrument.1.sub_level"] = 10.0;
+    CHECK(becomesOscillators());
+    later = {{"own_instrument.1.sub_level", 30.0}};
+    CHECK_FALSE(becomesOscillators());
+    song.patterns.at(0).automation.erase({0, 8});
+
     changes.clear();
     for (int number = 0; number < mostChangesInNote - 2; ++number)
         changes["later." + std::to_string(number)] = 1.0;
