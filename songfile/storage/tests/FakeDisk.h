@@ -85,6 +85,11 @@ public:
     std::set<std::filesystem::path> drivesThatCannotRename;
     /// As a stick in ExFAT or FAT32 format on a Mac. A file has no name any more when the app stops during its rename.
     std::set<std::filesystem::path> drivesThatRenameInSteps;
+    /// Then it has both names instead, and they lead to the same data. That is spoilt when one of them is deleted.
+    bool keepsBothNames = false;
+    /// What macOS does as soon as it finds that: one of the two names, in their order, keeps the data, and the other one
+    /// leads to an empty file.
+    void giveDataToOneName(bool toTheFirst);
     std::map<std::filesystem::path, std::string> driveNumbers;
     std::vector<std::filesystem::path> driveFolders; ///< What drives() says.
     std::set<std::filesystem::path> onlyInCloud; ///< The other calls work with them as with any file.
@@ -148,6 +153,7 @@ private:
     using Work = std::function<void()>;
 
     void moveFolder(const std::filesystem::path& from, const std::filesystem::path& to);
+    void deleteFile(const std::filesystem::path& path);
 
     struct Failing {
         std::string kind;       ///< Empty for every kind.

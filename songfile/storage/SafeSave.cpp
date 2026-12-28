@@ -105,6 +105,25 @@ HomeThen homeThenOf(Disk& disk, const fs::path& file)
     return {home ? markOf(disk, *home) : std::string(), disk.numberOfDrive(file.parent_path())};
 }
 
+const std::string twoNames =
+    "The drive was taken out in the middle of a save, and now two names on it lead to the same data. ";
+
+/// When a stick is pulled out within a rename, both names of the file can stay on it. They lead to the same data, and
+/// that goes with the first of them that is deleted or replaced. Nothing when nobody can say.
+std::optional<bool> sharesItsData(Disk& disk, const fs::path& path)
+{
+    const fs::path folder = path.parent_path();
+    if (disk.canRenameSafely(folder))
+        return false;
+    std::vector<FileInFolder> files;
+    if (disk.list(folder, files) != DiskResult::done)
+        return std::nullopt;
+    return std::ranges::any_of(files, [&](const FileInFolder& file) {
+        return !isSameFileName(file.name, textOf(path.filename())) &&
+               disk.isSameFile(path, folder / pathOf(file.name)) == true;
+    });
+}
+
 Error stickIsOut()
 {
     return {ErrorKind::cannotWrite,
@@ -130,6 +149,13 @@ std::optional<SaveProblem> problemWithPlace(Disk& disk, const fs::path& target)
                                                     "then copy the finished file here in Finder.");
     if (there == Found::file && !disk.canChange(target))
         return because(SaveTrouble::mayNotBeChanged, "This file may not be changed. Choose another name.");
+    const auto isShared = there == Found::file ? sharesItsData(disk, target) : std::optional(false);
+    if (!isShared)
+        return SaveProblem{SaveTrouble::other, cannotSave(DiskResult::unreachable), DiskResult::unreachable};
+    if (*isShared)
+        return SaveProblem{SaveTrouble::driveIsNotSafe,
+                           {ErrorKind::cannotWrite, twoNames + "Save on your computer instead, and then let Disk "
+                                                               "Utility check the drive."}};
     return std::nullopt;
 }
 
@@ -743,6 +769,9 @@ SafeSave::Since SafeSave::sinceSaved(const SaveNote& note)
 
 SaveEnd SafeSave::settle(OpenNote& open)
 {
+    if (!open.isRunning)
+        if (const DiskResult gone = removeEmptyNames(open.note); !isGone(gone))
+            return notFinished(open, gone);
     if (open.note.saved) {
         const Since since = sinceSaved(open.note);
         if (since == Since::stillThere || since == Since::mayGo || since == Since::gone)
@@ -870,7 +899,7 @@ SaveEnd SafeSave::takeBack(const OpenNote& open, const Content& own)
             return notFinished(open, moved);
         // While the old file is in its place, something else with the backup's name is none of our business.
         if (moved == DiskResult::taken && (backup.is(note.replaced) || !own.is(note.replaced)))
-            end.leftThere.push_back(note.backupFile());
+            leave(note.backupFile(), end);
     }
     if (const DiskResult gone = removeNewFile(note, end); !isGone(gone))
         return notFinished(open, gone);
@@ -1041,10 +1070,40 @@ DiskResult SafeSave::removeOurs(const fs::path& path, const std::optional<Checks
         return DiskResult::done;
     if (there == Found::unreachable)
         return DiskResult::unreachable;
-    const DiskResult removed = content && there == Found::file ? disk.removeOurs(path, *content) : DiskResult::notOurs;
+    const auto isShared = sharesItsData(disk, path);
+    if (!isShared)
+        return DiskResult::unreachable;
+    const bool canGo = content && there == Found::file && !*isShared;
+    const DiskResult removed = canGo ? disk.removeOurs(path, *content) : DiskResult::notOurs;
     if (removed != DiskResult::notOurs)
         return removed;
+    leave(path, end);
+    return DiskResult::done;
+}
+
+/// The person hears that this file is still there.
+void SafeSave::leave(const fs::path& path, SaveEnd& end)
+{
     end.leftThere.push_back(path);
+    if (sharesItsData(disk, path).value_or(false))
+        end.error.message = twoNames + "The file is still whole, but deleting one of them would damage it. So copy it to "
+                                       "your computer first, and then let Disk Utility check the drive.";
+}
+
+/// macOS often finds the two names for the same data when the stick is back. Then it leaves the data to one of them and
+/// makes the other one empty. That one must not keep the name from the song.
+DiskResult SafeSave::removeEmptyNames(const SaveNote& note)
+{
+    const Checksum nothing;
+    if (disk.canRenameSafely(note.folder) || note.replaced == nothing || note.checksum == nothing)
+        return DiskResult::done;
+    std::vector<fs::path> names{note.temporaryFile(), note.wholeFile(), note.backupFile()};
+    if (note.checksum && !note.saved) // Before and after that, no rename of this save touches the name of the song.
+        names.push_back(note.file());
+    for (const fs::path& name : names)
+        if (disk.look(name) == Found::file)
+            if (const DiskResult gone = disk.removeOurs(name, nothing); !isGone(gone) && gone != DiskResult::notOurs)
+                return gone;
     return DiskResult::done;
 }
 

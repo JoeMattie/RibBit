@@ -154,6 +154,8 @@ private:
     std::filesystem::path pathOfNote(std::uint64_t number) const;
     Content contentOf(const std::filesystem::path& path);
     DiskResult removeOurs(const std::filesystem::path& path, const std::optional<Checksum>& content, SaveEnd& end);
+    void leave(const std::filesystem::path& path, SaveEnd& end);
+    DiskResult removeEmptyNames(const SaveNote& note);
 
     Disk& disk;
     std::filesystem::path notes;

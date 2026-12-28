@@ -388,7 +388,9 @@ std::optional<bool> FakeDisk::isSameFile(const fs::path& one, const fs::path& ot
     };
     if (comparisonsFail || !std::ranges::all_of(places, isThere))
         return std::nullopt;
-    return places[0] == places[1];
+    const auto isFile = [&](const fs::path& path) { return files.contains(path); };
+    return places[0] == places[1] || (keepsBothNames && std::ranges::all_of(places, isFile) &&
+                                      files.at(places[0]).identity == files.at(places[1]).identity);
 }
 
 DiskResult FakeDisk::read(const fs::path& asked, std::size_t mostBytes, std::string& contents)
@@ -570,9 +572,30 @@ DiskResult FakeDisk::rename(const fs::path& askedFrom, const fs::path& askedTo)
         files.insert(std::move(file));
         return DiskResult::done;
     }, [&] {
-        if (drivesThatRenameInSteps.contains(from.parent_path()) && !files.contains(to))
-            files.erase(from);
+        const auto file = files.find(from);
+        if (!drivesThatRenameInSteps.contains(from.parent_path()) || files.contains(to) || file == files.end())
+            return;
+        if (keepsBothNames)
+            files.emplace(to, FakeFile(file->second));
+        else
+            files.erase(file);
     });
+}
+
+void FakeDisk::giveDataToOneName(bool toTheFirst)
+{
+    for (auto one = files.begin(); one != files.end(); ++one)
+        for (auto other = std::next(one); other != files.end(); ++other)
+            if (one->second.identity == other->second.identity)
+                (toTheFirst ? other : one)->second = {"", ++newestIdentity, ++time};
+}
+
+void FakeDisk::deleteFile(const fs::path& path)
+{
+    const auto file = files.extract(path);
+    for (auto& [other, left] : files)
+        if (keepsBothNames && left.identity == file.mapped().identity)
+            left.contents = "something else was written over this";
 }
 
 void FakeDisk::moveFolder(const fs::path& from, const fs::path& to)
@@ -596,7 +619,10 @@ DiskResult FakeDisk::remove(const fs::path& path)
     return call("remove", path, [&] {
         if (!isReachable(path.parent_path()))
             return DiskResult::unreachable;
-        return files.erase(path) > 0 ? DiskResult::done : DiskResult::missing;
+        if (!files.contains(path))
+            return DiskResult::missing;
+        deleteFile(path);
+        return DiskResult::done;
     });
 }
 
@@ -610,7 +636,7 @@ DiskResult FakeDisk::removeOurs(const fs::path& asked, const Checksum& content)
             return DiskResult::missing;
         if (checksumOf(files[path].contents) != content)
             return DiskResult::notOurs;
-        files.erase(path);
+        deleteFile(path);
         return DiskResult::done;
     });
 }
