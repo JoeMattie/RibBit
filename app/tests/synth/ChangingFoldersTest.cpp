@@ -126,7 +126,7 @@ TEST_CASE("the mouse drags an own sound onto another folder")
     FoldersOnPage rig;
     rig.drag("Snare", "Pads");
     CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Snare in Pads 2");
-    CHECK(rig.heading() == "Snare is now in Pads.");
+    CHECK(rig.heading() == "Moved to Pads");
     CHECK_FALSE(rig.hasButton("Snare")); // The list stays where it is.
     CHECK(rig.inList("Drums").getToggleState());
     CHECK(rig.sound().name == "Kick");
@@ -180,7 +180,7 @@ TEST_CASE("where a folder has the name already, the page asks for another one an
         rig.agree("Move");
         CHECK(rig.kept() == "Kick 2 in Bass 1, Kick in Bass 3, Snare in Drums 2");
         CHECK(rig.sound().name == "Kick 2"); // It is the one in use.
-        CHECK(rig.heading() == "Kick 2 is now in Bass.");
+        CHECK(rig.heading() == "Moved to Bass");
         CHECK(rig.line() == nullptr);
     }
     SUBCASE("and not one that is taken as well")
@@ -215,10 +215,15 @@ TEST_CASE("a sound does not take the place of a wave, and does not become one")
     rig.settle();
 
     CHECK_FALSE(rig.instrument.movePreset(rig.number({"tent 2", "Drums"}), {"TENT", "Waves"}));
-    const auto moved = rig.instrument.movePreset(rig.number({"Tent", "Drums"}), {"Hill", "Waves"});
-    REQUIRE_FALSE(moved);
-    CHECK(moved.error().message == "This folder is for your waves. Choose another folder.");
-    CHECK(rig.presets.numbered(rig.number({"Tent", "Drums"})));
+    CHECK_FALSE(rig.instrument.movePreset(rig.number({"Tent", "Drums"}), {"Hill", "Waves"}));
+    REQUIRE(rig.own.rename({"Tent", "Drums"}, "Hill"));
+    rig.settle();
+    rig.drag("Hill", "Waves");
+    CHECK(rig.heading() == "This folder is for your waves. Choose another folder.");
+    CHECK_FALSE(rig.inList("New folder").isVisible()); // It needs the room.
+    test::letTimeGoBy(6500);
+    CHECK(rig.inList("New folder").isVisible());
+    CHECK(rig.presets.numbered(rig.number({"Hill", "Drums"})));
     CHECK(rig.instrument.waves().allNamed("Tent").size() == 1);
 }
 
@@ -285,7 +290,7 @@ TEST_CASE("Delete folder asks with the number of sounds, and deletes them too")
     rig.press("Drums");
     rig.press("Delete folder");
     CHECK(rig.folders() == "Defaults, Custom 1, Bass, Drums, Pads");
-    const juce::String question = "Really delete the folder Drums and the 2 sounds in it?";
+    const juce::String question = "Really delete 2 sounds and their folder Drums?";
     REQUIRE(rig.hasButton(question));
     SUBCASE("after a click that was meant")
     {

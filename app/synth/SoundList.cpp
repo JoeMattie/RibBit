@@ -42,8 +42,10 @@ juce::String SoundList::Owned::words() const
 {
     if (!isFolder)
         return nameWithFolder(id);
-    const auto count = soundsInside == 1 ? juce::String{"sound"} : juce::String(soundsInside) + " sounds";
-    return "the folder " + shownFolderName(id.folder) + " and the " + count + " in it";
+    // The name comes last, because questionIn() cuts the end.
+    const auto sounds = soundsInside == 1 ? juce::String{"1 sound and its"}
+                                          : juce::String(soundsInside) + " sounds and their";
+    return sounds + " folder " + shownFolderName(id.folder);
 }
 
 // A heading, and buttons below it in rows that scroll up and down when there are many.
@@ -286,8 +288,21 @@ void SoundList::refresh(const std::optional<std::string>& folderToSaveIn)
     showHeading();
 }
 
+// What needs more room than the heading has. It stands there and in the place of New folder.
+juce::String SoundList::longWords() const
+{
+    if (toDelete)
+        return toDelete->question();
+    const auto room = heading.getBorderSize().subtractedFrom(heading.getLocalBounds()).getWidth();
+    return juce::GlyphArrangement::getStringWidthInt(heading.getFont(), said) > room ? said : juce::String{};
+}
+
 void SoundList::showHeading()
 {
+    const auto hasRoom = longWords().isEmpty();
+    heading.setVisible(hasRoom);
+    newFolder.setVisible(hasRoom);
+    repaint();
     const auto usual = isSaving ? juce::String{"Choose a folder for the sound"}
                                 : (instrument.isEmptySlot() ? "Sound for new instrument " : "Sound for instrument ") +
                                       juce::String(instrument.number().value());
@@ -309,14 +324,14 @@ void SoundList::timerCallback()
     showHeading();
 }
 
-// The question stands in the place of the heading and New folder, because a long name needs four lines. A label would
-// cut off the end of a name in one long word.
+// A question with a long name needs four lines. A label would cut off the end of a name in one long word.
 void SoundList::paint(juce::Graphics& g)
 {
-    if (!toDelete)
+    const auto words = longWords();
+    if (words.isEmpty())
         return;
     const auto room = heading.getBorderSize().subtractedFrom(questionArea).toFloat();
-    questionIn(room, toDelete->question()).draw(g, room);
+    questionIn(room, words).draw(g, room);
 }
 
 void SoundList::resized()
@@ -441,9 +456,7 @@ void SoundList::askBeforeDeleting(std::optional<Owned> owned)
     if (isNewQuestion)
         deleting.warningAppears();
     const auto isAsking = toDelete.has_value();
-    heading.setVisible(!isAsking);
-    newFolder.setVisible(!isAsking);
-    repaint();
+    showHeading();
     showWhatIsInHand(isAsking ? toDelete : inHand());
     rename.setEnabled(!isAsking); // It stays where it is, so that a click there by mistake does not delete.
     look::setWarning(remove, isAsking);

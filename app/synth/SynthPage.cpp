@@ -386,7 +386,7 @@ void SynthPage::moveSound(OwnPresetNumber number, const std::string& folder)
     const auto move = [this, number, folder](const std::string& newName) {
         const auto moved = instrument.movePreset(number, {newName, folder});
         if (moved)
-            sounds.say(shortened(toText(newName), 20) + " is now in " + shortened(shownFolderName(folder), 20) + ".");
+            sounds.say("Moved to " + shortened(shownFolderName(folder), 14));
         refresh();
         return moved;
     };

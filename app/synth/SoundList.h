@@ -33,7 +33,7 @@ public:
     void refresh(const std::optional<std::string>& folderToSaveIn = {});
     // As a press on this folder does.
     void choose(SoundFolder);
-    // In place of the heading, for a few seconds.
+    // In place of the heading, for a few seconds. Many words take the place of New folder too.
     void say(const juce::String&);
 
     void paint(juce::Graphics&) override;
@@ -64,6 +64,7 @@ private:
 
     void showFolders();
     void showSounds(const std::optional<WhichSound>& inUse);
+    juce::String longWords() const;
     void showHeading();
     void showTarget();
     std::optional<Owned> inHand() const;
