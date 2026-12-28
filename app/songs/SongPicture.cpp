@@ -29,13 +29,11 @@ public:
     {
     }
 
-    // Also the places around the song that lie partly in the square. Those before it have negative numbers.
+    // Each place in the blocks, also those after the last column. Around the blocks there is nothing.
     void paint()
     {
-        const auto side = static_cast<float>(layout.side);
-        const auto placesIn = [](float space, float slot) { return static_cast<int>(std::ceil(space / slot)); };
-        for (int row = -placesIn(layout.top, layout.slotHeight); topOf(row) < side; ++row)
-            for (int column = -placesIn(layout.left, layout.slotWidth); leftOf(column) < side; ++column)
+        for (int row = 0; row < layout.blocks * rowCount; ++row)
+            for (int column = 0; column < layout.across; ++column)
                 paint(slotAt(column, row), patternAt(column, row));
     }
 
@@ -44,8 +42,8 @@ private:
 
     float topOf(int row) const
     {
-        const auto block = std::floor(static_cast<float>(row) / rowCount);
-        return layout.top + static_cast<float>(row) * layout.slotHeight + block * layout.blockSpace;
+        const auto block = row / rowCount;
+        return layout.top + static_cast<float>(row) * layout.slotHeight + static_cast<float>(block) * layout.blockSpace;
     }
 
     // On whole pixels, so that the spaces between the chips are equally wide.
@@ -74,8 +72,6 @@ private:
 
     std::optional<PatternId> patternAt(int column, int row) const
     {
-        if (column < 0 || column >= layout.across || row < 0)
-            return {};
         const auto place = static_cast<size_t>(row / rowCount * layout.across + column);
         return place < song.order.size() ? song.order[place].at(row % rowCount) : std::nullopt;
     }

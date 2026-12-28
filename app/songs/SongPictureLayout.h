@@ -16,8 +16,8 @@ struct SongPictureLayout {
     bool hasDetails = false; // Whether the chips are large enough for their numbers and for the thin line on them
 };
 
-// The blocks that give the largest chips in the shape of those in the Pattern Grid. The chips are then stretched, but
-// not by more than 15 percent, to fill the square. A unit of the page has this many pixels: 2 on a sharp screen.
+// The blocks that give the largest chips. A chip always has the shape of those in the Pattern Grid, so some of the
+// square can stay free. A unit of the page has this many pixels: 2 on a sharp screen.
 SongPictureLayout songPictureLayout(int columns, int side, float pixelsInUnit);
 
 } // namespace iconsequence::songs
