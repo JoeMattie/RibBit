@@ -145,6 +145,28 @@ TEST_CASE("a grey Width shows its value, and nothing that somebody does to it ch
     CHECK(rig.value() == 30);
 }
 
+TEST_CASE("Width can go into an armed note while the sound is a noise, unless the note chooses the noise itself")
+{
+    WidthRig rig;
+    rig.chooseWave("Hiss");
+    REQUIRE_FALSE(rig.knob().isEnabled());
+    auto& workspace = rig.app.workspace;
+    workspace.showSide(PatternSide::automation);
+    workspace.putAutomationNote({0, 4});
+    workspace.setArmed(true);
+    rig.settle();
+    CHECK(rig.knob().isEnabled()); // An earlier note can have chosen another wave.
+
+    rig.chooseWave("Clap");
+    CHECK_FALSE(rig.knob().isEnabled());
+    rig.chooseWave("Saw");
+    CHECK(rig.knob().isEnabled());
+
+    workspace.setArmed(false);
+    rig.settle();
+    CHECK_FALSE(rig.knob().isEnabled());
+}
+
 TEST_CASE("a turn of Width and a number that somebody types end when noise is chosen")
 {
     WidthRig rig;

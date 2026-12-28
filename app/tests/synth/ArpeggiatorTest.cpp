@@ -142,6 +142,42 @@ TEST_CASE("a pitch and Speed that somebody turns while a note is armed go into t
     CHECK(rig.sound() == sound);
 }
 
+TEST_CASE("the pitches can go into an armed note when an earlier one switched Arp on, but not when it says Off itself")
+{
+    ArpeggioRig rig;
+    rig.app.workspace.showSide(PatternSide::automation);
+    const auto arm = [&](SlotPosition place) {
+        rig.app.workspace.setArmed(false);
+        rig.app.workspace.putAutomationNote(place);
+        rig.app.workspace.setArmed(true);
+        rig.settle();
+        REQUIRE(rig.app.workspace.isArmed());
+    };
+    arm({0, 4});
+    rig.tapArp();
+
+    constexpr SlotPosition later{0, 8};
+    arm(later);
+    CHECK_FALSE(rig.arp().getToggleState());
+    for (const auto* id : pitches) {
+        CAPTURE(id);
+        CHECK(rig.tile(id)->isEnabled());
+    }
+    rig.drag("arpeggio_3", 500);
+    const ControlChanges onlyPitch{{"instrument.1.arpeggio_3", std::string{"off"}}};
+    CHECK(rig.app.workspace.shownAutomation().at(later).changes == onlyPitch);
+
+    rig.tapArp();
+    CHECK(rig.tile("arpeggio_3")->isEnabled());
+    rig.tapArp();
+    CHECK(rig.app.workspace.shownAutomation().at(later).changes.at("instrument.1.arpeggio") == ControlValue("off"));
+    CHECK_FALSE(rig.tile("arpeggio_3")->isEnabled());
+
+    rig.app.workspace.setArmed(false);
+    rig.settle();
+    CHECK_FALSE(rig.tile("arpeggio_3")->isEnabled());
+}
+
 TEST_CASE("Arp has a ring while the armed note changes it")
 {
     look::AppLookAndFeel style;

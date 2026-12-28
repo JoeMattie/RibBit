@@ -729,8 +729,16 @@ bool OpenInstrument::canChange(const ControlInfo& info) const
     if (showsArpNote(info))
         return !isEmptySlot() && !workspace.isHalfDone();
     // While Arp is off, nobody hears the pitches of the arpeggiator. They still count as a part of the sound.
-    const auto isIdle = arpPitchOf(info) && !isArpeggiatorOn();
-    return !isIdle && canPlay(info) && matters(info, settingsWith(info, *shownSound(), oscillator()));
+    const auto isIdle = arpPitchOf(info) && !isArpeggiatorOn() && !canComeFromEarlierNote(Control::arpeggio);
+    if (isIdle || !canPlay(info))
+        return false;
+    return canComeFromEarlierNote(Control::waveform) || matters(info, settingsWith(info, *shownSound(), oscillator()));
+}
+
+// The panel shows the sound with the armed note alone. In the song, what earlier notes changed counts as well.
+bool OpenInstrument::canComeFromEarlierNote(Control control) const
+{
+    return isNoteArmed() && !isInNote(controlInfo(control));
 }
 
 bool OpenInstrument::canPlay(const ControlInfo& info) const
