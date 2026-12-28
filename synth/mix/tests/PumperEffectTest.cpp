@@ -602,3 +602,22 @@ TEST_CASE("the screen gets how far the sound is down, also while no track goes t
     heard.effect.letThrough(heard.buffers.blocks(64), std::nullopt, &heard.shown);
     CHECK(heard.shown.last == 3); // Whatever comes in its place shows its own.
 }
+
+TEST_CASE("the screen gets a number at every moment while Depth slides to 100% and nothing is heard")
+{
+    for (const float from : {99.9f, 99.99f, 99.995f, 99.999f}) {
+        for (int frames = 1; frames <= framesPerSlide; ++frames) {
+            Playing playing({.depth = PumperDepth{100}, .hold = PumperHold{50}});
+            playing.isOnScreen = true;
+            playing.settings.depth = {from};
+            playing.play(1000);
+            playing.settings.depth = {100, true};
+            Sound sound;
+            playing.playSlice(sound, frames);
+            CAPTURE(from);
+            CAPTURE(frames);
+            CHECK((playing.shown.last > 50 && playing.shown.last <= 100)); // Something that is not a number is neither.
+            CHECK((playing.shown.most > 50 && playing.shown.most <= 100));
+        }
+    }
+}

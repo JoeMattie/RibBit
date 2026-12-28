@@ -31,10 +31,11 @@ HeardValue withinRange(HeardValue value, float partsInOne = 1)
     return {std::min(std::max(lowest, value.now), highest), value.slides};
 }
 
-/// Silence has no number of decibels, so it counts as 100.
+/// Silence has no number of decibels, so it counts as 100. A gain can be a hair below 0 while Depth slides to 100%.
 float decibelsBelowWhole(float gain)
 {
-    return std::clamp(-20 * std::log10(gain), 0.0f, 100.0f);
+    constexpr float quietest = 0.00001f;
+    return std::clamp(-20 * std::log10(std::max(gain, quietest)), 0.0f, 100.0f);
 }
 
 /// From 0 to 1 without a corner at either end.
