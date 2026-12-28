@@ -32,6 +32,7 @@ constexpr std::array betweenTwo{BetweenTwo{&Skin::outline, &Skin::control, &Skin
                                 BetweenTwo{&Skin::stopFill, &Skin::control, &Skin::text},
                                 BetweenTwo{&Skin::stopBorder, &Skin::control, &Skin::text},
                                 BetweenTwo{&Skin::pattern, &Skin::control, &Skin::text},
+                                BetweenTwo{&Skin::boxFill, &Skin::page, &Skin::ribbitGreen},
                                 BetweenTwo{&Skin::armed, &Skin::panel, &Skin::ribbitRed},
                                 BetweenTwo{&Skin::backBright, &Skin::panel, &Skin::automation},
                                 BetweenTwo{&Skin::backDark, &Skin::panel, &Skin::automation}};
