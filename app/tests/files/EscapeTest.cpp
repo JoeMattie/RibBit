@@ -175,20 +175,51 @@ TEST_CASE("an Escape that has closed a list or a window of the system opens noth
 {
     EscapePage rig;
     partOf<GridArea>(rig.page)->grabKeyboardFocus();
-    rig.settle(); // JUCE tells of the focus a moment later.
-    LastInput::isRepeatForSystem = [] { return true; };
-    rig.hold();
-    CHECK_FALSE(rig.isSongOpen());
-    SUBCASE("the page hears that it goes up")
+    const auto hold = [&rig] {
+        LastInput::isRepeatForSystem = [] { return std::optional{true}; };
+        rig.hold();
+        CHECK_FALSE(rig.isSongOpen());
+    };
+    SUBCASE("after JUCE has told of the focus")
     {
-        rig.letGo();
+        rig.settle();
+        hold();
+        SUBCASE("the page hears that it goes up")
+        {
+            rig.letGo();
+        }
+        SUBCASE("the page does not, and the system knows of the new press") {}
     }
-    SUBCASE("the page does not, and no key repeats that late")
+    SUBCASE("before that")
     {
-        juce::Thread::sleep(2100);
+        hold();
+        SUBCASE("the page hears that it goes up")
+        {
+            rig.letGo();
+        }
+        SUBCASE("another window has the keyboard when it goes up")
+        {
+            rig.window.loseFocus();
+            rig.wait(100); // The page looks many times a second whether it has the keyboard.
+            rig.window.regainFocus();
+            rig.settle();
+        }
     }
-    LastInput::isRepeatForSystem = [] { return false; };
+    LastInput::isRepeatForSystem = [] { return std::optional{false}; };
     rig.type(escape);
+    CHECK(rig.isSongOpen());
+}
+
+TEST_CASE("an Escape that is held does not close what it has opened, also before JUCE has told of the new focus")
+{
+    EscapePage rig;
+    partOf<GridArea>(rig.page)->grabKeyboardFocus();
+    rig.settle();
+    rig.window.getPeer()->handleKeyPress(escape);
+    REQUIRE(rig.isSongOpen());
+    LastInput::isRepeatForSystem = [] { return std::optional{true}; };
+    rig.window.getPeer()->handleKeyPress(escape);
+    rig.settle(); // A window closes a moment after the key.
     CHECK(rig.isSongOpen());
 }
 

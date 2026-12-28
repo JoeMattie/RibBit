@@ -39,11 +39,6 @@ juce::String cloneWithArrow()
     return "Clone " + juce::String::charToString(arrowToTheRight);
 }
 
-bool holdsAnything(const Slot& slot)
-{
-    return !std::holds_alternative<Empty>(slot);
-}
-
 } // namespace
 
 LeftShelf::LeftShelf(AppContext& contextToUse, ShelfHotkeys::LetterAt letterAt)
@@ -68,7 +63,12 @@ LeftShelf::LeftShelf(AppContext& contextToUse, ShelfHotkeys::LetterAt letterAt)
     connectEdit(rotateLeft, [this] { workspace.rotate(-1); });
     connectEdit(rotateRight, [this] { workspace.rotate(1); });
     connectEdit(patternBreak, [this] { workspace.enterBreak(); });
-    connectEdit(stopNote, [this] { workspace.enterStop(); });
+    connectEdit(stopNote, [this] {
+        if (workspace.side() == PatternSide::automation)
+            workspace.putAutomationNote(workspace.cursor());
+        else
+            workspace.enterStop();
+    });
     connectStepButton(stepBack, -1, stepBackPress);
     connectStepButton(stepForward, 1, stepForwardPress);
     addPitchButtons();
@@ -151,8 +151,7 @@ void LeftShelf::refresh()
     undo.setEnabled(canEdit && context.editor.canUndo());
     redo.setEnabled(canEdit && context.editor.canRedo());
 
-    const auto selected = copySlots(workspace.shownSlots(), workspace.selection()).slots;
-    clear.setEnabled(canEdit && canSelect && std::ranges::any_of(selected, holdsAnything));
+    clear.setEnabled(canEdit && canSelect && workspace.isAnythingSelected());
     clone.setEnabled(workspace.canClone() || workspace.isSelecting()); // A press on it also ends Select.
     clone.setOn(workspace.isCloning());
     cloneToTheRight.setEnabled(workspace.canCloneToTheRight());
@@ -160,14 +159,27 @@ void LeftShelf::refresh()
     select.setOn(workspace.isSelecting());
     for (auto* button : {&stepBack, &stepForward})
         button->setEnabled(canSelect && !workspace.isCloning());
-    for (auto* button : {&patternBreak, &stopNote})
-        button->setEnabled(canEdit);
+    const bool showsNotes = workspace.side() == PatternSide::notes;
+    patternBreak.setEnabled(canEdit && showsNotes);
+    refreshStopNote(showsNotes);
+    stopNote.setEnabled(canEdit);
     const bool canRotate = canEdit && workspace.selection().steps > 1;
     rotateLeft.setEnabled(canRotate);
     rotateRight.setEnabled(canRotate);
     const bool canTranspose = canEdit && workspace.isNoteSelected();
     for (auto* button : pitchButtons)
         button->setEnabled(canTranspose);
+}
+
+/// The back has no stops, so the button puts what belongs there.
+void LeftShelf::refreshStopNote(bool showsNotes)
+{
+    if (showsNotes)
+        stopNote.change(Icon::stopNote, "Stop note", "Stop note",
+                        "Ends the notes on the selected tracks, at the step of the cursor");
+    else
+        stopNote.change(Icon::automationNote, "Add note", "Add automation note",
+                        "Puts one at the cursor. When the song gets there, it changes the controls that you give it");
 }
 
 void LeftShelf::paint(juce::Graphics& g)

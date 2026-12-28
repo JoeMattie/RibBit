@@ -16,6 +16,7 @@
 #include "PlayButton.cpp"
 #include "RecordedKeys.cpp"
 #include "ShelfHotkeys.cpp"
+#include "SideCommands.cpp"
 #include "ToolButton.cpp"
 #include "WaitingKeys.cpp"
 #include "WheelNotches.cpp"

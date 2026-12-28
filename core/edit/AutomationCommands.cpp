@@ -1,0 +1,225 @@
+#include "core/edit/AutomationCommands.h"
+
+#include "core/edit/NewPattern.h"
+#include "core/edit/Refused.h"
+
+#include <algorithm>
+#include <functional>
+#include <string>
+#include <utility>
+
+namespace iconsequence {
+
+namespace {
+
+using BackChange = std::function<Status(Automation&)>;
+
+Error outsideGrid()
+{
+    return refused("That is outside the grid.");
+}
+
+SlotPosition moved(SlotPosition position, SlotDistance distance)
+{
+    return {position.track + distance.tracks, position.step + distance.steps};
+}
+
+/// The same changes under other names. Names that this app does not know stay as they are.
+template <typename Rename>
+ControlChanges renamed(const ControlChanges& changes, Rename rename)
+{
+    ControlChanges result;
+    for (const bool isOwn : {false, true}) // When both names mean the same control, the own one counts.
+        for (const auto& [text, value] : changes) {
+            const auto name = ControlName::from(text);
+            const bool hasOwnName = name
+                && (name->owner == ControlName::Owner::ownInstrument || name->owner == ControlName::Owner::ownTrack);
+            if (hasOwnName == isOwn)
+                result.insert_or_assign(name ? rename(*name).text() : text, value);
+        }
+    return result;
+}
+
+AutomationNote asWritten(AutomationNote note, int row, const Song& song)
+{
+    if (song.trackLock)
+        note.changes = renamed(note.changes, [row](const ControlName& name) { return name.ownOf(row); });
+    return note;
+}
+
+/// Passes on what differs, so a pattern that stands in two rows gets each change once.
+Status writeChanges(Song& song, int place, const Automation& before, const Automation& after)
+{
+    for (const auto& [position, note] : before)
+        if (!after.contains(position))
+            song.findPattern(*song.order.at(place).at(rowOf(position.track)))->automation.erase(inPattern(position));
+    for (const auto& [position, note] : after) {
+        const auto old = before.find(position);
+        if (old != before.end() && old->second == note)
+            continue;
+        const int row = rowOf(position.track);
+        auto& slot = song.order.at(place).at(row);
+        if (!slot)
+            if (const Status status = putEmptyPattern(song, slot); !status)
+                return status;
+        song.findPattern(*slot)->automation.insert_or_assign(inPattern(position), asWritten(note, row, song));
+    }
+    return Done{};
+}
+
+Status changeBack(Song& song, int place, const BackChange& change)
+{
+    if (place < 0 || place >= static_cast<int>(song.order.size()))
+        return refused("That position is no longer in the song.");
+    const Automation before = automationOf(song, song.order.at(place));
+    Automation after = before;
+    if (const Status status = change(after); !status)
+        return status;
+    return writeChanges(song, place, before, after);
+}
+
+Command changeColumn(std::string label, int place, BackChange change)
+{
+    return {std::move(label), place,
+        [place, change = std::move(change)](Song& song) { return changeBack(song, place, change); }};
+}
+
+Command changeRect(std::string label, int place, const SlotRect& rect, std::function<void(Automation&)> change)
+{
+    return changeColumn(std::move(label), place, [rect, change = std::move(change)](Automation& back) -> Status {
+        if (!isInGrid(rect))
+            return outsideGrid();
+        change(back);
+        return Done{};
+    });
+}
+
+void empty(Automation& back, const SlotRect& rect)
+{
+    std::erase_if(back, [&](const auto& entry) { return rect.contains(entry.first); });
+}
+
+/// Notes that would land outside the grid are left out.
+void lay(Automation& back, SlotPosition topLeft, const AutomationBlock& block, Gaps gaps)
+{
+    if (gaps == Gaps::erase)
+        empty(back, {topLeft.track, topLeft.step, block.tracks, block.steps});
+    for (const auto& [position, note] : block.notes)
+        if (const SlotPosition target = moved(position, {topLeft.track, topLeft.step}); isInGrid(target))
+            back.insert_or_assign(target, note);
+}
+
+enum class Originals { remove, keep };
+
+Command dragAutomation(std::string label, int place, const SlotRect& rect, SlotDistance distance, Originals originals)
+{
+    return {std::move(label), place, [=](Song& song) -> Status {
+                AutomationBlock block;
+                const Status lifted = changeBack(song, place, [&](Automation& back) -> Status {
+                    if (!isInGrid(rect))
+                        return outsideGrid();
+                    block = copyAutomation(back, rect);
+                    if (originals == Originals::remove)
+                        empty(back, rect);
+                    return Done{};
+                });
+                if (!lifted)
+                    return lifted;
+                // A step of its own: when a pattern stands in two rows, a note can land on the slot it came from.
+                return changeBack(song, place, [&](Automation& back) -> Status {
+                    lay(back, moved({rect.track, rect.step}, limitToGrid(rect, distance)), block, Gaps::keep);
+                    return Done{};
+                });
+            }};
+}
+
+} // namespace
+
+Automation automationOf(const Song& song, const Column& column)
+{
+    Automation all;
+    for (int row = 0; row < rowCount; ++row) {
+        const Pattern* pattern = column.at(row) ? song.findPattern(*column.at(row)) : nullptr;
+        if (pattern == nullptr)
+            continue;
+        for (const auto& [position, note] : pattern->automation)
+            all.emplace(SlotPosition{row * tracksInPattern + position.track, position.step},
+                AutomationNote{renamed(note.changes, [row](const ControlName& name) { return name.inRow(row); }),
+                    note.glide});
+    }
+    return all;
+}
+
+AutomationBlock copyAutomation(const Automation& grid, const SlotRect& rect)
+{
+    AutomationBlock block{.tracks = rect.tracks, .steps = rect.steps, .notes = {}};
+    for (const auto& [position, note] : grid)
+        if (rect.contains(position))
+            block.notes.emplace(moved(position, {-rect.track, -rect.step}), note);
+    return block;
+}
+
+Command setAutomationNote(int place, SlotPosition position, AutomationNote note)
+{
+    return changeColumn("Automation note", place, [position, note = std::move(note)](Automation& back) -> Status {
+        if (!isInGrid(position))
+            return outsideGrid();
+        back.insert_or_assign(position, note);
+        return Done{};
+    });
+}
+
+Command clearAutomation(int place, const SlotRect& rect)
+{
+    return changeRect("Clear", place, rect, [rect](Automation& back) { empty(back, rect); });
+}
+
+Command cutAutomation(int place, const SlotRect& rect)
+{
+    return changeRect("Cut", place, rect, [rect](Automation& back) { empty(back, rect); });
+}
+
+Command pasteAutomation(int place, SlotPosition topLeft, AutomationBlock block, PasteOptions options)
+{
+    return changeColumn("Paste", place, [topLeft, block = std::move(block), options](Automation& back) -> Status {
+        if (!isInGrid(topLeft))
+            return outsideGrid();
+        if (block.tracks < 1 || block.steps < 1)
+            return refused("There is nothing to paste. Copy some automation notes first.");
+        lay(back, topLeft, block, options.gaps);
+        return Done{};
+    });
+}
+
+Command moveAutomation(int place, const SlotRect& rect, SlotDistance distance)
+{
+    return dragAutomation("Move", place, rect, distance, Originals::remove);
+}
+
+Command copyAutomation(int place, const SlotRect& rect, SlotDistance distance)
+{
+    return dragAutomation("Copy", place, rect, distance, Originals::keep);
+}
+
+Command rotateAutomation(int place, const SlotRect& rect, int steps)
+{
+    return changeRect("Rotate", place, rect, [=](Automation& back) {
+        AutomationBlock block = copyAutomation(back, rect);
+        empty(back, rect);
+        for (auto& [position, note] : block.notes) {
+            const int step = ((position.step + steps % rect.steps) + rect.steps) % rect.steps;
+            back.emplace(moved({position.track, step}, {rect.track, rect.step}), std::move(note));
+        }
+    });
+}
+
+Command setGlideOfAutomation(int place, const SlotRect& rect, bool glide)
+{
+    return changeRect("Glide", place, rect, [=](Automation& back) {
+        for (auto& [position, note] : back)
+            if (rect.contains(position))
+                note.glide = glide;
+    });
+}
+
+} // namespace iconsequence

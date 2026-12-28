@@ -19,6 +19,7 @@ enum class Icon {
     glide,
     stopNote,
     patternBreak,
+    automationNote,
     clear,
     clone,
     cloneToTheRight,

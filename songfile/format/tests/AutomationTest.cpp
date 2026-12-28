@@ -1,0 +1,347 @@
+// The automation notes on the back of a pattern, in the song file.
+
+#include "songfile/format/FileKind.h"
+#include "songfile/format/FileLimits.h"
+#include "songfile/format/SongText.h"
+#include "songfile/format/tests/TestSongs.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <random>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace iconsequence;
+using test::with;
+using test::withoutAppVersion;
+
+namespace {
+
+const SoundRules& rules = test::synthRules();
+
+using Lines = std::vector<std::string>;
+
+bool has(const std::string& text, const std::string& part)
+{
+    return text.find(part) != std::string::npos;
+}
+
+OpenedSong opened(const std::string& text, const SoundRules& known = rules)
+{
+    auto song = songFromText(text, known);
+    REQUIRE(song.ok());
+    return std::move(song).value();
+}
+
+std::string textOf(const Song& song, const SoundRules& known = rules)
+{
+    const auto text = songToText(song, known);
+    REQUIRE(text.ok());
+    return text.value();
+}
+
+/// The sample with one automation note in pattern 0 that makes these changes.
+std::string songWithChanges(const std::string& changes, const std::string& more = {})
+{
+    return with(test::sampleSong(), "\"number\": 0,",
+                R"("number": 0, "automation": [{"track": 2, "step": 5, "glide": false, "changes": {)" + changes + "}}" + more
+                    + "],");
+}
+
+const Automation& automationOf(const Song& song, int number = 0)
+{
+    const Pattern* pattern = song.findPattern(patternWithNumber(number));
+    REQUIRE(pattern);
+    return pattern->automation;
+}
+
+ControlChanges changesOf(const Song& song)
+{
+    REQUIRE(automationOf(song).contains({1, 4}));
+    return automationOf(song).at({1, 4}).changes;
+}
+
+Song songWith(const AutomationNote& note)
+{
+    Song song = makeNewSong();
+    song.patterns.at(0).automation[{0, 0}] = note;
+    return song;
+}
+
+/// Names and values of all kinds, also ones that only a newer app has.
+std::pair<std::string, ControlValue> randomChange(std::mt19937& random)
+{
+    static const std::vector<std::pair<std::string, ControlValue>> all{
+        {"cutoff", 987.5}, {"cutoff", 0.1 + 0.2 + 100}, {"waveform", "pulse"}, {"waveform", "later_wave"},
+        {"lfo_steps", "2_steps"}, {"later_setting", UnknownValue{"[1,2.50]"}}, {"width", 12.5}, {"pan", -7.0}};
+    static const std::vector<std::pair<std::string, ControlValue>> mixer{
+        {"volume", 0.0}, {"volume", 100.0}, {"mute", "on"}, {"solo", "off"}, {"later", UnknownValue{"true"}}};
+    const auto below = [&](std::size_t limit) { return std::uniform_int_distribution<std::size_t>(0, limit - 1)(random); };
+    const auto& setting = all[below(all.size())];
+    const auto& strip = mixer[below(mixer.size())];
+    switch (below(6)) {
+    case 0: return {"own_instrument." + std::to_string(1 + below(4)) + "." + setting.first, setting.second};
+    case 1: return {"own_track." + std::to_string(1 + below(4)) + "." + strip.first, strip.second};
+    case 2: return {"track." + std::to_string(1 + below(16)) + "." + strip.first, strip.second};
+    case 3: return {"master.volume", static_cast<double>(below(101))};
+    case 4: return {"effect." + std::to_string(1 + below(8)) + ".delay.repeats", UnknownValue{"\"a \\\" b\""}};
+    default: return {"instrument." + std::to_string(1 + below(99)) + "." + setting.first, setting.second};
+    }
+}
+
+} // namespace
+
+TEST_CASE("the sample song with automation opens with every value, and is written back as it is")
+{
+    const std::string text = test::songWithAutomation();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(song.report.newerParts.empty());
+
+    const Automation first{
+        {{0, 0}, {.changes = {{"instrument.1.cutoff", 400.0}, {"instrument.1.lfo_steps", "2_steps"}}}},
+        {{2, 0}, {.changes = {{"master.volume", 90.0}}}},
+        {{0, 16}, {.changes = {{"instrument.1.cutoff", 8000.5}}, .glide = true}},
+        {{3, 31}, {.changes = {{"own_instrument.2.pan", -25.0}, {"own_track.2.volume", 40.0},
+                               {"track.3.mute", "on"}, {"track.16.solo", "off"}}}}};
+    CHECK(automationOf(song.song, 0) == first);
+    CHECK(automationOf(song.song, 3) == Automation{{{1, 8}, {}}});
+    CHECK(automationOf(song.song, 12).empty());
+    CHECK(withoutAppVersion(textOf(song.song)) == withoutAppVersion(text));
+
+    Song without = song.song;
+    for (Pattern& pattern : without.patterns)
+        pattern.automation.clear();
+    CHECK(without == opened(test::sampleSong()).song);
+}
+
+TEST_CASE("only a song with automation gets the new number and the new field, and every other text is as before")
+{
+    const std::string sample = test::sampleSong();
+    CHECK(withoutAppVersion(textOf(opened(sample).song)) == withoutAppVersion(sample));
+    CHECK(withoutAppVersion(textOf(opened(test::songWithTrackLock()).song)) == withoutAppVersion(test::songWithTrackLock()));
+
+    Song song = opened(test::songWithAutomation()).song;
+    CHECK(has(textOf(song), "\"formatVersion\": " + std::to_string(automationVersion) + ","));
+    CHECK(has(textOf(song), "\"oldestReader\": 2,"));
+    for (Pattern& pattern : song.patterns)
+        pattern.automation.clear();
+    CHECK(withoutAppVersion(textOf(song)) == withoutAppVersion(sample));
+
+    // With both, the number is the one of the newer thing.
+    Song both = opened(test::songWithTrackLock()).song;
+    both.patterns.at(0).automation[{0, 0}].changes["master.volume"] = 10.0;
+    CHECK(has(textOf(both), "\"formatVersion\": " + std::to_string(std::max(trackLockVersion, automationVersion)) + ","));
+    CHECK(opened(textOf(both)).song == both);
+}
+
+TEST_CASE("songs with random automation come back with every value the same")
+{
+    std::mt19937 random(6);
+    int notes = 0;
+    for (int round = 0; round < 40; ++round) {
+        CAPTURE(round);
+        Song song = test::randomSong(random);
+        for (Pattern& pattern : song.patterns)
+            for (std::size_t count = random() % 12; count > 0; --count, ++notes) {
+                AutomationNote& note = pattern.automation[{static_cast<int>(random() % 4), static_cast<int>(random() % 32)}];
+                note.glide = random() % 2 == 0;
+                for (std::size_t change = random() % 6; change > 0; --change)
+                    note.changes.insert(randomChange(random));
+            }
+        song = finishedSong(std::move(song), rules);
+        const std::string text = textOf(song);
+        const OpenedSong again = opened(text);
+        CHECK(again.report.repairs.empty()); // Some of these songs hold something of a newer app, which is no repair.
+        CHECK(again.song == song);
+        CHECK(textOf(again.song) == text);
+    }
+    CHECK(notes > 1'000);
+}
+
+TEST_CASE("changes that only a newer app knows are reported, kept and written back")
+{
+    const std::string changes = R"("instrument.1.cutoff": 500, "effect.1.delay.repeats": [1, 2.50], "song.tempo": 90,
+        "instrument.1.later": "x", "instrument.1.waveform": "later_wave", "track.3.send.1": 5, "own_track.1.send": null)";
+    const std::string more = R"(, {"track": 1, "step": 9, "glide": true, "changes": {"effect.1.delay.repeats": 3}})";
+    const OpenedSong song = opened(with(songWithChanges(changes, more), "\"formatVersion\": 2", "\"formatVersion\": 99"));
+    CHECK(song.report.newer);
+    CHECK(song.report.keepOriginal());
+    CHECK_FALSE(song.report.losesParts);
+    CHECK(song.report.repairs.empty());
+    CHECK(song.report.newerParts.kept() ==
+          Lines{"Pattern 00: effect.1.delay.repeats, song.tempo, instrument.1.later, instrument.1.waveform, track.3.send.1, "
+                "own_track.1.send"});
+    CHECK(changesOf(song.song) == ControlChanges{{"instrument.1.cutoff", 500.0},
+                                                 {"effect.1.delay.repeats", UnknownValue{"[1,2.50]"}},
+                                                 {"song.tempo", UnknownValue{"90"}},
+                                                 {"instrument.1.later", UnknownValue{"\"x\""}},
+                                                 {"instrument.1.waveform", "later_wave"},
+                                                 {"track.3.send.1", UnknownValue{"5"}},
+                                                 {"own_track.1.send", UnknownValue{"null"}}});
+    CHECK(opened(textOf(song.song)).song == song.song);
+}
+
+TEST_CASE("an app with fewer controls keeps the changes of the others")
+{
+    Song song = opened(test::sampleSong()).song;
+    song.patterns.at(0).automation[{0, 0}].changes = {{"instrument.1.width", 12.5}, {"instrument.1.cutoff", 700.0}};
+    const std::string text = textOf(song);
+    const SoundRules before = test::rulesBeforeWidth();
+    const OpenedSong there = opened(text, before);
+    CHECK(there.report.newerParts.kept() == Lines{"Pattern 00: instrument.1.width"});
+    CHECK_FALSE(there.report.losesParts);
+    CHECK(automationOf(opened(textOf(there.song, before)).song) == automationOf(song));
+}
+
+TEST_CASE("wrong values are moved into range, and a change that makes no sense is left out instead of guessed")
+{
+    struct Case {
+        std::string written;
+        ControlChanges kept;
+    };
+    for (const auto& [written, kept] : std::vector<Case>{
+             {R"("instrument.1.cutoff": 1e9)", {{"instrument.1.cutoff", rules.find("cutoff")->highest}}},
+             {R"("master.volume": 101)", {{"master.volume", 100.0}}},
+             {R"("own_track.4.volume": -3)", {{"own_track.4.volume", 0.0}}},
+             {R"("track.1.volume": 50.4)", {{"track.1.volume", 50.0}}},
+             {R"("instrument.1.cutoff": "loud")", {}},
+             {R"("instrument.1.cutoff": [])", {}},
+             {R"("instrument.1.waveform": 4)", {}},
+             {R"("track.1.mute": true)", {}},
+             {R"("master.volume": null)", {}}}) {
+        CAPTURE(written);
+        const OpenedSong song = opened(songWithChanges(written));
+        CHECK(changesOf(song.song) == kept);
+        const std::string name = written.substr(1, written.find('"', 1) - 1);
+        CHECK(song.report.repairs.kept() == Lines{"Pattern 00, automation on track 2, step 5: " + name});
+        CHECK_FALSE(song.report.newer);
+    }
+
+    const OpenedSong twice = opened(songWithChanges(R"("master.volume": 10, "master.volume": 20)"));
+    CHECK(changesOf(twice.song) == ControlChanges{{"master.volume", 10.0}});
+    CHECK(twice.report.repairs.count() == 1);
+}
+
+TEST_CASE("an automation note without a place of its own is left out, and the others stay")
+{
+    for (const std::string wrong :
+         {R"({"track": 5, "step": 1, "glide": false, "changes": {}})",
+          R"({"track": 1, "step": 33, "glide": false, "changes": {}})",
+          R"({"track": 0, "step": 1, "glide": false, "changes": {}})", R"({"step": 1, "glide": false, "changes": {}})", "7",
+          R"({"track": 2, "step": 5, "glide": true, "changes": {"master.volume": 1}})"}) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(songWithChanges("\"master.volume\": 10", "," + wrong));
+        CHECK(automationOf(song.song) == Automation{{{1, 4}, {.changes = {{"master.volume", 10.0}}}}});
+        CHECK(song.report.repairs.kept() == Lines{"Left out: 1 automation note of Pattern 00"});
+    }
+    const OpenedSong none = opened(with(test::sampleSong(), "\"number\": 0,", "\"number\": 0, \"automation\": 5,"));
+    CHECK(automationOf(none.song).empty());
+    CHECK(none.report.repairs.count() == 1);
+}
+
+TEST_CASE("a pattern that never plays stays when something is on its back, and so does an automation note without changes")
+{
+    Song song = makeNewSong();
+    song.patterns.push_back({.id = patternWithNumber(20)});
+    song.patterns.push_back({.id = patternWithNumber(21), .automation = {{{0, 0}, {}}}});
+    const Song again = opened(textOf(song)).song;
+    CHECK_FALSE(again.findPattern(patternWithNumber(20)));
+    CHECK(automationOf(again, 21) == Automation{{{0, 0}, {}}});
+}
+
+TEST_CASE("a file with more automation than a song can hold opens with the first part, and says what is missing")
+{
+    std::string many = "\"master.volume\": 1";
+    for (int count = 0; count < mostChangesInNote; ++count)
+        many += ",\"later." + std::to_string(count) + "\": 1";
+    const OpenedSong note = opened(songWithChanges(many));
+    CHECK(changesOf(note.song).size() == mostChangesInNote);
+    CHECK(note.report.repairs.kept() == Lines{"Left out: 1 change above the limit for automation"});
+
+    Song song = test::largestSong(false);
+    const std::string text = textOf(song);
+    const std::string back = "\"number\": " + std::to_string(mostPatterns - 1) + ",";
+    const std::string extra = R"( "automation": [{"track": 1, "step": 1, "glide": false, "changes": {"master.volume": 1}}],)";
+    const OpenedSong full = opened(with(text, back, back + extra));
+    CHECK(full.report.repairs.kept() == Lines{"Left out: 1 automation note after the first 20000"});
+    CHECK(full.song == opened(text).song);
+
+    // One note less, but as many changes.
+    song.patterns.at(0).automation.at({0, 1}).changes.merge(song.patterns.at(0).automation.at({0, 0}).changes);
+    ControlChanges& changes = song.patterns.at(0).automation.at({0, 1}).changes;
+    while (changes.size() < 5)
+        changes["track." + std::to_string(changes.size()) + ".volume"] = 1.0;
+    song.patterns.at(0).automation.erase({0, 0});
+    const OpenedSong changed = opened(with(textOf(song), back, back + extra));
+    CHECK(changed.report.repairs.kept() == Lines{"Left out: 1 change above the limit for automation"});
+}
+
+TEST_CASE("a song with more automation than a file can hold is not written, and the person learns why")
+{
+    AutomationNote note;
+    for (int count = 0; count <= mostChangesInNote; ++count)
+        note.changes["later." + std::to_string(count)] = UnknownValue{"1"};
+    const auto result = songToText(songWith(note), rules);
+    REQUIRE_FALSE(result.ok());
+    CHECK(result.error().kind == ErrorKind::refused);
+    CHECK(result.error().message == "An automation note can have 200 changes at most.");
+}
+
+TEST_CASE("changes that this app does not know have a limit, which counts for reading and writing")
+{
+    const auto noteOf = [](std::size_t length) {
+        return AutomationNote{.changes = {{"later", UnknownValue{'"' + std::string(length, 'a') + '"'}}}};
+    };
+    std::size_t fits = 0;
+    std::size_t tooMuch = mostUnknownAutomationBytes;
+    REQUIRE_FALSE(songToText(songWith(noteOf(tooMuch)), rules).ok());
+    while (tooMuch - fits > 1) {
+        const std::size_t middle = (fits + tooMuch) / 2;
+        (songToText(songWith(noteOf(middle)), rules).ok() ? fits : tooMuch) = middle;
+    }
+    CHECK(mostUnknownAutomationBytes - fits < 100);
+    const std::string text = textOf(songWith(noteOf(fits)));
+    CHECK(opened(text).song == finishedSong(songWith(noteOf(fits)), rules));
+
+    // Changes that this app knows do not count, also when they come after the others.
+    AutomationNote both = noteOf(fits);
+    both.changes["track.3.volume"] = 40.0;
+    CHECK(opened(textOf(songWith(both))).song == finishedSong(songWith(both), rules));
+
+    // The file of another program, with a little more.
+    const auto result = songFromText(with(text, "\"later\": \"", "\"later\": \"" + std::string(200, 'a')), rules);
+    REQUIRE_FALSE(result.ok());
+    CHECK(result.error().message == "This song is too big to open.");
+}
+
+TEST_CASE("a change that is not JSON is refused before it gets into a file")
+{
+    for (const char* broken : {"[", "", "1,2", "{\"a\":}", "\"\xff\""}) {
+        CAPTURE(std::string(broken));
+        const auto result = songToText(songWith({.changes = {{"later", UnknownValue{broken}}}}), rules);
+        REQUIRE_FALSE(result.ok());
+        CHECK(result.error().kind == ErrorKind::refused);
+        CHECK(result.error().message == "An automation note in Pattern 00 is damaged and cannot be saved.");
+    }
+}
+
+TEST_CASE("a song with automation can always be saved, whatever its values are")
+{
+    Song song = songWith({.changes = {{"instrument.1.cutoff", 1e12},
+                                      {"instrument.1.waveform", 3.0},
+                                      {"instrument.2.cutoff", "loud"},
+                                      {"master.volume", 33.3},
+                                      {"later", 0.5}}});
+    const OpenedSong again = opened(textOf(song));
+    CHECK(again.report.repairs.empty());
+    const ControlChanges& kept = automationOf(again.song, 0).at({0, 0}).changes;
+    CHECK(kept.at("instrument.1.cutoff") == ControlValue(rules.find("cutoff")->highest));
+    CHECK_FALSE(kept.contains("instrument.1.waveform"));
+    CHECK_FALSE(kept.contains("instrument.2.cutoff"));
+    CHECK(kept.at("master.volume") == ControlValue(33.0));
+    CHECK(kept.at("later") == ControlValue(UnknownValue{"0.5"}));
+    CHECK(again.song == finishedSong(song, rules));
+}

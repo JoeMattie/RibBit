@@ -1,4 +1,5 @@
 iconsequence_app_test(grid SOURCES
+    BackTest.cpp
     CarriedStopTest.cpp
     CloneTest.cpp
     CloneWithArrowsTest.cpp
@@ -18,7 +19,6 @@ iconsequence_app_test(grid SOURCES
     NoteLookTest.cpp
     PictureTest.cpp
     PitchDragTest.cpp
-    PlayheadLineTest.cpp
     SecondPressTest.cpp
     RightClickBlockTest.cpp
     RightClickTest.cpp
@@ -39,8 +39,7 @@ iconsequence_app_test(grid SOURCES
     PitchDragPlayingTest.cpp
     PlayingTest.cpp
     RaisedNoteTest.cpp
-    RedrawTest.cpp
     SelectedPitchesPlayingTest.cpp
     TailEditsTest.cpp
-    TailTest.cpp
-    WheelTest.cpp)
+    WheelTest.cpp
+    ALONE PlayheadLineTest.cpp RedrawTest.cpp TailTest.cpp)

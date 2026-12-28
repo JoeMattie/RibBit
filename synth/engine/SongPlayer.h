@@ -2,7 +2,9 @@
 
 #include "core/playback/Sequencer.h"
 #include "core/playback/SongNames.h"
+#include "synth/engine/HeardSettings.h"
 #include "synth/engine/Metronome.h"
+#include "synth/engine/PlayableSong.h"
 #include "synth/engine/StepTimes.h"
 #include "synth/engine/Synth.h"
 #include "synth/mix/Mixer.h"
@@ -16,20 +18,6 @@
 #include <vector>
 
 namespace iconsequence {
-
-/// A song with its instruments worked out for the sound thread. It never changes, so threads can share it.
-class PlayableSong {
-public:
-    /// Allocates memory, so call it away from the sound thread.
-    explicit PlayableSong(std::shared_ptr<const Song> songToPlay);
-
-    const Song& song() const { return *source; }
-    std::span<const InstrumentSound> instruments() const { return sounds; }
-
-private:
-    std::shared_ptr<const Song> source;
-    std::vector<InstrumentSound> sounds;
-};
 
 /// Something to do at the beginning of the next block. SongPlayer has a function for each.
 ///
@@ -195,7 +183,10 @@ private:
     void carryOut(const SetHalfSpeed& command, const Song& song);
     void letSequencerAct(const Song& song);
     void noticeOtherSong(const Song& song);
+    void beginWithSavedSettings();
+    int framesOfSlice(const PlayableSong& song, int framesLeft) const;
     Levels renderSlice(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand);
+    bool followAutomation(const PlayableSong& song, int frameCount);
     void releaseSounded(std::size_t firstSongEvent, int frameCount);
     void releaseSounded(Layer layer, int track, std::size_t firstSongEvent, int frameCount);
     SoundedNote& soundedOn(Layer layer, int track);
@@ -207,6 +198,9 @@ private:
     Mixer mixer;
     TrackBuffers buffers;
     TrackBuffers earlierBuffers; ///< For what still sounds of a song that was open before.
+    HeardSettings heard; ///< Only for a song with automation.
+    std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.
+    int framesSinceSlide = 0; ///< Since what slides was moved last, or could have been. It begins anew with each step.
     Metronome metronome;
     std::optional<Identity> playedSong;
     int sliceFrames; ///< So few that no more than one step starts in a slice, as StepTimes needs it.
