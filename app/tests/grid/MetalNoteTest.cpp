@@ -62,6 +62,29 @@ TEST_CASE("Arp of another instrument leaves a note as it was")
     CHECK(test::largestDifference(test::drawGrid(picture), before) == 0);
 }
 
+TEST_CASE("the metal shows the pitches of the note's own chord, or else those of its instrument")
+{
+    const auto keyWith = [](const std::vector<int>& boxes, const std::vector<int>& own, float scale) {
+        auto picture = pictureOf(true);
+        picture.arps[itsInstrument - 1] = boxes;
+        if (!own.empty()) {
+            ArpPitches chord;
+            for (size_t at = 0; at < own.size(); ++at)
+                chord.set(at, own[at]);
+            std::get<Note>(picture.slots.at(place)).arp = chord;
+        }
+        return partOf(picture, belowFace, scale);
+    };
+    const std::vector<int> close{0, 3, 7}, far{0, 12, 24};
+    for (const auto scale : everyScale) {
+        CAPTURE(scale);
+        CHECK(test::largestDifference(keyWith(close, {}, scale), keyWith(far, {}, scale)) > 20);
+        CHECK(test::largestDifference(keyWith(close, {}, scale), keyWith({0}, {}, scale)) > 10);
+        CHECK(test::largestDifference(keyWith(close, far, scale), keyWith(far, {}, scale)) == 0);
+        CHECK(test::largestDifference(keyWith(close, {0}, scale), keyWith({0}, {}, scale)) == 0);
+    }
+}
+
 TEST_CASE("metal stays on its note, however loud that is")
 {
     for (const auto scale : everyScale)

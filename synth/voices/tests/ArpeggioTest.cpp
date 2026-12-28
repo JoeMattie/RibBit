@@ -1,4 +1,5 @@
 #include "synth/instruments/Chords.h"
+#include "synth/instruments/OldChords.h"
 #include "synth/voices/NoteLoudness.h"
 #include "synth/voices/tests/Measure.h"
 #include "tests/support/AllocationCount.h"
@@ -206,16 +207,12 @@ TEST_CASE("with Arp off, without a pitch or with nothing but the note itself, on
 TEST_CASE("All at once plays the pitches together as one voice, as loud as one note, and in place of a chord")
 {
     const Pitches chord{0, 4, 7, 11, -12};
-    Settings sound = sineWith(with(arpeggio("all_at_once", chord), {{"chord", "sus_4"}}));
-    for (const char* roll : {"off", "8_per_step"}) {
-        sound["roll"] = roll;
-        Recorder recorder({sound});
-        recorder.start(noteOf(typed));
-        recordSteps(recorder, 2);
-        CHECK(recorder.activeVoices() == 1);
-        CHECK(isTogether(chord, {5, 9, 12}, recorder, 0));
-        CHECK(isTogether(chord, {5, 9, 12}, recorder, 1));
-    }
+    Recorder recorder({sineWith(with(arpeggio("all_at_once", chord), {{"chord", "sus_4"}}))});
+    recorder.start(noteOf(typed));
+    recordSteps(recorder, 2);
+    CHECK(recorder.activeVoices() == 1);
+    CHECK(isTogether(chord, {5, 9, 12}, recorder, 0));
+    CHECK(isTogether(chord, {5, 9, 12}, recorder, 1));
     Recorder own({sineWith({{"arpeggio_speed", "all_at_once"}})});
     own.start(withChord(noteOf(typed), {0, 3, 9}));
     recordSteps(own, 1);
@@ -383,26 +380,30 @@ TEST_CASE("one pitch alone sounds as if the note had been typed there, with ever
     }
 }
 
-TEST_CASE("a chord in the boxes gives the same samples as Roll did")
+TEST_CASE("an old sound with Roll still plays the notes of its chord in turn, with every chord and speed")
 {
-    const Settings sound{{"cutoff", 5000.0}, {"sweep_to_pitch", 5.0}, {"sweep_to_cutoff", 1.0}, {"lfo_amount", 40.0},
-                         {"decay", 400.0},   {"sustain", 40.0},       {"release", 100.0},       {"tune", 3.0}};
-    for (const char* wave : {"pulse", "sine", "metal"})
-        for (const ControlChoice& chord : controlInfo(Control::chord).choices)
-            for (const ControlChoice& speed : controlInfo(Control::roll).choices) {
-                const Settings each = with(sound, {{"waveform", wave}});
-                const std::string chordId(chord.id);
-                const std::string speedId(speed.id);
-                if (chordId == "off" || speedId == "off")
-                    continue;
-                CAPTURE(wave);
-                CAPTURE(chordId);
-                CAPTURE(speedId);
-                const auto notes = chordNotes(static_cast<Chord>(&chord - controlInfo(Control::chord).choices.data()));
-                const Settings before{{"chord", chordId.c_str()}, {"roll", speedId.c_str()}};
-                CHECK(performed(with(each, arpeggio(speedId.c_str(), {notes.begin(), notes.end()})))
-                    == performed(with(each, before)));
-            }
+    const auto& chords = controlInfo(Control::chord).choices;
+    for (std::size_t chord = 1; chord < chords.size(); ++chord)
+        for (const ControlChoice& speed : controlInfo(Control::roll).choices) {
+            if (speed.amount == 0)
+                continue;
+            CAPTURE(chords[chord].id);
+            CAPTURE(speed.id);
+            const Instrument old{.name = "Old", .controls = {{"waveform", "sine"}, {"release", 10.0},
+                {"chord", std::string(chords[chord].id)}, {"roll", std::string(speed.id)}}};
+            Settings settings;
+            for (const auto& [id, value] : withArpeggiatorForRoll(old).controls)
+                settings[id].value = value;
+            Recorder recorder({settings});
+            recorder.start(noteOf(typed));
+            recordSteps(recorder, 2);
+
+            const auto notes = chordNotes(static_cast<Chord>(chord));
+            Pitches expected;
+            for (std::size_t index = 0; index < static_cast<std::size_t>(2 * speed.amount); ++index)
+                expected.push_back(notes[index % notes.size()]);
+            CHECK(heard(recorder, static_cast<int>(speed.amount)) == expected);
+        }
 }
 
 TEST_CASE("the arpeggiator changes nothing in how loud a note is and when it ends")

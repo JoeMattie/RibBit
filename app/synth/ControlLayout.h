@@ -21,10 +21,8 @@ struct ControlBlock {
     juce::Rectangle<int> bounds; // Of all of them together.
 };
 
-// The controls that the whole sound has once. They stand at the far left, before the choice of the oscillator that all
-// others belong to.
-inline constexpr std::string_view wholeSoundHeading = "All four";
-// This block has no controls of the table. OscillatorChoice goes there.
+// This block has no controls of the table. OscillatorChoice goes there. To the left of it stand the controls that the
+// whole sound has once, and to the right those of the open oscillator.
 inline constexpr std::string_view oscillatorHeading = "Oscillator";
 
 // Works out the whole page from the control table, so that a new control needs no new code here.
@@ -34,7 +32,7 @@ inline constexpr std::string_view oscillatorHeading = "Oscillator";
 // other, where the first of them belongs. Everything is at least as high as a finger needs, if the area allows it.
 std::vector<ControlBlock> layOut(const std::vector<const ControlInfo*>& controls, juce::Rectangle<int> area);
 
-// The waves as a list that scrolls up and down, and the display to the right of it, where three of their columns were.
+// The waves as a list that scrolls up and down, and the display to the right of it, in the room of two more columns.
 struct WavesAndDisplay {
     juce::Rectangle<int> list; // With the scroll bar at its right edge.
     juce::Rectangle<int> display;

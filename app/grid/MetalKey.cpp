@@ -1,8 +1,8 @@
 #include "MetalKey.h"
 #include "../look/Metal.h"
+#include "KeptPictures.h"
 
 #include <cmath>
-#include <map>
 #include <span>
 
 namespace iconsequence::grid {
@@ -64,12 +64,16 @@ struct Layers {
     }
 };
 
+// How strong the lights of the pitches are. Without a chord, the metal is calmer.
+constexpr float lightOnFront = 0.20f, lightOnSide = 0.11f, calmLightOnFront = 0.16f;
+
 // Metal mirrors the room: 1 is a white light, 0 the colour of the metal itself, and -1 its deepest reflection.
 class Reflection {
 public:
-    explicit Reflection(const RaisedKey& key)
+    Reflection(const RaisedKey& key, const std::vector<int>& pitches)
         : faceEnd{key.face.getBottom()},
-          lights{look::acrossMetal(key.body)},
+          lights{pitches},
+          across{look::acrossMetal(key.body)},
           side{look::downMetal(key.body.withBottom(faceEnd), 7.0f)},
           front{look::downMetal(key.body.withTop(faceEnd), 2.5f)}
     {
@@ -85,26 +89,29 @@ public:
         static constexpr std::array onFront{Step{0.0f, 0.98f},  Step{0.1f, 0.86f},  Step{0.26f, 0.42f},
                                             Step{0.44f, 0.16f}, Step{0.5f, -0.92f}, Step{0.66f, -0.6f},
                                             Step{0.82f, 0.05f}, Step{0.92f, 0.62f}, Step{1.0f, 0.2f}};
-        constexpr float lightOnFront = 0.16f;
+        const auto light = lights.at(across.at(place));
         if (place.y < faceEnd)
-            return between(onSide, side.at(place));
-        return between(onFront, front.at(place)) + lightOnFront * look::lightAt(lights.at(place));
+            return between(onSide, side.at(place)) + (lights.areCalm() ? 0.0f : lightOnSide) * light;
+        return between(onFront, front.at(place)) + (lights.areCalm() ? calmLightOnFront : lightOnFront) * light;
     }
 
 private:
     float faceEnd;
-    look::Slope lights, side, front;
+    look::Lights lights;
+    look::Slope across, side, front;
 };
 
 Layers metalOfKey(const RaisedKey& key, const Reflection& reflection, juce::Point<float> middle, float perUnit)
 {
-    // The horizon is much thinner than a pixel of a small window, so a few places in each pixel count.
+    // The horizon is much thinner than a pixel of a small window, and the lights of high pitches can be too. So a few
+    // places in each pixel count, no two of them in one row or one column.
     constexpr int places = 5;
     const juce::Colour deepest{7, 10, 16};
     Layers metal;
     for (int place = 0; place < places; ++place) {
-        const auto down = (static_cast<float>(place) + 0.5f) / places - 0.5f;
-        const auto light = juce::jlimit(-1.0f, 1.0f, reflection.at(middle.translated(0, down / perUnit)));
+        const auto inPixel = juce::Point{place * 2 % places, place}.toFloat().translated(0.5f, 0.5f) / places;
+        const auto from = middle + inPixel.translated(-0.5f, -0.5f) / perUnit;
+        const auto light = juce::jlimit(-1.0f, 1.0f, reflection.at(from));
         Layers here;
         here.add(light < 0 ? deepest : juce::Colours::white, light < 0 ? -0.86f * light : light);
         metal.addShare(here, 1.0f / places);
@@ -132,11 +139,11 @@ void addSeam(Layers& layers, const RaisedKey& key, juce::Point<float> middle, fl
     layers.add(juce::Colours::black, darkness * around * coveredBy(key.body, keyCorner, middle, perUnit));
 }
 
-juce::Image makePicture(const RaisedKey& key, juce::Point<float> inPixel, float perUnit)
+juce::Image makeMetal(const RaisedKey& key, const std::vector<int>& pitches, juce::Point<float> inPixel, float perUnit)
 {
     const auto size = (key.body.withZeroOrigin() * perUnit).getSmallestIntegerContainer().expanded(1);
     juce::Image picture{juce::Image::ARGB, size.getWidth(), size.getHeight(), true};
-    const Reflection reflection{key};
+    const Reflection reflection{key, pitches};
     const juce::Image::BitmapData data{picture, juce::Image::BitmapData::writeOnly};
     for (int y = 0; y < data.height; ++y)
         for (int x = 0; x < data.width; ++x) {
@@ -149,42 +156,19 @@ juce::Image makePicture(const RaisedKey& key, juce::Point<float> inPixel, float 
     return picture;
 }
 
-// It takes much longer to work a picture out than to draw it, so they are kept: one for each height of a key and each
-// place inside a pixel. They are only for the size that was drawn last.
-class MetalPictures final : private juce::DeletedAtShutdown {
-public:
+// One kind for each height in pixels and each chord.
+struct MetalPictures final : KeptPictures<std::pair<int, std::vector<int>>>, private juce::DeletedAtShutdown {
     ~MetalPictures() override { clearSingletonInstance(); }
     JUCE_DECLARE_SINGLETON_INLINE(MetalPictures, false)
-
-    void draw(juce::Graphics& g, const RaisedKey& key, const Pixels& pixels)
-    {
-        // All keys in tiles of one size have a face of one size.
-        if (const auto face = key.face.withZeroOrigin();
-            face != keptFace || !juce::exactlyEqual(pixels.perUnit, perUnit)) {
-            pictures.clear();
-            keptFace = face;
-            perUnit = pixels.perUnit;
-        }
-        const OnPixels lies{key.body.getPosition(), pixels};
-        const std::pair kind{juce::roundToInt(key.body.getHeight() * perUnit), lies.number()};
-        auto known = pictures.find(kind);
-        if (known == pictures.end())
-            known = pictures.emplace(kind, makePicture(key, lies.inPixel(), perUnit)).first;
-        g.setOpacity(1.0f);
-        g.drawImageTransformed(known->second,
-                               juce::AffineTransform::translation(lies.pixel - pixels.origin).scaled(1.0f / perUnit));
-    }
-
-private:
-    std::map<std::pair<int, int>, juce::Image> pictures; // By the height in pixels and the place.
-    juce::Rectangle<float> keptFace;
-    float perUnit = 0;
 };
 } // namespace
 
-void drawMetal(juce::Graphics& g, const RaisedKey& key, const Pixels& pixels)
+void drawMetal(juce::Graphics& g, const RaisedKey& key, const std::vector<int>& pitches, const Pixels& pixels)
 {
-    MetalPictures::getInstance()->draw(g, key, pixels);
+    const auto height = juce::roundToInt(key.body.getHeight() * pixels.perUnit);
+    MetalPictures::getInstance()->draw(g, key, pixels, {height, pitches}, [&](juce::Point<float> inPixel) {
+        return PartOfKey{makeMetal(key, pitches, inPixel, pixels.perUnit), {}};
+    });
 }
 
 } // namespace iconsequence::grid

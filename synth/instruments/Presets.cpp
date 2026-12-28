@@ -32,10 +32,11 @@ Preset pad(std::string name, std::string_view purpose, std::string chord)
     return preset;
 }
 
-Preset arcade(std::string name, std::string_view purpose, std::string chord)
+Preset arcade(std::string name, std::string_view purpose, double third)
 {
     return tone(std::move(name), purpose,
-        {{"chord", std::move(chord)}, {"roll", "4_per_step"}, {"cutoff", 9000.0}, {"decay", 800.0}, {"sustain", 40.0}});
+        {{"arpeggio", "on"}, {"arpeggio_2", third}, {"arpeggio_3", 7.0}, {"cutoff", 9000.0}, {"decay", 800.0},
+            {"sustain", 40.0}});
 }
 
 std::vector<Preset> makePresets()
@@ -71,8 +72,8 @@ std::vector<Preset> makePresets()
                 {"release", 900.0}, {"lfo_hz", 4.0}, {"lfo_amount", 22.0}}),
         pad("Major Pad", "A full major chord that slowly opens", "major"),
         pad("Minor Pad", "The same in minor", "minor"),
-        arcade("Arcade Major", "A rolled chord, like old games", "major"),
-        arcade("Arcade Minor", "The same in minor", "minor"),
+        arcade("Arcade Major", "A chord, one note after the other, like old games", 4),
+        arcade("Arcade Minor", "The same in minor", 3),
         tone("Laser", "An effect",
             {{"waveform", "pulse"}, {"width", 25.0}, {"sweep_to_pitch", 36.0}, {"sweep_time", 500.0}, {"decay", 600.0},
                 {"sustain", 0.0}, {"release", 200.0}}),

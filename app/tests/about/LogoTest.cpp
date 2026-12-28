@@ -1,10 +1,13 @@
 #include "../Messages.h"
+#include "../OtherSkin.h"
 #include "../controls/Rig.h"
 
 #include "about/AboutPanel.h"
 #include "about/Logo.h"
 #include "files/FilesArea.h"
 #include "grid/GridArea.h"
+#include "look/Oklab.h"
+#include "look/Skins.h"
 #include "songs/SongsArea.h"
 #include "sound/OverloadLine.h"
 
@@ -74,8 +77,15 @@ struct Page {
 // The number of squares of each colour in the drawing, and the number of places without one.
 using Squares = std::map<juce::uint32, int>;
 const auto around = look::colour::panel;
-const Squares drawn{{0xff37c971, 114}, {0xffe8edf2, 72}, {0xffff4b7d, 16},
-                    {0xff0b2f22, 10},  {0xffb6f5a8, 10}, {around.getARGB(), Logo::columns* Logo::rows - 222}};
+constexpr juce::uint32 white = 0xffe8edf2, dark = 0xff0b2f22;
+
+Squares drawnOn(juce::Colour panel, juce::uint32 colourOfBit)
+{
+    Squares squares{{0xff37c971, 114}, {0xffff4b7d, 16}, {dark, 10}, {0xffb6f5a8, 10}};
+    squares[colourOfBit] += 72;
+    squares[panel.getARGB()] = Logo::columns * Logo::rows - 222;
+    return squares;
+}
 constexpr float gapInDrawing = 0.075f; // As a share of a square with its gap.
 
 bool same(juce::Colour one, juce::Colour other)
@@ -105,9 +115,10 @@ juce::Rectangle<int> difference(const juce::Image& one, const juce::Image& other
 
 // The logo in a picture that shows nothing else in front of the panel.
 struct Drawn {
-    explicit Drawn(juce::Image logo)
+    explicit Drawn(juce::Image logo, juce::Colour colourOfPanel = around)
         : picture(std::move(logo)),
-          bounds(boundsWhere(picture, [&](int x, int y) { return !same(picture.getPixelAt(x, y), around); })),
+          panel(colourOfPanel),
+          bounds(boundsWhere(picture, [&](int x, int y) { return !same(picture.getPixelAt(x, y), panel); })),
           step(bounds.getHeight() / Logo::rows)
     {
     }
@@ -119,6 +130,7 @@ struct Drawn {
 
     Squares coloursInTheMiddle() const
     {
+        const auto drawn = drawnOn(panel, white);
         Squares found;
         for (int row = 0; row < Logo::rows; ++row)
             for (int column = 0; column < Logo::columns; ++column) {
@@ -160,6 +172,7 @@ struct Drawn {
     }
 
     juce::Image picture;
+    juce::Colour panel;
     juce::Rectangle<int> bounds;
     int step; // Pixels for one square with its gap.
 };
@@ -220,13 +233,55 @@ TEST_CASE("both logos have the thin gaps of the drawing in a window of any size,
             };
             CHECK(logo.step >=
                   static_cast<int>(std::min(wholePixels(height) / Logo::rows, wholePixels(width) / Logo::columns)));
-            CHECK(logo.coloursInTheMiddle() == drawn);
+            CHECK(logo.coloursInTheMiddle() == drawnOn(around, white));
 
             constexpr float rounding = 0.15f; // Of a pixel. Windows puts each edge on an eighth of one: up to 0.148.
             const auto wanted = gapInDrawing * static_cast<float>(logo.step);
             CHECK(logo.gaps().getStart() >= wanted - rounding);
             CHECK(logo.gaps().getEnd() <= wanted + rounding);
         }
+}
+
+TEST_CASE("Bit is dark from a lightness of 50 up, and white below")
+{
+    CHECK_FALSE(Logo::hasDarkBit(std::nextafter(50.0, 0.0)));
+    CHECK(Logo::hasDarkBit(50.0));
+    CHECK(Logo::hasDarkBit(std::nextafter(50.0, 100.0)));
+
+    CHECK(look::cieLightness(juce::Colours::black) == 0.0);
+    CHECK(look::cieLightness(juce::Colours::white) == doctest::Approx(100.0));
+    CHECK(look::cieLightness(juce::Colour{0xff767676}) == doctest::Approx(49.64).epsilon(0.001));
+    CHECK(look::cieLightness(juce::Colour{0xff777777}) == doctest::Approx(50.03).epsilon(0.001));
+    CHECK(look::cieLightness(juce::Colour{0xffff0000}) == doctest::Approx(53.23).epsilon(0.001));
+}
+
+TEST_CASE("both logos fit what is behind them in every skin and lie on no plate, also when the colour changes later")
+{
+    struct Case {
+        look::Skin skin;
+        juce::uint32 colourOfBit;
+    };
+    std::vector<Case> cases;
+    for (const auto& [name, skin] : look::readyMadeSkins())
+        cases.push_back({skin, name == "Daylight" ? dark : white});
+    const auto withPanels = [](juce::uint32 colour) {
+        return skinOf(look::OwnSkin{.name = "Mine", .madeFrom = "RibBit", .panels = juce::Colour{colour}});
+    };
+    cases.push_back({withPanels(0xff767676), white});
+    cases.push_back({withPanels(0xff777777), dark});
+
+    const test::SkinForATest usual{{}};
+    for (const auto where : {Where::inTheCorner, Where::inAbout}) {
+        Page page{1280, 800, where};
+        for (const auto& [skin, colourOfBit] : cases) {
+            CAPTURE(skin.panel.toString());
+            look::changeSkin(skin, page.view);
+            const Drawn logo{page.pictureOf(*page.logo, 1.0f), skin.panel};
+            CHECK(logo.bounds.getWidth() == Logo::columns * logo.step);
+            CHECK(logo.bounds.getHeight() == Logo::rows * logo.step);
+            CHECK(logo.coloursInTheMiddle() == drawnOn(skin.panel, colourOfBit));
+        }
+    }
 }
 
 TEST_CASE("the logo on the page is 168 x 32 in a window of 1280 x 800, 126 x 24 in the smallest one, and fills the "

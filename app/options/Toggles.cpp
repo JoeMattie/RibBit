@@ -20,7 +20,8 @@ constexpr std::array table{
     ToggleInfo{Toggle::tapSwitchesInstrument, "options.tapSwitchesInstrument", "Tap instr.",
                "Tapping a note switches to its instrument", true},
     ToggleInfo{Toggle::velocityChangesSelection, "options.velocityChangesSelection", "Vel. to all",
-               "The velocity slider changes every selected note. Off: only the note at the cursor", false},
+               "The velocity slider and the pitches of an arp note change every selected note. "
+               "Off: only the note at the cursor", false},
     ToggleInfo{Toggle::tapMovesPlayhead, "options.tapMovesPlayhead", "Tap jumps",
                "Tapping the grid moves the playhead to that step", false},
     ToggleInfo{Toggle::twoRowKeyboard, "options.twoRowKeyboard", "Keytar",
