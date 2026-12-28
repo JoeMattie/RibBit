@@ -1,5 +1,7 @@
 set(sources
     CompressorEffect.cpp
+    CrusherEffect.cpp
+    Crushers.cpp
     DelayEffect.cpp
     EffectChain.cpp
     EffectRack.cpp
@@ -27,6 +29,7 @@ set(sources
 
 set(tests
     tests/CompressorEffectTest.cpp
+    tests/CrusherEffectTest.cpp
     tests/DelayEffectTest.cpp
     tests/EffectChainTest.cpp
     tests/EffectRackTest.cpp
