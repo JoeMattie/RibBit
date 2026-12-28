@@ -621,8 +621,10 @@ TEST_CASE("while automation slides Drive, Tone and Volume without a pause, the s
     CHECK(moving == soundIn(17));
 
     float cornerAtRest = 0;
-    for (const float way : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f})
-        cornerAtRest = std::max(cornerAtRest, sharpest(std::span(afterwards(sound, settingsAt(way))).last(4800)));
+    for (const float way : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f}) {
+        const Sound still = afterwards(sound, settingsAt(way));
+        cornerAtRest = std::max(cornerAtRest, sharpest(std::span(still).last(4800)));
+    }
     CHECK(sharpest(moving) < 1.1f * cornerAtRest);
 }
 
