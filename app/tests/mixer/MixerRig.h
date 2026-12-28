@@ -100,6 +100,17 @@ struct MixerRig : Rig {
     std::unique_ptr<MixerPanel> panel = std::make_unique<MixerPanel>(app, positions);
 };
 
+// Edges are drawn a little differently on each system.
+inline bool isNear(juce::Colour drawn, juce::Colour expected)
+{
+    const auto areNear = [](int one, int other) {
+        constexpr int mostApart = 40; // Of 255.
+        return std::abs(one - other) <= mostApart;
+    };
+    return areNear(drawn.getAlpha(), expected.getAlpha()) && areNear(drawn.getRed(), expected.getRed()) &&
+           areNear(drawn.getGreen(), expected.getGreen()) && areNear(drawn.getBlue(), expected.getBlue());
+}
+
 // The Gap of a reverb. There are two of the same name, one for milliseconds and one for steps, and only one of them can
 // be seen.
 inline mixer::SliderBox& gapOf(MixerRig& rig, int place)

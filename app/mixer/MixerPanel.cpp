@@ -53,6 +53,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     shelf.slideTo(positions[shownSong]);
     shelf.onSlide = [this] { positions[shownSong] = shelf.position(); };
     board.onShowEffect = [this](int place) { shelf.glideTo(static_cast<size_t>(place)); };
+    board.onWayBack = [this] { goBack(); };
 
     context.songChanges.addChangeListener(this);
     context.workspace.addListener(this);
@@ -136,11 +137,17 @@ void MixerPanel::addCard(int place)
     card->onSwitch = [this, place] {
         press(switchEffect(place, !isSwitchedOn(effectIn(context.editor.song(), place))));
     };
-    card->onEdit = [this, place] {
-        if (!goBack())
-            openLargeView(place);
-    };
+    card->onEdit = [this, place] { openOrClose(place); };
     shelf.add(*card);
+}
+
+/// From the view of another effect, this goes straight there.
+void MixerPanel::openOrClose(int place)
+{
+    const bool wasOpen = open && open->place == place;
+    goBack();
+    if (!wasOpen)
+        openLargeView(place);
 }
 
 void MixerPanel::openLargeView(int place)
@@ -149,17 +156,20 @@ void MixerPanel::openLargeView(int place)
     const auto* kind = mixer::kindOf(context.workspace.songOnControls().effects[static_cast<size_t>(place)]);
     if (kind == nullptr || kind->makeLargeView == nullptr)
         return;
-    auto& view = largeViews[kind];
+    auto& view = largeViews[{kind, place}];
     if (view == nullptr) {
         view = kind->makeLargeView(context);
-        connect(*view);
+        connect(*view, place);
     }
     open.emplace(OpenView{*view, *kind, place});
     view->open(place);
-    shelf.showOnly(static_cast<size_t>(place));
     cards[place]->showLargeViewOpen(true, view->hint());
-    addAndMakeVisible(view->settings());
-    board.showPicture(view->picture(), place);
+    if (auto* settings = view->settings()) {
+        shelf.showOnly(static_cast<size_t>(place));
+        addAndMakeVisible(settings);
+    }
+    const bool hasWayBack = view->settings() == nullptr; // Or the button beside the settings leads back.
+    board.showPicture(view->picture(), place, hasWayBack);
     showSong();
     resized();
 }
@@ -172,17 +182,22 @@ bool MixerPanel::goBack()
     open.reset();
     closing.view.close();
     cards[closing.place]->showLargeViewOpen(false);
-    if (closing.view.settings().hasKeyboardFocus(true))
+    auto* settings = closing.view.settings();
+    if (board.hasFocusAtPicture() || (settings != nullptr && settings->hasKeyboardFocus(true)))
         cards[closing.place]->focusEdit(); // JUCE would give it to On, where Return switches the effect off.
-    removeChildComponent(&closing.view.settings());
     board.showAllSends();
-    shelf.showAll();
+    if (settings != nullptr) {
+        removeChildComponent(settings);
+        shelf.showAll();
+    }
     resized();
     return true;
 }
 
-void MixerPanel::connect(mixer::LargeView& view)
+void MixerPanel::connect(mixer::LargeView& view, int place)
 {
+    for (const auto& each : view.settingsInPicture())
+        connectSetting(place, each);
     for (auto* box : view.boxes())
         connect(*box);
     view.onChange = [this](juce::Component& part, const Effect& effect) {
@@ -350,6 +365,8 @@ void MixerPanel::showEffects(const Song& song)
 {
     for (int place = 0; place < cards.size(); ++place)
         cards[place]->show(effectIn(song, place));
+    if (open && mixer::kindOf(effectIn(song, open->place)) == &open->kind)
+        open->view.show(effectIn(song, open->place));
 }
 
 void MixerPanel::showSong()
@@ -375,8 +392,6 @@ void MixerPanel::showSong()
     closeLargeViewUnlessItFits(song);
     board.show(song);
     showEffects(song);
-    if (open)
-        open->view.show(effectIn(song, open->place));
     showOnShelf(heldSliders > 0 ? mixer::EffectShelf::ChangedBy::hand : mixer::EffectShelf::ChangedBy::elsewhere);
     if (isOtherSong)
         shelf.slideTo(position);
@@ -462,10 +477,10 @@ void MixerPanel::resized()
 {
     shelf.setBounds(getLocalBounds());
     board.linkNames(shelf.canSlide());
-    if (open) {
+    if (auto* settings = open ? open->view.settings() : nullptr) {
         constexpr int spaceBetween = 7;
         const int besideCard = cards[open->place]->getWidth() + spaceBetween;
-        open->view.settings().setBounds(getLocalBounds().withTrimmedLeft(besideCard));
+        settings->setBounds(getLocalBounds().withTrimmedLeft(besideCard));
     }
 }
 

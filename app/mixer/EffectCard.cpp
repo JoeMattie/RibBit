@@ -1,4 +1,5 @@
 #include "EffectCard.h"
+#include "LargeView.h"
 
 #include <cmath>
 
@@ -71,8 +72,11 @@ EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
     takeOut.setTitle("Remove " + getName());
     takeOut.setTooltip("Takes the effect out. What the tracks send here stays as it is.");
     takeOut.onClick = [this] { onReplace(NoEffect{}); };
-    edit.onClick = [this] { onEdit(); };
-    showLargeViewOpen(false);
+    edit.onClick = glass.onClick = [this] { onEdit(); };
+    glass.setMouseClickGrabsKeyboardFocus(false);
+    glass.setViewportIgnoreDragFlag(true);
+    glass.setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    nameEdit();
     for (auto* button : std::initializer_list<juce::TextButton*>{&onButton, &edit, &takeOut}) {
         look::setSmallWords(*button);
         button->setMouseClickGrabsKeyboardFocus(false);
@@ -116,10 +120,6 @@ void EffectCard::show(const Effect& effect)
     plus.setVisible(isEmpty());
     onButton.setVisible(!isEmpty());
     onButton.setToggleState(isSwitchedOn(effect), juce::dontSendNotification);
-    if (hasLargeView())
-        addAndMakeVisible(edit);
-    else
-        removeChildComponent(&edit); // Not only hidden, because the page has another button that says Edit.
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
@@ -137,6 +137,20 @@ void EffectCard::changeKind()
             pedal = each->design();
     onButton.standOn(pedal);
     takeOut.standOn(pedal);
+    const bool hasHatch = pedal != nullptr && pedal->hatch;
+    edit.standOn(hasHatch ? pedal : nullptr);
+    glass.standOn(pedal);
+    const auto showOrTakeAway = [this](juce::Component& button, bool isHere) {
+        if (isHere)
+            addAndMakeVisible(button);
+        else
+            removeChildComponent(&button); // Not only hidden, because the page has another button that says Edit.
+    };
+    showOrTakeAway(edit, hasLargeView() && (hasHatch || pedal == nullptr));
+    showOrTakeAway(glass, hasLargeView() && pedal != nullptr);
+    glass.setWantsKeyboardFocus(!hasHatch); // Or the keyboard and a screen reader would find the same thing twice.
+    glass.setAccessible(!hasHatch);
+    nameEdit();
     setTooltip(pedal != nullptr ? kindOf(shown)->note : ""); // A box shows this itself.
     resized();
     repaint();
@@ -173,9 +187,31 @@ void EffectCard::showLargeViewOpen(bool isOpen, const juce::String& hint)
 {
     for (auto* each : controls)
         each->showHint(hint);
-    edit.setButtonText(isOpen ? juce::String::charToString(0x2039) + "  All FX" : "Edit"); // As on the page of a skin.
-    edit.setTitle(isOpen ? "Back to all effects" : "Edit " + getName());
-    edit.setTooltip(isOpen ? "Shows the sends and all effects again." : "Shows all settings of " + getName() + ".");
+    isLargeViewOpen = isOpen;
+    nameEdit();
+}
+
+void EffectCard::nameEdit()
+{
+    const bool isOnPedal = pedal != nullptr;
+    const bool leadsBack = isLargeViewOpen && !isOnPedal; // On a pedal it keeps its name and shows that it is on.
+    edit.setButtonText(leadsBack ? wordsOfWayBack() : "Edit");
+    edit.setTitle(leadsBack ? "Back to all effects" : "Edit " + getName());
+    glass.setTitle(isOnPedal && pedal->hatch ? "Glass of " + getName() : "Edit " + getName());
+    const juce::String opens = isOnPedal ? "Shows the sound in " + getName() + " large, over the sends."
+                                         : "Shows all settings of " + getName() + ".";
+    const juce::String closes = isOnPedal ? "Shows the sends again." : "Shows the sends and all effects again.";
+    for (auto* button : std::initializer_list<juce::Button*>{&edit, &glass}) {
+        button->setTooltip(isLargeViewOpen ? closes : opens);
+        button->setToggleable(isOnPedal);
+        button->setToggleState(isLargeViewOpen && isOnPedal, juce::dontSendNotification);
+    }
+}
+
+void EffectCard::focusEdit()
+{
+    juce::Button& button = edit.getParentComponent() != nullptr ? static_cast<juce::Button&>(edit) : glass;
+    button.grabKeyboardFocus();
 }
 
 void EffectCard::forgetInput()
@@ -218,6 +254,9 @@ void EffectCard::resized()
     if (pedal != nullptr) {
         onButton.setBounds(pedal->onField);
         takeOut.setBounds(pedal->remove);
+        glass.setBounds(glass.placeOnPedal());
+        if (pedal->hatch)
+            edit.setBounds(pedal->hatch->field);
         for (auto* each : controls)
             each->setBounds(getLocalBounds());
         return;

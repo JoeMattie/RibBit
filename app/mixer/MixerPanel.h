@@ -15,7 +15,8 @@ namespace iconsequence {
 // effect can go into an automation note. See Workspace::noteFor(). It cannot hold the buttons of the effects, nor any
 // setting of an EQ.
 //
-// An effect can have a large view. It takes the place of the sends to all others and of the boxes of all others.
+// An effect can have a large view. It takes the place of the sends to all others, and one with settings of its own also
+// the place of all other effects. Only one is open at a time.
 class MixerPanel final : public juce::Component,
                          public PanelWithoutTitle,
                          public PanelOverGrid,
@@ -46,7 +47,8 @@ private:
     mixer::SwitchPlace placeOf(const ControlName&, bool isOn) const;
     void addCard(int place);
     void openLargeView(int place);
-    void connect(mixer::LargeView&);
+    void openOrClose(int place);
+    void connect(mixer::LargeView&, int place);
     void closeLargeViewUnlessItFits(const Song&);
     void move(const juce::Component& slider, const ControlName&, const ControlValue&);
     void change(const juce::Component& slider, const Command&);
@@ -94,7 +96,8 @@ private:
         const mixer::EffectKind& kind;
         int place;
     };
-    std::map<const mixer::EffectKind*, std::unique_ptr<mixer::LargeView>> largeViews; // Of each kind that was open.
+    using KindInPlace = std::pair<const mixer::EffectKind*, int>;
+    std::map<KindInPlace, std::unique_ptr<mixer::LargeView>> largeViews; // Of each one that was open.
     std::optional<OpenView> open;
 
     mixer::LevelMeters meters;
