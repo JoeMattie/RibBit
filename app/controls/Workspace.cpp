@@ -2571,6 +2571,13 @@ bool Workspace::isHeardInBackground() const
     return background.isHeard(heard.heardInBackground()) && !isHeard(heard.heard());
 }
 
+/// `background` notices it as if the song had ended by itself.
+void Workspace::stopInBackground()
+{
+    if (goesOnInBackground() && !engine.stopInBackground())
+        sayEngineIsBehind();
+}
+
 bool Workspace::isPlayheadShown() const
 {
     return playhead().place == shownPlace();

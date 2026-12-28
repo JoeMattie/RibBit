@@ -225,10 +225,15 @@ void FakeKeeper::letDropGo()
     later(std::exchange(heldDrop, nullptr));
 }
 
-// No song was ever brought over here.
 void FakeKeeper::findFile(std::function<void(bool)> then)
 {
-    later([then = std::move(then)] { then(true); });
+    later([this, then = std::move(then)] {
+        if (origin.recoveredIn != nullptr && !foundAt.empty()) {
+            origin.file = foundAt;
+            changed();
+        }
+        then(true);
+    });
 }
 
 // It has to look at the disk first, so the dot comes a moment later.

@@ -166,6 +166,8 @@ public:
     /// The same, once the ears have got to its last Play. Then heardInBackground() of HeardPlayhead moves the playhead
     /// in this song too.
     bool isHeardInBackground() const;
+    /// Stops the song that is not in view, or takes back the Play that waits there.
+    void stopInBackground();
 
     // The two sides of the patterns. The cursor and the selection are the same on both. Copying, moving and erasing work
     // on the side in view, and so does Glide. On the back, slots and steps are silent, keys sound but write nothing, and

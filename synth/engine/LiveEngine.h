@@ -117,6 +117,8 @@ public:
     bool takeRefusedJump();
 
     bool stop();
+    /// The same for the song that is not in view. Does nothing while there is only one.
+    bool stopInBackground();
 
     /// The group shrinks when some of its places are deleted. When all are, or while there is none, the
     /// place that plays repeats. After an edit, send the song first and then the group again.
