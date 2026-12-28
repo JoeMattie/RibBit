@@ -56,7 +56,8 @@ struct SoundRules {
     std::function<Instrument(Instrument)> bringSoundUpToDate{};
     std::function<Song(Song)> bringSongUpToDate{};
     /// Whether a sound of a song from a file sounds a little different after that, so that the person has to know. It
-    /// gets the number of the instrument, or 0 for a saved sound. May be empty.
+    /// gets the number of the instrument, or 0 for a saved sound and, with an empty song, for one in a file of its own.
+    /// May be empty.
     std::function<bool(const Instrument&, const Song&, int)> soundsDifferentNow{};
 
     const SettingRule* find(std::string_view id) const;

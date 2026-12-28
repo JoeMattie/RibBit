@@ -89,6 +89,12 @@ void ColourPicker::endTurn()
     turn.reset();
 }
 
+void ColourPicker::endDrag()
+{
+    sliders.endDrag();
+    endTurn();
+}
+
 void ColourPicker::timerCallback()
 {
     const std::array arrows{juce::KeyPress::leftKey, juce::KeyPress::rightKey, juce::KeyPress::upKey,
@@ -107,8 +113,7 @@ void ColourPicker::choose(std::optional<juce::Colour> wanted)
 void ColourPicker::refresh()
 {
     if (instrument.number() != number || instrument.colour() != colour) {
-        sliders.endDrag(); // Or else the hand that still holds it would write over the change.
-        endTurn();
+        endDrag(); // Or else the hand that still holds it would write over the change.
         number = instrument.number();
         colour = instrument.colour();
         mix = Mix::of(colour, mix);

@@ -97,6 +97,18 @@ HeardFilter asHeard(const TrackFilter& filter)
         .isOn = filter.isOn};
 }
 
+HeardEq asHeard(const Eq& eq)
+{
+    HeardEq heard{.bands = {}, .isOn = eq.isOn};
+    std::ranges::transform(eq.bands, heard.bands.begin(), [](const EqBand& band) {
+        return HeardEqBand{.type = band.type,
+            .frequency = valueOf(band.frequency),
+            .gain = {static_cast<float>(band.gain.value()) / 2},
+            .q = {static_cast<float>(band.q.value()) / 10}};
+    });
+    return heard;
+}
+
 HeardRack rackOf(const Song& song)
 {
     HeardRack rack;

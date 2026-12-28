@@ -4,6 +4,8 @@
 #include "FaderMouse.h"
 #include "MixerRig.h"
 #include "core/edit/AutomationCommands.h"
+#include "core/edit/SongCommands.h"
+#include "synth/engine/SongAutomation.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -139,8 +141,9 @@ TEST_CASE("a fader that is held stays with the hand when the next automation not
             CAPTURE(place);
             mouse.moveTo(place);
             other.moveTo(place);
-            CHECK(rig.track(2) == still->track(2));
+            CHECK(rig.shown("Track 3") == still->track(2));
         }
+        CHECK(rig.track(2) == still->track(2));
         mouse.release();
     }
     SUBCASE("and after it")
@@ -414,30 +417,95 @@ TEST_CASE("MUTE that automation has switched on goes off with a click, and the s
     CHECK(rig.app.editor.song() == rig.before);
 }
 
-TEST_CASE("MUTE that is held stays as it was at the press, and the release switches the other way from there")
+TEST_CASE("MUTE or SOLO that is held stays as it was at the press, and the release switches the other way from there")
+{
+    for (const char* name : {"mute", "solo"})
+        for (const bool isClick : {true, false}) { // Or else it is let go beside the button.
+            CAPTURE(name);
+            CAPTURE(isClick);
+            const auto rig = std::make_unique<PlayingMixer>();
+            const auto control = std::string{"track.1."} + name;
+            rig->putNote(2, {{control, std::string{"on"}}});
+            rig->deliverChanges();
+            const Song before = rig->app.editor.song();
+            HiddenWindow window{rig->board()};
+            auto& button = rig->button(1, name);
+            rig->playTo(1.5);
+            window.press(button, 1'000'000);
+            rig->playTo(2.5);
+            CHECK(rig->isChangedInPlay(control.c_str()));
+            CHECK_FALSE(button.getToggleState());
+            const juce::Point end{0, isClick ? 0 : 200};
+            window.dragTo(button, (button.getLocalBounds().getCentre() + end).toFloat(), 1'000'400);
+            window.release(button, 1'000'500, end);
+            rig->playTo(2.6);
+            CHECK(button.getToggleState()); // From the click, or as it is heard.
+            CHECK((rig->app.editor.song() == before) == !isClick);
+            if (isClick) {
+                CHECK((name == std::string{"mute"} ? rig->settings(0).mute : rig->settings(0).solo));
+                rig->workspace.undo();
+                CHECK(rig->app.editor.song() == before);
+            }
+        }
+}
+
+namespace {
+
+/// Changes everything that the mixer shows and automation can move to something else than this song has.
+ControlChanges changesOfAll(const Song& song)
+{
+    ControlChanges changes;
+    const auto change = [&](std::size_t control, float value) {
+        changes[automated::nameOf(control).text()] = automated::toStore(control, value);
+    };
+    for (std::size_t control = automated::firstOfTracks; control < automated::firstOfEffects; ++control)
+        change(control, 35);
+    for (std::size_t control = automated::firstOfEffects; control < automated::count; ++control) {
+        const auto [place, number] = automated::EffectSetting::from(control);
+        const auto& setting = effectControls()[number];
+        if (const auto inSong = setting.valueIn(song.effects.at(place)))
+            change(control, static_cast<float>(*inSong == setting.lowest ? setting.highest : setting.lowest));
+    }
+    return changes;
+}
+
+} // namespace
+
+TEST_CASE("all that automation can move in the mixer moves, also after an edit, and stays as it is without the mixer")
 {
     PlayingMixer rig;
-    HiddenWindow window{rig.board()};
-    auto& mute = rig.button(1, "mute");
-    rig.playTo(1.5);
-    window.press(mute, 1'000'000);
+    REQUIRE(rig.workspace.change(setEffect(0, Delay{})));
+    REQUIRE(rig.workspace.change(setEffect(3, Reverb{})));
+    REQUIRE(rig.workspace.change(setEffect(7, TrackFilter{})));
+    const auto all = changesOfAll(rig.app.editor.song());
+    REQUIRE(all.size() == trackCount * (3 + effectPlaceCount) + 1 + effectControlCount); // One effect of each kind.
+    rig.putNote(2, all);
+    rig.deliverChanges();
+    rig.before = rig.app.editor.song();
+    const auto asHeard = [&] {
+        Song song = rig.app.editor.song();
+        for (const auto& [name, value] : all)
+            REQUIRE(setControl(*ControlName::from(name), value).change(song).ok());
+        return song;
+    };
+    const auto changeTempo = [&](int tempo) { REQUIRE(rig.workspace.change(setTempo(Tempo{tempo}))); };
+
     rig.playTo(2.5);
-    CHECK(rig.isChangedInPlay("track.1.mute"));
-    CHECK_FALSE(mute.getToggleState());
-    SUBCASE("on the button")
-    {
-        window.release(mute, 1'000'500);
-        rig.deliverChanges();
-        CHECK(rig.settings(0).mute);
-        rig.workspace.undo();
-    }
-    SUBCASE("beside it, which is no click, and it shows what is heard again")
-    {
-        window.release(mute, 1'000'500, {0, 200});
-        rig.playTo(2.6);
-        CHECK(mute.getToggleState());
-    }
+    CHECK(rig.workspace.songOnControls() == asHeard());
+    changeTempo(rig.app.editor.song().tempo.value() + 1);
+    CHECK(rig.workspace.songOnControls() == asHeard());
+
+    rig.panel.reset();
+    rig.playTo(3);
+    CHECK(rig.workspace.songOnControls() == rig.app.editor.song());
+    changeTempo(rig.app.editor.song().tempo.value() - 1);
+    rig.playTo(3.5);
+    CHECK(rig.workspace.songOnControls() == rig.app.editor.song());
     CHECK(rig.app.editor.song() == rig.before);
+
+    rig.panel = std::make_unique<MixerPanel>(rig.app);
+    rig.playTo(4);
+    CHECK(rig.workspace.songOnControls() == asHeard());
 }
 
 TEST_CASE("On that is held stays as it was at the press, and the release switches the other way from there")
