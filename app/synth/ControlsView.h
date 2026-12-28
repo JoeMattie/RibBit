@@ -4,6 +4,7 @@
 #include "ControlLayout.h"
 #include "ControlTile.h"
 #include "NotePreview.h"
+#include "OscillatorChoice.h"
 #include "SynthDisplay.h"
 
 namespace iconsequence {
@@ -39,6 +40,7 @@ private:
     std::vector<synthpage::ControlBlock> blocks;
     std::vector<std::unique_ptr<ControlTile>> tiles;
     std::vector<std::unique_ptr<ChoiceButtons>> buttons;
+    OscillatorChoice oscillators;
     juce::Viewport waveList;
     SynthDisplay display;
     juce::Rectangle<int> displayHeading;

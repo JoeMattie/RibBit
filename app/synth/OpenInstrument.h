@@ -21,15 +21,41 @@ public:
     const Instrument* sound() const; // Null in the empty slot.
     bool isEmptySlot() const { return sound() == nullptr; }
 
-    // The instrument and the sound that an input began on.
+    // The instrument and the sound that an input began on, and whether it goes into an armed automation note. See
+    // Workspace::armings().
     struct SoundAt {
         InstrumentNumber number;
         Identity sound;
+        int armings;
 
         bool operator==(const SoundAt&) const = default;
+        bool isSameSound(const SoundAt& other) const { return number == other.number && sound == other.sound; }
     };
     std::optional<SoundAt> soundHere() const;
     bool isStillOn(const std::optional<SoundAt>& sound) const;
+
+    // One of the four oscillators of a sound, 0 for the first. The controls show and change the open one, but for those
+    // that the whole sound has only once.
+    int oscillator() const;
+    void openOscillator(int oscillator);
+    bool isOscillatorOn(int oscillator) const; // The first one always is.
+    // One that was never on starts as a copy of the first. Later it comes back as it was.
+    void switchOscillator(int oscillator, bool on);
+    // The open oscillator takes over all settings of this one.
+    void copyFromOscillator(int from);
+
+    // A sound that has only the open oscillator, with what the controls show.
+    Instrument oscillatorAlone() const;
+
+    // The oscillator that an input on a control began on.
+    struct OscillatorAt {
+        SoundAt sound;
+        int oscillator;
+
+        bool operator==(const OscillatorAt&) const = default;
+    };
+    std::optional<OscillatorAt> oscillatorHere() const;
+    bool isStillOn(const std::optional<OscillatorAt>& oscillator) const;
 
     // Instrument Track Lock Mode: each track has its own instrument, so nobody can add one or give one to a note.
     bool belongsToTrack() const { return editor.song().trackLock; }
@@ -39,29 +65,37 @@ public:
     juce::String nameOf(int slotNumber) const; // Empty for the empty slot. See shownName() about the others.
     void open(int slotNumber);
     void addCopy();
-    // Call after every change to the song or the workspace. Undo can take the open instrument away.
+    // Call after every change to the song or the workspace. Undo can take the open instrument away. When it changes an
+    // oscillator that is not open, that one opens.
     void followSong();
 
-    // Controls. In the empty slot they show their defaults and cannot be changed.
+    // Controls. In the empty slot they show their defaults and cannot be changed. While an oscillator is off they show
+    // what it comes back with. While an automation note is armed, they show what they are in it, and what somebody does to
+    // them goes into it. See Workspace::setArmed().
     std::span<const ControlInfo> controls() const { return allControls; }
     double value(const ControlInfo&) const;
+    double valueIn(int oscillator, const ControlInfo&) const;
     // False when a newer version of the app stored something that this one cannot use. It is kept as it is
     // until the person changes the control. The value is the default then, which is also what sounds.
     bool isReadable(const ControlInfo&) const;
     double presetValue(const ControlInfo&) const;
+    // An armed note also takes the value that the control has already. So a song can come back to it.
     void set(const ControlInfo&, double value);
-    // What the song holds for it. Nothing when it is at its default because nobody has changed it.
+    // What the song holds for it. Nothing when it is at its default because nobody has changed it. While an automation
+    // note is armed, what that holds, and nothing when it leaves the control alone.
     std::optional<ControlValue> setting(const ControlInfo&) const;
+    bool isInNote(const ControlInfo&) const;
+    bool isNoteArmed() const { return workspace.isArmed(); }
 
     // A turn of a control, for as long as somebody keeps it. All that goes into it is undone in one go, up to a note
     // that a key writes in between. Two fingers may turn two controls at the same time, and share one. Null in the
     // empty slot.
     class Turn;
     std::shared_ptr<const Turn> beginTurn(bool byFinger);
-    // False for good after any other change of the song, such as Undo, and while another sound is open. Notes that keys
-    // write do not end it.
+    // False for good after any other change of the song, such as Undo, and while another sound or oscillator is open.
+    // Notes that keys write do not end it.
     bool isOpen(const Turn&) const;
-    // Makes the song hold exactly this. Outside a turn that is an undo step of its own.
+    // Makes the song hold exactly this, or the armed note. Outside a turn that is an undo step of its own.
     void put(const ControlInfo&, const std::optional<ControlValue>& setting, const Turn* = nullptr);
 
     // The colour of its number and of the borders of its notes. The number keeps it when another sound comes.
@@ -71,7 +105,7 @@ public:
     void setColour(std::optional<juce::Colour>, const Turn* = nullptr);
 
     bool isShown(const ControlInfo&) const;
-    // Not in the empty slot, and not where it would change nothing, such as Width for Hiss.
+    // Not in the empty slot or while the oscillator is off, and not where it would change nothing, such as Width for Hiss.
     bool canChange(const ControlInfo&) const;
     bool isDrum() const;
     double msPerStep() const; // At the tempo of the song.
@@ -103,6 +137,17 @@ public:
     const PresetList& presets() const { return allPresets; }
 
 private:
+    bool canPlay(const ControlInfo&) const;
+    const ControlValues& settingsWith(const ControlInfo&, const Instrument&, int oscillator) const;
+    std::optional<double> storedValue(const ControlInfo&, const Instrument*) const;
+    void changeOscillator(int oscillator, ControlValues, const Turn* = nullptr);
+    // What each oscillator of the open instrument has, without the settings of the whole sound.
+    struct Seen {
+        SoundAt sound;
+        std::array<ControlValues, mostOscillators> oscillators;
+    };
+    std::optional<Seen> seenNow() const;
+    void openWhatChanged();
     std::optional<PresetList::Entry> presetOf(const Instrument&) const;
     bool haveSameSettings(const Instrument&, const Instrument&) const;
     void tellIfNewer(const Instrument& loaded, const std::string& folder);
@@ -112,6 +157,8 @@ private:
     void rememberAllPresets();
     void giveName(const std::string&, OwnPresetNumber);
     std::optional<PresetList::Entry> soundToReplace(const std::string& name) const;
+    const Instrument* shownSound() const;
+    ControlName nameOf(const ControlInfo&) const;
     int instrumentCount() const { return static_cast<int>(editor.song().instruments.size()); }
 
     const Editor& editor;
@@ -123,6 +170,8 @@ private:
     std::map<std::pair<Identity, std::string>, OwnPresetNumber> cameFrom;
     std::optional<SoundAt> toldIsNewer; // While it is open, the message about it may stay.
     std::weak_ptr<const Turn> turnByFinger;
+    std::optional<Seen> lastSeen; // By followSong(), or after a change that was made here.
+    std::optional<OscillatorAt> chosenOscillator; // Of a sound that may not be open any more. Another one opens its first.
     bool emptySlotIsOpen; // As the person left it, which tells it apart from an instrument that vanished.
 };
 

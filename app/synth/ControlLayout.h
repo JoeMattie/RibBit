@@ -18,7 +18,14 @@ struct ControlBlock {
     std::string_view heading;
     juce::Rectangle<int> headingBounds;
     std::vector<ControlPlace> places;
+    juce::Rectangle<int> bounds; // Of all of them together.
 };
+
+// The controls that the whole sound has once. They stand at the far left, before the choice of the oscillator that all
+// others belong to.
+inline constexpr std::string_view wholeSoundHeading = "All four";
+// This block has no controls of the table. OscillatorChoice goes there.
+inline constexpr std::string_view oscillatorHeading = "Oscillator";
 
 // Works out the whole page from the control table, so that a new control needs no new code here.
 //

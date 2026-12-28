@@ -68,7 +68,7 @@ public:
 protected:
     void mouseDown(const juce::MouseEvent& event) override
     {
-        pressedSound = owner.instrument.soundHere();
+        pressedSound = owner.instrument.oscillatorHere();
         juce::Button::mouseDown(event);
     }
 
@@ -82,7 +82,7 @@ private:
     ChoiceButtons& owner;
     int choice;
     bool isPreset = false;
-    std::optional<OpenInstrument::SoundAt> pressedSound; // Empty for a screen reader, which presses at once.
+    std::optional<OpenInstrument::OscillatorAt> pressedSound; // Empty for a screen reader, which presses at once.
 };
 
 ChoiceButtons::ChoiceButtons(OpenInstrument& openInstrument, const ControlInfo& control, DrawPicture picture)
@@ -108,13 +108,14 @@ void ChoiceButtons::setButtonsInRow(int count)
 
 void ChoiceButtons::refresh()
 {
-    setEnabled(!instrument.isEmptySlot());
+    setEnabled(instrument.canChange(info));
     const auto fromPreset = juce::roundToInt(instrument.presetValue(info));
     for (int choice = 0; choice < buttons.size(); ++choice) {
         buttons[choice]->setToggleState(choice == chosen(), juce::dontSendNotification);
         buttons[choice]->showAsPreset(choice == fromPreset);
     }
-    if (hasKeyboardFocus(true))
+    const bool isInNoteNow = instrument.isInNote(info);
+    if (std::exchange(isInNote, isInNoteNow) || isInNoteNow || hasKeyboardFocus(true))
         repaint(); // The ring around the chosen one.
 }
 
@@ -142,7 +143,11 @@ void ChoiceButtons::resized()
 
 void ChoiceButtons::paintOverChildren(juce::Graphics& g)
 {
-    if (!hasKeyboardFocus(true) || !juce::isPositiveAndBelow(chosen(), buttons.size()))
+    if (!juce::isPositiveAndBelow(chosen(), buttons.size()))
+        return;
+    if (isInNote)
+        look::drawInNote(g, buttons[chosen()]->getBounds());
+    if (!hasKeyboardFocus(true))
         return;
     g.setColour(look::colour::focus);
     g.drawRoundedRectangle(buttons[chosen()]->getBounds().toFloat().reduced(look::size::focusRing / 2),

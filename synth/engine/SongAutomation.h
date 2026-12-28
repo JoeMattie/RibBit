@@ -19,9 +19,33 @@ namespace automated {
 enum class TrackControl { volume, mute, solo, count };
 
 inline constexpr std::size_t controlsOfTrack = static_cast<std::size_t>(TrackControl::count);
-inline constexpr std::size_t firstOfTracks = InstrumentNumber::highest * controlCount;
+inline constexpr std::size_t controlsOfInstrument = mostOscillators * controlCount;
+inline constexpr std::size_t firstOfTracks = InstrumentNumber::highest * controlsOfInstrument;
 inline constexpr std::size_t masterVolume = firstOfTracks + trackCount * controlsOfTrack;
 inline constexpr std::size_t count = masterVolume + 1;
+
+/// A setting of an instrument. All of these count from 0. One of the whole sound belongs to the first oscillator.
+struct Setting {
+    std::size_t instrument;
+    std::size_t oscillator;
+    Control control;
+
+    constexpr std::size_t number() const
+    {
+        return (instrument * mostOscillators + oscillator) * controlCount + static_cast<std::size_t>(control);
+    }
+
+    /// The way back, for a number below firstOfTracks.
+    static constexpr Setting from(std::size_t number)
+    {
+        const std::size_t oscillator = number / controlCount;
+        return {oscillator / mostOscillators, oscillator % mostOscillators, static_cast<Control>(number % controlCount)};
+    }
+};
+
+/// The number of a control. An own name of a pattern counts as the one in the first row. Empty for a control that only a
+/// newer app has.
+std::optional<std::size_t> numberOf(const ControlName& name);
 
 } // namespace automated
 
@@ -56,7 +80,8 @@ struct Surroundings {
     std::span<const Column> after = {};
 };
 
-/// What the song itself has for a control. Empty for an instrument that it does not have.
+/// What the song itself has for a control. Empty for an instrument that it does not have, and for an oscillator that is
+/// off.
 std::optional<float> valueInSong(std::size_t control, const Song& song, std::span<const InstrumentSound> sounds);
 
 /// The automation of a song, worked out for the sound thread. It never changes, and empty it takes no memory.
@@ -82,8 +107,8 @@ public:
     std::span<const Slide> allSlides() const { return slides; }
     std::int64_t startTickOf(int place) const { return startTicks[static_cast<std::size_t>(place)]; }
 
-    /// Any sound with this wave at this width, or the nearest width that there is. Null when automation never leads to it.
-    const InstrumentSound* soundWithWave(Waveform waveform, float width) const;
+    /// Anything with this wave at this width, or the nearest width that there is. Null when automation never leads to it.
+    const OscillatorSound* soundWithWave(Waveform waveform, float width) const;
 
 private:
     struct StepsOfPattern {
@@ -108,7 +133,7 @@ private:
     std::vector<std::uint32_t> slidesOfColumns; ///< One column after the other.
     std::vector<std::uint32_t> firstSlideOf;    ///< Of each column, in slidesOfColumns, and then the end of the last one.
     std::vector<std::int64_t> startTicks;       ///< Of each column.
-    std::vector<InstrumentSound> waves; ///< Sorted by wave, then by width.
+    std::vector<OscillatorSound> waves; ///< Sorted by wave, then by width.
 };
 
 } // namespace iconsequence

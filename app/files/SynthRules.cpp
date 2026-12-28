@@ -1,5 +1,7 @@
 #include "SynthRules.h"
 
+#include "synth/instruments/OldChords.h"
+
 namespace iconsequence {
 
 SoundRules soundRulesOf(std::span<const ControlInfo> controls)
@@ -11,6 +13,8 @@ SoundRules soundRulesOf(std::span<const ControlInfo> controls)
                          .highest = info.offAbove.value_or(info.highest),
                          .whole = info.scale == ControlScale::whole,
                          .canBeOff = info.offAbove.has_value(),
+                         .ofWholeSound = info.ofWholeSound,
+                         .leftOutUnlessChanged = info.cameLater,
                          .choices = {},
                          .startingValue = toStore(info, info.defaultValue),
                          // With the default of every control so far, older songs sound as they did. One that comes
@@ -24,6 +28,8 @@ SoundRules soundRulesOf(std::span<const ControlInfo> controls)
                 (hasWidth(static_cast<Waveform>(index)) ? rules.wavesWithWidth : rules.wavesWithoutWidth)
                     .emplace_back(info.choices[index].id);
     }
+    rules.bringSoundUpToDate = withOscillatorsForChord;
+    rules.bringSongUpToDate = withOscillatorsForChords;
     return rules;
 }
 

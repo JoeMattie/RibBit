@@ -1,5 +1,7 @@
 #include "synth/instruments/Presets.h"
 
+#include "synth/instruments/OldChords.h"
+
 #include <map>
 #include <string>
 #include <utility>
@@ -23,9 +25,11 @@ Preset drum(std::string name, Settings settings)
 
 Preset pad(std::string name, std::string_view purpose, std::string chord)
 {
-    return tone(std::move(name), purpose,
+    Preset preset = tone(std::move(name), purpose,
         {{"waveform", "saw"}, {"chord", std::move(chord)}, {"cutoff", 2500.0}, {"sweep_to_cutoff", -2.0},
             {"sweep_time", 3000.0}, {"attack", 300.0}, {"decay", 1000.0}, {"sustain", 80.0}, {"release", 1500.0}});
+    preset.sound = withOscillatorsForChord(std::move(preset.sound));
+    return preset;
 }
 
 Preset arcade(std::string name, std::string_view purpose, std::string chord)

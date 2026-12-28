@@ -40,6 +40,9 @@ public:
     /// button lights up in it.
     void setLampColour(juce::Colour);
 
+    /// The colours of the whole button while it is on, and of what is drawn on it. Green and dark unless set.
+    void setLitColours(juce::Colour fill, juce::Colour ink);
+
     /// Shows it lit, and tells screen readers that it can be on or off.
     void setOn(bool);
 
@@ -65,6 +68,7 @@ private:
     std::optional<Icon> icon;
     juce::String letters;
     std::optional<juce::Colour> signColour, colourWhenOn, lampColour;
+    juce::Colour litFill = look::colour::active, litInk = look::colour::textOnActive;
     juce::BorderSize<int> margins;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ToolButton)

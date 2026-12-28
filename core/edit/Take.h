@@ -55,7 +55,8 @@ public:
     /// Whether something still waits for a key that is up.
     bool isWaiting() const;
 
-    /// The music has stopped. What still waits for keys that are up is written where the song would have gone next.
+    /// The music has stopped, or the take must end at once. What still waits for keys that are up is written where the
+    /// song would have gone next.
     void finishInSilence();
 
 private:
