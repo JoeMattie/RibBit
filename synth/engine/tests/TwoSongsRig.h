@@ -16,10 +16,12 @@ inline constexpr double sampleRate = 48000;
 inline constexpr int blockFrames = 480;
 inline constexpr int blocksInStep = 13; // A little more than one step at 120 beats per minute.
 
-/// Notes on every track, with echoes. A quiet song leaves the limiter nothing to do.
+/// Two columns with notes on every track of the first one, and with echoes. A quiet song leaves the limiter nothing to
+/// do.
 inline Song songWithNotes(int lowestPitch, Volume volume = Volume{10})
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
+    song.order.push_back(Column::with(patternWithNumber(0)));
     song.masterVolume = volume;
     song.instruments[0].controls["release"] = 200.0;
     for (int track = 0; track < trackCount; ++track) {

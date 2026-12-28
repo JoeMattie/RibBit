@@ -100,7 +100,7 @@ struct SoundSession {
 /// track 1 and a Stop on track 16.
 Song removedInstrumentSong()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.patterns.clear();
     Pattern playing{.id = patternWithNumber(0)};
     for (const int step : {0, 4})

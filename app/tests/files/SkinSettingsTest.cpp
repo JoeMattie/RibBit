@@ -132,7 +132,7 @@ namespace {
 // Notes of every pitch and of many instruments, stops, and automation notes behind them.
 Song songToLookAt()
 {
-    auto song = makeNewSong();
+    auto song = songWithFourPatterns();
     song.name = "Night at the pond";
     while (song.instruments.size() < 24) {
         song.instruments.push_back(song.instruments.front());
