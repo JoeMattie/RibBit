@@ -33,7 +33,7 @@ public:
     int milliseconds = 0;
 };
 
-constexpr int widthInSoundSettings = 1200;
+constexpr int widthInSettings = 1200;
 
 struct Line {
     FakeComputer computer;
@@ -44,7 +44,7 @@ struct Line {
 
     Line()
     {
-        line.setSize(widthInSoundSettings, OverloadLine::height);
+        line.setSize(widthInSettings, OverloadLine::height);
         line.announce = [this](const juce::String& text) { announced.push_back(text); };
     }
 
@@ -274,8 +274,7 @@ TEST_CASE("the line has the real number, says what helps, and is gone when all i
     CHECK(rig.line.getTitle() == "Sound is at 75% of what this computer can do.");
 
     rig.show(Overload::droppingOut, 1.2);
-    CHECK(rig.line.getTitle() ==
-          "Sound is dropping out. Try a larger buffer in Sound settings, or use fewer notes at once.");
+    CHECK(rig.line.getTitle() == "Sound is dropping out. Try a larger buffer in Settings, or use fewer notes at once.");
 
     rig.show(Overload::none, 0.1);
     CHECK_FALSE(rig.line.isVisible());
@@ -369,7 +368,7 @@ TEST_CASE("the page says in a few words what is wrong, also that there is no sou
     CHECK(corner.getTooltip() == "No sound: No sound device found");
 
     rig.line.show({.problem = "No sound device found"});
-    CHECK_FALSE(rig.line.isVisible()); // Sound settings says it above this line.
+    CHECK_FALSE(rig.line.isVisible()); // Settings says it above this line.
     corner.show({});
     CHECK_FALSE(corner.isVisible());
 }

@@ -119,7 +119,7 @@ std::vector<juce::String> buttonTitlesOnScreen()
     std::vector<juce::String> titles;
     for (const ToggleInfo& info : toggleTable())
         titles.push_back(info.label);
-    for (const char* title : {"Playhead: line", "Instrument Track Lock Mode", "Sound settings", "About"})
+    for (const char* title : {"Playhead: line", "Instrument Track Lock Mode", "Settings", "About", "Help"})
         titles.push_back(title);
     return titles;
 }
@@ -403,11 +403,11 @@ TEST_CASE("a screen reader's toggle opens and closes the drawer and the light fo
     }
 }
 
-TEST_CASE("Tab goes through the thirteen buttons of the open drawer and stays inside it")
+TEST_CASE("Tab goes through the fourteen buttons of the open drawer and stays inside it")
 {
     PageRig rig;
     const auto titles = buttonTitlesOnScreen();
-    constexpr int count = 13;
+    constexpr int count = 14;
     REQUIRE(titles.size() == static_cast<size_t>(count));
 
     SUBCASE("Tab reaches them in screen order and then starts again with the first")
@@ -535,7 +535,7 @@ TEST_CASE("Play stands in one place, whatever is open, and nothing covers it")
         rig.window.setSize(size.x, size.y);
         const auto place = rig.onPage(play());
         checkThatPlayWorks();
-        for (const char* panel : {"Mixer", "Edit", "Sound settings", "About"}) {
+        for (const char* panel : {"Mixer", "Edit", "Settings", "About"}) {
             CAPTURE(juce::String{panel});
             rig.openDrawer(); // Two of the panels are in there.
             rig.pressText(panel);
@@ -569,7 +569,7 @@ TEST_CASE("Undo and Redo work beside every panel, and leave it open")
         rig.page.setSize(size.x, size.y);
         rig.window.setSize(size.x, size.y);
         checkThatBothWork();
-        for (const char* panel : {"Mixer", "Edit", "Sound settings", "About"}) {
+        for (const char* panel : {"Mixer", "Edit", "Settings", "About"}) {
             CAPTURE(juce::String{panel});
             rig.openDrawer(); // Two of the panels are in there.
             rig.pressText(panel);
@@ -609,7 +609,7 @@ TEST_CASE("the two rows of controls stay on the page and in their places, and a 
             CHECK(rig.page.getLocalBounds().contains(before[index]));
             CHECK(rig.pointsInReach(*parts[index]) == rig.allPoints);
         }
-        for (const char* panel : {"Mixer", "Edit", "Sound settings", "About"}) {
+        for (const char* panel : {"Mixer", "Edit", "Settings", "About"}) {
             CAPTURE(juce::String{panel});
             rig.openDrawer(); // Two of the panels are in there.
             rig.pressText(panel);
@@ -640,7 +640,7 @@ TEST_CASE("the first row of the left shelf stays in reach beside every panel, an
         CAPTURE(size.x);
         rig.page.setSize(size.x, size.y);
         rig.window.setSize(size.x, size.y);
-        for (const char* panel : {"Mixer", "Edit", "Sound settings", "About"}) {
+        for (const char* panel : {"Mixer", "Edit", "Settings", "About"}) {
             CAPTURE(juce::String{panel});
             rig.openDrawer(); // Two of the panels are in there.
             rig.pressText(panel);

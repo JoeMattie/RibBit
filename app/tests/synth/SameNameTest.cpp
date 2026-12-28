@@ -140,7 +140,7 @@ TEST_CASE("of two sounds with one name, the page loads and replaces the one that
 
     test::press(rig.page->titleRow(), "Save as");
     CHECK(rig.nameField().getText() == "Bass");
-    test::wait(600);
+    test::letTimeGoBy(600);
     test::press(rig.page->titleRow(), "Replace");
     rig.settle();
     CHECK(rig.kept() == afterwards);
@@ -163,7 +163,7 @@ TEST_CASE("of two sounds with one name, the page renames and deletes the one tha
     SUBCASE("deleting")
     {
         test::press(*rig.page, "Delete");
-        test::wait(600);
+        test::letTimeGoBy(600);
         test::press(*rig.page, test::reallyDelete("Bass"));
         CHECK(rig.kept() == "Bass in Soft 1");
         CHECK(rig.folderInUse() == "none"); // The other one is another sound.
@@ -171,7 +171,7 @@ TEST_CASE("of two sounds with one name, the page renames and deletes the one tha
     SUBCASE("agreeing to delete, after the other one was chosen")
     {
         test::press(*rig.page, "Delete");
-        test::wait(600);
+        test::letTimeGoBy(600);
         rig.inList("Soft").onClick();
         test::press(*rig.page, test::reallyDelete("Bass"));
         CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 2");
@@ -227,7 +227,7 @@ TEST_CASE("a sound in an opened song that is like neither counts as changed and 
     CHECK(rig.nameField().getText() == "Bass 2");
     rig.nameField().setText("Bass");
     rig.settle();
-    test::wait(600);
+    test::letTimeGoBy(600);
     test::press(rig.page->titleRow(), "Replace");
     CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 2");
     CHECK(rig.nameField().getParentComponent()->isVisible()); // To type another name.
@@ -280,4 +280,16 @@ TEST_CASE("undo brings back which of two sounds with one name it was")
         CHECK(rig.sound().name == "Bass");
         CHECK(rig.folderInUse() == "Hard");
     }
+}
+
+TEST_CASE("the colour of an instrument does not hide which of two sounds with one name it is")
+{
+    TwoBasses rig;
+    auto coloured = bass(2);
+    coloured.colour = OwnColour{55, 201, 113};
+    Song song = rig.app.editor.song();
+    song.instruments.front() = coloured;
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    rig.settle();
+    CHECK(rig.folderInUse() == "Hard");
 }

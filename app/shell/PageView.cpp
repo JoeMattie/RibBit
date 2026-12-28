@@ -85,6 +85,8 @@ public:
 
     void closePanel() override
     {
+        if (drawer != nullptr && panel != nullptr && panel->isParentOf(&drawer->openedBy()))
+            closeDrawer(); // Its button goes with the panel.
         giveFocusBack(panel.get(), focusedBeforePanel);
         panel.reset();
         const bool wasWindow = std::exchange(isWindowOpen, false);
@@ -161,7 +163,7 @@ private:
     // Everything on the page has been asked before, and nothing lies over it. Always uses the key, or a Mac would beep.
     bool escapeHadNothingToEnd(const juce::KeyPress& key)
     {
-        const auto isHeld = getCurrentlyFocusedComponent() == nullptr && lastInput.keyCameToNobody(key);
+        const auto isHeld = lastInput.isHeldEscape(key);
         const auto isPressed = juce::Desktop::getInstance().getNumDraggingMouseSources() > 0; // Or a finger is down.
         if (!isHeld && !isPressed && !context.workspace.isDragging())
             files.openSongWindow();
@@ -270,7 +272,7 @@ private:
     using juce::Component::keyPressed;
     bool keyPressed(const juce::KeyPress& key, juce::Component*) override
     {
-        if (getCurrentlyFocusedComponent() == nullptr && lastInput.keyCameToNobody(key))
+        if (lastInput.isHeldEscape(key))
             return true;
         auto& inFront = partInFront();
         if (key.isKeyCode(juce::KeyPress::tabKey))

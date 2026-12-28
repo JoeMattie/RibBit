@@ -95,7 +95,7 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     savePicture.onClick = [this] { desk.savePicture(fileOfShownSong(), picture.drawingForFile()); };
     newSong.setTooltip("Starts an empty song");
     exportFile.setTooltip("Writes a copy to send to someone. You go on with your own file.");
-    exportSound.setTooltip("Makes a sound file of the whole song, which plays anywhere");
+    exportSound.setTooltip("Makes a sound file of the whole song, or a file of its notes for another music program");
     connectBrowser();
     connectViews();
 
@@ -429,21 +429,21 @@ void SongWindow::resized()
     auto side = area.removeFromLeft(songSideWidth);
     area.removeFromLeft(gapBetweenSides);
 
-    const auto placeRow = [&side](std::initializer_list<juce::Component*> buttons) {
+    // The one in the middle can be wider than the two others, for a long name.
+    const auto placeRow = [&side](juce::Component& left, juce::Component& middle, juce::Component& right, int wider) {
         auto row = side.removeFromTop(drawnRowHeight).expanded(0, marginOfRow);
         side.removeFromTop(gap);
-        for (auto left = static_cast<int>(buttons.size()); auto* button : buttons) {
-            button->setBounds(row.removeFromLeft((row.getWidth() - (left - 1) * gap + left / 2) / left));
-            row.removeFromLeft(gap);
-            --left;
-        }
+        const auto width = (row.getWidth() - 2 * gap - wider) / 3;
+        left.setBounds(row.removeFromLeft(width));
+        right.setBounds(row.removeFromRight(width));
+        middle.setBounds(row.reduced(gap, 0));
     };
     for (auto& field : fields) {
         field.place(side.removeFromTop(drawnRowHeight));
         side.removeFromTop(gap);
     }
-    placeRow({&newSong, &save, &saveNew});
-    placeRow({&exportFile, &exportSound, &savePicture});
+    placeRow(newSong, save, saveNew, 0);
+    placeRow(exportFile, exportSound, savePicture, 40);
     pictureArea = side.removeFromTop(side.getWidth());
     placePicture();
 

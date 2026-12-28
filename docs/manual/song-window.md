@@ -4,7 +4,7 @@ This reference describes the **SONG** window, saving and opening, deleting, expo
 
 ## Song window layout
 
-Click **Song** at the top left, or press Ctrl+O. On a Mac, press Cmd+O. The **SONG** window opens over the grid.
+Click **Song** at the top left, or press Escape when nothing else is open or under way. The **SONG** window opens over the grid.
 
 On the left are the title and author fields, the **New**, **Save** (which becomes **Rename** after you type another title, or **Save (Current)** while another song is chosen), **Save as**, **Export project file**, **Export WAV or MP3**, and **Save picture** buttons, and the square picture of the shown song.
 
@@ -19,10 +19,13 @@ Click a song once to see its title, author, and picture on the left before you o
 | Click | Chooses a row and nothing else. The open song stays open and nothing is written. |
 | **Open**, Return, or double click on a folder | Goes into the folder. |
 | **Open**, Return, or double click on a song | Opens the song and closes the **SONG** window. |
-| Arrow beside the path | Goes up one folder, choosing the folder it came from. From the top of a drive it shows the list of drives. |
+| **"..", the first entry in the gallery and in the list** | The folder above. Double-click it, or press Return on it, to go there. The folder you came from is chosen then. From the top of a drive it leads to the list of drives, which has no ".." |
+| **Drag a song onto a folder** | Moves its file there. A drag begins after 10 pixels, and Escape ends it. Drop a song on ".." to move it into the folder above. The view scrolls when the pointer is near its upper or lower edge. |
 | Arrow keys in the gallery | Walk through the pictures. Return or a double-click opens the chosen folder or song. |
 | Type or paste a path, then Return | Goes to that folder. The path of a song goes to its folder with that song chosen and does not open it. |
 | **Cancel** | Goes back to the open song and its folder. Escape or the close button closes the window. |
+
+Moving never replaces a song. If the folder already has a song with that name, nothing moves, and RibBit says so beside **Cancel**. Capital letters make no difference. After a move, a line beside **Cancel** says where it went; if it cannot move, the line says why. The open song can be moved, too: it stays open with its unsaved changes, and **Save** goes to its new place. A song stays where it is if the folder is on another drive, if another program uses the song, if RibBit may not change the folder, or if the row is only a link to a song. Folders cannot be dragged, and a finger scrolls.
 
 The list of drives does not refresh by itself when a USB stick is plugged in. Go into any drive and up again to see it. On a Mac, macOS asks for permission the first time you go to a place such as Desktop, Documents, Downloads, a USB drive, or a network drive, and says why RibBit asks. Folders cannot be deleted here. Shortcuts and Finder aliases do not show. Real links to folders and songs do.
 
@@ -39,7 +42,7 @@ If a USB stick or a network drive goes away during **Save as**, **Keep trying** 
 ## Save, New, and Open rules
 
 - **Title and file name** are one thing. The title is the name of the song's file, also in older songs that had another title. A song without a file has the title that was typed. A typed title counts only after **Rename**, and undo does not change it. See [Rename a song](saving.md#rename-a-song).
-- **Rename**: after you type another title, **Save** turns into **Rename**, which saves the song and gives its file that name. It never replaces another song. It is grey with a short reason when the title is empty, too long, ends with a dot, has one of `\ / : * ? " < > |`, is a name Windows keeps for itself, names another song in the folder (capitals do not count), is a file that may not be replaced, or when the app does not yet know how a **Save as** ended. Return in the title field does not press it. **Save as** suggests the title that was typed. Until you press **Rename**, Ctrl+S or Cmd+S saves under the old name.
+- **Rename**: after you type another title, **Save** turns into **Rename**, which saves the song and gives its file that name. It never replaces another song. It is grey with a short reason when the title is empty, too long, ends with a dot, has one of `\ / : * ? " < > |`, is a name Windows keeps for itself, names another song in the folder (capitals do not count), is a file that may not be replaced, or when the app does not yet know how a **Save as** ended. Return in the title field does not press it. **Save as** suggests the title that was typed. Until you press **Rename**, Ctrl+S or Cmd+S saves under the old name. Closing the window with Escape before you press **Rename** loses a title that you typed in the **SONG** window.
 - **Unsaved changes** are marked with a dot beside the title. Undoing back to the saved song removes the dot if that state is still in the file.
 - **What counts as a change** is anything stored in the `.rib` file. Moving the cursor, playing, and app settings do not count.
 - **New, Open, or closing the app with unsaved changes** asks before changes are lost. **New** and closing ask "Save changes to *title*?" with **Save**, **Don't save**, and **Cancel**; if saving fails, the song stays open. **Open** names both songs: "You are about to lose changes in [open song]. Save them before opening [other song]?" with **Save and open**, **Lose changes**, and **Cancel**. Escape is **Cancel**. If saving fails, nothing is opened.
@@ -56,7 +59,7 @@ If a USB stick or a network drive goes away during **Save as**, **Keep trying** 
 - **Opening fails or is cancelled**: the current song stays open and unchanged, and the **SONG** window stays. RibBit says why.
 - **More song files arrive** while one is being opened: the last one is open at the end. A failed file can be tried again at once.
 - **While another song is chosen** in the gallery or list, **Save (Current)** and Ctrl+S still save the open song into its own file, never the clicked song. **Save (Current)** is grey when there are no unsaved changes, and the Save shortcut does nothing then.
-- **Ctrl+O** or Cmd+O opens the **SONG** window with the keyboard in the list or gallery. A song file can be dropped on the window or on the app. Once a song opens, the **SONG** window closes and the **Pattern Grid** and **Note Grid** show the song.
+- **Escape** opens the **SONG** window when nothing else is open or under way, and closes it again. The keyboard is in the songs then, also after a click on **Song**. A song file can be dropped on the window or on the app. Once a song opens, the **SONG** window closes and the **Pattern Grid** and **Note Grid** show the song.
 - **Question timing**: see [Questions and answers](shortcuts.md#questions-and-answers).
 
 ### Replace prompts and failed replacements
@@ -98,6 +101,8 @@ If you switch on Instrument Track Lock Mode and then use **Rename** for the firs
 | Ending | The last sounds fade out, or the file stops exactly at the last step for a loop. |
 
 RibBit remembers your choices, also after a restart. WAV and MP3 each keep their own quality. While MP3 is greyed out, an export leaves the remembered kind alone, so the window begins with MP3 again once an encoder is available. For a loop, choose WAV and stop exactly at the last step, because an MP3 begins with a very short silence.
+
+An MP3 also has the picture of the song as its cover, the same one as **Save picture** makes. Music players show it beside the title and the author. A WAV has no cover.
 
 MP3 works on Windows with the encoder that comes with Windows. Where there is none, as on every Mac so far, MP3 is greyed out and the window says why. On a Mac, RibBit cannot make MP3 files yet. The N editions of Windows, such as Windows 10 Pro N, say "This edition of Windows has no MP3 encoder" and need Microsoft's free Media Feature Pack. A button there opens Microsoft's page about it.
 

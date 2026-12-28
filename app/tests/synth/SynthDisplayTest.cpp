@@ -18,7 +18,7 @@ struct DisplayRig : SynthRig {
     // Once it no longer shows that somebody has just changed something.
     juce::Image calmPicture()
     {
-        test::wait(700);
+        test::letTimeGoBy(700);
         return picture();
     }
 
@@ -138,7 +138,7 @@ TEST_CASE("the display lights up for a moment when somebody changes the wave, an
     const auto calm = edge();
     rig.choose(Waveform::organ);
     CHECK(edge() != calm);
-    test::wait(700);
+    test::waitInRealTime(700);
     CHECK(edge() == calm);
 
     rig.instrument.loadNext(1);

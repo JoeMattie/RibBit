@@ -3,11 +3,13 @@ if(APPLE)
 endif()
 iconsequence_app_test(shell SOURCES
     AccentKeysTest.cpp
+    ColourPickerTest.cpp
     ComputerKeysOnPageTest.cpp
     DoubleClickTimeTest.cpp
     DrawerTest.cpp
     EscapeDuringDragTest.cpp
     HalfDoneOnPageTest.cpp
+    HalfSpeedOnPageTest.cpp
     HotkeysOnPageTest.cpp
     KeyGuideTest.cpp
     LargePanelTest.cpp

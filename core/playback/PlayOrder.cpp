@@ -71,6 +71,12 @@ std::optional<PlayPosition> nextPlayableAfter(const Song& song, int place, const
     return nextPlayable(song, repeatsPlace ? place : place + 1, options);
 }
 
+std::optional<PlayPosition> nextStep(const Song& song, const PlayPosition& position, const PlayOptions& options)
+{
+    const PlayPosition next{position.place, position.step + 1};
+    return canPlay(song, next) ? next : nextPlayableAfter(song, position.place.value(), options);
+}
+
 std::optional<PlayPosition> firstPlayable(const Song& song, const PlayPosition& wanted, const PlayOptions& options)
 {
     const auto place = wanted.place;
