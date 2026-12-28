@@ -105,6 +105,11 @@ void ControlTile::handIsOff()
     onLetGo();
 }
 
+bool ControlTile::isGone() const
+{
+    return historySeen != instrument.historySteps() && !(instrument.isShown(info) && instrument.canChange(info));
+}
+
 void ControlTile::showNow(juce::AccessibilityHandler* handler)
 {
     const Shown now{instrument.text(info), instrument.value(info), instrument.presetValue(info),
@@ -169,7 +174,7 @@ void ControlTile::mouseDrag(const juce::MouseEvent& event)
 {
     if (!drag || drag->finger != event.source)
         return;
-    if (!instrument.isStillOn(drag->sound)) {
+    if (!instrument.isStillOn(drag->sound) || isGone()) {
         letGo();
         return;
     }
@@ -316,6 +321,8 @@ void ControlTile::startTyping(const juce::String& firstLetters)
     if (!sound)
         return;
     letGo();
+    if (!isEnabled())
+        return; // Only the hand has kept it from going grey.
     typingSound = sound;
     typingHand = instrument.keepStill(info);
     hasTyped = firstLetters.isNotEmpty();
@@ -348,7 +355,7 @@ void ControlTile::stopTyping(bool keepValue)
     // only when the song has another number than the one that is heard.
     const auto text = closing->getText();
     const auto isAnother = text != instrument.text(info) || (hasTyped && instrument.isOnlyHeard(info));
-    if (keepValue && instrument.isStillOn(sound) && isAnother)
+    if (keepValue && instrument.isStillOn(sound) && !isGone() && isAnother)
         instrument.setText(info, text);
     closing->removeListener(this);
     removeChildComponent(closing.get());

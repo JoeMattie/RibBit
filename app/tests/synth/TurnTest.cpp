@@ -404,59 +404,76 @@ TEST_CASE("Undo that takes a box away ends the drag and the typing in it, and Re
     struct Case {
         std::string_view held, other;
         double without, with; ///< Of the other control. The box is there only with the second one.
+        float down;           ///< The way of the drag, because each control starts at another place.
     };
-    for (const auto& [held, other, without, with] :
-         {Case{"width", "waveform", static_cast<double>(Waveform::hiss), static_cast<double>(Waveform::pulse)},
-          Case{"arpeggio_3", "arpeggio", 0, 1}, Case{"lfo_hz", "lfo_sync", 1, 0}})
-        for (const bool isTyping : {false, true}) {
-            CAPTURE(held);
-            CAPTURE(isTyping);
-            TurnRig rig;
-            rig.set(other, without);
-            rig.set(other, with);
-            rig.settle();
-            Pointer finger{rig.knob(held)};
-            if (isTyping) {
-                rig.knob(held).startTyping("3");
-            } else {
-                const double start = rig.valueOf(held);
-                finger.press();
-                finger.moveBy(0, 20);
-                REQUIRE(rig.valueOf(held) < start);
-                rig.workspace().undo(); // The drag so far.
-            }
-            rig.settle();
-            REQUIRE(rig.knob(held).isHeld());
+    const std::vector<Case> cases{
+        {"width", "waveform", static_cast<double>(Waveform::hiss), static_cast<double>(Waveform::pulse), 20},
+        {"arpeggio_3", "arpeggio", 0, 1, -20},
+        {"lfo_hz", "lfo_sync", 1, 0, 20}};
+    for (const auto& [held, other, without, with, down] : cases)
+        for (const bool isTyping : {false, true})
+            for (const bool hasPageHeard : {false, true}) {
+                CAPTURE(held);
+                CAPTURE(isTyping);
+                CAPTURE(hasPageHeard);
+                TurnRig rig;
+                rig.set(other, without);
+                rig.set(other, with);
+                rig.settle();
+                auto& box = rig.knob(held);
+                Pointer finger{box};
+                if (isTyping) {
+                    box.startTyping("3");
+                } else {
+                    const double start = rig.valueOf(held);
+                    finger.press();
+                    finger.moveBy(0, down);
+                    REQUIRE(rig.valueOf(held) != start);
+                    rig.workspace().undo(); // The drag so far.
+                    REQUIRE(rig.valueOf(held) == start);
+                }
+                rig.settle();
+                REQUIRE(rig.tile(held) == &box);
+                REQUIRE(box.isHeld());
 
-            rig.workspace().undo();
-            REQUIRE(rig.valueOf(other) == without);
-            const auto song = rig.editor().snapshot();
-            rig.settle();
-            if (auto* box = rig.tile(held)) {
-                finger.moveBy(0, 20);
-                finger.release();
-                CHECK_FALSE(box->isHeld());
-                CHECK_FALSE(box->isTyping());
-                CHECK_FALSE(box->isEnabled());
-            } else {
-                CHECK(held == "lfo_hz"); // Its place is for the length in steps now.
+                rig.workspace().undo();
+                REQUIRE(rig.valueOf(other) == without);
+                const auto song = rig.editor().snapshot();
+                if (hasPageHeard)
+                    rig.settle();
+                if (rig.tile(held) != nullptr) {
+                    if (isTyping) {
+                        box.letGo(); // As when the field loses the keyboard. What is in it counts otherwise.
+                    } else {
+                        finger.moveBy(0, down);
+                        finger.release();
+                    }
+                }
+                rig.settle();
+                CHECK(rig.editor().snapshot() == song);
+                CHECK(rig.editor().canRedo());
+                if (const auto* boxNow = rig.tile(held)) {
+                    CHECK_FALSE(boxNow->isHeld());
+                    CHECK_FALSE(boxNow->isTyping());
+                    CHECK_FALSE(boxNow->isEnabled());
+                } else {
+                    CHECK(held == "lfo_hz"); // Its place is for the length in steps now.
+                }
             }
-            rig.settle();
-            CHECK(rig.editor().snapshot() == song);
-            CHECK(rig.editor().canRedo());
-        }
 }
 
 TEST_CASE("another instrument and another song end a drag of a box and the typing in it")
 {
-    const auto openAnother = [](TurnRig& rig) {
-        auto song = makeNewSong();
-        song.instruments = {builtInPresets().front().sound};
-        REQUIRE(rig.workspace().openSong(song).ok());
-    };
+    auto withSameSound = makeNewSong();
+    withSameSound.instruments = {builtInPresets().front().sound};
+    SongAside aside;
     const std::vector<std::pair<std::string_view, std::function<void(TurnRig&)>>> others{
         {"another instrument", [](TurnRig& rig) { rig.workspace().setInstrument(InstrumentNumber{2}); }},
-        {"another song", openAnother}};
+        {"another song", [&](TurnRig& rig) { REQUIRE(rig.workspace().openSong(withSameSound).ok()); }},
+        {"the other of two songs", [&](TurnRig& rig) {
+             aside = SongAside{withSameSound};
+             rig.workspace().swapSong(aside);
+         }}};
     for (const auto& [name, happens] : others)
         for (const bool isTyping : {false, true}) {
             CAPTURE(name);

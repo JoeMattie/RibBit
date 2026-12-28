@@ -200,6 +200,9 @@ public:
     /// Another number whenever a note is armed or not armed any more. What a hand began before that was meant for
     /// something else, so the rest of it must go nowhere.
     int armings() const { return timesArmed; }
+    /// Another number whenever a song has opened or the other of two has come into view. It can have the same instruments,
+    /// but what a hand began before that was not meant for it.
+    int songsShown() const { return timesSongChanged; }
     /// Another number after each Undo and Redo.
     int historySteps() const { return timesInHistory; }
     std::optional<SlotPosition> armedSlot() const { return armed ? std::optional(armed->slot) : std::nullopt; }
@@ -795,6 +798,7 @@ private:
     juce::TimedCallback wheelRests{[this] { goWhereWheelRests(); }};
     std::optional<AutomationNoteAt> armed;
     int timesArmed = 0; // Counts the ends, too.
+    int timesSongChanged = 0;
     int timesInHistory = 0;
     std::optional<AutomationNoteAt> toldNote; // Was on the controls when their listeners last heard of it.
     mutable SettingsWithNote shownSettings;

@@ -81,6 +81,8 @@ private:
 
     void showNow(juce::AccessibilityHandler*);
     void handIsOff();
+    // Undo or Redo has taken it away. The page may not have heard of that yet.
+    bool isGone() const;
     void takeBackDrag();
     bool takeOutOfNote();
     void tap();

@@ -174,10 +174,29 @@ TEST_CASE("a turn of Width and a number that somebody types go on when noise is 
         auto& field = test::find<juce::TextEditor>(rig.knob(), rig.knob().getTitle());
         field.setText("30");
         field.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        rig.settle();
         CHECK(rig.value() == 30);
     }
-    rig.settle();
     CHECK_FALSE(rig.knob().isEnabled());
+}
+
+TEST_CASE("a digit opens no field in a Width that only the hand keeps from going grey")
+{
+    WidthRig rig;
+    Pointer pointer{rig.knob()};
+    pointer.press();
+    rig.instrument.set(controlInfo(Control::waveform), static_cast<double>(Waveform::hiss));
+    rig.settle();
+    REQUIRE(rig.knob().isEnabled());
+    const auto song = rig.app.editor.snapshot();
+
+    rig.knob().keyPressed(juce::KeyPress{'3', juce::ModifierKeys{}, '3'});
+    CHECK_FALSE(rig.knob().isTyping());
+    CHECK_FALSE(rig.knob().isEnabled());
+    pointer.moveBy(-10, 0);
+    pointer.release();
+    rig.settle();
+    CHECK(rig.app.editor.snapshot() == song);
 }
 
 TEST_CASE("Width is dragged, turned, stepped and typed, a double tap brings 50% back, and each is one undo step")

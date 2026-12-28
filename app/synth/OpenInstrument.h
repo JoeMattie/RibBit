@@ -34,6 +34,7 @@ public:
         InstrumentNumber number;
         Identity sound;
         int armings;
+        int songsShown;
 
         bool operator==(const SoundAt&) const = default;
         bool isSameSound(const SoundAt& other) const { return number == other.number && sound == other.sound; }

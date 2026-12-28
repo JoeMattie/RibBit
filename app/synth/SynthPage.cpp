@@ -333,6 +333,7 @@ void SynthPage::refresh()
     const auto numberBefore = std::exchange(numberOnPage, number);
     const auto numberChanged = numberBefore != number;
     const auto soundChanged = std::exchange(soundOnPage, identity) != identity;
+    const auto songChanged = std::exchange(songsShown, workspace.songsShown()) != workspace.songsShown();
     if (numberChanged || !title->isNamingOpenSound())
         title->showNaming(false);
     if (numberChanged) {
@@ -352,7 +353,7 @@ void SynthPage::refresh()
     const auto showsSounds = wanted == Shows::sounds || isChoosingForNew || folderToSaveIn;
     if (showsSounds)
         instrument.setSolo(false); // Its button is out of view.
-    if (numberChanged || soundChanged || showsSounds)
+    if (numberChanged || soundChanged || songChanged || showsSounds)
         controls.letGo();
     controls.setVisible(!showsSounds);
     sounds.setVisible(showsSounds);

@@ -64,6 +64,7 @@ private:
     bool isChoosingForNew = false; // The list is open because the instrument was, or is, an empty slot.
     std::optional<InstrumentNumber> numberOnPage;
     std::optional<Identity> soundOnPage;
+    int songsShown = 0; // See Workspace::songsShown().
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthPage)
 };
