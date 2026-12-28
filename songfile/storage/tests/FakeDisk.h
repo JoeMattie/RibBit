@@ -90,6 +90,8 @@ public:
     /// What macOS does as soon as it finds that: one of the two names, in their order, keeps the data, and the other one
     /// leads to an empty file.
     void giveDataToOneName(bool toTheFirst);
+    /// As some systems do it on such a stick, because an empty file has no place there. isSameFile() goes by that.
+    bool emptyFilesHaveOneNumber = false;
     std::map<std::filesystem::path, std::string> driveNumbers;
     std::vector<std::filesystem::path> driveFolders; ///< What drives() says.
     std::set<std::filesystem::path> onlyInCloud; ///< The other calls work with them as with any file.

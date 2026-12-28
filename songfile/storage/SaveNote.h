@@ -33,6 +33,8 @@ struct SaveNote {
     bool wasRead = false;
     /// Later somebody has replaced or deleted that content in the app. So nobody is asked about its recovery copy.
     bool mayGo = false;
+    /// Two files of this save led to the same data at some start, and the person was told which one is the newest.
+    bool hadTwoNames = false;
 
     std::filesystem::path file() const { return folder / pathOf(name); }
     std::filesystem::path temporaryFile() const { return folder / pathOf(temporary); }
@@ -49,6 +51,8 @@ std::string savedLine();
 std::string mayGoLine();
 /// After that one, when it turns out to be wrong.
 std::string notSavedLine();
+/// The same, because two of its files lead to the same data.
+std::string twoNamesLine();
 
 /// Reads what was completely written. Nothing comes back when that does not include the first line. Then the save
 /// had not touched the folder of its file yet.
