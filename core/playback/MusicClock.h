@@ -49,6 +49,27 @@ public:
         return isByRounding ? static_cast<double>(unitsLate) / static_cast<double>(unitsPerTick) : 0;
     }
 
+    /// Counts ticks from a frame on, for as long as the tempo and the speed stay. It is made of whole numbers, so
+    /// a frame has exactly the same place wherever the counting begins.
+    struct Count {
+        std::int64_t units;
+        std::int64_t unitsPerFrame;
+        std::int64_t unitsPerTick;
+
+        double at(int frame) const
+        {
+            return static_cast<double>(units + frame * unitsPerFrame) / static_cast<double>(unitsPerTick);
+        }
+        double perFrame() const { return static_cast<double>(unitsPerFrame) / static_cast<double>(unitsPerTick); }
+    };
+
+    /// From this tick, beginning so many frames ago.
+    Count countFrom(std::int64_t tick, int framesAgo, Tempo tempo) const
+    {
+        const std::int64_t perFrame = unitsPerFrame(tempo);
+        return {unitsPlayed - framesAgo * perFrame - tick * unitsPerTick, perFrame, unitsPerTick};
+    }
+
 private:
     static constexpr std::int64_t ticksPerBeat = 4 * ticksPerStep;
     static_assert(ticksPerBeat % 2 == 0, "half of it must be exact too");

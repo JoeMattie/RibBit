@@ -46,6 +46,12 @@ inline Song setByHand(Song song, const Settings& settings)
             continue;
         }
         const auto number = static_cast<std::size_t>(std::stoi(owner.substr(owner.find('.') + 1))) - 1;
+        if (owner.starts_with("effect.")) {
+            const auto found = findEffectControl(owner.substr(owner.find_last_of('.') + 1), setting);
+            const EffectControl& control = effectControls()[found.value()];
+            control.write(song.effects.at(number), control.from(value).value());
+            continue;
+        }
         if (owner.starts_with("instrument")) {
             Instrument& instrument = song.instruments.at(number);
             const std::string between = ".oscillator.";

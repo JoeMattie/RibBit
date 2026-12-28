@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../controls/EndedPress.h"
 #include "../keyboard/ComputerKeyboard.h"
 
 namespace iconsequence {
@@ -38,8 +39,8 @@ public:
     // Call right after the page has moved the focus. JUCE tells about it a moment later, and a held Escape that is
     // faster would close what it has just opened.
     void followFocus() { listenTo(juce::Component::getCurrentlyFocusedComponent()); }
-    // Call when another song has come into view. A button or a key that is held was meant for the one before, so it
-    // does nothing more until its next press.
+    // Call when another song has come into view, or when a question has gone. A button or a key that is held was meant
+    // for what was there before, so it does nothing more until its next press.
     void endPresses();
     // Call when a question has just come and has asked for the focus.
     void questionCame();
@@ -48,12 +49,10 @@ public:
     bool wouldMissItsTarget(juce::Point<float> place) const;
 
 private:
-    // A press that began before endPresses(), by the mouse or a finger.
-    struct EndedPress {
+    // One that began before endPresses().
+    struct EndedPressOnButton {
         juce::Component::SafePointer<juce::Button> button;
-        juce::MouseInputSource source;
-        juce::Time began;
-        bool isHeld() const { return source.isDragging() && source.getLastMouseDownTime() == began; }
+        EndedPress press;
     };
 
     static int clicks() { return juce::Desktop::getInstance().getMouseButtonClickCounter(); }
@@ -86,7 +85,7 @@ private:
     int heldKey = 0;
     juce::uint32 heldKeyCameAt = 0;
     bool isHeldKeyOver = false; // Since endPresses().
-    std::vector<EndedPress> endedPresses;
+    std::vector<EndedPressOnButton> endedPresses;
     bool isOtherWindowInFront = false; // One of the system or of another program.
 
     // The first click of a run, and when the last one was that reached something or was lost on a question.

@@ -688,6 +688,7 @@ private:
     void letGoInRecording(Press, LiveEngine::Clock::time_point when);
     void placeRecorded(WaitingKeys::Time);
     void writeStops();
+    void endArpNote(const std::vector<RecordedKeys::Key>& ended);
     void letGoOfAllRecorded(LiveEngine::Clock::time_point when);
     void step(int steps);
     SlotPosition moveBySteps(int steps);
@@ -788,6 +789,7 @@ private:
     void goToTrackOf(InstrumentNumber);
     bool followTrackOfCursor();
     bool hasSoundFor(const Note&);
+    void lookForNeededSound();
     void sayNothingToPlay();
     void sayEngineIsBehind();
     void tellModeChanged();
@@ -838,6 +840,7 @@ private:
     ArpKeys waitingArpKeys;  // Those of waitingKeys. While there are any, only these are heard.
     int arpTrack = 0;
     std::optional<Note> toldArpNote;
+    std::optional<InstrumentNumber> needsSound; // The last message to choose one was about this instrument.
     juce::TimedCallback settleSoon{[this] { settleWaitingKeys(); }};
     WaitingKeys::Time lastLook;
     Press slotPress = Press::none;

@@ -52,15 +52,16 @@ void EffectCard::RemoveButton::paintButton(juce::Graphics& g, bool isHovered, bo
 
 EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
 {
+    constexpr double secondsApart = 3.7;
+    sound.swum = secondsApart * number; // Two seas side by side do not look the same.
     setName("FX " + juce::String(number));
     setTitle(getName());
     setFocusContainerType(FocusContainerType::focusContainer);
 
     for (const auto& kind : effectKinds()) {
         auto* each = controls.add(new EffectControls(kind, getName() + " " + kind.name));
-        each->onChange = [this](SliderBox& box, const Effect& effect) { onChange(box, effect); };
         each->beforePress = [this] { beforePress(); };
-        each->onPress = [this](const Effect& effect) { onReplace(effect); };
+        each->onPress = [this](const EffectButton& button) { onPress(button); };
         addChildComponent(each);
     }
     onButton.setTitle(getName() + " on");
@@ -83,11 +84,12 @@ EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
     addAndMakeVisible(plus);
 }
 
-std::vector<SliderBox*> EffectCard::boxes() const
+std::vector<BoxOfSetting> EffectCard::boxes() const
 {
-    std::vector<SliderBox*> all;
+    std::vector<BoxOfSetting> all;
     for (const auto* each : controls)
-        all.insert(all.end(), each->boxes().begin(), each->boxes().end());
+        for (const auto& box : each->boxes())
+            all.push_back(box);
     return all;
 }
 
@@ -145,6 +147,20 @@ void EffectCard::showSquashed(float decibels)
     const auto seen = std::round(decibels * 10) / 10; // Less than that is less than a pixel, also on a sharp screen.
     if (std::exchange(sound.squashed, seen) != seen && pedal != nullptr)
         repaint(pedal->screen);
+}
+
+void EffectCard::showNeedle(float decibels)
+{
+    if (!juce::exactlyEqual(std::exchange(sound.needle, decibels), decibels) && hasOcean() && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::swimOn(double seconds)
+{
+    if (!hasOcean() || !isSwitchedOn(shown) || pedal == nullptr)
+        return;
+    sound.swum += seconds;
+    repaint(pedal->screen);
 }
 
 void EffectCard::setSampleRate(double rate)

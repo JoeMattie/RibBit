@@ -3,6 +3,8 @@
 #include "songfile/format/SongText.h"
 #include "songfile/storage/LeftCopies.h"
 
+#include <algorithm>
+
 using namespace iconsequence;
 using test::a;
 using test::b;
@@ -101,6 +103,27 @@ TEST_CASE("closing with two songs asks about both, and says where each of them i
     CHECK(rig.tempoIn("Tram") == 144);
     CHECK(rig.tempoIn("Bus") == 133);
     CHECK(rig.desk.question() == nullptr);
+}
+
+TEST_CASE("closing with two songs takes a message as read, and then asks about both")
+{
+    const auto message = questions::nothingToExport({ErrorKind::refused, "No notes."});
+    for (const auto isAboutSong : {false, true}) { // Then it also says which of the two it is about.
+        CAPTURE(isAboutSong);
+        ClosingBoth rig;
+        isAboutSong ? rig.desk.askAboutSong(message, {}) : rig.desk.ask(message, {});
+        rig.settle();
+        REQUIRE(rig.asked().isNotEmpty());
+        rig.close();
+        CHECK(rig.asked() == saveQuestion("Tram", "B"));
+        rig.answer("Save");
+        CHECK(rig.asked() == saveQuestion("Bus", "A"));
+        CHECK_FALSE(rig.hasClosed);
+        rig.answer("Don't save");
+        CHECK(rig.hasClosed);
+        CHECK(rig.tempoIn("Tram") == 144);
+        CHECK(rig.tempoIn("Bus") == 97);
+    }
 }
 
 TEST_CASE("closing with two songs: every pair of answers")
@@ -457,6 +480,7 @@ TEST_CASE("after a crash, a Save new from before the question saves the new song
 TEST_CASE("after a crash, a second Save while RibBit looks for the file of the song asks nothing twice")
 {
     AfterCrash rig{{{"Bus", a, "Bus"}}};
+    DeskRig::putOnDisk(rig.song("Bus"), "bus");
     rig.start();
     rig.answer("Recover");
     CHECK(rig.desk.question() == nullptr); // It has its file, so there is nothing to say.
@@ -516,6 +540,12 @@ TEST_CASE("with real files, two songs come back after one crash and after the ne
     };
     leave("Tram", b, 144);
     leave("Bus", a, 133);
+    const auto isSongInEachFolder = [&folders] {
+        const auto all = folders.recovery.findChildFiles(juce::File::findDirectories, false);
+        return std::ranges::all_of(all, [](const juce::File& each) {
+            return each.getNumberOfChildFiles(juce::File::findFiles, "copy-*.song") > 0;
+        });
+    };
     for (const auto start : {1, 2}) {
         CAPTURE(start);
         RealRig rig{folders}; // It goes without closing.
@@ -532,5 +562,6 @@ TEST_CASE("with real files, two songs come back after one crash and after the ne
         rig.desk.show(a);
         CHECK(rig.tempo() == Tempo{133});
         CHECK(rig.desk.hasUnsavedChanges(b));
+        CHECK(rig.waitUntil(isSongInEachFolder)); // Nothing stays of the folders from before.
     }
 }

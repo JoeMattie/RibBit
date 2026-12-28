@@ -408,6 +408,73 @@ TEST_CASE("a Volume that automation slides is never later than one of its values
     CHECK(furthest < 0.0001f);
 }
 
+/// What comes back while `settingsAt` says for each piece of a slide how the reverb is now.
+template <typename SettingsAt>
+Sound reverbInPieces(double rate, Sound sound, SettingsAt settingsAt)
+{
+    ReverbEffect effect(rate);
+    Sound heard(sound.left.size());
+    const StereoBlock in{sound.left, sound.right};
+    const StereoBlock out{heard.left, heard.right};
+    for (int done = 0; done < in.frames(); done += framesPerSlide) {
+        const int frames = std::min(framesPerSlide, in.frames() - done);
+        effect.follow(settingsAt(done / rate), usualStep);
+        effect.addTo(out.part(done, frames), in.part(done, frames));
+    }
+    return heard;
+}
+
+TEST_CASE("nothing that automation slides makes a jump, in a short time or a long one")
+{
+    constexpr double seconds = 2;
+    for (const auto& [rate, way] : {std::pair(44100.0, 0.05), {48000.0, 0.05}, {48000.0, 1.0}, {96000.0, 0.05}}) {
+        CAPTURE(rate);
+        CAPTURE(way);
+        const Sound held = tone(100, seconds, 0.5f, rate);
+        const HeardReverb start = asHeard(Reverb{.length = ReverbLength{1500}, .volume = Volume{100}});
+        for (const std::string which : {"Length", "Length, down", "Low cut", "High cut", "all"}) {
+            CAPTURE(which);
+            const Sound heard = reverbInPieces(rate, held, [&](double second) {
+                const double share = std::clamp((second - 0.5) / way, 0.0, 1.0);
+                const auto onTheWay = [&](double from, double to) {
+                    return HeardValue{static_cast<float>(from * std::pow(to / from, share)), share > 0};
+                };
+                HeardReverb now = start;
+                if (which == "Length, down")
+                    now.length = onTheWay(1500, ReverbLength::lowest);
+                if (which == "Length" || which == "all")
+                    now.length = onTheWay(1500, ReverbLength::highest);
+                if (which == "Low cut" || which == "all")
+                    now.lowCut = onTheWay(LowCut::lowest, 1000);
+                if (which == "High cut" || which == "all")
+                    now.highCut = onTheWay(8000, HighCut::lowest);
+                return now;
+            });
+            // The tone gets louder and quieter on the way, and is no steeper than that at any time.
+            const double steepness = 2 * std::numbers::pi * 100 / rate;
+            for (const auto* side : {&heard.left, &heard.right})
+                for (double from = 0.4; from < seconds - 0.05; from += 0.05) {
+                    const auto sound = between(*side, from, from + 0.05, rate);
+                    CHECK(steepest(sound) < 1.5 * steepness * std::max(loudest(sound), 0.02f));
+                }
+        }
+    }
+}
+
+TEST_CASE("what a person moves while another setting slides takes as long as at any other time")
+{
+    const auto heard = [](bool lengthSlides) {
+        return reverbInPieces(sampleRate, noise(0.5), [&](double second) {
+            HeardReverb reverb = asHeard(Reverb{.volume = Volume{100}});
+            reverb.length.slides = lengthSlides;
+            if (second > 0.2)
+                reverb.highCut = {static_cast<float>(HighCut::lowest)};
+            return reverb;
+        });
+    };
+    CHECK((heard(true).left == heard(false).left));
+}
+
 TEST_CASE("sixteen gains arrive in time for the next value of a slide, but never cut a longer way short")
 {
     Sixteen one{};

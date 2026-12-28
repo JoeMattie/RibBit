@@ -36,6 +36,7 @@ public:
     // first. It closes by itself when it is left and nobody has done anything there.
     WhichSong songInView() const { return placeOf(*inView); }
     bool isOpen(WhichSong) const;
+    bool hasOpen(Identity song) const; // In view or not.
     bool hasUnsavedChanges(WhichSong) const;
     // The one that is heard, in view or not. Nothing while both are stopped. `changes` tells when it is another one,
     // and nothing about its steps.
@@ -69,6 +70,8 @@ public:
     // Null while there is nothing to ask. It must be answered before anything else on the page can be used.
     const Question* question() const { return questions.empty() ? nullptr : &questions.front().question; }
     int questionNumber() const { return questions.empty() ? 0 : questions.front().number; } // A new one for each.
+    // Whether somebody has tried to close the app while this question was in front.
+    bool isClosingHeldUp() const { return !questions.empty() && questions.front().holdsUpClosing; }
     // With the number of the question that it is for. A click counts a moment after the press, and by then another
     // question can be there.
     void answer(int index, int number);
@@ -124,7 +127,7 @@ public:
     // Null while no export as sound runs. `changes` tells when it starts and when it ends.
     SoundExport* runningExport() const { return sound->isRunning() ? sound.get() : nullptr; }
     // Where new files go, for the page with the settings.
-    std::array<ChosenFolder*, 2> chosenFolders() { return {&forSongs, &forExports}; }
+    std::array<ChosenFolder*, 3> chosenFolders() { return {&forSongs, &forExports, &forSounds}; }
     // Asks for another folder in the system's window.
     void chooseFolder(ChosenFolder&);
     void deleteSong(const juce::File&);
@@ -140,7 +143,9 @@ public:
                    std::function<void(const SeveralFilesEnd&)> then, PressedIn = {});
 
     // Stops the song, asks about an export that runs, finishes the other files, asks about unsaved changes and then
-    // calls this, unless the person cancels. It waits until everything that the app had to say was read.
+    // calls this, unless the person cancels. It waits until everything that the app had to say was read. A message that
+    // is in front goes, and one behind it is shown. For any other question it does nothing, except that
+    // isClosingHeldUp() is true from then on.
     void close(std::function<void()> then);
     // They have to be there for as long as close() can be called. They get spare copies like songs.
     void finishBeforeClosing(OtherFiles&);
@@ -153,8 +158,8 @@ public:
     bool isLookingAtDisk() const
     {
         return background.isRunning() || noting.isRunning() || forSongs.isWorking() || forExports.isWorking() ||
-               sound->isWorking() || smallFiles.isWorking() || spare.isWorking() || looksForFile > 0 ||
-               lookingForLeftCopies || lookToOpen.isWaiting() || songA.lookAtNewFile.isWaiting() ||
+               forSounds.isWorking() || sound->isWorking() || smallFiles.isWorking() || spare.isWorking() ||
+               looksForFile > 0 || lookingForLeftCopies || lookToOpen.isWaiting() || songA.lookAtNewFile.isWaiting() ||
                (songB != nullptr && songB->lookAtNewFile.isWaiting());
     }
     bool isChangingFiles() const { return isChangingFile; } // From the first of several to the last.
@@ -170,6 +175,7 @@ private:
         Question question;
         std::vector<Then> then;
         int number;
+        bool holdsUpClosing = false;
     };
     using AskToSave = std::function<Question(const juce::String& title)>;
     // Where another song comes from: nowhere, a file or a recovery copy.
@@ -335,6 +341,7 @@ private:
     bool isStillAgreed(const Leaving&);
     bool areStillAgreed(const std::vector<Leaving>&); // Else they all stay, with their recovery copies.
     void stayWith(const std::vector<Leaving>&);
+    void readMessageInFront();
     void leaveExport(const Then& close);
     void finishOtherFiles(const Then& close);
     void closeSong(const Then& close);
@@ -360,7 +367,7 @@ private:
     void saveAtLast(OpenSong& own);
     void tellSaveAsFailed(OpenSong& own, const ThenIfSaved&);
     void giveUp(OpenSong& own, const KeeperTrouble&);
-    void askAboutRecoveredReplace(OpenSong& own, const ThenIfSaved&, bool afterUnreadable);
+    void askAboutRecoveredReplace(OpenSong& own, const ThenIfSaved&);
     // The file of a recovered song can have been brought over from the folder of another copy of the app. Then the song
     // belongs to the one here.
     void findFile(OpenSong& own, const std::function<void(bool isKnown)>& then = {});
@@ -392,6 +399,7 @@ private:
     void warnAboutLostParts(OpenSong& own, const Then& goOn, const Then& cancel);
     void lookForChosenFolders();
     void tellWhichAreGone();
+    void tellWhereSoundsGo();
     // Calls it when the app knows whether the chosen folder is there, or when its drive takes too long to say so.
     void lookBeforeUse(ChosenFolder&, const Then&);
     void tellItWaitsForFolder();
@@ -491,7 +499,7 @@ private:
 
     // Last, so that they go first. No answer arrives after that.
     std::shared_ptr<bool> alive = std::make_shared<bool>(true);
-    ChosenFolder forSongs, forExports;
+    ChosenFolder forSongs, forExports, forSounds;
     BackgroundWork noting; // Of its own, so that Open and the rest do not wait for a drive that does not answer.
     BackgroundWork background;
     SpareSongs spare;

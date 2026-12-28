@@ -6,7 +6,8 @@ endif()
 
 iconsequence_app_test(files SOURCES
     DeskRig.cpp FakeKeeper.cpp PageRig.cpp
-    BothSongsTest.cpp ClosingTest.cpp DeleteAsAskedTest.cpp DeletingTest.cpp FilesLeftTest.cpp HeldSoundsTest.cpp
+    AAndBOnPageTest.cpp BothSongsTest.cpp ClosingTest.cpp DeleteAsAskedTest.cpp DeletingTest.cpp FilesLeftTest.cpp
+    HeldSoundsTest.cpp
     HomeFolderTest.cpp MoveSongTest.cpp MovingSoundsTest.cpp NewerSoundsTest.cpp OpeningTest.cpp
     OtherSongsFileTest.cpp RememberedPlacesTest.cpp SavingTest.cpp SmallPartsTest.cpp SongPictureBoxTest.cpp
     SongOnItsWayTest.cpp SongsAAndBTest.cpp SoundFoldersTest.cpp SoundListPlacesTest.cpp TypedPathTest.cpp
@@ -21,9 +22,9 @@ iconsequence_app_test(files SOURCES
     BringingOverTest.cpp SaveKeepsOthersTest.cpp PicturesTest.cpp
     RenamedAgainTest.cpp RenameSongTest.cpp SaveNewTest.cpp SaveThatWaitsTest.cpp RecoveryTest.cpp SongPreviewTest.cpp
     SelectedPictureTest.cpp SavePictureTest.cpp SettingsPageTest.cpp SongCoverTest.cpp
-    TrackLockTest.cpp DragSongTest.cpp ChosenFolderTest.cpp ChosenSongFolderTest.cpp SeveralSongsTest.cpp
-    VersionModeTest.cpp SongWindowWithBothTest.cpp ChangedSkinTest.cpp OwnSkinsTest.cpp SkinPageTest.cpp
-    SkinSettingsTest.cpp
+    TrackLockTest.cpp DragSongTest.cpp ChosenFolderTest.cpp ChosenSongFolderTest.cpp ChosenSoundFolderTest.cpp
+    SeveralSongsTest.cpp VersionModeTest.cpp SongWindowWithBothTest.cpp ChangedSkinTest.cpp OwnSkinsTest.cpp
+    SkinPageTest.cpp SkinSettingsTest.cpp
     SkinWithFileTest.cpp SkinsInDocumentsTest.cpp UnsafeDriveTest.cpp
     ${windows_only})
 # Where the example files are, only for those who read them. A full path is different in each folder of the project, so

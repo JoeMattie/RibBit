@@ -9,10 +9,14 @@ MixerSlider::MixerSlider(SliderStyle style, int amountPerNotch)
 {
     constexpr bool controlKeyChangesSpeed = false;
     setVelocityModeParameters(1.0, 1, 0.0, controlKeyChangesSpeed);
+    onBringBack = [bringBack = onTakeBack](const ControlValue& own) { bringBack(std::get<double>(own)); };
     onTakeBack = [this, bringBack = onTakeBack](double valueBefore) {
         if (!isEnabled()) // A press on it begins no drag, so what is known here can be from an earlier one.
             return;
-        bringBack(ownBeforeDrag.value_or(juce::roundToInt(valueBefore)));
+        if (ownBeforeDrag)
+            onBringBack(*ownBeforeDrag);
+        else
+            bringBack(valueBefore);
         if (!wasInNoteBeforeDrag)
             onTakeOutOfNote();
     };
@@ -52,7 +56,7 @@ void MixerSlider::startedDragging()
 void MixerSlider::valueChanged()
 {
     if (hand && !ownBeforeDrag)
-        ownBeforeDrag = ownAmount();
+        ownBeforeDrag = ownValue();
 }
 
 void MixerSlider::showAmount(int amountToShow)
