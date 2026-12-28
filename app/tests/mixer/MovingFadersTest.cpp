@@ -330,6 +330,47 @@ TEST_CASE("while the song plays, a setting of an effect moves with it, and only 
     CHECK(rig.text() == before);
 }
 
+TEST_CASE("while the song plays, Gap shows the milliseconds of each note from its step on, and does not slide")
+{
+    PlayingMixer rig;
+    REQUIRE(rig.workspace.change(setEffect(0, Reverb{})));
+    const auto gapInNote = [](int milliseconds) {
+        return ControlChanges{{"effect.1.reverb.gap_ms", static_cast<double>(milliseconds)}};
+    };
+    rig.putNote(2, gapInNote(ReverbGap::lowest));
+    rig.putNote(4, gapInNote(125), true);
+    rig.putNote(6, gapInNote(ReverbGap::highest), true);
+    rig.deliverChanges();
+    rig.before = rig.app.editor.song();
+    auto& gap = gapOf(rig, 1);
+    const auto check = [&](double step, int milliseconds) {
+        CAPTURE(step);
+        rig.playTo(step);
+        CHECK(gap.amount() == milliseconds);
+        CHECK(gap.getTextFromValue(gap.getValue()) == juce::String(milliseconds) + " ms");
+    };
+    const int inSong = Reverb{}.gap.value();
+    check(1.5, inSong);
+    check(2.5, ReverbGap::lowest);
+    check(3.8, ReverbGap::lowest);
+    check(4.5, 125);
+    check(5.8, 125);
+    check(6.5, ReverbGap::highest);
+    CHECK_FALSE(gap.isInNote()); // No note is selected.
+    CHECK(rig.app.editor.song() == rig.before);
+
+    FaderMouse{gap}.turnWheel(-1);
+    CHECK(gap.amount() == ReverbGap::highest - 5);
+    CHECK(rig.app.editor.song().effects[0] == Effect{Reverb{.gap = ReverbGap{ReverbGap::highest - 5}}});
+    letTimeGoBy(600);
+    rig.workspace.undo();
+    rig.workspace.togglePlay();
+    rig.run(480);
+    rig.deliverChanges();
+    CHECK(gap.amount() == inSong);
+    CHECK(rig.app.editor.song() == rig.before);
+}
+
 TEST_CASE("a setting that is held stays with the hand, and taking the effect out while the song moves it does no harm")
 {
     PlayingFilter rig;

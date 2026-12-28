@@ -273,6 +273,39 @@ TEST_CASE("the wheel over a volume begins a new step to undo with each note")
 
 namespace {
 
+TEST_CASE("the purple edge stands around Gap only while the note changes the one that Sync has left in its place")
+{
+    SelectedMixer rig;
+    const auto set = [&](const Reverb& reverb) {
+        REQUIRE(rig.workspace.change(setEffect(0, reverb)));
+        rig.deliverChanges();
+    };
+    const auto checkOnlyGapIsPurple = [&](bool isGapPurple) {
+        CHECK(isPurple(gapOf(rig, 1)) == isGapPurple);
+        for (const char* other : {"Length", "Low cut", "High cut", "Volume"}) {
+            CAPTURE(other);
+            CHECK_FALSE(isPurple(rig.setting(1, other, "Reverb")));
+        }
+    };
+    set(Reverb{});
+    for (const int milliseconds : {ReverbGap::lowest, 125, ReverbGap::highest}) {
+        CAPTURE(milliseconds);
+        rig.putNote(place, {{"effect.1.reverb.gap_ms", static_cast<double>(milliseconds)}});
+        rig.deliverChanges();
+        auto& gap = gapOf(rig, 1);
+        CHECK(gap.amount() == milliseconds);
+        CHECK(gap.getTextFromValue(gap.getValue()) == juce::String(milliseconds) + " ms");
+        checkOnlyGapIsPurple(true);
+    }
+    set(Reverb{.gapSync = true});
+    checkOnlyGapIsPurple(false); // Now it is in steps, and the note does not change those.
+    rig.putNote(place, {{"effect.1.reverb.gap_steps", 1.5}});
+    rig.deliverChanges();
+    checkOnlyGapIsPurple(true);
+    set(Reverb{});
+    checkOnlyGapIsPurple(false);
+}
+
 /// Both parts of the mixer in windows, where clicks go the whole way through JUCE. So two of them can be a double
 /// click.
 struct ClickedMixer : SelectedMixer {
