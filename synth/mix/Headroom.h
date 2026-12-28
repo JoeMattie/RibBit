@@ -6,7 +6,8 @@ namespace iconsequence {
 /// start, then just fit below full scale.
 inline constexpr float headroom = 0.3125f;
 
-/// What 0 dB means wherever a person sees or sets a loudness in the Mixer, such as the threshold of a compressor.
+/// What 0 dB means on a track, wherever a person sees or sets a loudness there, such as the threshold of a compressor.
+/// One ordinary loud note comes close to it. At Master, 0 dB is Limiter::ceiling.
 inline constexpr float fullLevel = headroom;
 
 } // namespace iconsequence
