@@ -26,6 +26,12 @@ bool wouldClick(Control control)
     }
 }
 
+bool isOfEnvelope(Control control)
+{
+    return control == Control::attack || control == Control::decay || control == Control::sustain
+        || control == Control::release;
+}
+
 } // namespace
 
 void PlayedControls::jumpTo(const OscillatorSound& sound)
@@ -35,10 +41,12 @@ void PlayedControls::jumpTo(const OscillatorSound& sound)
     isMoving = false;
 }
 
-void PlayedControls::aimAt(const OscillatorSound& sound)
+void PlayedControls::aimAt(const OscillatorSound& sound, EnvelopeOf envelope)
 {
     for (std::size_t index = 0; index < values.size(); ++index) {
         const auto control = static_cast<Control>(index);
+        if (envelope == EnvelopeOf::start && isOfEnvelope(control))
+            continue;
         wanted[index] = sound[control];
         if (!wouldClick(control))
             values[index] = wanted[index];

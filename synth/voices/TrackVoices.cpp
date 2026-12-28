@@ -27,31 +27,61 @@ void TrackVoices::prepare(double newSampleRate, int trackNumber)
 
 void TrackVoices::start(const NoteStart& start, std::span<const InstrumentSound> instruments)
 {
-    const auto canGlide = [&](const Voice& voice) {
-        return voice.isHeld() && !voice.hasLeftSong() && findSound(instruments, voice.instrument());
-    };
-    const auto held = std::ranges::find_if(voices, canGlide);
-    if (start.note.glide && held != voices.end())
-        return held->glideTo(start.note, start.stepsLate);
-
+    if (start.note.glide && glideTo(start, instruments))
+        return;
     release();
     const InstrumentSound* sound = findSound(instruments, start.note.instrument);
     if (!sound)
         return;
-    limitFading();
     // Each slot of the grid has its own noise, which is the same every time.
     const auto seed = static_cast<std::uint64_t>(track * stepCount + start.step);
-    freeVoice(start.framesPerStep).start(start.note, *sound, seed, start.stepsLate);
+    held.start(start, *sound, seed);
+    startVoice(start.framesPerStep);
+}
+
+bool TrackVoices::glideTo(const NoteStart& start, std::span<const InstrumentSound> instruments)
+{
+    bool runGoesOn = false; // Also in a gap, where no voice is held.
+    if (!held.hasLeftSong()) {
+        // A pitch that begins on this very sample comes first, so that the one before it does not slide as well.
+        held.follow(findSound(instruments, held.instrument()), start.framesPerStep);
+        startPitchWhenDue(start.framesPerStep);
+        runGoesOn = held.takesTurns();
+        held.glideTo(start.note);
+        held.takeInChanges();
+        runGoesOn = runGoesOn && held.takesTurns();
+    }
+    const auto canGlide = [&](const Voice& voice) {
+        return voice.isHeld() && !voice.hasLeftSong() && findSound(instruments, voice.instrument());
+    };
+    const auto voice = std::ranges::find_if(voices, canGlide);
+    if (voice != voices.end())
+        voice->glideTo(start.note, start.stepsLate);
+    return voice != voices.end() || runGoesOn;
 }
 
 void TrackVoices::release()
+{
+    held.end();
+    releaseVoices();
+}
+
+void TrackVoices::releaseVoices()
 {
     for (Voice& voice : voices)
         voice.release();
 }
 
+void TrackVoices::startVoice(double framesPerStep)
+{
+    limitFading();
+    held.startOn(freeVoice(framesPerStep));
+}
+
 void TrackVoices::changeChord(const ArpPitches& pitches)
 {
+    if (!held.hasLeftSong())
+        held.changeChord(pitches);
     for (Voice& voice : voices)
         if (voice.isHeld() && !voice.hasLeftSong())
             voice.changeChord(pitches);
@@ -59,6 +89,7 @@ void TrackVoices::changeChord(const ArpPitches& pitches)
 
 void TrackVoices::cutOff()
 {
+    held.end();
     for (Voice& voice : voices)
         voice.cutOff();
 }
@@ -75,38 +106,74 @@ void TrackVoices::addTo(StereoBlock out,
     double framesPerStep,
     const std::optional<OscillatorSolo>& solo)
 {
-    for (Voice& voice : voices) {
-        if (!voice.isActive() || voice.hasLeftSong())
-            continue;
+    held.follow(findSound(instruments, held.instrument()), framesPerStep);
+    addVoicesTo(out, false, framesPerStep, [&](Voice& voice) {
         const InstrumentSound* sound = findSound(instruments, voice.instrument());
         if (!sound)
             voice.cutOff();
         voice.follow(sound, framesPerStep);
         voice.hearOnly(solo);
-        voice.addTo(out);
+    });
+}
+
+template <typename Follow>
+void TrackVoices::addVoicesTo(StereoBlock out, bool ofEarlierSong, double framesPerStep, Follow follow)
+{
+    const bool hasHeldNote = held.hasLeftSong() == ofEarlierSong;
+    for (int frame = 0; frame < out.frames();) {
+        int frames = out.frames() - frame;
+        if (hasHeldNote)
+            startPitchWhenDue(framesPerStep);
+        if (hasHeldNote && held.takesTurns())
+            frames = static_cast<int>(std::min<std::int64_t>(frames, held.framesUntilNextPitch()));
+        const StereoBlock part = out.part(frame, frames);
+        for (Voice& voice : voices) {
+            if (!voice.isActive() || voice.hasLeftSong() != ofEarlierSong)
+                continue;
+            follow(voice);
+            voice.addTo(part);
+        }
+        (ofEarlierSong ? earlierLeftovers : leftovers).addTo(part);
+        if (hasHeldNote)
+            held.moveOn(frames);
+        frame += frames;
     }
-    leftovers.addTo(out);
+}
+
+/// The pitch before it is let go, as at a new note. When pitches begin to take turns, the voice that is held already
+/// goes on as the first of them. Without one, they begin at once.
+void TrackVoices::startPitchWhenDue(double framesPerStep)
+{
+    const bool tookTurns = held.takesTurns();
+    held.takeInChanges();
+    if (!held.takesTurns())
+        return;
+    const bool isDue = held.framesUntilNextPitch() == 0;
+    if (isDue)
+        held.nextTurn();
+    else if (tookTurns || std::ranges::any_of(voices, &Voice::isHeld))
+        return;
+    releaseVoices();
+    startVoice(framesPerStep);
 }
 
 void TrackVoices::leaveSong(float fader)
 {
     for (Voice& voice : voices)
         voice.leaveSong(fader);
+    held.leaveSong(fader);
     if (!leftovers.isEmpty())
         leftovers.addTo(earlierLeftovers.roomForAnother(), fader);
 }
 
 void TrackVoices::addEarlierSongTo(StereoBlock out)
 {
-    for (Voice& voice : voices)
-        if (voice.isActive() && voice.hasLeftSong())
-            voice.addTo(out);
-    earlierLeftovers.addTo(out);
+    addVoicesTo(out, true, held.framesPerStep(), [](Voice&) {});
 }
 
 bool TrackVoices::isSilent() const
 {
-    return activeVoices() == 0 && leftovers.isEmpty() && earlierLeftovers.isEmpty();
+    return activeVoices() == 0 && !held.takesTurns() && leftovers.isEmpty() && earlierLeftovers.isEmpty();
 }
 
 int TrackVoices::activeVoices() const

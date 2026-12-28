@@ -194,37 +194,140 @@ TEST_CASE("a Save that waits: when the name of the next version is too long, the
     CHECK(rig.keeper->allSaves.empty());
 }
 
-TEST_CASE("a Save that waits: Don't save is the newer answer")
+TEST_CASE("a Save that waits: whoever opens another song after it is not asked about the same changes")
 {
     ChangedBus rig;
-    rig.addSong("Ferry");
+    const auto ferry = rig.addSong("Ferry");
     rig.keeper->holdsSavesBack = true;
     rig.desk.save();
     rig.settle();
     REQUIRE(rig.keeper->isSaving());
     rig.edit(144);
-    rig.desk.open(rig.song("Ferry")); // This waits for the first Save.
+    rig.desk.open(ferry); // This waits for the first Save.
     rig.desk.save();
     rig.keeper->holdsSavesBack = false;
     rig.keeper->endSaveWell();
     rig.settle();
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(rig.tempoIn("Bus") == 144);
+    CHECK(rig.desk.file() == ferry);
+}
+
+TEST_CASE("a Save that waits: Don't save is the newer answer")
+{
+    ChangedBus rig;
+    rig.desk.open(rig.song("Not there"));
+    rig.settle();
     REQUIRE(rig.asked().contains(questions::quoted("Bus")));
-    const auto savesBefore = rig.keeper->allSaves.size();
+    rig.desk.save();
     SUBCASE("Lose changes, and the other song cannot be opened")
     {
-        rig.keeper->files.erase(pathTo(rig.song("Ferry")));
+        rig.desk.saveNew(pathTo(rig.folders.songs), "Quay");
         rig.answer("Lose changes");
         rig.answer("OK");
-        CHECK(rig.keeper->allSaves.size() == savesBefore);
-        CHECK(rig.desk.hasUnsavedChanges());
-        CHECK(rig.tempoIn("Bus") == 133);
+        rig.staysUnsaved();
+        CHECK(rig.keeper->allSaves.empty());
     }
     SUBCASE("Cancel")
     {
         rig.answer("Cancel");
-        CHECK_FALSE(rig.desk.hasUnsavedChanges());
-        CHECK(rig.tempoIn("Bus") == 144);
+        rig.isSavedIn("Bus");
     }
-    CHECK(rig.desk.file() == rig.song("Bus"));
+}
+
+TEST_CASE("a Save that waits: after Lose changes, the song is saved before the other one takes its place")
+{
+    ChangedBus rig;
+    const auto ferry = rig.addSong("Ferry");
+    auto tempo = 133;
+    rig.desk.open(ferry);
+    rig.settle();
+    SUBCASE("while the drive of the other song is slow")
+    {
+        rig.keeper->holdsReadsBack = true;
+        rig.answer("Lose changes");
+        REQUIRE(rig.keeper->isReadHeld());
+        rig.keeper->holdsReadsBack = false;
+        SUBCASE("without another edit") {}
+        SUBCASE("after another edit")
+        {
+            rig.edit(tempo = 144);
+        }
+        rig.desk.save();
+        CHECK(rig.ear.message == "Waiting for " + questions::quoted("Ferry.rib") + ". Save goes on after that.");
+        rig.keeper->letReadGo();
+    }
+    SUBCASE("while its recovery copies go")
+    {
+        rig.keeper->holdsDropsBack = true;
+        rig.answer("Lose changes");
+        rig.desk.save();
+        rig.keeper->holdsDropsBack = false;
+        rig.keeper->letDropGo();
+    }
+    rig.settle();
     CHECK(rig.desk.question() == nullptr);
+    CHECK(rig.tempoIn("Bus") == tempo);
+    CHECK(rig.desk.file() == ferry);
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+}
+
+TEST_CASE("a Save that waits: after Lose changes, a song without a file gets one before the other one takes its place")
+{
+    for (const juce::String button : {"Save", "Save as", "Save new"}) {
+        CAPTURE(button);
+        DeskRig rig;
+        const auto ferry = rig.addSong("Ferry"), quay = rig.song("Quay");
+        rig.edit(133);
+        rig.desk.open(ferry);
+        rig.settle();
+        rig.keeper->holdsReadsBack = true;
+        rig.answer("Lose changes");
+        REQUIRE(rig.keeper->isReadHeld());
+        rig.keeper->holdsReadsBack = false;
+        if (button == "Save")
+            rig.desk.save();
+        if (button == "Save as")
+            rig.desk.saveAs();
+        if (button == "Save new")
+            rig.desk.saveNew(pathTo(quay.getParentDirectory()), "Quay");
+        CHECK(rig.ear.message.endsWith("Save goes on after that."));
+        rig.keeper->letReadGo();
+        rig.settle();
+        REQUIRE(rig.windows->isOpen() == (button != "Save new"));
+        if (rig.windows->isOpen())
+            rig.windows->choose(quay);
+        rig.settle();
+        CHECK(rig.desk.question() == nullptr);
+        REQUIRE(rig.keeper->files.contains(pathTo(quay)));
+        CHECK(rig.keeper->files.at(pathTo(quay)).song.tempo == Tempo{133});
+        CHECK(rig.desk.file() == ferry);
+    }
+}
+
+TEST_CASE("a Save that waits: Save new while the song gets the same title asks nothing")
+{
+    ChangedBus rig;
+    rig.desk.rename("Quay");
+    rig.desk.saveNew(pathTo(rig.folders.songs), "Quay");
+    rig.settle();
+    rig.isSavedIn("Quay");
+}
+
+TEST_CASE("a Save that waits: after Don't save, the song is saved before the app closes")
+{
+    ChangedBus rig;
+    auto hasClosed = false;
+    rig.desk.close([&] { hasClosed = true; });
+    rig.settle();
+    rig.keeper->holdsDropsBack = true;
+    rig.answer("Don't save");
+    rig.desk.save();
+    rig.keeper->holdsDropsBack = false;
+    CHECK_FALSE(hasClosed);
+    rig.keeper->letDropGo();
+    rig.settle();
+    CHECK(hasClosed);
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(rig.tempoIn("Bus") == 133);
 }

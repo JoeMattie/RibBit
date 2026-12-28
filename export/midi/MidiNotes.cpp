@@ -46,22 +46,25 @@ public:
     {
         sounds.reserve(song.instruments.size());
         for (const Instrument& instrument : song.instruments)
-            sounds.emplace_back(InstrumentSound(instrument), framesPerStep(tempo, 1000));
+            sounds.emplace_back(instrument);
     }
 
     void start(int track, const Note& note, std::int64_t tick)
     {
         auto& held = heldOn.at(static_cast<std::size_t>(track));
-        if (note.glide && held && held->sound.isHeldAt(msFrom(held->soundStart, tick))) {
-            held->sound.glideAt(msFrom(held->soundStart, tick));
+        const auto indexOf = [](InstrumentNumber instrument) {
+            return static_cast<std::size_t>(instrument.value() - InstrumentNumber::lowest);
+        };
+        if (note.glide && held
+            && held->sound.glideTo(note, sounds[indexOf(held->instrument)], msFrom(held->soundStart, tick))) {
             glideTo(note, track, *held, tick);
             return;
         }
         release(track, tick);
-        const auto index = static_cast<std::size_t>(note.instrument.value() - InstrumentNumber::lowest);
+        const std::size_t index = indexOf(note.instrument);
         if (index >= sounds.size())
             return;
-        held = Held{note.instrument, sounds[index], tick, {}};
+        held = Held{note.instrument, NoteLoudness(sounds[index], note, framesPerStep(tempo, 1000)), tick, {}};
         for (const int pitch : pitchesOf(note))
             held->notes.push_back({pitch, note.velocity, tick});
     }
@@ -122,7 +125,7 @@ private:
     }
 
     Tempo tempo;
-    std::vector<NoteLoudness> sounds;
+    std::vector<InstrumentSound> sounds;
     std::array<std::optional<Held>, trackCount> heldOn;
     std::map<std::pair<int, int>, std::vector<MidiNote>> written; ///< By track and instrument number.
 };

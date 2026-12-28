@@ -69,7 +69,7 @@ struct RealRig {
         const auto& answers = desk.question()->answers;
         const auto found = std::ranges::find(answers, label, &Question::Answer::label);
         REQUIRE_MESSAGE(found != answers.end(), "No answer is called ", label, " in: ", desk.question()->title);
-        desk.answer(static_cast<int>(found - answers.begin()));
+        desk.answer(static_cast<int>(found - answers.begin()), desk.questionNumber());
     }
 
     void saveIn(const juce::File& file) { saveIn(file, file); }
