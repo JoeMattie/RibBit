@@ -345,8 +345,10 @@ TEST_CASE("another way to the file of the other place leads to the same answer")
     SUBCASE("a link")
     {
         way = rig.folders.songs.getChildFile("Link.rib");
-        if (!rig.song("Bus").createSymbolicLink(way, false))
-            return; // Windows can forbid it.
+        if (!rig.song("Bus").createSymbolicLink(way, false)) {
+            MESSAGE("Not tested, because this computer does not let the app make a link");
+            return;
+        }
     }
     rig.open(way);
     CHECK(rig.asked() == questions::quoted(way.getFileName()) + " is already open in A.");

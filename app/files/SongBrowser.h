@@ -124,7 +124,9 @@ private:
     void makeRows();
     void showDrives(const Path& toChoose);
     enum class Reason { open, remove, overwrite };
-    void check(const Row* song, std::function<void(const std::vector<juce::File>&)> then, Reason);
+    // It goes ahead for the song that is in view now, also when the other one is by then.
+    using ThenDo = std::function<void(const std::vector<juce::File>&, WhichSong pressedIn)>;
+    void check(const Row* song, ThenDo then, Reason);
     static Checked lookBefore(Disk&, const std::vector<Path>& files, const Path& open);
     static ToMove lookBeforeMove(Disk&, const std::vector<Path>& files, const Path& target, const Path& open);
     void moveEnded(const std::optional<SaveProblem>& whyNot);
@@ -165,6 +167,8 @@ private:
     int visited = 0;
     int filesChanged;
     int songsOpened;
+    WhichSong inView;           // The song that all of this is about.
+    bool keepsChecking = false; // While the other song comes into view.
     bool isMoving = false;
     Path movesTo; // This folder, while it is.
     Moved nowMoving;
