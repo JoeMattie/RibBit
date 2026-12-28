@@ -30,10 +30,10 @@ void Motion::prepare(double newSampleRate)
     framesOfShares = 0;
 }
 
-void Motion::start(const Note& note, const OscillatorSound& sound, RandomStream forLfo)
+void Motion::start(const PlayedNote& noteToPlay, const OscillatorSound& sound, RandomStream forLfo)
 {
     controls.jumpTo(sound);
-    glide.jumpTo(note);
+    note = noteToPlay;
     sweep.start();
     moveSweep(0);
     lfo.start(controls, forLfo);
@@ -47,40 +47,31 @@ void Motion::start(const Note& note, const OscillatorSound& sound, RandomStream 
         typeShares[type] = isChosen(type) ? 1 : 0;
 
     chord = chordNotes(controls.choice<Chord>(Control::chord));
-    arpeggio.start(note, controls);
     countForGain = static_cast<double>(pitchesWanted());
     movePitches(true, true, [](MovingPitch&, const MovingPitch::Wanted&) {});
     workOutGains();
 }
 
-void Motion::glideTo(const Note& note)
-{
-    glide.slideTo(note);
-    arpeggio.slideTo(note);
-}
-
 void Motion::aimAt(const OscillatorSound& sound, double framesPerStep)
 {
-    controls.aimAt(sound);
+    note.aimAt(sound, framesPerStep);
+    controls.aimAt(sound, isPitchOfRun() ? EnvelopeOf::start : EnvelopeOf::now);
     nextWave = &sound.wave();
     nextSource = sound.source();
     lfo.aimAt(controls, framesPerStep);
-    glide.setSpeed(1 / (controls[Control::glideTime] * framesPerStep));
     sweep.setSpeed(1000 / (controls[Control::sweepTime] * sampleRate));
-    arpeggio.aimAt(controls, framesPerStep);
 }
 
 int Motion::framesInNextTick() const
 {
     const double swapStep = 1 / (swapSeconds * sampleRate);
     int frames = std::min({
-        glide.framesUntilEnd(),
+        note.glide().framesUntilEnd(),
         lfo.framesUntilJump(),
         waveChoice.framesUntilTurn(nextWave, swapStep),
         sources.framesUntilEnd(wantedSource(), 1 / (widthSeconds * sampleRate)),
         subOctave.framesUntilTurn(controls.choice<int>(Control::subOctave), swapStep),
         subPitch.framesUntilFaded(sampleRate),
-        arpeggio.framesUntilNext(),
         framesUntilEnd(std::abs(static_cast<double>(pitchesWanted()) - countForGain),
             1 / (secondsForOnePitchMore * sampleRate)),
     });
@@ -93,8 +84,7 @@ int Motion::framesInNextTick() const
 void Motion::moveOn(int frames)
 {
     controls.moveOn(frames);
-    glide.move(frames);
-    arpeggio.setSlid(glide.progress());
+    note.moveOn(frames);
     moveSweep(frames);
     lfo.moveOn(frames);
 
@@ -114,7 +104,6 @@ void Motion::moveOn(int frames)
         sharesOfTick = MovingPitch::sharesIn(frames, sampleRate);
     movePitches(waveComesIn, subComesIn,
         [&](MovingPitch& pitch, const MovingPitch::Wanted& wanted) { pitch.follow(wanted, sharesOfTick); });
-    arpeggio.moveOn(frames);
     workOutGains();
 }
 
@@ -124,7 +113,7 @@ void Motion::movePitches(bool waveComesIn, bool subComesIn, Move move)
 {
     constexpr double noLimit = std::numeric_limits<double>::infinity();
     const double tune = controls[Control::tune] + controls[Control::fineTune] / 100;
-    const double typed = glide.hertz() / sampleRate
+    const double typed = note.glide().hertz() / sampleRate
         * ratioOfNote.of(tune + controls[Control::sweepToPitch] * sweepLevel + lfo.semitones(), ratioOf);
     subLoops = loopsInOctave.of(subOctave.now(), [](double octave) { return std::exp2(-octave); });
     const auto change = [&](MovingPitch& pitch, bool comesIn, const MovingPitch::Wanted& wanted) {
@@ -135,7 +124,7 @@ void Motion::movePitches(bool waveComesIn, bool subComesIn, Move move)
     };
 
     moveOscillators(typed, tune, waveComesIn, change);
-    const double moved = arpeggio.semitones();
+    const double moved = note.arpeggio().semitones();
     const double root = typed * ratioOfTurn.of(moved, ratioOf);
     change(subPitch, subComesIn, {root, tune, moved, WaveTable::highestPitch / subLoops});
     change(typedPitch, waveComesIn, {root, tune, moved, noLimit});
@@ -163,17 +152,19 @@ void Motion::moveOscillators(double typed, double tune, bool waveComesIn, Change
 
 std::size_t Motion::pitchesWanted() const
 {
-    return arpeggio.together() > 1 ? arpeggio.together() : chord.size();
+    const std::size_t together = note.arpeggio().together();
+    return together > 1 ? together : chord.size();
 }
 
 double Motion::semitonesOf(std::size_t oscillator) const
 {
+    const Arpeggio& arpeggio = note.arpeggio();
     return arpeggio.together() > 1 ? arpeggio.semitones(oscillator) : chord[oscillator] + arpeggio.semitones();
 }
 
 double Motion::startCycle(std::size_t oscillator) const
 {
-    const std::size_t places = arpeggio.together() > 1 ? Arpeggio::mostPitches : mostChordNotes;
+    const std::size_t places = note.arpeggio().together() > 1 ? Arpeggio::mostPitches : mostChordNotes;
     return controls[Control::waveStart] / 100 + static_cast<double>(oscillator) / static_cast<double>(places);
 }
 
@@ -212,7 +203,7 @@ void Motion::workOutGains()
     // Equal power, so a sound is as loud at the sides as in the middle. In the middle both gains are 1.
     const auto angleOf = [](double place) { return (place + 1) * pi / 4; };
     const double side = std::clamp(controls[Control::pan] / 100 + lfo.pan(), -1.0, 1.0);
-    const double atSides = std::numbers::sqrt2 * glide.loudness() * controls[Control::volume] * lfo.loudness()
+    const double atSides = std::numbers::sqrt2 * velocity() * controls[Control::volume] * lfo.loudness()
         * controls[Control::soundVolume];
     gainsOfSides = {atSides * leftShare.of(side, [&](double to) { return std::cos(angleOf(to)); }),
                     atSides * rightShare.of(side, [&](double to) { return std::cos(pi / 2 - angleOf(to)); })};
