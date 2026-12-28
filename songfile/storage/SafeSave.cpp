@@ -84,7 +84,7 @@ SaveProblem cannotRename(DiskResult reason)
 SaveProblem fileIsGone()
 {
     return {SaveTrouble::other,
-            {ErrorKind::cannotWrite, "The song's file is not there any more."},
+            {ErrorKind::cannotWrite, "The file is not there any more."},
             DiskResult::missing};
 }
 
@@ -367,8 +367,8 @@ RenameEnd SafeSave::rename(const fs::path& file, const fs::path& newFile, const 
     end.trouble = SaveTrouble::other;
     const bool putBack = foundAt != from && disk.rename(foundAt, from) == DiskResult::done;
     end.error = {ErrorKind::cannotWrite,
-                 putBack ? "The song's file has been changed by something else."
-                         : "The song's file has been changed by something else. That file stays under the new name, " +
+                 putBack ? "The file has been changed by something else."
+                         : "The file has been changed by something else. That file stays under the new name, " +
                                textOf(to) + "."};
     return end;
 }
@@ -389,7 +389,7 @@ std::optional<SaveProblem> SafeSave::whyNotThisFile(const fs::path& file, const 
         return fileIsGone();
     if (!there.is(content))
         return SaveProblem{SaveTrouble::other,
-                           {ErrorKind::cannotWrite, "The song's file has been changed by something else."}};
+                           {ErrorKind::cannotWrite, "The file has been changed by something else."}};
     return std::nullopt;
 }
 

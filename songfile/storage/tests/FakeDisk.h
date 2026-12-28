@@ -133,6 +133,8 @@ private:
     friend class FakeLock;
     using Work = std::function<void()>;
 
+    void moveFolder(const std::filesystem::path& from, const std::filesystem::path& to);
+
     struct Failing {
         std::string kind;       ///< Empty for every kind.
         std::string partOfName; ///< Empty for every file.
