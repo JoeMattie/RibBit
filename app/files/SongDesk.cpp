@@ -192,6 +192,13 @@ bool SongDesk::isFree() const
     return !isBusy && !isChangingFile && !isChoosingFile && filesToLookInto == 0 && questions.empty();
 }
 
+bool SongDesk::isFreeOrSaysWhy()
+{
+    if (waitsForFolder)
+        tellItWaitsForFolder();
+    return isFree();
+}
+
 void SongDesk::finish()
 {
     opening = juce::File{};
@@ -237,7 +244,7 @@ void SongDesk::answer(int index)
 
 void SongDesk::newSong()
 {
-    if (!isFree())
+    if (!isFreeOrSaysWhy())
         return;
     isBusy = true;
     replaceSong({.name = "New song",
@@ -247,7 +254,7 @@ void SongDesk::newSong()
 
 void SongDesk::open(const juce::File& song)
 {
-    if (!isFree()) {
+    if (!isFreeOrSaysWhy()) {
         // The last one counts. A double click on Open asks twice for the one that is on its way.
         waitingToOpen = song == opening ? std::nullopt : std::optional{song};
         return;
@@ -296,6 +303,7 @@ void SongDesk::putOnDesk(const Source& source, const ReadSong& read)
     toldFile = file();
     openSaveAs.reset(); // It was one of the song before.
     saveWaits = false;
+    newFileWaits.reset();
     savingLosesParts = read.report.losesParts;
     findFile(); // It can have come here at an earlier start.
     ++openedSongs;
@@ -327,7 +335,7 @@ bool SongDesk::isStillAgreed(const Leaving& leaving)
 
 void SongDesk::close(std::function<void()> then)
 {
-    if (!isFree())
+    if (!isFreeOrSaysWhy())
         return;
     isBusy = true;
     stopPlaying();
@@ -445,15 +453,16 @@ void SongDesk::dropCopies(const Leaving& leaving, const Then& then)
 
 void SongDesk::save()
 {
-    saveWaits = saveWaits || isMovingSong || waitsForFolder; // The open song can be the one that gets another place.
-    if (waitsForFolder)
-        tellItWaitsForFolder();
-    if (!isFree())
+    // The open song can be the one that gets another place. A Save new that waits will have the same changes.
+    saveWaits = saveWaits || isMovingSong || (waitsForFolder && !newFileWaits);
+    if (!isFreeOrSaysWhy() && !waitsForFolder)
         return;
     if (savesAsRunning > 0) { // It belongs into the new file. The old one is what somebody wanted to keep.
         saveWaits = true;
         return keeper->whenNoSaveRuns([this] { saveAtLast(); });
     }
+    if (waitsForFolder)
+        return;
     saveThen([](const SongState&) {});
 }
 
@@ -467,8 +476,13 @@ void SongDesk::saveAtLast()
     if (openSaveAs && keeper->file() == openSaveAs->before)
         return tellSaveAsFailed([](const SongState&) {});
     openSaveAs.reset();
-    if (std::exchange(saveWaits, false))
+    const auto newFile = std::exchange(newFileWaits, std::nullopt);
+    // A Save from before the Save new was for the file that the song has now. Without one, the new file is enough.
+    const auto isForOwnFile = !newFile || keeper->nextSave() == NextSave::goesAhead;
+    if (std::exchange(saveWaits, false) && isForOwnFile)
         save();
+    if (newFile)
+        saveNew(newFile->folder, newFile->title);
 }
 
 void SongDesk::tellSaveAsFailed(const ThenIfSaved& then)
@@ -491,7 +505,7 @@ void SongDesk::giveUp(const KeeperTrouble& trouble)
 
 void SongDesk::saveAs()
 {
-    if (isFree())
+    if (isFreeOrSaysWhy())
         saveAsThen([](const SongState&) {});
 }
 
@@ -500,7 +514,11 @@ void SongDesk::saveNew(const std::filesystem::path& folder, const juce::String& 
     if (savesAsRunning > 0) // As after a double click. The new file also gets what has changed since.
         return save();
     const auto name = title.toStdString();
-    if (!isFree() || problemWithName(name))
+    if (problemWithName(name))
+        return;
+    if (waitsForFolder)
+        newFileWaits = NewFile{folder, title};
+    if (!isFreeOrSaysWhy())
         return;
     const Place place{.file = fileOf(folder / pathOf(name + std::string{songFile.ending})), .agreed = {}};
     const auto write = [this, place] { saveTo(place, [](const SongState&) {}, true); };
@@ -526,7 +544,7 @@ void SongDesk::makeSongsFolder(const Then& then)
 
 void SongDesk::overwrite(const juce::File& other, const juce::String& remark)
 {
-    if (!isFree())
+    if (!isFreeOrSaysWhy())
         return;
     lookInto(other, [this, other, remark](const Place& now) {
         if (!now.agreed)
@@ -553,7 +571,7 @@ bool SongDesk::canRename() const
 void SongDesk::rename(const juce::String& title)
 {
     const auto name = title.toStdString();
-    if (!isFree() || !canRename() || problemWithName(name))
+    if (!isFreeOrSaysWhy() || !canRename() || problemWithName(name))
         return;
     isBusy = true;
     renameTo(besides(file(), name), {.file = file(), .agreed = {}});
@@ -707,7 +725,12 @@ void SongDesk::saveAsThen(const ThenIfSaved& then, const juce::String& suggested
                                      .ending = toText(songFile.ending),
                                      .besides = newFile};
             chooseName(name, [this, then, cancel, waitedBefore = saveWaits](const std::optional<Place>& chosen) {
-                saveWaits = saveWaits && waitedBefore; // One that came while the app looked wanted this same window.
+                // A Save that came while the app looked is in the chosen file, too. After Cancel it still goes into the
+                // song's own one, but it does not ask for a name again.
+                const auto isDone = chosen || keeper->nextSave() == NextSave::asksForName;
+                saveWaits = saveWaits && (waitedBefore || !isDone);
+                if (chosen)
+                    newFileWaits.reset();
                 chosen ? saveTo(*chosen, then, true) : cancel();
             });
         },
@@ -821,7 +844,7 @@ SongDesk::FailedSave SongDesk::whenFailed(const SaveEnd& end, const Place& place
 
 void SongDesk::exportProjectFile()
 {
-    if (!isFree())
+    if (!isFreeOrSaysWhy())
         return;
     const auto write = [this, song = keeper->songToExport()](const Place& place, const ThenEnd& then) {
         keeper->saveCopy(song, pathTo(place.file), place.agreed, [this, then](const SaveEnd& end) {
@@ -843,7 +866,7 @@ void SongDesk::exportProjectFile()
 
 void SongDesk::exportSound()
 {
-    if (!isFree() || sound->isRunning())
+    if (!isFreeOrSaysWhy() || sound->isRunning())
         return;
     const auto song = songIn(file());
     if (const auto why = whyNoNotesToExport(*song))
@@ -910,7 +933,7 @@ void SongDesk::exportMidi(const SongState& song)
 
 void SongDesk::savePicture(const juce::File& song, std::function<juce::Image()> draw)
 {
-    if (!isFree() || song == juce::File{})
+    if (!isFreeOrSaysWhy() || song == juce::File{})
         return;
     const juce::String ending = ".png";
     const auto picture = song.withFileExtension(ending);
@@ -1082,7 +1105,7 @@ void SongDesk::tellWhichAreGone()
 
 void SongDesk::chooseFolder(ChosenFolder& folder)
 {
-    if (isFree())
+    if (isFreeOrSaysWhy())
         openFolderWindow(folder);
 }
 
@@ -1097,8 +1120,8 @@ void SongDesk::lookBeforeUse(ChosenFolder& folder, const Then& then)
 
 void SongDesk::tellItWaitsForFolder()
 {
-    waitMessage =
-        saveWaits ? "Waiting for the chosen folder. Save goes on after that." : "Waiting for the chosen folder.";
+    waitMessage = saveWaits || newFileWaits ? "Waiting for the chosen folder. Save goes on after that."
+                                            : "Waiting for the chosen folder.";
     workspace.say(waitMessage);
 }
 
@@ -1232,7 +1255,7 @@ void SongDesk::finishLook()
 
 void SongDesk::deleteSong(const juce::File& song)
 {
-    if (!isFree())
+    if (!isFreeOrSaysWhy())
         return;
     struct Looked {
         FileThen song;

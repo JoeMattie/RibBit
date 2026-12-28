@@ -161,6 +161,10 @@ private:
         SongState song;
         bool isSaved;
     };
+    struct NewFile {
+        std::filesystem::path folder;
+        juce::String title;
+    };
     // It writes the song as it was when they asked for the export. By then, another one can be open.
     struct Export {
         NameToSuggest name;
@@ -169,6 +173,7 @@ private:
     };
 
     bool isFree() const;
+    bool isFreeOrSaysWhy(); // For what a person begins. While the app waits for a chosen folder, it says so.
     void finish();
     void openWaiting();
 
@@ -279,6 +284,7 @@ private:
     int savesAsRunning = 0;
     std::optional<OpenSaveAs> openSaveAs;
     bool saveWaits = false; // For a Save as or a move, because it belongs into the new file, or for a chosen folder.
+    std::optional<NewFile> newFileWaits; // A Save new, for a chosen folder.
     int failedSavesBeingAnswered = 0;
     std::vector<Then> afterChangingFile;
     std::optional<juce::File> waitingToOpen;

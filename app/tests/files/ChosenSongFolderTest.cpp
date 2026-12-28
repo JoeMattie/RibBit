@@ -8,6 +8,8 @@
 using namespace iconsequence;
 
 namespace {
+const juce::String saveGoesOn = "Waiting for the chosen folder. Save goes on after that.";
+
 struct SongsRig : test::ChosenFolderRig {
     using ChosenFolderRig::ChosenFolderRig;
 
@@ -52,6 +54,44 @@ struct SongsRig : test::ChosenFolderRig {
         songBrowser()->goTo(pathTo(folder));
         settle();
     }
+    // The files into which the app has saved since, in this order.
+    juce::String saves() const
+    {
+        juce::StringArray names;
+        for (const auto& save : keeper->allSaves)
+            names.add(fileOf(save.file).getFileName());
+        return names.joinIntoString(", ");
+    }
+    void saveInSongWindow(const juce::String& title)
+    {
+        desk.saveNew(pathTo(folders.songs), title);
+        CHECK(ear.message == saveGoesOn);
+    }
+};
+
+// The song has a change, and the drive of the folder for exports is slow.
+struct WaitingExport : SongsRig {
+    WaitingExport() { ChosenFolderRig::choose(exports(), mixes); }
+    void begin()
+    {
+        edit();
+        slow.stop();
+        desk.exportProjectFile();
+        ear.message.clear();
+    }
+    void cancel()
+    {
+        slow.answer();
+        settle();
+        REQUIRE(windows->isOpen());
+        CHECK(windows->heading == "Export a project file");
+        CHECK(keeper->allSaves.empty());
+        windows->cancel();
+        settle();
+    }
+
+    const juce::File mixes = make("Mixes");
+    test::SlowFolder slow{chosenDisk, mixes};
 };
 
 // The SONG window over real songs, of which one is open. It shows the usual folder, and the other one is empty.
@@ -258,7 +298,7 @@ TEST_CASE("chosen folder for songs: Save while the app tries a slow folder says 
             rig.openWindowFor(rig.songs());
             rig.windows->choose(band);
             rig.desk.save();
-            CHECK(rig.ear.message == "Waiting for the chosen folder. Save goes on after that.");
+            CHECK(rig.ear.message == saveGoesOn);
             CHECK(rig.keeper->allSaves.empty());
             CHECK_FALSE(rig.windows->isOpen());
 
@@ -300,6 +340,153 @@ TEST_CASE("chosen folder for songs: while Save waits for a slow folder the app s
     rig.settle();
     CHECK_FALSE(rig.windows->isOpen()); // One window was for both.
     CHECK(rig.keeper->allSaves.empty());
+}
+
+TEST_CASE("chosen folder for songs: Save after Save as goes into the song's own file when somebody cancels Save as")
+{
+    SongsRig rig;
+    rig.saveOpenSongAs("Tram");
+    const auto band = rig.make("Band");
+    rig.choose(band);
+    rig.edit();
+    test::SlowFolder slow{rig.chosenDisk, band};
+    slow.stop();
+    rig.desk.saveAs();
+    rig.desk.save();
+    CHECK(rig.ear.message == saveGoesOn);
+    slow.answer();
+    rig.settle();
+    REQUIRE(rig.windows->isOpen());
+    CHECK(rig.keeper->allSaves.empty());
+    auto saved = rig.song("Tram");
+    SUBCASE("Cancel")
+    {
+        rig.windows->cancel();
+    }
+    SUBCASE("another name, and then the changes are in the new file")
+    {
+        saved = band.getChildFile("Bus.rib");
+        rig.windows->choose(saved);
+    }
+    rig.settle();
+    CHECK(rig.saves() == saved.getFileName());
+    CHECK(rig.desk.file() == saved);
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    CHECK_FALSE(rig.windows->isOpen());
+}
+
+TEST_CASE("chosen folder for songs: Save in the SONG window goes on after an export that waits for a slow folder")
+{
+    WaitingExport rig;
+    SUBCASE("a new song, also after a double click")
+    {
+        rig.begin();
+        rig.saveInSongWindow("Bus");
+        rig.saveInSongWindow("Bus");
+        rig.cancel();
+        CHECK(rig.saves() == "Bus.rib");
+    }
+    SUBCASE("a new song, after Save at the top, which would only ask for its name")
+    {
+        rig.begin();
+        rig.desk.save();
+        rig.saveInSongWindow("Bus");
+        rig.cancel();
+        CHECK(rig.saves() == "Bus.rib");
+    }
+    SUBCASE("a song with a file, after Save at the top, which is for that file")
+    {
+        rig.saveOpenSongAs("Tram");
+        rig.begin();
+        rig.desk.save();
+        rig.saveInSongWindow("Bus");
+        rig.cancel();
+        CHECK(rig.saves() == "Tram.rib, Bus.rib");
+    }
+    SUBCASE("a song with a file, before Save at the top, which is for the new one")
+    {
+        rig.saveOpenSongAs("Tram");
+        rig.begin();
+        rig.saveInSongWindow("Bus");
+        rig.desk.save();
+        rig.cancel();
+        CHECK(rig.saves() == "Bus.rib"); // Tram is what somebody wanted to keep.
+    }
+    CHECK(rig.desk.file() == rig.song("Bus"));
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    CHECK_FALSE(rig.windows->isOpen());
+}
+
+TEST_CASE("chosen folder for songs: Save in the SONG window while the window for the name waits for a slow folder")
+{
+    SongsRig rig;
+    const auto band = rig.make("Band");
+    rig.choose(band);
+    rig.edit();
+    test::SlowFolder slow{rig.chosenDisk, band};
+    slow.stop();
+    rig.desk.save();
+    rig.saveInSongWindow("Bus");
+    slow.answer();
+    rig.settle();
+    REQUIRE(rig.windows->isOpen());
+    SUBCASE("which somebody cancels")
+    {
+        rig.windows->cancel();
+        rig.settle();
+        CHECK(rig.saves() == "Bus.rib");
+    }
+    SUBCASE("in which somebody chooses a name, and one file is enough")
+    {
+        rig.windows->choose(band.getChildFile("Tram.rib"));
+        rig.settle();
+        CHECK(rig.saves() == "Tram.rib");
+    }
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    CHECK_FALSE(rig.windows->isOpen());
+}
+
+TEST_CASE("chosen folder for songs: a Save in the SONG window that waits never saves another song")
+{
+    WaitingExport rig;
+    rig.begin();
+    rig.saveInSongWindow("Bus");
+    rig.desk.open(rig.addSong("Ferry"));
+    rig.cancel();
+    rig.answer("Don't save");
+    rig.settle();
+    CHECK(rig.desk.file() == rig.song("Ferry"));
+    CHECK(rig.saves().isEmpty());
+}
+
+TEST_CASE("chosen folder: whoever begins something while the app waits for a slow folder learns why nothing happens")
+{
+    WaitingExport rig;
+    rig.saveOpenSongAs("Tram");
+    rig.begin();
+    auto isClosed = false;
+    SUBCASE("New")
+    {
+        rig.desk.newSong();
+    }
+    SUBCASE("closing the app")
+    {
+        rig.desk.close([&isClosed] { isClosed = true; });
+    }
+    SUBCASE("Rename")
+    {
+        rig.desk.rename("Bus");
+    }
+    SUBCASE("Overwrite")
+    {
+        rig.desk.overwrite(rig.addSong("Ferry"), {});
+    }
+    CHECK(rig.ear.message == "Waiting for the chosen folder.");
+    rig.cancel();
+    CHECK(rig.desk.file() == rig.song("Tram"));
+    CHECK(rig.desk.hasUnsavedChanges());
+    CHECK(rig.asked().isEmpty());
+    CHECK_FALSE(isClosed);
 }
 
 TEST_CASE("chosen folders that are both gone: one message names both, and the usual ones are used")
