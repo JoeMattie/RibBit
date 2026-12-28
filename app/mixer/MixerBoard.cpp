@@ -30,6 +30,13 @@ void MixerBoard::show(const Song& song)
         repaint(getLocalBounds().removeFromLeft(namesWidth));
 }
 
+void MixerBoard::showMeters(const MeterPlaces& places)
+{
+    for (int track = 0; track < tracks.size(); ++track)
+        tracks[track]->showLevel(places.tracks[static_cast<size_t>(track)]);
+    master.showLevel(places.master);
+}
+
 void MixerBoard::forgetInput()
 {
     for (auto* track : tracks)
