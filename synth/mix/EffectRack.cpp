@@ -26,8 +26,9 @@ float shareOf(Volume amount)
 
 } // namespace
 
-EffectRack::EffectRack(double sampleRate, int mostFrames)
-    : fadeFrames(static_cast<int>(std::ceil(fadeSeconds * sampleRate)))
+EffectRack::EffectRack(double sampleRateToUse, int mostFrames)
+    : sampleRate(sampleRateToUse)
+    , fadeFrames(static_cast<int>(std::ceil(fadeSeconds * sampleRate)))
     , moveFrames(static_cast<int>(moveSeconds * sampleRate))
     , incoming(2 * static_cast<std::size_t>(mostFrames))
     , ending(2 * static_cast<std::size_t>(fadeFrames))
@@ -40,6 +41,26 @@ EffectRack::EffectRack(double sampleRate, int mostFrames)
     endsAfterMaster.prepare(fadeFrames);
 }
 
+void EffectRack::filter(const TrackBlocks& tracks,
+    const TrackBlocks& earlier,
+    const EffectPlaces& effects,
+    const std::array<TrackSettings, trackCount>& settings)
+{
+    for (std::size_t number = 0; number < places.size(); ++number) {
+        Place& place = places[number];
+        if (const auto* filter = std::get_if<TrackFilter>(&effects[number]); filter && filter->isOn) {
+            FilterEffect::Amounts amounts;
+            for (std::size_t track = 0; track < amounts.size(); ++track)
+                amounts[track] = shareOf(settings[track].sends[number]);
+            place.filter.follow(*filter, amounts);
+        } else {
+            place.filter.leave();
+        }
+        place.filter.letThrough(tracks);
+        place.filterOfSongBefore.letThrough(earlier);
+    }
+}
+
 void EffectRack::addTo(StereoBlock out,
     const TrackBlocks& heard,
     const EffectPlaces& effects,
@@ -50,7 +71,7 @@ void EffectRack::addTo(StereoBlock out,
         Place& place = places[number];
         follow(place, effects[number]);
         followSends(place, number, settings);
-        if (std::holds_alternative<NoEffect>(place.effect))
+        if (std::holds_alternative<NoEffect>(place.effect) || std::holds_alternative<TrackFilter>(place.effect))
             continue;
         const StereoBlock in = twoSides(incoming, out.frames());
         if (collect(place, heard, in) || !place.isSilent())
@@ -142,6 +163,11 @@ void EffectRack::end(float masterGain)
 void EffectRack::leaveSong(float masterGain)
 {
     end(masterGain);
+    for (Place& place : places) {
+        place.filterOfSongBefore = place.filter;
+        place.filterOfSongBefore.turnDown(masterGain); // The faders are already in the notes that ring on.
+        place.filter = FilterEffect(sampleRate);
+    }
     isFirstBlock = true;
 }
 
@@ -166,7 +192,14 @@ void EffectRack::end(Place& place)
 bool EffectRack::isRinging() const
 {
     return !leftovers.isEmpty()
-        || std::ranges::any_of(places, [](const Place& place) { return !place.isSilent(); });
+        || std::ranges::any_of(places,
+            [](const Place& place) { return !place.isSilent() || !place.filter.isSilent(); });
+}
+
+bool EffectRack::isSilent() const
+{
+    return !isRinging() && endsAfterMaster.isEmpty()
+        && std::ranges::all_of(places, [](const Place& place) { return place.filterOfSongBefore.isSilent(); });
 }
 
 } // namespace iconsequence

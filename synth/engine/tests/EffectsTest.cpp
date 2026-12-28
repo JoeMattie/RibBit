@@ -235,6 +235,35 @@ TEST_CASE("in a song with automation, a jump leaves the echoes alone, and the fi
     }
 }
 
+TEST_CASE("a filter makes the tracks that go through it darker, and changes no sample of the others")
+{
+    Song song = shortNoteWithEchoes();
+    song.effects.fill(NoEffect{});
+    const std::vector<float> dry = soundOf(song, 2 * step);
+    song.effects[4] = TrackFilter{.cutoff = Cutoff{50}, .resonance = Resonance{0}};
+    song.tracks[1].sends[4] = Volume{100};
+    CHECK(soundOf(song, 2 * step) == dry);
+    song.tracks[0].sends[4] = Volume{100};
+    const auto loudest = [](const std::vector<float>& sound) { return std::abs(std::ranges::max(sound, {}, [](float sample) { return std::abs(sample); })); };
+    CHECK(loudest(soundOf(song, 2 * step)) < 0.3f * loudest(dry));
+    song.effects[4] = TrackFilter{.cutoff = Cutoff{50}, .isOn = false};
+    CHECK(soundOf(song, 2 * step) == dry);
+}
+
+TEST_CASE("the echoes of a track have its filtered sound, wherever the filter stands")
+{
+    Song song = shortNoteWithEchoes();
+    song.effects[1] = TrackFilter{.type = TrackFilter::Type::high, .cutoff = Cutoff{3000}};
+    song.tracks[0].sends[1] = Volume{100};
+    const std::vector<float> after = soundOf(song, 6 * step);
+    std::swap(song.effects[0], song.effects[1]);
+    CHECK(soundOf(song, 6 * step) == after);
+
+    // With an echo as loud as the note, each step with an echo is the same as the one with the note.
+    for (int frame = 0; frame < step; ++frame)
+        REQUIRE(std::abs(after[static_cast<std::size_t>(4 * step + frame + 240)] - after[static_cast<std::size_t>(frame + 240)]) < 0.002f);
+}
+
 TEST_CASE("Play from a step and another song end the echoes that still ring")
 {
     const Song song = shortNoteWithEchoes();

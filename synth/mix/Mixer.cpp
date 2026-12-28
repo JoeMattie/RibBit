@@ -68,15 +68,23 @@ Levels Mixer::mix(const MixSettings& settings,
     };
 
     const std::array<bool, trackCount> isSilent = silentTracks(settings.tracks);
-    out.clear();
-    Levels levels;
     for (std::size_t track = 0; track < tracks.size(); ++track) {
         SmoothGain& gain = gains[track];
         follow(gain, isSilent[track] ? 0.0f : headroom * shareOf(settings.tracks[track].volume), isFirstMix);
         for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
             const float now = gain.next();
-            const float left = tracks[track].left[frame] *= now;
-            const float right = tracks[track].right[frame] *= now;
+            tracks[track].left[frame] *= now;
+            tracks[track].right[frame] *= now;
+        }
+    }
+    effects.filter(tracks, earlier, settings.effects, settings.tracks);
+
+    out.clear();
+    Levels levels;
+    for (std::size_t track = 0; track < tracks.size(); ++track) {
+        for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
+            const float left = tracks[track].left[frame];
+            const float right = tracks[track].right[frame];
             out.left[frame] += left;
             out.right[frame] += right;
             levels.tracks[track] = std::max({levels.tracks[track],

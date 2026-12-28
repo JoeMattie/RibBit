@@ -132,7 +132,7 @@ bool isHeard(const Effect& effect)
         return delay->volume.value() > 0;
     if (const auto* reverb = std::get_if<Reverb>(&effect))
         return reverb->volume.value() > 0;
-    return false;
+    return isSwitchedOn(effect);
 }
 
 Error because(std::string why)

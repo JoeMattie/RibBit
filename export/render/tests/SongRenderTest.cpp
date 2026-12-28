@@ -266,6 +266,14 @@ TEST_CASE("a render waits for the end of the longest reverb, and has every sampl
     CHECK(tail < 10 * 48000);
 }
 
+TEST_CASE("a render waits for a filter that rings, and has every sample of playback")
+{
+    Song song = shortNoteInLastBlock();
+    song.effects[0] = TrackFilter{.cutoff = Cutoff{Cutoff::lowest}, .resonance = Resonance{100}};
+    song.tracks[0].sends[0] = Volume{100};
+    checkEndMatchesPlayback(song, 48000);
+}
+
 TEST_CASE("echoes that ring for longer than the longest tail are faded out there")
 {
     const Song song = withEchoes(shortNoteInLastBlock(), Repeats::highest);
