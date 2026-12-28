@@ -327,6 +327,11 @@ bool SongDesk::isOpen(WhichSong song) const
     return song == WhichSong::a || isBOpen;
 }
 
+bool SongDesk::hasOpen(Identity song) const
+{
+    return editor.song().identity.value == song || (isBOpen && aside->snapshot()->identity.value == song);
+}
+
 bool SongDesk::hasUnsavedChanges(WhichSong song) const
 {
     return isOpen(song) && (song == WhichSong::a ? songA : *songB).keeper->hasUnsavedChanges();

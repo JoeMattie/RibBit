@@ -36,6 +36,7 @@ public:
     // first. It closes by itself when it is left and nobody has done anything there.
     WhichSong songInView() const { return placeOf(*inView); }
     bool isOpen(WhichSong) const;
+    bool hasOpen(Identity song) const; // In view or not.
     bool hasUnsavedChanges(WhichSong) const;
     // The one that is heard, in view or not. Nothing while both are stopped. `changes` tells when it is another one,
     // and nothing about its steps.
