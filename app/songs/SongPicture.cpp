@@ -34,27 +34,10 @@ public:
     {
         for (int row = 0; row < layout.blocks * rowCount; ++row)
             for (int column = 0; column < layout.across; ++column)
-                paint(slotAt(column, row), patternAt(column, row));
+                paint(layout.slotAt(column, row), patternAt(column, row));
     }
 
 private:
-    float leftOf(int column) const { return layout.left + static_cast<float>(column) * layout.slotWidth; }
-
-    float topOf(int row) const
-    {
-        const auto block = row / rowCount;
-        return layout.top + static_cast<float>(row) * layout.slotHeight + static_cast<float>(block) * layout.blockSpace;
-    }
-
-    // On whole pixels, so that the spaces between the chips are equally wide.
-    juce::Rectangle<int> slotAt(int column, int row) const
-    {
-        const auto top = topOf(row);
-        return juce::Rectangle<int>::leftTopRightBottom(
-            juce::roundToInt(leftOf(column)), juce::roundToInt(top), juce::roundToInt(leftOf(column + 1)),
-            juce::roundToInt(top + layout.slotHeight));
-    }
-
     juce::Rectangle<float> largeChipIn(juce::Rectangle<int> slot) const
     {
         const auto gap = std::max(1, juce::roundToInt(layout.slotWidth * gapShare));
