@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <span>
 
 namespace iconsequence {
 
@@ -21,19 +22,28 @@ public:
 
     explicit constexpr HalfBand(const Turns& all) : turns(all) {}
 
-    void goUp(const Lanes& sound, Lanes& earlier, Lanes& later)
+    /// `twice` has two moments for each one of `sound`.
+    void goUp(std::span<const Lanes> sound, std::span<Lanes> twice)
     {
-        earlier = pass<0>(sound, first);
-        later = pass<1>(sound, second);
+        for (std::size_t moment = 0; moment < sound.size(); ++moment)
+            twice[2 * moment] = twice[2 * moment + 1] = sound[moment];
+        pass<0>(twice, first);
+        pass<1>(twice.subspan(1), second);
     }
 
-    Lanes goDown(const Lanes& earlier, const Lanes& later)
+    /// The same the other way round. What was in `twice` is gone.
+    void goDown(std::span<Lanes> twice, std::span<Lanes> sound)
     {
-        Lanes sound = pass<0>(later, first);
-        const Lanes other = pass<1>(earlier, second);
-        for (std::size_t lane = 0; lane < laneCount; ++lane)
-            sound[lane] = 0.5f * (sound[lane] + other[lane]);
-        return sound;
+        pass<0>(twice.subspan(1), first);
+        pass<1>(twice, second);
+        for (std::size_t moment = 0; moment < sound.size(); ++moment) {
+            const Lanes earlier = twice[2 * moment];
+            const Lanes later = twice[2 * moment + 1];
+            Lanes middle;
+            for (std::size_t lane = 0; lane < laneCount; ++lane)
+                middle[lane] = 0.5f * (later[lane] + earlier[lane]);
+            sound[moment] = middle;
+        }
     }
 
     void forget(std::size_t lane)
@@ -49,24 +59,28 @@ private:
     template <std::size_t length>
     using Row = std::array<Lanes, length + 1>;
 
-    /// Through every other all-pass, from `start` on. It works with copies. Otherwise the compiler has to expect that a
-    /// result changes the next value to read, and takes one lane after the other.
+    /// Lets every other moment go through every other all-pass, from `start` on. It works with copies. Otherwise the
+    /// compiler has to expect that a result changes the next value to read, and takes one lane after the other.
     template <std::size_t start, std::size_t size>
-    Lanes pass(Lanes sound, std::array<Lanes, size>& last)
+    void pass(std::span<Lanes> moments, std::array<Lanes, size>& row)
     {
-        for (std::size_t place = 0; place + 1 < size; ++place) {
-            const float turn = turns[start + 2 * place];
-            const Lanes in = sound;
-            const Lanes inBefore = last[place];
-            const Lanes outBefore = last[place + 1];
-            Lanes out;
-            for (std::size_t lane = 0; lane < laneCount; ++lane)
-                out[lane] = turn * (in[lane] - outBefore[lane]) + inBefore[lane];
-            last[place] = in;
-            sound = out;
+        std::array<Lanes, size> last = row;
+        const Turns all = turns;
+        for (std::size_t moment = 0; moment < moments.size(); moment += 2) {
+            Lanes sound = moments[moment];
+            for (std::size_t place = 0; place + 1 < size; ++place) {
+                const float turn = all[start + 2 * place];
+                const Lanes in = sound;
+                const Lanes inBefore = last[place];
+                const Lanes outBefore = last[place + 1];
+                for (std::size_t lane = 0; lane < laneCount; ++lane)
+                    sound[lane] = turn * (in[lane] - outBefore[lane]) + inBefore[lane];
+                last[place] = in;
+            }
+            last[size - 1] = sound;
+            moments[moment] = sound;
         }
-        last[size - 1] = sound;
-        return sound;
+        row = last;
     }
 
     Turns turns;
