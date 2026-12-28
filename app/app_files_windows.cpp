@@ -183,13 +183,6 @@ DiskResult tryToHoldForDeleting(const std::filesystem::path& file)
     return error == ERROR_SHARING_VIOLATION || error == ERROR_LOCK_VIOLATION ? DiskResult::inUse : DiskResult::failed;
 }
 
-// A virus scanner or OneDrive may hold the file for a moment. The Recycle Bin does not wait for them.
-void waitUntilFree(const std::filesystem::path& file)
-{
-    static Patience patience; // It remembers which files were held for too long already.
-    patience.tryUntilFree(file, [&file] { return tryToHoldForDeleting(file); });
-}
-
 } // namespace
 
 Rights rightsOfThisApp()
@@ -226,13 +219,17 @@ void keepEmptyDrivesQuiet()
     SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS);
 }
 
+void waitUntilFree(const std::filesystem::path& file)
+{
+    static Patience patience; // It remembers which files were held for too long already.
+    patience.tryUntilFree(file, [&file] { return tryToHoldForDeleting(file); });
+}
+
 bool moveToRecycleBin(const std::filesystem::path& file)
 {
     std::error_code error;
-    if (std::filesystem::exists(file, error)) {
-        waitUntilFree(file);
-        askWindowsToRecycle(file); // Also when it is still held. Then Windows says no.
-    }
+    if (std::filesystem::exists(file, error))
+        askWindowsToRecycle(file);
     // Windows can report success after it was stopped, so only the disk tells.
     return !std::filesystem::exists(file, error) && !error;
 }

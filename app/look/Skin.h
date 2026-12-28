@@ -25,11 +25,12 @@ struct ColourRule {
     double fullSaturation = 0.235;                             // The same as for a section.
 };
 
-// Every colour of the app in one value. Without a change it is the look of RibBit. Everything that draws takes the
-// colours by their names in `look::colour`.
+// The colours of the app in one value. Without a change it is the look of RibBit. Everything that draws takes them by
+// their names in `look::colour`. Two are not here: those of the logo, which never change, and the dark end of the
+// gradient on a pattern, which is worked out from the colour of its notes.
 //
 // Two rules keep the app readable for everyone:
-//  1. Text on any surface has a contrast of at least 7:1, and on a lit MUTE at least 4.5:1 (tested).
+//  1. Text on any surface has a contrast of at least 7:1, on `automation` 6.9:1, and on a lit MUTE 4.5:1 (tested).
 //     Notes and instrument colours have rules of their own: `textOnNote` and `textOn`.
 //  2. Colour never carries meaning alone. Pair it with a label, shape or fill.
 struct Skin {
@@ -82,6 +83,11 @@ struct Skin {
 
     juce::Colour behindKeys{0xff0c1016};  // On both keyboards, also the lines between the keys
     juce::Colour behindSmallKeys = panel; // The same for the overview of all keys
+
+    // A key that somebody holds has `active`. One that is dark at rest has these, so that it stands out in a light
+    // skin.
+    juce::Colour heldDarkKey = active;
+    juce::Colour textOnHeldDarkKey = textOnActive;
 
     // The piano.
     juce::Colour whiteKey{0xfff6f8fb};

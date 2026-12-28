@@ -32,6 +32,11 @@ struct NoteCut {
     bool sparesHeldNote = false; ///< Then only what is fading out is cut.
 };
 
+/// The note that this track holds plays another chord from now on, without a new start. For keys that are added to it.
+struct NoteChord {
+    ArpPitches pitches; ///< Counted from the pitch with which the note started.
+};
+
 /// A track has two layers of sound. No event of one touches the other, but both go through the track's channel of
 /// the mixer.
 enum class Layer {
@@ -42,7 +47,7 @@ enum class Layer {
 struct NoteEvent {
     int frame; ///< Counted from the start of the block.
     int track;
-    std::variant<NoteStart, NoteRelease, NoteCut> action;
+    std::variant<NoteStart, NoteRelease, NoteCut, NoteChord> action;
     Layer layer = Layer::main;
 };
 

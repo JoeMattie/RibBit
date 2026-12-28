@@ -8,7 +8,9 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <utility>
+#include <variant>
 
 namespace iconsequence {
 
@@ -279,6 +281,23 @@ Command setEffect(int place, Effect effect)
                     return noSuchEffectPlace();
                 song.effects.at(place) = effect;
                 return Done{};
+            }};
+}
+
+Command switchEffect(int place, bool isOn)
+{
+    return {isOn ? "Effect on" : "Effect off", std::nullopt, [place, isOn](Song& song) -> Status {
+                if (!isInRack(place))
+                    return noSuchEffectPlace();
+                const auto change = [isOn](auto& kind) -> Status {
+                    if constexpr (std::is_same_v<decltype(kind), NoEffect&>) {
+                        return refused("There is no effect in this place.");
+                    } else {
+                        kind.isOn = isOn;
+                        return Done{};
+                    }
+                };
+                return std::visit(change, song.effects.at(place));
             }};
 }
 

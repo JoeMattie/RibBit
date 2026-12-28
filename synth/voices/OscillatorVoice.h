@@ -29,6 +29,9 @@ public:
     /// Slides to a new note without starting again. The voice keeps its own instrument, and its time starts again.
     void glideTo(const Note& note, double stepsLate = 0);
 
+    /// Plays these pitches from now on, as an arp note does. Nothing starts again.
+    void changeChord(const ArpPitches& pitches);
+
     /// Begins the fade-out. A voice that has not been heard yet ends at once.
     void release();
 

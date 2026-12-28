@@ -487,7 +487,7 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 - **A line after every fourth track** shows which tracks belong to one pattern: 1 to 4, 5 to 8, 9 to 12 and 13 to 16. The three lines are solid black, fill the gap between the tracks, and go from the track numbers to the last step (**Decided**, 2026-12-25). A click on such a line counts for the track above it.
 - **The size:** the page is laid out for a window of 1280 by 800, and grows and shrinks as a whole. So nothing moves to another place, and nothing is left out in a small window. The smallest window is **960 by 600**, where everything is three quarters as large. At every start the window opens at 1280 by 800, or smaller so that 48 units stay free on each side. It gives up that free space only to reach 960 by 600. It is on the screen as a whole, with its title bar. If the screen has no room for 960 by 600, as on a small laptop with large text on Windows, the page shrinks as a whole until the window fits, and nothing is cut off. That is so at the start: when the window goes to another screen later, or the screen gets smaller, it keeps its size. A window that is smaller than 960 by 600 can stay so on a larger screen. There it can only grow, until it has reached 960 by 600.
 - **The title bar** of the window says RibBit and the version of the build, such as "RibBit 0.1.0-test.45". It is the version that About shows (**Decided** by Louie, 2026-12-27).
-- **What opens over the page:** the synth panel, Settings and About lie over the left shelf below its first row, the instrument row and the piano. Their heading and Close lie over the second row of the shelf and the lower row of controls, up to Options. The [mixer](#mixer-1) has no heading and leaves these rows free. **The song and all 16 tracks stay in view and in reach with each of them.** The SONG window covers everything below the song. A question and the progress of an export cover the whole page. While one of these three is open, [MIDI keys](#midi-keyboards) begin no new notes.
+- **What opens over the page:** the synth panel, Settings and About lie over the left shelf below its first row, the instrument row and the piano. Their heading and Close lie over the second row of the shelf and the lower row of controls, up to the Mixer button, and cover Options. Their title row is 1063 units wide. The [mixer](#mixer-1) has no heading and leaves these rows free. **The song and all 16 tracks stay in view and in reach with each of them.** The SONG window covers everything below the song. A question and the progress of an export cover the whole page. While one of these three is open, [MIDI keys](#midi-keyboards) begin no new notes.
 - **The keyboard in what is open:** Tab and Shift+Tab go round inside it and never reach a button behind it. When the mixer, a panel or the SONG window closes, the keyboard is back where it was. If that button or field is gone, hidden or off by then, the keyboard is in the grid. The keys of the grid go on working while the grid is in reach. Escape closes the mixer and the panels, also after a click in the grid, and the SONG window, also from its text fields. While a number is typed, the first Escape only ends the typing. When nothing is open or under way, Escape opens the SONG window (**decided** on 2026-12-27). It ends one thing for each press, a held Escape counts once, and while a mouse button or a finger is down it opens nothing. Selected notes stay, and the song plays on.
 - **Escape takes back a drag of a slider or knob** (**Decided**). While the mouse holds Velocity, Tempo, Shuffle %, Volume, a fader of the Mixer or a control of the Synth panel, Escape brings back the value from before the press, for every note that the drag changed. There is no Undo step, and Redo stays. The pointer has no effect after that until the next press. This press of Escape does nothing else, also when the key stays down after the mouse button is up: no panel closes, and Clone and Select go on.
 - **When nothing has the keyboard,** Tab and Shift+Tab go into what is open over the page. With nothing open, they go on from the grid. Nothing has the keyboard right after the start, and when the button that had it has gone grey, such as Undo after the last step back.
@@ -500,14 +500,14 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 
 | | From left to right |
 |---|---|
-| **Upper row** | Velocity, Glide; Tempo; Volume, Record |
-| **Lower row** | Cut, Copy, Paste; Shuffle, Slower, Faster; Track, All, **Drag: Move** or **Drag: Copy**, Options |
+| **Upper row** | Record, Track, All, **Drag: Move** or **Drag: Copy**; Velocity; Glide, Automation; Volume |
+| **Lower row** | Cut, Copy, Paste, Options; Shuffle %; Slower, Faster; Tempo |
 
 The controls stand to the right of the left shelf.
 
-- **Slower and Faster** stand under the slider of Tempo.
-- **Volume is Master of [the mixer](#mixer-1) in a second place** (**Decided** by Louie, 2026-12-27). Louie: "it is the master fader, often you want to just be able to quiet it temporarily and quickly, then put it back up". The song has one volume. Both always show it and move together, with the mixer open or closed, and an export follows it. The slider is as wide as that of Velocity, and its scale is that of Master, with 25% in the middle. One drag is one undo step, so one Undo brings back exactly the volume from before. A click jumps there, as on Tempo beside it, and a double-click sets 100% (Proposal). The two clicks together are one undo step, and so is one turn of the wheel. What is done on Volume within half a second, or within the time of a double-click if that is longer, may be one step to undo; after that it is a step of its own. One Undo always gives a volume that was there before. A right-click on **Volume** moves it too, as on **Tempo**, and **Undo** restores it.
-- **A message stands over this row for a few seconds,** beginning at Velocity. When its text fits in one line up to Glide, it ends there, and Tempo stays in reach, as after most Saves. A longer message covers Tempo, too. None ever covers Volume. A click on the message takes it away (Proposal).
+- **Slower and Faster** stand under **Glide** and **Automation**, no longer under the slider of **Tempo**. All four sliders are equally long.
+- **Volume is Master of [the mixer](#mixer-1) in a second place** (**Decided** by Louie, 2026-12-27). Louie: "it is the master fader, often you want to just be able to quiet it temporarily and quickly, then put it back up". The song has one volume. Both always show it and move together, with the mixer open or closed, and an export follows it. The slider is as wide as that of Velocity, and its scale is that of Master, with 25% in the middle. One drag is one undo step, so one Undo brings back exactly the volume from before. A click jumps there, as on Tempo below it, and a double-click sets 100% (Proposal). The two clicks together are one undo step, and so is one turn of the wheel. What is done on Volume within half a second, or within the time of a double-click if that is longer, may be one step to undo; after that it is a step of its own. One Undo always gives a volume that was there before. A right-click on **Volume** moves it too, as on **Tempo**, and **Undo** restores it.
+- **A message stands over the upper row for a few seconds,** from Velocity to Glide, or to Automation if it is longer. Only a very long one also covers Track, All and Drag. None covers Record, Volume or Tempo. On the back it stands in the lower row, from Shuffle % to Faster, unless a panel lies there. A click on the message takes it away (Proposal).
 
 ### The left shelf
 
@@ -520,6 +520,8 @@ The controls stand to the right of the left shelf.
 | **Row 3** | Rotate left | Rotate right | Select | Break | Stop note |
 | **Row 4** | +1 | +2 | +3 | +5 | +12 |
 | **Row 5** | -1 | -2 | -3 | -5 | -12 |
+
+On the back of a pattern, **Stop note** becomes **Add note**, and the list of what the automation note changes takes the place of the pitch buttons.
 
 - **Play always stands in the same place,** and the synth panel, the mixer, Settings and About never cover it. Louie: it "needs to be seen with mixer open". The space bar works while they are open, too. There is no second Play. Only the SONG window, a question and the progress of an export cover this row.
 - **Colours:** the triangle and the outline of Play are the green of the frog (**Decided**, 2026-12-25). The word and the fill are as on the other buttons. While the song plays, Play is lit and shows the square of Stop, in the dark colour that every lit button has, and its outline is grey like that of every lit button.
@@ -880,7 +882,7 @@ The values are together at the top of `app/look/NoteColours.cpp`, and `app/tests
 
 ### The shape of a note
 
-**Decided by Louie, 2026-12-25,** from pictures: a note and a stop look like a small raised key that stands on the lower edge of its slot. A note shows only its name, and its height shows its velocity. Two shines lie at the lower corners of the face. A stop is low but not flat.
+**Decided by Louie, 2026-12-25,** from pictures: a note and a stop look like a small raised key that stands on the lower edge of its slot. A note shows only its name, and its height shows its velocity. Two shines lie at the lower corners of the face. The top of the face looks like glass: a white light lies over its upper half, below the name, and ends in a gentle curve. A little of it comes back at the lower edge. It is the same on every note; a stop has none. A stop is low but not flat.
 
 The numbers below are ours. We measured them in the pictures that he chose, or set them so that the app looks like these.
 
@@ -889,7 +891,7 @@ The sizes are for a tile of 37 × 21, which is a slot without its margin of 1 on
 | Part | Size | Colour |
 |---|---|---|
 | Body | As wide as the tile, corner radius 4.5. It ends 1.5 above the face | The instrument's: 25% towards white at the very top, plain from 10% of its height down to the end of the face |
-| Face | 33 wide and 13.25 high, 2 from the left and the right, corner radius 3.25 | The [fill](#the-fill-of-a-note) |
+| Face | 33 wide and 13.25 high, 2 from the left and the right, corner radius 3.25 | The [fill](#the-fill-of-a-note), with the glass light over it |
 | Lip | What the body shows below the face. **It shows the velocity:** 6.25 at 127, 0.75 at 1, and evenly in between. At 127 the key fills the tile | From plain at the face to 12% towards black at 45% of the lip, and 52% towards black at the bottom |
 | Two shines | 1.2 thick, around the two lower corners of the face, and touching it | White. Full up to 1.4 from the corner and gone 4 from it. They fade out with the lip: full from a lip of 4, gone at 1 |
 
@@ -1235,7 +1237,7 @@ All of these are **Proposal**, for the first version, unless a row says **Decide
 
 | Topic | Rule |
 |---|---|
-| Toggle panel | **Decided:** a drawer behind the Options button. The button is at the right end of [the lower row of controls](#the-two-rows-of-controls), where Louie drew it (2026-12-26). The drawer opens next to the button and stays open while you press several toggles. Each square has an icon and a short word, and works at once, also during playback. Options again, Escape or a click beside the drawer closes it. That click does nothing else, so it cannot enter or erase a note, and neither can the second click of a double click: no click counts for the double-click time of the system, one second at most. After Escape, clicks count at once. Opening and closing it never stops the song. |
+| Toggle panel | **Decided:** a drawer behind the Options button. The button stands right of Paste in [the lower row of controls](#the-two-rows-of-controls), where Louie placed it (2026-12-26). The drawer opens next to the button and stays open while you press several toggles. Each square has an icon and a short word, and works at once, also during playback. Options again, Escape or a click beside the drawer closes it. That click does nothing else, so it cannot enter or erase a note, and neither can the second click of a double click: no click counts for the double-click time of the system, one second at most. After Escape, clicks count at once. Opening and closing it never stops the song. |
 | Toggle panel: the last row | **Instrument Track Lock Mode**, **Settings**, **About**, and **Help**, under the toggles. **Settings** and **About** each close the drawer and open their panel; **Help** closes the drawer and opens the manual (PR 520); Instrument Track Lock Mode is a switch that stays in the drawer. |
 | Toggle panel: Help | **Help** opens `https://github.com/JoeMattie/RibBit/blob/main/docs/manual.md` in the browser. Without a browser or a network, RibBit shows the address in a question, so that you can copy it. The manual is always the newest one on `main`, so it can differ from the build. |
 | Toggle panel: details | It opens under its button, over the instrument row and the piano, and never covers the notes. The Options button is lit while it is open. Every key except Escape works as it does without the drawer. Tab and Shift+Tab go round its switches and stay inside it. When it closes, the keyboard is back where it was. If that button or field is gone, hidden or off by then, or asks a question, such as Replace, the keyboard is in the panel that is open, or in the grid without one. |
@@ -1267,7 +1269,9 @@ All of these are **Proposal**, for the first version, unless a row says **Decide
 
 **Live recording is built, except for the switch that wipes old notes.** With the song playing and the round **Record** button and **Write** on, keys write notes on the steps where they are heard and stops where they are let go. It works with the piano, the **Keytar** rows, computer keys and MIDI keys. The cursor follows the music along its row. One **Undo** takes back the whole take, and if the song still plays it turns **Record** off; **Write** stays on.
 
-**Still open:** **Record** writes one key at a time on the row of the cursor, so chords over several rows are not written yet. A short dropout of the sound can make recorded notes land one step beside where they are heard for about a second (#512). Points 3 and 4 of issue 513 remain open, and a drum that has ended before an old glide note still gets a stop after that glide. The toggle that wipes old notes is not built yet.
+**Chords are built.** Keys held together go on rows below each other, up to four, beginning at the row of the cursor, and each one gets its own stop when it is let go. A melody without gaps stays on one row. Keys that overlap for more than 100 ms count as a chord, with the same times as in [writing](#writing-a-chord) (50 and 100 ms), without a switch. A key that stays down keeps its row when other keys change. Notes already on the rows below are replaced where a chord plays, and **Undo** brings them back.
+
+**Still open:** A short dropout of the sound can make recorded notes land one step beside where they are heard for about a second (#512). Points 3 and 4 of issue 513 remain open, and a drum that has ended before an old glide note still gets a stop after that glide. The toggle that wipes old notes is not built yet.
 
 **Tradeoffs while the cursor follows:** Glide, Cut, Copy, Track, All, Clear, Clone, Clone →, Select, Step, the pitch buttons and Set notes are grey, and their keys do nothing. So are Backspace and Shift with an arrow. Paste, Break and Stop note work at the cursor, with button and key. Velocity is only for the next key. A tap on a note still shows its loudness.
 
@@ -1310,9 +1314,9 @@ Words used here:
 | If something is already there | **Decided:** the new note replaces it, because a slot holds only one thing. With the toggle off, this is the only way an old note is lost. |
 | While the note waits for the next step | You are already hearing it. When the step starts, playback does not start the note again, and does not play what the slot held before. Later visits play the note as normal. |
 | Replacing a note recorded in this take | The later note takes the slot. Just before that, the app looks at the first note or stop the replaced note would run into, going past empty slots only. If that is a new stop, and it belongs to the replaced note **and to no other**, it is removed, so that it cannot cut the new note short. Check every place the pattern comes up in the song. **Decided** (2026-12-24): if a glide lies between the replaced note and its stop, the stop stays. At worst it ends the new note early, and you can see it and delete it. |
-| Pressing a second key on the **same** row while holding the first | The new note takes over. The first key is finished: no stop is written for it, now or when you let go of it, and a stop that was waiting is dropped. If both notes wait for the same step, only the later one is written. |
+| Pressing a second key on the **same** row while holding the first | **A melody without gaps.** The newer key becomes the next note on the same row when the older key goes up at most 100 ms after the newer key went down, and the newer key went down more than 50 ms after the press before it. The first key finishes on its row, with its own stop where it is let go, and the newer key starts its note on that row on its own step. With no such gap, the newer key takes the chord or replaces the note as the rules for chords and times say. |
 | Pressing a second key on **another** row while holding the first | Counts as letting go of the first key at that moment, so its stop goes on its own row. Each row waits for its own notes and stops. |
-| Chords | A take writes one key at a time. Spreading a chord over several rows comes later. Outside a take, [held keys sound together](#holding-several-keys) and are [written as a chord](#writing-a-chord). |
+| Chords | Keys held together go on rows below each other, up to four, beginning at the row of the cursor, and each gets its own stop when it is let go. Keys that overlap for more than 100 ms count as a chord, with the same times as in [writing a chord](#writing-a-chord) (50 and 100 ms), without a switch. A key that stays down keeps its row when other keys change. Notes already on the rows below are replaced where a chord plays, and **Undo** brings them back. Outside a take, [held keys sound together](#holding-several-keys) and are [written as a chord](#writing-a-chord). |
 
 **While you hold the key**
 
@@ -1539,10 +1543,10 @@ This split is **Proposal**, except the items marked Decided and those in the fir
 | Set instrument on the selected notes, with the Set notes button | First version (Decided) |
 | Play, stop, rewind, clock, LOOP on the current pattern | First version |
 | Tempo and shuffle | First version |
-| Live recording on one row | Built: one key at a time on the cursor's row, with the cursor following the music, the last note kept at Stop, and a note from the same take replaced on a later pass. Chords and the switch that wipes old notes are still to come. |
+| Live recording | Built: notes and chords, with the cursor following the music, the last note kept at Stop, and a note from the same take replaced on a later pass. The switch that wipes old notes is still to come. |
 | Metronome and SLOW | Metronome built in test 51; **½ Speed** built in test 52. |
-| Recording a chord over several rows in a [live recording](#live-recording) (POLY) | Later |
-| AUTOMATION | Later, with the effects |
+| Recording a chord over several rows in a [live recording](#live-recording) (POLY) | Built in test 53: keys held together go on rows below the cursor, up to four, each with its own stop. |
+| AUTOMATION | Built in test 53: automation notes on the back of patterns, without effects. |
 
 ---
 
@@ -1964,6 +1968,7 @@ The playing column decides, as the song stands now with every edit: a pattern ju
 | The instrument row | Shows the instrument of the cursor's track. The arrows and the list go to the track of the instrument, on the same step. **Set notes** and **Copy** are off. |
 | Where it belongs | To the song. It is off in a new song. |
 | Notes and patterns that are moved, copied or pasted | They play the instruments of the tracks where they land. |
+| Track settings in automation notes | With the mode on, a change of one of the pattern's own four tracks goes along when the pattern moves to another row. |
 | A pattern that stands in several rows | It stays one pattern, and each row plays it with its own instruments. |
 | Switching it on | A song with fewer than 16 instruments gets the missing ones. Each has the starting sound and a name such as "Instrument 5". They stay when the mode is switched off. |
 | Switching it off | **The song sounds the same.** Each note gets the instrument of its track. A pattern that stands in several rows stays in the topmost one, and each other row gets a copy with a new number. Repeats in a row stay repeats. If the song would then have more than 1,000 patterns, the mode stays on, nothing changes and a message says why. |
