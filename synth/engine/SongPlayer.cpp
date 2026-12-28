@@ -300,6 +300,14 @@ void SongPlayer::carryOut(const LetGoOfNote& command, const Song&)
     }
 }
 
+void SongPlayer::carryOut(const ChangeChordOfKey& command, const Song&)
+{
+    const SoundedNote& note = soundedOn(Layer::main, command.track);
+    const bool isHeld = note.state == Sounding::newNote || note.state == Sounding::heldNote;
+    if (isHeld && note.by == Touch{})
+        events.push_back({0, command.track, NoteChord{command.chord}});
+}
+
 void SongPlayer::carryOut(const SetMetronome& command, const Song&)
 {
     metronome.setOn(command.isOn);

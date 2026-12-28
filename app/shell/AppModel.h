@@ -43,6 +43,7 @@ private:
     EngineSource engineSource{engine};
     SongDesk desk;
     std::unique_ptr<OwnPresets> ownPresets;
+    const std::unique_ptr<OwnSkins> ownSkins;
     SoundOutput sound{engineSource}; // Goes first. The files above can take a while, and nothing must sound then.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AppModel)

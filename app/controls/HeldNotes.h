@@ -32,6 +32,10 @@ public:
     /// of its pitch in its place, unless `replacesHeldKey` says that it sounds for its beat as a copy or a step.
     void sound(Press, int track, const Note&, Layer, std::optional<std::chrono::milliseconds> atMost = std::nullopt,
                bool joins = false, bool replacesHeldKey = false);
+    /// Sounds keys that belong together as one note, until the last of them is let go. `note` is what sounds: with the
+    /// pitch of the key that began it, and with the chord. When these keys or others of the same chord sound there
+    /// already, the note goes on and only its chord changes, unless it `startsAgain`.
+    void soundTogether(const std::vector<Press>& keys, int track, const Note&, bool startsAgain);
     /// Sounds a key of live recording, which takes the place over from all its owners. See LiveEngine::keyDown() about
     /// the visit.
     void record(Press, int track, const Note&, std::optional<std::uint32_t> visit);

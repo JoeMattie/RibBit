@@ -24,6 +24,9 @@ public:
     /// The first pitch slides to the first one of the new note, the second to the second, and so on.
     void slideTo(const Note& note);
 
+    /// The note has this chord from now on. The run goes on.
+    void changeChord(const ArpPitches& chord) { own = chord; }
+
     /// Takes in the settings and the tempo of now. Both count at once, also in a note that sounds.
     void aimAt(const PlayedControls& controls, double framesPerStep);
 

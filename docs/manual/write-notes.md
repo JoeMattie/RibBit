@@ -6,8 +6,8 @@ Use the **Note Grid** to enter notes and edit the chosen pattern. This page cove
 
 1. Click a slot in the **Note Grid** to move the cursor there and select that slot. A click selects; it does not create a note.
 2. Click a track number at the left to select the whole track. A click on a black line counts for the track above it.
-3. Click **Track** in the lower control row to select the track at the cursor.
-4. Click **All** in the lower control row to select all 16 tracks of the chosen pattern.
+3. Click **Track** in the upper control row to select the track at the cursor.
+4. Click **All** in the upper control row to select all 16 tracks of the chosen pattern.
 
 To select a rectangle, drag across slots. A drag that begins on an empty slot draws a box. Hold Shift to draw a box that begins on a filled slot. The box has one outline: red while you draw it and green when you let go. A row or step is selected when the box covers its middle. A box that begins on a filled slot with Shift held always includes that slot. The box stops at the edges of the **Note Grid**. Escape cancels the box and restores the previous selection. To move selected notes with the arrow keys instead, see [Move notes with Shift and the arrow keys](copy-notes.md#move-notes-with-shift-and-the-arrow-keys).
 
@@ -31,7 +31,7 @@ Clicking a note selects it and moves the **Velocity** slider to that note's loud
 - With **Vel. to all** on, changing **Velocity** changes every selected note and the value for new notes.
 - A MIDI key brings its own velocity and does not change the slider for the next on-screen key.
 
-**Glide** is beside **Velocity**. It is lit when the note at the cursor is a glide note. Click **Glide** to turn glide on or off for that note. The note slides from the note before it on the same track over the sound's glide time. See [Notes, stops, and tails](notes-and-sound.md#glide-notes).
+**Glide** is beside **Velocity**. It is lit when the note at the cursor is a glide note. Click **Glide** to turn glide on or off for that note. The note slides from the note before it on the same track over the sound's glide time. On the back of a pattern it belongs to the automation note at the cursor; see [Automation](automation.md#glide-an-automation-note). See [Notes, stops, and tails](notes-and-sound.md#glide-notes).
 
 ## Change a note's instrument
 
