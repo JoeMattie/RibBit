@@ -2,6 +2,7 @@
 
 #include "synth/mix/EqBandFilter.h"
 #include "synth/mix/TrackBuffers.h"
+#include "synth/mix/WatchedEq.h"
 
 #include <array>
 #include <cstddef>
@@ -23,8 +24,8 @@ public:
     /// All tracks go past it from now on, also without a click.
     void leave();
 
-    /// Changes the tracks where they are.
-    void letThrough(const TrackBlocks& tracks);
+    /// Changes the tracks where they are. `watched` gets what comes out, and changes nothing of it.
+    void letThrough(const TrackBlocks& tracks, WatchedEq* watched = nullptr);
 
     /// Turns down what still rings in it, because all tracks are this much quieter from now on.
     void turnDown(float gain);
@@ -37,7 +38,7 @@ private:
 
     void moveTo(const Amounts& amounts);
     void beginStep();
-    void letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames);
+    void letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames, WatchedEq* watched);
     bool isInUse() const;
     bool wouldChangeNothing(const TrackBlocks& tracks, std::size_t start, std::size_t frames) const;
 

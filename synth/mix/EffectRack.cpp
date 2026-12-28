@@ -56,14 +56,16 @@ EffectRack::EffectRack(double sampleRateToUse, int mostFrames)
     endsAfterMaster.prepare(fadeFrames);
 }
 
-void EffectRack::filter(const TrackBlocks& tracks, const TrackBlocks& earlier, const HeardRack& wanted)
+void EffectRack::filter(
+    const TrackBlocks& tracks, const TrackBlocks& earlier, const HeardRack& wanted, WatchedEq* watched)
 {
     for (std::size_t number = 0; number < places.size(); ++number) {
         std::array<HeardValue, trackCount> amounts;
         for (std::size_t track = 0; track < amounts.size(); ++track)
             amounts[track] = shareOf(wanted.sends[track][number]);
         places[number].passage.follow(wanted.effects[number], amounts);
-        places[number].passage.letThrough(tracks);
+        const bool isOnScreen = watched != nullptr && watched->isWatched(number);
+        places[number].passage.letThrough(tracks, isOnScreen ? watched : nullptr);
         places[number].passageOfSongBefore.letThrough(earlier);
     }
 }
@@ -74,10 +76,10 @@ void EffectRack::Passage::follow(const HeardEffect& wanted, const std::array<Hea
     followIfWanted<HeardEq>(eq, wanted, amounts);
 }
 
-void EffectRack::Passage::letThrough(const TrackBlocks& tracks)
+void EffectRack::Passage::letThrough(const TrackBlocks& tracks, WatchedEq* watched)
 {
     filter.letThrough(tracks);
-    eq.letThrough(tracks);
+    eq.letThrough(tracks, watched);
 }
 
 void EffectRack::Passage::turnDown(float gain)

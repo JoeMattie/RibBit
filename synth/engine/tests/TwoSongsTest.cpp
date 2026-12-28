@@ -201,6 +201,39 @@ TEST_CASE("the meters show the song in view, and after a change only what it has
     CHECK(std::ranges::any_of(whilePlaying.tracks, [](float level) { return level > 0; }));
 }
 
+TEST_CASE("the EQ on screen is always one of the song in view")
+{
+    const auto withEq = [](Song song) {
+        song.effects[3] = Eq{};
+        song.tracks[0].sends[3] = Volume{100};
+        return song;
+    };
+    const Song song = withEq(songWithNotes(40));
+    Rig rig(song);
+    rig.engine.watchedEq().watch(3);
+    rig.engine.play(startOfSong(song));
+    rig.sound.hear(rig.engine);
+    const std::uint64_t framesOfFirst = rig.engine.watchedEq().framesHeard();
+    CHECK(framesOfFirst == blockFrames);
+
+    rig.openSecond(withEq(songWithNotes(60)));
+    CHECK(rig.engine.watchedEq().place() == 3);
+    rig.sound.hear(rig.engine, 20); // Long enough to fall asleep.
+    const std::uint64_t whileSilent = rig.engine.watchedEq().framesHeard();
+    rig.sound.hear(rig.engine);
+    CHECK(rig.engine.watchedEq().framesHeard() == whileSilent);
+    rig.engine.keyDown(0, Note{});
+    rig.sound.hear(rig.engine);
+    CHECK(rig.engine.watchedEq().framesHeard() == whileSilent + blockFrames);
+
+    rig.engine.changeSongs();
+    CHECK(rig.engine.watchedEq().place() == 3);
+    CHECK(rig.engine.watchedEq().framesHeard() == framesOfFirst);
+    rig.engine.watchedEq().watch(std::nullopt);
+    rig.engine.changeSongs();
+    CHECK_FALSE(rig.engine.watchedEq().place().has_value());
+}
+
 TEST_CASE("a solo counts for the sound that it names, whichever song is in view")
 {
     const Song song = songWithNotes(40);

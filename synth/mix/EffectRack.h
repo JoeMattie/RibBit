@@ -25,8 +25,9 @@ public:
 
     /// Lets the tracks go through the filters and EQs, one after the other. Comes before addTo(), so that the other
     /// effects get what is left. `earlier` is what each track still plays of the song before, and goes through those of
-    /// that song.
-    void filter(const TrackBlocks& tracks, const TrackBlocks& earlier, const HeardRack& wanted);
+    /// that song. `watched` is for the screen, if there is one.
+    void filter(
+        const TrackBlocks& tracks, const TrackBlocks& earlier, const HeardRack& wanted, WatchedEq* watched = nullptr);
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
     /// the length of a step now, also while the song is stopped.
@@ -51,7 +52,7 @@ private:
         explicit Passage(double sampleRate) : filter(sampleRate), eq(sampleRate) {}
 
         void follow(const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts);
-        void letThrough(const TrackBlocks& tracks);
+        void letThrough(const TrackBlocks& tracks, WatchedEq* watched = nullptr);
         void turnDown(float gain);
         bool isSilent() const { return filter.isSilent() && eq.isSilent(); }
 

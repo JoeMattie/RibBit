@@ -25,6 +25,18 @@ bool hasNoSound(std::span<const float> samples)
     return !isAnything;
 }
 
+/// Adds up what comes out of the EQ. `sound` is what each track is with all of it.
+void show(WatchedEq& watched,
+    std::span<const EqBandFilter::Lanes> sound,
+    std::span<const EqBandFilter::Lanes> shares)
+{
+    std::array<std::array<float, framesInStep>, 2> sides{};
+    for (std::size_t frame = 0; frame < sound.size(); ++frame)
+        for (std::size_t lane = 0; lane < sound[frame].size(); ++lane)
+            sides[lane % 2][frame] += shares[frame][lane] * sound[frame][lane];
+    watched.add(std::span(sides[0]).first(sound.size()), std::span(sides[1]).first(sound.size()));
+}
+
 } // namespace
 
 EqEffect::EqEffect(double sampleRate)
@@ -59,7 +71,7 @@ void EqEffect::moveTo(const Amounts& amounts)
     isNew = false;
 }
 
-void EqEffect::letThrough(const TrackBlocks& tracks)
+void EqEffect::letThrough(const TrackBlocks& tracks, WatchedEq* watched)
 {
     const std::size_t frames = tracks.front().left.size();
     if (!isInUse()) { // That stays so until follow() changes it, and an EQ that nobody uses must cost nothing.
@@ -70,7 +82,7 @@ void EqEffect::letThrough(const TrackBlocks& tracks)
         if (frameInStep == 0)
             beginStep();
         const std::size_t count = std::min(framesInStep - frameInStep, frames - done);
-        letThrough(tracks, done, count);
+        letThrough(tracks, done, count, watched);
         done += count;
         frameInStep = (frameInStep + count) % framesInStep;
     }
@@ -88,7 +100,8 @@ void EqEffect::beginStep()
 
 /// The frames lie in one step. All tracks go through together, because the processor can do the same for several values
 /// at once.
-void EqEffect::letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames)
+void EqEffect::letThrough(
+    const TrackBlocks& tracks, std::size_t start, std::size_t frames, WatchedEq* watched)
 {
     if (!isInUse())
         return;
@@ -97,7 +110,8 @@ void EqEffect::letThrough(const TrackBlocks& tracks, std::size_t start, std::siz
         if (isUsed[track])
             for (std::size_t frame = 0; frame < frames; ++frame)
                 shares[frame][2 * track] = shares[frame][2 * track + 1] = amountOf[track].next();
-    if (wouldChangeNothing(tracks, start, frames))
+    const bool staysAsItIs = wouldChangeNothing(tracks, start, frames);
+    if (staysAsItIs && watched == nullptr)
         return;
 
     std::array<Lanes, framesInStep> dry{};
@@ -107,10 +121,14 @@ void EqEffect::letThrough(const TrackBlocks& tracks, std::size_t start, std::siz
                 dry[frame][2 * track] = tracks[track].left[start + frame];
                 dry[frame][2 * track + 1] = tracks[track].right[start + frame];
             }
+    if (staysAsItIs)
+        return show(*watched, std::span(dry).first(frames), std::span(shares).first(frames));
     std::array<Lanes, framesInStep> wet = dry;
     for (EqBandFilter& band : bands)
         if (band.isAtWork())
             band.letThrough(std::span(wet).first(frames), frameInStep);
+    if (watched != nullptr)
+        show(*watched, std::span(wet).first(frames), std::span(shares).first(frames));
     for (std::size_t frame = 0; frame < frames; ++frame)
         for (std::size_t lane = 0; lane < wet[frame].size(); ++lane)
             wet[frame][lane] = dry[frame][lane] + shares[frame][lane] * (wet[frame][lane] - dry[frame][lane]);
