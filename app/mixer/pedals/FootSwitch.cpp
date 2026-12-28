@@ -27,4 +27,12 @@ void FootSwitch::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
         drawFocusOnPedal(g, getLocalBounds());
 }
 
+void FootSwitch::paintOverChildren(juce::Graphics& g)
+{
+    if (design == nullptr)
+        RackButton::paintOverChildren(g);
+    else if (hasPurpleEdge())
+        drawInNoteOnPedal(g, getLocalBounds());
+}
+
 } // namespace iconsequence::mixer

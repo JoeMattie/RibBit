@@ -20,10 +20,15 @@ public:
                 owner.onTouch(number);
                 owner.onChange(box, effect);
             };
-            part->onPress = [this](const Effect& effect) { owner.onPress(effect); };
+            part->onPress = [this, part](const EffectButton& button) {
+                Effect changed = part->effect();
+                button.press(changed);
+                owner.onPress(changed);
+            };
             part->beforePress = [this] { owner.beforePress(); };
             addChildComponent(part);
         }
+        amounts.changeEffectAsWhole();
         addMouseListener(this, true);
     }
 
@@ -41,7 +46,7 @@ public:
 
     void forgetInput() { amounts.forgetInput(); }
 
-    const juce::OwnedArray<SliderBox>& boxes() const { return amounts.boxes(); }
+    std::vector<BoxOfSetting> boxes() const { return amounts.boxes(); }
 
     // Also for all parts of it.
     void mouseDown(const juce::MouseEvent&) override { owner.onTouch(number); }
@@ -115,7 +120,8 @@ std::vector<SliderBox*> EqBands::boxes() const
 {
     std::vector<SliderBox*> all;
     for (const auto* band : bands)
-        all.insert(all.end(), band->boxes().begin(), band->boxes().end());
+        for (const auto& each : band->boxes())
+            all.push_back(&each.box);
     return all;
 }
 

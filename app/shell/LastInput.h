@@ -39,8 +39,8 @@ public:
     // Call right after the page has moved the focus. JUCE tells about it a moment later, and a held Escape that is
     // faster would close what it has just opened.
     void followFocus() { listenTo(juce::Component::getCurrentlyFocusedComponent()); }
-    // Call when another song has come into view. A button or a key that is held was meant for the one before, so it
-    // does nothing more until its next press.
+    // Call when another song has come into view, or when a question has gone. A button or a key that is held was meant
+    // for what was there before, so it does nothing more until its next press.
     void endPresses();
     // Call when a question has just come and has asked for the focus.
     void questionCame();

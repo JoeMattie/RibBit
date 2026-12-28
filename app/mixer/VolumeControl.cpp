@@ -43,7 +43,7 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
         onChange(slider->volume());
     };
     slider->keepStill = [this] { return keepStill(); };
-    slider->ownAmount = [this] { return ownVolume().value(); };
+    slider->ownValue = [this] { return toStore(ownVolume()); };
     slider->onDragStart = [this] { onGrab(); };
     slider->beforeMove = [this] { beforeMove(); };
     slider->onDragEnd = [this] { onLetGo(); };

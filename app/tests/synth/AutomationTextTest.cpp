@@ -1,4 +1,5 @@
 #include "app.h"
+#include "core/model/EffectControls.h"
 #include "synth/AutomationText.h"
 #include "synth/ControlLayout.h"
 #include "synth/ToText.h"
@@ -39,12 +40,88 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"track.3.mute", on}}) == "Track 3, MUTE = on");
     CHECK(linesOf({{"track.3.send_8", 40.0}}) == "Track 3, Send to FX 8 = 40%");
     CHECK(linesOf({{"master.volume", 100.0}}) == "Master, Volume = 100%");
+    CHECK(linesOf({{"effect.1.delay.left", 1.0}}) == "FX 1 Delay, Left = 1 step");
+    CHECK(linesOf({{"effect.1.delay.high_cut", 2500.0}}) == "FX 1 Delay, High cut = 2.5 kHz");
+    CHECK(linesOf({{"effect.8.reverb.length_ms", 1500.0}}) == "FX 8 Reverb, Length = 1.5 s");
+    CHECK(linesOf({{"effect.8.reverb.gap_ms", 25.0}}) == "FX 8 Reverb, Gap = 25 ms");
+    CHECK(linesOf({{"effect.8.reverb.gap_steps", 1.5}}) == "FX 8 Reverb, Gap = 1.5 steps");
+    CHECK(linesOf({{"effect.3.filter.resonance", 40.0}}) == "FX 3 Filter, Resonance = 40%");
+    CHECK(linesOf({{"effect.4.eq.band.2.gain", 3.5}}) == "FX 4 EQ, band 2 Gain = +3.5 dB");
+    CHECK(linesOf({{"effect.4.eq.band.1.frequency", 82.0}}) == "FX 4 EQ, band 1 Frequency = 82 Hz");
+    CHECK(linesOf({{"effect.4.eq.band.5.q", 1.7}}) == "FX 4 EQ, band 5 Q = 1.7");
+    CHECK(linesOf({{"effect.3.filter.type", low}}) == "FX 3 Filter, Type = Low");
+    CHECK(linesOf({{"effect.3.filter.on", off}}) == "FX 3 Filter = Off");
+    CHECK(linesOf({{"effect.8.reverb.gap_sync", on}}) == "FX 8 Reverb, Gap sync = On");
+    CHECK(linesOf({{"effect.5.compressor.ratio", 3.5}}) == "FX 5 Compressor, Ratio = 3.5:1");
+    CHECK(linesOf({{"effect.5.compressor.attack_ms", 33.0}}) == "FX 5 Compressor, Attack = 33 ms");
+    CHECK(linesOf({{"effect.5.compressor.gain", 4.5}}) == "FX 5 Compressor, Gain = +4.5 dB");
 
     // A song of a newer version can have these. They are kept, so they are shown.
     CHECK(linesOf({{"instrument.2.wobble", 3.0}}) == "Instrument 2, a control of a newer version = 3");
     CHECK(linesOf({{"track.2.pan", -0.25}}) == "Track 2, a control of a newer version = -0.25");
     CHECK(linesOf({{"track.2.send_9", 40.0}}) == "Track 2, a control of a newer version = 40");
+    CHECK(linesOf({{"effect.2.chorus.volume", 40.0}}) == "FX 2, a control of a newer version = 40");
+    CHECK(linesOf({{"effect.2.eq.band.6.gain", 4.0}}) == "FX 2, a control of a newer version = 4");
     CHECK(linesOf({{"effect 1", never}}) == "Something of a newer version = never");
+}
+
+TEST_CASE("every setting of an effect that a note can change has words, in the slot too")
+{
+    for (const auto& control : effectControls()) {
+        const auto name = "effect.2." + std::string{control.kind} + "." + std::string{control.setting};
+        CAPTURE(name);
+        const ControlChanges changes{{name, control.stored(control.highest)}};
+        CHECK_FALSE(linesOf(changes).contains("newer"));
+        CHECK(linesOf(changes).contains("Gap sync") == (control.setting == "gap_sync"));
+        CHECK(shortTextOf(changes) != "?");
+        CHECK(shortTextOf(changes).length() <= 7);
+    }
+}
+
+TEST_CASE("a note says when the effect that it changes is not there")
+{
+    const auto lineOf = [](const Song& song) {
+        return inOneLine(textOf({{"effect.3.filter.cutoff", 800.0}}, song).front());
+    };
+    Song song;
+    CHECK(lineOf(song) == "FX 3 Filter, Cutoff: 800 Hz (no Filter in FX 3 now)");
+    song.effects[2] = Reverb{};
+    CHECK(lineOf(song) == "FX 3 Filter, Cutoff: 800 Hz (no Filter in FX 3 now)");
+    song.effects[2] = TrackFilter{.isOn = false};
+    CHECK(lineOf(song) == "FX 3 Filter, Cutoff: 800 Hz");
+}
+
+TEST_CASE("a note says when it changes the Gain of a band that has none")
+{
+    const auto linesFor = [](EqBand::Type type) {
+        Song song;
+        Eq eq;
+        eq.bands[0].type = type;
+        song.effects[3] = eq;
+        juce::StringArray lines;
+        for (const auto& change : textOf({{"effect.4.eq.band.1.gain", 3.0}, {"effect.4.eq.band.1.q", 1.0}}, song))
+            lines.add(inOneLine(change));
+        return lines.joinIntoString("; ");
+    };
+    CHECK(linesFor(EqBand::Type::shelf) == "FX 4 EQ, band 1 Gain: +3.0 dB; FX 4 EQ, band 1 Q: 1.0");
+    CHECK(linesFor(EqBand::Type::pass) == "FX 4 EQ, band 1 Gain: +3.0 dB (a Pass has no Gain); FX 4 EQ, band 1 Q: 1.0");
+}
+
+TEST_CASE("a note says which of its Gaps counts only with Sync, and which only without")
+{
+    const auto lines = [](bool isSynced, const ControlChanges& changes) {
+        Song song;
+        song.effects[2] = Reverb{.gapSync = isSynced};
+        juce::StringArray all;
+        for (const auto& change : textOf(changes, song))
+            all.add(inOneLine(change));
+        return all;
+    };
+    const ControlChanges both{{"effect.3.reverb.gap_ms", 25.0}, {"effect.3.reverb.gap_steps", 1.5}};
+    const juce::String inTime{"FX 3 Reverb, Gap: 25 ms"}, inSteps{"FX 3 Reverb, Gap: 1.5 steps"};
+    CHECK(lines(false, both) == juce::StringArray{inTime, inSteps + " (only with Sync on)"});
+    CHECK(lines(true, both) == juce::StringArray{inTime + " (only with Sync off)", inSteps});
+    CHECK(lines(true, {{"effect.3.reverb.length_ms", 1500.0}}) == juce::StringArray{"FX 3 Reverb, Length: 1.5 s"});
 }
 
 TEST_CASE("a note that chooses a drawn wave has the name of that wave in its list")
@@ -63,13 +140,21 @@ TEST_CASE("a note that chooses a drawn wave has the name of that wave in its lis
 
 TEST_CASE("the changes stand in the order of the screen, not of the alphabet")
 {
-    const ControlChanges changes{{"master.volume", 50.0},       {"track.2.volume", 10.0},
-                                 {"track.10.volume", 20.0},     {"instrument.10.cutoff", 400.0},
-                                 {"instrument.2.volume", 1.0},  {"instrument.2.cutoff", 400.0},
-                                 {"instrument.2.attack", 10.0}, {"something else", 1.0},
-                                 {"instrument.2.oscillator.3.cutoff", 400.0}, {"instrument.2.glide_time", 1.0},
-                                 {"track.2.send_2", 10.0},      {"track.2.send_1", 10.0},
-                                 {"track.2.mute", std::string("on")}};
+    const ControlChanges changes{{"master.volume", 50.0},
+                                 {"track.2.volume", 10.0},
+                                 {"track.10.volume", 20.0},
+                                 {"instrument.10.cutoff", 400.0},
+                                 {"instrument.2.volume", 1.0},
+                                 {"instrument.2.cutoff", 400.0},
+                                 {"instrument.2.attack", 10.0},
+                                 {"something else", 1.0},
+                                 {"instrument.2.oscillator.3.cutoff", 400.0},
+                                 {"instrument.2.glide_time", 1.0},
+                                 {"track.2.send_2", 10.0},
+                                 {"track.2.send_1", 10.0},
+                                 {"track.2.mute", std::string("on")},
+                                 {"effect.2.reverb.volume", 1.0},
+                                 {"effect.2.reverb.gap_ms", 1.0}};
     juce::StringArray controls;
     for (const auto& change : textOf(changes, Song{}))
         controls.add(change.control);
@@ -77,7 +162,7 @@ TEST_CASE("the changes stand in the order of the screen, not of the alphabet")
           "Instrument 2, Glide; Instrument 2, Volume; Instrument 2, Attack; Instrument 2, Cutoff; "
           "Instrument 2, oscillator 3, Cutoff; Instrument 10, Cutoff; Track 2, Send to FX 1; "
           "Track 2, Send to FX 2; Track 2, Volume; Track 2, MUTE; Track 10, Volume; "
-          "Master, Volume; Something of a newer version");
+          "FX 2 Reverb, Gap; FX 2 Reverb, Volume; Master, Volume; Something of a newer version");
 }
 
 TEST_CASE("the controls of a sound stand in the list as they do on the Synth panel from left to right")
@@ -111,6 +196,12 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"instrument.6.sound_volume", 1.0}}) == "Volume");
     CHECK(shortTextOf({{"track.6.solo", std::string("on")}}) == "SOLO");
     CHECK(shortTextOf({{"track.6.send_3", 1.0}}) == "FX 3");
+    CHECK(shortTextOf({{"effect.6.filter.resonance", 1.0}}) == "Reso");
+    CHECK(shortTextOf({{"effect.6.reverb.low_cut", 100.0}}) == "Lo cut");
+    CHECK(shortTextOf({{"effect.6.eq.band.2.frequency", 100.0}}) == "Freq");
+    CHECK(shortTextOf({{"effect.6.eq.band.2.gain", 1.0}}) == "Gain");
+    CHECK(shortTextOf({{"effect.6.delay.on", std::string("off")}}) == "On/Off");
+    CHECK(shortTextOf({{"effect.6.chorus.volume", 1.0}}) == "?");
     CHECK(shortTextOf({{"nobody knows", 1.0}}) == "?");
     CHECK(shortTextOf({{"instrument.6.cutoff", 1.0}, {"track.6.volume", 1.0}, {"master.volume", 1.0}}) == "3");
 }

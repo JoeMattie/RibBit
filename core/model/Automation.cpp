@@ -20,12 +20,13 @@ struct OwnerWord {
     int highest; ///< 0 when there is only one, without a number.
 };
 
-constexpr std::array<OwnerWord, 5> ownerWords{{
+constexpr std::array<OwnerWord, 6> ownerWords{{
     {Owner::instrument, "instrument.", InstrumentNumber::highest},
     {Owner::track, "track.", trackCount},
     {Owner::master, "master.", 0},
     {Owner::ownInstrument, "own_instrument.", tracksInPattern},
     {Owner::ownTrack, "own_track.", tracksInPattern},
+    {Owner::effect, "effect.", effectPlaceCount},
 }};
 
 /// The first two make other notes, and the last one only keeps older chords as they were.
@@ -43,6 +44,12 @@ std::optional<int> takeNumber(std::string_view& text, int lowest, int highest)
         return std::nullopt;
     text = rest.substr(1);
     return number;
+}
+
+/// Such as "a..b" or nothing at all.
+bool hasEmptyPart(std::string_view text)
+{
+    return text.empty() || text.starts_with('.') || text.ends_with('.') || text.find("..") != std::string_view::npos;
 }
 
 } // namespace
@@ -69,7 +76,15 @@ std::optional<ControlName> ControlName::from(std::string_view text)
             return std::nullopt;
         name.oscillator = *oscillator;
     }
-    if (rest.empty() || rest.find('.') != std::string_view::npos)
+    if (name.owner == Owner::effect) {
+        const std::size_t dot = rest.find('.');
+        if (dot == 0 || dot == std::string_view::npos)
+            return std::nullopt;
+        name.kind = rest.substr(0, dot);
+        rest.remove_prefix(dot + 1);
+    }
+    const bool canHaveParts = name.owner == Owner::effect; // As a band of an EQ.
+    if (hasEmptyPart(rest) || (!canHaveParts && rest.find('.') != std::string_view::npos))
         return std::nullopt;
     name.setting = rest;
     if (isOfInstrument && std::ranges::count(settingsWithoutName, rest) > 0)
@@ -85,6 +100,8 @@ std::string ControlName::text() const
         start += std::to_string(number) + '.';
     if (oscillator > 1)
         start += std::string(oscillatorStart) + std::to_string(oscillator) + '.';
+    if (owner == Owner::effect)
+        start += kind + '.';
     return start + setting;
 }
 

@@ -34,6 +34,10 @@ public:
     std::function<void(const RenameEnd&)> fileWasRenamed = [](auto&&...) {}; // Or it is in another folder.
     // Files have come into their folder, such as from the spare copies.
     virtual void lookForNew() {}
+    // New files go into this folder from now on, or into the usual one when it is empty. It is there right now.
+    virtual void newFilesGoTo(const juce::File&) {}
+    // SongDesk sets this, too. That folder was gone, so something new went to the usual one.
+    std::function<void()> chosenFolderIsGone = [] {};
 };
 
 } // namespace iconsequence

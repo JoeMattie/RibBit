@@ -9,8 +9,9 @@ namespace {
 constexpr SlotPosition place{5, 0};
 
 struct ArmedMixer : MixerRig {
-    ArmedMixer()
+    explicit ArmedMixer(const Effect& inFirstPlace = Delay{})
     {
+        REQUIRE(app.workspace.change(setEffect(0, inFirstPlace)));
         app.workspace.showSide(PatternSide::automation);
         app.workspace.putAutomationNote(place);
         app.workspace.setArmed(true);
@@ -21,10 +22,11 @@ struct ArmedMixer : MixerRig {
 
     ControlChanges changes() const { return app.workspace.shownAutomation().at(place).changes; }
 
-    /// The settings of the tracks and the Master are the ones from before.
+    /// The settings of the tracks, the effects and the Master are the ones from before.
     void checkSettingsStay() const
     {
         CHECK(app.editor.song().tracks == before.tracks);
+        CHECK(app.editor.song().effects == before.effects);
         CHECK(app.editor.song().masterVolume == before.masterVolume);
     }
 
@@ -139,7 +141,146 @@ TEST_CASE("the rest of a drag of a send goes nowhere when its note is not armed 
     CHECK(rig.app.editor.song() == now);
 }
 
-TEST_CASE("effects stay as they are while a note is armed, and RibBit says why")
+TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it out again")
+{
+    for (const Effect& effect :
+         std::vector<Effect>{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{}, Compressor{}}) {
+        const auto& kind = *mixer::kindOf(effect);
+        for (const auto& row : kind.rows)
+            for (const auto& setting : row.settings) {
+                if (!setting.isShown(effect))
+                    continue;
+                CAPTURE(kind.name);
+                CAPTURE(setting.id);
+                ArmedMixer rig{effect};
+                const juce::String title{setting.name};
+                auto& box = title == "Gap" ? gapOf(rig, 1) : rig.setting(1, title, kind.name);
+                FaderMouse{box}.turnWheel(1);
+                rig.deliverChanges();
+                Effect moved = effect;
+                setting.write(moved, box.amount());
+                CHECK(moved != effect);
+                const auto& control = *mixer::controlOf(effect, setting.id);
+                const auto name = "effect.1." + std::string{control.kind} + "." + setting.id;
+                CHECK(rig.changes() == ControlChanges{{name, control.stored(control.valueIn(moved).value())}});
+                CHECK(box.isInNote());
+                rig.checkSettingsStay();
+
+                rig.app.workspace.undo();
+                rig.deliverChanges();
+                CHECK(rig.changes().empty());
+                CHECK(box.amount() == setting.read(effect));
+                CHECK_FALSE(box.isInNote());
+            }
+    }
+}
+
+TEST_CASE("a drag of Gap puts the milliseconds that the pedal shows into an armed note, all along its uneven way")
+{
+    ArmedMixer rig{Reverb{}};
+    auto& gap = gapOf(rig, 1);
+    REQUIRE(gap.getMaximum() == ReverbGap::highest);
+    FaderMouse mouse{gap};
+    mouse.press(80);
+    const auto shownAt = [&](float y) {
+        mouse.moveTo(y);
+        rig.deliverChanges();
+        const int shown = gap.amount();
+        CAPTURE(shown);
+        CHECK(gap.getTextFromValue(gap.getValue()) == juce::String(shown) + " ms");
+        CHECK(rig.changes() == ControlChanges{{"effect.1.reverb.gap_ms", static_cast<double>(shown)}});
+        CHECK(gap.isInNote());
+        rig.checkSettingsStay();
+        return shown;
+    };
+    CHECK(shownAt(400) == ReverbGap::lowest);
+    CHECK(shownAt(-400) == ReverbGap::highest);
+    CHECK(shownAt(400) == ReverbGap::lowest);
+    float y = 80;
+    while (y > 0 && shownAt(y) < 70)
+        --y;
+    const int nearMiddle = shownAt(y); // Half of the way of the cap is 79 ms.
+    CHECK(nearMiddle >= 70);
+    CHECK(nearMiddle < 80);
+    mouse.release();
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.reverb.gap_ms", static_cast<double>(nearMiddle)}});
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.changes().empty());
+    CHECK(gap.amount() == Reverb{}.gap.value());
+}
+
+TEST_CASE("a slider and On of an effect in the other song change that song, and not the note armed in this one")
+{
+    ArmedMixer rig;
+    auto& workspace = rig.app.workspace;
+    SongAside other{rig.app.editor.song()}; // It has a note in the same slot.
+    FaderMouse{rig.setting(1, "Volume", "Delay")}.turnWheel(1);
+    REQUIRE(rig.changes().size() == 1);
+    const Song first = rig.app.editor.song();
+
+    workspace.swapSong(other);
+    CHECK_FALSE(workspace.isArmed());
+    rig.deliverChanges();
+    const auto turnDownTo = [&](int volume) {
+        FaderMouse{rig.setting(1, "Volume", "Delay")}.turnWheel(-1);
+        rig.deliverChanges();
+        CHECK(rig.app.editor.song().effects[0] == Effect{Delay{.volume = Volume{volume}}});
+    };
+    const int usual = Delay{}.volume.value();
+    turnDownTo(usual - 1);
+    workspace.showSide(PatternSide::automation);
+    workspace.tapSlot(place);
+    turnDownTo(usual - 2);
+    click(*rig.panel, "FX 1 on");
+    CHECK_FALSE(isSwitchedOn(rig.app.editor.song().effects[0]));
+    CHECK(rig.changes().empty());
+
+    workspace.swapSong(other);
+    rig.deliverChanges();
+    CHECK(rig.app.editor.song() == first);
+    CHECK_FALSE(workspace.isArmed());
+}
+
+TEST_CASE("On, the types of a filter and Sync go into an armed note, also what is lit already")
+{
+    const ControlValue on{std::string{"on"}}, off{std::string{"off"}};
+    ArmedMixer filter{TrackFilter{}};
+    click(*filter.panel, "FX 1 on");
+    filter.deliverChanges();
+    CHECK(filter.changes() == ControlChanges{{"effect.1.filter.on", off}});
+    CHECK_FALSE(filter.effectButton("FX 1 on").getToggleState());
+    click(*filter.panel, "FX 1 on");
+    CHECK(filter.changes() == ControlChanges{{"effect.1.filter.on", on}});
+    filter.app.workspace.undo();
+    filter.app.workspace.undo();
+    CHECK(filter.changes().empty());
+    for (const auto& [name, id] : {std::pair{"Low", "low"}, {"Band", "band"}, {"High", "high"}}) {
+        CAPTURE(name);
+        click(*filter.panel, juce::String{"FX 1 Filter "} + name);
+        filter.deliverChanges();
+        CHECK(filter.changes() == ControlChanges{{"effect.1.filter.type", std::string{id}}});
+        for (const juce::String each : {"Low", "Band", "High"})
+            CHECK(filter.effectButton("FX 1 Filter " + each).getToggleState() == (each == name));
+    }
+    filter.checkSettingsStay();
+
+    ArmedMixer eq{Eq{}};
+    click(*eq.panel, "FX 1 on");
+    CHECK(eq.changes() == ControlChanges{{"effect.1.eq.on", off}});
+    eq.checkSettingsStay();
+
+    ArmedMixer reverb{Reverb{}};
+    click(*reverb.panel, "FX 1 Reverb Gap sync");
+    reverb.deliverChanges();
+    CHECK(reverb.changes() == ControlChanges{{"effect.1.reverb.gap_sync", on}});
+    CHECK(gapOf(reverb, 1).getTextFromValue(gapOf(reverb, 1).getValue()) == "0.5 steps");
+    reverb.checkSettingsStay();
+}
+
+TEST_CASE("which effects there are stays as it is while a note is armed, and RibBit says why")
 {
     ArmedMixer rig;
     Ear ear{rig.app.workspace};
@@ -152,18 +293,16 @@ TEST_CASE("effects stay as they are while a note is armed, and RibBit says why")
         CHECK(rig.app.editor.song() == rig.before);
         CHECK(rig.changes().empty());
         CHECK(rig.app.workspace.isArmed());
-        CHECK(rig.setting(1, "Left").amount() == Delay{}.left.value());
         CHECK(rig.isShown(rig.setting(1, "Left")));
         CHECK_FALSE(rig.isShown(rig.setting(2, "Left")));
     };
-    checkRefusal("a setting", [&] { FaderMouse{rig.setting(1, "Left")}.drag(-105.0f); });
     checkRefusal("Remove", [&] { click(*rig.panel, "Remove FX 1"); });
     checkRefusal("another effect", [&] { rig.add("Delay", 2); });
 
     rig.app.workspace.setArmed(false);
     rig.deliverChanges();
-    FaderMouse{rig.setting(1, "Repeats")}.turnWheel(1);
-    CHECK(rig.app.editor.song().effects[0] == Effect{Delay{.repeats = Repeats{Delay{}.repeats.value() + 1}}});
+    click(*rig.panel, "Remove FX 1");
+    CHECK(rig.app.editor.song().effects[0] == Effect{NoEffect{}});
 }
 
 TEST_CASE("one drag of a fader into a note is one undo step, and Undo leaves the note there")

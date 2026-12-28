@@ -34,10 +34,11 @@ struct SelectedMixer : MixerRig {
     {
         return workspace.shownAutomation().at(slot).changes.at(name);
     }
-    /// The settings of the tracks and the Master are the ones from before.
+    /// The settings of the tracks, the effects and the Master are the ones from before.
     void checkSettingsStay() const
     {
         CHECK(app.editor.song().tracks == before.tracks);
+        CHECK(app.editor.song().effects == before.effects);
         CHECK(app.editor.song().masterVolume == before.masterVolume);
     }
 
@@ -106,6 +107,191 @@ TEST_CASE("a send that a selected note changes shows the value of the note, and 
     CHECK(rig.send(5, 2).amount() == 0);
 }
 
+TEST_CASE("a setting of an effect that a selected note changes goes into the note, and the others into the song")
+{
+    SelectedMixer rig;
+    rig.add("Filter", 2);
+    rig.putNote(place, {{"effect.2.filter.cutoff", 400.0}, {"effect.3.filter.cutoff", 500.0}}); // FX 3 is empty.
+    rig.deliverChanges();
+    rig.before = rig.app.editor.song();
+    auto& cutoff = rig.setting(2, "Cutoff", "Filter");
+    auto& resonance = rig.setting(2, "Resonance", "Filter");
+    CHECK(cutoff.getTextFromValue(cutoff.getValue()) == "400 Hz");
+    CHECK(cutoff.isInNote());
+    CHECK_FALSE(resonance.isInNote());
+    CHECK_FALSE(rig.setting(3, "Cutoff", "Filter").isInNote());
+
+    FaderMouse{cutoff}.turnWheel(1);
+    CHECK(std::get<double>(rig.changeAt(place, "effect.2.filter.cutoff")) > 400);
+    rig.checkSettingsStay();
+    CHECK(rig.changeAt(place, "effect.3.filter.cutoff") == ControlValue{500.0});
+
+    // What the note shows does not get into the song along with something else.
+    const TrackFilter usual;
+    FaderMouse{resonance}.turnWheel(1);
+    const Resonance higher{usual.resonance.value() + 1};
+    CHECK(rig.app.editor.song().effects[1] == Effect{TrackFilter{.resonance = higher}});
+    click(*rig.panel, "FX 2 Filter High");
+    CHECK(rig.app.editor.song().effects[1] ==
+          Effect{TrackFilter{.type = TrackFilter::Type::high, .resonance = higher}});
+
+    rig.workspace.tapSlot(empty);
+    rig.deliverChanges();
+    CHECK(cutoff.getTextFromValue(cutoff.getValue()) == "1 kHz");
+    CHECK_FALSE(cutoff.isInNote());
+}
+
+namespace {
+// Edges are drawn a little differently on Windows.
+bool isNearPurple(juce::Colour drawn)
+{
+    const juce::Colour purple = look::colour::automation;
+    constexpr int mostApart = 40; // Of 255.
+    return 255 - drawn.getAlpha() <= mostApart && std::abs(drawn.getRed() - purple.getRed()) <= mostApart &&
+           std::abs(drawn.getGreen() - purple.getGreen()) <= mostApart &&
+           std::abs(drawn.getBlue() - purple.getBlue()) <= mostApart;
+}
+
+// Whether it has the edge of what a note changes, on most of the left and of the right side. The round corners do not
+// count.
+bool isPurple(juce::Component& control)
+{
+    const auto image = control.createComponentSnapshot(control.getLocalBounds());
+    const int top = image.getHeight() / 4, bottom = image.getHeight() - top;
+    constexpr int widthOfSide = 5;
+    const auto isSidePurple = [&](int left) {
+        int found = 0;
+        for (int y = top; y < bottom; ++y) {
+            bool isFound = false;
+            for (int x = left; x < left + widthOfSide; ++x)
+                isFound = isFound || isNearPurple(image.getPixelAt(x, y));
+            found += isFound ? 1 : 0;
+        }
+        return found > (bottom - top) / 2;
+    };
+    return isSidePurple(0) && isSidePurple(image.getWidth() - widthOfSide);
+}
+} // namespace
+
+TEST_CASE("a slider of every pedal has the purple edge while a selected note changes it, and goes into the note")
+{
+    SelectedMixer rig; // FX 1 is a delay already.
+    rig.add("Filter", 2);
+    rig.add("Compressor", 3);
+    rig.add("Reverb", 4);
+    REQUIRE(rig.workspace.change(setEffect(4, Reverb{.gapSync = true})));
+    rig.deliverChanges();
+    rig.before = rig.app.editor.song();
+    struct Case {
+        int number;
+        juce::String kind, changed, other;
+        std::string control;
+        double value, withOneNotchMore;
+    };
+    const std::vector<Case> cases{{1, "Delay", "Repeats", "Volume", "effect.1.delay.repeats", 20.0, 21.0},
+                                  {2, "Filter", "Resonance", "Cutoff", "effect.2.filter.resonance", 20.0, 21.0},
+                                  {3, "Compressor", "Threshold", "Gain", "effect.3.compressor.threshold", -20.0, -19.0},
+                                  {3, "Compressor", "Ratio", "Attack", "effect.3.compressor.ratio", 6.0, 6.5},
+                                  {4, "Reverb", "Length", "Volume", "effect.4.reverb.length_ms", 2000.0, 2100.0},
+                                  {4, "Reverb", "Gap", "Volume", "effect.4.reverb.gap_ms", 40.0, 45.0},
+                                  {5, "Reverb", "Gap", "Volume", "effect.5.reverb.gap_steps", 1.5, 1.6}};
+    for (const auto& each : cases) {
+        CAPTURE(each.control);
+        auto& slider =
+            each.changed == "Gap" ? gapOf(rig, each.number) : rig.setting(each.number, each.changed, each.kind);
+        REQUIRE(dynamic_cast<mixer::PedalSlider*>(&slider) != nullptr);
+        CHECK_FALSE(isPurple(slider));
+        rig.putNote(place, {{each.control, each.value}});
+        rig.deliverChanges();
+        CHECK(isPurple(slider));
+        CHECK_FALSE(isPurple(rig.setting(each.number, each.other, each.kind)));
+
+        FaderMouse{slider}.turnWheel(1);
+        CHECK(rig.changeAt(place, each.control) == ControlValue{each.withOneNotchMore});
+        CHECK(rig.app.editor.song().effects == rig.before.effects);
+    }
+}
+
+TEST_CASE("On and the type of a filter that a selected note changes go into the note")
+{
+    SelectedMixer rig;
+    rig.add("Filter", 2);
+    rig.putNote(place, {{"effect.2.filter.on", std::string{"off"}}, {"effect.2.filter.type", std::string{"band"}}});
+    rig.deliverChanges();
+    rig.before = rig.app.editor.song();
+    CHECK_FALSE(rig.effectButton("FX 2 on").getToggleState());
+    CHECK(rig.effectButton("FX 1 on").getToggleState());
+    CHECK(rig.effectButton("FX 2 Filter Band").getToggleState());
+    CHECK_FALSE(rig.effectButton("FX 2 Filter Low").getToggleState());
+
+    const auto hasPurpleEdge = [&](const juce::String& name) { return isPurple(rig.effectButton(name)); };
+    CHECK(hasPurpleEdge("FX 2 on"));
+    CHECK_FALSE(hasPurpleEdge("FX 1 on"));
+    CHECK(hasPurpleEdge("FX 2 Filter Band"));
+    CHECK_FALSE(hasPurpleEdge("FX 2 Filter Low"));
+
+    click(*rig.panel, "FX 2 on");
+    CHECK(rig.changeAt(place, "effect.2.filter.on") == ControlValue{std::string{"on"}});
+    click(*rig.panel, "FX 2 Filter High");
+    CHECK(rig.changeAt(place, "effect.2.filter.type") == ControlValue{std::string{"high"}});
+    rig.checkSettingsStay();
+    rig.deliverChanges();
+    CHECK(hasPurpleEdge("FX 2 Filter High"));
+    CHECK_FALSE(hasPurpleEdge("FX 2 Filter Band"));
+
+    click(*rig.panel, "FX 1 on");
+    CHECK_FALSE(isSwitchedOn(rig.app.editor.song().effects[0]));
+}
+
+TEST_CASE("the foot switch of every pedal and Sync have the purple edge while a selected note changes them")
+{
+    SelectedMixer rig; // FX 1 is a delay already.
+    rig.add("Filter", 2);
+    rig.add("Compressor", 3);
+    REQUIRE(rig.workspace.change(setEffect(3, Reverb{.gapSync = true})));
+    rig.deliverChanges();
+    for (const auto& [name, title] : std::vector<std::pair<std::string, juce::String>>{
+             {"effect.1.delay.on", "FX 1 on"},
+             {"effect.2.filter.on", "FX 2 on"},
+             {"effect.3.compressor.on", "FX 3 on"},
+             {"effect.4.reverb.on", "FX 4 on"},
+             {"effect.4.reverb.gap_sync", "FX 4 Reverb Gap sync"},
+         }) {
+        CAPTURE(name);
+        auto& button = rig.effectButton(title);
+        CHECK_FALSE(isPurple(button));
+        rig.putNote(place, {{name, std::string{"off"}}});
+        rig.deliverChanges();
+        CHECK(isPurple(button));
+        CHECK_FALSE(button.getToggleState());
+        rig.workspace.tapSlot(empty);
+        rig.deliverChanges();
+        CHECK_FALSE(isPurple(button));
+        CHECK(button.getToggleState());
+        rig.workspace.tapSlot(place);
+        rig.deliverChanges();
+    }
+}
+
+TEST_CASE("On of an EQ that a selected note changes stays out of the song when the large view changes the EQ")
+{
+    SelectedMixer rig;
+    rig.add("EQ", 2);
+    rig.putNote(place, {{"effect.2.eq.on", std::string{"off"}}});
+    rig.deliverChanges();
+    click(*rig.panel, "Edit FX 2");
+    rig.deliverChanges();
+    CHECK_FALSE(rig.effectButton("FX 2 on").getToggleState());
+
+    FaderMouse{find<mixer::SliderBox>(*rig.panel, "Band 2 Gain")}.turnWheel(1);
+    click(*rig.panel, "Band 1 Pass");
+    Eq wanted;
+    wanted.bands[1].gain = EqGain{wanted.bands[1].gain.value() + 1};
+    wanted.bands[0].type = EqBand::Type::pass;
+    CHECK(rig.app.editor.song().effects[1] == Effect{wanted});
+    CHECK(rig.changeAt(place, "effect.2.eq.on") == ControlValue{std::string{"off"}});
+}
+
 TEST_CASE("the rest of a drag of a fader goes nowhere when its note is not selected any more")
 {
     const std::vector<std::pair<const char*, void (*)(Workspace&)>> endings{
@@ -167,10 +353,50 @@ TEST_CASE("the wheel over a volume begins a new step to undo with each note")
 
 namespace {
 
-/// The board in a window, where clicks go the whole way through JUCE. So two of them can be a double click.
+TEST_CASE("the purple edge stands around Gap only while the note changes the one that Sync has left in its place")
+{
+    SelectedMixer rig;
+    const auto set = [&](const Reverb& reverb) {
+        REQUIRE(rig.workspace.change(setEffect(0, reverb)));
+        rig.deliverChanges();
+    };
+    const auto checkOnlyGapIsPurple = [&](bool isGapPurple) {
+        CHECK(isPurple(gapOf(rig, 1)) == isGapPurple);
+        for (const char* other : {"Length", "Low cut", "High cut", "Volume"}) {
+            CAPTURE(other);
+            CHECK_FALSE(isPurple(rig.setting(1, other, "Reverb")));
+        }
+    };
+    set(Reverb{});
+    for (const int milliseconds : {ReverbGap::lowest, 125, ReverbGap::highest}) {
+        CAPTURE(milliseconds);
+        rig.putNote(place, {{"effect.1.reverb.gap_ms", static_cast<double>(milliseconds)}});
+        rig.deliverChanges();
+        auto& gap = gapOf(rig, 1);
+        CHECK(gap.amount() == milliseconds);
+        CHECK(gap.getTextFromValue(gap.getValue()) == juce::String(milliseconds) + " ms");
+        checkOnlyGapIsPurple(true);
+    }
+    set(Reverb{.gapSync = true});
+    checkOnlyGapIsPurple(false); // Now it is in steps, and the note does not change those.
+    rig.putNote(place, {{"effect.1.reverb.gap_steps", 1.5}});
+    rig.deliverChanges();
+    checkOnlyGapIsPurple(true);
+    set(Reverb{});
+    checkOnlyGapIsPurple(false);
+}
+
+/// Both parts of the mixer in windows, where clicks go the whole way through JUCE. So two of them can be a double
+/// click.
 struct ClickedMixer : SelectedMixer {
+    HiddenWindow& windowOf(const juce::Component& target)
+    {
+        return panel->isParentOf(&target) ? windowOfEffects : windowOfBoard;
+    }
+
     void rightClick(const juce::Component& target, int clicks = 1)
     {
+        auto& window = windowOf(target);
         window.button = juce::ModifierKeys::rightButtonModifier;
         time += 5000; // Much later than the last one.
         for (int count = 0; count < clicks; ++count) {
@@ -183,7 +409,7 @@ struct ClickedMixer : SelectedMixer {
 
     const DoubleClickTime doubleClickTime{500};
     juce::int64 time = 1'000'000;
-    HiddenWindow window{board()};
+    HiddenWindow windowOfBoard{board()}, windowOfEffects{*panel};
 };
 
 struct Purple {
@@ -197,6 +423,12 @@ const std::vector<Purple> purpleOnes{
     {"track.1.mute", [](ClickedMixer& rig) -> juce::Component& { return rig.button(1, "mute"); }},
     {"track.2.solo", [](ClickedMixer& rig) -> juce::Component& { return rig.button(2, "solo"); }},
     {"track.4.send_1", [](ClickedMixer& rig) -> juce::Component& { return rig.send(4, 1); }},
+    {"effect.1.delay.repeats", [](ClickedMixer& rig) -> juce::Component& { return rig.setting(1, "Repeats"); }},
+    {"effect.1.delay.on", [](ClickedMixer& rig) -> juce::Component& { return rig.effectButton("FX 1 on"); }},
+    // A right click takes the type out on each of its buttons, not only on the one that is lit.
+    {"effect.2.filter.type", [](ClickedMixer& rig) -> juce::Component& { return rig.effectButton("FX 2 Filter Low"); }},
+    {"effect.2.filter.type",
+     [](ClickedMixer& rig) -> juce::Component& { return rig.effectButton("FX 2 Filter High"); }},
 };
 
 bool saysHowToTakeOut(juce::Component& control)
@@ -218,10 +450,14 @@ TEST_CASE("a right click takes a purple control of the mixer out of the note, an
                 auto changes = rig.workspace.shownAutomation().at(place).changes;
                 changes["track.2.solo"] = std::string{"on"};
                 changes["track.4.send_1"] = 30.0;
+                changes["effect.1.delay.repeats"] = 60.0;
+                changes["effect.1.delay.on"] = std::string{"off"};
+                changes["effect.2.filter.type"] = std::string{"high"};
+                REQUIRE(rig.workspace.change(setEffect(1, TrackFilter{})));
                 rig.putNote(place, changes);
                 rig.workspace.setArmed(isArmed);
                 rig.deliverChanges();
-                const Song before = rig.app.editor.song();
+                rig.before = rig.app.editor.song();
                 auto& control = findIt(rig);
                 CHECK(saysHowToTakeOut(control));
 
@@ -235,10 +471,15 @@ TEST_CASE("a right click takes a purple control of the mixer out of the note, an
                 CHECK(rig.button(1, "mute").getToggleState() == changes.contains("track.1.mute"));
                 CHECK(rig.button(2, "solo").getToggleState() == changes.contains("track.2.solo"));
                 CHECK(rig.send(4, 1).amount() == (changes.contains("track.4.send_1") ? 30 : 0));
+                const int repeats = changes.contains("effect.1.delay.repeats") ? 60 : Delay{}.repeats.value();
+                CHECK(rig.setting(1, "Repeats").amount() == repeats);
+                CHECK(rig.effectButton("FX 1 on").getToggleState() != changes.contains("effect.1.delay.on"));
+                CHECK(rig.effectButton("FX 2 Filter High").getToggleState() ==
+                      changes.contains("effect.2.filter.type"));
 
                 rig.workspace.undo();
                 rig.deliverChanges();
-                CHECK(rig.app.editor.song() == before);
+                CHECK(rig.app.editor.song() == rig.before);
                 CHECK(saysHowToTakeOut(control));
             }
 }
@@ -251,44 +492,87 @@ TEST_CASE("a right click in the mixer does what it always did where the note cha
     rig.rightClick(rig.fader("Track 4"));
     rig.rightClick(rig.number("Track 4"));
     rig.rightClick(rig.send(4, 1));
+    rig.rightClick(rig.setting(1, "Repeats"));
     CHECK(rig.app.editor.song() == rig.before);
     rig.rightClick(rig.button(2, "mute"));
     CHECK(rig.settings(1).mute);
     CHECK(rig.workspace.shownAutomation().at(place).changes == changes);
 }
 
-TEST_CASE("a click on MUTE or SOLO changes nothing when playback starts or stops while it is held, and the next counts")
+namespace {
+
+/// The note switches it to the other state than the song has.
+struct Switch {
+    const char* name;
+    bool isOnInNote;
+    juce::Button& (*buttonOf)(MixerRig&);
+};
+const std::vector<Switch> switches{
+    {"track.1.mute", true, [](MixerRig& rig) -> juce::Button& { return rig.button(1, "mute"); }},
+    {"track.1.solo", true, [](MixerRig& rig) -> juce::Button& { return rig.button(1, "solo"); }},
+    {"effect.1.delay.on", false, [](MixerRig& rig) -> juce::Button& { return rig.effectButton("FX 1 on"); }},
+    {"effect.2.reverb.gap_sync", true,
+     [](MixerRig& rig) -> juce::Button& { return rig.effectButton("FX 2 Reverb Gap sync"); }},
+};
+
+} // namespace
+
+TEST_CASE("a click on a switch changes nothing when playback starts or stops while it is held, and the next counts")
 {
-    for (const char* name : {"mute", "solo"})
+    for (const auto& [name, isOnInNote, buttonOf] : switches)
         for (const bool plays : {false, true})
             for (const bool hasHeard : {false, true}) { // The mixer, before the release.
                 CAPTURE(name);
                 CAPTURE(plays);
                 CAPTURE(hasHeard);
                 const auto rig = std::make_unique<ClickedMixer>();
+                rig->add("Reverb", 2);
                 rig->put(0, 0, noteWith(60));
-                rig->putNote(place, {{std::string{"track.1."} + name, std::string{"on"}}});
+                rig->putNote(place, {{name, std::string{isOnInNote ? "on" : "off"}}});
                 if (plays)
                     rig->workspace.togglePlay();
                 rig->deliverChanges();
                 const Song before = rig->app.editor.song();
-                auto& button = rig->button(1, name);
-                REQUIRE(button.getToggleState() == !plays);
-                rig->window.press(button, rig->time += 5000);
+                auto& button = buttonOf(*rig);
+                auto& window = rig->windowOf(button);
+                const bool isOnInSong = !isOnInNote;
+                REQUIRE(button.getToggleState() == (plays ? isOnInSong : isOnInNote));
+                window.press(button, rig->time += 5000);
                 rig->workspace.togglePlay();
                 REQUIRE(rig->workspace.isPlaying() == !plays);
                 if (hasHeard)
                     rig->deliverChanges();
-                rig->window.release(button, rig->time += 50);
+                window.release(button, rig->time += 50);
                 rig->deliverChanges();
                 CHECK(rig->app.editor.song() == before);
-                CHECK(button.getToggleState() == plays);
+                CHECK(button.getToggleState() == (plays ? isOnInNote : isOnInSong));
 
-                rig->window.click(button, rig->time += 5000);
+                window.click(button, rig->time += 5000);
                 rig->deliverChanges();
-                CHECK(button.getToggleState() == !plays);
-                CHECK((rig->app.editor.song().tracks == before.tracks) == plays);
+                const Song& after = rig->app.editor.song();
+                CHECK(button.getToggleState() == (plays ? isOnInSong : isOnInNote));
+                CHECK((after.tracks == before.tracks && after.effects == before.effects) == plays);
             }
+}
+
+TEST_CASE("a click on On changes nothing when another effect comes into the place while it is held")
+{
+    for (const bool hasHeard : {false, true}) {
+        CAPTURE(hasHeard);
+        ClickedMixer rig;
+        rig.workspace.tapSlot(empty);
+        rig.deliverChanges();
+        auto& on = rig.effectButton("FX 1 on");
+        rig.windowOfEffects.press(on, rig.time);
+        REQUIRE(rig.workspace.change(setEffect(0, Reverb{})));
+        if (hasHeard)
+            rig.deliverChanges();
+        rig.windowOfEffects.release(on, rig.time += 50);
+        CHECK(rig.app.editor.song().effects[0] == Effect{Reverb{}});
+        rig.deliverChanges();
+        rig.windowOfEffects.click(on, rig.time += 5000);
+        CHECK(rig.app.editor.song().effects[0] == Effect{Reverb{.isOn = false}});
+    }
 }
 
 TEST_CASE("Escape during a press on a grey send box changes nothing")
@@ -307,7 +591,7 @@ TEST_CASE("Escape during a press on a grey send box changes nothing")
         REQUIRE_FALSE(rig.send(4, 1).isEnabled());
         const Song before = rig.app.editor.song();
         mouse.press(80);
-        rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
+        rig.windowOfBoard.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
         mouse.release();
         rig.deliverChanges();
         CHECK(rig.app.editor.song() == before);
@@ -319,6 +603,7 @@ TEST_CASE("Escape on a fader or a box brings nothing back when its note is not s
     const std::vector<std::pair<const char*, juce::Slider& (*)(MixerRig&)>> sliders{
         {"track.3.volume", [](MixerRig& rig) -> juce::Slider& { return rig.fader("Track 3"); }},
         {"track.4.send_1", [](MixerRig& rig) -> juce::Slider& { return rig.send(4, 1); }},
+        {"effect.1.delay.repeats", [](MixerRig& rig) -> juce::Slider& { return rig.setting(1, "Repeats"); }},
     };
     for (const auto& [name, sliderOf] : sliders)
         for (const auto now : {place, empty, another}) {
@@ -334,7 +619,8 @@ TEST_CASE("Escape on a fader or a box brings nothing back when its note is not s
             if (now != place)
                 rig->workspace.tapSlot(now); // The mixer has not heard of it yet.
             const Song moved = rig->app.editor.song();
-            rig->window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
+            auto& window = rig->windowOf(sliderOf(*rig));
+            window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
             rig->deliverChanges();
             mouse.releaseAt(120);
             rig->deliverChanges();

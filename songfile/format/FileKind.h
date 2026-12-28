@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/model/EffectControls.h"
+
 #include <string_view>
 
 namespace iconsequence {
@@ -50,6 +52,7 @@ inline constexpr int automatedSendsVersion = 14;
 inline constexpr int compressorVersion = 15;
 /// Of a song with an EQ among its effects.
 inline constexpr int eqVersion = 16;
+// After it come the numbers for automated effects, up to automatedBandsVersion. EffectControls.h has them.
 /// Of a song with a pumper among its effects.
 inline constexpr int pumperVersion = 20;
 

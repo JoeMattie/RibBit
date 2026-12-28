@@ -26,9 +26,9 @@ struct PlayingMixer : MixerRig {
         before = app.editor.song();
     }
 
-    void putNote(int step, const ControlChanges& changes, bool glide = false)
+    void putNote(int step, const ControlChanges& changes, bool glide = false, int track = 0)
     {
-        const SlotPosition slot{0, step};
+        const SlotPosition slot{track, step};
         const AutomationNote note{.changes = changes, .glide = glide};
         REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), slot, note)));
     }
@@ -265,6 +265,183 @@ TEST_CASE("a send that is held stays with the hand, and Escape brings back the o
     CHECK(rig->box().amount() == 80);
 }
 
+namespace {
+
+/// A filter in FX 1 with Cutoff at 8 kHz, a little beside a notch of its slider. An automation note on step 3 makes 400
+/// Hz of it, and from there it slides to 4 kHz on step 7.
+struct PlayingFilter : PlayingMixer {
+    PlayingFilter()
+    {
+        REQUIRE(workspace.change(setEffect(0, inSong)));
+        putNote(2, {{"effect.1.filter.cutoff", 400.0}});
+        putNote(6, {{"effect.1.filter.cutoff", 4000.0}}, true);
+        deliverChanges();
+        before = app.editor.song();
+    }
+
+    mixer::SliderBox& box() { return setting(1, "Cutoff", "Filter"); }
+    juce::String text() { return box().getTextFromValue(box().getValue()); }
+    const Effect& effect() const { return app.editor.song().effects[0]; }
+
+    const TrackFilter inSong{.cutoff = Cutoff{8010}};
+};
+
+} // namespace
+
+TEST_CASE("while the song plays, a setting of an effect moves with it, and only what a hand moves gets into the song")
+{
+    PlayingFilter rig;
+    rig.playTo(1.5);
+    const auto before = rig.text();
+    CHECK(before.endsWith("kHz"));
+    rig.playTo(2.1);
+    int last = rig.box().amount();
+    CHECK(rig.text().endsWith(" Hz"));
+    for (const double step : {3.5, 4.5, 5.5, 6.5}) {
+        rig.playTo(step);
+        CHECK(rig.box().amount() > last);
+        last = rig.box().amount();
+    }
+    CHECK_FALSE(rig.box().isInNote());
+    CHECK(rig.app.editor.song() == rig.before);
+
+    click(*rig.panel, "FX 1 Filter High");
+    TrackFilter expected = rig.inSong;
+    expected.type = TrackFilter::Type::high;
+    CHECK(rig.effect() == Effect{expected});
+    rig.playTo(7.5);
+    CHECK(rig.box().amount() == last);
+    FaderMouse{rig.box()}.turnWheel(1);
+    CHECK(rig.box().amount() == last + 1);
+    const int hertz = std::get<TrackFilter>(rig.effect()).cutoff.value();
+    CHECK(hertz > 4000);
+    CHECK(hertz < 5000);
+    rig.playTo(8.5);
+    CHECK(rig.box().amount() == last + 1);
+    CHECK_FALSE(rig.isChangedInPlay("effect.1.filter.cutoff"));
+
+    letTimeGoBy(600);
+    rig.workspace.undo();
+    rig.workspace.undo();
+    CHECK(rig.app.editor.song() == rig.before);
+    rig.workspace.togglePlay();
+    rig.run(480);
+    rig.deliverChanges();
+    CHECK(rig.text() == before);
+}
+
+TEST_CASE(
+    "while the song plays, On and the type of a filter show what is heard, and a press counts until the next note")
+{
+    PlayingFilter rig;
+    rig.putNote(2, {{"effect.1.filter.on", std::string{"off"}}, {"effect.1.filter.type", std::string{"band"}}});
+    rig.putNote(6, {{"effect.1.filter.type", std::string{"high"}}});
+    rig.deliverChanges();
+    rig.before = rig.app.editor.song();
+    const auto isLit = [&](const juce::String& name) { return rig.effectButton("FX 1 " + name).getToggleState(); };
+    rig.playTo(1.5);
+    CHECK(isLit("on"));
+    CHECK(isLit("Filter Low"));
+    rig.playTo(2.5);
+    CHECK_FALSE(isLit("on"));
+    CHECK(isLit("Filter Band"));
+    CHECK_FALSE(isLit("Filter Low"));
+
+    click(*rig.panel, "FX 1 on"); // On, as the song has it, so the song stays as it is.
+    CHECK(isLit("on"));
+    CHECK(rig.app.editor.song() == rig.before);
+    click(*rig.panel, "FX 1 Filter Low");
+    rig.playTo(3.5);
+    CHECK(isLit("on"));
+    CHECK(isLit("Filter Low"));
+    CHECK_FALSE(rig.isChangedInPlay("effect.1.filter.on"));
+    CHECK(rig.app.editor.song() == rig.before);
+    rig.playTo(6.5);
+    CHECK(isLit("Filter High"));
+}
+
+TEST_CASE("while the song plays, Gap shows the milliseconds of each note from its step on, and does not slide")
+{
+    PlayingMixer rig;
+    REQUIRE(rig.workspace.change(setEffect(0, Reverb{})));
+    const auto gapInNote = [](int milliseconds) {
+        return ControlChanges{{"effect.1.reverb.gap_ms", static_cast<double>(milliseconds)}};
+    };
+    rig.putNote(2, gapInNote(ReverbGap::lowest));
+    rig.putNote(4, gapInNote(125), true);
+    rig.putNote(6, gapInNote(ReverbGap::highest), true);
+    rig.deliverChanges();
+    rig.before = rig.app.editor.song();
+    auto& gap = gapOf(rig, 1);
+    const auto check = [&](double step, int milliseconds) {
+        CAPTURE(step);
+        rig.playTo(step);
+        CHECK(gap.amount() == milliseconds);
+        CHECK(gap.getTextFromValue(gap.getValue()) == juce::String(milliseconds) + " ms");
+    };
+    const int inSong = Reverb{}.gap.value();
+    check(1.5, inSong);
+    check(2.5, ReverbGap::lowest);
+    check(3.8, ReverbGap::lowest);
+    check(4.5, 125);
+    check(5.8, 125);
+    check(6.5, ReverbGap::highest);
+    CHECK_FALSE(gap.isInNote()); // No note is selected.
+    CHECK(rig.app.editor.song() == rig.before);
+
+    FaderMouse{gap}.turnWheel(-1);
+    CHECK(gap.amount() == ReverbGap::highest - 5);
+    CHECK(rig.app.editor.song().effects[0] == Effect{Reverb{.gap = ReverbGap{ReverbGap::highest - 5}}});
+    letTimeGoBy(600);
+    rig.workspace.undo();
+    rig.workspace.togglePlay();
+    rig.run(480);
+    rig.deliverChanges();
+    CHECK(gap.amount() == inSong);
+    CHECK(rig.app.editor.song() == rig.before);
+}
+
+TEST_CASE("a setting that is held stays with the hand, and taking the effect out while the song moves it does no harm")
+{
+    PlayingFilter rig;
+    rig.playTo(3.5);
+    const int moving = rig.box().amount();
+    FaderMouse mouse{rig.box()};
+    mouse.press(80);
+    mouse.moveTo({50, 80}); // The slider lies on its pedal.
+    const int held = rig.box().amount();
+    CHECK(held > moving);
+    rig.playTo(5.5);
+    CHECK(rig.box().amount() == held);
+    click(*rig.panel, "Remove FX 1");
+    const Song now = rig.app.editor.song();
+    mouse.moveTo({80, 80});
+    mouse.release();
+    rig.playTo(6.5);
+    CHECK(rig.app.editor.song() == now);
+    CHECK(rig.effect() == Effect{NoEffect{}});
+    CHECK_FALSE(rig.isShown(rig.box()));
+}
+
+TEST_CASE("Escape brings back a setting of the song exactly, and before the first movement it changes nothing")
+{
+    for (const bool hasMoved : {false, true}) {
+        CAPTURE(hasMoved);
+        const auto rig = std::make_unique<PlayingFilter>();
+        HiddenWindow window{*rig->panel};
+        rig->playTo(3.5);
+        FaderMouse mouse{rig->box()};
+        mouse.press(80);
+        if (hasMoved)
+            mouse.moveTo({50, 80}); // The slider lies on its pedal.
+        CHECK((rig->app.editor.song() == rig->before) == !hasMoved);
+        CHECK(window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey}));
+        mouse.releaseAt({80, 80});
+        CHECK(rig->app.editor.song() == rig->before);
+        CHECK(rig->isChangedInPlay("effect.1.filter.cutoff") == !hasMoved);
+    }
+}
+
 TEST_CASE("a typed volume is simply that number, also the one on the screen")
 {
     const std::vector<std::pair<juce::String, int>> cases{{"55", 55}, {"40", 40}, {"80", 80}, {"", 20}};
@@ -334,12 +511,21 @@ TEST_CASE("MUTE or SOLO that is held stays as it was at the press, and the relea
 
 namespace {
 
-/// Changes everything that the mixer shows and automation can move to something else than the song has.
-ControlChanges changesOfAll()
+/// Changes everything that the mixer shows and automation can move to something else than this song has.
+ControlChanges changesOfAll(const Song& song)
 {
     ControlChanges changes;
-    for (std::size_t control = automated::firstOfTracks; control < automated::count; ++control)
-        changes[automated::nameOf(control).text()] = automated::toStore(control, 35);
+    const auto change = [&](std::size_t control, float value) {
+        changes[automated::nameOf(control).text()] = automated::toStore(control, value);
+    };
+    for (std::size_t control = automated::firstOfTracks; control < automated::firstOfEffects; ++control)
+        change(control, 35);
+    for (std::size_t control = automated::firstOfEffects; control < automated::count; ++control) {
+        const auto [place, number] = automated::EffectSetting::from(control);
+        const auto& setting = effectControls()[number];
+        if (const auto inSong = setting.valueIn(song.effects.at(place)))
+            change(control, static_cast<float>(*inSong == setting.lowest ? setting.highest : setting.lowest));
+    }
     return changes;
 }
 
@@ -348,9 +534,17 @@ ControlChanges changesOfAll()
 TEST_CASE("all that automation can move in the mixer moves, also after an edit, and stays as it is without the mixer")
 {
     PlayingMixer rig;
-    const auto all = changesOfAll();
-    REQUIRE(all.size() == trackCount * (3 + effectPlaceCount) + 1);
-    rig.putNote(2, all);
+    REQUIRE(rig.workspace.change(setEffect(0, Delay{})));
+    REQUIRE(rig.workspace.change(setEffect(3, Reverb{})));
+    REQUIRE(rig.workspace.change(setEffect(4, Compressor{})));
+    REQUIRE(rig.workspace.change(setEffect(5, Eq{})));
+    REQUIRE(rig.workspace.change(setEffect(7, TrackFilter{})));
+    const auto all = changesOfAll(rig.app.editor.song());
+    REQUIRE(all.size() == trackCount * (3 + effectPlaceCount) + 1 + effectControlCount); // One effect of each kind.
+    // They are too many for one note.
+    const auto middle = std::next(all.begin(), std::ssize(all) / 2);
+    rig.putNote(2, ControlChanges(all.begin(), middle));
+    rig.putNote(2, ControlChanges(middle, all.end()), false, 1);
     rig.deliverChanges();
     rig.before = rig.app.editor.song();
     const auto asHeard = [&] {
@@ -377,4 +571,25 @@ TEST_CASE("all that automation can move in the mixer moves, also after an edit, 
     rig.panel = std::make_unique<MixerPanel>(rig.app, rig.positions);
     rig.playTo(4);
     CHECK(rig.workspace.songOnControls() == asHeard());
+}
+
+TEST_CASE("On that is held stays as it was at the press, and the release switches the other way from there")
+{
+    PlayingFilter rig;
+    rig.putNote(2, {{"effect.1.filter.on", std::string{"off"}}});
+    rig.deliverChanges();
+    rig.before = rig.app.editor.song();
+    HiddenWindow window{*rig.panel};
+    auto& on = rig.effectButton("FX 1 on");
+    rig.playTo(1.5);
+    window.press(on, 1'000'000);
+    rig.playTo(2.5);
+    CHECK(rig.isChangedInPlay("effect.1.filter.on"));
+    CHECK(on.getToggleState());
+    window.release(on, 1'000'500);
+    rig.deliverChanges();
+    CHECK_FALSE(on.getToggleState());
+    CHECK_FALSE(isSwitchedOn(rig.effect()));
+    rig.workspace.undo();
+    CHECK(rig.app.editor.song() == rig.before);
 }

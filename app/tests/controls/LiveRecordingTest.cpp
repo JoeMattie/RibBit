@@ -1114,6 +1114,34 @@ TEST_CASE("Stop, Record and Write end an arp note, also right after it was playe
     }
 }
 
+TEST_CASE("an arp note is heard up to its stop when the recording ends right after it")
+{
+    ArpRecordingRig rig;
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    rig.goTo(30);
+    SUBCASE("Record goes off")
+    {
+        rig.app.workspace.setRecordOn(false);
+    }
+    SUBCASE("Write goes off")
+    {
+        rig.app.workspace.setWriting(false);
+    }
+    SUBCASE("a key is played on another row")
+    {
+        rig.cursorOn(3, 1);
+        rig.touch(3, 60);
+    }
+    rig.goTo(110);
+    CHECK(rig.levelOf(1) > silent);
+    rig.goTo(400);
+    CHECK(rig.levelOf(1) <= silent);
+    CHECK(rig.steps() == "n-......");
+}
+
 TEST_CASE("whatever keys come and go in a recording with Arp on, none of them sounds on")
 {
     ArpRecordingRig rig;
