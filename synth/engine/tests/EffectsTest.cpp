@@ -1,6 +1,7 @@
 // The rack of effects in the song that plays: what goes into it, and what ends the echoes.
 
 #include "synth/engine/SongPlayer.h"
+#include "synth/instruments/Presets.h"
 #include "tests/support/AllocationCount.h"
 #include "tests/support/Songs.h"
 
@@ -818,6 +819,54 @@ TEST_CASE("a tube drive makes the tracks that go through it dirty, and changes n
     dirty.isOn = false;
     song.effects[4] = dirty;
     CHECK(soundOf(song, 2 * step) == dry);
+}
+
+TEST_CASE("no bass or lead of the app loses more than 6 dB in a tube drive, down to a fader at 30%")
+{
+    constexpr int noteFrames = 3 * step;
+    constexpr int late = 96; // The limiter is 2 ms late.
+    constexpr std::array pitches{48, 60, 72};
+    const auto levelsOf = [&](const Song& song) { // Of each note, in decibels.
+        const std::vector<float> sound = soundOf(song, late + static_cast<int>(pitches.size()) * noteFrames);
+        std::array<double, pitches.size()> levels{};
+        for (std::size_t note = 0; note < levels.size(); ++note) {
+            const auto part = std::span(sound).subspan(late + note * noteFrames, noteFrames);
+            levels[note] = 10 * std::log10(std::inner_product(part.begin(), part.end(), part.begin(), 1e-20));
+        }
+        return levels;
+    };
+    const auto isMeant = [](const std::string& name) {
+        return name.find("Bass") != std::string::npos || name.find("Lead") != std::string::npos;
+    };
+    int count = 0;
+    for (const Preset& preset : builtInPresets()) {
+        if (!isMeant(preset.sound.name))
+            continue;
+        ++count;
+        CAPTURE(preset.sound.name);
+        Song song = makeNewSong();
+        song.instruments = {preset.sound};
+        song.effects.fill(NoEffect{});
+        for (std::size_t note = 0; note < pitches.size(); ++note)
+            slotIn(song, 0, {0, 3 * static_cast<int>(note)}) = Note{.pitch = Pitch{pitches[note]}};
+        for (const int fader : {100, 60, 30}) {
+            CAPTURE(fader);
+            song.tracks[0].volume = Volume{fader};
+            const auto before = levelsOf(song);
+            for (const int drive : {40, 100}) {
+                CAPTURE(drive);
+                Song driven = song;
+                driven.effects[0] = TubeDrive{.drive = TubeDriveAmount{drive}};
+                driven.tracks[0].sends[0] = Volume{100};
+                const auto after = levelsOf(driven);
+                for (std::size_t note = 0; note < pitches.size(); ++note) {
+                    CAPTURE(pitches[note]);
+                    CHECK(after[note] > before[note] - 6);
+                }
+            }
+        }
+    }
+    CHECK(count >= 6);
 }
 
 TEST_CASE("a track goes through a tube drive in the order of the places, and before all echoes")
