@@ -106,6 +106,7 @@ TEST_CASE("one drag of a fader into a note is one undo step, and Undo leaves the
 TEST_CASE("a double click on a fader that is at its usual place already puts that volume into the note")
 {
     ArmedMixer rig;
+    REQUIRE(rig.track(2) == startVolume);
     FaderMouse{rig.fader("Track 3")}.doubleClick();
     CHECK(rig.changes() == ControlChanges{{"track.3.volume", static_cast<double>(startVolume)}});
     rig.checkSettingsStay();
@@ -132,6 +133,7 @@ TEST_CASE("a fader that stands at its end goes into the note when somebody moves
 TEST_CASE("the wheel writes a volume into an armed note in steps of one percent, and one run of it is one step to undo")
 {
     ArmedMixer rig;
+    REQUIRE(rig.track(2) == startVolume);
     FaderMouse mouse{rig.fader("Track 3")};
     for (int notch = 1; notch <= 3; ++notch) {
         mouse.turnWheel(1);
