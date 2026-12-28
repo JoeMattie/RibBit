@@ -136,11 +136,13 @@ void SongPlayer::beginSlice(const Song& song)
     carryOutWaiting(song);
 }
 
-/// With automation or a pumper, every step begins with a slice, so that everything comes exactly on time.
+/// With automation or a pumper, every step begins with a slice, so that everything comes exactly on time. A pumper that
+/// has just been switched off or taken out needs that until it has let go.
 int SongPlayer::framesOfSlice(const PlayableSong& song, int framesLeft) const
 {
     const int most = std::min(sliceFrames, framesLeft);
-    const bool goesBySteps = !song.automation().isEmpty() || std::ranges::any_of(song.song().effects, isPumperOn);
+    const bool goesBySteps = !song.automation().isEmpty() || std::ranges::any_of(song.song().effects, isPumperOn)
+        || mixer.goesBySteps();
     if (!goesBySteps || sequencer.state() != PlayState::playing)
         return most;
     const std::int64_t untilNextStep = sequencer.framesLeftInStep(song.song());
