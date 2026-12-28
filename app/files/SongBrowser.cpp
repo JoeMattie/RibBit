@@ -106,6 +106,7 @@ SongBrowser::SongBrowser(SongDesk& songDesk)
     : desk(songDesk),
       disk(songDesk.diskToBrowse()),
       openFile(pathTo(songDesk.file())),
+      otherSong(songDesk.otherSong()),
       chosenFolder(pathTo(songDesk.chosenSongsFolder())),
       filesChanged(songDesk.filesChanged()),
       songsOpened(songDesk.songsOpened()),
@@ -150,6 +151,18 @@ bool SongBrowser::isAway() const
 {
     const auto* row = chosen();
     return showsDrives || isLost || folder != homeFolder() || (row != nullptr && !isOpenSong(*row));
+}
+
+// In the folder that is shown already. Its rows stay in sight while it is read again.
+void SongBrowser::chooseOpenSong()
+{
+    stopChecking();
+    lastMoved.reset();
+    chosenPath = openFile;
+    followsOpenSong = true;
+    ++visited;
+    findOpenSongs();
+    refresh();
 }
 
 void SongBrowser::goTo(const Path& newFolder, const Path& toChoose)
@@ -232,10 +245,7 @@ void SongBrowser::leave()
     reader.stop();
     comparing.forget();
     forFolder.end();
-    if (!keepsChecking) {
-        checking.forget();
-        forSong.end();
-    }
+    stopChecking();
     showsDrives = isLost = isReading = isRead = false;
     trouble.clear();
     parent.clear();
@@ -246,8 +256,19 @@ void SongBrowser::leave()
     lastMoved.reset();
     followsOpenSong = false;
     openRows.clear();
+    otherRows.clear();
     ++visited;
     changes.sendChangeMessage();
+}
+
+// Somebody who goes on does not expect the last song to open any more. But when only the other song comes into view,
+// what was pressed goes ahead for the one before.
+void SongBrowser::stopChecking()
+{
+    if (keepsChecking)
+        return;
+    checking.forget();
+    forSong.end();
 }
 
 void SongBrowser::refresh()
@@ -306,7 +327,7 @@ void SongBrowser::show(const FolderContents& contents)
     const auto isChosen = [this](const Row& row) { return row.stands(chosenPath); };
     if (chosenPath != openFile && std::ranges::none_of(all, isChosen))
         chosenPath.clear();
-    findOpenSong();
+    findOpenSongs();
     changes.sendChangeMessage();
 }
 
@@ -365,10 +386,13 @@ void SongBrowser::changeListenerCallback(juce::ChangeBroadcaster*)
     const auto isOtherSong = std::exchange(songsOpened, desk.songsOpened()) != desk.songsOpened();
     const auto mayBeOthers = std::exchange(filesChanged, desk.filesChanged()) != desk.filesChanged();
     const auto isFromOtherPlace = std::exchange(inView, desk.songInView()) != desk.songInView();
+    const auto otherBefore = std::exchange(otherSong, desk.otherSong());
+    if (isFromOtherPlace)
+        std::swap(openRows, otherRows);
     if (isOther && !file.empty()) { // It was saved under a new name, or it is the other one of two.
         const auto lastMove = lastMoved;
         const juce::ScopedValueSetter<bool> goesAhead{keepsChecking, isFromOtherPlace};
-        goHome();
+        isFromOtherPlace && folderToSaveIn() == openFile.parent_path() ? chooseOpenSong() : goHome();
         if (lastMove && lastMove->whyNot)
             lastMoved = lastMove; // Nobody has gone on from there, and may not have seen yet that the song stays.
         return;
@@ -385,8 +409,8 @@ void SongBrowser::changeListenerCallback(juce::ChangeBroadcaster*)
         chosenPath.clear();
         followsOpenSong = false;
     }
-    if (isOther)
-        findOpenSong();
+    if (isOther || otherBefore.files != otherSong.files)
+        findOpenSongs();
     if (mayBeOthers) {
         refresh();
         lookBesideOpenSong();
@@ -394,33 +418,57 @@ void SongBrowser::changeListenerCallback(juce::ChangeBroadcaster*)
     changes.sendChangeMessage();
 }
 
-void SongBrowser::findOpenSong()
+// The rows that lead to an open song. The drive has to say so for those that only have the same name.
+struct SongBrowser::RowsOfSong {
+    std::vector<Path> files; // Of the song.
+    std::vector<Path> certain, alike, marked;
+
+    std::vector<Path> askAbout(Disk& drive) const
+    {
+        auto found = certain;
+        std::ranges::copy_if(alike, std::back_inserter(found), [&](const Path& row) {
+            return std::ranges::any_of(
+                files, [&](const Path& file) { return leadsToOpenSong(drive, row, file) == LeadsToOpenSong::yes; });
+        });
+        return found;
+    }
+};
+
+SongBrowser::RowsOfSong SongBrowser::rowsLeadingTo(const std::vector<Path>& files,
+                                                   const std::vector<Path>& markedBefore) const
 {
-    comparing.forget();
-    std::vector<Path> certain, marked, alike;
+    RowsOfSong found{.files = files, .certain = {}, .alike = {}, .marked = {}};
     for (const auto& row : inFolder) {
-        if (openFile.empty() || row.kind != Row::Kind::song)
+        if (row.kind != Row::Kind::song)
             continue;
         const auto& real = row.leadsTo.empty() ? row.path : row.leadsTo;
-        const auto isCertain = row.path == openFile || real == openFile;
-        if (!isCertain && !haveSameName(real, openFile))
+        const auto isIt = [&](const Path& file) { return row.path == file || real == file; };
+        const auto isCertain = std::ranges::any_of(files, isIt);
+        if (!isCertain && std::ranges::none_of(files, [&](const Path& file) { return haveSameName(real, file); }))
             continue;
-        (isCertain ? certain : alike).push_back(row.path);
-        if (isCertain || isOpenSong(row)) // One that is marked stays so until the drive has answered.
-            marked.push_back(row.path);
+        (isCertain ? found.certain : found.alike).push_back(row.path);
+        // One that is marked stays so until the drive has answered.
+        if (isCertain || std::ranges::find(markedBefore, row.path) != markedBefore.end())
+            found.marked.push_back(row.path);
     }
-    markOpenSong(marked);
-    if (alike.empty())
+    return found;
+}
+
+void SongBrowser::findOpenSongs()
+{
+    comparing.forget();
+    const auto ofOpen = rowsLeadingTo(openFile.empty() ? std::vector<Path>{} : std::vector{openFile}, openRows);
+    const auto ofOther = rowsLeadingTo(otherSong.files, otherRows);
+    otherRows = ofOther.marked;
+    markOpenSong(ofOpen.marked);
+    if (ofOpen.alike.empty() && ofOther.alike.empty())
         return;
-    comparing.ask(
-        [&drive = disk.disk, alike, certain, open = openFile] {
-            auto found = certain;
-            for (const auto& song : alike)
-                if (leadsToOpenSong(drive, song, open) == LeadsToOpenSong::yes)
-                    found.push_back(song);
-            return found;
-        },
-        [this](const std::vector<Path>& rows) { markOpenSong(rows); });
+    comparing.ask([&drive = disk.disk, ofOpen,
+                   ofOther] { return std::pair{ofOpen.askAbout(drive), ofOther.askAbout(drive)}; },
+                  [this](const auto& found) {
+                      otherRows = found.second;
+                      markOpenSong(found.first);
+                  });
 }
 
 void SongBrowser::markOpenSong(std::vector<Path> rows)
@@ -439,15 +487,26 @@ void SongBrowser::markOpenSong(std::vector<Path> rows)
     changes.sendChangeMessage();
 }
 
-SongBrowser::Path SongBrowser::openFileIn(const Row& row) const
+SongBrowser::Path SongBrowser::fileAmong(const std::vector<Path>& files, const Row& row)
 {
-    const auto file = std::ranges::find_if(openRows, [&row](const Path& open) { return row.stands(open); });
-    return file != openRows.end() ? *file : Path{};
+    const auto file = std::ranges::find_if(files, [&row](const Path& each) { return row.stands(each); });
+    return file != files.end() ? *file : Path{};
 }
 
 bool SongBrowser::canOpen(const Row& row) const
 {
     return row.kind != Row::Kind::song || std::ranges::find(openRows, row.path) == openRows.end();
+}
+
+bool SongBrowser::canDelete(const Row& row) const
+{
+    const auto isFree = [this](const Path& file) { return std::ranges::find(otherRows, file) == otherRows.end(); };
+    return row.kind == Row::Kind::song && !isOpenSong(row) && std::ranges::any_of(row.files(), isFree);
+}
+
+bool SongBrowser::canOverwrite(const Row& row) const
+{
+    return std::ranges::find(otherRows, row.path) == otherRows.end();
 }
 
 std::filesystem::path SongBrowser::folderToSaveIn() const
@@ -471,8 +530,7 @@ void SongBrowser::choose(const Path& path)
         return;
     followsOpenSong = false;
     lastMoved.reset();
-    checking.forget(); // Somebody who goes on does not expect the last song to open any more.
-    forSong.end();
+    stopChecking();
     changes.sendChangeMessage();
 }
 
