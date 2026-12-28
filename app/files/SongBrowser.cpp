@@ -283,6 +283,10 @@ void SongBrowser::changeListenerCallback(juce::ChangeBroadcaster*)
     const auto isAtUsual = !showsDrives && !isLost && folder == pathTo(desk.usualSongsFolder());
     if (chosenBefore.empty() && !chosenFolder.empty() && openFile.empty() && isAtUsual && chosenPath.empty())
         return goHome(); // The chosen folder is back, and nobody has gone on from here.
+    if (chosenBefore != chosenFolder && isAtUsual) {
+        showWaysOut(); // The row that leads there comes or goes.
+        refresh();
+    }
     if (isOtherSong) { // A new one, which has no row.
         chosenPath.clear();
         followsOpenSong = false;

@@ -218,6 +218,18 @@ TEST_CASE("chosen folder for songs: the SONG window begins there again after it 
         rig.settle();
         CHECK(rig.songBrowser()->pathText() == rig.folders.songs.getFullPathName());
     }
+    SUBCASE("a song from the usual folder is open by then")
+    {
+        rig.desk.open(rig.addSong("Tram"));
+        rig.settle();
+        rig.browse();
+        CHECK(rig.songBrowser()->pathText() == rig.folders.songs.getFullPathName());
+        CHECK(rig.shown() == "Chosen folder/, Tram");
+        REQUIRE(band.deleteRecursively());
+        rig.songs().look();
+        rig.settle();
+        CHECK(rig.shown() == "Tram");
+    }
     SUBCASE("somebody opens the window again")
     {
         rig.browse();
