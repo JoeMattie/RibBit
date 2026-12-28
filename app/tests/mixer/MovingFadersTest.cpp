@@ -276,7 +276,6 @@ struct PlayingFilter : PlayingMixer {
         putNote(2, {{"effect.1.filter.cutoff", 400.0}});
         putNote(6, {{"effect.1.filter.cutoff", 4000.0}}, true);
         deliverChanges();
-        waitForTimers(600);
         before = app.editor.song();
     }
 
@@ -321,7 +320,7 @@ TEST_CASE("while the song plays, a setting of an effect moves with it, and only 
     CHECK(rig.box().amount() == last + 1);
     CHECK_FALSE(rig.isChangedInPlay("effect.1.filter.cutoff"));
 
-    rig.waitForTimers(600);
+    letTimeGoBy(600);
     rig.workspace.undo();
     rig.workspace.undo();
     CHECK(rig.app.editor.song() == rig.before);
