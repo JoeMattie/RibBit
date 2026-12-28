@@ -498,7 +498,7 @@ std::string songWithCompressor()
 
 std::string songWithTubeDrive()
 {
-    return songWithEffect(laterEffectsVersion, R"("kind": "tube_drive",
+    return songWithEffect(tubeDriveVersion, R"("kind": "tube_drive",
       "on": false,
       "settings": {
         "drive": 78,
