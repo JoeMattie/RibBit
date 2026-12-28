@@ -217,6 +217,99 @@ TEST_CASE("Undo and Redo show the side that they change")
     CHECK(workspace.side() == PatternSide::automation);
 }
 
+TEST_CASE("Undo and Redo of the first note in an empty slot of the song show its side too")
+{
+    TwoSides rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.openTwoColumns(); // The second one has only its first row.
+    workspace.selectInOrder(1, std::nullopt);
+    REQUIRE_FALSE(rig.app.editor.song().order[1].at(1));
+
+    workspace.showSide(PatternSide::automation);
+    workspace.putAutomationNote({5, 3});
+    REQUIRE(rig.app.editor.song().order[1].at(1));
+    workspace.showSide(PatternSide::notes);
+    workspace.undo();
+    CHECK(workspace.side() == PatternSide::automation);
+    workspace.showSide(PatternSide::notes);
+    workspace.redo();
+    CHECK(workspace.side() == PatternSide::automation);
+    workspace.undo();
+
+    workspace.showSide(PatternSide::notes);
+    workspace.tapSlot({5, 3});
+    workspace.enterNote(Pitch{60});
+    workspace.showSide(PatternSide::automation);
+    workspace.undo();
+    CHECK(workspace.side() == PatternSide::notes);
+    workspace.showSide(PatternSide::automation);
+    workspace.redo();
+    CHECK(workspace.side() == PatternSide::notes);
+}
+
+TEST_CASE("Undo and Redo of a whole pattern keep the side that is in view")
+{
+    TwoSides rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.openTwoColumns();
+    rig.put(0, 0, noteWith(60)); // Only on the front of the first pattern.
+    const auto check = [&](const char* what, const Command& command) {
+        CAPTURE(what);
+        workspace.showSide(PatternSide::automation);
+        REQUIRE(workspace.change(command));
+        workspace.undo();
+        CHECK(workspace.side() == PatternSide::automation);
+        workspace.redo();
+        CHECK(workspace.side() == PatternSide::automation);
+        workspace.undo();
+    };
+    check("a copy in an empty slot", copyPatternTo({0, 0}, {1, 1}, CopyOfPattern::withNewNumber));
+    check("a copy in place of another", copyPatternTo({0, 0}, {1, 0}, CopyOfPattern::withNewNumber));
+    check("a move to an empty slot", movePattern({0, 0}, {1, 1}));
+    check("a pattern taken out", removeFromColumn({0, 0}));
+    check("a copy of the column", copyColumn(0));
+}
+
+TEST_CASE("a recording ends when the pattern is turned over, and none begins when it is turned back")
+{
+    TwoSides rig;
+    Workspace& workspace = rig.app.workspace;
+    workspace.showSide(PatternSide::notes);
+    workspace.setRecordOn(true);
+    workspace.togglePlay();
+    REQUIRE(workspace.isRecording());
+
+    workspace.showSide(PatternSide::automation);
+    CHECK_FALSE(workspace.isRecording());
+    CHECK_FALSE(workspace.isRecordOn());
+    workspace.showSide(PatternSide::notes);
+    CHECK_FALSE(workspace.isRecording());
+}
+
+TEST_CASE("a key that is pressed on the back is not written when Undo turns the pattern over")
+{
+    TwoSides rig;
+    Workspace& workspace = rig.app.workspace;
+    workspace.showSide(PatternSide::notes);
+    workspace.tapSlot({8, 0});
+    workspace.enterNote(Pitch{50});
+    workspace.showSide(PatternSide::automation);
+    workspace.tapSlot({8, 0});
+
+    const Press first = workspace.pressKey(Pitch{60});
+    rig.clock += std::chrono::milliseconds{70};
+    const Press second = workspace.pressKey(Pitch{64}); // It waits, because it can belong to the first one.
+    workspace.undo();
+    REQUIRE(workspace.side() == PatternSide::notes);
+    const auto notes = rig.front();
+    rig.clock += std::chrono::milliseconds{500};
+    Rig::waitForTimers();
+    workspace.letGo(first);
+    workspace.letGo(second);
+    CHECK(rig.front() == notes);
+    CHECK(rig.app.editor.canRedo());
+}
+
 TEST_CASE("the pattern is turned over neither during a drag nor while Clone waits, and that ends a chord")
 {
     TwoSides rig;

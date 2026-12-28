@@ -45,6 +45,7 @@ private:
     const ControlInfo& info;
     ControlTurn turn;
     int inRow = 1;
+    bool isInNote = false; // The armed automation note chooses it.
     DrawPicture drawPicture;
     juce::OwnedArray<ChoiceButton> buttons;
 

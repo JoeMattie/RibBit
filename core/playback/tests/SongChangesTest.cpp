@@ -584,3 +584,23 @@ TEST_CASE("changes to the song never allocate while playing")
     }
     CHECK(allocationsOnThisThread() == before);
 }
+
+TEST_CASE("a new pattern that Undo takes away while it plays goes, and nothing asks for memory")
+{
+    Session session({1});
+    const Song before = session.song;
+    Pattern added = makePattern(6, stepCount, 6);
+    added.beganEmpty = true;
+    session.song.patterns.push_back(added);
+    session.song.order[0].at(1) = added.id;
+    session.playFrom(0);
+    CHECK(session.hear(1) == Heard{10, 60});
+
+    session.song = before;
+    session.events.clear();
+    session.events.reserve(Sequencer::mostEvents(stepFrames, 48000));
+    const std::size_t allocations = allocationsOnThisThread();
+    session.sequencer.render(session.song, stepFrames, session.events);
+    CHECK(allocationsOnThisThread() == allocations);
+    CHECK(session.hear(2) == Heard{12, 13});
+}
