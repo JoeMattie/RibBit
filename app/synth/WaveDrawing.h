@@ -21,7 +21,8 @@ public:
     bool canBegin() const;
     void begin();
     bool isOn() const { return begun && !isCovered; }
-    // Also while a selected automation note shows its own wave instead. The drawing goes on after that.
+    // While a selected automation note shows its own wave instead. The drawing goes on after that.
+    bool isWaiting() const { return begun && isCovered; }
     bool hasBegun() const { return begun.has_value(); }
     // Whether the oscillator plays a wave that was drawn since then.
     bool hasWave() const;
@@ -41,6 +42,7 @@ private:
     struct Begun {
         OpenInstrument::OscillatorAt place;
         OpenInstrument::Setting before;
+        HeardControls::Token hand;             // So that the display shows what is drawn, whatever automation plays.
         std::vector<std::size_t> strokes = {}; // The numbers of their steps in the history.
     };
 

@@ -193,7 +193,7 @@ TEST_CASE("the signs follow Undo and Redo, another song, and a panel that opens 
     other.tracks[3].mute = true;
     REQUIRE(rig.app.workspace.openSong(other).ok());
     CHECK(signsOf(rig).joinIntoString("") == "Track 4 is muted.");
-    rig.panel = std::make_unique<MixerPanel>(rig.app);
+    rig.panel = std::make_unique<MixerPanel>(rig.app, rig.positions);
     CHECK(rig.sign(4).isVisible());
     CHECK(signsOf(rig).joinIntoString("") == "Track 4 is muted.");
 }

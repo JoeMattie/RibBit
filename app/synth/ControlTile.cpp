@@ -44,6 +44,7 @@ public:
     void insertTextAtCaret(const juce::String& text) override
     {
         tile.lastTap.reset();
+        tile.hasTyped = true;
         TextField::insertTextAtCaret(text);
     }
 
@@ -72,17 +73,45 @@ ControlTile::ControlTile(OpenInstrument& openInstrument, const ControlInfo& cont
 
 ControlTile::~ControlTile()
 {
+    onLetGo = [] {}; // Nothing is left that could change.
     stopTyping(false);
 }
 
 void ControlTile::refresh()
 {
     const auto wasEnabled = isEnabled();
-    setEnabled(instrument.canChange(info));
+    const auto canChange = instrument.canChange(info);
+    setEnabled(canChange || (wasEnabled && isHeld()));
+    if (canChange)
+        historySeen = instrument.historySteps();
     if (wasEnabled && !isEnabled()) {
         stopTyping(false);
         letGo();
     }
+    showNow(getAccessibilityHandler());
+}
+
+void ControlTile::followHeard()
+{
+    if (isEnabled() != instrument.canChange(info))
+        refresh();
+    else if (!shown || shown->value != instrument.value(info))
+        showNow(nullptr);
+}
+
+void ControlTile::handIsOff()
+{
+    refresh();
+    onLetGo();
+}
+
+bool ControlTile::isGone() const
+{
+    return historySeen != instrument.historySteps() && !(instrument.isShown(info) && instrument.canChange(info));
+}
+
+void ControlTile::showNow(juce::AccessibilityHandler* handler)
+{
     const Shown now{instrument.text(info), instrument.value(info), instrument.presetValue(info),
                     instrument.isInNote(info),
                     instrument.showsArpNote(info) ? instrument.arpNoteName() : juce::String{}};
@@ -90,7 +119,7 @@ void ControlTile::refresh()
         return;
     shown = now;
     describe(now);
-    if (auto* handler = getAccessibilityHandler())
+    if (handler != nullptr)
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
     repaint();
 }
@@ -118,10 +147,12 @@ void ControlTile::enablementChanged()
 void ControlTile::letGo()
 {
     stopTimer();
-    drag.reset();
+    const auto wasDragged = std::exchange(drag, std::nullopt).has_value();
     tapSound.reset();
     turn.end();
     stopTyping(true);
+    if (wasDragged)
+        handIsOff();
 }
 
 // Input
@@ -132,16 +163,18 @@ void ControlTile::mouseDown(const juce::MouseEvent& event)
     if (otherFingerIsDown || rightClick.uses(event) || !isEnabled() || !event.mods.isLeftButtonDown())
         return;
     letGo(); // In case the last release never arrived.
+    if (!isEnabled())
+        return;
     escape.pressed();
     if (const auto sound = instrument.controlHere(info))
-        drag = Drag{event.source, event.position, false, sound, pressesSoFar()};
+        drag = Drag{event.source, event.position, false, sound, pressesSoFar(), instrument.keepStill(info)};
 }
 
 void ControlTile::mouseDrag(const juce::MouseEvent& event)
 {
     if (!drag || drag->finger != event.source)
         return;
-    if (!instrument.isStillOn(drag->sound)) {
+    if (!instrument.isStillOn(drag->sound) || isGone()) {
         letGo();
         return;
     }
@@ -170,7 +203,8 @@ void ControlTile::mouseUp(const juce::MouseEvent& event)
     lastTap = wasTap ? std::optional{press} : std::nullopt;
     drag.reset();
     turn.end();
-    if (!wasTap)
+    handIsOff();
+    if (!wasTap || !isEnabled())
         return;
 
     if (isDoubleTap) {
@@ -191,7 +225,7 @@ void ControlTile::takeBackDrag()
         return;
     drag.reset();
     turn.takeBack();
-    refresh();
+    handIsOff();
     repaint();
 }
 
@@ -287,7 +321,11 @@ void ControlTile::startTyping(const juce::String& firstLetters)
     if (!sound)
         return;
     letGo();
+    if (!isEnabled())
+        return; // Only the hand has kept it from going grey.
     typingSound = sound;
+    typingHand = instrument.keepStill(info);
+    hasTyped = firstLetters.isNotEmpty();
     editor = std::make_unique<NumberField>(*this);
     editor->setJustification(juce::Justification::centred);
     editor->setKeyboardType(info.lowest < 0 ? juce::TextInputTarget::textKeyboard // Has a minus.
@@ -308,19 +346,22 @@ void ControlTile::stopTyping(bool keepValue)
 {
     // Moved out first, because removing the editor takes the focus from it and leads back here.
     const auto sound = std::exchange(typingSound, std::nullopt);
+    const auto hand = std::exchange(typingHand, nullptr);
     const auto closing = std::exchange(editor, nullptr);
     if (closing == nullptr)
         return;
     const auto hadFocus = closing->hasKeyboardFocus(true);
-    // What is shown is rounded, so text that nobody changed must not change the value.
+    // What is shown is rounded, so text that nobody changed must not change the value. The same text typed again counts
+    // only when the song has another number than the one that is heard.
     const auto text = closing->getText();
-    if (keepValue && instrument.isStillOn(sound) && text != instrument.text(info))
+    const auto isAnother = text != instrument.text(info) || (hasTyped && instrument.isOnlyHeard(info));
+    if (keepValue && instrument.isStillOn(sound) && !isGone() && isAnother)
         instrument.setText(info, text);
     closing->removeListener(this);
     removeChildComponent(closing.get());
     if (hadFocus && isShowing())
         grabKeyboardFocus();
-    refresh();
+    handIsOff();
 }
 
 void ControlTile::endDoubleTapInField()

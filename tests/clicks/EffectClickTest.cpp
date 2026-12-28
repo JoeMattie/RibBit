@@ -204,6 +204,64 @@ TEST_CASE("nothing that happens to a reverb clicks, at once or while it rings")
         }
 }
 
+TEST_CASE("nothing that happens to an EQ clicks")
+{
+    const auto eqWith = [](EqBand first, EqBand third) {
+        Eq eq;
+        eq.bands[0] = first;
+        eq.bands[2] = third;
+        return eq;
+    };
+    constexpr EqBand noLows{.type = EqBand::Type::pass, .frequency = EqFrequency{200}, .q = EqQ{7}};
+    constexpr EqBand louder{.frequency = EqFrequency{800}, .gain = EqGain{12}, .q = EqQ{20}};
+    const Eq usualEq = eqWith(noLows, louder);
+    Song song = songWithEchoes();
+    song.effects[1] = usualEq;
+    song.tracks[0].sends[1] = Volume{100};
+    const auto turnTo = [](const Eq& eq) { return edit([=](Song& edited) { edited.effects[1] = eq; }); };
+    const auto withThird = [&](EqFrequency frequency, EqGain gain, EqQ q) {
+        return turnTo(eqWith(noLows, {.frequency = frequency, .gain = gain, .q = q}));
+    };
+    Eq off = usualEq;
+    off.isOn = false;
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"amount to 0", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{0}; })},
+        {"another one put in", edit([&](Song& edited) {
+             edited.effects[2] = usualEq;
+             edited.tracks[0].sends[2] = Volume{100};
+         })},
+        {"shelf", turnTo(eqWith({.type = EqBand::Type::shelf, .gain = EqGain{EqGain::highest}}, louder))},
+        {"bell", turnTo(eqWith({.frequency = EqFrequency{200}, .gain = EqGain{EqGain::lowest}}, louder))},
+        {"frequency up", withThird(EqFrequency{EqFrequency::highest}, EqGain{12}, EqQ{20})},
+        {"frequency down", withThird(EqFrequency{EqFrequency::lowest}, EqGain{12}, EqQ{20})},
+        {"gain down", withThird(EqFrequency{800}, EqGain{EqGain::lowest}, EqQ{20})},
+        {"narrower", withThird(EqFrequency{800}, EqGain{12}, EqQ{EqQ::highest})},
+        {"all at 0 dB", turnTo(Eq{})},
+        {"taken out", edit([](Song& edited) { edited.effects[1] = NoEffect{}; })},
+        {"off and on", [&](Tape& tape) {
+             turnTo(off)(tape);
+             tape.recordSeconds(0.002);
+             turnTo(usualEq)(tape);
+         }},
+        {"a filter instead", edit([](Song& edited) { edited.effects[1] = TrackFilter{.cutoff = Cutoff{400}}; })},
+        {"a delay instead", edit([](Song& edited) { edited.effects[1] = usual; })},
+        {"instead of the delay", edit([&](Song& edited) { edited.effects[0] = usualEq; })},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"another song without an EQ", [](Tape& tape) {
+             Song other = songWithEchoes();
+             other.identity = Identity();
+             tape.change(other);
+         }},
+    };
+    for (const Named& each : all)
+        for (const int pitch : {60, 108}) {
+            CAPTURE(each.name);
+            CAPTURE(pitch);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
+}
+
 // The way into a reverb is what its shortest round leaves of the Gap. So with a long Gap, it moves when Length does.
 TEST_CASE("a new Length of a reverb does not click with a long Gap either")
 {
@@ -234,6 +292,64 @@ TEST_CASE("a new Length of a reverb does not click with a long Gap either")
                 CHECK(worstClick(song, each.change, pitch) < limit);
             }
     }
+}
+
+TEST_CASE("nothing that happens to a compressor clicks")
+{
+    constexpr Compressor strong{
+        .threshold = CompressorThreshold{-30}, .attack = CompressorAttack{1}, .gain = CompressorGain{12}};
+    Song song = songWithEchoes();
+    song.effects[1] = strong;
+    song.tracks[0].sends[1] = Volume{100};
+    const auto turn = [&](const std::function<void(Compressor&)>& change) {
+        return edit([=](Song& edited) {
+            Compressor compressor = strong;
+            change(compressor);
+            edited.effects[1] = compressor;
+        });
+    };
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"amount to 0", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{0}; })},
+        {"another one put in", edit([&](Song& edited) {
+             edited.effects[2] = strong;
+             edited.tracks[0].sends[2] = Volume{100};
+         })},
+        {"threshold up", turn([](Compressor& compressor) { compressor.threshold = CompressorThreshold{0}; })},
+        {"ratio down", turn([](Compressor& compressor) { compressor.ratio = CompressorRatio{2}; })},
+        {"ratio up", turn([](Compressor& compressor) { compressor.ratio = CompressorRatio{40}; })},
+        {"gain", turn([](Compressor& compressor) { compressor.gain = CompressorGain{0}; })},
+        {"release", turn([](Compressor& compressor) { compressor.release = CompressorRelease{20}; })},
+        {"taken out", edit([](Song& edited) { edited.effects[1] = NoEffect{}; })},
+        {"off and on", [&](Tape& tape) {
+             turn([](Compressor& compressor) { compressor.isOn = false; })(tape);
+             tape.recordSeconds(0.002);
+             turn([](Compressor&) {})(tape);
+         }},
+        {"a filter instead", edit([](Song& edited) { edited.effects[1] = TrackFilter{.cutoff = Cutoff{400}}; })},
+        {"a delay instead", edit([](Song& edited) { edited.effects[1] = usual; })},
+        {"instead of the delay", edit([&](Song& edited) { edited.effects[0] = strong; })},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"another song without a compressor", [](Tape& tape) {
+             Song other = songWithEchoes();
+             other.identity = Identity();
+             other.masterVolume = Volume{20};
+             tape.change(other);
+         }},
+        {"another song after a quiet one", [](Tape& tape) {
+             edit([](Song& edited) { edited.masterVolume = Volume{20}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             Song other = songWithEchoes();
+             other.identity = Identity();
+             tape.change(other);
+         }},
+    };
+    for (const Named& each : all)
+        for (const int pitch : {60, 108}) {
+            CAPTURE(each.name);
+            CAPTURE(pitch);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
 }
 
 TEST_CASE("nothing that happens to a filter clicks")

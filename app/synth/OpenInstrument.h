@@ -34,6 +34,7 @@ public:
         InstrumentNumber number;
         Identity sound;
         int armings;
+        int songsShown;
 
         bool operator==(const SoundAt&) const = default;
         bool isSameSound(const SoundAt& other) const { return number == other.number && sound == other.sound; }
@@ -92,6 +93,7 @@ public:
     };
     std::optional<ControlAt> controlHere(const ControlInfo&) const;
     bool isStillOn(const std::optional<ControlAt>& control) const;
+    int historySteps() const { return workspace.historySteps(); }
 
     // Instrument Track Lock Mode: each track has its own instrument, so nobody can add one or give one to a note.
     bool belongsToTrack() const { return editor.song().trackLock; }
@@ -108,8 +110,10 @@ public:
     void followSong();
 
     // Controls. In the empty slot they show their defaults and cannot be changed. While an oscillator is off they show
-    // what it comes back with. Those that the automation note on the controls changes show what they are in it, and what
-    // somebody does to them goes into it. While it is armed, that is so for all of them. See Workspace::songOnControls().
+    // what it comes back with. Those that the automation note on the controls changes show what they are in it, and
+    // what somebody does to them goes into it. While it is armed, that is so for all of them. Without a note, they show
+    // what is heard while the song plays, and what somebody does to them goes into the song. See
+    // Workspace::songOnControls().
     std::span<const ControlInfo> controls() const { return allControls; }
     double value(const ControlInfo&) const;
     double valueIn(int oscillator, const ControlInfo&) const;
@@ -136,6 +140,10 @@ public:
         bool operator==(const Setting&) const = default;
     };
     Setting setting(const ControlInfo&) const;
+    // The number on the screen is what is heard now, and the song has another one.
+    bool isOnlyHeard(const ControlInfo&) const;
+    // While a hand is on this control: what is heard does not move it for as long as somebody keeps this.
+    HeardControls::Token keepStill(const ControlInfo& info) { return workspace.keepStill(nameOf(info)); }
     bool isInNote(const ControlInfo&) const; // The one on the controls changes it.
     bool takeOutOfNote(const ControlInfo&);  // Then the control has what the song has. False when it was not in there.
     bool isOscillatorInNote(int oscillator) const; // The same for any control of this oscillator.
@@ -174,7 +182,7 @@ public:
     // the built-in ones: with the person's own by name, and then with the drawn one of the open oscillator when it is
     // none of them.
     int choicesNow(const ControlInfo&) const;
-    double placeNow(const ControlInfo&) const;
+    double placeNow(const ControlInfo& info) const { return placeOf(info, value(info)); }
     std::optional<int> placeInPreset(const ControlInfo&) const;
     juce::String nameOfChoice(const ControlInfo&, int place) const;
     WaveLook lookOfWave(int place) const;
@@ -268,6 +276,7 @@ private:
 
     std::vector<DrawnChoice> drawnChoices() const;
     std::optional<int> placeOf(const DrawnWave&) const;
+    double placeOf(const ControlInfo&, double stored) const;
     bool isInListOrDeleted(const DrawnWave&) const;
     struct PitchOfNote {
         std::optional<int> semitones; // Nothing for one that is off.
@@ -286,6 +295,11 @@ private:
         std::array<ControlValues, mostOscillators> oscillators;
     };
     std::optional<Seen> seenNow() const;
+    // What was said about the file of a sound when it was loaded.
+    struct Told {
+        SoundAt sound;
+        juce::String message;
+    };
     void openWhatChanged();
     void openWhatIsInNote();
     void followSolo();
@@ -300,7 +314,7 @@ private:
     Status saveInSong(const juce::String& name);
     Status saveInFolder(const juce::String& name, const std::string& folder);
     Result<OwnPreset> ownPresetFrom(const OwnPresetId&) const; // The open sound, under this name in this folder.
-    void tellIfNewer(const SoundId& loaded);
+    void tellAboutFile(const SoundId& loaded);
     bool isDeleted(const SoundId&) const;
     void remember(const SoundId&);
     void rememberPresetOf(const Instrument&);
@@ -314,6 +328,7 @@ private:
     Command nameCommand(const std::string&, const std::optional<SoundId>&) const;
     void giveName(const std::string&, const SoundId&);
     const Instrument* shownSound() const;
+    const Instrument* soundWithNote() const;
     ControlName nameOf(const ControlInfo& info) const { return nameOf(info, oscillator()); }
     ControlName nameOf(const ControlInfo&, int oscillator) const;
     bool goesIntoNote(const ControlInfo& info) const { return workspace.noteFor(nameOf(info)).has_value(); }
@@ -332,7 +347,7 @@ private:
     // was opened or somebody chose the sound, and then each time that somebody saved it. More careful than the names
     // above, because save() asks nobody.
     std::map<Identity, std::vector<Instrument>> versions;
-    std::optional<SoundAt> toldIsNewer; // While it is open, the message about it may stay.
+    std::optional<Told> toldAbout; // While its sound is open, the message may stay.
     std::weak_ptr<const Turn> turnByFinger;
     std::optional<Seen> lastSeen; // By followSong(), or after a change that was made here.
     std::optional<OscillatorAt> chosenOscillator; // Of a sound that may not be open any more. Another one opens its first.

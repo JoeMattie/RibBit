@@ -6,6 +6,8 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <functional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -279,4 +281,189 @@ TEST_CASE("the settings of a filter that another program has written wrong are r
     TrackFilter highest = good;
     highest.resonance = Resonance{100};
     check("\"resonance\": 67", "\"resonance\": 101", "resonance", highest);
+}
+
+TEST_CASE("a song with a compressor opens, and is written back as it is")
+{
+    const std::string text = test::songWithCompressor();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    CHECK(song.song.effects[7]
+        == Effect{Compressor{CompressorThreshold{-23}, CompressorRatio{7}, CompressorAttack{45}, CompressorRelease{678},
+            CompressorGain{15}, false}});
+}
+
+TEST_CASE("only a song with a compressor gets the number of the compressor, also beside a filter")
+{
+    CHECK(compressorVersion > filterVersion);
+    CHECK(songFile.version >= compressorVersion);
+    Song song = opened(test::songWithFilter()).song;
+    song.effects[3] = Compressor{.isOn = false};
+    CHECK(has(textOfSong(song), numbered(compressorVersion) + ","));
+    CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
+    song.effects[3] = NoEffect{};
+    CHECK(has(textOfSong(song), numbered(filterVersion) + ","));
+}
+
+TEST_CASE("a song with a compressor and an EQ gets the higher number of the two")
+{
+    Song song = opened(test::songWithCompressor()).song;
+    song.effects[3] = Eq{};
+    const std::string text = textOfSong(song);
+    CHECK(has(text, numbered(std::max(compressorVersion, eqVersion)) + ","));
+    const OpenedSong again = opened(text);
+    CHECK_FALSE(again.report.keepOriginal());
+    CHECK(again.song == song);
+}
+
+TEST_CASE("each half of a ratio and each half decibel of a compressor comes back from the file as it was")
+{
+    Song song = opened(test::songWithCompressor()).song;
+    for (int half = 0; half <= CompressorGain::highest; ++half) {
+        song.effects[7] = Compressor{.ratio = CompressorRatio::clamped(half), .gain = CompressorGain{half}};
+        const OpenedSong again = opened(textOfSong(song));
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("the settings of a compressor that another program has written wrong are repaired")
+{
+    const Compressor good = std::get<Compressor>(opened(test::songWithCompressor()).song.effects[7]);
+    const auto check = [&](const std::string& right, const std::string& wrong, const std::string& name,
+                           const std::function<void(Compressor&)>& change) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithCompressor(), right, wrong));
+        Compressor expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == Lines{"FX 8: " + name});
+    };
+    check("\"threshold\": -23", "\"threshold\": 1", "threshold",
+        [](Compressor& compressor) { compressor.threshold = CompressorThreshold{0}; });
+    check("\"ratio\": 3.5", "\"ratio\": 0", "ratio",
+        [](Compressor& compressor) { compressor.ratio = CompressorRatio{CompressorRatio::lowest}; });
+    check("\"ratio\": 3.5", "\"ratio\": 3.6", "ratio", [](Compressor&) {});
+    check("\"ratio\": 3.5", "\"ratio\": \"4:1\"", "ratio",
+        [](Compressor& compressor) { compressor.ratio = Compressor{}.ratio; });
+    check("\"attack_ms\": 45", "\"attack_ms\": 0", "attack_ms",
+        [](Compressor& compressor) { compressor.attack = CompressorAttack{1}; });
+    check("\"release_ms\": 678", "\"release_ms\": -678", "release_ms",
+        [](Compressor& compressor) { compressor.release = CompressorRelease{20}; });
+    check("\"release_ms\": 678", "\"release_ms\": 5000", "release_ms",
+        [](Compressor& compressor) { compressor.release = CompressorRelease{2000}; });
+    check("\"gain\": 7.5", "\"gain\": 1e300", "gain",
+        [](Compressor& compressor) { compressor.gain = CompressorGain{48}; });
+    check("\"on\": false", "\"on\": \"no\"", "on", [](Compressor& compressor) { compressor.isOn = true; });
+}
+
+TEST_CASE("a setting that a file lacks is as in a new compressor, and the report names it")
+{
+    const Compressor good = std::get<Compressor>(opened(test::songWithCompressor()).song.effects[7]);
+    const auto check = [](const std::string& leftOut, const Compressor& expected, const Lines& repairs) {
+        CAPTURE(leftOut);
+        const OpenedSong song = opened(with(test::songWithCompressor(), leftOut, ""));
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == repairs);
+    };
+    Compressor compressor = good;
+    compressor.threshold = Compressor{}.threshold;
+    check("\"threshold\": -23,", compressor, {"FX 8: threshold missing"});
+    compressor = good;
+    compressor.ratio = Compressor{}.ratio;
+    check("\"ratio\": 3.5,", compressor, {"FX 8: ratio missing"});
+    compressor = good;
+    compressor.attack = Compressor{}.attack;
+    check("\"attack_ms\": 45,", compressor, {"FX 8: attack_ms missing"});
+    compressor = good;
+    compressor.release = Compressor{}.release;
+    check("\"release_ms\": 678,", compressor, {"FX 8: release_ms missing"});
+    compressor = good;
+    compressor.gain = Compressor{}.gain;
+    check(",\n        \"gain\": 7.5", compressor, {"FX 8: gain missing"});
+    compressor = good;
+    compressor.isOn = true;
+    check("\"on\": false,", compressor, {});
+}
+
+TEST_CASE("a song with an EQ opens, and is written back as it is")
+{
+    using Type = EqBand::Type;
+    const std::string text = test::songWithEq();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    const Eq expected{.bands = {{{Type::pass, EqFrequency{20}, EqGain{0}, EqQ{3}},
+                          {Type::bell, EqFrequency{345}, EqGain{-15}, EqQ{13}},
+                          {Type::bell, EqFrequency{1000}, EqGain{1}, EqQ{10}},
+                          {Type::bell, EqFrequency{6789}, EqGain{36}, EqQ{100}},
+                          {Type::shelf, EqFrequency{20000}, EqGain{-36}, EqQ{7}}}},
+        .isOn = false};
+    CHECK(song.song.effects[7] == Effect{expected});
+}
+
+TEST_CASE("only a song with an EQ gets the number of the EQ, also beside a filter")
+{
+    CHECK(eqVersion > filterVersion);
+    CHECK(songFile.version >= eqVersion);
+    Song song = opened(test::songWithFilter()).song;
+    song.effects[3] = Eq{.isOn = false};
+    CHECK(has(textOfSong(song), numbered(eqVersion) + ","));
+    CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
+    song.effects[3] = NoEffect{};
+    CHECK(has(textOfSong(song), numbered(filterVersion) + ","));
+}
+
+TEST_CASE("each gain and each Q of an EQ comes back from the file as it was")
+{
+    Song song = opened(test::songWithEq()).song;
+    for (int step = 0; step <= EqQ::highest - EqQ::lowest; ++step) {
+        const EqGain gain{EqGain::lowest + step % (EqGain::highest - EqGain::lowest + 1)};
+        Eq eq;
+        eq.bands.fill({.gain = gain, .q = EqQ{EqQ::lowest + step}});
+        song.effects[7] = eq;
+        const OpenedSong again = opened(textOfSong(song));
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("the bands of an EQ that another program has written wrong are repaired")
+{
+    const Eq good = std::get<Eq>(opened(test::songWithEq()).song.effects[7]);
+    const auto check = [](const std::string& right, const std::string& wrong, const std::string& what, const Eq& eq) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithEq(), right, wrong));
+        CHECK(song.song.effects[7] == Effect{eq});
+        CHECK(song.report.repairs.kept() == Lines{what});
+    };
+    const auto withSecond = [&](const std::function<void(EqBand&)>& change) {
+        Eq eq = good;
+        change(eq.bands[1]);
+        return eq;
+    };
+    check("\"gain\": -7.5", "\"gain\": -7.4", "FX 8, band 2: gain", good);
+    check("\"gain\": -7.5", "\"gain\": 1e300", "FX 8, band 2: gain",
+        withSecond([](EqBand& band) { band.gain = EqGain{36}; }));
+    check("\"gain\": -7.5", "\"gain\": \"loud\"", "FX 8, band 2: gain",
+        withSecond([](EqBand& band) { band.gain = EqGain{0}; }));
+    check("\"q\": 1.3", "\"q\": 0", "FX 8, band 2: q", withSecond([](EqBand& band) { band.q = EqQ{3}; }));
+    check("\"frequency\": 345", "\"frequency\": 19", "FX 8, band 2: frequency",
+        withSecond([](EqBand& band) { band.frequency = EqFrequency{20}; }));
+
+    Eq usualType = good;
+    usualType.bands[0].type = EqBand::Type::shelf;
+    check("\"type\": \"pass\"", "\"type\": \"wall\"", "FX 8, band 1: type", usualType);
+
+    const std::string text = test::songWithEq();
+    const std::size_t lastBand = text.find(",\n          {\n            \"type\": \"shelf\"");
+    REQUIRE(lastBand != std::string::npos);
+    const std::size_t end = text.find("\n        ]", lastBand);
+    const std::string band = text.substr(lastBand, end - lastBand);
+    Eq usualLast = good;
+    usualLast.bands[4] = Eq{}.bands[4];
+    check(band, "", "FX 8: bands", usualLast);
+    check(band, band + band, "FX 8: bands", good);
+    check(band, ",\n          7", "FX 8, band 5: all of it", usualLast);
 }

@@ -1,5 +1,6 @@
 #include "songfile/format/SongText.h"
 #include "songfile/format/tests/TestSongs.h"
+#include "songfile/storage/FolderReader.h"
 #include "songfile/storage/LeftCopies.h"
 #include "songfile/storage/tests/TestApp.h"
 
@@ -79,7 +80,7 @@ struct Rig {
         };
     }
     /// The app is gone from one moment to the next, and starts again.
-    void killAndStart()
+    void killAndStart(const SoundRules& rules = test::synthRules())
     {
         for (const auto& path : disk.filesIn(TestApp::privateFolder))
             before[path] = disk.files[path];
@@ -89,7 +90,7 @@ struct Rig {
             disk.files[path] = file;
         disk.folders = folders;
         before.clear();
-        app.emplace(disk);
+        app.emplace(disk, fs::path{}, UserFolders{}, rules);
     }
 
     FakeDisk disk;
@@ -1003,6 +1004,127 @@ TEST_CASE("stick gone, then Save as")
     CHECK(songIn(rig.disk, song) == "C");
 }
 
+TEST_CASE("a save on a stick is stopped between its renames: both files can be opened, only the old song shows, and it "
+          "gets its name back")
+{
+    Rig rig;
+    rig.disk.drivesThatRenameInSteps = {stick};
+    rig.app->change("A");
+    REQUIRE(rig.app->save(onStick).saved);
+    rig.app->change("B");
+    rig.disk.beforeCall = [](const std::string& kind, const fs::path& path) {
+        if (kind == "rename" && path == onStick)
+            throw test::Stopped{};
+    };
+    CHECK_THROWS_AS(rig.app->save(onStick), test::Stopped);
+    rig.disk.beforeCall = {};
+    rig.killAndStart();
+
+    std::map<std::string, fs::path> beside;
+    for (const fs::path& file : rig.disk.filesIn(stick)) {
+        CHECK(file.extension() == ".rib");
+        beside[songIn(rig.disk, file).value()] = file;
+    }
+    REQUIRE(beside.size() == 2);
+    REQUIRE(!rig.disk.has(onStick));
+    const auto isNoSong = [&](const fs::path& file) {
+        return belongsToSave(rig.disk, TestApp::privateFolder, file);
+    };
+    const auto shown = readFolder(rig.disk, stick, {}, isNoSong).songs;
+    REQUIRE(shown.size() == 1);
+    CHECK(shown[0].file == beside["A"]);
+
+    static_cast<void>(rig.app->leftCopies());
+    rig.app->wait(11);
+    CHECK(rig.disk.filesIn(stick) == std::vector{onStick});
+    CHECK(songIn(rig.disk, onStick) == "A");
+}
+
+TEST_CASE("the only whole file of a save that still waits stays when the person saves a new song under the same name")
+{
+    for (const bool startsAgain : {false, true}) {
+        CAPTURE(startsAgain);
+        SavedRig rig;
+        rig.app->change("B");
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            if (kind != "rename" || path != song)
+                return;
+            for (const fs::path& file : rig.disk.filesIn(desktop)) // As on a stick that is pulled out just then.
+                if (file.extension() != ".saving")
+                    rig.disk.takeAway(file);
+            rig.disk.failEvery("rename", "Song.rib", DiskResult::notAllowed);
+        };
+        CHECK(!rig.app->save(song).finished);
+        rig.disk.beforeCall = {};
+        if (startsAgain) {
+            rig.killAndStart();
+            static_cast<void>(rig.app->leftCopies());
+        }
+        REQUIRE(rig.app->troubles.size() == 1);
+        CHECK(rig.app->troubles[0].kind == Kind::saveNotFinished); // The person keeps trying.
+        const std::vector<fs::path> files = rig.disk.filesIn(desktop);
+        REQUIRE(files.size() == 1);
+        REQUIRE(songIn(rig.disk, files[0]) == "B");
+
+        rig.disk.repair();
+        rig.app->open("New song");
+        rig.app->change("C");
+        const SaveEnd end = rig.app->save(song);
+        if (!startsAgain) { // The same run looks at its own saves first, so the file has its name back before.
+            CHECK(end.trouble == SaveTrouble::nameIsTaken);
+            CHECK(songIn(rig.disk, song) == "B");
+            CHECK(rig.disk.filesIn(desktop) == std::vector{song});
+            continue;
+        }
+        REQUIRE(end.saved);
+        rig.app->wait(25);
+        CHECK(songIn(rig.disk, song) == "C");
+        CHECK(songIn(rig.disk, files[0]) == "B");
+        REQUIRE(rig.app->troubles.size() == 2);
+        CHECK(rig.app->troubles[1].kind == Kind::filesLeft);
+        CHECK(rig.app->troubles[1].save.leftThere == files);
+        CHECK(!rig.dot());
+    }
+}
+
+TEST_CASE("a drive goes out between the two renames, and its empty folder is still there: RibBit goes on trying, and "
+          "the old song gets its name back")
+{
+    for (const bool renamesInSteps : {false, true}) {
+        CAPTURE(renamesInSteps);
+        Rig rig;
+        rig.disk.driveNumbers = {{stick, "4711"}};
+        if (renamesInSteps)
+            rig.disk.drivesThatRenameInSteps = {stick};
+        rig.app->change("A");
+        REQUIRE(rig.app->save(onStick).saved);
+        rig.app->change("B");
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            if (kind == "rename" && path == onStick)
+                rig.disk.takeOutOf(stick);
+        };
+        const SaveEnd end = rig.app->save(onStick);
+        rig.disk.beforeCall = {};
+        CHECK(!end.saved);
+        CHECK(!end.finished);
+        CHECK(end.error.message.find("taken out") != std::string::npos);
+        rig.app->wait(25);
+        REQUIRE(rig.app->troubles.size() == 1);
+        CHECK(rig.app->troubles[0].kind == KeeperTrouble::Kind::saveNotFinished);
+        CHECK(rig.dot());
+
+        rig.disk.putBackIn(stick);
+        REQUIRE(!rig.disk.has(onStick));
+        rig.app->wait(11);
+        CHECK(rig.disk.filesIn(stick) == std::vector{onStick});
+        CHECK(songIn(rig.disk, onStick) == "A");
+        CHECK(rig.dot());
+        CHECK(rig.app->save(onStick).saved);
+        CHECK(songIn(rig.disk, onStick) == "B");
+        CHECK(!rig.dot());
+    }
+}
+
 TEST_CASE("a save that turns out well later makes its file the song's own")
 {
     Rig rig;
@@ -1219,6 +1341,35 @@ TEST_CASE("a newer or repaired file is protected until the song has another name
     rig.app->recover(copies[0]);
     CHECK(rig.keeper().nextSave() == NextSave::asksForName);
     CHECK(rig.app->save(song, rig.app->agree(song)).error.kind == ErrorKind::refused);
+
+    CHECK(rig.app->save(desktop / "New name.rib").saved);
+    CHECK(rig.keeper().nextSave() == NextSave::goesAhead);
+    CHECK(rig.disk.at(song) == original);
+}
+
+TEST_CASE("the file of a song that sounds a little different now is protected until the song has another name")
+{
+    SoundRules changed = test::synthRules();
+    changed.soundsDifferentNow = [](const Instrument&, const Song&, int) { return true; };
+    SoundRules beforeCrash = test::synthRules();
+    SoundRules afterCrash = test::synthRules();
+    SUBCASE("since it was opened") { beforeCrash = changed; }
+    SUBCASE("since an older version left a recovery copy of it") { afterCrash = changed; }
+
+    Rig rig;
+    const std::string original = songToText(*songNamed("A"), test::synthRules()).value();
+    rig.disk.put(song, original);
+    rig.killAndStart(beforeCrash);
+    rig.app->openFile(song);
+    rig.app->change("B");
+    rig.app->wait(8);
+    rig.killAndStart(afterCrash);
+    const auto copies = rig.app->leftCopies();
+    REQUIRE(copies.size() == 1);
+    rig.app->recover(copies[0]);
+    CHECK(rig.keeper().nextSave() == NextSave::asksForName);
+    CHECK(rig.app->save(song, rig.app->agree(song)).error.kind == ErrorKind::refused);
+    CHECK(rig.disk.at(song) == original);
 
     CHECK(rig.app->save(desktop / "New name.rib").saved);
     CHECK(rig.keeper().nextSave() == NextSave::goesAhead);

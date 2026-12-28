@@ -467,7 +467,7 @@ TEST_CASE("the panel shows the song that is open, whether it opens before or aft
     REQUIRE(rig.app.workspace.openSong(songWithItsOwnVolumes()).ok());
     SUBCASE("before")
     {
-        rig.panel = std::make_unique<MixerPanel>(rig.app);
+        rig.panel = std::make_unique<MixerPanel>(rig.app, rig.positions);
     }
     SUBCASE("after") {}
     rig.checkThatThePanelShowsTheSong();
@@ -700,7 +700,7 @@ TEST_CASE("a Mixer that opens again shows nothing of what was heard while it was
     rig.app.workspace.togglePlay();
     letItPlay(30);
 
-    rig.panel = std::make_unique<MixerPanel>(rig.app);
+    rig.panel = std::make_unique<MixerPanel>(rig.app, rig.positions);
     for (int time = 0; time < 5; ++time) {
         letItPlay(1);
         CHECK(rig.fader("Track 1").level() == 0.0f);

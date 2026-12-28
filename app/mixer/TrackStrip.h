@@ -34,6 +34,9 @@ public:
     void show(const TrackSettings&, const juce::String& whySilent);
     // Nothing can be sent to an empty place.
     void showEffects(const EffectPlaces&);
+    // Without a place, the sends to all of them. The only one stands right above the fader, with the name of the track
+    // over it, and the space above that stays free.
+    void showOnlySendTo(std::optional<int> place);
     // The same as showInNote() for the two buttons.
     void showSwitchesInNote(bool isMuteInNote, bool isSoloInNote);
     void forgetInput();
@@ -47,6 +50,9 @@ public:
     // The same as onRightClick for the two buttons.
     std::function<bool()> onRightClickMute = [] { return false; };
     std::function<bool()> onRightClickSolo = [] { return false; };
+    // The same as keepStill for the two buttons, from the press until after the click.
+    std::function<HeardControls::Token()> keepMuteStill = [] { return nullptr; };
+    std::function<HeardControls::Token()> keepSoloStill = [] { return nullptr; };
 
     const juce::OwnedArray<SliderBox>& sendBoxes() const { return sends; } // One for each place.
 
@@ -57,6 +63,8 @@ public:
     static constexpr int sendStep = 25;
     static constexpr int aboveSends = 18;
     static constexpr int spaceForSends = effectPlaceCount * sendStep + 12;
+    // How much stays free above a single send and the name.
+    static constexpr int aboveOnlySend = (effectPlaceCount - 1) * sendStep;
 
 private:
     void addSends();
@@ -65,6 +73,7 @@ private:
     void describeSwitches();
 
     juce::OwnedArray<SliderBox> sends;
+    std::optional<int> onlyPlace;
     std::array<const EffectKind*, effectPlaceCount> shownKinds{}; // Null for an empty place.
     MeantSwitch<juce::TextButton, SwitchPlace> mute{"MUTE"};
     MeantSwitch<juce::TextButton, SwitchPlace> solo{"SOLO"};

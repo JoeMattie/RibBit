@@ -1,6 +1,8 @@
 #pragma once
 
+#include "synth/mix/CompressorEffect.h"
 #include "synth/mix/DelayEffect.h"
+#include "synth/mix/EqEffect.h"
 #include "synth/mix/FilterEffect.h"
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/ReverbEffect.h"
@@ -15,14 +17,16 @@
 namespace iconsequence {
 
 /// The rack of effects that all tracks share. Each place gets a share of every track, and only what its effect makes
-/// of that comes back. Safe on the sound thread, apart from the constructor.
+/// of that comes back. Through a filter, an EQ and a compressor, the tracks go themselves. Safe on the sound thread,
+/// apart from the constructor.
 class EffectRack {
 public:
     /// Allocates the memory for every kind of effect in every place. No block may be longer than `mostFrames`.
     EffectRack(double sampleRateToUse, int mostFrames);
 
-    /// Lets the tracks go through the filters, one after the other. Comes before addTo(), so that the other effects get
-    /// what is left. `earlier` is what each track still plays of the song before, and goes through the filters of that.
+    /// Lets the tracks go through the filters, EQs and compressors, one after the other. Comes before addTo(), so that
+    /// the other effects get what is left. `earlier` is what each track still plays of the song before, and goes
+    /// through those of that song.
     void filter(const TrackBlocks& tracks, const TrackBlocks& earlier, const HeardRack& wanted);
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
@@ -30,21 +34,48 @@ public:
     void addTo(StereoBlock out, const TrackBlocks& heard, const HeardRack& wanted, double stepFrames);
 
     /// Ends what still sounds in here with a short fade. This end keeps the master volume that it had, and comes from
-    /// addEndsTo().
+    /// addEndsTo(). What begins now sounds the same each time, also in an export.
     void end(float masterGain);
 
     /// The same, because another song is opened. The next block starts with its settings instead of moving there.
     void leaveSong(float masterGain);
     void addEndsTo(StereoBlock out) { endsAfterMaster.addTo(out); }
 
+    /// The next block has its sends and amounts at once, because the song starts again and no track sounds. The
+    /// compressors begin anew with it. What rings goes on, and no amount jumps in what it goes through, or that would
+    /// click.
+    void startAfresh() { startsAfresh = true; }
+
     /// Whether anything can still come from addTo() without new sound.
     bool isRinging() const;
     bool isSilent() const;
+    /// The same, and each compressor has let go completely. That can take longer than the last sound.
+    bool isAtRest() const;
 
 private:
+    /// What the tracks go through in one place. When another kind of effect comes there, they still take a moment to
+    /// leave the one before.
+    struct Passage {
+        explicit Passage(double sampleRate) : filter(sampleRate), eq(sampleRate), compressor(sampleRate) {}
+
+        void follow(const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts);
+        /// Whatever holds no sound stands where it goes at once, unless something rings into it. `isQuiet` says whether
+        /// nothing rings in the places before, and the answer says the same for the next place.
+        bool arriveInSilence(bool isQuiet);
+        void letThrough(const TrackBlocks& tracks);
+        void turnDown(float gain);
+        void beginSteps() { eq.beginSteps(); }
+        /// A compressor holds no sound.
+        bool isSilent() const { return filter.isSilent() && eq.isSilent(); }
+
+        FilterEffect filter;
+        EqEffect eq;
+        CompressorEffect compressor;
+    };
+
     struct Place {
         explicit Place(double sampleRate)
-            : delay(sampleRate), reverb(sampleRate), filter(sampleRate), filterOfSongBefore(sampleRate)
+            : delay(sampleRate), reverb(sampleRate), passage(sampleRate), passageOfSongBefore(sampleRate)
         {
         }
 
@@ -63,8 +94,8 @@ private:
         // No more than one of them sounds, because another kind of effect ends the one before.
         DelayEffect delay;
         ReverbEffect reverb;
-        FilterEffect filter;
-        FilterEffect filterOfSongBefore;
+        Passage passage;
+        Passage passageOfSongBefore;
     };
 
     void follow(Place& place, const HeardEffect& wanted);
@@ -76,6 +107,7 @@ private:
     int fadeFrames;
     int moveFrames;
     bool isFirstBlock = true;
+    bool startsAfresh = false;
     std::vector<Place> places;
     std::vector<float> incoming; ///< For one place, first the left side and then the right one.
     std::vector<float> ending;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Eq.h"
 #include "core/model/Song.h"
 #include "synth/mix/HeardValue.h"
 
@@ -44,7 +45,34 @@ struct HeardFilter {
     friend bool operator==(const HeardFilter&, const HeardFilter&) = default;
 };
 
-using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter>;
+struct HeardEqBand {
+    EqBand::Type type = EqBand::Type::bell;
+    HeardValue frequency;
+    HeardValue gain; ///< In decibels.
+    HeardValue q;    ///< No longer in tenths.
+
+    friend bool operator==(const HeardEqBand&, const HeardEqBand&) = default;
+};
+
+struct HeardEq {
+    std::array<HeardEqBand, Eq::bandCount> bands;
+    bool isOn = true;
+
+    friend bool operator==(const HeardEq&, const HeardEq&) = default;
+};
+
+struct HeardCompressor {
+    HeardValue threshold; ///< In decibels. At 0, a sound reaches fullLevel.
+    HeardValue ratio;     ///< At 4, a quarter of the decibels over the threshold is left. At 1, all of them.
+    HeardValue attack;    ///< In milliseconds. After this time, it has gone about two thirds of the way.
+    HeardValue release;   ///< The same for the way back.
+    HeardValue gain;      ///< In decibels.
+    bool isOn = true;
+
+    friend bool operator==(const HeardCompressor&, const HeardCompressor&) = default;
+};
+
+using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor>;
 
 /// Everything that the rack goes by.
 struct HeardRack {
@@ -55,6 +83,8 @@ struct HeardRack {
 HeardDelay asHeard(const Delay& delay);
 HeardReverb asHeard(const Reverb& reverb);
 HeardFilter asHeard(const TrackFilter& filter);
+HeardEq asHeard(const Eq& eq);
+HeardCompressor asHeard(const Compressor& compressor);
 
 /// As the song has it, without any automation. Safe on the sound thread.
 HeardRack rackOf(const Song& song);
