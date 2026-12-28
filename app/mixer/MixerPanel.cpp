@@ -12,8 +12,10 @@ ControlName ofTrack(int track, const char* setting)
 }
 } // namespace
 
-MixerPanel::MixerPanel(AppContext& contextToUse)
-    : context(contextToUse), shownSong(context.editor.song().identity.value)
+MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& positionsToUse,
+                       mixer::EffectShelf::WidthOf widthOf)
+    : context(contextToUse), positions(positionsToUse), shownSong(context.editor.song().identity.value),
+      shelf(std::move(widthOf))
 {
     setTitle("Effects");
     setFocusContainerType(FocusContainerType::focusContainer);
@@ -23,6 +25,10 @@ MixerPanel::MixerPanel(AppContext& contextToUse)
     connect(board.masterStrip(), mixer::masterVolume());
     for (int place = 0; place < effectPlaceCount; ++place)
         addCard(place);
+    addAndMakeVisible(shelf);
+    shelf.slideTo(positions[shownSong]);
+    shelf.onSlide = [this] { positions[shownSong] = shelf.position(); };
+    board.onShowEffect = [this](int place) { shelf.glideTo(static_cast<size_t>(place)); };
 
     context.songChanges.addChangeListener(this);
     showSong();
@@ -75,7 +81,7 @@ void MixerPanel::addCard(int place)
     card->onSwitch = [this, place] {
         press(switchEffect(place, !isSwitchedOn(context.editor.song().effects[static_cast<size_t>(place)])));
     };
-    addAndMakeVisible(card);
+    shelf.add(*card);
 }
 
 void MixerPanel::connect(mixer::VolumeControl& control, const ControlName& name)
@@ -113,6 +119,7 @@ void MixerPanel::change(const juce::Component& slider, const Command& command)
     }
     beginOrGoOn(slider);
     context.workspace.change(command, this);
+    showOnShelf(mixer::EffectShelf::ChangedBy::hand);
 }
 
 void MixerPanel::press(const Command& command)
@@ -120,6 +127,7 @@ void MixerPanel::press(const Command& command)
     // While a finger holds the grid, a second one must not change the song.
     if (!context.workspace.isGridHeld() && !context.workspace.refusesWhileArmed())
         context.workspace.change(command);
+    showOnShelf(mixer::EffectShelf::ChangedBy::hand);
     showSong(); // A screen reader may have switched the button by itself.
 }
 
@@ -165,6 +173,7 @@ void MixerPanel::showSong()
     const auto& song = context.workspace.songOnControls();
     const int armings = context.workspace.armings();
     const bool isOtherSong = std::exchange(shownSong, song.identity.value) != song.identity.value;
+    const int position = positions[shownSong];
     if (std::exchange(shownArmings, armings) != armings || isOtherSong) {
         board.forgetInput();
         for (auto* card : cards)
@@ -173,6 +182,9 @@ void MixerPanel::showSong()
     board.show(song);
     for (int place = 0; place < cards.size(); ++place)
         cards[place]->show(song.effects[static_cast<size_t>(place)]);
+    showOnShelf(heldSliders > 0 ? mixer::EffectShelf::ChangedBy::hand : mixer::EffectShelf::ChangedBy::elsewhere);
+    if (isOtherSong)
+        shelf.slideTo(position);
     showWhatIsInNote();
 }
 
@@ -181,6 +193,12 @@ void MixerPanel::moveMeters()
     const auto now = mixer::LevelMeters::Clock::now();
     if (meters.update(context.engine.takeLevels(), now, context.heard.delaySeconds()))
         board.showMeters(meters.places());
+}
+
+void MixerPanel::showOnShelf(mixer::EffectShelf::ChangedBy by)
+{
+    shelf.show(context.editor.song().effects, by);
+    board.linkNames(shelf.canSlide());
 }
 
 void MixerPanel::showWhatIsInNote()
@@ -199,13 +217,8 @@ void MixerPanel::showWhatIsInNote()
 
 void MixerPanel::resized()
 {
-    constexpr int spaceBetween = 7;
-    auto area = getLocalBounds();
-    const int width = (area.getWidth() - spaceBetween * (cards.size() - 1)) / cards.size();
-    for (auto* card : cards) {
-        card->setBounds(area.removeFromLeft(width));
-        area.removeFromLeft(spaceBetween);
-    }
+    shelf.setBounds(getLocalBounds());
+    board.linkNames(shelf.canSlide());
 }
 
 } // namespace iconsequence

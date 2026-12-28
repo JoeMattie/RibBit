@@ -42,6 +42,9 @@ public:
     // `changes` tells when they can again, and not always when they cannot any more.
     bool canChangeSongs() const { return isFree() && inView->savesAsRunning == 0; }
     void show(WhichSong);
+    // The song that is not in view, for the marks in the list of songs. It has no files while only one is open, and a
+    // file that is still on its way into it does not count yet.
+    OpenElsewhere otherSong() const;
     // The other song can come into view between a press and the answer of a drive. What was pressed is still for the
     // song that was in view then. Without a place, it is for the one that is in view now.
     using PressedIn = std::optional<WhichSong>;
@@ -244,9 +247,9 @@ private:
         std::unique_ptr<SongKeeper> keeper; // Last, so that it goes first. No answer arrives after that.
 
         juce::File file() const; // Empty when it has none.
-        // That one, the one that is on its way into it, and the file of a Save as that runs, or of which nobody knows
-        // yet how it ended.
-        std::vector<std::filesystem::path> files() const;
+        // That one, and the file of a Save as that runs, or of which nobody knows yet how it ended.
+        std::vector<std::filesystem::path> ownFiles() const;
+        std::vector<std::filesystem::path> files() const; // Also the one that is on its way into it.
     };
     struct FileToOpen {
         juce::File file;

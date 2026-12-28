@@ -24,7 +24,7 @@ struct EqCoefficients {
 EqCoefficients designEqBand(EqShape shape, double hertz, double decibels, double q, double sampleRate);
 
 /// By how many decibels the EQ makes this tone louder. This is worked out from the very filters that sound, for a
-/// picture of the curve.
+/// picture of the curve. Only for tones above 0 Hz and below half of the sample rate.
 double eqGainAt(const HeardEq& eq, double hertz, double sampleRate);
 
 } // namespace iconsequence
