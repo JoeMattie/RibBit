@@ -1,6 +1,7 @@
 #include "synth/mix/EqEffect.h"
 
 #include <algorithm>
+#include <cmath>
 #include <span>
 
 namespace iconsequence {
@@ -40,10 +41,12 @@ void EqEffect::follow(const HeardEq& eq, const Amounts& amounts)
     for (std::size_t number = 0; number < bands.size(); ++number)
         bands[number].follow(eq.bands[number], isUnheard);
     moveTo(amounts);
+    isIn = true;
 }
 
 void EqEffect::leave()
 {
+    isIn = false;
     moveTo({});
 }
 
@@ -52,11 +55,21 @@ void EqEffect::moveTo(const Amounts& amounts)
     for (std::size_t track = 0; track < amounts.size(); ++track) {
         if (isNew)
             amountOf[track].jumpTo(amounts[track].now);
-        else
+        else if (isIn)
             amountOf[track].follow(amounts[track], moveFrames);
+        else // Also when the amount slides, because the whole way there is more than one piece of a slide.
+            amountOf[track].moveTo(amounts[track].now, moveFrames);
         isUsed[track] = isUsed[track] || goesThrough(amountOf[track]);
     }
     isNew = false;
+}
+
+void EqEffect::beginSteps()
+{
+    if (frameInStep != 0)
+        for (EqBandFilter& band : bands)
+            band.cutStep(frameInStep);
+    frameInStep = 0;
 }
 
 void EqEffect::letThrough(const TrackBlocks& tracks)
@@ -82,8 +95,12 @@ void EqEffect::beginStep()
     Lanes usedLanes{};
     for (std::size_t track = 0; track < isUsed.size(); ++track)
         usedLanes[2 * track] = usedLanes[2 * track + 1] = isUsed[track] ? 1.0f : 0.0f;
-    for (EqBandFilter& band : bands)
-        band.beginStep(usedLanes);
+    float liftAfter = 1;
+    for (std::size_t number = bands.size(); number-- > 0;) {
+        bands[number].beginStep(usedLanes, loudestIn, liftAfter);
+        liftAfter *= bands[number].mostLift();
+    }
+    loudestIn.fill(0);
 }
 
 /// The frames lie in one step. All tracks go through together, because the processor can do the same for several values
@@ -107,6 +124,9 @@ void EqEffect::letThrough(const TrackBlocks& tracks, std::size_t start, std::siz
                 dry[frame][2 * track] = tracks[track].left[start + frame];
                 dry[frame][2 * track + 1] = tracks[track].right[start + frame];
             }
+    for (std::size_t frame = 0; frame < frames; ++frame)
+        for (std::size_t lane = 0; lane < loudestIn.size(); ++lane)
+            loudestIn[lane] = std::max(loudestIn[lane], std::abs(dry[frame][lane]));
     std::array<Lanes, framesInStep> wet = dry;
     for (EqBandFilter& band : bands)
         if (band.isAtWork())

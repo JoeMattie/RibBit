@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../controls/ToolButton.h"
+#include "EffectShelf.h"
 
 namespace iconsequence {
 
@@ -20,6 +21,7 @@ private:
 
     AppContext& context;
     juce::Component* mixer = nullptr; // While it is open. It belongs to the page.
+    mixer::ShelfPositions shelfPositions;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerButton)
 };
