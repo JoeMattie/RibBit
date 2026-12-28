@@ -1134,13 +1134,17 @@ void SongDesk::openFolderWindow(ChosenFolder& folder)
 {
     isChoosingFile = true;
     lookBeforeUse(folder, [this, &folder] {
-        background.run([places = folder.places()] { return folderToStartIn({places.inUse()}, places.usual); },
-                       [this, &folder](const juce::File& startsIn) {
-                           windows->chooseFolder("Choose a folder", startsIn,
-                                                 [this, &folder](const std::optional<juce::File>& chosen) {
-                                                     chosen ? tryFolder(folder, *chosen) : windowHasClosed();
-                                                 });
-                       });
+        // The usual folder is not made only for this window. Nobody may ever need it.
+        background.run(
+            [places = folder.places()] {
+                return folderToStartIn({places.inUse(), places.usual.getParentDirectory()}, places.usual);
+            },
+            [this, &folder](const juce::File& startsIn) {
+                windows->chooseFolder("Choose a folder", startsIn,
+                                      [this, &folder](const std::optional<juce::File>& chosen) {
+                                          chosen ? tryFolder(folder, *chosen) : windowHasClosed();
+                                      });
+            });
     });
 }
 

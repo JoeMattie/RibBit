@@ -67,6 +67,20 @@ TEST_CASE("chosen folder: exports begin there at once and after a restart, and t
     CHECK(last.begins() == rig.folders.exports);
 }
 
+TEST_CASE("chosen folder: to choose one does not make the usual one, which would stay empty")
+{
+    ExportsRig rig;
+    const auto usual = rig.folders.exports;
+    REQUIRE_FALSE(usual.exists());
+    const auto mixes = rig.make("Mixes");
+    rig.openFolderWindow();
+    CHECK(rig.windows->startedAt == usual.getParentDirectory());
+    rig.windows->choose(mixes);
+    rig.settle();
+    CHECK(rig.begins() == mixes);
+    CHECK_FALSE(usual.exists());
+}
+
 TEST_CASE("chosen folder: WAV, MP3 and MIDI begin there as well")
 {
     ExportsRig rig;
