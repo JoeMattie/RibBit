@@ -14,7 +14,7 @@ struct ChangeText {
     juce::String control;            // Such as "Instrument 6, LFO speed" or "Instrument 6, oscillator 2, Pan"
     juce::String value;              // Such as "400 Hz"
     std::optional<ControlName> name; // Empty for what a newer version has put there.
-    juce::String remark{};           // Why it does nothing now, such as "no Filter in FX 3 now". Mostly empty.
+    juce::String remark{};           // Why it may do nothing, such as "no Filter in FX 3 now". Mostly empty.
 
     friend bool operator==(const ChangeText&, const ChangeText&) = default;
 };

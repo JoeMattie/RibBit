@@ -87,6 +87,23 @@ TEST_CASE("a note says when the effect that it changes is not there")
     CHECK(lineOf(song) == "FX 3 Filter, Cutoff: 800 Hz");
 }
 
+TEST_CASE("a note says which of its Gaps counts only with Sync, and which only without")
+{
+    const auto lines = [](bool isSynced, const ControlChanges& changes) {
+        Song song;
+        song.effects[2] = Reverb{.gapSync = isSynced};
+        juce::StringArray all;
+        for (const auto& change : textOf(changes, song))
+            all.add(inOneLine(change));
+        return all;
+    };
+    const ControlChanges both{{"effect.3.reverb.gap_ms", 25.0}, {"effect.3.reverb.gap_steps", 1.5}};
+    const juce::String inTime{"FX 3 Reverb, Gap: 25 ms"}, inSteps{"FX 3 Reverb, Gap: 1.5 steps"};
+    CHECK(lines(false, both) == juce::StringArray{inTime, inSteps + " (only with Sync on)"});
+    CHECK(lines(true, both) == juce::StringArray{inTime + " (only with Sync off)", inSteps});
+    CHECK(lines(true, {{"effect.3.reverb.length_ms", 1500.0}}) == juce::StringArray{"FX 3 Reverb, Length: 1.5 s"});
+}
+
 TEST_CASE("a note that chooses a drawn wave has the name of that wave in its list")
 {
     Song song;

@@ -231,13 +231,19 @@ juce::String shortNameOf(const std::optional<ControlName>& name)
     return nameOf(*info).upToFirstOccurrenceOf(" ", false, false);
 }
 
-// Another effect can stand in the place now, or none.
+// Another effect can stand in the place now, or none. And a reverb has two Gaps, of which Sync chooses one.
 juce::String whyWithoutEffect(const std::optional<ControlName>& name, const Song& song)
 {
     const auto inRack = name ? settingInRack(*name) : std::nullopt;
-    if (!inRack || inRack->control.valueIn(song.effects.at(static_cast<std::size_t>(name->number - 1))))
+    if (!inRack)
         return {};
-    return juce::String{"no "} + inRack->kind.name + " in FX " + juce::String{name->number} + " now";
+    const auto& effect = song.effects.at(static_cast<std::size_t>(name->number - 1));
+    if (!inRack->control.valueIn(effect))
+        return juce::String{"no "} + inRack->kind.name + " in FX " + juce::String{name->number} + " now";
+    const auto* reverb = std::get_if<Reverb>(&effect);
+    if (reverb == nullptr || inRack->slider == nullptr || inRack->slider->isShown(effect))
+        return {};
+    return reverb->gapSync ? "only with Sync off" : "only with Sync on"; // Another note can switch Sync over.
 }
 
 } // namespace
