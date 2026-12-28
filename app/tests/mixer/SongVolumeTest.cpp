@@ -6,6 +6,7 @@
 #include "FaderMouse.h"
 #include "MixerRig.h"
 #include "grid/GridArea.h"
+#include "tests/support/Songs.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -15,7 +16,7 @@ constexpr int atFirst = 73; // Which no click and no notch of the wheel gives by
 
 Song songAt(int volume)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.masterVolume = Volume{volume};
     return song;
 }
@@ -78,10 +79,10 @@ struct VolumePage : Rig {
         press(amount, later);
         release(amount);
     }
-    void turnWheel(float notches)
+    void turnWheel(int upOrDown) // By one notch, so 1 or -1.
     {
-        constexpr float notch = 120.0f / 256.0f; // As FaderMouse turns it, which is 5%.
-        window.turnWheelAt(slider(), placeOf(50), {0.0f, notch * notches, false, false, false}, time += 10);
+        const auto turned = FaderMouse::oneNotch * static_cast<float>(upOrDown);
+        window.turnWheelAt(slider(), placeOf(50), {0.0f, turned, false, false, false}, time += 10);
     }
 
     // A hand on any slider that lies down. It holds it until letGoOf().
@@ -126,11 +127,11 @@ TEST_CASE("Volume and Master show the same, whichever of the two is moved")
         rig.number().setText("55", juce::sendNotificationSync);
         rig.checkThatAllSay(55);
         rig.turnWheel(1);
-        rig.checkThatAllSay(60);
+        rig.checkThatAllSay(56);
         rig.undo();
         rig.checkThatAllSay(55);
         rig.redo();
-        rig.checkThatAllSay(60);
+        rig.checkThatAllSay(56);
         rig.open(songAt(12));
         rig.checkThatAllSay(12);
         if (!isMixerOpen)
@@ -249,7 +250,7 @@ TEST_CASE("a drag right after a click, and the wheel right after a drag, are ste
     rig.dragTo(10);
     rig.release(10);
     rig.turnWheel(1);
-    rig.checkThatAllSay(15);
+    rig.checkThatAllSay(11);
     for (const int before : {10, 40, atFirst}) {
         rig.undo();
         rig.checkThatAllSay(before);
@@ -274,7 +275,7 @@ TEST_CASE("a click and the wheel within the time of a double-click may share one
             letTimeGoBy(test.wheelAfterMs);
             rig.time += test.wheelAfterMs;
             rig.turnWheel(1);
-            constexpr int last = 30;
+            constexpr int last = 26;
             rig.checkThatAllSay(last);
 
             rig.undo();
@@ -315,7 +316,7 @@ TEST_CASE("a turn of the wheel after the time of a double-click is a step of its
                 letTimeGoBy(test.wheelAfterMs);
             rig.time += test.wheelAfterMs;
             rig.turnWheel(1);
-            rig.checkThatAllSay(30);
+            rig.checkThatAllSay(26);
 
             rig.undo();
             rig.checkThatAllSay(25);

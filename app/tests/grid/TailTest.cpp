@@ -4,6 +4,7 @@
 #include "ExamplePatterns.h"
 #include "TestGrid.h"
 #include "synth/ControlTurn.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -31,7 +32,7 @@ Song songWithSounds()
     const auto sound = [](std::map<std::string, ControlValue> controls) {
         return Instrument{.name = "Sound", .controls = std::move(controls)};
     };
-    auto song = makeNewSong();
+    auto song = songWithFourPatterns();
     song.instruments = {sound({{"sustain", 100.0}}),
                         sound({{"decay", 450.0}, {"sustain", 0.0}}),
                         sound({{"attack", 8 * stepMs}, {"sustain", 100.0}}),
@@ -457,7 +458,7 @@ TEST_CASE("tails follow a control for as long as it is dragged, on all notes of 
     WatchedGrid t{slots};
     t.context.workspace.setInstrument(letGoAfter4Steps);
     OwnPresetsInMemory own;
-    PresetList presets{builtInPresets(), own};
+    PresetList presets{builtInPresets(), own, t.context};
     OpenInstrument open{t.context, controlTable(), presets};
     t.checkRedraw();
     const auto atStart = test::drawGrid(t.grid.shownPicture());
@@ -545,7 +546,7 @@ TEST_CASE("one movement of a control works all tails out once and draws one area
     test::TestGrid t;
     t.openPattern(test::patternWithManyTails(), songWithSounds());
     OwnPresetsInMemory own;
-    PresetList presets{builtInPresets(), own};
+    PresetList presets{builtInPresets(), own, t.context};
     OpenInstrument open{t.context, controlTable(), presets};
     open.set(control("sustain"), 50);
     t.settle();
@@ -571,7 +572,7 @@ TEST_CASE("one movement of a control works all tails out once and draws one area
 
 TEST_CASE("all tails of a track are one drawing command, however many notes fade there and however large the window is")
 {
-    auto song = makeNewSong();
+    auto song = songWithFourPatterns();
     song.instruments[0].controls = {{"decay", 2000.0}, {"sustain", 0.0}};
     const auto picture = pictureOf(test::patternWithManyTails(), song);
     for (const auto scale : {1.0f, 2.0f, 4.0f}) {
@@ -704,7 +705,7 @@ TEST_CASE("how long one picture of the fullest pattern takes while a control is 
     constexpr float scale = 2.0f;
     constexpr int movements = 40;
     test::TestGrid t;
-    auto song = makeNewSong();
+    auto song = songWithFourPatterns();
     song.instruments[0].controls = {{"decay", 2000.0}, {"sustain", 90.0}};
     t.openPattern(test::patternWithManyTails(), song);
     // Like the window. On Windows, only an image without transparency is copied from one format to another each time.

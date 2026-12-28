@@ -264,7 +264,7 @@ TEST_CASE("an instrument setting that is not a number is refused")
 
 TEST_CASE("moving a place past an equal one is a change with an undo step of its own")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.order = inFirstRow({PatternId{1}, PatternId{1}});
     Editor editor(song);
     const Identity first = editor.song().order[0].identity;

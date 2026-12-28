@@ -1,6 +1,7 @@
 #include "ExamplePatterns.h"
 
 #include "synth/instruments/Presets.h"
+#include "tests/support/Songs.h"
 
 namespace iconsequence::test {
 
@@ -107,7 +108,7 @@ SlotGrid patternWithManyTails()
 
 Song songWithEverySound()
 {
-    auto song = makeNewSong();
+    auto song = songWithFourPatterns();
     song.instruments.clear();
     for (const auto& preset : builtInPresets())
         song.instruments.push_back(preset.sound);

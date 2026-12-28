@@ -42,7 +42,7 @@ SoundRules rulesOfSynth()
 /// Two columns with a note on every fourth step. Automation notes change the sound, the faders, MUTE and the master.
 Song songWithAutomation()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.order.push_back(Column::with(patternWithNumber(1)));
     for (const std::size_t pattern : {0, 1})
         for (int step = 0; step < stepCount; step += 4)

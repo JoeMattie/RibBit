@@ -133,6 +133,7 @@ void changeOneOfTwo(bool startsAgain)
 TEST_CASE("the person's own waves are kept beside the sounds, and still waves the next time the app starts")
 {
     SoundsRig rig;
+    test::Rig app;
     rig.settle();
     const DrawnWave tent{"Tent", {-10'000, 10'000, -10'000}};
     REQUIRE(rig.own->save({soundCalled("Tent")})); // A sound can have the same name.
@@ -140,17 +141,17 @@ TEST_CASE("the person's own waves are kept beside the sounds, and still waves th
     rig.restart();
 
     REQUIRE(rig.own->all().size() == 2);
-    const PresetList sounds{builtInPresets(), *rig.own};
-    const PresetList waves{builtInWaves(), *rig.own, PresetList::Of::waves};
+    const PresetList sounds{builtInPresets(), *rig.own, app.app};
+    const auto waves = PresetList::ofWaves(*rig.own);
     REQUIRE(sounds.allNamed("Tent").size() == 1);
     REQUIRE(waves.allNamed("Tent").size() == 1);
-    CHECK(sounds.allNamed("Tent").front().number != waves.allNamed("Tent").front().number);
-    CHECK(sounds.folders().size() == 2); // Defaults and Custom 1. Only the disk shows the folder of the waves.
+    CHECK(sounds.allNamed("Tent").front().id != waves.allNamed("Tent").front().id);
+    CHECK(sounds.folders().size() == 3); // This song, Defaults and Custom 1. Only the disk shows that of the waves.
     const auto kept = waves.allNamed("Tent").front();
     CHECK(kept.sound->controls.at("drawn_wave") == ControlValue{tent});
-    CHECK_FALSE(kept.isNewer);
+    CHECK(std::ranges::none_of(rig.own->all(), [](const OwnPreset& own) { return own.report.newer; }));
 
-    REQUIRE(rig.own->remove(kept.id()));
+    REQUIRE(rig.own->remove(kept.ownId()));
     rig.settle();
     CHECK(rig.files().size() == 1);
     CHECK(sounds.allNamed("Tent").size() == 1);
@@ -160,28 +161,29 @@ TEST_CASE("the person's own waves are kept beside the sounds, and still waves th
 TEST_CASE("a sound and a wave share a folder on the disk, and neither takes the place of the other")
 {
     SoundsRig rig;
+    test::Rig app;
     rig.settle();
     const DrawnWave tent{"Tent", {-10'000, 10'000, -10'000}};
     REQUIRE(rig.own->save(asOwnWave(tent)));
     REQUIRE(rig.own->save({soundCalled("Sea"), "Waves"})); // As in a folder that somebody has made by hand.
     const auto check = [&](int foldersInList) {
         rig.restart();
-        const PresetList sounds{builtInPresets(), *rig.own};
-        const PresetList waves{builtInWaves(), *rig.own, PresetList::Of::waves};
+        const PresetList sounds{builtInPresets(), *rig.own, app.app};
+        const auto waves = PresetList::ofWaves(*rig.own);
         CHECK(static_cast<int>(sounds.folders().size()) == foldersInList);
         CHECK(sounds.problemWithFolderName("waves"));
         CHECK(sounds.problemWith({"tent", "Waves"}));
         CHECK_FALSE(sounds.problemWith({"tent", ""}));
-        CHECK(waves.problemWith(idOfOwnWave("sea")).has_value() == (foldersInList == 3));
+        CHECK(waves.problemWith(idOfOwnWave("sea")).has_value() == (foldersInList == 4));
         CHECK_FALSE(rig.own->save({soundCalled("tent"), "Waves"}));
         CHECK_FALSE(rig.own->rename({"Sea", "Waves"}, "Tent"));
         REQUIRE(waves.allNamed("Tent").size() == 1);
         CHECK(*drawnWaveIn(waves.allNamed("Tent").front().sound->controls) == tent);
     };
-    check(3);
+    check(4);
     REQUIRE(rig.own->remove({"Sea", "Waves"}));
     rig.settle();
-    check(2);
+    check(3);
     CHECK(rig.files().size() == 1);
     CHECK(rig.asked.empty());
 }
@@ -189,6 +191,7 @@ TEST_CASE("a sound and a wave share a folder on the disk, and neither takes the 
 TEST_CASE("a sound with a drawn wave is still a sound the next time the app starts, wherever it is")
 {
     SoundsRig rig;
+    test::Rig app;
     rig.settle();
     const DrawnWave tent{"Tent", {-10'000, 10'000, -10'000}};
     auto plain = asOwnWave(tent).sound;
@@ -209,8 +212,8 @@ TEST_CASE("a sound with a drawn wave is still a sound the next time the app star
     rig.restart();
 
     REQUIRE(rig.own->all().size() == 4);
-    const PresetList sounds{builtInPresets(), *rig.own};
-    const PresetList waves{builtInWaves(), *rig.own, PresetList::Of::waves};
+    const PresetList sounds{builtInPresets(), *rig.own, app.app};
+    const auto waves = PresetList::ofWaves(*rig.own);
     CHECK(sounds.allNamed("Plain").size() == 2);
     CHECK(sounds.allNamed("Quiet").size() == 1);
     const auto inPads = sounds.soundsIn({SoundFolder::Kind::own, "Pads"});

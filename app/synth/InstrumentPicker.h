@@ -9,7 +9,9 @@ namespace iconsequence {
 // after the last instrument is an empty slot for a new one.
 class InstrumentPicker final : public juce::Component, private Workspace::Listener {
 public:
-    InstrumentPicker(OpenInstrument&, AppContext&);
+    enum class Place { strip, editPanel };
+
+    InstrumentPicker(OpenInstrument&, AppContext&, Place = Place::strip);
     ~InstrumentPicker() override;
 
     static constexpr int width = 312;

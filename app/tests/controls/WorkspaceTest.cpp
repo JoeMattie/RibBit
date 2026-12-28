@@ -60,7 +60,7 @@ TEST_CASE("Stop note puts one stop on each selected track, on the cursor's step,
     // All that a slot can hold, with gaps between, in and beside the selection.
     const Slot glide = Note{.pitch = Pitch(50), .velocity = Velocity(20), .glide = true};
     const std::vector<Slot> kinds{Note{}, Empty{}, glide, Stop{}, PatternBreak{}, Empty{}, Note{}};
-    Song before = makeNewSong();
+    Song before = songWithFourPatterns();
     for (int track = 0; track < trackCount; ++track)
         for (int step = 0; step < stepCount; ++step)
             slotIn(before, 0, {track, step}) = kinds.at(static_cast<std::size_t>(track * 3 + step) % kinds.size());
@@ -102,7 +102,7 @@ TEST_CASE("Stop note puts one stop on each selected track, on the cursor's step,
 TEST_CASE("Stop note where all selected tracks have a stop already leaves nothing to undo")
 {
     Rig rig;
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     for (const int track : {3, 4, 5})
         slotIn(song, 0, {track, 7}) = Stop{};
     REQUIRE(rig.app.workspace.openSong(song).ok());
@@ -148,7 +148,7 @@ TEST_CASE("when the song has no room for another pattern, Stop note writes nothi
     Rig rig;
     Workspace& workspace = rig.app.workspace;
     rig.app.toggles.set(Toggle::moveCursorAfterNote, true);
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.order.at(0).at(3).reset();
     song.patterns.clear();
     for (int number = 0; number < mostPatterns; ++number) {
@@ -444,15 +444,23 @@ TEST_CASE("when the place on screen is removed, the one that takes its place is 
     CHECK(ear.patternChanges == 1);
 }
 
-TEST_CASE("a new song starts with the whole column selected")
+TEST_CASE("the app starts with a new song and its only pattern selected, and an opened song with the whole column")
 {
-    Rig rig;
+    Rig rig(std::make_unique<juce::PropertySet>(), SongFiles::none());
     Workspace& workspace = rig.app.workspace;
+    CHECK(rig.app.editor.song() == makeNewSong());
+    CHECK(workspace.selectedSlot() == OrderSlot{0, 0});
+    CHECK(workspace.cursor() == SlotPosition{});
+    REQUIRE(workspace.openSong(songWithFourPatterns()).ok());
     CHECK(workspace.shownPlace() == 0);
     CHECK_FALSE(workspace.selectedSlot());
     workspace.goToSlot({0, 2});
-    REQUIRE(workspace.openSong(makeNewSong()).ok());
+    REQUIRE(workspace.openSong(songWithFourPatterns()).ok());
     CHECK_FALSE(workspace.selectedSlot());
+    workspace.goToSlot({0, 2});
+    REQUIRE(workspace.openSong(makeNewSong(), 0).ok());
+    CHECK(workspace.selectedSlot() == OrderSlot{0, 0});
+    CHECK(workspace.cursor() == SlotPosition{});
 }
 
 TEST_CASE("a tap on a pattern in the song selects it, and the cursor goes into its row")
@@ -522,7 +530,7 @@ TEST_CASE("opening a song starts afresh")
     Rig rig;
     Workspace& workspace = rig.app.workspace;
     workspace.select(SlotRect::spanning({3, 3}, {5, 5}));
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.name = "Other";
     REQUIRE(workspace.openSong(song).ok());
     CHECK(rig.app.editor.song().name == "Other");

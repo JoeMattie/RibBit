@@ -147,12 +147,13 @@ TEST_CASE("turns of the wheel over a box are one step to undo until another one 
 {
     EffectsRig rig;
     FaderMouse send{rig.send(3, 1)}, repeats{rig.setting(1, "Repeats")}, left{rig.setting(1, "Left")};
-    send.turnWheel(1);
-    send.turnWheel(1);
+    send.turnWheel(2);
+    CHECK(rig.sent(3, 1) == 5);
+    send.turnWheel(2);
     CHECK(rig.sent(3, 1) == 10);
-    repeats.turnWheel(1);
+    repeats.turnWheel(2);
     CHECK(rig.delay().repeats == Repeats{34});
-    left.turnWheel(1);
+    left.turnWheel(2);
     CHECK(rig.delay().left == EchoSteps{3});
 
     rig.app.workspace.undo();
@@ -163,6 +164,25 @@ TEST_CASE("turns of the wheel over a box are one step to undo until another one 
     rig.app.workspace.undo();
     CHECK(rig.sent(3, 1) == 0);
     CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("neither the wheel nor a hand changes a send to an empty place, and there is nothing to undo")
+{
+    EffectsRig rig;
+    const Song before = rig.app.editor.song();
+    auto& send = rig.send(3, 2);
+    REQUIRE_FALSE(send.isEnabled());
+    FaderMouse mouse{send};
+    mouse.turnWheel(2);
+    mouse.drag(-105.0f);
+    mouse.doubleClick();
+    CHECK(rig.app.editor.song() == before);
+    CHECK_FALSE(rig.app.editor.canUndo());
+
+    rig.press(rig.add(2));
+    CHECK(rig.sent(3, 2) == 0);
+    mouse.turnWheel(2);
+    CHECK(rig.sent(3, 2) == 5);
 }
 
 TEST_CASE("arrow keys change a box by the smallest amount, and a double-click returns it to its usual one")
