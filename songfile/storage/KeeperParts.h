@@ -4,6 +4,7 @@
 #include "songfile/storage/Disk.h"
 #include "songfile/storage/FolderNames.h"
 #include "songfile/storage/SongKeeper.h"
+#include "songfile/storage/WhichSong.h"
 
 #include <chrono>
 #include <cstdint>
@@ -30,6 +31,8 @@ struct KeeperParts {
     std::filesystem::path home = {};
     /// To find the files that were brought over into that home folder.
     UserFolders user = {};
+    /// Its recovery copies say so, for the next start.
+    WhichSong openAs = WhichSong::a;
 };
 
 std::unique_ptr<SongKeeper> makeSongKeeper(KeeperParts parts);
