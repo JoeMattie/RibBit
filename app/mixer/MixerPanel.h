@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EffectShelf.h"
+#include "LargeView.h"
 #include "LevelMeters.h"
 #include "MixerBoard.h"
 
@@ -9,18 +10,21 @@ namespace iconsequence {
 // The volume of every track, with MUTE, SOLO and what it sends to each effect, and of the whole song. They lie over the
 // grid, and the settings of the effects under the controls. MixerButton opens it. The volumes, MUTE and SOLO can go into
 // an automation note. See Workspace::noteFor(). It cannot hold what belongs to the effects.
+//
+// An effect can have a large view. It takes the place of the sends to all others and of the boxes of all others.
 class MixerPanel final : public juce::Component,
                          public PanelWithoutTitle,
                          public PanelOverGrid,
+                         public PanelWithStepBack,
                          private juce::ChangeListener,
                          private Workspace::Listener,
                          private juce::Timer {
 public:
-    MixerPanel(AppContext&, mixer::ShelfPositions&,
-               mixer::EffectShelf::WidthOf = mixer::EffectShelf::usualWidth);
+    MixerPanel(AppContext&, mixer::ShelfPositions&, mixer::EffectShelf::WidthOf = mixer::EffectShelf::usualWidth);
     ~MixerPanel() override;
 
     juce::Component& partOverGrid() override { return board; }
+    bool goBack() override; // From a large view.
 
     void resized() override;
 
@@ -30,6 +34,9 @@ private:
     void connectTrack(int track);
     mixer::SwitchPlace placeOf(const ControlName&, bool isOn) const;
     void addCard(int place);
+    void openLargeView(int place);
+    void connect(mixer::LargeView&);
+    void closeLargeViewUnlessItFits(const Song&);
     void change(const juce::Component& slider, const Command&);
     void press(const Command&);
     void press(const ControlName&, bool isOn);
@@ -62,6 +69,14 @@ private:
     mixer::MixerBoard board;
     juce::OwnedArray<mixer::EffectCard> cards;
     mixer::EffectShelf shelf;
+
+    struct OpenView {
+        mixer::LargeView& view;
+        const mixer::EffectKind& kind;
+        int place;
+    };
+    std::map<const mixer::EffectKind*, std::unique_ptr<mixer::LargeView>> largeViews; // Of each kind that was open.
+    std::optional<OpenView> open;
 
     mixer::LevelMeters meters;
     juce::TimedCallback meterPace{[this] { moveMeters(); }};

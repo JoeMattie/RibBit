@@ -21,6 +21,9 @@ public:
     // Called before a hand or a key changes anything, for a last call of showAmount().
     std::function<void()> beforeMove = [] {};
 
+    // A hand took hold of it, and has not moved it yet.
+    std::function<void()> onPress = [] {};
+
     // A double-click has set the amount that it has already, so onValueChange did not come.
     std::function<void()> onSetAgain = [] {};
 
@@ -45,6 +48,7 @@ protected:
     static constexpr float tapSlip = 5.0f; // How far the mouse or a finger may slip during a tap.
 
 private:
+    void beforeTakeBack() override { beforeMove(); }
     void tellIfItStays(int before);
 
     const int perNotch;
