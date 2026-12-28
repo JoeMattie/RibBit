@@ -25,7 +25,7 @@ TEST_CASE("each setting is read from its own kind of effect and written there, a
         int found = 0;
         for (const Effect& usual : kinds) {
             const auto before = control.valueIn(usual);
-            const int another = before == control.lowest + 1 ? control.lowest + 2 : control.lowest + 1;
+            const int another = before == control.lowest + 1 ? control.lowest : control.lowest + 1;
             Effect changed = usual;
             control.write(changed, another);
             CHECK((changed == usual) == !before);
@@ -59,17 +59,23 @@ TEST_CASE("each setting has a name of its own that an automation note can hold")
     CHECK(findEffectControl("chorus", "volume") == std::nullopt);
 }
 
-TEST_CASE("a note holds the number itself, in the same unit as the song file")
+TEST_CASE("a note holds the number itself, as the song file does, and a word for a button")
 {
+    const std::string on = "on", band = "band";
     for (const EffectControl& control : effectControls()) {
         CAPTURE(control.kind);
         CAPTURE(control.setting);
         for (const int value : {control.lowest, control.lowest + 1, control.highest})
             CHECK(control.from(control.stored(value)) == value);
-        CHECK(control.from(control.stored(control.highest + 1)) == std::nullopt);
-        CHECK(control.from(control.stored(control.lowest - 1)) == std::nullopt);
-        CHECK(control.from(std::string("on")) == std::nullopt);
         CHECK(control.from(UnknownValue{"[]"}) == std::nullopt);
+        const bool isNumber = control.words.empty();
+        CHECK(std::holds_alternative<double>(control.stored(control.highest)) == isNumber);
+        CHECK(control.from(on).has_value() == (control.setting == "on" || control.setting == "gap_sync"));
+        CHECK(control.from(band).has_value() == (control.setting == "type"));
+        for (const int value : {control.lowest - 1, control.highest + 1})
+            CHECK(control.from(static_cast<double>(value) / control.partsInOne) == std::nullopt);
+        CHECK(control.from(static_cast<double>(control.highest) / control.partsInOne).has_value() == isNumber);
+        CHECK((isNumber || control.slides == SlideBy::jump));
     }
     const auto called = [](std::string_view kind, std::string_view setting) -> const EffectControl& {
         return effectControls()[findEffectControl(kind, setting).value()];
@@ -92,8 +98,8 @@ TEST_CASE("the times of echoes change on the step, and frequencies, speeds and t
         const bool isFrequency = control.setting == "cutoff" || control.setting.ends_with("_cut")
             || control.setting.ends_with(".frequency");
         const bool isSpeed = control.setting == "attack_ms" || control.setting == "release_ms";
-        CHECK((control.slides == SlideBy::jump) == isTime);
         const bool isWidth = control.setting.ends_with(".q");
+        CHECK((control.slides == SlideBy::jump) == (isTime || !control.words.empty()));
         CHECK((control.slides == SlideBy::octaves) == (isFrequency || isSpeed || isWidth));
         CHECK((control.slides != SlideBy::octaves || control.lowest > 0)); // There is no octave above 0.
     }

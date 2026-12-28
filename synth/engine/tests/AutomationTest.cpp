@@ -89,13 +89,14 @@ TEST_CASE("every setting of the effects and every send changes on the first samp
 {
     Song song = ringingSong();
     song.effects[2] = Reverb{};
-    Eq eq;
+    Eq eq; // As it comes into the rack, it changes nothing.
     for (EqBand& band : eq.bands)
         band.gain = EqGain{12};
     song.effects[3] = eq;
     song.effects[4] = Compressor{.threshold = CompressorThreshold{-30}};
     song.effects[7] = TrackFilter{};
     song.tracks[0].sends[0] = Volume{60};
+    song.tracks[0].sends[3] = Volume{50};
     song.tracks[0].sends[4] = Volume{100};
     song.tracks[1].sends[3] = Volume{100};
     song.tracks[5].sends[2] = Volume{30};
@@ -107,7 +108,7 @@ TEST_CASE("every setting of the effects and every send changes on the first samp
     for (const EffectControl& control : effectControls())
         all.emplace_back(
             "effect." + places.at(control.kind) + "." + std::string(control.kind) + "." + std::string(control.setting),
-            control.stored((control.lowest + control.highest) / 2));
+            control.stored(control.setting == "on" ? 0 : (control.lowest + control.highest + 1) / 2));
     CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()) - 1); // Gap in steps counts only with Sync.
 }
 

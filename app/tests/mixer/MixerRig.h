@@ -51,6 +51,9 @@ struct MixerRig : Rig {
         return find<mixer::SliderBox>(*panel, "FX " + juce::String(place) + " " + kind + " " + name);
     }
 
+    // Such as "FX 1 on" and "FX 2 Filter Low".
+    juce::TextButton& effectButton(const juce::String& name) { return find<juce::TextButton>(*panel, name); }
+
     // Chooses it from the list that the plus of an empty place opens.
     void add(const juce::String& kind, int place)
     {

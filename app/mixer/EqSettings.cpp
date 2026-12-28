@@ -110,7 +110,12 @@ EffectSetting widthOfBand(const char* id)
 template <size_t number, EqBand::Type type>
 EffectButton choice(const char* name, const char* explanation)
 {
-    return {name, name, explanation, [](const Effect& effect) { return bandIn<number>(effect).type == type; },
+    return {nullptr,
+            name,
+            name,
+            explanation,
+            static_cast<int>(type),
+            [](const Effect& effect) { return bandIn<number>(effect).type == type; },
             [](Effect& effect) { bandIn<number>(effect).type = type; }};
 }
 

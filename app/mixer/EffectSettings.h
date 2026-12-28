@@ -28,13 +28,17 @@ struct EffectSetting {
     void (*copy)(Effect& to, const Effect& from) = nullptr;
 };
 
-// A button among the sliders. It is lit while isOn says so.
+// A button of an effect. It switches something on and off, or it is one of several of which only one is lit.
 struct EffectButton {
+    const char* id; // As automation notes call it, in core/model/EffectControls.h. Null when they cannot change it.
     const char* text;
     const char* name; // For screen readers.
     const char* explanation;
-    bool (*isOn)(const Effect&);
-    void (*press)(Effect&);
+    std::optional<int> choice = {}; // Which of several, from 0.
+
+    // Only for a button without an id.
+    bool (*isOn)(const Effect&) = nullptr;
+    void (*press)(Effect&) = nullptr;
 };
 
 struct EffectRow {
@@ -65,6 +69,7 @@ bool fits(const PedalDesign&, const EffectKind&);
 std::shared_ptr<const PedalDesign> pedalOf(const EffectKind&);
 
 const std::vector<EffectKind>& effectKinds();
+const EffectButton& onButton(); // Every kind has it.
 
 const EffectKind* kindOf(const Effect&); // Null for an empty place.
 juce::String shortNameOf(const Effect&); // Empty for an empty place.
@@ -77,5 +82,6 @@ const EffectSetting* sliderFor(const EffectControl&);
 
 // What automation notes change with this setting of the effect. Null when it has no such setting.
 const EffectControl* controlOf(const Effect&, std::string_view id);
+bool isLit(const EffectButton&, const Effect&);
 
 } // namespace iconsequence::mixer

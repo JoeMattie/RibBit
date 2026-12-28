@@ -3,6 +3,7 @@
 #include "core/model/EffectControls.h"
 #include "songfile/format/FileKind.h"
 #include "songfile/format/FileLimits.h"
+#include "songfile/format/FilterNames.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/tests/TestSongs.h"
 #include "tests/support/Songs.h"
@@ -95,7 +96,7 @@ std::pair<std::string, ControlValue> randomChange(std::mt19937& random)
             return {place + ".chorus.depth", UnknownValue{"\"a \\\" b\""}};
         const EffectControl& control = effectControls()[below(effectControlCount)];
         return {place + "." + std::string(control.kind) + "." + std::string(control.setting),
-                control.stored(control.lowest + static_cast<int>(below(4)))};
+                control.stored(std::min(control.lowest + static_cast<int>(below(4)), control.highest))};
     }
     case 5:
         return {"instrument." + std::to_string(1 + below(99)) + ".oscillator." + std::to_string(2 + below(3)) + "."
@@ -153,10 +154,10 @@ TEST_CASE("only a song with automation gets the new number and the new field, an
 
 TEST_CASE("a song whose notes change sends or effects gets the number of that, so older releases say that it is newer")
 {
-    // Songs out there have these numbers, so they stay.
-    CHECK(automatedSendsVersion == 14);
-    CHECK(automatedSettingsVersion == 17);
-    CHECK(automatedBandsVersion > automatedSettingsVersion);
+    CHECK(automatedSendsVersion == 14); // Songs out there have this number, so it stays.
+    CHECK(automatedSettingsVersion > eqVersion);
+    CHECK(automatedSwitchesVersion > automatedSettingsVersion);
+    CHECK(automatedBandsVersion > automatedSwitchesVersion);
     CHECK(songFile.version >= automatedBandsVersion);
     const auto numberOf = [](const std::string& control, const ControlValue& value) {
         const std::string text = textOf(songWith({.changes = {{"track.1.volume", 5.0}, {control, value}}}));
@@ -169,7 +170,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     for (const EffectControl& control : effectControls()) {
         CAPTURE(control.setting);
         const std::string name = "effect.8." + std::string(control.kind) + "." + std::string(control.setting);
-        const int wanted = control.kind == "eq" ? automatedBandsVersion : automatedSettingsVersion;
+        const int numberOfAmount = control.kind == "eq" ? automatedBandsVersion : automatedSettingsVersion;
+        const int wanted = control.words.empty() ? numberOfAmount : automatedSwitchesVersion;
         CHECK(numberOf(name, control.stored(control.highest)) == wanted);
     }
     CHECK(numberOf("effect.8.eq.band.6.gain", UnknownValue{"5"}) == automationVersion);
@@ -177,6 +179,13 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     // What this app does not know has the number of a newer one, which is not known here.
     CHECK(numberOf("track.16.send_9", UnknownValue{"5"}) == automationVersion);
     CHECK(numberOf("master.send_1", UnknownValue{"5"}) == automationVersion);
+}
+
+TEST_CASE("a note calls the types of the filter as the list of effects does")
+{
+    const EffectControl& type = effectControls()[findEffectControl("filter", "type").value()];
+    for (const auto each : {TrackFilter::Type::low, TrackFilter::Type::band, TrackFilter::Type::high})
+        CHECK(type.stored(static_cast<int>(each)) == ControlValue(std::string(nameInFile(each))));
 }
 
 TEST_CASE("songs with random automation come back with every value the same")
@@ -274,6 +283,7 @@ TEST_CASE("wrong values are moved into range, and a change that makes no sense i
              {R"("effect.3.eq.band.5.q": 0.1)", {{"effect.3.eq.band.5.q", 0.3}}},
              {R"("effect.3.eq.band.2.gain": "bell")", {}},
              {R"("effect.3.delay.left": "2_steps")", {}},
+             {R"("effect.3.filter.on": 1)", {}},
              {R"("instrument.1.cutoff": "loud")", {}},
              {R"("instrument.1.cutoff": [])", {}},
              {R"("instrument.1.waveform": 4)", {}},

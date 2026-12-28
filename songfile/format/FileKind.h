@@ -52,8 +52,7 @@ inline constexpr int automatedSendsVersion = 14;
 inline constexpr int compressorVersion = 15;
 /// Of a song with an EQ among its effects.
 inline constexpr int eqVersion = 16;
-/// Of a song in which an automation note changes a setting of an effect. EffectControls.cpp in core has it too.
-inline constexpr int automatedSettingsVersion = 17;
+// After it come the numbers for automated effects, up to automatedBandsVersion. The table in EffectControls.h needs them.
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.
