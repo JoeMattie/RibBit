@@ -1,6 +1,7 @@
 #pragma once
 
 #include "synth/instruments/Choices.h"
+#include "synth/voices/LastResult.h"
 #include "synth/voices/Ramp.h"
 
 #include <array>
@@ -13,7 +14,11 @@ namespace iconsequence {
 /// however fast its settings move.
 class Filter {
 public:
-    void prepare(double newSampleRate) { sampleRate = newSampleRate; }
+    void prepare(double newSampleRate)
+    {
+        sampleRate = newSampleRate;
+        lastTuning = {};
+    }
 
     /// The shares say how much of each type is heard. Resonance goes from 0 to 1.
     void start(std::span<const double> typeShares, double cutoffHertz, double resonance);
@@ -23,6 +28,9 @@ public:
 
     double next(double in);
 
+    /// The same for the next samples, at most those of one tick, in their place.
+    void process(std::span<double> sound);
+
 private:
     struct Settings {
         double tuning;
@@ -30,9 +38,11 @@ private:
         double inputGain;
     };
 
-    Settings settingsFor(double cutoffHertz, double resonance) const;
+    Settings settingsFor(double cutoffHertz, double resonance);
 
     double sampleRate = 44100;
+    LastResult lastTuning; ///< Of a cutoff.
+    LastResult lastQ;      ///< Of a resonance.
     Ramp tuning;
     Ramp damping;
     Ramp inputGain;

@@ -12,7 +12,8 @@ bool isWithinDoubleClick(juce::uint32 moment);
 // People click two or three times in a row, press Return twice and hold keys down. All of that is meant for what was
 // there the first time. It must not reach what has come up in its place since: a question, a panel, or whatever was
 // behind something that has closed.
-class LastInput final : private juce::MouseListener,
+class LastInput final : private juce::Button::Listener,
+                        private juce::MouseListener,
                         private juce::KeyListener,
                         private juce::FocusChangeListener,
                         private juce::Timer {
@@ -37,6 +38,9 @@ public:
     // Call right after the page has moved the focus. JUCE tells about it a moment later, and a held Escape that is
     // faster would close what it has just opened.
     void followFocus() { listenTo(juce::Component::getCurrentlyFocusedComponent()); }
+    // Call when another song has come into view. A button or a key that is held was meant for the one before, so it
+    // does nothing more until its next press.
+    void endPresses();
     // Call when a question has just come and has asked for the focus.
     void questionCame();
 
@@ -44,6 +48,14 @@ public:
     bool wouldMissItsTarget(juce::Point<float> place) const;
 
 private:
+    // A press that began before endPresses(), by the mouse or a finger.
+    struct EndedPress {
+        juce::Component::SafePointer<juce::Button> button;
+        juce::MouseInputSource source;
+        juce::Time began;
+        bool isHeld() const { return source.isDragging() && source.getLastMouseDownTime() == began; }
+    };
+
     static int clicks() { return juce::Desktop::getInstance().getMouseButtonClickCounter(); }
     bool isSameClick(juce::Point<float> place) const;
     bool isClickedPart(const juce::Component*) const;
@@ -59,6 +71,8 @@ private:
     void windowWentBehind();
     void windowCameBack();
 
+    void buttonClicked(juce::Button*) override {}
+    void buttonStateChanged(juce::Button*) override;
     void mouseDown(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
     bool keyPressed(const juce::KeyPress&, juce::Component*) override;
@@ -71,6 +85,8 @@ private:
     int clicksBeforeKey = 0;
     int heldKey = 0;
     juce::uint32 heldKeyCameAt = 0;
+    bool isHeldKeyOver = false; // Since endPresses().
+    std::vector<EndedPress> endedPresses;
     bool isOtherWindowInFront = false; // One of the system or of another program.
 
     // The first click of a run, and when the last one was that reached something or was lost on a question.

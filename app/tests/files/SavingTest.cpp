@@ -506,6 +506,27 @@ TEST_CASE("Save as over a file that cannot be read says why instead of asking to
     }
 }
 
+TEST_CASE("Save during the look at a file that cannot be read leaves the old file as it is after Cancel")
+{
+    DeskRig rig;
+    rig.saveOpenSongAs("Tram");
+    rig.edit();
+    const auto wanted = rig.song("Bus");
+    DeskRig::putOnDisk(wanted, "An older song");
+    const CannotBeRead unreadable{wanted};
+    rig.desk.saveAs();
+    rig.settle();
+    rig.windows->choose(wanted, true);
+    rig.desk.save();
+    rig.settle();
+    REQUIRE(rig.asked() == "Nothing was saved.");
+    rig.answer("Cancel");
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(rig.keeper->allSaves.empty());
+    CHECK(rig.desk.file() == rig.song("Tram"));
+    CHECK(rig.desk.hasUnsavedChanges());
+}
+
 TEST_CASE("Save as after the system window asked also says why a file cannot be read")
 {
     DeskRig rig;

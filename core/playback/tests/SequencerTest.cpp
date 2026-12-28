@@ -441,6 +441,18 @@ TEST_CASE("a jump that waits says which step another song has to play next, unle
     CHECK(nextAfter(8, [](Sequencer& sequencer) { sequencer.jumpToPlace(1); }) == std::pair(0, 0));
 }
 
+TEST_CASE("a jump counts for the next step of another song as soon as it is asked for")
+{
+    const Song song = songWithNoteOnEveryStep();
+    Sequencer sequencer(44100);
+    std::vector<NoteEvent> events;
+    sequencer.play({0, 4});
+    sequencer.render(song, 10, events);
+    CHECK(sequencer.nextStep(song).step == 5);
+    sequencer.jumpTo({0, 20});
+    CHECK(sequencer.nextStep(song).step == 20);
+}
+
 TEST_CASE("a song that takes the place of a late step makes that one shorter, and then its own shuffle counts")
 {
     // At 120 beats a minute a step is 6000 samples at this rate, and a tick is 30.

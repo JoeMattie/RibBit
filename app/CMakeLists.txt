@@ -31,6 +31,8 @@ juce_add_binary_data(iconsequence_logo NAMESPACE LogoData HEADER_NAME LogoData.h
     logo/ribbit-logo-slots-on-dark.svg logo/ribbit-logo-slots-on-light.svg)
 juce_add_binary_data(iconsequence_glass NAMESPACE GlassData HEADER_NAME GlassData.h SOURCES
     patterns/glass/bend.png patterns/glass/form.png patterns/glass/hill.png patterns/glass/light.png)
+file(GLOB pedal_files CONFIGURE_DEPENDS mixer/pedals/*.jpg mixer/pedals/*.png mixer/pedals/*.svg)
+juce_add_binary_data(iconsequence_pedals NAMESPACE PedalData HEADER_NAME PedalData.h SOURCES ${pedal_files})
 
 # The version and commit that About shows, and that scripts read with --build-info.
 set(ICONSEQUENCE_BUILD_VERSION "" CACHE STRING "What a build for testers calls itself, such as 0.1.0-test.2")
@@ -65,7 +67,7 @@ target_link_libraries(iconsequence_ui PUBLIC
     iconsequence::synth
     iconsequence::songfile
     iconsequence::export
-    PRIVATE iconsequence_licences iconsequence_logo iconsequence_glass)
+    PRIVATE iconsequence_licences iconsequence_logo iconsequence_glass iconsequence_pedals)
 target_include_directories(iconsequence_ui PRIVATE "${build_info_folder}")
 add_dependencies(iconsequence_ui iconsequence_build_info)
 iconsequence_compiler_settings(iconsequence_ui)

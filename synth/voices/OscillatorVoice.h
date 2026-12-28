@@ -70,13 +70,17 @@ public:
 private:
     void beginTick();
 
+    /// The next samples, all within one tick.
+    void addPart(StereoBlock out);
+
     /// It has died away. It holds no wave table any more, so that those can be let go.
     void end();
 
     /// Holds the tables that sound now, until the settings change again.
     void holdSoundingTables();
 
-    /// Ends the tick here, before its time, because the notes, the settings or the tempo have changed.
+    /// Ends the tick here, before its time, because the notes, the settings or the tempo have changed. The next one takes
+    /// them in.
     void endTick();
 
     std::optional<OscillatorSound> settings;                         ///< Only while it is active.
@@ -87,6 +91,7 @@ private:
     SmoothGain heard;
     int framesToHear = 1; ///< How long that takes from 0 to 1.
     double stepLength = 0; ///< In samples.
+    bool isAimed = false;  ///< Whether `now` knows the notes, the settings and the tempo.
     float output = 0;
     HeldTime held;
 

@@ -9,7 +9,8 @@ constexpr auto a = WhichSong::a, b = WhichSong::b;
 
 // Bus is open in A, with a tempo of 97.
 struct AAndBRig : DeskRig {
-    AAndBRig()
+    explicit AAndBRig(const BrowsedDisk& browsed = {})
+        : DeskRig(std::make_unique<juce::PropertySet>(), std::nullopt, browsed)
     {
         edit(97);
         saveOpenSongAs("Bus");

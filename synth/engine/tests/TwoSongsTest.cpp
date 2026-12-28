@@ -259,6 +259,39 @@ TEST_CASE("the EQ on screen is always one of the song in view")
     CHECK_FALSE(rig.engine.watchedEq().place().has_value());
 }
 
+TEST_CASE("how much the compressors squash is always that of the song in view")
+{
+    const auto withCompressor = [](Song song, std::size_t place) {
+        song.effects[place] = Compressor{.threshold = CompressorThreshold{-36}};
+        for (TrackSettings& track : song.tracks)
+            track.sends[place] = Volume{100};
+        return song;
+    };
+    const Song song = withCompressor(songWithNotes(40), 3);
+    Rig rig(song);
+    rig.engine.watchCompressors(true);
+    rig.engine.play(startOfSong(song));
+    rig.sound.hear(rig.engine, blocksInStep);
+    CHECK(rig.engine.takeSquash()[3] > 0);
+
+    rig.openSecond(withCompressor(songWithNotes(60), 5));
+    CHECK(rig.engine.takeSquash() == SquashOfPlaces{});
+    rig.sound.hear(rig.engine, blocksInStep);
+    CHECK(rig.engine.takeSquash() == SquashOfPlaces{}); // Only the other one plays.
+    rig.engine.keyDown(0, Note{});
+    rig.sound.hear(rig.engine, blocksInStep);
+    const SquashOfPlaces ofSecond = rig.engine.takeSquash();
+    CHECK(ofSecond[3] == 0);
+    CHECK(ofSecond[5] > 0);
+
+    rig.engine.changeSongs();
+    CHECK(rig.engine.takeSquash() == SquashOfPlaces{}); // Nothing from before.
+    rig.sound.hear(rig.engine, 4 * blocksInStep);
+    const SquashOfPlaces ofFirst = rig.engine.takeSquash();
+    CHECK(ofFirst[3] > 0);
+    CHECK(ofFirst[5] == 0);
+}
+
 TEST_CASE("a solo counts for the sound that it names, whichever song is in view")
 {
     const Song song = songWithNotes(40);
@@ -284,7 +317,10 @@ TEST_CASE("after any silence a song sounds just as if it had been worked out all
         song.effects[0] = Compressor{.threshold = CompressorThreshold{-36}, .release = CompressorRelease{2000}};
     }
     SUBCASE("with a reverb") { song.effects[0] = Reverb{.length = ReverbLength{600}}; }
-    SUBCASE("with a filter in the rack") { song.effects[0] = TrackFilter{.resonance = Resonance{80}}; }
+    SUBCASE("with a filter in the rack that rings for long")
+    {
+        song.effects[0] = TrackFilter{.cutoff = Cutoff{40}, .resonance = Resonance{100}};
+    }
     SUBCASE("with an LFO")
     {
         song.instruments[0].controls["lfo_target"] = std::string("cutoff");

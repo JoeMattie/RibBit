@@ -92,6 +92,18 @@ TEST_CASE("Save during a Save as is not lost when somebody opens the window for 
     rig.isAllInNewFile();
 }
 
+TEST_CASE("Save during a Save as is not lost when somebody cancels Overwrite meanwhile")
+{
+    DuringSaveAs<DeskRig> rig;
+    DeskRig::putOnDisk(rig.song("Ferry"), "ferry");
+    rig.desk.save();
+    rig.desk.overwrite(rig.song("Ferry"), {});
+    rig.settle();
+    rig.answer("Cancel");
+    rig.saveAsWorks();
+    rig.isAllInNewFile();
+}
+
 TEST_CASE("Save during the first Save as of a new song is not lost when somebody cancels a second Save as")
 {
     DeskRig rig;
@@ -190,6 +202,14 @@ TEST_CASE("Save during a Save as that is not finished waits until somebody knows
         rig.answer("Keep trying");
         rig.isNothingWritten();
         SUBCASE("without another word") {}
+        SUBCASE("after Cancel at Overwrite")
+        {
+            DeskRig::putOnDisk(rig.song("Ferry"), "ferry");
+            rig.desk.overwrite(rig.song("Ferry"), {});
+            rig.settle();
+            rig.answer("Cancel");
+            rig.isNothingWritten();
+        }
         SUBCASE("after a second Save, which asks again and writes nothing")
         {
             rig.desk.save();

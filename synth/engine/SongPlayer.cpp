@@ -59,7 +59,8 @@ SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options, Limiting lim
     , sliceFrames(std::clamp(static_cast<int>(Sequencer::shortestStep(sampleRateToUse)), 1, longestSlice))
 {
     sequencer.setOptions(options);
-    constexpr std::size_t mostCommands = mostWaiting + 1; // One more when this song and another one take turns.
+    // Beside its own ones, another song sends a Stop when it takes over, or up to two when a Stop is for both.
+    constexpr std::size_t mostCommands = mostWaiting + 2;
     waiting.reserve(mostCommands);
     // A command sends at most three events for each track. A play cuts off both layers and starts the song's note.
     // A stop releases both and ends a short tap. The start that carryOnFrom() asks for counts as one more command.
@@ -160,9 +161,22 @@ Levels SongPlayer::renderSlice(
     const MixSettings settings{.faders = isAutomated ? heard.faders() : fadersOf(saved.tracks, saved.masterVolume),
         .rack = isAutomated ? heard.rack() : rackOf(saved),
         .stepFrames = stepFrames,
-        .watchedEq = watchedEq};
+        .watchedEq = watchedEq,
+        .watchedCompressors = compressorsToShow()};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, saved.masterVolume}); // So that automation never hides the click.
+}
+
+/// Null while nobody looks. After Stop, one with a long Release lets go for many seconds. Nobody hears that, so the
+/// screen shows none as soon as the last note is over.
+WatchedCompressors* SongPlayer::compressorsToShow() const
+{
+    if (watchedCompressors == nullptr || !watchedCompressors->areWatched())
+        return nullptr;
+    if (sequencer.state() == PlayState::playing || !synth.isSilent())
+        return watchedCompressors;
+    watchedCompressors->clear();
+    return nullptr;
 }
 
 /// Makes the changes of a step that has begun, before its notes are heard. False when the song sounds as it is.

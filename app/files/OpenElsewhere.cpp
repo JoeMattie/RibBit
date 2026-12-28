@@ -5,7 +5,9 @@ namespace iconsequence {
 
 LeadsToOpenSong OpenElsewhere::has(Disk& disk, const std::filesystem::path& file) const
 {
-    auto found = LeadsToOpenSong::no;
+    if (file == unanswered)
+        return LeadsToOpenSong::yes;
+    auto found = unanswered.empty() ? LeadsToOpenSong::no : LeadsToOpenSong::nobodyKnows;
     for (const auto& open : files) {
         const auto leads = leadsToOpenSong(disk, file, open);
         if (leads == LeadsToOpenSong::yes)

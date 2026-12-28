@@ -2,6 +2,7 @@
 
 #include "synth/instruments/Choices.h"
 #include "synth/instruments/Random.h"
+#include "synth/voices/LastResult.h"
 #include "synth/voices/PlayedControls.h"
 #include "synth/voices/Progress.h"
 
@@ -13,7 +14,11 @@ namespace iconsequence {
 /// Moves one thing of a voice up and down by itself, from the start of the note on.
 class Lfo {
 public:
-    void prepare(double newSampleRate) { sampleRate = newSampleRate; }
+    void prepare(double newSampleRate)
+    {
+        sampleRate = newSampleRate;
+        pitchShare = otherShare = {};
+    }
 
     void start(const PlayedControls& controls, RandomStream randomToUse);
 
@@ -46,6 +51,8 @@ private:
     // The shapes jump, so what they move follows them smoothly. A pitch can do that faster without a click.
     double valueForPitch = 0;
     double valueForOthers = 0;
+    LastResult pitchShare; ///< How far they go in a tick of this length.
+    LastResult otherShare;
     Amounts amounts{};
     Amounts wantedAmounts{};
 };

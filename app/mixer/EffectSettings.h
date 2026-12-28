@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/EffectControls.h"
+#include "pedals/PedalDesign.h"
 
 #include <vector>
 
@@ -52,6 +53,8 @@ struct EffectKind {
     std::unique_ptr<LargeView> (*makeLargeView)(AppContext&) = nullptr;
     int width = 149;                 // On the shelf. Eight of these stand there side by side without sliding.
     const char* shortName = nullptr; // For the head of its box and beside the sends, if the name is too long for these.
+    // Null as long as it is only a box with rows.
+    std::shared_ptr<const PedalDesign> (*pedal)() = [] { return std::shared_ptr<const PedalDesign>{}; };
 };
 
 const std::vector<EffectKind>& effectKinds();
