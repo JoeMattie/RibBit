@@ -669,25 +669,27 @@ TEST_CASE("with the instrument in the notes, a chip has the mixed colours of the
     CHECK(coloured[0][0]->note != coloured[1][0]->note);
 }
 
-TEST_CASE("songs give notes the same colours when their tempo, shuffle, envelopes and instrument colours are the same")
+TEST_CASE("patterns look alike in songs with the same tempo, shuffle, envelopes, instrument colours and arpeggios")
 {
     const std::vector<Instrument> instruments{builtIn("Kick"), builtIn("Round Bass")};
     const auto one = soundsAt({120, 20}, instruments);
-    CHECK(patterns::colourAlike(one, soundsAt({120, 20}, instruments)));
-    CHECK_FALSE(patterns::colourAlike(one, soundsAt({121, 20}, instruments)));
-    CHECK_FALSE(patterns::colourAlike(one, soundsAt({120, 21}, instruments)));
-    CHECK_FALSE(patterns::colourAlike(one, soundsAt({120, 20}, {builtIn("Kick")})));
+    CHECK(patterns::patternsLookAlike(one, soundsAt({120, 20}, instruments)));
+    CHECK_FALSE(patterns::patternsLookAlike(one, soundsAt({121, 20}, instruments)));
+    CHECK_FALSE(patterns::patternsLookAlike(one, soundsAt({120, 21}, instruments)));
+    CHECK_FALSE(patterns::patternsLookAlike(one, soundsAt({120, 20}, {builtIn("Kick")})));
     auto recoloured = instruments;
     recoloured[1].colour = OwnColour{1, 2, 3};
-    CHECK_FALSE(patterns::colourAlike(one, soundsAt({120, 20}, recoloured)));
+    CHECK_FALSE(patterns::patternsLookAlike(one, soundsAt({120, 20}, recoloured)));
 
-    // Whoever adds a control that moves a tail hears of it here, because the group will be the Envelope.
+    // Whoever adds a control that moves a tail hears of it here, because the group will be the Envelope. The pitches of
+    // the arpeggiator say nothing here, because it is off.
     for (const auto& control : controlTable()) {
         CAPTURE(control.id);
         auto turned = instruments;
         const auto other = control.defaultValue == control.lowest ? control.highest : control.lowest;
         turned[1].controls[std::string(control.id)] = toStore(control, other);
-        CHECK(patterns::colourAlike(one, soundsAt({120, 20}, turned)) == (control.group != "Envelope"));
+        CHECK(patterns::patternsLookAlike(one, soundsAt({120, 20}, turned)) ==
+              (control.group != "Envelope" && control.control != Control::arpeggio));
     }
 
     const auto withOscillator = [&](const ControlValues& oscillator) {
@@ -696,11 +698,11 @@ TEST_CASE("songs give notes the same colours when their tempo, shuffle, envelope
         return soundsAt({120, 20}, more);
     };
     const auto two = withOscillator({{"release", 900.0}});
-    CHECK_FALSE(patterns::colourAlike(one, two));
-    CHECK_FALSE(patterns::colourAlike(two, one));
-    CHECK_FALSE(patterns::colourAlike(two, withOscillator({{"release", 800.0}})));
-    CHECK(patterns::colourAlike(two, withOscillator({{"release", 900.0}, {"tune", 7.0}})));
-    CHECK(patterns::colourAlike(one, withOscillator({{"release", 900.0}, {"oscillator", "off"}})));
+    CHECK_FALSE(patterns::patternsLookAlike(one, two));
+    CHECK_FALSE(patterns::patternsLookAlike(two, one));
+    CHECK_FALSE(patterns::patternsLookAlike(two, withOscillator({{"release", 800.0}})));
+    CHECK(patterns::patternsLookAlike(two, withOscillator({{"release", 900.0}, {"tune", 7.0}})));
+    CHECK(patterns::patternsLookAlike(one, withOscillator({{"release", 900.0}, {"oscillator", "off"}})));
 }
 
 TEST_CASE("a pattern without a note has no gradient")

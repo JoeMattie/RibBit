@@ -1,6 +1,7 @@
 // Every .cpp in this folder is listed here and nowhere else.
 #include "Arranger.cpp"
 #include "Chip.cpp"
+#include "ChipMetal.cpp"
 #include "ColumnBox.cpp"
 #include "Places.cpp"
 #include "Scrolling.cpp"
