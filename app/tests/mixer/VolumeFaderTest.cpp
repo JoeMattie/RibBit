@@ -304,6 +304,8 @@ TEST_CASE("a meter draws only the blocks that go on or off")
     CHECK(drawn.toFloat().contains(picture.blocks.block(0)));
     CHECK(drawn.toFloat().contains(picture.blocks.block(23)));
     CHECK_FALSE(drawn.toFloat().intersects(picture.blocks.block(25)));
+    CHECK(drawn.getX() == 0); // With the whole outline of the bar.
+    CHECK(drawn.getWidth() == picture.fader.getWidth());
 
     drawn = {};
     picture.fader.showLevel(0.251f);

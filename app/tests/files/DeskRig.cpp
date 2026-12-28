@@ -86,6 +86,7 @@ SongFiles DeskRig::files(const BrowsedDisk& browsed)
             .makeKeeperForB =
                 [this] {
                     auto second = std::make_unique<FakeKeeper>(keeper->files);
+                    second->recoverable = keeper->recoverable;
                     keeperB = second.get();
                     return second;
                 },

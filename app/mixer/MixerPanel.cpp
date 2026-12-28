@@ -42,6 +42,8 @@ void MixerPanel::connectTrack(int track)
     };
     auto& strip = *board.strips()[track];
     connect(strip, ofTrack(track, "volume"));
+    strip.placeOfMute = [this, track, settings] { return placeOf(ofTrack(track, "mute"), settings().mute); };
+    strip.placeOfSolo = [this, track, settings] { return placeOf(ofTrack(track, "solo"), settings().solo); };
     strip.onMute = [this, track, settings] { press(ofTrack(track, "mute"), !settings().mute); };
     strip.onSolo = [this, track, settings] { press(ofTrack(track, "solo"), !settings().solo); };
     strip.onRightClickMute = [this, track] { return context.workspace.takeOutOfNote(ofTrack(track, "mute")); };
@@ -53,6 +55,11 @@ void MixerPanel::connectTrack(int track)
             change(*box, setSend(track, place, Volume::clamped(box->amount())));
         };
     }
+}
+
+mixer::SwitchPlace MixerPanel::placeOf(const ControlName& name, bool isOn) const
+{
+    return {context.editor.song().identity.value, context.workspace.noteFor(name), isOn};
 }
 
 void MixerPanel::addCard(int place)

@@ -31,6 +31,7 @@ private:
     void connect(mixer::VolumeControl&, const ControlName&);
     void connect(mixer::SliderBox&);
     void connectTrack(int track);
+    mixer::SwitchPlace placeOf(const ControlName&, bool isOn) const;
     void addCard(int place);
     void openLargeView(int place);
     void connect(mixer::LargeView&);

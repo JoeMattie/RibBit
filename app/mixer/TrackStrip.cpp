@@ -20,8 +20,16 @@ TrackStrip::TrackStrip(int number)
     add(mute, &look::Skin::muteOn, &look::Skin::textOnMute, getName() + " mute");
     add(solo, &look::Skin::soloOn, &look::Skin::textOnSolo, getName() + " solo");
     describeSwitches();
-    mute.onClick = [this] { onMute(); };
-    solo.onClick = [this] { onSolo(); };
+    mute.placeNow = [this] { return placeOfMute(); };
+    solo.placeNow = [this] { return placeOfSolo(); };
+    mute.onClick = [this] {
+        if (mute.isStillMeant())
+            onMute();
+    };
+    solo.onClick = [this] {
+        if (solo.isStillMeant())
+            onSolo();
+    };
     mute.rightClick.action = [this] { return onRightClickMute(); };
     solo.rightClick.action = [this] { return onRightClickSolo(); };
     addChildComponent(silentSign);

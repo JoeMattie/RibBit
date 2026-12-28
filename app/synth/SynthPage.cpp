@@ -1,4 +1,5 @@
 #include "SynthPage.h"
+#include "../controls/MeantSwitch.h"
 #include "ToText.h"
 
 namespace iconsequence {
@@ -15,15 +16,30 @@ constexpr int holdWidth = 110;
 // Until somebody chooses another folder. So a sound goes along when they give away the song.
 const SoundFolder whereToSave{SoundFolder::Kind::song};
 
-// Switches something for the whole sound. It counts only for the sound that was open when the press began.
-class SoundSwitch final : public WithRightClick<juce::ToggleButton> {
+// What a click on such a switch changes: this sound or an automation note, and from which state.
+struct SoundSwitchPlace {
+    std::optional<OpenInstrument::SoundAt> sound;
+    std::optional<AutomationNoteAt> note;
+    bool isOn;
+
+    bool operator==(const SoundSwitchPlace&) const = default;
+};
+
+// Switches something for the whole sound.
+class SoundSwitch final : public MeantSwitch<juce::ToggleButton, SoundSwitchPlace> {
 public:
     using IsOn = bool (OpenInstrument::*)() const;
     using Switch = void (OpenInstrument::*)(bool);
 
-    SoundSwitch(const juce::String& name, OpenInstrument& openInstrument, IsOn askIt, Switch switchIt)
-        : WithRightClick(name), instrument(openInstrument), isOn(askIt), setOn(switchIt)
+    // Without a control when no automation note can change it.
+    SoundSwitch(const juce::String& name, OpenInstrument& openInstrument, IsOn askIt, Switch switchIt,
+                const ControlInfo* switchedControl = nullptr)
+        : MeantSwitch(name), instrument(openInstrument), isOn(askIt), setOn(switchIt)
     {
+        placeNow = [this, switchedControl]() -> SoundSwitchPlace {
+            const auto here = switchedControl != nullptr ? instrument.controlHere(*switchedControl) : std::nullopt;
+            return {instrument.soundHere(), here ? here->note : std::nullopt, (instrument.*isOn)()};
+        };
     }
 
     void refresh()
@@ -32,22 +48,9 @@ public:
         setToggleState((instrument.*isOn)(), juce::dontSendNotification);
     }
 
-    void mouseDown(const juce::MouseEvent& event) override
-    {
-        pressedOn = instrument.soundHere();
-        WithRightClick::mouseDown(event);
-    }
-
-    void mouseUp(const juce::MouseEvent& event) override
-    {
-        WithRightClick::mouseUp(event);
-        pressedOn.reset();
-    }
-
     void clicked() override
     {
-        const auto sound = std::exchange(pressedOn, std::nullopt);
-        if (!sound || instrument.isStillOn(sound))
+        if (isStillMeant())
             (instrument.*setOn)(getToggleState());
         refresh(); // It can be refused.
     }
@@ -56,7 +59,6 @@ private:
     OpenInstrument& instrument;
     IsOn isOn;
     Switch setOn;
-    std::optional<OpenInstrument::SoundAt> pressedOn; // Not for a key or a screen reader.
 };
 } // namespace
 
@@ -228,7 +230,8 @@ private:
     ArrowButton previous{"Previous sound", ArrowButton::Points::left};
     ArrowButton next{"Next sound", ArrowButton::Points::right};
     SoundSwitch drum{"Drum", instrument, &OpenInstrument::isDrum, &OpenInstrument::setDrum};
-    SoundSwitch arp{"Arp", instrument, &OpenInstrument::isArpeggiatorOn, &OpenInstrument::setArpeggiator};
+    SoundSwitch arp{"Arp", instrument, &OpenInstrument::isArpeggiatorOn, &OpenInstrument::setArpeggiator,
+                    &controlInfo(Control::arpeggio)};
     bool arpIsInNote = false;
     HoldToHearButton hold;
 };
@@ -354,7 +357,7 @@ void SynthPage::refresh()
 // instrument.
 bool SynthPage::keepsInstrument() const
 {
-    return sounds.isVisible() || title->isNaming() || drawing.isOn();
+    return sounds.isVisible() || title->isNaming() || drawing.hasBegun();
 }
 
 namespace {
