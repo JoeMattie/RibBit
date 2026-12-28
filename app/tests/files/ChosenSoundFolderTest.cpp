@@ -4,6 +4,8 @@
 #include "SoundsRig.h"
 #include "songfile/format/SoundText.h"
 
+#include <filesystem>
+
 using namespace iconsequence;
 using test::soundCalled;
 
@@ -348,4 +350,152 @@ TEST_CASE("chosen folder for sounds: the app says once which sound in it cannot 
     SoundFolderRig next{rig.app.settings, rig.folders};
     next.start();
     CHECK(next.asked().isEmpty());
+}
+
+
+TEST_CASE("chosen folder for sounds: one that holds the usual folder is refused, also deeper, by a link and in another case")
+{
+    const test::TemporaryFolder disk;
+    auto folders = disk.appFolders();
+    folders.sounds = disk.folder.getChildFile("Band/App/Sounds");
+    SoundFolderRig rig{{}, folders};
+    rig.start();
+    REQUIRE(folders.sounds.createDirectory().wasOk());
+    const auto before = disk.folder.getChildFile("Before");
+    REQUIRE(before.createDirectory().wasOk());
+    rig.choose(before);
+    REQUIRE(rig.sounds().places().chosen == before);
+
+    const auto isRefused = [&] {
+        CHECK(rig.asked() == "This folder cannot be used.");
+        CHECK(rig.askedText().contains("usual folder"));
+        rig.answer("Cancel");
+        CHECK(rig.sounds().places().chosen == before);
+        CHECK(folders.sounds.isDirectory());
+    };
+    SUBCASE("the folder above it, with more folders in between") { rig.choose(disk.folder); isRefused(); }
+    SUBCASE("a link to that folder")
+    {
+        const auto link = disk.folder.getChildFile("Link");
+        std::error_code error;
+        std::filesystem::create_directory_symlink(pathTo(disk.folder), pathTo(link), error);
+        if (error) // Windows needs a right for this.
+            return;
+        rig.choose(link);
+        isRefused();
+    }
+    SUBCASE("the same path in another case")
+    {
+        const auto upper = juce::File{disk.folder.getFullPathName().toUpperCase()};
+        if (!upper.isDirectory())
+            return;
+        rig.choose(upper);
+        isRefused();
+    }
+}
+
+TEST_CASE("chosen folder for sounds: after it is back, the next new sound goes there without a look by itself")
+{
+    SoundFolderRig rig;
+    rig.start();
+    const auto band = rig.make("Band");
+    const auto away = rig.disk.folder.getChildFile("Away");
+    rig.choose(band);
+    rig.save("Air");
+    REQUIRE(band.moveFileTo(away));
+
+    rig.save("Bell");
+    CHECK(rig.asked() == "The folder for your sounds is not there.");
+    rig.answer("OK");
+    CHECK(soundIn(rig.folders.sounds, "Bell").existsAsFile());
+    REQUIRE(away.moveFileTo(band));
+
+    rig.save("Clap");
+    CHECK(soundIn(band, "Clap").existsAsFile());
+    CHECK_FALSE(soundIn(rig.folders.sounds, "Clap").exists());
+    CHECK(rig.asked().isEmpty());
+}
+
+TEST_CASE("chosen folder for sounds: a list folder with other files keeps its name, and the app says why")
+{
+    SoundFolderRig rig;
+    rig.start();
+    const auto music = rig.make("Music");
+    const auto pictures = music.getChildFile("Pictures");
+    REQUIRE(pictures.createDirectory().wasOk());
+    rig.choose(music);
+    rig.save("Kick", "Pictures");
+    CHECK(rig.shownSounds() == "Pictures/Kick");
+
+    SUBCASE("a file from another program")
+    {
+        const auto letter = pictures.getChildFile("Letter.txt");
+        REQUIRE(letter.replaceWithText("Mine"));
+        REQUIRE(rig.own.renameFolder("Pictures", "Photos").ok());
+        rig.settle();
+        CHECK(rig.asked().contains("Pictures"));
+        CHECK(rig.asked().contains("was not renamed"));
+        CHECK(rig.askedText().contains("Something else is in this folder"));
+        CHECK(pictures.isDirectory());
+        CHECK_FALSE(music.getChildFile("Photos").exists());
+        CHECK(letter.loadFileAsString() == "Mine");
+        CHECK(soundIn(pictures, "Kick").existsAsFile());
+        CHECK(rig.shownSounds() == "Pictures/Kick");
+        CHECK(rig.shownFolders() == "Custom 1, Pictures");
+        rig.answer("OK");
+    }
+    SUBCASE("only files that the system leaves")
+    {
+        for (const auto* name : {".DS_Store", "desktop.ini", "Thumbs.db"})
+            REQUIRE(pictures.getChildFile(name).replaceWithText("system"));
+        REQUIRE(rig.own.renameFolder("Pictures", "Photos").ok());
+        rig.settle();
+        CHECK(rig.asked().isEmpty());
+        CHECK_FALSE(pictures.exists());
+        CHECK(soundIn(music.getChildFile("Photos"), "Kick").existsAsFile());
+        CHECK(rig.shownSounds() == "Photos/Kick");
+    }
+}
+
+TEST_CASE("chosen folder for sounds: one that cannot be listed counts as gone, and new sounds go to the usual folder")
+{
+    auto& disk = test::newDisk();
+    SUBCASE("at the start")
+    {
+        const test::TemporaryFolder stick;
+        const auto band = stick.folder.getChildFile("Band");
+        putSoundInto(band, "Bell");
+        juce::PropertySet settings;
+        settings.setValue("files.chosenSoundFolder", band.getFullPathName());
+        disk.insteadOfList = [&](const auto& folder) {
+            return folder == pathTo(band) ? std::optional{DiskResult::notAllowed} : std::nullopt;
+        };
+        SoundFolderRig rig{settings, std::nullopt, disk};
+        rig.start();
+        CHECK(rig.asked() == "The folder for your sounds is not there.");
+        CHECK(rig.askedText().contains(band.getFullPathName()));
+        rig.answer("OK");
+        rig.save("Air");
+        CHECK(soundIn(rig.folders.sounds, "Air").existsAsFile());
+        CHECK_FALSE(soundIn(band, "Air").exists());
+        CHECK(band.isDirectory());
+        CHECK(soundIn(band, "Bell").existsAsFile());
+    }
+    SUBCASE("while the app runs")
+    {
+        SoundFolderRig rig{{}, std::nullopt, disk};
+        rig.start();
+        const auto band = rig.make("Band");
+        putSoundInto(band, "Bell");
+        rig.choose(band);
+        disk.insteadOfList = [&](const auto& folder) {
+            return folder == pathTo(band) ? std::optional{DiskResult::notAllowed} : std::nullopt;
+        };
+        rig.save("Air");
+        CHECK(rig.asked() == "The folder for your sounds is not there.");
+        rig.answer("OK");
+        CHECK(soundIn(rig.folders.sounds, "Air").existsAsFile());
+        CHECK_FALSE(soundIn(band, "Air").exists());
+        CHECK(soundIn(band, "Bell").existsAsFile());
+    }
 }
