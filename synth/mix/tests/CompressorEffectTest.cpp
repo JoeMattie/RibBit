@@ -586,6 +586,62 @@ TEST_CASE("it says how many decibels it takes away, without its Gain, and sounds
     CHECK(shown.last == doctest::Approx(9 * std::exp(-0.088 / 0.15)).epsilon(0.01)); // It lets go 12 ms after that.
 }
 
+TEST_CASE("the screen gets how loud it was before and after, and the sound is the same as when nobody looks")
+{
+    const Settings settings{.threshold{-12}, .ratio{4}, .attack{10}, .release{150}, .gain{12}};
+    WatchedCompressor watched;
+    watched.prepare(sampleRate);
+    watched.watch(0);
+    REQUIRE(watched.isWatched(0));
+    const Sound sound = oneAfterTheOther(steady(0, 0.5), steady(-20, 0.5));
+    CompressorEffect asked(sampleRate);
+    CompressorEffect alone(sampleRate);
+    Tracks one(static_cast<int>(sound.size()));
+    Tracks other(static_cast<int>(sound.size()));
+    for (Tracks* tracks : {&one, &other})
+        tracks->put(0, sound);
+    asked.follow(settings, allTracks(all));
+    alone.follow(settings, allTracks(all));
+    asked.letThrough(one.blocks(), nullptr, &watched);
+    alone.letThrough(other.blocks());
+    CHECK(std::ranges::equal(one.left(0), other.left(0)));
+
+    const auto pieces = watched.takeNew();
+    REQUIRE(pieces.size() == WatchedCompressor::piecesPerSecond);
+    const auto check = [&](std::size_t piece, double before, double squashed) {
+        CAPTURE(piece);
+        CHECK(20 * std::log10(pieces[piece].before) == doctest::Approx(before).epsilon(0.001));
+        CHECK(pieces[piece].squashed == doctest::Approx(squashed).epsilon(0.002));
+        CHECK(20 * std::log10(pieces[piece].after) == doctest::Approx(before - squashed + 12).epsilon(0.002));
+    };
+    check(99, 0, 9); // Three quarters of what is over the threshold, and the Gain.
+    check(199, -20, 9 * std::exp(-0.483 / 0.15)); // It let go 12 ms after the loud sound, and most at first.
+    CHECK(pieces[3].squashed < pieces[10].squashed);
+}
+
+TEST_CASE("without any track, silence goes to the screen")
+{
+    WatchedCompressor watched;
+    watched.prepare(sampleRate);
+    watched.watch(0);
+    REQUIRE(watched.isWatched(0));
+    CompressorEffect effect(sampleRate);
+    Tracks tracks(framesIn(0.1));
+    tracks.put(0, steady(0, 0.1));
+    const Settings settings;
+    SUBCASE("since the beginning") { effect.follow(settings, allTracks(0)); }
+    SUBCASE("while it still lets go")
+    {
+        effect.follow(settings, allTracks(all));
+        effect.letThrough(tracks.blocks());
+        effect.leave();
+        effect.arrive();
+        REQUIRE_FALSE(effect.isAtRest());
+    }
+    effect.letThrough(tracks.blocks(), nullptr, &watched);
+    CHECK(watched.takeNew() == std::vector<CompressedPiece>(WatchedCompressor::piecesPerSecond / 10));
+}
+
 TEST_CASE("one that starts afresh squashes the next sound as a new one does, and is at its settings at once")
 {
     CompressorEffect effect(sampleRate);
