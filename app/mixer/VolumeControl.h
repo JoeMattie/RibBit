@@ -85,7 +85,7 @@ private:
 
     juce::String tooltipOfSlider, tooltipOfNumber; // While no note changes this.
     bool isInNote = false, wasInNoteBeforeDrag = false;
-    std::optional<AutomationNoteAt> note; // That it goes into.
+    std::optional<AutomationNoteAt> noteToChange; // What somebody does here goes into it.
     bool isNumberOutdated = false; // It was typed for another amount or another song.
     bool hasTyped = false;         // Or else the field still holds the amount that was there when it opened.
 

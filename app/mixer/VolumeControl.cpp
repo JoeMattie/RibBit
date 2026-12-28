@@ -98,7 +98,7 @@ void VolumeControl::show(Volume volume)
 
 void VolumeControl::showInNote(bool isNowInNote, const std::optional<AutomationNoteAt>& goesInto)
 {
-    if (std::exchange(note, goesInto) != goesInto)
+    if (std::exchange(noteToChange, goesInto) != goesInto)
         forgetInput();
     if (std::exchange(isInNote, isNowInNote) == isNowInNote)
         return;
