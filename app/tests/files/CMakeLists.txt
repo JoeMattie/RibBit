@@ -22,8 +22,11 @@ iconsequence_app_test(files SOURCES
     SelectedPictureTest.cpp SavePictureTest.cpp SettingsPageTest.cpp SongCoverTest.cpp
     TrackLockTest.cpp DragSongTest.cpp ChosenFolderTest.cpp
     ${windows_only})
-target_compile_definitions(app_files_tests PRIVATE
-    SONGFILE_FORMAT_TESTS="${PROJECT_SOURCE_DIR}/songfile/format/tests") # The example files.
+# Where the example files are, only for those who read them. A full path is different in each folder of the project, so
+# a compiler cache could not share what it compiles for the others.
+set_source_files_properties(NewerSoundsTest.cpp RealDiskTest.cpp RecoveredPlaceTest.cpp SelectedPictureTest.cpp
+    SongPreviewTest.cpp
+    PROPERTIES COMPILE_DEFINITIONS SONGFILE_FORMAT_TESTS="${PROJECT_SOURCE_DIR}/songfile/format/tests")
 
 if(WIN32)
     set_tests_properties(app_files_tests_RecycleBinTest app_files_tests_RecycleBinOffTest
