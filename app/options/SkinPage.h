@@ -12,7 +12,7 @@ class SkinTile;
 //
 // The whole app gets every change at once, and the settings hold it, so closing the panel or the app loses nothing.
 // Save puts the skin into its file. Before that replaces an older state, it has to be pressed again.
-class SkinPage final : public juce::Component, public PanelTitleRow, private juce::ChangeListener, private juce::Timer {
+class SkinPage final : public juce::Component, public PanelTitleRow, private juce::ChangeListener {
 public:
     explicit SkinPage(AppContext&);
     ~SkinPage() override;
@@ -39,15 +39,16 @@ private:
     void openPicker(ColourField&);
     void goBackToFirst();
     void save();
-    void askBeforeReplacing(bool isAsking);
+    void rename(const juce::String& newName);
+    void takeName(const juce::String& newName);
+    void remove();
+    void openAllSkins();
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
-    void timerCallback() override { askBeforeReplacing(false); }
 
     AppContext& context;
     look::OwnSkin skin;
     look::OwnSkin beforeDrag;
     std::optional<look::OwnSkin> beforeGoingBack; // Until the next change.
-    bool isAskingToReplace = false;
 
     std::unique_ptr<TitleRow> title;
     juce::OwnedArray<ColourField> colourFields;

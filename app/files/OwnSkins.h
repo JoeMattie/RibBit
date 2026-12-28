@@ -49,6 +49,13 @@ public:
     // be saved. `then` is called with the skin under its name only when it was.
     void save(const look::OwnSkin&, std::function<void(const look::OwnSkin&)> then);
 
+    // For these two, `then` is called when it is done, and at once for a skin that has no file. The person hears when
+    // it did not work.
+    //
+    // The file with the new name is there before the old one goes. An old one that save() would not replace stays.
+    void rename(const juce::String& name, const juce::String& newName, std::function<void()> then);
+    void remove(const juce::String& name, std::function<void()> then); // The person has to agree before.
+
     // Whether it still reads or saves.
     bool isWorking() const { return background.isRunning() || saver.isWorking(); }
 

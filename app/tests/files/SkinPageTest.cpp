@@ -2,6 +2,7 @@
 
 #include "OwnSkinRig.h"
 #include "options/SkinColourPicker.h"
+#include "options/SkinNameEntry.h"
 #include "shell/Drawer.h"
 
 using namespace iconsequence;
@@ -243,17 +244,82 @@ TEST_CASE("everything on the page is large enough to tap, and nothing lies over 
 {
     OwnSkinRig rig;
     rig.makeOwnFrom("Daylight");
+    const auto checkPartsOf = [](const juce::Component& parent) {
+        std::vector<const juce::Component*> parts;
+        for (const auto* part : parent.getChildren())
+            if (part->isVisible())
+                parts.push_back(part);
+        for (const auto* part : parts) {
+            CAPTURE(part->getTitle());
+            CHECK(parent.getLocalBounds().contains(part->getBounds()));
+            CHECK(std::min(part->getWidth(), part->getHeight()) >= look::size::touchTarget);
+            for (const auto* other : parts)
+                CHECK((other == part || !other->getBounds().intersects(part->getBounds())));
+        }
+    };
     for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
         rig.page.setSize(size.x, size.y);
-        for (auto* parent : {static_cast<juce::Component*>(&rig.skinPage()), &rig.skinPage().titleRow()}) {
-            const auto& parts = parent->getChildren();
-            for (const auto* part : parts) {
-                CAPTURE(part->getTitle());
-                CHECK(parent->getLocalBounds().contains(part->getBounds()));
-                CHECK(std::min(part->getWidth(), part->getHeight()) >= look::size::touchTarget);
-                for (const auto* other : parts)
-                    CHECK((other == part || !other->getBounds().intersects(part->getBounds())));
-            }
-        }
+        checkPartsOf(rig.skinPage());
+        checkPartsOf(rig.skinPage().titleRow());
     }
+    rig.clickInTitle("Rename");
+    checkPartsOf(rig.skinPage().titleRow());
+    checkPartsOf(*test::partOf<SkinNameEntry>(rig.page));
+}
+
+TEST_CASE("Rename gives the skin and its file another name, but never that of another skin")
+{
+    OwnSkinRig rig;
+    rig.put("Night", skinCalled("Night"));
+    rig.makeOwnFrom("Candy");
+    rig.clickInTitle("Save");
+    rig.slider("Saturation of the notes").setValue(30, juce::sendNotificationSync);
+
+    rig.clickInTitle("Rename");
+    rig.type("Night"); // In place of the old name, which is selected.
+    CHECK_FALSE(rig.inTitle("Rename").isEnabled());
+    rig.type(juce::KeyPress{juce::KeyPress::returnKey});
+    CHECK(rig.chosen().name == "Candy 2");
+    rig.type("s");
+    rig.type(juce::KeyPress{juce::KeyPress::returnKey});
+    CHECK(rig.chosen().name == "Nights");
+    CHECK(rig.chosen().saturation == 30);
+    CHECK(rig.files() == juce::StringArray{"Night.skin", "Nights.skin"});
+    CHECK_FALSE(rig.inFile("Nights").saturation); // That is not saved yet.
+    CHECK(rig.shownName() == "Nights (changed)");
+
+    rig.clickInTitle("Rename");
+    rig.type("X");
+    rig.type(juce::KeyPress{juce::KeyPress::escapeKey});
+    CHECK(rig.shownName() == "Nights (changed)");
+    CHECK(rig.chosen().name == "Nights");
+}
+
+TEST_CASE("a skin without a file can have another name too")
+{
+    OwnSkinRig rig;
+    rig.makeOwnFrom("Candy");
+    rig.clickInTitle("Rename");
+    rig.type("Night");
+    rig.type(juce::KeyPress{juce::KeyPress::returnKey});
+    CHECK(rig.shownName() == "Night (not saved)");
+    CHECK_FALSE(rig.folders.skins.exists());
+}
+
+TEST_CASE("Delete asks first, and then the app has the skin from which that one was made")
+{
+    OwnSkinRig rig;
+    rig.makeOwnFrom("Candy");
+    rig.slider("Saturation of the notes").setValue(30, juce::sendNotificationSync);
+    rig.clickInTitle("Save");
+    rig.clickTimes(2, rig.placeOf(rig.inTitle("Delete"))); // A double click is no answer.
+    CHECK(look::hasWarning(rig.inTitle("Really delete?")));
+    CHECK(rig.file("Candy 2").exists());
+    rig.wait(1500);
+    rig.clickInTitle("Really delete?");
+    CHECK_FALSE(rig.file("Candy 2").exists());
+    CHECK(rig.panel() == "Settings");
+    CHECK(rig.ownCards().isEmpty());
+    CHECK(rig.card("Candy").getToggleState());
+    CHECK(look::chosenSkin(rig.app.settings).name == "Candy");
 }

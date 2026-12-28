@@ -1,10 +1,11 @@
 #include "SkinPage.h"
-#include "../controls/DeliberatePress.h"
 #include "../files/OwnSkins.h"
 #include "../look/Oklab.h"
 #include "../look/Skins.h"
+#include "AskingButton.h"
 #include "SettingsPage.h"
 #include "SkinColourPicker.h"
+#include "SkinNameEntry.h"
 #include "SkinTile.h"
 
 namespace iconsequence {
@@ -12,7 +13,6 @@ namespace iconsequence {
 namespace {
 using look::OwnSkin;
 
-constexpr int secondsToAgree = 4;
 constexpr int headingHeight = 18, fieldWidth = 152, tileWidth = 148, fieldHeight = 46, gapBesideField = 6,
               gapBelowField = 4;
 constexpr int heightOfGroup = 2 * fieldHeight + gapBelowField;
@@ -31,9 +31,10 @@ constexpr std::array pickedFields{
     PickedField{"On and chosen", "Whatever is on, chosen or filled", &OwnSkin::on},
     PickedField{"Record, Clear", "Record, Clear and what they mark", &OwnSkin::record}};
 
-juce::String nameOfFirst(const OwnSkin& skin)
+const look::NamedSkin& firstOf(const OwnSkin& skin)
 {
-    return look::readyMadeSkin(skin.madeFrom) != nullptr ? skin.madeFrom : look::readyMadeSkins().front().name;
+    const auto* first = look::readyMadeSkin(skin.madeFrom);
+    return first != nullptr ? *first : look::readyMadeSkins().front();
 }
 
 OwnSkin withoutChanges(const OwnSkin& skin)
@@ -76,28 +77,51 @@ public:
         look::setColour(name, juce::Label::backgroundColourId, &look::Skin::page);
         look::setColour(name, juce::Label::outlineColourId, &look::Skin::outline);
         look::setColour(name, juce::Label::textColourId, &look::Skin::text);
-        for (auto* part : std::initializer_list<juce::Component*>{&back, &name, &save, &backToFirst})
+        save.setPartForFocus(back);
+        remove.setPartForFocus(back);
+        naming.onClose = [this] { showNaming(false); };
+        addAndMakeVisible(back);
+        for (auto* part : partsBesideBack())
             addAndMakeVisible(part);
+        addChildComponent(naming);
+    }
+
+    void showNaming(bool isNaming)
+    {
+        naming.setVisible(isNaming);
+        for (auto* part : partsBesideBack())
+            part->setVisible(!isNaming);
     }
 
     void resized() override
     {
-        constexpr int backWidth = 90, nameWidth = 262, saveWidth = 152, backToFirstWidth = 160;
+        constexpr int backWidth = 90, nameWidth = 250, askingWidth = 146, renameWidth = 84, backToFirstWidth = 156;
         auto area = getLocalBounds();
         const auto place = [&area](juce::Component& part, int width) {
             part.setBounds(area.removeFromLeft(width));
             area.removeFromLeft(look::size::gap);
         };
         place(back, backWidth);
+        naming.setBounds(area);
         place(name, nameWidth);
-        place(save, saveWidth);
+        place(save, askingWidth);
+        place(rename, renameWidth);
+        place(remove, askingWidth);
         place(backToFirst, backToFirstWidth);
     }
 
     juce::TextButton back{juce::String::charToString(0x2039) + "  Skins", "Shows all skins"};
     juce::Label name;
-    juce::TextButton save, backToFirst;
-    DeliberatePress saving{save};
+    AskingButton save{"Save", "Keeps this skin as a file in the folder Skins, which you can give to others",
+                      "Really replace?", "Press again to replace the state that you saved before"};
+    juce::TextButton rename{"Rename", "Gives your skin and its file another name"};
+    AskingButton remove{"Delete", "Deletes this skin and its file", "Really delete?",
+                        "Press again to delete this skin and its file"};
+    juce::TextButton backToFirst;
+    SkinNameEntry naming;
+
+private:
+    std::array<juce::Component*, 5> partsBesideBack() { return {&name, &save, &rename, &remove, &backToFirst}; }
 };
 
 // Opens the picker for a colour.
@@ -185,17 +209,18 @@ SkinPage::SkinPage(AppContext& appContext)
                                        juce::StringArray{"Strength of the instrument colours"}, 100, "%"));
     addAndMakeVisible(*allNotes);
 
-    title->back.onClick = [this] {
-        // Later, because it deletes this page and the button.
-        juce::MessageManager::callAsync([page = SafePointer<SkinPage>{this}, &app = context] {
-            if (page != nullptr)
-                app.panels.openPanel("Settings", std::make_unique<SettingsPage>(app, "Skins"));
-        });
-    };
-    title->save.onClick = [this] { save(); };
+    title->back.onClick = [this] { openAllSkins(); };
+    title->save.mustAsk = [this] { return context.ownSkins.wouldReplace(skin.name); };
+    title->save.onAgreed = [this] { save(); };
+    title->remove.onAgreed = [this] { remove(); };
     title->backToFirst.onClick = [this] { goBackToFirst(); };
+    title->rename.onClick = [this] {
+        title->showNaming(true);
+        title->naming.open(skin.name);
+    };
+    title->naming.isTaken = [this](const juce::String& name) { return context.ownSkins.isTaken(name); };
+    title->naming.onRename = [this](const juce::String& newName) { rename(newName); };
     context.ownSkins.changes.addChangeListener(this);
-    askBeforeReplacing(false);
     refresh();
 }
 
@@ -233,7 +258,7 @@ void SkinPage::change(const OwnSkin& wanted)
     if (wanted != skin) {
         skin = wanted;
         beforeGoingBack.reset();
-        askBeforeReplacing(false);
+        title->save.stopAsking();
         look::choose(skin, context.settings, *getTopLevelComponent());
     }
     refresh();
@@ -255,10 +280,10 @@ void SkinPage::refresh()
     const auto* remark = isSaved ? "" : context.ownSkins.find(skin.name) != nullptr ? " (changed)" : " (not saved)";
     title->name.setText(skin.name + remark, juce::dontSendNotification);
     title->save.setEnabled(!isSaved);
-    title->backToFirst.setButtonText(beforeGoingBack ? "Take that back" : "Back to " + nameOfFirst(skin));
+    title->backToFirst.setButtonText(beforeGoingBack ? "Take that back" : "Back to " + firstOf(skin).name);
     title->backToFirst.setTooltip(beforeGoingBack
                                       ? "Brings back your changes"
-                                      : "Takes back everything that is different from " + nameOfFirst(skin));
+                                      : "Takes back everything that is different from " + firstOf(skin).name);
     title->backToFirst.setEnabled(beforeGoingBack || skin != withoutChanges(skin));
 }
 
@@ -283,42 +308,46 @@ void SkinPage::goBackToFirst()
 
 void SkinPage::save()
 {
-    const auto wasMeant = title->saving.wasMeant();
-    if (context.ownSkins.isWorking()) // Such as with the save that a double click has begun.
-        return;
-    if (context.ownSkins.wouldReplace(skin.name)) {
-        if (!isAskingToReplace)
-            return askBeforeReplacing(true);
-        if (!wasMeant)
-            return;
-    }
-    askBeforeReplacing(false);
-    context.ownSkins.save(skin, [page = SafePointer<SkinPage>{this}](const OwnSkin& saved) {
-        if (page == nullptr)
-            return;
-        auto withItsName = page->skin; // It can have changed since.
-        withItsName.name = saved.name;
-        page->change(withItsName);
+    if (!context.ownSkins.isWorking()) // Such as with the save that a double click has begun.
+        context.ownSkins.save(skin, [page = SafePointer<SkinPage>{this}](const OwnSkin& saved) {
+            if (page != nullptr)
+                page->takeName(saved.name);
+        });
+}
+
+void SkinPage::rename(const juce::String& newName)
+{
+    context.ownSkins.rename(skin.name, newName, [page = SafePointer<SkinPage>{this}, newName] {
+        if (page != nullptr)
+            page->takeName(newName);
     });
 }
 
-void SkinPage::askBeforeReplacing(bool isAsking)
+// The skin can have changed since the file was written.
+void SkinPage::takeName(const juce::String& newName)
 {
-    auto& save = title->save;
-    if (std::exchange(isAskingToReplace, isAsking) != isAsking)
-        title->saving.warningAppears();
-    save.setButtonText(isAsking ? "Really replace?" : "Save");
-    save.setTitle(isAsking ? "Replace the saved state of " + questions::quoted(skin.name) + "?" : juce::String{});
-    save.setTooltip(isAsking ? "Press again to replace the state that you saved before"
-                             : "Keeps this skin as a file in the folder Skins, which you can give to others");
-    look::setWarning(save, isAsking);
-    save.setMouseClickGrabsKeyboardFocus(!isAsking);
-    if (isAsking) {
-        title->saving.moveOldFocusTo(title->back); // So that Return does not answer when it is pressed once more.
-        startTimer(1000 * secondsToAgree);
-    } else {
-        stopTimer();
-    }
+    auto renamed = skin;
+    renamed.name = newName;
+    change(renamed);
+}
+
+void SkinPage::remove()
+{
+    context.ownSkins.remove(skin.name, [page = SafePointer<SkinPage>{this}] {
+        if (page == nullptr)
+            return;
+        look::choose(firstOf(page->skin), page->context.settings, *page->getTopLevelComponent());
+        page->openAllSkins();
+    });
+}
+
+void SkinPage::openAllSkins()
+{
+    // Later, because it deletes this page and the button.
+    juce::MessageManager::callAsync([page = SafePointer<SkinPage>{this}, &app = context] {
+        if (page != nullptr)
+            app.panels.openPanel("Settings", std::make_unique<SettingsPage>(app, "Skins"));
+    });
 }
 
 void SkinPage::paint(juce::Graphics& g)
@@ -335,7 +364,7 @@ void SkinPage::paint(juce::Graphics& g)
     g.drawText(
         "Click a colour to pick another one. Reset to default in the picker, or a double click on a slider, brings "
         "back what " +
-            nameOfFirst(skin) + " has.",
+            firstOf(skin).name + " has.",
         getLocalBounds()
             .withTrimmedTop(headingHeight + heightOfGroup + spaceAboveHint)
             .withLeft(leftOfColours)

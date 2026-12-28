@@ -89,7 +89,21 @@ struct OwnSkinRig : QuickPage {
     }
 
     SkinPage& skinPage() { return *partOf<SkinPage>(page); }
-    juce::Button& inTitle(const juce::String& text) { return PageRig::button(skinPage().titleRow(), text); }
+    juce::Button& inTitle(const juce::String& text)
+    {
+        juce::Button* found = nullptr;
+        const std::function<void(juce::Component&)> search = [&](juce::Component& parent) {
+            for (auto* part : parent.getChildren()) {
+                if (auto* match = dynamic_cast<juce::Button*>(part);
+                    match != nullptr && match->isShowing() && match->getButtonText() == text)
+                    found = match;
+                search(*part);
+            }
+        };
+        search(skinPage().titleRow());
+        REQUIRE_MESSAGE(found != nullptr, "No button in the title is called ", text);
+        return *found;
+    }
     void clickInTitle(const juce::String& text) { click(placeOf(inTitle(text))); }
     void goBack() { click(placeOf(find(skinPage().titleRow(), "Back to the skins"))); }
     // As it stands there, with what the page says about saving.

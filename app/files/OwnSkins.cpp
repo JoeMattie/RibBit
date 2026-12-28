@@ -67,6 +67,34 @@ std::filesystem::path freeFileFor(Disk& disk, const std::filesystem::path& folde
     };
     return fileFor(isThere(skinName) ? nextFreeName(skinName, isThere) : skinName);
 }
+
+SaveEnd writeSkin(FileSaver& files, OwnSkins::Kept& skin, const std::filesystem::path& file, const Agreed& agreed)
+{
+    const auto text = skinToText(skin.skin);
+    skin.file = file;
+    skin.content = checksumOf(text);
+    return saveBytes(files, std::as_bytes(std::span{text}), fileOf(file), agreed);
+}
+
+Status removeSkinFile(Disk& disk, const OwnSkins::Kept& skin)
+{
+    if (disk.isLink(skin.file))
+        return Error{ErrorKind::refused, "Its file is a link to another place. It can be used, but not deleted."};
+    const auto because = [](const char* message) { return Error{ErrorKind::cannotWrite, message}; };
+    switch (disk.removeOurs(skin.file, skin.content)) {
+    case DiskResult::done:
+    case DiskResult::missing:
+        return Done{};
+    case DiskResult::notOurs:
+        return because("Something else has changed its file, which is still there.");
+    case DiskResult::inUse:
+        return because("Another program uses its file. Close it there and try again.");
+    case DiskResult::notAllowed:
+        return because("Deleting its file is not allowed.");
+    default:
+        return because("Its file could not be deleted.");
+    }
+}
 } // namespace
 
 OwnSkins::OwnSkins(const AppFolders& appFolders, Ask askPerson, Disk& usedDisk)
@@ -161,24 +189,18 @@ void OwnSkins::save(const look::OwnSkin& skin, std::function<void(const look::Ow
     else if (isTaken(skin.name))
         saved->skin.name = otherName;
 
-    const auto write = [&usedDisk = disk, folder = folders.back(), toReplace, otherName, saved](FileSaver& files) {
-        const auto writeInto = [&](const std::filesystem::path& file, const Agreed& agreed) {
-            const auto text = skinToText(saved->skin);
-            saved->file = file;
-            saved->content = checksumOf(text);
-            return saveBytes(files, std::as_bytes(std::span{text}), fileOf(file), agreed);
-        };
+    const auto work = [&usedDisk = disk, folder = folders.back(), toReplace, otherName, saved](FileSaver& files) {
         if (toReplace) {
-            auto end = writeInto(toReplace->file, toReplace->content);
+            auto end = writeSkin(files, *saved, toReplace->file, toReplace->content);
             if (end.trouble != SaveTrouble::nameIsTaken)
                 return end;
             saved->skin.name = otherName;
         }
         if (isDeleted(usedDisk, folder))                    // Nobody has made it before the first skin.
             static_cast<void>(usedDisk.makeFolder(folder)); // If that fails, saving fails too.
-        return writeInto(freeFileFor(usedDisk, folder, saved->skin.name), {});
+        return writeSkin(files, *saved, freeFileFor(usedDisk, folder, saved->skin.name), {});
     };
-    saver.save(fileOf(saved->file), write, [this, saved, name = skin.name, then = std::move(then)](const SaveEnd& end) {
+    saver.save(fileOf(saved->file), work, [this, saved, name = skin.name, then = std::move(then)](const SaveEnd& end) {
         if (!end.saved) {
             if (end.finished) // Or else the saver asks about it.
                 ask(questions::skinNotSaved(name, end.error), {});
@@ -189,6 +211,52 @@ void OwnSkins::save(const look::OwnSkin& skin, std::function<void(const look::Ow
             ask(questions::skinGotOtherName(name, saved->skin.name), {});
         then(saved->skin);
     });
+}
+
+void OwnSkins::rename(const juce::String& name, const juce::String& newName, std::function<void()> then)
+{
+    const auto* kept = find(name);
+    if (kept == nullptr)
+        return then();
+    const auto renamed = std::make_shared<Kept>(*kept);
+    renamed->skin.name = newName;
+    renamed->report = {};
+    const auto oldOneStays = std::make_shared<bool>(true);
+    const auto work = [&usedDisk = disk, old = *kept, renamed, oldOneStays](FileSaver& files) {
+        auto end = writeSkin(files, *renamed, freeFileFor(usedDisk, old.file.parent_path(), renamed->skin.name), {});
+        if (end.saved && !old.report.keepOriginal())
+            *oldOneStays = !removeSkinFile(usedDisk, old);
+        return end;
+    };
+    saver.save({}, work,
+               [this, name, renamed, oldOneStays, oldFile = kept->file, then = std::move(then)](const SaveEnd& end) {
+                   if (!end.saved) {
+                       if (end.finished) // Or else the saver asks about it.
+                           ask(questions::skinNotRenamed(name, end.error), {});
+                       return;
+                   }
+                   if (*oldOneStays)
+                       ask(questions::oldSkinStays(name, renamed->skin.name), {});
+                   else
+                       std::erase_if(found.skins, [&](const Kept& one) { return one.file == oldFile; });
+                   wasSaved(*renamed);
+                   then();
+               });
+}
+
+void OwnSkins::remove(const juce::String& name, std::function<void()> then)
+{
+    const auto* kept = find(name);
+    if (kept == nullptr)
+        return then();
+    background.run([&usedDisk = disk, skin = *kept] { return removeSkinFile(usedDisk, skin); },
+                   [this, name, file = kept->file, then = std::move(then)](const Status& removed) {
+                       if (!removed)
+                           return ask(questions::skinNotDeleted(name, removed.error()), {});
+                       std::erase_if(found.skins, [&](const Kept& one) { return one.file == file; });
+                       changes.sendChangeMessage();
+                       then();
+                   });
 }
 
 // The folder can be a slow one, and the page should not say meanwhile that the skin is not saved.

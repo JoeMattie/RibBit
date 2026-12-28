@@ -188,3 +188,43 @@ TEST_CASE("when a skin cannot be saved, the person hears why, and nothing else h
     CHECK(rig.app.ownSkins.all().empty());
     CHECK(rig.folders.skins.loadFileAsString() == "A file is where the folder should be.");
 }
+
+TEST_CASE("renaming a skin gives its file the new name too, and changes nothing else in it")
+{
+    OwnSkinRig rig;
+    rig.put("Night", skinCalled("Night"));
+    rig.put("Tram", skinCalled("Tram"));
+    rig.read();
+    auto wasRenamed = false;
+    rig.app.ownSkins.rename("Night", "Late / night", [&] { wasRenamed = true; });
+    rig.settle();
+    CHECK(wasRenamed);
+    CHECK(rig.files().size() == 2);
+    CHECK_FALSE(rig.file("Night").exists());
+    CHECK(rig.app.ownSkins.isSaved(skinCalled("Late / night")));
+    CHECK(rig.app.ownSkins.find("Night") == nullptr);
+    CHECK(rig.inFile("Tram") == skinCalled("Tram"));
+    CHECK(rig.asked().isEmpty());
+}
+
+TEST_CASE("a skin file that something else has changed is neither deleted nor lost by a new name")
+{
+    OwnSkinRig rig;
+    rig.put("Night", skinCalled("Night"));
+    rig.read();
+    const auto now = rig.putOnDisk(rig.file("Night"), "Somebody else needs this.");
+    const auto isStillThere = [&] { return checksumOf(rig.file("Night").loadFileAsString().toStdString()) == now; };
+    auto wasRemoved = false;
+    rig.app.ownSkins.remove("Night", [&] { wasRemoved = true; });
+    rig.settle();
+    CHECK_FALSE(wasRemoved);
+    CHECK(rig.asked() == juce::String::fromUTF8("The skin “Night” was not deleted."));
+    CHECK(isStillThere());
+    rig.answer("OK");
+
+    rig.app.ownSkins.rename("Night", "Tram", [] {});
+    rig.settle();
+    CHECK(rig.asked() == juce::String::fromUTF8("The file of “Night” stays."));
+    CHECK(isStillThere());
+    CHECK(rig.inFile("Tram") == skinCalled("Tram"));
+}
