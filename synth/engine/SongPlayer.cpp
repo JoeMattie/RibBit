@@ -48,11 +48,11 @@ Layer layerOf(const Touch& touch)
 
 } // namespace
 
-SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options)
+SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options, Limiting limiting)
     : sampleRate(sampleRateToUse)
     , sequencer(sampleRateToUse)
     , synth(sampleRateToUse)
-    , mixer(sampleRateToUse, longestSlice)
+    , mixer(sampleRateToUse, longestSlice, limiting)
     , buffers(longestSlice)
     , earlierBuffers(longestSlice)
     , metronome(sampleRateToUse, longestSlice)
@@ -74,6 +74,14 @@ void SongPlayer::carryOnFrom(const SongPlayer& old)
     stepSeen = old.stepSeen;
     metronome.setOn(old.metronome.isOn());
     waiting = old.waiting;
+}
+
+bool SongPlayer::isAtRest() const
+{
+    const auto sounds = [](const SoundedNote& note) { return note.state != Sounding::nothing; };
+    const bool isBusy = sequencer.state() == PlayState::playing || !waiting.empty() || heard.hasChanges();
+    return !isBusy && isSilent() && metronome.isSilent() && std::ranges::none_of(sounded, sounds)
+        && std::ranges::none_of(previews, sounds);
 }
 
 bool SongPlayer::takeRefusal()

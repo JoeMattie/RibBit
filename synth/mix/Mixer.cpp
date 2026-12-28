@@ -23,6 +23,8 @@ float placeOf(Volume volume)
     return placeOfFader(static_cast<float>(volume.value()));
 }
 
+} // namespace
+
 float loudestIn(std::span<const float> samples)
 {
     float loudest = 0;
@@ -30,8 +32,6 @@ float loudestIn(std::span<const float> samples)
         loudest = std::max(loudest, std::abs(sample));
     return loudest;
 }
-
-} // namespace
 
 FaderPlaces fadersOf(const std::array<TrackSettings, trackCount>& settings, Volume master)
 {
@@ -41,9 +41,11 @@ FaderPlaces fadersOf(const std::array<TrackSettings, trackCount>& settings, Volu
     return places;
 }
 
-Mixer::Mixer(double sampleRate, int mostFrames)
-    : gainFrames(static_cast<int>(gainSeconds * sampleRate)), effects(sampleRate, mostFrames), limiter(sampleRate)
+Mixer::Mixer(double sampleRate, int mostFrames, Limiting limiting)
+    : gainFrames(static_cast<int>(gainSeconds * sampleRate)), effects(sampleRate, mostFrames)
 {
+    if (limiting == Limiting::byMixer)
+        limiter.emplace(sampleRate);
 }
 
 void Mixer::leaveSong()
@@ -120,7 +122,9 @@ Levels Mixer::mix(const MixSettings& settings,
     }
     isFirstMix = false;
 
-    limiter.process(out);
+    if (!limiter)
+        return levels;
+    limiter->process(out);
     levels.left = loudestIn(out.left);
     levels.right = loudestIn(out.right);
     return levels;

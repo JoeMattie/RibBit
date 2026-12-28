@@ -111,7 +111,7 @@ class SongPlayer {
 public:
     static constexpr std::size_t mostWaiting = 1024;
 
-    explicit SongPlayer(double sampleRate, PlayOptions options = {});
+    explicit SongPlayer(double sampleRate, PlayOptions options = {}, Limiting limiting = Limiting::byMixer);
 
     /// Goes on with the song where another player is, for a change of sample rate. See
     /// Sequencer::carryOnFrom(). Notes that sound now are not taken over.
@@ -161,6 +161,9 @@ public:
     bool isJumpWaiting() const { return sequencer.isJumpWaiting(); }
     /// True once every note has faded out and the last echo is over.
     bool isSilent() const { return synth.isSilent() && mixer.isSilent(); }
+    /// Whether nothing plays, sounds or is held. When it stays like that for a while, also the last fader has arrived,
+    /// and render() changes nothing any more until there is a command or another song.
+    bool isAtRest() const;
 
     /// How many samples late everything comes out, because the limiter looks ahead. This many are still to
     /// come when isSilent() turns true. An export leaves out this many at the beginning.
