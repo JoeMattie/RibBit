@@ -238,6 +238,40 @@ TEST_CASE("leaving a song ends its recording first, so that the last note and it
     });
 }
 
+TEST_CASE("leaving song B ends its recording first too")
+{
+    inEachWay([](Way way) {
+        LeavingRig rig{way};
+        rig.desk.show(WhichSong::b);
+        rig.settle();
+        rig.saveOpenSongAs("Bus");
+        rig.holdKeyInRecording();
+        rig.leave();
+        CHECK(rig.isAskingToSave());
+        CHECK(rig.asked().contains(questions::quoted("Bus (B)")));
+        CHECK_FALSE(rig.app.workspace.isRecording());
+        rig.saveFirst();
+        CHECK(rig.hasLeft());
+        CHECK(hasShortNote(rig.keeper->files.at(pathTo(rig.song("Bus"))).song));
+    });
+}
+
+TEST_CASE("a recording goes on while the other song gets a file")
+{
+    LeavingRig rig{Way::open};
+    rig.desk.show(WhichSong::b);
+    rig.settle();
+    rig.holdKeyInRecording();
+    rig.desk.open(rig.song("Tram"), WhichSong::a);
+    rig.settle();
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(rig.app.workspace.isRecording());
+    CHECK(rig.desk.songInView() == WhichSong::b);
+    rig.desk.show(WhichSong::a);
+    rig.settle();
+    CHECK(rig.hasLeft());
+}
+
 TEST_CASE("a song that was never saved asks for a name before the next one opens")
 {
     inEachWay([](Way way) {

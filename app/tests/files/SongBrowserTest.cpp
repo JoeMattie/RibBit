@@ -571,6 +571,54 @@ TEST_CASE("browsing: a save gives the open song its new place, and another song 
     CHECK(rig.shown() == "Demos/, Old/, Bus, Tram"); // The new song is the open one, and it has no row.
 }
 
+TEST_CASE("browsing: what was pressed for one song is done for that one, also when the other one is in view by then")
+{
+    Browsing rig{30, 10'000};
+    auto& desk = rig.rig.desk;
+    const auto tram = rig.songs / "Tram.rib";
+    test::DeskRig::putOnDisk(fileOf(tram), "tram");
+    rig.openSong(rig.songs / "Bus.rib");
+    rig.addToKeeper(tram);
+    desk.show(WhichSong::b);
+    auto isNew = false;
+    SUBCASE("a new song comes into view")
+    {
+        isNew = true;
+        rig.rig.edit(144);
+    }
+    SUBCASE("a song with a file comes into view")
+    {
+        rig.openSong(rig.stick / "Band/Car.rib");
+    }
+    CAPTURE(isNew);
+    for (const juce::String button : {"Overwrite", "Delete", "Open"}) {
+        CAPTURE(button);
+        desk.show(WhichSong::a);
+        rig.settle();
+        rig.goTo(rig.songs);
+        rig.choose(tram);
+        rig.disk.stopAnswering(rig.songs);
+        if (button == "Overwrite")
+            rig.browser.overwrite(*rig.browser.chosen(), {});
+        else
+            button == "Delete" ? rig.browser.deleteChosen() : rig.browser.openChosen();
+        desk.show(WhichSong::b);
+        rig.rig.settle();
+        REQUIRE(desk.question() == nullptr);
+        rig.disk.letAnswer(rig.songs);
+        if (button == "Open") {
+            CHECK(rig.waitUntil([&] { return rig.rig.keeper->file() == tram; }));
+        } else {
+            REQUIRE(rig.waitUntil([&] { return desk.question() != nullptr; }));
+            CHECK(rig.rig.asked().contains(questions::quoted(button == "Delete" ? "Tram.rib" : "Bus (A)")));
+            rig.rig.answer("Cancel");
+        }
+        rig.settle();
+        CHECK(desk.songInView() == WhichSong::b);
+        CHECK(desk.file() == (isNew ? juce::File{} : fileOf(rig.stick / "Band/Car.rib")));
+    }
+}
+
 TEST_CASE("browsing: while the shown folder is read again, its songs stay in sight")
 {
     Browsing rig;
