@@ -42,6 +42,7 @@ public:
     void start(const Note& note, int step = 0);
     void release() { track.release(); }
     void cutOff() { track.cutOff(); }
+    void changeChord(const ArpPitches& pitches) { track.changeChord(pitches); }
     void set(int instrument, const Settings& settings); ///< Turns its knobs. It stays the same sound.
 
     /// Oscillator 2, 3 or 4 of the first instrument gets these settings and is on, or goes off without any.

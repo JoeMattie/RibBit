@@ -64,6 +64,11 @@ struct LetGoOfNote {
     Touch by = {};
     std::optional<std::uint32_t> visit = {}; ///< The one that ends the note of a key. At once when it has begun.
 };
+/// More keys belong to the one that sounds on this track. Does nothing when no key does.
+struct ChangeChordOfKey {
+    int track;
+    ArpPitches chord;
+};
 struct SetMetronome {
     bool isOn;
 };
@@ -81,6 +86,7 @@ using PlayerCommand = std::variant<PlayFromStep,
     SetPlayOptions,
     SoundNote,
     LetGoOfNote,
+    ChangeChordOfKey,
     SetMetronome,
     SetHalfSpeed,
     KeepByHand>;
@@ -177,6 +183,7 @@ private:
     void carryOut(const SetPlayOptions& command, const Song& song);
     void carryOut(const SoundNote& command, const Song& song);
     void carryOut(const LetGoOfNote& command, const Song& song);
+    void carryOut(const ChangeChordOfKey& command, const Song& song);
     void carryOut(const SetMetronome& command, const Song& song);
     void carryOut(const SetHalfSpeed& command, const Song& song);
     void carryOut(const KeepByHand& command, const Song& song);

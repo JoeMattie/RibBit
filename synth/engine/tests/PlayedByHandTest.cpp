@@ -219,3 +219,44 @@ TEST_CASE("keys for a step can be sent, and both readers can follow, while anoth
     follow();
     CHECK(seenByLine == seenByRecording);
 }
+
+TEST_CASE("keys that are added to a key change its chord, and never a note of the song or of another track")
+{
+    ArpPitches chord;
+    chord.set(0, 0);
+    chord.set(1, 7);
+    const auto play = [&](std::optional<int> trackOfChord, bool songTakesOver, bool isLetGo) {
+        Rig rig;
+        if (songTakesOver)
+            rig.write(1, Note{.pitch = Pitch{40}});
+        rig.hear(100);
+        rig.engine.keyDown(track, key);
+        rig.hear(stepFrames);
+        if (isLetGo)
+            rig.engine.keyUp(track);
+        if (trackOfChord)
+            rig.engine.keyChord(*trackOfChord, chord);
+        rig.hear(stepFrames * 2);
+        return rig.heard;
+    };
+    CHECK(play(track, false, false) != play(std::nullopt, false, false));
+    CHECK(play(track + 1, false, false) == play(std::nullopt, false, false));
+    CHECK(play(track, true, false) == play(std::nullopt, true, false));
+    CHECK(play(track, false, true) == play(std::nullopt, false, true));
+}
+
+TEST_CASE("a chord can come in the same block as its first key")
+{
+    ArpPitches chord;
+    chord.set(0, 0);
+    chord.set(1, 7);
+    const auto play = [&](bool isWithChord) {
+        Rig rig;
+        rig.engine.keyDown(track, key);
+        if (isWithChord)
+            rig.engine.keyChord(track, chord);
+        rig.hear(stepFrames);
+        return rig.heard;
+    };
+    CHECK(play(true) != play(false));
+}

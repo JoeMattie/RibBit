@@ -134,6 +134,10 @@ public:
     bool keyDown(int track, const Note& note, std::optional<std::uint32_t> visit = std::nullopt);
     bool keyUp(int track, std::optional<std::uint32_t> visit = std::nullopt);
 
+    /// The key that sounds on this track plays these pitches from now on, counted from its own, without a new start.
+    /// Does nothing when the song or something else has the track by now.
+    bool keyChord(int track, const ArpPitches& pitches);
+
     /// The same for a note that is tried out while the song is edited, but it sounds beside what the track plays and
     /// changes nothing there. It goes through the track's channel of the mixer. play() and stop() end it.
     bool previewDown(int track, const Note& note);
