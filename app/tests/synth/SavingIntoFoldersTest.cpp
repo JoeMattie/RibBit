@@ -192,8 +192,7 @@ TEST_CASE("an own sound keeps its name in every folder where that is free")
     CHECK(rig.markedFolder() == "This song");
     CHECK(rig.suggested() == "Plain 1");
     rig.pressFolder("Drums");
-    CHECK(rig.suggested() == "Plain 1"); // To save it again.
-    test::buttonNamed(rig.page->titleRow(), "Replace");
+    CHECK(rig.suggested() == "Plain 2"); // Replace comes only when somebody types its name.
 
     rig.pressFolder("Bass");
     CHECK(rig.suggested() == "Plain 1");
