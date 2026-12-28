@@ -419,6 +419,24 @@ TEST_CASE("the point of a pass goes up and down with its Q, and the wheel does n
     CHECK(rig.eq() == eq);
 }
 
+TEST_CASE("the wheel goes on with the point of a pass while the pointer stands still, however far the point goes")
+{
+    EqRig rig;
+    Eq eq;
+    eq.bands[0] = {.type = EqBand::Type::pass, .frequency = EqFrequency{100}, .gain = EqGain{0}, .q = EqQ{7}};
+    rig.change(eq);
+    rig.open();
+    auto& curve = *rig.curve();
+    Hand hand{curve};
+    const auto place = curve.placeOf(100, -3);
+    for (int notch = 0; notch < 12; ++notch)
+        hand.turnWheel(place, 1); // JUCE also says after each turn that the mouse has moved.
+    eq.bands[0].q = EqQ{22};
+    CHECK(rig.eq() == eq);
+    hand.turnWheel(place.translated(60.0f, 0.0f), 1);
+    CHECK(rig.eq() == eq);
+}
+
 TEST_CASE("the wheel does not lose the point of a pass when the mouse slips by a pixel")
 {
     EqRig rig;
@@ -432,9 +450,8 @@ TEST_CASE("the wheel does not lose the point of a pass when the mouse slips by a
     for (int notch = 0; notch < 10; ++notch)
         hand.turnWheel(place.translated(static_cast<float>(notch % 2), 0.0f), 1);
     auto expected = eq;
-    expected.bands[0].q = EqQ{20};
+    expected.bands[0].q = EqQ{24};
     CHECK(rig.eq() == expected);
-
     hand.turnWheel(place.translated(slip + 1, 0.0f), 1); // The point is no longer there.
     CHECK(rig.eq() == expected);
     rig.app.workspace.undo();

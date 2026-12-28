@@ -271,24 +271,6 @@ TEST_CASE("after Escape has closed the large view of an EQ, the keyboard is at E
     CHECK(rig.isOpen());
 }
 
-TEST_CASE("the wheel goes on with the point of a pass while the pointer stands still, however far the point goes")
-{
-    Eq eq;
-    eq.bands[0] = {.type = EqBand::Type::pass, .frequency = EqFrequency{100}, .gain = EqGain{0}, .q = EqQ{7}};
-    EffectPage rig{eq};
-    const auto place = rig.curve().placeOf(100, -3);
-    const auto turn = [&](juce::Point<float> at) {
-        rig.window.turnWheelAt(rig.curve(), at, {0.0f, WheelNotches::oneNotch, false, false, false}, rig.time += 20);
-        deliverMessages(); // Among them, JUCE says that the mouse has moved.
-    };
-    for (int notch = 0; notch < 12; ++notch)
-        turn(place);
-    eq.bands[0].q = EqQ{22};
-    CHECK(rig.eq() == eq);
-    turn(place.translated(60.0f, 0.0f));
-    CHECK(rig.eq() == eq);
-}
-
 TEST_CASE("after Escape, the slider and its number show the value from before the drag")
 {
     DragPage rig;

@@ -478,6 +478,11 @@ TEST_CASE("a hand that drags on while a large view closes does not take the shel
     rig.window->dragTo(rig.shelf(), besideControls.translated(-40.0f, 0), rig.time += 10);
     CHECK(rig.shelf().position() == 200);
     rig.window->releaseAt(rig.shelf(), besideControls.translated(-40.0f, 0), rig.time += 10);
+
+    rig.window->pressAt(rig.shelf(), besideControls, rig.time += 1000);
+    rig.window->dragTo(rig.shelf(), besideControls.translated(-40.0f, 0), rig.time += 10);
+    CHECK(rig.shelf().position() == 240);
+    rig.window->releaseAt(rig.shelf(), besideControls.translated(-40.0f, 0), rig.time += 10);
 }
 
 TEST_CASE("Tab does not reach an effect that has made room for the large view of another")
