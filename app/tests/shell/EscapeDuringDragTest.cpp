@@ -23,7 +23,7 @@ constexpr std::array controls{
     Control{"Track 3 volume", "Mixer"},
     Control{"Master volume", "Mixer"},
     Control{"Track 3 send to FX 1", "Mixer"},
-    Control{"FX 1 Repeats", "Mixer"},
+    Control{"FX 1 Delay Repeats", "Mixer"},
     Control{"Sound Tune", "Edit"},
     Control{"Envelope Attack", "Edit"},
     Control{"Filter Type", "Edit"},
