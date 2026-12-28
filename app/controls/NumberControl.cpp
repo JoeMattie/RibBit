@@ -1,7 +1,5 @@
 #include "NumberControl.h"
 
-#include <cmath>
-
 namespace iconsequence {
 
 namespace {
@@ -92,8 +90,7 @@ void NumberControl::mouseWheelMove(const juce::MouseEvent& event, const juce::Mo
     }
     if (event.mods.isAnyMouseButtonDown() || wheel.isInertial || number.isBeingEdited())
         return;
-    const float up = std::abs(wheel.deltaX) > std::abs(wheel.deltaY) ? -wheel.deltaX : wheel.deltaY;
-    const int turned = notches.add(wheel.isReversed ? -up : up, wheel.isSmooth);
+    const int turned = notches.add(movementUp(wheel, event.mods), wheel.isSmooth);
     if (turned == 0)
         return;
     isHeld = true;
