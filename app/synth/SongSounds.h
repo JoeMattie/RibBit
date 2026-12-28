@@ -26,15 +26,19 @@ public:
     // that people know their own version from it. Any other keeps its name while that is free, or else gets a number.
     juce::String suggestName(const std::string& sound, bool isFromDefaults) const;
 
+    // What else belongs to the same Undo step.
+    using Also = std::function<Status(Song&)>;
+
     // Keeps the sound of this instrument, which takes the name. `toReplace` is what find() gave for the name when the
     // person agreed to lose that one, or nothing for a new sound. Refused when it is not so any more.
-    Status save(InstrumentNumber, const juce::String& name, const std::optional<std::string>& toReplace = {});
+    Status save(InstrumentNumber, const juce::String& name, const std::optional<std::string>& toReplace = {},
+                const Also& = {});
     // These two change no instrument. The old name is the exact one.
-    Status rename(const std::string& oldName, const juce::String& name);
+    Status rename(const std::string& oldName, const juce::String& name, const Also& = {});
     Status remove(const std::string& name);
 
 private:
-    Status change(const Command&);
+    Status change(Command, const Also& = {});
 
     const Editor& editor;
     Workspace& workspace;

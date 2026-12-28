@@ -47,7 +47,7 @@ void MixerSlider::mouseDoubleClick(const juce::MouseEvent& event)
 
 void MixerSlider::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
 {
-    if (event.mods.isAnyMouseButtonDown() || wheel.isInertial)
+    if (!isEnabled() || event.mods.isAnyMouseButtonDown() || wheel.isInertial)
         return;
     beforeMove();
     const int change = changeByWheel(wheel.isReversed ? -wheel.deltaY : wheel.deltaY, wheel.isSmooth);

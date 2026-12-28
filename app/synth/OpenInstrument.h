@@ -87,6 +87,7 @@ public:
     // The instruments of the song. The empty slot counts as one, until a song has all it can hold. In that mode, only
     // those of the tracks.
     int slotCount() const;
+    int instrumentCount() const { return static_cast<int>(editor.song().instruments.size()); }
     juce::String nameOf(int slotNumber) const; // Empty for the empty slot. See shownName() about the others.
     void open(int slotNumber);
     void addCopy();
@@ -182,30 +183,31 @@ public:
 
     // Presets. An instrument belongs to the one it came from, whatever that is called by now. A song does not say
     // which that is. Then it is the preset with its name, for as long as there is one. When several folders have that
-    // name, it is the one with the same settings, and without one the instrument belongs to none and counts as changed.
+    // name, it is the one with the same settings, and otherwise the one that the song keeps. Without that one too, the
+    // instrument belongs to none and counts as changed.
     std::optional<PresetList::Entry> preset() const;
     // What the list calls that preset, because every button works on it. After Undo, or when the drive has refused a
     // new name, the instrument itself can be called something else. Its own name when it belongs to no preset.
     juce::String shownName() const;
     bool differsFromPreset() const;
-    // Whether the instrument is this preset, and nobody has changed it since. `from` tells which of the person's own
-    // ones it is, and is 0 for a built-in one.
-    bool hasAlready(const Instrument& preset, OwnPresetNumber from) const;
+    bool hasStartingSound() const; // The one of a new song. Nobody has chosen a sound yet.
+    // Whether the instrument is this preset, and nobody has changed it since.
+    bool hasAlready(const Instrument& preset, const SoundId& from) const;
     // Does nothing when the instrument has this sound already. Tells the person when a newer version made it.
-    void load(const Instrument& preset, OwnPresetNumber from = 0);
+    void load(const Instrument& preset, const SoundId& from = {});
     void loadNext(int direction);
-    // Where a sound goes that somebody saves now, unless they choose another folder: beside the own one that it comes
-    // from, and any other into the folder that was used last.
-    std::string folderToSaveIn() const;
-    void useFolder(const std::string& own);
-    juce::String suggestName(const std::string& folder) const; // To save the sound in there.
-    // Keeps the sound as the person's own preset in this folder. The instrument takes the new name. `toReplace` is the
-    // one with that name in there, when the person has agreed to lose it, or 0 for a new sound. Refused when it is not
-    // so any more.
-    Status saveAs(const juce::String& name, const std::string& folder = {}, OwnPresetNumber toReplace = 0);
-    // Renames the person's own preset that this instrument belongs to, and the instrument with it.
+    // The same with the sound of another instrument, as it is now. That one stays as it is.
+    bool hasSoundOf(InstrumentNumber other) const;
+    void loadFrom(InstrumentNumber other);
+    juce::String suggestName(const SoundFolder&) const; // To save the sound in there.
+    // Keeps the sound in this folder, or in the song. The instrument takes the new name. `toReplace` is the one with
+    // that name in there, when the person has agreed to lose it, or nothing for a new sound. Refused when it is not so
+    // any more.
+    Status saveAs(const juce::String& name, const SoundFolder& = {SoundFolder::Kind::own},
+                  const std::optional<SoundId>& toReplace = {});
+    // Renames the preset that this instrument belongs to, and the instrument with it. Not a built-in one.
     Status renamePreset(const juce::String& name);
-    // Deletes the person's own preset that this instrument belongs to. The song keeps the sound.
+    // Deletes the preset that this instrument belongs to. The song keeps the sound of each instrument.
     Status deletePreset();
 
     PresetList& presets() { return allPresets; }
@@ -243,26 +245,29 @@ private:
     void openWhatChanged();
     std::optional<PresetList::Entry> presetOf(const Instrument&) const;
     bool haveSameSettings(const Instrument&, const Instrument&) const;
-    void tellIfNewer(OwnPresetNumber loaded);
-    bool isDeleted(OwnPresetNumber) const;
-    void remember(OwnPresetNumber);
+    bool putSound(const Instrument&);
+    Status saveInSong(const juce::String& name);
+    Status saveInFolder(const juce::String& name, const std::string& folder);
+    void tellIfNewer(const SoundId& loaded);
+    bool isDeleted(const SoundId&) const;
+    void remember(const SoundId&);
     void rememberPresetOf(const Instrument&);
     void rememberAllPresets();
-    void giveName(const std::string&, OwnPresetNumber);
+    // For the open instrument, as this sound of the list. Nothing stands for one that is not in the list yet.
+    Command nameCommand(const std::string&, const std::optional<SoundId>&) const;
+    void giveName(const std::string&, const SoundId&);
     const Instrument* shownSound() const;
     ControlName nameOf(const ControlInfo&) const;
-    int instrumentCount() const { return static_cast<int>(editor.song().instruments.size()); }
 
     const Editor& editor;
     Workspace& workspace;
-    juce::PropertySet& appSettings;
     std::span<const ControlInfo> allControls;
     PresetList& allPresets;
     const PresetList allWaves;
     std::vector<DrawnWave> deletedWaves; // Since the app started.
-    // Which of the person's sounds those in the song came from, as far as this class knows it, or 0 for the built-in
-    // ones. The name is part of the key, because undo can bring back the one before SAVE AS.
-    std::map<std::pair<Identity, std::string>, OwnPresetNumber> cameFrom;
+    // Which sounds of the list the instruments came from, as far as this class knows it. The name is part of the key,
+    // because undo can bring back the one before SAVE AS.
+    std::map<std::pair<Identity, std::string>, SoundId> cameFrom;
     std::optional<SoundAt> toldIsNewer; // While it is open, the message about it may stay.
     std::weak_ptr<const Turn> turnByFinger;
     std::optional<Seen> lastSeen; // By followSong(), or after a change that was made here.
