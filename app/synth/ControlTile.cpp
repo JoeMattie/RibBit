@@ -80,9 +80,14 @@ ControlTile::~ControlTile()
 void ControlTile::refresh()
 {
     const auto wasEnabled = isEnabled();
-    setEnabled(instrument.canChange(info) || (wasEnabled && isHeld()));
-    if (wasEnabled && !isEnabled())
+    const auto canChange = instrument.canChange(info);
+    setEnabled(canChange || (wasEnabled && isHeld()));
+    if (canChange)
+        historySeen = instrument.historySteps();
+    if (wasEnabled && !isEnabled()) {
+        stopTyping(false);
         letGo();
+    }
     showNow(getAccessibilityHandler());
 }
 

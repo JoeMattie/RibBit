@@ -32,8 +32,9 @@ public:
     void letGo();
 
     // While a hand is on it or somebody types in it, it stays as it is, although it would go grey or make room for
-    // another box by now. Automation can do that at any time.
-    bool isHeld() const { return drag || isTyping(); }
+    // another box by now. Automation can do that at any time. Undo and Redo take it out of the hand all the same, or
+    // the next movement would change what they brought back.
+    bool isHeld() const { return (drag || isTyping()) && historySeen == instrument.historySteps(); }
     // The hand is off again.
     std::function<void()> onLetGo = [] {};
 
@@ -101,6 +102,7 @@ private:
     const ControlInfo& info;
     ControlTurn turn;
     std::optional<Drag> drag;
+    int historySeen = 0; // When somebody could last change this control.
     EscapeWhileHeld escape{*this, [this] { takeBackDrag(); }};
     RightClick rightClick{[this] { return takeOutOfNote(); }};
     std::optional<Shown> shown;

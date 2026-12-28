@@ -2445,6 +2445,7 @@ void Workspace::redo()
 
 void Workspace::undoOrRedo(bool isUndo)
 {
+    ++timesInHistory;
     dropCarried();
     held.letGo(chosenPresetPress);
     if (chord)
