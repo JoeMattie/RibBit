@@ -1,4 +1,5 @@
 #include "SongPicture.h"
+#include "../patterns/GlassChip.h"
 #include "../patterns/PatternGradient.h"
 #include "Chip.h"
 #include "ColumnBox.h"
@@ -21,11 +22,11 @@ public:
         : g(graphics),
           song(songToDraw),
           layout(layoutToUse),
-          digits(digitsToUse),
           palette(paletteToUse),
           sounds(songToDraw),
           smallChips(layoutToUse.slotWidth, layoutToUse.slotHeight),
-          fineness(finenessFor(layoutToUse.slotWidth))
+          fineness(finenessFor(layoutToUse.slotWidth)),
+          tools(ChipTools::with<juce::SoftwareImageType>(digitsToUse))
     {
     }
 
@@ -64,73 +65,46 @@ private:
         const auto chip = layout.hasDetails ? largeChipIn(slot) : smallChips.chipIn(slot);
         const auto look = pattern ? lookOf(*pattern, chip) : ChipLook{palette.skin.emptyPlace};
         if (!layout.hasDetails)
-            return smallChips.paint(g, chip, look, metals);
-        paintChip(g, chip, look, metals, pattern ? chipline::usual : chipline::onEmptyPlace);
-        if (pattern)
-            paintNumber(chip, *pattern);
+            return smallChips.paint(g, chip, look, tools);
+        paintChip(g, chip, look, tools, pattern ? chipline::usual : chipline::onEmptyPlace);
+        if (!pattern)
+            return;
+        g.setColour(palette.skin.textOnNote);
+        fillNumber(g, chip, shownNumber(*pattern), tools.digits);
     }
 
     ChipLook lookOf(PatternId id, juce::Rectangle<float> chip)
     {
         const auto [found, isNew] = drawn.try_emplace(id);
-        auto& [gradient, metal] = found->second;
+        auto& [gradient, metal, glass] = found->second;
         if (const auto* pattern = isNew ? song.findPattern(id) : nullptr) {
-            gradient = patterns::gradientOf(patterns::colouredPattern(*pattern, sounds, palette),
-                                            juce::SoftwareImageType{}, fineness);
+            const auto colours = patterns::colouredPattern(*pattern, sounds, palette);
+            gradient = patterns::gradientOf(colours, juce::SoftwareImageType{}, fineness);
             metal = patterns::metalOf(*pattern, sounds);
+            glass = patterns::glassOf(*pattern, colours);
         }
-        if (!gradient.isValid())
-            return {palette.skin.pattern};
-        return {patterns::fillWith(gradient, chip), metal};
+        const auto fill =
+            gradient.isValid() ? patterns::fillWith(gradient, chip) : juce::FillType{palette.skin.pattern};
+        const auto number = layout.hasDetails ? std::optional{shownNumber(id)} : std::nullopt;
+        return {fill, metal, glass, patterns::behindGlass(palette.skin.emptyPlace, palette.skin.pattern), number};
     }
-
-    void paintNumber(juce::Rectangle<float> chip, PatternId pattern)
-    {
-        const auto scale = std::min(chip.getWidth() / chipWidth, chip.getHeight() / chipHeight);
-        const auto area = chip.withTrimmedBottom(1.5f * scale);
-        const auto name = patternName(shownNumber(pattern));
-        float width = 0;
-        for (const auto digit : name)
-            width += digits.widths.at(placeOf(digit)) * scale;
-
-        auto left = area.getCentreX() - width / 2;
-        const auto baseline = std::round(area.getCentreY() + (digits.ascent - digits.height / 2) * scale); // Like JUCE
-        g.setColour(palette.skin.textOnNote);
-        for (const auto digit : name) {
-            g.fillPath(digits.outlines.at(placeOf(digit)),
-                       juce::AffineTransform::scale(scale).translated(left, baseline));
-            left += digits.widths.at(placeOf(digit)) * scale;
-        }
-    }
-
-    static size_t placeOf(juce::juce_wchar digit) { return static_cast<size_t>(digit - '0'); }
 
     juce::Graphics& g;
     const Song& song;
     const SongPictureLayout& layout;
-    const DigitShapes& digits;
     const look::Palette& palette;
     const patterns::SongSounds sounds;
     const SmallChips smallChips;
     const patterns::Fineness fineness;
-    std::map<PatternId, std::pair<juce::Image, patterns::PatternMetal>> drawn;
-    ChipMetals metals{std::make_unique<juce::SoftwareImageType>()};
+    struct Drawn {
+        juce::Image gradient;
+        patterns::PatternMetal metal;
+        patterns::PatternGlass glass;
+    };
+    std::map<PatternId, Drawn> drawn;
+    ChipTools tools;
 };
 } // namespace
-
-DigitShapes digitShapes()
-{
-    JUCE_ASSERT_MESSAGE_THREAD
-    const auto font = look::font::label().boldened();
-    DigitShapes shapes{.outlines = {}, .widths = {}, .ascent = font.getAscent(), .height = font.getHeight()};
-    for (size_t digit = 0; digit < shapes.outlines.size(); ++digit) {
-        juce::GlyphArrangement line;
-        line.addLineOfText(font, juce::String(digit), 0, 0);
-        line.getGlyph(0).createPath(shapes.outlines[digit]);
-        shapes.widths[digit] = line.getGlyph(0).getRight();
-    }
-    return shapes;
-}
 
 juce::Image songPicture(const Song& song, const SongPictureLayout& layout, const DigitShapes& digits,
                         const look::Palette& palette)
