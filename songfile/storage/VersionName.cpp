@@ -329,10 +329,10 @@ VersionName versionOf(std::string_view name, const std::vector<std::string>& nam
     return version;
 }
 
-std::vector<SongWithVersions> songsWithVersions(const std::vector<SongInFolder>& files)
+std::vector<SongWithVersions> songsWithVersions(const std::vector<NamedSongFile>& files)
 {
     std::vector<Parts> names;
-    for (const SongInFolder& file : files)
+    for (const NamedSongFile& file : files)
         names.push_back(partsOf(file.name));
     const auto age = [&](std::size_t place) {
         const Parts& name = names[place];

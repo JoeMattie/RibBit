@@ -25,7 +25,7 @@ struct VersionName {
 VersionName versionOf(std::string_view name, const std::vector<std::string>& namesInFolder);
 
 /// A song file as its folder shows it.
-struct SongInFolder {
+struct NamedSongFile {
     std::string name; ///< Without its ending.
     std::optional<std::filesystem::file_time_type> changed = {}; ///< Empty when it cannot be read.
 };
@@ -44,7 +44,7 @@ struct SongWithVersions {
 
 /// Puts the files of a folder together, each into exactly one song: the one with the names that versionOf() finds. The
 /// songs come in the order in which their newest versions stand in the list. It asks no disk.
-std::vector<SongWithVersions> songsWithVersions(const std::vector<SongInFolder>& files);
+std::vector<SongWithVersions> songsWithVersions(const std::vector<NamedSongFile>& files);
 
 /// What it means for a song with versions when one of its files gets a new name.
 struct NewNames {

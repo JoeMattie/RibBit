@@ -40,18 +40,18 @@ std::optional<std::filesystem::file_time_type> minute(int number)
 }
 
 /// The first one was changed last, as in the SONG window.
-std::vector<SongInFolder> inFolder(const Names& names)
+std::vector<NamedSongFile> inFolder(const Names& names)
 {
-    std::vector<SongInFolder> files;
+    std::vector<NamedSongFile> files;
     for (const std::string& name : names)
         files.push_back({name, minute(1'000 - static_cast<int>(files.size()))});
     return files;
 }
 
-std::vector<Entry> entriesOf(const std::vector<SongInFolder>& files)
+std::vector<Entry> entriesOf(const std::vector<NamedSongFile>& files)
 {
     Names names;
-    for (const SongInFolder& file : files)
+    for (const NamedSongFile& file : files)
         names.push_back(file.name);
     std::vector<Entry> entries;
     for (const SongWithVersions& song : songsWithVersions(files)) {
@@ -133,7 +133,7 @@ TEST_CASE("songs with versions: the highest number is the newest, also when an o
 
 TEST_CASE("songs with versions: of two with the same number, the one that was changed last is the newer one")
 {
-    const auto newest = [](const std::vector<SongInFolder>& files) { return entriesOf(files).at(0).versions.back(); };
+    const auto newest = [](const std::vector<NamedSongFile>& files) { return entriesOf(files).at(0).versions.back(); };
     CHECK(newest({{"Bus v7", minute(1)}, {"Bus v07", minute(2)}}) == "Bus v07");
     CHECK(newest({{"Bus v7", minute(2)}, {"Bus v07", minute(1)}}) == "Bus v7");
     CHECK(newest({{"Bus", minute(2)}, {"Bus v1", minute(1)}}) == "Bus");
@@ -235,7 +235,7 @@ TEST_CASE("songs with versions: any folder is put together as each of its names 
 TEST_CASE("songs with versions: a large folder does not hold up the screen")
 {
     const auto timeFor = [](const std::string& start, const std::string& end, std::size_t songs) {
-        std::vector<SongInFolder> files;
+        std::vector<NamedSongFile> files;
         for (int number = 1; number <= 1'000; ++number)
             files.push_back({start + std::to_string(number) + end, minute(number)});
         const auto began = std::chrono::steady_clock::now();
