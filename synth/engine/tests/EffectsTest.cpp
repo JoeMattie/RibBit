@@ -155,16 +155,41 @@ TEST_CASE("a stop lets the echoes ring out")
     CHECK(playing.player.isSilent());
 }
 
-TEST_CASE("a jump and the next round of a loop leave the echoes alone")
+TEST_CASE("a jump and MUTE leave the echoes alone that still ring")
 {
     Song song = shortNoteWithEchoes();
     song.patterns.push_back({.id = PatternId{5}});
     song.order.push_back(Column::with(PatternId{5}));
     Playing playing(song);
     playing.playUpToFirstEcho(song);
-    playing.player.jumpToPlace(1);
+    SUBCASE("a jump") { playing.player.jumpToPlace(1); }
+    SUBCASE("MUTE")
+    {
+        song.tracks[0].mute = true;
+        playing.change(song);
+    }
     playing.record(3 * step);
     CHECK(playing.loudestIn(2 * step) > 0.02f);
+}
+
+TEST_CASE("the next round of a loop or of the whole song leaves the echoes alone")
+{
+    Song song = shortNoteWithEchoes();
+    slotIn(song, 0, {0, 0}) = Empty{};
+    slotIn(song, 0, {0, 4}) = Note{};
+    slotIn(song, 0, {0, 6}) = PatternBreak{}; // So a round has six steps.
+    PlayOptions options;
+    SUBCASE("a loop") { options.loopPattern = true; }
+    SUBCASE("the whole song") {}
+    SUBCASE("the whole song, with automation")
+    {
+        song.patterns[0].automation[{0, 2}].changes = {{"master.volume", 60.0}};
+    }
+    Playing playing(song);
+    playing.player.setOptions(options);
+    playing.player.play(startOfSong(song));
+    playing.record(7 * step);
+    CHECK(playing.loudestIn(3 * step) > 0.02f); // The echo of the first note, before the second one begins.
 }
 
 TEST_CASE("automation of the volumes counts for the echoes, and leaves the sends as they are")
