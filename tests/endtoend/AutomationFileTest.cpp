@@ -28,9 +28,9 @@ SoundRules rulesOfSynth()
 {
     SoundRules rules;
     for (const ControlInfo& info : controlTable()) {
-        SettingRule rule{.id = std::string(info.id), .lowest = info.lowest, .highest = info.offAbove.value_or(info.highest),
-                         .whole = info.scale == ControlScale::whole, .canBeOff = info.offAbove.has_value(), .ofWholeSound = info.ofWholeSound,
-                         .leftOutUnlessChanged = info.cameLater, .choices = {},
+        SettingRule rule{.id = std::string(info.id), .lowest = lowestNumber(info), .highest = highestNumber(info),
+                         .whole = info.scale == ControlScale::whole, .canBeOff = canBeOff(info), .ofWholeSound = info.ofWholeSound,
+                         .leftOutUnlessChanged = info.cameLater, .ofArpeggiator = isOfArpeggiator(info.control), .choices = {},
                          .startingValue = toStore(info, info.defaultValue), .whenMissing = toStore(info, info.defaultValue)};
         for (const ControlChoice& choice : info.choices)
             rule.choices.emplace_back(choice.id);
@@ -42,7 +42,7 @@ SoundRules rulesOfSynth()
 /// Two columns with a note on every fourth step. Automation notes change the sound, the faders, MUTE and the master.
 Song songWithAutomation()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.order.push_back(Column::with(patternWithNumber(1)));
     for (const std::size_t pattern : {0, 1})
         for (int step = 0; step < stepCount; step += 4)

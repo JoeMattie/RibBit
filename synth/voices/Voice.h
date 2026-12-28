@@ -3,10 +3,12 @@
 #include "core/model/Pattern.h"
 #include "synth/instruments/ControlTable.h"
 #include "synth/mix/StereoBlock.h"
+#include "synth/voices/OscillatorSolo.h"
 #include "synth/voices/OscillatorVoice.h"
 
 #include <array>
 #include <cstdint>
+#include <optional>
 
 namespace iconsequence {
 
@@ -24,11 +26,16 @@ public:
     /// An oscillator whose Length is over does not come back.
     void glideTo(const Note& note, double stepsLate = 0);
 
+    void changeChord(const ArpPitches& pitches);
+
     void release();
     void cutOff();
 
     /// One that was switched off ends within 5 ms, and one that was switched on waits for the next note.
     void follow(const InstrumentSound* inSlot, double framesPerStep);
+
+    /// Without one, or with one of another sound, all oscillators are heard.
+    void hearOnly(const std::optional<OscillatorSolo>& solo);
 
     void leaveSong(float faderOfTrack);
     bool hasLeftSong() const { return parts.front().hasLeftSong(); }

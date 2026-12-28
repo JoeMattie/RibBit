@@ -9,7 +9,7 @@
 namespace iconsequence {
 
 // An export keeps a player on the stack of its thread. A Mac gives that 512 KB, and Windows gives a program 1 MB.
-static_assert(sizeof(SongPlayer) <= 16 * 1024);
+static_assert(sizeof(SongPlayer) <= 20 * 1024);
 
 namespace {
 
@@ -298,6 +298,14 @@ void SongPlayer::carryOut(const LetGoOfNote& command, const Song&)
         events.push_back({0, command.track, NoteRelease{}, layer});
         note = {};
     }
+}
+
+void SongPlayer::carryOut(const ChangeChordOfKey& command, const Song&)
+{
+    const SoundedNote& note = soundedOn(Layer::main, command.track);
+    const bool isHeld = note.state == Sounding::newNote || note.state == Sounding::heldNote;
+    if (isHeld && note.by == Touch{})
+        events.push_back({0, command.track, NoteChord{command.chord}});
 }
 
 void SongPlayer::carryOut(const SetMetronome& command, const Song&)

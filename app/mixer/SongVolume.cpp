@@ -53,6 +53,10 @@ SongVolume::SongVolume(AppContext& contextToUse)
     number.setFont(look::font::readout());
 
     onChange = [this](Volume volume) { change(volume); };
+    onStay = [this](Volume volume) {
+        if (context.workspace.isArmed() && !context.workspace.valueInNote(mixer::masterVolume()))
+            change(volume);
+    };
     onType = [this](Volume volume) { context.workspace.moveControl(mixer::masterVolume(), mixer::toStore(volume)); };
     onGrab = [this] {
         isHeld = true;

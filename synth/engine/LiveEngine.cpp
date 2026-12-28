@@ -42,6 +42,19 @@ Playhead unpack(std::uint64_t packed)
     return playhead;
 }
 
+// The same for a solo: 32 bits for the sound, whose tag is never 0, and 32 for the oscillator. 0 stands for none.
+std::uint64_t packSolo(const std::optional<OscillatorSolo>& solo)
+{
+    return solo ? static_cast<std::uint64_t>(solo->sound) << 32 | solo->oscillator : 0;
+}
+
+std::optional<OscillatorSolo> unpackSolo(std::uint64_t packed)
+{
+    if (packed == 0)
+        return std::nullopt;
+    return OscillatorSolo{static_cast<std::uint32_t>(packed >> 32), static_cast<std::size_t>(packed & 0xffffffff)};
+}
+
 constexpr std::size_t mostCrossingsKept = 512;
 
 void keepLoudest(std::atomic<float>& loudest, float level) noexcept
@@ -77,6 +90,7 @@ void LiveEngine::process(float* left, float* right, int frameCount, Clock::time_
 
     while (const auto command = inbox.nextCommand())
         player->add(*command);
+    player->setSolo(unpackSolo(packedSolo.load(std::memory_order_acquire)));
     const double secondsBefore = stepTimes.secondsMade();
     publishLevels(player->render(*song, out, &stepTimes, inbox.commandsTaken()));
     publishSoundClock(now, secondsBefore);
@@ -167,6 +181,11 @@ bool LiveEngine::setHalfSpeed(bool isOn)
     return inbox.send(SetHalfSpeed{isOn});
 }
 
+void LiveEngine::setSolo(const std::optional<OscillatorSolo>& solo)
+{
+    packedSolo.store(packSolo(solo), std::memory_order_release);
+}
+
 bool LiveEngine::keepByHand(const ControlName& control)
 {
     const auto number = automated::numberOf(control);
@@ -227,6 +246,11 @@ bool LiveEngine::keyDown(int track, const Note& note, std::optional<std::uint32_
 bool LiveEngine::keyUp(int track, std::optional<std::uint32_t> visit)
 {
     return inbox.send(LetGoOfNote{std::clamp(track, 0, trackCount - 1), {}, visit});
+}
+
+bool LiveEngine::keyChord(int track, const ArpPitches& pitches)
+{
+    return inbox.send(ChangeChordOfKey{std::clamp(track, 0, trackCount - 1), pitches});
 }
 
 bool LiveEngine::leaveOut(int track, std::uint32_t visit)

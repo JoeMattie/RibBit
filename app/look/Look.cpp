@@ -151,6 +151,13 @@ void setColour(juce::Component& component, int id, ColourName name)
     giveColour(component, id, colourOf(name));
 }
 
+void removeColour(juce::Component& component, int id)
+{
+    if (auto* names = colourNamesOf(component))
+        names->byId.erase(id);
+    component.removeColour(id);
+}
+
 void changeSkin(const Skin& skin)
 {
     JUCE_ASSERT_MESSAGE_THREAD

@@ -4,6 +4,7 @@
 #include "../controls/Rig.h"
 #include "look/Skins.h"
 #include "mixer/TrackStrip.h"
+#include "tests/support/Songs.h"
 
 using namespace iconsequence;
 
@@ -44,9 +45,9 @@ juce::Button& buttonWithText(juce::Component& parent, const juce::String& text)
 }
 
 // What the page shows in this part of something on it.
-juce::Image drawn(juce::Component& page, const juce::Component& owner, juce::Rectangle<int> part)
+juce::Image drawn(juce::Component& page, const juce::Component& owner, juce::Rectangle<int> part, float scale = 1.0f)
 {
-    return page.createComponentSnapshot(page.getLocalArea(&owner, part), true, 1.0f);
+    return page.createComponentSnapshot(page.getLocalArea(&owner, part), true, scale);
 }
 
 // A button without its edge and without the bar at the bottom that says "on".
@@ -75,7 +76,7 @@ double strongestContrast(const juce::Image& image, juce::Colour behind)
 // Four parts that come in one after the other, each with an instrument of its own.
 Song songToMix()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.name = "Night bus";
     song.patterns.clear();
     song.instruments.clear();
@@ -98,7 +99,11 @@ Song songToMix()
     return song;
 }
 
-constexpr double canBeRead = 4.5; // Thin strokes in a small window are paler than their colour.
+constexpr double canBeRead = 4.5; // Between two colours, each of them filling whole pixels.
+// A thin stroke of a letter that fills no pixel is paler than its colour. How pale depends on the font of the system
+// and on where between the pixels the letter happens to stand. In its own size this much has to be left of it.
+constexpr double isLeftOfThinStroke = 3;
+constexpr float untilStrokesFillPixels = 4;
 const auto windowSizes = {juce::Point{960, 600}, juce::Point{1280, 800}, juce::Point{1920, 1200}};
 } // namespace
 
@@ -157,7 +162,8 @@ TEST_CASE("pictures of the mixer over a song that plays, with sends to two delay
     REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
     const std::array volumes{82, 60, 60, 45, 70, 55, 55, 38, 64, 64, 50, 50, 74, 40, 40, 58};
     const Delay longer{.left = EchoSteps{4}, .right = EchoSteps{6}, .repeats = Repeats{55}};
-    std::vector<Command> commands{setEffect(1, longer), setMuted(7, true)};
+    std::vector<Command> commands{setEffect(1, longer), setEffect(2, Delay{}), switchEffect(2, false),
+                                  setMuted(7, true)};
     for (int track = 0; track < trackCount; ++track)
         commands.push_back(setTrackVolume(track, Volume{volumes.at(static_cast<size_t>(track))}));
     for (const auto& [track, place, amount] :
@@ -202,9 +208,12 @@ TEST_CASE("MUTE lights up grey and SOLO yellow, both with a bar, and all the wor
                     CAPTURE(name);
                     const bool isOn = track == (name == "mute" ? muted : solo);
                     const auto fill = !isOn ? look::colour::control : name == "mute" ? grey : yellow;
-                    const auto image = drawn(page, button(track, name), wordOf(button(track, name)));
+                    const auto word = wordOf(button(track, name));
+                    const auto image = drawn(page, button(track, name), word);
                     CHECK(image.getPixelAt(0, 0) == fill);
-                    CHECK(strongestContrast(image, fill) >= canBeRead);
+                    CHECK(strongestContrast(image, fill) >= isLeftOfThinStroke);
+                    const auto enlarged = drawn(page, button(track, name), word, untilStrokesFillPixels);
+                    CHECK(strongestContrast(enlarged, fill) >= canBeRead);
                     const auto bar = drawn(page, button(track, name), barOf(button(track, name)));
                     CHECK((strongestContrast(bar, fill) >= canBeRead) == isOn);
                 }

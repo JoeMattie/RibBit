@@ -103,6 +103,17 @@ constexpr std::array<ControlChoice, 7> rolls{{
     {"8_per_step", "8", 8},
 }};
 
+/// The same for the arpeggiator. With 0, its pitches do not take turns but sound together.
+constexpr std::array<ControlChoice, 7> arpeggioSpeeds{{
+    {"1_per_step", "1 per step", 1},
+    {"2_per_step", "2 per step", 2},
+    {"3_per_step", "3 per step", 3},
+    {"4_per_step", "4 per step", 4},
+    {"6_per_step", "6 per step", 6},
+    {"8_per_step", "8 per step", 8},
+    {"all_at_once", "All at once", 0},
+}};
+
 /// Whole percents, and the two widths between them that many old game machines had.
 constexpr auto widths = [] {
     std::array<double, 48> stops{};
@@ -133,6 +144,16 @@ constexpr double placeOf(List choice)
     return static_cast<double>(static_cast<int>(choice));
 }
 
+constexpr double pitchOff = -25;
+
+constexpr ControlInfo arpeggioPitch(
+    Control control, std::string_view id, std::string_view name, std::string_view explanation, double usual)
+{
+    return {.control = control, .id = id, .name = name, .group = "Arpeggiator", .explanation = explanation,
+            .unit = "semitones", .lowest = pitchOff, .highest = 24, .defaultValue = usual, .scale = ControlScale::whole,
+            .offBelow = -24, .ofWholeSound = true, .cameLater = true};
+}
+
 constexpr double fourSteps = 5; // Its place in lfoLengths.
 static_assert(lfoLengths[static_cast<std::size_t>(fourSteps)].amount == 4);
 
@@ -149,6 +170,25 @@ constexpr std::array<ControlInfo, controlCount> table{{
      .explanation = "How long a glide note takes to slide.",
      .unit = "steps", .lowest = 0.25, .highest = 16, .defaultValue = 1, .scale = ControlScale::logarithmic,
      .ofWholeSound = true},
+
+    {.control = Control::arpeggio, .id = "arpeggio", .name = "Arp", .group = "Arpeggiator",
+     .explanation = "Each note runs through the pitches of the arpeggiator, over and over.",
+     .highest = lastOf(offOrOn), .defaultValue = 0, .scale = ControlScale::choice, .choices = offOrOn,
+     .ofWholeSound = true, .cameLater = true, .hidden = true},
+    arpeggioPitch(Control::arpeggio1, "arpeggio_1", "Pitch 1",
+                  "Where the arpeggiator begins, counted from the note. Off leaves it out.", 0),
+    arpeggioPitch(Control::arpeggio2, "arpeggio_2", "Pitch 2",
+                  "Its second pitch, counted from the note. Off leaves it out.", pitchOff),
+    arpeggioPitch(Control::arpeggio3, "arpeggio_3", "Pitch 3",
+                  "Its third pitch, counted from the note. Off leaves it out.", pitchOff),
+    arpeggioPitch(Control::arpeggio4, "arpeggio_4", "Pitch 4",
+                  "Its fourth pitch, counted from the note. Off leaves it out.", pitchOff),
+    arpeggioPitch(Control::arpeggio5, "arpeggio_5", "Pitch 5",
+                  "Its fifth pitch, counted from the note. Off leaves it out.", pitchOff),
+    {.control = Control::arpeggioSpeed, .id = "arpeggio_speed", .name = "Speed", .group = "Arpeggiator",
+     .explanation = "How many pitches the arpeggiator plays in a step, or all of them at once.",
+     .highest = lastOf(arpeggioSpeeds), .defaultValue = 3, .scale = ControlScale::choice, .choices = arpeggioSpeeds,
+     .ofWholeSound = true, .cameLater = true},
 
     {.control = Control::tune, .id = "tune", .name = "Tune", .group = "Sound",
      .explanation = "Moves this oscillator up or down from the note.",
@@ -216,7 +256,7 @@ constexpr std::array<ControlInfo, controlCount> table{{
      .unit = "steps", .highest = lastOf(noteLengths), .defaultValue = lastOf(noteLengths),
      .scale = ControlScale::choice, .choices = noteLengths, .shownWhen = ShownWhen{Control::lengthSync, 1}},
 
-    // The next two are only for older sounds that oscillators cannot take over. See OldChords.h.
+    // Only for older sounds that oscillators cannot take over. See OldChords.h.
     {.control = Control::chord, .id = "chord", .name = "Chord", .group = "Chord",
      .explanation = "Adds notes above the one played.",
      .highest = lastOf(chords), .defaultValue = placeOf(Chord::off),
@@ -246,8 +286,9 @@ constexpr std::array<ControlInfo, controlCount> table{{
      .explanation = "How far the LFO moves it. Negative turns the shape upside down.",
      .unit = "%", .lowest = -100, .highest = 100, .defaultValue = 0},
 
+    // Does nothing any more. The arpeggiator takes over what an older file has here. See OldChords.h.
     {.control = Control::roll, .id = "roll", .name = "Roll", .group = "Output",
-     .explanation = "Plays the chord's notes in turn, very fast, not together. This is how many in a step.",
+     .explanation = "Played the chord's notes in turn before there was an arpeggiator.",
      .highest = lastOf(rolls), .defaultValue = 0, .scale = ControlScale::choice, .choices = rolls,
      .ofWholeSound = true, .hidden = true},
     {.control = Control::volume, .id = "volume", .name = "Volume", .group = "Output",
@@ -268,13 +309,21 @@ constexpr bool tableMatchesList()
 
 static_assert(tableMatchesList(), "Keep the table in the same order as the Control list.");
 
+/// Only for a control that can be off.
+double endThatIsOff(const ControlInfo& info)
+{
+    return info.offBelow ? info.lowest : info.highest;
+}
+
 double inRange(const ControlInfo& info, double value)
 {
     if (!std::isfinite(value))
         return info.defaultValue;
-    const double nearest = isOff(info, value) ? info.highest : std::clamp(value, info.lowest, info.highest);
     const bool isWhole = info.scale == ControlScale::choice || info.scale == ControlScale::whole;
-    return isWhole ? std::round(nearest) : nearest;
+    const double nearest = isWhole ? std::round(value) : value;
+    if (isOff(info, nearest))
+        return endThatIsOff(info);
+    return std::clamp(nearest, info.lowest, info.highest);
 }
 
 } // namespace
@@ -297,7 +346,27 @@ std::optional<Control> findControl(std::string_view id)
 
 bool isOff(const ControlInfo& info, double value)
 {
-    return info.offAbove && value > *info.offAbove;
+    return (info.offAbove && value > *info.offAbove) || (info.offBelow && value < *info.offBelow);
+}
+
+bool canBeOff(const ControlInfo& info)
+{
+    return info.offAbove || info.offBelow;
+}
+
+double lowestNumber(const ControlInfo& info)
+{
+    return info.offBelow.value_or(info.lowest);
+}
+
+double highestNumber(const ControlInfo& info)
+{
+    return info.offAbove.value_or(info.highest);
+}
+
+bool isOfArpeggiator(Control control)
+{
+    return control >= Control::arpeggio && control <= Control::arpeggioSpeed;
 }
 
 double valueAt(const ControlInfo& info, double position)
@@ -361,12 +430,12 @@ std::optional<double> valueFrom(const ControlInfo& info, const ControlValue& sto
         const auto found = std::ranges::find(info.choices, *id, &ControlChoice::id);
         return found == info.choices.end() ? std::nullopt : std::optional(static_cast<double>(found - info.choices.begin()));
     }
-    if (info.offAbove && stored == ControlValue(std::string(off)))
-        return info.highest;
+    if (canBeOff(info) && stored == ControlValue(std::string(off)))
+        return endThatIsOff(info);
     const auto* number = std::get_if<double>(&stored);
     if (!number || !std::isfinite(*number))
         return std::nullopt;
-    return inRange(info, std::min(*number, info.offAbove.value_or(info.highest)));
+    return inRange(info, std::clamp(*number, lowestNumber(info), highestNumber(info)));
 }
 
 ControlValue toStore(const ControlInfo& info, double value)
@@ -403,7 +472,7 @@ OscillatorSound::OscillatorSound(const ControlValues& settings, const Oscillator
     for (const ControlInfo& info : table)
         if (info.ofWholeSound) {
             const auto index = static_cast<std::size_t>(info.control);
-            const bool isChord = info.control == Control::chord || info.control == Control::roll;
+            const bool isChord = info.control == Control::chord;
             values[index] = isChord ? static_cast<float>(info.defaultValue) : first.values[index];
         }
     chooseWave(settings);

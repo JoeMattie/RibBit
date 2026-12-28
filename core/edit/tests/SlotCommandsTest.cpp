@@ -7,6 +7,7 @@
 
 #include <climits>
 #include <string>
+#include <variant>
 #include <vector>
 
 using namespace iconsequence;
@@ -21,7 +22,7 @@ constexpr int lastTrack = trackCount - 1;
 /// A song with one place, where every row has a pattern.
 Editor editorWith(const Rows& rows)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     const SlotGrid grid = drawn(rows);
     for (int track = 0; track < trackCount; ++track)
         for (int step = 0; step < stepCount; ++step)
@@ -484,7 +485,7 @@ TEST_CASE("each note gets the pitch that it is given, and nothing else changes")
 TEST_CASE("a pitch in one row reaches the same pattern in another row, and both rows can be given it")
 {
     for (const bool isGivenTwice : {false, true}) {
-        Song song = makeNewSong();
+        Song song = songWithFourPatterns();
         song.order.at(0).at(1) = song.order.at(0).at(0);
         song.findPattern(*song.order.at(0).at(0))->at({2, 5}) = Note{.pitch = Pitch{60}};
         Editor editor{song};
@@ -605,6 +606,57 @@ TEST_CASE("velocity, glide and instrument change selected notes and nothing else
     CHECK(gridIn(editor) == expected);
 }
 
+TEST_CASE("an arp note takes its chord along through every edit, and a note that is typed over it keeps nothing of it")
+{
+    Editor editor = editorWith({"ab"});
+    Note arpNote{.pitch = Pitch{60}, .arp = ArpPitches()};
+    arpNote.arp->set(0, 0);
+    arpNote.arp->set(1, 9);
+    REQUIRE(editor.apply(setSlot(shown, {0, 1}, arpNote)).ok());
+    const SlotRect both{.track = 0, .step = 0, .tracks = 1, .steps = 2};
+    for (const Command& command : {transposeSlots(shown, both, 5), setVelocity(shown, both, Velocity{9}),
+             setGlide(shown, both, true), copySlots(shown, both, {.tracks = 0, .steps = 4})})
+        REQUIRE(editor.apply(command).ok());
+    for (const int step : {1, 5}) {
+        const Note note = std::get<Note>(gridIn(editor).at({0, step}));
+        CHECK(note == Note{.pitch = Pitch{65}, .velocity = Velocity{9}, .glide = true, .arp = arpNote.arp});
+        CHECK_FALSE(std::get<Note>(gridIn(editor).at({0, step - 1})).arp);
+    }
+    REQUIRE(editor.apply(setSlot(shown, {0, 1}, Note{})).ok());
+    CHECK(gridIn(editor).at({0, 1}) == Slot{Note{}});
+}
+
+TEST_CASE("one pitch of a chord changes in every selected arp note, and plain notes stay plain")
+{
+    Editor editor = editorWith({"a.bc"});
+    Note arpNote{.pitch = Pitch{60}, .arp = ArpPitches()};
+    arpNote.arp->set(0, 0);
+    arpNote.arp->set(1, 4);
+    for (const int step : {1, 2, 4})
+        REQUIRE(editor.apply(setSlot(shown, {0, step}, arpNote)).ok());
+    SlotGrid expected = gridIn(editor);
+    const SlotRect firstFour{.track = 0, .step = 0, .tracks = 1, .steps = 4};
+    REQUIRE(editor.apply(setArpPitch(shown, firstFour, 1, -7)).ok());
+    REQUIRE(editor.apply(setArpPitch(shown, firstFour, 4, ArpPitches::furthest)).ok());
+    REQUIRE(editor.apply(setArpPitch(shown, firstFour, 0, std::nullopt)).ok());
+    for (const int step : {1, 2}) {
+        Note& note = std::get<Note>(expected.at({0, step}));
+        note.arp->set(0, std::nullopt);
+        note.arp->set(1, -7);
+        note.arp->set(4, ArpPitches::furthest);
+    }
+    CHECK(gridIn(editor) == expected);
+
+    const SlotRect one = SlotRect::single({0, 1});
+    for (std::size_t which = 0; which < ArpPitches::count; ++which)
+        REQUIRE(editor.apply(setArpPitch(shown, one, which, std::nullopt)).ok());
+    CHECK(std::get<Note>(gridIn(editor).at({0, 1})).arp == ArpPitches());
+    const auto before = editor.snapshot();
+    REQUIRE(editor.apply(setArpPitch(shown, SlotRect::single({0, 0}), 0, 3)).ok()); // A plain note.
+    CHECK(editor.snapshot() == before);
+    checkRefused(editor, setArpPitch(shown, one, ArpPitches::count, 3));
+}
+
 TEST_CASE("velocity can change a single note")
 {
     for (const int velocity : {1, 64, 126}) {
@@ -658,6 +710,7 @@ TEST_CASE("every slot edit refuses a selection outside the grid and a place that
             rotateSlots(place, rect, 1),
             setVelocity(place, rect, Velocity{1}),
             setGlide(place, rect, true),
+            setArpPitch(place, rect, 0, 1),
             setInstrumentOfNotes(place, rect, InstrumentNumber{1}),
         };
     };

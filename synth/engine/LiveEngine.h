@@ -110,6 +110,11 @@ public:
     /// plays. The song keeps its tempo, so no export has it.
     bool setHalfSpeed(bool isOn);
 
+    /// Only this oscillator of its sound is heard from now on, whoever plays the note, or all of them again. Nothing at
+    /// first. It belongs to what is heard here and not to the song, so no export has it. Unlike a command it always
+    /// arrives, because nobody could see why something is silent.
+    void setSolo(const std::optional<OscillatorSolo>& solo);
+
     /// A person has set this control to the value that the song has already. When an automation note has changed it, it
     /// goes back to that value, until the next automation note. setSong() notices any other value by itself.
     bool keepByHand(const ControlName& control);
@@ -136,6 +141,10 @@ public:
     /// In this visit, the song leaves the track alone, but for a key that goes up with it. Each track keeps only the
     /// last one, also from keyDown().
     bool leaveOut(int track, std::uint32_t visit);
+
+    /// The key that sounds on this track plays these pitches from now on, counted from its own, without a new start.
+    /// Does nothing when the song or something else has the track by now.
+    bool keyChord(int track, const ArpPitches& pitches);
 
     /// The same for a note that is tried out while the song is edited, but it sounds beside what the track plays and
     /// changes nothing there. It goes through the track's channel of the mixer. play() and stop() end it.
@@ -187,6 +196,7 @@ private:
     Inbox inbox;
 
     std::atomic<std::uint64_t> packedPlayhead;
+    std::atomic<std::uint64_t> packedSolo{0};
     std::atomic<std::uint64_t> commandsCarriedOut{0};
     std::atomic<int> framesOfDelay{0};
     std::atomic<Clock::rep> soundBegan{0};

@@ -24,7 +24,7 @@ constexpr int step = 6000; // At 120 beats per minute.
 /// Track 1 has a short note on step 1. Its echo comes each 4 steps on both sides.
 Song shortNoteWithEchoes()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.instruments[0].controls = {{"attack", 1.0}, {"decay", 50.0}, {"sustain", 0.0}, {"release", 10.0}};
     slotIn(song, 0, {0, 0}) = Note{};
     song.effects[0] = Delay{.left = EchoSteps{4}, .right = EchoSteps{4}, .repeats = Repeats{50}, .volume = Volume{100}};
@@ -157,7 +157,7 @@ TEST_CASE("a stop lets the echoes ring out")
     CHECK(playing.player.isSilent());
 }
 
-TEST_CASE("a jump and MUTE leave the echoes alone that still ring")
+TEST_CASE("a jump, MUTE and Off leave the echoes alone that still ring")
 {
     Song song = shortNoteWithEchoes();
     song.patterns.push_back({.id = PatternId{5}});
@@ -168,6 +168,11 @@ TEST_CASE("a jump and MUTE leave the echoes alone that still ring")
     SUBCASE("MUTE")
     {
         song.tracks[0].mute = true;
+        playing.change(song);
+    }
+    SUBCASE("Off")
+    {
+        std::get<Delay>(song.effects[0]).isOn = false;
         playing.change(song);
     }
     playing.record(3 * step);

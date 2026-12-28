@@ -124,7 +124,7 @@ double withUnit(const ControlInfo& info, const TypedNumber& typed, double valueN
         return typed.number * unit->size;
     const auto* shown = isOff(info, valueNow) ? nullptr : unitToShow(info, valueNow);
     const auto value = typed.number * (shown != nullptr ? shown->size : 1);
-    return value > info.offAbove.value_or(info.highest) ? typed.number : value;
+    return value > highestNumber(info) ? typed.number : value;
 }
 
 } // namespace
@@ -158,8 +158,8 @@ std::optional<double> valueFromText(const ControlInfo& info, const juce::String&
         return info.lowest; // "Silent"
     if (info.unit == panUnit && typed.trim().startsWithIgnoreCase("c"))
         return 0.0; // "Centre"
-    if (info.offAbove && typed.trim().startsWithIgnoreCase("o"))
-        return info.highest; // "Off"
+    if (canBeOff(info) && typed.trim().startsWithIgnoreCase("o"))
+        return info.offBelow ? info.lowest : info.highest; // "Off"
 
     const auto parsed = parse(typed);
     if (!parsed || !info.choices.empty())
@@ -172,7 +172,7 @@ std::optional<double> valueFromText(const ControlInfo& info, const juce::String&
         value = panFrom(*parsed);
     else
         value = withUnit(info, *parsed, valueNow);
-    const auto inside = std::clamp(value, info.lowest, info.offAbove.value_or(info.highest));
+    const auto inside = std::clamp(value, lowestNumber(info), highestNumber(info));
     return info.scale == ControlScale::whole ? std::round(inside) : inside;
 }
 

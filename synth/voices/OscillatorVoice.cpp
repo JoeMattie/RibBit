@@ -4,8 +4,13 @@
 
 namespace iconsequence {
 
+namespace {
+constexpr double secondsToHear = 0.02; // As long as the mute of a track takes.
+} // namespace
+
 void OscillatorVoice::prepare(double newSampleRate)
 {
+    framesToHear = static_cast<int>(secondsToHear * newSampleRate);
     now.prepare(newSampleRate);
     tone.prepare(newSampleRate);
     filter.prepare(newSampleRate);
@@ -20,6 +25,7 @@ void OscillatorVoice::start(const Note& note, const OscillatorSound& sound, std:
     active = true;
     leftSong = false;
     fader = 1;
+    heard.jumpTo(1);
     framesLeftInTick = 0;
     output = 0;
     held.start(stepsLate);
@@ -38,6 +44,12 @@ void OscillatorVoice::glideTo(const Note& note, double stepsLate)
     endTick();
     now.glideTo(note);
     held.start(stepsLate);
+}
+
+void OscillatorVoice::changeChord(const ArpPitches& pitches)
+{
+    endTick();
+    now.changeChord(pitches);
 }
 
 void OscillatorVoice::release()
@@ -69,6 +81,15 @@ void OscillatorVoice::follow(const OscillatorSound* inSlot, double framesPerStep
     held.setStepLength(framesPerStep);
 }
 
+void OscillatorVoice::setHeard(bool isHeard)
+{
+    const float wanted = isHeard ? 1.0f : 0.0f;
+    if (envelope.hasBegun())
+        heard.moveTo(wanted, framesToHear);
+    else
+        heard.jumpTo(wanted);
+}
+
 void OscillatorVoice::leaveSong(float faderOfTrack)
 {
     if (!leftSong)
@@ -88,8 +109,9 @@ void OscillatorVoice::addTo(StereoBlock out)
         --framesLeftInTick;
 
         const double sample = filter.next(static_cast<double>(tone.next())) * static_cast<double>(envelope.next());
-        const float left = fader * static_cast<float>(sample * leftGain.next());
-        const float right = fader * static_cast<float>(sample * rightGain.next());
+        const float gain = fader * heard.next();
+        const float left = gain * static_cast<float>(sample * leftGain.next());
+        const float right = gain * static_cast<float>(sample * rightGain.next());
         out.left[frame] += left;
         out.right[frame] += right;
         output = std::abs(left) + std::abs(right);

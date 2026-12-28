@@ -27,7 +27,7 @@ void Synth::render(std::span<const NoteEvent> events,
         const int frames = end - rendered;
         for (std::size_t track = 0; frames > 0 && track < tracks.size(); ++track) {
             for (TrackVoices* voices : {&tracks[track], &previews[track]}) {
-                voices->addTo(out[track].part(rendered, frames), instruments, framesPerStep);
+                voices->addTo(out[track].part(rendered, frames), instruments, framesPerStep, solo);
                 voices->addEarlierSongTo(earlier[track].part(rendered, frames));
             }
         }
@@ -40,6 +40,8 @@ void Synth::render(std::span<const NoteEvent> events,
             track.start(*start, instruments);
         else if (std::holds_alternative<NoteRelease>(event.action))
             track.release();
+        else if (const auto* chord = std::get_if<NoteChord>(&event.action))
+            track.changeChord(chord->pitches);
         else if (std::get<NoteCut>(event.action).sparesHeldNote)
             track.cutOffFading();
         else

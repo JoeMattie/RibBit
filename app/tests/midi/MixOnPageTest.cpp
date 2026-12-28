@@ -2,6 +2,7 @@
 // keyboard. The other one changes the tempo, the shuffle, the volume and Velocity, in every way that the page has. The
 // mixer is closed, because it covers the notes and keys only sound while it is open.
 
+#include "../TimeGoesBy.h"
 #include "PlayedPage.h"
 
 #include <map>
@@ -46,7 +47,7 @@ struct MixingPage : PlayedPage {
         time += 5000;
         window.getPeer()->handleMouseWheel(juce::MouseInputSource::InputSourceType::mouse,
                                            page.getLocalPoint(&slider, slider.getLocalBounds().getCentre()).toFloat(),
-                                           time, {0.0f, -120.0f / 256.0f, false, false, false});
+                                           time, {0.0f, -60.0f / 256.0f, false, false, false});
         settle();
     }
     /// Each click opens the field with all of its text selected.
@@ -279,6 +280,8 @@ std::vector<int> playMelody(MixingPage& rig, Keys keys, Hand hand)
             action(rig);
     }
     rig.after(1000);
+    if (rig.app.workspace.hasOpenUndoGroup())
+        letTimeGoBy(1000); // The pause after the wheel goes by another clock than the keys.
     CHECK_FALSE(rig.app.workspace.hasHeldNoteOwners());
     CHECK_FALSE(rig.app.workspace.hasOpenUndoGroup());
     return expected;

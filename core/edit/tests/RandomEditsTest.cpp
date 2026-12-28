@@ -202,6 +202,7 @@ Command anySongEdit(Dice& dice, const Song& song)
         return setSend(
             dice.between(0, trackCount), dice.between(0, effectPlaceCount), Volume{dice.between(0, 100)});
     case 27: return setEffect(dice.between(0, effectPlaceCount), anyEffect(dice));
+    case 28: return switchEffect(dice.between(0, effectPlaceCount), dice.oneIn(2));
     default: return renameSong("Song " + std::to_string(dice.between(0, 999)));
     }
 }
@@ -562,7 +563,7 @@ TEST_CASE("random drags of a pattern move or swap it, and it is found where slot
     int moves = 0;
     for (int round = 0; round < 2000; ++round) {
         CAPTURE(round);
-        Song song = makeNewSong();
+        Song song = songWithFourPatterns();
         song.order.clear();
         for (int place = dice.between(1, 4); place > 0; --place) {
             Column& column = song.order.emplace_back(Column::with(PatternId{1}, dice.between(0, rowCount - 1)));

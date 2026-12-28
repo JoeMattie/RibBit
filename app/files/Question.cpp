@@ -516,7 +516,7 @@ Question couldNotOpen(const juce::String& fileName, const Error& error)
 
 bool hasSomethingToSay(const ReadReport& report)
 {
-    return report.keepOriginal();
+    return report.keepOriginal() || !report.differentSounds.empty();
 }
 
 Question openedWithReport(const juce::String& fileName, const ReadReport& report)
@@ -524,9 +524,11 @@ Question openedWithReport(const juce::String& fileName, const ReadReport& report
     juce::StringArray lines;
     addLines(lines, report.newerParts);
     addLines(lines, report.repairs);
-    return message(
-        quotedOrTheSong(fileName) + " is open, but not everything is as it was.",
-        toText(openingMessage(report, songFile)) + "\nThe file stays as it is. Save will ask for a new name.", lines);
+    addLines(lines, report.differentSounds);
+    auto text = toText(openingMessage(report, songFile));
+    if (report.keepOriginal())
+        text += "\nThe file stays as it is. Save will ask for a new name.";
+    return message(quotedOrTheSong(fileName) + " is open, but not everything is as it was.", text, lines);
 }
 
 Question openedFromUnsafeDrive(const juce::String& fileName)
@@ -1016,6 +1018,62 @@ Question oldSoundStays(const juce::String& oldName, const juce::String& newName)
         "The sound is saved as " + quoted(newName) +
             ". The old file comes from a newer version, was damaged, or was changed by something else, so the "
             "app did not delete it.");
+}
+
+Question skinNotSaved(const juce::String& name, const Error& error)
+{
+    return message("The skin " + quoted(name) + " was not saved.",
+                   toText(error.message) + "\nThe app keeps its colours, so nothing is lost. Press Save to try again.");
+}
+
+Question skinNotRenamed(const juce::String& name, const Error& error)
+{
+    return message("The skin " + quoted(name) + " was not renamed.", toText(error.message));
+}
+
+Question skinNotDeleted(const juce::String& name, const Error& error)
+{
+    return message("The skin " + quoted(name) + " was not deleted.", toText(error.message));
+}
+
+Question skinNotOpened(const juce::String& fileName, const Error& error)
+{
+    return message(quoted(fileName) + " was not opened.",
+                   toText(error.message) + "\nThe app keeps the skin that it has.");
+}
+
+Question oldSkinStays(const juce::String& oldName, const juce::String& newName)
+{
+    return message("The file of " + quoted(oldName) + " stays.",
+                   "The skin is saved as " + quoted(newName) +
+                       ". The old file comes from a newer version, was damaged, or was changed by something else, so "
+                       "the app did not delete it.");
+}
+
+Question sameSkinStays(const juce::String& name, const std::filesystem::path& folder)
+{
+    return message("The skin " + quoted(name) + " is in another folder too.",
+                   "That file stays, and so the skin is still in the list. It is in " + placeOf(folder) + ".");
+}
+
+Question skinGotOtherName(const juce::String& name, const juce::String& newName)
+{
+    return message("The skin is saved as " + quoted(newName) + ".",
+                   "Another skin has the name " + quoted(name) + " already. It stays as it is.");
+}
+
+Question skinGotNewFile(const juce::String& name, const juce::String& newName)
+{
+    return message("The skin is saved as " + quoted(newName) + ".",
+                   "The file of " + quoted(name) + " was not there any more, so it has a new one.");
+}
+
+Question oldFileOfSkinStays(const juce::String& name, const juce::String& newName)
+{
+    return message("The skin is saved as " + quoted(newName) + ".",
+                   "The file of " + quoted(name) +
+                       " comes from a newer version, was damaged, or was changed by something else. It stays as it "
+                       "is.");
 }
 
 Question soundsWouldBeLost(const juce::StringArray& names, const Error& why)

@@ -26,6 +26,13 @@ void Voice::glideTo(const Note& note, double stepsLate)
             part.glideTo(note, stepsLate);
 }
 
+void Voice::changeChord(const ArpPitches& pitches)
+{
+    for (OscillatorVoice& part : parts)
+        if (part.isHeld())
+            part.changeChord(pitches);
+}
+
 void Voice::release()
 {
     for (OscillatorVoice& part : parts)
@@ -46,6 +53,12 @@ void Voice::follow(const InstrumentSound* inSlot, double framesPerStep)
             parts[index].cutOff();
         parts[index].follow(oscillator, framesPerStep);
     }
+}
+
+void Voice::hearOnly(const std::optional<OscillatorSolo>& solo)
+{
+    for (std::size_t index = 0; index < parts.size(); ++index)
+        parts[index].setHeard(!solo || solo->oscillator == index || !parts[index].playsTag(solo->sound));
 }
 
 void Voice::leaveSong(float faderOfTrack)

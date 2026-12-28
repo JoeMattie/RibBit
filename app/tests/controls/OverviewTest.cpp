@@ -1,4 +1,6 @@
+#include "../OtherSkin.h"
 #include "TwoRowRig.h"
+#include "look/Skins.h"
 
 #include <algorithm>
 #include <vector>
@@ -169,24 +171,29 @@ TEST_CASE("each key of the overview has the colour of the same key below, for al
     }
 }
 
-TEST_CASE("outside the frame, the keys of the overview are less bright, and still light or dark as in the scale")
+TEST_CASE("in every skin, outside the frame, the keys of the overview are less bright, and still light or dark as in "
+          "the scale")
 {
-    SmallCopy rig;
-    for (const auto& [root, scale] : {std::pair{2, 2}, {7, 3}, {0, 0}}) { // D Minor, G 7 and Off
-        rig.choose(root, scale);
-        const RootAndScale chosen{.root = root, .scale = static_cast<Scale>(scale)};
-        CAPTURE(root);
-        for (int note = 0; note < notes; ++note)
-            if (const int inView = note - 11; inView < -1 || inView > 25) {
-                CAPTURE(note);
-                const auto isLight = [](juce::Colour colour) { return colour.getBrightness() > 0.35f; };
-                CHECK(isLight(rig.bottomKey(note)) == chosen.contains(Pitch(Pitch::lowest + note)));
-                CHECK(rig.bottomKey(note).getBrightness() < 0.7f);
-                if (note + 5 < notes) {
-                    CHECK(isLight(rig.topKeyAfter(note)) == chosen.contains(Pitch(Pitch::lowest + note + 5)));
-                    CHECK(rig.topKeyAfter(note).getBrightness() < 0.7f);
+    for (const auto& [name, skin] : look::readyMadeSkins()) {
+        CAPTURE(name);
+        const SkinForATest ofApp{skin};
+        SmallCopy rig;
+        for (const auto& [root, scale] : {std::pair{2, 2}, {7, 3}, {0, 0}}) { // D Minor, G 7 and Off
+            rig.choose(root, scale);
+            const RootAndScale chosen{.root = root, .scale = static_cast<Scale>(scale)};
+            CAPTURE(root);
+            for (int note = 0; note < notes; ++note)
+                if (const int inView = note - 11; inView < -1 || inView > 25) {
+                    CAPTURE(note);
+                    const auto isLight = [](juce::Colour colour) { return colour.getBrightness() > 0.35f; };
+                    CHECK(isLight(rig.bottomKey(note)) == chosen.contains(Pitch(Pitch::lowest + note)));
+                    CHECK(rig.bottomKey(note).getBrightness() < 0.7f);
+                    if (note + 5 < notes) {
+                        CHECK(isLight(rig.topKeyAfter(note)) == chosen.contains(Pitch(Pitch::lowest + note + 5)));
+                        CHECK(rig.topKeyAfter(note).getBrightness() < 0.7f);
+                    }
                 }
-            }
+        }
     }
 }
 

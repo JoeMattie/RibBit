@@ -57,7 +57,10 @@ void MixerPanel::addCard(int place)
     card->onChange = [this, place](mixer::SliderBox& box, const Effect& effect) {
         change(box, setEffect(place, effect));
     };
-    card->onReplace = [this, place](const Effect& effect) { replace(place, effect); };
+    card->onReplace = [this, place](const Effect& effect) { press(setEffect(place, effect)); };
+    card->onSwitch = [this, place] {
+        press(switchEffect(place, !isSwitchedOn(context.editor.song().effects[static_cast<size_t>(place)])));
+    };
     addAndMakeVisible(card);
 }
 
@@ -66,6 +69,10 @@ void MixerPanel::connect(mixer::VolumeControl& control, const ControlName& name)
     control.onChange = [this, &control, name](Volume volume) {
         beginOrGoOn(control);
         context.workspace.moveControl(name, mixer::toStore(volume), this);
+    };
+    control.onStay = [this, &control, name](Volume volume) {
+        if (context.workspace.isArmed() && !context.workspace.valueInNote(name))
+            control.onChange(volume);
     };
     // A step to undo of its own, also right after the wheel or while another slider is held.
     control.onType = [this, name](Volume volume) { context.workspace.moveControl(name, mixer::toStore(volume)); };
@@ -93,12 +100,12 @@ void MixerPanel::change(const juce::Component& slider, const Command& command)
     context.workspace.change(command, this);
 }
 
-void MixerPanel::replace(int place, const Effect& effect)
+void MixerPanel::press(const Command& command)
 {
     // While a finger holds the grid, a second one must not change the song.
     if (!context.workspace.isGridHeld() && !context.workspace.refusesWhileArmed())
-        context.workspace.change(setEffect(place, effect));
-    showSong();
+        context.workspace.change(command);
+    showSong(); // A screen reader may have switched the button by itself.
 }
 
 /// Moves that follow each other quickly are one step to undo, as long as they are of the same slider.

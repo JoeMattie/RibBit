@@ -9,6 +9,14 @@ Instrument named(const std::string& name, double tune = 0)
 {
     return {.name = name, .isDrum = false, .controls = {{"tune", tune}}};
 }
+
+const SoundFolder customOne{SoundFolder::Kind::own};
+const SoundFolder drums{SoundFolder::Kind::own, "Drums"};
+
+struct ListOfSounds : test::Rig {
+    OwnPresetsInMemory own;
+    const PresetList presets{test::smallPresets(), own, app};
+};
 } // namespace
 
 TEST_CASE("own presets are listed by name, and names ignore the case of letters")
@@ -36,20 +44,21 @@ TEST_CASE("own presets are listed by name, and names ignore the case of letters"
 
 TEST_CASE("the list has the built-in presets first, then the person's own")
 {
-    OwnPresetsInMemory own;
-    const PresetList presets{test::smallPresets(), own};
+    ListOfSounds rig;
+    auto& own = rig.own;
+    const auto& presets = rig.presets;
     REQUIRE(own.save({named("A first name")}).ok());
     const auto all = presets.all();
     REQUIRE(all.size() == 4);
     CHECK(all[0].sound->name == "Plain");
-    CHECK_FALSE(all[2].isOwn);
-    CHECK(all[3].isOwn);
+    CHECK_FALSE(all[2].isOwn());
+    CHECK(all[3].isOwn());
 }
 
 TEST_CASE("names that cannot be used are refused with a reason")
 {
-    OwnPresetsInMemory own;
-    const PresetList presets{test::smallPresets(), own};
+    ListOfSounds rig;
+    auto& own = rig.own;
     REQUIRE(own.save({named("Mine")}).ok());
 
     CHECK(PresetList::problemWithName(""));
@@ -62,28 +71,30 @@ TEST_CASE("names that cannot be used are refused with a reason")
 
 TEST_CASE("a suggested name is always free and short enough")
 {
-    OwnPresetsInMemory own;
-    const PresetList presets{test::smallPresets(), own};
+    ListOfSounds rig;
+    auto& own = rig.own;
+    const auto& presets = rig.presets;
     const auto builtIn = presets.allNamed("Plain").front();
-    CHECK(presets.suggestName(builtIn, "") == "Plain 1");
+    CHECK(presets.suggestName(builtIn, customOne) == "Plain 1");
     REQUIRE(own.save({named("Plain 1")}).ok());
-    CHECK(presets.suggestName(builtIn, "") == "Plain 2");
-    CHECK(presets.suggestName(builtIn, "Drums") == "Plain 1");
+    CHECK(presets.suggestName(builtIn, customOne) == "Plain 2");
+    CHECK(presets.suggestName(builtIn, drums) == "Plain 1");
     const auto mine = presets.allNamed("Plain 1").front();
-    CHECK(presets.suggestName(mine, "") == "Plain 1"); // To save it again.
-    CHECK(presets.suggestName(mine, "Drums") == "Plain 1");
+    CHECK(presets.suggestName(mine, customOne) == "Plain 1"); // To save it again.
+    CHECK(presets.suggestName(mine, drums) == "Plain 1");
     REQUIRE(own.save({named("PLAIN 1"), "Drums"}).ok());
-    CHECK(presets.suggestName(presets.allNamed("Plain 1").front(), "Drums") == "Plain 2");
+    CHECK(presets.suggestName(presets.allNamed("Plain 1").front(), drums) == "Plain 2");
 }
 
 TEST_CASE("a suggested name counts on from any number at the end")
 {
-    OwnPresetsInMemory own;
-    const PresetList presets{test::smallPresets(), own};
+    ListOfSounds rig;
+    auto& own = rig.own;
+    const auto& presets = rig.presets;
     const auto suggestedBeside = [&](const std::string& name) {
         REQUIRE(own.save({named(name)}).ok());
         const auto another = named(name);
-        return presets.suggestName({.sound = &another, .purpose = {}, .isOwn = true}, "");
+        return presets.suggestName({.sound = &another, .purpose = {}, .folder = customOne}, customOne);
     };
     CHECK(suggestedBeside("Kick 9") == "Kick 10");
     CHECK(suggestedBeside("Kick 999999999") == "Kick 1000000000");
@@ -177,12 +188,12 @@ TEST_CASE("a sound takes the place of another one only when that is the one that
     CHECK_FALSE(rig.instrument.saveAs("Mine").ok()); // As a new one.
 
     REQUIRE(rig.own.remove({"Mine"}).ok());
-    CHECK_FALSE(rig.instrument.saveAs("Mine", {}, seen).ok());
+    CHECK_FALSE(rig.instrument.saveAs("Mine", customOne, seen).ok());
     REQUIRE(rig.own.save({named("Mine", 5)}).ok());
-    CHECK_FALSE(rig.instrument.saveAs("Mine", {}, seen).ok()); // The same name, and another sound.
+    CHECK_FALSE(rig.instrument.saveAs("Mine", customOne, seen).ok()); // The same name, and another sound.
     CHECK(rig.own.all()[0].sound == named("Mine", 5));
 
-    REQUIRE(rig.instrument.saveAs("Mine", {}, rig.presets.ownNumber({"Mine"})).ok());
+    REQUIRE(rig.instrument.saveAs("Mine", customOne, rig.presets.ownNumber({"Mine"})).ok());
     REQUIRE(rig.own.all().size() == 1);
     CHECK(rig.own.all()[0].sound == rig.sound());
 }

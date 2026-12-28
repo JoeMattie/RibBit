@@ -25,9 +25,16 @@ struct SoundPageBehind : test::PageBehind {
     }
 
     void press(const juce::String& text) { click(placeOf(button(text))); }
+    void startSaving() // Where Bass is.
+    {
+        press("Save as");
+        press("Custom 1");
+    }
+    // The row of the instrument, behind the panel, has a button of that name too.
+    juce::Button& editInList() { return test::PageRig::button(*test::partOf<SoundList>(page), "Edit"); }
     void warn(const juce::String& warning)
     {
-        press(warning == replace ? "Save as" : "Delete");
+        warning == replace ? startSaving() : press("Delete");
         REQUIRE(button(warning).isShowing());
     }
 
@@ -107,7 +114,7 @@ struct SoundPageBehind : test::PageBehind {
 struct NameBeforeReading : SoundPageBehind {
     NameBeforeReading() : SoundPageBehind(true)
     {
-        press("Save as");
+        startSaving();
         typeName("Lead");
         tabTo(button("Save"));
     }
@@ -203,7 +210,7 @@ TEST_CASE("after a click on Replace or Really delete? that did not count, Return
             const auto* before = juce::Component::getCurrentlyFocusedComponent();
             REQUIRE(before != nullptr);
             if (warning == reallyDelete)
-                CHECK(before == &rig.button("Show controls")); // Where the click on Delete has led it.
+                CHECK(before == &rig.editInList()); // Where the click on Delete has led it.
             else
                 CHECK(dynamic_cast<const juce::TextEditor*>(before) != nullptr);
             if (wasBehind) {
@@ -245,7 +252,7 @@ TEST_CASE("Return never answers Really delete? that came up while another window
             REQUIRE(rig.button(reallyDelete).isShowing());
 
             if (isTold) {
-                rig.button("Show controls").grabKeyboardFocus();
+                rig.editInList().grabKeyboardFocus();
                 rig.settle();
                 REQUIRE(rig.button(reallyDelete).hasKeyboardFocus(false)); // JUCE says so already.
             }
@@ -260,7 +267,7 @@ TEST_CASE("Return never answers Really delete? that came up while another window
                 rig.hearOfFocus();
             rig.waitUntilAnswersCount();
             REQUIRE(rig.button(reallyDelete).isShowing());
-            CHECK(rig.focused() == &rig.button("Show controls"));
+            CHECK(rig.focused() == &rig.editInList());
             rig.returnGoesDown();
             CHECK_FALSE(rig.hasDeleted());
         }
@@ -274,7 +281,7 @@ TEST_CASE("Return answers Really delete? that came up behind another window once
     rig.mouseGoesUp("Delete");
     rig.comeInFront();
     rig.hearOfFocus();
-    rig.tabTo(rig.button(reallyDelete), juce::ModifierKeys::shiftModifier);
+    rig.tabTo(rig.button(reallyDelete));
     rig.goBehind(); // Does not change where somebody has gone.
     rig.comeInFront();
     rig.hearOfFocus();
@@ -328,7 +335,7 @@ TEST_CASE("Return never answers Really delete? that came up while the window was
         rig.restore();
         REQUIRE(rig.button(reallyDelete).isShowing());
         rig.waitUntilAnswersCount();
-        CHECK(rig.focused() == &rig.button("Show controls"));
+        CHECK(rig.focused() == &rig.editInList());
         rig.returnGoesDown();
         CHECK_FALSE(rig.hasDeleted());
     }
@@ -413,7 +420,7 @@ TEST_CASE("Return never answers a button only because it had the keyboard when t
                 rig.hearOfFocus();
             };
             if (warning == replace) {
-                rig.press("Save as");
+                rig.startSaving();
                 rig.typeName("Lead");
             }
             auto& button = rig.button(warning == replace ? "Save" : "Delete");
@@ -440,7 +447,7 @@ TEST_CASE("Return never answers a button only because it had the keyboard when t
             if (warning == replace)
                 CHECK(rig.focused() == &rig.nameField());
             else
-                CHECK(rig.focused() == &rig.button("Show controls"));
+                CHECK(rig.focused() == &rig.editInList());
             rig.returnGoesDown();
             CHECK_FALSE(rig.hasReplaced());
             CHECK_FALSE(rig.hasDeleted());
@@ -490,7 +497,7 @@ TEST_CASE("Return never answers after Options, also when somebody had gone to th
         CAPTURE(warning);
         SoundPageBehind rig{true};
         rig.warn(warning);
-        rig.tabTo(rig.button(warning), warning == replace ? juce::ModifierKeys{} : juce::ModifierKeys::shiftModifier);
+        rig.tabTo(rig.button(warning));
         rig.openOptions();
         rig.closeOptions();
         CHECK_FALSE(rig.button(warning).hasKeyboardFocus(false));

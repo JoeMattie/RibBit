@@ -2,9 +2,11 @@
 
 #include "core/playback/NoteEvent.h"
 #include "synth/voices/Leftovers.h"
+#include "synth/voices/OscillatorSolo.h"
 #include "synth/voices/Voice.h"
 
 #include <array>
+#include <optional>
 #include <span>
 
 namespace iconsequence {
@@ -19,6 +21,9 @@ public:
     void start(const NoteStart& start, std::span<const InstrumentSound> instruments);
     void release();
 
+    /// The held note plays these pitches from now on. Does nothing when none is held.
+    void changeChord(const ArpPitches& pitches);
+
     /// Silences the track within 5 ms.
     void cutOff();
 
@@ -27,7 +32,10 @@ public:
 
     /// `framesPerStep` is the length of a step now. It changes with the tempo, also while a note sounds.
     /// A voice whose instrument is gone, as after undoing "Add instrument", ends for good, within 5 ms.
-    void addTo(StereoBlock out, std::span<const InstrumentSound> instruments, double framesPerStep);
+    void addTo(StereoBlock out,
+        std::span<const InstrumentSound> instruments,
+        double framesPerStep,
+        const std::optional<OscillatorSolo>& solo = {});
 
     /// Another song is opened. What sounds now rings on as it is, with the track's fader of now, and no glide
     /// note takes it over. From here on it comes from addEarlierSongTo(). Everything else works as before.

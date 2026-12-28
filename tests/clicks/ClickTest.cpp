@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -207,6 +209,24 @@ void checkLfo(const Search& search)
     }
 }
 
+void checkArpeggiator(const Search& search)
+{
+    const Settings chord{{"arpeggio", "on"}, {"arpeggio_2", 4.0}, {"arpeggio_3", 7.0}, {"arpeggio_4", 12.0}};
+    for (const std::string speed : {"8_per_step", "all_at_once"}) {
+        CAPTURE(speed);
+        Settings running = chord;
+        running["arpeggio_speed"] = speed;
+        for (const Turn& turn :
+            std::vector<Turn>{{"arpeggio", "off", "on", running}, {"arpeggio_1", 0.0, -24.0, running},
+                {"arpeggio_2", 4.0, "off", running}, {"arpeggio_4", 12.0, -12.0, running},
+                {"arpeggio_5", "off", 9.0, running}}) {
+            CAPTURE(turn.control);
+            CHECK(worstClick(search, turn, {.pitch = Pitch{96}}) < limit); // So that nothing goes above C-6.
+        }
+    }
+    CHECK(worstClick(search, Turn{"arpeggio_speed", "8_per_step", "all_at_once", chord}, {.pitch = Pitch{96}}) < limit);
+}
+
 void checkStartAndStop(const Search& search)
 {
     const auto start = [](Tape& tape) { tape.player.play(startOfSong(tape.song)); };
@@ -261,7 +281,11 @@ std::vector<Crossing> allCrossings(double tune)
             soundNote(below)(tape);
         }});
     }
-    all.push_back({"Roll", {{"chord", "major"}, {"roll", "8_per_step"}}});
+    all.push_back({"arpeggiator", {{"arpeggio", "on"}, {"arpeggio_2", 4.0}, {"arpeggio_3", 7.0}, {"arpeggio_4", 12.0},
+                                   {"arpeggio_speed", "8_per_step"}}});
+    const Settings together{
+        {"arpeggio", "on"}, {"arpeggio_2", -4.0}, {"arpeggio_3", -7.0}, {"arpeggio_speed", "all_at_once"}};
+    all.push_back({"arpeggiator, all at once and up", together, setControl("tune", tune + 12)});
     all.push_back({"chord up", {{"chord", "major"}, {"tune", tune - 5}}, setControl("tune", tune), false});
     all.push_back({"chord down", {{"chord", "major"}}, setControl("tune", tune - 5), false});
     all.push_back({"Tune over and back", {}, [=](Tape& tape) {
@@ -333,6 +357,11 @@ TEST_CASE("the LFO does not click, whatever it moves and whichever of its contro
     checkLfo(quick);
 }
 
+TEST_CASE("the arpeggiator does not click, nor turning its controls")
+{
+    checkArpeggiator(quick);
+}
+
 TEST_CASE("start, stop, and an instrument that goes away under a held note, do not click")
 {
     checkStartAndStop(quick);
@@ -382,6 +411,7 @@ TEST_CASE("nothing clicks, looked for as thoroughly as the spec asks" * doctest:
         checkFadersAndControls(search);
         checkResonance(search);
         checkLfo(search);
+        checkArpeggiator(search);
         checkStartAndStop(search);
         checkTopFrequency(search);
         // A double-tap on Tune does this, so the spec wants 50 runs of it.
@@ -392,9 +422,9 @@ TEST_CASE("nothing clicks, looked for as thoroughly as the spec asks" * doctest:
     }
 }
 
-TEST_CASE("Chord and Roll count from the next note, so a note that sounds does not change at all")
+TEST_CASE("an old Chord counts from the next note, so a note that sounds does not change at all")
 {
-    const Settings chord{{"chord", "major"}, {"roll", "off"}};
+    const Settings chord{{"chord", "major"}};
     const auto record = [&](const Change& change) {
         Tape tape(songWith({sine(chord)}));
         tape.player.sound(0, c2);
@@ -409,12 +439,45 @@ TEST_CASE("Chord and Roll count from the next note, so a note that sounds does n
             std::vector(tape.left.begin() + static_cast<std::ptrdiff_t>(unchanged), tape.left.end()));
     };
     const auto untouched = record([](Tape&) {});
-    using Choice = std::pair<std::string, std::string>;
-    for (const Choice& choice : {Choice{"chord", "off"}, Choice{"chord", "minor"}, Choice{"roll", "8_per_step"}}) {
-        CAPTURE(choice.first);
-        CAPTURE(choice.second);
-        const auto turned = record(setControl(choice.first, choice.second));
+    for (const std::string choice : {"off", "minor"}) {
+        CAPTURE(choice);
+        const auto turned = record(setControl("chord", choice));
         CHECK(std::ranges::equal(turned.first, untouched.first));
         CHECK_FALSE(std::ranges::equal(turned.second, untouched.second));
     }
+}
+
+TEST_CASE("the solo of an oscillator comes, moves on and goes without a click, in a held note and in one that fades")
+{
+    using Solo = std::optional<std::size_t>;
+    const Settings settings = sine({{"release", 100.0}});
+    Song song = songWith({settings});
+    song.instruments[0].otherOscillators[0] = sine({{"release", 100.0}, {"tune", -7.0}});
+    const auto setSolo = [&](Tape& tape, const Solo& oscillator) {
+        const std::uint32_t sound = song.instruments[0].sound.tag();
+        tape.player.setSolo(oscillator ? std::optional{OscillatorSolo{sound, *oscillator}} : std::nullopt);
+    };
+    for (const auto& [before, after] : {std::pair<Solo, Solo>{{}, 0}, {{}, 1}, {0, 1}, {1, {}}, {{}, 3}})
+        for (const int pitch : quick.pitches)
+            for (const bool isLetGo : {false, true}) {
+                CAPTURE(pitch);
+                CAPTURE(isLetGo);
+                double worst = 0;
+                for (int run = 0; run < quick.runs; ++run) {
+                    Tape tape(song);
+                    setSolo(tape, before);
+                    tape.player.sound(0, {.pitch = Pitch{pitch}});
+                    tape.record(tape.framesIn(quick.secondsBefore) + quick.framesLater * run);
+                    if (isLetGo) {
+                        tape.player.letGo(0);
+                        tape.recordSeconds(0.02);
+                    }
+                    const int from = tape.length() - tape.framesIn(0.005);
+                    setSolo(tape, after);
+                    const int until = tape.length() + tape.framesIn(0.06);
+                    tape.recordSeconds(0.07);
+                    worst = std::max(worst, loudestAbove8kHz(tape, from, until));
+                }
+                CHECK(decibels(worst) < limit);
+            }
 }

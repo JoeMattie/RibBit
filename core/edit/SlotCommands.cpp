@@ -295,6 +295,19 @@ Command setGlide(int place, const SlotRect& rect, bool glide)
     });
 }
 
+Command setArpPitch(int place, const SlotRect& rect, std::size_t which, std::optional<int> semitones)
+{
+    return changeRect("Arp pitch", place, rect, [=](const Song&, SlotGrid& grid) -> Status {
+        if (which >= ArpPitches::count)
+            return refused("An arp note has only five pitches.");
+        forEachNote(grid, rect, [=](Note& note) {
+            if (note.arp)
+                note.arp->set(which, semitones);
+        });
+        return Done{};
+    });
+}
+
 Command setInstrumentOfNotes(int place, const SlotRect& rect, InstrumentNumber instrument)
 {
     return changeRect("Set instrument", place, rect, [=](const Song& song, SlotGrid& grid) -> Status {

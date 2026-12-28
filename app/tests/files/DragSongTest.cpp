@@ -5,6 +5,7 @@
 #include "files/SynthRules.h"
 #include "shell/Picture.h"
 #include "songfile/format/SongText.h"
+#include "tests/support/Songs.h"
 
 using namespace iconsequence;
 using test::contentOf;
@@ -154,7 +155,7 @@ bool areEqual(const juce::Image& one, const juce::Image& other)
 
 Song songWithManyChips(int columns, int kind)
 {
-    auto song = makeNewSong();
+    auto song = songWithFourPatterns();
     song.patterns.assign(12, song.patterns.front());
     for (int number = 0; auto& pattern : song.patterns) {
         pattern.id = patternWithNumber(number++);

@@ -1,7 +1,9 @@
 #include "DeskRig.h"
 #include "files/OwnPresetsOnDisk.h"
+#include "files/OwnSkins.h"
 #include "files/Paths.h"
 #include "files/SongWindow.h"
+#include "tests/support/Songs.h"
 
 namespace iconsequence::test {
 
@@ -50,13 +52,14 @@ AppFolders TemporaryFolder::appFolders() const
     return {.songs = folder.getChildFile("Songs"),
             .exports = folder.getChildFile("Exports"),
             .sounds = folder.getChildFile("Sounds"),
+            .skins = folder.getChildFile("Skins"),
             .recovery = folder.getChildFile("Recovery"),
             .saves = folder.getChildFile("Saves")};
 }
 
 Song songCalled(const std::string& title)
 {
-    auto song = makeNewSong();
+    auto song = songWithFourPatterns();
     song.name = title;
     return song;
 }
@@ -105,7 +108,7 @@ void DeskRig::settle()
     const auto start = juce::Time::getMillisecondCounter();
     const auto* ownSounds = dynamic_cast<OwnPresetsOnDisk*>(&app.ownPresets);
     const auto isLookingAtDisk = [&] {
-        return desk.isLookingAtDisk() || isWindowWorking() ||
+        return desk.isLookingAtDisk() || isWindowWorking() || app.ownSkins.isWorking() ||
                (ownSounds != nullptr && ownSounds->isWorking());
     };
     do {

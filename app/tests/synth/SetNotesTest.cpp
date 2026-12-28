@@ -3,6 +3,7 @@
 #include "SynthRig.h"
 #include "synth/SynthArea.h"
 #include "synth/ToText.h"
+#include "tests/support/Songs.h"
 
 using namespace iconsequence;
 using test::ListsInside;
@@ -21,11 +22,11 @@ enum class Place { strip, page };
 struct SetNotesRig : SynthRig {
     explicit SetNotesRig(Place place)
     {
-        auto song = makeNewSong();
+        auto song = songWithFourPatterns();
         song.instruments.clear();
         for (const auto& preset : test::smallPresets())
             song.instruments.push_back(preset.sound);
-        // In a new song, the first column plays the first pattern in the first row, and so on.
+        // In this song, the first column plays the first pattern in the first row, and so on.
         const auto put = [&](SlotPosition place, const Slot& slot) {
             song.patterns.at(static_cast<size_t>(rowOf(place.track))).at(inPattern(place)) = slot;
         };
@@ -194,7 +195,7 @@ TEST_CASE("while the list of sounds is open, a tap on a note leaves the instrume
     rig.workspace.tapSlot(anotherNote);
     CHECK(rig.workspace.instrument() == listed); // The list stays open to try others.
 
-    test::press(*rig.page, "Show controls");
+    test::press(*rig.page, "Edit");
     rig.workspace.tapSlot(anotherNote);
     CHECK(rig.workspace.instrument() == InstrumentNumber{2});
 }
@@ -206,7 +207,7 @@ TEST_CASE("while a name is typed for a sound, a tap on a note leaves the instrum
     auto& row = rig.row();
     SUBCASE("to save it")
     {
-        test::press(row, "Save as");
+        rig.pressSaveAs();
     }
     SUBCASE("to rename it")
     {
@@ -214,7 +215,7 @@ TEST_CASE("while a name is typed for a sound, a tap on a note leaves the instrum
         rig.page->show(SynthPage::Shows::sounds);
         rig.pressInList("Mine");
         test::press(*rig.page, "Rename");
-        test::press(*rig.page, "Show controls"); // The line stays, and now only the line keeps the instrument.
+        test::press(*rig.page, "Edit"); // The line stays, and now only the line keeps the instrument.
     }
     auto& name = test::find<juce::TextEditor>(row, "Name of the sound");
     name.setText("Half a na");
@@ -392,7 +393,7 @@ TEST_CASE("everything that the line for a name says can be read beside Set notes
 {
     SetNotesRig rig{Place::page};
     auto& title = rig.row();
-    test::press(title, "Save as");
+    rig.pressSaveAs();
     auto& name = test::find<juce::TextEditor>(title, "Name of the sound");
     auto& line = *name.getParentComponent();
     juce::Label* message = nullptr;

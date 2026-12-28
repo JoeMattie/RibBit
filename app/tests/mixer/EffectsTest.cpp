@@ -18,6 +18,7 @@ struct EffectsRig : MixerRig {
 
     juce::Button& add(int place) { return test::find(*panel, "Add a delay to FX " + juce::String(place)); }
     juce::Button& remove(int place) { return test::find(*panel, "Remove FX " + juce::String(place)); }
+    juce::Button& onButton(int place) { return test::find(*panel, "FX " + juce::String(place) + " on"); }
     void press(juce::Button& button)
     {
         button.onClick();
@@ -35,6 +36,7 @@ TEST_CASE("a new song has a delay in FX 1, and no track sends anything")
         CAPTURE(place);
         CHECK(rig.add(place).isVisible() == (place > 1));
         CHECK(rig.remove(place).isVisible() == (place == 1));
+        CHECK(rig.onButton(place).isVisible() == (place == 1));
         for (const auto& name : settingNames)
             CHECK(rig.setting(place, name).isVisible() == (place == 1));
         for (int track = 1; track <= trackCount; ++track) {
@@ -145,12 +147,13 @@ TEST_CASE("turns of the wheel over a box are one step to undo until another one 
 {
     EffectsRig rig;
     FaderMouse send{rig.send(3, 1)}, repeats{rig.setting(1, "Repeats")}, left{rig.setting(1, "Left")};
-    send.turnWheel(1);
-    send.turnWheel(1);
+    send.turnWheel(2);
+    CHECK(rig.sent(3, 1) == 5);
+    send.turnWheel(2);
     CHECK(rig.sent(3, 1) == 10);
-    repeats.turnWheel(1);
+    repeats.turnWheel(2);
     CHECK(rig.delay().repeats == Repeats{34});
-    left.turnWheel(1);
+    left.turnWheel(2);
     CHECK(rig.delay().left == EchoSteps{3});
 
     rig.app.workspace.undo();
@@ -161,6 +164,25 @@ TEST_CASE("turns of the wheel over a box are one step to undo until another one 
     rig.app.workspace.undo();
     CHECK(rig.sent(3, 1) == 0);
     CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("neither the wheel nor a hand changes a send to an empty place, and there is nothing to undo")
+{
+    EffectsRig rig;
+    const Song before = rig.app.editor.song();
+    auto& send = rig.send(3, 2);
+    REQUIRE_FALSE(send.isEnabled());
+    FaderMouse mouse{send};
+    mouse.turnWheel(2);
+    mouse.drag(-105.0f);
+    mouse.doubleClick();
+    CHECK(rig.app.editor.song() == before);
+    CHECK_FALSE(rig.app.editor.canUndo());
+
+    rig.press(rig.add(2));
+    CHECK(rig.sent(3, 2) == 0);
+    mouse.turnWheel(2);
+    CHECK(rig.sent(3, 2) == 5);
 }
 
 TEST_CASE("arrow keys change a box by the smallest amount, and a double-click returns it to its usual one")
@@ -199,6 +221,38 @@ TEST_CASE("an effect can be put in and taken out, with Undo, and the sends to it
     rig.deliverChanges();
     CHECK(rig.effect(4) == Effect{Delay{}});
     CHECK(rig.send(1, 4).isEnabled());
+}
+
+TEST_CASE("On switches an effect off and on, and its settings and sends stay and can still change")
+{
+    EffectsRig rig;
+    FaderMouse{rig.send(1, 1)}.drag(-65.0f);
+    rig.deliverChanges();
+    const auto before = rig.app.editor.song();
+    CHECK(rig.onButton(1).getToggleState());
+
+    rig.press(rig.onButton(1));
+    Delay off;
+    off.isOn = false;
+    CHECK(rig.effect(1) == Effect{off});
+    CHECK(rig.sent(1, 1) == 30);
+    CHECK_FALSE(rig.onButton(1).getToggleState());
+
+    FaderMouse{rig.setting(1, "Volume")}.drag(-20.0f);
+    FaderMouse{rig.send(2, 1)}.drag(-65.0f);
+    rig.deliverChanges();
+    CHECK(rig.delay().volume > off.volume);
+    CHECK(rig.sent(2, 1) == 30);
+    CHECK_FALSE(rig.delay().isOn);
+
+    rig.press(rig.onButton(1));
+    CHECK(rig.delay().isOn);
+    CHECK(rig.onButton(1).getToggleState());
+    for (int step = 0; step < 4; ++step)
+        rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.app.editor.song() == before);
+    CHECK(rig.onButton(1).getToggleState());
 }
 
 TEST_CASE("undo or another song while a box is held sticks, until the box is pressed again")
@@ -285,5 +339,5 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
     };
     // Each track has a fader, a number, MUTE and SOLO beside its sends, and Master the first two.
     CHECK(check(rig.board()) == trackCount * (effectPlaceCount + 4) + 2);
-    CHECK(check(*rig.panel) == effectPlaceCount * (settingNames.size() + 1));
+    CHECK(check(*rig.panel) == effectPlaceCount * (settingNames.size() + 2));
 }

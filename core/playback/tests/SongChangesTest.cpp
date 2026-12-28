@@ -2,6 +2,7 @@
 
 #include "core/playback/Sequencer.h"
 #include "tests/support/AllocationCount.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -456,7 +457,7 @@ struct FourRows {
 
     Pattern& pattern(int number) { return *song.findPattern(numbered(number)); }
 
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     Sequencer sequencer{48000};
     std::vector<NoteEvent> events;
 };

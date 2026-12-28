@@ -85,6 +85,7 @@ private:
     bool readPatterns(JsonValue list);
     ReadTracks readPattern(int number, FieldReader& fields);
     std::optional<Slot> readSlot(FieldReader& fields);
+    std::optional<ArpPitches> readArp(FieldReader& fields);
     bool readAutomation(const std::string& part, JsonValue list, Automation& automation);
     bool readChanges(const std::string& part, JsonValue changes, ControlChanges& found, NameList& newer);
 
@@ -551,7 +552,8 @@ ReadTracks SongReader::readPattern(int number, FieldReader& fields)
     NameList unknown;
     int leftOut = 0;
     for (const JsonMember& member : fields.list("cells").members()) {
-        FieldReader cell(member.value, {"track", "step", "type", "pitch", "instrument", "velocity", "glide"});
+        FieldReader cell(
+            member.value, {"track", "step", "type", "pitch", "instrument", "velocity", "glide", "arpeggio"});
         const auto track = cell.exact("track", 1, isOld ? oldTrackCount : tracksInPattern);
         const auto step = cell.exact("step", 1, stepCount);
         const auto read = readSlot(cell);
@@ -591,7 +593,37 @@ std::optional<Slot> SongReader::readSlot(FieldReader& fields)
     note.instrument = fields.bounded("instrument", note.instrument);
     note.velocity = fields.bounded("velocity", note.velocity);
     note.glide = fields.flag("glide", false);
+    if (fields.has("arpeggio"))
+        note.arp = readArp(fields);
     return note;
+}
+
+/// A value that is missing or wrong is off. Without a list, the note is an ordinary one.
+std::optional<ArpPitches> SongReader::readArp(FieldReader& fields)
+{
+    const JsonValue list = fields.list("arpeggio");
+    if (!list.exists())
+        return std::nullopt;
+    ArpPitches arp;
+    std::size_t place = 0;
+    bool isRight = true;
+    for (const JsonMember& member : list.members()) {
+        const auto number = member.value.number();
+        const bool isOff = member.value.text() == "off";
+        if (place == ArpPitches::count || (!number && !isOff)) {
+            isRight = false;
+        } else if (number) {
+            constexpr double furthest = ArpPitches::furthest;
+            const double semitones = std::clamp(std::round(*number), -furthest, furthest);
+            isRight = isRight && semitones == *number;
+            arp.set(place, static_cast<int>(semitones));
+        }
+        if (++place > ArpPitches::count)
+            break;
+    }
+    if (!isRight || place != ArpPitches::count)
+        fields.markRepaired("arpeggio");
+    return arp;
 }
 
 /// The text and its tree are released before the finished song is measured, which takes as much memory again.
@@ -609,6 +641,22 @@ Result<OpenedSong> readParts(std::string_view text, const SoundRules& rules)
     return OpenedSong{std::move(reader.song), std::move(reader.notes.report)};
 }
 
+void addSoundsThatDiffer(OpenedSong& opened, const SoundRules& rules)
+{
+    if (!rules.soundsDifferentNow)
+        return;
+    const Song& song = opened.song;
+    int number = 0;
+    for (const Instrument& sound : song.instruments) {
+        ++number;
+        if (rules.soundsDifferentNow(sound, song, number))
+            opened.report.differentSounds.add("Instrument " + std::to_string(number) + ": " + sound.name);
+    }
+    for (const Instrument& sound : song.savedSounds)
+        if (rules.soundsDifferentNow(sound, song, 0))
+            opened.report.differentSounds.add("Saved sound \"" + sound.name + '"');
+}
+
 } // namespace
 
 Result<OpenedSong> songFromText(std::string_view text, const SoundRules& rules)
@@ -618,6 +666,7 @@ Result<OpenedSong> songFromText(std::string_view text, const SoundRules& rules)
         return read;
     OpenedSong opened = std::move(read).value();
     opened.song = finishedSong(std::move(opened.song), rules);
+    addSoundsThatDiffer(opened, rules);
     if (rules.bringSongUpToDate)
         opened.song = finishedSong(rules.bringSongUpToDate(std::move(opened.song)), rules);
     if (!writeFinishedSong(opened.song, rules))

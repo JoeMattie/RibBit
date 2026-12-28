@@ -2,6 +2,7 @@
 
 #include "core/model/Pattern.h"
 #include "synth/instruments/ControlTable.h"
+#include "synth/mix/SmoothGain.h"
 #include "synth/mix/StereoBlock.h"
 #include "synth/voices/Envelope.h"
 #include "synth/voices/Filter.h"
@@ -29,6 +30,9 @@ public:
     /// Slides to a new note without starting again. The voice keeps its own instrument, and its time starts again.
     void glideTo(const Note& note, double stepsLate = 0);
 
+    /// Plays these pitches from now on, as an arp note does. Nothing starts again.
+    void changeChord(const ArpPitches& pitches);
+
     /// Begins the fade-out. A voice that has not been heard yet ends at once.
     void release();
 
@@ -39,6 +43,10 @@ public:
     /// at once, held or fading. When the slot has another sound, or none, the voice keeps its last settings. The same
     /// when this oscillator is off there.
     void follow(const OscillatorSound* inSlot, double framesPerStep);
+
+    /// Whether it can be heard, while it goes on all the same. A voice that sounds already fades in or out. Each start()
+    /// makes it heard again.
+    void setHeard(bool isHeard);
 
     /// Another song is opened. The voice follows nothing any more, and has its track's fader of now for good.
     void leaveSong(float faderOfTrack);
@@ -51,6 +59,7 @@ public:
     bool isHeld() const { return active && !envelope.isReleased(); }
     bool isCut() const { return active && envelope.isCut(); }
     bool plays(Identity sound) const { return active && settings->identity() == sound; }
+    bool playsTag(std::uint32_t sound) const { return active && settings->identity().tag() == sound; }
 
     /// How loud the note is now, whatever the controls make of it.
     double loudness() const { return envelope.level() * now.velocity(); }
@@ -75,6 +84,8 @@ private:
     bool active = false;
     bool leftSong = false;
     float fader = 1;       ///< Stays 1 until the voice has left its song.
+    SmoothGain heard;
+    int framesToHear = 1; ///< How long that takes from 0 to 1.
     double stepLength = 0; ///< In samples.
     float output = 0;
     HeldTime held;

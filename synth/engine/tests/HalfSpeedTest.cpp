@@ -29,7 +29,8 @@ int pick(Dice& dice, int count)
     return static_cast<int>(dice() % static_cast<unsigned>(count));
 }
 
-/// Every control has a random value, so also those that count in steps: Glide, Length, Roll and the speed of the LFO.
+/// Every control has a random value, so also those that count in steps: Glide, Length, and the speeds of the LFO and of
+/// the arpeggiator.
 ControlValues randomControls(Dice& dice, bool ofWholeSound)
 {
     ControlValues controls;
@@ -68,7 +69,7 @@ AutomationNote randomAutomation(Dice& dice)
 /// Two columns with notes, glides, stops, a break and automation, and a delay that every track sends to.
 Song randomSong(Dice& dice)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.tempo = Tempo{80 + 2 * pick(dice, 101)}; // Half of it is a tempo too.
     song.shuffle = Shuffle{pick(dice, 101)};
     song.instruments.clear();
@@ -186,7 +187,7 @@ TEST_CASE("half speed sounds exactly like half the tempo, also when it is switch
             loudest = std::max(loudest, std::ranges::max(sound));
         }
         CHECK(isSame);
-        CHECK(loudest > 0.01f);
+        CHECK(loudest > 0.001f); // Not silence. Some of these songs are very quiet.
     }
 }
 

@@ -52,6 +52,7 @@ void ControlsView::refresh()
         makeControls();
     }
     oscillators.refresh();
+    followCursor();
     for (const auto& tile : tiles)
         tile->refresh();
     deleteWave.refresh();
@@ -65,6 +66,21 @@ void ControlsView::refresh()
     display.refresh();
     redrawWaves();
     scrollToChosenWave();
+}
+
+void ControlsView::followCursor()
+{
+    const auto noteBefore = std::exchange(arpNote, instrument.arpNoteHere());
+    const auto nameBefore = std::exchange(arpNoteName, instrument.arpNoteName());
+    if (arpNoteName != nameBefore)
+        repaint(); // The heading.
+    for (const auto& tile : tiles) {
+        if (!arpPitchOf(tile->control()))
+            continue;
+        if (arpNote != noteBefore)
+            tile->letGo();
+        tile->refresh();
+    }
 }
 
 ChoiceButtons* ControlsView::waves() const
@@ -235,6 +251,13 @@ juce::Component& ControlsView::componentFor(const synthpage::ControlPlace& place
     return **found;
 }
 
+juce::String ControlsView::headingOf(const synthpage::ControlBlock& block) const
+{
+    const auto heading = toText(block.heading).toUpperCase();
+    const auto showsNote = arpNote && block.heading == controlInfo(Control::arpeggio1).group;
+    return showsNote ? heading + ": " + arpNoteName : heading;
+}
+
 void ControlsView::paint(juce::Graphics& g)
 {
     g.setFont(look::font::label());
@@ -242,7 +265,7 @@ void ControlsView::paint(juce::Graphics& g)
         const auto hasWaves = !block.places.empty() && block.places.front().control->control == Control::waveform;
         const auto isDrawn = hasWaves && drawing.isOn();
         g.setColour(isDrawn ? look::colour::active : look::colour::textQuiet);
-        g.drawText(isDrawn ? juce::String{"DRAW A WAVE"} : toText(block.heading).toUpperCase(), block.headingBounds,
+        g.drawText(isDrawn ? juce::String{"DRAW A WAVE"} : headingOf(block), block.headingBounds,
                    juce::Justification::centredLeft);
     }
     if (drawing.isOn())

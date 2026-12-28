@@ -616,7 +616,7 @@ TEST_CASE("a group can be pasted as copies, with one copy of each pattern")
 
 TEST_CASE("copies of empty patterns do not share a number")
 {
-    Editor editor;
+    Editor editor{songWithFourPatterns()};
     REQUIRE(editor.apply(pasteAsCopies(copyAll(editor), 1)).ok());
     CHECK(strip(editor) == "0/1/2/3 4/5/6/7");
 }
@@ -912,4 +912,22 @@ TEST_CASE("each send and each effect is set by itself, and each is one undo step
         CHECK_FALSE(editor.check(setSend(0, noPlace, Volume{1})).ok());
         CHECK_FALSE(editor.check(setEffect(noPlace, NoEffect{})).ok());
     }
+}
+
+TEST_CASE("an effect that is switched off keeps its settings, and an empty place has nothing to switch")
+{
+    Editor editor;
+    const Delay slow{.left = EchoSteps{8}, .repeats = Repeats{60}};
+    REQUIRE(editor.apply(setEffect(2, slow)).ok());
+    REQUIRE(editor.apply(switchEffect(2, false)).ok());
+    Delay off = slow;
+    off.isOn = false;
+    CHECK(editor.song().effects[2] == Effect{off});
+    CHECK(editor.song().effects[0] == Effect{Delay{}});
+    CHECK(editor.undo()->label == "Effect off");
+    CHECK(editor.song().effects[2] == Effect{slow});
+
+    CHECK_FALSE(editor.check(switchEffect(1, true)).ok());
+    for (const int noPlace : {-1, effectPlaceCount})
+        CHECK_FALSE(editor.check(switchEffect(noPlace, true)).ok());
 }
