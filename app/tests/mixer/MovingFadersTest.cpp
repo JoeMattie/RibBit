@@ -364,15 +364,17 @@ TEST_CASE("a setting that is held stays with the hand, and taking the effect out
 {
     PlayingFilter rig;
     rig.playTo(3.5);
+    const int moving = rig.box().amount();
     FaderMouse mouse{rig.box()};
     mouse.press(80);
-    mouse.moveTo(60);
+    mouse.moveTo({50, 80}); // The slider lies on its pedal.
     const int held = rig.box().amount();
+    CHECK(held > moving);
     rig.playTo(5.5);
     CHECK(rig.box().amount() == held);
     click(*rig.panel, "Remove FX 1");
     const Song now = rig.app.editor.song();
-    mouse.moveTo(40);
+    mouse.moveTo({80, 80});
     mouse.release();
     rig.playTo(6.5);
     CHECK(rig.app.editor.song() == now);
@@ -390,10 +392,10 @@ TEST_CASE("Escape brings back a setting of the song exactly, and before the firs
         FaderMouse mouse{rig->box()};
         mouse.press(80);
         if (hasMoved)
-            mouse.moveTo(60);
+            mouse.moveTo({50, 80}); // The slider lies on its pedal.
         CHECK((rig->app.editor.song() == rig->before) == !hasMoved);
         CHECK(window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey}));
-        mouse.releaseAt(50);
+        mouse.releaseAt({80, 80});
         CHECK(rig->app.editor.song() == rig->before);
         CHECK(rig->isChangedInPlay("effect.1.filter.cutoff") == !hasMoved);
     }
