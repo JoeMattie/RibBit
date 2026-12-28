@@ -59,7 +59,11 @@ public:
     // edits.
 
     /// Starts at this step at the beginning of the next block. While playing, it starts again from there.
-    void play(const PlayPosition& from, RingingNotes ringing = RingingNotes::letGo);
+    ///
+    /// A song that takes the place of another one in the middle of a beat keeps that beat: `ticksLate` says how late
+    /// the step comes by the shuffle of the other song. This step is shorter by that, and from the next one on the
+    /// shuffle of this song counts. Without it, that counts at once.
+    void play(const PlayPosition& from, RingingNotes ringing = RingingNotes::letGo, std::optional<int> ticksLate = {});
 
     /// While playing, lets the step that plays now end and goes on from this one, in time. If by then the
     /// step is on or after a pattern break, or its place is gone, playback goes on in order.
@@ -127,6 +131,13 @@ public:
     /// are in this song. Call it with the song of the last render() or carryOutRequests().
     std::int64_t framesLeftInStep(const Song& song) const;
 
+    /// What another song has to play to take over at the end of the step that plays now.
+    struct NextStep {
+        int step = 0;      ///< The one after it in the column, or step 1 after the last one.
+        int ticksLate = 0; ///< See play().
+    };
+    NextStep nextStepInColumn(const Song& song) const;
+
     /// While playing, how far the column had come so many frames ago, in ticks. The step that plays now must have begun by
     /// then. It is never less than the start of that step, which is moved to a whole sample.
     double ticksInColumn(const Song& song, int framesAgo) const;
@@ -146,6 +157,7 @@ private:
     struct StartRequest {
         PlayPosition from;
         RingingNotes ringing;
+        std::optional<int> ticksLate;
     };
 
     struct JumpRequest {
@@ -182,7 +194,7 @@ private:
     bool isPlayingElsewhere(int row, const Song& song) const;
     void showPosition();
     void begin(const Song& song, std::vector<NoteEvent>& events);
-    void startClock(const Song& song);
+    void startClock(std::int64_t tickInColumn);
     void moveOn(const Song& song, int frame, std::vector<NoteEvent>& events);
     bool goToNextStep(const Song& song);
     static bool canHappen(const Jump& jump, const Song& song);

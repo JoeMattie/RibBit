@@ -105,12 +105,16 @@ public:
 SongFiles SongFiles::ofThisUser()
 {
     auto folders = AppFolders::ofThisUser();
-    auto keeper = makeSongKeeper(pathTo(folders.recovery), soundRulesOf(controlTable()), onScreen, pathTo(folders.home),
-                                 userFolders(folders));
+    const auto makeKeeper = [folders](WhichSong openAs) {
+        return makeSongKeeper(pathTo(folders.recovery), soundRulesOf(controlTable()), onScreen, pathTo(folders.home),
+                              userFolders(folders), realDisk(), openAs);
+    };
+    auto keeper = makeKeeper(WhichSong::a);
     auto sound = std::make_unique<SoundExport>(folders.saves);
     const auto hasTriedToWrite = !folders.found.whyDocuments || folders.found.whyDocuments == WhyDocuments::cannotWrite;
     return {.folders = std::move(folders),
             .keeper = std::move(keeper),
+            .makeKeeperForB = [makeKeeper] { return makeKeeper(WhichSong::b); },
             .sound = std::move(sound),
             .windows = std::make_unique<SystemFileWindows>(),
             .showInFolder = OtherPrograms::showInFolder,
@@ -130,6 +134,7 @@ SongFiles SongFiles::none()
 {
     return {.folders = {},
             .keeper = std::make_unique<NoKeeper>(),
+            .makeKeeperForB = [] { return std::make_unique<NoKeeper>(); },
             .sound = std::make_unique<SoundExport>(juce::File{}),
             .windows = std::make_unique<NoWindows>(),
             .showInFolder = [](const juce::File&) {},
