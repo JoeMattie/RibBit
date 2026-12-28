@@ -219,8 +219,8 @@ TEST_CASE("a sound does not take the place of a wave, and does not become one")
     REQUIRE(rig.own.rename({"Tent", "Drums"}, "Hill"));
     rig.settle();
     rig.drag("Hill", "Waves");
-    CHECK(rig.heading() == "This folder is for your waves. Choose another folder.");
-    CHECK_FALSE(rig.inList("New folder").isVisible()); // It needs the room.
+    CHECK_FALSE(rig.inList("New folder").isVisible()); // The page says why, and needs the room.
+    CHECK(rig.heading() == "Sound for instrument 1");
     test::letTimeGoBy(6500);
     CHECK(rig.inList("New folder").isVisible());
     CHECK(rig.presets.numbered(rig.number({"Hill", "Drums"})));

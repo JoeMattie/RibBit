@@ -228,6 +228,7 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
     heading.setFont(look::font::label());
     look::setColour(heading, juce::Label::textColourId, &look::Skin::textQuiet);
     heading.setMinimumHorizontalScale(1.0f);
+    heading.setBorderSize({});
     newFolder.onClick = [this] { onNewFolder(); };
     done.onClick = [this] { onDone(); };
     rename.onClick = [this] {
@@ -288,7 +289,7 @@ void SoundList::refresh(const std::optional<std::string>& folderToSaveIn)
     showHeading();
 }
 
-// What needs more room than the heading has. It stands there and in the place of New folder.
+// What needs more room than the heading has. It stands in the place of New folder.
 juce::String SoundList::longWords() const
 {
     if (toDelete)
@@ -300,13 +301,12 @@ juce::String SoundList::longWords() const
 void SoundList::showHeading()
 {
     const auto hasRoom = longWords().isEmpty();
-    heading.setVisible(hasRoom);
     newFolder.setVisible(hasRoom);
     repaint();
     const auto usual = isSaving ? juce::String{"Choose a folder for the sound"}
                                 : (instrument.isEmptySlot() ? "Sound for new instrument " : "Sound for instrument ") +
                                       juce::String(instrument.number().value());
-    heading.setText(said.isEmpty() ? usual : said, juce::dontSendNotification);
+    heading.setText(hasRoom && said.isNotEmpty() ? said : usual, juce::dontSendNotification);
 }
 
 void SoundList::say(const juce::String& text)
@@ -314,6 +314,8 @@ void SoundList::say(const juce::String& text)
     askBeforeDeleting(std::nullopt);
     said = text;
     showHeading();
+    if (isShowing())
+        juce::AccessibilityHandler::postAnnouncement(text, juce::AccessibilityHandler::AnnouncementPriority::medium);
     startTimer(1000 * secondsToRead);
 }
 
@@ -330,29 +332,30 @@ void SoundList::paint(juce::Graphics& g)
     const auto words = longWords();
     if (words.isEmpty())
         return;
-    const auto room = heading.getBorderSize().subtractedFrom(questionArea).toFloat();
-    questionIn(room, words).draw(g, room);
+    questionIn(questionArea.toFloat(), words).draw(g, questionArea.toFloat());
 }
 
+// The buttons beside the lists are in line with the rows in them. Edit is where the button of that name is while no
+// panel is open.
 void SoundList::resized()
 {
     auto area = getLocalBounds();
-    auto side = area.removeFromLeft(sideWidth);
-    area.removeFromLeft(2 * look::size::gap);
-    questionArea = side.removeFromTop(side.getHeight() - 2 * look::size::touchTarget - look::size::gap);
-    auto top = questionArea.withTrimmedBottom(look::size::gap);
-    newFolder.setBounds(top.removeFromBottom(look::size::touchTarget));
-    heading.setBounds(top);
-    done.setBounds(side.removeFromBottom(look::size::touchTarget));
-    side.removeFromBottom(look::size::gap);
-    auto ownRow = side.removeFromBottom(look::size::touchTarget);
-    rename.setBounds(ownRow.removeFromLeft((ownRow.getWidth() - look::size::gap) / 2));
-    ownRow.removeFromLeft(look::size::gap);
-    remove.setBounds(ownRow);
-
+    auto side = area.removeFromRight(sideWidth);
+    area.removeFromRight(2 * look::size::gap);
     folders->setBounds(area.removeFromLeft(foldersWidth));
     area.removeFromLeft(gapBetweenLists);
     sounds->setBounds(area);
+
+    heading.setBounds(side.removeFromTop(shelfHeadingHeight));
+    const auto rowHeight = side.getHeight() / rowsInView;
+    const auto takeRow = [&] { return side.removeFromTop(rowHeight).withTrimmedBottom(gapBetweenButtons); };
+    done.setBounds(takeRow());
+    newFolder.setBounds(takeRow());
+    auto ownRow = takeRow();
+    questionArea = newFolder.getBounds().withTop(done.getBottom() + 1).withBottom(ownRow.getY() - 1);
+    rename.setBounds(ownRow.removeFromLeft((ownRow.getWidth() - gapBetweenButtons) / 2));
+    ownRow.removeFromLeft(gapBetweenButtons);
+    remove.setBounds(ownRow);
 }
 
 void SoundList::choose(SoundFolder folder)
@@ -460,7 +463,7 @@ void SoundList::askBeforeDeleting(std::optional<Owned> owned)
     showWhatIsInHand(isAsking ? toDelete : inHand());
     rename.setEnabled(!isAsking); // It stays where it is, so that a click there by mistake does not delete.
     look::setWarning(remove, isAsking);
-    remove.setMouseClickGrabsKeyboardFocus(!isAsking); // A click that asks leads the focus to Show controls, see below.
+    remove.setMouseClickGrabsKeyboardFocus(!isAsking); // A click that asks leads the focus to Edit, see below.
     if (isAsking) {
         deleting.moveOldFocusTo(done); // So that Return does not answer when it is held or pressed once more.
         startTimer(1000 * secondsToConfirm);

@@ -106,7 +106,7 @@ TEST_CASE("the list loads a sound and stays open for another")
     CHECK(rig.sound() == rig.own.all()[0].sound);
     CHECK(rig.app.editor.song().instruments.size() == 1);
 
-    test::press(*rig.page, "Show controls");
+    test::press(*rig.page, "Edit");
     CHECK(areControlsShown());
 }
 
@@ -806,7 +806,7 @@ TEST_CASE("Really delete? has a warning on it, and Delete before it has none")
     test::press(*rig.page, "Delete");
     CHECK(points(test::reallyDelete("A")) > 100);
     CHECK(points("Rename") == 0);
-    CHECK(points("Show controls") == 0);
+    CHECK(points("Edit") == 0);
     test::press(*rig.page, "B"); // Takes the question back.
     rig.settle();
     CHECK(points("Delete") == 0);
@@ -880,7 +880,7 @@ TEST_CASE("the list stays open for a new instrument until the person is done wit
     test::press(title, "Next instrument"); // The empty slot.
     CHECK(isListShown());
 
-    SUBCASE("which Show controls says")
+    SUBCASE("which Edit says")
     {
         test::press(*rig.page, "Thud");
         CHECK(isListShown());
@@ -888,7 +888,7 @@ TEST_CASE("the list stays open for a new instrument until the person is done wit
         CHECK(isListShown());
         CHECK(rig.app.editor.song().instruments.size() == 2);
         CHECK(rig.app.editor.song().instruments[1] == test::smallPresets()[1].sound);
-        test::press(*rig.page, "Show controls");
+        test::press(*rig.page, "Edit");
     }
     SUBCASE("or going to another instrument")
     {
