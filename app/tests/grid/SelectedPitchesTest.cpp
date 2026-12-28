@@ -1,5 +1,7 @@
 #include "TestGrid.h"
 
+#include "tests/support/Songs.h"
+
 #include <doctest/doctest.h>
 
 #include <functional>
@@ -228,7 +230,7 @@ TEST_CASE("when the same pattern stands in two rows, each of its selected notes 
             CAPTURE(way.name);
             CAPTURE(what);
             SelectionGrid t;
-            auto song = makeNewSong();
+            auto song = songWithFourPatterns();
             song.order.front().at(1) = song.order.front().at(0);
             t.startAfresh(song);
             t.put(first, noteWith(60));

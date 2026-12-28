@@ -23,7 +23,11 @@ public:
     void enablementChanged() override;
 
 private:
+    int changeByWheel(float turned, bool isSmooth) override;
+
     const juce::String label;
+    const int forTwoNotches;   // How much two notches of the mouse wheel change.
+    double notYetScrolled = 0; // The part of the wheel's turn that did not add up to a whole number.
     juce::Point<float> slipped; // The part of the movement that could still have been a tap.
     bool isMoving = false;      // Since the last press.
 

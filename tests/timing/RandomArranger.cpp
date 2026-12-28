@@ -2,6 +2,7 @@
 
 #include "core/edit/SlotCommands.h"
 #include "core/edit/SongCommands.h"
+#include "tests/support/Songs.h"
 #include "tests/timing/ReferencePlayer.h"
 
 #include <algorithm>
@@ -31,7 +32,7 @@ std::string nameOf(OrderSlot slot)
 } // namespace
 
 RandomArranger::RandomArranger(unsigned seed, const SampleRates& ratesOfDevices)
-    : dice(seed), sampleRates(ratesOfDevices)
+    : dice(seed), sampleRates(ratesOfDevices), editor(songWithFourPatterns())
 {
     apply("tempo", setTempo(Tempo{between(180, 280)}));
     fillColumn(0);

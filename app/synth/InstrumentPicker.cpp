@@ -8,12 +8,27 @@ constexpr int pickerGap = 4;
 constexpr int setNotesWidth = 88;
 constexpr int copyWidth = 68;
 constexpr int changeColour = InstrumentNumber::highest + 1; // In the list, after the numbers of all instruments.
+constexpr int pencilSize = 11, pencilMargin = 4;
+
+void drawPencil(juce::Graphics& g, juce::Rectangle<float> area)
+{
+    juce::Path pencil; // Lying down, with its tip on the left.
+    pencil.addTriangle(0.0f, 2.0f, 3.0f, 0.0f, 3.0f, 4.0f);
+    pencil.addRectangle(3.0f, 0.0f, 7.0f, 4.0f);
+    pencil.addRectangle(11.0f, 0.0f, 2.0f, 4.0f);
+    pencil.applyTransform(juce::AffineTransform::rotation(-juce::MathConstants<float>::pi / 4));
+    g.fillPath(pencil, pencil.getTransformToScaleToFit(area, true));
+}
 } // namespace
 
 // The number in the colour that the border of the instrument's notes has in the grid. The empty slot has no colour yet.
+// In the Edit panel, a pencil says that the colour can be changed. The tooltip says how.
 class InstrumentPicker::NumberBadge final : public juce::Button {
 public:
-    explicit NumberBadge(const OpenInstrument& shown) : Button("Instrument"), instrument(shown) {}
+    NumberBadge(const OpenInstrument& shown, Place place)
+        : Button("Instrument"), instrument(shown), hasPencil(place == Place::editPanel)
+    {
+    }
 
     std::function<void()> onRightClick;
 
@@ -53,17 +68,24 @@ private:
         }
         g.setFont(look::font::readout());
         g.drawText(juce::String(number), area, juce::Justification::centred);
+        if (hasPencil && !isEmpty)
+            drawPencil(g, getLocalBounds()
+                              .reduced(pencilMargin)
+                              .removeFromRight(pencilSize)
+                              .removeFromBottom(pencilSize)
+                              .toFloat());
     }
 
     const OpenInstrument& instrument;
+    const bool hasPencil;
     bool isRightClick = false;
 };
 
-InstrumentPicker::InstrumentPicker(OpenInstrument& openInstrument, AppContext& appContext)
+InstrumentPicker::InstrumentPicker(OpenInstrument& openInstrument, AppContext& appContext, Place place)
     : context(appContext),
       instrument(openInstrument),
       workspace(appContext.workspace),
-      badge(std::make_unique<NumberBadge>(openInstrument))
+      badge(std::make_unique<NumberBadge>(openInstrument, place))
 {
     setTitle("Instrument");
     previous.onClick = [this] { instrument.open(instrument.number().value() - 1); };
@@ -114,7 +136,9 @@ void InstrumentPicker::refresh()
 
     const auto name = instrument.isEmptySlot() ? juce::String{"new"} : instrument.shownName();
     badge->setTitle("Instrument " + juce::String(number) + ", " + name);
-    badge->setTooltip(badge->getTitle() + ". Tap to see all instruments, right-click to change the colour.");
+    badge->setTooltip(badge->getTitle() + (instrument.isEmptySlot()
+                                               ? ". Tap to see all instruments."
+                                               : ". Right-click to change the colour, tap to see all instruments."));
     badge->repaint();
     refreshSetNotes();
 }
