@@ -682,14 +682,15 @@ TEST_CASE("patterns look alike in songs with the same tempo, shuffle, envelopes,
     CHECK_FALSE(patterns::patternsLookAlike(one, soundsAt({120, 20}, recoloured)));
 
     // Whoever adds a control that moves a tail hears of it here, because the group will be the Envelope. The pitches of
-    // the arpeggiator say nothing here, because it is off.
+    // the arpeggiator say nothing here, because it is off. Its Speed does, because arp notes use it.
     for (const auto& control : controlTable()) {
         CAPTURE(control.id);
         auto turned = instruments;
         const auto other = control.defaultValue == control.lowest ? control.highest : control.lowest;
         turned[1].controls[std::string(control.id)] = toStore(control, other);
         CHECK(patterns::patternsLookAlike(one, soundsAt({120, 20}, turned)) ==
-              (control.group != "Envelope" && control.control != Control::arpeggio));
+              (control.group != "Envelope" && control.control != Control::arpeggio &&
+               control.control != Control::arpeggioSpeed));
     }
 
     const auto withOscillator = [&](const ControlValues& oscillator) {

@@ -14,11 +14,11 @@ namespace iconsequence {
 namespace {
 
 // The numbers of the keys themselves, which are the same on every keyboard.
-constexpr std::array<std::pair<char, UINT>, 34> scanCodes{{
+constexpr std::array<std::pair<char, UINT>, 35> scanCodes{{
     {'`', 0x29}, {'~', 0x29}, {'1', 0x02}, {'2', 0x03}, {'3', 0x04}, {'4', 0x05}, {'5', 0x06}, //
     {'Q', 0x10}, {'W', 0x11}, {'E', 0x12}, {'R', 0x13}, {'T', 0x14}, {'[', 0x1a}, {']', 0x1b}, //
     {'A', 0x1e}, {'S', 0x1f}, {'D', 0x20}, {'F', 0x21}, {'G', 0x22}, {'H', 0x23}, {'J', 0x24}, //
-    {'K', 0x25}, {'L', 0x26}, {';', 0x27},                                                     //
+    {'K', 0x25}, {'L', 0x26}, {';', 0x27}, {'\\', 0x2b},                                       //
     {'Z', 0x2c}, {'X', 0x2d}, {'C', 0x2e}, {'V', 0x2f}, {'B', 0x30}, {'N', 0x31}, {'M', 0x32}, //
     {',', 0x33}, {'.', 0x34}, {'/', 0x35},
 }};
@@ -58,7 +58,11 @@ void forgetAccent()
               static_cast<int>(letters.size()), 0);
 }
 
-std::optional<bool> lastKeyWasRepeat; // Set by the hook below, on the thread that has the windows.
+struct LastKey {
+    UINT scanCode;
+    bool isRepeat;
+};
+std::optional<LastKey> lastKey; // Set by the hook below, on the thread that has the windows.
 
 /// Sees every message just before the program gets it, and may change it.
 LRESULT CALLBACK passKeyMessageOn(int code, WPARAM isTaken, LPARAM place)
@@ -67,8 +71,10 @@ LRESULT CALLBACK passKeyMessageOn(int code, WPARAM isTaken, LPARAM place)
     if (code == HC_ACTION && isTaken == PM_REMOVE) {
         const UINT type = message.message;
         if (type == WM_KEYDOWN || type == WM_SYSKEYDOWN || type == WM_CHAR || type == WM_SYSCHAR ||
-            type == WM_DEADCHAR)
-            lastKeyWasRepeat = (HIWORD(message.lParam) & KF_REPEAT) != 0;
+            type == WM_DEADCHAR) {
+            const UINT flags = HIWORD(message.lParam);
+            lastKey = {.scanCode = flags & (KF_EXTENDED | 0xffu), .isRepeat = (flags & KF_REPEAT) != 0};
+        }
         if (type == WM_DEADCHAR) {
             const auto scanCode = static_cast<UINT>(HIWORD(message.lParam) & 0xff);
             const bool isUsed =
@@ -94,12 +100,18 @@ AccentKeys::AccentKeys()
 AccentKeys::~AccentKeys()
 {
     UnhookWindowsHookEx(static_cast<HHOOK>(listener));
-    lastKeyWasRepeat.reset();
+    lastKey.reset();
 }
 
 std::optional<bool> isRepeatOfHeldKey()
 {
-    return lastKeyWasRepeat;
+    return lastKey ? std::optional{lastKey->isRepeat} : std::nullopt;
+}
+
+std::optional<bool> isFromPlace(char place)
+{
+    const auto key = std::ranges::find(scanCodes, place, &std::pair<char, UINT>::first);
+    return lastKey ? std::optional{key != scanCodes.end() && key->second == lastKey->scanCode} : std::nullopt;
 }
 
 char32_t systemLetterAt(char place)
