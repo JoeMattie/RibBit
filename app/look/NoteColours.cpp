@@ -3,29 +3,6 @@
 namespace iconsequence::look {
 
 namespace {
-struct Section {
-    double brightness;
-    double mostSaturation; // Or as much as the screen can show, when that is less.
-};
-
-// How the colours of the notes follow from the pitch, and those of the instruments from their numbers. Everything to
-// tune is here. Hues are degrees in OKLCH, saturation is its chroma, and brightness is CIE L*, from 0 for black to 100
-// for white.
-struct Rule {
-    // The notes come in sections of two octaves, from the lowest up. Each goes from green on its first C through blue,
-    // purple and red to yellow on its last B. The first section has only its upper octave, and the last only C-7.
-    std::array<Section, 5> sections{{{35.0, 0.185}, {51.0, 0.215}, {67.0, 0.19}, {83.0, 0.19}, {90.0, 0.19}}};
-    double hueOfFirstC = 134.0, hueOfLastB = 464.0; // 104 + 360.
-
-    // The instruments come in rows of 11: a light, a mid and a dark one, and then the same with less saturation. Each
-    // row goes from green through blue, purple and red to yellow.
-    double lowestInstrumentHue = 147.0, highestInstrumentHue = 458.0; // 98 + 360.
-    std::array<double, 3> instrumentBrightness{74.0, 51.5, 29.0};
-    std::array<double, 3> instrumentSaturation{1.0, 0.5, 0.2}; // Shares of the full one.
-    double fullSaturation = 0.235;                             // The same as for a section.
-};
-constexpr Rule rule{};
-
 double between(double lowest, double highest, double place)
 {
     return lowest + (highest - lowest) * place;
@@ -91,7 +68,7 @@ double mostChromaOnScreen(double brightness, Direction hue, double wanted)
     });
 }
 
-std::array<juce::Colour, Pitch::highest - Pitch::lowest + 1> workOutNoteFills()
+std::array<juce::Colour, Pitch::highest - Pitch::lowest + 1> workOutNoteFills(const ColourRule& rule)
 {
     constexpr size_t octave = 12, notesInSection = 2 * octave;
     std::array<juce::Colour, Pitch::highest - Pitch::lowest + 1> fills;
@@ -108,7 +85,7 @@ std::array<juce::Colour, Pitch::highest - Pitch::lowest + 1> workOutNoteFills()
 
 // 99 hues in even steps. Each row of 11 goes the whole way round, and the 9 rows share out the steps, so that no two
 // instruments have the same hue.
-InstrumentColours workOutInstrumentColours()
+InstrumentColours workOutInstrumentColours(const ColourRule& rule)
 {
     InstrumentColours colours;
     for (size_t index = 0; index < colours.size(); ++index) {
@@ -143,19 +120,24 @@ std::vector<int> arpOf(const Instrument& instrument)
 }
 } // namespace
 
-juce::Colour noteFill(Pitch pitch)
+Palette::Palette(const Skin& newSkin)
+    : skin(newSkin),
+      noteFills(workOutNoteFills(newSkin.notesAndInstruments)),
+      defaults(workOutInstrumentColours(newSkin.notesAndInstruments))
 {
-    static const auto fills = workOutNoteFills();
-    return fills[static_cast<size_t>(pitch.value() - Pitch::lowest)];
 }
 
-juce::Colour instrumentColour(int instrumentNumber)
+juce::Colour Palette::noteFill(Pitch pitch) const
 {
-    static const auto colours = workOutInstrumentColours();
-    return colours[static_cast<size_t>(InstrumentNumber{instrumentNumber}.value() - 1)];
+    return noteFills[static_cast<size_t>(pitch.value() - Pitch::lowest)];
 }
 
-juce::Colour instrumentColour(const Song& song, InstrumentNumber number)
+juce::Colour Palette::instrumentColour(int instrumentNumber) const
+{
+    return defaults[static_cast<size_t>(InstrumentNumber{instrumentNumber}.value() - 1)];
+}
+
+juce::Colour Palette::instrumentColour(const Song& song, InstrumentNumber number) const
 {
     const auto* instrument = song.findInstrument(number);
     if (instrument == nullptr || !instrument->colour)
@@ -164,12 +146,51 @@ juce::Colour instrumentColour(const Song& song, InstrumentNumber number)
     return {red, green, blue};
 }
 
-InstrumentColours instrumentColours(const Song& song)
+InstrumentColours Palette::instrumentColours(const Song& song) const
 {
     InstrumentColours colours;
     for (int number = InstrumentNumber::lowest; number <= InstrumentNumber::highest; ++number)
         colours[static_cast<size_t>(number - 1)] = instrumentColour(song, InstrumentNumber{number});
     return colours;
+}
+
+namespace {
+std::shared_ptr<const Palette>& currentPalette()
+{
+    static auto current = std::make_shared<const Palette>(detail::current);
+    return current;
+}
+} // namespace
+
+std::shared_ptr<const Palette> palette()
+{
+    return currentPalette();
+}
+
+void detail::use(const Skin& skin)
+{
+    currentPalette() = std::make_shared<const Palette>(skin);
+    current = skin;
+}
+
+juce::Colour noteFill(Pitch pitch)
+{
+    return currentPalette()->noteFill(pitch);
+}
+
+juce::Colour instrumentColour(int instrumentNumber)
+{
+    return currentPalette()->instrumentColour(instrumentNumber);
+}
+
+juce::Colour instrumentColour(const Song& song, InstrumentNumber number)
+{
+    return currentPalette()->instrumentColour(song, number);
+}
+
+InstrumentColours instrumentColours(const Song& song)
+{
+    return currentPalette()->instrumentColours(song);
 }
 
 InstrumentArps instrumentArps(const Song& song)

@@ -1,10 +1,12 @@
 iconsequence_app_test(controls SOURCES
     ArmingTest.cpp
+    ArpNoteTest.cpp
     CarrySelectionTest.cpp
     CloneBesideTest.cpp
     CloneToTheRightTest.cpp
     ComputerKeysTest.cpp
     ControlsAreaTest.cpp
+    DragOntoTest.cpp
     EraseToTheLeftTest.cpp
     HalfDoneCasesTest.cpp
     HalfDoneTest.cpp

@@ -47,6 +47,17 @@ void drawLargeSign(juce::Graphics& g, Icon sign, juce::Rectangle<int> area)
     g.addTransform(juce::AffineTransform::scale(larger));
     drawIcon(g, sign, area.withSizeKeepingCentre(signSize, signSize).toFloat() / larger);
 }
+
+// The small line below the name of a song.
+juce::String detailOf(const SongBrowser& browser, const SongBrowser::Row& song)
+{
+    const auto mark = openMark(browser, song);
+    if (mark.isNotEmpty() && browser.canOpen(song)) // An older version is open, and there is no room for more.
+        return mark;
+    const auto detail = mark.isNotEmpty() ? mark : daySaved(song);
+    const auto versions = versionsOf(song);
+    return versions.isEmpty() ? detail : detail + juce::String::fromUTF8(" \xc2\xb7 ") + versions;
+}
 } // namespace
 
 // All of them on one plate, which the view moves. It takes the mouse for all of them.
@@ -138,13 +149,15 @@ private:
 
 SongGallery::SongGallery(SongBrowser& songBrowser, Disk& disk)
     : browser(songBrowser), icons(disk), board(std::make_unique<Board>(*this)), view(std::make_unique<View>()),
-      drag(*view, {.songOn = [this](auto& press) { return songOn(press); },
-                   .folderAt = [this](auto place) { return folderAt(place); }})
+      drag(*view, *view,
+           {.entryOn = [this](auto& press) { return songOn(press); },
+            .targetAt = [this](auto place) { return folderAt(place); }})
 {
     drag.changed = [this] { repaint(); };
     drag.dropped = [this](const auto& song, const auto& folder) {
         if (const auto* onto = entryOf(rows, folder))
-            browser.moveSong(song, *onto);
+            if (const auto* moved = entryOf(rows, song)) // With the files that the entry has now, as it is seen.
+                browser.moveSong(*moved, *onto);
     };
     setTitle("Folders and songs");
     setWantsKeyboardFocus(true);
@@ -174,18 +187,18 @@ int SongGallery::chosenEntry() const
     return found == rows.end() ? -1 : static_cast<int>(found - rows.begin());
 }
 
-std::optional<SongDrag::Song> SongGallery::songOn(const juce::MouseEvent& press) const
+std::optional<SongDrag::Entry> SongGallery::songOn(const juce::MouseEvent& press) const
 {
     const auto* row = rowAt(board->entryAt(press.getEventRelativeTo(board.get()).getPosition()));
     if (row == nullptr || row->kind != Kind::song)
         return std::nullopt;
-    return SongDrag::Song{row->path, row->name};
+    return SongDrag::Entry{row->path, row->name};
 }
 
-std::filesystem::path SongGallery::folderAt(juce::Point<int> placeInView) const
+std::optional<std::filesystem::path> SongGallery::folderAt(juce::Point<int> placeInView) const
 {
     const auto* row = rowAt(board->entryAt(board->getLocalPoint(view.get(), placeInView)));
-    return row != nullptr && !browser.folderBehind(*row).empty() ? row->path : std::filesystem::path{};
+    return row != nullptr && !browser.folderBehind(*row).empty() ? std::optional{row->path} : std::nullopt;
 }
 
 void SongGallery::refresh()
@@ -195,17 +208,17 @@ void SongGallery::refresh()
     const auto [first, end] = entriesInView();
     const auto before = chosenEntry();
     const auto wasInView = before >= first && before < end;
-    const auto scrolls = isElsewhere || rows.empty() || (wasInView && drag.carried() == nullptr);
+    const auto isNew = isElsewhere || rows.empty();
     if (isElsewhere) {
         icons.startAgain();
         view->setViewPosition(0, 0);
     }
     rows = browser.rows();
-    if (const auto* carried = drag.carried(); carried != nullptr && entryOf(rows, carried->path) == nullptr)
+    if (const auto* carried = drag.carried(); carried != nullptr && entryOf(rows, *carried) == nullptr)
         drag.stop();
     resized();
     placeEntries();
-    if (scrolls)
+    if (isNew || (wasInView && chosenEntry() != before && drag.carried() == nullptr))
         showChosen();
     message = browser.message();
     tellScreenReader(*this, message);
@@ -381,7 +394,7 @@ void SongGallery::paintEntry(juce::Graphics& g, const Entry& entry)
     if (isChosen) {
         g.setColour(look::colour::active);
         g.fillRoundedRectangle(area.toFloat(), look::size::corner);
-    } else if (row->path == drag.folderUnder()) {
+    } else if (row->path == drag.target()) {
         g.setColour(look::colour::control);
         g.fillRoundedRectangle(area.toFloat(), look::size::corner);
         g.setColour(look::colour::active);
@@ -394,9 +407,8 @@ void SongGallery::paintEntry(juce::Graphics& g, const Entry& entry)
     g.drawText(row->name, area.removeFromTop(nameHeight), juce::Justification::centred);
     g.setColour(isChosen ? look::colour::textOnActive : look::colour::textQuiet);
     g.setFont(look::font::label());
-    const auto detail = row->kind != Kind::song    ? endThatFits(row->where, look::font::label(), area.getWidth())
-                        : browser.isOpenSong(*row) ? juce::String{"Open now"}
-                                                   : daySaved(*row);
+    const auto detail = row->kind == Kind::song ? detailOf(browser, *row)
+                                                : endThatFits(row->where, look::font::label(), area.getWidth());
     g.drawText(detail, area.removeFromTop(detailHeight), juce::Justification::centred);
 }
 
@@ -412,7 +424,7 @@ void SongGallery::paintIcon(juce::Graphics& g, const Entry& entry, const Row& ro
     if (picture != nullptr && picture->isValid())
         return SharpSquare{entry, g, place}.draw(g, *picture);
     if (row.kind == Kind::song && picture == nullptr) { // It is on its way.
-        g.setColour(juce::Colours::black);
+        g.setColour(look::colour::behindSongPicture);
         return g.fillRect(place);
     }
     g.setColour(isChosen ? look::colour::textOnActive : look::colour::textQuiet);

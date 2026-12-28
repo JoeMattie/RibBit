@@ -21,6 +21,7 @@ set(sources
     RunFolder.cpp
     SafeSave.cpp
     SaveNote.cpp
+    SeveralFiles.cpp
     SongFile.cpp
     SongKeeper.cpp
     SongPlace.cpp
@@ -61,9 +62,11 @@ set(tests
     tests/RecoveryFolderTest.cpp
     tests/RenameTest.cpp
     tests/SafeSaveTest.cpp
+    tests/SeveralFilesTest.cpp
     tests/SongKeeperTest.cpp
     tests/SongPlaceTest.cpp
     tests/SongsAtStartTest.cpp
+    tests/SongsWithVersionsTest.cpp
     tests/SpareCopiesTest.cpp
     tests/TrackLockCopyTest.cpp
     tests/TestApp.cpp

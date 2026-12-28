@@ -7,4 +7,5 @@ set(sources
     WaveTable.cpp)
 set(tests
     tests/ControlTableTest.cpp
+    tests/DrawnWaveTest.cpp
     tests/WaveTableTest.cpp)

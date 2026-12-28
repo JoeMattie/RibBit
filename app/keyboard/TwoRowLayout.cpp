@@ -52,9 +52,12 @@ struct KeyColours {
 KeyColours coloursOf(Key key, const RootAndScale& scale, bool isDown = false)
 {
     const bool isTop = key.row == KeyRow::top;
+    const bool isDark = !scale.contains(key.pitch);
+    if (isDown && isDark)
+        return {look::colour::heldDarkKey, look::colour::textOnHeldDarkKey, isTop};
     if (isDown)
         return {look::colour::active, look::colour::textOnActive, isTop};
-    if (!scale.contains(key.pitch))
+    if (isDark)
         return {look::colour::rowKeyDark, look::colour::textOnDark, true};
     return {isTop ? look::colour::topKeyLight : look::colour::bottomKeyLight, look::colour::textOnBright, isTop};
 }
@@ -250,14 +253,14 @@ void TwoRowLayout::paintOverview(juce::Graphics& g, Pitch start, juce::Rectangle
     const SmallKeys small{keys, pixels};
     const juce::Graphics::ScopedSaveState state{g};
     g.addTransform(small.toUnits());
-    g.setColour(look::colour::page);
+    g.setColour(look::colour::behindKeys);
     g.fillRect(0, 0, small.keyWidth * smallKeys, small.height);
 
     const KeySpan inView = wideKeysInView(start);
     const auto draw = [&](Key key, juce::Rectangle<int> whole, juce::Rectangle<int> inside, bool isInFrame) {
         const auto colours = coloursOf(key, scale);
         const auto shade = [isInFrame](juce::Colour colour) {
-            return isInFrame ? colour : colour.interpolatedWith(look::colour::panel, 0.5f);
+            return isInFrame ? colour : colour.interpolatedWith(look::colour::behindSmallKeys, 0.5f);
         };
         if (colours.hasEdge) {
             g.setColour(shade(look::colour::rowKeyEdge));

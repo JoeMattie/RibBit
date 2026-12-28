@@ -9,18 +9,14 @@ namespace {
 constexpr float playheadThickness = 3.0f;
 
 // Green is only for the cursor and the selection. What is not done yet is red or white: red for a selection box and for
-// the place where a copy will land, white for the place that a block moves to. The text on notes is as white as the
-// playhead. The line and END where the pattern ends are quieter.
-const auto playheadColour = look::colour::focus;
-const auto selectionColour = look::colour::active;
-
+// the place where a copy will land, white for the place that a block moves to.
 juce::Colour selectionColourIn(const GridPicture& picture)
 {
     if (picture.isBoxBeingDrawn || picture.landsAsCopy)
         return look::colour::ribbitRed;
     if (picture.liftedFrom)
         return look::colour::focus;
-    return selectionColour.interpolatedWith(look::colour::ribbitRed, picture.redness);
+    return look::colour::active.interpolatedWith(look::colour::ribbitRed, picture.redness);
 }
 
 bool isOddBeat(int step)
@@ -81,10 +77,10 @@ void paintTrackNumbers(juce::Graphics& g, const GridLayout& layout, const GridPi
         auto label = layout.trackLabel(track);
         const auto isCurrent = track == picture.cursor.track;
         if (isCurrent) {
-            g.setColour(selectionColour);
+            g.setColour(look::colour::active);
             g.fillRoundedRectangle(label.reduced(1.0f), 3.0f);
         }
-        const auto colour = isCurrent ? look::colour::page : look::colour::textQuiet;
+        const auto colour = isCurrent ? look::colour::textOnActive : look::colour::textQuiet;
         if (picture.isSilent[static_cast<size_t>(track)]) {
             constexpr float playheadReach = 2.0f; // Of the line and the box, when they are on the first step.
             constexpr float numberHeight = 11.5f;
@@ -254,10 +250,10 @@ void paintPlayhead(juce::Graphics& g, const GridLayout& layout, const GridPictur
     case PlayheadStyle::line:
         break;
     case PlayheadStyle::box:
-        drawOutline(g, layout.slots(wholeStep(step)).reduced(0.5f), playheadColour, playheadThickness);
+        drawOutline(g, layout.slots(wholeStep(step)).reduced(0.5f), look::colour::playhead, playheadThickness);
         break;
     case PlayheadStyle::dash:
-        g.setColour(playheadColour);
+        g.setColour(look::colour::playhead);
         g.fillRoundedRectangle(layout.header(step).reduced(1.0f, 4.5f), 3.0f);
         break;
     }

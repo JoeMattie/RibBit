@@ -50,6 +50,6 @@ A song has one tempo and one shuffle setting. Tempo and shuffle belong to the so
 
 ## What is saved
 
-The `.rib` song file stores the patterns, the column order, the instruments, the song settings, whether **Instrument Track Lock Mode** is on, and the track volumes, mute states, and solo states. It does not store the pattern chip colours or note tails. RibBit draws those from the notes and sounds each time.
+The `.rib` song file stores the patterns with their notes, stops, breaks and automation notes, the column order, the instruments including the colour chosen for each number, each sound's oscillators and drawn waves, the song settings, whether **Instrument Track Lock Mode** is on, and the track volumes, mute states, and solo states. It does not store the pattern chip colours or note tails. RibBit draws those from the notes and sounds each time.
 
 [Back to the RibBit manual](../manual.md)

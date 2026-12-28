@@ -6,11 +6,11 @@ This reference lists keys, mouse drags, and wheel actions. For the steps that us
 
 | Keys | Action |
 | --- | --- |
-| Space | Start or stop playback. Works while the **Mixer**, Synth panel, **Sound settings**, or **About** is open. |
+| Space | Start or stop playback. Works while the **Mixer**, Synth panel, **Settings**, or **About** is open. |
 | Escape | End or close what is open or under way, one thing for each press. When nothing else is open, open the **SONG** window with the keyboard in the songs; Escape again closes it. The song plays on, and selected notes stay. A held key counts once. |
 | Ctrl+N | Start a new song. |
-| Ctrl+S | Save the open song into its own file, whatever song is chosen in the list or gallery. If you have typed a new title, it still saves under the old name until you press **Rename**. |
-| Ctrl+Shift+S | Save the open song under a new name. |
+| Ctrl+S | Save the open song into its own file, whatever song is chosen in the list or gallery. If you have typed a new title, it still saves under the old name until you press **Rename**, **Save new**, or **Overwrite**. |
+| Ctrl+Shift+S | Open the window of the system to save the open song under another name. In the **SONG** window, **Save new** saves under the typed title in the folder shown without that window. |
 | Cmd+Q or Cmd+W on a Mac, Alt+F4 on Windows, or Ctrl+Q | Close RibBit. |
 
 ## Note Grid keys
@@ -107,7 +107,7 @@ Each of the 25 buttons of the left shelf has a key of the computer. The keys lie
 - After you type a number, such as a tempo, click into the notes before you use 1 to 5. The number pad plays nothing and presses no button.
 - With Ctrl, Alt, or Cmd held, no shelf key does anything. Shift only applies to **To start**.
 
-![The RibBit main window from 0.1.0-test.51 with the pointer over the small keys field left of Cut, so the hotkeys guide shows. Every button of the left shelf shows its key at its upper left corner: ~ on To start, F1 to F4, 1 to 5, Q to T, A to G, and Z to B. Song shows Esc, Save Cmd+S, Cut Cmd+X, Copy Cmd+C, Paste Cmd+V, All Cmd+A, and the two Octave buttons show the left and right bracket keys. A box over the Note Grid lists Space, Arrows, Delete, Fn+Delete, and Esc, and says that while the computer keys play the piano, A to G and Z to B belong to the piano. The test song Pond at midnight is open with pattern 03 in the bottom row of column 5 chosen and the E-5 note at track 13, step 1 selected. Record is beside Volume and Metro is left of Edit.](../images/hotkeys.png)
+![The RibBit main window from 0.1.0-test.53 with the pointer over the small keys field left of Cut, so the hotkeys guide shows. Every button of the left shelf shows its key at its upper left corner: ~ on To start, F1 to F4, 1 to 5, Q to T, A to G, and Z to B. Song shows Esc, Save Cmd+S, Cut Cmd+X, Copy Cmd+C, Paste Cmd+V, All Cmd+A, and the two Octave buttons show the left and right bracket keys. A box over the Note Grid lists Space, Arrows, Delete, Fn+Delete, and Esc, and says that while the computer keys play the piano, A to G and Z to B belong to the piano. The test song Pond at midnight is open with pattern 03 in the bottom row of column 5 chosen and the E-5 note at track 13, step 1 selected. Record is at the left of the upper control row, with Track, All, Drag: Move, Velocity, Glide, Automation and Volume beside it; Options stands beside Paste in the lower row, and Volume and Tempo are next to the Mixer. The instrument row shows Lead with Metro and ½ Speed left of Edit.](../images/hotkeys.png)
 
 ## Computer keyboard notes
 
@@ -147,9 +147,9 @@ In **Save changes?** and every other question, the answer that Escape gives, suc
 - **OK** of a plain message has no wait, so a Return still held from another window can close it at once.
 - If a double click or triple click brings up a question with **Cancel** or **OK** under the pointer, the extra clicks do nothing, and a quick second Return is refused too.
 - In **Save changes?**, Return means **Save** once it has waited, and that saves the song over its old file. To avoid that, press Escape or click **Cancel**.
-- A double click on an answer counts once. A double click on Close in the sound panel, **Sound settings**, or **About** only closes it.
+- A double click on an answer counts once. A double click on Close in the sound panel, **Settings**, or **About** only closes it.
 - Right after a click outside the **Options** switches closes them, or a click closes the **SONG** window or a question, other clicks do nothing for the system's double-click time, up to one second. Without a question on screen, a refused click does not extend that time, and no such pause follows a key. Pressing **Options** again closes the switches without that pause.
 - A second or held Return is blocked only while a question is open. After Return on **Delete** in the sound panel, the next Return presses **Show controls**, which deletes nothing.
-- The system's own file window, from **Save as** or an export, is not covered in the same way. A Return held in a Windows file window can answer a question that follows, because RibBit does not see the first key press there. It still waits first, so a short press is enough.
+- The system's own file window, from Ctrl+Shift+S or an export, is not covered in the same way. A Return held in a Windows file window can answer a question that follows, because RibBit does not see the first key press there. It still waits first, so a short press is enough.
 
 [Back to the RibBit manual](../manual.md)

@@ -10,6 +10,9 @@ public:
     explicit AppModel(std::unique_ptr<juce::PropertySet> settingsToUse, SongFiles filesToUse = SongFiles::none());
     ~AppModel() override;
 
+    // Gives the app the colours from last time. Call it before there is a page.
+    void useChosenSkin() const;
+
     // Starts sound with the settings from last time.
     void openSound();
 
@@ -40,6 +43,7 @@ private:
     EngineSource engineSource{engine};
     SongDesk desk;
     std::unique_ptr<OwnPresets> ownPresets;
+    const std::unique_ptr<OwnSkins> ownSkins;
     SoundOutput sound{engineSource}; // Goes first. The files above can take a while, and nothing must sound then.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AppModel)

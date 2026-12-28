@@ -10,8 +10,6 @@
 namespace iconsequence::songs {
 
 namespace {
-const juce::Colour emptyPlace{0xff101114};
-
 // Between two large chips, as a share of a slot. It is as wide as in the Pattern Grid, but set here for the picture.
 constexpr float gapShare = 2.0f / look::size::slotWidth;
 constexpr float gapBeforeChip = 0.5f; // This much of the gap also stays free along the edges of the square.
@@ -19,9 +17,15 @@ constexpr float gapBeforeChip = 0.5f; // This much of the gap also stays free al
 class SongPainter {
 public:
     SongPainter(juce::Graphics& graphics, const Song& songToDraw, const SongPictureLayout& layoutToUse,
-                const DigitShapes& digitsToUse)
-        : g(graphics), song(songToDraw), layout(layoutToUse), digits(digitsToUse), sounds(songToDraw),
-          smallChips(layoutToUse.slotWidth, layoutToUse.slotHeight), fineness(finenessFor(layoutToUse.slotWidth))
+                const DigitShapes& digitsToUse, const look::Palette& paletteToUse)
+        : g(graphics),
+          song(songToDraw),
+          layout(layoutToUse),
+          digits(digitsToUse),
+          palette(paletteToUse),
+          sounds(songToDraw),
+          smallChips(layoutToUse.slotWidth, layoutToUse.slotHeight),
+          fineness(finenessFor(layoutToUse.slotWidth))
     {
     }
 
@@ -79,7 +83,7 @@ private:
     void paint(juce::Rectangle<int> slot, std::optional<PatternId> pattern)
     {
         const auto chip = layout.hasDetails ? largeChipIn(slot) : smallChips.chipIn(slot);
-        const auto look = pattern ? lookOf(*pattern, chip) : ChipLook{emptyPlace};
+        const auto look = pattern ? lookOf(*pattern, chip) : ChipLook{palette.skin.emptyPlace};
         if (!layout.hasDetails)
             return smallChips.paint(g, chip, look, metals);
         paintChip(g, chip, look, metals, pattern ? chipline::usual : chipline::onEmptyPlace);
@@ -92,12 +96,12 @@ private:
         const auto [found, isNew] = drawn.try_emplace(id);
         auto& [gradient, metal] = found->second;
         if (const auto* pattern = isNew ? song.findPattern(id) : nullptr) {
-            gradient = patterns::gradientOf(patterns::colouredPattern(*pattern, sounds), juce::SoftwareImageType{},
-                                            fineness);
+            gradient = patterns::gradientOf(patterns::colouredPattern(*pattern, sounds, palette),
+                                            juce::SoftwareImageType{}, fineness);
             metal = patterns::metalOf(*pattern, sounds);
         }
         if (!gradient.isValid())
-            return {look::colour::pattern};
+            return {palette.skin.pattern};
         return {patterns::fillWith(gradient, chip), metal};
     }
 
@@ -112,7 +116,7 @@ private:
 
         auto left = area.getCentreX() - width / 2;
         const auto baseline = std::round(area.getCentreY() + (digits.ascent - digits.height / 2) * scale); // Like JUCE
-        g.setColour(look::colour::textOnNote);
+        g.setColour(palette.skin.textOnNote);
         for (const auto digit : name) {
             g.fillPath(digits.outlines.at(placeOf(digit)),
                        juce::AffineTransform::scale(scale).translated(left, baseline));
@@ -126,6 +130,7 @@ private:
     const Song& song;
     const SongPictureLayout& layout;
     const DigitShapes& digits;
+    const look::Palette& palette;
     const patterns::SongSounds sounds;
     const SmallChips smallChips;
     const patterns::Fineness fineness;
@@ -148,20 +153,22 @@ DigitShapes digitShapes()
     return shapes;
 }
 
-juce::Image songPicture(const Song& song, const SongPictureLayout& layout, const DigitShapes& digits)
+juce::Image songPicture(const Song& song, const SongPictureLayout& layout, const DigitShapes& digits,
+                        const look::Palette& palette)
 {
-    juce::Image picture{juce::Image::RGB, layout.side, layout.side, true, juce::SoftwareImageType{}}; // Black
+    juce::Image picture{juce::Image::RGB, layout.side, layout.side, false, juce::SoftwareImageType{}};
+    picture.clear(picture.getBounds(), palette.skin.behindSongPicture);
     juce::Graphics g{picture};
-    SongPainter{g, song, layout, digits}.paint();
+    SongPainter{g, song, layout, digits, palette}.paint();
     return picture;
 }
 
-juce::Image songPictureForFile(const Song& song, const DigitShapes& digits)
+juce::Image songPictureForFile(const Song& song, const DigitShapes& digits, const look::Palette& palette)
 {
     constexpr int side = 936;
     constexpr float pixelsInUnit = 2;
     const auto columns = static_cast<int>(song.order.size());
-    return songPicture(song, songPictureLayout(columns, side, pixelsInUnit), digits);
+    return songPicture(song, songPictureLayout(columns, side, pixelsInUnit), digits, palette);
 }
 
 } // namespace iconsequence::songs

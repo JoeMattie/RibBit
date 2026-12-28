@@ -37,6 +37,12 @@ void PatternPictures::soundsRest()
         entry.isWaiting = true;
 }
 
+void PatternPictures::coloursChanged()
+{
+    for (auto& [id, entry] : kept)
+        entry.isUpToDate = false;
+}
+
 bool PatternPictures::hasWaiting() const
 {
     return std::ranges::any_of(kept, [](const auto& entry) { return entry.second.isWaiting; });
@@ -102,7 +108,7 @@ const PatternPictures::Kept* PatternPictures::ask(PatternId id)
 void PatternPictures::draw(PatternId id, Kept& entry)
 {
     if (const auto* pattern = song ? song->findPattern(id) : nullptr) {
-        const auto colours = colouredPattern(*pattern, soundsAtRest);
+        const auto colours = colouredPattern(*pattern, soundsAtRest, *look::palette());
         if (colours != entry.colours) {
             entry.colours = colours;
             entry.picture = gradientOf(colours);

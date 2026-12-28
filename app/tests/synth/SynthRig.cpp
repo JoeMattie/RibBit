@@ -259,9 +259,9 @@ void press(juce::Component& parent, const juce::String& name)
     button.onClick();
 }
 
-juce::String reallyDelete(const juce::String& sound)
+juce::String reallyDelete(const juce::String& sound, const juce::String& folder)
 {
-    return juce::String::fromUTF8("Really delete “") + sound + juce::String::fromUTF8("”?");
+    return juce::String::fromUTF8("Really delete “") + sound + juce::String::fromUTF8("” in ") + folder + "?";
 }
 
 bool typeKey(juce::Component& focused, const juce::KeyPress& key)
@@ -289,6 +289,14 @@ SynthPage& SynthRig::openPage(SynthPage::Shows shows)
     return *page;
 }
 
+void SynthRig::pressInList(const juce::String& name)
+{
+    const auto sounds = presets.allNamed(name.toStdString());
+    REQUIRE(sounds.size() == 1);
+    press(*page, sounds.front().place().shownName());
+    press(*page, name);
+}
+
 void SynthRig::settle()
 {
     deliverChanges();
@@ -314,6 +322,15 @@ ControlTile* SynthRig::tile(std::string_view id)
 ChoiceButtons* SynthRig::choices(std::string_view id)
 {
     return findControl<ChoiceButtons>(*page, id);
+}
+
+void SynthRig::armNote()
+{
+    app.workspace.showSide(PatternSide::automation);
+    app.workspace.putAutomationNote({0, 4});
+    app.workspace.setArmed(true);
+    REQUIRE(app.workspace.isArmed());
+    settle();
 }
 
 bool SynthRig::isStillSounding()

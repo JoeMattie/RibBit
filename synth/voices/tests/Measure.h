@@ -25,10 +25,11 @@ inline constexpr double largestGapOfTicks = 0.0134;
 
 int framesIn(double seconds, double rate = sampleRate);
 
-/// A number, or the id of a choice.
+/// A number, the id of a choice, or a drawn wave.
 struct Setting {
     Setting(double number = 0) : value(number) {}
     Setting(const char* choice) : value(std::string(choice)) {}
+    Setting(const DrawnWave& wave) : value(wave) {}
 
     ControlValue value;
 };
@@ -42,6 +43,7 @@ public:
     void start(const Note& note, int step = 0);
     void release() { track.release(); }
     void cutOff() { track.cutOff(); }
+    void changeChord(const ArpPitches& pitches) { track.changeChord(pitches); }
     void set(int instrument, const Settings& settings); ///< Turns its knobs. It stays the same sound.
 
     /// Oscillator 2, 3 or 4 of the first instrument gets these settings and is on, or goes off without any.

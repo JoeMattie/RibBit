@@ -1,5 +1,6 @@
 #include "DeskRig.h"
 #include "files/OwnPresetsOnDisk.h"
+#include "files/OwnSkins.h"
 #include "files/Paths.h"
 #include "files/SongWindow.h"
 
@@ -50,6 +51,7 @@ AppFolders TemporaryFolder::appFolders() const
     return {.songs = folder.getChildFile("Songs"),
             .exports = folder.getChildFile("Exports"),
             .sounds = folder.getChildFile("Sounds"),
+            .skins = folder.getChildFile("Skins"),
             .recovery = folder.getChildFile("Recovery"),
             .saves = folder.getChildFile("Saves")};
 }
@@ -82,7 +84,9 @@ SongFiles DeskRig::files(const BrowsedDisk& browsed)
             .keeper = std::move(newKeeper),
             .sound = std::make_unique<SoundExport>(
                 folders.saves, exportDisk, [this](int rate) { return mp3EncoderMaker(rate); },
-                [this](const auto& song, const auto& digits) { return coverMaker(song, digits); }),
+                [this](const auto& song, const auto& digits, const auto& palette) {
+                    return coverMaker(song, digits, palette);
+                }),
             .windows = std::move(newWindows),
             .showInFolder = [this](const juce::File& file) { shownInFolder.push_back(file); },
             .moveToRecycleBin =
@@ -93,6 +97,7 @@ SongFiles DeskRig::files(const BrowsedDisk& browsed)
                         recycled.push_back(file);
                     return recycleBinWorks;
                 },
+            .waitUntilFree = [this](const juce::File&) { whileFileIsHeld(); },
             .browsed = browsed};
 }
 
@@ -102,7 +107,7 @@ void DeskRig::settle()
     const auto start = juce::Time::getMillisecondCounter();
     const auto* ownSounds = dynamic_cast<OwnPresetsOnDisk*>(&app.ownPresets);
     const auto isLookingAtDisk = [&] {
-        return desk.isLookingAtDisk() || isWindowWorking() ||
+        return desk.isLookingAtDisk() || isWindowWorking() || app.ownSkins.isWorking() ||
                (ownSounds != nullptr && ownSounds->isWorking());
     };
     do {

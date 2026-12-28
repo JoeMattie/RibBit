@@ -148,6 +148,22 @@ TEST_CASE("a key that is let go for the step of a glide ends one step later")
     CHECK(rig.loudestOf(480) == 0.0f);
 }
 
+TEST_CASE("a step that is left out is silent once, and a key can be let go with it")
+{
+    Rig rig;
+    rig.write(1, key);
+    rig.write(2, Stop{});
+    rig.hear(5000);
+    rig.engine.leaveOut(track, 2);
+    CHECK(rig.loudestOf(stepFrames * 2) == 0);
+
+    rig.engine.keyDown(track, key);
+    rig.engine.keyUp(track, 5);
+    rig.engine.leaveOut(track, 5);
+    rig.hear(stepFrames * 2 + releaseFrames);
+    CHECK(rig.loudestOf(480) == 0);
+}
+
 TEST_CASE("a second key goes on sounding when the first one was to end")
 {
     Rig rig;
@@ -218,4 +234,45 @@ TEST_CASE("keys for a step can be sent, and both readers can follow, while anoth
     soundThread.join();
     follow();
     CHECK(seenByLine == seenByRecording);
+}
+
+TEST_CASE("keys that are added to a key change its chord, and never a note of the song or of another track")
+{
+    ArpPitches chord;
+    chord.set(0, 0);
+    chord.set(1, 7);
+    const auto play = [&](std::optional<int> trackOfChord, bool songTakesOver, bool isLetGo) {
+        Rig rig;
+        if (songTakesOver)
+            rig.write(1, Note{.pitch = Pitch{40}});
+        rig.hear(100);
+        rig.engine.keyDown(track, key);
+        rig.hear(stepFrames);
+        if (isLetGo)
+            rig.engine.keyUp(track);
+        if (trackOfChord)
+            rig.engine.keyChord(*trackOfChord, chord);
+        rig.hear(stepFrames * 2);
+        return rig.heard;
+    };
+    CHECK(play(track, false, false) != play(std::nullopt, false, false));
+    CHECK(play(track + 1, false, false) == play(std::nullopt, false, false));
+    CHECK(play(track, true, false) == play(std::nullopt, true, false));
+    CHECK(play(track, false, true) == play(std::nullopt, false, true));
+}
+
+TEST_CASE("a chord can come in the same block as its first key")
+{
+    ArpPitches chord;
+    chord.set(0, 0);
+    chord.set(1, 7);
+    const auto play = [&](bool isWithChord) {
+        Rig rig;
+        rig.engine.keyDown(track, key);
+        if (isWithChord)
+            rig.engine.keyChord(track, chord);
+        rig.hear(stepFrames);
+        return rig.heard;
+    };
+    CHECK(play(true) != play(false));
 }

@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <memory>
 #include <vector>
 
 using namespace iconsequence;
@@ -429,7 +430,9 @@ TEST_CASE("the lip of a note, and the free part above a soft one, belong to it f
     };
     const auto faceOf = [](SlotPosition slot) { return places.slot(slot).getCentre(); };
     const auto resultAt = [&](auto pointIn, auto act) {
-        test::SevenInstrumentGrid t;
+        // On the heap, because a compiler can give each of the 13 grids that this makes a place of its own on the stack.
+        const auto grid = std::make_unique<test::SevenInstrumentGrid>();
+        auto& t = *grid;
         t.put(place, noteOf(4, 60, soft));
         t.tap({0, 0});
         act(t, pointIn);

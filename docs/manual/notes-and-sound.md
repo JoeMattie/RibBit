@@ -2,7 +2,7 @@
 
 This page explains what a note holds, how a note ends, and what the **Note Grid** draws. For the steps to enter or edit notes, see [Write and edit notes](write-notes.md).
 
-![A close-up of the Note Grid from 0.1.0-test.48: the first 16 steps across all 16 tracks, with solid black lines after tracks 4, 8, and 12. Notes and stops look like small raised keys. Notes are filled by pitch, bordered by instrument, and stand higher for louder velocities. A tail behind each note shows how long it rings and how it fades. Stops are grey. One plain green outline surrounds the selected slot.](../images/grid-close-up.png)
+![A close-up of the Note Grid from 0.1.0-test.53: the first 16 steps across all 16 tracks, with solid black lines after tracks 4, 8, and 12. Notes and stops look like small raised keys. Every note has a glass top: a soft white light lies over its upper half, below the name, and ends in a gentle curve, with a little back at the lower edge. Notes are filled by pitch, bordered by instrument, and stand higher for louder velocities. A tail behind each note shows how long it rings and how it fades. Stops are grey and have no glass light. One plain green outline surrounds the selected slot.](../images/grid-close-up.png)
 
 ## What a note stores
 
@@ -19,7 +19,7 @@ A slot holds only one item. A note, a stop, or a pattern break replaces what was
 
 ## How a note is shown
 
-The fill of a note shows its pitch. Low notes are darker than high notes. Neighbouring note names have different hues. A note's border shows its instrument. Each of the 99 instruments has its own colour. The height of a note shows its velocity: louder notes stand higher and softer notes lower.
+The fill of a note shows its pitch. Low notes are darker than high notes. Neighbouring note names have different hues. A note's border shows its instrument. Each of the 99 instruments has a default colour of its own, and you can choose another for its number; see [Choose the colour of an instrument](sounds.md#choose-the-colour-of-an-instrument). The fill is only the fill: the glass top adds a white light over its upper half, below the name, ending in a gentle curve, with a little of it back at the lower edge. It is the same on every note; a stop has none. The height of a note shows its velocity: louder notes stand higher and softer notes lower.
 
 A stop is always grey. A pattern break shows **END**. The selected slot has a green frame. The cursor slot and the selection also have a frame, and a selection box is red while you draw it and green when you release it. When **Backspace**, **Delete**, or **Clear** erases something, the frame turns red for a moment and then fades back to green; see [Erase](copy-notes.md#erase).
 

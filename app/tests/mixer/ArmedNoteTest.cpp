@@ -46,8 +46,8 @@ TEST_CASE("faders, MUTE and SOLO go into an armed note, and the mixer shows what
     CHECK(rig.fader("Track 3").volume().value() == juce::roundToInt(lower));
     CHECK(rig.number("Track 3").getText() == juce::String(juce::roundToInt(lower)) + "%");
 
-    click(*rig.panel, "Track 1 mute");
-    click(*rig.panel, "Track 16 solo");
+    click(rig.board(), "Track 1 mute");
+    click(rig.board(), "Track 16 solo");
     FaderMouse{rig.fader("Master")}.drag(30);
     rig.deliverChanges();
     CHECK(rig.changes().size() == 4);
@@ -57,12 +57,41 @@ TEST_CASE("faders, MUTE and SOLO go into an armed note, and the mixer shows what
     CHECK(rig.button(1, "mute").getToggleState());
     rig.checkSettingsStay();
 
-    click(*rig.panel, "Track 1 mute"); // The note keeps this one, too. It opens a track that the song has muted.
+    click(rig.board(), "Track 1 mute"); // The note keeps this one, too. It opens a track that the song has muted.
     rig.deliverChanges();
     CHECK(rig.changes().at("track.1.mute") == ControlValue{std::string{"off"}});
 
     rig.app.workspace.setArmed(false);
     rig.checkThatThePanelShowsTheSong();
+}
+
+TEST_CASE("sends and effects stay as they are while a note is armed, and RibBit says why")
+{
+    ArmedMixer rig;
+    Ear ear{rig.app.workspace};
+    const auto checkRefusal = [&](const char* what, const std::function<void()>& change) {
+        CAPTURE(what);
+        ear.message.clear();
+        change();
+        rig.deliverChanges();
+        CHECK(ear.message.contains("Armed"));
+        CHECK(rig.app.editor.song() == rig.before);
+        CHECK(rig.changes().empty());
+        CHECK(rig.app.workspace.isArmed());
+        CHECK(rig.send(3, 1).amount() == 0);
+        CHECK(rig.setting(1, "Left").amount() == Delay{}.left.value());
+        CHECK(rig.setting(1, "Left").isVisible());
+        CHECK_FALSE(rig.setting(2, "Left").isVisible());
+    };
+    checkRefusal("a send", [&] { FaderMouse{rig.send(3, 1)}.drag(-105.0f); });
+    checkRefusal("a setting", [&] { FaderMouse{rig.setting(1, "Left")}.drag(-105.0f); });
+    checkRefusal("Remove", [&] { click(*rig.panel, "Remove FX 1"); });
+    checkRefusal("another effect", [&] { click(*rig.panel, "Add a delay to FX 2"); });
+
+    rig.app.workspace.setArmed(false);
+    rig.deliverChanges();
+    FaderMouse{rig.send(3, 1)}.drag(-105.0f);
+    CHECK(rig.settings(2).sends[0] == Volume{50});
 }
 
 TEST_CASE("one drag of a fader into a note is one undo step, and Undo leaves the note there")
@@ -139,6 +168,47 @@ TEST_CASE("the rest of a drag of a fader goes nowhere when its note is not armed
     }
 }
 
+// The mixer cannot tell by the amount here, because the song and the note have the same one.
+TEST_CASE("the rest of a drag goes nowhere, also when the fader stands where the song has it")
+{
+    for (const auto& [what, endArming] : endings) {
+        CAPTURE(what);
+        ArmedMixer rig;
+        FaderMouse mouse{rig.fader("Track 3")};
+        mouse.press(80);
+        mouse.moveTo(100);
+        mouse.moveTo(85); // Where it began, because the first 5 units do not move a fader.
+        REQUIRE(rig.changes().at("track.3.volume") == ControlValue{static_cast<double>(startVolume)});
+        endArming(rig.app.workspace);
+        REQUIRE_FALSE(rig.app.workspace.isArmed());
+        const Song now = rig.app.editor.song();
+        mouse.moveTo(110);
+        mouse.releaseAt(120);
+        rig.deliverChanges();
+        CHECK(rig.app.editor.song() == now);
+    }
+}
+
+TEST_CASE("a drag that began before its note was armed does not go on into the note")
+{
+    ArmedMixer rig;
+    rig.app.workspace.setArmed(false);
+    rig.deliverChanges();
+    FaderMouse mouse{rig.fader("Track 3")};
+    mouse.press(80);
+    mouse.moveTo(100);
+    const Song now = rig.app.editor.song();
+    REQUIRE(now.tracks != rig.before.tracks);
+    rig.app.workspace.setArmed(true);
+    REQUIRE(rig.app.workspace.isArmed());
+    mouse.moveTo(110); // Before the mixer has heard of it.
+    rig.deliverChanges();
+    mouse.moveTo(90);
+    mouse.releaseAt(120);
+    rig.deliverChanges();
+    CHECK(rig.app.editor.song() == now);
+}
+
 TEST_CASE("the rest of a drag of the small Volume slider goes nowhere, too")
 {
     for (const auto& [what, endArming] : endings) {
@@ -164,4 +234,30 @@ TEST_CASE("the rest of a drag of the small Volume slider goes nowhere, too")
         rig.deliverChanges();
         CHECK(rig.app.editor.song() == now);
     }
+}
+
+TEST_CASE("a drag of the small Volume slider that began before its note was armed does not go on into the note")
+{
+    ArmedMixer rig;
+    rig.app.workspace.setArmed(false);
+    rig.deliverChanges();
+    SongVolume volume{rig.app};
+    volume.setSize(195, look::size::touchTarget);
+    HiddenWindow window{volume};
+    auto& slider = find<juce::Slider>(volume, "Volume");
+    const auto placeOf = [&slider](double amount) {
+        return juce::Point{slider.getPositionOfValue(amount), slider.getLocalBounds().toFloat().getCentreY()};
+    };
+    window.pressAt(slider, placeOf(70), 1000);
+    window.dragTo(slider, placeOf(50), 1010);
+    const Song now = rig.app.editor.song();
+    REQUIRE(now.masterVolume != rig.before.masterVolume);
+    rig.app.workspace.setArmed(true);
+    REQUIRE(rig.app.workspace.isArmed());
+    window.dragTo(slider, placeOf(40), 1020); // Before the slider has heard of it.
+    rig.deliverChanges();
+    window.dragTo(slider, placeOf(60), 1030);
+    window.releaseAt(slider, placeOf(20), 1040);
+    rig.deliverChanges();
+    CHECK(rig.app.editor.song() == now);
 }

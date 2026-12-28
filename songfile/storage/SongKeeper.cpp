@@ -103,6 +103,7 @@ struct SaveRequest {
     bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
     bool ownFileMustStay = false; ///< Not all of the song's own file could be read, unless a save has made it since.
     bool trackLockWasSwitched = false; ///< Instrument Track Lock Mode, since the song's own file was written.
+    bool isRecovered = false; ///< And has not been saved since then.
     std::optional<std::uint64_t> newestCopy = {}; ///< Without it, this is a copy to pass on.
     std::uint64_t renamesKnown = 0; ///< As in OwnFile::nameNow().
 };
@@ -248,6 +249,8 @@ SaveEnd saveSong(const KeeperParts& parts, const SaveRequest& request, const Sou
     const bool mayBeOriginal = !stays && !(isOwnFile && own.file != request.original);
     if (mayBeOriginal || (!request.newestCopy && !isOwn))
         return notSaved(request.file, cannotCompare(disk.look(request.file)));
+    if (request.isRecovered && isOwnFile && !isStillThere(disk, parts.home, own.file))
+        return notSaved(request.file, {ErrorKind::refused, "What is in the place of this file has just changed."});
     if (!request.folder)
         return notSaved(request.file, cannotStart(DiskResult::failed));
     const auto text = songToText(*request.song, rules);
@@ -614,7 +617,9 @@ void FileSongKeeper::readThen(const fs::path& file, std::optional<SongOrigin> or
 {
     parts.saves([this, file, origin = std::move(origin), then = std::move(then)] {
         const auto opened = openSongFile(parts.disk, file, *rules);
-        post([origin, then, opened] {
+        const bool canBeSavedThere =
+            !opened || origin || parts.disk.canRenameSafely(opened.value().file.parent_path());
+        post([origin, then, opened, canBeSavedThere] {
             if (!opened) {
                 then(opened.error());
                 return;
@@ -635,7 +640,7 @@ void FileSongKeeper::readThen(const fs::path& file, std::optional<SongOrigin> or
             Song readSong = song.song;
             if (chosen.trackLockWasSwitched) // Undo cannot go back to before the switch any more.
                 readSong.trackLockSwitch = Identity();
-            then(ReadSong{std::move(readSong), song.report, std::move(chosen)});
+            then(ReadSong{std::move(readSong), song.report, std::move(chosen), canBeSavedThere});
         });
     });
 }
@@ -659,6 +664,7 @@ void FileSongKeeper::save(const fs::path& file, Agreed agreed, std::function<voi
                .originalUnknown = originalUnknown,
                .ownFileMustStay = keepOriginal,
                .trackLockWasSwitched = trackLockWasSwitched(),
+               .isRecovered = isRecovered,
                .newestCopy = ++newestCopy,
                .renamesKnown = renames},
               std::move(then));
