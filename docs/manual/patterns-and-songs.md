@@ -4,7 +4,7 @@ This page explains how RibBit stores music. It covers patterns, columns, songs, 
 
 ## Patterns
 
-A pattern holds 4 tracks and 32 steps. Each slot holds one note, one stop, one pattern break, or nothing. A note stores its pitch, instrument, velocity, and glide setting. A pattern has a plain number with at least two digits, such as 00 or 27.
+A pattern holds 4 tracks and 32 steps. Each slot holds one note, one stop, one pattern break, or nothing. A note stores its pitch, instrument, velocity, and glide setting. An arp note also stores a chord of its own. A pattern has a plain number with at least two digits, such as 00 or 27.
 
 The **Note Grid** edits the chosen pattern. The **Pattern Grid** shows where patterns stand in the song.
 
@@ -50,6 +50,6 @@ A song has one tempo and one shuffle setting. Tempo and shuffle belong to the so
 
 ## What is saved
 
-The `.rib` song file stores the patterns with their notes, stops, breaks and automation notes, the column order, the instruments including the colour chosen for each number, each sound's oscillators and drawn waves, the song settings, whether **Instrument Track Lock Mode** is on, and the track volumes, mute states, and solo states. It does not store the pattern chip colours or note tails. RibBit draws those from the notes and sounds each time.
+The `.rib` song file stores the patterns with their notes, stops, breaks, automation notes and arp note chords, the column order, the instruments including the colour chosen for each number, each sound's oscillators, arpeggiator settings and drawn waves, the sounds saved in the song under **This song**, the shared effects and what each track sends, the song settings, whether **Instrument Track Lock Mode** is on, and the track volumes, mute states, and solo states. It does not store the pattern chip colours, note tails, the chosen skin or the app's settings. RibBit draws the chips and tails from the notes, sounds and skin each time. Each version of a song is a file of its own; **Version mode** only groups the files.
 
 [Back to the RibBit manual](../manual.md)
