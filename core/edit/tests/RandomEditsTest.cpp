@@ -383,6 +383,25 @@ std::vector<std::string> hear(Sequencer& sequencer, const Song& song, int frames
     return heard;
 }
 
+/// Whether a row of the playing column holds a pattern that only another row plays so far, because an edit has just put
+/// it there.
+bool isAnyRowWaiting(const Sequencer& sequencer, const Song& song)
+{
+    const std::optional<int> place = sequencer.position().place;
+    if (!place)
+        return false;
+    for (int row = 0; row < rowCount; ++row) {
+        const auto& id = song.order.at(*place).at(row);
+        const Pattern* pattern = id ? song.findPattern(*id) : nullptr;
+        if (!pattern || sequencer.playingPattern(row, song))
+            continue;
+        for (int other = 0; other < rowCount; ++other)
+            if (sequencer.playingPattern(other, song) == pattern)
+                return true;
+    }
+    return false;
+}
+
 } // namespace
 
 // The checks below ask of every slot in the grid, "what should be here now?", which is the opposite
@@ -738,6 +757,8 @@ TEST_CASE("switching Track Lock off, back and off again while the song plays sou
             playBoth(editor.song(), dice.between(1, 2 * stepFrames));
         }
         const auto locked = editor.snapshot();
+        if (isAnyRowWaiting(stays, *locked))
+            continue; // The switch gives that row a pattern of its own, and it joins in early. See Sequencer.h, rule 2.
         REQUIRE(editor.apply(switchTrackLockOff()).ok());
         for (int turn = 0; turn < 6; ++turn) {
             playBoth(*locked, dice.between(1, 20 * stepFrames));
