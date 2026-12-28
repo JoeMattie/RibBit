@@ -13,6 +13,16 @@ bool haveSameName(const Effect& one, const Effect& other)
 {
     return kindOf(one) == kindOf(other) && isSwitchedOn(one) == isSwitchedOn(other);
 }
+
+// Empty for a control that is not the amount of a track.
+std::optional<int> placeSentTo(const std::string& control)
+{
+    // A song can have very many automation notes, and only a few names are worth taking apart.
+    if (!control.starts_with("track.") && !control.starts_with("own_track."))
+        return {};
+    const auto name = ControlName::from(control);
+    return name ? placeOfSend(name->setting) : std::nullopt;
+}
 } // namespace
 
 MixerBoard::NameLink::NameLink(int number) : Button("FX " + juce::String(number))
@@ -68,6 +78,33 @@ void MixerBoard::show(const Song& song)
     const auto effectsBefore = std::exchange(shownEffects, song.effects);
     if (!std::ranges::equal(effectsBefore, shownEffects, haveSameName))
         repaint(getLocalBounds().removeFromLeft(namesWidth));
+    showWhereToDrag();
+}
+
+void MixerBoard::findUsedPlaces(const Song& song)
+{
+    isPlaceUsed = {};
+    for (const auto& track : song.tracks)
+        for (size_t place = 0; place < isPlaceUsed.size(); ++place)
+            isPlaceUsed[place] |= track.sends[place].value() > 0;
+    for (const auto& pattern : song.patterns)
+        for (const auto& [slot, note] : pattern.automation)
+            for (const auto& [control, value] : note.changes)
+                if (const auto* amount = std::get_if<double>(&value); amount != nullptr && *amount > 0)
+                    if (const auto place = placeSentTo(control))
+                        isPlaceUsed[static_cast<size_t>(*place)] = true;
+}
+
+void MixerBoard::showWhereToDrag()
+{
+    for (int place = 0; place < effectPlaceCount; ++place) {
+        const auto index = static_cast<size_t>(place);
+        // What an automation note has made of a control goes on for a while after somebody has deleted the note.
+        const auto hasAmount = [place](const auto* track) { return track->sendBoxes()[place]->amount() > 0; };
+        const bool isUsed = isPlaceUsed[index] || std::any_of(tracks.begin(), tracks.end(), hasAmount);
+        for (auto* track : tracks)
+            track->sendBoxes()[place]->showZero(isSwitchedOn(shownEffects[index]) && !isUsed);
+    }
 }
 
 void MixerBoard::showMeters(const MeterPlaces& places)
