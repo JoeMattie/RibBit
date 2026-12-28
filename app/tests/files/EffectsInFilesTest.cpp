@@ -48,9 +48,9 @@ TEST_CASE("a delay from the mixer sounds in the exported file, and just the same
     Mixed rig{oneShortNote()};
     rig.press(rig.page(), "Mixer");
     rig.set("Track 1 send to FX 1", 80);
-    rig.set("FX 1 Left", 6);
-    rig.set("FX 1 Right", 8);
-    rig.set("FX 1 Repeats", 50);
+    rig.set("FX 1 Delay Left", 6);
+    rig.set("FX 1 Delay Right", 8);
+    rig.set("FX 1 Delay Repeats", 50);
     rig.press(rig.page(), "Mixer");
     rig.exportTo(rig.wav);
 
@@ -67,6 +67,33 @@ TEST_CASE("a delay from the mixer sounds in the exported file, and just the same
     CHECK(loudest(left, 1.5, 1.6) > clearlyHeard); // The second echo.
     CHECK(loudest(right, 0.2, 0.99) < dither);
     CHECK(loudest(right, 1.0, 1.1) > clearlyHeard);
+
+    Mixed later{savedAndOpened(rig.app.editor.song())};
+    later.exportTo(later.wav);
+    CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
+}
+
+TEST_CASE("a reverb from the mixer sounds in the exported file, and just the same after Save and Open")
+{
+    Mixed rig{oneShortNote()};
+    rig.exportTo(rig.wav);
+    const auto dry = readWav(rig.wav);
+
+    REQUIRE(rig.app.workspace.change(setEffect(1, Reverb{})));
+    rig.settle();
+    rig.press(rig.page(), "Mixer");
+    rig.set("Track 1 send to FX 2", 80);
+    rig.set("FX 2 Reverb Length", 30);
+    click(rig.page(), "FX 2 Reverb Gap sync");
+    rig.settle();
+    rig.press(rig.page(), "Mixer");
+    rig.exportTo(rig.wav);
+
+    const auto wav = readWav(rig.wav);
+    CHECK(wav.sound.getNumSamples() > dry.sound.getNumSamples() + wav.sampleRate); // It rings on.
+    const auto afterNote = static_cast<int>(0.5 * wav.sampleRate);
+    for (const int side : {0, 1})
+        CHECK(wav.sound.getMagnitude(side, afterNote, afterNote) > 0.001f);
 
     Mixed later{savedAndOpened(rig.app.editor.song())};
     later.exportTo(later.wav);
