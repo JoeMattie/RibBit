@@ -86,12 +86,27 @@ const Instrument* OpenInstrument::sound() const
     return editor.song().findInstrument(number());
 }
 
+/// The one that the controls show.
+const Instrument* OpenInstrument::shownSound() const
+{
+    return workspace.songOnControls().findInstrument(number());
+}
+
+/// Among those that automation notes know.
+ControlName OpenInstrument::nameOf(const ControlInfo& info) const
+{
+    return {.owner = ControlName::Owner::instrument,
+            .number = number().value(),
+            .setting = std::string{info.id},
+            .oscillator = info.ofWholeSound ? 1 : oscillator() + 1};
+}
+
 std::optional<OpenInstrument::SoundAt> OpenInstrument::soundHere() const
 {
     const auto* open = sound();
     if (open == nullptr)
         return std::nullopt;
-    return SoundAt{number(), open->sound};
+    return SoundAt{number(), open->sound, workspace.armings()};
 }
 
 bool OpenInstrument::isStillOn(const std::optional<SoundAt>& sound) const
@@ -101,7 +116,8 @@ bool OpenInstrument::isStillOn(const std::optional<SoundAt>& sound) const
 
 int OpenInstrument::oscillator() const
 {
-    return chosenOscillator && isStillOn(std::optional{chosenOscillator->sound}) ? chosenOscillator->oscillator : 0;
+    const auto here = soundHere();
+    return here && chosenOscillator && here->isSameSound(chosenOscillator->sound) ? chosenOscillator->oscillator : 0;
 }
 
 void OpenInstrument::openOscillator(int wanted)
@@ -128,7 +144,7 @@ bool OpenInstrument::isOscillatorOn(int index) const
 
 void OpenInstrument::switchOscillator(int index, bool on)
 {
-    if (isEmptySlot() || index == 0 || on == isOscillatorOn(index))
+    if (isEmptySlot() || index == 0 || on == isOscillatorOn(index) || workspace.refusesWhileArmed())
         return;
     auto settings = settingsOf(*sound(), static_cast<size_t>(index));
     if (settings.empty())
@@ -139,7 +155,7 @@ void OpenInstrument::switchOscillator(int index, bool on)
 
 void OpenInstrument::copyFromOscillator(int from)
 {
-    if (!isOscillatorOn(from) || !isOscillatorOn(oscillator()) || from == oscillator())
+    if (!isOscillatorOn(from) || !isOscillatorOn(oscillator()) || from == oscillator() || workspace.refusesWhileArmed())
         return;
     auto settings = settingsOf(*sound(), static_cast<size_t>(oscillator()));
     for (const auto& info : allControls)
@@ -160,8 +176,8 @@ Instrument OpenInstrument::oscillatorAlone() const
 {
     Instrument alone;
     if (!isEmptySlot()) {
-        const auto& own = settingsOf(*sound(), static_cast<size_t>(oscillator()));
-        alone.controls = own.empty() ? sound()->controls : own;
+        const auto& own = settingsOf(*shownSound(), static_cast<size_t>(oscillator()));
+        alone.controls = own.empty() ? shownSound()->controls : own;
     }
     return alone;
 }
@@ -204,7 +220,7 @@ void OpenInstrument::open(int slotNumber)
 
 void OpenInstrument::addCopy()
 {
-    if (isEmptySlot() || belongsToTrack())
+    if (isEmptySlot() || belongsToTrack() || workspace.refusesWhileArmed()) // The page shows another sound then.
         return;
     rememberPresetOf(*sound());
     const auto from = cameFrom.find({sound()->sound, sound()->name});
@@ -221,7 +237,7 @@ void OpenInstrument::followSong()
         open(emptySlotIsOpen ? slotCount() : instrumentCount());
     emptySlotIsOpen = isEmptySlot();
     openWhatChanged();
-    if (toldIsNewer && !isStillOn(toldIsNewer)) {
+    if (const auto here = soundHere(); toldIsNewer && !(here && here->isSameSound(*toldIsNewer))) {
         toldIsNewer.reset();
         workspace.takeBack(newerSoundMessage());
     }
@@ -234,7 +250,7 @@ std::optional<OpenInstrument::Seen> OpenInstrument::seenNow() const
         return std::nullopt;
     Seen now{*here, {}};
     for (size_t index = 0; index < mostOscillators; ++index)
-        now.oscillators.at(index) = settingsOf(*sound(), index);
+        now.oscillators.at(index) = settingsOf(*shownSound(), index);
     for (const auto& info : allControls)
         if (info.ofWholeSound) // They are in view whichever one is open.
             now.oscillators.front().erase(std::string{info.id});
@@ -259,19 +275,19 @@ void OpenInstrument::openWhatChanged()
 
 double OpenInstrument::value(const ControlInfo& info) const
 {
-    return storedValue(info, sound()).value_or(info.defaultValue);
+    return storedValue(info, shownSound()).value_or(info.defaultValue);
 }
 
 double OpenInstrument::valueIn(int index, const ControlInfo& info) const
 {
     if (isEmptySlot())
         return info.defaultValue;
-    return readableValue(settingsWith(info, *sound(), index), info).value_or(info.defaultValue);
+    return readableValue(settingsWith(info, *shownSound(), index), info).value_or(info.defaultValue);
 }
 
 bool OpenInstrument::isReadable(const ControlInfo& info) const
 {
-    return storedValue(info, sound()).has_value();
+    return storedValue(info, shownSound()).has_value();
 }
 
 double OpenInstrument::presetValue(const ControlInfo& info) const
@@ -282,14 +298,23 @@ double OpenInstrument::presetValue(const ControlInfo& info) const
 
 void OpenInstrument::set(const ControlInfo& info, double newValue)
 {
-    if (newValue != storedValue(info, sound()))
+    if (isNoteArmed() || newValue != storedValue(info, sound()))
         put(info, toStore(info, newValue));
+    else
+        workspace.keepByHand(nameOf(info));
+}
+
+bool OpenInstrument::isInNote(const ControlInfo& info) const
+{
+    return workspace.valueInNote(nameOf(info)).has_value();
 }
 
 std::optional<ControlValue> OpenInstrument::setting(const ControlInfo& info) const
 {
     if (isEmptySlot())
         return std::nullopt;
+    if (isNoteArmed())
+        return workspace.valueInNote(nameOf(info));
     const auto& settings = settingsWith(info, *sound(), oscillator());
     const auto stored = settings.find(std::string{info.id});
     return stored == settings.end() ? std::nullopt : std::optional{stored->second};
@@ -297,8 +322,17 @@ std::optional<ControlValue> OpenInstrument::setting(const ControlInfo& info) con
 
 void OpenInstrument::put(const ControlInfo& info, const std::optional<ControlValue>& wanted, const Turn* turn)
 {
-    if (!canPlay(info))
+    if (!canPlay(info) || wanted == setting(info))
         return;
+    if (isNoteArmed()) {
+        const HeldSlider slider = turn != nullptr ? &turn->slider : nullptr;
+        if (wanted)
+            workspace.moveControl(nameOf(info), *wanted, slider);
+        else
+            workspace.takeOutOfNote(nameOf(info), slider);
+        lastSeen = seenNow();
+        return;
+    }
     const auto index = info.ofWholeSound ? 0 : oscillator();
     auto settings = settingsOf(*sound(), static_cast<size_t>(index));
     if (wanted)
@@ -360,7 +394,7 @@ bool OpenInstrument::isShown(const ControlInfo& info) const
 
 bool OpenInstrument::canChange(const ControlInfo& info) const
 {
-    return canPlay(info) && matters(info, settingsWith(info, *sound(), oscillator()));
+    return canPlay(info) && matters(info, settingsWith(info, *shownSound(), oscillator()));
 }
 
 bool OpenInstrument::canPlay(const ControlInfo& info) const
@@ -380,7 +414,7 @@ double OpenInstrument::msPerStep() const
 
 void OpenInstrument::setDrum(bool shouldBeDrum)
 {
-    if (isEmptySlot())
+    if (isEmptySlot() || workspace.refusesWhileArmed())
         return;
     rememberPresetOf(*sound());
     workspace.change(setInstrumentDrum(number(), shouldBeDrum));
@@ -449,6 +483,8 @@ bool OpenInstrument::hasAlready(const Instrument& chosen, const std::string& fol
 void OpenInstrument::load(const Instrument& preset, const std::string& folder)
 {
     if (hasAlready(preset, folder)) // Or else there would be an Undo step in which nothing changes.
+        return;
+    if (workspace.refusesWhileArmed())
         return;
 
     auto command = isEmptySlot() ? addInstrument(preset) : replaceInstrument(number(), preset);
@@ -555,6 +591,8 @@ Status OpenInstrument::saveAs(const juce::String& name, const std::vector<OwnPre
         return Error{ErrorKind::refused, problem->toStdString()};
     if (isEmptySlot())
         return Error{ErrorKind::refused, "Choose a sound first."};
+    if (isNoteArmed()) // The page shows the values of the note, and not those of the sound.
+        return Error{ErrorKind::refused, "An automation note is armed. Switch that off first."};
 
     auto own = *sound();
     own.colour.reset(); // It belongs to the number.

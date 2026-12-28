@@ -36,6 +36,9 @@ public:
     /// column that plays. Call it after beginStep(), and then every now and then.
     void slide(const PlayableSong& song, const Sequencer& sequencer, double tick);
 
+    /// A person has set this control to what the song has already. So that is heard again, until the next automation note.
+    void keepByHand(std::size_t control);
+
     /// Ends all changes. Call follow() before anything is played.
     void forgetChanges();
 
@@ -51,6 +54,7 @@ private:
         bool isByHand = false; ///< A person has changed it, so it does not slide until the next automation note.
     };
 
+    void endByHand(std::size_t control);
     void takeOver(const PlayableSong& song);
     void beginColumn(const PlayableSong& song, const Sequencer& sequencer);
     void changeOnStep(const PlayableSong& song, const Sequencer& sequencer, int step);

@@ -47,6 +47,24 @@ ControlValues with(ControlValues settings, const std::string& id, const ControlV
 }
 
 const ControlValues copyOfFirst{{"oscillator", "on"}, {"tune", 5.0}, {"waveform", "saw"}};
+
+constexpr SlotPosition armedSlot{0, 4};
+
+// With oscillator 2 on and open, and then an armed automation note without changes.
+struct ArmedChoiceRig : ChoiceRig {
+    ArmedChoiceRig()
+    {
+        open(2);
+        switchIt();
+        app.workspace.showSide(PatternSide::automation);
+        app.workspace.putAutomationNote(armedSlot);
+        app.workspace.setArmed(true);
+        REQUIRE(app.workspace.isArmed());
+        settle();
+    }
+
+    ControlChanges changes() const { return app.workspace.shownAutomation().at(armedSlot).changes; }
+};
 } // namespace
 
 TEST_CASE("a sound starts with its first oscillator open, which is always on")
@@ -269,4 +287,59 @@ TEST_CASE("each oscillator goes back to its own value in the preset")
     CHECK_FALSE(rig.instrument.differsFromPreset());
     rig.open(1);
     CHECK(rig.instrument.presetValue(controlInfo(Control::tune)) == 5);
+}
+
+TEST_CASE("arming an automation note leaves the open oscillator open, and so does the end of the arming")
+{
+    ArmedChoiceRig rig;
+    CHECK(rig.number(2).getToggleState());
+    CHECK(rig.instrument.oscillator() == 1);
+    rig.app.workspace.setArmed(false);
+    CHECK(rig.instrument.oscillator() == 1); // Before the page has heard of it as well.
+    rig.settle();
+    CHECK(rig.number(2).getToggleState());
+}
+
+TEST_CASE("while a note is armed, the controls of an oscillator go into it under a name of their own")
+{
+    ArmedChoiceRig rig;
+    const Song before = rig.app.editor.song();
+    rig.set(Control::cutoff, 500);
+    test::press(*rig.choices("waveform"), "Wave Pulse");
+    rig.set(Control::soundVolume, 0.5);
+    CHECK(rig.changes() == ControlChanges{{"instrument.1.oscillator.2.cutoff", 500.0},
+                                          {"instrument.1.oscillator.2.waveform", "pulse"},
+                                          {"instrument.1.sound_volume", 0.5}});
+    CHECK(rig.app.editor.song().instruments == before.instruments);
+    CHECK(rig.valueOf("cutoff") == 500);
+    CHECK(rig.instrument.isInNote(controlInfo(Control::cutoff)));
+    CHECK(rig.instrument.valueIn(1, controlInfo(Control::cutoff)) == 500);
+    CHECK(rig.instrument.oscillatorAlone().controls.at("cutoff") == ControlValue{500.0});
+    CHECK(rig.number(2).getTitle() == "Oscillator 2, Pulse");
+
+    rig.open(1);
+    CHECK(rig.valueOf("cutoff") == controlInfo(Control::cutoff).defaultValue);
+    CHECK_FALSE(rig.instrument.isInNote(controlInfo(Control::cutoff)));
+    CHECK(rig.instrument.isInNote(controlInfo(Control::soundVolume)));
+
+    // Undo opens the one that it changes in the note. The first was that of the whole sound.
+    rig.app.editor.undo();
+    rig.settle();
+    CHECK(rig.number(1).getToggleState());
+    rig.app.editor.undo();
+    rig.settle();
+    CHECK(rig.number(2).getToggleState());
+    CHECK(rig.changes() == ControlChanges{{"instrument.1.oscillator.2.cutoff", 500.0}});
+}
+
+TEST_CASE("an armed note cannot switch an oscillator or copy one, and a message says why")
+{
+    ArmedChoiceRig rig;
+    test::Ear ear{rig.app.workspace};
+    const Song before = rig.app.editor.song();
+    SUBCASE("off") { rig.instrument.switchOscillator(1, false); }
+    SUBCASE("on") { rig.instrument.switchOscillator(2, true); }
+    SUBCASE("copy") { rig.instrument.copyFromOscillator(0); }
+    CHECK(ear.message.contains("Armed"));
+    CHECK(rig.app.editor.song() == before);
 }
