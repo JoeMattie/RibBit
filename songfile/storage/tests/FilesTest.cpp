@@ -207,6 +207,34 @@ TEST_CASE("own sounds are saved, listed, renamed and deleted")
     CHECK(rig.names() == Names{"a/b"});
 }
 
+TEST_CASE("a sound whose data has a second name on a stick is not deleted and not renamed")
+{
+    Rig rig;
+    const SavedSound bass = rig.save("Bass");
+    REQUIRE(bass.sound);
+    const fs::path file = bass.sound->file;
+    const fs::path second = folder / "Bass x.saving";
+    const std::string before = rig.disk.at(file).value();
+    rig.disk.drivesThatRenameInSteps = {folder};
+    rig.disk.keepsBothNames = true;
+    rig.disk.files[second] = rig.disk.files.at(file);
+
+    const Status removed = removeOwnSound(rig.disk, *bass.sound);
+    REQUIRE(!removed);
+    CHECK(removed.error().message == whyItMustStay(rig.disk, file)->error.message);
+    const SavedSound kick = renameOwnSound(rig.disk, rig.saver, folder, *bass.sound, "Kick", synthRules());
+    CHECK(!kick.sound);
+    CHECK(kick.end.trouble == SaveTrouble::dataHasTwoNames);
+    CHECK(kick.end.error.message == removed.error().message);
+    CHECK(rig.disk.filesIn(folder).size() == 2);
+    CHECK(rig.disk.at(file) == before);
+    CHECK(rig.disk.at(second) == before);
+
+    rig.disk.takeAway(second); // Disk Utility has repaired the stick.
+    CHECK(removeOwnSound(rig.disk, *bass.sound));
+    CHECK(!rig.disk.has(file));
+}
+
 TEST_CASE("saving a sound again takes the place of the older one, whatever its file is called")
 {
     Rig rig;

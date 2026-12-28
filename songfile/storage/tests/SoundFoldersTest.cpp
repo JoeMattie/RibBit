@@ -182,6 +182,13 @@ TEST_CASE("on a stick, where a rename is not one step, no sound moves and no fol
     CHECK(messageOf(renameSoundFolder(rig.disk, drums, sounds / "Beats")) ==
           "Folders cannot be renamed safely on this drive.");
     CHECK(rig.disk.filesIn(sounds) == before);
+
+    const fs::path second = sounds / "Bass x.saving";
+    rig.disk.keepsBothNames = true;
+    rig.disk.files[second] = rig.disk.files.at(bass.file);
+    CHECK(rig.move(bass).end.trouble == SaveTrouble::dataHasTwoNames);
+    rig.disk.takeAway(second);
+    CHECK(rig.disk.filesIn(sounds) == before);
     CHECK(rig.disk.folders.contains(drums));
 }
 

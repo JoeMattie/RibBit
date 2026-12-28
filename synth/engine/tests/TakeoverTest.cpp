@@ -477,9 +477,32 @@ TEST_CASE("a Stop for both songs works as long as one of them has room for it, w
     }
 }
 
+TEST_CASE("a Stop for only one song leaves a Play that waits in the other one, and that one starts at once")
+{
+    for (const bool atOnce : {false, true}) {
+        CAPTURE(atOnce);
+        TakeoverRig rig(songWithNotes(40), songWithNotes(60));
+        rig.sound.hearFrames(rig.engine, 13000);
+        rig.engine.play({1, 7});
+        if (!atOnce)
+            rig.sound.hearFrames(rig.engine, 100);
+        rig.engine.changeSongs();
+        CHECK(rig.engine.stopOnlyThis());
+        rig.engine.changeSongs();
+        rig.sound.hearFrames(rig.engine, 100);
+        CHECK(rig.a().state == PlayState::stopped);
+        CHECK(rig.b().state == PlayState::playing);
+        CHECK(rig.b().position == PlayPosition{1, 7});
+    }
+}
+
 TEST_CASE("after a jump that waits, the second song comes in with the step to which the first one was going")
 {
-    const Song a = songWithNotes(40), b = songWithNotes(60);
+    Song a = songWithNotes(40);
+    a.patterns.push_back({.id = patternWithNumber(rowCount)});
+    a.order[1] = Column::with(patternWithNumber(rowCount));
+    slotIn(a, 1, {0, 3}) = PatternBreak{}; // So that the step after the one that plays is not in this column.
+    const Song b = songWithNotes(60);
     const auto stepAfterJump = [&](const auto& jump) {
         TakeoverRig rig(a, b);
         rig.sound.hearFrames(rig.engine, 13000);
@@ -494,7 +517,23 @@ TEST_CASE("after a jump that waits, the second song comes in with the step to wh
         return rig.b().position.step;
     };
     CHECK(stepAfterJump([](LiveEngine& engine) { engine.jumpTo({0, 20}); }) == 20);
-    CHECK(stepAfterJump([](LiveEngine& engine) { engine.jumpToPlace(1); }) == 3);
+    CHECK(stepAfterJump([](LiveEngine& engine) { engine.jumpToPlace(1); }) == 0);
+}
+
+TEST_CASE("a jump that comes just when the second song takes over still counts for it")
+{
+    TakeoverRig rig(songWithNotes(40), songWithNotes(60));
+    rig.sound.hearFrames(rig.engine, 13000);
+    rig.engine.play({1, 0});
+    rig.sound.hearFrames(rig.engine, 5000);
+    REQUIRE(rig.a().state == PlayState::playing);
+    rig.engine.changeSongs();
+    rig.engine.jumpTo({0, 20});
+    rig.engine.changeSongs();
+    rig.sound.hearFrames(rig.engine, 1);
+    CHECK(rig.a().state == PlayState::stopped);
+    CHECK(rig.b().state == PlayState::playing);
+    CHECK(rig.b().position == PlayPosition{1, 20});
 }
 
 TEST_CASE("the first song can take over again while its echoes still ring")

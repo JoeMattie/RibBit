@@ -38,6 +38,8 @@ void SliderBox::showExactly(const juce::String& text)
 
 void SliderBox::mouseDown(const juce::MouseEvent& event)
 {
+    if (isPressFromOther(event))
+        return;
     isMoving = false;
     slipped = {};
     MixerSlider::mouseDown(event);
@@ -45,6 +47,8 @@ void SliderBox::mouseDown(const juce::MouseEvent& event)
 
 void SliderBox::mouseDrag(const juce::MouseEvent& event)
 {
+    if (isFromOther(event))
+        return;
     const auto moved = event.position - event.mouseDownPosition;
     const auto distance = moved.getDistanceFromOrigin();
     if (!isMoving && distance < tapSlip)

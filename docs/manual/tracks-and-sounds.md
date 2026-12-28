@@ -25,14 +25,16 @@ The mode is saved with the song. See [Options](controls.md#options) and [Old son
 The song's volume passes through these stages:
 
 1. **Sound and oscillator volume and pan**. **Volume** under **ALL FOUR** belongs to the whole sound, and each oscillator has its own **Output** **Volume** and **Pan** in the Synth panel. These follow the instrument to every track that plays it.
-2. **Track volume**. The **Mixer** fader belongs to the track. It affects every instrument played on that track. Each track also has **MUTE** and **SOLO**.
-3. **Master volume**. This is the volume of the whole song, **Master** in the **Mixer**. It is saved with the song, goes into exports, and automation notes and **Undo** know it.
+2. **Track volume**. The **Mixer** fader belongs to the track. It affects every instrument played on that track. Each track also has **MUTE** and **SOLO**. Its fader shows the level of the sound after the fader, **MUTE** and **SOLO** as coloured blocks behind the white line. A muted or solo-silenced track shows no blocks.
+3. **Master volume**. This is the volume of the whole song, **Master** in the **Mixer**. It is saved with the song, goes into exports, and automation notes and **Undo** know it. Its fader also shows the level of the whole song before the limiter, and its top means that RibBit is about to limit the song.
 
-Between track and master are **Sends and effects**. Each track sends 0 to 100% to each of eight shared effects, **FX 1** to **FX 8**. Sends come after the track's volume, **MUTE** and **SOLO**. A **Filter** works on whole tracks: its amount is how much of the track goes through it, from 0 to 100%, and filters come before delays and reverbs wherever their places stand. The last echoes and reverb come back before the master volume and the limiter. See [Use the effects](mixing.md#use-the-effects).
+Between track and master are **Sends and effects**. Each track sends 0 to 100% to each of eight shared effects, **FX 1** to **FX 8**. Sends come after the track's volume, **MUTE** and **SOLO**. A **Filter** or **EQ** works on whole tracks: its amount is how much of the track goes through it, from 0 to 100%. Filters, EQs and compressors work one after another from **FX 1** to **FX 8**, and delays and reverbs come after them. The last echoes and reverb come back before the master volume and the limiter. See [Use the effects](mixing.md#use-the-effects).
+
+When you select an automation note, the **Mixer** and the **Edit** panel show the values that the note sets. Those controls have a purple edge and stand at the value of the note. Turning one changes the note, and right-clicking it takes the control out of the note. The song's own settings stay as they are until playback reaches the note.
 
 After the limiter, **Volume** in the upper control row changes only how loud you hear RibBit. It belongs to no song and is not in automation, exports or **Undo**. RibBit remembers it.
 
-An export follows stages 1 to 3 and the sends and effects, including the volume and pan of each oscillator and of the whole sound, track faders, **MUTE**, **SOLO**, sends, delay, reverb and filter, and master volume. It does not know listening **Volume**. It waits up to 10 seconds for the last echo and reverb. To listen more quietly while you work without changing the exported file, use **Volume**.
+An export follows stages 1 to 3 and the sends and effects, including the volume and pan of each oscillator and of the whole sound, track faders, **MUTE**, **SOLO**, sends, delay, reverb, filter, EQ and compressor, and master volume. It does not know listening **Volume**. It waits up to 10 seconds for the last echo and reverb. To listen more quietly while you work without changing the exported file, use **Volume**.
 
 ## Velocity and volume
 

@@ -395,10 +395,21 @@ TEST_CASE("after a crash, B stays closed when its song does not come back")
 
 TEST_CASE("after a crash, work whose file is open in the other place comes back without a file")
 {
-    AfterCrash rig{{{"Bus", a, "Bus"}, {"Bus of last week", b, "Bus"}}};
+    auto isCertain = true;
+    SUBCASE("for certain") {}
+    SUBCASE("or perhaps, because its drive does not answer")
+    {
+        isCertain = false;
+    }
+    AfterCrash rig{{{"Bus", a, "Bus"}, {"Bus of last week", b, isCertain ? "Bus" : "Another way/Bus"}}};
+    rig.spareDisk.cannotCompare = [isCertain](const auto&) { return !isCertain; };
     rig.start();
     rig.answer("Recover");
+    CHECK(rig.asked() == recoverQuestion("Bus of last week"));
     rig.answer("Recover");
+    CHECK(rig.asked() == questions::quoted("Bus of last week (B)") + " came back without its file.");
+    CHECK(rig.askedText().startsWith(questions::isOpenIn(questions::quoted("Bus.rib"), a, isCertain)));
+    rig.answer("OK");
     CHECK(rig.desk.songInView() == b);
     CHECK(rig.desk.title() == "Bus of last week");
     CHECK(rig.desk.file() == juce::File{});
@@ -411,6 +422,52 @@ TEST_CASE("after a crash, work whose file is open in the other place comes back 
     rig.settle();
     rig.desk.show(a);
     CHECK(rig.desk.file() == rig.song("Bus"));
+}
+
+TEST_CASE("after a crash, a Save new from before the question goes ahead when the other song comes back later")
+{
+    AfterCrash rig{{{"Tram", a, "Tram"}}};
+    rig.desk.start();
+    rig.edit(133);
+    rig.desk.saveNew(pathTo(rig.folders.songs), "Ferry");
+    rig.settle();
+    REQUIRE(rig.asked() == recoverQuestion("Tram"));
+    CHECK(rig.keeper->allSaves.empty());
+    rig.answer("Later");
+    CHECK(rig.desk.file() == rig.song("Ferry"));
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    CHECK(rig.desk.question() == nullptr);
+}
+
+TEST_CASE("after a crash, a Save new from before the question saves the new song before the other one comes back")
+{
+    AfterCrash rig{{{"Tram", a, "Tram"}}};
+    rig.desk.start();
+    rig.edit(133);
+    rig.desk.saveNew(pathTo(rig.folders.songs), "Ferry");
+    rig.settle();
+    rig.answer("Recover");
+    CHECK(rig.desk.question() == nullptr);
+    REQUIRE(rig.keeper->allSaves.size() == 1);
+    CHECK(rig.keeper->files.at(pathTo(rig.song("Ferry"))).song.tempo == Tempo{133});
+    CHECK(rig.desk.file() == rig.song("Tram"));
+    CHECK(rig.desk.hasUnsavedChanges());
+}
+
+TEST_CASE("after a crash, a second Save while RibBit looks for the file of the song asks nothing twice")
+{
+    AfterCrash rig{{{"Bus", a, "Bus"}}};
+    rig.start();
+    rig.answer("Recover");
+    CHECK(rig.desk.question() == nullptr); // It has its file, so there is nothing to say.
+    rig.desk.save();
+    rig.desk.save();
+    rig.settle();
+    CHECK(rig.asked() == questions::replaceWithRecovered("Bus.rib").title);
+    rig.answer("Cancel");
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(rig.desk.hasUnsavedChanges());
+    CHECK(rig.keeper->allSaves.empty());
 }
 
 TEST_CASE("after a crash, a song does not replace its own file when that one is open in the other place by then")

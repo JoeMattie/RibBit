@@ -1,4 +1,5 @@
 #include "EffectShelf.h"
+#include "../controls/WheelNotches.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,14 +13,35 @@ constexpr int narrowestEmpty = 56, widestEmpty = 150;
 constexpr int barHeight = 12, spaceAboveBar = 3;
 constexpr float glideMilliseconds = 200;
 
-void keepPressesOnControls(juce::Component& parent)
+// A swipe up or down can begin a little sideways. On a trackpad, this is a movement of 8 points.
+constexpr float enoughToTellDirection = 4.0f / 256.0f;
+
+template <typename Function>
+void forEachControl(juce::Component& parent, const Function& function)
 {
     for (auto* child : parent.getChildren()) {
         if (dynamic_cast<juce::Button*>(child) != nullptr || dynamic_cast<juce::Slider*>(child) != nullptr)
-            child->setViewportIgnoreDragFlag(true);
+            function(*child);
         else
-            keepPressesOnControls(*child);
+            forEachControl(*child, function);
     }
+}
+
+bool changesControl(const juce::KeyPress& key, const juce::Component& control)
+{
+    using Key = juce::KeyPress;
+    if (dynamic_cast<const juce::Button*>(&control) != nullptr)
+        return key.isKeyCode(Key::returnKey);
+    return key == Key::leftKey || key == Key::rightKey || key == Key::upKey || key == Key::downKey;
+}
+
+juce::MouseEvent eventOn(juce::Component& component)
+{
+    using Source = juce::MouseInputSource;
+    const auto now = juce::Time::getCurrentTime();
+    return {juce::Desktop::getInstance().getMainMouseSource(), {}, {}, Source::defaultPressure,
+            Source::defaultOrientation, Source::defaultRotation, Source::defaultTiltX, Source::defaultTiltY,
+            &component, &component, now, {}, now, 1, false};
 }
 
 std::optional<size_t> onlyChange(const EffectPlaces& before, const EffectPlaces& now)
@@ -67,6 +89,8 @@ EffectShelf::~EffectShelf()
 {
     onSlide = [] {}; // An empty shelf is at 0, and that is nothing to remember.
     juce::Desktop::getInstance().removeFocusChangeListener(this);
+    for (auto* card : cards)
+        forEachControl(*card, [this](juce::Component& control) { control.removeKeyListener(this); });
     row.removeMouseListener(this);
     setViewedComponent(nullptr, false);
 }
@@ -75,11 +99,14 @@ void EffectShelf::add(EffectCard& card)
 {
     cards.push_back(&card);
     row.addAndMakeVisible(card);
-    keepPressesOnControls(card);
+    forEachControl(card, [this](juce::Component& control) {
+        control.setViewportIgnoreDragFlag(true); // A press there is not for the shelf.
+        control.addKeyListener(this);
+    });
     for (auto* box : card.boxes())
-        box->leavesWheel = [this](const auto& event, const auto& wheel) {
+        box->isWheelTaken = [this](const auto& event, const auto& wheel) {
             constexpr bool isOverSlider = true;
-            return slidesWith(event, wheel, isOverSlider);
+            return takeWheel(event, wheel, isOverSlider);
         };
 }
 
@@ -116,38 +143,27 @@ void EffectShelf::arrange()
     }
     if (std::exchange(places, placesOnShelf(widths, getWidth())) != places)
         letGoOfSliders();
-    const int end = places.back().getEnd();
-    row.setSize(end, end > getWidth() ? getHeight() - barHeight - spaceAboveBar : getHeight());
+    // The room for the bar stays free, so nothing moves up or down when it comes or goes.
+    row.setSize(places.back().getEnd(), getHeight() - barHeight - spaceAboveBar);
     for (size_t place = 0; place < cards.size(); ++place)
         cards[place]->setBounds(places[place].getStart(), 0, places[place].getLength(), row.getHeight());
 }
 
 void EffectShelf::showOnly(size_t place)
 {
-    endSlide();
+    takeFromHand();
     letGoOfSliders();
     only = Only{place, places[place].getLength(), position()};
-    setScrollOnDragMode(ScrollOnDragMode::never);
     arrange();
 }
 
 void EffectShelf::showAll()
 {
-    endSlide();
+    takeFromHand();
     const auto alone = std::exchange(only, std::nullopt);
     arrange();
     slideTo(alone->position);
     slideTo(positionToShow(alone->place)); // Undo may have put something before it.
-}
-
-// JUCE ends the momentum of a drag only when its bar is pressed. So this says that it was.
-void EffectShelf::endSlide()
-{
-    glideStep.stopTimer();
-    auto& bar = getHorizontalScrollBar();
-    const auto now = juce::Time::getCurrentTime();
-    Viewport::mouseDown(
-        {juce::Desktop::getInstance().getMainMouseSource(), {}, {}, 0, 0, 0, 0, 0, &bar, &bar, now, {}, now, 1, false});
 }
 
 void EffectShelf::resized()
@@ -160,7 +176,7 @@ void EffectShelf::resized()
 
 void EffectShelf::slideTo(int newPosition)
 {
-    glideStep.stopTimer();
+    takeFromHand();
     if (getWidth() == 0)
         positionToCome = newPosition;
     else
@@ -178,12 +194,21 @@ int EffectShelf::positionToShow(size_t place) const
     return wanted.getEnd() > inView.getEnd() ? wanted.getEnd() - getWidth() : position();
 }
 
+void EffectShelf::slideToEffectWith(const juce::Component& control)
+{
+    const auto card = std::ranges::find_if(cards, [&](const EffectCard* each) { return each->isParentOf(&control); });
+    if (card != cards.end() && !places.empty())
+        slideTo(positionToShow(static_cast<size_t>(card - cards.begin())));
+}
+
 void EffectShelf::glideTo(size_t place)
 {
-    if (places.empty() || positionToShow(place) == position())
+    if (places.empty())
         return;
+    takeFromHand();
     gliding = {position(), positionToShow(place), juce::Time::getMillisecondCounter()};
-    glideStep.startTimerHz(60);
+    if (gliding.to != gliding.from)
+        glideStep.startTimerHz(60);
 }
 
 // Quickly at first, and slower towards the end.
@@ -194,6 +219,30 @@ void EffectShelf::glide()
     setViewPosition(gliding.to - juce::roundToInt(static_cast<float>(gliding.to - gliding.from) * left * left), 0);
     if (passed >= glideMilliseconds)
         glideStep.stopTimer();
+}
+
+// JUCE lets the shelf go on after a drag, and a trackpad reports the rest of a flick by itself. Both would pull the
+// shelf away again from where it is put now.
+void EffectShelf::stopSliding()
+{
+    glideStep.stopTimer();
+    isFlickOver = true;
+    stopFlickOfDrag();
+}
+
+// JUCE stops only for a press on the bar, so this looks like one.
+void EffectShelf::stopFlickOfDrag()
+{
+    Viewport::mouseDown(eventOn(getHorizontalScrollBar()));
+}
+
+// The next movement of a hand that still drags the shelf or its bar would pull the shelf back to where the hand had it.
+void EffectShelf::takeFromHand()
+{
+    stopSliding();
+    row.setViewportIgnoreDragFlag(true); // Until the next press.
+    auto& bar = getHorizontalScrollBar();
+    bar.mouseUp(eventOn(bar));
 }
 
 void EffectShelf::visibleAreaChanged(const juce::Rectangle<int>&)
@@ -215,11 +264,18 @@ void EffectShelf::letGoOfSliders()
 
 void EffectShelf::mouseDown(const juce::MouseEvent& event)
 {
-    glideStep.stopTimer();
-    if (!only) // Not before, or a hand that was down when the others came back would take them along.
-        setScrollOnDragMode(ScrollOnDragMode::all);
+    stopSliding();
+    if (!isCurrentlyScrollingOnDrag()) // A second finger does not give the shelf back to the first.
+        row.setViewportIgnoreDragFlag(false);
     Viewport::mouseDown(event);
-    pressed = event.eventComponent;
+    pressed = event.eventComponent->getMouseClickGrabsKeyboardFocus() ? event.eventComponent : nullptr;
+}
+
+// Also after a drag that has lost the shelf, JUCE goes on from where the hand had it.
+void EffectShelf::mouseUp(const juce::MouseEvent&)
+{
+    if (row.getViewportIgnoreDragFlag())
+        stopFlickOfDrag();
 }
 
 // This comes a moment after the change. A press does not slide the shelf, or its control would leave the pointer.
@@ -231,9 +287,17 @@ void EffectShelf::globalFocusChanged(juce::Component* focused)
     const bool isByPress = pressed == focused;
     followed = focused;
     pressed = nullptr;
-    const auto card = std::ranges::find_if(cards, [&](const EffectCard* each) { return each->isParentOf(focused); });
-    if (hasMoved && !isByPress && card != cards.end() && !places.empty())
-        slideTo(positionToShow(static_cast<size_t>(card - cards.begin())));
+    if (hasMoved && !isByPress)
+        slideToEffectWith(*focused);
+}
+
+// The control gets the key after this, so nothing changes out of view.
+bool EffectShelf::keyPressed(const juce::KeyPress& key, juce::Component* control)
+{
+    const auto inShelf = getLocalArea(control, control->getLocalBounds()).getHorizontalRange();
+    if (changesControl(key, *control) && !juce::Range<int>{0, getWidth()}.contains(inShelf))
+        slideToEffectWith(*control);
+    return false;
 }
 
 // The wheel
@@ -241,23 +305,58 @@ void EffectShelf::globalFocusChanged(juce::Component* focused)
 void EffectShelf::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
 {
     constexpr bool isOverSlider = false;
-    if (!slidesWith(event, wheel, isOverSlider))
-        return;
-    glideStep.stopTimer();
-    Viewport::mouseWheelMove(event, wheel);
+    // Beside the sliders, or over the bar. It also hears of the wheel over each control, and that is not for it.
+    if (event.eventComponent == this || event.eventComponent == &getHorizontalScrollBar())
+        takeWheel(event, wheel, isOverSlider);
 }
 
-// A turn goes on with what it has begun. Otherwise the next slider that comes under the pointer would change.
-bool EffectShelf::slidesWith(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel, bool isOverSlider)
+// Whether there is nothing left to do for the slider below the pointer.
+bool EffectShelf::takeWheel(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel, bool isOverSlider)
 {
-    if (event.mods.isAnyMouseButtonDown())
-        return false;
+    const float sideways = std::abs(wheel.deltaX), upAndDown = std::abs(wheel.deltaY);
+    const bool hasMoved = sideways + upAndDown > 0; // Two fingers that come to rest on a trackpad report nothing.
+    if (!hasMoved || event.mods.isAnyMouseButtonDown() || (wheel.isInertial && isFlickOver))
+        return true;
+    stopSliding();
+    isFlickOver = false;
+    const auto slides = slidesWith(event, wheel, isOverSlider);
+    const bool isSideways = sideways > upAndDown;
+    const bool hasBarMoved = isSideways && event.eventComponent == &getHorizontalScrollBar(); // JUCE has done it.
+    if (slides.value_or(false) && !hasBarMoved) {
+        auto along = wheel;
+        along.deltaX = isSideways ? wheel.deltaX : wheel.deltaY;
+        along.deltaY = 0;
+        useMouseWheelMoveIfNeeded(event, along);
+    }
+    return slides.value_or(true);
+}
+
+// A turn goes on with what it has begun. Otherwise the next slider that comes under the pointer would change. When
+// nothing can slide, one that began beside the sliders has not begun anything.
+std::optional<bool> EffectShelf::slidesWith(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel,
+                                            bool isOverSlider)
+{
     const auto pause = juce::RelativeTime::milliseconds(millisecondsUntilTurnEnds);
-    // With Shift, a Mac reports an ordinary wheel as a sideways one.
-    const bool isSideways = std::abs(wheel.deltaX) > std::abs(wheel.deltaY) && !event.mods.isShiftDown();
-    if (!turn || event.eventTime - turn->last > pause)
-        turn = WheelTurn{.slides = !isOverSlider || isSideways, .last = {}};
+    const bool isNextSwipe = turn && turn->isInertial && !wheel.isInertial; // Fingers are down again after a flick.
+    if (!turn || isNextSwipe || event.eventTime - turn->last > pause)
+        turn.emplace();
     turn->last = event.eventTime;
+    turn->isInertial = wheel.isInertial;
+    if (turn->slides)
+        return turn->slides;
+    if (!isOverSlider) {
+        if (canSlide())
+            turn->slides = true;
+        return turn->slides;
+    }
+    // With Shift, a Mac reports an ordinary wheel as a sideways one.
+    const auto x = std::abs(WheelNotches::evened(wheel.deltaX, wheel.isSmooth));
+    const auto y = std::abs(WheelNotches::evened(wheel.deltaY, wheel.isSmooth));
+    const bool isTurned = event.mods.isShiftDown();
+    turn->sideways += isTurned ? 0 : x;
+    turn->upAndDown += isTurned ? x + y : y;
+    if (turn->sideways + turn->upAndDown >= enoughToTellDirection)
+        turn->slides = turn->sideways > turn->upAndDown;
     return turn->slides;
 }
 

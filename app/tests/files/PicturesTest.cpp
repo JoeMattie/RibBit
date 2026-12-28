@@ -162,6 +162,9 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"save-changes", questions::saveChanges("Night bus")},
             {"open-loses-changes", questions::losesChangesByOpening("Night bus", "Rain on the tram")},
             {"copy-stays-behind", questions::copyStaysBehind()},
+            {"came-back-without-file",
+             questions::cameBackWithoutFile("Night bus (B)",
+                                            questions::isOpenIn(questions::quoted(file), WhichSong::a, true))},
             {"file-changed-on-disk", questions::fileChangedOnDisk(file)},
             {"name-is-taken", questions::nameIsTaken(file)},
             {"file-is-read-only", questions::fileIsReadOnly(file)},
@@ -190,6 +193,12 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"delete-song", questions::deleteSong(file, false)},
             {"delete-song-with-spare-copy", questions::deleteSong(file, true)},
             {"could-not-delete", questions::couldNotDelete(file)},
+            {"song-with-two-names",
+             questions::notMoved(file, {ErrorKind::cannotWrite,
+                                        "The drive was taken out in the middle of a save, and now two names on it lead "
+                                        "to the same data. The file is still whole, but deleting, moving or renaming "
+                                        "one of them would damage it. Save or copy it to your computer first, and then "
+                                        "let Disk Utility check the drive."})},
             {"song-is-gone", questions::songIsGone(file)},
             {"changed-since-asked", questions::changedSinceAsked(file, true)},
             {"recover", questions::recoverSong(copy)},
@@ -642,7 +651,7 @@ TEST_CASE("pictures of the files area")
             rig.saveBothSizes(juce::String{"question-"} + name);
         else
             rig.save(juce::String{"question-"} + name);
-        rig.desk.answer(question.escape);
+        rig.desk.answer(question.escape, rig.desk.questionNumber());
         rig.settle();
     }
 }

@@ -3,8 +3,13 @@
 namespace iconsequence {
 
 namespace {
-// Enough for the eye, and it keeps a computer cool: with 16 loud tracks nearly every picture moves all meters.
-constexpr int meterPicturesPerSecond = 20;
+constexpr double longestWithoutSound = 0.3; // In seconds. Even large blocks come far sooner after each other.
+
+bool isMakingSound(const LiveEngine& engine, LiveEngine::Clock::time_point now)
+{
+    const auto sound = engine.soundClock();
+    return std::chrono::duration<double>(now - sound.began).count() < sound.secondsMade + longestWithoutSound;
+}
 
 ControlName ofTrack(int track, std::string setting)
 {
@@ -40,12 +45,16 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
 
     context.songChanges.addChangeListener(this);
     context.workspace.addListener(this);
+    context.sound.addChangeListener(this);
+    useSampleRate();
     showSong();
-    meterPace.startTimerHz(meterPicturesPerSecond);
+    meterPace.startTimerHz(mixer::meterPicturesPerSecond);
 }
 
 MixerPanel::~MixerPanel()
 {
+    context.engine.watchCompressors(false);
+    context.sound.removeChangeListener(this);
     context.workspace.removeListener(this);
     context.songChanges.removeChangeListener(this);
     endUndoStep(); // The panel can close while a slider is held.
@@ -270,6 +279,21 @@ void MixerPanel::endUndoStep()
     context.workspace.letGoOfSlider(this);
 }
 
+void MixerPanel::changeListenerCallback(juce::ChangeBroadcaster* changed)
+{
+    if (changed == &context.sound)
+        useSampleRate(); // The sound device has begun anew.
+    else
+        showSong();
+}
+
+void MixerPanel::useSampleRate()
+{
+    if (const auto rate = context.sound.status().sampleRate; rate > 0)
+        for (auto* card : cards)
+            card->setSampleRate(rate);
+}
+
 void MixerPanel::showSong()
 {
     const auto& song = context.workspace.songOnControls();
@@ -283,8 +307,11 @@ void MixerPanel::showSong()
         if (open)
             open->view.forgetInput();
     }
-    if (isOtherSong)
+    if (isOtherSong) {
         goBack();
+        squash.clear();
+        showSquash();
+    }
     closeLargeViewUnlessItFits(song);
     board.show(song);
     for (int place = 0; place < cards.size(); ++place)
@@ -297,11 +324,31 @@ void MixerPanel::showSong()
     showWhatIsInNote();
 }
 
-void MixerPanel::moveMeters()
+/// All in one go, because each picture of the window costs time, however little of it is new.
+void MixerPanel::moveWithSound()
 {
     const auto now = mixer::LevelMeters::Clock::now();
     if (meters.update(context.engine.takeLevels(), now, context.heard.delaySeconds()))
         board.showMeters(meters.places());
+    followSquash(now);
+    if (open)
+        open->view.moveWithSound();
+}
+
+void MixerPanel::followSquash(LiveEngine::Clock::time_point now)
+{
+    const auto isRadarInView = [this](const auto* card) { return card->hasRadar() && shelf.isInView(*card); };
+    context.engine.watchCompressors(std::any_of(cards.begin(), cards.end(), isRadarInView));
+    // Without a sound device, the engine would give the last number for ever.
+    const auto workedOut = isMakingSound(context.engine, now) ? context.engine.takeSquash() : SquashOfPlaces{};
+    if (squash.update(workedOut, now, context.heard.delaySeconds()))
+        showSquash();
+}
+
+void MixerPanel::showSquash()
+{
+    for (int place = 0; place < cards.size(); ++place)
+        cards[place]->showSquashed(squash.decibels()[static_cast<size_t>(place)]);
 }
 
 void MixerPanel::showOnShelf(mixer::EffectShelf::ChangedBy by)

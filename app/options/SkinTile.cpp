@@ -76,6 +76,10 @@ SkinTile::End& SkinTile::nearestTo(const juce::MouseEvent& event) const
 
 void SkinTile::mouseDown(const juce::MouseEvent& event)
 {
+    const bool isOtherFingerDown = held != nullptr && holder != event.source && holder->isDragging();
+    if (isOtherFingerDown)
+        return;
+    holder = event.source;
     held = &nearestTo(event);
     onGrab();
     held->mouseDown(event.getEventRelativeTo(held));
@@ -83,21 +87,22 @@ void SkinTile::mouseDown(const juce::MouseEvent& event)
 
 void SkinTile::mouseDrag(const juce::MouseEvent& event)
 {
-    if (held != nullptr)
+    if (held != nullptr && holder == event.source)
         held->mouseDrag(event.getEventRelativeTo(held));
 }
 
 void SkinTile::mouseUp(const juce::MouseEvent& event)
 {
-    if (held == nullptr)
+    if (held == nullptr || holder != event.source)
         return;
     held->mouseDrag(event.getEventRelativeTo(held)); // The last movement can arrive with the release alone.
     std::exchange(held, nullptr)->mouseUp(event);
 }
 
-void SkinTile::mouseDoubleClick(const juce::MouseEvent&)
+void SkinTile::mouseDoubleClick(const juce::MouseEvent& event)
 {
-    onReset();
+    if (holder == event.source)
+        onReset();
 }
 
 void SkinTile::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace iconsequence {
 
@@ -116,20 +117,23 @@ void CompressorEffect::set(const HeardCompressor& wanted)
     releaseRest = restAfterFrame(compressor.release);
 }
 
-void CompressorEffect::letThrough(const TrackBlocks& tracks)
+void CompressorEffect::letThrough(const TrackBlocks& tracks, Squash* shown)
 {
     const std::size_t frames = tracks.front().left.size();
     for (std::size_t done = 0; done < frames; done += mostAtOnce)
-        letThrough(tracks, done, std::min(mostAtOnce, frames - done));
+        letThrough(tracks, done, std::min(mostAtOnce, frames - done), shown);
 }
 
-void CompressorEffect::letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames)
+void CompressorEffect::letThrough(
+    const TrackBlocks& tracks, std::size_t start, std::size_t frames, Squash* shown)
 {
     std::array<std::size_t, trackCount> used{};
     std::size_t usedCount = 0;
     for (std::size_t track = 0; track < tracks.size(); ++track)
         if (isUsed(amountOf[track]))
             used[usedCount++] = track;
+    if (usedCount == 0 && shown != nullptr)
+        std::exchange(shown, nullptr)->last = 0; // It lets go, but nobody hears that.
     if (usedCount == 0 && isAtRest())
         return;
 
@@ -147,8 +151,11 @@ void CompressorEffect::letThrough(const TrackBlocks& tracks, std::size_t start, 
     }
 
     Frames changes{};
-    for (std::size_t frame = 0; frame < frames; ++frame)
+    for (std::size_t frame = 0; frame < frames; ++frame) {
         changes[frame] = changeFor(std::max(std::abs(left[frame]), std::abs(right[frame])));
+        if (shown != nullptr)
+            *shown = {.most = std::max(shown->most, squashed), .last = squashed};
+    }
     if (std::ranges::all_of(changes, [](float change) { return change == 0; }))
         return;
 

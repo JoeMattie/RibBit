@@ -25,7 +25,7 @@ One small synth makes every sound, chiptune first, on one page. The grid stays v
 - Drums are ordinary presets that you can open and change. There are no samples.
 - Later: a small step sequencer inside a sound.
 
-From left to right the panel stands **ALL FOUR** with **Volume** and **Glide**, then **ARPEGGIATOR** with **Pitch 1** to **Pitch 5** and **Speed**, then **OSCILLATOR** with four numbered buttons, a switch, **Solo** and **Copy from...**, then **OUTPUT** with **Volume** and **Pan**, then the wave list and display, and then **ENVELOPE**, **SOUND**, **FILTER**, **SWEEP** and **LFO**. The title row holds the sound's number and name, **Save**, **Save as**, **Drum**, **Arp**, **Hold to hear** and **Close**; the number has a tiny pencil while the panel is open.
+From left to right the panel stands **ALL FOUR** with **Volume** and **Glide**, then **ARPEGGIATOR** with **Pitch 1** to **Pitch 4** and **Speed**, then **OSCILLATOR** with four numbered buttons, a switch, **Solo** and **Copy from...**, then **OUTPUT** with **Volume** and **Pan**, then the wave list and display, and then **ENVELOPE**, **SOUND**, **FILTER**, **SWEEP** and **LFO**. The title row holds the sound's number and name, **Save**, **Save as**, **Drum**, **Arp**, **Hold to hear** and **Close**; the number has a tiny pencil while the panel is open.
 
 ## Making a sound
 
@@ -57,7 +57,7 @@ Kick, snare, hat, clap and cymbal come as presets, made with the same knobs as e
 
 The old **Chord** maker is gone from the panel, and nearly all old songs and sounds with a chord now show an oscillator for each note of it. A few old chords cannot become oscillators, such as those with a high **Sub**; they sound as before, but the panel shows no control for the chord. Old `chord` and `roll` settings stay in files, and opening a sound with a `chord` but no `roll` turns its chord notes into oscillators and sets `chord` to `off`.
 
-**Roll** is gone from the panel too, and stays only as a legacy file setting. An old sound with a Roll becomes an arpeggiator with the same notes and speed when it opens, so it can be changed again. It sounds as before, except that a **Sub** or a second oscillator moves along now. When that changes a sound in a song, RibBit names the sounds when it opens the song, until the song is saved. **MIDI export** still writes only the note you typed: the five pitches of an instrument with **Arp** on stay out, like a chord or a Roll. An arp note is the exception; see [Chords in detail](#chords-in-detail) and [Only the typed note](saving-and-export.md#only-the-typed-note).
+**Roll** is gone from the panel too, and stays only as a legacy file setting. An old sound with a Roll becomes an arpeggiator with the same notes and speed when it opens, so it can be changed again. It sounds as before, except that a **Sub** or a second oscillator moves along now. When that changes a sound in a song, RibBit names the sounds when it opens the song, until the song is saved. **MIDI export** still writes only the note you typed: the four pitches of an instrument with **Arp** on stay out, like a chord or a Roll. An arp note is the exception; see [Chords in detail](#chords-in-detail) and [Only the typed note](saving-and-export.md#only-the-typed-note).
 
 ## Later, or somewhere else
 
@@ -99,7 +99,7 @@ Everything else is our own design. The project owner has approved it, but Louie 
 
 ## The controls
 
-The panel lies [over the lower part of the page](feature-spec.md#the-page), under the 16 tracks. Its controls get 1248 by 169 units. At its far left, **ALL FOUR** holds **Volume** (`sound_volume`) and **Glide** (`glide_time`) for the whole sound. Then **ARPEGGIATOR** holds **Pitch 1** to **Pitch 5** and **Speed** for the whole sound. Then **OSCILLATOR** has four numbered buttons, each with a picture of its wave or **Off**, a switch such as **2 is on** or **2 is off**, **Solo**, and **Copy from...**. Then **OUTPUT** holds the open oscillator's **Volume** and **Pan**. To its right belong **Wave**, the display, **Envelope**, **Sound**, **Filter**, **Sweep** and **LFO**. The row above it holds the sound's number and name, **Set notes**, **Save**, **Save as**, **Drum**, **Arp**, **Hold to hear** and **Close**. **Solo** lets only the open oscillator be heard, for listening only; it goes off with the panel, another instrument, sound or song, and when the list of sounds opens.
+The panel lies [over the lower part of the page](feature-spec.md#the-page), under the 16 tracks. Its controls get 1248 by 169 units. At its far left, **ALL FOUR** holds **Volume** (`sound_volume`) and **Glide** (`glide_time`) for the whole sound. Then **ARPEGGIATOR** holds **Pitch 1** to **Pitch 4** and **Speed** for the whole sound. The note itself always comes first and has no box. Then **OSCILLATOR** has four numbered buttons, each with a picture of its wave or **Off**, a switch such as **2 is on** or **2 is off**, **Solo**, and **Copy from...**. Then **OUTPUT** holds the open oscillator's **Volume** and **Pan**. To its right belong **Wave**, the display, **Envelope**, **Sound**, **Filter**, **Sweep** and **LFO**. The row above it holds the sound's number and name, **Set notes**, **Save**, **Save as**, **Drum**, **Arp**, **Hold to hear** and **Close**. **Solo** lets only the open oscillator be heard, for listening only. It lasts as long as this sound is open and its controls are in view. Choosing another sound ends it too.
 
 The waves are a list of two columns that scrolls up and down: six are in view at once, and the rest, then any own drawn waves and **Draw new**, are below. To the right of it is the display. Its upper half shows one cycle of the chosen wave with its Width. Its lower half shows a whole note: the envelope, filled with the wave. A thin upright line marks where the key is let go, which is where Length ends. Without a Length the note is held just long enough to see every part. The number above it is the time until the key is let go, plus Release. Both halves follow every change, also during a drag, and the half that changes lights up for a moment. While somebody draws, the display takes the place of **WAVE** and **DISPLAY** together, under the heading **DRAW A WAVE**. Every control and every button has at least the 44 by 44 that a finger needs, less the gap of 4 between two of them. The row above it holds the sound's number and name, **Set notes** and the other buttons for whole sounds.
 
@@ -148,9 +148,9 @@ The features are decided. The exact ranges, defaults and responses are ours.
 | **Volume** `volume` | Loudness of the open oscillator, under **OUTPUT**. | Silent to +6 dB. Saved as a multiplier from 0 to 2. | 0 dB (1.0) | Squared | |
 | **Pan** `pan` | Left or right. | 100% left to 100% right | Centre | Linear | |
 | **Glide** `glide_time` | How long a glide note takes to slide. Belongs to the whole sound, under **ALL FOUR**. | ¼ to 16 steps | 1 step | Log | |
-| **Arp** `arpeggio` | Switch beside **Drum** in the title row. While a note sounds, it runs through the pitches of the arpeggiator, over and over. Belongs to the whole sound. | Off, On | Off | List | |
-| **Pitch 1** to **Pitch 5** `arpeggio_1` to `arpeggio_5` | Where each pitch lies, counted from the note. **Off** leaves it out. Belong to the whole sound. | Off, −24 to +24 semitones | Pitch 1 0; Pitch 2 to 5 Off | List | |
-| **Speed** `arpeggio_speed` | How many pitches come in a step, or all of them together. Belongs to the whole sound. | 1, 2, 3, 4, 6 or 8 notes per step, or All at once | 4 per step | List | |
+| **Arp** `arpeggio` | Switch beside **Drum** in the title row. While a note sounds, it plays the note itself first and then the pitches of the arpeggiator, over and over. Belongs to the whole sound. | Off, On | Off | List | |
+| **Pitch 1** to **Pitch 4** `arpeggio_2` to `arpeggio_5` | Where each pitch lies, counted from the note. The note itself is `arpeggio_1`: it is always 0 in a new file, always plays first, and has no box. An older file with another value there has it made 0 and says that sounds may differ. **Off** leaves a pitch out. Belong to the whole sound. | Off, −24 to +24 semitones | Off | List | |
+| **Speed** `arpeggio_speed` | How long each pitch lasts as a note value, where a step is 1/16, or all of them together. Belongs to the whole sound. | 21 note values from 1/1 to 1/128, or All at once | 1/16 | List | |
 
 At 100%, the LFO moves its target this far:
 
@@ -193,7 +193,7 @@ A song or preset saves each choice as one of these fixed ids, as text. They are 
 | `chord` | `off`, `fifth`, `major`, `minor`, `sus_2`, `sus_4`, `diminished`, `seventh`, `major_7`, `minor_7` |
 | `roll` | `off`, `1_per_step`, `2_per_step`, `3_per_step`, `4_per_step`, `6_per_step`, `8_per_step` |
 | `arpeggio` | `off`, `on` |
-| `arpeggio_speed` | `1_per_step`, `2_per_step`, `3_per_step`, `4_per_step`, `6_per_step`, `8_per_step`, `all_at_once` |
+| `arpeggio_speed` | `1_per_16_steps`, `1_per_8_steps`, `1_per_6_steps`, `1_per_4_steps`, `1_per_3_steps`, `3_per_8_steps`, `1_per_2_steps`, `2_per_3_steps`, `3_per_4_steps`, `1_per_step`, `5_per_4_steps`, `4_per_3_steps`, `3_per_2_steps`, `2_per_step`, `5_per_2_steps`, `3_per_step`, `4_per_step`, `5_per_step`, `6_per_step`, `8_per_step`, `all_at_once` |
 
 - **An id never changes** and is never used again for something else. The name on screen can change.
 - **An id is only a label.** Do not work out a number from it: `2.67_steps` is exactly 8 ÷ 3 steps, and `1.33_steps` is exactly 4 ÷ 3.

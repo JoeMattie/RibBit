@@ -1,5 +1,8 @@
 #include "EffectSettings.h"
 #include "EqView.h"
+#include "pedals/GlassDelay.h"
+#include "pedals/SharkCompressor.h"
+#include "pedals/ToadFilter.h"
 
 #include <algorithm>
 #include <array>
@@ -156,7 +159,7 @@ EffectSetting timeAmong(const char* name, const char* explanation)
 
 EffectKind delay()
 {
-    return {
+    EffectKind result{
         "Delay",
         Delay{},
         {
@@ -170,6 +173,9 @@ EffectKind delay()
                                          "Makes everything above this quieter, and more so with each echo")}},
             {{setting<&Delay::volume>("Volume", "How loud the echoes are", percent)}},
         }};
+    result.width = glassDelayWidth;
+    result.pedal = glassDelay;
+    return result;
 }
 
 // In tenths of a second, because nobody hears less.
@@ -237,18 +243,22 @@ EffectButton filterType(const char* name, const char* explanation)
 EffectKind filter()
 {
     using Type = TrackFilter::Type;
-    return {"Filter",
-            TrackFilter{},
-            {
-                {{},
-                 {filterType<Type::low>("Low", "Lets everything below Cutoff through."),
-                  filterType<Type::band>("Band", "Lets only what is near Cutoff through."),
-                  filterType<Type::high>("High", "Lets everything above Cutoff through.")}},
-                {{frequency<&TrackFilter::cutoff>("Cutoff", "Where the filter begins to make sounds quieter")}},
-                {{setting<&TrackFilter::resonance>("Resonance", "Makes what is near Cutoff louder, up to a whistle",
-                                                   percent)}},
-            },
-            "Tracks go through this effect"};
+    EffectKind result{
+        "Filter",
+        TrackFilter{},
+        {
+            {{},
+             {filterType<Type::low>("Low", "Lets everything below Cutoff through."),
+              filterType<Type::band>("Band", "Lets only what is near Cutoff through."),
+              filterType<Type::high>("High", "Lets everything above Cutoff through.")}},
+            {{frequency<&TrackFilter::cutoff>("Cutoff", "Where the filter begins to make sounds quieter")}},
+            {{setting<&TrackFilter::resonance>("Resonance", "Makes what is near Cutoff louder, up to a whistle",
+                                               percent)}},
+        },
+        "Tracks go through this effect"};
+    result.width = toadFilterWidth;
+    result.pedal = toadFilter;
+    return result;
 }
 
 juce::String ratioText(int halves)
@@ -276,7 +286,9 @@ EffectKind compressor()
             {{setting<&Compressor::gain>("Gain", "Makes everything that goes through louder again", gainText)}},
         },
         "Tracks go through this effect together"};
+    kind.width = sharkCompressorWidth;
     kind.shortName = "Comp";
+    kind.pedal = sharkCompressor;
     return kind;
 }
 
@@ -287,6 +299,27 @@ EffectKind eq()
             }};
 }
 } // namespace
+
+bool fits(const PedalDesign& design, const EffectKind& kind)
+{
+    size_t rowsWithSlider = 0, buttons = 0;
+    for (const auto& row : kind.rows) {
+        rowsWithSlider += row.settings.empty() ? 0 : 1;
+        buttons += row.buttons.size();
+    }
+    const bool hasEachCap = std::ranges::all_of(
+        design.sliders, [&design](const auto& slider) { return slider.isUpright() || design.lyingCap.has_value(); });
+    const bool hasButtonPictures = buttons == 0 || (design.buttonOn.has_value() && design.buttonOff.has_value());
+    const bool canBeDrawn = design.paintScreen != nullptr && design.paintName != nullptr;
+    return design.sliders.size() == rowsWithSlider && design.buttons.size() == buttons && hasEachCap &&
+           hasButtonPictures && canBeDrawn && kind.makeLargeView == nullptr;
+}
+
+std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
+{
+    auto design = kind.pedal();
+    return design != nullptr && fits(*design, kind) ? design : nullptr;
+}
 
 const std::vector<EffectKind>& effectKinds()
 {

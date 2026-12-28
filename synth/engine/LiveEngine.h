@@ -119,7 +119,9 @@ public:
     bool takeRefusedJump();
 
     bool stop();
-    /// The same for the song that is not in view. Does nothing while there is only one.
+    /// The same, but a Play that waits in the other song stays. That one starts at once then.
+    bool stopOnlyThis();
+    /// Like stop() for the song that is not in view. Does nothing while there is only one.
     bool stopInBackground();
     /// Ends whichever song plays or waits to take over. For a Stop in the song that is still heard while the other one
     /// may have taken over already. One of them having room for a command is enough.
@@ -226,6 +228,21 @@ public:
     /// the EQ in the same place of the other song. Only its functions for the screen are for here.
     WatchedEq& watchedEq() { return inView->eqOnScreen; }
 
+    /// Whether a picture shows how much the compressors squash. Nothing is worked out for it before that. It goes on
+    /// after changeSongs().
+    void watchCompressors(bool areOnScreen) { inView->compressorsOnScreen.watch(areOnScreen); }
+    /// How many decibels the compressor in each place of the rack takes away in the song in view, the most since the
+    /// last call. 0 for every other effect, for one that is switched off, and after Stop as soon as the last note is
+    /// over. It is the whole squashing, also for a track that sends only a small share. When no more sound is made, the
+    /// last number stays. Hold it back until it is heard, and call it from one place only.
+    SquashOfPlaces takeSquash() { return inView->compressorsOnScreen.take(); }
+
+    /// The same for how loud the reverb in each place is by itself, after its Volume and before Master. 1 is 0 dB on a
+    /// track. After Stop it goes on until the reverb has ended. One that is switched off is 0 at once, although it
+    /// still rings out.
+    void watchReverbs(bool areOnScreen) { inView->reverbsOnScreen.watch(areOnScreen); }
+    LoudnessOfPlaces takeReverbLoudness() { return inView->reverbsOnScreen.take(); }
+
     /// How many samples late everything comes out, because the limiter looks ahead. Add it to the delay
     /// that the sound card reports. It is 0 before prepare() and changes with the sample rate.
     int delayFrames() const { return framesOfDelay.load(std::memory_order_relaxed); }
@@ -285,6 +302,8 @@ private:
         std::array<std::atomic<float>, trackCount> trackLevels{};
         std::atomic<float> songLevel{0};
         WatchedEq eqOnScreen; ///< Watched only while its song is in view.
+        WatchedPlaces compressorsOnScreen; ///< The same.
+        WatchedPlaces reverbsOnScreen; ///< The same.
 
     private:
         void take(const PlayFromStep& play, OpenSong* other) noexcept;

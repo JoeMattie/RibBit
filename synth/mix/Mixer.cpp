@@ -102,7 +102,7 @@ Levels Mixer::mix(const MixSettings& settings,
             tracks[track].right[frame] *= now;
         }
     }
-    effects.filter(tracks, earlier, settings.rack, settings.watchedEq);
+    effects.filter(tracks, earlier, settings.rack, settings.watchedEq, settings.watchedCompressors);
 
     out.clear();
     Levels levels;
@@ -117,7 +117,7 @@ Levels Mixer::mix(const MixSettings& settings,
                 std::abs(right + earlier[track].right[frame])});
         }
     }
-    effects.addTo(out, tracks, settings.rack, settings.stepFrames);
+    effects.addTo(out, tracks, settings.rack, settings.stepFrames, settings.watchedReverbs);
     follow(masterGain, faders.master, isFirstMix && masterJumps);
     for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
         const float now = masterGain.next();

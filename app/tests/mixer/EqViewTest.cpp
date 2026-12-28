@@ -151,6 +151,8 @@ TEST_CASE("the way back from the large view is a button, and also Escape")
     REQUIRE(isAsBefore());
     rig.open();
     CHECK_FALSE(isAsBefore());
+    const auto arrow = juce::String::charToString(0x2039);
+    CHECK(test::find<juce::TextButton>(*rig.panel, "Back to all effects").getButtonText() == arrow + "  All FX");
     rig.press("Back to all effects");
     CHECK(isAsBefore());
     rig.open();
@@ -435,6 +437,27 @@ TEST_CASE("the wheel goes on with the point of a pass while the pointer stands s
     CHECK(rig.eq() == eq);
 }
 
+TEST_CASE("the wheel does not lose the point of a pass when the mouse slips by a pixel")
+{
+    EqRig rig;
+    Eq eq;
+    eq.bands[0] = {.type = EqBand::Type::pass, .frequency = EqFrequency{100}, .gain = EqGain{0}, .q = EqQ{10}};
+    rig.change(eq);
+    rig.open();
+    auto& curve = *rig.curve();
+    Hand hand{curve};
+    const auto place = curve.placeOf(100, 0);
+    for (int notch = 0; notch < 10; ++notch)
+        hand.turnWheel(place.translated(static_cast<float>(notch % 2), 0.0f), 1);
+    auto expected = eq;
+    expected.bands[0].q = EqQ{24};
+    CHECK(rig.eq() == expected);
+    hand.turnWheel(place.translated(slip + 1, 0.0f), 1); // The point is no longer there.
+    CHECK(rig.eq() == expected);
+    rig.app.workspace.undo();
+    CHECK(rig.eq() == eq);
+}
+
 TEST_CASE("a double-click on a point sets its gain to 0 dB")
 {
     EqRig rig;
@@ -559,4 +582,98 @@ TEST_CASE("the curve ends where the sound device has no more tones")
     curve.setSampleRate(16000); // As with a headset that also has its microphone on.
     CHECK(hasCurveAt(7000));
     CHECK_FALSE(hasCurveAt(15000));
+}
+
+TEST_CASE("the tones that go through the EQ move behind its curve, and only while the large view is open")
+{
+    EqRig rig;
+    rig.put(0, 0, test::noteWith(60));
+    REQUIRE(rig.app.workspace.change(setSend(0, 3, Volume{100})));
+    rig.deliverChanges();
+    const auto letItPlay = [&](int times) {
+        for (int time = 0; time < times; ++time) {
+            rig.run(4800);
+            test::letTimeGoBy(100);
+        }
+    };
+    const auto isGround = [&](double hertz, double decibels) {
+        const auto place = rig.curve()->placeOf(hertz, decibels).toInt();
+        const auto image = rig.curve()->createComponentSnapshot(rig.curve()->getLocalBounds());
+        return image.getPixelAt(place.x, place.y) == look::colour::page;
+    };
+    const auto& watched = rig.app.engine.watchedEq();
+    constexpr double ofTheNote = 262, low = -14; // Near the bottom, between the lines of the scale.
+
+    rig.app.workspace.togglePlay();
+    letItPlay(1);
+    CHECK(watched.framesHeard() == 0);
+    rig.open();
+    CHECK(isGround(ofTheNote, low));
+    letItPlay(2);
+    CHECK_FALSE(isGround(ofTheNote, low));
+
+    SUBCASE("they go down to the bottom")
+    {
+        SUBCASE("after a stop")
+        {
+            rig.app.workspace.togglePlay();
+        }
+        SUBCASE("when the EQ is switched off")
+        {
+            rig.press("FX 4 on");
+            REQUIRE_FALSE(rig.eq().isOn);
+        }
+        SUBCASE("when no track goes through any more")
+        {
+            REQUIRE(rig.app.workspace.change(setSend(0, 3, Volume{0})));
+            rig.deliverChanges();
+        }
+        REQUIRE(rig.isOpen());
+        letItPlay(30);
+        CHECK(isGround(ofTheNote, low));
+    }
+    SUBCASE("another effect in its place ends it")
+    {
+        rig.change(Delay{});
+        REQUIRE_FALSE(rig.isOpen());
+        const auto before = watched.framesHeard();
+        letItPlay(2);
+        CHECK(watched.framesHeard() == before);
+        rig.change(Eq{});
+        rig.open();
+        CHECK(isGround(ofTheNote, low));
+    }
+    SUBCASE("they begin anew with the sound device")
+    {
+        const auto isSilent = [&] {
+            std::vector<float> left(WatchedEq::mostFrames), right(left);
+            watched.copyNewest({left, right});
+            return std::ranges::all_of(left, [](float sample) { return juce::exactlyEqual(sample, 0.0f); });
+        };
+        REQUIRE_FALSE(isSilent());
+        rig.app.sound.sendChangeMessage();
+        test::deliverMessages();
+        CHECK(isSilent());
+        CHECK(isGround(ofTheNote, low));
+        CHECK(watched.place() == 3);
+        letItPlay(2);
+        CHECK_FALSE(isSilent());
+        CHECK_FALSE(isGround(ofTheNote, low));
+    }
+    SUBCASE("the way back ends it")
+    {
+        rig.press("Back to all effects");
+        const auto before = watched.framesHeard();
+        letItPlay(2);
+        CHECK(watched.framesHeard() == before);
+        rig.open();
+        CHECK(isGround(ofTheNote, low));
+    }
+    SUBCASE("so does a Mixer that closes")
+    {
+        rig.panel.reset();
+        const auto before = watched.framesHeard();
+        rig.run(4800);
+        CHECK(watched.framesHeard() == before);
+    }
 }

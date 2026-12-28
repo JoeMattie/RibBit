@@ -10,6 +10,12 @@
 
 namespace iconsequence {
 
+/// How many decibels a compressor takes away. Its Gain does not count.
+struct Squash {
+    float most = 0; ///< While a block went through.
+    float last = 0; ///< At its end.
+};
+
 /// The sound of a Compressor. It goes by the sum of all that goes through, and turns all of it down by the same amount.
 /// So a bass makes room for a kick, and a sound stays where it is between left and right.
 ///
@@ -28,8 +34,8 @@ public:
     /// All tracks go past it from now on, also without a click.
     void leave();
 
-    /// Changes the tracks where they are.
-    void letThrough(const TrackBlocks& tracks);
+    /// Changes the tracks where they are. `shown` gets how much, and changes nothing of it.
+    void letThrough(const TrackBlocks& tracks, Squash* shown = nullptr);
 
     /// All tracks are this much quieter from now on, and it squashes them as much as before.
     void turnDown(float gain);
@@ -51,7 +57,7 @@ private:
     void moveTo(const Amounts& amounts);
     void set(const HeardCompressor& wanted);
     void arriveAtSettings();
-    void letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames);
+    void letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames, Squash* shown);
     float changeFor(float level);
     float squash(float level);
 

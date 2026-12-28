@@ -928,6 +928,12 @@ void OwnPresetsOnDisk::changeFiles(OwnPresetNumber sound, Work work, Then then)
 
 Status OwnPresetsOnDisk::makeFolder(const std::string& name)
 {
+    return makeFolder(name, std::nullopt);
+}
+
+// The folder with the old name is there again when the disk has not made this one for it.
+Status OwnPresetsOnDisk::makeFolder(const std::string& name, const std::optional<std::string>& oldName)
+{
     if (!isRead)
         return stillReading();
     if (auto made = list.makeFolder(name); !made)
@@ -938,12 +944,20 @@ Status OwnPresetsOnDisk::makeFolder(const std::string& name)
     }
     changeFiles(
         0, [this, name] { return files->makeFolder(name); },
-        [this, name](const Status& made) {
+        [this, name, oldName](const Status& made) {
             if (made)
                 return;
-            list.removeFolderIfEmpty(name);
-            changes.sendChangeMessage();
+            const auto takeOut = [this, name] {
+                list.removeFolderIfEmpty(name);
+                changes.sendChangeMessage();
+            };
+            if (oldName)
+                list.putFolder(*oldName);
+            takeOut();
+            rememberCustom1();
             ask(questions::folderNotMade(toText(name), made.error()), {});
+            // Sounds that were on their way into it have come back when this is done.
+            background.run([] { return true; }, [takeOut](bool) { takeOut(); });
         });
     return Done{};
 }
@@ -962,7 +976,9 @@ Status OwnPresetsOnDisk::renameFolder(const std::string& folder, const std::stri
             for (const auto& end : result.files)
                 fileWasRenamed(end);
             tell(result.news);
-            if (!result.isRenamed) // Two places can each have a folder with this name, and one of them a new one now.
+            if (!result.isRenamed && isSameName(folder, newName)) // Only the capitals differ.
+                static_cast<void>(list.renameFolder(newName, folder));
+            else if (!result.isRenamed) // Two places can each have this folder, and one of them a new one now.
                 list.putFolder(folder);
             for (const auto& [sound, id] : result.sounds)
                 showAs(sound, id);
@@ -980,7 +996,7 @@ Status OwnPresetsOnDisk::moveAll(const std::string& folder, const std::string& n
 {
     if (isSameName(folder, newName))
         return Done{};
-    if (auto made = makeFolder(shownFolderName(newName).toStdString()); !made)
+    if (auto made = makeFolder(shownFolderName(newName).toStdString(), folder); !made)
         return made;
     const auto together = std::make_shared<Staying>();
     for (const auto& id : list.soundsIn(folder))

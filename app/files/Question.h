@@ -100,6 +100,8 @@ Question exportStillRuns(const juce::String& fileName);
 Question couldNotOpen(const juce::String& fileName, const Error&, const juce::String& openSong = {});
 // OK, Show A or Show B.
 Question alreadyOpen(const juce::String& fileName, WhichSong place, bool isCertain);
+// Keep waiting, Do not open. For a song that is on its way into one of two places, and whose drive says nothing.
+Question driveDoesNotAnswer(const juce::String& fileName, WhichSong place);
 // OK. Only for a report that has something to say.
 Question openedWithReport(const juce::String& fileName, const ReadReport&);
 Question openedFromUnsafeDrive(const juce::String& fileName);
@@ -113,6 +115,7 @@ Question couldNotDelete(const juce::String& fileName);
 // The answer was about another file, or about one in another home folder.
 Question changedSinceAsked(const juce::String& fileName, bool isThere);
 Question notDeleted(const juce::String& fileName, const Error&);
+Question notMoved(const juce::String& fileName, const Error&);
 
 // Several versions of a song. Delete, Cancel
 Question deleteVersions(const juce::String& title, const juce::StringArray& fileNames, bool hasSpareCopy);
@@ -131,6 +134,9 @@ Question notRenamedHere(const juce::String& title, bool hasVersions, const juce:
 Question recoverSong(const LeftCopy&);
 // OK
 Question couldNotRecover(const juce::String& title, const Error&);
+// OK. For a song whose file is open in the other place, or may be. The title says where the song is, isOpenIn() says
+// why.
+Question cameBackWithoutFile(const juce::String& song, const juce::String& whyNot);
 // Try again, Later
 Question copyNotDeleted();
 

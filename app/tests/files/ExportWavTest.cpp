@@ -719,7 +719,7 @@ TEST_CASE("closing the app asks about an export that runs")
         CHECK(rig.desk.question()->answers[1].losesSomething);
         SUBCASE("Keep exporting")
         {
-            rig.desk.answer(0);
+            rig.desk.answer(0, rig.desk.questionNumber());
             hold.letGo();
             rig.settle();
             CHECK_FALSE(hasClosed);
@@ -732,7 +732,7 @@ TEST_CASE("closing the app asks about an export that runs")
         }
         SUBCASE("Cancel export")
         {
-            rig.desk.answer(1);
+            rig.desk.answer(1, rig.desk.questionNumber());
             CHECK_FALSE(hasClosed); // Not before the unfinished file is gone.
             hold.letGo();
             rig.settle();
@@ -835,7 +835,7 @@ TEST_CASE("the page shows how far the export is, and Save works meanwhile")
         rig.desk.ask(questions::copyNotDeleted(), {});
         rig.waitUntil([&] { return rig.box() != nullptr; });
         CHECK(shownBox() == nullptr);
-        rig.desk.answer(1);
+        rig.desk.answer(1, rig.desk.questionNumber());
         rig.waitUntil([&] { return shownBox() != nullptr; });
         CHECK(rig.box() == nullptr);
     }

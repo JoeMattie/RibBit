@@ -26,28 +26,42 @@ bool wouldClick(Control control)
     }
 }
 
+bool isOfEnvelope(Control control)
+{
+    return control == Control::attack || control == Control::decay || control == Control::sustain
+        || control == Control::release;
+}
+
 } // namespace
 
 void PlayedControls::jumpTo(const OscillatorSound& sound)
 {
     aimAt(sound);
     values = wanted;
+    isMoving = false;
 }
 
-void PlayedControls::aimAt(const OscillatorSound& sound)
+void PlayedControls::aimAt(const OscillatorSound& sound, EnvelopeOf envelope)
 {
     for (std::size_t index = 0; index < values.size(); ++index) {
         const auto control = static_cast<Control>(index);
+        if (envelope == EnvelopeOf::start && isOfEnvelope(control))
+            continue;
         wanted[index] = sound[control];
         if (!wouldClick(control))
             values[index] = wanted[index];
     }
+    isMoving = values != wanted;
 }
 
 void PlayedControls::moveOn(int frames)
 {
-    constexpr double followSeconds = 0.005;
-    const double share = shareOfWay(frames, followSeconds, sampleRate);
+    if (!isMoving)
+        return;
+    const double share = shareOfTick.of(frames, [&](double count) {
+        constexpr double followSeconds = 0.005;
+        return shareOfWay(count, followSeconds, sampleRate);
+    });
     for (std::size_t index = 0; index < values.size(); ++index) {
         double& value = values[index];
         if (value == wanted[index])
@@ -57,6 +71,7 @@ void PlayedControls::moveOn(int frames)
         else
             value = moved(value, wanted[index], share);
     }
+    isMoving = values != wanted;
 }
 
 } // namespace iconsequence

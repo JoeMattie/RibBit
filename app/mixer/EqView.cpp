@@ -2,7 +2,7 @@
 
 namespace iconsequence::mixer {
 
-EqView::EqView(AppContext& context) : sound(context.sound)
+EqView::EqView(AppContext& contextToUse) : context(contextToUse)
 {
     bands.onTouch = [this](int band) { choose(band); };
     bands.onChange = [this](SliderBox& box, const Effect& effect) {
@@ -20,13 +20,39 @@ EqView::EqView(AppContext& context) : sound(context.sound)
     curve.onLetGo = [this] { onLetGo(); };
     curve.beforeMove = [this] { beforePress(); };
     choose(0);
-    sound.addChangeListener(this);
+    context.sound.addChangeListener(this);
     useSampleRate();
 }
 
 EqView::~EqView()
 {
-    sound.removeChangeListener(this);
+    context.sound.removeChangeListener(this);
+    context.engine.watchedEq().watch(std::nullopt); // The panel can close while the view is open.
+}
+
+void EqView::open(int place)
+{
+    context.engine.watchedEq().watch(place);
+}
+
+void EqView::close()
+{
+    context.engine.watchedEq().watch(std::nullopt);
+    forgetInput();
+    clearSpectrum();
+}
+
+void EqView::clearSpectrum()
+{
+    spectrum = {};
+    curve.showSpectrum(spectrum.levels());
+}
+
+void EqView::moveWithSound()
+{
+    const auto now = EqSpectrum::Clock::now();
+    if (spectrum.update(context.engine.watchedEq(), sampleRate, now, context.heard.delaySeconds()))
+        curve.showSpectrum(spectrum.levels());
 }
 
 void EqView::show(const Effect& effect)
@@ -52,10 +78,20 @@ void EqView::choose(int band)
     bands.choose(band);
 }
 
+// The sound device has begun anew, maybe with another sample rate. What came before does not fit to that.
+void EqView::changeListenerCallback(juce::ChangeBroadcaster*)
+{
+    useSampleRate();
+    auto& watched = context.engine.watchedEq();
+    watched.watch(watched.place());
+    clearSpectrum();
+}
+
 void EqView::useSampleRate()
 {
-    if (const auto rate = sound.status().sampleRate; rate > 0)
-        curve.setSampleRate(rate);
+    if (const auto rate = context.sound.status().sampleRate; rate > 0)
+        sampleRate = rate;
+    curve.setSampleRate(sampleRate);
 }
 
 } // namespace iconsequence::mixer

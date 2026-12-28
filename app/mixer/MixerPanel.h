@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EffectShelf.h"
+#include "HeardSquash.h"
 #include "LargeView.h"
 #include "LevelMeters.h"
 #include "MixerBoard.h"
@@ -49,11 +50,14 @@ private:
     void endUndoStep();
     void timerCallback() override { endUndoStep(); }
 
-    void changeListenerCallback(juce::ChangeBroadcaster*) override { showSong(); }
+    void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void heardControlsMoved() override { board.showVolumes(context.workspace.songOnControls()); }
     void showSong();
     void showOnShelf(mixer::EffectShelf::ChangedBy);
-    void moveMeters();
+    void moveWithSound();
+    void followSquash(LiveEngine::Clock::time_point now);
+    void showSquash();
+    void useSampleRate();
 
     AppContext& context;
     mixer::ShelfPositions& positions;
@@ -81,7 +85,8 @@ private:
     std::optional<OpenView> open;
 
     mixer::LevelMeters meters;
-    juce::TimedCallback meterPace{[this] { moveMeters(); }};
+    mixer::HeardSquash squash;
+    juce::TimedCallback meterPace{[this] { moveWithSound(); }};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanel)
 };

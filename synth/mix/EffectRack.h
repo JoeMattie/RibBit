@@ -8,6 +8,7 @@
 #include "synth/mix/ReverbEffect.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
+#include "synth/mix/WatchedPlaces.h"
 #include "synth/voices/Leftovers.h"
 
 #include <array>
@@ -26,13 +27,20 @@ public:
 
     /// Lets the tracks go through the filters, EQs and compressors, one after the other. Comes before addTo(), so that
     /// the other effects get what is left. `earlier` is what each track still plays of the song before, and goes
-    /// through those of that song. `watched` is for the screen, if there is one.
-    void filter(
-        const TrackBlocks& tracks, const TrackBlocks& earlier, const HeardRack& wanted, WatchedEq* watched = nullptr);
+    /// through those of that song. The last two are for the screen, if there is one.
+    void filter(const TrackBlocks& tracks,
+        const TrackBlocks& earlier,
+        const HeardRack& wanted,
+        WatchedEq* watchedEq = nullptr,
+        WatchedPlaces* watchedCompressors = nullptr);
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
-    /// the length of a step now, also while the song is stopped.
-    void addTo(StereoBlock out, const TrackBlocks& heard, const HeardRack& wanted, double stepFrames);
+    /// the length of a step now, also while the song is stopped. The last one is for the screen, if there is one.
+    void addTo(StereoBlock out,
+        const TrackBlocks& heard,
+        const HeardRack& wanted,
+        double stepFrames,
+        WatchedPlaces* watchedReverbs = nullptr);
 
     /// Ends what still sounds in here with a short fade. This end keeps the master volume that it had, and comes from
     /// addEndsTo(). What begins now sounds the same each time, also in an export.
@@ -63,7 +71,7 @@ private:
         /// Whatever holds no sound stands where it goes at once, unless something rings into it. `isQuiet` says whether
         /// nothing rings in the places before, and the answer says the same for the next place.
         bool arriveInSilence(bool isQuiet);
-        void letThrough(const TrackBlocks& tracks, WatchedEq* watched = nullptr);
+        void letThrough(const TrackBlocks& tracks, WatchedEq* watched = nullptr, Squash* shown = nullptr);
         void turnDown(float gain);
         void beginSteps() { eq.beginSteps(); }
         /// A compressor holds no sound.
@@ -80,7 +88,8 @@ private:
         {
         }
 
-        void addTo(StereoBlock out, StereoBlock in, double stepFrames);
+        /// `loudestOfReverb` rises to its loudest sample, if there is one.
+        void addTo(StereoBlock out, StereoBlock in, double stepFrames, float* loudestOfReverb = nullptr);
         /// Goes on without any new sound for as long as `out` is, and then ends.
         void addLastTo(StereoBlock out, StereoBlock nothing);
         bool isSilent() const { return delay.isSilent() && reverb.isSilent(); }

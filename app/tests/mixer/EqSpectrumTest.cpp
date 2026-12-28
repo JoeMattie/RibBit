@@ -1,0 +1,111 @@
+#include "../controls/Rig.h"
+#include "mixer/EqSpectrum.h"
+
+#include <cmath>
+#include <numbers>
+
+using namespace iconsequence;
+using namespace std::chrono_literals;
+using mixer::EqSpectrum;
+
+namespace {
+// The spectrum of an EQ that has just been opened.
+struct Watching {
+    explicit Watching(double rate = 48000) : sampleRate(rate) { spectrum.update(sound, sampleRate, now, 0); }
+
+    // The same on both sides.
+    void hear(double hertz, double loudness, double seconds = 0.1)
+    {
+        std::vector<float> samples(static_cast<size_t>(seconds * sampleRate));
+        for (size_t frame = 0; frame < samples.size(); ++frame)
+            samples[frame] = static_cast<float>(
+                loudness * std::sin(2 * std::numbers::pi * hertz * static_cast<double>(frame) / sampleRate));
+        sound.add(samples, samples);
+    }
+
+    void look(std::chrono::milliseconds later, double delay = 0)
+    {
+        now += later;
+        hasMoved = spectrum.update(sound, sampleRate, now, delay);
+    }
+
+    float levelOf(double hertz) const { return spectrum.levels()[static_cast<size_t>(columnOf(hertz))]; }
+    static int columnOf(double hertz) { return static_cast<int>(EqSpectrum::columnCount * std::log10(hertz / 20) / 3); }
+    int loudestColumn() const
+    {
+        const auto& levels = spectrum.levels();
+        return static_cast<int>(std::max_element(levels.begin(), levels.end()) - levels.begin());
+    }
+
+    const double sampleRate;
+    WatchedEq sound;
+    EqSpectrum spectrum;
+    EqSpectrum::Clock::time_point now{};
+    bool hasMoved = false;
+};
+} // namespace
+
+TEST_CASE("a tone stands where it lies on the curve, and as high as it is loud")
+{
+    for (const double rate : {44100.0, 48000.0, 96000.0})
+        for (const double hertz : {60.0, 1000.0, 15000.0}) {
+            CAPTURE(rate);
+            CAPTURE(hertz);
+            Watching eq{rate};
+            eq.hear(hertz, 0.5);
+            eq.look(33ms);
+            CHECK(eq.hasMoved);
+            CHECK(eq.levelOf(hertz) == doctest::Approx(-6).epsilon(0.35)); // A tone between two lines loses 1.4 dB.
+            const auto place = Watching::columnOf(hertz);
+            CHECK(std::abs(eq.loudestColumn() - place) <= (hertz < 100 ? 25 : 2)); // The lines lie 12 to 23 Hz apart.
+            CHECK(eq.levelOf(hertz < 5000 ? 10 * hertz : hertz / 10) == EqSpectrum::bottom);
+        }
+}
+
+TEST_CASE("a short drum is in the picture whenever it came since the last one, at every sample rate")
+{
+    for (const double rate : {44100.0, 48000.0, 96000.0, 192000.0})
+        for (const double secondsBefore : {0.01, 0.025, 0.045}) {
+            CAPTURE(rate);
+            CAPTURE(secondsBefore);
+            Watching eq{rate};
+            eq.hear(1000, 0.5, 0.005);
+            eq.hear(1000, 0, secondsBefore);
+            eq.look(50ms);
+            CHECK(eq.levelOf(1000) > -50);
+        }
+}
+
+TEST_CASE("a tone falls smoothly when nothing comes any more, and then nothing is drawn")
+{
+    Watching eq;
+    eq.hear(1000, 0.5);
+    eq.look(33ms);
+    float before = eq.levelOf(1000);
+    auto time = 0ms;
+    for (; before > EqSpectrum::bottom; time += 33ms) {
+        REQUIRE(time < 3s);
+        eq.look(33ms);
+        CHECK(eq.hasMoved);
+        CHECK(eq.levelOf(1000) < before);
+        CHECK(eq.levelOf(1000) > before - 2);
+        before = eq.levelOf(1000);
+    }
+    CHECK(time > 1s);
+    eq.look(100ms); // For the tones beside it.
+    eq.look(33ms);
+    CHECK_FALSE(eq.hasMoved);
+}
+
+TEST_CASE("a tone waits until it is heard")
+{
+    Watching eq;
+    eq.hear(1000, 0.5);
+    eq.look(33ms, 0.2);
+    CHECK_FALSE(eq.hasMoved);
+    eq.look(150ms, 0.2);
+    CHECK_FALSE(eq.hasMoved);
+    eq.look(51ms, 0.2);
+    CHECK(eq.hasMoved);
+    CHECK(eq.levelOf(1000) > -10);
+}

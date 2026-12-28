@@ -2,6 +2,7 @@
 
 #include "../Contrast.h"
 #include "../OtherSkin.h"
+#include "look/Oklab.h"
 #include "look/OwnSkin.h"
 #include "look/Skins.h"
 
@@ -246,7 +247,7 @@ TEST_CASE("what follows a colour moves little when the colour moves little")
 
 TEST_CASE("the colours for automation and for its page change their own places, and nothing else")
 {
-    using Colours = std::vector<juce::Colour look::Skin::*>;
+    using Colours = std::vector<look::ColourName>;
     const auto checkChanges = [](const OwnSkin& own, const Colours& changed, const Colours& perhaps) {
         const auto skin = skinOf(own);
         const auto& usual = look::readyMadeSkin(own.madeFrom)->skin;
@@ -273,13 +274,46 @@ TEST_CASE("the edge of an automation note and the second shade of its page are m
         const auto skin = skinOf({.name = "Mine", .madeFrom = name, .automation = orange, .automationPage = blue});
         CHECK(std::abs(skin.automationEdge.getHue() - orange.getHue()) < 0.03f);
         CHECK(std::abs(skin.backDark.getHue() - blue.getHue()) < 0.03f);
-        CHECK(skin.backDark.getPerceivedBrightness() < blue.getPerceivedBrightness());
-
-        auto onOtherPanels = lightOne();
-        onOtherPanels.madeFrom = name;
-        onOtherPanels.automationPage = blue;
-        CHECK(skinOf(onOtherPanels).backDark == skin.backDark);
     }
+}
+
+TEST_CASE("the second shade of the automation page stays the lighter or the darker one when somebody picks the first")
+{
+    const auto isSecondLighter = [](const OwnSkin& own) {
+        const auto skin = skinOf(own);
+        return look::cieLightness(skin.backDark) > look::cieLightness(skin.backBright);
+    };
+    for (const auto& [name, usual] : readyMadeSkins())
+        for (const auto panels : {usual.panel, juce::Colour{0xfff1efe8}, juce::Colour{0xff0f0f0f}}) {
+            CAPTURE(name);
+            CAPTURE(panels.toString());
+            OwnSkin own{.name = "Mine", .madeFrom = name, .panels = panels};
+            const auto wasLighter = isSecondLighter(own);
+            for (const auto picked : {skinOf(own).backBright.darker(0.02f), juce::Colour{0xff303030}, blue, orange}) {
+                CAPTURE(picked.toString());
+                own.automationPage = picked;
+                CHECK(isSecondLighter(own) == wasLighter);
+            }
+        }
+}
+
+TEST_CASE("the two shades of the automation page can be told apart, whatever colour somebody picks")
+{
+    constexpr double toldApart = 1.14;
+    for (const auto& [name, usual] : readyMadeSkins())
+        for (const auto panels : {usual.panel, juce::Colour{0xfff1efe8}})
+            for (const auto picked : {0xff000000u, 0xff080808u, 0xff0a0a0au, 0xff161616u, 0xfff4f4f4u, 0xffffffffu,
+                                      0xff0000ffu, 0xffffff00u}) {
+                CAPTURE(name);
+                CAPTURE(panels.toString());
+                CAPTURE(picked);
+                const auto skin = skinOf({.name = "Mine",
+                                          .madeFrom = name,
+                                          .panels = panels,
+                                          .automationPage = juce::Colour{picked}});
+                CHECK(skin.backBright == juce::Colour{picked});
+                CHECK(contrast(skin.backBright, skin.backDark) >= toldApart);
+            }
 }
 
 TEST_CASE("an own skin of before keeps its colours for automation, and its page still goes along with the panels")
@@ -411,6 +445,10 @@ TEST_CASE("a value that makes no sense is as in the skin that this one was made 
     opened = open(replaced(text, "\"saturation\": 40", "\"saturation\": \"much\""));
     CHECK(opened.skin == expected);
     CHECK(opened.report.keepOriginal());
+
+    auto withoutPage = withEverything();
+    withoutPage.automationPage.reset();
+    CHECK(open(replaced(text, "#1e3a8a", "blue")).skin == withoutPage);
 
     expected.saturation = 100;
     CHECK(open(replaced(text, "\"saturation\": 40", "\"saturation\": 4000")).skin == expected);
