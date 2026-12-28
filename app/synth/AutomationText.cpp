@@ -233,12 +233,12 @@ juce::String shortNameOf(const std::optional<ControlName>& name)
 
 // Another effect can stand in the place now, or none. A reverb has two Gaps, of which Sync chooses one. And a band of
 // an EQ can be a Pass.
-juce::String whyItDoesNothing(const std::optional<ControlName>& name, const Song& song)
+juce::String whyItDoesNothing(const std::optional<ControlName>& name, const EffectPlaces& rack)
 {
     const auto inRack = name ? settingInRack(*name) : std::nullopt;
     if (!inRack)
         return {};
-    const auto& effect = song.effects.at(static_cast<std::size_t>(name->number - 1));
+    const auto& effect = rack.at(static_cast<std::size_t>(name->number - 1));
     if (!inRack->control.valueIn(effect))
         return juce::String{"no "} + inRack->kind.name + " in FX " + juce::String{name->number} + " now";
     const auto* slider = inRack->slider;
@@ -258,14 +258,25 @@ std::vector<ChangeText> textOf(const ControlChanges& changes, const Song& song)
         all.emplace_back(ControlName::from(text), &value);
     std::ranges::stable_sort(all, {}, [](const auto& each) { return placeOf(each.first); });
 
+    auto rack = song.effects; // As this note leaves it, because it can switch Sync over itself.
+    for (const auto& [name, value] : all)
+        if (const auto inRack = name ? settingInRack(*name) : std::nullopt)
+            if (const auto number = inRack->control.from(*value))
+                inRack->control.write(rack.at(static_cast<std::size_t>(name->number - 1)), *number);
+
     std::vector<ChangeText> texts;
     for (const auto& [name, value] : all) {
         auto control = name ? ownerText(*name) : juce::String{"Something of a newer version"};
         if (const auto setting = name ? settingText(*name) : juce::String{}; setting.isNotEmpty())
             control << ", " << setting;
-        texts.push_back({control, valueOf(name, *value, song), name, whyItDoesNothing(name, song)});
+        texts.push_back({control, valueOf(name, *value, song), name, whyItDoesNothing(name, rack)});
     }
     return texts;
+}
+
+juce::String nameWithoutValue(const ChangeText& change)
+{
+    return change.control + (change.name && settingText(*change.name).isEmpty() ? ", On" : "");
 }
 
 juce::String inOneLine(const ChangeText& change)

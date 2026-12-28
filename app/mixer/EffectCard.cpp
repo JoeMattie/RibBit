@@ -1,4 +1,6 @@
 #include "EffectCard.h"
+#include "LargeView.h"
+#include "pedals/OceanReverb.h"
 
 #include <cmath>
 
@@ -67,8 +69,12 @@ EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
     takeOut.setTitle("Remove " + getName());
     takeOut.setTooltip("Takes the effect out. What the tracks send here stays as it is.");
     takeOut.onClick = [this] { onReplace(NoEffect{}); };
-    edit.onClick = [this] { onEdit(); };
-    showLargeViewOpen(false);
+    edit.onClick = glass.onClick = [this] { onEdit(); };
+    edit.rightClick.action = [this] { return edit.isInNote() && onRightClickEdit(); };
+    glass.setMouseClickGrabsKeyboardFocus(false);
+    glass.setViewportIgnoreDragFlag(true);
+    glass.setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    nameEdit();
     for (auto* button : std::initializer_list<juce::TextButton*>{&edit, &takeOut}) {
         look::setSmallWords(*button);
         button->setMouseClickGrabsKeyboardFocus(false);
@@ -118,20 +124,21 @@ void EffectCard::openListOfKinds()
 void EffectCard::show(const Effect& effect)
 {
     const auto before = std::exchange(shown, effect);
-    plus.setVisible(isEmpty());
+    if (isEmpty())
+        plus.setVisible(true);
     on.setVisible(!isEmpty());
     on.setToggleState(isLit(onButton(), effect), juce::dontSendNotification);
-    if (hasLargeView())
-        addAndMakeVisible(edit);
-    else
-        removeChildComponent(&edit); // Not only hidden, because the page has another button that says Edit.
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
+    const bool isSameSea = hasOcean() && isSwitchedOn(before) == isSwitchedOn(effect); // Whatever the settings are.
     if (before.index() != effect.index())
         changeKind();
-    else if (pedal != nullptr && before != effect)
+    else if (pedal != nullptr && before != effect && !isSameSea)
         repaint(pedal->screen);
+    // Last, when the controls of a new effect are there. JUCE gives the keyboard from the plus to the first of them, or
+    // else to one in another place, and the shelf would slide there.
+    plus.setVisible(isEmpty());
 }
 
 void EffectCard::changeKind()
@@ -142,6 +149,20 @@ void EffectCard::changeKind()
             pedal = each->design();
     on.standOn(pedal);
     takeOut.standOn(pedal);
+    const bool hasHatch = pedal != nullptr && pedal->hatch;
+    edit.standOn(hasHatch ? pedal : nullptr);
+    glass.standOn(pedal);
+    const auto showOrTakeAway = [this](juce::Component& button, bool isHere) {
+        if (isHere)
+            addAndMakeVisible(button);
+        else
+            removeChildComponent(&button); // Not only hidden, because the page has another button that says Edit.
+    };
+    showOrTakeAway(edit, hasLargeView() && (hasHatch || pedal == nullptr));
+    showOrTakeAway(glass, hasLargeView() && pedal != nullptr);
+    glass.setWantsKeyboardFocus(!hasHatch); // Or the keyboard and a screen reader would find the same thing twice.
+    glass.setAccessible(!hasHatch);
+    nameEdit();
     setTooltip(pedal != nullptr ? kindOf(shown)->note : ""); // A box shows this itself.
     resized();
     repaint();
@@ -157,7 +178,7 @@ void EffectCard::showSquashed(float decibels)
 void EffectCard::showNeedle(float decibels)
 {
     if (!juce::exactlyEqual(std::exchange(sound.needle, decibels), decibels) && hasOcean() && pedal != nullptr)
-        repaint(pedal->screen);
+        repaint(oceanGauge);
 }
 
 void EffectCard::swimOn(double seconds)
@@ -178,9 +199,41 @@ void EffectCard::showLargeViewOpen(bool isOpen, const juce::String& hint)
 {
     for (auto* each : controls)
         each->showHint(hint);
-    edit.setButtonText(isOpen ? juce::String::charToString(0x2039) + "  All FX" : "Edit"); // As on the page of a skin.
-    edit.setTitle(isOpen ? "Back to all effects" : "Edit " + getName());
-    edit.setTooltip(isOpen ? "Shows the sends and all effects again." : "Shows all settings of " + getName() + ".");
+    isLargeViewOpen = isOpen;
+    nameEdit();
+}
+
+void EffectCard::showEditInNote(bool isInNote)
+{
+    if (std::exchange(isEditInNote, isInNote) != isInNote)
+        nameEdit();
+}
+
+void EffectCard::nameEdit()
+{
+    const bool isOnPedal = pedal != nullptr;
+    const bool leadsBack = isLargeViewOpen && !isOnPedal; // On a pedal it keeps its name and shows that it is on.
+    edit.setButtonText(leadsBack ? wordsOfWayBack() : "Edit");
+    edit.showInNote(isEditInNote && !leadsBack); // The sliders beside the way back have the edge themselves.
+    edit.setTitle(leadsBack ? "Back to all effects"
+                            : "Edit " + getName() + (edit.isInNote() ? ", changed by the note" : ""));
+    glass.setTitle(isOnPedal && pedal->hatch ? "Glass of " + getName() : "Edit " + getName());
+    const juce::String opens = isOnPedal ? "Shows the sound in " + getName() + " large, over the sends."
+                                         : "Shows all settings of " + getName() + ".";
+    const juce::String closes = isOnPedal ? "Shows the sends again." : "Shows the sends and all effects again.";
+    for (auto* button : std::initializer_list<juce::Button*>{&edit, &glass}) {
+        button->setTooltip(isLargeViewOpen ? closes : opens);
+        button->setToggleable(isOnPedal);
+        button->setToggleState(isLargeViewOpen && isOnPedal, juce::dontSendNotification);
+    }
+    if (edit.isInNote())
+        edit.setTooltip(edit.getTooltip() + howToTakeAllOutOfNote);
+}
+
+void EffectCard::focusEdit()
+{
+    juce::Button& button = edit.getParentComponent() != nullptr ? static_cast<juce::Button&>(edit) : glass;
+    button.grabKeyboardFocus();
 }
 
 void EffectCard::forgetInput()
@@ -224,6 +277,9 @@ void EffectCard::resized()
     if (pedal != nullptr) {
         on.setBounds(pedal->onField);
         takeOut.setBounds(pedal->remove);
+        glass.setBounds(glass.placeOnPedal());
+        if (pedal->hatch)
+            edit.setBounds(pedal->hatch->field);
         for (auto* each : controls)
             each->setBounds(getLocalBounds());
         return;

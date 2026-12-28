@@ -28,12 +28,13 @@ public:
 
     /// Lets the tracks go through the filters, EQs, compressors and tube drives, one after the other. Comes before
     /// addTo(), so that the other effects get what is left. `earlier` is what each track still plays of the song
-    /// before, and goes through those of that song. The last two are for the screen, if there is one.
+    /// before, and goes through those of that song. The last three are for the screen, if there is one.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         const HeardRack& wanted,
         WatchedEq* watchedEq = nullptr,
-        WatchedPlaces* watchedCompressors = nullptr);
+        WatchedPlaces* watchedCompressors = nullptr,
+        WatchedCompressor* watchedCompressor = nullptr);
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
     /// the length of a step now, also while the song is stopped. The last one is for the screen, if there is one.
@@ -75,7 +76,10 @@ private:
         /// Whatever holds no sound stands where it goes at once, unless something rings into it. `isQuiet` says whether
         /// nothing rings in the places before, and the answer says the same for the next place.
         bool arriveInSilence(bool isQuiet);
-        void letThrough(const TrackBlocks& tracks, WatchedEq* watched = nullptr, Squash* shown = nullptr);
+        void letThrough(const TrackBlocks& tracks,
+            WatchedEq* watchedEq = nullptr,
+            Squash* shown = nullptr,
+            WatchedCompressor* watchedCompressor = nullptr);
         void turnDown(float gain);
         void beginSteps() { eq.beginSteps(); }
         /// A compressor holds no sound.

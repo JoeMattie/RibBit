@@ -1,23 +1,29 @@
 #include "EqView.h"
+#include "EqSettings.h"
 
 namespace iconsequence::mixer {
+
+// What the point of a band stands for.
+static LargeView::Settings settingsOf(int band)
+{
+    LargeView::Settings all;
+    for (const auto& row : eqBandSettings()[static_cast<size_t>(band)].amounts.rows)
+        for (const auto& setting : row.settings)
+            all.push_back(setting.id);
+    return all;
+}
 
 EqView::EqView(AppContext& contextToUse) : context(contextToUse)
 {
     bands.onTouch = [this](int band) { choose(band); };
-    bands.onChange = [this](SliderBox& box, const Effect& effect) {
-        show(effect); // Another part of the view can move before the next show(), and must not take this back.
-        onChange(box, effect);
-    };
-    bands.onPress = [this](const Effect& effect) { onPress(effect); };
+    bands.onPress = [this](const EffectButton& button) { onPress(button); };
     bands.beforePress = [this] { beforePress(); };
     curve.onTouch = [this](int band) { choose(band); };
-    curve.onChange = [this](const Eq& eq) {
-        show(eq);
-        onChange(curve, eq);
-    };
-    curve.onGrab = [this] { onGrab(); };
+    curve.onGrab = [this](int band) { onGrab(settingsOf(band)); };
+    curve.onMove = [this](int band, const Eq& eq) { onMove(settingsOf(band), eq); };
+    curve.onTakeBack = [this] { onTakeBack(); };
     curve.onLetGo = [this] { onLetGo(); };
+    curve.onRightClick = [this](int band) { onTakeOutOfNote(settingsOf(band)); };
     curve.beforeMove = [this] { beforePress(); };
     choose(0);
     context.sound.addChangeListener(this);
@@ -59,6 +65,15 @@ void EqView::show(const Effect& effect)
 {
     curve.show(std::get<Eq>(effect));
     bands.show(effect);
+}
+
+// A point has the edge when the note changes anything of its band.
+void EqView::showWhatIsInNote()
+{
+    EqCurve::Bands inNote{};
+    for (int band = 0; band < Eq::bandCount; ++band)
+        inNote[static_cast<size_t>(band)] = bands.isInNote(band);
+    curve.showInNote(inNote);
 }
 
 void EqView::forgetInput()

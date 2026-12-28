@@ -335,7 +335,8 @@ TEST_CASE("Drive goes from warm to really dirty")
     CHECK(warm[7] < -50);
     const auto dirty = harmonicsAt(Wave::sine, 100);
     CHECK(dirty[1] > -12);
-    CHECK(dirty[7] > -35);
+    CHECK(dirty[6] > -25); // The 8th is almost gone at this level, and those beside it are not.
+    CHECK(dirty[8] > -25);
 }
 
 TEST_CASE("a square wave gets warm too, though a tube alone would leave it square")

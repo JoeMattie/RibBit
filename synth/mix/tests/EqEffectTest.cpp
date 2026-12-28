@@ -512,6 +512,35 @@ TEST_CASE("a change of type under a tone does not click and ends on the new filt
     }
 }
 
+TEST_CASE("while Frequency and Q of a band slide at once, each moment is as loud as the curve says, also at 8 kHz")
+{
+    constexpr double seconds = 2;
+    constexpr double tone = 700;
+    for (const double rate : {8000.0, 48000.0}) {
+        CAPTURE(rate);
+        const auto eqAt = [&](double frame) {
+            const double way = frame / (seconds * rate);
+            const auto hertz = static_cast<float>(200 * std::pow(10.0, way));
+            const auto q = static_cast<float>(0.5 * std::pow(16.0, way));
+            HeardEqBand moving = band(Type::bell, hertz, 12, q);
+            moving.frequency.slides = moving.q.slides = true;
+            return withBand(2, moving);
+        };
+        EqEffect effect(rate);
+        Tracks tracks(seconds, rate);
+        fillWithTone(tracks.blocks()[0], tone, rate, 0.1);
+        const int block = static_cast<int>(rate / 500);
+        run(effect, tracks, [&](int frame) { effect.follow(eqAt(frame + block), allTracks(full)); }, block);
+        const int window = static_cast<int>(rate / 50);
+        for (int start = window; start + window <= tracks.frames; start += window) {
+            CAPTURE(start);
+            const auto part = tracks.left(0).subspan(static_cast<std::size_t>(start), static_cast<std::size_t>(window));
+            const double louder = level(part) + 20;
+            CHECK(std::abs(louder - eqGainAt(eqAt(start + window / 2.0), tone, rate)) < 1);
+        }
+    }
+}
+
 TEST_CASE("a band that moves gets where it was going, also when the steps begin anew on the way")
 {
     const auto lastOf = [](bool startsAnew) {

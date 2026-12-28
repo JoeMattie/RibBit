@@ -13,7 +13,7 @@ public:
         const auto words = inOneLine(text);
         setTitle(words);
         setTooltip(words); // All of it, also when the name is too long for the row.
-        remove.setTitle("Take out " + text.control);
+        remove.setTitle("Take out " + nameWithoutValue(text));
         remove.setTooltip("Takes this out of the note. The control stays then as it was");
         remove.setMouseClickGrabsKeyboardFocus(false);
         remove.onClick = std::move(takeOut);
