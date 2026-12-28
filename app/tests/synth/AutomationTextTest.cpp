@@ -1,5 +1,7 @@
 #include "app.h"
 #include "synth/AutomationText.h"
+#include "synth/ControlLayout.h"
+#include "synth/ToText.h"
 
 #include <doctest/doctest.h>
 
@@ -68,9 +70,28 @@ TEST_CASE("the changes stand in the order of the screen, not of the alphabet")
     for (const auto& change : textOf(changes, Song{}))
         controls.add(change.control);
     CHECK(controls.joinIntoString("; ") ==
-          "Instrument 2, Glide; Instrument 2, Cutoff; Instrument 2, Attack; Instrument 2, Volume; "
+          "Instrument 2, Glide; Instrument 2, Volume; Instrument 2, Attack; Instrument 2, Cutoff; "
           "Instrument 2, oscillator 3, Cutoff; Instrument 10, Cutoff; Track 2, Volume; Track 10, Volume; "
           "Master, Volume; Something of a newer version");
+}
+
+TEST_CASE("the controls of a sound stand in the list as they do on the Synth panel from left to right")
+{
+    std::vector<const ControlInfo*> onPanel;
+    ControlChanges changes;
+    for (const auto& info : controlTable())
+        if (!info.hidden) {
+            onPanel.push_back(&info);
+            changes["instrument.1." + std::string{info.id}] = 0.0;
+        }
+    juce::StringArray listed, fromLeft;
+    for (const auto& change : textOf(changes, Song{}))
+        listed.add(toText(change.name.value().setting));
+    for (const auto& block : synthpage::layOut(onPanel, {0, 0, 1248, 169}))
+        for (const auto& place : block.places)
+            fromLeft.add(toText(place.control->id));
+    CHECK(listed.size() > 30);
+    CHECK(listed == fromLeft);
 }
 
 TEST_CASE("in a slot of the grid, an automation note has one word or a number")
