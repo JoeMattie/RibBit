@@ -313,6 +313,27 @@ TEST_CASE("Play again before the step has ended takes it back, and the other son
     CHECK(workspace.playhead().step == 3);
 }
 
+TEST_CASE("a song that is stopped in the background waits where it was heard last")
+{
+    TwoSongs rig;
+    Workspace& workspace = rig.workspace;
+    workspace.togglePlay();
+    rig.playStepByStep(2);
+    rig.run(100);
+    workspace.stopInBackground(); // There is nothing.
+    rig.run(100);
+    REQUIRE(workspace.isPlaying());
+    rig.change();
+    workspace.stopInBackground();
+    rig.playStepByStep(2);
+    CHECK_FALSE(workspace.isPlaying());
+    CHECK_FALSE(workspace.isPlayingInBackground());
+    CHECK(workspace.playhead().step == 2);
+    rig.change();
+    CHECK_FALSE(workspace.isPlaying());
+    CHECK(workspace.playhead() == PlayPosition{0, 2});
+}
+
 TEST_CASE("the other song goes on when there is nothing to play in the song in view")
 {
     TwoSongs rig;

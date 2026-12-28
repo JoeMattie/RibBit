@@ -376,6 +376,12 @@ bool LiveEngine::stop()
     return inView->inbox.send(StopPlaying{++presses});
 }
 
+bool LiveEngine::stopInBackground()
+{
+    OpenSong* other = inBackground();
+    return !other || other->inbox.send(StopPlaying{++presses});
+}
+
 bool LiveEngine::setOptions(const PlayOptions& options)
 {
     SetPlayOptions command{options};
