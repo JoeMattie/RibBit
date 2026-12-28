@@ -269,8 +269,9 @@ public:
     Status movePreset(OwnPresetNumber, const OwnPresetId& to);
     // One of the list, or that of an instrument as it is now.
     using AnySound = std::variant<SoundId, InstrumentNumber>;
-    // Puts a copy into another folder, or into the song. All else stays as it is. The copy keeps its name if that is
-    // free there, and otherwise it gets a number, as one of Defaults always does. Returns that new name.
+    // Puts a copy into another folder, or into the song. All else stays as it is, so each instrument goes on belonging
+    // to the sound that it had, or to none. The copy keeps its name if that is free there and would not give it an
+    // instrument. Otherwise it gets a number, as one of Defaults always does. Returns that new name.
     Result<std::optional<std::string>> copySound(const AnySound&, const SoundFolder& to);
     Status renameFolder(const std::string& folder, const juce::String& newName);
     Status deleteFolder(const std::string& folder); // With all sounds in it. The song keeps those that it uses.
@@ -328,6 +329,7 @@ private:
     Status saveInSong(const juce::String& name);
     Status saveInFolder(const juce::String& name, const std::string& folder);
     std::optional<PresetList::Entry> entryOf(const AnySound&) const;
+    std::string nameOfCopy(const Instrument& copy, const PresetList::Entry& from, const SoundFolder& to) const;
     Status copyIntoFolder(const Instrument&, const std::string& folder);
     Status copyIntoSong(const Instrument&);
     Result<OwnPreset> ownPresetFrom(const Instrument&, const OwnPresetId&) const; // Under this name in this folder.
