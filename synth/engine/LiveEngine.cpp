@@ -189,6 +189,8 @@ void LiveEngine::OpenSong::render(StereoBlock out) noexcept
     const Levels levels = player->render(*playable, out, &stepTimes, inbox.commandsTaken());
     for (std::size_t track = 0; track < trackLevels.size(); ++track)
         keepLoudest(trackLevels[track], levels.tracks[track]);
+    for (std::size_t group = 0; group < groupLevels.size(); ++group)
+        keepLoudest(groupLevels[group], levels.groups[group]);
     keepLoudest(songLevel, levels.song);
     framesAtRest = player->isAtRest() ? std::min(framesAtRest + out.frames(), framesUntilSleep) : 0;
 }
@@ -260,6 +262,8 @@ void LiveEngine::changeSongs()
     // What was refused and how loud it was while nobody looked says nothing.
     inView->jumpWasRefused.store(false, std::memory_order_relaxed);
     for (std::atomic<float>& level : inView->trackLevels)
+        level.store(0, std::memory_order_relaxed);
+    for (std::atomic<float>& level : inView->groupLevels)
         level.store(0, std::memory_order_relaxed);
     inView->songLevel.store(0, std::memory_order_relaxed);
 }
@@ -633,6 +637,8 @@ Levels LiveEngine::takeLevels()
     Levels levels;
     for (std::size_t track = 0; track < levels.tracks.size(); ++track)
         levels.tracks[track] = inView->trackLevels[track].exchange(0, std::memory_order_relaxed);
+    for (std::size_t group = 0; group < levels.groups.size(); ++group)
+        levels.groups[group] = inView->groupLevels[group].exchange(0, std::memory_order_relaxed);
     levels.song = inView->songLevel.exchange(0, std::memory_order_relaxed);
     levels.left = leftLevel.exchange(0, std::memory_order_relaxed);
     levels.right = rightLevel.exchange(0, std::memory_order_relaxed);

@@ -15,6 +15,8 @@ namespace iconsequence {
 /// The loudest sample in a stretch of sound. 1 is full scale.
 struct Levels {
     std::array<float, trackCount> tracks{}; ///< As they are heard, but for the master volume. 0 for a silent track.
+    /// Of the four tracks of each row together, on the louder side, as they are heard, but for the master volume.
+    std::array<float, rowCount> groups{};
     /// Of all tracks and effects, on the louder side, after the master volume. Without the metronome, and from before
     /// the limiter, so it can be above 1.
     float song = 0;
@@ -45,6 +47,7 @@ constexpr float placeOfFader(float volume)
 /// high as its fader does. Many sounds at once can stand higher, up to 1.
 struct MeterPlaces {
     std::array<float, trackCount> tracks{};
+    std::array<float, rowCount> groups{};
     float master = 0;
 
     friend bool operator==(const MeterPlaces&, const MeterPlaces&) = default;

@@ -100,6 +100,8 @@ std::optional<PreparedChange> prepared(const std::string& control, const Control
         return changeOfTrack(*name, stored);
     case Owner::effect:
         return changeOfEffect(*name, stored);
+    case Owner::trackGroup:
+        return std::nullopt;
     case Owner::master:
         break;
     }
@@ -177,6 +179,8 @@ std::optional<std::size_t> automated::numberOf(const ControlName& name)
             return std::nullopt;
         return Setting{owner, static_cast<std::size_t>(name.oscillator - 1), *control}.number();
     }
+    if (name.owner == Owner::trackGroup)
+        return std::nullopt;
     const auto send = placeOfSend(name.setting);
     const auto other = std::ranges::find(othersOfTrack, name.setting);
     if (!send && other == othersOfTrack.end())
