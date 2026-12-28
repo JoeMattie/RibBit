@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <random>
 #include <string>
+#include <tuple>
 #include <vector>
 
 using namespace iconsequence;
@@ -222,4 +223,31 @@ TEST_CASE("a chord stays as it is when its oscillators could not follow an autom
         changes["later." + std::to_string(number)] = 1.0;
     changes["instrument.1.cutoff"] = 700.0;
     CHECK_FALSE(becomesOscillators());
+}
+
+TEST_CASE("a noise loses a chord that is never heard, but not when an automation note gives it a wave that plays one")
+{
+    Song song = makeNewSong();
+    song.instruments = {with(majorPad, "waveform", "crunch")};
+    song.order.resize(1);
+    song.order[0] = {};
+    song.order[0].at(0) = song.patterns.at(0).id;
+    ControlChanges& changes = song.patterns.at(0).automation[{0, 4}].changes;
+    const auto keepsChord = [&] { return withOscillatorsForChords(song) == song; };
+    CHECK_FALSE(keepsChord());
+    CHECK(withOscillatorsForChords(song).instruments[0].controls.at("chord") == ControlValue("off"));
+    for (const auto& [name, wave, isKept] : std::vector<std::tuple<std::string, std::string, bool>>{
+             {"instrument.1.waveform", "hiss", false}, {"instrument.1.waveform", "saw", true},
+             {"instrument.1.waveform", "pulse", true}, {"instrument.1.waveform", "of a newer app", true},
+             {"instrument.2.waveform", "saw", false}, {"own_instrument.1.waveform", "saw", true},
+             {"own_instrument.2.waveform", "saw", false}, {"instrument.1.cutoff", "saw", false}}) {
+        CAPTURE(name);
+        CAPTURE(wave);
+        changes = {{name, wave}};
+        CHECK(keepsChord() == isKept);
+    }
+    changes = {{"own_instrument.1.waveform", "saw"}};
+    song.order[0].at(0) = std::nullopt;
+    song.order[0].at(1) = song.patterns.at(0).id; // There it means instrument 5.
+    CHECK_FALSE(keepsChord());
 }

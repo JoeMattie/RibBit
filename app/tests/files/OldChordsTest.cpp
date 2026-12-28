@@ -173,3 +173,35 @@ TEST_CASE("an own sound with a chord sounds as before, and its file stays as it 
     CHECK(rig.own->all().front().sound == opened.sound);
     checkSameSound(songWith(rig.own->all().front().sound), songWith(pad));
 }
+
+TEST_CASE("a chord of any wave becomes oscillators, also of a pulse, for which files have other names")
+{
+    const auto rules = soundRulesOf(controlTable());
+    std::vector<std::pair<std::string, double>> waves;
+    for (const auto& wave : controlInfo(Control::waveform).choices)
+        waves.emplace_back(wave.id, 50);
+    for (const double width : {40.0, 25.0, 12.5, 6.25, 3.0})
+        waves.emplace_back("pulse", width);
+    int converted = 0;
+    for (const auto& [wave, width] : waves) {
+        CAPTURE(wave);
+        CAPTURE(width);
+        auto before = pad;
+        before.controls["waveform"] = wave;
+        before.controls["width"] = width;
+        const auto soundText = soundToText(before, oldRules());
+        const auto songText = songToText(songWith(before), oldRules());
+        REQUIRE(soundText.ok());
+        REQUIRE(songText.ok());
+        const auto sound = soundFromText(soundText.value(), rules);
+        const auto song = songFromText(songText.value(), rules);
+        REQUIRE(sound.ok());
+        REQUIRE(song.ok());
+        CHECK(sound.value().sound.controls == song.value().song.instruments[0].controls);
+        CHECK(sound.value().sound.otherOscillators == song.value().song.instruments[0].otherOscillators);
+        CHECK(sound.value().sound.controls.at("chord") == ControlValue{"off"});
+        checkSameSound(song.value().song, songWith(before));
+        converted += hasOtherOscillators(sound.value().sound) ? 1 : 0;
+    }
+    CHECK(converted == static_cast<int>(waves.size()) - 3); // Crunch, Hiss and Clap never played a chord.
+}

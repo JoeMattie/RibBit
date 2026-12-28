@@ -177,6 +177,29 @@ std::bitset<rowCount> rowsOf(const Song& song, PatternId pattern)
     return rows;
 }
 
+/// Whether an automation note gives this instrument a wave that plays the chord, or one that only a newer app has.
+bool getsToneFromAutomation(const Song& song, int instrument)
+{
+    const int row = (instrument - 1) / tracksInPattern;
+    const ControlName byNumber{ControlName::Owner::instrument, instrument, std::string(controlInfo(Control::waveform).id)};
+    const auto isTone = [](const ControlChanges& changes, const ControlName& name) {
+        const auto change = changes.find(name.text());
+        if (change == changes.end())
+            return false;
+        const auto wave = valueFrom(controlInfo(Control::waveform), change->second);
+        return !wave || canMakeChord(*wave);
+    };
+    return std::ranges::any_of(song.patterns, [&](const Pattern& pattern) {
+        if (pattern.automation.empty())
+            return false;
+        const bool isInRow = row < rowCount && rowsOf(song, pattern.id).test(static_cast<std::size_t>(row));
+        return std::ranges::any_of(pattern.automation, [&](const auto& place) {
+            const ControlChanges& changes = place.second.changes;
+            return isTone(changes, byNumber) || (isInRow && isTone(changes, byNumber.ownOf(row)));
+        });
+    });
+}
+
 /// Lets all automation notes change the other oscillators of this instrument too. If one of them cannot, nothing changes.
 bool letAutomationFollow(Song& song, int instrument, const OldChord& chord)
 {
@@ -253,8 +276,9 @@ Song withOscillatorsForChords(Song song)
 {
     for (std::size_t index = 0; index < song.instruments.size(); ++index) {
         Instrument& sound = song.instruments[index];
+        const int number = static_cast<int>(index) + 1;
         const auto chord = chordToReplace(sound);
-        if (!chord || letAutomationFollow(song, static_cast<int>(index) + 1, *chord))
+        if (chord ? letAutomationFollow(song, number, *chord) : !getsToneFromAutomation(song, number))
             sound = withOscillatorsForChord(std::move(sound));
     }
     for (Instrument& sound : song.savedSounds)

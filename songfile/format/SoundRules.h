@@ -42,7 +42,8 @@ struct SoundRules {
     std::vector<std::string> wavesWithoutWidth{}; ///< Those whose width is ignored when a file has one.
     SynthVersion newestSynth{1};
     /// These give the sounds of an older file the settings of today, without a change of what they sound like. The one for
-    /// a song also looks after its automation notes. May be empty.
+    /// a song also looks after its automation notes. They get finished sounds, because a file has other names for a pulse.
+    /// May be empty.
     std::function<Instrument(Instrument)> bringSoundUpToDate{};
     std::function<Song(Song)> bringSongUpToDate{};
 
