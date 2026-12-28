@@ -47,6 +47,17 @@ void drawLargeSign(juce::Graphics& g, Icon sign, juce::Rectangle<int> area)
     g.addTransform(juce::AffineTransform::scale(larger));
     drawIcon(g, sign, area.withSizeKeepingCentre(signSize, signSize).toFloat() / larger);
 }
+
+// The small line below the name of a song.
+juce::String detailOf(const SongBrowser& browser, const SongBrowser::Row& song)
+{
+    const auto mark = openMark(browser, song);
+    if (mark.isNotEmpty() && browser.canOpen(song)) // An older version is open, and there is no room for more.
+        return mark;
+    const auto detail = mark.isNotEmpty() ? mark : daySaved(song);
+    const auto versions = versionsOf(song);
+    return versions.isEmpty() ? detail : detail + juce::String::fromUTF8(" \xc2\xb7 ") + versions;
+}
 } // namespace
 
 // All of them on one plate, which the view moves. It takes the mouse for all of them.
@@ -145,7 +156,8 @@ SongGallery::SongGallery(SongBrowser& songBrowser, Disk& disk)
     drag.changed = [this] { repaint(); };
     drag.dropped = [this](const auto& song, const auto& folder) {
         if (const auto* onto = entryOf(rows, folder))
-            browser.moveSong(song, *onto);
+            if (const auto* moved = entryOf(rows, song)) // With the files that the entry has now, as it is seen.
+                browser.moveSong(*moved, *onto);
     };
     setTitle("Folders and songs");
     setWantsKeyboardFocus(true);
@@ -395,9 +407,8 @@ void SongGallery::paintEntry(juce::Graphics& g, const Entry& entry)
     g.drawText(row->name, area.removeFromTop(nameHeight), juce::Justification::centred);
     g.setColour(isChosen ? look::colour::textOnActive : look::colour::textQuiet);
     g.setFont(look::font::label());
-    const auto detail = row->kind != Kind::song    ? endThatFits(row->where, look::font::label(), area.getWidth())
-                        : browser.isOpenSong(*row) ? juce::String{"Open now"}
-                                                   : daySaved(*row);
+    const auto detail = row->kind == Kind::song ? detailOf(browser, *row)
+                                                : endThatFits(row->where, look::font::label(), area.getWidth());
     g.drawText(detail, area.removeFromTop(detailHeight), juce::Justification::centred);
 }
 

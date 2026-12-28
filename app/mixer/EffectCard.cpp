@@ -6,7 +6,10 @@ namespace {
 constexpr int insideEdge = 6;
 constexpr int headerHeight = 24;
 constexpr int spaceBetweenBoxes = 3;
-constexpr int removeWidth = 56;
+constexpr int onWidth = 30;
+constexpr int removeWidth = 22;
+constexpr int besideName = 6;
+constexpr int placeNameWidth = 34;
 } // namespace
 
 EffectCard::PlusButton::PlusButton(const juce::String& placeName) : Button(placeName)
@@ -42,12 +45,18 @@ EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
         box->onValueChange = [this, &setting, box] { changeWith(setting, *box); };
         addChildComponent(box);
     }
+    onButton.setTitle(getName() + " on");
+    onButton.setTooltip("Off, you hear the song without the effect. Its settings and what the tracks send here stay.");
+    onButton.setToggleable(true); // Screen readers say whether it is on.
+    onButton.onClick = [this] { onSwitch(); };
     takeOut.setTitle("Remove " + getName());
     takeOut.setTooltip("Takes the effect out. What the tracks send here stays as it is.");
-    look::setSmallWords(takeOut);
-    takeOut.setMouseClickGrabsKeyboardFocus(false);
     takeOut.onClick = [this] { onReplace(NoEffect{}); };
-    addChildComponent(takeOut);
+    for (auto* button : {&onButton, &takeOut}) {
+        look::setSmallWords(*button);
+        button->setMouseClickGrabsKeyboardFocus(false);
+        addChildComponent(button);
+    }
     plus.onClick = [this] { onReplace(Delay{}); };
     addAndMakeVisible(plus);
 }
@@ -67,6 +76,8 @@ void EffectCard::show(const Effect& effect)
     const bool isOtherKind = std::exchange(shown, effect).index() != effect.index();
     const auto* delay = std::get_if<Delay>(&effect);
     plus.setVisible(delay == nullptr);
+    onButton.setVisible(delay != nullptr);
+    onButton.setToggleState(isSwitchedOn(effect), juce::dontSendNotification);
     takeOut.setVisible(delay != nullptr);
     for (int index = 0; index < settings.size(); ++index) {
         settings[index]->setVisible(delay != nullptr);
@@ -93,15 +104,19 @@ void EffectCard::paint(juce::Graphics& g)
     g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), look::size::corner, 1.0f);
     g.setColour(look::colour::text);
     g.setFont(look::font::heading());
-    g.drawText(getName() + "  " + nameOf(shown), takeOut.getBounds().withLeft(insideEdge + 2).withRight(takeOut.getX()),
-               juce::Justification::centredLeft, false);
+    auto words = onButton.getBounds().withLeft(onButton.getRight() + besideName).withRight(takeOut.getX());
+    g.drawText(getName(), words.removeFromLeft(placeNameWidth), juce::Justification::centredLeft, false);
+    g.setFont(look::font::label());
+    g.drawText(nameOf(shown), words, juce::Justification::centredLeft, false);
 }
 
 void EffectCard::resized()
 {
     plus.setBounds(getLocalBounds());
     auto area = getLocalBounds().reduced(insideEdge, 5);
-    takeOut.setBounds(area.removeFromTop(headerHeight).removeFromRight(removeWidth));
+    auto header = area.removeFromTop(headerHeight);
+    onButton.setBounds(header.removeFromLeft(onWidth));
+    takeOut.setBounds(header.removeFromRight(removeWidth));
     const int boxHeight = area.getHeight() / settings.size() - spaceBetweenBoxes;
     for (auto* box : settings) {
         area.removeFromTop(spaceBetweenBoxes);

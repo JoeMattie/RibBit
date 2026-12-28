@@ -18,6 +18,7 @@ struct EffectsRig : MixerRig {
 
     juce::Button& add(int place) { return test::find(*panel, "Add a delay to FX " + juce::String(place)); }
     juce::Button& remove(int place) { return test::find(*panel, "Remove FX " + juce::String(place)); }
+    juce::Button& onButton(int place) { return test::find(*panel, "FX " + juce::String(place) + " on"); }
     void press(juce::Button& button)
     {
         button.onClick();
@@ -35,6 +36,7 @@ TEST_CASE("a new song has a delay in FX 1, and no track sends anything")
         CAPTURE(place);
         CHECK(rig.add(place).isVisible() == (place > 1));
         CHECK(rig.remove(place).isVisible() == (place == 1));
+        CHECK(rig.onButton(place).isVisible() == (place == 1));
         for (const auto& name : settingNames)
             CHECK(rig.setting(place, name).isVisible() == (place == 1));
         for (int track = 1; track <= trackCount; ++track) {
@@ -201,6 +203,38 @@ TEST_CASE("an effect can be put in and taken out, with Undo, and the sends to it
     CHECK(rig.send(1, 4).isEnabled());
 }
 
+TEST_CASE("On switches an effect off and on, and its settings and sends stay and can still change")
+{
+    EffectsRig rig;
+    FaderMouse{rig.send(1, 1)}.drag(-65.0f);
+    rig.deliverChanges();
+    const auto before = rig.app.editor.song();
+    CHECK(rig.onButton(1).getToggleState());
+
+    rig.press(rig.onButton(1));
+    Delay off;
+    off.isOn = false;
+    CHECK(rig.effect(1) == Effect{off});
+    CHECK(rig.sent(1, 1) == 30);
+    CHECK_FALSE(rig.onButton(1).getToggleState());
+
+    FaderMouse{rig.setting(1, "Volume")}.drag(-20.0f);
+    FaderMouse{rig.send(2, 1)}.drag(-65.0f);
+    rig.deliverChanges();
+    CHECK(rig.delay().volume > off.volume);
+    CHECK(rig.sent(2, 1) == 30);
+    CHECK_FALSE(rig.delay().isOn);
+
+    rig.press(rig.onButton(1));
+    CHECK(rig.delay().isOn);
+    CHECK(rig.onButton(1).getToggleState());
+    for (int step = 0; step < 4; ++step)
+        rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.app.editor.song() == before);
+    CHECK(rig.onButton(1).getToggleState());
+}
+
 TEST_CASE("undo or another song while a box is held sticks, until the box is pressed again")
 {
     for (const bool isSend : {false, true})
@@ -285,5 +319,5 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
     };
     // Each track has a fader, a number, MUTE and SOLO beside its sends, and Master the first two.
     CHECK(check(rig.board()) == trackCount * (effectPlaceCount + 4) + 2);
-    CHECK(check(*rig.panel) == effectPlaceCount * (settingNames.size() + 1));
+    CHECK(check(*rig.panel) == effectPlaceCount * (settingNames.size() + 2));
 }

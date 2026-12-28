@@ -18,6 +18,7 @@ public:
 
     std::function<void(SliderBox&, const Effect&)> onChange; // A box was moved, and this is the effect with it.
     std::function<void(const Effect&)> onReplace;            // Something was put in or taken out.
+    std::function<void()> onSwitch;                          // On was pressed.
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -33,7 +34,8 @@ private:
 
     Effect shown;
     juce::OwnedArray<SliderBox> settings; // As in delaySettings(). Hidden while no delay stands here.
-    juce::TextButton takeOut{"Remove"};
+    juce::TextButton onButton{"On"};
+    juce::TextButton takeOut{juce::String::charToString(0xd7)}; // A cross. There is no room for a word.
     PlusButton plus;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectCard)
