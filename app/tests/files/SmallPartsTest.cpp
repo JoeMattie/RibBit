@@ -57,8 +57,11 @@ TEST_CASE("the song files know every control of the synth")
         CHECK(rule.id == info.id);
         CHECK(rule.lowest == lowestNumber(info));
         CHECK(rule.highest == highestNumber(info));
-        CHECK(rule.choices.size() == info.choices.size());
+        REQUIRE(rule.choices.size() == info.choices.size());
+        for (size_t choice = 0; choice < info.choices.size(); ++choice)
+            CHECK(isLaterChoice(rule, rule.choices[choice]) == info.choices[choice].cameLater);
         CHECK(rule.startingValue == toStore(info, info.defaultValue));
+        CHECK(rule.whenMissing == (rule.id == "arpeggio_speed" ? ControlValue{"4_per_step"} : rule.startingValue));
         CHECK(rule.canBeOff == canBeOff(info));
         CHECK(rule.leftOutUnlessChanged == info.cameLater);
         CHECK(rule.ofWholeSound == info.ofWholeSound);

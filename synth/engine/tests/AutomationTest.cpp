@@ -75,9 +75,10 @@ TEST_CASE("every control changes on the first sample of its step, exactly as if 
     std::vector<std::pair<std::string, ControlValue>> all{
         {"track.2.volume", 25.0}, {"track.6.mute", "on"}, {"track.2.solo", "on"}, {"master.volume", 30.0}};
     for (const ControlInfo& info : controlTable())
-        if (const std::string name = "instrument.2." + std::string(info.id); ControlName::from(name))
+        if (const std::string name = "instrument.2." + std::string(info.id);
+            info.control != Control::arpeggio1 && ControlName::from(name)) // The root is always 0.
             all.emplace_back(name, anotherValue(info, song.instruments[1]));
-    REQUIRE(all.size() == controlCount - 3 + 4);
+    REQUIRE(all.size() == controlCount - 4 + 4);
 
     // All but the ones that do nothing here, such as the length in steps while Length is in ms.
     CHECK(heardWhenChanged(song, all) >= static_cast<int>(all.size()) - 8);
@@ -90,7 +91,7 @@ TEST_CASE("every control of another oscillator changes in the same way, and a co
     std::vector<std::pair<std::string, ControlValue>> all;
     for (const ControlInfo& info : controlTable()) {
         const std::string setting(info.id);
-        if (!ControlName::from("instrument.2." + setting))
+        if (info.control == Control::arpeggio1 || !ControlName::from("instrument.2." + setting))
             continue;
         const Instrument& instrument = song.instruments[1];
         if (info.ofWholeSound) {
