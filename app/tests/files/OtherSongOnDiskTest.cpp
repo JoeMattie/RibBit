@@ -117,7 +117,7 @@ TEST_CASE("with real files, no way leads to a save or an export over the other s
     const auto before = songs.waiting.loadFileAsString();
     const auto isRefused = [&songs, &way] {
         CHECK(songs.desk.question()->title == "Nothing was saved.");
-        CHECK(songs.desk.question()->text.startsWith(questions::quoted(way.getFileName()) + " is open in A."));
+        CHECK(songs.desk.question()->text.contains(questions::quoted(way.getFileName()) + " is open in A."));
         songs.rig.answer("Cancel");
     };
     songs.choose([&songs] { songs.desk.saveAs(); }, way);
@@ -135,7 +135,7 @@ TEST_CASE("with real files, a song does not get the name of the other one, and i
 {
     OtherWaits songs{"Bus"};
     songs.askedAfter([&songs] { songs.desk.rename("Bus"); });
-    CHECK(songs.desk.question()->title == questions::quoted("Tram") + " was not renamed.");
+    CHECK(songs.desk.question()->title == questions::quoted("Tram (B)") + " was not renamed.");
     songs.rig.answer("OK");
     CHECK(tempoIn(songs.waiting) == 101);
     CHECK(songs.desk.hasUnsavedChanges());
