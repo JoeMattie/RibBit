@@ -128,6 +128,9 @@ public:
     struct Setting {
         std::optional<ControlValue> value; // Nothing when it is at its default because nobody has changed it.
         std::optional<ControlValue> drawnWave = {}; // For the wave only. It can be there while another one plays.
+        // For a switch in an armed note only, such as Length sync: what the note gives to the controls that the switch
+        // shows and hides, by id. Another choice leaves those that count with it.
+        ControlValues switched = {};
 
         bool operator==(const Setting&) const = default;
     };
@@ -295,6 +298,8 @@ private:
     void giveName(const std::string&, const SoundId&);
     const Instrument* shownSound() const;
     ControlName nameOf(const ControlInfo&) const;
+    std::vector<const ControlInfo*> switchedBy(const ControlInfo&) const;
+    void putIntoNote(const ControlInfo&, const Setting& wanted, HeldSlider);
 
     const Editor& editor;
     Workspace& workspace;

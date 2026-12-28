@@ -523,9 +523,23 @@ OpenInstrument::Setting OpenInstrument::setting(const ControlInfo& info) const
     if (const auto pitch = pitchOfNote(info))
         return {pitch->semitones ? ControlValue{static_cast<double>(*pitch->semitones)} : toStore(info, info.lowest)};
     auto stored = settingIn(settingsWith(info, *sound(), oscillator()), info);
-    if (isNoteArmed())
+    if (isNoteArmed()) {
         stored.value = workspace.valueInNote(nameOf(info));
+        for (const auto* other : switchedBy(info))
+            if (const auto value = workspace.valueInNote(nameOf(*other)))
+                stored.switched.emplace(other->id, *value);
+    }
     return stored;
+}
+
+/// The controls that this one shows and hides, such as the two for Length.
+std::vector<const ControlInfo*> OpenInstrument::switchedBy(const ControlInfo& info) const
+{
+    std::vector<const ControlInfo*> found;
+    for (const auto& other : allControls)
+        if (other.shownWhen && other.shownWhen->control == info.control)
+            found.push_back(&other);
+    return found;
 }
 
 void OpenInstrument::put(const ControlInfo& info, const Setting& wanted, const Turn* turn)
@@ -541,13 +555,9 @@ void OpenInstrument::put(const ControlInfo& info, const Setting& wanted, const T
         return;
     }
     if (isNoteArmed()) {
-        if (wanted.drawnWave != setting(info).drawnWave)
-            workspace.refusesWhileArmed();
-        else if (wanted.value)
-            workspace.moveControl(nameOf(info), *wanted.value, slider);
-        else
-            workspace.takeOutOfNote(nameOf(info), slider);
-        lastSeen = seenNow();
+        const bool isMoreThanOne = wanted.switched != setting(info).switched;
+        const auto own = turn == nullptr && isMoreThanOne ? beginTurn(false, &info) : nullptr; // For one undo step.
+        putIntoNote(info, wanted, own ? &own->slider : slider);
         return;
     }
     const auto index = info.ofWholeSound ? 0 : oscillator();
@@ -556,6 +566,26 @@ void OpenInstrument::put(const ControlInfo& info, const Setting& wanted, const T
     if (index > 0) // Without any setting it would count as one that was never on.
         settings.try_emplace(std::string{oscillatorSwitch}, std::string{oscillatorIsOn});
     changeOscillator(index, std::move(settings), turn);
+}
+
+void OpenInstrument::putIntoNote(const ControlInfo& info, const Setting& wanted, HeldSlider slider)
+{
+    const auto give = [&](const ControlInfo& control, const std::optional<ControlValue>& value) {
+        if (value == workspace.valueInNote(nameOf(control)))
+            return;
+        if (value)
+            workspace.moveControl(nameOf(control), *value, slider);
+        else
+            workspace.takeOutOfNote(nameOf(control), slider);
+    };
+    if (wanted.drawnWave != setting(info).drawnWave) {
+        workspace.refusesWhileArmed();
+    } else {
+        give(info, wanted.value);
+        for (const auto* other : switchedBy(info))
+            give(*other, stored(wanted.switched, other->id));
+    }
+    lastSeen = seenNow();
 }
 
 void OpenInstrument::takeBack(const ControlInfo& info, const Setting& before, const Turn& turn)
@@ -675,8 +705,13 @@ WaveLook OpenInstrument::lookOfWave(int place) const
 
 OpenInstrument::Setting OpenInstrument::settingAt(const ControlInfo& info, double place, const Setting& before) const
 {
-    if (info.control != Control::waveform)
-        return {toStore(info, place)};
+    if (info.control != Control::waveform) {
+        Setting chosen{toStore(info, place)};
+        for (const auto* other : switchedBy(info))
+            if (const auto value = stored(before.switched, other->id); value && other->shownWhen->value == place)
+                chosen.switched.emplace(other->id, *value);
+        return chosen;
+    }
     const auto choices = drawnChoices();
     if (const auto drawn = juce::roundToInt(place) - firstDrawn; drawn >= 0 && !choices.empty()) {
         const auto& chosen = choices[std::min(static_cast<size_t>(drawn), choices.size() - 1)];
