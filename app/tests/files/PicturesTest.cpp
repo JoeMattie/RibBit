@@ -181,6 +181,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"export-still-runs", questions::exportStillRuns("Night bus.wav")},
             {"could-not-open", questions::couldNotOpen(file, {ErrorKind::damagedFile, "This is not a song file."})},
             {"opened-repaired", questions::openedWithReport(file, repaired)},
+            {"opened-from-unsafe-drive", questions::openedFromUnsafeDrive(file)},
             {"opened-newer", questions::openedWithReport(file, newer)},
             {"delete-song", questions::deleteSong(file, false)},
             {"delete-song-with-spare-copy", questions::deleteSong(file, true)},

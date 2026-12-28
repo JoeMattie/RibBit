@@ -93,6 +93,7 @@ Question exportStillRuns(const juce::String& fileName);
 Question couldNotOpen(const juce::String& fileName, const Error&);
 // OK. Only for a report that has something to say.
 Question openedWithReport(const juce::String& fileName, const ReadReport&);
+Question openedFromUnsafeDrive(const juce::String& fileName);
 bool hasSomethingToSay(const ReadReport&);
 
 // Delete, Cancel
