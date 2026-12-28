@@ -1,4 +1,5 @@
 iconsequence_app_test(grid SOURCES
+    BackTest.cpp
     CarriedStopTest.cpp
     CloneTest.cpp
     CloneWithArrowsTest.cpp

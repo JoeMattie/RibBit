@@ -20,4 +20,9 @@ juce::String noteName(Pitch);
 void drawSlotMark(juce::Graphics&, juce::Rectangle<float> slotBounds, const Slot&, const look::InstrumentColours&,
                   const Pixels&);
 
+// A key like a note, in the colour of the back. It says what it changes, or how many controls. One that changes nothing
+// yet is hollow, one that is armed is red, and one that glides has the same curve as a note.
+void drawAutomationNote(juce::Graphics&, juce::Rectangle<float> slotBounds, const AutomationNote&, bool isArmed,
+                        const Pixels&);
+
 } // namespace iconsequence::grid
