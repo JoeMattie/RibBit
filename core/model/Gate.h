@@ -1,0 +1,27 @@
+#pragma once
+
+#include "core/support/Bounded.h"
+
+namespace iconsequence {
+
+/// In decibels. 0 is the top of the level meter of a track.
+using GateThreshold = Bounded<struct GateThresholdTag, -60, 0>;
+
+// In milliseconds.
+using GateAttack = Bounded<struct GateAttackTag, 1, 100>;
+using GateHold = Bounded<struct GateHoldTag, 10, 1000>; ///< Never shorter, or each wave of a low note could shut it.
+using GateRelease = Bounded<struct GateReleaseTag, 10, 2000>;
+
+/// Lets a track through only while it is loud, so that a sound that dies away is over earlier. Each track has a door of
+/// its own, and never opens that of another track.
+struct Gate {
+    GateThreshold threshold{-18}; ///< The door opens over it, and shuts when the track stays 6 dB below it.
+    GateAttack attack{1};         ///< How long the door takes to open.
+    GateHold hold{20};            ///< For how long the track has to be quiet until the door shuts.
+    GateRelease release{50};      ///< How long the door takes to shut, until nothing is left.
+    bool isOn = true;
+
+    friend bool operator==(const Gate&, const Gate&) = default;
+};
+
+} // namespace iconsequence
