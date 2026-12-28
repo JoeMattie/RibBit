@@ -211,6 +211,24 @@ TEST_CASE("a pattern without notes keeps its grey chip and its number in a song 
     CHECK(white > 100);
 }
 
+TEST_CASE("the picture of a song changes with the colour of an instrument, also when its chips are small")
+{
+    auto song = songOfDifferentPatterns(60);
+    for (const int side : {largePicture, 156}) {
+        CAPTURE(side);
+        const auto layout = songPictureLayout(60, side, 1);
+        const auto before = songPicture(song, layout, digitShapes());
+        auto other = song;
+        other.instruments.front().colour = OwnColour{255, 0, 0};
+        const auto after = songPicture(other, layout, digitShapes());
+        int most = 0;
+        for (int y = 0; y < side; ++y)
+            for (int x = 0; x < side; ++x)
+                most = std::max(most, largestDifference(before.getPixelAt(x, y), after.getPixelAt(x, y)));
+        CHECK(most > 40);
+    }
+}
+
 TEST_CASE("a chip in a song picture has the pixels of the chip in the Pattern Grid")
 {
     const auto song = songOfDifferentPatterns(60);
