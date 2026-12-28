@@ -43,7 +43,7 @@ TEST_CASE("an instrument's settings are made safe for the sound thread")
 TEST_CASE("a setting of a kind that the control does not have gets its default")
 {
     const InstrumentSound sound(
-        {.name = "Newer", .isDrum = false, .controls = {{"volume", "loud"}, {"pan", UnknownValue{"[1, 2]"}}, {"waveform", "drawn"}, {"chord", 2.0}}});
+        {.name = "Newer", .isDrum = false, .controls = {{"volume", "loud"}, {"pan", UnknownValue{"[1, 2]"}}, {"waveform", "painted"}, {"chord", 2.0}}});
     CHECK(sound[Control::volume] == 1.0f);
     CHECK(sound[Control::pan] == 0.0f);
     CHECK(sound.choice<Waveform>(Control::waveform) == Waveform::pulse);
@@ -101,7 +101,7 @@ TEST_CASE("a sound plays its wave as wide as Width says, and Hiss and Clap have 
     CHECK(InstrumentSound().source() == pulseOf(50));
     CHECK(sound("pulse", 12.5).source() == pulseOf(12.5));
     CHECK(sound("pulse", 30).source() == pulseOf(30));
-    for (std::size_t index = 0; index < static_cast<std::size_t>(Waveform::count); ++index) {
+    for (std::size_t index = 0; index < static_cast<std::size_t>(Waveform::drawn); ++index) {
         const auto waveform = static_cast<Waveform>(index);
         const std::string id{controlInfo(Control::waveform).choices[index].id};
         CAPTURE(id);

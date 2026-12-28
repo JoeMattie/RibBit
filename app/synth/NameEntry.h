@@ -6,10 +6,10 @@
 
 namespace iconsequence {
 
-// A line to type a name for a sound or a folder, with a button to agree and one to go back.
+// A line to type a name for a sound, a wave or a folder, with a button to agree and one to go back.
 class NameEntry final : public juce::Component {
 public:
-    enum class Names { sounds, folders };
+    enum class Names { sounds, folders }; // With a list of waves, the sounds are waves.
 
     NameEntry(const PresetList&, Names);
 
@@ -26,6 +26,10 @@ public:
     // For a preset that has a name. It cannot take the name of another one in its folder.
     void openForRenaming(const OwnPresetId& old, Accept);
     void openForFolder(const juce::String& suggestion, Accept);
+    // For a new wave that is still being made. It leaves the keyboard where it is, and nobody can agree before
+    // setReady(true). Another one with this name is replaced, after a warning.
+    void openBesideWork(const OwnPresetId& suggestion, Accept);
+    void setReady(bool);
     void takeKeyboard(); // Somebody goes on with the name after something else.
     std::function<void()> onClose;
 
@@ -35,7 +39,7 @@ public:
     void resized() override;
 
 private:
-    enum class Purpose { newSound, oldSound, newFolder };
+    enum class Purpose { newSound, oldSound, newFolder, newWave };
 
     void open(const OwnPresetId& start, Purpose, Accept);
     void showWhatNameMeans();
@@ -47,6 +51,7 @@ private:
     Purpose purpose;
     OwnPresetNumber toReplace = 0; // When there is one, Return does nothing. It takes a click on Replace.
     Accept acceptName;
+    bool isReady = true;
     TextField name;
     juce::TextButton acceptButton;
     DeliberatePress replacing{acceptButton};

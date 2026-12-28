@@ -220,7 +220,7 @@ TEST_CASE("a damaged list of oscillators costs only what is damaged")
 TEST_CASE("what a later version puts into an oscillator is kept, and the message names the oscillator")
 {
     const OpenedSound sound =
-        openedWithList(R"([null, {"waveform": "drawn", "detune": 4.50, "chord": "major", "oscillator": "solo"}])");
+        openedWithList(R"([null, {"waveform": "painted", "detune": 4.50, "chord": "major", "oscillator": "solo"}])");
     CHECK(sound.report.newer);
     CHECK(sound.report.repairs.empty());
     CHECK_FALSE(sound.report.losesParts);

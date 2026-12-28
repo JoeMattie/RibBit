@@ -6,7 +6,9 @@
 namespace iconsequence {
 
 namespace {
-constexpr int nameWidth = 212;   // A longer name scrolls. The message beside it has to be read in full.
+constexpr int nameWidth = 212; // A longer name scrolls. The message beside it has to be read in full.
+constexpr int leastNameWidth = 130;
+constexpr int messageWidth = 190;
 constexpr int acceptWidth = 104; // Room for Replace with its warning sign
 constexpr int cancelWidth = 88;
 constexpr int longestInMessage = 24; // Letters, so that the words around a name are still there.
@@ -22,7 +24,7 @@ juce::String shortened(const juce::String& longName)
 NameEntry::NameEntry(const PresetList& allPresets, Names names)
     : presets(allPresets),
       purpose(names == Names::folders ? Purpose::newFolder : Purpose::newSound),
-      name(names == Names::folders ? "Name of the folder" : "Name of the sound")
+      name("Name of the " + (names == Names::folders ? "folder" : allPresets.noun()))
 {
     name.setJustification(juce::Justification::centredLeft);
     name.setInputRestrictions(PresetList::longestName);
@@ -88,14 +90,28 @@ void NameEntry::openForFolder(const juce::String& suggestion, Accept whatToDo)
     open({suggestion.toStdString()}, Purpose::newFolder, std::move(whatToDo));
 }
 
+void NameEntry::openBesideWork(const OwnPresetId& suggestion, Accept whatToDo)
+{
+    open(suggestion, Purpose::newWave, std::move(whatToDo));
+}
+
+void NameEntry::setReady(bool ready)
+{
+    if (std::exchange(isReady, ready) != ready)
+        showWhatNameMeans();
+}
+
 void NameEntry::open(const OwnPresetId& newStart, Purpose newPurpose, Accept whatToDo)
 {
     start = newStart;
     purpose = newPurpose;
     acceptName = std::move(whatToDo);
+    isReady = purpose != Purpose::newWave;
     toReplace = 0; // Nobody has been warned yet since the line is open.
     name.setText(toText(start.name), false);
     showWhatNameMeans();
+    if (!isReady)
+        return;
     takeKeyboard();
     name.selectAll();
 }
@@ -104,8 +120,9 @@ void NameEntry::showWhatNameMeans()
 {
     const auto isRename = purpose == Purpose::oldSound;
     const auto isFolder = purpose == Purpose::newFolder;
+    const auto isWave = purpose == Purpose::newWave;
     const auto typed = name.getText().trim();
-    const auto problem = isFolder ? presets.problemWithFolderName(typed) : PresetList::problemWithName(typed);
+    const auto problem = isFolder ? presets.problemWithFolderName(typed) : presets.problemWithName(typed);
     const auto isItsOwn = isRename && isSameName(typed.toStdString(), start.name);
     const auto other = problem || isItsOwn || isFolder ? 0 : presets.ownNumber({typed.toStdString(), start.folder});
     if (const auto lost = isRename ? 0 : other; lost != toReplace) { // A warning about another sound is a new one.
@@ -115,25 +132,29 @@ void NameEntry::showWhatNameMeans()
             replacing.moveOldFocusTo(name);
     }
     look::setWarning(acceptButton, toReplace > 0);
-    acceptButton.setEnabled(!problem && !(isRename && other > 0));
+    acceptButton.setEnabled(isReady && !problem && !(isRename && other > 0));
     acceptButton.setButtonText(isFolder ? "Create" : (isRename ? "Rename" : (toReplace > 0 ? "Replace" : "Save")));
-    acceptButton.setTooltip(isFolder ? "Makes an empty folder with this name"
-                                     : (isRename ? "Gives your sound this name" : "Keeps this sound under this name"));
+    const auto noun = presets.noun();
+    acceptButton.setTooltip(isFolder ? juce::String{"Makes an empty folder with this name"}
+                                     : (isRename ? "Gives your " + noun : "Keeps this " + noun + " under") +
+                                           " this name");
 
     if (problem)
         say(typed.isEmpty() ? juce::String{} : *problem);
     else if (other > 0 && isRename) // The list can show another folder.
         say(shortened(shownFolderName(start.folder)) + " already has a sound with this name.");
     else if (other > 0)
-        say("This folder already has a sound with this name. This replaces it.");
+        say((isWave ? "You already have a wave" : "This folder already has a sound") +
+            juce::String{" with this name. This replaces it."});
     else if (!presets.own().areKeptForNextTime())
-        say("For now, your own sounds are gone when the app closes. The song keeps the ones it uses.");
+        say("For now, your own " + noun + "s are gone when the app closes. The song keeps the ones it uses.");
     else if (isRename)
         say("Renames " + nameWithFolder({shortened(toText(start.name)).toStdString(),
                                          shortened(shownFolderName(start.folder)).toStdString()}) + ".",
             look::colour::textQuiet);
     else
-        say(isFolder ? juce::String{} : "Goes into " + shownFolderName(start.folder) + ".", look::colour::textQuiet);
+        say(isFolder || isWave ? juce::String{} : "Goes into " + shownFolderName(start.folder) + ".",
+            look::colour::textQuiet);
 }
 
 void NameEntry::accept()
@@ -155,7 +176,8 @@ void NameEntry::say(const juce::String& text, juce::Colour colour)
 void NameEntry::resized()
 {
     auto area = getLocalBounds();
-    name.setBounds(area.removeFromLeft(nameWidth));
+    const auto besideMessage = area.getWidth() - acceptWidth - cancelWidth - 3 * look::size::gap - messageWidth;
+    name.setBounds(area.removeFromLeft(juce::jlimit(leastNameWidth, nameWidth, besideMessage)));
     area.removeFromLeft(look::size::gap);
     acceptButton.setBounds(area.removeFromLeft(acceptWidth));
     area.removeFromLeft(look::size::gap);
