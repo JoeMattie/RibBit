@@ -1,7 +1,9 @@
 #include "../AtGitHub.h"
+#include "../OtherSkin.h"
 #include "Drawing.h"
 #include "ExamplePatterns.h"
 #include "TestGrid.h"
+#include "look/Skins.h"
 
 #include <doctest/doctest.h>
 
@@ -154,6 +156,21 @@ TEST_CASE("another colour of an instrument, or its Arp, redraws its notes and no
 
 // Clipping can round a soft edge slightly differently. A forgotten area differs by far more.
 constexpr int tooSmallToSee = 8;
+
+TEST_CASE("with the instrument in the notes, another colour of an instrument redraws its tails too")
+{
+    const test::SkinForATest skin{look::withInstrumentInNotes({}, true)};
+    GridPicture before;
+    before.slots = test::patternWithManyTails();
+    before = test::withTails(before);
+    before.instrumentColours.fill(juce::Colours::blue);
+    auto after = before;
+    after.instrumentColours.fill(juce::Colours::orange);
+    auto image = test::drawGrid(before);
+    REQUIRE(test::largestDifference(image, test::drawGrid(after)) > tooSmallToSee);
+    test::redrawChanges(image, before, after);
+    CHECK(test::largestDifference(image, test::drawGrid(after)) <= tooSmallToSee);
+}
 
 TEST_CASE("redrawing only what changed looks the same as drawing everything")
 {
