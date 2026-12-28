@@ -28,13 +28,15 @@ int widthOf(const juce::Font& font, const juce::String& text)
     return juce::GlyphArrangement::getStringWidthInt(font, text);
 }
 
-/// On the upper left corner, a little outside. A wide cap goes higher, so that the picture of the button stays free.
+/// On the upper left corner, a little outside. A wide cap goes higher, so that what stands on the button stays free. So
+/// does each on a low button, and it stays nearer to it, because the next button can be close.
 juce::Rectangle<int> placeOfCap(juce::Rectangle<int> button, const juce::String& key)
 {
-    constexpr int widestLow = 24, mostAbove = 10;
+    constexpr int widestLow = 24, mostAbove = 10, lowButton = 2 * capHeight;
     const int width = std::max(capHeight, widthOf(capFont(), key) + 2 * besideKey + 1);
-    const int above = width <= widestLow ? 3 : std::min(mostAbove, button.getHeight() / 3);
-    return {button.getX() - 4, button.getY() - above, width, capHeight};
+    const bool isLow = button.getHeight() < lowButton;
+    const int above = width <= widestLow && !isLow ? 3 : std::min(mostAbove, button.getHeight() / 3);
+    return {button.getX() - (isLow ? 2 : 4), button.getY() - above, width, capHeight};
 }
 
 } // namespace
