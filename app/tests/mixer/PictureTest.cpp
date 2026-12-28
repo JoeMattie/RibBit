@@ -1,6 +1,8 @@
 #include "../Contrast.h"
 #include "../Messages.h"
+#include "../OtherSkin.h"
 #include "../controls/Rig.h"
+#include "look/Skins.h"
 #include "mixer/TrackStrip.h"
 
 using namespace iconsequence;
@@ -173,6 +175,13 @@ TEST_CASE("pictures of the mixer over a song that plays, with delays and reverbs
     for (const auto& size : windowSizes) {
         page.setSize(size.x, size.y);
         keepToLookAt(page, "mixer-with-song-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+
+    page.setSize(960, 600);
+    const test::SkinForATest usualAfterwards{{}};
+    for (const auto& [name, skin] : look::readyMadeSkins()) {
+        look::changeSkin(skin, page); // While the mixer is open.
+        keepToLookAt(page, "mixer-" + name + "-960x600");
     }
 }
 
