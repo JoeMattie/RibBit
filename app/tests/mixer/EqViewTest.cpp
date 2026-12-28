@@ -150,6 +150,8 @@ TEST_CASE("the way back from the large view is a button, and also Escape")
     REQUIRE(isAsBefore());
     rig.open();
     CHECK_FALSE(isAsBefore());
+    const auto arrow = juce::String::charToString(0x2039);
+    CHECK(test::find<juce::TextButton>(*rig.panel, "Back to all effects").getButtonText() == arrow + "  All FX");
     rig.press("Back to all effects");
     CHECK(isAsBefore());
     rig.open();
@@ -518,7 +520,7 @@ TEST_CASE("the tones that go through the EQ move behind its curve, and only whil
     }
     SUBCASE("the way back ends it")
     {
-        rig.press("Edit FX 4");
+        rig.press("Back to all effects");
         const auto before = watched.framesHeard();
         letItPlay(2);
         CHECK(watched.framesHeard() == before);
