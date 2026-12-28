@@ -87,9 +87,10 @@ public:
     // What somebody plays on a track in live recording. A visit is one time that the playhead comes to a step, counted
     // as in stepsStarted(). Nothing happens when that one has begun already. play() and stop() end both.
 
-    /// On this visit, the song leaves the track alone: its slot is the one that somebody just plays. A jump ends it.
+    /// On this visit, the song leaves the track alone: its slot is the one that somebody just plays.
     void leaveOut(int track, std::uint32_t visit);
-    /// Lets go of the track when this visit begins, unless the song has something of its own there or before that.
+    /// Lets go of the track when this visit begins, unless the song has something of its own there or before that. When
+    /// that is a glide note there, the sound goes on in it, and is let go one step later.
     void letGoAt(int track, std::uint32_t visit);
     /// Takes back the last letGoAt() of this track.
     void keepHolding(int track);
@@ -114,9 +115,20 @@ public:
     /// How many steps have started. It tells a step that starts again from one that goes on.
     std::uint32_t stepsStarted() const { return startedSteps; }
 
+    /// Whether the step that plays now, or that played last, does not simply follow the one before it: after play(), after
+    /// a jump, and when the whole song starts over. When the loop goes back to its start, that follows.
+    bool startedAnew() const { return isNewStart; }
+
+    /// The pattern that plays in this row, or that played last. Null when this song does not have it.
+    const Pattern* playingPattern(int row, const Song& song) const;
+
     /// While playing, the frames from now to the end of the step, if the tempo and the shuffle stay as they
     /// are in this song. Call it with the song of the last render() or carryOutRequests().
     std::int64_t framesLeftInStep(const Song& song) const;
+
+    /// While playing, how far the column had come so many frames ago, in ticks. The step that plays now must have begun by
+    /// then. It is never less than the start of that step, which is moved to a whole sample.
+    double ticksInColumn(const Song& song, int framesAgo) const;
 
     /// True while a jump waits for the step that plays now to end.
     bool isJumpWaiting() const { return waitingJump.has_value(); }
@@ -172,11 +184,11 @@ private:
     void startClock(const Song& song);
     void moveOn(const Song& song, int frame, std::vector<NoteEvent>& events);
     bool goToNextStep(const Song& song);
-    void leaveNothingOut();
     static bool canHappen(const Jump& jump, const Song& song);
     bool goToPlace(int place, const Song& song);
     bool goTo(const std::optional<PlayPosition>& position, const Song& song);
     std::optional<PlayPosition> afterColumnEnd(const Song& song) const;
+    bool startsOver(const PlayPosition& next) const;
     void playStep(const Song& song, int frame, std::vector<NoteEvent>& events);
     InstrumentNumber instrumentInColumn(const Song& song, int track, const Note& note) const;
     void end(PlayState reason, int frame, std::vector<NoteEvent>& events);
@@ -187,6 +199,7 @@ private:
     PlayState playState = PlayState::stopped;
     PlayPosition current;
     std::uint32_t startedSteps = 0;
+    bool isNewStart = false;
 
     // The patterns that play and what they hold, as it was when the song last had them, and their place in the order.
     std::array<std::optional<PlayingPattern>, rowCount> playingPatterns;

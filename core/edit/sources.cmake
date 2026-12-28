@@ -1,13 +1,16 @@
 set(sources
+    AutomationCommands.cpp
     Editor.cpp
     InstrumentCommands.cpp
     NewPattern.cpp
+    OwnStop.cpp
     Selection.cpp
     SlotCommands.cpp
     SongCommands.cpp
     Take.cpp
     TrackLockCommands.cpp)
 set(tests
+    tests/AutomationCommandsTest.cpp
     tests/EditorTest.cpp
     tests/EditWhilePlayingTest.cpp
     tests/HistoryTest.cpp

@@ -178,10 +178,14 @@ std::optional<Key> TwoRowLayout::keyOfMidi(int number, Pitch start)
     const auto pitch = Pitch::from(start.value() + whiteKeys + (isTop ? semitonesToNextRow : 0));
     if (!pitch)
         return std::nullopt;
-    const Key key(*pitch, isTop ? KeyRow::top : KeyRow::bottom);
-    const Key sameNote(*pitch, isTop ? KeyRow::bottom : KeyRow::top);
+    return Key(*pitch, isTop ? KeyRow::top : KeyRow::bottom);
+}
+
+Key TwoRowLayout::keyThatShows(Key held, Pitch start) const
+{
+    const Key sameNote(held.pitch, held.row == KeyRow::top ? KeyRow::bottom : KeyRow::top);
     // A key that sounds should be seen, if only in the other row.
-    return !isInView(key, start) && isInView(sameNote, start) ? sameNote : key;
+    return !isInView(held, start) && isInView(sameNote, start) ? sameNote : held;
 }
 
 std::optional<Key> TwoRowLayout::keyAt(juce::Point<float> point, Pitch start, juce::Rectangle<float> area) const

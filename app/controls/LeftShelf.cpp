@@ -39,11 +39,6 @@ juce::String cloneWithArrow()
     return "Clone " + juce::String::charToString(arrowToTheRight);
 }
 
-bool holdsAnything(const Slot& slot)
-{
-    return !std::holds_alternative<Empty>(slot);
-}
-
 } // namespace
 
 LeftShelf::LeftShelf(AppContext& contextToUse, ShelfHotkeys::LetterAt letterAt)
@@ -52,7 +47,8 @@ LeftShelf::LeftShelf(AppContext& contextToUse, ShelfHotkeys::LetterAt letterAt)
       play(contextToUse.workspace),
       cloneToTheRight(Icon::cloneToTheRight, cloneWithArrow(), "Clone notes to the right",
                       "Copies the selected notes right behind themselves, over what is there. Gaps erase in Options "
-                      "decides about their empty slots")
+                      "decides about their empty slots"),
+      noteChanges(contextToUse.workspace)
 {
     setTitle("Play and edit");
     setFocusContainerType(FocusContainerType::focusContainer);
@@ -68,10 +64,16 @@ LeftShelf::LeftShelf(AppContext& contextToUse, ShelfHotkeys::LetterAt letterAt)
     connectEdit(rotateLeft, [this] { workspace.rotate(-1); });
     connectEdit(rotateRight, [this] { workspace.rotate(1); });
     connectEdit(patternBreak, [this] { workspace.enterBreak(); });
-    connectEdit(stopNote, [this] { workspace.enterStop(); });
+    connectEdit(stopNote, [this] {
+        if (workspace.side() == PatternSide::automation)
+            workspace.putAutomationNote(workspace.cursor());
+        else
+            workspace.enterStop();
+    });
     connectStepButton(stepBack, -1, stepBackPress);
     connectStepButton(stepForward, 1, stepForwardPress);
     addPitchButtons();
+    addChildComponent(noteChanges);
 
     hotkeys.emplace(buttonsInOrder(), contextToUse.toggles, std::move(letterAt));
     keys.onDown = [this](const juce::KeyPress& key) {
@@ -146,27 +148,46 @@ void LeftShelf::addPitchButtons()
 void LeftShelf::refresh()
 {
     const bool canEdit = workspace.canEditNotes();
+    const bool canSelect = !workspace.isGridCovered() && !workspace.cursorFollows();
     loop.setOn(workspace.isLooping());
     undo.setEnabled(!workspace.isHalfDone() && context.editor.canUndo());
     redo.setEnabled(!workspace.isHalfDone() && context.editor.canRedo());
 
-    const auto selected = copySlots(workspace.shownSlots(), workspace.selection()).slots;
-    clear.setEnabled(canEdit && std::ranges::any_of(selected, holdsAnything));
+    clear.setEnabled(canEdit && canSelect && workspace.isAnythingSelected());
     // A press on it also ends Select.
     clone.setEnabled(!workspace.isGridCovered() && (workspace.canClone() || workspace.isSelecting()));
     clone.setOn(workspace.isCloning());
     cloneToTheRight.setEnabled(!workspace.isGridCovered() && workspace.canCloneToTheRight());
+    select.setEnabled(canSelect || workspace.isSelecting());
     select.setOn(workspace.isSelecting());
     for (auto* button : {&stepBack, &stepForward})
-        button->setEnabled(!workspace.isGridCovered() && !workspace.isCloning());
-    for (auto* button : {&patternBreak, &stopNote})
-        button->setEnabled(canEdit);
+        button->setEnabled(canSelect && !workspace.isCloning());
+    const bool showsNotes = workspace.side() == PatternSide::notes;
+    patternBreak.setEnabled(canEdit && showsNotes);
+    refreshStopNote(showsNotes);
+    stopNote.setEnabled(canEdit);
     const bool canRotate = canEdit && workspace.selection().steps > 1;
     rotateLeft.setEnabled(canRotate);
     rotateRight.setEnabled(canRotate);
     const bool canTranspose = canEdit && workspace.isNoteSelected();
-    for (auto* button : pitchButtons)
+    for (auto* button : pitchButtons) {
         button->setEnabled(canTranspose);
+        button->setVisible(showsNotes);
+    }
+    noteChanges.setVisible(!showsNotes);
+    if (!showsNotes)
+        noteChanges.refresh();
+}
+
+/// The back has no stops, so the button puts what belongs there.
+void LeftShelf::refreshStopNote(bool showsNotes)
+{
+    if (showsNotes)
+        stopNote.change(Icon::stopNote, "Stop note", "Stop note",
+                        "Ends the notes on the selected tracks, at the step of the cursor");
+    else
+        stopNote.change(Icon::automationNote, "Add note", "Add automation note",
+                        "Puts one at the cursor. When the song gets there, it changes the controls that you give it");
 }
 
 void LeftShelf::paint(juce::Graphics& g)
@@ -196,6 +217,10 @@ void LeftShelf::resized()
                            columnStep - buttonWidth - leftOfButton});
         button.setBounds(x - leftOfButton, edge[0], columnStep, edge[1] - edge[0]);
     }
+    constexpr int rowsWithoutPitch = 3;
+    noteChanges.setBounds(look::size::gap, rowEdges[rowsWithoutPitch] + aboveFirstRow,
+                          buttonsInRow * columnStep - (columnStep - buttonWidth),
+                          rowEdges.back() - rowEdges[rowsWithoutPitch] - 2 * aboveFirstRow);
 }
 
 } // namespace iconsequence

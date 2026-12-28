@@ -23,6 +23,8 @@ public:
     void show(const TrackSettings&, const juce::String& whySilent);
     // Nothing can be sent to an empty place.
     void showEffects(const EffectPlaces&);
+    // The same as showInNote() for the two buttons.
+    void showSwitchesInNote(bool isMuteInNote, bool isSoloInNote);
     void forgetInput();
 
     // A button was pressed. It only lights up or goes out when show() says so.
@@ -31,6 +33,7 @@ public:
 
     const juce::OwnedArray<SliderBox>& sendBoxes() const { return sends; } // One for each place.
 
+    void paintOverChildren(juce::Graphics&) override;
     void resized() override;
 
     // From the top of one send to the next, how much of the strip lies above the first, and what all of them take.
@@ -46,6 +49,7 @@ private:
     juce::TextButton mute{"MUTE"};
     juce::TextButton solo{"SOLO"};
     SilentSign silentSign;
+    bool isMuteInNote = false, isSoloInNote = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TrackStrip)
 };

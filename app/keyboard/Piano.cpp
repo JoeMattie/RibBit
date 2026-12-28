@@ -116,7 +116,10 @@ bool Piano::hasHeldKeys() const
 KeyState Piano::stateOf(Key key) const
 {
     const auto letter = std::ranges::find(letters, std::optional(key), &ComputerKey::plays);
-    return {.isDown = std::ranges::any_of(fingers, [key](const auto& one) { return one.second.holds == key; }),
+    const auto shows = [this, key](const auto& one) {
+        return one.second.holds && layout->keyThatShows(*one.second.holds, first) == key;
+    };
+    return {.isDown = std::ranges::any_of(fingers, shows),
             .letter = letter != letters.end() ? letter->label : juce::String{}};
 }
 

@@ -14,6 +14,7 @@ static_assert(sizeof(SongPlayer) <= 16 * 1024);
 namespace {
 
 constexpr int longestSlice = 512;
+constexpr int framesPerSlide = 64; ///< So often a control moves that slides, counted from the start of the step.
 constexpr double shortestTapSeconds = 0.01; // A key that goes down and up between two blocks is still heard.
 
 void keepLoudest(Levels& loudest, const Levels& levels)
@@ -34,17 +35,18 @@ bool isNoteStart(const NoteEvent& event)
     return std::holds_alternative<NoteStart>(event.action);
 }
 
+bool isGlide(const NoteEvent& event)
+{
+    const auto* start = std::get_if<NoteStart>(&event.action);
+    return start && start->note.glide;
+}
+
 Layer layerOf(const Touch& touch)
 {
     return touch.kind == Touch::Kind::preview ? Layer::preview : Layer::main;
 }
 
 } // namespace
-
-PlayableSong::PlayableSong(std::shared_ptr<const Song> songToPlay)
-    : source(std::move(songToPlay)), sounds(source->instruments.begin(), source->instruments.end())
-{
-}
 
 SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options)
     : sampleRate(sampleRateToUse)
@@ -68,6 +70,8 @@ SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options)
 void SongPlayer::carryOnFrom(const SongPlayer& old)
 {
     sequencer.carryOnFrom(old.sequencer);
+    heard = old.heard;
+    stepSeen = old.stepSeen;
     metronome.setOn(old.metronome.isOn());
     waiting = old.waiting;
 }
@@ -81,19 +85,35 @@ bool SongPlayer::takeRefusal()
 Levels SongPlayer::render(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand)
 {
     Levels loudest;
-    for (int start = 0; start < out.frames(); start += sliceFrames) {
-        const StereoBlock slice = out.part(start, std::min(sliceFrames, out.frames() - start));
+    for (int start = 0; start < out.frames();) {
+        events.clear();
+        noticeOtherSong(song.song());
+        carryOutWaiting(song.song());
+        const StereoBlock slice = out.part(start, framesOfSlice(song, out.frames() - start));
         keepLoudest(loudest, renderSlice(song, slice, times, lastCommand));
+        start += slice.frames();
     }
     return loudest;
+}
+
+/// With automation, every step begins with a slice, so that all of its changes come exactly on time.
+int SongPlayer::framesOfSlice(const PlayableSong& song, int framesLeft) const
+{
+    const int most = std::min(sliceFrames, framesLeft);
+    if (song.automation().isEmpty() || sequencer.state() != PlayState::playing)
+        return most;
+    const std::int64_t untilNextStep = sequencer.framesLeftInStep(song.song());
+    if (untilNextStep == 0)
+        return song.automation().allSlides().empty() ? most : std::min(most, framesPerSlide);
+    const auto& place = sequencer.position().place;
+    const bool slides = place && !song.automation().slidesIn(*place).empty();
+    const int untilNextSlide = slides ? framesPerSlide - framesSinceSlide : most;
+    return static_cast<int>(std::min<std::int64_t>({most, untilNextSlide, untilNextStep}));
 }
 
 Levels SongPlayer::renderSlice(
     const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand)
 {
-    events.clear();
-    noticeOtherSong(song.song());
-    carryOutWaiting(song.song());
     const std::size_t firstSongEvent = events.size();
     if (times)
         times->beforePart(sequencer, song.song(), lastCommand);
@@ -103,21 +123,53 @@ Levels SongPlayer::renderSlice(
         times->afterPart(sequencer, song.song(), out.frames());
     const std::span<const float> click = metronome.afterPart(sequencer, out.frames());
     releaseSounded(firstSongEvent, out.frames());
+    const bool isAutomated = followAutomation(song, out.frames());
     const TrackBlocks tracks = buffers.blocks(out.frames());
     const TrackBlocks earlier = earlierBuffers.blocks(out.frames());
     const double stepFrames = sequencer.stepLength(song.song());
-    synth.render(events, song.instruments(), stepFrames, tracks, earlier);
-    return mixer.mix(song.song(), stepFrames, tracks, earlier, out, click);
+    synth.render(events, isAutomated ? heard.instruments() : song.instruments(), stepFrames, tracks, earlier);
+    const MixSettings settings{.tracks = isAutomated ? heard.tracks() : song.song().tracks,
+        .effects = song.song().effects,
+        .master = isAutomated ? heard.masterVolume() : song.song().masterVolume,
+        .stepFrames = stepFrames};
+    return mixer.mix(settings, tracks, earlier, out,
+                     {click, song.song().masterVolume}); // So that automation never hides the click.
+}
+
+/// Makes the changes of a step that has begun, before its notes are heard. False when the song sounds as it is.
+bool SongPlayer::followAutomation(const PlayableSong& song, int frameCount)
+{
+    const bool stepHasBegun = std::exchange(stepSeen, sequencer.stepsStarted()) != sequencer.stepsStarted();
+    const int framesBefore = stepHasBegun ? 0 : framesSinceSlide;
+    framesSinceSlide = (framesBefore + frameCount) % framesPerSlide;
+    if (song.automation().isEmpty() && !heard.hasChanges())
+        return false;
+    heard.follow(song);
+    if (stepHasBegun) {
+        heard.beginStep(song, sequencer);
+        if (sequencer.startedAnew() && synth.isSilent())
+            mixer.startAfresh(); // The first note must not begin while the faders are still on their way.
+    }
+    if (sequencer.state() == PlayState::playing && framesBefore == 0)
+        heard.slide(song, sequencer, sequencer.ticksInColumn(song.song(), frameCount));
+    return true;
 }
 
 /// What still sounds belongs to the song before, and must not change to the sounds and faders of this one.
 void SongPlayer::noticeOtherSong(const Song& song)
 {
-    if (playedSong && *playedSong != song.identity.value) {
-        synth.leaveSong(mixer.faders());
-        mixer.leaveSong();
-    }
+    if (playedSong && *playedSong != song.identity.value)
+        beginWithSavedSettings();
     playedSong = song.identity.value;
+}
+
+/// What sounds now rings on as it is heard now, but its echoes end. What comes next is heard as the song has it, from
+/// its first sample on.
+void SongPlayer::beginWithSavedSettings()
+{
+    synth.leaveSong(mixer.faders());
+    mixer.leaveSong();
+    heard.forgetChanges();
 }
 
 void SongPlayer::carryOutWaiting(const Song& song)
@@ -207,6 +259,8 @@ void SongPlayer::carryOut(const SoundNote& command, const Song& song)
     if (isForStoppedSong && sequencer.state() == PlayState::playing)
         return;
 
+    if (sequencer.state() != PlayState::playing && heard.hasChanges())
+        beginWithSavedSettings();
     const Layer layer = layerOf(command.by);
     SoundedNote& note = soundedOn(layer, command.track);
     if (note.state == Sounding::shortTap)
@@ -220,6 +274,7 @@ void SongPlayer::carryOut(const SoundNote& command, const Song& song)
     if (layer != Layer::main)
         return;
     sequencer.keepHolding(command.track);
+    note.isRecorded = command.visit.has_value();
     if (command.visit)
         sequencer.leaveOut(command.track, *command.visit);
 }
@@ -252,6 +307,11 @@ void SongPlayer::carryOut(const SetMetronome& command, const Song&)
 void SongPlayer::carryOut(const SetHalfSpeed& command, const Song&)
 {
     sequencer.setHalfSpeed(command.isOn);
+}
+
+void SongPlayer::carryOut(const KeepByHand& command, const Song&)
+{
+    heard.keepByHand(command.control);
 }
 
 SongPlayer::SoundedNote& SongPlayer::soundedOn(Layer layer, int track)
@@ -295,8 +355,9 @@ void SongPlayer::releaseSounded(Layer layer, int track, std::size_t firstSongEve
 
     const std::ranges::subrange songEvents(
         events.begin() + static_cast<std::ptrdiff_t>(firstSongEvent), events.end());
-    const auto takeover = std::ranges::find_if(
-        songEvents, [&](const NoteEvent& event) { return event.track == track && event.layer == layer; });
+    const auto takeover = std::ranges::find_if(songEvents, [&](const NoteEvent& event) {
+        return event.track == track && event.layer == layer && !(note.isRecorded && isGlide(event));
+    });
     const bool isTakenOver = takeover != songEvents.end();
     const int end = isTakenOver ? takeover->frame : frameCount;
 

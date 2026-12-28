@@ -120,6 +120,39 @@ TEST_CASE("Escape takes back the drag of every slider, fader and synth control, 
     }
 }
 
+TEST_CASE("Escape takes out of an armed automation note what the drag has put there")
+{
+    for (const auto& [title, panel] : controls) {
+        const juce::String name{title};
+        if (name == "Tempo" || name == "Shuffle %" || name == "Velocity")
+            continue; // An automation note has none of them.
+        CAPTURE(name);
+        CAPTURE(juce::String{panel});
+        DragPage rig{panel};
+        rig.workspace.showSide(PatternSide::automation);
+        rig.workspace.putAutomationNote({2, 2});
+        rig.workspace.setArmed(true);
+        rig.deliverChanges();
+        const auto before = rig.now();
+        rig.drag(name);
+        CHECK(rig.workspace.shownAutomation().at({2, 2}).changes.size() == 1);
+        rig.escape();
+        rig.release();
+        CHECK(rig.now() == before);
+        CHECK(rig.workspace.isArmed());
+
+        rig.drag(name);
+        rig.release();
+        const auto kept = rig.now();
+        rig.drag(name);
+        rig.moveTo(-20);
+        REQUIRE(rig.now() != kept);
+        rig.escape();
+        rig.release();
+        CHECK(rig.now() == kept); // The note goes back to what it had, and does not lose it.
+    }
+}
+
 TEST_CASE("after Escape, the slider and its number show the value from before the drag")
 {
     DragPage rig;

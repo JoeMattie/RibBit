@@ -11,6 +11,7 @@
 #include "KeyTouch.h"
 #include "MousePress.h"
 #include "PlaceGroup.h"
+#include "SideCommands.h"
 #include "WaitingKeys.h"
 #include "WrittenChord.h"
 #include "core/edit/Editor.h"
@@ -121,6 +122,51 @@ public:
     /// notes. That also happens when the engine refuses to stop.
     Status openSong(Song);
 
+    // The two sides of the patterns. The cursor and the selection are the same on both. Copying, moving and erasing work
+    // on the side in view, and so does Glide. On the back, slots and steps are silent, keys sound but write nothing, and
+    // what belongs only to notes does nothing, such as a pitch, a stop or END.
+    PatternSide side() const { return sideInView; }
+    /// Ends a chord, as if its keys had gone up. Does nothing while isDragging(). Undo and Redo go to the side that they
+    /// change, and another song begins with its notes.
+    void showSide(PatternSide);
+    /// What a slot holds on the side in view.
+    SideSlot shownContents(SlotPosition) const;
+    /// The whole back, as automationOf() gives it.
+    Automation shownAutomation() const { return automationOf(editor.song(), shownColumn()); }
+    /// Puts an automation note there that changes nothing yet, unless there is one, and selects it. Only on the back.
+    void putAutomationNote(SlotPosition);
+
+    // Arming. What a person moves while an automation note is armed goes into the note, and the settings of the song stay
+    // as they are. Each control asks here what it shows and tells here where it goes, so that it need not know which of
+    // the two it is.
+    /// Whether an automation note is selected, and nothing beside it.
+    bool canArm() const;
+    /// It also ends when anything else is selected or shown, and when the note is gone. The column stays on screen
+    /// meanwhile, also while the song plays on. In Instrument Track Lock Mode, setInstrument() leaves the cursor.
+    void setArmed(bool);
+    bool isArmed() const { return armed.has_value(); }
+    /// Another number whenever a note is armed or not armed any more. What a hand began before that was meant for
+    /// something else, so the rest of it must go nowhere.
+    int armings() const { return timesArmed; }
+    std::optional<SlotPosition> armedSlot() const { return armed ? std::optional(armed->slot) : std::nullopt; }
+    /// The settings that the controls show: those of the song, and over them what the armed note changes. The keys sound
+    /// with them too, but only while the song is stopped. Good until the next edit.
+    const Song& songOnControls() const;
+    /// Moves a control by hand, in the song or in the armed note. See change() about the slider.
+    bool moveControl(const ControlName&, const ControlValue&, HeldSlider = nullptr);
+    /// The same with the value that the song has already. The song stays as it is, but while an automation note lets
+    /// another one be heard, this brings back the one of the song.
+    void keepByHand(const ControlName&);
+    /// What the armed note gives to this control. None also when nothing is armed.
+    std::optional<ControlValue> valueInNote(const ControlName&) const;
+    /// The armed note does not change this control any more, so it shows what the song has.
+    void takeOutOfNote(const ControlName&, HeldSlider = nullptr);
+    /// The same for the note at the cursor, armed or not.
+    void takeOutOfNoteAtCursor(const ControlName&);
+    /// For something that a person changes and that an automation note cannot hold. While one is armed, says so and
+    /// returns true. Then the song must stay as it is, because nobody meant that.
+    bool refusesWhileArmed();
+
     // Cursor and selection. The cursor always lies inside the selection.
     SlotPosition cursor() const { return cursorPosition; }
     const SlotRect& selection() const { return selectedSlots; }
@@ -185,7 +231,7 @@ public:
     /// For tests: what the screen does not show about waiting keys, the chord and the undo group.
     bool hasWaitingKeys() const { return !waitingKeys.isEmpty(); }
     bool hasOpenChord() const { return chord.has_value(); }
-    bool hasOpenUndoGroup() const { return chord.has_value() || heldSlider != nullptr || isRecording(); }
+    bool hasOpenUndoGroup() const { return chord.has_value() || heldSlider != nullptr || take.has_value(); }
     bool hasHeldNoteOwners() const { return held.hasOwners(); }
 
     /// Call with true when a finger or the mouse comes down on the grid, and with false when it lets go, after
@@ -212,7 +258,7 @@ public:
     // while the grid is held.
     bool isHalfDone() const { return halfDone.has_value(); }
     void cancelHalfDone();
-    /// Whether a note or a stop is selected.
+    /// Whether a note or a stop is selected, or an automation note on the back.
     bool canClone() const;
     /// Takes a copy of the selected slots onto the pointer. The next press puts it away.
     void pressClone();
@@ -251,10 +297,13 @@ public:
     bool isRecordOn() const { return recordOn; }
     void setRecordOn(bool);
     /// Whether keys are written on the steps where they are heard: while the song plays with isWriting() and
-    /// isRecordOn(). All that changes the song meanwhile is one undo step.
-    bool isRecording() const { return take.has_value(); }
-    /// Looks which steps have begun while isRecording(), and writes what waits for them. It happens by itself every few
-    /// milliseconds, so only tests call it.
+    /// isRecordOn(), and the notes are in view. All that changes the song from then on is one undo step, until the last
+    /// note or stop that waits for its step is written.
+    bool isRecording() const { return playing && recordOn && writing && !showsBack(); }
+    /// Turns Record off and writes at once what still waits, where the song would go next. The music goes on.
+    void finishRecording();
+    /// Looks which steps have begun, and writes what waits for them. It happens by itself every few milliseconds, so
+    /// only tests call it.
     void hearSteps();
     /// What a key writes and sounds now: this pitch with the current instrument and velocity.
     Note nextNote(Pitch) const;
@@ -273,16 +322,20 @@ public:
     /// For the next note, and what the slider shows.
     Velocity velocity() const { return nextVelocity; }
     /// Also changes the note at the cursor, or every selected note when that toggle is on. An open chord goes on with
-    /// its new velocities, and a key that waits keeps its own. See change() about the slider.
+    /// its new velocities, and a key that waits keeps its own. While cursorFollows(), it is only for the next note. See
+    /// change() about the slider.
     void setVelocity(Velocity, HeldSlider = nullptr);
     /// Ends the hold of the slider. Every note that it has changed gets back the velocity it had, without an undo step.
     /// The next note gets the one from before the drag, unless there is a note at the cursor. When a key has written a
     /// note meanwhile, this takes back only what the slider has changed since.
     void takeBackVelocity(Velocity beforeDrag, HeldSlider);
+    /// Whether the note at the cursor glides, or the automation note on the back. Empty when there is none.
+    std::optional<bool> glideAtCursor() const;
     void setGlideAtCursor(bool);
     /// The current instrument, which new notes get. In Instrument Track Lock Mode, it is that of the cursor's track.
     InstrumentNumber instrument() const { return currentInstrument; }
-    /// Silent. In that mode, it moves the cursor to the track of this instrument, unless isDragging().
+    /// Silent. In that mode, it moves the cursor to the track of this instrument, unless isDragging(). While isArmed(),
+    /// the cursor stays with the note.
     void setInstrument(InstrumentNumber);
     /// Lets a waveform be heard that was just chosen: this note, on the cursor's track, for half a second. Silent
     /// while the song plays, and while something is held on that track, so that a choice never disturbs either.
@@ -292,7 +345,9 @@ public:
     void hearChosenPreset(const Note&, bool isChosenAgain = false);
 
     // The selected slots
-    bool isNoteSelected() const { return selectedNotes() > 0; } ///< Whether at least one of them holds a note.
+    /// Whether at least one of them holds a note that was chosen, see cursorFollows(). On the back, none does.
+    bool isNoteSelected() const { return !cursorFollows() && selectedNotes() > 0; }
+    bool isAnythingSelected() const; ///< The same for anything on the side in view.
     void clear();
     /// For Backspace: empties what touches the left edge of the selection, one step wide and on the same tracks, and
     /// selects only that. The selection moves on also when nothing was there. At the first step it does nothing.
@@ -319,7 +374,8 @@ public:
     std::optional<SlotRect> carriedFrom() const;
     void cut();
     void copy();
-    bool canPaste() const { return clipboard.has_value(); }
+    /// What was copied on one side cannot be pasted on the other. Each keeps its own.
+    bool canPaste() const { return clipboard().has_value(); }
     void paste(); ///< At the cursor, which then moves right by the width of the block.
     /// Places a copy of the selected slots with its top left here, by the rules of paste(), and selects the part that
     /// fits on the grid. A single note sounds for a beat. Does nothing when neither a note nor a stop is selected. The
@@ -382,6 +438,9 @@ public:
     PlayPosition playhead() const;
     /// Whether the playhead lies in the column on screen.
     bool isPlayheadShown() const;
+    /// Whether the cursor goes along its row with the playhead, as it does while recording. It only passes the notes
+    /// there, and nobody has chosen them. So the tools for selected slots have to wait.
+    bool cursorFollows() const { return isRecording() && isPlayheadShown(); }
 
     /// Shows the person a short message, such as why something did not happen.
     void say(const juce::String&);
@@ -496,8 +555,9 @@ private:
     void endSteps();
     bool isWritingKeys() const
     {
-        return writing && !isDragging() && !isCarrying() && !isRecording() && !gridIsCovered;
+        return writing && !gridIsCovered && !showsBack() && !isDragging() && !isCarrying() && !isRecording();
     }
+    bool showsBack() const { return sideInView == PatternSide::automation; }
     Press pressToWrite(const WaitingKeys::Key&, Press slidFrom);
     bool pressToHear(const WaitingKeys::Key&, Press slidFrom);
     std::optional<int> trackWhileWaiting(Pitch) const;
@@ -512,9 +572,12 @@ private:
     void finishChord();
     void beginNextChord(const WaitingKeys::Keys&);
     void beginOrEndTake();
+    void beginTake();
+    void endTake();
+    void tellTakeOfSteps();
     Press pressToRecord(const Note&, LiveEngine::Clock::time_point when);
     std::uint32_t visitAt(LiveEngine::Clock::time_point when) const;
-    void dropRecordedKeys();
+    void letGoOfRecordedKey(LiveEngine::Clock::time_point when);
     void step(int steps);
     SlotPosition moveBySteps(int steps);
     void placeCursor(SlotPosition, const SlotRect& newSelection);
@@ -538,6 +601,36 @@ private:
         std::shared_ptr<const Song> now; // As the last arrow left it, so that any other change shows.
     };
 
+    /// The note that takes what a person moves, and the pattern that has it on its back.
+    struct ArmedNote {
+        SlotPosition slot;
+        Identity pattern;
+    };
+    /// The song on the controls and what the armed note changes in it. They are made anew after each edit.
+    struct ArmedSettings {
+        std::shared_ptr<const Song> from, shown;
+        ControlChanges changes;
+    };
+    const AutomationNote* armedNote() const;
+    const ArmedSettings& settingsWhileArmed() const;
+    bool forgetArmed();
+    void tellControlsChanged();
+    void sendSong();
+    bool hearsArmedNote() const { return armed && !playing; }
+
+    void turnOver(PatternSide);
+    const SideCommands& commands() const { return commandsOn(sideInView); }
+    SideBlock copyFrom(const SlotRect& slots) const
+    {
+        return copyOf(sideInView, editor.song(), shownColumn(), slots);
+    }
+    const std::optional<SideBlock>& clipboard() const { return clipboards.at(static_cast<std::size_t>(sideInView)); }
+    /// A key whose note the take has.
+    struct RecordedKey {
+        Press press;
+        int track;
+    };
+
     Selected selectedNow() const { return {cursorPosition, selectedSlots}; }
     bool pickUpSelection();
     bool isCarriedHere() const;
@@ -549,9 +642,10 @@ private:
     CopyStep copyStepOf(const std::optional<HistoryStep>&) const;
     std::optional<Landing> landingOfCopyAt(SlotPosition topLeft) const;
     SlotPosition besideSelection(SlotDistance direction) const;
-    bool pasteAt(SlotPosition topLeft, const SlotBlock&);
+    bool pasteAt(SlotPosition topLeft, const SideBlock&);
     void moveCursorTo(int row);
     void showVelocityOfNoteAtCursor();
+    void showVelocityOf(const std::optional<Note>&);
     int selectedNotes() const;
     bool isInstrumentKept();
     void switchToInstrumentAt(SlotPosition);
@@ -593,6 +687,10 @@ private:
     juce::uint32 lastTurn = 0;
     juce::TimedCallback wheelRests{[this] { goWhereWheelRests(); }};
     bool holdsCopy = false;             // This slot has got a copy by right click, so it need not be empty.
+    PatternSide sideInView = PatternSide::notes;
+    std::optional<ArmedNote> armed;
+    int timesArmed = 0; // Counts the ends, too.
+    mutable ArmedSettings armedSettings;
     SlotPosition cursorPosition;
     SlotRect selectedSlots;
     std::deque<MovedSelection> movedSelections;
@@ -601,7 +699,7 @@ private:
     std::deque<PlacedPattern> placedPatterns;
     CopyStep stepNow = CopyStep::none; // See copyStep().
     bool isHistoryShown = false; // See isInHistory().
-    std::optional<SlotBlock> clipboard;
+    std::array<std::optional<SideBlock>, 2> clipboards; // One for each side.
     Velocity nextVelocity{Velocity::highest};
     InstrumentNumber currentInstrument{1};
     DragAction chosenDragAction = DragAction::move;
@@ -657,7 +755,7 @@ private:
     std::optional<Take> take; // While there is one, all edits belong to its step.
     HeardSteps heardSteps;
     juce::TimedCallback hearStepsSoon{[this] { hearSteps(); }};
-    Press recordedPress = Press::none; // The key that the take follows until it is let go.
+    std::optional<RecordedKey> recorded; // The one that is down.
 
     // What the listeners were told last.
     bool toldPlaying = false;

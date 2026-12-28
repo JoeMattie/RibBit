@@ -2,7 +2,9 @@
 
 #include "core/playback/Sequencer.h"
 #include "core/playback/SongNames.h"
+#include "synth/engine/HeardSettings.h"
 #include "synth/engine/Metronome.h"
+#include "synth/engine/PlayableSong.h"
 #include "synth/engine/StepTimes.h"
 #include "synth/engine/Synth.h"
 #include "synth/mix/Mixer.h"
@@ -16,20 +18,6 @@
 #include <vector>
 
 namespace iconsequence {
-
-/// A song with its instruments worked out for the sound thread. It never changes, so threads can share it.
-class PlayableSong {
-public:
-    /// Allocates memory, so call it away from the sound thread.
-    explicit PlayableSong(std::shared_ptr<const Song> songToPlay);
-
-    const Song& song() const { return *source; }
-    std::span<const InstrumentSound> instruments() const { return sounds; }
-
-private:
-    std::shared_ptr<const Song> source;
-    std::vector<InstrumentSound> sounds;
-};
 
 /// Something to do at the beginning of the next block. SongPlayer has a function for each.
 ///
@@ -82,6 +70,10 @@ struct SetMetronome {
 struct SetHalfSpeed {
     bool isOn;
 };
+/// A person has set a control to the value that the song has already, so no other song comes that says so.
+struct KeepByHand {
+    std::size_t control; ///< By the numbers in SongAutomation.h.
+};
 using PlayerCommand = std::variant<PlayFromStep,
     JumpToStep,
     JumpToPlace,
@@ -90,7 +82,8 @@ using PlayerCommand = std::variant<PlayFromStep,
     SoundNote,
     LetGoOfNote,
     SetMetronome,
-    SetHalfSpeed>;
+    SetHalfSpeed,
+    KeepByHand>;
 
 /// Plays a song into memory: sequencer, synth and mixer together. The live engine and the exporters
 /// both use it, so an exported song sounds like the one in the app. Only the live engine turns on the click of
@@ -170,7 +163,8 @@ private:
         Sounding state = Sounding::nothing;
         std::optional<int> framesLeft = {}; ///< Until it is released by itself, from the start of the slice.
         Touch by = {};
-        bool isLetGo = false; ///< It sounds on only until a step begins.
+        bool isRecorded = false; ///< Then a glide note of the song carries it on, and does not take its track over.
+        bool isLetGo = false;    ///< It sounds on only until a step begins.
 
         bool isHeldKey() const { return state != Sounding::nothing && !framesLeft && !isLetGo; }
     };
@@ -186,9 +180,13 @@ private:
     void carryOut(const LetGoOfNote& command, const Song& song);
     void carryOut(const SetMetronome& command, const Song& song);
     void carryOut(const SetHalfSpeed& command, const Song& song);
+    void carryOut(const KeepByHand& command, const Song& song);
     void letSequencerAct(const Song& song);
     void noticeOtherSong(const Song& song);
+    void beginWithSavedSettings();
+    int framesOfSlice(const PlayableSong& song, int framesLeft) const;
     Levels renderSlice(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand);
+    bool followAutomation(const PlayableSong& song, int frameCount);
     void releaseSounded(std::size_t firstSongEvent, int frameCount);
     void releaseSounded(Layer layer, int track, std::size_t firstSongEvent, int frameCount);
     SoundedNote& soundedOn(Layer layer, int track);
@@ -200,6 +198,9 @@ private:
     Mixer mixer;
     TrackBuffers buffers;
     TrackBuffers earlierBuffers; ///< For what still sounds of a song that was open before.
+    HeardSettings heard; ///< Only for a song with automation.
+    std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.
+    int framesSinceSlide = 0; ///< Since what slides was moved last, or could have been. It begins anew with each step.
     Metronome metronome;
     std::optional<Identity> playedSong;
     int sliceFrames; ///< So few that no more than one step starts in a slice, as StepTimes needs it.

@@ -1,0 +1,577 @@
+// What automation notes do to the sound. Most tests compare with a person who changes the same control by hand at the
+// very sample at which the step begins. Then the step is right, nothing else changes, and it clicks no more than that.
+
+#include "core/playback/Timing.h"
+#include "synth/engine/LiveEngine.h"
+#include "synth/engine/tests/AutomationRig.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <map>
+#include <memory>
+#include <random>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+
+/// Another value of the control than the song has, in the middle of what is allowed.
+ControlValue anotherValue(const ControlInfo& info, const Instrument& instrument)
+{
+    const InstrumentSound sound(instrument);
+    const double now = sound[info.control];
+    for (const double position : {0.35, 0.7, 0.1})
+        if (const double value = valueAt(info, position); std::abs(value - now) > 0.001)
+            return toStore(info, value);
+    return toStore(info, info.lowest);
+}
+
+} // namespace
+
+TEST_CASE("every control changes on the first sample of its step, exactly as if a person had moved it then")
+{
+    const Song song = ringingSong();
+    std::vector<std::pair<std::string, ControlValue>> all{
+        {"track.2.volume", 25.0}, {"track.6.mute", "on"}, {"track.2.solo", "on"}, {"master.volume", 30.0}};
+    for (const ControlInfo& info : controlTable())
+        if (info.id != "chord" && info.id != "roll")
+            all.emplace_back("instrument.2." + std::string(info.id), anotherValue(info, song.instruments[1]));
+    REQUIRE(all.size() == controlCount - 2 + 4);
+
+    constexpr int until = 16 * framesInStep;
+    constexpr int after = 10 * framesInStep;
+    const auto unchanged = playable(song);
+    int heard = 0;
+    for (const auto& [name, value] : all) {
+        CAPTURE(name);
+        Song automated = song;
+        automated.patterns[0].automation[{3, 16}].changes = {{name, value}};
+
+        Recorder byHand;
+        byHand.player->play({0, 0});
+        byHand.record(*unchanged, until);
+        byHand.record(*playable(setByHand(song, {{name, value}})), after);
+        const std::vector<float> sound = played(automated, until + after);
+        CHECK(isSame(sound, byHand.sound));
+        heard += sound == played(song, until + after) ? 0 : 1;
+    }
+    // All but the ones that do nothing here, such as the length in steps while Length is in ms.
+    MESSAGE(heard << " of " << all.size() << " are heard");
+    CHECK(heard >= static_cast<int>(all.size()) - 8);
+}
+
+TEST_CASE("automation that changes nothing here gives the same samples as none")
+{
+    const Song song = ringingSong();
+    for (const Settings& changes : std::vector<Settings>{{},
+             {{"instrument.2.cutoff", 3000.0}, {"track.2.volume", 60.0}, {"track.6.mute", "off"}},
+             {{"instrument.40.cutoff", 100.0}, {"own_instrument.4.cutoff", 100.0}},
+             {{"effect.1.delay.repeats", UnknownValue{"3"}}, {"instrument.1.later", 5.0}, {"instrument.1.waveform", "later"},
+                 {"instrument.1.cutoff", UnknownValue{"[]"}}, {"track.1.mute", "maybe"}, {"instrument.1.chord", "major"}}}) {
+        Song automated = song;
+        automated.patterns[0].automation[{1, 7}].changes = changes;
+        CHECK(isSame(played(automated, 30 * framesInStep), played(song, 30 * framesInStep)));
+    }
+}
+
+namespace {
+
+/// Something that a person does after so many frames.
+struct Action {
+    int frame;
+    std::function<void(SongPlayer&)> act;
+    bool isJump = true;
+};
+
+/// Everything that holds just before this step, when the song has played from its beginning up to there.
+Settings heldBefore(const Song& song, const PlayPosition& until);
+
+void addChangesOn(const Song& song, int place, int step, Settings& settings)
+{
+    for (int row = 0; row < rowCount; ++row) {
+        const auto& id = song.order.at(static_cast<std::size_t>(place)).at(row);
+        if (!id)
+            continue;
+        for (int track = 0; track < tracksInPattern; ++track) {
+            const auto& automation = song.findPattern(*id)->automation;
+            if (const auto note = automation.find({track, step}); note != automation.end())
+                for (const auto& [name, value] : note->second.changes)
+                    settings[ControlName::from(name).value().inRow(row).text()] = value;
+        }
+    }
+}
+
+Settings heldBefore(const Song& song, const PlayPosition& until)
+{
+    Settings settings;
+    for (int place = 0; place <= *until.place; ++place) {
+        const int steps =
+            place == *until.place ? until.step : playedStepCount(song, song.order.at(static_cast<std::size_t>(place)));
+        for (int step = 0; step < steps; ++step)
+            addChangesOn(song, place, step, settings);
+    }
+    return settings;
+}
+
+/// Plays the song with its automation, and again without, while a person changes everything by hand at the right time.
+void checkAgainstHands(const Song& song, const PlayPosition& from, const PlayOptions& options, int frames,
+                       const std::vector<Action>& actions)
+{
+    Recorder automated(options);
+    const auto withNotes = playable(song);
+    automated.player->play(from);
+    for (const Action& action : actions) {
+        automated.record(*withNotes, action.frame - automated.frames());
+        action.act(*automated.player);
+    }
+    automated.record(*withNotes, frames - automated.frames());
+
+    const Song plain = withoutAutomation(song);
+    Recorder byHand(options);
+    byHand.player->play(from);
+    auto action = actions.begin();
+    auto playableNow = playable(plain);
+    const auto recordUntil = [&](int frame) {
+        for (; action != actions.end() && action->frame < frame; ++action) {
+            byHand.record(*playableNow, action->frame - byHand.frames());
+            action->act(*byHand.player);
+        }
+        byHand.record(*playableNow, frame - byHand.frames());
+    };
+    Settings settings;
+    std::optional<StepCrossing> before;
+    int steps = 0;
+    while (const auto crossing = automated.times.next()) {
+        const int frame = static_cast<int>(std::lround(crossing->start * sampleRate));
+        if (frame >= frames)
+            break;
+        const bool wasJump = std::ranges::any_of(actions, [&](const Action& one) {
+            return one.isJump && before && one.frame > before->start * sampleRate && one.frame <= frame;
+        });
+        const bool isOver = before && !options.loopPattern && *crossing->position.place < *before->position.place;
+        const bool isSameAgain = before && !options.loopPattern && song.order.size() == 1 && crossing->position.step == 0;
+        if (!before || wasJump || isOver || isSameAgain)
+            settings = heldBefore(song, crossing->position);
+        addChangesOn(song, *crossing->position.place, crossing->position.step, settings);
+        recordUntil(frame);
+        playableNow = playable(setByHand(plain, settings));
+        before = crossing;
+        ++steps;
+    }
+    recordUntil(frames);
+    CHECK(steps > 5);
+    CHECK_FALSE(isSilence(automated.sound));
+    CHECK(isSame(automated.sound, byHand.sound));
+}
+
+/// A few columns with breaks, shuffle, patterns in two rows, and many changes of a few controls.
+Song randomAutomatedSong(std::mt19937& random)
+{
+    const auto below = [&](int limit) { return static_cast<int>(random() % static_cast<unsigned>(limit)); };
+    Song song = ringingSong();
+    song.tempo = Tempo{140 + below(60)};
+    song.shuffle = Shuffle{below(60)};
+    song.tracks[0].volume = Volume{70};
+    song.patterns.resize(4);
+    for (int number = 0; number < 4; ++number) {
+        Pattern& pattern = song.patterns[static_cast<std::size_t>(number)];
+        pattern.id = patternWithNumber(number);
+        pattern.identity = Identity();
+        for (int count = 0; count < 9; ++count)
+            pattern.at({below(4), below(16)}) =
+                Note{.pitch = Pitch{40 + below(30)}, .instrument = InstrumentNumber{1 + below(3)}, .glide = below(4) == 0};
+        pattern.at({3, 8 + below(8)}) = PatternBreak{};
+        const std::vector<std::pair<std::string, ControlValue>> changes{
+            {"instrument.1.cutoff", 200.0 + below(8000)}, {"instrument.2.waveform", below(2) ? "pulse" : "organ"},
+            {"instrument.2.width", 5.0 + below(45)}, {"instrument.3.lfo_hz", 1.0 + below(9)},
+            {"own_instrument.1.volume", 20.0 + below(80)}, {"own_track.2.volume", below(101) * 1.0},
+            {"track.1.mute", below(3) ? "off" : "on"}, {"track.2.solo", below(3) ? "off" : "on"},
+            {"master.volume", 40.0 + below(60)}, {"instrument.1.pan", below(200) - 100.0}};
+        for (int count = 0; count < 7; ++count)
+            for (int each = 0; each < 1 + below(3); ++each)
+                pattern.automation[{below(4), below(14)}].changes.insert(changes[static_cast<std::size_t>(below(10))]);
+    }
+    song.order.clear();
+    for (int place = 0; place < 4; ++place) {
+        Column& column = song.order.emplace_back();
+        column.at(0) = patternWithNumber(place);
+        column.at(1 + below(3)) = patternWithNumber(below(4));
+    }
+    song.instruments.resize(16, song.instruments.front());
+    for (Instrument& instrument : song.instruments)
+        instrument.sound = Identity();
+    return song;
+}
+
+} // namespace
+
+TEST_CASE("the whole song, over and over: each time it begins with its own settings")
+{
+    std::mt19937 random(1);
+    for (int round = 0; round < 3; ++round) {
+        CAPTURE(round);
+        checkAgainstHands(randomAutomatedSong(random), {0, 0}, {}, 7 * static_cast<int>(sampleRate), {});
+    }
+    Song single = randomAutomatedSong(random);
+    single.order.resize(1);
+    checkAgainstHands(single, {0, 0}, {}, 5 * static_cast<int>(sampleRate), {});
+}
+
+TEST_CASE("a start in the middle sounds as if the song had played up to there")
+{
+    std::mt19937 random(2);
+    for (const PlayPosition from : {PlayPosition{1, 0}, {2, 3}, {3, 1}}) {
+        CAPTURE(*from.place);
+        checkAgainstHands(randomAutomatedSong(random), from, {.repeatSong = false}, 4 * static_cast<int>(sampleRate), {});
+    }
+}
+
+TEST_CASE("in a loop, what an automation note has changed stays")
+{
+    std::mt19937 random(3);
+    const Song song = randomAutomatedSong(random);
+    checkAgainstHands(song, {1, 0}, {.loopPattern = true}, 5 * static_cast<int>(sampleRate), {});
+    checkAgainstHands(song, {1, 2}, {.loopPattern = true, .group = PlaceRange{1, 2}}, 6 * static_cast<int>(sampleRate), {});
+
+    // A change at the end of the pattern still holds at its start.
+    Song simple = ringingSong();
+    simple.patterns[0].automation[{0, 28}].changes["instrument.1.cutoff"] = 250.0;
+    constexpr int once = stepCount * framesInStep;
+    const std::vector<float> looped = played(simple, 2 * once, {0, 0}, {.loopPattern = true});
+    const std::vector<float> repeated = played(simple, 2 * once, {0, 0}, {});
+    CHECK(std::equal(looped.begin(), looped.begin() + 2 * once, repeated.begin()));
+    CHECK(looped != repeated); // Without a loop, the song begins again with its own settings.
+}
+
+TEST_CASE("after a jump, everything is as if the song had played up to there")
+{
+    std::mt19937 random(4);
+    for (int round = 0; round < 3; ++round) {
+        CAPTURE(round);
+        const Song song = randomAutomatedSong(random);
+        const auto second = static_cast<int>(sampleRate);
+        checkAgainstHands(song, {0, 0}, {}, 5 * second,
+                          {{second, [](SongPlayer& player) { player.jumpTo({3, 2}); }},
+                           {2 * second + 1111, [](SongPlayer& player) { player.jumpToPlace(1); }},
+                           {3 * second + 77, [](SongPlayer& player) { player.jumpTo({0, 0}); }}});
+    }
+}
+
+TEST_CASE("blocks of any size give the same samples")
+{
+    std::mt19937 random(5);
+    const Song song = randomAutomatedSong(random);
+    constexpr int frames = 100'000;
+    const std::vector<float> whole = played(song, frames);
+    for (const int block : {7, 64, 100, 4096}) {
+        CAPTURE(block);
+        Recorder recorder;
+        const auto same = playable(song);
+        recorder.player->play({0, 0});
+        while (recorder.frames() < frames)
+            recorder.record(*same, std::min(block, frames - recorder.frames()));
+        CHECK(isSame(recorder.sound, whole));
+    }
+}
+
+TEST_CASE("of two changes on the same step, the one on the lower track counts, also in another row")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{2, 4}].changes["instrument.1.cutoff"] = 500.0;
+    song.patterns[0].automation[{0, 4}].changes["instrument.1.cutoff"] = 900.0;
+    Song expected = ringingSong();
+    expected.patterns[0].automation[{0, 4}].changes["instrument.1.cutoff"] = 500.0;
+    CHECK(isSame(played(song, 10 * framesInStep), played(expected, 10 * framesInStep)));
+
+    song.patterns[1].automation[{0, 4}].changes["instrument.1.cutoff"] = 1500.0;
+    expected.patterns[0].automation[{0, 4}].changes["instrument.1.cutoff"] = 1500.0;
+    CHECK(isSame(played(song, 10 * framesInStep), played(expected, 10 * framesInStep)));
+}
+
+TEST_CASE("when a note names a control by its number and as its own, the own name counts")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{2, 4}].changes = {{"instrument.1.cutoff", 500.0}, {"own_instrument.1.cutoff", 900.0},
+                                                   {"track.2.volume", 5.0}, {"own_track.2.volume", 80.0}};
+    Song expected = ringingSong();
+    expected.patterns[0].automation[{2, 4}].changes = {{"instrument.1.cutoff", 900.0}, {"track.2.volume", 80.0}};
+    CHECK(isSame(played(song, 10 * framesInStep), played(expected, 10 * framesInStep)));
+}
+
+TEST_CASE("own names mean the tracks of the row, so one pattern in two rows changes the instruments of each")
+{
+    Song song = ringingSong();
+    song.trackLock = true;
+    song.instruments.resize(16, song.instruments.front());
+    for (Instrument& instrument : song.instruments)
+        instrument.sound = Identity();
+    storeTrackInstruments(song);
+    song.order[0].at(1) = song.order[0].at(0); // Tracks 1 and 2, and again on tracks 5 and 6.
+    REQUIRE(findProblem(song) == std::nullopt);
+    Song named = song;
+    song.patterns[0].automation[{0, 3}].changes = {{"own_instrument.2.cutoff", 300.0}, {"own_track.1.volume", 20.0}};
+    named.patterns[0].automation[{0, 3}].changes = {{"instrument.2.cutoff", 300.0}, {"instrument.6.cutoff", 300.0},
+                                                    {"track.1.volume", 20.0}, {"track.5.volume", 20.0}};
+    const std::vector<float> sound = played(song, 10 * framesInStep);
+    CHECK(isSame(sound, played(named, 10 * framesInStep)));
+    CHECK(sound != played(withoutAutomation(song), 10 * framesInStep));
+}
+
+TEST_CASE("what a person changes while the song plays is heard at once, and holds until the next automation note")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{0, 2}].changes = {{"instrument.1.cutoff", 400.0}, {"track.2.volume", 30.0}};
+    song.patterns[0].automation[{0, 20}].changes = {{"instrument.1.cutoff", 600.0}};
+    const Song plain = withoutAutomation(song);
+    const Settings hand{{"instrument.1.cutoff", 9000.0}};
+    constexpr int handMoves = 13 * framesInStep + 1234;
+
+    Recorder automated;
+    automated.player->play({0, 0});
+    automated.record(*playable(song), handMoves);
+    automated.record(*playable(setByHand(song, hand)), 26 * framesInStep - handMoves);
+
+    Recorder byHand;
+    byHand.player->play({0, 0});
+    const auto until = [&](int frame, const Settings& settings) {
+        byHand.record(*playable(setByHand(plain, settings)), frame - byHand.frames());
+    };
+    until(2 * framesInStep, {});
+    until(handMoves, {{"instrument.1.cutoff", 400.0}, {"track.2.volume", 30.0}});
+    until(20 * framesInStep, {{"instrument.1.cutoff", 9000.0}, {"track.2.volume", 30.0}});
+    until(26 * framesInStep, {{"instrument.1.cutoff", 600.0}, {"track.2.volume", 30.0}});
+    CHECK(isSame(automated.sound, byHand.sound));
+}
+
+TEST_CASE("a control that a person sets to the value that is saved already is heard with it again")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{0, 2}].changes = {{"instrument.1.cutoff", 400.0}, {"instrument.2.waveform", "pulse"},
+        {"track.2.volume", 30.0}, {"track.6.mute", "on"}, {"master.volume", 40.0}};
+    song.patterns[0].automation[{0, 20}].changes = {{"instrument.1.cutoff", 600.0}};
+    constexpr int handMoves = 13 * framesInStep + 1234;
+
+    Recorder automated;
+    automated.player->play({0, 0});
+    automated.record(*playable(song), handMoves);
+    for (const char* name : {"instrument.1.cutoff", "instrument.2.waveform", "track.6.mute", "master.volume",
+             "track.9.volume"}) // Nothing has changed the last one.
+        automated.player->add(KeepByHand{*automated::numberOf(*ControlName::from(name))});
+    automated.record(*playable(song), 26 * framesInStep - handMoves);
+
+    Recorder byHand;
+    byHand.player->play({0, 0});
+    const auto until = [&](int frame, const Settings& settings) {
+        byHand.record(*playable(setByHand(withoutAutomation(song), settings)), frame - byHand.frames());
+    };
+    until(2 * framesInStep, {});
+    until(handMoves, song.patterns[0].automation[{0, 2}].changes);
+    until(20 * framesInStep, {{"track.2.volume", 30.0}});
+    until(26 * framesInStep, {{"instrument.1.cutoff", 600.0}, {"track.2.volume", 30.0}});
+    CHECK(isSame(automated.sound, byHand.sound));
+}
+
+TEST_CASE("another sound in the slot is heard as it is, also where it has the same settings as the one before")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{0, 2}].changes = {{"instrument.1.cutoff", 400.0}, {"instrument.2.cutoff", 700.0}};
+    Instrument other = song.instruments[0];
+    other.sound = Identity();
+    other.controls["resonance"] = 70.0;
+    const auto withOther = [&](Song changed) {
+        changed.instruments[0] = other;
+        return changed;
+    };
+    constexpr int set = 9 * framesInStep + 1000;
+
+    Recorder automated;
+    automated.player->play({0, 0});
+    automated.record(*playable(song), set);
+    automated.record(*playable(withOther(song)), 20 * framesInStep - set);
+
+    const Song plain = withoutAutomation(song);
+    Recorder byHand;
+    byHand.player->play({0, 0});
+    byHand.record(*playable(plain), 2 * framesInStep);
+    byHand.record(*playable(setByHand(plain, {{"instrument.1.cutoff", 400.0}, {"instrument.2.cutoff", 700.0}})),
+                  set - 2 * framesInStep);
+    byHand.record(*playable(withOther(setByHand(plain, {{"instrument.2.cutoff", 700.0}}))), 20 * framesInStep - set);
+    CHECK(isSame(automated.sound, byHand.sound));
+}
+
+TEST_CASE("when the pattern that plays is deleted, its changes hold like its notes, and no more of them come")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{0, 2}].changes = {{"instrument.1.cutoff", 400.0}};
+    song.patterns[0].automation[{0, 14}].changes = {{"instrument.1.cutoff", 9000.0}};
+    song.patterns[1].automation[{0, 18}].changes = {{"instrument.2.cutoff", 500.0}};
+    Song deleted = song;
+    deleted.order[0].at(0) = std::nullopt;
+    deleted.patterns.erase(deleted.patterns.begin());
+    Song erased = song;
+    erased.patterns[0].automation.clear();
+    std::vector<float> sounds[2];
+    for (const bool isDeleted : {false, true}) {
+        Recorder recorder;
+        recorder.player->play({0, 0});
+        recorder.record(*playable(song), 5 * framesInStep);
+        recorder.record(*playable(isDeleted ? deleted : erased), 26 * framesInStep);
+        sounds[isDeleted ? 1 : 0] = recorder.sound;
+    }
+    CHECK(isSame(sounds[0], sounds[1]));
+}
+
+TEST_CASE("an automation note that is erased while its change holds has done its work until the next start")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{0, 2}].changes = {{"instrument.1.waveform", "organ"}, {"instrument.1.width", 20.0}};
+    constexpr int erased = 9 * framesInStep;
+    Recorder recorder;
+    recorder.player->play({0, 0});
+    recorder.record(*playable(song), erased);
+    recorder.record(*playable(withoutAutomation(song)), 16 * framesInStep - erased);
+    CHECK(isSame(recorder.sound, played(song, 16 * framesInStep)));
+
+    recorder.player->play({0, 0});
+    recorder.record(*playable(withoutAutomation(song)), 5000); // Notes ring on from before, so only the state counts.
+    recorder.player->stop();
+    recorder.record(*playable(withoutAutomation(song)), 200'000);
+    REQUIRE(recorder.player->isSilent());
+}
+
+TEST_CASE("after Stop, a key sounds as the song is saved, and Play begins without anything from before")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{0, 2}].changes = {{"instrument.1.cutoff", 200.0}, {"track.1.volume", 10.0}};
+    const auto same = playable(song);
+    Recorder recorder;
+    recorder.player->play({0, 0});
+    recorder.record(*same, 5 * framesInStep);
+    recorder.player->stop();
+    recorder.record(*same, 2 * static_cast<int>(sampleRate));
+    REQUIRE(recorder.player->isSilent());
+
+    const Note note{.pitch = Pitch{60}};
+    recorder.sound.clear();
+    recorder.player->sound(0, note, 2);
+    recorder.record(*same, static_cast<int>(sampleRate));
+    Recorder fresh;
+    fresh.player->sound(0, note, 2);
+    fresh.record(*playable(withoutAutomation(song)), static_cast<int>(sampleRate));
+    CHECK(isSame(recorder.sound, fresh.sound));
+
+    recorder.record(*same, static_cast<int>(sampleRate));
+    REQUIRE(recorder.player->isSilent());
+    recorder.sound.clear();
+    recorder.player->play({0, 0});
+    recorder.record(*same, 5 * framesInStep);
+    CHECK(isSame(recorder.sound, played(song, 5 * framesInStep)));
+}
+
+TEST_CASE("the first key after Stop is as loud as the song has it, and a tail that was muted stays silent")
+{
+    Song song = ringingSong();
+    song.instruments[0].controls["release"] = 5000.0;
+    song.patterns[0].automation[{0, 3}].changes = {{"track.1.mute", "on"}, {"track.2.volume", 5.0}};
+    song.patterns[0].slots[1].fill(Empty{});
+    song.patterns[1].slots[1].fill(Empty{});
+    const auto same = playable(song);
+    Recorder recorder;
+    recorder.player->play({0, 0});
+    recorder.record(*same, 6 * framesInStep);
+    recorder.player->stop();
+    recorder.record(*same, framesInStep);
+    REQUIRE_FALSE(recorder.player->isSilent()); // The tail, which nobody hears.
+
+    recorder.sound.clear();
+    const Note note{.pitch = Pitch{60}, .instrument = InstrumentNumber{2}};
+    recorder.player->sound(1, note, 2);
+    recorder.record(*same, static_cast<int>(sampleRate));
+    Recorder fresh;
+    fresh.player->sound(1, note, 2);
+    fresh.record(*same, static_cast<int>(sampleRate));
+    CHECK_FALSE(isSilence(fresh.sound));
+    CHECK(isSame(recorder.sound, fresh.sound));
+}
+
+TEST_CASE("the first note is as loud as its automation note says from its first sample on")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{0, 0}].changes = {{"track.1.volume", 0.0}, {"track.2.volume", 0.0}, {"track.6.mute", "on"}};
+    CHECK(isSilence(played(song, 10 * framesInStep)));
+
+    // Also at a later start, when the faders stand where they were.
+    const auto same = playable(song);
+    Recorder recorder;
+    recorder.player->sound(0, Note{}, 1);
+    recorder.record(*same, 2 * static_cast<int>(sampleRate));
+    CHECK_FALSE(isSilence(recorder.sound));
+    REQUIRE(recorder.player->isSilent());
+    recorder.sound.clear();
+    recorder.player->play({0, 0});
+    recorder.record(*same, 10 * framesInStep);
+    CHECK(isSilence(recorder.sound));
+}
+
+TEST_CASE("another song begins without the changes of the one before")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{0, 0}].changes = {{"instrument.1.cutoff", 200.0}, {"master.volume", 5.0}};
+    const Song other = withoutAutomation(ringingSong());
+    Recorder recorder;
+    recorder.player->play({0, 0});
+    recorder.record(*playable(song), 3 * framesInStep);
+    recorder.player->stop();
+    recorder.record(*playable(song), 2 * static_cast<int>(sampleRate));
+    REQUIRE(recorder.player->isSilent());
+    recorder.sound.clear();
+    recorder.player->play({0, 0});
+    recorder.record(*playable(other), 10 * framesInStep);
+    CHECK(isSame(recorder.sound, played(other, 10 * framesInStep)));
+}
+
+TEST_CASE("with another sample rate, the song goes on with what automation notes have changed")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{0, 2}].changes = {{"track.1.mute", "on"}, {"track.2.mute", "on"}, {"track.6.mute", "on"}};
+    LiveEngine engine;
+    engine.prepare(sampleRate, 512);
+    engine.setSong(std::make_shared<const Song>(song));
+    engine.play({0, 0});
+    std::vector<float> left(6 * framesInStep);
+    std::vector<float> right(left.size());
+    engine.process(left.data(), right.data(), static_cast<int>(left.size()));
+    CHECK_FALSE(isSilence(left));
+    engine.prepare(44100, 512);
+    engine.process(left.data(), right.data(), static_cast<int>(left.size()));
+    CHECK(engine.playhead().state == PlayState::playing);
+    CHECK(isSilence(left));
+}
+
+TEST_CASE("as many changes on one step as a song can have are made without allocating anything")
+{
+    Song song = ringingSong();
+    song.instruments.resize(99, song.instruments.front());
+    for (Instrument& instrument : song.instruments)
+        instrument.sound = Identity();
+    int changed = 0;
+    for (int row = 0; row < rowCount; ++row) {
+        for (int track = 0; track < tracksInPattern; ++track) {
+            ControlChanges& changes = song.patterns[static_cast<std::size_t>(row)].automation[{track, 1}].changes;
+            for (; static_cast<int>(changes.size()) < mostChangesInNote; ++changed) {
+                const ControlInfo& info = controlTable()[static_cast<std::size_t>(changed) % controlCount];
+                changes["instrument." + std::to_string(1 + changed / static_cast<int>(controlCount) % 99) + "."
+                        + std::string(info.id)] = anotherValue(info, song.instruments[0]);
+            }
+        }
+    }
+    REQUIRE(findProblem(song) == std::nullopt);
+    CHECK_FALSE(isSilence(played(song, 3 * framesInStep))); // The recorder checks the allocations.
+}

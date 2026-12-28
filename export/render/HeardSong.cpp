@@ -7,6 +7,8 @@
 #include <cstddef>
 #include <functional>
 #include <map>
+#include <set>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -39,13 +41,10 @@ bool hasNote(const Song& song, const PositionRange& range, const NoteTest& isMea
 
 using LeftOutInRow = std::array<bool, tracksInPattern>;
 
-LeftOutInRow leftOutInRow(const Song& song, const std::array<bool, trackCount>& silent, int row)
+LeftOutInRow leftOutInRow(const std::array<bool, trackCount>& unheard, int row)
 {
     LeftOutInRow leftOut{};
-    for (std::size_t track = 0; track < leftOut.size(); ++track) {
-        const std::size_t inSong = static_cast<std::size_t>(row) * tracksInPattern + track;
-        leftOut[track] = silent[inSong] || song.tracks[inSong].volume.value() == 0;
-    }
+    std::copy_n(unheard.begin() + row * tracksInPattern, tracksInPattern, leftOut.begin());
     return leftOut;
 }
 
@@ -59,6 +58,59 @@ Pattern withoutTracks(Pattern pattern, const LeftOutInRow& leftOut, PatternId ne
                 pattern.slots[track], [](const Slot& slot) { return !std::holds_alternative<PatternBreak>(slot); },
                 Slot{Empty{}});
     return pattern;
+}
+
+/// The tracks as open as they ever are: a MUTE, SOLO or volume that automation notes change somewhere silences nothing
+/// here.
+std::array<TrackSettings, trackCount> mostOpenTracks(const Song& song)
+{
+    auto tracks = song.tracks;
+    bool isSoloMoved = false; // Of any track, because the others hang on it.
+    std::set<std::pair<PatternId, int>> seen;
+    const auto look = [&](const std::string& control, int row) {
+        const auto name = ControlName::from(control);
+        if (!name)
+            return;
+        const ControlName inRow = name->inRow(row);
+        if (inRow.owner != ControlName::Owner::track)
+            return;
+        TrackSettings& track = tracks[static_cast<std::size_t>(inRow.number - 1)];
+        if (inRow.setting == "solo")
+            isSoloMoved = true;
+        else if (inRow.setting == "mute")
+            track.mute = false;
+        else if (inRow.setting == "volume")
+            track.volume = Volume{Volume::highest};
+    };
+    for (const Column& column : song.order)
+        for (int row = 0; row < rowCount; ++row)
+            if (const auto& id = column.at(row); id && seen.emplace(*id, row).second)
+                for (const auto& [position, note] : song.findPattern(*id)->automation)
+                    for (const auto& [control, value] : note.changes)
+                        look(control, row);
+    if (isSoloMoved)
+        for (TrackSettings& track : tracks)
+            track.solo = false;
+    return tracks;
+}
+
+/// Whether automation notes change the master volume.
+bool masterMoves(const Song& song)
+{
+    return std::ranges::any_of(song.patterns, [](const Pattern& pattern) {
+        return std::ranges::any_of(
+            pattern.automation, [](const auto& entry) { return entry.second.changes.contains("master.volume"); });
+    });
+}
+
+/// The tracks that MUTE, SOLO or a volume of 0 silences from the first step to the last.
+std::array<bool, trackCount> neverHeardTracks(const Song& song)
+{
+    const auto tracks = mostOpenTracks(song);
+    auto unheard = silentTracks(tracks);
+    for (std::size_t track = 0; track < unheard.size(); ++track)
+        unheard[track] = unheard[track] || tracks[track].volume.value() == 0;
+    return unheard;
 }
 
 PositionRange allOf(const Song& song)
@@ -81,14 +133,20 @@ Error because(std::string why)
 
 } // namespace
 
+std::array<bool, trackCount> alwaysSilentTracks(const Song& song)
+{
+    return silentTracks(mostOpenTracks(song));
+}
+
 LeftOutTracks leftOutTracks(const Song& song)
 {
-    const auto silent = silentTracks(song.tracks);
+    const auto tracks = mostOpenTracks(song);
+    const auto silent = silentTracks(tracks);
     LeftOutTracks leftOut;
     for (std::size_t track = 0; track < silent.size(); ++track) {
         const auto isOnIt = [track](std::size_t noteTrack, const Note&) { return noteTrack == track; };
         if (silent[track] && hasNote(song, allOf(song), isOnIt))
-            (song.tracks[track].mute ? leftOut.muted : leftOut.throughSolo).push_back(static_cast<int>(track));
+            (tracks[track].mute ? leftOut.muted : leftOut.throughSolo).push_back(static_cast<int>(track));
     }
     return leftOut;
 }
@@ -101,7 +159,7 @@ Song withoutSilentTracks(Song song)
 
     // A pattern that stands in two rows can be silent in only one of them. So there is one of it for each way in which
     // its tracks are left out.
-    const auto silent = silentTracks(song.tracks);
+    const auto unheard = neverHeardTracks(song);
     std::map<std::pair<PatternId, LeftOutInRow>, PatternId> madeFrom;
     std::vector<Pattern> patterns;
     std::vector<Column> order = song.order;
@@ -110,7 +168,7 @@ Song withoutSilentTracks(Song song)
             auto& id = column.at(row);
             if (!id)
                 continue;
-            const LeftOutInRow leftOut = leftOutInRow(song, silent, row);
+            const LeftOutInRow leftOut = leftOutInRow(unheard, row);
             const auto [made, isNew] =
                 madeFrom.try_emplace({*id, leftOut}, patternWithNumber(static_cast<int>(patterns.size())));
             if (isNew)
@@ -118,11 +176,12 @@ Song withoutSilentTracks(Song song)
             id = made->second;
         }
     }
-    if (patterns.size() > mostPatterns)
-        return song; // It sounds the same. Only the end may come later.
-    song.patterns = std::move(patterns);
-    song.order = std::move(order);
-    return song;
+    Song shorter = song;
+    shorter.patterns = std::move(patterns);
+    shorter.order = std::move(order);
+    // One pattern in two rows can become two, and so can its automation notes. When that is too much for a song, it stays
+    // as it is, and sounds the same. Only the end may come later.
+    return findProblem(shorter) ? song : shorter;
 }
 
 std::optional<Error> whyNoNotesToExport(const Song& song, std::optional<PositionRange> positions)
@@ -135,7 +194,7 @@ std::optional<Error> whyNoNotesToExport(const Song& song, std::optional<Position
         return because("There is no such position in the song.");
 
     // Each test asks for more than the one before.
-    const auto silent = silentTracks(song.tracks);
+    const auto silent = alwaysSilentTracks(song);
     if (!hasNote(song, range, [](std::size_t, const Note&) { return true; }))
         return because("There are no notes to export.");
     if (!hasNote(song, range, [&](std::size_t track, const Note&) { return !silent[track]; }))
@@ -149,12 +208,9 @@ std::optional<Error> whyNothingToExport(const Song& song, std::optional<Position
 {
     if (auto why = whyNoNotesToExport(song, positions))
         return why;
-    const auto silent = silentTracks(song.tracks);
-    const auto isPlayed = playsSound(song, silent);
-    const auto hasVolume = [&](std::size_t track, const Note& note) {
-        return isPlayed(track, note) && song.tracks[track].volume.value() > 0 && song.masterVolume.value() > 0;
-    };
-    if (!hasNote(song, positions.value_or(allOf(song)), hasVolume))
+    const auto isPlayed = playsSound(song, neverHeardTracks(song));
+    const bool isMasterDown = song.masterVolume.value() == 0 && !masterMoves(song);
+    if (isMasterDown || !hasNote(song, positions.value_or(allOf(song)), isPlayed))
         return because("The volume is at 0, so nothing can be heard.");
     return std::nullopt;
 }

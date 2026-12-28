@@ -6,7 +6,8 @@
 namespace iconsequence {
 
 // The volume of every track, with MUTE, SOLO and what it sends to each effect, and of the whole song. They lie over the
-// grid, and the settings of the effects under the controls. MixerButton opens it.
+// grid, and the settings of the effects under the controls. MixerButton opens it. While an automation note is armed,
+// the volumes, MUTE and SOLO go into the note. See Workspace::setArmed(). It cannot hold what belongs to the effects.
 class MixerPanel final : public juce::Component,
                          public PanelWithoutTitle,
                          public PanelOverGrid,
@@ -21,12 +22,15 @@ public:
     void resized() override;
 
 private:
-    void connect(mixer::VolumeControl&, std::function<Command(Volume)> commandFor);
+    void connect(mixer::VolumeControl&, const ControlName&);
     void connect(mixer::SliderBox&);
     void connectTrack(int track);
     void addCard(int place);
     void change(const juce::Component& slider, const Command&);
     void press(const Command&);
+    void press(const ControlName&, bool isOn);
+    void beginOrGoOn(const juce::Component& slider);
+    void showWhatIsInNote();
     void grab();
     void letGo();
     void endUndoStep();
@@ -37,6 +41,7 @@ private:
 
     AppContext& context;
     Identity shownSong;
+    int shownArmings = context.workspace.armings();
 
     // One turn of a slider is one step to undo. Two sliders that are held at the same time are one step together,
     // or every small move would be a step of its own.

@@ -42,6 +42,14 @@ void MixerSlider::mouseUp(const juce::MouseEvent& event)
     EscapableSlider::mouseUp(event);
 }
 
+void MixerSlider::mouseDoubleClick(const juce::MouseEvent& event)
+{
+    const int before = amount();
+    EscapableSlider::mouseDoubleClick(event);
+    if (amount() == before && before == juce::roundToInt(getDoubleClickReturnValue()))
+        onSetAgain();
+}
+
 void MixerSlider::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
 {
     if (event.mods.isAnyMouseButtonDown() || wheel.isInertial)

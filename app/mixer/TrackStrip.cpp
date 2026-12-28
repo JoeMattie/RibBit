@@ -71,11 +71,27 @@ void TrackStrip::showEffects(const EffectPlaces& effects)
         sends[place]->setEnabled(!std::holds_alternative<NoEffect>(effects[static_cast<size_t>(place)]));
 }
 
+void TrackStrip::showSwitchesInNote(bool isMuteInNoteNow, bool isSoloInNoteNow)
+{
+    const bool wasOther = std::exchange(isMuteInNote, isMuteInNoteNow) != isMuteInNoteNow;
+    if (std::exchange(isSoloInNote, isSoloInNoteNow) != isSoloInNoteNow || wasOther)
+        repaint();
+}
+
 void TrackStrip::forgetInput()
 {
     VolumeControl::forgetInput();
     for (auto* send : sends)
         send->endDrag();
+}
+
+void TrackStrip::paintOverChildren(juce::Graphics& g)
+{
+    VolumeControl::paintOverChildren(g);
+    if (isMuteInNote)
+        look::drawInNote(g, mute.getBounds());
+    if (isSoloInNote)
+        look::drawInNote(g, solo.getBounds());
 }
 
 void TrackStrip::resized()

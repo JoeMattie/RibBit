@@ -194,7 +194,8 @@ public:
     std::vector<Parts> versionsOf(const Parts& own) const
     {
         std::vector<Parts> ofSong;
-        std::ranges::copy_if(all, std::back_inserter(ofSong), [&](const Parts& each) { return isSameName(each.song, own.song); });
+        std::ranges::copy_if(all, std::back_inserter(ofSong),
+                             [&](const Parts& each) { return isSameFileName(each.song, own.song); });
         const std::string_view signOfFirst = signForFirst(ofSong);
         const auto signOf = [&](const Parts& each) { return each.hasVersion() ? each.sign : signOfFirst; };
         std::erase_if(ofSong, [&](const Parts& each) { return !isSame(signOf(each), signOf(own)); });
@@ -252,7 +253,7 @@ private:
 
     bool has(const std::string& name) const
     {
-        return std::ranges::any_of(names, [&](const std::string& each) { return isSameName(each, name); });
+        return std::ranges::any_of(names, [&](const std::string& each) { return isSameFileName(each, name); });
     }
 
     const std::vector<std::string>& names;
@@ -274,7 +275,7 @@ VersionName versionOf(std::string_view name, const std::vector<std::string>& nam
     }
     version.next = folder.nextOf(own);
     // The next number can be a year or a date, for example. Then nobody could tell any more that it is a version.
-    if (!isSameName(partsOf(version.next).song, own.song))
+    if (!isSameFileName(partsOf(version.next).song, own.song))
         version.next = folder.nextFreeVersion(name);
     return version;
 }

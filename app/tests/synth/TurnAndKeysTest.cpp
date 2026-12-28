@@ -187,6 +187,11 @@ const std::vector<Movement> withChange{
     {"a tap on a control with two choices", [](KeysRig& rig) { Pointer{*rig.tile("lfo_sync")}.tap(); }},
     {"another wave", [](KeysRig& rig) { test::press(*rig.page, "Wave Saw"); }},
     {"Drum", [](KeysRig& rig) { rig.instrument.setDrum(!rig.instrument.isDrum()); }},
+    {"another colour",
+     [](KeysRig& rig) {
+         const auto isGreen = rig.instrument.chosenColour() == juce::Colours::green;
+         rig.instrument.setColour(isGreen ? juce::Colours::red : juce::Colours::green);
+     }},
     {"another tempo", [](KeysRig& rig) { rig.change(setTempo(Tempo{rig.song().tempo.value() == 90 ? 91 : 90})); }},
     {"another shuffle",
      [](KeysRig& rig) { rig.change(setShuffle(Shuffle{rig.song().shuffle.value() == 60 ? 61 : 60})); }},
