@@ -187,6 +187,25 @@ TEST_CASE("a song with a pumper sounds the same in blocks of any size")
     }
 }
 
+TEST_CASE("a pumper that goes just before a beat sounds the same in blocks of any size")
+{
+    const auto soundAfter = [](const Effect& change, int mostFrames) {
+        Playing playing(notesThrough(deep));
+        playing.play();
+        playing.record(beat - 300, mostFrames);
+        Song changed = playing.song;
+        changed.effects[1] = change;
+        playing.change(changed);
+        return playing.record(step, mostFrames);
+    };
+    Effect change = NoEffect{};
+    SUBCASE("taken out") {}
+    SUBCASE("switched off") { change = Pumper{.depth = deep.depth, .isOn = false}; }
+    const Sound sound = soundAfter(change, 512);
+    CHECK(soundAfter(change, 64) == sound);
+    CHECK(soundAfter(change, 1) == sound);
+}
+
 TEST_CASE("each place ducks as before in the next round of a loop, after a jump and after a new Play")
 {
     const Song song = notesThrough(Pumper{.steps = PumperSteps{8}, .release = PumperRelease{100}});
