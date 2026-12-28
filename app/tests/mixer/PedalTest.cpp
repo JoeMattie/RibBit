@@ -341,7 +341,28 @@ void checkThatPartsLookAsInTheWhole(PedalRig& rig, juce::Rectangle<int> all,
         WARN(found.greatest <= unseen); // Fails nothing, but says where, because no run on Windows keeps pictures.
     }
 }
+
+juce::Image bodyOf(const mixer::PedalDesign& design, juce::Rectangle<int> part)
+{
+    constexpr float pixelsForUnit = mixer::PedalPicture::pixelsPerUnit;
+    const auto size = (part.withZeroOrigin().toFloat() * pixelsForUnit).toNearestInt();
+    juce::Image image{juce::Image::ARGB, size.getWidth(), size.getHeight(), true};
+    juce::Graphics g{image};
+    g.addTransform(juce::AffineTransform::scale(pixelsForUnit));
+    g.setOrigin(-part.getPosition());
+    design.body.draw(g, {});
+    return image;
+}
 } // namespace
+
+TEST_CASE("nothing is written on the silver edge below the keys of the stereo")
+{
+    PedalRig rig;
+    rig.set(Pumper{});
+    const juce::Rectangle edge{104, 104, 242, 13};
+    const auto picture = rig.picture(edge, mixer::PedalPicture::pixelsPerUnit);
+    CHECK(between(picture, bodyOf(*mixer::stereoPumper(), edge)).pixels == 0);
+}
 
 TEST_CASE("the name of a pedal is whole, stays bright while the pedal is off, and no control lies over it")
 {
@@ -351,8 +372,7 @@ TEST_CASE("the name of a pedal is whole, stays bright while the pedal is off, an
     };
     for (const auto& pedal :
          {Named{Compressor{}, Compressor{.isOn = false}, {344.75f, 110, 90.5f, 22}},
-          Named{Reverb{}, Reverb{.isOn = false}, {287.75f, 121.25f, 122.5f, 17.5f}},
-          Named{Pumper{}, Pumper{.isOn = false}, {143.75f, 104.25f, 164.5f, 11.5f}}}) {
+          Named{Reverb{}, Reverb{.isOn = false}, {287.75f, 121.25f, 122.5f, 17.5f}}}) {
         const auto& kind = *mixer::kindOf(pedal.on);
         CAPTURE(std::string{kind.name});
         PedalRig rig;
@@ -362,14 +382,7 @@ TEST_CASE("the name of a pedal is whole, stays bright while the pedal is off, an
         const auto around = name.getSmallestIntegerContainer().expanded(2);
         constexpr float pixelsForUnit = mixer::PedalPicture::pixelsPerUnit;
         const auto withName = rig.picture(around, pixelsForUnit);
-        juce::Image withoutName{juce::Image::ARGB, withName.getWidth(), withName.getHeight(), true};
-        {
-            juce::Graphics g{withoutName};
-            g.addTransform(juce::AffineTransform::scale(pixelsForUnit));
-            g.setOrigin(-around.getPosition());
-            design->body.draw(g, {});
-        }
-        const auto seen = between(withName, withoutName).where.toFloat() / pixelsForUnit;
+        const auto seen = between(withName, bodyOf(*design, around)).where.toFloat() / pixelsForUnit;
         const auto place = name - around.getPosition().toFloat();
         constexpr float softEdge = 2.5f;
         CHECK(place.expanded(0.25f).contains(seen));
