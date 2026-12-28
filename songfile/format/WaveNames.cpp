@@ -131,10 +131,13 @@ WidthInFile widthInFile(const SoundSettings& finished, const SoundRules& rules)
 
 SoundSettings settingsForFile(SoundSettings finished, const SoundRules& rules)
 {
-    for (const SettingRule& rule : rules.settings)
-        if (const auto setting = finished.find(rule.id);
-            rule.leftOutUnlessChanged && setting != finished.end() && setting->second == rule.startingValue)
+    const bool keepsArpeggiator = usesArpeggiator(finished, rules);
+    for (const SettingRule& rule : rules.settings) {
+        const auto setting = finished.find(rule.id);
+        const bool isKept = !rule.leftOutUnlessChanged || (rule.ofArpeggiator && keepsArpeggiator);
+        if (!isKept && setting != finished.end() && setting->second == rule.startingValue)
             finished.erase(setting);
+    }
     const double* width = widthOf(finished);
     if (!width)
         return finished;

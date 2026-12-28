@@ -13,6 +13,8 @@ namespace iconsequence {
 ///
 /// - 0.0022 while one control moves, at the default volume. Pan does the most.
 /// - 0.01 while one control moves the pitch. The wave ends up a few thousandths of a cycle off, and stays so.
+/// - 0.016 when the arpeggiator has jumped by an octave in a glide, for the same reason. In a long note this adds up,
+///   but to less than half a cent.
 /// - 0.0134, or -37 dB, while volume, pan and the wave all change at once, each by as much as it can.
 inline constexpr int longestTick = 16;
 

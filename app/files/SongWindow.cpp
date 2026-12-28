@@ -1,6 +1,10 @@
 #include "SongWindow.h"
+#include "../shell/LastInput.h"
 #include "../synth/ToText.h"
 #include "UnsavedDot.h"
+#include "songfile/storage/VersionName.h"
+
+#include <ranges>
 
 namespace iconsequence {
 
@@ -12,6 +16,7 @@ constexpr int drawnRowHeight = 40; // Of the left side. A finger hits a little a
 constexpr int closeButtonWidth = 72; // As in every other window.
 constexpr int listButtonWidth = 116;
 constexpr int viewButtonWidth = 84;
+constexpr int versionModeWidth = 128;
 constexpr int gapBeforeClose = 12;
 constexpr int marginOfRow = (look::size::touchTarget - drawnRowHeight) / 2;
 constexpr int textIndent = 9;
@@ -20,6 +25,8 @@ constexpr int messageHeight = 84; // Four lines.
 const juce::String saveTooltip = "Saves over the song's own file. A new song gets its title as its name.";
 const juce::String renameTooltip = "Saves the song and gives its file the new title";
 const juce::String saveNewTooltip = "Saves under the title that you have typed, and goes on with that file";
+const juce::String saveNewVersionTooltip =
+    "Saves as a new file with the next number, and goes on with that one. The version before stays as it is.";
 const juce::String overwriteTooltip = "Puts your song into the file of another one. It asks first.";
 const juce::String saveOpenTooltip = "Saves your open song. The one that is selected in the list stays as it is.";
 
@@ -101,8 +108,8 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
 
     int order = 1; // For the Tab key. By their places, it would jump between the two sides.
     for (auto* component : std::initializer_list<juce::Component*>{
-             &title, &author, &newSong, &save, &saveNew, &exportFile, &exportSound, &savePicture, &picture, &asGallery,
-             &asList, &close, &path, &songs, &gallery, &open, &cancel, &remove}) {
+             &title, &author, &newSong, &save, &saveNew, &exportFile, &exportSound, &savePicture, &picture,
+             &versionMode, &asGallery, &asList, &close, &path, &songs, &gallery, &open, &cancel, &remove}) {
         component->setExplicitFocusOrder(order++);
         addAndMakeVisible(component);
     }
@@ -119,6 +126,7 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     desk.changes.addChangeListener(this);
     browser.changes.addChangeListener(this);
     context.songChanges.addChangeListener(this);
+    browser.setVersionMode(versionMode.getToggleState());
     browser.goHome();
     showAsList(context.settings.getBoolValue(asListSetting));
     refresh();
@@ -157,6 +165,15 @@ void SongWindow::connectViews()
         showAsList(isList);
         focusSongs(); // For the arrow keys, which would stay on the button.
     };
+    versionMode.setToggleState(context.settings.getBoolValue(versionModeSetting), juce::dontSendNotification);
+    versionMode.onClick = [this] {
+        context.settings.setValue(versionModeSetting, versionMode.getToggleState());
+        browser.setVersionMode(versionMode.getToggleState());
+        refreshBrowser();
+        songs.isVisible() ? songs.showChosen() : gallery.showChosen();
+        focusSongs();
+    };
+    versionMode.setTooltip("Shows all versions of a song, such as Bus v1 and Bus v2, as one song");
     asGallery.onClick = [show] { show(false); };
     asList.onClick = [show] { show(true); };
     asGallery.setTooltip("Shows each song as a picture of its chips");
@@ -289,6 +306,29 @@ juce::String SongWindow::typedTitle() const
     return (isInFile ? newTitle.value_or(desk.title()) : toText(context.editor.song().name)).trim();
 }
 
+void SongWindow::lookForNewNames()
+{
+    otherVersions.clear();
+    sameSong.clear();
+    const auto name = typedTitle().toStdString();
+    const auto old = desk.title().toStdString();
+    if (!browser.isVersionMode() || desk.file() == juce::File{} || name == old || problemWithName(name))
+        return;
+    const auto files = browser.songsBesideOpenOne();
+    std::vector<std::string> names;
+    for (const auto& file : files)
+        names.push_back(iconsequence::textOf(file.stem()));
+    if (std::ranges::find(names, old) == names.end())
+        return; // Nobody knows yet what is there.
+    const auto change = newNamesFor(old, name, names);
+    if (change.wouldMixSongs)
+        sameSong = toText(versionOf(name, names).song);
+    for (const auto& [file, newName] : change.files | std::views::drop(1)) {
+        const auto& version = files[static_cast<size_t>(std::ranges::find(names, file) - names.begin())];
+        otherVersions.push_back({version, version.parent_path() / pathOf(newName + std::string{songFile.ending})});
+    }
+}
+
 SaveButtons SongWindow::saveButtons() const
 {
     const auto name = typedTitle().toStdString();
@@ -305,7 +345,10 @@ SaveButtons SongWindow::saveButtons() const
                            .folder = browser.folderToSaveIn().empty()   ? Folder::none
                                      : browser.showsFolderOfOpenSong() ? Folder::own
                                                                        : Folder::other,
-                           .isTaken = browser.otherSongCalled(typedTitle()) != nullptr});
+                           .isTaken = browser.otherSongCalled(typedTitle()) != nullptr,
+                           .isVersionMode = browser.isVersionMode(),
+                           .versionsToRename = 1 + static_cast<int>(otherVersions.size()),
+                           .sameSong = sameSong});
 }
 
 void SongWindow::pressFirst()
@@ -315,7 +358,7 @@ void SongWindow::pressFirst()
         return;
     const auto folder = browser.folderToSaveIn();
     if (buttons.first == SaveButtons::First::rename)
-        desk.rename(typedTitle());
+        desk.renameAll(typedTitle(), otherVersions);
     else if (desk.file() != juce::File{} || showsOther || folder.empty())
         desk.save();
     else
@@ -324,25 +367,32 @@ void SongWindow::pressFirst()
 
 void SongWindow::pressSecond()
 {
+    const auto pressedBefore = std::exchange(secondPressedAt, juce::Time::getMillisecondCounter());
+    const auto isDoubleClick = pressedBefore && isWithinDoubleClick(*pressedBefore);
     const auto buttons = saveButtons();
     if (!buttons.canUseSecond)
         return;
     if (buttons.second == SaveButtons::Second::saveNew)
         desk.saveNew(browser.folderToSaveIn(), typedTitle());
-    else if (const auto* song = showsOther ? browser.chosen() : browser.otherSongCalled(typedTitle()))
+    else if (buttons.second == SaveButtons::Second::saveNewVersion) {
+        if (!isDoubleClick) // The first click can have saved its new version by now.
+            desk.saveNewVersion();
+    } else if (const auto* song = showsOther ? browser.chosen() : browser.otherSongCalled(typedTitle()))
         browser.overwrite(*song, showsOther ? preview.message() : juce::String{});
 }
 
 // It exports and saves the open song only, whatever is selected.
 void SongWindow::refreshSaving()
 {
+    lookForNewNames();
     const auto buttons = saveButtons();
     const auto isRename = buttons.first == SaveButtons::First::rename;
     const auto isOverwrite = buttons.second == SaveButtons::Second::overwrite;
+    const auto isNewVersion = buttons.second == SaveButtons::Second::saveNewVersion;
     save.setButtonText(showsOther ? "Save (Current)" : isRename ? "Rename" : "Save");
     save.setTooltip(showsOther ? saveOpenTooltip : isRename ? renameTooltip : saveTooltip);
-    saveNew.setButtonText(isOverwrite ? "Overwrite" : "Save new");
-    saveNew.setTooltip(isOverwrite ? overwriteTooltip : saveNewTooltip);
+    saveNew.setButtonText(isOverwrite ? "Overwrite" : isNewVersion ? "Save New Version" : "Save new");
+    saveNew.setTooltip(isOverwrite ? overwriteTooltip : isNewVersion ? saveNewVersionTooltip : saveNewTooltip);
     look::setColour(saveNew, juce::TextButton::textColourOffId,
                     isOverwrite ? &look::Skin::ribbitRed : &look::Skin::text);
     for (auto [button, isUsable] : {std::pair{&save, buttons.canUseFirst}, {&saveNew, buttons.canUseSecond}}) {
@@ -388,9 +438,9 @@ void SongWindow::refreshBrowser()
     songs.refresh();
     gallery.refresh();
     const auto* chosen = browser.chosen();
-    const auto isOther = chosen != nullptr && !browser.isOpenSong(*chosen);
-    open.setEnabled(isOther);
-    const auto isOtherSong = isOther && chosen->kind == SongBrowser::Row::Kind::song;
+    open.setEnabled(chosen != nullptr && browser.canOpen(*chosen));
+    const auto isOtherSong =
+        chosen != nullptr && chosen->kind == SongBrowser::Row::Kind::song && !browser.isOpenSong(*chosen);
     remove.setEnabled(isOtherSong);
     isOtherSong ? preview.show(*chosen) : preview.showNothing();
     refresh();
@@ -453,6 +503,8 @@ void SongWindow::resized()
     heading.removeFromRight(gapBeforeClose);
     asList.setBounds(heading.removeFromRight(viewButtonWidth));
     asGallery.setBounds(heading.removeFromRight(viewButtonWidth));
+    heading.removeFromRight(gapBeforeClose);
+    versionMode.setBounds(heading.removeFromRight(versionModeWidth));
     area.removeFromTop(gap);
     path.setBounds(area.removeFromTop(touchTarget));
     area.removeFromTop(gap);

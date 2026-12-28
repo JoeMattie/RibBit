@@ -23,10 +23,9 @@ public:
 
     double hertz() const;
     double loudness() const; ///< From 0 to 1.
+    double progress() const; ///< How much of the last slide is over, from 0 to 1.
 
 private:
-    double progress() const;
-
     double hertzFrom = 0;
     double hertzTo = 0;
     double loudnessFrom = 0;

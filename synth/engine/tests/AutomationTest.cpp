@@ -34,6 +34,13 @@ ControlValue anotherValue(const ControlInfo& info, const Instrument& instrument)
     return toStore(info, info.lowest);
 }
 
+/// Its settings can only be heard while it runs through more than one pitch.
+void startArpeggiator(Instrument& instrument)
+{
+    instrument.controls["arpeggio"] = std::string("on");
+    instrument.controls["arpeggio_2"] = 4.0;
+}
+
 /// All of these at once would hide a mistake, so each one is a song of its own. Gives back how many can be heard.
 int heardWhenChanged(const Song& song, const std::vector<std::pair<std::string, ControlValue>>& all)
 {
@@ -63,7 +70,8 @@ int heardWhenChanged(const Song& song, const std::vector<std::pair<std::string, 
 
 TEST_CASE("every control changes on the first sample of its step, exactly as if a person had moved it then")
 {
-    const Song song = ringingSong();
+    Song song = ringingSong();
+    startArpeggiator(song.instruments[1]);
     std::vector<std::pair<std::string, ControlValue>> all{
         {"track.2.volume", 25.0}, {"track.6.mute", "on"}, {"track.2.solo", "on"}, {"master.volume", 30.0}};
     for (const ControlInfo& info : controlTable())
@@ -77,7 +85,8 @@ TEST_CASE("every control changes on the first sample of its step, exactly as if 
 
 TEST_CASE("every control of another oscillator changes in the same way, and a control of the whole sound changes for all")
 {
-    const Song song = songWithOscillators();
+    Song song = songWithOscillators();
+    startArpeggiator(song.instruments[1]);
     std::vector<std::pair<std::string, ControlValue>> all;
     for (const ControlInfo& info : controlTable()) {
         const std::string setting(info.id);

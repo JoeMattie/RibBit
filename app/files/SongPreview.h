@@ -11,6 +11,7 @@ namespace iconsequence {
 struct SeenSong {
     SongState song;       // Null when it cannot be shown.
     juce::String message; // Why not, or that not all of it is as it was.
+    bool isDamaged = false; // It was read, but it is no song that this app can show.
 };
 
 // Only reads. A song that is only in the cloud stays there. Use another thread than the screen's.
@@ -31,7 +32,7 @@ public:
 
     bool isOn() const { return shown.has_value(); }
     const SongState& song() const { return seen.song; } // Null until it was read, and when it cannot be shown.
-    juce::String title() const; // The name of its file.
+    juce::String title() const; // The name of its file. In Version mode, this is the newest version.
     juce::String message() const;
 
     // For tests, which have to wait for it.

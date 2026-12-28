@@ -122,6 +122,13 @@ private:
         press(page(), "Mixer");
         look("mixer");
         press(page(), "Mixer");
+        app.workspace.tapSlot({5, 6}); // A note
+        settle();
+        click(page(), "Clone notes");
+        REQUIRE(app.workspace.isCloning());
+        look("clone that waits for its place");
+        app.workspace.cancelHalfDone();
+        app.workspace.tapSlot({3, 8});
         const juce::String message = "This sound was made with a newer version.";
         app.workspace.say(message);
         look("message");
@@ -208,5 +215,5 @@ TEST_CASE("wherever somebody is in the app, a page with new colours looks like o
         look::changeSkin({}, page.window);
         CHECK(areSame(page.picture(), before));
     });
-    CHECK(expected.size() == 20);
+    CHECK(expected.size() == 21);
 }

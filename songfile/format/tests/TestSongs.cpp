@@ -50,6 +50,20 @@ SettingRule leftOutUnlessChanged(SettingRule rule)
     return rule;
 }
 
+SettingRule ofArpeggiator(SettingRule rule)
+{
+    rule.ofArpeggiator = true;
+    return ofWholeSound(leftOutUnlessChanged(std::move(rule)));
+}
+
+SettingRule arpeggioPitch(std::string id, ControlValue normal)
+{
+    SettingRule rule = ofArpeggiator(numberOrOff(std::move(id), -24, 24));
+    rule.whole = true;
+    rule.startingValue = rule.whenMissing = std::move(normal);
+    return rule;
+}
+
 class Dice {
 public:
     explicit Dice(std::mt19937& source) : random(source) {}
@@ -82,10 +96,10 @@ ControlValue randomValue(Dice& dice, const SettingRule& rule)
 {
     if (!rule.choices.empty())
         return dice.oneIn(20) ? std::string("not_known_yet") : dice.pick(rule.choices);
-    if (rule.whole)
-        return static_cast<double>(dice.from(static_cast<int>(rule.lowest), static_cast<int>(rule.highest)));
     if (rule.canBeOff && dice.oneIn(3))
         return "off";
+    if (rule.whole)
+        return static_cast<double>(dice.from(static_cast<int>(rule.lowest), static_cast<int>(rule.highest)));
     return dice.between(rule.lowest, rule.highest);
 }
 
@@ -136,10 +150,25 @@ Note randomNote(Dice& dice)
             .glide = dice.oneIn(5)};
 }
 
+/// Also with one pitch only, or with none.
+ArpPitches randomArp(Dice& dice)
+{
+    ArpPitches arp;
+    const int oneIn = dice.from(1, 4);
+    for (std::size_t place = 0; place < ArpPitches::count; ++place)
+        if (dice.oneIn(oneIn))
+            arp.set(place, dice.from(-ArpPitches::furthest, ArpPitches::furthest));
+    return arp;
+}
+
 Slot randomSlot(Dice& dice, int oneNoteIn)
 {
-    if (dice.oneIn(oneNoteIn))
-        return randomNote(dice);
+    if (dice.oneIn(oneNoteIn)) {
+        Note note = randomNote(dice);
+        if (dice.oneIn(4))
+            note.arp = randomArp(dice);
+        return note;
+    }
     if (dice.oneIn(40))
         return Stop{};
     if (dice.oneIn(200))
@@ -244,6 +273,15 @@ const SoundRules& synthRules()
             number("pan", -100, 100, 0),
             ofWholeSound(number("glide_time", 0.25, 16, 1)),
             ofWholeSound(leftOutUnlessChanged(number("sound_volume", 0, 2, 1))),
+            ofArpeggiator(choice("arpeggio", {"off", "on"}, "off")),
+            arpeggioPitch("arpeggio_1", 0.0),
+            arpeggioPitch("arpeggio_2", "off"),
+            arpeggioPitch("arpeggio_3", "off"),
+            arpeggioPitch("arpeggio_4", "off"),
+            arpeggioPitch("arpeggio_5", "off"),
+            ofArpeggiator(choice("arpeggio_speed",
+                {"1_per_step", "2_per_step", "3_per_step", "4_per_step", "6_per_step", "8_per_step", "all_at_once"},
+                "4_per_step")),
             number("sweep_to_pitch", -48, 48, 0),
             number("sweep_to_cutoff", -8, 8, 0),
             number("sweep_time", 10, 10'000, 200),
@@ -261,9 +299,16 @@ const SoundRules& synthRules()
     return rules;
 }
 
-SoundRules rulesBeforeDrawnWaves()
+SoundRules rulesBeforeArpeggiator()
 {
     SoundRules before = synthRules();
+    std::erase_if(before.settings, [](const SettingRule& rule) { return rule.ofArpeggiator; });
+    return before;
+}
+
+SoundRules rulesBeforeDrawnWaves()
+{
+    SoundRules before = rulesBeforeArpeggiator();
     std::erase(before.wavesWithWidth, "drawn");
     std::erase(std::ranges::find(before.settings, std::string("waveform"), &SettingRule::id)->choices, "drawn");
     return before;
@@ -334,6 +379,11 @@ std::string fileWithOscillators(std::string_view name)
 std::string fileWithDrawnWaves(std::string_view name)
 {
     return testFile("version8/" + std::string(name));
+}
+
+std::string fileWithArpeggiator(std::string_view name)
+{
+    return testFile("arpeggiator/" + std::string(name));
 }
 
 std::string laterFile(std::string_view name)
@@ -448,8 +498,11 @@ Song largestSong(bool withUnknownSettings)
     for (int count = 0; count < mostPatterns; ++count) {
         Pattern pattern{.id = patternWithNumber(count)};
         for (auto& track : pattern.slots)
-            for (Slot& slot : track)
-                slot = randomNote(dice);
+            for (Slot& slot : track) {
+                Note note = randomNote(dice);
+                note.arp = randomArp(dice);
+                slot = note;
+            }
         song.patterns.push_back(pattern);
     }
     for (std::size_t slot = 0; slot < mostOrderEntries * rowCount; ++slot) {

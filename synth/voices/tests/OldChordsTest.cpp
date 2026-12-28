@@ -83,6 +83,7 @@ TEST_CASE("a sound with an old chord sounds the same from oscillators, sample fo
                     toStore(info, valueAt(info, static_cast<double>(dice() % 1001) / 1000));
             before.controls["chord"] = std::string(chord.id);
             before.controls["roll"] = "off";
+            before.controls["arpeggio"] = "off"; // No sound with an old chord has one.
             before.controls["wave_start"] = 0.0;
             before.controls["tune"] = static_cast<double>(static_cast<int>(dice() % 49)) - 24;
             before.controls["sub_level"] = static_cast<double>(dice() % 51);
