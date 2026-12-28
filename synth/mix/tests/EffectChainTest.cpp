@@ -212,7 +212,7 @@ TEST_CASE("0 dB of a compressor is the level that the chain has for it")
                                 .gain = CompressorGain{0}}});
         return chain.play(steady(8 * step, zeroDecibels * std::pow(10.0f, decibels / 20))).back();
     };
-    CHECK(levelAfter(-13) == zeroDecibels * std::pow(10.0f, -13.0f / 20));
+    CHECK(levelAfter(-13) == doctest::Approx(zeroDecibels * std::pow(10.0f, -13.0f / 20)).epsilon(0.00001));
     CHECK(levelAfter(-4) == doctest::Approx(zeroDecibels * std::pow(10.0f, -8.0f / 20)).epsilon(0.002));
 }
 
