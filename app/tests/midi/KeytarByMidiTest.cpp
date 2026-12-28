@@ -191,6 +191,92 @@ TEST_CASE("a MIDI key turns the key green that it plays, or the same note in the
     CHECK(rig.isGreen(Key(Pitch(51))));
 }
 
+TEST_CASE("after another octave, a held key is green where its note is in view, and in its own row when that is back")
+{
+    struct Example {
+        int number;
+        Key plays;
+        const char* there;
+        const char* back;
+    };
+    const Key inBottomRow(Pitch(60)), inTopRow(Pitch(60), KeyRow::top);
+    for (const bool isMidi : {true, false})
+        for (const auto& [number, plays, there, back] :
+             {Example{61, inTopRow, "Octave up", "Octave down"}, {69, inBottomRow, "Octave down", "Octave up"}}) {
+            CAPTURE(isMidi);
+            CAPTURE(number);
+            KeytarRig rig;
+            rig.app.workspace.setWriting(false);
+            const Key other = plays == inTopRow ? inBottomRow : inTopRow;
+            if (isMidi)
+                rig.hit(number);
+            else
+                rig.keys().touch(1, plays);
+            REQUIRE(rig.isGreen(plays));
+            REQUIRE_FALSE(rig.isGreen(other));
+            find(rig.area, there).onClick();
+            CHECK(rig.isGreen(other));
+            CHECK(rig.tracksHeard() == "1");
+            find(rig.area, back).onClick();
+            CHECK(rig.isGreen(plays));
+            CHECK_FALSE(rig.isGreen(other));
+            find(rig.area, there).onClick();
+            if (isMidi)
+                rig.letGoOfKey(number);
+            else
+                rig.lift(1);
+            CHECK(rig.keysDown() == "");
+            CHECK(rig.tracksHeard() == "");
+        }
+}
+
+TEST_CASE("two MIDI keys with the same note write what two fingers on the two rows write, whichever goes up first")
+{
+    const Key f(Pitch(53)), fInTopRow(Pitch(53), KeyRow::top);
+    for (const bool secondGoesFirst : {false, true}) {
+        CAPTURE(secondGoesFirst);
+        KeytarRig byMidi, byFingers;
+        byMidi.hit(57, Velocity::highest);
+        byFingers.keys().touch(1, f);
+        byMidi.hit(49, Velocity::highest);
+        byFingers.keys().touch(2, fInTopRow);
+        CHECK(byMidi.slotsOn(1) == "F-1 - - -");
+        CHECK(byMidi.app.editor.song() == byFingers.app.editor.song());
+
+        byMidi.letGoOfKey(secondGoesFirst ? 49 : 57);
+        byFingers.lift(secondGoesFirst ? 2 : 1);
+        CHECK(byMidi.tracksHeard() == "1");
+        CHECK(byFingers.tracksHeard() == "1");
+        CHECK(byMidi.cursor() == byFingers.cursor());
+
+        byMidi.letGoOfKey(secondGoesFirst ? 57 : 49);
+        byFingers.lift(secondGoesFirst ? 1 : 2);
+        CHECK(byMidi.tracksHeard() == "");
+        CHECK(byMidi.cursor() == "1:2");
+        CHECK(byFingers.cursor() == "1:2");
+        CHECK(byMidi.app.editor.song() == byFingers.app.editor.song());
+        CHECK(byMidi.undoAll() == 1);
+    }
+}
+
+TEST_CASE("on the Keytar, a MIDI key, a letter and the mouse write one chord together")
+{
+    KeytarRig rig;
+    rig.hit(48);
+    rig.press('B');
+    rig.mouseOn(55);
+    CHECK(rig.slotsOn(1) == "C-1 E-1 G-1 -");
+    CHECK(rig.keysDown() == "C-1 E-1 G-1");
+    CHECK(rig.tracksHeard() == "1 2 3");
+    rig.letGoOfKey(48);
+    CHECK(rig.tracksHeard() == "2 3");
+    rig.letGoOf('B');
+    rig.mouseUp();
+    CHECK(rig.tracksHeard() == "");
+    CHECK(rig.cursor() == "1:2");
+    CHECK(rig.undoAll() == 1);
+}
+
 TEST_CASE("on the Keytar, each note has the velocity of its own hit, and Stop note ends the whole chord")
 {
     KeytarRig rig;

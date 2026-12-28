@@ -13,15 +13,27 @@ void FakeWindows::chooseWhereToSave(const juce::String& newHeading, const juce::
     toSave = std::move(then);
 }
 
+void FakeWindows::chooseFolder(const juce::String& newHeading, const juce::File& startsIn,
+                               std::function<void(std::optional<juce::File>)> then)
+{
+    heading = newHeading;
+    startedAt = startsIn;
+    toChooseFolder = std::move(then);
+}
+
 void FakeWindows::choose(const juce::File& file, bool mayReplace)
 {
     REQUIRE(isOpen());
+    if (toChooseFolder)
+        return std::exchange(toChooseFolder, nullptr)(file);
     std::exchange(toSave, nullptr)(FileToWrite{file, mayReplace});
 }
 
 void FakeWindows::cancel()
 {
     REQUIRE(isOpen());
+    if (toChooseFolder)
+        return std::exchange(toChooseFolder, nullptr)(std::nullopt);
     std::exchange(toSave, nullptr)(std::nullopt);
 }
 

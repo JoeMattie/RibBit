@@ -546,14 +546,21 @@ TEST_CASE("Tab goes through the open song first, and then through the folder bes
     const auto parts = [&rig] {
         juce::StringArray names;
         for (const auto* part : juce::KeyboardFocusTraverser{}.getAllComponents(rig.songWindow()))
-            names.add(part->getTitle().isNotEmpty() ? part->getTitle() : part->getName());
+            if (const auto* button = dynamic_cast<const juce::Button*>(part); button && part->getTitle().isEmpty())
+                names.add(button->getButtonText()); // Which a screen reader says, too.
+            else
+                names.add(part->getTitle().isNotEmpty() ? part->getTitle() : part->getName());
         return names.joinIntoString(", ");
     };
-    CHECK(parts() == "Title, Author, New, Save, Save as, Export project file, Export WAV, MP3 or MIDI, Save picture, "
-                     "Gallery, List, Close, Path, Folders and songs, Cancel");
+    auto& title = test::find<juce::TextEditor>(*rig.songWindow(), "Title");
+    title.selectAll();
+    title.insertTextAtCaret("Night tram"); // Then both buttons that save have something to do.
+    rig.settle();
+    CHECK(parts() == "Title, Author, New, Rename, Save new, Export project file, Export WAV, MP3 or MIDI, "
+                     "Save picture, Gallery, List, Close, Path, Folders and songs, Cancel");
     rig.click(rig.placeOfRow(2)); // Not a real song. Open and Delete have something to do, and the exports have not.
-    CHECK(parts() == "Title, Author, New, Save as, Gallery, List, Close, Path, Folders and songs, Open, "
-                     "Cancel, Delete");
+    CHECK(parts() == "Title, Author, New, Overwrite, Gallery, List, Close, Path, Folders and songs, "
+                     "Open, Cancel, Delete");
 }
 
 TEST_CASE("in a window that has just opened, Tab goes on from the songs, and round to the title")
