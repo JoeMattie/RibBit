@@ -3,8 +3,11 @@
 
 #include "app.h"
 #include "shell/LastInput.h"
+#include "tests/support/EndOfProgram.h"
 
-int main(int argumentCount, char** arguments)
+namespace {
+
+int runTests(int argumentCount, char** arguments)
 {
     const juce::ScopedJuceInitialiser_GUI juceIsReady;
     iconsequence::LastInput::isAppInFront = [] { return true; };
@@ -17,4 +20,11 @@ int main(int argumentCount, char** arguments)
         FAIL_CHECK("This would open a folder on the screen: ", file.getFullPathName());
     };
     return doctest::Context(argumentCount, arguments).run();
+}
+
+} // namespace
+
+int main(int argumentCount, char** arguments)
+{
+    return iconsequence::test::endWith(runTests(argumentCount, arguments));
 }

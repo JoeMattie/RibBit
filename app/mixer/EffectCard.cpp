@@ -60,9 +60,8 @@ EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
 
     for (const auto& kind : effectKinds()) {
         auto* each = controls.add(new EffectControls(kind, getName() + " " + kind.name));
-        each->onChange = [this](SliderBox& box, const Effect& effect) { onChange(box, effect); };
         each->beforePress = [this] { beforePress(); };
-        each->onPress = [this](const Effect& effect) { onReplace(effect); };
+        each->onPress = [this](const EffectButton& button) { onPress(button); };
         addChildComponent(each);
     }
     onButton.setTitle(getName() + " on");
@@ -85,11 +84,12 @@ EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
     addAndMakeVisible(plus);
 }
 
-std::vector<SliderBox*> EffectCard::boxes() const
+std::vector<BoxOfSetting> EffectCard::boxes() const
 {
-    std::vector<SliderBox*> all;
+    std::vector<BoxOfSetting> all;
     for (const auto* each : controls)
-        all.insert(all.end(), each->boxes().begin(), each->boxes().end());
+        for (const auto& box : each->boxes())
+            all.push_back(box);
     return all;
 }
 

@@ -35,20 +35,6 @@ juce::String textOf(mixer::SliderBox& box)
 {
     return box.getTextFromValue(box.getValue());
 }
-
-// There are two of the same name, one for milliseconds and one for steps, and only one of them can be seen.
-mixer::SliderBox& gapOf(EffectsRig& rig, int place)
-{
-    auto& either = rig.setting(place, "Gap", "Reverb");
-    mixer::SliderBox* found = nullptr;
-    for (auto* child : either.getParentComponent()->getChildren())
-        if (child->isVisible() && child->getTitle() == either.getTitle()) {
-            CHECK(found == nullptr);
-            found = dynamic_cast<mixer::SliderBox*>(child);
-        }
-    REQUIRE(found != nullptr);
-    return *found;
-}
 } // namespace
 
 TEST_CASE("a new song has a delay in FX 1, and no track sends anything")
@@ -300,6 +286,20 @@ TEST_CASE("arrow keys change a box by the smallest amount, and a double-click re
     CHECK(rig.sent(2, 1) == 0);
     FaderMouse{left}.doubleClick();
     CHECK(rig.delay().left == Delay{}.left);
+}
+
+TEST_CASE("a double-click also brings the usual setting when another one looks the same")
+{
+    EffectsRig rig; // Another program can write such settings into a file.
+    const Reverb reverb{.length = ReverbLength{1801}, .lowCut = LowCut{201}, .highCut = HighCut{6310}};
+    REQUIRE(rig.app.workspace.change(setEffect(0, Delay{.highCut = HighCut{4010}})));
+    REQUIRE(rig.app.workspace.change(setEffect(1, reverb)));
+    rig.deliverChanges();
+    FaderMouse{rig.setting(1, "High cut")}.doubleClick();
+    CHECK(rig.delay() == Delay{});
+    for (const char* name : {"Length", "Low cut", "High cut"})
+        FaderMouse{rig.setting(2, name, "Reverb")}.doubleClick();
+    CHECK(rig.reverb(2) == Reverb{});
 }
 
 TEST_CASE("an effect can be put in and taken out, with Undo, and the sends to its place stay")

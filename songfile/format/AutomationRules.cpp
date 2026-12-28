@@ -1,5 +1,6 @@
 #include "songfile/format/AutomationRules.h"
 
+#include "core/model/EffectControls.h"
 #include "songfile/format/FileKind.h"
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/FileNotes.h"
@@ -7,6 +8,7 @@
 
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace iconsequence {
 
@@ -22,8 +24,25 @@ SettingRule switchRule(std::string id)
     return {.id = std::move(id), .choices = {"off", "on"}};
 }
 
+const SettingRule* ruleOfEffect(const ControlName& name)
+{
+    static const std::vector<SettingRule> all = [] {
+        std::vector<SettingRule> made;
+        for (const EffectControl& control : effectControls())
+            made.push_back({.id = std::string(control.setting),
+                            .lowest = std::get<double>(control.stored(control.lowest)),
+                            .highest = std::get<double>(control.stored(control.highest)), .whole = true,
+                            .partsInOne = control.partsInOne});
+        return made;
+    }();
+    const auto control = findEffectControl(name.kind, name.setting);
+    return control ? &all[*control] : nullptr;
+}
+
 const SettingRule* ruleOfMixer(const ControlName& name)
 {
+    if (name.owner == ControlName::Owner::effect)
+        return ruleOfEffect(name);
     static const SettingRule volume = faderRule();
     static const SettingRule mute = switchRule("mute");
     static const SettingRule solo = switchRule("solo");
@@ -56,6 +75,10 @@ int versionOfControl(std::string_view text)
 {
     const auto name = ControlName::from(text);
     using Owner = ControlName::Owner;
+    if (name && name->owner == Owner::effect) {
+        const auto control = findEffectControl(name->kind, name->setting);
+        return control ? effectControls()[*control].songVersion : automationVersion;
+    }
     const bool isOfTrack = name && (name->owner == Owner::track || name->owner == Owner::ownTrack);
     return isOfTrack && placeOfSend(name->setting) ? automatedSendsVersion : automationVersion;
 }

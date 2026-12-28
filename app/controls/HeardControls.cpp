@@ -1,5 +1,6 @@
 #include "HeardControls.h"
 #include "core/edit/AutomationCommands.h"
+#include "core/model/EffectControls.h"
 #include "synth/engine/SongAutomation.h"
 
 #include <tuple>
@@ -27,6 +28,11 @@ Stored storedIn(const Song& song, std::size_t control)
     const auto switched = [](bool isOn) { return ControlValue{std::string{isOn ? "on" : "off"}}; };
     if (control == automated::masterVolume)
         return {{}, numberOf(song.masterVolume)};
+    if (control >= automated::firstOfEffects) {
+        const auto [place, setting] = automated::EffectSetting::from(control);
+        const auto value = effectControls()[setting].valueIn(song.effects.at(place));
+        return {{}, value ? std::optional{effectControls()[setting].stored(*value)} : std::nullopt};
+    }
     if (control >= automated::firstOfTracks) {
         const auto place = control - automated::firstOfTracks;
         const auto& track = song.tracks.at(place / automated::controlsOfTrack);
@@ -231,6 +237,7 @@ const Song* HeardControls::over(const std::shared_ptr<const Song>& original) con
         return copy.song.get();
     copy.song->tracks = original->tracks;
     copy.song->masterVolume = original->masterVolume;
+    copy.song->effects = original->effects;
     std::optional<std::size_t> restored;
     for (const auto& [control, value] : copy.values) {
         if (control >= automated::firstOfTracks || !isIn(*original, control))
