@@ -7,8 +7,7 @@ namespace iconsequence::mixer {
 // Any slider of the mixer. Its amounts are whole numbers. A subclass sets their range.
 class MixerSlider : public EscapableSlider {
 public:
-    // How much one notch of the mouse wheel changes.
-    MixerSlider(SliderStyle, int amountPerNotch);
+    explicit MixerSlider(SliderStyle);
 
     int amount() const { return juce::roundToInt(getValue()); }
 
@@ -22,6 +21,10 @@ public:
     // A double-click has set the amount that it has already, so onValueChange did not come.
     std::function<void()> onSetAgain = [] {};
 
+    // A hand or a key has moved it, and the amount is the same as before, such as at an end. So onValueChange did not
+    // come.
+    std::function<void()> onStay = [] {};
+
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
@@ -33,8 +36,11 @@ protected:
     static constexpr float tapSlip = 5.0f; // How far the mouse or a finger may slip during a tap.
 
 private:
-    const int perNotch;
-    double notYetScrolled = 0; // The part of the wheel's turn that did not add up to a whole number.
+    void tellIfItStays(int before);
+
+    // How much this movement of the wheel changes, as JUCE reports it. What does not add up to a whole number waits
+    // for the next one.
+    virtual int changeByWheel(float turned, bool isSmooth) = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerSlider)
 };

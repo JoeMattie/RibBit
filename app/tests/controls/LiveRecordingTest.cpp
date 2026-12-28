@@ -2,11 +2,14 @@
 
 #include "controls/ControlsArea.h"
 #include "controls/LeftShelf.h"
+#include "core/edit/InstrumentCommands.h"
 #include "grid/GridArea.h"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <string>
+#include <vector>
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -116,6 +119,28 @@ struct RecordingRig : MidiRig {
     int length;
     Clock::time_point begin;
     Song before; ///< The song right after Play.
+};
+
+/// Arp is on, and the pattern has 8 steps.
+struct ArpRecordingRig : RecordingRig {
+    explicit ArpRecordingRig(bool withRecord = true) : RecordingRig(8, withRecord)
+    {
+        REQUIRE(app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "arpeggio", "on")));
+        deliverChanges();
+    }
+
+    /// What was held for the note on this step, or nothing when no note is there.
+    std::vector<int> keysAt(int step, int track = 1) const
+    {
+        const Note* note = noteAt(track - 1, step - 1);
+        std::vector<int> pitches;
+        if (note != nullptr && !note->arp)
+            pitches.push_back(note->pitch.value());
+        for (std::size_t place = 0; note != nullptr && note->arp && place < ArpPitches::count; ++place)
+            if (const auto semitones = note->arp->at(place))
+                pitches.push_back(note->pitch.value() + *semitones);
+        return pitches;
+    }
 };
 
 /// The same without keys and pages, but with a sound that takes a while to the ears.
@@ -900,6 +925,322 @@ TEST_CASE("when the cursor has gone to another row, the next key lets go of the 
     CHECK(rig.steps(5) == "..n.....");
 }
 
+TEST_CASE("with Arp on, keys that come together are recorded as one arp note, which the last of them ends")
+{
+    for (const Keys keys : {Keys::screen, Keys::letters, Keys::midi}) {
+        CAPTURE(static_cast<int>(keys));
+        ArpRecordingRig rig;
+        rig.play();
+        rig.goTo(10);
+        rig.press(keys, true); // The higher one comes first.
+        rig.goTo(40);
+        rig.press(keys);
+        CHECK(rig.levelOf(1) > silent);
+        CHECK(rig.levelOf(2) <= silent);
+        CHECK(rig.steps() == "........"); // Not clear yet.
+        rig.goTo(260);
+        rig.letGo(keys);
+        rig.goTo(385);
+        rig.letGo(keys, true);
+        rig.goTo(510);
+        CHECK(rig.steps() == "n..-....");
+        CHECK(rig.keysAt(1) == std::vector{48, 52});
+        CHECK(rig.steps(2) == "........");
+        rig.goTo(600);
+        CHECK(rig.levelOf(1) <= silent);
+        rig.app.workspace.undo();
+        CHECK(rig.app.editor.song() == rig.before);
+    }
+}
+
+TEST_CASE("an arp note is not torn between two steps, and a chord that is only tapped is one as well")
+{
+    for (const int first : {50, 180}) {
+        CAPTURE(first);
+        ArpRecordingRig rig;
+        rig.play();
+        rig.goTo(first);
+        rig.touch(1, 55);
+        rig.goTo(first + 20);
+        rig.touch(2, 48);
+        rig.goTo(first + 40);
+        rig.touch(3, 52);
+        SUBCASE("held")
+        {
+            rig.goTo(first + 200);
+        }
+        SUBCASE("tapped")
+        {
+            for (const int finger : {3, 1, 2})
+                rig.lift(finger);
+            rig.goTo(first + 200);
+            CHECK(rig.steps() == (first == 50 ? "n-......" : ".n-....."));
+        }
+        const int step = first == 50 ? 1 : 2;
+        CHECK(rig.keysAt(step) == std::vector{48, 52, 55});
+        CHECK(std::ranges::count(rig.steps(), 'n') == 1);
+    }
+}
+
+TEST_CASE("a key that is added to an arp note writes the whole chord again on its own step")
+{
+    ArpRecordingRig rig;
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 60);
+    rig.touch(2, 64);
+    rig.goTo(260);
+    rig.touch(3, 48);
+    rig.goTo(420);
+    CHECK(rig.app.workspace.heldArpNote() == *rig.noteAt(0, 2));
+    rig.lift(2);
+    rig.lift(3);
+    rig.goTo(510);
+    rig.lift(1);
+    rig.goTo(700);
+    CHECK(rig.steps() == "n.n.-...");
+    CHECK(rig.keysAt(1) == std::vector{60, 64});
+    CHECK(rig.keysAt(3) == std::vector{48, 60, 64});
+    CHECK_FALSE(rig.app.workspace.heldArpNote());
+}
+
+TEST_CASE("with Arp on, a melody stays plain notes, and the next chord takes the place of the one before it")
+{
+    ArpRecordingRig melody;
+    melody.play();
+    melody.goTo(10);
+    melody.touch(1, 48);
+    melody.goTo(260);
+    melody.touch(2, 52);
+    melody.goTo(350);
+    melody.lift(1);
+    melody.goTo(510);
+    melody.lift(2);
+    CHECK(melody.steps() == "n.n.-...");
+    CHECK(melody.keysAt(1) == std::vector{48});
+    CHECK(melody.keysAt(3) == std::vector{52});
+
+    ArpRecordingRig chords;
+    chords.play();
+    chords.goTo(10);
+    chords.touch(1, 48);
+    chords.touch(2, 52);
+    chords.goTo(240);
+    chords.touch(4, 50);
+    chords.touch(5, 53);
+    chords.goTo(270);
+    chords.lift(1);
+    chords.lift(2);
+    chords.goTo(480);
+    chords.lift(4);
+    chords.lift(5);
+    chords.goTo(510);
+    CHECK(chords.steps() == "n.n.-...");
+    CHECK(chords.keysAt(1) == std::vector{48, 52});
+    CHECK(chords.keysAt(3) == std::vector{50, 53});
+    CHECK(chords.steps(2) == "........");
+}
+
+TEST_CASE("an arp note that is recorded after a pause has only its own keys")
+{
+    ArpRecordingRig rig;
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    rig.goTo(210);
+    rig.lift(1);
+    rig.lift(2);
+    rig.goTo(510);
+    rig.touch(1, 50);
+    rig.touch(2, 57);
+    rig.goTo(710);
+    rig.lift(1);
+    rig.lift(2);
+    rig.goTo(900);
+    CHECK(rig.steps() == "n.-.n.-.");
+    CHECK(rig.keysAt(1) == std::vector{48, 52});
+    CHECK(rig.keysAt(5) == std::vector{50, 57});
+}
+
+TEST_CASE("an arp note from before the recording decides nothing about the first keys in it")
+{
+    ArpRecordingRig rig(false);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48); // Written on step 1, where the cursor is.
+    rig.touch(2, 52);
+    rig.goTo(240);
+    rig.cursorOn(3, 1);
+    rig.app.workspace.setRecordOn(true);
+    rig.goTo(260);
+    rig.touch(3, 55);
+    rig.touch(4, 60);
+    rig.goTo(400);
+    CHECK(rig.levelOf(1) > silent); // The old one goes on.
+    CHECK(rig.levelOf(3) > silent);
+    rig.lift(1);
+    rig.lift(2);
+    rig.goTo(490);
+    CHECK(rig.levelOf(1) <= silent);
+    CHECK(rig.levelOf(3) > silent);
+    rig.goTo(510);
+    rig.lift(3);
+    rig.lift(4);
+    rig.goTo(700);
+    CHECK(rig.steps(1) == "n.......");
+    CHECK(rig.keysAt(1) == std::vector{48, 52});
+    CHECK(rig.steps(3) == "..n.-...");
+    CHECK(rig.keysAt(3, 3) == std::vector{55, 60});
+    CHECK_FALSE(rig.app.workspace.hasHeldNoteOwners());
+}
+
+TEST_CASE("a recorded key that has to wait for a row does not sound on that of an arp note from before")
+{
+    ArpRecordingRig rig(false);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    rig.goTo(240);
+    REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "arpeggio", "off")));
+    rig.deliverChanges();
+    rig.app.workspace.setRecordOn(true);
+    rig.goTo(260);
+    for (const int finger : {3, 4, 5, 6})
+        rig.touch(finger, 52 + 2 * finger); // Three rows are free, so the last key is silent.
+    rig.goTo(270);
+    rig.lift(3); // Now it has the row of this one, which would be over at 375 ms.
+    rig.goTo(480);
+    CHECK(rig.levelOf(2) > silent);
+    rig.goTo(510);
+    for (int finger = 1; finger <= 6; ++finger)
+        rig.lift(finger);
+    rig.goTo(700);
+    CHECK(rig.steps(1) == "n.n-....");
+    CHECK(rig.keysAt(3) == std::vector{58});
+    for (const int track : {2, 3, 4}) {
+        CAPTURE(track);
+        CHECK(rig.steps(track) == "..n.-...");
+        CHECK(rig.keysAt(3, track) == std::vector{56 + 2 * track});
+        CHECK(rig.levelOf(track) <= silent);
+    }
+    CHECK_FALSE(rig.app.workspace.hasHeldNoteOwners());
+}
+
+TEST_CASE("a finger that slides within an arp note writes the new chord on the step where it does")
+{
+    ArpRecordingRig rig;
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    rig.goTo(260);
+    rig.touch(2, 53);
+    rig.goTo(510);
+    rig.lift(1);
+    rig.touch(2, 55); // Alone now, so it leaves the chord.
+    rig.goTo(760);
+    rig.lift(2);
+    rig.goTo(900);
+    CHECK(rig.steps() == "n.n.n.-.");
+    CHECK(rig.keysAt(1) == std::vector{48, 52});
+    CHECK(rig.keysAt(3) == std::vector{48, 53});
+    CHECK(rig.keysAt(5) == std::vector{55});
+}
+
+TEST_CASE("with Arp on, a finger that slides on at once writes a plain note on each step, and none of them together")
+{
+    ArpRecordingRig rig;
+    rig.play();
+    rig.goTo(40);
+    rig.touch(1, 48);
+    rig.goTo(80); // It still waits for others that come together with it.
+    rig.touch(1, 50);
+    rig.goTo(510);
+    rig.lift(1);
+    rig.goTo(700);
+    CHECK(rig.steps() == "nn..-...");
+    CHECK(rig.keysAt(1) == std::vector{48});
+    CHECK(rig.keysAt(2) == std::vector{50});
+}
+
+TEST_CASE("an arp note that is played early is heard once, and not what stood in its place")
+{
+    const auto levelsWith = [](bool isOldNoteThere) {
+        ArpRecordingRig rig;
+        if (isOldNoteThere)
+            rig.put(0, 4, oldNote);
+        rig.play();
+        rig.goTo(440);
+        rig.touch(1, 60);
+        rig.touch(2, 67);
+        std::vector<float> levels;
+        while (levels.size() < 40)
+            levels.push_back(rig.levelOf(1));
+        CHECK(rig.keysAt(5) == std::vector{60, 67});
+        CHECK(levels.back() > silent);
+        return levels;
+    };
+    CHECK(levelsWith(true) == levelsWith(false));
+}
+
+TEST_CASE("Stop, Record and Write end an arp note, also right after it was played")
+{
+    for (const int end : {30, 260}) {
+        CAPTURE(end);
+        ArpRecordingRig rig;
+        rig.play();
+        rig.goTo(10);
+        rig.touch(1, 48);
+        rig.touch(2, 52);
+        rig.goTo(end);
+        SUBCASE("Stop")
+        {
+            rig.app.workspace.togglePlay();
+        }
+        SUBCASE("Record")
+        {
+            rig.app.workspace.setRecordOn(false);
+        }
+        SUBCASE("Write")
+        {
+            rig.app.workspace.setWriting(false);
+        }
+        rig.goTo(end + 250);
+        rig.lift(1);
+        rig.lift(2);
+        CHECK(rig.steps() == (end == 30 ? "n-......" : "n.-....."));
+        CHECK(rig.keysAt(1) == std::vector{48, 52});
+        rig.wait(300);
+        CHECK(rig.levelOf(1) <= silent);
+    }
+}
+
+TEST_CASE("whatever keys come and go in a recording with Arp on, none of them sounds on")
+{
+    ArpRecordingRig rig;
+    rig.play();
+    juce::Random dice{595};
+    int now = 0;
+    for (int event = 1; event <= 600; ++event) {
+        rig.goTo(now += dice.nextInt(140));
+        const int finger = 1 + dice.nextInt(7);
+        if (dice.nextInt(5) < 2)
+            rig.lift(finger);
+        else
+            rig.touch(finger, 48 + dice.nextInt(12)); // Or it slides there.
+        if (event % 60 != 0)
+            continue;
+        for (int each = 1; each <= 7; ++each)
+            rig.lift(each);
+        REQUIRE_FALSE(rig.app.workspace.hasHeldNoteOwners());
+        REQUIRE_FALSE(rig.app.workspace.heldArpNote());
+    }
+    for (int track = 2; track < trackCount; ++track)
+        CHECK(rig.steps(track) == "........");
+}
+
 TEST_CASE("a key belongs to the row of the cursor, and one on another row lets go of the first")
 {
     RecordingRig rig(8);
@@ -1666,6 +2007,58 @@ TEST_CASE("with Rec. wipes, an old note right after a key does not cut it off, h
     rig.lift(1); // At 255 ms, for step 6.
     rig.goTo(420);
     CHECK(rig.steps() == "n....-..");
+}
+
+TEST_CASE("with Arp on and Rec. wipes, a recorded arp note clears its own row from there on")
+{
+    ArpRecordingRig rig;
+    rig.app.toggles.set(Toggle::recordingWipes, true);
+    for (const int track : {0, 1})
+        for (int step = 0; step < 8; ++step)
+            rig.put(track, step, oldNote);
+    rig.play();
+    rig.goTo(260);
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    rig.goTo(510);
+    rig.touch(3, 55);
+    rig.goTo(740);
+    for (const int finger : {1, 2, 3})
+        rig.lift(finger); // For step 7.
+    rig.goTo(890);
+    CHECK(rig.levelOf(1) <= silent); // The old note of step 8.
+    CHECK(rig.levelOf(2) > silent);
+    rig.goTo(980);
+    CHECK(rig.steps() == "oon.n.-.");
+    CHECK(rig.keysAt(3) == std::vector{48, 52});
+    CHECK(rig.keysAt(5) == std::vector{48, 52, 55});
+    CHECK(rig.steps(2) == "oooooooo");
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song() == rig.before);
+}
+
+TEST_CASE("with Arp on and Rec. wipes, an old stop right after the keys does not cut the arp note off")
+{
+    ArpRecordingRig rig;
+    rig.app.toggles.set(Toggle::recordingWipes, true);
+    REQUIRE(rig.app.editor.apply(setTempo(Tempo{Tempo::highest})).ok()); // A step takes 54 ms, and a key waits longer.
+    for (int step = 1; step < 7; ++step)
+        rig.put(0, step, Stop{});
+    rig.play();
+    rig.goTo(5);
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    for (int block = 0; block < 20; ++block)
+        CHECK(rig.levelOf(1) > silent);
+    rig.touch(3, 55); // At 205 ms, for step 5.
+    for (int block = 0; block < 15; ++block) // So long that it cannot be the next note of a melody.
+        CHECK(rig.levelOf(1) > silent);
+    for (const int finger : {1, 2, 3})
+        rig.lift(finger); // At 355 ms, for step 8.
+    rig.goTo(420);
+    CHECK(rig.steps() == "n...n..-");
+    CHECK(rig.keysAt(1) == std::vector{48, 52});
+    CHECK(rig.keysAt(5) == std::vector{48, 52, 55});
 }
 
 TEST_CASE("once the recording ends, no more old notes are wiped, also while something still waits for its step")

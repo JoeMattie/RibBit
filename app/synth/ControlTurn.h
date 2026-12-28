@@ -42,7 +42,6 @@ private:
         double value;                    // The same as a number, or as a place in the list.
         double start;
         double position; // Not rounded to a step, so that slow movements add up.
-        bool hasChangedValue = false;
         // From a value between two steps, such as a typed one, how far it is to them.
         double toStepBelow = 0;
         double toStepAbove = 0;

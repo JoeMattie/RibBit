@@ -37,6 +37,8 @@ public:
     std::function<void()> onLetGo;        // And let go of it.
     // Escape has taken back a drag that has put this into the armed automation note.
     std::function<void()> onTakeOutOfNote = [] {};
+    // The slider was moved, and the amount is the same as before, such as at an end.
+    std::function<void(Volume)> onStay = [](Volume) {};
 
     // Marks it as one that the armed automation note changes.
     void showInNote(bool);
@@ -44,6 +46,7 @@ public:
     void paint(juce::Graphics&) override;
     void paintOverChildren(juce::Graphics&) override;
     void resized() override;
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
     static constexpr int width = 65; // So that all tracks and the master stand side by side.
 

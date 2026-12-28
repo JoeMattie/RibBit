@@ -67,9 +67,8 @@ void ControlTurn::moveTo(double position, bool isDrag)
     }
     running->position = position;
     const auto value = valueNow();
-    running->hasChangedValue |= value != running->value;
-    // An automation note that somebody turned away and back again keeps the value, so the song comes back to it there.
-    const auto isForNote = instrument.isNoteArmed() && !running->setting.value && running->hasChangedValue;
+    // An armed note takes the value that the control has already, too. An earlier note can have changed it by then.
+    const auto isForNote = instrument.isNoteArmed() && !running->setting.value;
     const auto isAsBefore = value == running->value && !isForNote;
     const auto setting = isAsBefore ? running->setting : instrument.settingAt(info, value, running->setting);
     instrument.put(info, setting, running->turn.get());

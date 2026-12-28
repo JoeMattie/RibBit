@@ -1,5 +1,6 @@
 // Every .cpp in this folder is listed here and nowhere else.
 #include "AveragedSoundClock.cpp"
+#include "ChordLine.cpp"
 #include "Glass.cpp"
 #include "GridArea.cpp"
 #include "GridKeys.cpp"
@@ -8,6 +9,7 @@
 #include "GridPicture.cpp"
 #include "HeardPlayhead.cpp"
 #include "LineMotion.cpp"
+#include "MetalKey.cpp"
 #include "NoteTails.cpp"
 #include "PitchDrag.cpp"
 #include "PitchWheel.cpp"

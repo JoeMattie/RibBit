@@ -1,15 +1,17 @@
 #include "app.h"
 #include "synth/AutomationText.h"
+#include "synth/ControlLayout.h"
+#include "synth/ToText.h"
 
 #include <doctest/doctest.h>
 
 using namespace iconsequence;
 
 namespace {
-juce::String linesOf(const ControlChanges& changes)
+juce::String linesOf(const ControlChanges& changes, const Song& song = {})
 {
     juce::StringArray lines;
-    for (const auto& change : textOf(changes)) {
+    for (const auto& change : textOf(changes, song)) {
         lines.add(change.control + " = " + change.value);
         CHECK((!change.name || changes.contains(change.name->text())));
     }
@@ -43,6 +45,20 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect 1", never}}) == "Something of a newer version = never");
 }
 
+TEST_CASE("a note that chooses a drawn wave has the name of that wave in its list")
+{
+    Song song;
+    song.instruments.resize(2);
+    auto& sound = song.instruments[1];
+    sound.controls[std::string{drawnWaveSetting}] = DrawnWave{"Crooked hill", {0, 5'000}};
+    sound.otherOscillators[0][std::string{drawnWaveSetting}] = DrawnWave{"", {0, 5'000}};
+    const std::string drawn{drawnWaveform}, saw = "saw";
+    CHECK(linesOf({{"instrument.2.waveform", drawn}}, song) == "Instrument 2, Wave = Crooked hill");
+    CHECK(linesOf({{"instrument.2.waveform", saw}}, song) == "Instrument 2, Wave = Saw");
+    CHECK(linesOf({{"instrument.2.oscillator.2.waveform", drawn}}, song) == "Instrument 2, oscillator 2, Wave = Drawn");
+    CHECK(linesOf({{"instrument.1.waveform", drawn}}, song) == "Instrument 1, Wave = Drawn"); // It has none.
+}
+
 TEST_CASE("the changes stand in the order of the screen, not of the alphabet")
 {
     const ControlChanges changes{{"master.volume", 50.0},       {"track.2.volume", 10.0},
@@ -51,12 +67,31 @@ TEST_CASE("the changes stand in the order of the screen, not of the alphabet")
                                  {"instrument.2.attack", 10.0}, {"something else", 1.0},
                                  {"instrument.2.oscillator.3.cutoff", 400.0}, {"instrument.2.glide_time", 1.0}};
     juce::StringArray controls;
-    for (const auto& change : textOf(changes))
+    for (const auto& change : textOf(changes, Song{}))
         controls.add(change.control);
     CHECK(controls.joinIntoString("; ") ==
-          "Instrument 2, Glide; Instrument 2, Cutoff; Instrument 2, Attack; Instrument 2, Volume; "
+          "Instrument 2, Glide; Instrument 2, Volume; Instrument 2, Attack; Instrument 2, Cutoff; "
           "Instrument 2, oscillator 3, Cutoff; Instrument 10, Cutoff; Track 2, Volume; Track 10, Volume; "
           "Master, Volume; Something of a newer version");
+}
+
+TEST_CASE("the controls of a sound stand in the list as they do on the Synth panel from left to right")
+{
+    std::vector<const ControlInfo*> onPanel;
+    ControlChanges changes;
+    for (const auto& info : controlTable())
+        if (!info.hidden) {
+            onPanel.push_back(&info);
+            changes["instrument.1." + std::string{info.id}] = 0.0;
+        }
+    juce::StringArray listed, fromLeft;
+    for (const auto& change : textOf(changes, Song{}))
+        listed.add(toText(change.name.value().setting));
+    for (const auto& block : synthpage::layOut(onPanel, {0, 0, 1248, 169}))
+        for (const auto& place : block.places)
+            fromLeft.add(toText(place.control->id));
+    CHECK(listed.size() > 30);
+    CHECK(listed == fromLeft);
 }
 
 TEST_CASE("in a slot of the grid, an automation note has one word or a number")

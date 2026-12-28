@@ -1,12 +1,24 @@
 #include "Logo.h"
+#include "../look/Oklab.h"
 
 #include <LogoData.h>
 
 namespace iconsequence {
 
-Logo::Logo(juce::Justification whereInBounds) : justification(whereInBounds)
+Logo::Logo(juce::Justification whereInBounds)
+    : justification(whereInBounds),
+      onDark(squaresOf(LogoData::ribbitlogoslotsondark_svg)),
+      onLight(squaresOf(LogoData::ribbitlogoslotsonlight_svg))
 {
-    const auto xml = juce::parseXML(LogoData::ribbitlogoslotsondark_svg);
+    setTitle("RibBit");
+    setInterceptsMouseClicks(false, false);
+}
+
+// Both drawings have the same gaps and corners.
+std::vector<Logo::Square> Logo::squaresOf(const char* drawing)
+{
+    std::vector<Square> squares;
+    const auto xml = juce::parseXML(drawing);
     for (const auto* square : xml->getChildWithTagNameIterator("rect")) {
         squares.push_back({static_cast<int>(square->getDoubleAttribute("x")),
                            static_cast<int>(square->getDoubleAttribute("y")),
@@ -14,8 +26,7 @@ Logo::Logo(juce::Justification whereInBounds) : justification(whereInBounds)
         gap = 1.0f - static_cast<float>(square->getDoubleAttribute("width"));
         corner = static_cast<float>(square->getDoubleAttribute("rx"));
     }
-    setTitle("RibBit");
-    setInterceptsMouseClicks(false, false);
+    return squares;
 }
 
 void Logo::paint(juce::Graphics& g)
@@ -33,12 +44,7 @@ void Logo::paint(juce::Graphics& g)
     // The gaps are much thinner than a pixel. They stay that thin, and only make the edges of the squares darker.
     const auto pixelsPerSquare = static_cast<float>(step);
     const auto all = justification.appliedToRectangle(juce::Rectangle{columns * step, rows * step}, area);
-    if (look::colour::logoPlate != look::colour::panel) {
-        g.setColour(look::colour::logoPlate);
-        g.fillRoundedRectangle(area.withRight(std::min(area.getRight(), all.getRight() + step)).toFloat(),
-                               pixelsPerSquare);
-    }
-    for (const auto& square : squares) {
+    for (const auto& square : hasDarkBit(look::cieLightness(look::colour::panel)) ? onLight : onDark) {
         g.setColour(square.colour);
         const juce::Point place{all.getX() + square.column * step, all.getY() + square.row * step};
         const auto withGap = juce::Rectangle{step, step}.withPosition(place).toFloat();

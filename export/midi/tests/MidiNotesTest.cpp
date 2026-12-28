@@ -73,6 +73,18 @@ std::vector<Instrument> smallInstruments()
         {.name = "Short", .controls = {{"sustain", 0.0}, {"attack", 1.0}, {"decay", 60.0}}}};
 }
 
+/// Such as "0,4,7", with "-" for a place that is off. The places after the last one are off too.
+ArpPitches chordFrom(const std::string& text)
+{
+    ArpPitches chord;
+    std::istringstream places(text);
+    std::size_t place = 0;
+    for (std::string semitones; std::getline(places, semitones, ','); ++place)
+        if (semitones != "-")
+            chord.set(place, std::stoi(semitones));
+    return chord;
+}
+
 Slot slotFrom(std::string text)
 {
     if (text == ".")
@@ -82,11 +94,14 @@ Slot slotFrom(std::string text)
     const bool glide = text.front() == '~';
     text.erase(0, glide ? 1 : 0);
     const auto after = [&text](char sign) { return std::stoi(text.substr(text.find(sign) + 1)); };
-    return noteOf(std::stoi(text), after('('), text.find('v') == std::string::npos ? 100 : after('v'), glide);
+    Note note = noteOf(std::stoi(text), after('('), text.find('v') == std::string::npos ? 100 : after('v'), glide);
+    if (const auto chord = text.find('['); chord != std::string::npos)
+        note.arp = chordFrom(text.substr(chord + 1, text.find(']') - chord - 1));
+    return note;
 }
 
 /// One track, such as "60(1) ~64(2) x .": a note with pitch 60 and instrument 1, a glide note, a stop and nothing. A
-/// glide note with velocity 1 is "~64(2)v1". The pattern ends after the last slot.
+/// glide note with velocity 1 is "~64(2)v1", and an arp note "60[0,4,7](1)". The pattern ends after the last slot.
 Song songWith(const std::string& row)
 {
     Pattern pattern{.id = lowestPatternId};
@@ -158,6 +173,82 @@ TEST_CASE("the small cases give the notes in the spec")
             CHECK(notesOf(song) == notes);
         CHECK(midiOf(song).tracks[0].end == 800);
     }
+}
+
+TEST_CASE("an arp note is its whole chord, held for as long as the note lasts")
+{
+    struct Case {
+        std::string row;
+        std::string notes;
+    };
+    const std::vector<Case> cases{
+        {"60[0,4,7](1) . x .", "1: 60 0-400, 64 0-400, 67 0-400"},
+        {"60[7,0,4](1) . x .", "1: 60 0-400, 64 0-400, 67 0-400"}, // The order is only for the sound.
+        {"60[0,-12,3,7,10](1) . x .", "1: 48 0-400, 60 0-400, 63 0-400, 67 0-400, 70 0-400"},
+        {"60[-,4,-,7](1) . x .", "1: 64 0-400, 67 0-400"},
+        {"60[-,-,-,-,-](1) . x .", "1: 60 0-400"},
+        {"60[0,12,0,12](1) . x .", "1: 60 0-400, 72 0-400"},
+        {"60[0,4](1) 60[0,4](1) x .", "1: 60 0-200, 64 0-200, 60 200-400, 64 200-400"},
+        {"60[0,4](1) 64(2) x .", "1: 60 0-200, 64 0-200; 2: 64 200-400"},
+        {"60[0,4](9) . x .", ""},
+        // MIDI goes from 0 to 127.
+        {"120[0,7,8](1) . x .", "1: 120 0-400, 127 0-400"},
+        {"36[0,-36,-37](1) . x .", "1: 0 0-400, 36 0-400"},
+        {"60(1) 120[8,24](1) 62(1) x", "1: 60 0-200, 62 400-600"},
+    };
+    for (const auto& [row, notes] : cases) {
+        CAPTURE(row);
+        CHECK(notesOf(songWith(row)) == notes);
+    }
+}
+
+TEST_CASE("a glide to or from an arp note goes on with the pitches that both have, and only the others change")
+{
+    struct Case {
+        std::string row;
+        std::string notes;
+    };
+    const std::vector<Case> cases{
+        {"60[0,4,7](1) ~60[0,5,9](1) . .", "1: 60 0-800, 64 0-225, 67 0-225, 65 200-800, 69 200-800"},
+        {"60[0,4,7](1) ~64[0,-4,3](2) . .", "1: 60 0-800, 64 0-800, 67 0-800"}, // The same chord from another key.
+        {"60(1) ~60[0,4,7](1) . .", "1: 60 0-800, 64 200-800, 67 200-800"},
+        {"60[0,4,7](1) ~64(1) . .", "1: 60 0-225, 64 0-800, 67 0-225"},
+        {"60[0,4](1) ~62[0,4](1) ~60[0,4](1) .",
+            "1: 60 0-225, 64 0-225, 62 200-425, 66 200-425, 60 400-800, 64 400-800"},
+        {"60[0,4](1) x ~62[0,4](1) .", "1: 60 0-200, 64 0-200, 62 400-800, 66 400-800"},
+        {"120[8](1) ~60[0,4](2) . .", "1: 60 200-800, 64 200-800"}, // Held, although MIDI has no such note.
+    };
+    for (const auto& [row, notes] : cases) {
+        CAPTURE(row);
+        CHECK(notesOf(songWith(row)) == notes);
+    }
+}
+
+TEST_CASE("all pitches of an arp note have its velocity, and those that stay in a glide keep theirs")
+{
+    CHECK(linesOf(songWith("60[0,4](1)v90 ~60[0,5](1)v40 . ."))
+        == std::vector<std::string>{"T1 01 One, channel 1: 60 v90 0-800, 64 v90 0-225, 65 v40 200-800"});
+}
+
+TEST_CASE("arp notes of one instrument on two tracks do not end each other's pitches")
+{
+    Song song = songWith("60[0,4,7](1) . . .");
+    Pattern& pattern = song.patterns[0];
+    pattern.at({1, 0}) = slotFrom("64[0,3](1)");
+    pattern.at({1, 1}) = Stop{};
+    pattern.at({2, 2}) = slotFrom("60(1)");
+    CHECK(linesOf(song)
+        == std::vector<std::string>{"T1 01 One, channel 1: 60 v100 0-800, 64 v100 0-800, 67 v100 0-800",
+            "T2 01 One, channel 2: 64 v100 0-200, 67 v100 0-200", "T3 01 One, channel 3: 60 v100 400-800"});
+}
+
+TEST_CASE("the arpeggiator of an instrument makes no chord of a plain note, and an arp note does not need it")
+{
+    Song song = songWith("60(1) 60[0,4](1) x .");
+    const std::string expected = "1: 60 0-200, 60 200-400, 64 200-400";
+    CHECK(notesOf(song) == expected);
+    song.instruments[0].controls = {{"arpeggio", "on"}, {"arpeggio_2", 7.0}, {"arpeggio_speed", "all_at_once"}};
+    CHECK(notesOf(song) == expected);
 }
 
 TEST_CASE("a note lasts up to the next note or stop, also when its sound has a Length")

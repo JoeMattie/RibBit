@@ -4,8 +4,8 @@
 
 namespace iconsequence {
 
-// Picks which of the four oscillators the controls beside it show. It also switches that one on and off, and gives it
-// all settings of another one.
+// Picks which of the four oscillators the controls beside it show. It also switches that one on and off, lets it be
+// heard alone, and gives it all settings of another one.
 class OscillatorChoice final : public juce::Component {
 public:
     explicit OscillatorChoice(OpenInstrument&);
@@ -32,6 +32,7 @@ private:
     OpenInstrument& instrument;
     juce::OwnedArray<NumberButton> numbers;
     std::unique_ptr<OnButton> onOff;
+    juce::TextButton solo{"Solo"};
     juce::TextButton copyFrom{"Copy from..."};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OscillatorChoice)
