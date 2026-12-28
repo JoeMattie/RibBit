@@ -629,7 +629,7 @@ grid::GridPicture GridArea::pictureNow()
                               .liftedFrom = std::nullopt,
                               .isSilent = silentTracks(editor.song().tracks),
                               .instrumentColours = look::instrumentColours(editor.song()),
-                              .hasArp = look::instrumentsWithArp(editor.song())};
+                              .arps = look::instrumentArps(editor.song())};
     if (workspace.side() == PatternSide::automation) {
         picture.back = workspace.shownAutomation();
         picture.armed = workspace.armedSlot();

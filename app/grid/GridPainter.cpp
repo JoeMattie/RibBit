@@ -130,7 +130,7 @@ void paintTails(juce::Graphics& g, const GridLayout& layout, const NoteTails& ta
 void paintNotesAndStops(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture, const Pixels& pixels)
 {
     forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
-        drawSlotMark(g, bounds, picture.slots.at(position), {picture.instrumentColours, picture.hasArp}, pixels);
+        drawSlotMark(g, bounds, picture.slots.at(position), {picture.instrumentColours, picture.arps}, pixels);
     });
 }
 
@@ -161,7 +161,7 @@ void paintEndOfPattern(juce::Graphics& g, const GridLayout& layout, const GridPi
     for (int track = 0; track < trackCount; ++track)
         if (const SlotPosition position{track, playedSteps};
             std::holds_alternative<PatternBreak>(picture.slots.at(position)))
-            drawSlotMark(g, layout.slot(position), PatternBreak{}, {picture.instrumentColours, picture.hasArp}, pixels);
+            drawSlotMark(g, layout.slot(position), PatternBreak{}, {picture.instrumentColours, picture.arps}, pixels);
 }
 
 // Dark, with stripes, so that it does not depend on seeing the difference in brightness.

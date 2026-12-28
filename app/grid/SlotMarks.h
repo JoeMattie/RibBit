@@ -14,7 +14,7 @@ juce::String noteName(Pitch);
 // What a note shows of its instrument.
 struct InstrumentLooks {
     const look::InstrumentColours& colours;
-    look::InstrumentSwitches hasArp;
+    const look::InstrumentArps& arps;
 };
 
 // Draws what a slot holds, and nothing for an empty one. Each kind has its own shape, so they can be

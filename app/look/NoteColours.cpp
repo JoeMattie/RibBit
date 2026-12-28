@@ -124,6 +124,23 @@ InstrumentColours workOutInstrumentColours()
     }
     return colours;
 }
+
+std::vector<int> arpOf(const Instrument& instrument)
+{
+    const auto valueOf = [&](const ControlInfo& info) {
+        const auto stored = instrument.controls.find(std::string{info.id});
+        const auto known = stored == instrument.controls.end() ? std::nullopt : valueFrom(info, stored->second);
+        return known.value_or(info.defaultValue);
+    };
+    if (valueOf(controlInfo(Control::arpeggio)) == 0)
+        return {};
+    std::vector<int> pitches;
+    for (const auto box :
+         {Control::arpeggio1, Control::arpeggio2, Control::arpeggio3, Control::arpeggio4, Control::arpeggio5})
+        if (const auto& info = controlInfo(box); !isOff(info, valueOf(info)))
+            pitches.push_back(juce::roundToInt(valueOf(info)));
+    return pitches.empty() ? std::vector{0} : pitches;
+}
 } // namespace
 
 juce::Colour noteFill(Pitch pitch)
@@ -155,16 +172,13 @@ InstrumentColours instrumentColours(const Song& song)
     return colours;
 }
 
-InstrumentSwitches instrumentsWithArp(const Song& song)
+InstrumentArps instrumentArps(const Song& song)
 {
-    const auto& info = controlInfo(Control::arpeggio);
-    InstrumentSwitches isOn;
+    InstrumentArps arps;
     for (int number = InstrumentNumber::lowest; number <= InstrumentNumber::highest; ++number)
         if (const auto* instrument = song.findInstrument(InstrumentNumber{number}))
-            if (const auto stored = instrument->controls.find(std::string{info.id});
-                stored != instrument->controls.end())
-                isOn[static_cast<size_t>(number - 1)] = valueFrom(info, stored->second).value_or(0) != 0;
-    return isOn;
+            arps[static_cast<size_t>(number - 1)] = arpOf(*instrument);
+    return arps;
 }
 
 juce::Colour textOn(juce::Colour background)

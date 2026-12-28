@@ -143,7 +143,7 @@ TEST_CASE("another colour of an instrument, or its Arp, redraws its notes and no
     before.slots.at({4, 9}) = Stop{};
     auto otherColour = before, otherArp = before;
     otherColour.instrumentColours[1] = juce::Colours::orange;
-    otherArp.hasArp[1] = true;
+    otherArp.arps[1] = {0};
     for (const auto* after : {&otherColour, &otherArp}) {
         const auto changed = changedAreas(places, before, *after);
         CHECK(changed.getNumRectangles() == 2);
@@ -185,7 +185,7 @@ TEST_CASE("redrawing only what changed looks the same as drawing everything")
     pictures.push_back(
         with(start, [](auto& p) { p.isSilent = {false, true, true, false, false, false, false, true}; }));
     pictures.push_back(with(start, [](auto& p) { p.instrumentColours[0] = juce::Colours::orange; }));
-    pictures.push_back(with(start, [](auto& p) { p.hasArp.set(); }));
+    pictures.push_back(with(start, [](auto& p) { p.arps.fill({0, 4, 7}); }));
 
     for (const auto scale : {1.0f, inSmallestWindow, 1.5f})
         for (size_t i = 0; i < pictures.size(); ++i) {
@@ -391,7 +391,7 @@ TEST_CASE("how long a full pattern takes to draw")
                                                {"Many tails: ", test::patternWithManyTails(), false}}) {
         auto picture = test::withTails({.slots = slots, .cursor = {3, 9}, .selection = SlotRect::single({3, 9})});
         if (isMetal)
-            picture.hasArp.set();
+            picture.arps.fill({0, 4, 7});
         test::drawGrid(picture, 2.0f); // The first one also loads the font.
         std::vector<double> times;
         for (int round = 0; round < rounds; ++round) {
@@ -414,7 +414,7 @@ TEST_CASE("drawing keeps up with playback")
     const auto milliseconds = [] { return juce::Time::getMillisecondCounterHiRes(); };
 
     const auto plain = busyPicture();
-    const auto metal = with(plain, [](auto& p) { p.hasArp.set(); });
+    const auto metal = with(plain, [](auto& p) { p.arps.fill({0, 4, 7}); });
     for (const auto& [name, first, style] : {std::tuple{"plain", plain, PlayheadStyle::box},
                                              {"plain", plain, PlayheadStyle::dash},
                                              {"metal", metal, PlayheadStyle::box}}) {

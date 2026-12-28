@@ -23,7 +23,8 @@ GridPicture pictureOf(bool hasArp, int velocity = Velocity::highest)
     const Note note{.pitch = Pitch{69}, .instrument = InstrumentNumber{itsInstrument}, .velocity = Velocity{velocity}};
     GridPicture picture{.slots = {}, .cursor = {0, 0}, .selection = SlotRect::single({0, 0})};
     picture.slots.at(place) = note;
-    picture.hasArp[itsInstrument - 1] = hasArp;
+    if (hasArp)
+        picture.arps[itsInstrument - 1] = {0};
     return picture;
 }
 
@@ -56,8 +57,8 @@ TEST_CASE("Arp of another instrument leaves a note as it was")
 {
     auto picture = pictureOf(false);
     const auto before = test::drawGrid(picture);
-    picture.hasArp.set();
-    picture.hasArp[itsInstrument - 1] = false;
+    picture.arps.fill({0, 4, 7});
+    picture.arps[itsInstrument - 1].clear();
     CHECK(test::largestDifference(test::drawGrid(picture), before) == 0);
 }
 
@@ -119,7 +120,7 @@ TEST_CASE("pictures of metal notes, close up")
                                                    .velocity = Velocity{step < 5 ? 127 : 127 - 31 * (step - 5)},
                                                    .glide = step % 5 == 4};
             if (track > 0)
-                picture.hasArp[static_cast<size_t>(number - 1)] = true;
+                picture.arps[static_cast<size_t>(number - 1)] = {0};
         }
     const auto part = places.slots(SlotRect::spanning({0, 0}, {2, 9})).expanded(5.0f);
     for (const auto& [scale, name] : {std::pair{0.75f, "metal-smallest"},

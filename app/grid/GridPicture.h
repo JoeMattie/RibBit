@@ -30,7 +30,7 @@ struct GridPicture {
     std::array<bool, trackCount> isSilent{};
 
     look::InstrumentColours instrumentColours = look::instrumentColours(Song{}); // The defaults.
-    look::InstrumentSwitches hasArp;                                             // The instruments with Arp on.
+    look::InstrumentArps arps;
 
     std::shared_ptr<const NoteTails> tails = std::make_shared<const NoteTails>(); // Of the notes in slots. Never null.
 
