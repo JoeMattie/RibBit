@@ -57,11 +57,11 @@ std::optional<ControlValue> valueOfChange(JsonValue source, const SettingRule* r
     return text->size() <= mostBytes ? std::optional<ControlValue>(std::string(*text)) : std::nullopt;
 }
 
-TrackFilter::Type readFilterType(FieldReader& fields, TrackFilter::Type fallback)
+template <typename Type>
+Type readType(FieldReader& fields, std::initializer_list<Type> all, Type fallback)
 {
-    using Type = TrackFilter::Type;
     const JsonValue source = fields.any("type");
-    for (const Type type : {Type::low, Type::band, Type::high})
+    for (const Type type : all)
         if (source.text() == nameInFile(type))
             return type;
     if (source.exists())
@@ -69,17 +69,17 @@ TrackFilter::Type readFilterType(FieldReader& fields, TrackFilter::Type fallback
     return fallback;
 }
 
-/// The file has steps with one decimal place, and the song has tenths of a step.
-ReverbGapSteps readGapSteps(FieldReader& fields, ReverbGapSteps fallback)
+/// For a number that the file has with its decimals, while the song counts in parts of 1, such as tenths of a step.
+template <typename Number>
+Number readParts(FieldReader& fields, std::string_view name, Number fallback, double partsInOne)
 {
-    constexpr std::string_view name = "gap_steps";
     const JsonValue value = fields.any(name);
-    const auto steps = value.number();
-    const double tenths = std::clamp<double>(
-        std::round(10 * steps.value_or(fallback.value() / 10.0)), ReverbGapSteps::lowest, ReverbGapSteps::highest);
-    if (value.exists() && (!steps || *steps != tenths / 10))
+    const auto number = value.number();
+    const double parts = std::clamp<double>(
+        std::round(partsInOne * number.value_or(fallback.value() / partsInOne)), Number::lowest, Number::highest);
+    if (value.exists() && (!number || *number != parts / partsInOne))
         fields.markRepaired(name);
-    return ReverbGapSteps(static_cast<int>(tenths));
+    return Number(static_cast<int>(parts));
 }
 
 /// Reads the parts of a song file one after the other. It keeps the song within limits while it reads, so
@@ -107,6 +107,8 @@ private:
     Delay readDelay(const std::string& part, JsonValue source);
     Reverb readReverb(const std::string& part, JsonValue source);
     TrackFilter readFilter(const std::string& part, JsonValue source);
+    Eq readEq(const std::string& part, JsonValue source);
+    void readEqBand(EqBand& band, const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
     void fillInstruments(std::map<int, Instrument> found, bool listMissing);
@@ -345,6 +347,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readReverb(part, fields.object("settings")));
     if (kind.text() == "filter")
         return withSwitch(readFilter(part, fields.object("settings")));
+    if (kind.text() == "eq")
+        return withSwitch(readEq(part, fields.object("settings")));
     if (const auto laterKind = kind.text()) {
         NameList unknown;
         unknown.add(*laterKind);
@@ -379,7 +383,7 @@ Reverb SongReader::readReverb(const std::string& part, JsonValue source)
     reverb.length = fields.bounded("length_ms", reverb.length);
     reverb.gapSync = fields.flag("gap_sync", reverb.gapSync);
     reverb.gap = fields.bounded("gap_ms", reverb.gap);
-    reverb.gapSteps = readGapSteps(fields, reverb.gapSteps);
+    reverb.gapSteps = readParts(fields, "gap_steps", reverb.gapSteps, 10);
     reverb.lowCut = fields.bounded("low_cut", reverb.lowCut);
     reverb.highCut = fields.bounded("high_cut", reverb.highCut);
     reverb.volume = fields.bounded("volume", reverb.volume);
@@ -389,15 +393,49 @@ Reverb SongReader::readReverb(const std::string& part, JsonValue source)
 
 TrackFilter SongReader::readFilter(const std::string& part, JsonValue source)
 {
+    using Type = TrackFilter::Type;
     TrackFilter filter;
     if (!source.exists())
         return filter;
     FieldReader fields(source, {"type", "cutoff", "resonance"});
-    filter.type = readFilterType(fields, filter.type);
+    filter.type = readType(fields, {Type::low, Type::band, Type::high}, filter.type);
     filter.cutoff = fields.bounded("cutoff", filter.cutoff);
     filter.resonance = fields.bounded("resonance", filter.resonance);
     notes.add(part, fields);
     return filter;
+}
+
+/// A band that is not in the list stays as in a new EQ.
+Eq SongReader::readEq(const std::string& part, JsonValue source)
+{
+    Eq eq;
+    if (!source.exists())
+        return eq;
+    FieldReader fields(source, {"bands"});
+    if (const JsonValue list = fields.list("bands"); list.exists()) {
+        if (list.members().size() != eq.bands.size())
+            fields.markRepaired("bands");
+        std::size_t number = 0;
+        for (const JsonMember& member : list.members()) {
+            if (number == eq.bands.size())
+                break;
+            EqBand& band = eq.bands.at(number++);
+            readEqBand(band, part + ", band " + std::to_string(number), member.value);
+        }
+    }
+    notes.add(part, fields);
+    return eq;
+}
+
+void SongReader::readEqBand(EqBand& band, const std::string& part, JsonValue source)
+{
+    using Type = EqBand::Type;
+    FieldReader fields(source, {"type", "frequency", "gain", "q"});
+    band.type = readType(fields, {Type::bell, Type::shelf, Type::pass}, band.type);
+    band.frequency = fields.bounded("frequency", band.frequency);
+    band.gain = readParts(fields, "gain", band.gain, 2);
+    band.q = readParts(fields, "q", band.q, 10);
+    notes.add(part, fields);
 }
 
 void SongReader::readMaster()

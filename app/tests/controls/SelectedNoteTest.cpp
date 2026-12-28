@@ -8,6 +8,10 @@
 #include "core/edit/TrackLockCommands.h"
 #include "tests/support/Songs.h"
 
+#include <algorithm>
+#include <cmath>
+#include <memory>
+
 using namespace iconsequence;
 using namespace iconsequence::test;
 
@@ -283,4 +287,93 @@ TEST_CASE("in Instrument Track Lock Mode, the panel goes to an instrument of the
     CHECK(rig.instrument() == empty.track + 1);
     rig.workspace.setInstrument(InstrumentNumber{5});
     CHECK(rig.workspace.cursor() == SlotPosition{4, empty.step});
+}
+
+TEST_CASE("the instrument that a note has opened stays open on the back, and new notes on the front get the one before")
+{
+    SelectedRig rig;
+    rig.putNote(place, {{"instrument.2.cutoff", 400.0}});
+    rig.putNote(another, {{"instrument.3.cutoff", 400.0}});
+    rig.workspace.tapSlot(place);
+    CHECK(rig.instrument() == 2);
+    rig.workspace.tapSlot(empty);
+    CHECK(rig.instrument() == 2);
+
+    int wanted = 1;
+    SUBCASE("nobody has chosen one") {}
+    SUBCASE("another note has opened a third one")
+    {
+        rig.workspace.tapSlot(another);
+        CHECK(rig.instrument() == 3);
+    }
+    SUBCASE("somebody has chosen another one")
+    {
+        wanted = 3;
+        rig.workspace.setInstrument(InstrumentNumber{3});
+    }
+    SUBCASE("somebody has chosen the one that is open")
+    {
+        wanted = 2;
+        rig.workspace.setInstrument(InstrumentNumber{2});
+    }
+    SUBCASE("somebody has chosen one, and then a note has opened another one")
+    {
+        wanted = 2;
+        rig.workspace.setInstrument(InstrumentNumber{2});
+        rig.workspace.tapSlot(another);
+        CHECK(rig.instrument() == 3);
+    }
+    const Ear ear{rig.workspace};
+    rig.workspace.showSide(PatternSide::notes);
+    CHECK(rig.instrument() == wanted);
+    CHECK(rig.workspace.nextNote(Pitch{60}).instrument == InstrumentNumber{wanted});
+    CHECK(ear.modeChanges > 0);
+}
+
+TEST_CASE("each of two songs gets its own instrument back on its front")
+{
+    SelectedRig rig;
+    rig.putNote(place, {{"instrument.2.cutoff", 400.0}});
+    rig.workspace.tapSlot(place);
+    REQUIRE(rig.instrument() == 2);
+    SongAside other{songWithFourPatterns()};
+    rig.workspace.swapSong(other);
+    rig.deliverChanges();
+    rig.workspace.setInstrument(InstrumentNumber{1});
+    rig.workspace.showSide(PatternSide::automation);
+    rig.workspace.showSide(PatternSide::notes);
+    CHECK(rig.instrument() == 1);
+    rig.workspace.swapSong(other);
+    rig.deliverChanges();
+    CHECK(rig.instrument() == 2);
+    rig.workspace.showSide(PatternSide::notes);
+    CHECK(rig.instrument() == 1);
+}
+
+TEST_CASE("the preview of a wave sounds like a song that has the values of the selected note")
+{
+    const ControlChanges changes{{"instrument.2.waveform", std::string{"pulse"}}, {"instrument.2.cutoff", 400.0}};
+    const auto preview = [](Rig& rig) {
+        const Note chosen{.pitch = Pitch{60}, .instrument = InstrumentNumber{2}};
+        rig.app.workspace.hearChosenWaveform(chosen);
+        rig.deliverChanges();
+        std::vector<float> left(4800), right(4800);
+        rig.app.engine.process(left.data(), right.data(), 4800);
+        return left;
+    };
+    const auto inNote = std::make_unique<SelectedRig>();
+    inNote->putNote(place, changes);
+    inNote->workspace.tapSlot(place);
+    const auto inSong = std::make_unique<SelectedRig>();
+    inSong->workspace.tapSlot({place.track, empty.step});
+    for (const auto& [name, value] : changes)
+        REQUIRE(inSong->workspace.change(setControl(*ControlName::from(name), value)));
+    const auto one = preview(*inNote), other = preview(*inSong);
+    float loudest = 0, furthest = 0;
+    for (std::size_t frame = 0; frame < one.size(); ++frame) {
+        loudest = std::max(loudest, std::abs(one[frame]));
+        furthest = std::max(furthest, std::abs(one[frame] - other[frame]));
+    }
+    CHECK(loudest > 0.01f);
+    CHECK(furthest < 0.0001f);
 }

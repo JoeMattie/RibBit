@@ -95,10 +95,11 @@ public:
     /// If the place is deleted before the next block, nothing starts, and takeRefusedJump() tells it.
     ///
     /// While the other song plays, this one takes over from it on the beat. The step that is heard there ends, and this
-    /// one comes in with the step that would have come next, in the column of `from` and at its own tempo. After the
-    /// last step, or when the column has no such step, it comes in with step 1. The other song ends as with stop().
-    /// If nothing can play here, it goes on. Until then, stop() takes the Play back, and so does any play() or stop()
-    /// for the song that is heard. If that one ends by itself first, this one starts at `from`.
+    /// one comes in with the step that would have come next, also after a jump that waits there. It does so in the
+    /// column of `from` and at its own tempo. After the last step, or when the column has no such step, it comes in
+    /// with step 1. The other song ends as with stop(). If nothing can play here, it goes on. Until then, stop() takes
+    /// the Play back, and so does any play() or stop() for the song that is heard. If that one ends by itself first,
+    /// this one starts at `from`.
     bool play(const PlayPosition& from);
 
     /// While playing, lets the step that plays now end and goes on from this one, in time. If by then the
@@ -112,12 +113,16 @@ public:
     /// If the place is gone by then, playback goes on in order. Does nothing while stopped.
     bool jumpToPlace(int place);
 
-    /// True once after a jump could not happen when its time came. Call it on a timer, from one place only.
+    /// True once after a jump could not happen when its time came. Call it on a timer, from one place only. It never
+    /// tells what happened while the song was in the background.
     bool takeRefusedJump();
 
     bool stop();
     /// The same for the song that is not in view. Does nothing while there is only one.
     bool stopInBackground();
+    /// Ends whichever song plays or waits to take over. For a Stop in the song that is still heard while the other one
+    /// may have taken over already. One of them having room for a command is enough.
+    bool stopBoth();
 
     /// The group shrinks when some of its places are deleted. When all are, or while there is none, the
     /// place that plays repeats. After an edit, send the song first and then the group again.
@@ -172,6 +177,10 @@ public:
     bool previewDown(int track, const Note& note);
     bool previewUp(int track);
 
+    /// The same as keyUp() and previewUp() for the song in the background. For a key that went up before changeSongs(),
+    /// when there was no room for it.
+    bool letGoInBackground(int track, Layer layer);
+
     /// The state, column and step always belong together. See settled().
     Playhead playhead() const { return inView->playhead(); }
     /// The one of the song that is not in view. Stopped while there is only one. Its command counts those of that song.
@@ -220,7 +229,10 @@ private:
         // Sound thread.
         /// Takes in what was sent. False while there is nothing to play it with or no song.
         bool look() noexcept;
-        void takeCommands(const std::optional<OscillatorSolo>& solo, OpenSong* other) noexcept;
+        /// Takes in what was sent before the next Play or Stop, and says which press that is, or noMorePresses.
+        std::uint64_t takeUntilPress() noexcept;
+        void takePress(OpenSong* other) noexcept;
+        void followScreen(const std::optional<OscillatorSolo>& solo) noexcept;
         /// Begins to play now, with the next step of the other song if that one plays.
         void takeOver(OpenSong* playing) noexcept;
         /// Whether render() would give silence now, and change nothing. Call pass() then.
@@ -244,6 +256,7 @@ private:
         const PlayableSong* playable = nullptr; ///< Since the last look().
         std::optional<Identity> heardSong;
         bool plays = false;                       ///< With the commands that it has taken so far.
+        std::optional<PlayerCommand> nextPress;   ///< Only while commands are taken in.
         std::uint64_t newestPress = 0;            ///< Of those that made it play or ended that.
         std::optional<PlayFromStep> waitingPlay;  ///< For the step of the other song to end.
         int framesUntilSleep = 0;
@@ -274,6 +287,7 @@ private:
     bool sound(int place, SlotPosition position, Touch by, std::optional<int> steps = std::nullopt);
     void followGroup(const Song& next);
     static void beginToCount(const Songs& songs) noexcept;
+    void takeCommands(const Songs& songs) noexcept;
     void render(const Songs& songs, StereoBlock out) noexcept;
     static int framesUntilTakeover(const Songs& songs, int most) noexcept;
     void renderPart(Songs songs, StereoBlock out) noexcept;

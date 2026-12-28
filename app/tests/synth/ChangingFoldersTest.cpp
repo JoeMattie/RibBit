@@ -86,17 +86,22 @@ struct FoldersOnPage : SynthRig {
                 return child;
         return nullptr;
     }
+    juce::Component& openLine()
+    {
+        auto* found = line();
+        REQUIRE(found != nullptr);
+        return *found;
+    }
     juce::TextEditor& nameField()
     {
-        REQUIRE(line() != nullptr);
-        const auto& parts = line()->getChildren();
+        const auto& parts = openLine().getChildren();
         const auto isField = [](auto* part) { return dynamic_cast<juce::TextEditor*>(part) != nullptr; };
         const auto found = std::ranges::find_if(parts, isField);
         REQUIRE(found != parts.end());
         return dynamic_cast<juce::TextEditor&>(**found);
     }
-    juce::String message() { return test::find<juce::Label>(*line(), "").getText(); }
-    juce::Button& onLine(const juce::String& name) { return test::buttonNamed(*line(), name); }
+    juce::String message() { return test::find<juce::Label>(openLine(), "").getText(); }
+    juce::Button& onLine(const juce::String& name) { return test::buttonNamed(openLine(), name); }
     void type(const juce::String& text)
     {
         nameField().setText(text);
@@ -128,6 +133,10 @@ struct FoldersOnPage : SynthRig {
 
     std::optional<test::HiddenWindow> window;
     juce::int64 time = 1000;
+
+private:
+    // Without it, the tests would ask for the real mouse, and on Windows also whether they are in front.
+    const juce::ScopedValueSetter<bool (*)()> notLost{MouseCarry::isMouseLost, +[] { return false; }};
 };
 } // namespace
 
@@ -307,6 +316,7 @@ TEST_CASE("where a folder has the name already, the page asks for another one an
     FoldersOnPage rig;
     rig.drag("Kick", "Bass");
     CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Snare in Drums 2");
+    REQUIRE(rig.line() != nullptr);
     CHECK(rig.nameField().getTitle() == "Name of the sound");
     CHECK(rig.nameField().getText() == "Kick 2");
     CHECK(rig.message() == "Goes into Bass. There it needs another name.");
