@@ -96,7 +96,7 @@ TEST_CASE("every setting of the effects and every send changes on the first samp
     for (const EffectControl& control : effectControls()) {
         const std::string place = control.kind == "delay" ? "1" : control.kind == "reverb" ? "3" : "8";
         all.emplace_back("effect." + place + "." + std::string(control.kind) + "." + std::string(control.setting),
-                         static_cast<double>((control.lowest + control.highest) / 2));
+                         control.stored(control.setting == "on" ? 0 : (control.lowest + control.highest + 1) / 2));
     }
     CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()) - 1); // Gap in steps counts only with Sync.
 }

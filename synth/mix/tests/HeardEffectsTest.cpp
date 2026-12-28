@@ -6,7 +6,6 @@
 
 #include <array>
 #include <cstddef>
-#include <optional>
 
 using namespace iconsequence;
 
@@ -19,14 +18,14 @@ TEST_CASE("each setting that a note can change is heard at its own place in the 
         CAPTURE(control.kind);
         CAPTURE(control.setting);
         for (std::size_t place = 0; place < 4; ++place) {
+            const auto before = control.valueIn(song.effects[place]);
+            const int another = before == control.lowest ? control.lowest + 1 : control.lowest;
             Song changed = song;
-            control.write(changed.effects[place], control.lowest + 7);
-            HeardEffect heard = rackOf(changed).effects[place];
-            const HeardValue* setting = settingIn(heard, index);
-            const auto stored = control.valueIn(changed.effects[place]);
-            REQUIRE((setting != nullptr) == stored.has_value());
-            if (setting)
-                CHECK(*setting == HeardValue{static_cast<float>(*stored)});
+            control.write(changed.effects[place], another);
+            HeardEffect heard = rackOf(song).effects[place];
+            CHECK((heard == rackOf(changed).effects[place]) == !before);
+            writeToEffect(heard, index, {static_cast<float>(another)});
+            CHECK((heard == rackOf(changed).effects[place]));
         }
     }
 }

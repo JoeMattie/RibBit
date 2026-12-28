@@ -30,7 +30,8 @@ const SettingRule* ruleOfEffect(const ControlName& name)
         std::vector<SettingRule> made;
         for (const EffectControl& control : effectControls())
             made.push_back({.id = std::string(control.setting), .lowest = static_cast<double>(control.lowest),
-                            .highest = static_cast<double>(control.highest), .whole = true});
+                            .highest = static_cast<double>(control.highest), .whole = true,
+                            .choices = {control.words.begin(), control.words.end()}});
         return made;
     }();
     const auto control = findEffectControl(name.kind, name.setting);

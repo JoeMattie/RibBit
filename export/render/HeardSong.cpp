@@ -1,5 +1,6 @@
 #include "export/render/HeardSong.h"
 
+#include "core/model/EffectControls.h"
 #include "core/playback/SilentTracks.h"
 
 #include <algorithm>
@@ -129,15 +130,13 @@ auto playsSound(const Song& song, const std::array<bool, trackCount>& silent)
 /// Whether anything can come from this place of the rack at some time in the song.
 bool isHeard(const Song& song, std::size_t place)
 {
-    const auto volumeMoves = [&](const std::string& kind) {
-        return moves(song, "effect." + std::to_string(place + 1) + "." + kind + ".volume");
-    };
-    const Effect& effect = song.effects[place];
-    if (const auto* delay = std::get_if<Delay>(&effect))
-        return delay->volume.value() > 0 || volumeMoves("delay");
-    if (const auto* reverb = std::get_if<Reverb>(&effect))
-        return reverb->volume.value() > 0 || volumeMoves("reverb");
-    return isSwitchedOn(effect);
+    // A switch that is off has the value 0, too.
+    return std::ranges::all_of(effectControls(), [&](const EffectControl& control) {
+        const bool silencesAt0 = control.setting == "on" || control.setting == "volume";
+        const auto value = control.valueIn(song.effects[place]);
+        const std::string start = "effect." + std::to_string(place + 1) + "." + std::string(control.kind) + ".";
+        return !silencesAt0 || !value || *value > 0 || moves(song, start + std::string(control.setting));
+    });
 }
 
 Error because(std::string why)

@@ -46,6 +46,9 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.8.reverb.gap_ms", 25.0}}) == "FX 8 Reverb, Gap = 25 ms");
     CHECK(linesOf({{"effect.8.reverb.gap_steps", 15.0}}) == "FX 8 Reverb, Gap = 1.5 steps");
     CHECK(linesOf({{"effect.3.filter.resonance", 40.0}}) == "FX 3 Filter, Resonance = 40%");
+    CHECK(linesOf({{"effect.3.filter.type", low}}) == "FX 3 Filter, Type = Low");
+    CHECK(linesOf({{"effect.3.filter.on", off}}) == "FX 3 Filter = Off");
+    CHECK(linesOf({{"effect.8.reverb.gap_sync", on}}) == "FX 8 Reverb, Gap sync = On");
 
     // A song of a newer version can have these. They are kept, so they are shown.
     CHECK(linesOf({{"instrument.2.wobble", 3.0}}) == "Instrument 2, a control of a newer version = 3");
@@ -60,8 +63,9 @@ TEST_CASE("every setting of an effect that a note can change has words, in the s
     for (const auto& control : effectControls()) {
         const auto name = "effect.2." + std::string{control.kind} + "." + std::string{control.setting};
         CAPTURE(name);
-        const ControlChanges changes{{name, static_cast<double>(control.highest)}};
+        const ControlChanges changes{{name, control.stored(control.highest)}};
         CHECK_FALSE(linesOf(changes).contains("newer"));
+        CHECK(linesOf(changes).contains("Gap sync") == (control.setting == "gap_sync"));
         CHECK(shortTextOf(changes) != "?");
         CHECK(shortTextOf(changes).length() <= 7);
     }
@@ -147,6 +151,7 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"track.6.send_3", 1.0}}) == "FX 3");
     CHECK(shortTextOf({{"effect.6.filter.resonance", 1.0}}) == "Reso");
     CHECK(shortTextOf({{"effect.6.reverb.low_cut", 100.0}}) == "Lo cut");
+    CHECK(shortTextOf({{"effect.6.delay.on", std::string("off")}}) == "On/Off");
     CHECK(shortTextOf({{"effect.6.chorus.volume", 1.0}}) == "?");
     CHECK(shortTextOf({{"nobody knows", 1.0}}) == "?");
     CHECK(shortTextOf({{"instrument.6.cutoff", 1.0}, {"track.6.volume", 1.0}, {"master.volume", 1.0}}) == "3");

@@ -76,7 +76,8 @@ std::optional<PreparedChange> changeOfEffect(const ControlName& name, const Cont
     if (!control)
         return std::nullopt;
     const EffectControl& info = effectControls()[*control];
-    const auto value = wholeFrom(stored, info.lowest, info.highest);
+    const auto value = info.words.empty() ? wholeFrom(stored, info.lowest, info.highest)
+                                          : std::optional<float>(info.from(stored));
     if (!value)
         return std::nullopt;
     return PreparedChange{static_cast<std::uint16_t>(*automated::numberOf(name)), 0, *value};

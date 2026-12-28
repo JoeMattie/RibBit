@@ -212,14 +212,16 @@ void HeardSettings::change(std::size_t control, HeardValue value, const Playable
 
 void HeardSettings::write(std::size_t control, HeardValue value)
 {
-    if (control == automated::masterVolume)
+    if (control == automated::masterVolume) {
         faderPlaces.master = placeOfFader(value.now);
-    else if (isOfInstrument(control))
+    } else if (isOfInstrument(control)) {
         writeSetting(Setting::from(control), value.now);
-    else if (control >= automated::firstOfEffects)
-        writeToEffect(automated::EffectSetting::from(control), value);
-    else
+    } else if (control >= automated::firstOfEffects) {
+        const auto [place, setting] = automated::EffectSetting::from(control);
+        writeToEffect(heardRack.effects[place], setting, value);
+    } else {
         writeToTrack(control - automated::firstOfTracks, value);
+    }
 }
 
 /// All oscillators hold the settings of the whole sound. One that is off has none.
@@ -251,12 +253,6 @@ void HeardSettings::writeToTrack(std::size_t control, HeardValue value)
         return;
     }
     faderPlaces.isSilent = silentTracks(switches);
-}
-
-void HeardSettings::writeToEffect(const automated::EffectSetting& setting, HeardValue value)
-{
-    if (HeardValue* heard = settingIn(heardRack.effects[setting.place], setting.control))
-        *heard = value;
 }
 
 bool HeardSettings::hasOtherWave(std::size_t instrument, std::size_t oscillator) const
