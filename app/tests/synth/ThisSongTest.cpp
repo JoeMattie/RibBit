@@ -630,6 +630,8 @@ struct OwnRig : SongRig {
     {
         REQUIRE(own.save({inFolder, folder}).ok());
         number = own.all().front().number;
+        own.changes.sendChangeMessage(); // As when the files have been read.
+        settle();
     }
 
     void openSongWith(const Instrument& first)

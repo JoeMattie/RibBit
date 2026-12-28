@@ -262,8 +262,8 @@ TEST_CASE("when somebody else has changed the file meanwhile, Save asks for a na
     SavePage rig;
     rig.chooseBass();
     rig.change(0.75);
-    const auto theirs = textOf(soundCalled("Bass", 0.5));
-    REQUIRE(rig.bass.replaceWithText(theirs));
+    REQUIRE(rig.bass.replaceWithText(textOf(soundCalled("Bass", 0.5))));
+    const auto theirs = rig.bass.loadFileAsString(); // It can have other line ends.
     rig.pressSave();
     CHECK(rig.isNaming());
     CHECK(rig.nameField().getText() == "Bass");

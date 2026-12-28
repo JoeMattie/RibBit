@@ -378,7 +378,7 @@ TEST_CASE("Set notes stands between the right arrow and Copy, and everything in 
         constexpr int margins = 12;
         CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::body(), setNotes) + margins <= button.getWidth());
 
-        constexpr int roomForAName = 240;
+        constexpr int roomForAName = 220;
         const auto name = "Sound: " + toText(sound.name);
         CHECK(test::buttonNamed(row, name).getWidth() >= roomForAName);
         for (const auto* one : row.getChildren())

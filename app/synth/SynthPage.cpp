@@ -8,8 +8,8 @@ constexpr int titleGap = 4;
 constexpr int gapBetweenGroups = 14;
 constexpr int saveWidth = 60;
 constexpr int saveAsWidth = 78;
-constexpr int drumWidth = 88;
-constexpr int arpWidth = 66;
+constexpr int drumWidth = 72;
+constexpr int arpWidth = 60;
 constexpr int holdWidth = 110;
 
 // Until somebody chooses another folder. So a sound goes along when they give away the song.
@@ -169,7 +169,7 @@ public:
         placeLast(hold, holdWidth, look::size::gap);
         namingWave.setBounds(area);
         placeLast(arp, arpWidth, look::size::gap);
-        placeLast(drum, drumWidth, gapBetweenGroups);
+        placeLast(drum, drumWidth, look::size::gap);
         placeLast(saveAs, saveAsWidth, titleGap);
         placeLast(save, saveWidth, look::size::gap);
         place(previous, look::size::touchTarget, titleGap);
