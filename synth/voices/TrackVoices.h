@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/playback/NoteEvent.h"
+#include "synth/voices/HeldNote.h"
 #include "synth/voices/Leftovers.h"
 #include "synth/voices/OscillatorSolo.h"
 #include "synth/voices/Voice.h"
@@ -11,7 +12,8 @@
 
 namespace iconsequence {
 
-/// The voices of one track. A new note lets the old one go, and the old one fades out while the new one starts.
+/// The voices of one track. A new note lets the old one go, and the old one fades out while the new one starts. So does
+/// each new pitch of a note whose arpeggio takes turns.
 class TrackVoices {
 public:
     /// `trackNumber` counts from 0. With NoteStart::step, it gives each slot of the grid its own noise.
@@ -21,7 +23,8 @@ public:
     void start(const NoteStart& start, std::span<const InstrumentSound> instruments);
     void release();
 
-    /// The held note plays these pitches from now on. Does nothing when none is held.
+    /// The held note plays these pitches from now on. Does nothing when none is held. When they take turns and nothing
+    /// sounds any more, the first one starts at once.
     void changeChord(const ArpPitches& pitches);
 
     /// Silences the track within 5 ms.
@@ -50,8 +53,18 @@ public:
     int activeVoices() const;
 
 private:
+    /// False when nothing is held that could go on with this note.
+    bool glideTo(const NoteStart& start, std::span<const InstrumentSound> instruments);
+
+    void releaseVoices();
+    void startVoice(double framesPerStep);
     void limitFading();
     Voice& freeVoice(double framesPerStep);
+
+    /// Plays the voices that belong to the song, or those of songs before it, and starts each pitch on its sample.
+    template <typename Follow>
+    void addVoicesTo(StereoBlock out, bool ofEarlierSong, double framesPerStep, Follow follow);
+    void startPitchWhenDue(double framesPerStep);
 
     /// Notes with a long release pile up. More than this many would be hard to tell apart, so the quietest
     /// is cut off to make room for a new one.
@@ -61,6 +74,7 @@ private:
     static constexpr int voiceCount = 5;
 
     std::array<Voice, voiceCount> voices;
+    HeldNote held;
     int track = 0;
     Leftovers leftovers; ///< Notes can come faster than voices can end.
     Leftovers earlierLeftovers;

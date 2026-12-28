@@ -5,6 +5,7 @@
 #include "synth/mix/StereoBlock.h"
 #include "synth/voices/OscillatorSolo.h"
 #include "synth/voices/OscillatorVoice.h"
+#include "synth/voices/PlayedNote.h"
 
 #include <array>
 #include <cstdint>
@@ -12,8 +13,8 @@
 
 namespace iconsequence {
 
-/// The sound of one note with all its oscillators, from its start until the last of them has died away. They all start
-/// together. Each has an envelope of its own, so one can end long before the others.
+/// The sound of one note, or of one pitch of its arpeggio, with all its oscillators, from its start until the last of
+/// them has died away. They all start together. Each has an envelope of its own, so one can end long before the others.
 ///
 /// It has the same functions as OscillatorVoice, and passes them on.
 class Voice {
@@ -22,6 +23,10 @@ public:
 
     /// All oscillators get the same noise, so that a copy of the first one is exact.
     void start(const Note& note, const InstrumentSound& sound, std::uint64_t seed, double stepsLate = 0);
+
+    /// The same for a note that may be on its way already.
+    void start(const PlayedNote& note, InstrumentNumber instrument, const InstrumentSound& sound, std::uint64_t seed,
+        double stepsLate);
 
     /// An oscillator whose Length is over does not come back.
     void glideTo(const Note& note, double stepsLate = 0);
