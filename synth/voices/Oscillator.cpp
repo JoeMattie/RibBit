@@ -13,6 +13,23 @@ constexpr double cyclesUntilRepeat = 4;
 
 constexpr double almostNothing = 1e-6;
 
+/// The next places in time. Every sample waits for the one before it, so nothing else may stand in that way: whether the
+/// cycles start again is looked at once for all four, and only then they go the long way.
+FourPlaces nextCycles(std::size_t count, double& cycle, Ramp& speed)
+{
+    const double cycleBefore = cycle;
+    const Ramp speedBefore = speed;
+    const FourPlaces cycles = fourOf(count, [&] { return cycle += speed.next(); });
+    if (cycle < cyclesUntilRepeat) [[likely]]
+        return cycles;
+    cycle = cycleBefore;
+    speed = speedBefore;
+    return fourOf(count, [&] {
+        cycle += speed.next();
+        return cycle -= cyclesUntilRepeat * std::floor(cycle / cyclesUntilRepeat);
+    });
+}
+
 Four mixed(Four from, Four to, Four shares)
 {
     std::array<float, 4> values, ends, places;
@@ -117,23 +134,6 @@ Four Oscillator::mixedAt(const FourPlaces& places, std::size_t count, const Four
 {
     const Four value = playing.next(places, count);
     return sharesOfOldSource ? mixed(value, leaving.next(places, count), *sharesOfOldSource) : value;
-}
-
-/// The next places in time. Every sample waits for the one before it, so nothing else may stand in that way: whether the
-/// cycles start again is looked at once for all four, and only then they go the long way.
-static FourPlaces nextCycles(std::size_t count, double& cycle, Ramp& speed)
-{
-    const double cycleBefore = cycle;
-    const Ramp speedBefore = speed;
-    const FourPlaces cycles = fourOf(count, [&] { return cycle += speed.next(); });
-    if (cycle < cyclesUntilRepeat) [[likely]]
-        return cycles;
-    cycle = cycleBefore;
-    speed = speedBefore;
-    return fourOf(count, [&] {
-        cycle += speed.next();
-        return cycle -= cyclesUntilRepeat * std::floor(cycle / cyclesUntilRepeat);
-    });
 }
 
 void Oscillator::addTo(FoursOfTick& out, std::size_t frames, const FoursOfTick* sharesOfOldSource)
