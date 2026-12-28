@@ -115,13 +115,19 @@ How the display is opened, drawn on and cleared is in [the grid section](feature
 
 ### Ours: automation
 
-**Proposal**, later. Keep one value per step, stored in the pattern, with the smoothing knob saved in the song. Three things stay apart:
+**Built in test 53.** An automation note sits on the back of a pattern. It makes no sound. When playback reaches its step, it gives new values to the controls in it, while the saved settings of the song stay as they are.
 
-1. **The knob's saved setting.** Curves never change it.
-2. **The target for each step.** This is the value drawn on that step. If there is none, it is the last value drawn before it, counting through the song's positions from the start. Values on or after a [pattern's break](feature-spec.md#pattern-breaks-and-the-playhead) are ignored. The break that counts is the earliest one on any of the 16 tracks, so a column that is skipped because it breaks on step 1 gives no value at all. If no value is found, it is the knob's saved setting. LOOP, jumps and playing from the middle never change a target.
-3. **The value you hear.** It moves towards the target at the speed of the smoothing knob. When play or an export starts, it begins exactly on the target. After a jump or a loop restart it glides from where it is, as between any two steps, so nothing clicks.
+- **The back of a pattern.** **Automation** in the upper control row turns the pattern over. Its slots are purple, and the notes of the front stay faintly visible. An automation note says in its slot what it changes, such as "Cutoff", or how many controls it changes. Its tooltip lists every control with its value. **Add note** stands in the place of **Stop note** and puts an empty automation note at the cursor. A click on an empty slot only selects it; a double-click puts a note there.
+- **Arming.** Select an automation note and press **Arm this note**, which stands where **Velocity** stands on the front. A control that somebody moves then goes into the note, and not into the song. The note is red and each control it changes has a purple edge; the list at the bottom left, in place of the pitch buttons, says what the note changes, and **×** takes a control out again. **Armed: move any control** is the button while a note is armed. Arming ends when the button is pressed again, or when the cursor, the selection, the column or the side changes, or when the note is erased or undone. While a note is armed, the colour of an instrument, the title of the song and **Track Lock** change the song as always. With Instrument Track Lock on, a change of one of the pattern's own four tracks goes along when the pattern moves to another row. With the song stopped, keys sound as the armed note has them.
+- **Recording.** A recording ends when the pattern is turned over. On the back, **Record** is grey, and keys sound but write nothing.
+- **How long a change holds.** Until another automation note changes the same control, or until a person does. A double-click on a control after automation has changed it, or a press on the wave that is chosen already, brings back the saved value at once, without an Undo step, and it holds until the next automation note for this control. Play, a jump and the song starting over begin as if the song had played up to there. In a loop, changes stay. Of two automation notes for one control on the same step, the lower track counts. After **Stop**, a key sounds as the song is saved.
+- **Glide.** The controls arrive on the step of the note. With Glide on, the slide begins at the last automation note before it that changes the same control, also in an earlier column, or else at the start of its own column with the setting of the song. The wave, Sub octave, **MUTE** and **SOLO** do not slide. **Tune** and **Fine** go through whole values. Choices change on the step.
+- **Editing sides.** **Copy**, **Cut**, **Paste**, **Clear**, **Rotate**, Backspace, **Clone**, dragging, Shift with an arrow and a right-click work on the side in view, and each side keeps what was copied there. **CLONE**, **REPEAT** and **DELETE** take both sides along.
+- **Files.** WAV and MP3 files sound like playback. A track that only an automation note opens is in them, and in a MIDI file too. A MIDI file has no automation.
+- **What cannot go into a note:** **Tempo**, **Shuffle %**, **Drum**, another sound, copying a sound, saving a sound under a name, **Roll**, and another wave of one's own than the one that the oscillator has. A control that is already at its end puts nothing into the note when it is turned further. A wave drawing is refused while a note is armed.
+- **Still open:** A short dropout of the sound can make recorded notes land one step beside where they are heard for about a second (#512). Nobody has tried automation by hand on Windows, with a touch screen or with a real MIDI keyboard.
 
-*Example:* the first pattern sets a track's volume to 20%, and you delete the curve in the second pattern. The second pattern then plays at 20%, because the first still supplies a value. Put a skipped pattern between them, with 0% drawn on it, and the last one still plays at 20%. Delete the first pattern's curve too, and both play at the knob's saved setting.
+The saved settings, the values automation moves to and the smoothed values being heard stay apart. The engine keeps them in `HeardSettings`, and `SongAutomation` in `synth/engine/` prepares the changes away from the sound thread.
 
 ## 3. No samples
 
@@ -131,7 +137,7 @@ How the display is opened, drawn on and cleared is in [the grid section](feature
 
 All of this is **Proposal**, for the **first version**. It means **room, not code**: no hidden screens, empty menus or unused parts. It covers:
 
-- the effects rack and automation, from this file
+- the effects rack, from this file
 - **a small step sequencer inside a sound**, then **drawn waveforms**, in the order Louie has decided
 - a bitcrusher, which is off in every sound saved without one (R2)
 
@@ -165,7 +171,7 @@ The project file's exact layout belongs in [saving-and-export.md](saving-and-exp
 
 ### On the screen
 
-- **R17.** Let the area under the grid be **swapped for another panel**, and take the position of the 32 columns from one shared place. Otherwise the automation bars will not line up with the steps. Build the sound editor from separate panels too, so that steps and waveform drawing can be added.
+- **R17.** Let the area under the grid be **swapped for another panel**, and take the position of the 32 columns from one shared place. Otherwise the back of a pattern and its automation notes will not line up with the steps. Build the sound editor from separate panels too, so that steps and waveform drawing can be added.
 - **R18.** Make everything reachable by **tap and drag alone**, for the reasons in section 5.
 
 ### How to check it
