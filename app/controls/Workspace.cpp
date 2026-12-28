@@ -1746,8 +1746,6 @@ void Workspace::pressToRecordInArp(const WaitingKeys::Key& key, Press slidFrom, 
         soundWaitingInArp(key);
         return goOnWiping();
     }
-    if (slidFrom != Press::none)
-        holdTogether(); // Or it would not be clear yet which note the finger leaves.
     recorded.leave(slidFrom);
     arpKeys.takeOut(slidFrom);
     if (!recorded.isAnyPlacedHeld())
