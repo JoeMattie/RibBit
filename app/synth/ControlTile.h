@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../controls/EscapeWhileHeld.h"
+#include "../controls/RightClick.h"
 #include "ControlTurn.h"
 #include "TextField.h"
 
@@ -10,7 +11,8 @@ namespace iconsequence {
 //
 // Drag anywhere in it, turn the wheel or use the arrow keys. A tap types a value or opens the list of
 // choices, and switches a control that has only two. A double tap goes back to the preset's value. Escape takes back a
-// drag, and what the hand still does then counts no more until the next press.
+// drag, and what the hand still does then counts no more until the next press. A right click takes the control out of
+// the automation note that changes it.
 class ControlTile final : public juce::Component,
                           public juce::SettableTooltipClient,
                           private juce::TextEditor::Listener,
@@ -23,6 +25,9 @@ public:
 
     // Call when the song or the presets changed.
     void refresh();
+    // Call when automation may have moved it, up to once per screen refresh. While it slides, a screen reader hears
+    // nothing of it.
+    void followHeard();
     // Ends a drag, a tap that waits and typing. A typed number still counts, unless another sound is open by now.
     void letGo();
 
@@ -51,6 +56,7 @@ private:
         bool hasMoved = false;
         std::optional<OpenInstrument::ControlAt> sound;
         int press = 0; // Its number among all presses in the app.
+        HeardControls::Token hand;
     };
 
     class NumberField;
@@ -60,13 +66,15 @@ private:
         juce::String text;
         double value;
         double fromPreset;
-        bool isInNote;        // The armed automation note changes it.
+        bool isInNote;        // The automation note on the controls changes it.
         juce::String arpNote; // The name of the note that this pitch belongs to. Empty for one of the sound.
 
         bool operator==(const Shown&) const = default;
     };
 
+    void showNow(juce::AccessibilityHandler*);
     void takeBackDrag();
+    bool takeOutOfNote();
     void tap();
     bool followsTap(int press) const;
     void openChoices();
@@ -87,9 +95,12 @@ private:
     ControlTurn turn;
     std::optional<Drag> drag;
     EscapeWhileHeld escape{*this, [this] { takeBackDrag(); }};
+    RightClick rightClick{[this] { return takeOutOfNote(); }};
     std::optional<Shown> shown;
     std::unique_ptr<NumberField> editor;
     std::optional<OpenInstrument::ControlAt> typingSound;
+    HeardControls::Token typingHand;
+    bool hasTyped = false; // Or else the field still holds what was there when it opened.
     std::optional<OpenInstrument::ControlAt> tapSound;
     std::optional<int> lastTap; // The number of its press. A key ends it, because then the next tap is a new one.
 

@@ -54,8 +54,10 @@ void AppModel::openMidi(std::unique_ptr<MidiInputs> inputs)
 
 void AppModel::refreshHeardPlayhead()
 {
-    if (heard.update(engine.playhead(), HeardPlayhead::Clock::now(), sound.delaySeconds()))
+    const auto now = HeardPlayhead::Clock::now();
+    if (heard.update(engine.playhead(), now, sound.delaySeconds()))
         heardChanges.sendSynchronousChangeMessage();
+    workspace.refreshHeardControls(now);
 }
 
 AppContext AppModel::contextWith(PanelHost& panels)

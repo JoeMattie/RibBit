@@ -148,13 +148,19 @@ const Instrument* OpenInstrument::shownSound() const
     return workspace.songOnControls().findInstrument(number());
 }
 
+/// The one that a hand on them changes. What is only heard is not in it.
+const Instrument* OpenInstrument::soundWithNote() const
+{
+    return workspace.songWithNote().findInstrument(number());
+}
+
 /// Among those that automation notes know.
-ControlName OpenInstrument::nameOf(const ControlInfo& info) const
+ControlName OpenInstrument::nameOf(const ControlInfo& info, int index) const
 {
     return {.owner = ControlName::Owner::instrument,
             .number = number().value(),
             .setting = std::string{info.id},
-            .oscillator = info.ofWholeSound ? 1 : oscillator() + 1};
+            .oscillator = info.ofWholeSound ? 1 : index + 1};
 }
 
 std::optional<OpenInstrument::SoundAt> OpenInstrument::soundHere() const
@@ -244,14 +250,14 @@ std::optional<OpenInstrument::ControlAt> OpenInstrument::controlHere(const Contr
     const auto here = oscillatorHere();
     if (!here)
         return std::nullopt;
-    const auto isArpPitch = arpPitchOf(info).has_value();
-    return ControlAt{*here, isArpPitch, isArpPitch ? arpNoteHere() : std::nullopt};
+    return ControlAt{*here, &info, arpPitchOf(info) ? arpNoteHere() : std::nullopt, workspace.noteFor(nameOf(info))};
 }
 
 bool OpenInstrument::isStillOn(const std::optional<ControlAt>& control) const
 {
-    return control && oscillatorHere() == control->oscillator
-        && (!control->isArpPitch || arpNoteHere() == control->arpNote);
+    if (!control)
+        return false;
+    return control->info ? controlHere(*control->info) == control : oscillatorHere() == control->oscillator;
 }
 
 bool OpenInstrument::isOscillatorOn(int index) const
@@ -325,6 +331,9 @@ void OpenInstrument::putWave(const OscillatorAt& place, const Setting& wave)
     auto settings = settingsOf(*found, static_cast<size_t>(place.oscillator));
     store(settings, controlInfo(Control::waveform), wave);
     changeOscillator(place, std::move(settings));
+    auto name = nameOf(controlInfo(Control::waveform), place.oscillator);
+    name.number = place.sound.number.value();
+    workspace.keepByHand(name); // Every drawn wave has the same number, so the engine sees no change.
 }
 
 // Those of the first when this oscillator was never on, because it would start as a copy of that.
@@ -424,9 +433,9 @@ std::optional<OpenInstrument::Seen> OpenInstrument::seenNow() const
     const auto here = soundHere();
     if (!here)
         return std::nullopt;
-    Seen now{*here, {}};
+    Seen now{*here, workspace.noteOnControls(), {}};
     for (size_t index = 0; index < mostOscillators; ++index)
-        now.oscillators.at(index) = settingsOf(*shownSound(), index);
+        now.oscillators.at(index) = settingsOf(*soundWithNote(), index);
     for (const auto& info : allControls)
         if (info.ofWholeSound) // They are in view whichever one is open.
             now.oscillators.front().erase(std::string{info.id});
@@ -437,6 +446,8 @@ std::optional<OpenInstrument::Seen> OpenInstrument::seenNow() const
 void OpenInstrument::openWhatChanged()
 {
     const auto before = std::exchange(lastSeen, seenNow());
+    if (lastSeen && (before ? before->note : std::nullopt) != lastSeen->note)
+        return openWhatIsInNote();
     if (!before || !lastSeen || before->sound != lastSeen->sound)
         return;
     const auto hasChanged = [&](int index) {
@@ -446,6 +457,15 @@ void OpenInstrument::openWhatChanged()
         return;
     for (int index = 0; index < static_cast<int>(mostOscillators); ++index)
         if (hasChanged(index))
+            return openOscillator(index);
+}
+
+void OpenInstrument::openWhatIsInNote()
+{
+    if (std::ranges::any_of(allControls, [&](const ControlInfo& info) { return isInNote(info); }))
+        return;
+    for (int index = 0; index < static_cast<int>(mostOscillators); ++index)
+        if (isOscillatorInNote(index))
             return openOscillator(index);
 }
 
@@ -505,15 +525,41 @@ void OpenInstrument::set(const ControlInfo& info, double newValue)
             put(info, {toStore(info, newValue)});
         return;
     }
-    if (isNoteArmed() || !isReadable(info) || newValue != placeNow(info))
+    const auto now = storedValue(info, soundWithNote());
+    if (isNoteArmed() || !now || newValue != placeOf(info, *now))
         put(info, settingAt(info, newValue, setting(info)));
     else
         workspace.keepByHand(nameOf(info));
 }
 
+bool OpenInstrument::isOnlyHeard(const ControlInfo& info) const
+{
+    return !showsArpNote(info) && storedValue(info, shownSound()) != storedValue(info, soundWithNote());
+}
+
 bool OpenInstrument::isInNote(const ControlInfo& info) const
 {
     return workspace.valueInNote(nameOf(info)).has_value();
+}
+
+bool OpenInstrument::takeOutOfNote(const ControlInfo& info)
+{
+    if (!workspace.takeOutOfNote(nameOf(info)))
+        return false;
+    lastSeen = seenNow();
+    return true;
+}
+
+bool OpenInstrument::isOscillatorInNote(int index) const
+{
+    return std::ranges::any_of(allControls, [&](const ControlInfo& info) {
+        return !info.ofWholeSound && workspace.valueInNote(nameOf(info, index)).has_value();
+    });
+}
+
+bool OpenInstrument::refusesDrawing()
+{
+    return workspace.refusesInNote(nameOf(controlInfo(Control::waveform)));
 }
 
 OpenInstrument::Setting OpenInstrument::setting(const ControlInfo& info) const
@@ -523,15 +569,21 @@ OpenInstrument::Setting OpenInstrument::setting(const ControlInfo& info) const
     if (const auto pitch = pitchOfNote(info))
         return {pitch->semitones ? ControlValue{static_cast<double>(*pitch->semitones)} : toStore(info, info.lowest)};
     auto stored = settingIn(settingsWith(info, *sound(), oscillator()), info);
-    if (isNoteArmed())
+    if (goesIntoNote(info))
         stored.value = workspace.valueInNote(nameOf(info));
     return stored;
 }
 
 void OpenInstrument::put(const ControlInfo& info, const Setting& wanted, const Turn* turn)
 {
-    if (!canPlay(info) || wanted == setting(info))
+    if (!canPlay(info))
         return;
+    if (wanted == setting(info)) {
+        const auto isOfSong = !showsArpNote(info) && !goesIntoNote(info);
+        if (isOfSong && workspace.isChangedInPlay(nameOf(info))) // The song has it already, but nobody hears it.
+            workspace.keepByHand(nameOf(info));
+        return;
+    }
     const HeldSlider slider = turn != nullptr ? &turn->slider : nullptr;
     if (showsArpNote(info)) {
         std::optional<int> semitones; // Nothing for "off".
@@ -540,9 +592,9 @@ void OpenInstrument::put(const ControlInfo& info, const Setting& wanted, const T
         workspace.setArpPitch(*arpPitchOf(info), semitones, slider);
         return;
     }
-    if (isNoteArmed()) {
+    if (goesIntoNote(info)) {
         if (wanted.drawnWave != setting(info).drawnWave)
-            workspace.refusesWhileArmed();
+            refusesDrawing();
         else if (wanted.value)
             workspace.moveControl(nameOf(info), *wanted.value, slider);
         else
@@ -551,11 +603,14 @@ void OpenInstrument::put(const ControlInfo& info, const Setting& wanted, const T
         return;
     }
     const auto index = info.ofWholeSound ? 0 : oscillator();
+    const auto before = storedValue(info, sound());
     auto settings = settingsOf(*sound(), static_cast<size_t>(index));
     store(settings, info, wanted);
     if (index > 0) // Without any setting it would count as one that was never on.
         settings.try_emplace(std::string{oscillatorSwitch}, std::string{oscillatorIsOn});
     changeOscillator(index, std::move(settings), turn);
+    if (storedValue(info, sound()) == before) // As in putWave().
+        workspace.keepByHand(nameOf(info));
 }
 
 void OpenInstrument::takeBack(const ControlInfo& info, const Setting& before, const Turn& turn)
@@ -642,12 +697,12 @@ int OpenInstrument::choicesNow(const ControlInfo& info) const
                                              : static_cast<int>(info.choices.size());
 }
 
-double OpenInstrument::placeNow(const ControlInfo& info) const
+// Automation leaves the drawn wave as it is.
+double OpenInstrument::placeOf(const ControlInfo& info, double stored) const
 {
-    const auto now = value(info);
     const auto* drawn = drawnWaveIn(settingsIn(oscillator()));
-    const auto isDrawn = info.control == Control::waveform && now == firstDrawn && drawn != nullptr;
-    return isDrawn ? placeOf(*drawn).value_or(firstDrawn) : now;
+    const auto isDrawn = info.control == Control::waveform && stored == firstDrawn && drawn != nullptr;
+    return isDrawn ? placeOf(*drawn).value_or(firstDrawn) : stored;
 }
 
 std::optional<int> OpenInstrument::placeInPreset(const ControlInfo& info) const
@@ -683,7 +738,7 @@ OpenInstrument::Setting OpenInstrument::settingAt(const ControlInfo& info, doubl
         return {std::string{drawnWaveform}, DrawnWave{chosen.name, *chosen.points}};
     }
     const auto* drawn = before.drawnWave ? std::get_if<DrawnWave>(&*before.drawnWave) : nullptr;
-    const auto isLeft = isNoteArmed() || drawn == nullptr || !isInListOrDeleted(*drawn);
+    const auto isLeft = goesIntoNote(info) || drawn == nullptr || !isInListOrDeleted(*drawn);
     return {toStore(info, place), isLeft ? before.drawnWave : std::nullopt};
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/playback/PlayOrder.h"
+#include "synth/engine/HeardValues.h"
 #include "synth/engine/Inbox.h"
 #include "synth/engine/SongPlayer.h"
 #include "synth/engine/StepTimes.h"
@@ -158,6 +159,9 @@ public:
     /// lower number may be from before that command, whatever it looks like.
     std::uint64_t commandsSent() const { return inbox.commandsSent(); }
 
+    /// How many times setSong() was called so far. See HeardValues::news().
+    std::uint64_t songsSent() const { return inbox.songsSent(); }
+
     /// Whether the next so many commands will all be accepted. For commands that must not be sent by halves.
     bool hasRoomFor(int commandCount) const { return inbox.room() >= static_cast<std::size_t>(commandCount); }
 
@@ -171,6 +175,10 @@ public:
     /// that does not look for a long time gets only the latest ones.
     std::optional<StepCrossing> nextStepCrossing(StepReader reader = StepReader::line);
     SoundClock soundClock() const;
+
+    /// What automation notes have made of the controls by now. After a stop they stay as they were last, until something
+    /// is played.
+    const HeardValues& heardValues() const { return heard; }
 
     /// The loudest sound since the last call. For meters: call it from one place only.
     /// This is the song, from before Volume on the main page, so a meter of it stays up while a person listens quietly.
@@ -192,6 +200,7 @@ private:
     PlayOptions sentOptions; ///< Its group counts in songOnScreen.
     std::array<std::deque<StepCrossing>, 2> crossings; ///< For each StepReader.
 
+    HeardValues heard;
     std::unique_ptr<SongPlayer> player; // prepare() and process() only.
     StepTimes stepTimes;
     Inbox inbox;

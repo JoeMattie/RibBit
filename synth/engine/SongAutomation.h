@@ -54,6 +54,10 @@ struct Setting {
 /// newer app has.
 std::optional<std::size_t> numberOf(const ControlName& name);
 
+/// The way back, and what a song would store to have this value there. A fader comes out at a whole number.
+ControlName nameOf(std::size_t number);
+ControlValue toStore(std::size_t number, float value);
+
 } // namespace automated
 
 /// One change of an automation note.

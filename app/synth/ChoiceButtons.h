@@ -1,12 +1,14 @@
 #pragma once
 
+#include "../controls/RightClick.h"
 #include "ControlTurn.h"
 
 namespace iconsequence {
 
 // All the choices of one control as buttons, for the few choices that deserve to be seen at a glance.
 //
-// Tap one, or use the arrow keys. A dot marks the preset's own choice. The wheel scrolls the list that they are in.
+// Tap one, or use the arrow keys. A dot marks the preset's own choice. The wheel scrolls the list that they are in. A
+// right click on any of them takes the control out of the automation note that changes it.
 class ChoiceButtons final : public juce::Component {
 public:
     // Draws something above the name of a choice. Without it there are only names.
@@ -27,6 +29,8 @@ public:
     juce::Rectangle<int> boundsOfChosen() const;
 
     void refresh();
+    // Call when automation may have chosen another one, up to once per screen refresh.
+    void followHeard();
     void redrawPictures();
     void letGo() { turn.end(); }
 
@@ -47,7 +51,8 @@ private:
     const ControlInfo& info;
     ControlTurn turn;
     int inRow = 1;
-    bool isInNote = false; // The armed automation note chooses it.
+    int shownAsChosen = -1;
+    bool isInNote = false; // The automation note on the controls chooses it.
     DrawPicture drawPicture;
     juce::OwnedArray<ChoiceButton> buttons;
     std::vector<juce::Button*> others;

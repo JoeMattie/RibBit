@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/playback/Sequencer.h"
+#include "synth/engine/HeardValues.h"
 #include "synth/engine/PlayableSong.h"
 #include "synth/mix/Mixer.h"
 
@@ -23,6 +24,9 @@ namespace iconsequence {
 class HeardSettings {
 public:
     HeardSettings();
+
+    /// Tells the screen of every change from now on, and of its end. Nothing to tell for an export.
+    void showOn(HeardValues* screenToUse) { screen = screenToUse; }
 
     /// Whether any change holds. If not, everything is as the song has it.
     bool hasChanges() const { return changesThatHold > 0; }
@@ -55,6 +59,7 @@ private:
         bool isByHand = false; ///< A person has changed it, so it does not slide until the next automation note.
     };
 
+    void show(std::size_t control);
     void endByHand(std::size_t control);
     void takeOver(const PlayableSong& song);
     void beginColumn(const PlayableSong& song, const Sequencer& sequencer);
@@ -66,6 +71,7 @@ private:
     bool hasOtherWave(std::size_t instrument, std::size_t oscillator) const;
     void writeWave(std::size_t instrument, std::size_t oscillator, const PlayableSong& song);
 
+    HeardValues* screen = nullptr;
     std::vector<Change> changes; ///< By the numbers in SongAutomation.h.
     std::size_t changesThatHold = 0;
     bool isAnyByHand = false;

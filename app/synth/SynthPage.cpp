@@ -16,13 +16,15 @@ constexpr int holdWidth = 110;
 const SoundFolder whereToSave{SoundFolder::Kind::song};
 
 // Switches something for the whole sound. It counts only for the sound that was open when the press began.
-class SoundSwitch final : public juce::ToggleButton {
+class SoundSwitch final : public WithRightClick<juce::ToggleButton> {
 public:
     using IsOn = bool (OpenInstrument::*)() const;
     using Switch = void (OpenInstrument::*)(bool);
 
-    SoundSwitch(const juce::String& name, OpenInstrument& openInstrument, IsOn askIt, Switch switchIt)
-        : juce::ToggleButton(name), instrument(openInstrument), isOn(askIt), setOn(switchIt)
+    // Without a control when automation cannot move it.
+    SoundSwitch(const juce::String& name, OpenInstrument& openInstrument, IsOn askIt, Switch switchIt,
+                const ControlInfo* switchedControl = nullptr)
+        : WithRightClick(name), instrument(openInstrument), isOn(askIt), setOn(switchIt), control(switchedControl)
     {
     }
 
@@ -35,13 +37,15 @@ public:
     void mouseDown(const juce::MouseEvent& event) override
     {
         pressedOn = instrument.soundHere();
-        juce::ToggleButton::mouseDown(event);
+        hand = control != nullptr ? instrument.keepStill(*control) : nullptr;
+        WithRightClick::mouseDown(event);
     }
 
     void mouseUp(const juce::MouseEvent& event) override
     {
-        juce::ToggleButton::mouseUp(event);
+        WithRightClick::mouseUp(event);
         pressedOn.reset();
+        hand.reset();
     }
 
     void clicked() override
@@ -56,7 +60,9 @@ private:
     OpenInstrument& instrument;
     IsOn isOn;
     Switch setOn;
+    const ControlInfo* control;
     std::optional<OpenInstrument::SoundAt> pressedOn; // Not for a key or a screen reader.
+    HeardControls::Token hand;
 };
 } // namespace
 
@@ -85,6 +91,7 @@ public:
         saveAs.setTooltip("Keeps this sound under a name, in this song or in a folder of your own");
         drum.setTooltip("Marks this sound as a drum. It changes nothing you hear: transposing leaves drums alone.");
         arp.setTooltip(toText(controlInfo(Control::arpeggio).explanation));
+        arp.rightClick.action = [this] { return instrument.takeOutOfNote(controlInfo(Control::arpeggio)); };
         naming.onClose = [this] {
             showNaming(false);
             onNamingEnd();
@@ -115,11 +122,15 @@ public:
         drum.refresh();
         arp.refresh();
         const auto isInNote = instrument.isInNote(controlInfo(Control::arpeggio));
-        if (std::exchange(arpIsInNote, isInNote) != isInNote)
+        if (std::exchange(arpIsInNote, isInNote) != isInNote) {
+            arp.setTooltip(toText(controlInfo(Control::arpeggio).explanation) + (isInNote ? howToTakeOutOfNote : ""));
             repaint(); // The ring around it.
+        }
         hold.setEnabled(sound != nullptr);
         namingWave.setReady(drawing.hasWave());
     }
+
+    void followHeard() { arp.refresh(); }
 
     void showNaming(bool isNaming)
     {
@@ -224,7 +235,8 @@ private:
     ArrowButton previous{"Previous sound", ArrowButton::Points::left};
     ArrowButton next{"Next sound", ArrowButton::Points::right};
     SoundSwitch drum{"Drum", instrument, &OpenInstrument::isDrum, &OpenInstrument::setDrum};
-    SoundSwitch arp{"Arp", instrument, &OpenInstrument::isArpeggiatorOn, &OpenInstrument::setArpeggiator};
+    SoundSwitch arp{"Arp", instrument, &OpenInstrument::isArpeggiatorOn, &OpenInstrument::setArpeggiator,
+                    &controlInfo(Control::arpeggio)};
     bool arpIsInNote = false;
     HoldToHearButton hold;
 };
@@ -336,12 +348,21 @@ void SynthPage::refresh()
     if (numberChanged || soundChanged || showsSounds)
         controls.letGo();
     controls.setVisible(!showsSounds);
+    controlsInView = showsSounds ? nullptr : workspace.showInPlay(HeardControls::Part::instrument);
     sounds.setVisible(showsSounds);
     title->refresh(showsSounds);
     if (showsSounds)
         sounds.refresh(folderToSaveIn);
     else
         controls.refresh();
+}
+
+void SynthPage::heardControlsMoved()
+{
+    if (!controls.isVisible())
+        return;
+    controls.followHeard();
+    title->followHeard();
 }
 
 // The next sound that somebody picks, the name that they are typing or the wave that they draw is meant for this

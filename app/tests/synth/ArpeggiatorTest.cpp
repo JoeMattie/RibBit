@@ -116,7 +116,7 @@ TEST_CASE("while an automation note is armed, Arp goes into the note, and the so
     CHECK(rig.arp().getToggleState());
     CHECK(rig.tile("arpeggio_3")->isEnabled());
 
-    rig.app.workspace.setArmed(false);
+    rig.app.workspace.tapSlot({0, 0});
     rig.settle();
     CHECK_FALSE(rig.arp().getToggleState());
 }

@@ -10,6 +10,7 @@ iconsequence_app_test(controls SOURCES
     EraseToTheLeftTest.cpp
     HalfDoneCasesTest.cpp
     HalfDoneTest.cpp
+    HeardControlsTest.cpp
     HeldLettersTest.cpp
     HeldNotesTest.cpp
     KeyboardTest.cpp
@@ -22,6 +23,7 @@ iconsequence_app_test(controls SOURCES
     PlaceGroupTest.cpp
     PlacesTest.cpp
     RootAndScaleTest.cpp
+    SelectedNoteTest.cpp
     SelectionAfterChordTest.cpp
     ShelfHotkeysTest.cpp
     TimeGoesByTest.cpp

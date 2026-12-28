@@ -7,6 +7,12 @@ ControlName ofTrack(int track, const char* setting)
 {
     return {.owner = ControlName::Owner::track, .number = track + 1, .setting = setting};
 }
+
+Volume volumeIn(const Song& song, const ControlName& name)
+{
+    const bool isOfTrack = name.owner == ControlName::Owner::track;
+    return isOfTrack ? song.tracks.at(static_cast<size_t>(name.number - 1)).volume : song.masterVolume;
+}
 } // namespace
 
 MixerPanel::MixerPanel(AppContext& contextToUse)
@@ -22,11 +28,13 @@ MixerPanel::MixerPanel(AppContext& contextToUse)
         addCard(place);
 
     context.songChanges.addChangeListener(this);
+    context.workspace.addListener(this);
     showSong();
 }
 
 MixerPanel::~MixerPanel()
 {
+    context.workspace.removeListener(this);
     context.songChanges.removeChangeListener(this);
     endUndoStep(); // The panel can close while a slider is held.
 }
@@ -40,6 +48,15 @@ void MixerPanel::connectTrack(int track)
     connect(strip, ofTrack(track, "volume"));
     strip.onMute = [this, track, settings] { press(ofTrack(track, "mute"), !settings().mute); };
     strip.onSolo = [this, track, settings] { press(ofTrack(track, "solo"), !settings().solo); };
+    const auto keepStillWhileHeld = [this](const ControlName& name) {
+        return [this, name, hand = HeardControls::Token{}](bool isHeld) mutable {
+            hand = isHeld ? context.workspace.keepStill(name) : nullptr;
+        };
+    };
+    strip.onHoldMute = keepStillWhileHeld(ofTrack(track, "mute"));
+    strip.onHoldSolo = keepStillWhileHeld(ofTrack(track, "solo"));
+    strip.onRightClickMute = [this, track] { return context.workspace.takeOutOfNote(ofTrack(track, "mute")); };
+    strip.onRightClickSolo = [this, track] { return context.workspace.takeOutOfNote(ofTrack(track, "solo")); };
     for (int place = 0; place < effectPlaceCount; ++place) {
         auto* box = strip.sendBoxes()[place];
         connect(*box);
@@ -69,15 +86,20 @@ void MixerPanel::connect(mixer::VolumeControl& control, const ControlName& name)
 {
     control.onChange = [this, &control, name](Volume volume) {
         beginOrGoOn(control);
+        if (turned == &control) // Until the wheel or the keys have rested. A drag holds it by itself.
+            handOnTurned = control.keepStill();
         context.workspace.moveControl(name, mixer::toStore(volume), this);
     };
     control.onStay = [this, &control, name](Volume volume) {
         if (context.workspace.isArmed() && !context.workspace.valueInNote(name))
             control.onChange(volume);
     };
+    control.keepStill = [this, name] { return context.workspace.keepStill(name); };
+    control.ownVolume = [this, name] { return volumeIn(context.workspace.songWithNote(), name); };
     // A step to undo of its own, also right after the wheel or while another slider is held.
     control.onType = [this, name](Volume volume) { context.workspace.moveControl(name, mixer::toStore(volume)); };
     control.onTakeOutOfNote = [this, name] { context.workspace.takeOutOfNote(name, this); };
+    control.onRightClick = [this, name] { return context.workspace.takeOutOfNote(name); };
     control.onGrab = [this] { grab(); };
     control.beforeMove = [this] { showSong(); }; // The news of a change from elsewhere may still be on its way.
     control.onLetGo = [this] { letGo(); };
@@ -143,6 +165,7 @@ void MixerPanel::endUndoStep()
 {
     stopTimer();
     turned = nullptr;
+    handOnTurned.reset();
     context.workspace.letGoOfSlider(this);
 }
 
@@ -165,12 +188,15 @@ void MixerPanel::showSong()
 void MixerPanel::showWhatIsInNote()
 {
     const auto isInNote = [this](const ControlName& name) { return context.workspace.valueInNote(name).has_value(); };
+    const auto show = [&](mixer::VolumeControl& control, const ControlName& name) {
+        control.showInNote(isInNote(name), context.workspace.noteFor(name));
+    };
     for (int track = 0; track < trackCount; ++track) {
         auto& strip = *board.strips()[track];
-        strip.showInNote(isInNote(ofTrack(track, "volume")));
+        show(strip, ofTrack(track, "volume"));
         strip.showSwitchesInNote(isInNote(ofTrack(track, "mute")), isInNote(ofTrack(track, "solo")));
     }
-    board.masterStrip().showInNote(isInNote(mixer::masterVolume()));
+    show(board.masterStrip(), mixer::masterVolume());
 }
 
 void MixerPanel::resized()

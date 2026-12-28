@@ -31,6 +31,12 @@ public:
     // A button was pressed. It only lights up or goes out when show() says so.
     std::function<void()> onMute;
     std::function<void()> onSolo;
+    // The same as onRightClick for the two buttons.
+    std::function<bool()> onRightClickMute = [] { return false; };
+    std::function<bool()> onRightClickSolo = [] { return false; };
+    // Whether a hand holds the button down. This comes before the click.
+    std::function<void(bool isHeld)> onHoldMute = [](bool) {};
+    std::function<void(bool isHeld)> onHoldSolo = [](bool) {};
 
     const juce::OwnedArray<SliderBox>& sendBoxes() const { return sends; } // One for each place.
 
@@ -45,13 +51,13 @@ public:
 private:
     void addSends();
     void explainSend(int place);
-    void add(juce::TextButton&, look::ColourName whenOn, look::ColourName wordWhenOn, const juce::String& name,
-             const juce::String& explanation);
+    void add(juce::TextButton&, look::ColourName whenOn, look::ColourName wordWhenOn, const juce::String& name);
+    void describeSwitches();
 
     juce::OwnedArray<SliderBox> sends;
     std::array<const EffectKind*, effectPlaceCount> shownKinds{}; // Null for an empty place.
-    juce::TextButton mute{"MUTE"};
-    juce::TextButton solo{"SOLO"};
+    WithRightClick<juce::TextButton> mute{"MUTE"};
+    WithRightClick<juce::TextButton> solo{"SOLO"};
     SilentSign silentSign;
     bool isMuteInNote = false, isSoloInNote = false;
 
