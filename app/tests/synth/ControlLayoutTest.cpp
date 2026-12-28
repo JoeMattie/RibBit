@@ -76,7 +76,7 @@ TEST_CASE("controls stand under the heading of their group, in the order of the 
     CHECK(blocks[3].places.size() == 3);
 }
 
-TEST_CASE("what the whole sound has once stands at the far left, before the choice of the oscillator")
+TEST_CASE("what the whole sound has once stands at the far left, before the choice of the oscillator and its loudness")
 {
     const auto blocks = synthpage::layOut(pointersTo(controlTable()), page);
     REQUIRE(blocks.size() > 3);
@@ -87,7 +87,7 @@ TEST_CASE("what the whole sound has once stands at the far left, before the choi
     CHECK(blocks[0].bounds.getX() == page.getX());
     CHECK(blocks[1].heading == "Arpeggiator");
     CHECK(blocks[2].heading == "Oscillator");
-    CHECK(blocks[3].heading == "Wave");
+    CHECK(blocks[3].heading == "Output");
     for (size_t block = 1; block < 4; ++block)
         CHECK(blocks[block].bounds.getX() > blocks[block - 1].bounds.getRight());
 }

@@ -64,7 +64,7 @@ inline constexpr std::array allWaysToPlay{Playing{false, false}, Playing{true, f
 struct CloneRig : Rig {
     explicit CloneRig(const Picture& firstColumn, const Picture& secondColumn = {})
     {
-        Song song = makeNewSong();
+        Song song = songWithFourPatterns();
         for (const char* name : {"Instrument 2", "Instrument 3", "Instrument 4"})
             song.instruments.push_back({.name = name, .isDrum = false, .controls = {}});
         Column& second = song.order.emplace_back();

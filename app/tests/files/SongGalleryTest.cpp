@@ -46,7 +46,7 @@ CountingDisk& countingDisk()
 
 Song songOf(int columns, int pitch)
 {
-    auto song = makeNewSong();
+    auto song = songWithFourPatterns();
     slotIn(song, 0, {0, 0}) = Note{.pitch = Pitch{pitch}};
     while (static_cast<int>(song.order.size()) < columns)
         song.order.push_back({.patterns = song.order.front().patterns});

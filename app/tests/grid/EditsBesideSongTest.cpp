@@ -2,6 +2,8 @@
 
 #include "TestGrid.h"
 
+#include "tests/support/Songs.h"
+
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -24,7 +26,7 @@ constexpr float silent = 0.001f;
 // A note on the track above makes a block with it.
 Song songToEdit(double volumeOfEdited)
 {
-    auto song = makeNewSong();
+    auto song = songWithFourPatterns();
     song.instruments.resize(2);
     song.instruments.back().controls["volume"] = volumeOfEdited;
     auto& pattern = song.patterns.front();
@@ -242,7 +244,7 @@ struct QuietPlayer : Player {
     }
     static Song quietSong()
     {
-        auto song = makeNewSong();
+        auto song = songWithFourPatterns();
         song.patterns.front().at(late) = Note{.pitch = Pitch{60}};
         return song;
     }

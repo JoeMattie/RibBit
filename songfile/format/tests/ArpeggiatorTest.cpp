@@ -3,6 +3,7 @@
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
 #include "songfile/format/tests/TestSongs.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -79,7 +80,7 @@ ArpPitches arpOf(const std::vector<std::optional<int>>& pitches)
 
 Song songWithNote(const std::optional<ArpPitches>& arp)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.patterns.front().at(place) = Note{.pitch = Pitch{67}, .velocity = Velocity{90}, .arp = arp};
     return song;
 }

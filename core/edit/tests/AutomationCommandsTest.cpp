@@ -20,7 +20,7 @@ AutomationNote changing(const std::string& control, double value, bool glide = f
 /// Its first column has a pattern in each row, with a note on its front that no command here may touch.
 Song songWithNotes(bool isTrackLocked = false)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.trackLock = isTrackLocked;
     while (isTrackLocked && song.instruments.size() < trackCount)
         song.instruments.emplace_back(song.instruments.front()).sound = Identity();

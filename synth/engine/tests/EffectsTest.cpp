@@ -26,7 +26,7 @@ constexpr int step = 6000; // At 120 beats per minute.
 /// Track 1 has a short note on step 1. Its echo comes each 4 steps on both sides.
 Song shortNoteWithEchoes()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.instruments[0].controls = {{"attack", 1.0}, {"decay", 50.0}, {"sustain", 0.0}, {"release", 10.0}};
     slotIn(song, 0, {0, 0}) = Note{};
     song.effects[0] = Delay{.left = EchoSteps{4}, .right = EchoSteps{4}, .repeats = Repeats{50}, .volume = Volume{100}};

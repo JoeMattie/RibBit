@@ -29,7 +29,7 @@ Slot randomSlot(Dice& dice)
 
 Song randomSong(Dice& dice)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.tempo = Tempo{dice.between(40, 280)};
     song.shuffle = Shuffle{dice.oneIn(3) ? 0 : dice.between(0, 100)};
     for (int extra = dice.between(0, 3); extra > 0; --extra)

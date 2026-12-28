@@ -4,6 +4,7 @@
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/tests/TestSongs.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -65,7 +66,7 @@ ControlChanges changesOf(const Song& song)
 
 Song songWith(const AutomationNote& note)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.patterns.at(0).automation[{0, 0}] = note;
     return song;
 }
@@ -261,7 +262,7 @@ TEST_CASE("an automation note without a place of its own is left out, and the ot
 
 TEST_CASE("a pattern that never plays stays when something is on its back, and so does an automation note without changes")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.patterns.push_back({.id = patternWithNumber(20)});
     song.patterns.push_back({.id = patternWithNumber(21), .automation = {{{0, 0}, {}}}});
     const Song again = opened(textOf(song)).song;

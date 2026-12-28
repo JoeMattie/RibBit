@@ -19,6 +19,7 @@
 #include "songfile/storage/WorkQueue.h"
 #include "songfile/storage/tests/KilledProcess.h"
 #include "songfile/storage/tests/WatchedDisk.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -96,7 +97,7 @@ using Names = std::vector<std::string>;
 
 SongState songNamed(const std::string& name)
 {
-    auto song = std::make_shared<Song>(makeNewSong());
+    auto song = std::make_shared<Song>(songWithFourPatterns());
     song->name = name;
     return song;
 }
