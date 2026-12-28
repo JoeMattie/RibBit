@@ -351,6 +351,7 @@ TEST_CASE("when the song has no room for a copy, the page says why and nothing c
 {
     FoldersOnPage rig;
     std::string name = "Snare";
+    juce::String shortReason;
     SUBCASE("because 200 sounds are in it")
     {
         auto song = rig.app.editor.song();
@@ -361,6 +362,7 @@ TEST_CASE("when the song has no room for a copy, the page says why and nothing c
     SUBCASE("because the song could not be saved any more")
     {
         name = "Newer";
+        shortReason = "This song is too big to save.";
         REQUIRE(rig.own.save({{.name = name, .controls = {{"sparkle", std::string(mostUnknownBytes, 'x')}}}, "Drums"}));
         rig.own.changes.sendChangeMessage();
     }
@@ -371,7 +373,8 @@ TEST_CASE("when the song has no room for a copy, the page says why and nothing c
     rig.drag(toText(name), "This song");
     CHECK(rig.app.editor.song() == song);
     CHECK(test::undoStepsIn(rig.app.editor) == steps);
-    CHECK_FALSE(rig.inList("New folder").isVisible()); // The reason needs the room.
+    CHECK(rig.heading() == (shortReason.isEmpty() ? "Sound for instrument 1" : shortReason));
+    CHECK(rig.inList("New folder").isVisible() == shortReason.isNotEmpty()); // A long reason needs its room.
 }
 
 TEST_CASE("where a folder has the name already, the page asks for another one and replaces nothing")
