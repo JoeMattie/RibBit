@@ -2,6 +2,8 @@
 #include "files/Paths.h"
 #include "files/RecycleBin.h"
 
+#include <atomic>
+#include <memory>
 #include <thread>
 
 // Only for Windows, with its real Recycle Bin. A Mac says so itself when a file cannot go to the Trash.
@@ -37,6 +39,20 @@ TEST_CASE("a song that another program has open stays in its place")
         CHECK_FALSE(isGoneAfterDeleting(song.file));
     }
     CHECK(song.isThere());
+}
+
+TEST_CASE("a song that another program lets go of soon is deleted")
+{
+    const FileToDelete song;
+    auto writer = std::make_unique<juce::FileOutputStream>(song.file);
+    REQUIRE(writer->openedOk());
+    std::atomic<bool> isGone = false;
+    std::thread deleting{[&] { isGone = isGoneAfterDeleting(song.file); }};
+    juce::Thread::sleep(300); // Without waiting, Windows has said no long before.
+    writer.reset();
+    deleting.join();
+    CHECK(isGone);
+    CHECK(song.inTheBin().size() == 1);
 }
 
 TEST_CASE("a song on another computer stays in its place, because no Recycle Bin takes it")

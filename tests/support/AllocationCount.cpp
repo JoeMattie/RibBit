@@ -1,5 +1,7 @@
 #include "tests/support/AllocationCount.h"
 
+#include "core/support/MapCount.h"
+
 #include <cstdlib>
 #include <new>
 
@@ -19,7 +21,7 @@ void release(void* memory) noexcept
 
 std::size_t iconsequence::allocationsOnThisThread() noexcept
 {
-    return allocations;
+    return allocations + mapsMadeOnThisThread;
 }
 
 std::size_t iconsequence::releasesOnThisThread() noexcept

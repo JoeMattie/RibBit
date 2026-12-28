@@ -84,7 +84,7 @@ void ControlTile::refresh()
         stopTyping(false);
         letGo();
     }
-    const Shown now{shownValue(), instrument.value(info), instrument.presetValue(info)};
+    const Shown now{shownValue(), instrument.value(info), instrument.presetValue(info), instrument.isInNote(info)};
     if (shown == now)
         return;
     shown = now;
@@ -358,6 +358,8 @@ void ControlTile::paint(juce::Graphics& g)
     const auto isHovered = isEnabled() && (isMouseOver(true) || drag);
     g.setColour(look::colour::control.interpolatedWith(look::colour::text, isHovered ? 0.1f : 0.0f));
     g.fillRoundedRectangle(shape, look::size::corner);
+    if (shown && shown->isInNote)
+        look::drawInNote(g, getLocalBounds());
     if (hasFocus) {
         g.setColour(look::colour::focus);
         g.drawRoundedRectangle(shape, look::size::corner, thickness);

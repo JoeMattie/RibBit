@@ -37,7 +37,7 @@ void Drawer::resized()
 
 bool Drawer::hitTest(int x, int y)
 {
-    return !placeOfButton().contains(x, y);
+    return isButtonCovered || !placeOfButton().contains(x, y);
 }
 
 bool Drawer::keyPressed(const juce::KeyPress& key)

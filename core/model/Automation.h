@@ -1,0 +1,63 @@
+#pragma once
+
+#include "core/model/Instrument.h"
+#include "core/model/Values.h"
+#include "core/support/MapCount.h"
+
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace iconsequence {
+
+// An automation note stands on the back of a pattern. When the song gets to its step, it gives new values to a few
+// controls. Everything else stays as it was. A change holds until another automation note changes the same control, and
+// it never gets into the settings of the song.
+
+/// The new values, by the names of the controls. A name is never used for something else, because song files hold it:
+///
+///   instrument.6.cutoff       a setting of instrument 6, by its name in the file: the id in ControlTable.h
+///   track.3.volume            the fader of track 3, from 0 to 100, and track.3.mute and track.3.solo, "on" or "off"
+///   master.volume             from 0 to 100
+///   own_instrument.2.cutoff   the same for the second of the four tracks that the pattern stands on, and for the
+///   own_track.2.volume        instrument with the number of that track. These go along to another row.
+///
+/// Numbers count from 1, as on screen. The own ones are for Instrument Track Lock Mode. A name that this app does not
+/// know comes from a newer one. It is kept, and does nothing.
+using ControlChanges = std::map<std::string, ControlValue>;
+
+struct AutomationNote {
+    ControlChanges changes;
+    /// The controls slide to the new values and get there on this step. The slide begins at the last automation note
+    /// before it that changes the same control, also in an earlier column. When there is none, it begins at the start of
+    /// this column, with the setting of the song. A choice, MUTE and SOLO do not slide. They change on this step.
+    bool glide = false;
+    MapCount mapCount{};
+
+    friend bool operator==(const AutomationNote&, const AutomationNote&) = default;
+};
+
+/// What a name in ControlChanges says.
+struct ControlName {
+    enum class Owner { instrument, track, master, ownInstrument, ownTrack };
+
+    Owner owner = Owner::master;
+    int number = 0; ///< Of the instrument or the track, from 1. For the own ones, it counts in the pattern. 0 for the master.
+    std::string setting;
+
+    /// Empty when the name has another form. There is only one way to write each name, so two different names never mean
+    /// the same thing. The setting may still be one that this app does not have. A few settings of an instrument have no
+    /// name, such as Chord and Roll, because automation notes cannot change them.
+    static std::optional<ControlName> from(std::string_view text);
+    std::string text() const;
+
+    /// What an own name means while the pattern plays in this row, which counts from 0. Other names stay as they are.
+    ControlName inRow(int row) const;
+    /// The way back: the own name, when the control belongs to a track of this row or to the instrument of one.
+    ControlName ownOf(int row) const;
+
+    friend bool operator==(const ControlName&, const ControlName&) = default;
+};
+
+} // namespace iconsequence

@@ -23,6 +23,12 @@ inline const juce::Colour ribbitRed{0xffff4b4b};   // The X and edge of Clear, R
 inline const juce::Colour groupLine{0xff000000};   // Only for the lines after tracks 4, 8 and 12 in the grid
 inline const juce::Colour mixerPink{0xffff4b7d};   // These two only for the faders on the Mixer button
 inline const juce::Colour mixerWhite{0xffe8edf2};
+// The back of a pattern, where its automation notes are. Nothing on the front has these.
+inline const juce::Colour automation{0xffa78bfa};
+inline const juce::Colour automationEdge{0xff7256d6}; // Below the face of an automation note
+inline const juce::Colour textOnAutomation{0xff14092e};
+inline const juce::Colour backBright{0xff3b3152}, backDark{0xff2a233c}; // Its empty slots
+inline const juce::Colour armed{0xff8a1f26}; // Behind words, while an automation note takes what somebody moves
 inline const juce::Colour active = ribbitGreen; // On, chosen or filled
 inline const juce::Colour textOnActive{0xff06150f};
 inline const juce::Colour muteOn = outline;
@@ -89,8 +95,15 @@ juce::Colour textOn(juce::Colour background);
 void drawButtonBody(juce::Graphics&, const juce::Button&, juce::Rectangle<int> bounds, juce::Colour fill,
                     juce::Colour edge, bool isHovered, bool isPressed);
 
+// Marks a control that the armed automation note changes: an edge in its colour, and a filled corner for eyes that cannot
+// tell that colour from others.
+void drawInNote(juce::Graphics&, juce::Rectangle<int> bounds);
+
 // Rounded background that every area starts with.
 void drawPanel(juce::Graphics&, juce::Rectangle<int> bounds);
+
+// A triangle with an exclamation mark cut out of it. Always with words beside it.
+void drawWarningSign(juce::Graphics&, juce::Rectangle<float> area);
 
 // A loudspeaker with a cross beside it, for a track that MUTE or SOLO silences. As large as fits in the middle of
 // the area, and always a little wider than high. Needs about 8 x 7 pixels to be readable.
