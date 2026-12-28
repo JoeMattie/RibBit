@@ -47,6 +47,18 @@ SaveEnd FileSaver::save(const FileToSave& file)
     return end;
 }
 
+RenameEnd FileSaver::rename(const fs::path& file, const fs::path& newFile, const Checksum& content)
+{
+    settleAll();
+    if (!haveOwn())
+        return {.before = file,
+                .file = file,
+                .trouble = SaveTrouble::other,
+                .error = cannotStart(DiskResult::failed),
+                .reason = DiskResult::failed};
+    return own->saves.rename(file, newFile, content);
+}
+
 std::vector<SaveEnd> FileSaver::settle()
 {
     settleAll();

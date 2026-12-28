@@ -534,18 +534,39 @@ DiskResult FakeDisk::rename(const fs::path& askedFrom, const fs::path& askedTo)
     return call("rename", to, [&] {
         if (!isReachable(from.parent_path()) || !isReachable(to.parent_path()))
             return DiskResult::unreachable;
-        if (!files.contains(from))
+        if (!files.contains(from) && !folders.contains(from))
             return DiskResult::missing;
         if (numberOfDrive(from.parent_path()) != numberOfDrive(to.parent_path()))
             return DiskResult::otherDrive;
         const bool isItself = from == to; // Only its capitals change.
         if (!isItself && (files.contains(to) || folders.contains(to)))
             return DiskResult::taken;
+        const fs::path name = isItself ? to.parent_path() / askedTo.filename() : to;
+        if (folders.contains(from)) {
+            moveFolder(from, name);
+            return DiskResult::done;
+        }
         auto file = files.extract(from);
-        file.key() = isItself ? to.parent_path() / askedTo.filename() : to;
+        file.key() = name;
         files.insert(std::move(file));
         return DiskResult::done;
     });
+}
+
+void FakeDisk::moveFolder(const fs::path& from, const fs::path& to)
+{
+    const auto moved = [&](const fs::path& path) { return path == from ? to : to / path.lexically_relative(from); };
+    std::vector<fs::path> inside;
+    std::ranges::copy(allInside(folders, from), std::back_inserter(inside));
+    for (const fs::path& folder : inside) {
+        folders.erase(folder);
+        folders.insert(moved(folder));
+    }
+    for (const fs::path& path : filesIn(from)) {
+        auto file = files.extract(path);
+        file.key() = moved(path);
+        files.insert(std::move(file));
+    }
 }
 
 DiskResult FakeDisk::remove(const fs::path& path)
