@@ -2,12 +2,13 @@
 
 #include "../controls/EscapeWhileHeld.h"
 #include "../controls/WheelNotches.h"
+#include "EqSpectrum.h"
 #include "core/model/Eq.h"
 
 namespace iconsequence::mixer {
 
 // How much louder or quieter an EQ makes each tone. The low ones are at the left. Each band has a point with its
-// number, and the chosen one shows what it does alone.
+// number, and the chosen one shows what it does alone. Behind them stands how loud each tone is at the moment.
 //
 // A point can be dragged for Frequency and Gain. A pass has no gain, so its Q changes instead. The right button and the
 // wheel change the Q of every band. A point moves by as much as the hand does, and a tap alone moves nothing.
@@ -16,6 +17,7 @@ public:
     EqCurve();
 
     void show(const Eq&); // Another EQ than before ends a drag.
+    void showSpectrum(const EqSpectrum::Levels&);
     void choose(int band);
     void forgetInput();
 
@@ -65,6 +67,7 @@ private:
     void change(int band, const EqBand&);
     void takeBack();
 
+    void paintSpectrum(juce::Graphics&) const;
     void paintScale(juce::Graphics&) const;
     void paintCurves(juce::Graphics&) const;
     void paintPoint(juce::Graphics&, int band) const;
@@ -73,6 +76,7 @@ private:
     int chosen = 0;
     double sampleRate = 48000;
     std::vector<Gains> columns; // From the left to the right end of the plot.
+    EqSpectrum::Levels spectrum = EqSpectrum{}.levels();
 
     std::optional<Held> held;
     EscapeWhileHeld escape{*this, [this] { takeBack(); }};
@@ -81,7 +85,7 @@ private:
         int band;
         juce::Point<float> pointer;
     };
-    // It stays while the pointer does, because the wheel moves the point of a pass away.
+    // It stays while the pointer stays near, because the wheel moves the point of a pass away.
     std::optional<UnderWheel> underWheel;
     std::optional<int> lastTurned; // By the wheel. Each point is a step to undo of its own.
 

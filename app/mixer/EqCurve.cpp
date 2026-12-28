@@ -13,6 +13,7 @@ constexpr float underPlot = 17.0f;  // For the frequencies.
 constexpr float betweenColumns = 2.0f;
 constexpr double mostDecibels = 18; // At the top, and as much below 0 at the bottom.
 constexpr double tenfolds = 3;      // From 20 Hz to 20 kHz.
+constexpr float loudestTone = 0;    // At the top, in decibels. The spectrum has a scale of its own.
 constexpr float numberRadius = 10.0f;
 constexpr float reach = look::size::touchTarget / 2.0f; // Around the middle of a point
 constexpr float tapSlip = 5.0f;                         // How far the mouse or a finger may slip during a tap.
@@ -66,6 +67,12 @@ void EqCurve::show(const Eq& eq)
     setDescription(inWords(eq));
     workOut();
     repaint();
+}
+
+void EqCurve::showSpectrum(const EqSpectrum::Levels& levels)
+{
+    spectrum = levels;
+    repaint(plot().getSmallestIntegerContainer());
 }
 
 void EqCurve::choose(int band)
@@ -126,8 +133,8 @@ std::optional<int> EqCurve::bandAt(juce::Point<float> place) const
 
 void EqCurve::mouseMove(const juce::MouseEvent& event)
 {
-    if (underWheel && underWheel->pointer != event.position) // JUCE calls this after each turn of the wheel as well.
-        underWheel.reset();
+    if (underWheel && underWheel->pointer.getDistanceFrom(event.position) >= tapSlip)
+        underWheel.reset(); // A turn of the wheel alone moves a mouse by a pixel or so.
     setMouseCursor(bandAt(event.position) ? juce::MouseCursor::UpDownLeftRightResizeCursor
                                           : juce::MouseCursor::NormalCursor);
 }
@@ -284,12 +291,38 @@ void EqCurve::paint(juce::Graphics& g)
     g.fillAll(look::colour::panel);
     g.setColour(look::colour::page);
     g.fillRect(plot());
+    paintSpectrum(g);
     paintScale(g);
     paintCurves(g);
     for (int band = 0; band < Eq::bandCount; ++band)
         if (band != chosen)
             paintPoint(g, band);
     paintPoint(g, chosen); // Over the others.
+}
+
+void EqCurve::paintSpectrum(juce::Graphics& g) const
+{
+    const auto area = plot();
+    const auto under = area.getBottom() + 1; // So that silence leaves no line.
+    const float columnWidth = area.getWidth() / EqSpectrum::columnCount;
+    const auto heightOf = [&](float level) {
+        return under - area.getHeight() * (level - EqSpectrum::bottom) / (loudestTone - EqSpectrum::bottom);
+    };
+    juce::Path tones;
+    tones.startNewSubPath(area.getX(), heightOf(spectrum.front()));
+    for (size_t column = 0; column < spectrum.size(); ++column)
+        tones.lineTo(area.getX() + (static_cast<float>(column) + 0.5f) * columnWidth, heightOf(spectrum[column]));
+    tones.lineTo(area.getRight(), heightOf(spectrum.back()));
+
+    const juce::Graphics::ScopedSaveState beforeClip{g};
+    g.reduceClipRegion(area.toNearestInt());
+    g.setColour(look::colour::outline.withMultipliedAlpha(0.7f));
+    g.strokePath(tones, juce::PathStrokeType{1.0f});
+    tones.lineTo(area.getRight(), under);
+    tones.lineTo(area.getX(), under);
+    tones.closeSubPath();
+    g.setColour(look::colour::outline.withMultipliedAlpha(0.35f));
+    g.fillPath(tones);
 }
 
 void EqCurve::paintScale(juce::Graphics& g) const
