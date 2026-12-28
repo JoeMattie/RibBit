@@ -1,12 +1,12 @@
 #pragma once
 
+#include "../sound/UntilHeard.h"
 #include "core/model/Automation.h"
 #include "core/model/Song.h"
 #include "synth/engine/LiveEngine.h"
 
 #include <cstddef>
 #include <cstdint>
-#include <deque>
 #include <map>
 #include <memory>
 #include <optional>
@@ -71,7 +71,6 @@ private:
         friend bool operator==(const View&, const View&) = default;
     };
     struct Look {
-        Clock::time_point heardAt;
         News news;
         Values values;
     };
@@ -94,7 +93,7 @@ private:
     bool isPlaying = false;
 
     std::optional<News> seen; ///< At the last look.
-    std::deque<Look> waiting;
+    UntilHeard<Look> waiting;
     Look heard;
     std::map<std::size_t, News> byHand; ///< What the engine has to take in before its values count again.
     std::map<std::size_t, std::weak_ptr<Held>> hands;
