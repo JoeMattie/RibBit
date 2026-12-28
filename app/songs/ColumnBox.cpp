@@ -151,9 +151,10 @@ void SlotBox::paint(juce::Graphics& g)
     const auto tile = chip();
     const bool isEmpty = !shown.number.has_value();
     const bool isFull = !isEmpty && !shown.isGap;
+    const auto roomForSign = shown.sign == DropSign::none ? 0.0f : signSize + 2.0f;
     if (isFull) {
         const auto behind = patterns::behindGlass(colourOfEmptySlot(shown.slot.place), look::colour::pattern);
-        paintChip(g, tile, {shown.fill, shown.metal, shown.glass, behind, shown.number},
+        paintChip(g, tile, {shown.fill, shown.metal, shown.glass, behind, shown.number, roomForSign / 2},
                   ToolsOnPage::getInstance()->tools);
     } else {
         const auto empty = colourOfEmptySlot(shown.slot.place);
@@ -179,7 +180,7 @@ void SlotBox::paint(juce::Graphics& g)
         return;
     auto numberArea = tile;
     if (shown.sign != DropSign::none)
-        paintSign(g, numberArea.removeFromRight(signSize + 2.0f).withSizeKeepingCentre(signSize, signSize), shown.sign,
+        paintSign(g, numberArea.removeFromRight(roomForSign).withSizeKeepingCentre(signSize, signSize), shown.sign,
                   shown.copies ? colourOf(shown.copies) : look::colour::active);
     g.setColour(look::colour::textOnNote);
     g.setFont(look::font::label().boldened());

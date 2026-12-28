@@ -5,6 +5,7 @@
 #include "SongRig.h"
 #include "look/Palette.h"
 #include "look/Skins.h"
+#include "patterns/GlassChip.h"
 #include "songs/Chip.h"
 #include "songs/ColumnBox.h"
 #include "songs/SongPicture.h"
@@ -215,23 +216,25 @@ TEST_CASE("a finished chip is made once for all that look the same, and again wh
                                            .glass = glassWith(1, true),
                                            .behind = juce::Colours::black,
                                            .number = 7,
+                                           .numberToLeft = 0,
                                            .size = {74, 42}};
     const auto first = get(usual);
     CHECK(get(usual) == first);
     CHECK(made == 1);
 
-    std::vector<songs::FinishedChips::Kind> others(6, usual);
+    std::vector<songs::FinishedChips::Kind> others(7, usual);
     others[0].gradient = gradient();
     others[1].metal.strength = 0.5f;
     others[2].glass = glassWith(2, true);
     others[3].behind = juce::Colours::grey;
     others[4].number = 8;
     others[5].size.x = 37;
+    others[6].numberToLeft = 6.5f;
     for (const auto& other : others)
         CHECK(get(other) != first);
-    CHECK(made == 7);
+    CHECK(made == 8);
     CHECK(get(usual) == first);
-    CHECK(made == 7);
+    CHECK(made == 8);
 
     // Those that nobody has used for long go first.
     for (int number = 100; number < 300; ++number) {
@@ -240,10 +243,10 @@ TEST_CASE("a finished chip is made once for all that look the same, and again wh
         get(other);
         get(usual);
     }
-    CHECK(made == 207);
+    CHECK(made == 208);
     CHECK(get(usual) == first);
     get(others[0]);
-    CHECK(made == 208);
+    CHECK(made == 209);
 }
 
 TEST_CASE("the number and the frame of a selected chip look the same with automation notes")
@@ -271,6 +274,53 @@ TEST_CASE("the number and the frame of a selected chip look the same with automa
             }
     CHECK(inFrame > 300);
     CHECK(inBoth == inFrame);
+}
+
+TEST_CASE("the glass is darker around the number, also when this moves aside for a sign during a drag")
+{
+    constexpr float sharpness = 2;
+    songs::SlotFace face{.slot = {0, 0}, .number = 88, .fill = look::colour::pattern, .glass = glassWith(16, false)};
+    // The same chip without a number, in the same place.
+    const auto slot = slotWith(face).getBounds();
+    juce::Image bare{juce::Image::ARGB, slot.getWidth(), slot.getHeight(), true, juce::SoftwareImageType{}};
+    {
+        juce::Graphics g{bare};
+        g.addTransform(juce::AffineTransform::scale(sharpness));
+        auto tools = songs::ChipTools::with<juce::SoftwareImageType>(songs::digitShapes());
+        const auto behind = patterns::behindGlass(look::colour::divider, look::colour::pattern);
+        songs::paintChip(g, songs::SlotBox::chip(), {face.fill, {}, face.glass, behind}, tools);
+    }
+
+    struct Middles {
+        double number = 0, shade = 0;
+    };
+    // From left to right, in pixels. The sign begins at `end`.
+    const auto middlesIn = [&](const juce::Image& image, int end) {
+        double white = 0, whiteAt = 0, dark = 0, darkAt = 0;
+        for (int y = 10; y < 34; ++y)
+            for (int x = 8; x < end; ++x) {
+                const auto darker = brightnessAt(bare, x, y) - brightnessAt(image, x, y);
+                if (image.getPixelAt(x, y) == juce::Colours::white) {
+                    white += 1;
+                    whiteAt += x;
+                } else if (darker > 0.02f) {
+                    dark += darker;
+                    darkAt += static_cast<double>(darker) * x;
+                }
+            }
+        REQUIRE(white > 50);
+        REQUIRE(dark > 1);
+        return Middles{.number = whiteAt / white, .shade = darkAt / dark};
+    };
+    const auto usual = middlesIn(slotWith(face), slot.getWidth() - 8);
+    CHECK(usual.shade == doctest::Approx(usual.number).epsilon(0.03));
+    for (const auto sign : {songs::DropSign::copy, songs::DropSign::swap}) {
+        CAPTURE(static_cast<int>(sign));
+        face.sign = sign;
+        const auto aside = middlesIn(slotWith(face), 50);
+        CHECK(aside.number < usual.number - 10);
+        CHECK(aside.shade == doctest::Approx(aside.number).epsilon(0.05));
+    }
 }
 
 TEST_CASE("the white number can be read on the glass in every skin, on the page and in the picture of a song")
