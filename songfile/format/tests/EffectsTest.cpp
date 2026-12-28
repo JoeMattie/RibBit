@@ -358,33 +358,33 @@ TEST_CASE("the settings of a compressor that another program has written wrong a
     check("\"on\": false", "\"on\": \"no\"", "on", [](Compressor& compressor) { compressor.isOn = true; });
 }
 
-TEST_CASE("what a file does not say about a compressor is as in a new one, and nothing counts as damaged")
+TEST_CASE("a setting that a file lacks is as in a new compressor, and the report names it")
 {
     const Compressor good = std::get<Compressor>(opened(test::songWithCompressor()).song.effects[7]);
-    const auto check = [](const std::string& leftOut, const Compressor& expected) {
+    const auto check = [](const std::string& leftOut, const Compressor& expected, const Lines& repairs) {
         CAPTURE(leftOut);
         const OpenedSong song = opened(with(test::songWithCompressor(), leftOut, ""));
         CHECK(song.song.effects[7] == Effect{expected});
-        CHECK(song.report.repairs.empty());
+        CHECK(song.report.repairs.kept() == repairs);
     };
     Compressor compressor = good;
     compressor.threshold = Compressor{}.threshold;
-    check("\"threshold\": -23,", compressor);
+    check("\"threshold\": -23,", compressor, {"FX 8: threshold missing"});
     compressor = good;
     compressor.ratio = Compressor{}.ratio;
-    check("\"ratio\": 3.5,", compressor);
+    check("\"ratio\": 3.5,", compressor, {"FX 8: ratio missing"});
     compressor = good;
     compressor.attack = Compressor{}.attack;
-    check("\"attack_ms\": 45,", compressor);
+    check("\"attack_ms\": 45,", compressor, {"FX 8: attack_ms missing"});
     compressor = good;
     compressor.release = Compressor{}.release;
-    check("\"release_ms\": 678,", compressor);
+    check("\"release_ms\": 678,", compressor, {"FX 8: release_ms missing"});
     compressor = good;
     compressor.gain = Compressor{}.gain;
-    check(",\n        \"gain\": 7.5", compressor);
+    check(",\n        \"gain\": 7.5", compressor, {"FX 8: gain missing"});
     compressor = good;
     compressor.isOn = true;
-    check("\"on\": false,", compressor);
+    check("\"on\": false,", compressor, {});
 }
 
 TEST_CASE("a song with an EQ opens, and is written back as it is")
