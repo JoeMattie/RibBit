@@ -36,6 +36,7 @@ private:
     void addPitchButtons();
     ShelfHotkeys::Buttons buttonsInOrder();
     void refresh();
+    void refreshStopNote(bool showsNotes);
 
     void selectionChanged() override { refresh(); }
     void modeChanged() override { refresh(); }
@@ -65,8 +66,7 @@ private:
                            "Moves the selected steps one right. The last comes back at the start"};
     ToolButton patternBreak{Icon::patternBreak, "Break", "Pattern break",
                             "Ends the whole column before this step, on all tracks"};
-    ToolButton stopNote{Icon::stopNote, "Stop note", "Stop note",
-                        "Ends the notes on the selected tracks, at the step of the cursor"};
+    ToolButton stopNote{Icon::stopNote, "", ""}; // refresh() names it.
     ToolButton stepBack{Icon::stepBack, "Step", "Step back", "Moves the cursor one step left"};
     ToolButton stepForward{Icon::stepForward, "Step", "Step forward", "Moves the cursor one step right"};
     juce::OwnedArray<ToolButton> pitchButtons; // The row that goes up, then the row that goes down.
