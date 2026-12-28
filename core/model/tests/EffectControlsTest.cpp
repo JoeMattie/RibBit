@@ -13,7 +13,7 @@ using namespace iconsequence;
 
 namespace {
 
-const std::array<Effect, 6> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}};
+const std::array<Effect, 7> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{}};
 
 } // namespace
 
@@ -79,6 +79,7 @@ TEST_CASE("a note holds the number itself, in the same unit as the song file")
     CHECK(called("reverb", "gap_steps").stored(15) == ControlValue(1.5));
     CHECK(called("compressor", "ratio").stored(8) == ControlValue(4.0));
     CHECK(called("compressor", "gain").stored(7) == ControlValue(3.5));
+    CHECK(called("tube_drive", "volume").stored(-9) == ControlValue(-4.5));
 }
 
 TEST_CASE("the times of echoes change on the step, and frequencies and speeds slide in octaves")

@@ -263,7 +263,9 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
     song.effects[1] = Delay{.left = EchoSteps{1}};
     song.effects[2] = TrackFilter{};
     song.effects[3] = Compressor{.threshold = CompressorThreshold{-30}};
-    song.tracks[0].sends[1] = song.tracks[0].sends[2] = song.tracks[0].sends[3] = Volume{50};
+    song.effects[4] = TubeDrive{.drive = TubeDriveAmount{10}};
+    for (std::size_t place = 1; place <= 4; ++place)
+        song.tracks[0].sends[place] = Volume{50};
     automation[{2, 2}].changes = {{"effect.1.reverb.length_ms", 3000.0}, {"effect.2.delay.left", 2.0}};
     automation[{2, 8}] = {.changes = {{"effect.1.reverb.length_ms", 200.0}, {"effect.1.reverb.low_cut", 900.0},
                                       {"effect.1.reverb.gap_steps", 0.2}, {"effect.1.reverb.volume", 60.0},
@@ -271,7 +273,8 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
                                       {"effect.3.filter.cutoff", 9000.0}, {"effect.3.filter.resonance", 70.0},
                                       {"effect.4.compressor.threshold", -12.0}, {"effect.4.compressor.ratio", 12.5},
                                       {"effect.4.compressor.attack_ms", 40.0}, {"effect.4.compressor.gain", 9.5},
-                                      {"effect.4.compressor.release_ms", 900.0}},
+                                      {"effect.4.compressor.release_ms", 900.0}, {"effect.5.tube_drive.drive", 90.0},
+                                      {"effect.5.tube_drive.tone", 20.0}, {"effect.5.tube_drive.volume", -4.5}},
                           .glide = true};
     const std::vector<float> whole = soundOf(song, 12 * step);
     CHECK(whole != soundOf(shortNoteWithEchoes(), 12 * step));
