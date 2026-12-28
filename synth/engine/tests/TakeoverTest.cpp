@@ -516,6 +516,22 @@ TEST_CASE("after a jump that waits, the second song comes in with the step to wh
     CHECK(stepAfterJump([](LiveEngine& engine) { engine.jumpToPlace(1); }) == 3);
 }
 
+TEST_CASE("a jump that comes just when the second song takes over still counts for it")
+{
+    TakeoverRig rig(songWithNotes(40), songWithNotes(60));
+    rig.sound.hearFrames(rig.engine, 13000);
+    rig.engine.play({1, 0});
+    rig.sound.hearFrames(rig.engine, 5000);
+    REQUIRE(rig.a().state == PlayState::playing);
+    rig.engine.changeSongs();
+    rig.engine.jumpTo({0, 20});
+    rig.engine.changeSongs();
+    rig.sound.hearFrames(rig.engine, 1);
+    CHECK(rig.a().state == PlayState::stopped);
+    CHECK(rig.b().state == PlayState::playing);
+    CHECK(rig.b().position == PlayPosition{1, 20});
+}
+
 TEST_CASE("the first song can take over again while its echoes still ring")
 {
     const Song a = songWithNotes(40), b = songWithNotes(60);

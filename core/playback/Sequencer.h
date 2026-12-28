@@ -185,6 +185,7 @@ private:
 
     void followEdits(const Song& song);
     void noteJump(const Song& song);
+    std::optional<Jump> newestJump(const Song& song) const; ///< Also one that was asked for since the last block.
     void followSwitch(const Song& song);
     void followPatterns(const Song& song);
     void followPattern(int row, const Song& song);
