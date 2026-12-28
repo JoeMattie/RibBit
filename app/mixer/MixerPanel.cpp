@@ -52,6 +52,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
 MixerPanel::~MixerPanel()
 {
     context.engine.watchCompressors(false);
+    context.engine.watchReverbs(false);
     context.sound.removeChangeListener(this);
     context.workspace.removeListener(this);
     context.songChanges.removeChangeListener(this);
@@ -309,6 +310,8 @@ void MixerPanel::showSong()
         goBack();
         squash.clear();
         showSquash();
+        needles.clear();
+        showNeedles();
     }
     closeLargeViewUnlessItFits(song);
     board.show(song);
@@ -329,6 +332,7 @@ void MixerPanel::moveWithSound()
     if (meters.update(context.engine.takeLevels(), now, context.heard.delaySeconds()))
         board.showMeters(meters.places());
     followSquash(now);
+    followReverbs(now);
     if (open)
         open->view.moveWithSound();
 }
@@ -347,6 +351,31 @@ void MixerPanel::showSquash()
 {
     for (int place = 0; place < cards.size(); ++place)
         cards[place]->showSquashed(squash.decibels()[static_cast<size_t>(place)]);
+}
+
+void MixerPanel::followReverbs(LiveEngine::Clock::time_point now)
+{
+    const auto isOceanInView = [this](const auto* card) { return card->hasOcean() && shelf.isInView(*card); };
+    const bool isOneInView = std::any_of(cards.begin(), cards.end(), isOceanInView);
+    context.engine.watchReverbs(isOneInView);
+    const auto workedOut =
+        isMakingSound(context.engine, now) ? context.engine.takeReverbLoudness() : LoudnessOfPlaces{};
+    if (needles.update(workedOut, now, context.heard.delaySeconds()))
+        showNeedles();
+
+    // After a while without pictures, the fish go on from where they were.
+    const auto seconds = std::min(0.1, std::chrono::duration<double>(now - std::exchange(lastPicture, now)).count());
+    if (!isOneInView || !context.workspace.isPlaying() || showsLessMovement())
+        return;
+    for (auto* card : cards)
+        if (isOceanInView(card))
+            card->swimOn(seconds);
+}
+
+void MixerPanel::showNeedles()
+{
+    for (int place = 0; place < cards.size(); ++place)
+        cards[place]->showNeedle(needles.decibels()[static_cast<size_t>(place)]);
 }
 
 void MixerPanel::showOnShelf(mixer::EffectShelf::ChangedBy by)

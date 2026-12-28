@@ -14,6 +14,7 @@ iconsequence_app_test(mixer SOURCES
     MuteSoloTest.cpp
     PedalTest.cpp
     PictureTest.cpp
+    ReverbNeedlesTest.cpp
     SelectedNoteTest.cpp
     VolumeFaderTest.cpp
     ALONE MixerPanelTest.cpp)
