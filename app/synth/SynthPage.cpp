@@ -13,6 +13,12 @@ constexpr int drumWidth = 72;
 constexpr int arpWidth = 60;
 constexpr int holdWidth = 110;
 
+constexpr auto howToSave =
+    "Keeps your changes in the sound that this one came from. A sound from Defaults goes into This song.";
+constexpr auto howToSaveAs = "Keeps this sound under a name, in this song or in a folder of your own";
+constexpr auto whySaveIsOff =
+    "Off while you are drawing a wave that has no name yet. Select an empty slot to go on with it.";
+
 // Until somebody chooses another folder. So a sound goes along when they give away the song.
 const SoundFolder whereToSave{SoundFolder::Kind::song};
 
@@ -82,9 +88,6 @@ public:
         previous.onClick = [step] { step(-1); };
         next.onClick = [step] { step(1); };
         save.setTitle("Save sound"); // The song has a Save too.
-        save.setTooltip("Keeps your changes in the sound that this one came from. A sound from Defaults goes into This "
-                        "song.");
-        saveAs.setTooltip("Keeps this sound under a name, in this song or in a folder of your own");
         drum.setTooltip("Marks this sound as a drum. It changes nothing you hear: transposing leaves drums alone.");
         arp.setTooltip(toText(controlInfo(Control::arpeggio).explanation));
         arp.rightClick.action = [this] { return instrument.takeOutOfNote(controlInfo(Control::arpeggio)); };
@@ -113,8 +116,11 @@ public:
         name.showName(sound == nullptr ? "Choose a sound" : instrument.shownName() + (isChanged ? " (changed)" : ""),
                       listIsOpen ? "Shows the controls again" : "Shows all sounds to choose from");
         name.setToggleState(listIsOpen, juce::dontSendNotification);
-        save.setEnabled(instrument.canSave());
-        saveAs.setEnabled(sound != nullptr);
+        const auto isDrawingUnfinished = drawing.isWaiting(); // The sound has it already, although nothing shows it.
+        save.setEnabled(instrument.canSave() && !isDrawingUnfinished);
+        saveAs.setEnabled(sound != nullptr && !isDrawingUnfinished);
+        save.setTooltip(isDrawingUnfinished ? whySaveIsOff : howToSave);
+        saveAs.setTooltip(isDrawingUnfinished ? whySaveIsOff : howToSaveAs);
         drum.refresh();
         arp.refresh();
         const auto isInNote = instrument.isInNote(controlInfo(Control::arpeggio));
@@ -252,7 +258,7 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
     title->save.onClick = [this] { save(); };
     title->saveAs.onClick = [this] {
         refresh();
-        if (instrument.sound() != nullptr)
+        if (title->saveAs.isEnabled())
             startSavingAs(whereToSave, instrument.suggestName(whereToSave));
     };
     sounds.onDone = [this] { show(Shows::controls); };
@@ -370,6 +376,8 @@ void saySaved(Workspace& workspace, const juce::String& whereItIs)
 void SynthPage::save()
 {
     refresh();
+    if (drawing.isWaiting())
+        return;
     instrument.save([page = SafePointer<SynthPage>{this}, &space = workspace,
                      pressedFor = instrument.soundHere()](const OpenInstrument::SaveAnswer& answer) {
         if (answer.whereItIs.isNotEmpty())
@@ -388,7 +396,7 @@ void SynthPage::showSaved(const OpenInstrument::SaveAnswer& answer,
     refresh();
     const auto here = instrument.soundHere();
     const auto isStillOpen = here && pressedFor && here->isSameSound(*pressedFor);
-    if (answer.onlyWhenAsked && isStillOpen && !title->isNaming() && !drawing.isOn())
+    if (answer.onlyWhenAsked && isStillOpen && !title->isNaming() && !drawing.hasBegun())
         startSavingAs(answer.onlyWhenAsked->folder, toText(answer.onlyWhenAsked->name), answer);
 }
 

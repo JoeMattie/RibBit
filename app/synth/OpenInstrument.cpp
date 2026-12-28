@@ -94,10 +94,12 @@ ControlInfo withPitchesOfNotes(ControlInfo info)
 }
 
 // The words that a song has for it, but without a list of the parts. Their names mean nothing to a musician.
-juce::String newerSoundMessage()
+juce::String messageAbout(const ReadReport& ofFile)
 {
     ReadReport report;
-    report.newer = true;
+    report.newer = ofFile.newer;
+    if (!report.newer) // Or else the first words say it already.
+        report.differentSounds = ofFile.differentSounds;
     return toText(openingMessage(report, soundFile));
 }
 
@@ -425,10 +427,8 @@ void OpenInstrument::followSong()
     lookAtInstruments();
     openWhatChanged();
     followSolo();
-    if (const auto here = soundHere(); toldIsNewer && !(here && here->isSameSound(*toldIsNewer))) {
-        toldIsNewer.reset();
-        workspace.takeBack(newerSoundMessage());
-    }
+    if (const auto here = soundHere(); toldAbout && !(here && here->isSameSound(toldAbout->sound)))
+        workspace.takeBack(std::exchange(toldAbout, std::nullopt)->message);
 }
 
 std::optional<OpenInstrument::Seen> OpenInstrument::seenNow() const
@@ -904,7 +904,7 @@ void OpenInstrument::load(const Instrument& preset, const SoundId& from)
     if (putSound(preset)) {
         remember(isDeleted(from) ? SoundId{} : from);
         lookAtInstruments();
-        tellIfNewer(from);
+        tellAboutFile(from);
     }
 }
 
@@ -954,15 +954,17 @@ bool OpenInstrument::putSound(const Instrument& preset)
 }
 
 // In a message that goes away by itself, so that going through the list stays quick.
-void OpenInstrument::tellIfNewer(const SoundId& loaded)
+void OpenInstrument::tellAboutFile(const SoundId& loaded)
 {
     const auto& own = allPresets.own().all();
     const auto found =
         std::ranges::find_if(own, [&](const OwnPreset& preset) { return SoundId{preset.number} == loaded; });
-    if (found == own.end() || !found->report.newer)
+    const auto message = found == own.end() ? juce::String{} : messageAbout(found->report);
+    const auto here = soundHere();
+    if (message.isEmpty() || !here)
         return;
-    toldIsNewer = soundHere();
-    workspace.say(newerSoundMessage());
+    toldAbout = Told{*here, message};
+    workspace.say(message);
 }
 
 void OpenInstrument::loadNext(int direction)

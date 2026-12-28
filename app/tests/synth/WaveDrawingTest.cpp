@@ -2,6 +2,7 @@
 
 #include "../HiddenWindow.h"
 #include "DrawingRig.h"
+#include "core/edit/AutomationCommands.h"
 #include "files/SynthRules.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
@@ -259,6 +260,83 @@ TEST_CASE("whoever arms an automation note during a drawing gets the earlier wav
         CHECK(rig.app.workspace.isArmed());
         CHECK(rig.inArmedNote().empty());
     }
+}
+
+namespace {
+/// A drawing that waits, because the selected automation note shows its own wave.
+struct WaitingRig : DrawingRig {
+    explicit WaitingRig(bool hasStroke = true)
+    {
+        REQUIRE(instrument.saveAs("Mine", {SoundFolder::Kind::own}).ok());
+        workspace.showSide(PatternSide::automation);
+        const AutomationNote note{.changes = {{"instrument.1.waveform", std::string{"pulse"}}}, .glide = false};
+        REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), withNote, note)));
+        workspace.tapSlot(empty);
+        settle();
+        before = app.editor.song();
+        drawNew();
+        if (hasStroke)
+            draw();
+        REQUIRE(isDrawing());
+        workspace.tapSlot(withNote);
+        settle();
+        REQUIRE_FALSE(isDrawing());
+        REQUIRE((app.editor.song() != before) == hasStroke);
+    }
+
+    static constexpr SlotPosition withNote{0, 4}, empty{0, 12};
+    Workspace& workspace = app.workspace;
+    Song before;
+};
+} // namespace
+
+TEST_CASE("Save and Save as are off while a drawing waits behind a selected note, and say why")
+{
+    WaitingRig rig;
+    const auto wavesOfSaved = [&] { return rig.own.all().front().sound.controls.at("waveform"); };
+    REQUIRE(wavesOfSaved() == saw);
+    for (const auto* name : {"Save sound", "Save as"}) {
+        CAPTURE(name);
+        auto& button = rig.inTitle(name);
+        CHECK(button.isVisible());
+        CHECK_FALSE(button.isEnabled());
+        CHECK(button.getTooltip().contains("no name yet"));
+        button.onClick(); // The click can be on its way already.
+        rig.settle();
+        CHECK(button.isVisible());
+    }
+    CHECK(rig.own.all().size() == 1);
+    CHECK(wavesOfSaved() == saw);
+
+    rig.workspace.tapSlot(WaitingRig::empty);
+    rig.settle();
+    CHECK(rig.isDrawing());
+    CHECK(rig.sound().controls.at("waveform") == drawn);
+    rig.save().onClick();
+    rig.settle();
+    for (const auto* name : {"Save sound", "Save as"}) {
+        CAPTURE(name);
+        CHECK(rig.inTitle(name).isEnabled());
+        CHECK_FALSE(rig.inTitle(name).getTooltip().contains("no name yet"));
+    }
+}
+
+TEST_CASE("a message says so when a drawing ends that waits behind a selected note")
+{
+    const std::vector<std::pair<const char*, std::function<void(WaitingRig&)>>> ways{
+        {"Escape", [](WaitingRig& rig) { CHECK_FALSE(rig.page->goBack()); }},
+        {"the list of sounds", [](WaitingRig& rig) { rig.page->show(SynthPage::Shows::sounds); }},
+        {"closing the panel", [](WaitingRig& rig) { rig.closePage(); }}};
+    for (const auto& [name, leave] : ways)
+        for (const bool hasStroke : {true, false}) {
+            CAPTURE(name);
+            CAPTURE(hasStroke);
+            const auto rig = std::make_unique<WaitingRig>(hasStroke);
+            const test::Ear ear{rig->workspace};
+            leave(*rig);
+            CHECK(ear.message.contains("no name yet") == hasStroke);
+            CHECK(rig->app.editor.song() == rig->before);
+        }
 }
 
 TEST_CASE("Undo from before the drawing opens the oscillator that it changes, and the drawing ends")

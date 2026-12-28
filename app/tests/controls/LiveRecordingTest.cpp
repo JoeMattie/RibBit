@@ -2230,3 +2230,22 @@ TEST_CASE("another song in view ends the recording, which is one undo step in it
     rig.app.workspace.undo();
     CHECK(rig.app.editor.song() == rig.before);
 }
+
+TEST_CASE("a song that has come back from the background records on the steps where its keys are heard")
+{
+    RecordingRig rig(stepCount, false);
+    rig.play();
+    rig.goTo(2 * stepMilliseconds + 10);
+    SongAside other;
+    rig.app.workspace.swapSong(other);
+    rig.wait(3 * stepMilliseconds);
+    rig.app.workspace.swapSong(other);
+    rig.app.workspace.setRecordOn(true);
+    rig.goTo(7 * stepMilliseconds + 10);
+    rig.press(Keys::midi);
+    rig.wait(20);
+    rig.letGo(Keys::midi);
+    rig.wait(2 * stepMilliseconds);
+    CHECK(rig.steps().find('n') == 7);
+    CHECK(std::ranges::count(rig.steps(), 'n') == 1);
+}
