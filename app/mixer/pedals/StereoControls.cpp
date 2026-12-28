@@ -155,7 +155,7 @@ void StereoKey::paint(juce::Graphics& g)
     if (hasKeyboardFocus(false))
         drawFocusOnPedal(g, frame(), cornerOfFrame);
     if (isInNote())
-        drawInNoteOnPedal(g, frame());
+        drawInNoteOnPedal(g, frame(), cornerOfFrame);
     auto letters = art.letters;
     letters.colour = isChosen ? juce::Colours::white : juce::Colour{0xffc4ced2};
     g.setFont(fontOfWord());
