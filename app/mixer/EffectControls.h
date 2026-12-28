@@ -56,6 +56,7 @@ private:
     void changeWith(const EffectSetting&, SliderBox&);
     void takeBack(const EffectSetting&, SliderBox&);
     void press(const EffectButton&);
+    void handOverKeyboard(const EffectRow&, int firstBox);
     bool isHere() const { return shown.index() == kind.usual.index(); }
     int rowHeight() const;
 

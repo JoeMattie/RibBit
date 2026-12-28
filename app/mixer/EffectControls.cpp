@@ -133,6 +133,7 @@ void EffectControls::show(const Effect& effect)
     }
     int nextBox = 0, nextButton = 0;
     for (const auto& row : kind.rows) {
+        handOverKeyboard(row, nextBox);
         for (const auto& setting : row.settings) {
             auto* box = sliders[nextBox++];
             box->setVisible(setting.isShown(effect));
@@ -146,6 +147,26 @@ void EffectControls::show(const Effect& effect)
         for (const auto& button : row.buttons)
             buttons[nextButton++]->setToggleState(isLit(button, effect), juce::dontSendNotification);
     }
+}
+
+// The settings of a row take turns in one place, such as the gap of a reverb in milliseconds and in steps. When one
+// hides, JUCE would give the keyboard to the first setting of the effect, and the next arrow key would change that.
+void EffectControls::handOverKeyboard(const EffectRow& row, int firstBox)
+{
+    const SliderBox* leaves = nullptr;
+    SliderBox* comes = nullptr;
+    int next = firstBox;
+    for (const auto& setting : row.settings) {
+        auto* box = sliders[next++];
+        if (setting.isShown(shown))
+            comes = box;
+        else if (box->hasKeyboardFocus(true))
+            leaves = box;
+    }
+    if (leaves == nullptr || comes == nullptr)
+        return;
+    comes->setVisible(true);
+    comes->grabKeyboardFocus();
 }
 
 void EffectControls::showHint(const juce::String& hintToShow)

@@ -1,4 +1,5 @@
 #include "FaderMouse.h"
+#include "WantsDrawing.h"
 #include "mixer/VolumeFader.h"
 
 #include <doctest/doctest.h>
@@ -208,24 +209,6 @@ struct Picture {
     VolumeFader fader{Volume{0}};
     const LevelBlocks blocks{{2.0f, 2.0f, 13.0f, 144.0f}, {}};
 };
-
-// Remembers what a component wants to draw again.
-class WantsDrawing final : public juce::CachedComponentImage {
-public:
-    explicit WantsDrawing(juce::Rectangle<int>& toKeepItIn) : area(toKeepItIn) {}
-
-    void paint(juce::Graphics&) override {}
-    bool invalidateAll() override { return invalidate({1000, 1000}); }
-    bool invalidate(const juce::Rectangle<int>& more) override
-    {
-        area = area.getUnion(more);
-        return false;
-    }
-    void releaseResources() override {}
-
-private:
-    juce::Rectangle<int>& area;
-};
 } // namespace
 
 TEST_CASE("the blocks show how loud it is, and not where the line stands")
@@ -295,7 +278,7 @@ TEST_CASE("a meter draws only the blocks that go on or off")
     picture.fader.setVisible(true);
     picture.at({}); // So that it has been drawn once.
     juce::Rectangle<int> drawn;
-    picture.fader.setCachedComponentImage(new WantsDrawing(drawn)); // The component deletes it.
+    picture.fader.setCachedComponentImage(new test::WantsDrawing(drawn)); // The component deletes it.
     drawn = {};                                                     // That alone wants to draw everything.
     picture.fader.showLevel(0);
     CHECK(drawn.isEmpty());

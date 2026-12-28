@@ -1,4 +1,5 @@
 #include "EffectCard.h"
+#include "pedals/OceanReverb.h"
 
 #include <cmath>
 
@@ -128,9 +129,10 @@ void EffectCard::show(const Effect& effect)
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
+    const bool isSameSea = hasOcean() && isSwitchedOn(before) == isSwitchedOn(effect); // Whatever the settings are.
     if (before.index() != effect.index())
         changeKind();
-    else if (pedal != nullptr && before != effect)
+    else if (pedal != nullptr && before != effect && !isSameSea)
         repaint(pedal->screen);
 }
 
@@ -157,7 +159,7 @@ void EffectCard::showSquashed(float decibels)
 void EffectCard::showNeedle(float decibels)
 {
     if (!juce::exactlyEqual(std::exchange(sound.needle, decibels), decibels) && hasOcean() && pedal != nullptr)
-        repaint(pedal->screen);
+        repaint(oceanGauge);
 }
 
 void EffectCard::swimOn(double seconds)
