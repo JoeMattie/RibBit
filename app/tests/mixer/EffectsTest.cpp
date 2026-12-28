@@ -523,6 +523,22 @@ TEST_CASE("Attack and Release show any time of a song exactly, and a double-clic
     CHECK(textOf(release) == "150 ms");
 }
 
+TEST_CASE("a time of a song just beside an end of its slider can still go to that end")
+{
+    EffectsRig rig;
+    const auto check = [&](const Compressor& before, const juce::String& name, int key, const juce::String& end) {
+        CAPTURE(end);
+        REQUIRE(rig.app.workspace.change(setEffect(0, before)));
+        rig.deliverChanges();
+        auto& box = rig.setting(1, name, "Compressor");
+        CHECK(box.keyPressed(juce::KeyPress{key}));
+        CHECK(textOf(box) == end);
+    };
+    check({.attack = CompressorAttack{99}}, "Attack", juce::KeyPress::upKey, "100 ms");
+    check({.release = CompressorRelease{1999}}, "Release", juce::KeyPress::upKey, "2000 ms");
+    check({.release = CompressorRelease{21}}, "Release", juce::KeyPress::downKey, "20 ms");
+}
+
 TEST_CASE("an effect that comes back while the list is open is not written over")
 {
     EffectsRig rig;

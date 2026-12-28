@@ -126,7 +126,11 @@ template <typename Times>
 int placeNearest(int wanted)
 {
     const auto isNearer = [wanted](int one, int other) { return std::abs(one - wanted) < std::abs(other - wanted); };
-    return static_cast<int>(std::min_element(Times::all.begin(), Times::all.end(), isNearer) - Times::all.begin());
+    const auto place = std::min_element(Times::all.begin(), Times::all.end(), isNearer) - Times::all.begin();
+    // A time in between is never at an end of the slider, so that it can go both ways.
+    const int last = static_cast<int>(Times::all.size()) - 1;
+    return std::clamp(static_cast<int>(place), wanted == Times::all.front() ? 0 : 1,
+                      wanted == Times::all.back() ? last : last - 1);
 }
 
 template <auto member, typename Times>
@@ -262,8 +266,8 @@ EffectKind compressor()
                 "Threshold", "Sounds that are louder than this get quieter. At 0 dB, a track fills its level meter",
                 wholeDecibels)}},
             {{setting<&Compressor::ratio>("Ratio",
-                                          "How much quieter they get. At 4:1, 4 dB over Threshold become 1 dB. At 1:1 "
-                                          "nothing changes",
+                                          "How much quieter they get. At 4:1, 4 dB over Threshold become 1 dB. At "
+                                          "1:1, only Gain changes something",
                                           ratioText)}},
             {{timeAmong<&Compressor::attack, Attacks>(
                 "Attack", "How long it takes to get quieter. A longer one keeps the beginning of each sound")}},
