@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/Eq.h"
+#include "core/model/Pumper.h"
 #include "core/model/Song.h"
 #include "synth/mix/HeardValue.h"
 
@@ -72,6 +73,21 @@ struct HeardCompressor {
     friend bool operator==(const HeardCompressor&, const HeardCompressor&) = default;
 };
 
+struct HeardPumper {
+    bool sync = true;
+    HeardValue steps; ///< It is rounded to whole ones.
+    HeardValue speed; ///< In hertz, so no longer in tenths.
+    HeardValue depth; ///< In percent, as all that follow.
+    HeardValue attack;
+    HeardValue hold;
+    HeardValue release;
+    HeardValue shape;
+    HeardValue shift;
+    bool isOn = true;
+
+    friend bool operator==(const HeardPumper&, const HeardPumper&) = default;
+};
+
 using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor>;
 
 /// Everything that the rack goes by.
@@ -85,6 +101,7 @@ HeardReverb asHeard(const Reverb& reverb);
 HeardFilter asHeard(const TrackFilter& filter);
 HeardEq asHeard(const Eq& eq);
 HeardCompressor asHeard(const Compressor& compressor);
+HeardPumper asHeard(const Pumper& pumper);
 
 /// As the song has it, without any automation. Safe on the sound thread.
 HeardRack rackOf(const Song& song);
