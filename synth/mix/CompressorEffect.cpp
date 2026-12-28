@@ -88,10 +88,15 @@ void CompressorEffect::moveTo(const Amounts& amounts)
     isNew = false;
 }
 
-void CompressorEffect::arrive()
+void CompressorEffect::arriveAtSettings()
 {
     for (SmoothGain* value : {&threshold, &strength, &gain})
         value->arrive();
+}
+
+void CompressorEffect::arrive()
+{
+    arriveAtSettings();
     for (SmoothGain& amount : amountOf)
         amount.arrive();
 }
@@ -192,7 +197,7 @@ void CompressorEffect::startAfresh()
 {
     peak = RecentPeak(sampleRate);
     measured = squashed = 0;
-    arrive();
+    arriveAtSettings();
 }
 
 bool CompressorEffect::isAtRest() const

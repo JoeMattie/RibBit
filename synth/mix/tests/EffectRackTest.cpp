@@ -124,6 +124,17 @@ struct SlowCompressor {
     TrackBuffers earlierBuffers{Rack::blockFrames};
 };
 
+/// One of each kind. All change a low tone a lot.
+std::vector<Effect> allThatTracksGoThrough()
+{
+    Eq eq;
+    eq.bands[1] = {.frequency = EqFrequency{100}, .gain = EqGain{EqGain::highest}};
+    return {TrackFilter{.cutoff = Cutoff{200}}, eq,
+        Compressor{.threshold = CompressorThreshold{-36},
+            .release = CompressorRelease{CompressorRelease::lowest},
+            .gain = CompressorGain{CompressorGain::highest}}};
+}
+
 } // namespace
 
 TEST_CASE("nothing comes back until a track sends something")
@@ -385,6 +396,58 @@ TEST_CASE("a compressor starts afresh while something rings on a track that does
         if (isTold)
             one.rack.startAfresh();
         CHECK(one.isLikeNew() == isTold);
+    }
+}
+
+TEST_CASE("at Play, no amount jumps where something from an earlier place still rings into it")
+{
+    constexpr TrackFilter ringing{.cutoff = Cutoff{100}, .resonance = Resonance{100}};
+    for (const Effect& effect : allThatTracksGoThrough()) {
+        CAPTURE(effect.index());
+        SlowCompressor told(ringing);
+        SlowCompressor notTold(ringing);
+        SlowCompressor without(ringing);
+        for (SlowCompressor* each : {&told, &notTold, &without}) {
+            each->song.effects[1] = effect;
+            each->song.tracks[0].sends[1] = Volume{0};
+            for (int block = 0; block < 200; ++block) // Until a compressor has let go.
+                each->play(0.3f);
+            for (int block = 0; block < 10; ++block)
+                each->play(0);
+        }
+        REQUIRE(told.rack.isRinging());
+        for (SlowCompressor* each : {&told, &notTold})
+            each->song.tracks[0].sends[1] = Volume{100};
+        told.rack.startAfresh();
+        bool changesSomething = false;
+        for (int block = 0; block < 20; ++block) {
+            const std::vector<float> usualWay = notTold.play(0);
+            CHECK((told.play(0) == usualWay));
+            changesSomething = changesSomething || without.play(0) != usualWay;
+        }
+        CHECK(changesSomething);
+    }
+}
+
+TEST_CASE("at Play, every amount is there at once while something rings only in a later place")
+{
+    constexpr TrackFilter ringing{.cutoff = Cutoff{100}, .resonance = Resonance{100}};
+    for (const Effect& effect : allThatTracksGoThrough()) {
+        CAPTURE(effect.index());
+        SlowCompressor one(NoEffect{}, 1);
+        one.song.effects[0] = effect;
+        one.song.effects[1] = ringing;
+        one.song.tracks[1].sends = noSends;
+        one.song.tracks[1].sends[1] = Volume{100};
+        one.song.tracks[0].sends = noSends;
+        for (int block = 0; block < 50; ++block)
+            one.play(0.3f);
+        for (int block = 0; block < 10; ++block)
+            one.play(0);
+        REQUIRE(one.rack.isRinging());
+        one.song.tracks[0].sends[0] = Volume{100};
+        one.rack.startAfresh();
+        CHECK(one.isLikeNew());
     }
 }
 

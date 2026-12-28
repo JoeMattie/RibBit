@@ -34,9 +34,12 @@ public:
     /// All tracks are this much quieter from now on, and it squashes them as much as before.
     void turnDown(float gain);
 
-    /// Forgets how much it squashes, and has its settings and amounts at once, as a new one does. Only for a moment
-    /// when nothing sounds in it, or it would click.
+    /// Forgets how much it squashes, and has its settings at once, as a new one does. The amounts still take their way.
+    /// Only for a moment when nothing sounds in it, or it would click.
     void startAfresh();
+
+    /// Is at once where it was going, also with the amounts. That clicks while anything goes through a track.
+    void arrive();
 
     /// Whether nothing has gone into it for 12 ms.
     bool hearsNothing() const { return peak.isNothing(); }
@@ -47,7 +50,7 @@ public:
 private:
     void moveTo(const Amounts& amounts);
     void set(const HeardCompressor& wanted);
-    void arrive();
+    void arriveAtSettings();
     void letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames);
     float changeFor(float level);
     float squash(float level);
