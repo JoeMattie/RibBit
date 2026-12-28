@@ -72,7 +72,7 @@ void EqBandFilter::follow(const HeardEqBand& asked, bool atOnce)
         go(gain, wanted.gain.now, wanted.gain.slides);
         go(width, std::log2(wanted.q.now), wanted.q.slides);
     }
-    if (atOnce && (moves || !isStill()))
+    if (atOnce)
         arrive();
 }
 
@@ -83,6 +83,8 @@ bool EqBandFilter::isStill() const
 
 void EqBandFilter::arrive()
 {
+    if (!moves && isStill())
+        return;
     for (SmoothGain* value : {&tuning, &gain, &width, &change})
         value->arrive();
     begin = end = design(tuning.now(), gain.now(), width.now());

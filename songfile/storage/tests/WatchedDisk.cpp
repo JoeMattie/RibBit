@@ -189,9 +189,19 @@ DiskResult WatchedDisk::listLinksToMissingDrives(const fs::path& folder, std::ve
     return Call(*calls, "list links in", folder)->listLinksToMissingDrives(folder, names);
 }
 
+std::string WatchedDisk::numberOfDrive(const fs::path& folder)
+{
+    return Call(*calls, "number of drive of", folder)->numberOfDrive(folder);
+}
+
 bool WatchedDisk::canRenameSafely(const fs::path& folder)
 {
     return Call(*calls, "can rename in", folder)->canRenameSafely(folder);
+}
+
+bool WatchedDisk::canSaveSafely(const fs::path& folder)
+{
+    return Call(*calls, "can save in", folder)->canSaveSafely(folder);
 }
 
 std::optional<std::uint64_t> WatchedDisk::freeSpace(const fs::path& folder)
@@ -234,6 +244,8 @@ DiskResult WatchedDisk::setChanged(const fs::path& path, fs::file_time_type time
 
 DiskResult WatchedDisk::rename(const fs::path& from, const fs::path& to)
 {
+    if (beforeRename)
+        beforeRename();
     return Call(*calls, "rename", from)->rename(from, to);
 }
 

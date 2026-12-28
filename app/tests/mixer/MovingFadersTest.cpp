@@ -4,6 +4,8 @@
 #include "FaderMouse.h"
 #include "MixerRig.h"
 #include "core/edit/AutomationCommands.h"
+#include "core/edit/SongCommands.h"
+#include "synth/engine/SongAutomation.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -197,6 +199,72 @@ TEST_CASE("Escape during a drag brings back the volume of the song, and changes 
     }
 }
 
+namespace {
+
+/// Track 3 sends 80% to the delay in the song. An automation note on step 3 makes 40% of it, and one on step 7 makes
+/// 20%.
+struct PlayingSends : PlayingMixer {
+    PlayingSends()
+    {
+        REQUIRE(workspace.moveControl(*ControlName::from("track.3.send_1"), 80.0));
+        putNote(2, {{"track.3.send_1", 40.0}});
+        putNote(6, {{"track.3.send_1", 20.0}});
+        deliverChanges();
+        before = app.editor.song();
+    }
+
+    mixer::SliderBox& box() { return send(3, 1); }
+    int inSong() const { return settings(2).sends[0].value(); }
+};
+
+} // namespace
+
+TEST_CASE("while the song plays, a send shows what is heard, and a notch of the wheel begins there")
+{
+    PlayingSends rig;
+    rig.playTo(1.5);
+    CHECK(rig.box().amount() == 80);
+    rig.playTo(2.5);
+    CHECK(rig.box().amount() == 40);
+    CHECK_FALSE(rig.box().isInNote()); // The purple edge belongs to a note that is selected.
+    CHECK(rig.app.editor.song() == rig.before);
+
+    FaderMouse{rig.box()}.turnWheel(1);
+    CHECK(rig.inSong() == 41);
+    rig.playTo(3.5);
+    CHECK(rig.box().amount() == 41);
+    CHECK_FALSE(rig.isChangedInPlay("track.3.send_1"));
+    letTimeGoBy(600); // Until then, the hand is still on the wheel.
+    rig.playTo(6.5);
+    CHECK(rig.box().amount() == 20);
+    rig.workspace.undo();
+    CHECK(rig.app.editor.song() == rig.before);
+    rig.workspace.togglePlay();
+    rig.run(480);
+    rig.deliverChanges();
+    CHECK(rig.box().amount() == 80);
+}
+
+TEST_CASE("a send that is held stays with the hand, and Escape brings back the one of the song")
+{
+    const auto rig = std::make_unique<PlayingSends>();
+    HiddenWindow window{rig->board()};
+    rig->playTo(5.5);
+    FaderMouse mouse{rig->box()};
+    mouse.press(80);
+    mouse.moveTo(60);
+    const int first = rig->inSong();
+    CHECK(first > 40);
+    CHECK(first < 80);
+    rig->playTo(6.5);
+    CHECK(rig->box().amount() == first);
+    CHECK(window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey}));
+    mouse.releaseAt(50);
+    CHECK(rig->app.editor.song() == rig->before);
+    rig->playTo(7.5);
+    CHECK(rig->box().amount() == 80);
+}
+
 TEST_CASE("a typed volume is simply that number, also the one on the screen")
 {
     const std::vector<std::pair<juce::String, int>> cases{{"55", 55}, {"40", 40}, {"80", 80}, {"", 20}};
@@ -262,4 +330,51 @@ TEST_CASE("MUTE or SOLO that is held stays as it was at the press, and the relea
                 CHECK(rig->app.editor.song() == before);
             }
         }
+}
+
+namespace {
+
+/// Changes everything that the mixer shows and automation can move to something else than the song has.
+ControlChanges changesOfAll()
+{
+    ControlChanges changes;
+    for (std::size_t control = automated::firstOfTracks; control < automated::count; ++control)
+        changes[automated::nameOf(control).text()] = automated::toStore(control, 35);
+    return changes;
+}
+
+} // namespace
+
+TEST_CASE("all that automation can move in the mixer moves, also after an edit, and stays as it is without the mixer")
+{
+    PlayingMixer rig;
+    const auto all = changesOfAll();
+    REQUIRE(all.size() == trackCount * (3 + effectPlaceCount) + 1);
+    rig.putNote(2, all);
+    rig.deliverChanges();
+    rig.before = rig.app.editor.song();
+    const auto asHeard = [&] {
+        Song song = rig.app.editor.song();
+        for (const auto& [name, value] : all)
+            REQUIRE(setControl(*ControlName::from(name), value).change(song).ok());
+        return song;
+    };
+    const auto changeTempo = [&](int tempo) { REQUIRE(rig.workspace.change(setTempo(Tempo{tempo}))); };
+
+    rig.playTo(2.5);
+    CHECK(rig.workspace.songOnControls() == asHeard());
+    changeTempo(rig.app.editor.song().tempo.value() + 1);
+    CHECK(rig.workspace.songOnControls() == asHeard());
+
+    rig.panel.reset();
+    rig.playTo(3);
+    CHECK(rig.workspace.songOnControls() == rig.app.editor.song());
+    changeTempo(rig.app.editor.song().tempo.value() - 1);
+    rig.playTo(3.5);
+    CHECK(rig.workspace.songOnControls() == rig.app.editor.song());
+    CHECK(rig.app.editor.song() == rig.before);
+
+    rig.panel = std::make_unique<MixerPanel>(rig.app, rig.positions);
+    rig.playTo(4);
+    CHECK(rig.workspace.songOnControls() == asHeard());
 }

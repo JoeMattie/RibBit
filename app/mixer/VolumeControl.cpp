@@ -39,31 +39,17 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
     slider->setTitle(name);
     slider->rightClick.action = number.rightClick.action = [this] { return onRightClick(); };
     slider->onValueChange = [this] {
-        if (handOnSlider && !ownBeforeDrag)
-            ownBeforeDrag = ownVolume();
         showNumber();
         onChange(slider->volume());
     };
-    slider->onDragStart = [this] {
-        wasInNoteBeforeDrag = isInNote;
-        handOnSlider = keepStill();
-        ownBeforeDrag.reset();
-        onGrab();
-    };
+    slider->keepStill = [this] { return keepStill(); };
+    slider->ownAmount = [this] { return ownVolume().value(); };
+    slider->onDragStart = [this] { onGrab(); };
     slider->beforeMove = [this] { beforeMove(); };
-    slider->onDragEnd = [this] {
-        handOnSlider.reset();
-        onLetGo();
-    };
+    slider->onDragEnd = [this] { onLetGo(); };
     slider->onSetAgain = [this] { onType(slider->volume()); };
     slider->onStay = [this] { onStay(slider->volume()); };
-    slider->onTakeBack = [this, bringBack = slider->onTakeBack](double valueBefore) {
-        if (!isInputUpToDate())
-            return;
-        bringBack(ownBeforeDrag ? ownBeforeDrag->value() : valueBefore);
-        if (!wasInNoteBeforeDrag)
-            onTakeOutOfNote();
-    };
+    slider->onTakeOutOfNote = [this] { onTakeOutOfNote(); };
     addAndMakeVisible(*slider);
 
     number.setTitle(name + " number");
@@ -85,7 +71,7 @@ void VolumeControl::explain(const juce::String& what, const juce::String& note)
 {
     const auto usualAmount = slider->getTextFromValue(slider->getDoubleClickReturnValue());
     const auto after = note.isEmpty() ? juce::String{" "} : " " + note + " ";
-    tooltipOfSlider = what + ", from 0 to 100%." + after + "Double-click to return to " + usualAmount + ".";
+    slider->explain(what + ", from 0 to 100%." + after + "Double-click to return to " + usualAmount + ".");
     tooltipOfNumber = what + "." + after + "Click to type a number from 0 to 100.";
     describe();
 }
@@ -100,25 +86,23 @@ void VolumeControl::show(Volume volume)
 
 void VolumeControl::showInNote(bool isNowInNote, const std::optional<AutomationNoteAt>& goesInto)
 {
-    if (std::exchange(noteToChange, goesInto) != goesInto)
+    const bool wasInNote = slider->isInNote();
+    if (slider->showInNote(isNowInNote, goesInto))
         forgetInput();
-    if (std::exchange(isInNote, isNowInNote) == isNowInNote)
+    if (wasInNote == isNowInNote)
         return;
-    slider->showInNote(isInNote);
     describe();
     repaint();
 }
 
 void VolumeControl::describe()
 {
-    const auto* more = isInNote ? howToTakeOutOfNote : "";
-    slider->setTooltip(tooltipOfSlider + more);
-    number.setTooltip(tooltipOfNumber + more);
+    number.setTooltip(tooltipOfNumber + (slider->isInNote() ? howToTakeOutOfNote : ""));
 }
 
 void VolumeControl::paintOverChildren(juce::Graphics& g)
 {
-    if (isInNote)
+    if (slider->isInNote())
         look::drawInNote(g, number.getBounds());
 }
 
@@ -149,8 +133,8 @@ void VolumeControl::editNumber()
     editor->selectAll();
 }
 
-// The news of a change from elsewhere may still be on its way. The drag is over by now, or the field is closed, so only
-// the flag can tell that the amount, the note or the song is another one than what somebody meant.
+// The news of a change from elsewhere may still be on its way. The field is closed by now, so only the flag can tell
+// that the amount, the note or the song is another one than what somebody meant.
 bool VolumeControl::isInputUpToDate()
 {
     isInputOutdated = false;

@@ -132,11 +132,18 @@ bool isOfInstrument(const ControlName& control)
     return control.owner == ControlName::Owner::instrument || control.owner == ControlName::Owner::ownInstrument;
 }
 
+/// A volume or a send. Both go from 0 to 100.
+bool isAmount(const ControlName& control)
+{
+    const bool isOfTrack = control.owner == ControlName::Owner::track || control.owner == ControlName::Owner::ownTrack;
+    return (!isOfInstrument(control) && control.setting == "volume") || (isOfTrack && placeOfSend(control.setting));
+}
+
 bool canHave(const ControlName& control, const ControlValue& value)
 {
     if (isOfInstrument(control))
         return !std::holds_alternative<UnknownValue>(value);
-    if (control.setting == "volume")
+    if (isAmount(control))
         return asVolume(value).has_value();
     const bool isSwitch = control.setting == "mute" || control.setting == "solo";
     return isSwitch && control.owner != ControlName::Owner::master && asSwitch(value).has_value();
@@ -232,8 +239,8 @@ Command setInAutomationNote(int place, SlotPosition position, const ControlName&
             return refused("An automation note cannot change this.");
         if (!canHave(control, value))
             return notForThisControl();
-        const bool isFader = !isOfInstrument(control) && control.setting == "volume";
-        changes.insert_or_assign(name, isFader ? ControlValue(static_cast<double>(asVolume(value)->value())) : value);
+        const auto amount = isAmount(control) ? asVolume(value) : std::nullopt;
+        changes.insert_or_assign(name, amount ? ControlValue(static_cast<double>(amount->value())) : value);
         return Done{};
     });
 }
@@ -260,6 +267,8 @@ Command setControl(const ControlName& control, const ControlValue& value)
             return setMasterVolume(*asVolume(value));
         if (control.owner == Owner::track && control.setting == "volume")
             return setTrackVolume(track, *asVolume(value));
+        if (const auto place = placeOfSend(control.setting); place && control.owner == Owner::track)
+            return setSend(track, *place, *asVolume(value));
         if (control.owner == Owner::track)
             return control.setting == "mute" ? setMuted(track, *asSwitch(value)) : setSolo(track, *asSwitch(value));
     }

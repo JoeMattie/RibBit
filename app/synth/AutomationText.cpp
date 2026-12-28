@@ -40,12 +40,22 @@ struct ChannelSetting {
 };
 constexpr std::array<ChannelSetting, 3> channelSettings{{{"volume", "Volume"}, {"mute", "MUTE"}, {"solo", "SOLO"}}};
 
+// Empty for everything but what a track sends to a place of the rack.
+std::optional<int> placeInRack(const ControlName& name)
+{
+    const auto isOfTrack = name.owner == Owner::track || name.owner == Owner::ownTrack;
+    return isOfTrack ? placeOfSend(name.setting) : std::nullopt;
+}
+
+// From the top of a strip in the Mixer, where the sends stand above the volume.
 std::optional<std::size_t> placeInStrip(const ControlName& name)
 {
+    if (const auto place = placeInRack(name))
+        return static_cast<std::size_t>(*place);
     const auto found = std::ranges::find_if(channelSettings, [&](const auto& each) { return name.setting == each.id; });
     if (found == channelSettings.end())
         return std::nullopt;
-    return static_cast<std::size_t>(found - channelSettings.begin());
+    return static_cast<std::size_t>(effectPlaceCount + (found - channelSettings.begin()));
 }
 
 juce::String ownerText(const ControlName& name)
@@ -69,14 +79,18 @@ juce::String settingText(const ControlName& name)
 {
     if (const auto* info = infoOf(name))
         return nameOf(*info);
+    if (const auto place = placeInRack(name))
+        return "Send to FX " + juce::String{*place + 1};
     if (const auto place = placeInStrip(name); place && name.owner != Owner::instrument)
-        return channelSettings.at(*place).name;
+        return channelSettings.at(*place - effectPlaceCount).name;
     return "a control of a newer version";
 }
 
-bool isVolume(const std::optional<ControlName>& name)
+bool isPercent(const std::optional<ControlName>& name)
 {
-    return name && name->owner != Owner::instrument && name->owner != Owner::ownInstrument && name->setting == "volume";
+    if (!name || name->owner == Owner::instrument || name->owner == Owner::ownInstrument)
+        return false;
+    return name->setting == "volume" || placeInRack(*name);
 }
 
 // "3" and "0.25". It is not known what they count.
@@ -104,7 +118,7 @@ juce::String valueOf(const std::optional<ControlName>& name, const ControlValue&
             return drawn.empty() ? longValueText(*info, *value) : toText(drawn);
         }
     if (const auto* number = std::get_if<double>(&stored))
-        return isVolume(name) ? juce::String(juce::roundToInt(*number)) + "%" : plainText(*number);
+        return isPercent(name) ? juce::String(juce::roundToInt(*number)) + "%" : plainText(*number);
     if (const auto* text = std::get_if<std::string>(&stored))
         return toText(*text);
     return "?";
@@ -127,6 +141,8 @@ std::tuple<int, int, int, int, std::size_t> placeOf(const std::optional<ControlN
 juce::String shortNameOf(const std::optional<ControlName>& name)
 {
     const auto* info = name ? infoOf(*name) : nullptr;
+    if (const auto place = name ? placeInRack(*name) : std::nullopt)
+        return "FX " + juce::String{*place + 1};
     if (!info)
         return name && placeInStrip(*name) ? settingText(*name) : juce::String{"?"};
     if (info->control == Control::resonance)

@@ -58,6 +58,9 @@ inline Song setByHand(Song song, const Settings& settings)
         }
         else if (setting == "volume")
             song.tracks.at(number).volume = Volume(static_cast<int>(std::get<double>(value)));
+        else if (setting.starts_with("send_"))
+            song.tracks.at(number).sends.at(std::stoul(setting.substr(5)) - 1) =
+                Volume(static_cast<int>(std::get<double>(value)));
         else
             (setting == "mute" ? song.tracks.at(number).mute : song.tracks.at(number).solo) = value == ControlValue("on");
     }

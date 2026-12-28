@@ -132,7 +132,8 @@ struct Rig {
         return std::make_unique<FolderReader>(FolderReader::Parts{
             .disk = disk,
             .screen = [this, held = inUse](std::function<void()> work) { screen.add(std::move(work)); },
-            .nameOfDrive = [this](const fs::path& drive) { return nameOf(drive); }});
+            .nameOfDrive = [this](const fs::path& drive) { return nameOf(drive); },
+            .isNoSong = isNoSong});
     }
     FolderReader::ShowFolder intoShown()
     {
@@ -150,6 +151,7 @@ struct Rig {
     Screen screen;
     Door door;
     std::function<std::string(const fs::path&)> nameOf = [](const fs::path&) { return std::string(); };
+    std::function<bool(const fs::path&)> isNoSong;
     std::vector<FolderContents> shown;
 
 private:
@@ -593,6 +595,24 @@ TEST_CASE("reading folders: the same folders show in the same order, however the
         CHECK(foldersIn(rig.shown[turn]).size() == listed.size());
         CHECK(foldersIn(rig.shown[turn]) == foldersIn(rig.shown[0]));
     }
+}
+
+TEST_CASE("reading folders: a file that is called like a song, but is none of its own, does not show")
+{
+    Rig rig;
+    for (const char* name : {"Bus.rib", "Bus abcdefgh new.rib", "Notes.txt"})
+        rig.disk.put(songs / name, "");
+    Names asked;
+    rig.isNoSong = [&asked](const fs::path& file) {
+        asked.push_back(textOf(file));
+        return textOf(file.stem()).ends_with(" new");
+    };
+    const auto reader = rig.makeReader();
+    reader->read(songs, rig.intoShown());
+    REQUIRE(rig.screen.workUntil([&] { return !rig.shown.empty(); }));
+    CHECK(songsIn(rig.shown[0]) == Names{"Bus.rib"});
+    std::ranges::sort(asked);
+    CHECK(asked == Names{textOf(songs / "Bus abcdefgh new.rib"), textOf(songs / "Bus.rib")});
 }
 
 TEST_CASE("reading folders: a name that is no text does not end the app, and the next folder shows")

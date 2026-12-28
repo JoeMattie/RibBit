@@ -1,4 +1,6 @@
+#include "songfile/format/SongText.h"
 #include "songfile/format/tests/Environment.h"
+#include "songfile/format/tests/TestSongs.h"
 #include "songfile/storage/tests/TestApp.h"
 
 #include <doctest/doctest.h>
@@ -35,10 +37,13 @@ const std::string spoilt = "not what was written";
 /// that it can be compared with what the next start finds.
 class Person {
 public:
-    explicit Person(unsigned seed, bool alsoRenames = false) : random(seed), renames(alsoRenames)
+    explicit Person(unsigned seed, bool alsoRenames = false, bool hasRealStick = false)
+        : random(seed), renames(alsoRenames)
     {
         if (renames)
             places.push_back(desktop / "Night Song.rib");
+        if (hasRealStick) // The other tests have one that renames in one step.
+            disk.drivesThatRenameInSteps = {stick};
         disk.folders = {fs::path("/"), desktop, stick, fs::path("/") / "private"};
         disk.put(desktop / "Letter.txt", theirs);
         failing = chance(50);
@@ -158,7 +163,7 @@ private:
     void save(bool asCopy)
     {
         if (!asCopy)
-            lastSave[current] = time;
+            chooseSave(current);
         const fs::path file = asCopy ? exported : places[random() % places.size()];
         const Agreed agreed = chance(80) ? app->agree(file) : Agreed();
         const bool mustGetName = !asCopy && isFree(file, agreed);
@@ -181,6 +186,12 @@ private:
             app->keeper->saveCopy(app->keeper->songToExport(), file, agreed, then);
         else
             app->keeper->save(file, agreed, then);
+    }
+
+    void chooseSave(const std::string& state)
+    {
+        lastSave[state] = time;
+        chosen.push_back(state);
     }
 
     void hearOwnSave(const fs::path& file, const std::string& state, const SaveEnd& end)
@@ -228,7 +239,7 @@ private:
             return;
         }
         note("save " + current + " and rename " + textOf(from) + " to " + textOf(to));
-        lastSave[current] = time;
+        chooseSave(current);
         beingSaved.insert(from);
         app->keeper->rename(to, chance(80) ? app->agree(from) : Agreed(),
                             [this, from, hearRename, state = current](const SaveEnd& save, const RenameEnd& end) {
@@ -585,7 +596,7 @@ private:
         const fs::path file = places[isOnStick || chance(30) ? 1 : 0]; // Where an earlier save may not be finished.
         const std::string state = newState();
         note("save another song, " + state + ", in " + textOf(file.parent_path()));
-        lastSave[state] = time;
+        chooseSave(state);
         overwritten = file;
         copiesAreWanted = false;
         diesBetweenRenames = chance(50);
@@ -623,10 +634,22 @@ private:
         start();
     }
 
+    /// When the app is killed within a rename on a stick, the next start can go on with that save.
+    bool isLaterSaveOnStick(const fs::path& place, const std::string& held) const
+    {
+        const auto now = songIn(disk, place);
+        const auto before = songFromText(held, test::synthRules());
+        if (!disk.drivesThatRenameInSteps.contains(place.parent_path()) || !now || !before)
+            return false;
+        const auto first = std::ranges::find(chosen, before.value().song.name);
+        return std::find(first, chosen.end(), *now) != chosen.end();
+    }
+
     void checkFiles()
     {
         for (const auto& [place, held] : lastHeld)
-            require(hasGivenUp || disk.at(place) == held, textOf(place) + " does not hold its newest song any more");
+            require(hasGivenUp || disk.at(place) == held || isLaterSaveOnStick(place, held),
+                    textOf(place) + " does not hold its newest song any more");
         require(disk.at(desktop / "Letter.txt") == theirs, "somebody else's file has changed");
         const auto isThere = [this](const std::string& text) {
             return std::ranges::any_of(disk.files, [&](const auto& each) { return each.second.contents == text; });
@@ -637,7 +660,7 @@ private:
             require(!name.ends_with(".note"), name + " is left");
             const bool isBackup = name.find(" backup") != std::string::npos;
             require(!isBackup || failing || othersAreAtWork, name + " is left, although the disk always worked");
-            if (isBackup || name.ends_with(".saving"))
+            if (isBackup || name.ends_with(".saving") || name.ends_with(" new.rib"))
                 require(toldAbout.contains(path), name + " is left, and nobody says so");
         }
     }
@@ -695,6 +718,7 @@ private:
     bool diesBetweenRenames = false;         ///< The app is killed when no file has the song's name.
     fs::path overwritten;                    ///< Another song was saved in this place since the last crash.
     std::map<std::string, int> lastSave;   ///< When somebody chose Save for this state.
+    std::vector<std::string> chosen;       ///< The same states, one after the other.
     std::map<long long, int> timeOfSecond; ///< The app writes down the second when it makes a copy.
     std::set<fs::path> toldAbout;          ///< Files that the app left, and said so.
     std::set<std::string> theirExports;    ///< Another program's files that nobody has agreed to replace.
@@ -706,7 +730,7 @@ private:
     std::vector<LeftCopy> left;
 };
 
-void checkPersons(bool alsoRename)
+void checkPersons(bool alsoRename, bool hasRealStick = false)
 {
     const auto first = static_cast<unsigned>(test::fromEnvironment("ICONSEQUENCE_KILLED_FIRST", 1));
     const auto runs = static_cast<unsigned>(test::fromEnvironment("ICONSEQUENCE_KILLED_RUNS", 200));
@@ -716,7 +740,7 @@ void checkPersons(bool alsoRename)
         if (showsProgress) // Before the run, so that the last number is the one that a crash came from.
             std::fprintf(stderr, "%u ", seed);
         std::fflush(stderr);
-        Person person(seed, alsoRename);
+        Person person(seed, alsoRename, hasRealStick);
         person.live();
         CAPTURE(seed);
         CAPTURE(person.story);
@@ -735,4 +759,9 @@ TEST_CASE("killed at random: no work is lost, and nothing is offered without a d
 TEST_CASE("killed at random: also when the person renames the song")
 {
     checkPersons(true);
+}
+
+TEST_CASE("killed at random: also with a stick on which a rename is not one step")
+{
+    checkPersons(false, true);
 }
