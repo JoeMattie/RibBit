@@ -245,6 +245,7 @@ TEST_CASE("leaving song B ends its recording first too")
         rig.desk.show(WhichSong::b);
         rig.settle();
         rig.saveOpenSongAs("Bus");
+        rig.edit(133); // So it asks at once, and has to end the recording before that.
         rig.holdKeyInRecording();
         rig.leave();
         CHECK(rig.isAskingToSave());
