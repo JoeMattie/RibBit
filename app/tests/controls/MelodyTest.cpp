@@ -1074,7 +1074,7 @@ TEST_CASE("random keys with moving pauses end in a clean song and leave every wr
         held.fill(std::nullopt);
         accepted.clear();
         refused.presses.clear();
-        Song song = makeNewSong();
+        Song song = songWithFourPatterns();
         song.tempo = Tempo(280);
         REQUIRE(rig.app.workspace.openSong(song).ok());
         rig.goTo(1000);

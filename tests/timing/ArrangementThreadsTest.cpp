@@ -3,6 +3,7 @@
 
 #include "synth/engine/LiveEngine.h"
 #include "tests/support/AllocationCount.h"
+#include "tests/support/Songs.h"
 #include "tests/timing/RandomArranger.h"
 #include "tests/timing/SequencerRun.h"
 
@@ -185,7 +186,7 @@ TEST_CASE("rearranging the song on one thread never disturbs the sound on anothe
                 CHECK(engine.playhead().state != PlayState::playing);
             }
             // The sound card is gone, so the exact position in a plain song is known.
-            Song plain = makeNewSong();
+            Song plain = songWithFourPatterns();
             addTo(plain);
             const PlayPosition last = placeInSong(plain, 1, 7);
             engine.setSong(watched(plain));

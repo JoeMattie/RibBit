@@ -123,7 +123,7 @@ Sound playLive(const Song& song, int sampleRate, std::size_t frames, int blockSi
 /// Two columns, with notes and glides on all tracks and different volumes.
 Song variedSong()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.tempo = Tempo{231};
     song.shuffle = Shuffle{37};
     song.patterns.push_back({.id = PatternId{5}});

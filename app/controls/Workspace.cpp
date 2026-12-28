@@ -481,7 +481,7 @@ void Workspace::replaceGroup(std::optional<PlaceRange> places)
     tellModeChanged();
 }
 
-Status Workspace::openSong(Song song)
+Status Workspace::openSong(Song song, std::optional<int> selectedRow)
 {
     // Both before the song is replaced: a damaged song must not end playback, and a new one must not play.
     if (const auto problem = findProblem(song))
@@ -500,7 +500,7 @@ Status Workspace::openSong(Song song)
     currentInstrument = InstrumentNumber{1};
     placeCursor({}, SlotRect::single({}));
     movedSelections.clear();
-    selectInOrder(0, std::nullopt);
+    selectInOrder(0, selectedRow);
     backToStart();
     return Done{};
 }

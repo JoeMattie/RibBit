@@ -107,12 +107,14 @@ TEST_CASE("New starts an empty song")
     rig.saveOpenSongAs("Bus");
     REQUIRE(rig.app.workspace.change(renameSong("Bus")));
     rig.saveOpenSongAs("Bus");
+    rig.app.workspace.selectInOrder(0, std::nullopt);
     rig.app.workspace.togglePlay();
     rig.desk.newSong();
     rig.settle();
     const auto& song = rig.app.editor.song();
     CHECK(song.order.size() == 1);
-    CHECK(song.patterns.size() == rowCount);
+    CHECK(song.patterns.size() == 1);
+    CHECK(rig.app.workspace.selectedSlot() == OrderSlot{0, 0}); // So NEW puts the next pattern to its right.
     CHECK(song.instruments.size() == 1);
     CHECK(song.tempo == Tempo{120});
     CHECK(song.shuffle == Shuffle{0});
@@ -132,6 +134,7 @@ TEST_CASE("Open stops the song that plays and puts the other one in its place")
     CHECK(rig.app.editor.song().name == "Tram");
     CHECK(rig.desk.file() == song);
     CHECK(rig.desk.title() == "Tram");
+    CHECK_FALSE(rig.app.workspace.selectedSlot()); // The whole first column is.
     CHECK_FALSE(rig.desk.hasUnsavedChanges());
     CHECK_FALSE(rig.app.workspace.isPlaying());
     CHECK(rig.desk.question() == nullptr);

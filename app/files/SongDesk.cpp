@@ -304,7 +304,8 @@ void SongDesk::newSong()
     isBusy = true;
     replaceSong({.name = "New song",
                  .read = [](const GiveSong& give) { give(ReadSong{makeNewSong(), {}, {}}); },
-                 .couldNotRead = [](const Error& error) { return questions::couldNotOpen("New song", error); }});
+                 .couldNotRead = [](const Error& error) { return questions::couldNotOpen("New song", error); },
+                 .selectedRow = 0}); // So NEW puts a pattern to the right of the first one, and no whole column.
 }
 
 void SongDesk::open(const juce::File& song)
@@ -348,7 +349,7 @@ void SongDesk::putOnDesk(const Source& source, const ReadSong& read)
     if (!read.origin.file.empty())
         song.name = titleIn(fileOf(read.origin.file)).substring(0, longestSongName).toStdString();
     isPuttingSong = true;
-    const auto opened = workspace.openSong(std::move(song));
+    const auto opened = workspace.openSong(std::move(song), source.selectedRow);
     isPuttingSong = false;
     if (!opened) {
         tellKeeper(); // It stays, and may need its recovery copies again.
