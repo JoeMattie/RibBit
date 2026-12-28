@@ -61,7 +61,8 @@ struct EffectKind {
     std::shared_ptr<const PedalDesign> (*pedal)() = [] { return std::shared_ptr<const PedalDesign>{}; };
 };
 
-// Whether a design has one place for each row of settings and for each button, and the pictures that these need.
+// Whether a design has one place for each row of settings and for each button, and all that is needed to draw them. No
+// pedal has a place for Edit yet, so none fits an effect with a large view.
 bool fits(const PedalDesign&, const EffectKind&);
 // Null for a kind that stands in a box, also because its design does not fit.
 std::shared_ptr<const PedalDesign> pedalOf(const EffectKind&);

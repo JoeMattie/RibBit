@@ -13,7 +13,13 @@ void Voice::prepare(double newSampleRate)
 
 void Voice::start(const Note& note, const InstrumentSound& sound, std::uint64_t seed, double stepsLate)
 {
-    playing = note.instrument;
+    start(PlayedNote(note, sound), note.instrument, sound, seed, stepsLate);
+}
+
+void Voice::start(const PlayedNote& note, InstrumentNumber instrument, const InstrumentSound& sound, std::uint64_t seed,
+    double stepsLate)
+{
+    playing = instrument;
     for (std::size_t index = 0; index < parts.size(); ++index)
         if (const OscillatorSound* oscillator = sound.oscillator(index))
             parts[index].start(note, *oscillator, seed, stepsLate);

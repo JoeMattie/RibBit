@@ -154,6 +154,38 @@ bool isPurple(juce::Component& control)
 }
 } // namespace
 
+TEST_CASE("a slider of every pedal has the purple edge while a selected note changes it, and goes into the note")
+{
+    SelectedMixer rig; // FX 1 is a delay already.
+    rig.add("Filter", 2);
+    rig.add("Compressor", 3);
+    rig.before = rig.app.editor.song();
+    struct Case {
+        int number;
+        juce::String kind, changed, other;
+        std::string control;
+        double value, withOneNotchMore;
+    };
+    const std::vector<Case> cases{{1, "Delay", "Repeats", "Volume", "effect.1.delay.repeats", 20.0, 21.0},
+                                  {2, "Filter", "Resonance", "Cutoff", "effect.2.filter.resonance", 20.0, 21.0},
+                                  {3, "Compressor", "Threshold", "Gain", "effect.3.compressor.threshold", -20.0, -19.0},
+                                  {3, "Compressor", "Ratio", "Attack", "effect.3.compressor.ratio", 6.0, 6.5}};
+    for (const auto& each : cases) {
+        CAPTURE(each.control);
+        auto& slider = rig.setting(each.number, each.changed, each.kind);
+        REQUIRE(dynamic_cast<mixer::PedalSlider*>(&slider) != nullptr);
+        CHECK_FALSE(isPurple(slider));
+        rig.putNote(place, {{each.control, each.value}});
+        rig.deliverChanges();
+        CHECK(isPurple(slider));
+        CHECK_FALSE(isPurple(rig.setting(each.number, each.other, each.kind)));
+
+        FaderMouse{slider}.turnWheel(1);
+        CHECK(rig.changeAt(place, each.control) == ControlValue{each.withOneNotchMore});
+        CHECK(rig.app.editor.song().effects == rig.before.effects);
+    }
+}
+
 TEST_CASE("On and the type of a filter that a selected note changes go into the note")
 {
     SelectedMixer rig;
@@ -185,18 +217,26 @@ TEST_CASE("On and the type of a filter that a selected note changes go into the 
     CHECK_FALSE(isSwitchedOn(rig.app.editor.song().effects[0]));
 }
 
-TEST_CASE("the foot switch and the sliders of a pedal have the purple edge while a selected note changes them")
+TEST_CASE("the foot switch of every pedal has the purple edge while a selected note changes it")
 {
-    SelectedMixer rig;
-    CHECK_FALSE(isPurple(rig.effectButton("FX 1 on")));
-    rig.putNote(place, {{"effect.1.delay.on", std::string{"off"}}, {"effect.1.delay.left", 5.0}});
-    rig.deliverChanges();
-    CHECK(isPurple(rig.effectButton("FX 1 on")));
-    CHECK(isPurple(rig.setting(1, "Left")));
-    CHECK_FALSE(isPurple(rig.setting(1, "Right")));
-    rig.workspace.tapSlot(empty);
-    rig.deliverChanges();
-    CHECK_FALSE(isPurple(rig.effectButton("FX 1 on")));
+    SelectedMixer rig; // FX 1 is a delay already.
+    rig.add("Filter", 2);
+    rig.add("Compressor", 3);
+    for (const std::string name : {"effect.1.delay.on", "effect.2.filter.on", "effect.3.compressor.on"}) {
+        CAPTURE(name);
+        auto& foot = rig.effectButton("FX " + juce::String{ControlName::from(name)->number} + " on");
+        CHECK_FALSE(isPurple(foot));
+        rig.putNote(place, {{name, std::string{"off"}}});
+        rig.deliverChanges();
+        CHECK(isPurple(foot));
+        CHECK_FALSE(foot.getToggleState());
+        rig.workspace.tapSlot(empty);
+        rig.deliverChanges();
+        CHECK_FALSE(isPurple(foot));
+        CHECK(foot.getToggleState());
+        rig.workspace.tapSlot(place);
+        rig.deliverChanges();
+    }
 }
 
 TEST_CASE("On of an EQ that a selected note changes stays out of the song when the large view changes the EQ")

@@ -1,6 +1,7 @@
 #include "EffectSettings.h"
 #include "EqView.h"
 #include "pedals/GlassDelay.h"
+#include "pedals/SharkCompressor.h"
 #include "pedals/ToadFilter.h"
 
 #include <algorithm>
@@ -281,7 +282,9 @@ EffectKind compressor()
             {{setting<&Compressor::gain>("gain", "Gain", "Makes everything that goes through louder again", gainText)}},
         },
         "Tracks go through this effect together"};
+    kind.width = sharkCompressorWidth;
     kind.shortName = "Comp";
+    kind.pedal = sharkCompressor;
     return kind;
 }
 
@@ -303,8 +306,9 @@ bool fits(const PedalDesign& design, const EffectKind& kind)
     const bool hasEachCap = std::ranges::all_of(
         design.sliders, [&design](const auto& slider) { return slider.isUpright() || design.lyingCap.has_value(); });
     const bool hasButtonPictures = buttons == 0 || (design.buttonOn.has_value() && design.buttonOff.has_value());
+    const bool canBeDrawn = design.paintScreen != nullptr && design.paintName != nullptr;
     return design.sliders.size() == rowsWithSlider && design.buttons.size() == buttons && hasEachCap &&
-           hasButtonPictures;
+           hasButtonPictures && canBeDrawn && kind.makeLargeView == nullptr;
 }
 
 std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)

@@ -250,6 +250,29 @@ TEST_CASE("a steady sound comes back about as loud as it is, with every Length, 
     CHECK(loudest(reverbOf(half, noise(0.2))) == 0.0f);
 }
 
+TEST_CASE("it says how loud it is without what it is added to, and sounds the same as when nobody asks")
+{
+    Reverb quieter = plain;
+    quieter.volume = Volume{40};
+    Sound sound = noise(0.3);
+    const Sound alone = reverbOf(quieter, sound);
+    for (const float before : {0.0f, 5.0f}) {
+        ReverbEffect effect(sampleRate);
+        effect.follow(asHeard(quieter), usualStep);
+        Sound heard(sound.left.size());
+        std::ranges::fill(heard.left, before);
+        std::ranges::fill(heard.right, before);
+        float most = 0;
+        effect.addTo({heard.left, heard.right}, {sound.left, sound.right}, &most);
+        CHECK(most > 0.01f);
+        CHECK(most == loudest(alone));
+        if (before == 0) {
+            CHECK(heard.left == alone.left);
+            CHECK(heard.right == alone.right);
+        }
+    }
+}
+
 TEST_CASE("Low cut takes low tones away, High cut high ones, and neither changes much for the others")
 {
     const auto levelOf = [](double hertz, int lowCut, int highCut) {

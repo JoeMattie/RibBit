@@ -28,4 +28,5 @@
 #include "pedals/PedalDesign.cpp"
 #include "pedals/PedalPicture.cpp"
 #include "pedals/PedalSlider.cpp"
+#include "pedals/SharkCompressor.cpp"
 #include "pedals/ToadFilter.cpp"

@@ -136,7 +136,8 @@ public:
         held.prepare(rate);
         held.start(0);
         held.setStepLength(framesPerStep);
-        framesLeft = held.framesLeft(sound);
+        held.setLength(sound);
+        framesLeft = held.framesLeft();
 
         PlayedControls controls;
         controls.jumpTo(sound);

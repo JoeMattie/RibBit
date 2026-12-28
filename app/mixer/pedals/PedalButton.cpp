@@ -17,9 +17,9 @@ void PedalButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
         (getToggleState() ? design->buttonOn : design->buttonOff).value().draw(g, face.getPosition());
         const auto inside = face.getSmallestIntegerContainer();
         if (isHovered)
-            drawTouched(g, *design, inside, isPressed);
+            drawTouched(g, design->letters, inside, isPressed);
         g.setFont(look::font::label());
-        drawOnPedal(g, *design, getButtonText(), inside, juce::Justification::centred);
+        drawOnPedal(g, design->letters, getButtonText(), inside, juce::Justification::centred);
     }
     if (hasKeyboardFocus(false))
         drawFocusOnPedal(g, getLocalBounds());

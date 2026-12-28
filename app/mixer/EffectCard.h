@@ -13,6 +13,9 @@ public:
     explicit EffectCard(int number);
 
     void show(const Effect&);
+    bool hasRadar() const { return std::holds_alternative<Compressor>(shown); }
+    void showSquashed(float decibels); // How much quieter a compressor makes the sound at this moment, on its radar.
+    void setSampleRate(double);        // Of the sound device.
     void showLargeViewOpen(bool, const juce::String& hint = {}); // The hint stands in the card meanwhile.
     void focusEdit() { edit.grabKeyboardFocus(); }
     void forgetInput(); // Forgets a drag. For another song, which it was not meant for.
@@ -53,6 +56,7 @@ private:
     void paintPedal(juce::Graphics&);
 
     Effect shown;
+    SoundNow sound;
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().
     std::shared_ptr<const PedalDesign> pedal; // Null while a box stands here, or nothing.
     FootSwitch on{onButton().text, onButton().explanation};

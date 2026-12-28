@@ -23,7 +23,7 @@ void OscillatorVoice::prepare(double newSampleRate)
     held.prepare(newSampleRate);
 }
 
-void OscillatorVoice::start(const Note& note, const OscillatorSound& sound, std::uint64_t seed, double stepsLate)
+void OscillatorVoice::start(const PlayedNote& note, const OscillatorSound& sound, std::uint64_t seed, double stepsLate)
 {
     settings = sound;
     isAimed = false;
@@ -35,6 +35,7 @@ void OscillatorVoice::start(const Note& note, const OscillatorSound& sound, std:
     framesLeftInTick = 0;
     output = 0;
     held.start(stepsLate);
+    held.setLength(*settings);
 
     now.start(note, *settings, RandomStream(2 * seed + 1));
     tone.start(now, RandomStream(2 * seed));
@@ -62,6 +63,10 @@ void OscillatorVoice::release()
 {
     if (active && !envelope.hasBegun())
         end();
+    if (isHeld() && now.isPitchOfRun()) {
+        endTick();
+        now.stayOnPitch();
+    }
     envelope.release();
 }
 
@@ -105,7 +110,8 @@ void OscillatorVoice::leaveSong(float faderOfTrack)
 
 void OscillatorVoice::addTo(StereoBlock out)
 {
-    const std::int64_t timeIsOver = isHeld() ? held.framesLeft(*settings) : HeldTime::forever;
+    takeInChanges();
+    const std::int64_t timeIsOver = isHeld() ? held.framesLeft() : HeldTime::forever;
     held.moveOn(out.frames());
     for (int frame = 0; frame < out.frames() && active;) {
         if (frame == timeIsOver)
@@ -187,10 +193,18 @@ void OscillatorVoice::endTick()
     framesLeftInTick = 0;
 }
 
+void OscillatorVoice::takeInChanges()
+{
+    if (std::exchange(isAimed, true))
+        return;
+    now.aimAt(*settings, stepLength);
+    if (!now.isPitchOfRun())
+        held.setLength(*settings);
+}
+
 void OscillatorVoice::beginTick()
 {
-    if (!std::exchange(isAimed, true))
-        now.aimAt(*settings, stepLength);
+    takeInChanges();
     const int frames = framesInTick = framesLeftInTick = now.framesInNextTick();
     atTickStart = now;
     now.moveOn(frames);

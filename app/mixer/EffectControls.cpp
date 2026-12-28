@@ -31,7 +31,11 @@ void EffectControls::add(const EffectSetting& setting, size_t placeOnPedal)
                                 : new SliderBox(setting.name, range, setting.text));
     const auto usual = box->getTextFromValue(box->getDoubleClickReturnValue());
     box->setTitle(getTitle() + " " + setting.name);
-    box->explain(juce::String(setting.explanation) + ".\nDrag to change. Double-click to return to " + usual + ".");
+    const char* way = "";
+    if (pedal != nullptr)
+        way = pedal->sliders[placeOnPedal].isUpright() ? " up or down" : " left or right";
+    box->explain(juce::String(setting.explanation) + ".\nDrag" + way + " to change. Double-click to return to " +
+                 usual + ".");
     if (setting.id == nullptr)
         connect(setting, *box);
     box->setExplicitFocusOrder(getNumChildComponents() + 1); // As in the rows, wherever it stands on a pedal.
