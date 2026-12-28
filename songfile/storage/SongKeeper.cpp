@@ -469,7 +469,7 @@ private:
     NextSave next = NextSave::asksForName;
     bool keepOriginal = false;
     bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
-    bool isRecovered = false; ///< And has not been saved since then.
+    bool isRecovered = false;     ///< And has not been saved since then.
     bool dot = false;
     bool closing = false; ///< The person does not want the song any more, and its copies are going.
 
