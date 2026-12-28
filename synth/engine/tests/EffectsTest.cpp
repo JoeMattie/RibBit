@@ -365,7 +365,7 @@ TEST_CASE("only on the way of a slide is a send quick, and what jumps there take
         sendOnStep(still, 0, 0); // It does nothing, because the one on the next track counts.
         sendOnStep(still, 20, 0);
         options.loopPattern = true;
-        changeNothing = [](Song& song) { song.patterns[0].automation.erase({0, 0}); };
+        changeNothing = [](Song& song) { song.patterns[0].automation.erase(SlotPosition{0, 0}); };
     }
     SUBCASE("in a song that starts over")
     {
