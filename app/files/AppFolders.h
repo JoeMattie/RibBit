@@ -11,7 +11,7 @@ struct AppFolders {
     juce::File songs;
     juce::File exports;
     juce::File sounds;
-    juce::File skins = {};
+    juce::File skins = {}; // Beside the songs. On Windows, new ones go into the one in Documents. See OwnSkins.
     juce::File recovery;
     juce::File saves; // Notes about saving sounds and exports, so that a crash in the middle does no harm.
 

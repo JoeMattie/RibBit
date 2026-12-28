@@ -9,6 +9,9 @@ namespace iconsequence {
 
 // The skins that somebody has made, each in a file of its own in the folder Skins.
 //
+// On Windows, new ones go into the one in Documents, so that every release finds them and none goes with an old one.
+// The app also reads the one beside itself, where they can be on a USB stick.
+//
 // The app never reads them at its start, so it opens whatever is in them: the settings hold the chosen one, and which
 // file it has. When a save or a new name changes that, it goes into the settings too. All file work runs on another
 // thread.
@@ -23,6 +26,7 @@ public:
         ReadReport report;
         std::filesystem::path file;
         Checksum content; // When something else is in the file later, it is not ours to replace or delete.
+        std::filesystem::path alsoIn = {}; // Another folder that has the same file. This one stands for both.
 
         look::OwnSkinWithFile withFile() const;
         bool isIn(const look::FileOfSkin&) const;
@@ -65,6 +69,7 @@ public:
     // person hears when it did not work.
     //
     // The file with the new name is there before the old one goes. An old one that save() would not replace stays.
+    // The same file in another folder stays too, with a card of its own from then on, and the person hears of it.
     void rename(const look::OwnSkinWithFile&, const juce::String& newName,
                 std::function<void(const look::OwnSkinWithFile&)> then);
     void remove(const look::OwnSkinWithFile&, std::function<void()> then); // The person has to agree before.
@@ -91,11 +96,12 @@ private:
     void lookAgain(std::function<void()> then);
     void wasSaved(Kept);
     void isNow(const look::OwnSkinWithFile& before, const look::OwnSkinWithFile& now);
+    void isGone(const look::FileOfSkin&);
 
     juce::PropertySet& settings;
     const Ask ask;
     Disk& disk;
-    const std::vector<std::filesystem::path> folders; // New ones go into the last.
+    const std::vector<std::filesystem::path> folders; // New ones go into the first.
     Found found;
     ExportSaver saver;
     BackgroundWork background; // Goes first, after it has finished everything. Then the saver does the same.
