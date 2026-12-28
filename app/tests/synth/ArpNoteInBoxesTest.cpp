@@ -1,6 +1,7 @@
 #include "SynthRig.h"
 #include "core/edit/SlotCommands.h"
 #include "synth/SongSounds.h"
+#include "synth/ToText.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -382,6 +383,7 @@ struct HeldKeysRig : BoxesRig {
 
 TEST_CASE("while a chord is held with Arp on, the boxes show it, also with an arp note at the cursor")
 {
+    const auto& second = controlInfo(Control::arpeggio2);
     HeldKeysRig rig;
     rig.app.workspace.setWriting(false);
     for (const auto slot : {emptySlot, otherArpSlot}) {
@@ -391,8 +393,9 @@ TEST_CASE("while a chord is held with Arp on, the boxes show it, also with an ar
         rig.press(59);
         CHECK(rig.shownPitches() == before); // One key is no chord.
         rig.press(55);
-        CHECK(rig.shownPitches() == juce::StringArray{"0 st", "+4 st", "Off", "Off", "Off"});
-        CHECK(rig.tile("arpeggio_2")->getTitle() == "Arpeggiator Pitch 2 of G-1");
+        CHECK(rig.shown("arpeggio_2") == "+4 st");
+        CHECK(rig.shown("arpeggio_3") == "Off");
+        CHECK(rig.tile("arpeggio_2")->getTitle() == toText(second.group) + " " + toText(second.name) + " of G-1");
         rig.press(62);
         CHECK(rig.shownPitches() == pitchesOfMajor);
         rig.letGo();

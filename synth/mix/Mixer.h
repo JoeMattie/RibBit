@@ -14,7 +14,10 @@ namespace iconsequence {
 /// The loudest sample in a stretch of sound. 1 is full scale.
 struct Levels {
     std::array<float, trackCount> tracks{}; ///< After the track's volume. 0 for a silent track.
-    float left = 0;
+    /// Of all tracks and effects, on the louder side, after the master volume. Without the metronome, and from before
+    /// the limiter, so it can be above 1.
+    float song = 0;
+    float left = 0; ///< Of everything that is heard.
     float right = 0;
 };
 
@@ -33,6 +36,17 @@ constexpr float placeOfFader(float volume)
 {
     return volume / static_cast<float>(Volume::highest);
 }
+
+/// How high a meter beside each fader stands, from 0 to 1 on the scale of FaderPlaces. A sound at full level stands as
+/// high as its fader does. Many sounds at once can stand higher, up to 1.
+struct MeterPlaces {
+    std::array<float, trackCount> tracks{};
+    float master = 0;
+
+    friend bool operator==(const MeterPlaces&, const MeterPlaces&) = default;
+};
+
+MeterPlaces metersOf(const Levels& levels);
 
 /// What the metronome adds, for both sides. It has a volume of its own, because automation moves the master volume of
 /// the song, and the click must not go with it.
