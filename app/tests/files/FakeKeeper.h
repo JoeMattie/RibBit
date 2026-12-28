@@ -73,6 +73,7 @@ public:
     Files& files = ownFiles;
     std::vector<LeftCopy> leftCopies;
     std::map<std::string, Result<ReadSong>> recoverable; // By title.
+    std::filesystem::path foundAt; // Where findFile() finds the file of a recovered song, if it was brought over.
 
     // What goes wrong.
     bool holdsSavesBack = false;
