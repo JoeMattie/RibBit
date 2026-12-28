@@ -2,6 +2,8 @@
 
 #include "core/edit/Command.h"
 
+#include <cstddef>
+
 namespace iconsequence {
 
 /// Adds an instrument after the last one. Its number is then the size of song().instruments, and has its default colour,
@@ -31,5 +33,8 @@ Command setInstrumentControl(InstrumentNumber number, std::string control, Contr
 Command setInstrumentControl(InstrumentNumber number, std::string control, double value);
 /// The same for oscillator 2 to 4. Refused for one that was never on, because it has no settings yet.
 Command setOscillatorControl(InstrumentNumber number, int oscillator, std::string control, ControlValue value);
+
+/// Gives one oscillator exactly these settings, 0 for the first. The first one's must have those of the whole sound too.
+Command setOscillator(InstrumentNumber number, std::size_t oscillator, ControlValues settings);
 
 } // namespace iconsequence

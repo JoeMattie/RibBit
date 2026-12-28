@@ -143,13 +143,17 @@ constexpr std::array<ControlInfo, controlCount> table{{
     {.control = Control::soundVolume, .id = "sound_volume", .name = "Volume", .group = "All four",
      .explanation = "Loudness of all oscillators together.",
      .unit = "gain", .lowest = 0, .highest = 2, .defaultValue = 1, .scale = ControlScale::squared,
-     .ofWholeSound = true, .cameLater = true, .hidden = true}, // Until the panel shows all oscillators.
+     .ofWholeSound = true, .cameLater = true},
+    {.control = Control::glideTime, .id = "glide_time", .name = "Glide", .group = "All four",
+     .explanation = "How long a glide note takes to slide.",
+     .unit = "steps", .lowest = 0.25, .highest = 16, .defaultValue = 1, .scale = ControlScale::logarithmic,
+     .ofWholeSound = true},
 
     {.control = Control::tune, .id = "tune", .name = "Tune", .group = "Sound",
-     .explanation = "Moves the whole sound up or down from the note.",
+     .explanation = "Moves this oscillator up or down from the note.",
      .unit = "semitones", .lowest = -36, .highest = 36, .defaultValue = 0, .scale = ControlScale::whole},
     {.control = Control::fineTune, .id = "fine_tune", .name = "Fine", .group = "Sound",
-     .explanation = "Moves the whole sound by up to a semitone, in hundredths.",
+     .explanation = "Moves this oscillator by up to a semitone, in hundredths.",
      .unit = "cents", .lowest = -100, .highest = 100, .defaultValue = 0, .scale = ControlScale::whole},
     {.control = Control::subLevel, .id = "sub_level", .name = "Sub", .group = "Sound",
      .explanation = "Adds a square wave below the note, for weight.",
@@ -157,10 +161,6 @@ constexpr std::array<ControlInfo, controlCount> table{{
     {.control = Control::subOctave, .id = "sub_octave", .name = "Sub octave", .group = "Sound",
      .explanation = "How far below the sub plays.",
      .unit = "octaves", .lowest = 1, .highest = 2, .defaultValue = 1, .scale = ControlScale::whole},
-    {.control = Control::glideTime, .id = "glide_time", .name = "Glide", .group = "Sound",
-     .explanation = "How long a glide note takes to slide.",
-     .unit = "steps", .lowest = 0.25, .highest = 16, .defaultValue = 1, .scale = ControlScale::logarithmic,
-     .ofWholeSound = true},
     {.control = Control::width, .id = "width", .name = "Width", .group = "Sound",
      .explanation = "How much of each cycle the first half of the wave takes. 50% is the plain wave, and less sounds "
                     "thinner. Hiss and Clap have none.",
@@ -249,7 +249,7 @@ constexpr std::array<ControlInfo, controlCount> table{{
      .highest = lastOf(rolls), .defaultValue = 0, .scale = ControlScale::choice, .choices = rolls,
      .ofWholeSound = true},
     {.control = Control::volume, .id = "volume", .name = "Volume", .group = "Output",
-     .explanation = "Loudness of the instrument.",
+     .explanation = "Loudness of this oscillator.",
      .unit = "gain", .lowest = 0, .highest = 2, .defaultValue = 1, .scale = ControlScale::squared},
     {.control = Control::pan, .id = "pan", .name = "Pan", .group = "Output",
      .explanation = "Left or right.",
@@ -372,6 +372,16 @@ ControlValue toStore(const ControlInfo& info, double value)
     if (info.scale != ControlScale::choice)
         return usable;
     return std::string(info.choices[static_cast<std::size_t>(usable)].id);
+}
+
+// Settings of a newer version of the app stay where they are, because they may be big.
+ControlValues settingsOfOneOscillator(const ControlValues& settings, std::span<const ControlInfo> controls)
+{
+    ControlValues own;
+    for (const ControlInfo& info : controls)
+        if (const auto stored = settings.find(std::string(info.id)); !info.ofWholeSound && stored != settings.end())
+            own.insert(*stored);
+    return own;
 }
 
 OscillatorSound::OscillatorSound(const ControlValues& settings, Identity soundItBelongsTo) : sound(soundItBelongsTo)
