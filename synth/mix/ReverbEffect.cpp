@@ -11,6 +11,7 @@ namespace {
 
 constexpr double fadeSeconds = 0.02;
 constexpr double shortestGap = 0.001;   // So that a stretch of samples can be worked out at once.
+constexpr double longestGap = 1.5;      // Two steps at the slowest tempo and half speed.
 constexpr float silence = 0.00001f;     // 100 dB down, where a voice ends, too.
 constexpr float nearlyNothing = 1e-15f; // Even smaller numbers would take some computers much longer.
 
@@ -253,31 +254,40 @@ ReverbEffect::ReverbEffect(double sampleRateToUse)
     : sampleRate(sampleRateToUse)
     , fadeFrames(static_cast<int>(fadeSeconds * sampleRateToUse))
     , entrance(2,
-          framesFor(shortestGap + ReverbGap::highest / 1000.0 + longestOf(entranceTimes), sampleRateToUse),
+          framesFor(shortestGap + longestGap + longestOf(entranceTimes), sampleRateToUse),
           fadeFrames)
     , rounds(16, framesFor(longestOf(roundTimes), sampleRateToUse) + Sway::mostFrames(sampleRateToUse), fadeFrames)
     , sway(sampleRateToUse)
 {
-    set(settings);
+    set(settings, 0);
     arrive();
 }
 
-void ReverbEffect::follow(const Reverb& reverb)
+void ReverbEffect::follow(const Reverb& reverb, double stepFrames)
 {
-    if (reverb != settings)
-        set(reverb);
+    const double newGap = gapOf(reverb, stepFrames);
+    if (reverb != settings || newGap != gap)
+        set(reverb, newGap);
     if (isSilent())
         arrive();
 }
 
-void ReverbEffect::set(const Reverb& reverb)
+double ReverbEffect::gapOf(const Reverb& reverb, double stepFrames) const
+{
+    if (!reverb.gapSync)
+        return reverb.gap.value() / 1000.0;
+    return std::min(reverb.gapSteps.value() / 10.0 * stepFrames / sampleRate, longestGap);
+}
+
+void ReverbEffect::set(const Reverb& reverb, double newGap)
 {
     settings = reverb;
+    gap = newGap;
     const double seconds = reverb.length.value() / 1000.0;
     const double scale = std::sqrt(static_cast<double>(reverb.length.value()) / ReverbLength::highest);
     const Times times = timesFor(roundTimes, scale, 0, sampleRate);
     rounds.moveTo(times);
-    entrance.moveTo(timesFor(entranceTimes, scale, shortestGap + reverb.gap.value() / 1000.0, sampleRate));
+    entrance.moveTo(timesFor(entranceTimes, scale, shortestGap + gap, sampleRate));
 
     const Damping damping = dampingFor(times, reverb.highCut.value(), sampleRate * seconds, sampleRate);
     fresh.moveTo(damping.shareOfNew, fadeFrames);

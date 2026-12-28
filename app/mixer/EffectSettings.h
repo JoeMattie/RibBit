@@ -1,19 +1,44 @@
 #pragma once
 
+#include <vector>
+
 namespace iconsequence::mixer {
 
-// One thing that a person can set about a delay, as whole numbers for a slider.
-struct DelaySetting {
+// One thing that a person can set about an effect, as whole numbers for a slider. The functions need an effect of the
+// kind that the setting belongs to.
+struct EffectSetting {
     const char* name;
     const char* explanation;
     int lowest, highest;
-    int (*read)(const Delay&);
-    void (*write)(Delay&, int);
+    int (*read)(const Effect&);
+    void (*write)(Effect&, int);
     juce::String (*text)(int);
+    bool (*isShown)(const Effect&) = [](const Effect&) { return true; };
 };
 
-const std::array<DelaySetting, 5>& delaySettings();
+// A button among the sliders. It is lit while isOn says so.
+struct EffectButton {
+    const char* text;
+    const char* name; // For screen readers.
+    const char* explanation;
+    bool (*isOn)(const Effect&);
+    void (*press)(Effect&);
+};
 
-juce::String nameOf(const Effect&); // Empty for an empty place.
+struct EffectRow {
+    std::vector<EffectSetting> settings;    // Only one of them is shown at a time.
+    std::vector<EffectButton> buttons = {}; // At the right end of the row.
+};
+
+struct EffectKind {
+    const char* name;
+    Effect usual; // As it comes into the rack.
+    std::vector<EffectRow> rows;
+};
+
+const std::vector<EffectKind>& effectKinds();
+
+const EffectKind* kindOf(const Effect&); // Null for an empty place.
+juce::String nameOf(const Effect&);      // Empty for an empty place.
 
 } // namespace iconsequence::mixer

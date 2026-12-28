@@ -217,6 +217,29 @@ TEST_CASE("automation of the volumes counts for the echoes, and leaves the sends
     }
 }
 
+TEST_CASE("blocks of any size give the same reverb while automation changes and slides what goes into it")
+{
+    Song song = shortNoteWithEchoes();
+    song.effects[0] = Reverb{.length = ReverbLength{700}, .gapSync = true, .volume = Volume{100}};
+    slotIn(song, 0, {0, 5}) = Note{};
+    auto& automation = song.patterns[0].automation;
+    automation[{0, 1}].changes = {{"track.1.volume", 100.0}};
+    automation[{0, 6}] = {.changes = {{"track.1.volume", 10.0}, {"master.volume", 90.0}}, .glide = true};
+    const std::vector<float> whole = soundOf(song, 12 * step);
+    CHECK(whole != soundOf(shortNoteWithEchoes(), 12 * step));
+    for (const int block : {77, 512, 5000}) {
+        Playing playing(song);
+        playing.player.play(startOfSong(song));
+        std::vector<float> all;
+        while (all.size() < whole.size()) {
+            const auto left = static_cast<int>(whole.size() - all.size());
+            const std::vector<float> next = playing.record(std::min(block, left));
+            all.insert(all.end(), next.begin(), next.end());
+        }
+        CHECK(all == whole);
+    }
+}
+
 TEST_CASE("when a slow slide turns a track down, its echo gets quieter just as evenly")
 {
     constexpr int echo = 4; // How many steps it comes after the note.
