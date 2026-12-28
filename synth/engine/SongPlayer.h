@@ -217,7 +217,7 @@ private:
     void beginWithSavedSettings();
     int framesOfSlice(const PlayableSong& song, int framesLeft) const;
     Levels renderSlice(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand);
-    bool followAutomation(const PlayableSong& song, int frameCount);
+    bool followAutomation(const PlayableSong& song, int frameCount, bool stepHasBegun);
     void releaseSounded(std::size_t firstSongEvent, int frameCount);
     void releaseSounded(Layer layer, int track, std::size_t firstSongEvent, int frameCount);
     SoundedNote& soundedOn(Layer layer, int track);

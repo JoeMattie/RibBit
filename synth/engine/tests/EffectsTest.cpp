@@ -402,7 +402,7 @@ TEST_CASE("each Play out of silence sounds the same, although a compressor takes
     CHECK(playing.record(2 * step) == first);
 }
 
-TEST_CASE("Play out of silence has the settings of a compressor at once, as an export does")
+TEST_CASE("Play out of silence has the faders and the settings of a compressor at once, as an export does")
 {
     Song song = shortNoteWithEchoes();
     song.effects[0] = Compressor{.threshold = CompressorThreshold{-36}, .gain = CompressorGain{48}};
@@ -410,6 +410,8 @@ TEST_CASE("Play out of silence has the settings of a compressor at once, as an e
     Song changed = song;
     SUBCASE("the settings") { changed.effects[0] = Compressor{.threshold = CompressorThreshold{-20}}; }
     SUBCASE("the amount") { changed.tracks[0].sends[0] = Volume{80}; }
+    SUBCASE("the fader") { changed.tracks[0].volume = Volume{20}; }
+    SUBCASE("Master") { changed.masterVolume = Volume{20}; }
     Playing playing(song);
     playing.player.play(startOfSong(song));
     playing.record(2 * step);
