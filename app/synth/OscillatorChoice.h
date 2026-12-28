@@ -18,6 +18,8 @@ public:
 
     // Call when the song or the open instrument changed.
     void refresh();
+    // Call when automation may have changed a wave, up to once per screen refresh.
+    void followHeard();
 
     void resized() override;
 

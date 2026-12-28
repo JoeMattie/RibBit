@@ -118,6 +118,9 @@ public:
 
     explicit SongPlayer(double sampleRate, PlayOptions options = {}, Limiting limiting = Limiting::byMixer);
 
+    /// See HeardSettings. Call it while nothing is rendered.
+    void showHeardOn(HeardValues* screen) { heard.showOn(screen); }
+
     /// Goes on with the song where another player is, for a change of sample rate. See
     /// Sequencer::carryOnFrom(). Notes that sound now are not taken over.
     void carryOnFrom(const SongPlayer& old);

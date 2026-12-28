@@ -93,6 +93,16 @@ EnvelopeShape SynthDisplay::envelopeNow() const
 
 void SynthDisplay::refresh()
 {
+    show(true);
+}
+
+void SynthDisplay::followHeard()
+{
+    show(false);
+}
+
+void SynthDisplay::show(bool lightsUp)
+{
     setEnabled(!instrument.isEmptySlot());
     const auto soundNow = instrument.oscillatorHere();
     const auto isOtherSound = std::exchange(sound, soundNow) != soundNow;
@@ -104,8 +114,10 @@ void SynthDisplay::refresh()
     envelope = std::move(nextEnvelope);
     if (isOtherSound)
         lightUp(Part::none);
-    else if (waveChanges || envelopeChanges)
+    else if (lightsUp && (waveChanges || envelopeChanges))
         lightUp(waveChanges ? Part::wave : Part::envelope);
+    else if (waveChanges || envelopeChanges)
+        repaint();
 
     if (std::exchange(showsDrawing, drawing.isOn()) != drawing.isOn()) {
         drawn.reset();
