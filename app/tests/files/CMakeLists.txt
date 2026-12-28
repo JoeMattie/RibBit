@@ -16,7 +16,7 @@ iconsequence_app_test(files SOURCES
     SLOW OwnSoundsTest.cpp SaveOverTest.cpp RealDiskTest.cpp ExportWhilePlayingTest.cpp ExportChoicesTest.cpp
     ExportMp3Test.cpp ExportMidiTest.cpp EffectsInFilesTest.cpp
     FilesPageTest.cpp QuickClicksTest.cpp ComingBackTest.cpp ComingBackToSoundsTest.cpp DeleteCopiesTest.cpp
-    SaveDuringSaveAsTest.cpp OldChordsTest.cpp OtherSongOnDiskTest.cpp
+    SaveDuringSaveAsTest.cpp OldChordsTest.cpp BothSongsOnDiskTest.cpp OtherSongOnDiskTest.cpp
     AnswersBehindTest.cpp EscapeTest.cpp FocusTest.cpp KeptFocusTest.cpp RecoveredPlaceTest.cpp SongListClicksTest.cpp
     TakenNamesTest.cpp SavedElsewhereTest.cpp DeletedElsewhereTest.cpp
     BringingOverTest.cpp SaveKeepsOthersTest.cpp PicturesTest.cpp

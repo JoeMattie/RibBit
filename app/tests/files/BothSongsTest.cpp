@@ -325,6 +325,37 @@ TEST_CASE("after a crash, work whose file is open in the other place comes back 
     CHECK(rig.desk.file() == rig.song("Bus"));
 }
 
+TEST_CASE("after a crash, a song does not replace its own file when that one is open in the other place by then")
+{
+    AfterCrash rig{{{"Bus of last week", a, "Old bus"}}};
+    const auto bus = rig.addSong("Bus");
+    DeskRig::putOnDisk(bus, "bus");
+    rig.start();
+    rig.answer("Recover");
+    rig.desk.show(b);
+    rig.settle();
+    rig.desk.open(bus);
+    rig.settle();
+    REQUIRE(rig.desk.file() == bus);
+    rig.desk.show(a);
+    rig.settle();
+    rig.keeper->foundAt = pathTo(bus); // Only now does the app find out what its old file is called here.
+    rig.desk.save();
+    rig.settle();
+    REQUIRE(rig.desk.file() == bus);
+    rig.answer("Replace");
+    CHECK(rig.asked() == "Nothing was saved.");
+    CHECK(rig.askedText().startsWith(questions::quoted("Bus.rib") + " is open in B."));
+    rig.answer("Other place");
+    rig.windows->choose(rig.song("Ferry"));
+    rig.settle();
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(rig.desk.file() == rig.song("Ferry"));
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    REQUIRE(rig.keeper->allSaves.size() == 1);
+    CHECK(rig.keeper->allSaves.front().file == pathTo(rig.song("Ferry")));
+}
+
 TEST_CASE("with real files, two songs come back after one crash and after the next one")
 {
     const test::TemporaryFolder disk;
