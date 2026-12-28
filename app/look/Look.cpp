@@ -15,18 +15,6 @@ const juce::Identifier warningProperty{"warning"};
 const juce::Identifier smallWordsProperty{"smallWords"};
 const juce::Identifier marginProperty{"marginAboveAndBelow"};
 
-// A triangle with an exclamation mark cut out of it.
-void drawWarningSign(juce::Graphics& g, juce::Rectangle<float> area)
-{
-    juce::Path triangle;
-    triangle.addTriangle(12.0f, 1.0f, 23.5f, 21.5f, 0.5f, 21.5f);
-    auto sign = triangle.createPathWithRoundedCorners(2.0f);
-    sign.setUsingNonZeroWinding(false);
-    sign.addRectangle(10.7f, 8.0f, 2.6f, 6.5f);
-    sign.addRectangle(10.7f, 16.4f, 2.6f, 2.6f);
-    g.fillPath(sign, juce::RectanglePlacement{}.getTransformToFit(sign.getBounds(), area));
-}
-
 // Both ship with their system, so there is no font to download or license.
 juce::String systemFontName()
 {
@@ -92,6 +80,17 @@ void drawPanel(juce::Graphics& g, juce::Rectangle<int> bounds)
 {
     g.setColour(colour::panel);
     g.fillRoundedRectangle(bounds.toFloat(), size::corner);
+}
+
+void drawWarningSign(juce::Graphics& g, juce::Rectangle<float> area)
+{
+    juce::Path triangle;
+    triangle.addTriangle(12.0f, 1.0f, 23.5f, 21.5f, 0.5f, 21.5f);
+    auto sign = triangle.createPathWithRoundedCorners(2.0f);
+    sign.setUsingNonZeroWinding(false);
+    sign.addRectangle(10.7f, 8.0f, 2.6f, 6.5f);
+    sign.addRectangle(10.7f, 16.4f, 2.6f, 2.6f);
+    g.fillPath(sign, juce::RectanglePlacement{}.getTransformToFit(sign.getBounds(), area));
 }
 
 void drawSilentSign(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour)

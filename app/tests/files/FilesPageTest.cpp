@@ -74,8 +74,8 @@ TEST_CASE("the page has buttons to save and to open the SONG window")
     const auto& window = rig.openSongWindow();
     CHECK(window.getWidth() == 1248);
     CHECK(window.getHeight() == 668);
-    for (const auto* text : {"New", "Save", "Save as", "Export project file", "Export WAV, MP3 or MIDI", "Save picture",
-                             "Open", "Cancel", "Delete", "Close"})
+    for (const auto* text : {"New", "Save", "Save new", "Export project file", "Export WAV, MP3 or MIDI",
+                             "Save picture", "Open", "Cancel", "Delete", "Close"})
         CHECK(PageRig::button(*rig.songWindow(), text).getHeight() >= look::size::touchTarget);
 }
 
@@ -96,10 +96,14 @@ TEST_CASE("each button in the SONG window does what it says")
         rig.press(window, "Save");
         CHECK_FALSE(rig.desk.hasUnsavedChanges());
     }
-    SUBCASE("Save as")
+    SUBCASE("Save new")
     {
-        rig.press(window, "Save as");
-        CHECK(rig.windows->heading.contains("Save"));
+        auto& title = test::find<juce::TextEditor>(window, "Title");
+        title.selectAll();
+        title.insertTextAtCaret("Last bus");
+        rig.settle();
+        rig.press(window, "Save new");
+        CHECK(rig.desk.file() == rig.song("Last bus"));
     }
     SUBCASE("Export project file")
     {
@@ -410,7 +414,8 @@ TEST_CASE("Cancel in the system's window for files leaves the SONG window as it 
 {
     ClickedPage rig;
     const auto* window = rig.songWindow();
-    rig.click(rig.placeOf("Save as"));
+    rig.desk.saveAs(); // With its keys.
+    rig.settle();
     rig.windows->cancel();
     rig.settle();
     REQUIRE(rig.songWindow() == window);
@@ -450,12 +455,11 @@ TEST_CASE("everything else in the SONG window leaves it open")
         rig.click(rig.placeOf("New"));
         CHECK(rig.keeper->events.back() == "opened");
     }
-    SUBCASE("Save as")
+    SUBCASE("Overwrite, for the song that is selected")
     {
-        rig.click(rig.placeOf("Save as"));
-        rig.windows->choose(rig.song("Bus"));
-        rig.settle();
-        CHECK(rig.desk.file() == rig.song("Bus"));
+        rig.click(rig.placeOf("Overwrite"));
+        rig.answer("Cancel");
+        CHECK(rig.keeper->allSaves.empty());
     }
     SUBCASE("Export project file")
     {

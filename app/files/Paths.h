@@ -21,6 +21,12 @@ inline std::filesystem::path pathTo(const juce::File& file)
     return path.has_root_name() && !path.has_root_directory() ? path / "/" : path;
 }
 
+// By their names alone. Nothing is inside an empty one.
+inline bool liesIn(const juce::File& folder, const juce::File& around)
+{
+    return around != juce::File{} && (folder == around || folder.isAChildOf(around));
+}
+
 inline juce::Time timeOf(std::filesystem::file_time_type time)
 {
     // macOS 11 has no std::chrono::clock_cast, so this goes by how long ago it was.
