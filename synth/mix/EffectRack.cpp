@@ -61,13 +61,16 @@ void EffectRack::filter(const TrackBlocks& tracks, const TrackBlocks& earlier, c
     const auto ringsNoMore = [](const Place& place) { return place.passage.isSilent(); };
     const bool compressorsStartAfresh = startsAfresh && std::ranges::all_of(places, ringsNoMore);
     for (std::size_t number = 0; number < places.size(); ++number) {
+        Passage& passage = places[number].passage;
         std::array<HeardValue, trackCount> amounts;
         for (std::size_t track = 0; track < amounts.size(); ++track)
             amounts[track] = shareOf(wanted.sends[track][number]);
-        places[number].passage.follow(wanted.effects[number], amounts);
+        passage.follow(wanted.effects[number], amounts);
+        if (startsAfresh)
+            passage.arriveInSilence();
         if (compressorsStartAfresh)
-            places[number].passage.compressor.startAfresh();
-        places[number].passage.letThrough(tracks);
+            passage.compressor.startAfresh();
+        passage.letThrough(tracks);
         places[number].passageOfSongBefore.letThrough(earlier);
     }
 }
@@ -77,6 +80,14 @@ void EffectRack::Passage::follow(const HeardEffect& wanted, const std::array<Hea
     followIfWanted<HeardFilter>(filter, wanted, amounts);
     followIfWanted<HeardEq>(eq, wanted, amounts);
     followIfWanted<HeardCompressor>(compressor, wanted, amounts);
+}
+
+void EffectRack::Passage::arriveInSilence()
+{
+    if (filter.isSilent())
+        filter.arrive();
+    if (eq.isSilent())
+        eq.arrive();
 }
 
 void EffectRack::Passage::letThrough(const TrackBlocks& tracks)
@@ -147,7 +158,7 @@ void EffectRack::followSends(Place& place, std::size_t number, const HeardRack& 
     for (std::size_t track = 0; track < place.sends.size(); ++track) {
         const HeardValue amount = shareOf(wanted.sends[track][number]);
         // Nobody hears a jump while the place is closed, and later nothing may be left of the way there.
-        if (isFirstBlock || place.isClosed())
+        if (isFirstBlock || startsAfresh || place.isClosed())
             place.sends[track].jumpTo(amount.now);
         else
             place.sends[track].follow(amount, moveFrames);

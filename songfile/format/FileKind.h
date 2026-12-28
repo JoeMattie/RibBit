@@ -44,6 +44,8 @@ inline constexpr int effectsVersion = 9;
 inline constexpr int reverbVersion = 11;
 /// Of a song with a filter among its effects.
 inline constexpr int filterVersion = 12;
+/// Of a song in which an automation note changes what a track sends to an effect. 13 is that of the later speeds.
+inline constexpr int automatedSendsVersion = 14;
 /// Of a song with a compressor among its effects.
 inline constexpr int compressorVersion = 15;
 /// Of a song with an EQ among its effects.

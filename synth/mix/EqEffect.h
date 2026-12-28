@@ -24,6 +24,9 @@ public:
     /// All tracks go past it from now on, also without a click.
     void leave();
 
+    /// Is at once where it was going. That clicks while anything sounds in it.
+    void arrive();
+
     /// Changes the tracks where they are.
     void letThrough(const TrackBlocks& tracks);
 

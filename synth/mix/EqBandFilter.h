@@ -25,6 +25,9 @@ public:
     /// one in it.
     void follow(const HeardEqBand& asked, bool atOnce);
 
+    /// Leaves out the rest of the way.
+    void arrive();
+
     /// Call this before the first frame of each step. `loudestBefore` is what went into the first band in the step
     /// before, and `liftAfter` is how much louder the bands after this one can make a tone.
     void beginStep(const Lanes& isUsed, const Lanes& loudestBefore, float liftAfter);
@@ -47,7 +50,6 @@ public:
 private:
     bool isStill() const;
     bool changesSound() const;
-    void arrive();
     EqCoefficients design(double octaves, double decibels, double octavesOfQ) const;
     void forgetSilence(const Lanes& isUsed, const Lanes& loudestBefore, float liftAfter);
 
