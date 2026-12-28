@@ -518,6 +518,27 @@ TEST_CASE("Edit is purple while a note changes what only the large view shows, a
     }
 }
 
+TEST_CASE("an EQ whose Edit is purple can be taken out or replaced, and Undo brings both back")
+{
+    for (const Effect& next : std::vector<Effect>{NoEffect{}, Compressor{}})
+        for (const bool isLargeViewOpen : {false, true}) {
+            CAPTURE(next.index());
+            CAPTURE(isLargeViewOpen);
+            EqWithNote rig{{{"effect.4.eq.band.3.frequency", 1500.0}}};
+            auto& button = find<juce::TextButton>(*rig.panel, "Back to all effects");
+            if (!isLargeViewOpen)
+                rig.press("Back to all effects");
+            rig.change(next);
+            CHECK_FALSE(rig.isOpen());
+            CHECK(button.getParentComponent() == nullptr);
+            CHECK_FALSE(button.getTooltip().contains("out of the note"));
+            rig.undo();
+            CHECK(rig.app.editor.song() == rig.before);
+            CHECK(isPurple(button));
+            CHECK(button.getTooltip().endsWith("A right click takes Frequency and Q of all bands out of the note."));
+        }
+}
+
 namespace {
 
 /// Two automation notes lead band 2 up from 100 Hz to 3 kHz, and band 3 down from +6 to -6 dB, between the steps 3 and
