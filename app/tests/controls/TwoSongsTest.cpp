@@ -338,6 +338,58 @@ TEST_CASE("a song that is stopped in the background waits where it was heard las
     CHECK(workspace.playhead() == PlayPosition{0, 2});
 }
 
+TEST_CASE("another song takes the place of the one that waits, as if it had been opened there")
+{
+    TwoSongs rig;
+    Workspace& workspace = rig.workspace;
+    const Seen opened(workspace);
+    REQUIRE(workspace.change(setTempo(Tempo{151})));
+    workspace.selectInOrder(1, 2);
+    workspace.setLooping(true);
+    workspace.showSide(PatternSide::automation);
+    bool isPlaying = false;
+    SUBCASE("while nothing plays") {}
+    SUBCASE("while the one that waits plays")
+    {
+        isPlaying = true;
+        workspace.showSide(PatternSide::notes);
+        workspace.togglePlay();
+        rig.playStepByStep(2);
+    }
+    rig.change();
+    REQUIRE(workspace.isPlayingInBackground() == isPlaying);
+    const Seen inView(workspace);
+
+    REQUIRE(workspace.openAside(rig.other, songNamed("C")).ok());
+    CHECK_FALSE(workspace.isPlayingInBackground());
+    CHECK(rig.name() == "B");
+    CHECK(Seen(workspace) == inView);
+    rig.playStepByStep(2);
+    CHECK_FALSE(workspace.isPlayingInBackground());
+
+    rig.change();
+    CHECK(rig.app.editor.song() == songNamed("C"));
+    CHECK(Seen(workspace) == opened);
+    CHECK_FALSE(workspace.isPlaying());
+    CHECK_FALSE(rig.app.editor.canUndo());
+    workspace.togglePlay();
+    rig.playStepByStep(2);
+    CHECK(workspace.isPlaying());
+}
+
+TEST_CASE("a damaged song does not take the place of the one that waits, and that one plays on")
+{
+    TwoSongs rig;
+    rig.workspace.togglePlay();
+    rig.playStepByStep(2);
+    rig.change();
+    Song damaged = songNamed("C");
+    damaged.order.clear();
+    CHECK_FALSE(rig.workspace.openAside(rig.other, damaged).ok());
+    CHECK(rig.other.snapshot()->name == "A");
+    CHECK(rig.workspace.isPlayingInBackground());
+}
+
 TEST_CASE("the other song goes on when there is nothing to play in the song in view")
 {
     TwoSongs rig;

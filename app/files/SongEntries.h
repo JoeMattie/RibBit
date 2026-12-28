@@ -34,7 +34,8 @@ private:
 const SongBrowser::Row* entryOf(const std::vector<SongBrowser::Row>&, const std::filesystem::path&);
 
 juce::String textForScreenReader(const SongBrowser&, const SongBrowser::Row&);
-// Such as "Open now", or "v3 open, newest v7" in Version mode. Empty for a song that is not open.
+// Such as "Open now", or "Open in B" for the other of two songs. In Version mode also "v3 open, newest v7" or "v3 open,
+// v7 in B". Empty for a song that is not open.
 juce::String openMark(const SongBrowser&, const SongBrowser::Row& song);
 juce::String versionsOf(const SongBrowser::Row& song); // Such as "7 versions". Empty for a song with one.
 juce::String timeSaved(const SongBrowser::Row& song);

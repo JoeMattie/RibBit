@@ -59,8 +59,8 @@ TrackLockButton::TrackLockButton(AppContext& context)
             return switchOff(workspace, song);
         if (!hasNotes(song.song()))
             return switchOn(workspace);
-        desk.ask(questions::switchTrackLockOn(notesThatTrackLockChanges(song.song())),
-                 {[&workspace] { switchOn(workspace); }});
+        desk.askAboutSong(questions::switchTrackLockOn(notesThatTrackLockChanges(song.song())),
+                          {[&workspace] { switchOn(workspace); }});
     });
     songChanges.addChangeListener(this);
     setOn(editor.song().trackLock);
