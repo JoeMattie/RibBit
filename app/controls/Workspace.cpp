@@ -914,7 +914,8 @@ Press Workspace::pressKey(Pitch pitch, Press slidFrom, const KeyTouch& touch)
     if (isRecordingKeys())
         return pressToRecord(note, slidFrom, when);
     WaitingKeys::Key key{.press = held.newPress(), .note = note};
-    decideArp(note);
+    if (heldKeys.isEmpty())
+        decideArp(note);
     if (slidFrom == Press::none) {
         settle({.sameChord = waitingKeys.takeSettled(when)});
         if (needsMoreFingersThanAreDown(pitch)) {
@@ -1029,8 +1030,6 @@ bool Workspace::hasArpOn(const Note& note) const
 /// The first key decides it for all that come until none is held any more.
 void Workspace::decideArp(const Note& ofFirstKey)
 {
-    if (!heldKeys.isEmpty())
-        return;
     keysAreArp = hasArpOn(ofFirstKey);
     arpTrack = cursorPosition.track;
 }
@@ -1699,9 +1698,10 @@ Press Workspace::pressToRecord(const Note& note, Press slidFrom, LiveEngine::Clo
         letGoOfAllRecorded(when);
     settleUntil(when);
     tellTakeOfSteps();
-    decideArp(note);
     const bool hasSlid = slidFrom != Press::none;
     const bool areOthersHeld = recorded.isAnyHeld();
+    if (!areOthersHeld)
+        decideArp(note); // Also while keys from before the recording are held.
     const bool isTogether = !hasSlid && areOthersHeld && waitingKeys.isTogetherWithLast(when);
 
     WaitingKeys::Key key{.press = held.newPress(), .note = note};

@@ -123,16 +123,16 @@ struct RecordingRig : MidiRig {
 
 /// Arp is on, and the pattern has 8 steps.
 struct ArpRecordingRig : RecordingRig {
-    ArpRecordingRig() : RecordingRig(8)
+    explicit ArpRecordingRig(bool withRecord = true) : RecordingRig(8, withRecord)
     {
         REQUIRE(app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "arpeggio", "on")));
         deliverChanges();
     }
 
-    /// What was held for the note on this step of track 1, or nothing when no note is there.
-    std::vector<int> keysAt(int step) const
+    /// What was held for the note on this step, or nothing when no note is there.
+    std::vector<int> keysAt(int step, int track = 1) const
     {
-        const Note* note = noteAt(0, step - 1);
+        const Note* note = noteAt(track - 1, step - 1);
         std::vector<int> pitches;
         if (note != nullptr && !note->arp)
             pitches.push_back(note->pitch.value());
@@ -1061,6 +1061,71 @@ TEST_CASE("an arp note that is recorded after a pause has only its own keys")
     CHECK(rig.steps() == "n.-.n.-.");
     CHECK(rig.keysAt(1) == std::vector{48, 52});
     CHECK(rig.keysAt(5) == std::vector{50, 57});
+}
+
+TEST_CASE("an arp note from before the recording decides nothing about the first keys in it")
+{
+    ArpRecordingRig rig(false);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48); // Written on step 1, where the cursor is.
+    rig.touch(2, 52);
+    rig.goTo(240);
+    rig.cursorOn(3, 1);
+    rig.app.workspace.setRecordOn(true);
+    rig.goTo(260);
+    rig.touch(3, 55);
+    rig.touch(4, 60);
+    rig.goTo(400);
+    CHECK(rig.levelOf(1) > silent); // The old one goes on.
+    CHECK(rig.levelOf(3) > silent);
+    rig.lift(1);
+    rig.lift(2);
+    rig.goTo(490);
+    CHECK(rig.levelOf(1) <= silent);
+    CHECK(rig.levelOf(3) > silent);
+    rig.goTo(510);
+    rig.lift(3);
+    rig.lift(4);
+    rig.goTo(700);
+    CHECK(rig.steps(1) == "n.......");
+    CHECK(rig.keysAt(1) == std::vector{48, 52});
+    CHECK(rig.steps(3) == "..n.-...");
+    CHECK(rig.keysAt(3, 3) == std::vector{55, 60});
+    CHECK_FALSE(rig.app.workspace.hasHeldNoteOwners());
+}
+
+TEST_CASE("a recorded key that has to wait for a row does not sound on that of an arp note from before")
+{
+    ArpRecordingRig rig(false);
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    rig.goTo(240);
+    REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "arpeggio", "off")));
+    rig.deliverChanges();
+    rig.app.workspace.setRecordOn(true);
+    rig.goTo(260);
+    for (const int finger : {3, 4, 5, 6})
+        rig.touch(finger, 52 + 2 * finger); // Three rows are free, so the last key is silent.
+    rig.goTo(270);
+    rig.lift(3); // Now it has the row of this one, which would be over at 375 ms.
+    rig.goTo(480);
+    CHECK(rig.levelOf(2) > silent);
+    rig.goTo(510);
+    for (int finger = 1; finger <= 6; ++finger)
+        rig.lift(finger);
+    rig.goTo(700);
+    CHECK(rig.steps(1) == "n.n-....");
+    CHECK(rig.keysAt(3) == std::vector{58});
+    for (const int track : {2, 3, 4}) {
+        CAPTURE(track);
+        CHECK(rig.steps(track) == "..n.-...");
+        CHECK(rig.keysAt(3, track) == std::vector{56 + 2 * track});
+        CHECK(rig.levelOf(track) <= silent);
+    }
+    CHECK_FALSE(rig.app.workspace.hasHeldNoteOwners());
 }
 
 TEST_CASE("a finger that slides within an arp note writes the new chord on the step where it does")
