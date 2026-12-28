@@ -191,6 +191,14 @@ ControlName automated::nameOf(std::size_t number)
 {
     if (number == masterVolume)
         return {.owner = Owner::master, .setting = "volume"};
+    if (number >= firstOfEffects) {
+        const auto [place, control] = EffectSetting::from(number);
+        const EffectControl& info = effectControls()[control];
+        return {.owner = Owner::effect,
+            .number = static_cast<int>(place) + 1,
+            .setting = std::string(info.setting),
+            .kind = std::string(info.kind)};
+    }
     if (number >= firstOfTracks) {
         const std::size_t ofTracks = number - firstOfTracks;
         const std::size_t inTrack = ofTracks % controlsOfTrack;
@@ -211,7 +219,7 @@ ControlValue automated::toStore(std::size_t number, float value)
     if (number < firstOfTracks)
         return iconsequence::toStore(controlInfo(Setting::from(number).control), value);
     const auto ofTrack = static_cast<TrackControl>((number - firstOfTracks) % controlsOfTrack);
-    if (number != masterVolume && (ofTrack == TrackControl::mute || ofTrack == TrackControl::solo))
+    if (number < masterVolume && (ofTrack == TrackControl::mute || ofTrack == TrackControl::solo))
         return std::string(value != 0 ? "on" : "off");
     return std::round(double{value});
 }

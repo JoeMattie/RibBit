@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/model/EffectControls.h"
+
 #include <vector>
 
 namespace iconsequence::mixer {
@@ -44,5 +46,8 @@ const std::vector<EffectKind>& effectKinds();
 
 const EffectKind* kindOf(const Effect&); // Null for an empty place.
 juce::String nameOf(const Effect&);      // Empty for an empty place.
+
+// What automation notes change with this setting of the effect. Null when it has no such setting.
+const EffectControl* controlOf(const Effect&, std::string_view id);
 
 } // namespace iconsequence::mixer

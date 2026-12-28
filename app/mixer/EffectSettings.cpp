@@ -219,4 +219,12 @@ juce::String nameOf(const Effect& effect)
     return kind == nullptr ? "" : kind->name;
 }
 
+const EffectControl* controlOf(const Effect& effect, std::string_view id)
+{
+    const auto controls = effectControls();
+    const auto found = std::ranges::find_if(
+        controls, [&](const EffectControl& each) { return each.setting == id && each.valueIn(effect); });
+    return found == controls.end() ? nullptr : &*found;
+}
+
 } // namespace iconsequence::mixer

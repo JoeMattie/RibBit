@@ -34,10 +34,11 @@ struct SelectedMixer : MixerRig {
     {
         return workspace.shownAutomation().at(slot).changes.at(name);
     }
-    /// The settings of the tracks and the Master are the ones from before.
+    /// The settings of the tracks, the effects and the Master are the ones from before.
     void checkSettingsStay() const
     {
         CHECK(app.editor.song().tracks == before.tracks);
+        CHECK(app.editor.song().effects == before.effects);
         CHECK(app.editor.song().masterVolume == before.masterVolume);
     }
 
@@ -106,6 +107,40 @@ TEST_CASE("a send that a selected note changes shows the value of the note, and 
     CHECK(rig.send(5, 2).amount() == 0);
 }
 
+TEST_CASE("a setting of an effect that a selected note changes goes into the note, and the others into the song")
+{
+    SelectedMixer rig;
+    rig.add("Filter", 2);
+    rig.putNote(place, {{"effect.2.filter.cutoff", 400.0}, {"effect.3.filter.cutoff", 500.0}}); // FX 3 is empty.
+    rig.deliverChanges();
+    rig.before = rig.app.editor.song();
+    auto& cutoff = rig.setting(2, "Cutoff", "Filter");
+    auto& resonance = rig.setting(2, "Resonance", "Filter");
+    CHECK(cutoff.getTextFromValue(cutoff.getValue()) == "400 Hz");
+    CHECK(cutoff.isInNote());
+    CHECK_FALSE(resonance.isInNote());
+    CHECK_FALSE(rig.setting(3, "Cutoff", "Filter").isInNote());
+
+    FaderMouse{cutoff}.turnWheel(1);
+    CHECK(std::get<double>(rig.changeAt(place, "effect.2.filter.cutoff")) > 400);
+    rig.checkSettingsStay();
+    CHECK(rig.changeAt(place, "effect.3.filter.cutoff") == ControlValue{500.0});
+
+    // What the note shows does not get into the song along with something else.
+    const TrackFilter usual;
+    FaderMouse{resonance}.turnWheel(1);
+    const Resonance higher{usual.resonance.value() + 1};
+    CHECK(rig.app.editor.song().effects[1] == Effect{TrackFilter{.resonance = higher}});
+    click(*rig.panel, "FX 2 Filter High");
+    CHECK(rig.app.editor.song().effects[1] ==
+          Effect{TrackFilter{.type = TrackFilter::Type::high, .resonance = higher}});
+
+    rig.workspace.tapSlot(empty);
+    rig.deliverChanges();
+    CHECK(cutoff.getTextFromValue(cutoff.getValue()) == "1 kHz");
+    CHECK_FALSE(cutoff.isInNote());
+}
+
 TEST_CASE("the rest of a drag of a fader goes nowhere when its note is not selected any more")
 {
     const std::vector<std::pair<const char*, void (*)(Workspace&)>> endings{
@@ -167,10 +202,12 @@ TEST_CASE("the wheel over a volume begins a new step to undo with each note")
 
 namespace {
 
-/// The board in a window, where clicks go the whole way through JUCE. So two of them can be a double click.
+/// Both parts of the mixer in windows, where clicks go the whole way through JUCE. So two of them can be a double
+/// click.
 struct ClickedMixer : SelectedMixer {
     void rightClick(const juce::Component& target, int clicks = 1)
     {
+        auto& window = panel->isParentOf(&target) ? windowOfEffects : windowOfBoard;
         window.button = juce::ModifierKeys::rightButtonModifier;
         time += 5000; // Much later than the last one.
         for (int count = 0; count < clicks; ++count) {
@@ -183,7 +220,7 @@ struct ClickedMixer : SelectedMixer {
 
     const DoubleClickTime doubleClickTime{500};
     juce::int64 time = 1'000'000;
-    HiddenWindow window{board()};
+    HiddenWindow windowOfBoard{board()}, windowOfEffects{*panel};
 };
 
 struct Purple {
@@ -197,6 +234,7 @@ const std::vector<Purple> purpleOnes{
     {"track.1.mute", [](ClickedMixer& rig) -> juce::Component& { return rig.button(1, "mute"); }},
     {"track.2.solo", [](ClickedMixer& rig) -> juce::Component& { return rig.button(2, "solo"); }},
     {"track.4.send_1", [](ClickedMixer& rig) -> juce::Component& { return rig.send(4, 1); }},
+    {"effect.1.delay.repeats", [](ClickedMixer& rig) -> juce::Component& { return rig.setting(1, "Repeats"); }},
 };
 
 bool saysHowToTakeOut(juce::Component& control)
@@ -218,6 +256,7 @@ TEST_CASE("a right click takes a purple control of the mixer out of the note, an
                 auto changes = rig.workspace.shownAutomation().at(place).changes;
                 changes["track.2.solo"] = std::string{"on"};
                 changes["track.4.send_1"] = 30.0;
+                changes["effect.1.delay.repeats"] = 60.0;
                 rig.putNote(place, changes);
                 rig.workspace.setArmed(isArmed);
                 rig.deliverChanges();
@@ -235,6 +274,8 @@ TEST_CASE("a right click takes a purple control of the mixer out of the note, an
                 CHECK(rig.button(1, "mute").getToggleState() == changes.contains("track.1.mute"));
                 CHECK(rig.button(2, "solo").getToggleState() == changes.contains("track.2.solo"));
                 CHECK(rig.send(4, 1).amount() == (changes.contains("track.4.send_1") ? 30 : 0));
+                const int repeats = changes.contains("effect.1.delay.repeats") ? 60 : Delay{}.repeats.value();
+                CHECK(rig.setting(1, "Repeats").amount() == repeats);
 
                 rig.workspace.undo();
                 rig.deliverChanges();
@@ -251,6 +292,7 @@ TEST_CASE("a right click in the mixer does what it always did where the note cha
     rig.rightClick(rig.fader("Track 4"));
     rig.rightClick(rig.number("Track 4"));
     rig.rightClick(rig.send(4, 1));
+    rig.rightClick(rig.setting(1, "Repeats"));
     CHECK(rig.app.editor.song() == rig.before);
     rig.rightClick(rig.button(2, "mute"));
     CHECK(rig.settings(1).mute);

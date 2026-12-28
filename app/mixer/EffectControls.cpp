@@ -26,8 +26,7 @@ void EffectControls::add(const EffectSetting& setting)
     auto* box = sliders.add(new SliderBox(setting.name, range, setting.text));
     const auto usual = box->getTextFromValue(box->getDoubleClickReturnValue());
     box->setTitle(getTitle() + " " + setting.name);
-    box->setTooltip(juce::String(setting.explanation) + ".\nDrag to change. Double-click to return to " + usual + ".");
-    box->onValueChange = [this, &setting, box] { changeWith(setting, *box); };
+    box->explain(juce::String(setting.explanation) + ".\nDrag to change. Double-click to return to " + usual + ".");
     addChildComponent(box);
 }
 
@@ -43,27 +42,20 @@ void EffectControls::add(const EffectButton& button)
     addAndMakeVisible(added);
 }
 
-void EffectControls::changeWith(const EffectSetting& setting, SliderBox& box)
+std::vector<BoxOfSetting> EffectControls::boxes() const
 {
-    if (!isHere())
-        return; // The effect was taken out while a hand held the box.
-    Effect changed = shown;
-    setting.write(changed, box.amount());
-    shown = changed; // Another setting can change before the next show(), and must not bring back this one.
-    onChange(box, changed);
+    std::vector<BoxOfSetting> all;
+    for (const auto& row : kind.rows)
+        for (const auto& setting : row.settings)
+            all.push_back({*sliders[static_cast<int>(all.size())], kind, setting});
+    return all;
 }
 
 void EffectControls::press(const EffectButton& button)
 {
     beforePress();
-    if (!isHere())
-        return;
-    Effect changed = shown;
-    button.press(changed);
-    if (changed != shown)
-        onPress(changed);
-    else
-        show(changed); // It was lit already. A screen reader may have switched it by itself.
+    if (isHere())
+        onPress(button);
 }
 
 void EffectControls::show(const Effect& effect)

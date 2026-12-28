@@ -255,6 +255,92 @@ TEST_CASE("a send that is held stays with the hand, and Escape brings back the o
     CHECK(rig->box().amount() == 80);
 }
 
+namespace {
+
+/// A filter in FX 1 with Cutoff at 8 kHz. An automation note on step 3 makes 400 Hz of it, and from there it slides to
+/// 4 kHz on step 7.
+struct PlayingFilter : PlayingMixer {
+    PlayingFilter()
+    {
+        REQUIRE(workspace.change(setEffect(0, inSong)));
+        putNote(2, {{"effect.1.filter.cutoff", 400.0}});
+        putNote(6, {{"effect.1.filter.cutoff", 4000.0}}, true);
+        deliverChanges();
+        waitForTimers(600);
+        before = app.editor.song();
+    }
+
+    mixer::SliderBox& box() { return setting(1, "Cutoff", "Filter"); }
+    juce::String text() { return box().getTextFromValue(box().getValue()); }
+    const Effect& effect() const { return app.editor.song().effects[0]; }
+
+    const TrackFilter inSong{.cutoff = Cutoff{8000}};
+};
+
+} // namespace
+
+TEST_CASE("while the song plays, a setting of an effect moves with it, and only what a hand moves gets into the song")
+{
+    PlayingFilter rig;
+    rig.playTo(1.5);
+    const auto before = rig.text();
+    CHECK(before.endsWith("kHz"));
+    rig.playTo(2.1);
+    int last = rig.box().amount();
+    CHECK(rig.text().endsWith(" Hz"));
+    for (const double step : {3.5, 4.5, 5.5, 6.5}) {
+        rig.playTo(step);
+        CHECK(rig.box().amount() > last);
+        last = rig.box().amount();
+    }
+    CHECK_FALSE(rig.box().isInNote());
+    CHECK(rig.app.editor.song() == rig.before);
+
+    click(*rig.panel, "FX 1 Filter High");
+    TrackFilter expected = rig.inSong;
+    expected.type = TrackFilter::Type::high;
+    CHECK(rig.effect() == Effect{expected});
+    rig.playTo(7.5);
+    CHECK(rig.box().amount() == last);
+    FaderMouse{rig.box()}.turnWheel(1);
+    CHECK(rig.box().amount() == last + 1);
+    const int hertz = std::get<TrackFilter>(rig.effect()).cutoff.value();
+    CHECK(hertz > 4000);
+    CHECK(hertz < 5000);
+    rig.playTo(8.5);
+    CHECK(rig.box().amount() == last + 1);
+    CHECK_FALSE(rig.isChangedInPlay("effect.1.filter.cutoff"));
+
+    rig.waitForTimers(600);
+    rig.workspace.undo();
+    rig.workspace.undo();
+    CHECK(rig.app.editor.song() == rig.before);
+    rig.workspace.togglePlay();
+    rig.run(480);
+    rig.deliverChanges();
+    CHECK(rig.text() == before);
+}
+
+TEST_CASE("a setting that is held stays with the hand, and taking the effect out while the song moves it does no harm")
+{
+    PlayingFilter rig;
+    rig.playTo(3.5);
+    FaderMouse mouse{rig.box()};
+    mouse.press(80);
+    mouse.moveTo(60);
+    const int held = rig.box().amount();
+    rig.playTo(5.5);
+    CHECK(rig.box().amount() == held);
+    click(*rig.panel, "Remove FX 1");
+    const Song now = rig.app.editor.song();
+    mouse.moveTo(40);
+    mouse.release();
+    rig.playTo(6.5);
+    CHECK(rig.app.editor.song() == now);
+    CHECK(rig.effect() == Effect{NoEffect{}});
+    CHECK_FALSE(rig.isShown(rig.box()));
+}
+
 TEST_CASE("a typed volume is simply that number, also the one on the screen")
 {
     const std::vector<std::pair<juce::String, int>> cases{{"55", 55}, {"40", 40}, {"80", 80}, {"", 20}};

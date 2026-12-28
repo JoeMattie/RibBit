@@ -203,7 +203,7 @@ TEST_CASE("the screen learns when the sound thread has taken in a song and a com
 TEST_CASE("each number of a control leads back to its name, and a value to what a song stores")
 {
     for (const char* name : {"instrument.1.cutoff", "instrument.7.oscillator.3.tune", "instrument.99.sustain",
-             "track.1.volume", "track.16.solo", "track.3.mute", "master.volume"}) {
+             "track.1.volume", "track.16.solo", "track.3.mute", "master.volume", "effect.8.filter.cutoff"}) {
         CAPTURE(name);
         CHECK(automated::nameOf(automated::numberOf(named(name)).value()).text() == name);
     }
@@ -215,6 +215,8 @@ TEST_CASE("each number of a control leads back to its name, and a value to what 
     CHECK(stored("track.1.mute", 1.0f) == ControlValue(std::string("on")));
     CHECK(stored("track.1.solo", 0.0f) == ControlValue(std::string("off")));
     CHECK(stored("instrument.1.cutoff", 400.0f) == ControlValue(400.0));
+    for (std::size_t number = automated::firstOfEffects; number < automated::count; ++number)
+        CHECK(automated::toStore(number, 399.6f) == ControlValue(400.0));
 }
 
 TEST_CASE("the screen can read while the sound goes on")

@@ -34,20 +34,6 @@ juce::String textOf(mixer::SliderBox& box)
 {
     return box.getTextFromValue(box.getValue());
 }
-
-// There are two of the same name, one for milliseconds and one for steps, and only one of them can be seen.
-mixer::SliderBox& gapOf(EffectsRig& rig, int place)
-{
-    auto& either = rig.setting(place, "Gap", "Reverb");
-    mixer::SliderBox* found = nullptr;
-    for (auto* child : either.getParentComponent()->getChildren())
-        if (child->isVisible() && child->getTitle() == either.getTitle()) {
-            CHECK(found == nullptr);
-            found = dynamic_cast<mixer::SliderBox*>(child);
-        }
-    REQUIRE(found != nullptr);
-    return *found;
-}
 } // namespace
 
 TEST_CASE("a new song has a delay in FX 1, and no track sends anything")

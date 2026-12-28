@@ -8,6 +8,19 @@ ControlName ofTrack(int track, std::string setting)
     return {.owner = ControlName::Owner::track, .number = track + 1, .setting = std::move(setting)};
 }
 
+ControlName ofEffect(int place, const EffectControl& control)
+{
+    return {.owner = ControlName::Owner::effect,
+            .number = place + 1,
+            .setting = std::string{control.setting},
+            .kind = std::string{control.kind}};
+}
+
+const Effect& effectIn(const Song& song, int place)
+{
+    return song.effects[static_cast<size_t>(place)];
+}
+
 Volume volumeIn(const Song& song, const ControlName& name)
 {
     const bool isOfTrack = name.owner == ControlName::Owner::track;
@@ -63,37 +76,42 @@ void MixerPanel::connectTrack(int track)
 
 void MixerPanel::connectSend(int track, int place)
 {
-    auto& box = *board.strips()[track]->sendBoxes()[place];
-    const auto name = ofTrack(track, nameOfSend(place));
-    const auto stored = [&box] { return ControlValue{static_cast<double>(box.amount())}; };
-    connect(box);
-    box.onValueChange = [this, &box, name, stored] { move(box, name, stored()); };
-    box.onStay = [this, &box, name, stored] {
-        if (context.workspace.isArmed() && !context.workspace.valueInNote(name))
-            move(box, name, stored());
+    const auto amountIn = [track, place](const Song& song) {
+        return song.tracks[static_cast<size_t>(track)].sends[static_cast<size_t>(place)].value();
     };
-    box.onSetAgain = [this, name, stored] { context.workspace.moveControl(name, stored()); };
-    box.keepStill = [this, name] { return context.workspace.keepStill(name); };
-    box.ownAmount = [this, track, place] {
-        const auto& settings = context.workspace.songWithNote().tracks[static_cast<size_t>(track)];
-        return settings.sends[static_cast<size_t>(place)].value();
+    const auto stored = [](int amount) { return ControlValue{static_cast<double>(amount)}; };
+    connect(*board.strips()[track]->sendBoxes()[place], ofTrack(track, nameOfSend(place)), amountIn, stored);
+}
+
+void MixerPanel::connectSetting(int place, const mixer::BoxOfSetting& each)
+{
+    const auto& control = *mixer::controlOf(each.kind.usual, each.setting.id);
+    const auto amountIn = [place, each](const Song& song) {
+        const auto& effect = effectIn(song, place);
+        return mixer::kindOf(effect) == &each.kind ? each.setting.read(effect) : each.box.amount();
     };
-    box.onTakeOutOfNote = [this, name] { context.workspace.takeOutOfNote(name, this); };
-    box.rightClick.action = [this, name] { return context.workspace.takeOutOfNote(name); };
+    const auto stored = [each, &control](int amount) {
+        Effect effect = each.kind.usual;
+        each.setting.write(effect, amount);
+        return ControlValue{static_cast<double>(control.valueIn(effect).value())};
+    };
+    connect(each.box, ofEffect(place, control), amountIn, stored);
 }
 
 void MixerPanel::addCard(int place)
 {
     auto* card = cards.add(new mixer::EffectCard(place + 1));
-    for (auto* box : card->boxes())
-        connect(*box);
-    card->onChange = [this, place](mixer::SliderBox& box, const Effect& effect) {
-        change(box, setEffect(place, effect));
-    };
+    for (const auto& box : card->boxes())
+        connectSetting(place, box);
     card->onReplace = [this, place](const Effect& effect) { press(setEffect(place, effect)); };
+    card->onPress = [this, place](const mixer::EffectButton& button) {
+        Effect changed = effectIn(context.editor.song(), place); // The card can show what automation has made of it.
+        button.press(changed);
+        press(setEffect(place, changed));
+    };
     card->beforePress = [this] { showSong(); }; // The news of a change from elsewhere may still be on its way.
     card->onSwitch = [this, place] {
-        press(switchEffect(place, !isSwitchedOn(context.editor.song().effects[static_cast<size_t>(place)])));
+        press(switchEffect(place, !isSwitchedOn(effectIn(context.editor.song(), place))));
     };
     addAndMakeVisible(card);
 }
@@ -116,8 +134,20 @@ void MixerPanel::connect(mixer::VolumeControl& control, const ControlName& name)
     control.onLetGo = [this] { letGo(); };
 }
 
-void MixerPanel::connect(mixer::SliderBox& box)
+void MixerPanel::connect(mixer::SliderBox& box, const ControlName& name, std::function<int(const Song&)> amountIn,
+                         std::function<ControlValue(int)> stored)
 {
+    boxes.emplace_back(&box, name);
+    box.onValueChange = [this, &box, name, stored] { move(box, name, stored(box.amount())); };
+    box.onStay = [this, &box, name] {
+        if (context.workspace.isArmed() && !context.workspace.valueInNote(name))
+            box.onValueChange();
+    };
+    box.onSetAgain = [this, &box, name, stored] { context.workspace.moveControl(name, stored(box.amount())); };
+    box.keepStill = [this, name] { return context.workspace.keepStill(name); };
+    box.ownAmount = [this, amountIn] { return amountIn(context.workspace.songWithNote()); };
+    box.onTakeOutOfNote = [this, name] { context.workspace.takeOutOfNote(name, this); };
+    box.rightClick.action = [this, name] { return context.workspace.takeOutOfNote(name); };
     box.onDragStart = [this] { grab(); };
     box.beforeMove = [this] { showSong(); };
     box.onDragEnd = [this] { letGo(); };
@@ -131,17 +161,7 @@ void MixerPanel::move(const juce::Component& slider, const ControlName& name, co
     context.workspace.moveControl(name, value, this);
 }
 
-/// For what belongs to the effects. An automation note cannot hold it.
-void MixerPanel::change(const juce::Component& slider, const Command& command)
-{
-    if (context.workspace.refusesWhileArmed()) {
-        showSong(); // Also ends the drag, so the message comes once.
-        return;
-    }
-    beginOrGoOn(slider);
-    context.workspace.change(command, this);
-}
-
+/// For the buttons of the effects. An automation note cannot hold them.
 void MixerPanel::press(const Command& command)
 {
     // While a finger holds the grid, a second one must not change the song.
@@ -188,6 +208,19 @@ void MixerPanel::endUndoStep()
     context.workspace.letGoOfSlider(this);
 }
 
+void MixerPanel::heardControlsMoved()
+{
+    const auto& song = context.workspace.songOnControls();
+    board.showLevels(song);
+    showEffects(song);
+}
+
+void MixerPanel::showEffects(const Song& song)
+{
+    for (int place = 0; place < cards.size(); ++place)
+        cards[place]->show(effectIn(song, place));
+}
+
 void MixerPanel::showSong()
 {
     const auto& song = context.workspace.songOnControls();
@@ -199,8 +232,7 @@ void MixerPanel::showSong()
             card->forgetInput();
     }
     board.show(song);
-    for (int place = 0; place < cards.size(); ++place)
-        cards[place]->show(song.effects[static_cast<size_t>(place)]);
+    showEffects(song);
     showWhatIsInNote();
 }
 
@@ -214,12 +246,10 @@ void MixerPanel::showWhatIsInNote()
         auto& strip = *board.strips()[track];
         show(strip, ofTrack(track, "volume"));
         strip.showSwitchesInNote(isInNote(ofTrack(track, "mute")), isInNote(ofTrack(track, "solo")));
-        for (int place = 0; place < effectPlaceCount; ++place) {
-            const auto name = ofTrack(track, nameOfSend(place));
-            strip.sendBoxes()[place]->showInNote(isInNote(name), context.workspace.noteFor(name));
-        }
     }
     show(board.masterStrip(), mixer::masterVolume());
+    for (const auto& [box, name] : boxes)
+        box->showInNote(isInNote(name), context.workspace.noteFor(name));
 }
 
 void MixerPanel::resized()
