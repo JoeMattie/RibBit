@@ -28,6 +28,7 @@ public:
             part->beforePress = [this] { owner.beforePress(); };
             addChildComponent(part);
         }
+        amounts.changeEffectAsWhole();
         addMouseListener(this, true);
     }
 

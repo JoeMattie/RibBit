@@ -14,14 +14,15 @@ namespace iconsequence {
 enum class SlideBy {
     jump, ///< Not at all. A time between echoes changes on the step, with a short fade, or their pitch would bend.
     even,
-    octaves ///< For a frequency, or how fast something is, so that it moves evenly for the ear, as its slider does.
+    octaves ///< For a frequency, how fast something is or the Q of a band, so that it moves evenly for the ear, as its
+            ///< slider does.
 };
 
 /// One setting of an effect that automation notes can change. The song file, the sound and the app all go by these. Its
 /// value is a whole number, as in the song.
 struct EffectControl {
     std::string_view kind;    ///< The effect, as the song file calls it: "filter".
-    std::string_view setting; ///< The same for the setting: "cutoff".
+    std::string_view setting; ///< The same for the setting: "cutoff". For a band of an EQ: "band.2.gain".
     int lowest;
     int highest;
     SlideBy slides;
@@ -39,7 +40,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 18;
+inline constexpr std::size_t effectControlCount = 33;
 
 /// Their order stays the same while the app runs, and nothing else depends on it.
 std::span<const EffectControl, effectControlCount> effectControls();

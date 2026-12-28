@@ -36,8 +36,6 @@ void EffectControls::add(const EffectSetting& setting, size_t placeOnPedal)
         way = pedal->sliders[placeOnPedal].isUpright() ? " up or down" : " left or right";
     box->explain(juce::String(setting.explanation) + ".\nDrag" + way + " to change. Double-click to return to " +
                  usual + ".");
-    if (setting.id == nullptr)
-        connect(setting, *box);
     box->setExplicitFocusOrder(getNumChildComponents() + 1); // As in the rows, wherever it stands on a pedal.
     addChildComponent(box);
 }
@@ -66,7 +64,12 @@ std::vector<BoxOfSetting> EffectControls::boxes() const
     return all;
 }
 
-// Automation notes cannot change this setting, so the box changes the effect as a whole.
+void EffectControls::changeEffectAsWhole()
+{
+    for (const auto& each : boxes())
+        connect(each.setting, each.box);
+}
+
 void EffectControls::connect(const EffectSetting& setting, SliderBox& box)
 {
     box.onValueChange = box.onSetAgain = [this, &setting, &box] { changeWith(setting, box); };

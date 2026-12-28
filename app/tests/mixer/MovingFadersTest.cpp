@@ -465,11 +465,14 @@ TEST_CASE("all that automation can move in the mixer moves, also after an edit, 
     PlayingMixer rig;
     REQUIRE(rig.workspace.change(setEffect(0, Delay{})));
     REQUIRE(rig.workspace.change(setEffect(3, Reverb{})));
+    REQUIRE(rig.workspace.change(setEffect(4, Eq{})));
     REQUIRE(rig.workspace.change(setEffect(5, Compressor{})));
     REQUIRE(rig.workspace.change(setEffect(7, TrackFilter{})));
     const auto all = changesOfAll(rig.app.editor.song());
     REQUIRE(all.size() == trackCount * (3 + effectPlaceCount) + 1 + effectControlCount); // One effect of each kind.
-    rig.putNote(2, all);
+    const auto half = std::next(all.begin(), static_cast<std::ptrdiff_t>(all.size() / 2)); // One note cannot hold all.
+    rig.putNote(1, ControlChanges(all.begin(), half));
+    rig.putNote(2, ControlChanges(half, all.end()));
     rig.deliverChanges();
     rig.before = rig.app.editor.song();
     const auto asHeard = [&] {

@@ -79,17 +79,22 @@ TEST_CASE("a note holds the number itself, in the same unit as the song file")
     CHECK(called("reverb", "gap_steps").stored(15) == ControlValue(1.5));
     CHECK(called("compressor", "ratio").stored(8) == ControlValue(4.0));
     CHECK(called("compressor", "gain").stored(7) == ControlValue(3.5));
+    CHECK(called("eq", "band.1.frequency").stored(400) == ControlValue(400.0));
+    CHECK(called("eq", "band.2.gain").stored(-7) == ControlValue(-3.5));
+    CHECK(called("eq", "band.5.q").stored(14) == ControlValue(1.4));
 }
 
-TEST_CASE("the times of echoes change on the step, and frequencies and speeds slide in octaves")
+TEST_CASE("the times of echoes change on the step, and frequencies, speeds and the Q of a band slide in octaves")
 {
     for (const EffectControl& control : effectControls()) {
         CAPTURE(control.setting);
         const bool isTime = std::set<std::string_view>{"left", "right", "gap_ms", "gap_steps"}.contains(control.setting);
-        const bool isFrequency = control.setting == "cutoff" || control.setting.ends_with("_cut");
+        const bool isFrequency = control.setting == "cutoff" || control.setting.ends_with("_cut")
+            || control.setting.ends_with(".frequency");
         const bool isSpeed = control.setting == "attack_ms" || control.setting == "release_ms";
         CHECK((control.slides == SlideBy::jump) == isTime);
-        CHECK((control.slides == SlideBy::octaves) == (isFrequency || isSpeed));
+        const bool isWidth = control.setting.ends_with(".q");
+        CHECK((control.slides == SlideBy::octaves) == (isFrequency || isSpeed || isWidth));
         CHECK((control.slides != SlideBy::octaves || control.lowest > 0)); // There is no octave above 0.
     }
 }

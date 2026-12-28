@@ -56,6 +56,13 @@ struct SettingInRack {
     const mixer::EffectKind& kind;
     const mixer::EffectSetting& setting;
 
+    // "band 2 Gain", because each band of an EQ has one.
+    juce::String name() const
+    {
+        const auto parts = juce::StringArray::fromTokens(toText(control.setting), ".", "");
+        return parts[0] == "band" ? "band " + parts[1] + " " + setting.name : juce::String{setting.name};
+    }
+
     // As its slider has it. Empty for something that only a newer version has.
     std::optional<juce::String> textOf(const ControlValue& stored) const
     {
@@ -75,11 +82,10 @@ std::optional<SettingInRack> settingInRack(const ControlName& name)
     if (!found)
         return std::nullopt;
     const auto& control = effectControls()[*found];
+    const auto* slider = mixer::sliderFor(control);
     for (const auto& kind : mixer::effectKinds())
-        for (const auto& row : kind.rows)
-            for (const auto& setting : row.settings)
-                if (control.valueIn(kind.usual) && control.setting == setting.id)
-                    return SettingInRack{control, kind, setting};
+        if (slider != nullptr && control.valueIn(kind.usual))
+            return SettingInRack{control, kind, *slider};
     return std::nullopt;
 }
 
@@ -124,7 +130,7 @@ juce::String settingText(const ControlName& name)
     if (const auto place = placeInRack(name))
         return "Send to FX " + juce::String{*place + 1};
     if (const auto inRack = settingInRack(name))
-        return inRack->setting.name;
+        return inRack->name();
     if (const auto place = placeInStrip(name); place && name.owner != Owner::instrument)
         return channelSettings.at(*place - effectPlaceCount).name;
     return "a control of a newer version";
@@ -193,6 +199,8 @@ juce::String shortNameOf(const SettingInRack& inRack)
     const juce::String name{inRack.setting.name};
     if (name == "Resonance")
         return "Reso";
+    if (name == "Frequency")
+        return "Freq";
     return name.replace("High ", "Hi ").replace("Low ", "Lo ").replace("Threshold", "Thresh");
 }
 
@@ -210,12 +218,15 @@ juce::String shortNameOf(const std::optional<ControlName>& name)
     return nameOf(*info).upToFirstOccurrenceOf(" ", false, false);
 }
 
-// Another effect can stand in the place now, or none.
-juce::String whyWithoutEffect(const std::optional<ControlName>& name, const Song& song)
+// Another effect can stand in the place now, or none. And a band of an EQ can be a Pass.
+juce::String whyItDoesNothing(const std::optional<ControlName>& name, const Song& song)
 {
     const auto inRack = name ? settingInRack(*name) : std::nullopt;
-    if (!inRack || inRack->control.valueIn(song.effects.at(static_cast<std::size_t>(name->number - 1))))
+    if (!inRack)
         return {};
+    const auto& effect = song.effects.at(static_cast<std::size_t>(name->number - 1));
+    if (inRack->control.valueIn(effect))
+        return inRack->setting.counts(effect) ? juce::String{} : juce::String{"a Pass has no Gain"};
     return juce::String{"no "} + inRack->kind.name + " in FX " + juce::String{name->number} + " now";
 }
 
@@ -232,7 +243,7 @@ std::vector<ChangeText> textOf(const ControlChanges& changes, const Song& song)
     for (const auto& [name, value] : all) {
         const auto control =
             name ? ownerText(*name) + ", " + settingText(*name) : juce::String{"Something of a newer version"};
-        texts.push_back({control, valueOf(name, *value, song), name, whyWithoutEffect(name, song)});
+        texts.push_back({control, valueOf(name, *value, song), name, whyItDoesNothing(name, song)});
     }
     return texts;
 }

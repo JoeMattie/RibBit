@@ -30,7 +30,8 @@ public:
     std::vector<BoxOfSetting> boxes() const;
     const std::shared_ptr<const PedalDesign>& design() const { return pedal; } // Null for a box with rows.
 
-    // Only for a setting without an id: its box was moved, and this is the effect with it.
+    // For a large view, whose boxes cannot change an automation note yet. onChange gets the effect with what was moved.
+    void changeEffectAsWhole();
     std::function<void(SliderBox&, const Effect&)> onChange;
     std::function<void()> beforePress; // For a last call of show().
     std::function<void(const EffectButton&)> onPress;

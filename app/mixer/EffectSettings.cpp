@@ -1,4 +1,5 @@
 #include "EffectSettings.h"
+#include "EqSettings.h"
 #include "EqView.h"
 #include "pedals/GlassDelay.h"
 #include "pedals/SharkCompressor.h"
@@ -351,6 +352,24 @@ juce::String gainText(int halfDecibels)
     const auto minus = juce::String::charToString(0x2212);
     const auto sign = halfDecibels > 0 ? juce::String{"+"} : halfDecibels < 0 ? minus : juce::String{};
     return sign + juce::String(std::abs(halfDecibels) / 2.0, 1) + " dB";
+}
+
+const EffectSetting* sliderFor(const EffectControl& control)
+{
+    const auto findIn = [&control](const EffectKind& kind) -> const EffectSetting* {
+        for (const auto& row : kind.rows)
+            for (const auto& setting : row.settings)
+                if (control.valueIn(kind.usual) && control.setting == setting.id)
+                    return &setting;
+        return nullptr;
+    };
+    for (const auto& kind : effectKinds())
+        if (const auto* found = findIn(kind))
+            return found;
+    for (const auto& band : eqBandSettings())
+        if (const auto* found = findIn(band.amounts))
+            return found;
+    return nullptr;
 }
 
 const EffectControl* controlOf(const Effect& effect, std::string_view id)

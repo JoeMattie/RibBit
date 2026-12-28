@@ -121,6 +121,28 @@ TEST_CASE("with Glide, the screen gets the values on the way")
     CHECK(rig.heard("instrument.1.resonance") == 90.0f);
 }
 
+TEST_CASE("half way to an automation note with Glide, a band of an EQ is in the middle for the ear")
+{
+    Song song = ringingSong();
+    song.effects[3] = Eq{};
+    song.tracks[0].sends[3] = Volume{100};
+    song.patterns[0].automation[{0, 0}] = changing(
+        {{"effect.4.eq.band.2.frequency", 200.0}, {"effect.4.eq.band.2.gain", -12.0}, {"effect.4.eq.band.2.q", 0.5}});
+    song.patterns[0].automation[{0, 8}] = changing(
+        {{"effect.4.eq.band.2.frequency", 12800.0}, {"effect.4.eq.band.2.gain", 12.0}, {"effect.4.eq.band.2.q", 8.0}},
+        true);
+    HeardRig rig(song);
+    rig.run(4);
+    CHECK(rig.heard("effect.4.eq.band.2.frequency") == doctest::Approx(1600).epsilon(0.02));
+    CHECK(std::abs(rig.heard("effect.4.eq.band.2.gain").value()) < 0.3f); // In halves, of the 48 on the way.
+    CHECK(rig.heard("effect.4.eq.band.2.q") == doctest::Approx(20).epsilon(0.02));
+    CHECK_FALSE(rig.heard("effect.4.eq.band.3.frequency"));
+    rig.run(4.1);
+    CHECK(rig.heard("effect.4.eq.band.2.frequency") == 12800.0f);
+    CHECK(rig.heard("effect.4.eq.band.2.gain") == 24.0f);
+    CHECK(rig.heard("effect.4.eq.band.2.q") == 80.0f);
+}
+
 TEST_CASE("a control is as the song has it again after a hand, a new start or another song")
 {
     Song song = ringingSong();
