@@ -223,7 +223,9 @@ void SongDesk::start()
     songA.keeper->findLeftCopies([this](std::vector<LeftCopy> copies) {
         lookingForLeftCopies = false;
         leftCopies = std::move(copies);
-        std::ranges::stable_sort(leftCopies, {}, &LeftCopy::openAs);
+        // For each place the newest one first, because only one song can come back there at this start.
+        std::ranges::stable_sort(leftCopies, {},
+                                 [](const LeftCopy& copy) { return std::pair{copy.openAs, -copy.secondsSince1970}; });
         finish();
     });
 }

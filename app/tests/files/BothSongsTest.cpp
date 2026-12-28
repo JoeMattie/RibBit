@@ -50,13 +50,14 @@ struct AfterCrash : DeskRig {
         std::string title;
         WhichSong openAs;
         juce::String file;
+        int hour = 0; // A higher one is newer.
     };
     explicit AfterCrash(const std::vector<Left>& songs)
     {
-        for (const auto& [title, openAs, file] : songs) {
+        for (const auto& [title, openAs, file, hour] : songs) {
             LeftCopy copy;
             copy.title = title;
-            copy.secondsSince1970 = 1'782'000'000;
+            copy.secondsSince1970 = 1'782'000'000 + 3600 * hour;
             copy.original = pathTo(song(file));
             copy.openAs = openAs;
             keeper->leftCopies.push_back(copy);
@@ -279,6 +280,42 @@ TEST_CASE("after a crash, each song comes back in its own place")
     rig.desk.show(a);
     CHECK(rig.desk.title() == "Bus");
     CHECK_FALSE(rig.app.workspace.isPlaying());
+}
+
+TEST_CASE("after a crash with several copies for one place, the newest is offered first, and no other one is lost")
+{
+    AfterCrash rig{{{"Oldest bus", a, "Oldest bus", 1},
+                    {"Older tram", b, "Older tram", 4},
+                    {"Bus", a, "Bus", 3},
+                    {"Older bus", a, "Older bus", 2},
+                    {"Tram", b, "Tram", 5}}};
+    rig.start();
+    CHECK(rig.asked() == recoverQuestion("Bus"));
+    juce::String title = "Bus";
+    std::vector<std::string> deleted;
+    SUBCASE("the newest comes back") {}
+    SUBCASE("Later")
+    {
+        rig.answer("Later");
+        title = "Older bus";
+    }
+    SUBCASE("Delete")
+    {
+        rig.answer("Delete");
+        title = "Older bus";
+        deleted.push_back("delete copy of Bus");
+    }
+    CHECK(rig.asked() == recoverQuestion(title));
+    CHECK(rig.keeper->events == deleted);
+    rig.answer("Recover");
+    CHECK(rig.desk.title() == title);
+    CHECK(rig.asked() == recoverQuestion("Tram"));
+    rig.answer("Recover");
+    CHECK(rig.desk.question() == nullptr); // The rest is offered at the next start.
+    CHECK(rig.desk.title() == "Tram");
+    deleted.push_back("opened");
+    CHECK(rig.keeper->events == deleted);
+    CHECK(rig.keeperB->events == std::vector<std::string>{"opened"});
 }
 
 TEST_CASE("after a crash, B stays closed when its song does not come back")

@@ -33,8 +33,9 @@ struct Songs {
     int copies() const { return folders.recovery.findChildFiles(juce::File::findFiles, true, "copy-*.song").size(); }
 
     // What a crash leaves behind of a song that has come from Bus. mustStay says that not all of that file could be
-    // read.
-    void leaveWorkOfBus(const std::string& title, WhichSong openAs, int tempo, bool mustStay = false) const
+    // read, and when is the time of the copy.
+    void leaveWorkOfBus(const std::string& title, WhichSong openAs, int tempo, bool mustStay = false,
+                        std::int64_t when = 0) const
     {
         SongFolder stopped{realDisk(), RunFolder::make(realDisk(), pathTo(folders.recovery)), {}};
         CopyFacts facts;
@@ -42,6 +43,7 @@ struct Songs {
         facts.original = pathTo(bus);
         facts.keepOriginal = mustStay;
         facts.openAs = openAs;
+        facts.secondsSince1970 = when;
         REQUIRE(stopped.copies.write(1, textOfSong(title, tempo), facts));
     }
 
@@ -156,6 +158,37 @@ TEST_CASE("with real files, work of the same file in both places comes back, and
     CHECK(rig.waitUntil([&rig] { return !rig.desk.hasUnsavedChanges(); }));
     CHECK(tempoIn(songs.bus) == 133);
     CHECK(tempoIn(other) == 144);
+}
+
+TEST_CASE("with real files, the newest of several copies for A comes back, and the others at the next starts")
+{
+    const Songs songs;
+    REQUIRE(songs.folders.songs.createDirectory().wasOk());
+    REQUIRE(songs.bus.replaceWithText(textOfSong("Bus", 101)));
+    // Their folders have random names, so the order on the disk is another one each time.
+    songs.leaveWorkOfBus("First bus", a, 111, false, 1'000);
+    songs.leaveWorkOfBus("Third bus", a, 133, false, 3'000);
+    songs.leaveWorkOfBus("Second bus", a, 122, false, 2'000);
+    const auto closeWith = [&songs](const juce::String& title, int tempo) {
+        CAPTURE(title);
+        RealRig rig{songs.folders};
+        answer(rig, recoverQuestion(title), "Recover");
+        waitUntilFree(rig);
+        CHECK(rig.desk.question() == nullptr);
+        CHECK_FALSE(rig.desk.isOpen(b));
+        CHECK(rig.tempo() == Tempo(tempo));
+        auto hasClosed = false;
+        rig.desk.close([&hasClosed] { hasClosed = true; });
+        answer(rig, "Save changes to " + questions::quoted("Bus") + "?", "Don't save");
+        CHECK(rig.waitUntil([&hasClosed] { return hasClosed; }));
+    };
+    closeWith("Third bus", 133);
+    CHECK(songs.copies() == 2);
+    closeWith("Second bus", 122);
+    CHECK(songs.copies() == 1);
+    closeWith("First bus", 111);
+    CHECK(songs.copies() == 0);
+    CHECK(tempoIn(songs.bus) == 101);
 }
 
 TEST_CASE("with real files, a song that comes back without its file still cannot replace it when it has to stay")
