@@ -64,6 +64,12 @@ private:
     ButtonWithKey song{"Song"};
     ButtonWithKey save{"Save"};
     SongSwitch songs;
+    bool canChangeSongs = true; // As the switch shows it.
+    // The desk does not tell of each short time in which it refuses the other song, such as a look at the disk.
+    juce::TimedCallback refusals{[this] {
+        if (desk.canChangeSongs() != canChangeSongs)
+            showSongs();
+    }};
     WindowKeys keys{*this};
     SafePointer<SongWindow> songWindow; // While it is open.
     std::pair<int, bool> shown; // The number of the question, and whether it is the export instead.

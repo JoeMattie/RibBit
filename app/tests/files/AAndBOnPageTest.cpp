@@ -1,4 +1,5 @@
 #include "../OtherSkin.h"
+#include "../TimeGoesBy.h"
 #include "QuickPage.h"
 #include "look/Skins.h"
 #include "shell/Picture.h"
@@ -83,8 +84,9 @@ TEST_CASE("the sign for playing stands at the song that is heard, in view or not
     CHECK(rig.shown() == "Song A | [Song B]");
 }
 
-TEST_CASE("A and B are grey while a question is open or a Save as runs, and not after it")
+TEST_CASE("A and B are grey for as long as the desk refuses the other song, and not after it")
 {
+    constexpr int aMoment = 150;
     ButtonsRig rig;
     rig.edit(97);
     rig.settle();
@@ -102,8 +104,7 @@ TEST_CASE("A and B are grey while a question is open or a Save as runs, and not 
         rig.desk.saveAs();
         rig.settle();
         REQUIRE(rig.windows->isOpen());
-        rig.edit(133); // The desk tells about the change, and the buttons hear it.
-        rig.settle();
+        test::letTimeGoBy(aMoment);
         CHECK(rig.areGrey());
         rig.windows->cancel();
     }
@@ -119,7 +120,23 @@ TEST_CASE("A and B are grey while a question is open or a Save as runs, and not 
         rig.keeper->holdsSavesBack = false;
         rig.keeper->endSaveWell();
     }
+    SUBCASE("a Rename that is not done yet")
+    {
+        rig.desk.rename("Tram");
+        test::letTimeGoBy(aMoment);
+        CHECK(rig.areGrey());
+    }
+    SUBCASE("a move to another folder")
+    {
+        const auto folder = rig.folders.songs.getChildFile("Old");
+        REQUIRE(folder.createDirectory().wasOk());
+        test::DeskRig::putOnDisk(rig.song("Bus"), "bus");
+        rig.desk.moveSongs({rig.song("Bus")}, folder, [](const SeveralFilesEnd&) {});
+        test::letTimeGoBy(aMoment);
+        CHECK(rig.areGrey());
+    }
     rig.settle();
+    test::letTimeGoBy(aMoment);
     CHECK_FALSE(rig.areGrey());
 }
 

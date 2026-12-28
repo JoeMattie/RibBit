@@ -93,6 +93,8 @@ FilesArea::FilesArea(AppContext& appContext)
     context.songChanges.addChangeListener(this);
     showTitle();
     showSongs();
+    constexpr int millisecondsBetweenLooks = 100;
+    refusals.startTimer(millisecondsBetweenLooks);
     desk.changes.sendChangeMessage(); // A question can be open already. It has to wait until the page is complete.
 }
 
@@ -152,11 +154,12 @@ void FilesArea::showTitle()
 
 void FilesArea::showSongs()
 {
+    canChangeSongs = desk.canChangeSongs();
     songs.show({.inView = desk.songInView(),
                 .playing = desk.songPlaying(),
                 .isAUnsaved = desk.hasUnsavedChanges(WhichSong::a),
                 .isBUnsaved = desk.hasUnsavedChanges(WhichSong::b),
-                .canChange = desk.canChangeSongs()});
+                .canChange = canChangeSongs});
     onSongsShown();
 }
 
