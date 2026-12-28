@@ -489,7 +489,8 @@ TEST_CASE("Tab does not reach an effect that has made room for the large view of
     for (int step = 0; step < 40; ++step) {
         rig.window->getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::tabKey});
         rig.settle();
-        hasReachedLastBand |= test::find(*rig.panel, "Band 5 Q").hasKeyboardFocus(true);
+        if (test::find<mixer::SliderBox>(*rig.panel, "Band 5 Q").hasKeyboardFocus(true))
+            hasReachedLastBand = true;
         for (int place = 1; place <= effectPlaceCount; ++place)
             CHECK_FALSE((place != 4 && rig.card(place).hasKeyboardFocus(true)));
     }
