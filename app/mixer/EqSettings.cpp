@@ -142,7 +142,25 @@ EqBandSettings settingsOf(const char* frequency, const char* gain, const char* w
             Eq{},
             {{{frequencyOfBand<number>(frequency)}}, {{gainOfBand<number>(gain)}}, {{widthOfBand<number>(width)}}}}};
 }
+
+template <size_t number>
+EffectRow gainOnPedal(const char* name)
+{
+    const auto& rows = eqBandSettings()[number].amounts.rows;
+    auto setting = rows[1].settings.front();
+    setting.name = name;
+    setting.exactText = [](const Effect& effect) {
+        return bandIn<number>(effect).type == EqBand::Type::pass ? nameOf(EqBand::Type::pass) : juce::String{};
+    };
+    return {{setting}};
+}
 } // namespace
+
+std::vector<EffectRow> eqGainRows()
+{
+    return {gainOnPedal<0>("Band 1"), gainOnPedal<1>("Band 2"), gainOnPedal<2>("Band 3"), gainOnPedal<3>("Band 4"),
+            gainOnPedal<4>("Band 5")};
+}
 
 const std::array<EqBandSettings, Eq::bandCount>& eqBandSettings()
 {

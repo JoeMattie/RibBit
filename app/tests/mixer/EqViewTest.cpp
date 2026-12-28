@@ -1,3 +1,4 @@
+#include "../HiddenWindow.h"
 #include "EqRig.h"
 #include "FaderMouse.h"
 #include "mixer/EqSettings.h"
@@ -62,6 +63,20 @@ TEST_CASE("the way back from the large view is a button, and also Escape")
     CHECK(rig.panel->goBack());
     CHECK(isAsBefore());
     CHECK_FALSE(rig.panel->goBack()); // The next Escape closes the mixer.
+}
+
+TEST_CASE("the keyboard goes from a band on the pedal to the same band in the large view")
+{
+    EqRig rig;
+    test::HiddenWindow window{*rig.panel};
+    rig.setting(4, "Band 3", "EQ").grabKeyboardFocus();
+    rig.press("Glass of FX 4");
+    CHECK(rig.box(3, "Gain").hasKeyboardFocus(true));
+    rig.press("Back to all effects");
+    CHECK(test::find(*rig.panel, "Edit FX 4").hasKeyboardFocus(true));
+
+    rig.press("Glass of FX 4"); // From Edit, it stays on that button, which is the way back now.
+    CHECK(test::find(*rig.panel, "Back to all effects").hasKeyboardFocus(true));
 }
 
 TEST_CASE("each setting of a band changes only what it is called")

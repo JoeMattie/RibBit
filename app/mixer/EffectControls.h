@@ -36,7 +36,10 @@ public:
 
     std::vector<BoxOfSetting> boxes() const;
     std::vector<ButtonOfSetting> rackButtons() const;
-    const std::shared_ptr<const PedalDesign>& design() const { return pedal; } // Null for a box with rows.
+    // Null for a box with rows.
+    std::shared_ptr<const PedalDesign> design() const { return isBox ? nullptr : pedal; }
+    // A pedal can make room for the large view of its effect. Then only its note or the hint stays.
+    void standAsBox(bool);
 
     std::function<void()> beforePress; // For a last call of show().
     std::function<void(const EffectButton&)> onPress;
@@ -59,6 +62,7 @@ private:
     const std::unique_ptr<PedalParts> parts; // Null for a pedal with sliders, and for no pedal.
     Effect shown;
     juce::String hint;
+    bool isBox = false; // Instead of the pedal.
     // Both are in the order of the rows.
     juce::OwnedArray<SliderBox> sliders;
     juce::OwnedArray<RackButton> buttons;
