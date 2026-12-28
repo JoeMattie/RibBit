@@ -62,7 +62,7 @@ TEST_CASE("a turn that Undo has overtaken never writes, so Redo stays")
         rig.workspace().undo();
     CHECK_FALSE(rig.stored("width"));
 
-    test::wait(untilTurnEnds);
+    test::letTimeGoBy(untilTurnEnds);
     CHECK_FALSE(rig.stored("width"));
     CHECK_FALSE(rig.editor().canUndo());
     for (const auto expected : {49, 50, 49}) {
@@ -328,14 +328,14 @@ TEST_CASE("a turn that is back at its start has left nothing behind, already bef
         thereAndBack();
         rig.workspace().undo(); // Takes back the edit before.
         CHECK(rig.sound().controls.empty());
-        test::wait(untilTurnEnds);
+        test::letTimeGoBy(untilTurnEnds);
         CHECK_FALSE(rig.editor().canUndo());
         rig.workspace().redo();
         CHECK(rig.sound() == before);
 
         thereAndBack();
         rig.instrument.setDrum(true);
-        test::wait(untilTurnEnds);
+        test::letTimeGoBy(untilTurnEnds);
         CHECK(test::undoStepsIn(rig.editor()) == 2);
     }
 }
@@ -391,7 +391,7 @@ TEST_CASE("everything that comes in the middle of a turn ends it")
                 rig.workspace().undo();
             } else {
                 const auto song = rig.editor().snapshot();
-                test::wait(untilTurnEnds);
+                test::letTimeGoBy(untilTurnEnds);
                 CHECK(rig.editor().snapshot() == song);
             }
             CHECK(rig.valueOf("width") == interruption.width);
@@ -615,7 +615,7 @@ public:
             break;
         case 8:
             log += " wait";
-            test::wait(untilTurnEnds);
+            test::letTimeGoBy(untilTurnEnds);
             model.endTurn();
             break;
         }

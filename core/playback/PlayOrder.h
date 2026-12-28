@@ -47,6 +47,9 @@ std::optional<PlayPosition> nextPlayable(const Song& song, int place, const Play
 /// The same, for when the pattern at this place has ended.
 std::optional<PlayPosition> nextPlayableAfter(const Song& song, int place, const PlayOptions& options);
 
+/// The step that plays after this one, in the same column or a later one. The position must be in the song.
+std::optional<PlayPosition> nextStep(const Song& song, const PlayPosition& position, const PlayOptions& options);
+
 /// The first step that really plays when playback is asked to start at `wanted`.
 /// A step on or after a pattern break becomes step 1 of the same place. A place with no steps is
 /// skipped, and so is one outside the group that loops. Empty when nothing can play.

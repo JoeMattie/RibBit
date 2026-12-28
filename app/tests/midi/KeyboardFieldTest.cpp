@@ -1,9 +1,8 @@
 #include "../files/ExportRig.h"
 #include "../files/QuickPage.h"
-#include "../sound/FakeDevices.h"
 #include "PretendKeyboards.h"
 #include "shell/Picture.h"
-#include "sound/SoundSettings.h"
+#include "sound/MidiSettings.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -34,25 +33,7 @@ juce::Component* fieldIn(const juce::Component& parent)
     return nullptr;
 }
 
-/// As on Windows, where the row has a switch more. Other systems have it, too, but never show it.
-void showSwitch(SoundSettings& panel)
-{
-    auto* toggle = partOf<juce::ToggleButton>(panel);
-    REQUIRE(toggle != nullptr);
-    toggle->setVisible(true);
-    panel.resized();
-}
-
-struct Silence final : SoundSource {
-    void prepare(double, int) override {}
-    void process(float* left, float* right, int frameCount, Clock::time_point) noexcept override
-    {
-        juce::FloatVectorOperations::clear(left, frameCount);
-        juce::FloatVectorOperations::clear(right, frameCount);
-    }
-};
-
-/// Sound settings, as large as on the page. The keyboards exist only in here, and no sound device is ever opened.
+/// The section about MIDI, as large as on the page. The keyboards exist only in here.
 struct Settings {
     explicit Settings(const PlugIn& plugIn = {}, bool opensNow = true)
     {
@@ -66,7 +47,7 @@ struct Settings {
     juce::Component& field()
     {
         auto* found = fieldIn(panel);
-        REQUIRE_MESSAGE(found != nullptr, "Sound settings has no field that names the MIDI keyboards");
+        REQUIRE_MESSAGE(found != nullptr, "the settings have no field that names the MIDI keyboards");
         return *found;
     }
     juce::String text() { return field().getTitle().fromFirstOccurrenceOf(fieldName, false, false); }
@@ -80,18 +61,12 @@ struct Settings {
 
     PretendKeyboards pretend;
     MidiKeyboards midi;
-    FakeComputer computer;
-    Silence silence;
-    SoundOutput output{silence, std::make_unique<FakeDeviceManager>(computer)};
-    SoundSettings panel{output, midi};
+    MidiSettings panel{midi};
 };
 
-juce::Image pictureOf(const PlugIn& plugIn, bool hasSwitch)
+juce::Image pictureOf(const PlugIn& plugIn)
 {
-    Settings rig{plugIn};
-    if (hasSwitch)
-        showSwitch(rig.panel);
-    return rig.picture();
+    return Settings{plugIn}.picture();
 }
 
 bool isSame(const juce::Image& one, const juce::Image& other)
@@ -105,10 +80,8 @@ bool isSame(const juce::Image& one, const juce::Image& other)
 }
 
 /// What the field paints beyond its edges, where the page would cut it. The soft edge of a letter does not count.
-bool goesBeyondItsEdges(Settings& rig, bool hasSwitch)
+bool goesBeyondItsEdges(Settings& rig)
 {
-    if (hasSwitch)
-        showSwitch(rig.panel);
     constexpr int around = 60;
     const auto field = rig.field().getLocalBounds();
     rig.field().setPaintingIsUnclipped(true);
@@ -116,10 +89,10 @@ bool goesBeyondItsEdges(Settings& rig, bool hasSwitch)
     picture.clear(field.expanded(1) + juce::Point{around, around});
     return !isSame(picture, juce::Image{picture.getFormat(), picture.getWidth(), picture.getHeight(), true});
 }
-bool goesBeyondItsEdges(const PlugIn& plugIn, bool hasSwitch)
+bool goesBeyondItsEdges(const PlugIn& plugIn)
 {
     Settings rig{plugIn};
-    return goesBeyondItsEdges(rig, hasSwitch);
+    return goesBeyondItsEdges(rig);
 }
 
 /// 200 letters. Two of them differ only by the digit, which is in the middle.
@@ -142,26 +115,24 @@ void plugInAll(PretendKeyboards& keyboards)
     keyboards.plugIn(longName(4));
 }
 
-struct SettingsPage : QuickPage {
-    explicit SettingsPage(const PlugIn& plugIn, juce::Point<int> size = {1280, 800})
+struct PageWithSettings : QuickPage {
+    explicit PageWithSettings(const PlugIn& plugIn, juce::Point<int> size = {1280, 800})
     {
         plugIn(pretend);
         model.openMidi(pretend.inputs());
         page.setSize(size.x, size.y);
-        button("Options").onClick();
-        settle();
-        button("Sound settings").onClick();
-        settle();
+        for (const auto* text : {"Options", "Settings", "MIDI"}) {
+            button(text).onClick();
+            settle();
+        }
     }
-
-    SoundSettings& settings() { return *partOf<SoundSettings>(page); }
 
     PretendKeyboards pretend;
 };
 
 } // namespace
 
-TEST_CASE("Sound settings names the MIDI keyboards, and a screen reader and the tooltip have the whole text")
+TEST_CASE("the settings name the MIDI keyboards, and a screen reader and the tooltip have the whole text")
 {
     SUBCASE("none")
     {
@@ -189,7 +160,7 @@ TEST_CASE("Sound settings names the MIDI keyboards, and a screen reader and the 
     }
 }
 
-TEST_CASE("Sound settings names a MIDI keyboard that RibBit cannot use, and says why that may be")
+TEST_CASE("the settings name a MIDI keyboard that RibBit cannot use, and says why that may be")
 {
     SUBCASE("the only one")
     {
@@ -217,7 +188,7 @@ TEST_CASE("Sound settings names a MIDI keyboard that RibBit cannot use, and says
     }
 }
 
-TEST_CASE("Sound settings says at once that a MIDI keyboard is unplugged, and which one, until it is back")
+TEST_CASE("the settings say at once that a MIDI keyboard is unplugged, and which one, until it is back")
 {
     Settings rig{[](auto& keyboards) {
         keyboards.plugIn("ELZ_1 play");
@@ -242,7 +213,7 @@ TEST_CASE("Sound settings says at once that a MIDI keyboard is unplugged, and wh
     CHECK(rig.text() == "ELZ_1 play, Launchkey, Keystation");
 }
 
-TEST_CASE("Sound settings follows when the MIDI keyboards are opened after it, and names one that is plugged in later")
+TEST_CASE("the settings follow when the MIDI keyboards are opened after them, and name one that is plugged in later")
 {
     Settings rig{connected({"ELZ_1 play"}), false};
     CHECK(rig.text() == "None connected");
@@ -253,90 +224,64 @@ TEST_CASE("Sound settings follows when the MIDI keyboards are opened after it, a
     CHECK(rig.tooltip() == "ELZ_1 play, Keystation");
 }
 
-TEST_CASE("the names of the MIDI keyboards push nothing away and lie on nothing, also beside the switch of Windows")
+TEST_CASE("the names of the MIDI keyboards push nothing away and lie on nothing")
 {
     Settings none, rig{plugInAll};
     rig.pretend.unplug(longName(4));
-    for (const bool hasSwitch : {false, true}) {
-        CAPTURE(hasSwitch);
-        if (hasSwitch) {
-            showSwitch(none.panel);
-            showSwitch(rig.panel);
-        }
-        const auto& field = rig.field();
-        CHECK(field.getWidth() >= 270);
-        for (int index = 0; index < rig.panel.getNumChildComponents(); ++index) {
-            const auto& part = *rig.panel.getChildComponent(index);
-            if (!part.isVisible())
-                continue;
-            CAPTURE(part.getTitle());
-            CHECK(part.getBounds() == none.panel.getChildComponent(index)->getBounds());
-            CHECK(rig.panel.getLocalBounds().contains(part.getBounds()));
-            for (const auto* other : rig.panel.getChildren())
-                if (other != &part && other->isVisible())
-                    CHECK_FALSE(part.getBounds().intersects(other->getBounds()));
-        }
+    for (int index = 0; index < rig.panel.getNumChildComponents(); ++index) {
+        const auto& part = *rig.panel.getChildComponent(index);
+        CAPTURE(part.getTitle());
+        CHECK(part.getBounds() == none.panel.getChildComponent(index)->getBounds());
+        CHECK(rig.panel.getLocalBounds().contains(part.getBounds()));
+        for (const auto* other : rig.panel.getChildren())
+            if (other != &part)
+                CHECK_FALSE(part.getBounds().intersects(other->getBounds()));
     }
 }
 
 TEST_CASE("nothing in the field for MIDI keyboards goes on beyond its edges")
 {
     juce::StringArray many;
-    for (int number = 10; number < 26; ++number)
+    for (int number = 10; number < 90; ++number)
         many.add("Studio rack with many ports " + juce::String(number));
-    for (const bool hasSwitch : {false, true}) {
-        CAPTURE(hasSwitch);
-        CHECK_FALSE(goesBeyondItsEdges(PlugIn{}, hasSwitch));
-        CHECK_FALSE(goesBeyondItsEdges(connected({longName(1)}), hasSwitch));
-        CHECK_FALSE(goesBeyondItsEdges(connected({juce::String::repeatedString("W", 200)}), hasSwitch));
-        CHECK_FALSE(goesBeyondItsEdges(connected(fourNames), hasSwitch));
-        CHECK_FALSE(goesBeyondItsEdges(connected(many), hasSwitch));
+    CHECK_FALSE(goesBeyondItsEdges(PlugIn{}));
+    CHECK_FALSE(goesBeyondItsEdges(connected({longName(1)})));
+    CHECK_FALSE(goesBeyondItsEdges(connected({juce::String::repeatedString("W", 200)})));
+    CHECK_FALSE(goesBeyondItsEdges(connected(fourNames)));
+    CHECK_FALSE(goesBeyondItsEdges(connected(many)));
 
-        Settings rig{plugInAll};
-        rig.pretend.unplug(longName(4));
-        CHECK_FALSE(goesBeyondItsEdges(rig, hasSwitch));
-    }
+    Settings rig{plugInAll};
+    rig.pretend.unplug(longName(4));
+    CHECK_FALSE(goesBeyondItsEdges(rig));
 }
 
 TEST_CASE("four MIDI keyboards with names as long as Windows allows are there with every letter")
 {
-    for (const bool hasSwitch : {false, true}) {
-        CAPTURE(hasSwitch);
-        const auto usual = pictureOf(connected(fourNames), hasSwitch);
-        for (int name = 0; name < fourNames.size(); ++name)
-            for (const int letter : {9, 15, 20, 30}) {
-                auto others = fourNames;
-                others.set(name, fourNames[name].replaceSection(letter, 1, "#"));
-                CAPTURE(others[name]);
-                CHECK_FALSE(isSame(usual, pictureOf(connected(others), hasSwitch)));
-            }
-    }
+    const auto usual = pictureOf(connected(fourNames));
+    for (int name = 0; name < fourNames.size(); ++name)
+        for (const int letter : {9, 15, 20, 30}) {
+            auto others = fourNames;
+            others.set(name, fourNames[name].replaceSection(letter, 1, "#"));
+            CAPTURE(others[name]);
+            CHECK_FALSE(isSame(usual, pictureOf(connected(others))));
+        }
 }
 
 TEST_CASE("a MIDI keyboard with a very long name shows how the name begins and ends, also when it is one long word")
 {
-    const auto word = juce::String::repeatedString("W", 200);
-    for (const bool hasSwitch : {false, true}) {
-        CAPTURE(hasSwitch);
-        for (const auto& name : {word, longName(1)}) {
-            CAPTURE(name);
-            const auto usual = pictureOf(connected({name}), hasSwitch);
-            CHECK_FALSE(isSame(usual, pictureOf(connected({"M" + name.substring(1)}), hasSwitch)));
-            CHECK_FALSE(isSame(usual, pictureOf(connected({name.dropLastCharacters(1) + "M"}), hasSwitch)));
-        }
+    for (const auto& name : {juce::String::repeatedString("W", 200), longName(1)}) {
+        CAPTURE(name);
+        const auto usual = pictureOf(connected({name}));
+        CHECK_FALSE(isSame(usual, pictureOf(connected({"M" + name.substring(1)}))));
+        CHECK_FALSE(isSame(usual, pictureOf(connected({name.dropLastCharacters(1) + "M"}))));
     }
 }
 
 TEST_CASE("MIDI keyboards whose very long names differ in one letter can still be told apart")
 {
-    for (const bool hasSwitch : {false, true}) {
-        CAPTURE(hasSwitch);
-        const auto usual = pictureOf(connected({longName(1), longName(2), longName(3), longName(4)}), hasSwitch);
-        CHECK_FALSE(
-            isSame(usual, pictureOf(connected({longName(0), longName(2), longName(3), longName(4)}), hasSwitch)));
-        CHECK_FALSE(
-            isSame(usual, pictureOf(connected({longName(1), longName(2), longName(3), longName(5)}), hasSwitch)));
-    }
+    const auto usual = pictureOf(connected({longName(1), longName(2), longName(3), longName(4)}));
+    CHECK_FALSE(isSame(usual, pictureOf(connected({longName(0), longName(2), longName(3), longName(4)}))));
+    CHECK_FALSE(isSame(usual, pictureOf(connected({longName(1), longName(2), longName(3), longName(5)}))));
 }
 
 TEST_CASE("more MIDI keyboards than there is room for are counted, and the tooltip names them")
@@ -345,7 +290,7 @@ TEST_CASE("more MIDI keyboards than there is room for are counted, and the toolt
     for (int number = 100; number < 160; ++number)
         many.add("Port " + juce::String(number) + " of a very large rack");
     const auto fewer = juce::StringArray{many.strings.data(), many.size() - 1};
-    CHECK_FALSE(isSame(pictureOf(connected(many), true), pictureOf(connected(fewer), true)));
+    CHECK_FALSE(isSame(pictureOf(connected(many)), pictureOf(connected(fewer))));
     Settings rig{connected(many)};
     CHECK(rig.tooltip() == many.joinIntoString(", "));
 }
@@ -353,9 +298,9 @@ TEST_CASE("more MIDI keyboards than there is room for are counted, and the toolt
 TEST_CASE("on the page, the field for MIDI keyboards is in reach of the pointer and follows what is plugged in and out")
 {
     atEachPageSize([](juce::Point<int> size) {
-        SettingsPage rig{connected({"ELZ_1 play"}), size};
+        PageWithSettings rig{connected({"ELZ_1 play"}), size};
         auto* field = fieldIn(rig.page);
-        REQUIRE_MESSAGE(field != nullptr, "Sound settings has no field that names the MIDI keyboards");
+        REQUIRE_MESSAGE(field != nullptr, "the settings have no field that names the MIDI keyboards");
         CHECK(rig.page.getComponentAt(rig.placeOf(*field)) == field);
         CHECK(rig.page.getLocalBounds().contains(rig.page.getLocalArea(field, field->getLocalBounds())));
         CHECK(field->getTitle() == "MIDI keyboard: ELZ_1 play");
@@ -387,18 +332,13 @@ TEST_CASE("pictures of the field for MIDI keyboards")
     };
     for (const auto& [name, plugIn] : states)
         for (const auto size : {juce::Point{1280, 800}, juce::Point{960, 600}}) {
-            SettingsPage rig{plugIn, size};
+            PageWithSettings rig{plugIn, size};
             if (name == "unplugged" || name == "one-left")
                 rig.pretend.unplug("ELZ_1 play");
             if (name == "all-at-once")
                 rig.pretend.unplug(longName(4));
-            const auto keep = [&](const juce::String& system) {
-                const auto file = name + "-" + system + "-" + juce::String(size.x) + ".png";
-                CHECK(savePicture(rig.page, juce::File{folder}.getChildFile(file)).wasOk());
-            };
-            keep("mac");
-            showSwitch(rig.settings());
-            keep("windows");
+            const auto file = name + "-" + juce::String(size.x) + ".png";
+            CHECK(savePicture(rig.page, juce::File{folder}.getChildFile(file)).wasOk());
         }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
 }

@@ -61,6 +61,9 @@ public:
     /// The key at a point of the area. Empty where there is none.
     virtual std::optional<Key> keyAt(juce::Point<float>, Pitch start, juce::Rectangle<float> area) const = 0;
 
+    /// The key that turns green for a held one. When that one is not in this view, it can be the same note elsewhere.
+    virtual Key keyThatShows(Key held, Pitch /*start*/) const { return held; }
+
     virtual void paint(juce::Graphics&, Pitch start, juce::Rectangle<float> area,
                        const std::function<KeyState(Key)>& stateOf) const = 0;
 
