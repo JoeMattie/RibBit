@@ -8,21 +8,24 @@
 
 namespace iconsequence::test {
 
-// Stands in for the system's file window. The test chooses.
+// Stands in for the system's windows for files and folders. The test chooses.
 class FakeWindows final : public FileWindows {
 public:
     void chooseWhereToSave(const juce::String& heading, const juce::File& suggestion,
                            std::function<void(std::optional<FileToWrite>)> then) override;
+    void chooseFolder(const juce::String& heading, const juce::File& startsIn,
+                      std::function<void(std::optional<juce::File>)> then) override;
 
-    bool isOpen() const { return toSave != nullptr; }
+    bool isOpen() const { return toSave != nullptr || toChooseFolder != nullptr; }
     void choose(const juce::File&, bool mayReplace = true);
     void cancel();
 
     juce::String heading; // Of the last one that opened.
-    juce::File startedAt; // The suggested file.
+    juce::File startedAt; // The suggested file, or the folder in which it began.
 
 private:
     std::function<void(std::optional<FileToWrite>)> toSave;
+    std::function<void(std::optional<juce::File>)> toChooseFolder;
 };
 
 // Stands in for the computer's MP3 encoder. The "MP3" holds the 16-bit samples as they came.
