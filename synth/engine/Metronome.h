@@ -18,6 +18,8 @@ public:
     /// Off at first. A click that sounds rings out.
     void setOn(bool shouldBeOn) { on = shouldBeOn; }
     bool isOn() const { return on; }
+    /// Whether no click sounds now.
+    bool isSilent() const { return level == 0; }
 
     // The song player calls these around every part of a block, as it does with those of StepTimes. No more than one
     // step may start in a part, besides one that starts with it.

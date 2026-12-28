@@ -48,21 +48,22 @@ Layer layerOf(const Touch& touch)
 
 } // namespace
 
-SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options)
+SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options, Limiting limiting)
     : sampleRate(sampleRateToUse)
     , sequencer(sampleRateToUse)
     , synth(sampleRateToUse)
-    , mixer(sampleRateToUse, longestSlice)
+    , mixer(sampleRateToUse, longestSlice, limiting)
     , buffers(longestSlice)
     , earlierBuffers(longestSlice)
     , metronome(sampleRateToUse, longestSlice)
     , sliceFrames(std::clamp(static_cast<int>(Sequencer::shortestStep(sampleRateToUse)), 1, longestSlice))
 {
     sequencer.setOptions(options);
-    waiting.reserve(mostWaiting);
+    constexpr std::size_t mostCommands = mostWaiting + 1; // One more when this song and another one take turns.
+    waiting.reserve(mostCommands);
     // A command sends at most three events for each track. A play cuts off both layers and starts the song's note.
     // A stop releases both and ends a short tap. The start that carryOnFrom() asks for counts as one more command.
-    constexpr std::size_t mostEventsOfCommands = (mostWaiting + 1) * 3 * trackCount;
+    constexpr std::size_t mostEventsOfCommands = (mostCommands + 1) * 3 * trackCount;
     constexpr std::size_t mostReleases = 2 * trackCount; // One on each layer.
     events.reserve(mostEventsOfCommands + Sequencer::mostEvents(longestSlice, sampleRate) + mostReleases);
 }
@@ -76,6 +77,14 @@ void SongPlayer::carryOnFrom(const SongPlayer& old)
     waiting = old.waiting;
 }
 
+bool SongPlayer::isAtRest() const
+{
+    const auto sounds = [](const SoundedNote& note) { return note.state != Sounding::nothing; };
+    const bool isBusy = sequencer.state() == PlayState::playing || !waiting.empty() || heard.hasChanges();
+    return !isBusy && isSilent() && metronome.isSilent() && std::ranges::none_of(sounded, sounds)
+        && std::ranges::none_of(previews, sounds);
+}
+
 bool SongPlayer::takeRefusal()
 {
     const bool jumpWasRefused = sequencer.takeRefusedJump();
@@ -86,14 +95,30 @@ Levels SongPlayer::render(const PlayableSong& song, StereoBlock out, StepTimes* 
 {
     Levels loudest;
     for (int start = 0; start < out.frames();) {
-        events.clear();
-        noticeOtherSong(song.song());
-        carryOutWaiting(song.song());
+        beginSlice(song.song());
         const StereoBlock slice = out.part(start, framesOfSlice(song, out.frames() - start));
         keepLoudest(loudest, renderSlice(song, slice, times, lastCommand));
+        sliceHasBegun = false;
         start += slice.frames();
     }
     return loudest;
+}
+
+std::optional<std::int64_t> SongPlayer::framesUntilNextStep(const PlayableSong& song)
+{
+    beginSlice(song.song());
+    if (sequencer.state() != PlayState::playing)
+        return std::nullopt;
+    return sequencer.framesLeftInStep(song.song());
+}
+
+/// It may be called more than once for a slice.
+void SongPlayer::beginSlice(const Song& song)
+{
+    if (!std::exchange(sliceHasBegun, true))
+        events.clear();
+    noticeOtherSong(song);
+    carryOutWaiting(song);
 }
 
 /// With automation, every step begins with a slice, so that all of its changes come exactly on time.
@@ -220,7 +245,7 @@ void SongPlayer::carryOut(const PlayFromStep& command, const Song& song)
     }
     endPreviews(NoteCut{});
     mixer.endEffects();
-    sequencer.play(*from, RingingNotes::leaveAlone);
+    sequencer.play(*from, RingingNotes::leaveAlone, command.ticksLate);
     letSequencerAct(song);
 }
 

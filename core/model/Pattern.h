@@ -25,6 +25,9 @@ inline constexpr int trackCount = rowCount * tracksInPattern;
 inline constexpr int stepsPerBeat = 4;
 
 /// What an arp note plays in turn, in semitones from its own pitch and in this order. One that is off is left out.
+///
+/// The first is the root. In a song it is the note itself, so it is 0. Only while keys are held can it be another one,
+/// because the lowest key is the root and the note may have begun with a higher one.
 class ArpPitches {
 public:
     static constexpr std::size_t count = 5;
@@ -48,7 +51,7 @@ public:
 
 private:
     static constexpr std::int8_t off = -128; // A song has many notes, so this takes one byte for each pitch.
-    std::array<std::int8_t, count> stored{off, off, off, off, off};
+    std::array<std::int8_t, count> stored{0, off, off, off, off};
 };
 
 struct Note {
@@ -57,7 +60,7 @@ struct Note {
     Velocity velocity{127};
     bool glide = false;
     /// Only an arp note has these. It plays them whatever the arpeggiator of its instrument is set to, and takes only the
-    /// speed from there. With all of them off, it plays its own pitch.
+    /// speed from there.
     std::optional<ArpPitches> arp{};
 
     friend bool operator==(const Note&, const Note&) = default;

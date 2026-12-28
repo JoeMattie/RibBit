@@ -287,7 +287,10 @@ void ReverbEffect::set(const Reverb& reverb, double newGap)
     const double scale = std::sqrt(static_cast<double>(reverb.length.value()) / ReverbLength::highest);
     const Times times = timesFor(roundTimes, scale, 0, sampleRate);
     rounds.moveTo(times);
-    entrance.moveTo(timesFor(entranceTimes, scale, shortestGap + gap, sampleRate));
+    // The first sound takes the shortest way in and the shortest round. Both are part of the gap, and with a shorter
+    // gap than that the sound comes as soon as it can.
+    const double firstWay = scale * std::ranges::min(entranceTimes) / 1000 + std::ranges::min(times) / sampleRate;
+    entrance.moveTo(timesFor(entranceTimes, scale, std::max(shortestGap, gap - firstWay), sampleRate));
 
     const Damping damping = dampingFor(times, reverb.highCut.value(), sampleRate * seconds, sampleRate);
     fresh.moveTo(damping.shareOfNew, fadeFrames);
