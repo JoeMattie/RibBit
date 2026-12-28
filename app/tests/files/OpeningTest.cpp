@@ -48,6 +48,19 @@ struct LeavingRig : DeskRig {
     void saveFirst() { answer(way == Way::open ? "Save and open" : "Save"); }
     void loseChanges() { answer(way == Way::open ? "Lose changes" : "Don't save"); }
 
+    void holdKeyInRecording()
+    {
+        auto& workspace = app.workspace;
+        workspace.setWriting(true);
+        workspace.setRecordOn(true);
+        hear(0.01); // Now there is sound.
+        workspace.togglePlay();
+        hear(0.01);
+        workspace.hearSteps();
+        workspace.pressKey(Pitch{60});
+        REQUIRE(workspace.isRecording());
+    }
+
     const Way way;
     bool hasClosed = false;
 };
@@ -68,6 +81,14 @@ void inEachWay(Test test)
     {
         test(Way::close);
     }
+}
+
+// On a slow computer, the key can count for the second step.
+bool hasShortNote(const Song& song)
+{
+    const auto at = [&song](int step) { return slotAt(song, song.order.front(), {0, step}); };
+    const int step = std::holds_alternative<Note>(at(0)) ? 0 : 1;
+    return std::holds_alternative<Note>(at(step)) && std::holds_alternative<Stop>(at(step + 1));
 }
 
 // As it is in a file with this name.
@@ -182,6 +203,32 @@ TEST_CASE("with unsaved changes, New, Open and closing the app ask first")
             CHECK(rig.desk.hasUnsavedChanges());
             CHECK(rig.desk.question() == nullptr);
             CHECK(rig.keeper->events.empty());
+        }
+    });
+}
+
+TEST_CASE("leaving a song ends its recording first, so that the last note and its stop are saved too")
+{
+    inEachWay([](Way way) {
+        LeavingRig rig{way};
+        rig.saveOpenSongAs("Bus");
+        rig.holdKeyInRecording();
+        rig.leave();
+        CHECK(rig.isAskingToSave());
+        CHECK_FALSE(rig.app.workspace.isRecording());
+
+        SUBCASE("Save")
+        {
+            rig.saveFirst();
+            CHECK(rig.hasLeft());
+            CHECK(hasShortNote(rig.keeper->files.at(pathTo(rig.song("Bus"))).song));
+        }
+        SUBCASE("Cancel")
+        {
+            rig.answer("Cancel");
+            CHECK_FALSE(rig.hasLeft());
+            CHECK(hasShortNote(rig.app.editor.song()));
+            CHECK(rig.app.workspace.isPlaying() == (way != Way::close));
         }
     });
 }
@@ -530,6 +577,19 @@ TEST_CASE("an edit after the answer is never lost")
     }
     CHECK(rig.app.editor.song().tempo == Tempo{150});
     CHECK(rig.asked().startsWith("You are about to lose changes"));
+}
+
+TEST_CASE("a note that is recorded after the answer is never lost")
+{
+    LeavingRig rig{Way::open};
+    rig.edit(133);
+    rig.leave();
+    rig.desk.answer(1); // Lose changes. The keeper has not read the other song yet.
+    rig.holdKeyInRecording();
+    rig.settle();
+    CHECK_FALSE(rig.hasLeft());
+    CHECK(hasShortNote(rig.app.editor.song()));
+    CHECK(rig.isAskingToSave());
 }
 
 TEST_CASE("a file that does not open changes nothing")

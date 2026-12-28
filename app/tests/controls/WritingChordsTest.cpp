@@ -484,6 +484,7 @@ TEST_CASE("Undo and Redo of a change that touches no note leave Velocity as it i
     const std::vector<Change> changes{
         {"Width", setInstrumentControl(one, "width", 30.0), setInstrumentControl(one, "width", 20.0)},
         {"Drum", setInstrumentDrum(one, true), setInstrumentDrum(one, false)},
+        {"the colour", setInstrumentColour(one, OwnColour{55, 201, 113}), setInstrumentColour(one, std::nullopt)},
         {"Tempo", setTempo(Tempo(90)), setTempo(Tempo(91))},
         {"Shuffle", setShuffle(Shuffle(60)), setShuffle(Shuffle(61))},
         {"a fader", setTrackVolume(1, Volume(50)), setTrackVolume(1, Volume(51))},

@@ -31,7 +31,7 @@ public:
 
     /// For tests, which have no real keys.
     std::function<bool(int keyCode)> isKeyDown = juce::KeyPress::isKeyCurrentlyDown;
-    std::function<bool()> isRepeat = isRepeatOfHeldKey;
+    std::function<bool()> isRepeat = [] { return isRepeatOfHeldKey().value_or(false); };
 
     bool keyPressed(const juce::KeyPress&, juce::Component*) override;
     bool keyStateChanged(bool isPress, juce::Component*) override;

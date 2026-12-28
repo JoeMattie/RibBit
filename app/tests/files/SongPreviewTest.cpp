@@ -270,17 +270,17 @@ TEST_CASE("beside another song, Save is only there for unsaved changes of the op
     const TwoSongs songs;
     PreviewRig rig{songs.folders, songs.bus};
     const auto areExportsOn = [&rig] {
-        return rig.button("Export project file").isEnabled() && rig.button("Export WAV or MP3").isEnabled();
+        return rig.button("Export project file").isEnabled() && rig.button("Export WAV, MP3 or MIDI").isEnabled();
     };
-    CHECK(rig.button("Save").isEnabled()); // Beside the open song, it is as it always was.
+    CHECK_FALSE(rig.button("Save").isEnabled()); // There is nothing to save.
     CHECK(areExportsOn());
 
     rig.choose(0);
     CHECK_FALSE(rig.button("Save (Current)").isEnabled());
     CHECK_FALSE(rig.button("Export project file").isEnabled());
-    CHECK_FALSE(rig.button("Export WAV or MP3").isEnabled());
+    CHECK_FALSE(rig.button("Export WAV, MP3 or MIDI").isEnabled());
     CHECK_FALSE(rig.saysUnsaved());
-    for (const auto* name : {"New", "Save as", "Save picture", "Open", "Delete", "Cancel"})
+    for (const auto* name : {"New", "Overwrite", "Save picture", "Open", "Delete", "Cancel"})
         CHECK(rig.button(name).isEnabled());
 
     SUBCASE("without any, the shortcut and the button on the page write nothing")
@@ -311,7 +311,7 @@ TEST_CASE("beside another song, Save is only there for unsaved changes of the op
         CHECK(rig.desk.question() == nullptr);
     }
     rig.click(rig.button("Cancel"));
-    CHECK(rig.button("Save").isEnabled());
+    CHECK_FALSE(rig.button("Save").isEnabled());
     CHECK(areExportsOn());
 }
 
@@ -331,16 +331,19 @@ TEST_CASE("the words for the open song fit beside another song")
         }
 }
 
-TEST_CASE("Save as over the song that is selected makes that one the open song")
+TEST_CASE("Overwrite of the song that is selected makes that one the open song")
 {
     const TwoSongs songs;
     OtherChosen rig{songs};
-    const auto busBefore = contentOf(songs.bus);
-    rig.click(rig.button("Save as"));
-    REQUIRE(rig.waitUntil([&rig] { return rig.windows->isOpen(); })); // First it looks for a name that is free.
-    rig.windows->choose(songs.tram);
+    const auto busBefore = contentOf(songs.bus), tramBefore = contentOf(songs.tram);
+    rig.click(rig.button("Overwrite"));
+    rig.waitForQuestion();
+    CHECK(rig.desk.question()->title.startsWith("Replace " + questions::quoted("Tram") + " with your song "));
+    CHECK(contentOf(songs.tram) == tramBefore);
+    rig.answer("Overwrite");
     CHECK(rig.waitUntil([&] { return rig.names() == "[Tram]*, Bus"; }));
-    CHECK(rig.button("Save").isEnabled());
+    CHECK(rig.waitUntil([&] { return !rig.button("Save").isEnabled(); })); // The save has ended.
+    CHECK(rig.tempo() == Tempo{150});
     CHECK(contentOf(songs.bus) == busBefore);
 }
 

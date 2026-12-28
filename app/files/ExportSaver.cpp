@@ -91,7 +91,11 @@ SaveEnd savePng(FileSaver& saver, const juce::Image& picture, const juce::File& 
     juce::MemoryOutputStream png;
     if (!picture.isValid() || !juce::PNGImageFormat{}.writeImageToStream(picture, png))
         return noFile(target, {SaveTrouble::other, {ErrorKind::cannotWrite, "The picture could not be made."}});
-    const std::span contents{static_cast<const std::byte*>(png.getData()), png.getDataSize()};
+    return saveBytes(saver, {static_cast<const std::byte*>(png.getData()), png.getDataSize()}, target, agreed);
+}
+
+SaveEnd saveBytes(FileSaver& saver, std::span<const std::byte> contents, const juce::File& target, const Agreed& agreed)
+{
     return saver.save({.target = pathTo(target),
                        .mayReplace = {.agreed = agreed},
                        .write = [contents](const WriteBytes& write) { return write(contents); },

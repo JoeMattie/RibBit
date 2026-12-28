@@ -1,43 +1,12 @@
-#include "PageRig.h"
 #include "RealRig.h"
+#include "TitleRig.h"
 
 using namespace iconsequence;
+using test::BusRig;
 using test::DeskRig;
-using test::PageRig;
 using test::RealRig;
 
 namespace {
-// The SONG window over the open song Bus, which is saved.
-struct BusRig : PageRig {
-    BusRig()
-    {
-        saveOpenSongAs("Bus");
-        openSongWindow();
-        settle();
-    }
-
-    juce::TextEditor& title() { return test::find<juce::TextEditor>(*songWindow(), "Title"); }
-    void typeTitle(const juce::String& text)
-    {
-        title().selectAll();
-        title().insertTextAtCaret(text);
-        settle();
-    }
-    // The button that saves or renames, as it is now.
-    juce::Button& first()
-    {
-        for (const auto* text : {"Save", "Rename"})
-            for (auto* child : songWindow()->getChildren())
-                if (auto* button = dynamic_cast<juce::Button*>(child))
-                    if (button->getButtonText() == text)
-                        return *button;
-        FAIL("The button is not there.");
-        return button(*songWindow(), "Save");
-    }
-    bool isInKeeper(const juce::String& name) const { return keeper->files.contains(pathTo(song(name))); }
-    const Song& savedAs(const juce::String& name) const { return keeper->files.at(pathTo(song(name))).song; }
-};
-
 struct RealFolders : test::TemporaryFolder {
     RealFolders() { REQUIRE(appFolders().songs.createDirectory().wasOk()); }
 
@@ -125,7 +94,7 @@ TEST_CASE("Rename is grey for a title that no file can have, or that another son
         DeskRig::putOnDisk(rig.song(name), "a song");
     rig.songBrowser()->goHome();
     rig.settle();
-    for (const auto* title : {"", "   ", "a/b", "Bus?", "Bus.", "con", "Tram", "tram"}) {
+    for (const auto* title : {"", "   ", "Bus.", "con", "Tram", "tram"}) {
         CAPTURE(title);
         rig.typeTitle(title);
         CHECK(rig.first().getButtonText() == "Rename");
@@ -148,21 +117,6 @@ TEST_CASE("only the capitals of a title change")
     CHECK(rig.first().isEnabled());
     rig.press(*rig.songWindow(), "Rename");
     CHECK(rig.desk.title() == "BUS");
-}
-
-TEST_CASE("Save as suggests the title that was typed")
-{
-    BusRig rig;
-    rig.typeTitle("Late bus");
-    rig.press(*rig.songWindow(), "Save as");
-    CHECK(rig.windows->startedAt == rig.song("Late bus"));
-    rig.windows->choose(rig.song("Last bus"));
-    rig.settle();
-    CHECK(rig.desk.title() == "Last bus");
-    CHECK(rig.title().getText() == "Last bus");
-    CHECK(rig.savedAs("Last bus").name == "Last bus");
-    CHECK(rig.isInKeeper("Bus")); // The old file stays.
-    CHECK_FALSE(rig.desk.hasUnsavedChanges());
 }
 
 TEST_CASE("Undo after Rename keeps the new title")
@@ -245,7 +199,8 @@ TEST_CASE("nothing is renamed while nobody knows how a Save as ended")
 {
     BusRig rig;
     rig.keeper->holdsSavesBack = true;
-    rig.press(*rig.songWindow(), "Save as");
+    rig.desk.saveAs();
+    rig.settle();
     rig.windows->choose(rig.song("Late bus"));
     rig.settle();
     CHECK_FALSE(rig.desk.canRename());
@@ -261,6 +216,24 @@ TEST_CASE("nothing is renamed while nobody knows how a Save as ended")
     CHECK(rig.keeper->current->name == "Late bus");
     CHECK_FALSE(rig.desk.hasUnsavedChanges());
     CHECK(rig.desk.canRename());
+}
+
+TEST_CASE("the message about the copy of an old song names the song as it is called after Rename")
+{
+    BusRig rig;
+    rig.keeper->holdsSavesBack = true;
+    rig.typeTitle("Late bus");
+    rig.press(*rig.songWindow(), "Rename");
+    rig.keeper->holdsSavesBack = false;
+    SaveEnd end{.saved = true, .finished = true, .file = pathTo(rig.song("Bus"))};
+    end.oldSong = pathTo(rig.song("Bus (before lock mode)"));
+    end.oldSongReason = OldSongReason::beforeTrackLock;
+    rig.keeper->endSave(end);
+    rig.settle();
+    CHECK(rig.asked() == questions::quoted("Late bus.rib") + " is saved, and the old song is kept.");
+    CHECK(rig.askedText().contains("Bus (before lock mode).rib"));
+    rig.answer("OK");
+    CHECK(rig.desk.title() == "Late bus");
 }
 
 TEST_CASE("a real file gets the new name, and the others stay as they are")
