@@ -243,6 +243,13 @@ TEST_CASE("nothing that happens to a filter clicks")
              other.masterVolume = Volume{20};
              tape.change(other);
          }},
+        {"another song after a quiet one", [](Tape& tape) {
+             edit([](Song& edited) { edited.masterVolume = Volume{20}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             Song other = songWithEchoes();
+             other.identity = Identity();
+             tape.change(other);
+         }},
     };
     for (const Named& each : all)
         for (const int pitch : {60, 108}) {
