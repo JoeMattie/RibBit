@@ -1,3 +1,4 @@
+#include "../TimeGoesBy.h"
 #include "MidiRig.h"
 
 #include <array>
@@ -169,7 +170,7 @@ TEST_CASE("a keyboard that cannot be opened in its first moment is opened a seco
     CHECK_FALSE(pretend.isOpen("Keyboard A"));
     CHECK(rig.app.midi.problem().isEmpty());
     pretend.useElsewhere("Keyboard A", false);
-    Rig::waitForTimers(1100);
+    waitInRealTime(1100); // The one test of this second on a real clock.
     CHECK(pretend.isOpen("Keyboard A"));
     CHECK(ear.message.isEmpty());
 }

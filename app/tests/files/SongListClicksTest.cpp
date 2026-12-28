@@ -1,4 +1,5 @@
 #include "../HiddenWindow.h"
+#include "../TimeGoesBy.h"
 #include "ClickRun.h"
 #include "PageRig.h"
 #include "RealRig.h"
@@ -205,7 +206,7 @@ TEST_CASE("Return that opens a song never saves over the file of the open one, p
     {
         juce::MouseEvent::setDoubleClickTimeout(100);
         for (int repeat = 0; repeat < 5; ++repeat) {
-            juce::Thread::sleep(repeat == 0 ? 200 : 30); // A key waits a while before it repeats.
+            test::letTimeGoBy(repeat == 0 ? 200 : 30); // A key waits a while before it repeats.
             rig.press(juce::KeyPress::returnKey);
         }
         rig.letGoOfKeys();
@@ -215,7 +216,7 @@ TEST_CASE("Return that opens a song never saves over the file of the open one, p
     CHECK(rig.tempo() == Tempo{150});
 
     juce::MouseEvent::setDoubleClickTimeout(0); // As if the time of a double click had gone by.
-    rig.waitUntil([] { return false; }, 1100); // The last press that did not count began a wait of its own.
+    test::letTimeGoBy(1100); // The last press that did not count began a wait of its own.
     rig.press(juce::KeyPress::returnKey);
     CHECK(rig.waitUntil([&] { return rig.box() == nullptr && !rig.desk.hasUnsavedChanges(); }));
     CHECK_FALSE(rig.isFileTheSame());
