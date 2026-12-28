@@ -49,7 +49,7 @@ private:
         juce::MouseInputSource finger;
         juce::Point<float> last;
         bool hasMoved = false;
-        std::optional<OpenInstrument::OscillatorAt> sound;
+        std::optional<OpenInstrument::ControlAt> sound;
         int press = 0; // Its number among all presses in the app.
     };
 
@@ -60,7 +60,8 @@ private:
         juce::String text;
         double value;
         double fromPreset;
-        bool isInNote; // The armed automation note changes it.
+        bool isInNote;        // The armed automation note changes it.
+        juce::String arpNote; // The name of the note that this pitch belongs to. Empty for one of the sound.
 
         bool operator==(const Shown&) const = default;
     };
@@ -71,7 +72,7 @@ private:
     void openChoices();
     void stopTyping(bool keepValue);
     void endDoubleTapInField();
-    juce::String shownValue() const; // Empty when this version of the app cannot read it.
+    void describe(const Shown&);
     double unitsForWholeRange() const;
     juce::Rectangle<int> valueBounds() const;
     void drawBar(juce::Graphics&, juce::Rectangle<float>) const;
@@ -88,8 +89,8 @@ private:
     EscapeWhileHeld escape{*this, [this] { takeBackDrag(); }};
     std::optional<Shown> shown;
     std::unique_ptr<NumberField> editor;
-    std::optional<OpenInstrument::OscillatorAt> typingSound;
-    std::optional<OpenInstrument::OscillatorAt> tapSound;
+    std::optional<OpenInstrument::ControlAt> typingSound;
+    std::optional<OpenInstrument::ControlAt> tapSound;
     std::optional<int> lastTap; // The number of its press. A key ends it, because then the next tap is a new one.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlTile)

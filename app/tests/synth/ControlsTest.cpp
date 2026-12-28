@@ -46,6 +46,8 @@ TEST_CASE("every control in the real table is on the page and changes its own se
 {
     SynthRig rig{controlTable(), builtInPresets()};
     rig.openPage();
+    rig.instrument.setArpeggiator(true); // Or its pitches are grey.
+    rig.settle();
     for (const auto& info : controlTable()) {
         CAPTURE(info.id);
         if (info.hidden) {

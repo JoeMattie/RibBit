@@ -131,9 +131,9 @@ TEST_CASE("the app begins with an own skin from its settings alone, and with a r
     juce::PropertySet settings;
     juce::Component window;
     const look::OwnSkin own{.name = "Night", .madeFrom = "Candy", .panels = juce::Colours::navy, .darkest = 12};
-    look::choose(own, settings, window);
+    look::choose(look::OwnSkinWithFile{own, std::nullopt}, settings, window);
     CHECK(look::colour::panel == juce::Colours::navy);
-    CHECK(look::chosenOwnSkin(settings) == own);
+    CHECK(look::chosenOwnSkin(settings) == look::OwnSkinWithFile{own, std::nullopt});
     CHECK(look::chosenSkin(settings).name == "Night");
     CHECK(look::chosenSkin(settings).skin.panel == juce::Colours::navy);
 
@@ -151,4 +151,38 @@ TEST_CASE("the app begins with an own skin from its settings alone, and with a r
     look::choose(readyMadeSkins()[1], settings, window);
     CHECK_FALSE(look::chosenOwnSkin(settings));
     CHECK(look::chosenSkin(settings).name == readyMadeSkins()[1].name);
+}
+
+TEST_CASE("the settings know which file an own skin has, and what was in it")
+{
+    const test::SkinForATest usual{{}};
+    juce::PropertySet settings;
+    juce::Component window;
+    const look::OwnSkinWithFile own{
+        {.name = "Night", .madeFrom = "Candy"},
+        look::FileOfSkin{juce::String::fromUTF8("Späte Nacht 2.skin"), checksumOf("Night")}};
+    look::choose(own, settings, window);
+    CHECK(look::chosenOwnSkin(settings) == own);
+    const auto keys = juce::StringArray{settings.getAllProperties().getAllKeys()};
+
+    // Without the skin itself, or with a damaged file, there is no wrong one.
+    const auto whole = settings;
+    look::choose(look::OwnSkinWithFile{own.skin, std::nullopt}, settings, window);
+    CHECK_FALSE(look::chosenOwnSkin(settings)->file);
+    juce::String key;
+    for (const auto& each : keys)
+        if (!settings.containsKey(each))
+            key = each;
+    REQUIRE(key.isNotEmpty());
+    for (const auto* damaged : {"", " ", "Night.skin", "5-12 Night.skin"}) {
+        CAPTURE(damaged);
+        settings = whole;
+        settings.setValue(key, damaged);
+        REQUIRE(look::chosenOwnSkin(settings));
+        CHECK(look::chosenOwnSkin(settings)->skin == own.skin);
+        CHECK_FALSE(look::chosenOwnSkin(settings)->file);
+    }
+    settings = whole;
+    look::choose(readyMadeSkins()[1], settings, window);
+    CHECK_FALSE(settings.containsKey(key));
 }
