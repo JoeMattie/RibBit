@@ -31,7 +31,8 @@ SoundRules rulesOfSynth()
         SettingRule rule{.id = std::string(info.id), .lowest = lowestNumber(info), .highest = highestNumber(info),
                          .whole = info.scale == ControlScale::whole, .canBeOff = canBeOff(info), .ofWholeSound = info.ofWholeSound,
                          .leftOutUnlessChanged = info.cameLater, .ofArpeggiator = isOfArpeggiator(info.control), .choices = {},
-                         .startingValue = toStore(info, info.defaultValue), .whenMissing = toStore(info, info.defaultValue)};
+                         .startingValue = toStore(info, info.defaultValue),
+                         .whenMissing = toStore(info, info.whenMissing.value_or(info.defaultValue))};
         for (const ControlChoice& choice : info.choices)
             rule.choices.emplace_back(choice.id);
         rules.settings.push_back(std::move(rule));

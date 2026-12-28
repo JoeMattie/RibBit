@@ -2,6 +2,7 @@
 // TurnTest.cpp.
 
 #include "SynthRig.h"
+#include "synth/ToText.h"
 
 #include <array>
 #include <set>
@@ -99,20 +100,19 @@ TEST_CASE("one notch changes each other control of the panel by one step, or by 
     struct Notch {
         const char* id;
         double start;
-        const char* after;
+        juce::String after;
     };
     const std::vector<Notch> notches{// By 1, or by one step.
                                      {"tune", 0, "+1 st"},
                                      {"fine_tune", 0, "+1 ct"},
                                      {"sub_octave", 1, "2 oct"},
                                      {"width", 30, "31%"},
-                                     {"arpeggio_1", 0, "+1 st"},
                                      {"arpeggio_2", 0, "+1 st"},
                                      {"arpeggio_3", 0, "+1 st"},
                                      {"arpeggio_4", 0, "+1 st"},
                                      {"arpeggio_5", -25, "-24 st"},
                                      // The next one in the list.
-                                     {"arpeggio_speed", 3, "6 per step"},
+                                     {"arpeggio_speed", 0, toText(controlInfo(Control::arpeggioSpeed).choices[1].name)},
                                      {"filter_type", 0, "Band"},
                                      {"lfo_shape", 0, "Ramp"},
                                      {"lfo_target", 0, "Cutoff"},

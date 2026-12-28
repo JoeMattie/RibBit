@@ -256,10 +256,10 @@ std::vector<double> Reference::arpeggioPitches() const
         const std::size_t place = pitches.size();
         pitches.push_back(place < slideFrom.size() ? std::lerp(slideFrom[place], pitch, slid) : pitch);
     };
-    for (std::size_t box = 0; box < ArpPitches::count; ++box) {
-        const double set = wanted[*findControl("arpeggio_" + std::to_string(box + 1))];
-        if (ownPitches && ownPitches->at(box))
-            add(*ownPitches->at(box));
+    for (std::size_t place = 0; place < ArpPitches::count; ++place) {
+        const double set = place == 0 ? 0 : wanted[*findControl("arpeggio_" + std::to_string(place + 1))];
+        if (ownPitches && ownPitches->at(place))
+            add(*ownPitches->at(place));
         else if (!ownPitches && set >= -24)
             add(set);
     }

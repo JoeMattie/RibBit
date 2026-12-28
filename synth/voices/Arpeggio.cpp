@@ -6,9 +6,8 @@ namespace iconsequence {
 
 namespace {
 
-constexpr std::array boxes{
-    Control::arpeggio1, Control::arpeggio2, Control::arpeggio3, Control::arpeggio4, Control::arpeggio5};
-static_assert(boxes.size() == ArpPitches::count);
+constexpr std::array boxes{Control::arpeggio2, Control::arpeggio3, Control::arpeggio4, Control::arpeggio5};
+static_assert(1 + boxes.size() == ArpPitches::count);
 
 double pitchesPerStep(const PlayedControls& controls)
 {
@@ -51,13 +50,16 @@ void Arpeggio::aimAt(const PlayedControls& controls, double framesPerStep)
 Arpeggio::Pitches Arpeggio::wantedFrom(const PlayedControls& controls) const
 {
     Pitches found;
-    if (!own && controls[Control::arpeggio] == 0)
-        return found;
-    for (std::size_t place = 0; place < boxes.size(); ++place) {
-        const double set = controls[boxes[place]];
-        const bool isLeftOut = own ? !own->at(place) : isOff(controlInfo(boxes[place]), set);
-        if (!isLeftOut)
-            found.semitones[found.count++] = own ? *own->at(place) : set;
+    const auto add = [&](double semitones) { found.semitones[found.count++] = semitones; };
+    if (own) {
+        for (std::size_t place = 0; place < ArpPitches::count; ++place)
+            if (const auto semitones = own->at(place))
+                add(*semitones);
+    } else if (controls[Control::arpeggio] != 0) {
+        add(0); // The root.
+        for (const Control box : boxes)
+            if (const double semitones = controls[box]; !isOff(controlInfo(box), semitones))
+                add(semitones);
     }
     return found;
 }
