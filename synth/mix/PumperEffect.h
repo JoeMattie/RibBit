@@ -2,12 +2,12 @@
 
 #include "core/playback/PlaceInPattern.h"
 #include "synth/mix/HeardEffects.h"
+#include "synth/mix/RoundsInSong.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/mix/WatchedPlaces.h"
 
 #include <array>
-#include <cstdint>
 #include <optional>
 
 namespace iconsequence {
@@ -48,12 +48,6 @@ public:
     bool isAtRest() const { return gain == 1; }
 
 private:
-    /// In ticks from the start of the pattern. It begins on its beat, whatever the shift is.
-    struct Round {
-        double begins;
-        double ticks;
-    };
-
     /// The form of a duck, which can be on its way to other settings. All in shares of a round but the shape.
     struct Duck {
         double attack;
@@ -65,13 +59,11 @@ private:
 
     void set(const HeardPumper& wanted);
     void moveTo(const Amounts& amounts);
-    void followRounds(const std::optional<PlaceInPattern>& place);
     void letThrough(const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place, int start, int frames);
     float next(const std::optional<PlaceInPattern>& place, int frame);
     float gainUnheard(const std::optional<PlaceInPattern>& place, int frame) const;
     double openness(const PlaceInPattern& place, int frame, const Duck& duck) const;
-    double openness(const PlaceInPattern& place, const Round& round, double tick, const Duck& duck) const;
-    Round roundOf(const PlaceInPattern& place, int step, double roundsAhead) const;
+    double openness(const PlaceInPattern& place, const RoundsInSong::Moment& moment, const Duck& duck) const;
 
     double sampleRate;
     int moveFrames;
@@ -80,19 +72,13 @@ private:
     HeardPumper settings = asHeard(Pumper{});
     std::array<SmoothGain, trackCount> amountOf;
 
-    int steps = 1;     ///< Of a round, with Sync.
-    double period = 1; ///< Of a round in frames, without Sync.
-    SmoothGain depth;  ///< From 0 to 1, as the others.
+    RoundsInSong rounds; ///< Each begins on its beat, whatever the shift is.
+    SmoothGain depth;    ///< From 0 to 1, as the others.
     SmoothGain attack;
     SmoothGain hold;
     SmoothGain release;
     SmoothGain shape;
     SmoothGain shift;
-
-    // Without Sync, see followRounds().
-    double ahead = 0;                     ///< Of where the song has the round, in rounds.
-    double ticksBefore = 1;               ///< Of a round in the last block.
-    std::optional<std::uint32_t> stretch; ///< Of the song in the last block. Empty while nobody heard this.
 
     float gain = 1;
     bool jumps = true; ///< Nobody hears it now, so the next frame has its gain at once.

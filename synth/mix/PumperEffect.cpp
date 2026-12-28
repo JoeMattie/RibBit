@@ -38,20 +38,13 @@ float decibelsBelowWhole(float gain)
     return std::clamp(-20 * std::log10(std::max(gain, quietest)), 0.0f, 100.0f);
 }
 
-/// From 0 to 1 without a corner at either end.
-double curve(double share)
-{
-    const double x = std::clamp(share, 0.0, 1.0);
-    return x * x * (3 - 2 * x);
-}
-
 /// How far the sound is back after this share of the release. One shape is the mirror image of another one, and the one
 /// in the middle is the plain curve.
 double wayBack(double share, double shape)
 {
     const double x = std::clamp(share, 0.0, 1.0);
     const double halfAt = std::lerp(earliestHalf, 1 - earliestHalf, shape);
-    return curve(x / ((1 / (1 - halfAt) - 2) * (1 - x) + 1));
+    return sCurve(x / ((1 / (1 - halfAt) - 2) * (1 - x) + 1));
 }
 
 } // namespace
@@ -86,9 +79,10 @@ bool PumperEffect::hasTracks() const
 void PumperEffect::set(const HeardPumper& wanted)
 {
     settings = wanted;
-    // The next two count at once, and the gain takes its way from where it is.
-    steps = static_cast<int>(std::lround(withinRange<PumperSteps>(wanted.steps).now));
-    period = sampleRate / static_cast<double>(withinRange<PumperSpeed>(wanted.speed, 10).now);
+    // These count at once, and the gain takes its way from where it is.
+    rounds.follow({.sync = wanted.sync,
+        .steps = static_cast<int>(std::lround(withinRange<PumperSteps>(wanted.steps).now)),
+        .frames = sampleRate / static_cast<double>(withinRange<PumperSpeed>(wanted.speed, 10).now)});
     depth.follow(shareOf(withinRange<PumperDepth>(wanted.depth)), moveFrames);
     attack.follow(shareOf(withinRange<PumperAttack>(wanted.attack)), moveFrames);
     hold.follow(shareOf(withinRange<PumperHold>(wanted.hold)), moveFrames);
@@ -117,13 +111,13 @@ void PumperEffect::arrive()
     for (SmoothGain& amount : amountOf)
         amount.arrive();
     jumps = true;
-    stretch.reset();
+    rounds.startAfresh();
 }
 
 void PumperEffect::letThrough(const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place, Squash* shown)
 {
     const int frames = tracks.front().frames();
-    followRounds(place);
+    rounds.beginBlock(place);
     const bool isHeard = hasTracks();
     float lowest = 1;
     float last = 1;
@@ -137,25 +131,6 @@ void PumperEffect::letThrough(const TrackBlocks& tracks, const std::optional<Pla
     }
     if (shown != nullptr && isIn)
         *shown = {.most = decibelsBelowWhole(lowest), .last = decibelsBelowWhole(last)};
-}
-
-/// Without Sync, the place in a round is the time since the pattern began. When Speed or the tempo changes late in a
-/// pattern, that would run through many rounds in a moment, and a slide would buzz. So the round goes on from where it
-/// is. A new pattern, a jump, Play and a track that comes in after silence take it back to where the song has it. So
-/// it is the same in every run.
-void PumperEffect::followRounds(const std::optional<PlaceInPattern>& place)
-{
-    if (!place) {
-        stretch.reset();
-        return;
-    }
-    const double ticks = period * place->ticks.perFrame();
-    if (settings.sync || stretch != place->stretch)
-        ahead = 0;
-    else if (ticks != ticksBefore)
-        ahead += place->tickAt(0) / ticksBefore - place->tickAt(0) / ticks;
-    ticksBefore = ticks;
-    stretch = place->stretch;
 }
 
 void PumperEffect::letThrough(
@@ -203,52 +178,29 @@ float PumperEffect::gainUnheard(const std::optional<PlaceInPattern>& place, int 
     return place ? 1 - depth.now() * static_cast<float>(1 - openness(*place, frame, duck)) : 1.0f;
 }
 
-/// How far the sound is back, from 0 to 1. It goes by nothing but the place, so it is the same each time.
-///
-/// The next step can be anywhere in a round, as after a jump or at the end of a short pattern. So during the step
-/// before, the sound goes over to where it would be if it were on its way there. When the song ends, that is all the
-/// way back, because it must not go down for a beat that never comes.
+/// How far the sound is back, from 0 to 1. When the song ends, it goes over to all the way back, because it must not go
+/// down for a beat that never comes.
 double PumperEffect::openness(const PlaceInPattern& place, int frame, const Duck& duck) const
 {
-    const double tick = place.tickAt(frame);
-    const double now = openness(place, roundOf(place, place.step, ahead), tick, duck);
-    const bool isInSameRound = place.goesOn || (place.nextStep == place.step + 1 && ahead == 0);
-    if (isInSameRound)
+    const RoundsInSong::Place at = rounds.at(place, frame);
+    const double now = openness(place, at.now, duck);
+    if (at.over == 0)
         return now;
-    const auto begins = static_cast<double>(stepStartTick(place.step, place.shuffle));
-    const auto ends = static_cast<double>(stepStartTick(place.step + 1, place.shuffle));
-    const double after = place.nextStep
-        ? openness(place, roundOf(place, *place.nextStep, 0),
-              static_cast<double>(stepStartTick(*place.nextStep, place.shuffle)) + tick - ends, duck)
-        : 1.0;
-    return std::lerp(now, after, curve((tick - begins) / (ends - begins)));
+    return std::lerp(now, at.next ? openness(place, *at.next, duck) : 1.0, at.over);
 }
 
-/// The same for a tick as this round has it, also when the tick lies outside of that round.
-double PumperEffect::openness(const PlaceInPattern& place, const Round& round, double tick, const Duck& duck) const
+double PumperEffect::openness(const PlaceInPattern& place, const RoundsInSong::Moment& moment, const Duck& duck) const
 {
-    const double shortest = shortestWay * sampleRate * place.ticks.perFrame() / round.ticks;
+    const double shortest = shortestWay * sampleRate * place.ticks.perFrame() / moment.ticks;
     const double down = std::max(duck.attack, shortest);
     const double back = std::max(duck.release, shortest);
     const auto afterDuck = [&](double share) { return wayBack((share - duck.hold) / back, duck.shape); };
 
-    const double sinceBeat = (tick - round.begins) / round.ticks - duck.shift;
+    const double sinceBeat = moment.share - duck.shift;
     const double share = sinceBeat - std::floor(sinceBeat); // Of a round, since the sound was all the way down.
     if (share < 1 - down)
         return afterDuck(share);
-    return afterDuck(1 - down) * curve((1 - share) / down);
-}
-
-/// With Sync, a round begins when its first step is heard, so also late by the shuffle.
-PumperEffect::Round PumperEffect::roundOf(const PlaceInPattern& place, int step, double roundsAhead) const
-{
-    if (!settings.sync) {
-        const double ticks = period * place.ticks.perFrame();
-        return {-roundsAhead * ticks, ticks}; // They are all alike, so the first one will do.
-    }
-    const int first = step / steps * steps;
-    const auto begins = static_cast<double>(stepStartTick(first, place.shuffle));
-    return {begins, static_cast<double>(stepStartTick(first + steps, place.shuffle)) - begins};
+    return afterDuck(1 - down) * sCurve((1 - share) / down);
 }
 
 } // namespace iconsequence
