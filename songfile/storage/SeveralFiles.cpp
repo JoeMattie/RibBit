@@ -1,6 +1,7 @@
 #include "songfile/storage/SeveralFiles.h"
 
 #include "songfile/storage/FileNames.h"
+#include "songfile/storage/SafeSave.h"
 
 #include <map>
 #include <memory>
@@ -112,6 +113,8 @@ std::optional<FileThatStays> whatIsInTheWay(Disk& disk, const std::vector<FileSt
             return FileThatStays{step, because(DiskResult::unreachable, "Its folder or drive is not there any more.")};
         if (step.newFile.empty())
             continue;
+        if (auto problem = whyItMustStay(disk, step.file)) // It says more than what is wrong with the folder.
+            return FileThatStays{step, std::move(*problem)};
         const fs::path to = step.newFile.parent_path();
         const auto [folder, isNew] = folders.try_emplace({from, to});
         if (isNew)

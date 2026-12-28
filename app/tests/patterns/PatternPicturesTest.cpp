@@ -1,5 +1,6 @@
 #include "app.h"
 #include "patterns/PatternPictures.h"
+#include "core/edit/AutomationCommands.h"
 #include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
@@ -251,6 +252,48 @@ TEST_CASE("the metal of a chip comes at once with an arp note, and with Arp when
         pictures.turn("arpeggio", "off");
         pictures.rest();
         CHECK(pictures.metalOf(first) == 0);
+    }
+    CHECK(pictures.of(first) == before); // The colours below it stay the very same.
+    CHECK(pictures.of(second) == other);
+}
+
+TEST_CASE("a chip turns to glass at once when an automation note comes, and back when one goes, and no other chip does")
+{
+    Pictures pictures;
+    const auto before = pictures.of(first), other = pictures.of(second);
+    const auto glassOf = [&](PatternId pattern) { return pictures.pictures.glassOf(pattern); };
+    for (const PatternId pattern : {first, second, empty, PatternId{99}})
+        CHECK(glassOf(pattern) == patterns::PatternGlass{});
+
+    const AutomationNote quieter{.changes = {{"track.1.volume", 50.0}}};
+    constexpr SlotPosition added{1, 8};
+    pictures.change(setAutomationNote(place, inFirst, quieter));
+    const auto withOne = glassOf(first);
+    CHECK(withOne.isThere());
+    CHECK(withOne.amount() == 0);
+    CHECK_FALSE(withOne.isAlone);
+    CHECK_FALSE(pictures.waitsForRest);
+    pictures.change(setAutomationNote(place, added, quieter));
+    CHECK(glassOf(first).amount() > withOne.amount());
+    CHECK_FALSE(glassOf(second).isThere());
+    SUBCASE("deleted")
+    {
+        pictures.change(clearAutomation(place, SlotRect::single(added)));
+        CHECK(glassOf(first) == withOne);
+        pictures.editor.undo();
+        CHECK(glassOf(first).amount() > withOne.amount());
+    }
+    SUBCASE("moved into another pattern")
+    {
+        pictures.change(moveAutomation(place, SlotRect::single(added), {.tracks = tracksInPattern}));
+        CHECK(glassOf(first) == withOne);
+        CHECK(glassOf(second).isThere());
+    }
+    SUBCASE("in a pattern without notes")
+    {
+        pictures.change(setAutomationNote(place, {2 * tracksInPattern, 0}, quieter));
+        CHECK(glassOf(empty).isAlone);
+        CHECK(pictures.of(empty).isNull());
     }
     CHECK(pictures.of(first) == before); // The colours below it stay the very same.
     CHECK(pictures.of(second) == other);

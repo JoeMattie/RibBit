@@ -309,6 +309,12 @@ TEST_CASE("several files: nothing begins when the folder cannot be used")
             [](Rig& rig, const FileStep& third) { rig.disk.drivesThatCannotRename = {third.newFile.parent_path()}; },
             std::nullopt, 0);
     }
+    SUBCASE("its drive is a stick, where a file can lose its name during a rename")
+    {
+        checkNothingBegins(
+            [](Rig& rig, const FileStep& third) { rig.disk.drivesThatRenameInSteps = {third.newFile.parent_path()}; },
+            std::nullopt, 0);
+    }
     SUBCASE("the drive is out")
     {
         for (const Kind kind : {Kind::move, Kind::rename, Kind::deletion}) {
@@ -320,6 +326,24 @@ TEST_CASE("several files: nothing begins when the folder cannot be used")
             rig.disk.removedDrives.clear();
             rig.checkNothingDone();
         }
+    }
+}
+
+TEST_CASE("several files: nothing begins when one of them has a second name for its data on a stick")
+{
+    for (const Kind kind : {Kind::move, Kind::rename}) {
+        Rig rig(kind);
+        const std::vector<FileStep> steps = stepsFor(kind);
+        const fs::path second = songs / "Bus x new.rib";
+        rig.disk.drivesThatRenameInSteps = {songs, drafts};
+        rig.disk.keepsBothNames = true;
+        rig.disk.files[second] = rig.disk.files.at(steps.front().file);
+        const SeveralFilesEnd end = rig.change(steps);
+        REQUIRE(end.inTheWay);
+        CHECK(end.inTheWay->step == steps.front());
+        CHECK(end.inTheWay->why.trouble == SaveTrouble::dataHasTwoNames);
+        rig.disk.takeAway(second);
+        rig.checkNothingDone();
     }
 }
 

@@ -66,6 +66,7 @@ void Mixer::startAfresh()
 {
     isFirstMix = true;
     masterJumps = !effects.isRinging();
+    effects.startAfresh();
 }
 
 std::array<float, trackCount> Mixer::faders() const
@@ -101,7 +102,7 @@ Levels Mixer::mix(const MixSettings& settings,
             tracks[track].right[frame] *= now;
         }
     }
-    effects.filter(tracks, earlier, settings.rack);
+    effects.filter(tracks, earlier, settings.rack, settings.watchedEq);
 
     out.clear();
     Levels levels;

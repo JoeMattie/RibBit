@@ -38,7 +38,8 @@ State whyNotRead(Disk& disk, const fs::path& folder, DiskResult result)
 
 } // namespace
 
-FolderContents readFolder(Disk& disk, const fs::path& folder, const GoOn& goOn)
+FolderContents readFolder(Disk& disk, const fs::path& folder, const GoOn& goOn,
+                          const std::function<bool(const fs::path& file)>& isNoSong)
 {
     FolderContents contents;
     std::vector<NameToShow> found;
@@ -58,7 +59,7 @@ FolderContents readFolder(Disk& disk, const fs::path& folder, const GoOn& goOn)
         const fs::path path = folder / pathOf(each.name);
         if (each.isFolder) {
             contents.folders.push_back(path);
-        } else {
+        } else if (!isNoSong || !isNoSong(path)) {
             fs::path leadsTo;
             if (each.isLink) {
                 if (goOn && !goOn())
@@ -165,7 +166,9 @@ void FolderReader::start(const Path& folder)
     const auto goesOn = std::make_shared<std::atomic<bool>>(true);
     readings[folder] = goesOn;
     inBackground(
-        [&disk = parts.disk, folder, goesOn] { return readFolder(disk, folder, [&] { return goesOn->load(); }); },
+        [&disk = parts.disk, isNoSong = parts.isNoSong, folder, goesOn] {
+            return readFolder(disk, folder, [&] { return goesOn->load(); }, isNoSong);
+        },
         FolderContents{.state = State::failed},
         [this, folder](const FolderContents& found) { finish(folder, found); });
 }

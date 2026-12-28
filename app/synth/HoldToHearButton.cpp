@@ -5,11 +5,13 @@ namespace iconsequence {
 namespace {
 constexpr int lostReleaseChecksPerSecond = 10;
 
-// Asks the system for a mouse, because JUCE only hears of a lost release at the next mouse event.
+// Asks the system for a mouse, because JUCE only hears of a lost release at the next mouse event. A pen on Windows
+// holds no mouse button down.
 bool isStillDown(const juce::MouseInputSource& finger)
 {
+    const auto isMouse = finger.getType() == juce::MouseInputSource::InputSourceType::mouse;
     return finger.isDragging() &&
-           (finger.isTouch() || juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown());
+           (!isMouse || juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown());
 }
 } // namespace
 

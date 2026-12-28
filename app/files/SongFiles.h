@@ -11,6 +11,8 @@ namespace iconsequence {
 struct BrowsedDisk {
     Disk& disk = realDisk(); // Has to be there until the app ends, because nobody waits for the threads that use it.
     std::function<std::string(const std::filesystem::path& drive)> nameOfDrive = {}; // Runs on another thread.
+    // Whether a file that is called like a song only belongs to a save. Runs on another thread.
+    std::function<bool(const std::filesystem::path& file)> isNoSong = {};
     int millisecondsUntilReading = 200; // Then the app says that it is still reading.
     int millisecondsUntilNoAnswer = 5'000;
 };

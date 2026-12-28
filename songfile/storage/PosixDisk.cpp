@@ -176,10 +176,40 @@ bool isLocked([[maybe_unused]] const fs::path& path)
 #endif
 }
 
+#ifdef __APPLE__
+/// The formats of most USB sticks. macOS cannot rename there in one step that never replaces a file, but it can do
+/// everything else that a save needs.
+bool isStickInCommonFormat(const fs::path& folder)
+{
+    struct statfs drive {};
+    if (::statfs(folder.c_str(), &drive) != 0 || (drive.f_flags & MNT_LOCAL) == 0)
+        return false;
+    const std::string_view format = drive.f_fstypename;
+    return format == "exfat" || format == "msdos";
+}
+
+/// Only for a stick in one of these formats. It looks first, so a file that gets the new name right after that is
+/// replaced.
+DiskResult renameOnStick(const fs::path& from, const fs::path& to)
+{
+    struct stat facts {};
+    if (::lstat(to.c_str(), &facts) == 0)
+        return DiskResult::taken;
+    if (errno != ENOENT)
+        return resultFor(from, errno);
+    return ::rename(from.c_str(), to.c_str()) == 0 ? DiskResult::done : resultFor(from, errno);
+}
+#endif
+
 DiskResult renameWithoutReplacing(const fs::path& from, const fs::path& to)
 {
 #ifdef RENAME_EXCL
-    return ::renamex_np(from.c_str(), to.c_str(), RENAME_EXCL) == 0 ? DiskResult::done : resultFor(from, errno);
+    if (::renamex_np(from.c_str(), to.c_str(), RENAME_EXCL) == 0)
+        return DiskResult::done;
+    const int error = errno;
+    if (error == ENOTSUP && isStickInCommonFormat(to.parent_path()))
+        return renameOnStick(from, to);
+    return resultFor(from, error);
 #else
     // A second name for the same file fails when the name is taken.
     if (::link(from.c_str(), to.c_str()) != 0)
@@ -412,6 +442,13 @@ public:
         return isFolder(folder);
 #endif
     }
+
+#ifdef __APPLE__
+    bool canSaveSafely(const fs::path& folder) override
+    {
+        return driveCanRenameSafely(folder) || isStickInCommonFormat(folder);
+    }
+#endif
 
     std::optional<std::uint64_t> freeSpace(const fs::path& folder) override { return freeSpaceIn(folder); }
     std::optional<bool> isSameFile(const fs::path& one, const fs::path& other) override { return leadToSameFile(one, other); }

@@ -91,6 +91,7 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     strip.onScroll = [this] { refreshScrolling(); };
     strip.gradientOf = [this](PatternId pattern) { return pictures.of(pattern); };
     strip.metalOf = [this](PatternId pattern) { return pictures.metalOf(pattern); };
+    strip.glassOf = [this](PatternId pattern) { return pictures.glassOf(pattern); };
     addAndMakeVisible(strip);
 
     connect(addNew, Action::addNew);

@@ -187,6 +187,7 @@ private:
         // For a new version: the names that it has tried, with this one. If somebody else has just taken it, the next
         // number is tried, and nobody is asked.
         std::vector<std::string> triedVersions = {};
+        bool hasTwoNames = false; // Its data, on a stick. So nobody can replace it.
     };
     // Its path can be a link. The keeper follows those only once the song is open or saved.
     struct FileOnItsWay {
@@ -393,11 +394,13 @@ private:
     void askToDeleteSong(OpenSong& own, const juce::File&, const juce::String& alsoSay);
     void askToDeleteVersions(OpenSong& own, const juce::String& title, const std::vector<juce::File>&,
                              const juce::String& alsoSay);
-    // The files as they are now, and whether there is a spare copy of one of them. Then it asks.
-    void askToDelete(OpenSong& own, const std::vector<juce::File>&, std::function<Question(bool hasCopy)>,
-                     const ThenChanged&);
+    // The files as they are now, and whether there is a spare copy of one of them. Then it asks about those that can.
+    using DeleteQuestion = std::function<Question(const std::vector<FileStep>&, bool hasCopy)>;
+    void askToDelete(OpenSong& own, const std::vector<juce::File>&, const DeleteQuestion&, const ThenChanged&);
+    void tellWhyNotDeleted(const SeveralFilesEnd&); // Of a single file.
     void deleteAsAsked(OpenSong& own, const FileStep&, const FileThen&, const SeveralFilesParts::Tried&);
     void moveFile(OpenSong& own, const FileStep&, const SeveralFilesParts::Tried&);
+    void tellWhyNotMoved(const SeveralFilesEnd&);
     void changeFiles(const FileWork&, const std::vector<FileStep>& doneBefore = {});
     void changeThese(const FileWork&, const std::vector<FileStep>& doneBefore);
     void filesChanged(const FileWork&, SeveralFilesEnd);

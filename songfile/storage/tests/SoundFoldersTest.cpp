@@ -167,6 +167,31 @@ TEST_CASE("a folder of sounds gets another name with everything in it")
     CHECK(rig.disk.filesIn(sounds) == std::vector{sounds / "BEATS/Kick.bit", sounds / "BEATS/Notes.txt"});
 }
 
+TEST_CASE("on a stick, where a rename is not one step, no sound moves and no folder of sounds gets another name")
+{
+    Rig rig;
+    rig.disk.drivesThatRenameInSteps = {sounds, drums};
+    const OwnSound bass = rig.save("Bass");
+    rig.save("Kick", drums);
+    const auto before = rig.disk.filesIn(sounds);
+    REQUIRE(before.size() == 2);
+    const MovedSound moved = rig.move(bass);
+    CHECK_FALSE(moved.end.renamed);
+    CHECK_FALSE(moved.sound);
+    CHECK(moved.end.error.message == "Files cannot be renamed or moved safely on this drive. Save a new one instead.");
+    CHECK(messageOf(renameSoundFolder(rig.disk, drums, sounds / "Beats")) ==
+          "Folders cannot be renamed safely on this drive.");
+    CHECK(rig.disk.filesIn(sounds) == before);
+
+    const fs::path second = sounds / "Bass x.saving";
+    rig.disk.keepsBothNames = true;
+    rig.disk.files[second] = rig.disk.files.at(bass.file);
+    CHECK(rig.move(bass).end.trouble == SaveTrouble::dataHasTwoNames);
+    rig.disk.takeAway(second);
+    CHECK(rig.disk.filesIn(sounds) == before);
+    CHECK(rig.disk.folders.contains(drums));
+}
+
 TEST_CASE("a folder of sounds never gets the name of something else")
 {
     Rig rig;

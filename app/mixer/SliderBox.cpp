@@ -21,12 +21,25 @@ SliderBox::SliderBox(const juce::String& labelToShow, const Range& range, std::f
     setMouseCursor(juce::MouseCursor::UpDownLeftRightResizeCursor);
     setWantsKeyboardFocus(true);
     setRepaintsOnMouseActivity(true);
-    textFromValueFunction = [text = std::move(textOf)](double value) { return text(juce::roundToInt(value)); };
+    textFromValueFunction = [this, text = std::move(textOf)](double value) {
+        const int shown = juce::roundToInt(value);
+        return exactText.isNotEmpty() && shown == exactAmount ? exactText : text(shown);
+    };
     showAmount(range.usual);
+}
+
+void SliderBox::showExactly(const juce::String& text)
+{
+    const bool wasSame = std::exchange(exactAmount, amount()) == amount() && exactText == text;
+    exactText = text;
+    if (!wasSame)
+        repaint();
 }
 
 void SliderBox::mouseDown(const juce::MouseEvent& event)
 {
+    if (isPressFromOther(event))
+        return;
     isMoving = false;
     slipped = {};
     MixerSlider::mouseDown(event);
@@ -34,6 +47,8 @@ void SliderBox::mouseDown(const juce::MouseEvent& event)
 
 void SliderBox::mouseDrag(const juce::MouseEvent& event)
 {
+    if (isFromOther(event))
+        return;
     const auto moved = event.position - event.mouseDownPosition;
     const auto distance = moved.getDistanceFromOrigin();
     if (!isMoving && distance < tapSlip)
@@ -83,6 +98,12 @@ void SliderBox::paint(juce::Graphics& g)
     }
     g.setFont(look::font::heading());
     g.drawText(getTextFromValue(getValue()), inside, juce::Justification::centredRight, false);
+}
+
+void SliderBox::paintOverChildren(juce::Graphics& g)
+{
+    if (isInNote())
+        look::drawInNote(g, getLocalBounds());
 }
 
 } // namespace iconsequence::mixer
