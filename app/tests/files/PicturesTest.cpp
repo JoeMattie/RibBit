@@ -189,6 +189,12 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"delete-song", questions::deleteSong(file, false)},
             {"delete-song-with-spare-copy", questions::deleteSong(file, true)},
             {"could-not-delete", questions::couldNotDelete(file)},
+            {"song-with-two-names",
+             questions::notMoved(file, {ErrorKind::cannotWrite,
+                                        "The drive was taken out in the middle of a save, and now two names on it lead "
+                                        "to the same data. The file is still whole, but deleting, moving or renaming "
+                                        "one of them would damage it. Save or copy it to your computer first, and then "
+                                        "let Disk Utility check the drive."})},
             {"song-is-gone", questions::songIsGone(file)},
             {"changed-since-asked", questions::changedSinceAsked(file, true)},
             {"recover", questions::recoverSong(copy)},

@@ -112,6 +112,7 @@ Question couldNotDelete(const juce::String& fileName);
 // The answer was about another file, or about one in another home folder.
 Question changedSinceAsked(const juce::String& fileName, bool isThere);
 Question notDeleted(const juce::String& fileName, const Error&);
+Question notMoved(const juce::String& fileName, const Error&);
 
 // Several versions of a song. Delete, Cancel
 Question deleteVersions(const juce::String& title, const juce::StringArray& fileNames, bool hasSpareCopy);
