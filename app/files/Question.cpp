@@ -702,6 +702,12 @@ Question couldNotRecover(const juce::String& title, const Error& error)
                    toText(error.message) + "\nThe copy is kept, and the app offers it again next time.");
 }
 
+Question cameBackWithoutFile(const juce::String& song, const juce::String& whyNot)
+{
+    return message(quoted(song) + " came back without its file.",
+                   whyNot + "\nSave will ask for a new name, and that file stays as it is.");
+}
+
 Question copyNotDeleted()
 {
     return {.title = "The recovery copy could not be deleted.",
