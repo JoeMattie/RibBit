@@ -103,7 +103,7 @@ void ControlTile::describe(const Shown& now)
     if (now.arpNote.isEmpty()) {
         setTitle(name);
         setTooltip(toText(info.explanation) + "\n" + toSet + " Double-tap for the preset's " +
-                   valueText(info, now.fromPreset) + ".");
+                   valueText(info, now.fromPreset) + "." + (now.isInNote ? howToTakeOutOfNote : ""));
     } else {
         setTitle(name + " of " + now.arpNote);
         if (now.isOfHeldKeys)
@@ -131,10 +131,8 @@ void ControlTile::letGo()
 
 void ControlTile::mouseDown(const juce::MouseEvent& event)
 {
-    if (!isEnabled())
-        return;
     const auto otherFingerIsDown = drag && drag->finger != event.source && drag->finger.isDragging();
-    if (otherFingerIsDown || !event.mods.isLeftButtonDown())
+    if (otherFingerIsDown || rightClick.uses(event) || !isEnabled() || !event.mods.isLeftButtonDown())
         return;
     letGo(); // In case the last release never arrived.
     escape.pressed();
@@ -198,6 +196,17 @@ void ControlTile::takeBackDrag()
     turn.takeBack();
     refresh();
     repaint();
+}
+
+// Also while the control has no effect, such as Width for Hiss. The note changes it all the same.
+bool ControlTile::takeOutOfNote()
+{
+    if (!instrument.isInNote(info))
+        return false;
+    letGo();
+    instrument.takeOutOfNote(info);
+    refresh();
+    return true;
 }
 
 void ControlTile::timerCallback()
