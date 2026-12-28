@@ -45,15 +45,18 @@ juce::Rectangle<float> VolumeFader::bar() const
     return getLocalBounds().toFloat().withTrimmedRight(spaceBesideBar);
 }
 
-// Draws only the blocks that go on or off.
+// Draws only the blocks that go on or off, over the whole width: beside the blocks, a place would end within the
+// outline of the bar, and in a small window a part of the outline would be missing there.
 void VolumeFader::showLevel(float level)
 {
     const auto before = std::exchange(shownLevel, level);
     if (!blocks)
         return;
     const auto [lowest, end] = std::minmax({blocks->litAt(before), blocks->litAt(level)});
-    if (lowest != end)
-        repaint(blocks->block(lowest).getUnion(blocks->block(end - 1)).expanded(1).getSmallestIntegerContainer());
+    if (lowest == end)
+        return;
+    const auto changed = blocks->block(lowest).getUnion(blocks->block(end - 1)).expanded(1);
+    repaint(changed.getSmallestIntegerContainer().withX(0).withWidth(getWidth()));
 }
 
 void VolumeFader::showInNote(bool isNowInNote)
