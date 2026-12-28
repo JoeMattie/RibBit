@@ -139,8 +139,12 @@ TEST_CASE("chosen folder for sounds: a sound that goes into another folder of th
     rig.save("Bell");
     juce::String name = "Bell";
     SUBCASE("with its name") {}
-    SUBCASE("with another name") { name = "Gong"; }
-    for (const auto& [before, now] : {std::pair{juce::String{"Bell"}, name}, std::pair{juce::String{"Air"}, juce::String{"Air"}}}) {
+    SUBCASE("with another name")
+    {
+        name = "Gong";
+    }
+    for (const auto& [before, now] :
+         {std::pair{juce::String{"Bell"}, name}, std::pair{juce::String{"Air"}, juce::String{"Air"}}}) {
         const auto all = rig.own.all();
         const auto sound = std::ranges::find(all, before.toStdString(), [](const auto& one) { return one.sound.name; });
         REQUIRE(sound != all.end());

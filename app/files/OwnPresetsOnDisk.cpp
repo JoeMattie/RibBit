@@ -251,7 +251,8 @@ public:
                         takeNews(),
                         {old->second.sound.sound.name, old->second.folder}};
         const auto* inPlaceOf = old == known.end() ? nullptr : &old->second.sound;
-        const auto folder = inPlaceOf == nullptr ? pathOf(placeForNew(), preset.folder) : folderOf(old->second, preset.folder);
+        const auto folder =
+            inPlaceOf == nullptr ? pathOf(placeForNew(), preset.folder) : folderOf(old->second, preset.folder);
         const auto number = ++newestSave;
         auto saved = saveOwnSound(disk, saver, folder, preset.sound, rules, inPlaceOf);
         auto result = remember(preset, std::move(saved), number);
@@ -313,7 +314,8 @@ public:
         const auto earlier = lateOne == renamed.number ? known.end() : known.find(lateOne);
         const auto* inPlaceOf =
             earlier == known.end() || !isInSameHome(earlier->second) ? nullptr : &earlier->second.sound;
-        const auto folder = old == known.end() ? pathOf(placeForNew(), renamed.folder) : folderOf(old->second, renamed.folder);
+        const auto folder =
+            old == known.end() ? pathOf(placeForNew(), renamed.folder) : folderOf(old->second, renamed.folder);
         const auto oldFile = old == known.end() ? std::filesystem::path{} : disk.resolved(old->second.sound.file);
         const auto oldContent = old == known.end() ? Checksum{} : old->second.sound.content;
         const auto number = ++newestSave;
@@ -819,7 +821,9 @@ private:
     {
         auto found = foldersOnDisk(place, folder);
         if (std::ranges::find(usual, place) == usual.end())
-            std::erase_if(found, [&](const auto& path) { return !isEmpty(path) && !isStillSavingIn(path) && !hasKnownSoundIn(path); });
+            std::erase_if(found, [&](const auto& path) {
+                return !isEmpty(path) && !isStillSavingIn(path) && !hasKnownSoundIn(path);
+            });
         return found;
     }
 
