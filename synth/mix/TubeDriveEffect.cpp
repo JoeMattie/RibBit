@@ -71,12 +71,13 @@ void TubeDriveEffect::leave()
 void TubeDriveEffect::moveTo(const Amounts& amounts)
 {
     for (std::size_t track = 0; track < amounts.size(); ++track) {
-        const float isInside = amounts[track].now != 0 ? 1.0f : 0.0f;
+        const float amount = std::min(std::max(0.0f, amounts[track].now), 1.0f); // 0 for something that is no number.
+        const float isInside = amount != 0 ? 1.0f : 0.0f;
         if (isNew) {
-            amountOf[track].jumpTo(amounts[track].now);
+            amountOf[track].jumpTo(amount);
             inside[track].jumpTo(isInside);
         } else {
-            amountOf[track].follow({amounts[track].now, amounts[track].slides && isIn}, moveFrames);
+            amountOf[track].follow({amount, amounts[track].slides && isIn}, moveFrames);
             inside[track].moveTo(isInside, moveFrames);
         }
     }
