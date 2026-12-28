@@ -1,3 +1,4 @@
+#include "../HiddenWindow.h"
 #include "SynthRig.h"
 #include "synth/instruments/ControlTable.h"
 
@@ -39,6 +40,12 @@ struct ArmedSynth : SynthRig {
     Song before;
     int stepsBefore = 0;
 };
+
+/// During a drag, a part of the window takes Escape before any control gets it. So typeKey() would do nothing here.
+void pressEscape(HiddenWindow& window)
+{
+    CHECK(window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey}));
+}
 
 } // namespace
 
@@ -138,11 +145,13 @@ TEST_CASE("a tap on a control puts nothing into the note, and Escape takes a tur
     rig.settle();
     CHECK(rig.changes().empty());
 
+    HiddenWindow window{*rig.page};
     Pointer finger{*rig.tile("cutoff")};
     finger.press();
     finger.moveBy(0, -40);
     CHECK(rig.changes().contains("instrument.1.cutoff"));
-    typeKey(*rig.tile("cutoff"), juce::KeyPress{juce::KeyPress::escapeKey});
+    pressEscape(window);
+    CHECK(rig.changes().empty());
     finger.release();
     rig.settle();
     CHECK(rig.changes().empty());
@@ -215,6 +224,7 @@ TEST_CASE("the rest of a drag goes nowhere when its note is not armed any more")
 {
     const auto checkDrag = [](void (*endArming)(Workspace&), bool withEscape) {
         ArmedSynth rig;
+        HiddenWindow window{*rig.page};
         Pointer finger{*rig.tile("cutoff")};
         finger.press();
         finger.moveBy(0, 40);
@@ -228,7 +238,7 @@ TEST_CASE("the rest of a drag goes nowhere when its note is not armed any more")
         rig.settle();
         finger.moveBy(0, -20);
         if (withEscape)
-            typeKey(*rig.tile("cutoff"), juce::KeyPress{juce::KeyPress::escapeKey});
+            pressEscape(window);
         finger.releaseAfter(0, 40);
         rig.settle();
         CHECK(rig.app.editor.song() == now);
