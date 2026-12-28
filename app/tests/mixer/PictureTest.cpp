@@ -165,9 +165,9 @@ TEST_CASE("pictures of the mixer over a song that plays, with every kind of effe
     const std::array volumes{82, 60, 60, 45, 70, 55, 55, 38, 64, 64, 50, 50, 74, 40, 40, 58};
     const Delay longer{.left = EchoSteps{4}, .right = EchoSteps{6}, .repeats = Repeats{55}};
     const Reverb largeRoom{.length = ReverbLength{4200}, .gapSync = true, .gapSteps = ReverbGapSteps{15}};
-    std::vector<Command> commands{setEffect(1, longer),   setEffect(2, Delay{}),   switchEffect(2, false),
-                                  setEffect(3, Reverb{}), setEffect(4, largeRoom), setEffect(5, TrackFilter{}),
-                                  setMuted(7, true)};
+    std::vector<Command> commands{setEffect(1, longer),   setEffect(2, Delay{}),      switchEffect(2, false),
+                                  setEffect(3, Reverb{}), setEffect(4, largeRoom),    setEffect(5, TrackFilter{}),
+                                  setEffect(6, Eq{}),     setEffect(7, Compressor{}), setMuted(7, true)};
     for (int track = 0; track < trackCount; ++track)
         commands.push_back(setTrackVolume(track, Volume{volumes.at(static_cast<size_t>(track))}));
     for (const auto& [track, place, amount] :
