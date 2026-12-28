@@ -187,6 +187,14 @@ HeardPumper asHeard(const Pumper& pumper)
         .isOn = pumper.isOn};
 }
 
+HeardMaximizer asHeard(const Maximizer& maximizer)
+{
+    return {.loudness = halvesOf(maximizer.loudness),
+        .ceiling = halvesOf(maximizer.ceiling),
+        .release = valueOf(maximizer.release),
+        .isOn = maximizer.isOn};
+}
+
 HeardRack rackOf(const Song& song)
 {
     HeardRack rack;
