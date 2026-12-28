@@ -285,9 +285,9 @@ void LiveEngine::takeCommands(const Songs& songs) noexcept
 {
     const auto nextPressOf = [](OpenSong* song) { return song ? song->takeUntilPress() : noMorePresses; };
     for (;;) {
-        const std::array presses{nextPressOf(songs[0]), nextPressOf(songs[1])};
-        const std::size_t next = presses[1] < presses[0] ? 1 : 0;
-        if (presses[next] == noMorePresses)
+        const std::array numbers{nextPressOf(songs[0]), nextPressOf(songs[1])};
+        const std::size_t next = numbers[1] < numbers[0] ? 1 : 0;
+        if (numbers[next] == noMorePresses)
             break;
         songs[next]->takePress(songs[1 - next]);
     }
