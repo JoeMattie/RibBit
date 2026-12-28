@@ -23,7 +23,8 @@ class SoundNameButton final : public juce::TextButton {
 public:
     SoundNameButton() = default;
 
-    void showName(const juce::String&);
+    // The tooltip has the name too, because a long one does not fit on the button.
+    void showName(const juce::String& name, const juce::String& whatItDoes);
 
 private:
     void resized() override;

@@ -107,9 +107,9 @@ public:
         const auto* sound = instrument.sound();
         picker.refresh();
         const auto isChanged = instrument.differsFromPreset();
-        name.showName(sound == nullptr ? "Choose a sound" : instrument.shownName() + (isChanged ? " (changed)" : ""));
+        name.showName(sound == nullptr ? "Choose a sound" : instrument.shownName() + (isChanged ? " (changed)" : ""),
+                      listIsOpen ? "Shows the controls again" : "Shows all sounds to choose from");
         name.setToggleState(listIsOpen, juce::dontSendNotification);
-        name.setTooltip(listIsOpen ? "Shows the controls again" : "Shows all sounds to choose from");
         save.setEnabled(instrument.canSave());
         saveAs.setEnabled(sound != nullptr);
         drum.refresh();
@@ -371,7 +371,7 @@ void SynthPage::showSaved(const OpenInstrument::SaveAnswer& answer,
     const auto here = instrument.soundHere();
     const auto isStillOpen = here && pressedFor && here->isSameSound(*pressedFor);
     if (answer.onlyWhenAsked && isStillOpen && !title->isNaming() && !drawing.isOn())
-        startSavingAs({SoundFolder::Kind::own, answer.onlyWhenAsked->folder}, toText(answer.onlyWhenAsked->name));
+        startSavingAs(answer.onlyWhenAsked->folder, toText(answer.onlyWhenAsked->name));
 }
 
 void SynthPage::startSavingAs(const SoundFolder& folder, const juce::String& suggestion)

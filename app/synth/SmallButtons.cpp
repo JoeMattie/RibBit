@@ -30,10 +30,11 @@ void ArrowButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
     drawArrow(g, getLocalBounds().toFloat().getCentre(), angle, 1);
 }
 
-void SoundNameButton::showName(const juce::String& name)
+void SoundNameButton::showName(const juce::String& name, const juce::String& whatItDoes)
 {
     setButtonText(name);
     setTitle("Sound: " + name);
+    setTooltip(name + ". " + whatItDoes);
 }
 
 void SoundNameButton::resized()

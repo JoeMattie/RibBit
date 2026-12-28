@@ -5,7 +5,6 @@
 
 #include <functional>
 #include <map>
-#include <set>
 
 namespace iconsequence {
 
@@ -213,12 +212,16 @@ public:
     struct SaveAnswer {
         juce::String whereItIs = {};
         juce::String whyNot = {};
-        std::optional<OwnPresetId> onlyWhenAsked = {}; // Only the person can say whether this one may go.
+        struct Sound {
+            SoundFolder folder;
+            std::string name;
+        };
+        std::optional<Sound> onlyWhenAsked = {}; // Only the person can say whether this one may go.
     };
     // Keeps the sound where it came from, without a question. One of Defaults, or that no folder has, becomes a new one
-    // in the song. One of the person's own goes over its file, but only when it is known to be from there: somebody has
-    // chosen it or saved it there, or the two were the same when this class first saw the instrument. Any other sound
-    // can have the same name. For an own one the answer comes later.
+    // in the song. Any other goes over the one in the song or its file, but only while that is still the version that
+    // this instrument came from or was saved as. Another sound can have the same name, and another instrument or
+    // program can have put something newer there. For an own one the answer comes later.
     void save(const std::function<void(const SaveAnswer&)>& then);
     bool canSave() const;                               // Something has changed, or no list has this sound.
     juce::String suggestName(const SoundFolder&) const; // To save the sound in there.
@@ -271,7 +274,8 @@ private:
     bool haveSameSettings(const Instrument&, const Instrument&) const;
     bool putSound(const Instrument&);
     Status checkCanBeSaved() const;
-    Status keepInSong();
+    static SaveAnswer onlyWhenAsked(const SaveAnswer::Sound&, const juce::String& why);
+    Status saveOverInSong(const PresetList::Entry&);
     void saveOverOwn(const PresetList::Entry&, const std::function<void(const SaveAnswer&)>& then);
     Status saveInSong(const juce::String& name);
     Status saveInFolder(const juce::String& name, const std::string& folder);
@@ -281,8 +285,11 @@ private:
     void remember(const SoundId&);
     void rememberPresetOf(const Instrument&);
     void rememberAllPresets();
-    void findOwnFor(const Instrument&);
-    void passOnOwn(const Identity& from, const Identity& to);
+    void lookAtInstruments();
+    bool isSameVersion(const Instrument&, const Instrument&) const;
+    bool isVersionOfOpen(const Instrument& kept) const;
+    void addVersion(const Instrument&);
+    void passOnVersions(const Identity& from, const Identity& to);
     // For the open instrument, as this sound of the list. Nothing stands for one that is not in the list yet.
     Command nameCommand(const std::string&, const std::optional<SoundId>&) const;
     void giveName(const std::string&, const SoundId&);
@@ -299,10 +306,10 @@ private:
     // Which sounds of the list the instruments came from, as far as this class knows it. The name is part of the key,
     // because undo can bring back the one before SAVE AS.
     std::map<std::pair<Identity, std::string>, SoundId> cameFrom;
-    // Those of the person's own sounds that an instrument is known to be from. More careful than the names above,
-    // because save() asks nobody.
-    std::set<std::pair<Identity, OwnPresetNumber>> isFromOwn;
-    std::map<Identity, Instrument> firstSeen; // Every sound as it was then, such as when its song was opened.
+    // What each instrument came from or was saved as: how it was when this class first saw it, such as when its song
+    // was opened or somebody chose the sound, and then each time that somebody saved it. More careful than the names
+    // above, because save() asks nobody.
+    std::map<Identity, std::vector<Instrument>> versions;
     std::optional<SoundAt> toldIsNewer; // While it is open, the message about it may stay.
     std::weak_ptr<const Turn> turnByFinger;
     std::optional<Seen> lastSeen; // By followSong(), or after a change that was made here.
