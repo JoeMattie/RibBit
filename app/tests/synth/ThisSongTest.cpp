@@ -1,4 +1,5 @@
 #include "SynthRig.h"
+#include "core/edit/InstrumentCommands.h"
 #include "core/edit/SavedSoundCommands.h"
 #include "files/SynthRules.h"
 #include "songfile/format/SongText.h"
@@ -388,6 +389,49 @@ TEST_CASE("a song takes a default, a saved sound and one from an own folder to a
     CHECK(songToText(there.app.editor.song(), rules).value() == file);
 }
 
+TEST_CASE("a sound with drawn waves in oscillators 1 and 2 stays under Saved when no instrument has it any more")
+{
+    const DrawnWave hills{"Hills", {0, 5'000, 10'000, -10'000, 0}}, steps{"Steps", {-10'000, -10'000, 10'000}};
+    const auto rules = soundRulesOf(controlTable());
+    std::string file;
+    {
+        SynthRig here{controlTable(), builtInPresets()};
+        auto song = here.app.editor.song();
+        auto& sound = song.instruments.front();
+        sound.controls = {{"waveform", "drawn"}, {"drawn_wave", hills}};
+        sound.otherOscillators[0] = {
+            {std::string{oscillatorSwitch}, std::string{oscillatorIsOn}}, {"waveform", "drawn"}, {"drawn_wave", steps}};
+        REQUIRE(here.app.workspace.openSong(std::move(song)).ok());
+        here.settle();
+        REQUIRE(here.instrument.saveAs("Two waves", {SoundFolder::Kind::song}).ok());
+        here.instrument.load(builtInPresets().front().sound);
+        file = songToText(here.app.editor.song(), rules).value();
+    }
+    SynthRig there{controlTable(), builtInPresets()};
+    REQUIRE(there.app.workspace.openSong(songFromText(file, rules).value().song).ok());
+    there.settle();
+    REQUIRE(drawnWaveIn(there.sound().controls) == nullptr);
+    there.openPage(SynthPage::Shows::sounds);
+    there.settle();
+    for (const auto* button : {"This song", "Two waves"}) {
+        test::press(*there.page, button);
+        there.settle();
+    }
+    const auto *first = drawnWaveIn(settingsOf(there.sound(), 0)), *second = drawnWaveIn(settingsOf(there.sound(), 1));
+    REQUIRE(first != nullptr);
+    REQUIRE(second != nullptr);
+    CHECK(*first == hills);
+    CHECK(*second == steps);
+}
+
+TEST_CASE("the person's own waves are not among the sounds of the song")
+{
+    SynthRig rig{controlTable(), builtInPresets()};
+    REQUIRE(rig.own.save(asOwnWave({"Hills", {0, 10'000, 0}})).ok());
+    CHECK(rig.presets.soundsIn({SoundFolder::Kind::song}).empty());
+    CHECK(rig.presets.allNamed("Hills").empty());
+}
+
 TEST_CASE("after a song was opened again, a sound under Saved counts before one with its name in a folder")
 {
     SongRig rig{{named("Zap", 5)}};
@@ -541,6 +585,28 @@ TEST_CASE("the button Save puts a changed sound in the place of its version in t
     CHECK(tuneOf(rig.sound()) == 9);
     CHECK(rig.shownSoundName() == "Zap (changed)");
     CHECK(rig.inTitle("Save sound").isEnabled());
+}
+
+TEST_CASE("a wave that is drawn anew makes a saved sound another one, until the button Save keeps the new drawing")
+{
+    const DrawnWave hills{"Hills", {0, 10'000, 0}}, valleys{"Hills", {0, -10'000, 0}};
+    SynthRig rig{controlTable(), builtInPresets()};
+    const auto put = [&](const char* id, const ControlValue& value) {
+        REQUIRE(rig.app.workspace.change(setInstrumentControl(rig.instrument.number(), id, value)));
+    };
+    put("waveform", "drawn");
+    put("drawn_wave", hills);
+    REQUIRE(rig.instrument.save().ok());
+    CHECK_FALSE(rig.instrument.differsFromPreset());
+
+    put("drawn_wave", valleys);
+    CHECK(rig.instrument.differsFromPreset());
+    REQUIRE(rig.instrument.save().ok());
+    CHECK_FALSE(rig.instrument.differsFromPreset());
+    const auto& saved = rig.app.editor.song().savedSounds;
+    REQUIRE(saved.size() == 1);
+    REQUIRE(drawnWaveIn(saved.front().controls) != nullptr);
+    CHECK(*drawnWaveIn(saved.front().controls) == valleys);
 }
 
 TEST_CASE("the button Save copies a sound from an own folder into the song, and the folder stays as it is")

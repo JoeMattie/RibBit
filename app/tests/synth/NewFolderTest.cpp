@@ -92,7 +92,7 @@ TEST_CASE("a folder only gets a name that works on every computer and that no ot
     NewFolderRig rig;
     rig.press("New folder");
     for (const auto* name :
-         {"", "  ", "drums", "Defaults", "CUSTOM 1", "Kick/Snare", "a:b", ".hidden", "Dot.", "nul"}) {
+         {"", "  ", "drums", "Defaults", "CUSTOM 1", "waves", "Kick/Snare", "a:b", ".hidden", "Dot.", "nul"}) {
         CAPTURE(name);
         rig.type(rig.folderName(), name);
         CHECK_FALSE(rig.create().isEnabled());

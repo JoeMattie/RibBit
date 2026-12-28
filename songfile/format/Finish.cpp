@@ -1,6 +1,7 @@
 #include "core/support/Text.h"
 #include "songfile/format/AutomationRules.h"
 #include "songfile/format/CleanText.h"
+#include "songfile/format/DrawnWaveText.h"
 #include "songfile/format/JsonWriter.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
@@ -24,6 +25,8 @@ UnknownValue asUnknown(const ControlValue& value)
 {
     if (const auto* unknown = std::get_if<UnknownValue>(&value))
         return {withoutSpaces(unknown->json)};
+    if (const auto* wave = std::get_if<DrawnWave>(&value))
+        return {drawnWaveText(*wave)};
     JsonWriter json;
     if (const auto* number = std::get_if<double>(&value))
         json.number(*number);
@@ -76,15 +79,21 @@ void finishAutomation(Song& song, const SoundRules& rules)
 
 void finishSettings(SoundSettings& settings, const SoundRules& rules)
 {
-    for (auto& [id, value] : settings)
-        if (!rules.find(id))
+    for (auto& [id, value] : settings) {
+        auto* wave = std::get_if<DrawnWave>(&value);
+        if (wave)
+            wave->name = finishedText(wave->name, DrawnWave::longestName);
+        if (!rules.find(id) && !(wave && id == drawnWaveSetting && knowsDrawnWaves(rules)))
             value = asUnknown(value);
+    }
     for (const SettingRule& rule : rules.settings) {
         const auto [setting, added] = settings.try_emplace(rule.id, rule.startingValue);
         if (!added)
             makeFit(rule, setting->second);
         if (auto* choice = std::get_if<std::string>(&setting->second))
             *choice = validText(*choice);
+        if (lacksDrawnWave(settings, rules, rule))
+            setting->second = rule.startingValue;
     }
     finishWidth(settings, rules);
 }

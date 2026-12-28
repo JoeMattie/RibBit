@@ -19,7 +19,8 @@ ControlValues valuesOf(const Settings& settings)
     for (const auto& [id, setting] : settings) {
         // The synth skips what it does not know, so a slip in a test would go unnoticed.
         const auto control = findControl(id);
-        if (!control || !valueFrom(controlInfo(*control), setting.value))
+        const bool isWave = id == drawnWaveSetting && std::holds_alternative<DrawnWave>(setting.value);
+        if (!isWave && (!control || !valueFrom(controlInfo(*control), setting.value)))
             throw std::invalid_argument("The synth has no such setting: " + id);
         values[id] = setting.value;
     }
