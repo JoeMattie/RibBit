@@ -48,6 +48,10 @@ A song keeps at most 1,000 patterns, numbered 00 to 999, and at most 500 columns
 
 A song has one tempo and one shuffle setting. Tempo and shuffle belong to the song, not to a pattern.
 
+## Two songs at once
+
+RibBit can keep two songs open, in **A** and **B**. Each has its own file, **Undo**, place in the song, and unsaved changes. The **Mixer**, effects, tempo, shuffle, and instruments belong to each song. **Options** (except **Instrument Track Lock Mode**), settings, skins, folders, listening **Volume**, **Metro**, **½ Speed**, the playhead style, **Computer**, **Write**, **Keytar**, the octave, root, scale, the **Note Grid** selection box and cursor, and any open panel are shared. See [Use two songs at once](two-songs.md).
+
 ## What is saved
 
 The `.rib` song file stores the patterns with their notes, stops, breaks, automation notes and arp note chords, the column order, the instruments including the colour chosen for each number, each sound's oscillators, arpeggiator settings and drawn waves, the sounds saved in the song under **This song**, the shared effects and what each track sends, the song settings, whether **Instrument Track Lock Mode** is on, and the track volumes, mute states, and solo states. It does not store the pattern chip colours, note tails, the chosen skin or the app's settings. RibBit draws the chips and tails from the notes, sounds and skin each time. Each version of a song is a file of its own; **Version mode** only groups the files.
