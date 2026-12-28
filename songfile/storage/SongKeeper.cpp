@@ -101,7 +101,7 @@ struct SaveRequest {
     Agreed agreed = {};
     fs::path original = {}; ///< The file that must stay, when it is known.
     bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
-    bool ownFileMustStay = false; ///< Not all of the song's own file could be read, unless a save has made it since.
+    bool ownFileMustStay = false; ///< SongOrigin::keepOriginal, unless a save has made the song's own file since.
     bool trackLockWasSwitched = false; ///< Instrument Track Lock Mode, since the song's own file was written.
     bool isRecovered = false; ///< And has not been saved since then.
     std::optional<std::uint64_t> newestCopy = {}; ///< Without it, this is a copy to pass on.
@@ -167,7 +167,7 @@ std::optional<bool> cameFromOriginal(const KeeperParts& parts, const SaveRequest
     return isOne;
 }
 
-/// Whether a file must stay as it is, because not all of it could be read. Nothing while nobody can say.
+/// Whether a file must stay as it is, because of SongOrigin::keepOriginal. Nothing while nobody can say.
 std::optional<bool> mustStay(const KeeperParts& parts, const SaveRequest& request, bool isMadeBySave)
 {
     if (request.original.empty())
@@ -236,12 +236,12 @@ SaveEnd saveSong(const KeeperParts& parts, const SaveRequest& request, const Sou
     const bool isMadeBySave = isOwnFile && request.newestCopy && !ownMustStay;
     const auto stays = ownMustStay ? std::optional(true) : mustStay(parts, request, isMadeBySave);
     if (stays.value_or(false))
-        return notSaved(request.file, {ErrorKind::refused, "The song was opened from this file, and not all of it could "
-                                                           "be read. So the file must stay as it is. Choose another "
+        return notSaved(request.file, {ErrorKind::refused, "The song was opened from this file, and not everything is "
+                                                           "as it was. So the file must stay as it is. Choose another "
                                                            "name."});
     if (!isMadeBySave && !request.original.empty() && canComeFromOriginal(parts, request))
-        return notSaved(request.file, {ErrorKind::refused, "The song came from outside the app's folder, and not all of "
-                                                           "it could be read. Choose a name that is not taken."});
+        return notSaved(request.file, {ErrorKind::refused, "The song came from outside the app's folder, and not "
+                                                           "everything is as it was. Choose a name that is not taken."});
     if (!request.newestCopy && isOwnFile)
         return notSaved(request.file,
                         {ErrorKind::refused, "This is the song's own file. Choose another name, or use Save."});
@@ -625,7 +625,7 @@ void FileSongKeeper::readThen(const fs::path& file, std::optional<SongOrigin> or
                 return;
             }
             const SongFromFile& song = opened.value();
-            const bool keepsOriginal = song.report.keepOriginal();
+            const bool keepsOriginal = song.report.keepOriginalSong();
             const SongOrigin itself{.file = song.file,
                                     .content = song.content,
                                     .keepOriginal = keepsOriginal,

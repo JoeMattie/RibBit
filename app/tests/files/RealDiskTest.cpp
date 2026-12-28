@@ -29,13 +29,15 @@ juce::Array<juce::File> songFilesIn(const juce::File& folder)
     return folder.findChildFiles(juce::File::findFiles, true, "*" + toText(songFile.ending) + ";copy-*.song");
 }
 
-// The example of the oldest format has a Roll and a Sub, which sound a little different now.
-void openWithRoll(RealRig& rig, const juce::File& file)
+// The example of the oldest format. With its Roll it would sound a little different now, and Save would ask for a name.
+juce::File songWith8Tracks(const test::TemporaryFolder& folder)
 {
-    rig.open(file);
-    rig.waitForQuestion();
-    CHECK(rig.desk.question()->text.contains("arpeggiator"));
-    rig.answer("OK");
+    const auto example = juce::File{SONGFILE_FORMAT_TESTS}.getChildFile("version1/Sample.rib").loadFileAsString();
+    const juce::String roll = "\"roll\": \"3_per_step\"";
+    REQUIRE(example.contains(roll));
+    const auto file = folder.folder.getChildFile("Example.rib");
+    REQUIRE(file.replaceWithText(example.replace(roll, "\"roll\": \"off\"")));
+    return file;
 }
 } // namespace
 
@@ -443,16 +445,16 @@ TEST_CASE("a song that was never saved comes back after the app was killed")
 
 TEST_CASE("the first save of a song with 8 tracks keeps its file, and the app says once where")
 {
-    const test::TemporaryFolder disk;
+    const test::TemporaryFolder disk, elsewhere;
     const auto folders = disk.appFolders();
     const auto file = folders.songs.getChildFile("Night loop.rib");
     const auto kept = folders.songs.getChildFile("Night loop (8 tracks).rib");
-    const auto example = juce::File{SONGFILE_FORMAT_TESTS}.getChildFile("version1/Sample.rib");
+    const auto example = songWith8Tracks(elsewhere);
     REQUIRE(folders.songs.createDirectory().wasOk());
     REQUIRE(example.copyFileTo(file));
 
     RealRig rig{folders};
-    openWithRoll(rig, file);
+    rig.open(file);
     CHECK(rig.desk.question() == nullptr);
     rig.edit(140);
     bool isClosing = false;
@@ -513,17 +515,17 @@ TEST_CASE("an export over a song with 8 tracks keeps that one, and the app says 
 
 TEST_CASE("a link to the song with the name of the copy does not count as the copy")
 {
-    const test::TemporaryFolder disk;
+    const test::TemporaryFolder disk, elsewhere;
     const auto folders = disk.appFolders();
     const auto file = folders.songs.getChildFile("Night loop.rib");
-    const auto example = juce::File{SONGFILE_FORMAT_TESTS}.getChildFile("version1/Sample.rib");
+    const auto example = songWith8Tracks(elsewhere);
     REQUIRE(folders.songs.createDirectory().wasOk());
     REQUIRE(example.copyFileTo(file));
     if (!file.createSymbolicLink(folders.songs.getChildFile("Night loop (8 tracks).rib"), false))
         return; // Windows allows links only to some people.
 
     RealRig rig{folders};
-    openWithRoll(rig, file);
+    rig.open(file);
     rig.edit(140);
     rig.desk.save();
     rig.answer("OK");
