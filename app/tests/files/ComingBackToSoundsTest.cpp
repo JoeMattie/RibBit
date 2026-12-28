@@ -50,9 +50,10 @@ struct SoundPageBehind : test::PageBehind {
         window.release(button(text), time += 5000);
         settle();
     }
-    void pressByScreenReader(const juce::String& text)
+    void pressByScreenReader(const juce::String& text) { pressByScreenReader(button(text)); }
+    void pressByScreenReader(juce::Component& part)
     {
-        const auto handler = static_cast<juce::Component&>(button(text)).createAccessibilityHandler();
+        const auto handler = part.createAccessibilityHandler();
         REQUIRE(handler->getActions().invoke(juce::AccessibilityActionType::press));
         settle();
     }
@@ -87,10 +88,11 @@ struct SoundPageBehind : test::PageBehind {
         settle();
     }
 
-    // A click on it leaves the keyboard where it is, and the drawer takes it. Closing gives it back.
+    // The panel covers the button, but a screen reader reaches it. The drawer takes the keyboard, and closing gives it
+    // back.
     void openOptions()
     {
-        click(placeOf(test::find<juce::Button>(page, "Options")));
+        pressByScreenReader(test::find<juce::Button>(page, "Options"));
         REQUIRE(isOptionsOpen());
     }
     void closeOptions()

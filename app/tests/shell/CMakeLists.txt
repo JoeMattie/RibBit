@@ -5,6 +5,7 @@ iconsequence_app_test(shell SOURCES
     AccentKeysTest.cpp
     ColourPickerTest.cpp
     ComputerKeysOnPageTest.cpp
+    ControlRowsTest.cpp
     DoubleClickTimeTest.cpp
     DrawerTest.cpp
     EscapeDuringDragTest.cpp
