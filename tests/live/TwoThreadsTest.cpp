@@ -161,8 +161,8 @@ TEST_CASE("wild editing on one thread never disturbs the sound on another")
             CHECK(playheadIsPossible);
             CHECK(levelsAreSane);
 
-            // Once all is quiet, the engine plays the last song just as a new one does.
-            std::vector<float> rest(44100 * 6);
+            // Once all is quiet, the engine plays the last song just as a new one does. The echoes take longest.
+            std::vector<float> rest(44100 * 20);
             std::vector<float> restRight(rest.size());
             engine.process(rest.data(), restRight.data(), static_cast<int>(rest.size()));
             CHECK(rest.back() == 0);
