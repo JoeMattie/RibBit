@@ -159,7 +159,8 @@ TEST_CASE("200 sounds in five folders are where they were after a restart")
     const std::vector<std::string> folders{"", "Bass", "Drums", "Keys", "Leads"};
     for (int index = 0; index < 200; ++index) {
         const auto name = "Sound " + std::to_string(index / 5 + 1); // Each name is in every folder.
-        const auto sound = soundCalled(name.c_str(), index / 200.0);
+        // Without the last choice, because that needs a drawn wave.
+        const auto sound = soundCalled(name.c_str(), index / 250.0);
         REQUIRE(rig.own->save({sound, folders[static_cast<size_t>(index) % folders.size()]}));
     }
     const auto before = rig.own->all();
