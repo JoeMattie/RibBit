@@ -63,6 +63,9 @@ public:
     /// nothing jumps that something rings into. `ringsBefore` says whether the sound that goes in still rings.
     void startAfresh(bool ringsBefore);
 
+    /// See EffectRack::goesBySteps().
+    bool goesBySteps() const;
+
     /// Whether anything can still come without new sound.
     bool isRinging() const;
     bool isSilent() const;

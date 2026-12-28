@@ -105,6 +105,9 @@ public:
     /// volume still moves, because a jump would click.
     void startAfresh();
 
+    /// See EffectRack.
+    bool goesBySteps() const { return effects.goesBySteps() || masterEffects.goesBySteps(); }
+
     /// Ends what still comes back from the effects with a short fade.
     void endEffects();
 

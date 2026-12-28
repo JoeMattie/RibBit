@@ -66,7 +66,7 @@ void PumperEffect::follow(const HeardPumper& pumper, const Amounts& amounts)
 {
     if (pumper != settings)
         set(pumper);
-    if (std::ranges::none_of(amountOf, isUsed)) // Nobody can hear a jump.
+    if (!hasTracks()) // Nobody can hear a jump.
         arrive();
     moveTo(amounts);
     isIn = true;
@@ -76,6 +76,11 @@ void PumperEffect::leave()
 {
     isIn = false;
     moveTo({});
+}
+
+bool PumperEffect::hasTracks() const
+{
+    return std::ranges::any_of(amountOf, isUsed);
 }
 
 void PumperEffect::set(const HeardPumper& wanted)
@@ -119,7 +124,7 @@ void PumperEffect::letThrough(const TrackBlocks& tracks, const std::optional<Pla
 {
     const int frames = tracks.front().frames();
     followRounds(place);
-    const bool isHeard = std::ranges::any_of(amountOf, isUsed);
+    const bool isHeard = hasTracks();
     float lowest = 1;
     float last = 1;
     for (int done = 0; done < frames; done += mostAtOnce) {

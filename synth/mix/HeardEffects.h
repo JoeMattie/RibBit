@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/Eq.h"
+#include "core/model/Gate.h"
 #include "core/model/Maximizer.h"
 #include "core/model/Pumper.h"
 #include "core/model/Song.h"
@@ -109,6 +110,16 @@ struct HeardMaximizer {
     friend bool operator==(const HeardMaximizer&, const HeardMaximizer&) = default;
 };
 
+struct HeardGate {
+    HeardValue threshold; ///< In decibels. At 0, a sound reaches fullLevel.
+    HeardValue attack;    ///< In milliseconds, as all that follow. For the whole way.
+    HeardValue hold;
+    HeardValue release; ///< For the whole way back.
+    bool isOn = true;
+
+    friend bool operator==(const HeardGate&, const HeardGate&) = default;
+};
+
 using HeardEffect =
     std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor, HeardPumper>;
 
@@ -144,6 +155,7 @@ HeardCompressor asHeard(const Compressor& compressor);
 HeardTubeDrive asHeard(const TubeDrive& drive);
 HeardPumper asHeard(const Pumper& pumper);
 HeardMaximizer asHeard(const Maximizer& maximizer);
+HeardGate asHeard(const Gate& gate);
 
 /// As the song has it, without any automation. Safe on the sound thread.
 HeardRack rackOf(const Song& song);
