@@ -42,7 +42,7 @@ void FakeKeeper::songOpened(SongState song, SongOrigin from)
 
 void FakeKeeper::read(const std::filesystem::path& path, std::function<void(Result<ReadSong>)> then)
 {
-    later([this, path, then = std::move(then)] {
+    auto readIt = [this, path, then = std::move(then)] {
         events.push_back("read");
         const auto found = files.find(path);
         if (found == files.end())
@@ -51,7 +51,17 @@ void FakeKeeper::read(const std::filesystem::path& path, std::function<void(Resu
         read.origin.file = path;
         read.origin.keepOriginal = read.report.keepOriginalSong();
         then(std::move(read));
-    });
+    };
+    if (holdsReadsBack)
+        heldRead = std::move(readIt);
+    else
+        later(std::move(readIt));
+}
+
+void FakeKeeper::letReadGo()
+{
+    REQUIRE(heldRead != nullptr);
+    later(std::exchange(heldRead, nullptr));
 }
 
 void FakeKeeper::add(PendingSave save)
@@ -159,6 +169,8 @@ void FakeKeeper::endSaveUnfinished()
     end.trouble = SaveTrouble::other;
     end.error = {ErrorKind::cannotWrite, "The drive is gone."};
     end.file = end.note = unfinished->file;
+    if (const auto link = links.find(end.file); link != links.end())
+        end.file = link->second;
     endSave(end);
     later([this, end, number = ++unfinishedSaves] {
         onTrouble({KeeperTrouble::Kind::saveNotFinished, end.error, end, number});

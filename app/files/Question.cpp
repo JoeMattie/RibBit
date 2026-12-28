@@ -546,6 +546,15 @@ Question alreadyOpen(const juce::String& fileName, WhichSong place, bool isCerta
     return question;
 }
 
+Question driveDoesNotAnswer(const juce::String& fileName, WhichSong place)
+{
+    const auto letter = letterOf(place);
+    return {.title = quoted(fileName) + " is not open yet.",
+            .text = "Its drive does not answer, and " + letter + " waits for it. Do not open leaves " + letter +
+                    " as it is, so you can go on.",
+            .answers = {{"Keep waiting"}, {"Do not open"}}};
+}
+
 bool hasSomethingToSay(const ReadReport& report)
 {
     return report.keepOriginalSong();
@@ -700,6 +709,12 @@ Question couldNotRecover(const juce::String& title, const Error& error)
 {
     return message(quotedOrTheSong(title) + " could not be recovered.",
                    toText(error.message) + "\nThe copy is kept, and the app offers it again next time.");
+}
+
+Question cameBackWithoutFile(const juce::String& song, const juce::String& whyNot)
+{
+    return message(quoted(song) + " came back without its file.",
+                   whyNot + "\nSave will ask for a new name, and that file stays as it is.");
 }
 
 Question copyNotDeleted()

@@ -48,10 +48,12 @@ TEST_CASE("nothing else begins between Delete and the moment when the app knows 
     rig.tryEverything();
     rig.settle();
     CHECK(rig.recycled == std::vector{rig.song("Bus")});
-    CHECK(rig.keeper->allSaves.empty());
     CHECK(rig.app.editor.song().name == "Tram");
+    REQUIRE(rig.keeper->allSaves.size() == 1); // The Save has waited until Bus was gone.
+    CHECK(rig.keeper->allSaves.front().file == pathTo(rig.song("Tram")));
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
 
-    CHECK(rig.desk.hasUnsavedChanges()); // The save of Tram never ran while Bus was being deleted.
+    rig.edit(144);
     rig.desk.close([&] { rig.hasClosed = true; });
     rig.settle();
     CHECK_FALSE(rig.hasClosed);

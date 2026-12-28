@@ -102,7 +102,7 @@ Levels Mixer::mix(const MixSettings& settings,
             tracks[track].right[frame] *= now;
         }
     }
-    effects.filter(tracks, earlier, settings.rack, settings.watchedEq);
+    effects.filter(tracks, earlier, settings.rack, settings.watchedEq, settings.watchedCompressors);
 
     out.clear();
     Levels levels;

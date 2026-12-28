@@ -15,10 +15,11 @@ constexpr double mostBoost = 28.28;
 // The filter is the trapezoidal state variable filter that Andrew Simper describes in
 // "Linear Trapezoidal Integrated SVF" (Cytomic, 2013), written here from its formulas.
 
-Filter::Settings Filter::settingsFor(double cutoffHertz, double resonance) const
+Filter::Settings Filter::settingsFor(double cutoffHertz, double resonance)
 {
-    const double q = flatQ * std::pow(mostBoost, resonance);
-    return {std::tan(std::numbers::pi * cutoffHertz / sampleRate), 1 / q, std::sqrt(flatQ / q)};
+    const double q = lastQ.of(resonance, [](double share) { return flatQ * std::pow(mostBoost, share); });
+    const auto tuningOf = [this](double hertz) { return std::tan(std::numbers::pi * hertz / sampleRate); };
+    return {lastTuning.of(cutoffHertz, tuningOf), 1 / q, std::sqrt(flatQ / q)};
 }
 
 void Filter::start(std::span<const double> typeShares, double cutoffHertz, double resonance)
@@ -63,6 +64,14 @@ double Filter::next(double in)
 
     auto& [lowShare, bandShare, highShare] = shares;
     return low * lowShare.next() + band * bandShare.next() + high * highShare.next();
+}
+
+void Filter::process(std::span<double> sound)
+{
+    Filter running = *this; // A copy that nothing else points to can stay in the registers of the processor.
+    for (double& sample : sound)
+        sample = running.next(sample);
+    *this = running;
 }
 
 } // namespace iconsequence

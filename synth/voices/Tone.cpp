@@ -64,17 +64,48 @@ void Tone::beginTick(const Motion& motion, int frames)
     crunchWidthBefore = before.crunchWidth;
 }
 
-float Tone::next()
+void Tone::fill(std::array<float, longestTick>& out, std::size_t frames)
 {
-    const auto shareOfOld = static_cast<float>(shareOfOldSource.next());
-    float waves = 0;
+    const bool isFading = shareOfOldSource.now() != 0;
+    FoursOfTick shares, waves, subs;
+    for (std::size_t four = 0; 4 * four < frames; ++four) {
+        shares[four] = nextFour(samplesInFour(four, frames), shareOfOldSource);
+        waves[four] = subs[four] = Four::of(0);
+    }
+
     for (std::size_t index = 0; index < oscillatorCount; ++index)
-        waves += oscillators[index].next(shareOfOld);
+        oscillators[index].addTo(waves, frames, isFading ? &shares : nullptr);
+    sub.addTo(subs, frames);
     if (kind != Wave::Kind::table && kind != Wave::Kind::pulse)
-        waves = nextNoise(shareOfOld);
+        fillWithNoise(waves, frames, shares);
+    else
+        for (std::size_t frame = 0; frame < frames; ++frame) // Another wave can come in at any time.
+            passNoise();
+
+    for (std::size_t four = 0; 4 * four < frames; ++four) {
+        const std::size_t count = samplesInFour(four, frames);
+        const Four lowest = subs[four] * nextFour(count, subGain);
+        sumWith(waves[four], nextFour(count, waveGain), lowest).to(out.data() + 4 * four);
+    }
+}
+
+void Tone::fillWithNoise(FoursOfTick& waves, std::size_t frames, const FoursOfTick& sharesOfOld)
+{
+    for (std::size_t four = 0; 4 * four < frames; ++four) {
+        std::array<float, 4> values{}, shares;
+        sharesOfOld[four].to(shares.data());
+        for (std::size_t one = 0; one < samplesInFour(four, frames); ++one) {
+            values[one] = noiseNow(shares[one]);
+            passNoise();
+        }
+        waves[four] = Four::from(values.data());
+    }
+}
+
+void Tone::passNoise()
+{
     cyclesSoFar += notePitch.next();
     ++samplesSoFar;
-    return waves * static_cast<float>(waveGain.next()) + sub.next() * static_cast<float>(subGain.next());
 }
 
 float Tone::crunchAt(double width) const
@@ -85,7 +116,7 @@ float Tone::crunchAt(double width) const
     return static_cast<float>(noise.at(static_cast<std::uint64_t>(place)) < 0 ? -usualPower : usualPower);
 }
 
-float Tone::nextNoise(float shareOfOld)
+float Tone::noiseNow(float shareOfOld) const
 {
     const double hissGain = usualPower * std::sqrt(3.0);
     switch (kind) {

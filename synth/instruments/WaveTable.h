@@ -1,5 +1,7 @@
 #pragma once
 
+#include "synth/instruments/Four.h"
+
 #include <complex>
 #include <cstddef>
 #include <span>
@@ -32,14 +34,28 @@ public:
         const auto index = static_cast<std::size_t>(position);
         const auto between = static_cast<float>(position - static_cast<double>(index));
         const float* const around = samples.data() + index;
-        // A cubic curve through the two samples on each side.
-        const float a = around[2] - around[0] / 3 - around[1] / 2 - around[3] / 6;
-        const float b = (around[0] + around[2]) / 2 - around[1];
-        const float c = (around[3] - around[0]) / 6 + (around[1] - around[2]) / 2;
-        return ((c * between + b) * between + a) * between + around[1];
+        return cubic(around[0], around[1], around[2], around[3], between);
+    }
+
+    /// The same for four places, to the last bit.
+    Four at(const WavePlaces& phases) const
+    {
+        const WavePlaces::Parts parts = (phases * size).parts();
+        const auto [before, from, to, after] = FourNeighbours::from(samples.data(), parts.whole);
+        return cubic(before, from, to, after, parts.rest);
     }
 
 private:
+    /// A cubic curve through the two samples on each side.
+    template <typename Value>
+    static Value cubic(Value before, Value from, Value to, Value after, Value between)
+    {
+        const Value a = to - before / 3.0f - from * 0.5f - after / 6.0f;
+        const Value b = (before + to) * 0.5f - from;
+        const Value c = (after - before) / 6.0f + (from - to) * 0.5f;
+        return sumWith(sumWith(sumWith(c, between, b), between, a), between, from);
+    }
+
     double size;
     double highestSpeed; ///< In loops per sample.
     std::vector<float> samples; ///< One sample from the end of the loop, the loop, and two from its start.
@@ -99,6 +115,13 @@ struct WaveSource {
             return layer.at(phase);
         const double later = phase + (1 - pulseWidth);
         return gain * (layer.at(later < 1 ? later : later - 1) - layer.at(phase));
+    }
+
+    /// The same for four places.
+    Four at(const WaveLayer& layer, const WavePlaces& phases) const
+    {
+        const Four value = layer.at(phases);
+        return pulseWidth == 0 ? value : Four::of(gain) * (layer.at((phases + (1 - pulseWidth)).rest()) - value);
     }
 
     friend bool operator==(const WaveSource&, const WaveSource&) = default;

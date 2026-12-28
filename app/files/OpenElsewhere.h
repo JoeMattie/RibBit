@@ -15,7 +15,10 @@ namespace iconsequence {
 struct OpenElsewhere {
     WhichSong place;
     std::vector<std::filesystem::path> files; // More than one while nobody knows how its last Save as ended. Or none.
+    // The one that is on its way into the other song, until its drive has said where it leads.
+    std::filesystem::path unanswered = {};
 
+    bool isEmpty() const { return files.empty() && unanswered.empty(); }
     LeadsToOpenSong has(Disk&, const std::filesystem::path& file) const;
 
     struct Hit {

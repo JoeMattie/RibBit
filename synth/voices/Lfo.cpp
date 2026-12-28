@@ -59,8 +59,10 @@ void Lfo::moveOn(int frames)
     constexpr double pitchSeconds = 0.001;
     constexpr double otherSeconds = 0.005;
     const double wanted = shapeAt(cycles.after(frames / 2.0));
-    valueForPitch = moved(valueForPitch, wanted, shareOfWay(frames, pitchSeconds, sampleRate));
-    const double share = shareOfWay(frames, otherSeconds, sampleRate);
+    valueForPitch = moved(valueForPitch, wanted,
+        pitchShare.of(frames, [this](double count) { return shareOfWay(count, pitchSeconds, sampleRate); }));
+    const double share =
+        otherShare.of(frames, [this](double count) { return shareOfWay(count, otherSeconds, sampleRate); });
     valueForOthers = moved(valueForOthers, wanted, share);
     for (std::size_t target = 0; target < amounts.size(); ++target)
         amounts[target] = moved(amounts[target], wantedAmounts[target], share);

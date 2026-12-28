@@ -79,6 +79,7 @@ void LiveEngine::OpenSong::prepare(double sampleRate)
     if (player)
         next->carryOnFrom(*player);
     next->showEqTo(eqOnScreen);
+    next->showCompressorsTo(compressorsOnScreen);
     next->showHeardOn(&heard);
     player = std::move(next);
     framesUntilSleep = static_cast<int>(sampleRate * secondsUntilSleep);
@@ -241,9 +242,12 @@ void LiveEngine::changeSongs()
         heardSecond.store(second.get(), std::memory_order_release);
     }
     const auto placeOfEq = inView->eqOnScreen.place();
+    const bool areCompressorsWatched = inView->compressorsOnScreen.areWatched();
     inView->eqOnScreen.watch(std::nullopt);
+    inView->compressorsOnScreen.watch(false);
     inView = inView == &first ? second.get() : &first;
     inView->eqOnScreen.watch(placeOfEq);
+    inView->compressorsOnScreen.watch(areCompressorsWatched);
     // What was refused and how loud it was while nobody looked says nothing.
     inView->jumpWasRefused.store(false, std::memory_order_relaxed);
     for (std::atomic<float>& level : inView->trackLevels)

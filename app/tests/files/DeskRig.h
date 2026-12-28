@@ -92,7 +92,8 @@ struct DeskRig {
     FakeWindows* windows = nullptr;
     std::vector<juce::File> recycled;
     DiskWithOthers exportDisk; // For exports as sound only.
-    DiskWithOthers spareDisk;  // For the spare copies and the songs from other folders only.
+    // For the spare copies, for songs from other folders, and to find out where links lead.
+    DiskWithOthers& spareDisk = DiskWithOthers::make();
     Mp3EncoderMaker mp3EncoderMaker = [](int) -> Result<std::unique_ptr<Mp3Encoder>> {
         return std::unique_ptr<Mp3Encoder>{std::make_unique<FakeMp3Encoder>()};
     };
