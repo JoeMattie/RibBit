@@ -436,6 +436,19 @@ void SoundList::choose(SoundFolder folder)
     refresh();
 }
 
+std::optional<SoundFolder> SoundList::openOwnFolder() const
+{
+    return chosen.kind == SoundFolder::Kind::own ? std::optional{chosen} : std::nullopt;
+}
+
+juce::String SoundList::headingOf(const SoundFolder& folder, size_t count)
+{
+    const auto name = folder.kind == SoundFolder::Kind::song       ? juce::String{"SAVED"}
+                      : folder.kind == SoundFolder::Kind::defaults ? folder.shownName().toUpperCase()
+                                                                   : folder.shownName();
+    return name + ", " + juce::String(count) + (count == 1 ? " SOUND" : " SOUNDS");
+}
+
 void SoundList::showFolders()
 {
     const auto all = instrument.presets().folders();
@@ -516,11 +529,10 @@ void SoundList::showSounds(const std::optional<WhichSound>& inUse)
             buttons.push_back(std::make_unique<SoundButton>(*this, entry));
         sounds->fill(std::move(buttons));
     }
-    const auto count = juce::String(entries.size()) + (entries.size() == 1 ? " SOUND" : " SOUNDS");
-    const auto isOfTheSong = chosen.kind == SoundFolder::Kind::song;
-    sounds->setWords((isOfTheSong ? "SAVED" : chosen.shownName().toUpperCase()) + ", " + count,
-                     isOfTheSong ? "Save as can put a sound in here."
-                                 : "No sounds in here yet. Save as can put one into this folder.");
+    sounds->setWords(headingOf(chosen, entries.size()),
+                     chosen.kind == SoundFolder::Kind::song
+                         ? "Save as can put a sound in here."
+                         : "No sounds in here yet. Save as can put one into this folder.");
     for (const auto& button : sounds->all()) {
         button->setToggleState(static_cast<const SoundButton&>(*button).which == inUse, juce::dontSendNotification);
         button->setEnabled(!isSaving);
