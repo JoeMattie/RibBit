@@ -129,13 +129,13 @@ WidthInFile widthInFile(const SoundSettings& finished, const SoundRules& rules)
     return hasOwnName(wave, rules) ? WidthInFile::besideOtherWave : WidthInFile::besidePulse;
 }
 
-SoundSettings settingsForFile(SoundSettings finished, const SoundRules& rules)
+SoundSettings settingsForFile(SoundSettings finished, const SoundRules& rules, bool arpIsPlayed)
 {
-    const bool keepsArpeggiator = usesArpeggiator(finished, rules);
+    const bool keepsArpeggiator = needsArpeggiatorInFile(finished, rules, arpIsPlayed);
     for (const SettingRule& rule : rules.settings) {
         const auto setting = finished.find(rule.id);
         const bool isKept = !rule.leftOutUnlessChanged || (rule.ofArpeggiator && keepsArpeggiator);
-        if (!isKept && setting != finished.end() && setting->second == rule.startingValue)
+        if (!isKept && setting != finished.end() && setting->second == valueWhenLeftOut(rule, arpIsPlayed))
             finished.erase(setting);
     }
     const double* width = widthOf(finished);

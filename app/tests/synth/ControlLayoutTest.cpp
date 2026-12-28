@@ -92,17 +92,20 @@ TEST_CASE("what the whole sound has once stands at the far left, before the choi
         CHECK(blocks[block].bounds.getX() > blocks[block - 1].bounds.getRight());
 }
 
-TEST_CASE("the five pitches of the arpeggiator and its speed are six boxes of one size, two by two")
+TEST_CASE("the four pitches of the arpeggiator are boxes of one size, two by two, and its speed is below them")
 {
     const auto blocks = synthpage::layOut(pointersTo(controlTable()), page);
     const auto& places = blocks.at(1).places;
-    REQUIRE(places.size() == 6);
-    CHECK(places[0].control == &controlInfo(Control::arpeggio1));
-    CHECK(places[4].control == &controlInfo(Control::arpeggio5));
-    CHECK(places[5].control == &controlInfo(Control::arpeggioSpeed));
+    REQUIRE(places.size() == 5);
+    CHECK(places[0].control == &controlInfo(Control::arpeggio2));
+    CHECK(places[3].control == &controlInfo(Control::arpeggio5));
+    CHECK(places[4].control == &controlInfo(Control::arpeggioSpeed));
     CHECK(places[1].bounds.getX() > places[0].bounds.getRight());
     CHECK(places[2].bounds.getY() > places[0].bounds.getBottom());
-    for (size_t place = 0; place < places.size(); ++place) {
+    CHECK(places[4].bounds.getY() > places[2].bounds.getBottom());
+    CHECK(places[4].bounds.getX() == places[0].bounds.getX());
+    CHECK(places[4].bounds.getRight() == places[1].bounds.getRight());
+    for (size_t place = 0; place < 4; ++place) {
         CAPTURE(place);
         CHECK(places[place].bounds.getX() == places[place % 2].bounds.getX());
         CHECK(places[place].bounds.getY() == places[place / 2 * 2].bounds.getY());
