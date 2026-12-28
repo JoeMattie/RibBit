@@ -649,13 +649,14 @@ void MixerPanel::showWhatIsInNote()
     const auto show = [&](mixer::VolumeControl& control, const ControlName& name) {
         control.showInNote(isInNote(name), context.workspace.noteFor(name));
     };
-    for (int track = 0; track < trackCount; ++track) {
-        auto& strip = *board.strips()[track];
-        show(strip, ofTrack(track, "volume"));
-        strip.showSwitchesInNote(isInNote(ofTrack(track, "mute")), isInNote(ofTrack(track, "solo")));
-    }
-    for (int row = 0; row < rowCount; ++row)
-        show(*board.groupStrips()[row], ofStrip(ControlName::Owner::trackGroup, row + 1, "volume"));
+    const auto showStrip = [&](mixer::SwitchedStrip& strip, ControlName::Owner owner, int number) {
+        show(strip, ofStrip(owner, number, "volume"));
+        strip.showSwitchesInNote(isInNote(ofStrip(owner, number, "mute")), isInNote(ofStrip(owner, number, "solo")));
+    };
+    for (int track = 1; track <= trackCount; ++track)
+        showStrip(*board.strips()[track - 1], ControlName::Owner::track, track);
+    for (int row = 1; row <= rowCount; ++row)
+        showStrip(*board.groupStrips()[row - 1], ControlName::Owner::trackGroup, row);
     show(board.masterStrip(), mixer::masterVolume());
     for (const auto& [box, name] : boxes)
         box->showInNote(isInNote(name), context.workspace.noteFor(name));

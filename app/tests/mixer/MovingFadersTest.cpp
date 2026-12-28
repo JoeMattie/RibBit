@@ -83,6 +83,27 @@ TEST_CASE("while the song plays, the mixer shows what is heard, and after Stop w
     CHECK(rig.app.editor.song() == rig.before);
 }
 
+TEST_CASE("while the song plays, the strip of four tracks shows what is heard of it, and so do the signs of its tracks")
+{
+    PlayingMixer rig;
+    rig.putNote(4, {{"group.2.volume", 30.0}, {"group.2.mute", std::string{"on"}}});
+    rig.deliverChanges();
+    rig.before = rig.app.editor.song();
+    rig.playTo(3.5);
+    CHECK(rig.shown("Tracks 5-8") == 100);
+    CHECK_FALSE(rig.sign(5).isVisible());
+    rig.playTo(4.5);
+    CHECK(rig.shown("Tracks 5-8") == 30);
+    CHECK(rig.shown("Tracks 1-4") == 100);
+    CHECK(rig.button("Tracks 5-8", "mute").getToggleState());
+    CHECK_FALSE(rig.button(5, "mute").getToggleState());
+    CHECK(rig.sign(5).getTooltip() == "Track 5 is muted together with tracks 5-8.");
+    CHECK(rig.app.editor.song() == rig.before);
+    rig.workspace.togglePlay();
+    rig.run(480);
+    rig.checkThatThePanelShowsTheSong();
+}
+
 TEST_CASE("with Glide, a fader moves along with the slide")
 {
     PlayingMixer rig;
@@ -541,7 +562,8 @@ TEST_CASE("all that automation can move in the mixer moves, also after an edit, 
     REQUIRE(rig.workspace.change(setEffect(6, Pumper{})));
     REQUIRE(rig.workspace.change(setEffect(7, TrackFilter{})));
     const auto all = changesOfAll(rig.app.editor.song());
-    REQUIRE(all.size() == trackCount * (3 + effectPlaceCount) + 1 + effectControlCount); // One effect of each kind.
+    constexpr auto ofStrips = (trackCount + rowCount) * 3 + trackCount * effectPlaceCount + 1;
+    REQUIRE(all.size() == ofStrips + effectControlCount); // One effect of each kind.
     // They are too many for one note.
     const auto middle = std::next(all.begin(), std::ssize(all) / 2);
     rig.putNote(2, ControlChanges(all.begin(), middle));

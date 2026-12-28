@@ -453,6 +453,29 @@ TEST_CASE("a right click takes a purple control of the mixer out of the note, an
             }
 }
 
+TEST_CASE("a right click takes a purple control of four tracks out of the note, and leaves the others there")
+{
+    ClickedMixer rig;
+    const std::string on = "on";
+    const ControlChanges all{{"group.4.volume", 40.0}, {"group.4.mute", on}, {"group.4.solo", on}};
+    const juce::String name{"Tracks 13-16"};
+    const std::vector<std::pair<std::string, juce::Component*>> controls{{"group.4.volume", &rig.fader(name)},
+                                                                         {"group.4.mute", &rig.button(name, "mute")},
+                                                                         {"group.4.solo", &rig.button(name, "solo")}};
+    for (const auto& [control, shown] : controls) {
+        CAPTURE(control);
+        rig.putNote(place, all);
+        rig.deliverChanges();
+        CHECK(saysHowToTakeOut(*shown));
+        rig.rightClick(*shown);
+        auto others = all;
+        others.erase(control);
+        CHECK(rig.workspace.shownAutomation().at(place).changes == others);
+        CHECK_FALSE(saysHowToTakeOut(*shown));
+        CHECK(rig.app.editor.song().trackGroups == rig.before.trackGroups);
+    }
+}
+
 TEST_CASE("a right click in the mixer does what it always did where the note changes nothing")
 {
     ClickedMixer rig;

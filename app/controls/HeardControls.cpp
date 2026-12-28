@@ -34,10 +34,9 @@ Stored storedIn(const Song& song, std::size_t control)
         return {{}, value ? std::optional{effectControls()[setting].stored(*value)} : std::nullopt};
     }
     if (control >= automated::firstOfTracks) {
-        const auto place = control - automated::firstOfTracks;
-        const auto& track = song.tracks.at(place / automated::controlsOfTrack);
-        const auto ofTrack = static_cast<automated::TrackControl>(place % automated::controlsOfTrack);
-        switch (ofTrack) {
+        const auto setting = automated::StripSetting::from(control);
+        const auto track = setting.allIn(song);
+        switch (setting.control) {
         case automated::TrackControl::mute:
             return {{}, switched(track.mute)};
         case automated::TrackControl::solo:
@@ -45,7 +44,7 @@ Stored storedIn(const Song& song, std::size_t control)
         case automated::TrackControl::volume:
             return {{}, numberOf(track.volume)};
         default:
-            return {{}, numberOf(track.sends.at(automated::placeOf(ofTrack)))};
+            return {{}, numberOf(track.sends.at(automated::placeOf(setting.control)))};
         }
     }
     const auto setting = automated::Setting::from(control);
@@ -236,6 +235,7 @@ const Song* HeardControls::over(const std::shared_ptr<const Song>& original) con
     if (copy.values == shown)
         return copy.song.get();
     copy.song->tracks = original->tracks;
+    copy.song->trackGroups = original->trackGroups;
     copy.song->masterVolume = original->masterVolume;
     copy.song->effects = original->effects;
     std::optional<std::size_t> restored;
