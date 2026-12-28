@@ -1271,7 +1271,7 @@ std::unique_ptr<SongKeeper> makeSongKeeper(KeeperParts parts)
 
 std::unique_ptr<SongKeeper> makeSongKeeper(const fs::path& folder, SoundRules rules,
                                            std::function<void(std::function<void()>)> runOnScreen, const fs::path& home,
-                                           const UserFolders& user, Disk& disk)
+                                           const UserFolders& user, Disk& disk, WhichSong openAs)
 {
     const auto newLane = [] {
         return [thread = std::make_shared<WorkQueue>()](std::function<void()> work) { thread->add(std::move(work)); };
@@ -1291,7 +1291,8 @@ std::unique_ptr<SongKeeper> makeSongKeeper(const fs::path& folder, SoundRules ru
                                return std::int64_t{std::chrono::duration_cast<std::chrono::seconds>(now).count()};
                            },
                            .home = home,
-                           .user = user});
+                           .user = user,
+                           .openAs = openAs});
 }
 
 } // namespace iconsequence

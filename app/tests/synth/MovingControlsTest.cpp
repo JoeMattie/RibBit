@@ -497,3 +497,22 @@ TEST_CASE("another song shows its own settings, and nothing moves for a page tha
     rig.run(480); // It shows it with the next screen refresh, and does not wait for the next note.
     CHECK(rig.valueOf("cutoff") == 4000);
 }
+
+TEST_CASE("with two songs, the controls show the one in view, and move again when the one that plays comes back")
+{
+    PlayingSynth rig;
+    rig.playTo(4.5);
+    REQUIRE(rig.valueOf("cutoff") == 4000);
+    SongAside other{songWithFourPatterns()};
+    rig.workspace.swapSong(other);
+    rig.settle();
+    rig.run(480);
+    CHECK(rig.valueOf("cutoff") == cutoff.defaultValue);
+    CHECK(&rig.workspace.songOnControls() == &rig.app.editor.song());
+    rig.workspace.swapSong(other);
+    rig.run(480);
+    rig.settle();
+    CHECK(rig.valueOf("cutoff") == 4000);
+    CHECK(rig.app.editor.song() == rig.before);
+    CHECK(rig.newUndoSteps() == 0);
+}

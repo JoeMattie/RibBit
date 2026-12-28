@@ -207,6 +207,14 @@ void HeardControls::forget()
     shown.clear();
 }
 
+void HeardControls::changeSongs(std::shared_ptr<const Song> now, bool isPlayingNow)
+{
+    forget();
+    song = std::move(now); // Or all that is different in it would look like a change by hand.
+    view = {};
+    isPlaying = isPlayingNow;
+}
+
 const Song* HeardControls::over(const std::shared_ptr<const Song>& original) const
 {
     if (shown.empty()) {

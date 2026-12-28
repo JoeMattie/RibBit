@@ -49,6 +49,9 @@ public:
     void changedByHand(const ControlName&);
     /// For another song. All that was heard until now belongs to the one before.
     void forget();
+    /// The same for a song that was open already. If it plays, the screen shows at once what is heard. Call it after
+    /// LiveEngine::changeSongs().
+    void changeSongs(std::shared_ptr<const Song>, bool isPlayingNow);
 
     /// This song, with the controls as they are heard. Null while all in view are as the song has them. Good until the
     /// next call of anything here.

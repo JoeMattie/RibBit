@@ -37,11 +37,11 @@ void Sequencer::carryOnFrom(const Sequencer& old)
     restartRequested = playState == PlayState::playing;
 }
 
-void Sequencer::play(const PlayPosition& from, RingingNotes ringing)
+void Sequencer::play(const PlayPosition& from, RingingNotes ringing, std::optional<int> ticksLate)
 {
     if (playState == PlayState::playing && ringing == RingingNotes::letGo)
         releaseRequested = true;
-    startRequest = {from, ringing};
+    startRequest = {from, ringing, ticksLate};
     jumpRequest.reset();
     waitingJump.reset();
     playedByHand = {};
@@ -112,7 +112,7 @@ void Sequencer::carryOutRequests(const Song& song, std::vector<NoteEvent>& event
     if (startRequest) {
         begin(song, events);
     } else if (restarts) {
-        startClock(song);
+        startClock(stepStartTick(current.step, song.shuffle));
         playStep(song, 0, events);
     }
 }
@@ -137,6 +137,14 @@ void Sequencer::render(const Song& song, int frameCount, std::vector<NoteEvent>&
 std::int64_t Sequencer::framesLeftInStep(const Song& song) const
 {
     return clock.framesUntil(columnStartTick + stepStartTick(current.step + 1, song.shuffle), song.tempo);
+}
+
+Sequencer::NextStep Sequencer::nextStepInColumn(const Song& song) const
+{
+    const int next = current.step + 1;
+    if (next >= playedStepCount(playingSlots))
+        return {};
+    return {next, static_cast<int>(stepStartTick(next, song.shuffle) - std::int64_t{next} * ticksPerStep)};
 }
 
 double Sequencer::ticksInColumn(const Song& song, int framesAgo) const
@@ -296,14 +304,16 @@ void Sequencer::begin(const Song& song, std::vector<NoteEvent>& events)
         return;
     }
     isNewStart = true;
-    startClock(song);
+    const std::int64_t inTime = std::int64_t{current.step} * ticksPerStep;
+    startClock(start.ticksLate ? inTime + *start.ticksLate : stepStartTick(current.step, song.shuffle));
     playStep(song, 0, events);
 }
 
-void Sequencer::startClock(const Song& song)
+/// So far the column has come when the clock starts.
+void Sequencer::startClock(std::int64_t tickInColumn)
 {
     clock.start();
-    columnStartTick = -stepStartTick(current.step, song.shuffle);
+    columnStartTick = -tickInColumn;
 }
 
 void Sequencer::moveOn(const Song& song, int frame, std::vector<NoteEvent>& events)

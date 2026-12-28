@@ -1429,6 +1429,7 @@ TEST_CASE("another song starts without a group, and without what was copied")
     }
     CHECK_FALSE(test::find(rig.area, "Group").getToggleState());
     CHECK(rig.isGreyedOut("Paste group as repeats"));
+    CHECK(rig.isGreyedOut("Paste group as clones")); // Clones bring their patterns along.
 }
 
 TEST_CASE("what was copied stays when Escape takes back the first change to the song")

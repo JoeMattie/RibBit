@@ -21,11 +21,6 @@ int longestTime(double sampleRate)
     return static_cast<int>(std::ceil(EchoSteps::highest * longestStep));
 }
 
-float shareOf(int percent)
-{
-    return static_cast<float>(percent) / 100;
-}
-
 } // namespace
 
 EchoLine::EchoLine(double sampleRate)
@@ -38,9 +33,9 @@ EchoLine::EchoLine(double sampleRate)
 void EchoLine::follow(const Settings& settings)
 {
     wantedTime = std::clamp(settings.frames, 1, length);
-    repeats.moveTo(settings.repeats, fadeFrames);
-    volume.moveTo(settings.volume, fadeFrames);
-    brightness.moveTo(settings.brightness, fadeFrames);
+    repeats.follow(settings.repeats, fadeFrames);
+    volume.follow(settings.volume, fadeFrames);
+    brightness.follow(settings.brightness, fadeFrames);
     if (isSilent())
         arrive();
 }
@@ -114,14 +109,14 @@ DelayEffect::DelayEffect(double sampleRateToUse)
 {
 }
 
-void DelayEffect::follow(const Delay& delay, double stepFrames)
+void DelayEffect::follow(const HeardDelay& delay, double stepFrames)
 {
-    const double turn = 2 * std::numbers::pi * delay.highCut.value() / sampleRate;
-    const auto settingsOf = [&](EchoSteps steps) {
-        return EchoLine::Settings{.frames = static_cast<int>(std::lround(steps.value() * stepFrames)),
-            .repeats = shareOf(delay.repeats.value()),
-            .brightness = static_cast<float>(1 - std::exp(-turn)),
-            .volume = shareOf(delay.volume.value())};
+    const double turn = 2 * std::numbers::pi * delay.highCut.now / sampleRate;
+    const auto settingsOf = [&](HeardValue steps) {
+        return EchoLine::Settings{.frames = static_cast<int>(std::lround(steps.now * stepFrames)),
+            .repeats = shareOf(delay.repeats),
+            .brightness = {static_cast<float>(1 - std::exp(-turn)), delay.highCut.slides},
+            .volume = shareOf(delay.volume)};
     };
     left.follow(settingsOf(delay.left));
     right.follow(settingsOf(delay.right));
