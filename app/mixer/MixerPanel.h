@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EffectCard.h"
+#include "LargeView.h"
 #include "LevelMeters.h"
 #include "MixerBoard.h"
 
@@ -9,9 +10,12 @@ namespace iconsequence {
 // The volume of every track, with MUTE, SOLO and what it sends to each effect, and of the whole song. They lie over the
 // grid, and the settings of the effects under the controls. MixerButton opens it. While an automation note is armed,
 // the volumes, MUTE and SOLO go into the note. See Workspace::setArmed(). It cannot hold what belongs to the effects.
+//
+// An effect can have a large view. It takes the place of the sends to all others and of the boxes of all others.
 class MixerPanel final : public juce::Component,
                          public PanelWithoutTitle,
                          public PanelOverGrid,
+                         public PanelWithStepBack,
                          private juce::ChangeListener,
                          private juce::Timer {
 public:
@@ -19,6 +23,7 @@ public:
     ~MixerPanel() override;
 
     juce::Component& partOverGrid() override { return board; }
+    bool goBack() override; // From a large view.
 
     void resized() override;
 
@@ -27,6 +32,9 @@ private:
     void connect(mixer::SliderBox&);
     void connectTrack(int track);
     void addCard(int place);
+    void openLargeView(int place);
+    void connect(mixer::LargeView&);
+    void closeLargeViewUnlessItFits(const Song&);
     void change(const juce::Component& slider, const Command&);
     void press(const Command&);
     void press(const ControlName&, bool isOn);
@@ -53,6 +61,14 @@ private:
     // Last, because a slider that is held when the panel closes still says that it was let go.
     mixer::MixerBoard board;
     juce::OwnedArray<mixer::EffectCard> cards;
+
+    struct OpenView {
+        mixer::LargeView& view;
+        const mixer::EffectKind& kind;
+        int place;
+    };
+    std::map<const mixer::EffectKind*, std::unique_ptr<mixer::LargeView>> largeViews; // Of each kind that was open.
+    std::optional<OpenView> open;
 
     mixer::LevelMeters meters;
     juce::TimedCallback meterPace{[this] { moveMeters(); }};

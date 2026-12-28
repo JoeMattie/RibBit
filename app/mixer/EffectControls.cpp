@@ -3,12 +3,12 @@
 namespace iconsequence::mixer {
 
 namespace {
-constexpr int rowsInCard = 5;
 constexpr int spaceBetweenRows = 3;
 constexpr int buttonWidth = 36;
 } // namespace
 
-EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String& title) : kind(kindToShow)
+EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String& title, int rowsInHeightToUse)
+    : kind(kindToShow), rowsInHeight(rowsInHeightToUse)
 {
     setTitle(title);
     setDescription(kind.note);
@@ -81,7 +81,10 @@ void EffectControls::show(const Effect& effect)
             box->setVisible(setting.isShown(effect));
             if (!box->isVisible())
                 box->endDrag();
+            box->setEnabled(setting.counts(effect));
             box->showAmount(setting.read(effect));
+            if (setting.exactText != nullptr)
+                box->showExactly(setting.exactText(effect));
         }
         for (const auto& button : row.buttons)
             buttons[nextButton++]->setToggleState(button.isOn(effect), juce::dontSendNotification);
@@ -96,7 +99,7 @@ void EffectControls::forgetInput()
 
 int EffectControls::rowHeight() const
 {
-    return getHeight() / rowsInCard;
+    return getHeight() / rowsInHeight;
 }
 
 void EffectControls::paint(juce::Graphics& g)

@@ -5,12 +5,12 @@
 
 namespace iconsequence::mixer {
 
-// The settings of one kind of effect in one place of the rack. They hide while something else stands there. They never
-// go away, because a hand may still hold one of them.
+// The settings of one kind of effect in one place of the rack, or some of them. They hide while something else stands
+// there. They never go away, because a hand may still hold one of them.
 class EffectControls final : public juce::Component {
 public:
-    // Screen readers say the title before the name of each setting.
-    EffectControls(const EffectKind&, const juce::String& title);
+    // Screen readers say the title before the name of each setting. The height has room for that many rows.
+    EffectControls(const EffectKind&, const juce::String& title, int rowsInHeight = 5);
 
     void show(const Effect&); // Whatever stands in the place now.
     void forgetInput();
@@ -29,10 +29,11 @@ private:
     void add(const EffectButton&);
     void changeWith(const EffectSetting&, SliderBox&);
     void press(const EffectButton&);
-    bool isHere() const { return kindOf(shown) == &kind; }
+    bool isHere() const { return shown.index() == kind.usual.index(); }
     int rowHeight() const;
 
     const EffectKind& kind;
+    const int rowsInHeight;
     Effect shown;
     // Both are in the order of the rows.
     juce::OwnedArray<SliderBox> sliders;

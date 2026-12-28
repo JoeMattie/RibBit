@@ -5,10 +5,12 @@ namespace iconsequence::mixer {
 namespace {
 constexpr int insideEdge = 6;
 constexpr int headerHeight = 24;
+constexpr int spaceUnderHeader = 5;
 constexpr int onWidth = 30;
 constexpr int removeWidth = 22;
 constexpr int besideName = 6;
 constexpr int placeNameWidth = 34;
+constexpr int editHeight = 36;
 } // namespace
 
 EffectCard::PlusButton::PlusButton(const juce::String& placeName) : Button(placeName)
@@ -48,7 +50,9 @@ EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
     takeOut.setTitle("Remove " + getName());
     takeOut.setTooltip("Takes the effect out. What the tracks send here stays as it is.");
     takeOut.onClick = [this] { onReplace(NoEffect{}); };
-    for (auto* button : {&onButton, &takeOut}) {
+    edit.onClick = [this] { onEdit(); };
+    showLargeViewOpen(false);
+    for (auto* button : {&onButton, &edit, &takeOut}) {
         look::setSmallWords(*button);
         button->setMouseClickGrabsKeyboardFocus(false);
         addChildComponent(button);
@@ -88,11 +92,19 @@ void EffectCard::show(const Effect& effect)
     plus.setVisible(isEmpty());
     onButton.setVisible(!isEmpty());
     onButton.setToggleState(isSwitchedOn(effect), juce::dontSendNotification);
+    edit.setVisible(hasLargeView());
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
     if (isOtherKind)
         repaint();
+}
+
+void EffectCard::showLargeViewOpen(bool isOpen)
+{
+    edit.setButtonText(isOpen ? "All FX" : "Edit");
+    edit.setTitle(isOpen ? "Back to all effects" : "Edit " + getName());
+    edit.setTooltip(isOpen ? "Shows the sends and all effects again." : "Shows all settings of " + getName() + ".");
 }
 
 void EffectCard::forgetInput()
@@ -122,8 +134,11 @@ void EffectCard::resized()
     auto header = area.removeFromTop(headerHeight);
     onButton.setBounds(header.removeFromLeft(onWidth));
     takeOut.setBounds(header.removeFromRight(removeWidth));
-    for (auto* each : controls)
-        each->setBounds(area);
+    edit.setBounds(area.withTrimmedTop(spaceUnderHeader).withHeight(editHeight));
+    for (int kind = 0; kind < controls.size(); ++kind) {
+        const bool isUnderEdit = effectKinds()[static_cast<size_t>(kind)].makeLargeView != nullptr;
+        controls[kind]->setBounds(isUnderEdit ? area.withTop(edit.getBottom()) : area);
+    }
 }
 
 } // namespace iconsequence::mixer

@@ -24,6 +24,9 @@ public:
     void show(const TrackSettings&, const juce::String& whySilent);
     // Nothing can be sent to an empty place.
     void showEffects(const EffectPlaces&);
+    // Without a place, the sends to all of them. The only one stands right above the fader, with the name of the track
+    // over it, and the space above that stays free.
+    void showOnlySendTo(std::optional<int> place);
     // The same as showInNote() for the two buttons.
     void showSwitchesInNote(bool isMuteInNote, bool isSoloInNote);
     void forgetInput();
@@ -41,6 +44,8 @@ public:
     static constexpr int sendStep = 25;
     static constexpr int aboveSends = 18;
     static constexpr int spaceForSends = effectPlaceCount * sendStep + 12;
+    // How much stays free above a single send and the name.
+    static constexpr int aboveOnlySend = (effectPlaceCount - 1) * sendStep;
 
 private:
     void addSends();
@@ -49,6 +54,7 @@ private:
              const juce::String& explanation);
 
     juce::OwnedArray<SliderBox> sends;
+    std::optional<int> onlyPlace;
     std::array<const EffectKind*, effectPlaceCount> shownKinds{}; // Null for an empty place.
     juce::TextButton mute{"MUTE"};
     juce::TextButton solo{"SOLO"};

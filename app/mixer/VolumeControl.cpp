@@ -158,7 +158,13 @@ juce::Rectangle<int> VolumeControl::spaceUnderNumber() const
 
 juce::Rectangle<int> VolumeControl::labelRow() const
 {
-    return getLocalBounds().removeFromTop(labelHeight);
+    return getLocalBounds().withY(labelTop).withHeight(labelHeight);
+}
+
+void VolumeControl::placeLabel(int top)
+{
+    if (std::exchange(labelTop, top) != top)
+        repaint();
 }
 
 } // namespace iconsequence::mixer

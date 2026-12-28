@@ -15,6 +15,9 @@ struct EffectSetting {
     juce::String (*text)(int);
     bool (*isShown)(const Effect&) = [](const Effect&) { return true; };
     int perNotch = 1; // Of the mouse wheel.
+    // For a setting that can also stand between two amounts of the slider: what the box shows then.
+    juce::String (*exactText)(const Effect&) = nullptr;
+    bool (*counts)(const Effect&) = [](const Effect&) { return true; }; // False while it changes nothing.
 };
 
 // A button among the sliders. It is lit while isOn says so.
@@ -31,12 +34,16 @@ struct EffectRow {
     std::vector<EffectButton> buttons = {}; // At the right end of the row, or all over it where there is no setting.
 };
 
+class LargeView;
+
 struct EffectKind {
     const char* name;
     Effect usual; // As it comes into the rack.
     std::vector<EffectRow> rows;
     // Stands under the rows. Says what the amounts of the tracks mean, where that is not what people expect.
     const char* note = "";
+    // For an effect with more settings than its box has room for. The box has the button Edit then.
+    std::unique_ptr<LargeView> (*makeLargeView)(AppContext&) = nullptr;
 };
 
 const std::vector<EffectKind>& effectKinds();

@@ -66,7 +66,72 @@ void MixerPanel::addCard(int place)
     card->onSwitch = [this, place] {
         press(switchEffect(place, !isSwitchedOn(context.editor.song().effects[static_cast<size_t>(place)])));
     };
+    card->onEdit = [this, place] {
+        if (!goBack())
+            openLargeView(place);
+    };
     addAndMakeVisible(card);
+}
+
+void MixerPanel::openLargeView(int place)
+{
+    showSong(); // The news of a change from elsewhere may still be on its way.
+    const auto* kind = mixer::kindOf(context.workspace.songOnControls().effects[static_cast<size_t>(place)]);
+    if (kind == nullptr || kind->makeLargeView == nullptr)
+        return;
+    auto& view = largeViews[kind];
+    if (view == nullptr) {
+        view = kind->makeLargeView(context);
+        connect(*view);
+    }
+    open.emplace(OpenView{*view, *kind, place});
+    for (auto* card : cards) {
+        card->forgetInput();
+        card->setVisible(card == cards[place]);
+    }
+    cards[place]->showLargeViewOpen(true);
+    addAndMakeVisible(view->settings());
+    board.showPicture(view->picture(), place);
+    showSong();
+    resized();
+}
+
+bool MixerPanel::goBack()
+{
+    if (!open)
+        return false;
+    const auto closing = *open;
+    open.reset();
+    closing.view.forgetInput();
+    removeChildComponent(&closing.view.settings());
+    board.showAllSends();
+    cards[closing.place]->showLargeViewOpen(false);
+    for (auto* card : cards)
+        card->setVisible(true);
+    resized();
+    return true;
+}
+
+void MixerPanel::connect(mixer::LargeView& view)
+{
+    for (auto* box : view.boxes())
+        connect(*box);
+    view.onChange = [this](juce::Component& part, const Effect& effect) {
+        if (open)
+            change(part, setEffect(open->place, effect));
+    };
+    view.onPress = [this](const Effect& effect) {
+        if (open)
+            press(setEffect(open->place, effect));
+    };
+    view.beforePress = [this] { showSong(); };
+}
+
+/// Undo can put another effect there, or none.
+void MixerPanel::closeLargeViewUnlessItFits(const Song& song)
+{
+    if (open && mixer::kindOf(song.effects[static_cast<size_t>(open->place)]) != &open->kind)
+        goBack();
 }
 
 void MixerPanel::connect(mixer::VolumeControl& control, const ControlName& name)
@@ -159,10 +224,17 @@ void MixerPanel::showSong()
         board.forgetInput();
         for (auto* card : cards)
             card->forgetInput();
+        if (open)
+            open->view.forgetInput();
     }
+    if (isOtherSong)
+        goBack();
+    closeLargeViewUnlessItFits(song);
     board.show(song);
     for (int place = 0; place < cards.size(); ++place)
         cards[place]->show(song.effects[static_cast<size_t>(place)]);
+    if (open)
+        open->view.show(song.effects[static_cast<size_t>(open->place)]);
     showWhatIsInNote();
 }
 
@@ -189,6 +261,12 @@ void MixerPanel::resized()
     constexpr int spaceBetween = 7;
     auto area = getLocalBounds();
     const int width = (area.getWidth() - spaceBetween * (cards.size() - 1)) / cards.size();
+    if (open) {
+        cards[open->place]->setBounds(area.removeFromLeft(width));
+        area.removeFromLeft(spaceBetween);
+        open->view.settings().setBounds(area);
+        return;
+    }
     for (auto* card : cards) {
         card->setBounds(area.removeFromLeft(width));
         area.removeFromLeft(spaceBetween);

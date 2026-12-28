@@ -63,6 +63,7 @@ protected:
     VolumeControl(const juce::String& label, const juce::String& name, std::unique_ptr<VolumeSlider>);
 
     juce::Rectangle<int> labelRow() const;
+    void placeLabel(int top);
     juce::Rectangle<int> spaceUnderNumber() const;
     void placeFader(int spaceUnderLabel);
 
@@ -74,6 +75,7 @@ private:
     void useTypedNumber();
     void showNumber();
 
+    int labelTop = 0;
     bool isInNote = false, wasInNoteBeforeDrag = false;
     bool isNumberOutdated = false; // It was typed for another amount or another song.
 
