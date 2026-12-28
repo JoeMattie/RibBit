@@ -23,10 +23,7 @@ using ShelfPositions = std::map<Identity, int>;
 // still drags it then has to press again.
 class EffectShelf final : public juce::Viewport, private juce::FocusChangeListener, private juce::KeyListener {
 public:
-    using WidthOf = std::function<int(const EffectKind&)>;
-    static int usualWidth(const EffectKind& kind) { return kind.width; }
-
-    explicit EffectShelf(WidthOf);
+    EffectShelf();
     ~EffectShelf() override;
 
     void add(EffectCard&); // For the next place. It has to outlive the shelf.
@@ -44,6 +41,10 @@ public:
     void showAll();
 
     bool canSlide() const { return row.getWidth() > getWidth(); }
+    bool isInView(const EffectCard& card) const // Or a part of it.
+    {
+        return card.isVisible() && getViewArea().intersects(card.getBounds());
+    }
     int position() const { return only ? only->position : getViewPositionX(); }
     void slideTo(int position); // Or as far as there is something. It can come before the shelf has a size.
     void glideTo(size_t place); // Takes a moment, so that the eye can follow. It ends with all of it in view.
@@ -79,7 +80,6 @@ private:
         bool isInertial = false; // The last one was the rest of a flick.
     };
 
-    const WidthOf widthOf;
     juce::Component row;
     std::vector<EffectCard*> cards;
     EffectPlaces shown{};

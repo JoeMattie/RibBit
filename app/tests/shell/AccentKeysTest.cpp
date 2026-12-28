@@ -47,6 +47,7 @@ struct KeyLog final : juce::Component {
     {
         codes.push_back(key.getKeyCode());
         repeats.push_back(isRepeatOfHeldKey().value());
+        areBesideBracket.push_back(isFromPlace('\\').value());
         text += juce::String::charToString(key.getTextCharacter());
         return true;
     }
@@ -72,6 +73,7 @@ struct KeyLog final : juce::Component {
 
     std::vector<int> codes;
     std::vector<bool> repeats;
+    std::vector<bool> areBesideBracket;
     juce::String text;
 };
 
@@ -159,5 +161,17 @@ TEST_CASE("on Windows, a key press is a repeat only while its key is held")
     window.press(keyOfZ);
     window.press(keyOfX);
     CHECK(window.repeats == std::vector{false, true, false, true});
+}
+
+TEST_CASE("on Windows, the key left of Z is not the one beside ], also when both say the same")
+{
+    constexpr UINT besideBracket = 0x2b, leftOfZ = 0x56;
+    const ChosenKeyboard keyboard{"00000409"}; // US
+    const AccentKeys accentKeys;
+    KeyLog window;
+    window.press(besideBracket);
+    window.press(leftOfZ);
+    CHECK(window.codes == std::vector<int>{'\\', '\\', '\\', '\\'});
+    CHECK(window.areBesideBracket == std::vector{true, true, false, false});
 }
 #endif

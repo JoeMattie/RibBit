@@ -73,24 +73,16 @@ void ToolButton::setWords(const juce::String& fullName, const juce::String& expl
     setMouseClickGrabsKeyboardFocus(false);
 }
 
-void ToolButton::mouseDown(const juce::MouseEvent& event)
-{
-    isPressOver = false; // In case the last release never came.
-    Button::mouseDown(event);
-}
-
 void ToolButton::mouseUp(const juce::MouseEvent& event)
 {
-    const SafePointer self{this};
+    endedPresses.letGo(*this, event.source);
     Button::mouseUp(event);
-    if (self != nullptr)
-        isPressOver = false;
 }
 
 // Also comes again and again while a button is held that repeats.
 void ToolButton::internalClickCallback(const juce::ModifierKeys& keys)
 {
-    if (!isPressOver)
+    if (!endedPresses.isAnyHeld())
         Button::internalClickCallback(keys);
 }
 

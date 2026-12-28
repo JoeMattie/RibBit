@@ -16,6 +16,7 @@ SliderBox::SliderBox(const juce::String& labelToShow, const Range& range, std::f
     : MixerSlider(RotaryHorizontalVerticalDrag, range.perNotch), label(labelToShow)
 {
     setRange(range.lowest, range.highest, 1);
+    setSkewFactor(range.skew);
     setDoubleClickReturnValue(true, range.usual);
     setMouseDragSensitivity(std::min(dragForWholeRange, longestDragForOneAmount * (range.highest - range.lowest)));
     setMouseCursor(juce::MouseCursor::UpDownLeftRightResizeCursor);

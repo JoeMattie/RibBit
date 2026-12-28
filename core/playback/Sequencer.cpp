@@ -163,6 +163,23 @@ double Sequencer::ticksInColumn(const Song& song, int framesAgo) const
     return std::max(ticks, static_cast<double>(stepStartTick(current.step, song.shuffle)));
 }
 
+PlaceInPattern Sequencer::placeSince(const Song& song, int framesAgo) const
+{
+    return {.step = current.step,
+        .nextStep = endsAfterThis(song) ? std::nullopt : std::optional(stepAfterThis(song)),
+        .shuffle = song.shuffle,
+        .ticks = clock.countFrom(columnStartTick, framesAgo, song.tempo)};
+}
+
+/// Whether nothing comes after the step that plays now, as a song ends that does not repeat.
+bool Sequencer::endsAfterThis(const Song& song) const
+{
+    if (current.step + 1 < playedStepCount(playingSlots))
+        return false;
+    const auto jump = newestJump(song);
+    return !(jump && canHappen(*jump, song)) && !afterColumnEnd(song);
+}
+
 std::size_t Sequencer::mostEvents(int frameCount, double sampleRate)
 {
     const auto steps = static_cast<std::size_t>(frameCount / shortestStep(sampleRate)) + 2;
@@ -229,7 +246,7 @@ void Sequencer::followPatterns(const Song& song)
         const auto index = static_cast<std::size_t>(row);
         const auto& playing = playingPatterns[index];
         followPattern(row, song);
-        if (!playing && !isPlayingElsewhere(row, song))
+        if (!playing && !playsInOldRow(row, song))
             startPattern(row, song);
         const Pattern* pattern = patternInOrder(row, song);
         rowsInPlace.set(index, playing && pattern && pattern->identity == playing->identity);
@@ -280,13 +297,21 @@ const Pattern* Sequencer::playingPattern(int row, const Song& song) const
     return pattern && pattern->identity == playing->identity ? pattern : nullptr;
 }
 
-/// Whether the pattern in this slot of the playing column plays in another row, because it was moved from there.
-bool Sequencer::isPlayingElsewhere(int row, const Song& song) const
+/// Whether the pattern in this slot of the playing column plays in another row, because it was moved from there. One
+/// that still stands in that row was repeated. After a Track Lock switch nobody can tell: Undo of the switch can have
+/// put it here for a copy that plays on in another row.
+bool Sequencer::playsInOldRow(int row, const Song& song) const
 {
     const Pattern* pattern = patternInOrder(row, song);
-    return pattern && std::ranges::any_of(playingPatterns, [&](const auto& playing) {
-        return playing && playing->identity == pattern->identity;
-    });
+    if (!pattern)
+        return false;
+    for (int other = 0; other < rowCount; ++other) {
+        const auto& playing = playingPatterns[static_cast<std::size_t>(other)];
+        const bool isRepeat = !wasSwitched && patternInOrder(other, song) == pattern;
+        if (playing && playing->identity == pattern->identity && !isRepeat)
+            return true;
+    }
+    return false;
 }
 
 /// Takes up what this slot of the playing column holds, if anything.

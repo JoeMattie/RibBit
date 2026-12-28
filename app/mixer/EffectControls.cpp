@@ -25,17 +25,20 @@ EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String&
 
 void EffectControls::add(const EffectSetting& setting, size_t placeOnPedal)
 {
-    const SliderBox::Range range{setting.lowest, setting.highest, setting.read(kind.usual), setting.perNotch};
+    const SliderBox::Range range{setting.lowest, setting.highest, setting.read(kind.usual), setting.perNotch,
+                                 setting.skew};
     auto* box = sliders.add(pedal != nullptr
                                 ? new PedalSlider(setting.name, range, setting.text, pedal, placeOnPedal)
                                 : new SliderBox(setting.name, range, setting.text));
     const auto usual = box->getTextFromValue(box->getDoubleClickReturnValue());
     box->setTitle(getTitle() + " " + setting.name);
-    box->setTooltip(juce::String(setting.explanation) + ".\nDrag to change. Double-click to return to " + usual + ".");
-    box->onValueChange = box->onSetAgain = [this, &setting, box] { changeWith(setting, *box); };
-    box->onPress = [this, box] { beforeDrag[box] = shown; };
-    if (setting.copy != nullptr)
-        box->onTakeBack = [this, &setting, box](double) { takeBack(setting, *box); };
+    const char* way = "";
+    if (pedal != nullptr)
+        way = pedal->sliders[placeOnPedal].isUpright() ? " up or down" : " left or right";
+    box->explain(juce::String(setting.explanation) + ".\nDrag" + way + " to change. Double-click to return to " +
+                 usual + ".");
+    if (setting.id == nullptr)
+        connect(setting, *box);
     box->setExplicitFocusOrder(getNumChildComponents() + 1); // As in the rows, wherever it stands on a pedal.
     addChildComponent(box);
 }
@@ -53,6 +56,24 @@ void EffectControls::add(const EffectButton& button)
     added->onClick = [this, &button] { press(button); };
     added->setExplicitFocusOrder(getNumChildComponents() + 1);
     addAndMakeVisible(added);
+}
+
+std::vector<BoxOfSetting> EffectControls::boxes() const
+{
+    std::vector<BoxOfSetting> all;
+    for (const auto& row : kind.rows)
+        for (const auto& setting : row.settings)
+            all.push_back({*sliders[static_cast<int>(all.size())], kind, setting});
+    return all;
+}
+
+// Automation notes cannot change this setting, so the box changes the effect as a whole.
+void EffectControls::connect(const EffectSetting& setting, SliderBox& box)
+{
+    box.onValueChange = box.onSetAgain = [this, &setting, &box] { changeWith(setting, box); };
+    box.onPress = [this, &box] { beforeDrag[&box] = shown; };
+    if (setting.copy != nullptr)
+        box.onTakeBack = [this, &setting, &box](double) { takeBack(setting, box); };
 }
 
 void EffectControls::changeWith(const EffectSetting& setting, SliderBox& box)
@@ -84,14 +105,8 @@ void EffectControls::takeBack(const EffectSetting& setting, SliderBox& box)
 void EffectControls::press(const EffectButton& button)
 {
     beforePress();
-    if (!isHere())
-        return;
-    Effect changed = shown;
-    button.press(changed);
-    if (changed != shown)
-        onPress(changed);
-    else
-        show(changed); // It was lit already. A screen reader may have switched it by itself.
+    if (isHere())
+        onPress(button);
 }
 
 void EffectControls::show(const Effect& effect)

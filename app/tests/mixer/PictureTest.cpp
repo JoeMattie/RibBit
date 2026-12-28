@@ -165,13 +165,15 @@ TEST_CASE("pictures of the mixer over a song that plays, with every kind of effe
     const std::array volumes{82, 60, 60, 45, 70, 55, 55, 38, 64, 64, 50, 50, 74, 40, 40, 58};
     const Delay longer{.left = EchoSteps{4}, .right = EchoSteps{6}, .repeats = Repeats{55}};
     const Reverb largeRoom{.length = ReverbLength{4200}, .gapSync = true, .gapSteps = ReverbGapSteps{15}};
-    std::vector<Command> commands{setEffect(1, longer),   setEffect(2, Delay{}),      switchEffect(2, false),
-                                  setEffect(3, Reverb{}), setEffect(4, largeRoom),    setEffect(5, TrackFilter{}),
-                                  setEffect(6, Eq{}),     setEffect(7, Compressor{}), setMuted(7, true)};
+    const Compressor squashing{.threshold = CompressorThreshold{-36}};
+    std::vector<Command> commands{setEffect(1, longer),   setEffect(2, Delay{}),   switchEffect(2, false),
+                                  setEffect(3, Reverb{}), setEffect(4, largeRoom), setEffect(5, TrackFilter{}),
+                                  setEffect(6, Eq{}),     setEffect(7, squashing), setMuted(7, true)};
     for (int track = 0; track < trackCount; ++track)
         commands.push_back(setTrackVolume(track, Volume{volumes.at(static_cast<size_t>(track))}));
     for (const auto& [track, place, amount] :
-         {std::tuple{1, 0, 25}, {4, 0, 60}, {5, 0, 35}, {5, 1, 20}, {8, 1, 70}, {9, 1, 45}, {12, 0, 15}, {15, 1, 100}})
+         {std::tuple{1, 0, 25}, {4, 0, 60}, {5, 0, 35}, {5, 1, 20}, {8, 1, 70}, {9, 1, 45}, {12, 0, 15}, {15, 1, 100},
+          {0, 7, 100}, {1, 7, 100}, {2, 7, 100}})
         commands.push_back(setSend(track, place, Volume{amount}));
     for (const auto& command : commands)
         REQUIRE(rig.app.workspace.change(command));
@@ -186,11 +188,17 @@ TEST_CASE("pictures of the mixer over a song that plays, with every kind of effe
         keepToLookAt(page, "mixer-with-song-" + juce::String(size.x) + "x" + juce::String(size.y));
     }
 
-    test::find<juce::Button>(page, "Show FX 6").onClick(); // It is out of view until then.
-    test::letTimeGoBy(300);
     page.setSize(1280, 800);
-    keepToLookAt(page, "mixer-further-effects-1280x800");
-    keepToLookAt(page, "mixer-further-effects-sharp-screen", 2.0f);
+    for (const auto& [name, which] :
+         {std::pair{"last", "Show FX 8"}, {"further", "Show FX 6"}, {"middle", "Show FX 4"}}) {
+        test::find<juce::Button>(page, which).onClick(); // They are out of view until then.
+        test::letTimeGoBy(300);
+        rig.run(test::Rig::framesPerStep);
+        test::letTimeGoBy(50);
+        const auto picture = "mixer-" + juce::String(name) + "-effects-";
+        keepToLookAt(page, picture + "1280x800");
+        keepToLookAt(page, picture + "sharp-screen", 2.0f);
+    }
     page.setSize(960, 600);
     const test::SkinForATest usualAfterwards{{}};
     for (const auto& [name, skin] : look::readyMadeSkins()) {
