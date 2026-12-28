@@ -337,11 +337,14 @@ TEST_CASE("while the mouse holds a slider, a fader or a synth control, a finger 
             rig.drag(title);
             const auto before = rig.now();
             const auto middle = control.getLocalBounds().toFloat().getCentre();
+            const auto beside = middle.translated(-std::min(15.0f, middle.x / 2), 5);
+            const auto* touched = rig.page.getComponentAt(rig.page.getLocalPoint(&control, beside));
+            REQUIRE((touched == &control || control.isParentOf(touched))); // And not what is next to it.
             for (int tap = 0; tap < 2; ++tap) {
-                rig.window.press(control, rig.time += 20, {-15, 5}, other);
-                rig.window.releaseAt(control, middle.translated(-15, 5), rig.time += 20, other);
+                rig.window.pressAt(control, beside, rig.time += 20, other);
+                rig.window.releaseAt(control, beside, rig.time += 20, other);
             }
-            rig.window.press(control, rig.time += 20, {-15, 5}, other);
+            rig.window.pressAt(control, beside, rig.time += 20, other);
             rig.window.dragTo(control, middle.translated(-40, 30), rig.time += 20, other);
             deliverMessages();
             CHECK(rig.now() == before);
