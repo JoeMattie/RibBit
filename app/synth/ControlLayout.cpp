@@ -8,9 +8,7 @@ namespace iconsequence::synthpage {
 namespace {
 constexpr int mostTilesOnTopOfEachOther = 3;
 constexpr int headingHeight = 15;
-constexpr int gapBetweenBlocks = 10;
-constexpr int columnsOfWaves = 2; // In view beside the display. The others are further down in their list.
-constexpr int columnsOfDisplay = 2;
+constexpr int columnsOfWaves = 2;
 constexpr int columnsOfOscillators = 2;
 
 // The sections from left to right. Tab and screen readers go the same way. "Wave" also stands for the display beside it
@@ -21,6 +19,11 @@ constexpr std::array<std::string_view, 10> sectionsFromLeft{
 int divideUp(int count, int by)
 {
     return (count + by - 1) / by;
+}
+
+int widthOf(int columns)
+{
+    return columns * (buttonWidth + gapInBlock) - gapInBlock;
 }
 
 // Blocks that share a place from left to right. Most stacks hold one block. Only the blocks of buttons
@@ -111,7 +114,7 @@ void chooseRowsAndColumns(Stack& stack, int height)
     if (stack.hasButtons) {
         shareRowsOfButtons(stack, height);
         if (hasOnlyWaves(stack))
-            stack.columns = std::min(stack.columns, columnsOfWaves + columnsOfDisplay);
+            stack.columns = std::min(stack.columns, columnsOfWaves); // The others are further down in their list.
         return;
     }
     const auto count = static_cast<int>(stack.blocks.front().places.size());
@@ -164,25 +167,16 @@ void placeStack(Stack& stack, juce::Rectangle<int> area)
 std::vector<ControlBlock> layOut(const std::vector<const ControlInfo*>& controls, juce::Rectangle<int> area)
 {
     auto stacks = stackBlocks(controls);
-    int columns = 0;
+    auto widthLeft = area.getWidth() + gapBetweenBlocks;
     for (auto& stack : stacks) {
         chooseRowsAndColumns(stack, area.getHeight());
-        columns += stack.columns;
+        widthLeft -= gapBetweenBlocks + (stack.hasButtons ? 0 : widthOf(stack.columns));
     }
-    if (columns == 0)
-        return {};
-
-    // Every column is equally wide, whatever stands in it.
-    const auto stackCount = static_cast<int>(stacks.size());
-    const auto widthForColumns = area.getWidth() - (stackCount - 1) * gapBetweenBlocks + stackCount * gapInBlock;
-    const auto columnWidth = static_cast<double>(widthForColumns) / columns;
 
     std::vector<ControlBlock> blocks;
-    double left = area.getX();
     for (auto& stack : stacks) {
-        const auto width = stack.columns * columnWidth - gapInBlock;
-        placeStack(stack, area.withX(juce::roundToInt(left)).withWidth(static_cast<int>(width)));
-        left += width + gapBetweenBlocks;
+        placeStack(stack, area.removeFromLeft(stack.hasButtons ? widthLeft : widthOf(stack.columns)));
+        area.removeFromLeft(gapBetweenBlocks);
         for (auto& block : stack.blocks)
             blocks.push_back(std::move(block));
     }
@@ -192,12 +186,11 @@ std::vector<ControlBlock> layOut(const std::vector<const ControlInfo*>& controls
 WavesAndDisplay makeRoomForDisplay(const ControlPlace& waves, int wavesInList)
 {
     const auto count = buttonCount(*waves.control);
-    const auto inRow = std::max(1, waves.choicesInRow - columnsOfDisplay);
+    const auto inRow = waves.choicesInRow;
     const auto rowsInView = std::min(divideUp(count, inRow), rowsForFingers(waves.bounds.getHeight() + gapInBlock));
-    const auto width = (waves.bounds.getWidth() + gapInBlock) / waves.choicesInRow;
     const auto height = (waves.bounds.getHeight() + gapInBlock) / rowsInView;
 
-    WavesAndDisplay places{.list = waves.bounds.withWidth(inRow * width + scrollBarOfWaves),
+    WavesAndDisplay places{.list = waves.bounds.withWidth(widthOf(inRow) + gapInBlock + scrollBarOfWaves),
                            .display = {},
                            .wavesInRow = inRow,
                            .heightOfAllWaves = divideUp(wavesInList, inRow) * height - gapInBlock};

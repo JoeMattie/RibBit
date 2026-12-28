@@ -16,7 +16,7 @@ iconsequence_app_test(synth SOURCES
     OscillatorChoiceTest.cpp
     OwnPresetsTest.cpp
     OwnWavesTest.cpp
-    PanelOrderTest.cpp
+    PanelSectionsTest.cpp
     SameNameTest.cpp
     SavingIntoFoldersTest.cpp
     SetNotesTest.cpp
