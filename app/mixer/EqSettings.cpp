@@ -18,8 +18,8 @@ constexpr int highestNotch = 3 * inTenfoldCount;   // 20 kHz
 
 int frequencyAt(int notch)
 {
-    const auto tenfolds = std::div(notch + notchOfLowest, inTenfoldCount);
-    return juce::roundToInt(inTenfold[static_cast<size_t>(tenfolds.rem)] * std::pow(10.0, tenfolds.quot - 2));
+    const auto place = std::div(notch + notchOfLowest, inTenfoldCount);
+    return juce::roundToInt(inTenfold[static_cast<size_t>(place.rem)] * std::pow(10.0, place.quot - 2));
 }
 
 int notchOf(EqFrequency frequency)
