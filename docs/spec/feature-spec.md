@@ -456,7 +456,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Tapping a note | The velocity slider stays where it was, and so does the instrument unless an option is on | **The slider moves to that note's loudness, and its instrument becomes the current one.** A toggle leaves the instrument alone. See [A tap shows the instrument](#a-tap-shows-the-instrument). | First version |
 | Dragging notes towards the right edge | Notes pushed off the edge are lost | **The block stops at the edge**, so nothing is lost. | First version |
 | Numbers | None shown for shuffle or velocity | **Both show a number.** | First version |
-| Recording live over existing notes | Not known | **The old notes stay.** A toggle wipes them instead. A new note recorded exactly on an old one replaces it. See [Live recording](#live-recording). | First version |
+| Recording live over existing notes | Not known | **The old notes stay.** A toggle, **Rec. wipes**, wipes them instead. A new note recorded exactly on an old one replaces it. See [Live recording](#live-recording). | First version |
 
 Louie's words:
 
@@ -487,7 +487,7 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 - **A line after every fourth track** shows which tracks belong to one pattern: 1 to 4, 5 to 8, 9 to 12 and 13 to 16. The three lines are solid black, fill the gap between the tracks, and go from the track numbers to the last step (**Decided**, 2026-12-25). A click on such a line counts for the track above it.
 - **The size:** the page is laid out for a window of 1280 by 800, and grows and shrinks as a whole. So nothing moves to another place, and nothing is left out in a small window. The smallest window is **960 by 600**, where everything is three quarters as large. At every start the window opens at 1280 by 800, or smaller so that 48 units stay free on each side. It gives up that free space only to reach 960 by 600. It is on the screen as a whole, with its title bar. If the screen has no room for 960 by 600, as on a small laptop with large text on Windows, the page shrinks as a whole until the window fits, and nothing is cut off. That is so at the start: when the window goes to another screen later, or the screen gets smaller, it keeps its size. A window that is smaller than 960 by 600 can stay so on a larger screen. There it can only grow, until it has reached 960 by 600.
 - **The title bar** of the window says RibBit and the version of the build, such as "RibBit 0.1.0-test.45". It is the version that About shows (**Decided** by Louie, 2026-12-27).
-- **What opens over the page:** the synth panel, Settings and About lie over the left shelf below its first row, the instrument row and the piano. Their heading and Close lie over the second row of the shelf and the lower row of controls, up to the Mixer button, and cover Options. Their title row is 1063 units wide. The [mixer](#mixer-1) has no heading and leaves these rows free. **The song and all 16 tracks stay in view and in reach with each of them.** The SONG window covers everything below the song. A question and the progress of an export cover the whole page. While one of these three is open, [MIDI keys](#midi-keyboards) begin no new notes.
+- **What opens over the page:** the synth panel, Settings and About lie over the left shelf below its first row, the instrument row and the piano. Their heading and Close lie over the second row of the shelf and the lower row of controls, up to the Mixer button, and cover Options. Their title row is 1063 units wide. The [mixer](#mixer-1) has no heading and covers the Note Grid; its effect settings lie under the two rows of controls. All 16 tracks are in view at any time, except while the Mixer is open. **The song and all 16 tracks stay in view and in reach with the synth panel, Settings and About.** The SONG window covers everything below the song. A question and the progress of an export cover the whole page. While one of these is open, [MIDI keys](#midi-keyboards) begin no new notes.
 - **The keyboard in what is open:** Tab and Shift+Tab go round inside it and never reach a button behind it. When the mixer, a panel or the SONG window closes, the keyboard is back where it was. If that button or field is gone, hidden or off by then, the keyboard is in the grid. The keys of the grid go on working while the grid is in reach. Escape closes the mixer and the panels, also after a click in the grid, and the SONG window, also from its text fields. While a number is typed, the first Escape only ends the typing. When nothing is open or under way, Escape opens the SONG window (**decided** on 2026-12-27). It ends one thing for each press, a held Escape counts once, and while a mouse button or a finger is down it opens nothing. Selected notes stay, and the song plays on.
 - **Escape takes back a drag of a slider or knob** (**Decided**). While the mouse holds Velocity, Tempo, Shuffle %, Volume, a fader of the Mixer or a control of the Synth panel, Escape brings back the value from before the press, for every note that the drag changed. There is no Undo step, and Redo stays. The pointer has no effect after that until the next press. This press of Escape does nothing else, also when the key stays down after the mouse button is up: no panel closes, and Clone and Select go on.
 - **When nothing has the keyboard,** Tab and Shift+Tab go into what is open over the page. With nothing open, they go on from the grid. Nothing has the keyboard right after the start, and when the button that had it has gone grey, such as Undo after the last step back.
@@ -810,7 +810,7 @@ The toggles, their defaults, their square shape and the buttons are **Decided**,
 | Tapping the grid moves the playhead | Off | Tapping a slot during playback makes playback jump to that step of the pattern **on screen**. If that pattern has a break on that step or an earlier one, on any track, there is no jump and playback carries on in order. The rest of the tap still happens. See [Jumping by tapping the grid](#jumping-by-tapping-the-grid). | Tapping does not affect playback. | Yes |
 | Keytar | Off | [Two rows of keys](#two-rows-of-keys) take the place of the piano. | The piano is there. | No. Added on 2026-12-25. |
 | Transpose also affects drums | Off | Transpose changes drum notes too. | Drum notes are left alone. | No. Add it when there are drum presets. The [synth proposal](synth-proposal.md) says how the app knows that a sound is a drum. |
-| Recording live wipes old notes | Off | Old notes on the row are wiped as you record over them. | Old notes stay. | No. Add it later with the rest of live recording. |
+| Recording live wipes old notes | Off | Old notes on the rows that you play are wiped as you record over them. | Old notes stay. | Built in test 54, under the name **Rec. wipes** in Options. |
 
 | Button | What it does | In the first grid build? |
 |---|---|---|
@@ -882,7 +882,9 @@ The values are together at the top of `app/look/NoteColours.cpp`, and `app/tests
 
 ### The shape of a note
 
-**Decided by Louie, 2026-12-25,** from pictures: a note and a stop look like a small raised key that stands on the lower edge of its slot. A note shows only its name, and its height shows its velocity. Two shines lie at the lower corners of the face. The top of the face looks like glass: a white light lies over its upper half, below the name, and ends in a gentle curve. A little of it comes back at the lower edge. It is the same on every note; a stop has none. A stop is low but not flat.
+**Decided by Louie, 2026-12-25,** from pictures: a note and a stop look like a small raised key that stands on the lower edge of its slot. A note shows only its name, and its height shows its velocity. A note with a chord of its own has a tiny line with the intervals under its name. A dash is a pitch, a dot is a semitone between two pitches. Major is dot dot dot dash dot dot dash. The name is 10.6 there instead of 11.5. So "A note shows only its name" needs this exception. Two shines lie at the lower corners of the face. The top of the face looks like glass: a white light lies over its upper half, below the name, and ends in a gentle curve. A little of it comes back at the lower edge. It is the same on every note; a stop has none. A stop is low but not flat.
+
+When Arp is on for an instrument, the key of its notes is polished metal in the colour of the instrument. This replaces the plain shading of the key, also the shines at the lower corners of the face and the shading of the lip. When Arp is on, the lights in the metal show the pitches that play, from left to right. The higher a pitch is, the closer together they are.
 
 The numbers below are ours. We measured them in the pictures that he chose, or set them so that the app looks like these.
 
@@ -1267,15 +1269,15 @@ All of these are **Proposal**, for the first version, unless a row says **Decide
 
 ### Live recording
 
-**Live recording is built, except for the switch that wipes old notes.** With the song playing and the round **Record** button and **Write** on, keys write notes on the steps where they are heard and stops where they are let go. It works with the piano, the **Keytar** rows, computer keys and MIDI keys. The cursor follows the music along its row. One **Undo** takes back the whole take, and if the song still plays it turns **Record** off; **Write** stays on.
+**Live recording is built, including the switch that wipes old notes, **Rec. wipes** in Options.** With the song playing and the round **Record** button and **Write** on, keys write notes on the steps where they are heard and stops where they are let go. It works with the piano, the **Keytar** rows, computer keys and MIDI keys. The cursor follows the music along its row. One **Undo** takes back the whole take, and if the song still plays it turns **Record** off; **Write** stays on.
 
 **Chords are built.** Keys held together go on rows below each other, up to four, beginning at the row of the cursor, and each one gets its own stop when it is let go. A melody without gaps stays on one row. Keys that overlap for more than 100 ms count as a chord, with the same times as in [writing](#writing-a-chord) (50 and 100 ms), without a switch. A key that stays down keeps its row when other keys change. Notes already on the rows below are replaced where a chord plays, and **Undo** brings them back.
 
-**Still open:** A short dropout of the sound can make recorded notes land one step beside where they are heard for about a second (#512). Points 3 and 4 of issue 513 remain open, and a drum that has ended before an old glide note still gets a stop after that glide. The toggle that wipes old notes is not built yet.
+**Still open:** A short dropout of the sound can make recorded notes land one step beside where they are heard for about a second (#512). Points 3 and 4 of issue 513 remain open, and a drum that has ended before an old glide note still gets a stop after that glide.
 
 **Tradeoffs while the cursor follows:** Glide, Cut, Copy, Track, All, Clear, Clone, Clone →, Select, Step, the pitch buttons and Set notes are grey, and their keys do nothing. So are Backspace and Shift with an arrow. Paste, Break and Stop note work at the cursor, with button and key. Velocity is only for the next key. A tap on a note still shows its loudness.
 
-Everything below describes the rules for the whole of live recording, including the parts still open. A note or stop that you put in the grid by hand is written at once. Old notes stay by default, that a toggle wipes them, that a new note exactly on an old one replaces it, and that letting go of a key writes a stop, as in iSequence, are **Decided**. So are the points marked **Decided** (2026-12-24) below. The rest is **Proposal**. It follows iSequence where we could test it, except that it fixes **B2**.
+Everything below describes the rules for the whole of live recording, including the parts still open. A note or stop that you put in the grid by hand is written at once. Old notes stay by default, that **Rec. wipes** wipes them, that a new note exactly on an old one replaces it, and that letting go of a key writes a stop, as in iSequence, are **Decided**. So are the points marked **Decided** (2026-12-24) below. The rest is **Proposal**. It follows iSequence where we could test it, except that it fixes **B2**.
 
 **The step that really plays decides.** A key press or release counts for the step playing now or for the next step to start, whichever **starts nearest in time**. Exactly halfway goes to the next one.
 
@@ -1354,13 +1356,13 @@ So the wait ends even if the song never comes back to the first glide. For examp
 - **The music goes on,** because you only switched off the round record button or **Write**: wiping stops and new keys write nothing. If a note or stop is still waiting, the take stays open until it is written in the step that plays, or dropped. Undo drops it at once, as [described below](#live-recording). Old notes now count as they do with the toggle off.
 - **The music stops:** all sound is let go at once, and the take ends at once. What is waiting is written where the song would have gone next, by [What plays next](#what-plays-next). A stop still comes at least one step after its note. The table above decides there too, and a glide passes the stop on to the step after it, so that the note also ends on replay. If nothing could play next, nothing is written.
 
-**The toggle: "Recording live wipes old notes"** (not built yet)
+**The toggle: "Recording live wipes old notes"** (**Rec. wipes** in Options, built in test 54)
 
 | | Off (default) | On |
 |---|---|---|
 | Before the first press of the take | Old notes play and stay. | The same. |
 | After the first press | Old notes play and stay. | Each time the playhead **reaches** a slot on the row that holds something old, that is deleted before it can sound. This goes on between your notes too, until the take ends. |
-| Which row is wiped | – | The row of the last key you pressed. Moving the cursor changes nothing until you press a key on the new row. Wiping then moves to that row, and the old row is left alone from there on. |
+| Which row is wiped | – | The rows of the last note or chord. After a chord, the rows of all its notes are wiped until the next key, and no others. Then the next key decides, a single note or a chord. Before the first key of a recording, nothing is wiped. Moving the cursor changes nothing until you press a key on the new row. |
 | New notes and stops | Play and stay, also when a loop comes round again. | The same. Only old ones are wiped. |
 | Placing a stop | As in the table above. | The same, but on the row that is being wiped, something old in the slot counts as nothing, so the stop replaces it. On a row you have left, old notes stay, as with the toggle off, also when a stop is still waiting there. |
 | Other rows, and pattern breaks | Never changed. | Never changed. |
@@ -1543,7 +1545,7 @@ This split is **Proposal**, except the items marked Decided and those in the fir
 | Set instrument on the selected notes, with the Set notes button | First version (Decided) |
 | Play, stop, rewind, clock, LOOP on the current pattern | First version |
 | Tempo and shuffle | First version |
-| Live recording | Built: notes and chords, with the cursor following the music, the last note kept at Stop, and a note from the same take replaced on a later pass. The switch that wipes old notes is still to come. |
+| Live recording | Built in test 53, with **Rec. wipes** in test 54: notes and chords, with the cursor following the music, the last note kept at Stop, and a note from the same take replaced on a later pass. With **Rec. wipes** on, old notes on the rows that you play are deleted as the song reaches them. |
 | Metronome and SLOW | Metronome built in test 51; **½ Speed** built in test 52. |
 | Recording a chord over several rows in a [live recording](#live-recording) (POLY) | Built in test 53: keys held together go on rows below the cursor, up to four, each with its own stop. |
 | AUTOMATION | Built in test 53: automation notes on the back of patterns, without effects. |
@@ -1760,7 +1762,7 @@ The mouse works here as in the grid of notes (**Decided** on 2026-12-25, as a wi
 
 ### The colours of a pattern
 
-**Decided by Louie, 2026-12-25,** from a picture. The arranger is a small picture of the song in its own colours. The chip of a pattern shows a gradient of the colours of its notes, each in its place.
+**Decided by Louie, 2026-12-25,** from a picture. The arranger is a small picture of the song in its own colours. The chip of a pattern shows a gradient of the colours of its notes, each in its place. **Decided by Louie on 2026-12-27, from a picture:** each note puts two colours into the chip: its own above, and the colour of its instrument below. The places without notes take the colours of the notes only.
 
 **Decided by Louie, 2026-12-26,** from a picture: the chip also shows how full its pattern is. A pattern with few filled slots is a dark, strong shade of the colours of its notes. One with more of them moves toward their full colours, and from 26 filled slots on it has them. There are no stripes and no cells, and nobody can count the notes on it.
 
@@ -1769,20 +1771,23 @@ The mouse works here as in the grid of notes (**Decided** on 2026-12-25, as a wi
 These steps give the colour of each point of a chip of 132 × 66. All mixing is done in the OKLab colour space.
 
 1. **Filled slots:** the chip is divided into 32 steps from left to right and the 4 tracks of the pattern from top to bottom. A note fills its own slot and each one after it where [it is still loud enough](#how-long-notes-ring): at least 10 percent of its full loudness in the middle of the slot. The next note, a stop, an END and the end of the pattern cut it off. A stop fills nothing. *n* is the number of filled slots, out of 128.
-2. **Colour of a filled slot:** [the fill of the note](#the-fill-of-a-note). The instrument does not change it. Its sound only says how many slots the note fills.
+2. **Colour of a filled slot:** [the fill of the note](#the-fill-of-a-note). Its sound only says how many slots the note fills.
 3. **Full colour of a point:** the average of all filled slots. The weight of a slot is 1 / (*d*² + 3.5²)², where *d* is the distance to its middle. An average of opposite hues is nearly grey. So its chroma is then set to the average chroma of the slots, with the same weights, but to at most 3 times what it was. What the screen cannot show of it is cut off.
 4. **Brightness of the whole chip:** *b* = 0.2 + 0.8 × ((*n* − 1) / 25)^0.7, and 1 from 26 filled slots on.
 5. **Glow around the filled slots:** *S* is the sum of exp(−0.5 × ((*u* / 0.26)² + (*v* / 0.34)²)) over all of them, where *u* and *v* are the distances to the middle of the slot, as shares of the width and the height of the chip. The brightness of a point is *m* = *b* + (1 − *b*) × 0.30 × *S* / (*S* + 0.75).
 6. **Dark colour of a point:** the hue of its full colour, with a lightness of 0.18 and a chroma of 0.10. If the chroma of the full colour is below 0.04, that of the dark one is smaller in the same proportion. If the screen cannot show it, its chroma is lowered until it can.
 7. **Colour of a point:** dark colour + *m* × (full colour − dark colour).
 8. **Blur:** a Gaussian blur with a sigma of 6.5 over the whole chip. Past the edges, the colours of the edge go on.
-9. **Without a note,** the chip is plain grey (`#5a6778`).
+9. **The instruments:** a second gradient is made with points 3 to 8 from the colours of the instruments. Its slots have their middle in the middle of their lower half, and its blur is 6.5 across and 3 down. It lies over the first one where a mask says so. The mask is 1 in the lower half of each filled slot and 0 elsewhere, blurred by 6.5 across and 5 down, times 1.5, at most 1, and then times 0.30. So a chip goes at most 30 percent of the way to the colours of the instruments, in OKLab.
+10. **Without a note,** the chip is plain grey (`#5a6778`).
+
+With another skin, the default colours of the instruments change in the chips too, and chosen ones stay.
 
 The first tester chose points 2 and 3 on 2026-12-26, from pictures. The shading of the chip, its line of light and its number lie over the gradient. They are neither dimmed nor blurred.
 
-The gradient changes at once with a note, its pitch or a stop, also with Undo, and at every place where the pattern stands. Another instrument on a note changes it only when the note then rings longer or shorter. While a pitch is dragged up or down in the grid, it waits until one lets go.
+The gradient changes at once with a note, its pitch or a stop, also with Undo, and at every place where the pattern stands. Another instrument on a note changes it at once. While a pitch is dragged up or down in the grid, it waits until one lets go.
 
-The tempo, the shuffle, and the Attack, Decay, Sustain, Release and Length of a sound change it once none of them has moved for 0.15 seconds (**decided** by Louie, 2026-12-26). So the chips stand still while a control turns. After that rest the chips change one after the other in portions of about 10 ms, those in view first and from left to right and from the top row down, so that the playhead goes on. If a control moves again before they are all done, the others wait too, and all start over with the newest settings after the next rest.
+The tempo, the shuffle, the colours of the instruments, and the Attack, Decay, Sustain, Release and Length of a sound change it once none of them has moved for 0.15 seconds (**decided** by Louie, 2026-12-26). So the chips stand still while a control turns. After that rest the chips change one after the other in portions of about 10 ms, those in view first and from left to right and from the top row down, so that the playhead goes on. If a control moves again before they are all done, the others wait too, and all start over with the newest settings after the next rest.
 
 Nothing moves in the gradient while the song plays. It follows from the notes, their sounds, the tempo and the shuffle, so it is not saved and not an undo step.
 
@@ -1981,7 +1986,7 @@ The playing column decides, as the song stands now with every edit: a pattern ju
 
 | Topic | What ours does | When |
 |---|---|---|
-| Where | A big **Mixer** button at the right end of the two rows of controls, as tall as both (decided by Louie, 2026-12-24). It opens a panel over [the lowest part of the page](#the-page). The song, the grid and both rows of controls stay in view above it. The button is lit while the mixer is open. Pressing it again closes the mixer, and so does Escape. The panel has no heading and no Close of its own (Proposal). Its border is the green of the frog and its word is white. Its four faders are green, pink, green and near white, from left to right. While it is lit, they have the dark colour of every lit button. The panel holds a narrow strip for each of the 16 tracks, with its fader, its number, MUTE and SOLO, and the master at the right end. The faders are only 25 wide, so that all strips stand side by side. The numbers and the buttons keep the 44 by 44 that a finger needs. A brighter line after every fourth strip shows which tracks belong to one pattern, as the black lines do in the grid. | First version |
+| Where | A big **Mixer** button at the right end of the two rows of controls, as tall as both (decided by Louie, 2026-12-24). It opens a panel over the Note Grid and covers the notes. The Pattern Grid and both rows of controls stay in view above it, and the settings of the effects lie under the controls. All 16 tracks are in view at any time, except while the Mixer is open. The button is lit while the mixer is open. Pressing it again closes the mixer, and so does Escape. The panel has no heading and no Close of its own. Its border is the green of the frog and its word is white. Its four faders are green, pink, green and near white, from left to right. While it is lit, they have the dark colour of every lit button. The panel holds a narrow strip for each of the 16 tracks, with its fader, its number, MUTE and SOLO, and the master at the right end. The faders are only 25 wide, so that all strips stand side by side. The numbers and the buttons keep the 44 by 44 that a finger needs. A brighter line after every fourth strip shows which tracks belong to one pattern, as the black lines do in the grid. While the Mixer is open, the buttons and keys that change or select notes are off, and piano keys only sound. Undo and Redo work, and a recording goes on. While an automation note is armed, sends and effects cannot be changed. | First version |
 | Track volume | A fader for each track, shown as **0 to 100%** in whole numbers. 100% lets all of the sound through, 50% half of it, and 0% is silent. It starts at **60%** in a new song, because 16 tracks together are louder than the 8 of iSequence, which start at 80%. | First version |
 | How the fader feels | The amount is the position squared, as in iSequence. So 80% sits 89% of the way up, 50% sits 71% up, and halfway up is 25%. The song stores the percentage, not the position. | First version |
 | Setting it exactly | Double-click or double-tap puts it back to 60%. Tapping the number lets you type one. | First version |
@@ -1999,7 +2004,8 @@ The playing column decides, as the song stands now with every edit: a pattern ju
 | Muted tracks and export | **Decided:** they are left out of the file, and the app says which. The details are in [saving-and-export.md](saving-and-export.md). | First version |
 | Level meters | Not in the first version. | Later |
 | Pan for each track | Not included. Pan belongs to the instrument. | Later, if Louie wants it |
-| Effects | Described in [later-features.md](later-features.md). | Later |
+| Sends and effects | Each track has eight boxes, **FX 1** to **FX 8**, each sending 0 to 100% to one of eight shared effect places. **FX 1** holds a delay in every song. An effect place is empty or holds a delay with **Left** and **Right** time in steps, **Repeats**, **High cut** and **Volume**, a button **On**, and a button to take it out. **FX 1** to **FX 8**, the effect settings and the **On** button of each effect are described in [later-features.md](later-features.md). An effect that is off takes nothing in, in exports too, and what it holds rings out. It keeps its settings and sends. A delay is the only kind of effect in this build. | First version |
+| Effects in export | WAV and MP3 files include the effects and wait until the last echo is over, for 10 seconds at most. | First version |
 
 Changes in the mixer and to instruments can be undone. One turn of a knob or fader is one change, [except during live recording](#undo).
 

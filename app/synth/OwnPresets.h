@@ -43,6 +43,14 @@ struct OwnPreset {
     OwnPresetId id() const { return {sound.name, folder}; }
 };
 
+// How it ended when a sound should go over the one that is there, without a question.
+struct SavedOver {
+    enum class End { saved, failed, refused };
+    End end;
+    std::string why = {};    // When it was refused.
+    bool isFileGone = false; // That was why, so nothing is lost when the person saves it again.
+};
+
 // The sounds a person saved with SAVE AS. The screen's thread is the only one that uses it.
 //
 // The callers have already checked a name with PresetList::problemWithName().
@@ -61,6 +69,13 @@ public:
     virtual Status save(OwnPreset) = 0;
     // Keeps this sound in place of that one, which the person has seen and agreed to lose.
     virtual Status replace(OwnPresetNumber, OwnPreset) = 0;
+    // The same, but nobody was asked. So it is refused, and nothing changes, when the file is not the one that the list
+    // knows: it is gone, something else has changed it, a newer version has written it, or it cannot be read. When the
+    // drive fails, the person hears that from here. The answer can come later.
+    virtual void saveOver(OwnPresetNumber, OwnPreset, std::function<void(const SavedOver&)> then) = 0;
+    // Tells what this sound is called as soon as it is kept as it is now. Never when that fails: the person hears about
+    // it from here.
+    virtual void whenSaved(OwnPresetNumber, std::function<void(const OwnPresetId&)> then) = 0;
     virtual Status rename(const OwnPresetId&, const std::string& newName) = 0;
     virtual Status remove(const OwnPresetId&) = 0;
     // Whether a sound may get this name, or a new one with 0. Refused while the files can still have another sound
@@ -86,6 +101,8 @@ public:
     Status makeFolder(const std::string& name) override;
     Status save(OwnPreset) override;
     Status replace(OwnPresetNumber, OwnPreset) override;
+    void saveOver(OwnPresetNumber, OwnPreset, std::function<void(const SavedOver&)> then) override;
+    void whenSaved(OwnPresetNumber, std::function<void(const OwnPresetId&)> then) override;
     Status rename(const OwnPresetId&, const std::string& newName) override;
     Status remove(const OwnPresetId&) override;
     bool areKeptForNextTime() const override { return false; }

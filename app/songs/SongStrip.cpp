@@ -1084,6 +1084,7 @@ SlotFace SongStrip::slotFace(OrderSlot shownAt, OrderSlot slot) const
         face.number = shownNumber(*pattern);
         if (const auto gradient = gradientOf(*pattern); gradient.isValid())
             face.fill = patterns::fillWith(gradient, SlotBox::chip());
+        face.metal = metalOf(*pattern);
     }
     return face;
 }

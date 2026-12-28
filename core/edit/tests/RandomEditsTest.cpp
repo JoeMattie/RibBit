@@ -150,6 +150,11 @@ Effect anyEffect(Dice& dice)
 {
     if (dice.oneIn(3))
         return NoEffect{};
+    if (dice.oneIn(3))
+        return TrackFilter{.cutoff = Cutoff{dice.between(20, 18000)}, .isOn = dice.oneIn(2)};
+    if (dice.oneIn(3))
+        return Reverb{
+            .length = ReverbLength{dice.between(200, 5000)}, .gapSync = dice.oneIn(2), .isOn = dice.oneIn(2)};
     return Delay{
         .left = EchoSteps{dice.between(1, 16)}, .repeats = Repeats{dice.between(0, 90)}, .isOn = dice.oneIn(2)};
 }

@@ -13,6 +13,7 @@ constexpr float neverSquashed = 1.0f;
 
 const juce::Identifier warningProperty{"warning"};
 const juce::Identifier smallWordsProperty{"smallWords"};
+const juce::Identifier freeAtRightProperty{"freeAtRight"};
 const juce::Identifier marginProperty{"marginAboveAndBelow"};
 
 // Both ship with their system, so there is no font to download or license.
@@ -189,6 +190,12 @@ void setSmallWords(juce::TextButton& button, bool areSmall)
     button.getProperties().set(smallWordsProperty, areSmall);
 }
 
+void setFreeAtRight(juce::TextButton& button, int width)
+{
+    button.getProperties().set(freeAtRightProperty, width);
+    button.repaint();
+}
+
 void setMarginsAboveAndBelow(juce::TextButton& button, int margin)
 {
     button.getProperties().set(marginProperty, margin);
@@ -314,6 +321,8 @@ void AppLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button,
     // A bar along the bottom says "on" to anyone who cannot tell the two fills apart.
     if (isOn)
         g.fillRect(area.removeFromBottom(3).reduced(4, 0));
+    area.setRight(
+        std::min(area.getRight(), button.getWidth() - static_cast<int>(button.getProperties()[freeAtRightProperty])));
 
     const auto font = getTextButtonFont(button, button.getHeight());
     if (hasWarning(button)) {
