@@ -79,6 +79,45 @@ WaveLayer::WaveLayer(std::span<const Harmonic> harmonics)
         samples[index] = static_cast<float>(values[(index + count - 1) % count].real());
 }
 
+void WaveLayer::read(std::span<const double> phases, std::span<float> values) const
+{
+    // One step after the other for all places, so that the processor can do several of them at a time.
+    std::array<int, mostAtOnce> indices;
+    std::array<float, mostAtOnce> between, before, from, to, after;
+    const std::size_t count = phases.size();
+    for (std::size_t place = 0; place < count; ++place) {
+        const double position = phases[place] * size;
+        indices[place] = static_cast<int>(position);
+        between[place] = static_cast<float>(position - static_cast<double>(indices[place]));
+    }
+    for (std::size_t place = 0; place < count; ++place) {
+        const float* const around = samples.data() + indices[place];
+        before[place] = around[0];
+        from[place] = around[1];
+        to[place] = around[2];
+        after[place] = around[3];
+    }
+    for (std::size_t place = 0; place < count; ++place)
+        values[place] = cubic(before[place], from[place], to[place], after[place], between[place]);
+}
+
+void WaveSource::read(const WaveLayer& layer, std::span<const double> phases, std::span<float> values) const
+{
+    layer.read(phases, values);
+    if (pulseWidth == 0)
+        return;
+    std::array<double, WaveLayer::mostAtOnce> later;
+    std::array<float, WaveLayer::mostAtOnce> ends;
+    const std::size_t count = phases.size();
+    for (std::size_t place = 0; place < count; ++place) {
+        const double phase = phases[place] + (1 - pulseWidth);
+        later[place] = phase < 1 ? phase : phase - 1;
+    }
+    layer.read(std::span(later).first(count), std::span(ends).first(count));
+    for (std::size_t place = 0; place < count; ++place)
+        values[place] = gain * (ends[place] - values[place]);
+}
+
 void WaveLayer::scale(float factor)
 {
     for (float& sample : samples)

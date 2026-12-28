@@ -7,6 +7,7 @@
 #include "synth/instruments/Random.h"
 #include "synth/voices/Arpeggio.h"
 #include "synth/voices/Glide.h"
+#include "synth/voices/LastResult.h"
 #include "synth/voices/Lfo.h"
 #include "synth/voices/MovingPitch.h"
 #include "synth/voices/PlayedControls.h"
@@ -40,7 +41,8 @@ public:
     void start(const Note& note, const OscillatorSound& sound, RandomStream forLfo);
     void glideTo(const Note& note);
 
-    /// The one place where settings and the tempo come in, before a tick is worked out from them.
+    /// The one place where settings and the tempo come in, before a tick is worked out from them. It has to come again
+    /// after a glide note, and when one of them has changed.
     void aimAt(const OscillatorSound& sound, double framesPerStep);
 
     /// Ends the tick where something jumps, turns or ends, so that it does so on its exact sample.
@@ -62,17 +64,17 @@ public:
     /// Where in its wave an oscillator starts. They are apart, so that they make no loud peak.
     double startCycle(std::size_t oscillator) const;
     const MovingPitch& subOscillator() const { return subPitch; }
-    double loopsOfSub() const;
+    double loopsOfSub() const { return subLoops; }
     double notePitch() const { return typedPitch.pitch(); }
 
-    double waveGain() const;
-    double subGain() const;
+    double waveGain() const { return gainOfWave; }
+    double subGain() const { return gainOfSub; }
 
     double cutoff() const; ///< In Hz, and never too high for the filter.
     std::span<const double> filterShares() const { return typeShares; }
 
     double velocity() const { return glide.loudness(); }
-    Gains sideGains() const;
+    Gains sideGains() const { return gainsOfSides; }
 
 private:
     static constexpr std::size_t filterTypes = static_cast<std::size_t>(FilterType::count);
@@ -84,17 +86,17 @@ private:
     std::size_t pitchesWanted() const;
     double semitonesOf(std::size_t oscillator) const;
     bool isChosen(std::size_t filterType) const;
+    void moveSweep(int frames);
+    void workOutGains();
 
     /// A wave that fades out for another one keeps its width.
     const WaveSource& wantedSource() const { return waveChoice.now() == nextWave ? nextSource : sources.now(); }
-
-    double sweepLevel() const;
-    double levelWithSub() const;
 
     double sampleRate = 44100;
     PlayedControls controls;
     Glide glide;
     Progress sweep; ///< At 1 it is 60 dB down.
+    double sweepLevel = 0; ///< 0 also when it moves nothing.
     Lfo lfo;
 
     FadedChoice<const Wave*> waveChoice;
@@ -110,6 +112,23 @@ private:
     double countForGain = 1; ///< Follows the number of pitches without a jump.
     MovingPitch subPitch;
     MovingPitch typedPitch; ///< Noise follows this one, however high it gets.
+    double subLoops = 1;
+
+    double gainOfWave = 0;
+    double gainOfSub = 0;
+    Gains gainsOfSides{};
+
+    // What takes long to work out, and changes seldom.
+    MovingPitch::Shares sharesOfTick{};
+    int framesOfShares = 0;
+    LastResult ratioOfNote;
+    LastResult ratioOfTurn;
+    std::array<LastResult, mostTogether> ratiosOfPitches;
+    LastResult loopsInOctave;
+    LastResult gainWithSub;
+    LastResult gainOfEach;
+    LastResult leftShare;
+    LastResult rightShare;
 
     // A roll plays the chord with one oscillator, one note at a time.
     double rollNotesPerStep = 0;

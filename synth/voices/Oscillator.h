@@ -4,6 +4,7 @@
 #include "synth/voices/Ramp.h"
 
 #include <cstddef>
+#include <span>
 
 namespace iconsequence {
 
@@ -21,7 +22,11 @@ public:
     void beginTick(
         const WaveSource& newSource, const WaveSource& sourceBefore, double pitch, double loudness, int frames);
 
-    /// `shareOfOldSource` is for a source that fades in.
+    /// Adds its next samples, at most those of one tick. While a source fades in over the old one, it also needs the
+    /// share of the old one for each sample.
+    void addTo(std::span<float> out, std::span<const float> sharesOfOldSource = {});
+
+    /// One sample alone, which takes longer.
     float next(float shareOfOldSource = 0);
 
 private:
@@ -29,6 +34,7 @@ private:
     struct Reader {
         WaveSource source;
         const WaveLayer* layer = nullptr;
+        double speedOfLayer = 0; ///< It was looked up for this one, in loops per sample.
 
         // When the pitch needs another layer, the one before fades out during the tick.
         const WaveLayer* layerBefore = nullptr;
@@ -36,12 +42,11 @@ private:
 
         void jumpTo(const WaveSource& newSource, double pitch);
         void chooseLayer(double highestPitch, int frames);
-        float next(double place);
+        void read(std::span<const double> places, std::span<float> values);
     };
 
     void jumpTo(const WaveSource& newSource, double pitch, double loudness);
     void moveTo(const WaveSource& newSource, double pitch, double loudness, int frames);
-    float mixedAt(double place, float shareOfOldSource);
 
     Reader playing;
     Reader leaving; ///< The source that fades out under it. Empty without one, because its table may be gone.
@@ -49,7 +54,6 @@ private:
     Ramp speed;
     Ramp level;
     bool isSilent = true;
-    bool readsOneLayer = false; ///< As nearly always. That way is kept short.
 };
 
 } // namespace iconsequence

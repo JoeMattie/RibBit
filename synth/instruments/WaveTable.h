@@ -32,14 +32,23 @@ public:
         const auto index = static_cast<std::size_t>(position);
         const auto between = static_cast<float>(position - static_cast<double>(index));
         const float* const around = samples.data() + index;
-        // A cubic curve through the two samples on each side.
-        const float a = around[2] - around[0] / 3 - around[1] / 2 - around[3] / 6;
-        const float b = (around[0] + around[2]) / 2 - around[1];
-        const float c = (around[3] - around[0]) / 6 + (around[1] - around[2]) / 2;
-        return ((c * between + b) * between + a) * between + around[1];
+        return cubic(around[0], around[1], around[2], around[3], between);
     }
 
+    /// The same for up to mostAtOnce places. That is quicker, and the result is the same to the last bit.
+    void read(std::span<const double> phases, std::span<float> values) const;
+    static constexpr std::size_t mostAtOnce = 16;
+
 private:
+    /// A cubic curve through the two samples on each side.
+    static float cubic(float before, float from, float to, float after, float between)
+    {
+        const float a = to - before / 3 - from / 2 - after / 6;
+        const float b = (before + to) / 2 - from;
+        const float c = (after - before) / 6 + (from - to) / 2;
+        return ((c * between + b) * between + a) * between + from;
+    }
+
     double size;
     double highestSpeed; ///< In loops per sample.
     std::vector<float> samples; ///< One sample from the end of the loop, the loop, and two from its start.
@@ -99,6 +108,9 @@ struct WaveSource {
         const double later = phase + (1 - pulseWidth);
         return gain * (layer.at(later < 1 ? later : later - 1) - layer.at(phase));
     }
+
+    /// The same for many places, like WaveLayer::read().
+    void read(const WaveLayer& layer, std::span<const double> phases, std::span<float> values) const;
 
     friend bool operator==(const WaveSource&, const WaveSource&) = default;
 };

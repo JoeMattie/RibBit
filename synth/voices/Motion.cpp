@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <utility>
 
 namespace iconsequence {
 
@@ -26,6 +27,7 @@ void Motion::prepare(double newSampleRate)
     sampleRate = newSampleRate;
     controls.prepare(sampleRate);
     lfo.prepare(sampleRate);
+    framesOfShares = 0;
 }
 
 void Motion::start(const Note& note, const OscillatorSound& sound, RandomStream forLfo)
@@ -33,6 +35,7 @@ void Motion::start(const Note& note, const OscillatorSound& sound, RandomStream 
     controls.jumpTo(sound);
     glide.jumpTo(note);
     sweep.start();
+    moveSweep(0);
     lfo.start(controls, forLfo);
 
     nextWave = &sound.wave();
@@ -49,6 +52,7 @@ void Motion::start(const Note& note, const OscillatorSound& sound, RandomStream 
     arpeggio.start(note, controls);
     countForGain = static_cast<double>(pitchesWanted());
     movePitches(true, true, [](MovingPitch&, const MovingPitch::Wanted&) {});
+    workOutGains();
 }
 
 void Motion::glideTo(const Note& note)
@@ -96,7 +100,7 @@ void Motion::moveOn(int frames)
     controls.moveOn(frames);
     glide.move(frames);
     arpeggio.setSlid(glide.progress());
-    sweep.move(frames);
+    moveSweep(frames);
     lfo.moveOn(frames);
 
     const double swapStep = frames / (swapSeconds * sampleRate);
@@ -111,11 +115,13 @@ void Motion::moveOn(int frames)
 
     countForGain =
         stepped(countForGain, static_cast<double>(pitchesWanted()), frames / (secondsForOnePitchMore * sampleRate));
-    const MovingPitch::Shares shares = MovingPitch::sharesIn(frames, sampleRate);
+    if (std::exchange(framesOfShares, frames) != frames)
+        sharesOfTick = MovingPitch::sharesIn(frames, sampleRate);
     movePitches(waveComesIn, subComesIn,
-        [&](MovingPitch& pitch, const MovingPitch::Wanted& wanted) { pitch.follow(wanted, shares); });
+        [&](MovingPitch& pitch, const MovingPitch::Wanted& wanted) { pitch.follow(wanted, sharesOfTick); });
     roll.move(frames);
     arpeggio.moveOn(frames);
+    workOutGains();
 }
 
 /// Those that come in jump to their pitch, because they are silent at that moment. The others move.
@@ -125,7 +131,8 @@ void Motion::movePitches(bool waveComesIn, bool subComesIn, Move move)
     constexpr double noLimit = std::numeric_limits<double>::infinity();
     const double tune = controls[Control::tune] + controls[Control::fineTune] / 100;
     const double typed = glide.hertz() / sampleRate
-        * ratioOf(tune + controls[Control::sweepToPitch] * sweepLevel() + lfo.semitones());
+        * ratioOfNote.of(tune + controls[Control::sweepToPitch] * sweepLevel + lfo.semitones(), ratioOf);
+    subLoops = loopsInOctave.of(subOctave.now(), [](double octave) { return std::exp2(-octave); });
     const auto change = [&](MovingPitch& pitch, bool comesIn, const MovingPitch::Wanted& wanted) {
         if (comesIn)
             pitch.jumpTo(wanted);
@@ -135,8 +142,8 @@ void Motion::movePitches(bool waveComesIn, bool subComesIn, Move move)
 
     moveOscillators(typed, tune, waveComesIn, change);
     const double moved = arpeggio.semitones();
-    const double root = typed * ratioOf(moved);
-    change(subPitch, subComesIn, {root, tune, moved, WaveTable::highestPitch / loopsOfSub()});
+    const double root = typed * ratioOfTurn.of(moved, ratioOf);
+    change(subPitch, subComesIn, {root, tune, moved, WaveTable::highestPitch / subLoops});
     change(typedPitch, waveComesIn, {root, tune, moved, noLimit});
 }
 
@@ -155,7 +162,8 @@ void Motion::moveOscillators(double typed, double tune, bool waveComesIn, Change
         if (!isWanted && !waveComesIn)
             oscillatorCount = index + 1; // Until the end of this tick.
         const double semitones = isWanted ? semitonesOf(index) : 0;
-        change(pitches[index], waveComesIn, {typed * ratioOf(semitones), tune, semitones, isWanted ? highest : 0});
+        change(pitches[index], waveComesIn, {typed * ratiosOfPitches[index].of(semitones, ratioOf), tune, semitones,
+                                                isWanted ? highest : 0});
     }
 }
 
@@ -186,51 +194,40 @@ bool Motion::isChosen(std::size_t filterType) const
     return filterType == controls.choice<std::size_t>(Control::filterType);
 }
 
-double Motion::loopsOfSub() const
+void Motion::moveSweep(int frames)
 {
-    return std::exp2(-subOctave.now());
-}
-
-double Motion::sweepLevel() const
-{
-    return std::pow(0.001, sweep.now());
-}
-
-double Motion::levelWithSub() const
-{
-    // The sub and the chord notes add up to about the same loudness as the wave alone.
-    const double subLevel = controls[Control::subLevel] / 100;
-    return 1 / std::sqrt(1 + subLevel * subLevel);
-}
-
-double Motion::waveGain() const
-{
-    const double each = wave().table ? 1 / std::sqrt(countForGain) : 1;
-    return levelWithSub() * each * waveChoice.loudness();
-}
-
-double Motion::subGain() const
-{
-    return levelWithSub() * controls[Control::subLevel] / 100 * subOctave.loudness();
+    sweep.move(frames);
+    const bool isHeard = controls[Control::sweepToPitch] != 0 || controls[Control::sweepToCutoff] != 0;
+    sweepLevel = isHeard ? std::pow(0.001, sweep.now()) : 0;
 }
 
 double Motion::cutoff() const
 {
     const ControlInfo& knob = controlInfo(Control::cutoff);
     const double highest = std::min(knob.highest, WaveTable::highestPitch * sampleRate);
-    const double octaves = controls[Control::sweepToCutoff] * sweepLevel() + lfo.octaves();
+    const double octaves = controls[Control::sweepToCutoff] * sweepLevel + lfo.octaves();
     return std::clamp(controls[Control::cutoff] * std::exp2(octaves), knob.lowest, highest);
 }
 
-Motion::Gains Motion::sideGains() const
+void Motion::workOutGains()
 {
     using std::numbers::pi;
+    // The sub and the chord notes add up to about the same loudness as the wave alone.
+    const double withSub = gainWithSub.of(controls[Control::subLevel], [](double percent) {
+        const double subLevel = percent / 100;
+        return 1 / std::sqrt(1 + subLevel * subLevel);
+    });
+    const double each = wave().table ? gainOfEach.of(countForGain, [](double count) { return 1 / std::sqrt(count); }) : 1;
+    gainOfWave = withSub * each * waveChoice.loudness();
+    gainOfSub = withSub * controls[Control::subLevel] / 100 * subOctave.loudness();
+
     // Equal power, so a sound is as loud at the sides as in the middle. In the middle both gains are 1.
+    const auto angleOf = [](double side) { return (side + 1) * pi / 4; };
     const double side = std::clamp(controls[Control::pan] / 100 + lfo.pan(), -1.0, 1.0);
-    const double angle = (side + 1) * pi / 4;
     const double atSides = std::numbers::sqrt2 * glide.loudness() * controls[Control::volume] * lfo.loudness()
         * controls[Control::soundVolume];
-    return {atSides * std::cos(angle), atSides * std::cos(pi / 2 - angle)};
+    gainsOfSides = {atSides * leftShare.of(side, [&](double to) { return std::cos(angleOf(to)); }),
+                    atSides * rightShare.of(side, [&](double to) { return std::cos(pi / 2 - angleOf(to)); })};
 }
 
 } // namespace iconsequence

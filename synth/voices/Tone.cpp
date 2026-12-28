@@ -64,17 +64,33 @@ void Tone::beginTick(const Motion& motion, int frames)
     crunchWidthBefore = before.crunchWidth;
 }
 
-float Tone::next()
+void Tone::fill(std::span<float> out)
 {
-    const auto shareOfOld = static_cast<float>(shareOfOldSource.next());
-    float waves = 0;
+    const std::size_t count = out.size();
+    std::array<float, longestTick> shares, subs;
+    bool isFading = false;
+    for (std::size_t frame = 0; frame < count; ++frame) {
+        shares[frame] = static_cast<float>(shareOfOldSource.next());
+        isFading = isFading || shares[frame] != 0;
+    }
+    const std::span<const float> sharesOfOld = std::span(shares).first(isFading ? count : 0);
+
+    std::ranges::fill(out, 0.0f);
     for (std::size_t index = 0; index < oscillatorCount; ++index)
-        waves += oscillators[index].next(shareOfOld);
-    if (kind != Wave::Kind::table && kind != Wave::Kind::pulse)
-        waves = nextNoise(shareOfOld);
-    cyclesSoFar += notePitch.next();
-    ++samplesSoFar;
-    return waves * static_cast<float>(waveGain.next()) + sub.next() * static_cast<float>(subGain.next());
+        oscillators[index].addTo(out, sharesOfOld);
+    const bool isNoise = kind != Wave::Kind::table && kind != Wave::Kind::pulse;
+    for (std::size_t frame = 0; frame < count; ++frame) {
+        if (isNoise)
+            out[frame] = nextNoise(shares[frame]);
+        cyclesSoFar += notePitch.next();
+        ++samplesSoFar;
+    }
+
+    const std::span<float> subWave = std::span(subs).first(count);
+    std::ranges::fill(subWave, 0.0f);
+    sub.addTo(subWave);
+    for (std::size_t frame = 0; frame < count; ++frame)
+        out[frame] = out[frame] * static_cast<float>(waveGain.next()) + subs[frame] * static_cast<float>(subGain.next());
 }
 
 float Tone::crunchAt(double width) const
