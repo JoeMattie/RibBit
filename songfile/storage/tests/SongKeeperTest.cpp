@@ -1026,6 +1026,46 @@ TEST_CASE("a save on a stick is stopped between its renames: both files can be o
     CHECK(songIn(rig.disk, onStick) == "A");
 }
 
+TEST_CASE("the only whole file of a save that still waits stays when the person saves a new song under the same name")
+{
+    for (const bool startsAgain : {false, true}) {
+        CAPTURE(startsAgain);
+        SavedRig rig;
+        rig.app->change("B");
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            if (kind != "rename" || path != song)
+                return;
+            for (const fs::path& file : rig.disk.filesIn(desktop)) // As on a stick that is pulled out just then.
+                if (file.extension() != ".saving")
+                    rig.disk.takeAway(file);
+            rig.disk.failEvery("rename", "Song.rib", DiskResult::notAllowed);
+        };
+        CHECK(!rig.app->save(song).finished);
+        rig.disk.beforeCall = {};
+        if (startsAgain) {
+            rig.killAndStart();
+            static_cast<void>(rig.app->leftCopies());
+        }
+        REQUIRE(rig.app->troubles.size() == 1);
+        CHECK(rig.app->troubles[0].kind == Kind::saveNotFinished); // The person keeps trying.
+        const std::vector<fs::path> files = rig.disk.filesIn(desktop);
+        REQUIRE(files.size() == 1);
+        REQUIRE(songIn(rig.disk, files[0]) == "B");
+
+        rig.disk.repair();
+        rig.app->open("New song");
+        rig.app->change("C");
+        REQUIRE(rig.app->save(song).saved);
+        rig.app->wait(25);
+        CHECK(songIn(rig.disk, song) == "C");
+        CHECK(songIn(rig.disk, files[0]) == "B");
+        REQUIRE(rig.app->troubles.size() == 2);
+        CHECK(rig.app->troubles[1].kind == Kind::filesLeft);
+        CHECK(rig.app->troubles[1].save.leftThere == files);
+        CHECK(!rig.dot());
+    }
+}
+
 TEST_CASE("a drive goes out between the two renames, and its empty folder is still there: RibBit goes on trying, and "
           "the old song gets its name back")
 {
