@@ -111,7 +111,7 @@ struct VersionPage : test::SongWindowRig {
     void finish()
     {
         settle();
-        REQUIRE(waitUntil([this] { return !desk.isLookingAtDisk() && !desk.isSaving(); }));
+        REQUIRE(waitUntil([this] { return !desk.isLookingAtDisk() && !desk.isSaving() && !desk.isChangingFiles(); }));
         settle();
     }
     juce::String asked() { return desk.question() != nullptr ? desk.question()->title : juce::String{}; }
@@ -295,6 +295,7 @@ TEST_CASE("pictures of Version mode")
         VersionPage rig{songs, "Night bus v3"};
         const auto save = [&](const juce::String& name) {
             for (const juce::Point size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+                rig.window.setSize(size.x, size.y); // Or a click could land beside it.
                 rig.page.setSize(size.x, size.y);
                 for (int time = 0; time < 2; ++time) { // The first one asks for the icons.
                     rig.settle();
