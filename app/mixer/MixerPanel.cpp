@@ -27,7 +27,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse)
 
     for (int track = 0; track < trackCount; ++track) {
         const auto settings = [this, track]() -> const TrackSettings& {
-            return context.editor.song().tracks[static_cast<size_t>(track)];
+            return context.workspace.songOnControls().tracks[static_cast<size_t>(track)];
         };
         auto* strip = tracks.add(new mixer::TrackStrip(track + 1));
         add(*strip, ofTrack(track, "volume"));
@@ -51,6 +51,7 @@ void MixerPanel::add(mixer::VolumeControl& control, const ControlName& name)
     control.onChange = [this, &control, name](Volume volume) { change(control, name, volume); };
     // A step to undo of its own, also right after the wheel or while another fader is held.
     control.onType = [this, name](Volume volume) { context.workspace.moveControl(name, mixer::toStore(volume)); };
+    control.onTakeOutOfNote = [this, name] { context.workspace.takeOutOfNote(name, this); };
     control.onGrab = [this] { grab(); };
     control.beforeMove = [this] { showSong(); }; // The news of a change from elsewhere may still be on its way.
     control.onLetGo = [this] { letGo(); };
@@ -96,15 +97,22 @@ void MixerPanel::endUndoStep()
 
 void MixerPanel::showSong()
 {
-    const auto& song = context.editor.song();
-    if (std::exchange(shownSong, song.identity.value) != song.identity.value) {
+    const auto& song = context.workspace.songOnControls();
+    const int armings = context.workspace.armings();
+    const bool isOtherSong = std::exchange(shownSong, song.identity.value) != song.identity.value;
+    if (std::exchange(shownArmings, armings) != armings || isOtherSong) {
         for (auto* track : tracks)
             track->forgetInput();
         master.forgetInput();
     }
-    for (int track = 0; track < trackCount; ++track)
+    const auto isInNote = [this](const ControlName& name) { return context.workspace.valueInNote(name).has_value(); };
+    for (int track = 0; track < trackCount; ++track) {
         tracks[track]->show(song.tracks[static_cast<size_t>(track)], look::whySilent(song.tracks, track));
+        tracks[track]->showInNote(isInNote(ofTrack(track, "volume")));
+        tracks[track]->showSwitchesInNote(isInNote(ofTrack(track, "mute")), isInNote(ofTrack(track, "solo")));
+    }
     master.show(song.masterVolume);
+    master.showInNote(isInNote(mixer::masterVolume()));
 }
 
 void MixerPanel::paint(juce::Graphics& g)

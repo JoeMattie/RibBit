@@ -63,18 +63,30 @@ public:
         g.setColour(look::colour::warning);
         g.drawRoundedRectangle(area, look::size::corner, look::size::outline);
         g.setFont(look::font::body());
-        g.drawFittedText(text, getLocalBounds().reduced(besideText, 2), juce::Justification::centredLeft, 2);
+        g.drawFittedText(text, getLocalBounds().reduced(besideText, 2), juce::Justification::centredLeft, lines);
     }
 
-    /// Whether one line holds all of the text with its letters as wide as usual.
-    bool fitsInOneLine(int width) const
+    /// Whether its lines hold all of the text with the letters as wide as usual. A line ends only between two words.
+    bool fitsIn(int width) const
     {
-        return juce::GlyphArrangement::getStringWidth(look::font::body(), text) <=
-               static_cast<float>(width - 2 * besideText);
+        const auto isTooLong = [room = static_cast<float>(width - 2 * besideText)](const juce::String& words) {
+            return juce::GlyphArrangement::getStringWidth(look::font::body(), words) > room;
+        };
+        int linesNeeded = 1;
+        juce::String line;
+        for (const auto& word : juce::StringArray::fromTokens(text, " ", {})) {
+            if (isTooLong(word))
+                return false;
+            const auto longer = line.isEmpty() ? word : line + " " + word;
+            linesNeeded += isTooLong(longer) ? 1 : 0;
+            line = isTooLong(longer) ? word : longer;
+        }
+        return linesNeeded <= lines;
     }
 
 private:
     static constexpr int besideText = 12;
+    static constexpr int lines = 2;
 
     void mouseDown(const juce::MouseEvent&) override { hide(); }
     void timerCallback() override { hide(); }
@@ -126,6 +138,7 @@ private:
 ControlsArea::ControlsArea(AppContext& contextToUse)
     : context(contextToUse),
       workspace(contextToUse.workspace),
+      arm(contextToUse.workspace),
       volume(contextToUse),
       mixer(contextToUse),
       keysField(std::make_unique<KeysField>(contextToUse.panels)),
@@ -136,6 +149,7 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
 
     connectNumbers();
     connectRecord();
+    connectBack();
     connectNoteTools();
     connectOptions();
     addAndMakeVisible(volume);
@@ -167,14 +181,12 @@ void ControlsArea::connectEdit(ToolButton& button, std::function<void()> action)
 
 void ControlsArea::connectNumbers()
 {
-    connect(slower, [this] { workspace.change(setTempo(Tempo::clamped(tempo.value() - 1))); });
-    connect(faster, [this] { workspace.change(setTempo(Tempo::clamped(tempo.value() + 1))); });
+    connect(slower, [this] { changeSpeed(setTempo(Tempo::clamped(tempo.value() - 1))); });
+    connect(faster, [this] { changeSpeed(setTempo(Tempo::clamped(tempo.value() + 1))); });
     slower.setRepeatSpeed(400, 60);
     faster.setRepeatSpeed(400, 60);
-    tempo.onChange = [this](int value) { workspace.change(setTempo(Tempo::clamped(value)), tempo.heldSlider()); };
-    shuffle.onChange = [this](int value) {
-        workspace.change(setShuffle(Shuffle::clamped(value)), shuffle.heldSlider());
-    };
+    tempo.onChange = [this](int value) { changeSpeed(setTempo(Tempo::clamped(value)), tempo.heldSlider()); };
+    shuffle.onChange = [this](int value) { changeSpeed(setShuffle(Shuffle::clamped(value)), shuffle.heldSlider()); };
     velocity.onChange = [this](int value) {
         if (workspace.isDragging())
             velocity.show(workspace.velocity().value());
@@ -191,10 +203,28 @@ void ControlsArea::connectNumbers()
     }
 }
 
+void ControlsArea::changeSpeed(const Command& command, HeldSlider slider)
+{
+    if (workspace.refusesWhileArmed())
+        refresh(); // The slider shows again what the song has.
+    else
+        workspace.change(command, slider);
+}
+
 void ControlsArea::connectRecord()
 {
     record.setLampColour(look::colour::ribbitRed);
     connect(record, [this] { workspace.setRecordOn(!workspace.isRecordOn()); });
+}
+
+void ControlsArea::connectBack()
+{
+    automation.setLitColours(look::colour::automation, look::colour::textOnAutomation);
+    connectEdit(automation, [this] {
+        const bool showsNotes = workspace.side() == PatternSide::notes;
+        workspace.showSide(showsNotes ? PatternSide::automation : PatternSide::notes);
+    });
+    addChildComponent(arm);
 }
 
 void ControlsArea::connectNoteTools()
@@ -242,13 +272,20 @@ void ControlsArea::refresh()
     const bool showsNotes = workspace.side() == PatternSide::notes;
     const auto isGliding = canSelect ? workspace.glideAtCursor() : std::nullopt;
     record.setEnabled(showsNotes);
-    velocity.setEnabled(canEdit && showsNotes);
+    automation.setOn(!showsNotes);
+    automation.setEnabled(canEdit);
+    velocity.setVisible(showsNotes);
+    velocity.setEnabled(canEdit);
+    arm.setVisible(!showsNotes);
+    arm.refresh();
     glide.setEnabled(isGliding.has_value());
     glide.setOn(isGliding.value_or(false));
 
     paste.setEnabled(canEdit && workspace.canPaste());
     for (auto* button : {&cut, &copy, &selectTrack, &selectAll})
         button->setEnabled(canSelect);
+    if (message->isVisible())
+        placeMessage(); // The side can be another one now.
 }
 
 void ControlsArea::refreshDragAction()
@@ -272,12 +309,17 @@ void ControlsArea::messageToTakeBack(const juce::String& text)
     message->takeBack(text);
 }
 
-/// A short one, as after most Saves, leaves Tempo in reach. None ever covers Volume.
+/// Most of them leave Automation and Tempo in reach, and on the back also Arm, because they can be about that. Only a
+/// long one covers more, and none ever covers Volume.
 void ControlsArea::placeMessage()
 {
-    const auto upToGlide = velocity.getBounds().withRight(glide.getRight());
-    const auto upToTempo = velocity.getBounds().withRight(tempo.getRight());
-    message->setBounds(message->fitsInOneLine(upToGlide.getWidth()) ? upToGlide : upToTempo);
+    const auto from = [](const juce::Component& first, const juce::Component& last) {
+        return first.getBounds().withRight(last.getRight());
+    };
+    const bool showsNotes = workspace.side() == PatternSide::notes;
+    const auto shortPlace = showsNotes ? from(velocity, glide) : from(shuffle, faster);
+    const auto longPlace = showsNotes ? from(velocity, tempo) : from(glide, tempo);
+    message->setBounds(message->fitsIn(shortPlace.getWidth()) ? shortPlace : longPlace);
 }
 
 void ControlsArea::paint(juce::Graphics& g)
@@ -294,13 +336,15 @@ void ControlsArea::resized()
     const auto top = area.removeFromTop(look::size::touchTarget);
     const auto bottom = area.removeFromBottom(look::size::touchTarget);
 
-    placeRow(top, {{2, {{&velocity, 240}, {&glide, button}}},
-                   {317, {{&tempo, 200}}},
+    constexpr int wide = 72; // For the word Automation.
+    placeRow(top, {{2, {{&velocity, 205}, {&glide, button}, {&automation, wide}}},
+                   {357, {{&tempo, 170}}},
                    {540, {{&volume, 195}, {&record, button}}}});
     constexpr int leftOfCut = 29;
+    arm.setBounds(velocity.getBounds());
     keysField->setBounds(bottom.withX(0).withWidth(leftOfCut));
     placeRow(bottom, {{leftOfCut, {{&cut, 56}, {&copy, 56}, {&paste, 56}}},
-                      {243, {{&shuffle, 164}, {&slower, narrow}, {&faster, narrow}}},
+                      {257, {{&shuffle, 164}, {&slower, narrow}, {&faster, narrow}}},
                       {539, {{&selectTrack, 56}, {&selectAll, 56}, {&dragAction, 76}, {&options, button}}}});
     placeMessage();
 }

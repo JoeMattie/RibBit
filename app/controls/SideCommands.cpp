@@ -1,8 +1,46 @@
 #include "SideCommands.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <utility>
+#include <vector>
 
 namespace iconsequence {
+
+namespace {
+
+const Pattern* find(const Song& song, Identity pattern)
+{
+    const auto found = std::ranges::find(song.patterns, pattern, &Pattern::identity);
+    return found == song.patterns.end() ? nullptr : &*found;
+}
+
+// Such as one that CLONE has put beside the other. That takes both sides along.
+bool isCopy(const Song& song, const Pattern& pattern)
+{
+    return std::ranges::any_of(song.patterns, [&](const Pattern& other) {
+        return other.identity != pattern.identity && other.slots == pattern.slots &&
+               other.automation == pattern.automation;
+    });
+}
+
+// Those of a song that stand where the other one has an empty slot, and that the other one does not have at all.
+std::vector<const Pattern*> patternsInEmptySlots(const Song& song, const Song& other)
+{
+    std::vector<const Pattern*> added;
+    if (song.order.size() != other.order.size())
+        return added; // Whole columns have come or gone.
+    for (std::size_t place = 0; place < song.order.size(); ++place) {
+        const auto &here = song.order[place].patterns, &there = other.order[place].patterns;
+        for (std::size_t row = 0; row < here.size(); ++row)
+            if (const auto* pattern = here[row] && !there[row] ? song.findPattern(*here[row]) : nullptr)
+                if (!find(other, pattern->identity))
+                    added.push_back(pattern);
+    }
+    return added;
+}
+
+} // namespace
 
 SideSlot slotOn(PatternSide side, const Song& song, const Column& column, SlotPosition position)
 {
@@ -69,13 +107,18 @@ Command pasteBlock(int place, SlotPosition topLeft, const SideBlock& block, Past
 std::optional<PatternSide> changedSide(const Song& before, const Song& after)
 {
     bool isFrontChanged = false, isBackChanged = false;
-    for (const Pattern& now : after.patterns) {
-        const auto then = std::ranges::find(before.patterns, now.identity, &Pattern::identity);
-        if (then == before.patterns.end())
-            continue;
-        isFrontChanged = isFrontChanged || then->slots != now.slots;
-        isBackChanged = isBackChanged || then->automation != now.automation;
-    }
+    const auto compare = [&](const Pattern& one, const Pattern& other) {
+        isFrontChanged = isFrontChanged || one.slots != other.slots;
+        isBackChanged = isBackChanged || one.automation != other.automation;
+    };
+    for (const Pattern& now : after.patterns)
+        if (const Pattern* then = find(before, now.identity))
+            compare(*then, now);
+    // The first note in an empty slot of the song has made the pattern as well.
+    for (const auto& [song, other] : {std::pair{&before, &after}, std::pair{&after, &before}})
+        for (const Pattern* pattern : patternsInEmptySlots(*song, *other))
+            if (!isCopy(*song, *pattern))
+                compare(*pattern, Pattern{});
     if (isFrontChanged == isBackChanged)
         return std::nullopt;
     return isFrontChanged ? PatternSide::notes : PatternSide::automation;

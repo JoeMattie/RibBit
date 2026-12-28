@@ -147,6 +147,12 @@ Error notForThisControl()
     return refused("This control cannot be set to that.");
 }
 
+/// As the notes of a column call it, which is with the number that it has in the song.
+ControlName inColumn(const ControlName& control, SlotPosition position)
+{
+    return control.inRow(position.track / tracksInPattern);
+}
+
 Command changeNote(int place, SlotPosition position, std::function<Status(ControlChanges&)> change)
 {
     return changeColumn("Automation note", place, [position, change = std::move(change)](Automation& back) -> Status {
@@ -217,22 +223,24 @@ Command setAutomationNote(int place, SlotPosition position, AutomationNote note)
     });
 }
 
-Command setInAutomationNote(int place, SlotPosition position, const ControlName& control, ControlValue value)
+Command setInAutomationNote(int place, SlotPosition position, const ControlName& named, ControlValue value)
 {
+    const ControlName control = inColumn(named, position);
     return changeNote(place, position, [control, value = std::move(value)](ControlChanges& changes) -> Status {
         const std::string name = control.text();
         if (!ControlName::from(name))
             return refused("An automation note cannot change this.");
         if (!canHave(control, value))
             return notForThisControl();
-        changes.insert_or_assign(name, value);
+        const bool isFader = !isOfInstrument(control) && control.setting == "volume";
+        changes.insert_or_assign(name, isFader ? ControlValue(static_cast<double>(asVolume(value)->value())) : value);
         return Done{};
     });
 }
 
 Command takeOutOfAutomationNote(int place, SlotPosition position, const ControlName& control)
 {
-    return changeNote(place, position, [name = control.text()](ControlChanges& changes) -> Status {
+    return changeNote(place, position, [name = inColumn(control, position).text()](ControlChanges& changes) -> Status {
         changes.erase(name);
         return Done{};
     });

@@ -27,10 +27,18 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
         showNumber();
         onChange(slider->volume());
     };
-    slider->onDragStart = [this] { onGrab(); };
+    slider->onDragStart = [this] {
+        wasInNoteBeforeDrag = isInNote;
+        onGrab();
+    };
     slider->beforeMove = [this] { beforeMove(); };
     slider->onDragEnd = [this] { onLetGo(); };
     slider->onSetAgain = [this] { onType(slider->volume()); };
+    slider->onTakeBack = [this, bringBack = slider->onTakeBack](double valueBefore) {
+        bringBack(valueBefore);
+        if (!wasInNoteBeforeDrag)
+            onTakeOutOfNote();
+    };
     addAndMakeVisible(*slider);
 
     number.setTitle(name + " number");
@@ -53,6 +61,18 @@ void VolumeControl::show(Volume volume)
         isNumberOutdated = true;
     slider->show(volume);
     showNumber();
+}
+
+void VolumeControl::showInNote(bool isNowInNote)
+{
+    if (std::exchange(isInNote, isNowInNote) != isNowInNote)
+        repaint();
+}
+
+void VolumeControl::paintOverChildren(juce::Graphics& g)
+{
+    if (isInNote)
+        look::drawInNote(g, number.getBounds());
 }
 
 void VolumeControl::forgetInput()

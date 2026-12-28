@@ -4,7 +4,8 @@
 
 namespace iconsequence {
 
-// The volume of every track, with MUTE and SOLO, and of the whole song. MixerButton opens it.
+// The volume of every track, with MUTE and SOLO, and of the whole song. MixerButton opens it. What is changed here goes
+// into the automation note that is armed, if there is one. See Workspace::setArmed().
 class MixerPanel final : public juce::Component,
                          public PanelWithoutTitle,
                          private juce::ChangeListener,
@@ -30,6 +31,7 @@ private:
 
     AppContext& context;
     Identity shownSong;
+    int shownArmings = context.workspace.armings();
 
     // One turn of a fader is one step to undo. Two faders that are held at the same time are one step together,
     // or every small move would be a step of its own.
