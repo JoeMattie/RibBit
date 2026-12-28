@@ -1,6 +1,7 @@
 #include "ControlsArea.h"
 #include "../options/OptionsArea.h"
 
+#include <algorithm>
 #include <vector>
 
 namespace iconsequence {
@@ -309,17 +310,20 @@ void ControlsArea::messageToTakeBack(const juce::String& text)
     message->takeBack(text);
 }
 
-/// Most of them leave Automation and Tempo in reach, and on the back also Arm, because they can be about that. Only a
-/// long one covers more, and none ever covers Volume.
+/// In the first of these places that holds all of it, and never over Record, Volume or Tempo. On the back it can be
+/// about Arm or Automation, so it leaves the upper row free, unless a panel lies over the lower one.
 void ControlsArea::placeMessage()
 {
     const auto from = [](const juce::Component& first, const juce::Component& last) {
         return first.getBounds().withRight(last.getRight());
     };
-    const bool showsNotes = workspace.side() == PatternSide::notes;
-    const auto shortPlace = showsNotes ? from(velocity, glide) : from(shuffle, faster);
-    const auto longPlace = showsNotes ? from(velocity, tempo) : from(glide, tempo);
-    message->setBounds(message->fitsIn(shortPlace.getWidth()) ? shortPlace : longPlace);
+    const bool isInLowerRow = workspace.side() == PatternSide::automation && !context.panels.coversLowerRow();
+    const auto places =
+        isInLowerRow ? std::vector{from(shuffle, faster), from(cut, faster)}
+                     : std::vector{from(velocity, glide), from(velocity, automation), from(selectTrack, automation)};
+    const auto fitting =
+        std::ranges::find_if(places, [this](const auto& place) { return message->fitsIn(place.getWidth()); });
+    message->setBounds(fitting != places.end() ? *fitting : places.back());
 }
 
 void ControlsArea::paint(juce::Graphics& g)
@@ -329,23 +333,26 @@ void ControlsArea::paint(juce::Graphics& g)
 
 void ControlsArea::resized()
 {
-    constexpr int button = 60;
-    constexpr int narrow = 48;
+    constexpr int button = 60, tool = 56;
+    constexpr int inBlock = 72; // For the word Automation. Slower and Faster are as wide as the two above them.
+    constexpr int number = NumberControl::numberWidth + 115; // So all four sliders are equally long.
     auto area = getLocalBounds().reduced(look::size::gap, 6);
     mixer.setBounds(area.removeFromRight(93)); // As tall as both rows.
     const auto top = area.removeFromTop(look::size::touchTarget);
     const auto bottom = area.removeFromBottom(look::size::touchTarget);
 
-    constexpr int wide = 72; // For the word Automation.
-    placeRow(top, {{2, {{&velocity, 205}, {&glide, button}, {&automation, wide}}},
-                   {357, {{&tempo, 170}}},
-                   {540, {{&volume, 195}, {&record, button}}}});
     constexpr int leftOfCut = 29;
+    constexpr int numbers = 281, block = 468, lastNumbers = 624; // Where these begin in both rows.
+    placeRow(top, {{area.getX(), {{&record, button}, {&selectTrack, tool}, {&selectAll, tool}, {&dragAction, 77}}},
+                   {numbers, {{&velocity, number}}},
+                   {block, {{&glide, inBlock}, {&automation, inBlock}}},
+                   {lastNumbers, {{&volume, number}}}});
+    placeRow(bottom, {{leftOfCut, {{&cut, tool}, {&copy, tool}, {&paste, tool}, {&options, button}}},
+                      {numbers, {{&shuffle, number}}},
+                      {block, {{&slower, inBlock}, {&faster, inBlock}}},
+                      {lastNumbers, {{&tempo, number}}}});
     arm.setBounds(velocity.getBounds());
     keysField->setBounds(bottom.withX(0).withWidth(leftOfCut));
-    placeRow(bottom, {{leftOfCut, {{&cut, 56}, {&copy, 56}, {&paste, 56}}},
-                      {257, {{&shuffle, 164}, {&slower, narrow}, {&faster, narrow}}},
-                      {539, {{&selectTrack, 56}, {&selectAll, 56}, {&dragAction, 76}, {&options, button}}}});
     placeMessage();
 }
 
