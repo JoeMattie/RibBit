@@ -212,6 +212,8 @@ TEST_CASE("the keyboard picks MIDI, also past MP3 when that is greyed out")
         CHECK(rig.isOn(wavFile));
         for (int step = 0; step < steps; ++step)
             rig.type(rightKey);
+        if (!rig.desk.question()->exportOffer->mp3Help.isEmpty())
+            rig.type(tabKey); // Only on Windows without an encoder: the link to what is missing.
         rig.type(tabKey); // There is no other row, so this is Export.
         CHECK(rig.button("Export").hasKeyboardFocus(false));
         rig.rest();

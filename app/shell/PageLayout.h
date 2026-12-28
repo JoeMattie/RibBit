@@ -20,7 +20,7 @@ struct AreaBounds {
     // Where a large panel opens: over everything below the controls.
     juce::Rectangle<int> largePanel;
 
-    // Where a large panel has its title: over the lower row of the controls, up to the Options button.
+    // Where a large panel has its title: over the lower row of the controls, up to the Mixer button.
     juce::Rectangle<int> panelTitle;
 
     // Where a window opens: over everything below the top row, with its title at the top of that.
