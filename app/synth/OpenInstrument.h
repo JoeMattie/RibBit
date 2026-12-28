@@ -34,6 +34,7 @@ public:
         InstrumentNumber number;
         Identity sound;
         int armings;
+        int songsShown;
 
         bool operator==(const SoundAt&) const = default;
         bool isSameSound(const SoundAt& other) const { return number == other.number && sound == other.sound; }
@@ -92,6 +93,7 @@ public:
     };
     std::optional<ControlAt> controlHere(const ControlInfo&) const;
     bool isStillOn(const std::optional<ControlAt>& control) const;
+    int historySteps() const { return workspace.historySteps(); }
 
     // Instrument Track Lock Mode: each track has its own instrument, so nobody can add one or give one to a note.
     bool belongsToTrack() const { return editor.song().trackLock; }
