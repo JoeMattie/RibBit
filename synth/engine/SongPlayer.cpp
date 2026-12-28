@@ -46,6 +46,12 @@ Layer layerOf(const Touch& touch)
     return touch.kind == Touch::Kind::preview ? Layer::preview : Layer::main;
 }
 
+/// Null while nobody looks.
+WatchedPlaces* ifOnScreen(WatchedPlaces* watched)
+{
+    return watched != nullptr && watched->areWatched() ? watched : nullptr;
+}
+
 } // namespace
 
 SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options, Limiting limiting)
@@ -162,16 +168,17 @@ Levels SongPlayer::renderSlice(
         .rack = isAutomated ? heard.rack() : rackOf(saved),
         .stepFrames = stepFrames,
         .watchedEq = watchedEq,
-        .watchedCompressors = compressorsToShow()};
+        .watchedCompressors = compressorsToShow(),
+        .watchedReverbs = ifOnScreen(watchedReverbs)};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, saved.masterVolume}); // So that automation never hides the click.
 }
 
 /// Null while nobody looks. After Stop, one with a long Release lets go for many seconds. Nobody hears that, so the
 /// screen shows none as soon as the last note is over.
-WatchedCompressors* SongPlayer::compressorsToShow() const
+WatchedPlaces* SongPlayer::compressorsToShow() const
 {
-    if (watchedCompressors == nullptr || !watchedCompressors->areWatched())
+    if (ifOnScreen(watchedCompressors) == nullptr)
         return nullptr;
     if (sequencer.state() == PlayState::playing || !synth.isSilent())
         return watchedCompressors;
@@ -197,8 +204,12 @@ bool SongPlayer::followAutomation(const PlayableSong& song, int frameCount, bool
 /// What still sounds belongs to the song before, and must not change to the sounds and faders of this one.
 void SongPlayer::noticeOtherSong(const Song& song)
 {
-    if (playedSong && *playedSong != song.identity.value)
+    if (playedSong && *playedSong != song.identity.value) {
         beginWithSavedSettings();
+        for (WatchedPlaces* watched : {watchedCompressors, watchedReverbs})
+            if (watched != nullptr)
+                watched->clear(); // Or the next picture would still show the song before.
+    }
     playedSong = song.identity.value;
 }
 

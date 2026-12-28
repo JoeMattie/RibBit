@@ -67,17 +67,21 @@ public:
     void endSaveUnfinished();
     void endUnfinished(bool isSaved);
     void letDropGo(); // The one that was held back.
+    bool isReadHeld() const { return heldRead != nullptr; }
+    void letReadGo();
 
     // The disk.
     Files ownFiles;
     Files& files = ownFiles;
     std::vector<LeftCopy> leftCopies;
     std::map<std::string, Result<ReadSong>> recoverable; // By title.
+    std::map<std::filesystem::path, std::filesystem::path> links; // Where they lead. Only for a save without an end.
     std::filesystem::path foundAt; // Where findFile() finds the file of a recovered song, if it was brought over.
 
     // What goes wrong.
     bool holdsSavesBack = false;
     bool holdsDropsBack = false;
+    bool holdsReadsBack = false;
     std::deque<SaveTrouble> nextTroubles; // One for each save from now on. None means that it works.
     int failingDrops = 0;
     int failingDeletes = 0;
@@ -99,7 +103,7 @@ private:
     void hasItsFile(const PendingSave&);
 
     std::deque<std::function<void()>> waiting;
-    std::function<void()> heldDrop;
+    std::function<void()> heldDrop, heldRead;
     std::deque<PendingSave> running;
     std::optional<PendingSave> unfinished;
     std::uint64_t unfinishedSaves = 0;

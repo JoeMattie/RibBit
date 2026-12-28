@@ -372,8 +372,11 @@ TEST_CASE("Save in the question at New, Open and closing the app goes into the n
             rig.settle();
             rig.saveAsWorks();
             CHECK(rig.tempoIn("Bus") == Tempo{97});
-            REQUIRE(rig.asked().contains(way == Way::open ? "lose changes" : "Save changes"));
-            rig.answer(way == Way::open ? "Save and open" : "Save");
+            CHECK((rig.desk.question() == nullptr) == isSavePressedToo); // Nobody is asked about the same twice.
+            if (!isSavePressedToo) {
+                REQUIRE(rig.asked().contains(way == Way::open ? "lose changes" : "Save changes"));
+                rig.answer(way == Way::open ? "Save and open" : "Save");
+            }
             CHECK(rig.tempoIn("Tram") == Tempo{144});
             CHECK(rig.tempoIn("Bus") == Tempo{97});
             CHECK(hasClosed == (way == Way::close));

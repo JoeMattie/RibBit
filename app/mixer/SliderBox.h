@@ -8,7 +8,7 @@ namespace iconsequence::mixer {
 //
 // It moves by as much as the finger or the mouse does, to the right or up, wherever that began. A tap alone changes
 // nothing. A double-click returns it to its usual amount.
-class SliderBox final : public MixerSlider {
+class SliderBox : public MixerSlider {
 public:
     struct Range {
         int lowest, highest, usual;

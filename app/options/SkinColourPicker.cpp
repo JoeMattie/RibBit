@@ -24,7 +24,7 @@ SkinColourPicker::SkinColourPicker(const juce::String& nameOfColour, Picked itsP
     addAndMakeVisible(sliders);
 
     randomize.setTooltip("Takes any colour");
-    reset.setTooltip("Takes the colour of the skin that this one was made from");
+    reset.setTooltip("Takes back the colour that you picked here");
     randomize.onClick = [this] {
         const auto any = static_cast<juce::uint32>(juce::Random::getSystemRandom().nextInt(0x1000000));
         choose(juce::Colour{0xff000000 | any});

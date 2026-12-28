@@ -19,7 +19,8 @@ using ShelfPositions = std::map<Identity, int>;
 // them, with a drag beside the controls, and with the wheel. The keyboard takes them along.
 //
 // A press on a control is only for that control. Over a slider, the wheel changes its value up and down, and slides the
-// shelf sideways. A flick goes on for a while, until a hand or anything else slides the shelf on purpose.
+// shelf sideways. A flick goes on for a while, until a hand or anything else slides the shelf on purpose. A hand that
+// still drags it then has to press again.
 class EffectShelf final : public juce::Viewport, private juce::FocusChangeListener, private juce::KeyListener {
 public:
     using WidthOf = std::function<int(const EffectKind&)>;
@@ -43,6 +44,10 @@ public:
     void showAll();
 
     bool canSlide() const { return row.getWidth() > getWidth(); }
+    bool isInView(const EffectCard& card) const // Or a part of it.
+    {
+        return card.isVisible() && getViewArea().intersects(card.getBounds());
+    }
     int position() const { return only ? only->position : getViewPositionX(); }
     void slideTo(int position); // Or as far as there is something. It can come before the shelf has a size.
     void glideTo(size_t place); // Takes a moment, so that the eye can follow. It ends with all of it in view.
@@ -50,6 +55,7 @@ public:
 
     void resized() override;
     void mouseDown(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     // The arrow keys belong to what has the focus, and those that it does not use to the rest of the app.
     bool keyPressed(const juce::KeyPress&) override { return false; }
@@ -63,6 +69,8 @@ private:
     void slideToEffectWith(const juce::Component& control);
     void glide();
     void stopSliding();
+    void stopFlickOfDrag();
+    void takeFromHand();
     void letGoOfSliders();
     bool takeWheel(const juce::MouseEvent&, const juce::MouseWheelDetails&, bool isOverSlider);
     std::optional<bool> slidesWith(const juce::MouseEvent&, const juce::MouseWheelDetails&, bool isOverSlider);
@@ -72,6 +80,7 @@ private:
         std::optional<bool> slides; // Or it changes the slider below it. Nothing until that is clear.
         float sideways = 0, upAndDown = 0;
         juce::Time last;
+        bool isInertial = false; // The last one was the rest of a flick.
     };
 
     const WidthOf widthOf;

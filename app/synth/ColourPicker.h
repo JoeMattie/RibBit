@@ -49,7 +49,7 @@ private:
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
     void modeChanged() override { refresh(); }
-    void otherSongInView() override { endDrag(); } // Its instrument can have the same number and colour.
+    void letGoOfSong() override { endDrag(); } // Its instrument can have the same number and colour.
     void timerCallback() override;
 
     OpenInstrument& instrument;
