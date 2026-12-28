@@ -314,7 +314,6 @@ private:
     OpenElsewhere elsewhere(const OpenSong& own) const; // No files while no other song is open.
     std::vector<OpenSong*> allSongs(); // Also B when it has closed, because its keeper goes on.
     void makeSongB();
-    void lookWhereSaveAsLeads(OpenSong& own); // While only one song is open, no other could get the same file.
     void changeSongs(); // Whatever runs.
     void closeUntouchedB();
     bool isBeingLeft(const OpenSong& own) const { return isBusy && (isClosing || &own == busyWith); }
