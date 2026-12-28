@@ -1,4 +1,5 @@
 #include "OscillatorChoice.h"
+#include "../controls/RightClick.h"
 #include "ControlLayout.h"
 #include "WaveShape.h"
 
@@ -15,6 +16,8 @@ constexpr float lampHeight = 6.0f;
 constexpr int buttonsBesideNumbers = 3;
 constexpr int numbersAsGroup = 1; // Only tells screen readers that one of the buttons is on at a time.
 
+constexpr auto howToTakeAllOutOfNote = "\nA right click takes all its values out of the note.";
+
 juce::String nameOfOscillator(int oscillator)
 {
     return "Oscillator " + juce::String(oscillator + 1);
@@ -22,10 +25,10 @@ juce::String nameOfOscillator(int oscillator)
 } // namespace
 
 // Its number, and its wave or that it is off.
-class OscillatorChoice::NumberButton final : public juce::Button {
+class OscillatorChoice::NumberButton final : public WithRightClick<juce::Button> {
 public:
     NumberButton(const OpenInstrument& openInstrument, int shownOscillator)
-        : Button(nameOfOscillator(shownOscillator)), instrument(openInstrument), oscillator(shownOscillator)
+        : WithRightClick(nameOfOscillator(shownOscillator)), instrument(openInstrument), oscillator(shownOscillator)
     {
         setRadioGroupId(numbersAsGroup, juce::dontSendNotification);
     }
@@ -40,7 +43,8 @@ public:
             return;
         setTitle(getName() + ", " + (now.isOn ? now.nameOfWave : juce::String{"off"}) +
                  (now.isInNote ? ", changed by the note" : ""));
-        setTooltip("Shows the controls of oscillator " + juce::String(oscillator + 1));
+        setTooltip("Shows the controls of oscillator " + juce::String(oscillator + 1) +
+                   (now.isInNote ? howToTakeAllOutOfNote : ""));
         repaint();
     }
 
@@ -119,6 +123,7 @@ OscillatorChoice::OscillatorChoice(OpenInstrument& openInstrument)
     for (int oscillator = 0; oscillator < oscillatorCount; ++oscillator) {
         auto* button = numbers.add(std::make_unique<NumberButton>(instrument, oscillator));
         button->onClick = [this, oscillator] { open(oscillator); };
+        button->rightClick.action = [this, oscillator] { return takeOutOfNote(oscillator); };
         addAndMakeVisible(button);
     }
     onOff->onClick = [this] {
@@ -168,6 +173,14 @@ void OscillatorChoice::open(int oscillator)
     onLeave();
     instrument.openOscillator(oscillator);
     onOpen();
+}
+
+bool OscillatorChoice::takeOutOfNote(int oscillator)
+{
+    if (!instrument.isOscillatorInNote(oscillator))
+        return false;
+    onLeave();
+    return instrument.takeOscillatorOutOfNote(oscillator);
 }
 
 std::vector<int> OscillatorChoice::othersThatAreOn() const

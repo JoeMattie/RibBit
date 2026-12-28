@@ -67,7 +67,7 @@ void drawRadar(juce::Graphics& g, float litTo)
     // What the light finds on its way out.
     for (const auto& dot : {juce::Point{-0.14f, -0.2f}, {0.36f, -0.36f}, {-0.52f, 0.4f}, {0.5f, 0.62f}}) {
         const bool isLit = litTo >= dot.getDistanceFromOrigin();
-        const auto size = isLit ? 3.0f : 2.0f;
+        const auto size = isLit ? 4.0f : 3.0f;
         g.setColour(isLit ? juce::Colour{0xfff2fff8} : radarGreen.withAlpha(0.4f));
         g.fillEllipse(juce::Rectangle{size, size}.withCentre(all.getRelativePoint(0.5f + dot.x / 2, 0.5f + dot.y / 2)));
     }

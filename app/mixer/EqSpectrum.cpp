@@ -72,7 +72,9 @@ private:
 // So long that no sound falls between two pictures, and as many as the transform can take.
 size_t framesOfPicture(double sampleRate)
 {
-    return std::min(std::bit_ceil(static_cast<size_t>(sampleRate / meterPicturesPerSecond)), WatchedEq::mostFrames);
+    constexpr size_t fewest = 4096; // Or the bass gets coarse at a low rate, as of a headset with a microphone.
+    const auto betweenPictures = static_cast<size_t>(sampleRate / meterPicturesPerSecond);
+    return std::clamp(std::bit_ceil(betweenPictures), fewest, WatchedEq::mostFrames);
 }
 
 EqSpectrum::Levels levelsOfNewest(const WatchedEq& sound, double sampleRate)

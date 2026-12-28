@@ -532,6 +532,8 @@ bool patternsLookAlike(const SongSounds& one, const SongSounds& other)
                                    [&](Control control) { return (*sound)[control] == (*otherSound)[control]; });
     };
     const auto haveSameTimes = [&](const InstrumentSound& sound, const InstrumentSound& otherSound) {
+        if (sound.chosenAmount(Control::arpeggioSpeed) != otherSound.chosenAmount(Control::arpeggioSpeed))
+            return false; // Arp notes use it, also with Arp off.
         for (size_t index = 0; index < mostOscillators; ++index)
             if (!areSame(sound.oscillator(index), otherSound.oscillator(index)))
                 return false;
