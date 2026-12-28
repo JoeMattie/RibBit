@@ -79,7 +79,7 @@ struct Rig {
         };
     }
     /// The app is gone from one moment to the next, and starts again.
-    void killAndStart()
+    void killAndStart(const SoundRules& rules = test::synthRules())
     {
         for (const auto& path : disk.filesIn(TestApp::privateFolder))
             before[path] = disk.files[path];
@@ -89,7 +89,7 @@ struct Rig {
             disk.files[path] = file;
         disk.folders = folders;
         before.clear();
-        app.emplace(disk);
+        app.emplace(disk, fs::path{}, UserFolders{}, rules);
     }
 
     FakeDisk disk;
@@ -260,6 +260,20 @@ TEST_CASE("Don't save, and deleting fails")
     rig.app->open("Another song");
     CHECK(!rig.dot());
     CHECK(rig.offered().empty());
+}
+
+TEST_CASE("Don't save, and then the song stays open after all: it has a copy again, without an edit")
+{
+    SavedRig rig;
+    rig.app->change("B");
+    rig.app->wait(8);
+    CHECK(rig.app->dropCopies());
+    rig.app->wait(8);
+    CHECK(rig.offered().empty());
+    rig.keeper().songChanged(rig.keeper().songToExport().song);
+    rig.app->wait(8);
+    CHECK(rig.dot());
+    CHECK(rig.offered() == Names{"B"});
 }
 
 TEST_CASE("Close anyway: the next song has no dot, and the copy goes as soon as that works")
@@ -1205,6 +1219,35 @@ TEST_CASE("a newer or repaired file is protected until the song has another name
     rig.app->recover(copies[0]);
     CHECK(rig.keeper().nextSave() == NextSave::asksForName);
     CHECK(rig.app->save(song, rig.app->agree(song)).error.kind == ErrorKind::refused);
+
+    CHECK(rig.app->save(desktop / "New name.rib").saved);
+    CHECK(rig.keeper().nextSave() == NextSave::goesAhead);
+    CHECK(rig.disk.at(song) == original);
+}
+
+TEST_CASE("the file of a song that sounds a little different now is protected until the song has another name")
+{
+    SoundRules changed = test::synthRules();
+    changed.soundsDifferentNow = [](const Instrument&, const Song&, int) { return true; };
+    SoundRules beforeCrash = test::synthRules();
+    SoundRules afterCrash = test::synthRules();
+    SUBCASE("since it was opened") { beforeCrash = changed; }
+    SUBCASE("since an older version left a recovery copy of it") { afterCrash = changed; }
+
+    Rig rig;
+    const std::string original = songToText(*songNamed("A"), test::synthRules()).value();
+    rig.disk.put(song, original);
+    rig.killAndStart(beforeCrash);
+    rig.app->openFile(song);
+    rig.app->change("B");
+    rig.app->wait(8);
+    rig.killAndStart(afterCrash);
+    const auto copies = rig.app->leftCopies();
+    REQUIRE(copies.size() == 1);
+    rig.app->recover(copies[0]);
+    CHECK(rig.keeper().nextSave() == NextSave::asksForName);
+    CHECK(rig.app->save(song, rig.app->agree(song)).error.kind == ErrorKind::refused);
+    CHECK(rig.disk.at(song) == original);
 
     CHECK(rig.app->save(desktop / "New name.rib").saved);
     CHECK(rig.keeper().nextSave() == NextSave::goesAhead);

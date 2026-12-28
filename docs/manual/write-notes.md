@@ -25,7 +25,7 @@ Clicking a note selects it and moves the **Velocity** slider to that note's loud
 
 ## Set velocity and glide
 
-**Velocity** is in the upper control row. Its value runs from 1 to 127. Drag the slider, click the slider to jump to a value, use the mouse wheel, or click its number to type a value. A double click returns it to 127. A new note uses the slider value.
+**Velocity** is in the upper control row. Its value runs from 1 to 127. Drag the slider, click the slider to jump to a value, turn the mouse wheel over it to change it by 1 for each notch, or click its number to type a value. A double click returns it to 127. A new note uses the slider value.
 
 - With **Vel. to all** off, changing **Velocity** changes the note at the cursor and the value for new notes.
 - With **Vel. to all** on, changing **Velocity** changes every selected note and the value for new notes. For an arp note, changing one of its pitches in **ARPEGGIATOR** also changes that pitch on every selected arp note.

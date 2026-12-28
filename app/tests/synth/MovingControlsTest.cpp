@@ -132,13 +132,13 @@ TEST_CASE("Save as, Copy and Undo take the sound of the song, and nothing that t
     CHECK(withCopy.instruments.front().controls == rig.before.instruments.front().controls);
 
     rig.instrument.open(1);
-    rig.playTo(3.5);
-    REQUIRE(rig.valueOf("cutoff") == 4000);
+    rig.playTo(6.5); // After Save as, the engine plays the sound as the song has it until the next automation note.
+    REQUIRE(rig.valueOf("cutoff") == 800);
     Pointer{*rig.tile("resonance")}.turnWheel(1); // Puts the settings of the oscillator into the song again.
     rig.settle();
     CHECK(rig.inSong("cutoff") == 400);
     CHECK(rig.inSong("resonance") != PlayingSynth::smallestThing);
-    CHECK(rig.valueOf("cutoff") == 4000);
+    CHECK(rig.valueOf("cutoff") == 800);
     while (rig.newUndoSteps() > 0)
         rig.workspace.undo();
     CHECK(rig.app.editor.song() == rig.before);

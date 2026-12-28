@@ -31,6 +31,9 @@ public:
 
     /// The wheel has no end that anyone hears of, so a pause is taken for one. This does not wait for it.
     void endRunOfWheel();
+    /// For another song, which a drag or a half typed number was not meant for. The hand that still holds the slider
+    /// changes nothing more until its next press.
+    void forgetInput();
 
     /// What typing this into the number does. Anything that is not a number changes nothing.
     void enterText(const juce::String&);

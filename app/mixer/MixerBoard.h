@@ -1,6 +1,7 @@
 #pragma once
 
 #include "TrackStrip.h"
+#include "synth/mix/Mixer.h"
 
 namespace iconsequence::mixer {
 
@@ -11,8 +12,9 @@ public:
     MixerBoard();
 
     void show(const Song&);
-    void showLevels(const Song&); // Without the names of the effects, which automation cannot change.
-    void forgetInput();           // For another song, which a drag or a half typed number was not meant for.
+    void showVolumes(const Song&); // And the sends, MUTE and SOLO. Automation can move them, and nothing else here.
+    void showMeters(const MeterPlaces&);
+    void forgetInput(); // For another song, which a drag or a half typed number was not meant for.
 
     const juce::OwnedArray<TrackStrip>& strips() const { return tracks; }
     VolumeControl& masterStrip() { return master; }
