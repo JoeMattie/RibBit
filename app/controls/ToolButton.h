@@ -67,6 +67,7 @@ private:
     std::optional<look::ColourName> pictureColour() const;
     look::ColourName ink() const; ///< For the label, and for a picture without a colour of its own.
     void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
+    void mouseDown(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
     void internalClickCallback(const juce::ModifierKeys&) override;
 

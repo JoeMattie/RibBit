@@ -419,14 +419,20 @@ bool LiveEngine::stop()
     return inView->inbox.send(StopPlaying{++presses});
 }
 
+// Older than any press, so it takes none back.
+bool LiveEngine::stopOnlyThis()
+{
+    return inView->inbox.send(StopPlaying{});
+}
+
 bool LiveEngine::stopInBackground()
 {
     OpenSong* other = inBackground();
     return !other || other->inbox.send(StopPlaying{++presses});
 }
 
-// A song whose queue is full gets no new Play either. So never more than one command reaches it beside its queue, and
-// its player has room for that.
+// A song whose queue is full gets no new Play either. So no more than one command reaches it beside its queue, or two
+// when the queue is emptied in between. Its player has room for both.
 bool LiveEngine::stopBoth()
 {
     StopPlaying stop{++presses};
