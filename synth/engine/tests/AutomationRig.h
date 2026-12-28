@@ -46,8 +46,16 @@ inline Song setByHand(Song song, const Settings& settings)
             continue;
         }
         const auto number = static_cast<std::size_t>(std::stoi(owner.substr(owner.find('.') + 1))) - 1;
-        if (owner.starts_with("instrument"))
-            song.instruments.at(number).controls[setting] = value;
+        if (owner.starts_with("instrument")) {
+            Instrument& instrument = song.instruments.at(number);
+            const std::string between = ".oscillator.";
+            const std::size_t other = owner.find(between);
+            if (other == std::string::npos)
+                instrument.controls[setting] = value;
+            else if (auto& own = instrument.otherOscillators.at(std::stoul(owner.substr(other + between.size())) - 2);
+                     !own.empty())
+                own[setting] = value;
+        }
         else if (setting == "volume")
             song.tracks.at(number).volume = Volume(static_cast<int>(std::get<double>(value)));
         else
@@ -125,6 +133,21 @@ inline Song ringingSong()
                 Note{.pitch = Pitch{45 + 7 * instrument + step % 5}, .instrument = InstrumentNumber{instrument}};
         ++instrument;
     }
+    return song;
+}
+
+/// Its second sound has the oscillators 1, 2 and 4.
+inline Song songWithOscillators()
+{
+    Song song = ringingSong();
+    Instrument& instrument = song.instruments[1];
+    ControlValues other = instrument.controls;
+    other["tune"] = 7.0;
+    other["pan"] = -40.0;
+    instrument.otherOscillators[0] = other;
+    other["waveform"] = std::string("pulse");
+    other["decay"] = 90.0;
+    instrument.otherOscillators[2] = other;
     return song;
 }
 

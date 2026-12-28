@@ -253,7 +253,9 @@ Command setControl(const ControlName& control, const ControlValue& value)
         const int track = control.number - 1;
         if (control.owner == Owner::instrument)
             if (const auto number = InstrumentNumber::from(control.number))
-                return setInstrumentControl(*number, control.setting, value);
+                return control.oscillator == 1
+                    ? setInstrumentControl(*number, control.setting, value)
+                    : setOscillatorControl(*number, control.oscillator, control.setting, value);
         if (control.owner == Owner::master)
             return setMasterVolume(*asVolume(value));
         if (control.owner == Owner::track && control.setting == "volume")
