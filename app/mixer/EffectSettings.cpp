@@ -1,6 +1,8 @@
 #include "EffectSettings.h"
 #include "EqView.h"
 #include "pedals/GlassDelay.h"
+#include "pedals/OceanReverb.h"
+#include "pedals/SharkCompressor.h"
 #include "pedals/ToadFilter.h"
 
 #include <algorithm>
@@ -221,15 +223,19 @@ EffectRow reverbGap()
 
 EffectKind reverb()
 {
-    return {"Reverb",
-            Reverb{},
-            {
-                {{reverbLength()}},
-                reverbGap(),
-                {{frequency<&Reverb::lowCut>("Low cut", "Makes everything below this quieter in the reverb")}},
-                {{frequency<&Reverb::highCut>("High cut", "Makes everything above this quieter in the reverb")}},
-                {{setting<&Reverb::volume>("Volume", "How loud the reverb is", percent)}},
-            }};
+    EffectKind result{
+        "Reverb",
+        Reverb{},
+        {
+            {{reverbLength()}},
+            reverbGap(),
+            {{frequency<&Reverb::lowCut>("Low cut", "Makes everything below this quieter in the reverb")}},
+            {{frequency<&Reverb::highCut>("High cut", "Makes everything above this quieter in the reverb")}},
+            {{setting<&Reverb::volume>("Volume", "How loud the reverb is", percent)}},
+        }};
+    result.width = oceanReverbWidth;
+    result.pedal = oceanReverb;
+    return result;
 }
 
 template <TrackFilter::Type type>
@@ -285,7 +291,9 @@ EffectKind compressor()
             {{setting<&Compressor::gain>("Gain", "Makes everything that goes through louder again", gainText)}},
         },
         "Tracks go through this effect together"};
+    kind.width = sharkCompressorWidth;
     kind.shortName = "Comp";
+    kind.pedal = sharkCompressor;
     return kind;
 }
 
@@ -307,8 +315,9 @@ bool fits(const PedalDesign& design, const EffectKind& kind)
     const bool hasEachCap = std::ranges::all_of(
         design.sliders, [&design](const auto& slider) { return slider.isUpright() || design.lyingCap.has_value(); });
     const bool hasButtonPictures = buttons == 0 || (design.buttonOn.has_value() && design.buttonOff.has_value());
+    const bool canBeDrawn = design.paintScreen != nullptr && design.paintName != nullptr;
     return design.sliders.size() == rowsWithSlider && design.buttons.size() == buttons && hasEachCap &&
-           hasButtonPictures;
+           hasButtonPictures && canBeDrawn && kind.makeLargeView == nullptr;
 }
 
 std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)

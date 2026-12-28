@@ -238,6 +238,8 @@ public:
     /// The note on the controls does not change this one any more, so it shows what the song has. Returns whether the
     /// note did change it.
     bool takeOutOfNote(const ControlName&, HeldSlider = nullptr);
+    /// The same for several in one step to undo. Returns whether the note did change any of them.
+    bool takeOutOfNote(const std::vector<ControlName>&, HeldSlider = nullptr);
     /// The same for the note at the cursor, armed or not.
     void takeOutOfNoteAtCursor(const ControlName&);
     /// For something that a person changes and that an automation note cannot hold. While one is armed, says so and
@@ -550,6 +552,9 @@ public:
     class Listener {
     public:
         virtual ~Listener() = default;
+        /// After openSong() and swapSong(). What a hand holds and what is half typed was meant for the song before, so
+        /// it ends, and nothing of it goes into this one.
+        virtual void letGoOfSong() {}
         virtual void otherSongInView() {}   ///< After swapSong(). The ones below tell what else is different then.
         virtual void shownPlaceChanged() {} ///< Another column is on screen.
         /// Undo or Redo led to the column on screen, maybe the same as before. True when it is the same and this step

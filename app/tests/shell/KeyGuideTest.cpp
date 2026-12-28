@@ -11,7 +11,7 @@ using namespace iconsequence::test;
 namespace {
 
 constexpr int onShelf = 25, inRowsOfPiano = 10;
-constexpr int elsewhere = 8; // Song, Save, Cut, Copy, Paste, All and the two Octaves.
+constexpr int elsewhere = 9; // Song, Save, A or B, Cut, Copy, Paste, All and the two Octaves.
 
 struct GuidePage : PageWithButtons {
     /// The pointer goes there without a button. The field is directly left of Cut.
@@ -136,6 +136,42 @@ TEST_CASE("every button that has a key gets one cap, on the page and beside all 
     CHECK(rig.capOn("Select all") == withCommandKey("A"));
     CHECK(rig.capOn("Select track").isEmpty());
     CHECK(rig.capOn("Glide").isEmpty());
+}
+
+TEST_CASE("of A and B, the one that is not in view shows the key beside ], also right after a switch with that key")
+{
+    GuidePage rig;
+    const auto letterAt = [](char place) { return systemLetterAt(place); };
+    const auto key = keyAtPlace('\\', letterAt);
+    rig.pointAtField();
+    for (const bool isAInView : {true, false, true}) {
+        CAPTURE(isAInView);
+        CHECK(rig.capOn("Song A") == (isAInView ? juce::String{} : key.label));
+        CHECK(rig.capOn("Song B") == (isAInView ? key.label : juce::String{}));
+        CHECK(rig.caps().size() == onShelf + elsewhere);
+        rig.type({key.keyCode, 0, static_cast<juce::juce_wchar>(letterAt('\\'))});
+    }
+}
+
+TEST_CASE("no cap covers the triangle or the dot on A and B, and no cap covers another")
+{
+    GuidePage rig;
+    rig.pointAtField();
+    const auto caps = rig.caps();
+    for (const auto& cap : caps)
+        for (const auto& other : caps)
+            CHECK((&cap == &other || !cap.place.intersects(other.place)));
+    for (const char* name : {"Song A", "Song B"}) {
+        const auto& target = rig.button(name);
+        const auto place = rig.all<KeyGuide>().front()->getLocalArea(&target, target.getLocalBounds()).toFloat();
+        const auto letter = place.getCentre();
+        const auto triangle = juce::Rectangle{6.5f, 9.0f}.withCentre(letter.translated(-9.25f, 0));
+        const auto dot = juce::Rectangle{5.0f, 5.0f}.withCentre(letter.translated(9, -7));
+        for (const auto& cap : caps) {
+            CHECK_FALSE(cap.place.toFloat().intersects(triangle));
+            CHECK_FALSE(cap.place.toFloat().intersects(dot.expanded(1))); // Nor touch it.
+        }
+    }
 }
 
 TEST_CASE("while Computer is on, the keys of the piano are no hotkeys and have no cap")

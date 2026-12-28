@@ -225,6 +225,12 @@ void checkArpeggiator(const Search& search)
         }
     }
     CHECK(worstClick(search, Turn{"arpeggio_speed", "8_per_step", "all_at_once", chord}, {.pitch = Pitch{96}}) < limit);
+
+    // Each pitch takes the place of one that is still loud.
+    Settings ringing = chord;
+    ringing["arpeggio_speed"] = "8_per_step";
+    ringing["release"] = 10000.0;
+    CHECK(worstClick(search, [](Tape&) {}, ringing, {.pitch = Pitch{96}}) < limit);
 }
 
 void checkStartAndStop(const Search& search)
@@ -282,7 +288,8 @@ std::vector<Crossing> allCrossings(double tune)
         }});
     }
     all.push_back({"arpeggiator", {{"arpeggio", "on"}, {"arpeggio_2", 4.0}, {"arpeggio_3", 7.0}, {"arpeggio_4", 12.0},
-                                   {"arpeggio_speed", "8_per_step"}}});
+                                   {"arpeggio_speed", "8_per_step"},
+                                   {"release", 10.0}}}); // The pitches that are too high must be silent.
     const Settings together{
         {"arpeggio", "on"}, {"arpeggio_2", -4.0}, {"arpeggio_3", -7.0}, {"arpeggio_speed", "all_at_once"}};
     all.push_back({"arpeggiator, all at once and up", together, setControl("tune", tune + 12)});

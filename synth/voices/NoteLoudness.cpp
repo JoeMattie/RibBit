@@ -1,11 +1,13 @@
 #include "synth/voices/NoteLoudness.h"
 
+#include "synth/voices/Arpeggio.h"
 #include "synth/voices/HeldTime.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <utility>
 
 namespace iconsequence {
 
@@ -19,8 +21,9 @@ double lengthOf(const OscillatorSound& sound, double msPerStep)
     HeldTime held;
     held.prepare(1000 * framesPerMs);
     held.start(0);
+    held.setLength(sound);
     held.setStepLength(msPerStep * framesPerMs);
-    const std::int64_t frames = held.framesLeft(sound);
+    const std::int64_t frames = held.framesLeft();
     return frames == HeldTime::forever ? std::numeric_limits<double>::infinity()
                                        : static_cast<double>(frames) / framesPerMs;
 }
@@ -46,44 +49,107 @@ NoteLoudness::NoteLoudness(const InstrumentSound& sound, double msPerStep)
                                      .length = length,
                                      .letGo = length};
         }
+    if (const double pitchesPerStep = sound.chosenAmount(Control::arpeggioSpeed); pitchesPerStep > 0)
+        msPerPitch = msPerStep / pitchesPerStep;
+}
+
+NoteLoudness::NoteLoudness(const InstrumentSound& sound, const Note& note, double msPerStep)
+    : NoteLoudness(sound, msPerStep)
+{
+    isRun = takesTurns(note, sound);
 }
 
 void NoteLoudness::glideAt(double ms)
 {
-    for (Part& part : std::span(allParts).first(partCount))
-        if (part.isHeldAt(ms))
-            part.letGo = ms + part.length;
+    for (Part& part : parts())
+        if (part.isHeldAt(ms - started))
+            part.letGo = ms - started + part.length;
+}
+
+bool NoteLoudness::glideTo(const Note& next, const InstrumentSound& sound, double ms)
+{
+    const bool becomesRun = takesTurns(next, sound);
+    if (isRun && becomesRun) { // The run keeps its beat, but the Length of the pitch that plays starts again.
+        NoteLoudness pitch = *this;
+        pitch.endRunAt(ms);
+        pitch.glideAt(ms);
+        allParts = pitch.allParts;
+        turnOfLetGo = turnAt(ms);
+        return true;
+    }
+    endRunAt(ms);
+    if (!isHeldAt(ms))
+        return false;
+    glideAt(ms);
+    isRun = becomesRun;
+    runStarted = ms;
+    turnOfLetGo = 0;
+    return true;
 }
 
 void NoteLoudness::letGoAt(double ms)
 {
-    for (Part& part : std::span(allParts).first(partCount))
-        part.letGo = std::min(part.letGo, ms);
+    endRunAt(ms);
+    for (Part& part : parts())
+        part.letGo = std::min(part.letGo, ms - started);
+}
+
+double NoteLoudness::turnAt(double ms) const
+{
+    constexpr double roundingError = 1e-6;
+    return std::floor((ms - runStarted + roundingError) / msPerPitch);
+}
+
+void NoteLoudness::endRunAt(double ms)
+{
+    if (!std::exchange(isRun, false))
+        return;
+    const double turn = turnAt(ms);
+    if (turn < 1)
+        return; // The first pitch is the sound that was there before the run.
+    started = runStarted + turn * msPerPitch;
+    if (turn != turnOfLetGo)
+        for (Part& part : parts())
+            part.letGo = part.length;
 }
 
 float NoteLoudness::at(double ms) const
 {
-    return loudest([=](const Part& part) { return part.levelAt(ms, 1); });
+    return loudestAt(ms, 1);
 }
 
 float NoteLoudness::heightAt(double ms) const
 {
-    return loudest([=](const Part& part) { return part.levelAt(ms, 0.5); });
+    return loudestAt(ms, 0.5);
 }
 
 double NoteLoudness::letGoTime() const
 {
-    return std::ranges::max(parts(), {}, &Part::letGo).letGo;
+    return isRun ? std::numeric_limits<double>::infinity()
+                 : started + std::ranges::max(parts(), {}, &Part::letGo).letGo;
 }
 
 bool NoteLoudness::isHeldAt(double ms) const
 {
-    return std::ranges::any_of(parts(), [=](const Part& part) { return part.isHeldAt(ms); });
+    return isRun || std::ranges::any_of(parts(), [=, this](const Part& part) { return part.isHeldAt(ms - started); });
 }
 
 bool NoteLoudness::isDyingAwayAt(double ms) const
 {
-    return std::ranges::all_of(parts(), [=](const Part& part) { return part.isDyingAwayAt(ms); });
+    return !isRun
+        && std::ranges::all_of(parts(), [=, this](const Part& part) { return part.isDyingAwayAt(ms - started); });
+}
+
+float NoteLoudness::loudestAt(double ms, double powerOfFalls) const
+{
+    if (!isRun)
+        return loudest([=, this](const Part& part) { return part.levelAt(ms - started, powerOfFalls); });
+    const bool isFirstPitch = turnAt(ms) < 1; // After a glide, it goes on with the sound that was there.
+    return loudest([=, this](const Part& part) {
+        const double top = isFirstPitch ? std::max(runStarted - started, std::min(part.attack, part.letGo))
+                                        : std::min({part.attack, part.length, msPerPitch});
+        return part.levelAt(std::min(ms - started, top), powerOfFalls);
+    });
 }
 
 template <typename Level>

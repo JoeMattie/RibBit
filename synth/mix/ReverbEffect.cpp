@@ -304,7 +304,7 @@ void ReverbEffect::set(const HeardReverb& reverb, double newGap)
     volume.follow(shareOf(reverb.volume), fadeFrames);
 }
 
-void ReverbEffect::addTo(StereoBlock out, StereoBlock in)
+void ReverbEffect::addTo(StereoBlock out, StereoBlock in, float* loudest)
 {
     const int frames = out.frames();
     const auto isQuiet = [&](int frame) {
@@ -317,7 +317,7 @@ void ReverbEffect::addTo(StereoBlock out, StereoBlock in)
             continue;
         }
         const int count = std::min(frames - done, framesAtOnce());
-        render(out.part(done, count), in.part(done, count));
+        render(out.part(done, count), in.part(done, count), loudest);
         done += count;
     }
 }
@@ -365,7 +365,7 @@ float ReverbEffect::Cut::next(float sound, float lowPart, float highPart)
     return high;
 }
 
-void ReverbEffect::render(StereoBlock out, StereoBlock in)
+void ReverbEffect::render(StereoBlock out, StereoBlock in, float* loudest)
 {
     const auto frames = out.left.size();
     ReadLines::Block comingIn;
@@ -385,6 +385,7 @@ void ReverbEffect::render(StereoBlock out, StereoBlock in)
     }
     entrance.write(newest, out.frames());
 
+    float most = 0;
     for (std::size_t frame = 0; frame < frames; ++frame) {
         // Adds up the even ones and the odd ones.
         Sixteen sum = heard[frame];
@@ -394,7 +395,11 @@ void ReverbEffect::render(StereoBlock out, StereoBlock in)
         const float now = shareOfEight * volume.next();
         out.left[frame] += now * sum[0];
         out.right[frame] += now * sum[1];
+        if (loudest != nullptr)
+            most = std::max({most, std::abs(now * sum[0]), std::abs(now * sum[1])});
     }
+    if (loudest != nullptr)
+        *loudest = std::max(*loudest, most);
 
     ReadLines::Block& again = heard;
     for (std::size_t frame = 0; frame < frames; ++frame) {

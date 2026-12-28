@@ -1,4 +1,4 @@
-#include "synth/mix/WatchedCompressors.h"
+#include "synth/mix/WatchedPlaces.h"
 
 #include <algorithm>
 
@@ -7,7 +7,7 @@ namespace iconsequence {
 static_assert(std::atomic<float>::is_always_lock_free);
 static_assert(std::atomic<bool>::is_always_lock_free);
 
-void WatchedCompressors::watch(bool areOnScreen)
+void WatchedPlaces::watch(bool areOnScreen)
 {
     if (areOnScreen == areWatched())
         return;
@@ -15,9 +15,9 @@ void WatchedCompressors::watch(bool areOnScreen)
     onScreen.store(areOnScreen, std::memory_order_relaxed);
 }
 
-SquashOfPlaces WatchedCompressors::take()
+std::array<float, effectPlaceCount> WatchedPlaces::take()
 {
-    SquashOfPlaces result{};
+    std::array<float, effectPlaceCount> result{};
     if (areWatched())
         std::ranges::transform(places, result.begin(), [](Place& place) {
             const float most = place.most.exchange(0, std::memory_order_relaxed);
@@ -26,15 +26,15 @@ SquashOfPlaces WatchedCompressors::take()
     return result;
 }
 
-void WatchedCompressors::show(std::size_t place, const Squash& squash)
+void WatchedPlaces::show(std::size_t place, float mostOfBlock, float lastOfBlock)
 {
     Place& shown = places[place];
     // When take() comes in between, a value counts for one picture more. Nobody sees that.
-    shown.most.store(std::max(shown.most.load(std::memory_order_relaxed), squash.most), std::memory_order_relaxed);
-    shown.last.store(squash.last, std::memory_order_relaxed);
+    shown.most.store(std::max(shown.most.load(std::memory_order_relaxed), mostOfBlock), std::memory_order_relaxed);
+    shown.last.store(lastOfBlock, std::memory_order_relaxed);
 }
 
-void WatchedCompressors::clear()
+void WatchedPlaces::clear()
 {
     for (Place& place : places) {
         place.most.store(0, std::memory_order_relaxed);

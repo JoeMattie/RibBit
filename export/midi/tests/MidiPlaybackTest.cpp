@@ -354,7 +354,7 @@ TEST_CASE("the file holds the whole chord of an arp note for as long as the song
     CHECK(chords > 200);
 }
 
-TEST_CASE("the file of any song is complete, and Chord, Roll, the arpeggiator and the filter change no byte of it")
+TEST_CASE("the file of any song is complete, and Chord, Roll, the filter and pitches at once change no byte of it")
 {
     for (unsigned seed = 1; seed <= 12; ++seed) {
         CAPTURE(seed);
@@ -376,6 +376,7 @@ TEST_CASE("the file of any song is complete, and Chord, Roll, the arpeggiator an
             instrument.controls["roll"] = instrument.controls.contains("roll") ? "off" : "4_per_step";
             instrument.controls["arpeggio"] = "on";
             instrument.controls["arpeggio_2"] = 7.0;
+            instrument.controls["arpeggio_speed"] = "all_at_once"; // In turn, they would be held for longer.
             instrument.controls["cutoff"] = 200.0;
         }
         CHECK(makeMidiFile(song).bytes == file.bytes);

@@ -32,8 +32,9 @@ Command setAutomationNote(int place, SlotPosition position, AutomationNote note)
 /// for a value that the control cannot have, because no file keeps that. What a setting of an instrument can have is not
 /// known here, except that it is a number or a word. An own name counts for the row in which the note stands.
 Command setInAutomationNote(int place, SlotPosition position, const ControlName& control, ControlValue value);
-/// The note does not change this control any more. An own name counts as above.
+/// The note does not change this control any more, or none of these. An own name counts as above.
 Command takeOutOfAutomationNote(int place, SlotPosition position, const ControlName& control);
+Command takeOutOfAutomationNote(int place, SlotPosition position, const std::vector<ControlName>& controls);
 
 /// What a person does who sets this control by hand: it changes the settings of the song. Refused like the above, and
 /// when the song has no such control. Own names belong to patterns, so nothing is known by them here.

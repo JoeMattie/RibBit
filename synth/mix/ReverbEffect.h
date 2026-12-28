@@ -102,8 +102,8 @@ public:
     /// `stepFrames` is the length of a step now, with half speed, also while the song is stopped.
     void follow(const HeardReverb& reverb, double stepFrames);
 
-    /// Adds the reverb, and not the sound itself.
-    void addTo(StereoBlock out, StereoBlock in);
+    /// Adds the reverb, and not the sound itself. `loudest` rises to its loudest sample, and changes nothing of it.
+    void addTo(StereoBlock out, StereoBlock in, float* loudest = nullptr);
 
     /// Forgets everything that would still come.
     void clear();
@@ -123,7 +123,7 @@ private:
     void set(const HeardReverb& reverb, double newGap);
     void arrive();
     int framesAtOnce();
-    void render(StereoBlock out, StereoBlock in);
+    void render(StereoBlock out, StereoBlock in, float* loudest);
     void goRound(Sixteen& sounds, const Sixteen& comingIn);
 
     double sampleRate;

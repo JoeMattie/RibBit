@@ -96,13 +96,14 @@ double speedOf(std::string_view id)
     return *valueFrom(controlInfo(Control::arpeggioSpeed), std::string(id));
 }
 
-/// Three pitches, 8 of them in a step. And the same three at once.
+/// Three pitches, 8 of them in a step. And the same three at once. The Release is so short that the reference needs no
+/// limit of voices.
 const std::map<Control, double> quickArpeggio{
     {Control::arpeggio, 1}, {Control::arpeggio2, 4}, {Control::arpeggio3, 7},
-    {Control::arpeggioSpeed, speedOf("8_per_step")}};
+    {Control::arpeggioSpeed, speedOf("8_per_step")}, {Control::release, 20}};
 const std::map<Control, double> allAtOnce{
     {Control::arpeggio, 1}, {Control::arpeggio2, 4}, {Control::arpeggio3, 7},
-    {Control::arpeggioSpeed, speedOf("all_at_once")}};
+    {Control::arpeggioSpeed, speedOf("all_at_once")}, {Control::release, 20}};
 
 /// Every control must be here, in the order of the Control list.
 const std::array<Change, controlCount> changes{{
@@ -110,7 +111,8 @@ const std::array<Change, controlCount> changes{{
     {Control::soundVolume, 1.6, 0.3},
     {Control::glideTime, 0.25, 4},
     {Control::arpeggio, 0, 1,
-        {{Control::arpeggio2, 5}, {Control::arpeggio3, 9}, {Control::arpeggioSpeed, speedOf("8_per_step")}}},
+        {{Control::arpeggio2, 5}, {Control::arpeggio3, 9}, {Control::arpeggioSpeed, speedOf("8_per_step")},
+            {Control::release, 20}}},
     {Control::arpeggio1, 0, 3, quickArpeggio}, // Only a number in files.
     {Control::arpeggio2, 4, -25, quickArpeggio}, // Off.
     {Control::arpeggio3, 7, 2, quickArpeggio},
@@ -185,8 +187,9 @@ double worstErrorOf(
     // First the glide. It slides from the pitches that were heard before, also when one changes on the same sample.
     if (!staysOnPitch)
         events[glideAt].push_back([&] { comparison.glideTo(notes.second); });
-    events[changeAt].push_back([&] { comparison.set(settings); });
+    // The same with a run that ends, because its last pitch stays where it was.
     events[releaseAt].push_back([&] { comparison.release(); });
+    events[changeAt].push_back([&] { comparison.set(settings); });
     events[tempoAt].push_back([&] { comparison.multiplyStep(2.5); });
     events[changeAt + 1500];
 
@@ -288,9 +291,30 @@ TEST_CASE("pitches that sound at once and the chord of an arp note take hold on 
                 CAPTURE(moment);
                 const Notes& notes = performances[kind];
                 // Each pitch that jumps adds its gap. With ticks of one sample there would be none at all. A setting
-                // that takes hold one sample too late gives up to 0.047 while the note is held.
-                const double limit = moment < releaseAt ? 0.025 : 0.045;
+                // that takes hold one sample too late gives up to 0.047 while the note is held. In a glide, a chord that
+                // turns into five other pitches gives nearly as much without any mistake.
+                const bool isChordInGlide = change.with == withChord && moment > glideAt;
+                const double limit = moment < releaseAt && !isChordInGlide ? 0.025 : 0.045;
                 CHECK(worstErrorOf(change, change.from, change.to, moment, 5, notes) < limit);
                 CHECK(worstErrorOf(change, change.to, change.from, moment, 5, notes) < limit);
             }
+}
+
+TEST_CASE("in a run, the envelope and the Length count from the next pitch on, and everything else at once")
+{
+    for (const Change& change : changes) {
+        if (isOfArpeggiator(change.control))
+            continue;
+        CAPTURE(controlInfo(change.control).id);
+        Change inRun = change;
+        inRun.with.insert(quickArpeggio.begin(), quickArpeggio.end());
+        if (change.control == Control::release)
+            inRun.from = 25; // As short as the others in a run.
+        // In the first pitch, just before and just after the second one, in the glide, and in the last one as it fades.
+        for (const int moment : {21, 688, 690, glideAt + 257, releaseAt + 100}) {
+            CAPTURE(moment);
+            CHECK(worstErrorOf(inRun, inRun.from, inRun.to, moment, 5) < largestGapWhileArpeggioRuns);
+            CHECK(worstErrorOf(inRun, inRun.to, inRun.from, moment, 5) < largestGapWhileArpeggioRuns);
+        }
+    }
 }
