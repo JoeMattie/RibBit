@@ -2,6 +2,7 @@
 
 #include "../OtherSkin.h"
 #include "QuickPage.h"
+#include "files/OwnSkins.h"
 #include "look/Skins.h"
 #include "options/SkinSettings.h"
 #include "shell/Picture.h"
@@ -189,6 +190,8 @@ TEST_CASE("pictures of the app in every skin")
         press("Randomize");
         save("skins-own-picker-" + juce::String{skin});
         press("Buttons"); // Closes the picker.
+        rig.app.ownSkins.save(*look::chosenOwnSkin(rig.app.settings), [](const auto&) {});
+        rig.settle(); // The page takes over the file, and closes what is open under a button.
         press("Options");
         press("Settings");
         press("Skins");
