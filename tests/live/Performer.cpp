@@ -52,6 +52,9 @@ Effect randomEffect(std::mt19937& dice)
 {
     if (pick(dice, 0, 3) == 0)
         return NoEffect{};
+    if (pick(dice, 0, 3) == 0)
+        return TrackFilter{static_cast<TrackFilter::Type>(pick(dice, 0, 2)),
+            Cutoff{pick(dice, 300, Cutoff::highest)}, Resonance{pick(dice, 0, 100)}};
     if (pick(dice, 0, 2) == 0)
         return Reverb{ReverbLength{pick(dice, ReverbLength::lowest, 600)}, pick(dice, 0, 1) == 1,
             ReverbGap{pick(dice, ReverbGap::lowest, ReverbGap::highest)}, ReverbGapSteps{pick(dice, 1, 5)},

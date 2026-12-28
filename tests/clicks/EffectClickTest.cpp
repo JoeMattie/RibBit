@@ -203,3 +203,59 @@ TEST_CASE("nothing that happens to a reverb clicks, at once or while it rings")
             CHECK(worstClick(song, each.change, pitch) < limit);
         }
 }
+
+TEST_CASE("nothing that happens to a filter clicks")
+{
+    constexpr TrackFilter dark{.cutoff = Cutoff{400}, .resonance = Resonance{50}};
+    Song song = songWithEchoes();
+    song.effects[1] = dark;
+    song.tracks[0].sends[1] = Volume{100};
+    const auto turn = [&](const std::function<void(TrackFilter&)>& change) {
+        return edit([=](Song& edited) {
+            TrackFilter filter = dark;
+            change(filter);
+            edited.effects[1] = filter;
+        });
+    };
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"amount to 0", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{0}; })},
+        {"another one put in", edit([&](Song& edited) {
+             edited.effects[2] = TrackFilter{.type = TrackFilter::Type::high};
+             edited.tracks[0].sends[2] = Volume{100};
+         })},
+        {"high", turn([](TrackFilter& filter) { filter.type = TrackFilter::Type::high; })},
+        {"band", turn([](TrackFilter& filter) { filter.type = TrackFilter::Type::band; })},
+        {"cutoff up", turn([](TrackFilter& filter) { filter.cutoff = Cutoff{Cutoff::highest}; })},
+        {"cutoff down", turn([](TrackFilter& filter) { filter.cutoff = Cutoff{Cutoff::lowest}; })},
+        {"resonance", turn([](TrackFilter& filter) { filter.resonance = Resonance{100}; })},
+        {"taken out", edit([](Song& edited) { edited.effects[1] = NoEffect{}; })},
+        {"off and on", [&](Tape& tape) {
+             turn([](TrackFilter& filter) { filter.isOn = false; })(tape);
+             tape.recordSeconds(0.002);
+             turn([](TrackFilter&) {})(tape);
+         }},
+        {"a delay instead", edit([](Song& edited) { edited.effects[1] = usual; })},
+        {"instead of the delay", edit([&](Song& edited) { edited.effects[0] = dark; })},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"another song without a filter", [](Tape& tape) {
+             Song other = songWithEchoes();
+             other.identity = Identity();
+             other.masterVolume = Volume{20};
+             tape.change(other);
+         }},
+        {"another song after a quiet one", [](Tape& tape) {
+             edit([](Song& edited) { edited.masterVolume = Volume{20}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             Song other = songWithEchoes();
+             other.identity = Identity();
+             tape.change(other);
+         }},
+    };
+    for (const Named& each : all)
+        for (const int pitch : {60, 108}) {
+            CAPTURE(each.name);
+            CAPTURE(pitch);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
+}

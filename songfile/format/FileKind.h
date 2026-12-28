@@ -40,10 +40,12 @@ inline constexpr int automationVersion = 6;
 inline constexpr int effectsVersion = 9;
 /// Of a song with a reverb among its effects.
 inline constexpr int reverbVersion = 11;
+/// Of a song with a filter among its effects.
+inline constexpr int filterVersion = 12;
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.
-inline constexpr FileKind songFile{".rib", "pattern-song", "song", reverbVersion, 2, 3, 4, 7, 8, 10, 2};
+inline constexpr FileKind songFile{".rib", "pattern-song", "song", filterVersion, 2, 3, 4, 7, 8, 10, 2};
 inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 6, 1, 2, 3, 4, 5, 6, 1};
 
 } // namespace iconsequence

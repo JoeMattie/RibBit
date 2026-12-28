@@ -1,6 +1,6 @@
 #pragma once
 
-#include "PatternGradient.h"
+#include "PatternMetal.h"
 
 #include "core/model/Song.h"
 
@@ -12,9 +12,9 @@
 
 namespace iconsequence::patterns {
 
-// The gradients of the open song. Each is worked out when somebody first asks for it, and again only when a colour in
-// its pattern has changed, so a long song costs no more than the patterns that are in view. Not for paint(), and only
-// for the message thread.
+// The gradients of the open song, and the metal over them. Each is worked out when somebody first asks for it, and
+// again only when a colour in its pattern has changed, so a long song costs no more than the patterns that are in view.
+// Not for paint(), and only for the message thread.
 //
 // A changed note counts at once. The tempo, the shuffle, the controls of the sounds and the colours of the instruments
 // can change every pattern in view with each movement, so they count only when they rest.
@@ -25,7 +25,8 @@ public:
     static constexpr size_t mostKept = 256;
 
     // The song whose patterns count from now on. Costs nothing while it is still the same.
-    // Returns whether notes now ring longer or shorter than in the song before, or an instrument has another colour.
+    // Returns whether notes now ring longer or shorter than in the song before, or an instrument has another colour or
+    // arpeggio.
     // Then call soundsRest() as soon as that has not happened again for a moment. Another song that was opened does not
     // have to wait.
     [[nodiscard]] bool show(std::shared_ptr<const Song>);
@@ -44,15 +45,20 @@ public:
     // in the song. A waiting picture gives the one that it had before, until drawWaiting() draws its new one.
     juce::Image of(PatternId);
 
+    // The same for the metal of its chip.
+    PatternMetal metalOf(PatternId);
+
 private:
     struct Kept {
         ColouredPattern colours;
         juce::Image picture;
+        PatternMetal metal;
         bool isUpToDate = false;
         bool isWaiting = false;
         std::uint64_t lastAsked = 0;
     };
 
+    const Kept* ask(PatternId); // None for a pattern that is not in the song.
     void draw(PatternId, Kept&);
 
     std::shared_ptr<const Song> song;
