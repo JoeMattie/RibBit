@@ -239,6 +239,22 @@ TEST_CASE("the text of a speed of the arpeggiator is the length of each pitch, w
     }
 }
 
+TEST_CASE("the speeds of the arpeggiator go from slow to fast, and those that came later are marked")
+{
+    std::string laterOnes;
+    double before = 0;
+    for (const ControlChoice& speed : controlInfo(Control::arpeggioSpeed).choices) {
+        CAPTURE(speed.id);
+        laterOnes += speed.cameLater ? std::string(speed.id) + ' ' : "";
+        CHECK((speed.amount > before || speed.id == "all_at_once"));
+        before = speed.amount;
+    }
+    CHECK(controlInfo(Control::arpeggioSpeed).choices.size() == 21);
+    CHECK(laterOnes == "1_per_16_steps 1_per_8_steps 1_per_6_steps 1_per_4_steps 1_per_3_steps 3_per_8_steps "
+                       "1_per_2_steps 2_per_3_steps 3_per_4_steps 5_per_4_steps 4_per_3_steps 3_per_2_steps "
+                       "5_per_2_steps 5_per_step ");
+}
+
 TEST_CASE("Speed starts with one pitch in a step, and a sound from a file that lacks it has four")
 {
     const ControlInfo& speed = controlInfo(Control::arpeggioSpeed);

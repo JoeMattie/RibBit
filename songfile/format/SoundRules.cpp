@@ -60,6 +60,12 @@ SoundRules rulesOfOscillator(const SoundRules& rules)
     return own;
 }
 
+bool isLaterChoice(const SettingRule& rule, const ControlValue& value)
+{
+    const auto* choice = std::get_if<std::string>(&value);
+    return choice && std::ranges::find(rule.laterChoices, *choice) != rule.laterChoices.end();
+}
+
 const ControlValue& valueWhenLeftOut(const SettingRule& rule, bool arpIsPlayed)
 {
     return rule.ofArpeggiator && !arpIsPlayed ? rule.startingValue : rule.whenMissing;

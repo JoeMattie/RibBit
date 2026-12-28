@@ -103,13 +103,27 @@ constexpr std::array<ControlChoice, 7> rolls{{
     {"8_per_step", "8", 8},
 }};
 
-/// Pitches in a step. On screen, it is the length of a pitch as a note value, and a step is 1/16. With 0, the pitches
-/// do not take turns but sound together.
-constexpr std::array<ControlChoice, 7> arpeggioSpeeds{{
+/// Pitches in a step, from slow to fast. On screen, it is the length of a pitch as a note value, and a step is 1/16.
+/// With 0, the pitches do not take turns but sound together.
+constexpr std::array<ControlChoice, 21> arpeggioSpeeds{{
+    {"1_per_16_steps", "1/1", 1.0 / 16, {}, true},
+    {"1_per_8_steps", "1/2", 1.0 / 8, {}, true},
+    {"1_per_6_steps", "3/8", 1.0 / 6, {}, true},
+    {"1_per_4_steps", "1/4", 1.0 / 4, {}, true},
+    {"1_per_3_steps", "3/16", 1.0 / 3, {}, true},
+    {"3_per_8_steps", "1/6", 3.0 / 8, {}, true},
+    {"1_per_2_steps", "1/8", 1.0 / 2, {}, true},
+    {"2_per_3_steps", "3/32", 2.0 / 3, {}, true},
+    {"3_per_4_steps", "1/12", 3.0 / 4, {}, true},
     {"1_per_step", "1/16", 1},
+    {"5_per_4_steps", "1/20", 5.0 / 4, {}, true},
+    {"4_per_3_steps", "3/64", 4.0 / 3, {}, true},
+    {"3_per_2_steps", "1/24", 3.0 / 2, {}, true},
     {"2_per_step", "1/32", 2},
+    {"5_per_2_steps", "1/40", 5.0 / 2, {}, true},
     {"3_per_step", "1/48", 3},
     {"4_per_step", "1/64", 4},
+    {"5_per_step", "1/80", 5, {}, true},
     {"6_per_step", "1/96", 6},
     {"8_per_step", "1/128", 8},
     {"all_at_once", "All at once", 0},

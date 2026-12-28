@@ -28,6 +28,8 @@ struct FileKind {
     int drawnWaveVersion;  ///< Of a file with a sound that has a drawn wave, also when it plays another one.
     /// Of a file with an arp note, or with the settings of the arpeggiator of a sound.
     int arpeggiatorVersion;
+    /// Of a file with one of the speeds of the arpeggiator that came later, in a sound or an automation note.
+    int laterSpeedVersion;
     /// The oldest version that can still make sense of what we write.
     int oldestReader;
 };
@@ -45,7 +47,7 @@ inline constexpr int filterVersion = 12;
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.
-inline constexpr FileKind songFile{".rib", "pattern-song", "song", filterVersion, 2, 3, 4, 7, 8, 10, 2};
-inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 6, 1, 2, 3, 4, 5, 6, 1};
+inline constexpr FileKind songFile{".rib", "pattern-song", "song", 13, 2, 3, 4, 7, 8, 10, 13, 2};
+inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 7, 1, 2, 3, 4, 5, 6, 7, 1};
 
 } // namespace iconsequence

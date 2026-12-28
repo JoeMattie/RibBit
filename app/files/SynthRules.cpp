@@ -21,8 +21,11 @@ SoundRules soundRulesOf(std::span<const ControlInfo> controls)
                          .choices = {},
                          .startingValue = toStore(info, info.defaultValue),
                          .whenMissing = toStore(info, info.whenMissing.value_or(info.defaultValue))};
-        for (const auto& choice : info.choices)
+        for (const auto& choice : info.choices) {
             rule.choices.emplace_back(choice.id);
+            if (choice.cameLater)
+                rule.laterChoices.emplace_back(choice.id);
+        }
         rules.settings.push_back(std::move(rule));
         if (info.control == Control::waveform)
             for (std::size_t index = 0; index < info.choices.size(); ++index)
