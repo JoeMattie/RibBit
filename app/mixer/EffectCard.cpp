@@ -303,11 +303,13 @@ void EffectCard::paintPedal(juce::Graphics& g)
     pedal->body.draw(g, {});
     if (g.clipRegionIntersects(pedal->screen))
         pedal->paintScreen(g, shown, sound);
-    const auto title = titleOn(*pedal, getName());
-    g.setFont(look::font::heading());
-    drawOnPedal(g, pedal->lettersOfTitle(), getName(), title.name, juce::Justification::centredLeft);
-    g.setFont(look::font::label());
-    drawOnPedal(g, pedal->lettersOfTitle(), shortNameOf(shown), title.kind, juce::Justification::centredLeft);
+    if (!pedal->place.isEmpty()) {
+        const auto title = titleOn(*pedal, getName());
+        g.setFont(look::font::heading());
+        drawOnPedal(g, pedal->lettersOfTitle(), getName(), title.name, juce::Justification::centredLeft);
+        g.setFont(look::font::label());
+        drawOnPedal(g, pedal->lettersOfTitle(), shortNameOf(shown), title.kind, juce::Justification::centredLeft);
+    }
     pedal->paintName(g);
 }
 
