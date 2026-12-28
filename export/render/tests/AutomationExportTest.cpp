@@ -122,10 +122,44 @@ TEST_CASE("a file has the same samples as playback when automation notes change 
         change(song, {2, 4}, {{"track.2.send_5", 100.0}, {"track.1.send_2", 10.0}});
         song.patterns[0].automation[{2, 4}].glide = true;
     }
+    SUBCASE("and settings of effects")
+    {
+        song.effects[1] = Delay{.left = EchoSteps{1}, .right = EchoSteps{2}};
+        song.effects[4] = TrackFilter{.cutoff = Cutoff{200}};
+        song.tracks[0].sends[1] = Volume{80};
+        song.tracks[1].sends[4] = Volume{100};
+        change(song, {2, 0}, {{"effect.2.delay.repeats", 80.0}, {"effect.5.filter.cutoff", 300.0}});
+        change(song, {2, 6}, {{"effect.2.delay.volume", 100.0}, {"effect.5.filter.cutoff", 5000.0}});
+        song.patterns[0].automation[{2, 6}].glide = true;
+    }
     const Sound played = playback(song);
     const bool isAnotherSound = played.left != without.left;
     CHECK(isAnotherSound);
     CHECK(startsWith(exported(song), played));
+}
+
+TEST_CASE("an effect at Volume 0 that a note turns up is in the file")
+{
+    Song song = twoColumns();
+    song.tracks[0].sends[2] = Volume{100};
+    std::string volume;
+    SUBCASE("a delay")
+    {
+        song.effects[2] = Delay{.volume = Volume{0}};
+        volume = "effect.3.delay.volume";
+    }
+    SUBCASE("a reverb")
+    {
+        song.effects[2] = Reverb{.volume = Volume{0}};
+        volume = "effect.3.reverb.volume";
+    }
+    const Sound without = exported(song);
+    change(song, {2, 3}, {{"effect.4.delay.volume", 90.0}});
+    CHECK(exported(song).left == without.left); // This one belongs to another place, where nothing stands.
+    change(song, {2, 3}, {{volume, 90.0}});
+    const Sound file = exported(song);
+    CHECK(startsWith(file, playback(song)));
+    CHECK(file.left.size() > without.left.size() + framesInStep); // The echoes ring on.
 }
 
 TEST_CASE("a part of a song sounds as it does in the whole song")

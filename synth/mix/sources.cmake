@@ -22,6 +22,7 @@ set(tests
     tests/EqDesignTest.cpp
     tests/EqEffectTest.cpp
     tests/FilterEffectTest.cpp
+    tests/HeardEffectsTest.cpp
     tests/MixerTest.cpp
     tests/PumperEffectTest.cpp
     tests/ReverbEffectTest.cpp

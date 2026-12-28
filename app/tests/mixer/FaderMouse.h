@@ -24,9 +24,10 @@ public:
     }
     void release() { fader.mouseUp(event(true)); }
     // The last movement comes with the release, without a drag event of its own.
-    void releaseAt(float y)
+    void releaseAt(float y) { releaseAt(juce::Point{now.x, y}); }
+    void releaseAt(juce::Point<float> place)
     {
-        now.y = y;
+        now = place;
         release();
     }
 

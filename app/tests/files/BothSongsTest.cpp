@@ -105,6 +105,27 @@ TEST_CASE("closing with two songs asks about both, and says where each of them i
     CHECK(rig.desk.question() == nullptr);
 }
 
+TEST_CASE("closing with two songs takes a message as read, and then asks about both")
+{
+    const auto message = questions::nothingToExport({ErrorKind::refused, "No notes."});
+    for (const auto isAboutSong : {false, true}) { // Then it also says which of the two it is about.
+        CAPTURE(isAboutSong);
+        ClosingBoth rig;
+        isAboutSong ? rig.desk.askAboutSong(message, {}) : rig.desk.ask(message, {});
+        rig.settle();
+        REQUIRE(rig.asked().isNotEmpty());
+        rig.close();
+        CHECK(rig.asked() == saveQuestion("Tram", "B"));
+        rig.answer("Save");
+        CHECK(rig.asked() == saveQuestion("Bus", "A"));
+        CHECK_FALSE(rig.hasClosed);
+        rig.answer("Don't save");
+        CHECK(rig.hasClosed);
+        CHECK(rig.tempoIn("Tram") == 144);
+        CHECK(rig.tempoIn("Bus") == 97);
+    }
+}
+
 TEST_CASE("closing with two songs: every pair of answers")
 {
     for (const juce::String first : {"Save", "Don't save", "Cancel"})

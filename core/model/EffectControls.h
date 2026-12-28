@@ -1,0 +1,50 @@
+#pragma once
+
+#include "core/model/Effects.h"
+#include "core/model/Instrument.h"
+
+#include <cstddef>
+#include <optional>
+#include <span>
+#include <string_view>
+
+namespace iconsequence {
+
+/// How Glide gets a setting to its new value.
+enum class SlideBy {
+    jump, ///< Not at all. A time between echoes changes on the step, with a short fade, or their pitch would bend.
+    even,
+    octaves ///< For a frequency, or how fast something is, so that it moves evenly for the ear, as its slider does.
+};
+
+/// One setting of an effect that automation notes can change. The song file, the sound and the app all go by these. Its
+/// value is a whole number, as in the song.
+struct EffectControl {
+    std::string_view kind;    ///< The effect, as the song file calls it: "filter".
+    std::string_view setting; ///< The same for the setting: "cutoff".
+    int lowest;
+    int highest;
+    SlideBy slides;
+    /// The first version of a song in which a note could change it. A new one gets a number of its own, or an older app
+    /// would not say that the song is newer.
+    int songVersion;
+
+    std::optional<int> (*valueIn)(const Effect&); ///< Empty when no effect of this kind stands there.
+    void (*write)(Effect&, int);                  ///< Does nothing then.
+    int partsInOne = 1; ///< More for a value in halves or tenths. The song file and a note have the number itself.
+
+    /// What a note holds for this value, such as 1.5 for 15 tenths.
+    ControlValue stored(int value) const;
+    /// The way back. Empty for anything that the setting cannot be.
+    std::optional<int> from(const ControlValue& stored) const;
+};
+
+inline constexpr std::size_t effectControlCount = 18;
+
+/// Their order stays the same while the app runs, and nothing else depends on it.
+std::span<const EffectControl, effectControlCount> effectControls();
+
+/// The place in effectControls(). Empty for something that this app does not know.
+std::optional<std::size_t> findEffectControl(std::string_view kind, std::string_view setting);
+
+} // namespace iconsequence

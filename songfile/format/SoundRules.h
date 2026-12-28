@@ -22,6 +22,7 @@ struct SettingRule {
     double lowest = 0;                ///< For numbers, in the unit that the control uses.
     double highest = 0;
     bool whole = false;               ///< Such as semitones.
+    int partsInOne = 1;               ///< More for a number in halves or tenths, which is whole after that many times.
     bool canBeOff = false;            ///< settingIsOff is allowed in place of a number.
     bool ofWholeSound = false;        ///< The other oscillators do not have it, such as the glide time.
     /// It came after releases that say that a sound is newer when they do not know a setting. So a file has it only when

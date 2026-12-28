@@ -13,6 +13,8 @@ struct PedalLetters {
 struct SoundNow {
     float squashed = 0;        // By how many dB a compressor makes the sound quieter at this moment.
     double sampleRate = 48000; // Of the sound device, because very high tones sound a little different with each.
+    float needle = -48;        // How loud a reverb is, in dB. 0 is the full level of a track.
+    double swum = 0;           // For how many seconds the fish have swum.
 };
 
 // How one kind of effect looks as a pedal. All places are in page units from the top left corner of its picture.

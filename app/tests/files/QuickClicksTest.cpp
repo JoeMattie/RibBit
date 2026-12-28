@@ -419,6 +419,7 @@ TEST_CASE("a Return counts after a window of the system has got the release of t
         REQUIRE(partOf<QuestionBox>(rig.page) != nullptr);
     };
     const juce::KeyPress returnKey{juce::KeyPress::returnKey};
+    rig.button("Loop").grabKeyboardFocus(); // In the real window, something always has the keyboard.
     ask();
     rig.window.getPeer()->handleKeyPress(returnKey);
     rig.settle();
