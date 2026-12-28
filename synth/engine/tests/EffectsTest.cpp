@@ -155,7 +155,7 @@ TEST_CASE("a stop lets the echoes ring out")
     CHECK(playing.player.isSilent());
 }
 
-TEST_CASE("a jump and MUTE leave the echoes alone that still ring")
+TEST_CASE("a jump, MUTE and Off leave the echoes alone that still ring")
 {
     Song song = shortNoteWithEchoes();
     song.patterns.push_back({.id = PatternId{5}});
@@ -166,6 +166,11 @@ TEST_CASE("a jump and MUTE leave the echoes alone that still ring")
     SUBCASE("MUTE")
     {
         song.tracks[0].mute = true;
+        playing.change(song);
+    }
+    SUBCASE("Off")
+    {
+        std::get<Delay>(song.effects[0]).isOn = false;
         playing.change(song);
     }
     playing.record(3 * step);
