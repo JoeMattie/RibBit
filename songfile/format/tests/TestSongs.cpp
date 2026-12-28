@@ -274,6 +274,12 @@ void addRandomEffects(Dice& dice, Song& song)
                 .shape = PumperShape(dice.from(PumperShape::lowest, PumperShape::highest)),
                 .shift = PumperShift(dice.from(PumperShift::lowest, PumperShift::highest)),
                 .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
+            effect = Gate{.threshold = GateThreshold(dice.from(GateThreshold::lowest, GateThreshold::highest)),
+                .attack = GateAttack(dice.from(GateAttack::lowest, GateAttack::highest)),
+                .hold = GateHold(dice.from(GateHold::lowest, GateHold::highest)),
+                .release = GateRelease(dice.from(GateRelease::lowest, GateRelease::highest)),
+                .isOn = dice.oneIn(2)};
         else
             effect = Delay{.left = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
                 .right = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
@@ -516,6 +522,18 @@ std::string songWithPumper()
         "release": 45,
         "shape": 23,
         "shift": -9
+      })");
+}
+
+std::string songWithGate()
+{
+    return songWithEffect(gateVersion, R"("kind": "gate",
+      "on": false,
+      "settings": {
+        "threshold": -23,
+        "attack_ms": 45,
+        "hold_ms": 123,
+        "release_ms": 678
       })");
 }
 

@@ -475,6 +475,75 @@ TEST_CASE("a setting that a file lacks is as in a new pumper, and the report nam
     check("\"on\": false,", {}, [](Pumper& pumper) { pumper.isOn = true; });
 }
 
+TEST_CASE("a song with a gate opens, and is written back as it is")
+{
+    const std::string text = test::songWithGate();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    CHECK(song.song.effects[7]
+        == Effect{Gate{GateThreshold{-23}, GateAttack{45}, GateHold{123}, GateRelease{678}, false}});
+}
+
+TEST_CASE("only a song with a gate gets the number of that, also beside a pumper")
+{
+    CHECK(gateVersion > pumperVersion);
+    CHECK(songFile.version >= gateVersion);
+    Song song = opened(test::songWithPumper()).song;
+    song.effects[3] = Gate{.isOn = false};
+    CHECK(has(textOfSong(song), numbered(gateVersion) + ","));
+    CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
+    song.effects[3] = NoEffect{};
+    CHECK(has(textOfSong(song), numbered(pumperVersion) + ","));
+}
+
+TEST_CASE("the settings of a gate that another program has written wrong are repaired")
+{
+    const Gate good = std::get<Gate>(opened(test::songWithGate()).song.effects[7]);
+    const auto check = [&](const std::string& right, const std::string& wrong, const std::string& name,
+                           const std::function<void(Gate&)>& change) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithGate(), right, wrong));
+        Gate expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == Lines{"FX 8: " + name});
+    };
+    check("\"threshold\": -23", "\"threshold\": 1", "threshold",
+        [](Gate& gate) { gate.threshold = GateThreshold{0}; });
+    check("\"threshold\": -23", "\"threshold\": -61", "threshold",
+        [](Gate& gate) { gate.threshold = GateThreshold{-60}; });
+    check("\"attack_ms\": 45", "\"attack_ms\": 0", "attack_ms", [](Gate& gate) { gate.attack = GateAttack{1}; });
+    check("\"hold_ms\": 123", "\"hold_ms\": 1e300", "hold_ms", [](Gate& gate) { gate.hold = GateHold{1000}; });
+    check("\"hold_ms\": 123", "\"hold_ms\": \"long\"", "hold_ms", [](Gate& gate) { gate.hold = Gate{}.hold; });
+    check("\"release_ms\": 678", "\"release_ms\": 9", "release_ms",
+        [](Gate& gate) { gate.release = GateRelease{10}; });
+    check("\"release_ms\": 678", "\"release_ms\": null", "release_ms",
+        [](Gate& gate) { gate.release = Gate{}.release; });
+    check("\"on\": false", "\"on\": \"no\"", "on", [](Gate& gate) { gate.isOn = true; });
+}
+
+TEST_CASE("a setting that a file lacks is as in a new gate, and the report names it")
+{
+    const Gate good = std::get<Gate>(opened(test::songWithGate()).song.effects[7]);
+    const auto check = [&](const std::string& leftOut, const Lines& repairs,
+                           const std::function<void(Gate&)>& change) {
+        CAPTURE(leftOut);
+        const OpenedSong song = opened(with(test::songWithGate(), leftOut, ""));
+        Gate expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == repairs);
+    };
+    const Gate usual;
+    check("\"threshold\": -23,", {"FX 8: threshold missing"}, [&](Gate& gate) { gate.threshold = usual.threshold; });
+    check("\"attack_ms\": 45,", {"FX 8: attack_ms missing"}, [&](Gate& gate) { gate.attack = usual.attack; });
+    check("\"hold_ms\": 123,", {"FX 8: hold_ms missing"}, [&](Gate& gate) { gate.hold = usual.hold; });
+    check(",\n        \"release_ms\": 678", {"FX 8: release_ms missing"},
+        [&](Gate& gate) { gate.release = usual.release; });
+    check("\"on\": false,", {}, [](Gate& gate) { gate.isOn = true; });
+}
+
 TEST_CASE("a song with an EQ opens, and is written back as it is")
 {
     using Type = EqBand::Type;

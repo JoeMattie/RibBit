@@ -111,6 +111,7 @@ private:
     Eq readEq(const std::string& part, JsonValue source);
     void readEqBand(EqBand& band, const std::string& part, JsonValue source);
     Pumper readPumper(const std::string& part, JsonValue source);
+    Gate readGate(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
     void fillInstruments(std::map<int, Instrument> found, bool listMissing);
@@ -355,6 +356,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readEq(part, fields.object("settings")));
     if (kind.text() == "pumper")
         return withSwitch(readPumper(part, fields.object("settings")));
+    if (kind.text() == "gate")
+        return withSwitch(readGate(part, fields.object("settings")));
     if (const auto laterKind = kind.text()) {
         NameList unknown;
         unknown.add(*laterKind);
@@ -477,6 +480,20 @@ Pumper SongReader::readPumper(const std::string& part, JsonValue source)
     pumper.shift = fields.bounded("shift", pumper.shift);
     notes.add(part, fields);
     return pumper;
+}
+
+Gate SongReader::readGate(const std::string& part, JsonValue source)
+{
+    Gate gate;
+    if (!source.exists())
+        return gate;
+    FieldReader fields(source, {"threshold", "attack_ms", "hold_ms", "release_ms"});
+    gate.threshold = fields.bounded("threshold", gate.threshold);
+    gate.attack = fields.bounded("attack_ms", gate.attack);
+    gate.hold = fields.bounded("hold_ms", gate.hold);
+    gate.release = fields.bounded("release_ms", gate.release);
+    notes.add(part, fields);
+    return gate;
 }
 
 void SongReader::readMaster()

@@ -121,7 +121,7 @@ struct HeardGate {
 };
 
 using HeardEffect =
-    std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor, HeardPumper>;
+    std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor, HeardPumper, HeardGate>;
 
 /// Everything that the rack goes by.
 struct HeardRack {

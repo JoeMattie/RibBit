@@ -39,6 +39,8 @@ int versionFor(const Effect& effect)
         return eqVersion;
     if (std::holds_alternative<Pumper>(effect))
         return pumperVersion;
+    if (std::holds_alternative<Gate>(effect))
+        return gateVersion;
     return effectsVersion;
 }
 
@@ -66,6 +68,7 @@ private:
     void writeEffect(const Compressor& compressor);
     void writeEffect(const Eq& eq);
     void writeEffect(const Pumper& pumper);
+    void writeEffect(const Gate& gate);
     void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed);
     void writeSavedSounds(const std::vector<Instrument>& sounds);
     void writeSoundFields(const Instrument& sound, bool arpIsPlayed);
@@ -335,6 +338,18 @@ void FileWriter::writeEffect(const Pumper& pumper)
     whole("release", pumper.release.value());
     whole("shape", pumper.shape.value());
     whole("shift", pumper.shift.value());
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Gate& gate)
+{
+    writeKind("gate", gate.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("threshold", gate.threshold.value());
+    whole("attack_ms", gate.attack.value());
+    whole("hold_ms", gate.hold.value());
+    whole("release_ms", gate.release.value());
     json.endObject();
 }
 

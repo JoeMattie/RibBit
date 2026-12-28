@@ -59,6 +59,7 @@ std::string songWithFilter();     ///< The same with a filter.
 std::string songWithCompressor(); ///< The same with a compressor.
 std::string songWithEq();         ///< The same with an EQ.
 std::string songWithPumper();     ///< The same with a pumper.
+std::string songWithGate();       ///< The same with a gate.
 
 /// A file in songfile/format/tests/version7, made with a small script, not by our own code: a song or a sound with four
 /// oscillators.

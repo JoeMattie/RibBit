@@ -479,9 +479,12 @@ bool isLit(const EffectButton& button, const Effect& effect)
 
 std::vector<const EffectControl*> controlsBehindEdit(const Effect& effect)
 {
+    const auto* kind = kindOf(effect);
     std::vector<const EffectControl*> behind;
+    if (kind == nullptr) // A song can already have it, although there is no box for it yet.
+        return behind;
     for (const auto& control : effectControls())
-        if (control.valueIn(effect) && !isInRack(*kindOf(effect), control))
+        if (control.valueIn(effect) && !isInRack(*kind, control))
             behind.push_back(&control);
     return behind;
 }

@@ -5,6 +5,7 @@
 #include "synth/mix/DelayEffect.h"
 #include "synth/mix/EqEffect.h"
 #include "synth/mix/FilterEffect.h"
+#include "synth/mix/GateEffect.h"
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/PumperEffect.h"
 #include "synth/mix/ReverbEffect.h"
@@ -21,17 +22,18 @@
 namespace iconsequence {
 
 /// The rack of effects that all tracks share. Each place gets a share of every track, and only what its effect makes
-/// of that comes back. Through a filter, an EQ, a compressor and a pumper, the tracks go themselves. Safe on the sound
-/// thread, apart from the constructor.
+/// of that comes back. Through a filter, an EQ, a compressor, a pumper and a gate, the tracks go themselves. Safe on
+/// the sound thread, apart from the constructor.
 class EffectRack {
 public:
     /// Allocates the memory for every kind of effect in every place. No block may be longer than `mostFrames`.
     EffectRack(double sampleRateToUse, int mostFrames);
 
-    /// Lets the tracks go through the filters, EQs, compressors and pumpers, one after the other. Comes before addTo(),
-    /// so that the other effects get what is left. `earlier` is what each track still plays of the song before, and
-    /// goes through those of that song. `place` is that of the first frame, for the pumpers. No step may begin after
-    /// that frame. It is empty while the song stands still. The last three are for the screen, if there is one.
+    /// Lets the tracks go through the filters, EQs, compressors, pumpers and gates, one after the other. Comes before
+    /// addTo(), so that the other effects get what is left. `earlier` is what each track still plays of the song
+    /// before, and goes through those of that song. `place` is that of the first frame, for the pumpers. No step may
+    /// begin after that frame. It is empty while the song stands still. The last three are for the screen, if there
+    /// is one.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         const HeardRack& wanted,
@@ -57,8 +59,8 @@ public:
     void addEndsTo(StereoBlock out) { endsAfterMaster.addTo(out); }
 
     /// The next block has its sends and amounts at once, because the song starts again and no track sounds. The
-    /// compressors begin anew with it. What rings goes on, and no amount jumps in what it goes through, or that would
-    /// click.
+    /// compressors begin anew with it, and the gates shut. What rings goes on, and no amount jumps in what it goes
+    /// through, or that would click.
     void startAfresh() { startsAfresh = true; }
 
     /// Whether a pumper has tracks, also one that is on its way out. It needs each step to begin with a block.
@@ -67,7 +69,8 @@ public:
     /// Whether anything can still come from addTo() without new sound.
     bool isRinging() const;
     bool isSilent() const;
-    /// The same, and each compressor and pumper has let go completely. That can take longer than the last sound.
+    /// The same, and each compressor and pumper has let go completely, and each gate is shut. That can take longer
+    /// than the last sound.
     bool isAtRest() const;
 
 private:
@@ -75,7 +78,7 @@ private:
     /// leave the one before.
     struct Passage {
         explicit Passage(double sampleRate)
-            : filter(sampleRate), eq(sampleRate), compressor(sampleRate), pumper(sampleRate)
+            : filter(sampleRate), eq(sampleRate), compressor(sampleRate), pumper(sampleRate), gate(sampleRate)
         {
         }
 
@@ -90,14 +93,15 @@ private:
             WatchedCompressor* watchedCompressor = nullptr);
         void turnDown(float gain);
         void beginSteps() { eq.beginSteps(); }
-        /// A compressor and a pumper hold no sound.
+        /// A compressor, a pumper and a gate hold no sound.
         bool isSilent() const { return filter.isSilent() && eq.isSilent(); }
-        bool isAtRest() const { return isSilent() && compressor.isAtRest() && pumper.isAtRest(); }
+        bool isAtRest() const { return isSilent() && compressor.isAtRest() && pumper.isAtRest() && gate.isAtRest(); }
 
         FilterEffect filter;
         EqEffect eq;
         CompressorEffect compressor;
         PumperEffect pumper;
+        GateEffect gate;
     };
 
     struct Place {

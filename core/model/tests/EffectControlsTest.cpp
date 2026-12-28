@@ -13,7 +13,8 @@ using namespace iconsequence;
 
 namespace {
 
-const std::array<Effect, 7> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, Pumper{}};
+const std::array<Effect, 8> kinds{
+    NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, Pumper{}, Gate{}};
 
 } // namespace
 
@@ -100,8 +101,8 @@ TEST_CASE("times of echoes and whole steps change on the step, and frequencies, 
             control.setting);
         const bool isFrequency = control.setting == "cutoff" || control.setting.ends_with("_cut")
             || control.setting.ends_with(".frequency");
-        const bool isSpeed = control.setting == "speed_hz" || control.setting == "attack_ms"
-            || control.setting == "release_ms";
+        const bool isSpeed = std::set<std::string_view>{"speed_hz", "attack_ms", "hold_ms", "release_ms"}.contains(
+            control.setting);
         const bool isWidth = control.setting.ends_with(".q");
         CHECK((control.slides == SlideBy::jump) == (isTime || !control.words.empty()));
         CHECK((control.slides == SlideBy::octaves) == (isFrequency || isSpeed || isWidth));

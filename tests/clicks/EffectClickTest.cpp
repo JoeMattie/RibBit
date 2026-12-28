@@ -420,6 +420,106 @@ TEST_CASE("nothing that happens to a pumper clicks, and it does not click by its
     }
 }
 
+TEST_CASE("nothing that happens to a gate clicks, and it does not click by itself")
+{
+    constexpr Gate quick{.threshold = GateThreshold{-12},
+        .attack = GateAttack{GateAttack::lowest},
+        .hold = GateHold{GateHold::lowest},
+        .release = GateRelease{GateRelease::lowest}};
+    Gate strict = quick; // The sine never opens it, and does not hold it open either.
+    strict.threshold = GateThreshold{0};
+    Song song = songWithEchoes();
+    song.tracks[0].volume = Volume{60}; // The sine is at -7.5 dB then.
+    song.tracks[0].sends[1] = Volume{100};
+    const auto turn = [](const std::function<void(Gate&)>& change) {
+        return edit([=](Song& edited) { change(std::get<Gate>(edited.effects[1])); });
+    };
+    const auto put = [](std::size_t place, const Effect& effect) {
+        return edit([=](Song& edited) {
+            edited.effects[place] = effect;
+            edited.tracks[0].sends[place] = Volume{100};
+        });
+    };
+    const auto turnFader = [](int percent) {
+        return edit([=](Song& edited) { edited.tracks[0].volume = Volume{percent}; });
+    };
+    const auto inTurn = [](const Change& first, double seconds, const Change& second) -> Change {
+        return [=](Tape& tape) {
+            first(tape);
+            tape.recordSeconds(seconds);
+            second(tape);
+        };
+    };
+    const Change takeOut = edit([](Song& edited) { edited.effects[1] = NoEffect{}; });
+    const Change off = turn([](Gate& gate) { gate.isOn = false; });
+    const Change on = turn([](Gate& gate) { gate.isOn = true; });
+    const Change lowerThreshold = turn([](Gate& gate) { gate.threshold = GateThreshold{-12}; });
+    const Change toAnotherSong = [](Tape& tape) {
+        Song other = songWithEchoes();
+        other.identity = Identity();
+        other.masterVolume = Volume{20};
+        tape.change(other);
+    };
+
+    // With a Release of 100 ms. It begins 25 to 28 ms after the fader goes down or Threshold goes up.
+    constexpr double untilMiddleOfRelease = 0.075;
+    const std::vector<Named> whileOpen{
+        {"nothing", [](Tape&) {}},
+        {"threshold up", turn([](Gate& gate) { gate.threshold = GateThreshold{0}; })},
+        {"threshold up, and down in the middle of Release", inTurn(turn([](Gate& gate) {
+             gate.threshold = GateThreshold{0};
+             gate.release = GateRelease{100};
+         }), untilMiddleOfRelease, lowerThreshold)},
+        {"a shorter Hold while it waits", inTurn(turn([](Gate& gate) {
+             gate.threshold = GateThreshold{0};
+             gate.hold = GateHold{200};
+         }), 0.06, turn([](Gate& gate) { gate.hold = GateHold{10}; }))},
+        {"a shorter Release while it shuts", inTurn(turn([](Gate& gate) {
+             gate.threshold = GateThreshold{0};
+             gate.release = GateRelease{500};
+         }), 0.1, turn([](Gate& gate) { gate.release = GateRelease{10}; }))},
+        {"the sound gets quiet, so it shuts by itself", turnFader(5)},
+        {"the sound gets loud again, so it opens by itself", inTurn(turnFader(5), 0.1, turnFader(60))},
+        {"the sound gets loud again in the middle of Release", inTurn(edit([](Song& edited) {
+             edited.tracks[0].volume = Volume{5};
+             std::get<Gate>(edited.effects[1]).release = GateRelease{100};
+         }), untilMiddleOfRelease, turnFader(60))},
+        {"the note is let go", [](Tape& tape) { tape.player.letGo(0); }},
+        {"another one put in", put(2, strict)},
+        {"taken out", takeOut},
+        {"off and on", inTurn(off, 0.002, on)},
+        {"a filter instead", put(1, TrackFilter{.cutoff = Cutoff{400}})},
+        {"instead of the delay", put(0, strict)},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"another song without a gate", toAnotherSong},
+    };
+    const std::vector<Named> whileShut{
+        {"amount to 0", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{0}; })},
+        {"a hand lowers Threshold", lowerThreshold},
+        {"a shorter Attack while it opens", inTurn(turn([](Gate& gate) {
+             gate.threshold = GateThreshold{-12};
+             gate.attack = GateAttack{100};
+         }), 0.05, turn([](Gate& gate) { gate.attack = GateAttack{1}; }))},
+        {"taken out", takeOut},
+        {"off and on", inTurn(off, 0.002, on)},
+        {"off and on again later", inTurn(off, 0.05, on)},
+        {"a delay instead", put(1, usual)},
+        {"another song without a gate", toAnotherSong},
+    };
+    const auto check = [&](const Gate& gate, const std::vector<Named>& all) {
+        song.effects[1] = gate;
+        CAPTURE(gate.threshold.value());
+        for (const Named& each : all)
+            for (const int pitch : {60, 108}) {
+                CAPTURE(each.name);
+                CAPTURE(pitch);
+                CHECK(worstClick(song, each.change, pitch) < limit);
+            }
+    };
+    check(quick, whileOpen);
+    check(strict, whileShut);
+}
+
 TEST_CASE("nothing that happens to a filter clicks")
 {
     constexpr TrackFilter dark{.cutoff = Cutoff{400}, .resonance = Resonance{50}};

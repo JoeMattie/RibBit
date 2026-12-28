@@ -104,6 +104,7 @@ void EffectRack::Passage::follow(const HeardEffect& wanted, const std::array<Hea
     followIfWanted<HeardEq>(eq, wanted, amounts);
     followIfWanted<HeardCompressor>(compressor, wanted, amounts);
     followIfWanted<HeardPumper>(pumper, wanted, amounts);
+    followIfWanted<HeardGate>(gate, wanted, amounts);
 }
 
 bool EffectRack::Passage::arriveInSilence(bool isQuiet)
@@ -120,6 +121,9 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
         compressor.startAfresh();
     arriveIfQuiet(compressor);
     arriveIfQuiet(pumper);
+    if (isQuiet)
+        gate.startAfresh();
+    arriveIfQuiet(gate);
     return isQuiet;
 }
 
@@ -133,6 +137,7 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     eq.letThrough(tracks, watchedEq);
     compressor.letThrough(tracks, shown, watchedCompressor);
     pumper.letThrough(tracks, place, shown);
+    gate.letThrough(tracks);
 }
 
 /// A pumper goes by the song and not by the sound, so it stays as it is.
@@ -141,6 +146,7 @@ void EffectRack::Passage::turnDown(float gain)
     filter.turnDown(gain);
     eq.turnDown(gain);
     compressor.turnDown(gain);
+    gate.turnDown(gain);
 }
 
 void EffectRack::addTo(StereoBlock out,

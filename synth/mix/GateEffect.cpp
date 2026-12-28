@@ -156,8 +156,8 @@ void GateEffect::letThrough(StereoBlock track, SmoothGain& amount, Door& door, c
     for (std::size_t frame = 0; frame < track.left.size(); ++frame) {
         if (changes[frame] == 0) // An infinite sample would not stay as it is, because 0 times that is no number.
             continue;
-        track.left[frame] += changes[frame] * track.left[frame];
-        track.right[frame] += changes[frame] * track.right[frame];
+        for (float* sample : {&track.left[frame], &track.right[frame]}) // A door that moves makes a broken one silent.
+            *sample = std::isfinite(*sample) ? *sample + changes[frame] * *sample : 0.0f;
     }
 }
 
