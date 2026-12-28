@@ -41,4 +41,8 @@ struct RaisedKey {
 
 void drawRaisedKey(juce::Graphics&, const RaisedKey&, juce::Colour body, juce::Colour face, const Pixels&);
 
+// The same with a body of polished metal. Its lights show these pitches, in semitones.
+void drawMetalKey(juce::Graphics&, const RaisedKey&, juce::Colour body, juce::Colour face, const Pixels&,
+                  const std::vector<int>& pitches);
+
 } // namespace iconsequence::grid

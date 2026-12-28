@@ -25,6 +25,7 @@ constexpr std::array writtenUnits{
 // Units whose numbers are not shown as they are stored.
 constexpr std::string_view gainUnit = "gain"; // A multiplier, shown in decibels.
 constexpr std::string_view panUnit = "pan";   // From -100, left, to 100, right.
+constexpr std::string_view percentUnit = "%";
 
 constexpr auto offText = "Off";
 
@@ -124,7 +125,7 @@ double withUnit(const ControlInfo& info, const TypedNumber& typed, double valueN
         return typed.number * unit->size;
     const auto* shown = isOff(info, valueNow) ? nullptr : unitToShow(info, valueNow);
     const auto value = typed.number * (shown != nullptr ? shown->size : 1);
-    return value > info.offAbove.value_or(info.highest) ? typed.number : value;
+    return value > highestNumber(info) ? typed.number : value;
 }
 
 } // namespace
@@ -152,14 +153,19 @@ juce::String longValueText(const ControlInfo& info, double value)
     return valueText(info, value) + (alsoCalled.empty() ? juce::String{} : " (" + toText(alsoCalled) + ")");
 }
 
+bool isShownInPercent(const ControlInfo& info)
+{
+    return info.unit == percentUnit || info.unit == panUnit;
+}
+
 std::optional<double> valueFromText(const ControlInfo& info, const juce::String& typed, double valueNow)
 {
     if (info.unit == gainUnit && typed.trim().startsWithIgnoreCase("s"))
         return info.lowest; // "Silent"
     if (info.unit == panUnit && typed.trim().startsWithIgnoreCase("c"))
         return 0.0; // "Centre"
-    if (info.offAbove && typed.trim().startsWithIgnoreCase("o"))
-        return info.highest; // "Off"
+    if (canBeOff(info) && typed.trim().startsWithIgnoreCase("o"))
+        return info.offBelow ? info.lowest : info.highest; // "Off"
 
     const auto parsed = parse(typed);
     if (!parsed || !info.choices.empty())
@@ -172,7 +178,7 @@ std::optional<double> valueFromText(const ControlInfo& info, const juce::String&
         value = panFrom(*parsed);
     else
         value = withUnit(info, *parsed, valueNow);
-    const auto inside = std::clamp(value, info.lowest, info.offAbove.value_or(info.highest));
+    const auto inside = std::clamp(value, lowestNumber(info), highestNumber(info));
     return info.scale == ControlScale::whole ? std::round(inside) : inside;
 }
 

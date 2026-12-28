@@ -44,9 +44,17 @@ struct OwnSkinRig : QuickPage {
     juce::String save(const look::OwnSkin& skin)
     {
         juce::String name;
-        app.ownSkins.save(skin, [&](const look::OwnSkin& saved) { name = saved.name; });
+        app.ownSkins.save(withFile(skin), [&](const look::OwnSkinWithFile& saved) { name = saved.skin.name; });
         settle();
         return name;
+    }
+    // As after a click on the card with its name, or without a file when there is none.
+    look::OwnSkinWithFile withFile(const look::OwnSkin& skin) const
+    {
+        for (const auto& kept : app.ownSkins.all())
+            if (kept.skin.name == skin.name)
+                return {skin, kept.withFile().file};
+        return {skin, std::nullopt};
     }
 
     juce::File file(const juce::String& name) const { return folders.skins.getChildFile(name + ".skin"); }
@@ -137,9 +145,9 @@ struct OwnSkinRig : QuickPage {
     }
     look::OwnSkin chosen() const
     {
-        const auto skin = look::chosenOwnSkin(app.settings);
-        REQUIRE(skin);
-        return *skin;
+        const auto own = look::chosenOwnSkin(app.settings);
+        REQUIRE(own);
+        return own->skin;
     }
 
     static constexpr auto makeOwn = "Make your own...";

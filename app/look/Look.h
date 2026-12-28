@@ -70,7 +70,6 @@ inline const juce::Colour& goldOfC = detail::current.goldOfC;
 inline const juce::Colour& goldOfCEdge = detail::current.goldOfCEdge;
 inline const juce::Colour& hotkey = detail::current.hotkey;
 inline const juce::Colour& textOnHotkey = detail::current.textOnHotkey;
-inline const juce::Colour& logoPlate = detail::current.logoPlate;
 } // namespace colour
 
 // Sizes are in page units. The page is always 1280 x 800 units and is scaled
@@ -112,9 +111,11 @@ void changeSkin(const Skin&);
 // again.
 void changeSkin(const Skin&, juce::Component& window);
 
-// What fills a note. It shows only the pitch, so it is the same with every instrument. Low notes are dark and high ones
-// light, in steps of two octaves, and neighbours have different hues.
-juce::Colour noteFill(Pitch);
+// What fills a note. It shows the pitch: low notes are dark and high ones light, in steps of two octaves, and
+// neighbours have different hues. At first it is the same with every instrument. With `instrumentInNotes` in the
+// skin, its hue lies a little nearer to that of the instrument.
+juce::Colour noteFill(Pitch, juce::Colour ofInstrument);
+juce::Colour noteFill(Pitch); // Without any instrument in it.
 
 // The default colour of an instrument. Instruments count from 1, as on screen. Each has a colour of its own, but some
 // are nearly alike, so always show the number as well.
@@ -126,6 +127,11 @@ juce::Colour instrumentColour(const Song&, InstrumentNumber);
 
 // The same for every number, from the lowest up.
 InstrumentColours instrumentColours(const Song&);
+
+// What the arpeggiator of each instrument runs through, from the lowest number up: its pitches in semitones, in their
+// order and without those that are off. Nothing when Arp is off. With all five off, only the 0 of the note itself.
+using InstrumentArps = std::array<std::vector<int>, InstrumentNumber::highest>;
+InstrumentArps instrumentArps(const Song&);
 
 // For the number on an instrument's colour: near black on a bright one, white on any other. Not for notes.
 juce::Colour textOn(juce::Colour background);
@@ -156,6 +162,9 @@ bool hasWarning(const juce::Button&);
 
 // For a button too narrow for words of the usual size.
 void setSmallWords(juce::TextButton&, bool areSmall = true);
+
+// Keeps the words of a button out of its right end, where a sign stands. A text that is too long ends with dots.
+void setFreeAtRight(juce::TextButton&, int width);
 
 // Draws a button less high than what a finger can hit.
 void setMarginsAboveAndBelow(juce::TextButton&, int margin);

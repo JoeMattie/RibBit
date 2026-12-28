@@ -2,10 +2,11 @@
 
 #include "../OtherSkin.h"
 #include "QuickPage.h"
-#include "about/Logo.h"
+#include "files/OwnSkins.h"
 #include "look/Skins.h"
 #include "options/SkinSettings.h"
 #include "shell/Picture.h"
+#include "synth/instruments/Presets.h"
 #include "tests/support/Songs.h"
 
 using namespace iconsequence;
@@ -33,6 +34,10 @@ struct SkinRig : test::QuickPage {
         return names;
     }
     juce::Image picture() { return page.createComponentSnapshot(page.getLocalBounds()); }
+    juce::ToggleButton& instrumentInNotes()
+    {
+        return dynamic_cast<juce::ToggleButton&>(button("Instrument colour in the notes"));
+    }
 
     const test::SkinForATest usual{{}};
 };
@@ -113,6 +118,68 @@ TEST_CASE("a skin is no change of the song, and the song goes on playing")
     CHECK_FALSE(rig.app.editor.canUndo());
 }
 
+TEST_CASE("the switch below the cards puts the instrument colours into the notes at once, whatever skin is chosen")
+{
+    SkinRig rig;
+    const auto areMixed = [] {
+        return look::noteFill(Pitch{40}, juce::Colours::orange) != look::noteFill(Pitch{40}) ||
+               look::noteFill(Pitch{50}, juce::Colours::orange) != look::noteFill(Pitch{50});
+    };
+    const auto pictureOf = [&](const char* name) {
+        const auto image = rig.card(name).createComponentSnapshot(rig.card(name).getLocalBounds());
+        std::vector<juce::uint32> pixels;
+        for (int y = 0; y < image.getHeight(); ++y)
+            for (int x = 0; x < image.getWidth(); ++x)
+                pixels.push_back(image.getPixelAt(x, y).getARGB());
+        return pixels;
+    };
+    const auto candy = pictureOf("Candy"), gunmetal = pictureOf("Gunmetal");
+    CHECK_FALSE(rig.instrumentInNotes().getToggleState());
+    CHECK_FALSE(areMixed());
+
+    rig.click(rig.placeOf(rig.instrumentInNotes()));
+    CHECK(rig.instrumentInNotes().getToggleState());
+    CHECK(areMixed());
+    CHECK((pictureOf("Candy") != candy));
+    CHECK((pictureOf("Gunmetal") != gunmetal));
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    CHECK_FALSE(rig.app.editor.canUndo());
+
+    rig.clickCard("Daylight");
+    CHECK(rig.chosen() == juce::StringArray{"Daylight"});
+    CHECK(areMixed());
+    for (const auto* section : {"Sound", "Skins"}) {
+        rig.button(section).onClick();
+        rig.settle();
+    }
+    CHECK(rig.instrumentInNotes().getToggleState());
+    look::changeSkin({});
+    const AppModel restarted{std::make_unique<juce::PropertySet>(rig.app.settings)};
+    restarted.useChosenSkin();
+    CHECK(areMixed());
+
+    rig.click(rig.placeOf(rig.instrumentInNotes()));
+    CHECK_FALSE(areMixed());
+    CHECK(rig.chosen() == juce::StringArray{"Daylight"});
+    rig.clickCard("RibBit"); // The edge of each card has the colour of the skin that the app has.
+    CHECK((pictureOf("Candy") == candy));
+}
+
+TEST_CASE("the switch works with the keyboard and with a screen reader")
+{
+    SkinRig rig;
+    rig.instrumentInNotes().grabKeyboardFocus();
+    rig.type(juce::KeyPress{juce::KeyPress::returnKey});
+    CHECK(look::isInstrumentInNotes(rig.app.settings));
+    juce::Component& button = rig.instrumentInNotes();
+    const auto handler = button.createAccessibilityHandler();
+    CHECK(handler->getRole() == juce::AccessibilityRole::toggleButton);
+    CHECK(handler->getCurrentState().isChecked());
+    REQUIRE(handler->getActions().invoke(juce::AccessibilityActionType::press));
+    rig.settle();
+    CHECK_FALSE(look::isInstrumentInNotes(rig.app.settings));
+}
+
 TEST_CASE("every card is large enough to tap and lies inside the section at both sizes")
 {
     SkinRig rig;
@@ -128,28 +195,11 @@ TEST_CASE("every card is large enough to tap and lies inside the section at both
     }
 }
 
-TEST_CASE("the logo lies on a dark plate in a light skin, and on nothing in a dark one")
-{
-    const auto cornerBesideLogo = [](const look::Skin& skin) {
-        const test::SkinForATest ofApp{skin};
-        Logo logo;
-        logo.setSize(Logo::columns * 4 + 20, Logo::rows * 4 + 4);
-        const auto image = logo.createComponentSnapshot(logo.getLocalBounds());
-        return image.getPixelAt(Logo::columns * 4 + 2, logo.getHeight() / 2);
-    };
-    for (const auto& [name, skin] : look::readyMadeSkins()) {
-        CAPTURE(name);
-        const auto isLight = skin.panel.getPerceivedBrightness() > 0.5f;
-        CHECK(isLight == (name == "Daylight"));
-        CHECK(cornerBesideLogo(skin) == (isLight ? skin.logoPlate : juce::Colour{}));
-    }
-}
-
 namespace {
 // Notes of every pitch and of many instruments, stops, and automation notes behind them.
 Song songToLookAt()
 {
-    auto song = makeNewSong();
+    auto song = songWithFourPatterns();
     song.name = "Night at the pond";
     while (song.instruments.size() < 24) {
         song.instruments.push_back(song.instruments.front());
@@ -165,6 +215,91 @@ Song songToLookAt()
     return song;
 }
 } // namespace
+
+namespace {
+// A short tune with five instruments. The third one has its arpeggiator on.
+Song songWithFiveInstruments()
+{
+    auto song = songWithFourPatterns();
+    song.name = "Night at the pond";
+    song.instruments.clear();
+    for (const std::string name : {"Kick", "Round Bass", "Pluck", "Slow Choir", "Square Lead"}) {
+        const auto preset = std::ranges::find(builtInPresets(), name, [](const auto& each) { return each.sound.name; });
+        REQUIRE(preset != builtInPresets().end());
+        song.instruments.push_back(preset->sound);
+        song.instruments.back().sound = Identity{};
+    }
+    auto& arp = song.instruments[2].controls;
+    arp["arpeggio"] = std::string{"on"};
+    arp["arpeggio_2"] = 4.0;
+    arp["arpeggio_3"] = 7.0;
+
+    const auto put = [&](int track, int step, int pitch, int instrument) {
+        slotIn(song, 0, {track, step}) =
+            Note{.pitch = Pitch{pitch}, .instrument = InstrumentNumber{instrument}, .velocity = Velocity{110}};
+    };
+    constexpr std::array roots{57, 53, 60, 55}, chord{0, 7, 12, 16};
+    constexpr std::array melody{0, 7, 4, 12, 11, 7, 4, 2};
+    for (int step = 0; step < stepCount; ++step) {
+        const int root = roots.at(static_cast<size_t>(step / 8)), at = step % 8;
+        if (at % 4 == 0)
+            put(at / 4, step, 36, 1);
+        if (at == 0 || at == 3 || at == 6)
+            put(4 + at / 3, step, root - 12 + at, 2);
+        if (at == 2 || at == 5)
+            put(7, step, root + 24 + at, 3);
+        if (at == 0)
+            for (int voice = 0; voice < 4; ++voice)
+                put(8 + voice, step, root + 12 + chord.at(static_cast<size_t>(voice)), 4);
+        if (at % 2 == 1)
+            put(12 + at / 2, step, root + 24 + melody.at(static_cast<size_t>((step / 2) % 8)), 5);
+    }
+    return song;
+}
+} // namespace
+
+// ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures of the notes*"
+TEST_CASE("pictures of the notes without and with the colour of their instrument")
+{
+    const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
+    if (folder.isEmpty())
+        return;
+    look::AppLookAndFeel style;
+    juce::LookAndFeel::setDefaultLookAndFeel(&style);
+    const juce::ScopeGuard usualStyle{[] { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }};
+    SkinRig rig;
+    REQUIRE(rig.app.workspace.openSong(songWithFiveInstruments()));
+    rig.settle();
+    const auto press = [&](const juce::String& text) {
+        rig.button(text).onClick();
+        rig.settle();
+    };
+    const auto save = [&](const juce::String& name) {
+        for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            rig.page.setSize(size.x, size.y);
+            const auto file = juce::File{folder}.getChildFile("notes-" + name + "-" + juce::String(size.x) + ".png");
+            CHECK(savePicture(rig.page, file).wasOk());
+        }
+    };
+    for (const auto* state : {"off", "on"}) {
+        if (state == std::string_view{"on"})
+            rig.click(rig.placeOf(rig.instrumentInNotes()));
+        for (const auto* skin : {"Daylight", "RibBit"}) {
+            rig.clickCard(skin);
+            save(juce::String{"section-"} + skin + "-" + state);
+            press("Close");
+            save(juce::String{skin} + "-" + state);
+            press("Options");
+            press("Settings");
+            press("Skins");
+        }
+        rig.clickCard("Make your own...");
+        save(juce::String{"own-page-"} + state);
+        press("Options");
+        press("Settings");
+        press("Skins");
+    }
+}
 
 // ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures of the app in every skin"
 TEST_CASE("pictures of the app in every skin")
@@ -207,11 +342,18 @@ TEST_CASE("pictures of the app in every skin")
         press("Randomize");
         save("skins-own-picker-" + juce::String{skin});
         press("Buttons"); // Closes the picker.
+        rig.app.ownSkins.save(*look::chosenOwnSkin(rig.app.settings), [](const auto&) {});
+        rig.settle(); // The page takes over the file, and closes what is open under a button.
         press("Options");
         press("Settings");
         press("Skins");
         save("skins-own-section-" + juce::String{skin});
         look::choose(look::readyMadeSkins().front(), rig.app.settings, rig.window);
+    }
+    // On both sides of the lightness at which the logo changes.
+    for (const auto& [name, panels] : {std::pair{"just-below", 0xff467e8cu}, std::pair{"just-above", 0xff477f8du}}) {
+        look::changeSkin(skinOf(look::OwnSkin{.madeFrom = "RibBit", .panels = juce::Colour{panels}}), rig.window);
+        save("skins-logo-" + juce::String{name});
     }
     press("Options");
     press("About");

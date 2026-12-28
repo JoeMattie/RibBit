@@ -190,6 +190,48 @@ TEST_CASE("the page leads back to the cards, and from there to the same skin aga
     CHECK(rig.slider("Saturation of the notes").getValue() == 90);
 }
 
+TEST_CASE("the notes on the page look as in the grid, with the chosen instrument when that shows in them")
+{
+    OwnSkinRig rig;
+    const auto shows = [&](juce::Colour fill) {
+        auto& allNotes = *rig.skinPage().getChildren().getLast();
+        const auto picture = allNotes.createComponentSnapshot(allNotes.getLocalBounds());
+        for (int y = 0; y < picture.getHeight(); ++y)
+            for (int x = 0; x < picture.getWidth(); ++x)
+                if (picture.getPixelAt(x, y) == fill)
+                    return true;
+        return false;
+    };
+    const auto giveColour = [&](const OwnColour& colour) {
+        REQUIRE(rig.app.editor.apply(setInstrumentColour(InstrumentNumber{1}, colour)).ok());
+        rig.settle();
+    };
+    const auto mixedWith = [](juce::Colour colour) { return look::noteFill(Pitch{50}, colour); };
+    const juce::Colour orange{255, 160, 0}, blue{0, 60, 255};
+    auto song = makeNewSong();
+    song.instruments.push_back(song.instruments.front());
+    song.instruments.back().sound = Identity{};
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    rig.makeOwnFrom("RibBit");
+    giveColour({255, 160, 0});
+    CHECK(shows(look::noteFill(Pitch{50})));
+
+    rig.goBack();
+    rig.click(rig.placeOf(rig.button("Instrument colour in the notes")));
+    rig.click(rig.placeOf(rig.button("Change this skin...")));
+    CHECK_FALSE(shows(look::noteFill(Pitch{50})));
+    CHECK(shows(mixedWith(orange)));
+    giveColour({0, 60, 255});
+    CHECK(shows(mixedWith(blue)));
+    rig.app.workspace.undo();
+    rig.settle();
+    CHECK(shows(mixedWith(orange)));
+    rig.app.workspace.setInstrument(InstrumentNumber{2});
+    rig.settle();
+    CHECK(shows(mixedWith(look::instrumentColour(2))));
+    CHECK_FALSE(shows(mixedWith(orange)));
+}
+
 TEST_CASE("nobody loses changes by choosing another skin")
 {
     OwnSkinRig rig;
@@ -222,6 +264,48 @@ TEST_CASE("nobody loses changes by choosing another skin")
     CHECK(look::chosenSkin(rig.app.settings).name == "RibBit");
     CHECK(rig.card("RibBit").getToggleState());
     CHECK(look::colour::panel == look::Skin{}.panel);
+}
+
+TEST_CASE("Make your own... copies the changes of the skin before only when they are saved")
+{
+    OwnSkinRig rig;
+    const auto changeAndMakeOwn = [&](const juce::String& question) {
+        rig.slider("Saturation of the notes").setValue(30, juce::sendNotificationSync);
+        rig.goBack();
+        rig.card(OwnSkinRig::makeOwn).triggerClick();
+        rig.settle();
+        REQUIRE(rig.asked() == question);
+    };
+    SUBCASE("a skin without a file begins again")
+    {
+        rig.makeOwnFrom("Candy");
+        changeAndMakeOwn(juce::String::fromUTF8("Save changes to “Candy 2”?"));
+        SUBCASE("Don't save")
+        {
+            rig.answer("Don't save");
+            CHECK(rig.chosen() == look::OwnSkin{.name = "Candy 2", .madeFrom = "Candy"});
+            CHECK(rig.slider("Saturation of the notes").getValue() != 30);
+            CHECK_FALSE(rig.folders.skins.exists());
+        }
+        SUBCASE("Save")
+        {
+            rig.answer("Save");
+            CHECK(rig.chosen() == look::OwnSkin{.name = "Candy 3", .madeFrom = "Candy", .saturation = 30});
+            CHECK(rig.files() == juce::StringArray{"Candy 2.skin"});
+        }
+    }
+    SUBCASE("a skin with a file is copied as it is there")
+    {
+        rig.put("Night", skinCalled("Night"));
+        rig.openSection();
+        rig.card("Night").triggerClick();
+        rig.settle();
+        rig.click(rig.placeOf(rig.button("Change this skin...")));
+        changeAndMakeOwn(juce::String::fromUTF8("Save changes to “Night”?"));
+        rig.answer("Don't save");
+        CHECK(rig.chosen() == skinCalled("Night 2"));
+        CHECK(rig.inFile("Night") == skinCalled("Night"));
+    }
 }
 
 TEST_CASE("a skin that nobody has changed goes without a question")

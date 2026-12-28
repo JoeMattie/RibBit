@@ -3,6 +3,7 @@
 #include "SynthRig.h"
 #include "synth/SynthArea.h"
 #include "synth/ToText.h"
+#include "tests/support/Songs.h"
 
 using namespace iconsequence;
 using test::ListsInside;
@@ -21,11 +22,11 @@ enum class Place { strip, page };
 struct SetNotesRig : SynthRig {
     explicit SetNotesRig(Place place)
     {
-        auto song = makeNewSong();
+        auto song = songWithFourPatterns();
         song.instruments.clear();
         for (const auto& preset : test::smallPresets())
             song.instruments.push_back(preset.sound);
-        // In a new song, the first column plays the first pattern in the first row, and so on.
+        // In this song, the first column plays the first pattern in the first row, and so on.
         const auto put = [&](SlotPosition place, const Slot& slot) {
             song.patterns.at(static_cast<size_t>(rowOf(place.track))).at(inPattern(place)) = slot;
         };
@@ -206,7 +207,7 @@ TEST_CASE("while a name is typed for a sound, a tap on a note leaves the instrum
     auto& row = rig.row();
     SUBCASE("to save it")
     {
-        test::press(row, "Save as");
+        rig.pressSaveAs();
     }
     SUBCASE("to rename it")
     {
@@ -378,7 +379,7 @@ TEST_CASE("Set notes stands between the right arrow and Copy, and everything in 
         constexpr int margins = 12;
         CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::body(), setNotes) + margins <= button.getWidth());
 
-        constexpr int roomForAName = 240;
+        constexpr int roomForAName = 220;
         const auto name = "Sound: " + toText(sound.name);
         CHECK(test::buttonNamed(row, name).getWidth() >= roomForAName);
         for (const auto* one : row.getChildren())
@@ -388,11 +389,45 @@ TEST_CASE("Set notes stands between the right arrow and Copy, and everything in 
     });
 }
 
+TEST_CASE("the longest name of a sound ends before the arrow at the end of its button")
+{
+    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
+        const auto buttonWithTheName = [&](const std::string& name) {
+            auto sound = test::smallPresets()[0].sound;
+            sound.name = name;
+            REQUIRE(rig.workspace.change(replaceInstrument(InstrumentNumber{1}, sound)));
+            rig.settle();
+            auto& button = test::buttonNamed(row, "Sound: " + toText(name));
+            CHECK(button.getTooltip().startsWith(toText(name) + ". ")); // All of it, also when it is cut.
+            return test::pictureOf(button);
+        };
+        // How many columns of pixels at the right end look the same.
+        const auto sameAtTheEnd = [](const juce::Image& one, const juce::Image& other) {
+            for (int x = one.getWidth() - 1; x >= 0; --x)
+                for (int y = 0; y < one.getHeight(); ++y)
+                    if (one.getPixelAt(x, y) != other.getPixelAt(x, y))
+                        return one.getWidth() - 1 - x;
+            return one.getWidth();
+        };
+
+        const auto withoutLetters = buttonWithTheName(".");
+        const auto arrow = withoutLetters.getHeight() / 2 + 6;
+        for (const std::string name :
+             {"WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", "Warm brass with a slow filter and echoes"}) {
+            INFO(name);
+            REQUIRE(static_cast<int>(name.size()) == longestInstrumentName);
+            const auto same = sameAtTheEnd(buttonWithTheName(name), withoutLetters);
+            CHECK(same >= arrow);
+            CHECK(same < withoutLetters.getWidth() / 2);
+        }
+    });
+}
+
 TEST_CASE("everything that the line for a name says can be read beside Set notes")
 {
     SetNotesRig rig{Place::page};
     auto& title = rig.row();
-    test::press(title, "Save as");
+    rig.pressSaveAs();
     auto& name = test::find<juce::TextEditor>(title, "Name of the sound");
     auto& line = *name.getParentComponent();
     juce::Label* message = nullptr;

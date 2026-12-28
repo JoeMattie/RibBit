@@ -112,8 +112,9 @@ On the left is the open song. On the right is one folder with its path, its fold
 | Open with unsaved changes | "You are about to lose changes in [open song]. Save them before opening [other song]?" with **Save and open**, **Lose changes** and **Cancel**. Escape is Cancel. When saving fails, nothing is opened. |
 | Choosing a name that exists | The system's save window asks before replacing it. |
 | The file changed on disk since it was opened or saved | Its checksum shows it. Save says so and offers **Save as** or **Replace**. This protects a song edited in two places. |
+| Right before a save writes | Right before the save writes, the app looks once more whether the path still leads to the same file. If not, nothing is saved, and **Try again** begins with a new look. |
 | The file is read-only or gone | Read-only: Save becomes Save as. Gone: Save writes it again. |
-| The drive cannot rename safely | A finished file gets its name in a way that never replaces another file. macOS cannot do that on some drives, such as USB sticks in ExFAT or FAT32 format. There the app writes nothing, exports included. It says so before it starts, and asks for another place: "Files cannot be saved safely on this drive. Save somewhere else, then copy the finished file here in Finder." For an own sound, nobody can choose a place, so the message says that a song keeps the sounds it uses. |
+| The drive cannot rename safely | A finished file gets its name in a way that never replaces another file. macOS cannot do that on some drives, such as USB sticks in ExFAT or FAT32 format. There the app writes nothing, exports included. A song from such a drive opens, and the app says at once that it cannot be saved there. When it is saved, it says so and asks for another place: "Files cannot be saved safely on this drive. Save somewhere else, then copy the finished file here in Finder." The window for its new file starts in the folder for songs, and not beside the song. For an own sound, nobody can choose a place, so the message says that a song keeps the sounds it uses. |
 | A save replaces a song file that still has 8 tracks | It opens without a message. Older versions of RibBit cannot open what is saved now. So the first Save puts a copy of the file beside it, "Night loop (8 tracks).rib", with exactly the same content. If the name is taken, a number follows, because nothing is ever replaced. Only then does it save, and it says once where the copy is. **No copy, no save:** if the copy cannot be made, the file stays as it was, and Save says why. The same goes for every other way to replace such a file: Save in "Save changes to *title*?", Save after recovery, Save as and Export project file over an old song, and a file that changed on disk. Under a new name, nothing is replaced, so it needs no copy. |
 | A save after Instrument Track Lock Mode lost instruments | The first Save after the mode was switched keeps the old song beside it as "Night loop (before lock mode).rib" when at least one note loses its instrument, also when the mode is off again by then. If Undo brought the instruments back, there is no copy. A recovery copy remembers whether the mode was switched since the last Save. The rules are those for a song with 8 tracks. |
 | An export to a link | An export as sound or picture never replaces the file behind a link. RibBit says that the name is a link and offers another place. |
@@ -142,6 +143,8 @@ A question can come when nobody expects it, and a click or Return can be on its 
 Louie has said no more than that. **All that follows in this section is a Proposal,** apart from the zip, which is like this since 0.1.0-test.23.
 
 **On a Mac nothing changes.** The three folders stay in `RibBit` in Documents, whatever folder the app is in. So every release finds the same songs, and there is nothing to bring over. The app does not keep [spare copies](#spare-copies) there either, because nobody deletes the songs together with an old release. That is easy to change, if Louie wants them on a Mac too.
+
+Own skins are not beside the app. New ones go into the folder `RibBit/Skins` in Documents, so that every release finds them. The app also reads a folder Skins beside itself.
 
 The folder that holds the three is the **home folder**. The app looks for it at every start, so songs come along when a person moves the folder or a USB stick gets another letter. For a new copy of the app, which has no songs or sounds beside it yet, it is the folder of the app, unless one of these is true. Then it is `RibBit` in Documents, and the app says why. The first that is true counts:
 
@@ -354,8 +357,8 @@ This changes no file. The old folder stays as it is, the file here has the saved
 | What the app finds | What happens |
 |---|---|
 | Nothing is noted about the file, for example after **Later**, **Leave them there** or an error | The song keeps its old file. Save asks before it replaces that one, and then says: "Saved Lake.rib, but not in the Songs folder beside the app. It is in …" |
-| It was brought over, but the file here was deleted or renamed since then, or another file has its name now | The song has no file any more. Save asks for a name and begins beside the app. |
-| In the place of its file, or of a folder around it in the Songs folder, there is a link to something else now | The same. Capital letters alone make no difference, unless the disk has both names. A link to the folder of the app itself, or to one around it, changes nothing. |
+| It was brought over, but the file here was deleted or renamed since then, or another file has its name now, also one that was brought over later from somewhere else | The song has no file any more. Save asks for a name and begins beside the app. |
+| In the place of its file, or of a folder around it in the Songs folder, there is a link to something else now | The same. For a song that stays in the old folder, this counts there. Nobody has noted whether there was a link before, so each one counts as new. Capital letters alone make no difference, unless the disk has both names. A link to the folder of the app itself, or to one around it, changes nothing. |
 | Something cannot be read just now | That is no answer. Save says "Nothing was saved.", with **Try again** and **Other name**. The dot and the recovery copy stay. |
 
 **A song that could only be read in part** has two files that must stay as they are: the old one and the one that was brought over from it. Save, Save as and Export project file refuse both, also after a crash and a new start. Only the note tells which file came from the old one, and the note can be lost. When the original is outside the app's folder, Save, Save as and Export project file refuse to replace an existing file anywhere inside that folder, including Songs and Exports. A free name works. Once the song has a file of its own, Save goes on in that one.
@@ -512,15 +515,16 @@ A field missing from an older file, or an unknown one in a newer file, is normal
 | Field | Kind | Range | Default | Notes |
 |---|---|---|---|---|
 | `format` | text | exactly `pattern-song` | none | Missing or different: not our file, so refuse it. |
-| `formatVersion` | whole number | 1 or more | none | The version of these rules that the file needs, from 2 to 8. It is 3 only with a pulse of its own width, 4 only with [another wave of its own width](#the-width-of-a-wave-in-a-file), 5 only with Instrument Track Lock Mode on, 6 with automation notes, 7 with another oscillator or a changed Volume for all four, and 8 with a drawn wave. [Version 1](#songs-of-version-1) had 8 tracks. Missing or invalid: damaged. |
+| `formatVersion` | whole number | 1 or more | none | The version of these rules that the file needs, from 2 to 10. It is 3 only with a pulse of its own width, 4 only with [another wave of its own width](#the-width-of-a-wave-in-a-file), 5 only with Instrument Track Lock Mode on, 6 with automation notes, 7 with another oscillator or a changed Volume for all four, 8 with a drawn wave, 9 with shared effects or a send, and 10 with the arpeggiator or an arp note. [Version 1](#songs-of-version-1) had 8 tracks. Missing or invalid: damaged. |
 | `oldestReader` | whole number | 1 to `formatVersion` | `formatVersion` | The oldest version that can still make sense of this file. Now 2, so an app from before the four rows refuses it and leaves it alone. |
 | `savedBy` | text | up to 100 characters | empty | `PatternSequencer` and the version of the app, for information only. The name that people know is not in the file, because it could change. |
 | `song` | object | – | none | Missing: damaged. |
 | `shape` | object | – | none | How many patterns play together, and how large they are. [See below](#shape). Missing: damaged. |
 | `tracks` | list | exactly 16 | all defaults | In order, track 1 first. Extra ones are dropped. |
+| `effects` | list | up to 8 entries | FX 1 holds the usual delay | Each entry has `place` from 1 to 8, `kind`, `settings`, and `on` with false for one that is off. Without the list, FX 1 holds the usual delay. |
 | `master` | object | – | all defaults | |
 | `instruments` | list | 1 to 99 | one starting sound | |
-| `savedSounds` | list | up to 200 | empty | [Room for a later feature](#savedsounds). Written only when it holds something, so a file without it is not damaged. |
+| `savedSounds` | list | up to 200 | empty | The sounds saved in this song, shown under **SAVED** in **This song**. Written only when it holds something, so a file without it is not damaged. |
 | `patterns` | list | up to 1,000 | none | Missing: damaged. There are only 1,000 [numbers](#patterns), so any others are dropped as a repair. |
 | `order` | list of lists | 1 to 500 entries | none | One list for each column of the song: the 4 pattern numbers from the top row down, with `null` for an empty slot. Anything else in a slot leaves it empty, as a repair. A column without any pattern is dropped as a repair. Missing, or empty after that: damaged. More than 500: refused. |
 
@@ -549,10 +553,13 @@ The numbers stand in the file so that a later version can have others. This vers
 | `tracks[].volume` | whole number | 0 to 100 percent | 60 |
 | `tracks[].mute` | true or false | – | false |
 | `tracks[].solo` | true or false | – | false |
+| `tracks[].sends` | list of 8 whole numbers | 0 to 100 percent | all 0 |
 | `master.volume` | whole number | 0 to 100 percent | 100 |
 
 - **Shuffle** 100 makes even steps half a step late, as measured in [How shuffle moves notes](feature-spec.md#how-shuffle-moves-notes). **Instrument Track Lock Mode** is written only when true. `S` in that formula is `shuffle` ÷ 100.
 - **Volume** is how much of the signal gets through: 100 is all of it and 50 is half. It is not a fader position, so a fader can be drawn differently later without changing any song.
+- **Sends** are the eight amounts from a track to the eight shared effects, in the order FX 1 to FX 8. They stand after the volume, MUTE and SOLO of the track. They are written only when at least one is not 0.
+- **Shared effects:** Version 9 adds the shared effects. `sends` of a track is a list of eight whole numbers from 0 to 100. `effects` names the places that hold something, each with `place` from 1 to 8, `kind`, `settings`, and `on` with false for one that is off. Without the list, FX 1 holds the usual delay.
 
 The [mixer](feature-spec.md#2-ours-tracks-instruments-and-mixing) has a limiter that is always on, so nothing is saved for it. It also says which tracks are heard: mute wins over solo.
 
@@ -583,9 +590,10 @@ The controls, their ranges and their defaults belong to the [synth proposal](syn
 | Starting value | Used when someone makes a new instrument. |
 | Value when missing | Used when a file does not have this control. It must leave the sound as it was before the control existed. Often it equals the starting value. |
 
-- **Choices that look like numbers** are still ids: `"4_steps"` for `lfo_steps` and `"3_per_step"` for `roll`. So is on and off: `"on"` for `lfo_sync`.
+- **Choices that look like numbers** are still ids: `"4_steps"` for `lfo_steps`, `"3_per_step"` for `roll`, and `"all_at_once"` for `arpeggio_speed`. So is on and off: `"on"` for `lfo_sync` or `arpeggio`.
 - **`sound_volume`** is the **Volume** of all four oscillators, from 0 to 2, default 1. **`wave_start`** is where in its cycle a wave begins, from 0 to 100%, default 0; it has no control on the panel. A file has them only when they are not at the default.
-- **Oscillators 2 to 4:** `settings` can end with `oscillators`, a list of up to three entries for oscillators 2 to 4. Each entry is an object with the settings of a sound, without `glide_time`, `sound_volume`, `chord` and `roll`, which belong to the whole sound, and with `oscillator`, which is `"on"` or `"off"`. When `oscillator` is missing, it is on. An oscillator that was never on is `null`, and nothing stands after the last one that was. A sound whose other oscillators were never on has no list. A fifth entry is left out, as a repair.
+- **Arpeggiator:** `arpeggio` (`off`, `on`), `arpeggio_1` to `arpeggio_5` (a whole number from -24 to 24, or `off`), `arpeggio_speed` (`1_per_step`, `2_per_step`, `3_per_step`, `4_per_step`, `6_per_step`, `8_per_step`, `all_at_once`). They stand with the first oscillator and count for all. Usual: `off`, 0, four times `off`, `4_per_step`. If one is different, all seven are in the file.
+- **Oscillators 2 to 4:** `settings` can end with `oscillators`, a list of up to three entries for oscillators 2 to 4. Each entry is an object with the settings of a sound, without `glide_time`, `sound_volume`, `chord`, `roll`, `arpeggio`, `arpeggio_1` to `arpeggio_5` and `arpeggio_speed`, which belong to the whole sound, and with `oscillator`, which is `"on"` or `"off"`. When `oscillator` is missing, it is on. An oscillator that was never on is `null`, and nothing stands after the last one that was. A sound whose other oscillators were never on has no list. A fifth entry is left out, as a repair.
 - **Drawn wave:** `drawn_wave` is an object with `name` (up to 40 characters) and `points` (2 to 1,024 whole numbers from -10,000 to 10,000). `waveform` is `"drawn"` to play it. A sound holds at most one drawn wave for each oscillator, and it stays in the sound when another wave is chosen. A file has `drawn_wave` only when there is one; if `waveform` is `"drawn"` without one, the reader puts the usual wave back as a repair. An older release plays the notes without the drawn wave, says that the sound was made with a newer version, and keeps the wave.
 - **`tune`, `fine_tune` and `sub_octave`** are whole numbers, and saved as numbers. `fine_tune` counts hundredths of a semitone, from -100 to 100. It is 0 when missing.
 - **The length of a note** is the [Length control](synth-proposal.md#features-decided-by-louie). `length_ms` is a number from 10 to 10,000, or `"off"`. `length_steps` is a choice: `"0.1_steps"` to `"2_steps"` in tenths, 3, 4, 6, 8, 12, 16 or 32 steps, or `"off"`. `length_sync` is `"off"` or `"on"` and says which of the two counts. Both keep their value when it changes. All three are `"off"` when missing.
@@ -666,6 +674,8 @@ The names are fixed, count from 1 as on screen, and never name `oscillator.1`. T
 |---|---|
 | `instrument.6.cutoff` | `cutoff` of instrument 6, for oscillator 1 or for the whole sound |
 | `instrument.6.oscillator.2.cutoff` | the same for oscillator 2, 3 or 4 |
+| `instrument.6.arpeggio_1` | pitch 1 of the arpeggiator of instrument 6, for the whole sound |
+| `own_instrument.2.arpeggio_speed` | speed of the arpeggiator of the instrument of the second track of the pattern row, which goes along to another row |
 | `own_instrument.2.oscillator.4.pan` | the same for the instrument of the second track of the pattern row, which goes along to another row |
 | `track.3.volume`, `track.3.mute`, `track.3.solo` | the fader, MUTE or SOLO of track 3; MUTE and SOLO are `"on"` or `"off"` |
 | `own_track.2.volume`, `own_track.2.mute`, `own_track.2.solo` | the same for one of the pattern's own four tracks, which goes along to another row |
@@ -675,7 +685,7 @@ Values follow [Sound controls](#sound-controls). A name this app does not know i
 
 ### `savedSounds[]`
 
-**Decided** by Louie on 2026-12-24: on the synth page, the open song gets a folder of its own, and Save as there can put a sound into it. **The folder itself comes later.** Until then, nothing in the app shows or changes this list. It has its place in the file from the start, so that an app of today keeps it when it saves a song that was made with a later one.
+**Built in test 54.** On the synth page, the open song has a folder of its own, **This song**. **SAVED** shows the sounds that you have saved in this song, in the order of this list. Both go along with the song file. A sound that a folder of your own also has is kept separately here. The list is written only when it holds something, so an older app keeps it when it saves the song.
 
 - **What it holds:** only the versions that a person makes with Save as on the synth page. The sounds that the instruments use are in `instruments` already, with all their settings, and are not repeated here.
 - **Each entry** is what `sound` is in [a sound on its own](#a-sound-on-its-own): `name`, `drum`, `synthVersion` and `settings`, with the same rules and limits as in `instruments[]`. The order of the list stays as it is.
@@ -705,8 +715,10 @@ Values follow [Sound controls](#sound-controls). A name this app does not know i
 | `instrument` | whole number | 1 to 99 | 1 | Notes |
 | `velocity` | whole number | 1 to 127 | 127 | Notes |
 | `glide` | true or false | – | false | Notes |
+| `arpeggio` | list | always 5 values from -84 to 84, or `"off"` | none | Arp notes |
 
 - **Pitch** is the MIDI note number. 60 is middle C, shown as `C-2`.
+- **Arp notes:** an `arpeggio` list of five values from -84 to 84 or `"off"`, counted from `pitch`, such as `[0,4,7,"off","off"]`. An arp note is its whole chord, whatever its instrument's arpeggiator says, and takes only the speed from that instrument. A note without the list is a plain note.
 - **Velocity** 127 is full level. The sound is multiplied by `velocity` ÷ 127.
 - **Velocity 0 does not exist** in our songs, as the [feature spec](feature-spec.md#details-that-follow-from-those-decisions) says, and the app never writes it. If a file holds 0 or less, the reader makes it 1 and reports a repair, like any value outside its range. The note keeps its place and still ends the one before it. It is 42 dB quieter than a full note, so almost silent.
 - **Cannot be placed:** a cell whose `track`, `step` or `type` is missing or not allowed, or a note without a `pitch`, is dropped as a repair. If two cells share a slot, the first one stays.
@@ -803,7 +815,7 @@ A preset is one instrument in a file, with the same rules. Which screens save an
 | File ending | `.bit` (**Decided**) |
 | Where | On Windows, `RibBit\Sounds` beside the app, or in Documents for the exceptions under [Beside the app, on Windows](#beside-the-app-on-windows). On a Mac, `RibBit\Sounds` in the user's Documents folder. Own waves are `.bit` files in the `Waves` folder inside it |
 | `format` | `pattern-sound` |
-| `formatVersion`, `oldestReader`, `savedBy` | As in a song, with numbers of its own: `formatVersion` is 1, or 2 with a pulse of its own width, 3 with [another wave of its own width](#the-width-of-a-wave-in-a-file), 4 with another oscillator or a changed Volume for all four, or 5 with a drawn wave, and `oldestReader` is 1. |
+| `formatVersion`, `oldestReader`, `savedBy` | As in a song, with numbers of its own: `formatVersion` is 1, or 2 with a pulse of its own width, 3 with [another wave of its own width](#the-width-of-a-wave-in-a-file), 4 with another oscillator or a changed Volume for all four, 5 with a drawn wave, or 6 with the arpeggiator, and `oldestReader` is 1. |
 | `sound` | An object with `name`, `drum`, `synthVersion` and `settings`, exactly as in `instruments[]` but without `number` and `colour` |
 
 Loading a preset copies it into the song, once the song with the preset in it has passed the [check](#limits). Changing or deleting the preset file later has no effect on the song.
@@ -816,7 +828,7 @@ Loading a preset copies it into the song, once the song with the preset in it ha
 |---|---|
 | The question | Delete turns into **Really delete?** in the same place, with a warning sign. The text above it asks "Really delete “Bass”?" with the whole name of the sound that goes. A screen reader gets that question, with the whole name, as the title of the button. |
 | Rename, beside it | It keeps its place and does nothing while the question is there. So a click there after a wrong one on Delete deletes nothing, and the question stays. |
-| What counts as yes | A press on Really delete? that began after a rest of half a second, as with [every question](#answers). It is as long as the system's double-click time if that is longer, one second at most. Every press that comes too early starts the rest again. So fast clicks on Delete never delete, however many they are. The rest also starts again when the window of the app comes back from behind another one, so the click that brings it back never deletes. Return and Escape never delete, unless somebody goes to that button with the keyboard after the question has come. When Delete has the keyboard and turns into the question, the keyboard goes to Show controls. That also holds when it happens while another window is in front or RibBit is minimised. When it happens under Options, the keyboard is in the panel once Options closes. A click that comes too early does not lead the keyboard to that button. |
+| What counts as yes | A press on Really delete? that began after a rest of half a second, as with [every question](#answers). It is as long as the system's double-click time if that is longer, one second at most. Every press that comes too early starts the rest again. So fast clicks on Delete never delete, however many they are. The rest also starts again when the window of the app comes back from behind another one, so the click that brings it back never deletes. Return and Escape never delete, unless somebody goes to that button with the keyboard after the question has come. When Delete has the keyboard and turns into the question, the keyboard goes to Edit. That also holds when it happens while another window is in front or RibBit is minimised. When it happens under Options, the keyboard is in the panel once Options closes. A click that comes too early does not lead the keyboard to that button. |
 | What takes the question back | Four seconds without an answer, or another sound. |
 
 ### Newer, older and damaged files
@@ -872,15 +884,18 @@ Every release before the one with 16 tracks made them. A pattern had all 8 track
 | | 6 | Automation notes on the back of a pattern | 2 |
 | | 7 | More than one oscillator in a sound, or a changed Volume for all four | 2 |
 | | 8 | A drawn wave in a sound | 2 |
+| | 9 | Shared effects and sends | 2 |
+| | 10 | The arpeggiator, or an arp note | 2 |
 | Sound | 1 | – | 1 |
 | | 2 | A pulse of its own width | 1 |
 | | 3 | Any other wave of its own width | 1 |
 | | 4 | More than one oscillator, or a changed Volume for all four | 1 |
 | | 5 | A drawn wave | 1 |
+| | 6 | The arpeggiator | 1 |
 
 **When to raise the numbers.** Any release that adds or changes something in the file, even one synth control, takes the next `formatVersion`. It raises `oldestReader` only if an older app could no longer make sense of the file, for example because an existing field now means something else.
 
-**A file gets the number of the newest thing in it,** not the newest number that the app knows. A song with automation notes but no newer thing is version 6; a song with another oscillator or a changed Volume for all four is version 7; a sound with a drawn wave makes the song version 8 and the sound version 5. A song with Instrument Track Lock Mode on alone is version 5. Otherwise, a song without a width that needs a higher number is still version 2, so older releases open it without a message. That holds for its instruments and for `savedSounds`. A setting that the app does not know does not count. An old song with a `chord` turns its chord notes into oscillators when it opens, and gets version 7 at its next Save.
+**A file gets the number of the newest thing in it,** not the newest number that the app knows. A song with automation notes but no newer thing is version 6; a song with another oscillator or a changed Volume for all four is version 7; a sound with a drawn wave makes the song version 8 and the sound version 5; a song with effects or a send is version 9; a song with the arpeggiator or an arp note is version 10, and a saved sound with the arpeggiator is version 6. A song with Instrument Track Lock Mode on alone is version 5. Otherwise, a song without a width that needs a higher number is still version 2, so older releases open it without a message. That holds for its instruments and for `savedSounds`. A setting that the app does not know does not count. An old song with a `chord` turns its chord notes into oscillators when it opens, and gets version 7 at its next Save. An old sound with a `roll` becomes an arpeggiator when it opens, and gets version 10 at its next Save.
 
 **What is missing** counts as damage only from the version on that brought it. Songs of version 2 and sounds of version 1 have all the fields of the tables above, so a gap in them is reported.
 
@@ -900,7 +915,7 @@ Files may come from strangers. The app must never crash on one, and never run or
 | Lists and objects inside each other | 32 levels. The whole file is level 1, so the value of a setting starts at level 5. |
 | Settings and choices this app does not know, for each instrument and each saved sound | 262,144 bytes (256 KB). Count how much shorter the song file would be without them. |
 | The whole song | 134,217,728 bytes (128 MB) |
-| Values in a file that is read, each name counted as one | 17 million. A song within the other limits has fewer than 16 million. |
+| Values in a file that is read, each name counted as one | 18 million. A song within the other limits has fewer than 17 million. |
 
 Over a limit, the app refuses, and nothing changes: not the open song, its undo list or any file.
 
@@ -910,19 +925,19 @@ Over a limit, the app refuses, and nothing changes: not the open song, its undo 
 
 ### Room for later features
 
-Planned next is a small step sequencer inside a sound. Effects, such as echo and reverb, are also planned. Automation notes, drawn waveforms and up to four oscillators in a sound are built. This is how the rest would fit, and what an older app would make of it:
+Planned next is a small step sequencer inside a sound. Automation notes, drawn waveforms, up to four oscillators in a sound, the arpeggiator, the shared effects with a delay, and sounds saved in a song are built. Reverb and filter come as further kinds of effect later. This is how the rest would fit, and what an older app would make of it:
 
 | Later feature | How a song would hold it | What an older app does |
 |---|---|---|
 | Step sequencer inside a sound | A new setting that is a list of steps | Plays the plain note. **Keeps** the steps when saving. |
 | Any other new control inside a sound, such as a bitcrusher | A new setting | Plays the sound without it. **Keeps** it when saving. |
-| Effect channels A to E | A new top-level part, and a destination for each track. Missing means Main. | Plays without effects. They are **not** in a copy it saves. |
+| Further kinds of effect, such as reverb and filter | Another `kind` in one of the eight `effects` places, with its own settings. | Plays without it. A copy it saves keeps the known places only. |
 
 The original file is safe in every case, because the first Save asks for a new name. When effects would be missing from the copy, the app says so before saving. A song that only uses newer sounds, saved in an older app, sounds right again in the newer one.
 
 **There is room for four drawn waves and more.** An older app refuses a sound with more than [262,144 bytes](#limits) that it does not know. Four waves of 1,024 points, each 10 characters long, leave 156,526 bytes of that, even when each new oscillator has every setting that a sound has today. With 24 characters, the most that a number needs, they leave 99,182. All other new settings, such as the steps of the sequencer, must fit into the rest. The tests hold [a song and a sound](../../songfile/format/tests/later/README.md) of this kind. The made-up names in them are only `drawn_wave` and `detune`; the others are real.
 
-**An old chord** becomes oscillators when its sound opens: when a sound has a `chord` without a `roll`, each chord note becomes an oscillator and `chord` is set to `off`. **The names `chord` and `roll` stay known to the reader for good,** and never get another meaning. A later version may turn them into other settings when it opens a file. The file changes only when the person saves.
+**An old chord** becomes oscillators when its sound opens: when a sound has a `chord` without a `roll`, each chord note becomes an oscillator and `chord` is set to `off`. An old `roll` becomes an arpeggiator with the same notes and speed when its sound opens, and `roll` is set to `off`. **The names `chord` and `roll` stay known to the reader for good,** and never get another meaning; `roll` is only a legacy file setting. The file changes only when the person saves.
 
 **Permanent names.** Automation notes point at a setting. Every setting therefore has one full name, made from its place in the file, and it never changes:
 
@@ -933,7 +948,9 @@ The original file is safe in every case, because the first Save asks for a new n
 | `instrument.2.cutoff` | `cutoff` in the `settings` of the instrument with number 2, for oscillator 1 or the whole sound |
 | `instrument.6.oscillator.2.cutoff` | `cutoff` in the second entry of `oscillators` for instrument 6 |
 | `own_instrument.2.oscillator.4.pan` | the same for the instrument of the second track of the pattern row |
-| `channel.A.delay.feedback` | Later, for effects |
+| `track.3.send.1` | what track 3 sends to FX 1 |
+| `effect.1.on` | FX 1 on or off |
+| `effect.1.delay.repeats` | Repeats of a delay in FX 1 |
 
 **How the rules are met:**
 
@@ -1010,7 +1027,7 @@ Everything in this section is **Proposal**, unless it says **Decided**, for the 
 
 | Setting | Length of the file |
 |---|---|
-| Let the last sounds fade out | At the end of the last step, every note still held is let go, as if by a stop. The file goes on until **nothing has anything left to play**, or up to the longest tail of 10 seconds. If it gets that far, the last 2 of those fade to silence. |
+| Let the last sounds fade out | At the end of the last step, every note still held is let go, as if by a stop. The file goes on until **nothing has anything left to play**, or up to the longest tail of 10 seconds. An export as sound waits until the last echo is over, for 10 seconds at most. If it gets that far, the last 2 of those fade to silence. |
 | Stop exactly at the last step | Exactly the song length. The last 5 milliseconds fade to zero, so that there is no click. |
 
 The synth says when no voice is left. Do not listen for silence: an LFO on the volume can make a note silent for a moment, and then it comes back. Later effects must answer the same question. This is rule R15 of [later features](later-features.md#in-the-sound-engine).
@@ -1073,7 +1090,14 @@ The path can be too long as well. That depends on the folder, so it counts only 
 
 ### Versions in file names
 
-**Decided** by Louie, 2026-12-27: songs whose names differ only in a version number are versions of one song, and a mode of the SONG window will show them as one entry. The part that reads the names is ready, and no window uses it yet.
+**Decided** by Louie, 2026-12-27: songs whose names differ only in a version number are versions of one song, and a mode of the SONG window shows them as one entry. **Version mode** is off at first and RibBit remembers the choice. With it on:
+
+- All versions of a song are one entry, with the name without the number, the date of the newest version and how many versions there are. When an older version is open, the entry says which, such as "v3 open, newest v7", and counts as the open song; **Open** goes to the newest one.
+- **Open**, the picture and **Overwrite** mean the newest version. **Delete** first lists every version by name, and deleting removes all of them. Moving an entry moves all of its versions.
+- **Save New Version** stands where **Save new** would be grey. It saves the open song as a new file with the next number and goes on with it. The version before stays as it was last saved. A double click makes one version.
+- **Rename** changes the names of all versions when the words before the number change, and a line says how many files that is before it is pressed. A new number is only for the open file. If the folder already has versions of the new name, Rename is grey. With another number as well, only the open file gets the name.
+- If a Rename for all versions stops in the middle, turn Version mode off and give the remaining files the new name one by one.
+- With Version mode off, all files are shown separately, as before.
 
 A number at the end of a name is a version only if a sign stands directly before it, or a letter that stands alone. It can be in brackets.
 
@@ -1219,6 +1243,7 @@ At the end of the song, every held sound ends with the last step.
 **Length** does not shorten a note in the file. When it is over before a glide note comes, that note starts anew, as in playback.
 
 - **Glide note with a missing instrument.** While a sound is held, lines 3 and 4 come first. A glide [keeps the sound that is already playing](feature-spec.md#glide-and-instruments), so the glide note's own instrument is not looked at, whether it exists or not. With nothing held, line 6 applies.
+- **An arp note in lines 3 and 4:** for an arp note, they count for each pitch by itself.
 - **Glide note after a note with a missing instrument.** Nothing is held, so it is an ordinary note, by line 5 or 6.
 - **Velocity 0** needs no line, because songs [cannot hold it](#cells). A glide to velocity 1 follows lines 3 and 4 like any other.
 - **A sound that ends by itself,** as drums do with Sustain at 0%, is no longer held from then on. The synth decides when that is, so ask its code. Its note is still written up to the next note or stop, which keeps lengths on the grid.
@@ -1228,7 +1253,7 @@ At the end of the song, every held sound ends with the last step.
 
 **Decided.** The synth can [turn one typed note into a chord](synth-proposal.md#chords-in-detail), but the MIDI file holds only the note in the grid. In Louie's words: "in midi it should only export as the single note trigger in the grid. any chords are being done by the synth and has nothing to do with midi."
 
-So Chord and Roll change nothing in the file, and there is no setting for it. MP3 and WAV hold the sound itself, so chords are heard there. Automation notes are not in the MIDI file either; a track that only an automation note opens is in it, as in playback, and WAV and MP3 files sound like playback.
+So Chord and Roll change nothing in the file, and there is no setting for it. An arp note is the exception. It has a chord of its own, and the file holds that whole chord for the length of the note. The five pitches of an instrument with Arp on stay out, like Chord and Roll. A pitch that is in the chord twice counts once. With all five pitches off, the note is its own key. In a glide, the pitches that both notes have go on as one long note; only the others end and start. MP3 and WAV hold the sound itself, so chords are heard there. Automation notes are not in the MIDI file either; a track that only an automation note opens is in it, as in playback, and WAV and MP3 files sound like playback.
 
 ### Exact file layout
 

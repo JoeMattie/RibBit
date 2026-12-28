@@ -63,7 +63,6 @@ private:
 ControlTile::ControlTile(OpenInstrument& openInstrument, const ControlInfo& control)
     : instrument(openInstrument), info(control), turn(openInstrument, control)
 {
-    setTitle(toText(info.group) + " " + toText(info.name));
     setDescription(toText(info.explanation));
     setWantsKeyboardFocus(true);
     setRepaintsOnMouseActivity(true);
@@ -84,17 +83,31 @@ void ControlTile::refresh()
         stopTyping(false);
         letGo();
     }
-    const Shown now{shownValue(), instrument.value(info), instrument.presetValue(info), instrument.isInNote(info)};
+    const Shown now{instrument.text(info), instrument.value(info), instrument.presetValue(info),
+                    instrument.isInNote(info),
+                    instrument.showsArpNote(info) ? instrument.arpNoteName() : juce::String{}};
     if (shown == now)
         return;
     shown = now;
-
-    const auto toSet = info.choices.empty() ? "Drag to change, tap to type." : "Drag to change, tap to choose.";
-    setTooltip(toText(info.explanation) + "\n" + toSet + " Double-tap for the preset's " +
-               valueText(info, now.fromPreset) + ".");
+    describe(now);
     if (auto* handler = getAccessibilityHandler())
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
     repaint();
+}
+
+void ControlTile::describe(const Shown& now)
+{
+    const auto name = toText(info.group) + " " + toText(info.name);
+    const auto toSet = info.choices.empty() ? "Drag to change, tap to type." : "Drag to change, tap to choose.";
+    if (now.arpNote.isEmpty()) {
+        setTitle(name);
+        setTooltip(toText(info.explanation) + "\n" + toSet + " Double-tap for the preset's " +
+                   valueText(info, now.fromPreset) + ".");
+    } else {
+        setTitle(name + " of " + now.arpNote);
+        setTooltip("A pitch of the selected note, in semitones from its key.\n" + juce::String{toSet} +
+                   " The sound stays as it is.");
+    }
 }
 
 void ControlTile::enablementChanged()
@@ -122,7 +135,7 @@ void ControlTile::mouseDown(const juce::MouseEvent& event)
         return;
     letGo(); // In case the last release never arrived.
     escape.pressed();
-    if (const auto sound = instrument.oscillatorHere())
+    if (const auto sound = instrument.controlHere(info))
         drag = Drag{event.source, event.position, false, sound, pressesSoFar()};
 }
 
@@ -211,11 +224,11 @@ void ControlTile::tap()
     }
 }
 
-void ControlTile::mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
+void ControlTile::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
 {
     if (drag || isTyping() || !isEnabled())
         return;
-    turn.turnWheel(wheel);
+    turn.turnWheel(wheel, event.mods);
     refresh();
 }
 
@@ -247,11 +260,6 @@ void ControlTile::backToPreset()
     refresh();
 }
 
-juce::String ControlTile::shownValue() const
-{
-    return instrument.isReadable(info) ? valueText(info, instrument.value(info)) : juce::String{};
-}
-
 double ControlTile::unitsForWholeRange() const
 {
     const auto step = turn.stepDistance();
@@ -266,7 +274,7 @@ void ControlTile::startTyping(const juce::String& firstLetters)
 {
     if (!info.choices.empty())
         return;
-    const auto sound = instrument.oscillatorHere();
+    const auto sound = instrument.controlHere(info);
     if (!sound)
         return;
     letGo();
@@ -275,7 +283,7 @@ void ControlTile::startTyping(const juce::String& firstLetters)
     editor->setJustification(juce::Justification::centred);
     editor->setKeyboardType(info.lowest < 0 ? juce::TextInputTarget::textKeyboard // Has a minus.
                                             : juce::TextInputTarget::decimalKeyboard);
-    editor->setText(firstLetters.isEmpty() ? shownValue() : firstLetters, false);
+    editor->setText(firstLetters.isEmpty() ? instrument.text(info) : firstLetters, false);
     editor->addListener(this);
     addAndMakeVisible(*editor);
     resized();
@@ -297,10 +305,8 @@ void ControlTile::stopTyping(bool keepValue)
     const auto hadFocus = closing->hasKeyboardFocus(true);
     // What is shown is rounded, so text that nobody changed must not change the value.
     const auto text = closing->getText();
-    if (keepValue && instrument.isStillOn(sound)) {
-        if (const auto typed = valueFromText(info, text, instrument.value(info)); typed && text != shownValue())
-            instrument.set(info, *typed);
-    }
+    if (keepValue && instrument.isStillOn(sound) && text != instrument.text(info))
+        instrument.setText(info, text);
     closing->removeListener(this);
     removeChildComponent(closing.get());
     if (hadFocus && isShowing())
@@ -328,8 +334,8 @@ void ControlTile::openChoices()
     }
     const auto options =
         juce::PopupMenu::Options{}.withTargetComponent(this).withStandardItemHeight(look::size::touchTarget);
-    menu.showMenuAsync(options, [tile = SafePointer<ControlTile>{this}, sound = instrument.oscillatorHere()](int item) {
-        if (tile != nullptr && item > 0 && tile->instrument.isStillOn(sound)) {
+    menu.showMenuAsync(options, [tile = SafePointer{this}, began = instrument.controlHere(info)](int item) {
+        if (tile != nullptr && item > 0 && tile->instrument.isStillOn(began)) {
             tile->instrument.set(tile->info, item - 1);
             tile->refresh();
         }
@@ -376,7 +382,7 @@ void ControlTile::paint(juce::Graphics& g)
         return;
     g.setColour(look::colour::text);
     g.setFont(look::font::body());
-    g.drawFittedText(shownValue(), valueBounds(), juce::Justification::centred, 1);
+    g.drawFittedText(instrument.text(info), valueBounds(), juce::Justification::centred, 1);
 }
 
 // A row of steps where there are few, and otherwise a bar. The bar grows from zero, wherever that is. A
@@ -399,7 +405,8 @@ void ControlTile::drawBar(juce::Graphics& g, juce::Rectangle<float> area) const
     g.setColour(look::colour::page);
     g.fillRoundedRectangle(area, barHeight / 2);
     const auto zero = info.lowest < 0 ? static_cast<float>(positionOf(info, 0)) : 0.0f;
-    const auto [left, right] = std::minmax(zero, position);
+    const auto isOffAtLeft = info.offBelow && isOff(info, instrument.value(info)); // Off is not the lowest pitch.
+    const auto [left, right] = std::minmax(zero, isOffAtLeft ? zero : position);
     g.setColour(look::colour::active);
     g.fillRoundedRectangle(area.withX(area.getX() + left * area.getWidth()).withWidth((right - left) * area.getWidth()),
                            barHeight / 2);
@@ -420,12 +427,12 @@ std::unique_ptr<juce::AccessibilityHandler> ControlTile::createAccessibilityHand
 
         bool isReadOnly() const override { return !tile.isEnabled(); }
         double getCurrentValue() const override { return tile.instrument.value(tile.info); }
-        juce::String getCurrentValueAsString() const override { return tile.shownValue(); }
+        juce::String getCurrentValueAsString() const override { return tile.instrument.text(tile.info); }
         void setValue(double value) override
         {
             if (isReadOnly())
                 return;
-            const auto leavingOff = value < getCurrentValue() && isOff(tile.info, value);
+            const auto leavingOff = tile.info.offAbove && value < getCurrentValue() && isOff(tile.info, value);
             const auto wanted = leavingOff ? *tile.info.offAbove : value;
             tile.instrument.set(tile.info, std::clamp(wanted, tile.info.lowest, tile.info.highest));
             tile.refresh();
@@ -435,8 +442,10 @@ std::unique_ptr<juce::AccessibilityHandler> ControlTile::createAccessibilityHand
             for (size_t choice = 0; choice < tile.info.choices.size(); ++choice)
                 if (text.equalsIgnoreCase(toText(tile.info.choices[choice].name)))
                     return setValue(static_cast<double>(choice));
-            if (const auto value = valueFromText(tile.info, text, getCurrentValue()))
-                setValue(*value);
+            if (isReadOnly())
+                return;
+            tile.instrument.setText(tile.info, text);
+            tile.refresh();
         }
         AccessibleValueRange getRange() const override
         {

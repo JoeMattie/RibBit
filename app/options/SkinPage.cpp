@@ -163,10 +163,16 @@ private:
     juce::Colour colour;
 };
 
-// Every note that there is, in three rows, as the grid draws them now.
+// Every note that there is, in three rows, as the grid draws them now with the instrument that new notes get.
 class SkinPage::AllNotes final : public juce::Component {
 public:
     AllNotes() { setInterceptsMouseClicks(false, false); }
+
+    void show(juce::Colour ofInstrument)
+    {
+        if (std::exchange(instrument, ofInstrument) != ofInstrument)
+            repaint();
+    }
 
     void paint(juce::Graphics& g) override
     {
@@ -175,16 +181,18 @@ public:
         for (int note = 0; note <= Pitch::highest - Pitch::lowest; ++note) {
             const juce::Rectangle<float> place{static_cast<float>(note % notesInRow) * width,
                                                static_cast<float>(note / notesInRow) * height, width, height};
-            g.setColour(look::noteFill(Pitch{Pitch::lowest + note}));
+            g.setColour(look::noteFill(Pitch{Pitch::lowest + note}, instrument));
             g.fillRoundedRectangle(place.withTrimmedRight(1.0f).withTrimmedBottom(3.0f), 2.0f);
         }
     }
+
+private:
+    juce::Colour instrument;
 };
 
 SkinPage::SkinPage(AppContext& appContext)
     : context(appContext),
-      skin(look::chosenOwnSkin(appContext.settings)
-               .value_or(OwnSkin{.name = "Own skin", .madeFrom = look::readyMadeSkins().front().name})),
+      skin{.name = "Own skin", .madeFrom = look::readyMadeSkins().front().name},
       title(std::make_unique<TitleRow>()),
       allNotes(std::make_unique<AllNotes>())
 {
@@ -210,7 +218,7 @@ SkinPage::SkinPage(AppContext& appContext)
     addAndMakeVisible(*allNotes);
 
     title->back.onClick = [this] { openAllSkins(); };
-    title->save.mustAsk = [this] { return context.ownSkins.wouldReplace(skin.name); };
+    title->save.mustAsk = [this] { return context.ownSkins.wouldReplace(withFile()); };
     title->save.onAgreed = [this] { save(); };
     title->remove.onAgreed = [this] { remove(); };
     title->backToFirst.onClick = [this] { goBackToFirst(); };
@@ -221,11 +229,15 @@ SkinPage::SkinPage(AppContext& appContext)
     title->naming.isTaken = [this](const juce::String& name) { return context.ownSkins.isTaken(name); };
     title->naming.onRename = [this](const juce::String& newName) { rename(newName); };
     context.ownSkins.changes.addChangeListener(this);
-    refresh();
+    context.songChanges.addChangeListener(this);
+    context.workspace.addListener(this);
+    takeChosen();
 }
 
 SkinPage::~SkinPage()
 {
+    context.workspace.removeListener(this);
+    context.songChanges.removeChangeListener(this);
     context.ownSkins.changes.removeChangeListener(this);
 }
 
@@ -253,26 +265,59 @@ void SkinPage::addTile(const Numbers& values, const std::vector<juce::Colour>& c
     tiles.push_back({values, colours, std::move(tile)});
 }
 
-void SkinPage::change(const OwnSkin& wanted)
+void SkinPage::change(OwnSkin wanted)
 {
+    wanted.name = skin.name; // A new name or a save can have ended since somebody began with this change.
     if (wanted != skin) {
         skin = wanted;
         beforeGoingBack.reset();
         title->save.stopAsking();
-        look::choose(skin, context.settings, *getTopLevelComponent());
+        look::choose(withFile(), context.settings, *getTopLevelComponent());
     }
     refresh();
 }
 
-// Somebody can have dropped the file of another skin on the window.
-void SkinPage::changeListenerCallback(juce::ChangeBroadcaster*)
+// Somebody can have dropped the file of another skin on the window. What was begun with the old one must not go on with
+// that file.
+void SkinPage::takeChosen()
 {
-    skin = look::chosenOwnSkin(context.settings).value_or(skin);
+    const auto chosen = look::chosenOwnSkin(context.settings);
+    if (chosen && chosen != withFile()) {
+        skin = beforeDrag = chosen->skin;
+        file = chosen->file;
+        beforeGoingBack.reset();
+        title->save.stopAsking();
+        title->remove.stopAsking();
+        title->showNaming(false);
+        if (context.panels.isDrawerOpen())
+            context.panels.closeDrawer();
+    }
     refresh();
+}
+
+void SkinPage::changeListenerCallback(juce::ChangeBroadcaster* changed)
+{
+    if (changed == &context.songChanges)
+        showNotes();
+    else
+        takeChosen();
+}
+
+// Somebody can choose another instrument in the grid while the page is open, and Undo can change its colour.
+void SkinPage::showNotes()
+{
+    const auto instrument = context.workspace.instrument();
+    allNotes->show(look::instrumentColour(context.editor.song(), instrument));
+    const auto heading = look::isInstrumentInNotes(context.settings)
+                             ? "NOTES OF INSTRUMENT " + juce::String{instrument.value()} + ", LOW TO HIGH"
+                             : juce::String{"ALL NOTES, FROM LOW TO HIGH"};
+    if (std::exchange(headingOfNotes, heading) != heading)
+        repaint();
 }
 
 void SkinPage::refresh()
 {
+    showNotes();
     const auto shown = look::filledIn(skin);
     for (auto* field : colourFields)
         field->show(shown);
@@ -283,8 +328,8 @@ void SkinPage::refresh()
         tile->show(numbers, colours);
     }
 
-    const auto isSaved = context.ownSkins.isSaved(skin);
-    const auto* remark = isSaved ? "" : context.ownSkins.find(skin.name) != nullptr ? " (changed)" : " (not saved)";
+    const auto isSaved = context.ownSkins.isSaved(withFile());
+    const auto* remark = isSaved ? "" : context.ownSkins.find(file) != nullptr ? " (changed)" : " (not saved)";
     title->name.setText(skin.name + remark, juce::dontSendNotification);
     title->save.setEnabled(!isSaved);
     title->backToFirst.setButtonText(beforeGoingBack ? "Take that back" : "Back to " + firstOf(skin).name);
@@ -316,31 +361,33 @@ void SkinPage::goBackToFirst()
 void SkinPage::save()
 {
     if (!context.ownSkins.isWorking()) // Such as with the save that a double click has begun.
-        context.ownSkins.save(skin, [page = SafePointer<SkinPage>{this}](const OwnSkin& saved) {
+        context.ownSkins.save(withFile(), [page = SafePointer<SkinPage>{this}](const look::OwnSkinWithFile& saved) {
             if (page != nullptr)
-                page->takeName(saved.name);
+                page->takeNameAndFile(saved);
         });
 }
 
 void SkinPage::rename(const juce::String& newName)
 {
-    context.ownSkins.rename(skin.name, newName, [page = SafePointer<SkinPage>{this}, newName] {
-        if (page != nullptr)
-            page->takeName(newName);
-    });
+    context.ownSkins.rename(withFile(), newName,
+                            [page = SafePointer<SkinPage>{this}](const look::OwnSkinWithFile& renamed) {
+                                if (page != nullptr)
+                                    page->takeNameAndFile(renamed);
+                            });
 }
 
-// The skin can have changed since the file was written.
-void SkinPage::takeName(const juce::String& newName)
+// They are in the settings already. The colours can have changed since the file was written.
+void SkinPage::takeNameAndFile(const look::OwnSkinWithFile& now)
 {
-    auto renamed = skin;
-    renamed.name = newName;
-    change(renamed);
+    skin.name = now.skin.name;
+    file = now.file;
+    title->save.stopAsking();
+    refresh();
 }
 
 void SkinPage::remove()
 {
-    context.ownSkins.remove(skin.name, [page = SafePointer<SkinPage>{this}] {
+    context.ownSkins.remove(withFile(), [page = SafePointer<SkinPage>{this}] {
         if (page == nullptr)
             return;
         look::choose(firstOf(page->skin), page->context.settings, *page->getTopLevelComponent());
@@ -359,7 +406,7 @@ void SkinPage::openAllSkins()
 
 void SkinPage::paint(juce::Graphics& g)
 {
-    const auto heading = [&](const char* text, int left, int width) {
+    const auto heading = [&](const juce::String& text, int left, int width) {
         g.drawText(text, left, 0, width, headingHeight - gapBelowField, juce::Justification::centredLeft);
     };
     g.setColour(look::colour::textQuiet);
@@ -367,7 +414,7 @@ void SkinPage::paint(juce::Graphics& g)
     heading("APP", leftOfColours, fieldWidth);
     heading("NOTES", leftOfNotes, fieldWidth);
     heading("INSTRUMENTS", leftOfInstruments, fieldWidth);
-    heading("ALL NOTES, FROM LOW TO HIGH", leftOfAllNotes, allNotesWidth);
+    heading(headingOfNotes, leftOfAllNotes, allNotesWidth);
     g.drawText(
         "Click a colour to pick another one. Reset to default in the picker, or a double click on a slider, brings "
         "back what " +

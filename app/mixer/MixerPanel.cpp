@@ -58,6 +58,7 @@ void MixerPanel::addCard(int place)
         change(box, setEffect(place, effect));
     };
     card->onReplace = [this, place](const Effect& effect) { press(setEffect(place, effect)); };
+    card->beforePress = [this] { showSong(); }; // The news of a change from elsewhere may still be on its way.
     card->onSwitch = [this, place] {
         press(switchEffect(place, !isSwitchedOn(context.editor.song().effects[static_cast<size_t>(place)])));
     };
@@ -69,6 +70,10 @@ void MixerPanel::connect(mixer::VolumeControl& control, const ControlName& name)
     control.onChange = [this, &control, name](Volume volume) {
         beginOrGoOn(control);
         context.workspace.moveControl(name, mixer::toStore(volume), this);
+    };
+    control.onStay = [this, &control, name](Volume volume) {
+        if (context.workspace.isArmed() && !context.workspace.valueInNote(name))
+            control.onChange(volume);
     };
     // A step to undo of its own, also right after the wheel or while another slider is held.
     control.onType = [this, name](Volume volume) { context.workspace.moveControl(name, mixer::toStore(volume)); };

@@ -3,6 +3,7 @@
 #include "export/render/RenderForExport.h"
 #include "export/render/tests/TestSound.h"
 #include "synth/engine/SongPlayer.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -21,7 +22,7 @@ namespace {
 
 Song songOfThreeSteps()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.patterns[0].at({0, 0}) = Note{};
     song.patterns[0].at({0, 3}) = PatternBreak{};
     return song;
@@ -29,7 +30,7 @@ Song songOfThreeSteps()
 
 Song heldNoteSong(double releaseMs)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.instruments[0].controls["sustain"] = 100.0;
     song.instruments[0].controls["release"] = releaseMs;
     song.patterns[0].at({0, 0}) = Note{};
@@ -39,7 +40,7 @@ Song heldNoteSong(double releaseMs)
 
 Song shortNoteInLastBlock()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.tempo = Tempo{240};
     song.instruments[0].controls["attack"] = 1.0;
     song.instruments[0].controls["decay"] = 40.0;
@@ -47,6 +48,13 @@ Song shortNoteInLastBlock()
     song.instruments[0].controls["release"] = 10.0;
     song.patterns[0].at({0, 3}) = Note{};
     song.patterns[0].at({0, 4}) = PatternBreak{};
+    return song;
+}
+
+Song withReverb(Song song, int milliseconds)
+{
+    song.effects[0] = Reverb{.length = ReverbLength{milliseconds}};
+    song.tracks[0].sends[0] = Volume{80};
     return song;
 }
 
@@ -180,7 +188,7 @@ TEST_CASE("a song that cannot play is refused")
 
 TEST_CASE("the length of the longest song is right to the sample")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.order.assign(mostOrderEntries, Column::with(PatternId{1}));
     song.shuffle = Shuffle{100}; // Makes no difference to a pattern with an even number of steps.
     song.tempo = Tempo{40};
@@ -247,6 +255,24 @@ TEST_CASE("a render waits for the last echo, and has every sample of playback")
     const auto echoes = static_cast<int>(renderedLeft(song, 48000).size() - renderedLeft(dry, 48000).size());
     CHECK(echoes > 5 * 12000); // Four steps are 12,000 samples, and an echo of 30 % is 100 dB down after ten.
     CHECK(echoes < 11 * 12000);
+}
+
+TEST_CASE("a render waits for the end of the longest reverb, and has every sample of playback")
+{
+    const Song dry = shortNoteInLastBlock();
+    const Song song = withReverb(dry, ReverbLength::highest);
+    checkEndMatchesPlayback(song, 48000);
+    const auto tail = static_cast<int>(renderedLeft(song, 48000).size() - renderedLeft(dry, 48000).size());
+    CHECK(tail > 4 * 48000);
+    CHECK(tail < 10 * 48000);
+}
+
+TEST_CASE("a render waits for a filter that rings, and has every sample of playback")
+{
+    Song song = shortNoteInLastBlock();
+    song.effects[0] = TrackFilter{.cutoff = Cutoff{Cutoff::lowest}, .resonance = Resonance{100}};
+    song.tracks[0].sends[0] = Volume{100};
+    checkEndMatchesPlayback(song, 48000);
 }
 
 TEST_CASE("echoes that ring for longer than the longest tail are faded out there")

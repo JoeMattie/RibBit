@@ -164,7 +164,7 @@ TEST_CASE("from every track of every row, a chord goes round the 4 tracks of its
                 CAPTURE(step);
                 CAPTURE(count);
                 WritingRig rig;
-                Song before = makeNewSong();
+                Song before = songWithFourPatterns();
                 for (int row = 1; row < rowCount; row += 2) // Two rows without a pattern. The chord brings one.
                     before.order.at(0).at(row).reset();
                 REQUIRE(rig.app.workspace.openSong(before).ok());
@@ -488,7 +488,7 @@ TEST_CASE("Undo and Redo of a change that touches no note leave Velocity as it i
         {"Tempo", setTempo(Tempo(90)), setTempo(Tempo(91))},
         {"Shuffle", setShuffle(Shuffle(60)), setShuffle(Shuffle(61))},
         {"a fader", setTrackVolume(1, Volume(50)), setTrackVolume(1, Volume(51))},
-        {"Volume, which is Master", setMasterVolume(Volume(50)), setMasterVolume(Volume(51))},
+        {"Master", setMasterVolume(Volume(50)), setMasterVolume(Volume(51))},
         {"a send", setSend(1, 0, Volume(50)), setSend(1, 0, Volume(51))},
         {"an effect", setEffect(0, Delay{.left = EchoSteps{5}}), setEffect(0, Delay{.left = EchoSteps{6}})},
         {"MUTE", setMuted(1, true), setMuted(1, false)},
@@ -601,7 +601,7 @@ TEST_CASE("a key that cannot be written says why and leaves the chord and the cu
 TEST_CASE("when the song has no room for another pattern, a chord in an empty row writes nothing")
 {
     WritingRig rig;
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.order.at(0).at(3).reset();
     song.patterns.clear();
     for (int number = 0; number < mostPatterns; ++number) {

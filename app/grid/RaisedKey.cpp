@@ -1,4 +1,5 @@
 #include "RaisedKey.h"
+#include "MetalKey.h"
 
 #include <cmath>
 #include <map>
@@ -97,6 +98,13 @@ private:
     juce::Rectangle<float> keptFace;
     float perUnit = 0;
 };
+
+void fill(juce::Graphics& g, juce::Rectangle<float> shape, float corner, juce::Colour colour, const Pixels& pixels)
+{
+    // When a shape reaches over the edge of a pixel by a rounding error, a Mac can fill that whole pixel.
+    g.setColour(colour);
+    g.fillRoundedRectangle(shape.reduced(0.01f / pixels.perUnit), corner);
+}
 } // namespace
 
 OnPixels::OnPixels(juce::Point<float> corner, const Pixels& pixels) : places{placesInPixel(pixels.perUnit)}
@@ -129,13 +137,17 @@ RaisedKey::RaisedKey(juce::Rectangle<float> tile, float lip, const Pixels& pixel
 
 void drawRaisedKey(juce::Graphics& g, const RaisedKey& key, juce::Colour body, juce::Colour face, const Pixels& pixels)
 {
-    // When a shape reaches over the edge of a pixel by a rounding error, a Mac can fill that whole pixel.
-    const auto lessThanSeen = 0.01f / pixels.perUnit;
-    g.setColour(body);
-    g.fillRoundedRectangle(key.body.reduced(lessThanSeen), keyCorner);
+    fill(g, key.body, keyCorner, body, pixels);
     Shades::getInstance()->draw(g, key, pixels);
-    g.setColour(face);
-    g.fillRoundedRectangle(key.face.reduced(lessThanSeen), faceCorner);
+    fill(g, key.face, faceCorner, face, pixels);
+}
+
+void drawMetalKey(juce::Graphics& g, const RaisedKey& key, juce::Colour body, juce::Colour face, const Pixels& pixels,
+                  const std::vector<int>& pitches)
+{
+    fill(g, key.body, keyCorner, body, pixels);
+    fill(g, key.face, faceCorner, face, pixels);
+    drawMetal(g, key, pitches, pixels);
 }
 
 } // namespace iconsequence::grid

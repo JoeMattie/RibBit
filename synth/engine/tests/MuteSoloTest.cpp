@@ -38,7 +38,7 @@ Song withSwitches(Song song, const Tracks& muted, const Tracks& solo)
 /// Tracks 1 to 4 hold a note each from step 1 on. Together they stay below the ceiling of the limiter.
 Song fourLongNotes()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     for (int track = 0; track < 4; ++track)
         slotIn(song, 0, {track, 0}) = Note{.pitch = Pitch{48 + 5 * track}};
     return song;
@@ -47,7 +47,7 @@ Song fourLongNotes()
 /// Track 1 has notes that start, glide, stop and ring on, and track 2 holds one note.
 Song busyTrack()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.instruments[0].controls = {{"release", 900.0}};
     Pattern& pattern = song.patterns[0];
     pattern.at({0, 0}) = Note{};

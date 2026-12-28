@@ -32,6 +32,7 @@ constexpr std::array betweenTwo{BetweenTwo{&Skin::outline, &Skin::control, &Skin
                                 BetweenTwo{&Skin::stopFill, &Skin::control, &Skin::text},
                                 BetweenTwo{&Skin::stopBorder, &Skin::control, &Skin::text},
                                 BetweenTwo{&Skin::pattern, &Skin::control, &Skin::text},
+                                BetweenTwo{&Skin::boxFill, &Skin::page, &Skin::ribbitGreen},
                                 BetweenTwo{&Skin::armed, &Skin::panel, &Skin::ribbitRed},
                                 BetweenTwo{&Skin::backBright, &Skin::panel, &Skin::automation},
                                 BetweenTwo{&Skin::backDark, &Skin::panel, &Skin::automation}};
@@ -51,11 +52,10 @@ constexpr std::array followers{Follower{&Skin::active, &Skin::ribbitGreen},
                                Follower{&Skin::emptyPlace, &Skin::page},
                                Follower{&Skin::behindSongPicture, &Skin::page}};
 
-// The same, but it stays dark: black keys, what is between the white ones, and the plate behind the logo.
+// The same, but it stays dark: black keys, and what is between the white ones.
 constexpr std::array darkFollowers{Follower{&Skin::blackKey, &Skin::page}, Follower{&Skin::rowKeyDark, &Skin::page},
                                    Follower{&Skin::behindKeys, &Skin::page},
-                                   Follower{&Skin::behindSmallKeys, &Skin::panel},
-                                   Follower{&Skin::logoPlate, &Skin::panel}};
+                                   Follower{&Skin::behindSmallKeys, &Skin::panel}};
 constexpr double brightestOfDark = 0.3; // Lightness in OKLab
 
 struct Words {
@@ -188,6 +188,12 @@ Skin skinOf(const OwnSkin& own)
     for (const auto& [value, colour] : pickedColours)
         skin.*colour = (own.*value).value_or(usual.*colour);
     followPicked(skin, usual);
+    const auto& yellow = Skin{};
+    const auto& daylight = readyMadeSkin("Daylight")->skin;
+    const auto amberIsClearer =
+        contrastOf(daylight.soloOn, skin.control) > contrastOf(yellow.soloOn, skin.control);
+    skin.soloOn = amberIsClearer ? daylight.soloOn : yellow.soloOn;
+    skin.textOnSolo = amberIsClearer ? daylight.textOnSolo : yellow.textOnSolo;
     changeRule(skin.notesAndInstruments, own);
     return skin;
 }

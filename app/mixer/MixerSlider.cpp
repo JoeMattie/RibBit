@@ -4,11 +4,6 @@
 
 namespace iconsequence::mixer {
 
-namespace {
-// One notch of a wheel on Windows, as JUCE reports it.
-constexpr double wheelNotch = 120.0 / 256.0;
-} // namespace
-
 MixerSlider::MixerSlider(SliderStyle style, int amountPerNotch)
     : EscapableSlider(style, NoTextBox), perNotch(amountPerNotch)
 {
@@ -32,7 +27,10 @@ void MixerSlider::mouseDown(const juce::MouseEvent& event)
 void MixerSlider::mouseDrag(const juce::MouseEvent& event)
 {
     beforeMove();
+    const int before = amount();
     EscapableSlider::mouseDrag(event);
+    if (!hasDragEnded())
+        tellIfItStays(before);
 }
 
 // The last movement can arrive with the release alone.
@@ -52,20 +50,32 @@ void MixerSlider::mouseDoubleClick(const juce::MouseEvent& event)
 
 void MixerSlider::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
 {
-    if (event.mods.isAnyMouseButtonDown() || wheel.isInertial)
+    if (!isEnabled() || event.mods.isAnyMouseButtonDown() || wheel.isInertial)
         return;
     beforeMove();
-    const auto turned = static_cast<double>(wheel.isReversed ? -wheel.deltaY : wheel.deltaY);
-    notYetScrolled += turned / wheelNotch * perNotch;
-    const auto whole = std::trunc(notYetScrolled);
-    notYetScrolled -= whole;
-    setValue(getValue() + whole, juce::sendNotificationSync);
+    const int turned = notches.add(movementOverValue(wheel, event.mods), wheel.isSmooth);
+    if (turned == 0)
+        return;
+    const int before = amount();
+    const double steps = static_cast<double>(before) / perNotch;
+    setValue(((turned > 0 ? std::floor(steps) : std::ceil(steps)) + turned) * perNotch, juce::sendNotificationSync);
+    tellIfItStays(before);
 }
 
 bool MixerSlider::keyPressed(const juce::KeyPress& key)
 {
     beforeMove();
-    return Slider::keyPressed(key);
+    const int before = amount();
+    const bool isForSlider = Slider::keyPressed(key);
+    if (isForSlider)
+        tellIfItStays(before);
+    return isForSlider;
+}
+
+void MixerSlider::tellIfItStays(int before)
+{
+    if (amount() == before)
+        onStay();
 }
 
 } // namespace iconsequence::mixer

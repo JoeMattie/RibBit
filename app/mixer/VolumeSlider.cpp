@@ -5,7 +5,7 @@
 namespace iconsequence::mixer {
 
 namespace {
-constexpr int percentPerNotch = 5;
+constexpr int percentPerNotch = 1;
 } // namespace
 
 VolumeSlider::VolumeSlider(SliderStyle style, Volume usual) : MixerSlider(style, percentPerNotch)

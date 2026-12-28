@@ -1,7 +1,7 @@
 #pragma once
 
+#include "../mixer/ListeningVolumeControl.h"
 #include "../mixer/MixerButton.h"
-#include "../mixer/SongVolume.h"
 #include "ArmButton.h"
 #include "NumberControl.h"
 #include "ToolButton.h"
@@ -11,8 +11,8 @@ namespace iconsequence {
 
 struct AppContext;
 
-/// Live recording, the note tools for whole selections, velocity, glide, the switch to the back of the patterns, the
-/// volume of the song, shuffle, tempo and the way to the mixer. No large panel covers its upper row or the Mixer
+/// Live recording, the note tools for whole selections, velocity, glide, the switch to the back of the patterns, how
+/// loud everything is heard, shuffle, tempo and the way to the mixer. No large panel covers its upper row or the Mixer
 /// button. Play, undo and what edits step by step are in the LeftShelf beside it.
 class ControlsArea final : public juce::Component, private Workspace::Listener, private juce::ChangeListener {
 public:
@@ -43,8 +43,9 @@ private:
     void refreshDragAction();
 
     void modeChanged() override { refresh(); }
-    void selectionChanged() override { refresh(); }
-    void shownPlaceChanged() override { refresh(); }
+    void selectionChanged() override { showOtherNote(); }
+    void shownPlaceChanged() override { showOtherNote(); }
+    void showOtherNote();
     void messageToShow(const juce::String&) override;
     void messageToTakeBack(const juce::String&) override;
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
@@ -74,7 +75,7 @@ private:
     ToolButton dragAction{Icon::dragMoves, "", ""}; // refresh() names it.
     ToolButton options{Icon::options, "Options", "Options",
                        "Shows the switches for editing and for the playhead, Settings and About"};
-    SongVolume volume;
+    ListeningVolumeControl volume;
     MixerButton mixer;
 
     std::unique_ptr<KeysField> keysField;

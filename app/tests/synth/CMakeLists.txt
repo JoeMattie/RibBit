@@ -1,5 +1,7 @@
 iconsequence_app_test(synth SOURCES
     ArmedNoteTest.cpp
+    ArpNoteInBoxesTest.cpp
+    ArpeggiatorTest.cpp
     AutomationTextTest.cpp
     ChoosingSoundsTest.cpp
     ControlLayoutTest.cpp
@@ -14,6 +16,7 @@ iconsequence_app_test(synth SOURCES
     OscillatorChoiceTest.cpp
     OwnPresetsTest.cpp
     OwnWavesTest.cpp
+    PanelSectionsTest.cpp
     SameNameTest.cpp
     SavingIntoFoldersTest.cpp
     SetNotesTest.cpp
@@ -22,10 +25,12 @@ iconsequence_app_test(synth SOURCES
     SynthDisplayTest.cpp
     SynthPageTest.cpp
     SynthRig.cpp
+    ThisSongTest.cpp
     TrackLockTest.cpp
     ValueTextTest.cpp
     WaveDrawingTest.cpp
     WaveStrokeTest.cpp
+    WheelOnPanelTest.cpp
     WidthTest.cpp
     SLOW
     DoubleClickBesideTest.cpp

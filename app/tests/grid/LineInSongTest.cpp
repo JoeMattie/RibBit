@@ -116,12 +116,13 @@ public:
     Workspace workspace{editor, engine, heard, heardChanges, songChanges, toggles};
 
 private:
-    EngineSource engineSource{engine};
+    ListeningVolume listeningVolume{settings};
+    EngineSource engineSource{engine, listeningVolume};
     SoundOutput sound{engineSource};
     MidiKeyboards midi;
     SongDesk desk{editor, workspace, settings, SongFiles::none()};
     OwnPresetsInMemory ownPresets;
-    OwnSkins ownSkins{AppFolders{}, {}};
+    OwnSkins ownSkins{AppFolders{}, settings, {}};
     AppContext context{.editor = editor,
                        .engine = engine,
                        .heard = heard,
@@ -130,6 +131,7 @@ private:
                        .workspace = workspace,
                        .toggles = toggles,
                        .sound = sound,
+                       .listeningVolume = listeningVolume,
                        .midi = midi,
                        .settings = settings,
                        .panels = *this,

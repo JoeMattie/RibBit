@@ -1,7 +1,5 @@
-#include "../HiddenWindow.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
-#include "mixer/SongVolume.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -80,13 +78,13 @@ TEST_CASE("sends and effects stay as they are while a note is armed, and RibBit 
         CHECK(rig.app.workspace.isArmed());
         CHECK(rig.send(3, 1).amount() == 0);
         CHECK(rig.setting(1, "Left").amount() == Delay{}.left.value());
-        CHECK(rig.setting(1, "Left").isVisible());
-        CHECK_FALSE(rig.setting(2, "Left").isVisible());
+        CHECK(rig.isShown(rig.setting(1, "Left")));
+        CHECK_FALSE(rig.isShown(rig.setting(2, "Left")));
     };
     checkRefusal("a send", [&] { FaderMouse{rig.send(3, 1)}.drag(-105.0f); });
     checkRefusal("a setting", [&] { FaderMouse{rig.setting(1, "Left")}.drag(-105.0f); });
     checkRefusal("Remove", [&] { click(*rig.panel, "Remove FX 1"); });
-    checkRefusal("another effect", [&] { click(*rig.panel, "Add a delay to FX 2"); });
+    checkRefusal("another effect", [&] { rig.add("Delay", 2); });
 
     rig.app.workspace.setArmed(false);
     rig.deliverChanges();
@@ -111,18 +109,35 @@ TEST_CASE("a double click on a fader that is at its usual place already puts tha
     rig.checkSettingsStay();
 }
 
-TEST_CASE("the small Volume slider beside Record goes into an armed note as the Master does")
+TEST_CASE("a fader that stands at its end goes into the note when somebody moves it further")
 {
     ArmedMixer rig;
-    SongVolume volume{rig.app};
-    volume.setSize(195, look::size::touchTarget);
-    auto& slider = find<juce::Slider>(volume, "Volume");
-    slider.setValue(slider.getMinimum() + 3, juce::sendNotificationSync);
-    rig.deliverChanges();
-    CHECK(rig.changes().size() == 1);
-    CHECK(rig.changes().contains("master.volume"));
-    CHECK(slider.getValue() == doctest::Approx(slider.getMinimum() + 3));
+    auto& fader = rig.fader("Master");
+    REQUIRE(fader.volume().value() == Volume::highest);
+    FaderMouse mouse{fader};
+    mouse.press(80);
+    mouse.release();
+    CHECK(rig.changes().empty()); // Nobody has moved it.
+    SUBCASE("a drag") { mouse.drag(-30); }
+    SUBCASE("the wheel") { mouse.turnWheel(1); }
+    SUBCASE("a key") { CHECK(fader.keyPressed(juce::KeyPress{juce::KeyPress::upKey})); }
+    CHECK(rig.changes() == ControlChanges{{"master.volume", static_cast<double>(Volume::highest)}});
     rig.checkSettingsStay();
+    rig.app.workspace.undo();
+    CHECK(rig.changes().empty());
+}
+
+TEST_CASE("the wheel writes a volume into an armed note in steps of one percent, and one run of it is one step to undo")
+{
+    ArmedMixer rig;
+    FaderMouse mouse{rig.fader("Track 3")};
+    for (int notch = 1; notch <= 3; ++notch) {
+        mouse.turnWheel(1);
+        CHECK(rig.changes() == ControlChanges{{"track.3.volume", static_cast<double>(startVolume + notch)}});
+    }
+    rig.checkSettingsStay();
+    rig.app.workspace.undo();
+    CHECK(rig.changes().empty());
 }
 
 TEST_CASE("the numbers beside the faders go into an armed note")
@@ -205,59 +220,6 @@ TEST_CASE("a drag that began before its note was armed does not go on into the n
     rig.deliverChanges();
     mouse.moveTo(90);
     mouse.releaseAt(120);
-    rig.deliverChanges();
-    CHECK(rig.app.editor.song() == now);
-}
-
-TEST_CASE("the rest of a drag of the small Volume slider goes nowhere, too")
-{
-    for (const auto& [what, endArming] : endings) {
-        CAPTURE(what);
-        ArmedMixer rig;
-        SongVolume volume{rig.app};
-        volume.setSize(195, look::size::touchTarget);
-        HiddenWindow window{volume};
-        auto& slider = find<juce::Slider>(volume, "Volume");
-        const auto placeOf = [&slider](double amount) {
-            return juce::Point{slider.getPositionOfValue(amount), slider.getLocalBounds().toFloat().getCentreY()};
-        };
-        window.pressAt(slider, placeOf(70), 1000);
-        window.dragTo(slider, placeOf(50), 1010);
-        REQUIRE(rig.changes().contains("master.volume"));
-        endArming(rig.app.workspace);
-        REQUIRE_FALSE(rig.app.workspace.isArmed());
-        const Song now = rig.app.editor.song();
-        window.dragTo(slider, placeOf(40), 1020); // Before the slider has heard of it.
-        rig.deliverChanges();
-        window.dragTo(slider, placeOf(60), 1030);
-        window.releaseAt(slider, placeOf(20), 1040);
-        rig.deliverChanges();
-        CHECK(rig.app.editor.song() == now);
-    }
-}
-
-TEST_CASE("a drag of the small Volume slider that began before its note was armed does not go on into the note")
-{
-    ArmedMixer rig;
-    rig.app.workspace.setArmed(false);
-    rig.deliverChanges();
-    SongVolume volume{rig.app};
-    volume.setSize(195, look::size::touchTarget);
-    HiddenWindow window{volume};
-    auto& slider = find<juce::Slider>(volume, "Volume");
-    const auto placeOf = [&slider](double amount) {
-        return juce::Point{slider.getPositionOfValue(amount), slider.getLocalBounds().toFloat().getCentreY()};
-    };
-    window.pressAt(slider, placeOf(70), 1000);
-    window.dragTo(slider, placeOf(50), 1010);
-    const Song now = rig.app.editor.song();
-    REQUIRE(now.masterVolume != rig.before.masterVolume);
-    rig.app.workspace.setArmed(true);
-    REQUIRE(rig.app.workspace.isArmed());
-    window.dragTo(slider, placeOf(40), 1020); // Before the slider has heard of it.
-    rig.deliverChanges();
-    window.dragTo(slider, placeOf(60), 1030);
-    window.releaseAt(slider, placeOf(20), 1040);
     rig.deliverChanges();
     CHECK(rig.app.editor.song() == now);
 }

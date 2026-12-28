@@ -110,6 +110,11 @@ public:
     /// plays. The song keeps its tempo, so no export has it.
     bool setHalfSpeed(bool isOn);
 
+    /// Only this oscillator of its sound is heard from now on, whoever plays the note, or all of them again. Nothing at
+    /// first. It belongs to what is heard here and not to the song, so no export has it. Unlike a command it always
+    /// arrives, because nobody could see why something is silent.
+    void setSolo(const std::optional<OscillatorSolo>& solo);
+
     /// A person has set this control to the value that the song has already. When an automation note has changed it, it
     /// goes back to that value, until the next automation note. setSong() notices any other value by itself.
     bool keepByHand(const ControlName& control);
@@ -168,6 +173,7 @@ public:
     SoundClock soundClock() const;
 
     /// The loudest sound since the last call. For meters: call it from one place only.
+    /// This is the song, from before Volume on the main page, so a meter of it stays up while a person listens quietly.
     Levels takeLevels();
 
     /// How many samples late everything comes out, because the limiter looks ahead. Add it to the delay
@@ -191,6 +197,7 @@ private:
     Inbox inbox;
 
     std::atomic<std::uint64_t> packedPlayhead;
+    std::atomic<std::uint64_t> packedSolo{0};
     std::atomic<std::uint64_t> commandsCarriedOut{0};
     std::atomic<int> framesOfDelay{0};
     std::atomic<Clock::rep> soundBegan{0};

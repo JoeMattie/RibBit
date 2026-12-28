@@ -12,6 +12,8 @@ class SliderBox final : public MixerSlider {
 public:
     struct Range {
         int lowest, highest, usual;
+        // For the mouse wheel. More than 1 only for a time or a frequency, where 1 at a time would take too long.
+        int perNotch = 1;
     };
 
     // Without a name, an amount of 0 stays blank, so that the boxes in use stand out from the many that are not.

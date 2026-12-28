@@ -36,11 +36,10 @@ void checkEverythingFits(const std::vector<const ControlInfo*>& controls)
         const auto& place = places[index];
         CAPTURE(place.control->id);
         CHECK(page.contains(place.bounds));
-        const auto isAlwaysThere = [](const ControlChoice& choice) { return choice.id != drawnWaveform; };
+        const auto isList = place.control->control == Control::waveform; // It scrolls, beside the display.
         const auto rows =
-            place.control->choicesInView
-                ? (static_cast<int>(std::ranges::count_if(place.control->choices, isAlwaysThere)) + place.choicesInRow - 1)
-                      / place.choicesInRow
+            place.control->choicesInView && !isList
+                ? (static_cast<int>(place.control->choices.size()) + place.choicesInRow - 1) / place.choicesInRow
                 : 1;
         CHECK(place.bounds.getHeight() / rows >= look::size::touchTarget - 4); // Less the gap between them.
         CHECK(place.bounds.getWidth() / place.choicesInRow >= look::size::touchTarget);
@@ -77,18 +76,39 @@ TEST_CASE("controls stand under the heading of their group, in the order of the 
     CHECK(blocks[3].places.size() == 3);
 }
 
-TEST_CASE("what the whole sound has once stands at the far left, before the choice of the oscillator")
+TEST_CASE("what the whole sound has once stands at the far left, before the choice of the oscillator and its loudness")
 {
     const auto blocks = synthpage::layOut(pointersTo(controlTable()), page);
-    REQUIRE(blocks.size() > 2);
+    REQUIRE(blocks.size() > 3);
     CHECK(blocks[0].heading == "All four");
     REQUIRE(blocks[0].places.size() == 2);
     CHECK(blocks[0].places[0].control == &controlInfo(Control::soundVolume));
     CHECK(blocks[0].places[1].control == &controlInfo(Control::glideTime));
     CHECK(blocks[0].bounds.getX() == page.getX());
-    CHECK(blocks[1].heading == "Oscillator");
-    CHECK(blocks[1].bounds.getX() > blocks[0].bounds.getRight());
-    CHECK(blocks[2].bounds.getX() > blocks[1].bounds.getRight());
+    CHECK(blocks[1].heading == "Arpeggiator");
+    CHECK(blocks[2].heading == "Oscillator");
+    CHECK(blocks[3].heading == "Output");
+    for (size_t block = 1; block < 4; ++block)
+        CHECK(blocks[block].bounds.getX() > blocks[block - 1].bounds.getRight());
+}
+
+TEST_CASE("the five pitches of the arpeggiator and its speed are six boxes of one size, two by two")
+{
+    const auto blocks = synthpage::layOut(pointersTo(controlTable()), page);
+    const auto& places = blocks.at(1).places;
+    REQUIRE(places.size() == 6);
+    CHECK(places[0].control == &controlInfo(Control::arpeggio1));
+    CHECK(places[4].control == &controlInfo(Control::arpeggio5));
+    CHECK(places[5].control == &controlInfo(Control::arpeggioSpeed));
+    CHECK(places[1].bounds.getX() > places[0].bounds.getRight());
+    CHECK(places[2].bounds.getY() > places[0].bounds.getBottom());
+    for (size_t place = 0; place < places.size(); ++place) {
+        CAPTURE(place);
+        CHECK(places[place].bounds.getX() == places[place % 2].bounds.getX());
+        CHECK(places[place].bounds.getY() == places[place / 2 * 2].bounds.getY());
+        CHECK(places[place].bounds.getWidth() == places[0].bounds.getWidth());
+        CHECK(places[place].bounds.getHeight() == places[0].bounds.getHeight());
+    }
 }
 
 TEST_CASE("nothing to show needs no room")

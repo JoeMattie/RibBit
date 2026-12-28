@@ -1,4 +1,5 @@
 #include "ControlTurn.h"
+#include "ValueText.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,8 +11,7 @@ constexpr int millisecondsAfterLastMovement = 300;
 constexpr double keyDistance = 0.01;
 constexpr double fineKeyDistance = 0.001;
 constexpr double notchDistance = 0.03;
-constexpr double continuousWheelNotch = 0.234;
-constexpr double steppedWheelNotch = 15.0 / 64.0; // 120 native Windows units, divided by 512 by JUCE.
+constexpr double rounding = 1e-6;
 
 // 1 for up or right, -1 for down or left, and 0 for any other key.
 int directionOf(int keyCode)
@@ -37,6 +37,12 @@ ControlTurn::~ControlTurn()
 bool ControlTurn::isList() const
 {
     return info.scale == ControlScale::choice;
+}
+
+// Width is a percent with steps of its own.
+bool ControlTurn::goesByPercents() const
+{
+    return isShownInPercent(info) && stepDistance() == 0;
 }
 
 double ControlTurn::stepDistance() const
@@ -67,9 +73,8 @@ void ControlTurn::moveTo(double position, bool isDrag)
     }
     running->position = position;
     const auto value = valueNow();
-    running->hasChangedValue |= value != running->value;
-    // An automation note that somebody turned away and back again keeps the value, so the song comes back to it there.
-    const auto isForNote = instrument.isNoteArmed() && !running->setting.value && running->hasChangedValue;
+    // An armed note takes the value that the control has already, too. An earlier note can have changed it by then.
+    const auto isForNote = instrument.isNoteArmed() && !running->setting.value;
     const auto isAsBefore = value == running->value && !isForNote;
     const auto setting = isAsBefore ? running->setting : instrument.settingAt(info, value, running->setting);
     instrument.put(info, setting, running->turn.get());
@@ -86,7 +91,7 @@ bool ControlTurn::beginMovement(double movement, bool isDrag)
 
 bool ControlTurn::start(bool isDrag)
 {
-    auto turn = instrument.beginTurn(isDrag);
+    auto turn = instrument.beginTurn(isDrag, &info);
     if (!turn)
         return false;
     const auto value = instrument.placeNow(info);
@@ -105,7 +110,6 @@ bool ControlTurn::start(bool isDrag)
 
 double ControlTurn::valueNow() const
 {
-    constexpr double rounding = 1e-6; // JUCE gives the movement of the wheel as float.
     const auto way = running->position - running->start;
     // Leaving a value between two steps takes as long as a whole step, and leads to the next one on that side.
     const auto isBetweenSteps = running->toStepBelow > 0;
@@ -114,7 +118,10 @@ double ControlTurn::valueNow() const
     if (isList())
         return std::round(std::clamp(running->position, 0.0, lastPlace()) / stepDistance());
     const auto position = running->position + (way > 0 ? -running->toStepBelow : running->toStepAbove);
-    return valueAt(info, std::clamp(position, 0.0, 1.0));
+    const auto value = valueAt(info, std::clamp(position, 0.0, 1.0));
+    const auto whole = std::round(value);
+    const auto isWhole = std::abs(value - whole) < rounding; // 0.29 * 100 is a little less than 29.
+    return goesByPercents() && isWhole ? whole : value;
 }
 
 // The list of waves can go on after the choices in the table. A drawn wave that the person does not keep is the last one
@@ -134,14 +141,15 @@ void ControlTurn::end()
 void ControlTurn::takeBack()
 {
     if (running && instrument.isOpen(*running->turn))
-        instrument.put(info, running->setting, running->turn.get());
+        instrument.takeBack(info, running->setting, *running->turn);
     end();
 }
 
-void ControlTurn::moveWheelBy(double movement, double step)
+void ControlTurn::moveWheelBy(double movement)
 {
+    const auto step = stepDistance();
     if (step == 0) {
-        moveBy(movement / continuousWheelNotch * notchDistance, false);
+        moveBy(movement / WheelNotches::oneNotch * notchDistance, false);
         return;
     }
     if (!beginMovement(movement, false))
@@ -152,16 +160,28 @@ void ControlTurn::moveWheelBy(double movement, double step)
         travel = WheelTravel{running->position};
     // Convert the sum once so split packets agree even exactly halfway between stops.
     travel->raw += movement;
-    moveTo(travel->origin + travel->raw / steppedWheelNotch * step, false);
+    moveTo(travel->origin + travel->raw / WheelNotches::oneNotch * step, false);
 }
 
-void ControlTurn::turnWheel(const juce::MouseWheelDetails& wheel)
+// From between two whole numbers, the first notch goes to the next one.
+void ControlTurn::turnPercents(float movement, bool isSmooth)
+{
+    const auto notches = beginMovement(movement, false) ? running->notches.add(movement, isSmooth) : 0;
+    if (notches == 0)
+        return;
+    const auto percent = valueAt(info, running->position);
+    const auto whole = notches > 0 ? std::floor(percent + rounding) : std::ceil(percent - rounding);
+    moveTo(positionOf(info, whole + notches), false);
+}
+
+void ControlTurn::turnWheel(const juce::MouseWheelDetails& wheel, const juce::ModifierKeys& held)
 {
     if (wheel.isInertial)
         return; // The fingers have left the trackpad already.
-    const auto sideways = std::abs(wheel.deltaX) > std::abs(wheel.deltaY);
-    const auto movement = (sideways ? -wheel.deltaX : wheel.deltaY) * (wheel.isReversed ? -1.0 : 1.0);
-    moveWheelBy(movement, stepDistance());
+    if (goesByPercents())
+        turnPercents(movementOverValue(wheel, held), wheel.isSmooth);
+    else
+        moveWheelBy(WheelNotches::evened(movementUp(wheel, held), wheel.isSmooth));
     startTimer(millisecondsAfterLastMovement);
 }
 

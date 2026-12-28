@@ -64,6 +64,7 @@ struct OwnWavesRig : WithClock, DrawingRig {
 const DrawnWave tent{"Tent", {-10'000, 10'000, -10'000}};
 const DrawnWave steps{"Steps", {-10'000, -10'000, 10'000, 10'000}};
 const DrawnWave foreign{"From a friend", {0, 10'000, 0, -10'000, 0}};
+const SoundFolder inWaves{SoundFolder::Kind::own, "Waves"};
 } // namespace
 
 TEST_CASE("a saved wave is in the list of every other sound, and each sound gets a copy")
@@ -294,9 +295,9 @@ TEST_CASE("own waves are not among the sounds, but a sound in a folder with the 
     CHECK(rig.presets.ownNumber({"Tent", "Waves"}) == 0);
 
     const Instrument another{.name = "Tent"};
-    const PresetList::Entry sound{.sound = &another, .purpose = {}, .isOwn = true};
-    CHECK(rig.presets.suggestName(sound, "Waves") == "Tent 2"); // Both would be the same file.
-    CHECK(rig.presets.suggestName(sound, "") == "Tent");
+    const PresetList::Entry sound{.sound = &another, .purpose = {}, .folder = {SoundFolder::Kind::own}};
+    CHECK(rig.presets.suggestName(sound, inWaves) == "Tent 2"); // Both would be the same file.
+    CHECK(rig.presets.suggestName(sound, {SoundFolder::Kind::own}) == "Tent");
 }
 
 TEST_CASE("the list of sounds shows the folder of the waves only while a sound is in it too")
@@ -310,12 +311,12 @@ TEST_CASE("the list of sounds shows the folder of the waves only while a sound i
     };
     rig.keep("Zigzag");
     rig.keepElsewhere(tent);
-    CHECK(folders() == "Defaults, Custom 1");
+    CHECK(folders() == "This song, Defaults, Custom 1");
     REQUIRE(rig.own.save({.sound = {.name = "Sea", .controls = {{"waveform", "hiss"}}}, .folder = "Waves"}).ok());
-    CHECK(folders() == "Defaults, Custom 1, Waves");
-    CHECK(rig.presets.soundsIn({SoundFolder::Kind::own, "Waves"}).size() == 1);
+    CHECK(folders() == "This song, Defaults, Custom 1, Waves");
+    CHECK(rig.presets.soundsIn(inWaves).size() == 1);
     REQUIRE(rig.own.remove({"Sea", "Waves"}).ok());
-    CHECK(folders() == "Defaults, Custom 1");
+    CHECK(folders() == "This song, Defaults, Custom 1");
 }
 
 TEST_CASE("a sound and a wave never have the same name in the folder of the waves, and neither replaces the other")
@@ -376,7 +377,7 @@ TEST_CASE("neither do names that differ only in the case of a letter with an acc
     for (const auto* name : {"été", "ÉTÉ", "e\u0301te\u0301"}) { // The last one writes its accents as letters.
         CAPTURE(name);
         CHECK(rig.presets.problemWith({name, "Waves"}));
-        CHECK_FALSE(rig.instrument.saveAs(juce::String::fromUTF8(name), "Waves", 0).ok());
+        CHECK_FALSE(rig.instrument.saveAs(juce::String::fromUTF8(name), inWaves).ok());
         CHECK_FALSE(rig.own.save(soundCalled(name)).ok());
     }
     CHECK_FALSE(rig.presets.problemWith({"Ete", "Waves"})); // These are other letters.
@@ -393,15 +394,15 @@ TEST_CASE("Save as into the folder of the waves neither replaces a wave nor make
     rig.keepElsewhere(tent);
     SUBCASE("under the name of a wave")
     {
-        CHECK_FALSE(rig.instrument.saveAs("tent", "Waves", rig.presets.ownNumber({"tent", "Waves"})).ok());
+        CHECK_FALSE(rig.instrument.saveAs("tent", inWaves, rig.presets.soundNamed("tent", inWaves)).ok());
     }
     SUBCASE("with a sound that has nothing but a wave")
     {
         rig.openNewSound();
         rig.put("drawn_wave", foreign);
         rig.put("waveform", "drawn");
-        CHECK_FALSE(rig.instrument.saveAs("Friend", "Waves", 0).ok());
-        REQUIRE(rig.instrument.saveAs("Friend", {}, 0).ok()); // It is a sound everywhere else.
+        CHECK_FALSE(rig.instrument.saveAs("Friend", inWaves).ok());
+        REQUIRE(rig.instrument.saveAs("Friend", {SoundFolder::Kind::own}).ok()); // It is a sound everywhere else.
         CHECK(rig.presets.allNamed("Friend").size() == 1);
     }
     REQUIRE(rig.instrument.waves().allNamed("Tent").size() == 1);

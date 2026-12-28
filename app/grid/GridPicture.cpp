@@ -8,14 +8,14 @@ void addArea(juce::RectangleList<int>& areas, juce::Rectangle<float> area)
     areas.add(area.expanded(outlineReach).getSmallestIntegerContainer());
 }
 
-// Of a slot that is the same in both.
-bool hasOtherColour(const Slot& slot, const GridPicture& before, const GridPicture& after)
+// Of a slot that is the same in both. The instrument can have another colour, or its arpeggiator has changed.
+bool hasOtherLook(const Slot& slot, const GridPicture& before, const GridPicture& after)
 {
     const auto* note = std::get_if<Note>(&slot);
     if (note == nullptr)
         return false;
     const auto index = static_cast<size_t>(note->instrument.value() - 1);
-    return before.instrumentColours[index] != after.instrumentColours[index];
+    return before.instrumentColours[index] != after.instrumentColours[index] || before.arps[index] != after.arps[index];
 }
 
 void addChangedSlots(juce::RectangleList<int>& areas, const GridLayout& layout, const GridPicture& before,
@@ -24,7 +24,7 @@ void addChangedSlots(juce::RectangleList<int>& areas, const GridLayout& layout, 
     for (int track = 0; track < trackCount; ++track)
         for (int step = 0; step < stepCount; ++step) {
             const auto& slot = after.slots.at({track, step});
-            if (before.slots.at({track, step}) != slot || hasOtherColour(slot, before, after))
+            if (before.slots.at({track, step}) != slot || hasOtherLook(slot, before, after))
                 addArea(areas, layout.slot({track, step}));
         }
 }
@@ -51,18 +51,20 @@ void addChangedBack(juce::RectangleList<int>& areas, const GridLayout& layout, c
 }
 
 // One note can change how its whole tail looks, and that of the note before it. A turn of a control can change all of
-// them. They are one area together, because macOS goes through all that it draws again for each area.
+// them, and so can another colour of an instrument when it shows in the notes. They are one area together, because
+// macOS goes through all that it draws again for each area.
 void addChangedTails(juce::RectangleList<int>& areas, const GridLayout& layout, const GridPicture& before,
                      const GridPicture& after)
 {
-    if (before.tails == after.tails)
+    if (before.tails == after.tails && before.instrumentColours == after.instrumentColours)
         return;
     juce::Rectangle<float> all;
     const auto addThoseMissingIn = [&](const NoteTails& others, const NoteTails& tails) {
         for (int track = 0; track < trackCount; ++track) {
             const auto index = static_cast<size_t>(track);
             for (const auto& note : tails[index])
-                if (std::ranges::find(others[index], note) == others[index].end())
+                if (std::ranges::find(others[index], note) == others[index].end() ||
+                    colourOf(note, before.instrumentColours) != colourOf(note, after.instrumentColours))
                     all = all.getUnion(tailBounds(layout, track, note.tail));
         }
     };

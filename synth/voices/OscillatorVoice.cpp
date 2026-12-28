@@ -9,8 +9,13 @@
 
 namespace iconsequence {
 
+namespace {
+constexpr double secondsToHear = 0.02; // As long as the mute of a track takes.
+} // namespace
+
 void OscillatorVoice::prepare(double newSampleRate)
 {
+    framesToHear = static_cast<int>(secondsToHear * newSampleRate);
     now.prepare(newSampleRate);
     tone.prepare(newSampleRate);
     filter.prepare(newSampleRate);
@@ -26,6 +31,7 @@ void OscillatorVoice::start(const Note& note, const OscillatorSound& sound, std:
     active = true;
     leftSong = false;
     fader = 1;
+    heard.jumpTo(1);
     framesLeftInTick = 0;
     output = 0;
     held.start(stepsLate);
@@ -81,6 +87,15 @@ void OscillatorVoice::follow(const OscillatorSound* inSlot, double framesPerStep
     held.setStepLength(framesPerStep);
 }
 
+void OscillatorVoice::setHeard(bool isHeard)
+{
+    const float wanted = isHeard ? 1.0f : 0.0f;
+    if (envelope.hasBegun())
+        heard.moveTo(wanted, framesToHear);
+    else
+        heard.jumpTo(wanted);
+}
+
 void OscillatorVoice::leaveSong(float faderOfTrack)
 {
     if (!leftSong)
@@ -118,19 +133,25 @@ void OscillatorVoice::addPart(StereoBlock out)
     tone.fill(tones, frames);
     std::ranges::copy(std::span(tones).first(frames), samples.begin());
     filter.process(std::span(samples).first(frames));
-    const std::size_t heard = envelope.fill(std::span(levels).first(frames));
+    const std::size_t sounding = envelope.fill(std::span(levels).first(frames));
 
     Ramp leftNow = leftGain, rightNow = rightGain;
-    const float faderNow = fader;
     float size = output;
-    for (std::size_t frame = 0; frame < heard; ++frame) {
-        const double sample = samples[frame] * static_cast<double>(levels[frame]);
-        const float left = faderNow * static_cast<float>(sample * leftNow.next());
-        const float right = faderNow * static_cast<float>(sample * rightNow.next());
-        out.left[frame] += left;
-        out.right[frame] += right;
-        size = std::abs(left) + std::abs(right);
-    }
+    const auto add = [&](auto nextGain) {
+        for (std::size_t frame = 0; frame < sounding; ++frame) {
+            const double sample = samples[frame] * static_cast<double>(levels[frame]);
+            const float gain = nextGain();
+            const float left = gain * static_cast<float>(sample * leftNow.next());
+            const float right = gain * static_cast<float>(sample * rightNow.next());
+            out.left[frame] += left;
+            out.right[frame] += right;
+            size = std::abs(left) + std::abs(right);
+        }
+    };
+    if (heard.isStill())
+        add([gain = fader * heard.now()] { return gain; });
+    else
+        add([&] { return fader * heard.next(); });
     output = size;
     leftGain = leftNow;
     rightGain = rightNow;

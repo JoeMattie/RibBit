@@ -47,8 +47,6 @@ void Motion::start(const Note& note, const OscillatorSound& sound, RandomStream 
         typeShares[type] = isChosen(type) ? 1 : 0;
 
     chord = chordNotes(controls.choice<Chord>(Control::chord));
-    rollNotesPerStep = sound.chosenAmount(Control::roll);
-    roll.start();
     arpeggio.start(note, controls);
     countForGain = static_cast<double>(pitchesWanted());
     movePitches(true, true, [](MovingPitch&, const MovingPitch::Wanted&) {});
@@ -69,7 +67,6 @@ void Motion::aimAt(const OscillatorSound& sound, double framesPerStep)
     lfo.aimAt(controls, framesPerStep);
     glide.setSpeed(1 / (controls[Control::glideTime] * framesPerStep));
     sweep.setSpeed(1000 / (controls[Control::sweepTime] * sampleRate));
-    roll.setSpeed(rollNotesPerStep / framesPerStep);
     arpeggio.aimAt(controls, framesPerStep);
 }
 
@@ -87,8 +84,6 @@ int Motion::framesInNextTick() const
         framesUntilEnd(std::abs(static_cast<double>(pitchesWanted()) - countForGain),
             1 / (secondsForOnePitchMore * sampleRate)),
     });
-    if (rollNotesPerStep > 0)
-        frames = std::min(frames, roll.framesUntil(roll.passed() + 1));
     for (const MovingPitch& pitch : pitches)
         frames = std::min(frames, pitch.framesUntilFaded(sampleRate));
     const double chosenShare = typeShares[controls.choice<std::size_t>(Control::filterType)];
@@ -119,7 +114,6 @@ void Motion::moveOn(int frames)
         sharesOfTick = MovingPitch::sharesIn(frames, sampleRate);
     movePitches(waveComesIn, subComesIn,
         [&](MovingPitch& pitch, const MovingPitch::Wanted& wanted) { pitch.follow(wanted, sharesOfTick); });
-    roll.move(frames);
     arpeggio.moveOn(frames);
     workOutGains();
 }
@@ -169,18 +163,12 @@ void Motion::moveOscillators(double typed, double tune, bool waveComesIn, Change
 
 std::size_t Motion::pitchesWanted() const
 {
-    if (arpeggio.together() > 1)
-        return arpeggio.together();
-    return rollNotesPerStep > 0 ? 1 : chord.size();
+    return arpeggio.together() > 1 ? arpeggio.together() : chord.size();
 }
 
 double Motion::semitonesOf(std::size_t oscillator) const
 {
-    if (arpeggio.together() > 1)
-        return arpeggio.semitones(oscillator);
-    const std::size_t place =
-        rollNotesPerStep > 0 ? static_cast<std::size_t>(roll.passed()) % chord.size() : oscillator;
-    return chord[place] + arpeggio.semitones();
+    return arpeggio.together() > 1 ? arpeggio.semitones(oscillator) : chord[oscillator] + arpeggio.semitones();
 }
 
 double Motion::startCycle(std::size_t oscillator) const

@@ -5,7 +5,10 @@
 namespace iconsequence::look {
 
 namespace {
-const juce::String nameSetting = "look.skin", ownSkinSetting = "look.ownSkin";
+const juce::String nameSetting = "look.skin", ownSkinSetting = "look.ownSkin", fileSetting = "look.ownSkinFile";
+const juce::String betweenContentAndName = " ";
+const juce::String instrumentInNotesSetting = "look.instrumentInNotes";
+constexpr double shareOfInstrument = 0.25;
 
 constexpr juce::uint32 opaque = 0xff000000;
 juce::Colour rgb(juce::uint32 value)
@@ -165,7 +168,6 @@ const Skin daylight{
     .rowKeyEdge = rgb(0x6a6b6a),
     .hotkey = rgb(0x1d1c17),
     .textOnHotkey = rgb(0xffffff),
-    .logoPlate = rgb(0x181f29),
     .notesAndInstruments = {.sections = {{{30.0, 0.185}, {42.0, 0.2}, {54.0, 0.19}, {65.0, 0.19}, {71.0, 0.19}}}}};
 } // namespace
 
@@ -185,33 +187,70 @@ const NamedSkin* readyMadeSkin(const juce::String& name)
 
 NamedSkin chosenSkin(const juce::PropertySet& settings)
 {
+    const auto isMixed = isInstrumentInNotes(settings);
     if (const auto own = chosenOwnSkin(settings))
-        return {own->name, skinOf(*own)};
+        return {own->skin.name, withInstrumentInNotes(skinOf(own->skin), isMixed)};
     const auto* found = readyMadeSkin(settings.getValue(nameSetting));
-    return found != nullptr ? *found : readyMadeSkins().front();
+    const auto& [name, skin] = found != nullptr ? *found : readyMadeSkins().front();
+    return {name, withInstrumentInNotes(skin, isMixed)};
 }
 
 // An older version of the app leaves the own skin there when somebody chooses another one, but it changes the name.
-std::optional<OwnSkin> chosenOwnSkin(const juce::PropertySet& settings)
+std::optional<OwnSkinWithFile> chosenOwnSkin(const juce::PropertySet& settings)
 {
     const auto opened = skinFromText(settings.getValue(ownSkinSetting).toStdString());
     if (!opened || opened.value().skin.name != settings.getValue(nameSetting))
         return std::nullopt;
-    return opened.value().skin;
+    OwnSkinWithFile own{.skin = opened.value().skin};
+    const auto file = settings.getValue(fileSetting);
+    const auto name = file.fromFirstOccurrenceOf(betweenContentAndName, false, false);
+    const auto content =
+        Checksum::fromText(file.upToFirstOccurrenceOf(betweenContentAndName, false, false).toStdString());
+    if (content && name.isNotEmpty())
+        own.file = FileOfSkin{name, *content};
+    return own;
+}
+
+bool isInstrumentInNotes(const juce::PropertySet& settings)
+{
+    return settings.getBoolValue(instrumentInNotesSetting);
+}
+
+void setInstrumentInNotes(bool isOn, juce::PropertySet& settings, juce::Component& window)
+{
+    settings.setValue(instrumentInNotesSetting, isOn);
+    changeSkin(chosenSkin(settings).skin, window);
+}
+
+Skin withInstrumentInNotes(Skin skin, bool isOn)
+{
+    skin.notesAndInstruments.instrumentInNotes = isOn ? shareOfInstrument : 0;
+    return skin;
 }
 
 void choose(const NamedSkin& chosen, juce::PropertySet& settings, juce::Component& window)
 {
     settings.setValue(nameSetting, chosen.name);
     settings.removeValue(ownSkinSetting);
-    changeSkin(chosen.skin, window);
+    settings.removeValue(fileSetting);
+    changeSkin(withInstrumentInNotes(chosen.skin, isInstrumentInNotes(settings)), window);
 }
 
-void choose(const OwnSkin& chosen, juce::PropertySet& settings, juce::Component& window)
+void choose(const OwnSkinWithFile& chosen, juce::PropertySet& settings, juce::Component& window)
 {
-    settings.setValue(ownSkinSetting, toText(withoutSpaces(skinToText(chosen))));
-    settings.setValue(nameSetting, chosen.name);
-    changeSkin(skinOf(chosen), window);
+    remember(chosen, settings);
+    changeSkin(withInstrumentInNotes(skinOf(chosen.skin), isInstrumentInNotes(settings)), window);
+}
+
+void remember(const OwnSkinWithFile& chosen, juce::PropertySet& settings)
+{
+    settings.setValue(ownSkinSetting, toText(withoutSpaces(skinToText(chosen.skin))));
+    settings.setValue(nameSetting, chosen.skin.name);
+    if (chosen.file)
+        settings.setValue(fileSetting,
+                          toText(chosen.file->content.toText()) + betweenContentAndName + chosen.file->name);
+    else
+        settings.removeValue(fileSetting);
 }
 
 } // namespace iconsequence::look

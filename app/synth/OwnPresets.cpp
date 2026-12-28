@@ -30,12 +30,19 @@ Error noSuchSound()
 
 juce::String shownFolderName(const std::string& folder)
 {
-    return folder.empty() ? "Custom 1" : toText(folder);
+    if (folder.empty())
+        return "Custom 1";
+    return isSameName(folder, thisSong) ? toText(folder) + " (yours)" : toText(folder);
+}
+
+juce::String nameWithFolder(const juce::String& name, const juce::String& shownFolder)
+{
+    return juce::String::fromUTF8("“") + name + juce::String::fromUTF8("” in ") + shownFolder;
 }
 
 juce::String nameWithFolder(const OwnPresetId& id)
 {
-    return juce::String::fromUTF8("“") + toText(id.name) + juce::String::fromUTF8("” in ") + shownFolderName(id.folder);
+    return nameWithFolder(toText(id.name), shownFolderName(id.folder));
 }
 
 bool isSameName(const std::string& a, const std::string& b)
@@ -110,6 +117,18 @@ Status OwnPresetsInMemory::replace(OwnPresetNumber number, OwnPreset preset)
     preset.number = number;
     put(std::move(preset));
     return Done{};
+}
+
+void OwnPresetsInMemory::saveOver(OwnPresetNumber number, OwnPreset preset, std::function<void(const SavedOver&)> then)
+{
+    const auto saved = replace(number, std::move(preset));
+    then(saved ? SavedOver{SavedOver::End::saved} : SavedOver{SavedOver::End::refused, saved.error().message});
+}
+
+void OwnPresetsInMemory::whenSaved(OwnPresetNumber number, std::function<void(const OwnPresetId&)> then)
+{
+    if (const auto* preset = find(number))
+        then(preset->id());
 }
 
 Status OwnPresetsInMemory::rename(const OwnPresetId& id, const std::string& newName)

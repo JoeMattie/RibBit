@@ -115,6 +115,22 @@ TEST_CASE("only a sound that has a drawn wave makes a file newer")
     check(second, 5, 8);
 }
 
+TEST_CASE("a sound that only the list of saved sounds has keeps the drawn waves of oscillators 1 and 2")
+{
+    const DrawnWave steps{"Steps", {-10'000, -10'000, 10'000}};
+    Instrument sound = soundWith(hills);
+    sound.otherOscillators[0] = soundWith(steps).controls;
+    Song song = makeNewSong();
+    song.savedSounds = {sound};
+    const std::string text = songToText(song, rules).value();
+    const OpenedSong back = openedSong(text);
+    CHECK_FALSE(back.report.keepOriginal());
+    REQUIRE(back.song.savedSounds.size() == 1);
+    CHECK(settingsOf(back.song.savedSounds[0], 0).at("drawn_wave") == ControlValue(hills));
+    CHECK(settingsOf(back.song.savedSounds[0], 1).at("drawn_wave") == ControlValue(steps));
+    CHECK(songToText(back.song, rules).value() == text);
+}
+
 TEST_CASE("the longest and the shortest wave come back in each oscillator, and an older release has room for them")
 {
     for (const DrawnWave& wave : {longestWave(-DrawnWave::highest), longestWave(DrawnWave::highest),

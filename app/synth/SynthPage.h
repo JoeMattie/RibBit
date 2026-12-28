@@ -34,12 +34,18 @@ private:
     class TitleRow;
 
     void refresh();
-    void startSavingAs();
+    void save();
+    void showSaved(const OpenInstrument::SaveAnswer&, const std::optional<OpenInstrument::SoundAt>& pressedFor);
+    // `asked` is the answer of the button Save when it has led here.
+    void startSavingAs(const SoundFolder&, const juce::String& suggestion,
+                       const OpenInstrument::SaveAnswer& asked = {});
     void startRenaming();
     void startNewFolder();
     void drawingBeganOrEnded();
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void modeChanged() override { refresh(); }
+    void selectionChanged() override { controls.followCursor(); }
+    void shownPlaceChanged() override { controls.followCursor(); }
     bool keepsInstrument() const override;
 
     OpenInstrument& instrument;

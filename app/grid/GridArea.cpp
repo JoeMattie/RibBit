@@ -320,7 +320,7 @@ GridArea::PressKind GridArea::kindOfPress(const std::optional<Click>& lastClick,
         return PressKind::rightClick; // On a Mac also a click with Ctrl, which copies when it becomes a drag.
 
     const auto isPlain = !held.isAnyModifierKeyDown();
-    const auto isSecondPress = isPlain && lastClick && lastClick->patterns == workspace.shownPatterns() &&
+    const auto isSecondPress = isPlain && lastClick && lastClick->patterns.areStillIn(workspace.shownPatterns()) &&
                                lastClick->slot == slot && PressTime::of(event).isSecondAfter(lastClick->pressed) &&
                                lastClick->contents == contents;
     const auto isNote = std::holds_alternative<Note>(contents) || std::holds_alternative<AutomationNote>(contents);
@@ -547,7 +547,7 @@ bool GridArea::isWheelRunOn(SlotPosition slot) const
 // pattern, the rest of the turn must not change a note there.
 void GridArea::leaveNoteToOthers()
 {
-    const auto isOtherPattern = wheelRun->patterns != workspace.shownPatterns();
+    const auto isOtherPattern = !wheelRun->patterns.areStillIn(workspace.shownPatterns());
     endWheelRun();
     if (!isOtherPattern)
         return;
@@ -628,7 +628,8 @@ grid::GridPicture GridArea::pictureNow()
                               .playheadStyle = toggles.playheadStyle(),
                               .liftedFrom = std::nullopt,
                               .isSilent = silentTracks(editor.song().tracks),
-                              .instrumentColours = look::instrumentColours(editor.song())};
+                              .instrumentColours = look::instrumentColours(editor.song()),
+                              .arps = look::instrumentArps(editor.song())};
     if (workspace.side() == PatternSide::automation) {
         picture.back = workspace.shownAutomation();
         picture.armed = workspace.armedSlot();
@@ -749,7 +750,7 @@ juce::String GridArea::tooltipAt(juce::Point<float> point) const
     if (!note)
         return {};
     juce::StringArray lines;
-    for (const auto& change : textOf(note->changes))
+    for (const auto& change : textOf(note->changes, editor.song()))
         lines.add(change.control + ": " + change.value);
     return lines.isEmpty() ? juce::String{"Changes nothing yet"} : lines.joinIntoString("\n");
 }

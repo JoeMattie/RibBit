@@ -2,6 +2,8 @@
 
 #include "app.h"
 
+#include <cstdlib>
+
 namespace iconsequence::test {
 
 // A mouse for one fader or box of the mixer. Each one can hold its own, as two fingers do.
@@ -44,14 +46,21 @@ public:
         }
         fader.mouseDoubleClick(event(false));
     }
-    void turnWheel(float notches) { turnWheel(notches, false); }
-    void turnWheelInertial(float notches) { turnWheel(notches, true); }
+    static constexpr float oneNotch = 60.0f / 256.0f;             // As JUCE reports it on Windows.
+    static constexpr float enoughOfTrackpad = 48 * 0.5f / 256.0f; // 48 points, for the same step.
+
+    void turnWheel(int notches) // An ordinary mouse sends one event for each.
+    {
+        for (int notch = 0; notch < std::abs(notches); ++notch)
+            sendWheel(notches < 0 ? -oneNotch : oneNotch, false, false);
+    }
+    void swipe(float steps) { sendWheel(enoughOfTrackpad * steps, true, false); } // One event of a trackpad.
+    void swipeInertial(float steps) { sendWheel(enoughOfTrackpad * steps, true, true); }
 
 private:
-    void turnWheel(float notches, bool isInertial)
+    void sendWheel(float up, bool isSmooth, bool isInertial)
     {
-        constexpr float notch = 120.0f / 256.0f; // As on Windows.
-        fader.mouseWheelMove(event(false).withNewPosition(now), {0.0f, notch * notches, false, false, isInertial});
+        fader.mouseWheelMove(event(false).withNewPosition(now), {0.0f, up, false, isSmooth, isInertial});
     }
 
     juce::MouseEvent event(bool isDrag) const

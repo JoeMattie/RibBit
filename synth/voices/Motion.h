@@ -21,7 +21,7 @@
 
 namespace iconsequence {
 
-/// Everything in a voice that moves slowly: what the notes, the sweep, the LFO, the arpeggio and the roll do by
+/// Everything in a voice that moves slowly: what the notes, the sweep, the LFO and the arpeggio do by
 /// themselves, and what follows the controls. It is worked out once in a tick.
 ///
 /// A voice keeps a copy from the start of its tick. When something new comes in the middle, the voice goes
@@ -130,10 +130,6 @@ private:
     LastResult gainOfEach;
     LastResult leftShare;
     LastResult rightShare;
-
-    // A roll plays the chord with one oscillator, one note at a time.
-    double rollNotesPerStep = 0;
-    Progress roll;
 
     /// Its pitches take turns and move the chord and the sub along. Or they sound at once, in place of a chord.
     Arpeggio arpeggio;

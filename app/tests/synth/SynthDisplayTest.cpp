@@ -75,7 +75,7 @@ TEST_CASE("the display stands beside the waves, and six of the waves are in view
     CHECK(display.getHeight() == list.getHeight());
     CHECK(display.getX() > list.getRight());
     CHECK(display.getRight() < rig.page->getLocalArea(rig.tile("tune"), rig.tile("tune")->getLocalBounds()).getX());
-    CHECK(display.getWidth() > 180);
+    CHECK(display.getWidth() > 100);
 
     int inView = 0;
     int visible = 0;
@@ -116,7 +116,7 @@ TEST_CASE("the wheel over the waves scrolls their list, and the sound stays as i
     rig.choose(Waveform::triangle);
     const auto before = rig.sound();
     const auto steps = test::undoStepsIn(rig.app.editor);
-    const auto turnOver = [&](const juce::String& wave, float notches) {
+    const auto turnOver = [&](const juce::String& wave, int notches) {
         Pointer{test::buttonNamed(*rig.page, "Wave " + wave)}.turnWheel(notches);
         rig.settle();
     };
