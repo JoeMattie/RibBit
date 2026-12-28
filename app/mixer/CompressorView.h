@@ -13,7 +13,7 @@ public:
     ~CompressorView() override;
 
     juce::Component& picture() override { return sound; }
-    std::vector<BoxOfSetting> settingsInPicture() override;
+    std::vector<BoxOfSetting> boxes() override;
 
     void open(int place) override;
     void close() override;

@@ -3,6 +3,7 @@ iconsequence_app_test(mixer SOURCES
     CompressorViewTest.cpp
     EffectShelfTest.cpp
     EffectsTest.cpp
+    EqInNoteTest.cpp
     EqSpectrumTest.cpp
     EqViewTest.cpp
     HeardSquashTest.cpp

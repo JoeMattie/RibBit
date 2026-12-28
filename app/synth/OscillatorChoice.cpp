@@ -16,8 +16,6 @@ constexpr float lampHeight = 6.0f;
 constexpr int buttonsBesideNumbers = 3;
 constexpr int numbersAsGroup = 1; // Only tells screen readers that one of the buttons is on at a time.
 
-constexpr auto howToTakeAllOutOfNote = "\nA right click takes all its values out of the note.";
-
 juce::String nameOfOscillator(int oscillator)
 {
     return "Oscillator " + juce::String(oscillator + 1);

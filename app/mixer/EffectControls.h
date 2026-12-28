@@ -6,8 +6,6 @@
 #include "pedals/PedalButton.h"
 #include "pedals/PedalSlider.h"
 
-#include <map>
-
 namespace iconsequence::mixer {
 
 // A slider of the rack, and what it sets.
@@ -38,13 +36,8 @@ public:
     std::vector<ButtonOfSetting> rackButtons() const;
     const std::shared_ptr<const PedalDesign>& design() const { return pedal; } // Null for a box with rows.
 
-    // For a large view, whose boxes cannot change an automation note yet. onChange gets the effect with what was moved.
-    void changeEffectAsWhole();
-    // Only for what has no id. A box was moved, and this is the effect with it. Or a button was pressed.
-    std::function<void(SliderBox&, const Effect&)> onChange;
     std::function<void()> beforePress; // For a last call of show().
     std::function<void(const EffectButton&)> onPress;
-    const Effect& effect() const { return shown; }
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -52,9 +45,6 @@ public:
 private:
     void add(const EffectSetting&, size_t placeOnPedal);
     void add(const EffectButton&);
-    void connect(const EffectSetting&, SliderBox&);
-    void changeWith(const EffectSetting&, SliderBox&);
-    void takeBack(const EffectSetting&, SliderBox&);
     void press(const EffectButton&);
     bool isHere() const { return shown.index() == kind.usual.index(); }
     int rowHeight() const;
@@ -67,7 +57,6 @@ private:
     // Both are in the order of the rows.
     juce::OwnedArray<SliderBox> sliders;
     juce::OwnedArray<RackButton> buttons;
-    std::map<const SliderBox*, Effect> beforeDrag; // As it was at the last press of each box.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectControls)
 };

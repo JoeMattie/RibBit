@@ -4,6 +4,7 @@
 #include "../HiddenWindow.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
+#include "PurpleEdge.h"
 #include "core/edit/AutomationCommands.h"
 
 using namespace iconsequence;
@@ -140,38 +141,6 @@ TEST_CASE("a setting of an effect that a selected note changes goes into the not
     CHECK(cutoff.getTextFromValue(cutoff.getValue()) == "1 kHz");
     CHECK_FALSE(cutoff.isInNote());
 }
-
-namespace {
-// Edges are drawn a little differently on Windows.
-bool isNearPurple(juce::Colour drawn)
-{
-    const juce::Colour purple = look::colour::automation;
-    constexpr int mostApart = 40; // Of 255.
-    return 255 - drawn.getAlpha() <= mostApart && std::abs(drawn.getRed() - purple.getRed()) <= mostApart &&
-           std::abs(drawn.getGreen() - purple.getGreen()) <= mostApart &&
-           std::abs(drawn.getBlue() - purple.getBlue()) <= mostApart;
-}
-
-// Whether it has the edge of what a note changes, on most of the left and of the right side. The round corners do not
-// count.
-bool isPurple(juce::Component& control)
-{
-    const auto image = control.createComponentSnapshot(control.getLocalBounds());
-    const int top = image.getHeight() / 4, bottom = image.getHeight() - top;
-    constexpr int widthOfSide = 5;
-    const auto isSidePurple = [&](int left) {
-        int found = 0;
-        for (int y = top; y < bottom; ++y) {
-            bool isFound = false;
-            for (int x = left; x < left + widthOfSide; ++x)
-                isFound = isFound || isNearPurple(image.getPixelAt(x, y));
-            found += isFound ? 1 : 0;
-        }
-        return found > (bottom - top) / 2;
-    };
-    return isSidePurple(0) && isSidePurple(image.getWidth() - widthOfSide);
-}
-} // namespace
 
 TEST_CASE("a slider of every pedal has the purple edge while a selected note changes it, and goes into the note")
 {
