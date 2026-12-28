@@ -1,5 +1,6 @@
 #include "core/edit/Editor.h"
 #include "core/edit/InstrumentCommands.h"
+#include "core/edit/SavedSoundCommands.h"
 #include "core/edit/SlotCommands.h"
 #include "core/edit/SongCommands.h"
 #include "core/edit/TrackLockCommands.h"
@@ -223,12 +224,27 @@ Command anyInstrumentEdit(Dice& dice)
     }
 }
 
+/// So few names that many of them are taken.
+Command anySavedSoundEdit(Dice& dice)
+{
+    const InstrumentNumber number{dice.between(1, 5)};
+    const auto anyName = [&] { return "Saved " + std::to_string(dice.between(1, 6)); };
+    const std::string name = anyName();
+    switch (dice.between(0, 4)) {
+    case 0: return saveSoundOver(name, number, anyName());
+    case 1: return renameSavedSound(name, anyName());
+    case 2: return removeSavedSound(name);
+    default: return saveSound(number, name);
+    }
+}
+
 /// Any edit at all. Now and then it is one that must be refused.
 Command anyEdit(Dice& dice, const Song& song)
 {
-    switch (dice.between(0, 4)) {
+    switch (dice.between(0, 5)) {
     case 0: return anySongEdit(dice, song);
     case 1: return anyInstrumentEdit(dice);
+    case 2: return anySavedSoundEdit(dice);
     default: return anySlotEdit(dice, song);
     }
 }

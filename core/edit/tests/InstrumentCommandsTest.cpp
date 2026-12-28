@@ -72,6 +72,22 @@ TEST_CASE("an instrument can be renamed, replaced and adjusted without touching 
     CHECK(editor.song() == withThreeInstruments().song());
 }
 
+TEST_CASE("one oscillator gets other settings, and the sound stays the same one")
+{
+    Editor editor = withThreeInstruments();
+    const InstrumentNumber second{2};
+    const Identity sound = editor.song().findInstrument(second)->sound;
+    REQUIRE(editor.apply(setOscillator(second, 0, {{"tune", 1.0}})).ok());
+    REQUIRE(editor.apply(setOscillator(second, 3, {{"tune", 4.0}})).ok());
+    const Instrument* changed = editor.song().findInstrument(second);
+    CHECK(changed->controls == ControlValues{{"tune", 1.0}});
+    CHECK(changed->otherOscillators == std::array<ControlValues, 3>{{{}, {}, {{"tune", 4.0}}}});
+    CHECK(changed->sound == sound);
+    checkRefused(editor, setOscillator(InstrumentNumber{4}, 0, {}));
+    editor.undo();
+    CHECK_FALSE(hasOtherOscillators(*editor.song().findInstrument(second)));
+}
+
 TEST_CASE("an instrument that is replaced or added is a new sound, and one that is adjusted is still the same")
 {
     const InstrumentNumber second{2};

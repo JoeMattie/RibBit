@@ -13,10 +13,10 @@ class PlayedControls {
 public:
     void prepare(double newSampleRate) { sampleRate = newSampleRate; }
 
-    void jumpTo(const InstrumentSound& sound);
+    void jumpTo(const OscillatorSound& sound);
 
     /// Takes in new settings. Times, speeds and choices apply at once, and the others begin to move there.
-    void aimAt(const InstrumentSound& sound);
+    void aimAt(const OscillatorSound& sound);
 
     /// Moves on by this many samples. A changed value is 99% there after 25 ms.
     void moveOn(int frames);

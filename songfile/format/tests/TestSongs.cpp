@@ -38,6 +38,18 @@ SettingRule choice(std::string id, std::vector<std::string> choices, const std::
     return {.id = std::move(id), .choices = std::move(choices), .startingValue = normal, .whenMissing = normal};
 }
 
+SettingRule ofWholeSound(SettingRule rule)
+{
+    rule.ofWholeSound = true;
+    return rule;
+}
+
+SettingRule leftOutUnlessChanged(SettingRule rule)
+{
+    rule.leftOutUnlessChanged = true;
+    return rule;
+}
+
 class Dice {
 public:
     explicit Dice(std::mt19937& source) : random(source) {}
@@ -77,19 +89,31 @@ ControlValue randomValue(Dice& dice, const SettingRule& rule)
     return dice.between(rule.lowest, rule.highest);
 }
 
-Instrument randomInstrument(Dice& dice)
+ControlValues randomSettings(Dice& dice, const SoundRules& rules)
 {
     static const std::vector<ControlValue> unknown{UnknownValue{"[1,2.50,null,{\"a\":[]},\"x y\"]"}, UnknownValue{"1e999"},
                                                    UnknownValue{"true"}, 0.1, "text"};
+    ControlValues settings;
+    for (const SettingRule& rule : rules.settings)
+        if (!dice.oneIn(10))
+            settings[rule.id] = randomValue(dice, rule);
+    if (dice.oneIn(10))
+        settings["zz_later"] = dice.pick(unknown);
+    return settings;
+}
+
+Instrument randomInstrument(Dice& dice)
+{
+    static const SoundRules rulesOfOthers = rulesOfOscillator(synthRules());
     Instrument instrument;
     instrument.name = randomText(dice, longestInstrumentName);
     instrument.isDrum = dice.oneIn(4);
     instrument.synthVersion = SynthVersion(dice.oneIn(10) ? dice.from(2, SynthVersion::highest) : 1);
-    for (const SettingRule& rule : synthRules().settings)
-        if (!dice.oneIn(10))
-            instrument.controls[rule.id] = randomValue(dice, rule);
-    if (dice.oneIn(10))
-        instrument.controls["zz_later"] = dice.pick(unknown);
+    instrument.controls = randomSettings(dice, synthRules());
+    if (dice.oneIn(2))
+        for (ControlValues& oscillator : instrument.otherOscillators)
+            if (!dice.oneIn(3))
+                oscillator = randomSettings(dice, rulesOfOthers);
     return instrument;
 }
 
@@ -207,15 +231,18 @@ const SoundRules& synthRules()
             number("lfo_amount", -100, 100, 0),
             number("volume", 0, 2, 1),
             number("pan", -100, 100, 0),
-            number("glide_time", 0.25, 16, 1),
+            ofWholeSound(number("glide_time", 0.25, 16, 1)),
+            ofWholeSound(leftOutUnlessChanged(number("sound_volume", 0, 2, 1))),
             number("sweep_to_pitch", -48, 48, 0),
             number("sweep_to_cutoff", -8, 8, 0),
             number("sweep_time", 10, 10'000, 200),
-            choice("chord",
-                   {"off", "fifth", "major", "minor", "sus_2", "sus_4", "diminished", "seventh", "major_7", "minor_7"},
-                   "off"),
-            choice("roll",
-                   {"off", "1_per_step", "2_per_step", "3_per_step", "4_per_step", "6_per_step", "8_per_step"}, "off"),
+            ofWholeSound(choice(
+                "chord",
+                {"off", "fifth", "major", "minor", "sus_2", "sus_4", "diminished", "seventh", "major_7", "minor_7"},
+                "off")),
+            ofWholeSound(choice(
+                "roll", {"off", "1_per_step", "2_per_step", "3_per_step", "4_per_step", "6_per_step", "8_per_step"},
+                "off")),
         },
         .wavesWithWidth = {"sine", "triangle", "stair_triangle", "saw", "stair_saw", "pulse", "bump", "organ", "chime",
             "voice", "tear", "metal", "crunch"},
@@ -278,6 +305,11 @@ std::string songWithAutomation()
 std::string songWithEffects()
 {
     return testFile("version9/Sample.rib");
+}
+
+std::string fileWithOscillators(std::string_view name)
+{
+    return testFile("version7/" + std::string(name));
 }
 
 std::string laterFile(std::string_view name)

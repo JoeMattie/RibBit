@@ -48,6 +48,18 @@ const SettingRule* SoundRules::find(std::string_view id) const
     return found == settings.end() ? nullptr : &*found;
 }
 
+SoundRules rulesOfOscillator(const SoundRules& rules)
+{
+    SoundRules own = rules;
+    std::erase_if(own.settings, [](const SettingRule& rule) { return rule.ofWholeSound; });
+    const std::string on = "on";
+    own.settings.push_back({.id = std::string(oscillatorSwitch),
+                            .choices = {on, std::string(oscillatorIsOff)},
+                            .startingValue = on,
+                            .whenMissing = on});
+    return own;
+}
+
 std::optional<std::string> findProblem(const SoundRules& rules)
 {
     std::set<std::string_view> ids;
@@ -58,6 +70,10 @@ std::optional<std::string> findProblem(const SoundRules& rules)
             return "The range of \"" + rule.id + "\" makes no sense.";
         if (!fits(rule, rule.startingValue) || !fits(rule, rule.whenMissing))
             return "A default of \"" + rule.id + "\" is not allowed by its own range or choices.";
+        if (rule.leftOutUnlessChanged && rule.startingValue != rule.whenMissing)
+            return "A new sound would not come back with its \"" + rule.id + "\".";
+        if (rule.id == oscillatorSwitch || rule.id == oscillatorList)
+            return "The name \"" + rule.id + "\" is taken.";
     }
     const SettingRule* waves = rules.find("waveform");
     for (const auto* list : {&rules.wavesWithWidth, &rules.wavesWithoutWidth})

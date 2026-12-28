@@ -84,10 +84,7 @@ std::vector<Change> allChanges()
              rig.type("97");
              rig.click(rig.placeOf(find<juce::Component>(rig.page, "Tempo")).withY(1));
          }},
-        {"a tempo and Tab", [](auto& rig) {
-             rig.typeNumber("Tempo", "97", juce::KeyPress::tabKey);
-             rig.type(juce::KeyPress{juce::KeyPress::escapeKey}); // Or letters go into the next number.
-         }}};
+        {"a tempo and Tab", [](auto& rig) { rig.typeNumber("Tempo", "97", juce::KeyPress::tabKey); }}};
     struct Fader {
         juce::String name;
         juce::Point<int> distance;
