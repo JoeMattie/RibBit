@@ -1,3 +1,4 @@
+#include "app.h"
 #include "core/model/Pattern.h"
 #include "songs/SongPictureLayout.h"
 

@@ -29,6 +29,7 @@ public:
     Status save(OwnPreset) override;
     Status replace(OwnPresetNumber, OwnPreset) override;
     void saveOver(OwnPresetNumber, OwnPreset, std::function<void(const SavedOver&)> then) override;
+    void whenSaved(OwnPresetNumber, std::function<void(const OwnPresetId&)> then) override;
     Status rename(const OwnPresetId&, const std::string& newName) override;
     Status remove(const OwnPresetId&) override;
     Status mayTake(const OwnPresetId&, OwnPresetNumber) override;
