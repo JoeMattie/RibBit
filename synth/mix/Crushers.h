@@ -47,7 +47,7 @@ private:
 /// the console alone. Each sample is taken and each jump is written down at its exact time, so that a song sounds the
 /// same at another sample rate.
 ///
-/// The steps of loudness are as far apart as on a real console, but never farther than two thirds of the sound itself.
+/// The steps of loudness are as far apart as on a real console, but never farther than seven tenths of the sound itself.
 /// So a quiet sound gets rough and does not just go away, and a tail fades until there is silence.
 class Crushers {
 public:

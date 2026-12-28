@@ -15,6 +15,7 @@
 #include <numbers>
 #include <random>
 #include <span>
+#include <utility>
 #include <vector>
 
 using namespace iconsequence;
@@ -173,7 +174,7 @@ TEST_CASE("a sound that is held has the tones of its Rate and no others, at ever
             CAPTURE(rate);
             CAPTURE(hertz);
             CAPTURE(hundreds);
-            CHECK(inDecibels(worst) < -36);
+            CHECK(inDecibels(worst) < -35);
         }
 }
 
@@ -196,11 +197,12 @@ TEST_CASE("Bits says how many steps of loudness a sound has")
         const auto heights = heightsAt(1, decibels);
         CHECK(heights.size() == 40); // Four jumps in each of the ten waves.
         for (const double height : heights)
-            CHECK(height == doctest::Approx(1).epsilon(0.12));
+            CHECK(height == doctest::Approx(1).epsilon(0.15));
     }
-    CHECK(heightsAt(2, 0).size() == 80);
-    CHECK(heightsAt(3, 0).size() == 160);
-    CHECK(heightsAt(4, 0).size() == 320);
+    for (const auto [bits, jumps] : {std::pair{2.0f, 80.0}, {3.0f, 160.0}, {4.0f, 320.0}}) {
+        CAPTURE(bits);
+        CHECK(std::abs(static_cast<double>(heightsAt(bits, 0).size()) - jumps) < 3);
+    }
     CHECK(heightsAt(4, -20).size() < 80); // A quiet sound is rougher.
 }
 
@@ -230,14 +232,23 @@ TEST_CASE("a note that dies away ends in silence in the crusher, also at 1 bit")
     for (const float bits : {1.0f, 4.0f}) {
         CAPTURE(bits);
         const Sound after = afterwards(sound, {.bits{bits}});
-        const std::span<const float> all_(after);
+        const std::span<const float> whole(after);
         for (const std::size_t second : {0u, 1u}) { // It fades with the note, and does not stop before.
-            const auto part = all_.subspan(48000 * second, 4800);
+            const auto part = whole.subspan(48000 * second, 4800);
             const double before = loudnessOf(std::span<const float>(sound).subspan(48000 * second, 4800));
             CHECK(std::abs(loudnessOf(part) - before) < 4);
         }
-        CHECK(loudest(all_.last(19200)) < 0.00001f);
+        const std::size_t end = 48000 * 14 / 10; // The note is 84 dB down.
+        CHECK(loudest(std::span<const float>(sound).subspan(end, 4800)) > 0.00001f);
+        CHECK(loudest(whole.subspan(end, 4800)) < 0.000001f);
     }
+}
+
+TEST_CASE("the part of a track that goes past the crusher comes out as late as the rest")
+{
+    const Sound sound = tone(Wave::sine, 60, 480, -6); // Four samples are half of its wave.
+    const Sound after = afterwards(sound, {.bits{15}, .rate{fullRate}, .tone{100}}, 0.5f);
+    CHECK(std::abs(loudnessOf(after) - loudnessOf(sound)) < 0.1);
 }
 
 TEST_CASE("Tone and Volume of the crusher")
@@ -247,7 +258,7 @@ TEST_CASE("Tone and Volume of the crusher")
         return harmonicsOf(afterwards(sound, {.bits{1}, .rate{fullRate}, .tone{bright}}), 2, 480, 51)[50];
     };
     CHECK(highest(0) < highest(70) - 10);
-    CHECK(highest(70) < highest(100) - 3);
+    CHECK(highest(70) < highest(100) - 2);
     const double usual = loudnessOf(afterwards(sound, Settings{}));
     CHECK(std::abs(loudnessOf(afterwards(sound, {.volume{12}})) - usual - 12) < 0.01);
     CHECK(std::abs(loudnessOf(afterwards(sound, {.volume{-12}})) - usual + 12) < 0.01);

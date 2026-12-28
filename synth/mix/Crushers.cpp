@@ -9,7 +9,11 @@ namespace iconsequence {
 namespace {
 
 constexpr int allBits = 16;
-constexpr float largestStep = 2.0f / 3; // Of the sound. Then it still has one step up and one down, and a gap between.
+
+/// Of the sound. Then it still has one step up and one down, and a gap between. With two thirds, a square wave would be
+/// right between one step and two.
+constexpr float largestStep = 0.7f;
+
 constexpr float faintest = 0.00025f;    // -72 dB. Nothing quieter gets a step.
 constexpr double secondsUntilQuieter = 0.04;
 
