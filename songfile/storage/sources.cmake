@@ -65,6 +65,7 @@ set(tests
     tests/SongKeeperTest.cpp
     tests/SongPlaceTest.cpp
     tests/SongsAtStartTest.cpp
+    tests/SongsWithVersionsTest.cpp
     tests/SpareCopiesTest.cpp
     tests/TrackLockCopyTest.cpp
     tests/TestApp.cpp
