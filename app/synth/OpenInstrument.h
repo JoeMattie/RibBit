@@ -69,9 +69,8 @@ public:
     std::optional<OscillatorAt> oscillatorHere() const;
     bool isStillOn(const std::optional<OscillatorAt>& oscillator) const;
 
-    // The arp note that held keys make, or else the one at the cursor. While there is one, the five pitches of the
-    // arpeggiator show its chord and not those of the sound, and what somebody does to them goes only into the note.
-    // Nothing changes the chord of held keys but the keys. See Workspace::heldArpNote() and chosenArpNote().
+    // The arp note at the cursor. While there is one, the five pitches of the arpeggiator show its chord and not those
+    // of the sound, and what somebody does to them goes only into the note. See Workspace::chosenArpNote().
     struct ArpNoteAt {
         Identity column;
         SlotPosition slot;
@@ -82,6 +81,8 @@ public:
     std::optional<ArpNoteAt> arpNoteHere() const;
     juce::String arpNoteName() const; // Such as G-2. Empty while there is none.
     bool showsArpNote(const ControlInfo&) const;
+    // An arp note that held keys make goes before the one at the cursor, here and in what is above. Nothing changes its
+    // chord but the keys. See Workspace::heldArpNote().
     bool showsHeldKeys(const ControlInfo&) const;
 
     // What an input on one control began on.
