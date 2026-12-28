@@ -205,7 +205,7 @@ TEST_CASE("Version mode: with an older version open, its entry is the open song,
     REQUIRE(rig.waitUntil([&] { return rig.desk.file() == songs.song("Night bus v8"); }));
     rig.finish();
     CHECK(rig.tempo() == tempo);
-    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    CHECK(rig.waitUntil([&] { return !rig.desk.hasUnsavedChanges(); })); // Its recovery copies go first.
     CHECK(rig.desk.question() == nullptr);
     CHECK(rig.title().getText() == "Night bus v8");
     CHECK(rig.entries()[1] == "Night bus, 8 versions, open now");
