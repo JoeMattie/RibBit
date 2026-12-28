@@ -10,6 +10,11 @@
 
 namespace iconsequence {
 
+/// The version of a song in which an automation note changes a setting of an effect, and the same for a switch or a
+/// choice, such as On. No other change of the songs may have these numbers. FileKind.h has the others.
+inline constexpr int automatedSettingsVersion = 17;
+inline constexpr int automatedSwitchesVersion = 18;
+
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
     jump, ///< Not at all. A time between echoes changes on the step, with a short fade, or their pitch would bend. The

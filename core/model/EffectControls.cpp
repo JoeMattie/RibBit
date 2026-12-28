@@ -20,7 +20,7 @@ constexpr EffectControl control(std::string_view kind, std::string_view setting,
 {
     using Kind = decltype(kindWith(member));
     using Value = decltype(valueWith(member));
-    return {kind, setting, Value::lowest, Value::highest, slides, 17,
+    return {kind, setting, Value::lowest, Value::highest, slides, automatedSettingsVersion,
         [](const Effect& effect) {
             const auto* found = std::get_if<Kind>(&effect);
             return found ? std::optional((found->*member).value()) : std::nullopt;
@@ -43,7 +43,7 @@ constexpr EffectControl choice(std::string_view kind, std::string_view setting)
 {
     using Kind = decltype(kindWith(member));
     using Value = decltype(valueWith(member));
-    return {kind, setting, 0, lastOf<words>, SlideBy::jump, 18,
+    return {kind, setting, 0, lastOf<words>, SlideBy::jump, automatedSwitchesVersion,
         [](const Effect& effect) {
             const auto* found = std::get_if<Kind>(&effect);
             return found ? std::optional(static_cast<int>(found->*member)) : std::nullopt;
