@@ -19,6 +19,32 @@ juce::String toSetting(const juce::File& folder, const juce::File& home)
                                 : folder.getFullPathName();
 }
 
+// Whether `inner` is in `outer`, at any depth, also through a link and in another upper or lower case.
+bool isInsideFolder(Disk& disk, const std::filesystem::path& inner, const std::filesystem::path& outer)
+{
+    const auto realOuter = disk.resolved(outer);
+    const auto realInner = disk.resolved(inner);
+    if (realOuter.empty() || realInner.empty())
+        return false;
+    auto around = realOuter.begin();
+    auto at = realInner.begin();
+    for (; around != realOuter.end(); ++around, ++at)
+        if (at == realInner.end() || !haveSameName(*around, *at))
+            return false;
+    return at != realInner.end();
+}
+
+bool isThereAndListed(Disk& disk, const std::filesystem::path& folder)
+{
+    if (disk.look(folder) != Found::folder)
+        return false;
+    std::vector<FileInFolder> files;
+    std::vector<std::string> folders, links;
+    return disk.list(folder, files) == DiskResult::done &&
+           disk.listFolders(folder, folders) == DiskResult::done &&
+           disk.listLinksToMissingDrives(folder, links) == DiskResult::done;
+}
+
 struct Tried {
     juce::String whyNot = "The drive does not answer.";
     bool isUsual = false;
@@ -31,8 +57,10 @@ Tried tryFolder(Disk& disk, const std::filesystem::path& folder, const std::file
         return {"The app cannot reach it."};
     if (isOneFolder(disk, folder, usual))
         return {{}, true};
-    if (whyNotInUsual.isNotEmpty() && nameInHome(disk, usual, folder))
+    if (whyNotInUsual.isNotEmpty() && isInsideFolder(disk, folder, usual))
         return {whyNotInUsual};
+    if (whyNotInUsual.isNotEmpty() && isInsideFolder(disk, usual, folder))
+        return {"It holds the usual folder, so it cannot be used for your sounds."};
     if (!disk.canSaveSafely(folder))
         return {"Files cannot be saved safely on this drive. On a Mac, that is so for some network drives."};
     return {canWriteIn(disk, folder) ? "" : "The app may not save files in it."};
@@ -68,7 +96,7 @@ void ChosenFolder::look(std::function<void()> then)
         return;
     }
     waitForLook.begin(browsed);
-    looking.ask([&disk = browsed.disk, folder = pathTo(now.chosen)] { return disk.look(folder) == Found::folder; },
+    looking.ask([&disk = browsed.disk, folder = pathTo(now.chosen)] { return isThereAndListed(disk, folder); },
                 [this](bool isThere) { found(!isThere); });
 }
 

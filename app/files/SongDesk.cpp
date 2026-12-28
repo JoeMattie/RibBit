@@ -242,6 +242,14 @@ void SongDesk::finishBeforeClosing(OtherFiles& files)
         });
     };
     files.fileWasRenamed = [this](const RenameEnd& end) { spare.renamed(end); };
+    files.lookBeforeNewFile = [this](std::function<void()> then) {
+        const auto wasGone = forSounds.places().isGone;
+        lookBeforeUse(forSounds, [this, wasGone, then = std::move(then)] {
+            if (!wasGone && forSounds.places().isGone)
+                tellWhichAreGone();
+            then();
+        });
+    };
     spare.soundsHaveCome = [&files] { files.lookForNew(); };
 }
 

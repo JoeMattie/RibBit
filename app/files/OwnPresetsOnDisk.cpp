@@ -2,7 +2,9 @@
 #include "../synth/OwnWaves.h"
 #include "Paths.h"
 #include "SavedPlaces.h"
+#include "songfile/format/FileKind.h"
 #include "songfile/format/SoundText.h"
+#include "songfile/storage/FileNames.h"
 #include "songfile/storage/Places.h"
 #include "songfile/storage/SoundFolders.h"
 
@@ -67,6 +69,11 @@ Error nameIsStillInUse()
 {
     return {ErrorKind::refused, "This name is still in use while an earlier change is being saved. "
                                 "Try again in a moment, or choose another name."};
+}
+
+Error otherThingsInFolder()
+{
+    return {ErrorKind::cannotWrite, "Something else is in this folder, so it keeps its name."};
 }
 
 // Custom 1 is the Sounds folder itself, and the waves need theirs. So only the sounds in them can go.
@@ -378,6 +385,23 @@ public:
         return {std::move(result.end), takeNews(), idOf(moved)};
     }
 
+    // A folder of a chosen folder may hold other programs' files. Its list name stays then.
+    Status mayRenameInChosenFolder(const std::filesystem::path& folder)
+    {
+        std::vector<FileInFolder> inside;
+        if (disk.list(folder, inside) != DiskResult::done)
+            return Error{ErrorKind::cannotRead, "The folder with your own sounds could not be read."};
+        if (std::ranges::any_of(inside, [](const FileInFolder& file) {
+                return !isMadeBySystem(file) && !isNamedLike(soundFile, file.name);
+            }))
+            return otherThingsInFolder();
+        std::vector<std::string> folders, links;
+        if (disk.listFolders(folder, folders) != DiskResult::done ||
+            disk.listLinksToMissingDrives(folder, links) != DiskResult::done || !folders.empty() || !links.empty())
+            return otherThingsInFolder();
+        return Done{};
+    }
+
     // In one step for each place that has the folder, with everything in it.
     RenamedFolder renameFolder(const std::string& folder, const std::string& newName)
     {
@@ -387,6 +411,11 @@ public:
                 if (isSameName(own.folder, folder))
                     if (auto why = whyNotInItsHome(own, changedSinceRead()))
                         return {std::move(*why)};
+            for (const auto& place : placesThatAreThere())
+                if (std::ranges::find(usual, place) == usual.end())
+                    for (const auto& old : foldersOfList(place, folder))
+                        if (auto may = mayRenameInChosenFolder(old); !may)
+                            return {may.error()};
             RenamedFolder result{Done{}};
             auto isOnDisk = false;
             for (const auto& place : placesThatAreThere()) {
@@ -919,7 +948,9 @@ private:
     {
         std::vector<FileInFolder> inside;
         const auto isListed = disk.list(folder, inside) == DiskResult::done;
-        std::erase_if(inside, [](const FileInFolder& file) { return file.name.starts_with('.'); });
+        std::erase_if(inside, [](const FileInFolder& file) {
+            return file.name.starts_with('.') || isMadeBySystem(file);
+        });
         return isListed && inside.empty() && foldersInside(folder).empty();
     }
 
@@ -1001,7 +1032,7 @@ OwnPresetsOnDisk::OwnPresetsOnDisk(const AppFolders& folders, SoundRules rules, 
     background.run([this] { return files->read(); }, [this](const Found& found) { show(found); });
 }
 
-OwnPresetsOnDisk::~OwnPresetsOnDisk() = default;
+OwnPresetsOnDisk::~OwnPresetsOnDisk() { *alive = false; }
 
 void OwnPresetsOnDisk::show(const Found& found)
 {
@@ -1171,7 +1202,16 @@ Status OwnPresetsOnDisk::save(OwnPreset preset)
     const auto id = preset.id();
     if (auto isNew = list.save(std::move(preset)); !isNew)
         return isNew;
-    write(*list.find(id));
+    const auto saved = *list.find(id);
+    changesRunning.insert(saved.number);
+    lookBeforeNewFile([this, saved, number = saved.number, stillThere = std::weak_ptr{alive}] {
+        const auto lives = stillThere.lock();
+        if (!lives || !*lives)
+            return;
+        if (const auto waiting = changesRunning.find(number); waiting != changesRunning.end())
+            changesRunning.erase(waiting);
+        write(saved);
+    });
     return Done{};
 }
 

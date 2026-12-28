@@ -9,6 +9,7 @@
 
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <set>
 
 namespace iconsequence {
@@ -120,6 +121,7 @@ private:
     bool isFinishing = false;
     bool isRead = false;
     std::unique_ptr<Files> files; // Used on the thread of `background` only.
+    const std::shared_ptr<bool> alive = std::make_shared<bool>(true);
     BackgroundWork background;    // Goes first, after it has finished everything.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OwnPresetsOnDisk)
