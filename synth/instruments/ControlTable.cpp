@@ -261,7 +261,8 @@ constexpr std::array<ControlInfo, controlCount> table{{
      .explanation = "Time to fall from full loudness to Sustain.",
      .unit = "ms", .lowest = 10, .highest = 10000, .defaultValue = 300, .scale = ControlScale::logarithmic},
     {.control = Control::sustain, .id = "sustain", .name = "Sustain", .group = "Envelope",
-     .explanation = "Loudness while the note is held. At 0% the note ends by itself, as drums do.",
+     .explanation = "Loudness while the note is held. At 0% the note ends by itself, as drums do. "
+                    "In an arpeggio, only the pitch ends.",
      .unit = "%", .lowest = 0, .highest = 100, .defaultValue = 100},
     {.control = Control::release, .id = "release", .name = "Release", .group = "Envelope",
      .explanation = "Fade-out time after a note is let go.",
@@ -270,11 +271,12 @@ constexpr std::array<ControlInfo, controlCount> table{{
      .explanation = "Makes Length follow the tempo of the song.",
      .highest = lastOf(offOrOn), .defaultValue = 0, .scale = ControlScale::choice, .choices = offOrOn},
     {.control = Control::lengthMs, .id = "length_ms", .name = "Length", .group = "Envelope",
-     .explanation = "Lets a note go by itself after this time, as a stop would.",
+     .explanation = "Lets a note go by itself after this time, as a stop would. In an arpeggio, only the pitch ends.",
      .unit = "ms", .lowest = 10, .highest = 10500, .defaultValue = 10500, .scale = ControlScale::logarithmic,
      .shownWhen = ShownWhen{Control::lengthSync, 0}, .offAbove = 10000},
     {.control = Control::lengthSteps, .id = "length_steps", .name = "Length", .group = "Envelope",
-     .explanation = "Lets a note go by itself after this many steps, as a stop would.",
+     .explanation = "Lets a note go by itself after this many steps, as a stop would. "
+                    "In an arpeggio, only the pitch ends.",
      .unit = "steps", .highest = lastOf(noteLengths), .defaultValue = lastOf(noteLengths),
      .scale = ControlScale::choice, .choices = noteLengths, .shownWhen = ShownWhen{Control::lengthSync, 1}},
 

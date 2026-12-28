@@ -30,19 +30,19 @@ juce::Path outlineOf(const juce::Path& line, const juce::PathStrokeType& stroke)
     return outline;
 }
 
-void drawOnPedal(juce::Graphics& g, const PedalDesign& design, const juce::String& text, juce::Rectangle<int> area,
-                 juce::Justification where)
+void drawOnPedal(juce::Graphics& g, const PedalLetters& letters, const juce::String& text,
+                 juce::Rectangle<int> area, juce::Justification where)
 {
     constexpr bool endsWithDots = false;
-    g.setColour(design.edge);
+    g.setColour(letters.edge);
     g.drawText(text, area.translated(0, 1), where, endsWithDots);
-    g.setColour(design.letters);
+    g.setColour(letters.colour);
     g.drawText(text, area, where, endsWithDots);
 }
 
-void drawTouched(juce::Graphics& g, const PedalDesign& design, juce::Rectangle<int> field, bool isHeld)
+void drawTouched(juce::Graphics& g, const PedalLetters& letters, juce::Rectangle<int> field, bool isHeld)
 {
-    g.setColour(design.letters.withAlpha(isHeld ? 0.16f : 0.08f));
+    g.setColour(letters.colour.withAlpha(isHeld ? 0.16f : 0.08f));
     g.fillRoundedRectangle(field.toFloat(), look::size::corner);
 }
 

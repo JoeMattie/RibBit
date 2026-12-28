@@ -1023,6 +1023,104 @@ TEST_CASE("stops never count and the slot of the note always does")
     CHECK_FALSE(loud.fills(2));
 }
 
+TEST_CASE("the tail of a run goes on to what ends its note, as loud as each of its pitches gets")
+{
+    struct Example {
+        Settings settings;
+        std::string speed;
+        double loudness;
+    };
+    const Settings pluck{{"decay", 10.0}, {"sustain", 0.0}}, brief{{"length_ms", 15.0}, {"release", 10.0}};
+    const Settings slow{{"attack", 1000.0}}; // A quarter of it is over after 2 steps.
+    const std::string eighths = "1_per_2_steps", fastest = "8_per_step";
+    for (const auto& [settings, speed, loudness] :
+        {Example{pluck, eighths, 1}, Example{pluck, fastest, 1}, Example{brief, eighths, 1}, Example{brief, fastest, 1},
+            Example{slow, eighths, 0.25}, Example{slow, fastest, 0.0156}}) {
+        CAPTURE(speed);
+        CAPTURE(loudness);
+        Settings plain = settings;
+        plain["arpeggio_speed"].value = speed;
+        Settings chord = plain;
+        chord["arpeggio"] = "on";
+        chord["arpeggio_2"] = 7.0;
+        const std::vector sounds{soundWith(plain), soundWith(chord)};
+        Note withChord;
+        withChord.arp.emplace().set(1, 7);
+        for (const Slot& first : {Slot{withChord}, note(2)})
+            for (const auto& [last, kind] : {std::pair(Slot{Stop{}}, TailEnd::stop),
+                     std::pair(note(), TailEnd::nextNote), std::pair(Slot{PatternBreak{}}, TailEnd::endOfPattern)}) {
+                const Slots slots{{2, first}, {20, last}};
+                const Tail tail = tailsAt({120, 0}, slots, sounds).at(0);
+                CHECK(tail.end == 20);
+                CHECK(tail.endedBy == kind);
+                for (const double place : {4.5, 11.0, 19.9})
+                    CHECK(tail.loudnessAt(place) == doctest::Approx(loudness).epsilon(0.01));
+                const TrackSlots track = trackWith(slots);
+                const FilledSlots filled =
+                    filledSlotsOn(track, endSteps(std::span(&track, 1)), sounds, Tempo{120}, Shuffle{0});
+                for (int slot = 4; slot < 20; ++slot)
+                    CHECK(filled.at(static_cast<std::size_t>(slot)).has_value() == (loudness > 0.1));
+            }
+    }
+}
+
+TEST_CASE("pitches that sound at once, and an arp note with only one, have the tail of a plain note")
+{
+    const Settings pluck{{"decay", 300.0}, {"sustain", 0.0}};
+    Settings atOnce = pluck;
+    atOnce.insert({{"arpeggio", "on"}, {"arpeggio_2", 7.0}, {"arpeggio_speed", "all_at_once"}});
+    Note alone;
+    alone.arp.emplace();
+    const Tail plain = tailsAt({120, 0}, {{0, note()}}, {soundWith(pluck)}).at(0);
+    CHECK(plain.endedBy == TailEnd::faded);
+    CHECK(tailsAt({120, 0}, {{0, note()}}, {soundWith(atOnce)}).at(0) == plain);
+    CHECK(tailsAt({120, 0}, {{0, alone}}, {soundWith(pluck)}).at(0) == plain);
+}
+
+TEST_CASE("a glide note goes on with a run also in a gap, but a plain one only with a pitch that is held")
+{
+    // At 120 beats a minute, a pitch sounds for 0.8 of its two steps.
+    const std::vector sounds{soundWith({{"length_ms", 100.0}, {"release", 10.0}, {"arpeggio_speed", "1_per_2_steps"}}),
+        soundWith({{"decay", 10.0}, {"sustain", 0.0}})};
+    Note chord;
+    chord.arp.emplace().set(1, 7);
+    Note glidingChord = chord;
+    glidingChord.glide = true;
+    const auto tailOfSecond = [&](const Slot& first, int step, const Slot& second) {
+        return tailsAt({120, 0}, {{0, first}, {step, second}}, sounds).at(1);
+    };
+    for (const int step : {1, 2}) {
+        CAPTURE(step);
+        const Tail run = tailOfSecond(chord, step, glidingChord);
+        CHECK(run.end == stepCount);
+        CHECK(run.loudnessAt(step) == doctest::Approx(1)); // Nothing begins there.
+    }
+    CHECK(tailOfSecond(chord, 1, glideNote(2)).loudnessAt(1) == 0); // In the gap, a sound of its own.
+    const Tail held = tailOfSecond(chord, 4, glideNote(2)); // The third pitch begins there, and none comes after it.
+    CHECK(held.loudnessAt(4.7) == doctest::Approx(1));
+    CHECK(isNear(held.loudTo, 4.8 + 0.08 / 3));
+
+    CHECK(tailOfSecond(note(), 1, glidingChord).loudnessAt(1) == 0); // The Length of the first note was over.
+    CHECK(tailOfSecond(note(), 1, glidingChord).end == stepCount);
+}
+
+TEST_CASE("a glide within a run starts the Length of the pitch that sounds again")
+{
+    const std::vector sounds{soundWith({{"length_sync", "on"}, {"length_steps", "1.5_steps"}, {"release", 10.0},
+        {"arpeggio_speed", "1_per_4_steps"}})};
+    Note chord;
+    chord.arp.emplace().set(1, 7);
+    Note glidingChord = chord;
+    glidingChord.glide = true;
+    for (const int turn : {0, 4}) {
+        CAPTURE(turn);
+        const Tail last =
+            tailsAt({120, 0}, {{0, chord}, {turn + 1, glidingChord}, {turn + 2, glideNote()}}, sounds).at(2);
+        CHECK(last.loudnessAt(turn + 2) == doctest::Approx(1)); // Nothing begins there.
+        CHECK(isNear(last.loudTo, turn + 3.5 + 0.08 / 3));
+    }
+}
+
 TEST_CASE("a note without an instrument has an empty tail and still ends the one before")
 {
     const std::vector<Tail> tails = tailsAt({120, 0}, {{0, note()}, {4, note(2)}, {8, glideNote()}}, {soundWith({})});
