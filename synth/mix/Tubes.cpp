@@ -13,18 +13,21 @@ constexpr double thinnedBelow = 350; // Less of this goes into the first tube, o
 constexpr double roundedAbove = 5000;
 constexpr double coupledAbove = 30;
 constexpr double letOutAbove = 10; // Every note, but no direct current.
-constexpr double darkestTone = 700;
-constexpr double brightestTone = 14000;
+constexpr double darkestTone = 1000;
+constexpr double brightestTone = 20000;
 
 constexpr float thinning = 0.7f;
-constexpr float coldness = 0.13f; // The bias of the first tube, as a share of the level that counts as 0 dB.
-constexpr float secondBias = -0.3f;
+// The bias of the first tube grows with its gain, or a loud sound would clip on both sides alike. Then nothing of the
+// second harmonic would be left with much Drive.
+constexpr float leastBias = 0.3f;
+constexpr float coldness = 0.13f; // As a share of the level that counts as 0 dB.
+constexpr float secondBias = 0.3f;
 constexpr double restSeconds = 0.25;
 constexpr float loudestSound = 1e12f; // No sound gets there, also not through several compressors with all their Gain.
 
 /// How many decibels louder or quieter the tubes have to be at each tenth of the way of Drive, so that a sound stays as
 /// loud as it was. This is the middle of what our own sounds need.
-constexpr std::array<float, 11> makeup{3.6f, -0.2f, -3.0f, -5.1f, -6.7f, -7.7f, -8.2f, -8.7f, -8.9f, -9.1f, -9.3f};
+constexpr std::array<float, 11> makeup{7.0f, 3.0f, -0.6f, -3.5f, -5.7f, -7.1f, -7.9f, -8.4f, -8.8f, -9.0f, -9.2f};
 
 float gainOf(float decibels)
 {
@@ -42,7 +45,7 @@ float makeupAt(float drive)
 /// The clean sound fades over into the tubes up to here.
 float dirtAt(float drive)
 {
-    constexpr float allDirt = 0.3f;
+    constexpr float allDirt = 0.5f;
     const float way = std::min(drive / allDirt, 1.0f);
     return way * way * (3 - 2 * way);
 }
@@ -79,7 +82,7 @@ TubeKnobs TubeRates::knobsFor(float drive, float tone, float volume) const
     knobs.clean = gain * (1 - dirt);
     knobs.dirty = gain * dirt * gainOf(makeupAt(drive));
     knobs.firstGain = 1.5f * std::pow(20.0f, drive);
-    knobs.firstBias = coldness * knobs.firstGain;
+    knobs.firstBias = leastBias + coldness * knobs.firstGain;
     knobs.firstRest = restOf(knobs.firstBias);
     knobs.secondGain = 1 + 3 * drive;
     knobs.toneStep = static_cast<float>(1 - std::exp(-2 * std::numbers::pi * hertz / momentsInSecond));

@@ -327,13 +327,15 @@ TEST_CASE("Drive goes from warm to really dirty")
         for (const float drive : {0.0f, 10.0f, 20.0f, 30.0f, 40.0f, 60.0f, 80.0f, 100.0f})
             MESSAGE("values: wave ", static_cast<int>(wave), ", Drive ", drive, ": ", values(harmonicsAt(wave, drive)));
 
+    // The second harmonic makes it warm, and the high ones make it dirty.
     const auto warm = harmonicsAt(Wave::sine, 20);
-    CHECK(warm[1] > -40);
-    CHECK(warm[1] > warm[2]);
+    CHECK(warm[1] > -30);
+    CHECK(warm[1] < -10);
+    CHECK(warm[2] < warm[1] - 10);
+    CHECK(warm[7] < -50);
     const auto dirty = harmonicsAt(Wave::sine, 100);
-    CHECK(dirty[2] > -25);
-    CHECK(dirty[8] > -40);
-    CHECK(warm[8] < -60);
+    CHECK(dirty[1] > -12);
+    CHECK(dirty[7] > -35);
 }
 
 TEST_CASE("a square wave gets warm too, though a tube alone would leave it square")
