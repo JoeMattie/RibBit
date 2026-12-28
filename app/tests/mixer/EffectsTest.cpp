@@ -196,7 +196,7 @@ TEST_CASE("neither the wheel nor a hand changes a send to an empty place, and th
     CHECK(rig.app.editor.song() == before);
     CHECK_FALSE(rig.app.editor.canUndo());
 
-    rig.press(rig.add(2));
+    rig.add("Delay", 2);
     CHECK(rig.sent(3, 2) == 0);
     mouse.turnWheel(1);
     CHECK(rig.sent(3, 2) == 5);
