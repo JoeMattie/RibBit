@@ -56,8 +56,8 @@ struct ShownPatterns {
 /// What the Workspace knows about the playback of one of the two songs in the engine.
 struct PlaybackOfSong {
     std::optional<PlayOptions> engineOptions = PlayOptions{}; // Empty when we cannot know them.
-    /// From the moment the engine accepts Play until it accepts Stop, or runs out of steps to play. In the background it
-    /// stays on, so ask goesOnInBackground().
+    /// From the moment the engine accepts Play until it accepts Stop, or runs out of steps to play. It stays on in the
+    /// background, so ask goesOnInBackground().
     bool playing = false;
     std::uint64_t playCommand = 0; // The last Play. What is heard from before it is out of date.
     std::uint64_t jumpCommand = 0; // The last jump. What is heard from before it does not change the screen.
@@ -159,8 +159,8 @@ public:
     /// Both songs share the cursor, the selected slots, what copy() holds and the step of the playhead. What a hand has
     /// begun ends in the song where it belongs, such as a drag, a chord or a recording. Record is off then.
     void swapSong(SongAside&);
-    /// Whether the song that is heard is the one that is not in view. After Play in this one, that one goes on to the end
-    /// of its step. Until then, both this and isPlaying() are true.
+    /// Whether the song that is heard is the one that is not in view. After Play in this one, that one goes on to the
+    /// end of its step. Until then, both this and isPlaying() are true.
     bool isPlayingInBackground() const;
 
     // The two sides of the patterns. The cursor and the selection are the same on both. Copying, moving and erasing work

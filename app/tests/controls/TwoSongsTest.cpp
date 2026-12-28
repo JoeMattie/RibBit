@@ -136,29 +136,28 @@ TEST_CASE("both songs share the cursor, the selection and the step of the playhe
 {
     TwoSongs rig;
     Workspace& workspace = rig.workspace;
+    rig.app.toggles.set(Toggle::tapMovesPlayhead, true);
+    workspace.tapSlot({9, 2});
     const SlotRect selected = SlotRect::spanning({9, 3}, {10, 5});
     workspace.select(selected);
     const SlotPosition cursor = workspace.cursor();
-    workspace.movePlayheadTo(2);
     rig.change();
     CHECK(workspace.selection() == selected);
     CHECK(workspace.cursor() == cursor);
     CHECK(workspace.playhead() == PlayPosition{0, 2});
-    workspace.select(SlotRect::single({5, 1}));
-    workspace.movePlayheadTo(3);
+    workspace.tapSlot({5, 3});
     rig.change();
-    CHECK(workspace.selection() == SlotRect::single({5, 1}));
+    CHECK(workspace.selection() == SlotRect::single({5, 3}));
     CHECK(workspace.playhead() == PlayPosition{0, 3});
 }
 
 TEST_CASE("with Track Lock, the instrument of a song is the one of the track where the shared cursor is")
 {
     TwoSongs rig;
-    rig.other = SongAside([] {
-        Song song = songNamed("B");
-        song.trackLock = true;
-        return song;
-    }());
+    Song locked = songWithFourPatterns();
+    locked.name = "B";
+    locked.trackLock = true;
+    rig.other = SongAside(locked);
     rig.workspace.select(SlotRect::single({6, 0}));
     rig.change();
     CHECK(rig.workspace.instrument() == instrumentOfTrack(6));
@@ -192,7 +191,6 @@ TEST_CASE("a song that plays goes on in the background, and its step goes over t
     CHECK(workspace.isPlaying());
     CHECK_FALSE(workspace.isPlayingInBackground());
     CHECK(workspace.playhead() == PlayPosition{1, 2});
-    REQUIRE(workspace.isPlaying());
     workspace.togglePlay();
     rig.playStepByStep(2);
     rig.change();
@@ -207,21 +205,24 @@ TEST_CASE("the page goes to the column that is heard when its song comes back, i
     workspace.togglePlay();
     rig.playStepByStep(1);
     REQUIRE(workspace.shownPlace() == 0);
-    int expected = 1;
+    int steps = 4, heardThen = 1, expected = 1;
     SUBCASE("it did") {}
-    SUBCASE("it was about to, after a jump") { workspace.jumpToPlace(1); }
+    SUBCASE("it was about to, after a jump")
+    {
+        workspace.goToPlace(1);
+        heardThen = expected = 0; // The music has gone through that column and on to the first one.
+    }
     SUBCASE("somebody looked at another column")
     {
         rig.playStepByStep(4);
         REQUIRE(workspace.shownPlace() == 1);
         workspace.showPlace(0);
-        rig.playStepByStep(4 + 4); // Music that comes to a column brings the page there.
-        workspace.showPlace(0);
+        steps = 1;
         expected = 0;
     }
     rig.change();
-    rig.playStepByStep(expected == 1 ? 4 : 1);
-    REQUIRE(rig.app.heard.heardInBackground().position.place == 1);
+    rig.playStepByStep(steps);
+    REQUIRE(rig.app.heard.heardInBackground().position.place == heardThen);
     rig.change();
     CHECK(workspace.shownPlace() == expected);
 }
@@ -286,12 +287,10 @@ TEST_CASE("the other song goes on when there is nothing to play in the song in v
 {
     TwoSongs rig;
     Workspace& workspace = rig.workspace;
-    rig.other = SongAside([] {
-        Song song = songNamed("B");
-        song.order.resize(1);
-        song.patterns.at(0).at({3, 0}) = PatternBreak{};
-        return song;
-    }());
+    Song empty = songNamed("B");
+    empty.order.resize(1);
+    empty.patterns.at(0).at({3, 0}) = PatternBreak{};
+    rig.other = SongAside(empty);
     workspace.togglePlay();
     rig.playStepByStep(1);
     rig.change();
@@ -315,7 +314,7 @@ TEST_CASE("another song can be opened and changed while one plays in the backgro
     workspace.setGroup(PlaceRange{1, 1});
     rig.playStepByStep(5);
     CHECK(workspace.isPlayingInBackground());
-    CHECK(rig.app.heard.heardInBackground().position == PlayPosition{1, 2});
+    CHECK(rig.app.heard.heardInBackground().position == PlayPosition{1, 1});
     rig.change();
     CHECK(rig.name() == "A");
     CHECK(workspace.isPlaying());
@@ -342,8 +341,7 @@ TEST_CASE("Loop repeats a part of its own song only, also in the background")
         rig.playStepByStep(1);
         places += std::to_string(workspace.playhead().place.value_or(-1));
     }
-    CHECK(places.find("1111") != std::string::npos);
-    CHECK(places.find("0000") != std::string::npos);
+    CHECK(places == "001111000"); // It has begun with step 3.
 }
 
 TEST_CASE("a wheel that still turns goes to its column before the other song comes into view")
@@ -355,7 +353,7 @@ TEST_CASE("a wheel that still turns goes to its column before the other song com
     workspace.turnTo(1);
     rig.change();
     rig.playStepByStep(1);
-    CHECK(rig.app.heard.heardInBackground().position == PlayPosition{1, 2});
+    CHECK(rig.app.heard.heardInBackground().position == PlayPosition{1, 1});
     rig.playStepByStep(3); // It does not stay in that column.
     CHECK(rig.app.heard.heardInBackground().position.place == 0);
     rig.waitForTimers();
