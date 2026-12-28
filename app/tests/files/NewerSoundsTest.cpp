@@ -66,7 +66,7 @@ struct NewerSoundsRig {
     juce::Button& inList(const juce::String& sound)
     {
         page().show(SynthPage::Shows::sounds);
-        app->settle();
+        app->press(page(), "Custom 1");
         return PageRig::button(page(), sound);
     }
 

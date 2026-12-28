@@ -128,7 +128,7 @@ const std::vector<NamedChoice>& everyListChoice()
 {
     static const std::vector<NamedChoice> all{
         {"a built-in sound in the list", [](ChoosingRig& rig) { test::press(*rig.page, "Kick"); }},
-        {"an own sound in the list", [](ChoosingRig& rig) { test::press(*rig.page, "Mine"); }},
+        {"an own sound in the list", [](ChoosingRig& rig) { rig.pressInList("Mine"); }},
         {"the first sound of a new instrument", [](ChoosingRig& rig) {
              rig.instrument.open(3);
              rig.settle();
@@ -265,7 +265,7 @@ TEST_CASE("while the song plays, another sound is left to its audible notes, and
             CAPTURE(choice.name);
             check(column, choice.make, changeOf(choice.make), !column.letsSoundBeHeard);
         }
-        const auto again = [](ChoosingRig& rig) { test::press(*rig.page, "Buzz Bass"); };
+        const auto again = [](ChoosingRig& rig) { rig.pressInList("Buzz Bass"); };
         check(column, again, [](ChoosingRig&) {}, true);
     }
 }
@@ -280,7 +280,7 @@ TEST_CASE("a silent choice right after the chosen sound ends it, leaving the son
         Recording all = rig.record(middleOfAStep);
         append(all, rig.record(quickGap));
         if (firstClick) {
-            test::press(*rig.page, "Buzz Bass"); // Already chosen, so heard each time.
+            rig.pressInList("Buzz Bass"); // Already chosen, so heard each time.
             rig.settle();
         }
         append(all, rig.record(quickGap));
@@ -325,7 +325,7 @@ TEST_CASE("three quick choices through the list and both arrows are heard, silen
         Recording all = rig.record(middleOfAStep);
         append(all, rig.record(quickGap));
         if (firstAndThird) {
-            test::press(*rig.page, "Buzz Bass");
+            rig.pressInList("Buzz Bass");
             rig.settle();
         }
         append(all, rig.record(quickGap));
@@ -334,7 +334,7 @@ TEST_CASE("three quick choices through the list and both arrows are heard, silen
         append(all, rig.record(2 * quickGap));
         if (firstAndThird) {
             const juce::String chosenName = rig.sound().name;
-            test::press(*rig.page, chosenName); // The sound that is chosen again is heard.
+            rig.pressInList(chosenName); // The sound that is chosen again is heard.
             rig.settle();
         }
         append(all, rig.record(quickGap));
@@ -376,7 +376,7 @@ TEST_CASE("each click on the sound that is chosen already plays it, and changes 
         const auto steps = test::undoStepsIn(rig.app.editor);
         for (int click = 0; click < 3; ++click) {
             REQUIRE(loudest(rig.record(4800)) < 0.0001f);
-            test::press(*rig.page, "Buzz Bass");
+            rig.pressInList("Buzz Bass");
             CHECK(loudest(rig.record(4800)) > 0.01f);
             test::letTimeGoBy(600);
             rig.record(4 * stepFrames);
@@ -438,7 +438,7 @@ TEST_CASE("a click in the list on a sound that was changed by hand brings it bac
         CAPTURE(songPlays.value());
         CAPTURE(value);
         const Choice turn = [&info = controlInfo(control), to = value](ChoosingRig& rig) { rig.instrument.set(info, to); };
-        const Choice click = [](ChoosingRig& rig) { test::press(*rig.page, "Buzz Bass"); };
+        const Choice click = [](ChoosingRig& rig) { rig.pressInList("Buzz Bass"); };
         ChoosingRig rig{songPlays};
         turn(rig);
         rig.settle();
@@ -512,7 +512,7 @@ TEST_CASE("choosing any sound or waveform while the song is stopped plays it for
 {
     auto choices = everyChoice();
     choices.push_back(
-        {"the sound that is chosen already", [](ChoosingRig& rig) { test::press(*rig.page, "Buzz Bass"); }});
+        {"the sound that is chosen already", [](ChoosingRig& rig) { rig.pressInList("Buzz Bass"); }});
     for (const auto& choice : choices) {
         CAPTURE(choice.name);
         ChoosingRig rig{InstrumentNumber{1}}; // Its notes do not matter while the song is stopped.
@@ -652,7 +652,7 @@ TEST_CASE("a chosen waveform plays the note under the cursor, or C-2, exactly li
         });
         REQUIRE(loudest(expected) > 0.01f);
         REQUIRE((heardAfter([&](ChoosingRig& rig) { rig.app.workspace.pressNote(note); }) != expected)); // With Saw.
-        CHECK((heardAfter([](ChoosingRig& rig) { test::press(*rig.page, "Buzz with Stair Saw"); }) == expected));
+        CHECK((heardAfter([](ChoosingRig& rig) { rig.pressInList("Buzz with Stair Saw"); }) == expected));
         for (const auto& choice : everyWaveformChoice()) {
             CAPTURE(choice.name);
             CHECK((heardAfter(choice.make) == expected));

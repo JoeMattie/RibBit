@@ -212,7 +212,7 @@ TEST_CASE("while a name is typed for a sound, a tap on a note leaves the instrum
     {
         REQUIRE(rig.own.save({{.name = "Mine", .isDrum = false, .controls = {}}}).ok());
         rig.page->show(SynthPage::Shows::sounds);
-        test::press(*rig.page, "Mine");
+        rig.pressInList("Mine");
         test::press(*rig.page, "Rename");
         test::press(*rig.page, "Show controls"); // The line stays, and now only the line keeps the instrument.
     }
@@ -404,7 +404,7 @@ TEST_CASE("everything that the line for a name says can be read beside Set notes
     REQUIRE(message != nullptr);
     for (const juce::String text :
          {"For now, your own sounds are gone when the app closes. The song keeps the ones it uses.",
-          "You already have a sound with this name. This replaces it.",
+          "This folder already has a sound with this name. This replaces it.",
           "Your sounds have changed just now. Look at the name again.",
           "You have more than one sound with this name. Choose another name.",
           "The last save of this sound is not finished yet. The app tells you when it is. Then you can try again.",

@@ -18,6 +18,7 @@ struct SoundPageBehind : test::PageBehind {
         press("Edit");
         test::partOf<SynthPage>(page)->show(SynthPage::Shows::sounds);
         settle();
+        press("Custom 1");
         press("Bass");
         press("Drum");
         REQUIRE_FALSE(hasReplaced());
@@ -356,7 +357,7 @@ TEST_CASE("Return never replaces a sound that was only read while the window was
     for (const bool wasOnSave : {true, false}) {
         CAPTURE(wasOnSave);
         NameBeforeReading rig;
-        auto& cancel = rig.button("Cancel");
+        auto& cancel = test::PageRig::button(*rig.nameField().getParentComponent(), "Cancel");
         if (!wasOnSave)
             rig.tabTo(cancel);
         rig.minimise();

@@ -14,10 +14,13 @@ namespace iconsequence {
 // Which of the person's own sounds. Two folders may each have a sound with the same name.
 struct OwnPresetId {
     std::string name;
-    std::string folder = {}; // Empty for the only folder there is so far.
+    std::string folder = {}; // What it is called on the disk. Empty for Custom 1.
 };
 
-// The case of the letters in a name does not count, because it does not count on most disks.
+// What the person reads. Custom 1 has no name on the disk, because its sounds lie in the Sounds folder itself.
+juce::String shownFolderName(const std::string& folder);
+
+// As on most disks: capitals do not count, and neither do other ways to write the same letter.
 bool isSameName(const std::string&, const std::string&);
 bool isSamePreset(const OwnPresetId&, const OwnPresetId&);
 
@@ -42,6 +45,10 @@ public:
 
     // In the order to show them. Do not keep the reference: the list can change with each message.
     virtual const std::vector<OwnPreset>& all() const = 0;
+    // In the order to show them. Custom 1 is always there and comes first. The others stay when they are empty.
+    virtual std::vector<std::string> folders() const = 0;
+    // The caller has already checked the name with PresetList::problemWithFolderName().
+    virtual Status makeFolder(const std::string& name) = 0;
 
     // Keeps a new sound. Refused when one in that folder has its name.
     virtual Status save(OwnPreset) = 0;
@@ -68,6 +75,8 @@ juce::String nextFreeName(const juce::String& name, const std::function<bool(con
 class OwnPresetsInMemory final : public OwnPresets {
 public:
     const std::vector<OwnPreset>& all() const override { return presets; }
+    std::vector<std::string> folders() const override;
+    Status makeFolder(const std::string& name) override;
     Status save(OwnPreset) override;
     Status replace(OwnPresetNumber, OwnPreset) override;
     Status rename(const OwnPresetId&, const std::string& newName) override;
@@ -80,11 +89,15 @@ public:
     OwnPresetNumber newNumber() { return ++newestNumber; }
     // Puts a sound into the list under its number and its name. Another one with that name gets the next free one.
     void put(OwnPreset);
+    // Folders whose names differ only in the case of the letters are one. Returns the name that is in the list.
+    std::string putFolder(const std::string& name);
+    void removeFolderIfEmpty(const std::string& name);
 
 private:
     void sortByName();
 
     std::vector<OwnPreset> presets;
+    std::vector<std::string> folderNames{std::string{}};
     OwnPresetNumber newestNumber = 0;
 };
 

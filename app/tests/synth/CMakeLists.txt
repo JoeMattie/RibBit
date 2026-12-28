@@ -6,8 +6,10 @@ iconsequence_app_test(synth SOURCES
     HoldToHearTest.cpp
     InstrumentColourTest.cpp
     NameUsedAgainTest.cpp
+    NewFolderTest.cpp
     OwnPresetsTest.cpp
     SameNameTest.cpp
+    SavingIntoFoldersTest.cpp
     SetNotesTest.cpp
     SongSoundsTest.cpp
     SoundListTest.cpp

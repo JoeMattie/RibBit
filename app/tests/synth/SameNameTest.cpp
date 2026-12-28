@@ -1,6 +1,6 @@
 #include "SynthRig.h"
 
-// Two folders may each have a sound with the same name, although the app has only one folder so far.
+// Two folders may each have a sound with the same name.
 
 using namespace iconsequence;
 using test::SynthRig;
@@ -20,15 +20,6 @@ OwnPresetNumber numberIn(const OwnPresetsInMemory& own, const std::string& folde
     return 0;
 }
 
-void collectButtons(juce::Component& parent, const juce::String& text, std::vector<juce::Button*>& found)
-{
-    for (auto* child : parent.getChildren()) {
-        if (auto* button = dynamic_cast<juce::Button*>(child); button != nullptr && button->getButtonText() == text)
-            found.push_back(button);
-        collectButtons(*child, text, found);
-    }
-}
-
 // The list of sounds, with a "Bass" in the folder Soft (tune 1) and another one in the folder Hard (tune 2).
 struct TwoBasses : SynthRig {
     TwoBasses()
@@ -41,11 +32,8 @@ struct TwoBasses : SynthRig {
 
     juce::Button& inList(const std::string& folder)
     {
-        std::vector<juce::Button*> buttons;
-        for (auto* child : page->getChildren())
-            collectButtons(*child, "Bass", buttons);
-        REQUIRE(buttons.size() == 2);
-        return *buttons[folder == "Soft" ? 0 : 1];
+        test::press(*page, folder);
+        return test::buttonNamed(*page, "Bass");
     }
 
     void choose(const std::string& folder)
@@ -192,7 +180,7 @@ TEST_CASE("the arrows visit both sounds with one name, also when they are the sa
     TwoBasses rig;
     REQUIRE(rig.own.replace(numberIn(rig.own, "Hard"), {bass(1), "Hard"}).ok());
     rig.instrument.load(test::smallPresets().back().sound);
-    for (const auto* folder : {"Soft", "Hard"}) {
+    for (const auto* folder : {"Hard", "Soft"}) { // As the folders stand in the list.
         rig.instrument.loadNext(1);
         CHECK(rig.sound().name == "Bass");
         CHECK(rig.folderInUse() == folder);
@@ -209,7 +197,7 @@ TEST_CASE("a sound in an opened song belongs to the one with the same settings, 
     CHECK(rig.shownSoundName() == "Bass");
     rig.turnTuneTo(7);
     CHECK(rig.folderInUse() == "Hard");
-    REQUIRE(rig.instrument.saveAs("Bass", rig.presets.ownNamed("Bass")).ok());
+    REQUIRE(rig.instrument.saveAs("Bass", "Hard", numberIn(rig.own, "Hard")).ok());
     CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 7");
 }
 
@@ -224,18 +212,49 @@ TEST_CASE("a sound in an opened song that is like neither counts as changed and 
     CHECK_FALSE(test::buttonNamed(*rig.page, "Delete").isVisible());
 
     test::press(rig.page->titleRow(), "Save as");
-    CHECK(rig.nameField().getText() == "Bass 2");
-    rig.nameField().setText("Bass");
-    rig.settle();
-    test::letTimeGoBy(600);
-    test::press(rig.page->titleRow(), "Replace");
-    CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 2");
-    CHECK(rig.nameField().getParentComponent()->isVisible()); // To type another name.
-    rig.nameField().setText("Bass 2");
-    rig.settle();
+    CHECK(rig.nameField().getText() == "Bass 2"); // In Hard, which was opened last.
+    test::press(*rig.page, "Custom 1");
+    CHECK(rig.nameField().getText() == "Bass");
+    test::press(*rig.page, "Hard");
     test::press(rig.page->titleRow(), "Save");
-    CHECK(rig.own.all().size() == 3);
+    CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 2, Bass 2 in Hard 5");
     CHECK(rig.sound().name == "Bass 2");
+}
+
+TEST_CASE("saving a sound replaces the one with its name in the marked folder, and no other")
+{
+    TwoBasses rig;
+    rig.choose("Hard");
+    rig.turnTuneTo(7);
+    test::press(rig.page->titleRow(), "Save as");
+    CHECK(rig.nameField().getText() == "Bass");
+    SUBCASE("in its own folder")
+    {
+        test::letTimeGoBy(600);
+        test::press(rig.page->titleRow(), "Replace");
+        CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 7");
+    }
+    SUBCASE("in a folder without that name")
+    {
+        test::press(*rig.page, "Custom 1");
+        CHECK(rig.nameField().getText() == "Bass");
+        test::press(rig.page->titleRow(), "Save");
+        CHECK(rig.own.all().size() == 3);
+        CHECK(rig.own.all().back().folder.empty());
+    }
+    SUBCASE("in a folder where another one has it, once somebody has typed it")
+    {
+        test::press(*rig.page, "Soft");
+        CHECK(rig.nameField().getText() == "Bass 2");
+        rig.nameField().setText("Bass");
+        rig.settle();
+        test::letTimeGoBy(600);
+        test::press(rig.page->titleRow(), "Replace");
+        CHECK(rig.kept() == "Bass in Soft 7, Bass in Hard 2");
+    }
+    rig.settle();
+    CHECK(rig.valueOf("tune") == 7);
+    CHECK_FALSE(rig.instrument.differsFromPreset());
 }
 
 TEST_CASE("a copy of an instrument belongs to the same one of two sounds with one name")

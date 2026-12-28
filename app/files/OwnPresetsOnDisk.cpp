@@ -35,13 +35,19 @@ Error changedSinceRead()
 
 Error nameIsTaken()
 {
-    return {ErrorKind::refused, "You already have a sound with this name."};
+    return {ErrorKind::refused, "This folder already has a sound with this name."};
 }
 
 Error nameIsStillInUse()
 {
     return {ErrorKind::refused, "This name is still in use while an earlier change is being saved. "
                                 "Try again in a moment, or choose another name."};
+}
+
+// Somebody can have made a folder called Custom 1 by hand. The list shows its sounds with those that lie in no folder.
+std::string nameInList(const std::string& folder)
+{
+    return isSameName(folder, shownFolderName({}).toStdString()) ? std::string{} : folder;
 }
 
 // "Band/Horn.bit" for a sound in a folder of its own.
@@ -64,6 +70,7 @@ struct OwnPresetsOnDisk::Unreadable {
 };
 
 struct OwnPresetsOnDisk::Found {
+    std::vector<std::string> folders;
     std::vector<OwnPreset> sounds;
     juce::StringArray opened; // The names of sounds and folders, as in Unreadable.
     std::vector<Unreadable> unreadable;
@@ -91,6 +98,11 @@ struct OwnPresetsOnDisk::KnownSound {
     std::string folder;
     HomeThen home;                          // Where it was when the app read or wrote it.
     std::optional<HomeThen> toldAbout = {}; // Another one that was in its place, and the person has heard that.
+};
+
+struct OwnPresetsOnDisk::NewOnDisk {
+    std::vector<std::string> folders;
+    std::vector<KnownSound> sounds;
 };
 
 // What is on the disk, and every step that touches it.
@@ -126,9 +138,9 @@ public:
     }
 
     // Sounds that have come since then. The next start tells about those that cannot be read.
-    std::vector<KnownSound> findNew()
+    NewOnDisk findNew()
     {
-        std::vector<KnownSound> sounds;
+        NewOnDisk found;
         for (const auto& place : differentPlaces()) {
             auto inside = foldersInside(place);
             inside.insert(inside.begin(), std::string{});
@@ -136,12 +148,13 @@ public:
                 auto read = readOwnSounds(disk, pathOf(place, folder), rules);
                 if (!read)
                     continue;
+                found.folders.push_back(nameInList(folder));
                 for (auto& sound : read.value().sounds)
                     if (!hasSoundIn(sound.file) && withoutNumber.insert(sound.file).second)
-                        sounds.push_back({std::move(sound), folder, homeAround(place)});
+                        found.sounds.push_back({std::move(sound), nameInList(folder), homeAround(place)});
             }
         }
-        return sounds;
+        return found;
     }
 
     // The list has given them numbers.
@@ -152,6 +165,8 @@ public:
             withoutNumber.erase(sound.sound.file);
         }
     }
+
+    Status makeFolder(const std::string& name) { return makeSoundFolder(disk, pathOf(places.back(), name)); }
 
     // Goes into the file of this sound and of no other. Without one, it gets a new file and a name that is free.
     Saved save(OwnPreset preset)
@@ -581,13 +596,18 @@ private:
         for (const auto& [file, error] : read.value().notOpened)
             found.unreadable.push_back({nameToTell(place, nameInFolder(folder, file)), error});
         const auto home = homeAround(place);
+        const auto listed = nameInList(folder);
+        // Two folders on the disk can be one in the list. Then two sounds can have the same name.
+        const auto isShared =
+            std::ranges::any_of(found.folders, [&](const auto& other) { return isSameName(other, listed); });
+        found.folders.push_back(listed);
         for (auto own : read.value().sounds) {
             found.opened.add(nameToTell(place, nameInFolder(folder, own.file)));
             const auto number = static_cast<OwnPresetNumber>(found.sounds.size() + 1);
-            if (place != places.front()) // One there can have the same name.
-                own.sound.name = freeName({own.sound, folder, own.report, number});
-            found.sounds.push_back({own.sound, folder, own.report, number});
-            known.insert_or_assign(number, KnownSound{std::move(own), folder, home});
+            if (isShared)
+                own.sound.name = freeName({own.sound, listed, own.report, number});
+            found.sounds.push_back({own.sound, listed, own.report, number});
+            known.insert_or_assign(number, KnownSound{std::move(own), listed, home});
         }
         return Done{};
     }
@@ -634,6 +654,8 @@ OwnPresetsOnDisk::~OwnPresetsOnDisk() = default;
 
 void OwnPresetsOnDisk::show(const Found& found)
 {
+    for (const auto& folder : found.folders)
+        list.putFolder(folder);
     for (const auto& preset : found.sounds)
         list.put(preset);
     isRead = true;
@@ -644,7 +666,7 @@ void OwnPresetsOnDisk::show(const Found& found)
     tell(found.news);
 }
 
-// Work that makes the file of this sound follow the list. The app does not close before it is done.
+// Work that makes the file of this sound follow the list, or with 0 a folder. The app does not close before it is done.
 template <typename Work, typename Then>
 void OwnPresetsOnDisk::changeFiles(OwnPresetNumber sound, Work work, Then then)
 {
@@ -655,6 +677,24 @@ void OwnPresetsOnDisk::changeFiles(OwnPresetNumber sound, Work work, Then then)
             oldNames.erase(sound);
         then(answer);
     });
+}
+
+Status OwnPresetsOnDisk::makeFolder(const std::string& name)
+{
+    if (!isRead)
+        return stillReading();
+    if (auto made = list.makeFolder(name); !made)
+        return made;
+    changeFiles(
+        0, [this, name] { return files->makeFolder(name); },
+        [this, name](const Status& made) {
+            if (made)
+                return;
+            list.removeFolderIfEmpty(name);
+            changes.sendChangeMessage();
+            ask(questions::folderNotMade(toText(name), made.error()), {});
+        });
+    return Done{};
 }
 
 Status OwnPresetsOnDisk::save(OwnPreset preset)
@@ -790,9 +830,14 @@ Status OwnPresetsOnDisk::mayTake(const OwnPresetId& id, OwnPresetNumber sound)
 void OwnPresetsOnDisk::lookForNew()
 {
     background.run([this] { return files->findNew(); },
-                   [this](const std::vector<KnownSound>& found) {
+                   [this](const NewOnDisk& found) {
+                       const auto foldersBefore = list.folders().size();
+                       for (const auto& folder : found.folders)
+                           list.putFolder(folder);
+                       if (list.folders().size() != foldersBefore)
+                           changes.sendChangeMessage();
                        std::map<OwnPresetNumber, KnownSound> numbered;
-                       for (auto known : found) {
+                       for (auto known : found.sounds) {
                            auto& own = known.sound;
                            const auto isTaken = [&](const juce::String& name) {
                                return list.find(OwnPresetId{name.toStdString(), known.folder}) != nullptr;
