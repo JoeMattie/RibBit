@@ -33,7 +33,7 @@ SoundRules soundRulesOf(std::span<const ControlInfo> controls)
     }
     rules.bringSoundUpToDate = [](Instrument sound) { return broughtUpToDate(std::move(sound)); };
     rules.bringSongUpToDate = [](Song song) { return broughtUpToDate(std::move(song)); };
-    rules.soundsDifferentNow = movesSubNow;
+    rules.soundsDifferentNow = movesMoreThanRoll;
     return rules;
 }
 

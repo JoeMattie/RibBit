@@ -553,21 +553,28 @@ TEST_CASE("the person is told what happened")
           "This song was made with a newer version. Some of it will be missing or sound different.");
 }
 
-TEST_CASE("the person hears which instruments sound a little different now, and the file may still be saved")
+TEST_CASE("the person hears which sounds of a song sound a little different now, and the file may still be saved")
 {
     SoundRules rules = rulesForSynth(9);
-    rules.soundsDifferentNow = [](const Instrument& sound) { return sound.name == "Bass"; };
+    rules.soundsDifferentNow = [](const Instrument& sound, const Song& song, int number) {
+        CHECK(song.instruments.size() == 1);
+        CHECK(number == (sound.name == "Bass" ? 1 : 0));
+        return sound.name != "Lead";
+    };
     rules.bringSongUpToDate = [](Song song) {
         song.instruments[0].name = "Brought up to date";
         return song;
     };
-    const auto song = songFromText(plain, rules);
+    const std::string saved = R"("drum":false,"synthVersion":7,"settings":{"cutoff":500.0,"tune":4,"waveform":"saw"}})";
+    const std::string text = with(plain, "\"patterns\":", R"("savedSounds":[{"name":"Lead",)" + saved + R"(,{"name":"Pad",)"
+                                                              + saved + "],\"patterns\":");
+    const auto song = songFromText(text, rules);
     REQUIRE(song.ok());
     const ReadReport& report = song.value().report;
     CHECK(song.value().song.instruments[0].name == "Brought up to date");
-    CHECK(report.differentSounds.kept() == std::vector<std::string>{"Instrument 1: Bass"});
+    CHECK(report.differentSounds.kept() == std::vector<std::string>{"Instrument 1: Bass", "Saved sound \"Pad\""});
     CHECK_FALSE(report.keepOriginal());
-    CHECK(openingMessage(report, songFile) == "The arpeggiator now does what Roll did, and it moves the Sub too. So "
-                                              "some sounds may be a little different.");
+    CHECK(openingMessage(report, songFile) == "The arpeggiator now does what Roll did, and it moves the whole sound. "
+                                              "So some sounds may be a little different.");
     CHECK(opened(plain).report.differentSounds.empty());
 }

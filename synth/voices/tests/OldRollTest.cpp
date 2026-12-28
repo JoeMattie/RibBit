@@ -36,13 +36,13 @@ TEST_CASE("the arpeggiator gets the notes of the chord and the speed of Roll, an
     CHECK(withArpeggiatorForRoll(with(rolled, "chord", "minor_7")).controls.at("arpeggio_4") == ControlValue(10.0));
 }
 
-TEST_CASE("where Roll did nothing, the arpeggiator stays off")
+TEST_CASE("where Roll did nothing, the arpeggiator stays off, but a noise keeps the notes for another wave")
 {
-    for (const Instrument& silent : {with(rolled, "chord", "off"), with(rolled, "waveform", "hiss")}) {
-        const Instrument after = withArpeggiatorForRoll(silent);
-        CHECK(after == with(with(silent, "chord", "off"), "roll", "off"));
-        CHECK_FALSE(movesSubNow(with(silent, "sub_level", 50.0)));
-    }
+    const Instrument alone = with(rolled, "chord", "off");
+    CHECK(withArpeggiatorForRoll(alone) == with(alone, "roll", "off"));
+    const Instrument noise = with(rolled, "waveform", "crunch");
+    CHECK(withArpeggiatorForRoll(noise)
+        == with(with(withArpeggiatorForRoll(rolled), "waveform", "crunch"), "arpeggio", "off"));
 }
 
 TEST_CASE("a chord without Roll, and one that a later version made, are left alone")
@@ -50,15 +50,45 @@ TEST_CASE("a chord without Roll, and one that a later version made, are left alo
     for (const Instrument& other :
         {with(rolled, "roll", "off"), with(rolled, "roll", "9_per_step"), with(rolled, "chord", "later")}) {
         CHECK(withArpeggiatorForRoll(other) == other);
-        CHECK_FALSE(movesSubNow(with(other, "sub_level", 50.0)));
     }
 }
 
-TEST_CASE("only a sound with a Sub sounds different from the arpeggiator")
+TEST_CASE("a sound differs from what it was with Roll only by a sub, by other oscillators and by Crunch")
 {
-    CHECK_FALSE(movesSubNow(rolled));
-    CHECK_FALSE(movesSubNow(with(rolled, "sub_level", 0.0)));
-    CHECK(movesSubNow(with(rolled, "sub_level", 1.0)));
+    Song song = makeNewSong();
+    song.instruments = {rolled};
+    ControlChanges& changes = song.patterns.front().automation[{0, 8}].changes;
+    const auto differs = [&](const Instrument& sound) {
+        song.instruments[0] = sound;
+        return movesMoreThanRoll(sound, song, 1);
+    };
+    const Instrument withSub = with(rolled, "sub_level", 1.0);
+    const Instrument noise = with(rolled, "waveform", "crunch");
+    Instrument withMore = rolled;
+    withMore.otherOscillators[1] = {{"oscillator", "on"}};
+
+    CHECK_FALSE(differs(rolled));
+    CHECK_FALSE(differs(with(rolled, "sub_level", 0.0)));
+    CHECK(differs(withSub));
+    CHECK(differs(withMore));
+    CHECK(movesMoreThanRoll(withSub, song, 0)); // As a saved sound.
+    withMore.otherOscillators[1]["oscillator"] = "off";
+    CHECK_FALSE(differs(withMore));
+    for (const auto& [setting, value] : {std::pair("roll", "off"), std::pair("chord", "off"), std::pair("waveform", "hiss")})
+        CHECK_FALSE(differs(with(withSub, setting, value))); // Nothing moved, and nothing does now.
+    CHECK_FALSE(differs(noise));
+
+    changes = {{"instrument.1.sub_level", 0.0}, {"instrument.2.sub_level", 40.0}, {"instrument.1.waveform", "hiss"}};
+    CHECK_FALSE(differs(rolled));
+    changes = {{"instrument.1.sub_level", 40.0}};
+    CHECK(differs(rolled));
+    CHECK_FALSE(movesMoreThanRoll(rolled, song, 0));
+    changes = {{"instrument.1.waveform", "crunch"}};
+    CHECK(differs(rolled));
+    CHECK_FALSE(differs(noise));
+    changes = {{"instrument.1.waveform", "saw"}};
+    CHECK(differs(noise));
+    CHECK_FALSE(differs(with(rolled, "waveform", "hiss")));
 }
 
 TEST_CASE("a song from a file gets arpeggiators for Roll and oscillators for the other chords, also in its saved sounds")
@@ -80,9 +110,9 @@ TEST_CASE("a noise with Roll gets the arpeggiator only when an automation note t
     const Instrument noise = with(rolled, "waveform", "hiss");
     Song song = makeNewSong();
     song.instruments = {noise};
-    CHECK(broughtUpToDate(song).instruments[0].controls.count("arpeggio") == 0);
+    CHECK(broughtUpToDate(song).instruments[0].controls.at("arpeggio") == ControlValue("off"));
     song.patterns.front().automation[{0, 8}].changes = {{"instrument.1.waveform", "clap"}};
-    CHECK(broughtUpToDate(song).instruments[0].controls.count("arpeggio") == 0);
+    CHECK(broughtUpToDate(song).instruments[0].controls.at("arpeggio") == ControlValue("off"));
     song.patterns.front().automation[{0, 8}].changes = {{"instrument.1.waveform", "saw"}};
     const ControlValues after = broughtUpToDate(song).instruments[0].controls;
     CHECK(after.at("arpeggio") == ControlValue("on"));
