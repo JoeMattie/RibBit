@@ -1,5 +1,6 @@
 #include "songfile/format/SongText.h"
 #include "songfile/format/tests/TestSongs.h"
+#include "songfile/storage/LeftCopies.h"
 #include "songfile/storage/tests/TestApp.h"
 
 #include <doctest/doctest.h>
@@ -1605,6 +1606,47 @@ TEST_CASE("a second running copy of the app keeps its hands off the first one's 
     TestApp second(rig.disk);
     CHECK(second.leftCopies().empty());
     CHECK(rig.offered() == Names{"A"});
+}
+
+TEST_CASE("after a crash with two songs open, each copy says which of the two it was")
+{
+    Rig rig;
+    TestApp forB(rig.disk, {}, {}, test::synthRules(), WhichSong::b);
+    forB.open("New song");
+    rig.app->change("One");
+    forB.change("Two");
+    rig.app->wait(8);
+    forB.wait(8);
+
+    FakeDisk left = rig.disk;
+    left.killApp();
+    TestApp next(left);
+    std::map<std::string, WhichSong> found;
+    for (const LeftCopy& copy : next.leftCopies())
+        found[copy.title] = copy.openAs;
+    REQUIRE(found.size() == 2);
+    CHECK(found.at("One") == WhichSong::a);
+    CHECK(found.at("Two") == WhichSong::b);
+}
+
+TEST_CASE("a copy that gets a folder of its own still says which of the two songs it was")
+{
+    Rig rig;
+    TestApp forB(rig.disk, {}, {}, test::synthRules(), WhichSong::b);
+    forB.open("New song");
+    forB.change("Two");
+    forB.wait(8);
+
+    FakeDisk left = rig.disk;
+    left.killApp();
+    auto found = findLeftBehind(left, TestApp::privateFolder);
+    REQUIRE(found.copies.size() == 1);
+    REQUIRE(moveToOwnFolder(left, TestApp::privateFolder, found.copies[0]));
+    found = {}; // Nobody holds the folders any more, so the next start reads what is on the disk.
+    const auto next = findLeftBehind(left, TestApp::privateFolder);
+    REQUIRE(next.copies.size() == 1);
+    CHECK(next.copies[0].title == "Two");
+    CHECK(next.copies[0].openAs == WhichSong::b);
 }
 
 TEST_CASE("a copy cannot be written: it is told once, and tried again")
