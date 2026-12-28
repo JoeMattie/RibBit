@@ -141,6 +141,51 @@ TEST_CASE("a setting of an effect that a selected note changes goes into the not
     CHECK_FALSE(cutoff.isInNote());
 }
 
+namespace {
+// Whether it has the edge of what a note changes.
+bool isPurple(juce::Component& control)
+{
+    const auto image = control.createComponentSnapshot(control.getLocalBounds());
+    const juce::Colour purple = look::colour::automation;
+    for (int x = 0; x < image.getWidth(); ++x)
+        if (image.getPixelAt(x, image.getHeight() / 2) == purple)
+            return true;
+    return false;
+}
+} // namespace
+
+TEST_CASE("a slider of every pedal has the purple edge while a selected note changes it, and goes into the note")
+{
+    SelectedMixer rig; // FX 1 is a delay already.
+    rig.add("Filter", 2);
+    rig.add("Compressor", 3);
+    rig.before = rig.app.editor.song();
+    struct Case {
+        int number;
+        juce::String kind, changed, other;
+        std::string control;
+        double value, withOneNotchMore;
+    };
+    const std::vector<Case> cases{{1, "Delay", "Repeats", "Volume", "effect.1.delay.repeats", 20.0, 21.0},
+                                  {2, "Filter", "Resonance", "Cutoff", "effect.2.filter.resonance", 20.0, 21.0},
+                                  {3, "Compressor", "Threshold", "Gain", "effect.3.compressor.threshold", -20.0, -19.0},
+                                  {3, "Compressor", "Ratio", "Attack", "effect.3.compressor.ratio", 6.0, 6.5}};
+    for (const auto& each : cases) {
+        CAPTURE(each.control);
+        auto& slider = rig.setting(each.number, each.changed, each.kind);
+        REQUIRE(dynamic_cast<mixer::PedalSlider*>(&slider) != nullptr);
+        CHECK_FALSE(isPurple(slider));
+        rig.putNote(place, {{each.control, each.value}});
+        rig.deliverChanges();
+        CHECK(isPurple(slider));
+        CHECK_FALSE(isPurple(rig.setting(each.number, each.other, each.kind)));
+
+        FaderMouse{slider}.turnWheel(1);
+        CHECK(rig.changeAt(place, each.control) == ControlValue{each.withOneNotchMore});
+        CHECK(rig.app.editor.song().effects == rig.before.effects);
+    }
+}
+
 TEST_CASE("the rest of a drag of a fader goes nowhere when its note is not selected any more")
 {
     const std::vector<std::pair<const char*, void (*)(Workspace&)>> endings{
