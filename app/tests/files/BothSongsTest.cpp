@@ -315,7 +315,7 @@ TEST_CASE("after a crash with several copies for one place, the newest is offere
     CHECK(rig.desk.title() == "Tram");
     deleted.push_back("opened");
     CHECK(rig.keeper->events == deleted);
-    CHECK(rig.keeperB->events == std::vector<std::string>{"opened"});
+    CHECK(rig.keeperB->events == std::vector<std::string>{"opened", "opened"}); // The empty song of a new B came first.
 }
 
 TEST_CASE("after a crash, B stays closed when its song does not come back")
