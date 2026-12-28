@@ -402,6 +402,30 @@ TEST_CASE("each Play out of silence sounds the same, although a compressor takes
     CHECK(playing.record(2 * step) == first);
 }
 
+TEST_CASE("the last note of a song that is left stays squashed as it was")
+{
+    Song song = shortNoteWithEchoes();
+    song.instruments[0].controls = {{"release", 2000.0}};
+    song.masterVolume = Volume{20};
+    song.effects[0] = Compressor{.threshold = CompressorThreshold{-36}};
+    const auto lastNote = [&](bool isLeft) {
+        Playing playing(song);
+        playing.player.play(startOfSong(song));
+        playing.record(step);
+        playing.player.stop();
+        if (isLeft)
+            playing.change(songWithFourPatterns());
+        return playing.record(4 * step);
+    };
+    const std::vector<float> stays = lastNote(false);
+    const std::vector<float> isLeft = lastNote(true);
+    REQUIRE(loudest(stays) > 0.001f);
+    float difference = 0;
+    for (std::size_t frame = 0; frame < stays.size(); ++frame)
+        difference = std::max(difference, std::abs(stays[frame] - isLeft[frame]));
+    CHECK(difference < 0.01f * loudest(stays));
+}
+
 TEST_CASE("Play from a step and another song end the echoes that still ring")
 {
     const Song song = shortNoteWithEchoes();
