@@ -28,6 +28,8 @@ juce::String nameOf(const ControlInfo& info)
     const auto name = toText(info.name);
     if (info.control == Control::soundVolume)
         return name + " of all four";
+    if (isOfArpeggiator(info.control) && info.control != Control::arpeggio)
+        return "Arp " + name.toLowerCase();
     const auto needsGroup = info.group == "LFO" || info.group == "Sweep" || info.control == Control::filterType;
     return needsGroup ? toText(info.group) + " " + name.toLowerCase() : name;
 }

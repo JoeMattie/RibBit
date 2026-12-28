@@ -7,6 +7,9 @@ namespace iconsequence {
 
 struct AppContext;
 
+// Which of the five pitches of the arpeggiator this control is, counted from 0.
+std::optional<size_t> arpPitchOf(const ControlInfo&);
+
 // The instrument that the synth strip and the synth page show, and every change they can make to it.
 // It draws nothing.
 //
@@ -58,6 +61,27 @@ public:
     std::optional<OscillatorAt> oscillatorHere() const;
     bool isStillOn(const std::optional<OscillatorAt>& oscillator) const;
 
+    // The arp note at the cursor. While there is one, the five pitches of the arpeggiator show its chord and not those
+    // of the sound, and what somebody does to them goes only into the note. See Workspace::chosenArpNote().
+    struct ArpNoteAt {
+        Identity column;
+        SlotPosition slot;
+
+        bool operator==(const ArpNoteAt&) const = default;
+    };
+    std::optional<ArpNoteAt> arpNoteHere() const;
+    juce::String arpNoteName() const; // Such as G-2. Empty while there is none.
+    bool showsArpNote(const ControlInfo&) const;
+
+    // What an input on one control began on.
+    struct ControlAt {
+        OscillatorAt oscillator;
+        bool isArpPitch = false;
+        std::optional<ArpNoteAt> arpNote{}; // Only for an arp pitch.
+    };
+    std::optional<ControlAt> controlHere(const ControlInfo&) const;
+    bool isStillOn(const std::optional<ControlAt>& control) const;
+
     // Instrument Track Lock Mode: each track has its own instrument, so nobody can add one or give one to a note.
     bool belongsToTrack() const { return editor.song().trackLock; }
     // The instruments of the song. The empty slot counts as one, until a song has all it can hold. In that mode, only
@@ -83,7 +107,12 @@ public:
     // False when a newer version of the app stored something that this one cannot use. It is kept as it is
     // until the person changes the control. The value is the default then, which is also what sounds.
     bool isReadable(const ControlInfo&) const;
-    double presetValue(const ControlInfo&) const;
+    double presetValue(const ControlInfo&) const; // For a pitch of a note, which has no preset, its value.
+    // Empty when this version of the app cannot read the value. A note can have a pitch that is further away than the
+    // control goes. value() is the end of the control then, and this is the true number.
+    juce::String text(const ControlInfo&) const;
+    // Does nothing when nobody can read it as a value for this control.
+    void setText(const ControlInfo&, const juce::String& typed);
     // An armed note also takes the value that the control has already. So a song can come back to it.
     void set(const ControlInfo&, double value);
     // What the song holds for it. While an automation note is armed, the value is what that holds.
@@ -104,13 +133,17 @@ public:
     // that a key writes in between. Two fingers may turn two controls at the same time, and share one. Null in the
     // empty slot.
     class Turn;
-    std::shared_ptr<const Turn> beginTurn(bool byFinger);
+    // Without a control it is a turn of something else that belongs to the instrument, such as its colour.
+    std::shared_ptr<const Turn> beginTurn(bool byFinger, const ControlInfo* = nullptr);
     // False for good after any other change of the song, such as Undo, and while another sound or oscillator is open.
     // Notes that keys write do not end it.
     bool isOpen(const Turn&) const;
     // Makes the song hold exactly this, or the armed note, which refuses another drawn wave than the one that the sound
     // has. Outside a turn that is an undo step of its own.
     void put(const ControlInfo&, const Setting&, const Turn* = nullptr);
+
+    // Makes the control what it was before the turn, and ends the turn. `before` is its setting from then.
+    void takeBack(const ControlInfo&, const Setting& before, const Turn&);
 
     // The colour of its number and of the borders of its notes. The number keeps it when another sound comes.
     juce::Colour colour() const;
@@ -138,8 +171,11 @@ public:
     Status saveWave(const DrawnWave&, OwnPresetNumber toReplace);
     Status deleteWave(OwnPresetNumber);
 
-    // Not in the empty slot or while the oscillator is off, and not where it would change nothing, such as Width for Hiss.
+    // Not in the empty slot or while the oscillator is off, and not where it would change nothing, such as Width for
+    // Hiss or the pitches of an arpeggiator that is off. The pitches of a note can always be changed.
     bool canChange(const ControlInfo&) const;
+    bool isArpeggiatorOn() const;
+    void setArpeggiator(bool); // Goes into an armed note, as with any control.
     bool isDrum() const;
     double msPerStep() const; // At the tempo of the song.
     void setDrum(bool);
@@ -188,6 +224,10 @@ private:
     std::vector<DrawnChoice> drawnChoices() const;
     std::optional<int> placeOf(const DrawnWave&) const;
     bool isInListOrDeleted(const DrawnWave&) const;
+    struct PitchOfNote {
+        std::optional<int> semitones; // Nothing for one that is off.
+    };
+    std::optional<PitchOfNote> pitchOfNote(const ControlInfo&) const; // Nothing unless showsArpNote().
     bool canPlay(const ControlInfo&) const;
     const ControlValues& settingsWith(const ControlInfo&, const Instrument&, int oscillator) const;
     std::optional<double> storedValue(const ControlInfo&, const Instrument*) const;

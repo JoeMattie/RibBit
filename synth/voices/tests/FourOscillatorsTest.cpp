@@ -19,7 +19,7 @@ namespace {
 /// One entry for each oscillator, from the first on.
 using Oscillators = std::vector<Settings>;
 
-/// Between them, they use every wave and every control but Chord and Roll, which only the first one has. No sound ends
+/// Between them, they use every wave and every control but Chord, which only the first one has. No sound ends
 /// before the next note comes, because alone it would then start again with a glide note, and beside others it does not.
 Settings anyOscillator(std::mt19937& dice, const Settings& ofWholeSound)
 {

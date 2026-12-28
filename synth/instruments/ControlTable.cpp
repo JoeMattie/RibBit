@@ -151,7 +151,7 @@ constexpr ControlInfo arpeggioPitch(
 {
     return {.control = control, .id = id, .name = name, .group = "Arpeggiator", .explanation = explanation,
             .unit = "semitones", .lowest = pitchOff, .highest = 24, .defaultValue = usual, .scale = ControlScale::whole,
-            .offBelow = -24, .ofWholeSound = true, .cameLater = true, .hidden = true};
+            .offBelow = -24, .ofWholeSound = true, .cameLater = true};
 }
 
 constexpr double fourSteps = 5; // Its place in lfoLengths.
@@ -188,7 +188,7 @@ constexpr std::array<ControlInfo, controlCount> table{{
     {.control = Control::arpeggioSpeed, .id = "arpeggio_speed", .name = "Speed", .group = "Arpeggiator",
      .explanation = "How many pitches the arpeggiator plays in a step, or all of them at once.",
      .highest = lastOf(arpeggioSpeeds), .defaultValue = 3, .scale = ControlScale::choice, .choices = arpeggioSpeeds,
-     .ofWholeSound = true, .cameLater = true, .hidden = true},
+     .ofWholeSound = true, .cameLater = true},
 
     {.control = Control::tune, .id = "tune", .name = "Tune", .group = "Sound",
      .explanation = "Moves this oscillator up or down from the note.",
@@ -256,7 +256,7 @@ constexpr std::array<ControlInfo, controlCount> table{{
      .unit = "steps", .highest = lastOf(noteLengths), .defaultValue = lastOf(noteLengths),
      .scale = ControlScale::choice, .choices = noteLengths, .shownWhen = ShownWhen{Control::lengthSync, 1}},
 
-    // The next two are only for older sounds that oscillators cannot take over. See OldChords.h.
+    // Only for older sounds that oscillators cannot take over. See OldChords.h.
     {.control = Control::chord, .id = "chord", .name = "Chord", .group = "Chord",
      .explanation = "Adds notes above the one played.",
      .highest = lastOf(chords), .defaultValue = placeOf(Chord::off),
@@ -286,8 +286,9 @@ constexpr std::array<ControlInfo, controlCount> table{{
      .explanation = "How far the LFO moves it. Negative turns the shape upside down.",
      .unit = "%", .lowest = -100, .highest = 100, .defaultValue = 0},
 
+    // Does nothing any more. The arpeggiator takes over what an older file has here. See OldChords.h.
     {.control = Control::roll, .id = "roll", .name = "Roll", .group = "Output",
-     .explanation = "Plays the chord's notes in turn, very fast, not together. This is how many in a step.",
+     .explanation = "Played the chord's notes in turn before there was an arpeggiator.",
      .highest = lastOf(rolls), .defaultValue = 0, .scale = ControlScale::choice, .choices = rolls,
      .ofWholeSound = true, .hidden = true},
     {.control = Control::volume, .id = "volume", .name = "Volume", .group = "Output",
@@ -471,7 +472,7 @@ OscillatorSound::OscillatorSound(const ControlValues& settings, const Oscillator
     for (const ControlInfo& info : table)
         if (info.ofWholeSound) {
             const auto index = static_cast<std::size_t>(info.control);
-            const bool isChord = info.control == Control::chord || info.control == Control::roll;
+            const bool isChord = info.control == Control::chord;
             values[index] = isChord ? static_cast<float>(info.defaultValue) : first.values[index];
         }
     chooseWave(settings);
