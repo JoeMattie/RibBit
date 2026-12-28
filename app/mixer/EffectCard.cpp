@@ -124,7 +124,8 @@ void EffectCard::openListOfKinds()
 void EffectCard::show(const Effect& effect)
 {
     const auto before = std::exchange(shown, effect);
-    plus.setVisible(isEmpty());
+    if (isEmpty())
+        plus.setVisible(true);
     on.setVisible(!isEmpty());
     on.setToggleState(isLit(onButton(), effect), juce::dontSendNotification);
     takeOut.setVisible(!isEmpty());
@@ -135,6 +136,9 @@ void EffectCard::show(const Effect& effect)
         changeKind();
     else if (pedal != nullptr && before != effect && !isSameSea)
         repaint(pedal->screen);
+    // Last, when the controls of a new effect are there. JUCE gives the keyboard from the plus to the first of them, or
+    // else to one in another place, and the shelf would slide there.
+    plus.setVisible(isEmpty());
 }
 
 void EffectCard::changeKind()
