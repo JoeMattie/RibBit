@@ -45,8 +45,8 @@ void TrackStrip::explainSend(int place)
     const auto* kind = shownKinds[static_cast<size_t>(place)];
     const juce::String note{kind == nullptr ? "" : kind->note};
     sends[place]->setEnabled(kind != nullptr);
-    sends[place]->setTooltip(sends[place]->getTitle() + ", from 0 to 100%. " + (note.isEmpty() ? note : note + ". ") +
-                             "Drag to change. Double-click to return to 0%.");
+    sends[place]->explain(sends[place]->getTitle() + ", from 0 to 100%. " + (note.isEmpty() ? note : note + ". ") +
+                          "Drag to change. Double-click to return to 0%.");
 }
 
 void TrackStrip::add(juce::TextButton& button, look::ColourName whenOn, look::ColourName wordWhenOn,

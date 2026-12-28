@@ -20,6 +20,7 @@ public:
     SliderBox(const juce::String& label, const Range&, std::function<juce::String(int)> textOf);
 
     void paint(juce::Graphics&) override;
+    void paintOverChildren(juce::Graphics&) override;
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
     void enablementChanged() override;

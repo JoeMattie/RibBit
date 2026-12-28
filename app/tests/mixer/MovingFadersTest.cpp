@@ -188,6 +188,73 @@ TEST_CASE("Escape during a drag brings back the volume of the song, and changes 
     }
 }
 
+namespace {
+
+/// Track 3 sends 80% to the delay in the song. An automation note on step 3 makes 40% of it, and one on step 7 makes
+/// 20%.
+struct PlayingSends : PlayingMixer {
+    PlayingSends()
+    {
+        REQUIRE(workspace.moveControl(*ControlName::from("track.3.send_1"), 80.0));
+        putNote(2, {{"track.3.send_1", 40.0}});
+        putNote(6, {{"track.3.send_1", 20.0}});
+        deliverChanges();
+        waitForTimers(600);
+        before = app.editor.song();
+    }
+
+    mixer::SliderBox& box() { return send(3, 1); }
+    int inSong() const { return settings(2).sends[0].value(); }
+};
+
+} // namespace
+
+TEST_CASE("while the song plays, a send shows what is heard, and a notch of the wheel begins there")
+{
+    PlayingSends rig;
+    rig.playTo(1.5);
+    CHECK(rig.box().amount() == 80);
+    rig.playTo(2.5);
+    CHECK(rig.box().amount() == 40);
+    CHECK_FALSE(rig.box().isInNote()); // The purple edge belongs to a note that is selected.
+    CHECK(rig.app.editor.song() == rig.before);
+
+    FaderMouse{rig.box()}.turnWheel(1);
+    CHECK(rig.inSong() == 41);
+    rig.playTo(3.5);
+    CHECK(rig.box().amount() == 41);
+    CHECK_FALSE(rig.isChangedInPlay("track.3.send_1"));
+    rig.playTo(6.5);
+    CHECK(rig.box().amount() == 20);
+    rig.waitForTimers(600);
+    rig.workspace.undo();
+    CHECK(rig.app.editor.song() == rig.before);
+    rig.workspace.togglePlay();
+    rig.run(480);
+    rig.deliverChanges();
+    CHECK(rig.box().amount() == 80);
+}
+
+TEST_CASE("a send that is held stays with the hand, and Escape brings back the one of the song")
+{
+    const auto rig = std::make_unique<PlayingSends>();
+    HiddenWindow window{rig->board()};
+    rig->playTo(5.5);
+    FaderMouse mouse{rig->box()};
+    mouse.press(80);
+    mouse.moveTo(60);
+    const int first = rig->inSong();
+    CHECK(first > 40);
+    CHECK(first < 80);
+    rig->playTo(6.5);
+    CHECK(rig->box().amount() == first);
+    CHECK(window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey}));
+    mouse.releaseAt(50);
+    CHECK(rig->app.editor.song() == rig->before);
+    rig->playTo(7.5);
+    CHECK(rig->box().amount() == 80);
+}
+
 TEST_CASE("a typed volume is simply that number, also the one on the screen")
 {
     const std::vector<std::pair<juce::String, int>> cases{{"55", 55}, {"40", 40}, {"80", 80}, {"", 20}};

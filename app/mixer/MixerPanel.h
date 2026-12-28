@@ -6,8 +6,8 @@
 namespace iconsequence {
 
 // The volume of every track, with MUTE, SOLO and what it sends to each effect, and of the whole song. They lie over the
-// grid, and the settings of the effects under the controls. MixerButton opens it. The volumes, MUTE and SOLO can go into
-// an automation note. See Workspace::noteFor(). It cannot hold what belongs to the effects.
+// grid, and the settings of the effects under the controls. MixerButton opens it. All of a track can go into an
+// automation note. See Workspace::noteFor(). It cannot hold the settings of the effects.
 class MixerPanel final : public juce::Component,
                          public PanelWithoutTitle,
                          public PanelOverGrid,
@@ -26,7 +26,9 @@ private:
     void connect(mixer::VolumeControl&, const ControlName&);
     void connect(mixer::SliderBox&);
     void connectTrack(int track);
+    void connectSend(int track, int place);
     void addCard(int place);
+    void move(const juce::Component& slider, const ControlName&, const ControlValue&);
     void change(const juce::Component& slider, const Command&);
     void press(const Command&);
     void press(const ControlName&, bool isOn);
