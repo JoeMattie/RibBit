@@ -94,17 +94,32 @@ TEST_CASE("Tab goes through the folders, then the sounds, then the buttons besid
     }
 }
 
-TEST_CASE("a click where Edit is in the row of the instrument leads from the list to the controls")
+TEST_CASE("a click anywhere where Edit is in the row of the instrument leads from the list to the controls")
 {
-    for (const auto size : sizes) {
-        CAPTURE(size.x);
-        ListPage rig{size};
-        const auto place = rig.placeOf(rig.editInRow());
-        REQUIRE(rig.isListOpen());
-        rig.click(place);
-        CHECK(rig.areControlsOpen());
-        CHECK_FALSE(rig.isListOpen());
-    }
+    for (const auto size : sizes)
+        for (const auto part : {0.0, 0.2, 0.5, 1.0}) { // From the top edge to the bottom edge.
+            CAPTURE(size.x);
+            CAPTURE(part);
+            ListPage rig{size};
+            const auto& edit = rig.editInRow();
+            const auto y = juce::roundToInt(part * (edit.getHeight() - 1));
+            REQUIRE(rig.isListOpen());
+            rig.click(rig.page.getLocalPoint(&edit, juce::Point{edit.getWidth() / 2, y}));
+            CHECK(rig.areControlsOpen());
+            CHECK_FALSE(rig.isListOpen());
+        }
+}
+
+TEST_CASE("the line above Edit does nothing while Edit is not there")
+{
+    ListPage rig{sizes.front()};
+    const auto& edit = rig.editInRow();
+    const auto top = rig.page.getLocalPoint(&edit, juce::Point{edit.getWidth() / 2, 0});
+    rig.click(rig.placeOf(rig.button("Save as")));
+    REQUIRE_FALSE(rig.inList("Edit").isVisible());
+    rig.click(top);
+    CHECK(rig.isListOpen());
+    CHECK(rig.button("Cancel").isShowing());
 }
 
 TEST_CASE("two fast clicks on Edit open the controls and change nothing in them")

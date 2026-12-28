@@ -38,6 +38,7 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
+    void mouseUp(const juce::MouseEvent&) override;
 
 private:
     class Shelf;

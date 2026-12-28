@@ -229,6 +229,7 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
     look::setColour(heading, juce::Label::textColourId, &look::Skin::textQuiet);
     heading.setMinimumHorizontalScale(1.0f);
     heading.setBorderSize({});
+    heading.setInterceptsMouseClicks(false, false); // See mouseUp().
     newFolder.onClick = [this] { onNewFolder(); };
     done.onClick = [this] { onDone(); };
     rename.onClick = [this] {
@@ -333,6 +334,16 @@ void SoundList::paint(juce::Graphics& g)
     if (words.isEmpty())
         return;
     questionIn(questionArea.toFloat(), words).draw(g, questionArea.toFloat());
+}
+
+// While no panel is open, the button Edit in the row of the instrument reaches up to where the line above Edit is here.
+// So a click on that line is one on Edit.
+void SoundList::mouseUp(const juce::MouseEvent& event)
+{
+    const auto line = heading.getBounds();
+    if (done.isVisible() && done.isEnabled() && line.contains(event.getMouseDownPosition()) &&
+        line.getUnion(done.getBounds()).contains(event.getPosition()))
+        onDone();
 }
 
 // The buttons beside the lists are in line with the rows in them. Edit is where the button of that name is while no
