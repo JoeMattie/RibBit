@@ -139,8 +139,9 @@ TEST_CASE("a fader that is held stays with the hand when the next automation not
             CAPTURE(place);
             mouse.moveTo(place);
             other.moveTo(place);
-            CHECK(rig.track(2) == still->track(2));
+            CHECK(rig.shown("Track 3") == still->track(2));
         }
+        CHECK(rig.track(2) == still->track(2));
         mouse.release();
     }
     SUBCASE("and after it")
@@ -249,7 +250,9 @@ TEST_CASE("MUTE or SOLO that is held stays as it was at the press, and the relea
             rig->playTo(2.5);
             CHECK(rig->isChangedInPlay(control.c_str()));
             CHECK_FALSE(button.getToggleState());
-            window.release(button, 1'000'500, {0, isClick ? 0 : 200});
+            const juce::Point end{0, isClick ? 0 : 200};
+            window.dragTo(button, (button.getLocalBounds().getCentre() + end).toFloat(), 1'000'400);
+            window.release(button, 1'000'500, end);
             rig->playTo(2.6);
             CHECK(button.getToggleState()); // From the click, or as it is heard.
             CHECK((rig->app.editor.song() == before) == !isClick);
