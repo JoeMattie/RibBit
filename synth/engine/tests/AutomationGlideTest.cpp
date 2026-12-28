@@ -312,6 +312,26 @@ TEST_CASE("a person who moves the control on its way keeps it until the automati
     CHECK(isSame(recorder.sound, expected.sound));
 }
 
+TEST_CASE("on its way too, a person can set the control to the value that is saved already")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{0, 2}].changes["instrument.1.cutoff"] = 500.0;
+    song.patterns[0].automation[{0, 18}] = gliding("instrument.1.cutoff", 15000.0);
+    constexpr int moves = 9 * framesInStep + 640;
+    Song jumping = song;
+    jumping.patterns[0].automation[{0, 18}].glide = false;
+
+    const auto playedWith = [&](const Song& afterwards) {
+        Recorder recorder;
+        recorder.player->play({0, 0});
+        recorder.record(*playable(song), moves);
+        recorder.player->add(KeepByHand{*automated::numberOf(*ControlName::from("instrument.1.cutoff"))});
+        recorder.record(*playable(afterwards), 24 * framesInStep - moves);
+        return recorder.sound;
+    };
+    CHECK(isSame(playedWith(song), playedWith(jumping)));
+}
+
 TEST_CASE("in a loop too, a person who moves the control keeps it until the automation note")
 {
     Song song = oneRow();

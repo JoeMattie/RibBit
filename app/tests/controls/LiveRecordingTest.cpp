@@ -206,6 +206,38 @@ TEST_CASE("a recording has the same notes with the metronome on and off")
     }
 }
 
+TEST_CASE("a recording leaves the automation notes on their steps, and they change the sound of what is played")
+{
+    RecordingRig rig{8};
+    const AutomationNote dull{.changes = {{"instrument.1.cutoff", 400.0}}};
+    const AutomationNote muted{.changes = {{"track.1.mute", std::string{"on"}}}};
+    REQUIRE(rig.app.editor.apply(setAutomationNote(0, {0, 2}, dull)).ok());
+    REQUIRE(rig.app.editor.apply(setAutomationNote(0, {0, 4}, muted)).ok());
+    rig.deliverChanges();
+    const Automation automation = rig.app.workspace.shownAutomation();
+    REQUIRE(automation.size() == 2);
+
+    rig.play();
+    rig.goTo(2 * stepMilliseconds + 20); // On the step of an automation note.
+    rig.press(Keys::screen);
+    rig.wait(50);
+    CHECK(rig.levelOf(1) > 0.001f);
+    rig.letGo(Keys::screen);
+    rig.goTo(5 * stepMilliseconds + 20);
+    rig.press(Keys::screen);
+    rig.wait(50);
+    CHECK(rig.levelOf(1) < 0.001f);
+    rig.letGo(Keys::screen);
+    rig.goTo(7 * stepMilliseconds);
+    rig.app.workspace.togglePlay();
+
+    CHECK(rig.steps() == "..n-.n-.");
+    CHECK(rig.app.workspace.shownAutomation() == automation);
+    rig.app.workspace.undo();
+    CHECK(rig.steps() == "........");
+    CHECK(rig.app.workspace.shownAutomation() == automation);
+}
+
 TEST_CASE("a MIDI key counts from when it was hit, and with how hard")
 {
     RecordingRig rig(8);
@@ -633,6 +665,91 @@ TEST_CASE("while the cursor follows, no key changes the notes on its way, and Pa
         CHECK(grid.keyPressed(KeyPress{KeyPress::deleteKey}, nullptr));
         CHECK(rig.steps() == "oo.ooooo");
     }
+}
+
+TEST_CASE("what still waits for its step is written before the back is in view, and no part of an Undo step there")
+{
+    RecordingRig rig(8);
+    auto& workspace = rig.app.workspace;
+    rig.play();
+    rig.goTo(3 * stepMilliseconds - 40);
+    rig.press(Keys::screen);
+    CHECK(rig.steps() == "........");
+    workspace.showSide(PatternSide::automation);
+    CHECK(rig.steps() == "...n-...");
+    workspace.putAutomationNote({1, 6});
+    rig.goTo(6 * stepMilliseconds);
+    CHECK(rig.steps() == "...n-...");
+
+    workspace.undo();
+    CHECK(workspace.shownAutomation().empty());
+    CHECK(rig.steps() == "...n-...");
+    workspace.undo();
+    CHECK(rig.steps() == "........");
+}
+
+TEST_CASE("a note stays armed while the song goes on after a recording, and its changes are Undo steps of their own")
+{
+    RecordingRig rig(8);
+    auto& workspace = rig.app.workspace;
+    rig.play();
+    rig.goTo(3 * stepMilliseconds - 40);
+    rig.press(Keys::screen);
+    REQUIRE(workspace.cursorFollows());
+    workspace.showSide(PatternSide::automation);
+    workspace.putAutomationNote({1, 6});
+    workspace.setArmed(true);
+    REQUIRE(workspace.isArmed());
+
+    rig.goTo(10 * stepMilliseconds + 20); // The pattern has come round, and the playhead was at the armed note.
+    CHECK(workspace.isArmed());
+    CHECK(rig.cursor() == "2:7");
+    const auto changes = [&] { return workspace.shownAutomation().at({1, 6}).changes; };
+    workspace.moveControl(*ControlName::from("track.3.volume"), 40.0);
+    CHECK(changes().size() == 1);
+
+    workspace.undo();
+    CHECK(changes().empty());
+    CHECK(rig.steps() == "...n-...");
+    workspace.undo();
+    CHECK(workspace.shownAutomation().empty());
+    CHECK(rig.steps() == "...n-...");
+    workspace.undo();
+    CHECK(rig.steps() == "........");
+}
+
+TEST_CASE("turning the pattern over ends a recording and its key, and on the back the cursor stays where it is")
+{
+    RecordingRig rig(8);
+    auto& workspace = rig.app.workspace;
+    LeftShelf shelf{rig.app};
+    rig.play();
+    rig.goTo(2 * stepMilliseconds + 20);
+    rig.press(Keys::screen);
+    rig.goTo(3 * stepMilliseconds + 10);
+    REQUIRE(workspace.cursorFollows());
+
+    workspace.showSide(PatternSide::automation);
+    CHECK_FALSE(workspace.isRecording());
+    CHECK_FALSE(workspace.cursorFollows());
+    CHECK(rig.cursor() == "1:4");
+    workspace.putAutomationNote({1, 6});
+    deliverMessages();
+    CHECK(find(shelf, "Clear").isEnabled());
+    rig.goTo(5 * stepMilliseconds + 20);
+    CHECK(rig.cursor() == "2:7");
+    rig.letGo(Keys::screen);
+    rig.press(Keys::screen, true); // It is only heard.
+    rig.wait(50);
+    rig.letGo(Keys::screen, true);
+    CHECK(rig.steps() == "..n-....");
+    CHECK(rig.steps(2) == "........");
+
+    workspace.undo();
+    CHECK(workspace.shownAutomation().empty());
+    CHECK(rig.steps() == "..n-....");
+    workspace.undo();
+    CHECK(rig.steps() == "........");
 }
 
 TEST_CASE("a key is heard while it is held as if nothing were written, and later passes play what was recorded")

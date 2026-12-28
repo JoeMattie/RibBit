@@ -29,5 +29,7 @@ Command setInstrumentDrum(InstrumentNumber number, bool isDrum);
 Command setInstrumentControl(InstrumentNumber number, std::string control, ControlValue value);
 /// The same for any plain number, because a ControlValue cannot be made from a whole one such as 12.
 Command setInstrumentControl(InstrumentNumber number, std::string control, double value);
+/// The same for oscillator 2 to 4. Refused for one that was never on, because it has no settings yet.
+Command setOscillatorControl(InstrumentNumber number, int oscillator, std::string control, ControlValue value);
 
 } // namespace iconsequence
