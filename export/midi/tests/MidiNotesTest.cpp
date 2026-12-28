@@ -279,6 +279,22 @@ TEST_CASE("a run of pitches is held through the gaps between them, so a glide to
     CHECK(notesOf(song) == "1: 60 0-200, 64 0-200, 60 200-800, 65 200-800");
 }
 
+TEST_CASE("a glide within a run starts the Length of the pitch that sounds again, but not of those after it")
+{
+    const auto notesWith = [](const std::string& slots) {
+        Song song = songWith(slots);
+        song.instruments[0].controls = {
+            {"length_sync", "on"}, {"length_steps", "1.5_steps"}, {"arpeggio_speed", "1_per_4_steps"}};
+        return notesOf(song);
+    };
+    CHECK(notesWith("60[0,4](1) ~60[0,5](1) ~67(1) .") == "1: 60 0-425, 64 0-225, 65 200-425, 67 400-800");
+    CHECK(notesWith("60[0,4](1) . ~67(1) .") == "1: 60 0-400, 64 0-400, 67 400-800");
+    CHECK(notesWith("60[0,4](1) . . . . ~60[0,5](1) ~67(1) .")
+        == "1: 60 0-1225, 64 0-1025, 65 1000-1225, 67 1200-1600");
+    CHECK(notesWith("60[0,4](1) ~60[0,5](1) . . . . ~67(1) .")
+        == "1: 60 0-1200, 64 0-225, 65 200-1200, 67 1200-1600");
+}
+
 TEST_CASE("a glide note goes on with a note while any oscillator of its sound is still held")
 {
     const ControlValues shortOne{{"length_sync", "on"}, {"length_steps", "1_steps"}}, longOne{{"waveform", "saw"}};

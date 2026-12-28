@@ -16,7 +16,8 @@ namespace iconsequence {
 /// oscillators, the loudest one counts. Velocity, Volume, the LFO and the faders do not count.
 ///
 /// A note whose pitches take turns goes on until somebody lets go of it. It rises like its first pitch, and stays as
-/// loud as each of them gets. So neither the fall of a pitch nor a gap after it shows.
+/// loud as each of them gets. So neither the fall of a pitch nor a gap after it shows. When it began with a glide from
+/// a plain note, its first pitch is as loud as that note was.
 class NoteLoudness {
 public:
     /// One pitch, whatever the arpeggiator does.
@@ -69,6 +70,8 @@ private:
     float loudest(Level levelOf) const;
     float loudestAt(double ms, double powerOfFalls) const;
 
+    double turnAt(double ms) const;
+
     /// From here on, this is the pitch that plays then.
     void endRunAt(double ms);
 
@@ -81,6 +84,7 @@ private:
     bool isRun = false; ///< Whether pitches take turns, and nobody has let go of them.
     double runStarted = 0;
     double msPerPitch = 0;
+    double turnOfLetGo = 0; ///< The pitch of the run that ends at the letGo of the parts. Others have the whole Length.
 };
 
 } // namespace iconsequence
