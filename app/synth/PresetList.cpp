@@ -11,7 +11,8 @@ juce::String SoundFolder::shownName() const
     return kind == Kind::defaults ? "Defaults" : shownFolderName(name);
 }
 
-PresetList::PresetList(const std::vector<Preset>& builtIn, OwnPresets& own) : builtInPresets(builtIn), ownPresets(own)
+PresetList::PresetList(const std::vector<Preset>& builtIn, OwnPresets& own, Of ofThese)
+    : builtInPresets(builtIn), ownPresets(own), kind(ofThese)
 {
 }
 
@@ -22,23 +23,28 @@ std::vector<PresetList::Entry> PresetList::all() const
         entries.push_back({&preset.sound, preset.purpose, false, {}, false});
     for (const auto& folder : ownPresets.folders())
         for (const auto& own : ownPresets.all())
-            if (own.folder == folder)
+            if (own.folder == folder && isOneOfThese(own))
                 entries.push_back({&own.sound, "Your own sound", true, own.folder, own.report.newer, own.number});
     return entries;
 }
 
 std::vector<SoundFolder> PresetList::folders() const
 {
+    const auto hasSound = [this](const std::string& folder) {
+        return std::ranges::any_of(ownPresets.all(),
+                                   [&](const OwnPreset& own) { return own.folder == folder && isOneOfThese(own); });
+    };
     std::vector<SoundFolder> all{SoundFolder{}};
     for (auto& name : ownPresets.folders())
-        all.push_back({SoundFolder::Kind::own, std::move(name)});
+        if (!isFolderOfWaves(name) || hasSound(name))
+            all.push_back({SoundFolder::Kind::own, std::move(name)});
     return all;
 }
 
 bool PresetList::hasOwnFolder(const std::string& name) const
 {
-    const auto own = ownPresets.folders();
-    return std::ranges::find(own, name) != own.end();
+    const auto all = folders();
+    return std::ranges::find(all, SoundFolder{SoundFolder::Kind::own, name}) != all.end();
 }
 
 std::vector<PresetList::Entry> PresetList::soundsIn(const SoundFolder& folder) const
@@ -58,8 +64,8 @@ std::vector<PresetList::Entry> PresetList::allNamed(const std::string& name) con
 OwnPresetNumber PresetList::ownNumber(const OwnPresetId& id) const
 {
     const auto& own = ownPresets.all();
-    const auto found =
-        std::ranges::find_if(own, [&](const OwnPreset& preset) { return isSamePreset(preset.id(), id); });
+    const auto found = std::ranges::find_if(
+        own, [&](const OwnPreset& preset) { return isSamePreset(preset.id(), id) && isOneOfThese(preset); });
     return found == own.end() ? 0 : found->number;
 }
 
@@ -72,6 +78,20 @@ std::optional<juce::String> PresetList::problemWithName(const juce::String& name
     return std::nullopt;
 }
 
+std::optional<juce::String> PresetList::problemWith(const OwnPresetId& id) const
+{
+    if (const auto problem = problemWithName(toText(id.name)))
+        return problem;
+    const auto isWave = kind == Of::waves;
+    if (isWave && std::ranges::any_of(allNamed(id.name), [](const Entry& entry) { return !entry.isOwn; }))
+        return toText(id.name) + " is a built-in wave. Choose another name.";
+    const auto isAnother = [&](const OwnPreset& own) { return !isOneOfThese(own) && isSamePreset(own.id(), id); };
+    if (std::ranges::any_of(ownPresets.all(), isAnother))
+        return isWave ? "A sound in your folder Waves already has this name."
+                      : "One of your waves already has this name.";
+    return std::nullopt;
+}
+
 std::optional<juce::String> PresetList::problemWithFolderName(const juce::String& name) const
 {
     if (const auto problem = problemWithName(name))
@@ -79,6 +99,8 @@ std::optional<juce::String> PresetList::problemWithFolderName(const juce::String
     const auto wanted = name.trim();
     if (hasFolder(wanted))
         return "There is already a folder with this name.";
+    if (isFolderOfWaves(wanted.toStdString()))
+        return "RibBit keeps your drawn waves in a folder with this name. Choose another name.";
     if (wanted.startsWithChar('.'))
         return "A name cannot begin with a dot."; // Such folders are hidden, on the disk and in this list.
     const auto problem = iconsequence::problemWithName(wanted.toStdString());
@@ -110,9 +132,11 @@ juce::String PresetList::suggestFolderName() const
 
 juce::String PresetList::suggestName(const Entry& entry, const std::string& folder) const
 {
-    const auto isTaken = [&](const juce::String& name) {
-        const auto other = ownNumber({name.toStdString(), folder});
-        return other != 0 && other != entry.number;
+    const auto isTaken = [&](const juce::String& name) { // By a wave too, because both are files.
+        const OwnPresetId id{name.toStdString(), folder};
+        return std::ranges::any_of(ownPresets.all(), [&](const OwnPreset& own) {
+            return own.number != entry.number && isSamePreset(own.id(), id);
+        });
     };
     const auto name = toText(entry.sound->name);
     const auto first = entry.isOwn ? name : name + " 1";

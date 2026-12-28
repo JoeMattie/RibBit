@@ -74,6 +74,10 @@ struct SynthRig : Rig {
     juce::Button& inTitle(const juce::String& name) { return buttonNamed(page->titleRow(), name); }
     juce::String shownSoundName(); // On the button in the title row.
 
+    // Switches Armed on for the automation note in step 5 of the first track, and puts one there first if there is none.
+    void armNote();
+    ControlChanges inArmedNote() const { return app.workspace.shownAutomation().at(app.workspace.cursor()).changes; }
+
     // Whether anything can still be heard after the time that the longest fade-out here takes.
     bool isStillSounding();
 

@@ -1,6 +1,8 @@
 #include "../Messages.h"
 #include "../controls/Rig.h"
 #include "../HiddenWindow.h"
+#include "files/OwnPresetsOnDisk.h"
+#include "files/Paths.h"
 #include "keyboard/Piano.h"
 
 using namespace iconsequence;
@@ -40,7 +42,8 @@ void pressText(juce::Component& parent, const juce::String& text) { buttonThatSa
 
 // The whole page with a few notes, one of them selected.
 struct PageWithNotes : Rig {
-    PageWithNotes()
+    explicit PageWithNotes(SongFiles files = SongFiles::none())
+        : Rig(std::make_unique<juce::PropertySet>(), std::move(files))
     {
         juce::LookAndFeel::setDefaultLookAndFeel(&look);
         page = std::make_unique<PageView>(model);
@@ -68,6 +71,37 @@ struct PageWithNotes : Rig {
     look::AppLookAndFeel look;
     std::unique_ptr<PageView> page;
 };
+
+// A folder for a person's own sounds that is there for one test, so that the page says nothing about losing them.
+struct FolderForSounds {
+    FolderForSounds() { REQUIRE(folder.createDirectory().wasOk()); }
+    ~FolderForSounds() { folder.deleteRecursively(); }
+    FolderForSounds(const FolderForSounds&) = delete;
+    FolderForSounds& operator=(const FolderForSounds&) = delete;
+
+    SongFiles files() const
+    {
+        auto files = SongFiles::none();
+        const auto place = fileOf(realDisk().resolved(pathTo(folder))); // On a Mac, the way to it leads through a link.
+        files.folders.sounds = place.getChildFile("Sounds");
+        files.folders.saves = place.getChildFile("Saves");
+        return files;
+    }
+
+    juce::File folder = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                            .getChildFile("iconsequence-test-" + juce::Uuid{}.toString());
+};
+
+void waitForSoundsOnDisk(Rig& rig)
+{
+    const auto& sounds = dynamic_cast<OwnPresetsOnDisk&>(rig.app.ownPresets);
+    const auto end = juce::Time::getMillisecondCounter() + 5000;
+    do {
+        deliverMessages();
+        juce::Thread::sleep(1);
+        REQUIRE(juce::Time::getMillisecondCounter() < end);
+    } while (sounds.isWorking());
+}
 } // namespace
 
 TEST_CASE("pictures of the page to check by eye")
@@ -117,6 +151,9 @@ TEST_CASE("pictures of the page to check by eye")
     keepWith("width", 10.0, "playing-synth-open-narrow-pulse");
     keepWith("waveform", "saw", "playing-synth-open-saw");
     keepWith("waveform", "hiss", "playing-synth-open-hiss");
+    const DrawnWave hills{"Two hills", {0, 4'000, 9'000, 10'000, 7'000, 3'000, 4'000, 6'000, 2'000, -5'000, -8'000, -6'000, 0}};
+    keepWith("drawn_wave", hills, "playing-synth-open-hiss-and-drawn");
+    keepWith("waveform", "drawn", "playing-synth-open-drawn");
     click(*rig.page, "Options");
     pressText(*rig.page, "Settings");
     rig.keepInEverySize("playing-settings-open");
@@ -201,6 +238,46 @@ TEST_CASE("pictures of the page at half speed")
     rig.app.workspace.togglePlay();
     deliverMessages();
     rig.keepInEverySize("half-speed-synth-open");
+}
+
+TEST_CASE("pictures of a wave that somebody draws: before the first stroke, in the middle of it, after it and once saved")
+{
+    const FolderForSounds folder;
+    PageWithNotes rig{folder.files()};
+    waitForSoundsOnDisk(rig);
+    HiddenWindow window{*rig.page};
+    pressText(*rig.page, "Edit");
+    REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "waveform", "organ")));
+    deliverMessages();
+    pressText(*rig.page, "Draw new");
+    deliverMessages();
+    rig.keepInEverySize("draw-1-new");
+
+    auto& display = find<juce::Component>(*rig.page, "Display");
+    const auto area = display.getLocalBounds().toFloat();
+    const std::vector<float> heights{0.55f, 0.48f, 0.36f, 0.27f, 0.24f, 0.29f, 0.4f, 0.46f, 0.43f, 0.35f, 0.33f, 0.4f,
+                                     0.55f, 0.68f, 0.74f, 0.72f, 0.64f, 0.6f,  0.63f, 0.67f, 0.65f, 0.6f};
+    const auto place = [&](size_t point) {
+        const auto along = 0.08f + 0.84f * static_cast<float>(point) / static_cast<float>(heights.size() - 1);
+        return area.getRelativePoint(along, heights[point]);
+    };
+    window.pressAt(display, place(0), 1000);
+    for (size_t point = 1; point < heights.size(); ++point) {
+        window.dragTo(display, place(point), 1000 + 20 * static_cast<juce::int64>(point));
+        if (point == 13)
+            rig.keepInEverySize("draw-2-stroke");
+    }
+    window.releaseAt(display, place(heights.size() - 1), 2000);
+    deliverMessages();
+    rig.keepInEverySize("draw-3-drawn");
+    CHECK(drawnWaveIn(rig.app.editor.song().instruments.at(0).controls) != nullptr);
+
+    find<juce::TextEditor>(*rig.page, "Name of the wave").onReturnKey();
+    waitForSoundsOnDisk(rig);
+    PageWithNotes::waitForTimers(700); // Until the light of the display is out.
+    deliverMessages();
+    rig.keepInEverySize("draw-4-saved");
+    CHECK(drawnWaveIn(rig.app.editor.song().instruments.at(0).controls)->name == "Mine 1");
 }
 
 TEST_CASE("pictures of the two rows in D Minor, with a dark key held in each of them")
