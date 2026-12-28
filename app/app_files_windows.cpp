@@ -2,6 +2,7 @@
 #include "files/EmptyDrives.h"
 #include "files/HomeFolder.h"
 #include "files/RecycleBin.h"
+#include "songfile/storage/Patience.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -168,6 +169,20 @@ std::optional<AccountNumber> accountOfSession()
     return isKnown && kind == SidTypeUser ? std::optional{number} : std::nullopt;
 }
 
+// Opens the file in the way that deleting it needs, and changes nothing.
+DiskResult tryToHoldForDeleting(const std::filesystem::path& file)
+{
+    constexpr DWORD othersMayDoAll = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+    const auto handle = CreateFileW(file.c_str(), DELETE, othersMayDoAll, nullptr, OPEN_EXISTING,
+                                    FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (handle != INVALID_HANDLE_VALUE) {
+        CloseHandle(handle);
+        return DiskResult::done;
+    }
+    const auto error = GetLastError();
+    return error == ERROR_SHARING_VIOLATION || error == ERROR_LOCK_VIOLATION ? DiskResult::inUse : DiskResult::failed;
+}
+
 } // namespace
 
 Rights rightsOfThisApp()
@@ -202,6 +217,12 @@ bool isRunByOtherAdministrator()
 void keepEmptyDrivesQuiet()
 {
     SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS);
+}
+
+void waitUntilFree(const std::filesystem::path& file)
+{
+    static Patience patience; // It remembers which files were held for too long already.
+    patience.tryUntilFree(file, [&file] { return tryToHoldForDeleting(file); });
 }
 
 bool moveToRecycleBin(const std::filesystem::path& file)

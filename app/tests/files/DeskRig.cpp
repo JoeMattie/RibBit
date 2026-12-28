@@ -93,6 +93,7 @@ SongFiles DeskRig::files(const BrowsedDisk& browsed)
                         recycled.push_back(file);
                     return recycleBinWorks;
                 },
+            .waitUntilFree = [this](const juce::File&) { whileFileIsHeld(); },
             .browsed = browsed};
 }
 
