@@ -25,7 +25,7 @@ TEST_CASE("each setting is read from its own kind of effect and written there, a
         int found = 0;
         for (const Effect& usual : kinds) {
             const auto before = control.valueIn(usual);
-            const int another = before == control.lowest + 1 ? control.lowest + 2 : control.lowest + 1;
+            const int another = before == control.lowest + 1 ? control.lowest : control.lowest + 1;
             Effect changed = usual;
             control.write(changed, another);
             CHECK((changed == usual) == !before);
@@ -59,13 +59,34 @@ TEST_CASE("each setting has a name of its own that an automation note can hold")
     CHECK(findEffectControl("chorus", "volume") == std::nullopt);
 }
 
+TEST_CASE("a note holds a number for a slider and a word for a button, and nothing that the setting cannot be")
+{
+    const std::string on = "on", band = "band";
+    for (const EffectControl& control : effectControls()) {
+        CAPTURE(control.kind);
+        CAPTURE(control.setting);
+        for (const int value : {control.lowest, control.lowest + 1, control.highest})
+            CHECK(control.from(control.stored(value)) == value);
+        const bool isNumber = control.words.empty();
+        CHECK(std::holds_alternative<double>(control.stored(1)) == isNumber);
+        CHECK(control.from(on).has_value() == (control.setting == "on" || control.setting == "gap_sync"));
+        CHECK(control.from(band).has_value() == (control.setting == "type"));
+        CHECK(control.from(static_cast<double>(control.highest)).has_value() == isNumber);
+        CHECK(control.from(control.highest + 1.0) == std::nullopt);
+        CHECK(control.from(control.lowest - 1.0) == std::nullopt);
+        CHECK(control.from(UnknownValue{"[]"}) == std::nullopt);
+        CHECK((isNumber || control.slides == SlideBy::jump));
+    }
+    CHECK(effectControls()[findEffectControl("filter", "cutoff").value()].from(400.4) == 400);
+}
+
 TEST_CASE("the times of echoes change on the step, and frequencies slide in octaves")
 {
     for (const EffectControl& control : effectControls()) {
         CAPTURE(control.setting);
         const bool isTime = std::set<std::string_view>{"left", "right", "gap_ms", "gap_steps"}.contains(control.setting);
         const bool isFrequency = control.setting == "cutoff" || control.setting.ends_with("_cut");
-        CHECK((control.slides == SlideBy::jump) == isTime);
+        CHECK((control.slides == SlideBy::jump) == (isTime || !control.words.empty()));
         CHECK((control.slides == SlideBy::octaves) == isFrequency);
         CHECK((!isFrequency || control.lowest > 0)); // There is no octave above 0.
     }

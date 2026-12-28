@@ -300,7 +300,8 @@ TEST_CASE("no control gets a value that it cannot have, neither in an automation
         {"track.1.pan", 5.0}, {"instrument.1.cutoff", UnknownValue{"[]"}}, {"track.1.send_2", 101.0},
         {"track.1.send_2", on}, {"track.1.send_9", 5.0}, {"master.send_2", 5.0},
         {"effect.1.delay.left", 17.0}, {"effect.1.delay.left", on}, {"effect.1.delay.volume", -1.0},
-        {"effect.1.delay.cutoff", 500.0}, {"effect.1.chorus.volume", 5.0}};
+        {"effect.1.delay.cutoff", 500.0}, {"effect.1.chorus.volume", 5.0}, {"effect.1.filter.type", on},
+        {"effect.1.filter.on", 1.0}};
     for (const auto& [text, value] : wrong) {
         CAPTURE(text);
         const ControlName name = ControlName::from(text).value();
@@ -319,7 +320,8 @@ TEST_CASE("by hand, a control changes the settings of the song")
     const std::string on = "on";
     for (const auto& [text, value] : std::vector<std::pair<std::string, ControlValue>>{{"master.volume", 12.0},
              {"track.3.volume", 34.0}, {"track.4.mute", on}, {"track.5.solo", on}, {"instrument.1.cutoff", 56.0},
-             {"track.6.send_7", 78.0}, {"effect.1.delay.high_cut", 910.0}})
+             {"track.6.send_7", 78.0}, {"effect.1.delay.high_cut", 910.0},
+             {"effect.1.delay.on", std::string("off")}})
         REQUIRE(editor.apply(setControl(ControlName::from(text).value(), value)).ok());
     const Song& song = editor.song();
     CHECK(song.masterVolume == Volume(12));
@@ -327,7 +329,7 @@ TEST_CASE("by hand, a control changes the settings of the song")
     CHECK(song.tracks[3].mute);
     CHECK(song.tracks[4].solo);
     CHECK(song.tracks[5].sends[6] == Volume(78));
-    CHECK(song.effects[0] == Effect{Delay{.highCut = HighCut{910}}});
+    CHECK(song.effects[0] == Effect{Delay{.highCut = HighCut{910}, .isOn = false}});
     // Something else stands there.
     checkRefused(editor, setControl(ControlName::from("effect.1.filter.cutoff").value(), 910.0));
     checkRefused(editor, setControl(ControlName::from("effect.2.delay.high_cut").value(), 910.0));

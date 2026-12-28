@@ -3,6 +3,7 @@
 #include "core/model/EffectControls.h"
 #include "songfile/format/FileKind.h"
 #include "songfile/format/FileLimits.h"
+#include "songfile/format/FilterNames.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/tests/TestSongs.h"
 #include "tests/support/Songs.h"
@@ -95,7 +96,7 @@ std::pair<std::string, ControlValue> randomChange(std::mt19937& random)
             return {place + ".chorus.depth", UnknownValue{"\"a \\\" b\""}};
         const EffectControl& control = effectControls()[below(effectControlCount)];
         return {place + "." + std::string(control.kind) + "." + std::string(control.setting),
-                static_cast<double>(control.lowest + static_cast<int>(below(2)))};
+                control.stored(control.lowest + static_cast<int>(below(2)))};
     }
     case 5:
         return {"instrument." + std::to_string(1 + below(99)) + ".oscillator." + std::to_string(2 + below(3)) + "."
@@ -166,7 +167,7 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     for (const EffectControl& control : effectControls()) {
         CAPTURE(control.setting);
         const std::string name = "effect.8." + std::string(control.kind) + "." + std::string(control.setting);
-        CHECK(numberOf(name, static_cast<double>(control.highest)) == control.songVersion);
+        CHECK(numberOf(name, control.stored(control.highest)) == control.songVersion);
         CHECK(control.songVersion > filterVersion);
         CHECK(songFile.version >= control.songVersion);
     }
@@ -174,6 +175,13 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     // What this app does not know has the number of a newer one, which is not known here.
     CHECK(numberOf("track.16.send_9", UnknownValue{"5"}) == automationVersion);
     CHECK(numberOf("master.send_1", UnknownValue{"5"}) == automationVersion);
+}
+
+TEST_CASE("a note calls the types of the filter as the list of effects does")
+{
+    const EffectControl& type = effectControls()[findEffectControl("filter", "type").value()];
+    for (const auto each : {TrackFilter::Type::low, TrackFilter::Type::band, TrackFilter::Type::high})
+        CHECK(type.stored(static_cast<int>(each)) == ControlValue(std::string(nameInFile(each))));
 }
 
 TEST_CASE("songs with random automation come back with every value the same")
@@ -264,6 +272,7 @@ TEST_CASE("wrong values are moved into range, and a change that makes no sense i
              {R"("effect.3.filter.cutoff": 5)", {{"effect.3.filter.cutoff", 20.0}}},
              {R"("effect.3.reverb.gap_steps": 20.6)", {{"effect.3.reverb.gap_steps", 20.0}}},
              {R"("effect.3.delay.left": "2_steps")", {}},
+             {R"("effect.3.filter.on": 1)", {}},
              {R"("instrument.1.cutoff": "loud")", {}},
              {R"("instrument.1.cutoff": [])", {}},
              {R"("instrument.1.waveform": 4)", {}},
