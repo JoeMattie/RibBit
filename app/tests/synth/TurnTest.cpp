@@ -26,7 +26,7 @@ struct TurnRig : test::SynthRig {
     }
 
     void set(std::string_view id, double value) { instrument.set(control(id), value); }
-    void wheel(std::string_view id, float notches) { Pointer{knob(id)}.turnWheel(notches); }
+    void wheel(std::string_view id, int notches) { Pointer{knob(id)}.turnWheel(notches); }
 
     void drag(std::string_view id, const std::vector<int>& movements)
     {
@@ -47,7 +47,7 @@ struct TurnRig : test::SynthRig {
     Editor& editor() { return app.editor; }
 };
 
-constexpr float wheelStep = 15.0f / 64.0f;
+constexpr float wheelStep = Pointer::oneNotch;
 constexpr int untilTurnEnds = 400; // Milliseconds. A turn by wheel or keys ends after 300.
 } // namespace
 
@@ -100,20 +100,20 @@ TEST_CASE("a real wheel notch steps a typed Width at once, also back from an end
 
     const std::array expected{49.0, 50.0, 49.0, 48.5};
     for (std::size_t notch = 0; notch < expected.size(); ++notch) {
-        pointer.turnWheelBy((notch < 2 ? 1.0f : -1.0f) * wheelStep);
+        pointer.turnWheel(notch < 2 ? 1 : -1);
         CHECK(rig.valueOf("width") == expected[notch]);
     }
     CHECK(rig.sound() == before);
     CHECK(test::undoStepsIn(rig.editor()) == 1); // Only the typed width; the round turn left none.
 
     rig.knob("width").letGo();
-    pointer.turnWheelBy(3.0f * wheelStep);
+    pointer.turnWheel(3);
     CHECK(rig.valueOf("width") == 50.0);
-    pointer.turnWheelBy(-wheelStep);
+    pointer.turnWheel(-1);
     CHECK(rig.valueOf("width") == 49.0);
-    pointer.turnWheelBy(wheelStep);
+    pointer.turnWheel(1);
     CHECK(rig.valueOf("width") == 50.0);
-    pointer.turnWheelBy(wheelStep);
+    pointer.turnWheel(1);
     CHECK(rig.valueOf("width") == 50.0);
 }
 
@@ -305,13 +305,13 @@ TEST_CASE("splitting a wheel move at a midpoint does not change which Width stop
 TEST_CASE("a turn that is back at its start has left nothing behind, already before it ends")
 {
     const auto byWheel = [](std::string_view id) {
-        return [id](TurnRig& rig, float direction) { rig.wheel(id, direction); };
+        return [id](TurnRig& rig, int direction) { rig.wheel(id, direction); };
     };
-    const auto byKey = [](TurnRig& rig, float direction) {
+    const auto byKey = [](TurnRig& rig, int direction) {
         const auto code = direction > 0 ? juce::KeyPress::upKey : juce::KeyPress::downKey;
         CHECK(rig.knob("width").keyPressed(juce::KeyPress{code}));
     };
-    const std::vector<std::pair<std::string_view, std::function<void(TurnRig&, float direction)>>> ways{
+    const std::vector<std::pair<std::string_view, std::function<void(TurnRig&, int direction)>>> ways{
         {"wheel", byWheel("width")}, {"key", byKey}, {"wheel, control without steps", byWheel("cutoff")}};
     for (const auto& [name, turn] : ways) {
         CAPTURE(name);
@@ -441,7 +441,7 @@ TEST_CASE("only a real movement begins a turn, and without one the turn of anoth
 namespace {
 constexpr double pixelsForStep = 5;
 constexpr double pixelsForRange = 220; // Of a control without steps.
-constexpr double notch = 0.03 * wheelStep / 0.234;
+constexpr double notch = 0.03;
 constexpr double key = 0.01;
 
 bool isAlike(std::optional<double> one, std::optional<double> other)
@@ -670,7 +670,7 @@ private:
     void turnWheel(std::size_t which, int notches)
     {
         log += " wheel " + std::string{ids[which]} + " " + std::to_string(notches);
-        rig.wheel(ids[which], static_cast<float>(notches));
+        rig.wheel(ids[which], notches);
         model.move(which, false, which == 0 ? notches : notches * notch);
         check();
     }
