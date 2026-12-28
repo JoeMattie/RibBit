@@ -40,8 +40,8 @@ SongList::SongList(SongBrowser& songBrowser)
     list.setTitle("Folders and songs");
     list.setModel(this);
     list.setRowHeight(songRowHeight);
-    list.setColour(juce::ListBox::backgroundColourId, look::colour::page);
-    list.setColour(juce::ListBox::outlineColourId, look::colour::divider);
+    look::setColour(list, juce::ListBox::backgroundColourId, &look::Skin::page);
+    look::setColour(list, juce::ListBox::outlineColourId, &look::Skin::divider);
     list.setOutlineThickness(1);
     list.getViewport()->setScrollBarThickness(scrollBarOfSongs);
     addAndMakeVisible(list);

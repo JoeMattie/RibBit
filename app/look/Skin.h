@@ -102,4 +102,7 @@ struct Skin {
     ColourRule notesAndInstruments;
 };
 
+// The name of a colour, such as &Skin::text, for whatever has to keep one. The colour itself can change.
+using ColourName = juce::Colour Skin::*;
+
 } // namespace iconsequence::look

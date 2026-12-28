@@ -31,7 +31,7 @@ NameEntry::NameEntry(const PresetList& allPresets) : presets(allPresets)
     cancelButton.onClick = [this] { onClose(); };
     cancelButton.setTooltip("Goes back and changes nothing");
     message.setFont(look::font::label());
-    message.setColour(juce::Label::textColourId, look::colour::warning);
+    look::setColour(message, juce::Label::textColourId, &look::Skin::warning);
     message.setMinimumHorizontalScale(1.0f);
 
     addAndMakeVisible(name);

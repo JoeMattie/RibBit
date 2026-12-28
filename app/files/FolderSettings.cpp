@@ -122,7 +122,7 @@ FolderSettings::FolderSettings(SongDesk& desk) : exports(std::make_unique<Row>("
 {
     explanation.setText("Choosing another folder moves no file.", juce::dontSendNotification);
     explanation.setFont(look::font::label());
-    explanation.setColour(juce::Label::textColourId, look::colour::textQuiet);
+    look::setColour(explanation, juce::Label::textColourId, &look::Skin::textQuiet);
     addAndMakeVisible(*exports);
     addAndMakeVisible(explanation);
 }

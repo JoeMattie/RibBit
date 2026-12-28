@@ -1,3 +1,4 @@
+#include "../OtherSkin.h"
 #include "ExportRig.h"
 #include "Mp3Tag.h"
 
@@ -13,12 +14,12 @@ constexpr ExportChoices asMp3{.format = ExportFormat::mp3};
 
 juce::Image pictureOf(const Song& song)
 {
-    return songs::songPictureForFile(song, songs::digitShapes());
+    return songs::songPictureForFile(song, songs::digitShapes(), *look::palette());
 }
 
 juce::Image coverOf(const Song& song)
 {
-    const auto jpeg = songCover(song, songs::digitShapes());
+    const auto jpeg = songCover(song, songs::digitShapes(), *look::palette());
     juce::MemoryInputStream stream{jpeg.data(), jpeg.size(), false};
     return juce::JPEGImageFormat{}.decodeImage(stream);
 }
@@ -63,6 +64,23 @@ TEST_CASE("the cover of an MP3 is the picture that Save picture makes")
     CHECK(differenceBetween(cover, pictureOf(tune())) > different);
 }
 
+TEST_CASE("the cover has the colours that the app had when the export began")
+{
+    CoverRig rig;
+    std::optional<look::Skin> used;
+    rig.coverMaker = [&](const auto&, const auto&, const look::Palette& palette) {
+        used = palette.skin;
+        return std::vector<std::byte>{};
+    };
+    const test::SkinForATest skin{test::otherSkin()};
+    rig.askForName(asMp3);
+    rig.windows->choose(rig.mp3);
+    test::SkinForATest::change({});
+    rig.settle();
+    REQUIRE(used);
+    CHECK(used->page == test::otherSkin().page);
+}
+
 TEST_CASE("the shortest and the longest song have a cover, and a new one, too")
 {
     for (const auto& song : {makeNewSong(), songOf(1), songOf(500)}) {
@@ -73,7 +91,7 @@ TEST_CASE("the shortest and the longest song have a cover, and a new one, too")
 
 TEST_CASE("a song without columns has no cover")
 {
-    CHECK(songCover(Song{}, songs::digitShapes()).empty());
+    CHECK(songCover(Song{}, songs::digitShapes(), *look::palette()).empty());
 }
 
 TEST_CASE("without a cover, the MP3 is made all the same, with the title and the author")
@@ -82,18 +100,20 @@ TEST_CASE("without a cover, the MP3 is made all the same, with the title and the
     auto choices = asMp3;
     SUBCASE("it could not be made")
     {
-        rig.coverMaker = [](const auto&, const auto&) { return std::vector<std::byte>{}; };
+        rig.coverMaker = [](const auto&, const auto&, const auto&) { return std::vector<std::byte>{}; };
     }
     SUBCASE("making it goes wrong")
     {
-        rig.coverMaker = [](const auto&, const auto&) -> std::vector<std::byte> { throw std::bad_alloc{}; };
+        rig.coverMaker = [](const auto&, const auto&, const auto&) -> std::vector<std::byte> {
+            throw std::bad_alloc{};
+        };
     }
     SUBCASE("there is space for the sound only")
     {
         const auto frames = mostFramesOf(tune(), {});
         const auto enough = scratchBytes(frames) + mp3Bytes(frames, Mp3Quality::high);
         rig.exportDisk.bytesFree = [=](const auto&) { return enough; };
-        rig.coverMaker = [=](const auto&, const auto&) { return std::vector<std::byte>(enough); };
+        rig.coverMaker = [=](const auto&, const auto&, const auto&) { return std::vector<std::byte>(enough); };
     }
     SUBCASE("there is space for the sound and the cover, but for nothing else")
     {
@@ -102,7 +122,7 @@ TEST_CASE("without a cover, the MP3 is made all the same, with the title and the
         const auto cover = scratchBytes(frames);
         const auto enough = cover + mp3Bytes(frames, Mp3Quality::high);
         rig.exportDisk.bytesFree = [=](const auto&) { return enough; };
-        rig.coverMaker = [=](const auto&, const auto&) { return std::vector<std::byte>(cover); };
+        rig.coverMaker = [=](const auto&, const auto&, const auto&) { return std::vector<std::byte>(cover); };
     }
     rig.exportTo(rig.mp3, choices);
     CHECK(rig.asked().contains("Exported"));
@@ -115,7 +135,7 @@ TEST_CASE("a WAV gets no cover, and none is made for it")
 {
     CoverRig rig;
     auto made = false;
-    rig.coverMaker = [&](const auto&, const auto&) {
+    rig.coverMaker = [&](const auto&, const auto&, const auto&) {
         made = true;
         return std::vector<std::byte>(1000);
     };

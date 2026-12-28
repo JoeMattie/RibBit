@@ -90,7 +90,7 @@ Pattern patternOf(const Tracks& tracks)
 // Each slot of these tracks with the letter of the note that gives it its colour, without the empty ones at the end.
 Tracks colouredSlots(const Tracks& tracks, const SongSounds& sounds)
 {
-    const auto coloured = patterns::colouredPattern(patternOf(tracks), sounds);
+    const auto coloured = patterns::colouredPattern(patternOf(tracks), sounds, *look::palette());
     Tracks shown;
     for (size_t track = 0; track < tracks.size(); ++track) {
         auto& slots = shown.emplace_back();
@@ -493,8 +493,8 @@ TEST_CASE("the examples of the picture that Louie approved, with the sounds of t
     };
     for (const auto& example : examples) {
         CAPTURE(example.name);
-        const auto coloured =
-            patterns::colouredPattern(patternOf({example.track}), soundsAt({}, {builtIn(example.sound)}));
+        const auto coloured = patterns::colouredPattern(patternOf({example.track}),
+                                                        soundsAt({}, {builtIn(example.sound)}), *look::palette());
         const auto filled = patterns::filledSlots(coloured);
         CHECK(filled == example.filled);
         CHECK(patterns::brightnessWith(filled) == doctest::Approx(example.brightness).epsilon(0.0002));
@@ -504,8 +504,9 @@ TEST_CASE("the examples of the picture that Louie approved, with the sounds of t
 TEST_CASE("up to all 128 slots fill")
 {
     const auto sounds = soundsAt({}, {builtIn("Square Lead")});
-    CHECK(patterns::filledSlots(patterns::colouredPattern(patternOf({"a", "a", "a", "a"}), sounds)) == 128);
-    CHECK(patterns::filledSlots(patterns::colouredPattern(patternOf({}), sounds)) == 0);
+    CHECK(patterns::filledSlots(patterns::colouredPattern(patternOf({"a", "a", "a", "a"}), sounds, *look::palette())) ==
+          128);
+    CHECK(patterns::filledSlots(patterns::colouredPattern(patternOf({}), sounds, *look::palette())) == 0);
 }
 
 TEST_CASE("the colours are the fills in the grid, and only a pitch or how long a note rings changes them")
@@ -516,14 +517,14 @@ TEST_CASE("the colours are the fills in the grid, and only a pitch or how long a
     Pattern pattern;
     pattern.at({1, 4}) = low;
     pattern.at({3, 31}) = high;
-    const auto coloured = patterns::colouredPattern(pattern, sounds);
+    const auto coloured = patterns::colouredPattern(pattern, sounds, *look::palette());
     CHECK(coloured[1][4] == look::noteFill(low.pitch));
     CHECK(coloured[3][31] == look::noteFill(high.pitch));
 
     const auto with = [&](const Note& note) {
         auto changed = pattern;
         changed.at({1, 4}) = note;
-        return patterns::colouredPattern(changed, sounds);
+        return patterns::colouredPattern(changed, sounds, *look::palette());
     };
     CHECK(with({.pitch = low.pitch, .velocity = Velocity{1}, .glide = true}) == coloured);
     CHECK(with({.pitch = low.pitch, .instrument = InstrumentNumber{2}}) == coloured);
@@ -553,10 +554,10 @@ TEST_CASE("two songs ring alike when their tempo, their shuffle and the envelope
 TEST_CASE("a pattern without a note has no gradient")
 {
     Pattern pattern;
-    CHECK(patterns::gradientOf(patterns::colouredPattern(pattern, {})).isNull());
+    CHECK(patterns::gradientOf(patterns::colouredPattern(pattern, {}, *look::palette())).isNull());
     pattern.at({0, 4}) = Stop{};
     pattern.at({2, 16}) = PatternBreak{};
-    CHECK(patterns::gradientOf(patterns::colouredPattern(pattern, {})).isNull());
+    CHECK(patterns::gradientOf(patterns::colouredPattern(pattern, {}, *look::palette())).isNull());
 }
 
 // Says how long it takes. That has no limit here, because other programs can slow it down.
@@ -564,7 +565,7 @@ TEST_CASE("a full pattern has a gradient")
 {
     using Clock = std::chrono::steady_clock;
     const auto pattern = fullPattern();
-    const auto coloured = patterns::colouredPattern(pattern, {});
+    const auto coloured = patterns::colouredPattern(pattern, {}, *look::palette());
     patterns::gradientOf(coloured); // What is prepared once for all of them.
 
     constexpr int repeats = 200;

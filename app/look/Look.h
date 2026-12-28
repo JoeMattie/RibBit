@@ -1,66 +1,71 @@
 #pragma once
 
+#include "Palette.h"
 #include "Skin.h"
 
 // Every shared colour, size and font. Areas use these and never invent their own.
 
 namespace iconsequence::look {
 
-// The colours that the app has now.
-inline const Skin skin{};
+namespace detail {
+inline Skin current;
+void use(const Skin&); // Only for changeSkin()
+} // namespace detail
 
-// The colours of the skin by their names. What each is for, and the rules for all of them, stand in Skin.h.
+// The colours that the app has now, by their names. What each is for, and the rules for all of them, stand in Skin.h.
+// They can change between two messages, so keep a ColourName and not a copy. Only the message thread may read
+// them. For another thread there is Palette.h.
 namespace colour {
-inline const juce::Colour& page = skin.page;
-inline const juce::Colour& panel = skin.panel;
-inline const juce::Colour& control = skin.control;
-inline const juce::Colour& outline = skin.outline;
-inline const juce::Colour& divider = skin.divider;
-inline const juce::Colour& text = skin.text;
-inline const juce::Colour& textQuiet = skin.textQuiet;
-inline const juce::Colour& ribbitGreen = skin.ribbitGreen;
-inline const juce::Colour& ribbitRed = skin.ribbitRed;
-inline const juce::Colour& active = skin.active;
-inline const juce::Colour& textOnActive = skin.textOnActive;
-inline const juce::Colour& warning = skin.warning;
-inline const juce::Colour& focus = skin.focus;
-inline const juce::Colour& textOnDark = skin.textOnDark;
-inline const juce::Colour& textOnBright = skin.textOnBright;
-inline const juce::Colour& muteOn = skin.muteOn;
-inline const juce::Colour& textOnMute = skin.textOnMute;
-inline const juce::Colour& soloOn = skin.soloOn;
-inline const juce::Colour& textOnSolo = skin.textOnSolo;
-inline const juce::Colour& mixerGreen = skin.mixerGreen;
-inline const juce::Colour& mixerPink = skin.mixerPink;
-inline const juce::Colour& mixerWhite = skin.mixerWhite;
-inline const juce::Colour& mixerWord = skin.mixerWord;
-inline const juce::Colour& textOnNote = skin.textOnNote;
-inline const juce::Colour& stopFill = skin.stopFill;
-inline const juce::Colour& stopBorder = skin.stopBorder;
-inline const juce::Colour& playhead = skin.playhead;
-inline const juce::Colour& groupLine = skin.groupLine;
-inline const juce::Colour& automation = skin.automation;
-inline const juce::Colour& automationEdge = skin.automationEdge;
-inline const juce::Colour& textOnAutomation = skin.textOnAutomation;
-inline const juce::Colour& backBright = skin.backBright;
-inline const juce::Colour& backDark = skin.backDark;
-inline const juce::Colour& armed = skin.armed;
-inline const juce::Colour& pattern = skin.pattern;
-inline const juce::Colour& emptyPlace = skin.emptyPlace;
-inline const juce::Colour& behindSongPicture = skin.behindSongPicture;
-inline const juce::Colour& behindKeys = skin.behindKeys;
-inline const juce::Colour& whiteKey = skin.whiteKey;
-inline const juce::Colour& blackKey = skin.blackKey;
-inline const juce::Colour& textOnWhiteKey = skin.textOnWhiteKey;
-inline const juce::Colour& textOnBlackKey = skin.textOnBlackKey;
-inline const juce::Colour& topKeyLight = skin.topKeyLight;
-inline const juce::Colour& bottomKeyLight = skin.bottomKeyLight;
-inline const juce::Colour& rowKeyDark = skin.rowKeyDark;
-inline const juce::Colour& rowKeyEdge = skin.rowKeyEdge;
-inline const juce::Colour& goldOfC = skin.goldOfC;
-inline const juce::Colour& goldOfCEdge = skin.goldOfCEdge;
-inline const juce::Colour& hotkey = skin.hotkey;
-inline const juce::Colour& textOnHotkey = skin.textOnHotkey;
+inline const juce::Colour& page = detail::current.page;
+inline const juce::Colour& panel = detail::current.panel;
+inline const juce::Colour& control = detail::current.control;
+inline const juce::Colour& outline = detail::current.outline;
+inline const juce::Colour& divider = detail::current.divider;
+inline const juce::Colour& text = detail::current.text;
+inline const juce::Colour& textQuiet = detail::current.textQuiet;
+inline const juce::Colour& ribbitGreen = detail::current.ribbitGreen;
+inline const juce::Colour& ribbitRed = detail::current.ribbitRed;
+inline const juce::Colour& active = detail::current.active;
+inline const juce::Colour& textOnActive = detail::current.textOnActive;
+inline const juce::Colour& warning = detail::current.warning;
+inline const juce::Colour& focus = detail::current.focus;
+inline const juce::Colour& textOnDark = detail::current.textOnDark;
+inline const juce::Colour& textOnBright = detail::current.textOnBright;
+inline const juce::Colour& muteOn = detail::current.muteOn;
+inline const juce::Colour& textOnMute = detail::current.textOnMute;
+inline const juce::Colour& soloOn = detail::current.soloOn;
+inline const juce::Colour& textOnSolo = detail::current.textOnSolo;
+inline const juce::Colour& mixerGreen = detail::current.mixerGreen;
+inline const juce::Colour& mixerPink = detail::current.mixerPink;
+inline const juce::Colour& mixerWhite = detail::current.mixerWhite;
+inline const juce::Colour& mixerWord = detail::current.mixerWord;
+inline const juce::Colour& textOnNote = detail::current.textOnNote;
+inline const juce::Colour& stopFill = detail::current.stopFill;
+inline const juce::Colour& stopBorder = detail::current.stopBorder;
+inline const juce::Colour& playhead = detail::current.playhead;
+inline const juce::Colour& groupLine = detail::current.groupLine;
+inline const juce::Colour& automation = detail::current.automation;
+inline const juce::Colour& automationEdge = detail::current.automationEdge;
+inline const juce::Colour& textOnAutomation = detail::current.textOnAutomation;
+inline const juce::Colour& backBright = detail::current.backBright;
+inline const juce::Colour& backDark = detail::current.backDark;
+inline const juce::Colour& armed = detail::current.armed;
+inline const juce::Colour& pattern = detail::current.pattern;
+inline const juce::Colour& emptyPlace = detail::current.emptyPlace;
+inline const juce::Colour& behindSongPicture = detail::current.behindSongPicture;
+inline const juce::Colour& behindKeys = detail::current.behindKeys;
+inline const juce::Colour& whiteKey = detail::current.whiteKey;
+inline const juce::Colour& blackKey = detail::current.blackKey;
+inline const juce::Colour& textOnWhiteKey = detail::current.textOnWhiteKey;
+inline const juce::Colour& textOnBlackKey = detail::current.textOnBlackKey;
+inline const juce::Colour& topKeyLight = detail::current.topKeyLight;
+inline const juce::Colour& bottomKeyLight = detail::current.bottomKeyLight;
+inline const juce::Colour& rowKeyDark = detail::current.rowKeyDark;
+inline const juce::Colour& rowKeyEdge = detail::current.rowKeyEdge;
+inline const juce::Colour& goldOfC = detail::current.goldOfC;
+inline const juce::Colour& goldOfCEdge = detail::current.goldOfCEdge;
+inline const juce::Colour& hotkey = detail::current.hotkey;
+inline const juce::Colour& textOnHotkey = detail::current.textOnHotkey;
 } // namespace colour
 
 // Sizes are in page units. The page is always 1280 x 800 units and is scaled
@@ -86,6 +91,16 @@ juce::Font readout();    // Numbers that must be read quickly. Digits do not jum
 juce::Font fixedWidth(); // Licence texts, whose columns only line up when all letters are equally wide.
 } // namespace font
 
+juce::Colour colourOf(ColourName);
+
+// Instead of setColour() of the component, which would keep the colour of the old skin. The id is one of JUCE, such as
+// juce::Label::textColourId.
+void setColour(juce::Component&, int id, ColourName);
+
+// Gives the app another skin. The component and everything in it get new colours and lookAndFeelChanged(), and are
+// drawn again.
+void changeSkin(const Skin&, juce::Component& top);
+
 // What fills a note. It shows only the pitch, so it is the same with every instrument. Low notes are dark and high ones
 // light, in steps of two octaves, and neighbours have different hues.
 juce::Colour noteFill(Pitch);
@@ -99,7 +114,6 @@ juce::Colour instrumentColour(int instrumentNumber);
 juce::Colour instrumentColour(const Song&, InstrumentNumber);
 
 // The same for every number, from the lowest up.
-using InstrumentColours = std::array<juce::Colour, InstrumentNumber::highest>;
 InstrumentColours instrumentColours(const Song&);
 
 // For the number on an instrument's colour: near black on a bright one, white on any other. Not for notes.
@@ -143,6 +157,9 @@ void drawPlaceholder(juce::Graphics&, juce::Rectangle<int> bounds, const juce::S
 class AppLookAndFeel final : public juce::LookAndFeel_V4 {
 public:
     AppLookAndFeel();
+
+    // Again after a change of the skin.
+    void takeColours();
 
     juce::Font getTextButtonFont(juce::TextButton&, int buttonHeight) override;
     juce::Font getComboBoxFont(juce::ComboBox&) override;
