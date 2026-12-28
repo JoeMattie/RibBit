@@ -30,6 +30,7 @@ inline const juce::Colour textOnAutomation{0xff14092e};
 inline const juce::Colour backBright{0xff3b3152}, backDark{0xff2a233c}; // Its empty slots
 inline const juce::Colour armed{0xff8a1f26}; // Behind words, while an automation note takes what somebody moves
 inline const juce::Colour active = ribbitGreen; // On, chosen or filled
+inline const juce::Colour boxFill{0xff1e5e3c}; // The filled part of a box with text on it
 inline const juce::Colour textOnActive{0xff06150f};
 inline const juce::Colour muteOn = outline;
 inline const juce::Colour soloOn{0xffffe83b}; // Only for SOLO

@@ -175,6 +175,7 @@ TEST_CASE("nothing that happens to a reverb clicks, at once or while it rings")
         {"high cut", turn([](Reverb& reverb) { reverb.highCut = HighCut{HighCut::lowest}; })},
         {"volume", turn([](Reverb& reverb) { reverb.volume = Volume{0}; })},
         {"taken out", edit([](Song& edited) { edited.effects[0] = NoEffect{}; })},
+        {"off", turn([](Reverb& reverb) { reverb.isOn = false; })},
         {"off and on", [&](Tape& tape) {
              turn([](Reverb& reverb) { reverb.isOn = false; })(tape);
              tape.recordSeconds(0.002);

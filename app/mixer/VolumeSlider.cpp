@@ -5,19 +5,15 @@
 namespace iconsequence::mixer {
 
 namespace {
-// One notch of a wheel on Windows, as JUCE reports it, and what it changes.
-constexpr double wheelNotch = 120.0 / 256.0;
-constexpr double percentPerNotch = 5.0;
+constexpr int percentPerNotch = 5;
 } // namespace
 
-VolumeSlider::VolumeSlider(SliderStyle style, Volume usual) : EscapableSlider(style, NoTextBox)
+VolumeSlider::VolumeSlider(SliderStyle style, Volume usual) : MixerSlider(style, percentPerNotch)
 {
     auto range = squareLaw();
     range.interval = 1; // For the arrow keys and for screen readers.
     setNormalisableRange(range);
     setDoubleClickReturnValue(true, usual.value());
-    constexpr bool controlKeyChangesSpeed = false;
-    setVelocityModeParameters(1.0, 1, 0.0, controlKeyChangesSpeed);
     textFromValueFunction = [](double amount) { return juce::String(juce::roundToInt(amount)) + "%"; };
     show(usual);
 }
@@ -34,58 +30,6 @@ juce::NormalisableRange<double> VolumeSlider::squareLaw()
         [](double, double highest, double position) { return highest * position * position; },
         [](double, double, double amount) { return positionOf(amount); },
         [](double lowest, double highest, double amount) { return juce::jlimit(lowest, highest, std::round(amount)); }};
-}
-
-void VolumeSlider::show(Volume amount)
-{
-    if (amount != volume())
-        endDrag();
-    setValue(amount.value(), juce::dontSendNotification);
-}
-
-void VolumeSlider::mouseDown(const juce::MouseEvent& event)
-{
-    beforeMove();
-    EscapableSlider::mouseDown(event);
-}
-
-void VolumeSlider::mouseDrag(const juce::MouseEvent& event)
-{
-    beforeMove();
-    EscapableSlider::mouseDrag(event);
-}
-
-// The last movement can arrive with the release alone.
-void VolumeSlider::mouseUp(const juce::MouseEvent& event)
-{
-    mouseDrag(event);
-    EscapableSlider::mouseUp(event);
-}
-
-void VolumeSlider::mouseDoubleClick(const juce::MouseEvent& event)
-{
-    const auto before = volume();
-    EscapableSlider::mouseDoubleClick(event);
-    if (volume() == before && before.value() == juce::roundToInt(getDoubleClickReturnValue()))
-        onSetAgain();
-}
-
-void VolumeSlider::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
-{
-    if (event.mods.isAnyMouseButtonDown() || wheel.isInertial)
-        return;
-    beforeMove();
-    const auto turned = static_cast<double>(wheel.isReversed ? -wheel.deltaY : wheel.deltaY);
-    notYetScrolled += turned / wheelNotch * percentPerNotch;
-    const auto whole = std::trunc(notYetScrolled);
-    notYetScrolled -= whole;
-    setValue(getValue() + whole, juce::sendNotificationSync);
-}
-
-bool VolumeSlider::keyPressed(const juce::KeyPress& key)
-{
-    beforeMove();
-    return Slider::keyPressed(key);
 }
 
 } // namespace iconsequence::mixer

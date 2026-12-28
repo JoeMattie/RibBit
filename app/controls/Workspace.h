@@ -244,6 +244,14 @@ public:
     /// Only the first of the two.
     bool isGridHeld() const { return gridIsHeld; }
 
+    /// Something lies over the grid, so nobody sees what happens at the cursor. Until it is gone, a piano key only
+    /// sounds, and the buttons and keys that change or select notes are off. Undo and Redo work, and a recording goes
+    /// on.
+    void setGridCovered(bool);
+    bool isGridCovered() const { return gridIsCovered; }
+    /// For those buttons. Some of them need more than this.
+    bool canEditNotes() const { return !isHalfDone() && !gridIsCovered; }
+
     // Clone and Select. After one press they are half done, and never both. All else then waits as during a drag, and
     // the screen stays at its column. They end without changing anything with cancelHalfDone(), with a press on the
     // other button, and when the cursor, the selection or the column on screen changes. Neither button does anything
@@ -353,7 +361,8 @@ public:
     /// For Shift with an arrow key: moves what is selected this much further and writes it at once, so that a playing
     /// song is heard with it. What it only passes over comes back. All of it is one step to undo, until dropCarried().
     /// Until then the keys only sound, and the column stays on screen. It stops at the edges of the grid. It does
-    /// nothing when only empty slots are selected, and while a finger holds the grid or Clone or Select waits.
+    /// nothing when only empty slots are selected, while a finger holds the grid or Clone or Select waits, and while
+    /// something covers the grid.
     /// A chord whose keys are held is over first, as if they had gone up.
     void carrySelection(SlotDistance further);
     /// Shift is up: what was carried stays where it is now. Another change to the song or the selection has ended it too.
@@ -546,7 +555,7 @@ private:
     void endSteps();
     bool isWritingKeys() const
     {
-        return writing && !showsBack() && !isDragging() && !isCarrying() && !isRecording();
+        return writing && !gridIsCovered && !showsBack() && !isDragging() && !isCarrying() && !isRecording();
     }
     bool showsBack() const { return sideInView == PatternSide::automation; }
     Press pressToWrite(const WaitingKeys::Key&, Press slidFrom);
@@ -725,6 +734,7 @@ private:
     std::optional<Identity> followedInHistory; // Plays on while Undo and Redo keep showing it.
     bool hasEnteredColumn = false;  // Playback has, and it is not on screen yet because of a drag.
     bool gridIsHeld = false;
+    bool gridIsCovered = false;
     std::optional<HalfDoneHere> halfDone;
 
     HeldNotes held;

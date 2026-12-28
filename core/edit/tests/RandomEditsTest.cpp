@@ -205,6 +205,7 @@ Command anySongEdit(Dice& dice, const Song& song)
         return setSend(
             dice.between(0, trackCount), dice.between(0, effectPlaceCount), Volume{dice.between(0, 100)});
     case 27: return setEffect(dice.between(0, effectPlaceCount), anyEffect(dice));
+    case 28: return switchEffect(dice.between(0, effectPlaceCount), dice.oneIn(2));
     default: return renameSong("Song " + std::to_string(dice.between(0, 999)));
     }
 }

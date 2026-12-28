@@ -69,6 +69,7 @@ TEST_CASE("text is easy to read on every surface")
         CHECK(contrast(warning, surface) >= easyToRead);
     }
     CHECK(contrast(textOnActive, active) >= easyToRead);
+    CHECK(contrast(text, boxFill) >= easyToRead);
     CHECK(contrast(textOnMuteAndSolo, muteOn) >= readable);
     CHECK(contrast(textOnMuteAndSolo, soloOn) >= easyToRead);
 }
