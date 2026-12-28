@@ -26,9 +26,9 @@ struct PlayingMixer : MixerRig {
         before = app.editor.song();
     }
 
-    void putNote(int step, const ControlChanges& changes, bool glide = false)
+    void putNote(int step, const ControlChanges& changes, bool glide = false, int track = 0)
     {
-        const SlotPosition slot{0, step};
+        const SlotPosition slot{track, step};
         const AutomationNote note{.changes = changes, .glide = glide};
         REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), slot, note)));
     }
@@ -500,7 +500,10 @@ TEST_CASE("all that automation can move in the mixer moves, also after an edit, 
     REQUIRE(rig.workspace.change(setEffect(7, TrackFilter{})));
     const auto all = changesOfAll(rig.app.editor.song());
     REQUIRE(all.size() == trackCount * (3 + effectPlaceCount) + 1 + effectControlCount); // One effect of each kind.
-    rig.putNote(2, all);
+    // They are too many for one note.
+    const auto middle = std::next(all.begin(), std::ssize(all) / 2);
+    rig.putNote(2, ControlChanges(all.begin(), middle));
+    rig.putNote(2, ControlChanges(middle, all.end()), false, 1);
     rig.deliverChanges();
     rig.before = rig.app.editor.song();
     const auto asHeard = [&] {
