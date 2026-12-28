@@ -374,6 +374,62 @@ TEST_CASE("a pitch of the arpeggiator is a semitone of its own or Off, so it cha
     }
 }
 
+namespace {
+std::vector<Slide> slidesThatPlay(const Song& song, const std::vector<InstrumentSound>& sounds)
+{
+    const SongAutomation automation(song, sounds, {});
+    return {automation.allSlides().begin(), automation.allSlides().end()};
+}
+
+std::string textOf(const Slide::NoteAt& note)
+{
+    return std::to_string(note.place) + "." + std::to_string(note.slot.track) + "." + std::to_string(note.slot.step);
+}
+} // namespace
+
+TEST_CASE("a slide knows the notes that it goes between, and a picture gets the slides that play")
+{
+    Song song = ringingSong();
+    song.order.push_back(song.order[0]);
+    song.patterns[0].automation[{1, 3}].changes = {{"instrument.1.cutoff", 400.0}, {"track.2.volume", 30.0}};
+    song.patterns[1].automation[{0, 10}] = gliding("instrument.1.cutoff", 9000.0); // The second row.
+    song.patterns[1].automation[{2, 12}] = gliding("track.2.volume", 60.0);
+    song.patterns[2].automation[{3, 20}] = gliding("instrument.2.tune", 5.0);
+    const std::vector<InstrumentSound> sounds(song.instruments.begin(), song.instruments.end());
+    const std::vector<Slide> slides = SongAutomation::slidesOf(song, sounds);
+    const std::vector<Slide> playing = slidesThatPlay(song, sounds);
+    REQUIRE(slides.size() == playing.size());
+    for (std::size_t index = 0; index < slides.size(); ++index) {
+        CAPTURE(index);
+        CHECK(slides[index].control == playing[index].control);
+        CHECK(slides[index].from == playing[index].from);
+        CHECK(slides[index].to == playing[index].to);
+        CHECK(slides[index].begins == playing[index].begins);
+        CHECK(slides[index].ends == playing[index].ends);
+    }
+
+    std::vector<std::string> ways; // Column, track and step, counted from 0.
+    for (const Slide& slide : slides)
+        ways.push_back((slide.fromNote ? textOf(*slide.fromNote) : "song") + " to " + textOf(slide.toNote));
+    CHECK(ways == std::vector<std::string>{"0.1.3 to 0.4.10", "0.1.3 to 0.6.12", "song to 0.11.20", "1.1.3 to 1.4.10",
+                      "1.1.3 to 1.6.12", "0.11.20 to 1.11.20"});
+}
+
+TEST_CASE("nothing slides in an oscillator that is off, wherever the slide would begin")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{1, 3}].changes = {{"instrument.1.oscillator.3.tune", 2.0}};
+    song.patterns[0].automation[{1, 9}] = gliding("instrument.1.oscillator.3.tune", 7.0);
+    song.patterns[0].automation[{1, 12}] = gliding("instrument.1.oscillator.4.tune", 7.0);
+    const auto slideCount = [&] {
+        const std::vector<InstrumentSound> sounds(song.instruments.begin(), song.instruments.end());
+        return SongAutomation::slidesOf(song, sounds).size();
+    };
+    CHECK(slideCount() == 0);
+    song.instruments[0].otherOscillators[1]["oscillator"] = std::string("on");
+    CHECK(slideCount() == 1);
+}
+
 TEST_CASE("of two notes on the same step, the one that counts also decides about Glide")
 {
     Song song = ringingSong();

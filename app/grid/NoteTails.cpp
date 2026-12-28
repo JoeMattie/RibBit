@@ -33,15 +33,22 @@ NoteTails tailsIn(const SlotGrid& slots, std::span<const InstrumentSound> sounds
 }
 } // namespace
 
+void TailsOnScreen::follow(std::shared_ptr<const Song> songNow)
+{
+    if (songNow == song)
+        return;
+    sounds = std::vector<InstrumentSound>(songNow->instruments.begin(), songNow->instruments.end());
+    song = std::move(songNow);
+    isOutdated = true;
+}
+
 std::shared_ptr<const NoteTails> TailsOnScreen::of(const SlotGrid& slotsNow, std::shared_ptr<const Song> songNow)
 {
-    const auto isOtherSong = songNow != song;
-    if (tails && !isOtherSong && slotsNow == slots)
+    follow(std::move(songNow));
+    if (tails && !isOutdated && slotsNow == slots)
         return tails;
-    if (isOtherSong)
-        sounds = std::vector<InstrumentSound>(songNow->instruments.begin(), songNow->instruments.end());
-    song = std::move(songNow);
     slots = slotsNow;
+    isOutdated = false;
 
     ++times;
     auto now = tailsIn(slots, sounds, song->tempo, song->shuffle);
@@ -50,21 +57,26 @@ std::shared_ptr<const NoteTails> TailsOnScreen::of(const SlotGrid& slotsNow, std
     return tails;
 }
 
+juce::Rectangle<float> lineOnTrack(const GridLayout& layout, int track, float start, float end)
+{
+    constexpr float aboveBottom = 9.5f; // Where the face of every key is, however high it stands.
+    const auto middle = layout.slot({track, 0}).reduced(noteMargin).getBottom() - aboveBottom;
+    return juce::Rectangle<float>::leftTopRightBottom(start, middle - lineThickness / 2, end,
+                                                      middle + lineThickness / 2);
+}
+
 juce::Rectangle<float> tailBounds(const GridLayout& layout, int track, const Tail& tail)
 {
-    constexpr float thickness = 5.0f, underKey = 1.25f;
-    constexpr float aboveBottom = 9.5f; // Where the face of every key is, however high it stands.
     const auto key = layout.slot({track, tail.step}).reduced(noteMargin);
-    const auto start = key.getRight() - underKey, middle = key.getBottom() - aboveBottom;
     auto end = xOf(tail.end, layout);
     if (tail.endedBy == TailEnd::stop)
-        end += noteMargin + underKey;
+        end += noteMargin + lineUnderKey;
     else if (tail.endedBy != TailEnd::faded)
         end -= noteMargin; // With the slot before. The gap between two slots stays free.
     constexpr float tooLittleToSee = 0.01f; // And more than the rounding of a place.
     if (end < key.getRight() + tooLittleToSee)
         return {};
-    return juce::Rectangle<float>::leftTopRightBottom(start, middle - thickness / 2, end, middle + thickness / 2);
+    return lineOnTrack(layout, track, key.getRight() - lineUnderKey, end);
 }
 
 // How much of each pixel in a row or a column lies between two edges.

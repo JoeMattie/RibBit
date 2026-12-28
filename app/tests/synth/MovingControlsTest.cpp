@@ -126,9 +126,10 @@ TEST_CASE("Save as, Copy and Undo take the sound of the song, and nothing that t
 
     rig.instrument.addCopy();
     rig.settle();
-    REQUIRE(song.instruments.size() == 2);
-    CHECK(song.instruments.back().controls == rig.before.instruments.front().controls);
-    CHECK(song.instruments.front().controls == rig.before.instruments.front().controls);
+    const auto& withCopy = rig.app.editor.song();
+    REQUIRE(withCopy.instruments.size() == 2);
+    CHECK(withCopy.instruments.back().controls == rig.before.instruments.front().controls);
+    CHECK(withCopy.instruments.front().controls == rig.before.instruments.front().controls);
 
     rig.instrument.open(1);
     rig.playTo(3.5);
@@ -215,7 +216,7 @@ TEST_CASE("with Glide, a control moves along with the slide, in the steps of the
 
 TEST_CASE("a turn begins at the number on the screen, and one Undo brings back the one of the song")
 {
-    const std::vector<std::pair<const char*, std::function<void(ControlTile&)>>> hands{
+    const std::vector<std::pair<std::string, std::function<void(ControlTile&)>>> hands{
         {"a notch of the wheel", [](ControlTile& tile) { Pointer{tile}.turnWheel(1); }},
         {"a notch down", [](ControlTile& tile) { Pointer{tile}.turnWheel(-1); }},
         {"an arrow key", [](ControlTile& tile) { CHECK(tile.keyPressed(up)); }},
@@ -223,7 +224,7 @@ TEST_CASE("a turn begins at the number on the screen, and one Undo brings back t
         {"a drag", [](ControlTile& tile) {
              Pointer finger{tile};
              finger.press();
-             finger.moveBy(0, -20);
+             finger.moveBy(0, -10);
              finger.release();
          }},
     };
@@ -243,6 +244,7 @@ TEST_CASE("a turn begins at the number on the screen, and one Undo brings back t
         CHECK(rig->valueOf("cutoff") == doctest::Approx(wanted));
         CHECK_FALSE(rig->madeOfCutoff()); // It is heard.
         CHECK(rig->newUndoSteps() == 1);
+        letTimeGoBy(400); // The hand has left the wheel or the key.
         rig->workspace.undo();
         CHECK(rig->app.editor.song() == rig->before);
         rig->playTo(4.5);
@@ -330,6 +332,7 @@ TEST_CASE("Escape during a drag brings back what the song had, and does nothing 
         finger.press();
         if (hasMoved)
             finger.moveBy(0, -20);
+        rig->playTo(3); // Long enough to be heard.
         CHECK(window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey}));
         finger.moveBy(0, -20);
         finger.release();
@@ -351,10 +354,15 @@ TEST_CASE("a typed number is simply that number, also the one on the screen, and
     rig.playTo(6.5); // The field stays open and stays as it is.
     REQUIRE(tile.isTyping());
     CHECK(field.getText() == onScreen);
+    const auto pressReturn = [&] {
+        field.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        rig.settle(); // The field tells it with a message.
+        REQUIRE_FALSE(tile.isTyping());
+    };
     SUBCASE("another one")
     {
         field.insertTextAtCaret("2000");
-        field.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        pressReturn();
         rig.playTo(7);
         CHECK(rig.inSong("cutoff") == 2000);
         CHECK(rig.valueOf("cutoff") == 2000);
@@ -362,7 +370,7 @@ TEST_CASE("a typed number is simply that number, also the one on the screen, and
     SUBCASE("the same one")
     {
         field.insertTextAtCaret(onScreen);
-        field.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        pressReturn();
         rig.playTo(7);
         CHECK(rig.inSong("cutoff") == doctest::Approx(4000).epsilon(0.01));
         CHECK(rig.valueOf("cutoff") == rig.inSong("cutoff"));
@@ -370,7 +378,7 @@ TEST_CASE("a typed number is simply that number, also the one on the screen, and
     SUBCASE("the one that the song has already, so that it is heard again")
     {
         field.insertTextAtCaret("400");
-        field.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        pressReturn();
         rig.playTo(7);
         CHECK(rig.app.editor.song() == rig.before);
         CHECK(rig.valueOf("cutoff") == 400);
@@ -378,7 +386,7 @@ TEST_CASE("a typed number is simply that number, also the one on the screen, and
     }
     SUBCASE("nothing")
     {
-        field.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        pressReturn();
         rig.playTo(7);
         CHECK(rig.app.editor.song() == rig.before);
         CHECK(rig.valueOf("cutoff") == 800);

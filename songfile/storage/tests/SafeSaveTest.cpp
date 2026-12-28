@@ -817,6 +817,130 @@ TEST_CASE("name taken at the last moment: a file that appears right before a ren
     }
 }
 
+namespace {
+
+/// A save over the old song was stopped, and then the old song and its backup are both gone.
+struct OnlyTheNewFile : Rig {
+    enum class Way {
+        /// Some drives take the old name of a file away before they write the new one, such as a stick in FAT32 format.
+        /// It was pulled out just when the old song got its backup name.
+        stickPulledOut,
+        /// The app was stopped between the two renames. Then somebody has deleted the backup, or renamed it.
+        backupDeleted,
+        backupRenamed
+    };
+
+    explicit OnlyTheNewFile(Way way = Way::stickPulledOut) : Rig(true)
+    {
+        disk.beforeCall = [way](const std::string& kind, const fs::path& path) {
+            if (kind == "rename" && (way == Way::stickPulledOut || path == target))
+                throw Stopped{};
+        };
+        CHECK(!save());
+        disk.beforeCall = {};
+        newFile = temporary();
+        REQUIRE(disk.at(newFile) == newSong);
+        if (way == Way::backupRenamed)
+            disk.put(renamed, *disk.at(backup()));
+        disk.takeAway(way == Way::stickPulledOut ? target : backup());
+        REQUIRE(!disk.has(target));
+        REQUIRE(backup().empty());
+    }
+
+    bool isWholeSomewhere() const { return disk.at(target) == newSong || disk.at(newFile) == newSong; }
+
+    /// The new song has the name, and nothing else has changed.
+    void checkSaved() const
+    {
+        CHECK(disk.at(target) == newSong);
+        CHECK(!disk.has(newFile));
+        CHECK(!copyIsThere);
+        CHECK(disk.filesIn(notes).empty());
+        CHECK(reported.empty());
+    }
+
+    const fs::path renamed = songs / "Renamed by hand.rib";
+    fs::path newFile;
+};
+
+} // namespace
+
+TEST_CASE("the song and its backup are gone after a stop: the only whole file gets the name of the song")
+{
+    using Way = OnlyTheNewFile::Way;
+    for (const Way way : {Way::stickPulledOut, Way::backupDeleted, Way::backupRenamed}) {
+        CAPTURE(static_cast<int>(way));
+        OnlyTheNewFile rig(way);
+        rig.startAgain();
+        rig.checkSaved();
+        CHECK(rig.disk.at(rig.renamed) == (way == Way::backupRenamed ? std::optional(oldSong) : std::nullopt));
+        CHECK(rig.disk.filesIn(songs).size() == (way == Way::backupRenamed ? 3 : 2));
+    }
+}
+
+TEST_CASE("the song and its backup are gone after a stop: a new file that is not whole stays, and the person hears where")
+{
+    for (const std::string& there : {newSong.substr(0, 10), strange, std::string()}) {
+        OnlyTheNewFile rig;
+        rig.disk.put(rig.newFile, there);
+        rig.startAgain();
+        CHECK(!rig.disk.has(target));
+        CHECK(rig.disk.at(rig.newFile) == there);
+        CHECK(rig.reported == std::vector{rig.newFile});
+        CHECK(rig.copyIsThere);
+        CHECK(rig.disk.filesIn(notes).empty());
+    }
+}
+
+TEST_CASE("the song and its backup are gone after a stop: wherever the next start is stopped or fails, the only whole file stays")
+{
+    const int calls = [] {
+        OnlyTheNewFile rig;
+        rig.startAgain();
+        return rig.disk.calls();
+    }();
+    for (int call = 1; call <= calls; ++call) {
+        CAPTURE(call);
+        for (const Moment moment : moments) {
+            OnlyTheNewFile rig;
+            rig.disk.restart();
+            rig.disk.stopAt(call, moment);
+            REQUIRE(!rig.start());
+            CHECK(rig.isWholeSomewhere());
+            rig.startAgain();
+            rig.checkSaved();
+        }
+        for (const DiskResult failure : failures) {
+            OnlyTheNewFile rig;
+            rig.disk.restart();
+            rig.disk.failFrom(call, failure);
+            for (int start = 1; start <= 2; ++start) {
+                REQUIRE(rig.start());
+                CHECK(rig.isWholeSomewhere());
+            }
+            rig.disk.repair();
+            rig.reported.clear(); // As long as the drive fails, the person hears where the file is.
+            rig.startAgain();
+            rig.checkSaved();
+        }
+    }
+}
+
+TEST_CASE("the song and its backup are gone after a stop: a file that takes the name just then stays, and so does the only whole one")
+{
+    OnlyTheNewFile rig;
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+        if (kind == "rename" && path == target)
+            rig.disk.put(target, strange);
+    };
+    rig.startAgain();
+    CHECK(rig.disk.at(target) == strange);
+    CHECK(rig.disk.at(rig.newFile) == newSong);
+    CHECK(rig.reported == std::vector{rig.newFile});
+    CHECK(rig.copyIsThere);
+    CHECK(rig.disk.filesIn(notes).empty());
+}
+
 TEST_CASE("temporary file without a checksum: it stays, whoever it belongs to")
 {
     for (const bool replaced : {false, true}) {

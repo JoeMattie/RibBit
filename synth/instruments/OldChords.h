@@ -26,7 +26,13 @@ Instrument withArpeggiatorForRoll(Instrument sound);
 bool movesMoreThanRoll(const Instrument& oldSound, const Song& song, int number);
 
 /// Both, for a sound or a song that comes from a file.
+///
+/// In test 54, the arpeggiator could also begin with another pitch than the note itself, or without it. Now the note
+/// always comes first. So this takes the other pitch out of the sounds, the arp notes and the automation notes.
 Instrument broughtUpToDate(Instrument sound);
 Song broughtUpToDate(Song song);
+
+/// Whether a sound of a song sounds a little different after that. It takes the same as movesMoreThanRoll().
+bool soundsDifferentNow(const Instrument& oldSound, const Song& song, int number);
 
 } // namespace iconsequence

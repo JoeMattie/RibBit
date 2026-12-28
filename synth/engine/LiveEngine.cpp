@@ -314,6 +314,7 @@ Levels LiveEngine::takeLevels()
     Levels levels;
     for (std::size_t track = 0; track < trackLevels.size(); ++track)
         levels.tracks[track] = trackLevels[track].exchange(0, std::memory_order_relaxed);
+    levels.song = songLevel.exchange(0, std::memory_order_relaxed);
     levels.left = leftLevel.exchange(0, std::memory_order_relaxed);
     levels.right = rightLevel.exchange(0, std::memory_order_relaxed);
     return levels;
@@ -340,6 +341,7 @@ void LiveEngine::publishLevels(const Levels& levels) noexcept
 {
     for (std::size_t track = 0; track < trackLevels.size(); ++track)
         keepLoudest(trackLevels[track], levels.tracks[track]);
+    keepLoudest(songLevel, levels.song);
     keepLoudest(leftLevel, levels.left);
     keepLoudest(rightLevel, levels.right);
 }
