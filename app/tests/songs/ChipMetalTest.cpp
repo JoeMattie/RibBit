@@ -1,4 +1,6 @@
 #include "SongRig.h"
+#include "look/Palette.h"
+#include "look/Skins.h"
 #include "songs/Chip.h"
 #include "songs/ColumnBox.h"
 #include "songs/SongPicture.h"
@@ -159,4 +161,41 @@ TEST_CASE("the picture of a song shows the metal of its patterns, also on small 
         CHECK(mostIn(0) > 0.15f);
         CHECK(mostIn(1) == 0);
     }
+}
+
+TEST_CASE("with the instrument in the notes, a chip shows the mixed colour below its metal")
+{
+    std::vector<test::ColumnNumbers> columns;
+    for (int place = 0; place < 8; ++place)
+        columns.push_back({place, 100 + place, 200 + place, 300 + place});
+    auto song = test::songWithColumns(columns);
+    song.instruments.front().colour = OwnColour{255, 160, 0};
+    auto withArps = song;
+    for (auto& pattern : withArps.patterns)
+        std::get<Note>(pattern.at({0, 0})).arp.emplace().set(0, 4);
+    const look::Palette off{{}}, on{look::withInstrumentInNotes({}, true)};
+    const auto digits = songs::digitShapes();
+    const auto pictureOf = [&](const Song& shown, const look::Palette& palette) {
+        return songs::songPicture(shown, songs::songPictureLayout(8, 312, 1.0f), digits, palette);
+    };
+    const auto plainOff = pictureOf(song, off), plainOn = pictureOf(song, on);
+    const auto metalOff = pictureOf(withArps, off), metalOn = pictureOf(withArps, on);
+
+    // What the switch changes with metal, as a share of what it changes without.
+    double withMetal = 0, without = 0;
+    for (int y = 0; y < plainOff.getHeight(); ++y)
+        for (int x = 0; x < plainOff.getWidth(); ++x)
+            for (const auto channel :
+                 {&juce::Colour::getFloatRed, &juce::Colour::getFloatGreen, &juce::Colour::getFloatBlue}) {
+                const auto change = [&](const juce::Image& before, const juce::Image& after) {
+                    return static_cast<double>((after.getPixelAt(x, y).*channel)() -
+                                               (before.getPixelAt(x, y).*channel)());
+                };
+                const auto plain = change(plainOff, plainOn);
+                withMetal += plain * change(metalOff, metalOn);
+                without += plain * plain;
+            }
+    REQUIRE(without > 1);
+    CHECK(withMetal / without > 0.2);
+    CHECK(withMetal / without < 0.9); // The metal lies over it.
 }
