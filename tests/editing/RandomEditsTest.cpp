@@ -58,7 +58,7 @@ public:
 private:
     static Song songWithDrums()
     {
-        Song song = makeNewSong();
+        Song song = songWithFourPatterns();
         song.instruments.push_back({.name = "Drums", .isDrum = true, .controls = {}});
         song.instruments.push_back({.name = "Lead", .controls = {}});
         song.patterns.push_back({.id = PatternId{5}});

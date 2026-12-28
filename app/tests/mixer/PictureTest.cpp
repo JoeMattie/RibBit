@@ -4,6 +4,7 @@
 #include "../controls/Rig.h"
 #include "look/Skins.h"
 #include "mixer/TrackStrip.h"
+#include "tests/support/Songs.h"
 
 using namespace iconsequence;
 
@@ -75,7 +76,7 @@ double strongestContrast(const juce::Image& image, juce::Colour behind)
 // Four parts that come in one after the other, each with an instrument of its own.
 Song songToMix()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.name = "Night bus";
     song.patterns.clear();
     song.instruments.clear();

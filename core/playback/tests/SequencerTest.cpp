@@ -33,7 +33,7 @@ std::vector<std::int64_t> noteStarts(const Song& song, int blockSize, std::int64
 
 Song songWithNoteOnEveryStep()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     for (int step = 0; step < stepCount; ++step)
         song.patterns[0].at({0, step}) = Note{};
     return song;

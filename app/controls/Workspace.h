@@ -22,6 +22,7 @@
 #include "core/edit/Take.h"
 #include "synth/engine/LiveEngine.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -39,6 +40,14 @@ using HeldSlider = const juce::Component*;
 struct ShownPatterns {
     Identity column;
     std::array<std::optional<Identity>, rowCount> patterns;
+
+    /// Whether all of these are still in their rows. A row that had no pattern can have got one since, as from a key
+    /// that was recorded there.
+    bool areStillIn(const ShownPatterns& now) const
+    {
+        const auto isKept = [](const auto& then, const auto& pattern) { return !then || then == pattern; };
+        return column == now.column && std::ranges::equal(patterns, now.patterns, isKept);
+    }
 
     friend bool operator==(const ShownPatterns&, const ShownPatterns&) = default;
 };
@@ -119,10 +128,11 @@ public:
     /// Undo gives it back the places that it had.
     void correctGroup(const PlaceRange&);
 
-    /// Opens another song and starts afresh: first column, all of it selected, cursor at the top left, stopped.
+    /// Opens another song and starts afresh: first column, all of it or this row selected, cursor at the top left,
+    /// stopped.
     /// Lets go of every note that is held. On an Error the open song stays as it was, and so do playback and the held
     /// notes. That also happens when the engine refuses to stop.
-    Status openSong(Song);
+    Status openSong(Song, std::optional<int> selectedRow = std::nullopt);
 
     // The two sides of the patterns. The cursor and the selection are the same on both. Copying, moving and erasing work
     // on the side in view, and so does Glide. On the back, slots and steps are silent, keys sound but write nothing, and
@@ -717,7 +727,7 @@ private:
     const Toggles& toggles;
 
     int shown = 0; // Counts in knownOrder. An edit can take it out of the song, so read shownPlace().
-    std::optional<int> chosenRow;
+    std::optional<int> chosenRow = 0; // Of the new song that the app starts with.
     // Each other column or slot that the person selects gets a new number. The music moves on without one.
     int choice = 0, latestChoice = 0;
     std::optional<Identity> heldColumn; // Has the slot that the screen stays at, see staysAtSlot().

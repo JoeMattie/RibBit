@@ -27,7 +27,7 @@ constexpr std::size_t framesInStep = 5512; // At 120 beats per minute and 44,100
 /// Two columns of 8 steps, with notes on tracks 1, 2 and 5. The sounds stop soon after their notes.
 Song twoColumns()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.name = "Automation";
     song.instruments[0].controls = {{"waveform", "saw"}, {"cutoff", 4000.0}, {"release", 20.0}};
     for (const int step : {0, 2, 4, 6}) {
