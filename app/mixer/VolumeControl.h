@@ -83,9 +83,8 @@ private:
     void showNumber();
     void describe();
 
-    juce::String tooltipOfNumber;  // While no note changes this.
-    bool isNumberOutdated = false; // It was typed for another amount or another song.
-    bool hasTyped = false;         // Or else the field still holds the amount that was there when it opened.
+    juce::String tooltipOfNumber; // While no note changes this.
+    bool hasTyped = false;        // Or else the field still holds the amount that was there when it opened.
 
     HeardControls::Token handOnNumber;
 
