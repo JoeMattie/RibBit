@@ -805,6 +805,28 @@ TEST_CASE("the button Save works on the exact saved sound when others from elsew
     CHECK(rig.savedSounds()[2].name == " Bass ");
 }
 
+TEST_CASE("the button Save never replaces a saved sound whose name differs in capitals, also in a song opened again")
+{
+    SongRig rig{{named("Bass", 5), named("bass", 6)}};
+    rig.pressHere("This song");
+    rig.pressHere("bass");
+    rig.turn(9);
+    std::string name = "bass";
+    SUBCASE("the song has both") {}
+    SUBCASE("the song has only the other one")
+    {
+        REQUIRE(rig.app.workspace.change(removeSavedSound("bass")));
+        name = "bass 2";
+    }
+    rig.openAgain();
+    rig.pressInTitle("Save sound");
+    REQUIRE(rig.savedSounds().size() == 2);
+    CHECK(rig.savedSounds()[0].name == "Bass");
+    CHECK(tuneOf(rig.savedSounds()[0]) == 5);
+    CHECK(rig.savedSounds()[1].name == name);
+    CHECK(tuneOf(rig.savedSounds()[1]) == 9);
+}
+
 TEST_CASE("when the button Save cannot keep a sound, it says why, and nothing changes")
 {
     std::vector<Instrument> saved{named("Zap", 5)};

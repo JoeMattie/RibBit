@@ -261,6 +261,7 @@ private:
     std::optional<Seen> seenNow() const;
     void openWhatChanged();
     std::optional<PresetList::Entry> presetOf(const Instrument&) const;
+    std::vector<PresetList::Entry> allNamedLike(const Instrument&) const;
     bool haveSameSettings(const Instrument&, const Instrument&) const;
     bool putSound(const Instrument&);
     Status checkCanBeSaved() const;

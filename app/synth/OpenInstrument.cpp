@@ -765,9 +765,20 @@ juce::String OpenInstrument::shownName() const
     return nameOf(number().value());
 }
 
+// Of those that the song keeps, only the one with exactly this name. A song from elsewhere can have others that differ
+// from it only in capitals.
+std::vector<PresetList::Entry> OpenInstrument::allNamedLike(const Instrument& instrument) const
+{
+    auto entries = allPresets.allNamed(instrument.name);
+    std::erase_if(entries, [&](const PresetList::Entry& entry) {
+        return entry.folder.kind == SoundFolder::Kind::song && entry.sound->name != instrument.name;
+    });
+    return entries;
+}
+
 std::optional<PresetList::Entry> OpenInstrument::presetOf(const Instrument& instrument) const
 {
-    const auto sameName = allPresets.allNamed(instrument.name);
+    const auto sameName = allNamedLike(instrument);
     const auto known = cameFrom.find({instrument.sound, instrument.name});
     if (known == cameFrom.end() && sameName.size() == 1)
         return sameName.front();
@@ -805,7 +816,7 @@ bool OpenInstrument::differsFromPreset() const
 {
     const auto from = preset();
     if (!from)
-        return !isEmptySlot() && !allPresets.allNamed(sound()->name).empty();
+        return !isEmptySlot() && !allNamedLike(*sound()).empty();
     return !haveSameSettings(*sound(), *from->sound);
 }
 
