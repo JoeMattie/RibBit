@@ -354,13 +354,13 @@ TEST_CASE("four tracks that are silent together are left out")
 {
     Song song = songWith("60(1) x");
     song.order[0].at(2) = lowestPatternId; // The same pattern once more, where its track is number 9.
-    const auto both = linesOf(song);
-    REQUIRE(both.size() == 2);
+    const std::vector<std::string> both{"T1 01 One, channel 1: 60 v100 0-200", "T9 01 One, channel 2: 60 v100 0-200"};
+    CHECK(linesOf(song) == both);
     song.trackGroups[0].volume = Volume{0};
     CHECK(linesOf(song) == both);
     SUBCASE("muted") { song.trackGroups[0].mute = true; }
     SUBCASE("others are on solo") { song.trackGroups[2].solo = true; }
-    CHECK(linesOf(song) == std::vector{both[1]});
+    CHECK(linesOf(song) == std::vector<std::string>{"T9 01 One, channel 1: 60 v100 0-200"});
 }
 
 TEST_CASE("a track that an automation note opens somewhere is in the file with all its notes")
