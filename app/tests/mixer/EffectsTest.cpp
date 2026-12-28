@@ -367,11 +367,13 @@ TEST_CASE("Sync changes Gap between milliseconds and steps, and each keeps its a
     rig.add("Reverb", 2);
     auto& sync = test::find(*rig.panel, "FX 2 Reverb Gap sync");
     CHECK_FALSE(sync.getToggleState());
+    CHECK(gapOf(rig, 2).getTooltip().contains("22 ms for its first sound.\nDrag"));
     gapOf(rig, 2).setValue(40, juce::sendNotificationSync);
     rig.press(sync);
     CHECK(sync.getToggleState());
     CHECK(rig.reverb(2) == Reverb{.gapSync = true, .gap = ReverbGap{40}});
     CHECK(textOf(gapOf(rig, 2)) == "0.5 steps");
+    CHECK(gapOf(rig, 2).getTooltip().contains("22 ms for its first sound.\nDrag"));
     gapOf(rig, 2).setValue(10, juce::sendNotificationSync);
     CHECK(textOf(gapOf(rig, 2)) == "1 step");
     rig.press(sync);
