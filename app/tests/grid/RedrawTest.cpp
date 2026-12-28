@@ -385,8 +385,16 @@ TEST_CASE("drawing any narrow strip again, upright or lying, leaves the picture 
 TEST_CASE("how long a full pattern takes to draw")
 {
     constexpr int rounds = 20;
+    auto withChords = test::fullPattern(); // Each has another one.
+    for (int slot = 0; slot < trackCount * stepCount; ++slot) {
+        ArpPitches chord;
+        for (const auto& [place, semitones] : {std::pair{0, 0}, {1, 1 + slot % 23}, {2, 24 + slot / 23}})
+            chord.set(static_cast<size_t>(place), semitones);
+        std::get<Note>(withChords.at({slot / stepCount, slot % stepCount})).arp = chord;
+    }
     for (const auto& [name, slots, isMetal] : {std::tuple{std::string{"A full pattern: "}, test::fullPattern(), false},
                                                {"All of it metal: ", test::fullPattern(), true},
+                                               {"All of it metal, with other chords: ", withChords, true},
                                                {"Many stops: ", test::patternWithManyStops(), false},
                                                {"Many tails: ", test::patternWithManyTails(), false}}) {
         auto picture = test::withTails({.slots = slots, .cursor = {3, 9}, .selection = SlotRect::single({3, 9})});

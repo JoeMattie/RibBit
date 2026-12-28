@@ -1,8 +1,8 @@
 #include "MetalKey.h"
 #include "../look/Metal.h"
+#include "KeptPictures.h"
 
 #include <cmath>
-#include <map>
 #include <span>
 
 namespace iconsequence::grid {
@@ -132,7 +132,7 @@ void addSeam(Layers& layers, const RaisedKey& key, juce::Point<float> middle, fl
     layers.add(juce::Colours::black, darkness * around * coveredBy(key.body, keyCorner, middle, perUnit));
 }
 
-juce::Image makePicture(const RaisedKey& key, juce::Point<float> inPixel, float perUnit)
+juce::Image makeMetal(const RaisedKey& key, juce::Point<float> inPixel, float perUnit)
 {
     const auto size = (key.body.withZeroOrigin() * perUnit).getSmallestIntegerContainer().expanded(1);
     juce::Image picture{juce::Image::ARGB, size.getWidth(), size.getHeight(), true};
@@ -149,42 +149,18 @@ juce::Image makePicture(const RaisedKey& key, juce::Point<float> inPixel, float 
     return picture;
 }
 
-// It takes much longer to work a picture out than to draw it, so they are kept: one for each height of a key and each
-// place inside a pixel. They are only for the size that was drawn last.
-class MetalPictures final : private juce::DeletedAtShutdown {
-public:
+struct MetalPictures final : KeptPictures<int>, private juce::DeletedAtShutdown { // One kind for each height in pixels.
     ~MetalPictures() override { clearSingletonInstance(); }
     JUCE_DECLARE_SINGLETON_INLINE(MetalPictures, false)
-
-    void draw(juce::Graphics& g, const RaisedKey& key, const Pixels& pixels)
-    {
-        // All keys in tiles of one size have a face of one size.
-        if (const auto face = key.face.withZeroOrigin();
-            face != keptFace || !juce::exactlyEqual(pixels.perUnit, perUnit)) {
-            pictures.clear();
-            keptFace = face;
-            perUnit = pixels.perUnit;
-        }
-        const OnPixels lies{key.body.getPosition(), pixels};
-        const std::pair kind{juce::roundToInt(key.body.getHeight() * perUnit), lies.number()};
-        auto known = pictures.find(kind);
-        if (known == pictures.end())
-            known = pictures.emplace(kind, makePicture(key, lies.inPixel(), perUnit)).first;
-        g.setOpacity(1.0f);
-        g.drawImageTransformed(known->second,
-                               juce::AffineTransform::translation(lies.pixel - pixels.origin).scaled(1.0f / perUnit));
-    }
-
-private:
-    std::map<std::pair<int, int>, juce::Image> pictures; // By the height in pixels and the place.
-    juce::Rectangle<float> keptFace;
-    float perUnit = 0;
 };
 } // namespace
 
 void drawMetal(juce::Graphics& g, const RaisedKey& key, const Pixels& pixels)
 {
-    MetalPictures::getInstance()->draw(g, key, pixels);
+    const auto height = juce::roundToInt(key.body.getHeight() * pixels.perUnit);
+    MetalPictures::getInstance()->draw(g, key, pixels, height, [&](juce::Point<float> inPixel) {
+        return PartOfKey{makeMetal(key, inPixel, pixels.perUnit), {}};
+    });
 }
 
 } // namespace iconsequence::grid
