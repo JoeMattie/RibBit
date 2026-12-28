@@ -165,6 +165,31 @@ TEST_CASE("what comes out of an EQ goes to the screen only while that one is wat
     CHECK(watched.framesHeard() == 960);
 }
 
+TEST_CASE("nothing more goes to the screen once the watched EQ is off, replaced or without a track")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Eq{})).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    Rig rig(editor);
+    WatchedEq& watched = rig.engine.watchedEq();
+    watched.watch(3);
+    rig.engine.play({0, 0});
+    rig.loudestOf(480);
+    REQUIRE(watched.framesHeard() == 480);
+
+    SUBCASE("off") { REQUIRE(editor.apply(switchEffect(3, false)).ok()); }
+    SUBCASE("replaced") { REQUIRE(editor.apply(setEffect(3, Delay{})).ok()); }
+    SUBCASE("without a track") { REQUIRE(editor.apply(setSend(2, 3, Volume{0})).ok()); }
+    rig.engine.setSong(editor.snapshot());
+    rig.loudestOf(4800);
+    const std::uint64_t atTheEnd = watched.framesHeard();
+    CHECK(atTheEnd > 480); // The short way out can still be heard.
+    CHECK(atTheEnd < 480 + 4800);
+    rig.loudestOf(4800);
+    CHECK(watched.framesHeard() == atTheEnd);
+}
+
 TEST_CASE("a slot can be heard while stopped, for one beat")
 {
     Editor editor;

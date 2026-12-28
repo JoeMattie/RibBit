@@ -133,8 +133,8 @@ std::optional<int> EqCurve::bandAt(juce::Point<float> place) const
 
 void EqCurve::mouseMove(const juce::MouseEvent& event)
 {
-    if (underWheel && underWheel->pointer != event.position) // JUCE calls this after each turn of the wheel as well.
-        underWheel.reset();
+    if (underWheel && underWheel->pointer.getDistanceFrom(event.position) >= tapSlip)
+        underWheel.reset(); // A turn of the wheel alone moves a mouse by a pixel or so.
     setMouseCursor(bandAt(event.position) ? juce::MouseCursor::UpDownLeftRightResizeCursor
                                           : juce::MouseCursor::NormalCursor);
 }

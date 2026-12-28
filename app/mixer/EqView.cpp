@@ -73,6 +73,14 @@ void EqView::choose(int band)
     bands.choose(band);
 }
 
+// The sound device has begun anew, maybe with another sample rate. What came before does not fit to that.
+void EqView::changeListenerCallback(juce::ChangeBroadcaster*)
+{
+    useSampleRate();
+    auto& watched = context.engine.watchedEq();
+    watched.watch(watched.place());
+}
+
 void EqView::useSampleRate()
 {
     if (const auto rate = context.sound.status().sampleRate; rate > 0)

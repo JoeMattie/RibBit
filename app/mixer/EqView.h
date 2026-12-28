@@ -26,7 +26,7 @@ public:
 
 private:
     void choose(int band);
-    void changeListenerCallback(juce::ChangeBroadcaster*) override { useSampleRate(); }
+    void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void useSampleRate();
 
     AppContext& context;

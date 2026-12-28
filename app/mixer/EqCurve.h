@@ -85,7 +85,7 @@ private:
         int band;
         juce::Point<float> pointer;
     };
-    // It stays while the pointer does, because the wheel moves the point of a pass away.
+    // It stays while the pointer stays near, because the wheel moves the point of a pass away.
     std::optional<UnderWheel> underWheel;
     std::optional<int> lastTurned; // By the wheel. Each point is a step to undo of its own.
 
