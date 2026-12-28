@@ -4,8 +4,7 @@
 
 namespace iconsequence::mixer {
 
-// A window into the ocean in a frame of brass, with a gauge for how loud the reverb is at this moment. It has no name
-// yet, and the place for one is empty.
+// "Deep Ocean": a window into the ocean in a frame of brass, with a gauge for how loud the reverb is at this moment.
 inline constexpr int oceanReverbWidth = 494;
 std::shared_ptr<const PedalDesign> oceanReverb();
 

@@ -14,7 +14,7 @@ constexpr float dialGrip = 12.8f;              // So much below its top, the dia
 // The field of the dial ends where the letters on the glass begin, because its light would lie on them.
 const juce::Rectangle<int> dialField{27, 5, 81, 80}, padField{343, 16, 77, 65}, valueField{232, 15, 110, 17};
 constexpr std::array keyEdges{104, 139, 173, 208, 242, 277, 312, 346};
-constexpr int besideKey = 5, aboveKey = 3; // Room for the frame of the keyboard.
+constexpr int besideKey = 5, aboveKey = 3; // Room for the frame.
 constexpr int topOfWords = 78, heightOfWords = 11;
 constexpr size_t speedPlace = 1;
 
@@ -137,7 +137,7 @@ juce::Rectangle<int> StereoKey::frame() const
     constexpr int line = 4;
     const auto word = juce::GlyphArrangement::getStringWidth(fontOfWord(), name);
     const int beside = juce::roundToInt((word - static_cast<float>(field().getWidth())) / 2) + line;
-    return field().expanded(std::clamp(beside, 1, besideKey), 0).withTop(0).withBottom(field().getBottom() + 1);
+    return field().expanded(std::clamp(beside, 1, besideKey), 0).withTop(0).withBottom(field().getBottom() + 2);
 }
 
 void StereoKey::paint(juce::Graphics& g)
@@ -154,17 +154,13 @@ void StereoKey::paint(juce::Graphics& g)
     }
     if (hasKeyboardFocus(false))
         drawFocusOnPedal(g, frame(), cornerOfFrame);
+    if (isInNote())
+        drawInNoteOnPedal(g, frame(), cornerOfFrame);
     auto letters = art.letters;
     letters.colour = isChosen ? juce::Colours::white : juce::Colour{0xffc4ced2};
     g.setFont(fontOfWord());
     const juce::Rectangle word{0, topOfWords - getY(), getWidth(), heightOfWords};
     drawOnPedal(g, letters, name, word, juce::Justification::centred);
-}
-
-void StereoKey::paintOverChildren(juce::Graphics& g)
-{
-    if (isInNote())
-        drawInNoteOnPedal(g, field());
 }
 
 // The dial
