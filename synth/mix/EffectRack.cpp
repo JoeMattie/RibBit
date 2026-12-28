@@ -284,6 +284,11 @@ void EffectRack::end(Place& place)
     }
 }
 
+bool EffectRack::goesBySteps() const
+{
+    return std::ranges::any_of(places, [](const Place& place) { return place.passage.pumper.hasTracks(); });
+}
+
 bool EffectRack::isRinging() const
 {
     return !leftovers.isEmpty()

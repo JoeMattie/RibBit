@@ -63,6 +63,9 @@ public:
     /// click.
     void startAfresh() { startsAfresh = true; }
 
+    /// Whether a pumper has tracks, also one that is on its way out. It needs each step to begin with a block.
+    bool goesBySteps() const;
+
     /// Whether anything can still come from addTo() without new sound.
     bool isRinging() const;
     bool isSilent() const;
