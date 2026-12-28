@@ -27,7 +27,9 @@ public:
     /// The share of each track that goes through, from 0 to 1. Only that share counts for the sum.
     using Amounts = std::array<HeardValue, trackCount>;
 
+    /// For tracks, where a person sees fullLevel as 0 dB.
     explicit CompressorEffect(double sampleRateToUse);
+    CompressorEffect(double sampleRateToUse, float levelOfZero);
 
     /// Counts for what comes next. It moves there without a click. A new CompressorEffect starts there at once.
     void follow(const HeardCompressor& compressor, const Amounts& amounts);

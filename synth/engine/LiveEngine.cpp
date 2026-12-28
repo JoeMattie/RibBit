@@ -78,6 +78,8 @@ void LiveEngine::OpenSong::prepare(double sampleRate)
     auto next = std::make_unique<SongPlayer>(sampleRate, PlayOptions{}, Limiting::byCaller);
     if (player)
         next->carryOnFrom(*player);
+    if (newestSong)
+        next->makeRoomFor(*newestSong);
     next->showEqTo(eqOnScreen);
     next->showCompressorsTo(compressorsOnScreen);
     compressorOnScreen.prepare(sampleRate);
@@ -89,6 +91,13 @@ void LiveEngine::OpenSong::prepare(double sampleRate)
     framesAtRest = 0;
     stepTimes.prepare(sampleRate);
     publish();
+}
+
+void LiveEngine::OpenSong::makeRoomFor(const std::shared_ptr<const Song>& song)
+{
+    newestSong = song;
+    if (player)
+        player->makeRoomFor(*song);
 }
 
 bool LiveEngine::OpenSong::look() noexcept
@@ -378,6 +387,10 @@ void LiveEngine::setSong(std::shared_ptr<const Song> song)
     if (inView->onScreen)
         followGroup(*song);
     inView->onScreen = song;
+    {
+        const std::scoped_lock lock(preparing);
+        inView->makeRoomFor(song);
+    }
     inView->inbox.send(PlayableSong(std::move(song)));
 }
 

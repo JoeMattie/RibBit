@@ -138,7 +138,8 @@ void SongPlayer::beginSlice(const Song& song)
 int SongPlayer::framesOfSlice(const PlayableSong& song, int framesLeft) const
 {
     const int most = std::min(sliceFrames, framesLeft);
-    const bool goesBySteps = !song.automation().isEmpty() || std::ranges::any_of(song.song().effects, isPumperOn);
+    const bool goesBySteps = !song.automation().isEmpty() || std::ranges::any_of(song.song().effects, isPumperOn)
+        || std::ranges::any_of(song.song().masterEffects, isPumperOn);
     if (!goesBySteps || sequencer.state() != PlayState::playing)
         return most;
     const std::int64_t untilNextStep = sequencer.framesLeftInStep(song.song());
@@ -174,6 +175,7 @@ Levels SongPlayer::renderSlice(
     const MixSettings settings{.faders = isAutomated ? heard.faders() : fadersOf(saved.tracks, saved.masterVolume),
         .rack = isAutomated ? heard.rack() : rackOf(saved),
         .stepFrames = stepFrames,
+        .masterEffects = chainOf(saved.masterEffects),
         .place = placeSince(saved, out.frames()),
         .watchedEq = watchedEq,
         .watchedCompressors = compressorsToShow(),

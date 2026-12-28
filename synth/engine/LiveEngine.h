@@ -279,6 +279,10 @@ private:
         Playhead playhead() const;
         std::optional<StepCrossing> nextStepCrossing(StepReader reader);
 
+        // Never on the sound thread, and only under LiveEngine::preparing.
+        void makeRoomFor(const std::shared_ptr<const Song>& song);
+        std::shared_ptr<const Song> newestSong; ///< For a player that is made later.
+
         // Screen's thread only.
         std::shared_ptr<const Song> onScreen;
         PlayOptions sentOptions; ///< Its group counts in onScreen.
@@ -343,7 +347,7 @@ private:
     bool hasMetronome = false;
     bool hasHalfSpeed = false;
 
-    /// So that a second song and another sample rate never come at once. The sound thread stays away from it.
+    /// So that a song, a second one and another sample rate never come at once. The sound thread stays away from it.
     std::mutex preparing;
     std::optional<double> preparedRate;
 
