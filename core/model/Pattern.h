@@ -1,11 +1,14 @@
 #pragma once
 
+#include "core/model/Automation.h"
 #include "core/model/Identity.h"
 #include "core/model/Values.h"
 
 #include <array>
 #include <cstddef>
+#include <map>
 #include <optional>
+#include <tuple>
 #include <variant>
 
 namespace iconsequence {
@@ -70,6 +73,16 @@ constexpr SlotPosition inPattern(SlotPosition position)
     return {position.track % tracksInPattern, position.step};
 }
 
+/// The back of a pattern: at most one automation note behind each slot, in the order in which they play. Notes on the same
+/// step play from the top track down, so when two change the same control, the lower one counts.
+struct AsPlayed {
+    bool operator()(SlotPosition one, SlotPosition other) const
+    {
+        return std::tie(one.step, one.track) < std::tie(other.step, other.track);
+    }
+};
+using Automation = std::map<SlotPosition, AutomationNote, AsPlayed>;
+
 /// The notes of a few tracks. It can stand in any row, and in many places of the song.
 struct Pattern {
     PatternId id{};
@@ -79,6 +92,8 @@ struct Pattern {
     /// that takes it away again. It is not saved, and a copy starts without it.
     bool beganEmpty = false;
     std::array<TrackSlots, tracksInPattern> slots{};
+    /// Its tracks count in the pattern. An automation note changes the controls that it names, wherever the pattern stands.
+    Automation automation{};
     /// The app keeps it, but does not show it yet.
     std::optional<OwnColour> colour{};
 
@@ -95,9 +110,13 @@ struct Pattern {
     /// Compares what is saved, so neither the identity nor how the pattern came about.
     friend bool operator==(const Pattern& one, const Pattern& other)
     {
-        return one.id == other.id && one.slots == other.slots && one.colour == other.colour;
+        return one.id == other.id && one.slots == other.slots && one.automation == other.automation
+            && one.colour == other.colour;
     }
 };
+
+/// Whether nothing stands on the front or on the back.
+bool isEmpty(const Pattern& pattern);
 
 /// How many steps play before the first pattern break, from 0 to 32.
 int playedStepCount(const Pattern& pattern);

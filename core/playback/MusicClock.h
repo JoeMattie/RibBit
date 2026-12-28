@@ -32,6 +32,12 @@ public:
         return (2 * unitsLeft + unitsPerFrame(tempo)) / (2 * unitsPerFrame(tempo));
     }
 
+    /// The place in the music so many frames ago, in ticks.
+    double ticksAgo(int frames, Tempo tempo) const
+    {
+        return static_cast<double>(unitsPlayed - frames * unitsPerFrame(tempo)) / static_cast<double>(unitsPerTick);
+    }
+
     /// What is due at a tick starts on a whole sample. This says by how much that has moved it, in ticks: less than 0
     /// when it starts early. The frame counts from now, at this tempo. 0 for what is late for another reason.
     double ticksMovedByRounding(std::int64_t tick, int frame, Tempo tempo) const

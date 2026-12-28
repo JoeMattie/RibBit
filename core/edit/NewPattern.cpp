@@ -15,7 +15,7 @@ bool isFree(const Song& song, PatternId id)
     const Pattern* pattern = song.findPattern(id);
     if (!pattern)
         return true;
-    return pattern->slots == Pattern{}.slots
+    return isEmpty(*pattern)
         && std::ranges::none_of(song.order, [id](const Column& column) { return column.holds(id); });
 }
 
