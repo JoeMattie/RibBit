@@ -93,7 +93,8 @@ public:
     // get that name, the song is saved under the old one. It does nothing while canRename() is false.
     void rename(const juce::String& title);
     // The same, and then the other versions of the song get their new names. Nothing begins if one of all these names
-    // is taken, or if the folder has versions of the new title. The others are not written.
+    // is taken, if one of these files is open in the other place, or if the folder has versions of the new title. The
+    // others are not written.
     void renameAll(const juce::String& newTitle, const std::vector<FileStep>& others);
     // Whether Save has to ask for another place, because the file that the song came from stays as it is.
     bool needsOtherFile() const;
@@ -113,6 +114,7 @@ public:
     void deleteSong(const juce::File&);
     // Asks once for all versions of a song. They go one after the other, so the newest belongs at the end. Only these
     // files go, and only if they have not changed since the question. None of them can be the open song.
+    // One that is open in the other place stays, and the question says so.
     void deleteVersions(const juce::String& title, const std::vector<juce::File>&);
     // Puts songs into another folder on the same drive. No other file is ever replaced. If something is in the way of
     // one of them, nothing begins. A song that cannot go stays as it is. The open song stays open, with what is not
@@ -201,6 +203,7 @@ private:
         std::function<void(const FileStep&, SeveralFilesParts::Tried)> doStep;
         juce::String where; // The others are there by then, such as "in Drafts".
         ThenChanged then;   // Once the person has heard of what has stayed.
+        std::vector<FileThatStays> leftOut = {}; // Open in the other place, so nobody tries them.
     };
     // What the person has agreed to: this song goes, as it was then.
     struct Leaving {
@@ -254,6 +257,8 @@ private:
     void whenNoSaveRuns(const Then&);
     // Nothing is opened that is open in the other place. It looks at the disk for that.
     void openUnlessOther(const juce::File&, const Then& open);
+    // Goes ahead unless this file is open in the other place. Then it answers as a save that was refused.
+    void unlessOther(const OpenSong& own, const juce::File&, const Then& goAhead, const ThenEnd& refuse);
 
     void replaceSong(OpenSong& own, const Source&);
     void putOnDesk(OpenSong& own, const Source&, const ReadSong&);
@@ -271,6 +276,7 @@ private:
     void listenTo(OpenSong& own);
     void tellKeeper(OpenSong& own);
     juce::String titleOf(const OpenSong& own) const;
+    void renameFrom(OpenSong& own, const std::string& newTitle, const std::vector<FileStep>& others);
     void renameTo(OpenSong& own, const std::filesystem::path& newFile, const Place& now,
                   const std::vector<FileStep>& others);
     void renameOthers(OpenSong& own, const std::vector<FileStep>&);
@@ -331,11 +337,14 @@ private:
     void makeSongsFolder(const Then&);
     void finishLook();
 
+    void askToDeleteSong(const juce::File&, const juce::String& alsoSay);
+    void askToDeleteVersions(const juce::String& title, const std::vector<juce::File>&, const juce::String& alsoSay);
     // The files as they are now, and whether there is a spare copy of one of them. Then it asks.
     void askToDelete(const std::vector<juce::File>&, std::function<Question(bool hasCopy)>, const ThenChanged&);
     void deleteAsAsked(const FileStep&, const FileThen&, const SeveralFilesParts::Tried&);
     void moveFile(OpenSong& own, const FileStep&, const SeveralFilesParts::Tried&);
     void changeFiles(const FileWork&, const std::vector<FileStep>& doneBefore = {});
+    void changeThese(const FileWork&, const std::vector<FileStep>& doneBefore);
     void filesChanged(const FileWork&, SeveralFilesEnd);
     void finishChangingFile();
 
