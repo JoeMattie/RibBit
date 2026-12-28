@@ -779,6 +779,32 @@ TEST_CASE("browsing: a song can go into each folder in sight, and into the one a
     CHECK(targets().isEmpty());
 }
 
+TEST_CASE("browsing: a song that could not move during Save as is still named when the saved song shows")
+{
+    Browsing rig;
+    rig.saveAs(rig.songs / "Bus.rib");
+    const auto tram = rig.songs / "Tram.rib";
+    rig.addToKeeper(tram);
+    const auto demos = rig.browser.rows()[1];
+    REQUIRE(demos.name == "Demos");
+    rig.rig.edit(133);
+    rig.rig.desk.saveAs();
+    rig.rig.settle();
+    rig.browser.moveSong(tram, demos); // While somebody chooses the name.
+    REQUIRE(rig.waitUntil([&] { return rig.browser.moved().has_value(); }));
+    REQUIRE_FALSE(rig.browser.moved()->end.renamed);
+
+    const auto ferry = rig.songs / "Demos/Ferry 2.rib";
+    rig.disk.addSong(ferry);
+    rig.rig.windows->choose(fileOf(ferry));
+    rig.settle();
+    REQUIRE(rig.shown() == "Ferry, [Ferry 2]*");
+    REQUIRE(rig.browser.moved());
+    CHECK(rig.browser.moved()->name == "Tram");
+    rig.browser.goUp();
+    CHECK_FALSE(rig.browser.moved());
+}
+
 TEST_CASE("browsing: a move is given up when its drive does not answer, and nothing moves later on")
 {
     Browsing rig;
@@ -793,7 +819,7 @@ TEST_CASE("browsing: a move is given up when its drive does not answer, and noth
     CHECK(rig.browser.folderBehind(old).empty()); // One after the other.
     CHECK_FALSE(rig.browser.moved());
     REQUIRE(rig.waitUntil([&] { return rig.browser.moved().has_value(); }));
-    CHECK(rig.browser.moved()->song == "Car");
+    CHECK(rig.browser.moved()->name == "Car");
     CHECK(rig.browser.moved()->folder == "Old");
     CHECK_FALSE(rig.browser.moved()->end.renamed);
     CHECK(rig.browser.moved()->end.reason == DiskResult::unreachable);

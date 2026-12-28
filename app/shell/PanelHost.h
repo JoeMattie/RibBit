@@ -10,7 +10,7 @@ public:
     virtual ~PanelHost() = default;
 
     // Opens a large panel over the lower part of the page. The grid, the first row of the left shelf, the upper row of
-    // controls, Options and Mixer stay visible and usable. Only one panel or window is open at a time.
+    // controls and Mixer stay visible and usable. Only one panel or window is open at a time.
     //
     // It gets the keyboard focus, and Tab goes round inside it. When it closes, the focus goes back to where it was, or
     // to the grid if that part is gone, hidden or off by then. So do a window and a drawer. A drawer over a panel gives
@@ -54,6 +54,9 @@ public:
     // Shows on every button that can be seen which key of the computer presses it, and beside them what the other keys
     // do. It goes by itself when something opens or closes over the page.
     virtual void showHotkeys(bool /*areShown*/) {}
+
+    // Whether a panel lies over the lower row of controls, as one with a title does.
+    virtual bool coversLowerRow() const { return false; }
 
     // Whether a key can still play the piano: not while a window, a question or progress is in front of it.
     virtual bool isPageInReach() const { return true; }
