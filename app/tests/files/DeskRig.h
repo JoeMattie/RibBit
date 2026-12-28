@@ -99,6 +99,7 @@ struct DeskRig {
     std::vector<juce::File> shownInFolder;
     bool recycleBinWorks = true;
     std::function<bool(const juce::File&)> realRecycleBin; // If given, it gets the files instead.
+    std::function<void()> whileFileIsHeld = [] {};         // Before a file goes there.
 
     Rig::NoPanels panels;
     // Not in the rig itself: a test with several rigs would need more than the 1 MB of stack that Windows gives it.

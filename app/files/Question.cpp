@@ -562,6 +562,62 @@ Question changedSinceAsked(const juce::String& fileName, bool isThere)
     return message(quoted(fileName) + " was not deleted.", isThere ? why + " The file is still there." : why);
 }
 
+Question deleteVersions(const juce::String& title, const juce::StringArray& fileNames, bool hasSpareCopy)
+{
+    juce::String text = "You can get them back from there.";
+    if (hasSpareCopy)
+        text += "\nRibBit keeps spare copies in the folder missing.";
+    const auto versions = juce::String{fileNames.size()} + " versions of " + quoted(title);
+    return {.title = "Move " + versions + " to the " + recycleBin + "?",
+            .text = text,
+            .lines = fileNames,
+            .answers = {{"Delete", true}, {"Cancel"}},
+            .escape = 1};
+}
+
+juce::String inRecycleBin()
+{
+    return juce::String{"in the "} + recycleBin;
+}
+
+Question versionsStayed(const SeveralFilesEnd& end, const juce::String& where, bool canTryAgain)
+{
+    const auto done = end.done.size();
+    const auto all = juce::String{done + end.stayed.size()} + " versions are " + where + ".";
+    const auto some = done == 0 ? juce::String{"None"} : juce::String{done};
+    auto question = message(some + " of " + all, "The rest stays as it was:");
+    for (const auto& file : end.stayed)
+        question.lines.add(nameOf(file.step.file) + ": " + toText(file.why.error.message));
+    if (canTryAgain) {
+        question.answers = {{"Try again"}, {"OK"}};
+        question.escape = 1;
+    }
+    return question;
+}
+
+Question notDeletedWithoutFolder(const juce::String& name)
+{
+    return message(quoted(name) + " was not deleted.", "Its folder or drive is not there any more.");
+}
+
+Question versionsNotRenamed(const FileThatStays& inTheWay)
+{
+    const auto& [file, newFile] = inTheWay.step;
+    return message("No version was renamed.", quoted(nameOf(file)) + " cannot be called " + quoted(nameOf(newFile)) +
+                                                  ". " + toText(inTheWay.why.error.message));
+}
+
+Question versionsAreThere(const juce::String& title)
+{
+    return message(quoted(title) + " was not renamed.", "The folder already has versions with the new title.");
+}
+
+Question nextVersionTooLong(const juce::String& title)
+{
+    return message("No new version was saved.", "It would be called " + quoted(title) +
+                                                    ", and that is too long. Give the song a shorter title first.");
+}
+
 Question songIsGone(const juce::String& fileName)
 {
     return message(quoted(fileName) + " is not there any more.",
@@ -962,6 +1018,44 @@ Question oldSoundStays(const juce::String& oldName, const juce::String& newName)
         "The sound is saved as " + quoted(newName) +
             ". The old file comes from a newer version, was damaged, or was changed by something else, so the "
             "app did not delete it.");
+}
+
+Question skinNotSaved(const juce::String& name, const Error& error)
+{
+    return message("The skin " + quoted(name) + " was not saved.",
+                   toText(error.message) + "\nThe app keeps its colours, so nothing is lost. Press Save to try again.");
+}
+
+Question skinNotRenamed(const juce::String& name, const Error& error)
+{
+    return message("The skin " + quoted(name) + " was not renamed.", toText(error.message));
+}
+
+Question skinNotDeleted(const juce::String& name, const Error& error)
+{
+    return message("The skin " + quoted(name) + " was not deleted.", toText(error.message));
+}
+
+Question skinNotOpened(const juce::String& fileName, const Error& error)
+{
+    return message(quoted(fileName) + " was not opened.",
+                   toText(error.message) + "\nThe app keeps the skin that it has.");
+}
+
+Question oldSkinStays(const juce::String& oldName, const juce::String& newName)
+{
+    return message("The file of " + quoted(oldName) + " stays.",
+                   "The skin is saved as " + quoted(newName) +
+                       ". The old file comes from a newer version, was damaged, or was changed by something else, so "
+                       "the app did not delete it.");
+}
+
+Question skinGotOtherName(const juce::String& name, const juce::String& newName)
+{
+    return message("The skin is saved as " + quoted(newName) + ".",
+                   "The file of " + quoted(name) +
+                       " comes from a newer version, was damaged, or was changed by something else. It stays as it "
+                       "is.");
 }
 
 Question soundsWouldBeLost(const juce::StringArray& names, const Error& why)

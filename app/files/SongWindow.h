@@ -18,7 +18,8 @@ struct AppContext;
 // from a file, to show that song in the grid.
 //
 // While another song is selected on the right, the left side shows that one, as it was last saved. Then nothing there
-// can be changed, and Save still saves the open song.
+// can be changed, and Save still saves the open song. In Version mode, that is the newest version of the selected song.
+// But when any of its versions is the open song, the left side shows the open song.
 //
 // The title is the name of the song's file. So another title does nothing by itself: Save turns into Rename, and beside
 // it is Save new, or Overwrite when another song has that name. SaveButtons.h says when. The title of a song without a
@@ -31,6 +32,7 @@ class SongWindow final : public juce::Component,
                          private juce::ChangeListener {
 public:
     static inline const juce::String asListSetting = "files.songsAsList"; // Without it, they are a gallery.
+    static inline const juce::String versionModeSetting = "files.versionMode";
 
     SongWindow(AppContext&, SongDesk&);
     ~SongWindow() override;
@@ -70,6 +72,7 @@ private:
     void refresh();
     void refreshSaving();
     juce::String typedTitle() const;
+    void lookForNewNames();
     SaveButtons saveButtons() const;
     void pressFirst();
     void pressSecond();
@@ -91,6 +94,11 @@ private:
     std::optional<juce::String> newTitle; // Typed for the open song, whose file still has another name.
     juce::File titledFile;                // The file that this was for.
     int titledSong = 0; // Counted as in the desk.
+    // In Version mode, what Rename does to the other versions. The window says how many there are, and exactly these
+    // get their new names.
+    std::vector<FileStep> otherVersions;
+    juce::String sameSong; // With the new title, it would be one song with the versions of this one.
+    std::optional<juce::uint32> secondPressedAt; // In JUCE's milliseconds.
     const int filesOpenedBefore = desk.filesOpened();
 
     TextField title{"Title"};
@@ -108,6 +116,7 @@ private:
     juce::Label message; // About the song that is selected, below its picture or in place of it.
 
     juce::Rectangle<int> heading;
+    juce::ToggleButton versionMode{"Version mode"};
     juce::TextButton asGallery{"Gallery"};
     juce::TextButton asList{"List"};
     juce::TextButton close{"Close"};
@@ -119,7 +128,7 @@ private:
     juce::TextButton cancel{"Cancel"};
     std::unique_ptr<juce::Component> unsavedNote;
     MovedNote movedNote;
-    juce::String note; // Beside Cancel: why a button is grey.
+    juce::String note; // Beside Cancel: why a button is grey, or how many files Rename changes.
     juce::Rectangle<int> noteBounds;
     juce::TextButton remove{"Delete"};
 
