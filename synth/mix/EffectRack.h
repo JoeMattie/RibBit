@@ -2,6 +2,7 @@
 
 #include "core/model/Song.h"
 #include "synth/mix/DelayEffect.h"
+#include "synth/mix/ReverbEffect.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/voices/Leftovers.h"
@@ -41,7 +42,12 @@ public:
 
 private:
     struct Place {
-        explicit Place(double sampleRate) : delay(sampleRate) {}
+        explicit Place(double sampleRate) : delay(sampleRate), reverb(sampleRate) {}
+
+        void addTo(StereoBlock out, StereoBlock in, double stepFrames);
+        /// Goes on without any new sound for as long as `out` is, and then ends.
+        void addLastTo(StereoBlock out, StereoBlock nothing);
+        bool isSilent() const { return delay.isSilent() && reverb.isSilent(); }
 
         std::array<SmoothGain, trackCount> sends;
         /// For all that comes in. It is closed while the effect is off, so what the effect still holds rings out. After
@@ -50,7 +56,9 @@ private:
         bool isClosed() const { return entrance.isStill() && entrance.now() == 0; }
 
         Effect effect;
+        // No more than one of them sounds, because another kind of effect ends the one before.
         DelayEffect delay;
+        ReverbEffect reverb;
     };
 
     void follow(Place& place, const Effect& wanted);
