@@ -82,10 +82,13 @@ std::pair<std::string, ControlValue> randomChange(std::mt19937& random)
     static const std::vector<std::pair<std::string, ControlValue>> mixer{
         {"volume", 0.0}, {"volume", 100.0}, {"mute", "on"}, {"solo", "off"}, {"later", UnknownValue{"true"}},
         {"send_1", 100.0}, {"send_8", 1.0}, {"send_9", UnknownValue{"3"}}};
+    static const std::vector<std::pair<std::string, ControlValue>> fourTracks{
+        {"volume", 0.0}, {"volume", 100.0}, {"mute", "off"}, {"solo", "on"}, {"send_1", UnknownValue{"3"}}};
     const auto below = [&](std::size_t limit) { return std::uniform_int_distribution<std::size_t>(0, limit - 1)(random); };
     const auto& setting = all[below(all.size())];
     const auto& strip = mixer[below(mixer.size())];
-    switch (below(7)) {
+    const auto& together = fourTracks[below(fourTracks.size())];
+    switch (below(9)) {
     case 0: return {"own_instrument." + std::to_string(1 + below(4)) + "." + setting.first, setting.second};
     case 1: return {"own_track." + std::to_string(1 + below(4)) + "." + strip.first, strip.second};
     case 2: return {"track." + std::to_string(1 + below(16)) + "." + strip.first, strip.second};
@@ -102,6 +105,8 @@ std::pair<std::string, ControlValue> randomChange(std::mt19937& random)
         return {"instrument." + std::to_string(1 + below(99)) + ".oscillator." + std::to_string(2 + below(3)) + "."
                     + setting.first,
                 setting.second};
+    case 6: return {"group." + std::to_string(1 + below(4)) + "." + together.first, together.second};
+    case 7: return {"own_group." + together.first, together.second};
     default: return {"instrument." + std::to_string(1 + below(99)) + "." + setting.first, setting.second};
     }
 }
@@ -167,6 +172,9 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(numberOf("track.16.send_1", 0.0) == automatedSendsVersion);
     CHECK(numberOf("own_track.4.send_8", 100.0) == automatedSendsVersion);
     CHECK(numberOf("track.16.mute", std::string("on")) == automationVersion);
+    CHECK(numberOf("group.4.volume", 100.0) == trackGroupsVersion);
+    CHECK(numberOf("own_group.solo", std::string("off")) == trackGroupsVersion);
+    CHECK(numberOf("group.4.send_1", UnknownValue{"5"}) == automationVersion);
     for (const EffectControl& control : effectControls()) {
         CAPTURE(control.setting);
         const std::string name = "effect.8." + std::string(control.kind) + "." + std::string(control.setting);
@@ -274,6 +282,9 @@ TEST_CASE("wrong values are moved into range, and a change that makes no sense i
              {R"("track.1.volume": 50.4)", {{"track.1.volume", 50.0}}},
              {R"("own_track.2.send_8": 100.6)", {{"own_track.2.send_8", 100.0}}},
              {R"("track.1.send_1": "on")", {}},
+             {R"("group.3.volume": 100.6)", {{"group.3.volume", 100.0}}},
+             {R"("own_group.volume": "on")", {}},
+             {R"("group.3.mute": true)", {}},
              {R"("effect.3.filter.cutoff": 5)", {{"effect.3.filter.cutoff", 20.0}}},
              {R"("effect.3.reverb.gap_steps": 20.6)", {{"effect.3.reverb.gap_steps", 2.0}}},
              {R"("effect.3.reverb.gap_steps": 0.72)", {{"effect.3.reverb.gap_steps", 0.7}}},
