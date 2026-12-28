@@ -23,7 +23,7 @@ struct Reverb {
     ReverbGap gap{10};
     ReverbGapSteps gapSteps{5};
     LowCut lowCut{200};
-    HighCut highCut{6000};
+    HighCut highCut{6300};
     Volume volume{70};
     bool isOn = true;
 

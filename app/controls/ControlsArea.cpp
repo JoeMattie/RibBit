@@ -268,7 +268,7 @@ void ControlsArea::refresh()
     record.setOn(workspace.isRecordOn());
     refreshDragAction();
 
-    const bool canEdit = !workspace.isHalfDone();
+    const bool canEdit = workspace.canEditNotes();
     const bool canSelect = canEdit && !workspace.cursorFollows();
     const bool showsNotes = workspace.side() == PatternSide::notes;
     const auto isGliding = canSelect ? workspace.glideAtCursor() : std::nullopt;

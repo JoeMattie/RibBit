@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../ListsInside.h"
 #include "../Messages.h"
 #include "../TimeGoesBy.h"
 #include "../controls/Rig.h"
@@ -15,15 +16,18 @@ struct MixerRig : Rig {
     MixerRig()
     {
         panel->setSize(1248, 165); // What a large panel gives its content.
+        board().setSize(1248, 377);
     }
 
-    mixer::VolumeFader& fader(const juce::String& name) { return find<mixer::VolumeFader>(*panel, name + " volume"); }
-    juce::Label& number(const juce::String& name) { return find<juce::Label>(*panel, name + " volume number"); }
+    juce::Component& board() { return panel->partOverGrid(); }
+
+    mixer::VolumeFader& fader(const juce::String& name) { return find<mixer::VolumeFader>(board(), name + " volume"); }
+    juce::Label& number(const juce::String& name) { return find<juce::Label>(board(), name + " volume number"); }
 
     // The track counts from 1, as on screen. The name is "mute" or "solo".
     juce::TextButton& button(int number, const juce::String& name)
     {
-        return find<juce::TextButton>(*panel, "Track " + juce::String(number) + " " + name);
+        return find<juce::TextButton>(board(), "Track " + juce::String(number) + " " + name);
     }
 
     // The sign for a silent track, whether or not it can be seen. The track counts from 1.
@@ -34,6 +38,32 @@ struct MixerRig : Rig {
                 return *sign;
         FAIL("Track ", number, " has no sign");
         std::abort();
+    }
+
+    // Both numbers count from 1, as on screen.
+    mixer::SliderBox& send(int track, int place)
+    {
+        return find<mixer::SliderBox>(board(), "Track " + juce::String(track) + " send to FX " + juce::String(place));
+    }
+    mixer::SliderBox& setting(int place, const juce::String& name, const juce::String& kind = "Delay")
+    {
+        return find<mixer::SliderBox>(*panel, "FX " + juce::String(place) + " " + kind + " " + name);
+    }
+
+    // Chooses it from the list that the plus of an empty place opens.
+    void add(const juce::String& kind, int place)
+    {
+        ListsInside lists{*panel};
+        find(*panel, "Add an effect to FX " + juce::String(place)).onClick();
+        lists.choose(kind);
+        deliverMessages();
+        deliverChanges();
+    }
+
+    // Whether a setting or a button of an effect can be seen.
+    static bool isShown(const juce::Component& control)
+    {
+        return control.isVisible() && control.getParentComponent()->isVisible();
     }
 
     const TrackSettings& settings(int index) const { return app.editor.song().tracks[static_cast<std::size_t>(index)]; }

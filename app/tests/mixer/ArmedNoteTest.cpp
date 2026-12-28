@@ -46,8 +46,8 @@ TEST_CASE("faders, MUTE and SOLO go into an armed note, and the mixer shows what
     CHECK(rig.fader("Track 3").volume().value() == juce::roundToInt(lower));
     CHECK(rig.number("Track 3").getText() == juce::String(juce::roundToInt(lower)) + "%");
 
-    click(*rig.panel, "Track 1 mute");
-    click(*rig.panel, "Track 16 solo");
+    click(rig.board(), "Track 1 mute");
+    click(rig.board(), "Track 16 solo");
     FaderMouse{rig.fader("Master")}.drag(30);
     rig.deliverChanges();
     CHECK(rig.changes().size() == 4);
@@ -57,12 +57,41 @@ TEST_CASE("faders, MUTE and SOLO go into an armed note, and the mixer shows what
     CHECK(rig.button(1, "mute").getToggleState());
     rig.checkSettingsStay();
 
-    click(*rig.panel, "Track 1 mute"); // The note keeps this one, too. It opens a track that the song has muted.
+    click(rig.board(), "Track 1 mute"); // The note keeps this one, too. It opens a track that the song has muted.
     rig.deliverChanges();
     CHECK(rig.changes().at("track.1.mute") == ControlValue{std::string{"off"}});
 
     rig.app.workspace.setArmed(false);
     rig.checkThatThePanelShowsTheSong();
+}
+
+TEST_CASE("sends and effects stay as they are while a note is armed, and RibBit says why")
+{
+    ArmedMixer rig;
+    Ear ear{rig.app.workspace};
+    const auto checkRefusal = [&](const char* what, const std::function<void()>& change) {
+        CAPTURE(what);
+        ear.message.clear();
+        change();
+        rig.deliverChanges();
+        CHECK(ear.message.contains("Armed"));
+        CHECK(rig.app.editor.song() == rig.before);
+        CHECK(rig.changes().empty());
+        CHECK(rig.app.workspace.isArmed());
+        CHECK(rig.send(3, 1).amount() == 0);
+        CHECK(rig.setting(1, "Left").amount() == Delay{}.left.value());
+        CHECK(rig.isShown(rig.setting(1, "Left")));
+        CHECK_FALSE(rig.isShown(rig.setting(2, "Left")));
+    };
+    checkRefusal("a send", [&] { FaderMouse{rig.send(3, 1)}.drag(-105.0f); });
+    checkRefusal("a setting", [&] { FaderMouse{rig.setting(1, "Left")}.drag(-105.0f); });
+    checkRefusal("Remove", [&] { click(*rig.panel, "Remove FX 1"); });
+    checkRefusal("another effect", [&] { rig.add("Delay", 2); });
+
+    rig.app.workspace.setArmed(false);
+    rig.deliverChanges();
+    FaderMouse{rig.send(3, 1)}.drag(-105.0f);
+    CHECK(rig.settings(2).sends[0] == Volume{50});
 }
 
 TEST_CASE("one drag of a fader into a note is one undo step, and Undo leaves the note there")

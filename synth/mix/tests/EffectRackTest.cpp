@@ -107,7 +107,7 @@ TEST_CASE("what came in before a send is turned down still comes back")
     CHECK(rack.rack.isSilent());
 }
 
-TEST_CASE("an effect that is taken out, switched off or ended fades in 5 ms and leaves nothing behind")
+TEST_CASE("an effect that is taken out or ended fades in 5 ms and leaves nothing behind")
 {
     Rack rack;
     rack.song.tracks[0].sends[0] = Volume{100};
@@ -116,11 +116,6 @@ TEST_CASE("an effect that is taken out, switched off or ended fades in 5 ms and 
     SUBCASE("taken out")
     {
         rack.song.effects[0] = NoEffect{};
-        isGone = true;
-    }
-    SUBCASE("switched off")
-    {
-        rack.delay().isOn = false;
         isGone = true;
     }
     SUBCASE("ended") { rack.rack.end(1); }
@@ -136,13 +131,41 @@ TEST_CASE("an effect that is taken out, switched off or ended fades in 5 ms and 
     CHECK(later.back() == doctest::Approx(isGone ? 0 : 1));
 }
 
-TEST_CASE("an effect that is switched on again has its new settings and sends at once, and no echo from before")
+TEST_CASE("an effect that is switched off takes nothing in any more, and what it holds rings out")
+{
+    Rack rack;
+    rack.song.tracks[0].sends[0] = Volume{100};
+    rack.level();
+    rack.delay().isOn = false;
+    const auto after = rack.play(3 * step);
+    CHECK(after[step - 1] == doctest::Approx(1)); // What came in before is heard one step later.
+    CHECK(std::abs(after[step + 500]) < 0.001f);
+    CHECK(steepest(after) < 0.01f);
+    CHECK(rack.rack.isSilent());
+}
+
+TEST_CASE("an effect that is off for a moment leaves a gap in the echoes and nothing else")
 {
     Rack rack;
     rack.song.tracks[0].sends[0] = Volume{100};
     rack.level();
     rack.delay().isOn = false;
     rack.play(step / 2);
+    rack.delay().isOn = true;
+    const auto after = rack.play(2 * step);
+    CHECK(after[step / 2 - 1] == doctest::Approx(1));
+    CHECK(std::abs(after[step - 1]) < 0.001f);
+    CHECK(after[step + 500] == doctest::Approx(1));
+    CHECK(steepest(after) < 0.01f);
+}
+
+TEST_CASE("an effect that is switched on again has its new settings and sends at once")
+{
+    Rack rack;
+    rack.song.tracks[0].sends[0] = Volume{100};
+    rack.level();
+    rack.delay().isOn = false;
+    rack.play(3 * step);
     CHECK(rack.rack.isSilent());
     rack.delay().volume = Volume{50};
     rack.song.tracks[0].sends[0] = Volume{80};
@@ -208,14 +231,13 @@ TEST_CASE("a reverb sounds for the tracks that send to it, and takes the place o
     CHECK(rack.rack.isSilent());
 }
 
-TEST_CASE("a reverb that is taken out, off, or ended fades in 5 ms and leaves nothing behind")
+TEST_CASE("a reverb that is taken out or ended fades in 5 ms and leaves nothing behind")
 {
     Rack rack;
     rack.song.effects[0] = Reverb{.lowCut = LowCut{LowCut::lowest}};
     rack.song.tracks[0].sends[0] = Volume{100};
     rack.play(step);
     SUBCASE("taken out") { rack.song.effects[0] = NoEffect{}; }
-    SUBCASE("off") { rack.song.effects[0] = Reverb{.isOn = false}; }
     SUBCASE("a delay instead") { rack.song.effects[0] = oneStep; }
     SUBCASE("ended") { rack.rack.end(1); }
     SUBCASE("another song is opened") { rack.rack.leaveSong(1); }
@@ -223,4 +245,18 @@ TEST_CASE("a reverb that is taken out, off, or ended fades in 5 ms and leaves no
     CHECK_FALSE(isAllZero({after.begin(), after.begin() + 100}));
     CHECK(isAllZero({after.begin() + 250, after.end()}));
     CHECK(rack.rack.isSilent());
+}
+
+TEST_CASE("a reverb that is switched off rings out and takes nothing in any more")
+{
+    Rack rack;
+    rack.song.effects[0] = Reverb{.length = ReverbLength{400}};
+    rack.song.tracks[0].sends[0] = Volume{100};
+    rack.play(step);
+    std::get<Reverb>(rack.song.effects[0]).isOn = false;
+    const auto after = rack.play(step);
+    CHECK_FALSE(isAllZero({after.begin() + 250, after.end()}));
+    rack.play(12 * step, false);
+    CHECK(rack.rack.isSilent());
+    CHECK(isAllZero(rack.play(step)));
 }

@@ -16,12 +16,25 @@ TrackStrip::TrackStrip(int number)
     : VolumeControl("Track " + juce::String(number), "Track " + juce::String(number) + " volume",
                     TrackSettings{}.volume)
 {
+    addSends();
     add(mute, look::colour::muteOn, getName() + " mute", "Silences this track.");
     add(solo, look::colour::soloOn, getName() + " solo",
         "Only tracks on solo are heard, and of those only the ones that are not muted.");
     mute.onClick = [this] { onMute(); };
     solo.onClick = [this] { onSolo(); };
     addChildComponent(silentSign);
+}
+
+void TrackStrip::addSends()
+{
+    for (int place = 1; place <= effectPlaceCount; ++place) {
+        const auto textOf = [](int amount) { return juce::String(amount) + "%"; };
+        auto* box = sends.add(new SliderBox("", {Volume::lowest, Volume::highest, 0}, textOf));
+        const auto name = getName() + " send to FX " + juce::String(place);
+        box->setTitle(name);
+        box->setTooltip(name + ", from 0 to 100%. Drag to change. Double-click to return to 0%.");
+        addAndMakeVisible(box);
+    }
 }
 
 void TrackStrip::add(juce::TextButton& button, juce::Colour whenOn, const juce::String& name,
@@ -40,6 +53,8 @@ void TrackStrip::add(juce::TextButton& button, juce::Colour whenOn, const juce::
 void TrackStrip::show(const TrackSettings& settings, const juce::String& whySilent)
 {
     VolumeControl::show(settings.volume);
+    for (int place = 0; place < sends.size(); ++place)
+        sends[place]->showAmount(settings.sends[static_cast<size_t>(place)].value());
     mute.setToggleState(settings.mute, juce::dontSendNotification);
     solo.setToggleState(settings.solo, juce::dontSendNotification);
 
@@ -50,11 +65,24 @@ void TrackStrip::show(const TrackSettings& settings, const juce::String& whySile
     silentSign.setVisible(whySilent.isNotEmpty());
 }
 
+void TrackStrip::showEffects(const EffectPlaces& effects)
+{
+    for (int place = 0; place < sends.size(); ++place)
+        sends[place]->setEnabled(!std::holds_alternative<NoEffect>(effects[static_cast<size_t>(place)]));
+}
+
 void TrackStrip::showSwitchesInNote(bool isMuteInNoteNow, bool isSoloInNoteNow)
 {
     const bool wasOther = std::exchange(isMuteInNote, isMuteInNoteNow) != isMuteInNoteNow;
     if (std::exchange(isSoloInNote, isSoloInNoteNow) != isSoloInNoteNow || wasOther)
         repaint();
+}
+
+void TrackStrip::forgetInput()
+{
+    VolumeControl::forgetInput();
+    for (auto* send : sends)
+        send->endDrag();
 }
 
 void TrackStrip::paintOverChildren(juce::Graphics& g)
@@ -68,11 +96,14 @@ void TrackStrip::paintOverChildren(juce::Graphics& g)
 
 void TrackStrip::resized()
 {
-    VolumeControl::resized();
+    constexpr int spaceBetweenSends = 3;
+    for (int place = 0; place < sends.size(); ++place)
+        sends[place]->setBounds(0, aboveSends + place * sendStep, getWidth(), sendStep - spaceBetweenSends);
+    placeFader(spaceForSends);
     auto area = spaceUnderNumber();
     solo.setBounds(area.removeFromBottom(look::size::touchTarget));
     mute.setBounds(area.withSizeKeepingCentre(area.getWidth(), look::size::touchTarget));
-    silentSign.setBounds(spaceAboveFader().withWidth(14)); // The name begins right after it.
+    silentSign.setBounds(labelRow().withWidth(14)); // The name begins right after it.
 }
 
 } // namespace iconsequence::mixer

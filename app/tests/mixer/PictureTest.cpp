@@ -70,20 +70,48 @@ double strongestContrast(const juce::Image& image, juce::Colour behind)
     return strongest;
 }
 
+// Four parts that come in one after the other, each with an instrument of its own.
+Song songToMix()
+{
+    Song song = makeNewSong();
+    song.name = "Night bus";
+    song.patterns.clear();
+    song.instruments.clear();
+    for (int number = 0; number < 2 * rowCount; ++number) {
+        const auto name = "Instrument " + std::to_string(number + 1);
+        song.instruments.push_back({.name = name, .isDrum = false, .controls = {}});
+        const auto colour = look::instrumentColour(1 + 8 * number); // Neighbours look alike.
+        song.instruments.back().colour = OwnColour{colour.getRed(), colour.getGreen(), colour.getBlue()};
+        auto& pattern = song.patterns.emplace_back();
+        pattern.id = patternWithNumber(number);
+        pattern.at({0, 0}) = Note{.instrument = InstrumentNumber{number + 1}};
+    }
+    song.order.clear();
+    for (int place = 0; place < 14; ++place) {
+        auto& column = song.order.emplace_back();
+        for (int row = 0; row < rowCount; ++row)
+            if (row == 0 || (place >= 2 * row && place < 14 - row))
+                column.at(row) = patternWithNumber(2 * row + place / 4 % 2);
+    }
+    return song;
+}
+
 constexpr double canBeRead = 4.5; // Thin strokes in a small window are paler than their colour.
 const auto windowSizes = {juce::Point{960, 600}, juce::Point{1280, 800}, juce::Point{1920, 1200}};
 } // namespace
 
-TEST_CASE("the Mixer button opens the mixer, with the grid and the controls still in view")
+TEST_CASE("the Mixer button opens the mixer over the grid, and the settings of the effects under the controls")
 {
     AppLook look;
-    AppModel model{std::make_unique<juce::PropertySet>()};
-    PageView page{model};
+    test::Rig rig;
+    PageView page{rig.model};
     buttonWithText(page, "Mixer").onClick();
 
     auto& fader = test::find<juce::Slider>(page, "Track 1 volume");
     const auto areas = layout::areaBounds();
-    CHECK(areas.largePanel.contains(page.getLocalArea(&fader, fader.getLocalBounds())));
+    CHECK(areas.grid.contains(page.getLocalArea(&fader, fader.getLocalBounds())));
+    auto& repeats = test::find<juce::Slider>(page, "FX 1 Delay Repeats");
+    CHECK(areas.largePanel.contains(page.getLocalArea(&repeats, repeats.getLocalBounds())));
 
     const auto type = [&](const juce::String& name, const char* amount) {
         test::find<juce::Label>(page, name + " volume number").setText(amount, juce::sendNotificationSync);
@@ -96,6 +124,20 @@ TEST_CASE("the Mixer button opens the mixer, with the grid and the controls stil
     type("Master", "90");
     for (const char* name : {"Track 2 mute", "Track 5 solo", "Track 7 mute", "Track 7 solo"})
         test::click(page, name);
+    for (const auto& command : {setEffect(1, Delay{}), setEffect(2, Reverb{})})
+        REQUIRE(rig.app.workspace.change(command));
+    test::deliverMessages();
+    const auto turn = [&](const juce::String& name, int amount) {
+        test::find<juce::Slider>(page, name).setValue(amount, juce::sendNotificationSync);
+    };
+    turn("Track 1 send to FX 1", 25);
+    turn("Track 4 send to FX 1", 60);
+    turn("Track 4 send to FX 2", 100);
+    turn("Track 16 send to FX 3", 8);
+    turn("FX 2 Delay Left", 4);
+    turn("FX 2 Delay Repeats", 55);
+    turn("FX 2 Delay High cut", 20);
+    turn("FX 3 Reverb Length", 42);
     test::deliverMessages();
     keepToLookAt(page, "mixer-normal-window");
     page.setSize(960, 600); // The smallest window.
@@ -104,6 +146,34 @@ TEST_CASE("the Mixer button opens the mixer, with the grid and the controls stil
     keepToLookAt(page, "mixer-sharp-screen", 2.0f);
     page.setSize(1920, 1200);
     keepToLookAt(page, "mixer-large-window");
+}
+
+TEST_CASE("pictures of the mixer over a song that plays, with delays and reverbs")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    const std::array volumes{82, 60, 60, 45, 70, 55, 55, 38, 64, 64, 50, 50, 74, 40, 40, 58};
+    const Delay longer{.left = EchoSteps{4}, .right = EchoSteps{6}, .repeats = Repeats{55}};
+    const Reverb largeRoom{.length = ReverbLength{4200}, .gapSync = true, .gapSteps = ReverbGapSteps{15}};
+    std::vector<Command> commands{setEffect(1, longer),   setEffect(2, Delay{}),   switchEffect(2, false),
+                                  setEffect(3, Reverb{}), setEffect(4, largeRoom), setMuted(7, true)};
+    for (int track = 0; track < trackCount; ++track)
+        commands.push_back(setTrackVolume(track, Volume{volumes.at(static_cast<size_t>(track))}));
+    for (const auto& [track, place, amount] :
+         {std::tuple{1, 0, 25}, {4, 0, 60}, {5, 0, 35}, {5, 1, 20}, {8, 1, 70}, {9, 1, 45}, {12, 0, 15}, {15, 1, 100}})
+        commands.push_back(setSend(track, place, Volume{amount}));
+    for (const auto& command : commands)
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    rig.app.workspace.togglePlay();
+    rig.run(3 * test::Rig::framesPerStep);
+    test::deliverMessages();
+    for (const auto& size : windowSizes) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "mixer-with-song-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
 }
 
 TEST_CASE("MUTE lights up grey and SOLO yellow, both with a bar, and all the words can be read in every window")

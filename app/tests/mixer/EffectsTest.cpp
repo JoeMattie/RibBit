@@ -1,0 +1,451 @@
+// The sends of the tracks and the settings of the effects, in both parts of the mixer.
+
+#include "FaderMouse.h"
+#include "MixerRig.h"
+
+using namespace iconsequence;
+using test::FaderMouse;
+using test::MixerRig;
+
+namespace {
+struct EffectsRig : MixerRig {
+    const Effect& effect(int place) const { return app.editor.song().effects[static_cast<std::size_t>(place - 1)]; }
+    const Delay& delay(int place = 1) const { return std::get<Delay>(effect(place)); }
+    const Reverb& reverb(int place = 1) const { return std::get<Reverb>(effect(place)); }
+    int sent(int track, int place) const
+    {
+        return settings(track - 1).sends[static_cast<std::size_t>(place - 1)].value();
+    }
+
+    juce::Button& plus(int place) { return test::find(*panel, "Add an effect to FX " + juce::String(place)); }
+    juce::Button& remove(int place) { return test::find(*panel, "Remove FX " + juce::String(place)); }
+    juce::Button& onButton(int place) { return test::find(*panel, "FX " + juce::String(place) + " on"); }
+    void press(juce::Button& button)
+    {
+        button.onClick();
+        deliverChanges();
+    }
+};
+
+const juce::StringArray settingNames{"Left", "Right", "Repeats", "High cut", "Volume"};
+const juce::StringArray reverbSettingNames{"Length", "Gap", "Low cut", "High cut", "Volume"};
+
+juce::String textOf(mixer::SliderBox& box)
+{
+    return box.getTextFromValue(box.getValue());
+}
+
+// There are two of the same name, one for milliseconds and one for steps, and only one of them can be seen.
+mixer::SliderBox& gapOf(EffectsRig& rig, int place)
+{
+    auto& either = rig.setting(place, "Gap", "Reverb");
+    mixer::SliderBox* found = nullptr;
+    for (auto* child : either.getParentComponent()->getChildren())
+        if (child->isVisible() && child->getTitle() == either.getTitle()) {
+            CHECK(found == nullptr);
+            found = dynamic_cast<mixer::SliderBox*>(child);
+        }
+    REQUIRE(found != nullptr);
+    return *found;
+}
+} // namespace
+
+TEST_CASE("a new song has a delay in FX 1, and no track sends anything")
+{
+    EffectsRig rig;
+    for (int place = 1; place <= effectPlaceCount; ++place) {
+        CAPTURE(place);
+        CHECK(rig.plus(place).isVisible() == (place > 1));
+        CHECK(rig.remove(place).isVisible() == (place == 1));
+        CHECK(rig.onButton(place).isVisible() == (place == 1));
+        for (const auto& name : settingNames)
+            CHECK(rig.isShown(rig.setting(place, name)) == (place == 1));
+        for (int track = 1; track <= trackCount; ++track) {
+            CHECK(rig.send(track, place).amount() == 0);
+            CHECK(rig.send(track, place).isEnabled() == (place == 1));
+        }
+    }
+    const auto says = [&](const juce::String& name) { return textOf(rig.setting(1, name)); };
+    CHECK(says("Left") == "2 steps");
+    CHECK(says("Right") == "3 steps");
+    CHECK(says("Repeats") == "30%");
+    CHECK(says("High cut") == "4 kHz");
+    CHECK(says("Volume") == "70%");
+}
+
+TEST_CASE("each send changes its own amount and no other, and one drag is one step to undo")
+{
+    for (const auto& [track, place] : {std::pair{1, 1}, {7, 3}, {16, 8}}) {
+        CAPTURE(track);
+        CAPTURE(place);
+        EffectsRig rig;
+        for (int other = 2; other <= effectPlaceCount; ++other)
+            rig.add("Delay", other);
+        Song expected = rig.app.editor.song();
+        FaderMouse{rig.send(track, place)}.drag(-105.0f); // 100 count, because the first 5 can still be a tap.
+        CHECK(rig.sent(track, place) == 50);
+        expected.tracks[static_cast<std::size_t>(track - 1)].sends[static_cast<std::size_t>(place - 1)] = Volume{50};
+        CHECK(rig.app.editor.song() == expected);
+
+        rig.app.workspace.undo();
+        rig.deliverChanges();
+        CHECK(rig.sent(track, place) == 0);
+        CHECK(rig.send(track, place).amount() == 0);
+        rig.app.workspace.redo();
+        rig.deliverChanges();
+        CHECK(rig.send(track, place).amount() == 50);
+    }
+}
+
+TEST_CASE("a tap on a box changes nothing, also with an unsteady hand")
+{
+    EffectsRig rig;
+    const Song before = rig.app.editor.song();
+    for (auto* box : {&rig.send(1, 1), &rig.setting(1, "Left"), &rig.setting(1, "High cut")}) {
+        FaderMouse mouse{*box};
+        mouse.press(10.0f);
+        mouse.moveTo(7.0f);
+        mouse.moveTo(13.0f);
+        mouse.release();
+    }
+    CHECK(rig.app.editor.song() == before);
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("each setting changes only what it is called")
+{
+    EffectsRig rig;
+    const auto dragUp = [&](const juce::String& name) {
+        rig.app.workspace.change(setEffect(0, Delay{}));
+        rig.deliverChanges();
+        FaderMouse{rig.setting(1, name)}.drag(-500.0f);
+        return rig.delay();
+    };
+    Delay expected;
+    expected.left = EchoSteps{EchoSteps::highest};
+    CHECK(dragUp("Left") == expected);
+    expected = {};
+    expected.right = EchoSteps{EchoSteps::highest};
+    CHECK(dragUp("Right") == expected);
+    expected = {};
+    expected.repeats = Repeats{Repeats::highest};
+    CHECK(dragUp("Repeats") == expected);
+    expected = {};
+    expected.highCut = HighCut{HighCut::highest};
+    CHECK(dragUp("High cut") == expected);
+    expected = {};
+    expected.volume = Volume{Volume::highest};
+    CHECK(dragUp("Volume") == expected);
+}
+
+TEST_CASE("High cut goes through even numbers from 200 Hz to 20 kHz, and shows again what it has set")
+{
+    EffectsRig rig;
+    auto& box = rig.setting(1, "High cut");
+    juce::StringArray texts;
+    int last = 0;
+    for (int notch = juce::roundToInt(box.getMinimum()); notch <= juce::roundToInt(box.getMaximum()); ++notch) {
+        CAPTURE(notch);
+        box.setValue(notch, juce::sendNotificationSync);
+        const int hertz = rig.delay().highCut.value();
+        CHECK(hertz > last);
+        last = hertz;
+        rig.deliverChanges();
+        CHECK(box.amount() == notch);
+        texts.add(box.getTextFromValue(notch));
+    }
+    CHECK(texts[0] == "200 Hz");
+    CHECK(texts[1] == "220 Hz");
+    CHECK(texts[14] == "1 kHz");
+    CHECK(texts[22] == "2.5 kHz");
+    CHECK(texts[texts.size() - 1] == "20 kHz");
+}
+
+TEST_CASE("turns of the wheel over a box are one step to undo until another one moves")
+{
+    EffectsRig rig;
+    FaderMouse send{rig.send(3, 1)}, repeats{rig.setting(1, "Repeats")}, left{rig.setting(1, "Left")};
+    send.turnWheel(1);
+    send.turnWheel(1);
+    CHECK(rig.sent(3, 1) == 10);
+    repeats.turnWheel(1);
+    CHECK(rig.delay().repeats == Repeats{34});
+    left.turnWheel(1);
+    CHECK(rig.delay().left == EchoSteps{3});
+
+    rig.app.workspace.undo();
+    CHECK(rig.delay() == Delay{.repeats = Repeats{34}});
+    rig.app.workspace.undo();
+    CHECK(rig.delay() == Delay{});
+    CHECK(rig.sent(3, 1) == 10);
+    rig.app.workspace.undo();
+    CHECK(rig.sent(3, 1) == 0);
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("arrow keys change a box by the smallest amount, and a double-click returns it to its usual one")
+{
+    EffectsRig rig;
+    auto& send = rig.send(2, 1);
+    auto& left = rig.setting(1, "Left");
+    CHECK(send.keyPressed(juce::KeyPress{juce::KeyPress::upKey}));
+    CHECK(rig.sent(2, 1) == 1);
+    CHECK(left.keyPressed(juce::KeyPress{juce::KeyPress::rightKey}));
+    CHECK(rig.delay().left == EchoSteps{3});
+    FaderMouse{send}.doubleClick();
+    CHECK(rig.sent(2, 1) == 0);
+    FaderMouse{left}.doubleClick();
+    CHECK(rig.delay().left == Delay{}.left);
+}
+
+TEST_CASE("an effect can be put in and taken out, with Undo, and the sends to its place stay")
+{
+    EffectsRig rig;
+    rig.add("Delay", 4);
+    CHECK(rig.effect(4) == Effect{Delay{}});
+    CHECK(rig.isShown(rig.setting(4, "Left")));
+    CHECK(rig.send(1, 4).isEnabled());
+    FaderMouse{rig.send(1, 4)}.drag(-65.0f);
+    CHECK(rig.sent(1, 4) == 30);
+
+    rig.press(rig.remove(4));
+    CHECK(rig.effect(4) == Effect{NoEffect{}});
+    CHECK_FALSE(rig.isShown(rig.setting(4, "Left")));
+    CHECK(rig.plus(4).isVisible());
+    CHECK_FALSE(rig.send(1, 4).isEnabled());
+    CHECK(rig.send(1, 4).amount() == 30);
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.effect(4) == Effect{Delay{}});
+    CHECK(rig.send(1, 4).isEnabled());
+}
+
+TEST_CASE("a reverb from the list of the plus has its usual settings, and Undo takes it out again")
+{
+    EffectsRig rig;
+    rig.add("Reverb", 3);
+    CHECK(rig.effect(3) == Effect{Reverb{}});
+    CHECK_FALSE(rig.plus(3).isVisible());
+    CHECK(rig.onButton(3).getToggleState());
+    CHECK(rig.send(1, 3).isEnabled());
+    for (const auto& name : settingNames)
+        CHECK_FALSE(rig.isShown(rig.setting(3, name)));
+    juce::StringArray texts;
+    for (const auto& name : reverbSettingNames)
+        texts.add(textOf(name == "Gap" ? gapOf(rig, 3) : rig.setting(3, name, "Reverb")));
+    CHECK(texts.joinIntoString(", ") == "1.8 s, 10 ms, 200 Hz, 6.3 kHz, 70%");
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.effect(3) == Effect{NoEffect{}});
+    CHECK(rig.plus(3).isVisible());
+    CHECK_FALSE(rig.isShown(rig.setting(3, "Length", "Reverb")));
+}
+
+TEST_CASE("each setting of a reverb changes only what it is called")
+{
+    EffectsRig rig;
+    const auto dragUp = [&](const juce::String& name, const Reverb& before = {}) {
+        rig.app.workspace.change(setEffect(0, before));
+        rig.deliverChanges();
+        FaderMouse{name == "Gap" ? gapOf(rig, 1) : rig.setting(1, name, "Reverb")}.drag(-500.0f);
+        return rig.reverb();
+    };
+    CHECK(dragUp("Length") == Reverb{.length = ReverbLength{ReverbLength::highest}});
+    CHECK(dragUp("Gap") == Reverb{.gap = ReverbGap{ReverbGap::highest}});
+    CHECK(dragUp("Gap", {.gapSync = true}) ==
+          Reverb{.gapSync = true, .gapSteps = ReverbGapSteps{ReverbGapSteps::highest}});
+    CHECK(dragUp("Low cut") == Reverb{.lowCut = LowCut{LowCut::highest}});
+    CHECK(dragUp("High cut") == Reverb{.highCut = HighCut{HighCut::highest}});
+    CHECK(dragUp("Volume") == Reverb{.volume = Volume{Volume::highest}});
+}
+
+TEST_CASE("Sync changes Gap between milliseconds and steps, and each keeps its amount")
+{
+    EffectsRig rig;
+    rig.add("Reverb", 2);
+    auto& sync = test::find(*rig.panel, "FX 2 Reverb Gap sync");
+    CHECK_FALSE(sync.getToggleState());
+    gapOf(rig, 2).setValue(40, juce::sendNotificationSync);
+    rig.press(sync);
+    CHECK(sync.getToggleState());
+    CHECK(rig.reverb(2) == Reverb{.gapSync = true, .gap = ReverbGap{40}});
+    CHECK(textOf(gapOf(rig, 2)) == "0.5 steps");
+    gapOf(rig, 2).setValue(10, juce::sendNotificationSync);
+    CHECK(textOf(gapOf(rig, 2)) == "1 step");
+    rig.press(sync);
+    CHECK(rig.reverb(2) == Reverb{.gap = ReverbGap{40}, .gapSteps = ReverbGapSteps{10}});
+    CHECK(textOf(gapOf(rig, 2)) == "40 ms");
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(sync.getToggleState());
+    CHECK(textOf(gapOf(rig, 2)) == "1 step");
+}
+
+TEST_CASE("an effect that comes back while the list is open is not written over")
+{
+    EffectsRig rig;
+    const Delay slow{.left = EchoSteps{9}};
+    {
+        test::ListsInside lists{*rig.panel};
+        rig.plus(2).onClick();
+        rig.app.workspace.change(setEffect(1, slow));
+        lists.choose("Reverb");
+        test::deliverMessages();
+    }
+    CHECK(rig.effect(2) == Effect{slow});
+}
+
+TEST_CASE("every setting has room for its name and any amount, and shows again what it has set")
+{
+    EffectsRig rig;
+    rig.add("Reverb", 2);
+    const std::vector<Effect> effects{Delay{}, Reverb{}, Reverb{.gapSync = true}};
+    for (const auto& effect : effects) {
+        const auto* kind = mixer::kindOf(effect);
+        REQUIRE(kind != nullptr);
+        CHECK(kind->usual.index() == effect.index());
+        for (const auto& row : kind->rows)
+            for (const auto& setting : row.settings) {
+                if (!setting.isShown(effect))
+                    continue;
+                CAPTURE(setting.name);
+                Effect changed = effect;
+                setting.write(changed, setting.read(effect));
+                CHECK(changed == effect); // The box shows the usual amount as it is.
+                int widest = 0;
+                for (int amount = setting.lowest; amount <= setting.highest; ++amount) {
+                    setting.write(changed, amount);
+                    CHECK(setting.read(changed) == amount);
+                    widest = std::max(
+                        widest, juce::GlyphArrangement::getStringWidthInt(look::font::heading(), setting.text(amount)));
+                }
+                const int name = juce::GlyphArrangement::getStringWidthInt(look::font::label(), setting.name);
+                const int place = effect.index() == Effect{Delay{}}.index() ? 1 : 2;
+                constexpr int edges = 12, space = 4;
+                CHECK(name + space + widest + edges <= rig.setting(place, setting.name, kind->name).getWidth());
+            }
+    }
+}
+
+TEST_CASE("On switches an effect off and on, and its settings and sends stay and can still change")
+{
+    EffectsRig rig;
+    FaderMouse{rig.send(1, 1)}.drag(-65.0f);
+    rig.deliverChanges();
+    const auto before = rig.app.editor.song();
+    CHECK(rig.onButton(1).getToggleState());
+
+    rig.press(rig.onButton(1));
+    Delay off;
+    off.isOn = false;
+    CHECK(rig.effect(1) == Effect{off});
+    CHECK(rig.sent(1, 1) == 30);
+    CHECK_FALSE(rig.onButton(1).getToggleState());
+
+    FaderMouse{rig.setting(1, "Volume")}.drag(-20.0f);
+    FaderMouse{rig.send(2, 1)}.drag(-65.0f);
+    rig.deliverChanges();
+    CHECK(rig.delay().volume > off.volume);
+    CHECK(rig.sent(2, 1) == 30);
+    CHECK_FALSE(rig.delay().isOn);
+
+    rig.press(rig.onButton(1));
+    CHECK(rig.delay().isOn);
+    CHECK(rig.onButton(1).getToggleState());
+    for (int step = 0; step < 4; ++step)
+        rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.app.editor.song() == before);
+    CHECK(rig.onButton(1).getToggleState());
+}
+
+TEST_CASE("undo or another song while a box is held sticks, until the box is pressed again")
+{
+    for (const bool isSend : {false, true})
+        for (const bool opensSong : {false, true}) {
+            CAPTURE(isSend);
+            CAPTURE(opensSong);
+            EffectsRig rig;
+            auto& box = isSend ? rig.send(1, 1) : rig.setting(1, "Volume");
+            const int usual = box.amount();
+            FaderMouse mouse{box};
+            mouse.press(100.0f);
+            mouse.moveTo(60.0f);
+            REQUIRE(box.amount() != usual);
+            if (opensSong)
+                REQUIRE(rig.app.workspace.openSong(makeNewSong()).ok());
+            else
+                rig.app.workspace.undo();
+            const Song after = rig.app.editor.song();
+            mouse.moveTo(20.0f);
+            mouse.release();
+            CHECK(rig.app.editor.song() == after);
+            CHECK(box.amount() == usual);
+            mouse.drag(-45.0f);
+            CHECK(box.amount() > usual);
+        }
+}
+
+TEST_CASE("taking an effect out while one of its settings is held leaves the place empty")
+{
+    EffectsRig rig;
+    FaderMouse mouse{rig.setting(1, "Volume")};
+    mouse.press(100.0f);
+    mouse.moveTo(60.0f);
+    rig.app.workspace.change(setEffect(0, NoEffect{}));
+    mouse.moveTo(20.0f);
+    mouse.release();
+    CHECK(rig.effect(1) == Effect{NoEffect{}});
+}
+
+TEST_CASE("the panel may close while a box is held, and that ends the step to undo")
+{
+    EffectsRig rig;
+    FaderMouse mouse{rig.send(1, 1)};
+    mouse.press(100.0f);
+    mouse.moveTo(60.0f);
+    const int sent = rig.sent(1, 1);
+    REQUIRE(sent > 0);
+    rig.panel.reset();
+    CHECK(rig.sent(1, 1) == sent);
+    rig.app.workspace.undo();
+    CHECK(rig.sent(1, 1) == 0);
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("every box lies in its part of the mixer, and none covers another")
+{
+    EffectsRig rig;
+    for (int place = 2; place <= effectPlaceCount; ++place)
+        rig.add(place % 2 == 0 ? "Reverb" : "Delay", place);
+    const auto check = [](juce::Component& part) {
+        std::vector<juce::Rectangle<int>> places;
+        const std::function<void(juce::Component&)> collect = [&](juce::Component& component) {
+            for (auto* child : component.getChildren()) {
+                if (dynamic_cast<juce::Slider*>(child) != nullptr || dynamic_cast<juce::Button*>(child) != nullptr ||
+                    dynamic_cast<juce::Label*>(child) != nullptr) {
+                    if (child->isVisible())
+                        places.push_back(part.getLocalArea(child, child->getLocalBounds()));
+                } else if (child->isVisible()) {
+                    collect(*child);
+                }
+            }
+        };
+        collect(part);
+        for (std::size_t one = 0; one < places.size(); ++one) {
+            CAPTURE(places[one].toString());
+            CHECK(part.getLocalBounds().contains(places[one]));
+            CHECK(places[one].getHeight() >= 20);
+            for (std::size_t other = one + 1; other < places.size(); ++other)
+                CHECK_FALSE(places[one].intersects(places[other]));
+        }
+        return static_cast<int>(places.size());
+    };
+    // Each track has a fader, a number, MUTE and SOLO beside its sends, and Master the first two.
+    CHECK(check(rig.board()) == trackCount * (effectPlaceCount + 4) + 2);
+    // Each effect has On and Remove beside its settings, and a reverb also Sync.
+    CHECK(check(*rig.panel) == effectPlaceCount * (settingNames.size() + 2) + effectPlaceCount / 2);
+}

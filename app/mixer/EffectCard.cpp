@@ -1,0 +1,129 @@
+#include "EffectCard.h"
+
+namespace iconsequence::mixer {
+
+namespace {
+constexpr int insideEdge = 6;
+constexpr int headerHeight = 24;
+constexpr int onWidth = 30;
+constexpr int removeWidth = 22;
+constexpr int besideName = 6;
+constexpr int placeNameWidth = 34;
+} // namespace
+
+EffectCard::PlusButton::PlusButton(const juce::String& placeName) : Button(placeName)
+{
+    setTitle("Add an effect to " + placeName);
+    setTooltip("Adds an effect to " + placeName + ". Turn up " + placeName + " on a track to hear it.");
+}
+
+void EffectCard::PlusButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
+{
+    look::drawButtonBody(g, *this, getLocalBounds(), look::colour::panel, look::colour::divider, isHovered, isPressed);
+    g.setColour(look::colour::textQuiet);
+    const auto words = getLocalBounds().withSizeKeepingCentre(getWidth(), 48);
+    g.setFont(look::font::readout());
+    g.drawText("+", words.withHeight(24), juce::Justification::centred, false);
+    g.setFont(look::font::label());
+    g.drawText(getName(), words.withTrimmedTop(24), juce::Justification::centred, false);
+}
+
+EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
+{
+    setName("FX " + juce::String(number));
+    setTitle(getName());
+    setFocusContainerType(FocusContainerType::focusContainer);
+
+    for (const auto& kind : effectKinds()) {
+        auto* each = controls.add(new EffectControls(kind, getName() + " " + kind.name));
+        each->onChange = [this](SliderBox& box, const Effect& effect) { onChange(box, effect); };
+        each->beforePress = [this] { beforePress(); };
+        each->onPress = [this](const Effect& effect) { onReplace(effect); };
+        addChildComponent(each);
+    }
+    onButton.setTitle(getName() + " on");
+    onButton.setTooltip("Off, you hear the song without the effect. Its settings and what the tracks send here stay.");
+    onButton.setToggleable(true); // Screen readers say whether it is on.
+    onButton.onClick = [this] { onSwitch(); };
+    takeOut.setTitle("Remove " + getName());
+    takeOut.setTooltip("Takes the effect out. What the tracks send here stays as it is.");
+    takeOut.onClick = [this] { onReplace(NoEffect{}); };
+    for (auto* button : {&onButton, &takeOut}) {
+        look::setSmallWords(*button);
+        button->setMouseClickGrabsKeyboardFocus(false);
+        addChildComponent(button);
+    }
+    plus.onClick = [this] { openListOfKinds(); };
+    addAndMakeVisible(plus);
+}
+
+std::vector<SliderBox*> EffectCard::boxes() const
+{
+    std::vector<SliderBox*> all;
+    for (const auto* each : controls)
+        all.insert(all.end(), each->boxes().begin(), each->boxes().end());
+    return all;
+}
+
+void EffectCard::openListOfKinds()
+{
+    juce::PopupMenu menu;
+    int item = 0;
+    for (const auto& kind : effectKinds())
+        menu.addItem(++item, kind.name);
+    const auto options =
+        juce::PopupMenu::Options{}.withTargetComponent(plus).withStandardItemHeight(look::size::touchTarget);
+    menu.showMenuAsync(options, [card = SafePointer<EffectCard>{this}](int chosen) {
+        if (card == nullptr || chosen == 0)
+            return;
+        card->beforePress();
+        if (card->isEmpty()) // Undo may have brought an effect back while the list was open.
+            card->onReplace(effectKinds()[static_cast<size_t>(chosen - 1)].usual);
+    });
+}
+
+void EffectCard::show(const Effect& effect)
+{
+    const bool isOtherKind = std::exchange(shown, effect).index() != effect.index();
+    plus.setVisible(isEmpty());
+    onButton.setVisible(!isEmpty());
+    onButton.setToggleState(isSwitchedOn(effect), juce::dontSendNotification);
+    takeOut.setVisible(!isEmpty());
+    for (auto* each : controls)
+        each->show(effect);
+    if (isOtherKind)
+        repaint();
+}
+
+void EffectCard::forgetInput()
+{
+    for (auto* each : controls)
+        each->forgetInput();
+}
+
+void EffectCard::paint(juce::Graphics& g)
+{
+    if (plus.isVisible())
+        return;
+    g.setColour(look::colour::divider);
+    g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), look::size::corner, 1.0f);
+    g.setColour(look::colour::text);
+    g.setFont(look::font::heading());
+    auto words = onButton.getBounds().withLeft(onButton.getRight() + besideName).withRight(takeOut.getX());
+    g.drawText(getName(), words.removeFromLeft(placeNameWidth), juce::Justification::centredLeft, false);
+    g.setFont(look::font::label());
+    g.drawText(nameOf(shown), words, juce::Justification::centredLeft, false);
+}
+
+void EffectCard::resized()
+{
+    plus.setBounds(getLocalBounds());
+    auto area = getLocalBounds().reduced(insideEdge, 5);
+    auto header = area.removeFromTop(headerHeight);
+    onButton.setBounds(header.removeFromLeft(onWidth));
+    takeOut.setBounds(header.removeFromRight(removeWidth));
+    for (auto* each : controls)
+        each->setBounds(area);
+}
+
+} // namespace iconsequence::mixer

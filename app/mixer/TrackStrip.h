@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SliderBox.h"
 #include "VolumeControl.h"
 
 namespace iconsequence::mixer {
@@ -11,7 +12,8 @@ public:
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 };
 
-// The strip of one track: its volume, with MUTE and SOLO under the number.
+// The strip of one track: what it sends to each place of the rack, and under that its volume, with MUTE and SOLO under
+// the number.
 class TrackStrip final : public VolumeControl {
 public:
     // The number counts from 1, as on screen.
@@ -19,19 +21,31 @@ public:
 
     // The last one says why MUTE or SOLO silences the track. It is empty while the track can be heard.
     void show(const TrackSettings&, const juce::String& whySilent);
+    // Nothing can be sent to an empty place.
+    void showEffects(const EffectPlaces&);
     // The same as showInNote() for the two buttons.
     void showSwitchesInNote(bool isMuteInNote, bool isSoloInNote);
+    void forgetInput();
 
     // A button was pressed. It only lights up or goes out when show() says so.
     std::function<void()> onMute;
     std::function<void()> onSolo;
 
+    const juce::OwnedArray<SliderBox>& sendBoxes() const { return sends; } // One for each place.
+
     void paintOverChildren(juce::Graphics&) override;
     void resized() override;
 
+    // From the top of one send to the next, how much of the strip lies above the first, and what all of them take.
+    static constexpr int sendStep = 25;
+    static constexpr int aboveSends = 18;
+    static constexpr int spaceForSends = effectPlaceCount * sendStep + 12;
+
 private:
+    void addSends();
     void add(juce::TextButton&, juce::Colour whenOn, const juce::String& name, const juce::String& explanation);
 
+    juce::OwnedArray<SliderBox> sends;
     juce::TextButton mute{"MUTE"};
     juce::TextButton solo{"SOLO"};
     SilentSign silentSign;
