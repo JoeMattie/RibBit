@@ -170,11 +170,17 @@ const std::vector<NamedSkin>& readyMadeSkins()
     return skins;
 }
 
-const NamedSkin& chosenSkin(const juce::PropertySet& settings)
+const NamedSkin* readyMadeSkin(const juce::String& name)
 {
     const auto& skins = readyMadeSkins();
-    const auto found = std::ranges::find(skins, settings.getValue(setting), &NamedSkin::name);
-    return found != skins.end() ? *found : skins.front();
+    const auto found = std::ranges::find(skins, name, &NamedSkin::name);
+    return found != skins.end() ? &*found : nullptr;
+}
+
+const NamedSkin& chosenSkin(const juce::PropertySet& settings)
+{
+    const auto* found = readyMadeSkin(settings.getValue(setting));
+    return found != nullptr ? *found : readyMadeSkins().front();
 }
 
 void choose(const NamedSkin& chosen, juce::PropertySet& settings, juce::Component& window)
