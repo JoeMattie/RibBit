@@ -17,7 +17,8 @@ public:
     std::vector<SliderBox*> boxes() const override { return bands.boxes(); }
 
     void show(const Effect&) override;
-    void forgetInput() override { bands.forgetInput(); }
+    void forgetInput() override;
+    juce::String hint() const override;
 
 private:
     void choose(int band);

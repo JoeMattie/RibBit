@@ -13,6 +13,7 @@ public:
     EffectControls(const EffectKind&, const juce::String& title, int rowsInHeight = 5);
 
     void show(const Effect&); // Whatever stands in the place now.
+    void showHint(const juce::String&); // In the place of the note of the effect. Empty to show that again.
     void forgetInput();
 
     const juce::OwnedArray<SliderBox>& boxes() const { return sliders; }
@@ -35,6 +36,7 @@ private:
     const EffectKind& kind;
     const int rowsInHeight;
     Effect shown;
+    juce::String hint;
     // Both are in the order of the rows.
     juce::OwnedArray<SliderBox> sliders;
     juce::OwnedArray<juce::TextButton> buttons;

@@ -12,7 +12,7 @@ public:
     explicit EffectCard(int number);
 
     void show(const Effect&);
-    void showLargeViewOpen(bool);
+    void showLargeViewOpen(bool, const juce::String& hint = {}); // The hint stands in the card meanwhile.
     void forgetInput(); // Forgets a drag. For another song, which it was not meant for.
 
     std::vector<SliderBox*> boxes() const; // Of all kinds of effects.

@@ -91,6 +91,12 @@ void EffectControls::show(const Effect& effect)
     }
 }
 
+void EffectControls::showHint(const juce::String& hintToShow)
+{
+    hint = hintToShow;
+    repaint();
+}
+
 void EffectControls::forgetInput()
 {
     for (auto* box : sliders)
@@ -107,7 +113,9 @@ void EffectControls::paint(juce::Graphics& g)
     g.setColour(look::colour::textQuiet);
     g.setFont(look::font::label());
     const auto underRows = getLocalBounds().withTrimmedTop(static_cast<int>(kind.rows.size()) * rowHeight());
-    g.drawFittedText(kind.note, underRows.reduced(2, spaceBetweenRows), juce::Justification::centredLeft, 2, 1.0f);
+    const auto text = hint.isNotEmpty() ? hint : juce::String{kind.note};
+    const int lines = hint.isNotEmpty() ? 5 : 2;
+    g.drawFittedText(text, underRows.reduced(2, spaceBetweenRows), juce::Justification::centredLeft, lines, 1.0f);
 }
 
 void EffectControls::resized()

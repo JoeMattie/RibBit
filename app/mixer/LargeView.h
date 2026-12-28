@@ -15,14 +15,17 @@ public:
     virtual juce::Component& picture() = 0;
     virtual juce::Component& settings() = 0;
     virtual std::vector<SliderBox*> boxes() const = 0;
+    virtual juce::String hint() const = 0; // What a hand can do in the picture.
 
     virtual void show(const Effect&) = 0; // Always of the kind that the view belongs to.
     virtual void forgetInput() = 0;       // Forgets a drag. For another song, or when the view closes.
 
-    std::function<void(juce::Component&, const Effect&)>
-        onChange;                               // This part was moved, and here is the effect with it.
-    std::function<void(const Effect&)> onPress; // The same for a button.
-    std::function<void()> beforePress;          // For a last call of show().
+    // Something was moved, or a button pressed, and this is the effect with it.
+    std::function<void(juce::Component&, const Effect&)> onChange;
+    std::function<void(const Effect&)> onPress;
+
+    std::function<void()> onGrab, onLetGo; // Of something in the picture. All between them is one step to undo.
+    std::function<void()> beforePress;     // For a last call of show().
 };
 
 } // namespace iconsequence::mixer

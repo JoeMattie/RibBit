@@ -12,6 +12,9 @@ struct EqBandSettings {
 
 const std::array<EqBandSettings, Eq::bandCount>& eqBandSettings();
 
+// So many steps of the box for Q further up, or down below 0.
+EqQ narrower(EqQ, int steps);
+
 juce::String nameOf(EqBand::Type);
 juce::String hertzText(int hertz); // Such as "80 Hz" and "3.15 kHz"
 juce::String gainText(EqGain);     // Such as "+3.5 dB"

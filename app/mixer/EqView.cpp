@@ -11,6 +11,14 @@ EqView::EqView(AppContext& context) : sound(context.sound)
     };
     bands.onPress = [this](const Effect& effect) { onPress(effect); };
     bands.beforePress = [this] { beforePress(); };
+    curve.onTouch = [this](int band) { choose(band); };
+    curve.onChange = [this](const Eq& eq) {
+        show(eq);
+        onChange(curve, eq);
+    };
+    curve.onGrab = [this] { onGrab(); };
+    curve.onLetGo = [this] { onLetGo(); };
+    curve.beforeMove = [this] { beforePress(); };
     choose(0);
     sound.addChangeListener(this);
     useSampleRate();
@@ -25,6 +33,17 @@ void EqView::show(const Effect& effect)
 {
     curve.show(std::get<Eq>(effect));
     bands.show(effect);
+}
+
+void EqView::forgetInput()
+{
+    curve.forgetInput();
+    bands.forgetInput();
+}
+
+juce::String EqView::hint() const
+{
+    return "Drag a point to change Frequency and Gain. The wheel, or a drag with the right button, changes Q.";
 }
 
 void EqView::choose(int band)

@@ -1,17 +1,29 @@
 #pragma once
 
+#include "../controls/EscapeWhileHeld.h"
+#include "../controls/WheelNotches.h"
 #include "core/model/Eq.h"
 
 namespace iconsequence::mixer {
 
 // How much louder or quieter an EQ makes each tone. The low ones are at the left. Each band has a point with its
 // number, and the chosen one shows what it does alone.
+//
+// A point can be dragged for Frequency and Gain. A pass has no gain, so its Q changes instead. The right button and the
+// wheel change the Q of every band. A point moves by as much as the hand does, and a tap alone moves nothing.
 class EqCurve final : public juce::Component {
 public:
     EqCurve();
 
-    void show(const Eq&);
+    void show(const Eq&); // Another EQ than before ends a drag.
     void choose(int band);
+    void forgetInput();
+
+    std::function<void(int band)> onTouch;   // A hand took hold of the point of this band, or turned the wheel over it.
+    std::function<void(const Eq&)> onChange; // A point was moved, and this is the EQ with it.
+    std::function<void()> onGrab, onLetGo;   // All between them is one step to undo.
+    std::function<void()> beforeMove;        // For a last call of show().
+
     // Where a tone that gets louder by so much lies in the picture.
     juce::Point<float> placeOf(double hertz, double decibels) const { return {xOf(hertz), yOf(decibels)}; }
 
@@ -21,14 +33,37 @@ public:
     void resized() override { workOut(); }
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
+    void mouseMove(const juce::MouseEvent&) override;
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
+    void mouseDoubleClick(const juce::MouseEvent&) override;
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+
 private:
     using Gains = std::array<float, Eq::bandCount>; // In decibels, of each band.
+
+    struct Held {
+        int band;
+        int finger;
+        bool isForWidth;
+        EqBand before;
+        bool isMoving = false;
+        juce::Point<float> slipped = {}; // The part of the movement that could still have been a tap.
+    };
 
     juce::Rectangle<float> plot() const;
     float xOf(double hertz) const;
     float yOf(double decibels) const;
     juce::Point<float> pointOf(int band) const;
+    juce::Point<float> visiblePointOf(int band) const;
     void workOut();
+
+    bool isHeldBy(const juce::MouseEvent&) const;
+    std::optional<int> bandAt(juce::Point<float>) const;
+    EqBand movedBy(EqBand, juce::Point<float> distance) const;
+    void change(int band, const EqBand&);
+    void takeBack();
 
     void paintScale(juce::Graphics&) const;
     void paintCurves(juce::Graphics&) const;
@@ -38,6 +73,11 @@ private:
     int chosen = 0;
     double sampleRate = 48000;
     std::vector<Gains> columns; // From the left to the right end of the plot.
+
+    std::optional<Held> held;
+    EscapeWhileHeld escape{*this, [this] { takeBack(); }};
+    WheelNotches notches;
+    std::optional<int> underWheel; // It stays while the pointer does, because the wheel moves the point of a pass away.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EqCurve)
 };

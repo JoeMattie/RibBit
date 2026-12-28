@@ -14,6 +14,9 @@ constexpr float betweenColumns = 2.0f;
 constexpr double mostDecibels = 18; // At the top, and as much below 0 at the bottom.
 constexpr double tenfolds = 3;      // From 20 Hz to 20 kHz.
 constexpr float numberRadius = 10.0f;
+constexpr float reach = look::size::touchTarget / 2.0f; // Around the middle of a point
+constexpr float tapSlip = 5.0f;                         // How far the mouse or a finger may slip during a tap.
+constexpr float dragForStepOfQ = 6.0f;
 
 // For people who do not see it.
 juce::String inWords(const Eq& eq)
@@ -51,6 +54,7 @@ void EqCurve::show(const Eq& eq)
 {
     if (std::exchange(shown, eq) == eq)
         return;
+    forgetInput(); // Or the hand would write over what came from elsewhere.
     setDescription(inWords(eq));
     workOut();
     repaint();
@@ -94,6 +98,148 @@ juce::Point<float> EqCurve::pointOf(int number) const
     const double decibels =
         band.type == EqBand::Type::pass ? 20 * std::log10(band.q.value() / 10.0) : band.gain.value() / 2.0;
     return placeOf(band.frequency.value(), decibels);
+}
+
+std::optional<int> EqCurve::bandAt(juce::Point<float> place) const
+{
+    std::optional<int> nearest;
+    float shortest = reach;
+    const auto tryBand = [&](int band) {
+        if (const auto distance = place.getDistanceFrom(visiblePointOf(band)); distance < shortest) {
+            nearest = band;
+            shortest = distance;
+        }
+    };
+    tryBand(chosen); // It lies over others in the same place.
+    for (int band = 0; band < Eq::bandCount; ++band)
+        tryBand(band);
+    return nearest;
+}
+
+void EqCurve::mouseMove(const juce::MouseEvent& event)
+{
+    underWheel.reset();
+    setMouseCursor(bandAt(event.position) ? juce::MouseCursor::UpDownLeftRightResizeCursor
+                                          : juce::MouseCursor::NormalCursor);
+}
+
+void EqCurve::mouseDown(const juce::MouseEvent& event)
+{
+    if (held)
+        return; // By another finger.
+    beforeMove();
+    const auto band = bandAt(event.position);
+    if (!band || getParentComponent() == nullptr) // The EQ may be gone.
+        return;
+    // On a Mac, a click with Ctrl counts as one with the right button.
+    held.emplace(
+        Held{*band, event.source.getIndex(), event.mods.isPopupMenu(), shown.bands[static_cast<size_t>(*band)]});
+    underWheel.reset();
+    escape.pressed();
+    onTouch(*band);
+    onGrab();
+}
+
+bool EqCurve::isHeldBy(const juce::MouseEvent& event) const
+{
+    return held && held->finger == event.source.getIndex();
+}
+
+void EqCurve::mouseDrag(const juce::MouseEvent& event)
+{
+    if (isHeldBy(event))
+        beforeMove();
+    if (!isHeldBy(event)) // Also after beforeMove().
+        return;
+    const auto moved = event.position - event.mouseDownPosition;
+    const auto distance = moved.getDistanceFromOrigin();
+    if (!held->isMoving && distance < tapSlip)
+        return;
+    if (!std::exchange(held->isMoving, true))
+        held->slipped = moved * (tapSlip / distance); // Without a jump, and also a fast first movement counts.
+    change(held->band, movedBy(held->before, moved - held->slipped)); // From where it began, so nothing adds up.
+}
+
+EqBand EqCurve::movedBy(EqBand band, juce::Point<float> distance) const
+{
+    if (held->isForWidth) {
+        band.q = narrower(band.q, juce::roundToInt(-distance.y / dragForStepOfQ));
+        return band;
+    }
+    const auto area = plot();
+    const double timesHigher = std::pow(10.0, tenfolds * distance.x / area.getWidth());
+    band.frequency = EqFrequency::clamped(juce::roundToInt(band.frequency.value() * timesHigher));
+    const double louder = -distance.y * mostDecibels / (area.getHeight() / 2);
+    if (band.type == EqBand::Type::pass)
+        band.q = EqQ::clamped(juce::roundToInt(band.q.value() * juce::Decibels::decibelsToGain(louder)));
+    else
+        band.gain = EqGain::clamped(juce::roundToInt(band.gain.value() + 2 * louder));
+    return band;
+}
+
+void EqCurve::change(int band, const EqBand& changed)
+{
+    if (std::exchange(shown.bands[static_cast<size_t>(band)], changed) == changed)
+        return;
+    setDescription(inWords(shown));
+    workOut();
+    repaint();
+    onChange(shown);
+}
+
+// The last movement can arrive with the release alone.
+void EqCurve::mouseUp(const juce::MouseEvent& event)
+{
+    mouseDrag(event);
+    if (isHeldBy(event))
+        forgetInput();
+}
+
+void EqCurve::forgetInput()
+{
+    if (!std::exchange(held, std::nullopt))
+        return;
+    escape.released();
+    onLetGo();
+}
+
+void EqCurve::takeBack()
+{
+    if (!held)
+        return;
+    change(held->band, held->before);
+    forgetInput();
+}
+
+// JUCE calls this after the second release.
+void EqCurve::mouseDoubleClick(const juce::MouseEvent& event)
+{
+    if (held || event.mods.isPopupMenu())
+        return;
+    beforeMove();
+    if (const auto band = bandAt(event.position)) {
+        auto changed = shown.bands[static_cast<size_t>(*band)];
+        changed.gain = EqGain{0};
+        change(*band, changed);
+    }
+}
+
+void EqCurve::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
+{
+    if (held || event.mods.isAnyMouseButtonDown() || wheel.isInertial)
+        return;
+    beforeMove();
+    if (!underWheel)
+        underWheel = bandAt(event.position);
+    if (!underWheel)
+        return Component::mouseWheelMove(event, wheel);
+    const int turned = notches.add(movementOverValue(wheel, event.mods), wheel.isSmooth);
+    if (turned == 0)
+        return;
+    onTouch(*underWheel);
+    auto changed = shown.bands[static_cast<size_t>(*underWheel)];
+    changed.q = narrower(changed.q, turned);
+    change(*underWheel, changed);
 }
 
 void EqCurve::workOut()
@@ -183,9 +329,15 @@ void EqCurve::paintCurves(juce::Graphics& g) const
                  juce::PathStrokeType{2.5f});
 }
 
+// A point that lies outside is shown at the edge, where a hand can still take it.
+juce::Point<float> EqCurve::visiblePointOf(int band) const
+{
+    return plot().reduced(numberRadius).getConstrainedPoint(pointOf(band));
+}
+
 void EqCurve::paintPoint(juce::Graphics& g, int band) const
 {
-    const auto middle = plot().reduced(numberRadius).getConstrainedPoint(pointOf(band));
+    const auto middle = visiblePointOf(band);
     if (band == chosen) {
         g.setColour(look::colour::text.withMultipliedAlpha(0.6f));
         g.drawEllipse(juce::Rectangle<float>{28, 28}.withCentre(middle), look::size::outline);

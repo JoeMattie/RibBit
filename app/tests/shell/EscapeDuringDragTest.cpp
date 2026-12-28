@@ -3,6 +3,7 @@
 
 #include "../DoubleClickTime.h"
 #include "PageWithButtons.h"
+#include "mixer/EqCurve.h"
 #include "synth/ControlTile.h"
 
 using namespace iconsequence;
@@ -150,6 +151,37 @@ TEST_CASE("Escape takes out of an armed automation note what the drag has put th
         rig.release();
         CHECK(rig.now() == kept); // The note goes back to what it had, and does not lose it.
     }
+}
+
+TEST_CASE(
+    "Escape takes back the drag of a point of an EQ, and after that leaves its large view before the mixer closes")
+{
+    DragPage rig{"Mixer"};
+    REQUIRE(rig.workspace.change(setEffect(3, Eq{})));
+    rig.deliverChanges();
+    find(rig.page, "Edit FX 4").onClick();
+    const auto before = rig.now();
+    auto& curve = find<mixer::EqCurve>(rig.page, "Curve of the EQ");
+    const auto point = curve.placeOf(1000, 0);
+    rig.window.pressAt(curve, point, rig.time += 5000);
+    for (const float distance : {10.0f, 20.0f, 30.0f})
+        rig.window.dragTo(curve, point.translated(distance, -distance), rig.time += 20);
+    deliverMessages();
+    REQUIRE(rig.now() != before);
+    rig.escape();
+    CHECK(rig.now() == before);
+    rig.window.dragTo(curve, point.translated(-20.0f, 20.0f), rig.time += 20);
+    rig.window.releaseAt(curve, point.translated(-20.0f, 20.0f), rig.time += 20);
+    deliverMessages();
+    CHECK(rig.now() == before);
+    CHECK(curve.isShowing());
+
+    rig.escape();
+    CHECK_FALSE(curve.isShowing());
+    CHECK(rig.isPanelOpen());
+    rig.escape();
+    deliverMessages();
+    CHECK_FALSE(rig.isPanelOpen());
 }
 
 TEST_CASE("after Escape, the slider and its number show the value from before the drag")

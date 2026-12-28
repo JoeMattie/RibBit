@@ -89,7 +89,7 @@ void MixerPanel::openLargeView(int place)
         card->forgetInput();
         card->setVisible(card == cards[place]);
     }
-    cards[place]->showLargeViewOpen(true);
+    cards[place]->showLargeViewOpen(true, view->hint());
     addAndMakeVisible(view->settings());
     board.showPicture(view->picture(), place);
     showSong();
@@ -124,6 +124,8 @@ void MixerPanel::connect(mixer::LargeView& view)
         if (open)
             press(setEffect(open->place, effect));
     };
+    view.onGrab = [this] { grab(); };
+    view.onLetGo = [this] { letGo(); };
     view.beforePress = [this] { showSong(); };
 }
 

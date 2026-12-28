@@ -138,6 +138,12 @@ const std::array<EqBandSettings, Eq::bandCount>& eqBandSettings()
     return all;
 }
 
+EqQ narrower(EqQ q, int steps)
+{
+    const int highest = static_cast<int>(widths.size()) - 1;
+    return EqQ{widths[static_cast<size_t>(juce::jlimit(0, highest, nearestWidth(q) + steps))]};
+}
+
 juce::String nameOf(EqBand::Type type)
 {
     switch (type) {
