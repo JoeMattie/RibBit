@@ -85,8 +85,8 @@ public:
             voices[index].follow(&sounds[track], framesInStep);
             voices[index].addTo(tracks[track]);
         }
-        const FaderPlaces faders = fadersOf(settings, Volume{Volume::highest});
-        mixer.mix({faders, settings, effects, framesInStep}, tracks, earlier, {left, right});
+        const FaderPlaces faders = fadersOf(song.tracks, Volume{Volume::highest});
+        mixer.mix({faders, rack, framesInStep}, tracks, earlier, {left, right});
     }
 
     bool areAllHeld() const { return std::ranges::all_of(voices, &Voice::isHeld); }
@@ -103,8 +103,8 @@ private:
 
     std::vector<InstrumentSound> sounds;
     std::vector<Voice> voices;
-    std::array<TrackSettings, trackCount> settings{};
-    EffectPlaces effects = usualEffects(); // No track sends to them.
+    const Song song{}; // No track sends to its effects.
+    const HeardRack rack = rackOf(song);
     Mixer mixer;
     TrackBuffers buffers{framesInBlock}, earlierBuffers{framesInBlock};
     std::vector<float> left = std::vector<float>(framesInBlock), right = left;

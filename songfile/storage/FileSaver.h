@@ -29,6 +29,10 @@ public:
 
     SaveEnd save(const FileToSave& file);
 
+    /// Gives a file with this content another name or another folder on the same drive. See SafeSave::rename().
+    RenameEnd rename(const std::filesystem::path& file, const std::filesystem::path& newFile,
+                     const Checksum& content);
+
     /// Looks how the saves ended that a crash or a failing drive has cut short, and tidies up. Call it at the start,
     /// and every 10 seconds. Only what the person should hear comes back, and only once: a save that cannot finish, one
     /// of these that has ended after all, and one that left files somewhere.

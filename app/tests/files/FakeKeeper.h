@@ -14,6 +14,11 @@ namespace iconsequence::test {
 // the dot waits for saves that run.
 class FakeKeeper final : public SongKeeper {
 public:
+    using Files = std::map<std::filesystem::path, ReadSong>;
+
+    FakeKeeper() = default;
+    explicit FakeKeeper(Files& sameDisk) : files(sameDisk) {} // For the second of two open songs.
+
     struct PendingSave {
         std::filesystem::path file;
         Agreed agreed;
@@ -64,9 +69,11 @@ public:
     void letDropGo(); // The one that was held back.
 
     // The disk.
-    std::map<std::filesystem::path, ReadSong> files;
+    Files ownFiles;
+    Files& files = ownFiles;
     std::vector<LeftCopy> leftCopies;
     std::map<std::string, Result<ReadSong>> recoverable; // By title.
+    std::filesystem::path foundAt; // Where findFile() finds the file of a recovered song, if it was brought over.
 
     // What goes wrong.
     bool holdsSavesBack = false;

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/model/Reverb.h"
+#include "synth/mix/HeardEffects.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/StereoBlock.h"
 
@@ -13,10 +13,10 @@ namespace iconsequence {
 /// One value for each echo that goes round in a reverb. The even ones are heard on the left, the odd ones on the right.
 using Sixteen = std::array<float, 16>;
 
-/// Sixteen gains that move to new values together.
+/// Sixteen gains that move to new values together, as a SmoothGain does.
 class SmoothSixteen {
 public:
-    void moveTo(const Sixteen& target, int frames);
+    void follow(const Sixteen& target, bool slides, int frames);
     void arrive();
     const Sixteen& next();
 
@@ -100,7 +100,7 @@ public:
 
     /// Counts for what comes next. It moves there without a click, or is there at once while nothing sounds.
     /// `stepFrames` is the length of a step now, with half speed, also while the song is stopped.
-    void follow(const Reverb& reverb, double stepFrames);
+    void follow(const HeardReverb& reverb, double stepFrames);
 
     /// Adds the reverb, and not the sound itself.
     void addTo(StereoBlock out, StereoBlock in);
@@ -119,8 +119,8 @@ private:
         float next(float sound, float lowShare, float highShare);
     };
 
-    double gapOf(const Reverb& reverb, double stepFrames) const;
-    void set(const Reverb& reverb, double newGap);
+    double gapOf(const HeardReverb& reverb, double stepFrames) const;
+    void set(const HeardReverb& reverb, double newGap);
     void arrive();
     int framesAtOnce();
     void render(StereoBlock out, StereoBlock in);
@@ -128,7 +128,7 @@ private:
 
     double sampleRate;
     int fadeFrames;
-    Reverb settings;
+    HeardReverb settings = asHeard(Reverb{});
     double gap = 0; ///< In seconds.
 
     ReadLines entrance; ///< The left and the right side.

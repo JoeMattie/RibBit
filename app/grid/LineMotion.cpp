@@ -23,15 +23,20 @@ bool isInSameRound(const StepCrossing& a, const StepCrossing& b)
 void LineMotion::update(LiveEngine& engine, Clock::time_point now, double delaySeconds)
 {
     const auto sound = engine.soundClock();
+    const auto onGrid =
+        now + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(delaySeconds));
     while (const auto crossing = engine.nextStepCrossing())
-        add(*crossing, now + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(delaySeconds)));
+        add(inView, *crossing, onGrid);
+    while (const auto crossing = engine.nextStepCrossingInBackground())
+        add(inBackground, *crossing, onGrid);
     if (sound.secondsMade > 0)
         followClock(sound, now, delaySeconds);
-    while (crossings.size() > 1 && crossings[1].start < heardUntil - crossingsKeptFor)
-        crossings.pop_front();
+    for (Crossings* crossings : {&inView, &inBackground})
+        while (crossings->size() > 1 && (*crossings)[1].start < heardUntil - crossingsKeptFor)
+            crossings->pop_front();
 }
 
-void LineMotion::add(StepCrossing crossing, Clock::time_point onGrid)
+void LineMotion::add(Crossings& crossings, StepCrossing crossing, Clock::time_point onGrid) const
 {
     // When a block is late, the line may have passed the place where the tempo changed. It goes on from where it is.
     const auto isRestOfStep =
@@ -55,8 +60,8 @@ void LineMotion::followClock(const SoundClock& sound, Clock::time_point now, dou
 
     // What comes after the newest step is not known yet, so the line waits at its end.
     auto end = clock.secondsMade() + longestWithoutBlock;
-    if (!crossings.empty() && crossings.back().end >= clock.secondsMade())
-        end = std::min(end, crossings.back().end);
+    if (const auto* newest = newestVisit(); newest && newest->end >= clock.secondsMade())
+        end = std::min(end, newest->end);
 
     const auto wanted = std::min(clock.secondsAt(now) - delaySeconds, end);
     const auto furthest = heardUntil + fastestCatchingUp * secondsBetween(lastUpdate, now);
@@ -64,14 +69,24 @@ void LineMotion::followClock(const SoundClock& sound, Clock::time_point now, dou
     lastUpdate = now;
 }
 
-double LineMotion::stepsFromStart(const Playhead& heard) const
+// In the song that plays or has played last.
+const LineMotion::Visit* LineMotion::newestVisit() const
 {
-    const auto now = crossingNow(heard);
+    const Visit* newest = nullptr;
+    for (const Crossings* crossings : {&inView, &inBackground})
+        if (!crossings->empty() && (!newest || crossings->back().start > newest->start))
+            newest = &crossings->back();
+    return newest;
+}
+
+double LineMotion::stepsFromStart(const Crossings& crossings, const Playhead& heard) const
+{
+    const auto now = crossingNow(crossings, heard);
     const auto isKnown = now != crossings.end() && heardUntil <= now->end + longestWithoutBlock;
     return isKnown ? now->position.step + now->placeAt(heardUntil) : heard.position.step;
 }
 
-LineMotion::Crossings::const_iterator LineMotion::crossingNow(const Playhead& heard) const
+LineMotion::Crossings::const_iterator LineMotion::crossingNow(const Crossings& crossings, const Playhead& heard) const
 {
     // Before the ears get to a new Play, `heard` does not know it yet. After that, what came before is over.
     std::uint64_t run = 0;
@@ -81,7 +96,7 @@ LineMotion::Crossings::const_iterator LineMotion::crossingNow(const Playhead& he
 
     // A short pattern may come round several times in here. `heard` means the visit that is on the grid about now.
     // When several came in the same block, the grid shows the last.
-    const auto secondsOffGrid = [this](Crossings::const_iterator visit) {
+    const auto secondsOffGrid = [this, &crossings](Crossings::const_iterator visit) {
         const auto next = std::next(visit);
         const auto left = next == crossings.end() ? lastUpdate : next->onGrid;
         return std::max({secondsBetween(lastUpdate, visit->onGrid), secondsBetween(left, lastUpdate), 0.0});

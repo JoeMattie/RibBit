@@ -1,0 +1,411 @@
+// Two songs are open at once. What plays in one goes on while the other is in view, and nothing of one reaches the
+// other.
+
+#include "synth/engine/SongPlayer.h"
+#include "synth/engine/tests/TwoSongsRig.h"
+#include "synth/mix/Limiter.h"
+#include "tests/support/AllocationCount.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstddef>
+#include <functional>
+#include <memory>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace iconsequence;
+using namespace iconsequence::twosongs;
+
+TEST_CASE("the song that plays goes on to the last bit while the other one is opened, edited and left again")
+{
+    const Song song = songWithNotes(40);
+    Rig alone(song), rig(song);
+    for (LiveEngine* engine : {&alone.engine, &rig.engine})
+        engine->play(startOfSong(song));
+    alone.sound.hear(alone.engine, 120);
+    REQUIRE(alone.sound.loudest() > 0.01f);
+
+    rig.sound.hear(rig.engine, 5);
+    Song other = songWithNotes(60);
+    rig.openSecond(other);
+    rig.sound.hear(rig.engine, 20);
+    for (int edit = 0; edit < 10; ++edit) {
+        other.tempo = Tempo{60 + edit * 20};
+        other.masterVolume = Volume{edit * 10};
+        other.order.clear();
+        other.order.push_back(Column::with(PatternId{1}));
+        rig.engine.setSong(shared(other));
+        rig.engine.setOptions({.loopPattern = true});
+        rig.engine.jumpTo({0, 7});
+        rig.engine.stop();
+        rig.sound.hear(rig.engine, 3);
+    }
+    rig.engine.changeSongs();
+    rig.sound.hear(rig.engine, 120 - 5 - 20 - 30);
+    CHECK(rig.sound == alone.sound);
+    CHECK(rig.engine.playhead() == alone.engine.playhead());
+}
+
+TEST_CASE("keys, taps and previews of the second song sound with its own sounds beside the first song")
+{
+    const Song song = songWithNotes(40);
+    Song other = songWithNotes(60);
+    other.instruments[0].controls["waveform"] = std::string("square");
+    other.tracks[3].volume = Volume{20};
+    const std::vector<std::function<void(LiveEngine&)>> touches{
+        [](LiveEngine& engine) { engine.keyDown(3, Note{}); },
+        [](LiveEngine& engine) { engine.previewDown(3, Note{}); },
+        [](LiveEngine& engine) { engine.soundSlot(0, {3, 0}); },
+        [](LiveEngine& engine) { engine.stepDown(0, 3); },
+    };
+    for (std::size_t touch = 0; touch < touches.size(); ++touch) {
+        CAPTURE(touch);
+        Rig first(song), second(other), both(song);
+        first.engine.play(startOfSong(song));
+        both.engine.play(startOfSong(song));
+        both.openSecond(other);
+        for (Rig* rig : {&first, &second, &both})
+            rig->sound.hear(rig->engine, 30);
+        for (Rig* rig : {&second, &both})
+            touches[touch](rig->engine);
+        for (Rig* rig : {&first, &second, &both})
+            rig->sound.hear(rig->engine, 60);
+        CHECK(second.sound.loudest() > 0.001f);
+        CHECK(both.sound == sumOf(first.sound, second.sound));
+    }
+}
+
+TEST_CASE("two loud songs together stay below full scale")
+{
+    const Song song = songWithNotes(40, Volume{100});
+    const Song other = songWithNotes(41, Volume{100});
+    Rig first(song), second(other), both(song);
+    both.openSecond(other);
+    for (Rig* rig : {&first, &second, &both})
+        for (int track = 0; track < trackCount; ++track)
+            rig->engine.keyDown(track, Note{.pitch = Pitch{50 + track}});
+    both.engine.changeSongs();
+    for (int track = 0; track < trackCount; ++track)
+        both.engine.keyDown(track, Note{.pitch = Pitch{50 + track}});
+    for (Rig* rig : {&first, &second, &both})
+        rig->sound.hear(rig->engine, 100);
+    REQUIRE(sumOf(first.sound, second.sound).loudest() > 1.0f);
+    CHECK(both.sound.loudest() <= Limiter::ceiling);
+    CHECK(both.sound.loudest() > 0.9f * Limiter::ceiling);
+    const Levels levels = both.engine.takeLevels();
+    CHECK(std::max(levels.left, levels.right) == both.sound.loudest());
+}
+
+TEST_CASE("each song has its own playhead, commands and levels")
+{
+    const Song song = songWithNotes(40);
+    Rig rig(song);
+    CHECK(rig.engine.playheadInBackground() == Playhead{});
+    rig.engine.play({0, 2});
+    rig.sound.hear(rig.engine, blocksInStep);
+    rig.openSecond(songWithNotes(60));
+    const std::uint64_t before = rig.engine.commandsSent();
+    rig.sound.hear(rig.engine);
+    CHECK(rig.engine.playhead().state == PlayState::stopped);
+    CHECK(rig.engine.settled());
+    CHECK(std::ranges::all_of(rig.engine.takeLevels().tracks, [](float level) { return level == 0; }));
+    CHECK(rig.engine.playheadInBackground().state == PlayState::playing);
+    CHECK(rig.engine.playheadInBackground().position == PlayPosition{0, 3});
+
+    rig.engine.stop();
+    rig.engine.keyDown(0, Note{});
+    CHECK(rig.engine.commandsSent() == before + 2);
+    rig.sound.hear(rig.engine);
+    CHECK(rig.engine.playheadInBackground().state == PlayState::playing);
+    CHECK(std::ranges::any_of(rig.engine.takeLevels().tracks, [](float level) { return level > 0; }));
+
+    rig.engine.changeSongs();
+    CHECK(rig.engine.playhead().position == PlayPosition{0, 3});
+    CHECK(rig.engine.playheadInBackground().state == PlayState::stopped);
+}
+
+TEST_CASE("a song in the background that does not repeat stops at its end")
+{
+    Song song = songWithNotes(40);
+    song.order.resize(1);
+    Rig rig(song);
+    rig.engine.setOptions({.repeatSong = false});
+    rig.engine.play({0, stepCount - 2});
+    rig.openSecond(songWithNotes(60));
+    rig.sound.hear(rig.engine, blocksInStep);
+    CHECK(rig.engine.playheadInBackground().state == PlayState::playing);
+    rig.sound.hear(rig.engine, blocksInStep);
+    CHECK(rig.engine.playheadInBackground().state == PlayState::songEnded);
+}
+
+TEST_CASE("the metronome and half speed count for both songs, also for one that is opened later")
+{
+    const Song silent = makeNewSong();
+    Rig rig(silent);
+    CHECK(rig.engine.setMetronome(true));
+    CHECK(rig.engine.setHalfSpeed(true));
+    rig.openSecond(silent);
+    for (const bool isSecond : {true, false}) {
+        CAPTURE(isSecond);
+        rig.engine.play({0, 0});
+        rig.sound = {};
+        rig.sound.hear(rig.engine, blocksInStep);
+        CHECK(rig.sound.loudest() > 0.1f);
+        CHECK(rig.engine.playhead().position.step == 0);
+        rig.sound.hear(rig.engine, blocksInStep);
+        CHECK(rig.engine.playhead().position.step == 1);
+        rig.engine.stop();
+        rig.sound.hear(rig.engine);
+        rig.engine.changeSongs();
+    }
+
+    rig.engine.setMetronome(false);
+    rig.engine.setHalfSpeed(false);
+    rig.sound.hear(rig.engine, 20);
+    for (const bool isSecond : {true, false}) {
+        CAPTURE(isSecond);
+        rig.engine.play({0, 0});
+        rig.sound = {};
+        rig.sound.hear(rig.engine, blocksInStep);
+        CHECK(rig.sound.loudest() == 0);
+        CHECK(rig.engine.playhead().position.step == 1);
+        rig.engine.stop();
+        rig.engine.changeSongs();
+    }
+}
+
+TEST_CASE("the meters show the song in view, and after a change only what it has sounded like since then")
+{
+    const Song song = songWithNotes(40);
+    Rig rig(song);
+    rig.engine.play(startOfSong(song));
+    rig.openSecond(songWithNotes(60));
+    rig.sound.hear(rig.engine, blocksInStep);
+    const Levels whileSilent = rig.engine.takeLevels();
+    CHECK(whileSilent.song == 0);
+    CHECK(std::ranges::all_of(whileSilent.tracks, [](float level) { return level == 0; }));
+    CHECK(whileSilent.left > 0); // Of everything that is heard.
+
+    rig.engine.changeSongs();
+    const Levels atFirst = rig.engine.takeLevels();
+    CHECK(atFirst.song == 0);
+    CHECK(std::ranges::all_of(atFirst.tracks, [](float level) { return level == 0; }));
+    rig.sound.hear(rig.engine, blocksInStep);
+    const Levels whilePlaying = rig.engine.takeLevels();
+    CHECK(whilePlaying.song > 0);
+    CHECK(std::ranges::any_of(whilePlaying.tracks, [](float level) { return level > 0; }));
+}
+
+TEST_CASE("a solo counts for the sound that it names, whichever song is in view")
+{
+    const Song song = songWithNotes(40);
+    Rig rig(song);
+    rig.engine.play(startOfSong(song));
+    rig.openSecond(songWithNotes(60));
+    rig.engine.setSolo(OscillatorSolo{song.instruments[0].sound.tag(), 1});
+    rig.sound.hear(rig.engine, 20);
+    rig.sound = {};
+    rig.sound.hear(rig.engine, 40);
+    CHECK(rig.sound.loudest() == 0); // It is on the second oscillator, which is off in this sound.
+    rig.engine.keyDown(0, Note{});
+    rig.sound.hear(rig.engine, 20);
+    CHECK(rig.sound.loudest() > 0.001f);
+}
+
+TEST_CASE("after any silence a song sounds just as if it had been worked out all the time")
+{
+    Song song = songWithNotes(40);
+    Rig rig(song);
+    SongPlayer player(sampleRate);
+    Sound expected;
+    auto playable = std::make_unique<PlayableSong>(shared(song));
+    const auto hear = [&](int blocks) {
+        rig.sound.hear(rig.engine, blocks);
+        for (int block = 0; block < blocks; ++block) {
+            const std::size_t before = expected.left.size();
+            expected.left.resize(before + blockFrames);
+            expected.right.resize(expected.left.size());
+            const StereoBlock all{expected.left, expected.right};
+            player.render(*playable, all.part(static_cast<int>(before), blockFrames));
+        }
+    };
+    const auto edit = [&](Volume volume, Volume send) {
+        song.tracks[2].volume = volume;
+        song.tracks[2].sends[0] = send;
+        rig.engine.setSong(shared(song));
+        playable = std::make_unique<PlayableSong>(shared(song));
+    };
+    const auto touch = [&](int blocksHeld) {
+        rig.engine.keyDown(2, Note{});
+        player.add(SoundNote{2, Note{}, std::nullopt, {}, {}});
+        hear(blocksHeld);
+        rig.engine.keyUp(2);
+        player.add(LetGoOfNote{2, {}, {}});
+    };
+    hear(100);
+    touch(5);
+    hear(400); // Until the last echo is over, and longer.
+    edit(Volume{90}, Volume{70});
+    hear(1); // The faders are still on their way.
+    touch(1);
+    hear(400);
+    edit(Volume{30}, Volume{100});
+    hear(100);
+    touch(20);
+    hear(3);
+    rig.engine.play({0, 3});
+    player.play({0, 3});
+    hear(30);
+    rig.engine.stop();
+    player.stop();
+    hear(600);
+    touch(5);
+    REQUIRE(expected.loudest() > 0.001f);
+    CHECK(rig.sound == expected);
+}
+
+TEST_CASE("both songs go on after a change of sample rate")
+{
+    const Song song = songWithNotes(40);
+    Rig rig(song);
+    rig.engine.play({0, 4});
+    rig.openSecond(songWithNotes(60));
+    rig.sound.hear(rig.engine, blocksInStep);
+    rig.engine.prepare(44100, blockFrames);
+    rig.sound = {};
+    rig.sound.hear(rig.engine, blocksInStep);
+    CHECK(rig.sound.loudest() > 0.001f);
+    CHECK(rig.engine.playheadInBackground().state == PlayState::playing);
+    CHECK(rig.engine.playheadInBackground().position == PlayPosition{0, 6});
+    rig.engine.changeSongs();
+    rig.engine.stop();
+    rig.engine.changeSongs();
+    rig.engine.play({0, 9});
+    rig.sound.hear(rig.engine);
+    CHECK(rig.engine.playhead().position == PlayPosition{0, 9});
+}
+
+TEST_CASE("a second song can be opened before there is a sound device")
+{
+    LiveEngine engine;
+    engine.setSong(shared(songWithNotes(40)));
+    engine.changeSongs();
+    engine.setSong(shared(songWithNotes(60)));
+    engine.play({0, 1});
+    engine.prepare(sampleRate, blockFrames);
+    Sound sound;
+    sound.hear(engine, 10);
+    CHECK(sound.loudest() > 0.001f);
+    CHECK(engine.playhead().position == PlayPosition{0, 1});
+    CHECK(engine.playheadInBackground().state == PlayState::stopped);
+}
+
+TEST_CASE("both songs count the time of the sound alike")
+{
+    Rig rig(songWithNotes(40));
+    rig.sound.hear(rig.engine, 50);
+    rig.openSecond(songWithNotes(60));
+    rig.engine.play({0, 0});
+    const double begins = rig.engine.soundClock().secondsMade;
+    rig.sound.hear(rig.engine);
+    const auto step = rig.engine.nextStepCrossing();
+    REQUIRE(step.has_value());
+    CHECK(step->start == doctest::Approx(begins));
+    CHECK(rig.engine.soundClock().secondsMade == doctest::Approx(begins + blockFrames / sampleRate));
+}
+
+TEST_CASE("the screen gets the steps of both songs, whichever is in view")
+{
+    Rig rig(songWithNotes(40));
+    std::vector<int> steps;
+    const auto look = [&] {
+        while (const auto step = rig.engine.nextStepCrossingInBackground())
+            steps.push_back(step->position.step);
+    };
+    look(); // There is no other song yet.
+    rig.engine.play({0, 0});
+    rig.sound.hear(rig.engine, blocksInStep);
+    rig.openSecond(songWithNotes(60));
+    look();
+    CHECK(steps == std::vector{0, 1});
+    rig.sound.hear(rig.engine, blocksInStep);
+    CHECK_FALSE(rig.engine.nextStepCrossing());
+    look();
+    CHECK(steps == std::vector{0, 1, 2});
+
+    rig.engine.changeSongs();
+    rig.sound.hear(rig.engine, blocksInStep);
+    look();
+    CHECK(steps.size() == 3);
+    const auto next = rig.engine.nextStepCrossing();
+    REQUIRE(next.has_value());
+    CHECK(next->position.step == 3);
+}
+
+TEST_CASE("the sound thread never allocates with two songs")
+{
+    const Song song = songWithNotes(40);
+    Rig rig(song);
+    rig.engine.play(startOfSong(song));
+    std::vector<float> left(5000), right(5000);
+    std::size_t allocations = 0;
+    for (int block = 0; block < 200; ++block) {
+        if (block % 7 == 0)
+            rig.engine.changeSongs();
+        if (block % 3 == 0)
+            rig.engine.setSong(shared(songWithNotes(40 + block % 20)));
+        if (block % 11 == 0)
+            rig.engine.play({0, block % stepCount});
+        rig.engine.keyDown(block % trackCount, Note{});
+        const std::size_t before = allocationsOnThisThread() + releasesOnThisThread();
+        rig.engine.process(left.data(), right.data(), 1 + block * 131 % 5000);
+        allocations += allocationsOnThisThread() + releasesOnThisThread() - before;
+    }
+    CHECK(allocations == 0);
+}
+
+TEST_CASE("a second song can be opened and used while another thread plays")
+{
+    for (int round = 0; round < 5; ++round) {
+        Rig rig(songWithNotes(40, Volume{100}));
+        rig.engine.play({0, 0});
+        std::atomic<bool> isEnding{false};
+        std::atomic<int> blocks{0};
+        bool isSane = true;
+        std::thread soundThread([&] {
+            Sound sound;
+            while (!isEnding) {
+                sound = {};
+                sound.hear(rig.engine, 1, 1 + blocks * 131 % 2048);
+                isSane = isSane && sound.loudest() <= Limiter::ceiling;
+                ++blocks;
+            }
+        });
+        for (int action = 0; action < 60; ++action) {
+            const int before = blocks;
+            if (action % 3 == 0)
+                rig.engine.changeSongs();
+            rig.engine.setSong(shared(songWithNotes(40 + action % 20, Volume{100})));
+            rig.engine.keyDown(action % trackCount, Note{});
+            if (action % 5 == 0)
+                rig.engine.play({0, action % stepCount});
+            rig.engine.setHalfSpeed(action % 2 == 0);
+            rig.engine.takeLevels();
+            while (rig.engine.nextStepCrossing() || rig.engine.nextStepCrossingInBackground()) {
+            }
+            static_cast<void>(rig.engine.playheadInBackground());
+            while (blocks == before)
+                std::this_thread::yield();
+        }
+        isEnding = true;
+        soundThread.join();
+        CHECK(isSane);
+        const bool isHeardHere = rig.engine.playhead().state == PlayState::playing;
+        CHECK_FALSE((isHeardHere && rig.engine.playheadInBackground().state == PlayState::playing));
+    }
+}

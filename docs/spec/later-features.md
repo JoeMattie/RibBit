@@ -81,15 +81,18 @@ In the order the app lists them: Filter, Flanger, Delay, Compressor, LO-FI crush
 - The synth's **LFO is in the first version**, with a switch that locks it to the tempo. See [synth-proposal.md](synth-proposal.md).
 - The **bitcrusher comes later**. It is not in the first version.
 
-**Built in test 54, with a delay; other kinds come later**
+**Built by test 55: a delay in test 54, then a reverb and a filter**
 
-- **Eight places, FX 1 to FX 8.** Each is empty or holds one effect, and all tracks share them. An effect place is empty or holds a delay. The other iSequence effects come later, as further kinds in `Effect`: first reverb and filter, then EQ and compressor.
-- **Eight sends for each track.** Every track sends 0 to 100% to each of the eight places. Sends come after the volume, MUTE and SOLO of the track, also when automation moves them. What comes back goes in before the master volume and the limiter. The metronome gets no echo.
+- **Eight places, FX 1 to FX 8.** Each is empty or holds one effect, and all tracks share them. An effect place is empty or holds a **Delay**, a **Reverb** or a **Filter**. EQ and compressor come later as further kinds in `Effect`.
+- **Eight sends for each track.** Every track sends 0 to 100% to each of the eight places. Sends come after the volume, MUTE and SOLO of the track, also when automation moves them. What comes back goes in before the master volume and the limiter. The metronome gets no effects.
 - **The delay:** **Left** and **Right** time in whole steps from 1 to 16, **Repeats**, **High cut** and **Volume**. It follows the tempo and **½ Speed**, without shuffle. FX 1 holds a delay in every song.
-- **While playing.** Empty places pass the sound through unchanged. Any change fades over quickly, so it does not click. Old echoes stop when their effect is replaced or another song starts, but ring out when it is switched off.
+- **The reverb:** **Length** from 0.2 to 5 seconds, **Gap** from 0 to 250 ms or 0.1 to 2 steps with **Sync** on, **Low cut**, **High cut** and **Volume**. A longer length is also a larger room.
+- **The filter:** **Low**, **Band** or **High**, **Cutoff** from 20 Hz to 18 kHz, and **Resonance** from 0 to 100%. It works on whole tracks. The amount of a track at the filter is how much of it goes through the filter, and that part is not heard beside it: at 100% only the filtered sound is heard, at 50% half is filtered and half stays as it was, and at 0% the track is unchanged.
+- **Filters before delays and reverbs.** Filters come before all delays and reverbs, whatever order their places stand in, so the echoes and reverb of a filtered track are filtered too. Two filters work on the track one after the other in the order of their places.
+- **While playing.** Empty places pass the sound through unchanged. Any change fades over quickly, so it does not click. Old echoes stop when their effect is replaced or another song starts, but ring out when it is switched off. A reverb rings out when it is switched off, and a filter is gone at once. When an effect is taken out, the tracks keep their amounts for that place, so a new effect there is heard at once.
 - **Each effect has a button On.** Off, it takes nothing in, in exports too, and what it holds rings out. It keeps its settings and sends.
 - **A track's send and an effect's settings cannot go into an automation note.** Sends and effects cannot be changed while an automation note is armed.
-- **Export:** WAV and MP3 files include the effects and wait until the last echo is over, for 10 seconds at most.
+- **Export:** WAV and MP3 files include the effects and wait until the last echo and reverb are over, for 10 seconds at most.
 
 ## 2. Automation
 
@@ -114,8 +117,8 @@ How the display is opened, drawn on and cleared is in [the grid section](feature
 - **How long a change holds.** Until another automation note changes the same control, or until a person does. A double-click on a control after automation has changed it, or a press on the wave that is chosen already, brings back the saved value at once, without an Undo step, and it holds until the next automation note for this control. Play, a jump and the song starting over begin as if the song had played up to there. In a loop, changes stay. Of two automation notes for one control on the same step, the lower track counts. After **Stop**, a key sounds as the song is saved.
 - **Glide.** The controls arrive on the step of the note. With Glide on, the slide begins at the last automation note before it that changes the same control, also in an earlier column, or else at the start of its own column with the setting of the song. The wave, Sub octave, **MUTE** and **SOLO** do not slide. **Tune** and **Fine** go through whole values. Choices change on the step.
 - **Editing sides.** **Copy**, **Cut**, **Paste**, **Clear**, **Rotate**, Backspace, **Clone**, dragging, Shift with an arrow and a right-click work on the side in view, and each side keeps what was copied there. **CLONE**, **REPEAT** and **DELETE** take both sides along.
-- **Files.** WAV and MP3 files sound like playback. A track that only an automation note opens is in them, and in a MIDI file too. A MIDI file has no automation.
-- **What cannot go into a note:** **Tempo**, **Shuffle %**, **Drum**, another sound, copying a sound, saving a sound under a name, another wave of one's own than the one that the oscillator has, what a track sends to an effect, and the settings of the effects. A control that is already at its end goes into the note too when it is turned further. The **Arp** switch, the five pitches of the arpeggiator and **Speed** go into an armed note. A wave drawing is refused while a note is armed.
+- **Files.** WAV and MP3 files sound like playback, with no listening **Volume**. A track that only an automation note opens is in them, and in a MIDI file too. A MIDI file has no automation.
+- **What cannot go into a note:** **Tempo**, **Shuffle %**, **Volume** beside the **Mixer** (which is only for listening), **Drum**, another sound, copying a sound, saving a sound under a name, another wave of one's own than the one that the oscillator has, what a track sends to an effect, and the settings of the effects. A control that is already at its end goes into the note too when it is turned further. The **Arp** switch, the five pitches of the arpeggiator and **Speed** go into an armed note. A wave drawing is refused while a note is armed.
 - **Still open:** A short dropout of the sound can make recorded notes land one step beside where they are heard for about a second (#512). Nobody has tried automation by hand on Windows, with a touch screen or with a real MIDI keyboard.
 
 The saved settings, the values automation moves to and the smoothed values being heard stay apart. The engine keeps them in `HeardSettings`, and `SongAutomation` in `synth/engine/` prepares the changes away from the sound thread.
@@ -157,7 +160,7 @@ The project file's exact layout belongs in [saving-and-export.md](saving-and-exp
 | **R12** | Let the grid tell a sound only four things: **start, glide, let go, cut off at once**. What happens in between is the sound's own business, so one note on the grid can later play a run of notes. | The step sequencer has to be tangled into the grid's playback. |
 | **R13** | Give each sound a **"this is a drum" mark**, set in the drum presets. The [transpose toggle](feature-spec.md#toggles-and-edit-buttons) needs it, because drums are now ordinary synth sounds. | Transposing a whole pattern spoils its drums. |
 | **R14** | Have the synth **read its waveform as data handed to it**, prepared away from the sound thread and swapped only when complete. | Drawn waveforms need a new synth core, or crackle while you draw. |
-| **R15** | When an export lets the last sounds fade out, let every held note go and **carry on until nothing has anything left to play**, up to the [longest tail](saving-and-export.md#length). Do not listen for silence. The engine asks: the synth says when no voice is left, and later each effect says when it has nothing left to play, counting echoes that are still to come. An export that stops exactly at the last step keeps its exact length, for loops. | An echo that comes after a short gap is cut off, or a loop comes out too long. |
+| **R15** | When an export lets the last sounds fade out, let every held note go and **carry on until nothing has anything left to play**, for 10 seconds at most, counting echoes and reverb that are still to come. Do not listen for silence. The engine asks: the synth says when no voice is left, and each effect says when it has nothing left to play, counting echoes that are still to come. An export that stops exactly at the last step keeps its exact length, for loops. | An echo that comes after a short gap is cut off, or a loop comes out too long. |
 | **R16** | Make undo able to cover **any named setting, any list and any part of a pattern**. One drag is one change. | Undo has gaps for curves, steps and waveforms. |
 
 ### On the screen
@@ -171,7 +174,7 @@ The project file's exact layout belongs in [saving-and-export.md](saving-and-exp
 2. **Play one instrument on two tracks and turn one track down to zero.** Only the other may be heard. This proves R9.
 3. **Save a song, change the preset it was made from, and open the song again.** It must sound as it did. This proves R3.
 4. **Open a file with a higher version number.** The app must explain, not crash, and the file must be unchanged afterwards.
-5. **Later, when echoes arrive: export a short hit on the last step** at 120 BPM, without shuffle, through a four-step delay. With the fade-out, the echo that starts 375 ms after the end of the song must be in the file. With the exact stop, the file must be exactly as long as the song. This proves R15.
+5. **Export a short hit on the last step** at 120 BPM, without shuffle, through a four-step delay. With the fade-out, the echo that starts 375 ms after the end of the song must be in the file, and the export waits at most 10 seconds for it. With the exact stop, the file must be exactly as long as the song. This proves R15.
 
 ## 5. iPad and Android: what changes on touch screens
 
@@ -188,9 +191,9 @@ All **Proposal**.
 
 ## 6. Skins
 
-**Later.** A skin gives the app other colours. It may change the **saturation** of the notes, but not their hue or brightness, because those show [the pitch](feature-spec.md#the-fill-of-a-note). The text on a note stays white. For this, the first version keeps the values for hue, saturation and brightness separate, all in one place.
+**Shipped in test 54.** Five ready-made skins are ready to choose: **RibBit**, **Lavender**, **Candy**, **Gunmetal** and **Daylight**. An own skin can be this app's colours, and the colours of the notes: its own **hue** for the first and last C, its own **brightness** for low and high notes, and its own **saturation**. The text on a note stays white. The values for hue, saturation and brightness stay separate, all in one place.
 
-People can already pick the colour of an instrument; see [the colours of the instruments](feature-spec.md#the-colours-of-the-instruments). **Also later** (the first tester, 2026-12-24): "a small theming section where you can adjust the sliders for these exact values", the ones behind the fill of a note.
+People can pick the colour of an instrument; see [the colours of the instruments](feature-spec.md#the-colours-of-the-instruments). A skin's own sliders are the theming section that the first tester asked for on 2026-12-24. In test 55, the separate switch **Instrument colour in the notes** mixes a quarter of each instrument's hue into its notes, keeps their brightness, and is off at first for every skin.
 
 ## 7. Questions for Louie
 
@@ -199,7 +202,7 @@ Only the ones that matter now. If you agree with the suggestion, "yes" is enough
 1. **If you change a preset, or we improve a sound, should songs that already use it change too?** *Suggestion: no. Each song keeps its own copy, so old songs never change by themselves.*
 2. **If you repeat a pattern, should its knob movements repeat too?** To change them in one place only, you would clone the pattern first, as you do with notes. *Suggestion: yes.*
 3. **Is it fine that each drum is its own instrument?** The kick could be instrument 1 and the snare instrument 2, each with its own colour. In iSequence, a kit is one instrument with 12 pads. *Suggestion: yes, one instrument for each drum.*
-4. **For the rack, later: should each track go to one effect, as in iSequence, or send different amounts to several?** See [the comparison](#ours-the-effects-rack). *Suggestion: one, as in iSequence.*
+4. **For the rack, should each track go to one effect, as in iSequence, or send different amounts to several?** *Answered:* each track sends 0 to 100% to each of eight shared effects. A track's amount at a filter is how much of that track goes through it; filters come before delays and reverbs, whatever order the places stand in. See [the comparison](#ours-the-effects-rack).
 
 ## Could not confirm
 

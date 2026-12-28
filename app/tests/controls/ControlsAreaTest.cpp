@@ -525,3 +525,93 @@ TEST_CASE("Glide changes the note at the cursor")
         CHECK_FALSE(rig.noteAt(0, 0)->glide);
     }
 }
+
+namespace {
+
+/// The mouse on a slider, while the song in view changes under it.
+struct HeldRig : ControlsRig {
+    HeldRig()
+    {
+        REQUIRE(app.workspace.openSong(songWithNote()).ok());
+        app.workspace.tapSlot({0, 0});
+        deliverChanges();
+    }
+
+    static Song songWithNote()
+    {
+        Song song = songWithFourPatterns();
+        song.patterns.at(0).at({0, 0}) = noteWith(60, 33);
+        return song;
+    }
+
+    void change()
+    {
+        app.workspace.swapSong(other);
+        deliverChanges();
+    }
+
+    HiddenWindow window{area};
+    SongAside other{songWithNote()};
+};
+
+} // namespace
+
+TEST_CASE("a hand that still holds a slider changes nothing in another song until its next press")
+{
+    for (const char* name : {"Tempo", "Shuffle %", "Velocity"}) {
+        CAPTURE(name);
+        HeldRig rig;
+        const auto& slider = find<juce::Slider>(rig.area, name);
+        const auto middle = slider.getLocalBounds().getCentre().toFloat();
+        const Song before = rig.song();
+        rig.window.pressAt(slider, middle, 1000);
+        rig.window.dragTo(slider, middle.translated(10, 0), 1100);
+        rig.deliverChanges();
+        const Song left = rig.song();
+        REQUIRE_FALSE(left == before);
+
+        rig.change();
+        const Song other = rig.song();
+        rig.window.dragTo(slider, middle.translated(20, 0), 1200);
+        rig.window.releaseAt(slider, middle.translated(20, 0), 1300);
+        rig.deliverChanges();
+        CHECK(rig.song() == other);
+        CHECK_FALSE(rig.app.editor.canUndo());
+        rig.window.clickAt(slider, middle.translated(-30, 0), 3000);
+        rig.deliverChanges();
+        CHECK_FALSE(rig.song() == other);
+
+        rig.change();
+        CHECK(rig.song() == left);
+        rig.app.workspace.undo();
+        CHECK(rig.song() == before);
+    }
+}
+
+TEST_CASE("a number that is half typed is not meant for another song")
+{
+    HeldRig rig;
+    auto& number = find<juce::Label>(rig.area, "Tempo number");
+    number.showEditor();
+    REQUIRE(number.isBeingEdited());
+    number.getCurrentTextEditor()->setText("97");
+    rig.change();
+    CHECK_FALSE(number.isBeingEdited());
+    CHECK(rig.shown("Tempo") == "120");
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("a button for the tempo that is held stops at another song, and its next press counts again")
+{
+    HeldRig rig;
+    const auto& faster = find(rig.area, "Faster");
+    rig.window.press(faster, 1000);
+    rig.change();
+    rig.waitForTimers(450); // It would repeat by then.
+    rig.window.release(faster, 1500);
+    rig.deliverChanges();
+    CHECK(rig.song().tempo == Tempo{120});
+    rig.window.click(faster, 3000);
+    rig.deliverChanges();
+    CHECK(rig.song().tempo == Tempo{121});
+}

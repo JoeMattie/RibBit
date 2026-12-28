@@ -15,8 +15,8 @@ static_assert(std::atomic<double>::is_always_lock_free);
 static_assert(std::atomic<LiveEngine::Clock::rep>::is_always_lock_free);
 
 // A playhead fits in one 64-bit number, so the screen can never read half of an old one and half of a
-// new one: 32 bits for the column, 16 for its place in the order, 8 for the step, 1 for a jump that waits
-// and 7 for the state.
+// new one: 32 bits for the column, 16 for its place in the order, 8 for the step, 1 for a jump that waits, 1 for a
+// Play that waits and 6 for the state.
 constexpr std::uint64_t notInOrder = 0xffff;
 static_assert(mostOrderEntries < notInOrder);
 
@@ -26,14 +26,15 @@ std::uint64_t pack(const Playhead& playhead)
     const std::uint64_t place = position.place ? static_cast<std::uint64_t>(*position.place) : notInOrder;
     return static_cast<std::uint64_t>(playhead.column) << 32 | place << 16
         | static_cast<std::uint64_t>(position.step) << 8 | static_cast<std::uint64_t>(playhead.isJumpWaiting) << 7
-        | static_cast<std::uint64_t>(playhead.state);
+        | static_cast<std::uint64_t>(playhead.isTakingOver) << 6 | static_cast<std::uint64_t>(playhead.state);
 }
 
 Playhead unpack(std::uint64_t packed)
 {
     const std::uint64_t place = packed >> 16 & 0xffff;
     Playhead playhead;
-    playhead.state = static_cast<PlayState>(packed & 0x7f);
+    playhead.state = static_cast<PlayState>(packed & 0x3f);
+    playhead.isTakingOver = (packed >> 6 & 1) != 0;
     playhead.isJumpWaiting = (packed >> 7 & 1) != 0;
     playhead.column = static_cast<std::uint32_t>(packed >> 32);
     if (place != notInOrder)
@@ -56,6 +57,8 @@ std::optional<OscillatorSolo> unpackSolo(std::uint64_t packed)
 }
 
 constexpr std::size_t mostCrossingsKept = 512;
+constexpr int framesAtOnce = 512;         // Of two songs that are added together.
+constexpr double secondsUntilSleep = 0.1; // Longer than any fader is on its way.
 
 void keepLoudest(std::atomic<float>& loudest, float level) noexcept
 {
@@ -66,47 +69,258 @@ void keepLoudest(std::atomic<float>& loudest, float level) noexcept
 
 } // namespace
 
-LiveEngine::LiveEngine() : packedPlayhead(pack({})) {}
+LiveEngine::OpenSong::OpenSong() : packedPlayhead(pack({})) {}
 
-void LiveEngine::prepare(double sampleRate, int)
+void LiveEngine::OpenSong::prepare(double sampleRate)
 {
-    auto next = std::make_unique<SongPlayer>(sampleRate);
+    auto next = std::make_unique<SongPlayer>(sampleRate, PlayOptions{}, Limiting::byCaller);
     if (player)
         next->carryOnFrom(*player);
     player = std::move(next);
-    framesOfDelay.store(player->delayFrames(), std::memory_order_relaxed);
+    framesUntilSleep = static_cast<int>(sampleRate * secondsUntilSleep);
+    framesAtRest = 0;
     stepTimes.prepare(sampleRate);
-    publishPlayhead();
+    publish();
 }
 
-void LiveEngine::process(float* left, float* right, int frameCount, Clock::time_point now) noexcept
+bool LiveEngine::OpenSong::look() noexcept
 {
-    const auto length = static_cast<std::size_t>(std::max(frameCount, 0));
-    const StereoBlock out{{left, length}, {right, length}};
     inbox.countCommands();
-    const PlayableSong* song = inbox.newestSong();
-    if (!player || !song || length == 0)
-        return out.clear();
+    playable = inbox.newestSong();
+    plays = player && player->state() == PlayState::playing;
+    return player && playable;
+}
 
-    while (const auto command = inbox.nextCommand())
-        player->add(*command);
-    player->setSolo(unpackSolo(packedSolo.load(std::memory_order_acquire)));
-    const double secondsBefore = stepTimes.secondsMade();
-    publishLevels(player->render(*song, out, &stepTimes, inbox.commandsTaken()));
-    publishSoundClock(now, secondsBefore);
-    publishPlayhead();
+void LiveEngine::OpenSong::takeCommands(const std::optional<OscillatorSolo>& solo, OpenSong* other) noexcept
+{
+    const auto takenBefore = inbox.commandsTaken();
+    while (const auto command = inbox.nextCommand()) {
+        if (const auto* play = std::get_if<PlayFromStep>(&*command))
+            take(*play, other);
+        else if (const auto* stop = std::get_if<StopPlaying>(&*command))
+            take(*stop, other);
+        else
+            player->add(*command);
+    }
+    player->setSolo(solo);
+    const bool isOtherSong = std::exchange(heardSong, playable->identity()) != playable->identity();
+    if (isOtherSong || inbox.commandsTaken() != takenBefore)
+        framesAtRest = 0;
+}
+
+/// Only one song plays, and it is the one that was told so last, also when the sound thread hears of both at once.
+void LiveEngine::OpenSong::take(const PlayFromStep& play, OpenSong* other) noexcept
+{
+    waitingPlay.reset();
+    if (other && other->newestPress > play.press)
+        return;
+    press(play.press, other);
+    if (other && other->plays) {
+        waitingPlay = play;
+        return;
+    }
+    plays = true;
+    player->add(play);
+}
+
+void LiveEngine::OpenSong::take(const StopPlaying& stop, OpenSong* other) noexcept
+{
+    waitingPlay.reset();
+    if (std::exchange(plays, false))
+        press(stop.press, other);
+    player->add(stop);
+}
+
+/// What a person does with the song that is heard takes back a Play that waits in the other one.
+void LiveEngine::OpenSong::press(std::uint64_t number, OpenSong* other) noexcept
+{
+    newestPress = number;
+    if (other && other->waitingPlay && other->waitingPlay->press < number)
+        other->waitingPlay.reset();
+}
+
+void LiveEngine::OpenSong::takeOver(OpenSong* playing) noexcept
+{
+    PlayFromStep play = *std::exchange(waitingPlay, std::nullopt);
+    if (playing) {
+        const Sequencer::NextStep next = playing->player->nextStep(*playing->playable);
+        play.from.step = next.step;
+        if (play.name)
+            play.name->step = next.step;
+        play.ticksLate = next.ticksLate;
+    }
+    framesAtRest = 0;
+    player->add(play);
+    const bool canPlay = player->framesUntilNextStep(*playable).has_value();
+    if (playing && canPlay)
+        playing->player->stop();
+}
+
+void LiveEngine::OpenSong::render(StereoBlock out) noexcept
+{
+    const Levels levels = player->render(*playable, out, &stepTimes, inbox.commandsTaken());
+    for (std::size_t track = 0; track < trackLevels.size(); ++track)
+        keepLoudest(trackLevels[track], levels.tracks[track]);
+    keepLoudest(songLevel, levels.song);
+    framesAtRest = player->isAtRest() ? std::min(framesAtRest + out.frames(), framesUntilSleep) : 0;
+}
+
+void LiveEngine::OpenSong::publish() noexcept
+{
+    const auto column = player->playingColumn();
+    const Playhead now{.state = player->state(),
+        .position = player->position(),
+        .column = column ? column->tag() : 0,
+        .isJumpWaiting = player->isJumpWaiting(),
+        .isTakingOver = waitingPlay.has_value()};
+    packedPlayhead.store(pack(now), std::memory_order_release);
     if (player->takeRefusal())
         jumpWasRefused.store(true, std::memory_order_release);
     // Last, so that whoever sees the count also sees the playhead that belongs to it.
     commandsCarriedOut.store(inbox.commandsTaken(), std::memory_order_release);
 }
 
+Playhead LiveEngine::OpenSong::playhead() const
+{
+    // Read first, so that the state is never older than the number says.
+    const std::uint64_t command = commandsCarriedOut.load(std::memory_order_acquire);
+    Playhead playhead = unpack(packedPlayhead.load(std::memory_order_acquire));
+    playhead.command = command;
+    return playhead;
+}
+
+void LiveEngine::prepare(double sampleRate, int)
+{
+    const std::scoped_lock lock(preparing);
+    preparedRate = sampleRate;
+    first.prepare(sampleRate);
+    if (second)
+        second->prepare(sampleRate);
+    limiter.emplace(sampleRate);
+    framesOfDelay.store(limiter->delayFrames(), std::memory_order_relaxed);
+}
+
+void LiveEngine::changeSongs()
+{
+    if (!second) {
+        auto made = std::make_unique<OpenSong>();
+        made->inbox.send(SetMetronome{hasMetronome});
+        made->inbox.send(SetHalfSpeed{hasHalfSpeed});
+        const std::scoped_lock lock(preparing);
+        if (preparedRate)
+            made->prepare(*preparedRate);
+        besideLeft.resize(framesAtOnce);
+        besideRight.resize(framesAtOnce);
+        second = std::move(made);
+        heardSecond.store(second.get(), std::memory_order_release);
+    }
+    inView = inView == &first ? second.get() : &first;
+    // The loudest while nobody looked says nothing.
+    for (std::atomic<float>& level : inView->trackLevels)
+        level.store(0, std::memory_order_relaxed);
+    inView->songLevel.store(0, std::memory_order_relaxed);
+}
+
+void LiveEngine::process(float* left, float* right, int frameCount, Clock::time_point now) noexcept
+{
+    const auto length = static_cast<std::size_t>(std::max(frameCount, 0));
+    const StereoBlock out{{left, length}, {right, length}};
+    Songs songs{&first, heardSecond.load(std::memory_order_acquire)};
+    for (OpenSong*& song : songs)
+        if (song && !song->look())
+            song = nullptr;
+    const OpenSong* clock = songs[0] ? songs[0] : songs[1];
+    if (!clock || length == 0)
+        return out.clear();
+
+    beginToCount(songs);
+    const double secondsBefore = clock->stepTimes.secondsMade();
+    render(songs, out);
+    limiter->process(out);
+    keepLoudest(leftLevel, loudestSample(out.left));
+    keepLoudest(rightLevel, loudestSample(out.right));
+    publishSoundClock(now, secondsBefore, clock->stepTimes.secondsMade());
+    // The one that plays comes first, so that nobody sees a takeover in which one has ended and none has begun.
+    for (const bool plays : {true, false})
+        for (OpenSong* song : songs)
+            if (song && (song->player->state() == PlayState::playing) == plays)
+                song->publish();
+}
+
+/// A song that comes later goes on from the time that the other one has counted, so that both mean the same moments.
+void LiveEngine::beginToCount(const Songs& songs) noexcept
+{
+    const auto before = std::ranges::find_if(songs, [](const OpenSong* song) { return song && song->isCounting; });
+    for (OpenSong* song : songs)
+        if (song && !std::exchange(song->isCounting, true) && before != songs.end())
+            song->stepTimes.countWith((*before)->stepTimes);
+}
+
+/// Replaces what is in `out`.
+void LiveEngine::render(const Songs& songs, StereoBlock out) noexcept
+{
+    const auto solo = unpackSolo(packedSolo.load(std::memory_order_acquire));
+    for (const auto& [song, other] : {std::pair(songs[0], songs[1]), std::pair(songs[1], songs[0])})
+        if (song)
+            song->takeCommands(solo, other);
+    for (int start = 0; start < out.frames();) {
+        const int count = framesUntilTakeover(songs, out.frames() - start);
+        renderPart(songs, out.part(start, count));
+        start += count;
+    }
+}
+
+/// How many frames to make, `most` at most, until one song takes over from the other. If its time has come, it does so
+/// first.
+int LiveEngine::framesUntilTakeover(const Songs& songs, int most) noexcept
+{
+    const auto waits = std::ranges::find_if(songs, [](const OpenSong* song) { return song && song->waitingPlay; });
+    if (waits == songs.end())
+        return most;
+    OpenSong* playing = waits == songs.begin() ? songs[1] : songs[0];
+    const auto framesLeft = playing ? playing->player->framesUntilNextStep(*playing->playable) : std::nullopt;
+    if (framesLeft && *framesLeft > 0)
+        return static_cast<int>(std::min<std::int64_t>(most, *framesLeft));
+    (*waits)->takeOver(framesLeft ? playing : nullptr);
+    return most;
+}
+
+/// A song in which nothing happens costs nothing.
+void LiveEngine::renderPart(Songs songs, StereoBlock out) noexcept
+{
+    for (OpenSong*& song : songs)
+        if (song && song->isAsleep())
+            std::exchange(song, nullptr)->pass(out.frames());
+    if (songs[0] && songs[1])
+        renderBoth(*songs[0], *songs[1], out);
+    else if (OpenSong* awake = songs[0] ? songs[0] : songs[1])
+        awake->render(out);
+    else
+        out.clear();
+}
+
+void LiveEngine::renderBoth(OpenSong& one, OpenSong& other, StereoBlock out) noexcept
+{
+    for (int start = 0; start < out.frames();) {
+        const int count = std::min(framesAtOnce, out.frames() - start);
+        const StereoBlock part = out.part(start, count);
+        const StereoBlock beside = StereoBlock{besideLeft, besideRight}.part(0, count);
+        one.render(part);
+        other.render(beside);
+        for (std::size_t frame = 0; frame < part.left.size(); ++frame) {
+            part.left[frame] += beside.left[frame];
+            part.right[frame] += beside.right[frame];
+        }
+        start += count;
+    }
+}
+
 void LiveEngine::setSong(std::shared_ptr<const Song> song)
 {
-    if (songOnScreen)
+    if (inView->onScreen)
         followGroup(*song);
-    songOnScreen = song;
-    inbox.send(PlayableSong(std::move(song)));
+    inView->onScreen = song;
+    inView->inbox.send(PlayableSong(std::move(song)));
 }
 
 /// The sound thread may miss a song that is replaced soon, and with it which places of the group were left.
@@ -114,71 +328,93 @@ void LiveEngine::setSong(std::shared_ptr<const Song> song)
 void LiveEngine::followGroup(const Song& next)
 {
     PlaceMemory places;
-    places.remember(songOnScreen->order);
-    if (!sentOptions.group || places.isUpToDate(next.order))
+    places.remember(inView->onScreen->order);
+    if (!inView->sentOptions.group || places.isUpToDate(next.order))
         return;
-    const GroupName before = nameGroup(*songOnScreen, *sentOptions.group);
-    sentOptions.group = places.follow(*sentOptions.group, next.order);
-    if (!sentOptions.group)
+    const GroupName before = nameGroup(*inView->onScreen, *inView->sentOptions.group);
+    inView->sentOptions.group = places.follow(*inView->sentOptions.group, next.order);
+    if (!inView->sentOptions.group)
         return; // The old ends are not found either.
-    const GroupName now = nameGroup(next, *sentOptions.group);
+    const GroupName now = nameGroup(next, *inView->sentOptions.group);
     if (now != before)
-        inbox.send(SetPlayOptions{.options = sentOptions, .group = now, .isSameGroup = true});
+        inView->inbox.send(SetPlayOptions{.options = inView->sentOptions, .group = now, .isSameGroup = true});
 }
 
 bool LiveEngine::play(const PlayPosition& from)
 {
-    PlayFromStep command{from};
-    if (songOnScreen)
-        command.name = nameStep(*songOnScreen, from);
-    return inbox.send(command);
+    PlayFromStep command{.from = from, .press = ++presses};
+    if (inView->onScreen)
+        command.name = nameStep(*inView->onScreen, from);
+    return inView->inbox.send(command);
 }
 
 bool LiveEngine::jumpTo(const PlayPosition& to)
 {
     JumpToStep command{to};
-    if (songOnScreen)
-        command.name = nameStep(*songOnScreen, to);
-    return inbox.send(command);
+    if (inView->onScreen)
+        command.name = nameStep(*inView->onScreen, to);
+    return inView->inbox.send(command);
 }
 
 bool LiveEngine::jumpToPlace(int place)
 {
     JumpToPlace command{place};
-    if (songOnScreen)
-        command.name = namePlace(*songOnScreen, place);
-    return inbox.send(command);
+    if (inView->onScreen)
+        command.name = namePlace(*inView->onScreen, place);
+    return inView->inbox.send(command);
 }
 
 bool LiveEngine::takeRefusedJump()
 {
-    return jumpWasRefused.exchange(false, std::memory_order_acquire);
+    return inView->jumpWasRefused.exchange(false, std::memory_order_acquire);
 }
 
 bool LiveEngine::stop()
 {
-    return inbox.send(StopPlaying{});
+    return inView->inbox.send(StopPlaying{++presses});
+}
+
+bool LiveEngine::stopInBackground()
+{
+    OpenSong* other = inBackground();
+    return !other || other->inbox.send(StopPlaying{++presses});
+}
+
+bool LiveEngine::stopBoth()
+{
+    return sendToAll(StopPlaying{++presses});
 }
 
 bool LiveEngine::setOptions(const PlayOptions& options)
 {
     SetPlayOptions command{options};
-    sentOptions = options;
-    if (songOnScreen && options.group) {
-        command.group = nameGroup(*songOnScreen, *options.group);
-        sentOptions.group = findGroup(*songOnScreen, *command.group); // Within the playing order.
+    inView->sentOptions = options;
+    if (inView->onScreen && options.group) {
+        command.group = nameGroup(*inView->onScreen, *options.group);
+        inView->sentOptions.group = findGroup(*inView->onScreen, *command.group); // Within the playing order.
     }
-    return inbox.send(command);
+    return inView->inbox.send(command);
+}
+
+/// To each of them or to none.
+bool LiveEngine::sendToAll(const PlayerCommand& command)
+{
+    const bool hasRoom = first.inbox.room() > 0 && (!second || second->inbox.room() > 0);
+    return hasRoom && first.inbox.send(command) && (!second || second->inbox.send(command));
 }
 
 bool LiveEngine::setMetronome(bool isOn)
 {
-    return inbox.send(SetMetronome{isOn});
+    const bool isSent = sendToAll(SetMetronome{isOn});
+    hasMetronome = isSent ? isOn : hasMetronome;
+    return isSent;
 }
 
 bool LiveEngine::setHalfSpeed(bool isOn)
 {
-    return inbox.send(SetHalfSpeed{isOn});
+    const bool isSent = sendToAll(SetHalfSpeed{isOn});
+    hasHalfSpeed = isSent ? isOn : hasHalfSpeed;
+    return isSent;
 }
 
 void LiveEngine::setSolo(const std::optional<OscillatorSolo>& solo)
@@ -189,7 +425,7 @@ void LiveEngine::setSolo(const std::optional<OscillatorSolo>& solo)
 bool LiveEngine::keepByHand(const ControlName& control)
 {
     const auto number = automated::numberOf(control);
-    return !number || inbox.send(KeepByHand{*number});
+    return !number || inView->inbox.send(KeepByHand{*number});
 }
 
 bool LiveEngine::slotDown(int place, SlotPosition position)
@@ -199,7 +435,7 @@ bool LiveEngine::slotDown(int place, SlotPosition position)
 
 bool LiveEngine::slotUp(SlotPosition position)
 {
-    return !isInGrid(position) || inbox.send(LetGoOfNote{position.track, {Touch::Kind::slot, position.step}});
+    return !isInGrid(position) || inView->inbox.send(LetGoOfNote{position.track, {Touch::Kind::slot, position.step}});
 }
 
 bool LiveEngine::stepDown(int place, int step)
@@ -214,7 +450,7 @@ bool LiveEngine::stepUp(int step)
 {
     bool allSent = true;
     for (int track = 0; track < trackCount; ++track)
-        allSent = inbox.send(LetGoOfNote{track, {Touch::Kind::stepButton, step}}) && allSent;
+        allSent = inView->inbox.send(LetGoOfNote{track, {Touch::Kind::stepButton, step}}) && allSent;
     return allSent;
 }
 
@@ -225,51 +461,69 @@ bool LiveEngine::soundSlot(int place, SlotPosition position)
 
 bool LiveEngine::sound(int place, SlotPosition position, Touch by, std::optional<int> steps)
 {
-    const bool isInSong = songOnScreen && place >= 0 && place < static_cast<int>(songOnScreen->order.size());
+    const bool isInSong = inView->onScreen && place >= 0 && place < static_cast<int>(inView->onScreen->order.size());
     if (!isInSong || !isInGrid(position))
         return true;
-    const Column& column = songOnScreen->order[static_cast<std::size_t>(place)];
-    const auto* note = std::get_if<Note>(&slotAt(*songOnScreen, column, position));
+    const Column& column = inView->onScreen->order[static_cast<std::size_t>(place)];
+    const auto* note = std::get_if<Note>(&slotAt(*inView->onScreen, column, position));
     if (!note)
         return true;
     Note tapped = *note;
-    tapped.instrument = instrumentOn(*songOnScreen, position.track, *note);
+    tapped.instrument = instrumentOn(*inView->onScreen, position.track, *note);
     tapped.glide = false; // A tapped note plays as a normal one.
-    return inbox.send(SoundNote{position.track, tapped, steps, by});
+    return inView->inbox.send(SoundNote{position.track, tapped, steps, by});
 }
 
 bool LiveEngine::keyDown(int track, const Note& note, std::optional<std::uint32_t> visit)
 {
-    return inbox.send(SoundNote{std::clamp(track, 0, trackCount - 1), note, std::nullopt, {}, visit});
+    return inView->inbox.send(SoundNote{std::clamp(track, 0, trackCount - 1), note, std::nullopt, {}, visit});
 }
 
 bool LiveEngine::keyUp(int track, std::optional<std::uint32_t> visit)
 {
-    return inbox.send(LetGoOfNote{std::clamp(track, 0, trackCount - 1), {}, visit});
+    return inView->inbox.send(LetGoOfNote{std::clamp(track, 0, trackCount - 1), {}, visit});
 }
 
 bool LiveEngine::keyChord(int track, const ArpPitches& pitches)
 {
-    return inbox.send(ChangeChordOfKey{std::clamp(track, 0, trackCount - 1), pitches});
+    return inView->inbox.send(ChangeChordOfKey{std::clamp(track, 0, trackCount - 1), pitches});
 }
 
 bool LiveEngine::leaveOut(int track, std::uint32_t visit)
 {
-    return inbox.send(LeaveOutStep{std::clamp(track, 0, trackCount - 1), visit});
+    return inView->inbox.send(LeaveOutStep{std::clamp(track, 0, trackCount - 1), visit});
 }
 
 bool LiveEngine::previewDown(int track, const Note& note)
 {
-    return inbox.send(
+    return inView->inbox.send(
         SoundNote{std::clamp(track, 0, trackCount - 1), note, std::nullopt, {.kind = Touch::Kind::preview}});
 }
 
 bool LiveEngine::previewUp(int track)
 {
-    return inbox.send(LetGoOfNote{std::clamp(track, 0, trackCount - 1), {.kind = Touch::Kind::preview}});
+    return inView->inbox.send(LetGoOfNote{std::clamp(track, 0, trackCount - 1), {.kind = Touch::Kind::preview}});
+}
+
+bool LiveEngine::letGoInBackground(int track, Layer layer)
+{
+    const auto kind = layer == Layer::preview ? Touch::Kind::preview : Touch::Kind::key;
+    OpenSong* other = inBackground();
+    return !other || other->inbox.send(LetGoOfNote{std::clamp(track, 0, trackCount - 1), {.kind = kind}});
 }
 
 std::optional<StepCrossing> LiveEngine::nextStepCrossing(StepReader reader)
+{
+    return inView->nextStepCrossing(reader);
+}
+
+std::optional<StepCrossing> LiveEngine::nextStepCrossingInBackground()
+{
+    OpenSong* other = inBackground();
+    return other ? other->nextStepCrossing(StepReader::line) : std::nullopt;
+}
+
+std::optional<StepCrossing> LiveEngine::OpenSong::nextStepCrossing(StepReader reader)
 {
     while (const auto crossing = stepTimes.next()) {
         for (auto& waiting : crossings) {
@@ -286,13 +540,10 @@ std::optional<StepCrossing> LiveEngine::nextStepCrossing(StepReader reader)
     return next;
 }
 
-Playhead LiveEngine::playhead() const
+Playhead LiveEngine::playheadInBackground() const
 {
-    // Read first, so that the state is never older than the number says.
-    const std::uint64_t command = commandsCarriedOut.load(std::memory_order_acquire);
-    Playhead playhead = unpack(packedPlayhead.load(std::memory_order_acquire));
-    playhead.command = command;
-    return playhead;
+    const OpenSong* other = inBackground();
+    return other ? other->playhead() : Playhead{};
 }
 
 SoundClock LiveEngine::soundClock() const
@@ -304,42 +555,25 @@ SoundClock LiveEngine::soundClock() const
 
 bool LiveEngine::settled() const
 {
-    return commandsCarriedOut.load(std::memory_order_acquire) == inbox.commandsSent();
+    return inView->commandsCarriedOut.load(std::memory_order_acquire) == inView->inbox.commandsSent();
 }
 
 Levels LiveEngine::takeLevels()
 {
     Levels levels;
-    for (std::size_t track = 0; track < trackLevels.size(); ++track)
-        levels.tracks[track] = trackLevels[track].exchange(0, std::memory_order_relaxed);
+    for (std::size_t track = 0; track < levels.tracks.size(); ++track)
+        levels.tracks[track] = inView->trackLevels[track].exchange(0, std::memory_order_relaxed);
+    levels.song = inView->songLevel.exchange(0, std::memory_order_relaxed);
     levels.left = leftLevel.exchange(0, std::memory_order_relaxed);
     levels.right = rightLevel.exchange(0, std::memory_order_relaxed);
     return levels;
 }
 
-void LiveEngine::publishPlayhead() noexcept
-{
-    const auto column = player->playingColumn();
-    const Playhead now{.state = player->state(),
-        .position = player->position(),
-        .column = column ? column->tag() : 0,
-        .isJumpWaiting = player->isJumpWaiting()};
-    packedPlayhead.store(pack(now), std::memory_order_release);
-}
-
-void LiveEngine::publishSoundClock(Clock::time_point now, double secondsBefore) noexcept
+void LiveEngine::publishSoundClock(Clock::time_point now, double secondsBefore, double secondsAfter) noexcept
 {
     const auto soundBefore = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(secondsBefore));
     soundBegan.store((now - soundBefore).time_since_epoch().count(), std::memory_order_release);
-    secondsMade.store(stepTimes.secondsMade(), std::memory_order_release);
-}
-
-void LiveEngine::publishLevels(const Levels& levels) noexcept
-{
-    for (std::size_t track = 0; track < trackLevels.size(); ++track)
-        keepLoudest(trackLevels[track], levels.tracks[track]);
-    keepLoudest(leftLevel, levels.left);
-    keepLoudest(rightLevel, levels.right);
+    secondsMade.store(secondsAfter, std::memory_order_release);
 }
 
 } // namespace iconsequence

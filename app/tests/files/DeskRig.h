@@ -88,6 +88,7 @@ struct DeskRig {
     TemporaryFolder disk;
     AppFolders folders;
     FakeKeeper* keeper = nullptr;
+    FakeKeeper* keeperB = nullptr; // Null until song B was shown.
     FakeWindows* windows = nullptr;
     std::vector<juce::File> recycled;
     DiskWithOthers exportDisk; // For exports as sound only.

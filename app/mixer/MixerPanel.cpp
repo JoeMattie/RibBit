@@ -3,6 +3,9 @@
 namespace iconsequence {
 
 namespace {
+// Enough for the eye, and it keeps a computer cool: with 16 loud tracks nearly every picture moves all meters.
+constexpr int meterPicturesPerSecond = 20;
+
 ControlName ofTrack(int track, const char* setting)
 {
     return {.owner = ControlName::Owner::track, .number = track + 1, .setting = setting};
@@ -23,6 +26,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse)
 
     context.songChanges.addChangeListener(this);
     showSong();
+    meterPace.startTimerHz(meterPicturesPerSecond);
 }
 
 MixerPanel::~MixerPanel()
@@ -38,8 +42,12 @@ void MixerPanel::connectTrack(int track)
     };
     auto& strip = *board.strips()[track];
     connect(strip, ofTrack(track, "volume"));
+    strip.placeOfMute = [this, track, settings] { return placeOf(ofTrack(track, "mute"), settings().mute); };
+    strip.placeOfSolo = [this, track, settings] { return placeOf(ofTrack(track, "solo"), settings().solo); };
     strip.onMute = [this, track, settings] { press(ofTrack(track, "mute"), !settings().mute); };
     strip.onSolo = [this, track, settings] { press(ofTrack(track, "solo"), !settings().solo); };
+    strip.onRightClickMute = [this, track] { return context.workspace.takeOutOfNote(ofTrack(track, "mute")); };
+    strip.onRightClickSolo = [this, track] { return context.workspace.takeOutOfNote(ofTrack(track, "solo")); };
     for (int place = 0; place < effectPlaceCount; ++place) {
         auto* box = strip.sendBoxes()[place];
         connect(*box);
@@ -47,6 +55,11 @@ void MixerPanel::connectTrack(int track)
             change(*box, setSend(track, place, Volume::clamped(box->amount())));
         };
     }
+}
+
+mixer::SwitchPlace MixerPanel::placeOf(const ControlName& name, bool isOn) const
+{
+    return {context.editor.song().identity.value, context.workspace.noteFor(name), isOn};
 }
 
 void MixerPanel::addCard(int place)
@@ -78,6 +91,7 @@ void MixerPanel::connect(mixer::VolumeControl& control, const ControlName& name)
     // A step to undo of its own, also right after the wheel or while another slider is held.
     control.onType = [this, name](Volume volume) { context.workspace.moveControl(name, mixer::toStore(volume)); };
     control.onTakeOutOfNote = [this, name] { context.workspace.takeOutOfNote(name, this); };
+    control.onRightClick = [this, name] { return context.workspace.takeOutOfNote(name); };
     control.onGrab = [this] { grab(); };
     control.beforeMove = [this] { showSong(); }; // The news of a change from elsewhere may still be on its way.
     control.onLetGo = [this] { letGo(); };
@@ -162,15 +176,25 @@ void MixerPanel::showSong()
     showWhatIsInNote();
 }
 
+void MixerPanel::moveMeters()
+{
+    const auto now = mixer::LevelMeters::Clock::now();
+    if (meters.update(context.engine.takeLevels(), now, context.heard.delaySeconds()))
+        board.showMeters(meters.places());
+}
+
 void MixerPanel::showWhatIsInNote()
 {
     const auto isInNote = [this](const ControlName& name) { return context.workspace.valueInNote(name).has_value(); };
+    const auto show = [&](mixer::VolumeControl& control, const ControlName& name) {
+        control.showInNote(isInNote(name), context.workspace.noteFor(name));
+    };
     for (int track = 0; track < trackCount; ++track) {
         auto& strip = *board.strips()[track];
-        strip.showInNote(isInNote(ofTrack(track, "volume")));
+        show(strip, ofTrack(track, "volume"));
         strip.showSwitchesInNote(isInNote(ofTrack(track, "mute")), isInNote(ofTrack(track, "solo")));
     }
-    board.masterStrip().showInNote(isInNote(mixer::masterVolume()));
+    show(board.masterStrip(), mixer::masterVolume());
 }
 
 void MixerPanel::resized()

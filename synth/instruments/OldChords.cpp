@@ -11,7 +11,9 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace iconsequence {
@@ -225,6 +227,14 @@ bool getsFromAutomation(const Song& song, int instrument, Control control, IsSuc
     });
 }
 
+/// The same, or whether the sound itself has such a value. The number is 0 for a saved sound.
+template <typename IsSuch>
+bool everHas(const Instrument& sound, const Song& song, int number, Control control, IsSuch isSuch)
+{
+    return isSuch(valueIn(sound.controls, control))
+        || (number > 0 && getsFromAutomation(song, number, control, isSuch));
+}
+
 /// Whether one gives it a wave that plays the chord, or one that only a newer app has.
 bool getsToneFromAutomation(const Song& song, int instrument)
 {
@@ -292,6 +302,91 @@ Instrument withArpeggiator(Instrument sound, std::span<const int> notes, bool is
     return sound;
 }
 
+/// The first pitch of the arpeggiator in the files.
+constexpr Control oldRoot = Control::arpeggio1;
+
+Instrument withNoteAsRoot(Instrument sound)
+{
+    const auto root = sound.controls.find(std::string(controlInfo(oldRoot).id));
+    if (root != sound.controls.end())
+        root->second = toStore(controlInfo(oldRoot), 0);
+    return sound;
+}
+
+bool changesOldRoot(std::string_view control)
+{
+    const std::string_view id = controlInfo(oldRoot).id;
+    if (!control.ends_with(id))
+        return false;
+    const auto name = ControlName::from(control);
+    return name && name->setting == id
+        && (name->owner == ControlName::Owner::instrument || name->owner == ControlName::Owner::ownInstrument);
+}
+
+Song withNoteAsRoot(Song song)
+{
+    for (auto* sounds : {&song.instruments, &song.savedSounds})
+        for (Instrument& sound : *sounds)
+            sound = withNoteAsRoot(std::move(sound));
+    for (Pattern& pattern : song.patterns) {
+        for (TrackSlots& track : pattern.slots)
+            for (Slot& slot : track)
+                if (Note* note = std::get_if<Note>(&slot); note && note->arp)
+                    note->arp->set(0, 0);
+        for (auto& [position, note] : pattern.automation)
+            std::erase_if(note.changes, [](const auto& change) { return changesOldRoot(change.first); });
+    }
+    return song;
+}
+
+/// A chord whose first pitch is not the note. With all of them off, the note was heard.
+bool isWithoutRoot(const ArpPitches& chord)
+{
+    ArpPitches allOff;
+    allOff.set(0, std::nullopt);
+    return chord.at(0) != 0 && chord != allOff;
+}
+
+bool hasArpNoteWithoutRoot(const Song& song, int instrument)
+{
+    const auto isSuch = [](const Slot& slot) {
+        const Note* note = std::get_if<Note>(&slot);
+        return note && note->arp && isWithoutRoot(*note->arp);
+    };
+    const auto namesIt = [&](const Slot& slot) {
+        return isSuch(slot) && std::get<Note>(slot).instrument.value() == instrument;
+    };
+    // With Track Lock, a note names only the instrument of the first row in which its pattern stands.
+    const int track = instrument - 1;
+    const bool ownsTrack = song.trackLock && track >= 0 && track < trackCount;
+    const auto isOnItsTrack = [&](const Pattern& pattern) {
+        const auto row = static_cast<std::size_t>(rowOf(track));
+        return std::ranges::any_of(pattern.slots.at(static_cast<std::size_t>(track % tracksInPattern)), isSuch)
+            && rowsOf(song, pattern.id).test(row);
+    };
+    return std::ranges::any_of(song.patterns, [&](const Pattern& pattern) {
+        return std::ranges::any_of(pattern.slots,
+                                   [&](const TrackSlots& slots) { return std::ranges::any_of(slots, namesIt); })
+            || (ownsTrack && isOnItsTrack(pattern));
+    });
+}
+
+/// The same for the boxes of a sound, as far as its arpeggiator is ever on.
+bool boxesLeftOutRoot(const Instrument& sound, const Song& song, int number)
+{
+    const auto isOnAt = [](Control box) {
+        return [box](std::optional<double> value) { return value && !isOff(controlInfo(box), *value); };
+    };
+    if (!everHas(sound, song, number, Control::arpeggio, [](std::optional<double> on) { return on.value_or(0) != 0; }))
+        return false;
+    if (everHas(sound, song, number, oldRoot, [&](std::optional<double> v) { return isOnAt(oldRoot)(v) && *v != 0; }))
+        return true;
+    return everHas(sound, song, number, oldRoot, [](auto value) { return value && isOff(controlInfo(oldRoot), *value); })
+        && std::ranges::any_of(
+               std::array{Control::arpeggio2, Control::arpeggio3, Control::arpeggio4, Control::arpeggio5},
+               [&](Control box) { return everHas(sound, song, number, box, isOnAt(box)); });
+}
+
 } // namespace
 
 Instrument withOscillatorsForChord(Instrument sound)
@@ -349,23 +444,21 @@ bool movesMoreThanRoll(const Instrument& oldSound, const Song& song, int number)
     const auto notes = notesOfRoll(oldSound);
     if (!notes || notes->empty() || !(hasTone(oldSound) || (number > 0 && getsToneFromAutomation(song, number))))
         return false;
-    const auto everHas = [&](Control control, auto isSuch) {
-        return isSuch(valueIn(oldSound.controls, control))
-            || (number > 0 && getsFromAutomation(song, number, control, isSuch));
-    };
     return std::ranges::any_of(oldSound.otherOscillators, isOn)
-        || everHas(Control::subLevel, [](std::optional<double> level) { return level.value_or(0) > 0; })
-        || everHas(Control::waveform,
+        || everHas(oldSound, song, number, Control::subLevel,
+                   [](std::optional<double> level) { return level.value_or(0) > 0; })
+        || everHas(oldSound, song, number, Control::waveform,
                    [](std::optional<double> wave) { return wave == static_cast<double>(Waveform::crunch); });
 }
 
 Instrument broughtUpToDate(Instrument sound)
 {
-    return withOscillatorsForChord(withArpeggiatorForRoll(std::move(sound)));
+    return withOscillatorsForChord(withArpeggiatorForRoll(withNoteAsRoot(std::move(sound))));
 }
 
 Song broughtUpToDate(Song song)
 {
+    song = withNoteAsRoot(std::move(song));
     for (std::size_t index = 0; index < song.instruments.size(); ++index) {
         Instrument& sound = song.instruments[index];
         if (const auto notes = notesOfRoll(sound)) {
@@ -376,6 +469,12 @@ Song broughtUpToDate(Song song)
     for (Instrument& sound : song.savedSounds)
         sound = withArpeggiatorForRoll(std::move(sound));
     return withOscillatorsForChords(std::move(song));
+}
+
+bool soundsDifferentNow(const Instrument& oldSound, const Song& song, int number)
+{
+    return movesMoreThanRoll(oldSound, song, number) || hasArpNoteWithoutRoot(song, number)
+        || boxesLeftOutRoot(oldSound, song, number);
 }
 
 } // namespace iconsequence

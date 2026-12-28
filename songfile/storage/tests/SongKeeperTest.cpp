@@ -1,5 +1,6 @@
 #include "songfile/format/SongText.h"
 #include "songfile/format/tests/TestSongs.h"
+#include "songfile/storage/LeftCopies.h"
 #include "songfile/storage/tests/TestApp.h"
 
 #include <doctest/doctest.h>
@@ -78,7 +79,7 @@ struct Rig {
         };
     }
     /// The app is gone from one moment to the next, and starts again.
-    void killAndStart()
+    void killAndStart(const SoundRules& rules = test::synthRules())
     {
         for (const auto& path : disk.filesIn(TestApp::privateFolder))
             before[path] = disk.files[path];
@@ -88,7 +89,7 @@ struct Rig {
             disk.files[path] = file;
         disk.folders = folders;
         before.clear();
-        app.emplace(disk);
+        app.emplace(disk, fs::path{}, UserFolders{}, rules);
     }
 
     FakeDisk disk;
@@ -259,6 +260,20 @@ TEST_CASE("Don't save, and deleting fails")
     rig.app->open("Another song");
     CHECK(!rig.dot());
     CHECK(rig.offered().empty());
+}
+
+TEST_CASE("Don't save, and then the song stays open after all: it has a copy again, without an edit")
+{
+    SavedRig rig;
+    rig.app->change("B");
+    rig.app->wait(8);
+    CHECK(rig.app->dropCopies());
+    rig.app->wait(8);
+    CHECK(rig.offered().empty());
+    rig.keeper().songChanged(rig.keeper().songToExport().song);
+    rig.app->wait(8);
+    CHECK(rig.dot());
+    CHECK(rig.offered() == Names{"B"});
 }
 
 TEST_CASE("Close anyway: the next song has no dot, and the copy goes as soon as that works")
@@ -1210,6 +1225,35 @@ TEST_CASE("a newer or repaired file is protected until the song has another name
     CHECK(rig.disk.at(song) == original);
 }
 
+TEST_CASE("the file of a song that sounds a little different now is protected until the song has another name")
+{
+    SoundRules changed = test::synthRules();
+    changed.soundsDifferentNow = [](const Instrument&, const Song&, int) { return true; };
+    SoundRules beforeCrash = test::synthRules();
+    SoundRules afterCrash = test::synthRules();
+    SUBCASE("since it was opened") { beforeCrash = changed; }
+    SUBCASE("since an older version left a recovery copy of it") { afterCrash = changed; }
+
+    Rig rig;
+    const std::string original = songToText(*songNamed("A"), test::synthRules()).value();
+    rig.disk.put(song, original);
+    rig.killAndStart(beforeCrash);
+    rig.app->openFile(song);
+    rig.app->change("B");
+    rig.app->wait(8);
+    rig.killAndStart(afterCrash);
+    const auto copies = rig.app->leftCopies();
+    REQUIRE(copies.size() == 1);
+    rig.app->recover(copies[0]);
+    CHECK(rig.keeper().nextSave() == NextSave::asksForName);
+    CHECK(rig.app->save(song, rig.app->agree(song)).error.kind == ErrorKind::refused);
+    CHECK(rig.disk.at(song) == original);
+
+    CHECK(rig.app->save(desktop / "New name.rib").saved);
+    CHECK(rig.keeper().nextSave() == NextSave::goesAhead);
+    CHECK(rig.disk.at(song) == original);
+}
+
 TEST_CASE("a repaired song whose list of saved files cannot be read still keeps its original unchanged")
 {
     for (int failing = 1; failing <= 8; ++failing) {
@@ -1605,6 +1649,47 @@ TEST_CASE("a second running copy of the app keeps its hands off the first one's 
     TestApp second(rig.disk);
     CHECK(second.leftCopies().empty());
     CHECK(rig.offered() == Names{"A"});
+}
+
+TEST_CASE("after a crash with two songs open, each copy says which of the two it was")
+{
+    Rig rig;
+    TestApp forB(rig.disk, {}, {}, test::synthRules(), WhichSong::b);
+    forB.open("New song");
+    rig.app->change("One");
+    forB.change("Two");
+    rig.app->wait(8);
+    forB.wait(8);
+
+    FakeDisk left = rig.disk;
+    left.killApp();
+    TestApp next(left);
+    std::map<std::string, WhichSong> found;
+    for (const LeftCopy& copy : next.leftCopies())
+        found[copy.title] = copy.openAs;
+    REQUIRE(found.size() == 2);
+    CHECK(found.at("One") == WhichSong::a);
+    CHECK(found.at("Two") == WhichSong::b);
+}
+
+TEST_CASE("a copy that gets a folder of its own still says which of the two songs it was")
+{
+    Rig rig;
+    TestApp forB(rig.disk, {}, {}, test::synthRules(), WhichSong::b);
+    forB.open("New song");
+    forB.change("Two");
+    forB.wait(8);
+
+    FakeDisk left = rig.disk;
+    left.killApp();
+    auto found = findLeftBehind(left, TestApp::privateFolder);
+    REQUIRE(found.copies.size() == 1);
+    REQUIRE(moveToOwnFolder(left, TestApp::privateFolder, found.copies[0]));
+    found = {}; // Nobody holds the folders any more, so the next start reads what is on the disk.
+    const auto next = findLeftBehind(left, TestApp::privateFolder);
+    REQUIRE(next.copies.size() == 1);
+    CHECK(next.copies[0].title == "Two");
+    CHECK(next.copies[0].openAs == WhichSong::b);
 }
 
 TEST_CASE("a copy cannot be written: it is told once, and tried again")

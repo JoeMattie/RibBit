@@ -83,6 +83,13 @@ SongFiles DeskRig::files(const BrowsedDisk& browsed)
     return {.folders = folders,
             .disk = spareDisk,
             .keeper = std::move(newKeeper),
+            .makeKeeperForB =
+                [this] {
+                    auto second = std::make_unique<FakeKeeper>(keeper->files);
+                    second->recoverable = keeper->recoverable;
+                    keeperB = second.get();
+                    return second;
+                },
             .sound = std::make_unique<SoundExport>(
                 folders.saves, exportDisk, [this](int rate) { return mp3EncoderMaker(rate); },
                 [this](const auto& song, const auto& digits, const auto& palette) {
@@ -111,13 +118,16 @@ void DeskRig::settle()
         return desk.isLookingAtDisk() || isWindowWorking() || app.ownSkins.isWorking() ||
                (ownSounds != nullptr && ownSounds->isWorking());
     };
+    const auto isKeeperWaiting = [&] { return keeper->isWaiting() || (keeperB != nullptr && keeperB->isWaiting()); };
     do {
         keeper->deliver();
+        if (keeperB != nullptr)
+            keeperB->deliver();
         deliverMessages();
         if (isLookingAtDisk())
             juce::Thread::sleep(1);
         REQUIRE(juce::Time::getMillisecondCounter() - start < longestWait);
-    } while (isLookingAtDisk() || keeper->isWaiting());
+    } while (isLookingAtDisk() || isKeeperWaiting());
 }
 
 void DeskRig::browse()

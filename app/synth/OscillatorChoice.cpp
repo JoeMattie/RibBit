@@ -34,11 +34,12 @@ public:
     {
         setEnabled(!instrument.isEmptySlot());
         setToggleState(instrument.oscillator() == oscillator, juce::dontSendNotification);
-        const Shown now{instrument.isOscillatorOn(oscillator), instrument.waveIn(oscillator),
-                        instrument.nameOfWave(oscillator)};
+        const Shown now{instrument.isOscillatorOn(oscillator), instrument.isOscillatorInNote(oscillator),
+                        instrument.waveIn(oscillator), instrument.nameOfWave(oscillator)};
         if (std::exchange(shown, now) == now)
             return;
-        setTitle(getName() + ", " + (now.isOn ? now.nameOfWave : juce::String{"off"}));
+        setTitle(getName() + ", " + (now.isOn ? now.nameOfWave : juce::String{"off"}) +
+                 (now.isInNote ? ", changed by the note" : ""));
         setTooltip("Shows the controls of oscillator " + juce::String(oscillator + 1));
         repaint();
     }
@@ -48,6 +49,8 @@ public:
         const auto isOpen = getToggleState();
         const auto fill = isOpen ? look::colour::active : (shown->isOn ? look::colour::control : look::colour::panel);
         getLookAndFeel().drawButtonBackground(g, *this, fill, isHovered, isPressed);
+        if (shown->isInNote)
+            look::drawInNote(g, getLocalBounds());
         const auto ink = isOpen ? look::colour::textOnActive : (shown->isOn ? look::colour::text : look::colour::textQuiet);
         g.setColour(ink.withMultipliedAlpha(isEnabled() ? 1.0f : 0.6f));
 
@@ -66,7 +69,7 @@ public:
 
 private:
     struct Shown {
-        bool isOn;
+        bool isOn, isInNote;
         WaveLook wave;
         juce::String nameOfWave;
 
@@ -124,8 +127,8 @@ OscillatorChoice::OscillatorChoice(OpenInstrument& openInstrument)
         instrument.switchOscillator(oscillator, !instrument.isOscillatorOn(oscillator));
     };
     solo.setToggleable(true); // For screen readers.
-    solo.setTooltip("You hear only the open oscillator of this instrument, for as long as this panel is open. The song "
-                    "and exports stay as they are.");
+    solo.setTooltip("You hear only the open oscillator of this instrument, for as long as its controls are in view. "
+                    "The song and exports stay as they are.");
     solo.onClick = [this] {
         instrument.setSolo(!instrument.isSolo());
         refresh();

@@ -553,7 +553,7 @@ TEST_CASE("the person is told what happened")
           "This song was made with a newer version. Some of it will be missing or sound different.");
 }
 
-TEST_CASE("the person hears which sounds of a song sound a little different now, and the file may still be saved")
+TEST_CASE("the person hears which sounds of a song sound a little different now, and its file stays as it is")
 {
     SoundRules rules = rulesForSynth(9);
     rules.soundsDifferentNow = [](const Instrument& sound, const Song& song, int number) {
@@ -573,8 +573,35 @@ TEST_CASE("the person hears which sounds of a song sound a little different now,
     const ReadReport& report = song.value().report;
     CHECK(song.value().song.instruments[0].name == "Brought up to date");
     CHECK(report.differentSounds.kept() == std::vector<std::string>{"Instrument 1: Bass", "Saved sound \"Pad\""});
-    CHECK_FALSE(report.keepOriginal());
-    CHECK(openingMessage(report, songFile) == "The arpeggiator now does what Roll did, and it moves the whole sound. "
+    CHECK(report.keepOriginalSong());
+    CHECK(openingMessage(report, songFile) == "Roll and the arpeggiator have changed. "
                                               "So some sounds may be a little different.");
     CHECK(opened(plain).report.differentSounds.empty());
+    CHECK_FALSE(opened(plain).report.keepOriginalSong());
+}
+
+TEST_CASE("the person hears that the sound in a file of its own sounds a little different now, and may still save it")
+{
+    SoundRules rules = rulesForSynth(9);
+    const auto text = soundToText({.name = "Bass", .controls = {{"cutoff", 500.0}}}, rules);
+    REQUIRE(text.ok());
+    CHECK(soundFromText(text.value(), rules).value().report.differentSounds.empty());
+
+    rules.soundsDifferentNow = [](const Instrument& sound, const Song& song, int number) {
+        CHECK(song.instruments.empty());
+        CHECK(number == 0);
+        return sound.controls.at("cutoff") == ControlValue(500.0);
+    };
+    rules.bringSoundUpToDate = [](Instrument sound) {
+        sound.controls["cutoff"] = 600.0;
+        return sound;
+    };
+    const auto sound = soundFromText(text.value(), rules);
+    REQUIRE(sound.ok());
+    const ReadReport& report = sound.value().report;
+    CHECK(report.differentSounds.kept() == std::vector<std::string>{"Bass"});
+    CHECK_FALSE(report.keepOriginal());
+    CHECK(openingMessage(report, soundFile) == "Roll and the arpeggiator have changed. "
+                                               "So this sound may be a little different.");
+    CHECK(reportOnceSaved(sound.value().sound, rules).differentSounds.empty());
 }

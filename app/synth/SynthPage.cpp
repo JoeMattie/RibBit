@@ -1,4 +1,5 @@
 #include "SynthPage.h"
+#include "../controls/MeantSwitch.h"
 #include "ToText.h"
 
 namespace iconsequence {
@@ -12,18 +13,39 @@ constexpr int drumWidth = 72;
 constexpr int arpWidth = 60;
 constexpr int holdWidth = 110;
 
+constexpr auto howToSave =
+    "Keeps your changes in the sound that this one came from. A sound from Defaults goes into This song.";
+constexpr auto howToSaveAs = "Keeps this sound under a name, in this song or in a folder of your own";
+constexpr auto whySaveIsOff =
+    "Off while you are drawing a wave that has no name yet. Select an empty slot to go on with it.";
+
 // Until somebody chooses another folder. So a sound goes along when they give away the song.
 const SoundFolder whereToSave{SoundFolder::Kind::song};
 
-// Switches something for the whole sound. It counts only for the sound that was open when the press began.
-class SoundSwitch final : public juce::ToggleButton {
+// What a click on such a switch changes: this sound or an automation note, and from which state.
+struct SoundSwitchPlace {
+    std::optional<OpenInstrument::SoundAt> sound;
+    std::optional<AutomationNoteAt> note;
+    bool isOn;
+
+    bool operator==(const SoundSwitchPlace&) const = default;
+};
+
+// Switches something for the whole sound.
+class SoundSwitch final : public MeantSwitch<juce::ToggleButton, SoundSwitchPlace> {
 public:
     using IsOn = bool (OpenInstrument::*)() const;
     using Switch = void (OpenInstrument::*)(bool);
 
-    SoundSwitch(const juce::String& name, OpenInstrument& openInstrument, IsOn askIt, Switch switchIt)
-        : juce::ToggleButton(name), instrument(openInstrument), isOn(askIt), setOn(switchIt)
+    // Without a control when no automation note can change it.
+    SoundSwitch(const juce::String& name, OpenInstrument& openInstrument, IsOn askIt, Switch switchIt,
+                const ControlInfo* switchedControl = nullptr)
+        : MeantSwitch(name), instrument(openInstrument), isOn(askIt), setOn(switchIt)
     {
+        placeNow = [this, switchedControl]() -> SoundSwitchPlace {
+            const auto here = switchedControl != nullptr ? instrument.controlHere(*switchedControl) : std::nullopt;
+            return {instrument.soundHere(), here ? here->note : std::nullopt, (instrument.*isOn)()};
+        };
     }
 
     void refresh()
@@ -32,22 +54,9 @@ public:
         setToggleState((instrument.*isOn)(), juce::dontSendNotification);
     }
 
-    void mouseDown(const juce::MouseEvent& event) override
-    {
-        pressedOn = instrument.soundHere();
-        juce::ToggleButton::mouseDown(event);
-    }
-
-    void mouseUp(const juce::MouseEvent& event) override
-    {
-        juce::ToggleButton::mouseUp(event);
-        pressedOn.reset();
-    }
-
     void clicked() override
     {
-        const auto sound = std::exchange(pressedOn, std::nullopt);
-        if (!sound || instrument.isStillOn(sound))
+        if (isStillMeant())
             (instrument.*setOn)(getToggleState());
         refresh(); // It can be refused.
     }
@@ -56,7 +65,6 @@ private:
     OpenInstrument& instrument;
     IsOn isOn;
     Switch setOn;
-    std::optional<OpenInstrument::SoundAt> pressedOn; // Not for a key or a screen reader.
 };
 } // namespace
 
@@ -80,11 +88,9 @@ public:
         previous.onClick = [step] { step(-1); };
         next.onClick = [step] { step(1); };
         save.setTitle("Save sound"); // The song has a Save too.
-        save.setTooltip("Keeps your changes in the sound that this one came from. A sound from Defaults goes into This "
-                        "song.");
-        saveAs.setTooltip("Keeps this sound under a name, in this song or in a folder of your own");
         drum.setTooltip("Marks this sound as a drum. It changes nothing you hear: transposing leaves drums alone.");
         arp.setTooltip(toText(controlInfo(Control::arpeggio).explanation));
+        arp.rightClick.action = [this] { return instrument.takeOutOfNote(controlInfo(Control::arpeggio)); };
         naming.onClose = [this] {
             showNaming(false);
             onNamingEnd();
@@ -110,13 +116,18 @@ public:
         name.showName(sound == nullptr ? "Choose a sound" : instrument.shownName() + (isChanged ? " (changed)" : ""),
                       listIsOpen ? "Shows the controls again" : "Shows all sounds to choose from");
         name.setToggleState(listIsOpen, juce::dontSendNotification);
-        save.setEnabled(instrument.canSave());
-        saveAs.setEnabled(sound != nullptr);
+        const auto isDrawingUnfinished = drawing.isWaiting(); // The sound has it already, although nothing shows it.
+        save.setEnabled(instrument.canSave() && !isDrawingUnfinished);
+        saveAs.setEnabled(sound != nullptr && !isDrawingUnfinished);
+        save.setTooltip(isDrawingUnfinished ? whySaveIsOff : howToSave);
+        saveAs.setTooltip(isDrawingUnfinished ? whySaveIsOff : howToSaveAs);
         drum.refresh();
         arp.refresh();
         const auto isInNote = instrument.isInNote(controlInfo(Control::arpeggio));
-        if (std::exchange(arpIsInNote, isInNote) != isInNote)
+        if (std::exchange(arpIsInNote, isInNote) != isInNote) {
+            arp.setTooltip(toText(controlInfo(Control::arpeggio).explanation) + (isInNote ? howToTakeOutOfNote : ""));
             repaint(); // The ring around it.
+        }
         hold.setEnabled(sound != nullptr);
         namingWave.setReady(drawing.hasWave());
     }
@@ -127,7 +138,8 @@ public:
         showLine();
     }
 
-    // The line for a sound that is being saved comes back afterwards, with what is on it.
+    // Or a sound that moves to another folder. The line for a sound that is being saved comes back afterwards, with
+    // what is on it.
     void showNamingFolder(bool isNaming)
     {
         showsFolderNaming = isNaming;
@@ -224,7 +236,8 @@ private:
     ArrowButton previous{"Previous sound", ArrowButton::Points::left};
     ArrowButton next{"Next sound", ArrowButton::Points::right};
     SoundSwitch drum{"Drum", instrument, &OpenInstrument::isDrum, &OpenInstrument::setDrum};
-    SoundSwitch arp{"Arp", instrument, &OpenInstrument::isArpeggiatorOn, &OpenInstrument::setArpeggiator};
+    SoundSwitch arp{"Arp", instrument, &OpenInstrument::isArpeggiatorOn, &OpenInstrument::setArpeggiator,
+                    &controlInfo(Control::arpeggio)};
     bool arpIsInNote = false;
     HoldToHearButton hold;
 };
@@ -245,12 +258,14 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
     title->save.onClick = [this] { save(); };
     title->saveAs.onClick = [this] {
         refresh();
-        if (instrument.sound() != nullptr)
+        if (title->saveAs.isEnabled())
             startSavingAs(whereToSave, instrument.suggestName(whereToSave));
     };
     sounds.onDone = [this] { show(Shows::controls); };
     sounds.onRename = [this] { startRenaming(); };
     sounds.onNewFolder = [this] { startNewFolder(); };
+    sounds.onRenameFolder = [this](const std::string& folder) { startRenamingFolder(folder); };
+    sounds.onMove = [this](OwnPresetNumber sound, const std::string& folder) { moveSound(sound, folder); };
     sounds.onSaveInto = [this](const SoundFolder& folder) {
         title->naming.saveInto(folder, instrument.suggestName(folder));
         refresh();
@@ -348,7 +363,7 @@ void SynthPage::refresh()
 // instrument.
 bool SynthPage::keepsInstrument() const
 {
-    return sounds.isVisible() || title->isNaming() || drawing.isOn();
+    return sounds.isVisible() || title->isNaming() || drawing.hasBegun();
 }
 
 namespace {
@@ -361,6 +376,8 @@ void saySaved(Workspace& workspace, const juce::String& whereItIs)
 void SynthPage::save()
 {
     refresh();
+    if (drawing.isWaiting())
+        return;
     instrument.save([page = SafePointer<SynthPage>{this}, &space = workspace,
                      pressedFor = instrument.soundHere()](const OpenInstrument::SaveAnswer& answer) {
         if (answer.whereItIs.isNotEmpty())
@@ -379,7 +396,7 @@ void SynthPage::showSaved(const OpenInstrument::SaveAnswer& answer,
     refresh();
     const auto here = instrument.soundHere();
     const auto isStillOpen = here && pressedFor && here->isSameSound(*pressedFor);
-    if (answer.onlyWhenAsked && isStillOpen && !title->isNaming() && !drawing.isOn())
+    if (answer.onlyWhenAsked && isStillOpen && !title->isNaming() && !drawing.hasBegun())
         startSavingAs(answer.onlyWhenAsked->folder, toText(answer.onlyWhenAsked->name), answer);
 }
 
@@ -427,7 +444,7 @@ void SynthPage::startRenaming()
 
 void SynthPage::startNewFolder()
 {
-    if (title->isNamingFolder())
+    if (title->isNamingFolder() && title->folderNaming.isForNewFolder())
         return title->folderNaming.takeKeyboard(); // With what somebody has typed so far.
     title->showNamingFolder(true);
     title->folderNaming.openForFolder(
@@ -435,9 +452,46 @@ void SynthPage::startNewFolder()
             const auto name = chosen.toStdString();
             if (const auto made = instrument.presets().own().makeFolder(name); !made)
                 return made;
-            sounds.choose({SoundFolder::Kind::own, name});
+            sounds.choose({SoundFolder::Kind::own, folderNamed(name)});
             return Done{};
         });
+}
+
+void SynthPage::startRenamingFolder(const std::string& folder)
+{
+    title->showNamingFolder(true);
+    title->folderNaming.openForRenamingFolder(folder, [this, folder](const juce::String& chosen, auto) -> Status {
+        if (const auto renamed = instrument.renameFolder(folder, chosen); !renamed)
+            return renamed;
+        sounds.choose({SoundFolder::Kind::own, folderNamed(chosen.toStdString())});
+        return Done{};
+    });
+}
+
+// Asks for another name when that folder has one with its name. Nothing is ever replaced.
+void SynthPage::moveSound(OwnPresetNumber number, const std::string& folder)
+{
+    const auto& presets = instrument.presets();
+    const auto sound = presets.numbered(number);
+    if (!sound)
+        return;
+    const auto name = sound->sound->name;
+    const auto move = [this, number, folder](const std::string& newName) {
+        const auto moved = instrument.movePreset(number, {newName, folder});
+        if (moved)
+            sounds.say("Moved to " + shortened(shownFolderName(folder), 14));
+        refresh();
+        return moved;
+    };
+    if (!presets.problemWith({name, folder}) && presets.ownNumber({name, folder}) == 0) {
+        if (const auto moved = move(name); !moved)
+            sounds.say(toText(moved.error().message));
+        return;
+    }
+    title->showNamingFolder(true);
+    title->folderNaming.openForMoving(
+        folder, presets.suggestName(*sound, {SoundFolder::Kind::own, folder}),
+        [move](const juce::String& chosen, auto) -> Status { return move(chosen.toStdString()); });
 }
 
 void SynthPage::drawingBeganOrEnded()
