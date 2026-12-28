@@ -149,7 +149,7 @@ bool hasAudibleNotesOf(InstrumentNumber instrument, const Song& song, const Colu
 
 } // namespace
 
-Workspace::Workspace(Editor& editorToUse, LiveEngine& engineToUse, const HeardPlayhead& heardToUse,
+Workspace::Workspace(Editor& editorToUse, LiveEngine& engineToUse, HeardPlayhead& heardToUse,
                      juce::ChangeBroadcaster& heardChangesToFollow, juce::ChangeBroadcaster& songChangesToFollow,
                      const Toggles& togglesToUse)
     : editor(editorToUse),
@@ -418,6 +418,11 @@ void Workspace::goWhereWheelRests()
     const auto rested = static_cast<int>(juce::Time::getMillisecondCounter() - lastTurn);
     if (rested < millisecondsUntilTurnEnds && turnedTo)
         return wheelRests.startTimer(millisecondsUntilTurnEnds - rested);
+    goWhereWheelIs();
+}
+
+void Workspace::goWhereWheelIs()
+{
     wheelRests.stopTimer();
     if (const auto place = turnedTo ? findPlace(editor.song().order, *turnedTo) : std::nullopt; place && playing)
         jump(place, [&] { return engine.jumpToPlace(*place); });
@@ -503,6 +508,64 @@ Status Workspace::openSong(Song song)
     selectInOrder(0, std::nullopt);
     backToStart();
     return Done{};
+}
+
+void Workspace::swapSong(SongAside& other)
+{
+    recordOn = false;
+    endTakeAtOnce();
+    endWhatHandsDo();
+    goWhereWheelIs();
+    followSong(); // The message about its last edit would come too late.
+    followedInHistory.reset();
+    lastErasure.reset();
+
+    const auto now = heard.heard();
+    const bool comesToScreen = hasEnteredColumn || now.command < jumpCommand || now.isJumpWaiting;
+    hasEnteredColumn = watchesPlayback() || comesToScreen;
+    const int step = playhead().step;
+    const bool otherPlays = goesOnInBackground();
+    std::swap(static_cast<PlaybackOfSong&>(*this), background);
+    std::swap(static_cast<StateOfSong&>(*this), other.state);
+    engine.changeSongs();
+    heard.changeSongs();
+    editor.swapSong(other.edited);
+    comeBack(otherPlays);
+    waitingPlayhead.step = step;
+
+    followTrackOfCursor();
+    followPlayback();
+    listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
+    listeners.call([](Listener& listener) { listener.selectionChanged(); });
+    tellModeChanged();
+}
+
+/// Catches up with what the song has done in the background.
+void Workspace::comeBack(bool stillPlays)
+{
+    const auto now = heard.heard();
+    if (playing && !stillPlays) {
+        playing = false;
+        loopBeforeCopy.reset();
+        waitAt({placeOfTag(editor.song().order, now.column), now.position.step});
+    }
+    if (isPlayHeard())
+        followed = now.column; // Or this would look as if playback had just come to it.
+    hasEnteredColumn = hasEnteredColumn && playing;
+}
+
+/// As if every key, slider and finger had gone up.
+void Workspace::endWhatHandsDo()
+{
+    dropCarried();
+    holdTogether();
+    listeners.call([](Listener& listener) { listener.letGoOfKeys(); });
+    finishChord();
+    held.letGoOfAll();
+    hold(nullptr);
+    forgetHalfDone();
+    forgetArmed();
+    triedChange = nullptr;
 }
 
 SideSlot Workspace::shownContents(SlotPosition position) const
@@ -1565,6 +1628,16 @@ void Workspace::beginTake()
     hearStepsSoon.startTimer(millisecondsBetweenLooks);
 }
 
+/// Also when it still waits to hear where the song goes.
+void Workspace::endTakeAtOnce()
+{
+    beginOrEndTake();
+    if (!take)
+        return;
+    take->finishInSilence();
+    endTake();
+}
+
 void Workspace::endTake()
 {
     hearStepsSoon.stopTimer();
@@ -2093,11 +2166,6 @@ void Workspace::eraseToTheLeft()
     }
 }
 
-bool Workspace::MovedSelection::Side::has(const Selected& one) const
-{
-    return selected == one || std::ranges::find(passed, one) != passed.end();
-}
-
 /// After a change that has moved the selection from there to where it is now.
 void Workspace::rememberSelection(const MovedSelection::Side& before)
 {
@@ -2321,7 +2389,19 @@ PlayPosition Workspace::playhead() const
 
 bool Workspace::isPlayHeard() const
 {
-    return playing && heard.heard().command >= playCommand;
+    return isUpToDate(heard.heard());
+}
+
+bool Workspace::isPlayingInBackground() const
+{
+    return goesOnInBackground() && !isHeard(heard.heard());
+}
+
+/// Whether it plays there, or waits for the song in view to end its step.
+bool Workspace::goesOnInBackground() const
+{
+    const Playhead& now = heard.heardInBackground();
+    return background.playing && (!background.isUpToDate(now) || now.state == PlayState::playing);
 }
 
 bool Workspace::isPlayheadShown() const
@@ -2499,7 +2579,7 @@ void Workspace::followPlayback()
     sendPlayOptions();
     tellOfRefusal();
     const Playhead now = heard.heard();
-    const bool isHeard = isPlayHeard() && now.state == PlayState::playing;
+    const bool isHeard = PlaybackOfSong::isHeard(now);
     const bool hasEnded = isPlayHeard() && !isHeard;
     if (hasEnded) {
         playing = false;
@@ -2513,7 +2593,12 @@ void Workspace::followPlayback()
     if (isHeard)
         followTo(now);
 
-    if (std::exchange(toldPlaying, playing) != playing)
+    const Playhead& there = heard.heardInBackground();
+    if (background.isHeard(there) && !isHeard) // Its playhead goes over this song too, wherever one looks in it.
+        waitAt({shownPlace(), there.position.step});
+    const bool otherPlays = isPlayingInBackground();
+    const bool isOtherSong = std::exchange(toldBackground, otherPlays) != otherPlays;
+    if (std::exchange(toldPlaying, playing) != playing || isOtherSong)
         tellModeChanged();
     const PlayPosition position = playhead();
     if (std::exchange(toldPlayhead, position) != position)
@@ -2701,7 +2786,9 @@ void Workspace::movePlayheadTo(int step)
 void Workspace::startPlaying()
 {
     const auto from = toggles.isOn(Toggle::playFromPatternStart) ? PlayFrom::patternStart : PlayFrom::whereItStopped;
-    const PlayPosition start = choosePlayStart(from, shownPosition(), waitingPlayhead);
+    // While the other song plays, the engine goes on with its next step, whatever this says.
+    const PlayPosition start = isPlayingInBackground() ? PlayPosition{shownPlace(), waitingPlayhead.step}
+                                                       : choosePlayStart(from, shownPosition(), waitingPlayhead);
     const auto firstStep = firstPlayable(editor.song(), start, playOptions());
     if (!firstStep)
         return sayNothingToPlay();
