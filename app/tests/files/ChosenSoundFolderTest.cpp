@@ -15,6 +15,21 @@ juce::File soundIn(const juce::File& folder, const juce::String& name)
     return folder.getChildFile(name + toText(soundFile.ending));
 }
 
+using SoundValue = decltype(test::valueOf(soundCalled("")));
+
+std::optional<SoundValue> soundValueIn(const juce::File& folder, const juce::String& name)
+{
+    auto read = readOwnSounds(realDisk(), pathTo(folder), soundRulesOf(controlTable()));
+    if (!read)
+        return std::nullopt;
+    const auto found = std::ranges::find_if(read.value().sounds, [&](const OwnSound& sound) {
+        return sound.sound.name == name.toStdString();
+    });
+    if (found == read.value().sounds.end())
+        return std::nullopt;
+    return test::valueOf(found->sound);
+}
+
 // As somebody does it with the mouse, outside the app.
 void putSoundInto(const juce::File& folder, const char* name)
 {
@@ -38,6 +53,21 @@ struct SoundFolderRig : test::ChosenFolderRig {
     {
         REQUIRE(own.rename({name}, newName).ok());
         settle();
+    }
+    // Waits for the files of the sounds only, not for a look that a slow drive holds.
+    void settleOwn()
+    {
+        auto* onDisk = dynamic_cast<OwnPresetsOnDisk*>(&own);
+        REQUIRE(onDisk != nullptr);
+        const auto start = juce::Time::getMillisecondCounter();
+        do {
+            test::deliverMessages();
+            if (!onDisk->isWorking())
+                break;
+            juce::Thread::sleep(1);
+            REQUIRE(juce::Time::getMillisecondCounter() - start < 4000);
+        } while (true);
+        test::deliverMessages();
     }
 
     // Such as "Custom 1/Air, Drums/Kick".
@@ -467,11 +497,16 @@ TEST_CASE("chosen folder for sounds: one that cannot be listed counts as gone, a
         putSoundInto(band, "Bell");
         juce::PropertySet settings;
         settings.setValue("files.chosenSoundFolder", band.getFullPathName());
+        int lists = 0;
         disk.insteadOfList = [&](const auto& folder) {
-            return folder == pathTo(band) ? std::optional{DiskResult::notAllowed} : std::nullopt;
+            if (folder != pathTo(band))
+                return std::optional<DiskResult>{};
+            ++lists;
+            return std::optional{DiskResult::notAllowed};
         };
         SoundFolderRig rig{settings, std::nullopt, disk};
         rig.start();
+        CHECK(lists == 1); // A look lists a sound folder once.
         CHECK(rig.asked() == "The folder for your sounds is not there.");
         CHECK(rig.askedText().contains(band.getFullPathName()));
         rig.answer("OK");
@@ -497,5 +532,78 @@ TEST_CASE("chosen folder for sounds: one that cannot be listed counts as gone, a
         CHECK(soundIn(rig.folders.sounds, "Air").existsAsFile());
         CHECK_FALSE(soundIn(band, "Air").exists());
         CHECK(soundIn(band, "Bell").existsAsFile());
+    }
+}
+
+
+TEST_CASE("chosen folder for sounds: a drive is not inside another one, also with Windows paths")
+{
+    CHECK_FALSE(isFolderInside(std::filesystem::path{"C:\\Users"}, std::filesystem::path{"E:\\"}));
+    CHECK_FALSE(isFolderInside(std::filesystem::path{"E:\\"}, std::filesystem::path{"E:\\"}));
+    CHECK(isFolderInside(std::filesystem::path{"E:\\Users\\Kim"}, std::filesystem::path{"E:\\"}));
+    CHECK(isFolderInside(std::filesystem::path{"e:\\Users\\Kim"}, std::filesystem::path{"E:\\"}));
+    CHECK_FALSE(isFolderInside(std::filesystem::path{"C:\\Users"}, std::filesystem::path{"E:\\Users"}));
+}
+
+TEST_CASE("chosen folder for sounds: changes during a slow look follow the new sound and match the list")
+{
+    auto& disk = test::newDisk();
+    SoundFolderRig rig{{}, std::nullopt, disk};
+    rig.start();
+    const auto band = rig.make("Band");
+    rig.choose(band);
+    test::SlowFolder slow{disk, band};
+    slow.stop();
+    REQUIRE(rig.own.save({.sound = soundCalled("Air"), .folder = ""}).ok());
+    rig.waitFor([&] { return slow.timesAsked() > 0; });
+    const auto number = rig.own.all().front().number;
+
+    SUBCASE("saving over it")
+    {
+        bool isSaved = false;
+        rig.own.saveOver(number, {.sound = soundCalled("Air", 0.75), .folder = ""},
+                         [&](const SavedOver& over) { isSaved = over.end == SavedOver::End::saved; });
+        rig.settleOwn();
+        slow.answer();
+        rig.settle();
+        CHECK(isSaved);
+        CHECK(test::valueOf(rig.own.all().front().sound) == test::valueOf(soundCalled("", 0.75)));
+        CHECK(soundValueIn(band, "Air") == test::valueOf(soundCalled("", 0.75)));
+    }
+    SUBCASE("renaming it")
+    {
+        REQUIRE(rig.own.rename({"Air"}, "Wind").ok());
+        rig.settleOwn();
+        slow.answer();
+        rig.settle();
+        CHECK(rig.own.all().size() == 1);
+        CHECK(rig.own.all().front().sound.name == "Wind");
+        CHECK_FALSE(soundIn(band, "Air").exists());
+        CHECK(soundIn(band, "Wind").existsAsFile());
+        CHECK(soundValueIn(band, "Wind") == test::valueOf(soundCalled("", 0.25)));
+    }
+    SUBCASE("deleting it")
+    {
+        REQUIRE(rig.own.remove({"Air"}).ok());
+        rig.settleOwn();
+        slow.answer();
+        rig.settle();
+        CHECK(rig.own.all().empty());
+        CHECK_FALSE(soundIn(band, "Air").exists());
+    }
+    SUBCASE("closing")
+    {
+        rig.own.saveOver(number, {.sound = soundCalled("Air", 0.75), .folder = ""}, [](const SavedOver&) {});
+        rig.settleOwn();
+        bool hasClosed = false;
+        rig.desk.close([&] { hasClosed = true; });
+        test::deliverMessages();
+        CHECK_FALSE(hasClosed);
+        slow.answer();
+        rig.waitFor([&] { return hasClosed; });
+        rig.settle();
+        CHECK(hasClosed);
+        CHECK(soundIn(band, "Air").existsAsFile());
+        CHECK(soundValueIn(band, "Air") == test::valueOf(soundCalled("", 0.75)));
     }
 }
