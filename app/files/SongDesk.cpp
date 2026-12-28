@@ -168,19 +168,25 @@ juce::File SongDesk::OpenSong::file() const
     return fileOf(keeper->file());
 }
 
+std::vector<std::filesystem::path> SongDesk::OpenSong::ownFiles() const
+{
+    std::vector<std::filesystem::path> all;
+    if (!keeper->file().empty())
+        all.push_back(keeper->file());
+    if (openSaveAs)
+        all.push_back(openSaveAs->trouble.save.file); // The keeper has followed its links.
+    if (savesAsRunning > 0)
+        all.push_back(savingAs.real.empty() ? pathTo(savingAs.file) : savingAs.real);
+    return all;
+}
+
 OpenElsewhere SongDesk::OpenSong::files(WhichSong itsPlace) const
 {
-    OpenElsewhere all{.place = itsPlace, .files = {}};
-    if (!keeper->file().empty())
-        all.files.push_back(keeper->file());
+    OpenElsewhere all{.place = itsPlace, .files = ownFiles()};
     if (!opening.real.empty())
         all.files.push_back(opening.real);
     else if (opening.file != juce::File{})
         all.unanswered = pathTo(opening.file);
-    if (openSaveAs)
-        all.files.push_back(openSaveAs->trouble.save.file); // The keeper has followed its links.
-    if (savesAsRunning > 0)
-        all.files.push_back(savingAs.real.empty() ? pathTo(savingAs.file) : savingAs.real);
     return all;
 }
 
@@ -325,6 +331,14 @@ void SongDesk::modeChanged()
 SongState SongDesk::snapshotOf(const OpenSong& own) const
 {
     return &own == inView ? editor.snapshot() : aside->snapshot();
+}
+
+OpenElsewhere SongDesk::otherSong() const
+{
+    const auto other = elsewhere(*inView);
+    if (other.isEmpty())
+        return other;
+    return {.place = other.place, .files = (other.place == WhichSong::a ? songA : *songB).ownFiles()};
 }
 
 OpenElsewhere SongDesk::elsewhere(const OpenSong& own) const

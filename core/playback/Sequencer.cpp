@@ -139,12 +139,21 @@ std::int64_t Sequencer::framesLeftInStep(const Song& song) const
     return clock.framesUntil(columnStartTick + stepStartTick(current.step + 1, song.shuffle), song.tempo);
 }
 
-Sequencer::NextStep Sequencer::nextStepInColumn(const Song& song) const
+Sequencer::NextStep Sequencer::nextStep(const Song& song) const
+{
+    const int next = stepAfterThis(song);
+    return {next, static_cast<int>(stepStartTick(next, song.shuffle) - std::int64_t{next} * ticksPerStep)};
+}
+
+/// As goToNextStep() chooses it, but step 1 wherever another column would begin by itself.
+int Sequencer::stepAfterThis(const Song& song) const
 {
     const int next = current.step + 1;
-    if (next >= playedStepCount(playingSlots))
-        return {};
-    return {next, static_cast<int>(stepStartTick(next, song.shuffle) - std::int64_t{next} * ticksPerStep)};
+    if (!waitingJump || !canHappen(*waitingJump, song))
+        return next < playedStepCount(playingSlots) ? next : 0;
+    if (waitingJump->step)
+        return *waitingJump->step;
+    return canPlay(song, {waitingJump->place.index, next}) ? next : 0;
 }
 
 double Sequencer::ticksInColumn(const Song& song, int framesAgo) const

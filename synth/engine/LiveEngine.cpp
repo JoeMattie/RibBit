@@ -3,6 +3,7 @@
 #include "core/playback/PlaceMemory.h"
 
 #include <algorithm>
+#include <limits>
 #include <utility>
 
 namespace iconsequence {
@@ -59,6 +60,7 @@ std::optional<OscillatorSolo> unpackSolo(std::uint64_t packed)
 constexpr std::size_t mostCrossingsKept = 512;
 constexpr int framesAtOnce = 512;         // Of two songs that are added together.
 constexpr double secondsUntilSleep = 0.1; // Longer than any fader is on its way.
+constexpr auto noMorePresses = std::numeric_limits<std::uint64_t>::max();
 
 void keepLoudest(std::atomic<float>& loudest, float level) noexcept
 {
@@ -91,20 +93,35 @@ bool LiveEngine::OpenSong::look() noexcept
     return player && playable;
 }
 
-void LiveEngine::OpenSong::takeCommands(const std::optional<OscillatorSolo>& solo, OpenSong* other) noexcept
+std::uint64_t LiveEngine::OpenSong::takeUntilPress() noexcept
 {
-    const auto takenBefore = inbox.commandsTaken();
-    while (const auto command = inbox.nextCommand()) {
-        if (const auto* play = std::get_if<PlayFromStep>(&*command))
-            take(*play, other);
-        else if (const auto* stop = std::get_if<StopPlaying>(&*command))
-            take(*stop, other);
+    while (!nextPress) {
+        const auto command = inbox.nextCommand();
+        if (!command)
+            return noMorePresses;
+        framesAtRest = 0;
+        if (std::holds_alternative<PlayFromStep>(*command) || std::holds_alternative<StopPlaying>(*command))
+            nextPress = command;
         else
             player->add(*command);
     }
+    const auto* play = std::get_if<PlayFromStep>(&*nextPress);
+    return play ? play->press : std::get<StopPlaying>(*nextPress).press;
+}
+
+void LiveEngine::OpenSong::takePress(OpenSong* other) noexcept
+{
+    const PlayerCommand command = *std::exchange(nextPress, std::nullopt);
+    if (const auto* play = std::get_if<PlayFromStep>(&command))
+        take(*play, other);
+    else
+        take(std::get<StopPlaying>(command), other);
+}
+
+void LiveEngine::OpenSong::followScreen(const std::optional<OscillatorSolo>& solo) noexcept
+{
     player->setSolo(solo);
-    const bool isOtherSong = std::exchange(heardSong, playable->identity()) != playable->identity();
-    if (isOtherSong || inbox.commandsTaken() != takenBefore)
+    if (std::exchange(heardSong, playable->identity()) != playable->identity())
         framesAtRest = 0;
 }
 
@@ -129,6 +146,11 @@ void LiveEngine::OpenSong::take(const StopPlaying& stop, OpenSong* other) noexce
     if (std::exchange(plays, false))
         press(stop.press, other);
     player->add(stop);
+    if (!stop.endsBoth || !other)
+        return;
+    other->waitingPlay.reset();
+    if (std::exchange(other->plays, false))
+        other->player->add(stop);
 }
 
 /// What a person does with the song that is heard takes back a Play that waits in the other one.
@@ -215,7 +237,8 @@ void LiveEngine::changeSongs()
         heardSecond.store(second.get(), std::memory_order_release);
     }
     inView = inView == &first ? second.get() : &first;
-    // The loudest while nobody looked says nothing.
+    // What was refused and how loud it was while nobody looked says nothing.
+    inView->jumpWasRefused.store(false, std::memory_order_relaxed);
     for (std::atomic<float>& level : inView->trackLevels)
         level.store(0, std::memory_order_relaxed);
     inView->songLevel.store(0, std::memory_order_relaxed);
@@ -256,13 +279,28 @@ void LiveEngine::beginToCount(const Songs& songs) noexcept
             song->stepTimes.countWith((*before)->stepTimes);
 }
 
+/// A press of Play or Stop in one song can depend on one in the other. So they count in the order in which they came,
+/// whichever song they are for.
+void LiveEngine::takeCommands(const Songs& songs) noexcept
+{
+    const auto nextPressOf = [](OpenSong* song) { return song ? song->takeUntilPress() : noMorePresses; };
+    for (;;) {
+        const std::array numbers{nextPressOf(songs[0]), nextPressOf(songs[1])};
+        const std::size_t next = numbers[1] < numbers[0] ? 1 : 0;
+        if (numbers[next] == noMorePresses)
+            break;
+        songs[next]->takePress(songs[1 - next]);
+    }
+    const auto solo = unpackSolo(packedSolo.load(std::memory_order_acquire));
+    for (OpenSong* song : songs)
+        if (song)
+            song->followScreen(solo);
+}
+
 /// Replaces what is in `out`.
 void LiveEngine::render(const Songs& songs, StereoBlock out) noexcept
 {
-    const auto solo = unpackSolo(packedSolo.load(std::memory_order_acquire));
-    for (const auto& [song, other] : {std::pair(songs[0], songs[1]), std::pair(songs[1], songs[0])})
-        if (song)
-            song->takeCommands(solo, other);
+    takeCommands(songs);
     for (int start = 0; start < out.frames();) {
         const int count = framesUntilTakeover(songs, out.frames() - start);
         renderPart(songs, out.part(start, count));
@@ -380,9 +418,15 @@ bool LiveEngine::stopInBackground()
     return !other || other->inbox.send(StopPlaying{++presses});
 }
 
+// A song whose queue is full gets no new Play either. So never more than one command reaches it beside its queue, and
+// its player has room for that.
 bool LiveEngine::stopBoth()
 {
-    return sendToAll(StopPlaying{++presses});
+    StopPlaying stop{++presses};
+    if (sendToAll(stop))
+        return true;
+    stop.endsBoth = true;
+    return first.inbox.send(stop) || (second && second->inbox.send(stop));
 }
 
 bool LiveEngine::setOptions(const PlayOptions& options)
