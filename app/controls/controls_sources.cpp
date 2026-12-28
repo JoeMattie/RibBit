@@ -2,6 +2,7 @@
 #include "ArmButton.cpp"
 #include "ButtonKey.cpp"
 #include "ChordTracks.cpp"
+#include "ColourSliders.cpp"
 #include "ControlsArea.cpp"
 #include "DeliberatePress.cpp"
 #include "DragOnto.cpp"
