@@ -38,6 +38,9 @@ namespace questions {
 
 juce::String quoted(const juce::String&);
 juce::String letterOf(WhichSong); // As on the buttons.
+// Why `it` stays as it is. Without an answer from its drive, nobody can say whether it is the same file, and isCertain
+// is false.
+juce::String isOpenIn(const juce::String& it, WhichSong place, bool isCertain);
 
 // Save, Don't save, Cancel
 Question saveChanges(const juce::String& title);
@@ -93,8 +96,7 @@ Question exportStillRuns(const juce::String& fileName);
 
 // OK
 Question couldNotOpen(const juce::String& fileName, const Error&);
-// OK, Show A or Show B. `place` is where the song is open now. Without an answer from its drive, nobody can say whether
-// it is the same file, and isCertain is false.
+// OK, Show A or Show B.
 Question alreadyOpen(const juce::String& fileName, WhichSong place, bool isCertain);
 // OK. Only for a report that has something to say.
 Question openedWithReport(const juce::String& fileName, const ReadReport&);
@@ -108,6 +110,7 @@ Question songIsGone(const juce::String& fileName);
 Question couldNotDelete(const juce::String& fileName);
 // The answer was about another file, or about one in another home folder.
 Question changedSinceAsked(const juce::String& fileName, bool isThere);
+Question notDeleted(const juce::String& fileName, const Error&);
 
 // Several versions of a song. Delete, Cancel
 Question deleteVersions(const juce::String& title, const juce::StringArray& fileNames, bool hasSpareCopy);
@@ -119,6 +122,8 @@ juce::String inRecycleBin(); // These words, as the system calls it.
 Question notDeletedWithoutFolder(const juce::String& name); // Of a file, or the title of several versions.
 Question versionsNotRenamed(const FileThatStays& inTheWay);
 Question versionsAreThere(const juce::String& title);
+// OK. `why` is about the song that is open in the other place.
+Question notRenamedHere(const juce::String& title, bool hasVersions, const juce::String& why);
 
 // Recover, Delete, Later
 Question recoverSong(const LeftCopy&);
