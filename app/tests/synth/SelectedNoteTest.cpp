@@ -420,6 +420,200 @@ TEST_CASE("a right click on a control that the note does not change does what it
     CHECK(rig.app.editor.song() == now);
 }
 
+namespace {
+
+std::string nameInNote(const ControlInfo& info, int oscillator = 1)
+{
+    return ControlName{.owner = ControlName::Owner::instrument,
+                       .number = 1,
+                       .setting = std::string{info.id},
+                       .oscillator = oscillator}
+        .text();
+}
+
+/// All four oscillators are on, and the first one is open.
+struct FourOscillators : ClickedSynth {
+    explicit FourOscillators(const ControlChanges& changes)
+    {
+        for (const int oscillator : {1, 2, 3})
+            instrument.switchOscillator(oscillator, true);
+        instrument.openOscillator(0);
+        putNote(place, changes);
+        settle();
+        before = app.editor.song();
+        stepsBefore = undoStepsIn(app.editor);
+        REQUIRE(instrument.oscillator() == 0);
+    }
+
+    juce::Component& button(int number)
+    {
+        return *find<OscillatorChoice>(*page, "Oscillator").getChildComponent(number - 1);
+    }
+    bool isMarked(int number)
+    {
+        auto& tooltip = dynamic_cast<juce::TooltipClient&>(button(number));
+        const auto isTold = tooltip.getTooltip().contains("A right click takes all its values out of the note.");
+        CHECK(button(number).getTitle().contains("changed by the note") == isTold);
+        return isTold;
+    }
+};
+
+/// Within reach of the mouse, and with the edge. The buttons 1 to 4 come last.
+juce::Component* firstPurple(juce::Component& all, juce::Component& parent)
+{
+    juce::Component* last = nullptr;
+    for (auto* child : parent.getChildren()) {
+        if (!child->isVisible())
+            continue;
+        auto* tooltip = dynamic_cast<juce::TooltipClient*>(child);
+        const auto centre = all.getLocalPoint(child, child->getLocalBounds().getCentre());
+        const auto isPurple = tooltip != nullptr && tooltip->getTooltip().contains("A right click takes");
+        auto* found = isPurple && all.getComponentAt(centre) == child ? child : firstPurple(all, *child);
+        if (found && dynamic_cast<OscillatorChoice*>(found->getParentComponent()) == nullptr)
+            return found;
+        last = last != nullptr ? last : found;
+    }
+    return last;
+}
+
+} // namespace
+
+TEST_CASE("a right click takes every purple control of the Edit panel out of the note")
+{
+    ControlChanges all;
+    for (const auto& info : controlTable())
+        for (int oscillator = 1; oscillator <= (info.ofWholeSound ? 1 : 4); ++oscillator)
+            if (!info.hidden || info.control == Control::arpeggio) // That one is in the title.
+                all.emplace(nameInNote(info, oscillator), toStore(info, info.highest));
+    FourOscillators rig{all};
+    REQUIRE(rig.changesAt(place) == all);
+
+    while (auto* purple = firstPurple(rig.content, rig.content)) {
+        const auto name = purple->getTitle().toStdString();
+        CAPTURE(name);
+        const auto before = rig.changesAt(place).size();
+        if (dynamic_cast<OscillatorChoice*>(purple->getParentComponent()) != nullptr)
+            for (const auto& [left, value] : rig.changesAt(place))
+                CHECK(left.find(".oscillator.") != std::string::npos); // The panel is open at the first one.
+        rig.rightClick(*purple);
+        REQUIRE(rig.changesAt(place).size() < before);
+    }
+    CHECK(rig.changesAt(place).empty());
+    CHECK(rig.app.editor.song().instruments == rig.before.instruments);
+}
+
+TEST_CASE("a right click on a button 1 to 4 takes all values of that oscillator out, and one Undo brings them back")
+{
+    const ControlChanges ofFirst{{"instrument.1.cutoff", 700.0}};
+    const ControlChanges ofThird{{"instrument.1.oscillator.3.tune", 7.0},
+                                 {"instrument.1.oscillator.3.waveform", std::string{"saw"}}};
+    const ControlChanges others{{"instrument.1.sound_volume", 0.5},
+                                {"instrument.1.arpeggio", std::string{"on"}},
+                                {"instrument.1.oscillator.4.tune", 5.0},
+                                {"instrument.2.oscillator.3.tune", 3.0},
+                                {"track.3.volume", 40.0}};
+    for (const int number : {1, 3})
+        for (const bool isArmed : {false, true})
+            for (const int clicks : {1, 2, 3}) {
+                CAPTURE(number);
+                CAPTURE(isArmed);
+                CAPTURE(clicks);
+                auto left = number == 1 ? ofThird : ofFirst;
+                left.insert(others.begin(), others.end());
+                auto all = number == 1 ? ofFirst : ofThird;
+                all.insert(left.begin(), left.end());
+                const auto rig = std::make_unique<FourOscillators>(all);
+                rig->workspace.setArmed(isArmed);
+                rig->settle();
+                CHECK(rig->isMarked(number));
+                CHECK_FALSE(rig->isMarked(2));
+
+                rig->rightClick(rig->button(number), clicks);
+                CHECK(rig->changesAt(place) == left);
+                CHECK_FALSE(rig->isMarked(number));
+                CHECK(rig->isMarked(4));
+                CHECK(rig->instrument.oscillator() == 0);
+                CHECK(rig->app.editor.song().instruments == rig->before.instruments);
+                CHECK(rig->newUndoSteps() == 1);
+
+                rig->rightClick(rig->button(number)); // Without the edge, it opens the oscillator as always.
+                CHECK(rig->changesAt(place) == left);
+                CHECK(rig->instrument.oscillator() == number - 1);
+
+                rig->workspace.undo();
+                rig->settle();
+                CHECK(rig->app.editor.song() == rig->before);
+                CHECK(rig->isMarked(number));
+            }
+}
+
+namespace {
+
+struct Synced {
+    Control sync, asTime, inSteps;
+};
+const std::vector<Synced> syncedOnes{{Control::lengthSync, Control::lengthMs, Control::lengthSteps},
+                                     {Control::lfoSync, Control::lfoHz, Control::lfoSteps}};
+
+std::pair<const std::string, ControlValue> changeOf(Control control, double value)
+{
+    return {nameInNote(controlInfo(control)), toStore(controlInfo(control), value)};
+}
+
+} // namespace
+
+TEST_CASE("a right click on Sync takes the Length or Speed along that does not count without it, as one step to undo")
+{
+    for (const auto& kind : syncedOnes)
+        for (const bool isArmed : {false, true}) {
+            CAPTURE(nameInNote(controlInfo(kind.sync)));
+            CAPTURE(isArmed);
+            ClickedSynth rig{{changeOf(kind.sync, 1), changeOf(kind.inSteps, 2), changeOf(Control::cutoff, 400)}};
+            rig.workspace.setArmed(isArmed);
+            rig.settle();
+            rig.rightClick(*rig.tile(controlInfo(kind.sync).id));
+            CHECK(rig.changesAt(place) == ControlChanges{changeOf(Control::cutoff, 400)});
+            CHECK(rig.newUndoSteps() == 1);
+            rig.workspace.undo();
+            rig.settle();
+            CHECK(rig.app.editor.song() == rig.before);
+        }
+}
+
+TEST_CASE("a right click on Sync leaves the Length or Speed in the note that counts without it")
+{
+    struct Reason {
+        const char* what;
+        bool isTime; // Or else it is a number of steps.
+        void (*make)(ClickedSynth&, const Synced&);
+    };
+    const std::vector<Reason> reasons{
+        {"the song has Sync on", false,
+         [](ClickedSynth& rig, const Synced& kind) {
+             rig.workspace.tapSlot(empty);
+             rig.instrument.set(controlInfo(kind.sync), 1);
+         }},
+        {"another note switches Sync on, with a value of its own", false,
+         [](ClickedSynth& rig, const Synced& kind) {
+             rig.putNote(another, {changeOf(kind.sync, 1), changeOf(kind.inSteps, 1)});
+         }},
+        {"the note has a time, as notes in older songs can", true, [](ClickedSynth&, const Synced&) {}},
+    };
+    for (const auto& kind : syncedOnes)
+        for (const auto& reason : reasons) {
+            CAPTURE(nameInNote(controlInfo(kind.sync)));
+            CAPTURE(reason.what);
+            const auto counts = reason.isTime ? changeOf(kind.asTime, controlInfo(kind.asTime).lowest)
+                                              : changeOf(kind.inSteps, 2);
+            const auto rig = std::make_unique<ClickedSynth>(ControlChanges{changeOf(kind.sync, 1), counts});
+            reason.make(*rig, kind);
+            rig->workspace.tapSlot(place);
+            rig->settle();
+            rig->rightClick(*rig->tile(controlInfo(kind.sync).id));
+            CHECK(rig->changesAt(place) == ControlChanges{counts});
+        }
+}
+
 TEST_CASE("the panel stays where it is when a right click clears the last purple control in view")
 {
     ClickedSynth rig;
