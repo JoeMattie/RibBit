@@ -204,21 +204,32 @@ private:
     std::mt19937 random;
 };
 
-/// Sounds that go on, that end by themselves, that have a Length, and with Chord and Roll. They fade quickly, so that
-/// the voices of a track do not pile up.
-Instrument randomSound(Dice& dice)
+/// It goes on, ends by itself or has a Length. It fades quickly, so that the voices of a track do not pile up.
+ControlValues randomOscillator(Dice& dice)
 {
-    Instrument sound{.name = "Sound", .controls = {{"release", 10.0}}};
+    ControlValues controls{{"release", 10.0}};
     if (dice.oneIn(3)) {
-        sound.controls["sustain"] = 0.0;
-        sound.controls["decay"] = static_cast<double>(dice.from(20, 300));
+        controls["sustain"] = 0.0;
+        controls["decay"] = static_cast<double>(dice.from(20, 300));
     }
     if (dice.oneIn(3)) {
         const bool inSteps = dice.oneIn(2);
-        sound.controls["length_sync"] = inSteps ? "on" : "off";
-        sound.controls["length_steps"] = dice.oneIn(2) ? "1_steps" : "1.5_steps";
-        sound.controls["length_ms"] = static_cast<double>(dice.from(20, 300)) + 0.5;
+        controls["length_sync"] = inSteps ? "on" : "off";
+        controls["length_steps"] = dice.oneIn(2) ? "1_steps" : "1.5_steps";
+        controls["length_ms"] = static_cast<double>(dice.from(20, 300)) + 0.5;
     }
+    return controls;
+}
+
+/// Also with other oscillators, one of them off, and with Chord and Roll.
+Instrument randomSound(Dice& dice)
+{
+    Instrument sound{.name = "Sound", .controls = randomOscillator(dice)};
+    for (ControlValues& other : sound.otherOscillators)
+        if (dice.oneIn(4))
+            other = randomOscillator(dice);
+    if (dice.oneIn(5))
+        sound.otherOscillators[2] = {{"release", 10.0}, {"oscillator", "off"}};
     if (dice.oneIn(3))
         sound.controls["chord"] = "minor";
     if (dice.oneIn(3))

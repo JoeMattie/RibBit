@@ -74,22 +74,33 @@ void finishAutomation(Song& song, const SoundRules& rules)
         }
 }
 
-} // namespace
-
-Instrument finishedSound(Instrument sound, const SoundRules& rules)
+void finishSettings(SoundSettings& settings, const SoundRules& rules)
 {
-    sound.name = finishedText(sound.name, longestInstrumentName);
-    for (auto& [id, value] : sound.controls)
+    for (auto& [id, value] : settings)
         if (!rules.find(id))
             value = asUnknown(value);
     for (const SettingRule& rule : rules.settings) {
-        const auto [setting, added] = sound.controls.try_emplace(rule.id, rule.startingValue);
+        const auto [setting, added] = settings.try_emplace(rule.id, rule.startingValue);
         if (!added)
             makeFit(rule, setting->second);
         if (auto* choice = std::get_if<std::string>(&setting->second))
             *choice = validText(*choice);
     }
-    finishWidth(sound.controls, rules);
+    finishWidth(settings, rules);
+}
+
+} // namespace
+
+Instrument finishedSound(Instrument sound, const SoundRules& rules)
+{
+    sound.name = finishedText(sound.name, longestInstrumentName);
+    finishSettings(sound.controls, rules);
+    if (hasOtherOscillators(sound)) {
+        const SoundRules rulesOfOthers = rulesOfOscillator(rules);
+        for (SoundSettings& oscillator : sound.otherOscillators)
+            if (!oscillator.empty())
+                finishSettings(oscillator, rulesOfOthers);
+    }
     return sound;
 }
 

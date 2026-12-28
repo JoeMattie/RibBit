@@ -9,6 +9,7 @@ constexpr int mostTilesOnTopOfEachOther = 3;
 constexpr int headingHeight = 15;
 constexpr int gapBetweenBlocks = 10;
 constexpr int columnsOfDisplay = 3;
+constexpr int columnsOfOscillators = 2;
 
 int divideUp(int count, int by)
 {
@@ -29,8 +30,14 @@ int buttonCount(const ControlBlock& block)
     return static_cast<int>(block.places.front().control->choices.size());
 }
 
-std::vector<Stack> stackBlocks(const std::vector<const ControlInfo*>& controls)
+bool isOfWholeSound(const ControlInfo* control)
 {
+    return control->group == wholeSoundHeading;
+}
+
+std::vector<Stack> stackBlocks(std::vector<const ControlInfo*> controls)
+{
+    std::ranges::stable_partition(controls, isOfWholeSound);
     std::vector<Stack> stacks;
     const auto addStack = [&](bool hasButtons) -> Stack& {
         return stacks.emplace_back(Stack{.blocks = {}, .rows = {}, .columns = 0, .hasButtons = hasButtons});
@@ -39,16 +46,19 @@ std::vector<Stack> stackBlocks(const std::vector<const ControlInfo*>& controls)
         if (control->choicesInView) {
             const auto found = std::ranges::find(stacks, true, &Stack::hasButtons);
             auto& stack = found != stacks.end() ? *found : addStack(true);
-            stack.blocks.push_back({control->group, {}, {{control, {}}}});
+            stack.blocks.push_back({control->group, {}, {{control, {}}}, {}});
             continue;
         }
         const auto continuesBlock =
             !stacks.empty() && !stacks.back().hasButtons && stacks.back().blocks.back().heading == control->group;
         auto& stack = continuesBlock ? stacks.back() : addStack(false);
         if (!continuesBlock)
-            stack.blocks.push_back({control->group, {}, {}});
+            stack.blocks.push_back({control->group, {}, {}, {}});
         stack.blocks.back().places.push_back({control, {}});
     }
+    if (!controls.empty())
+        stacks.insert(stacks.begin() + (isOfWholeSound(controls.front()) ? 1 : 0),
+                      Stack{.blocks = {{oscillatorHeading, {}, {}, {}}}, .rows = {}, .columns = 0, .hasButtons = false});
     return stacks;
 }
 
@@ -76,6 +86,11 @@ void chooseRowsAndColumns(Stack& stack, int height)
     if (stack.hasButtons)
         return shareRowsOfButtons(stack, height);
     const auto count = static_cast<int>(stack.blocks.front().places.size());
+    if (count == 0) {
+        stack.columns = columnsOfOscillators;
+        stack.rows = {1};
+        return;
+    }
     stack.columns = divideUp(count, mostTilesOnTopOfEachOther);
     stack.rows = {divideUp(count, stack.columns)};
 }
@@ -105,6 +120,7 @@ void placeStack(Stack& stack, juce::Rectangle<int> area)
         auto& block = stack.blocks[index];
         block.headingBounds = area.removeFromTop(headingHeight);
         const auto blockArea = area.removeFromTop(stack.rows[index] * rowHeight).withTrimmedBottom(gapInBlock);
+        block.bounds = blockArea;
         if (stack.hasButtons) {
             block.places.front().bounds = blockArea;
             block.places.front().choicesInRow = divideUp(buttonCount(block), stack.rows[index]);
