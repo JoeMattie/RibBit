@@ -19,7 +19,7 @@ struct Levels {
     float right = 0;
 };
 
-float loudestIn(std::span<const float> samples);
+float loudestSample(std::span<const float> samples);
 
 /// Where the faders stand, from 0 to 1. Those of a song stand on whole numbers from 0 to 100. While automation moves
 /// one, it can be anywhere between them, or a slow fade would end in steps that can be heard.
