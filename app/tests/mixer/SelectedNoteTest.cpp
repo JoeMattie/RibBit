@@ -78,9 +78,32 @@ TEST_CASE("faders and MUTE that a selected note changes go into the note, and th
     CHECK(rig.track(3) == startVolume + 1);
     click(rig.board(), "Track 2 mute");
     CHECK(rig.settings(1).mute);
-    FaderMouse{rig.send(3, 1)}.drag(-105.0f); // No note can hold a send, so this never goes there.
+    FaderMouse{rig.send(3, 1)}.drag(-105.0f);
     CHECK(rig.settings(2).sends[0] == Volume{50});
     CHECK(rig.workspace.shownAutomation().at(place).changes.size() == 3);
+}
+
+TEST_CASE("a send that a selected note changes shows the value of the note, and goes into it")
+{
+    SelectedMixer rig;
+    REQUIRE(rig.workspace.moveControl(*ControlName::from("track.4.send_1"), 90.0));
+    rig.putNote(place, {{"track.4.send_1", 40.0}, {"track.5.send_2", 30.0}}); // Nothing stands in FX 2.
+    rig.deliverChanges();
+    rig.before = rig.app.editor.song();
+    CHECK(rig.send(4, 1).amount() == 40);
+    CHECK(rig.send(4, 1).isInNote());
+    CHECK(rig.send(5, 2).amount() == 30);
+    CHECK_FALSE(rig.send(5, 1).isInNote());
+
+    FaderMouse{rig.send(4, 1)}.turnWheel(1);
+    CHECK(rig.changeAt(place, "track.4.send_1") == ControlValue{41.0});
+    rig.checkSettingsStay();
+
+    rig.workspace.tapSlot(empty);
+    rig.deliverChanges();
+    CHECK(rig.send(4, 1).amount() == 90);
+    CHECK_FALSE(rig.send(4, 1).isInNote());
+    CHECK(rig.send(5, 2).amount() == 0);
 }
 
 TEST_CASE("the rest of a drag of a fader goes nowhere when its note is not selected any more")
@@ -173,6 +196,7 @@ const std::vector<Purple> purpleOnes{
     {"master.volume", [](ClickedMixer& rig) -> juce::Component& { return rig.fader("Master"); }},
     {"track.1.mute", [](ClickedMixer& rig) -> juce::Component& { return rig.button(1, "mute"); }},
     {"track.2.solo", [](ClickedMixer& rig) -> juce::Component& { return rig.button(2, "solo"); }},
+    {"track.4.send_1", [](ClickedMixer& rig) -> juce::Component& { return rig.send(4, 1); }},
 };
 
 bool saysHowToTakeOut(juce::Component& control)
@@ -193,6 +217,7 @@ TEST_CASE("a right click takes a purple control of the mixer out of the note, an
                 ClickedMixer rig;
                 auto changes = rig.workspace.shownAutomation().at(place).changes;
                 changes["track.2.solo"] = std::string{"on"};
+                changes["track.4.send_1"] = 30.0;
                 rig.putNote(place, changes);
                 rig.workspace.setArmed(isArmed);
                 rig.deliverChanges();
@@ -209,6 +234,7 @@ TEST_CASE("a right click takes a purple control of the mixer out of the note, an
                 CHECK(rig.fader("Master").volume().value() == (changes.contains("master.volume") ? 60 : rig.master()));
                 CHECK(rig.button(1, "mute").getToggleState() == changes.contains("track.1.mute"));
                 CHECK(rig.button(2, "solo").getToggleState() == changes.contains("track.2.solo"));
+                CHECK(rig.send(4, 1).amount() == (changes.contains("track.4.send_1") ? 30 : 0));
 
                 rig.workspace.undo();
                 rig.deliverChanges();
@@ -224,6 +250,7 @@ TEST_CASE("a right click in the mixer does what it always did where the note cha
     CHECK_FALSE(saysHowToTakeOut(rig.fader("Track 4")));
     rig.rightClick(rig.fader("Track 4"));
     rig.rightClick(rig.number("Track 4"));
+    rig.rightClick(rig.send(4, 1));
     CHECK(rig.app.editor.song() == rig.before);
     rig.rightClick(rig.button(2, "mute"));
     CHECK(rig.settings(1).mute);
@@ -264,25 +291,33 @@ TEST_CASE("a click on MUTE or SOLO changes nothing when playback starts or stops
             }
 }
 
-TEST_CASE("Escape on a fader brings nothing back when its note is not selected any more")
+TEST_CASE("Escape on a fader or a box brings nothing back when its note is not selected any more")
 {
-    for (const auto now : {place, empty, another}) {
-        CAPTURE(now.step);
-        const auto rig = std::make_unique<ClickedMixer>();
-        FaderMouse mouse{rig->fader("Track 3")};
-        mouse.press(80);
-        mouse.moveTo(100);
-        REQUIRE(rig->changeAt(place, "track.3.volume") != ControlValue{40.0});
-        if (now != place)
-            rig->workspace.tapSlot(now); // The mixer has not heard of it yet.
-        const Song moved = rig->app.editor.song();
-        rig->window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
-        rig->deliverChanges();
-        mouse.releaseAt(120);
-        rig->deliverChanges();
-        if (now == place)
-            CHECK(rig->changeAt(place, "track.3.volume") == ControlValue{40.0});
-        else
-            CHECK(rig->app.editor.song() == moved);
-    }
+    const std::vector<std::pair<const char*, juce::Slider& (*)(MixerRig&)>> sliders{
+        {"track.3.volume", [](MixerRig& rig) -> juce::Slider& { return rig.fader("Track 3"); }},
+        {"track.4.send_1", [](MixerRig& rig) -> juce::Slider& { return rig.send(4, 1); }},
+    };
+    for (const auto& [name, sliderOf] : sliders)
+        for (const auto now : {place, empty, another}) {
+            CAPTURE(name);
+            CAPTURE(now.step);
+            const auto rig = std::make_unique<ClickedMixer>();
+            rig->putNote(place, {{name, 40.0}});
+            rig->deliverChanges();
+            FaderMouse mouse{sliderOf(*rig)};
+            mouse.press(80);
+            mouse.moveTo(100);
+            REQUIRE(rig->changeAt(place, name) != ControlValue{40.0});
+            if (now != place)
+                rig->workspace.tapSlot(now); // The mixer has not heard of it yet.
+            const Song moved = rig->app.editor.song();
+            rig->window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
+            rig->deliverChanges();
+            mouse.releaseAt(120);
+            rig->deliverChanges();
+            if (now == place)
+                CHECK(rig->changeAt(place, name) == ControlValue{40.0});
+            else
+                CHECK(rig->app.editor.song() == moved);
+        }
 }

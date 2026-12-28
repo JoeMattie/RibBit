@@ -1,5 +1,6 @@
 #include "core/model/Automation.h"
 
+#include "core/model/Effects.h"
 #include "core/model/Pattern.h"
 
 #include <algorithm>
@@ -102,6 +103,19 @@ ControlName ControlName::ownOf(int row) const
     if ((owner != Owner::instrument && owner != Owner::track) || inPattern < 1 || inPattern > tracksInPattern)
         return *this;
     return {owner == Owner::instrument ? Owner::ownInstrument : Owner::ownTrack, inPattern, setting, oscillator};
+}
+
+std::string nameOfSend(int place)
+{
+    return "send_" + std::to_string(place + 1);
+}
+
+std::optional<int> placeOfSend(std::string_view setting)
+{
+    for (int place = 0; place < effectPlaceCount; ++place)
+        if (setting == nameOfSend(place))
+            return place;
+    return std::nullopt;
 }
 
 } // namespace iconsequence

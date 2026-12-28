@@ -9,7 +9,7 @@
 namespace iconsequence {
 
 // An export keeps a player on the stack of its thread. A Mac gives that 512 KB, and Windows gives a program 1 MB.
-static_assert(sizeof(SongPlayer) <= 20 * 1024);
+static_assert(sizeof(SongPlayer) <= 24 * 1024);
 
 namespace {
 
@@ -158,7 +158,7 @@ Levels SongPlayer::renderSlice(
     synth.render(events, isAutomated ? heard.instruments() : song.instruments(), stepFrames, tracks, earlier);
     const Song& saved = song.song();
     const MixSettings settings{.faders = isAutomated ? heard.faders() : fadersOf(saved.tracks, saved.masterVolume),
-        .rack = rackOf(saved),
+        .rack = isAutomated ? heard.rack() : rackOf(saved),
         .stepFrames = stepFrames};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, saved.masterVolume}); // So that automation never hides the click.

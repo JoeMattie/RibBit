@@ -13,6 +13,7 @@
 #include <memory>
 #include <numeric>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -36,7 +37,7 @@ Song shortNoteWithEchoes()
 
 class Playing {
 public:
-    explicit Playing(const Song& song) { change(song); }
+    explicit Playing(const Song& song, PlayOptions options = {}) : player(sampleRate, options) { change(song); }
 
     void change(const Song& song) { playable = std::make_unique<PlayableSong>(std::make_shared<const Song>(song)); }
 
@@ -65,7 +66,7 @@ public:
         record(4 * step + 1000);
     }
 
-    SongPlayer player{sampleRate};
+    SongPlayer player;
 
 private:
     std::unique_ptr<PlayableSong> playable;
@@ -77,6 +78,13 @@ float loudest(std::span<const float> sound)
     for (const float sample : sound)
         most = std::max(most, std::abs(sample));
     return most;
+}
+
+Song withoutAutomation(Song song)
+{
+    for (Pattern& pattern : song.patterns)
+        pattern.automation.clear();
+    return song;
 }
 
 std::vector<float> soundOf(const Song& song, int frames)
@@ -249,6 +257,8 @@ TEST_CASE("blocks of any size give the same reverb while automation changes and 
     auto& automation = song.patterns[0].automation;
     automation[{0, 1}].changes = {{"track.1.volume", 100.0}};
     automation[{0, 6}] = {.changes = {{"track.1.volume", 10.0}, {"master.volume", 90.0}}, .glide = true};
+    automation[{1, 5}].changes = {{"track.1.send_1", 30.0}};
+    automation[{1, 9}] = {.changes = {{"track.1.send_1", 95.0}}, .glide = true};
     const std::vector<float> whole = soundOf(song, 12 * step);
     CHECK(whole != soundOf(shortNoteWithEchoes(), 12 * step));
     for (const int block : {77, 512, 5000}) {
@@ -264,23 +274,33 @@ TEST_CASE("blocks of any size give the same reverb while automation changes and 
     }
 }
 
-TEST_CASE("when a slow slide turns a track down, its echo gets quieter just as evenly")
+TEST_CASE("when a slide moves a track or its send, the echo gets quieter or louder just as evenly, and on time")
 {
     constexpr int echo = 4; // How many steps it comes after the note.
-    constexpr int slideEnd = 20; // The slide begins with the song.
-    constexpr int end = slideEnd + echo + 2;
+    int slideEnd = 20; // The slide begins with the song.
     Song still = makeNewSong();
     slotIn(still, 0, {0, 0}) = Note{.velocity = Velocity{40}};
     still.effects[0] =
         Delay{.left = EchoSteps{echo}, .right = EchoSteps{echo}, .repeats = Repeats{0}, .volume = Volume{100}};
     still.tracks[0].volume = Volume{8};
-    still.tracks[0].sends[0] = Volume{100};
+    still.tracks[0].sends[0] = Volume{8};
+    std::string control;
+    double last = 2;
+    SUBCASE("the track, down") { control = "track.1.volume"; }
+    SUBCASE("its send, down") { control = "track.1.send_1"; }
+    SUBCASE("its send, up in a short time")
+    {
+        control = "track.1.send_1";
+        slideEnd = 2;
+        last = 98;
+    }
+    const int end = slideEnd + echo + 2;
     Song sliding = still;
-    sliding.patterns[0].automation[{0, slideEnd}] = {.changes = {{"track.1.volume", 2.0}}, .glide = true};
+    sliding.patterns[0].automation[{0, slideEnd}] = {.changes = {{control, last}}, .glide = true};
 
-    const auto echoOf = [](Song song) {
+    const auto echoOf = [end](Song song) {
         std::vector<float> sound = soundOf(song, end * step);
-        song.tracks[0].sends = noSends;
+        song.effects[0] = NoEffect{};
         std::ranges::transform(sound, soundOf(song, end * step), sound.begin(), std::minus{});
         return sound;
     };
@@ -297,8 +317,122 @@ TEST_CASE("when a slow slide turns a track down, its echo gets quieter just as e
         REQUIRE(loudness(constant, from) > 0);
         const double share = std::min(1.0, (from + part / 2.0 - echo * step) / (slideEnd * step));
         const double heard = 8 * loudness(sound, from) / loudness(constant, from);
-        CHECK(std::abs(heard - std::lerp(8.0, 2.0, share)) < 0.1);
+        CHECK(std::abs(heard - std::lerp(8.0, last, share)) < 0.017 * std::abs(last - 8));
     }
+}
+
+/// A long note on track 1 that goes through a filter, as far as automation says.
+Song longNoteThroughFilter()
+{
+    Song song = makeNewSong();
+    slotIn(song, 0, {0, 0}) = Note{};
+    song.effects[0] = TrackFilter{.cutoff = Cutoff{300}};
+    song.tracks[0].sends[0] = Volume{0};
+    return song;
+}
+
+/// `glide` says whether the control slides there.
+void sendOnStep(Song& song, int at, double amount, bool glide = false)
+{
+    song.patterns[0].automation[{0, at}] = {.changes = {{"track.1.send_1", amount}}, .glide = glide};
+}
+
+TEST_CASE("only on the way of a slide is a send quick, and what jumps there takes as long as without the slide")
+{
+    Song still = longNoteThroughFilter();
+    // Adds a slide from 100 to 100, wherever the send comes from.
+    std::function<void(Song&)> changeNothing = [](Song& song) { sendOnStep(song, 12, 100, true); };
+    std::function<void(SongPlayer&)> meanwhile = [](SongPlayer&) {};
+    PlayOptions options;
+    SUBCASE("after a note without Glide on the step where it begins") { sendOnStep(still, 4, 100); }
+    SUBCASE("after another slide")
+    {
+        sendOnStep(still, 4, 0);
+        sendOnStep(still, 5, 100, true);
+    }
+    SUBCASE("in a pattern that comes round")
+    {
+        sendOnStep(still, 0, 100);
+        sendOnStep(still, 20, 0);
+        options.loopPattern = true;
+    }
+    SUBCASE("in a pattern that comes round on the way to a later one")
+    {
+        still.patterns.push_back({.id = PatternId{2}});
+        still.order.push_back(Column::with(PatternId{2}));
+        still.patterns.back().automation[{0, 16}] = {.changes = {{"track.1.send_1", 100.0}}, .glide = true};
+        still.patterns[0].automation[{1, 0}].changes = {{"track.1.send_1", 100.0}};
+        sendOnStep(still, 0, 0); // It does nothing, because the one on the next track counts.
+        sendOnStep(still, 20, 0);
+        options.loopPattern = true;
+        changeNothing = [](Song& song) { song.patterns[0].automation.erase({0, 0}); };
+    }
+    SUBCASE("in a song that starts over")
+    {
+        still.tracks[0].sends[0] = Volume{100};
+        sendOnStep(still, 20, 0);
+    }
+    SUBCASE("after another Play while it sounds")
+    {
+        sendOnStep(still, 0, 100);
+        sendOnStep(still, 20, 0);
+        meanwhile = [](SongPlayer& player) { player.play({0, 0}); };
+    }
+    Song sliding = still;
+    changeNothing(sliding);
+    const auto heard = [&](const Song& song) {
+        Playing playing(song, options);
+        playing.player.play(startOfSong(song));
+        std::vector<float> sound = playing.record(22 * step + 700);
+        meanwhile(playing.player);
+        const std::vector<float> rest = playing.record(20 * step);
+        sound.insert(sound.end(), rest.begin(), rest.end());
+        return sound;
+    };
+    const std::vector<float> expected = heard(still);
+    CHECK(loudest(std::span(expected).last(step)) > 0);
+    CHECK((heard(sliding) == expected));
+}
+
+TEST_CASE("a send slides on through an automation note on its way, so two short ways sound like one long one")
+{
+    Song one = longNoteThroughFilter();
+    sendOnStep(one, 4, 0);
+    sendOnStep(one, 6, 100, true);
+    Song two = one;
+    sendOnStep(two, 5, 50, true);
+    const std::vector<float> expected = soundOf(one, 8 * step);
+    std::vector<float> apart = soundOf(two, 8 * step);
+    std::ranges::transform(apart, expected, apart.begin(), std::minus{});
+    CHECK(loudest(apart) < 0.0001f * loudest(expected));
+}
+
+TEST_CASE("the first note is sent as its automation note says from its first sample on, also at a later start")
+{
+    Song byHand = shortNoteWithEchoes();
+    SUBCASE("to a delay") {}
+    SUBCASE("through a filter") { byHand.effects[0] = TrackFilter{.cutoff = Cutoff{300}}; }
+    SUBCASE("through an EQ")
+    {
+        Eq eq;
+        eq.bands[0].gain = EqGain{24};
+        byHand.effects[0] = eq;
+    }
+    SUBCASE("through a compressor") { byHand.effects[0] = Compressor{.threshold = CompressorThreshold{-40}}; }
+    Song automated = byHand;
+    automated.tracks[0].sends[0] = Volume{0};
+    automated.patterns[0].automation[{0, 0}].changes = {{"track.1.send_1", 100.0}};
+    const std::vector<float> expected = soundOf(byHand, 10 * step);
+    REQUIRE(expected != soundOf(withoutAutomation(automated), 10 * step));
+
+    CHECK(soundOf(automated, 10 * step) == expected);
+
+    Playing playing(automated); // With a key first, the send stands where the song has it.
+    playing.player.sound(1, Note{}, 1);
+    playing.record(10 * step);
+    REQUIRE(playing.player.isSilent());
+    playing.player.play(startOfSong(automated));
+    CHECK(playing.record(10 * step) == expected);
 }
 
 TEST_CASE("in a song with automation, a jump leaves the echoes alone, and the first key after Stop ends them")

@@ -114,6 +114,14 @@ TEST_CASE("a file has the same samples as playback when automation notes change 
     change(song, {1, 5}, {{"track.2.volume", 20.0}, {"master.volume", 50.0}});
     SUBCASE("all tracks") {}
     SUBCASE("one is muted from start to end") { song.tracks[1].mute = true; }
+    SUBCASE("and what the tracks send to effects")
+    {
+        song.effects[1] = Reverb{};
+        song.effects[4] = TrackFilter{.cutoff = Cutoff{200}};
+        change(song, {2, 0}, {{"track.1.send_2", 90.0}});
+        change(song, {2, 4}, {{"track.2.send_5", 100.0}, {"track.1.send_2", 10.0}});
+        song.patterns[0].automation[{2, 4}].glide = true;
+    }
     const Sound played = playback(song);
     const bool isAnotherSound = played.left != without.left;
     CHECK(isAnotherSound);
