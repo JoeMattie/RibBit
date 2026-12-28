@@ -392,7 +392,7 @@ TEST_CASE("real files: the first song is saved although nobody has made the fold
     CHECK(rig.desk.question() == nullptr);
     CHECK_FALSE(rig.windows->isOpen());
     CHECK(song.existsAsFile());
-    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    CHECK(rig.waitUntil([&] { return !rig.desk.hasUnsavedChanges(); })); // The app reads the new file first.
 }
 
 TEST_CASE("real files: Save new makes no other folder than the app's own Songs")

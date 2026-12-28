@@ -453,7 +453,7 @@ TEST_CASE("chosen folder for songs: a Save in the SONG window that waits never s
     rig.saveInSongWindow("Bus");
     rig.desk.open(rig.addSong("Ferry"));
     rig.cancel();
-    rig.answer("Don't save");
+    rig.answer("Lose changes");
     rig.settle();
     CHECK(rig.desk.file() == rig.song("Ferry"));
     CHECK(rig.saves().isEmpty());
