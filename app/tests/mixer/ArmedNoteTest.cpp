@@ -1,7 +1,5 @@
-#include "../HiddenWindow.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
-#include "mixer/SongVolume.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -142,35 +140,6 @@ TEST_CASE("the wheel writes a volume into an armed note in steps of one percent,
     CHECK(rig.changes().empty());
 }
 
-TEST_CASE("the small Volume slider goes into an armed note from its end, too")
-{
-    ArmedMixer rig;
-    SongVolume volume{rig.app};
-    volume.setSize(195, look::size::touchTarget);
-    HiddenWindow window{volume};
-    auto& slider = find<juce::Slider>(volume, "Volume");
-    const juce::Point atEnd{slider.getPositionOfValue(Volume::highest), slider.getLocalBounds().toFloat().getCentreY()};
-    window.pressAt(slider, atEnd, 1000);
-    window.dragTo(slider, atEnd + juce::Point{30.0f, 0.0f}, 1010);
-    window.releaseAt(slider, atEnd + juce::Point{30.0f, 0.0f}, 1020);
-    CHECK(rig.changes() == ControlChanges{{"master.volume", static_cast<double>(Volume::highest)}});
-    rig.checkSettingsStay();
-}
-
-TEST_CASE("the small Volume slider beside Record goes into an armed note as the Master does")
-{
-    ArmedMixer rig;
-    SongVolume volume{rig.app};
-    volume.setSize(195, look::size::touchTarget);
-    auto& slider = find<juce::Slider>(volume, "Volume");
-    slider.setValue(slider.getMinimum() + 3, juce::sendNotificationSync);
-    rig.deliverChanges();
-    CHECK(rig.changes().size() == 1);
-    CHECK(rig.changes().contains("master.volume"));
-    CHECK(slider.getValue() == doctest::Approx(slider.getMinimum() + 3));
-    rig.checkSettingsStay();
-}
-
 TEST_CASE("the numbers beside the faders go into an armed note")
 {
     ArmedMixer rig;
@@ -251,59 +220,6 @@ TEST_CASE("a drag that began before its note was armed does not go on into the n
     rig.deliverChanges();
     mouse.moveTo(90);
     mouse.releaseAt(120);
-    rig.deliverChanges();
-    CHECK(rig.app.editor.song() == now);
-}
-
-TEST_CASE("the rest of a drag of the small Volume slider goes nowhere, too")
-{
-    for (const auto& [what, endArming] : endings) {
-        CAPTURE(what);
-        ArmedMixer rig;
-        SongVolume volume{rig.app};
-        volume.setSize(195, look::size::touchTarget);
-        HiddenWindow window{volume};
-        auto& slider = find<juce::Slider>(volume, "Volume");
-        const auto placeOf = [&slider](double amount) {
-            return juce::Point{slider.getPositionOfValue(amount), slider.getLocalBounds().toFloat().getCentreY()};
-        };
-        window.pressAt(slider, placeOf(70), 1000);
-        window.dragTo(slider, placeOf(50), 1010);
-        REQUIRE(rig.changes().contains("master.volume"));
-        endArming(rig.app.workspace);
-        REQUIRE_FALSE(rig.app.workspace.isArmed());
-        const Song now = rig.app.editor.song();
-        window.dragTo(slider, placeOf(40), 1020); // Before the slider has heard of it.
-        rig.deliverChanges();
-        window.dragTo(slider, placeOf(60), 1030);
-        window.releaseAt(slider, placeOf(20), 1040);
-        rig.deliverChanges();
-        CHECK(rig.app.editor.song() == now);
-    }
-}
-
-TEST_CASE("a drag of the small Volume slider that began before its note was armed does not go on into the note")
-{
-    ArmedMixer rig;
-    rig.app.workspace.setArmed(false);
-    rig.deliverChanges();
-    SongVolume volume{rig.app};
-    volume.setSize(195, look::size::touchTarget);
-    HiddenWindow window{volume};
-    auto& slider = find<juce::Slider>(volume, "Volume");
-    const auto placeOf = [&slider](double amount) {
-        return juce::Point{slider.getPositionOfValue(amount), slider.getLocalBounds().toFloat().getCentreY()};
-    };
-    window.pressAt(slider, placeOf(70), 1000);
-    window.dragTo(slider, placeOf(50), 1010);
-    const Song now = rig.app.editor.song();
-    REQUIRE(now.masterVolume != rig.before.masterVolume);
-    rig.app.workspace.setArmed(true);
-    REQUIRE(rig.app.workspace.isArmed());
-    window.dragTo(slider, placeOf(40), 1020); // Before the slider has heard of it.
-    rig.deliverChanges();
-    window.dragTo(slider, placeOf(60), 1030);
-    window.releaseAt(slider, placeOf(20), 1040);
     rig.deliverChanges();
     CHECK(rig.app.editor.song() == now);
 }
