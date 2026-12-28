@@ -38,7 +38,10 @@ public:
     };
 
     /// A key comes. Returns whether it has to wait. If not, it belongs to the keys that are held, or is the first.
-    bool press(const Key&, Time, bool areOthersHeld);
+    /// With `firstWaits`, that one waits as well, until no other key can come together with it.
+    bool press(const Key&, Time, bool areOthersHeld, bool firstWaits = false);
+    /// Whether a key that comes at this time belongs together with the last one.
+    bool isTogetherWithLast(Time) const;
     /// A key that a finger reaches by sliding is a press for the times, but it never waits.
     void pressTime(Time);
     /// One of these keys goes up, or one that they wait for.
@@ -69,11 +72,12 @@ private:
         Key key;
         Time cameAt;
         bool isFirstOfGroup; // The others of the group came together with it.
+        bool followsOthers;  // They were held when it came.
     };
     using Place = std::vector<WaitingKey>::iterator;
 
-    bool isTogetherWithLast(Time) const;
     Place endOfGroup(Place inGroup);
+    bool isSettled(Place group, Time now);
     Keys takeUntil(Place end);
 
     std::vector<WaitingKey> waiting; // From the oldest on.

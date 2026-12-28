@@ -1,6 +1,8 @@
 #include "DeskRig.h"
 #include "files/Paths.h"
 
+#include <chrono>
+
 using namespace iconsequence;
 using test::DeskRig;
 
@@ -48,7 +50,7 @@ struct LeavingRig : DeskRig {
     void saveFirst() { answer(way == Way::open ? "Save and open" : "Save"); }
     void loseChanges() { answer(way == Way::open ? "Lose changes" : "Don't save"); }
 
-    void holdKeyInRecording()
+    void holdKeyInRecording(std::chrono::milliseconds later = {})
     {
         auto& workspace = app.workspace;
         workspace.setWriting(true);
@@ -57,7 +59,7 @@ struct LeavingRig : DeskRig {
         workspace.togglePlay();
         hear(0.01);
         workspace.hearSteps();
-        workspace.pressKey(Pitch{60});
+        workspace.pressKey(Pitch{60}, Press::none, {.velocity = {}, .when = LiveEngine::Clock::now() + later});
         REQUIRE(workspace.isRecording());
     }
 
@@ -579,17 +581,20 @@ TEST_CASE("an edit after the answer is never lost")
     CHECK(rig.asked().startsWith("You are about to lose changes"));
 }
 
-TEST_CASE("a note that is recorded after the answer is never lost")
+TEST_CASE("a note that is recorded after the answer is never lost, also when its step has not begun yet")
 {
-    LeavingRig rig{Way::open};
-    rig.edit(133);
-    rig.leave();
-    rig.desk.answer(1); // Lose changes. The keeper has not read the other song yet.
-    rig.holdKeyInRecording();
-    rig.settle();
-    CHECK_FALSE(rig.hasLeft());
-    CHECK(hasShortNote(rig.app.editor.song()));
-    CHECK(rig.isAskingToSave());
+    for (const int later : {0, 80}) {
+        CAPTURE(later);
+        LeavingRig rig{Way::open};
+        rig.edit(133);
+        rig.leave();
+        rig.desk.answer(1); // Lose changes. The keeper has not read the other song yet.
+        rig.holdKeyInRecording(std::chrono::milliseconds{later});
+        rig.settle();
+        CHECK_FALSE(rig.hasLeft());
+        CHECK(hasShortNote(rig.app.editor.song()));
+        CHECK(rig.isAskingToSave());
+    }
 }
 
 TEST_CASE("a file that does not open changes nothing")

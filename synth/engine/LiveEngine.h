@@ -133,6 +133,9 @@ public:
     /// goes up sounds until that visit begins.
     bool keyDown(int track, const Note& note, std::optional<std::uint32_t> visit = std::nullopt);
     bool keyUp(int track, std::optional<std::uint32_t> visit = std::nullopt);
+    /// In this visit, the song leaves the track alone, but for a key that goes up with it. Each track keeps only the
+    /// last one, also from keyDown().
+    bool leaveOut(int track, std::uint32_t visit);
 
     /// The key that sounds on this track plays these pitches from now on, counted from its own, without a new start.
     /// Does nothing when the song or something else has the track by now.
