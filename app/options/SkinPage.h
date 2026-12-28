@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../look/OwnSkin.h"
+#include "../look/Skins.h"
 #include "../shell/PanelHost.h"
 
 namespace iconsequence {
@@ -34,19 +34,22 @@ private:
     };
 
     void addTile(const Numbers&, const std::vector<juce::Colour>&, std::unique_ptr<SkinTile>);
-    void change(const look::OwnSkin&);
+    void change(look::OwnSkin);
     void refresh();
     void openPicker(ColourField&);
     void goBackToFirst();
     void save();
     void rename(const juce::String& newName);
-    void takeName(const juce::String& newName);
+    look::OwnSkinWithFile withFile() const { return {skin, file}; }
+    void takeNameAndFile(const look::OwnSkinWithFile&);
+    void takeChosen();
     void remove();
     void openAllSkins();
-    void changeListenerCallback(juce::ChangeBroadcaster*) override;
+    void changeListenerCallback(juce::ChangeBroadcaster*) override { takeChosen(); }
 
     AppContext& context;
     look::OwnSkin skin;
+    std::optional<look::FileOfSkin> file; // Of this skin, if it has one.
     look::OwnSkin beforeDrag;
     std::optional<look::OwnSkin> beforeGoingBack; // Until the next change.
 

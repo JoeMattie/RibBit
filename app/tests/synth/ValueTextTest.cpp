@@ -130,6 +130,20 @@ TEST_CASE("choices that are amounts are written with their unit")
     CHECK(valueText(test::smallTableControl("chord"), 1) == "Major");
 }
 
+TEST_CASE("a pitch of the arpeggiator can be Off, and two octaves down are not")
+{
+    const auto& pitch = controlInfo(Control::arpeggio2);
+    CHECK(valueText(pitch, pitch.lowest) == "Off");
+    CHECK(valueText(pitch, -24) == "-24 st");
+    CHECK(valueText(pitch, 4) == "+4 st");
+    CHECK(valueFromText(pitch, "off", 4) == pitch.lowest);
+    CHECK(valueFromText(pitch, "-24", 4) == -24);
+    CHECK(valueFromText(pitch, "-25", 4) == -24); // A number never means Off.
+    CHECK(valueFromText(pitch, "99", pitch.lowest) == 24);
+    CHECK(valueText(controlInfo(Control::arpeggioSpeed), 3) == "4 per step");
+    CHECK(valueText(controlInfo(Control::arpeggioSpeed), 6) == "All at once");
+}
+
 TEST_CASE("a length can be Off, and 10 seconds are not")
 {
     const auto& inMs = controlInfo(Control::lengthMs);

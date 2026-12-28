@@ -118,8 +118,8 @@ TEST_CASE("a new skin gets a file of its own, and the folder comes with the firs
     CHECK(rig.save(skinCalled("Tram / 7", juce::Colours::darkred)) == "Tram / 7");
     CHECK(rig.files().size() == 2);
     CHECK(rig.inFile("Night") == skinCalled("Night"));
-    CHECK(rig.app.ownSkins.isSaved(skinCalled("Tram / 7", juce::Colours::darkred)));
-    CHECK_FALSE(rig.app.ownSkins.isSaved(skinCalled("Night", juce::Colours::darkred)));
+    CHECK(rig.app.ownSkins.isSaved(rig.withFile(skinCalled("Tram / 7", juce::Colours::darkred))));
+    CHECK_FALSE(rig.app.ownSkins.isSaved(rig.withFile(skinCalled("Night", juce::Colours::darkred))));
     CHECK(rig.asked().isEmpty());
 
     rig.openSection();
@@ -196,35 +196,29 @@ TEST_CASE("renaming a skin gives its file the new name too, and changes nothing 
     rig.put("Tram", skinCalled("Tram"));
     rig.read();
     auto wasRenamed = false;
-    rig.app.ownSkins.rename("Night", "Late / night", [&] { wasRenamed = true; });
+    rig.app.ownSkins.rename(rig.withFile(skinCalled("Night")), "Late / night",
+                            [&](const look::OwnSkinWithFile& now) { wasRenamed = rig.app.ownSkins.isSaved(now); });
     rig.settle();
     CHECK(wasRenamed);
     CHECK(rig.files().size() == 2);
     CHECK_FALSE(rig.file("Night").exists());
-    CHECK(rig.app.ownSkins.isSaved(skinCalled("Late / night")));
-    CHECK(rig.app.ownSkins.find("Night") == nullptr);
+    CHECK(rig.app.ownSkins.isSaved(rig.withFile(skinCalled("Late / night"))));
+    CHECK_FALSE(rig.app.ownSkins.isTaken("Night"));
     CHECK(rig.inFile("Tram") == skinCalled("Tram"));
     CHECK(rig.asked().isEmpty());
 }
 
-TEST_CASE("a skin file that something else has changed is neither deleted nor lost by a new name")
+TEST_CASE("a skin from a newer version keeps its file under a new name, and nothing of it is lost")
 {
     OwnSkinRig rig;
-    rig.put("Night", skinCalled("Night"));
+    const auto text = juce::String{skinToText(skinCalled("Night"))};
+    rig.putOnDisk(rig.file("Night"), text.replace("\"panels\"", "\"knobs\": \"#102030\", \"panels\""));
     rig.read();
-    const auto now = rig.putOnDisk(rig.file("Night"), "Somebody else needs this.");
-    const auto isStillThere = [&] { return checksumOf(rig.file("Night").loadFileAsString().toStdString()) == now; };
-    auto wasRemoved = false;
-    rig.app.ownSkins.remove("Night", [&] { wasRemoved = true; });
-    rig.settle();
-    CHECK_FALSE(wasRemoved);
-    CHECK(rig.asked() == juce::String::fromUTF8("The skin “Night” was not deleted."));
-    CHECK(isStillThere());
-    rig.answer("OK");
-
-    rig.app.ownSkins.rename("Night", "Tram", [] {});
+    const auto before = rig.textOf("Night");
+    REQUIRE(before.contains("knobs"));
+    rig.app.ownSkins.rename(rig.withFile(skinCalled("Night")), "Tram", [](const look::OwnSkinWithFile&) {});
     rig.settle();
     CHECK(rig.asked() == juce::String::fromUTF8("The file of “Night” stays."));
-    CHECK(isStillThere());
+    CHECK(rig.textOf("Night") == before);
     CHECK(rig.inFile("Tram") == skinCalled("Tram"));
 }
