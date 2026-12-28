@@ -25,6 +25,13 @@ std::optional<Pitch> noteAt(KeyRow row, int place, Pitch start)
     return Pitch::from(row == KeyRow::bottom ? inBottomRow : inBottomRow + semitonesToNextRow);
 }
 
+bool isInView(Key key, Pitch start)
+{
+    const bool isTop = key.row == KeyRow::top;
+    const int place = key.pitch.value() - (isTop ? semitonesToNextRow : 0) - (start.value() - keysBeforeStart);
+    return place >= 0 && place < (isTop ? topKeys : bottomKeys);
+}
+
 juce::Rectangle<float> boundsOf(KeyRow row, int place, juce::Rectangle<float> area)
 {
     const float width = area.getWidth() / bottomKeys;
@@ -158,6 +165,27 @@ KeySpan TwoRowLayout::wideKeysInView(Pitch start) const
 {
     const int first = start.value() - keysBeforeStart;
     return {Pitch::clamped(first), Pitch::clamped(first + bottomKeys - 1)};
+}
+
+std::optional<Key> TwoRowLayout::keyOfMidi(int number, Pitch start)
+{
+    constexpr int numberOfStart = 48; // A C, as in every octave of MIDI.
+    const int octaves = number / semitonesPerOctave - numberOfStart / semitonesPerOctave;
+    const Pitch inFirstOctave(Pitch::lowest + number % semitonesPerOctave);
+    const int whiteKeys = octaves * piano::whiteKeysPerOctave + piano::whiteKeyOf(inFirstOctave);
+
+    const bool isTop = piano::isBlack(inFirstOctave);
+    const auto pitch = Pitch::from(start.value() + whiteKeys + (isTop ? semitonesToNextRow : 0));
+    if (!pitch)
+        return std::nullopt;
+    return Key(*pitch, isTop ? KeyRow::top : KeyRow::bottom);
+}
+
+Key TwoRowLayout::keyThatShows(Key held, Pitch start) const
+{
+    const Key sameNote(held.pitch, held.row == KeyRow::top ? KeyRow::bottom : KeyRow::top);
+    // A key that sounds should be seen, if only in the other row.
+    return !isInView(held, start) && isInView(sameNote, start) ? sameNote : held;
 }
 
 std::optional<Key> TwoRowLayout::keyAt(juce::Point<float> point, Pitch start, juce::Rectangle<float> area) const

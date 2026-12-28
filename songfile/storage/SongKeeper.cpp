@@ -345,7 +345,7 @@ bool isOneFile(Disk& disk, const fs::path& one, const fs::path& other)
 {
     if (one == other)
         return true;
-    return isSameName(textOf(one.filename()), textOf(other.filename())) &&
+    return isSameFileName(textOf(one.filename()), textOf(other.filename())) &&
            disk.isSameFile(one.parent_path(), other.parent_path()) == true && disk.isSameFile(one, other) == true;
 }
 

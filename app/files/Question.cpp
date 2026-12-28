@@ -1,6 +1,7 @@
 #include "Question.h"
 #include "ExportChoices.h"
 #include "Paths.h"
+#include "export/midi/MidiFile.h"
 #include "songfile/format/FileKind.h"
 #include "songfile/storage/FileNames.h"
 #include "songfile/storage/FolderNames.h"
@@ -427,9 +428,9 @@ Question nothingToExport(const Error& why)
     return message("There is nothing to export yet.", toText(why.message));
 }
 
-Question exportSound(const ExportOffer& offer)
+Question exportSong(const ExportOffer& offer)
 {
-    return {.title = "Export WAV or MP3",
+    return {.title = "Export WAV, MP3 or MIDI",
             .text = {},
             .lines = {},
             .answers = {{"Export"}, {"Cancel"}},
@@ -455,6 +456,15 @@ juce::String leftOut(const LeftOutTracks& tracks)
 Question exported(const juce::File& file, const juce::String& leftOut)
 {
     return isInFolder("Exported ", file, leftOut);
+}
+
+Question midiExported(const juce::File& file, const juce::String& leftOut, int tracksInFile)
+{
+    juce::StringArray more{leftOut};
+    if (tracksInFile > midiChannelCount)
+        more.add("It has " + juce::String(tracksInFile) + " tracks. FL Studio may join some of them.");
+    more.removeEmptyStrings();
+    return isInFolder("Exported ", file, more.joinIntoString("\n"));
 }
 
 Question pictureSaved(const juce::File& file)
@@ -884,6 +894,16 @@ Question soundGotOtherName(const juce::String& name, const juce::String& newName
 {
     return message("The new sound is called " + quoted(newName) + ".",
                    "You already have a sound called " + quoted(name) + ", and it was not replaced.");
+}
+
+Question overwriteSong(const juce::String& other, const juce::String& openSong, const juce::String& remark)
+{
+    // The title has only one line, which cuts a long name. So the text says again which song is lost.
+    return {.title = "Replace " + quoted(other) + " with your song " + quoted(openSong) + "?",
+            .text = ("The old " + quoted(other) + " is lost then.\n" + remark).trim(),
+            .lines = {},
+            .answers = {{"Overwrite", true}, {"Cancel"}},
+            .escape = 1};
 }
 
 Question songNotRenamed(const juce::String& title, const Error& error)

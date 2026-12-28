@@ -9,7 +9,7 @@ using test::tune;
 namespace {
 constexpr int side = 936;
 constexpr double alike = 5, different = 10; // A JPEG is a little softer, most of all with many small chips.
-constexpr ExportChoices asMp3{.format = SoundFormat::mp3};
+constexpr ExportChoices asMp3{.format = ExportFormat::mp3};
 
 juce::Image pictureOf(const Song& song)
 {
