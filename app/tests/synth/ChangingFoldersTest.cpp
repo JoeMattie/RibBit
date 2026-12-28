@@ -3,6 +3,7 @@
 #include "../HiddenWindow.h"
 #include "SynthRig.h"
 #include "core/edit/InstrumentCommands.h"
+#include "songfile/format/FileLimits.h"
 #include "synth/ToText.h"
 
 using namespace iconsequence;
@@ -43,6 +44,14 @@ struct FoldersOnPage : SynthRig {
             all.add(toText(preset.sound.name) + " in " + shownFolderName(preset.folder) + " " +
                     juce::String(std::get<double>(preset.sound.controls.at("tune"))));
         all.sort(false);
+        return all.joinIntoString(", ");
+    }
+    // Under Saved, in their order. Such as "Snare 2, Boom 1".
+    juce::String keptInSong() const
+    {
+        juce::StringArray all;
+        for (const auto& saved : app.editor.song().savedSounds)
+            all.add(toText(saved.name) + " " + juce::String(std::get<double>(saved.controls.at("tune"))));
         return all.joinIntoString(", ");
     }
     juce::String folders() const
@@ -145,39 +154,150 @@ TEST_CASE("a sound that is in use can move, and is still the one in use")
     CHECK(test::undoStepsIn(rig.app.editor) == 1); // Only what the rig itself has done.
 }
 
-TEST_CASE("nothing goes into This song or Defaults, into its own folder or beside the folders")
+TEST_CASE("nothing goes into Defaults, into its own folder or beside the folders")
 {
     FoldersOnPage rig;
     const auto before = rig.kept();
-    for (const auto* name : {"This song", "Defaults", "Drums", "New folder", "Kick", "Snare"}) {
+    const auto song = rig.app.editor.song();
+    for (const auto* name : {"Defaults", "Drums", "New folder", "Kick", "Snare"}) {
         CAPTURE(name);
         rig.drag("Snare", name);
         CHECK(rig.kept() == before);
+        CHECK(rig.app.editor.song() == song);
         CHECK(rig.line() == nullptr);
         CHECK(rig.sound().name == "Kick"); // The press does not choose a sound either.
     }
 }
 
-TEST_CASE("only own sounds go into another folder")
+TEST_CASE("the mouse drags no sound of Defaults")
+{
+    FoldersOnPage rig;
+    const auto before = rig.kept();
+    const auto song = rig.app.editor.song();
+    rig.press("Defaults");
+    for (const auto* folder : {"Pads", "This song"})
+        rig.drag("Low", folder);
+    CHECK(rig.presets.soundsIn({}).size() == test::smallPresets().size());
+    CHECK(rig.kept() == before);
+    CHECK(rig.app.editor.song() == song);
+    CHECK(rig.line() == nullptr);
+}
+
+TEST_CASE("an own sound that is dragged onto This song is copied into it, in one Undo step")
+{
+    FoldersOnPage rig;
+    const auto before = rig.kept();
+    const auto song = rig.app.editor.song();
+    const auto steps = test::undoStepsIn(rig.app.editor);
+    rig.drag("Snare", "This song");
+    CHECK(rig.keptInSong() == "Snare 2");
+    CHECK(rig.heading() == "Copied to This song");
+    CHECK(rig.inList("Drums").getToggleState()); // The list stays where it is.
+    CHECK(rig.kept() == before);
+    CHECK(rig.app.editor.song().instruments == song.instruments);
+    CHECK(test::undoStepsIn(rig.app.editor) == steps + 1);
+
+    REQUIRE(rig.own.remove({"Snare", "Drums"}));
+    CHECK(rig.keptInSong() == "Snare 2");
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song() == song);
+}
+
+TEST_CASE("a copy gets a number where its name is taken, and replaces nothing")
+{
+    FoldersOnPage rig;
+    REQUIRE(rig.instrument.saveAs("KICK", {SoundFolder::Kind::song}, std::nullopt));
+    rig.settle();
+    rig.press("Drums");
+    rig.drag("Kick", "This song");
+    CHECK(rig.keptInSong() == "KICK 1, Kick 2 1");
+    CHECK(rig.heading() == "Copied as Kick 2");
+    rig.press("This song");
+    rig.drag("KICK", "Bass");
+    CHECK(rig.kept() == "KICK 2 in Bass 1, Kick in Bass 3, Kick in Drums 1, Snare in Drums 2");
+    CHECK(rig.heading() == "Copied as KICK 2");
+    CHECK(rig.line() == nullptr); // Nobody is asked.
+}
+
+TEST_CASE("a sound under Saved that is dragged onto an own folder is copied there, and the song stays as it is")
 {
     FoldersOnPage rig;
     REQUIRE(rig.instrument.saveAs("Boom", {SoundFolder::Kind::song}, std::nullopt));
     rig.settle();
-    const auto before = rig.kept();
-    SUBCASE("and none of Defaults")
+    rig.press("This song");
+    const auto song = rig.app.editor.song();
+    const auto steps = test::undoStepsIn(rig.app.editor);
+    rig.drag("Boom", "Pads");
+    CHECK(rig.kept() == "Boom in Pads 1, Kick in Bass 3, Kick in Drums 1, Snare in Drums 2");
+    CHECK(rig.heading() == "Copied to Pads");
+    CHECK(rig.app.editor.song() == song);
+    CHECK(test::undoStepsIn(rig.app.editor) == steps);
+    CHECK(rig.instrument.preset()->folder.kind == SoundFolder::Kind::song);
+
+    for (const auto* beside : {"This song", "Defaults", "New folder"})
+        rig.drag("Boom", beside);
+    CHECK(rig.own.all().size() == 4);
+    CHECK(rig.app.editor.song() == song);
+}
+
+TEST_CASE("a line under In use can be dragged onto an own folder, with the sound as the instrument has it now")
+{
+    FoldersOnPage rig;
+    REQUIRE(rig.app.workspace.change(addInstrument(test::smallPresets()[1].sound))); // "Low"
+    REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "tune", 5.0)));
+    REQUIRE(rig.app.workspace.change(setInstrumentColour(InstrumentNumber{1}, OwnColour{0x37, 0xc9, 0x71})));
+    rig.press("This song");
+    const auto song = rig.app.editor.song();
+    rig.drag("Instrument 1: Kick", "Pads");
+    CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Kick in Pads 5, Snare in Drums 2");
+    CHECK_FALSE(rig.presets.numbered(rig.number({"Kick", "Pads"}))->sound->colour);
+    CHECK(rig.instrument.preset()->folder.name == "Drums"); // The instrument does not go along.
+
+    rig.drag("Instrument 2: Low", "Pads");
+    CHECK(rig.presets.ownNumber({"Low 1", "Pads"}) != 0); // From Defaults, so it gets a number.
+    CHECK(rig.heading() == "Copied as Low 1");
+    for (const auto* beside : {"This song", "Instrument 2: Low"})
+        rig.drag("Instrument 2: Low", beside);
+    CHECK(rig.app.editor.song() == song); // The press does not choose a sound either.
+    CHECK(rig.instrument.number() == InstrumentNumber{1});
+}
+
+TEST_CASE("an instrument still belongs to its own sound after that was copied into the song")
+{
+    FoldersOnPage rig;
+    REQUIRE(rig.app.workspace.change(addInstrument(tuned("Snare", 2)))); // Only its name says where it comes from.
+    rig.settle();
+    rig.drag("Snare", "This song");
+    rig.instrument.open(2);
+    REQUIRE(rig.instrument.preset());
+    CHECK(rig.instrument.preset()->folder.name == "Drums");
+}
+
+TEST_CASE("when the song has no room for a copy, the page says why and nothing changes")
+{
+    FoldersOnPage rig;
+    std::string name = "Snare";
+    SUBCASE("because 200 sounds are in it")
     {
-        rig.press("Defaults");
-        rig.drag("Low", "Pads");
-        CHECK(rig.presets.soundsIn({}).size() == test::smallPresets().size());
+        auto song = rig.app.editor.song();
+        for (int count = 0; count < mostSavedSounds; ++count)
+            song.savedSounds.push_back(tuned(("Sound " + std::to_string(count)).c_str(), 1));
+        REQUIRE(rig.app.workspace.openSong(std::move(song)));
     }
-    SUBCASE("and none that the song keeps")
+    SUBCASE("because the song could not be saved any more")
     {
-        rig.press("This song");
-        rig.drag("Boom", "Pads");
-        CHECK(rig.presets.soundsIn({SoundFolder::Kind::song}).size() == 1);
+        name = "Newer";
+        REQUIRE(rig.own.save({{.name = name, .controls = {{"sparkle", std::string(mostUnknownBytes, 'x')}}}, "Drums"}));
+        rig.own.changes.sendChangeMessage();
     }
-    CHECK(rig.kept() == before);
-    CHECK(rig.line() == nullptr);
+    rig.settle();
+    rig.press("Drums");
+    const auto song = rig.app.editor.song();
+    const auto steps = test::undoStepsIn(rig.app.editor);
+    rig.drag(toText(name), "This song");
+    CHECK(rig.app.editor.song() == song);
+    CHECK(test::undoStepsIn(rig.app.editor) == steps);
+    CHECK_FALSE(rig.inList("New folder").isVisible()); // The reason needs the room.
 }
 
 TEST_CASE("where a folder has the name already, the page asks for another one and replaces nothing")
