@@ -193,7 +193,11 @@ TEST_CASE("the Mixer button is at the right end of the controls, as tall as both
         CAPTURE(size.x);
         rig.page.setSize(size.x, size.y);
         CHECK(rig.page.getLocalBounds().contains(rig.onPage(button)));
-        CHECK_FALSE(rig.onPage(button).intersects(rig.onPage(*all<LargePanel>(rig.page).front())));
+        // The mixer lies above it and below it.
+        const auto inside = rig.onPage(button).reduced(2);
+        for (const auto point : {inside.getTopLeft(), inside.getTopRight(), inside.getCentre(), inside.getBottomLeft(),
+                                 inside.getBottomRight()})
+            CHECK(rig.page.getComponentAt(point) == &button);
     }
 }
 

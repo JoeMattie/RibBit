@@ -87,6 +87,7 @@ bool haveSameNotes(const Song& before, Song after)
     after.tempo = before.tempo;
     after.shuffle = before.shuffle;
     after.tracks = before.tracks;
+    after.effects = before.effects;
     after.masterVolume = before.masterVolume;
     for (std::size_t index = 0; index < after.instruments.size(); ++index) {
         after.instruments[index].controls = before.instruments[index].controls;
@@ -1283,7 +1284,7 @@ SlotRect shifted(SlotRect rect, SlotDistance distance)
 
 void Workspace::carrySelection(SlotDistance further)
 {
-    if (isDragging() || (!isCarriedHere() && !pickUpSelection()))
+    if (isDragging() || gridIsCovered || (!isCarriedHere() && !pickUpSelection()))
         return;
     const auto& [tracks, steps] = carried->distance;
     const auto next = limitToGrid(carried->before.slots, {tracks + further.tracks, steps + further.steps});
@@ -1366,6 +1367,17 @@ void Workspace::setWriting(bool shouldWrite)
     finishChord();
     writing = shouldWrite;
     beginOrEndTake();
+    tellModeChanged();
+}
+
+void Workspace::setGridCovered(bool isCovered)
+{
+    if (gridIsCovered == isCovered)
+        return;
+    dropCarried();
+    holdTogether();
+    finishChord();
+    gridIsCovered = isCovered;
     tellModeChanged();
 }
 
