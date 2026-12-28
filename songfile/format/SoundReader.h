@@ -31,7 +31,8 @@ std::optional<JsonTree> readTree(std::string_view text, const FileKind& kind, st
 std::optional<Error> readHead(FieldReader& file, const FileKind& kind, FileNotes& notes);
 
 /// Reads the fields that a sound has in both kinds of file. The caller adds the fields to the notes. Nothing comes
-/// back when its unknown settings are over the limit. It stops there, so that they cannot use up the memory.
+/// back when its unknown settings are over the limit. It stops there, so that they cannot use up the memory. What the
+/// file left out of the arpeggiator is still missing. The caller knows more about that, for fillArpeggiator().
 std::optional<Instrument> readSound(FieldReader& fields, const std::string& part, std::string_view defaultName,
                                     const SoundRules& rules, FileNotes& notes);
 

@@ -7,6 +7,7 @@
 #include "synth/mix/TrackBuffers.h"
 
 #include <array>
+#include <optional>
 #include <span>
 
 namespace iconsequence {
@@ -14,9 +15,14 @@ namespace iconsequence {
 /// The loudest sample in a stretch of sound. 1 is full scale.
 struct Levels {
     std::array<float, trackCount> tracks{}; ///< After the track's volume. 0 for a silent track.
-    float left = 0;
+    /// Of all tracks and effects, on the louder side, after the master volume. Without the metronome, and from before
+    /// the limiter, so it can be above 1.
+    float song = 0;
+    float left = 0; ///< Of everything that is heard.
     float right = 0;
 };
+
+float loudestSample(std::span<const float> samples);
 
 /// Where the faders stand, from 0 to 1. Those of a song stand on whole numbers from 0 to 100. While automation moves
 /// one, it can be anywhere between them, or a slow fade would end in steps that can be heard.
@@ -34,6 +40,17 @@ constexpr float placeOfFader(float volume)
     return volume / static_cast<float>(Volume::highest);
 }
 
+/// How high a meter beside each fader stands, from 0 to 1 on the scale of FaderPlaces. A sound at full level stands as
+/// high as its fader does. Many sounds at once can stand higher, up to 1.
+struct MeterPlaces {
+    std::array<float, trackCount> tracks{};
+    float master = 0;
+
+    friend bool operator==(const MeterPlaces&, const MeterPlaces&) = default;
+};
+
+MeterPlaces metersOf(const Levels& levels);
+
 /// What the metronome adds, for both sides. It has a volume of its own, because automation moves the master volume of
 /// the song, and the click must not go with it.
 struct MetronomeClick {
@@ -41,24 +58,27 @@ struct MetronomeClick {
     Volume volume{Volume::highest};
 };
 
-/// What the mixer goes by. Only for the time of one call.
+/// What the mixer goes by.
 struct MixSettings {
     FaderPlaces faders;
-    const std::array<TrackSettings, trackCount>& tracks; ///< Of the song. Only what they send counts here.
-    const EffectPlaces& effects;
+    HeardRack rack;
     double stepFrames; ///< The length of a step now, for the effects.
 };
 
+/// Who keeps the result at or below -1 dBFS. When several mixes are added together, only the sum can be limited.
+enum class Limiting { byMixer, byCaller };
+
 /// Applies MUTE, SOLO and the track volumes, adds the tracks and what comes back from the effects together, applies
-/// the master volume and keeps the result at or below -1 dBFS. Safe on the sound thread, apart from the constructor.
+/// the master volume and limits the result. Safe on the sound thread, apart from the constructor.
 class Mixer {
 public:
-    Mixer(double sampleRate, int mostFrames);
+    Mixer(double sampleRate, int mostFrames, Limiting limiting = Limiting::byMixer);
 
     /// Replaces what is in `out`. All blocks have the same length, `mostFrames` at most. `tracks` get their faders and
     /// filters, and stay like that. `earlier` is what each track still plays of a song that was open before. It has its
     /// faders in it already, so the settings leave it alone, and it goes through the filters of its own song. Only
-    /// its own volume and the limiter change `click`, and it shows on no track and goes to no effect.
+    /// its own volume and the limiter change `click`, and it shows on no track and goes to no effect. A caller that
+    /// limits the result also measures its left and right level.
     Levels mix(const MixSettings& settings,
         const TrackBlocks& tracks,
         const TrackBlocks& earlier,
@@ -82,7 +102,7 @@ public:
     bool isSilent() const { return effects.isSilent(); }
 
     /// How many samples late everything comes out, because the limiter looks ahead.
-    int delayFrames() const { return limiter.delayFrames(); }
+    int delayFrames() const { return limiter ? limiter->delayFrames() : 0; }
 
 private:
     int gainFrames;
@@ -92,7 +112,7 @@ private:
     EffectRack effects;
     SmoothGain masterGain;
     SmoothGain clickGain;
-    Limiter limiter;
+    std::optional<Limiter> limiter; ///< Empty for Limiting::byCaller.
 };
 
 } // namespace iconsequence

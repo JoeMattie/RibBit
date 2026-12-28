@@ -13,7 +13,7 @@ constexpr int tileNameHeight = 15;
 constexpr int tileValueHeight = 21;
 constexpr float barHeight = 4.0f;
 constexpr float segmentGap = 2.0f;
-constexpr int mostSegments = 16; // More steps than this look like a solid bar, so they are drawn as one.
+constexpr int mostSegments = 21; // More steps than this look like a solid bar, so they are drawn as one.
 
 constexpr float smallestDrag = 4.0f; // Less than this is a tap with an unsteady finger.
 constexpr double unitsForSmoothRange = 220;
@@ -102,7 +102,7 @@ void ControlTile::describe(const Shown& now)
     if (now.arpNote.isEmpty()) {
         setTitle(name);
         setTooltip(toText(info.explanation) + "\n" + toSet + " Double-tap for the preset's " +
-                   valueText(info, now.fromPreset) + ".");
+                   valueText(info, now.fromPreset) + "." + (now.isInNote ? howToTakeOutOfNote : ""));
     } else {
         setTitle(name + " of " + now.arpNote);
         setTooltip("A pitch of the selected note, in semitones from its key.\n" + juce::String{toSet} +
@@ -128,10 +128,8 @@ void ControlTile::letGo()
 
 void ControlTile::mouseDown(const juce::MouseEvent& event)
 {
-    if (!isEnabled())
-        return;
     const auto otherFingerIsDown = drag && drag->finger != event.source && drag->finger.isDragging();
-    if (otherFingerIsDown || !event.mods.isLeftButtonDown())
+    if (otherFingerIsDown || rightClick.uses(event) || !isEnabled() || !event.mods.isLeftButtonDown())
         return;
     letGo(); // In case the last release never arrived.
     escape.pressed();
@@ -195,6 +193,17 @@ void ControlTile::takeBackDrag()
     turn.takeBack();
     refresh();
     repaint();
+}
+
+// Also while the control has no effect, such as Width for Hiss. The note changes it all the same.
+bool ControlTile::takeOutOfNote()
+{
+    if (!instrument.isInNote(info))
+        return false;
+    letGo();
+    instrument.takeOutOfNote(info);
+    refresh();
+    return true;
 }
 
 void ControlTile::timerCallback()

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <span>
 
 namespace iconsequence {
 
@@ -23,6 +24,15 @@ bool isUsed(const SmoothGain& amount)
     return !amount.isStill() || amount.now() != 0;
 }
 
+/// Looks at every sample, because the processor can then look at several at once.
+bool isNothing(std::span<const float> sound)
+{
+    bool isAnything = false;
+    for (const float sample : sound)
+        isAnything |= sample != 0;
+    return !isAnything;
+}
+
 } // namespace
 
 // The filter is the trapezoidal state variable filter that Andrew Simper describes in
@@ -35,7 +45,7 @@ FilterEffect::FilterEffect(double sampleRateToUse)
     set(settings);
 }
 
-void FilterEffect::follow(const TrackFilter& wanted, const Amounts& amounts)
+void FilterEffect::follow(const HeardFilter& wanted, const Amounts& amounts)
 {
     if (wanted != settings)
         set(wanted);
@@ -54,23 +64,23 @@ void FilterEffect::moveTo(const Amounts& amounts)
 {
     for (std::size_t track = 0; track < amounts.size(); ++track) {
         if (isNew)
-            amountOf[track].jumpTo(amounts[track]);
+            amountOf[track].jumpTo(amounts[track].now);
         else
-            amountOf[track].moveTo(amounts[track], moveFrames);
+            amountOf[track].follow(amounts[track], moveFrames);
     }
     isNew = false;
 }
 
-void FilterEffect::set(const TrackFilter& wanted)
+void FilterEffect::set(const HeardFilter& wanted)
 {
     settings = wanted;
-    const double cutoff = std::min(static_cast<double>(wanted.cutoff.value()) / sampleRate, highestCutoff);
+    const double cutoff = std::min(static_cast<double>(wanted.cutoff.now) / sampleRate, highestCutoff);
     const auto octaves = static_cast<float>(std::log2(std::tan(std::numbers::pi * cutoff)));
-    const double q = flatQ * std::pow(mostBoost, static_cast<double>(wanted.resonance.value()) / Resonance::highest);
-    tuning.moveTo(octaves, moveFrames);
+    const double q = flatQ * std::pow(mostBoost, static_cast<double>(wanted.resonance.now) / Resonance::highest);
+    tuning.follow({octaves, wanted.cutoff.slides}, moveFrames);
     settledTuning = std::exp2(octaves);
-    damping.moveTo(static_cast<float>(1 / q), moveFrames);
-    inputGain.moveTo(static_cast<float>(std::sqrt(flatQ / q)), moveFrames);
+    damping.follow({static_cast<float>(1 / q), wanted.resonance.slides}, moveFrames);
+    inputGain.follow({static_cast<float>(std::sqrt(flatQ / q)), wanted.resonance.slides}, moveFrames);
     for (std::size_t type = 0; type < typeShares.size(); ++type)
         typeShares[type].moveTo(type == static_cast<std::size_t>(wanted.type) ? 1.0f : 0.0f, moveFrames);
 }
@@ -92,6 +102,12 @@ void FilterEffect::letThrough(const TrackBlocks& tracks, std::size_t start, std:
             used[usedCount++] = track;
     if (usedCount == 0)
         return;
+    const auto hasNoSound = [&](std::size_t track) {
+        return isNothing(tracks[track].left.subspan(start, frames))
+            && isNothing(tracks[track].right.subspan(start, frames));
+    };
+    if (isSilent() && !isMoving() && std::ranges::all_of(std::span(used).first(usedCount), hasNoSound))
+        return; // Silence would come out.
 
     std::array<Lanes, mostAtOnce> sounds{};
     std::array<Lanes, mostAtOnce> shares{};
@@ -141,6 +157,13 @@ void FilterEffect::filter(Lanes& sounds, const Lanes& shares)
         first[lane] = goesOn ? nextFirst : 0.0f;
         second[lane] = goesOn ? nextSecond : 0.0f;
     }
+}
+
+bool FilterEffect::isMoving() const
+{
+    const auto isStill = [](const SmoothGain& value) { return value.isStill(); };
+    return !(tuning.isStill() && damping.isStill() && inputGain.isStill() && std::ranges::all_of(typeShares, isStill)
+        && std::ranges::all_of(amountOf, isStill));
 }
 
 void FilterEffect::turnDown(float gain)

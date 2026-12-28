@@ -271,7 +271,7 @@ TEST_CASE("a chord can come in the same block as its first key")
         rig.engine.keyDown(track, key);
         if (isWithChord)
             rig.engine.keyChord(track, chord);
-        rig.hear(stepFrames);
+        rig.hear(stepFrames * 2); // The second pitch comes after a step.
         return rig.heard;
     };
     CHECK(play(true) != play(false));

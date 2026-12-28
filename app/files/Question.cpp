@@ -514,6 +514,24 @@ Question couldNotOpen(const juce::String& fileName, const Error& error)
                    toText(error.message) + "\nThe song that was open is still open.");
 }
 
+juce::String letterOf(WhichSong song)
+{
+    return song == WhichSong::a ? "A" : "B";
+}
+
+Question alreadyOpen(const juce::String& fileName, WhichSong place, bool isCertain)
+{
+    const auto letter = letterOf(place);
+    auto question = isCertain ? message(quoted(fileName) + " is already open in " + letter + ".",
+                                        "A song cannot be open in both places. To go on with a copy of it, save it "
+                                        "under another name in " + letter + " first.")
+                              : message(quoted(fileName) + " was not opened.",
+                                        "It may be the song that is open in " + letter +
+                                            ". RibBit cannot tell, because its drive does not answer.");
+    question.answers.push_back({"Show " + letter});
+    return question;
+}
+
 bool hasSomethingToSay(const ReadReport& report)
 {
     return report.keepOriginal() || !report.differentSounds.empty();
@@ -1010,6 +1028,30 @@ Question soundNotRenamed(const OwnPresetId& id, const Error& error)
 Question folderNotMade(const juce::String& name, const Error& error)
 {
     return message("The folder " + quoted(name) + " was not made.", toText(error.message));
+}
+
+Question soundNotMoved(const OwnPresetId& id, const std::string& folder, const Error& error)
+{
+    return message("The sound " + nameWithFolder(id) + " was not moved to " + shownFolderName(folder) + ".",
+                   reasonForSound(error));
+}
+
+Question folderNotRenamed(const juce::String& name, const Error& error)
+{
+    return message("The folder " + quoted(name) + " was not renamed.", toText(error.message));
+}
+
+Question folderNotDeleted(const juce::String& name, const Error& error)
+{
+    return message("The folder " + quoted(name) + " was not deleted.",
+                   toText(error.message) + "\nThe sounds in it that RibBit can read are deleted.");
+}
+
+Question soundsStay(const juce::String& folder, const juce::StringArray& names, const Error& error)
+{
+    const auto count = names.size() == 1 ? juce::String{"One sound"} : juce::String{names.size()} + " sounds";
+    return message(count + " of " + quoted(folder) + (names.size() == 1 ? " stays" : " stay") + " in there.",
+                   reasonForSound(error), names);
 }
 
 Question soundNotDeleted(const OwnPresetId& id, const Error& error)

@@ -127,6 +127,71 @@ TEST_CASE("chosen folder for sounds: a sound stays in its folder when it is save
     CHECK(rig.shownSounds() == "Custom 1/Gong, Custom 1/Wind, Drums/Thud");
 }
 
+TEST_CASE("chosen folder for sounds: a sound that goes into another folder of the list stays in the chosen one")
+{
+    SoundFolderRig rig;
+    rig.start();
+    rig.save("Air");
+    REQUIRE(rig.own.makeFolder("Drums").ok()); // Only in the usual folder.
+    rig.settle();
+    const auto band = rig.make("Band");
+    rig.choose(band);
+    rig.save("Bell");
+    juce::String name = "Bell";
+    SUBCASE("with its name") {}
+    SUBCASE("with another name") { name = "Gong"; }
+    for (const auto& [before, now] : {std::pair{juce::String{"Bell"}, name}, std::pair{juce::String{"Air"}, juce::String{"Air"}}}) {
+        const auto all = rig.own.all();
+        const auto sound = std::ranges::find(all, before.toStdString(), [](const auto& one) { return one.sound.name; });
+        REQUIRE(sound != all.end());
+        REQUIRE(rig.own.move(sound->number, {now.toStdString(), "Drums"}).ok());
+        rig.settle();
+    }
+    CHECK(soundIn(band.getChildFile("Drums"), name).existsAsFile());
+    CHECK_FALSE(soundIn(band, "Bell").exists());
+    CHECK(soundIn(rig.folders.sounds.getChildFile("Drums"), "Air").existsAsFile());
+    CHECK(rig.asked().isEmpty());
+}
+
+TEST_CASE("chosen folder for sounds: a folder of the list gets another name and goes there too, and no other folder")
+{
+    SoundFolderRig rig;
+    rig.start();
+    rig.save("Air", "Drums");
+    const auto music = rig.make("Music");
+    const auto letter = music.getChildFile("Pictures/Letter.txt");
+    REQUIRE(letter.create().wasOk());
+    rig.choose(music);
+    rig.save("Kick", "Drums");
+    rig.save("Bell", "Pads");
+    SUBCASE("another name")
+    {
+        REQUIRE(rig.own.renameFolder("Drums", "Beats").ok());
+        rig.settle();
+        CHECK(rig.shownSounds() == "Beats/Air, Beats/Kick, Pads/Bell");
+        CHECK(soundIn(music.getChildFile("Beats"), "Kick").existsAsFile());
+        CHECK(soundIn(rig.folders.sounds.getChildFile("Beats"), "Air").existsAsFile());
+    }
+    SUBCASE("deleted")
+    {
+        REQUIRE(rig.own.removeFolder("Drums").ok());
+        rig.settle();
+        CHECK(rig.shownSounds() == "Pads/Bell");
+        CHECK(soundIn(music.getChildFile("Pads"), "Bell").existsAsFile());
+    }
+    CHECK_FALSE(music.getChildFile("Drums").exists());
+    CHECK_FALSE(rig.folders.sounds.getChildFile("Drums").exists());
+
+    REQUIRE(rig.own.makeFolder("Pictures").ok()); // The list did not have that one, because no sound is in it.
+    rig.settle();
+    REQUIRE(rig.own.renameFolder("Pictures", "Photos").ok());
+    rig.settle();
+    REQUIRE(rig.own.removeFolder("Photos").ok());
+    rig.settle();
+    CHECK(letter.existsAsFile());
+    CHECK(rig.asked().isEmpty());
+}
+
 TEST_CASE(
     "chosen folder for sounds: when it goes while the app runs, new sounds go to the usual one and the app says so")
 {
