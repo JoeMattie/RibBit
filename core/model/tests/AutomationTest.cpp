@@ -35,6 +35,7 @@ TEST_CASE("the name of a control says whose it is, and is written back as it was
     check("master.volume", {Owner::master, 0, "volume"});
     check("own_instrument.4.pan", {Owner::ownInstrument, 4, "pan"});
     check("own_track.1.mute", {Owner::ownTrack, 1, "mute"});
+    check("track.3.send_5", {Owner::track, 3, "send_5"});
     check("instrument.6.oscillator.2.cutoff", {Owner::instrument, 6, "cutoff", 2});
     check("own_instrument.4.oscillator.4.pan", {Owner::ownInstrument, 4, "pan", 4});
 }
@@ -52,6 +53,17 @@ TEST_CASE("a name of another form is not one that this app knows")
              "instrument.6.chord", "own_instrument.2.roll", "instrument.6.wave_start"}) {
         CAPTURE(text);
         CHECK(ControlName::from(text) == std::nullopt);
+    }
+}
+
+TEST_CASE("a send is called by the number of its place on screen, and by nothing else")
+{
+    CHECK(nameOfSend(0) == "send_1");
+    for (int place = 0; place < effectPlaceCount; ++place)
+        CHECK(placeOfSend(nameOfSend(place)) == place);
+    for (const char* text : {"", "send", "send_", "send_0", "send_9", "send_05", "send_1 ", "volume"}) {
+        CAPTURE(text);
+        CHECK(placeOfSend(text) == std::nullopt);
     }
 }
 

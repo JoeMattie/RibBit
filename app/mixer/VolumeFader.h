@@ -21,7 +21,6 @@ public:
 
     void showLevel(float) override;
     float level() const { return shownLevel; }
-    void showInNote(bool) override;
 
     juce::String getTooltip() override;
 
@@ -40,9 +39,8 @@ private:
 
     float shownLevel = 0;
     std::optional<LevelBlocks> blocks; // As they were drawn last.
-    bool isInNote = false;
-    float slipped = 0;     // The part of the movement that could still have been a tap.
-    bool isMoving = false; // Since the last press.
+    float slipped = 0;                 // The part of the movement that could still have been a tap.
+    bool isMoving = false;             // Since the last press.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VolumeFader)
 };

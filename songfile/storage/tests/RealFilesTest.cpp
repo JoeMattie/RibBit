@@ -30,6 +30,7 @@
 #include <cstdlib>
 #include <deque>
 #include <fstream>
+#include <future>
 #include <iostream>
 #include <memory>
 #include <mutex>
@@ -1192,27 +1193,261 @@ TEST_CASE("real files: the largest song is saved and opened in a few seconds" * 
             Seconds(opened - saved).count(), " s");
 }
 
+#ifdef __APPLE__
+
+namespace {
+
+/// What a person sees in Finder.
+Names shownIn(const fs::path& folder)
+{
+    Names names = namesIn(folder);
+    std::erase_if(names, [](const std::string& name) { return name.starts_with("."); });
+    return names;
+}
+
+std::string nameOfSongIn(const fs::path& file)
+{
+    const auto opened = openSongFile(realDisk(), file, synthRules());
+    return opened ? opened.value().song.name : "(no song)";
+}
+
+/// A small disk image in place of a USB stick. It does not show in Finder, and can be taken out at any moment.
+class StickOfImage {
+public:
+    StickOfImage(const fs::path& folder, const std::string& format)
+        : image(folder / "Stick.dmg"), place(folder / "Stick")
+    {
+        fs::create_directory(place);
+        // Or else a save would go on in the folder below when the stick is out.
+        fs::permissions(place, fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write,
+                        fs::perm_options::remove);
+        REQUIRE(tell("create -size 40m -volname RIBTEST -fs '" + format + "' " + quoted(image)));
+    }
+    ~StickOfImage()
+    {
+        takeOut();
+        std::error_code error;
+        fs::permissions(place, fs::perms::owner_all, error);
+    }
+    StickOfImage(const StickOfImage&) = delete;
+    StickOfImage& operator=(const StickOfImage&) = delete;
+
+    void putIn()
+    {
+        isIn = tell("attach -nobrowse -noverify -mountpoint " + quoted(place) + " " + quoted(image));
+        REQUIRE(isIn);
+    }
+    void takeOut()
+    {
+        for (int tries = 1; isIn && tries <= 5; ++tries)
+            isIn = !tell("detach -force " + quoted(place));
+        CHECK(!isIn);
+    }
+
+private:
+    static std::string quoted(const fs::path& path) { return "'" + textOf(path) + "'"; }
+    static bool tell(const std::string& what)
+    {
+        return std::system(("/usr/bin/hdiutil " + what + " > /dev/null 2>&1").c_str()) == 0;
+    }
+
+    const fs::path image;
+    bool isIn = false;
+
+public:
+    const fs::path place;
+};
+
+/// Saves one song after the other until the stick is out. Returns the last one that was saved.
+int saveUntilOut(const fs::path& privateFolder, const fs::path& file, int first)
+{
+    RealApp app(privateFolder);
+    for (int number = first;; ++number) {
+        app.keeper->songChanged(songNamed(std::to_string(number)));
+        const SaveEnd end = app.save(file, contentNow(realDisk(), file));
+        if (!end.saved || !end.finished) {
+            CHECK(!end.error.message.empty());
+            return end.saved ? number : number - 1;
+        }
+    }
+}
+
+} // namespace
+
 TEST_CASE("real files: a drive that cannot rename safely")
 {
-    // Give it a folder on a small disk image in ExFAT format. See songfile/README.md.
+    // Give it an empty folder on a small disk image in ExFAT or FAT32 format. See songfile/README.md.
     const std::string where = test::environmentText("ICONSEQUENCE_EXFAT_FOLDER");
     if (where.empty())
         return;
     const TemporaryFolder folder;
     const fs::path drive = pathOf(where);
-    const Names before = namesIn(drive);
+    REQUIRE(shownIn(drive).empty());
+    const fs::path song = drive / "Song.rib";
+    const fs::path sound = drive / "Song.wav";
+    CHECK(!realDisk().canRenameSafely(drive));
+    CHECK(realDisk().canSaveSafely(drive));
+
     RealApp app(folder.path / "private");
-    app.keeper->songChanged(songNamed("A"));
-    CHECK(app.save(drive / "Song.rib").trouble == SaveTrouble::driveIsNotSafe);
+    for (const char* name : {"A", "B", "C"}) {
+        app.keeper->songChanged(songNamed(name));
+        const SaveEnd end = app.save(song);
+        CHECK(end.saved);
+        CHECK(end.finished);
+        CHECK(nameOfSongIn(song) == name);
+        CHECK(shownIn(drive) == Names{"Song.rib"});
+    }
+    CHECK(app.workUntil([&] { return !app.keeper->hasUnsavedChanges(); }));
+    const RenameEnd renamed = app.rename(drive / "Other.rib");
+    CHECK(!renamed.renamed);
+    CHECK(renamed.trouble == SaveTrouble::driveIsNotSafe);
+
     FileSaver exports(realDisk(), folder.path / "exports");
-    CHECK(exports.whyNot(drive / "Song.wav", 1)->trouble == SaveTrouble::driveIsNotSafe);
-    const std::string sound = "sound";
-    const auto write = [&](const WriteBytes& bytes) { return bytes(std::as_bytes(std::span(sound))); };
-    CHECK(exports.save({.target = drive / "Song.wav", .mayReplace = {}, .write = write}).trouble ==
-          SaveTrouble::driveIsNotSafe);
-    CHECK(namesIn(drive) == before);
-    CHECK(app.keeper->hasUnsavedChanges());
+    CHECK(!exports.whyNot(sound, 1));
+    for (const std::string& contents : {std::string("sound"), std::string("another sound")}) {
+        const auto write = [&](const WriteBytes& bytes) { return bytes(std::as_bytes(std::span(contents))); };
+        const MayReplace mayReplace{.agreed = contentNow(realDisk(), sound)};
+        CHECK(exports.save({.target = sound, .mayReplace = mayReplace, .write = write}).saved);
+        CHECK(textIn(sound) == contents);
+    }
+    CHECK(shownIn(drive) == Names{"Song.rib", "Song.wav"});
+    // The drive lists such a name in one of these two ways, however it was written.
+    const fs::path accent = drive / pathOf("Caf\xc3\xa9.wav");
+    for (const fs::path& name : {accent, drive / pathOf("Cafe\xcc\x81.wav"), accent}) {
+        const std::string contents = textOf(name);
+        const auto write = [&](const WriteBytes& bytes) { return bytes(std::as_bytes(std::span(contents))); };
+        const SaveEnd end =
+            exports.save({.target = name, .mayReplace = {.agreed = contentNow(realDisk(), name)}, .write = write});
+        CHECK(end.saved);
+        CHECK(end.finished);
+        CHECK(end.leftThere.empty());
+        CHECK(textIn(accent) == contents);
+        CHECK(shownIn(drive).size() == 3);
+    }
+    CHECK(realDisk().remove(accent) == DiskResult::done);
+
+    CHECK(realDisk().rename(sound, song) == DiskResult::taken);
+    CHECK(realDisk().rename(sound, drive / "song.RIB") == DiskResult::taken);
+    CHECK(nameOfSongIn(song) == "C");
+    CHECK(realDisk().rename(drive / "None.wav", drive / "New.wav") == DiskResult::missing);
+    fs::create_directory(drive / "Drums");
+    CHECK(!renameSoundFolder(realDisk(), drive / "Drums", drive / "Beats"));
+    CHECK(fs::remove(drive / "Drums"));
+    CHECK(realDisk().remove(song) == DiskResult::done);
+    CHECK(realDisk().remove(sound) == DiskResult::done);
 }
+
+TEST_CASE("real files: a stick is taken out right before a rename of an export, and the app goes on with it when it is "
+          "back")
+{
+    if (test::fromEnvironment("ICONSEQUENCE_STICK_ROUNDS", 0) == 0) // It makes disk images.
+        return;
+    for (const char* format : {"ExFAT", "MS-DOS FAT32", "APFS"}) {
+        const TemporaryFolder folder;
+        StickOfImage stick(folder.path, format);
+        const fs::path sound = stick.place / "Song.wav";
+        const std::string older = "the export from before";
+        const std::string contents = "the new export";
+        const auto write = [&](const WriteBytes& bytes) { return bytes(std::as_bytes(std::span(contents))); };
+        stick.putIn();
+        put(sound, older);
+        const int renames = std::string(format) == "APFS" ? 2 : 3;
+        for (int last = 1; last <= renames; ++last) {
+            CAPTURE(format);
+            CAPTURE(last);
+            WatchedDisk disk;
+            int begun = 0;
+            disk.beforeRename = [&] {
+                if (++begun == last)
+                    stick.takeOut(); // The folder of the image is still there, and empty.
+            };
+            FileSaver saver(disk, folder.path / "exports");
+            const MayReplace mayReplace{.agreed = contentNow(realDisk(), sound)};
+            const SaveEnd end = saver.save({.target = sound, .mayReplace = mayReplace, .write = write});
+            CHECK(begun == last);
+            CHECK(!end.saved);
+            CHECK(!end.finished);
+            CHECK(end.trouble == SaveTrouble::other);
+            CHECK(end.error.message.find("taken out") != std::string::npos);
+            CHECK(saver.settle().empty()); // Nothing new, and it goes on trying.
+            CHECK(namesIn(stick.place).empty());
+
+            stick.putIn();
+            const auto told = saver.settle();
+            REQUIRE(told.size() == 1);
+            CHECK(told.front().finished);
+            CHECK(textIn(sound) == older);
+            CHECK(shownIn(stick.place) == Names{"Song.wav"});
+        }
+    }
+}
+
+TEST_CASE("real files: a stick is taken out in the middle of a save, and the next start finds a whole song on it")
+{
+    // How often, for each of the two formats. It makes disk images and takes a few seconds each time.
+    const int rounds = static_cast<int>(test::fromEnvironment("ICONSEQUENCE_STICK_ROUNDS", 0));
+    std::mt19937 random(std::random_device{}());
+    for (const char* format : {"ExFAT", "MS-DOS FAT32"}) {
+        if (rounds == 0)
+            return;
+        const TemporaryFolder folder;
+        StickOfImage stick(folder.path, format);
+        const fs::path song = stick.place / "Song.rib";
+        stick.putIn();
+        int newest = 1;
+        {
+            RealApp app(folder.path / "private");
+            app.keeper->songChanged(songNamed("1"));
+            REQUIRE(app.save(song).finished);
+        }
+        int withoutName = 0;
+        int withRest = 0;
+        for (int round = 1; round <= rounds; ++round) {
+            CAPTURE(format);
+            CAPTURE(round);
+            const fs::path privateFolder = folder.path / ("private-" + std::to_string(round));
+            const milliseconds untilOut(100 + static_cast<int>(random() % 900));
+            const auto hand = std::async(std::launch::async, [&] {
+                std::this_thread::sleep_for(untilOut);
+                stick.takeOut();
+            });
+            newest = saveUntilOut(privateFolder, song, newest + 1);
+            hand.wait();
+            CHECK(namesIn(stick.place).empty());
+
+            stick.putIn();
+            const Names before = shownIn(stick.place);
+            withoutName += std::ranges::find(before, "Song.rib") == before.end();
+            withRest += before.size() > 1;
+            for (const std::string& name : before)
+                CHECK((!name.ends_with(".rib") || nameOfSongIn(stick.place / pathOf(name)) != "(no song)"));
+
+            RealApp next(privateFolder);
+            std::vector<fs::path> told;
+            next.keeper->onTrouble = [&](const KeeperTrouble& trouble) {
+                told.insert(told.end(), trouble.save.leftThere.begin(), trouble.save.leftThere.end());
+            };
+            static_cast<void>(next.leftCopies());
+            next.work();
+            REQUIRE(fs::exists(song));
+            const int there = std::atoi(nameOfSongIn(song).c_str());
+            CHECK((there == newest || there == newest + 1));
+            newest = there;
+            for (const std::string& name : shownIn(stick.place)) {
+                const fs::path file = stick.place / pathOf(name);
+                if (file == song)
+                    continue;
+                CHECK(name.ends_with(".saving")); // Half of a song, which nobody opens by mistake.
+                CHECK(std::ranges::find(told, file) != told.end());
+                fs::remove(file);
+            }
+        }
+        MESSAGE(format, ": ", rounds, " times, ", withoutName, " without a file of that name before the next start, ",
+                withRest, " with something beside it, and ", newest, " saves");
+    }
+}
+
+#endif
 
 namespace {
 
@@ -1916,6 +2151,7 @@ public:
         return realDisk().listLinksToMissingDrives(folder, names);
     }
     bool canRenameSafely(const fs::path& folder) override { return realDisk().canRenameSafely(folder); }
+    bool canSaveSafely(const fs::path& folder) override { return realDisk().canSaveSafely(folder); }
     std::optional<std::uint64_t> freeSpace(const fs::path& folder) override { return realDisk().freeSpace(folder); }
     std::optional<bool> isSameFile(const fs::path& one, const fs::path& other) override
     {
