@@ -73,7 +73,9 @@ TEST_CASE("every control of the Synth panel goes into an armed note, and nowhere
         if (!ControlName::from(name))
             continue; // The chord and the roll of an old sound. They are not on the panel.
         CAPTURE(name);
-        const auto other = info.defaultValue == info.highest ? info.lowest : info.highest;
+        auto other = info.defaultValue == info.highest ? info.lowest : info.highest;
+        if (info.control == Control::waveform)
+            --other; // The highest one is a drawn wave, and this sound has none.
         rig.instrument.set(info, other);
         rig.settle();
         CHECK(rig.changes().contains(name));
