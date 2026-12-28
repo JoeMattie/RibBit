@@ -73,6 +73,9 @@ MouseCarry::~MouseCarry()
 
 void MouseCarry::mouseDown(const juce::MouseEvent& event)
 {
+    if (isOther(event))
+        return;
+    holder = event.source;
     words.reset();
     forget();
     hasCarried = false;
@@ -86,7 +89,7 @@ void MouseCarry::mouseDown(const juce::MouseEvent& event)
 
 void MouseCarry::mouseDrag(const juce::MouseEvent& event)
 {
-    if (!words)
+    if (!words || holder != event.source)
         return;
     pointer = event.getEventRelativeTo(&targets).getPosition();
     // The press can have scrolled the view, so its place there says nothing.
@@ -134,6 +137,8 @@ void MouseCarry::timerCallback()
 
 void MouseCarry::mouseUp(const juce::MouseEvent& event)
 {
+    if (isOther(event))
+        return;
     if (!hasCarried) {
         words.reset();
         return forget();

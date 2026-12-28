@@ -1,0 +1,367 @@
+// Sounds that the mouse drags onto a folder of the list, and folders that get another name or are deleted there.
+
+#include "../HiddenWindow.h"
+#include "SynthRig.h"
+#include "synth/ToText.h"
+
+using namespace iconsequence;
+using test::SynthRig;
+
+namespace {
+Instrument tuned(const char* name, double tune)
+{
+    return {.name = name, .controls = {{"tune", tune}}};
+}
+
+juce::Point<float> middleOf(const juce::Component& component)
+{
+    return component.getLocalBounds().getCentre().toFloat();
+}
+
+// The list on "Kick" from Drums, which has two sounds. Bass has another Kick, and Pads nothing.
+struct FoldersOnPage : SynthRig {
+    FoldersOnPage()
+    {
+        REQUIRE(own.makeFolder("Pads"));
+        REQUIRE(own.save({tuned("Kick", 1), "Drums"}));
+        REQUIRE(own.save({tuned("Snare", 2), "Drums"}));
+        REQUIRE(own.save({tuned("Kick", 3), "Bass"}));
+        instrument.load(tuned("Kick", 1), number({"Kick", "Drums"}));
+        openPage(SynthPage::Shows::sounds);
+        settle();
+        window.emplace(*page);
+    }
+
+    OwnPresetNumber number(const OwnPresetId& id) const { return presets.ownNumber(id); }
+
+    // Such as "Kick in Bass 3".
+    juce::String kept() const
+    {
+        juce::StringArray all;
+        for (const auto& preset : own.all())
+            all.add(toText(preset.sound.name) + " in " + shownFolderName(preset.folder) + " " +
+                    juce::String(std::get<double>(preset.sound.controls.at("tune"))));
+        all.sort(false);
+        return all.joinIntoString(", ");
+    }
+    juce::String folders() const
+    {
+        juce::StringArray names;
+        for (const auto& folder : presets.folders())
+            names.add(folder.shownName());
+        return names.joinIntoString(", ");
+    }
+
+    juce::Button& inList(const juce::String& name) { return test::buttonNamed(*page, name); }
+    bool hasButton(const juce::String& name) { return hasButton(*page, name); }
+    static bool hasButton(const juce::Component& parent, const juce::String& name)
+    {
+        return std::ranges::any_of(parent.getChildren(), [&](const juce::Component* child) {
+            const auto isIt = dynamic_cast<const juce::Button*>(child) != nullptr && test::nameOf(*child) == name;
+            return child->isVisible() && (isIt || hasButton(*child, name));
+        });
+    }
+    void press(const juce::String& name)
+    {
+        test::press(*page, name);
+        settle();
+    }
+    juce::String heading() { return test::find<juce::Label>(*inList("New folder").getParentComponent(), "").getText(); }
+
+    // The line above the list, while somebody types a name there.
+    juce::Component* line()
+    {
+        for (auto* child : page->titleRow().getChildren())
+            if (dynamic_cast<NameEntry*>(child) != nullptr && child->isVisible())
+                return child;
+        return nullptr;
+    }
+    juce::TextEditor& nameField()
+    {
+        REQUIRE(line() != nullptr);
+        const auto& parts = line()->getChildren();
+        const auto isField = [](auto* part) { return dynamic_cast<juce::TextEditor*>(part) != nullptr; };
+        const auto found = std::ranges::find_if(parts, isField);
+        REQUIRE(found != parts.end());
+        return dynamic_cast<juce::TextEditor&>(**found);
+    }
+    juce::String message() { return test::find<juce::Label>(*line(), "").getText(); }
+    juce::Button& onLine(const juce::String& name) { return test::buttonNamed(*line(), name); }
+    void type(const juce::String& text)
+    {
+        nameField().setText(text);
+        settle();
+    }
+    void agree(const juce::String& name)
+    {
+        REQUIRE(onLine(name).isEnabled());
+        onLine(name).onClick();
+        settle();
+    }
+
+    // With the mouse
+    void pressAt(const juce::Component& on) { window->pressAt(on, middleOf(on), time += 5000); }
+    void moveTo(const juce::Component& over) { window->dragTo(over, middleOf(over), time += 20); }
+    void release(const juce::Component& over)
+    {
+        window->releaseAt(over, middleOf(over), time += 20);
+        settle();
+    }
+    void drag(const juce::String& sound, const juce::String& folder)
+    {
+        auto& from = inList(sound);
+        pressAt(from);
+        window->dragTo(from, middleOf(from).translated(-12, 12), time += 20);
+        moveTo(inList(folder));
+        release(inList(folder));
+    }
+
+    std::optional<test::HiddenWindow> window;
+    juce::int64 time = 1000;
+};
+} // namespace
+
+TEST_CASE("the mouse drags an own sound onto another folder")
+{
+    FoldersOnPage rig;
+    rig.drag("Snare", "Pads");
+    CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Snare in Pads 2");
+    CHECK(rig.heading() == "Snare is now in Pads.");
+    CHECK_FALSE(rig.hasButton("Snare")); // The list stays where it is.
+    CHECK(rig.inList("Drums").getToggleState());
+    CHECK(rig.sound().name == "Kick");
+    test::letTimeGoBy(6500);
+    CHECK(rig.heading() == "Sound for instrument 1");
+}
+
+TEST_CASE("a sound that is in use can move, and is still the one in use")
+{
+    FoldersOnPage rig;
+    rig.drag("Kick", "Pads");
+    CHECK(rig.kept() == "Kick in Bass 3, Kick in Pads 1, Snare in Drums 2");
+    CHECK(rig.instrument.preset()->folder == "Pads");
+    CHECK_FALSE(rig.instrument.differsFromPreset());
+    CHECK(test::undoStepsIn(rig.app.editor) == 1); // Only what the rig itself has done.
+}
+
+TEST_CASE("nothing goes into Defaults, into its own folder or beside the folders")
+{
+    FoldersOnPage rig;
+    const auto before = rig.kept();
+    for (const auto* name : {"Defaults", "Drums", "New folder", "Kick"}) {
+        CAPTURE(name);
+        rig.drag("Snare", name);
+        CHECK(rig.kept() == before);
+        CHECK(rig.line() == nullptr);
+        CHECK(rig.sound().name == "Kick"); // The press does not choose a sound either.
+    }
+}
+
+TEST_CASE("a built-in sound stays in Defaults")
+{
+    FoldersOnPage rig;
+    rig.press("Defaults");
+    const auto before = rig.kept();
+    rig.drag("Low", "Pads");
+    CHECK(rig.kept() == before);
+    CHECK(rig.presets.soundsIn({}).size() == test::smallPresets().size());
+}
+
+TEST_CASE("where a folder has the name already, the page asks for another one and replaces nothing")
+{
+    FoldersOnPage rig;
+    rig.drag("Kick", "Bass");
+    CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Snare in Drums 2");
+    CHECK(rig.nameField().getTitle() == "Name of the sound");
+    CHECK(rig.nameField().getText() == "Kick 2");
+    CHECK(rig.message() == "Goes into Bass. There it needs another name.");
+    SUBCASE("and takes the one that it suggests")
+    {
+        rig.agree("Move");
+        CHECK(rig.kept() == "Kick 2 in Bass 1, Kick in Bass 3, Snare in Drums 2");
+        CHECK(rig.sound().name == "Kick 2"); // It is the one in use.
+        CHECK(rig.heading() == "Kick 2 is now in Bass.");
+        CHECK(rig.line() == nullptr);
+    }
+    SUBCASE("and not one that is taken as well")
+    {
+        rig.type("kick");
+        CHECK(rig.message() == "Bass already has a sound with this name.");
+        CHECK_FALSE(rig.onLine("Move").isEnabled());
+        rig.nameField().keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        rig.settle();
+        CHECK(rig.line() != nullptr);
+        CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Snare in Drums 2");
+    }
+    SUBCASE("and Cancel leaves it where it is")
+    {
+        rig.agree("Cancel");
+        CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Snare in Drums 2");
+        CHECK(rig.line() == nullptr);
+    }
+}
+
+TEST_CASE("a sound does not take the place of a wave, and does not become one")
+{
+    FoldersOnPage rig;
+    const DrawnWave tent{"Tent", {-10'000, 10'000, -10'000}};
+    REQUIRE(rig.own.save(asOwnWave(tent)));
+    REQUIRE(rig.own.save({tuned("Sea", 4), "Waves"})); // So the list shows this folder.
+    auto wave = asOwnWave(tent);
+    wave.folder = "Drums"; // Only in Waves it is a wave.
+    REQUIRE(rig.own.save(wave));
+    REQUIRE(rig.own.rename({"Snare", "Drums"}, "tent 2"));
+    rig.own.changes.sendChangeMessage();
+    rig.settle();
+
+    CHECK_FALSE(rig.instrument.movePreset(rig.number({"tent 2", "Drums"}), {"TENT", "Waves"}));
+    const auto moved = rig.instrument.movePreset(rig.number({"Tent", "Drums"}), {"Hill", "Waves"});
+    REQUIRE_FALSE(moved);
+    CHECK(moved.error().message == "This folder is for your waves. Choose another folder.");
+    CHECK(rig.presets.numbered(rig.number({"Tent", "Drums"})));
+    CHECK(rig.instrument.waves().allNamed("Tent").size() == 1);
+}
+
+TEST_CASE("a folder that somebody has pressed can get another name")
+{
+    FoldersOnPage rig;
+    REQUIRE(rig.inList("Rename").isVisible()); // For the sound in use, until then.
+    rig.press("Drums");
+    CHECK_FALSE(rig.hasButton("Rename"));
+    rig.press("Rename folder");
+    CHECK(rig.nameField().getTitle() == "Name of the folder");
+    CHECK(rig.nameField().getText() == "Drums");
+    SUBCASE("with everything in it")
+    {
+        rig.type("Beats");
+        rig.agree("Rename");
+        CHECK(rig.folders() == "Defaults, Custom 1, Bass, Beats, Pads");
+        CHECK(rig.kept() == "Kick in Bass 3, Kick in Beats 1, Snare in Beats 2");
+        CHECK(rig.inList("Beats").getToggleState());
+        CHECK(rig.instrument.preset()->folder == "Beats");
+        CHECK(rig.instrument.folderToSaveIn() == "Beats");
+    }
+    SUBCASE("in other capitals")
+    {
+        rig.type("DRUMS");
+        rig.agree("Rename");
+        CHECK(rig.folders() == "Defaults, Custom 1, Bass, DRUMS, Pads");
+    }
+    SUBCASE("but not that of another folder, or of the folder of the waves")
+    {
+        for (const auto* name : {"bass", "Defaults", "custom 1", "waves", ""}) {
+            CAPTURE(name);
+            rig.type(name);
+            CHECK_FALSE(rig.onLine("Rename").isEnabled());
+        }
+        CHECK(rig.folders() == "Defaults, Custom 1, Bass, Drums, Pads");
+    }
+    SUBCASE("and New folder still asks for a new one")
+    {
+        rig.press("New folder");
+        CHECK(rig.nameField().getText() == "Custom 2");
+        CHECK(rig.onLine("Create").isEnabled());
+    }
+}
+
+TEST_CASE("the folder that was used last is still that one with its new name")
+{
+    FoldersOnPage rig;
+    rig.press("Pads");
+    rig.instrument.load(test::smallPresets().front().sound);
+    REQUIRE(rig.instrument.folderToSaveIn() == "Pads");
+    REQUIRE(rig.instrument.renameFolder("Pads", "Clouds"));
+    CHECK(rig.instrument.folderToSaveIn() == "Clouds");
+    REQUIRE(rig.instrument.renameFolder("Clouds", "Sky"));
+    REQUIRE(rig.instrument.deleteFolder("Sky"));
+    REQUIRE(rig.instrument.deleteFolder(""));
+    CHECK(rig.folders() == "Defaults, Bass, Drums");
+    CHECK(rig.instrument.folderToSaveIn() == "Bass"); // There is no Custom 1 to fall back on.
+}
+
+TEST_CASE("Delete folder asks with the number of sounds, and deletes them too")
+{
+    FoldersOnPage rig;
+    rig.press("Drums");
+    rig.press("Delete folder");
+    CHECK(rig.folders() == "Defaults, Custom 1, Bass, Drums, Pads");
+    const juce::String question = "Really delete the folder Drums and the 2 sounds in it?";
+    REQUIRE(rig.hasButton(question));
+    SUBCASE("after a click that was meant")
+    {
+        test::letTimeGoBy(600);
+        rig.press(question);
+        CHECK(rig.folders() == "Defaults, Custom 1, Bass, Pads");
+        CHECK(rig.kept() == "Kick in Bass 3");
+        CHECK(rig.inList("Defaults").getToggleState());
+        CHECK(rig.sound().name == "Kick"); // The song keeps it.
+        CHECK(std::get<double>(rig.sound().controls.at("tune")) == 1);
+    }
+    SUBCASE("and a double click is none")
+    {
+        rig.press(question);
+        CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Snare in Drums 2");
+    }
+    SUBCASE("and not once another folder is open")
+    {
+        auto& remove = rig.inList(question);
+        test::letTimeGoBy(600);
+        rig.press("Bass");
+        CHECK(test::nameOf(remove) == "Delete folder");
+        CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Snare in Drums 2");
+    }
+    SUBCASE("and not once it holds more than the question says")
+    {
+        REQUIRE(rig.own.save({tuned("Hat", 5), "Drums"}));
+        rig.own.changes.sendChangeMessage();
+        rig.settle();
+        CHECK_FALSE(rig.hasButton(question));
+        CHECK(rig.hasButton("Delete folder"));
+    }
+}
+
+TEST_CASE("an empty folder goes without a question")
+{
+    FoldersOnPage rig;
+    rig.press("Pads");
+    rig.press("Delete folder");
+    CHECK(rig.folders() == "Defaults, Custom 1, Bass, Drums");
+    CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Snare in Drums 2");
+}
+
+TEST_CASE("after a press on a sound, Rename and Delete are for that sound again")
+{
+    FoldersOnPage rig;
+    rig.press("Drums");
+    REQUIRE(rig.hasButton("Delete folder"));
+    SUBCASE("another one") { rig.press("Snare"); }
+    SUBCASE("the one that is in use already") { rig.press("Kick"); }
+    CHECK(rig.hasButton("Delete"));
+    CHECK(rig.hasButton("Rename"));
+    CHECK_FALSE(rig.hasButton("Delete folder"));
+    rig.press("Defaults"); // Nobody can change that folder.
+    CHECK(rig.hasButton("Delete"));
+}
+
+TEST_CASE("a deleted Custom 1 comes back by its name, or when no other folder is left")
+{
+    FoldersOnPage rig;
+    REQUIRE(rig.instrument.deleteFolder(""));
+    CHECK(rig.folders() == "Defaults, Bass, Drums, Pads");
+    SUBCASE("by its name")
+    {
+        rig.press("New folder");
+        rig.type("Custom 1");
+        rig.agree("Create");
+        CHECK(rig.folders() == "Defaults, Custom 1, Bass, Drums, Pads");
+        CHECK(rig.inList("Custom 1").getToggleState());
+    }
+    SUBCASE("as the last one")
+    {
+        REQUIRE(rig.own.save(asOwnWave({"Tent", {-10'000, 10'000, -10'000}}))); // The folder of the waves is none.
+        for (const auto* folder : {"Bass", "Drums", "Pads"})
+            REQUIRE(rig.instrument.deleteFolder(folder));
+        CHECK(rig.folders() == "Defaults, Custom 1");
+        CHECK(rig.instrument.folderToSaveIn().empty());
+    }
+}

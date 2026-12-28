@@ -126,3 +126,20 @@ TEST_CASE("only the view with the targets scrolls, when the pointer is near its 
     rig.release(rig.place(2));
     CHECK(rig.columns.drops == juce::StringArray{"1 on " + juce::String(*target)});
 }
+
+TEST_CASE("a finger that touches the list while the mouse carries something changes nothing")
+{
+    constexpr auto finger = juce::MouseInputSource::InputSourceType::touch;
+    DragRig rig;
+    rig.press(rig.thing(2));
+    rig.moveTo(rig.place(3));
+    rig.window.pressAt(rig.columns, rig.thing(4), rig.time += 20, finger);
+    rig.window.dragTo(rig.columns, rig.place(1), rig.time += 20, finger);
+    REQUIRE(rig.columns.drag.carried() != nullptr);
+    CHECK(*rig.columns.drag.carried() == 2);
+    CHECK(rig.columns.drag.target() == 3);
+    rig.window.releaseAt(rig.columns, rig.place(1), rig.time += 20, finger);
+    CHECK(rig.columns.drops.isEmpty());
+    rig.release(rig.place(3));
+    CHECK(rig.columns.drops == juce::StringArray{"2 on 3"});
+}

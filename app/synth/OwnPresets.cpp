@@ -1,4 +1,5 @@
 #include "OwnPresets.h"
+#include "OwnWaves.h"
 #include "ToText.h"
 #include "songfile/storage/FileNames.h"
 
@@ -21,6 +22,11 @@ Error nameIsTaken()
     return {ErrorKind::refused, "This folder already has a sound with this name."};
 }
 
+Error noSuchFolder()
+{
+    return {ErrorKind::refused, "That folder is not there any more."};
+}
+
 Error noSuchSound()
 {
     return {ErrorKind::refused, "That sound is not there any more."};
@@ -31,6 +37,11 @@ Error noSuchSound()
 juce::String shownFolderName(const std::string& folder)
 {
     return folder.empty() ? "Custom 1" : toText(folder);
+}
+
+std::string folderNamed(const std::string& shownName)
+{
+    return isSameName(shownName, shownFolderName({}).toStdString()) ? std::string{} : shownName;
 }
 
 juce::String nameWithFolder(const OwnPresetId& id)
@@ -70,7 +81,7 @@ std::vector<std::string> OwnPresetsInMemory::folders() const
 
 Status OwnPresetsInMemory::makeFolder(const std::string& name)
 {
-    putFolder(name);
+    putFolder(folderNamed(name));
     return Done{};
 }
 
@@ -88,8 +99,58 @@ std::string OwnPresetsInMemory::putFolder(const std::string& name)
 
 void OwnPresetsInMemory::removeFolderIfEmpty(const std::string& name)
 {
-    if (!name.empty() && std::ranges::find(presets, name, &OwnPreset::folder) == presets.end())
-        std::erase(folderNames, name);
+    if (std::ranges::find(presets, name, &OwnPreset::folder) == presets.end())
+        std::erase(folderNames, std::string{name}); // The name can be one of these.
+    keepOneForSounds();
+}
+
+void OwnPresetsInMemory::keepOneForSounds()
+{
+    if (std::ranges::all_of(folderNames, isFolderOfWaves))
+        putFolder({});
+}
+
+std::vector<OwnPresetId> OwnPresetsInMemory::soundsIn(const std::string& folder) const
+{
+    std::vector<OwnPresetId> found;
+    for (const auto& preset : presets)
+        if (isSameName(preset.folder, folder) && ownWaveIn(preset) == nullptr)
+            found.push_back(preset.id());
+    return found;
+}
+
+Status OwnPresetsInMemory::renameFolder(const std::string& folder, const std::string& newName)
+{
+    const auto placeOfFolder = [this](const std::string& name) {
+        return std::ranges::find_if(folderNames, [&](const auto& other) { return isSameName(other, name); });
+    };
+    const auto found = placeOfFolder(folder);
+    if (found == folderNames.end())
+        return noSuchFolder();
+    const auto old = *found;
+    const auto wanted = folderNamed(newName);
+    if (!isSameName(old, wanted) && placeOfFolder(wanted) != folderNames.end())
+        return Error{ErrorKind::refused, "There is already a folder with this name."};
+    const auto sounds = soundsIn(old);
+    folderNames.erase(found);
+    const auto now = putFolder(wanted);
+    for (const auto& id : sounds)
+        placeOf(presets, id)->folder = now;
+    if (std::ranges::find(presets, old, &OwnPreset::folder) != presets.end())
+        putFolder(old);
+    return Done{};
+}
+
+Status OwnPresetsInMemory::removeFolder(const std::string& folder)
+{
+    const auto found = std::ranges::find_if(folderNames, [&](const auto& name) { return isSameName(name, folder); });
+    if (found == folderNames.end())
+        return noSuchFolder();
+    const auto old = *found;
+    for (const auto& id : soundsIn(old))
+        presets.erase(placeOf(presets, id));
+    removeFolderIfEmpty(old);
+    return Done{};
 }
 
 Status OwnPresetsInMemory::save(OwnPreset preset)
@@ -130,6 +191,20 @@ Status OwnPresetsInMemory::remove(const OwnPresetId& id)
     if (found == presets.end())
         return noSuchSound();
     presets.erase(found);
+    return Done{};
+}
+
+Status OwnPresetsInMemory::move(OwnPresetNumber number, const OwnPresetId& to)
+{
+    const auto* found = find(number);
+    if (found == nullptr)
+        return noSuchSound();
+    auto moved = *found;
+    moved.folder = to.folder;
+    moved.sound.name = to.name;
+    if (const auto* other = find(moved.id()); other != nullptr && other->number != number)
+        return nameIsTaken();
+    put(std::move(moved));
     return Done{};
 }
 

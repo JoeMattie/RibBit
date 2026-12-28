@@ -19,6 +19,9 @@ struct OwnPresetId {
 
 // What the person reads. Custom 1 has no name on the disk, because its sounds lie in the Sounds folder itself.
 juce::String shownFolderName(const std::string& folder);
+// The other way round. Somebody can have made a folder called Custom 1 by hand. The list shows its sounds with those
+// that lie in no folder.
+std::string folderNamed(const std::string& shownName);
 // Such as “Kick” in Drums, because another folder can have a sound with this name, and that one can be on the screen.
 juce::String nameWithFolder(const OwnPresetId&);
 
@@ -47,10 +50,16 @@ public:
 
     // In the order to show them. Do not keep the reference: the list can change with each message.
     virtual const std::vector<OwnPreset>& all() const = 0;
-    // In the order to show them. Custom 1 is always there and comes first. The others stay when they are empty.
+    // In the order to show them. They stay when they are empty. Custom 1 comes first. When somebody has renamed or
+    // deleted it, it is not there until a sound is in it again or no other one is left for sounds.
     virtual std::vector<std::string> folders() const = 0;
-    // The caller has already checked the name with PresetList::problemWithFolderName().
+    // The caller has already checked the name with PresetList::problemWithFolderName(), also for renameFolder().
     virtual Status makeFolder(const std::string& name) = 0;
+    // With all sounds in it. Custom 1 and the folder of the waves stay on the disk, and their sounds go into a new
+    // folder one by one. The waves stay where they are.
+    virtual Status renameFolder(const std::string& folder, const std::string& newName) = 0;
+    // Deletes the sounds in it too, but no wave.
+    virtual Status removeFolder(const std::string& folder) = 0;
 
     // Keeps a new sound. Refused when one in that folder has its name.
     virtual Status save(OwnPreset) = 0;
@@ -58,6 +67,9 @@ public:
     virtual Status replace(OwnPresetNumber, OwnPreset) = 0;
     virtual Status rename(const OwnPresetId&, const std::string& newName) = 0;
     virtual Status remove(const OwnPresetId&) = 0;
+    // Into another folder of the list, and there it can have another name. Refused when a sound or a wave in there has
+    // that name.
+    virtual Status move(OwnPresetNumber, const OwnPresetId& to) = 0;
     // Whether a sound may get this name, or a new one with 0. Refused while the files can still have another sound
     // with it that the list does not show. The name could then go back to that one, and this one get another. Asking
     // makes the list look again, so the answer can be a different one a moment later.
@@ -79,10 +91,13 @@ public:
     const std::vector<OwnPreset>& all() const override { return presets; }
     std::vector<std::string> folders() const override;
     Status makeFolder(const std::string& name) override;
+    Status renameFolder(const std::string& folder, const std::string& newName) override;
+    Status removeFolder(const std::string& folder) override;
     Status save(OwnPreset) override;
     Status replace(OwnPresetNumber, OwnPreset) override;
     Status rename(const OwnPresetId&, const std::string& newName) override;
     Status remove(const OwnPresetId&) override;
+    Status move(OwnPresetNumber, const OwnPresetId& to) override;
     bool areKeptForNextTime() const override { return false; }
 
     // For whoever keeps this list in step with files.
@@ -94,9 +109,12 @@ public:
     // Folders whose names differ only in the case of the letters are one. Returns the name that is in the list.
     std::string putFolder(const std::string& name);
     void removeFolderIfEmpty(const std::string& name);
+    // Which sounds go along when this folder gets another name or is deleted.
+    std::vector<OwnPresetId> soundsIn(const std::string& folder) const;
 
 private:
     void sortByName();
+    void keepOneForSounds();
 
     std::vector<OwnPreset> presets;
     std::vector<std::string> folderNames{std::string{}};

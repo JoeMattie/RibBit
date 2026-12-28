@@ -175,12 +175,11 @@ TEST_CASE("of two sounds with one name, the page renames and deletes the one tha
     }
 }
 
-TEST_CASE("Delete and Rename say in which folder the sound is, also while another folder with that name is open")
+TEST_CASE("Delete and Rename say in which folder the sound is, also while Defaults is open")
 {
     TwoBasses rig;
     rig.choose("Hard");
-    test::press(*rig.page, "Soft");
-    REQUIRE_FALSE(test::buttonNamed(*rig.page, "Bass").getToggleState()); // The one in Soft, which is not in use.
+    test::press(*rig.page, "Defaults");
     SUBCASE("deleting")
     {
         auto& remove = test::buttonNamed(*rig.page, "Delete");

@@ -69,6 +69,22 @@ OwnPresetNumber PresetList::ownNumber(const OwnPresetId& id) const
     return found == own.end() ? 0 : found->number;
 }
 
+std::optional<PresetList::Entry> PresetList::numbered(OwnPresetNumber number) const
+{
+    const auto entries = all();
+    const auto found = std::ranges::find_if(
+        entries, [&](const Entry& entry) { return entry.isOwn && entry.number == number; });
+    return found == entries.end() ? std::nullopt : std::optional{*found};
+}
+
+std::string PresetList::usualFolder() const
+{
+    for (const auto& folder : folders())
+        if (folder.kind == SoundFolder::Kind::own && !isFolderOfWaves(folder.name))
+            return folder.name;
+    return {};
+}
+
 std::optional<juce::String> PresetList::problemWithName(const juce::String& name)
 {
     if (name.trim().isEmpty())
@@ -92,11 +108,14 @@ std::optional<juce::String> PresetList::problemWith(const OwnPresetId& id) const
     return std::nullopt;
 }
 
-std::optional<juce::String> PresetList::problemWithFolderName(const juce::String& name) const
+std::optional<juce::String> PresetList::problemWithFolderName(const juce::String& name,
+                                                              const std::optional<std::string>& old) const
 {
     if (const auto problem = problemWithName(name))
         return problem;
     const auto wanted = name.trim();
+    if (old && isSameName(wanted.toStdString(), shownFolderName(*old).toStdString()))
+        return std::nullopt; // Only the capitals can differ.
     if (hasFolder(wanted))
         return "There is already a folder with this name.";
     if (isFolderOfWaves(wanted.toStdString()))

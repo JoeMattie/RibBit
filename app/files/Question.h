@@ -158,7 +158,12 @@ Question soundsNotOpened(const juce::StringArray& filesAndReasons);
 Question soundNotSaved(const juce::String& name, const Error&);
 Question soundGotOtherName(const juce::String& name, const juce::String& newName);
 Question soundNotRenamed(const OwnPresetId&, const Error&);
+Question soundNotMoved(const OwnPresetId&, const std::string& folder, const Error&);
 Question folderNotMade(const juce::String& name, const Error&);
+Question folderNotRenamed(const juce::String& name, const Error&);
+Question folderNotDeleted(const juce::String& name, const Error&);
+// Of a folder that somebody has renamed or deleted, and the first reason.
+Question soundsStay(const juce::String& folder, const juce::StringArray& names, const Error&);
 Question soundNotDeleted(const OwnPresetId&, const Error&);
 Question oldSoundStays(const juce::String& oldName, const juce::String& newName);
 // Try again, Cancel, Close anyway

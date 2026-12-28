@@ -26,6 +26,10 @@ public:
     // For a preset that has a name. It cannot take the name of another one in its folder.
     void openForRenaming(const OwnPresetId& old, Accept);
     void openForFolder(const juce::String& suggestion, Accept);
+    void openForRenamingFolder(const std::string& old, Accept);
+    // For an own sound that goes into this folder, where it cannot keep its name.
+    void openForMoving(const std::string& folder, const juce::String& suggestion, Accept);
+    bool isForNewFolder() const { return purpose == Purpose::newFolder; }
     // For a new wave that is still being made. It leaves the keyboard where it is, and nobody can agree before
     // setReady(true). Another one with this name is replaced, after a warning.
     void openBesideWork(const OwnPresetId& suggestion, Accept);
@@ -39,10 +43,15 @@ public:
     void resized() override;
 
 private:
-    enum class Purpose { newSound, oldSound, newFolder, newWave };
+    enum class Purpose { newSound, oldSound, movedSound, newFolder, oldFolder, newWave };
 
     void open(const OwnPresetId& start, Purpose, Accept);
+    bool isForFolder() const { return purpose == Purpose::newFolder || purpose == Purpose::oldFolder; }
+    bool mayReplace() const { return purpose == Purpose::newSound || purpose == Purpose::newWave; }
     void showWhatNameMeans();
+    juce::String wordOnButton() const;
+    juce::String whatButtonDoes() const;
+    juce::String whatHappens() const;
     void accept();
     void say(const juce::String&, juce::Colour = look::colour::warning);
 

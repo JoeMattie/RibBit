@@ -171,6 +171,11 @@ public:
     Status renamePreset(const juce::String& name);
     // Deletes the person's own preset that this instrument belongs to. The song keeps the sound.
     Status deletePreset();
+    // Puts one of the person's own presets into another folder, and gives it another name if it should have one there.
+    // The instrument takes the new name when it belongs to that preset.
+    Status movePreset(OwnPresetNumber, const OwnPresetId& to);
+    Status renameFolder(const std::string& folder, const juce::String& newName);
+    Status deleteFolder(const std::string& folder); // With all sounds in it. The song keeps those that it uses.
 
     PresetList& presets() { return allPresets; }
     const PresetList& presets() const { return allPresets; }

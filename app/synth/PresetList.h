@@ -49,14 +49,19 @@ public:
     std::vector<Entry> allNamed(const std::string& name) const;
     // The person's own one with this name in this folder, or 0.
     OwnPresetNumber ownNumber(const OwnPresetId&) const;
+    std::optional<Entry> numbered(OwnPresetNumber) const;
+    // Where sounds go when nobody has said where: the first own folder, which is Custom 1 as long as that is there.
+    std::string usualFolder() const;
 
     // Says why the person cannot give a sound this name in any folder, or nothing when they can.
     static std::optional<juce::String> problemWithName(const juce::String& name);
     // The same for this name in this folder. A sound and a wave never take each other's place, although both are files
     // in there. The built-in waves keep their names, because the list of waves shows no folders.
     std::optional<juce::String> problemWith(const OwnPresetId&) const;
-    // The same for a new folder. It gets this name on the disk too, and that has to work on every system.
-    std::optional<juce::String> problemWithFolderName(const juce::String& name) const;
+    // The same for a new folder, or for an old one that gets this name. It is the name on the disk too, and that has to
+    // work on every system.
+    std::optional<juce::String> problemWithFolderName(const juce::String& name,
+                                                      const std::optional<std::string>& old = {}) const;
 
     // The name to begin with when this sound is saved in one of the person's folders. One of Defaults always gets a
     // number, such as "Kick 1", so that people know their own version from it. Any other keeps its name, and gets a

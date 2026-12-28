@@ -39,12 +39,15 @@ private:
 
     void begin();
     void follow();
+    // Another pointer than the one that carries, such as a finger while the mouse is held.
+    bool isOther(const juce::MouseEvent& event) const { return title != nullptr && holder != event.source; }
 
     juce::Viewport& source;
     juce::Viewport& targets;
     EscapeWhileHeld escape;
     std::optional<juce::String> words; // Of what is pressed. It is carried as soon as there is a title.
     juce::Component::SafePointer<juce::Component> pressed;
+    std::optional<juce::MouseInputSource> holder; // Who has pressed it.
     juce::Point<int> pointer; // In the view with the targets.
     juce::Point<int> scrolledTo;
     std::unique_ptr<Title> title;

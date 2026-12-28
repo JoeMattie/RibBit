@@ -1,50 +1,12 @@
+#include "FoldersRig.h"
 #include "PageRig.h"
-#include "SoundsRig.h"
 #include "shell/Picture.h"
-#include "songfile/format/SoundText.h"
 #include "synth/SynthPage.h"
 
 using namespace iconsequence;
+using test::FoldersRig;
 using test::soundCalled;
 using test::valueOf;
-
-namespace {
-struct FoldersRig : test::SoundsRig {
-    FoldersRig() { settle(); }
-
-    // Such as "Custom 1, Drums".
-    juce::String shownFolders() const
-    {
-        juce::StringArray names;
-        for (const auto& name : own->folders())
-            names.add(shownFolderName(name));
-        return names.joinIntoString(", ");
-    }
-
-    // Such as "Custom 1/Air, Drums/Kick".
-    juce::String shownSounds() const
-    {
-        juce::StringArray names;
-        for (const auto& preset : own->all())
-            names.add(shownFolderName(preset.folder) + "/" + toText(preset.sound.name));
-        names.sort(false);
-        return names.joinIntoString(", ");
-    }
-
-    juce::File folderOnDisk(const char* name) const { return folders.sounds.getChildFile(name); }
-
-    // As somebody does it with the mouse, outside the app.
-    juce::File putSoundInto(const juce::File& folder, const char* name, double value)
-    {
-        const auto text = soundToText(soundCalled(name, value), soundRulesOf(controlTable()));
-        REQUIRE(text);
-        const auto file = folder.getChildFile(name + toText(soundFile.ending));
-        REQUIRE(folder.createDirectory().wasOk());
-        REQUIRE(file.replaceWithText(toText(text.value()), false, false, nullptr));
-        return file;
-    }
-};
-} // namespace
 
 TEST_CASE("a new folder is in the list at once, and still there after a restart when it is empty")
 {

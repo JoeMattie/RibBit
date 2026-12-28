@@ -37,6 +37,8 @@ private:
     void startSavingAs();
     void startRenaming();
     void startNewFolder();
+    void startRenamingFolder(const std::string& folder);
+    void moveSound(OwnPresetNumber, const std::string& folder);
     void drawingBeganOrEnded();
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void modeChanged() override { refresh(); }
