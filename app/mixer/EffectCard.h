@@ -26,6 +26,7 @@ public:
     void swimOn(double seconds);     // The fish in its window. They rest while it is switched off.
     void setSampleRate(double);      // Of the sound device.
     void showLargeViewOpen(bool, const juce::String& hint = {}); // The hint stands in the card meanwhile.
+    void standAsBox(bool); // Instead of the pedal, while the settings of the large view stand beside it.
     void showEditInNote(bool); // An automation note changes something that only the large view shows.
     void focusEdit();
     void forgetInput(); // Forgets a drag. For another song, which it was not meant for.

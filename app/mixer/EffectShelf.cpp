@@ -202,11 +202,11 @@ int EffectShelf::placeAll()
     return end;
 }
 
-void EffectShelf::showOnly(size_t place)
+void EffectShelf::showOnly(size_t place, int width)
 {
     takeFromHand();
     letGoOfSliders();
-    only = Only{place, places[place].getLength(), position()};
+    only = Only{place, width, position()};
     arrange();
 }
 

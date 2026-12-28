@@ -46,6 +46,13 @@ std::vector<ControlName> behindEdit(int place, const Effect& effect)
     return names;
 }
 
+/// Empty when the keyboard is somewhere else.
+std::string_view settingWithKeyboard(const std::vector<mixer::BoxOfSetting>& boxes)
+{
+    const auto found = std::ranges::find_if(boxes, [](const auto& each) { return each.box.hasKeyboardFocus(true); });
+    return found != boxes.end() ? std::string_view{found->setting.id} : std::string_view{};
+}
+
 Volume volumeIn(const Song& song, const ControlName& name)
 {
     const bool isOfTrack = name.owner == ControlName::Owner::track;
@@ -201,14 +208,20 @@ void MixerPanel::openLargeView(int place)
     open.emplace(OpenView{*view, *kind, place});
     view->open(place);
     cards[place]->showLargeViewOpen(true, view->hint());
+    std::string_view withKeyboard;
     if (auto* settings = view->settings()) {
-        shelf.showOnly(static_cast<size_t>(place));
+        withKeyboard = settingWithKeyboard(cards[place]->boxes());
+        cards[place]->standAsBox(true);
+        shelf.showOnly(static_cast<size_t>(place), mixer::boxWidth);
         addAndMakeVisible(settings);
     }
     const bool hasWayBack = view->settings() == nullptr; // Or the button beside the settings leads back.
     board.showPicture(view->picture(), place, hasWayBack);
     showSong();
     resized();
+    for (const auto& each : view->boxes())
+        if (each.setting.id == withKeyboard)
+            each.box.grabKeyboardFocus(); // Its slider on the pedal has gone.
 }
 
 bool MixerPanel::goBack()
@@ -226,6 +239,7 @@ bool MixerPanel::goBack()
     if (settings != nullptr) {
         removeChildComponent(settings);
         keepKeyboardAtMaster(); // Undo or a press can have taken the effect out.
+        cards[closing.place]->standAsBox(false);
         shelf.showAll();
     }
     resized();

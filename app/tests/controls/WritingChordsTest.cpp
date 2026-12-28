@@ -567,7 +567,9 @@ TEST_CASE("Undo of a note of a held chord and Undo of a turn without held keys s
         WritingRig rig;
         auto& workspace = rig.app.workspace;
         workspace.setVelocity(Velocity(96));
-        rig.put(0, 0, noteWith(60, 40));
+        rig.put(0, 1, noteWith(60, 40));
+        workspace.enterNote(Pitch(48)); // Auto step goes on to the old note, and Velocity stays as it is.
+        REQUIRE(rig.cursor() == "1:2");
         REQUIRE(workspace.velocity() == Velocity(96));
         REQUIRE(workspace.change(setInstrumentControl(InstrumentNumber(1), "width", 30.0)));
         workspace.undo();

@@ -40,7 +40,7 @@ public:
 
     // For the large view of an effect, which takes the room of the others. The effect stands at the left end, and
     // nothing slides. When all come back, they stand where they were, with this one as a whole in view.
-    void showOnly(size_t place);
+    void showOnly(size_t place, int width);
     void showAll();
 
     bool canSlide() const { return row.getWidth() > getWidth(); }

@@ -98,6 +98,12 @@ void AboutPanel::show(const Text& text)
     list.repaint();
 }
 
+// Whoever has just clicked here does not mean the slot that is selected in the grid.
+bool AboutPanel::keyPressed(const juce::KeyPress& key)
+{
+    return key.isKeyCode(juce::KeyPress::deleteKey) || key.isKeyCode(juce::KeyPress::backspaceKey);
+}
+
 bool AboutPanel::Lines::keyPressed(const juce::KeyPress& key)
 {
     using juce::KeyPress;

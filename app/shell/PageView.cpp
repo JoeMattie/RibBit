@@ -30,7 +30,7 @@ bool isSkinFile(const juce::String& path)
     return isNamedLike(look::skinFile, path.toStdString());
 }
 
-// The system closes the app with these, but only when nothing in the window has used the key.
+// The system or the window closes the app with these, but only when nothing on the page has used the key.
 bool closesTheApp(const juce::KeyPress& key)
 {
     constexpr auto command = juce::ModifierKeys::commandModifier;
@@ -168,7 +168,7 @@ public:
         if (getCurrentlyFocusedComponent() == nullptr)
             focusPanel();
         lastInput.followFocus();
-        lastInput.endPresses(); // Or a held Return would press the button that has the keyboard again.
+        lastInput.questionWent(); // Or Return would also press the button that has the keyboard again.
         if (wasCovered)
             keyboard.coverClosed();
     }
@@ -360,8 +360,9 @@ private:
         // The focus can be nowhere or on the page, and Escape has to work all the same.
         if (isPageInReach())
             return inFront.keyPressed(key);
+        // Closing does with a question what the close button of the window does, so those keys always pass.
         const auto mayPass =
-            (question == nullptr || questionLetsShortcutsPass) && (files.isShortcut(key) || closesTheApp(key));
+            closesTheApp(key) || ((question == nullptr || questionLetsShortcutsPass) && files.isShortcut(key));
         return inFront.keyPressed(key) || !mayPass;
     }
 
