@@ -39,7 +39,7 @@ std::optional<std::string> songIn(const FakeDisk& disk, const fs::path& file)
 }
 
 TestApp::TestApp(FakeDisk& usedDisk, const std::filesystem::path& home, const UserFolders& user,
-                 const SoundRules& rules)
+                 const SoundRules& rules, WhichSong openAs)
     : disk(usedDisk)
 {
     const auto into = [](std::deque<std::function<void()>>& lane) {
@@ -54,7 +54,8 @@ TestApp::TestApp(FakeDisk& usedDisk, const std::filesystem::path& home, const Us
                              .clock = [this] { return now; },
                              .secondsSince1970 = [this] { return now.count() / 1'000; },
                              .home = home,
-                             .user = user});
+                             .user = user,
+                             .openAs = openAs});
     keeper->onTrouble = [this](const KeeperTrouble& trouble) { troubles.push_back(trouble); };
 }
 

@@ -127,7 +127,8 @@ public:
         showLine();
     }
 
-    // The line for a sound that is being saved comes back afterwards, with what is on it.
+    // Or a sound that moves to another folder. The line for a sound that is being saved comes back afterwards, with
+    // what is on it.
     void showNamingFolder(bool isNaming)
     {
         showsFolderNaming = isNaming;
@@ -251,6 +252,8 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
     sounds.onDone = [this] { show(Shows::controls); };
     sounds.onRename = [this] { startRenaming(); };
     sounds.onNewFolder = [this] { startNewFolder(); };
+    sounds.onRenameFolder = [this](const std::string& folder) { startRenamingFolder(folder); };
+    sounds.onMove = [this](OwnPresetNumber sound, const std::string& folder) { moveSound(sound, folder); };
     sounds.onSaveInto = [this](const SoundFolder& folder) {
         title->naming.saveInto(folder, instrument.suggestName(folder));
         refresh();
@@ -351,13 +354,20 @@ bool SynthPage::keepsInstrument() const
     return sounds.isVisible() || title->isNaming() || drawing.isOn();
 }
 
+namespace {
+void saySaved(Workspace& workspace, const juce::String& whereItIs)
+{
+    workspace.say("Saved " + whereItIs + ".");
+}
+} // namespace
+
 void SynthPage::save()
 {
     refresh();
     instrument.save([page = SafePointer<SynthPage>{this}, &space = workspace,
                      pressedFor = instrument.soundHere()](const OpenInstrument::SaveAnswer& answer) {
         if (answer.whereItIs.isNotEmpty())
-            space.say("Saved " + answer.whereItIs + ".");
+            saySaved(space, answer.whereItIs);
         else if (answer.whyNot.isNotEmpty())
             space.say(answer.whyNot); // Also when somebody has closed this page meanwhile.
         if (page != nullptr)
@@ -373,20 +383,29 @@ void SynthPage::showSaved(const OpenInstrument::SaveAnswer& answer,
     const auto here = instrument.soundHere();
     const auto isStillOpen = here && pressedFor && here->isSameSound(*pressedFor);
     if (answer.onlyWhenAsked && isStillOpen && !title->isNaming() && !drawing.isOn())
-        startSavingAs(answer.onlyWhenAsked->folder, toText(answer.onlyWhenAsked->name));
+        startSavingAs(answer.onlyWhenAsked->folder, toText(answer.onlyWhenAsked->name), answer);
 }
 
-void SynthPage::startSavingAs(const SoundFolder& folder, const juce::String& suggestion)
+void SynthPage::startSavingAs(const SoundFolder& folder, const juce::String& suggestion,
+                              const OpenInstrument::SaveAnswer& asked)
 {
+    const bool isFileGone = asked.onlyWhenAsked && asked.onlyWhenAsked->isFileGone;
     title->showNaming(true);
-    title->naming.openForSaving(folder, suggestion,
-                                [this](const juce::String& chosen, const auto& toReplace) -> Status {
-                                    if (!title->isNamingOpenSound())
-                                        return Done{};
-                                    const auto saved = instrument.saveAs(chosen, *title->folderToSaveIn(), toReplace);
-                                    refresh();
-                                    return saved;
-                                });
+    title->naming.openForSaving(
+        folder, suggestion,
+        [this, whyAsked = asked.whyNot](const juce::String& chosen, const auto& toReplace) -> Status {
+            if (!title->isNamingOpenSound())
+                return Done{};
+            const auto saved = instrument.saveAs(chosen, *title->folderToSaveIn(), toReplace);
+            refresh();
+            if (saved && whyAsked.isNotEmpty()) {
+                workspace.takeBack(whyAsked); // It has its name now.
+                instrument.whenSaved(
+                    [&space = workspace](const juce::String& whereItIs) { saySaved(space, whereItIs); });
+            }
+            return saved;
+        },
+        isFileGone);
     refresh();
 }
 
@@ -411,7 +430,7 @@ void SynthPage::startRenaming()
 
 void SynthPage::startNewFolder()
 {
-    if (title->isNamingFolder())
+    if (title->isNamingFolder() && title->folderNaming.isForNewFolder())
         return title->folderNaming.takeKeyboard(); // With what somebody has typed so far.
     title->showNamingFolder(true);
     title->folderNaming.openForFolder(
@@ -419,9 +438,46 @@ void SynthPage::startNewFolder()
             const auto name = chosen.toStdString();
             if (const auto made = instrument.presets().own().makeFolder(name); !made)
                 return made;
-            sounds.choose({SoundFolder::Kind::own, name});
+            sounds.choose({SoundFolder::Kind::own, folderNamed(name)});
             return Done{};
         });
+}
+
+void SynthPage::startRenamingFolder(const std::string& folder)
+{
+    title->showNamingFolder(true);
+    title->folderNaming.openForRenamingFolder(folder, [this, folder](const juce::String& chosen, auto) -> Status {
+        if (const auto renamed = instrument.renameFolder(folder, chosen); !renamed)
+            return renamed;
+        sounds.choose({SoundFolder::Kind::own, folderNamed(chosen.toStdString())});
+        return Done{};
+    });
+}
+
+// Asks for another name when that folder has one with its name. Nothing is ever replaced.
+void SynthPage::moveSound(OwnPresetNumber number, const std::string& folder)
+{
+    const auto& presets = instrument.presets();
+    const auto sound = presets.numbered(number);
+    if (!sound)
+        return;
+    const auto name = sound->sound->name;
+    const auto move = [this, number, folder](const std::string& newName) {
+        const auto moved = instrument.movePreset(number, {newName, folder});
+        if (moved)
+            sounds.say("Moved to " + shortened(shownFolderName(folder), 14));
+        refresh();
+        return moved;
+    };
+    if (!presets.problemWith({name, folder}) && presets.ownNumber({name, folder}) == 0) {
+        if (const auto moved = move(name); !moved)
+            sounds.say(toText(moved.error().message));
+        return;
+    }
+    title->showNamingFolder(true);
+    title->folderNaming.openForMoving(
+        folder, presets.suggestName(*sound, {SoundFolder::Kind::own, folder}),
+        [move](const juce::String& chosen, auto) -> Status { return move(chosen.toStdString()); });
 }
 
 void SynthPage::drawingBeganOrEnded()

@@ -204,6 +204,7 @@ private:
     std::atomic<double> secondsMade{0};
     std::atomic<bool> jumpWasRefused{false};
     std::array<std::atomic<float>, trackCount> trackLevels{};
+    std::atomic<float> songLevel{0};
     std::atomic<float> leftLevel{0};
     std::atomic<float> rightLevel{0};
 };

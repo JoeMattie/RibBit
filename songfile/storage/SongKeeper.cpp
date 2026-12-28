@@ -1099,6 +1099,7 @@ void FileSongKeeper::startCopy()
                           .protectedFile = original,
                           .originalUnknown = originalUnknown,
                           .trackLockWasSwitched = trackLockWasSwitched(),
+                          .openAs = parts.openAs,
                           .songBegan = songBegan,
                           .secondsSince1970 = parts.secondsSince1970()};
     parts.copies([this, to = folder, song = current, number = copiedNumber, facts, canWrite] {
