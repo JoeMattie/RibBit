@@ -47,6 +47,10 @@ struct EffectRow {
 
 class LargeView;
 
+// Of an effect that is no pedal, or that makes room for its large view. Eight of these stand on the shelf side by side
+// without sliding.
+inline constexpr int boxWidth = 149;
+
 struct EffectKind {
     const char* name;
     Effect usual; // As it comes into the rack.
@@ -56,7 +60,7 @@ struct EffectKind {
     // For an effect that has more to show than its place in the rack has room for. A box has the button Edit then, and
     // on a pedal its glass opens the view.
     std::unique_ptr<LargeView> (*makeLargeView)(AppContext&) = nullptr;
-    int width = 149;                 // On the shelf. Eight of these stand there side by side without sliding.
+    int width = boxWidth;            // On the shelf.
     const char* shortName = nullptr; // For the head of its box and beside the sends, if the name is too long for these.
     // Null as long as it is only a box with rows.
     std::shared_ptr<const PedalDesign> (*pedal)() = [] { return std::shared_ptr<const PedalDesign>{}; };

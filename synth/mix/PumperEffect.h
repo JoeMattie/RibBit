@@ -41,6 +41,9 @@ public:
     /// Is at once where it was going, also with the amounts. That clicks while anything goes through a track.
     void arrive();
 
+    /// Whether anything of a track goes through. After leave(), that goes on for a moment.
+    bool hasTracks() const;
+
     /// Whether the sound is whole, so that whatever comes next is not still on its way back.
     bool isAtRest() const { return gain == 1; }
 

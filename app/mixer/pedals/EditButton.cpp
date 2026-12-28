@@ -34,6 +34,8 @@ void EditButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
     }
     if (hasKeyboardFocus(false))
         drawFocusOnPedal(g, getLocalBounds());
+    if (isInNote())
+        drawInNoteOnPedal(g, getLocalBounds());
 }
 
 void GlassButton::standOn(std::shared_ptr<const PedalDesign> pedal)
