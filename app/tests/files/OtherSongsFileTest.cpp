@@ -98,7 +98,7 @@ TEST_CASE("the other song: after Cancel, everything is as it was and Save goes i
     rig.checkWaiting();
 }
 
-TEST_CASE("the other song: a Save that comes while RibBit looks at the disk for its file is never lost")
+TEST_CASE("the other song: a Save that comes while RibBit looks at the disk for its file goes ahead after that")
 {
     BesideOther rig;
     const auto ferry = rig.addSong("Ferry");
@@ -137,23 +137,6 @@ TEST_CASE("the other song: a Save that comes while RibBit looks at the disk for 
         CHECK(rig.asked() == "Nothing was saved.");
         rig.answer("Cancel");
     }
-    SUBCASE("before a Save as that is refused")
-    {
-        rig.desk.saveAs();
-        chooseAndSave(rig.song("Bus"), false);
-        CHECK(rig.asked() == "Nothing was saved.");
-        CHECK(rig.keeperB->allSaves.empty());
-        SUBCASE("Cancel")
-        {
-            rig.answer("Cancel");
-        }
-        SUBCASE("another place, and then none after all")
-        {
-            rig.answer("Other place");
-            rig.windows->cancel();
-            rig.settle();
-        }
-    }
     SUBCASE("before Rename")
     {
         own = "Quay";
@@ -176,16 +159,9 @@ TEST_CASE("the other song: a Save that comes while RibBit looks at the disk for 
         rig.desk.save();
         rig.settle();
         CHECK(rig.keeperB->allSaves.empty());
-        SUBCASE("Cancel")
-        {
-            rig.answer("Cancel");
-        }
-        SUBCASE("Overwrite")
-        {
-            own = "Ferry";
-            rig.answer("Overwrite");
-            CHECK(rig.tempoIn("Tram") == 120);
-        }
+        own = "Ferry";
+        rig.answer("Overwrite");
+        CHECK(rig.tempoIn("Tram") == 120);
     }
     SUBCASE("before the question of Delete")
     {
@@ -206,6 +182,47 @@ TEST_CASE("the other song: a Save that comes while RibBit looks at the disk for 
     CHECK(rig.desk.question() == nullptr);
     CHECK(rig.tempoIn(own) == 133);
     CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    rig.checkWaiting();
+}
+
+TEST_CASE("the other song: a Save that comes before a Save as is refused does not go into the old file")
+{
+    BesideOther rig;
+    const auto open = rig.song("Bus");
+    SUBCASE("Save as, and Cancel")
+    {
+        rig.desk.saveAs();
+        rig.settle();
+        rig.windows->choose(open, false);
+        rig.desk.save();
+        rig.settle();
+        CHECK(rig.asked() == "Nothing was saved.");
+        rig.answer("Cancel");
+    }
+    SUBCASE("Save as, then another place, and then none after all")
+    {
+        rig.desk.saveAs();
+        rig.settle();
+        rig.windows->choose(open, false);
+        rig.desk.save();
+        rig.settle();
+        CHECK(rig.asked() == "Nothing was saved.");
+        rig.answer("Other place");
+        rig.windows->cancel();
+        rig.settle();
+    }
+    SUBCASE("Overwrite, and Cancel")
+    {
+        rig.desk.overwrite(open, {});
+        rig.desk.save();
+        rig.settle();
+        CHECK(rig.asked() == "Nothing was saved.");
+        rig.answer("Cancel");
+    }
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(rig.keeperB->allSaves.empty());
+    CHECK(rig.tempoIn("Tram") == 120);
+    CHECK(rig.desk.hasUnsavedChanges());
     rig.checkWaiting();
 }
 

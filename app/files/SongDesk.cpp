@@ -198,6 +198,11 @@ OpenElsewhere SongDesk::OpenSong::files(WhichSong itsPlace) const
     return all;
 }
 
+void SongDesk::OpenSong::leaveSaveToSaveAs()
+{
+    saveWaits = saveWaits && isSavingAs();
+}
+
 void SongDesk::listenTo(OpenSong& own)
 {
     own.keeper->onChange = [this, &own] {
@@ -1018,6 +1023,7 @@ void SongDesk::saveNextVersion(OpenSong& own, const std::vector<std::string>& tr
                                          .agreed = {},
                                          .triedVersions = names};
                        const auto write = [this, &own, place] { saveTo(own, place, [](const SongState&) {}, true); };
+                       own.leaveSaveToSaveAs();
                        if (problemWithName(next))
                            askAbout(own, questions::nextVersionTooLong(toText(next)), {});
                        else
@@ -1053,6 +1059,7 @@ void SongDesk::overwrite(OpenSong& own, const juce::File& other, const juce::Str
     if (!isFreeOrSaysWhy())
         return;
     const auto askFirst = [this, &own, other, remark](const Place& now) {
+        own.leaveSaveToSaveAs();
         if (!now.agreed)
             return now.isThere ? askAbout(own, questions::couldNotReplace(other.getFileName()),
                                           {[this, &own, other, remark] { overwrite(own, other, remark); },
@@ -1064,6 +1071,7 @@ void SongDesk::overwrite(OpenSong& own, const juce::File& other, const juce::Str
                  {[this, &own, replace] { warnAboutLostParts(own, replace, {}); }, {}});
     };
     const auto refuse = [this, &own](const SaveEnd& end) {
+        own.leaveSaveToSaveAs();
         askAbout(own, questions::cannotSaveThere(end.error), {[this, &own] { saveSongAs(own); }, {}});
     };
     unlessOther(own, other, [this, other, askFirst] { lookInto(other, askFirst); }, refuse);
@@ -1078,9 +1086,8 @@ bool SongDesk::needsOtherFile() const
 bool SongDesk::canRename() const
 {
     const auto& own = *inView;
-    const auto isSavingAs = own.savesAsRunning > 0 || own.openSaveAs; // The old file has to stay as it is.
     return own.file() != juce::File{} && own.keeper->nextSave() == NextSave::goesAhead && !own.savingLosesParts &&
-           !isSavingAs;
+           !own.isSavingAs();
 }
 
 void SongDesk::rename(const juce::String& title)
@@ -1476,7 +1483,7 @@ SongDesk::FailedSave SongDesk::whenFailed(OpenSong& own, const SaveEnd& end, con
             .elsewhere = [this, &own, then, newTitle] { saveAsThen(own, then, newTitle); },
             .cancel = [then] { then(nullptr); },
             .isOwnFile = isOwnFile,
-            .answersSave = !isSaveAs || (own.savesAsRunning == 0 && own.keeper->nextSave() == NextSave::asksForName)};
+            .answersSave = !isSaveAs || !own.isSavingAs()};
 }
 
 void SongDesk::exportProjectFile()
@@ -1886,6 +1893,8 @@ void SongDesk::openNameWindow(const NameToSuggest& name, std::function<void(cons
 void SongDesk::chooseWithPlace(const NameToSuggest& name, std::function<void(const std::optional<Place>&)> then,
                                const Place& place, bool afterUnreadable)
 {
+    if (&name.folder == &forSongs) // Not for an export.
+        name.own.leaveSaveToSaveAs();
     if (!place.agreed && place.isThere)
         return askAbout(name.own, questions::couldNotReplace(place.file.getFileName()),
                         {[this, name, then, file = place.file] {
