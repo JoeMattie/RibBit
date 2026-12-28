@@ -148,7 +148,7 @@ TEST_CASE("nothing goes into Defaults, into its own folder or beside the folders
 {
     FoldersOnPage rig;
     const auto before = rig.kept();
-    for (const auto* name : {"Defaults", "Drums", "New folder", "Kick"}) {
+    for (const auto* name : {"Defaults", "Drums", "New folder", "Kick", "Snare"}) {
         CAPTURE(name);
         rig.drag("Snare", name);
         CHECK(rig.kept() == before);
