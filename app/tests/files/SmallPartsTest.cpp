@@ -54,13 +54,14 @@ TEST_CASE("the song files know every control of the synth")
         const auto& rule = rules.settings[index];
         CAPTURE(rule.id);
         CHECK(rule.id == info.id);
-        CHECK(rule.lowest == info.lowest);
-        CHECK(rule.highest == info.offAbove.value_or(info.highest));
+        CHECK(rule.lowest == lowestNumber(info));
+        CHECK(rule.highest == highestNumber(info));
         CHECK(rule.choices.size() == info.choices.size());
         CHECK(rule.startingValue == toStore(info, info.defaultValue));
-        CHECK(rule.canBeOff == info.offAbove.has_value());
+        CHECK(rule.canBeOff == canBeOff(info));
         CHECK(rule.leftOutUnlessChanged == info.cameLater);
         CHECK(rule.ofWholeSound == info.ofWholeSound);
+        CHECK(rule.ofArpeggiator == rule.id.starts_with("arpeggio"));
     }
     CHECK(findProblem(rules).value_or("") == "");
 }

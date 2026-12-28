@@ -10,7 +10,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
+#include <vector>
 
 namespace iconsequence::measure {
 
@@ -56,6 +58,7 @@ private:
         double tune = 0;
         double rollNote = 0;
         bool isAway = false;
+        bool isPlaying = false;
     };
 
     double shareIn(double ms) const;
@@ -68,6 +71,14 @@ private:
     void moveWidth();
     void moveOscillator(Oscillator& oscillator, double pitch, double rollNote, double highest, bool comesIn);
     double nextTone(double framesPerStep);
+    std::vector<double> arpeggioPitches() const; ///< In semitones from the note, without those that are off.
+    double nextArpeggioPitch(const std::vector<double>& pitches, double framesPerStep);
+    double pitchesPerStep() const; ///< 0 for "All at once".
+    bool isAllAtOnce(const std::vector<double>& pitches) const;
+    std::size_t wavesWanted(const std::vector<double>& pitches) const;
+    static double playOscillator(const Oscillator& oscillator, const WaveSource& source, double loops);
+    double playWave(const Oscillator& oscillator) const;
+    double nextWaves(double typed, const std::vector<double>& pitches, double moved);
     double nextNoise(const Wave& source);
     double filtered(double in);
     double nextLevel();
@@ -104,7 +115,11 @@ private:
     std::span<const int> chord;
     double rollPerStep;
     double rolled = 0;
-    std::array<Oscillator, mostChordNotes> oscillators{};
+    std::optional<ArpPitches> ownPitches; ///< Of an arp note.
+    std::vector<double> slideFrom;
+    double arpeggiated = 0;
+    std::array<Oscillator, ArpPitches::count> oscillators{};
+    double countForLoudness = 1;
     Oscillator sub;
     Oscillator typedNote;
     RandomStream noise;
