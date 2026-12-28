@@ -171,6 +171,22 @@ TEST_CASE("the chosen skin and its card keep their name when others with the sam
     CHECK(look::colour::panel == juce::Colours::teal);
 }
 
+TEST_CASE("when a skin goes, the others keep their numbers until the app closes, and the chosen one keeps it longer")
+{
+    SkinsWithOneName rig;
+    rig.chooseSecondAndChangeIt();
+    REQUIRE(rig.file("Candy 2").deleteFile());
+    rig.openPage();
+    rig.goBack();
+    CHECK(rig.ownCards() == juce::StringArray{"Candy 3", "Candy 4"});
+    CHECK(rig.card("Candy 3").getToggleState());
+
+    SkinsWithOneName again{rig.folders, rig.app.settings};
+    again.openSection();
+    CHECK(again.ownCards() == juce::StringArray{"Candy 3", "Candy 2"});
+    CHECK(again.card("Candy 3").getToggleState());
+}
+
 TEST_CASE("a skin whose file is gone or changed gets a new one, and somebody else's stays as it is")
 {
     for (const bool isGone : {true, false})
