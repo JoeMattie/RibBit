@@ -297,3 +297,29 @@ TEST_CASE("MUTE that automation has switched on goes off with a click, and the s
     CHECK_FALSE(rig.isChangedInPlay("track.1.mute"));
     CHECK(rig.app.editor.song() == rig.before);
 }
+
+TEST_CASE("MUTE that is held stays as it was at the press, and the release switches the other way from there")
+{
+    PlayingMixer rig;
+    HiddenWindow window{rig.board()};
+    auto& mute = rig.button(1, "mute");
+    rig.playTo(1.5);
+    window.press(mute, 1'000'000);
+    rig.playTo(2.5);
+    CHECK(rig.isChangedInPlay("track.1.mute"));
+    CHECK_FALSE(mute.getToggleState());
+    SUBCASE("on the button")
+    {
+        window.release(mute, 1'000'500);
+        rig.deliverChanges();
+        CHECK(rig.settings(0).mute);
+        rig.workspace.undo();
+    }
+    SUBCASE("beside it, which is no click, and it shows what is heard again")
+    {
+        window.release(mute, 1'000'500, {0, 200});
+        rig.playTo(2.6);
+        CHECK(mute.getToggleState());
+    }
+    CHECK(rig.app.editor.song() == rig.before);
+}
