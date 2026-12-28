@@ -36,8 +36,9 @@ void Envelope::start(const PlayedControls& controls)
 void Envelope::beginTick(const PlayedControls& controls, int frames)
 {
     riseStep = 1 / (controls[Control::attack] * framesPerMs);
-    fallFactor = factorFor(controls[Control::decay] * framesPerMs);
-    fadeFactor = factorFor(controls[Control::release] * framesPerMs);
+    const auto factorOf = [this](double ms) { return factorFor(ms * framesPerMs); };
+    fallFactor = lastFall.of(controls[Control::decay], factorOf);
+    fadeFactor = lastFade.of(controls[Control::release], factorOf);
     sustain.moveTo(controls[Control::sustain] / 100, frames);
 }
 
@@ -58,6 +59,16 @@ float Envelope::next()
     finished = cutLeft == 0 || (!rising && level < silence);
     current = finished ? 0.0f : static_cast<float>(level);
     return current;
+}
+
+std::size_t Envelope::fill(std::span<float> levels)
+{
+    Envelope running = *this; // As in Filter::process().
+    std::size_t count = 0;
+    while (count < levels.size() && !running.finished)
+        levels[count++] = running.next();
+    *this = running;
+    return count;
 }
 
 } // namespace iconsequence

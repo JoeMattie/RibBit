@@ -10,7 +10,10 @@ set(sources
     Limiter.cpp
     Mixer.cpp
     RecentPeak.cpp
-    ReverbEffect.cpp)
+    ReverbEffect.cpp
+    WatchedCompressors.cpp
+    WatchedEq.cpp)
+
 set(tests
     tests/CompressorEffectTest.cpp
     tests/DelayEffectTest.cpp
@@ -19,4 +22,6 @@ set(tests
     tests/EqEffectTest.cpp
     tests/FilterEffectTest.cpp
     tests/MixerTest.cpp
-    tests/ReverbEffectTest.cpp)
+    tests/ReverbEffectTest.cpp
+    tests/WatchedCompressorsTest.cpp
+    tests/WatchedEqTest.cpp)

@@ -50,6 +50,8 @@ void apply(std::string_view name, const std::string& value, SaveNote& note)
         note.wasRead = note.saved && value == "yes";
     else if (name == "mayGo")
         note.mayGo = note.wasRead && value == "yes";
+    else if (name == "twoNames")
+        note.hadTwoNames = value == "yes";
 }
 
 } // namespace
@@ -91,6 +93,11 @@ std::string mayGoLine()
 std::string notSavedLine()
 {
     return NoteLine().add("result", "not saved").finish();
+}
+
+std::string twoNamesLine()
+{
+    return NoteLine().add("result", "not saved").add("twoNames", "yes").finish();
 }
 
 std::optional<SaveNote> noteFromText(std::string_view text)

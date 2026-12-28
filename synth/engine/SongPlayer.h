@@ -155,6 +155,11 @@ public:
     /// Only this oscillator of its sound is heard from the next render() on, or all of them again.
     void setSolo(const std::optional<OscillatorSolo>& solo) { synth.setSolo(solo); }
 
+    /// What comes out of the EQ on screen goes there too. It has to last as long as the player.
+    void showEqTo(WatchedEq& watched) { watchedEq = &watched; }
+    /// The same for how much each compressor squashes.
+    void showCompressorsTo(WatchedCompressors& watched) { watchedCompressors = &watched; }
+
     /// Replaces what is in `out`, which may be of any length.
     /// `times` learns when each step plays. `lastCommand` is the number of the last command from add().
     Levels render(
@@ -221,7 +226,8 @@ private:
     void beginWithSavedSettings();
     int framesOfSlice(const PlayableSong& song, int framesLeft) const;
     Levels renderSlice(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand);
-    bool followAutomation(const PlayableSong& song, int frameCount);
+    bool followAutomation(const PlayableSong& song, int frameCount, bool stepHasBegun);
+    WatchedCompressors* compressorsToShow() const;
     void releaseSounded(std::size_t firstSongEvent, int frameCount);
     void releaseSounded(Layer layer, int track, std::size_t firstSongEvent, int frameCount);
     SoundedNote& soundedOn(Layer layer, int track);
@@ -233,6 +239,8 @@ private:
     Mixer mixer;
     TrackBuffers buffers;
     TrackBuffers earlierBuffers; ///< For what still sounds of a song that was open before.
+    WatchedEq* watchedEq = nullptr;
+    WatchedCompressors* watchedCompressors = nullptr;
     HeardSettings heard; ///< Only for a song with automation.
     std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.
     int framesSinceSlide = 0; ///< Since what slides was moved last, or could have been. It begins anew with each step.

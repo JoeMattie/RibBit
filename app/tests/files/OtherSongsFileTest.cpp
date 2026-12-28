@@ -98,7 +98,7 @@ TEST_CASE("the other song: after Cancel, everything is as it was and Save goes i
     rig.checkWaiting();
 }
 
-TEST_CASE("the other song: a Save that comes while RibBit looks at the disk for its file is never lost")
+TEST_CASE("the other song: a Save that comes while RibBit looks at the disk for its file goes ahead after that")
 {
     BesideOther rig;
     const auto ferry = rig.addSong("Ferry");
@@ -137,13 +137,31 @@ TEST_CASE("the other song: a Save that comes while RibBit looks at the disk for 
         CHECK(rig.asked() == "Nothing was saved.");
         rig.answer("Cancel");
     }
+    SUBCASE("before Rename")
+    {
+        own = "Quay";
+        rig.desk.rename(own);
+        rig.desk.save();
+        rig.settle();
+        CHECK(rig.keeperB->allSaves.size() == 1);
+    }
+    SUBCASE("before a Rename that is refused")
+    {
+        rig.desk.rename("Bus");
+        rig.desk.save();
+        rig.settle();
+        CHECK(rig.keeperB->allSaves.empty());
+        rig.answer("OK");
+    }
     SUBCASE("before the question of Overwrite")
     {
         rig.desk.overwrite(ferry, {});
         rig.desk.save();
         rig.settle();
         CHECK(rig.keeperB->allSaves.empty());
-        rig.answer("Cancel");
+        own = "Ferry";
+        rig.answer("Overwrite");
+        CHECK(rig.tempoIn("Tram") == 120);
     }
     SUBCASE("before the question of Delete")
     {
@@ -165,6 +183,65 @@ TEST_CASE("the other song: a Save that comes while RibBit looks at the disk for 
     CHECK(rig.tempoIn(own) == 133);
     CHECK_FALSE(rig.desk.hasUnsavedChanges());
     rig.checkWaiting();
+}
+
+TEST_CASE("the other song: a Save that comes before a Save as is refused does not go into the old file")
+{
+    BesideOther rig;
+    const auto open = rig.song("Bus");
+    SUBCASE("Save as, and Cancel")
+    {
+        rig.desk.saveAs();
+        rig.settle();
+        rig.windows->choose(open, false);
+        rig.desk.save();
+        rig.settle();
+        CHECK(rig.asked() == "Nothing was saved.");
+        rig.answer("Cancel");
+    }
+    SUBCASE("Save as, then another place, and then none after all")
+    {
+        rig.desk.saveAs();
+        rig.settle();
+        rig.windows->choose(open, false);
+        rig.desk.save();
+        rig.settle();
+        CHECK(rig.asked() == "Nothing was saved.");
+        rig.answer("Other place");
+        rig.windows->cancel();
+        rig.settle();
+    }
+    SUBCASE("Overwrite, and Cancel")
+    {
+        rig.desk.overwrite(open, {});
+        rig.desk.save();
+        rig.settle();
+        CHECK(rig.asked() == "Nothing was saved.");
+        rig.answer("Cancel");
+    }
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(rig.keeperB->allSaves.empty());
+    CHECK(rig.tempoIn("Tram") == 120);
+    CHECK(rig.desk.hasUnsavedChanges());
+    rig.checkWaiting();
+}
+
+TEST_CASE("the other song: a Save that waits does not ask for a name again after Cancel")
+{
+    AAndBRig rig;
+    rig.show(b);
+    rig.edit(133);
+    rig.desk.save();
+    rig.settle();
+    rig.windows->choose(rig.song("Bus"));
+    rig.desk.save();
+    rig.settle();
+    CHECK(rig.asked() == "Nothing was saved.");
+    rig.answer("Cancel");
+    CHECK(rig.desk.question() == nullptr);
+    CHECK_FALSE(rig.windows->isOpen());
+    CHECK(rig.desk.hasUnsavedChanges());
+    CHECK(rig.keeperB->allSaves.empty());
 }
 
 TEST_CASE("the other song: a file that may be it is not replaced either")
@@ -310,8 +387,58 @@ TEST_CASE("the other song: it is not moved, and the others go without it")
             CHECK(rig.keeper->files.contains(pathTo(rig.drafts.getChildFile(rig.version(version).getFileName()))));
         }
     }
+    SUBCASE("with others, and something is in the way of one of them")
+    {
+        DeskRig::putOnDisk(rig.drafts.getChildFile("Night v3.rib"), "theirs");
+        move({1, 2, 3});
+        CHECK(rig.asked() == "None of 3 versions are in Drafts.");
+        REQUIRE(rig.desk.question() != nullptr);
+        CHECK(rig.desk.question()->lines.size() == 3);
+        CHECK(rig.desk.question()->lines.contains("Night v2.rib: It is open in A."));
+        rig.answer("OK");
+        for (const auto version : {1, 3})
+            CHECK(rig.keeper->files.contains(pathTo(rig.version(version))));
+    }
+    SUBCASE("with others, one of which goes at the second try")
+    {
+        const auto inTheWay = pathTo(rig.addSong("Drafts/Night v3")); // The desk does not see it before the move.
+        move({1, 2, 3});
+        CHECK(rig.asked() == "1 of 3 versions are in Drafts.");
+        REQUIRE(rig.desk.question() != nullptr);
+        CHECK(rig.desk.question()->lines.size() == 2);
+        rig.answer("Try again");
+        CHECK(rig.asked() == "1 of 3 versions are in Drafts."); // And both that stay are still named.
+        REQUIRE(rig.desk.question() != nullptr);
+        CHECK(rig.desk.question()->lines.size() == 2);
+        CHECK(rig.desk.question()->lines.contains("Night v2.rib: It is open in A."));
+        rig.keeper->files.erase(inTheWay);
+        rig.answer("Try again");
+        CHECK(rig.desk.question() == nullptr); // Everybody knows about the one that stays.
+        REQUIRE(ends.size() == 1);
+        CHECK(ends.front().done.size() == 2);
+        CHECK(ends.front().stayed.size() == 1);
+    }
     rig.checkWaiting();
     CHECK(rig.desk.canChangeSongs());
+}
+
+TEST_CASE("the other song: after Try again, those that went before still count")
+{
+    BesideOther rig{"Another way/Night v3"};
+    rig.addVersions({1, 3});
+    rig.addSong("Drafts/Night v3"); // In the way, and the desk does not see it before the move.
+    rig.desk.moveSongs({rig.version(1), rig.version(3)}, rig.drafts, [](const SeveralFilesEnd&) {});
+    rig.settle();
+    REQUIRE(rig.asked() == "1 of 2 versions are in Drafts.");
+    rig.spareDisk.cannotCompare = [](const auto&) { return true; };
+    rig.answer("Try again");
+    CHECK(rig.asked() == "1 of 2 versions are in Drafts.");
+    REQUIRE(rig.desk.question() != nullptr);
+    REQUIRE(rig.desk.question()->lines.size() == 1);
+    CHECK(rig.desk.question()->lines[0].startsWith("Night v3.rib: It may be the song that is open in A."));
+    rig.answer("OK");
+    CHECK(rig.desk.question() == nullptr);
+    rig.checkWaiting();
 }
 
 TEST_CASE("the other song: it is not deleted, and the question about the others names it")

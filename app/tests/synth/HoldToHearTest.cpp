@@ -1,3 +1,4 @@
+#include "../HiddenWindow.h"
 #include "SynthRig.h"
 
 using namespace iconsequence;
@@ -68,6 +69,19 @@ TEST_CASE("no note is left sounding, whatever ends the hold")
         rig.instrument.open(2); // The empty slot.
         rig.settle();
     }
+    CHECK_FALSE(rig.isStillSounding());
+}
+
+TEST_CASE("hold to hear sounds for as long as a pen holds it, although no button of a mouse is down")
+{
+    constexpr auto pen = juce::MouseInputSource::InputSourceType::pen;
+    HoldRig rig;
+    test::HiddenWindow window{rig.page->titleRow()};
+    window.click(rig.button(), 1000, {}, pen); // The first event of a new source can be lost.
+    window.press(rig.button(), 2000, {}, pen);
+    test::waitInRealTime(300);    // The button looks several times whether it is still held.
+    CHECK(rig.isStillSounding()); // Not only the end of a note that was let go.
+    window.release(rig.button(), 3000, {}, pen);
     CHECK_FALSE(rig.isStillSounding());
 }
 

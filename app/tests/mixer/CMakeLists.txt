@@ -2,7 +2,9 @@ iconsequence_app_test(mixer SOURCES
     ArmedNoteTest.cpp
     EffectShelfTest.cpp
     EffectsTest.cpp
+    EqSpectrumTest.cpp
     EqViewTest.cpp
+    HeardSquashTest.cpp
     LevelBlocksTest.cpp
     LevelMetersTest.cpp
     ListeningVolumeTest.cpp

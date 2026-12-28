@@ -599,6 +599,11 @@ Question notDeleted(const juce::String& fileName, const Error& error)
     return message(quoted(fileName) + " was not deleted.", toText(error.message));
 }
 
+Question notMoved(const juce::String& fileName, const Error& error)
+{
+    return message(quoted(fileName) + " was not moved.", toText(error.message));
+}
+
 Question deleteVersions(const juce::String& title, const juce::StringArray& fileNames, bool hasSpareCopy)
 {
     juce::String text = "You can get them back from there.";
@@ -695,6 +700,12 @@ Question couldNotRecover(const juce::String& title, const Error& error)
 {
     return message(quotedOrTheSong(title) + " could not be recovered.",
                    toText(error.message) + "\nThe copy is kept, and the app offers it again next time.");
+}
+
+Question cameBackWithoutFile(const juce::String& song, const juce::String& whyNot)
+{
+    return message(quoted(song) + " came back without its file.",
+                   whyNot + "\nSave will ask for a new name, and that file stays as it is.");
 }
 
 Question copyNotDeleted()

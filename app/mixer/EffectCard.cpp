@@ -109,7 +109,7 @@ void EffectCard::showLargeViewOpen(bool isOpen, const juce::String& hint)
 {
     for (auto* each : controls)
         each->showHint(hint);
-    edit.setButtonText(isOpen ? "All FX" : "Edit");
+    edit.setButtonText(isOpen ? juce::String::charToString(0x2039) + "  All FX" : "Edit"); // As on the page of a skin.
     edit.setTitle(isOpen ? "Back to all effects" : "Edit " + getName());
     edit.setTooltip(isOpen ? "Shows the sends and all effects again." : "Shows all settings of " + getName() + ".");
 }
@@ -131,7 +131,7 @@ void EffectCard::paint(juce::Graphics& g)
     auto words = onButton.getBounds().withLeft(onButton.getRight() + besideName).withRight(takeOut.getX());
     g.drawText(getName(), words.removeFromLeft(placeNameWidth), juce::Justification::centredLeft, false);
     g.setFont(look::font::label());
-    g.drawText(nameOf(shown), words, juce::Justification::centredLeft, false);
+    g.drawText(shortNameOf(shown), words, juce::Justification::centredLeft, false);
 }
 
 void EffectCard::resized()

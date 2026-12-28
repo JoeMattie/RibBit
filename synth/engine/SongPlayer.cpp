@@ -59,7 +59,8 @@ SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options, Limiting lim
     , sliceFrames(std::clamp(static_cast<int>(Sequencer::shortestStep(sampleRateToUse)), 1, longestSlice))
 {
     sequencer.setOptions(options);
-    constexpr std::size_t mostCommands = mostWaiting + 1; // One more when this song and another one take turns.
+    // Beside its own ones, another song sends a Stop when it takes over, or up to two when a Stop is for both.
+    constexpr std::size_t mostCommands = mostWaiting + 2;
     waiting.reserve(mostCommands);
     // A command sends at most three events for each track. A play cuts off both layers and starts the song's note.
     // A stop releases both and ends a short tap. The start that carryOnFrom() asks for counts as one more command.
@@ -81,8 +82,8 @@ bool SongPlayer::isAtRest() const
 {
     const auto sounds = [](const SoundedNote& note) { return note.state != Sounding::nothing; };
     const bool isBusy = sequencer.state() == PlayState::playing || !waiting.empty() || heard.hasChanges();
-    return !isBusy && isSilent() && metronome.isSilent() && std::ranges::none_of(sounded, sounds)
-        && std::ranges::none_of(previews, sounds);
+    return !isBusy && synth.isSilent() && mixer.isAtRest() && metronome.isSilent()
+        && std::ranges::none_of(sounded, sounds) && std::ranges::none_of(previews, sounds);
 }
 
 bool SongPlayer::takeRefusal()
@@ -148,7 +149,10 @@ Levels SongPlayer::renderSlice(
         times->afterPart(sequencer, song.song(), out.frames());
     const std::span<const float> click = metronome.afterPart(sequencer, out.frames());
     releaseSounded(firstSongEvent, out.frames());
-    const bool isAutomated = followAutomation(song, out.frames());
+    const bool stepHasBegun = std::exchange(stepSeen, sequencer.stepsStarted()) != sequencer.stepsStarted();
+    const bool isAutomated = followAutomation(song, out.frames(), stepHasBegun);
+    if (stepHasBegun && sequencer.startedAnew() && synth.isSilent())
+        mixer.startAfresh(); // The first note must not begin while faders and effects are still on their way.
     const TrackBlocks tracks = buffers.blocks(out.frames());
     const TrackBlocks earlier = earlierBuffers.blocks(out.frames());
     const double stepFrames = sequencer.stepLength(song.song());
@@ -156,25 +160,35 @@ Levels SongPlayer::renderSlice(
     const Song& saved = song.song();
     const MixSettings settings{.faders = isAutomated ? heard.faders() : fadersOf(saved.tracks, saved.masterVolume),
         .rack = isAutomated ? heard.rack() : rackOf(saved),
-        .stepFrames = stepFrames};
+        .stepFrames = stepFrames,
+        .watchedEq = watchedEq,
+        .watchedCompressors = compressorsToShow()};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, saved.masterVolume}); // So that automation never hides the click.
 }
 
-/// Makes the changes of a step that has begun, before its notes are heard. False when the song sounds as it is.
-bool SongPlayer::followAutomation(const PlayableSong& song, int frameCount)
+/// Null while nobody looks. After Stop, one with a long Release lets go for many seconds. Nobody hears that, so the
+/// screen shows none as soon as the last note is over.
+WatchedCompressors* SongPlayer::compressorsToShow() const
 {
-    const bool stepHasBegun = std::exchange(stepSeen, sequencer.stepsStarted()) != sequencer.stepsStarted();
+    if (watchedCompressors == nullptr || !watchedCompressors->areWatched())
+        return nullptr;
+    if (sequencer.state() == PlayState::playing || !synth.isSilent())
+        return watchedCompressors;
+    watchedCompressors->clear();
+    return nullptr;
+}
+
+/// Makes the changes of a step that has begun, before its notes are heard. False when the song sounds as it is.
+bool SongPlayer::followAutomation(const PlayableSong& song, int frameCount, bool stepHasBegun)
+{
     const int framesBefore = stepHasBegun ? 0 : framesSinceSlide;
     framesSinceSlide = (framesBefore + frameCount) % framesPerSlide;
     if (song.automation().isEmpty() && !heard.hasChanges())
         return false;
     heard.follow(song);
-    if (stepHasBegun) {
+    if (stepHasBegun)
         heard.beginStep(song, sequencer);
-        if (sequencer.startedAnew() && synth.isSilent())
-            mixer.startAfresh(); // The first note must not begin while the faders are still on their way.
-    }
     if (sequencer.state() == PlayState::playing && framesBefore == 0)
         heard.slide(song, sequencer, sequencer.ticksInColumn(song.song(), frameCount));
     return true;
