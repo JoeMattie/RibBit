@@ -65,6 +65,11 @@ struct SongRig : SynthRig {
         test::press(*page, name);
         settle();
     }
+    void turn(double tune)
+    {
+        instrument.set(test::smallTableControl("tune"), tune);
+        settle();
+    }
     void pressInTitle(const juce::String& name)
     {
         test::press(page->titleRow(), name);
@@ -542,6 +547,8 @@ TEST_CASE("the button Save keeps a sound from Defaults with a number, without a 
     SongRig rig;
     const test::Ear ear{rig.app.workspace};
     rig.pressHere("This song");
+    CHECK_FALSE(rig.inTitle("Save sound").isEnabled()); // Nobody has changed it.
+    rig.turn(7);
     const auto steps = rig.undoSteps();
     rig.pressInTitle("Save sound");
     CHECK_FALSE(rig.isNaming());
@@ -553,6 +560,8 @@ TEST_CASE("the button Save keeps a sound from Defaults with a number, without a 
 
     rig.pressHere("Defaults");
     rig.pressHere("Plain");
+    CHECK_FALSE(rig.inTitle("Save sound").isEnabled());
+    rig.turn(8);
     rig.pressInTitle("Save sound");
     rig.pressHere("This song");
     CHECK(rig.saved() == "Plain 1, Plain 2*");
@@ -596,12 +605,17 @@ TEST_CASE("a wave that is drawn anew makes a saved sound another one, until the 
     };
     put("waveform", "drawn");
     put("drawn_wave", hills);
-    REQUIRE(rig.instrument.save().ok());
+    const auto save = [&] {
+        juce::String whereItIs;
+        rig.instrument.save([&](const auto& answer) { whereItIs = answer.whereItIs; });
+        return whereItIs.isNotEmpty();
+    };
+    REQUIRE(save());
     CHECK_FALSE(rig.instrument.differsFromPreset());
 
     put("drawn_wave", valleys);
     CHECK(rig.instrument.differsFromPreset());
-    REQUIRE(rig.instrument.save().ok());
+    REQUIRE(save());
     CHECK_FALSE(rig.instrument.differsFromPreset());
     const auto& saved = rig.app.editor.song().savedSounds;
     REQUIRE(saved.size() == 1);
@@ -609,25 +623,170 @@ TEST_CASE("a wave that is drawn anew makes a saved sound another one, until the 
     CHECK(*drawnWaveIn(saved.front().controls) == valleys);
 }
 
-TEST_CASE("the button Save copies a sound from an own folder into the song, and the folder stays as it is")
-{
-    SongRig rig{{named("Bass", 5)}};
-    REQUIRE(rig.own.save({named("Zap", 6), "Drums"}).ok());
-    REQUIRE(rig.own.save({named("Bass", 7), "Drums"}).ok());
-    const auto before = rig.own.all();
-    for (const auto& sound : before) {
-        rig.instrument.load(sound.sound, sound.number);
-        rig.instrument.set(test::smallTableControl("tune"), 8);
-        rig.settle();
-        rig.pressInTitle("Save sound");
+namespace {
+// An own sound in the folder Drums, and a song in which the first instrument has that name.
+struct OwnRig : SongRig {
+    explicit OwnRig(const Instrument& inFolder, const char* folder = "Drums")
+    {
+        REQUIRE(own.save({inFolder, folder}).ok());
+        number = own.all().front().number;
     }
-    rig.pressHere("This song");
-    CHECK(rig.saved() == "Bass, Bass 2, Zap*"); // The song had a sound with the name Bass already.
-    CHECK(tuneOf(rig.savedSounds()[0]) == 5);
-    CHECK(tuneOf(rig.savedSounds()[1]) == 8);
-    REQUIRE(rig.own.all().size() == before.size());
-    for (size_t index = 0; index < before.size(); ++index)
-        CHECK(rig.own.all()[index].sound == before[index].sound);
+
+    void openSongWith(const Instrument& first)
+    {
+        auto song = app.editor.song();
+        song.instruments.front() = first;
+        song.instruments.front().sound = Identity();
+        openSong(std::move(song));
+    }
+
+    double tuneInFolder(size_t index = 0) const { return tuneOf(own.all().at(index).sound); }
+    void save() { pressInTitle("Save sound"); }
+
+    OwnPresetNumber number = 0;
+    test::Ear ear{app.workspace};
+};
+} // namespace
+
+TEST_CASE("the button Save writes a sound over the own one that it came from, and nothing else changes")
+{
+    OwnRig rig{named("Zap", 6)};
+    REQUIRE(rig.own.save({named("Zap", 7), "Bells"}).ok()); // Another one with that name.
+    SUBCASE("somebody has chosen it")
+    {
+        rig.pressHere("Drums");
+        rig.pressHere("Zap");
+    }
+    SUBCASE("somebody has saved it there")
+    {
+        rig.instrument.set(test::smallTableControl("tune"), 5);
+        REQUIRE(rig.instrument.saveAs("Zap", {SoundFolder::Kind::own, "Drums"}, SoundId{rig.number}).ok());
+        rig.settle();
+    }
+    SUBCASE("it had the same settings when the song was opened")
+    {
+        rig.openSongWith(named("Zap", 6));
+    }
+    SUBCASE("it is a copy of such an instrument")
+    {
+        rig.openSongWith(named("Zap", 6));
+        rig.turn(4);
+        rig.instrument.addCopy();
+        rig.settle();
+    }
+    SUBCASE("it has been chosen from In use")
+    {
+        rig.openSongWith(named("Zap", 6));
+        rig.turn(4);
+        rig.instrument.open(2);
+        rig.settle();
+        rig.instrument.loadFrom(InstrumentNumber{1});
+        rig.settle();
+    }
+    rig.turn(9);
+    REQUIRE(rig.shownSoundName() == "Zap (changed)");
+    const auto steps = rig.undoSteps();
+    const auto before = rig.app.editor.song();
+    rig.save();
+    CHECK_FALSE(rig.isNaming());
+    CHECK(rig.ear.message == juce::String::fromUTF8("Saved “Zap” in Drums."));
+    CHECK(rig.shownSoundName() == "Zap");
+    CHECK_FALSE(rig.inTitle("Save sound").isEnabled());
+    CHECK(rig.undoSteps() == steps); // The song stays as it is, and Undo brings no file back.
+    CHECK(rig.app.editor.song() == before);
+    REQUIRE(rig.own.all().size() == 2);
+    for (const auto& sound : rig.own.all())
+        CHECK(tuneOf(sound.sound) == (sound.folder == "Drums" ? 9 : 7));
+}
+
+TEST_CASE("the button Save never writes over an own sound that only has the same name")
+{
+    OwnRig rig{named("Zap", 6)};
+    juce::String name = "Zap";
+    SUBCASE("in a song from somebody else")
+    {
+        rig.openSongWith(named("Zap", 3));
+    }
+    SUBCASE("in a song that was saved after a change")
+    {
+        rig.pressHere("Drums");
+        rig.pressHere("Zap");
+        rig.turn(3);
+        rig.openAgain();
+    }
+    SUBCASE("also when the settings were the same for a moment")
+    {
+        rig.openSongWith(named("Zap", 3));
+        rig.turn(6);
+        REQUIRE(rig.shownSoundName() == "Zap");
+        rig.turn(3);
+    }
+    SUBCASE("also after somebody has given the own one another name")
+    {
+        rig.openSongWith(named("Zap", 3));
+        REQUIRE(rig.instrument.renamePreset("Zip").ok());
+        rig.settle();
+        name = "Zip";
+    }
+    SUBCASE("in a copy of the instrument")
+    {
+        rig.openSongWith(named("Zap", 3));
+        rig.instrument.addCopy();
+        rig.settle();
+    }
+    const auto before = rig.app.editor.song();
+    rig.save();
+    CHECK(rig.tuneInFolder() == 6);
+    CHECK(rig.app.editor.song() == before);
+    CHECK(rig.ear.message.startsWith(juce::String::fromUTF8("“") + name +
+                                     juce::String::fromUTF8("” in Drums may be another sound.")));
+
+    // Save as is open, with this folder and name.
+    REQUIRE(rig.isNaming());
+    CHECK(rig.nameField().getText() == name);
+    CHECK(rig.said().contains("This replaces it."));
+    CHECK(rig.folders().contains("Drums*"));
+    rig.pressInTitle("Replace"); // At once. It could be the end of a double click.
+    CHECK(rig.tuneInFolder() == 6);
+    rig.replaceOnceWarned();
+    CHECK_FALSE(rig.isNaming());
+    CHECK(rig.tuneInFolder() == 3);
+
+    rig.turn(2); // Now it is known to be this one.
+    rig.save();
+    CHECK_FALSE(rig.isNaming());
+    CHECK(rig.tuneInFolder() == 2);
+}
+
+TEST_CASE("the button Save never asks about a sound that no folder has, and puts it into the song")
+{
+    OwnRig rig{named("Zap", 6)};
+    rig.openSongWith(named("Zip", 3));
+    CHECK(rig.inTitle("Save sound").isEnabled());
+    rig.save();
+    CHECK_FALSE(rig.isNaming());
+    REQUIRE(rig.savedSounds().size() == 1);
+    CHECK(rig.savedSounds().front().name == "Zip");
+    CHECK(rig.tuneInFolder() == 6);
+}
+
+TEST_CASE("an own sound with a drawn wave keeps the new drawing after a press on Save")
+{
+    const DrawnWave hills{"Hills", {0, 10'000, 0}}, valleys{"Hills", {0, -10'000, 0}};
+    SynthRig rig{controlTable(), builtInPresets()};
+    const auto put = [&](const char* id, const ControlValue& value) {
+        REQUIRE(rig.app.workspace.change(setInstrumentControl(rig.instrument.number(), id, value)));
+    };
+    put("waveform", "drawn");
+    put("drawn_wave", hills);
+    REQUIRE(rig.instrument.saveAs("Reed").ok());
+    put("drawn_wave", valleys);
+    juce::String whereItIs;
+    rig.instrument.save([&](const auto& answer) { whereItIs = answer.whereItIs; });
+    CHECK(whereItIs == juce::String::fromUTF8("“Reed” in Custom 1"));
+    REQUIRE(rig.own.all().size() == 1);
+    REQUIRE(drawnWaveIn(rig.own.all().front().sound.controls) != nullptr);
+    CHECK(*drawnWaveIn(rig.own.all().front().sound.controls) == valleys);
 }
 
 TEST_CASE("the button Save works on the exact saved sound when others from elsewhere have nearly the same name")
@@ -663,6 +822,7 @@ TEST_CASE("when the button Save cannot keep a sound, it says why, and nothing ch
         why = "An automation note is armed";
     }
     SongRig rig{saved};
+    rig.turn(9);
     if (isArmed) {
         rig.app.workspace.showSide(PatternSide::automation);
         rig.app.workspace.putAutomationNote({0, 4});
@@ -673,6 +833,7 @@ TEST_CASE("when the button Save cannot keep a sound, it says why, and nothing ch
     const test::Ear ear{rig.app.workspace};
     const auto before = rig.app.editor.song();
     rig.pressInTitle("Save sound");
+    CHECK_FALSE(rig.isNaming());
     CHECK(ear.message.contains(why));
     CHECK(rig.app.editor.song() == before);
 }
