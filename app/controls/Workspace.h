@@ -688,6 +688,7 @@ private:
     void letGoInRecording(Press, LiveEngine::Clock::time_point when);
     void placeRecorded(WaitingKeys::Time);
     void writeStops();
+    void endArpNote(const std::vector<RecordedKeys::Key>& ended);
     void letGoOfAllRecorded(LiveEngine::Clock::time_point when);
     void step(int steps);
     SlotPosition moveBySteps(int steps);

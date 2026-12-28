@@ -1920,9 +1920,22 @@ void Workspace::placeRecorded(WaitingKeys::Time now)
 void Workspace::writeStops()
 {
     const auto ended = recorded.takeEnded();
-    const bool goesOn = keysAreArp && recorded.isAnyPlacedHeld(); // Only the last of its keys ends an arp note.
+    if (keysAreArp)
+        return endArpNote(ended);
     for (const auto& key : ended)
-        held.letGo(key.press, goesOn ? std::max(*key.up, key.visit + 1) : take->release(*key.track, *key.up));
+        held.letGo(key.press, take->release(*key.track, *key.up));
+}
+
+/// All keys of an arp note have one stop, where the last of them goes up. While others are held, the note goes on.
+void Workspace::endArpNote(const std::vector<RecordedKeys::Key>& ended)
+{
+    if (ended.empty())
+        return;
+    const bool goesOn = recorded.isAnyPlacedHeld();
+    const auto last = std::ranges::max_element(ended, {}, [](const auto& key) { return *key.up; });
+    const auto end = goesOn ? 0 : take->release(*last->track, *last->up);
+    for (const auto& key : ended)
+        held.letGo(key.press, goesOn ? std::max(*key.up, key.visit + 1) : end);
 }
 
 /// Ends their notes, also when the fingers stay down.
