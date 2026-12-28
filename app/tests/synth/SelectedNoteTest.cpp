@@ -449,3 +449,95 @@ TEST_CASE("a click with Ctrl is a right click, and a second one right after it o
     CHECK(rig.app.editor.song().instruments == rig.before.instruments);
 }
 #endif
+
+TEST_CASE("another wave from the purple list is heard as the note has it, and the keys go on playing the song")
+{
+    constexpr float silent = 0.0001f;
+    SelectedSynth rig{{{"instrument.1.waveform", std::string{"saw"}},
+                       {"instrument.1.volume", controlInfo(Control::volume).lowest}}};
+    press(*rig.choices("waveform"), "Wave Pulse");
+    CHECK(rig.run(4800) < silent); // The note has the volume at its lowest.
+    rig.settle();
+    CHECK(rig.run(4800) < silent);
+    const auto key = rig.workspace.pressKey(Pitch{60});
+    CHECK(rig.run(9600) > 0.01f);
+    rig.workspace.letGo(key);
+
+    rig.workspace.tapSlot(empty);
+    rig.settle();
+    press(*rig.choices("waveform"), "Wave Pulse"); // Of the song now.
+    CHECK(rig.run(9600) > 0.01f);
+}
+
+TEST_CASE("a click on Arp changes nothing when playback starts or stops while it is held, and the next one counts")
+{
+    for (const bool plays : {false, true}) {
+        CAPTURE(plays);
+        const auto rig = std::make_unique<ClickedSynth>(ControlChanges{{"instrument.1.arpeggio", std::string{"on"}}});
+        auto& arp = rig->inTitle("Arp");
+        rig->put(0, 0, noteWith(60));
+        if (plays)
+            rig->workspace.togglePlay();
+        rig->settle();
+        const Song before = rig->app.editor.song();
+        REQUIRE(arp.getToggleState() == !plays);
+        rig->window.button = ClickedSynth::left;
+        rig->window.press(arp, rig->time += 5000);
+        rig->workspace.togglePlay();
+        rig->settle();
+        REQUIRE(rig->workspace.isPlaying() == !plays);
+        rig->window.release(arp, rig->time += 50);
+        rig->settle();
+        CHECK(rig->app.editor.song() == before);
+        CHECK(arp.getToggleState() == plays);
+
+        rig->click(arp, ClickedSynth::left);
+        CHECK(arp.getToggleState() == !plays);
+        CHECK((rig->app.editor.song().instruments == before.instruments) == plays);
+    }
+}
+
+TEST_CASE("a drawing without a name waits while a selected note shows its own wave, and goes on after that")
+{
+    SelectedSynth rig{{{"instrument.1.waveform", std::string{"pulse"}}}};
+    rig.workspace.tapSlot(empty);
+    rig.settle();
+    WaveDrawing drawing{rig.app, rig.instrument};
+    int changes = 0;
+    drawing.onBeginOrEnd = [&] { ++changes; };
+    const auto waveInSong = [&] { return rig.instrument.waveOf(*rig.instrument.oscillatorHere()); };
+    const auto before = waveInSong();
+    drawing.begin();
+    REQUIRE(drawing.isOn());
+    rig.instrument.putWave(*rig.instrument.oscillatorHere(),
+                           {std::string{drawnWaveform}, DrawnWave{{}, {0, 5'000, 0, -5'000}}});
+    REQUIRE(drawing.hasWave());
+    const auto drawn = waveInSong();
+
+    rig.workspace.tapSlot(place);
+    drawing.followSong();
+    CHECK_FALSE(drawing.isOn());
+    CHECK(changes == 2);
+    CHECK(waveInSong() == drawn);
+    Ear ear{rig.workspace};
+    drawing.begin();
+    CHECK(ear.message.contains("automation note"));
+    CHECK(waveInSong() == drawn);
+
+    SUBCASE("it goes on")
+    {
+        rig.workspace.tapSlot(empty);
+        drawing.followSong();
+        CHECK(drawing.isOn());
+        CHECK(drawing.hasWave());
+        CHECK(changes == 3);
+        drawing.cancel();
+    }
+    SUBCASE("it ends")
+    {
+        drawing.cancel();
+    }
+    CHECK_FALSE(drawing.hasBegun());
+    CHECK(waveInSong() == before);
+    CHECK(rig.changesAt(place) == ControlChanges{{"instrument.1.waveform", std::string{"pulse"}}});
+}

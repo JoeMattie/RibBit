@@ -3,6 +3,9 @@
 namespace iconsequence {
 
 namespace {
+// Enough for the eye, and it keeps a computer cool: with 16 loud tracks nearly every picture moves all meters.
+constexpr int meterPicturesPerSecond = 20;
+
 ControlName ofTrack(int track, const char* setting)
 {
     return {.owner = ControlName::Owner::track, .number = track + 1, .setting = setting};
@@ -23,6 +26,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse)
 
     context.songChanges.addChangeListener(this);
     showSong();
+    meterPace.startTimerHz(meterPicturesPerSecond);
 }
 
 MixerPanel::~MixerPanel()
@@ -38,6 +42,8 @@ void MixerPanel::connectTrack(int track)
     };
     auto& strip = *board.strips()[track];
     connect(strip, ofTrack(track, "volume"));
+    strip.placeOfMute = [this, track, settings] { return placeOf(ofTrack(track, "mute"), settings().mute); };
+    strip.placeOfSolo = [this, track, settings] { return placeOf(ofTrack(track, "solo"), settings().solo); };
     strip.onMute = [this, track, settings] { press(ofTrack(track, "mute"), !settings().mute); };
     strip.onSolo = [this, track, settings] { press(ofTrack(track, "solo"), !settings().solo); };
     strip.onRightClickMute = [this, track] { return context.workspace.takeOutOfNote(ofTrack(track, "mute")); };
@@ -49,6 +55,11 @@ void MixerPanel::connectTrack(int track)
             change(*box, setSend(track, place, Volume::clamped(box->amount())));
         };
     }
+}
+
+mixer::SwitchPlace MixerPanel::placeOf(const ControlName& name, bool isOn) const
+{
+    return {context.editor.song().identity.value, context.workspace.noteFor(name), isOn};
 }
 
 void MixerPanel::addCard(int place)
@@ -163,6 +174,13 @@ void MixerPanel::showSong()
     for (int place = 0; place < cards.size(); ++place)
         cards[place]->show(song.effects[static_cast<size_t>(place)]);
     showWhatIsInNote();
+}
+
+void MixerPanel::moveMeters()
+{
+    const auto now = mixer::LevelMeters::Clock::now();
+    if (meters.update(context.engine.takeLevels(), now, context.heard.delaySeconds()))
+        board.showMeters(meters.places());
 }
 
 void MixerPanel::showWhatIsInNote()

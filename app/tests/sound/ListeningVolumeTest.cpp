@@ -240,6 +240,18 @@ TEST_CASE("a volume that the settings cannot have counts as the nearest one")
     }
 }
 
+TEST_CASE("a stored volume that is not a number counts as 100 percent, so RibBit does not start without a sound")
+{
+    juce::PropertySet settings;
+    ListeningVolume{settings}.set(Volume{20});
+    const auto key = settings.getAllProperties().getAllKeys()[0];
+    for (const auto* damaged : {"", " ", "-", "loud", "nan", "12.5", "20%"}) {
+        CAPTURE(damaged);
+        settings.setValue(key, damaged);
+        CHECK(ListeningVolume{settings}.now() == Volume{100});
+    }
+}
+
 TEST_CASE("another sound device plays at the same Volume from its first sample on")
 {
     const Song song = loudSong(100);
