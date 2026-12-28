@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/DrawnWave.h"
 #include "synth/instruments/WaveTable.h"
 
 #include <memory>
@@ -25,6 +26,7 @@ enum class Waveform {
     crunch,
     hiss,
     clap,
+    drawn, ///< By a person. The sound holds its points, so waveOf() has only a sine for it.
     count
 };
 
@@ -69,6 +71,10 @@ struct HeldSource {
 /// the sound thread. Any thread may ask. A few tables that nobody holds are kept for the next time, and the others are
 /// let go here. So the sound thread may drop its hold on a table: it never frees one.
 HeldSource sourceOf(Waveform waveform, double percent);
+
+/// The same for a drawn wave, which has a table of its own at 50%, too. It comes out as loud as the other waves, however
+/// low it is, and without its constant part. A flat one is silent.
+HeldSource sourceOf(const DrawnWave& wave, double percent);
 
 /// How many tables that nobody holds are kept.
 inline constexpr std::size_t unusedTablesKept = 8;

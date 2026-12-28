@@ -5,7 +5,8 @@
 
 namespace iconsequence {
 
-PresetList::PresetList(const std::vector<Preset>& builtIn, OwnPresets& own) : builtInPresets(builtIn), ownPresets(own)
+PresetList::PresetList(const std::vector<Preset>& builtIn, OwnPresets& own, Of ofThese)
+    : builtInPresets(builtIn), ownPresets(own), kind(ofThese)
 {
 }
 
@@ -15,7 +16,8 @@ std::vector<PresetList::Entry> PresetList::all() const
     for (const auto& preset : builtInPresets)
         entries.push_back({&preset.sound, preset.purpose, false, {}, false});
     for (const auto& own : ownPresets.all())
-        entries.push_back({&own.sound, "Your own sound", true, own.folder, own.report.newer, own.number});
+        if ((ownWaveIn(own) != nullptr) == (kind == Of::waves))
+            entries.push_back({&own.sound, "Your own sound", true, own.folder, own.report.newer, own.number});
     return entries;
 }
 
@@ -42,7 +44,7 @@ std::optional<juce::String> PresetList::problemWithName(const juce::String& name
     if (name.trim().length() > longestName)
         return "Use " + juce::String(longestName) + " letters at most.";
     if (std::ranges::any_of(allNamed(name.trim().toStdString()), [](const Entry& entry) { return !entry.isOwn; }))
-        return name.trim() + " is a built-in sound. Choose another name.";
+        return name.trim() + " is a built-in " + noun() + ". Choose another name.";
     return std::nullopt;
 }
 

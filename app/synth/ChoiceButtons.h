@@ -6,7 +6,7 @@ namespace iconsequence {
 
 // All the choices of one control as buttons, for the few choices that deserve to be seen at a glance.
 //
-// Tap one, turn the wheel, or use the arrow keys. A dot marks the preset's own choice.
+// Tap one, or use the arrow keys. A dot marks the preset's own choice. The wheel scrolls the list that they are in.
 class ChoiceButtons final : public juce::Component {
 public:
     // Draws something above the name of a choice. Without it there are only names.
@@ -14,11 +14,15 @@ public:
 
     ChoiceButtons(OpenInstrument&, const ControlInfo&, DrawPicture = {});
 
-    // Somebody clicked a choice, also the one that is chosen already, or got to another one by wheel or keys.
+    // Somebody clicked a choice, also the one that is chosen already, or got to another one by keys.
     std::function<void()> onChoose = [] {};
+
+    // One more button after the last choice, for as long as it is visible. It chooses nothing.
+    void addButton(juce::Button&);
 
     const ControlInfo& control() const { return info; }
     void setButtonsInRow(int);
+    int buttonCount() const;
     // Empty when no button is the chosen one.
     juce::Rectangle<int> boundsOfChosen() const;
 
@@ -28,7 +32,6 @@ public:
 
     void paintOverChildren(juce::Graphics&) override;
     void resized() override;
-    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     bool keyPressed(const juce::KeyPress&) override;
     void focusGained(FocusChangeType) override { repaint(); }
     void focusLost(FocusChangeType) override { repaint(); }
@@ -38,8 +41,7 @@ private:
     class ChoiceButton;
 
     // -1 when the song holds a choice that only a newer version of the app has.
-    int chosen() const { return instrument.isReadable(info) ? juce::roundToInt(instrument.value(info)) : -1; }
-    void afterTurn(int chosenBefore);
+    int chosen() const { return instrument.isReadable(info) ? juce::roundToInt(instrument.placeNow(info)) : -1; }
 
     OpenInstrument& instrument;
     const ControlInfo& info;
@@ -48,6 +50,7 @@ private:
     bool isInNote = false; // The armed automation note chooses it.
     DrawPicture drawPicture;
     juce::OwnedArray<ChoiceButton> buttons;
+    std::vector<juce::Button*> others;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChoiceButtons)
 };

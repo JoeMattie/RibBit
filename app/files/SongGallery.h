@@ -40,8 +40,8 @@ private:
     int size() const { return static_cast<int>(rows.size()); }
     const Row* rowAt(int entry) const;
     int chosenEntry() const; // -1 when none is.
-    std::optional<SongDrag::Song> songOn(const juce::MouseEvent&) const;
-    std::filesystem::path folderAt(juce::Point<int> placeInView) const;
+    std::optional<SongDrag::Entry> songOn(const juce::MouseEvent&) const;
+    std::optional<std::filesystem::path> folderAt(juce::Point<int> placeInView) const;
     std::pair<int, int> entriesInView() const; // The first one, and the one after the last.
     std::vector<Row> songsToDraw() const;
 

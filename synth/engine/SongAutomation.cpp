@@ -115,9 +115,12 @@ float ofTrack(const TrackSettings& track, automated::TrackControl control)
     }
 }
 
-OscillatorSound soundOf(Waveform waveform, float width)
+/// The settings are those of the oscillator, which has the drawn wave.
+OscillatorSound soundOf(Waveform waveform, float width, const ControlValues& own)
 {
     ControlValues settings;
+    if (const DrawnWave* drawn = drawnWaveIn(own); drawn && waveform == Waveform::drawn)
+        settings[std::string(drawnWaveSetting)] = *drawn;
     for (const auto& [control, value] :
          {std::pair(Control::waveform, static_cast<double>(waveform)), std::pair(Control::width, static_cast<double>(width))})
         settings[std::string(controlInfo(control).id)] = toStore(controlInfo(control), value);
@@ -190,7 +193,7 @@ SongAutomation::SongAutomation(
         return;
     findControls(song, surroundings);
     workOutColumns(song, sounds, surroundings);
-    prepareWaves(sounds);
+    prepareWaves(song, sounds);
 }
 
 void SongAutomation::addPattern(const Pattern& pattern)
@@ -338,8 +341,14 @@ std::span<const float> SongAutomation::valuesBefore(int place) const
     return std::span(values).subspan(static_cast<std::size_t>(place) * changed.size(), changed.size());
 }
 
+SongAutomation::WaveOf SongAutomation::waveOfOscillator(
+    std::size_t instrument, std::size_t oscillator, Waveform waveform)
+{
+    return {waveform == Waveform::drawn ? instrument * mostOscillators + oscillator : 0, waveform};
+}
+
 /// Every wave that an oscillator can come to have, at every width. Wherever the pattern stands or is moved to.
-void SongAutomation::prepareWaves(std::span<const InstrumentSound> sounds)
+void SongAutomation::prepareWaves(const Song& song, std::span<const InstrumentSound> sounds)
 {
     struct Reached {
         std::set<Waveform> waveforms;
@@ -380,8 +389,9 @@ void SongAutomation::prepareWaves(std::span<const InstrumentSound> sounds)
             widths.insert(one);
     }
 
-    std::map<Waveform, std::set<float>> widthsOf;
+    std::map<WaveOf, std::set<float>> widthsOf;
     for (auto& [oscillator, reached] : byOscillator) {
+        const auto& [instrument, index] = oscillator;
         const OscillatorSound* own = inSong(oscillator);
         if (!own)
             continue;
@@ -390,7 +400,8 @@ void SongAutomation::prepareWaves(std::span<const InstrumentSound> sounds)
         reached.widths.insert(ownWidth);
         for (const Waveform each : reached.waveforms)
             for (const float one : reached.widths)
-                widthsOf[each].insert(usedWidth(each, one));
+                if (each != Waveform::drawn || drawnWaveIn(settingsOf(song.instruments[instrument], index)))
+                    widthsOf[waveOfOscillator(instrument, index, each)].insert(usedWidth(each, one));
     }
     for (const auto& [each, exact] : widthsOf) {
         std::set<float> made = exact;
@@ -399,20 +410,24 @@ void SongAutomation::prepareWaves(std::span<const InstrumentSound> sounds)
             for (const float one : exact)
                 made.insert(std::round(one));
         }
+        const Instrument& owner = song.instruments[each.oscillator / mostOscillators];
         for (const float one : made)
-            waves.push_back(soundOf(each, one));
+            waves.push_back({each, soundOf(each.waveform, one, settingsOf(owner, each.oscillator % mostOscillators))});
     }
 }
 
-const OscillatorSound* SongAutomation::soundWithWave(Waveform waveform, float width) const
+const OscillatorSound* SongAutomation::soundWithWave(
+    std::size_t instrument, std::size_t oscillator, Waveform waveform, float width) const
 {
-    const auto same = std::ranges::equal_range(
-        waves, waveform, {}, [](const OscillatorSound& sound) { return waveAndWidth(sound).first; });
+    const auto same =
+        std::ranges::equal_range(waves, waveOfOscillator(instrument, oscillator, waveform), {}, &PreparedWave::wave);
     if (same.empty())
         return nullptr;
     const float wanted = usedWidth(waveform, width);
-    return &*std::ranges::min_element(
-        same, {}, [&](const OscillatorSound& sound) { return std::abs(sound[Control::width] - wanted); });
+    const auto nearest = std::ranges::min_element(same, {}, [&](const PreparedWave& each) {
+        return std::abs(each.sound[Control::width] - wanted);
+    });
+    return &nearest->sound;
 }
 
 } // namespace iconsequence

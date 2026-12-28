@@ -6,10 +6,11 @@ namespace iconsequence {
 namespace {
 constexpr int frameAndSpace = 4; // On each side of the picture
 
-juce::Image drawn(const Song& song, int side, float pixelsInUnit, const songs::DigitShapes& digits)
+juce::Image drawn(const Song& song, int side, float pixelsInUnit, const songs::DigitShapes& digits,
+                  const look::Palette& palette)
 {
     const auto columns = static_cast<int>(song.order.size());
-    return songs::songPicture(song, songs::songPictureLayout(columns, side, pixelsInUnit), digits);
+    return songs::songPicture(song, songs::songPictureLayout(columns, side, pixelsInUnit), digits, palette);
 }
 } // namespace
 
@@ -42,12 +43,14 @@ void SongPictureBox::showNothing()
 
 std::function<juce::Image()> SongPictureBox::drawingForFile() const
 {
-    return [shown = song, digitsToUse = digits] { return songs::songPictureForFile(shown, digitsToUse); };
+    return [shown = song, digitsToUse = digits, palette = look::palette()] {
+        return songs::songPictureForFile(shown, digitsToUse, *palette);
+    };
 }
 
 void SongPictureBox::paint(juce::Graphics& g)
 {
-    g.fillAll(juce::Colours::black);
+    g.fillAll(look::colour::behindSongPicture);
     g.setColour(look::colour::divider);
     g.drawRect(getLocalBounds());
 
@@ -63,14 +66,12 @@ void SongPictureBox::draw(int side, float pixelsInUnit)
         return;
     sideAskedFor = side;
     isOutdated = false;
-    drawing.ask(
-        [shown = song, side, pixelsInUnit, digitsToUse = digits] {
-            return drawn(shown, side, pixelsInUnit, digitsToUse);
-        },
-        [this](const juce::Image& newPicture) {
-            picture = newPicture;
-            repaint();
-        });
+    drawing.ask([shown = song, side, pixelsInUnit, digitsToUse = digits,
+                 palette = look::palette()] { return drawn(shown, side, pixelsInUnit, digitsToUse, *palette); },
+                [this](const juce::Image& newPicture) {
+                    picture = newPicture;
+                    repaint();
+                });
 }
 
 std::unique_ptr<juce::AccessibilityHandler> SongPictureBox::createAccessibilityHandler()

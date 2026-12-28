@@ -27,6 +27,10 @@ constexpr std::array table{
                "Two rows of keys in place of the piano. A chord keeps its shape wherever you play it. "
                "The white keys of a MIDI keyboard play the lower row, and its black keys the upper one",
                false},
+    ToggleInfo{Toggle::recordingWipes, "options.recordingWipes", "Rec. wipes",
+               "Recording live wipes the old notes on the rows that you play. "
+               "Off: they stay, unless a new one lands on them",
+               false},
 };
 
 constexpr bool isInListOrder()
