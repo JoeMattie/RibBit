@@ -251,6 +251,8 @@ TEST_CASE("a line under In use can be dragged onto an own folder, with the sound
     rig.drag("Instrument 1: Kick", "Pads");
     CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Kick in Pads 5, Snare in Drums 2");
     CHECK_FALSE(rig.presets.numbered(rig.number({"Kick", "Pads"}))->sound->colour);
+    rig.drag("Instrument 1: Kick", "Drums"); // Beside the one that it came from.
+    CHECK(rig.kept() == "Kick 2 in Drums 5, Kick in Bass 3, Kick in Drums 1, Kick in Pads 5, Snare in Drums 2");
     CHECK(rig.instrument.preset()->folder.name == "Drums"); // The instrument does not go along.
 
     rig.drag("Instrument 2: Low", "Pads");
