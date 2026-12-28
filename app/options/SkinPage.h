@@ -26,7 +26,8 @@ private:
     class TitleRow;
     class ColourField;
     class AllNotes;
-    using Numbers = std::vector<std::optional<int> look::OwnSkin::*>;
+    using Number = std::optional<int> look::OwnSkin::*; // Visual C++ cannot read this between the angle brackets.
+    using Numbers = std::vector<Number>;
     struct Tile {
         Numbers values; // One for each end.
         std::vector<juce::Colour> colours;
