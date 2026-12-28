@@ -24,6 +24,15 @@ using Shuffle = Bounded<struct ShuffleTag, 0, 100>;
 /// How much of the sound gets through, in percent. At 50 the sound is half as strong.
 using Volume = Bounded<struct VolumeTag, 0, 100>;
 
+/// How long after a sound its echo comes. A step here is always a plain one, without shuffle.
+using EchoSteps = Bounded<struct EchoStepsTag, 1, 16>;
+
+/// How strong each echo is compared with the one before it, in percent. Less than 100, so that echoes always die away.
+using Repeats = Bounded<struct RepeatsTag, 0, 90>;
+
+/// In hertz. An effect makes the sound above this quieter.
+using HighCut = Bounded<struct HighCutTag, 200, 20000>;
+
 /// Which version of the synth's rules an instrument was made with, so that a later change to the synth
 /// leaves old songs alone.
 using SynthVersion = Bounded<struct SynthVersionTag, 1, 999'999>;
