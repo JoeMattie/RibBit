@@ -67,7 +67,9 @@ std::shared_ptr<const PedalDesign> hotRodDrive()
         for (const float x : {18.0f, 56.0f, 94.0f})
             flap.draw(g, {x, 20});
     };
-    design.paintName = [](juce::Graphics&) {}; // It has none yet. Its place is {174, 107, 166, 18}.
+    design.paintName = [name = PedalPicture{{drivename_png, drivename_pngSize}}](juce::Graphics& g) {
+        name.draw(g, {212, 105.5f});
+    };
 
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));
     inUse = kept;
