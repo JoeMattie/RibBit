@@ -4,6 +4,7 @@
 #include "synth/mix/DelayEffect.h"
 #include "synth/mix/EffectRack.h"
 #include "synth/mix/HeardEffects.h"
+#include "synth/mix/MaximizerPlace.h"
 #include "synth/mix/ReverbEffect.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/StereoBlock.h"
@@ -27,8 +28,8 @@ struct EffectsOnScreen {
 };
 
 /// The sound of a ChainPlaces. One whole sound goes through all of its effects, from the first to the last. A delay and
-/// a reverb add to it, and leave it as it is otherwise. Safe on the sound thread, apart from the constructor and
-/// makeRoomFor().
+/// a reverb add to it, and leave it as it is otherwise. A Maximizer brings it later. Safe on the sound thread, apart
+/// from the constructor and makeRoomFor().
 class EffectChain {
 public:
     /// No block may be longer than `mostFrames`. `zeroDecibels` is the level that a person sees as 0 dB in this sound.
@@ -38,6 +39,10 @@ public:
     /// go past. Call it for each song before the sound thread gets it, from one thread at a time. The sound thread may
     /// go on meanwhile.
     void makeRoomFor(const ChainPlaces& effects);
+
+    /// How many samples late the sound comes out with these effects.
+    int delayFrames(const HeardChain& wanted) const;
+    static int mostDelayFrames(double sampleRate);
 
     /// Changes `sound` where it is. `stepFrames` is the length of a step now, also while the song is stopped. `place`
     /// is for the pumpers, as in EffectRack::filter(). On the screen, the places of a chain count on after the rack.
@@ -69,7 +74,7 @@ public:
     /// Whether anything can still come without new sound.
     bool isRinging() const;
     bool isSilent() const;
-    /// The same, and each compressor and pumper has let go completely.
+    /// The same, and each compressor, pumper and maximizer has let go completely.
     bool isAtRest() const;
 
 private:
@@ -99,14 +104,20 @@ private:
 
     struct Place {
         Place(double rate, float levelOfZero, int longestEnd)
-            : passage(rate, levelOfZero), passageOfSongBefore(rate, levelOfZero)
+            : passage(rate, levelOfZero)
+            , passageOfSongBefore(rate, levelOfZero)
+            , maximizer(rate, longestEnd)
+            , maximizerOfSongBefore(rate, longestEnd)
         {
             leftovers.prepare(longestEnd);
         }
 
         bool isClosed() const { return entrance.isStill() && entrance.now() == 0; }
         bool hasEchoes() const { return !delay.isSilent() || !reverb.isSilent(); }
-        bool isRinging() const { return !passage.isSilent() || hasEchoes() || !leftovers.isEmpty(); }
+        bool isRinging() const
+        {
+            return !passage.isSilent() || hasEchoes() || !leftovers.isEmpty() || !maximizer.isSilent();
+        }
 
         EffectRack::Passage passage;
         EffectRack::Passage passageOfSongBefore;
@@ -116,15 +127,18 @@ private:
         WhenNeeded<ReverbEffect> reverb;
         SmoothGain entrance; ///< Of what goes into them. As in EffectRack.
         Leftovers leftovers; ///< Of echoes that another kind of effect has ended.
+        MaximizerPlace maximizer; ///< After everything else.
+        MaximizerPlace maximizerOfSongBefore;
     };
 
     void follow(Place& place, const HeardEffect& wanted);
+    /// `shown` is for how much a compressor or a pumper takes away.
     void letThroughPassage(Place& place,
         std::size_t onScreenNumber,
-        const HeardEffect& wanted,
         StereoBlock sound,
         const std::optional<PlaceInPattern>& songPlace,
-        const EffectsOnScreen& onScreen);
+        const EffectsOnScreen& onScreen,
+        Squash* shown);
     /// `loudestOfReverb` rises to its loudest sample, if there is one.
     void addEchoes(
         Place& place, const HeardEffect& wanted, StereoBlock sound, double stepFrames, float* loudestOfReverb);
@@ -138,7 +152,7 @@ private:
     bool startsAfresh = false;
     bool soundRingsBefore = false; ///< Only counts together with startsAfresh.
     std::deque<Place> places;      ///< Always chainPlaceCount. No place ever moves to other memory.
-    std::vector<float> incoming;   ///< For one place, first the left side and then the right one.
+    std::vector<float> incoming;   ///< Room for one place, first the left side and then the right one.
     std::vector<float> ending;
     std::vector<float> silence;
 };

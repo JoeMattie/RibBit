@@ -120,8 +120,8 @@ struct HeardGate {
     friend bool operator==(const HeardGate&, const HeardGate&) = default;
 };
 
-using HeardEffect =
-    std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor, HeardPumper>;
+using HeardEffect = std::
+    variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor, HeardPumper, HeardMaximizer>;
 
 /// Not for an effect that is off, and not for an empty place.
 inline bool isSwitchedOn(const HeardEffect& effect)
@@ -132,7 +132,8 @@ inline bool isSwitchedOn(const HeardEffect& effect)
 /// Whether it turns down what goes through it, and has a picture of that.
 inline bool squashes(const HeardEffect& effect)
 {
-    return std::holds_alternative<HeardCompressor>(effect) || std::holds_alternative<HeardPumper>(effect);
+    return std::holds_alternative<HeardCompressor>(effect) || std::holds_alternative<HeardPumper>(effect)
+        || std::holds_alternative<HeardMaximizer>(effect);
 }
 
 /// Everything that the rack goes by.

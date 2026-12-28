@@ -85,6 +85,16 @@ Effect randomEffect(std::mt19937& dice)
         HighCut{pick(dice, HighCut::lowest, HighCut::highest)}, Volume{pick(dice, 0, 100)}};
 }
 
+/// A place of Master can also have a Maximizer, which lets all the rest wait a little.
+Effect randomMasterEffect(std::mt19937& dice)
+{
+    if (pick(dice, 0, 2) == 0)
+        return Maximizer{MaximizerLoudness{pick(dice, MaximizerLoudness::lowest, MaximizerLoudness::highest)},
+            MaximizerCeiling{pick(dice, MaximizerCeiling::lowest, MaximizerCeiling::highest)},
+            MaximizerRelease{pick(dice, MaximizerRelease::lowest, MaximizerRelease::highest)}, pick(dice, 0, 3) > 0};
+    return randomEffect(dice);
+}
+
 } // namespace
 
 Song randomSong(std::mt19937& dice)
@@ -108,7 +118,7 @@ Song randomSong(std::mt19937& dice)
         effect = randomEffect(dice);
     for (Effect& effect : song.masterEffects)
         if (pick(dice, 0, 1) == 0)
-            effect = randomEffect(dice);
+            effect = randomMasterEffect(dice);
     for (TrackSettings& track : song.tracks)
         track.sends.at(static_cast<std::size_t>(pick(dice, 0, effectPlaceCount - 1))) = Volume{pick(dice, 0, 100)};
     return song;
@@ -138,7 +148,7 @@ void Performer::editSong()
     case 4: std::reverse(current.order.begin(), current.order.end()); break;
     case 5: track.sends[effectPlace] = Volume{between(0, 100)}; break;
     case 6: current.effects[effectPlace] = randomEffect(dice); break;
-    case 7: current.masterEffects[effectPlace % chainPlaceCount] = randomEffect(dice); break;
+    case 7: current.masterEffects[effectPlace % chainPlaceCount] = randomMasterEffect(dice); break;
     default: {
         const int step = between(0, stepCount - 1);
         pattern.at({between(0, tracksInPattern - 1), step}) = randomSlot(dice, step);

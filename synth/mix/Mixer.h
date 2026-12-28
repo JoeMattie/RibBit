@@ -3,6 +3,7 @@
 #include "core/model/Song.h"
 #include "synth/mix/EffectChain.h"
 #include "synth/mix/EffectRack.h"
+#include "synth/mix/ExtraDelay.h"
 #include "synth/mix/Limiter.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
@@ -115,14 +116,22 @@ public:
     bool isSilent() const { return effects.isSilent() && masterEffects.isSilent() && ends.isEmpty(); }
 
     /// The same, and whatever comes next is mixed as after a long silence.
-    bool isAtRest() const { return effects.isAtRest() && masterEffects.isAtRest() && ends.isEmpty(); }
+    bool isAtRest() const
+    {
+        return effects.isAtRest() && masterEffects.isAtRest() && ends.isEmpty() && clickDelay.isSilent();
+    }
 
-    /// How many samples late everything comes out, because the limiter looks ahead.
-    int delayFrames() const { return limiter ? limiter->delayFrames() : 0; }
+    /// How many samples late everything comes out with these effects on Master, also the click. The limiter looks
+    /// ahead, and so does each Maximizer.
+    int delayFrames(const HeardChain& ofMaster) const
+    {
+        return masterEffects.delayFrames(ofMaster) + (limiter ? limiter->delayFrames() : 0);
+    }
 
 private:
     /// How the effects end. It is empty now.
     StereoBlock roomForEnd();
+    void addClick(StereoBlock out, std::span<const float> samples);
 
     int gainFrames;
     bool isFirstMix = true;
@@ -134,6 +143,8 @@ private:
     Leftovers ends;            ///< Of the effects, with the master volume that they had.
     SmoothGain masterGain;
     SmoothGain clickGain;
+    ExtraDelay clickDelay;     ///< The click goes past the effects of Master, but comes as late as the song.
+    std::vector<float> clicks; ///< Room for them, first the left side and then the right one.
     std::optional<Limiter> limiter; ///< Empty for Limiting::byCaller.
 };
 

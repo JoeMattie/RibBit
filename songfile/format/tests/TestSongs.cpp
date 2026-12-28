@@ -290,6 +290,12 @@ void addRandomEffects(Dice& dice, Song& song)
     fillAtRandom(dice, song.effects);
     if (dice.oneIn(2))
         fillAtRandom(dice, song.masterEffects);
+    if (dice.oneIn(3))
+        song.masterEffects[2] = Maximizer{
+            .loudness = MaximizerLoudness(dice.from(MaximizerLoudness::lowest, MaximizerLoudness::highest)),
+            .ceiling = MaximizerCeiling(dice.from(MaximizerCeiling::lowest, MaximizerCeiling::highest)),
+            .release = MaximizerRelease(dice.from(MaximizerRelease::lowest, MaximizerRelease::highest)),
+            .isOn = dice.oneIn(2)};
     for (TrackSettings& track : song.tracks)
         if (dice.oneIn(3))
             for (Volume& amount : track.sends)
@@ -540,6 +546,25 @@ std::string songWithMasterEffects()
       }
     ]
   })");
+}
+
+std::string songWithMaximizer()
+{
+    return with(songWithMasterEffects(), R"("place": 2,
+        "kind": "filter",
+        "settings": {
+          "type": "high",
+          "cutoff": 45,
+          "resonance": 12
+        })",
+        R"("place": 1,
+        "kind": "maximizer",
+        "on": false,
+        "settings": {
+          "loudness": 9.5,
+          "ceiling": -3.0,
+          "release_ms": 234
+        })");
 }
 
 std::string songWithPumper()

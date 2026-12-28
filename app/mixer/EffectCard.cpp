@@ -113,8 +113,8 @@ EffectCard::EffectCard(int place)
     }
     for (auto* button : std::initializer_list<juce::Component*>{&on, &edit, &takeOut})
         button->setViewportIgnoreDragFlag(true); // Only the empty parts of the card slide the shelf.
-    plus.onClick = [this] {
-        openListOfKinds(plus, [this](const EffectKind& kind) {
+    plus.onClick = [this, place] {
+        openListOfKinds(plus, place, [this](const EffectKind& kind) {
             beforePress();
             if (isEmpty()) // Undo may have brought an effect back while the list was open.
                 onReplace(kind.usual);

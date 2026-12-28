@@ -86,7 +86,7 @@ std::vector<float> playedLeft(const Song& song, double sampleRate, int frames)
     std::vector<float> left(static_cast<std::size_t>(frames));
     std::vector<float> right(static_cast<std::size_t>(frames));
     player.render(PlayableSong(std::make_shared<const Song>(song)), {left, right});
-    left.erase(left.begin(), left.begin() + player.delayFrames());
+    left.erase(left.begin(), left.begin() + player.delayFrames(song.masterEffects));
     return left;
 }
 
@@ -335,6 +335,36 @@ TEST_CASE("a render has every sample of playback through a pumper, and is as lon
     const auto sound = renderedLeft(song, 48000);
     CHECK(sound.size() == dry.size());
     CHECK(sound != dry);
+}
+
+TEST_CASE("a render does not begin later or get longer with a maximizer on Master, and has every sample of playback")
+{
+    Song song = heldNoteSong(1000);
+    song.masterVolume = Volume{20};
+    const auto dry = renderedLeft(song, 48000);
+    SUBCASE("that has nothing to do")
+    {
+        constexpr Maximizer calm{.loudness = MaximizerLoudness{0}};
+        SUBCASE("one") { song.masterEffects[0] = calm; }
+        SUBCASE("four") { song.masterEffects.fill(calm); }
+        SUBCASE("one that is off")
+        {
+            song.masterEffects[3] = Maximizer{.loudness = MaximizerLoudness{48}, .isOn = false};
+        }
+        CHECK((renderedLeft(song, 48000) == dry));
+    }
+    SUBCASE("that makes the song louder")
+    {
+        song.masterEffects[0] = Maximizer{.loudness = MaximizerLoudness{24}};
+        const auto louder = renderedLeft(song, 48000);
+        CHECK(louder.size() == dry.size());
+        const auto beginning = [](const std::vector<float>& sound) {
+            return std::ranges::find_if(sound, [](float sample) { return sample != 0; }) - sound.begin();
+        };
+        CHECK(beginning(louder) == beginning(dry));
+        CHECK(loudestSample(louder) > 1.5f * loudestSample(dry));
+    }
+    checkEndMatchesPlayback(song, 48000);
 }
 
 TEST_CASE("a render waits for an EQ that rings, and has every sample of playback")
