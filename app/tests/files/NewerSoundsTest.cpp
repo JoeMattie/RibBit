@@ -107,7 +107,8 @@ struct NewerSoundsRig {
         for (const auto* control : shown.getParentComponent()->getChildren()) {
             const auto name = control->getTitle().isNotEmpty() ? control->getTitle() : control->getName();
             CAPTURE(name);
-            if (control != &shown && !juce::StringArray{"Velocity", "Glide", "Tempo"}.contains(name))
+            const bool isBehind = juce::StringArray{"Velocity", "Glide", "Automation", "Tempo"}.contains(name);
+            if (control != &shown && control->isVisible() && !isBehind)
                 CHECK_FALSE(control->getBounds().intersects(shown.getBounds()));
         }
         return shown.getDescription();

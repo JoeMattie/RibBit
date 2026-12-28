@@ -1,4 +1,5 @@
 set(sources
+    AutomationCommands.cpp
     Editor.cpp
     InstrumentCommands.cpp
     NewPattern.cpp
@@ -10,6 +11,7 @@ set(sources
     Take.cpp
     TrackLockCommands.cpp)
 set(tests
+    tests/AutomationCommandsTest.cpp
     tests/EditorTest.cpp
     tests/EditWhilePlayingTest.cpp
     tests/HistoryTest.cpp

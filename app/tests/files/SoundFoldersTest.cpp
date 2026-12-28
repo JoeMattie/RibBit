@@ -175,6 +175,25 @@ TEST_CASE("200 sounds in five folders are where they were after a restart")
     CHECK(rig.asked.empty());
 }
 
+TEST_CASE("Rename says which sound gets another name, also while another folder is open")
+{
+    test::TemporaryFolder disk;
+    test::PageRig rig{disk.appFolders()};
+    rig.press(rig.window, "Edit");
+    auto& page = *test::partOf<SynthPage>(rig.window);
+    page.show(SynthPage::Shows::sounds);
+    for (const auto* folder : {"Soft", "Hard"})
+        REQUIRE(rig.app.ownPresets.save({soundCalled("Bass"), folder}));
+    rig.app.ownPresets.changes.sendChangeMessage();
+    rig.settle();
+    rig.press(page, "Hard");
+    rig.press(page, "Bass");
+    rig.press(page, "Soft");
+    rig.press(page, "Rename");
+    auto& line = *test::find<juce::TextEditor>(page.titleRow(), "Name of the sound").getParentComponent();
+    CHECK(test::find<juce::Label>(line, "").getText() == juce::String::fromUTF8("Renames “Bass” in Hard."));
+}
+
 // Draws the page with the list of sounds when this names a folder:
 //   ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures of sounds in folders"
 TEST_CASE("pictures of sounds in folders")

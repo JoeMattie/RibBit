@@ -403,6 +403,14 @@ TEST_CASE("the question before Delete shows the folder too, and shortens only th
     const auto inLongFolder = questionAbout(zName, longName);
     CHECK_FALSE(looksTheSame(inLongFolder, questionAbout(zName, "Pads")));
     CHECK_FALSE(looksTheSame(inLongFolder, questionAbout(zName.substr(0, zName.size() - 1) + "2", longName)));
+
+    const std::string wide(PresetList::longestName, 'W'); // Twice, that is more than there is room for.
+    const auto tooLong = questionAbout(wide, wide);
+    CHECK_FALSE(looksTheSame(tooLong, questionAbout(wide.substr(1) + "2", wide)));
+    const auto lastRowOf = [](const juce::Image& image) {
+        return image.getClippedImage(image.getBounds().removeFromBottom(1));
+    };
+    CHECK(looksTheSame(lastRowOf(tooLong), lastRowOf(questionAbout("Zoom", "Pads")))); // Nothing goes over the edge.
 }
 
 TEST_CASE("saving a sound again after it was deleted is no step for Undo")
