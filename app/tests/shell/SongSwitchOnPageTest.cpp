@@ -92,7 +92,7 @@ TEST_CASE("a click on A or B leaves the Song window, the Edit panel and the Mixe
 {
     SwitchPage rig;
     for (const char* text : {"Edit", "Mixer", "Song"}) {
-        CAPTURE(text);
+        CAPTURE(juce::String{text});
         rig.clickText(text);
         const auto opened = rig.all<LargePanel>();
         REQUIRE(opened.size() == 1);
@@ -209,7 +209,7 @@ TEST_CASE("the key beside ] goes to the other song, whatever is open beside the 
     SwitchPage rig;
     CHECK(rig.canSwitch());
     for (const char* text : {"Edit", "Mixer", "Song"}) {
-        CAPTURE(text);
+        CAPTURE(juce::String{text});
         rig.clickText(text);
         REQUIRE(rig.isPanelOpen());
         CHECK(rig.canSwitch());
@@ -288,6 +288,14 @@ TEST_CASE("while somebody types, the key belongs to the text or the number")
         author.grabKeyboardFocus();
         CHECK(rig.doesNothing());
         CHECK(author.getText() == juce::String::charToString(switchKey().getTextCharacter()));
+    }
+    SUBCASE("an accent that waits for its letter, which the text leaves to others")
+    {
+        rig.clickText("Song");
+        find<juce::TextEditor>(rig.page, "Author").grabKeyboardFocus();
+        const auto before = rig.desk.songInView();
+        rig.type(juce::KeyPress{switchKey().getKeyCode()});
+        CHECK(rig.desk.songInView() == before);
     }
     SUBCASE("a title, which cannot have every sign")
     {

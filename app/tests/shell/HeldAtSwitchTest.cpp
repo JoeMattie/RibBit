@@ -114,7 +114,7 @@ TEST_CASE("a button that is held when another song comes into view does nothing 
     using Source = juce::MouseInputSource::InputSourceType;
     for (const Source source : {Source::mouse, PageWithButtons::pen}) {
         for (const char* title : {"Paste", "Clear", "Play", "Faster", "Clone", "Next instrument"}) {
-            CAPTURE(title);
+            CAPTURE(juce::String{title});
             CAPTURE(source == Source::mouse);
             TwoOnPage rig;
             auto& button = find(rig.page, title);
@@ -145,7 +145,7 @@ TEST_CASE("a button that repeats stops at another song until its next press, als
 {
     for (const char* title :
          {"Slower", "Faster", "Scroll back", "Scroll forward", "Lower pattern number", "Higher pattern number"}) {
-        CAPTURE(title);
+        CAPTURE(juce::String{title});
         TwoLongOnPage rig;
         auto& button = rig.watch(title);
         REQUIRE(button.isEnabled());

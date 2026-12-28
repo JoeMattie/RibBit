@@ -151,10 +151,18 @@ TEST_CASE("pictures of A and B")
     for (const auto& skin : look::readyMadeSkins()) {
         const test::SkinForATest chosen{skin.skin};
         test::QuickPage rig;
+        bool isGuideOpen = false;
+        const auto point = [&] {
+            rig.window.releaseAt(rig.page, {1.0f, 1.0f}, rig.time += 1000);
+            if (isGuideOpen) // Its sign is left of Cut.
+                rig.window.releaseAt(test::find(rig.page, "Cut"), {-14.0f, 22.0f}, rig.time += 1000);
+            rig.settle();
+        };
         const auto save = [&](const juce::String& name) {
             for (const juce::Point size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
                 rig.page.setSize(size.x, size.y);
                 rig.settle();
+                point();
                 const auto file = name + "-" + juce::String{size.x} + "-" + skin.name + ".png";
                 CHECK(savePicture(rig.page, juce::File{folder}.getChildFile(file)).wasOk());
             }
@@ -182,9 +190,9 @@ TEST_CASE("pictures of A and B")
         save("2-a-in-view-and-plays");
         press("B");
         save("3-b-in-view-while-a-plays");
-        rig.window.releaseAt(test::find(rig.page, "Cut"), {-14.0f, 22.0f}, rig.time += 1000); // Left of it.
-        rig.settle();
+        isGuideOpen = true;
         save("4-with-the-keys");
+        isGuideOpen = false;
         rig.app.workspace.togglePlay();
         listen();
         save("5-b-has-taken-over");
