@@ -2,6 +2,7 @@
 
 #include "core/playback/Sequencer.h"
 #include "synth/engine/PlayableSong.h"
+#include "synth/mix/Mixer.h"
 
 #include <array>
 #include <cstddef>
@@ -43,8 +44,7 @@ public:
     void forgetChanges();
 
     std::span<const InstrumentSound> instruments() const { return sounds; }
-    const std::array<TrackSettings, trackCount>& tracks() const { return trackSettings; }
-    Volume masterVolume() const { return master; }
+    const FaderPlaces& faders() const { return faderPlaces; }
 
 private:
     struct Change {
@@ -81,8 +81,8 @@ private:
     std::optional<int> lastPlace;
 
     std::vector<InstrumentSound> sounds;
-    std::array<TrackSettings, trackCount> trackSettings{};
-    Volume master{Volume::highest};
+    std::array<TrackSettings, trackCount> switches{}; ///< Only MUTE and SOLO count here.
+    FaderPlaces faderPlaces;
 };
 
 } // namespace iconsequence

@@ -2,6 +2,7 @@
 
 #include "core/model/Instrument.h"
 #include "core/model/Values.h"
+#include "core/support/MapCount.h"
 
 #include <map>
 #include <optional>
@@ -35,6 +36,7 @@ struct AutomationNote {
     /// this column, with the setting of the song. A choice, a pitch of the arpeggiator, MUTE and SOLO do not slide. They
     /// change on this step.
     bool glide = false;
+    MapCount mapCount{};
 
     friend bool operator==(const AutomationNote&, const AutomationNote&) = default;
 };

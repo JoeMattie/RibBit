@@ -3,6 +3,7 @@
 #include "core/model/Automation.h"
 #include "core/model/Identity.h"
 #include "core/model/Values.h"
+#include "core/support/MapCount.h"
 
 #include <algorithm>
 #include <array>
@@ -128,6 +129,7 @@ struct Pattern {
     Automation automation{};
     /// The app keeps it, but does not show it yet.
     std::optional<OwnColour> colour{};
+    MapCount mapCount{};
 
     /// Throws std::out_of_range when the position is outside the pattern.
     Slot& at(SlotPosition position)
