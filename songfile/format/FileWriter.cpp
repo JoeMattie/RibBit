@@ -1,5 +1,6 @@
 #include "songfile/format/FileWriter.h"
 
+#include "songfile/format/ArpeggiatorUse.h"
 #include "songfile/format/AutomationRules.h"
 #include "songfile/format/ColourText.h"
 #include "songfile/format/DrawnWaveText.h"
@@ -59,12 +60,13 @@ private:
     void writeEffect(const Reverb& reverb);
     void writeEffect(const TrackFilter& filter);
     void writeEffect(const Eq& eq);
-    void writeInstrument(int number, const Instrument& sound);
+    void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed);
     void writeSavedSounds(const std::vector<Instrument>& sounds);
-    void writeSoundFields(const Instrument& sound);
-    void writeSettings(const Instrument& sound);
+    void writeSoundFields(const Instrument& sound, bool arpIsPlayed);
+    void writeSettings(const Instrument& sound, bool arpIsPlayed);
     void writeOscillators(const Instrument& sound, std::size_t& unknownBytes);
-    void writeSettings(const SoundSettings& settings, const SoundRules& known, std::size_t& unknownBytes);
+    void writeSettings(const SoundSettings& settings, const SoundRules& known, bool arpIsPlayed,
+                       std::size_t& unknownBytes);
     void writeSetting(const SettingRule* rule, const ControlValue& value, std::size_t mostSize);
     void writePattern(const Pattern& pattern);
     void writeCell(SlotPosition position, const Slot& slot);
@@ -136,8 +138,11 @@ void FileWriter::writeSong(const Song& song)
 
     json.name("instruments");
     json.beginList();
-    for (std::size_t index = 0; index < song.instruments.size() && canGoOn(); ++index)
-        writeInstrument(static_cast<int>(index) + InstrumentNumber::lowest, song.instruments[index]);
+    const ArpeggiatorUse use(song);
+    for (std::size_t index = 0; index < song.instruments.size() && canGoOn(); ++index) {
+        const int number = static_cast<int>(index) + InstrumentNumber::lowest;
+        writeInstrument(number, song.instruments[index], use.has(number));
+    }
     json.endList();
 
     if (!song.savedSounds.empty())
@@ -294,12 +299,12 @@ void FileWriter::writeEffect(const Eq& eq)
     json.endObject();
 }
 
-void FileWriter::writeInstrument(int number, const Instrument& sound)
+void FileWriter::writeInstrument(int number, const Instrument& sound, bool arpIsPlayed)
 {
     json.beginObject();
     whole("number", number);
     colour("colour", sound.colour);
-    writeSoundFields(sound);
+    writeSoundFields(sound, arpIsPlayed);
     json.endObject();
 }
 
@@ -311,7 +316,7 @@ void FileWriter::writeSavedSounds(const std::vector<Instrument>& sounds)
         if (!canGoOn())
             break;
         json.beginObject();
-        writeSoundFields(sound);
+        writeSoundFields(sound, false);
         json.endObject();
     }
     json.endList();
@@ -321,24 +326,24 @@ void FileWriter::writeSound(const Instrument& sound)
 {
     json.name("sound");
     json.beginObject();
-    writeSoundFields(sound);
+    writeSoundFields(sound, false);
     json.endObject();
 }
 
-void FileWriter::writeSoundFields(const Instrument& sound)
+void FileWriter::writeSoundFields(const Instrument& sound, bool arpIsPlayed)
 {
     text("name", sound.name);
     flag("drum", sound.isDrum);
     whole("synthVersion", sound.synthVersion.value());
-    writeSettings(sound);
+    writeSettings(sound, arpIsPlayed);
 }
 
-void FileWriter::writeSettings(const Instrument& sound)
+void FileWriter::writeSettings(const Instrument& sound, bool arpIsPlayed)
 {
     json.name("settings");
     json.beginObject();
     std::size_t unknownBytes = 0;
-    writeSettings(sound.controls, rules, unknownBytes);
+    writeSettings(sound.controls, rules, arpIsPlayed, unknownBytes);
     if (hasOtherOscillators(sound))
         writeOscillators(sound, unknownBytes);
     json.endObject();
@@ -360,16 +365,17 @@ void FileWriter::writeOscillators(const Instrument& sound, std::size_t& unknownB
             continue;
         }
         json.beginObject();
-        writeSettings(oscillator, rulesOfOthers, unknownBytes);
+        writeSettings(oscillator, rulesOfOthers, false, unknownBytes);
         json.endObject();
     }
     json.endList();
 }
 
-void FileWriter::writeSettings(const SoundSettings& settings, const SoundRules& known, std::size_t& unknownBytes)
+void FileWriter::writeSettings(const SoundSettings& settings, const SoundRules& known, bool arpIsPlayed,
+                               std::size_t& unknownBytes)
 {
     bool first = true;
-    for (const auto& [id, value] : settingsForFile(settings, known)) {
+    for (const auto& [id, value] : settingsForFile(settings, known, arpIsPlayed)) {
         const SettingRule* rule = ruleForName(id, known);
         const bool counts = isUnknown(rule, value) || std::holds_alternative<DrawnWave>(value); // As older releases do.
         if (counts && unknownBytes + leastBytesInSong(id, value) > mostUnknownBytes) {
@@ -473,7 +479,7 @@ void FileWriter::writeCell(SlotPosition position, const Slot& slot)
     json.endObject();
 }
 
-/// Always all five, so an arp note stays one also when only one of them is left, or none.
+/// Always all five, so an arp note stays one also when only the first is left, which is the note itself.
 void FileWriter::writeArp(const ArpPitches& arp)
 {
     std::string list = "[";
@@ -515,14 +521,35 @@ bool hasLateSetting(const SoundSettings& settings, const SoundRules& rules)
 {
     return std::ranges::any_of(rules.settings, [&](const SettingRule& rule) {
         const auto setting = settings.find(rule.id);
-        return rule.leftOutUnlessChanged && setting != settings.end() && setting->second != rule.startingValue;
+        return rule.leftOutUnlessChanged && !rule.ofArpeggiator && setting != settings.end()
+            && setting->second != rule.whenMissing;
     });
 }
 
-/// The number of the newest thing in the sound, so that older releases open all other files without a message.
-int versionFor(const Instrument& sound, const FileKind& kind, const SoundRules& rules)
+bool hasLaterChoice(const SoundSettings& settings, const SoundRules& rules)
 {
-    if (usesArpeggiator(sound.controls, rules))
+    return std::ranges::any_of(rules.settings, [&](const SettingRule& rule) {
+        const auto setting = settings.find(rule.id);
+        return setting != settings.end() && isLaterChoice(rule, setting->second);
+    });
+}
+
+bool givesLaterChoice(const Pattern& pattern, const SoundRules& rules)
+{
+    const auto isLater = [&](const auto& change) {
+        const SettingRule* rule = ruleForControl(change.first, rules);
+        return rule && isLaterChoice(*rule, change.second);
+    };
+    return std::ranges::any_of(
+        pattern.automation, [&](const auto& entry) { return std::ranges::any_of(entry.second.changes, isLater); });
+}
+
+/// The number of the newest thing in the sound, so that older releases open all other files without a message.
+int versionFor(const Instrument& sound, const FileKind& kind, const SoundRules& rules, bool arpIsPlayed)
+{
+    if (hasLaterChoice(sound.controls, rules))
+        return kind.laterSpeedVersion;
+    if (needsArpeggiatorInFile(sound.controls, rules, arpIsPlayed))
         return kind.arpeggiatorVersion;
     const auto hasDrawnWave = [](const SoundSettings& settings) {
         return settings.contains(std::string(drawnWaveSetting));
@@ -583,9 +610,14 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
         version = automationVersion;
     if (std::ranges::any_of(song.patterns, hasArpNote))
         version = std::max(version, songFile.arpeggiatorVersion);
-    for (const std::vector<Instrument>* sounds : {&song.instruments, &song.savedSounds})
-        for (const Instrument& sound : *sounds)
-            version = std::max(version, versionFor(sound, songFile, rules));
+    if (std::ranges::any_of(song.patterns, [&](const Pattern& pattern) { return givesLaterChoice(pattern, rules); }))
+        version = std::max(version, songFile.laterSpeedVersion);
+    const ArpeggiatorUse use(song);
+    int number = 0;
+    for (const Instrument& sound : song.instruments)
+        version = std::max(version, versionFor(sound, songFile, rules, use.has(++number)));
+    for (const Instrument& sound : song.savedSounds)
+        version = std::max(version, versionFor(sound, songFile, rules, false));
     if (usesEffects(song))
         for (const Effect& effect : song.effects)
             version = std::max(version, versionFor(effect));
@@ -600,7 +632,7 @@ std::optional<std::string> writeFinishedSound(const Instrument& sound, const Sou
     if (!fitsIntoSong(sound, rules))
         return std::nullopt;
     FileWriter writer(rules);
-    writer.beginFile(soundFile, versionFor(sound, soundFile, rules));
+    writer.beginFile(soundFile, versionFor(sound, soundFile, rules, false));
     writer.writeSound(sound);
     return writer.finish();
 }

@@ -163,7 +163,7 @@ TEST_CASE("an armed note is the same after saving and opening, whichever control
     const SoundRules rules = soundRulesOf(controlTable());
     for (const ControlInfo& info : controlTable()) {
         const ControlName name{.owner = ControlName::Owner::instrument, .number = 1, .setting = std::string{info.id}};
-        if (!ControlName::from(name.text()))
+        if (info.control == Control::arpeggio1 || !ControlName::from(name.text()))
             continue; // An automation note cannot change it.
         CAPTURE(name.setting);
         for (const double value : {valueAt(info, 0), valueAt(info, 0.37), valueAt(info, 1)}) {
