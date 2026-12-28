@@ -4,8 +4,12 @@
 #include "core/edit/TrackLockCommands.h"
 #include "tests/support/Songs.h"
 
+#include <algorithm>
+#include <cmath>
+#include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -434,7 +438,7 @@ TEST_CASE("keys that are held write their chord into the song where they went do
     CHECK(rig.app.editor.song() == songNamed("A"));
 }
 
-TEST_CASE("a slider that is held changes each song in a step of its own")
+TEST_CASE("what a slider does before the switch and after its next press is a step of its own in each song")
 {
     TwoSongs rig;
     Workspace& workspace = rig.workspace;
@@ -442,6 +446,7 @@ TEST_CASE("a slider that is held changes each song in a step of its own")
     REQUIRE(workspace.change(setTempo(Tempo{97}), &slider));
     rig.change();
     CHECK_FALSE(workspace.isHeld(&slider));
+    workspace.letGoOfSlider(&slider); // The hand goes up only now.
     REQUIRE(workspace.change(setTempo(Tempo{98}), &slider));
     workspace.letGoOfSlider(&slider);
     workspace.undo();
@@ -462,6 +467,27 @@ TEST_CASE("what is half done, armed or dragged ends with the other song")
         workspace.pressSelect();
         rig.change();
         CHECK_FALSE(workspace.isHalfDone());
+    }
+    SUBCASE("Clone")
+    {
+        workspace.pressClone();
+        REQUIRE(workspace.isCloning());
+        rig.change();
+        CHECK_FALSE(workspace.isHalfDone());
+    }
+    SUBCASE("slots that are carried")
+    {
+        workspace.select(SlotRect::spanning({0, 0}, {0, 3}));
+        workspace.carrySelection({0, 1});
+        REQUIRE(workspace.isCarrying());
+        rig.change();
+        CHECK_FALSE(workspace.isCarrying());
+        CHECK(rig.app.editor.song() == songNamed("B"));
+        rig.change();
+        CHECK_FALSE(rig.noteAt(0, 0));
+        CHECK(rig.noteAt(0, 4));
+        workspace.undo();
+        CHECK(rig.app.editor.song() == songNamed("A"));
     }
     SUBCASE("an armed automation note")
     {
@@ -490,6 +516,128 @@ TEST_CASE("what is half done, armed or dragged ends with the other song")
         rig.runSteps(1);
         CHECK(rig.app.engine.takeLevels().tracks.at(0) > 0.01f);
     }
+}
+
+TEST_CASE("a drag that has not ended is not heard any more when its song goes on in the background")
+{
+    const auto soundAfterSwitch = [](const std::function<void(Workspace&)>& drag) {
+        TwoSongs rig;
+        rig.workspace.setDragging(true);
+        drag(rig.workspace);
+        rig.workspace.togglePlay();
+        rig.change();
+        rig.runSteps(2); // What the drag has sounded by itself is over then.
+        rig.run(3000);
+        std::vector<float> left(2 * Rig::framesPerStep), right(left.size());
+        rig.app.engine.process(left.data(), right.data(), static_cast<int>(left.size()));
+        return left;
+    };
+    const auto greatest = [](const std::vector<float>& sound, const std::vector<float>& other) {
+        float most = 0;
+        for (std::size_t frame = 0; frame < sound.size(); ++frame)
+            most = std::max(most, std::abs(sound[frame] - other[frame]));
+        return most;
+    };
+    const auto expected = soundAfterSwitch([](Workspace&) {});
+    REQUIRE(greatest(expected, std::vector<float>(expected.size())) > 0.01f);
+    const auto erasing = [](Workspace& workspace) { workspace.tryErasing(SlotRect::spanning({0, 0}, {0, 3})); };
+    CHECK(greatest(expected, soundAfterSwitch(erasing)) < silent);
+    const auto movingUp = [](Workspace& workspace) { workspace.tryPitches({{{0, 3}, Pitch{75}}}, std::nullopt); };
+    CHECK(greatest(expected, soundAfterSwitch(movingUp)) < silent);
+}
+
+TEST_CASE("Stop in the song that is still heard ends both, before and after the other one takes over")
+{
+    for (const bool isOver : {false, true}) {
+        for (const bool playsAgain : {false, true}) {
+            CAPTURE(isOver);
+            CAPTURE(playsAgain);
+            TwoSongs rig;
+            Workspace& workspace = rig.workspace;
+            rig.app.toggles.set(Toggle::playFromPatternStart, true);
+            workspace.togglePlay();
+            rig.playStepByStep(2);
+            rig.run(1000);
+            rig.change();
+            workspace.togglePlay();
+            rig.change();
+            if (isOver)
+                rig.process(5500); // The sound is still on its way to the ears.
+            const PlayState other = isOver ? PlayState::playing : PlayState::stopped;
+            REQUIRE(rig.app.engine.playheadInBackground().state == other);
+            REQUIRE(workspace.isPlaying());
+            REQUIRE_FALSE(workspace.isPlayingInBackground()); // Because this one is still heard.
+            workspace.togglePlay();
+            CHECK_FALSE(workspace.isPlaying());
+            CHECK_FALSE(workspace.isPlayingInBackground()); // At once, and not only when the ears have got there.
+            if (playsAgain)
+                workspace.togglePlay(); // A new Play, so From start counts.
+            rig.run(100);
+            CHECK(workspace.isPlaying() == playsAgain);
+            CHECK(workspace.playhead() == PlayPosition{0, playsAgain ? 0 : 2});
+            rig.playStepByStep(2);
+            CHECK_FALSE(workspace.isPlayingInBackground());
+            CHECK(rig.app.engine.playheadInBackground().state == PlayState::stopped);
+            CHECK((rig.run(4 * Rig::framesPerStep) > silent) == playsAgain);
+        }
+    }
+}
+
+TEST_CASE("Stop in the song that has taken over leaves nothing playing, and Stop of its waiting Play only that one")
+{
+    TwoSongs rig;
+    Workspace& workspace = rig.workspace;
+    workspace.togglePlay();
+    rig.playStepByStep(1);
+    rig.change();
+    workspace.togglePlay();
+    bool otherGoesOn = false;
+    SUBCASE("before the takeover") { otherGoesOn = true; }
+    SUBCASE("after it") { rig.playStepByStep(2); }
+    workspace.togglePlay();
+    rig.playStepByStep(1);
+    CHECK_FALSE(workspace.isPlaying());
+    CHECK(workspace.isPlayingInBackground() == otherGoesOn);
+}
+
+TEST_CASE("a key that goes up while the engine has no room for it ends in its own song, and none in the other one")
+{
+    TwoSongs rig;
+    Workspace& workspace = rig.workspace;
+    workspace.setWriting(false); // So that the cursor stays, and both keys sound on one track.
+    workspace.select(SlotRect::single({4, 8}));
+    workspace.pressKey(Pitch{50});
+    rig.run(1000);
+    rig.fillQueue();
+    rig.change();
+    rig.run(1000); // Now there is room again.
+    const Press inOther = workspace.pressKey(Pitch{50});
+    rig.waitForTimers();
+    rig.runSteps(4);
+    rig.app.engine.takeLevels();
+    rig.runSteps(1);
+    CHECK(rig.app.engine.takeLevels().tracks.at(4) > 0.01f);
+    workspace.letGo(inOther);
+    rig.runSteps(4);
+    CHECK(rig.run(Rig::framesPerStep) < silent);
+}
+
+TEST_CASE("the playhead of the song in the background is at once in the column that comes into view")
+{
+    TwoSongs rig;
+    Workspace& workspace = rig.workspace;
+    workspace.togglePlay();
+    rig.playStepByStep(2);
+    rig.run(100);
+    rig.change();
+    workspace.showPlace(1);
+    CHECK(workspace.isPlayheadShown());
+    CHECK(workspace.playhead() == PlayPosition{1, 2});
+    REQUIRE(workspace.change(removeFromOrder(1)));
+    rig.deliverChanges();
+    REQUIRE(workspace.shownPlace() == 0);
+    CHECK(workspace.isPlayheadShown());
+    CHECK(workspace.playhead() == PlayPosition{0, 2});
 }
 
 TEST_CASE("an edit of the order that the screen has not heard of yet still moves the group and the column in view")
@@ -547,13 +695,6 @@ TEST_CASE("the first paste in the other song lands where the copy was taken, whe
         rig.change();
         workspace.goToSlot({0, 2});
     }
-    SUBCASE("into a song that is opened there")
-    {
-        workspace.selectTrack();
-        workspace.copy();
-        rig.change();
-        REQUIRE(workspace.openSong(emptySong("C")).ok());
-    }
     SUBCASE("after a recording has moved the cursor")
     {
         workspace.selectTrack();
@@ -601,6 +742,37 @@ TEST_CASE("a paste goes to the cursor after the first one, once the person has m
         rig.change();
         workspace.paste();
         expected = {0, 4};
+    }
+    SUBCASE("moved after it and back again")
+    {
+        workspace.selectTrack();
+        workspace.copy();
+        rig.change();
+        workspace.tapSlot(expected);
+        expected = {0, 3};
+        workspace.tapSlot(expected);
+    }
+    SUBCASE("tapped where a recording had left it")
+    {
+        workspace.selectTrack();
+        workspace.copy();
+        workspace.setRecordOn(true);
+        workspace.togglePlay();
+        rig.playStepByStep(2);
+        rig.change();
+        expected = {0, 1};
+        REQUIRE(workspace.cursor() == expected);
+        workspace.tapSlot(expected);
+    }
+    SUBCASE("in a song that is opened there, after a copy from another row")
+    {
+        workspace.tapSlot({tracksInPattern, 3});
+        workspace.selectTrack();
+        workspace.copy();
+        rig.change();
+        REQUIRE(workspace.openSong(emptySong("C")).ok());
+        rig.deliverChanges();
+        expected = {0, 0};
     }
     SUBCASE("in the same song")
     {

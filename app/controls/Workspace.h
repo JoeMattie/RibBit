@@ -59,6 +59,7 @@ struct PlaybackOfSong {
     /// From the moment the engine accepts Play until it accepts Stop, or runs out of steps to play. It stays on in the
     /// background, so ask goesOnInBackground().
     bool playing = false;
+    bool wasPlayedLast = false;    // Of the two songs, this one got the latest Play.
     std::uint64_t playCommand = 0; // The last Play. What is heard from before it is out of date.
     std::uint64_t jumpCommand = 0; // The last jump. What is heard from before it does not change the screen.
     std::optional<Identity> goal;  // The place in the order that the last Play or jump went for.
@@ -584,6 +585,7 @@ private:
     std::optional<PlaceRange> groupInHistory() const;
     void replaceGroup(std::optional<PlaceRange>);
     void followPlayback();
+    void followSongInBackground();
     void followTo(const Playhead&);
     void goTo(int place, std::optional<int> row);
     void select(int place, std::optional<int> row, bool isGroupChosen, std::optional<Identity> heldLoop = std::nullopt);
@@ -660,6 +662,7 @@ private:
     void step(int steps);
     SlotPosition moveBySteps(int steps);
     void placeCursor(SlotPosition, const SlotRect& newSelection);
+    void forgetPlaceOfCopy();
     /// The same when it was not the person who moved it. See paste().
     void carryCursorTo(SlotPosition, const SlotRect& newSelection);
     void selectWritten(const SlotRect&);

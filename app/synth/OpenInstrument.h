@@ -290,6 +290,11 @@ private:
         std::array<ControlValues, mostOscillators> oscillators;
     };
     std::optional<Seen> seenNow() const;
+    // What was said about the file of a sound when it was loaded.
+    struct Told {
+        SoundAt sound;
+        juce::String message;
+    };
     void openWhatChanged();
     void openWhatIsInNote();
     void followSolo();
@@ -304,7 +309,7 @@ private:
     Status saveInSong(const juce::String& name);
     Status saveInFolder(const juce::String& name, const std::string& folder);
     Result<OwnPreset> ownPresetFrom(const OwnPresetId&) const; // The open sound, under this name in this folder.
-    void tellIfNewer(const SoundId& loaded);
+    void tellAboutFile(const SoundId& loaded);
     bool isDeleted(const SoundId&) const;
     void remember(const SoundId&);
     void rememberPresetOf(const Instrument&);
@@ -336,7 +341,7 @@ private:
     // was opened or somebody chose the sound, and then each time that somebody saved it. More careful than the names
     // above, because save() asks nobody.
     std::map<Identity, std::vector<Instrument>> versions;
-    std::optional<SoundAt> toldIsNewer; // While it is open, the message about it may stay.
+    std::optional<Told> toldAbout; // While its sound is open, the message may stay.
     std::weak_ptr<const Turn> turnByFinger;
     std::optional<Seen> lastSeen; // By followSong(), or after a change that was made here.
     std::optional<OscillatorAt> chosenOscillator; // Of a sound that may not be open any more. Another one opens its first.
