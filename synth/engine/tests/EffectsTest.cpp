@@ -473,14 +473,29 @@ TEST_CASE("a send slides on through an automation note on its way, so two short 
     CHECK(loudest(apart) < 0.0001f * loudest(expected));
 }
 
-TEST_CASE("the first note is sent as its automation note says from its first sample on, also at a later start")
+TEST_CASE("the first note has its effects as its automation note says from its first sample on, also at a later start")
 {
     Song byHand = shortNoteWithEchoes();
-    SUBCASE("to a delay") {}
-    SUBCASE("through a filter") { byHand.effects[0] = TrackFilter{.cutoff = Cutoff{300}}; }
-    Song automated = byHand;
-    automated.tracks[0].sends[0] = Volume{0};
-    automated.patterns[0].automation[{0, 0}].changes = {{"track.1.send_1", 100.0}};
+    Song automated;
+    const auto sendsByNote = [&] {
+        automated = byHand;
+        automated.tracks[0].sends[0] = Volume{0};
+        automated.patterns[0].automation[{0, 0}].changes = {{"track.1.send_1", 100.0}};
+    };
+    SUBCASE("a send to a delay") { sendsByNote(); }
+    SUBCASE("a send through a filter")
+    {
+        byHand.effects[0] = TrackFilter{.cutoff = Cutoff{300}};
+        sendsByNote();
+    }
+    SUBCASE("the settings of a filter")
+    {
+        byHand.effects[0] = TrackFilter{.cutoff = Cutoff{300}, .resonance = Resonance{70}};
+        automated = byHand;
+        automated.effects[0] = TrackFilter{.cutoff = Cutoff{9000}, .resonance = Resonance{0}};
+        automated.patterns[0].automation[{0, 0}].changes = {
+            {"effect.1.filter.cutoff", 300.0}, {"effect.1.filter.resonance", 70.0}};
+    }
     const std::vector<float> expected = soundOf(byHand, 10 * step);
     REQUIRE(expected != soundOf(withoutAutomation(automated), 10 * step));
 
