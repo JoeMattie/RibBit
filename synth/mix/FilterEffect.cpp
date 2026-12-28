@@ -52,6 +52,7 @@ void FilterEffect::follow(const HeardFilter& wanted, const Amounts& amounts)
     if (std::ranges::none_of(amountOf, isUsed)) // Nobody can hear a jump.
         arrive();
     moveTo(amounts);
+    isIn = true;
 }
 
 void FilterEffect::arrive()
@@ -65,6 +66,7 @@ void FilterEffect::arrive()
 void FilterEffect::leave()
 {
     moveTo({});
+    isIn = false;
 }
 
 void FilterEffect::moveTo(const Amounts& amounts)
@@ -73,7 +75,7 @@ void FilterEffect::moveTo(const Amounts& amounts)
         if (isNew)
             amountOf[track].jumpTo(amounts[track].now);
         else
-            amountOf[track].follow(amounts[track], moveFrames);
+            amountOf[track].follow({amounts[track].now, amounts[track].slides && isIn}, moveFrames);
     }
     isNew = false;
 }
