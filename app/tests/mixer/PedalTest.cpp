@@ -5,6 +5,7 @@
 #include "MixerRig.h"
 #include "look/Skins.h"
 #include "mixer/pedals/GlassDelay.h"
+#include "mixer/pedals/OceanReverb.h"
 #include "mixer/pedals/PedalSlider.h"
 #include "mixer/pedals/SharkCompressor.h"
 #include "mixer/pedals/ToadFilter.h"
@@ -40,7 +41,8 @@ std::shared_ptr<const mixer::PedalDesign> changedFilter(void (*change)(mixer::Pe
     return std::make_shared<const mixer::PedalDesign>(std::move(design));
 }
 
-const juce::StringArray names{"Left", "Right", "Repeats", "High cut", "Volume"};
+// Everything that looks like a pedal. With Sync, another Gap stands in the same place.
+const std::vector<Effect> onPedals{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{}, Compressor{}};
 
 // Of the two pixels that differ most, of 255.
 int greatestDifference(const juce::Image& one, const juce::Image& other)
@@ -83,29 +85,64 @@ TEST_CASE("half of a picture has the mean of four pixels in each of its own")
     CHECK(half.getPixelAt(1, 0) == juce::Colour{0xff204060});
 }
 
-TEST_CASE("each control of the delay pedal has a field for a finger, and none lies over another")
+TEST_CASE("each control of a pedal has a field of its own, and its words fit")
 {
-    PedalRig rig;
-    const auto whole = rig.card().getLocalBounds();
-    CHECK(whole.getWidth() == mixer::glassDelayWidth);
-    auto& cross = test::find(*rig.panel, "Remove FX 1");
-    std::vector<juce::Rectangle<int>> fields{rig.on().getBounds(), cross.getBounds()};
-    for (const auto& name : names) {
-        CAPTURE(name);
-        auto& slider = rig.slider(name);
-        const auto field = rig.card().getLocalArea(&slider, slider.getLocalBounds());
-        CHECK(field.getWidth() >= look::size::touchTarget);
-        CHECK(field.getHeight() >= look::size::touchTarget);
-        CHECK(whole.contains(field));
-        for (const auto& other : fields)
-            CHECK_FALSE(field.intersects(other));
-        fields.push_back(field);
-        CHECK(rig.card().getComponentAt(field.getCentre()) == &slider);
-        for (const auto& cap : {slider.place().lowest, slider.place().highest})
-            CHECK(field.toFloat().contains({cap.x - 11.2f, cap.y - 12.4f, 22.4f, 17.7f})); // All that is drawn of it.
+    for (const auto& effect : onPedals) {
+        const auto& kind = *mixer::kindOf(effect);
+        CAPTURE(std::string{kind.name});
+        PedalRig rig;
+        rig.set(effect);
+        auto& card = rig.card();
+        const auto design = kind.pedal();
+        const auto whole = card.getLocalBounds();
+        CHECK(whole.getWidth() == kind.width);
+        std::vector<juce::Rectangle<int>> fields;
+        const auto addFieldOf = [&](juce::Component& control) {
+            fields.push_back(card.getLocalArea(&control, control.getLocalBounds()));
+            CHECK(card.getComponentAt(fields.back().getCentre()) == &control);
+        };
+        addFieldOf(rig.on());
+        addFieldOf(test::find(*rig.panel, "Remove FX 1"));
+
+        size_t row = 0, button = 0;
+        for (const auto& [settings, buttons] : kind.rows) {
+            for (const auto& setting : settings) {
+                if (!setting.isShown(effect))
+                    continue;
+                CAPTURE(std::string{setting.name});
+                const auto& place = design->sliders.at(row++);
+                auto* slider = dynamic_cast<PedalSlider*>(card.getComponentAt(place.field.getCentre()));
+                REQUIRE(slider != nullptr);
+                CHECK(slider->getTitle() == "FX 1 " + juce::String(kind.name) + " " + setting.name);
+                addFieldOf(*slider);
+                CHECK(place.field.getWidth() >= look::size::touchTarget);
+                CHECK(place.field.getHeight() >= look::size::touchTarget);
+                const auto drawnOfCap = place.isUpright() ? juce::Rectangle{-11.2f, -12.5f, 22.4f, 17.8f}
+                                                          : juce::Rectangle{-7.2f, -14.8f, 14.3f, 22.3f};
+                for (const auto& cap : {place.lowest, place.highest})
+                    CHECK(place.field.toFloat().contains(drawnOfCap + cap));
+                CHECK(fits(look::font::label(), setting.name, place.name));
+                for (int amount = setting.lowest; amount <= setting.highest; ++amount) {
+                    CAPTURE(amount);
+                    CHECK(fits(look::font::heading(), setting.text(amount), place.value));
+                }
+            }
+            for (const auto& each : buttons) {
+                addFieldOf(test::find(*rig.panel, "FX 1 " + juce::String(kind.name) + " " + each.name));
+                const auto& place = design->buttons.at(button++);
+                CHECK(fits(look::font::label(), each.text, place.face.toNearestInt()));
+            }
+        }
+        for (size_t one = 0; one < fields.size(); ++one) {
+            CAPTURE(fields[one].toString());
+            CHECK(whole.contains(fields[one]));
+            for (size_t other = one + 1; other < fields.size(); ++other)
+                CHECK_FALSE(fields[one].intersects(fields[other]));
+        }
+        CHECK(fits(look::font::heading(), "FX 8", design->place));
+        CHECK(fits(look::font::label(), mixer::shortNameOf(effect), design->kind));
+        CHECK(fits(look::font::label(), "Off", design->onWord));
     }
-    CHECK(rig.card().getComponentAt(cross.getBounds().getCentre()) == &cross);
-    CHECK(rig.card().getComponentAt(rig.on().getBounds().getCentre()) == &rig.on());
 }
 
 TEST_CASE("the cap goes exactly with the hand, wherever on its field that began")
@@ -124,23 +161,6 @@ TEST_CASE("the cap goes exactly with the hand, wherever on its field that began"
     CHECK(volume.capOnPedal() == volume.place().lowest);
     volume.setValue(volume.getMaximum(), juce::sendNotificationSync);
     CHECK(volume.capOnPedal() == volume.place().highest);
-}
-
-TEST_CASE("every name and every value on the delay pedal fits into its place")
-{
-    PedalRig rig;
-    for (const auto& name : names) {
-        CAPTURE(name);
-        auto& slider = rig.slider(name);
-        CHECK(fits(look::font::label(), name, slider.place().name));
-        for (int amount = 0; amount <= slider.getMaximum(); ++amount) {
-            const auto text = slider.getTextFromValue(std::max<double>(amount, slider.getMinimum()));
-            CAPTURE(text);
-            CHECK(fits(look::font::heading(), text, slider.place().value));
-        }
-    }
-    const auto design = mixer::glassDelay();
-    CHECK(fits(look::font::label(), "Off", design->onWord));
 }
 
 TEST_CASE("the filaments of the tube show how often, how loud and how long the echoes come")
@@ -232,7 +252,7 @@ TEST_CASE("the cross of a pedal stands on the glass, with no plate behind it")
 
 TEST_CASE("a part of a pedal that is drawn alone looks as it does in the whole")
 {
-    for (const auto& effect : {Effect{Delay{}}, Effect{TrackFilter{}}, Effect{Compressor{}}}) {
+    for (const auto& effect : onPedals) {
         const auto& kind = *mixer::kindOf(effect);
         CAPTURE(std::string{kind.name});
         PedalRig rig;
@@ -344,20 +364,54 @@ TEST_CASE("the foot switch shows whether the pedal is on, and a box takes the pl
     rig.deliverChanges();
     CHECK_FALSE(areAlike(rig.picture(field), on));
 
-    REQUIRE(rig.app.workspace.change(setEffect(0, Reverb{})));
-    rig.deliverChanges();
+    rig.set(Eq{});
     CHECK(rig.on().getBounds() != field);
     CHECK(rig.on().getHeight() == 24);
     CHECK(rig.card().getWidth() == 149);
-    CHECK(rig.isShown(rig.setting(1, "Length", "Reverb")));
+    CHECK(rig.isShown(test::find(*rig.panel, "Edit FX 1")));
     CHECK_FALSE(rig.isShown(rig.setting(1, "Left")));
+}
+
+// The reverb
+
+TEST_CASE("the word on Sync is dark while the button is lit, and light while it is not")
+{
+    PedalRig rig;
+    const auto insideFace = mixer::oceanReverb()->buttons.front().face.toNearestInt().reduced(3);
+    const auto lightestWith = [&](bool isOn) {
+        rig.set(Reverb{.gapSync = isOn});
+        const auto picture = rig.picture(insideFace);
+        float lightest = 0;
+        for (int y = 0; y < picture.getHeight(); ++y)
+            for (int x = 0; x < picture.getWidth(); ++x)
+                lightest = std::max(lightest, picture.getPixelAt(x, y).getPerceivedBrightness());
+        return lightest;
+    };
+    CHECK(lightestWith(false) > 0.85f);
+    const float litFace = 0.73f, softEdge = 0.15f;
+    CHECK(lightestWith(true) < litFace + softEdge);
+}
+
+TEST_CASE("the needle of the reverb rests at the lowest line of its dial")
+{
+    PedalRig rig;
+    rig.set(Reverb{});
+    const auto dial = mixer::oceanReverb()->screen;
+    const auto picture = rig.picture(dial);
+    const auto isRed = [&](juce::Point<float> place) {
+        const auto inDial = (place - dial.getPosition().toFloat()) * 2;
+        const auto colour = picture.getPixelAt(juce::roundToInt(inDial.x), juce::roundToInt(inDial.y));
+        return colour.getRed() > 150 && colour.getGreen() < 80;
+    };
+    CHECK(isRed({83, 40.7f}));
+    CHECK_FALSE(isRed({109, 40.7f}));
+    CHECK_FALSE(isRed({96, 19}));
 }
 
 // The filter
 
 namespace {
 using Type = TrackFilter::Type;
-const juce::StringArray types{"Low", "Band", "High"};
 constexpr double usualRate = 48000;
 
 struct ToadRig : PedalRig {
@@ -468,40 +522,6 @@ TEST_CASE("the screen of the filter shows its curve as a bright line, with a wea
     }
 }
 
-TEST_CASE("each control of the filter pedal has a field of its own, and its words fit")
-{
-    ToadRig rig;
-    const auto whole = rig.card().getLocalBounds();
-    CHECK(whole.getWidth() == mixer::toadFilterWidth);
-    std::vector<juce::Rectangle<int>> fields{rig.placeOf(rig.on()), rig.placeOf(rig.cutoff()),
-                                             rig.placeOf(rig.resonance()),
-                                             rig.placeOf(test::find(*rig.panel, "Remove FX 1"))};
-    for (const auto& name : types) {
-        fields.push_back(rig.placeOf(rig.type(name)));
-        CHECK(rig.card().getComponentAt(fields.back().getCentre()) == &rig.type(name));
-        CHECK(fits(look::font::label(), name, fields.back()));
-    }
-    for (size_t one = 0; one < fields.size(); ++one) {
-        CAPTURE(fields[one].toString());
-        CHECK(whole.contains(fields[one]));
-        for (size_t other = one + 1; other < fields.size(); ++other)
-            CHECK_FALSE(fields[one].intersects(fields[other]));
-    }
-    const auto lies = [](const PedalSlider& slider) { return !slider.place().isUpright(); };
-    CHECK(lies(rig.cutoff()));
-    CHECK_FALSE(lies(rig.resonance()));
-    for (const auto& cap : {rig.cutoff().place().lowest, rig.cutoff().place().highest})
-        CHECK(rig.placeOf(rig.cutoff()).toFloat().contains({cap.x - 7.2f, cap.y - 14.8f, 14.3f, 22.3f}));
-    for (const auto& cap : {rig.resonance().place().lowest, rig.resonance().place().highest})
-        CHECK(rig.placeOf(rig.resonance()).toFloat().contains({cap.x - 11.2f, cap.y - 12.5f, 22.4f, 17.7f}));
-    for (auto* slider : {&rig.cutoff(), &rig.resonance()}) {
-        const auto& place = slider->place();
-        CHECK(fits(look::font::label(), slider == &rig.cutoff() ? "Cutoff" : "Resonance", place.name));
-        for (double amount = slider->getMinimum(); amount <= slider->getMaximum(); ++amount)
-            CHECK(fits(look::font::heading(), slider->getTextFromValue(amount), place.value));
-    }
-}
-
 TEST_CASE("the cap of Cutoff goes exactly with the hand to the side, and does not hear of up and down")
 {
     ToadRig rig;
@@ -583,42 +603,9 @@ struct SharkRig : PedalRig {
         app.engine.play({0, 0});
     }
 
-    static inline const juce::StringArray sliderNames{"Threshold", "Ratio", "Attack", "Release", "Gain"};
     const std::shared_ptr<const mixer::PedalDesign> design = mixer::sharkCompressor();
 };
 } // namespace
-
-TEST_CASE("each control of the compressor pedal has a field of its own, and its words fit")
-{
-    SharkRig rig;
-    const auto whole = rig.card().getLocalBounds();
-    CHECK(whole.getWidth() == mixer::sharkCompressorWidth);
-    std::vector<juce::Rectangle<int>> fields{rig.on().getBounds(),
-                                             test::find(*rig.panel, "Remove FX 1").getBounds(), rig.design->screen};
-    for (const auto& name : SharkRig::sliderNames) {
-        CAPTURE(name);
-        auto& slider = rig.slider(name);
-        const auto& place = slider.place();
-        fields.push_back(place.field);
-        CHECK(rig.card().getComponentAt(place.field.getCentre()) == &slider);
-        for (const auto& cap : {place.lowest, place.highest})
-            CHECK(place.field.toFloat().contains({cap.x - 11.2f, cap.y - 12.5f, 22.4f, 17.7f}));
-        CHECK(fits(look::font::label(), name, place.name));
-        for (double amount = slider.getMinimum(); amount <= slider.getMaximum(); ++amount) {
-            CAPTURE(amount);
-            CHECK(fits(look::font::heading(), slider.getTextFromValue(amount), place.value));
-        }
-    }
-    for (size_t one = 0; one < fields.size(); ++one) {
-        CAPTURE(fields[one].toString());
-        CHECK(whole.contains(fields[one]));
-        for (size_t other = one + 1; other < fields.size(); ++other)
-            CHECK_FALSE(fields[one].intersects(fields[other]));
-    }
-    CHECK(fits(look::font::heading(), "FX 8", rig.design->place));
-    CHECK(fits(look::font::label(), "Comp", rig.design->kind));
-    CHECK(fits(look::font::label(), "Off", rig.design->onWord));
-}
 
 TEST_CASE("the rings of the radar stand for 3, 6 and 12 dB")
 {

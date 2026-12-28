@@ -35,6 +35,7 @@ struct PedalDesign {
 
     PedalLetters letters = {};
     std::optional<PedalLetters> titleLetters = {}; // If the title and the cross stand on another material.
+    std::optional<PedalLetters> litLetters = {};   // If a button that is on needs others, because it is so light.
 
     juce::Rectangle<int> place, kind; // The title, such as FX 1 and Delay.
     juce::Rectangle<int> remove;      // The cross.
@@ -51,6 +52,7 @@ struct PedalDesign {
     std::function<void(juce::Graphics&)> paintName = [](juce::Graphics&) {};
 
     const PedalLetters& lettersOfTitle() const { return titleLetters ? *titleLetters : letters; }
+    const PedalLetters& lettersOfButton(bool isOn) const { return isOn && litLetters ? *litLetters : letters; }
 };
 
 // The line of an SVG file, for a name that is written by hand.

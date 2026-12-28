@@ -1,6 +1,7 @@
 #include "EffectSettings.h"
 #include "EqView.h"
 #include "pedals/GlassDelay.h"
+#include "pedals/OceanReverb.h"
 #include "pedals/SharkCompressor.h"
 #include "pedals/ToadFilter.h"
 
@@ -222,15 +223,19 @@ EffectRow reverbGap()
 
 EffectKind reverb()
 {
-    return {"Reverb",
-            Reverb{},
-            {
-                {{reverbLength()}},
-                reverbGap(),
-                {{frequency<&Reverb::lowCut>("Low cut", "Makes everything below this quieter in the reverb")}},
-                {{frequency<&Reverb::highCut>("High cut", "Makes everything above this quieter in the reverb")}},
-                {{setting<&Reverb::volume>("Volume", "How loud the reverb is", percent)}},
-            }};
+    EffectKind result{
+        "Reverb",
+        Reverb{},
+        {
+            {{reverbLength()}},
+            reverbGap(),
+            {{frequency<&Reverb::lowCut>("Low cut", "Makes everything below this quieter in the reverb")}},
+            {{frequency<&Reverb::highCut>("High cut", "Makes everything above this quieter in the reverb")}},
+            {{setting<&Reverb::volume>("Volume", "How loud the reverb is", percent)}},
+        }};
+    result.width = oceanReverbWidth;
+    result.pedal = oceanReverb;
+    return result;
 }
 
 template <TrackFilter::Type type>
