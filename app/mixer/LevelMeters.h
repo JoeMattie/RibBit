@@ -5,6 +5,9 @@
 
 namespace iconsequence::mixer {
 
+// Enough for the eye, and it keeps a computer cool: with 16 loud tracks nearly every picture moves all meters.
+inline constexpr int meterPicturesPerSecond = 20;
+
 // How loud each track and the whole song are at the moment, as the height of a meter beside each fader. A meter rises
 // at once and falls smoothly, so that the eye can follow a short drum.
 class LevelMeters {

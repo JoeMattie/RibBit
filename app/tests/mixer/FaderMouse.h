@@ -16,9 +16,10 @@ public:
         now = pressedAt = {20.0f, y};
         fader.mouseDown(event(false));
     }
-    void moveTo(float y)
+    void moveTo(float y) { moveTo(juce::Point{now.x, y}); }
+    void moveTo(juce::Point<float> place)
     {
-        now.y = y;
+        now = place;
         fader.mouseDrag(event(true));
     }
     void release() { fader.mouseUp(event(true)); }
@@ -30,12 +31,13 @@ public:
     }
 
     // In small moves, as a hand does. Up is negative.
-    void drag(float distance)
+    void drag(float distance) { dragBy({0.0f, distance}); }
+    void dragBy(juce::Point<float> way)
     {
         constexpr int moves = 20;
         press(80.0f);
         for (int move = 1; move <= moves; ++move)
-            moveTo(80.0f + distance * static_cast<float>(move) / static_cast<float>(moves));
+            moveTo(pressedAt + way * (static_cast<float>(move) / static_cast<float>(moves)));
         release();
     }
     void doubleClick()

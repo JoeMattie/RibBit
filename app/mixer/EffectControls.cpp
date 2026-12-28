@@ -8,10 +8,11 @@ constexpr int buttonWidth = 36;
 } // namespace
 
 EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String& title, int rowsInHeightToUse)
-    : kind(kindToShow), rowsInHeight(rowsInHeightToUse), pedal(kind.pedal())
+    : kind(kindToShow), rowsInHeight(rowsInHeightToUse), pedal(pedalOf(kind))
 {
     setTitle(title);
     setDescription(kind.note);
+    setInterceptsMouseClicks(pedal == nullptr, true); // They cover all of a pedal, and its card has the hint.
     size_t placeOnPedal = 0;
     for (const auto& row : kind.rows) {
         for (const auto& setting : row.settings)
@@ -33,17 +34,23 @@ void EffectControls::add(const EffectSetting& setting, size_t placeOnPedal)
     box->explain(juce::String(setting.explanation) + ".\nDrag to change. Double-click to return to " + usual + ".");
     if (setting.id == nullptr)
         connect(setting, *box);
+    box->setExplicitFocusOrder(getNumChildComponents() + 1); // As in the rows, wherever it stands on a pedal.
     addChildComponent(box);
 }
 
 void EffectControls::add(const EffectButton& button)
 {
-    auto* added = buttons.add(new RackButton(button.text, button.explanation, button.choice.has_value()));
+    const auto placeOnPedal = static_cast<size_t>(buttons.size());
+    const bool isOneOfSeveral = button.choice.has_value();
+    auto* added = buttons.add(
+        pedal != nullptr ? new PedalButton(button.text, button.explanation, isOneOfSeveral, pedal, placeOnPedal)
+                         : new RackButton(button.text, button.explanation, isOneOfSeveral));
     added->setTitle(getTitle() + " " + button.name);
     if (button.id == nullptr) {
         added->placeNow = [] { return SwitchPlace{}; };
         added->onClick = [this, &button] { press(button); };
     }
+    added->setExplicitFocusOrder(getNumChildComponents() + 1);
     addAndMakeVisible(added);
 }
 
@@ -166,6 +173,8 @@ void EffectControls::resized()
     if (pedal != nullptr) {
         for (auto* each : sliders)
             each->setBounds(static_cast<PedalSlider*>(each)->place().field);
+        for (int button = 0; button < buttons.size(); ++button)
+            buttons[button]->setBounds(pedal->buttons[static_cast<size_t>(button)].field);
         return;
     }
     auto area = getLocalBounds();
