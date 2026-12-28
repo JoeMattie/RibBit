@@ -23,12 +23,10 @@ Volume volumeIn(const Song& song, const ControlName& name)
 }
 } // namespace
 
-MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& positionsToUse,
-                       mixer::EffectShelf::WidthOf widthOf)
+MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& positionsToUse)
     : context(contextToUse),
       positions(positionsToUse),
-      shownSong(context.editor.song().identity.value),
-      shelf(std::move(widthOf))
+      shownSong(context.editor.song().identity.value)
 {
     setTitle("Effects");
     setFocusContainerType(FocusContainerType::focusContainer);

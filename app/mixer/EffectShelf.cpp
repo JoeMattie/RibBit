@@ -73,7 +73,7 @@ PlacesOnShelf placesOnShelf(const std::vector<std::optional<int>>& widths, int r
     return places;
 }
 
-EffectShelf::EffectShelf(WidthOf widthOfKind) : widthOf(std::move(widthOfKind))
+EffectShelf::EffectShelf()
 {
     constexpr bool vertically = false, horizontally = true;
     setScrollBarsShown(vertically, horizontally);
@@ -139,7 +139,7 @@ void EffectShelf::arrange()
     std::vector<std::optional<int>> widths;
     for (const auto& effect : shown) {
         const auto* kind = kindOf(effect);
-        widths.push_back(kind != nullptr ? std::optional{widthOf(*kind)} : std::nullopt);
+        widths.push_back(kind != nullptr ? std::optional{kind->width} : std::nullopt);
     }
     if (std::exchange(places, placesOnShelf(widths, getWidth())) != places)
         letGoOfSliders();

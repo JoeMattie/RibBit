@@ -125,7 +125,7 @@ public:
     // Null while no export as sound runs. `changes` tells when it starts and when it ends.
     SoundExport* runningExport() const { return sound->isRunning() ? sound.get() : nullptr; }
     // Where new files go, for the page with the settings.
-    std::array<ChosenFolder*, 2> chosenFolders() { return {&forSongs, &forExports}; }
+    std::array<ChosenFolder*, 3> chosenFolders() { return {&forSongs, &forExports, &forSounds}; }
     // Asks for another folder in the system's window.
     void chooseFolder(ChosenFolder&);
     void deleteSong(const juce::File&);
@@ -154,8 +154,8 @@ public:
     bool isLookingAtDisk() const
     {
         return background.isRunning() || noting.isRunning() || forSongs.isWorking() || forExports.isWorking() ||
-               sound->isWorking() || smallFiles.isWorking() || spare.isWorking() || looksForFile > 0 ||
-               lookingForLeftCopies || lookToOpen.isWaiting() || songA.lookAtNewFile.isWaiting() ||
+               forSounds.isWorking() || sound->isWorking() || smallFiles.isWorking() || spare.isWorking() ||
+               looksForFile > 0 || lookingForLeftCopies || lookToOpen.isWaiting() || songA.lookAtNewFile.isWaiting() ||
                (songB != nullptr && songB->lookAtNewFile.isWaiting());
     }
     bool isChangingFiles() const { return isChangingFile; } // From the first of several to the last.
@@ -393,6 +393,7 @@ private:
     void warnAboutLostParts(OpenSong& own, const Then& goOn, const Then& cancel);
     void lookForChosenFolders();
     void tellWhichAreGone();
+    void tellWhereSoundsGo();
     // Calls it when the app knows whether the chosen folder is there, or when its drive takes too long to say so.
     void lookBeforeUse(ChosenFolder&, const Then&);
     void tellItWaitsForFolder();
@@ -492,7 +493,7 @@ private:
 
     // Last, so that they go first. No answer arrives after that.
     std::shared_ptr<bool> alive = std::make_shared<bool>(true);
-    ChosenFolder forSongs, forExports;
+    ChosenFolder forSongs, forExports, forSounds;
     BackgroundWork noting; // Of its own, so that Open and the rest do not wait for a drive that does not answer.
     BackgroundWork background;
     SpareSongs spare;
