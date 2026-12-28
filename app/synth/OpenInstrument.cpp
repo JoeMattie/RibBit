@@ -79,6 +79,13 @@ void store(ControlValues& settings, const ControlInfo& info, const OpenInstrumen
         store(settings, drawnWaveSetting, setting.drawnWave);
 }
 
+// Whose chord the pitches of the arpeggiator show, if any. What somebody plays goes before what is chosen in the grid.
+std::optional<Note> shownArpNote(const Workspace& workspace)
+{
+    const auto held = workspace.heldArpNote();
+    return held ? held : workspace.chosenArpNote();
+}
+
 // For the texts of a pitch in a note, which can be further away than the control goes.
 ControlInfo withPitchesOfNotes(ControlInfo info)
 {
@@ -197,14 +204,14 @@ bool OpenInstrument::isStillOn(const std::optional<OscillatorAt>& place) const
 
 std::optional<OpenInstrument::ArpNoteAt> OpenInstrument::arpNoteHere() const
 {
-    if (!workspace.chosenArpNote())
+    if (!shownArpNote(workspace))
         return std::nullopt;
-    return ArpNoteAt{workspace.shownColumn().identity, workspace.cursor()};
+    return ArpNoteAt{workspace.shownColumn().identity, workspace.cursor(), workspace.heldArpNote().has_value()};
 }
 
 juce::String OpenInstrument::arpNoteName() const
 {
-    const auto note = workspace.chosenArpNote();
+    const auto note = shownArpNote(workspace);
     return note ? piano::nameOf(note->pitch) : juce::String{};
 }
 
@@ -213,10 +220,15 @@ bool OpenInstrument::showsArpNote(const ControlInfo& info) const
     return pitchOfNote(info).has_value();
 }
 
+bool OpenInstrument::showsHeldKeys(const ControlInfo& info) const
+{
+    return arpPitchOf(info) && workspace.heldArpNote();
+}
+
 std::optional<OpenInstrument::PitchOfNote> OpenInstrument::pitchOfNote(const ControlInfo& info) const
 {
     const auto which = arpPitchOf(info);
-    const auto note = which ? workspace.chosenArpNote() : std::nullopt;
+    const auto note = which ? shownArpNote(workspace) : std::nullopt;
     return note ? std::optional{PitchOfNote{note->arp->at(*which)}} : std::nullopt;
 }
 
@@ -510,6 +522,8 @@ void OpenInstrument::put(const ControlInfo& info, const Setting& wanted, const T
     if (!canPlay(info) || wanted == setting(info))
         return;
     const HeldSlider slider = turn != nullptr ? &turn->slider : nullptr;
+    if (showsHeldKeys(info))
+        return;
     if (showsArpNote(info)) {
         std::optional<int> semitones; // Nothing for "off".
         if (const auto* number = wanted.value ? std::get_if<double>(&*wanted.value) : nullptr)

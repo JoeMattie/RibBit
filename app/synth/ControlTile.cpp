@@ -85,7 +85,8 @@ void ControlTile::refresh()
     }
     const Shown now{instrument.text(info), instrument.value(info), instrument.presetValue(info),
                     instrument.isInNote(info),
-                    instrument.showsArpNote(info) ? instrument.arpNoteName() : juce::String{}};
+                    instrument.showsArpNote(info) ? instrument.arpNoteName() : juce::String{},
+                    instrument.showsHeldKeys(info)};
     if (shown == now)
         return;
     shown = now;
@@ -105,6 +106,8 @@ void ControlTile::describe(const Shown& now)
                    valueText(info, now.fromPreset) + ".");
     } else {
         setTitle(name + " of " + now.arpNote);
+        if (now.isOfHeldKeys)
+            return setTooltip("One of the keys that you hold, in semitones from the lowest.");
         setTooltip("A pitch of the selected note, in semitones from its key.\n" + juce::String{toSet} +
                    " The sound stays as it is.");
     }
@@ -425,7 +428,10 @@ std::unique_ptr<juce::AccessibilityHandler> ControlTile::createAccessibilityHand
     public:
         explicit Value(ControlTile& owner) : tile(owner) {}
 
-        bool isReadOnly() const override { return !tile.isEnabled(); }
+        bool isReadOnly() const override
+        {
+            return !tile.isEnabled() || tile.instrument.showsHeldKeys(tile.info);
+        }
         double getCurrentValue() const override { return tile.instrument.value(tile.info); }
         juce::String getCurrentValueAsString() const override { return tile.instrument.text(tile.info); }
         void setValue(double value) override
