@@ -3,6 +3,8 @@
 #include "songfile/format/SongText.h"
 #include "songfile/storage/LeftCopies.h"
 
+#include <algorithm>
+
 using namespace iconsequence;
 using test::a;
 using test::b;
@@ -516,6 +518,12 @@ TEST_CASE("with real files, two songs come back after one crash and after the ne
     };
     leave("Tram", b, 144);
     leave("Bus", a, 133);
+    const auto isSongInEachFolder = [&folders] {
+        const auto all = folders.recovery.findChildFiles(juce::File::findDirectories, false);
+        return std::ranges::all_of(all, [](const juce::File& each) {
+            return each.getNumberOfChildFiles(juce::File::findFiles, "copy-*.song") > 0;
+        });
+    };
     for (const auto start : {1, 2}) {
         CAPTURE(start);
         RealRig rig{folders}; // It goes without closing.
@@ -532,5 +540,6 @@ TEST_CASE("with real files, two songs come back after one crash and after the ne
         rig.desk.show(a);
         CHECK(rig.tempo() == Tempo{133});
         CHECK(rig.desk.hasUnsavedChanges(b));
+        CHECK(rig.waitUntil(isSongInEachFolder)); // Nothing stays of the folders from before.
     }
 }
