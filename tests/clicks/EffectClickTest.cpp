@@ -1,0 +1,143 @@
+// Nothing that happens to the effects may click, neither at once nor in the echoes that follow. The limit of -50 dBFS
+// comes from "Measuring clicks" in docs/spec/synth-proposal.md.
+
+#include "tests/clicks/Turn.h"
+#include "tests/sound/Measuring.h"
+#include "tests/sound/Tape.h"
+#include "tests/sound/ThreadCheck.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <functional>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace iconsequence;
+
+namespace {
+
+constexpr double limit = -50;
+constexpr double stepSeconds = 0.125; // At 120 beats per minute.
+constexpr Delay usual{.left = EchoSteps{1},
+    .right = EchoSteps{2},
+    .repeats = Repeats{60},
+    .highCut = HighCut{HighCut::highest}};
+
+Song songWithEchoes()
+{
+    Song song = songWith({sine({{"release", 100.0}})});
+    song.tracks[0].sends[0] = Volume{100};
+    song.effects[0] = usual;
+    return song;
+}
+
+Change edit(const std::function<void(Song&)>& change)
+{
+    return [=](Tape& tape) {
+        Song song = tape.song;
+        change(song);
+        tape.change(song);
+    };
+}
+
+Change turnDelay(const std::function<void(Delay&)>& change)
+{
+    return edit([=](Song& song) {
+        Delay delay = usual;
+        change(delay);
+        song.effects[0] = delay;
+    });
+}
+
+/// The loudest sample above 8 kHz, in dBFS, when this happens while a sine is held and its echoes sound. Each change
+/// comes a little later in every run, so at other places in the wave.
+double worstClick(const Change& change, int pitch)
+{
+    double worst = 0;
+    const int runs = IS_THREAD_CHECK ? 1 : 6;
+    for (int run = 0; run < runs; ++run) {
+        Tape tape(songWithEchoes());
+        tape.player.sound(0, {.pitch = Pitch{pitch}});
+        tape.record(tape.framesIn(5 * stepSeconds) + 17 * run);
+        const auto from = static_cast<std::size_t>(tape.length() - tape.framesIn(0.005));
+        change(tape);
+        tape.recordSeconds(5 * stepSeconds);
+        const auto until = static_cast<std::size_t>(tape.length() - tape.framesIn(0.01));
+        for (const std::vector<float>* side : {&tape.left, &tape.right}) {
+            const std::vector<double> rest = above8kHz(*side, tape.sampleRate);
+            for (std::size_t frame = from; frame < until; ++frame)
+                worst = std::max(worst, std::abs(rest[frame]));
+        }
+    }
+    return decibels(worst);
+}
+
+struct Named {
+    std::string name;
+    Change change;
+};
+
+} // namespace
+
+TEST_CASE("nothing that happens to a delay clicks, at once or in its echoes")
+{
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"send to 0", edit([](Song& song) { song.tracks[0].sends[0] = Volume{0}; })},
+        {"send to another place", edit([](Song& song) {
+             song.effects[1] = usual;
+             song.tracks[0].sends[1] = Volume{100};
+         })},
+        {"longer time", turnDelay([](Delay& delay) { delay.left = EchoSteps{3}; })},
+        {"shorter time", turnDelay([](Delay& delay) { delay.right = EchoSteps{1}; })},
+        {"no repeats", turnDelay([](Delay& delay) { delay.repeats = Repeats{0}; })},
+        {"high cut", turnDelay([](Delay& delay) { delay.highCut = HighCut{HighCut::lowest}; })},
+        {"high cut and back", [](Tape& tape) {
+             turnDelay([](Delay& delay) { delay.highCut = HighCut{HighCut::lowest}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turnDelay([](Delay&) {})(tape);
+         }},
+        {"volume", turnDelay([](Delay& delay) { delay.volume = Volume{0}; })},
+        {"off", turnDelay([](Delay& delay) { delay.isOn = false; })},
+        {"off and on", [](Tape& tape) {
+             turnDelay([](Delay& delay) { delay.isOn = false; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turnDelay([](Delay&) {})(tape);
+         }},
+        {"taken out", edit([](Song& song) { song.effects[0] = NoEffect{}; })},
+        {"taken out and back", [](Tape& tape) {
+             edit([](Song& song) { song.effects[0] = NoEffect{}; })(tape);
+             tape.recordSeconds(0.002);
+             edit([](Song& song) { song.effects[0] = usual; })(tape);
+         }},
+        {"tempo", edit([](Song& song) { song.tempo = Tempo{93}; })},
+        {"mute", edit([](Song& song) { song.tracks[0].mute = true; })},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"Play twice", [](Tape& tape) {
+             tape.player.play(startOfSong(tape.song));
+             tape.recordSeconds(0.001);
+             tape.player.play(startOfSong(tape.song));
+         }},
+        {"another song", [](Tape& tape) {
+             Song other = songWithEchoes();
+             other.masterVolume = Volume{20};
+             tape.change(other);
+         }},
+        {"a time that is dragged", [](Tape& tape) {
+             for (const int steps : {2, 3, 4, 7, 16, 5, 1}) {
+                 turnDelay([=](Delay& delay) { delay.left = delay.right = EchoSteps{steps}; })(tape);
+                 tape.recordSeconds(0.011);
+             }
+         }},
+    };
+    for (const Named& each : all)
+        for (const int pitch : {60, 108}) {
+            CAPTURE(each.name);
+            CAPTURE(pitch);
+            CHECK(worstClick(each.change, pitch) < limit);
+        }
+}
