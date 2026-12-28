@@ -83,6 +83,14 @@ Command setInstrumentControl(InstrumentNumber number, std::string control, doubl
     return setInstrumentControl(number, std::move(control), ControlValue{value});
 }
 
+Command setOscillator(InstrumentNumber number, std::size_t oscillator, ControlValues settings)
+{
+    return changeInstrument("Instrument setting", number,
+        [oscillator, newSettings = std::move(settings)](Instrument& instrument) {
+            (oscillator == 0 ? instrument.controls : instrument.otherOscillators.at(oscillator - 1)) = newSettings;
+        });
+}
+
 Command setOscillatorControl(InstrumentNumber number, int oscillator, std::string control, ControlValue value)
 {
     return {"Instrument setting", std::nullopt,

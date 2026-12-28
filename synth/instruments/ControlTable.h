@@ -20,11 +20,11 @@ namespace iconsequence {
 enum class Control {
     waveform,
     soundVolume,
+    glideTime,
     tune,
     fineTune,
     subLevel,
     subOctave,
-    glideTime,
     width,
     waveStart,
     filterType,
@@ -107,6 +107,10 @@ struct ControlInfo {
 std::span<const ControlInfo> controlTable();
 
 const ControlInfo& controlInfo(Control control);
+
+/// What another oscillator can take over from this one: all that the table knows but the settings of the whole sound.
+ControlValues settingsOfOneOscillator(const ControlValues& settings,
+                                      std::span<const ControlInfo> controls = controlTable());
 
 /// Empty when no control has this id.
 std::optional<Control> findControl(std::string_view id);

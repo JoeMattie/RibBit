@@ -86,11 +86,11 @@ constexpr int wavesWithWidth = static_cast<int>(Waveform::hiss); ///< They come 
 const std::array<Change, controlCount> changes{{
     {Control::waveform, 0, 3},
     {Control::soundVolume, 1.6, 0.3},
+    {Control::glideTime, 0.25, 4},
     {Control::tune, -3, 9},
     {Control::fineTune, -70, 90, {{Control::tune, 2}, {Control::sweepToPitch, 5}, {Control::lfoAmount, 30}}},
     {Control::subLevel, 10, 90},
     {Control::subOctave, 1, 2, {{Control::subLevel, 80}}},
-    {Control::glideTime, 0.25, 4},
     {Control::width, 25, 37, {{Control::waveform, pulse}}},
     {Control::waveStart, 0, 40}, // From the next note.
     {Control::filterType, 0, 2, {{Control::cutoff, 500}}},

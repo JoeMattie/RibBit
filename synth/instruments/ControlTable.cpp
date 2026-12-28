@@ -143,13 +143,17 @@ constexpr std::array<ControlInfo, controlCount> table{{
     {.control = Control::soundVolume, .id = "sound_volume", .name = "Volume", .group = "All four",
      .explanation = "Loudness of all oscillators together.",
      .unit = "gain", .lowest = 0, .highest = 2, .defaultValue = 1, .scale = ControlScale::squared,
-     .ofWholeSound = true, .cameLater = true, .hidden = true}, // Until the panel shows all oscillators.
+     .ofWholeSound = true, .cameLater = true},
+    {.control = Control::glideTime, .id = "glide_time", .name = "Glide", .group = "All four",
+     .explanation = "How long a glide note takes to slide.",
+     .unit = "steps", .lowest = 0.25, .highest = 16, .defaultValue = 1, .scale = ControlScale::logarithmic,
+     .ofWholeSound = true},
 
     {.control = Control::tune, .id = "tune", .name = "Tune", .group = "Sound",
-     .explanation = "Moves the whole sound up or down from the note.",
+     .explanation = "Moves this oscillator up or down from the note.",
      .unit = "semitones", .lowest = -36, .highest = 36, .defaultValue = 0, .scale = ControlScale::whole},
     {.control = Control::fineTune, .id = "fine_tune", .name = "Fine", .group = "Sound",
-     .explanation = "Moves the whole sound by up to a semitone, in hundredths.",
+     .explanation = "Moves this oscillator by up to a semitone, in hundredths.",
      .unit = "cents", .lowest = -100, .highest = 100, .defaultValue = 0, .scale = ControlScale::whole},
     {.control = Control::subLevel, .id = "sub_level", .name = "Sub", .group = "Sound",
      .explanation = "Adds a square wave below the note, for weight.",
@@ -157,10 +161,6 @@ constexpr std::array<ControlInfo, controlCount> table{{
     {.control = Control::subOctave, .id = "sub_octave", .name = "Sub octave", .group = "Sound",
      .explanation = "How far below the sub plays.",
      .unit = "octaves", .lowest = 1, .highest = 2, .defaultValue = 1, .scale = ControlScale::whole},
-    {.control = Control::glideTime, .id = "glide_time", .name = "Glide", .group = "Sound",
-     .explanation = "How long a glide note takes to slide.",
-     .unit = "steps", .lowest = 0.25, .highest = 16, .defaultValue = 1, .scale = ControlScale::logarithmic,
-     .ofWholeSound = true},
     {.control = Control::width, .id = "width", .name = "Width", .group = "Sound",
      .explanation = "How much of each cycle the first half of the wave takes. 50% is the plain wave, and less sounds "
                     "thinner. Hiss and Clap have none.",
@@ -215,10 +215,11 @@ constexpr std::array<ControlInfo, controlCount> table{{
      .unit = "steps", .highest = lastOf(noteLengths), .defaultValue = lastOf(noteLengths),
      .scale = ControlScale::choice, .choices = noteLengths, .shownWhen = ShownWhen{Control::lengthSync, 1}},
 
+    // The next two are only for older sounds that oscillators cannot take over. See OldChords.h.
     {.control = Control::chord, .id = "chord", .name = "Chord", .group = "Chord",
      .explanation = "Adds notes above the one played.",
      .highest = lastOf(chords), .defaultValue = placeOf(Chord::off),
-     .scale = ControlScale::choice, .choices = chords, .choicesInView = true, .ofWholeSound = true},
+     .scale = ControlScale::choice, .choices = chords, .ofWholeSound = true, .hidden = true},
 
     {.control = Control::lfoShape, .id = "lfo_shape", .name = "Shape", .group = "LFO",
      .explanation = "How the LFO moves something by itself: smoothly, falling then jumping back, switching, or in "
@@ -247,9 +248,9 @@ constexpr std::array<ControlInfo, controlCount> table{{
     {.control = Control::roll, .id = "roll", .name = "Roll", .group = "Output",
      .explanation = "Plays the chord's notes in turn, very fast, not together. This is how many in a step.",
      .highest = lastOf(rolls), .defaultValue = 0, .scale = ControlScale::choice, .choices = rolls,
-     .ofWholeSound = true},
+     .ofWholeSound = true, .hidden = true},
     {.control = Control::volume, .id = "volume", .name = "Volume", .group = "Output",
-     .explanation = "Loudness of the instrument.",
+     .explanation = "Loudness of this oscillator.",
      .unit = "gain", .lowest = 0, .highest = 2, .defaultValue = 1, .scale = ControlScale::squared},
     {.control = Control::pan, .id = "pan", .name = "Pan", .group = "Output",
      .explanation = "Left or right.",
@@ -302,8 +303,11 @@ double valueAt(const ControlInfo& info, double position)
 {
     const double range = info.highest - info.lowest;
     switch (info.scale) {
-    case ControlScale::linear:
     case ControlScale::whole:
+        // A half goes up, also below 0 and when it comes out a hair too low. So the notes of a chord that slide side by
+        // side get to their next step at the same moment.
+        return inRange(info, std::floor(info.lowest + range * position + 0.5 + 1e-6));
+    case ControlScale::linear:
     case ControlScale::choice:
         return inRange(info, info.lowest + range * position);
     case ControlScale::logarithmic:
@@ -372,6 +376,16 @@ ControlValue toStore(const ControlInfo& info, double value)
     if (info.scale != ControlScale::choice)
         return usable;
     return std::string(info.choices[static_cast<std::size_t>(usable)].id);
+}
+
+// Settings of a newer version of the app stay where they are, because they may be big.
+ControlValues settingsOfOneOscillator(const ControlValues& settings, std::span<const ControlInfo> controls)
+{
+    ControlValues own;
+    for (const ControlInfo& info : controls)
+        if (const auto stored = settings.find(std::string(info.id)); !info.ofWholeSound && stored != settings.end())
+            own.insert(*stored);
+    return own;
 }
 
 OscillatorSound::OscillatorSound(const ControlValues& settings, Identity soundItBelongsTo) : sound(soundItBelongsTo)

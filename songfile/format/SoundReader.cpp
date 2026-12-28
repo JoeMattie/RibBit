@@ -283,6 +283,8 @@ Result<OpenedSound> soundFromText(std::string_view text, const SoundRules& rules
     if (!read)
         return tooBigToOpen(soundFile);
     Instrument sound = finishedSound(std::move(*read), rules);
+    if (rules.bringSoundUpToDate)
+        sound = finishedSound(rules.bringSoundUpToDate(std::move(sound)), rules);
     notes.add("The file", file);
     notes.add("The sound", fields);
     if (!writeFinishedSound(sound, rules))
