@@ -21,15 +21,15 @@ struct ControlBlock {
     juce::Rectangle<int> bounds; // Of all of them together.
 };
 
-// This block has no controls of the table. OscillatorChoice goes there. To the left of it stand the controls that the
-// whole sound has once, and to the right those of the open oscillator.
+// This block has no controls of the table. OscillatorChoice goes there.
 inline constexpr std::string_view oscillatorHeading = "Oscillator";
 
 // Works out the whole page from the control table, so that a new control needs no new code here.
 //
-// Controls of one group that follow each other in the table make a block, and blocks stand side by side.
-// Controls that show all their choices as buttons, such as the waves and the chords, stand on top of each
-// other, where the first of them belongs. Everything is at least as high as a finger needs, if the area allows it.
+// Controls of one group that follow each other in the table make a block. The blocks stand side by side, in the order
+// that ControlLayout.cpp lists. Controls that show all their choices as buttons, such as the waves and the chords,
+// stand on top of each other, where the first of them belongs. Everything is at least as high as a finger needs, if the
+// area allows it.
 std::vector<ControlBlock> layOut(const std::vector<const ControlInfo*>& controls, juce::Rectangle<int> area);
 
 // The waves as a list that scrolls up and down, and the display to the right of it, in the room of two more columns.

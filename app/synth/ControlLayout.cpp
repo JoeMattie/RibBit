@@ -1,6 +1,7 @@
 #include "ControlLayout.h"
 
 #include <algorithm>
+#include <array>
 
 namespace iconsequence::synthpage {
 
@@ -11,6 +12,11 @@ constexpr int gapBetweenBlocks = 10;
 constexpr int columnsOfWaves = 2; // In view beside the display. The others are further down in their list.
 constexpr int columnsOfDisplay = 2;
 constexpr int columnsOfOscillators = 2;
+
+// The sections from left to right. Tab and screen readers go the same way. "Wave" also stands for the display beside it
+// and for any other controls that show all their choices. A group that is not here comes last, where the table has it.
+constexpr std::array<std::string_view, 10> sectionsFromLeft{
+    "All four", "Arpeggiator", oscillatorHeading, "Output", "Wave", "Envelope", "Sound", "Filter", "Sweep", "LFO"};
 
 int divideUp(int count, int by)
 {
@@ -38,14 +44,15 @@ int buttonCount(const ControlBlock& block)
     return buttonCount(*block.places.front().control);
 }
 
-bool isOfWholeSound(const ControlInfo* control)
-{
-    return control->ofWholeSound;
-}
-
 bool hasOnlyWaves(const Stack& stack)
 {
     return stack.blocks.size() == 1 && stack.blocks.front().places.front().control->control == Control::waveform;
+}
+
+std::ptrdiff_t placeFromLeft(const Stack& stack)
+{
+    const auto section = stack.hasButtons ? "Wave" : stack.blocks.front().heading;
+    return std::ranges::find(sectionsFromLeft, section) - sectionsFromLeft.begin();
 }
 
 int rowsForFingers(int height)
@@ -53,9 +60,8 @@ int rowsForFingers(int height)
     return std::max(1, height / look::size::touchTarget);
 }
 
-std::vector<Stack> stackBlocks(std::vector<const ControlInfo*> controls)
+std::vector<Stack> stackBlocks(const std::vector<const ControlInfo*>& controls)
 {
-    std::ranges::stable_partition(controls, isOfWholeSound);
     std::vector<Stack> stacks;
     const auto addStack = [&](bool hasButtons) -> Stack& {
         return stacks.emplace_back(Stack{.blocks = {}, .rows = {}, .columns = 0, .hasButtons = hasButtons});
@@ -76,10 +82,8 @@ std::vector<Stack> stackBlocks(std::vector<const ControlInfo*> controls)
     }
     if (controls.empty())
         return stacks;
-    const auto firstOfOscillator = std::ranges::find_if_not(
-        stacks, [](const Stack& stack) { return isOfWholeSound(stack.blocks.front().places.front().control); });
-    stacks.insert(firstOfOscillator,
-                  Stack{.blocks = {{oscillatorHeading, {}, {}, {}}}, .rows = {}, .columns = 0, .hasButtons = false});
+    stacks.push_back({.blocks = {{oscillatorHeading, {}, {}, {}}}, .rows = {}, .columns = 0, .hasButtons = false});
+    std::ranges::stable_sort(stacks, {}, placeFromLeft);
     return stacks;
 }
 
