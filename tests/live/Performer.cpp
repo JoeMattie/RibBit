@@ -60,7 +60,7 @@ Effect randomEffect(std::mt19937& dice)
 
 Song randomSong(std::mt19937& dice)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.tempo = Tempo{pick(dice, Tempo::lowest, Tempo::highest)};
     song.shuffle = Shuffle{pick(dice, Shuffle::lowest, Shuffle::highest)};
     song.instruments.clear();

@@ -43,8 +43,9 @@ private:
     void refreshDragAction();
 
     void modeChanged() override { refresh(); }
-    void selectionChanged() override { refresh(); }
-    void shownPlaceChanged() override { refresh(); }
+    void selectionChanged() override { showOtherNote(); }
+    void shownPlaceChanged() override { showOtherNote(); }
+    void showOtherNote();
     void messageToShow(const juce::String&) override;
     void messageToTakeBack(const juce::String&) override;
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }

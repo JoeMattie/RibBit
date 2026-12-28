@@ -4,6 +4,7 @@
 #include "core/edit/InstrumentCommands.h"
 #include "core/edit/SlotCommands.h"
 #include "core/edit/SongCommands.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -72,7 +73,7 @@ TEST_CASE("undo covers the song's tempo, shuffle, volumes, name and instruments"
 
 TEST_CASE("undo and redo name the place that changed, so the grid can show it")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.order.push_back(Column::with(PatternId{2}));
     Editor editor(song);
     apply(editor, setSlot(1, {0, 0}, Note{}));

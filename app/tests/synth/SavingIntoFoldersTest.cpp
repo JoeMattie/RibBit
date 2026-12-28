@@ -47,7 +47,7 @@ struct SavingRig : SynthRig {
     std::string markedFolder()
     {
         std::string marked;
-        for (const auto* name : {"Defaults", "Custom 1", "Bass", "Drums"})
+        for (const auto* name : {"This song", "Defaults", "Custom 1", "Bass", "Drums"})
             if (test::buttonNamed(*page, name).getToggleState())
                 marked += name;
         return marked;
@@ -71,7 +71,7 @@ TEST_CASE("Save as shows the folders, and takes no click on anything but the per
     REQUIRE(controls.isVisible());
     rig.pressSaveAs();
     CHECK_FALSE(controls.isVisible());
-    CHECK(rig.markedFolder() == "Custom 1");
+    CHECK(rig.markedFolder() == "This song");
     CHECK_FALSE(test::buttonNamed(*rig.page, "Defaults").isEnabled());
     CHECK(test::buttonNamed(*rig.page, "Drums").isEnabled());
     CHECK_FALSE(test::buttonNamed(*rig.page, "Edit").isVisible());
@@ -138,17 +138,18 @@ TEST_CASE("the suggested name follows the marked folder until somebody types one
     CHECK(rig.kept() == "Bass/Deep, Drums/Plain 1, /plain 1");
 }
 
-TEST_CASE("an own sound keeps its name and its folder")
+TEST_CASE("an own sound keeps its name in every folder where that is free")
 {
     SavingRig rig;
     rig.instrument.load(named("Plain 1"), rig.presets.ownNumber({"Plain 1", "Drums"}));
     rig.settle();
     rig.instrument.set(test::smallTableControl("tune"), 7);
     rig.settle();
-    rig.instrument.useFolder("Bass"); // Opened after that, which changes nothing for this sound.
     rig.pressSaveAs();
-    CHECK(rig.markedFolder() == "Drums");
+    CHECK(rig.markedFolder() == "This song");
     CHECK(rig.suggested() == "Plain 1");
+    rig.pressFolder("Drums");
+    CHECK(rig.suggested() == "Plain 1"); // To save it again.
     test::buttonNamed(rig.page->titleRow(), "Replace");
 
     rig.pressFolder("Bass");
@@ -156,44 +157,4 @@ TEST_CASE("an own sound keeps its name and its folder")
     rig.pressSave();
     CHECK(rig.kept() == "Bass/Deep, Drums/Plain 1, Bass/Plain 1");
     CHECK(rig.own.all()[1].sound == named("Plain 1")); // The one it was made from stays as it was.
-}
-
-TEST_CASE("a sound from Defaults goes into the own folder that was used last, also after a restart")
-{
-    SavingRig rig;
-    const auto isMarkedAfterRestart = [&] {
-        rig.closePage();
-        OpenInstrument afterRestart{rig.app, test::smallTable(), rig.presets};
-        return afterRestart.folderToSaveIn();
-    };
-    SUBCASE("because somebody has looked into it")
-    {
-        rig.page->show(SynthPage::Shows::sounds);
-        rig.pressFolder("Drums");
-        rig.pressFolder("Defaults");
-        CHECK(isMarkedAfterRestart() == "Drums");
-    }
-    SUBCASE("because somebody has saved into it")
-    {
-        rig.pressSaveAs();
-        rig.pressFolder("Bass");
-        rig.pressSave();
-        rig.instrument.load(test::smallPresets().front().sound);
-        CHECK(isMarkedAfterRestart() == "Bass");
-    }
-    SUBCASE("but not because it was marked and nothing was saved")
-    {
-        rig.pressSaveAs();
-        rig.pressFolder("Bass");
-        test::typeKey(rig.nameField(), juce::KeyPress{juce::KeyPress::escapeKey});
-        CHECK(isMarkedAfterRestart().empty());
-    }
-    SUBCASE("or into Custom 1 when that folder is gone")
-    {
-        rig.instrument.useFolder("Bass");
-        REQUIRE(rig.own.remove({"Deep", "Bass"}).ok());
-        CHECK(isMarkedAfterRestart() == "Bass"); // Empty now.
-        rig.own.removeFolderIfEmpty("Bass");
-        CHECK(isMarkedAfterRestart().empty());
-    }
 }

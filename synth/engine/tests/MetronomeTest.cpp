@@ -117,7 +117,7 @@ struct Rig {
 
 Song withNotes(Volume master = Volume{100})
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.masterVolume = master;
     for (int step = 0; step < stepCount; step += 3)
         slotIn(song, 0, {step % 5, step}) = Note{.pitch = Pitch{45 + step}, .velocity = Velocity{50}};

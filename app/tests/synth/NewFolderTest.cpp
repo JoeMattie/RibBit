@@ -56,22 +56,21 @@ TEST_CASE("New folder asks for a name, and opens the folder")
         rig.type(rig.folderName(), " Bass ");
         rig.create().onClick();
         rig.settle();
-        CHECK(rig.folders() == "Defaults, Custom 1, Bass, Drums");
+        CHECK(rig.folders() == "This song, Defaults, Custom 1, Bass, Drums");
         CHECK(rig.isMarked("Bass"));
-        CHECK(rig.instrument.folderToSaveIn() == "Bass");
     }
     SUBCASE("with Return")
     {
         rig.folderName().keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
         rig.settle();
-        CHECK(rig.folders() == "Defaults, Custom 1, Custom 2, Drums");
+        CHECK(rig.folders() == "This song, Defaults, Custom 1, Custom 2, Drums");
         CHECK(rig.isMarked("Custom 2"));
     }
     SUBCASE("and Escape makes none")
     {
         CHECK(test::typeKey(rig.folderName(), juce::KeyPress{juce::KeyPress::escapeKey}));
         rig.settle();
-        CHECK(rig.folders() == "Defaults, Custom 1, Drums");
+        CHECK(rig.folders() == "This song, Defaults, Custom 1, Drums");
         CHECK(rig.isMarked("Defaults"));
     }
     CHECK_FALSE(rig.isOpen(rig.folderName()));
@@ -99,7 +98,7 @@ TEST_CASE("a folder only gets a name that works on every computer and that no ot
         CHECK_FALSE(rig.create().isEnabled());
         rig.folderName().keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
         rig.settle();
-        CHECK(rig.folders() == "Defaults, Custom 1, Drums");
+        CHECK(rig.folders() == "This song, Defaults, Custom 1, Drums");
     }
     rig.type(rig.folderName(), "Kick & Snare");
     CHECK(rig.create().isEnabled());
@@ -145,13 +144,13 @@ TEST_CASE("New folder while a sound is being saved is for that sound, and its ty
         test::typeKey(rig.folderName(), juce::KeyPress{juce::KeyPress::escapeKey});
         rig.settle();
         REQUIRE(rig.isOpen(rig.soundName()));
-        CHECK(rig.isMarked("Custom 1"));
+        CHECK(rig.isMarked("This song"));
         CHECK(rig.soundName().getText() == "My kick");
         CHECK(rig.own.all().empty());
     }
 }
 
-TEST_CASE("a sound that is being saved goes to Custom 1 when its new folder could not be made")
+TEST_CASE("a sound that is being saved goes to This song when its new folder could not be made")
 {
     NewFolderRig rig;
     rig.pressInTitle("Save as");
@@ -160,8 +159,8 @@ TEST_CASE("a sound that is being saved goes to Custom 1 when its new folder coul
     rig.own.removeFolderIfEmpty("Drums"); // As when the disk has refused it.
     rig.own.changes.sendChangeMessage();
     rig.settle();
-    CHECK(rig.isMarked("Custom 1"));
+    CHECK(rig.isMarked("This song"));
     rig.pressInTitle("Save");
-    REQUIRE(rig.own.all().size() == 1);
-    CHECK(rig.own.all().front().folder.empty());
+    CHECK(rig.own.all().empty());
+    CHECK(rig.app.editor.song().savedSounds.size() == 1);
 }
