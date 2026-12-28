@@ -272,8 +272,8 @@ TEST_CASE("pictures of sounds in folders")
     rig.press(page.titleRow(), "Cancel");
     rig.press(page, "Drums");
     rig.press(page, "Rename folder");
-    save("10-rename-folder");
+    save("12-rename-folder");
     rig.press(page.titleRow(), "Cancel");
     rig.press(page, "Delete folder");
-    save("11-delete-folder");
+    save("13-delete-folder");
 }
