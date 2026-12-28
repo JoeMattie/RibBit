@@ -153,6 +153,12 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
                 CHECK(fits(look::font::label(), each.text, place.face.toNearestInt()));
             }
         }
+        auto toLookAt = design->screen; // No control may stand in front of it.
+        if (std::holds_alternative<Reverb>(effect))
+            toLookAt = {64, 10, 63, 53}; // The dial. The sea reaches behind the sliders.
+        if (std::holds_alternative<Delay>(effect))
+            toLookAt = toLookAt.withTrimmedRight(11).withTrimmedBottom(2); // The holder of the tube reaches farther.
+        fields.push_back(toLookAt);
         for (size_t one = 0; one < fields.size(); ++one) {
             CAPTURE(fields[one].toString());
             CHECK(whole.contains(fields[one]));
