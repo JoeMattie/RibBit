@@ -21,6 +21,10 @@ Command setMuted(int track, bool isMuted);
 /// More than one track can be on solo.
 Command setSolo(int track, bool isSolo);
 Command setMasterVolume(Volume volume);
+/// For four tracks together, those of the row of patterns with this number. Rows count from 0.
+Command setTrackGroupVolume(int row, Volume volume);
+Command setTrackGroupMuted(int row, bool isMuted);
+Command setTrackGroupSolo(int row, bool isSolo);
 /// Places in the rack count from 0.
 Command setSend(int track, int place, Volume amount);
 Command setEffect(int place, Effect effect);

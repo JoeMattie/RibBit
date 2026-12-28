@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <climits>
 #include <cstdint>
 #include <functional>
@@ -875,6 +876,38 @@ TEST_CASE("mute and solo are set for each track by itself, and each is one undo 
     for (const int noTrack : {-1, trackCount}) {
         CHECK_FALSE(editor.check(setMuted(noTrack, true)).ok());
         CHECK_FALSE(editor.check(setSolo(noTrack, true)).ok());
+    }
+}
+
+TEST_CASE("volume, mute and solo of four tracks leave those of each track alone, and one drag is one undo step")
+{
+    Editor editor;
+    const Song before = editor.song();
+    CHECK(before.trackGroups == std::array<TrackGroupSettings, rowCount>{});
+    CHECK(before.trackGroups[0].volume == Volume{100});
+    editor.beginGroup();
+    for (int percent = 99; percent >= 40; --percent)
+        REQUIRE(editor.apply(setTrackGroupVolume(1, Volume{percent})).ok());
+    editor.endGroup();
+    REQUIRE(editor.apply(setTrackGroupMuted(1, true)).ok());
+    REQUIRE(editor.apply(setTrackGroupSolo(3, true)).ok());
+    CHECK(editor.song().tracks == before.tracks);
+    CHECK(editor.song().trackGroups
+        == std::array<TrackGroupSettings, rowCount>{{{}, {.volume = Volume{40}, .mute = true}, {}, {.solo = true}}});
+
+    CHECK(editor.undo()->label == "Solo");
+    CHECK(editor.undo()->label == "Mute");
+    CHECK(editor.song().trackGroups[1].volume == Volume{40});
+    CHECK(editor.undo()->label == "Volume of four tracks");
+    CHECK(editor.song() == before);
+    CHECK_FALSE(editor.canUndo());
+    editor.redo();
+    CHECK(editor.song().trackGroups[1].volume == Volume{40});
+
+    for (const int noRow : {-1, rowCount}) {
+        CHECK_FALSE(editor.check(setTrackGroupVolume(noRow, Volume{50})).ok());
+        CHECK_FALSE(editor.check(setTrackGroupMuted(noRow, true)).ok());
+        CHECK_FALSE(editor.check(setTrackGroupSolo(noRow, true)).ok());
     }
 }
 

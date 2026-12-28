@@ -181,7 +181,7 @@ Command anySongEdit(Dice& dice, const Song& song)
     // Songs that keep growing would make the test slow and find nothing more.
     if (song.patterns.size() > 20)
         return removePattern(pattern);
-    switch (dice.between(0, 29)) {
+    switch (dice.between(0, 32)) {
     case 0: return addColumn(anyPlace());
     case 1: return copyColumn(anyPlace());
     case 2: return removePattern(pattern);
@@ -217,6 +217,9 @@ Command anySongEdit(Dice& dice, const Song& song)
             dice.between(0, trackCount), dice.between(0, effectPlaceCount), Volume{dice.between(0, 100)});
     case 27: return setEffect(dice.between(0, effectPlaceCount), anyEffect(dice));
     case 28: return switchEffect(dice.between(0, effectPlaceCount), dice.oneIn(2));
+    case 29: return setTrackGroupVolume(dice.between(0, rowCount), Volume{dice.between(0, 100)});
+    case 30: return setTrackGroupMuted(dice.between(0, rowCount), dice.oneIn(2));
+    case 31: return setTrackGroupSolo(dice.between(0, rowCount), dice.oneIn(2));
     default: return renameSong("Song " + std::to_string(dice.between(0, 999)));
     }
 }

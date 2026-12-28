@@ -185,6 +185,16 @@ Command changeTrack(std::string label, int track, std::function<void(TrackSettin
             }};
 }
 
+Command changeTrackGroup(std::string label, int row, std::function<void(TrackGroupSettings&)> change)
+{
+    return {std::move(label), std::nullopt, [row, change = std::move(change)](Song& song) -> Status {
+                if (row < 0 || row >= rowCount)
+                    return refused("There are no such tracks.");
+                change(song.trackGroups.at(row));
+                return Done{};
+            }};
+}
+
 bool isInRack(int place)
 {
     return place >= 0 && place < effectPlaceCount;
@@ -260,6 +270,24 @@ Command setMasterVolume(Volume volume)
                 song.masterVolume = volume;
                 return Done{};
             }};
+}
+
+Command setTrackGroupVolume(int row, Volume volume)
+{
+    return changeTrackGroup(
+        "Volume of four tracks", row, [volume](TrackGroupSettings& settings) { settings.volume = volume; });
+}
+
+Command setTrackGroupMuted(int row, bool isMuted)
+{
+    return changeTrackGroup(
+        isMuted ? "Mute" : "Unmute", row, [isMuted](TrackGroupSettings& settings) { settings.mute = isMuted; });
+}
+
+Command setTrackGroupSolo(int row, bool isSolo)
+{
+    return changeTrackGroup(
+        isSolo ? "Solo" : "Solo off", row, [isSolo](TrackGroupSettings& settings) { settings.solo = isSolo; });
 }
 
 Command setSend(int track, int place, Volume amount)

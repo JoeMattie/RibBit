@@ -33,10 +33,19 @@ inline constexpr int longestComment = 1000;
 struct TrackSettings {
     Volume volume{60}; ///< The limiter then has as little to do with 16 tracks as with eight at 80.
     bool mute = false; ///< The track is silent.
-    bool solo = false; ///< While any track has this on, the tracks without it are silent.
+    bool solo = false; ///< While any track has this on, the tracks without it are silent. See silentTracks().
     Sends sends = noSends; ///< To the places of Song::effects, after the volume, MUTE and SOLO.
 
     friend bool operator==(const TrackSettings&, const TrackSettings&) = default;
+};
+
+/// Of the four tracks that a row of patterns plays, such as 5 to 8. They keep their own settings.
+struct TrackGroupSettings {
+    Volume volume{100}; ///< After the effects that the tracks go through, and before what they send and Master.
+    bool mute = false;  ///< All four are silent.
+    bool solo = false;  ///< As if each of the four had it on.
+
+    friend bool operator==(const TrackGroupSettings&, const TrackGroupSettings&) = default;
 };
 
 /// Everything that is saved in a project file and covered by undo.
@@ -49,6 +58,7 @@ struct Song {
     Tempo tempo{120};
     Shuffle shuffle{0};
     std::array<TrackSettings, trackCount> tracks{};
+    std::array<TrackGroupSettings, rowCount> trackGroups{}; ///< That of a track is at rowOf(track).
     EffectPlaces effects = usualEffects();
     Volume masterVolume{100};
 
