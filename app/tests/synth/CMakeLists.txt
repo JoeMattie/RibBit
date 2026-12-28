@@ -26,6 +26,7 @@ iconsequence_app_test(synth SOURCES
     SetNotesTest.cpp
     SongSoundsTest.cpp
     SoundListTest.cpp
+    SoundOriginTest.cpp
     SynthDisplayTest.cpp
     SynthPageTest.cpp
     SynthRig.cpp

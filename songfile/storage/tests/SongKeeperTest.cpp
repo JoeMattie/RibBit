@@ -169,6 +169,40 @@ TEST_CASE("recovery copies are at most 10 seconds behind while a person works wi
     CHECK(std::ranges::count_if(files, [](const fs::path& file) { return file.extension() == ".song"; }) == 1);
 }
 
+TEST_CASE("every file has the names that kept sounds have at that moment, and those are no change of the song")
+{
+    std::string name = "Snare";
+    Rig rig;
+    rig.keeper().asWritten = [&name](const SongState& now) {
+        Song written = *now;
+        const Instrument& first = written.instruments.at(0);
+        written.origins = std::vector{SoundOrigin{first.sound, first.origin, SoundOrigin::Place::own, name}};
+        return std::make_shared<const Song>(std::move(written));
+    };
+    const auto nameIn = [&rig](const fs::path& file) {
+        const auto opened = songFromText(rig.disk.at(file).value_or(""), test::synthRules());
+        REQUIRE(opened);
+        const Song& found = opened.value().song;
+        return found.originOf(found.instruments.at(0)).name;
+    };
+    rig.app->change("A");
+    rig.app->wait(8);
+    REQUIRE(rig.copies().size() == 1);
+    CHECK(nameIn(rig.copies().front()) == "Snare");
+
+    name = "Crack";
+    CHECK(rig.app->save(song).saved);
+    CHECK(nameIn(song) == "Crack");
+    CHECK(!rig.dot());
+    name = "Boom";
+    rig.app->wait(60);
+    CHECK(!rig.dot());
+    const fs::path exported = desktop / "Copy.rib";
+    CHECK(rig.app->saveCopy(exported).saved);
+    CHECK(nameIn(exported) == "Boom");
+    CHECK(nameIn(song) == "Crack");
+}
+
 TEST_CASE("no copy is written while nothing changes")
 {
     SavedRig rig;

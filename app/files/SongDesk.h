@@ -37,6 +37,7 @@ public:
     WhichSong songInView() const { return placeOf(*inView); }
     bool isOpen(WhichSong) const;
     bool hasOpen(Identity song) const; // In view or not.
+    SongState songNotInView() const { return isBOpen ? aside->snapshot() : nullptr; } // Null without one.
     bool hasUnsavedChanges(WhichSong) const;
     // The one that is heard, in view or not. Nothing while both are stopped. `changes` tells when it is another one,
     // and nothing about its steps.
@@ -56,6 +57,8 @@ public:
     void start();
     // Call after every change of the song, undo and redo.
     void songChanged();
+    // See SongKeeper::asWritten. For both songs, and set by whoever knows where their sounds come from.
+    std::function<SongState(const SongState&)> asWritten;
 
     // What the screen shows. `changes` tells its listeners about all of it, a moment later.
     juce::ChangeBroadcaster changes;

@@ -42,6 +42,23 @@ struct TrackSettings {
 /// Everything that is saved in a project file and covered by undo.
 ///
 /// Change a song through Editor in core/edit, never directly, or undo will miss the change.
+/// Which kept sound an instrument belongs to, as the file of its song says it.
+struct SoundOrigin {
+    enum class Place {
+        unknown, ///< Nobody has said it, as in a song from before the files had this.
+        none,    ///< To none that anybody has kept. It can be a built-in one.
+        own,     ///< To one of the person's own sounds.
+        song     ///< To one of the savedSounds.
+    };
+
+    Identity sound{}; ///< Both are those of the instrument. When somebody gives it another sound, this is not about it.
+    Identity origin{};
+    Place place = Place::unknown;
+    std::string name{}; ///< Of the kept sound, for the last two places.
+
+    bool isKept() const { return place == Place::own || place == Place::song; }
+};
+
 struct Song {
     std::string name;
     std::string author;
@@ -73,6 +90,11 @@ struct Song {
     /// Tells one switch of Instrument Track Lock Mode from another. It is empty until the mode is first switched.
     /// Not saved, and left out of ==.
     Uncompared<std::optional<Identity>> trackLockSwitch;
+
+    /// Only right in a song that has just been read or goes to be written. In between, kept sounds get other names, and
+    /// only the app knows them. One that is missing here is unknown.
+    Uncompared<std::vector<SoundOrigin>> origins;
+    SoundOrigin originOf(const Instrument&) const;
 
     /// Tells an edit of this song from another song that is opened. Every edit and undo keeps it.
     UncomparedIdentity identity{};

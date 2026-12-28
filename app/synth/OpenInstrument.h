@@ -23,6 +23,7 @@ class OpenInstrument {
 public:
     // The controls and presets outlive this.
     OpenInstrument(AppContext&, std::span<const ControlInfo> controls, PresetList&);
+    ~OpenInstrument();
 
     InstrumentNumber number() const;
     const Instrument* sound() const; // Null in the empty slot.
@@ -342,6 +343,9 @@ private:
     struct Origin {
         SoundId sound; // SoundId{} is one of Defaults, or none.
         bool isSure;
+        // What the file of the song says, while no such sound is there. The instrument belongs to none then.
+        std::optional<SoundOrigin> missing{};
+        bool canStillCome = false; // Until somebody changes the sounds here. One that comes after that is another one.
     };
     const Origin* originOf(const Instrument&) const; // Null when nobody has said anything about it yet.
     bool isSureOfOrigin() const;
@@ -351,6 +355,10 @@ private:
     void rememberAsBest(const SoundId&);
     void takeOver(const Instrument& copied); // Where it belongs, and its versions.
     void lookAtInstruments();
+    void lookAtOriginsIn(const Song&); // As its file gave them.
+    Origin originFrom(const SoundOrigin& inFile, const Instrument&, const Song&) const;
+    SoundOrigin originForFile(const Instrument&, const Song&) const;
+    SongState withOrigins(const SongState&) const; // For its file, with the names that the sounds have now.
     bool isSameVersion(const Instrument&, const Instrument&) const;
     bool isVersionOfOpen(const Instrument& kept) const;
     void addVersion(const Instrument&);
@@ -370,6 +378,7 @@ private:
     bool anyNoteSwitchesTo(const ControlInfo&, const ControlInfo& itsSwitch, bool onlyWithoutValue) const;
 
     const Editor& editor;
+    SongDesk& desk;
     Workspace& workspace;
     LiveEngine& engine;
     std::span<const ControlInfo> allControls;
