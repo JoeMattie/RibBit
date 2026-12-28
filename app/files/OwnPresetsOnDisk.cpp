@@ -698,7 +698,7 @@ private:
     }
 
     Status renameFolder(const std::filesystem::path& old, const std::filesystem::path& now, const std::string& newName,
-                        std::vector<RenameEnd>& files)
+                        std::vector<RenameEnd>& moved)
     {
         const auto before = disk.resolved(old);
         std::vector<KnownSound*> inside;
@@ -715,7 +715,7 @@ private:
             own->sound.file = now / name;
             own->folder = newName;
             if (!disk.isLink(own->sound.file)) // Or else its file is somewhere else, and still there.
-                files.push_back({.renamed = true,
+                moved.push_back({.renamed = true,
                                  .before = before / name,
                                  .file = after / name,
                                  .content = own->sound.content,

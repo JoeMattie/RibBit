@@ -43,9 +43,9 @@ juce::String SoundList::Owned::words() const
     if (!isFolder)
         return nameWithFolder(id);
     // The name comes last, because questionIn() cuts the end.
-    const auto sounds = soundsInside == 1 ? juce::String{"1 sound and its"}
-                                          : juce::String(soundsInside) + " sounds and their";
-    return sounds + " folder " + shownFolderName(id.folder);
+    const auto start = soundsInside == 1 ? juce::String{"1 sound and its"}
+                                         : juce::String(soundsInside) + " sounds and their";
+    return start + " folder " + shownFolderName(id.folder);
 }
 
 // A heading, and buttons below it in rows that scroll up and down when there are many.
