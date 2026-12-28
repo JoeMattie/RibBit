@@ -124,6 +124,17 @@ TEST_CASE("no window for a new file starts on a drive that cannot take it")
         rig.desk.saveAs();
         CHECK(rig.whereTheWindowStarts() == songs.getChildFile("There 2.rib"));
     }
+    SUBCASE("Save as, with a folder for songs that somebody has chosen")
+    {
+        const auto chosen = stick.folder.getChildFile("Chosen");
+        REQUIRE(chosen.createDirectory().wasOk());
+        std::optional<juce::String> whyNot;
+        rig.desk.chosenFolders()[0]->choose(chosen, [&whyNot](const juce::String& why) { whyNot = why; });
+        REQUIRE(rig.waitUntil([&] { return whyNot.has_value(); }));
+        CHECK(*whyNot == "");
+        rig.desk.saveAs();
+        CHECK(rig.whereTheWindowStarts() == chosen.getChildFile("There.rib"));
+    }
     SUBCASE("a new song, after one from that drive")
     {
         rig.desk.newSong();

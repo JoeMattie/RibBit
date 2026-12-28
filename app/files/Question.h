@@ -67,8 +67,12 @@ Question savingLosesParts();
 
 // OK
 Question nothingToExport(const Error& why);
-// Try again, OK
-Question exportFolderIsGone(const juce::File& chosen, const juce::File& usual);
+struct GoneFolder {
+    juce::String files; // That go there, such as "exports".
+    juce::File chosen, usual;
+};
+// Try again, OK. At least one of them.
+Question foldersAreGone(const std::vector<GoneFolder>&);
 // Other folder, Cancel
 Question folderNotUsed(const juce::File&, const juce::String& why);
 // Export, Cancel

@@ -30,6 +30,7 @@ public:
     std::function<std::optional<DiskResult>(const Path&, std::vector<std::string>& names)> insteadOfListLinks;
     std::function<std::optional<bool>(const Path&, const Path&)> insteadOfIsSameFile;
     std::function<bool(const Path&)> cannotCompare;
+    std::function<std::optional<Found>(const Path&)> insteadOfLook;
     std::function<bool(const Path&)> isOut;                     // On a drive that somebody has taken out.
     std::function<std::string(const Path&)> driveNow;           // Its number. Or else the real one.
     std::function<bool(const Path&)> isInCloud;                 // And nowhere else.
@@ -40,7 +41,13 @@ public:
     bool canSeeLinks = true;
 
     Path resolved(const Path& path) override { return real.resolved(path); }
-    Found look(const Path& path) override { return isOut && isOut(path) ? Found::unreachable : real.look(path); }
+    Found look(const Path& path) override
+    {
+        if (isOut && isOut(path))
+            return Found::unreachable;
+        const auto answer = insteadOfLook ? insteadOfLook(path) : std::nullopt;
+        return answer ? *answer : real.look(path);
+    }
     bool isLink(const Path& path) override { return canSeeLinks && real.isLink(path); }
     bool isOnlyInCloud(const Path& path) override { return isInCloud ? isInCloud(path) : real.isOnlyInCloud(path); }
     std::string numberOfDrive(const Path& folder) override
