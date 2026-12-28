@@ -83,8 +83,16 @@ void SongButton::mouseUp(const juce::MouseEvent& event)
 {
     if (reasonNot && onRefusedTap && getLocalBounds().toFloat().contains(event.position))
         onRefusedTap(*reasonNot);
+    endedPresses.letGo(*this, event.source);
     TextButton::mouseUp(event);
     onRelease();
+}
+
+// Also comes again and again while a button is held that repeats.
+void SongButton::internalClickCallback(const juce::ModifierKeys& keys)
+{
+    if (!endedPresses.isAnyHeld())
+        TextButton::internalClickCallback(keys);
 }
 
 // JUCE brings a click by Return or a screen reader in here.

@@ -150,8 +150,12 @@ public:
     // While a hand is on this control: what is heard does not move it for as long as somebody keeps this.
     HeardControls::Token keepStill(const ControlInfo& info) { return workspace.keepStill(nameOf(info)); }
     bool isInNote(const ControlInfo&) const; // The one on the controls changes it.
-    bool takeOutOfNote(const ControlInfo&);  // Then the control has what the song has. False when it was not in there.
-    bool isOscillatorInNote(int oscillator) const; // The same for any control of this oscillator.
+    // Then the control has what the song has. False when it was not in there. A switch such as Length sync takes along
+    // what does not count without it.
+    bool takeOutOfNote(const ControlInfo&);
+    // The same two for all controls of this oscillator.
+    bool isOscillatorInNote(int oscillator) const;
+    bool takeOscillatorOutOfNote(int oscillator);
     bool isNoteArmed() const { return workspace.isArmed(); }
     // An automation note can choose only the wave that the sound has drawn already. When a drawing would have to go into
     // one, says so and returns true.
@@ -340,6 +344,8 @@ private:
     std::vector<const ControlInfo*> switchedBy(const ControlInfo&) const;
     void putIntoNote(const ControlInfo&, const Setting& wanted, HeldSlider);
     bool canCountAgain(const ControlInfo&, const ControlInfo& itsSwitch) const;
+    bool countsWithoutNote(const ControlInfo&, const ControlInfo& itsSwitch) const;
+    bool anyNoteSwitchesTo(const ControlInfo&, const ControlInfo& itsSwitch, bool onlyWithoutValue) const;
 
     const Editor& editor;
     Workspace& workspace;

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../controls/EndedPress.h"
+
 namespace iconsequence::songs {
 
 enum class Arrow { left, right, up, down };
@@ -27,6 +29,9 @@ public:
     // Whether the latest press is the second one of a double click, or comes from Return that is held down.
     bool isPressedAgain() const { return isRepeat; }
 
+    // The mouse or the finger that holds it now does nothing more until its next press.
+    void endPress() { endedPresses.endAllOn(*this); }
+
     void triggerClick() override;
     bool keyPressed(const juce::KeyPress&) override;
     bool keyStateChanged(bool isKeyDown) override;
@@ -36,6 +41,7 @@ public:
 
 private:
     void handleCommandMessage(int command) override;
+    void internalClickCallback(const juce::ModifierKeys&) override;
     void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
     void updateTooltip();
 
@@ -43,6 +49,7 @@ private:
     juce::String explanation;
     std::optional<juce::String> reasonNot;
     bool isReturnHeld = false, isRepeat = false;
+    EndedPresses endedPresses;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongButton)
 };

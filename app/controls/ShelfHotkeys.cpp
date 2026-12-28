@@ -34,13 +34,6 @@ constexpr bool isInRowsOfPiano(int index)
     return shelfRowOf(index) >= 3;
 }
 
-/// A number, a text or a list takes every key, also those that it has no use for.
-bool isTypingOrChoosing()
-{
-    const auto* text = dynamic_cast<const juce::TextInputTarget*>(juce::Component::getCurrentlyFocusedComponent());
-    return (text != nullptr && text->isTextInputActive()) || juce::Component::getNumCurrentlyModalComponents() > 0;
-}
-
 } // namespace
 
 ShelfHotkeys::ShelfHotkeys(const Buttons& buttonsToPress, const Toggles& togglesToAsk, LetterAt letterAtPlace)

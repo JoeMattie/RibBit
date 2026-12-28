@@ -301,7 +301,13 @@ TEST_CASE("the system itself says what stands on a US, a German and a French key
     // The key to the left of 1 has another number on a European keyboard of a Mac, with other signs on it.
     const auto leftOfOne = lettersAt("`~", "com.apple.keylayout.US");
     CHECK((leftOfOne == U"`~" || leftOfOne == U"\u00a7\u00b1"));
+    CHECK(lettersAt("\\", "com.apple.keylayout.US") == U"\\");
+    CHECK(lettersAt("\\", "com.apple.keylayout.German") == U"#");
 #else
+    CHECK(lettersAt("\\", "00000409") == U"\\");
+    CHECK(lettersAt("\\", "00000407") == U"#");
+    CHECK(lettersAt("\\", "00000809") == U"#"); // British. Its other sign is left of Z.
+    CHECK(lettersAt("\\", "0000040C") == U"*");
     CHECK(lettersAt("`~", "00000409") == U"`~");
     CHECK(lettersAt("`~", "00000407") == U"^\u00b0"); // The first one waits for the next letter.
     CHECK(lettersAt("QWERT", "00000409") == U"QWERT");
