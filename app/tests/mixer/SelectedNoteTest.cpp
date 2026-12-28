@@ -244,9 +244,14 @@ namespace {
 /// Both parts of the mixer in windows, where clicks go the whole way through JUCE. So two of them can be a double
 /// click.
 struct ClickedMixer : SelectedMixer {
+    HiddenWindow& windowOf(const juce::Component& target)
+    {
+        return panel->isParentOf(&target) ? windowOfEffects : windowOfBoard;
+    }
+
     void rightClick(const juce::Component& target, int clicks = 1)
     {
-        auto& window = panel->isParentOf(&target) ? windowOfEffects : windowOfBoard;
+        auto& window = windowOf(target);
         window.button = juce::ModifierKeys::rightButtonModifier;
         time += 5000; // Much later than the last one.
         for (int count = 0; count < clicks; ++count) {
@@ -404,7 +409,7 @@ TEST_CASE("Escape on a fader or a box brings nothing back when its note is not s
             if (now != place)
                 rig->workspace.tapSlot(now); // The mixer has not heard of it yet.
             const Song moved = rig->app.editor.song();
-            auto& window = rig->panel->isParentOf(&sliderOf(*rig)) ? rig->windowOfEffects : rig->windowOfBoard;
+            auto& window = rig->windowOf(sliderOf(*rig));
             window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
             rig->deliverChanges();
             mouse.releaseAt(120);
