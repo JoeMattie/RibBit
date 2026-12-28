@@ -1,12 +1,14 @@
 #pragma once
 
+#include "../controls/RightClick.h"
 #include "ControlTurn.h"
 
 namespace iconsequence {
 
 // All the choices of one control as buttons, for the few choices that deserve to be seen at a glance.
 //
-// Tap one, or use the arrow keys. A dot marks the preset's own choice. The wheel scrolls the list that they are in.
+// Tap one, or use the arrow keys. A dot marks the preset's own choice. The wheel scrolls the list that they are in. A
+// right click on any of them takes the control out of the automation note that changes it.
 class ChoiceButtons final : public juce::Component {
 public:
     // Draws something above the name of a choice. Without it there are only names.

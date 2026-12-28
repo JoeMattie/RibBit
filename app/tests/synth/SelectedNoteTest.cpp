@@ -1,5 +1,6 @@
 // What the Synth panel does with an automation note that is only selected. ArmedNoteTest.cpp has the armed one.
 
+#include "../DoubleClickTime.h"
 #include "../HiddenWindow.h"
 #include "SynthRig.h"
 #include "core/edit/AutomationCommands.h"
@@ -278,3 +279,138 @@ TEST_CASE("the buttons 1 to 4 mark the oscillators that the note changes, and on
     CHECK(rig.instrument.oscillator() == 0);
     CHECK_FALSE(isMarked(3));
 }
+
+namespace {
+
+/// The page in a window, where clicks go the whole way through JUCE. So two of them can be a double click.
+struct ClickedSynth : SelectedSynth {
+    using SelectedSynth::SelectedSynth;
+
+    void click(juce::Component& target, int button, int clicks = 1)
+    {
+        window.button = button;
+        time += 5000; // Much later than the last one.
+        for (int count = 0; count < clicks; ++count) {
+            window.press(target, time += 100);
+            settle(); // The page can hear of the first click before the second one comes.
+            window.release(target, time += 50);
+            settle();
+        }
+        settle();
+    }
+    void rightClick(juce::Component& target, int clicks = 1) { click(target, right, clicks); }
+
+    static constexpr int left = juce::ModifierKeys::leftButtonModifier, right = juce::ModifierKeys::rightButtonModifier;
+    const DoubleClickTime doubleClickTime{500};
+    juce::int64 time = 1'000'000;
+    HiddenWindow window{*page};
+};
+
+struct Purple {
+    Control control;
+    ControlValue value;
+    juce::Component& (*find)(ClickedSynth&);
+
+    const ControlInfo& info() const { return controlInfo(control); }
+    std::string name() const { return "instrument.1." + std::string{info().id}; }
+};
+const std::vector<Purple> purpleOnes{
+    {Control::cutoff, 400.0, [](ClickedSynth& rig) -> juce::Component& { return *rig.tile("cutoff"); }},
+    {Control::waveform, std::string{"saw"},
+     [](ClickedSynth& rig) -> juce::Component& { return buttonNamed(*rig.choices("waveform"), "Wave Saw"); }},
+    {Control::arpeggio, std::string{"on"}, [](ClickedSynth& rig) -> juce::Component& { return rig.inTitle("Arp"); }},
+};
+
+bool saysHowToTakeOut(juce::Component& control)
+{
+    return dynamic_cast<juce::TooltipClient&>(control).getTooltip().contains("A right click takes it out of the note.");
+}
+
+} // namespace
+
+TEST_CASE("a right click takes a purple control out of the note, armed or not, and one Undo brings it back")
+{
+    for (const auto& purple : purpleOnes)
+        for (const bool isArmed : {false, true})
+            for (const int clicks : {1, 2, 3}) {
+                CAPTURE(purple.name());
+                CAPTURE(isArmed);
+                CAPTURE(clicks);
+                ClickedSynth rig{{{purple.name(), purple.value}, {"instrument.1.resonance", 30.0}}};
+                rig.workspace.setArmed(isArmed);
+                rig.settle();
+                CHECK(rig.instrument.isInNote(purple.info()));
+                CHECK(saysHowToTakeOut(purple.find(rig)));
+
+                rig.rightClick(purple.find(rig), clicks);
+                CHECK(rig.changesAt(place) == ControlChanges{{"instrument.1.resonance", 30.0}});
+                CHECK(rig.app.editor.song().instruments == rig.before.instruments);
+                CHECK(rig.instrument.value(purple.info()) == purple.info().defaultValue); // As in the song.
+                CHECK_FALSE(rig.instrument.isInNote(purple.info()));
+                CHECK_FALSE(saysHowToTakeOut(purple.find(rig)));
+                CHECK(rig.newUndoSteps() == 1);
+
+                rig.workspace.undo();
+                rig.settle();
+                CHECK(rig.app.editor.song() == rig.before);
+                CHECK(rig.instrument.isInNote(purple.info()));
+            }
+}
+
+TEST_CASE("a right click also takes a control out of the note that has no effect with the wave of the note")
+{
+    ClickedSynth rig{{{"instrument.1.waveform", std::string{"hiss"}}, {"instrument.1.width", 25.0}}};
+    REQUIRE_FALSE(rig.tile("width")->isEnabled());
+    rig.rightClick(*rig.tile("width"));
+    CHECK(rig.changesAt(place) == ControlChanges{{"instrument.1.waveform", std::string{"hiss"}}});
+}
+
+TEST_CASE("a right click on a control that the note does not change does what it always did")
+{
+    ClickedSynth rig;
+    CHECK_FALSE(saysHowToTakeOut(*rig.tile("resonance")));
+    rig.rightClick(*rig.tile("resonance"));
+    CHECK(rig.app.editor.song() == rig.before);
+    rig.rightClick(buttonNamed(*rig.choices("waveform"), "Wave Saw"));
+    CHECK(rig.sound().controls == ControlValues{{"waveform", std::string{"saw"}}});
+    rig.rightClick(rig.inTitle("Arp"));
+    CHECK(rig.instrument.isArpeggiatorOn());
+    CHECK(rig.changesAt(place) == ControlChanges{{"instrument.1.cutoff", 400.0}});
+
+    rig.workspace.tapSlot(empty);
+    rig.settle();
+    const Song now = rig.app.editor.song();
+    CHECK_FALSE(saysHowToTakeOut(*rig.tile("cutoff")));
+    rig.rightClick(*rig.tile("cutoff"));
+    CHECK(rig.app.editor.song() == now);
+}
+
+TEST_CASE("the panel stays where it is when a right click clears the last purple control in view")
+{
+    ClickedSynth rig;
+    rig.instrument.switchOscillator(2, true);
+    rig.instrument.addCopy();
+    rig.instrument.open(1);
+    rig.instrument.openOscillator(0);
+    const ControlChanges others{{"instrument.1.oscillator.3.tune", 7.0}, {"instrument.2.cutoff", 900.0}};
+    auto all = others;
+    all["instrument.1.cutoff"] = 700.0;
+    rig.putNote(another, all);
+    rig.workspace.tapSlot(another);
+    rig.settle();
+    rig.rightClick(*rig.tile("cutoff"));
+    CHECK(rig.changesAt(another) == others);
+    CHECK(rig.instrument.number() == InstrumentNumber{1});
+    CHECK(rig.instrument.oscillator() == 0);
+}
+
+#if JUCE_MAC
+TEST_CASE("a click with Ctrl is a right click, and a second one right after it opens no field for the song")
+{
+    ClickedSynth rig;
+    rig.click(*rig.tile("cutoff"), ClickedSynth::left | juce::ModifierKeys::ctrlModifier, 2);
+    CHECK(rig.changesAt(place).empty());
+    CHECK_FALSE(fieldOpens(*rig.tile("cutoff")));
+    CHECK(rig.app.editor.song().instruments == rig.before.instruments);
+}
+#endif

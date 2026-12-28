@@ -17,11 +17,13 @@ TrackStrip::TrackStrip(int number)
                     TrackSettings{}.volume)
 {
     addSends();
-    add(mute, &look::Skin::muteOn, &look::Skin::textOnMute, getName() + " mute", "Silences this track.");
-    add(solo, &look::Skin::soloOn, &look::Skin::textOnSolo, getName() + " solo",
-        "Only tracks on solo are heard, and of those only the ones that are not muted.");
+    add(mute, &look::Skin::muteOn, &look::Skin::textOnMute, getName() + " mute");
+    add(solo, &look::Skin::soloOn, &look::Skin::textOnSolo, getName() + " solo");
+    describeSwitches();
     mute.onClick = [this] { onMute(); };
     solo.onClick = [this] { onSolo(); };
+    mute.rightClick.action = [this] { return onRightClickMute(); };
+    solo.rightClick.action = [this] { return onRightClickSolo(); };
     addChildComponent(silentSign);
 }
 
@@ -38,12 +40,11 @@ void TrackStrip::addSends()
 }
 
 void TrackStrip::add(juce::TextButton& button, look::ColourName whenOn, look::ColourName wordWhenOn,
-                     const juce::String& name, const juce::String& explanation)
+                     const juce::String& name)
 {
     look::setColour(button, juce::TextButton::buttonOnColourId, whenOn);
     look::setColour(button, juce::TextButton::textColourOnId, wordWhenOn);
     button.setTitle(name);
-    button.setTooltip(name + ". " + explanation);
     button.setToggleable(true); // Screen readers say whether it is on.
     button.setMouseClickGrabsKeyboardFocus(false);
     look::setSmallWords(button);
@@ -74,8 +75,19 @@ void TrackStrip::showEffects(const EffectPlaces& effects)
 void TrackStrip::showSwitchesInNote(bool isMuteInNoteNow, bool isSoloInNoteNow)
 {
     const bool wasOther = std::exchange(isMuteInNote, isMuteInNoteNow) != isMuteInNoteNow;
-    if (std::exchange(isSoloInNote, isSoloInNoteNow) != isSoloInNoteNow || wasOther)
-        repaint();
+    if (std::exchange(isSoloInNote, isSoloInNoteNow) == isSoloInNoteNow && !wasOther)
+        return;
+    describeSwitches();
+    repaint();
+}
+
+void TrackStrip::describeSwitches()
+{
+    const auto explain = [](juce::TextButton& button, const juce::String& explanation, bool isChangedByNote) {
+        button.setTooltip(button.getTitle() + ". " + explanation + (isChangedByNote ? howToTakeOutOfNote : ""));
+    };
+    explain(mute, "Silences this track.", isMuteInNote);
+    explain(solo, "Only tracks on solo are heard, and of those only the ones that are not muted.", isSoloInNote);
 }
 
 void TrackStrip::forgetInput()

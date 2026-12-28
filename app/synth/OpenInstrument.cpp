@@ -524,6 +524,14 @@ bool OpenInstrument::isInNote(const ControlInfo& info) const
     return workspace.valueInNote(nameOf(info)).has_value();
 }
 
+bool OpenInstrument::takeOutOfNote(const ControlInfo& info)
+{
+    if (!workspace.takeOutOfNote(nameOf(info)))
+        return false;
+    lastSeen = seenNow();
+    return true;
+}
+
 bool OpenInstrument::isOscillatorInNote(int index) const
 {
     return std::ranges::any_of(allControls, [&](const ControlInfo& info) {

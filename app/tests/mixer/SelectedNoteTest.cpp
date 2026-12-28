@@ -1,10 +1,10 @@
-// What the Mixer and Volume do with an automation note that is only selected. ArmedNoteTest.cpp has the armed one.
+// What the Mixer does with an automation note that is only selected. ArmedNoteTest.cpp has the armed one.
 
+#include "../DoubleClickTime.h"
 #include "../HiddenWindow.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
 #include "core/edit/AutomationCommands.h"
-#include "mixer/SongVolume.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -142,20 +142,90 @@ TEST_CASE("the wheel over a volume begins a new step to undo with each note")
     CHECK(rig.changeAt(another, "track.3.volume") == ControlValue{20.0});
 }
 
-TEST_CASE("the small Volume slider shows the selected note and goes into it")
+namespace {
+
+/// The board in a window, where clicks go the whole way through JUCE. So two of them can be a double click.
+struct ClickedMixer : SelectedMixer {
+    void rightClick(const juce::Component& target, int clicks = 1)
+    {
+        window.button = juce::ModifierKeys::rightButtonModifier;
+        time += 5000; // Much later than the last one.
+        for (int count = 0; count < clicks; ++count) {
+            window.press(target, time += 100);
+            deliverChanges(); // The mixer can hear of the first click before the second one comes.
+            window.release(target, time += 50);
+            deliverChanges();
+        }
+    }
+
+    const DoubleClickTime doubleClickTime{500};
+    juce::int64 time = 1'000'000;
+    HiddenWindow window{board()};
+};
+
+struct Purple {
+    const char* name;
+    juce::Component& (*find)(ClickedMixer&);
+};
+const std::vector<Purple> purpleOnes{
+    {"track.3.volume", [](ClickedMixer& rig) -> juce::Component& { return rig.fader("Track 3"); }},
+    {"track.3.volume", [](ClickedMixer& rig) -> juce::Component& { return rig.number("Track 3"); }},
+    {"master.volume", [](ClickedMixer& rig) -> juce::Component& { return rig.fader("Master"); }},
+    {"track.1.mute", [](ClickedMixer& rig) -> juce::Component& { return rig.button(1, "mute"); }},
+    {"track.2.solo", [](ClickedMixer& rig) -> juce::Component& { return rig.button(2, "solo"); }},
+};
+
+bool saysHowToTakeOut(juce::Component& control)
 {
-    SelectedMixer rig;
-    SongVolume volume{rig.app};
-    volume.setSize(195, look::size::touchTarget);
-    auto& slider = find<juce::Slider>(volume, "Volume");
-    CHECK(slider.getValue() == doctest::Approx(60));
-    slider.setValue(50, juce::sendNotificationSync);
-    CHECK(rig.changeAt(place, "master.volume") == ControlValue{50.0});
-    rig.checkSettingsStay();
-    rig.workspace.tapSlot(another);
-    rig.deliverChanges();
-    CHECK(slider.getValue() == doctest::Approx(30));
-    rig.workspace.tapSlot(empty);
-    rig.deliverChanges();
-    CHECK(slider.getValue() == doctest::Approx(rig.master()));
+    return dynamic_cast<juce::TooltipClient&>(control).getTooltip().contains("A right click takes it out of the note.");
+}
+
+} // namespace
+
+TEST_CASE("a right click takes a purple control of the mixer out of the note, and one Undo brings it back")
+{
+    for (const auto& [name, findIt] : purpleOnes)
+        for (const bool isArmed : {false, true})
+            for (const int clicks : {1, 2, 3}) {
+                CAPTURE(name);
+                CAPTURE(isArmed);
+                CAPTURE(clicks);
+                ClickedMixer rig;
+                auto changes = rig.workspace.shownAutomation().at(place).changes;
+                changes["track.2.solo"] = std::string{"on"};
+                rig.putNote(place, changes);
+                rig.workspace.setArmed(isArmed);
+                rig.deliverChanges();
+                const Song before = rig.app.editor.song();
+                auto& control = findIt(rig);
+                CHECK(saysHowToTakeOut(control));
+
+                rig.rightClick(control, clicks);
+                changes.erase(name);
+                CHECK(rig.workspace.shownAutomation().at(place).changes == changes);
+                rig.checkSettingsStay();
+                CHECK_FALSE(saysHowToTakeOut(control));
+                CHECK(rig.fader("Track 3").volume().value() == (changes.contains("track.3.volume") ? 40 : startVolume));
+                CHECK(rig.fader("Master").volume().value() == (changes.contains("master.volume") ? 60 : rig.master()));
+                CHECK(rig.button(1, "mute").getToggleState() == changes.contains("track.1.mute"));
+                CHECK(rig.button(2, "solo").getToggleState() == changes.contains("track.2.solo"));
+
+                rig.workspace.undo();
+                rig.deliverChanges();
+                CHECK(rig.app.editor.song() == before);
+                CHECK(saysHowToTakeOut(control));
+            }
+}
+
+TEST_CASE("a right click in the mixer does what it always did where the note changes nothing")
+{
+    ClickedMixer rig;
+    const auto changes = rig.workspace.shownAutomation().at(place).changes;
+    CHECK_FALSE(saysHowToTakeOut(rig.fader("Track 4")));
+    rig.rightClick(rig.fader("Track 4"));
+    rig.rightClick(rig.number("Track 4"));
+    CHECK(rig.app.editor.song() == rig.before);
+    rig.rightClick(rig.button(2, "mute"));
+    CHECK(rig.settings(1).mute);
+    CHECK(rig.workspace.shownAutomation().at(place).changes == changes);
 }

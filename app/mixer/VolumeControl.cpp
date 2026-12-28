@@ -22,7 +22,10 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
 
     const auto usualAmount = slider->getTextFromValue(slider->getDoubleClickReturnValue());
     slider->setTitle(name);
-    slider->setTooltip(name + ", from 0 to 100%. Double-click to return to " + usualAmount + ".");
+    tooltipOfSlider = name + ", from 0 to 100%. Double-click to return to " + usualAmount + ".";
+    tooltipOfNumber = name + ". Click to type a number from 0 to 100.";
+    describe();
+    slider->rightClick.action = number.rightClick.action = [this] { return onRightClick(); };
     slider->onValueChange = [this] {
         showNumber();
         onChange(slider->volume());
@@ -43,7 +46,6 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
     addAndMakeVisible(*slider);
 
     number.setTitle(name + " number");
-    number.setTooltip(name + ". Click to type a number from 0 to 100.");
     number.setFont(look::font::heading()); // The next larger one has no room for 100%.
     number.setBorderSize(juce::BorderSize<int>{1});
     number.setJustificationType(juce::Justification::centred);
@@ -68,8 +70,17 @@ void VolumeControl::showInNote(bool isNowInNote, const std::optional<AutomationN
 {
     if (std::exchange(note, goesInto) != goesInto)
         forgetInput();
-    if (std::exchange(isInNote, isNowInNote) != isNowInNote)
-        repaint();
+    if (std::exchange(isInNote, isNowInNote) == isNowInNote)
+        return;
+    describe();
+    repaint();
+}
+
+void VolumeControl::describe()
+{
+    const auto* more = isInNote ? howToTakeOutOfNote : "";
+    slider->setTooltip(tooltipOfSlider + more);
+    number.setTooltip(tooltipOfNumber + more);
 }
 
 void VolumeControl::paintOverChildren(juce::Graphics& g)

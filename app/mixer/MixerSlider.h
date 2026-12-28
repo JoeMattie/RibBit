@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../controls/EscapableSlider.h"
+#include "../controls/RightClick.h"
 
 namespace iconsequence::mixer {
 
@@ -24,6 +25,8 @@ public:
     // A hand or a key has moved it, and the amount is the same as before, such as at an end. So onValueChange did not
     // come.
     std::function<void()> onStay = [] {};
+
+    RightClick rightClick;
 
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;

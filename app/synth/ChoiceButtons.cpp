@@ -13,11 +13,13 @@ constexpr float presetDotSize = 6.0f;
 constexpr int anyRadioGroup = 1; // Only tells screen readers that one of the buttons is on at a time.
 } // namespace
 
-class ChoiceButtons::ChoiceButton final : public juce::Button {
+class ChoiceButtons::ChoiceButton final : public WithRightClick<juce::Button> {
 public:
     ChoiceButton(ChoiceButtons& ownerToUse, int choiceToShow)
-        : Button(juce::String{}), owner(ownerToUse), choice(choiceToShow)
+        : WithRightClick(juce::String{}), owner(ownerToUse), choice(choiceToShow)
     {
+        // The buttons show it with the news of the change. Right here, this one could be deleted.
+        rightClick.action = [this] { return owner.instrument.takeOutOfNote(owner.info); };
         setWantsKeyboardFocus(false); // The arrow keys walk through all of them, as one control.
         setRadioGroupId(anyRadioGroup, juce::dontSendNotification);
         onClick = [this] {
@@ -37,11 +39,12 @@ public:
 
     void showName(const juce::String& name)
     {
-        if (name == getButtonText())
+        const auto wasInNote = std::exchange(isInNote, owner.isInNote);
+        if (name == getButtonText() && wasInNote == isInNote)
             return;
         setButtonText(name);
         setTitle(toText(owner.info.group) + " " + name);
-        setTooltip(name + ". " + owner.getDescription());
+        setTooltip(name + ". " + owner.getDescription() + (isInNote ? howToTakeOutOfNote : ""));
     }
 
     void showAsPreset(bool shouldShow)
@@ -79,19 +82,19 @@ protected:
     void mouseDown(const juce::MouseEvent& event) override
     {
         pressedOn = owner.instrument.controlHere(owner.info);
-        juce::Button::mouseDown(event);
+        WithRightClick::mouseDown(event);
     }
 
     void mouseUp(const juce::MouseEvent& event) override
     {
-        juce::Button::mouseUp(event);
+        WithRightClick::mouseUp(event);
         pressedOn.reset();
     }
 
 private:
     ChoiceButtons& owner;
     int choice;
-    bool isPreset = false;
+    bool isPreset = false, isInNote = false;
     std::optional<OpenInstrument::ControlAt> pressedOn; // Empty for a screen reader, which presses at once.
 };
 
@@ -125,6 +128,7 @@ void ChoiceButtons::setButtonsInRow(int count)
 void ChoiceButtons::refresh()
 {
     setEnabled(instrument.canChange(info));
+    const auto wasInNote = std::exchange(isInNote, instrument.isInNote(info));
     const auto fromPreset = instrument.placeInPreset(info);
     buttons.removeLast(std::max(buttons.size() - instrument.choicesNow(info), 0));
     while (buttons.size() < instrument.choicesNow(info))
@@ -135,8 +139,7 @@ void ChoiceButtons::refresh()
         buttons[choice]->showAsPreset(choice == fromPreset);
     }
     resized(); // One button can go as another one comes, and then the size stays the same.
-    const bool isInNoteNow = instrument.isInNote(info);
-    if (std::exchange(isInNote, isInNoteNow) || isInNoteNow || hasKeyboardFocus(true))
+    if (wasInNote || isInNote || hasKeyboardFocus(true))
         repaint(); // The ring around the chosen one.
 }
 

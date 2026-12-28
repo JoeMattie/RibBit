@@ -737,10 +737,12 @@ std::optional<AutomationNoteAt> Workspace::noteFor(const ControlName& control) c
     return armed || valueInNote(control) ? noteOnControls() : std::nullopt;
 }
 
-void Workspace::takeOutOfNote(const ControlName& control, HeldSlider slider)
+bool Workspace::takeOutOfNote(const ControlName& control, HeldSlider slider)
 {
-    if (valueInNote(control))
-        change(takeOutOfAutomationNote(shownPlace(), noteOnControls()->slot, control), slider);
+    if (!valueInNote(control))
+        return false;
+    change(takeOutOfAutomationNote(shownPlace(), noteOnControls()->slot, control), slider);
+    return true;
 }
 
 void Workspace::takeOutOfNoteAtCursor(const ControlName& control)

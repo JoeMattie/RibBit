@@ -38,6 +38,9 @@ public:
     std::function<void()> onLetGo;        // And let go of it.
     // Escape has taken back a drag that has put this into an automation note.
     std::function<void()> onTakeOutOfNote = [] {};
+    // A right click on the slider or the digits. Returns false when no note changes this. Then the click does what any
+    // other one does.
+    std::function<bool()> onRightClick = [] { return false; };
     // The slider was moved, and the amount is the same as before, such as at an end.
     std::function<void(Volume)> onStay = [](Volume) {};
 
@@ -69,7 +72,9 @@ private:
     void editNumber();
     void useTypedNumber();
     void showNumber();
+    void describe();
 
+    juce::String tooltipOfSlider, tooltipOfNumber; // While no note changes this.
     bool isInNote = false, wasInNoteBeforeDrag = false;
     std::optional<AutomationNoteAt> note; // That it goes into.
     bool isNumberOutdated = false; // It was typed for another amount or another song.

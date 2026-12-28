@@ -186,8 +186,9 @@ public:
     /// The note that a hand on this control changes. None when that changes the song. When this has become another one
     /// since the hand began, the rest of its movement was meant for something else and must go nowhere.
     std::optional<AutomationNoteAt> noteFor(const ControlName&) const;
-    /// The note on the controls does not change this one any more, so it shows what the song has.
-    void takeOutOfNote(const ControlName&, HeldSlider = nullptr);
+    /// The note on the controls does not change this one any more, so it shows what the song has. Returns whether the
+    /// note did change it.
+    bool takeOutOfNote(const ControlName&, HeldSlider = nullptr);
     /// The same for the note at the cursor, armed or not.
     void takeOutOfNoteAtCursor(const ControlName&);
     /// For something that a person changes and that an automation note cannot hold. While one is armed, says so and

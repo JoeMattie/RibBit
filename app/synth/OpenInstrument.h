@@ -134,6 +134,7 @@ public:
     };
     Setting setting(const ControlInfo&) const;
     bool isInNote(const ControlInfo&) const; // The one on the controls changes it.
+    bool takeOutOfNote(const ControlInfo&);  // Then the control has what the song has. False when it was not in there.
     bool isOscillatorInNote(int oscillator) const; // The same for any control of this oscillator.
     bool isNoteArmed() const { return workspace.isArmed(); }
     // An automation note can choose only the wave that the sound has drawn already. When a drawing would have to go into
