@@ -83,6 +83,7 @@ bool haveSameNotes(const Song& before, Song after)
     for (std::size_t index = 0; index < after.instruments.size(); ++index) {
         after.instruments[index].controls = before.instruments[index].controls;
         after.instruments[index].isDrum = before.instruments[index].isDrum;
+        after.instruments[index].colour = before.instruments[index].colour;
     }
     return after == before;
 }
@@ -1147,6 +1148,17 @@ void Workspace::beginOrEndTake()
         take->finishInSilence();
     if (!take->isWaiting())
         endTake();
+}
+
+void Workspace::finishRecording()
+{
+    if (!take)
+        return;
+    setRecordOn(false);
+    if (!take)
+        return;
+    take->finishInSilence();
+    endTake();
 }
 
 void Workspace::beginTake()

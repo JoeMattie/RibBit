@@ -22,6 +22,11 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
 
+    // For tests, which have no real keys.
+    static inline bool (*isKeyDown)(int keyCode) = [](int keyCode) {
+        return juce::KeyPress::isKeyCurrentlyDown(keyCode);
+    };
+
 private:
     class ColourSlider;
 
@@ -36,7 +41,8 @@ private:
     };
 
     // From the first movement of a slider until it is let go. The wheel and the arrow keys let go by themselves, a
-    // moment after the last movement.
+    // moment after the last movement, but not while an arrow key is still down. The system can take longer than that
+    // until it repeats a key.
     struct Turn {
         std::shared_ptr<const OpenInstrument::Turn> step; // To undo.
         std::optional<juce::Colour> chosenBefore;
@@ -53,7 +59,7 @@ private:
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
     void modeChanged() override { refresh(); }
-    void timerCallback() override { endTurn(); }
+    void timerCallback() override;
 
     OpenInstrument& instrument;
     Workspace& workspace;

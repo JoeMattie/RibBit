@@ -1,4 +1,5 @@
 #include "core/support/Text.h"
+#include "songfile/format/AutomationRules.h"
 #include "songfile/format/CleanText.h"
 #include "songfile/format/JsonWriter.h"
 #include "songfile/format/SongText.h"
@@ -52,6 +53,27 @@ void finishPatterns(Song& song)
     std::ranges::sort(song.patterns, {}, &Pattern::id);
 }
 
+/// A change of the wrong kind can only come from a mistake in the app. It must not become another one.
+void finishAutomation(Song& song, const SoundRules& rules)
+{
+    const auto isWrong = [&](const auto& change) {
+        const SettingRule* rule = ruleForControl(change.first, rules);
+        return rule && !isOfRightKind(*rule, change.second);
+    };
+    for (Pattern& pattern : song.patterns)
+        for (auto& [position, note] : pattern.automation) {
+            std::erase_if(note.changes, isWrong);
+            for (auto& [control, value] : note.changes) {
+                if (const SettingRule* rule = ruleForControl(control, rules))
+                    makeFit(*rule, value);
+                else
+                    value = asUnknown(value);
+                if (auto* choice = std::get_if<std::string>(&value))
+                    *choice = validText(*choice);
+            }
+        }
+}
+
 } // namespace
 
 Instrument finishedSound(Instrument sound, const SoundRules& rules)
@@ -81,6 +103,7 @@ Song finishedSong(Song song, const SoundRules& rules)
     for (Instrument& sound : song.savedSounds)
         sound = finishedSound(std::move(sound), rules);
     finishPatterns(song);
+    finishAutomation(song, rules);
     storeTrackInstruments(song); // Another program can have written other numbers. They would not count anyway.
     return song;
 }

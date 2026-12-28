@@ -163,7 +163,7 @@ private:
     // Everything on the page has been asked before, and nothing lies over it. Always uses the key, or a Mac would beep.
     bool escapeHadNothingToEnd(const juce::KeyPress& key)
     {
-        const auto isHeld = getCurrentlyFocusedComponent() == nullptr && lastInput.keyCameToNobody(key);
+        const auto isHeld = lastInput.isHeldEscape(key);
         const auto isPressed = juce::Desktop::getInstance().getNumDraggingMouseSources() > 0; // Or a finger is down.
         if (!isHeld && !isPressed && !context.workspace.isDragging())
             files.openSongWindow();
@@ -215,8 +215,10 @@ private:
 
     void focusPanel()
     {
-        if (panel != nullptr && panel->isShowing()) // Not while a picture is drawn or a test runs.
-            panel->grabKeyboardFocus();
+        if (panel == nullptr || !panel->isShowing()) // Not while a picture is drawn or a test runs.
+            return;
+        panel->grabKeyboardFocus();
+        lastInput.followFocus();
     }
 
     // Not when somebody has clicked beside what closes. The focus can also have been nowhere before. What had it can be
@@ -272,7 +274,7 @@ private:
     using juce::Component::keyPressed;
     bool keyPressed(const juce::KeyPress& key, juce::Component*) override
     {
-        if (getCurrentlyFocusedComponent() == nullptr && lastInput.keyCameToNobody(key))
+        if (lastInput.isHeldEscape(key))
             return true;
         auto& inFront = partInFront();
         if (key.isKeyCode(juce::KeyPress::tabKey))
