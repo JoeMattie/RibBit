@@ -1314,13 +1314,14 @@ TEST_CASE("real files: a drive that cannot rename safely")
     // The drive lists such a name in one of these two ways, however it was written.
     const fs::path accent = drive / pathOf("Caf\xc3\xa9.wav");
     for (const fs::path& name : {accent, drive / pathOf("Cafe\xcc\x81.wav"), accent}) {
-        const auto write = [&](const WriteBytes& bytes) { return bytes(std::as_bytes(std::span(textOf(name)))); };
+        const std::string contents = textOf(name);
+        const auto write = [&](const WriteBytes& bytes) { return bytes(std::as_bytes(std::span(contents))); };
         const SaveEnd end =
             exports.save({.target = name, .mayReplace = {.agreed = contentNow(realDisk(), name)}, .write = write});
         CHECK(end.saved);
         CHECK(end.finished);
         CHECK(end.leftThere.empty());
-        CHECK(textIn(accent) == textOf(name));
+        CHECK(textIn(accent) == contents);
         CHECK(shownIn(drive).size() == 3);
     }
     CHECK(realDisk().remove(accent) == DiskResult::done);
