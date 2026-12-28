@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <functional>
@@ -378,6 +379,85 @@ TEST_CASE("only on the way of a slide is a send quick, and what jumps there take
     const std::vector<float> expected = heard(still);
     CHECK(loudest(std::span(expected).last(step)) > 0);
     CHECK((heard(sliding) == expected));
+}
+
+/// How much of the filter a sound has in the 64 samples from there on, from 0 to 1. The other two are the same sound
+/// without the filter and with all of it.
+double shareOfFilter(
+    std::span<const float> sound, std::span<const float> dry, std::span<const float> filtered, int from)
+{
+    double product = 0, square = 0;
+    for (auto frame = static_cast<std::size_t>(from); frame < static_cast<std::size_t>(from) + 64; ++frame) {
+        const double all = filtered[frame] - dry[frame];
+        product += (sound[frame] - dry[frame]) * all;
+        square += all * all;
+    }
+    return product / square;
+}
+
+TEST_CASE("a send that has left its slide takes 20 ms to the note where that ends, or it would click")
+{
+    Song song = longNoteThroughFilter();
+    sendOnStep(song, 4, 100);
+    sendOnStep(song, 12, 0, true);
+    Song later = song;
+    double before = 0.5;
+    SUBCASE("a hand has moved it far away")
+    {
+        later.tracks[0].sends[0] = Volume{100};
+        before = 1;
+    }
+    SUBCASE("Glide was switched off at the note") { sendOnStep(later, 12, 0); }
+    SUBCASE("another song has come, with a note without Glide in the same slot")
+    {
+        later.identity = Identity();
+        slotIn(later, 0, {0, 10}) = Note{}; // What still sounds from before keeps the filter of its own song.
+        later.tracks[0].sends[0] = Volume{100};
+        sendOnStep(later, 12, 0);
+        before = 1;
+    }
+    const auto heard = [](const Song& first, const Song& second) {
+        Playing playing(first);
+        playing.player.play(startOfSong(first));
+        std::vector<float> sound = playing.record(8 * step);
+        playing.change(second);
+        const std::vector<float> rest = playing.record(6 * step);
+        sound.insert(sound.end(), rest.begin(), rest.end());
+        return sound;
+    };
+    const auto withSend = [&](int amount) {
+        std::array<Song, 2> songs{withoutAutomation(song), withoutAutomation(later)};
+        for (Song& each : songs)
+            each.tracks[0].sends[0] = Volume{amount};
+        return heard(songs[0], songs[1]);
+    };
+    const std::vector<float> dry = withSend(0), filtered = withSend(100), sound = heard(song, later);
+    const auto shareAt = [&](int frame) { return shareOfFilter(sound, dry, filtered, frame); };
+    double last = shareAt(12 * step - 64);
+    CHECK(last == doctest::Approx(before).epsilon(0.02));
+    for (int frame = 12 * step; frame < 12 * step + 1200; frame += 64) {
+        CAPTURE(frame);
+        const double share = shareAt(frame);
+        CHECK(std::abs(share - last) < 0.15 * before); // An even way of 20 ms goes about 0.07 of it in this time.
+        last = share;
+    }
+    CHECK(std::abs(last) < 0.001);
+}
+
+TEST_CASE("a send slides on to its note as if nothing were when an edit elsewhere comes on the way")
+{
+    Song song = longNoteThroughFilter();
+    sendOnStep(song, 4, 100);
+    sendOnStep(song, 12, 0, true);
+    const std::vector<float> expected = soundOf(song, 14 * step);
+    Playing playing(song);
+    playing.player.play(startOfSong(song));
+    std::vector<float> sound = playing.record(12 * step - 100);
+    song.tracks[5].volume = Volume{10};
+    playing.change(song);
+    const std::vector<float> rest = playing.record(2 * step + 100);
+    sound.insert(sound.end(), rest.begin(), rest.end());
+    CHECK((sound == expected));
 }
 
 TEST_CASE("a send slides on through an automation note on its way, so two short ways sound like one long one")
