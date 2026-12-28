@@ -263,7 +263,7 @@ TEST_CASE("no step has the number of a step in the other song")
 
 TEST_CASE("dragging a position past an equal one is an undo step, also in a group")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.order = inFirstRow({PatternId{1}, PatternId{1}});
     Editor editor{song};
     const Identity first = editor.song().order.at(0).identity;

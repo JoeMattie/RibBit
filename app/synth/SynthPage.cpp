@@ -68,7 +68,7 @@ public:
           namingWave(openInstrument.waves(), NameEntry::Names::sounds),
           instrument(openInstrument),
           drawing(waveDrawing),
-          picker(openInstrument, context),
+          picker(openInstrument, context, InstrumentPicker::Place::editPanel),
           hold(notePreview)
     {
         setTitle("Sound");
@@ -259,6 +259,7 @@ SynthPage::~SynthPage()
 {
     drawing.onBeginOrEnd = [] {};
     drawing.cancel();
+    instrument.setSolo(false); // Nothing would show any more why the others are silent.
     workspace.removeListener(this);
     instrument.presets().own().changes.removeChangeListener(this);
     songChanges.removeChangeListener(this);
@@ -317,6 +318,8 @@ void SynthPage::refresh()
         title->naming.saveInto(whereToSave, instrument.suggestName(whereToSave)); // It could not be made on the disk.
     const auto folderToSaveIn = title->folderToSaveIn();
     const auto showsSounds = wanted == Shows::sounds || isChoosingForNew || folderToSaveIn;
+    if (showsSounds)
+        instrument.setSolo(false); // Its button is out of view.
     if (numberChanged || soundChanged || showsSounds)
         controls.letGo();
     controls.setVisible(!showsSounds);

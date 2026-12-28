@@ -1,6 +1,7 @@
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
 #include "songfile/format/tests/TestSongs.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -85,7 +86,7 @@ TEST_CASE("one sound file that is opened twice gives two sounds, which can stand
 
 TEST_CASE("only empty patterns that never play are left out")
 {
-    Song song = makeNewSong(); // It has patterns 1 to 4.
+    Song song = songWithFourPatterns(); // It has patterns 1 to 4.
     song.patterns[2].at({0, 0}) = Stop{};
     song.order = {Column::with(PatternId{1}), Column::with(PatternId{4}, 3)};
 
@@ -159,11 +160,11 @@ TEST_CASE("bytes that are not UTF-8 are replaced, so that the song can still be 
 
 TEST_CASE("a song that is not sound is not written")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.order.clear();
     CHECK(songToText(song, test::synthRules()).error().kind == ErrorKind::refused);
 
-    song = makeNewSong();
+    song = songWithFourPatterns();
     song.patterns[3].id = patternWithNumber(mostPatterns);
     song.order[0].at(3) = song.patterns[3].id;
     CHECK(songToText(song, test::synthRules()).error().kind == ErrorKind::refused);

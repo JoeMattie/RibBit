@@ -2,6 +2,7 @@
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
 #include "songfile/format/tests/TestSongs.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -19,7 +20,7 @@ constexpr int mostLevelsInASetting = deepestLevel - 4;
 
 Song songWith(const UnknownValue& unknown)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.instruments[0].controls["x"] = unknown;
     return song;
 }
@@ -61,7 +62,7 @@ TEST_CASE("unknown settings are measured to the byte")
 
     // Leaving the setting out makes the file shorter by exactly what was counted.
     const auto with = songToText(songWith(test::unknownSettingOf(5'000)), rules);
-    const auto without = songToText(makeNewSong(), rules);
+    const auto without = songToText(songWithFourPatterns(), rules);
     REQUIRE(with.ok());
     REQUIRE(without.ok());
     CHECK(with.value().size() - without.value().size() == 5'000);

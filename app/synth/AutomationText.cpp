@@ -1,4 +1,5 @@
 #include "AutomationText.h"
+#include "ControlLayout.h"
 #include "ToText.h"
 #include "ValueText.h"
 
@@ -110,15 +111,17 @@ juce::String valueOf(const std::optional<ControlName>& name, const ControlValue&
 }
 
 // Where the control stands among all of them. Those of the whole sound come before its oscillators.
-std::tuple<int, int, int, std::size_t> placeOf(const std::optional<ControlName>& name)
+std::tuple<int, int, int, int, std::size_t> placeOf(const std::optional<ControlName>& name)
 {
+    constexpr int last = std::numeric_limits<int>::max();
     if (!name)
-        return {std::numeric_limits<int>::max(), 0, 0, 0};
+        return {last, 0, 0, 0, 0};
     const auto* info = infoOf(*name);
     const auto inOwner = info ? static_cast<std::size_t>(info->control) : placeInStrip(*name).value_or(controlCount);
     const auto isInstrument = name->owner == Owner::instrument || name->owner == Owner::ownInstrument;
     const auto kind = isInstrument ? 0 : name->owner == Owner::master ? 2 : 1;
-    return {kind, name->number, info && info->ofWholeSound ? 0 : name->oscillator, inOwner};
+    const auto section = info ? synthpage::sectionFromLeft(*info) : last;
+    return {kind, name->number, info && info->ofWholeSound ? 0 : name->oscillator, section, inOwner};
 }
 
 juce::String shortNameOf(const std::optional<ControlName>& name)

@@ -70,6 +70,12 @@ void LargePanel::place(juce::Rectangle<int> titlePart, juce::Rectangle<int> cont
         overGrid->setBounds(gridBounds.reduced(gap, spaceAroundContent));
 }
 
+bool LargePanel::covers(juce::Rectangle<int> placeOnPage) const
+{
+    const auto place = placeOnPage - getPosition();
+    return titleBounds.intersects(place) || contentBounds.intersects(place) || gridBounds.intersects(place);
+}
+
 void LargePanel::paint(juce::Graphics& g)
 {
     g.setColour(look::colour::page);
