@@ -121,7 +121,11 @@ void HeldNotes::timerCallback()
         const Place& waiting = at(place);
         if (waiting.owesKeyUp || (waiting.endsAt && *waiting.endsAt <= now))
             sendKeyUp(place);
-        mustCheckAgain = mustCheckAgain || waiting.owesKeyUp || waiting.endsAt;
+        bool& isOwedInBackground = placesInBackground.at(static_cast<std::size_t>(place)).owesKeyUp;
+        if (isOwedInBackground)
+            isOwedInBackground = !engine.letGoInBackground(place % trackCount,
+                                                           place < trackCount ? Layer::main : Layer::preview);
+        mustCheckAgain = mustCheckAgain || waiting.owesKeyUp || waiting.endsAt || isOwedInBackground;
     }
     if (!mustCheckAgain)
         stopTimer();

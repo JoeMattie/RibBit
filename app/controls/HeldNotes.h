@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace iconsequence {
@@ -45,6 +46,9 @@ public:
     void letGo(Press, std::optional<std::uint32_t> visit = std::nullopt);
     /// Ends every note that sounds from a press, whoever began it.
     void letGoOfAll();
+    /// Call it together with LiveEngine::changeSongs(), after letGoOfAll(). What the engine had no room for still goes
+    /// to the song in which the note sounds.
+    void changeSongs() { std::swap(places, placesInBackground); }
     /// How many commands letGo() sends for this press.
     int commandsToLetGo(Press) const;
     /// For tests: whether any place still has an owner.
@@ -67,6 +71,7 @@ private:
 
     LiveEngine& engine;
     std::array<Place, placeCount> places;
+    std::array<Place, placeCount> placesInBackground; // Nobody holds any of them. They can only owe a key-up.
     int pressCount = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HeldNotes)
