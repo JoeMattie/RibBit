@@ -1,6 +1,9 @@
 #include "SongWindow.h"
 #include "../synth/ToText.h"
 #include "UnsavedDot.h"
+#include "songfile/storage/VersionName.h"
+
+#include <ranges>
 
 namespace iconsequence {
 
@@ -21,6 +24,8 @@ constexpr int messageHeight = 84; // Four lines.
 const juce::String saveTooltip = "Saves over the song's own file. A new song gets its title as its name.";
 const juce::String renameTooltip = "Saves the song and gives its file the new title";
 const juce::String saveNewTooltip = "Saves under the title that you have typed, and goes on with that file";
+const juce::String saveNewVersionTooltip =
+    "Saves as a new file with the next number, and goes on with that one. The version before stays as it is.";
 const juce::String overwriteTooltip = "Puts your song into the file of another one. It asks first.";
 const juce::String saveOpenTooltip = "Saves your open song. The one that is selected in the list stays as it is.";
 
@@ -300,6 +305,29 @@ juce::String SongWindow::typedTitle() const
     return (isInFile ? newTitle.value_or(desk.title()) : toText(context.editor.song().name)).trim();
 }
 
+void SongWindow::lookForNewNames()
+{
+    otherVersions.clear();
+    sameSong.clear();
+    const auto name = typedTitle().toStdString();
+    const auto old = desk.title().toStdString();
+    if (!browser.isVersionMode() || desk.file() == juce::File{} || name == old || problemWithName(name))
+        return;
+    const auto files = browser.songsBesideOpenOne();
+    std::vector<std::string> names;
+    for (const auto& file : files)
+        names.push_back(iconsequence::textOf(file.stem()));
+    if (std::ranges::find(names, old) == names.end())
+        return; // Nobody knows yet what is there.
+    const auto change = newNamesFor(old, name, names);
+    if (change.wouldMixSongs)
+        sameSong = toText(versionOf(name, names).song);
+    for (const auto& [file, newName] : change.files | std::views::drop(1)) {
+        const auto& path = files[static_cast<size_t>(std::ranges::find(names, file) - names.begin())];
+        otherVersions.push_back({path, path.parent_path() / pathOf(newName + std::string{songFile.ending})});
+    }
+}
+
 SaveButtons SongWindow::saveButtons() const
 {
     const auto name = typedTitle().toStdString();
@@ -316,7 +344,10 @@ SaveButtons SongWindow::saveButtons() const
                            .folder = browser.folderToSaveIn().empty()   ? Folder::none
                                      : browser.showsFolderOfOpenSong() ? Folder::own
                                                                        : Folder::other,
-                           .isTaken = browser.otherSongCalled(typedTitle()) != nullptr});
+                           .isTaken = browser.otherSongCalled(typedTitle()) != nullptr,
+                           .isVersionMode = browser.isVersionMode(),
+                           .versionsToRename = 1 + static_cast<int>(otherVersions.size()),
+                           .sameSong = sameSong});
 }
 
 void SongWindow::pressFirst()
@@ -326,7 +357,7 @@ void SongWindow::pressFirst()
         return;
     const auto folder = browser.folderToSaveIn();
     if (buttons.first == SaveButtons::First::rename)
-        desk.rename(typedTitle());
+        desk.renameAll(typedTitle(), otherVersions);
     else if (desk.file() != juce::File{} || showsOther || folder.empty())
         desk.save();
     else
@@ -340,6 +371,8 @@ void SongWindow::pressSecond()
         return;
     if (buttons.second == SaveButtons::Second::saveNew)
         desk.saveNew(browser.folderToSaveIn(), typedTitle());
+    else if (buttons.second == SaveButtons::Second::saveNewVersion)
+        desk.saveNewVersion();
     else if (const auto* song = showsOther ? browser.chosen() : browser.otherSongCalled(typedTitle()))
         browser.overwrite(*song, showsOther ? preview.message() : juce::String{});
 }
@@ -347,13 +380,15 @@ void SongWindow::pressSecond()
 // It exports and saves the open song only, whatever is selected.
 void SongWindow::refreshSaving()
 {
+    lookForNewNames();
     const auto buttons = saveButtons();
     const auto isRename = buttons.first == SaveButtons::First::rename;
     const auto isOverwrite = buttons.second == SaveButtons::Second::overwrite;
+    const auto isNewVersion = buttons.second == SaveButtons::Second::saveNewVersion;
     save.setButtonText(showsOther ? "Save (Current)" : isRename ? "Rename" : "Save");
     save.setTooltip(showsOther ? saveOpenTooltip : isRename ? renameTooltip : saveTooltip);
-    saveNew.setButtonText(isOverwrite ? "Overwrite" : "Save new");
-    saveNew.setTooltip(isOverwrite ? overwriteTooltip : saveNewTooltip);
+    saveNew.setButtonText(isOverwrite ? "Overwrite" : isNewVersion ? "Save New Version" : "Save new");
+    saveNew.setTooltip(isOverwrite ? overwriteTooltip : isNewVersion ? saveNewVersionTooltip : saveNewTooltip);
     saveNew.setColour(juce::TextButton::textColourOffId, isOverwrite ? look::colour::ribbitRed : look::colour::text);
     for (auto [button, isUsable] : {std::pair{&save, buttons.canUseFirst}, {&saveNew, buttons.canUseSecond}}) {
         if (!isUsable && button->hasKeyboardFocus(true))

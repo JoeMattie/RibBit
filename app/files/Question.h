@@ -151,6 +151,7 @@ Question filesLeft(const SaveEnd&);
 // Overwrite, Cancel. The remark is about what is in that file now, and can be empty.
 Question overwriteSong(const juce::String& other, const juce::String& openSong, const juce::String& remark);
 Question songNotRenamed(const juce::String& title, const Error&); // It is saved under its old name.
+Question nextVersionTooLong(const juce::String& title);
 Question keptOldSong(const SaveEnd&); // Where the song as it was is now, and why it was kept.
 // OK. For a save that was not finished when the person heard about it.
 Question saveEndedLater(const SaveEnd&);

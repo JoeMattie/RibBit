@@ -72,6 +72,7 @@ private:
     void refresh();
     void refreshSaving();
     juce::String typedTitle() const;
+    void lookForNewNames();
     SaveButtons saveButtons() const;
     void pressFirst();
     void pressSecond();
@@ -93,6 +94,10 @@ private:
     std::optional<juce::String> newTitle; // Typed for the open song, whose file still has another name.
     juce::File titledFile;                // The file that this was for.
     int titledSong = 0; // Counted as in the desk.
+    // In Version mode, what Rename does to the other versions. The window says how many there are, and exactly these
+    // get their new names.
+    std::vector<FileStep> otherVersions;
+    juce::String sameSong; // With the new title, it would be one song with the versions of this one.
     const int filesOpenedBefore = desk.filesOpened();
 
     TextField title{"Title"};
@@ -122,7 +127,7 @@ private:
     juce::TextButton cancel{"Cancel"};
     std::unique_ptr<juce::Component> unsavedNote;
     MovedNote movedNote;
-    juce::String note; // Beside Cancel: why a button is grey.
+    juce::String note; // Beside Cancel: why a button is grey, or how many files Rename changes.
     juce::Rectangle<int> noteBounds;
     juce::TextButton remove{"Delete"};
 

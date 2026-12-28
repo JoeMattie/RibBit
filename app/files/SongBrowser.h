@@ -13,8 +13,8 @@ namespace iconsequence {
 // It draws nothing. A drive can take as long as it likes, so the screen's thread never asks one. Until the drive has
 // answered, there is no row but the way up, and a message says why. Each request takes the place of the one before it.
 //
-// In Version mode, all versions of a song are one row. Who opens it or saves over it means the newest file. Who moves or
-// deletes it means all files that it had when they did that. It counts as the open song when any of its files is that.
+// In Version mode, all versions of a song are one row. Who opens it or saves over it means the newest file. Who moves
+// or deletes it means all files that it had when they did that. It counts as the open song when one of its files is it.
 class SongBrowser final : private juce::ChangeListener {
 public:
     struct Row {
@@ -76,8 +76,11 @@ public:
     // Where a new song can go. Empty for the list of drives, and for a folder that is not read or cannot be.
     std::filesystem::path folderToSaveIn() const;
     bool showsFolderOfOpenSong() const { return !openFile.empty() && folder == openFile.parent_path(); }
-    // Another file than the open one in the folder that is shown, by its name as a drive compares them. In Version mode,
-    // it is a row of its own as well, and not the entry that it belongs to.
+    // The files of all songs in the folder of the open one, also while another folder is shown. Only in Version mode,
+    // and only once that folder was read.
+    std::vector<std::filesystem::path> songsBesideOpenOne() const;
+    // Another file than the open one in the folder that is shown, by its name as a drive compares them. It is a row of
+    // its own, also in Version mode, and not the entry that it belongs to.
     const Row* otherSongCalled(const juce::String& name) const;
 
     void choose(const std::filesystem::path&); // Empty for none.
@@ -97,7 +100,10 @@ public:
     void forgetMoved() { lastMoved.reset(); }
 
     // For tests, which have to wait for it.
-    bool isWorking() const { return isReading || checking.isWaiting() || comparing.isWaiting() || isMoving; }
+    bool isWorking() const
+    {
+        return isReading || isReadingHome || checking.isWaiting() || comparing.isWaiting() || isMoving;
+    }
 
 private:
     // A song, right before it is opened or deleted.
@@ -128,6 +134,8 @@ private:
     void moveEnded(const std::optional<SaveProblem>& whyNot);
     void severalMoved(const SeveralFilesEnd&);
     void followMove();
+    void lookBesideOpenSong();
+    void noteBesideOpenSong(const Path& itsFolder, const std::vector<FolderContents::SongHere>&);
     void findOpenSong();
     void markOpenSong(std::vector<Path> rows);
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
@@ -149,6 +157,12 @@ private:
     Path chosenPath; // Of a row, or of a version in it.
     bool followsOpenSong = false; // After Cancel, until somebody chooses another row.
     Path openFile; // Of the open song. Empty when it has none.
+    struct SongsIn {
+        Path folder;
+        std::vector<Path> files;
+    };
+    SongsIn besideOpen; // The folder of the open song, when it was read.
+    bool isReadingHome = false;
     std::vector<Path> openRows; // Of the same song. Links can lead to it as well.
     int visited = 0;
     int filesChanged;
@@ -159,7 +173,7 @@ private:
     std::optional<Moved> lastMoved;
 
     DriveWait forFolder, forSong, forMove;
-    FolderReader reader;
+    FolderReader reader, homeReader;
     LatestAnswer checking, comparing, lookingToMove;
     const std::shared_ptr<int> life = std::make_shared<int>(); // For the desk, which can answer when this is gone.
 

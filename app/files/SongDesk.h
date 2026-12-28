@@ -61,6 +61,10 @@ public:
     void saveAs();
     // Goes on with a new file in this folder. A song that is there already is only replaced after a question.
     void saveNew(const std::filesystem::path& folder, const juce::String& title);
+    // Goes on with a new file beside the one that the song has, which stays as it was last saved. Its name has the
+    // number after the highest one that is in the folder by then, so no other file is ever in the way. It does nothing
+    // for a song without a file.
+    void saveNewVersion() { saveNextVersion({}); }
     // Asks, and then puts the open song into the file of another one and goes on with that.
     void overwrite(const juce::File& other, const juce::String& remark);
     // Saves the song and gives its file this title as its name. No other file is ever replaced, and if the file cannot
@@ -133,6 +137,9 @@ private:
         juce::File file;
         Agreed agreed;
         bool isThere = false; // Something with this name is there, even when it could not be read.
+        // For a new version: the names that it has tried, with this one. If somebody else has just taken it, the next
+        // number is tried, and nobody is asked.
+        std::vector<std::string> triedVersions = {};
     };
     struct FailedSave {
         SaveEnd end;
@@ -212,6 +219,7 @@ private:
     void saveAsThen(const ThenIfSaved&, const juce::String& suggestedTitle = {});
     Place placeNow(const Place& asked, bool isOwnFile) const;
     void saveTo(const Place&, const ThenIfSaved&, bool isSaveAs = false);
+    void saveNextVersion(const std::vector<std::string>& tried);
     void writeTo(const Place&, const ThenIfSaved&, bool isSaveAs);
     void noteSaved(const juce::File& song);
     void exportSoundAs(const ExportChoices&, const SongState&);

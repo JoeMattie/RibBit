@@ -576,6 +576,12 @@ Question versionsAreThere(const juce::String& title)
     return message(quoted(title) + " was not renamed.", "The folder already has versions with the new title.");
 }
 
+Question nextVersionTooLong(const juce::String& title)
+{
+    return message("No new version was saved.", "It would be called " + quoted(title) +
+                                                    ", and that is too long. Give the song a shorter title first.");
+}
+
 Question songIsGone(const juce::String& fileName)
 {
     return message(quoted(fileName) + " is not there any more.",

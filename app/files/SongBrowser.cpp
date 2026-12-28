@@ -71,6 +71,13 @@ std::vector<Row> withVersions(const std::vector<Row>& files)
     return rows;
 }
 
+FolderReader::Parts partsOf(const BrowsedDisk& disk)
+{
+    return {.disk = disk.disk,
+            .screen = [](auto work) { juce::MessageManager::callAsync(std::move(work)); },
+            .nameOfDrive = disk.nameOfDrive};
+}
+
 juce::String nameOf(const std::filesystem::path& folder)
 {
     return textFor(folder.has_filename() ? folder.filename() : folder); // The top of a drive has none.
@@ -101,9 +108,8 @@ SongBrowser::SongBrowser(SongDesk& songDesk)
       openFile(pathTo(songDesk.file())),
       filesChanged(songDesk.filesChanged()),
       songsOpened(songDesk.songsOpened()),
-      reader({.disk = disk.disk,
-              .screen = [](auto work) { juce::MessageManager::callAsync(std::move(work)); },
-              .nameOfDrive = disk.nameOfDrive})
+      reader(partsOf(disk)),
+      homeReader(partsOf(disk))
 {
     forFolder.changed = forSong.changed = forMove.changed = [this] { changes.sendChangeMessage(); };
     forSong.gaveUp = [this] {
@@ -145,6 +151,7 @@ void SongBrowser::goTo(const Path& newFolder, const Path& toChoose)
     chosenPath = toChoose;
     followsOpenSong = !toChoose.empty() && toChoose == openFile;
     showWayUp();
+    lookBesideOpenSong();
     if (folder.empty()) { // The app has no folder for songs.
         isRead = true;
         return;
@@ -250,6 +257,7 @@ void SongBrowser::setVersionMode(bool isOn)
     isGrouped = isOn;
     if (!showsDrives && isRead)
         makeRows();
+    lookBesideOpenSong();
     changes.sendChangeMessage();
 }
 
@@ -273,6 +281,8 @@ void SongBrowser::show(const FolderContents& contents)
     trouble = isYetToCome ? juce::String{} : troubleWith(contents.state);
     inFolder = rowsOf(contents);
     makeRows();
+    if (showsFolderOfOpenSong())
+        noteBesideOpenSong(folder, contents.songs);
     const auto isChosen = [this](const Row& row) { return row.stands(chosenPath); };
     if (chosenPath != openFile && std::ranges::none_of(all, isChosen))
         chosenPath.clear();
@@ -301,6 +311,32 @@ juce::String SongBrowser::pathText() const
 
 // The open song
 
+// The versions of the open song belong to it wherever somebody looks around meanwhile.
+void SongBrowser::lookBesideOpenSong()
+{
+    if (!isGrouped || openFile.empty() || showsFolderOfOpenSong())
+        return;
+    isReadingHome = true;
+    homeReader.read(openFile.parent_path(), [this, itsFolder = openFile.parent_path()](const FolderContents& contents) {
+        isReadingHome = false;
+        noteBesideOpenSong(itsFolder, contents.songs);
+        changes.sendChangeMessage();
+    });
+}
+
+void SongBrowser::noteBesideOpenSong(const Path& itsFolder, const std::vector<FolderContents::SongHere>& songs)
+{
+    besideOpen.folder = itsFolder;
+    besideOpen.files.clear();
+    std::ranges::transform(songs, std::back_inserter(besideOpen.files), &FolderContents::SongHere::file);
+}
+
+std::vector<std::filesystem::path> SongBrowser::songsBesideOpenOne() const
+{
+    const auto isRight = isGrouped && !openFile.empty() && besideOpen.folder == openFile.parent_path();
+    return isRight ? besideOpen.files : std::vector<Path>{};
+}
+
 void SongBrowser::changeListenerCallback(juce::ChangeBroadcaster*)
 {
     followMove();
@@ -316,8 +352,10 @@ void SongBrowser::changeListenerCallback(juce::ChangeBroadcaster*)
     }
     if (isOther)
         findOpenSong();
-    if (mayBeOthers)
+    if (mayBeOthers) {
         refresh();
+        lookBesideOpenSong();
+    }
     changes.sendChangeMessage();
 }
 
@@ -570,8 +608,10 @@ void SongBrowser::moveEnded(const std::optional<SaveProblem>& whyNot)
 void SongBrowser::followMove()
 {
     const auto file = pathTo(desk.file());
-    if (isMoving && !movesTo.empty() && file == movesTo / openFile.filename())
-        openFile = file;
+    if (!isMoving || movesTo.empty() || file == openFile || file != movesTo / openFile.filename())
+        return;
+    openFile = file;
+    lookBesideOpenSong();
 }
 
 } // namespace iconsequence

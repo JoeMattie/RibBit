@@ -72,6 +72,14 @@ bool wouldMixSongs(Disk& disk, const std::filesystem::path& song, const std::fil
     return newNamesFor(textOf(song.stem()), textOf(newFile.stem()), names).wouldMixSongs;
 }
 
+std::string nextVersionOf(Disk& disk, const std::filesystem::path& song, std::vector<std::string> names)
+{
+    if (const auto songs = listSongs(disk, song.parent_path()))
+        for (const auto& each : songs.value())
+            names.push_back(textOf(each.file.stem()));
+    return versionOf(textOf(song.stem()), names).next;
+}
+
 const SaveProblem isBusyNow{SaveTrouble::other, {ErrorKind::refused, "RibBit is busy with another file."}};
 } // namespace
 
@@ -518,6 +526,27 @@ void SongDesk::saveNew(const std::filesystem::path& folder, const juce::String& 
 }
 
 // Nobody has made it before the first song. One that is away with its drive stays away, and saving says so.
+void SongDesk::saveNextVersion(const std::vector<std::string>& tried)
+{
+    if (savesAsRunning > 0) // As after a double click. The new version also gets what has changed since.
+        return save();
+    if (!isFree() || file() == juce::File{})
+        return;
+    ++filesToLookInto;
+    background.run([song = pathTo(file()), tried] { return nextVersionOf(realDisk(), song, tried); },
+                   [this, tried](const std::string& next) {
+                       --filesToLookInto;
+                       auto names = tried;
+                       names.push_back(next);
+                       const Place place{.file = fileOf(besides(file(), next)), .agreed = {}, .triedVersions = names};
+                       if (problemWithName(next))
+                           ask(questions::nextVersionTooLong(toText(next)), {});
+                       else
+                           warnAboutLostParts([this, place] { saveTo(place, [](const SongState&) {}, true); }, {});
+                       finishLook();
+                   });
+}
+
 void SongDesk::makeSongsFolder(const Then& then)
 {
     ++filesToLookInto;
@@ -789,7 +818,10 @@ void SongDesk::timerCallback()
 // The song's own file can have been moved since somebody was asked. What was meant for it goes along.
 SongDesk::Place SongDesk::placeNow(const Place& asked, bool isOwnFile) const
 {
-    return {.file = isOwnFile ? file() : asked.file, .agreed = asked.agreed, .isThere = asked.isThere};
+    auto now = asked;
+    if (isOwnFile)
+        now.file = file();
+    return now;
 }
 
 void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs)
@@ -1062,6 +1094,8 @@ void SongDesk::askAfterFailedSave(const FailedSave& failed)
     const auto name = failed.place.file.getFileName();
     switch (failed.end.trouble) {
     case SaveTrouble::nameIsTaken:
+        if (!failed.place.triedVersions.empty() && isFree())
+            return saveNextVersion(failed.place.triedVersions);
         return askAboutNameIsTaken(failed);
     case SaveTrouble::mayNotBeChanged:
         return ask(questions::fileIsReadOnly(name), {failed.elsewhere, failed.cancel});

@@ -16,7 +16,10 @@ namespace {
 juce::String namesOf(const SaveButtons& buttons)
 {
     const juce::String first = buttons.first == SaveButtons::First::rename ? "Rename" : "Save";
-    const juce::String second = buttons.second == SaveButtons::Second::overwrite ? "Overwrite" : "Save new";
+    using Second = SaveButtons::Second;
+    const juce::String second = buttons.second == Second::overwrite        ? "Overwrite"
+                                : buttons.second == Second::saveNewVersion ? "Save New Version"
+                                                                           : "Save new";
     const auto shown = [](const juce::String& name, bool canUse) { return canUse ? name : "(" + name + ")"; };
     return shown(first, buttons.canUseFirst) + ", " + shown(second, buttons.canUseSecond);
 }
@@ -111,6 +114,58 @@ TEST_CASE("the two buttons that save, in each case")
          isTaken},
         {"a new song without a title", {.problem = NameProblem::empty, .folder = Folder::other}, "(Save), (Save new)",
          "Type a title."},
+        {"Version mode, and nothing has changed", with([](S& s) { s.isVersionMode = true; }),
+         "(Save), Save New Version"},
+        {"Version mode, and the song has changed", with([](S& s) { s.isVersionMode = s.needsSaving = true; }),
+         "Save, Save New Version"},
+        {"Version mode in the list of drives", with([](S& s) {
+             s.isVersionMode = true;
+             s.folder = Folder::none;
+         }),
+         "(Save), Save New Version"},
+        {"Version mode in another folder", with([](S& s) {
+             s.isVersionMode = true;
+             s.folder = Folder::other;
+         }),
+         "(Save), Save new"},
+        {"Version mode in another folder that has a song with this title", with([](S& s) {
+             s.isVersionMode = s.isTaken = true;
+             s.folder = Folder::other;
+         }),
+         "(Save), Overwrite"},
+        {"Version mode, and another song is selected", with([](S& s) { s.isVersionMode = s.isOtherChosen = true; }),
+         "(Save), Overwrite"},
+        {"Version mode and a new song", {.folder = Folder::other, .isVersionMode = true}, "Save, (Save New Version)"},
+        {"a new title for one version", with([](S& s) { s.isVersionMode = s.hasNewTitle = true; }),
+         "Rename, Save new"},
+        {"a new title for all versions", with([](S& s) {
+             s.isVersionMode = s.hasNewTitle = true;
+             s.versionsToRename = 7;
+         }),
+         "Rename, Save new", "Rename changes all 7 versions."},
+        {"other capitals for all versions", with([](S& s) {
+             s.isVersionMode = s.hasNewTitle = s.isSameName = true;
+             s.versionsToRename = 7;
+         }),
+         "Rename, (Save new)", "Rename changes all 7 versions."},
+        {"a new title that has versions", with([](S& s) {
+             s.isVersionMode = s.hasNewTitle = true;
+             s.versionsToRename = 7;
+             s.sameSong = "Late bus";
+         }),
+         "(Rename), Save new", "There are already versions of Late bus here."},
+        {"a new title that has versions, while another folder is shown", with([](S& s) {
+             s.isVersionMode = s.hasNewTitle = true;
+             s.folder = Folder::other;
+             s.sameSong = "Late bus";
+         }),
+         "(Rename), Save new", "There are already versions of Late bus in the folder of your song."},
+        {"a new title for versions whose files have to stay as they are", with([](S& s) {
+             s.isVersionMode = s.hasNewTitle = true;
+             s.versionsToRename = 7;
+             s.canRename = false;
+         }),
+         "(Rename), Save new", "This song cannot be renamed now. Use Save new."},
     };
     for (const auto& each : cases) {
         CAPTURE(each.what);
@@ -446,9 +501,12 @@ TEST_CASE("real files: after the open song was moved, Save goes along and Save n
     };
     rig.edit(150);
     auto& browser = rig.songWindow()->songBrowser();
-    const auto folder = std::ranges::find(browser.rows(), juce::String{"Drafts"}, &SongBrowser::Row::name);
-    REQUIRE(folder != browser.rows().end());
-    browser.moveSong(pathTo(songs.bus), *folder);
+    const auto row = [&](const juce::String& name) {
+        const auto found = std::ranges::find(browser.rows(), name, &SongBrowser::Row::name);
+        REQUIRE(found != browser.rows().end());
+        return *found;
+    };
+    browser.moveSong(row("Bus"), row("Drafts"));
     rig.settle();
     const auto moved = drafts.getChildFile("Bus.rib");
     REQUIRE(rig.desk.file() == moved);
