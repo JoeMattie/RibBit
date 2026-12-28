@@ -17,6 +17,22 @@ struct Levels {
     float right = 0;
 };
 
+/// Where the faders stand, from 0 to 1. Those of a song stand on whole numbers from 0 to 100. While automation moves
+/// one, it can be anywhere between them, or a slow fade would end in steps that can be heard.
+struct FaderPlaces {
+    std::array<float, trackCount> tracks{};
+    std::array<bool, trackCount> isSilent{}; ///< By MUTE and SOLO.
+    float master = 1;
+};
+
+FaderPlaces fadersOf(const std::array<TrackSettings, trackCount>& settings, Volume master);
+
+/// `volume` counts from 0 to 100.
+constexpr float placeOfFader(float volume)
+{
+    return volume / static_cast<float>(Volume::highest);
+}
+
 /// What the metronome adds, for both sides. It has a volume of its own, because automation moves the master volume of
 /// the song, and the click must not go with it.
 struct MetronomeClick {
@@ -31,10 +47,9 @@ public:
     explicit Mixer(double sampleRate);
 
     /// Replaces what is in `out`. All blocks have the same length. `earlier` is what each track still plays of
-    /// a song that was open before. It has its faders in it already, so the settings and `master` leave it alone.
+    /// a song that was open before. It has its faders in it already, so `wanted` leaves it alone.
     /// Only its own volume and the limiter change `click`, and it shows on no track.
-    Levels mix(const std::array<TrackSettings, trackCount>& settings,
-        Volume master,
+    Levels mix(const FaderPlaces& wanted,
         const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         StereoBlock out,

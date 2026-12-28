@@ -60,9 +60,10 @@ struct SlotGrid {
         return slots.at(static_cast<std::size_t>(position.track)).at(static_cast<std::size_t>(position.step));
     }
 
-    void setRow(int row, const Pattern& pattern)
+    /// Only the slots, because the sound thread must not make a whole pattern.
+    void setRow(int row, const std::array<TrackSlots, tracksInPattern>& ofPattern)
     {
-        std::ranges::copy(pattern.slots, slots.begin() + row * tracksInPattern);
+        std::ranges::copy(ofPattern, slots.begin() + row * tracksInPattern);
     }
 
     friend bool operator==(const SlotGrid&, const SlotGrid&) = default;

@@ -128,9 +128,8 @@ Levels SongPlayer::renderSlice(
     const TrackBlocks earlier = earlierBuffers.blocks(out.frames());
     synth.render(events, isAutomated ? heard.instruments() : song.instruments(), sequencer.stepLength(song.song()),
                  tracks, earlier);
-    return mixer.mix(isAutomated ? heard.tracks() : song.song().tracks,
-                     isAutomated ? heard.masterVolume() : song.song().masterVolume, tracks, earlier, out,
-                     {click, song.song().masterVolume}); // So that automation never hides the click.
+    return mixer.mix(isAutomated ? heard.faders() : fadersOf(song.song().tracks, song.song().masterVolume), tracks,
+                     earlier, out, {click, song.song().masterVolume}); // So that automation never hides the click.
 }
 
 /// Makes the changes of a step that has begun, before its notes are heard. False when the song sounds as it is.
