@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <utility>
 #include <variant>
 
 namespace iconsequence {
@@ -139,12 +140,20 @@ constexpr std::array<ControlInfo, controlCount> table{{
      .explanation = "The basic tone, or noise.",
      .highest = lastOf(waveforms), .defaultValue = placeOf(Waveform::pulse),
      .scale = ControlScale::choice, .choices = waveforms, .choicesInView = true},
+    {.control = Control::soundVolume, .id = "sound_volume", .name = "Volume", .group = "All four",
+     .explanation = "Loudness of all oscillators together.",
+     .unit = "gain", .lowest = 0, .highest = 2, .defaultValue = 1, .scale = ControlScale::squared,
+     .ofWholeSound = true, .cameLater = true},
+    {.control = Control::glideTime, .id = "glide_time", .name = "Glide", .group = "All four",
+     .explanation = "How long a glide note takes to slide.",
+     .unit = "steps", .lowest = 0.25, .highest = 16, .defaultValue = 1, .scale = ControlScale::logarithmic,
+     .ofWholeSound = true},
 
     {.control = Control::tune, .id = "tune", .name = "Tune", .group = "Sound",
-     .explanation = "Moves the whole sound up or down from the note.",
+     .explanation = "Moves this oscillator up or down from the note.",
      .unit = "semitones", .lowest = -36, .highest = 36, .defaultValue = 0, .scale = ControlScale::whole},
     {.control = Control::fineTune, .id = "fine_tune", .name = "Fine", .group = "Sound",
-     .explanation = "Moves the whole sound by up to a semitone, in hundredths.",
+     .explanation = "Moves this oscillator by up to a semitone, in hundredths.",
      .unit = "cents", .lowest = -100, .highest = 100, .defaultValue = 0, .scale = ControlScale::whole},
     {.control = Control::subLevel, .id = "sub_level", .name = "Sub", .group = "Sound",
      .explanation = "Adds a square wave below the note, for weight.",
@@ -152,14 +161,14 @@ constexpr std::array<ControlInfo, controlCount> table{{
     {.control = Control::subOctave, .id = "sub_octave", .name = "Sub octave", .group = "Sound",
      .explanation = "How far below the sub plays.",
      .unit = "octaves", .lowest = 1, .highest = 2, .defaultValue = 1, .scale = ControlScale::whole},
-    {.control = Control::glideTime, .id = "glide_time", .name = "Glide", .group = "Sound",
-     .explanation = "How long a glide note takes to slide.",
-     .unit = "steps", .lowest = 0.25, .highest = 16, .defaultValue = 1, .scale = ControlScale::logarithmic},
     {.control = Control::width, .id = "width", .name = "Width", .group = "Sound",
      .explanation = "How much of each cycle the first half of the wave takes. 50% is the plain wave, and less sounds "
                     "thinner. Hiss and Clap have none.",
      .unit = "%", .lowest = widths.front(), .highest = widths.back(), .defaultValue = 50,
      .scale = ControlScale::stops, .stops = widths},
+    {.control = Control::waveStart, .id = "wave_start", .name = "Start", .group = "Sound",
+     .explanation = "Where in its cycle the wave begins a note. The notes of an old chord began at different places.",
+     .unit = "%", .lowest = 0, .highest = 100, .defaultValue = 0, .cameLater = true, .hidden = true},
 
     {.control = Control::filterType, .id = "filter_type", .name = "Type", .group = "Filter",
      .explanation = "What the filter lets through: Low is darker, High is thinner, Band is both.",
@@ -206,10 +215,11 @@ constexpr std::array<ControlInfo, controlCount> table{{
      .unit = "steps", .highest = lastOf(noteLengths), .defaultValue = lastOf(noteLengths),
      .scale = ControlScale::choice, .choices = noteLengths, .shownWhen = ShownWhen{Control::lengthSync, 1}},
 
+    // The next two are only for older sounds that oscillators cannot take over. See OldChords.h.
     {.control = Control::chord, .id = "chord", .name = "Chord", .group = "Chord",
      .explanation = "Adds notes above the one played.",
      .highest = lastOf(chords), .defaultValue = placeOf(Chord::off),
-     .scale = ControlScale::choice, .choices = chords, .choicesInView = true},
+     .scale = ControlScale::choice, .choices = chords, .ofWholeSound = true, .hidden = true},
 
     {.control = Control::lfoShape, .id = "lfo_shape", .name = "Shape", .group = "LFO",
      .explanation = "How the LFO moves something by itself: smoothly, falling then jumping back, switching, or in "
@@ -237,9 +247,10 @@ constexpr std::array<ControlInfo, controlCount> table{{
 
     {.control = Control::roll, .id = "roll", .name = "Roll", .group = "Output",
      .explanation = "Plays the chord's notes in turn, very fast, not together. This is how many in a step.",
-     .highest = lastOf(rolls), .defaultValue = 0, .scale = ControlScale::choice, .choices = rolls},
+     .highest = lastOf(rolls), .defaultValue = 0, .scale = ControlScale::choice, .choices = rolls,
+     .ofWholeSound = true, .hidden = true},
     {.control = Control::volume, .id = "volume", .name = "Volume", .group = "Output",
-     .explanation = "Loudness of the instrument.",
+     .explanation = "Loudness of this oscillator.",
      .unit = "gain", .lowest = 0, .highest = 2, .defaultValue = 1, .scale = ControlScale::squared},
     {.control = Control::pan, .id = "pan", .name = "Pan", .group = "Output",
      .explanation = "Left or right.",
@@ -292,8 +303,11 @@ double valueAt(const ControlInfo& info, double position)
 {
     const double range = info.highest - info.lowest;
     switch (info.scale) {
-    case ControlScale::linear:
     case ControlScale::whole:
+        // A half goes up, also below 0 and when it comes out a hair too low. So the notes of a chord that slide side by
+        // side get to their next step at the same moment.
+        return inRange(info, std::floor(info.lowest + range * position + 0.5 + 1e-6));
+    case ControlScale::linear:
     case ControlScale::choice:
         return inRange(info, info.lowest + range * position);
     case ControlScale::logarithmic:
@@ -364,20 +378,52 @@ ControlValue toStore(const ControlInfo& info, double value)
     return std::string(info.choices[static_cast<std::size_t>(usable)].id);
 }
 
-InstrumentSound::InstrumentSound(const Instrument& instrument) : sound(instrument.sound)
+// Settings of a newer version of the app stay where they are, because they may be big.
+ControlValues settingsOfOneOscillator(const ControlValues& settings, std::span<const ControlInfo> controls)
+{
+    ControlValues own;
+    for (const ControlInfo& info : controls)
+        if (const auto stored = settings.find(std::string(info.id)); !info.ofWholeSound && stored != settings.end())
+            own.insert(*stored);
+    return own;
+}
+
+OscillatorSound::OscillatorSound(const ControlValues& settings, Identity soundItBelongsTo) : sound(soundItBelongsTo)
+{
+    take(settings);
+    chooseWave();
+}
+
+OscillatorSound::OscillatorSound(const ControlValues& settings, const OscillatorSound& first) : sound(first.sound)
+{
+    take(settings);
+    for (const ControlInfo& info : table)
+        if (info.ofWholeSound) {
+            const auto index = static_cast<std::size_t>(info.control);
+            const bool isChord = info.control == Control::chord || info.control == Control::roll;
+            values[index] = isChord ? static_cast<float>(info.defaultValue) : first.values[index];
+        }
+    chooseWave();
+}
+
+void OscillatorSound::take(const ControlValues& settings)
 {
     for (std::size_t index = 0; index < table.size(); ++index)
         values[index] = static_cast<float>(table[index].defaultValue);
-    for (const auto& [id, stored] : instrument.controls)
+    for (const auto& [id, stored] : settings)
         if (const auto control = findControl(id))
             if (const auto value = valueFrom(controlInfo(*control), stored))
                 values[static_cast<std::size_t>(*control)] = static_cast<float>(*value);
+}
+
+void OscillatorSound::chooseWave()
+{
     const auto waveform = choice<Waveform>(Control::waveform);
     waveToPlay = &waveOf(waveform);
     toPlay = sourceOf(waveform, hasWidth(waveform) ? static_cast<double>((*this)[Control::width]) : 50);
 }
 
-void InstrumentSound::takeWaveFrom(const InstrumentSound& other)
+void OscillatorSound::takeWaveFrom(const OscillatorSound& other)
 {
     for (const Control control : {Control::waveform, Control::width})
         set(control, other[control]);
@@ -385,9 +431,29 @@ void InstrumentSound::takeWaveFrom(const InstrumentSound& other)
     toPlay = other.toPlay;
 }
 
-double InstrumentSound::chosenAmount(Control control) const
+double OscillatorSound::chosenAmount(Control control) const
 {
     return controlInfo(control).choices[choice<std::size_t>(control)].amount;
+}
+
+InstrumentSound::InstrumentSound(const Instrument& instrument) : OscillatorSound(instrument.controls, instrument.sound)
+{
+    for (std::size_t index = 0; index < others.size(); ++index)
+        if (isOn(instrument.otherOscillators[index]))
+            others[index] = OscillatorSound(instrument.otherOscillators[index], *this);
+}
+
+const OscillatorSound* InstrumentSound::oscillator(std::size_t index) const
+{
+    if (index == 0)
+        return this;
+    const auto& other = others[index - 1];
+    return other ? &*other : nullptr;
+}
+
+OscillatorSound* InstrumentSound::oscillator(std::size_t index)
+{
+    return const_cast<OscillatorSound*>(std::as_const(*this).oscillator(index));
 }
 
 } // namespace iconsequence

@@ -428,12 +428,19 @@ Question nothingToExport(const Error& why)
     return message("There is nothing to export yet.", toText(why.message));
 }
 
-Question exportFolderIsGone(const juce::File& chosen, const juce::File& usual)
+Question foldersAreGone(const std::vector<GoneFolder>& gone)
 {
-    return {.title = "The folder for your exports is not there.",
-            .text = chosen.getFullPathName() +
-                    " cannot be reached. Until it is back, new exports go to the usual folder: " +
-                    usual.getFullPathName() + ".",
+    juce::StringArray files, texts;
+    for (const auto& each : gone) {
+        files.add(each.files);
+        texts.add(each.chosen.getFullPathName() + " cannot be reached. Until it is back, new " + each.files +
+                  " go to the usual folder: " + each.usual.getFullPathName() + ".");
+    }
+    const auto last = files.size() - 1;
+    const auto all = (last > 0 ? files.joinIntoString(", ", 0, last) + " and " : juce::String{}) + files[last];
+    return {.title = last > 0 ? "The folders for your " + all + " are not there."
+                              : "The folder for your " + all + " is not there.",
+            .text = texts.joinIntoString("\n"),
             .lines = {},
             .answers = {{"Try again"}, {"OK"}},
             .escape = 1};

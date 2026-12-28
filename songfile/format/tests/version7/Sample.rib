@@ -1,0 +1,319 @@
+{
+  "format": "pattern-song",
+  "formatVersion": 7,
+  "oldestReader": 2,
+  "savedBy": "PatternSequencer 0.1.0",
+  "song": {
+    "title": "Größe \"eins\" 🎵",
+    "author": "Test",
+    "comment": "First line\nSecond line\twith a tab and a \\",
+    "tempo": 133,
+    "shuffle": 37
+  },
+  "shape": {
+    "rows": 4,
+    "tracksInPattern": 4,
+    "steps": 32
+  },
+  "tracks": [
+    {
+      "volume": 80,
+      "mute": false,
+      "solo": false
+    },
+    {
+      "volume": 100,
+      "mute": true,
+      "solo": false
+    },
+    {
+      "volume": 0,
+      "mute": false,
+      "solo": false
+    },
+    {
+      "volume": 55,
+      "mute": false,
+      "solo": true
+    },
+    {
+      "volume": 80,
+      "mute": true,
+      "solo": true
+    },
+    {
+      "volume": 1,
+      "mute": false,
+      "solo": false
+    },
+    {
+      "volume": 99,
+      "mute": false,
+      "solo": false
+    },
+    {
+      "volume": 80,
+      "mute": false,
+      "solo": false
+    },
+    {
+      "volume": 65,
+      "mute": false,
+      "solo": false
+    },
+    {
+      "volume": 12,
+      "mute": true,
+      "solo": false
+    },
+    {
+      "volume": 64,
+      "mute": false,
+      "solo": false
+    },
+    {
+      "volume": 100,
+      "mute": false,
+      "solo": true
+    },
+    {
+      "volume": 33,
+      "mute": true,
+      "solo": true
+    },
+    {
+      "volume": 0,
+      "mute": false,
+      "solo": false
+    },
+    {
+      "volume": 77,
+      "mute": false,
+      "solo": false
+    },
+    {
+      "volume": 5,
+      "mute": true,
+      "solo": false
+    }
+  ],
+  "master": {
+    "volume": 90
+  },
+  "instruments": [
+    {
+      "number": 1,
+      "colour": "#0a0fff",
+      "name": "Nothing at its default",
+      "drum": true,
+      "synthVersion": 1,
+      "settings": {
+        "attack": 12.5,
+        "chord": "minor_7",
+        "cutoff": 4321.5,
+        "decay": 456.25,
+        "filter_type": "band",
+        "glide_time": 2.75,
+        "length_ms": 1234.5,
+        "length_steps": "0.7_steps",
+        "length_sync": "on",
+        "lfo_amount": -37.5,
+        "lfo_hz": 3.3,
+        "lfo_shape": "random",
+        "lfo_steps": "2.67_steps",
+        "lfo_sync": "on",
+        "lfo_target": "cutoff",
+        "pan": -30.5,
+        "release": 789.5,
+        "resonance": 41.5,
+        "roll": "3_per_step",
+        "sound_volume": 0.75,
+        "sub_level": 35.5,
+        "sub_octave": 2,
+        "sustain": 62.5,
+        "sweep_time": 345.5,
+        "sweep_to_cutoff": 1.75,
+        "sweep_to_pitch": -7.25,
+        "tune": -5,
+        "volume": 1.3,
+        "waveform": "chime",
+        "oscillators": [
+          {
+            "attack": 3.5,
+            "cutoff": 987.25,
+            "decay": 654.5,
+            "filter_type": "high",
+            "length_ms": "off",
+            "length_steps": "2_steps",
+            "length_sync": "off",
+            "lfo_amount": 12.25,
+            "lfo_hz": 7.5,
+            "lfo_shape": "ramp",
+            "lfo_steps": "8_steps",
+            "lfo_sync": "off",
+            "lfo_target": "pan",
+            "oscillator": "on",
+            "pan": 60.5,
+            "release": 1234.5,
+            "resonance": 17.25,
+            "saw_width": 20.5,
+            "sub_level": 5.5,
+            "sub_octave": 1,
+            "sustain": 33.25,
+            "sweep_time": 77.5,
+            "sweep_to_cutoff": -2.25,
+            "sweep_to_pitch": 11.5,
+            "tune": 7,
+            "volume": 0.45,
+            "waveform": "saw"
+          },
+          null,
+          {
+            "attack": 250.5,
+            "cutoff": 18000.0,
+            "decay": 300.5,
+            "filter_type": "low",
+            "length_ms": 432.5,
+            "length_steps": "off",
+            "length_sync": "off",
+            "lfo_amount": -5.5,
+            "lfo_hz": 0.25,
+            "lfo_shape": "square",
+            "lfo_steps": "1.33_steps",
+            "lfo_sync": "on",
+            "lfo_target": "volume",
+            "oscillator": "off",
+            "pan": -12.5,
+            "release": 45.5,
+            "resonance": 99.5,
+            "sub_level": 100.0,
+            "sub_octave": 2,
+            "sustain": 0.0,
+            "sweep_time": 1000.5,
+            "sweep_to_cutoff": 0.5,
+            "sweep_to_pitch": -0.25,
+            "tune": -24,
+            "volume": 1.75,
+            "waveform": "pulse_12"
+          }
+        ]
+      }
+    },
+    {
+      "number": 2,
+      "name": "Lead",
+      "drum": false,
+      "synthVersion": 1,
+      "settings": {
+        "attack": 1.0,
+        "chord": "off",
+        "cutoff": 18000.0,
+        "decay": 300.0,
+        "filter_type": "low",
+        "glide_time": 1.0,
+        "length_ms": "off",
+        "length_steps": "off",
+        "length_sync": "off",
+        "lfo_amount": 0.0,
+        "lfo_hz": 5.0,
+        "lfo_shape": "sine",
+        "lfo_steps": "4_steps",
+        "lfo_sync": "off",
+        "lfo_target": "pitch",
+        "pan": 0.0,
+        "release": 50.0,
+        "resonance": 0.0,
+        "roll": "off",
+        "sub_level": 0.0,
+        "sub_octave": 1,
+        "sustain": 100.0,
+        "sweep_time": 200.0,
+        "sweep_to_cutoff": 0.0,
+        "sweep_to_pitch": 0.0,
+        "tune": 0,
+        "volume": 1.0,
+        "waveform": "square"
+      }
+    }
+  ],
+  "patterns": [
+    {
+      "number": 0,
+      "cells": [
+        {
+          "track": 1,
+          "step": 1,
+          "type": "note",
+          "pitch": 48,
+          "instrument": 1,
+          "velocity": 127,
+          "glide": false
+        },
+        {
+          "track": 1,
+          "step": 5,
+          "type": "note",
+          "pitch": 55,
+          "instrument": 2,
+          "velocity": 100,
+          "glide": true
+        },
+        {
+          "track": 1,
+          "step": 6,
+          "type": "stop"
+        },
+        {
+          "track": 4,
+          "step": 32,
+          "type": "note",
+          "pitch": 120,
+          "instrument": 99,
+          "velocity": 1,
+          "glide": false
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "cells": [
+        {
+          "track": 2,
+          "step": 17,
+          "type": "break"
+        }
+      ]
+    },
+    {
+      "number": 12,
+      "colour": "#37c971",
+      "cells": []
+    }
+  ],
+  "order": [
+    [
+      0,
+      null,
+      null,
+      3
+    ],
+    [
+      0,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      3,
+      0,
+      3
+    ],
+    [
+      12,
+      null,
+      null,
+      null
+    ]
+  ]
+}

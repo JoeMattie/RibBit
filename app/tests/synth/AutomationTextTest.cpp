@@ -25,6 +25,10 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"instrument.2.cutoff", 400.0}}) == "Instrument 2, Cutoff = 400 Hz");
     CHECK(linesOf({{"instrument.2.filter_type", low}}) == "Instrument 2, Filter type = Low");
     CHECK(linesOf({{"instrument.2.sweep_time", 200.0}}) == "Instrument 2, Sweep time = 200 ms");
+    CHECK(linesOf({{"instrument.2.oscillator.4.sweep_time", 200.0}}) ==
+          "Instrument 2, oscillator 4, Sweep time = 200 ms");
+    CHECK(linesOf({{"instrument.2.sound_volume", 0.5}}) == "Instrument 2, Volume of all four = -6 dB");
+    CHECK(linesOf({{"instrument.2.volume", 0.5}}) == "Instrument 2, Volume = -6 dB");
     CHECK(linesOf({{"track.16.volume", 80.0}}) == "Track 16, Volume = 80%");
     CHECK(linesOf({{"track.3.mute", on}}) == "Track 3, MUTE = on");
     CHECK(linesOf({{"master.volume", 100.0}}) == "Master, Volume = 100%");
@@ -40,13 +44,15 @@ TEST_CASE("the changes stand in the order of the screen, not of the alphabet")
     const ControlChanges changes{{"master.volume", 50.0},       {"track.2.volume", 10.0},
                                  {"track.10.volume", 20.0},     {"instrument.10.cutoff", 400.0},
                                  {"instrument.2.volume", 1.0},  {"instrument.2.cutoff", 400.0},
-                                 {"instrument.2.attack", 10.0}, {"something else", 1.0}};
+                                 {"instrument.2.attack", 10.0}, {"something else", 1.0},
+                                 {"instrument.2.oscillator.3.cutoff", 400.0}, {"instrument.2.glide_time", 1.0}};
     juce::StringArray controls;
     for (const auto& change : textOf(changes))
         controls.add(change.control);
     CHECK(controls.joinIntoString("; ") ==
-          "Instrument 2, Cutoff; Instrument 2, Attack; Instrument 2, Volume; Instrument 10, Cutoff; Track 2, Volume; "
-          "Track 10, Volume; Master, Volume; Something of a newer version");
+          "Instrument 2, Glide; Instrument 2, Cutoff; Instrument 2, Attack; Instrument 2, Volume; "
+          "Instrument 2, oscillator 3, Cutoff; Instrument 10, Cutoff; Track 2, Volume; Track 10, Volume; "
+          "Master, Volume; Something of a newer version");
 }
 
 TEST_CASE("in a slot of the grid, an automation note has one word or a number")
@@ -55,6 +61,9 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"instrument.6.lfo_amount", 1.0}}) == "LFO");
     CHECK(shortTextOf({{"instrument.6.resonance", 1.0}}) == "Reso");
     CHECK(shortTextOf({{"instrument.6.sub_octave", 1.0}}) == "Sub");
+    CHECK(shortTextOf({{"instrument.6.oscillator.2.sound_volume", 1.0}, {"instrument.6.sound_volume", 1.0}}) == "2");
+    CHECK(shortTextOf({{"instrument.6.oscillator.2.cutoff", 1.0}}) == "Cutoff");
+    CHECK(shortTextOf({{"instrument.6.sound_volume", 1.0}}) == "Volume");
     CHECK(shortTextOf({{"track.6.solo", std::string("on")}}) == "SOLO");
     CHECK(shortTextOf({{"nobody knows", 1.0}}) == "?");
     CHECK(shortTextOf({{"instrument.6.cutoff", 1.0}, {"track.6.volume", 1.0}, {"master.volume", 1.0}}) == "3");
