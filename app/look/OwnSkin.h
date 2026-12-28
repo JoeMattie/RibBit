@@ -14,8 +14,8 @@ namespace iconsequence::look {
 struct OwnSkin {
     static constexpr int longestName = 40; // In characters, as for a sound.
 
-    juce::String name;
-    juce::String madeFrom; // The name of the one that comes with the app.
+    juce::String name = {};
+    juce::String madeFrom = {}; // The name of the one that comes with the app.
 
     // The app takes them as they are, also when nobody can read its words any more.
     std::optional<juce::Colour> background = {}, panels = {}, buttons = {}, words = {}, on = {}, record = {};

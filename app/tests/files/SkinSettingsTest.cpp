@@ -199,6 +199,20 @@ TEST_CASE("pictures of the app in every skin")
         rig.clickCard(skin.name);
         save("skins-section-" + skin.name);
     }
+    for (const auto* skin : {"Daylight", "Candy"}) {
+        rig.clickCard(skin);
+        rig.clickCard("Make your own...");
+        save("skins-own-page-" + juce::String{skin});
+        press("Buttons");
+        press("Randomize");
+        save("skins-own-picker-" + juce::String{skin});
+        press("Buttons"); // Closes the picker.
+        press("Options");
+        press("Settings");
+        press("Skins");
+        save("skins-own-section-" + juce::String{skin});
+        look::choose(look::readyMadeSkins().front(), rig.app.settings, rig.window);
+    }
     press("Options");
     press("About");
     saveInEverySkin("about");

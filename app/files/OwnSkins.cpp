@@ -134,12 +134,26 @@ bool OwnSkins::isSaved(const look::OwnSkin& skin) const
     return kept != nullptr && kept->skin == skin;
 }
 
+bool OwnSkins::wouldReplace(const juce::String& name) const
+{
+    const auto* kept = find(name);
+    return kept != nullptr && !kept->report.keepOriginal();
+}
+
+bool OwnSkins::wouldLose(const look::OwnSkin& skin) const
+{
+    const auto hasSameValues = [&](look::OwnSkin other) {
+        other.name = skin.name;
+        return other == skin;
+    };
+    return !hasSameValues({.madeFrom = skin.madeFrom}) && std::ranges::none_of(all(), hasSameValues, &Kept::skin);
+}
+
 void OwnSkins::save(const look::OwnSkin& skin, std::function<void(const look::OwnSkin&)> then)
 {
     if (folders.empty())
         return;
-    const auto* old = find(skin.name);
-    const auto toReplace = old != nullptr && !old->report.keepOriginal() ? std::optional{*old} : std::nullopt;
+    const auto toReplace = wouldReplace(skin.name) ? std::optional{*find(skin.name)} : std::nullopt;
     const auto otherName = nextFreeName(skin.name, [this](const juce::String& name) { return isTaken(name); });
     const auto saved = std::make_shared<Kept>(Kept{.skin = skin});
     if (toReplace)

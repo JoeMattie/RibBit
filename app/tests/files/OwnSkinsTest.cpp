@@ -1,97 +1,10 @@
 // The skins that somebody has made, as files in the folder Skins and as cards in the settings.
 
-#include "../OtherSkin.h"
-#include "QuickPage.h"
-#include "files/OwnSkins.h"
-#include "look/Skins.h"
-#include "options/SkinSettings.h"
+#include "OwnSkinRig.h"
 
 using namespace iconsequence;
-using test::partOf;
-
-namespace {
-look::OwnSkin skinCalled(const juce::String& name, juce::Colour panels = juce::Colours::navy)
-{
-    return {.name = name, .madeFrom = "Candy", .panels = panels};
-}
-
-struct OwnSkinRig : test::QuickPage {
-    explicit OwnSkinRig(std::optional<AppFolders> otherFolders = std::nullopt, const juce::PropertySet& settings = {})
-        : QuickPage({}, std::move(otherFolders), settings)
-    {
-    }
-
-    look::OwnSkin inFile(const juce::String& name) const
-    {
-        const auto opened = look::skinFromText(file(name).loadFileAsString().toStdString());
-        REQUIRE(opened);
-        return opened.value().skin;
-    }
-    juce::StringArray files() const
-    {
-        juce::StringArray names;
-        for (const auto& found : folders.skins.findChildFiles(juce::File::findFilesAndDirectories, true))
-            names.add(found.getFileName());
-        names.sort(true);
-        return names;
-    }
-    void read()
-    {
-        app.ownSkins.lookAgain();
-        settle();
-    }
-    // Returns the name under which it is saved, or nothing when it is not.
-    juce::String save(const look::OwnSkin& skin)
-    {
-        juce::String name;
-        app.ownSkins.save(skin, [&](const look::OwnSkin& saved) { name = saved.name; });
-        settle();
-        return name;
-    }
-
-    juce::File file(const juce::String& name) const { return folders.skins.getChildFile(name + ".skin"); }
-    juce::String textOf(const juce::String& name) const { return file(name).loadFileAsString(); }
-    void put(const juce::String& name, const look::OwnSkin& skin) const
-    {
-        putOnDisk(file(name), juce::String{skinToText(skin)});
-    }
-
-    void openSection()
-    {
-        for (const auto* text : {"Options", "Settings", "Skins"}) {
-            button(text).onClick();
-            settle();
-        }
-    }
-    SkinSettings& section() { return *partOf<SkinSettings>(page); }
-    juce::Component& row() { return *partOf<juce::Viewport>(section())->getViewedComponent(); }
-
-    // In the order in which they stand there, without those of the app.
-    juce::StringArray ownCards()
-    {
-        juce::StringArray names;
-        for (auto* card : row().getChildren())
-            if (look::readyMadeSkin(card->getName()) == nullptr)
-                names.add(card->getName());
-        return names;
-    }
-    juce::Button& card(const juce::String& name) { return test::find(row(), name); }
-    bool isInView(const juce::String& name)
-    {
-        return section().getLocalBounds().contains(section().getLocalArea(&card(name), card(name).getLocalBounds()));
-    }
-    // What stands below the cards, as a screen reader says it.
-    juce::String note()
-    {
-        for (auto* part : section().getChildren())
-            if (dynamic_cast<juce::Viewport*>(part) == nullptr)
-                return part->getTitle();
-        return {};
-    }
-
-    const test::SkinForATest usual{{}};
-};
-} // namespace
+using test::OwnSkinRig;
+using test::skinCalled;
 
 TEST_CASE("a skin file in the folder is a card, and a click on it gives the app its colours, also after the next start")
 {

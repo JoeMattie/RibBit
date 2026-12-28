@@ -37,6 +37,9 @@ public:
     const Kept* find(const juce::String& name) const; // Null when there is none. Good until the list changes.
     bool isTaken(const juce::String& name) const;     // By one of these or one of the app.
     bool isSaved(const look::OwnSkin&) const;         // With this name and all of these values.
+    bool wouldReplace(const juce::String& name) const; // Whether saving a skin with this name replaces a file.
+    // Whether somebody would lose changes when the app gets another skin and forgets this one.
+    bool wouldLose(const look::OwnSkin&) const;
 
     // Replaces the file of the skin with this name, so the person has to agree before. Without one, it makes a new
     // file.
@@ -46,7 +49,7 @@ public:
     // be saved. `then` is called with the skin under its name only when it was.
     void save(const look::OwnSkin&, std::function<void(const look::OwnSkin&)> then);
 
-    // For tests, which have to wait for it.
+    // Whether it still reads or saves.
     bool isWorking() const { return background.isRunning() || saver.isWorking(); }
 
 private:

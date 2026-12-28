@@ -1,13 +1,16 @@
 #include "SkinSettings.h"
 #include "../files/OwnSkins.h"
+#include "../files/SongDesk.h"
 #include "../look/Skins.h"
+#include "../synth/OwnPresets.h"
+#include "SkinPage.h"
 
 namespace iconsequence {
 
 namespace {
-constexpr int cardWidth = 144, cardHeight = 108, gapBetweenCards = 12;
+constexpr int cardWidth = 144, cardHeight = 100, gapBetweenCards = 12;
 constexpr int spaceAround = 10, spaceAboveCards = 8;
-constexpr int scrollBarHeight = 8, spaceAboveScrollBar = 3, spaceAboveNote = 4, noteHeight = 19;
+constexpr int scrollBarHeight = 8, spaceAboveScrollBar = 3, spaceAboveNote = 3, changeWidth = 168;
 constexpr int groupOfCards = 1;
 } // namespace
 
@@ -114,13 +117,48 @@ private:
     const look::Palette palette;
 };
 
-// Below the cards. When a file could not be opened, it says so instead.
+class SkinSettings::MakeCard final : public juce::Button {
+public:
+    MakeCard() : Button("Make your own...")
+    {
+        setTitle(getName());
+        setTooltip("Makes a skin of your own, which begins as a copy of the one that the app has");
+    }
+
+    std::function<void()> onKeyboardFocus;
+
+private:
+    void focusGained(FocusChangeType cause) override
+    {
+        Button::focusGained(cause);
+        onKeyboardFocus();
+    }
+
+    void paintButton(juce::Graphics& g, bool isHovered, bool isPressed) override
+    {
+        constexpr float sizeOfPlus = 16.0f, thicknessOfPlus = 1.5f;
+        constexpr int nameHeight = 40;
+        look::drawButtonBody(g, *this, getLocalBounds(), look::colour::control, look::colour::outline, isHovered,
+                             isPressed);
+        auto area = getLocalBounds();
+        g.setColour(look::colour::text);
+        g.setFont(look::font::body());
+        g.drawText(getName(), area.removeFromBottom(nameHeight), juce::Justification::centred);
+        const auto middle = area.toFloat().withSizeKeepingCentre(sizeOfPlus, sizeOfPlus);
+        g.fillRect(middle.withSizeKeepingCentre(sizeOfPlus, thicknessOfPlus));
+        g.fillRect(middle.withSizeKeepingCentre(thicknessOfPlus, sizeOfPlus));
+    }
+};
+
+// Below the cards. When a file could not be opened, or the skin of the app has no file yet, it says so instead.
 class SkinSettings::Note final : public juce::Component, public juce::SettableTooltipClient {
 public:
-    void show(const std::vector<OwnSkins::NotOpened>& notOpened)
+    void show(const std::vector<OwnSkins::NotOpened>& notOpened, const juce::String& notSaved)
     {
-        isWarning = !notOpened.empty();
-        if (!isWarning)
+        isWarning = !notOpened.empty() && notSaved.isEmpty();
+        if (notSaved.isNotEmpty())
+            text = "The changes in " + notSaved + " are not saved as a file yet.";
+        else if (!isWarning)
             text = "Pictures of songs and the covers of MP3 files get these colours too.";
         else if (notOpened.size() == 1)
             text = notOpened.front().file + " was not opened. " + notOpened.front().reason;
@@ -152,28 +190,32 @@ private:
     bool isWarning = false;
 };
 
-SkinSettings::SkinSettings(juce::PropertySet& appSettings, OwnSkins& skinsOnDisk)
-    : settings(appSettings), ownSkins(skinsOnDisk), note(std::make_unique<Note>())
+SkinSettings::SkinSettings(AppContext& appContext)
+    : context(appContext), make(std::make_unique<MakeCard>()), note(std::make_unique<Note>())
 {
     for (const auto& skin : look::readyMadeSkins())
-        addCard(
-            std::make_unique<Card>(skin, "", [this, &skin] { look::choose(skin, settings, *getTopLevelComponent()); }));
+        addCard(std::make_unique<Card>(skin, "", [this, &skin] { choose(skin); }));
+    make->onClick = [this] { leaveSkin([this] { makeOwn(); }); };
+    make->onKeyboardFocus = [this] { scrollTo(*make); };
+    row.addAndMakeVisible(*make);
     rowInView.setViewedComponent(&row, false);
     rowInView.setWantsKeyboardFocus(false); // The cards have it, and the row follows them.
     rowInView.setScrollBarsShown(false, true);
     rowInView.setScrollBarThickness(scrollBarHeight);
     rowInView.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::nonHover);
     addAndMakeVisible(rowInView);
+    change.onClick = [this] { openPage(); };
+    addChildComponent(change);
     addAndMakeVisible(*note);
 
-    ownSkins.changes.addChangeListener(this);
+    context.ownSkins.changes.addChangeListener(this);
     showOwnSkins();
-    ownSkins.lookAgain();
+    context.ownSkins.lookAgain();
 }
 
 SkinSettings::~SkinSettings()
 {
-    ownSkins.changes.removeChangeListener(this);
+    context.ownSkins.changes.removeChangeListener(this);
 }
 
 void SkinSettings::addCard(std::unique_ptr<Card> newCard)
@@ -184,42 +226,113 @@ void SkinSettings::addCard(std::unique_ptr<Card> newCard)
     row.addAndMakeVisible(card);
 }
 
+std::vector<SkinSettings::Own> SkinSettings::ownSkinsNow() const
+{
+    std::vector<Own> all;
+    for (const auto& kept : context.ownSkins.all())
+        all.push_back({kept.skin,
+                       kept.report.newer ? "\nIt was made with a newer version, and some of it is missing here." : ""});
+    const auto chosen = look::chosenOwnSkin(context.settings);
+    if (!chosen || context.ownSkins.isSaved(*chosen))
+        return all;
+    // Its file has older colours or none, or the app is still reading. The app has these all the same.
+    const auto sameName =
+        std::ranges::find_if(all, [&](const Own& own) { return own.skin.name.equalsIgnoreCase(chosen->name); });
+    if (sameName != all.end())
+        sameName->skin = *chosen;
+    else
+        all.push_back({*chosen, {}});
+    return all;
+}
+
 void SkinSettings::showOwnSkins()
 {
-    cards.removeLast(cards.size() - static_cast<int>(look::readyMadeSkins().size()));
-    const auto addOwn = [this](const look::OwnSkin& skin, const juce::String& remark) {
-        addCard(std::make_unique<Card>(look::NamedSkin{skin.name, skinOf(skin)}, remark,
-                                       [this, skin] { look::choose(skin, settings, *getTopLevelComponent()); }));
-    };
-    const auto chosen = look::chosenOwnSkin(settings);
-    auto isInList = !chosen;
-    for (const auto& kept : ownSkins.all()) {
-        addOwn(kept.skin,
-               kept.report.newer ? "\nIt was made with a newer version, and some of it is missing here." : "");
-        isInList = isInList || kept.skin.name == chosen->name;
+    auto now = ownSkinsNow();
+    if (now != shownOwn) {
+        const auto numberOfReadyMade = static_cast<int>(look::readyMadeSkins().size());
+        juce::String nameWithFocus;
+        for (int index = numberOfReadyMade; index < cards.size(); ++index)
+            if (cards[index]->hasKeyboardFocus(false))
+                nameWithFocus = cards[index]->getName();
+        cards.removeLast(cards.size() - numberOfReadyMade);
+        for (const auto& [skin, remark] : now) {
+            addCard(std::make_unique<Card>(look::NamedSkin{skin.name, skinOf(skin)}, remark,
+                                           [this, own = skin] { choose(own); }));
+            if (skin.name == nameWithFocus)
+                cards.getLast()->grabKeyboardFocus();
+        }
+        shownOwn = std::move(now);
     }
-    if (!isInList) // Its file has gone, or the app is still reading. It has these colours all the same.
-        addOwn(*chosen, {});
-    note->show(ownSkins.notOpened());
     showChosen();
-    placeCards();
 }
 
 void SkinSettings::showChosen()
 {
-    const auto chosen = look::chosenSkin(settings).name;
+    const auto chosen = look::chosenSkin(context.settings).name;
     for (auto* card : cards)
         card->setToggleState(card->getName() == chosen, juce::dontSendNotification);
+    const auto own = look::chosenOwnSkin(context.settings);
+    change.setVisible(own.has_value());
+    note->show(context.ownSkins.notOpened(), own && context.ownSkins.wouldLose(*own) ? own->name : juce::String{});
+    resized();
+}
+
+template <typename Skin>
+void SkinSettings::choose(const Skin& skin)
+{
+    const auto own = look::chosenOwnSkin(context.settings);
+    if (own && own->name == skin.name)
+        return;
+    leaveSkin([this, skin] {
+        look::choose(skin, context.settings, *getTopLevelComponent());
+        context.ownSkins.changes.sendChangeMessage(); // The old one can lose its card. Not now, during a click on one.
+    });
+}
+
+void SkinSettings::leaveSkin(std::function<void()> then)
+{
+    const auto chosen = look::chosenOwnSkin(context.settings);
+    if (!chosen || !context.ownSkins.wouldLose(*chosen))
+        return then();
+    // The section can have closed before the answer or the end of saving.
+    const auto goOn = [then = std::move(then), section = SafePointer<SkinSettings>{this}] {
+        if (section != nullptr)
+            then();
+    };
+    context.desk.ask(questions::saveChanges(chosen->name), {[goOn, skin = *chosen, &ownSkins = context.ownSkins] {
+                                                                ownSkins.save(skin,
+                                                                              [goOn](const look::OwnSkin&) { goOn(); });
+                                                            },
+                                                            goOn, [] {}});
+}
+
+void SkinSettings::makeOwn()
+{
+    const auto chosen = look::chosenSkin(context.settings).name;
+    auto copy = look::chosenOwnSkin(context.settings).value_or(look::OwnSkin{.madeFrom = chosen});
+    copy.name = nextFreeName(chosen, [this](const juce::String& name) { return context.ownSkins.isTaken(name); });
+    look::choose(copy, context.settings, *getTopLevelComponent());
+    openPage();
+}
+
+void SkinSettings::openPage()
+{
+    // Later, because it deletes this section and the button.
+    juce::MessageManager::callAsync([section = SafePointer<SkinSettings>{this}, &app = context] {
+        if (section != nullptr)
+            app.panels.openPanel("Skin", std::make_unique<SkinPage>(app));
+    });
 }
 
 void SkinSettings::placeCards()
 {
-    row.setSize(cards.size() * (cardWidth + gapBetweenCards) - gapBetweenCards, cardHeight);
+    row.setSize(cards.size() * (cardWidth + gapBetweenCards) + cardWidth, cardHeight);
     auto area = row.getLocalBounds();
     for (auto* card : cards) {
         card->setBounds(area.removeFromLeft(cardWidth));
         area.removeFromLeft(gapBetweenCards);
     }
+    make->setBounds(area);
     for (const auto* card : cards)
         if (card->getToggleState())
             scrollTo(*card);
@@ -237,7 +350,12 @@ void SkinSettings::resized()
 {
     auto area = getLocalBounds().reduced(spaceAround, 0).withTrimmedTop(spaceAboveCards);
     rowInView.setBounds(area.removeFromTop(cardHeight + spaceAboveScrollBar + scrollBarHeight));
-    note->setBounds(area.withTrimmedTop(spaceAboveNote).removeFromTop(noteHeight));
+    area = area.withTrimmedTop(spaceAboveNote).removeFromTop(look::size::touchTarget);
+    if (change.isVisible()) {
+        change.setBounds(area.removeFromLeft(changeWidth));
+        area.removeFromLeft(gapBetweenCards);
+    }
+    note->setBounds(area);
     placeCards();
 }
 
