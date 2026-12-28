@@ -1067,18 +1067,24 @@ void OwnPresetsOnDisk::changeFiles(OwnPresetNumber sound, Work work, Then then)
 {
     rememberCustom1();
     changesRunning.insert(sound);
-    const auto workInFolder = [this, work = std::move(work)] {
-        auto answer = work();
-        return std::pair{std::move(answer), files->hasMissedChosenFolder()};
+    auto start = [this, sound, work = std::move(work), then = std::move(then)]() mutable {
+        const auto workInFolder = [this, work = std::move(work)] {
+            auto answer = work();
+            return std::pair{std::move(answer), files->hasMissedChosenFolder()};
+        };
+        background.run(workInFolder, [this, sound, then = std::move(then)](const auto& done) {
+            changesRunning.erase(changesRunning.find(sound));
+            if (!changesRunning.contains(sound))
+                oldNames.erase(sound);
+            then(done.first);
+            if (done.second)
+                chosenFolderIsGone();
+        });
     };
-    background.run(workInFolder, [this, sound, then = std::move(then)](const auto& done) {
-        changesRunning.erase(changesRunning.find(sound));
-        if (!changesRunning.contains(sound))
-            oldNames.erase(sound);
-        then(done.first);
-        if (done.second)
-            chosenFolderIsGone();
-    });
+    if (firstSaveWaiting.contains(sound))
+        heldChanges[sound].push_back(std::move(start));
+    else
+        start();
 }
 
 Status OwnPresetsOnDisk::makeFolder(const std::string& name)
@@ -1202,15 +1208,25 @@ Status OwnPresetsOnDisk::save(OwnPreset preset)
     const auto id = preset.id();
     if (auto isNew = list.save(std::move(preset)); !isNew)
         return isNew;
-    const auto saved = *list.find(id);
-    changesRunning.insert(saved.number);
-    lookBeforeNewFile([this, saved, number = saved.number, stillThere = std::weak_ptr{alive}] {
+    const auto number = list.find(id)->number;
+    changesRunning.insert(number);
+    firstSaveWaiting.insert(number);
+    lookBeforeNewFile([this, number, stillThere = std::weak_ptr{alive}] {
         const auto lives = stillThere.lock();
         if (!lives || !*lives)
             return;
+        firstSaveWaiting.erase(number);
         if (const auto waiting = changesRunning.find(number); waiting != changesRunning.end())
             changesRunning.erase(waiting);
-        write(saved);
+        if (const auto* now = list.find(number))
+            write(*now);
+        const auto later = heldChanges.find(number);
+        if (later == heldChanges.end())
+            return;
+        auto changes = std::move(later->second);
+        heldChanges.erase(later);
+        for (auto& change : changes)
+            change();
     });
     return Done{};
 }

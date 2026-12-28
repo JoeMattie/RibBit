@@ -19,30 +19,62 @@ juce::String toSetting(const juce::File& folder, const juce::File& home)
                                 : folder.getFullPathName();
 }
 
-// Whether `inner` is in `outer`, at any depth, also through a link and in another upper or lower case.
-bool isInsideFolder(Disk& disk, const std::filesystem::path& inner, const std::filesystem::path& outer)
+struct PathParts {
+    std::string root;
+    std::vector<std::string> names;
+};
+
+PathParts partsOf(const std::filesystem::path& path)
 {
-    const auto realOuter = disk.resolved(outer);
-    const auto realInner = disk.resolved(inner);
-    if (realOuter.empty() || realInner.empty())
-        return false;
-    auto around = realOuter.begin();
-    auto at = realInner.begin();
-    for (; around != realOuter.end(); ++around, ++at)
-        if (at == realInner.end() || !haveSameName(*around, *at))
-            return false;
-    return at != realInner.end();
+    const auto text = textOf(path);
+    PathParts parts;
+    auto root = textOf(path.root_name());
+    std::size_t start = 0;
+    const auto isLetter = [](char letter) {
+        return (letter >= 'A' && letter <= 'Z') || (letter >= 'a' && letter <= 'z');
+    };
+    if (!root.empty()) {
+        parts.root = std::move(root);
+        start = parts.root.size();
+    } else if (text.size() >= 2 && isLetter(text[0]) && text[1] == ':') {
+        parts.root = text.substr(0, 2);
+        start = 2;
+    } else if (!text.empty() && (text[0] == '/' || text[0] == '\\')) {
+        parts.root = "/";
+        start = 1;
+    }
+    std::string name;
+    for (std::size_t at = start; at <= text.size(); ++at) {
+        const char letter = at < text.size() ? text[at] : '/';
+        if (letter != '/' && letter != '\\') {
+            name += letter;
+            continue;
+        }
+        if (!name.empty() && name != ".") {
+            if (name == ".." && !parts.names.empty())
+                parts.names.pop_back();
+            else
+                parts.names.push_back(std::move(name));
+        }
+        name.clear();
+    }
+    return parts;
 }
 
-bool isThereAndListed(Disk& disk, const std::filesystem::path& folder)
+bool isFolderInsideResolved(Disk& disk, const std::filesystem::path& inner, const std::filesystem::path& outer)
+{
+    return isFolderInside(disk.resolved(inner), disk.resolved(outer));
+}
+
+// A sound's folder is also gone when the app may not list it, so that its sounds cannot be read.
+bool isThereFor(Disk& disk, const std::filesystem::path& folder, bool listsSounds)
 {
     if (disk.look(folder) != Found::folder)
         return false;
+    if (!listsSounds)
+        return true;
     std::vector<FileInFolder> files;
-    std::vector<std::string> folders, links;
-    return disk.list(folder, files) == DiskResult::done &&
-           disk.listFolders(folder, folders) == DiskResult::done &&
-           disk.listLinksToMissingDrives(folder, links) == DiskResult::done;
+    return disk.list(folder, files) == DiskResult::done;
 }
 
 struct Tried {
@@ -57,15 +89,31 @@ Tried tryFolder(Disk& disk, const std::filesystem::path& folder, const std::file
         return {"The app cannot reach it."};
     if (isOneFolder(disk, folder, usual))
         return {{}, true};
-    if (whyNotInUsual.isNotEmpty() && isInsideFolder(disk, folder, usual))
+    if (whyNotInUsual.isNotEmpty() && isFolderInsideResolved(disk, folder, usual))
         return {whyNotInUsual};
-    if (whyNotInUsual.isNotEmpty() && isInsideFolder(disk, usual, folder))
+    if (whyNotInUsual.isNotEmpty() && isFolderInsideResolved(disk, usual, folder))
         return {"It holds the usual folder, so it cannot be used for your sounds."};
     if (!disk.canSaveSafely(folder))
         return {"Files cannot be saved safely on this drive. On a Mac, that is so for some network drives."};
     return {canWriteIn(disk, folder) ? "" : "The app may not save files in it."};
 }
 } // namespace
+
+bool isFolderInside(const std::filesystem::path& inner, const std::filesystem::path& outer)
+{
+    const auto inside = partsOf(inner);
+    const auto around = partsOf(outer);
+    if (inside.root.empty() != around.root.empty())
+        return false;
+    if (!inside.root.empty() && !juce::String{inside.root}.equalsIgnoreCase(juce::String{around.root}))
+        return false;
+    if (inside.names.size() <= around.names.size())
+        return false;
+    for (std::size_t at = 0; at < around.names.size(); ++at)
+        if (!haveSameName(std::filesystem::path{around.names[at]}, std::filesystem::path{inside.names[at]}))
+            return false;
+    return true;
+}
 
 ChosenFolder::ChosenFolder(juce::String itsFiles, juce::PropertySet& appSettings, juce::String nameOfSetting,
                            const juce::File& homeFolder, const juce::File& usual, const BrowsedDisk& disk)
@@ -96,8 +144,11 @@ void ChosenFolder::look(std::function<void()> then)
         return;
     }
     waitForLook.begin(browsed);
-    looking.ask([&disk = browsed.disk, folder = pathTo(now.chosen)] { return isThereAndListed(disk, folder); },
-                [this](bool isThere) { found(!isThere); });
+    looking.ask(
+        [&disk = browsed.disk, folder = pathTo(now.chosen), listsSounds = whyNotInUsual.isNotEmpty()] {
+            return isThereFor(disk, folder, listsSounds);
+        },
+        [this](bool isThere) { found(!isThere); });
 }
 
 void ChosenFolder::lookBeforeUse(std::function<void()> then)
