@@ -17,7 +17,6 @@ SynthArea::SynthArea(AppContext& appContext)
     metronome.onClick = [&workspace = context.workspace] { workspace.setMetronomeOn(!workspace.isMetronomeOn()); };
     halfSpeed.onClick = [&workspace = context.workspace] { workspace.setHalfSpeed(!workspace.isAtHalfSpeed()); };
     edit.onClick = [this] { openPage(SynthPage::Shows::controls); };
-    sound.setTooltip("Shows all sounds to choose from");
     edit.setTooltip("Opens every control of this instrument");
 
     addAndMakeVisible(picker);
@@ -62,7 +61,7 @@ void SynthArea::refresh()
     instrument.followSong();
     picker.refresh();
     const auto isOpen = instrument.sound() != nullptr;
-    sound.showName(isOpen ? instrument.shownName() : "Choose a sound");
+    sound.showName(isOpen ? instrument.shownName() : "Choose a sound", "Shows all sounds to choose from");
     metronome.setOn(context.workspace.isMetronomeOn());
     halfSpeed.setOn(context.workspace.isAtHalfSpeed());
     edit.setEnabled(isOpen);
