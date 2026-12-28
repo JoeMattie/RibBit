@@ -20,7 +20,8 @@ SeenSong lookAtSong(Disk& disk, const std::filesystem::path& file, const SoundRu
         return {.song = {},
                 .message = toText(read.error().message),
                 .isDamaged = read.error().kind != ErrorKind::fileMissing && read.error().kind != ErrorKind::cannotRead};
-    auto& found = read.value();
+    auto found = std::move(read).value();
+    found.report.differentSounds = {}; // Opening the song says it, and names them.
     return {.song = std::make_shared<const Song>(std::move(found.song)),
             .message = questions::hasSomethingToSay(found.report) ? toText(openingMessage(found.report, songFile))
                                                                   : juce::String{}};

@@ -516,7 +516,7 @@ Question couldNotOpen(const juce::String& fileName, const Error& error)
 
 bool hasSomethingToSay(const ReadReport& report)
 {
-    return report.keepOriginal();
+    return report.keepOriginal() || !report.differentSounds.empty();
 }
 
 Question openedWithReport(const juce::String& fileName, const ReadReport& report)
@@ -524,9 +524,11 @@ Question openedWithReport(const juce::String& fileName, const ReadReport& report
     juce::StringArray lines;
     addLines(lines, report.newerParts);
     addLines(lines, report.repairs);
-    return message(
-        quotedOrTheSong(fileName) + " is open, but not everything is as it was.",
-        toText(openingMessage(report, songFile)) + "\nThe file stays as it is. Save will ask for a new name.", lines);
+    addLines(lines, report.differentSounds);
+    auto text = toText(openingMessage(report, songFile));
+    if (report.keepOriginal())
+        text += "\nThe file stays as it is. Save will ask for a new name.";
+    return message(quotedOrTheSong(fileName) + " is open, but not everything is as it was.", text, lines);
 }
 
 Question openedFromUnsafeDrive(const juce::String& fileName)
