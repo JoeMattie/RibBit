@@ -97,6 +97,9 @@ void drawButtonBody(juce::Graphics&, const juce::Button&, juce::Rectangle<int> b
 // Rounded background that every area starts with.
 void drawPanel(juce::Graphics&, juce::Rectangle<int> bounds);
 
+// A triangle with an exclamation mark cut out of it. Always with words beside it.
+void drawWarningSign(juce::Graphics&, juce::Rectangle<float> area);
+
 // A loudspeaker with a cross beside it, for a track that MUTE or SOLO silences. As large as fits in the middle of
 // the area, and always a little wider than high. Needs about 8 x 7 pixels to be readable.
 void drawSilentSign(juce::Graphics&, juce::Rectangle<float> area, juce::Colour);

@@ -58,7 +58,7 @@ void forgetAccent()
               static_cast<int>(letters.size()), 0);
 }
 
-bool lastKeyWasRepeat = false; // Set by the hook below, on the thread that has the windows.
+std::optional<bool> lastKeyWasRepeat; // Set by the hook below, on the thread that has the windows.
 
 /// Sees every message just before the program gets it, and may change it.
 LRESULT CALLBACK passKeyMessageOn(int code, WPARAM isTaken, LPARAM place)
@@ -94,10 +94,10 @@ AccentKeys::AccentKeys()
 AccentKeys::~AccentKeys()
 {
     UnhookWindowsHookEx(static_cast<HHOOK>(listener));
-    lastKeyWasRepeat = false;
+    lastKeyWasRepeat.reset();
 }
 
-bool isRepeatOfHeldKey()
+std::optional<bool> isRepeatOfHeldKey()
 {
     return lastKeyWasRepeat;
 }
