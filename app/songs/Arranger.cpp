@@ -170,6 +170,7 @@ void Arranger::rememberGroup()
     if (!group)
         return;
     copied = copyPlaces(editor.song(), group->first, sizeOf(*group));
+    copiedFrom = editor.song().identity.value;
     copiedInTrackLock = editor.song().trackLock;
 }
 
@@ -286,9 +287,8 @@ std::optional<PatternId> Arranger::patternIn(OrderSlot slot) const
 
 void Arranger::songChanged()
 {
-    // Nothing says that another song was opened. An empty history is the only sign of it.
-    const bool isAnotherSong = !editor.canUndo() && !editor.canRedo();
-    if (isAnotherSong || copiedInTrackLock != editor.song().trackLock)
+    const Song& song = editor.song();
+    if (copiedFrom != song.identity.value || copiedInTrackLock != song.trackLock)
         copied = {};
 }
 

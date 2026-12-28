@@ -237,6 +237,69 @@ TEST_CASE("the metronome's click gets its own volume and the limiter, but no fad
     CHECK(mixWith(40.0f) == doctest::Approx(Limiter::ceiling));
 }
 
+TEST_CASE("the meter of a sound at full level stands as high as its fader, and an empty one at the bottom")
+{
+    const auto fullLevel = [](int) { return 1.0; };
+    for (const int volume : {1, 25, 60, 100}) {
+        CAPTURE(volume);
+        Desk desk(2000);
+        desk.settings.fill({.volume = Volume{0}});
+        desk.settings[3] = {.volume = Volume{volume}};
+        desk.settings[4] = {.volume = Volume{100}, .mute = true};
+        const MeterPlaces places = metersOf(desk.mix(fullLevel));
+        CHECK(places.tracks[3] == doctest::Approx(volume / 100.0));
+        CHECK(places.tracks[2] == 0.0f);
+        CHECK(places.tracks[4] == 0.0f);
+
+        desk.settings[4].solo = true; // Now neither of them is heard.
+        desk.mix(fullLevel);          // The faders are still on their way.
+        CHECK(metersOf(desk.mix(fullLevel)) == MeterPlaces{});
+    }
+}
+
+TEST_CASE("the meter of the master stands as high as its fader where the limiter begins, and never above the top")
+{
+    const auto placeAt = [](int volume, float loudness) {
+        Desk desk(2000);
+        desk.master = Volume{volume};
+        const float open = Desk(2000).mix([](int) { return 1.0; }).song;
+        return metersOf(desk.mix([&](int) { return loudness * Limiter::ceiling / open; })).master;
+    };
+    CHECK(placeAt(100, 1) == doctest::Approx(1));
+    CHECK(placeAt(50, 1) == doctest::Approx(0.5));
+    CHECK(placeAt(50, 0.5f) == doctest::Approx(0.25));
+    CHECK(placeAt(0, 1) == 0.0f);
+    CHECK(placeAt(50, 4) == 1.0f);
+}
+
+TEST_CASE("the level of the song has its effects and what is louder than the limiter lets through, but no metronome")
+{
+    Desk desk(2000);
+    const Levels loud = desk.mix([](int) { return 2.0; });
+    CHECK(loud.song > 2 * Limiter::ceiling);
+    CHECK(loud.left <= Limiter::ceiling);
+
+    Desk echoing(2000);
+    echoing.song.effects[0] = Delay{.left = EchoSteps{1}, .right = EchoSteps{1}};
+    echoing.settings[0].sends[0] = Volume{100};
+    echoing.mix([](int) { return 0.5; });
+    Levels echo;
+    for (int block = 0; block < 4 && echo.song == 0; ++block)
+        echo = echoing.mix([](int) { return 0.0; });
+    CHECK(echo.song > 0.01f);
+    CHECK(echo.tracks == Levels{}.tracks);
+
+    Desk clicking(2000);
+    const std::vector<float> click(2000, 0.4f);
+    const Levels levels = clicking.mixer.mix(clicking.settingsNow(),
+        clicking.buffers.blocks(2000),
+        clicking.silence.blocks(2000),
+        {clicking.left, clicking.right},
+        {click, Volume{100}});
+    CHECK(levels.song == 0.0f);
+    CHECK(levels.left == doctest::Approx(0.4));
+}
+
 TEST_CASE("a moved master volume is followed smoothly and exactly")
 {
     Desk desk(2000);
