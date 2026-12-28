@@ -29,6 +29,22 @@ void addChangedSlots(juce::RectangleList<int>& areas, const GridLayout& layout, 
         }
 }
 
+// All of them as one area. See addChangedTails().
+void addChangedGlideLines(juce::RectangleList<int>& areas, const GridLayout& layout, const GlideLines& before,
+                          const GlideLines& after)
+{
+    juce::Rectangle<float> all;
+    const auto addThoseMissingIn = [&](const GlideLines& others, const GlideLines& lines) {
+        for (const auto& line : lines)
+            if (std::ranges::find(others, line) == others.end())
+                all = all.getUnion(partsOf(layout, line).getBounds());
+    };
+    addThoseMissingIn(after, before);
+    addThoseMissingIn(before, after);
+    if (!all.isEmpty())
+        addArea(areas, all);
+}
+
 // Turning the pattern over changes all of it.
 void addChangedBack(juce::RectangleList<int>& areas, const GridLayout& layout, const GridPicture& before,
                     const GridPicture& after)
@@ -44,6 +60,7 @@ void addChangedBack(juce::RectangleList<int>& areas, const GridLayout& layout, c
     };
     addThoseMissingIn(*after.back, *before.back);
     addThoseMissingIn(*before.back, *after.back);
+    addChangedGlideLines(areas, layout, before.glideLines, after.glideLines);
     if (before.armed != after.armed)
         for (const auto& armed : {before.armed, after.armed})
             if (armed)

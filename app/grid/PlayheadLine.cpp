@@ -72,11 +72,17 @@ std::optional<float> PlayheadLine::placeNow() const
 {
     if (toggles.playheadStyle() != PlayheadStyle::line || !workspace.isPlayheadShown())
         return std::nullopt;
-    const auto playhead = workspace.playhead();
+    return slots.getX() + static_cast<float>(stepsNow() / stepCount) * slots.getWidth();
+}
+
+// From the start of the pattern.
+double PlayheadLine::stepsNow() const
+{
+    if (workspace.isHeardInBackground())
+        return motion.stepsInBackground(heard.heardInBackground());
     const auto& now = heard.heard();
     const auto isMoving = workspace.isPlayHeard() && now.state == PlayState::playing;
-    const auto steps = isMoving ? motion.stepsFromStart(now) : playhead.step;
-    return slots.getX() + static_cast<float>(steps / stepCount) * slots.getWidth();
+    return isMoving ? motion.stepsFromStart(now) : workspace.playhead().step;
 }
 
 juce::Rectangle<int> PlayheadLine::coveredArea() const

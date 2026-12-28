@@ -160,7 +160,7 @@ struct DelayedRig {
     void goTo(int milliseconds)
     {
         makeSound(engine, now, milliseconds - passed, [this] {
-            if (heard.update(engine.playhead(), now, delay))
+            if (heard.update(engine.playhead(), now, delay, engine.playheadInBackground()))
                 heardChanges.sendSynchronousChangeMessage();
             workspace.hearSteps();
         });
@@ -2203,4 +2203,30 @@ TEST_CASE("a copy of a pattern can be placed and taken out again in one recordin
     workspace.selectRightClickCopy(copy, source);
     CHECK(workspace.takeOutCopy(removeFromColumn(copy)));
     CHECK(rig.app.editor.song().order == rig.before.order);
+}
+
+TEST_CASE("another song in view ends the recording, which is one undo step in its own song")
+{
+    RecordingRig rig;
+    rig.play();
+    rig.goTo(2 * stepMilliseconds + 10);
+    rig.press(Keys::midi);
+    rig.wait(10);
+    SongAside other;
+    const auto untouched = other.snapshot();
+    rig.app.workspace.swapSong(other);
+    CHECK_FALSE(rig.app.workspace.isRecordOn());
+    rig.wait(3 * stepMilliseconds);
+    rig.letGo(Keys::midi);
+    rig.wait(3 * stepMilliseconds);
+    CHECK(rig.app.workspace.isPlayingInBackground());
+    CHECK_FALSE(rig.app.workspace.isRecording());
+    CHECK(rig.app.editor.snapshot() == untouched);
+
+    rig.app.workspace.swapSong(other);
+    CHECK(rig.app.workspace.isPlaying());
+    CHECK_FALSE(rig.app.workspace.isRecording());
+    CHECK(std::ranges::count(rig.steps(), 'n') == 1);
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song() == rig.before);
 }
