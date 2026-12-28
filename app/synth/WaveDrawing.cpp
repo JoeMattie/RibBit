@@ -19,9 +19,9 @@ bool WaveDrawing::canBegin() const
 
 void WaveDrawing::begin()
 {
-    cancel();
     if (!canBegin() || instrument.refusesDrawing())
         return;
+    cancel();
     const auto place = *instrument.oscillatorHere();
     begun = Begun{place, *instrument.waveOf(place), instrument.keepStill(controlInfo(Control::waveform))};
     onBeginOrEnd();
@@ -97,9 +97,11 @@ void WaveDrawing::takeBackStrokes(const Begun& drawing)
 
 void WaveDrawing::followSong()
 {
-    const auto isWaveInNote = instrument.isInNote(controlInfo(Control::waveform)); // The display shows that one then.
-    if (begun && (isWaveInNote || !instrument.isStillOn(std::optional{begun->place}) || !canBegin()))
+    if (begun && (!instrument.isStillOn(std::optional{begun->place}) || !canBegin()))
         cancel();
+    const auto isCoveredNow = begun && instrument.isInNote(controlInfo(Control::waveform));
+    if (std::exchange(isCovered, isCoveredNow) != isCoveredNow && begun)
+        onBeginOrEnd();
 }
 
 juce::String WaveDrawing::suggestName() const

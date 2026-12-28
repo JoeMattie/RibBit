@@ -239,3 +239,32 @@ TEST_CASE("the screen can read while the sound goes on")
     screen.join();
     CHECK(isRight);
 }
+
+TEST_CASE("each of two songs has its own values, and a Play that waits for the other one is not reported yet")
+{
+    const auto songWith = [](int step, double value) {
+        Song song = ringingSong();
+        song.patterns[0].automation[{0, step}] = changing({{"instrument.1.cutoff", value}});
+        return song;
+    };
+    HeardRig rig(songWith(2, 400.0));
+    rig.run(2.2);
+    REQUIRE(rig.heard("instrument.1.cutoff") == 400.0f);
+    rig.engine.changeSongs();
+    rig.send(songWith(5, 4000.0));
+    CHECK_FALSE(rig.heard("instrument.1.cutoff"));
+    rig.run(0.1);
+    CHECK(rig.engine.heardValues().news().songs == rig.engine.songsSent());
+
+    rig.engine.play({0, 0});
+    rig.run(0.2);
+    REQUIRE(rig.engine.playhead().isTakingOver);
+    CHECK(rig.engine.heardValues().news().commands < rig.engine.commandsSent());
+    rig.run(1);
+    CHECK(rig.engine.heardValues().news().commands == rig.engine.commandsSent());
+    CHECK_FALSE(rig.heard("instrument.1.cutoff"));
+    rig.run(2);
+    CHECK(rig.heard("instrument.1.cutoff") == 4000.0f);
+    rig.engine.changeSongs();
+    CHECK(rig.heard("instrument.1.cutoff") == 400.0f);
+}

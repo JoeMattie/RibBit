@@ -19,6 +19,12 @@ void StepTimes::prepare(double newSampleRate)
     isInStep = false;
 }
 
+void StepTimes::countWith(const StepTimes& other) noexcept
+{
+    secondsBefore = other.secondsBefore;
+    framesMade = other.framesMade;
+}
+
 void StepTimes::beforePart(const Sequencer& sequencer, const Song& song, std::uint64_t lastCommand) noexcept
 {
     const bool isPlaying = sequencer.state() == PlayState::playing;

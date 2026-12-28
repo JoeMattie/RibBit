@@ -30,6 +30,7 @@ private:
     void connectTrack(int track);
     void connectSend(int track, int place);
     void connectSetting(int place, const mixer::BoxOfSetting&);
+    mixer::SwitchPlace placeOf(const ControlName&, bool isOn) const;
     void addCard(int place);
     void move(const juce::Component& slider, const ControlName&, const ControlValue&);
     void press(const Command&);

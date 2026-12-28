@@ -298,3 +298,70 @@ TEST_CASE("a right click in the mixer does what it always did where the note cha
     CHECK(rig.settings(1).mute);
     CHECK(rig.workspace.shownAutomation().at(place).changes == changes);
 }
+
+TEST_CASE("a click on MUTE or SOLO changes nothing when playback starts or stops while it is held, and the next counts")
+{
+    for (const char* name : {"mute", "solo"})
+        for (const bool plays : {false, true})
+            for (const bool hasHeard : {false, true}) { // The mixer, before the release.
+                CAPTURE(name);
+                CAPTURE(plays);
+                CAPTURE(hasHeard);
+                const auto rig = std::make_unique<ClickedMixer>();
+                rig->put(0, 0, noteWith(60));
+                rig->putNote(place, {{std::string{"track.1."} + name, std::string{"on"}}});
+                if (plays)
+                    rig->workspace.togglePlay();
+                rig->deliverChanges();
+                const Song before = rig->app.editor.song();
+                auto& button = rig->button(1, name);
+                REQUIRE(button.getToggleState() == !plays);
+                rig->windowOfBoard.press(button, rig->time += 5000);
+                rig->workspace.togglePlay();
+                REQUIRE(rig->workspace.isPlaying() == !plays);
+                if (hasHeard)
+                    rig->deliverChanges();
+                rig->windowOfBoard.release(button, rig->time += 50);
+                rig->deliverChanges();
+                CHECK(rig->app.editor.song() == before);
+                CHECK(button.getToggleState() == plays);
+
+                rig->windowOfBoard.click(button, rig->time += 5000);
+                rig->deliverChanges();
+                CHECK(button.getToggleState() == !plays);
+                CHECK((rig->app.editor.song().tracks == before.tracks) == plays);
+            }
+}
+
+TEST_CASE("Escape on a fader or a box brings nothing back when its note is not selected any more")
+{
+    const std::vector<std::pair<const char*, juce::Slider& (*)(MixerRig&)>> sliders{
+        {"track.3.volume", [](MixerRig& rig) -> juce::Slider& { return rig.fader("Track 3"); }},
+        {"track.4.send_1", [](MixerRig& rig) -> juce::Slider& { return rig.send(4, 1); }},
+        {"effect.1.delay.repeats", [](MixerRig& rig) -> juce::Slider& { return rig.setting(1, "Repeats"); }},
+    };
+    for (const auto& [name, sliderOf] : sliders)
+        for (const auto now : {place, empty, another}) {
+            CAPTURE(name);
+            CAPTURE(now.step);
+            const auto rig = std::make_unique<ClickedMixer>();
+            rig->putNote(place, {{name, 40.0}});
+            rig->deliverChanges();
+            FaderMouse mouse{sliderOf(*rig)};
+            mouse.press(80);
+            mouse.moveTo(100);
+            REQUIRE(rig->changeAt(place, name) != ControlValue{40.0});
+            if (now != place)
+                rig->workspace.tapSlot(now); // The mixer has not heard of it yet.
+            const Song moved = rig->app.editor.song();
+            auto& window = rig->panel->isParentOf(&sliderOf(*rig)) ? rig->windowOfEffects : rig->windowOfBoard;
+            window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
+            rig->deliverChanges();
+            mouse.releaseAt(120);
+            rig->deliverChanges();
+            if (now == place)
+                CHECK(rig->changeAt(place, name) == ControlValue{40.0});
+            else
+                CHECK(rig->app.editor.song() == moved);
+        }
+}
