@@ -300,7 +300,7 @@ TEST_CASE("pictures of the effects of Master, in its strip and on the shelf")
     keepBoth("pedals");
     test::find<juce::Button>(page, "Edit Master 1").onClick();
     keepBoth("eq-large");
-    test::find<juce::Button>(page, "Edit Master 1").onClick();
+    test::find<juce::Button>(page, "Back to all effects").onClick();
     page.setSize(1280, 800);
     for (const auto& kind : mixer::effectKinds()) {
         REQUIRE(rig.app.workspace.change(setMasterEffect(3, kind.usual))); // With the widest number.

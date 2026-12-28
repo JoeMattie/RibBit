@@ -291,14 +291,22 @@ TEST_CASE("the large view of an effect of Master has no sends, and hides the pla
                     return true;
         return false;
     };
-    for (const auto* name : {"Edit Master 1", "Edit Master 2"}) {
-        CAPTURE(name);
+    struct View
+    {
+        const char* opens;
+        const char* closes;
+        int curves;
+    };
+    constexpr View ofEq{"Edit Master 1", "Back to all effects", 1};
+    constexpr View ofCompressor{"Edit Master 2", "Edit Master 2", 0}; // Its pedal stays there, with the same button.
+    for (const auto& view : {ofEq, ofCompressor}) {
+        CAPTURE(view.opens);
         REQUIRE(isASendShown());
-        rig.press(name);
-        CHECK(countCurves() == (juce::String{name}.endsWith("1") ? 1 : 0));
+        rig.press(view.opens);
+        CHECK(countCurves() == view.curves);
         CHECK_FALSE(isASendShown());
         CHECK_FALSE(secondPlace.isVisible());
-        rig.press(name);
+        rig.press(view.closes);
         CHECK(countCurves() == 0);
         CHECK(isASendShown());
         CHECK(secondPlace.isVisible());
