@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 
 namespace iconsequence {
 
@@ -18,6 +19,13 @@ HeardValue withinRange(HeardValue value, float partsInOne = 1)
     const float lowest = static_cast<float>(Setting::lowest) / partsInOne;
     const float highest = static_cast<float>(Setting::highest) / partsInOne;
     return {std::min(std::max(lowest, value.now), highest), value.slides};
+}
+
+/// Begins and ends slowly. The filters take a few samples until a sound that comes in out of nothing is there, and a
+/// straight way would let some of that be heard.
+float softly(float way)
+{
+    return way * way * (3 - 2 * way);
 }
 
 bool hasSound(const StereoBlock& track)
@@ -106,7 +114,7 @@ void TubeDriveEffect::letThrough(Stretch& stretch)
         way.isUsed = isUsed(track);
         isAnyUsed = isAnyUsed || way.isUsed;
         for (std::size_t frame = 0; way.isUsed && frame < stretch.frames; ++frame) {
-            way.inside[frame] = inside[track].next();
+            way.inside[frame] = softly(inside[track].next());
             way.amount[frame] = amountOf[track].next();
         }
     }
@@ -131,29 +139,26 @@ void TubeDriveEffect::letThrough(std::size_t row, const Stretch& stretch)
         return; // Silence would come out.
 
     const float toFull = full > 0 ? 1 / full : 0.0f;
-    std::array<Lanes, mostAtOnce> sounds{};
-    std::array<Lanes, mostAtOnce> insides{};
-    std::array<Lanes, mostAtOnce> amounts{};
+    Tubes::Stretch lanes;
     for (std::size_t n = 0; n < tracksInRow; ++n) {
         const Way& way = stretch.ways[firstTrack + n];
         const StereoBlock& track = stretch.tracks[firstTrack + n];
         for (std::size_t frame = 0; way.isUsed && frame < stretch.frames; ++frame) {
-            sounds[frame][2 * n] = toFull * track.left[frame];
-            sounds[frame][2 * n + 1] = toFull * track.right[frame];
-            insides[frame][2 * n] = insides[frame][2 * n + 1] = way.inside[frame];
-            amounts[frame][2 * n] = amounts[frame][2 * n + 1] = way.amount[frame];
+            lanes.sounds[frame][2 * n] = toFull * track.left[frame];
+            lanes.sounds[frame][2 * n + 1] = toFull * track.right[frame];
+            lanes.inside[frame][2 * n] = lanes.inside[frame][2 * n + 1] = way.inside[frame];
+            lanes.amounts[frame][2 * n] = lanes.amounts[frame][2 * n + 1] = way.amount[frame];
         }
     }
-    for (std::size_t frame = 0; frame < stretch.frames; ++frame)
-        sounds[frame] = tubes[row].next(sounds[frame], insides[frame], amounts[frame], stretch.knobs[frame], rates);
+    tubes[row].letThrough(lanes, std::span(stretch.knobs).first(stretch.frames), rates);
     for (std::size_t n = 0; n < tracksInRow; ++n) {
         const Way& way = stretch.ways[firstTrack + n];
         const StereoBlock& track = stretch.tracks[firstTrack + n];
         for (std::size_t frame = 0; way.isUsed && frame < stretch.frames; ++frame) {
             if (way.inside[frame] == 0)
                 continue; // Its samples stay as they are.
-            track.left[frame] = full * sounds[frame][2 * n];
-            track.right[frame] = full * sounds[frame][2 * n + 1];
+            track.left[frame] = full * lanes.sounds[frame][2 * n];
+            track.right[frame] = full * lanes.sounds[frame][2 * n + 1];
         }
     }
 }
