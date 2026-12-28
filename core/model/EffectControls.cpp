@@ -36,7 +36,7 @@ template <std::size_t band, auto member>
 constexpr EffectControl ofBand(std::string_view setting, SlideBy slides, int partsInOne = 1)
 {
     using Value = decltype(valueWith(member));
-    return {"eq", setting, Value::lowest, Value::highest, slides, 19,
+    return {"eq", setting, Value::lowest, Value::highest, slides, automatedBandsVersion,
         [](const Effect& effect) {
             const auto* found = std::get_if<Eq>(&effect);
             return found ? std::optional((found->bands[band].*member).value()) : std::nullopt;

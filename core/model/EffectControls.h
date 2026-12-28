@@ -18,6 +18,10 @@ enum class SlideBy {
             ///< slider does.
 };
 
+/// The version of a song in which an automation note changes a band of an EQ. No other change of the format has this
+/// number.
+inline constexpr int automatedBandsVersion = 19;
+
 /// One setting of an effect that automation notes can change. The song file, the sound and the app all go by these. Its
 /// value is a whole number, as in the song.
 struct EffectControl {
