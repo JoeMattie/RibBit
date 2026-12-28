@@ -52,7 +52,7 @@ struct PedalDesign {
     std::optional<PedalLetters> litLetters = {};   // If a button that is on needs others, because it is so light.
     bool hasBoldButtons = false;                   // On and Sync, for example.
 
-    juce::Rectangle<int> place, kind; // The title, such as FX 1 and Delay.
+    juce::Rectangle<int> place = {}, kind = {}; // The title, such as FX 1 and Delay, if a pedal has one.
     juce::Rectangle<int> remove;      // The cross.
     juce::Rectangle<int> onField, onWord;
     juce::Point<float> footSwitch, lamp;

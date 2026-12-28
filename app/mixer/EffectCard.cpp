@@ -283,11 +283,13 @@ void EffectCard::paintPedal(juce::Graphics& g)
     pedal->body.draw(g, {});
     if (g.clipRegionIntersects(pedal->screen))
         pedal->paintScreen(g, shown, sound);
-    g.setFont(look::font::heading());
-    drawOnPedal(g, pedal->lettersOfTitle(), getName(), pedal->place, juce::Justification::centredLeft);
-    g.setFont(look::font::label());
-    const auto kind = pedal->saysWholeName ? juce::String(kindOf(shown)->name) : shortNameOf(shown);
-    drawOnPedal(g, pedal->lettersOfTitle(), kind, pedal->kind, juce::Justification::centredLeft);
+    if (!pedal->place.isEmpty()) {
+        g.setFont(look::font::heading());
+        drawOnPedal(g, pedal->lettersOfTitle(), getName(), pedal->place, juce::Justification::centredLeft);
+        g.setFont(look::font::label());
+        const auto kind = pedal->saysWholeName ? juce::String(kindOf(shown)->name) : shortNameOf(shown);
+        drawOnPedal(g, pedal->lettersOfTitle(), kind, pedal->kind, juce::Justification::centredLeft);
+    }
     pedal->paintName(g);
 }
 
