@@ -37,6 +37,24 @@ struct ListPage : test::QuickPage {
     }
 
     juce::Button& editInRow() { return test::PageRig::button(*partOf<SynthArea>(page), "Edit"); }
+    void openListAgain()
+    {
+        click(placeOf(button("Close")));
+        openList();
+    }
+    // Every place where the mouse is on Edit in the row while no panel covers it, from the top edge to the bottom edge.
+    std::vector<juce::Point<int>> placesOnEdit()
+    {
+        click(placeOf(button("Close")));
+        const auto& edit = editInRow();
+        const auto area = page.getLocalArea(&edit, edit.getLocalBounds()).expanded(3);
+        std::vector<juce::Point<int>> places;
+        for (auto place = area.getCentre().withY(area.getY()); place.y < area.getBottom(); ++place.y)
+            if (page.getComponentAt(place) == &edit)
+                places.push_back(place);
+        openList();
+        return places;
+    }
 
 private:
     template <typename Part>
@@ -96,18 +114,20 @@ TEST_CASE("Tab goes through the folders, then the sounds, then the buttons besid
 
 TEST_CASE("a click anywhere where Edit is in the row of the instrument leads from the list to the controls")
 {
-    for (const auto size : sizes)
-        for (const auto part : {0.0, 0.2, 0.5, 1.0}) { // From the top edge to the bottom edge.
-            CAPTURE(size.x);
-            CAPTURE(part);
-            ListPage rig{size};
-            const auto& edit = rig.editInRow();
-            const auto y = juce::roundToInt(part * (edit.getHeight() - 1));
+    for (const auto size : sizes) {
+        CAPTURE(size.x);
+        ListPage rig{size};
+        const auto places = rig.placesOnEdit();
+        REQUIRE(places.size() > 30);
+        for (const auto place : {places.front(), places[places.size() / 5], places[places.size() / 2], places.back()}) {
+            CAPTURE(place.y);
             REQUIRE(rig.isListOpen());
-            rig.click(rig.page.getLocalPoint(&edit, juce::Point{edit.getWidth() / 2, y}));
+            rig.click(place);
             CHECK(rig.areControlsOpen());
             CHECK_FALSE(rig.isListOpen());
+            rig.openListAgain();
         }
+    }
 }
 
 TEST_CASE("the line above Edit does nothing while Edit is not there")

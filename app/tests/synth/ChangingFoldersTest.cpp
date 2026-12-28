@@ -160,7 +160,8 @@ TEST_CASE("nothing goes into This song or Defaults, into its own folder or besid
 TEST_CASE("only own sounds go into another folder")
 {
     FoldersOnPage rig;
-    REQUIRE(rig.instrument.saveAs("Thud", {SoundFolder::Kind::song}, std::nullopt));
+    REQUIRE(rig.instrument.saveAs("Boom", {SoundFolder::Kind::song}, std::nullopt));
+    rig.settle();
     const auto before = rig.kept();
     SUBCASE("and none of Defaults")
     {
@@ -171,7 +172,7 @@ TEST_CASE("only own sounds go into another folder")
     SUBCASE("and none that the song keeps")
     {
         rig.press("This song");
-        rig.drag("Thud", "Pads");
+        rig.drag("Boom", "Pads");
         CHECK(rig.presets.soundsIn({SoundFolder::Kind::song}).size() == 1);
     }
     CHECK(rig.kept() == before);
@@ -215,6 +216,7 @@ TEST_CASE("where a folder has the name already, the page asks for another one an
 TEST_CASE("a sound does not take the place of a wave, and does not become one")
 {
     FoldersOnPage rig;
+    REQUIRE(rig.instrument.deleteFolder("Pads")); // So that Waves is in view.
     const DrawnWave tent{"Tent", {-10'000, 10'000, -10'000}};
     REQUIRE(rig.own.save(asOwnWave(tent)));
     REQUIRE(rig.own.save({tuned("Sea", 4), "Waves"})); // So the list shows this folder.
