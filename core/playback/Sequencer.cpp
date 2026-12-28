@@ -229,7 +229,7 @@ void Sequencer::followPatterns(const Song& song)
         const auto index = static_cast<std::size_t>(row);
         const auto& playing = playingPatterns[index];
         followPattern(row, song);
-        if (!playing && !isPlayingElsewhere(row, song))
+        if (!playing && !playsInOldRow(row, song))
             startPattern(row, song);
         const Pattern* pattern = patternInOrder(row, song);
         rowsInPlace.set(index, playing && pattern && pattern->identity == playing->identity);
@@ -280,13 +280,19 @@ const Pattern* Sequencer::playingPattern(int row, const Song& song) const
     return pattern && pattern->identity == playing->identity ? pattern : nullptr;
 }
 
-/// Whether the pattern in this slot of the playing column plays in another row, because it was moved from there.
-bool Sequencer::isPlayingElsewhere(int row, const Song& song) const
+/// Whether the pattern in this slot of the playing column plays in another row, because it was moved from there. One
+/// that still stands in that row was repeated.
+bool Sequencer::playsInOldRow(int row, const Song& song) const
 {
     const Pattern* pattern = patternInOrder(row, song);
-    return pattern && std::ranges::any_of(playingPatterns, [&](const auto& playing) {
-        return playing && playing->identity == pattern->identity;
-    });
+    if (!pattern)
+        return false;
+    for (int other = 0; other < rowCount; ++other) {
+        const auto& playing = playingPatterns[static_cast<std::size_t>(other)];
+        if (playing && playing->identity == pattern->identity && patternInOrder(other, song) != pattern)
+            return true;
+    }
+    return false;
 }
 
 /// Takes up what this slot of the playing column holds, if anything.

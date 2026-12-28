@@ -192,7 +192,7 @@ private:
     bool wasUndone(int row, const Song& song) const;
     void startPattern(int row, const Song& song);
     const Pattern* patternInOrder(int row, const Song& song) const;
-    bool isPlayingElsewhere(int row, const Song& song) const;
+    bool playsInOldRow(int row, const Song& song) const;
     void showPosition();
     void begin(const Song& song, std::vector<NoteEvent>& events);
     void startClock(std::int64_t tickInColumn);
