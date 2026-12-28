@@ -105,7 +105,7 @@ juce::String newerSoundMessage()
 
 std::optional<size_t> arpPitchOf(const ControlInfo& info)
 {
-    if (info.control < Control::arpeggio1 || info.control > Control::arpeggio5)
+    if (info.control < Control::arpeggio2 || info.control > Control::arpeggio5)
         return std::nullopt;
     return static_cast<size_t>(info.control) - static_cast<size_t>(Control::arpeggio1);
 }

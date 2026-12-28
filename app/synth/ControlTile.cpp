@@ -13,7 +13,7 @@ constexpr int tileNameHeight = 15;
 constexpr int tileValueHeight = 21;
 constexpr float barHeight = 4.0f;
 constexpr float segmentGap = 2.0f;
-constexpr int mostSegments = 16; // More steps than this look like a solid bar, so they are drawn as one.
+constexpr int mostSegments = 21; // More steps than this look like a solid bar, so they are drawn as one.
 
 constexpr float smallestDrag = 4.0f; // Less than this is a tap with an unsteady finger.
 constexpr double unitsForSmoothRange = 220;

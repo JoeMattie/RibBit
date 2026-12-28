@@ -1,5 +1,6 @@
 #include "songfile/format/SoundReader.h"
 
+#include "songfile/format/ArpeggiatorUse.h"
 #include "songfile/format/DrawnWaveText.h"
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/FileWriter.h"
@@ -43,7 +44,8 @@ public:
                 return false;
         }
         for (const SettingRule& rule : rules.settings)
-            settings.try_emplace(rule.id, rule.whenMissing);
+            if (!rule.ofArpeggiator)
+                settings.try_emplace(rule.id, rule.whenMissing);
         takeWidthOfWave(settings, rules);
         for (const SettingRule& rule : rules.settings)
             if (lacksDrawnWave(settings, rules, rule)) {
@@ -296,6 +298,7 @@ Result<OpenedSound> soundFromText(std::string_view text, const SoundRules& rules
     auto read = readSound(fields, "The sound", "Instrument", rules, notes);
     if (!read)
         return tooBigToOpen(soundFile);
+    fillArpeggiator(read->controls, rules, false);
     Instrument sound = finishedSound(std::move(*read), rules);
     if (rules.bringSoundUpToDate)
         sound = finishedSound(rules.bringSoundUpToDate(std::move(sound)), rules);
