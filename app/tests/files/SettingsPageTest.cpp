@@ -1,5 +1,6 @@
 // The page for what somebody sets once, with its sections.
 
+#include "ChosenFolderRig.h"
 #include "QuickPage.h"
 #include "files/FolderSettings.h"
 #include "options/SettingsPage.h"
@@ -12,7 +13,8 @@ using test::partOf;
 
 namespace {
 struct SettingsRig : test::QuickPage {
-    SettingsRig()
+    explicit SettingsRig(const BrowsedDisk& browsed = {}, const juce::PropertySet& settings = {})
+        : QuickPage(browsed, std::nullopt, settings)
     {
         for (const auto* text : {"Options", "Settings"}) {
             button(text).onClick();
@@ -218,8 +220,7 @@ TEST_CASE("pictures of the section Folders")
     look::AppLookAndFeel style;
     juce::LookAndFeel::setDefaultLookAndFeel(&style);
     {
-        SettingsRig rig;
-        const auto save = [&](const juce::String& name) {
+        const auto saveOf = [&](SettingsRig& rig, const juce::String& name) {
             for (const juce::Point size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
                 rig.page.setSize(size.x, size.y);
                 const auto file =
@@ -227,12 +228,28 @@ TEST_CASE("pictures of the section Folders")
                 CHECK(savePicture(rig.page, file).wasOk());
             }
         };
+        {
+            // With folders as a person has them. They are nowhere, so that the test touches nobody's own ones.
+            const auto isOnWindows = juce::File::getSeparatorChar() == '\\';
+            const juce::String documents = isOnWindows ? "C:\\Users\\Kim\\Documents" : "/Users/Kim/Documents";
+            juce::PropertySet settings;
+            settings.setValue("files.chosenSongFolder",
+                              juce::File{documents}.getChildFile("Band/Songs").getFullPathName());
+            settings.setValue("files.chosenExportFolder",
+                              juce::File{documents}.getChildFile("Band/Mixes of this year").getFullPathName());
+            auto& disk = test::newDisk();
+            disk.insteadOfLook = [](const auto&) { return std::optional{Found::folder}; };
+            SettingsRig rig{{.disk = disk}, settings};
+            rig.open("Folders");
+            saveOf(rig, "folders-chosen");
+        }
+        SettingsRig rig;
+        const auto save = [&](const juce::String& name) { saveOf(rig, name); };
         rig.open("Folders");
         save("folders-usual");
         const auto songs = rig.make("Band/Songs"), mixes = rig.make("Band/Mixes of this year");
         rig.chooseFolder("songs", songs);
         rig.chooseFolder("exports", mixes);
-        save("folders-chosen");
         for (const auto& gone : {songs, mixes})
             REQUIRE(gone.deleteRecursively());
         rig.desk.start();
