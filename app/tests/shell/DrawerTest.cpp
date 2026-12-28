@@ -543,10 +543,12 @@ TEST_CASE("Play stands in one place, whatever is open, and nothing covers it")
             REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
             CHECK(rig.onPage(play()) == place);
             checkThatPlayWorks();
-            rig.openDrawer();
-            CHECK(rig.page.getComponentAt(place.getCentre()) == partOf<Drawer>(rig.page));
-            CHECK_FALSE(rig.onPage(*partOf<OptionsArea>(rig.page)).intersects(place));
-            rig.type(escape);
+            if (juce::String{panel} == "Mixer") { // The others cover Options.
+                rig.openDrawer();
+                CHECK(rig.page.getComponentAt(place.getCentre()) == partOf<Drawer>(rig.page));
+                CHECK_FALSE(rig.onPage(*partOf<OptionsArea>(rig.page)).intersects(place));
+                rig.type(escape);
+            }
             rig.type(escape);
             REQUIRE(partOf<LargePanel>(rig.page) == nullptr);
         }
@@ -582,7 +584,7 @@ TEST_CASE("Undo and Redo work beside every panel, and leave it open")
     }
 }
 
-TEST_CASE("the two rows of controls stay on the page and in their places, and a panel covers only the lower one")
+TEST_CASE("the two rows of controls stay on the page and in their places, and a panel covers all of the lower one")
 {
     PageRig rig;
     auto& controls = *partOf<ControlsArea>(rig.page);
@@ -617,8 +619,7 @@ TEST_CASE("the two rows of controls stay on the page and in their places, and a 
             CHECK(places() == before);
             for (auto* part : parts) {
                 INFO(part->getTitle(), part->getName());
-                const auto staysInReach =
-                    juce::String{panel} == "Mixer" || part->getY() == upperRow || part == &rig.options();
+                const auto staysInReach = juce::String{panel} == "Mixer" || part->getY() == upperRow;
                 CHECK(rig.pointsInReach(*part) == (staysInReach ? rig.allPoints : 0));
             }
             rig.type(escape);

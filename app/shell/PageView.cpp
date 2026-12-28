@@ -152,6 +152,11 @@ public:
         addAndMakeVisible(*keyGuide);
     }
 
+    bool coversLowerRow() const override
+    {
+        return panel != nullptr && panel->getBounds().intersects(controls.getBounds());
+    }
+
     bool isPageInReach() const override { return drawer != nullptr || (question == nullptr && !isWindowOpen); }
 
     bool hitTest(int x, int y) override

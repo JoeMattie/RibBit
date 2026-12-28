@@ -1,0 +1,159 @@
+#include "PageWithButtons.h"
+#include "controls/ControlsArea.h"
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+
+struct RowsPage : PageWithButtons {
+    void setPageSize(juce::Point<int> size)
+    {
+        page.setSize(size.x, size.y);
+        window.setSize(size.x, size.y);
+    }
+
+    void openPanel(const juce::String& textOnButton)
+    {
+        const auto buttons = all<juce::Button>();
+        const auto button = std::ranges::find(buttons, textOnButton, [](auto* one) { return one->getButtonText(); });
+        REQUIRE(button != buttons.end());
+        clickAt(**button, (*button)->getLocalBounds().toFloat().getCentre());
+        REQUIRE(isPanelOpen());
+    }
+
+    /// Without the rounding to whole pixels, which can make equal parts of a small window differ by one.
+    juce::Rectangle<float> placeOf(const juce::Component& part) const
+    {
+        return page.getLocalArea(&part, part.getLocalBounds().toFloat());
+    }
+    juce::Rectangle<float> placeOfButton(const char* title) { return placeOf(find(page, title)); }
+    juce::Rectangle<float> placeOfSlider(const char* name) { return placeOf(find<juce::Slider>(controls, name)); }
+    /// A number with its name above it and its slider.
+    juce::Rectangle<float> placeOfNumber(const char* name)
+    {
+        return placeOf(*find<juce::Slider>(controls, name).getParentComponent());
+    }
+
+    std::vector<juce::Component*> visibleParts() const
+    {
+        std::vector<juce::Component*> parts;
+        for (auto* child : controls.getChildren())
+            if (child->isVisible())
+                parts.push_back(child);
+        return parts;
+    }
+    std::vector<juce::Rectangle<float>> places() const
+    {
+        std::vector<juce::Rectangle<float>> found;
+        for (const auto* part : visibleParts())
+            found.push_back(placeOf(*part));
+        return found;
+    }
+
+    ControlsArea& controls = *all<ControlsArea>().front();
+    juce::Component& message = find<juce::Component>(controls, "Message");
+};
+
+bool isInOrder(const std::vector<juce::Rectangle<float>>& row)
+{
+    return std::ranges::adjacent_find(
+               row, [](const auto& left, const auto& right) { return left.getRight() >= right.getX(); }) == row.end();
+}
+
+bool isSameColumn(juce::Rectangle<float> above, juce::Rectangle<float> below)
+{
+    const auto rounding = juce::absoluteTolerance(0.01f);
+    return juce::approximatelyEqual(above.getX(), below.getX(), rounding) &&
+           juce::approximatelyEqual(above.getRight(), below.getRight(), rounding) && above.getBottom() <= below.getY();
+}
+
+const std::vector<juce::Point<int>> sizes{{1280, 800}, {960, 600}};
+
+} // namespace
+
+TEST_CASE("the two rows of controls have their order, four sliders of one length and a block of four equal buttons")
+{
+    RowsPage rig;
+    for (const auto size : sizes) {
+        CAPTURE(size.x);
+        rig.setPageSize(size);
+        const auto button = [&rig](const char* title) { return rig.placeOfButton(title); };
+        const auto number = [&rig](const char* name) { return rig.placeOfNumber(name); };
+        CHECK(isInOrder({button("Record"), button("Select track"), button("Select all"),
+                         button("Dragging moves notes and patterns"), number("Velocity"), button("Glide"),
+                         button("Automation"), number("Volume"), button("Mixer")}));
+        CHECK(isInOrder({button("Cut"), button("Copy"), button("Paste"), button("Options"), number("Shuffle %"),
+                         button("Slower"), button("Faster"), number("Tempo"), button("Mixer")}));
+
+        CHECK(isSameColumn(number("Velocity"), number("Shuffle %")));
+        CHECK(isSameColumn(button("Glide"), button("Slower")));
+        CHECK(isSameColumn(button("Automation"), button("Faster")));
+        CHECK(isSameColumn(number("Volume"), number("Tempo")));
+        const auto exact = [](float value) { return doctest::Approx(value).epsilon(0.001); };
+        for (const char* name : {"Shuffle %", "Volume", "Tempo"}) {
+            CAPTURE(name);
+            CHECK(rig.placeOfSlider(name).getWidth() == exact(rig.placeOfSlider("Velocity").getWidth()));
+        }
+        for (const char* title : {"Automation", "Slower", "Faster"}) {
+            CAPTURE(title);
+            CHECK(button(title).getWidth() == exact(button("Glide").getWidth()));
+            CHECK(button(title).getHeight() == exact(button("Glide").getHeight()));
+        }
+    }
+}
+
+TEST_CASE("no two controls overlap, and all of them stay in their places when the mixer opens and closes")
+{
+    RowsPage rig;
+    for (const auto size : sizes)
+        for (const auto side : {PatternSide::notes, PatternSide::automation}) {
+            CAPTURE(size.x);
+            CAPTURE((side == PatternSide::automation));
+            rig.setPageSize(size);
+            rig.workspace.showSide(side);
+            const auto parts = rig.visibleParts();
+            const auto before = rig.places();
+            for (std::size_t i = 0; i < parts.size(); ++i) {
+                INFO(parts[i]->getTitle(), parts[i]->getName());
+                CHECK(rig.page.getLocalBounds().toFloat().contains(before[i]));
+                for (std::size_t j = i + 1; j < parts.size(); ++j)
+                    CHECK_FALSE(before[i].reduced(0.01f).intersects(before[j].reduced(0.01f)));
+            }
+            for (const bool isOpen : {true, false}) {
+                rig.clickButton("Mixer");
+                REQUIRE(rig.isPanelOpen() == isOpen);
+                CHECK(rig.visibleParts() == parts);
+                CHECK(rig.places() == before);
+            }
+        }
+}
+
+TEST_CASE("Arm stands exactly where the velocity is on the front")
+{
+    RowsPage rig;
+    const auto velocity = rig.placeOfNumber("Velocity");
+    rig.workspace.showSide(PatternSide::automation);
+    CHECK(find(rig.page, "Arm automation note").isShowing());
+    CHECK(rig.placeOfButton("Arm automation note") == velocity);
+}
+
+TEST_CASE("a message can be seen beside every panel, on both sides of a pattern")
+{
+    for (const char* panel : {"Mixer", "Edit"})
+        for (const auto side : {PatternSide::notes, PatternSide::automation}) {
+            CAPTURE(panel);
+            CAPTURE((side == PatternSide::automation));
+            RowsPage rig;
+            rig.workspace.showSide(side);
+            rig.openPanel(panel);
+            rig.workspace.say("An automation note cannot change this. Switch Armed off first.");
+            REQUIRE(rig.message.isVisible());
+            const auto place = rig.placeOf(rig.message);
+            const auto inside = place.reduced(2);
+            for (const auto point : {inside.getTopLeft(), inside.getCentre(), inside.getBottomRight()})
+                CHECK(rig.page.getComponentAt(point) == &rig.message);
+            CHECK_FALSE(place.intersects(rig.placeOfButton("Record")));
+            CHECK_FALSE(place.intersects(rig.placeOfNumber("Volume")));
+        }
+}
