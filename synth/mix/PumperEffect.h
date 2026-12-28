@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/playback/SongPlace.h"
+#include "core/playback/PlaceInPattern.h"
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
@@ -30,7 +30,7 @@ public:
 
     /// Changes the tracks where they are. `place` is that of the first frame, and no step may begin after that. It is
     /// empty while the song stands still. Then the sound comes back and stays whole.
-    void letThrough(const TrackBlocks& tracks, const std::optional<SongPlace>& place);
+    void letThrough(const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place);
 
     /// Is at once where it was going, also with the amounts. That clicks while anything goes through a track.
     void arrive();
@@ -56,11 +56,11 @@ private:
 
     void set(const HeardPumper& wanted);
     void moveTo(const Amounts& amounts);
-    void letThrough(const TrackBlocks& tracks, const std::optional<SongPlace>& place, int start, int frames);
-    float next(const std::optional<SongPlace>& place, int frame);
-    double openness(const SongPlace& place, int frame, const Duck& duck) const;
-    double openness(const SongPlace& place, int step, double tick, const Duck& duck) const;
-    Round roundOf(const SongPlace& place, int step) const;
+    void letThrough(const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place, int start, int frames);
+    float next(const std::optional<PlaceInPattern>& place, int frame);
+    double openness(const PlaceInPattern& place, int frame, const Duck& duck) const;
+    double openness(const PlaceInPattern& place, int step, double tick, const Duck& duck) const;
+    Round roundOf(const PlaceInPattern& place, int step) const;
 
     double sampleRate;
     int moveFrames;

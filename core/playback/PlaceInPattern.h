@@ -10,7 +10,7 @@ namespace iconsequence {
 
 /// Where the song is from one frame on, until the step that plays then ends. It is for what goes by the steps and not
 /// by the notes. A frame has the same place in blocks of any size.
-struct SongPlace {
+struct PlaceInPattern {
     int step; ///< In its pattern, from 0.
     /// The one after it, which is step 0 of the next pattern or where a jump goes. Empty when the song ends.
     std::optional<int> nextStep;

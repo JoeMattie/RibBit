@@ -2,9 +2,9 @@
 
 #include "core/playback/MusicClock.h"
 #include "core/playback/NoteEvent.h"
+#include "core/playback/PlaceInPattern.h"
 #include "core/playback/PlaceMemory.h"
 #include "core/playback/PlayOrder.h"
-#include "core/playback/SongPlace.h"
 
 #include <array>
 #include <bitset>
@@ -144,7 +144,7 @@ public:
     double ticksInColumn(const Song& song, int framesAgo) const;
 
     /// The same as something that counts on by itself, and with what comes next.
-    SongPlace placeSince(const Song& song, int framesAgo) const;
+    PlaceInPattern placeSince(const Song& song, int framesAgo) const;
 
     /// True while a jump waits for the step that plays now to end.
     bool isJumpWaiting() const { return waitingJump.has_value(); }

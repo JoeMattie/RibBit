@@ -163,7 +163,7 @@ double Sequencer::ticksInColumn(const Song& song, int framesAgo) const
     return std::max(ticks, static_cast<double>(stepStartTick(current.step, song.shuffle)));
 }
 
-SongPlace Sequencer::placeSince(const Song& song, int framesAgo) const
+PlaceInPattern Sequencer::placeSince(const Song& song, int framesAgo) const
 {
     return {.step = current.step,
         .nextStep = endsAfterThis(song) ? std::nullopt : std::optional(stepAfterThis(song)),

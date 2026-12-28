@@ -107,7 +107,7 @@ void PumperEffect::arrive()
     jumps = true;
 }
 
-void PumperEffect::letThrough(const TrackBlocks& tracks, const std::optional<SongPlace>& place)
+void PumperEffect::letThrough(const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place)
 {
     const int frames = tracks.front().frames();
     for (int done = 0; done < frames; done += mostAtOnce)
@@ -115,7 +115,7 @@ void PumperEffect::letThrough(const TrackBlocks& tracks, const std::optional<Son
 }
 
 void PumperEffect::letThrough(
-    const TrackBlocks& tracks, const std::optional<SongPlace>& place, int start, int frames)
+    const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place, int start, int frames)
 {
     if (std::ranges::none_of(amountOf, isUsed)) {
         gain = 1;
@@ -139,7 +139,7 @@ void PumperEffect::letThrough(
 }
 
 /// What a sound that goes through is multiplied by.
-float PumperEffect::next(const std::optional<SongPlace>& place, int frame)
+float PumperEffect::next(const std::optional<PlaceInPattern>& place, int frame)
 {
     const float deep = depth.next();
     const Duck duck{attack.next(), hold.next(), release.next(), shape.next(), shift.next()};
@@ -157,7 +157,7 @@ float PumperEffect::next(const std::optional<SongPlace>& place, int frame)
 /// The next step can be anywhere in a round, as after a jump or at the end of a short pattern. So during the step
 /// before, the sound goes over to where it would be if it were on its way there. When the song ends, that is all the
 /// way back, because it must not go down for a beat that never comes.
-double PumperEffect::openness(const SongPlace& place, int frame, const Duck& duck) const
+double PumperEffect::openness(const PlaceInPattern& place, int frame, const Duck& duck) const
 {
     const double tick = place.tickAt(frame);
     const double now = openness(place, place.step, tick, duck);
@@ -173,7 +173,7 @@ double PumperEffect::openness(const SongPlace& place, int frame, const Duck& duc
 }
 
 /// The same for a tick as the round of this step has it, also when the tick lies outside of that round.
-double PumperEffect::openness(const SongPlace& place, int step, double tick, const Duck& duck) const
+double PumperEffect::openness(const PlaceInPattern& place, int step, double tick, const Duck& duck) const
 {
     const Round round = roundOf(place, step);
     const double shortest = shortestWay * sampleRate * place.ticks.perFrame() / round.ticks;
@@ -189,7 +189,7 @@ double PumperEffect::openness(const SongPlace& place, int step, double tick, con
 }
 
 /// With Sync, a round begins when its first step is heard, so also late by the shuffle.
-PumperEffect::Round PumperEffect::roundOf(const SongPlace& place, int step) const
+PumperEffect::Round PumperEffect::roundOf(const PlaceInPattern& place, int step) const
 {
     if (!settings.sync)
         return {0, period * place.ticks.perFrame()}; // They are all alike, so the first one will do.

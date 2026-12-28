@@ -1,4 +1,4 @@
-#include "core/playback/SongPlace.h"
+#include "core/playback/PlaceInPattern.h"
 
 #include "core/playback/Sequencer.h"
 #include "tests/support/Songs.h"
@@ -36,7 +36,7 @@ std::vector<double> ticksOf(const Song& song, bool atHalfSpeed, int mostFrames)
     std::vector<double> ticks;
     while (ticks.size() < 60000) {
         const int frames = playSlice(sequencer, song, mostFrames);
-        const SongPlace place = sequencer.placeSince(song, frames);
+        const PlaceInPattern place = sequencer.placeSince(song, frames);
         for (int frame = 0; frame < frames; ++frame)
             ticks.push_back(place.tickAt(frame));
     }
