@@ -61,7 +61,10 @@ struct SettingInRack {
     juce::String name() const
     {
         if (slider == nullptr)
-            return control.setting == "on" ? "" : control.setting == "type" ? "Type" : "Gap sync";
+            return control.setting == "on"         ? ""
+                   : control.setting == "type"     ? "Type"
+                   : control.setting == "gap_sync" ? "Gap sync"
+                                                   : "Speed sync";
         const auto parts = juce::StringArray::fromTokens(toText(control.setting), ".", "");
         return parts[0] == "band" ? "band " + parts[1] + " " + slider->name : juce::String{slider->name};
     }
@@ -214,6 +217,7 @@ juce::String shortNameOf(const SettingInRack& inRack)
     return name.replace("High ", "Hi ")
         .replace("Low ", "Lo ")
         .replace("Gap sync", "Sync")
+        .replace("Speed sync", "Sync")
         .replace("Threshold", "Thresh");
 }
 
@@ -231,8 +235,18 @@ juce::String shortNameOf(const std::optional<ControlName>& name)
     return nameOf(*info).upToFirstOccurrenceOf(" ", false, false);
 }
 
-// Another effect can stand in the place now, or none. A reverb has two Gaps, of which Sync chooses one. And a band of
-// an EQ can be a Pass.
+// Empty for an effect without Sync.
+std::optional<bool> isSynced(const Effect& effect)
+{
+    if (const auto* reverb = std::get_if<Reverb>(&effect))
+        return reverb->gapSync;
+    if (const auto* pumper = std::get_if<Pumper>(&effect))
+        return pumper->sync;
+    return std::nullopt;
+}
+
+// Another effect can stand in the place now, or none. A reverb has two Gaps and a pumper has two Speeds, of which Sync
+// chooses one. And a band of an EQ can be a Pass.
 juce::String whyItDoesNothing(const std::optional<ControlName>& name, const Song& song)
 {
     const auto inRack = name ? settingInRack(*name) : std::nullopt;
@@ -244,8 +258,8 @@ juce::String whyItDoesNothing(const std::optional<ControlName>& name, const Song
     const auto* slider = inRack->slider;
     if (slider == nullptr)
         return {};
-    if (const auto* reverb = std::get_if<Reverb>(&effect); reverb != nullptr && !slider->isShown(effect))
-        return reverb->gapSync ? "only with Sync off" : "only with Sync on"; // Another note can switch Sync over.
+    if (const auto synced = isSynced(effect); synced && !slider->isShown(effect))
+        return *synced ? "only with Sync off" : "only with Sync on"; // Another note can switch Sync over.
     return slider->counts(effect) ? juce::String{} : juce::String{"a Pass has no Gain"};
 }
 

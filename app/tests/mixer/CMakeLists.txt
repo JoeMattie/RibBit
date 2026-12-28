@@ -18,5 +18,6 @@ iconsequence_app_test(mixer SOURCES
     ReverbNeedlesTest.cpp
     SelectedNoteTest.cpp
     SquashHistoryTest.cpp
+    StereoPumperTest.cpp
     VolumeFaderTest.cpp
     ALONE MixerPanelTest.cpp)

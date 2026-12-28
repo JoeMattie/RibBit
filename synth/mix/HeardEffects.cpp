@@ -31,7 +31,7 @@ Kind kindWith(Value Kind::*);
 template <typename Kind, typename Value>
 Value valueWith(Value Kind::*);
 
-/// Some effects hear a number itself that the song has in halves.
+/// Some effects hear a number itself that the song has in halves or tenths.
 template <auto member, int partsInOne = 1>
 void write(HeardEffect& effect, HeardValue value)
 {
@@ -94,6 +94,16 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardCompressor::attack>,
     write<&HeardCompressor::release>,
     write<&HeardCompressor::gain, 2>,
+    write<&HeardPumper::isOn>,
+    write<&HeardPumper::depth>,
+    write<&HeardPumper::steps>,
+    write<&HeardPumper::speed, 10>,
+    write<&HeardPumper::sync>,
+    write<&HeardPumper::attack>,
+    write<&HeardPumper::hold>,
+    write<&HeardPumper::release>,
+    write<&HeardPumper::shape>,
+    write<&HeardPumper::shift>,
 };
 
 } // namespace
