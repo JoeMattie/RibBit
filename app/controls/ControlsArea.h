@@ -22,6 +22,9 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
 
+    /// Again when a panel opens or closes, because it can cover the lower row.
+    void placeMessage();
+
 private:
     /// Says for a few seconds why something did not happen.
     class Message;
@@ -38,7 +41,6 @@ private:
     void connectOptions();
     void refresh();
     void refreshDragAction();
-    void placeMessage();
 
     void modeChanged() override { refresh(); }
     void selectionChanged() override { refresh(); }

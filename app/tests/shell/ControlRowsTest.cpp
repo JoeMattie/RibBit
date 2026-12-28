@@ -157,3 +157,24 @@ TEST_CASE("a message can be seen beside every panel, on both sides of a pattern"
             CHECK_FALSE(place.intersects(rig.placeOfNumber("Volume")));
         }
 }
+
+TEST_CASE("on the back, a message goes to the upper row while a panel covers the lower one")
+{
+    RowsPage rig;
+    rig.workspace.showSide(PatternSide::automation);
+    for (const char* text : {"The tempo stays.", "An automation note cannot change this. Switch Armed off first."}) {
+        CAPTURE(text);
+        rig.workspace.say(text);
+        const auto isBeside = [&rig](const char* button) {
+            return juce::approximatelyEqual(rig.placeOf(rig.message).getY(), rig.placeOfButton(button).getY());
+        };
+        REQUIRE(isBeside("Faster"));
+        rig.openPanel("Edit");
+        CHECK(isBeside("Record"));
+        CHECK(rig.page.getComponentAt(rig.placeOf(rig.message).getCentre()) == &rig.message);
+        rig.type(juce::KeyPress::escapeKey);
+        REQUIRE_FALSE(rig.isPanelOpen());
+        CHECK(isBeside("Faster"));
+        CHECK(rig.message.isVisible());
+    }
+}

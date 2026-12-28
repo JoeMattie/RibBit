@@ -501,6 +501,20 @@ TEST_CASE("Escape closes the drawer first and the panel behind it next")
     CHECK(partOf<LargePanel>(rig.page) == nullptr);
 }
 
+TEST_CASE("when a panel covers Options, a click there closes the drawer and does not reach the panel")
+{
+    PageRig rig;
+    rig.pressText("Edit");
+    const auto place = rig.onPage(rig.options()).getCentre();
+    REQUIRE(partOf<LargePanel>(rig.page)->isParentOf(rig.page.getComponentAt(place)));
+    rig.options().onClick(); // As a screen reader does.
+    REQUIRE(rig.isDrawerOpen());
+    CHECK(rig.page.getComponentAt(place) == partOf<Drawer>(rig.page));
+    rig.clickAt(rig.page, place.toFloat());
+    CHECK_FALSE(rig.isDrawerOpen());
+    CHECK(partOf<LargePanel>(rig.page) != nullptr);
+}
+
 TEST_CASE("the drawer closes when a panel opens")
 {
     PageRig rig;
