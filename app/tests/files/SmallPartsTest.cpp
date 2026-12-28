@@ -83,7 +83,7 @@ TEST_CASE("a length above the highest is repaired to the highest and does not be
     }
 }
 
-TEST_CASE("an old song with Roll opens with the arpeggiator, and a message comes only when a Sub moves too")
+TEST_CASE("an old song with Roll opens with the arpeggiator, and only one with a Sub has a message, until it is saved")
 {
     const auto rules = soundRulesOf(controlTable());
     const auto openedWithSub = [&](double level) {
@@ -105,6 +105,12 @@ TEST_CASE("an old song with Roll opens with the arpeggiator, and a message comes
         CHECK(controls.at("arpeggio_speed") == ControlValue("4_per_step"));
         CHECK_FALSE(opened.report.keepOriginal()); // Save goes to the same file.
         CHECK(questions::hasSomethingToSay(opened.report) == (level > 0));
+        const auto saved = songToText(opened.song, rules);
+        REQUIRE(saved.ok());
+        const auto again = songFromText(saved.value(), rules);
+        REQUIRE(again.ok());
+        CHECK(again.value().song == opened.song);
+        CHECK_FALSE(questions::hasSomethingToSay(again.value().report));
     }
     const auto question = questions::openedWithReport("Bus.rib", openedWithSub(40).report);
     CHECK(question.text.contains("arpeggiator"));

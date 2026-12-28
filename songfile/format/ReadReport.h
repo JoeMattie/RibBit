@@ -38,7 +38,7 @@ struct ReadReport {
     /// Each thing that was wrong and has been put right.
     ReportLines repairs;
 
-    /// The instruments that sound a little different than in the version that saved them.
+    /// The instruments and saved sounds that sound a little different than in the version that saved them.
     ReportLines differentSounds;
 
     /// The song comes from a file with patterns of 8 tracks, and now has the shape of this app. Nothing is lost, and the

@@ -55,17 +55,21 @@ bool canMakeChord(double wave)
     return waveOf(static_cast<Waveform>(static_cast<int>(wave))).table.has_value();
 }
 
-/// What Roll plays in turn. Without a chord it does nothing, and a noise has none until an automation note gives it a
-/// tone. Nothing at all comes back for a sound without Roll and for one of a newer version.
-std::optional<std::span<const int>> notesOfRoll(const Instrument& sound, bool getsTone = false)
+/// What Roll plays in turn, and nothing without a chord. Nothing at all comes back for a sound without Roll and for one of
+/// a newer version.
+std::optional<std::span<const int>> notesOfRoll(const Instrument& sound)
 {
     const auto speed = valueIn(sound.controls, Control::roll);
     const auto kind = valueIn(sound.controls, Control::chord);
     if (!speed || !kind || *speed == 0)
         return std::nullopt;
-    const bool isTone = getsTone || canMakeChord(valueIn(sound.controls, Control::waveform).value_or(0));
-    const auto chord = isTone ? static_cast<Chord>(static_cast<int>(*kind)) : Chord::off;
+    const auto chord = static_cast<Chord>(static_cast<int>(*kind));
     return chord == Chord::off ? std::span<const int>() : chordNotes(chord);
+}
+
+bool hasTone(const Instrument& sound)
+{
+    return canMakeChord(valueIn(sound.controls, Control::waveform).value_or(0));
 }
 
 /// A chord that oscillators can take over.
@@ -88,13 +92,21 @@ bool fits(const OldChord& chord, double tune)
     return tune + std::ranges::max(chord.notes) <= controlInfo(Control::tune).highest;
 }
 
+/// The arpeggiator then plays its pitches in place of a chord, but each oscillator would play all of them.
+bool playsAllAtOnce(const Instrument& sound)
+{
+    const auto speed = valueIn(sound.controls, Control::arpeggioSpeed);
+    return speed && controlInfo(Control::arpeggioSpeed).choices[static_cast<std::size_t>(*speed)].amount == 0;
+}
+
 /// Empty for a sound without one, and for one that has to stay as it is.
 std::optional<OldChord> chordToReplace(const Instrument& sound)
 {
     const auto kind = valueIn(sound.controls, Control::chord);
     const auto roll = valueIn(sound.controls, Control::roll);
     const auto wave = valueIn(sound.controls, Control::waveform);
-    if (!kind || !roll || !wave || *kind == 0 || *roll != 0 || hasOtherOscillators(sound) || !canMakeChord(*wave))
+    if (!kind || !roll || !wave || *kind == 0 || *roll != 0 || hasOtherOscillators(sound) || !canMakeChord(*wave)
+        || playsAllAtOnce(sound))
         return std::nullopt;
     const OldChord chord{.notes = chordNotes(static_cast<Chord>(static_cast<int>(*kind))),
                          .tune = valueIn(sound.controls, Control::tune).value_or(0),
@@ -191,17 +203,16 @@ std::bitset<rowCount> rowsOf(const Song& song, PatternId pattern)
     return rows;
 }
 
-/// Whether an automation note gives this instrument a wave that plays the chord, or one that only a newer app has.
-bool getsToneFromAutomation(const Song& song, int instrument)
+/// Whether an automation note gives this control of the instrument such a value. It is asked about nothing when only a
+/// newer app can use the value.
+template <typename IsSuch>
+bool getsFromAutomation(const Song& song, int instrument, Control control, IsSuch isSuch)
 {
     const int row = (instrument - 1) / tracksInPattern;
-    const ControlName byNumber{ControlName::Owner::instrument, instrument, std::string(controlInfo(Control::waveform).id)};
-    const auto isTone = [](const ControlChanges& changes, const ControlName& name) {
+    const ControlName byNumber{ControlName::Owner::instrument, instrument, std::string(controlInfo(control).id)};
+    const auto isChanged = [&](const ControlChanges& changes, const ControlName& name) {
         const auto change = changes.find(name.text());
-        if (change == changes.end())
-            return false;
-        const auto wave = valueFrom(controlInfo(Control::waveform), change->second);
-        return !wave || canMakeChord(*wave);
+        return change != changes.end() && isSuch(valueFrom(controlInfo(control), change->second));
     };
     return std::ranges::any_of(song.patterns, [&](const Pattern& pattern) {
         if (pattern.automation.empty())
@@ -209,9 +220,16 @@ bool getsToneFromAutomation(const Song& song, int instrument)
         const bool isInRow = row < rowCount && rowsOf(song, pattern.id).test(static_cast<std::size_t>(row));
         return std::ranges::any_of(pattern.automation, [&](const auto& place) {
             const ControlChanges& changes = place.second.changes;
-            return isTone(changes, byNumber) || (isInRow && isTone(changes, byNumber.ownOf(row)));
+            return isChanged(changes, byNumber) || (isInRow && isChanged(changes, byNumber.ownOf(row)));
         });
     });
+}
+
+/// Whether one gives it a wave that plays the chord, or one that only a newer app has.
+bool getsToneFromAutomation(const Song& song, int instrument)
+{
+    return getsFromAutomation(song, instrument, Control::waveform,
+                              [](std::optional<double> wave) { return !wave || canMakeChord(*wave); });
 }
 
 /// Lets all automation notes change the other oscillators of this instrument too. If one of them cannot, nothing changes.
@@ -255,8 +273,8 @@ bool letAutomationFollow(Song& song, int instrument, const OldChord& chord)
     return true;
 }
 
-/// In place of Chord and Roll. Without notes it stays off.
-Instrument withArpeggiator(Instrument sound, std::span<const int> notes)
+/// In place of Chord and Roll. It stays off where Roll was not heard, but it keeps the notes.
+Instrument withArpeggiator(Instrument sound, std::span<const int> notes, bool isHeard)
 {
     ControlValues& settings = sound.controls;
     if (!notes.empty()) {
@@ -267,7 +285,7 @@ Instrument withArpeggiator(Instrument sound, std::span<const int> notes)
             put(settings, boxes[index], index < notes.size() ? notes[index] : controlInfo(boxes[index]).lowest); // Off.
         const ControlValue speed = settings.at(std::string(controlInfo(Control::roll).id)); // Both have the same ones.
         settings[std::string(controlInfo(Control::arpeggioSpeed).id)] = speed;
-        put(settings, Control::arpeggio, 1);
+        put(settings, Control::arpeggio, isHeard ? 1 : 0);
     }
     put(settings, Control::chord, 0);
     put(settings, Control::roll, 0);
@@ -322,13 +340,23 @@ Song withOscillatorsForChords(Song song)
 Instrument withArpeggiatorForRoll(Instrument sound)
 {
     const auto notes = notesOfRoll(sound);
-    return notes ? withArpeggiator(std::move(sound), *notes) : sound;
+    const bool isHeard = hasTone(sound);
+    return notes ? withArpeggiator(std::move(sound), *notes, isHeard) : sound;
 }
 
-bool movesSubNow(const Instrument& soundWithRoll)
+bool movesMoreThanRoll(const Instrument& oldSound, const Song& song, int number)
 {
-    const auto notes = notesOfRoll(soundWithRoll);
-    return notes && !notes->empty() && valueIn(soundWithRoll.controls, Control::subLevel).value_or(0) > 0;
+    const auto notes = notesOfRoll(oldSound);
+    if (!notes || notes->empty() || !(hasTone(oldSound) || (number > 0 && getsToneFromAutomation(song, number))))
+        return false;
+    const auto everHas = [&](Control control, auto isSuch) {
+        return isSuch(valueIn(oldSound.controls, control))
+            || (number > 0 && getsFromAutomation(song, number, control, isSuch));
+    };
+    return std::ranges::any_of(oldSound.otherOscillators, isOn)
+        || everHas(Control::subLevel, [](std::optional<double> level) { return level.value_or(0) > 0; })
+        || everHas(Control::waveform,
+                   [](std::optional<double> wave) { return wave == static_cast<double>(Waveform::crunch); });
 }
 
 Instrument broughtUpToDate(Instrument sound)
@@ -340,8 +368,10 @@ Song broughtUpToDate(Song song)
 {
     for (std::size_t index = 0; index < song.instruments.size(); ++index) {
         Instrument& sound = song.instruments[index];
-        if (const auto notes = notesOfRoll(sound, getsToneFromAutomation(song, static_cast<int>(index) + 1)))
-            sound = withArpeggiator(std::move(sound), *notes);
+        if (const auto notes = notesOfRoll(sound)) {
+            const bool isHeard = hasTone(sound) || getsToneFromAutomation(song, static_cast<int>(index) + 1);
+            sound = withArpeggiator(std::move(sound), *notes, isHeard);
+        }
     }
     for (Instrument& sound : song.savedSounds)
         sound = withArpeggiatorForRoll(std::move(sound));
