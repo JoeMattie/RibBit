@@ -26,7 +26,7 @@ struct FileKind {
     int waveWidthVersion;  ///< Of a file with a width of any other wave. See WaveNames.h for both.
     int oscillatorVersion; ///< Of a file with a sound of more than one oscillator, or with a Volume for all of them.
     int drawnWaveVersion;  ///< Of a file with a sound that has a drawn wave, also when it plays another one.
-    /// Of a file with an arp note, or with a sound that has other settings of the arpeggiator than a new one.
+    /// Of a file with an arp note, or with the settings of the arpeggiator of a sound.
     int arpeggiatorVersion;
     /// The oldest version that can still make sense of what we write.
     int oldestReader;

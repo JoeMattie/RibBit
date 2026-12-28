@@ -22,8 +22,8 @@ using test::withoutAppVersion;
 namespace {
 
 const SoundRules& rules = test::synthRules();
-const ControlValues usual{{"arpeggio", "off"}, {"arpeggio_1", 0.0}, {"arpeggio_2", "off"}, {"arpeggio_3", "off"},
-                          {"arpeggio_4", "off"}, {"arpeggio_5", "off"}, {"arpeggio_speed", "4_per_step"}};
+const ControlValues ofNewSound{{"arpeggio", "off"}, {"arpeggio_1", 0.0}, {"arpeggio_2", "off"}, {"arpeggio_3", "off"},
+                               {"arpeggio_4", "off"}, {"arpeggio_5", "off"}, {"arpeggio_speed", "1_per_step"}};
 constexpr SlotPosition place{0, 4};
 
 bool has(const std::string& text, const std::string& part)
@@ -68,6 +68,11 @@ ControlValues arpeggiatorOf(const Instrument& sound)
         if (id.starts_with("arpeggio"))
             own.emplace(id, value);
     return own;
+}
+
+ControlValue speedIn(const Song& song)
+{
+    return song.instruments.front().controls.at("arpeggio_speed");
 }
 
 ArpPitches arpOf(const std::vector<std::optional<int>>& pitches)
@@ -115,12 +120,14 @@ TEST_CASE("the sample files with an arpeggiator open with every value, and are w
     const OpenedSong song = openedSong(songText);
     CHECK_FALSE(song.report.keepOriginal());
     CHECK(arpeggiatorOf(song.song.instruments[0]) == wanted);
-    CHECK(arpeggiatorOf(song.song.instruments[1]) == usual);
+    ControlValues playedByArpNote = ofNewSound; // The file has none of its settings.
+    playedByArpNote["arpeggio_speed"] = "4_per_step";
+    CHECK(arpeggiatorOf(song.song.instruments[1]) == playedByArpNote);
     const auto noteAt = [&](int track, int step) {
         return std::get<Note>(song.song.patterns.front().at({track - 1, step - 1}));
     };
     CHECK(noteAt(1, 1).arp == arpOf({0, 4, 7}));
-    CHECK(noteAt(1, 5).arp == ArpPitches{});
+    CHECK(noteAt(1, 5).arp == arpOf({{}, {}, {}, {}, {}}));
     CHECK(noteAt(1, 7).arp == std::nullopt);
     CHECK(noteAt(4, 32).arp == arpOf({{}, {}, {}, {}, -84}));
     CHECK(withoutAppVersion(songToText(song.song, rules).value()) == withoutAppVersion(songText));
@@ -129,15 +136,15 @@ TEST_CASE("the sample files with an arpeggiator open with every value, and are w
 TEST_CASE("a file has all settings of the arpeggiator as soon as one is not as in a new sound, or none of them")
 {
     CHECK_FALSE(has(textOf({}), "arpeggio"));
-    CHECK_FALSE(has(textOf(usual), "arpeggio"));
-    CHECK(has(textOf(usual), version(1)));
-    CHECK(arpeggiatorOf(opened(textOf(usual)).sound) == usual);
+    CHECK_FALSE(has(textOf(ofNewSound), "arpeggio"));
+    CHECK(has(textOf(ofNewSound), version(1)));
+    CHECK(arpeggiatorOf(opened(textOf(ofNewSound)).sound) == ofNewSound);
 
     const std::map<std::string, std::string> lines{
         {"arpeggio", "\"arpeggio\": \"off\""},     {"arpeggio_1", "\"arpeggio_1\": 0"},
         {"arpeggio_2", "\"arpeggio_2\": \"off\""}, {"arpeggio_3", "\"arpeggio_3\": \"off\""},
         {"arpeggio_4", "\"arpeggio_4\": \"off\""}, {"arpeggio_5", "\"arpeggio_5\": \"off\""},
-        {"arpeggio_speed", "\"arpeggio_speed\": \"4_per_step\""}};
+        {"arpeggio_speed", "\"arpeggio_speed\": \"1_per_step\""}};
     for (const auto& [id, value] :
         ControlValues{{"arpeggio", "on"}, {"arpeggio_1", "off"}, {"arpeggio_2", 3.0}, {"arpeggio_3", -24.0},
             {"arpeggio_4", 24.0}, {"arpeggio_5", 0.0}, {"arpeggio_speed", "all_at_once"}}) {
@@ -265,9 +272,10 @@ TEST_CASE("settings of the arpeggiator that are missing or wrong are put right")
 {
     const OpenedSound some = openedWith(R"("arpeggio": "on", "arpeggio_2": 4)");
     CHECK_FALSE(some.report.keepOriginal());
-    ControlValues wanted = usual;
+    ControlValues wanted = ofNewSound;
     wanted["arpeggio"] = "on";
     wanted["arpeggio_2"] = 4.0;
+    wanted["arpeggio_speed"] = "4_per_step"; // It can be heard.
     CHECK(arpeggiatorOf(some.sound) == wanted);
 
     // A number that is too low is the lowest one. It never means Off.
@@ -278,6 +286,77 @@ TEST_CASE("settings of the arpeggiator that are missing or wrong are put right")
     CHECK(arpeggiatorOf(wrong.sound) == ControlValues{{"arpeggio", "off"}, {"arpeggio_1", -24.0}, {"arpeggio_2", 24.0},
                                            {"arpeggio_3", 3.0}, {"arpeggio_4", "off"}, {"arpeggio_5", "off"},
                                            {"arpeggio_speed", "4_per_step"}});
+}
+
+TEST_CASE("a song that lacks the speed of an instrument means 4 per step where it is heard, or else that of a new sound")
+{
+    Song song = songWithNote({});
+    song.instruments.push_back({.name = "Second"});
+    const auto change = [&](const std::string& control, const std::string& value) {
+        song.patterns.front().automation[{0, 8}].changes = {{control, value}};
+    };
+    std::vector<bool> isHeard{false, false};
+    SUBCASE("without an arpeggiator") {}
+    SUBCASE("a note on the back switches Arp off") { change("instrument.2.arpeggio", "off"); }
+    SUBCASE("an arp note plays the second one")
+    {
+        song.patterns.back().at({3, 31}) = Note{.instrument = InstrumentNumber{2}, .arp = arpOf({0, 4})};
+        isHeard = {false, true};
+    }
+    SUBCASE("a note on the back switches Arp on in the second one")
+    {
+        change("instrument.2.arpeggio", "on");
+        isHeard = {false, true};
+    }
+    SUBCASE("a note on the back switches Arp on in the one of a track")
+    {
+        change("own_instrument.3.arpeggio", "on");
+        isHeard = {true, true};
+    }
+    SUBCASE("with Track Lock, an arp note stands in a pattern of two rows")
+    {
+        song = openedSong(test::songWithTrackLock()).song;
+        song.order.front().at(2) = song.order.front().at(0) = song.patterns.front().id;
+        song.patterns.front().at(place) = Note{.arp = arpOf({0, 4})};
+        isHeard.assign(song.instruments.size(), true);
+    }
+    const auto textWithSpeeds = [&](const char* heard, const char* unheard) {
+        for (std::size_t index = 0; index < song.instruments.size(); ++index)
+            song.instruments[index].controls["arpeggio_speed"] = isHeard.at(index) ? heard : unheard;
+        song = finishedSong(std::move(song), rules);
+        const std::string text = songToText(song, rules).value();
+        const OpenedSong back = openedSong(text);
+        CHECK(back.song == song);
+        CHECK_FALSE(back.report.keepOriginal());
+        return text;
+    };
+    CHECK_FALSE(has(textWithSpeeds("4_per_step", "1_per_step"), "arpeggio_speed"));
+    const std::string other = textWithSpeeds("1_per_step", "4_per_step");
+    CHECK(has(other, "arpeggio_speed"));
+    CHECK(has(other, version(songFile.arpeggiatorVersion)));
+}
+
+TEST_CASE("a speed from a file of test 54 stays, also when nothing plays it any more")
+{
+    const std::string text = songToText(songWithNote(arpOf({0, 4, 7})), test::rulesOfTest54()).value();
+    REQUIRE_FALSE(has(text, "arpeggio_speed"));
+    Song song = openedSong(text).song;
+    CHECK(speedIn(song) == ControlValue("4_per_step"));
+    song.patterns.front().at(place) = Empty{};
+    CHECK(speedIn(openedSong(songToText(song, rules).value()).song) == ControlValue("4_per_step"));
+    song.patterns.front().at(place) = Note{.arp = arpOf({0, 3})};
+    CHECK_FALSE(has(songToText(song, rules).value(), "arpeggio_speed"));
+}
+
+TEST_CASE("a new song without an arpeggiator is the same file as in test 54, letter for letter")
+{
+    const SoundRules older = test::rulesOfTest54();
+    Song song = songWithNote({});
+    song.savedSounds = {{.name = "Saved"}};
+    const std::string text = songToText(song, rules).value();
+    CHECK(text == songToText(song, older).value());
+    CHECK(has(text, version(songFile.plainVersion)));
+    CHECK(textOf({}) == soundToText({.name = "Test"}, older).value());
 }
 
 TEST_CASE("automation notes keep what they do to the arpeggiator")

@@ -58,6 +58,15 @@ SettingRule ofArpeggiator(SettingRule rule)
     return ofWholeSound(leftOutUnlessChanged(std::move(rule)));
 }
 
+SettingRule arpeggioSpeed()
+{
+    SettingRule rule = ofArpeggiator(choice("arpeggio_speed",
+        {"1_per_step", "2_per_step", "3_per_step", "4_per_step", "6_per_step", "8_per_step", "all_at_once"},
+        "1_per_step"));
+    rule.whenMissing = "4_per_step"; // As new sounds had it in test 54.
+    return rule;
+}
+
 SettingRule arpeggioPitch(std::string id, ControlValue normal)
 {
     SettingRule rule = ofArpeggiator(numberOrOff(std::move(id), -24, 24));
@@ -298,9 +307,7 @@ const SoundRules& synthRules()
             arpeggioPitch("arpeggio_3", "off"),
             arpeggioPitch("arpeggio_4", "off"),
             arpeggioPitch("arpeggio_5", "off"),
-            ofArpeggiator(choice("arpeggio_speed",
-                {"1_per_step", "2_per_step", "3_per_step", "4_per_step", "6_per_step", "8_per_step", "all_at_once"},
-                "4_per_step")),
+            arpeggioSpeed(),
             number("sweep_to_pitch", -48, 48, 0),
             number("sweep_to_cutoff", -8, 8, 0),
             number("sweep_time", 10, 10'000, 200),
@@ -316,6 +323,14 @@ const SoundRules& synthRules()
             "voice", "tear", "metal", "crunch", "drawn"},
         .wavesWithoutWidth = {"hiss", "clap"}};
     return rules;
+}
+
+SoundRules rulesOfTest54()
+{
+    SoundRules before = synthRules();
+    SettingRule& speed = *std::ranges::find(before.settings, std::string("arpeggio_speed"), &SettingRule::id);
+    speed.startingValue = speed.whenMissing;
+    return before;
 }
 
 SoundRules rulesBeforeArpeggiator()

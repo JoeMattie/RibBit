@@ -75,9 +75,8 @@ TEST_CASE("an arp note plays its chord in a song whose instrument has Arp off, a
     const Song boxes = heldNote();
     Song song = boxes;
     ControlValues& controls = song.instruments.front().controls;
-    controls = {{"waveform", "sine"}, {"arpeggio_1", 12.0}};
+    controls = {{"waveform", "sine"}, {"arpeggio_2", 12.0}};
     ArpPitches chord;
-    chord.set(1, 0);
     chord.set(2, 4);
     chord.set(4, 7);
     std::get<Note>(song.patterns.front().at({0, 0})).arp = chord;

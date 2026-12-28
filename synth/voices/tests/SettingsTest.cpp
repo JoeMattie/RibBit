@@ -101,8 +101,8 @@ const std::array<Change, controlCount> changes{{
     {Control::waveform, 0, 3},
     {Control::soundVolume, 1.6, 0.3},
     {Control::glideTime, 0.25, 4},
-    {Control::arpeggio, 0, 1, {{Control::arpeggio1, 5}, {Control::arpeggio3, 9}, {Control::arpeggioSpeed, 5}}},
-    {Control::arpeggio1, 0, 3, quickArpeggio},
+    {Control::arpeggio, 0, 1, {{Control::arpeggio2, 5}, {Control::arpeggio3, 9}, {Control::arpeggioSpeed, 5}}},
+    {Control::arpeggio1, 0, 3, quickArpeggio}, // Only a number in files.
     {Control::arpeggio2, 4, -25, quickArpeggio}, // Off.
     {Control::arpeggio3, 7, 2, quickArpeggio},
     {Control::arpeggio4, -25, 5, quickArpeggio},
@@ -268,7 +268,7 @@ TEST_CASE("pitches that sound at once and the chord of an arp note take hold on 
     const Note low = noteOf(60);
     const Note high = noteOf(79, 90);
     const std::vector<Notes> performances{{low, high}, {arpNote(low, {0, 7}), arpNote(high, {3, 8, -12, 5, 1})},
-        {arpNote(low, {0, 4, 9}), high}, {low, arpNote(high, {-5, 2})}, {arpNote(low, {}), arpNote(high, {7})}};
+        {arpNote(low, {0, 4, 9}), high}, {low, arpNote(high, {-5, 2})}, {arpNote(low, {}), arpNote(high, {0, 7})}};
     for (std::size_t index = 0; index < between.size(); ++index)
         for (std::size_t kind = 0; kind < performances.size(); ++kind)
             for (const int moment : {20, glideAt - 100, glideAt + 7, glideAt + 260, releaseAt + 1}) {

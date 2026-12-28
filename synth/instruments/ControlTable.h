@@ -97,6 +97,8 @@ struct ControlInfo {
     double lowest = 0;
     double highest = 1;
     double defaultValue = 0;
+    /// What a sound from a file has without this control, when that is not defaultValue. See SettingRule.
+    std::optional<double> whenMissing = std::nullopt;
     ControlScale scale = ControlScale::linear;
     std::span<const ControlChoice> choices = {};
     bool choicesInView = false; ///< Give every choice a button of its own.
