@@ -504,7 +504,7 @@ std::string songWithCompressor()
 
 std::string songWithPumper()
 {
-    return songWithEffect(laterEffectsVersion, R"("kind": "pumper",
+    return songWithEffect(pumperVersion, R"("kind": "pumper",
       "on": false,
       "settings": {
         "sync": false,

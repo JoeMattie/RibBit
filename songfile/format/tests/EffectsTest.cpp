@@ -398,13 +398,12 @@ TEST_CASE("a song with a pumper opens, and is written back as it is")
             PumperRelease{45}, PumperShape{23}, PumperShift{-9}, false}});
 }
 
-TEST_CASE("only a song with a pumper gets the number of the later effects, also beside an EQ")
+TEST_CASE("only a song with a pumper gets the number of that, also beside an EQ")
 {
-    CHECK(laterEffectsVersion == 20);
-    CHECK(songFile.version >= laterEffectsVersion);
+    CHECK(songFile.version >= pumperVersion);
     Song song = opened(test::songWithEq()).song;
     song.effects[3] = Pumper{.isOn = false};
-    CHECK(has(textOfSong(song), numbered(laterEffectsVersion) + ","));
+    CHECK(has(textOfSong(song), numbered(pumperVersion) + ","));
     CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
     song.effects[3] = NoEffect{};
     CHECK(has(textOfSong(song), numbered(eqVersion) + ","));

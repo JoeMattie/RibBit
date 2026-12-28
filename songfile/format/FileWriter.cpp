@@ -38,7 +38,7 @@ int versionFor(const Effect& effect)
     if (std::holds_alternative<Eq>(effect))
         return eqVersion;
     if (std::holds_alternative<Pumper>(effect))
-        return laterEffectsVersion;
+        return pumperVersion;
     return effectsVersion;
 }
 
