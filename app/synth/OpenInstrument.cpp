@@ -178,6 +178,7 @@ void OpenInstrument::changeOscillator(int index, ControlValues settings, const T
     rememberPresetOf(*sound()); // Afterwards the settings do not tell any more.
     workspace.change(setOscillator(number(), static_cast<size_t>(index), std::move(settings)),
                      turn != nullptr ? &turn->slider : nullptr);
+    lastSeen = seenNow(); // A number that was typed for an oscillator does not open that one again.
 }
 
 int OpenInstrument::slotCount() const
@@ -219,10 +220,41 @@ void OpenInstrument::followSong()
     if (isEmptySlot())
         open(emptySlotIsOpen ? slotCount() : instrumentCount());
     emptySlotIsOpen = isEmptySlot();
+    openWhatChanged();
     if (toldIsNewer && !isStillOn(toldIsNewer)) {
         toldIsNewer.reset();
         workspace.takeBack(newerSoundMessage());
     }
+}
+
+std::optional<OpenInstrument::Seen> OpenInstrument::seenNow() const
+{
+    const auto here = soundHere();
+    if (!here)
+        return std::nullopt;
+    Seen now{*here, {}};
+    for (size_t index = 0; index < mostOscillators; ++index)
+        now.oscillators.at(index) = settingsOf(*sound(), index);
+    for (const auto& info : allControls)
+        if (info.ofWholeSound) // They are in view whichever one is open.
+            now.oscillators.front().erase(std::string{info.id});
+    return now;
+}
+
+// Undo and Redo can change another oscillator than the open one, and then no control on the page would move.
+void OpenInstrument::openWhatChanged()
+{
+    const auto before = std::exchange(lastSeen, seenNow());
+    if (!before || !lastSeen || before->sound != lastSeen->sound)
+        return;
+    const auto hasChanged = [&](int index) {
+        return before->oscillators.at(static_cast<size_t>(index)) != lastSeen->oscillators.at(static_cast<size_t>(index));
+    };
+    if (hasChanged(oscillator()))
+        return;
+    for (int index = 0; index < static_cast<int>(mostOscillators); ++index)
+        if (hasChanged(index))
+            return openOscillator(index);
 }
 
 double OpenInstrument::value(const ControlInfo& info) const
