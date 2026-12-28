@@ -70,6 +70,10 @@ struct SetMetronome {
 struct SetHalfSpeed {
     bool isOn;
 };
+/// A person has set a control to the value that the song has already, so no other song comes that says so.
+struct KeepByHand {
+    std::size_t control; ///< By the numbers in SongAutomation.h.
+};
 using PlayerCommand = std::variant<PlayFromStep,
     JumpToStep,
     JumpToPlace,
@@ -78,7 +82,8 @@ using PlayerCommand = std::variant<PlayFromStep,
     SoundNote,
     LetGoOfNote,
     SetMetronome,
-    SetHalfSpeed>;
+    SetHalfSpeed,
+    KeepByHand>;
 
 /// Plays a song into memory: sequencer, synth and mixer together. The live engine and the exporters
 /// both use it, so an exported song sounds like the one in the app. Only the live engine turns on the click of
@@ -174,6 +179,7 @@ private:
     void carryOut(const LetGoOfNote& command, const Song& song);
     void carryOut(const SetMetronome& command, const Song& song);
     void carryOut(const SetHalfSpeed& command, const Song& song);
+    void carryOut(const KeepByHand& command, const Song& song);
     void letSequencerAct(const Song& song);
     void noticeOtherSong(const Song& song);
     void beginWithSavedSettings();

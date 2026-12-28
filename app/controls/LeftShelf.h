@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../keyboard/ComputerKeyboard.h"
+#include "NoteChanges.h"
 #include "PlayButton.h"
 #include "ShelfHotkeys.h"
 #include "WindowKeys.h"
@@ -11,7 +12,8 @@ struct AppContext;
 
 /// The left side of the page below the grid: five rows of five buttons, all equally large. The first row plays, loops,
 /// undoes and redoes. The others edit a pattern step by step: clear, clone, select, rotate, end the pattern or a note,
-/// step around, and move notes up and down. A finger hits one of them everywhere between the first row and the last.
+/// step around, and move notes up and down. On the back of the patterns, a list of what the automation note changes
+/// takes the place of the last two rows. A finger hits one of them everywhere between the first row and the last.
 ///
 /// No large panel covers the first row, so Play is always in reach. Each button has a key of the computer, see
 /// ShelfHotkeys, and the space bar plays too.
@@ -70,6 +72,7 @@ private:
     ToolButton stepBack{Icon::stepBack, "Step", "Step back", "Moves the cursor one step left"};
     ToolButton stepForward{Icon::stepForward, "Step", "Step forward", "Moves the cursor one step right"};
     juce::OwnedArray<ToolButton> pitchButtons; // The row that goes up, then the row that goes down.
+    NoteChanges noteChanges;                   // In their place on the back, where nothing has a pitch.
     Press stepBackPress = Press::none;
     Press stepForwardPress = Press::none;
     std::optional<ShelfHotkeys> hotkeys; // When all buttons are there.

@@ -9,8 +9,10 @@ namespace {
 juce::String linesOf(const ControlChanges& changes)
 {
     juce::StringArray lines;
-    for (const auto& [control, value] : textOf(changes))
-        lines.add(control + " = " + value);
+    for (const auto& change : textOf(changes)) {
+        lines.add(change.control + " = " + change.value);
+        CHECK((!change.name || changes.contains(change.name->text())));
+    }
     return lines.joinIntoString("; ");
 }
 } // namespace
@@ -28,7 +30,8 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"master.volume", 100.0}}) == "Master, Volume = 100%");
 
     // A song of a newer version can have these. They are kept, so they are shown.
-    CHECK(linesOf({{"instrument.2.wobble", 3.0}}).startsWith("Instrument 2, a control of a newer version"));
+    CHECK(linesOf({{"instrument.2.wobble", 3.0}}) == "Instrument 2, a control of a newer version = 3");
+    CHECK(linesOf({{"track.2.pan", -0.25}}) == "Track 2, a control of a newer version = -0.25");
     CHECK(linesOf({{"effect 1", never}}) == "Something of a newer version = never");
 }
 
