@@ -37,7 +37,7 @@ Error changedSinceRead()
 Error itsFileIs(DiskResult result)
 {
     if (result == DiskResult::missing)
-        return {ErrorKind::refused, "The file of this sound is gone."};
+        return {ErrorKind::fileMissing, "The file of this sound is gone."};
     if (result == DiskResult::unreachable)
         return cannotSave(result);
     return {ErrorKind::cannotRead, "The file of this sound cannot be read."};
@@ -810,7 +810,8 @@ void OwnPresetsOnDisk::saveOver(OwnPresetNumber sound, OwnPreset preset, std::fu
             if (answer.refused) {
                 takeBack(answer.before.value_or(before));
                 tell(answer.saved.news);
-                return then({SavedOver::End::refused, answer.refused->message});
+                return then(
+                    {SavedOver::End::refused, answer.refused->message, answer.refused->kind == ErrorKind::fileMissing});
             }
             if (!end.saved && end.finished) {
                 takeBack(answer.before.value_or(before));
@@ -822,6 +823,16 @@ void OwnPresetsOnDisk::saveOver(OwnPresetNumber sound, OwnPreset preset, std::fu
             showWritten(wanted, answer.saved);
             then({end.saved ? SavedOver::End::saved : SavedOver::End::failed});
         });
+}
+
+// Behind its last save, because the files follow one after the other.
+void OwnPresetsOnDisk::whenSaved(OwnPresetNumber sound, std::function<void(const OwnPresetId&)> then)
+{
+    background.run([] { return true; },
+                   [this, sound, then = std::move(then)](bool) {
+                       if (const auto* saved = list.find(sound); saved != nullptr && !isNotSaved(sound))
+                           then(saved->id());
+                   });
 }
 
 void OwnPresetsOnDisk::takeBack(const OwnPreset& before)
