@@ -45,6 +45,8 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
 
     context.songChanges.addChangeListener(this);
     context.workspace.addListener(this);
+    context.sound.addChangeListener(this);
+    useSampleRate();
     showSong();
     meterPace.startTimerHz(mixer::meterPicturesPerSecond);
 }
@@ -52,6 +54,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
 MixerPanel::~MixerPanel()
 {
     context.engine.watchCompressors(false);
+    context.sound.removeChangeListener(this);
     context.workspace.removeListener(this);
     context.songChanges.removeChangeListener(this);
     endUndoStep(); // The panel can close while a slider is held.
@@ -274,6 +277,21 @@ void MixerPanel::endUndoStep()
     turned = nullptr;
     handOnTurned.reset();
     context.workspace.letGoOfSlider(this);
+}
+
+void MixerPanel::changeListenerCallback(juce::ChangeBroadcaster* changed)
+{
+    if (changed == &context.sound)
+        useSampleRate(); // The sound device has begun anew.
+    else
+        showSong();
+}
+
+void MixerPanel::useSampleRate()
+{
+    if (const auto rate = context.sound.status().sampleRate; rate > 0)
+        for (auto* card : cards)
+            card->setSampleRate(rate);
 }
 
 void MixerPanel::showSong()

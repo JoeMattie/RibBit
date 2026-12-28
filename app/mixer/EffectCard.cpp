@@ -143,7 +143,13 @@ void EffectCard::changeKind()
 void EffectCard::showSquashed(float decibels)
 {
     const auto seen = std::round(decibels * 10) / 10; // Less than that is less than a pixel, also on a sharp screen.
-    if (std::exchange(squashed, seen) != seen && pedal != nullptr)
+    if (std::exchange(sound.squashed, seen) != seen && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::setSampleRate(double rate)
+{
+    if (!juce::exactlyEqual(std::exchange(sound.sampleRate, rate), rate) && pedal != nullptr)
         repaint(pedal->screen);
 }
 
@@ -181,7 +187,8 @@ void EffectCard::paint(juce::Graphics& g)
 void EffectCard::paintPedal(juce::Graphics& g)
 {
     pedal->body.draw(g, {});
-    pedal->paintScreen(g, shown, squashed);
+    if (g.clipRegionIntersects(pedal->screen))
+        pedal->paintScreen(g, shown, sound);
     g.setFont(look::font::heading());
     drawOnPedal(g, pedal->lettersOfTitle(), getName(), pedal->place, juce::Justification::centredLeft);
     g.setFont(look::font::label());

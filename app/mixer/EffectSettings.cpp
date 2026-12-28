@@ -310,8 +310,9 @@ bool fits(const PedalDesign& design, const EffectKind& kind)
     const bool hasEachCap = std::ranges::all_of(
         design.sliders, [&design](const auto& slider) { return slider.isUpright() || design.lyingCap.has_value(); });
     const bool hasButtonPictures = buttons == 0 || (design.buttonOn.has_value() && design.buttonOff.has_value());
+    const bool canBeDrawn = design.paintScreen != nullptr && design.paintName != nullptr;
     return design.sliders.size() == rowsWithSlider && design.buttons.size() == buttons && hasEachCap &&
-           hasButtonPictures;
+           hasButtonPictures && canBeDrawn && kind.makeLargeView == nullptr;
 }
 
 std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)

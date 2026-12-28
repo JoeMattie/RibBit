@@ -50,13 +50,14 @@ private:
     void endUndoStep();
     void timerCallback() override { endUndoStep(); }
 
-    void changeListenerCallback(juce::ChangeBroadcaster*) override { showSong(); }
+    void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void heardControlsMoved() override { board.showVolumes(context.workspace.songOnControls()); }
     void showSong();
     void showOnShelf(mixer::EffectShelf::ChangedBy);
     void moveWithSound();
     void followSquash(LiveEngine::Clock::time_point now);
     void showSquash();
+    void useSampleRate();
 
     AppContext& context;
     mixer::ShelfPositions& positions;

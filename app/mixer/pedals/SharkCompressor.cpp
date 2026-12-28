@@ -122,13 +122,13 @@ std::shared_ptr<const PedalDesign> sharkCompressor()
 
     design.screen = {147, 12, 56, 48};
     const PedalPicture shine{{compressorscreenshine_png, compressorscreenshine_pngSize}};
-    design.paintScreen = [shine](juce::Graphics& g, const Effect& effect, float squashed) {
+    design.paintScreen = [shine](juce::Graphics& g, const Effect& effect, const SoundNow& sound) {
         if (const auto* compressor = std::get_if<Compressor>(&effect); compressor != nullptr && compressor->isOn)
-            drawRadar(g, radarReach(squashed));
+            drawRadar(g, radarReach(sound.squashed));
         shine.draw(g, {147, 12});
     };
 
-    // Edit gets its place on the hatch with the large view. Until then it is closed.
+    // The hatch only belongs to the plane. Nothing opens here.
     const PedalPicture hatch{{compressoreditup_png, compressoreditup_pngSize}};
     const juce::PathStrokeType brush{1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded};
     design.paintName = [hatch, name = outlineOf(lineFrom({compressorname_svg, compressorname_svgSize}), brush)](

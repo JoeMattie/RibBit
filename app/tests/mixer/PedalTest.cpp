@@ -300,9 +300,16 @@ TEST_CASE("an effect whose pedal does not fit it stands in a box with all its co
     const Make withoutPictureOfButton = [] {
         return changedFilter([](mixer::PedalDesign& design) { design.buttonOff.reset(); });
     };
+    const Make withoutScreen = [] {
+        return changedFilter([](mixer::PedalDesign& design) { design.paintScreen = nullptr; });
+    };
+    const Make withoutName = [] {
+        return changedFilter([](mixer::PedalDesign& design) { design.paintName = nullptr; });
+    };
     const PedalRig rig;
     auto kind = *mixer::kindOf(TrackFilter{});
-    for (const auto& wrong : {withTooFewSliders, withTooFewButtons, withoutLyingCap, withoutPictureOfButton}) {
+    for (const auto& wrong : {withTooFewSliders, withTooFewButtons, withoutLyingCap, withoutPictureOfButton,
+                              withoutScreen, withoutName}) {
         kind.pedal = wrong;
         mixer::EffectControls controls{kind, "Filter"};
         controls.setSize(149, 125);
@@ -315,7 +322,17 @@ TEST_CASE("an effect whose pedal does not fit it stands in a box with all its co
             CHECK_FALSE(control->getBounds().isEmpty());
             CHECK(controls.getLocalBounds().contains(control->getBounds()));
         }
+        for (auto* box : controls.boxes())
+            CHECK(box->getTooltip().contains("\nDrag to change."));
     }
+}
+
+TEST_CASE("an effect with a large view stands in a box, because no pedal has a place for Edit yet")
+{
+    auto kind = *mixer::kindOf(TrackFilter{});
+    REQUIRE(mixer::pedalOf(kind) != nullptr);
+    kind.makeLargeView = mixer::kindOf(Eq{})->makeLargeView;
+    CHECK(mixer::pedalOf(kind) == nullptr);
 }
 
 TEST_CASE("the foot switch shows whether the pedal is on, and a box takes the place of a pedal")
@@ -341,6 +358,7 @@ TEST_CASE("the foot switch shows whether the pedal is on, and a box takes the pl
 namespace {
 using Type = TrackFilter::Type;
 const juce::StringArray types{"Low", "Band", "High"};
+constexpr double usualRate = 48000;
 
 struct ToadRig : PedalRig {
     ToadRig() { set(TrackFilter{}); }
@@ -354,10 +372,9 @@ struct ToadRig : PedalRig {
 };
 
 // How much louder a tone comes out of the filter as it sounds, in dB.
-double measured(const TrackFilter& filter, double hertz)
+double measured(const TrackFilter& filter, double hertz, double rate)
 {
-    constexpr double rate = 48000;
-    constexpr int frames = 24000, settled = 12000;
+    constexpr int frames = 9600, settled = 4800;
     FilterEffect effect{rate};
     FilterEffect::Amounts amounts{};
     amounts[0] = {1};
@@ -381,16 +398,34 @@ double measured(const TrackFilter& filter, double hertz)
 
 TEST_CASE("the curve on the screen of the filter is what one hears")
 {
-    for (const auto type : {Type::low, Type::band, Type::high})
-        for (const int resonance : {0, 35, 80})
-            for (const double hertz : {200.0, 700.0, 1000.0, 1500.0, 4000.0}) {
-                CAPTURE(static_cast<int>(type));
-                CAPTURE(resonance);
-                CAPTURE(hertz);
-                const TrackFilter filter{.type = type, .cutoff = Cutoff{1000}, .resonance = Resonance{resonance}};
-                // The sound bends the highest tones a little, because it knows none above half its rate.
-                CHECK(std::abs(mixer::loudnessAt(filter, hertz) - measured(filter, hertz)) < 0.6);
-            }
+    // A high Cutoff sounds a little different with each sample rate, because no tone goes above half of it.
+    const std::vector<std::pair<int, double>> cutoffsAndTones{
+        {1000, 200}, {1000, 700}, {1000, 1000}, {1000, 4000}, {8000, 4000}, {8000, 8000}, {8000, 16000}};
+    for (const double rate : {44100.0, 48000.0})
+        for (const auto type : {Type::low, Type::band, Type::high})
+            for (const int resonance : {0, 20, 80})
+                for (const auto& [cutoff, hertz] : cutoffsAndTones) {
+                    CAPTURE(rate);
+                    CAPTURE(static_cast<int>(type));
+                    CAPTURE(resonance);
+                    CAPTURE(cutoff);
+                    CAPTURE(hertz);
+                    const TrackFilter filter{
+                        .type = type, .cutoff = Cutoff{cutoff}, .resonance = Resonance{resonance}};
+                    CHECK(std::abs(mixer::loudnessAt(filter, hertz, rate) - measured(filter, hertz, rate)) < 0.1);
+                }
+}
+
+TEST_CASE("the curve on the screen of the filter follows the sample rate of the sound device")
+{
+    ToadRig rig;
+    rig.set(TrackFilter{.cutoff = Cutoff{6000}});
+    const auto screen = mixer::toadFilter()->screen;
+    const auto usual = rig.picture(screen);
+    rig.card().setSampleRate(16000); // As with a headset that also has its microphone on.
+    CHECK_FALSE(areAlike(rig.picture(screen), usual));
+    rig.card().setSampleRate(48000);
+    CHECK(areAlike(rig.picture(screen), usual));
 }
 
 TEST_CASE("the top of the curve stands right above the cap of Cutoff")
@@ -400,11 +435,11 @@ TEST_CASE("the top of the curve stands right above the cap of Cutoff")
         CAPTURE(hertz);
         const TrackFilter filter{.cutoff = Cutoff{hertz}, .resonance = Resonance{100}};
         rig.set(filter);
-        const auto curve = mixer::filterCurve(filter);
+        const auto curve = mixer::filterCurve(filter, usualRate);
         const auto top = std::ranges::min_element(curve, {}, [](const auto& point) { return point.y; });
         constexpr float oneNotch = 1;
         CHECK(std::abs(top->x - rig.cutoff().capOnPedal().x) <= oneNotch);
-        CHECK(top->y == doctest::Approx(44 - 0.6 * mixer::loudnessAt(filter, hertz)));
+        CHECK(top->y == doctest::Approx(44 - 0.6 * mixer::loudnessAt(filter, hertz, usualRate)));
         CHECK(top->y > 34); // Inside the screen.
     }
 }
@@ -421,7 +456,7 @@ TEST_CASE("the screen of the filter shows its curve as a bright line, with a wea
         return int{picture.getPixelAt(juce::roundToInt(inScreen.x), juce::roundToInt(inScreen.y)).getGreen()};
     };
     constexpr float besideRoundEnd = 62;
-    for (const auto& point : mixer::filterCurve(filter)) {
+    for (const auto& point : mixer::filterCurve(filter, usualRate)) {
         if (point.x < besideRoundEnd || point.x > rig.cutoff().capOnPedal().x)
             continue;
         CAPTURE(point.x);
@@ -494,6 +529,8 @@ TEST_CASE("the filter pedal shows its type, its curve, and what tracks do with i
     CHECK_FALSE(areAlike(rig.picture(high), unlit));
     CHECK_FALSE(areAlike(rig.picture(screen), low));
     CHECK(rig.card().getTooltip() == "Tracks go through this effect");
+    CHECK(rig.cutoff().getTooltip().contains("\nDrag left or right to change."));
+    CHECK(rig.resonance().getTooltip().contains("\nDrag up or down to change."));
     CHECK(rig.card().getComponentAt(juce::Point{10, 75}) == &rig.card()); // So the pointer finds it.
 
     rig.set(TrackFilter{.isOn = false});

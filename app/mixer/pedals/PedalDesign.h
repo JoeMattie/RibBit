@@ -9,6 +9,12 @@ struct PedalLetters {
     juce::Colour colour{0xffffffff}, edge{0xb30b0e12}; // The edge is a soft one, below them.
 };
 
+// What a screen can show besides the settings of its effect.
+struct SoundNow {
+    float squashed = 0;        // By how many dB a compressor makes the sound quieter at this moment.
+    double sampleRate = 48000; // Of the sound device, because very high tones sound a little different with each.
+};
+
 // How one kind of effect looks as a pedal. All places are in page units from the top left corner of its picture.
 struct PedalDesign {
     struct Slider {
@@ -37,12 +43,12 @@ struct PedalDesign {
     std::vector<Slider> sliders = {}; // One for each row of settings in effectKinds().
     std::vector<Button> buttons = {}; // One for each button there.
 
-    // What shows the settings, such as a small screen. It draws only in here. A compressor turns the sound down by this
-    // many dB at the moment, and for all others this is 0.
+    // What shows the settings, such as a small screen. It draws only in here.
     juce::Rectangle<int> screen = {};
-    std::function<void(juce::Graphics&, const Effect&, float squashed)> paintScreen = {};
+    std::function<void(juce::Graphics&, const Effect&, const SoundNow&)> paintScreen =
+        [](juce::Graphics&, const Effect&, const SoundNow&) {};
 
-    std::function<void(juce::Graphics&)> paintName = {};
+    std::function<void(juce::Graphics&)> paintName = [](juce::Graphics&) {};
 
     const PedalLetters& lettersOfTitle() const { return titleLetters ? *titleLetters : letters; }
 };

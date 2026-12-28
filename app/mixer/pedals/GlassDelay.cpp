@@ -103,7 +103,7 @@ std::shared_ptr<const PedalDesign> glassDelay()
 
     design.screen = {cornerOfTubeX, cornerOfTubeY, 100, 61};
     const PedalPicture frontOfTube{{delaytubefront_png, delaytubefront_pngSize}};
-    design.paintScreen = [frontOfTube](juce::Graphics& g, const Effect& effect, float) {
+    design.paintScreen = [frontOfTube](juce::Graphics& g, const Effect& effect, const SoundNow&) {
         if (const auto* delay = std::get_if<Delay>(&effect); delay != nullptr && delay->isOn)
             drawEchoes(g, *delay);
         frontOfTube.draw(g, {cornerOfTubeX, cornerOfTubeY});
