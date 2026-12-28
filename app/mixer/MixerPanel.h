@@ -12,6 +12,7 @@ class MixerPanel final : public juce::Component,
                          public PanelWithoutTitle,
                          public PanelOverGrid,
                          private juce::ChangeListener,
+                         private Workspace::Listener,
                          private juce::Timer {
 public:
     explicit MixerPanel(AppContext&);
@@ -37,9 +38,11 @@ private:
     void timerCallback() override { endUndoStep(); }
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override { showSong(); }
+    void heardControlsMoved() override { board.showLevels(context.workspace.songOnControls()); }
     void showSong();
 
     AppContext& context;
+    const HeardControls::Token isInView = context.workspace.showInPlay(HeardControls::Part::mixer);
     Identity shownSong;
     int shownArmings = context.workspace.armings();
 
@@ -47,6 +50,7 @@ private:
     // or every small move would be a step of its own.
     int heldSliders = 0;
     const juce::Component* turned = nullptr; // By the wheel or the arrow keys, a moment ago.
+    HeardControls::Token handOnTurned;
 
     // Last, because a slider that is held when the panel closes still says that it was let go.
     mixer::MixerBoard board;

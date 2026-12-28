@@ -144,10 +144,15 @@ OscillatorChoice::OscillatorChoice(OpenInstrument& openInstrument)
 
 OscillatorChoice::~OscillatorChoice() = default;
 
-void OscillatorChoice::refresh()
+void OscillatorChoice::followHeard()
 {
     for (auto* button : numbers)
         button->refresh();
+}
+
+void OscillatorChoice::refresh()
+{
+    followHeard();
     onOff->refresh(instrument);
     solo.setEnabled(!instrument.isEmptySlot());
     solo.setToggleState(instrument.isSolo(), juce::dontSendNotification);

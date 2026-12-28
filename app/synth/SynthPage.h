@@ -42,6 +42,7 @@ private:
     void modeChanged() override { refresh(); }
     void selectionChanged() override { controls.followCursor(); }
     void shownPlaceChanged() override { controls.followCursor(); }
+    void heardControlsMoved() override;
     bool keepsInstrument() const override;
 
     OpenInstrument& instrument;
@@ -51,6 +52,7 @@ private:
     WaveDrawing drawing;
     ControlsView controls;
     SoundList sounds;
+    HeardControls::Token controlsInView; // They move with automation only then.
     std::unique_ptr<TitleRow> title;
     Shows wanted;
     bool isChoosingForNew = false; // The list is open because the instrument was, or is, an empty slot.

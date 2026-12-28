@@ -3,6 +3,7 @@ iconsequence_app_test(mixer SOURCES
     EffectsTest.cpp
     MixerButtonTest.cpp
     MovedByHandTest.cpp
+    MovingFadersTest.cpp
     MuteSoloTest.cpp
     PictureTest.cpp
     SelectedNoteTest.cpp

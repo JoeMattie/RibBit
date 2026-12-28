@@ -20,8 +20,10 @@ public:
     using IsOn = bool (OpenInstrument::*)() const;
     using Switch = void (OpenInstrument::*)(bool);
 
-    SoundSwitch(const juce::String& name, OpenInstrument& openInstrument, IsOn askIt, Switch switchIt)
-        : WithRightClick(name), instrument(openInstrument), isOn(askIt), setOn(switchIt)
+    // Without a control when automation cannot move it.
+    SoundSwitch(const juce::String& name, OpenInstrument& openInstrument, IsOn askIt, Switch switchIt,
+                const ControlInfo* switchedControl = nullptr)
+        : WithRightClick(name), instrument(openInstrument), isOn(askIt), setOn(switchIt), control(switchedControl)
     {
     }
 
@@ -34,6 +36,7 @@ public:
     void mouseDown(const juce::MouseEvent& event) override
     {
         pressedOn = instrument.soundHere();
+        hand = control != nullptr ? instrument.keepStill(*control) : nullptr;
         WithRightClick::mouseDown(event);
     }
 
@@ -41,6 +44,7 @@ public:
     {
         WithRightClick::mouseUp(event);
         pressedOn.reset();
+        hand.reset();
     }
 
     void clicked() override
@@ -55,7 +59,9 @@ private:
     OpenInstrument& instrument;
     IsOn isOn;
     Switch setOn;
+    const ControlInfo* control;
     std::optional<OpenInstrument::SoundAt> pressedOn; // Not for a key or a screen reader.
+    HeardControls::Token hand;
 };
 } // namespace
 
@@ -118,6 +124,8 @@ public:
         hold.setEnabled(sound != nullptr);
         namingWave.setReady(drawing.hasWave());
     }
+
+    void followHeard() { arp.refresh(); }
 
     void showNaming(bool isNaming)
     {
@@ -219,7 +227,8 @@ private:
     ArrowButton previous{"Previous sound", ArrowButton::Points::left};
     ArrowButton next{"Next sound", ArrowButton::Points::right};
     SoundSwitch drum{"Drum", instrument, &OpenInstrument::isDrum, &OpenInstrument::setDrum};
-    SoundSwitch arp{"Arp", instrument, &OpenInstrument::isArpeggiatorOn, &OpenInstrument::setArpeggiator};
+    SoundSwitch arp{"Arp", instrument, &OpenInstrument::isArpeggiatorOn, &OpenInstrument::setArpeggiator,
+                    &controlInfo(Control::arpeggio)};
     bool arpIsInNote = false;
     HoldToHearButton hold;
 };
@@ -326,12 +335,21 @@ void SynthPage::refresh()
     if (numberChanged || soundChanged || showsSounds)
         controls.letGo();
     controls.setVisible(!showsSounds);
+    controlsInView = showsSounds ? nullptr : workspace.showInPlay(HeardControls::Part::instrument);
     sounds.setVisible(showsSounds);
     title->refresh(showsSounds);
     if (showsSounds)
         sounds.refresh(folderToSaveIn);
     else
         controls.refresh();
+}
+
+void SynthPage::heardControlsMoved()
+{
+    if (!controls.isVisible())
+        return;
+    controls.followHeard();
+    title->followHeard();
 }
 
 // The next sound that somebody picks, the name that they are typing or the wave that they draw is meant for this

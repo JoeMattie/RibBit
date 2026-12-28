@@ -22,6 +22,8 @@ TrackStrip::TrackStrip(int number)
     describeSwitches();
     mute.onClick = [this] { onMute(); };
     solo.onClick = [this] { onSolo(); };
+    mute.onStateChange = [this] { onHoldMute(mute.isDown()); };
+    solo.onStateChange = [this] { onHoldSolo(solo.isDown()); };
     mute.rightClick.action = [this] { return onRightClickMute(); };
     solo.rightClick.action = [this] { return onRightClickSolo(); };
     addChildComponent(silentSign);

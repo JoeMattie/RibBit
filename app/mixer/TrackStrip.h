@@ -33,6 +33,9 @@ public:
     // The same as onRightClick for the two buttons.
     std::function<bool()> onRightClickMute = [] { return false; };
     std::function<bool()> onRightClickSolo = [] { return false; };
+    // Whether a hand holds the button down. This comes before the click.
+    std::function<void(bool isHeld)> onHoldMute = [](bool) {};
+    std::function<void(bool isHeld)> onHoldSolo = [](bool) {};
 
     const juce::OwnedArray<SliderBox>& sendBoxes() const { return sends; } // One for each place.
 
