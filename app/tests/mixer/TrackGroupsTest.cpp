@@ -103,8 +103,10 @@ TEST_CASE("another song shows its own volumes of four tracks, and a drag that wa
     FaderMouse mouse{rig.fader("Tracks 1-4")};
     mouse.press(40.0f);
     mouse.moveTo(60.0f);
-    auto other = makeNewSong();
-    other.trackGroups = {{{.volume = Volume{70}}, {.solo = true}, {.mute = true}, {.volume = Volume{0}}}};
+    const auto dragged = rig.group(0).volume;
+    REQUIRE(dragged != Volume{100});
+    auto other = makeNewSong(); // Its first fader stands where the mouse has just moved the one of the song before.
+    other.trackGroups = {{{.volume = dragged}, {.solo = true}, {.mute = true}, {.volume = Volume{0}}}};
     REQUIRE(rig.app.workspace.openSong(other).ok());
     rig.checkThatThePanelShowsTheSong();
     mouse.moveTo(90.0f);
