@@ -38,7 +38,7 @@ void drawEachMark(juce::Graphics& g, juce::Rectangle<int> line, int heightOfDots
     auto rest = line.withSizeKeepingCentre(widths.widthOf(marks), line.getHeight());
     for (const auto mark : marks) {
         const auto place = rest.removeFromLeft(mark == dash ? widths.dash : widths.dot);
-        g.setColour(look::colour::textOnNote.withMultipliedAlpha(mark == dash ? 1.0f : 0.85f));
+        g.setColour(juce::Colours::white.withAlpha(mark == dash ? 1.0f : 0.85f));
         g.fillRect(mark == dash ? place : place.withTrimmedTop(line.getHeight() - heightOfDots));
         rest.removeFromLeft(widths.gap);
     }
@@ -48,7 +48,7 @@ void drawEachMark(juce::Graphics& g, juce::Rectangle<int> line, int heightOfDots
 void drawOnThinLine(juce::Graphics& g, juce::Rectangle<int> line, int heightOfDots, const std::string& marks,
                     float pixelsPerUnit)
 {
-    g.setColour(look::colour::textOnNote.withMultipliedAlpha(0.55f));
+    g.setColour(juce::Colours::white.withAlpha(0.55f));
     g.fillRect(line.withTrimmedTop(line.getHeight() - heightOfDots));
 
     const auto width = std::max(2, juce::roundToInt((marks.size() < 20 ? 2.0f : 1.6f) * pixelsPerUnit));
@@ -61,12 +61,13 @@ void drawOnThinLine(juce::Graphics& g, juce::Rectangle<int> line, int heightOfDo
             pitches.add(line.getX() + juce::jlimit(0, line.getWidth() - width, left), line.getY(), width,
                         line.getHeight());
         }
-    g.setColour(look::colour::page);
+    g.setColour(juce::Colours::black);
     for (const auto& pitch : pitches)
         g.fillRect(pitch.expanded(1, 0).getIntersection(line));
-    g.setColour(look::colour::textOnNote);
+    g.setColour(juce::Colours::white);
     g.fillRectList(pitches);
 }
+
 void drawMarks(juce::Graphics& g, juce::Rectangle<int> line, const std::string& marks, float pixelsPerUnit)
 {
     const auto heightOfDots = std::max(1, juce::roundToInt(0.55f * static_cast<float>(line.getHeight())));
@@ -76,6 +77,7 @@ void drawMarks(juce::Graphics& g, juce::Rectangle<int> line, const std::string& 
         drawOnThinLine(g, line, heightOfDots, marks, pixelsPerUnit);
 }
 
+// All of it is white and black. The picture stays when somebody chooses another skin, so it has no colour of a skin.
 PartOfKey makeChordLine(const RaisedKey& key, const std::string& marks, juce::Point<float> inPixel, float perUnit)
 {
     constexpr float top = 10.6f, height = 2.0f, besideLine = 1.0f; // In units of the page, from the edges of the face.
