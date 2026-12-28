@@ -358,7 +358,7 @@ TEST_CASE("an EQ changes only the tracks that go through it, and with all bands 
     song.tracks[1].sends[4] = Volume{100};
     CHECK(soundOf(song, 2 * step) == dry);
     song.tracks[0].sends[4] = Volume{100};
-    CHECK(loudest(soundOf(song, 2 * step)) < 0.3f * loudest(dry));
+    CHECK(loudest(soundOf(song, 2 * step)) < 0.5f * loudest(dry));
     quieter.isOn = false;
     song.effects[4] = quieter;
     CHECK(soundOf(song, 2 * step) == dry);

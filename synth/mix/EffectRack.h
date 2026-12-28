@@ -33,7 +33,7 @@ public:
     void addTo(StereoBlock out, const TrackBlocks& heard, const HeardRack& wanted, double stepFrames);
 
     /// Ends what still sounds in here with a short fade. This end keeps the master volume that it had, and comes from
-    /// addEndsTo().
+    /// addEndsTo(). What begins now sounds the same each time, also in an export.
     void end(float masterGain);
 
     /// The same, because another song is opened. The next block starts with its settings instead of moving there.
@@ -53,6 +53,7 @@ private:
         void follow(const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts);
         void letThrough(const TrackBlocks& tracks);
         void turnDown(float gain);
+        void beginSteps() { eq.beginSteps(); }
         bool isSilent() const { return filter.isSilent() && eq.isSilent(); }
 
         FilterEffect filter;

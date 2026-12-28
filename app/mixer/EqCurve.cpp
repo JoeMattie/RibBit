@@ -246,10 +246,12 @@ void EqCurve::workOut()
 {
     columns.clear();
     const auto filters = designEq(asHeard(shown), sampleRate);
-    const double highest = 0.499 * sampleRate; // Nothing above half of it can sound.
+    const double highest = 0.499 * sampleRate; // Nothing above half of it can sound, so the curve ends there.
     const auto width = plot().getWidth();
     for (float x = 0; x < width + betweenColumns; x += betweenColumns) {
-        const double hertz = std::min(highest, EqFrequency::lowest * std::pow(10.0, tenfolds * x / width));
+        const double hertz = EqFrequency::lowest * std::pow(10.0, tenfolds * x / width);
+        if (hertz > highest)
+            break;
         auto& gains = columns.emplace_back();
         std::transform(filters.begin(), filters.end(), gains.begin(),
                        [&](const EqCoefficients& band) { return static_cast<float>(gainAt(band, hertz, sampleRate)); });
@@ -319,7 +321,7 @@ void EqCurve::paintCurves(juce::Graphics& g) const
     g.reduceClipRegion(area.toNearestInt());
     const auto colour = shown.isOn ? look::colour::active : look::colour::outline;
     auto alone = lineOf([this](const Gains& gains) { return gains[static_cast<size_t>(chosen)]; });
-    alone.lineTo(area.getRight(), yOf(0));
+    alone.lineTo(alone.getCurrentPosition().x, yOf(0));
     alone.lineTo(area.getX(), yOf(0));
     alone.closeSubPath();
     g.setColour(colour.withMultipliedAlpha(0.2f));
