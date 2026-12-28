@@ -70,7 +70,8 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
         CHECK(control.from(UnknownValue{"[]"}) == std::nullopt);
         const bool isNumber = control.words.empty();
         CHECK(std::holds_alternative<double>(control.stored(control.highest)) == isNumber);
-        CHECK(control.from(on).has_value() == (control.setting == "on" || control.setting == "gap_sync"));
+        const bool isSwitch = std::set<std::string_view>{"on", "gap_sync", "sync"}.contains(control.setting);
+        CHECK(control.from(on).has_value() == isSwitch);
         CHECK(control.from(band).has_value() == (control.setting == "type"));
         for (const int value : {control.lowest - 1, control.highest + 1})
             CHECK(control.from(static_cast<double>(value) / control.partsInOne) == std::nullopt);
