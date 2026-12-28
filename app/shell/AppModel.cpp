@@ -10,7 +10,8 @@ AppModel::AppModel(std::unique_ptr<juce::PropertySet> settingsToUse, SongFiles f
     : settings(std::move(settingsToUse)),
       folders(filesToUse.folders),
       desk(editor, workspace, *settings, std::move(filesToUse)),
-      ownSkins(std::make_unique<OwnSkins>(folders))
+      ownSkins(std::make_unique<OwnSkins>(
+          folders, [this](Question question, auto then) { desk.ask(std::move(question), std::move(then)); }))
 {
     if (folders.sounds == juce::File{}) {
         ownPresets = std::make_unique<OwnPresetsInMemory>();

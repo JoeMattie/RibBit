@@ -162,6 +162,10 @@ Question oldSoundStays(const juce::String& oldName, const juce::String& newName)
 // Try again, Cancel, Close anyway
 Question soundsWouldBeLost(const juce::StringArray& names, const Error& why);
 
+// The person's own skins. Both have only OK.
+Question skinNotSaved(const juce::String& name, const Error&);
+Question skinGotOtherName(const juce::String& name, const juce::String& newName);
+
 // OK. The address is there to copy.
 Question manualNotOpened(const juce::String& address, bool isInNetwork);
 

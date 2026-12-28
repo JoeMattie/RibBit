@@ -3,6 +3,7 @@
 #include "../look/OwnSkin.h"
 #include "AppFolders.h"
 #include "BackgroundWork.h"
+#include "ExportSaver.h"
 
 namespace iconsequence {
 
@@ -12,7 +13,7 @@ namespace iconsequence {
 // work runs on another thread.
 class OwnSkins final {
 public:
-    explicit OwnSkins(const AppFolders&, Disk& = realDisk());
+    OwnSkins(const AppFolders&, Ask, Disk& = realDisk());
 
     struct Kept {
         // Its name here is that of no other skin. Of two with the same name, the second one gets a number.
@@ -33,8 +34,20 @@ public:
     };
     const std::vector<NotOpened>& notOpened() const { return found.notOpened; }
 
+    const Kept* find(const juce::String& name) const; // Null when there is none. Good until the list changes.
+    bool isTaken(const juce::String& name) const;     // By one of these or one of the app.
+    bool isSaved(const look::OwnSkin&) const;         // With this name and all of these values.
+
+    // Replaces the file of the skin with this name, so the person has to agree before. Without one, it makes a new
+    // file.
+    //
+    // A file from a newer version, one with mistakes in it, and one that has changed since the app read it stay as they
+    // are. Then the skin gets a new file and a new name, and the person hears of it. They also hear when it could not
+    // be saved. `then` is called with the skin under its name only when it was.
+    void save(const look::OwnSkin&, std::function<void(const look::OwnSkin&)> then);
+
     // For tests, which have to wait for it.
-    bool isWorking() const { return background.isRunning(); }
+    bool isWorking() const { return background.isRunning() || saver.isWorking(); }
 
 private:
     struct Found {
@@ -42,11 +55,14 @@ private:
         std::vector<NotOpened> notOpened;
     };
     static Found read(Disk&, const std::vector<std::filesystem::path>& folders);
+    void wasSaved(Kept);
 
+    const Ask ask;
     Disk& disk;
     const std::vector<std::filesystem::path> folders; // New ones go into the last.
     Found found;
-    BackgroundWork background; // Goes first, after it has finished everything.
+    ExportSaver saver;
+    BackgroundWork background; // Goes first, after it has finished everything. Then the saver does the same.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OwnSkins)
 };

@@ -121,7 +121,7 @@ private:
     MidiKeyboards midi;
     SongDesk desk{editor, workspace, settings, SongFiles::none()};
     OwnPresetsInMemory ownPresets;
-    OwnSkins ownSkins{AppFolders{}};
+    OwnSkins ownSkins{AppFolders{}, {}};
     AppContext context{.editor = editor,
                        .engine = engine,
                        .heard = heard,

@@ -950,6 +950,20 @@ Question oldSoundStays(const juce::String& oldName, const juce::String& newName)
             "app did not delete it.");
 }
 
+Question skinNotSaved(const juce::String& name, const Error& error)
+{
+    return message("The skin " + quoted(name) + " was not saved.",
+                   toText(error.message) + "\nThe app keeps its colours, so nothing is lost. Press Save to try again.");
+}
+
+Question skinGotOtherName(const juce::String& name, const juce::String& newName)
+{
+    return message("The skin is saved as " + quoted(newName) + ".",
+                   "The file of " + quoted(name) +
+                       " comes from a newer version, was damaged, or was changed by something else. It stays as it "
+                       "is.");
+}
+
 Question soundsWouldBeLost(const juce::StringArray& names, const Error& why)
 {
     const auto isOne = names.size() == 1;

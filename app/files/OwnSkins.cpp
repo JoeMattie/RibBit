@@ -47,9 +47,33 @@ Result<look::OpenedSkin> readSkin(Disk& disk, const std::filesystem::path& file,
     content = checksumOf(text.value());
     return look::skinFromText(text.value());
 }
+
+bool isNameIn(const std::vector<OwnSkins::Kept>& skins, const juce::String& name)
+{
+    const auto hasName = [&](const juce::String& other) { return other.equalsIgnoreCase(name); };
+    return std::ranges::any_of(look::readyMadeSkins(), hasName, &look::NamedSkin::name) ||
+           std::ranges::any_of(skins, [&](const OwnSkins::Kept& kept) { return hasName(kept.skin.name); });
+}
+
+// Named like the skin, or with a number after that when something else is there.
+std::filesystem::path freeFileFor(Disk& disk, const std::filesystem::path& folder, const juce::String& skinName)
+{
+    const auto fileFor = [&](const juce::String& name) {
+        return folder / pathOf(fileNameFor(name.toStdString(), "Skin") + std::string{look::skinFile.ending});
+    };
+    const auto isThere = [&](const juce::String& name) {
+        const auto there = disk.look(fileFor(name));
+        return there == Found::file || there == Found::folder;
+    };
+    return fileFor(isThere(skinName) ? nextFreeName(skinName, isThere) : skinName);
+}
 } // namespace
 
-OwnSkins::OwnSkins(const AppFolders& appFolders, Disk& usedDisk) : disk(usedDisk), folders(foldersForSkins(appFolders))
+OwnSkins::OwnSkins(const AppFolders& appFolders, Ask askPerson, Disk& usedDisk)
+    : ask(std::move(askPerson)),
+      disk(usedDisk),
+      folders(foldersForSkins(appFolders)),
+      saver(appFolders.saves, usedDisk, ask, appFolders.home)
 {
 }
 
@@ -67,11 +91,7 @@ void OwnSkins::lookAgain()
 OwnSkins::Found OwnSkins::read(Disk& disk, const std::vector<std::filesystem::path>& folders)
 {
     Found found;
-    const auto isTaken = [&](const juce::String& name) {
-        const auto hasName = [&](const juce::String& other) { return other.equalsIgnoreCase(name); };
-        return std::ranges::any_of(look::readyMadeSkins(), hasName, &look::NamedSkin::name) ||
-               std::ranges::any_of(found.skins, [&](const Kept& kept) { return hasName(kept.skin.name); });
-    };
+    const auto isTaken = [&](const juce::String& name) { return isNameIn(found.skins, name); };
     for (const auto& folder : folders) {
         std::vector<FileInFolder> files;
         const auto listed = disk.list(folder, files);
@@ -94,6 +114,79 @@ OwnSkins::Found OwnSkins::read(Disk& disk, const std::vector<std::filesystem::pa
         }
     }
     return found;
+}
+
+const OwnSkins::Kept* OwnSkins::find(const juce::String& name) const
+{
+    const auto kept =
+        std::ranges::find_if(all(), [&](const Kept& one) { return one.skin.name.equalsIgnoreCase(name); });
+    return kept == all().end() ? nullptr : &*kept;
+}
+
+bool OwnSkins::isTaken(const juce::String& name) const
+{
+    return isNameIn(all(), name);
+}
+
+bool OwnSkins::isSaved(const look::OwnSkin& skin) const
+{
+    const auto* kept = find(skin.name);
+    return kept != nullptr && kept->skin == skin;
+}
+
+void OwnSkins::save(const look::OwnSkin& skin, std::function<void(const look::OwnSkin&)> then)
+{
+    if (folders.empty())
+        return;
+    const auto* old = find(skin.name);
+    const auto toReplace = old != nullptr && !old->report.keepOriginal() ? std::optional{*old} : std::nullopt;
+    const auto otherName = nextFreeName(skin.name, [this](const juce::String& name) { return isTaken(name); });
+    const auto saved = std::make_shared<Kept>(Kept{.skin = skin});
+    if (toReplace)
+        saved->file = toReplace->file;
+    else if (isTaken(skin.name))
+        saved->skin.name = otherName;
+
+    const auto write = [&usedDisk = disk, folder = folders.back(), toReplace, otherName, saved](FileSaver& files) {
+        const auto writeInto = [&](const std::filesystem::path& file, const Agreed& agreed) {
+            const auto text = skinToText(saved->skin);
+            saved->file = file;
+            saved->content = checksumOf(text);
+            return saveBytes(files, std::as_bytes(std::span{text}), fileOf(file), agreed);
+        };
+        if (toReplace) {
+            auto end = writeInto(toReplace->file, toReplace->content);
+            if (end.trouble != SaveTrouble::nameIsTaken)
+                return end;
+            saved->skin.name = otherName;
+        }
+        if (isDeleted(usedDisk, folder))                    // Nobody has made it before the first skin.
+            static_cast<void>(usedDisk.makeFolder(folder)); // If that fails, saving fails too.
+        return writeInto(freeFileFor(usedDisk, folder, saved->skin.name), {});
+    };
+    saver.save(fileOf(saved->file), write, [this, saved, name = skin.name, then = std::move(then)](const SaveEnd& end) {
+        if (!end.saved) {
+            if (end.finished) // Or else the saver asks about it.
+                ask(questions::skinNotSaved(name, end.error), {});
+            return;
+        }
+        wasSaved(*saved);
+        if (saved->skin.name != name)
+            ask(questions::skinGotOtherName(name, saved->skin.name), {});
+        then(saved->skin);
+    });
+}
+
+// The folder can be a slow one, and the page should not say meanwhile that the skin is not saved.
+void OwnSkins::wasSaved(Kept saved)
+{
+    const auto old = std::ranges::find(found.skins, saved.file, &Kept::file);
+    if (old != found.skins.end())
+        *old = std::move(saved);
+    else
+        found.skins.push_back(std::move(saved));
+    changes.sendChangeMessage();
+    lookAgain();
 }
 
 } // namespace iconsequence

@@ -21,6 +21,34 @@ struct OwnSkinRig : test::QuickPage {
     {
     }
 
+    look::OwnSkin inFile(const juce::String& name) const
+    {
+        const auto opened = look::skinFromText(file(name).loadFileAsString().toStdString());
+        REQUIRE(opened);
+        return opened.value().skin;
+    }
+    juce::StringArray files() const
+    {
+        juce::StringArray names;
+        for (const auto& found : folders.skins.findChildFiles(juce::File::findFilesAndDirectories, true))
+            names.add(found.getFileName());
+        names.sort(true);
+        return names;
+    }
+    void read()
+    {
+        app.ownSkins.lookAgain();
+        settle();
+    }
+    // Returns the name under which it is saved, or nothing when it is not.
+    juce::String save(const look::OwnSkin& skin)
+    {
+        juce::String name;
+        app.ownSkins.save(skin, [&](const look::OwnSkin& saved) { name = saved.name; });
+        settle();
+        return name;
+    }
+
     juce::File file(const juce::String& name) const { return folders.skins.getChildFile(name + ".skin"); }
     juce::String textOf(const juce::String& name) const { return file(name).loadFileAsString(); }
     void put(const juce::String& name, const look::OwnSkin& skin) const
@@ -168,4 +196,82 @@ TEST_CASE("the section shows the skin of the app also when its file has gone")
     rig.settle();
     CHECK(rig.ownCards() == juce::StringArray{"Night"});
     CHECK(rig.card("Night").getToggleState());
+}
+
+TEST_CASE("a new skin gets a file of its own, and the folder comes with the first one")
+{
+    OwnSkinRig rig;
+    CHECK(rig.save(skinCalled("Night")) == "Night");
+    CHECK(rig.save(skinCalled("Tram / 7", juce::Colours::darkred)) == "Tram / 7");
+    CHECK(rig.files().size() == 2);
+    CHECK(rig.inFile("Night") == skinCalled("Night"));
+    CHECK(rig.app.ownSkins.isSaved(skinCalled("Tram / 7", juce::Colours::darkred)));
+    CHECK_FALSE(rig.app.ownSkins.isSaved(skinCalled("Night", juce::Colours::darkred)));
+    CHECK(rig.asked().isEmpty());
+
+    rig.openSection();
+    CHECK(rig.ownCards() == juce::StringArray{"Night", "Tram / 7"});
+}
+
+TEST_CASE("saving a skin again replaces its own file and no other")
+{
+    OwnSkinRig rig;
+    rig.put("a", skinCalled("Night"));
+    rig.put("Night", skinCalled("Tram"));
+    rig.read();
+    CHECK(rig.save(skinCalled("Night", juce::Colours::darkred)) == "Night");
+    CHECK(rig.files() == juce::StringArray{"a.skin", "Night.skin"});
+    CHECK(rig.inFile("a") == skinCalled("Night", juce::Colours::darkred));
+    CHECK(rig.inFile("Night") == skinCalled("Tram"));
+
+    CHECK(rig.save(skinCalled("Night", juce::Colours::teal)) == "Night"); // Also right after the first time.
+    CHECK(rig.inFile("a") == skinCalled("Night", juce::Colours::teal));
+    CHECK(rig.asked().isEmpty());
+}
+
+TEST_CASE("a skin file that is not as the app has read it stays, and the skin is saved under another name")
+{
+    OwnSkinRig rig;
+    const auto text = juce::String{skinToText(skinCalled("Night"))};
+    juce::String now;
+    SUBCASE("something else has changed it since")
+    {
+        rig.put("Night", skinCalled("Night"));
+        rig.read();
+        now = juce::String{skinToText(skinCalled("Night", juce::Colours::orange))};
+        rig.putOnDisk(rig.file("Night"), now);
+    }
+    SUBCASE("it comes from a newer version")
+    {
+        now = text.replace("\"panels\"", "\"knobs\": \"#102030\", \"panels\"");
+        REQUIRE(now != text);
+        rig.putOnDisk(rig.file("Night"), now);
+        rig.read();
+    }
+    REQUIRE(now.isNotEmpty());
+    now = rig.textOf("Night"); // With the line ends of the disk
+    CHECK(rig.save(skinCalled("Night", juce::Colours::darkred)) == "Night 2");
+    CHECK(rig.asked() == juce::String::fromUTF8("The skin is saved as “Night 2”."));
+    CHECK(rig.textOf("Night") == now);
+    CHECK(rig.inFile("Night 2") == skinCalled("Night 2", juce::Colours::darkred));
+}
+
+TEST_CASE("a damaged file with the same name stays, too")
+{
+    OwnSkinRig rig;
+    const auto damaged = rig.putOnDisk(rig.file("Night"), "GIF89a");
+    rig.read();
+    CHECK(rig.save(skinCalled("Night")) == "Night");
+    CHECK(checksumOf(rig.file("Night").loadFileAsString().toStdString()) == damaged);
+    CHECK(rig.inFile("Night 2") == skinCalled("Night"));
+}
+
+TEST_CASE("when a skin cannot be saved, the person hears why, and nothing else happens")
+{
+    OwnSkinRig rig;
+    REQUIRE(rig.folders.skins.replaceWithText("A file is where the folder should be."));
+    CHECK(rig.save(skinCalled("Night")).isEmpty());
+    CHECK(rig.asked() == juce::String::fromUTF8("The skin “Night” was not saved."));
+    CHECK(rig.app.ownSkins.all().empty());
+    CHECK(rig.folders.skins.loadFileAsString() == "A file is where the folder should be.");
 }
