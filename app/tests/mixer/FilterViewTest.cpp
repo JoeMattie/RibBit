@@ -128,6 +128,10 @@ TEST_CASE("the screen of the filter's pedal opens and closes its large view, and
     {
         rig.change(NoEffect{});
     }
+    SUBCASE("an EQ takes its place")
+    {
+        rig.change(Eq{});
+    }
     CHECK(rig.curveIfOpen() == nullptr);
     CHECK_FALSE(rig.app.engine.watchedSound().place().has_value());
     CHECK(rig.send(7, 1).isVisible());

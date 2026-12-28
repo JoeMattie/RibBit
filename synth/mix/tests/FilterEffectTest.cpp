@@ -90,11 +90,15 @@ std::vector<float> copyOf(std::span<const float> sound)
 }
 
 /// Lets everything through in blocks. `follow` gets the first frame of each.
-void run(FilterEffect& effect, Tracks& tracks, const std::function<void(int)>& follow, int block = 480)
+void run(FilterEffect& effect,
+    Tracks& tracks,
+    const std::function<void(int)>& follow,
+    int block = 480,
+    WatchedSound* screen = nullptr)
 {
     for (int done = 0; done < tracks.frames; done += block) {
         follow(done);
-        effect.letThrough(tracks.part(done, std::min(block, tracks.frames - done)));
+        effect.letThrough(tracks.part(done, std::min(block, tracks.frames - done)), screen);
     }
 }
 
@@ -294,6 +298,91 @@ TEST_CASE("the screen gets what comes out of the filter, each track by its amoun
             std::abs(right[frame] - 0.25f * all.right(1)[frame] - all.right(15)[frame])});
     CHECK(furthest < 0.00001f);
     CHECK(loudest(left) > 0.1f);
+}
+
+TEST_CASE("while the amount of a track glides, the screen gets as much of it as comes out of the filter at that moment")
+{
+    constexpr int frames = 4000;
+    constexpr double seconds = frames / sampleRate;
+    Tracks dry(seconds), all(seconds), unwatched(seconds), watched(seconds);
+    for (Tracks* tracks : {&dry, &all, &unwatched, &watched})
+        fillWithNoise(*tracks);
+    const TrackFilter filter{};
+    FilterEffect first(sampleRate), second(sampleRate), third(sampleRate);
+    const auto glide = [&](FilterEffect& effect) {
+        return [&](int frame) {
+            Amounts amounts{};
+            amounts[1] = {frame < 1000 ? 0.25f : 1.0f};
+            amounts[15] = {1};
+            effect.follow(asHeard(filter), amounts);
+        };
+    };
+    run(first, all, filter, allTracks(1));
+    run(second, unwatched, glide(second), 250);
+    WatchedSound screen;
+    run(third, watched, glide(third), 250, &screen);
+    for (const std::size_t track : {1u, 15u}) {
+        CHECK(copyOf(watched.left(track)) == copyOf(unwatched.left(track)));
+        CHECK(copyOf(watched.right(track)) == copyOf(unwatched.right(track)));
+    }
+
+    REQUIRE(screen.framesHeard() == frames);
+    std::vector<float> left(frames), right(left);
+    screen.copyNewest({left, right});
+    float furthest = 0;
+    int framesOnTheWay = 0;
+    for (std::size_t frame = 0; frame < left.size(); ++frame) {
+        const float before = dry.left(1)[frame];
+        const float wet = all.left(1)[frame];
+        if (std::abs(wet - before) < 0.1f)
+            continue; // Its share cannot be told from this one.
+        const float share = (watched.left(1)[frame] - before) / (wet - before);
+        framesOnTheWay += share > 0.4f && share < 0.9f ? 1 : 0;
+        furthest = std::max({furthest,
+            std::abs(left[frame] - share * wet - all.left(15)[frame]),
+            std::abs(right[frame] - share * all.right(1)[frame] - all.right(15)[frame])});
+    }
+    CHECK(framesOnTheWay > 100);
+    CHECK(furthest < 0.0001f);
+}
+
+TEST_CASE("the screen gets just what is heard while Type, Cutoff and Resonance of the filter change")
+{
+    constexpr int frames = 4000;
+    constexpr double seconds = frames / sampleRate;
+    Tracks still(seconds), unwatched(seconds), watched(seconds);
+    for (Tracks* tracks : {&still, &unwatched, &watched})
+        fillWithNoise(*tracks);
+    Amounts amounts{};
+    amounts[1] = amounts[15] = {1};
+    const auto change = [&](FilterEffect& effect) {
+        return [&](int frame) {
+            effect.follow(asHeard(TrackFilter{.type = frame < 1000 ? Type::low : Type::band,
+                              .cutoff = Cutoff{frame < 2000 ? 1000 : 4000},
+                              .resonance = Resonance{frame < 3000 ? 20 : 80}}),
+                amounts);
+        };
+    };
+    FilterEffect first(sampleRate), second(sampleRate), third(sampleRate);
+    run(first, still, TrackFilter{.type = Type::low, .cutoff = Cutoff{1000}, .resonance = Resonance{20}}, amounts);
+    run(second, unwatched, change(second), 250);
+    WatchedSound screen;
+    run(third, watched, change(third), 250, &screen);
+    for (const std::size_t track : {1u, 15u}) {
+        CHECK(copyOf(watched.left(track)) == copyOf(unwatched.left(track)));
+        CHECK(copyOf(watched.right(track)) == copyOf(unwatched.right(track)));
+        CHECK(copyOf(watched.left(track)) != copyOf(still.left(track)));
+    }
+
+    REQUIRE(screen.framesHeard() == frames);
+    std::vector<float> left(frames), right(left);
+    screen.copyNewest({left, right});
+    float furthest = 0;
+    for (std::size_t frame = 0; frame < left.size(); ++frame)
+        furthest = std::max({furthest,
+            std::abs(left[frame] - watched.left(1)[frame] - watched.left(15)[frame]),
+            std::abs(right[frame] - watched.right(1)[frame] - watched.right(15)[frame])});
+    CHECK(furthest < 0.00001f);
 }
 
 TEST_CASE("the screen gets silence from a filter in a pause, and nothing from one that no track goes through")

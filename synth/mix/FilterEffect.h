@@ -24,6 +24,8 @@ public:
 
     /// All tracks go past it from now on, also without a click.
     void leave();
+    /// Whether it has left, or never came. What still goes through it is on its way out.
+    bool hasLeft() const { return !isIn; }
 
     /// Is at once where it was going. That clicks while anything sounds in it.
     void arrive();
