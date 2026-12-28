@@ -107,10 +107,33 @@ void Oscillator::Reader::chooseLayer(double highestPitch, int frames)
     shareOfBefore.moveTo(0, frames);
 }
 
-inline Four Oscillator::Reader::next(const FourPlaces& places, std::size_t count)
+Four Oscillator::Reader::next(const FourPlaces& places, std::size_t count)
 {
     const Four value = source.at(*layer, places);
     return layer == layerBefore ? value : mixed(value, source.at(*layerBefore, places), nextFour(count, shareOfBefore));
+}
+
+Four Oscillator::mixedAt(const FourPlaces& places, std::size_t count, const Four* sharesOfOldSource)
+{
+    const Four value = playing.next(places, count);
+    return sharesOfOldSource ? mixed(value, leaving.next(places, count), *sharesOfOldSource) : value;
+}
+
+/// The next places in time. Every sample waits for the one before it, so nothing else may stand in that way: whether the
+/// cycles start again is looked at once for all four, and only then they go the long way.
+static FourPlaces nextCycles(std::size_t count, double& cycle, Ramp& speed)
+{
+    const double cycleBefore = cycle;
+    const Ramp speedBefore = speed;
+    const FourPlaces cycles = fourOf(count, [&] { return cycle += speed.next(); });
+    if (cycle < cyclesUntilRepeat) [[likely]]
+        return cycles;
+    cycle = cycleBefore;
+    speed = speedBefore;
+    return fourOf(count, [&] {
+        cycle += speed.next();
+        return cycle -= cyclesUntilRepeat * std::floor(cycle / cyclesUntilRepeat);
+    });
 }
 
 void Oscillator::addTo(FoursOfTick& out, std::size_t frames, const FoursOfTick* sharesOfOldSource)
@@ -118,23 +141,17 @@ void Oscillator::addTo(FoursOfTick& out, std::size_t frames, const FoursOfTick* 
     // In copies that nothing else points to, these can stay in the registers of the processor.
     double cycleNow = cycle;
     Ramp speedNow = speed, levelNow = level;
-    const auto nextCycle = [&] {
-        cycleNow += speedNow.next();
-        if (cycleNow >= cyclesUntilRepeat) // Seldom. On Windows, std::floor takes long.
-            cycleNow -= cyclesUntilRepeat * std::floor(cycleNow / cyclesUntilRepeat);
-        return cycleNow;
-    };
     const double loopsPerCycle = playing.source.loopsPerCycle;
     const bool isFading = sharesOfOldSource && leaving.layer;
+    const bool isMixed = isFading || playing.layer != playing.layerBefore;
     for (std::size_t four = 0; 4 * four < frames; ++four) {
         const std::size_t count = samplesInFour(four, frames);
-        const FourPlaces cycles = fourOf(count, nextCycle);
+        const FourPlaces cycles = nextCycles(count, cycleNow, speedNow);
         if (isSilent)
             continue;
         const FourPlaces places = (cycles * loopsPerCycle).rest();
-        Four value = playing.next(places, count);
-        if (isFading)
-            value = mixed(value, leaving.next(places, count), (*sharesOfOldSource)[four]);
+        const Four value = isMixed ? mixedAt(places, count, isFading ? &(*sharesOfOldSource)[four] : nullptr)
+                                   : playing.source.at(*playing.layer, places);
         out[four] = out[four] + value * nextFour(count, levelNow);
     }
     cycle = cycleNow;

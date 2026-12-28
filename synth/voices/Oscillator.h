@@ -73,6 +73,7 @@ private:
 
     void jumpTo(const WaveSource& newSource, double pitch, double loudness);
     void moveTo(const WaveSource& newSource, double pitch, double loudness, int frames);
+    Four mixedAt(const FourPlaces& places, std::size_t count, const Four* sharesOfOldSource);
 
     Reader playing;
     Reader leaving; ///< The source that fades out under it. Empty without one, because its table may be gone.

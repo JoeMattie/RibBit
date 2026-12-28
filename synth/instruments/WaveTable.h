@@ -119,9 +119,8 @@ struct WaveSource {
     /// The same for four places.
     Four at(const WaveLayer& layer, const FourPlaces& phases) const
     {
-        if (pulseWidth == 0)
-            return layer.at(phases);
-        return Four::of(gain) * (layer.at((phases + (1 - pulseWidth)).rest()) - layer.at(phases));
+        const Four value = layer.at(phases);
+        return pulseWidth == 0 ? value : Four::of(gain) * (layer.at((phases + (1 - pulseWidth)).rest()) - value);
     }
 
     friend bool operator==(const WaveSource&, const WaveSource&) = default;
