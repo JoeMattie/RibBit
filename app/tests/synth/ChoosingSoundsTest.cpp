@@ -111,8 +111,7 @@ const std::vector<NamedChoice>& everyWaveformChoice()
     static const std::vector<NamedChoice> all{
         {"a click on a waveform", [](ChoosingRig& rig) { test::press(rig.waveforms(), "Wave Stair Saw"); }},
         {"an arrow key on the waveforms",
-         [](ChoosingRig& rig) { CHECK(rig.waveforms().keyPressed(juce::KeyPress{juce::KeyPress::rightKey})); }},
-        {"the mouse wheel over the waveforms", [](ChoosingRig& rig) { Pointer{rig.waveforms()}.turnWheel(1); }}};
+         [](ChoosingRig& rig) { CHECK(rig.waveforms().keyPressed(juce::KeyPress{juce::KeyPress::rightKey})); }}};
     return all;
 }
 
@@ -734,10 +733,10 @@ TEST_CASE("nothing sounds when somebody does not choose a waveform")
         {"a knob", [](ChoosingRig& rig) { Pointer{*rig.tile("cutoff")}.turnWheel(3); }},
         {"an arrow key at the last waveform",
          [](ChoosingRig& rig) {
-             rig.instrument.set(controlInfo(Control::waveform), controlInfo(Control::waveform).highest);
+             rig.instrument.set(controlInfo(Control::waveform), static_cast<double>(Waveform::clap)); // It has no drawn one.
              CHECK(rig.waveforms().keyPressed(juce::KeyPress{juce::KeyPress::rightKey}));
          }},
-        {"less than a notch of the wheel", [](ChoosingRig& rig) { Pointer{rig.waveforms()}.turnWheel(0.3f); }},
+        {"the wheel over the waveforms", [](ChoosingRig& rig) { Pointer{rig.waveforms()}.turnWheel(1); }},
         {"a click that began on another sound", [](ChoosingRig& rig) {
              test::HiddenWindow window{*rig.page};
              const auto& button = test::buttonNamed(rig.waveforms(), "Wave Organ");

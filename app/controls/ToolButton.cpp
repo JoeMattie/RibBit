@@ -29,25 +29,25 @@ void ToolButton::change(Icon newIcon, const juce::String& label, const juce::Str
     repaint();
 }
 
-void ToolButton::setSignColour(juce::Colour colour)
+void ToolButton::setSignColour(look::ColourName colour)
 {
     signColour = colour;
     repaint();
 }
 
-void ToolButton::setColourWhenOn(juce::Colour colour)
+void ToolButton::setColourWhenOn(look::ColourName colour)
 {
     colourWhenOn = colour;
     repaint();
 }
 
-void ToolButton::setLampColour(juce::Colour colour)
+void ToolButton::setLampColour(look::ColourName colour)
 {
     lampColour = colour;
     repaint();
 }
 
-void ToolButton::setLitColours(juce::Colour fill, juce::Colour inkOnIt)
+void ToolButton::setLitColours(look::ColourName fill, look::ColourName inkOnIt)
 {
     litFill = fill;
     litInk = inkOnIt;
@@ -79,32 +79,32 @@ juce::String ToolButton::getTooltip()
     return Button::getTooltip() + (key.isEmpty() ? juce::String{} : " (" + key + ")");
 }
 
-std::optional<juce::Colour> ToolButton::signColourNow() const
+std::optional<look::ColourName> ToolButton::signColourNow() const
 {
     if (!isEnabled())
         return std::nullopt;
     return getToggleState() ? colourWhenOn : signColour;
 }
 
-std::optional<juce::Colour> ToolButton::pictureColour() const
+std::optional<look::ColourName> ToolButton::pictureColour() const
 {
     return lampColour && isEnabled() && !isLit() ? lampColour : signColourNow();
 }
 
-juce::Colour ToolButton::ink() const
+look::ColourName ToolButton::ink() const
 {
-    return isLit() && !lampColour ? litInk : look::colour::text;
+    return isLit() && !lampColour ? litInk : &look::Skin::text;
 }
 
 void ToolButton::paintBody(juce::Graphics& g, bool isHovered, bool isPressed)
 {
-    const auto fill = isLit() ? lampColour.value_or(litFill) : look::colour::control;
-    look::drawButtonBody(g, *this, drawnBounds(), fill, signColourNow().value_or(look::colour::outline), isHovered,
-                         isPressed);
+    const auto fill = isLit() ? lampColour.value_or(litFill) : &look::Skin::control;
+    look::drawButtonBody(g, *this, drawnBounds(), look::colourOf(fill),
+                         look::colourOf(signColourNow().value_or(&look::Skin::outline)), isHovered, isPressed);
 
     // Says "on" to anyone who cannot tell the two fills apart.
     if (getToggleState()) {
-        g.setColour(signColourNow().value_or(ink()));
+        g.setColour(look::colourOf(signColourNow().value_or(ink())));
         g.fillRect(drawnBounds().removeFromTop(4).withTrimmedTop(2).reduced(10, 0));
     }
 }
@@ -114,7 +114,7 @@ void ToolButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
     paintBody(g, isHovered, isPressed);
 
     constexpr float disabledStrength = 0.4f;
-    g.setColour(ink().withMultipliedAlpha(isEnabled() ? 1.0f : disabledStrength));
+    g.setColour(look::colourOf(ink()).withMultipliedAlpha(isEnabled() ? 1.0f : disabledStrength));
 
     auto area = drawnBounds().reduced(3, 4);
     constexpr int labelHeight = 14;
@@ -124,7 +124,7 @@ void ToolButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
     }
 
     if (const auto colour = pictureColour())
-        g.setColour(*colour);
+        g.setColour(look::colourOf(*colour));
     if (icon)
         drawIcon(g, *icon, area.toFloat());
     else {

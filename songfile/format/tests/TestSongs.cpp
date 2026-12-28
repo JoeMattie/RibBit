@@ -103,6 +103,15 @@ ControlValue randomValue(Dice& dice, const SettingRule& rule)
     return dice.between(rule.lowest, rule.highest);
 }
 
+DrawnWave randomWave(Dice& dice)
+{
+    DrawnWave wave{randomText(dice, DrawnWave::longestName), {}};
+    wave.points.resize(static_cast<std::size_t>(dice.from(DrawnWave::fewestPoints, 40)));
+    for (std::int16_t& point : wave.points)
+        point = static_cast<std::int16_t>(dice.from(-DrawnWave::highest, DrawnWave::highest));
+    return wave;
+}
+
 ControlValues randomSettings(Dice& dice, const SoundRules& rules)
 {
     static const std::vector<ControlValue> unknown{UnknownValue{"[1,2.50,null,{\"a\":[]},\"x y\"]"}, UnknownValue{"1e999"},
@@ -113,6 +122,8 @@ ControlValues randomSettings(Dice& dice, const SoundRules& rules)
             settings[rule.id] = randomValue(dice, rule);
     if (dice.oneIn(10))
         settings["zz_later"] = dice.pick(unknown);
+    if (dice.oneIn(5))
+        settings[std::string(drawnWaveSetting)] = randomWave(dice);
     return settings;
 }
 
@@ -197,6 +208,22 @@ Column randomColumn(Dice& dice, const std::vector<Pattern>& patterns)
     return column;
 }
 
+void addRandomEffects(Dice& dice, Song& song)
+{
+    for (Effect& effect : song.effects)
+        effect = dice.oneIn(2) ? Effect{NoEffect{}}
+                               : Effect{Delay{.left = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
+                                     .right = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
+                                     .repeats = Repeats(dice.from(Repeats::lowest, Repeats::highest)),
+                                     .highCut = HighCut(dice.from(HighCut::lowest, HighCut::highest)),
+                                     .volume = Volume(dice.from(0, 100)),
+                                     .isOn = dice.oneIn(2)}};
+    for (TrackSettings& track : song.tracks)
+        if (dice.oneIn(3))
+            for (Volume& amount : track.sends)
+                amount = Volume(dice.from(0, 100));
+}
+
 std::string testFile(const std::string& name)
 {
     std::ifstream file(SONGFILE_FORMAT_TESTS "/" + name, std::ios::binary);
@@ -212,7 +239,7 @@ const SoundRules& synthRules()
         .settings = {
             choice("waveform",
                    {"sine", "triangle", "stair_triangle", "saw", "stair_saw", "pulse", "bump", "organ",
-                    "chime", "voice", "tear", "metal", "crunch", "hiss", "clap"},
+                    "chime", "voice", "tear", "metal", "crunch", "hiss", "clap", "drawn"},
                    "pulse"),
             number("width", 5, 50, 50),
             whole("tune", -36, 36, 0),
@@ -267,7 +294,7 @@ const SoundRules& synthRules()
                 "off")),
         },
         .wavesWithWidth = {"sine", "triangle", "stair_triangle", "saw", "stair_saw", "pulse", "bump", "organ", "chime",
-            "voice", "tear", "metal", "crunch"},
+            "voice", "tear", "metal", "crunch", "drawn"},
         .wavesWithoutWidth = {"hiss", "clap"}};
     return rules;
 }
@@ -279,9 +306,17 @@ SoundRules rulesBeforeArpeggiator()
     return before;
 }
 
+SoundRules rulesBeforeDrawnWaves()
+{
+    SoundRules before = rulesBeforeArpeggiator();
+    std::erase(before.wavesWithWidth, "drawn");
+    std::erase(std::ranges::find(before.settings, std::string("waveform"), &SettingRule::id)->choices, "drawn");
+    return before;
+}
+
 SoundRules rulesBeforeWaveWidth()
 {
-    SoundRules before = synthRules();
+    SoundRules before = rulesBeforeDrawnWaves();
     before.wavesWithWidth = {"pulse"};
     before.wavesWithoutWidth.clear();
     return before;
@@ -331,9 +366,19 @@ std::string songWithAutomation()
     return testFile("version6/Sample.rib");
 }
 
+std::string songWithEffects()
+{
+    return testFile("version9/Sample.rib");
+}
+
 std::string fileWithOscillators(std::string_view name)
 {
     return testFile("version7/" + std::string(name));
+}
+
+std::string fileWithDrawnWaves(std::string_view name)
+{
+    return testFile("version8/" + std::string(name));
 }
 
 std::string fileWithArpeggiator(std::string_view name)
@@ -405,6 +450,8 @@ Song randomSong(std::mt19937& random)
         song.savedSounds.push_back(randomInstrument(dice));
         song.savedSounds.back().name = std::to_string(count) + randomText(dice, longestInstrumentName - 1);
     }
+    if (dice.oneIn(2))
+        addRandomEffects(dice, song);
     return song;
 }
 

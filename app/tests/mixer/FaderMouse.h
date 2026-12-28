@@ -2,14 +2,12 @@
 
 #include "app.h"
 
-#include "mixer/VolumeFader.h"
-
 namespace iconsequence::test {
 
-// A mouse for one fader. Each one can hold its own, as two fingers do.
+// A mouse for one fader or box of the mixer. Each one can hold its own, as two fingers do.
 class FaderMouse {
 public:
-    explicit FaderMouse(mixer::VolumeFader& faderToUse) : fader(faderToUse) {}
+    explicit FaderMouse(juce::Slider& faderToUse) : fader(faderToUse) {}
 
     void press(float y)
     {
@@ -77,7 +75,7 @@ private:
                 isDrag};
     }
 
-    mixer::VolumeFader& fader;
+    juce::Slider& fader;
     juce::Point<float> now, pressedAt;
 };
 

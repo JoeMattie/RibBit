@@ -617,13 +617,13 @@ TEST_CASE("every control has a name of its own and a tooltip, and all but the na
         CHECK(tooltip.isNotEmpty());
         CHECK(control.getWidth() >= narrowest);
         CHECK(control.getHeight() >= look::size::touchTarget);
-        CHECK(rig.panel->getLocalBounds().contains(rig.panel->getLocalArea(&control, control.getLocalBounds())));
+        CHECK(rig.board().getLocalBounds().contains(rig.board().getLocalArea(&control, control.getLocalBounds())));
     };
     juce::StringArray strips{"Master"};
     for (int track = 1; track <= trackCount; ++track)
         strips.add("Track " + juce::String(track));
     for (const auto& strip : strips) {
-        constexpr int faderWidth = 25; // Decided, so that 16 tracks and the master stand side by side.
+        constexpr int faderWidth = 21; // So that 16 tracks and the master stand beside the names of the effects.
         check(rig.fader(strip), rig.fader(strip).getTooltip(), faderWidth);
         check(rig.number(strip), rig.number(strip).getTooltip());
     }

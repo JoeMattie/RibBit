@@ -20,6 +20,7 @@ public:
     bool isDrawing() const { return drawing.isWaiting(); }
 
     void paint(juce::Graphics&) override;
+    void lookAndFeelChanged() override { isOutdated = true; }
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
 private:
