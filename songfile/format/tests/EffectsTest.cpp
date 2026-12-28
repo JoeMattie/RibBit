@@ -106,13 +106,13 @@ TEST_CASE("an effect of a later version leaves its place empty, and the person i
 {
     const std::string known = with(test::songWithEffects(), numbered(effectsVersion), numbered(99));
     const std::string kindOfLast = "\"place\": 8,\n      \"kind\": ";
-    const OpenedSong song = opened(with(known, kindOfLast + "\"delay\"", kindOfLast + "\"reverb\""));
+    const OpenedSong song = opened(with(known, kindOfLast + "\"delay\"", kindOfLast + "\"shimmer\""));
     CHECK(song.song.effects[7] == Effect{NoEffect{}});
     CHECK(song.song.tracks[0].sends[7] == Volume{35});
     CHECK(song.report.newer);
     CHECK(song.report.losesParts);
     CHECK(song.report.repairs.empty());
-    CHECK(song.report.newerParts.kept() == Lines{"FX 8: reverb"});
+    CHECK(song.report.newerParts.kept() == Lines{"FX 8: shimmer"});
 
     const OpenedSong setting = opened(with(known, "\"repeats\": 45,", "\"repeats\": 45, \"timeInMs\": 300,"));
     CHECK(std::get<Delay>(setting.song.effects[7]).repeats == Repeats{45});
@@ -162,4 +162,57 @@ TEST_CASE("effects that another program has written wrong are repaired")
     const OpenedSong noList = opened(with(test::sampleSong(), "  \"master\": {", "  \"effects\": 5,\n  \"master\": {"));
     CHECK(noList.song.effects == usualEffects());
     CHECK(repairsOf(noList) == Lines{"The file: effects"});
+}
+
+TEST_CASE("a song with a reverb opens, and is written back as it is")
+{
+    const std::string text = test::songWithReverb();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    CHECK(song.song.effects[7]
+        == Effect{Reverb{ReverbLength{3210}, true, ReverbGap{123}, ReverbGapSteps{7}, LowCut{345}, HighCut{6789},
+            Volume{61}, false}});
+}
+
+TEST_CASE("only a song with a reverb gets the number of the reverb")
+{
+    CHECK(reverbVersion > effectsVersion);
+    CHECK(songFile.version >= reverbVersion);
+    Song song = opened(test::songWithEffects()).song;
+    CHECK(has(textOfSong(song), numbered(effectsVersion) + ","));
+    song.effects[3] = Reverb{.isOn = false};
+    CHECK(has(textOfSong(song), numbered(reverbVersion) + ","));
+    CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
+}
+
+TEST_CASE("each tenth of a step comes back from the file as it was")
+{
+    Song song = opened(test::songWithReverb()).song;
+    for (int tenths = ReverbGapSteps::lowest; tenths <= ReverbGapSteps::highest; ++tenths) {
+        song.effects[7] = Reverb{.gapSteps = ReverbGapSteps{tenths}};
+        const OpenedSong again = opened(textOfSong(song));
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("the settings of a reverb that another program has written wrong are repaired")
+{
+    const auto check = [](const std::string& right, const std::string& wrong, const std::string& name, auto value) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithReverb(), right, wrong));
+        CHECK(value(std::get<Reverb>(song.song.effects[7])));
+        CHECK(song.report.repairs.kept() == Lines{"FX 8: " + name});
+    };
+    const auto hasTenths = [](int tenths) {
+        return [=](const Reverb& reverb) { return reverb.gapSteps.value() == tenths; };
+    };
+    check("\"gap_steps\": 0.7", "\"gap_steps\": 0.72", "gap_steps", hasTenths(7));
+    check("\"gap_steps\": 0.7", "\"gap_steps\": 0", "gap_steps", hasTenths(1));
+    check("\"gap_steps\": 0.7", "\"gap_steps\": 1e300", "gap_steps", hasTenths(20));
+    check("\"gap_steps\": 0.7", "\"gap_steps\": \"half\"", "gap_steps", hasTenths(Reverb{}.gapSteps.value()));
+    check("\"gap_sync\": true", "\"gap_sync\": 1", "gap_sync", [](const Reverb& reverb) { return !reverb.gapSync; });
+    check("\"length_ms\": 3210", "\"length_ms\": 100", "length_ms",
+        [](const Reverb& reverb) { return reverb.length == ReverbLength{ReverbLength::lowest}; });
 }

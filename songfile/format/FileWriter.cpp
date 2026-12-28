@@ -24,6 +24,12 @@ bool usesEffects(const Song& song)
         || std::ranges::any_of(song.tracks, [](const TrackSettings& track) { return track.sends != noSends; });
 }
 
+int versionFor(const EffectPlaces& effects)
+{
+    const auto isReverb = [](const Effect& effect) { return std::holds_alternative<Reverb>(effect); };
+    return std::ranges::any_of(effects, isReverb) ? reverbVersion : effectsVersion;
+}
+
 /// Remembers whether everything it wrote kept to the limits, and writes no more once it did not.
 class FileWriter {
 public:
@@ -40,7 +46,10 @@ private:
     void writeShape();
     void writeTrack(const TrackSettings& track);
     void writeEffects(const EffectPlaces& effects);
-    void writeSettings(const Delay& delay);
+    void writeKind(std::string_view kind, bool isOn);
+    void writeEffect(const NoEffect&) {}
+    void writeEffect(const Delay& delay);
+    void writeEffect(const Reverb& reverb);
     void writeInstrument(int number, const Instrument& sound);
     void writeSavedSounds(const std::vector<Instrument>& sounds);
     void writeSoundFields(const Instrument& sound);
@@ -197,22 +206,26 @@ void FileWriter::writeEffects(const EffectPlaces& effects)
     json.name("effects");
     json.beginList();
     for (std::size_t place = 0; place < effects.size(); ++place) {
-        const auto* delay = std::get_if<Delay>(&effects[place]);
-        if (!delay)
+        if (std::holds_alternative<NoEffect>(effects[place]))
             continue;
         json.beginObject();
         whole("place", static_cast<int>(place) + 1);
-        text("kind", "delay");
-        if (!delay->isOn)
-            flag("on", false);
-        writeSettings(*delay);
+        std::visit([this](const auto& effect) { writeEffect(effect); }, effects[place]);
         json.endObject();
     }
     json.endList();
 }
 
-void FileWriter::writeSettings(const Delay& delay)
+void FileWriter::writeKind(std::string_view kind, bool isOn)
 {
+    text("kind", kind);
+    if (!isOn)
+        flag("on", false);
+}
+
+void FileWriter::writeEffect(const Delay& delay)
+{
+    writeKind("delay", delay.isOn);
     json.name("settings");
     json.beginObject();
     whole("left", delay.left.value());
@@ -220,6 +233,22 @@ void FileWriter::writeSettings(const Delay& delay)
     whole("repeats", delay.repeats.value());
     whole("high_cut", delay.highCut.value());
     whole("volume", delay.volume.value());
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Reverb& reverb)
+{
+    writeKind("reverb", reverb.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("length_ms", reverb.length.value());
+    flag("gap_sync", reverb.gapSync);
+    whole("gap_ms", reverb.gap.value());
+    json.name("gap_steps");
+    json.number(reverb.gapSteps.value() / 10.0);
+    whole("low_cut", reverb.lowCut.value());
+    whole("high_cut", reverb.highCut.value());
+    whole("volume", reverb.volume.value());
     json.endObject();
 }
 
@@ -478,7 +507,7 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
         for (const Instrument& sound : *sounds)
             version = std::max(version, versionFor(sound, songFile, rules));
     if (usesEffects(song))
-        version = std::max(version, effectsVersion);
+        version = std::max(version, versionFor(song.effects));
     FileWriter writer(rules);
     writer.beginFile(songFile, version);
     writer.writeSong(song);
