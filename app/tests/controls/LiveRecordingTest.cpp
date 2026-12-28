@@ -773,6 +773,7 @@ TEST_CASE("an arp note is not torn between two steps, and a chord that is only t
             for (const int finger : {3, 1, 2})
                 rig.lift(finger);
             rig.goTo(first + 200);
+            CHECK(rig.steps() == (first == 50 ? "n-......" : ".n-....."));
         }
         const int step = first == 50 ? 1 : 2;
         CHECK(rig.keysAt(step) == std::vector{48, 52, 55});
@@ -837,6 +838,28 @@ TEST_CASE("with Arp on, a melody stays plain notes, and the next chord takes the
     CHECK(chords.keysAt(1) == std::vector{48, 52});
     CHECK(chords.keysAt(3) == std::vector{50, 53});
     CHECK(chords.steps(2) == "........");
+}
+
+TEST_CASE("an arp note that is recorded after a pause has only its own keys")
+{
+    ArpRecordingRig rig;
+    rig.play();
+    rig.goTo(10);
+    rig.touch(1, 48);
+    rig.touch(2, 52);
+    rig.goTo(210);
+    rig.lift(1);
+    rig.lift(2);
+    rig.goTo(510);
+    rig.touch(1, 50);
+    rig.touch(2, 57);
+    rig.goTo(710);
+    rig.lift(1);
+    rig.lift(2);
+    rig.goTo(900);
+    CHECK(rig.steps() == "n.-.n.-.");
+    CHECK(rig.keysAt(1) == std::vector{48, 52});
+    CHECK(rig.keysAt(5) == std::vector{50, 57});
 }
 
 TEST_CASE("a finger that slides within an arp note writes the new chord on the step where it does")
