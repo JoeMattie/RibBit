@@ -1,5 +1,6 @@
 #include "synth/mix/ReverbEffect.h"
 
+#include "core/playback/Timing.h"
 #include "tests/support/AllocationCount.h"
 
 #include <doctest/doctest.h>
@@ -19,6 +20,7 @@ using namespace iconsequence;
 namespace {
 
 constexpr double sampleRate = 48000;
+constexpr double usualStep = 6000; ///< In frames, at 120 beats per minute.
 
 /// As loud as the sound itself, and no tones are taken away.
 constexpr Reverb plain{.gap = ReverbGap{0},
@@ -39,44 +41,45 @@ struct Sound {
     std::vector<float> right;
 };
 
-std::size_t framesIn(double seconds)
+std::size_t framesIn(double seconds, double rate = sampleRate)
 {
-    return static_cast<std::size_t>(std::lround(seconds * sampleRate));
+    return static_cast<std::size_t>(std::lround(seconds * rate));
 }
 
-Sound silent(double seconds)
+Sound silent(double seconds, double rate = sampleRate)
 {
-    return Sound(framesIn(seconds));
+    return Sound(framesIn(seconds, rate));
 }
 
-Sound tone(double hertz, double seconds, float loudness = 1)
+Sound tone(double hertz, double seconds, float loudness = 1, double rate = sampleRate)
 {
-    Sound sound(framesIn(seconds));
+    Sound sound(framesIn(seconds, rate));
     for (std::size_t frame = 0; frame < sound.left.size(); ++frame)
         sound.left[frame] = sound.right[frame] = loudness
-            * static_cast<float>(std::sin(2 * std::numbers::pi * hertz * static_cast<double>(frame) / sampleRate));
+            * static_cast<float>(std::sin(2 * std::numbers::pi * hertz * static_cast<double>(frame) / rate));
     return sound;
 }
 
 /// The same on both sides. Its samples lie between -1 and 1.
-Sound noise(double seconds)
+Sound noise(double seconds, double rate = sampleRate)
 {
     std::mt19937 dice(1);
-    Sound sound(framesIn(seconds));
+    Sound sound(framesIn(seconds, rate));
     for (std::size_t frame = 0; frame < sound.left.size(); ++frame)
         sound.left[frame] = sound.right[frame] = static_cast<float>(dice() % 2001) / 1000 - 1;
     return sound;
 }
 
 /// What comes back from this sound, in blocks of this size.
-Sound reverbOf(ReverbEffect& effect, const Reverb& reverb, Sound sound, int block = 512)
+Sound reverbOf(
+    ReverbEffect& effect, const Reverb& reverb, Sound sound, int block = 512, double stepFrames = usualStep)
 {
     Sound heard(sound.left.size());
     const StereoBlock in{sound.left, sound.right};
     const StereoBlock out{heard.left, heard.right};
     for (int done = 0; done < in.frames(); done += block) {
         const int frames = std::min(block, in.frames() - done);
-        effect.follow(reverb);
+        effect.follow(reverb, stepFrames);
         effect.addTo(out.part(done, frames), in.part(done, frames));
     }
     return heard;
@@ -109,9 +112,9 @@ float steepest(std::span<const float> sound)
     return most;
 }
 
-std::span<const float> between(const std::vector<float>& sound, double from, double to)
+std::span<const float> between(const std::vector<float>& sound, double from, double to, double rate = sampleRate)
 {
-    return std::span(sound).subspan(framesIn(from), framesIn(to) - framesIn(from));
+    return std::span(sound).subspan(framesIn(from, rate), framesIn(to, rate) - framesIn(from, rate));
 }
 
 /// The usual measure of level, in decibels. A sample of 1 that does not move has 0.
@@ -167,18 +170,39 @@ TEST_CASE("Gap is the time before the reverb, and it is not silent in between")
     CHECK(loudest(reverbOf(effect, reverb, silent(0.1))) > 0.0f);
 }
 
+TEST_CASE("with Gap sync, the gap is so many steps and follows the tempo")
+{
+    Reverb reverb = plain;
+    reverb.gapSteps = ReverbGapSteps{15};
+    const auto startAt = [&](double stepFrames) {
+        ReverbEffect effect(sampleRate);
+        return startOf(reverbOf(effect, reverb, noise(2), 512, stepFrames).left);
+    };
+    const double start = startAt(usualStep);
+    CHECK(startAt(2 * usualStep) == start); // Gap sync is off.
+    reverb.gapSync = true;
+    CHECK(startAt(usualStep) == doctest::Approx(start + 0.1875).epsilon(0.0001));
+    CHECK(startAt(2 * usualStep) == doctest::Approx(start + 0.375).epsilon(0.0001));
+    const double slowest = 2 * framesPerStep(Tempo{Tempo::lowest}, sampleRate); // At half speed.
+    reverb.gapSteps = ReverbGapSteps{ReverbGapSteps::highest};
+    CHECK(startAt(slowest) == doctest::Approx(start + 1.5).epsilon(0.0001));
+}
+
 TEST_CASE("Length is the time in which it gets 60 dB quieter")
 {
-    for (const int milliseconds : {ReverbLength::lowest, 600, 1800, ReverbLength::highest}) {
+    const std::vector<std::pair<int, double>> all{{ReverbLength::lowest, sampleRate}, {600, sampleRate},
+        {1800, sampleRate}, {ReverbLength::highest, sampleRate}, {600, 44100}, {600, 96000}};
+    for (const auto& [milliseconds, rate] : all) {
         CAPTURE(milliseconds);
+        CAPTURE(rate);
         Reverb reverb = plain;
         reverb.length = ReverbLength{milliseconds};
         const double seconds = milliseconds / 1000.0;
-        ReverbEffect effect(sampleRate);
-        reverbOf(effect, reverb, noise(std::min(1.0, seconds)));
-        const std::vector<float> tail = reverbOf(effect, reverb, silent(seconds)).left;
-        const double early = level(between(tail, 0.1 * seconds, 0.3 * seconds));
-        const double late = level(between(tail, 0.6 * seconds, 0.8 * seconds));
+        ReverbEffect effect(rate);
+        reverbOf(effect, reverb, noise(std::min(1.0, seconds), rate));
+        const std::vector<float> tail = reverbOf(effect, reverb, silent(seconds, rate)).left;
+        const double early = level(between(tail, 0.1 * seconds, 0.3 * seconds, rate));
+        const double late = level(between(tail, 0.6 * seconds, 0.8 * seconds, rate));
         CHECK(early - late == doctest::Approx(30).epsilon(0.13)); // Half of the length lies between them.
     }
 }
@@ -187,12 +211,14 @@ TEST_CASE("the longest reverb after a loud sound has ended before an export stop
 {
     Reverb reverb = plain;
     reverb.length = ReverbLength{ReverbLength::highest};
-    reverb.gap = ReverbGap{ReverbGap::highest};
+    reverb.gapSync = true;
+    reverb.gapSteps = ReverbGapSteps{ReverbGapSteps::highest};
+    const double slowest = framesPerStep(Tempo{Tempo::lowest}, sampleRate);
     ReverbEffect effect(sampleRate);
-    reverbOf(effect, reverb, noise(2));
-    reverbOf(effect, reverb, silent(6));
+    reverbOf(effect, reverb, noise(2), 512, slowest);
+    reverbOf(effect, reverb, silent(6), 512, slowest);
     CHECK_FALSE(effect.isSilent());
-    reverbOf(effect, reverb, silent(4));
+    reverbOf(effect, reverb, silent(4), 512, slowest);
     CHECK(effect.isSilent());
 }
 
@@ -254,12 +280,15 @@ TEST_CASE("high tones end sooner than low ones")
 
 TEST_CASE("a sound on one side comes back on both, and the two sides are different")
 {
-    Sound sound = noise(1);
-    std::ranges::fill(sound.right, 0.0f);
-    const Sound heard = reverbOf(plain, sound);
-    const double left = level(between(heard.left, 0.5, 1));
-    const double right = level(between(heard.right, 0.5, 1));
-    CHECK(left == doctest::Approx(right).epsilon(0.15));
+    for (const bool isLeft : {true, false}) {
+        Sound sound = noise(1);
+        std::ranges::fill(isLeft ? sound.right : sound.left, 0.0f);
+        const Sound heard = reverbOf(plain, sound);
+        const double left = level(between(heard.left, 0.5, 1));
+        const double right = level(between(heard.right, 0.5, 1));
+        CHECK(left > -20);
+        CHECK(left == doctest::Approx(right).epsilon(0.15));
+    }
 
     const Sound middle = reverbOf(plain, noise(1));
     double together = 0;
@@ -273,7 +302,6 @@ TEST_CASE("a sound on one side comes back on both, and the two sides are differe
 
 TEST_CASE("nothing that changes while it sounds makes a jump")
 {
-    const Sound held = tone(100, 0.5, 0.5f);
     const Reverb start{.length = ReverbLength{1500}, .volume = Volume{100}};
     struct Change {
         std::string name;
@@ -294,24 +322,44 @@ TEST_CASE("nothing that changes while it sounds makes a jump")
         {"longer", {with([](Reverb& reverb) { reverb.length = ReverbLength{5000}; })}},
         {"shorter", {with([](Reverb& reverb) { reverb.length = ReverbLength{200}; })}},
         {"gap", {with([](Reverb& reverb) { reverb.gap = ReverbGap{200}; })}},
+        {"gap sync", {with([](Reverb& reverb) { reverb.gapSync = true; })}},
         {"low cut", {with([](Reverb& reverb) { reverb.lowCut = LowCut{1000}; })}},
         {"high cut", {with([](Reverb& reverb) { reverb.highCut = HighCut{200}; })}},
         {"volume", {with([](Reverb& reverb) { reverb.volume = Volume{0}; })}},
         {"dragged", dragged},
         {"dragged back", {dragged.rbegin(), dragged.rend()}},
     };
-    const float usual = steepest(reverbOf(start, tone(100, 1, 0.5f)).left);
-    REQUIRE(usual > 0.002f);
-    for (const Change& each : all) {
-        CAPTURE(each.name);
-        ReverbEffect effect(sampleRate);
-        Sound heard = reverbOf(effect, start, held);
-        for (const Reverb& reverb : each.settings)
-            heard.append(reverbOf(effect, reverb, tone(100, 0.01, 0.5f)));
-        heard.append(reverbOf(effect, each.settings.back(), held));
-        CHECK(steepest(heard.left) < 2 * usual);
-        CHECK(steepest(heard.right) < 2 * usual);
+    for (const double rate : {44100.0, 48000.0, 96000.0}) {
+        CAPTURE(rate);
+        const auto held = [&](double seconds) { return tone(100, seconds, 0.5f, rate); };
+        ReverbEffect still(rate);
+        const float usual = steepest(reverbOf(still, start, held(1)).left);
+        REQUIRE(usual > 0.001f);
+        for (const Change& each : all) {
+            CAPTURE(each.name);
+            ReverbEffect effect(rate);
+            Sound heard = reverbOf(effect, start, held(0.5));
+            for (const Reverb& reverb : each.settings)
+                heard.append(reverbOf(effect, reverb, held(0.01)));
+            heard.append(reverbOf(effect, each.settings.back(), held(0.5)));
+            CHECK(steepest(heard.left) < 2 * usual);
+            CHECK(steepest(heard.right) < 2 * usual);
+        }
     }
+}
+
+TEST_CASE("another tempo moves a gap in steps without a jump")
+{
+    const Reverb reverb{.gapSync = true, .gapSteps = ReverbGapSteps{10}, .volume = Volume{100}};
+    ReverbEffect still(sampleRate);
+    const Sound steady = reverbOf(still, reverb, tone(100, 1, 0.5f));
+    const float usual = std::max(steepest(steady.left), steepest(steady.right));
+    ReverbEffect effect(sampleRate);
+    Sound heard = reverbOf(effect, reverb, tone(100, 0.5, 0.5f));
+    for (const double stepFrames : {9000.0, 3000.0, 6500.0})
+        heard.append(reverbOf(effect, reverb, tone(100, 0.2, 0.5f), 512, stepFrames));
+    CHECK(steepest(heard.left) < 2 * usual);
+    CHECK(steepest(heard.right) < 2 * usual);
 }
 
 TEST_CASE("a Length that goes up and down all the time under a loud sound never makes it grow")
@@ -346,7 +394,9 @@ TEST_CASE("blocks of any size give the same samples, however sounds, pauses and 
 {
     struct Piece {
         Reverb reverb;
-        Sound sound;
+        double stepFrames;
+        double seconds;
+        bool isPause;
     };
     std::mt19937 dice(7);
     const auto roll = [&](int from, int to) { return from + static_cast<int>(dice() % (to - from + 1)); };
@@ -355,28 +405,33 @@ TEST_CASE("blocks of any size give the same samples, however sounds, pauses and 
         const double seconds = roll(1, 60) / 1000.0;
         const bool isPause = roll(0, 2) > 0;
         pieces.push_back({{.length = ReverbLength{roll(200, number % 2 == 0 ? 300 : 900)},
+                              .gapSync = roll(0, 3) == 0,
                               .gap = ReverbGap{roll(0, 3) * 60},
+                              .gapSteps = ReverbGapSteps{roll(1, 20)},
                               .lowCut = LowCut{roll(20, 1000)},
                               .highCut = HighCut{roll(200, 9000)},
                               .volume = Volume{roll(0, 100)}},
-            isPause ? silent(number % 10 == 0 ? 1.2 : seconds) : noise(seconds)});
+            roll(2000, 7000) * 1.0, isPause && number % 10 == 0 ? 1.2 : seconds, isPause});
     }
-    const auto inBlocksOf = [&](int block) {
-        ReverbEffect effect(sampleRate);
+    const auto inBlocksOf = [&](int block, double rate) {
+        ReverbEffect effect(rate);
         Sound all(0);
         int ends = 0;
         for (const Piece& piece : pieces) {
             const bool wasSilent = effect.isSilent();
-            all.append(reverbOf(effect, piece.reverb, piece.sound, block));
+            const Sound sound = piece.isPause ? silent(piece.seconds, rate) : noise(piece.seconds, rate);
+            all.append(reverbOf(effect, piece.reverb, sound, block, piece.stepFrames));
             ends += !wasSilent && effect.isSilent() ? 1 : 0;
         }
         CHECK(ends > 3);
         return std::pair(all.left, all.right);
     };
-    const auto whole = inBlocksOf(1 << 20);
+    const auto whole = inBlocksOf(1 << 20, sampleRate);
     CHECK(loudest(whole.first) > 0.1f);
     for (const int block : {1, 77, 512})
-        CHECK(inBlocksOf(block) == whole);
+        CHECK(inBlocksOf(block, sampleRate) == whole);
+    for (const double rate : {44100.0, 96000.0})
+        CHECK(inBlocksOf(77, rate) == inBlocksOf(1 << 20, rate));
 }
 
 TEST_CASE("after an end it is like a new one, so that Play and an export give the same")
@@ -394,16 +449,19 @@ TEST_CASE("after an end it is like a new one, so that Play and an export give th
 
 TEST_CASE("the longest settings fit at every sample rate")
 {
-    const Reverb longest{.length = ReverbLength{ReverbLength::highest}, .gap = ReverbGap{ReverbGap::highest}};
+    const Reverb longest{.length = ReverbLength{ReverbLength::highest},
+        .gapSync = true,
+        .gapSteps = ReverbGapSteps{ReverbGapSteps::highest}};
     for (const double rate : {8000.0, 44100.0, 96000.0, 192000.0}) {
         CAPTURE(rate);
         ReverbEffect effect(rate);
-        const auto due = static_cast<std::size_t>(0.25 * rate);
+        const double slowestStep = 2 * framesPerStep(Tempo{Tempo::lowest}, rate); // At half speed.
+        const auto due = static_cast<std::size_t>(1.5 * rate);
         std::vector<float> in(2 * due);
         in[0] = 1;
         std::vector<float> left(in.size());
         std::vector<float> right(in.size());
-        effect.follow(longest);
+        effect.follow(longest, slowestStep);
         effect.addTo({left, right}, {in, in});
         CHECK(loudest(std::span(left).first(due)) == 0.0f);
         CHECK(loudest(std::span(left).subspan(due)) > 0.001f);
@@ -418,7 +476,7 @@ TEST_CASE("only the constructor takes memory")
     Sound out = silent(0.1);
     const std::size_t before = allocationsOnThisThread();
     for (const int milliseconds : {200, 5000, 1000}) {
-        effect.follow({.length = ReverbLength{milliseconds}, .gap = ReverbGap{milliseconds / 20}});
+        effect.follow({.length = ReverbLength{milliseconds}, .gap = ReverbGap{milliseconds / 20}}, usualStep);
         effect.addTo({out.left, out.right}, {in.left, in.right});
     }
     effect.clear();
