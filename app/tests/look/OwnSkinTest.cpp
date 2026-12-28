@@ -59,7 +59,7 @@ OwnSkin withEverything()
             .firstHue = 0,
             .lastHue = 359,
             .darkest = 10,
-            .brightest = 95,
+            .brightest = 89,
             .saturation = 40,
             .strength = 5};
 }
@@ -125,7 +125,20 @@ TEST_CASE("a skin that is turned from dark to light has edges, quiet words and s
     CHECK(contrast(skin.outline, skin.panel) >= 2.0);
     CHECK(contrast(skin.mixerWord, skin.control) >= readable);
     CHECK(contrast(skin.textOnHotkey, skin.hotkey) >= readable);
+    CHECK(contrast(skin.soloOn, skin.control) >= easyToSee);
     CHECK(contrast(skin.pattern, skin.emptyPlace) >= 1.5);
+}
+
+TEST_CASE("in a light own skin, SOLO stays easy to see on the buttons, whatever skin it was made from")
+{
+    for (const auto& [name, usual] : readyMadeSkins()) {
+        CAPTURE(name);
+        auto own = lightOne();
+        own.madeFrom = name;
+        const auto skin = skinOf(own);
+        CHECK(contrast(skin.soloOn, skin.control) >= easyToSee);
+        CHECK(contrast(skin.textOnSolo, skin.soloOn) >= readable);
+    }
 }
 
 TEST_CASE("the keys of the keyboards stay black and white in a light skin, and the logo keeps a dark plate")
@@ -198,7 +211,49 @@ TEST_CASE("the hues of the notes go up from the first to the last, once around i
     CHECK(onlyLast.hueOfFirstC == look::ColourRule{}.hueOfFirstC);
     CHECK(onlyLast.hueOfLastB == 180.0);
     const auto one = skinOf({.name = "Mine", .madeFrom = "RibBit", .firstHue = 50, .lastHue = 50}).notesAndInstruments;
-    CHECK(one.hueOfFirstC == one.hueOfLastB);
+    CHECK(one.hueOfLastB - one.hueOfFirstC == doctest::Approx(360.0));
+}
+
+TEST_CASE("when the hues meet, the notes keep the whole circle, and a step of either end changes the span little")
+{
+    const auto spanOf = [](std::optional<int> first, std::optional<int> last) {
+        const auto rule =
+            skinOf({.name = "Mine", .madeFrom = "RibBit", .firstHue = first, .lastHue = last}).notesAndInstruments;
+        return rule.hueOfLastB - rule.hueOfFirstC;
+    };
+    CHECK(spanOf(104, {}) == doctest::Approx(360.0)); // First at the last hue of RibBit.
+    CHECK(spanOf({}, 134) == doctest::Approx(360.0)); // Last at the first hue of RibBit.
+    const auto checkSteps = [&](bool sweepFirst, std::optional<int> picked) {
+        const auto fixed = picked.value_or(sweepFirst ? 104 : 134);
+        for (int value = 0; value < 359; ++value) {
+            // At the picked end the span goes once around the circle, so the one step there is the wrap itself.
+            if (value == fixed || value + 1 == fixed)
+                continue;
+            const auto here = sweepFirst ? spanOf(value, picked) : spanOf(picked, value);
+            const auto next = sweepFirst ? spanOf(value + 1, picked) : spanOf(picked, value + 1);
+            CAPTURE(sweepFirst);
+            CAPTURE(fixed);
+            CAPTURE(value);
+            CAPTURE(here);
+            CAPTURE(next);
+            CHECK(std::abs(next - here) <= 2.0);
+        }
+    };
+    for (const std::optional<int> picked : {std::optional<int>{}, std::optional<int>{0}, std::optional<int>{50},
+                                            std::optional<int>{104}, std::optional<int>{134},
+                                            std::optional<int>{200}, std::optional<int>{359}}) {
+        checkSteps(true, picked);
+        checkSteps(false, picked);
+    }
+}
+
+TEST_CASE("brightness above the brightest ready-made note is brought down to it, in a skin and in a file")
+{
+    const auto text = skinToText(OwnSkin{.name = "Mine", .madeFrom = "RibBit", .brightest = 99});
+    const auto opened = open(text);
+    CHECK(opened.skin.brightest == 89);
+    const auto rule = skinOf(OwnSkin{.name = "Mine", .madeFrom = "RibBit", .brightest = 99}).notesAndInstruments;
+    CHECK(rule.sections.back().brightness <= doctest::Approx(89.0));
 }
 
 TEST_CASE("the brightness of the notes goes evenly from the darkest to the brightest")
@@ -283,9 +338,9 @@ TEST_CASE("a value that makes no sense is as in the skin that this one was made 
 
     // The notes get brighter as they get higher in every skin.
     expected = withEverything();
-    expected.darkest = 95;
-    expected.brightest = 99;
-    CHECK(open(replaced(text, "\"darkest\": 10", "\"darkest\": 99")).skin == expected);
+    expected.darkest = 5;
+    expected.brightest = 10;
+    CHECK(open(replaced(text, "\"brightest\": 89", "\"brightest\": 5")).skin == expected);
 }
 
 TEST_CASE("of a skin from a newer version, what this one knows counts, and its file stays")

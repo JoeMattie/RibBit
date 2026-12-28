@@ -7,6 +7,7 @@ namespace iconsequence::look {
 namespace {
 constexpr double wholeCircle = 360.0;
 constexpr double mostSaturation = 0.26; // Of the notes in Candy.
+constexpr double easyToSee = 3.0;
 
 struct Picked {
     std::optional<juce::Colour> OwnSkin::* value;
@@ -150,13 +151,14 @@ void changeRule(ColourRule& rule, const OwnSkin& own)
     if (own.firstHue || own.lastHue) {
         const auto first = own.firstHue ? *own.firstHue : rule.hueOfFirstC;
         const auto way = std::fmod((own.lastHue ? *own.lastHue : rule.hueOfLastB) - first, wholeCircle);
+        const auto span = way < 0 ? way + wholeCircle : way;
         rule.hueOfFirstC = first;
-        rule.hueOfLastB = first + (way < 0 ? way + wholeCircle : way);
+        rule.hueOfLastB = first + (span == 0 ? wholeCircle : span);
     }
     if (own.darkest || own.brightest) {
         const auto lowest = rule.sections.front().brightness, highest = rule.sections.back().brightness;
-        const auto newLowest = own.darkest ? *own.darkest : lowest;
-        const auto newHighest = own.brightest ? *own.brightest : highest;
+        const auto newLowest = own.darkest ? std::min(*own.darkest, OwnSkin::brightestLimit) : lowest;
+        const auto newHighest = own.brightest ? std::min(*own.brightest, OwnSkin::brightestLimit) : highest;
         for (auto& section : rule.sections)
             section.brightness =
                 newLowest + (section.brightness - lowest) / (highest - lowest) * (newHighest - newLowest);
@@ -188,6 +190,11 @@ Skin skinOf(const OwnSkin& own)
     for (const auto& [value, colour] : pickedColours)
         skin.*colour = (own.*value).value_or(usual.*colour);
     followPicked(skin, usual);
+    if (contrastOf(Skin{}.soloOn, skin.control) < easyToSee) {
+        const auto& daylight = readyMadeSkin("Daylight")->skin;
+        skin.soloOn = daylight.soloOn;
+        skin.textOnSolo = daylight.textOnSolo;
+    }
     changeRule(skin.notesAndInstruments, own);
     return skin;
 }
@@ -204,8 +211,8 @@ OwnSkin filledIn(OwnSkin own)
     };
     fill(own.firstHue, degreesOf(rule.hueOfFirstC));
     fill(own.lastHue, degreesOf(rule.hueOfLastB));
-    fill(own.darkest, rule.sections.front().brightness);
-    fill(own.brightest, rule.sections.back().brightness);
+    fill(own.darkest, std::min(rule.sections.front().brightness, double(OwnSkin::brightestLimit)));
+    fill(own.brightest, std::min(rule.sections.back().brightness, double(OwnSkin::brightestLimit)));
     fill(own.saturation, 100 * mostSaturationIn(rule) / mostSaturation);
     fill(own.strength, 100 * rule.instrumentSaturation.front());
     return own;
