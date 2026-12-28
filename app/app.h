@@ -45,6 +45,7 @@ END_JUCE_MODULE_DECLARATION
 #include "files/SongDesk.h"
 #include "look/Look.h"
 #include "sound/SoundSource.h"
+#include "sound/ListeningVolume.h"
 #include "sound/EngineSource.h"
 #include "sound/SoundOutput.h"
 #include "midi/MidiKeyboards.h"

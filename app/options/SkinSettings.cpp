@@ -12,7 +12,7 @@ namespace {
 constexpr int cardWidth = 144, cardHeight = 100, gapBetweenCards = 12;
 constexpr int spaceAround = 10, spaceAboveCards = 8;
 constexpr int scrollBarHeight = 8, spaceAboveScrollBar = 3, spaceAboveNote = 3;
-constexpr int changeWidth = 168, showFileWidth = 124;
+constexpr int switchWidth = 244, changeWidth = 168, showFileWidth = 124;
 constexpr int groupOfCards = 1;
 
 // Whatever colours the app has given it since.
@@ -25,9 +25,11 @@ bool isSame(const std::optional<look::OwnSkinWithFile>& chosen, const look::OwnS
 // Its name, too, has the colours of the skin. So the way back can always be read, whatever skin the app has.
 class SkinSettings::Card final : public juce::Button {
 public:
-    Card(const look::NamedSkin& skin, const juce::String& remark, std::function<void()> choose)
-        : Button(skin.name), palette(skin.skin)
+    Card(const look::NamedSkin& skin, bool isInstrumentInNotes, const juce::String& remark,
+         std::function<void()> choose)
+        : Button(skin.name)
     {
+        setInstrumentInNotes(skin.skin, isInstrumentInNotes);
         setTitle(skin.name);
         setTooltip("Gives the whole app these colours" + remark);
         setClickingTogglesState(true);
@@ -44,14 +46,22 @@ public:
 
     std::function<void()> onKeyboardFocus, onEveryClick;
 
+    void setInstrumentInNotes(bool isOn) { setInstrumentInNotes(skin(), isOn); }
+
 private:
+    void setInstrumentInNotes(const look::Skin& ofCard, bool isOn)
+    {
+        palette = std::make_unique<const look::Palette>(look::withInstrumentInNotes(ofCard, isOn));
+        repaint();
+    }
+
     void focusGained(FocusChangeType cause) override
     {
         Button::focusGained(cause);
         onKeyboardFocus();
     }
 
-    const look::Skin& skin() const { return palette.skin; }
+    const look::Skin& skin() const { return palette->skin; }
 
     void paintButton(juce::Graphics& g, bool isHovered, bool isPressed) override
     {
@@ -80,9 +90,10 @@ private:
             const auto slotWidth = slots.getWidth() / static_cast<float>(notes.size());
             for (const auto semitone : notes) {
                 const auto key = slots.removeFromLeft(slotWidth).reduced(1.5f, 1.0f);
-                g.setColour(palette.instrumentColour(1 + semitone * 7 % 33));
+                const auto instrument = palette->instrumentColour(1 + semitone * 7 % 33);
+                g.setColour(instrument);
                 g.fillRoundedRectangle(key, 4.0f);
-                g.setColour(palette.noteFill(Pitch{Pitch::lowest + semitone}));
+                g.setColour(palette->noteFill(Pitch{Pitch::lowest + semitone}, instrument));
                 g.fillRoundedRectangle(key.reduced(2.0f, 1.5f).withTrimmedBottom(3.0f), 3.0f);
             }
         }
@@ -123,7 +134,7 @@ private:
         g.drawFittedText(getName(), place.toNearestInt(), juce::Justification::centredLeft, 1, narrowest);
     }
 
-    const look::Palette palette;
+    std::unique_ptr<const look::Palette> palette; // Never null.
 };
 
 class SkinSettings::MakeCard final : public juce::Button {
@@ -203,7 +214,8 @@ SkinSettings::SkinSettings(AppContext& appContext)
     : context(appContext), make(std::make_unique<MakeCard>()), note(std::make_unique<Note>())
 {
     for (const auto& skin : look::readyMadeSkins())
-        addCard(std::make_unique<Card>(skin, "", [this, &skin] { choose(skin); }));
+        addCard(std::make_unique<Card>(skin, look::isInstrumentInNotes(context.settings), "",
+                                       [this, &skin] { choose(skin); }));
     make->onClick = [this] { leaveSkin([this] { makeOwn(); }); };
     make->onKeyboardFocus = [this] { scrollTo(*make); };
     row.addAndMakeVisible(*make);
@@ -213,6 +225,12 @@ SkinSettings::SkinSettings(AppContext& appContext)
     rowInView.setScrollBarThickness(scrollBarHeight);
     rowInView.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::nonHover);
     addAndMakeVisible(rowInView);
+    instrumentInNotes.setTooltip("Mixes a quarter of the instrument's hue into the colour of each note, in every skin. "
+                                 "The border of a note shows its instrument either way.");
+    instrumentInNotes.setToggleState(look::isInstrumentInNotes(context.settings), juce::dontSendNotification);
+    instrumentInNotes.setMouseClickGrabsKeyboardFocus(false);
+    instrumentInNotes.onClick = [this] { switchInstrumentInNotes(); };
+    addAndMakeVisible(instrumentInNotes);
     change.onClick = [this] { openPage(); };
     addChildComponent(change);
     showFile.onClick = [this] { OtherPrograms::showInFolder(fileOfChosen); };
@@ -235,6 +253,14 @@ void SkinSettings::addCard(std::unique_ptr<Card> newCard)
     card->onKeyboardFocus = [this, card] { scrollTo(*card); };
     card->onEveryClick = [this] { showChosen(); };
     row.addAndMakeVisible(card);
+}
+
+void SkinSettings::switchInstrumentInNotes()
+{
+    const auto isOn = instrumentInNotes.getToggleState();
+    look::setInstrumentInNotes(isOn, context.settings, *getTopLevelComponent());
+    for (auto* card : cards)
+        card->setInstrumentInNotes(isOn);
 }
 
 std::vector<SkinSettings::Own> SkinSettings::ownSkinsNow() const
@@ -266,8 +292,8 @@ void SkinSettings::showOwnSkins()
                 nameWithFocus = cards[index]->getName();
         cards.removeLast(cards.size() - numberOfReadyMade);
         for (const auto& [own, name, remark] : now) {
-            addCard(std::make_unique<Card>(look::NamedSkin{name, skinOf(own.skin)}, remark,
-                                           [this, chosen = own] { choose(chosen); }));
+            addCard(std::make_unique<Card>(look::NamedSkin{name, skinOf(own.skin)}, instrumentInNotes.getToggleState(),
+                                           remark, [this, chosen = own] { choose(chosen); }));
             if (name == nameWithFocus)
                 cards.getLast()->grabKeyboardFocus();
         }
@@ -368,6 +394,8 @@ void SkinSettings::resized()
     auto area = getLocalBounds().reduced(spaceAround, 0).withTrimmedTop(spaceAboveCards);
     rowInView.setBounds(area.removeFromTop(cardHeight + spaceAboveScrollBar + scrollBarHeight));
     area = area.withTrimmedTop(spaceAboveNote).removeFromTop(look::size::touchTarget);
+    instrumentInNotes.setBounds(area.removeFromLeft(switchWidth));
+    area.removeFromLeft(gapBetweenCards);
     if (change.isVisible()) {
         change.setBounds(area.removeFromLeft(changeWidth));
         area.removeFromLeft(gapBetweenCards);

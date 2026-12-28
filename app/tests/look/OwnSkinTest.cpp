@@ -125,7 +125,40 @@ TEST_CASE("a skin that is turned from dark to light has edges, quiet words and s
     CHECK(contrast(skin.outline, skin.panel) >= 2.0);
     CHECK(contrast(skin.mixerWord, skin.control) >= readable);
     CHECK(contrast(skin.textOnHotkey, skin.hotkey) >= readable);
+    CHECK(contrast(skin.soloOn, skin.control) >= easyToSee);
     CHECK(contrast(skin.pattern, skin.emptyPlace) >= 1.5);
+}
+
+TEST_CASE("in a light own skin, SOLO stays easy to see on the buttons, whatever skin it was made from")
+{
+    for (const auto& [name, usual] : readyMadeSkins()) {
+        CAPTURE(name);
+        auto own = lightOne();
+        own.madeFrom = name;
+        const auto skin = skinOf(own);
+        CHECK(contrast(skin.soloOn, skin.control) >= easyToSee);
+        CHECK(contrast(skin.textOnSolo, skin.soloOn) >= readable);
+    }
+}
+
+TEST_CASE("SOLO on an own skin takes whichever of the two yellows has more contrast with its buttons")
+{
+    const auto yellow = look::Skin{};
+    const auto& daylightSkin = look::readyMadeSkin("Daylight")->skin;
+    for (const auto* madeFrom : {"RibBit", "Daylight"})
+        for (const auto button : {juce::Colour{0xff282828}, juce::Colour{0xff888888}, juce::Colour{0xff909090},
+                                  juce::Colours::white}) {
+            CAPTURE(madeFrom);
+            CAPTURE(button.toString());
+            const auto skin = skinOf({.name = "Mine", .madeFrom = madeFrom, .buttons = button});
+            const auto amberIsClearer =
+                contrast(daylightSkin.soloOn, skin.control) > contrast(yellow.soloOn, skin.control);
+            CHECK(skin.soloOn == (amberIsClearer ? daylightSkin.soloOn : yellow.soloOn));
+            CHECK(skin.textOnSolo == (amberIsClearer ? daylightSkin.textOnSolo : yellow.textOnSolo));
+            CHECK(contrast(skin.soloOn, skin.control) >= contrast(yellow.soloOn, skin.control));
+            CHECK(contrast(skin.soloOn, skin.control) >= contrast(daylightSkin.soloOn, skin.control));
+            CHECK(contrast(skin.textOnSolo, skin.soloOn) >= readable);
+        }
 }
 
 TEST_CASE("the words in the boxes of the Mixer can be read on the filled part too")

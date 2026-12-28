@@ -1,6 +1,6 @@
 # Choose and shape a sound
 
-A song can use up to 99 instruments. Each instrument has a sound and a number from 1 to 99. Any note on any track can use any instrument. Use the instrument row and the Synth panel to choose a sound, edit it, and save your own presets. For the full list of Synth panel controls, see [Screen and controls](controls.md#synth-panel).
+A song can use up to 99 instruments. Each instrument has a sound and a number from 1 to 99. Any note on any track can use any instrument. Use the instrument row and the Synth panel to choose a sound from its folders, edit it, use the arpeggiator, and save your own presets. For the full list of Synth panel controls, see [Screen and controls](controls.md#synth-panel).
 
 ## Choose a sound
 
@@ -8,7 +8,7 @@ A song can use up to 99 instruments. Each instrument has a sound and a number fr
 2. Click the sound name in the Synth panel to show the sound list.
 3. Click a sound.
 
-The sound list shows 21 built-in sounds, including drums and pads, and your own presets in a separate shelf. The arrows beside the sound name go to the previous or next sound. Choosing a sound changes only the current instrument. The notes already in the song stay where they are.
+The sound list shows 21 built-in sounds, including drums and pads, and your own sounds in folders beside them. The arrows beside the sound name go to the previous or next sound. Choosing a sound changes only the current instrument. The notes already in the song stay where they are.
 
 A new choice plays the sound for half a second when the song is stopped. The preview uses the note under the cursor, or C-2 if there is no note there, on the cursor's track. While the song plays, the playing column decides:
 
@@ -20,6 +20,19 @@ Notes on tracks silenced by **MUTE** or **SOLO** do not count. The playing colum
 
 Every new choice ends the previous preview, also when the new choice is silent. **Stop**, Undo, Redo, and another instrument number end it too, with its usual short release. **Play** cuts it off in 5 ms. Choosing an instrument number with the arrows is silent.
 
+## Sound folders
+
+The sound list has folders on the left, the sounds of the chosen folder beside them, and the buttons on the right. **Edit** stands at the top of the buttons, where **Edit** is in the instrument row, and closes the list to show the controls again. A new folder is made with **New folder**. **Rename** and **Delete** appear for one of your own sounds.
+
+- **This song** is the first folder. **IN USE** shows the sound of each instrument with its number, such as "3 Kick 1"; a click gives the open instrument a copy of that sound. **SAVED** shows the sounds that you have saved in this song. Both go along with the song file. A saved sound takes its drawn waves along in each oscillator.
+- **Defaults** holds the built-in sounds.
+- **Custom 1** holds your own sounds that are in no other folder.
+- Your other folders are folders inside `Sounds`. A folder that you make there by hand also shows up in the list, but folders inside those do not. No file of yours is moved, and you cannot rename, delete or move a folder in RibBit.
+
+**Save as** marks the folder that your sound goes into. It begins with **This song**. To keep a sound for other songs, click one of your own folders before you press **Save**. In **This song**, the saved sound goes along with the song. A sound from **Defaults** gets a number after its name when you save it, such as "Kick 1". The list opens **This song** for a sound that no folder of yours has, and **Defaults** for a new song.
+
+![The sound list from 0.1.0-test.54, open on instrument 7, Lead, over the test song Pond at midnight. The heading says "Sound for instrument 7". On the left, under FOLDERS, This song is chosen in green, with Defaults, Custom 1 and Synth beside and below it; Synth is a folder made by hand inside Sounds. Under IN USE are the nine instruments of the song, 1 Kick to 9 Toms. Under SAVED, 2 SOUNDS, are Warm Lead and Soft Bass. On the right are the buttons Edit and New folder. Behind the list, the Pattern Grid chips show the colours of notes and instruments, and the Note Grid shows pattern 03 with metal arp notes on track 15 and the E-5 note at track 13, step 1 selected.](../images/sound-list.png)
+
 ## Choose the colour of an instrument
 
 Each instrument number has a colour, which shows on its number and on the borders of its notes. Right-click the coloured number in the instrument row, or click the number and choose **Change colour...** in its list. A picker opens under the number.
@@ -30,13 +43,13 @@ Each instrument number has a colour, which shows on its number and on the border
 - With the keyboard, Tab goes to the sliders, and the arrow keys change them by one. One drag is one step for **Undo**, and so is a wheel turn or a held arrow.
 - The colour belongs to the instrument number and is saved with the song. It stays when you load another sound into that number. **Copy** makes a new instrument number with its own default colour, so it does not take the colour along. An own sound preset does not keep a colour either. An empty instrument slot has no colour to change.
 
-![The RibBit main window from 0.1.0-test.53 with the colour picker open under the number of instrument 7, Lead. The picker lies over part of the piano and the right side of the bottom two rows of the left shelf. It shows Hue 315°, Saturation 44%, and Brightness 100%, with a coloured bar and marker for each, then Randomize and a grey Reset to default. Its label says Colour of instrument 7. Pattern 03 in the bottom row of column 5 is chosen and the E-5 note at track 13, step 1 is selected in the test song Pond at midnight. Record is at the left of the upper control row, Track, All, Drag: Move, Velocity, Glide, Automation and Volume follow it, and Options stands beside Paste in the lower row. The instrument row shows Lead with Metro and ½ Speed left of Edit.](../images/colour-picker.png)
+![The RibBit main window from 0.1.0-test.54 with the colour picker open under the number of instrument 7, Lead. The picker lies over part of the piano and the right side of the bottom two rows of the left shelf. It shows Hue 315°, Saturation 44%, and Brightness 100%, with a coloured bar and marker for each, then Randomize and a grey Reset to default. Its label says Colour of instrument 7. Pattern 03 in the bottom row of column 5 is chosen and the E-5 note at track 13, step 1 is selected in the test song Pond at midnight. The Pattern Grid chips show the colours of notes and instruments, and track 15 has metal arp notes with interval marks. Record is at the left of the upper control row, Track, All, Drag: Move, Velocity, Glide, Automation and Volume follow it, and Options stands beside Paste in the lower row. The instrument row shows Lead with Metro and ½ Speed left of Edit.](../images/colour-picker.png)
 
 ## Edit the sound
 
-The Synth panel lies over the lower part of the page, under the tracks, so the notes stay in view. Its title row shows the instrument number, sound name, the arrows, **Save as**, **Drum**, and **Hold to hear**. **Hold to hear** plays the sound while you hold it, because the panel covers the keyboard. It plays the note under the cursor, or C-2 if there is none, on the cursor's track and takes over that track while held, so it can end a long note of the song there.
+The Synth panel lies over the lower part of the page, under the tracks, so the notes stay in view. Its title row shows the instrument number, sound name, the arrows, **Save as**, **Drum**, **Arp**, **Hold to hear**, and **Close**. **Hold to hear** plays the sound while you hold it, because the panel covers the keyboard. It plays the note under the cursor, or C-2 if there is none, on the cursor's track and takes over that track while held, so it can end a long note of the song there.
 
-At the far left, **ALL FOUR** holds the **Volume** and **Glide** of the whole sound. Next to it, **OSCILLATOR** chooses one of the four oscillators, switches it on or off, and offers **Copy from...**. Everything to the right belongs to the oscillator that is open: **Wave**, **Sound**, **Filter**, **Sweep**, **Envelope**, **LFO**, and its own **Output** **Volume** and **Pan**. The **Volume** under **OUTPUT** is the volume of that oscillator, not of the whole sound.
+At the far left, **ALL FOUR** holds the **Volume** and **Glide** of the whole sound. Next to it, **ARPEGGIATOR** holds **Pitch 1** to **Pitch 5** and **Speed**. Next to that, **OSCILLATOR** chooses one of the four oscillators, switches it on or off, and offers **Copy from...**. Everything to the right belongs to the oscillator that is open: **Wave**, **Sound**, **Filter**, **Sweep**, **Envelope**, **LFO**, and its own **Output** **Volume** and **Pan**. The **Volume** under **OUTPUT** is the volume of that oscillator, not of the whole sound.
 
 Beside the wave buttons, a display shows one cycle of the chosen wave above and the envelope of a whole note below; see [See the wave and the envelope](#see-the-wave-and-the-envelope). The waves are a list of two columns that scrolls: six are in view, and the others are further down, ending with **Draw new** and any **Delete** for your own wave. Drag a knob or slider, click a choice button, turn the mouse wheel over a control, use the arrow keys, or click a value to type a number. A double click returns a control to its default. Changes are heard at once, including while the song plays, and belong to this song only. Undo takes back a change. The sound keeps playing while you change its controls.
 
@@ -50,6 +63,7 @@ The full list of controls and their ranges is in [Screen and controls](controls.
 - **Output Volume** and **Pan**: loudness and left-to-right position of the open oscillator. Its volume belongs to the oscillator; **Pan** places that oscillator. The **Mixer** fader belongs to the track.
 - **ALL FOUR Volume**: loudness of all oscillators of the sound together. Turn it down when you add oscillators.
 - **Glide**: how long a glide note takes to slide, for the whole sound.
+- **Arp** and **ARPEGGIATOR**: play the pitches of the arpeggiator over and over while a note sounds, or use an arp note's own chord. See [Use the arpeggiator and arp notes](#use-the-arpeggiator-and-arp-notes).
 
 Choosing a waveform plays the sound with the new waveform for a moment while the song is stopped. While the song plays, the changed waveform is heard in the sound's notes and adds no preview. None of this sounds while a note is held on the cursor's track or while that track is silent through **MUTE** or another track's **SOLO**.
 
@@ -57,7 +71,7 @@ The **Drum** switch marks the sound as a drum. It changes nothing you hear. It m
 
 ## Use up to four oscillators
 
-A sound can have up to four oscillators that play together. Each one has its own wave, filter, envelope, sweep, LFO, **Output** **Volume** and **Pan**. **Glide**, the **Volume** under **ALL FOUR**, and the **Drum** mark belong to the whole sound.
+A sound can have up to four oscillators that play together. Each oscillator owns its wave, sub, filter, sweep, envelope, LFO, **Pan** and **Volume**. **Glide**, the **Volume** under **ALL FOUR**, the **Drum** mark and the arpeggiator belong to the whole sound.
 
 1. Open **Edit**. Under **OSCILLATOR**, tap **2**, and then tap **2 is off** to switch it on. It starts as a copy of the first, so change its **Wave**, **Tune** or **Fine** to hear a difference.
 2. Everything to the right of the four buttons belongs to the oscillator that is open. **Copy from...** takes over all settings of another oscillator that is on. An oscillator that you switch off keeps its settings for when you switch it on again.
@@ -65,11 +79,31 @@ A sound can have up to four oscillators that play together. Each one has its own
 
 For a chord from one note, switch on oscillators 2 and 3 and set their **Tune** to +4 and +7 for a major chord, or +3 and +7 for a minor chord. Each oscillator has its own wave and filter, so a change to the sound has to be made in every one. **Copy from...** also takes over **Tune**, **Volume** and **Sub**, so set these again afterwards, or the chord becomes one pitch.
 
-Old songs and sounds with a chord sound as before, and nearly all of them now show an oscillator for each note of the chord. A few old chords cannot become oscillators, such as one with a high **Sub**; they sound as before, but the panel shows no control for the chord. The same goes for **Arcade Major** and **Arcade Minor**. **Chord** and **Roll** are gone from the panel. Sounds with a Roll play as before, but until the arpeggiator comes, nobody can change a Roll, and old songs keep theirs.
+Old songs and sounds with a chord sound as before, and nearly all of them now show an oscillator for each note of the chord. A few old chords cannot become oscillators, such as one with a high **Sub**; they sound as before, but the panel shows no control for the chord. **Chord** and **Roll** are gone from the panel. Old sounds with a **Roll** now use the arpeggiator, with the same notes and speed, so you can change them again. They sound as before, except that a **Sub** or a second oscillator stayed on the key and now moves along with the notes. When that changes a sound in your song, RibBit names the sounds when it opens the song, and the message stays until you save it. See [Use the arpeggiator and arp notes](#use-the-arpeggiator-and-arp-notes).
 
 Four oscillators are about 3.5 times the work of one. On a slow computer, the sound can break up when many such notes ring at the same time. At GitHub, 32 notes at once with four oscillators each needed 38% of one core and no block was late; 64 notes needed 75%, and a few blocks were late. Nobody has tried the oscillators by hand on Windows, with a touch screen or with a real MIDI keyboard. Please tell us if something does not work as you expect.
 
-![The Synth panel from 0.1.0-test.53 with four oscillators on instrument 7, Lead, over the test song Pond at midnight. ALL FOUR shows Volume -6 dB and Glide 1 step. OSCILLATOR shows 1 Saw, 2 Triangle chosen in green with 2 is on, 3 Pulse, and 4 Sine; Copy from... is lit. The display shows one cycle of Triangle with Width 50% and a whole note of 490 ms, with Tune +4 st, Fine 0 ct, Filter Low, Cutoff 4 kHz, Envelope Attack 1 ms, Decay 300 ms, Sustain 100%, Release 120 ms, Output Volume -6 dB, and Pan Centre. Record is at the left of the upper control row, with Track, All, Drag: Move, Velocity, Glide, Automation and Volume beside it; the panel covers the lower row, including Options and Tempo, and the first row of the left shelf stays visible. Pattern 03 in the bottom row of column 5 is chosen and the E-5 note at track 13, step 1 is selected above.](../images/synth-oscillators.png)
+![The Synth panel from 0.1.0-test.54 with four oscillators on instrument 7, Lead, over the test song Pond at midnight. ALL FOUR shows Volume -6 dB and Glide 1 step. ARPEGGIATOR shows Pitch 1 at 0 st, Pitch 2 to Pitch 5 Off, and Speed 4 per step; Arp is off. OSCILLATOR shows 1 Saw, 2 Triangle chosen in green with 2 is on, 3 Pulse, and 4 Sine. The display shows one cycle of Triangle with Width 50% and a whole note of 490 ms, with Tune +4 st, Fine 0 ct, Filter Low, Cutoff 4 kHz, Envelope Attack 1 ms, Decay 300 ms, Sustain 100%, Release 120 ms, Output Volume -6 dB, and Pan Centre. The Pattern Grid chips show the colours of notes and instruments, and track 15 has metal arp notes. Record is at the left of the upper control row, with Track, All, Drag: Move, Velocity, Glide, Automation and Volume beside it; the panel covers the lower row, including Options and Tempo, and the first row of the left shelf stays visible. Pattern 03 in the bottom row of column 5 is chosen and the E-5 note at track 13, step 1 is selected above.](../images/synth-oscillators.png)
+
+## Use the arpeggiator and arp notes
+
+**Arp** is a switch in the title row of the Synth panel, beside **Drum**. It belongs to the whole sound. When it is on, each note plays the pitches of **ARPEGGIATOR** one after the other, over and over, while the note sounds.
+
+- **Pitch 1** to **Pitch 5** each lie from -24 to +24 semitones from the key, or **Off**. Pitch 1 starts at 0 st and Pitch 2 to Pitch 5 at Off. Off leaves a pitch out.
+- **Speed** says how many pitches come in a step: 1, 2, 3, 4, 6 or 8. **All at once** plays them together, as a chord. It starts at 4 per step.
+- While **Arp** is off, the five pitches are grey and keep their values. **Speed** still counts, because an arp note brings its own chord.
+
+With **Arp** on, keys that you hold together are one note on one track. It runs through all of them from the lowest to the highest, at the speed of the instrument. More than five keys: the five lowest count. With **Write** on, the chord is stored in that note, an arp note. With **Arp** off, a chord goes to tracks of its own, as before; see [Hold several keys and write chords](keyboards.md#hold-several-keys-and-write-chords).
+
+An arp note keeps the chord of the keys that made it, whatever **Arp** says for its instrument. It takes only **Speed** from the instrument. Click an arp note to see its chord in **ARPEGGIATOR**. A change there goes into the note, not into the sound, and with **Vel. to all** on in **Options**, a change to one of its pitches goes into every selected arp note. In the **Note Grid**, the notes of an instrument with **Arp** on have a metal key in the colour of the instrument, with lights for the pitches; an arp note also has a tiny line with its intervals under its name. See [Notes, stops, and tails](notes-and-sound.md#how-a-note-is-shown).
+
+Automation notes can change **Arp**, its pitches and **Speed**. See [Automation](automation.md).
+
+In a MIDI file, an arp note is its whole chord, held for the length of the note. A plain note stays one note there, also when its instrument has **Arp** on. The five pitches of an instrument with **Arp** on stay out. See [Save, open, and export songs](saving.md#export-wav-mp3-or-midi).
+
+Nobody has tried the arpeggiator or arp notes by hand on Windows, with a touch screen, or with a real MIDI keyboard. Please tell us if something does not work as you expect.
+
+![The RibBit main window from 0.1.0-test.54 with the Synth panel open on instrument 6, Arp, over the test song Pond at midnight. Arp is lit green. The heading ARPEGGIATOR: A-4 shows the chord of the selected arp note at track 15, step 1: Pitch 1 0 st, Pitch 2 +4 st, Pitch 3 +7 st, Pitch 4 Off, Pitch 5 Off, and Speed 4 per step. ALL FOUR shows Volume 0 dB and Glide 1 step. OSCILLATOR shows 1 Saw chosen, with 2, 3 and 4 Off, and Copy from... grey. The display shows one cycle of Saw with Width 50% and a whole note of 490 ms. The Note Grid shows pattern 03 with four metal arp notes on track 15 and a tiny line of intervals under each name; the first is selected in green, with track number 15 green too, while the E-5 note at track 13, step 1 is not selected. The Pattern Grid chips show the colours of notes and instruments. Record is at the left of the upper control row, with Track, All, Drag: Move, Velocity, Glide, Automation and Volume beside it; the panel covers the lower row, including Options and Tempo, and the first row of the left shelf stays visible. Pattern 03 in the bottom row of column 5 is chosen.](../images/arp-notes.png)
 
 ## Draw your own waves
 
@@ -85,7 +119,7 @@ The mouse wheel over the list of waves scrolls the list and chooses no wave. Cli
 
 Nobody has tried drawing a wave by hand on Windows, with a touch screen or with a real MIDI keyboard. Please tell us if something does not work as you expect.
 
-![The Synth panel from 0.1.0-test.53 while a wave is being drawn on instrument 7, Lead, over the test song Pond at midnight. The heading DRAW A WAVE is green, and the display takes the place of the wave list and the display together. It shows one smooth green cycle drawn in a single stroke. The title row shows the name Mine 1 with Save and Cancel, and Hold to hear stays at the right. OSCILLATOR shows 1 Saw chosen and 2 to 4 Off. An unsaved dot stands beside the song title. Record is at the left of the upper control row, and the panel covers the lower row, including Options and Tempo, and the first row of the left shelf stays visible. Pattern 03 in the bottom row of column 5 is chosen and the E-5 note at track 13, step 1 is selected above.](../images/draw-wave.png)
+![The Synth panel from 0.1.0-test.54 while a wave is being drawn on instrument 7, Lead, over the test song Pond at midnight. The heading DRAW A WAVE is green, and the display takes the place of the wave list and the display together. It shows one smooth green cycle drawn in a single stroke. The title row shows the number 7, Set notes, Copy, the name Mine 1 with Save and Cancel, Hold to hear and Close. OSCILLATOR shows 1 chosen with the picture of the drawn wave, 1 is on, and 2 to 4 Off; ARPEGGIATOR shows Pitch 1 at 0 st, Pitch 2 to Pitch 5 Off, and Speed 4 per step. Under SOUND, Width is 50%; Output Volume is -6 dB and Pan Centre. An orange dot and "Not saved" stand beside the song title. Record is at the left of the upper control row, and the panel covers the lower row, including Options and Tempo, and the first row of the left shelf stays visible. Pattern 03 in the bottom row of column 5 is chosen and the E-5 note at track 13, step 1 is selected above.](../images/draw-wave.png)
 
 ## See the wave and the envelope
 
@@ -115,15 +149,15 @@ With any other Width, older versions warn that the file comes from a newer versi
 
 ## Save, rename, and delete your own sound
 
-Your own presets are `.bit` files in the **Sounds** folder. Your own waves are `.bit` files in the `Waves` folder inside it.
+Your own sounds are `.bit` files in the **Sounds** folder, or in a folder inside it. Your own waves are `.bit` files in the `Waves` folder inside it.
 
 1. Open the Synth panel and change a sound.
-2. Click **Save as** in the title row.
-3. Type a name and confirm. RibBit saves the sound under a new name. Built-in sounds are not changed.
+2. Click **Save as** in the title row. The folder it marks is the one that the sound goes into; it begins with **This song**. To keep the sound for other songs, click one of your own folders, or make one with **New folder**, before you press **Save**.
+3. Type a name and confirm. RibBit saves the sound under that name. Built-in sounds are not changed.
 
 A name that another sound uses asks you to replace it. **Replace** counts only after it has been shown for half a second. **Return** in the name field does not replace a sound. While an earlier change of a sound is still being saved, its name cannot be used for another sound, and RibBit says so. If you give up renaming, you can use the new name again without restarting RibBit.
 
-In the sound list, your own presets have **Rename** and **Delete** buttons.
+In the sound list, your own sounds have **Rename** and **Delete** buttons, and a sound saved in the song has them under **SAVED** in **This song**.
 
 - **Rename** acts on the sound marked in the list. Renaming a sound leaves another instrument alone that only has the same name.
 - **Delete** asks first. The button changes to **Really delete?** in the same place, and the question above the buttons shows the sound's whole name, such as **Really delete “Alfa”?**.
