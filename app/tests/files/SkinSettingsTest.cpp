@@ -6,6 +6,7 @@
 #include "look/Skins.h"
 #include "options/SkinSettings.h"
 #include "shell/Picture.h"
+#include "tests/support/Songs.h"
 
 using namespace iconsequence;
 using test::partOf;
@@ -48,6 +49,7 @@ TEST_CASE("a click on a skin changes the whole app at once, and it is there agai
         const auto before = rig.picture();
         rig.clickCard(name);
         CHECK(rig.chosen() == juce::StringArray{name});
+        CHECK_FALSE(rig.card(name).hasKeyboardFocus(false)); // Its ring would hide the edge of the chosen one.
         const auto after = rig.picture();
         for (const auto place : places) {
             CAPTURE(place.x);
@@ -122,8 +124,29 @@ TEST_CASE("the logo lies on a dark plate in a light skin, and on nothing in a da
     }
 }
 
-// ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures of the section Skins"
-TEST_CASE("pictures of the section Skins")
+namespace {
+// Notes of every pitch and of many instruments, stops, and automation notes behind them.
+Song songToLookAt()
+{
+    auto song = makeNewSong();
+    song.name = "Night at the pond";
+    while (song.instruments.size() < 24) {
+        song.instruments.push_back(song.instruments.front());
+        song.instruments.back().sound = Identity{};
+    }
+    for (int track = 0; track < trackCount; ++track) {
+        for (int step = track % 3; step < stepCount; step += 2 + track % 4)
+            slotIn(song, 0, {track, step}) = Note{.pitch = Pitch{Pitch::lowest + (track * 5 + step * 3) % 85},
+                                                  .instrument = InstrumentNumber{1 + (track + step / 8) % 24}};
+        slotIn(song, 0, {track, stepCount - 1}) = Stop{};
+    }
+    song.tracks[1].mute = song.tracks[6].mute = song.tracks[4].solo = true;
+    return song;
+}
+} // namespace
+
+// ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures of the app in every skin"
+TEST_CASE("pictures of the app in every skin")
 {
     const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
     if (folder.isEmpty())
@@ -132,13 +155,43 @@ TEST_CASE("pictures of the section Skins")
     juce::LookAndFeel::setDefaultLookAndFeel(&style);
     const juce::ScopeGuard usualStyle{[] { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }};
     SkinRig rig;
-    for (const auto& skin : look::readyMadeSkins()) {
-        rig.clickCard(skin.name);
+    REQUIRE(rig.app.workspace.openSong(songToLookAt()));
+    rig.settle();
+    const auto save = [&](const juce::String& name) {
         for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
             rig.page.setSize(size.x, size.y);
-            const auto file =
-                juce::File{folder}.getChildFile("skins-" + skin.name + "-" + juce::String(size.x) + ".png");
+            const auto file = juce::File{folder}.getChildFile(name + "-" + juce::String(size.x) + ".png");
             CHECK(savePicture(rig.page, file).wasOk());
         }
+    };
+    const auto press = [&](const char* text) {
+        rig.button(text).onClick();
+        rig.settle();
+    };
+    const auto saveInEverySkin = [&](const juce::String& name) {
+        for (const auto& skin : look::readyMadeSkins()) {
+            look::changeSkin(skin.skin, rig.window);
+            save("skins-" + name + "-" + skin.name);
+        }
+    };
+    for (const auto& skin : look::readyMadeSkins()) {
+        rig.clickCard(skin.name);
+        save("skins-section-" + skin.name);
     }
+    press("About");
+    saveInEverySkin("about");
+    press("Close");
+    saveInEverySkin("page");
+    rig.app.toggles.set(Toggle::twoRowKeyboard, true);
+    press("Mixer");
+    saveInEverySkin("mixer");
+    press("Mixer");
+    test::click(rig.page, "Automation");
+    rig.app.workspace.putAutomationNote({3, 8});
+    rig.app.workspace.putAutomationNote({9, 14});
+    rig.settle();
+    saveInEverySkin("back");
+    rig.app.workspace.setArmed(true);
+    rig.settle();
+    saveInEverySkin("back-armed");
 }

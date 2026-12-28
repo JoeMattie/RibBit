@@ -18,6 +18,7 @@ public:
         setTooltip("Gives the whole app these colours");
         setClickingTogglesState(true);
         setRadioGroupId(groupOfCards, juce::dontSendNotification);
+        setMouseClickGrabsKeyboardFocus(false); // The ring of the focus would hide the edge of the chosen one.
     }
 
 private:
