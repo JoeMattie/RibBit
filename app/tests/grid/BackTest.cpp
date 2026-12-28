@@ -1,5 +1,6 @@
 #include "TestGrid.h"
 #include "core/edit/AutomationCommands.h"
+#include "core/edit/SongCommands.h"
 
 #include <doctest/doctest.h>
 
@@ -163,6 +164,13 @@ TEST_CASE("the tooltip on the back says what an automation note changes")
     CHECK(t.grid.tooltipAt(t.centreOf(empty)).isEmpty());
     t.context.workspace.putAutomationNote(empty);
     CHECK(t.grid.tooltipAt(t.centreOf(empty)) == "Changes nothing yet");
+
+    // The song has Sync off, and this note switches it on for its Gap.
+    const AutomationNote inTime{
+        .changes = {{"effect.2.reverb.gap_steps", 1.5}, {"effect.2.reverb.gap_sync", std::string{"on"}}}};
+    REQUIRE(t.context.editor.apply(setEffect(1, Reverb{})).ok());
+    REQUIRE(t.context.editor.apply(setAutomationNote(t.context.workspace.shownPlace(), empty, inTime)).ok());
+    CHECK(t.grid.tooltipAt(t.centreOf(empty)) == "FX 2 Reverb, Gap: 1.5 steps\nFX 2 Reverb, Gap sync: On");
     t.context.workspace.showSide(PatternSide::notes);
     CHECK(t.grid.tooltipAt(t.centreOf(filled)).isEmpty());
 }
