@@ -1,5 +1,6 @@
 #include "songfile/format/SongText.h"
 #include "songfile/format/tests/TestSongs.h"
+#include "songfile/storage/FolderReader.h"
 #include "songfile/storage/LeftCopies.h"
 #include "songfile/storage/tests/TestApp.h"
 
@@ -987,6 +988,41 @@ TEST_CASE("stick gone, then Save as")
     rig.app->change("C");
     CHECK(rig.app->save(rig.keeper().file()).saved);
     CHECK(songIn(rig.disk, song) == "C");
+}
+
+TEST_CASE("a save on a stick is stopped between its renames: both files can be opened, only the old song shows, and it gets its name back")
+{
+    Rig rig;
+    rig.disk.drivesThatRenameInSteps = {stick};
+    rig.app->change("A");
+    REQUIRE(rig.app->save(onStick).saved);
+    rig.app->change("B");
+    rig.disk.beforeCall = [](const std::string& kind, const fs::path& path) {
+        if (kind == "rename" && path == onStick)
+            throw test::Stopped{};
+    };
+    CHECK_THROWS_AS(rig.app->save(onStick), test::Stopped);
+    rig.disk.beforeCall = {};
+    rig.killAndStart();
+
+    std::map<std::string, fs::path> beside;
+    for (const fs::path& file : rig.disk.filesIn(stick)) {
+        CHECK(file.extension() == ".rib");
+        beside[songIn(rig.disk, file).value()] = file;
+    }
+    REQUIRE(beside.size() == 2);
+    REQUIRE(!rig.disk.has(onStick));
+    const auto isNoSong = [&](const fs::path& file) {
+        return belongsToSave(rig.disk, TestApp::privateFolder, file);
+    };
+    const auto shown = readFolder(rig.disk, stick, {}, isNoSong).songs;
+    REQUIRE(shown.size() == 1);
+    CHECK(shown[0].file == beside["A"]);
+
+    static_cast<void>(rig.app->leftCopies());
+    rig.app->wait(11);
+    CHECK(rig.disk.filesIn(stick) == std::vector{onStick});
+    CHECK(songIn(rig.disk, onStick) == "A");
 }
 
 TEST_CASE("a save that turns out well later makes its file the song's own")

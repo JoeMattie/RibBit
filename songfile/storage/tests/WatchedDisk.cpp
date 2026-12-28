@@ -194,6 +194,11 @@ bool WatchedDisk::canRenameSafely(const fs::path& folder)
     return Call(*calls, "can rename in", folder)->canRenameSafely(folder);
 }
 
+bool WatchedDisk::canSaveSafely(const fs::path& folder)
+{
+    return Call(*calls, "can save in", folder)->canSaveSafely(folder);
+}
+
 std::optional<std::uint64_t> WatchedDisk::freeSpace(const fs::path& folder)
 {
     return Call(*calls, "free space of", folder)->freeSpace(folder);

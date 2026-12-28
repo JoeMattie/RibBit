@@ -75,7 +75,8 @@ FolderReader::Parts partsOf(const BrowsedDisk& disk)
 {
     return {.disk = disk.disk,
             .screen = [](auto work) { juce::MessageManager::callAsync(std::move(work)); },
-            .nameOfDrive = disk.nameOfDrive};
+            .nameOfDrive = disk.nameOfDrive,
+            .isNoSong = disk.isNoSong};
 }
 
 juce::String nameOf(const std::filesystem::path& folder)

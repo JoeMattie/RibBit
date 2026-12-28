@@ -155,7 +155,8 @@ std::vector<std::pair<int, FakeDisk::Moment>> FakeDisk::stops() const
     for (int number = 1; number <= callCount; ++number)
         if (changesSomething(call(number))) {
             all.emplace_back(number, Moment::before);
-            if (call(number).starts_with("write ") || call(number).starts_with("append "))
+            const bool canRenameHalf = !drivesThatRenameInSteps.empty() && call(number).starts_with("rename ");
+            if (call(number).starts_with("write ") || call(number).starts_with("append ") || canRenameHalf)
                 all.emplace_back(number, Moment::during);
         }
     return all;
@@ -550,6 +551,9 @@ DiskResult FakeDisk::rename(const fs::path& askedFrom, const fs::path& askedTo)
         file.key() = name;
         files.insert(std::move(file));
         return DiskResult::done;
+    }, [&] {
+        if (drivesThatRenameInSteps.contains(from.parent_path()) && !files.contains(to))
+            files.erase(from);
     });
 }
 

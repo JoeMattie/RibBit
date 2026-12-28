@@ -18,6 +18,7 @@ struct Browsing {
         : rig(std::make_unique<juce::PropertySet>(), std::nullopt,
               {.disk = disk,
                .nameOfDrive = [this](const Path& drive) { return drive == stick ? "Blue stick" : "Computer"; },
+               .isNoSong = [this](const Path& file) { return file == restOfSave; },
                .millisecondsUntilReading = untilReading,
                .millisecondsUntilNoAnswer = untilNoAnswer})
     {
@@ -124,6 +125,7 @@ struct Browsing {
 #else
     const Path stick{"/Volumes/Stick"};
 #endif
+    const Path restOfSave = stick / "Band/Car abcdefgh new.rib";
     test::DeskRig rig;
     const Path songs = pathTo(rig.folders.songs);
     const Path computer = songs.root_path();
@@ -169,6 +171,15 @@ TEST_CASE("browsing: before the first save there is no Songs folder, and that is
     rig.saveAs(rig.songs / "First.rib");
     CHECK(rig.shown() == "[First]*");
     CHECK(rig.browser.message().isEmpty());
+}
+
+TEST_CASE("browsing: the new file of a save that was stopped does not show as a song")
+{
+    Browsing rig;
+    rig.disk.addSong(rig.restOfSave);
+    rig.disk.addSong(rig.stick / "Band/Something new.rib", 1);
+    rig.goTo(rig.stick / "Band");
+    CHECK(rig.shown() == "Car, Something new");
 }
 
 TEST_CASE("browsing: a folder that is chosen opens, and the way up leads back to it")

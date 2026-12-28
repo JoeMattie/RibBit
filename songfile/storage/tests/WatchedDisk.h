@@ -24,6 +24,7 @@ public:
     DiskResult listFolders(const std::filesystem::path& folder, std::vector<std::string>& names) override;
     DiskResult listLinksToMissingDrives(const std::filesystem::path& folder, std::vector<std::string>& names) override;
     bool canRenameSafely(const std::filesystem::path& folder) override;
+    bool canSaveSafely(const std::filesystem::path& folder) override;
     std::optional<std::uint64_t> freeSpace(const std::filesystem::path& folder) override;
     std::optional<bool> isSameFile(const std::filesystem::path& one, const std::filesystem::path& other) override;
     bool isLink(const std::filesystem::path& path) override;

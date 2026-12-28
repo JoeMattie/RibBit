@@ -19,7 +19,7 @@ const juce::String exportFolderSetting = "files.exportFolder";
 
 bool takesNewFiles(Disk& disk, const juce::File& folder)
 {
-    return folder != juce::File{} && folder.isDirectory() && disk.canRenameSafely(pathTo(folder));
+    return folder != juce::File{} && folder.isDirectory() && disk.canSaveSafely(pathTo(folder));
 }
 
 // The first of these folders that is there, or else the usual one. Only that one is made, and it can take a moment on a

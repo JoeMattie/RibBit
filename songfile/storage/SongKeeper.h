@@ -212,4 +212,8 @@ std::unique_ptr<SongKeeper> makeSongKeeper(const std::filesystem::path& folder, 
                                            const std::filesystem::path& home = {}, const UserFolders& user = {},
                                            Disk& disk = realDisk(), WhichSong openAs = WhichSong::a);
 
+/// Whether this file is no song of its own, but belongs to a save of a keeper with this folder that is not finished.
+/// Not for the screen's thread, because it can read files.
+bool belongsToSave(Disk& disk, const std::filesystem::path& folder, const std::filesystem::path& file);
+
 } // namespace iconsequence

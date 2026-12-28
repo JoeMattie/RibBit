@@ -78,6 +78,8 @@ public:
     std::set<std::filesystem::path> readOnly;
     std::set<std::filesystem::path> removedDrives;
     std::set<std::filesystem::path> drivesThatCannotRename;
+    /// As a stick in ExFAT or FAT32 format on a Mac. A file has no name any more when the app stops during its rename.
+    std::set<std::filesystem::path> drivesThatRenameInSteps;
     std::map<std::filesystem::path, std::string> driveNumbers;
     std::vector<std::filesystem::path> driveFolders; ///< What drives() says.
     std::set<std::filesystem::path> onlyInCloud; ///< The other calls work with them as with any file.
@@ -113,7 +115,14 @@ public:
     DiskResult listLinksToMissingDrives(const std::filesystem::path& folder, std::vector<std::string>& found) override;
     std::vector<std::filesystem::path> drives() override { return driveFolders; }
     std::string numberOfDrive(const std::filesystem::path& folder) override;
-    bool canRenameSafely(const std::filesystem::path& folder) override { return !drivesThatCannotRename.contains(folder); }
+    bool canRenameSafely(const std::filesystem::path& folder) override
+    {
+        return canSaveSafely(folder) && !drivesThatRenameInSteps.contains(folder);
+    }
+    bool canSaveSafely(const std::filesystem::path& folder) override
+    {
+        return !drivesThatCannotRename.contains(folder);
+    }
     std::optional<std::uint64_t> freeSpace(const std::filesystem::path&) override { return space; }
     std::optional<bool> isSameFile(const std::filesystem::path& one, const std::filesystem::path& other) override;
     bool isLink(const std::filesystem::path& path) override { return links.contains(path) || notJudged.contains(path); }
