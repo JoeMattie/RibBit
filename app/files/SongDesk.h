@@ -32,7 +32,7 @@ public:
     // Two songs can be open, A and B. One of them is in view, and the rest of this class is about that one. The other
     // stays just as it was left, with its file and what is not saved, and it plays on. B is a new song when it is shown
     // first. It closes by itself when it is left and nobody has done anything there.
-    WhichSong songInView() const { return inView == &songA ? WhichSong::a : WhichSong::b; }
+    WhichSong songInView() const { return placeOf(*inView); }
     bool isOpen(WhichSong) const;
     bool hasUnsavedChanges(WhichSong) const;
     // The one that is heard, in view or not. Nothing while both are stopped. `changes` tells when it is another one,
@@ -42,8 +42,12 @@ public:
     // `changes` tells when they can again, and not always when they cannot any more.
     bool canChangeSongs() const { return isFree() && inView->savesAsRunning == 0; }
     void show(WhichSong);
-    // The song that is not in view. It has no files while only one is open.
-    OpenElsewhere otherSong() const { return elsewhere(*inView); }
+    // The song that is not in view, for the marks in the list of songs. It has no files while only one is open, and a
+    // file that is still on its way into it does not count yet.
+    OpenElsewhere otherSong() const;
+    // The other song can come into view between a press and the answer of a drive. What was pressed is still for the
+    // song that was in view then. Without a place, it is for the one that is in view now.
+    using PressedIn = std::optional<WhichSong>;
 
     // Looks for songs that a crash left behind, and asks about them. Call it once the page can be seen.
     void start();
@@ -56,7 +60,7 @@ public:
     bool hasUnsavedChanges() const { return inView->keeper->hasUnsavedChanges(); }
     bool isSaving() const { return inView->keeper->isSaving(); }
     juce::File file() const; // Of the open song. Empty when it has none.
-    // One more for each song that was opened from a file, so not for a new song or a recovery copy.
+    // One more for each song that came into view from a file, so not for a new song or a recovery copy.
     int filesOpened() const { return openedFiles; }
     // One more for each of them, also for a new one, and each time that the other of two songs comes into view.
     int songsOpened() const { return openedSongs; }
@@ -67,6 +71,11 @@ public:
     // Asks once the questions before it are answered. There is one thing to do for each answer, in the same order.
     // Those that are left out do nothing.
     void ask(Question, std::vector<std::function<void()>> then);
+    // The same for a question about the song in view. While two are open, it says which one that is.
+    void askAboutSong(Question question, std::vector<std::function<void()>> then)
+    {
+        askAbout(*inView, std::move(question), std::move(then));
+    }
 
     // Songs from another folder can still come, and the app has been looking for them for longer than a second.
     bool isLookingForOldSongs() const { return looksForLong; }
@@ -80,7 +89,8 @@ public:
     const BrowsedDisk& diskToBrowse() const { return browsed; }
 
     void newSong();
-    void open(const juce::File&); // Waits until a question that is open has been answered.
+    // Waits until a question that is open has been answered. A song that is not in view gets its file there.
+    void open(const juce::File&, PressedIn = {});
     void save() { saveSong(*inView); }
     void saveAs() { saveSongAs(*inView); }
     // Goes on with a new file in this folder. A song that is there already is only replaced after a question.
@@ -90,7 +100,7 @@ public:
     // for a song without a file.
     void saveNewVersion() { saveNextVersion(*inView, {}); }
     // Asks, and then puts the open song into the file of another one and goes on with that.
-    void overwrite(const juce::File& other, const juce::String& remark) { overwrite(*inView, other, remark); }
+    void overwrite(const juce::File& other, const juce::String& remark, PressedIn = {});
     // Saves the song and gives its file this title as its name. No other file is ever replaced, and if the file cannot
     // get that name, the song is saved under the old one. It does nothing while canRename() is false.
     void rename(const juce::String& title);
@@ -117,13 +127,13 @@ public:
     // Asks once for all versions of a song. They go one after the other, so the newest belongs at the end. Only these
     // files go, and only if they have not changed since the question. None of them can be the open song.
     // One that is open in the other place stays, and the question says so.
-    void deleteVersions(const juce::String& title, const std::vector<juce::File>&);
+    void deleteVersions(const juce::String& title, const std::vector<juce::File>&, PressedIn = {});
     // Puts songs into another folder on the same drive. No other file is ever replaced. If something is in the way of
     // one of them, nothing begins. A song that cannot go stays as it is. The open song stays open, with what is not
     // saved. When some of several have stayed, the desk asks whether to try again. `then` hears how it went at last. It
     // comes once, and it can be at once.
     void moveSongs(const std::vector<juce::File>&, const juce::File& folder,
-                   std::function<void(const SeveralFilesEnd&)> then);
+                   std::function<void(const SeveralFilesEnd&)> then, PressedIn = {});
 
     // Stops the song, asks about an export that runs, finishes the other files, asks about unsaved changes and then
     // calls this, unless the person cancels. It waits until everything that the app had to say was read.
@@ -164,6 +174,7 @@ private:
         std::function<Question(const Error&)> couldNotRead;
         std::optional<int> selectedRow = std::nullopt; // Without one, the whole first column is selected.
         AskToSave askToSave = questions::saveChanges;
+        bool comesIntoView = false; // Else it stays aside when it is for the song that is not in view.
     };
     // Where a file goes, and what the person agreed to replace there.
     struct Place {
@@ -223,6 +234,7 @@ private:
     // to save are those of snapshotOf(own), because the editor has only the song in view.
     struct OpenSong {
         juce::File toldFile = {}; // Whose title the keeper has heard.
+        juce::File opening = {};  // Empty when no file is on its way into it.
         bool savingLosesParts = false;
         int savesAsRunning = 0;
         juce::File savingAs = {}; // Where the last one of them goes.
@@ -236,7 +248,12 @@ private:
 
         juce::File file() const; // Empty when it has none.
         // That one, and the file of a Save as that runs, or of which nobody knows yet how it ended.
-        std::vector<std::filesystem::path> files() const;
+        std::vector<std::filesystem::path> ownFiles() const;
+        std::vector<std::filesystem::path> files() const; // Also the one that is on its way into it.
+    };
+    struct FileToOpen {
+        juce::File file;
+        WhichSong place;
     };
     // It writes the song as it was when they asked for the export. By then, another one can be open.
     struct Export {
@@ -247,33 +264,42 @@ private:
 
     bool isFree() const;
     bool isFreeOrSaysWhy(); // For what a person begins. While the app waits for a chosen folder, it says so.
+    void startWith(OpenSong& own); // The one that another song replaces, or that gets another name or closes.
     void finish();
-    void openWaiting();
+    void doWhatWaits();
 
+    WhichSong placeOf(const OpenSong& own) const { return &own == &songA ? WhichSong::a : WhichSong::b; }
+    // B can have closed by itself since then. It opens again, as the new song that it was.
+    OpenSong& songAt(PressedIn);
+    juce::String titleWithPlace(const OpenSong& own) const; // For a question. The place only while two songs are open.
+    void askAbout(const OpenSong& own, Question, std::vector<Then>);
+    // For an answer. When it has to wait, the person sees why.
+    void showWhenFree(WhichSong);
     SongState snapshotOf(const OpenSong& own) const; // Also of the one that is not in view.
     OpenElsewhere elsewhere(const OpenSong& own) const; // No files while no other song is open.
     std::vector<OpenSong*> allSongs(); // Also B when it has closed, because its keeper goes on.
     void makeSongB();
     void changeSongs(); // Whatever runs.
     void closeUntouchedB();
-    bool isBeingLeft(const OpenSong& own) const { return isBusy && (isClosing || &own == inView); }
+    bool isBeingLeft(const OpenSong& own) const { return isBusy && (isClosing || &own == busyWith); }
     // Runs when no save of any song runs.
     void whenNoSaveRuns(const Then&);
     // Nothing is opened that is open in the other place. It looks at the disk for that.
-    void openUnlessOther(const juce::File&, const Then& open);
+    void openUnlessOther(const OpenSong& own, const juce::File&, const Then& open);
     // Goes ahead unless this file is open in the other place. Then it answers as a save that was refused.
     void unlessOther(const OpenSong& own, const juce::File&, const Then& goAhead, const ThenEnd& refuse,
                      bool isForSave = true);
 
     void replaceSong(OpenSong& own, const Source&);
     void putOnDesk(OpenSong& own, const Source&, const ReadSong&);
-    void showNotOpened(const Source&, const Error&);
+    void showNotOpened(OpenSong& own, const Source&, const Error&);
     void leaveSong(OpenSong& own, const AskToSave&, std::function<void(const Leaving&)> then);
     // Asks about the song in view, and then about the other one if it is open.
     void leaveAllSongs(std::function<void(const std::vector<Leaving>&)> then);
     // From this one on. Those that are saved have none to drop.
     void dropCopies(const std::vector<Leaving>&, const Then& then, std::size_t first = 0);
     bool isStillAgreed(const Leaving&);
+    bool areStillAgreed(const std::vector<Leaving>&); // Else they all stay, with their recovery copies.
     void stayWith(const std::vector<Leaving>&);
     void leaveExport(const Then& close);
     void finishOtherFiles(const Then& close);
@@ -326,7 +352,7 @@ private:
     void askAboutReplacing(const OpenSong& own, const Place&, Then replaceIt, Then elsewhere, Then cancel);
     // Tells the person which files a save has left, and only then lets the keeper forget them.
     void showFilesLeft(OpenSong& own, const SaveEnd&, const Then& then = {});
-    void tellAboutOldSong(const SaveEnd&, const Then& then);
+    void tellAboutOldSong(const OpenSong& own, const SaveEnd&, const Then& then);
     void warnAboutLostParts(OpenSong& own, const Then& goOn, const Then& cancel);
     void lookForChosenFolders();
     void tellWhichAreGone();
@@ -351,10 +377,12 @@ private:
     void endLook(bool isForSave);
     void finishLook();
 
-    void askToDeleteSong(const juce::File&, const juce::String& alsoSay);
-    void askToDeleteVersions(const juce::String& title, const std::vector<juce::File>&, const juce::String& alsoSay);
+    void askToDeleteSong(OpenSong& own, const juce::File&, const juce::String& alsoSay);
+    void askToDeleteVersions(OpenSong& own, const juce::String& title, const std::vector<juce::File>&,
+                             const juce::String& alsoSay);
     // The files as they are now, and whether there is a spare copy of one of them. Then it asks.
-    void askToDelete(const std::vector<juce::File>&, std::function<Question(bool hasCopy)>, const ThenChanged&);
+    void askToDelete(OpenSong& own, const std::vector<juce::File>&, std::function<Question(bool hasCopy)>,
+                     const ThenChanged&);
     void deleteAsAsked(OpenSong& own, const FileStep&, const FileThen&, const SeveralFilesParts::Tried&);
     void moveFile(OpenSong& own, const FileStep&, const SeveralFilesParts::Tried&);
     void changeFiles(const FileWork&, const std::vector<FileStep>& doneBefore = {});
@@ -406,8 +434,8 @@ private:
     int looksBesideSave = 0; // Of these, those for an export, Overwrite or Delete.
     int exportsRunning = 0;
     std::vector<Then> afterChangingFile;
-    std::optional<juce::File> waitingToOpen;
-    juce::File opening; // Empty when no file is on its way to the desk.
+    std::optional<FileToOpen> waitingToOpen;
+    std::optional<WhichSong> waitingToShow;
     int openedFiles = 0;
     int openedSongs = 0;
     int changedFiles = 0;
@@ -435,6 +463,7 @@ private:
     std::unique_ptr<SongAside> aside; // The one that is not in view. It is there as long as songB.
     bool isBOpen = false;
     OpenSong* inView = &songA;
+    const OpenSong* busyWith = &songA; // Only counts while isBusy.
     std::optional<WhichSong> toldPlaying;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongDesk)

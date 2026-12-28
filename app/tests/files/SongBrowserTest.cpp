@@ -580,6 +580,60 @@ TEST_CASE("browsing: a save gives the open song its new place, and another song 
     CHECK(rig.shown() == "Demos/, Old/, Bus, Tram"); // The new song is the open one, and it has no row.
 }
 
+TEST_CASE("browsing: what was pressed for one song is done for that one, also when the other one is in view by then")
+{
+    Browsing rig{30, 10'000};
+    auto& desk = rig.rig.desk;
+    const auto tram = rig.songs / "Tram.rib";
+    test::DeskRig::putOnDisk(fileOf(tram), "tram");
+    rig.openSong(rig.songs / "Bus.rib");
+    rig.addToKeeper(tram);
+    desk.show(WhichSong::b);
+    juce::File fileInB;
+    SUBCASE("a new song comes into view")
+    {
+        rig.rig.edit(144);
+    }
+    SUBCASE("a song in another folder comes into view")
+    {
+        fileInB = fileOf(rig.stick / "Band/Car.rib");
+    }
+    SUBCASE("a song in the same folder comes into view")
+    {
+        fileInB = fileOf(rig.songs / "Van.rib");
+        rig.disk.addSong(pathTo(fileInB), 3);
+    }
+    if (fileInB != juce::File{})
+        rig.openSong(pathTo(fileInB));
+    CAPTURE(fileInB.getFileName());
+    for (const juce::String button : {"Overwrite", "Delete", "Open"}) {
+        CAPTURE(button);
+        desk.show(WhichSong::a);
+        rig.settle();
+        rig.goTo(rig.songs);
+        rig.choose(tram);
+        rig.disk.stopAnswering(rig.songs);
+        if (button == "Overwrite")
+            rig.browser.overwrite(*rig.browser.chosen(), {});
+        else
+            button == "Delete" ? rig.browser.deleteChosen() : rig.browser.openChosen();
+        desk.show(WhichSong::b);
+        rig.rig.settle();
+        REQUIRE(desk.question() == nullptr);
+        rig.disk.letAnswer(rig.songs);
+        if (button == "Open") {
+            CHECK(rig.waitUntil([&] { return rig.rig.keeper->file() == tram; }));
+        } else {
+            REQUIRE(rig.waitUntil([&] { return desk.question() != nullptr; }));
+            CHECK(rig.rig.asked().contains(questions::quoted(button == "Delete" ? "Tram.rib" : "Bus (A)")));
+            rig.rig.answer("Cancel");
+        }
+        rig.settle();
+        CHECK(desk.songInView() == WhichSong::b);
+        CHECK(desk.file() == fileInB);
+    }
+}
+
 TEST_CASE("browsing: while the shown folder is read again, its songs stay in sight")
 {
     Browsing rig;
@@ -770,6 +824,33 @@ TEST_CASE("browsing: both open songs are marked, and the one that comes into vie
         CHECK(rig.shownFolder() == rig.text(rig.songs / "Demos"));
         CHECK(rig.shown() == "Ferry");
         CHECK(rig.browser.folderToSaveIn() == rig.songs / "Demos");
+    }
+}
+
+TEST_CASE("browsing: a song on its way into the other place gets its mark once it is open there")
+{
+    Browsing rig;
+    const auto tram = rig.songs / "Tram.rib";
+    rig.openSong(rig.songs / "Bus.rib");
+    rig.rig.edit(133);
+    rig.addToKeeper(tram);
+    rig.show(WhichSong::b);
+    rig.goTo(rig.songs);
+    rig.rig.desk.open(fileOf(tram), WhichSong::a);
+    rig.settle();
+    REQUIRE(rig.rig.asked() == "You are about to lose changes in " + questions::quoted("Bus (A)") + ".");
+    CHECK(rig.shown() == "Demos/, Old/, Tram, Bus+");
+    SUBCASE("it opens")
+    {
+        rig.rig.answer("Lose changes");
+        rig.settle();
+        CHECK(rig.shown() == "Demos/, Old/, Tram+, Bus");
+    }
+    SUBCASE("it does not")
+    {
+        rig.rig.answer("Cancel");
+        rig.settle();
+        CHECK(rig.shown() == "Demos/, Old/, Tram, Bus+");
     }
 }
 

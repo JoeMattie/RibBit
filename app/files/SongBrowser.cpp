@@ -156,8 +156,7 @@ bool SongBrowser::isAway() const
 // In the folder that is shown already. Its rows stay in sight while it is read again.
 void SongBrowser::chooseOpenSong()
 {
-    checking.forget();
-    forSong.end();
+    stopChecking();
     lastMoved.reset();
     chosenPath = openFile;
     followsOpenSong = true;
@@ -244,10 +243,9 @@ void SongBrowser::showDrives(const Path& toChoose)
 void SongBrowser::leave()
 {
     reader.stop();
-    checking.forget();
     comparing.forget();
     forFolder.end();
-    forSong.end();
+    stopChecking();
     showsDrives = isLost = isReading = isRead = false;
     trouble.clear();
     parent.clear();
@@ -261,6 +259,16 @@ void SongBrowser::leave()
     otherRows.clear();
     ++visited;
     changes.sendChangeMessage();
+}
+
+// Somebody who goes on does not expect the last song to open any more. But when only the other song comes into view,
+// what was pressed goes ahead for the one before.
+void SongBrowser::stopChecking()
+{
+    if (keepsChecking)
+        return;
+    checking.forget();
+    forSong.end();
 }
 
 void SongBrowser::refresh()
@@ -377,13 +385,14 @@ void SongBrowser::changeListenerCallback(juce::ChangeBroadcaster*)
     const auto isOther = std::exchange(openFile, file) != file;
     const auto isOtherSong = std::exchange(songsOpened, desk.songsOpened()) != desk.songsOpened();
     const auto mayBeOthers = std::exchange(filesChanged, desk.filesChanged()) != desk.filesChanged();
-    const auto hasChangedOver = std::exchange(inView, desk.songInView()) != desk.songInView();
+    const auto isFromOtherPlace = std::exchange(inView, desk.songInView()) != desk.songInView();
     const auto otherBefore = std::exchange(otherSong, desk.otherSong());
-    if (hasChangedOver)
+    if (isFromOtherPlace)
         std::swap(openRows, otherRows);
-    if (isOther && !file.empty()) { // The other of two songs is in view, or it was saved under a new name.
+    if (isOther && !file.empty()) { // It was saved under a new name, or it is the other one of two.
         const auto lastMove = lastMoved;
-        hasChangedOver && folderToSaveIn() == openFile.parent_path() ? chooseOpenSong() : goHome();
+        const juce::ScopedValueSetter<bool> goesAhead{keepsChecking, isFromOtherPlace};
+        isFromOtherPlace && folderToSaveIn() == openFile.parent_path() ? chooseOpenSong() : goHome();
         if (lastMove && lastMove->whyNot)
             lastMoved = lastMove; // Nobody has gone on from there, and may not have seen yet that the song stays.
         return;
@@ -521,8 +530,7 @@ void SongBrowser::choose(const Path& path)
         return;
     followsOpenSong = false;
     lastMoved.reset();
-    checking.forget(); // Somebody who goes on does not expect the last song to open any more.
-    forSong.end();
+    stopChecking();
     changes.sendChangeMessage();
 }
 
@@ -540,30 +548,36 @@ void SongBrowser::openChosen()
     else if (row != nullptr && row->kind != Row::Kind::song)
         goTo(Path{row->path});
     else
-        check(row, [this](const auto& files) { desk.open(files.back()); }, Reason::open);
+        check(row, [this](const auto& files, WhichSong place) { desk.open(files.back(), place); }, Reason::open);
 }
 
 void SongBrowser::deleteChosen()
 {
     if (const auto* row = chosen())
-        check(row, [this, song = row->name](const auto& files) { desk.deleteVersions(song, files); }, Reason::remove);
+        check(
+            row,
+            [this, song = row->name](const auto& files, WhichSong place) { desk.deleteVersions(song, files, place); },
+            Reason::remove);
 }
 
 void SongBrowser::overwrite(const Row& song, const juce::String& remark)
 {
-    check(&song, [this, remark](const auto& files) { desk.overwrite(files.back(), remark); }, Reason::overwrite);
+    check(
+        &song, [this, remark](const auto& files, WhichSong place) { desk.overwrite(files.back(), remark, place); },
+        Reason::overwrite);
 }
 
 // What comes after this uses the thread that saves, so a drive that does not answer must not get that far. And another
 // program can have renamed or deleted the song.
-void SongBrowser::check(const Row* row, std::function<void(const std::vector<juce::File>&)> then, Reason reason)
+void SongBrowser::check(const Row* row, ThenDo then, Reason reason)
 {
     if (row == nullptr || row->kind != Row::Kind::song || (reason == Reason::open ? !canOpen(*row) : isOpenSong(*row)))
         return;
     const auto files = reason == Reason::remove ? row->files() : std::vector{row->path};
     forSong.begin(disk);
     checking.ask([&drive = disk.disk, files, open = openFile] { return lookBefore(drive, files, open); },
-                 [this, then = std::move(then), reason, open = openFile, newest = row->path](const Checked& now) {
+                 [this, then = std::move(then), reason, open = openFile, newest = row->path,
+                  place = inView](const Checked& now) {
                      forSong.end();
                      changes.sendChangeMessage();
                      const auto name = fileOf(newest).getFileName();
@@ -576,10 +590,10 @@ void SongBrowser::check(const Row* row, std::function<void(const std::vector<juc
                      if (reason == Reason::remove && now.isOpen == LeadsToOpenSong::nobodyKnows)
                          return desk.ask(questions::couldNotDelete(name), {});
                      if (now.isOpen == LeadsToOpenSong::yes)
-                         return then({fileOf(open)});
+                         return then({fileOf(open)}, place);
                      std::vector<juce::File> there;
                      std::ranges::transform(now.files, std::back_inserter(there), fileOf);
-                     then(there);
+                     then(there, place);
                  });
 }
 
@@ -625,7 +639,7 @@ void SongBrowser::moveSong(const Row& song, const Row& onto)
     forMove.begin(disk, true);
     lookingToMove.ask(
         [&drive = disk.disk, files, target, open = openFile] { return lookBeforeMove(drive, files, target, open); },
-        [this](const ToMove& now) {
+        [this, place = inView](const ToMove& now) {
             forMove.end();
             if (now.found != DiskResult::done) {
                 refresh();
@@ -637,10 +651,11 @@ void SongBrowser::moveSong(const Row& song, const Row& onto)
                 nowMoving.name = textFor(now.files.front().stem());
             std::vector<juce::File> songs;
             std::ranges::transform(now.files, std::back_inserter(songs), fileOf);
-            desk.moveSongs(songs, fileOf(now.folder), [this, isHere = std::weak_ptr{life}](const SeveralFilesEnd& end) {
+            const auto tell = [this, isHere = std::weak_ptr{life}](const SeveralFilesEnd& end) {
                 if (!isHere.expired())
                     severalMoved(end);
-            });
+            };
+            desk.moveSongs(songs, fileOf(now.folder), tell, place);
         });
 }
 

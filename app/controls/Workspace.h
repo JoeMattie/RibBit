@@ -159,6 +159,9 @@ public:
     /// Both songs share the cursor, the selected slots, what copy() holds and the step of the playhead. What a hand has
     /// begun ends in the song where it belongs, such as a drag, a chord or a recording. Record is off then.
     void swapSong(SongAside&);
+    /// Opens another song in place of the one that is not in view, and starts it afresh as openSong() does. The one in
+    /// view goes on. On an Error the other one stays as it was, and plays on.
+    Status openAside(SongAside&, Song, std::optional<int> selectedRow = std::nullopt);
     /// Whether the song that is heard is the one that is not in view. After Play in this one, that one goes on to the
     /// end of its step. Until then, both this and isPlaying() are true.
     bool isPlayingInBackground() const;
