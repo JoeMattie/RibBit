@@ -45,6 +45,13 @@ void write(HeardEffect& effect, HeardValue value)
         found->*member = static_cast<Value>(static_cast<int>(value.now));
 }
 
+template <std::size_t band, auto member, int partsInOne = 1>
+void writeToBand(HeardEffect& effect, HeardValue value)
+{
+    if (auto* found = std::get_if<HeardEq>(&effect))
+        found->bands[band].*member = {value.now / partsInOne, value.slides};
+}
+
 /// In the order of effectControls(). A test compares the two.
 constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> writers{
     write<&HeardDelay::isOn>,
@@ -66,6 +73,21 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardFilter::cutoff>,
     write<&HeardFilter::resonance>,
     write<&HeardEq::isOn>,
+    writeToBand<0, &HeardEqBand::frequency>,
+    writeToBand<0, &HeardEqBand::gain, 2>,
+    writeToBand<0, &HeardEqBand::q, 10>,
+    writeToBand<1, &HeardEqBand::frequency>,
+    writeToBand<1, &HeardEqBand::gain, 2>,
+    writeToBand<1, &HeardEqBand::q, 10>,
+    writeToBand<2, &HeardEqBand::frequency>,
+    writeToBand<2, &HeardEqBand::gain, 2>,
+    writeToBand<2, &HeardEqBand::q, 10>,
+    writeToBand<3, &HeardEqBand::frequency>,
+    writeToBand<3, &HeardEqBand::gain, 2>,
+    writeToBand<3, &HeardEqBand::q, 10>,
+    writeToBand<4, &HeardEqBand::frequency>,
+    writeToBand<4, &HeardEqBand::gain, 2>,
+    writeToBand<4, &HeardEqBand::q, 10>,
     write<&HeardCompressor::isOn>,
     write<&HeardCompressor::threshold>,
     write<&HeardCompressor::ratio, 2>,
