@@ -26,11 +26,15 @@ public:
     std::vector<std::string> folders() const override { return list.folders(); }
     // These are refused until the list has been read, which takes a moment after the start.
     Status makeFolder(const std::string& name) override;
+    Status renameFolder(const std::string& folder, const std::string& newName) override;
+    Status removeFolder(const std::string& folder) override;
     Status save(OwnPreset) override;
     Status replace(OwnPresetNumber, OwnPreset) override;
     void saveOver(OwnPresetNumber, OwnPreset, std::function<void(const SavedOver&)> then) override;
+    void whenSaved(OwnPresetNumber, std::function<void(const OwnPresetId&)> then) override;
     Status rename(const OwnPresetId&, const std::string& newName) override;
     Status remove(const OwnPresetId&) override;
+    Status move(OwnPresetNumber, const OwnPresetId& to) override;
     Status mayTake(const OwnPresetId&, OwnPresetNumber) override;
     bool areKeptForNextTime() const override { return true; }
 
@@ -48,23 +52,39 @@ private:
     struct Unreadable;
     struct Found;
     struct Saved;
+    struct MovedOnDisk;
+    struct RenamedFolder;
     struct SavedIfKnown;
     struct LookedAgain;
     struct NewOnDisk;
     struct KnownSound;
 
+    // Of a folder that somebody renames or deletes. The person hears about all of them at once.
+    struct Staying {
+        juce::StringArray sounds;
+        std::optional<Error> why;
+        Status mayGo = Done{}; // Only for the thread of the files.
+    };
+    using Together = std::shared_ptr<Staying>;
+
     void show(const Found&);
+    void rememberCustom1();
     template <typename Work, typename Then>
     void changeFiles(OwnPresetNumber, Work, Then);
     void write(const OwnPreset&);
+    Status move(OwnPresetNumber, const OwnPresetId& to, const Together&);
+    Status remove(const OwnPresetId&, const Together&);
+    Status moveAll(const std::string& folder, const std::string& newName);
+    void removeEmptyFolder(const std::string& folder, const Together&);
     void showWritten(const OwnPreset&, const Saved&);
     void takeBack(const OwnPreset& before);
     void rememberEnd(OwnPresetNumber, const SaveEnd&);
     bool isNotSaved(OwnPresetNumber) const;
+    void renameFile(const OwnPresetId&, const OwnPreset& renamed);
     OwnPresetNumber numberForLateRename(const OwnPreset& renamed);
     std::vector<OwnPreset> onlyInList() const;
     void tell(const std::vector<SaveEnd>& news);
-    void showName(OwnPresetNumber, const std::string& onDisk);
+    void showAs(OwnPresetNumber, const OwnPresetId& onDisk);
     void showLateRename(const SaveEnd&);
     void lookAfterLateRename(OwnPresetNumber lateOne);
     void tellAboutFilesOf(const SaveEnd&);

@@ -51,18 +51,20 @@ void addChangedBack(juce::RectangleList<int>& areas, const GridLayout& layout, c
 }
 
 // One note can change how its whole tail looks, and that of the note before it. A turn of a control can change all of
-// them. They are one area together, because macOS goes through all that it draws again for each area.
+// them, and so can another colour of an instrument when it shows in the notes. They are one area together, because
+// macOS goes through all that it draws again for each area.
 void addChangedTails(juce::RectangleList<int>& areas, const GridLayout& layout, const GridPicture& before,
                      const GridPicture& after)
 {
-    if (before.tails == after.tails)
+    if (before.tails == after.tails && before.instrumentColours == after.instrumentColours)
         return;
     juce::Rectangle<float> all;
     const auto addThoseMissingIn = [&](const NoteTails& others, const NoteTails& tails) {
         for (int track = 0; track < trackCount; ++track) {
             const auto index = static_cast<size_t>(track);
             for (const auto& note : tails[index])
-                if (std::ranges::find(others[index], note) == others[index].end())
+                if (std::ranges::find(others[index], note) == others[index].end() ||
+                    colourOf(note, before.instrumentColours) != colourOf(note, after.instrumentColours))
                     all = all.getUnion(tailBounds(layout, track, note.tail));
         }
     };

@@ -200,6 +200,7 @@ void SongDesk::finishBeforeClosing(OtherFiles& files)
     otherFiles = &files;
     files.fileWasSaved = [this](const SaveEnd& end) { spare.saved(end); };
     files.fileIsGone = [this](const DeletedFile& file) { spare.deleted(file); };
+    files.fileWasRenamed = [this](const RenameEnd& end) { spare.renamed(end); };
     spare.soundsHaveCome = [&files] { files.lookForNew(); };
 }
 

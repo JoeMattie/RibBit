@@ -179,6 +179,8 @@ bool isFileDeleted(Disk& disk, const std::filesystem::path& file);
 /// Of the drive on which this folder has its place now, also when there is no such folder.
 std::string numberOfDriveAround(Disk& disk, std::filesystem::path folder);
 
+/// Such as the file that appears when somebody only opens a folder in Finder.
+bool isMadeBySystem(const FileInFolder& file);
 /// Nothing is in it but what the system itself puts there. A folder that cannot be read is not empty.
 bool isMissingOrEmpty(Disk& disk, const std::filesystem::path& folder);
 

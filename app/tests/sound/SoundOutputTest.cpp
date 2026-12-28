@@ -261,7 +261,9 @@ TEST_CASE("the delay counts how late the source plays too")
     CHECK(studio.output->delaySeconds() == doctest::Approx(0.020));
 
     LiveEngine engine;
-    EngineSource engineSource{engine};
+    juce::PropertySet settings;
+    ListeningVolume volume{settings};
+    EngineSource engineSource{engine, volume};
     engineSource.prepare(48000, 480);
     CHECK(engineSource.delayFrames() == 96); // The limiter looks 2 ms ahead.
 }
@@ -276,7 +278,9 @@ TEST_CASE("the line reaches a step at the moment when its note is heard")
         REQUIRE(editor.open(song).ok());
         LiveEngine engine;
         engine.setSong(editor.snapshot());
-        EngineSource source{engine};
+        juce::PropertySet settings;
+        ListeningVolume volume{settings};
+        EngineSource source{engine, volume};
 
         FakeComputer computer;
         computer.sampleRate = rate;
@@ -325,7 +329,9 @@ TEST_CASE("the engine learns when the device asked for a block, also when it get
         Editor editor;
         LiveEngine engine;
         engine.setSong(editor.snapshot());
-        EngineSource source{engine};
+        juce::PropertySet settings;
+        ListeningVolume volume{settings};
+        EngineSource source{engine, volume};
         auto manager = std::make_unique<FakeDeviceManager>(computer);
         auto& devices = *manager;
         SoundOutput output{source, std::move(manager)};

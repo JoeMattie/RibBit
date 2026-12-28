@@ -138,7 +138,8 @@ public:
 
 private:
     SongAside other;
-    EngineSource engineSource{engine};
+    ListeningVolume listeningVolume{settings};
+    EngineSource engineSource{engine, listeningVolume};
     SoundOutput sound{engineSource};
     MidiKeyboards midi;
     SongDesk desk{editor, workspace, settings, SongFiles::none()};
@@ -152,6 +153,7 @@ private:
                        .workspace = workspace,
                        .toggles = toggles,
                        .sound = sound,
+                       .listeningVolume = listeningVolume,
                        .midi = midi,
                        .settings = settings,
                        .panels = *this,

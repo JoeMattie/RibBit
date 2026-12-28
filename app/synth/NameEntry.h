@@ -17,8 +17,9 @@ public:
     // when the line has warned about it, or nothing for a new sound.
     using Accept = std::function<Status(const juce::String& name, const std::optional<SoundId>& toReplace)>;
 
-    // For a new preset in this folder. Another one with this name in there is replaced, after a warning.
-    void openForSaving(const SoundFolder&, const juce::String& suggestion, Accept);
+    // For a new preset in this folder. Another one with this name in there is replaced, after a warning. With
+    // `isFileGone`, the one that has the suggested name is only in the list any more, so saving it again loses nothing.
+    void openForSaving(const SoundFolder&, const juce::String& suggestion, Accept, bool isFileGone = false);
     // Another folder for it. A name that somebody has typed stays.
     void saveInto(const SoundFolder&, const juce::String& suggestion);
     // Where it goes. Nothing while the line gives an old sound another name.
@@ -26,6 +27,10 @@ public:
     // For a preset that has a name. It cannot take the name of another one in its folder.
     void openForRenaming(const juce::String& oldName, const SoundFolder&, Accept);
     void openForFolder(const juce::String& suggestion, Accept);
+    void openForRenamingFolder(const std::string& old, Accept);
+    // For an own sound that goes into this folder, where it cannot keep its name.
+    void openForMoving(const std::string& folder, const juce::String& suggestion, Accept);
+    bool isForNewFolder() const { return purpose == Purpose::newFolder; }
     // For a new wave that is still being made. It leaves the keyboard where it is, and nobody can agree before
     // setReady(true). Another one with this name is replaced, after a warning.
     void openBesideWork(const OwnPresetId& suggestion, Accept);
@@ -39,11 +44,17 @@ public:
     void resized() override;
 
 private:
-    enum class Purpose { newSound, oldSound, newFolder, newWave };
+    enum class Purpose { newSound, oldSound, movedSound, newFolder, oldFolder, newWave };
 
     void open(const juce::String& name, const SoundFolder&, Purpose, Accept);
+    bool isForFolder() const { return purpose == Purpose::newFolder || purpose == Purpose::oldFolder; }
+    bool mayReplace() const { return purpose == Purpose::newSound || purpose == Purpose::newWave; }
     std::optional<juce::String> problemWithSoundName(const juce::String& typed) const;
     void showWhatNameMeans();
+    juce::String wordOnButton() const;
+    juce::String whatButtonDoes() const;
+    juce::String whatHappens() const;
+    bool losesOther() const { return toReplace && toReplace != withoutFile; }
     void accept();
     void say(const juce::String&, look::ColourName = &look::Skin::warning);
 
@@ -51,7 +62,8 @@ private:
     juce::String startName; // The one that the line began with.
     SoundFolder folder;
     Purpose purpose;
-    std::optional<SoundId> toReplace; // When there is one, Return does nothing. It takes a click on Replace.
+    std::optional<SoundId> toReplace;   // While it would be lost, Return does nothing. It takes a click on Replace.
+    std::optional<SoundId> withoutFile; // The one that is only in the list.
     Accept acceptName;
     bool isReady = true;
     TextField name;

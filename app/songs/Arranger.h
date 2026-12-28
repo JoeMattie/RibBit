@@ -106,6 +106,7 @@ private:
     const Editor& editor; // Changes go through the Workspace.
     Workspace& workspace;
     CopiedColumns copied; // As they were when Copy was pressed
+    std::optional<Identity> copiedFrom; // The song
     bool copiedInTrackLock = false;
     bool tookOutCopy = false;
 

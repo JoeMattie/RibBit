@@ -1,17 +1,13 @@
 #pragma once
 
-#include "synth/engine/LiveEngine.h"
+#include "../sound/UntilHeard.h"
 
-#include <deque>
 #include <utility>
 
 namespace iconsequence {
 
-// The step that is heard now, for anything that shows playback.
-//
-// The engine works out sound some time before the sound device plays it. That is around 10 ms for a good
-// sound card and 200 ms or more for wireless headphones. This holds each change back for as long, so the
-// screen and the ears agree. Starting, jumping and stopping are held back too.
+// The step that is heard now, for anything that shows playback. Starting, jumping and stopping are held back too, see
+// UntilHeard.
 //
 // With two songs, each has a playhead of its own, as in LiveEngine.
 class HeardPlayhead {
@@ -34,13 +30,8 @@ public:
     double delaySeconds() const { return delay; }
 
 private:
-    struct Change {
-        Clock::time_point heardAt;
-        Playhead playhead;
-    };
-
     struct OneSong {
-        std::deque<Change> waiting;
+        UntilHeard<Playhead> waiting;
         Playhead current;
 
         bool update(const Playhead& workedOut, Clock::time_point now, double secondsToEars);
