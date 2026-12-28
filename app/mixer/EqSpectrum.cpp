@@ -1,0 +1,102 @@
+#include "EqSpectrum.h"
+#include "core/model/Eq.h"
+#include "synth/instruments/WaveTable.h"
+
+#include <cmath>
+#include <complex>
+#include <numbers>
+
+namespace iconsequence::mixer {
+
+namespace {
+constexpr float fallPerSecond = 40; // In decibels, as for the meters of the faders.
+
+// A piece of sound has to begin and end softly, or its edges would look like tones.
+std::vector<double> softEdges(size_t size)
+{
+    std::vector<double> window(size);
+    for (size_t index = 0; index < size; ++index)
+        window[index] =
+            0.5 - 0.5 * std::cos(2 * std::numbers::pi * static_cast<double>(index) / static_cast<double>(size));
+    return window;
+}
+
+// The levels of tones that lie at even distances, from 0 Hz to half the sample rate.
+class ToneLevels {
+public:
+    ToneLevels(StereoBlock sound, double sampleRate)
+        : tonesPerHertz(static_cast<double>(sound.left.size()) / sampleRate), decibels(sound.left.size() / 2 + 1)
+    {
+        const auto size = sound.left.size();
+        static const auto window = softEdges(WatchedEq::mostFrames);
+        jassert(window.size() == size);
+        // Both sides go through together. Afterwards, a tone and its mirror image hold the power of both.
+        std::vector<std::complex<double>> values(size);
+        for (size_t index = 0; index < size; ++index)
+            values[index] = {window[index] * sound.left[index], window[index] * sound.right[index]};
+        addUpHarmonics(values);
+        for (size_t tone = 0; tone < decibels.size(); ++tone) {
+            const double power = std::norm(values[tone]) + std::norm(values[(size - tone) % size]);
+            const double ofFullScale = 4 * power / (static_cast<double>(size) * static_cast<double>(size));
+            decibels[tone] = static_cast<float>(10 * std::log10(ofFullScale + 1e-12));
+        }
+    }
+
+    float loudestBetween(double lowHertz, double highHertz) const
+    {
+        const double low = lowHertz * tonesPerHertz;
+        const double high = highHertz * tonesPerHertz;
+        float loudest = std::max(at(low), at(high));
+        for (auto tone = static_cast<size_t>(std::ceil(low)); tone < high && tone < decibels.size(); ++tone)
+            loudest = std::max(loudest, decibels[tone]);
+        return loudest;
+    }
+
+private:
+    float at(double place) const
+    {
+        const auto below = static_cast<size_t>(place);
+        if (below + 1 >= decibels.size())
+            return EqSpectrum::bottom; // Such high tones do not exist at this sample rate.
+        return std::lerp(decibels[below], decibels[below + 1], static_cast<float>(place - std::floor(place)));
+    }
+
+    double tonesPerHertz;
+    std::vector<float> decibels;
+};
+
+EqSpectrum::Levels levelsOfNewest(const WatchedEq& sound, double sampleRate)
+{
+    std::vector<float> left(WatchedEq::mostFrames), right(left.size());
+    sound.copyNewest({left, right});
+    const ToneLevels tones{{left, right}, sampleRate};
+
+    constexpr double lowest = EqFrequency::lowest, highest = EqFrequency::highest;
+    const auto hertzAt = [](int column) {
+        return lowest * std::pow(highest / lowest, static_cast<double>(column) / EqSpectrum::columnCount);
+    };
+    EqSpectrum::Levels levels;
+    for (int column = 0; column < EqSpectrum::columnCount; ++column)
+        levels[static_cast<size_t>(column)] = tones.loudestBetween(hertzAt(column), hertzAt(column + 1));
+    return levels;
+}
+} // namespace
+
+bool EqSpectrum::update(const WatchedEq& sound, double sampleRate, Clock::time_point now, double delaySeconds)
+{
+    const auto frames = sound.framesHeard();
+    if (std::exchange(framesSeen, frames) != frames) // Without new sound, the old one must not stay.
+        waiting.add(levelsOfNewest(sound, sampleRate), now, delaySeconds);
+
+    const auto before = std::exchange(lastUpdate, now).value_or(now);
+    const auto fall = fallPerSecond * std::chrono::duration<float>(now - before).count();
+    auto levels = shown;
+    for (auto& level : levels)
+        level = std::max(bottom, level - fall);
+    while (const auto next = waiting.next(now))
+        std::transform(levels.begin(), levels.end(), next->begin(), levels.begin(),
+                       [](float falling, float heard) { return std::max(falling, heard); });
+    return std::exchange(shown, levels) != levels;
+}
+
+} // namespace iconsequence::mixer

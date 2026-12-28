@@ -2,11 +2,12 @@
 
 #include "EqBands.h"
 #include "EqCurve.h"
+#include "EqSpectrum.h"
 #include "LargeView.h"
 
 namespace iconsequence::mixer {
 
-// The large view of an EQ: the curve, and the settings of its five bands.
+// The large view of an EQ: the curve, what is heard through it, and the settings of its five bands.
 class EqView final : public LargeView, private juce::ChangeListener {
 public:
     explicit EqView(AppContext&);
@@ -16,10 +17,11 @@ public:
     juce::Component& settings() override { return bands; }
     std::vector<SliderBox*> boxes() const override { return bands.boxes(); }
 
-    void open(int) override {} // Everything that it shows comes with the EQ itself.
-    void close() override { forgetInput(); }
+    void open(int place) override;
+    void close() override;
     void show(const Effect&) override;
     void forgetInput() override;
+    void moveWithSound() override;
     juce::String hint() const override;
 
 private:
@@ -27,7 +29,9 @@ private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override { useSampleRate(); }
     void useSampleRate();
 
-    SoundOutput& sound;
+    AppContext& context;
+    double sampleRate = 48000; // Until there is a sound device.
+    EqSpectrum spectrum;
     EqCurve curve;
     EqBands bands;
 

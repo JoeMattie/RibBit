@@ -452,3 +452,55 @@ TEST_CASE("every tone and every gain can be reached with a hand, and a point at 
         CHECK(rig.eq().bands[0] == Eq{}.bands[0]);
     }
 }
+
+TEST_CASE("the tones that go through the EQ move behind its curve, and only while the large view is open")
+{
+    EqRig rig;
+    rig.put(0, 0, test::noteWith(60));
+    REQUIRE(rig.app.workspace.change(setSend(0, 3, Volume{100})));
+    rig.deliverChanges();
+    const auto letItPlay = [&](int times) {
+        for (int time = 0; time < times; ++time) {
+            rig.run(4800);
+            test::letTimeGoBy(100);
+        }
+    };
+    const auto isGround = [&](double hertz, double decibels) {
+        const auto place = rig.curve()->placeOf(hertz, decibels).toInt();
+        const auto image = rig.curve()->createComponentSnapshot(rig.curve()->getLocalBounds());
+        return image.getPixelAt(place.x, place.y) == look::colour::page;
+    };
+    const auto& watched = rig.app.engine.watchedEq();
+    constexpr double ofTheNote = 262, low = -14; // Near the bottom, between the lines of the scale.
+
+    rig.app.workspace.togglePlay();
+    letItPlay(1);
+    CHECK(watched.framesHeard() == 0);
+    rig.open();
+    CHECK(isGround(ofTheNote, low));
+    letItPlay(2);
+    CHECK_FALSE(isGround(ofTheNote, low));
+
+    SUBCASE("after a stop it goes down to the bottom")
+    {
+        rig.app.workspace.togglePlay();
+        letItPlay(30);
+        CHECK(isGround(ofTheNote, low));
+    }
+    SUBCASE("the way back ends it")
+    {
+        rig.press("Edit FX 4");
+        const auto before = watched.framesHeard();
+        letItPlay(2);
+        CHECK(watched.framesHeard() == before);
+        rig.open();
+        CHECK(isGround(ofTheNote, low));
+    }
+    SUBCASE("so does a Mixer that closes")
+    {
+        rig.panel.reset();
+        const auto before = watched.framesHeard();
+        rig.run(4800);
+        CHECK(watched.framesHeard() == before);
+    }
+}

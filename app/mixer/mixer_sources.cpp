@@ -5,6 +5,7 @@
 #include "EqBands.cpp"
 #include "EqCurve.cpp"
 #include "EqSettings.cpp"
+#include "EqSpectrum.cpp"
 #include "EqView.cpp"
 #include "LevelBlocks.cpp"
 #include "LevelMeters.cpp"

@@ -48,7 +48,7 @@ private:
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override { showSong(); }
     void showSong();
-    void moveMeters();
+    void moveWithSound();
 
     AppContext& context;
     Identity shownSong;
@@ -72,7 +72,7 @@ private:
     std::optional<OpenView> open;
 
     mixer::LevelMeters meters;
-    juce::TimedCallback meterPace{[this] { moveMeters(); }};
+    juce::TimedCallback meterPace{[this] { moveWithSound(); }};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanel)
 };
