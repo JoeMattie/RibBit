@@ -530,7 +530,7 @@ void MixerPanel::showSong()
 /// All in one go, because each picture of the window costs time, however little of it is new.
 void MixerPanel::moveWithSound()
 {
-    const auto now = mixer::LevelMeters::Clock::now();
+    const auto now = clock();
     if (meters.update(context.engine.takeLevels(), now, context.heard.delaySeconds()))
         board.showMeters(meters.places());
     followSquash(now);
@@ -577,25 +577,17 @@ void MixerPanel::followReverbs(LiveEngine::Clock::time_point now)
             card->swimOn(seconds);
 }
 
-// The dolphins have two pictures for each step. They go by the step that is heard, so they jump with the song.
+// The dolphins go by the place in the song that is heard, and not by when the mixer looks. So they jump with the song.
 void MixerPanel::followPumpers(LiveEngine::Clock::time_point now)
 {
+    // Also while none is in view, so that it is right at once when one comes.
+    motion.update(context.engine, now, context.heard.delaySeconds());
     const auto& heard = context.heard.heard();
-    if (std::exchange(danced, heard.position) != heard.position)
-        dancedSince = now;
-    const auto isStereoInView = [this](const auto* card) { return card->hasStereo() && shelf.isInView(*card); };
-    if (std::none_of(cards.begin(), cards.end(), isStereoInView))
-        return;
-
-    std::optional<int> halfSteps;
-    if (heard.state == PlayState::playing && !showsLessMovement()) {
-        const auto secondsOfStep =
-            framesPerStep(context.editor.song().tempo, 1) * (context.workspace.isAtHalfSpeed() ? 2 : 1);
-        const bool isSecondHalf = std::chrono::duration<double>(now - dancedSince).count() >= secondsOfStep / 2;
-        halfSteps = 2 * heard.position.step + (isSecondHalf ? 1 : 0);
-    }
+    const bool dances =
+        heard.state == PlayState::playing && isMakingSound(context.engine, now) && !showsLessMovement();
+    const auto halfSteps = dances ? std::optional{mixer::halfStepsAt(motion.stepNow(heard))} : std::nullopt;
     for (auto* card : cards)
-        if (isStereoInView(card))
+        if (card->hasStereo() && shelf.isInView(*card))
             card->danceTo(halfSteps);
 }
 

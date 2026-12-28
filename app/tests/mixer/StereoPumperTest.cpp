@@ -7,6 +7,7 @@
 #include "mixer/pedals/StereoPumper.h"
 
 #include <cmath>
+#include <map>
 
 using namespace iconsequence;
 
@@ -747,26 +748,39 @@ TEST_CASE("while the song plays, the value on the glass follows the notes, and a
 }
 
 namespace {
-// The song plays, and the screen is drawn again in between as in the app.
+// The song plays in made-up time, and the mixer looks at it every 50 ms, as in the app.
 struct DancingRig : StereoRig {
-    explicit DancingRig(const Pumper& pumper = {}) : StereoRig(pumper)
+    explicit DancingRig(Tempo tempo = Tempo{60}, const Pumper& pumper = {}, Song song = songWithFourPatterns())
     {
-        REQUIRE(app.workspace.change(setTempo(Tempo{60}))); // A step has 250 ms.
+        song.tempo = tempo;
+        song.effects[0] = pumper;
+        REQUIRE(app.workspace.openSong(song).ok());
         settle();
-        app.engine.play({0, 0});
+        panel->clock = [this] { return now(); };
+        look(); // The sound works nothing out for the bars before that.
+        app.workspace.togglePlay();
     }
 
-    // Up to just after the beginning of this step, with a picture on the way in each one.
-    void playInto(int step)
+    // In milliseconds, and all of them are multiples of 5.
+    void hear(int milliseconds)
     {
-        run(48);
-        while (app.engine.playhead().position.step != step) {
-            run(framesPerStep / 4);
-            pass(50);
+        constexpr int block = 5, betweenLooks = 50;
+        std::vector<float> left(240), right(240);
+        for (const int end = time + milliseconds; time < end;) {
+            if (hasDevice)
+                app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), now());
+            time += block;
+            model.refreshHeardPlayhead();
+            if (time % betweenLooks == firstLook)
+                look();
         }
-        pass(50);
+        settle();
     }
-    static void pass(int milliseconds) { test::letTimeGoBy(milliseconds); }
+    static void look() { test::letTimeGoBy(60); }
+    LiveEngine::Clock::time_point now() const
+    {
+        return LiveEngine::Clock::time_point{std::chrono::seconds{1000} + std::chrono::milliseconds{time}};
+    }
     juce::Image dolphins() { return picture(noBars); }
 
     // As the pedal draws this picture by itself.
@@ -780,6 +794,9 @@ struct DancingRig : StereoRig {
     }
 
     static inline const juce::Rectangle<int> noBars{145, 32, 160, 42}; // Nor their light.
+    int time = 0; // Since Play, in milliseconds.
+    int firstLook = 5;
+    bool hasDevice = true;
 };
 } // namespace
 
@@ -800,26 +817,21 @@ TEST_CASE("the bars of the stereo show how much of the sound the pumper lets thr
 
 TEST_CASE("the bars of the stereo go down on the beat of a song that plays, and are full again after Stop")
 {
-    DancingRig rig{{.depth = PumperDepth{100}, .release = PumperRelease{50}}};
+    DancingRig rig{Tempo{60}, {.depth = PumperDepth{100}, .release = PumperRelease{50}}};
     const auto screen = mixer::stereoPumper()->screen;
-    rig.pass(100); // The sound works nothing out for the bars before the mixer has looked once.
-    rig.run(480);
-    rig.pass(100);
+    rig.hear(5);
     CHECK(litSteps(rig.picture(screen)) == 0);
-    rig.playInto(3);
+    rig.hear(950); // Just before the next beat, which is after a second.
     CHECK(litSteps(rig.picture(screen)) == 10);
-    rig.playInto(4);
-    CHECK(litSteps(rig.picture(screen)) <= 1);
+    rig.hear(50);
+    CHECK(litSteps(rig.picture(screen)) == 0);
 
-    rig.app.engine.stop();
-    rig.run(480);
-    rig.pass(100);
-    rig.run(480);
-    rig.pass(100);
+    rig.app.workspace.togglePlay();
+    rig.hear(400);
     CHECK(litSteps(rig.picture(screen)) == 10);
 }
 
-TEST_CASE("the dolphins have two pictures for each step that is heard, and rest while the song stands still")
+TEST_CASE("the dolphins jump with the song, and rest while it stands still")
 {
     const auto resting = DancingRig::dolphinsAt({});
     CHECK(areAlike(DancingRig::dolphinsAt(21), resting));
@@ -827,38 +839,106 @@ TEST_CASE("the dolphins have two pictures for each step that is heard, and rest 
     CHECK(areAlike(DancingRig::dolphinsAt(64), DancingRig::dolphinsAt(0))); // They begin again.
     CHECK(areAlike(StereoRig{}.picture(DancingRig::noBars), resting));
 
-    DancingRig rig;
-    for (const int step : {2, 3, 7}) {
-        CAPTURE(step);
-        rig.playInto(step);
-        CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(2 * step)));
-        rig.pass(110);
-        CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(2 * step + 1)));
-    }
+    DancingRig rig; // A step has 250 ms.
+    rig.hear(555);
+    CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(4)));
     rig.app.engine.jumpTo({0, 20});
-    rig.playInto(20);
-    CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(40))); // They jump with the song.
+    rig.hear(250);
+    CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(40)));
 
     SUBCASE("after Stop")
     {
-        rig.app.engine.stop();
-        rig.run(480);
+        rig.app.workspace.togglePlay();
     }
     SUBCASE("with less movement")
     {
         rig.panel->showsLessMovement = [] { return true; };
     }
-    rig.pass(100);
+    SUBCASE("without a sound device, until there is one again")
+    {
+        rig.hasDevice = false;
+        rig.hear(1000);
+        CHECK(areAlike(rig.dolphins(), resting));
+        CHECK(litSteps(rig.picture(mixer::stereoPumper()->screen)) == 10);
+        rig.hasDevice = true;
+        rig.hear(500); // Two steps later.
+        CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(44)));
+        return;
+    }
+    rig.hear(100);
     CHECK(areAlike(rig.dolphins(), resting));
 }
 
-TEST_CASE("at half speed the dolphins stay twice as long in each picture")
+TEST_CASE("each step has two pictures of the same length whenever the mixer looks, and a very short step has one")
+{
+    struct Speed {
+        int tempo;
+        int shuffle = 0;
+        bool isHalf = false;
+    };
+    constexpr double shortestWithTwo = 114; // In milliseconds, like all here.
+    std::map<int, juce::Image> drawn;
+    for (const auto& [tempo, shuffle, isHalf] :
+         {Speed{60}, {100}, {120}, {131}, {132}, {200}, {120, 40}, {90, 100}, {140, 0, true}})
+        for (const int firstLook : {5, 30}) {
+            CAPTURE(tempo);
+            CAPTURE(shuffle);
+            CAPTURE(isHalf);
+            CAPTURE(firstLook);
+            Song song = songWithFourPatterns();
+            song.shuffle = Shuffle{shuffle};
+            DancingRig rig{Tempo{tempo}, {}, song};
+            rig.firstLook = firstLook;
+            rig.app.workspace.setHalfSpeed(isHalf);
+            const auto startOf = [&, tempoToPlay = tempo, shuffleToPlay = shuffle, factor = isHalf ? 2 : 1](int step) {
+                const auto ticks = static_cast<double>(stepStartTick(step, Shuffle{shuffleToPlay}));
+                return factor * 1000 * framesPerStep(Tempo{tempoToPlay}, 1) * ticks / ticksPerStep;
+            };
+            rig.hear(firstLook);
+            for (int step = 0; rig.time < 700; rig.hear(50)) {
+                while (startOf(step + 1) <= rig.time)
+                    ++step;
+                const double length = startOf(step + 1) - startOf(step), over = rig.time - startOf(step);
+                const double toChange = std::min({over, std::abs(over - length / 2), length - over});
+                if (toChange < 1)
+                    continue; // The picture changes at this moment, to a sample.
+                CAPTURE(rig.time);
+                const bool isSecond = length >= shortestWithTwo && over >= length / 2;
+                const int number = 2 * step + (isSecond ? 1 : 0);
+                CAPTURE(number);
+                auto& image = drawn[number];
+                if (image.isNull())
+                    image = DancingRig::dolphinsAt(number);
+                CHECK(areAlike(rig.dolphins(), image));
+            }
+        }
+}
+
+TEST_CASE("in a pattern of one step, the dolphins go back to its first picture each time")
+{
+    Song song = songWithFourPatterns();
+    song.patterns.at(0).at({0, 1}) = PatternBreak{};
+    DancingRig rig{Tempo{120}, {}, song}; // A step has 125 ms.
+    for (int look = 0; look < 12; ++look) {
+        rig.hear(look == 0 ? 5 : 50);
+        CAPTURE(rig.time);
+        const bool isSecond = 2 * (rig.time % 125) >= 125;
+        CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(isSecond ? 1 : 0)));
+    }
+}
+
+TEST_CASE("the dolphins keep the time of their song while the other one is in view")
 {
     DancingRig rig;
-    rig.app.workspace.setHalfSpeed(true);
-    rig.playInto(2);
-    rig.pass(110);
-    CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(4)));
-    rig.pass(150);
-    CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(5)));
+    SongAside other;
+    rig.hear(555);
+    rig.app.workspace.swapSong(other);
+    rig.settle();
+    rig.hear(700);
+    rig.app.workspace.swapSong(other);
+    rig.settle();
+    rig.hear(50); // To 1305 ms, which is early in the sixth step.
+    CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(10)));
+    rig.hear(100);
+    CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(11)));
 }

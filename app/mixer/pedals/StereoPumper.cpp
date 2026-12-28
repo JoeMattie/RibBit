@@ -1,5 +1,6 @@
 #include "StereoPumper.h"
 #include "StereoControls.h"
+#include "../LevelMeters.h"
 
 #include <PedalData.h>
 
@@ -108,6 +109,14 @@ StereoArt stereoArt(const PedalLetters& letters)
 int stereoLevel(float decibels)
 {
     return juce::roundToInt(juce::Decibels::decibelsToGain(-decibels) * stepsOfLevel);
+}
+
+int halfStepsAt(const LineMotion::Step& now)
+{
+    // Up to 131 beats per minute without shuffle. A look can come a seventh later than it should.
+    constexpr double shortestWithTwo = 2 * 1.14 / meterPicturesPerSecond;
+    const bool isSecond = now.seconds >= shortestWithTwo && now.over >= 0.5;
+    return 2 * now.number + (isSecond ? 1 : 0);
 }
 
 std::shared_ptr<const PedalDesign> stereoPumper()

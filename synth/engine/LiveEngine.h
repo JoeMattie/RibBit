@@ -49,7 +49,7 @@ struct SoundClock {
 };
 
 /// Who follows the steps that are played. Each of them gets every step.
-enum class StepReader { line, recording };
+enum class StepReader { line, recording, mixer };
 
 /// The link between the app and the sound card.
 ///
@@ -211,8 +211,8 @@ public:
     /// out. Empty when there is no new one. Call it from one place only for each reader, after soundClock(). A reader
     /// that does not look for a long time gets only the latest ones.
     std::optional<StepCrossing> nextStepCrossing(StepReader reader = StepReader::line);
-    /// The same for the song that is not in view. Only for StepReader::line, because no recording goes on there.
-    std::optional<StepCrossing> nextStepCrossingInBackground();
+    /// The same for the song that is not in view. Not for StepReader::recording, because none goes on there.
+    std::optional<StepCrossing> nextStepCrossingInBackground(StepReader reader = StepReader::line);
     SoundClock soundClock() const;
 
     /// What automation notes have made of the controls of the song in view by now. After a stop they stay as they were
@@ -283,7 +283,7 @@ private:
         // Screen's thread only.
         std::shared_ptr<const Song> onScreen;
         PlayOptions sentOptions; ///< Its group counts in onScreen.
-        std::array<std::deque<StepCrossing>, 2> crossings; ///< For each StepReader.
+        std::array<std::deque<StepCrossing>, 3> crossings; ///< For each StepReader.
 
         // prepare() and the sound thread only.
         std::unique_ptr<SongPlayer> player;

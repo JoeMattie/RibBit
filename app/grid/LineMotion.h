@@ -19,6 +19,9 @@ class LineMotion {
 public:
     using Clock = LiveEngine::Clock;
 
+    // Each place in the app that has one of these needs a reader of its own.
+    explicit LineMotion(StepReader readerToUse = StepReader::line) : reader(readerToUse) {}
+
     // Call this once per screen refresh, from one place only, because it takes the steps out of the engine.
     void update(LiveEngine&, Clock::time_point now, double delaySeconds);
 
@@ -28,6 +31,14 @@ public:
     double stepsFromStart(const Playhead& heard) const { return stepsFromStart(inView, heard); }
     // The same for the song that is not in view, with HeardPlayhead::heardInBackground().
     double stepsInBackground(const Playhead& heard) const { return stepsFromStart(inBackground, heard); }
+
+    // The step of the song in view that is heard now, for pictures that change with the steps.
+    struct Step {
+        int number = 0;     // In its pattern, from 0.
+        double over = 0;    // How much of it is over, from 0 to 1.
+        double seconds = 0; // How long all of it takes at the speed of now. 0 while that is not known.
+    };
+    Step stepNow(const Playhead& heard) const;
 
     // Call it together with LiveEngine::changeSongs().
     void changeSongs() { std::swap(inView, inBackground); }
@@ -43,7 +54,9 @@ private:
     const Visit* newestVisit() const;
     double stepsFromStart(const Crossings&, const Playhead& heard) const;
     Crossings::const_iterator crossingNow(const Crossings&, const Playhead& heard) const;
+    const Visit* visitNow(const Crossings&, const Playhead& heard) const; // Null while it is not known.
 
+    const StepReader reader;
     Crossings inView, inBackground;
     double heardUntil = 0; // In seconds of sound, like everything about crossings.
     AveragedSoundClock clock;
