@@ -3,7 +3,9 @@
 #include "../HiddenWindow.h"
 #include "SynthRig.h"
 #include "core/edit/InstrumentCommands.h"
+#include "files/SynthRules.h"
 #include "songfile/format/FileLimits.h"
+#include "songfile/format/SongText.h"
 #include "synth/ToText.h"
 
 using namespace iconsequence;
@@ -112,6 +114,31 @@ struct FoldersOnPage : SynthRig {
         REQUIRE(onLine(name).isEnabled());
         onLine(name).onClick();
         settle();
+    }
+
+    // As after the app was closed and started again.
+    void openAgain()
+    {
+        const auto rules = soundRulesOf(test::smallTable());
+        const auto file = songToText(app.editor.song(), rules).value();
+        const auto opened = instrument.number().value();
+        REQUIRE(app.workspace.openSong(songFromText(file, rules).value().song));
+        instrument.open(opened);
+        settle();
+    }
+    void addAndOpen(const Instrument& sound)
+    {
+        REQUIRE(app.workspace.change(addInstrument(sound)));
+        instrument.open(instrument.instrumentCount());
+        settle();
+    }
+    void changeAndSave(double tune)
+    {
+        REQUIRE(app.workspace.change(setInstrumentControl(instrument.number(), "tune", tune)));
+        settle();
+        test::press(page->titleRow(), "Save sound");
+        settle();
+        CHECK(line() == nullptr); // Nobody is asked.
     }
 
     // With the mouse
@@ -288,7 +315,7 @@ TEST_CASE("the folders stay where they are under a line of In use as well")
     test::letTimeGoBy(1000);
     CHECK(topOfPads() == top);
     rig.release(rig.inList("Pads"));
-    CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Kick in Pads 1, Snare in Drums 2");
+    CHECK(rig.kept() == "Kick 2 in Pads 1, Kick in Bass 3, Kick in Drums 1, Snare in Drums 2");
 }
 
 TEST_CASE("a sound under Saved that is dragged onto an own folder is copied there, and the song stays as it is")
@@ -321,10 +348,10 @@ TEST_CASE("a line under In use can be dragged onto an own folder, with the sound
     rig.press("This song");
     const auto song = rig.app.editor.song();
     rig.drag("Instrument 1: Kick", "Pads");
-    CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Kick in Pads 5, Snare in Drums 2");
-    CHECK_FALSE(rig.presets.numbered(rig.number({"Kick", "Pads"}))->sound->colour);
+    CHECK(rig.kept() == "Kick 2 in Pads 5, Kick in Bass 3, Kick in Drums 1, Snare in Drums 2");
+    CHECK_FALSE(rig.presets.numbered(rig.number({"Kick 2", "Pads"}))->sound->colour);
     rig.drag("Instrument 1: Kick", "Drums"); // Beside the one that it came from.
-    CHECK(rig.kept() == "Kick 2 in Drums 5, Kick in Bass 3, Kick in Drums 1, Kick in Pads 5, Snare in Drums 2");
+    CHECK(rig.kept() == "Kick 2 in Drums 5, Kick 2 in Pads 5, Kick in Bass 3, Kick in Drums 1, Snare in Drums 2");
     CHECK(rig.instrument.preset()->folder.name == "Drums"); // The instrument does not go along.
 
     rig.drag("Instrument 2: Low", "Pads");
@@ -339,12 +366,82 @@ TEST_CASE("a line under In use can be dragged onto an own folder, with the sound
 TEST_CASE("an instrument still belongs to its own sound after that was copied into the song")
 {
     FoldersOnPage rig;
-    REQUIRE(rig.app.workspace.change(addInstrument(tuned("Snare", 2)))); // Only its name says where it comes from.
-    rig.settle();
+    auto isSame = true;
+    SUBCASE("with the same settings") {}
+    SUBCASE("with other settings, so only its name says where it comes from")
+    {
+        isSame = false;
+    }
+    rig.addAndOpen(tuned("Snare", isSame ? 2 : 7));
+    rig.press("Drums");
     rig.drag("Snare", "This song");
-    rig.instrument.open(2);
+    CHECK(rig.keptInSong() == "Snare 2 2");
+    CHECK(rig.heading() == "Copied as Snare 2");
+    for (const auto isOpenedAgain : {false, true}) {
+        CAPTURE(isOpenedAgain);
+        if (isOpenedAgain)
+            rig.openAgain();
+        REQUIRE(rig.instrument.preset());
+        CHECK(rig.instrument.preset()->folder.name == "Drums");
+        CHECK(rig.instrument.preset()->sound->name == "Snare");
+    }
+    if (!isSame)
+        return;
+    rig.changeAndSave(5);
+    CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Snare in Drums 5");
+    CHECK(rig.keptInSong() == "Snare 2 2");
+}
+
+TEST_CASE("an instrument that is in no folder does not belong to a copy of its sound")
+{
+    FoldersOnPage rig;
+    REQUIRE(rig.app.workspace.change(addInstrument(tuned("Zap 2", 4))));
+    rig.addAndOpen(tuned("Zap", 2));
+    rig.press("This song");
+    rig.drag("Instrument 3: Zap", "Pads");
+    CHECK(rig.heading() == "Copied as Zap 3"); // The name of the other instrument is not free either.
+    rig.drag("Instrument 3: Zap", "Pads");
+    const juce::String kept = "Kick in Bass 3, Kick in Drums 1, Snare in Drums 2, Zap 3 in Pads 2, Zap 4 in Pads 2";
+    CHECK(rig.kept() == kept);
+    SUBCASE("now") {}
+    SUBCASE("after the song is opened again")
+    {
+        rig.openAgain();
+    }
+    CHECK(rig.instrument.number() == InstrumentNumber{3});
+    CHECK_FALSE(rig.instrument.preset());
+    rig.changeAndSave(5);
+    CHECK(rig.kept() == kept);
+    CHECK(rig.keptInSong() == "Zap 5");
+}
+
+TEST_CASE("an instrument still belongs to the sound in the song after that was copied into a folder")
+{
+    FoldersOnPage rig;
+    rig.addAndOpen(tuned("Zap", 2));
+    REQUIRE(rig.instrument.saveAs("Zap", {SoundFolder::Kind::song}, std::nullopt));
+    rig.settle();
+    rig.press("This song");
+    SUBCASE("as it is there, so the copy can have the same name")
+    {
+        rig.drag("Zap", "Pads");
+        const juce::String kept = "Kick in Bass 3, Kick in Drums 1, Snare in Drums 2, Zap in Pads 2";
+        CHECK(rig.kept() == kept);
+        rig.openAgain();
+        rig.changeAndSave(5);
+        CHECK(rig.kept() == kept);
+        CHECK(rig.keptInSong() == "Zap 5");
+    }
+    SUBCASE("as the instrument has it now")
+    {
+        REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{2}, "tune", 7.0)));
+        rig.settle();
+        rig.drag("Instrument 2: Zap", "Pads");
+        CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Snare in Drums 2, Zap 2 in Pads 7");
+        rig.openAgain();
+    }
     REQUIRE(rig.instrument.preset());
-    CHECK(rig.instrument.preset()->folder.name == "Drums");
+    CHECK(rig.instrument.preset()->folder.kind == SoundFolder::Kind::song);
 }
 
 TEST_CASE("when the song has no room for a copy, the page says why and nothing changes")
