@@ -5,6 +5,7 @@
 #include "core/model/Maximizer.h"
 #include "core/model/Pumper.h"
 #include "core/model/Song.h"
+#include "core/model/Tremolo.h"
 #include "core/model/TubeDrive.h"
 #include "synth/mix/HeardValue.h"
 
@@ -120,6 +121,18 @@ struct HeardGate {
     friend bool operator==(const HeardGate&, const HeardGate&) = default;
 };
 
+struct HeardTremolo {
+    bool sync = true;
+    HeardValue steps; ///< It is rounded to whole ones.
+    HeardValue speed; ///< In hertz, so no longer in tenths.
+    HeardValue depth; ///< In percent, as the next two.
+    HeardValue shape;
+    HeardValue stereo;
+    bool isOn = true;
+
+    friend bool operator==(const HeardTremolo&, const HeardTremolo&) = default;
+};
+
 using HeardEffect =
     std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor, HeardPumper>;
 
@@ -141,6 +154,7 @@ HeardTubeDrive asHeard(const TubeDrive& drive);
 HeardPumper asHeard(const Pumper& pumper);
 HeardMaximizer asHeard(const Maximizer& maximizer);
 HeardGate asHeard(const Gate& gate);
+HeardTremolo asHeard(const Tremolo& tremolo);
 
 /// As the song has it, without any automation. Safe on the sound thread.
 HeardRack rackOf(const Song& song);

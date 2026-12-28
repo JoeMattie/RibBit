@@ -204,6 +204,17 @@ HeardGate asHeard(const Gate& gate)
         .isOn = gate.isOn};
 }
 
+HeardTremolo asHeard(const Tremolo& tremolo)
+{
+    return {.sync = tremolo.sync,
+        .steps = valueOf(tremolo.steps),
+        .speed = {static_cast<float>(tremolo.speed.value()) / 10},
+        .depth = valueOf(tremolo.depth),
+        .shape = valueOf(tremolo.shape),
+        .stereo = valueOf(tremolo.stereo),
+        .isOn = tremolo.isOn};
+}
+
 HeardRack rackOf(const Song& song)
 {
     HeardRack rack;
