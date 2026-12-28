@@ -366,6 +366,21 @@ TEST_CASE("it is put in and taken out without a click")
     CHECK(10 * std::log10(power(std::span<const float>(highsOf(after)).subspan(4800)) / power(after)) < -75);
 }
 
+TEST_CASE("when it is put in while the amounts slide, they still take 20 ms to get there")
+{
+    Amounts sliding = allTracks(all);
+    for (HeardValue& amount : sliding)
+        amount.slides = true;
+    const Sound after = afterwards(steady(-30, 0.05), [&](CompressorEffect& effect, int frame) {
+        if (frame < 480)
+            effect.leave();
+        else
+            effect.follow(HeardCompressor{.gain{12}}, sliding);
+    });
+    CHECK(std::abs(inDecibels(after[480 + 479]) - (-30 + 7.93)) < 0.05); // Half of the sound gets 12 dB louder.
+    CHECK(std::abs(inDecibels(after[480 + 960]) - (-30 + 12)) < 0.01);
+}
+
 TEST_CASE("a setting that slides is there before its next value comes")
 {
     const HeardCompressor before{.attack{0.01f}};

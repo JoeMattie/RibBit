@@ -41,10 +41,12 @@ void CompressorEffect::follow(const HeardCompressor& compressor, const Amounts& 
         for (SmoothGain* value : {&threshold, &strength, &gain})
             value->arrive();
     moveTo(amounts);
+    isIn = true;
 }
 
 void CompressorEffect::leave()
 {
+    isIn = false;
     moveTo({});
 }
 
@@ -53,8 +55,10 @@ void CompressorEffect::moveTo(const Amounts& amounts)
     for (std::size_t track = 0; track < amounts.size(); ++track) {
         if (isNew)
             amountOf[track].jumpTo(amounts[track].now);
-        else
+        else if (isIn)
             amountOf[track].follow(amounts[track], moveFrames);
+        else // Also when the amount slides, because the whole way there is more than one piece of a slide.
+            amountOf[track].moveTo(amounts[track].now, moveFrames);
     }
     isNew = false;
 }
@@ -65,6 +69,7 @@ void CompressorEffect::set(const HeardCompressor& compressor)
     threshold.follow(compressor.threshold, moveFrames);
     strength.follow({1 - 1 / compressor.ratio.now, compressor.ratio.slides}, moveFrames);
     gain.follow({gainOf(compressor.gain.now), compressor.gain.slides}, moveFrames);
+    // A new Attack or Release counts at once. What is squashed goes on from where it is, so nothing jumps.
     const auto restAfterFrame = [&](HeardValue milliseconds) {
         return static_cast<float>(std::exp(-1000 / (static_cast<double>(milliseconds.now) * sampleRate)));
     };
