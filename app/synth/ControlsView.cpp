@@ -47,6 +47,36 @@ std::vector<const ControlInfo*> ControlsView::shownControls() const
 
 void ControlsView::refresh()
 {
+    showAll();
+    if (waves() == nullptr)
+        return;
+    display.refresh();
+    scrollToChosenWave();
+}
+
+// Only what is another one than before does any work. The list stays where the person has left it, or it would run away
+// under the pointer.
+void ControlsView::followHeard()
+{
+    const auto wave = instrument.placeNow(controlInfo(Control::waveform));
+    if (shownControls() != shown || waveInView != wave) {
+        showAll();
+        waveInView = wave;
+    } else {
+        oscillators.followHeard();
+        for (const auto& tile : tiles)
+            tile->followHeard();
+        for (const auto& choices : buttons)
+            choices->followHeard();
+    }
+    if (waves() == nullptr)
+        return;
+    redrawWaves();
+    display.followHeard();
+}
+
+void ControlsView::showAll()
+{
     if (auto controls = shownControls(); controls != shown) {
         shown = std::move(controls);
         makeControls();
@@ -63,9 +93,7 @@ void ControlsView::refresh()
     if (waves()->buttonCount() != wavesInList)
         makeControls();
     showListOrDrawing();
-    display.refresh();
     redrawWaves();
-    scrollToChosenWave();
 }
 
 void ControlsView::followCursor()

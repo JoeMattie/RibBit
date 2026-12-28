@@ -4,10 +4,24 @@
 #include "options/SkinColourPicker.h"
 #include "options/SkinNameEntry.h"
 #include "shell/Drawer.h"
+#include "shell/Picture.h"
 
 using namespace iconsequence;
 using test::OwnSkinRig;
+using test::PageRig;
 using test::skinCalled;
+
+namespace {
+bool shows(juce::Component& part, juce::Colour colour)
+{
+    const auto picture = part.createComponentSnapshot(part.getLocalBounds());
+    for (int y = 0; y < picture.getHeight(); ++y)
+        for (int x = 0; x < picture.getWidth(); ++x)
+            if (picture.getPixelAt(x, y) == colour)
+                return true;
+    return false;
+}
+} // namespace
 
 TEST_CASE("an own skin begins as a copy of the chosen one, and the app has every change at once and after a new start")
 {
@@ -56,13 +70,46 @@ TEST_CASE("the picker brings back the colour of the first skin, and Escape the o
     CHECK(look::colour::text == look::Skin{}.text);
 }
 
+TEST_CASE("another automation page shows at once, also while the song plays, and Automation leaves it as it is")
+{
+    OwnSkinRig rig;
+    rig.app.workspace.showSide(PatternSide::automation);
+    rig.makeOwnFrom("RibBit");
+    rig.app.workspace.togglePlay();
+    REQUIRE(rig.app.workspace.isPlaying());
+    auto& grid = *test::partOf<GridArea>(rig.page);
+    auto& automation = PageRig::button(rig.skinPage(), "Automation");
+    const auto before = look::Skin{};
+    REQUIRE(shows(grid, before.backBright));
+
+    rig.click(rig.placeOf(automation));
+    rig.click(rig.placeOf(rig.button("Randomize")));
+    REQUIRE(rig.chosen().automation);
+    CHECK(look::colour::automation == *rig.chosen().automation);
+    CHECK(shows(grid, before.backBright));
+    rig.click(rig.placeOf(rig.button("Reset to default")));
+    CHECK(look::colour::automation == before.automation);
+    rig.click(rig.placeOf(automation)); // Closes the picker.
+
+    rig.click(rig.placeOf(rig.button("Automation page")));
+    CHECK_FALSE(rig.button("Reset to default").isEnabled());
+    rig.click(rig.placeOf(rig.button("Randomize")));
+    REQUIRE(rig.chosen().automationPage);
+    CHECK(shows(grid, *rig.chosen().automationPage));
+    rig.click(rig.placeOf(rig.button("Reset to default")));
+    CHECK(rig.chosen() == look::OwnSkin{.name = "RibBit 2", .madeFrom = "RibBit"});
+    CHECK(shows(grid, before.backBright));
+    CHECK(rig.app.workspace.isPlaying());
+}
+
 TEST_CASE("the picker lies beside its button and inside the page, whichever colour it is for")
 {
     OwnSkinRig rig;
     rig.makeOwnFrom("RibBit");
-    for (const auto* name : {"Background", "Panels", "Buttons", "Words", "On and chosen", "Record, Clear"}) {
+    for (const auto* name : {"Background", "Panels", "Buttons", "Words", "On and chosen", "Record, Clear", "Automation",
+                             "Automation page"}) {
         CAPTURE(name);
-        auto& field = rig.button(name);
+        auto& field = PageRig::button(rig.skinPage(), name);
         rig.click(rig.placeOf(field));
         auto* picker = test::partOf<SkinColourPicker>(rig.page);
         REQUIRE(picker != nullptr);
@@ -214,15 +261,7 @@ TEST_CASE("the page leads back to the cards, and from there to the same skin aga
 TEST_CASE("the notes on the page look as in the grid, with the chosen instrument when that shows in them")
 {
     OwnSkinRig rig;
-    const auto shows = [&](juce::Colour fill) {
-        auto& allNotes = *rig.skinPage().getChildren().getLast();
-        const auto picture = allNotes.createComponentSnapshot(allNotes.getLocalBounds());
-        for (int y = 0; y < picture.getHeight(); ++y)
-            for (int x = 0; x < picture.getWidth(); ++x)
-                if (picture.getPixelAt(x, y) == fill)
-                    return true;
-        return false;
-    };
+    const auto pageShows = [&](juce::Colour fill) { return shows(*rig.skinPage().getChildren().getLast(), fill); };
     const auto giveColour = [&](const OwnColour& colour) {
         REQUIRE(rig.app.editor.apply(setInstrumentColour(InstrumentNumber{1}, colour)).ok());
         rig.settle();
@@ -235,22 +274,22 @@ TEST_CASE("the notes on the page look as in the grid, with the chosen instrument
     REQUIRE(rig.app.workspace.openSong(song).ok());
     rig.makeOwnFrom("RibBit");
     giveColour({255, 160, 0});
-    CHECK(shows(look::noteFill(Pitch{50})));
+    CHECK(pageShows(look::noteFill(Pitch{50})));
 
     rig.goBack();
     rig.click(rig.placeOf(rig.button("Instrument colour in the notes")));
     rig.click(rig.placeOf(rig.button("Change this skin...")));
-    CHECK_FALSE(shows(look::noteFill(Pitch{50})));
-    CHECK(shows(mixedWith(orange)));
+    CHECK_FALSE(pageShows(look::noteFill(Pitch{50})));
+    CHECK(pageShows(mixedWith(orange)));
     giveColour({0, 60, 255});
-    CHECK(shows(mixedWith(blue)));
+    CHECK(pageShows(mixedWith(blue)));
     rig.app.workspace.undo();
     rig.settle();
-    CHECK(shows(mixedWith(orange)));
+    CHECK(pageShows(mixedWith(orange)));
     rig.app.workspace.setInstrument(InstrumentNumber{2});
     rig.settle();
-    CHECK(shows(mixedWith(look::instrumentColour(2))));
-    CHECK_FALSE(shows(mixedWith(orange)));
+    CHECK(pageShows(mixedWith(look::instrumentColour(2))));
+    CHECK_FALSE(pageShows(mixedWith(orange)));
 }
 
 TEST_CASE("nobody loses changes by choosing another skin")
@@ -473,4 +512,59 @@ TEST_CASE("a dropped skin asks about changes, and an open page goes on with the 
     CHECK(rig.chosen() == skinCalled("Night"));
     CHECK(rig.shownName() == "Night");
     CHECK(rig.inFile("Candy 2").saturation == 30);
+}
+
+// ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures of an own skin with orange automation*"
+TEST_CASE("pictures of an own skin with orange automation notes on a blue page")
+{
+    const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
+    if (folder.isEmpty())
+        return;
+    look::AppLookAndFeel style;
+    juce::LookAndFeel::setDefaultLookAndFeel(&style);
+    const juce::ScopeGuard usualStyle{[] { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }};
+    for (const juce::String madeFrom : {"RibBit", "Daylight"}) {
+        OwnSkinRig rig;
+        const auto save = [&](const juce::String& name) {
+            rig.settle();
+            for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+                rig.page.setSize(size.x, size.y);
+                const auto file = "orange-" + name + "-" + madeFrom + "-" + juce::String(size.x) + ".png";
+                CHECK(savePicture(rig.page, juce::File{folder}.getChildFile(file)).wasOk());
+            }
+        };
+        rig.put("Orange", {.name = "Orange",
+                           .madeFrom = madeFrom,
+                           .automation = juce::Colour{0xffff8c00},
+                           .automationPage = juce::Colour{0xff1e3a8a}});
+        rig.openSection();
+        rig.card("Orange").triggerClick();
+        rig.settle();
+        rig.button("Change this skin...").onClick();
+        save("own-page");
+        auto& field = PageRig::button(rig.skinPage(), "Automation page");
+        field.onClick();
+        save("own-picker");
+        field.onClick(); // Closes the picker.
+        rig.button("Close").onClick();
+
+        auto& workspace = rig.app.workspace;
+        workspace.showSide(PatternSide::automation);
+        const auto putNote = [&](SlotPosition place, double cutoff) {
+            workspace.putAutomationNote(place);
+            workspace.setArmed(true);
+            workspace.moveControl(*ControlName::from("instrument.1.cutoff"), cutoff);
+            workspace.moveControl(*ControlName::from("track.2.volume"), 30.0);
+            workspace.setArmed(false);
+        };
+        putNote({3, 8}, 40.0);
+        putNote({3, 20}, 80.0);
+        workspace.setGlideAtCursor(true); // So there is a line from the first note to this one.
+        workspace.tapSlot({3, 8});
+        save("back");
+        rig.button("Edit").onClick();
+        save("edit");
+        rig.button("Mixer").onClick();
+        save("mixer");
+    }
 }

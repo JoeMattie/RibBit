@@ -16,13 +16,14 @@ iconsequence_app_test(files SOURCES
     ExportMp3Test.cpp ExportMidiTest.cpp EffectsInFilesTest.cpp
     FilesPageTest.cpp QuickClicksTest.cpp ComingBackTest.cpp ComingBackToSoundsTest.cpp DeleteCopiesTest.cpp
     SaveDuringSaveAsTest.cpp OldChordsTest.cpp BothSongsOnDiskTest.cpp OtherSongOnDiskTest.cpp
-    AnswersBehindTest.cpp EscapeTest.cpp FocusTest.cpp KeptFocusTest.cpp RecoveredPlaceTest.cpp SongListClicksTest.cpp
+    PressedForOtherSongTest.cpp AnswersBehindTest.cpp EscapeTest.cpp FocusTest.cpp KeptFocusTest.cpp RecoveredPlaceTest.cpp SongListClicksTest.cpp
     TakenNamesTest.cpp SavedElsewhereTest.cpp DeletedElsewhereTest.cpp
     BringingOverTest.cpp SaveKeepsOthersTest.cpp PicturesTest.cpp
     RenamedAgainTest.cpp RenameSongTest.cpp SaveNewTest.cpp RecoveryTest.cpp SongPreviewTest.cpp
     SelectedPictureTest.cpp SavePictureTest.cpp SettingsPageTest.cpp SongCoverTest.cpp
     TrackLockTest.cpp DragSongTest.cpp ChosenFolderTest.cpp ChosenSongFolderTest.cpp SeveralSongsTest.cpp
-    VersionModeTest.cpp ChangedSkinTest.cpp OwnSkinsTest.cpp SkinPageTest.cpp SkinSettingsTest.cpp
+    VersionModeTest.cpp SongWindowWithBothTest.cpp ChangedSkinTest.cpp OwnSkinsTest.cpp SkinPageTest.cpp
+    SkinSettingsTest.cpp
     SkinWithFileTest.cpp SkinsInDocumentsTest.cpp UnsafeDriveTest.cpp
     ${windows_only})
 # Where the example files are, only for those who read them. A full path is different in each folder of the project, so

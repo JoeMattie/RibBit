@@ -58,7 +58,7 @@ void NoteChanges::refresh()
     const auto contents = workspace.shownContents(workspace.cursor());
     const auto* found = std::get_if<AutomationNote>(&contents);
     const auto now = found ? std::optional(*found) : std::nullopt;
-    auto words = textOf(now ? now->changes : ControlChanges{}, workspace.songOnControls());
+    auto words = textOf(now ? now->changes : ControlChanges{}, workspace.songWithNote());
     const bool isOther = now != note || words != changes;
     note = now;
     changes = std::move(words);

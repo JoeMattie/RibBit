@@ -42,6 +42,7 @@ private:
     struct Begun {
         OpenInstrument::OscillatorAt place;
         OpenInstrument::Setting before;
+        HeardControls::Token hand;             // So that the display shows what is drawn, whatever automation plays.
         std::vector<std::size_t> strokes = {}; // The numbers of their steps in the history.
     };
 

@@ -18,7 +18,9 @@ constexpr std::array colourFields{ColourField{"background", &OwnSkin::background
                                   ColourField{"buttons", &OwnSkin::buttons},
                                   ColourField{"words", &OwnSkin::words},
                                   ColourField{"on", &OwnSkin::on},
-                                  ColourField{"record", &OwnSkin::record}};
+                                  ColourField{"record", &OwnSkin::record},
+                                  ColourField{"automation", &OwnSkin::automation},
+                                  ColourField{"automationPage", &OwnSkin::automationPage}};
 
 struct NumberField {
     std::string_view name;
@@ -76,7 +78,7 @@ std::string skinToText(const OwnSkin& skin)
     json.beginObject();
     write(json, "format", skinFile.format);
     json.name("formatVersion");
-    json.whole(skinFile.version);
+    json.whole(skin.automation || skin.automationPage ? skinFile.version : skinFile.plainVersion);
     json.name("oldestReader");
     json.whole(skinFile.oldestReader);
     write(json, "savedBy", std::string{neutralName} + " " + thisBuild().version.toStdString());
@@ -118,7 +120,8 @@ Result<OpenedSkin> skinFromText(std::string_view text)
     if (skin.name.isEmpty())
         skin.name = "Own skin";
     skin.madeFrom = toText(fields.text("madeFrom", OwnSkin::longestName, "RibBit"));
-    FieldReader colours(fields.object("colours"), {"background", "panels", "buttons", "words", "on", "record"});
+    FieldReader colours(fields.object("colours"),
+                        {"background", "panels", "buttons", "words", "on", "record", "automation", "automationPage"});
     for (const auto& field : colourFields)
         if (const auto colour = colours.colour(field.name))
             skin.*field.value = juce::Colour{colour->red, colour->green, colour->blue};

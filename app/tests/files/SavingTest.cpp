@@ -167,6 +167,45 @@ TEST_CASE("Save, Save as and the recovery copy get the song, and nothing that a 
     CHECK(savedSong(rig, rig.song("Tram")).tracks == song.tracks);
 }
 
+TEST_CASE("Save, Save as and the recovery copy get the song, and nothing that the controls only show while it plays")
+{
+    DeskRig rig;
+    rig.saveOpenSongAs("Bus");
+    auto& workspace = rig.app.workspace;
+    REQUIRE(workspace.change(setSlot(0, {0, 0}, test::noteWith(60))));
+    REQUIRE(workspace.change(setAutomationNote(
+        0, {0, 0}, {.changes = {{"track.1.volume", 5.0}, {"master.volume", 7.0}, {"instrument.1.cutoff", 900.0}}})));
+    const Song song = rig.app.editor.song();
+    const auto mixer = workspace.showInPlay(HeardControls::Part::mixer);
+    const auto controls = workspace.showInPlay(HeardControls::Part::instrument);
+    workspace.togglePlay();
+    rig.hear(0.1);
+    rig.model.refreshHeardPlayhead();
+    REQUIRE(workspace.songOnControls().tracks[0].volume == Volume{5});
+    REQUIRE(workspace.songOnControls().masterVolume == Volume{7});
+    REQUIRE(workspace.songOnControls().instruments != song.instruments);
+    rig.settle();
+    REQUIRE(rig.keeper->current != nullptr);
+    // The recovery copy is made of this one. It has the title of the file.
+    CHECK(rig.keeper->current->instruments == song.instruments);
+    CHECK(rig.keeper->current->tracks == song.tracks);
+    CHECK(rig.keeper->current->masterVolume == song.masterVolume);
+    rig.desk.save();
+    rig.settle();
+    const auto checkFile = [&](const char* name) {
+        const Song& saved = savedSong(rig, rig.song(name));
+        CHECK(saved.instruments == song.instruments);
+        CHECK(saved.tracks == song.tracks);
+        CHECK(saved.masterVolume == song.masterVolume);
+    };
+    checkFile("Bus");
+    rig.desk.saveAs();
+    rig.settle();
+    rig.windows->choose(rig.song("Tram"));
+    rig.settle();
+    checkFile("Tram");
+}
+
 TEST_CASE("Save as asks for a new name, and work goes on in the new file")
 {
     DeskRig rig;

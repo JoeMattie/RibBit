@@ -26,6 +26,9 @@ constexpr std::size_t mostExactWidths = 64;
 
 using Owner = ControlName::Owner;
 
+/// As in TrackControl.
+constexpr std::array<std::string_view, automated::controlsOfTrack> settingsOfTrack{"volume", "mute", "solo"};
+
 std::optional<PreparedChange> changeOfInstrument(const ControlName& name, const ControlValue& stored)
 {
     const auto number = automated::numberOf(name);
@@ -145,11 +148,36 @@ std::optional<std::size_t> automated::numberOf(const ControlName& name)
             return std::nullopt;
         return Setting{owner, static_cast<std::size_t>(name.oscillator - 1), *control}.number();
     }
-    constexpr std::array<std::string_view, controlsOfTrack> settings{"volume", "mute", "solo"}; // As TrackControl.
-    const auto setting = std::ranges::find(settings, name.setting);
-    if (setting == settings.end())
+    const auto setting = std::ranges::find(settingsOfTrack, name.setting);
+    if (setting == settingsOfTrack.end())
         return std::nullopt;
-    return firstOfTracks + owner * controlsOfTrack + static_cast<std::size_t>(setting - settings.begin());
+    return firstOfTracks + owner * controlsOfTrack + static_cast<std::size_t>(setting - settingsOfTrack.begin());
+}
+
+ControlName automated::nameOf(std::size_t number)
+{
+    if (number == masterVolume)
+        return {.owner = Owner::master, .setting = "volume"};
+    if (number >= firstOfTracks) {
+        const std::size_t ofTracks = number - firstOfTracks;
+        return {.owner = Owner::track,
+            .number = static_cast<int>(ofTracks / controlsOfTrack) + 1,
+            .setting = std::string(settingsOfTrack[ofTracks % controlsOfTrack])};
+    }
+    const auto [instrument, oscillator, control] = Setting::from(number);
+    return {.owner = Owner::instrument,
+        .number = static_cast<int>(instrument) + 1,
+        .setting = std::string(controlInfo(control).id),
+        .oscillator = static_cast<int>(oscillator) + 1};
+}
+
+ControlValue automated::toStore(std::size_t number, float value)
+{
+    if (number < firstOfTracks)
+        return iconsequence::toStore(controlInfo(Setting::from(number).control), value);
+    if (number == masterVolume || (number - firstOfTracks) % controlsOfTrack == 0)
+        return std::round(double{value});
+    return std::string(value != 0 ? "on" : "off");
 }
 
 std::optional<float> valueInSong(std::size_t control, const Song& song, std::span<const InstrumentSound> sounds)
@@ -302,14 +330,14 @@ void SongAutomation::workOutColumns(
     const auto addSlide = [&](std::size_t control, float to, std::int64_t ends, SlotPosition slot) {
         const LastChange& start = last[control];
         const bool beginsInSong = std::isnan(start.value);
-        const auto from = beginsInSong ? valueInSong(control, song, sounds) : start.value;
+        const auto inSong = valueInSong(control, song, sounds);
         const std::int64_t begins = beginsInSong ? startTick : start.tick;
-        if (!from || begins >= ends)
+        if (!inSong || begins >= ends) // Nobody hears an oscillator that is off.
             return;
         const auto first = std::max<std::ptrdiff_t>(beginsInSong ? place : start.note.place, 0);
         for (auto each = first; each <= std::min(place, columnCount - 1); ++each)
             underWay.emplace_back(each, static_cast<std::uint32_t>(slides.size()));
-        slides.push_back({static_cast<std::uint16_t>(control), *from, to, begins, ends,
+        slides.push_back({static_cast<std::uint16_t>(control), beginsInSong ? *inSong : start.value, to, begins, ends,
             beginsInSong ? std::nullopt : std::optional(start.note), {place, slot}});
     };
     const auto play = [&](const Column& column) {
