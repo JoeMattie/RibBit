@@ -1,4 +1,5 @@
 #include "SynthRig.h"
+#include "synth/ToText.h"
 
 using namespace iconsequence;
 using test::SynthRig;
@@ -96,6 +97,48 @@ TEST_CASE("Save as shows the folders, and takes no click on anything but the per
     CHECK(controls.isVisible());
 }
 
+TEST_CASE("Save as begins with the own folder that is open in the list, and otherwise with This song")
+{
+    SavingRig rig;
+    const auto beginsWith = [&] {
+        rig.pressSaveAs();
+        const auto marked = rig.markedFolder();
+        CHECK(rig.suggested() == (marked == "Drums" ? "Plain 2" : "Plain 1"));
+        return marked;
+    };
+    const auto cancel = [&] {
+        test::typeKey(rig.nameField(), juce::KeyPress{juce::KeyPress::escapeKey});
+        rig.settle();
+    };
+    rig.page->show(SynthPage::Shows::sounds);
+    for (const std::string open : {"Bass", "Drums", "Defaults", "This song", "Custom 1"}) {
+        CAPTURE(open);
+        rig.pressFolder(open);
+        CHECK(beginsWith() == (open == "Defaults" ? "This song" : open));
+        cancel();
+    }
+    rig.pressFolder("Bass");
+    rig.page->show(SynthPage::Shows::controls); // Now no folder is in view.
+    CHECK(beginsWith() == "This song");
+    cancel();
+
+    rig.page->show(SynthPage::Shows::sounds);
+    rig.pressFolder("Custom 1"); // Without any sound, so its words say that Save as can put one in there.
+    rig.pressSaveAs();
+    rig.pressSave();
+    CHECK(rig.kept() == "Bass/Deep, Drums/Plain 1, /Plain 1");
+    CHECK(rig.app.editor.song().savedSounds.empty());
+}
+
+TEST_CASE("the heading above the sounds has the name of an own folder as it was typed")
+{
+    const std::string name = "L\xc3\xb6we & Bass";
+    CHECK(SoundList::headingOf({SoundFolder::Kind::own, name}, 1) == toText(name) + ", 1 SOUND");
+    CHECK(SoundList::headingOf({SoundFolder::Kind::own}, 0) == "Custom 1, 0 SOUNDS");
+    CHECK(SoundList::headingOf({}, 2) == "DEFAULTS, 2 SOUNDS");
+    CHECK(SoundList::headingOf({SoundFolder::Kind::song}, 3) == "SAVED, 3 SOUNDS");
+}
+
 TEST_CASE("after Save as the list goes back to the folder of the sound in use")
 {
     SavingRig rig;
@@ -149,8 +192,7 @@ TEST_CASE("an own sound keeps its name in every folder where that is free")
     CHECK(rig.markedFolder() == "This song");
     CHECK(rig.suggested() == "Plain 1");
     rig.pressFolder("Drums");
-    CHECK(rig.suggested() == "Plain 1"); // To save it again.
-    test::buttonNamed(rig.page->titleRow(), "Replace");
+    CHECK(rig.suggested() == "Plain 2"); // Replace comes only when somebody types its name.
 
     rig.pressFolder("Bass");
     CHECK(rig.suggested() == "Plain 1");
