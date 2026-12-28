@@ -17,11 +17,17 @@ double widthIn(const OpenInstrument& instrument)
 } // namespace
 
 ControlsView::ControlsView(OpenInstrument& openInstrument, NotePreview& notePreview)
-    : instrument(openInstrument), preview(notePreview), display(openInstrument), width(widthIn(openInstrument))
+    : instrument(openInstrument),
+      preview(notePreview),
+      oscillators(openInstrument),
+      display(openInstrument),
+      width(widthIn(openInstrument))
 {
     setTitle("Controls");
     setFocusContainerType(FocusContainerType::focusContainer);
     shown = shownControls();
+    oscillators.onLeave = [this] { letGo(); };
+    oscillators.onOpen = [this] { refresh(); };
     waveList.setWantsKeyboardFocus(false); // The waves have it, and the list follows them.
     waveList.setScrollBarsShown(true, false);
     waveList.setScrollBarThickness(synthpage::scrollBarOfWaves);
@@ -43,6 +49,7 @@ void ControlsView::refresh()
         shown = std::move(controls);
         makeControls();
     }
+    oscillators.refresh();
     for (const auto& tile : tiles)
         tile->refresh();
     for (const auto& choices : buttons)
@@ -114,6 +121,11 @@ void ControlsView::makeControls()
 
     int order = 1;
     for (const auto& block : blocks) {
+        if (block.heading == synthpage::oscillatorHeading) {
+            addAndMakeVisible(oscillators);
+            oscillators.setExplicitFocusOrder(order++);
+            oscillators.setBounds(block.bounds);
+        }
         for (const auto& place : block.places) {
             if (place.control->control == Control::waveform) {
                 placeWavesAndDisplay(place, order++);

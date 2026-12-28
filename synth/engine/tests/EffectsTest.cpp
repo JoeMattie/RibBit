@@ -9,7 +9,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <memory>
+#include <numeric>
 #include <vector>
 
 using namespace iconsequence;
@@ -207,6 +209,43 @@ TEST_CASE("automation of the volumes counts for the echoes, and leaves the sends
         change.changes = {{"track.1.volume", 0.0}};
         const auto sound = soundOf(automated, 10 * step);
         CHECK(std::ranges::all_of(sound, [](float sample) { return sample == 0.0f; }));
+    }
+}
+
+TEST_CASE("when a slow slide turns a track down, its echo gets quieter just as evenly")
+{
+    constexpr int echo = 4; // How many steps it comes after the note.
+    constexpr int slideEnd = 20; // The slide begins with the song.
+    constexpr int end = slideEnd + echo + 2;
+    Song still = makeNewSong();
+    slotIn(still, 0, {0, 0}) = Note{.velocity = Velocity{40}};
+    still.effects[0] =
+        Delay{.left = EchoSteps{echo}, .right = EchoSteps{echo}, .repeats = Repeats{0}, .volume = Volume{100}};
+    still.tracks[0].volume = Volume{8};
+    still.tracks[0].sends[0] = Volume{100};
+    Song sliding = still;
+    sliding.patterns[0].automation[{0, slideEnd}] = {.changes = {{"track.1.volume", 2.0}}, .glide = true};
+
+    const auto echoOf = [](Song song) {
+        std::vector<float> sound = soundOf(song, end * step);
+        song.tracks[0].sends = noSends;
+        std::ranges::transform(sound, soundOf(song, end * step), sound.begin(), std::minus{});
+        return sound;
+    };
+    // Both play the same note. So the loudness of the echo tells where the fader stood when the echo went in.
+    constexpr int part = step / 4;
+    const auto loudness = [](const std::vector<float>& of, int from) {
+        return std::accumulate(of.begin() + from, of.begin() + from + part, 0.0,
+            [](double sum, float sample) { return sum + std::abs(double{sample}); });
+    };
+    const std::vector<float> constant = echoOf(still);
+    const std::vector<float> sound = echoOf(sliding);
+    for (int from = echo * step + part; from < end * step; from += part) {
+        CAPTURE(from);
+        REQUIRE(loudness(constant, from) > 0);
+        const double share = std::min(1.0, (from + part / 2.0 - echo * step) / (slideEnd * step));
+        const double heard = 8 * loudness(sound, from) / loudness(constant, from);
+        CHECK(std::abs(heard - std::lerp(8.0, 2.0, share)) < 0.1);
     }
 }
 

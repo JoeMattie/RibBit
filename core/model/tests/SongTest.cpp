@@ -1,13 +1,44 @@
 #include "core/model/Song.h"
+#include "tests/support/AllocationCount.h"
 #include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
+#include <cstddef>
 #include <limits>
 #include <string>
 #include <utility>
 
 using namespace iconsequence;
+
+namespace {
+
+/// On Windows, this memory is real. Elsewhere it is counted all the same.
+template <typename Value>
+void checkThatMapsCount()
+{
+    const std::size_t atFirst = allocationsOnThisThread();
+    Value made;
+    const std::size_t afterMaking = allocationsOnThisThread();
+    CHECK(afterMaking > atFirst);
+    const Value moved = std::move(made);
+    CHECK(allocationsOnThisThread() > afterMaking);
+}
+
+} // namespace
+
+TEST_CASE("whatever holds a map asks for memory when it is made and when it is moved, and the slots of a column do not")
+{
+    checkThatMapsCount<Pattern>();
+    checkThatMapsCount<AutomationNote>();
+    checkThatMapsCount<Instrument>();
+
+    const std::size_t before = allocationsOnThisThread();
+    const SlotGrid slots;
+    const SlotGrid copy = slots;
+    CHECK(copy == slots);
+    CHECK(allocationsOnThisThread() == before);
+}
 
 TEST_CASE("a new song is sound and has something to play")
 {

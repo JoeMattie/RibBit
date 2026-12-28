@@ -42,7 +42,10 @@ const SettingRule* ruleForControl(std::string_view text, const SoundRules& rules
         return nullptr;
     using Owner = ControlName::Owner;
     const bool isOfInstrument = name->owner == Owner::instrument || name->owner == Owner::ownInstrument;
-    return isOfInstrument ? rules.find(name->setting) : ruleOfMixer(*name);
+    if (!isOfInstrument)
+        return ruleOfMixer(*name);
+    const SettingRule* rule = rules.find(name->setting);
+    return rule && rule->ofWholeSound && name->oscillator > 1 ? nullptr : rule;
 }
 
 bool isOfRightKind(const SettingRule& rule, const ControlValue& value)

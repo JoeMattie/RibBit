@@ -2,6 +2,7 @@
 
 #include "core/playback/Sequencer.h"
 #include "synth/engine/PlayableSong.h"
+#include "synth/mix/Mixer.h"
 
 #include <array>
 #include <cstddef>
@@ -15,7 +16,7 @@ namespace iconsequence {
 /// song itself never changes through this.
 ///
 /// A change holds until another automation note changes the same control, or until a person does, also by putting another
-/// sound into the slot. A step that does not
+/// sound into the slot. It also holds for an oscillator that is off, until it is switched on. A step that does not
 /// simply follow the one before it begins with everything as if the song had played from its beginning up to there.
 ///
 /// After the constructor, every function is safe on the sound thread.
@@ -36,28 +37,33 @@ public:
     /// column that plays. Call it after beginStep(), and then every now and then.
     void slide(const PlayableSong& song, const Sequencer& sequencer, double tick);
 
+    /// A person has set this control to what the song has already. So that is heard again, until the next automation note.
+    void keepByHand(std::size_t control);
+
     /// Ends all changes. Call follow() before anything is played.
     void forgetChanges();
 
     std::span<const InstrumentSound> instruments() const { return sounds; }
-    const std::array<TrackSettings, trackCount>& tracks() const { return trackSettings; }
-    Volume masterVolume() const { return master; }
+    const FaderPlaces& faders() const { return faderPlaces; }
 
 private:
     struct Change {
         bool holds = false;
         float value = 0;
-        float inSong = 0; ///< To notice when a person changes it.
+        std::optional<float> inSong; ///< To notice when a person changes it. Empty while the oscillator is off.
         bool isByHand = false; ///< A person has changed it, so it does not slide until the next automation note.
     };
 
+    void endByHand(std::size_t control);
     void takeOver(const PlayableSong& song);
     void beginColumn(const PlayableSong& song, const Sequencer& sequencer);
     void changeOnStep(const PlayableSong& song, const Sequencer& sequencer, int step);
     void change(std::size_t control, float value, const PlayableSong& song);
     void write(std::size_t control, float value);
     void writeToTrack(std::size_t control, float value);
-    void writeWave(std::size_t instrument, const PlayableSong& song);
+    void writeSetting(const automated::Setting& setting, float value);
+    bool hasOtherWave(std::size_t instrument, std::size_t oscillator) const;
+    void writeWave(std::size_t instrument, std::size_t oscillator, const PlayableSong& song);
 
     std::vector<Change> changes; ///< By the numbers in SongAutomation.h.
     std::size_t changesThatHold = 0;
@@ -75,8 +81,8 @@ private:
     std::optional<int> lastPlace;
 
     std::vector<InstrumentSound> sounds;
-    std::array<TrackSettings, trackCount> trackSettings{};
-    Volume master{Volume::highest};
+    std::array<TrackSettings, trackCount> switches{}; ///< Only MUTE and SOLO count here.
+    FaderPlaces faderPlaces;
 };
 
 } // namespace iconsequence

@@ -1,4 +1,5 @@
 iconsequence_app_test(controls SOURCES
+    ArmingTest.cpp
     CarrySelectionTest.cpp
     CloneBesideTest.cpp
     CloneToTheRightTest.cpp
@@ -15,6 +16,7 @@ iconsequence_app_test(controls SOURCES
     MessagesTest.cpp
     OptionsAreaTest.cpp
     OverviewTest.cpp
+    PatternSideTest.cpp
     PlaceGroupTest.cpp
     PlacesTest.cpp
     RootAndScaleTest.cpp

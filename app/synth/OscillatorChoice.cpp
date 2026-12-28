@@ -1,0 +1,193 @@
+#include "OscillatorChoice.h"
+#include "ValueText.h"
+#include "WaveShape.h"
+
+namespace iconsequence {
+
+namespace {
+constexpr int oscillatorCount = static_cast<int>(mostOscillators);
+constexpr int buttonGap = 4;
+constexpr int numberWidth = 20;
+constexpr int pictureMargin = 7;
+constexpr float pictureLine = 1.5f;
+constexpr float lampWidth = 18.0f;
+constexpr float lampHeight = 6.0f;
+constexpr int numbersAsGroup = 1; // Only tells screen readers that one of the buttons is on at a time.
+
+juce::String nameOfOscillator(int oscillator)
+{
+    return "Oscillator " + juce::String(oscillator + 1);
+}
+} // namespace
+
+// Its number, and its wave or that it is off.
+class OscillatorChoice::NumberButton final : public juce::Button {
+public:
+    NumberButton(const OpenInstrument& openInstrument, int shownOscillator)
+        : Button(nameOfOscillator(shownOscillator)), instrument(openInstrument), oscillator(shownOscillator)
+    {
+        setRadioGroupId(numbersAsGroup, juce::dontSendNotification);
+    }
+
+    void refresh()
+    {
+        setEnabled(!instrument.isEmptySlot());
+        setToggleState(instrument.oscillator() == oscillator, juce::dontSendNotification);
+        const auto& wave = controlInfo(Control::waveform);
+        const Shown now{instrument.isOscillatorOn(oscillator), instrument.valueIn(oscillator, wave),
+                        instrument.valueIn(oscillator, controlInfo(Control::width))};
+        if (std::exchange(shown, now) == now)
+            return;
+        setTitle(getName() + ", " + (now.isOn ? valueText(wave, now.waveform) : juce::String{"off"}));
+        setTooltip("Shows the controls of oscillator " + juce::String(oscillator + 1));
+        repaint();
+    }
+
+    void paintButton(juce::Graphics& g, bool isHovered, bool isPressed) override
+    {
+        const auto isOpen = getToggleState();
+        const auto fill = isOpen ? look::colour::active : (shown->isOn ? look::colour::control : look::colour::panel);
+        getLookAndFeel().drawButtonBackground(g, *this, fill, isHovered, isPressed);
+        const auto ink = isOpen ? look::colour::textOnActive : (shown->isOn ? look::colour::text : look::colour::textQuiet);
+        g.setColour(ink.withMultipliedAlpha(isEnabled() ? 1.0f : 0.6f));
+
+        auto area = getLocalBounds().reduced(pictureMargin, 0);
+        g.setFont(look::font::body());
+        g.drawText(juce::String(oscillator + 1), area.removeFromLeft(numberWidth), juce::Justification::centredLeft);
+        if (!shown->isOn) {
+            g.setFont(look::font::label());
+            g.drawText("Off", area, juce::Justification::centredRight);
+            return;
+        }
+        const auto waveform = static_cast<Waveform>(juce::roundToInt(shown->waveform));
+        const auto picture = area.reduced(0, pictureMargin).toFloat();
+        g.strokePath(waveShape(waveform, shown->width, picture).line,
+                     juce::PathStrokeType{pictureLine, juce::PathStrokeType::curved});
+    }
+
+private:
+    struct Shown {
+        bool isOn;
+        double waveform;
+        double width;
+
+        bool operator==(const Shown&) const = default;
+    };
+
+    const OpenInstrument& instrument;
+    const int oscillator;
+    std::optional<Shown> shown;
+};
+
+// Says in words whether the open oscillator is on, with a lamp below them.
+class OscillatorChoice::OnButton final : public juce::Button {
+public:
+    OnButton() : Button("On") {}
+
+    void refresh(const OpenInstrument& sound)
+    {
+        const auto isOn = sound.isOscillatorOn(sound.oscillator());
+        const auto isFirst = sound.oscillator() == 0;
+        setEnabled(!sound.isEmptySlot() && !isFirst);
+        setToggleState(isOn, juce::dontSendNotification);
+        setButtonText(juce::String(sound.oscillator() + 1) + (isOn ? " is on" : " is off"));
+        setTitle(nameOfOscillator(sound.oscillator()) + " on");
+        setTooltip(isFirst ? "The first oscillator is always on"
+                           : "Switches this oscillator on and off. It keeps its settings while it is off.");
+        repaint();
+    }
+
+    void paintButton(juce::Graphics& g, bool isHovered, bool isPressed) override
+    {
+        getLookAndFeel().drawButtonBackground(g, *this, look::colour::control, isHovered, isPressed);
+        const auto area = getLocalBounds().toFloat();
+        g.setColour(getToggleState() ? look::colour::active : look::colour::page);
+        const auto lamp = area.withSizeKeepingCentre(lampWidth, lampHeight).translated(0, area.getHeight() * 0.18f);
+        g.fillRoundedRectangle(lamp, lampHeight / 2);
+        g.setColour(look::colour::text);
+        g.setFont(look::font::label());
+        g.drawText(getButtonText(), area.withHeight(area.getHeight() * 0.72f), juce::Justification::centred);
+    }
+};
+
+OscillatorChoice::OscillatorChoice(OpenInstrument& openInstrument)
+    : instrument(openInstrument), onOff(std::make_unique<OnButton>())
+{
+    setTitle("Oscillator");
+    for (int oscillator = 0; oscillator < oscillatorCount; ++oscillator) {
+        auto* button = numbers.add(std::make_unique<NumberButton>(instrument, oscillator));
+        button->onClick = [this, oscillator] { open(oscillator); };
+        addAndMakeVisible(button);
+    }
+    onOff->onClick = [this] {
+        onLeave();
+        const auto oscillator = instrument.oscillator();
+        instrument.switchOscillator(oscillator, !instrument.isOscillatorOn(oscillator));
+    };
+    copyFrom.onClick = [this] { openCopyMenu(); };
+    look::setSmallWords(copyFrom);
+    addAndMakeVisible(*onOff);
+    addAndMakeVisible(copyFrom);
+    refresh();
+}
+
+OscillatorChoice::~OscillatorChoice() = default;
+
+void OscillatorChoice::refresh()
+{
+    for (auto* button : numbers)
+        button->refresh();
+    onOff->refresh(instrument);
+    const auto isOn = instrument.isOscillatorOn(instrument.oscillator());
+    copyFrom.setEnabled(isOn && !othersThatAreOn().empty());
+    copyFrom.setTooltip(isOn ? "Gives this oscillator all settings of another one that is on"
+                             : "Switch this oscillator on first");
+}
+
+void OscillatorChoice::open(int oscillator)
+{
+    onLeave();
+    instrument.openOscillator(oscillator);
+    onOpen();
+}
+
+std::vector<int> OscillatorChoice::othersThatAreOn() const
+{
+    std::vector<int> others;
+    for (int oscillator = 0; oscillator < oscillatorCount; ++oscillator)
+        if (oscillator != instrument.oscillator() && instrument.isOscillatorOn(oscillator))
+            others.push_back(oscillator);
+    return others;
+}
+
+void OscillatorChoice::openCopyMenu()
+{
+    juce::PopupMenu menu;
+    const auto& wave = controlInfo(Control::waveform);
+    for (const auto oscillator : othersThatAreOn())
+        menu.addItem(oscillator + 1,
+                     nameOfOscillator(oscillator) + "   " + valueText(wave, instrument.valueIn(oscillator, wave)));
+    const auto options =
+        juce::PopupMenu::Options{}.withTargetComponent(copyFrom).withStandardItemHeight(look::size::touchTarget);
+    menu.showMenuAsync(
+        options, [choice = SafePointer<OscillatorChoice>{this}, into = instrument.oscillatorHere()](int item) {
+            if (choice == nullptr || item == 0 || !choice->instrument.isStillOn(into))
+                return;
+            choice->onLeave();
+            choice->instrument.copyFromOscillator(item - 1);
+        });
+}
+
+void OscillatorChoice::resized()
+{
+    auto area = getLocalBounds();
+    auto left = area.removeFromLeft((area.getWidth() - buttonGap) / 2);
+    area.removeFromLeft(buttonGap);
+    const auto height = (left.getHeight() + buttonGap) / oscillatorCount;
+    for (int oscillator = 0; oscillator < oscillatorCount; ++oscillator)
+        numbers[oscillator]->setBounds(left.withHeight(height - buttonGap).translated(0, oscillator * height));
+    onOff->setBounds(area.removeFromTop((area.getHeight() - buttonGap) / 2));
+    copyFrom.setBounds(area.withTrimmedTop(buttonGap));
+}
+
+} // namespace iconsequence

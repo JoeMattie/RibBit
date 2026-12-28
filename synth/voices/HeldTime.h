@@ -24,7 +24,7 @@ public:
     void moveOn(int moreFrames);
 
     /// How many more samples these settings hold the voice. 0 when its time is over.
-    std::int64_t framesLeft(const InstrumentSound& settings) const;
+    std::int64_t framesLeft(const OscillatorSound& settings) const;
 
 private:
     double sampleRate = 44100;
