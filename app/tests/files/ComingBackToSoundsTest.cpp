@@ -34,7 +34,13 @@ struct SoundPageBehind : test::PageBehind {
     juce::Button& editInList() { return test::PageRig::button(*test::partOf<SoundList>(page), "Edit"); }
     void warn(const juce::String& warning)
     {
-        warning == replace ? startSaving() : press("Delete");
+        if (warning == replace) {
+            startSaving();
+            nameField().setText("Bass"); // Without the keyboard, which nothing has in some of the tests.
+            settle();
+        } else {
+            press("Delete");
+        }
         REQUIRE(button(warning).isShowing());
     }
 

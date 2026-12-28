@@ -4,8 +4,10 @@
 #include "EqRig.h"
 #include "FaderMouse.h"
 #include "PurpleEdge.h"
+#include "WantsDrawing.h"
 #include "core/edit/AutomationCommands.h"
 #include "mixer/EqSettings.h"
+#include "mixer/pedals/BoardEq.h"
 
 #include <cmath>
 
@@ -450,13 +452,34 @@ TEST_CASE("the same band of two EQs has a value of its own in the note")
     CHECK(rig.changes() == ControlChanges{{"effect.4.eq.band.1.gain", 1.0}, {"effect.5.eq.band.1.gain", -1.5}});
 }
 
-TEST_CASE("Edit has the purple edge while a note changes a band, and a right click there takes out all of that EQ")
+TEST_CASE("a band on the pedal goes into an armed note as in the large view, and a right click takes it out again")
+{
+    EqWithNote rig{{}, true};
+    rig.press("Back to all effects");
+    auto& slider = rig.setting(4, "Band 2", "EQ");
+    FaderMouse{slider}.turnWheel(3);
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.4.eq.band.2.gain", 1.5}});
+    CHECK(rig.eq() == Eq{});
+    CHECK(slider.amount() == 3);
+    CHECK(isPurple(slider));
+    CHECK_FALSE(isPurple(find(*rig.panel, "Edit FX 4")));
+
+    HiddenWindow window{*rig.panel};
+    window.button = juce::ModifierKeys::rightButtonModifier;
+    window.click(slider, 1'000'000);
+    rig.deliverChanges();
+    CHECK(rig.changes().empty());
+    CHECK(slider.amount() == 0);
+    CHECK_FALSE(isPurple(slider));
+}
+
+TEST_CASE("Edit is purple while a note changes what only the large view shows, and a right click takes that out")
 {
     const ControlChanges others{
         {"effect.5.eq.band.1.gain", 3.0}, {"effect.4.delay.repeats", 60.0}, {"track.3.volume", 40.0},
-        {"effect.4.eq.on", std::string{"off"}}}; // On has a button of its own in the rack.
+        {"effect.4.eq.on", std::string{"off"}}, {"effect.4.eq.band.1.gain", 6.0}}; // These two stand on the pedal.
     auto all = others;
-    all["effect.4.eq.band.1.gain"] = 6.0;
     all["effect.4.eq.band.3.frequency"] = 1500.0;
     all["effect.4.eq.band.5.q"] = 3.0;
     constexpr auto howToTakeOut = "A right click takes all its values out of the note.";
@@ -468,6 +491,8 @@ TEST_CASE("Edit has the purple edge while a note changes a band, and a right cli
         CHECK_FALSE(button.getTooltip().contains(howToTakeOut));
         rig.press("Back to all effects");
         CHECK(isPurple(button));
+        CHECK(isPurple(rig.setting(4, "Band 1", "EQ")));
+        CHECK_FALSE(isPurple(rig.setting(4, "Band 3", "EQ")));
         CHECK(button.getTitle() == "Edit FX 4, changed by the note");
         CHECK(button.getTooltip().endsWith(howToTakeOut));
 
@@ -572,6 +597,35 @@ TEST_CASE("while a song plays, the curve and the sliders of the bands move with 
     CHECK(rig.app.editor.song() == rig.before);
 }
 
+TEST_CASE("while a song plays, the sliders and the screen of the pedal move with it")
+{
+    PlayingEq rig;
+    rig.press("Back to all effects");
+    auto& card = find<mixer::EffectCard>(*rig.panel, "FX 4");
+    juce::Rectangle<int> drawn;
+    card.setCachedComponentImage(new WantsDrawing{drawn}); // The card owns it.
+    auto& louder = rig.setting(4, "Band 1", "EQ");
+    auto& falling = rig.setting(4, "Band 3", "EQ");
+    rig.playTo(2.5);
+    CHECK(louder.amount() == 18);
+    int gain = falling.amount();
+    for (const double step : {4.5, 6.5, 8.5}) {
+        CAPTURE(step);
+        drawn = {};
+        rig.playTo(step);
+        CHECK(falling.amount() < gain);
+        CHECK(drawn.contains(mixer::boardEq()->screen));
+        gain = falling.amount();
+    }
+    rig.app.workspace.togglePlay();
+    rig.run(480);
+    rig.deliverChanges();
+    CHECK(louder.amount() == 0);
+    CHECK(falling.amount() == 0);
+    CHECK(rig.app.editor.song() == rig.before);
+    card.setCachedComponentImage(nullptr);
+}
+
 TEST_CASE("a point that is held stays with the hand while automation moves its neighbour, and only its move is kept")
 {
     PlayingEq rig;
@@ -613,7 +667,7 @@ TEST_CASE("while a song plays, what a hand brings back to where the drag began d
         Hand hand{*rig.curve()};
         hand.press(rig.point(3));
         hand.moveBy(40, 0);
-        const float aside = isSlip ? 4 : 40;
+        const float aside = isSlip ? 4.0f : 40.0f;
         hand.moveBy(0, aside);
         rig.playTo(5);
         CHECK((rig.eq().bands[2].gain == EqGain{0}) == isSlip);

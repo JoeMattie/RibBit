@@ -16,6 +16,8 @@ namespace iconsequence {
 inline constexpr int automatedSettingsVersion = 17;
 inline constexpr int automatedSwitchesVersion = 18;
 inline constexpr int automatedBandsVersion = 19;
+/// The same for a song with a pumper among its effects, and for a note that changes one.
+inline constexpr int pumperVersion = 20;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
@@ -49,7 +51,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 40;
+inline constexpr std::size_t effectControlCount = 50;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

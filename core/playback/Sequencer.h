@@ -204,6 +204,7 @@ private:
     bool goToNextStep(const Song& song);
     static bool canHappen(const Jump& jump, const Song& song);
     int stepAfterThis(const Song& song) const;
+    bool goesOnAfterThis(const Song& song) const;
     bool endsAfterThis(const Song& song) const;
     bool goToPlace(int place, const Song& song);
     bool goTo(const std::optional<PlayPosition>& position, const Song& song);
@@ -219,6 +220,7 @@ private:
     PlayState playState = PlayState::stopped;
     PlayPosition current;
     std::uint32_t startedSteps = 0;
+    std::uint32_t startedStretches = 0; ///< See PlaceInPattern.
     bool isNewStart = false;
 
     // The patterns that play and what they hold, as it was when the song last had them, and their place in the order.

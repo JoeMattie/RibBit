@@ -12,6 +12,7 @@ public:
     AboutPanel();
 
     void resized() override;
+    bool keyPressed(const juce::KeyPress&) override;
 
 private:
     struct Text {

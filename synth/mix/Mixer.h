@@ -63,6 +63,7 @@ struct MixSettings {
     FaderPlaces faders;
     HeardRack rack;
     double stepFrames; ///< The length of a step now, for the effects.
+    std::optional<PlaceInPattern> place = std::nullopt; ///< See EffectRack::filter().
     // For the screen, if there is one. They change nothing of the sound.
     WatchedEq* watchedEq = nullptr;
     WatchedPlaces* watchedCompressors = nullptr;
@@ -99,6 +100,9 @@ public:
     /// The next mix starts with its settings in the same song. The effects ring on, and while they do, the master
     /// volume still moves, because a jump would click.
     void startAfresh();
+
+    /// See EffectRack.
+    bool goesBySteps() const { return effects.goesBySteps(); }
 
     /// Ends what still comes back from the effects with a short fade.
     void endEffects() { effects.end(masterGain.now()); }

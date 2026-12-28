@@ -32,6 +32,7 @@ iconsequence_app_test(controls SOURCES
     TrackLockTest.cpp
     TwoRowKeyboardTest.cpp
     TwoSongsTest.cpp
+    VelocityAtCursorTest.cpp
     WorkspaceTest.cpp
     WritingWhilePlayingTest.cpp
     SLOW ChordTest.cpp ChosenSoundTest.cpp DeliberatePressTest.cpp FingersTest.cpp MelodyTest.cpp MovedPlaceTest.cpp

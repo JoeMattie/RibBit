@@ -1,0 +1,29 @@
+#pragma once
+
+#include "../SliderBox.h"
+#include "core/model/Effects.h"
+
+namespace iconsequence::mixer {
+
+// For a pedal that has other controls than sliders. Each setting still has a SliderBox, as on every pedal: for the
+// keyboard, for screen readers, and for the way into the song. How that looks and what a hand does is up to this. It
+// covers the pedal, and only its controls hear of the mouse.
+class PedalParts : public juce::Component {
+public:
+    PedalParts() { setInterceptsMouseClicks(false, true); }
+
+    // For one setting. Its bounds are set, as a place on the pedal. The row counts those with settings, and this
+    // outlives the box.
+    virtual std::unique_ptr<SliderBox> boxFor(const juce::String& name, const SliderBox::Range&,
+                                              std::function<juce::String(int)> textOf, size_t row) = 0;
+
+    virtual void show(const Effect&) = 0; // All boxes show it already.
+
+    // Something else can stand in this place from now on. What a hand still holds here was not meant for that.
+    virtual void forgetInput() = 0;
+
+    // For the tooltip of each setting.
+    virtual juce::String howToChange(const juce::String& usual) const = 0;
+};
+
+} // namespace iconsequence::mixer

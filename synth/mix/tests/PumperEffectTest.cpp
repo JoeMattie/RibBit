@@ -87,7 +87,7 @@ struct Playing {
             : std::nullopt;
         const std::size_t allocations = allocationsOnThisThread();
         effect.follow(settings, amounts);
-        effect.letThrough(tracks, place);
+        effect.letThrough(tracks, place, isOnScreen ? &shown : nullptr);
         CHECK(allocationsOnThisThread() == allocations);
         sound.insert(sound.end(), tracks[0].left.begin(), tracks[0].left.end());
     }
@@ -106,6 +106,8 @@ struct Playing {
     std::vector<NoteEvent> events;
     std::vector<StepStart> stepStarts;
     int framesPlayed = 0;
+    bool isOnScreen = false;
+    Squash shown;
 };
 
 /// The frames at which the sound is down.
@@ -288,6 +290,79 @@ TEST_CASE("without Sync, Speed counts the time, whatever the tempo is")
     }
     const Sound sound = Playing(Pumper{.sync = false, .speed = PumperSpeed{25}}, songOfSteps(6)).play(12 * step);
     CHECK(ducksIn(sound, 0.3f) == std::vector{0, 19200, 6 * step, 6 * step + 19200});
+}
+
+TEST_CASE("without Sync, the round goes on while Speed moves, and the next pattern begins as the song has it")
+{
+    const Pumper slow{.sync = false,
+        .depth = PumperDepth{100},
+        .attack = PumperAttack{50},
+        .release = PumperRelease{50}};
+    Pumper quick = slow;
+    quick.speed = PumperSpeed{100};
+    Playing playing(slow);
+    playing.play(24 * step);
+    Sound sliding; // From 2 to 10 Hz in the time of four steps, late in the pattern.
+    for (int speed = slow.speed.value() + 1; speed <= quick.speed.value(); ++speed) {
+        playing.settings.speed = {static_cast<float>(speed) / 10};
+        const Sound more = playing.play(4 * step / 80);
+        sliding.insert(sliding.end(), more.begin(), more.end());
+    }
+    CHECK(ducksIn(sliding, 0).size() == 4); // One at the start, and 6 Hz on average for half a second.
+    CHECK(steepest(sliding) < 1.6f / 2400); // As in a round of 10 Hz.
+
+    const Sound asTheSongHasIt = Playing(quick).play(12 * step);
+    SUBCASE("the next pattern")
+    {
+        const Sound rest = playing.play(4 * step + 12 * step);
+        CHECK(steepest(rest) < 2.2f / 2400);
+        CHECK(furthestApart(part(rest, 4 * step, 12 * step), asTheSongHasIt) < 0.001f);
+    }
+    SUBCASE("a jump")
+    {
+        playing.play(100);
+        playing.sequencer.jumpTo({0, 5});
+        playing.play(step - 100); // The step ends before the jump.
+        CHECK(furthestApart(playing.play(4 * step), part(asTheSongHasIt, 5 * step, 4 * step)) < 0.001f);
+    }
+    SUBCASE("a jump to a whole column, which goes on with the next number")
+    {
+        Sound rest = playing.play(100);
+        playing.sequencer.jumpToPlace(0);
+        const Sound more = playing.play(step - 100 + 2 * step);
+        rest.insert(rest.end(), more.begin(), more.end());
+        REQUIRE(playing.stepStarts.back().step == 30);
+        CHECK(steepest(rest) < 2.2f / 2400);
+        const Sound expected = part(Playing(quick).play(stepCount * step), 29 * step, 2 * step);
+        CHECK(furthestApart(part(rest, step, 2 * step), expected) < 0.001f);
+    }
+    SUBCASE("a track that comes in after silence")
+    {
+        playing.amounts = {};
+        playing.play(step);
+        playing.amounts = allTracks(1);
+        const Sound rest = playing.play(2 * step);
+        const Sound expected = part(Playing(quick).play(stepCount * step), 29 * step, 2 * step);
+        CHECK(furthestApart(part(rest, step, step), part(expected, step, step)) < 0.001f);
+    }
+}
+
+TEST_CASE("without Sync, a new tempo and half speed in the middle of a pattern leave the ducks where they are")
+{
+    Playing playing(Pumper{.sync = false, .speed = PumperSpeed{25}});
+    Sound sound = playing.play(30000);
+    const auto add = [&](int frames) {
+        const Sound more = playing.play(frames);
+        sound.insert(sound.end(), more.begin(), more.end());
+    };
+    playing.song.tempo = Tempo{97};
+    add(15000);
+    playing.sequencer.setHalfSpeed(true);
+    add(40000);
+    const auto ducks = ducksIn(sound, 0.3f);
+    REQUIRE(ducks.size() == 5);
+    for (std::size_t number = 0; number < ducks.size(); ++number)
+        CHECK(std::abs(ducks[number] - 19200 * static_cast<int>(number)) <= 1);
 }
 
 TEST_CASE("it is down at the moment in which a step is heard, with shuffle, at half speed and after a new tempo")
@@ -485,5 +560,64 @@ TEST_CASE("a setting that is no number or out of range counts as the nearest one
             .shape = PumperShape{0},
             .shift = PumperShift{-50}});
         CHECK(broken.play(beat) == right.play(beat));
+    }
+}
+
+TEST_CASE("the screen gets how far the sound is down, also while no track goes through")
+{
+    const auto gainAt = [](float decibels) { return std::pow(10.0f, -decibels / 20); };
+    const Pumper pumper{.depth = PumperDepth{100}, .attack = PumperAttack{20}, .shift = PumperShift{30}};
+    Playing heard(pumper);
+    Playing unheard(pumper);
+    unheard.amounts = {};
+    for (Playing* each : {&heard, &unheard})
+        each->isOnScreen = true;
+    const Sound asWithoutScreen = Playing(pumper).play(2 * beat);
+    float highest = 0;
+    float lowest = 1;
+    Sound all;
+    while (static_cast<int>(all.size()) < 2 * beat) {
+        Sound sound;
+        Sound whole;
+        heard.playSlice(sound, 512);
+        unheard.playSlice(whole, 512);
+        CHECK(gainAt(heard.shown.last) == doctest::Approx(sound.back()).epsilon(0.0001));
+        CHECK(std::abs(gainAt(heard.shown.most) - std::ranges::min(sound)) < 0.02f);
+        CHECK(std::abs(gainAt(unheard.shown.last) - sound.back()) < 0.001f);
+        CHECK(std::ranges::all_of(whole, [](float level) { return level == 1; }));
+        highest = std::max(highest, gainAt(unheard.shown.last));
+        lowest = std::min(lowest, gainAt(unheard.shown.most));
+        all.insert(all.end(), sound.begin(), sound.end());
+    }
+    CHECK(highest > 0.99f);
+    CHECK(lowest < 0.02f);
+    all.resize(asWithoutScreen.size());
+    CHECK(all == asWithoutScreen);
+
+    heard.sequencer.stop();
+    heard.play(backAfterStop + 1000);
+    CHECK(heard.shown.last == 0);
+    heard.shown = {.most = 3, .last = 3};
+    heard.effect.leave();
+    heard.effect.letThrough(heard.buffers.blocks(64), std::nullopt, &heard.shown);
+    CHECK(heard.shown.last == 3); // Whatever comes in its place shows its own.
+}
+
+TEST_CASE("the screen gets a number at every moment while Depth slides to 100% and nothing is heard")
+{
+    for (const float from : {99.9f, 99.99f, 99.995f, 99.999f}) {
+        for (int frames = 1; frames <= framesPerSlide; ++frames) {
+            Playing playing({.depth = PumperDepth{100}, .hold = PumperHold{50}});
+            playing.isOnScreen = true;
+            playing.settings.depth = {from};
+            playing.play(1000);
+            playing.settings.depth = {100, true};
+            Sound sound;
+            playing.playSlice(sound, frames);
+            CAPTURE(from);
+            CAPTURE(frames);
+            CHECK((playing.shown.last > 50 && playing.shown.last <= 100)); // Something that is not a number is neither.
+            CHECK((playing.shown.most > 50 && playing.shown.most <= 100));
+        }
     }
 }

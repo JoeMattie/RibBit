@@ -1,8 +1,13 @@
 #pragma once
 
+#include "app.h"
+
 #include "export/mp3/Id3Tag.h"
 
+#include <doctest/doctest.h>
+
 #include <cstring>
+#include <vector>
 
 namespace iconsequence::test {
 

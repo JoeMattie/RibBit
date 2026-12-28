@@ -1,6 +1,7 @@
 #include "../ButtonLook.h"
 #include "../DoubleClickTime.h"
 #include "../HiddenWindow.h"
+#include "../TimeGoesBy.h"
 #include "DrivesInMemory.h"
 #include "PageRig.h"
 #include "files/Card.h"
@@ -306,7 +307,7 @@ TEST_CASE("Return and Escape never pick an answer that loses something")
         std::vector<std::unique_ptr<Asked>> asked;
         for (const auto& [name, question] : questions)
             asked.push_back(std::make_unique<Asked>(name, question));
-        juce::Thread::sleep(600); // They have to have been there for half a second.
+        test::letTimeGoBy(600); // They have to have been there for half a second.
         for (const auto& one : asked) {
             CAPTURE(one->question.title);
             one->box.visibilityChanged(); // As if it had just come, because the last one has the focus.
@@ -334,12 +335,12 @@ TEST_CASE("the half second begins when the question is drawn for the first time"
         REQUIRE(handler->getActions().invoke(juce::AccessibilityActionType::press));
         test::deliverMessages();
     };
-    juce::Thread::sleep(600);
+    test::letTimeGoBy(600);
     draw();
     pressSave();
     CHECK_FALSE(isAnswered);
-    juce::Thread::sleep(600);
-    draw(); // Such as for the ring around another answer.
+    test::waitInRealTime(600); // The one test of this beginning on a real clock.
+    draw();                    // Such as for the ring around another answer.
     pressSave();
     CHECK(isAnswered);
 }
@@ -375,7 +376,7 @@ TEST_CASE("only the answer that changes nothing counts before its question has b
             CHECK(one.isAnswered == changesNothing);
         }
 
-    juce::Thread::sleep(600);
+    test::letTimeGoBy(600);
     for (const auto& one : asked) {
         CAPTURE(one->box.getTitle());
         CAPTURE(one->answer);
@@ -408,7 +409,7 @@ TEST_CASE("the copies of songs go only after two presses that are both meant")
 
     click(1000); // Meant for what was there before the question.
     CHECK(remove.getButtonText() == "Delete the copies");
-    juce::Thread::sleep(600);
+    test::letTimeGoBy(600);
     click(2000);
     REQUIRE(remove.getButtonText() == "Really delete?");
     CHECK(remove.getBounds() == placeBefore);
@@ -423,13 +424,13 @@ TEST_CASE("the copies of songs go only after two presses that are both meant")
     SUBCASE("a press that began too early does not count, however long it is held")
     {
         window.press(remove, 2100);
-        juce::Thread::sleep(600);
+        test::letTimeGoBy(600);
         window.release(remove, 2700);
         test::deliverMessages();
     }
     SUBCASE("a second click later deletes")
     {
-        juce::Thread::sleep(600);
+        test::letTimeGoBy(600);
         click(3000);
         expected = 1;
     }

@@ -1,3 +1,4 @@
+#include "../TimeGoesBy.h"
 #include "PageRig.h"
 #include "files/Paths.h"
 #include "files/SynthRules.h"
@@ -90,7 +91,7 @@ struct NewerSoundsRig {
         typed.setText(name);
         app->settle(); // Now the button says Save, or Replace when a sound has this name.
         if (button == "Replace")
-            juce::Thread::sleep(600); // The warning has to have shown for half a second.
+            test::letTimeGoBy(600); // The warning has to have shown for half a second.
         app->press(*typed.getParentComponent(), button); // The name of a wave has a line of its own.
         REQUIRE(openSound() == name);
     }

@@ -6,9 +6,12 @@ set(sources
     EqDesign.cpp
     EqEffect.cpp
     FilterEffect.cpp
+    GateEffect.cpp
     HeardEffects.cpp
     Limiter.cpp
+    MaximizerEffect.cpp
     Mixer.cpp
+    PeaksBetween.cpp
     PumperEffect.cpp
     RecentPeak.cpp
     ReverbEffect.cpp
@@ -25,8 +28,11 @@ set(tests
     tests/EqDesignTest.cpp
     tests/EqEffectTest.cpp
     tests/FilterEffectTest.cpp
+    tests/GateEffectTest.cpp
     tests/HeardEffectsTest.cpp
+    tests/MaximizerEffectTest.cpp
     tests/MixerTest.cpp
+    tests/PeaksBetweenTest.cpp
     tests/PumperEffectTest.cpp
     tests/ReverbEffectTest.cpp
     tests/TubeDriveEffectTest.cpp
