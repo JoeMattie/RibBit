@@ -9,7 +9,7 @@ constexpr int spaceBetweenBoxes = 3;
 constexpr int onWidth = 30;
 constexpr int removeWidth = 22;
 constexpr int besideName = 6;
-constexpr int widthOfNumber = 34;
+constexpr int placeNameWidth = 34;
 } // namespace
 
 EffectCard::PlusButton::PlusButton(const juce::String& placeName) : Button(placeName)
@@ -105,7 +105,7 @@ void EffectCard::paint(juce::Graphics& g)
     g.setColour(look::colour::text);
     g.setFont(look::font::heading());
     auto words = onButton.getBounds().withLeft(onButton.getRight() + besideName).withRight(takeOut.getX());
-    g.drawText(getName(), words.removeFromLeft(widthOfNumber), juce::Justification::centredLeft, false);
+    g.drawText(getName(), words.removeFromLeft(placeNameWidth), juce::Justification::centredLeft, false);
     g.setFont(look::font::label());
     g.drawText(nameOf(shown), words, juce::Justification::centredLeft, false);
 }
