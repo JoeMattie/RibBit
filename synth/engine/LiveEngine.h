@@ -224,6 +224,10 @@ public:
     /// This is from before Volume on the main page, so a meter stays up while a person listens quietly.
     Levels takeLevels();
 
+    /// What comes out of one EQ of the song in view, for a picture of it. Nothing at first. After changeSongs(), it is
+    /// the EQ in the same place of the other song. Only its functions for the screen are for here.
+    WatchedEq& watchedEq() { return inView->eqOnScreen; }
+
     /// How many samples late everything comes out, because the limiter looks ahead. Add it to the delay
     /// that the sound card reports. It is 0 before prepare() and changes with the sample rate.
     int delayFrames() const { return framesOfDelay.load(std::memory_order_relaxed); }
@@ -282,6 +286,7 @@ private:
         std::atomic<bool> jumpWasRefused{false};
         std::array<std::atomic<float>, trackCount> trackLevels{};
         std::atomic<float> songLevel{0};
+        WatchedEq eqOnScreen; ///< Watched only while its song is in view.
 
     private:
         void take(const PlayFromStep& play, OpenSong* other) noexcept;

@@ -2,6 +2,7 @@
 
 #include "synth/mix/EqBandFilter.h"
 #include "synth/mix/TrackBuffers.h"
+#include "synth/mix/WatchedEq.h"
 
 #include <array>
 #include <cstddef>
@@ -27,8 +28,8 @@ public:
     /// Is at once where it was going. That clicks while anything sounds in it.
     void arrive();
 
-    /// Changes the tracks where they are.
-    void letThrough(const TrackBlocks& tracks);
+    /// Changes the tracks where they are. `watched` gets what comes out, and changes nothing of it.
+    void letThrough(const TrackBlocks& tracks, WatchedEq* watched = nullptr);
 
     /// Its steps of a few frames begin anew with the next frame. A song that starts here sounds the same each time.
     void beginSteps();
@@ -44,7 +45,7 @@ private:
 
     void moveTo(const Amounts& amounts);
     void beginStep();
-    void letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames);
+    void letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames, WatchedEq* watched);
     bool isInUse() const;
     bool wouldChangeNothing(const TrackBlocks& tracks, std::size_t start, std::size_t frames) const;
 
