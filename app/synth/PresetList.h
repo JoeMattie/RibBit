@@ -1,14 +1,16 @@
 #pragma once
 
-#include "OwnPresets.h"
-#include "synth/instruments/Presets.h"
+#include "OwnWaves.h"
 
 namespace iconsequence {
 
-// Every sound a person can start from: the built-in ones in their own order, then the person's own.
+// Every sound a person can start from: the built-in ones in their own order, then the person's own. Or the same for the
+// waves.
 class PresetList {
 public:
-    PresetList(const std::vector<Preset>& builtIn, OwnPresets&);
+    enum class Of { sounds, waves };
+
+    PresetList(const std::vector<Preset>& builtIn, OwnPresets&, Of = Of::sounds);
 
     static constexpr int longestName = longestInstrumentName;
 
@@ -22,6 +24,9 @@ public:
 
         OwnPresetId id() const { return {sound->name, folder}; }
     };
+
+    // What messages call one of them.
+    juce::String noun() const { return kind == Of::waves ? "wave" : "sound"; }
 
     std::vector<Entry> all() const;
     // More than one when several of the person's folders have a sound with this name.
@@ -42,6 +47,7 @@ public:
 private:
     const std::vector<Preset>& builtInPresets;
     OwnPresets& ownPresets;
+    const Of kind;
 };
 
 } // namespace iconsequence

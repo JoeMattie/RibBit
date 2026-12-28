@@ -104,6 +104,27 @@ TEST_CASE("every control of another oscillator changes in the same way, and a co
     CHECK(heardWhenChanged(song, all) >= static_cast<int>(all.size()) - 8);
 }
 
+TEST_CASE("each oscillator changes to its own drawn wave and back, and the drawn wave changes its width")
+{
+    const auto waveOf = [](std::int16_t middle) { return DrawnWave{"Mine", {0, 10'000, middle, -10'000, 0}}; };
+    Song song = songWithOscillators();
+    Instrument& instrument = song.instruments[1];
+    instrument.controls["drawn_wave"] = waveOf(9'000);
+    instrument.controls["waveform"] = "drawn";
+    instrument.otherOscillators[0]["drawn_wave"] = waveOf(-9'000);
+    instrument.otherOscillators[2]["drawn_wave"] = waveOf(2'000);
+    instrument.otherOscillators[2]["waveform"] = "drawn";
+    const std::vector<std::pair<std::string, ControlValue>> all{
+        {"instrument.2.width", 20.0}, {"instrument.2.waveform", "saw"}, {"instrument.2.oscillator.2.waveform", "drawn"},
+        {"instrument.2.oscillator.4.width", 12.5}};
+    CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()));
+
+    // Nothing is drawn in the first instrument, so it goes on with its own wave.
+    Song without = song;
+    without.patterns[0].automation[{3, 16}].changes = {{"instrument.1.waveform", "drawn"}};
+    CHECK(isSame(played(without, 20 * framesInStep), played(song, 20 * framesInStep)));
+}
+
 TEST_CASE("a change of an oscillator that is off does nothing, nor one that gives it a setting of the whole sound")
 {
     Song song = songWithOscillators();

@@ -1,4 +1,5 @@
 #include "SynthRig.h"
+#include "core/edit/InstrumentCommands.h"
 
 using namespace iconsequence;
 using test::Pointer;
@@ -95,7 +96,7 @@ TEST_CASE("an oscillator that is off shows what it would start with, and nothing
     CHECK(rig.tile("glide_time")->isEnabled());
 
     Pointer{*rig.tile("tune")}.turnWheel(2);
-    Pointer{*rig.choices("waveform")}.turnWheel(2);
+    CHECK(rig.choices("waveform")->keyPressed(juce::KeyPress{juce::KeyPress::rightKey}));
     CHECK(rig.sound().controls == first);
     CHECK_FALSE(hasOtherOscillators(rig.sound()));
     CHECK(test::undoStepsIn(rig.app.editor) == steps);
@@ -259,6 +260,33 @@ TEST_CASE("the open oscillator stays open when Undo changes something of the who
     rig.open(1);
     CHECK(rig.settings(2) == with(copyOfFirst, "tune", 9.0));
     CHECK(rig.number(1).getToggleState());
+}
+
+TEST_CASE("an oscillator takes over the drawn wave of the other one, or that there is none")
+{
+    const ControlValue hill = DrawnWave{"Hill", {-10'000, 10'000, -10'000}};
+    const ControlValue steps = DrawnWave{"Steps", {-10'000, -10'000, 10'000, 10'000}};
+    const ControlValue damaged = UnknownValue{R"({"name":"A","points":[0]})"};
+    const auto without = [](double tune) {
+        return ControlValues{{"oscillator", "on"}, {"tune", tune}, {"waveform", "square"}};
+    };
+    const auto withWave = [](const ControlValue& wave) {
+        return ControlValues{{"oscillator", "on"}, {"waveform", "drawn"}, {"drawn_wave", wave}};
+    };
+    for (const auto& from : {withWave(hill), without(1)})
+        for (const auto& into : {withWave(steps), withWave(damaged), without(2)}) {
+            ChoiceRig rig;
+            const auto here = rig.instrument.number();
+            REQUIRE(rig.app.workspace.change(setOscillator(here, 1, from)));
+            REQUIRE(rig.app.workspace.change(setOscillator(here, 2, into)));
+            rig.settle();
+            rig.open(3);
+            rig.instrument.copyFromOscillator(1);
+            CHECK(rig.settings(3) == from);
+            CHECK(rig.settings(2) == from);
+            rig.app.workspace.undo();
+            CHECK(rig.settings(3) == into);
+        }
 }
 
 TEST_CASE("another sound opens with its first oscillator")

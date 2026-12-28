@@ -20,6 +20,7 @@ enum class DiskResult {
     missing,     ///< The folder is there, but no such file is in it.
     taken,       ///< Something else has the name. Nothing was changed.
     notAllowed,
+    locked,      ///< Somebody has locked this file in Finder, so it keeps its name and its place.
     inUse,       ///< Another program has the file open.
     full,
     unreachable, ///< The folder or its drive is not there.
