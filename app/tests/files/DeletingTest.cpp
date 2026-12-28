@@ -18,7 +18,7 @@ struct Deleting : DeskRig {
         edit(97);
         askToDelete(song("Bus"));
         REQUIRE(asked().contains("Move"));
-        desk.answer(0);
+        desk.answer(0, desk.questionNumber());
     }
 
     // Everything that could save into the file that goes, or leave the song without a question.
@@ -108,12 +108,12 @@ TEST_CASE("a save or an export that is tried again waits until the file of the d
     DeskRig::putOnDisk(bus, "bus");
     rig.askToDelete(bus);
     REQUIRE(rig.asked().contains("Move"));
-    rig.desk.answer(0);
+    rig.desk.answer(0, rig.desk.questionNumber());
     rig.keeper->endSaveBadly(SaveTrouble::other);
     rig.keeper->holdsSavesBack = false;
     rig.keeper->deliver();
     REQUIRE(rig.asked().contains("was not saved"));
-    rig.desk.answer(0); // Try again.
+    rig.desk.answer(0, rig.desk.questionNumber()); // Try again.
     rig.keeper->deliver();
     CHECK(rig.keeper->allSaves.size() == 1);
     rig.settle();
