@@ -215,8 +215,10 @@ private:
 
     void focusPanel()
     {
-        if (panel != nullptr && panel->isShowing()) // Not while a picture is drawn or a test runs.
-            panel->grabKeyboardFocus();
+        if (panel == nullptr || !panel->isShowing()) // Not while a picture is drawn or a test runs.
+            return;
+        panel->grabKeyboardFocus();
+        lastInput.followFocus();
     }
 
     // Not when somebody has clicked beside what closes. The focus can also have been nowhere before. What had it can be
