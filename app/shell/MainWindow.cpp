@@ -9,6 +9,17 @@ juce::BorderSize<int> frameOf(const juce::Component& window)
     const auto* peer = window.getPeer();
     return peer != nullptr ? peer->getFrameSize() : juce::BorderSize<int>{};
 }
+
+// macOS closes a window with Cmd+W only when the app has a menu for that. For Cmd+Q it has one, and Windows itself
+// closes with Alt+F4.
+bool closesOnlyByWindow([[maybe_unused]] const juce::KeyPress& key)
+{
+#if JUCE_MAC
+    return key == juce::KeyPress{'w', juce::ModifierKeys::commandModifier, 0};
+#else
+    return false;
+#endif
+}
 } // namespace
 
 MainWindow::MainWindow(std::unique_ptr<juce::Component> page)
@@ -58,14 +69,14 @@ void MainWindow::PageShape::checkBounds(juce::Rectangle<int>& bounds, const juce
 
 /// The window is the last one to hear of a key. A Mac beeps for each key press that nothing uses, and would go on doing
 /// so while the key is held.
-bool MainWindow::keyPressed(const juce::KeyPress&)
+bool MainWindow::keyPressed(const juce::KeyPress& key)
 {
-    return isRepeatOfHeldKey().value_or(false);
-}
-
-void MainWindow::closeButtonPressed()
-{
-    juce::JUCEApplicationBase::getInstance()->systemRequestedQuit();
+    if (isRepeatOfHeldKey().value_or(false))
+        return true;
+    if (!closesOnlyByWindow(key))
+        return false;
+    onClose();
+    return true;
 }
 
 void MainWindow::activeWindowStatusChanged()
