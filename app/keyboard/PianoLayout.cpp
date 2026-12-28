@@ -156,6 +156,8 @@ void PianoLayout::paint(juce::Graphics& g, Pitch start, juce::Rectangle<float> a
 
 void PianoLayout::paintOverview(juce::Graphics& g, Pitch start, juce::Rectangle<float> keys, const grid::Pixels&) const
 {
+    g.setColour(look::colour::behindSmallKeys);
+    g.fillRect(keys);
     const KeySpan inView = keysInView(start);
     for (const bool blackKeys : {false, true})
         for (int value = Pitch::lowest; value <= Pitch::highest; ++value) {

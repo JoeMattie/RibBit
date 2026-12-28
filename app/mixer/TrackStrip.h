@@ -30,7 +30,7 @@ public:
     void resized() override;
 
 private:
-    void add(juce::TextButton&, juce::Colour whenOn, juce::Colour wordWhenOn, const juce::String& name,
+    void add(juce::TextButton&, look::ColourName whenOn, look::ColourName wordWhenOn, const juce::String& name,
              const juce::String& explanation);
 
     juce::TextButton mute{"MUTE"};

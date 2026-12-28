@@ -79,7 +79,8 @@ struct Skin {
     juce::Colour emptyPlace{0xff101114};        // In the picture of a song, where no pattern is
     juce::Colour behindSongPicture{0xff000000}; // Between and around its patterns, and until there is one
 
-    juce::Colour behindKeys{0xff0c1016}; // On both keyboards, also the lines between the keys
+    juce::Colour behindKeys{0xff0c1016};  // On both keyboards, also the lines between the keys
+    juce::Colour behindSmallKeys = panel; // The same for the overview of all keys
 
     // The piano.
     juce::Colour whiteKey{0xfff6f8fb};
@@ -99,7 +100,13 @@ struct Skin {
     juce::Colour hotkey{0xfff6f8fb};
     juce::Colour textOnHotkey{0xff0a0d12};
 
+    // Behind the logo, whose own colours never change and need a dark one.
+    juce::Colour logoPlate = panel;
+
     ColourRule notesAndInstruments;
 };
+
+// The name of a colour, such as &Skin::text, for whatever has to keep one. The colour itself can change.
+using ColourName = juce::Colour Skin::*;
 
 } // namespace iconsequence::look

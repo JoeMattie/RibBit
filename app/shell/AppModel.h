@@ -10,6 +10,9 @@ public:
     explicit AppModel(std::unique_ptr<juce::PropertySet> settingsToUse, SongFiles filesToUse = SongFiles::none());
     ~AppModel() override;
 
+    // Gives the app the colours from last time. Call it before there is a page.
+    void useChosenSkin() const;
+
     // Starts sound with the settings from last time.
     void openSound();
 

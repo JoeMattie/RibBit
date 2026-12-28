@@ -40,7 +40,7 @@ void OverloadLine::show(const SoundStatus& now)
         setTitle(text);
         words = room == Room::fewWords ? inFewWords(status) : text;
         const auto isBad = isSilent || now.overload == Overload::droppingOut;
-        colour = isBad ? look::colour::warning : look::colour::text;
+        colour = isBad ? &look::Skin::warning : &look::Skin::text;
         repaint();
     }
     setVisible(text.isNotEmpty());
@@ -70,7 +70,7 @@ void OverloadLine::paint(juce::Graphics& g)
 {
     if (room == Room::fewWords)
         g.fillAll(look::colour::panel);
-    g.setColour(colour);
+    g.setColour(look::colourOf(colour));
     g.setFont(room == Room::fewWords ? look::font::heading() : look::font::label());
     g.drawFittedText(words, getLocalBounds(), juce::Justification::centredLeft, room == Room::fewWords ? 1 : 2, 1.0f);
 }

@@ -103,19 +103,24 @@ InstrumentColours workOutInstrumentColours(const ColourRule& rule)
 }
 } // namespace
 
-juce::Colour noteFill(Pitch pitch)
+Palette::Palette(const Skin& newSkin)
+    : skin(newSkin),
+      noteFills(workOutNoteFills(newSkin.notesAndInstruments)),
+      defaults(workOutInstrumentColours(newSkin.notesAndInstruments))
 {
-    static const auto fills = workOutNoteFills(skin.notesAndInstruments);
-    return fills[static_cast<size_t>(pitch.value() - Pitch::lowest)];
 }
 
-juce::Colour instrumentColour(int instrumentNumber)
+juce::Colour Palette::noteFill(Pitch pitch) const
 {
-    static const auto colours = workOutInstrumentColours(skin.notesAndInstruments);
-    return colours[static_cast<size_t>(InstrumentNumber{instrumentNumber}.value() - 1)];
+    return noteFills[static_cast<size_t>(pitch.value() - Pitch::lowest)];
 }
 
-juce::Colour instrumentColour(const Song& song, InstrumentNumber number)
+juce::Colour Palette::instrumentColour(int instrumentNumber) const
+{
+    return defaults[static_cast<size_t>(InstrumentNumber{instrumentNumber}.value() - 1)];
+}
+
+juce::Colour Palette::instrumentColour(const Song& song, InstrumentNumber number) const
 {
     const auto* instrument = song.findInstrument(number);
     if (instrument == nullptr || !instrument->colour)
@@ -124,12 +129,51 @@ juce::Colour instrumentColour(const Song& song, InstrumentNumber number)
     return {red, green, blue};
 }
 
-InstrumentColours instrumentColours(const Song& song)
+InstrumentColours Palette::instrumentColours(const Song& song) const
 {
     InstrumentColours colours;
     for (int number = InstrumentNumber::lowest; number <= InstrumentNumber::highest; ++number)
         colours[static_cast<size_t>(number - 1)] = instrumentColour(song, InstrumentNumber{number});
     return colours;
+}
+
+namespace {
+std::shared_ptr<const Palette>& currentPalette()
+{
+    static auto current = std::make_shared<const Palette>(detail::current);
+    return current;
+}
+} // namespace
+
+std::shared_ptr<const Palette> palette()
+{
+    return currentPalette();
+}
+
+void detail::use(const Skin& skin)
+{
+    currentPalette() = std::make_shared<const Palette>(skin);
+    current = skin;
+}
+
+juce::Colour noteFill(Pitch pitch)
+{
+    return currentPalette()->noteFill(pitch);
+}
+
+juce::Colour instrumentColour(int instrumentNumber)
+{
+    return currentPalette()->instrumentColour(instrumentNumber);
+}
+
+juce::Colour instrumentColour(const Song& song, InstrumentNumber number)
+{
+    return currentPalette()->instrumentColour(song, number);
+}
+
+InstrumentColours instrumentColours(const Song& song)
+{
+    return currentPalette()->instrumentColours(song);
 }
 
 juce::Colour textOn(juce::Colour background)

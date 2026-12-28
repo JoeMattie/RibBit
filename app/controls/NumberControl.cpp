@@ -17,9 +17,9 @@ NumberControl::NumberControl(const juce::String& name, const juce::String& expla
     number.setTooltip(tooltip + ". Click to type");
     number.setFont(look::font::readout());
     number.setJustificationType(juce::Justification::centred);
-    number.setColour(juce::Label::backgroundColourId, look::colour::page);
-    number.setColour(juce::Label::outlineColourId, look::colour::outline);
-    number.setColour(juce::Label::textWhenEditingColourId, look::colour::text);
+    look::setColour(number, juce::Label::backgroundColourId, &look::Skin::page);
+    look::setColour(number, juce::Label::outlineColourId, &look::Skin::outline);
+    look::setColour(number, juce::Label::textWhenEditingColourId, &look::Skin::text);
     number.onEditorShow = [this] {
         if (auto* editor = number.getCurrentTextEditor()) {
             editor->setInputRestrictions(mostDigits, "0123456789");

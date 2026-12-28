@@ -41,7 +41,8 @@ void SongIcons::startAgain()
 bool SongIcons::isThere(const SongBrowser::Row& song) const
 {
     const auto found = icons.find(song.path);
-    return found != icons.end() && found->second.changed == song.changed && found->second.side == side;
+    return found != icons.end() && found->second.changed == song.changed && found->second.side == side &&
+           found->second.palette == look::palette();
 }
 
 void SongIcons::drawNext()
@@ -51,23 +52,24 @@ void SongIcons::drawNext()
     const auto next = std::ranges::find_if(wanted, [this](const auto& song) { return !isThere(song); });
     if (next == wanted.end())
         return;
-    reading.ask([toUse = tools, song = next->path, pixels = side, inUnit = pixelsInUnit] {
-                    return draw(*toUse, song, pixels, inUnit);
-                },
-                [this, song = *next, pixels = side](const juce::Image& picture) {
-                    icons.insert_or_assign(song.path, Icon{song.changed, pixels, picture});
+    const auto palette = look::palette();
+    reading.ask([toUse = tools, palette, song = next->path, pixels = side,
+                 inUnit = pixelsInUnit] { return draw(*toUse, *palette, song, pixels, inUnit); },
+                [this, palette, song = *next, pixels = side](const juce::Image& picture) {
+                    icons.insert_or_assign(song.path, Icon{song.changed, pixels, palette, picture});
                     drawNext();
                     onNewIcon();
                 });
 }
 
-juce::Image SongIcons::draw(const Tools& tools, const std::filesystem::path& song, int side, float pixelsInUnit)
+juce::Image SongIcons::draw(const Tools& tools, const look::Palette& palette, const std::filesystem::path& song,
+                            int side, float pixelsInUnit)
 {
     const auto shown = lookAtSong(tools.disk, song, tools.rules).song;
     if (shown == nullptr || shown->order.empty())
         return {};
     const auto columns = static_cast<int>(shown->order.size());
-    return songs::songPicture(*shown, songs::songPictureLayout(columns, side, pixelsInUnit), tools.digits);
+    return songs::songPicture(*shown, songs::songPictureLayout(columns, side, pixelsInUnit), tools.digits, palette);
 }
 
 } // namespace iconsequence
