@@ -448,9 +448,12 @@ TEST_CASE("real files: after the open song was moved, Save goes along and Save n
     };
     rig.edit(150);
     auto& browser = rig.songWindow()->songBrowser();
-    const auto folder = std::ranges::find(browser.rows(), juce::String{"Drafts"}, &SongBrowser::Row::name);
-    REQUIRE(folder != browser.rows().end());
-    browser.moveSong(pathTo(songs.bus), *folder);
+    const auto row = [&](const juce::String& name) {
+        const auto found = std::ranges::find(browser.rows(), name, &SongBrowser::Row::name);
+        REQUIRE(found != browser.rows().end());
+        return *found;
+    };
+    browser.moveSong(row("Bus"), row("Drafts"));
     rig.settle();
     const auto moved = drafts.getChildFile("Bus.rib");
     REQUIRE(rig.desk.file() == moved);

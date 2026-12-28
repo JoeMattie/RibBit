@@ -787,9 +787,11 @@ TEST_CASE("browsing: a move is given up when its drive does not answer, and noth
     rig.disk.addFolder(rig.stick / "Band/Old");
     rig.goTo(rig.stick / "Band");
     const auto old = rig.browser.rows()[1];
+    const auto car = rig.browser.rows()[2];
     REQUIRE(old.name == "Old");
+    REQUIRE(car.path == song);
     rig.disk.stopAnswering(rig.stick);
-    rig.browser.moveSong(song, old);
+    rig.browser.moveSong(car, old);
     CHECK(rig.browser.folderBehind(old).empty()); // One after the other.
     CHECK_FALSE(rig.browser.moved());
     REQUIRE(rig.waitUntil([&] { return rig.browser.moved().has_value(); }));
@@ -806,4 +808,143 @@ TEST_CASE("browsing: a move is given up when its drive does not answer, and noth
     CHECK(rig.browser.moved().has_value());
     rig.goHome();
     CHECK_FALSE(rig.browser.moved()); // It was about the folder before.
+}
+
+namespace {
+// In the folder Trips are six versions of Bay and one of Cape. The newest files come first.
+struct Versions : Browsing {
+    Versions()
+    {
+        disk.addSong(file("Bay v3"), 1);
+        disk.addSong(file("Cape"), 2);
+        for (const auto& [name, days] : std::map<std::string, int>{
+                 {"Bay v12", 3}, {"Bay v9", 4}, {"Bay v2", 5}, {"Bay", 6}, {"Bay v4", 7}})
+            disk.addSong(file(name), days);
+        disk.addFolder(trips / "Old");
+        browser.setVersionMode(true);
+    }
+
+    Path file(const std::string& name) const { return trips / (name + ".rib"); }
+    const SongBrowser::Row& bay()
+    {
+        const auto row = std::ranges::find(browser.rows(), juce::String{"Bay"}, &SongBrowser::Row::name);
+        REQUIRE(row != browser.rows().end());
+        return *row;
+    }
+
+    const Path trips = songs / "Trips";
+};
+} // namespace
+
+TEST_CASE("browsing in Version mode: an entry stands where its newest version does, and has all files")
+{
+    Versions rig;
+    rig.goTo(rig.trips);
+    CHECK(rig.shown() == "Old/, Cape, Bay");
+    CHECK(rig.bay().path == rig.file("Bay v12"));
+    CHECK(rig.bay().files() == std::vector{rig.file("Bay"), rig.file("Bay v2"), rig.file("Bay v3"),
+                                           rig.file("Bay v4"), rig.file("Bay v9"), rig.file("Bay v12")});
+    rig.browser.setVersionMode(false);
+    CHECK(rig.shown() == "Old/, Bay v3, Cape, Bay v12, Bay v9, Bay v2, Bay, Bay v4");
+}
+
+TEST_CASE("browsing in Version mode: an entry counts as the open song when any of its versions is that")
+{
+    Versions rig;
+    const auto isOpen = [&](const std::string& name) {
+        rig.openSong(rig.file(name));
+        rig.goHome();
+        CHECK(rig.shown() == "Old/, Cape, [Bay]*");
+        CHECK(rig.browser.openFileIn(rig.bay()) == rig.file(name));
+        return !rig.browser.canOpen(rig.bay());
+    };
+    CHECK(isOpen("Bay v12"));
+    CHECK_FALSE(isOpen("Bay v3"));
+    CHECK_FALSE(isOpen("Bay"));
+    CHECK_FALSE(rig.browser.isAway());
+
+    rig.browser.deleteChosen(); // It has the open song.
+    rig.settle();
+    CHECK(rig.rig.desk.question() == nullptr);
+    rig.addToKeeper(rig.file("Bay v12"));
+    rig.openChosen();
+    CHECK(pathTo(rig.rig.desk.file()) == rig.file("Bay v12"));
+}
+
+TEST_CASE("browsing in Version mode: switching it keeps what is chosen")
+{
+    Versions rig;
+    SUBCASE("a song that is not open: its newest version")
+    {
+        rig.goTo(rig.trips);
+        rig.browser.setVersionMode(false);
+        rig.choose(rig.file("Bay v4"));
+        rig.browser.setVersionMode(true);
+        CHECK(rig.shown() == "Old/, Cape, [Bay]");
+        rig.browser.setVersionMode(false);
+        CHECK(rig.browser.chosen()->path == rig.file("Bay v12"));
+    }
+    SUBCASE("the open song: the version that is open")
+    {
+        rig.openSong(rig.file("Bay v3"));
+        rig.goHome();
+        rig.choose(rig.file("Bay v12"));
+        rig.browser.setVersionMode(false);
+        CHECK(rig.shown() == "Old/, [Bay v3]*, Cape, Bay v12, Bay v9, Bay v2, Bay, Bay v4");
+        rig.browser.setVersionMode(true);
+        CHECK(rig.shown() == "Old/, Cape, [Bay]*");
+    }
+    SUBCASE("a folder, and the way up")
+    {
+        rig.goTo(rig.trips);
+        rig.choose(rig.trips / "Old");
+        rig.browser.setVersionMode(false);
+        CHECK(rig.browser.chosen()->path == rig.trips / "Old");
+    }
+    SUBCASE("nothing")
+    {
+        rig.goTo(rig.trips);
+        rig.browser.setVersionMode(false);
+        CHECK(rig.browser.chosen() == nullptr);
+    }
+}
+
+TEST_CASE("browsing in Version mode: the typed path of any version chooses the entry")
+{
+    Versions rig;
+    rig.type(rig.text(rig.file("Bay v2")));
+    CHECK(rig.shownFolder() == rig.text(rig.trips));
+    CHECK(rig.shown() == "Old/, Cape, [Bay]");
+}
+
+TEST_CASE("browsing in Version mode: a new version keeps the entry chosen, and the entry goes on to it")
+{
+    Versions rig;
+    rig.goTo(rig.trips);
+    rig.choose(rig.bay().path);
+    rig.disk.addSong(rig.file("Bay v13"), 0);
+    rig.browser.refresh();
+    rig.settle();
+    CHECK(rig.shown() == "Old/, [Bay], Cape");
+    CHECK(rig.browser.chosen()->path == rig.file("Bay v13"));
+}
+
+TEST_CASE("browsing in Version mode: 1,000 versions do not hold up the screen")
+{
+    Versions rig;
+    for (int number = 100; number < 1100; ++number)
+        rig.disk.addSong(rig.file("Bay v" + std::to_string(number)), number);
+    rig.openSong(rig.file("Bay v600"));
+    rig.browser.goHome();
+    auto longest = 0.0;
+    CHECK(rig.waitUntil([&] {
+        const auto start = juce::Time::getMillisecondCounterHiRes();
+        test::deliverMessages();
+        longest = std::max(longest, juce::Time::getMillisecondCounterHiRes() - start);
+        return rig.browser.rows().size() == 4;
+    }));
+    MESSAGE("the longest wait of the screen was ", longest, " ms");
+    CHECK(longest < 200);
+    CHECK(rig.bay().files().size() == 1006);
+    CHECK(rig.browser.isOpenSong(rig.bay()));
 }

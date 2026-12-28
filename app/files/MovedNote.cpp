@@ -54,8 +54,9 @@ Line wordsFor(const SaveProblem& problem, const juce::String& folder)
 
 juce::StringArray MovedNote::linesFor(const SongBrowser::Moved& moved, int width)
 {
+    const auto versions = moved.files > 1 ? " (" + juce::String{moved.files} + " versions)" : juce::String{};
     if (!moved.whyNot)
-        return {fitted({moved.song, " is in ", moved.folder, " now."}, width)};
+        return {fitted({moved.song, versions + " is in ", moved.folder, " now."}, width)};
     if (moved.whyNot->reason == DiskResult::taken)
         return {fitted({moved.folder, " already has a song named ", moved.song, "."}, width), "Nothing was moved."};
     return {fitted({moved.song, " was not moved."}, width), fitted(wordsFor(*moved.whyNot, moved.folder), width)};
