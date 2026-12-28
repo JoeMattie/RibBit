@@ -1,4 +1,5 @@
 set(sources
+    ArpeggiatorUse.cpp
     AutomationRules.cpp
     CleanText.cpp
     ColourText.cpp

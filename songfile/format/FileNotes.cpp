@@ -34,8 +34,7 @@ std::string openingMessage(const ReadReport& report, const FileKind& kind)
     if (!report.repairs.empty())
         addLine("Some of this " + noun + " was damaged and has been repaired.");
     if (!report.differentSounds.empty())
-        addLine("The arpeggiator now does what Roll did, and it moves the whole sound. So some sounds may be a little "
-                "different.");
+        addLine("The arpeggiator has changed, and it does what Roll did. So some sounds may be a little different.");
     return message;
 }
 

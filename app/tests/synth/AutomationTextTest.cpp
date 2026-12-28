@@ -32,8 +32,8 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"instrument.2.sound_volume", 0.5}}) == "Instrument 2, Volume of all four = -6 dB");
     CHECK(linesOf({{"instrument.2.volume", 0.5}}) == "Instrument 2, Volume = -6 dB");
     CHECK(linesOf({{"instrument.2.arpeggio", on}}) == "Instrument 2, Arp = On");
-    CHECK(linesOf({{"instrument.2.arpeggio_3", 7.0}}) == "Instrument 2, Arp pitch 3 = +7 st");
-    CHECK(linesOf({{"instrument.2.arpeggio_4", off}}) == "Instrument 2, Arp pitch 4 = Off");
+    CHECK(linesOf({{"instrument.2.arpeggio_3", 7.0}}) == "Instrument 2, Arp pitch 2 = +7 st");
+    CHECK(linesOf({{"instrument.2.arpeggio_4", off}}) == "Instrument 2, Arp pitch 3 = Off");
     CHECK(linesOf({{"instrument.2.arpeggio_speed", together}}) == "Instrument 2, Arp speed = All at once");
     CHECK(linesOf({{"track.16.volume", 80.0}}) == "Track 16, Volume = 80%");
     CHECK(linesOf({{"track.3.mute", on}}) == "Track 3, MUTE = on");

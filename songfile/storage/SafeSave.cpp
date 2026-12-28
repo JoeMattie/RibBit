@@ -84,7 +84,7 @@ SaveProblem cannotRename(DiskResult reason)
 SaveProblem fileIsGone()
 {
     return {SaveTrouble::other,
-            {ErrorKind::cannotWrite, "The song's file is not there any more."},
+            {ErrorKind::cannotWrite, "The file is not there any more."},
             DiskResult::missing};
 }
 
@@ -367,8 +367,8 @@ RenameEnd SafeSave::rename(const fs::path& file, const fs::path& newFile, const 
     end.trouble = SaveTrouble::other;
     const bool putBack = foundAt != from && disk.rename(foundAt, from) == DiskResult::done;
     end.error = {ErrorKind::cannotWrite,
-                 putBack ? "The song's file has been changed by something else."
-                         : "The song's file has been changed by something else. That file stays under the new name, " +
+                 putBack ? "The file has been changed by something else."
+                         : "The file has been changed by something else. That file stays under the new name, " +
                                textOf(to) + "."};
     return end;
 }
@@ -389,7 +389,7 @@ std::optional<SaveProblem> SafeSave::whyNotThisFile(const fs::path& file, const 
         return fileIsGone();
     if (!there.is(content))
         return SaveProblem{SaveTrouble::other,
-                           {ErrorKind::cannotWrite, "The song's file has been changed by something else."}};
+                           {ErrorKind::cannotWrite, "The file has been changed by something else."}};
     return std::nullopt;
 }
 
@@ -689,8 +689,11 @@ SaveEnd SafeSave::settle(OpenNote& open)
     const Content own = contentOf(open.note.file());
     if (own.kind == Content::Kind::notReadable)
         return notFinished(open, own.trouble);
-    return open.note.checksum && own.is(open.note.checksum) ? finishSaved(open, Since::stillThere)
-                                                                       : takeBack(open, own);
+    if (open.note.checksum && own.is(open.note.checksum))
+        return finishSaved(open, Since::stillThere);
+    const bool isOldSongGone = open.note.replaced && own.kind == Content::Kind::nothing &&
+                               disk.look(open.note.backupFile()) == Found::nothing;
+    return isOldSongGone ? useNewFile(open) : takeBack(open, own);
 }
 
 /// The new file has its name. What is left of the old one and of the save goes. When the song is not in its file any
@@ -747,6 +750,41 @@ bool SafeSave::isPutAside(const SaveNote& note)
     return false;
 }
 
+/// The old file is gone under both of its names. So the new one can be the only whole one, and it never goes. Some drives
+/// take the old name of a file away before they write the new one, and a stick can be pulled out just then. Somebody can
+/// also have deleted the backup by hand.
+SaveEnd SafeSave::useNewFile(OpenNote& open)
+{
+    const fs::path newFile = open.note.temporaryFile();
+    const Content there = contentOf(newFile);
+    if (there.kind == Content::Kind::notReadable)
+        return notFinished(open, there.trouble);
+    if (open.note.checksum && there.is(open.note.checksum)) {
+        const DiskResult moved = giveName(open, newFile);
+        if (moved == DiskResult::done)
+            return finishSaved(open, Since::stillThere);
+        if (moved != DiskResult::taken)
+            return notFinished(open, moved);
+    }
+    SaveEnd end = endOf(open);
+    if (there.kind != Content::Kind::nothing)
+        end.leftThere.push_back(newFile);
+    return withoutNote(open, std::move(end));
+}
+
+/// Gives a file of this save the name of the song, if that is free.
+DiskResult SafeSave::giveName(const OpenNote& open, const fs::path& file)
+{
+    const auto toKeep = backupsToKeep(open);
+    if (!toKeep)
+        return DiskResult::failed;
+    // Before the name is taken. After that the other save finds what it wrote, and deletes its backup.
+    for (const fs::path& other : *toKeep)
+        if (const DiskResult kept = keep(other, open.note); kept != DiskResult::done)
+            return kept == DiskResult::taken ? DiskResult::failed : kept; // It is not the song's name that is taken.
+    return disk.rename(file, open.note.file());
+}
+
 /// The new file does not have its name. The old one gets it back, unless something else has it now.
 SaveEnd SafeSave::takeBack(const OpenNote& open, const Content& own)
 {
@@ -757,16 +795,7 @@ SaveEnd SafeSave::takeBack(const OpenNote& open, const Content& own)
         return notFinished(open, backup.trouble);
     if (note.replaced && backup.kind == Content::Kind::file) {
         const bool nameIsFree = own.kind == Content::Kind::nothing;
-        if (nameIsFree) {
-            const auto toKeep = backupsToKeep(open);
-            if (!toKeep)
-                return notFinished(open, DiskResult::failed);
-            // Before the name is taken. After that the other save finds what it wrote, and deletes its backup.
-            for (const fs::path& other : *toKeep)
-                if (const DiskResult kept = keep(other, note); kept != DiskResult::done)
-                    return notFinished(open, kept);
-        }
-        const DiskResult moved = nameIsFree ? disk.rename(note.backupFile(), note.file()) : DiskResult::taken;
+        const DiskResult moved = nameIsFree ? giveName(open, note.backupFile()) : DiskResult::taken;
         if (moved != DiskResult::done && moved != DiskResult::taken)
             return notFinished(open, moved);
         // While the old file is in its place, something else with the backup's name is none of our business.

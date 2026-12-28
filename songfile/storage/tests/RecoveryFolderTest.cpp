@@ -74,6 +74,21 @@ TEST_CASE("only the newest recovery copy is kept, with its title and time")
     CHECK(rig.disk.filesIn(all).size() == 3); // The copy, what is known about it, and the lock.
 }
 
+TEST_CASE("a copy of the only song is written as releases with one song did, and one of B says so")
+{
+    Rig rig;
+    const auto written = [&rig](std::uint64_t number, WhichSong openAs) {
+        CHECK(rig.folder->write(number, "text", {.title = "Song", .openAs = openAs}));
+        const auto facts = rig.disk.at(rig.folder->path() / ("copy-" + std::to_string(number) + ".json"));
+        const auto copy = rig.folder->newestCopy();
+        REQUIRE((facts && copy && copy.value()));
+        CHECK(copy.value()->facts.openAs == openAs);
+        return *facts;
+    };
+    CHECK(written(1, WhichSong::a).find("openAs") == std::string::npos);
+    CHECK(written(2, WhichSong::b).find("openAs") != std::string::npos);
+}
+
 TEST_CASE("late recovery copy: an older one that ends after a newer one does not count")
 {
     Rig rig;

@@ -26,8 +26,10 @@ struct FileKind {
     int waveWidthVersion;  ///< Of a file with a width of any other wave. See WaveNames.h for both.
     int oscillatorVersion; ///< Of a file with a sound of more than one oscillator, or with a Volume for all of them.
     int drawnWaveVersion;  ///< Of a file with a sound that has a drawn wave, also when it plays another one.
-    /// Of a file with an arp note, or with a sound that has other settings of the arpeggiator than a new one.
+    /// Of a file with an arp note, or with the settings of the arpeggiator of a sound.
     int arpeggiatorVersion;
+    /// Of a file with one of the speeds of the arpeggiator that came later, in a sound or an automation note.
+    int laterSpeedVersion;
     /// The oldest version that can still make sense of what we write.
     int oldestReader;
 };
@@ -42,12 +44,13 @@ inline constexpr int effectsVersion = 9;
 inline constexpr int reverbVersion = 11;
 /// Of a song with a filter among its effects.
 inline constexpr int filterVersion = 12;
-/// Of a song in which an automation note changes what a track sends to an effect. 13 is promised to something else.
+/// Of a song in which an automation note changes what a track sends to an effect. 13 is that of the later speeds.
 inline constexpr int automatedSendsVersion = 14;
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.
-inline constexpr FileKind songFile{".rib", "pattern-song", "song", automatedSendsVersion, 2, 3, 4, 7, 8, 10, 2};
-inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 6, 1, 2, 3, 4, 5, 6, 1};
+inline constexpr FileKind songFile{
+    ".rib", "pattern-song", "song", automatedSendsVersion, 2, 3, 4, 7, 8, 10, 13, 2};
+inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 7, 1, 2, 3, 4, 5, 6, 7, 1};
 
 } // namespace iconsequence

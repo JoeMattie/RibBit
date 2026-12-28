@@ -10,7 +10,7 @@ namespace iconsequence {
 
 struct AppContext;
 
-// Which of the five pitches of the arpeggiator this control is, counted from 0.
+// Which of the ArpPitches this control sets. Never the first, because that is the note itself.
 std::optional<size_t> arpPitchOf(const ControlInfo&);
 
 // The instrument that the synth strip and the synth page show, and every change they can make to it.
@@ -69,7 +69,7 @@ public:
     std::optional<OscillatorAt> oscillatorHere() const;
     bool isStillOn(const std::optional<OscillatorAt>& oscillator) const;
 
-    // The arp note at the cursor. While there is one, the five pitches of the arpeggiator show its chord and not those
+    // The arp note at the cursor. While there is one, the pitches of the arpeggiator show its chord and not those
     // of the sound, and what somebody does to them goes only into the note. See Workspace::chosenArpNote().
     struct ArpNoteAt {
         Identity column;
@@ -230,6 +230,7 @@ public:
         struct Sound {
             SoundFolder folder;
             std::string name;
+            bool isFileGone = false; // The list still shows it.
         };
         std::optional<Sound> onlyWhenAsked = {}; // Only the person can say whether this one may go.
     };
@@ -245,10 +246,18 @@ public:
     // any more.
     Status saveAs(const juce::String& name, const SoundFolder& = {SoundFolder::Kind::own},
                   const std::optional<SoundId>& toReplace = {});
+    // For after saveAs(): says where the sound is as soon as it is kept there, which can take a moment. Never when the
+    // drive fails, because the person hears that.
+    void whenSaved(const std::function<void(const juce::String& whereItIs)>& then);
     // Renames the preset that this instrument belongs to, and the instrument with it. Not a built-in one.
     Status renamePreset(const juce::String& name);
     // Deletes the preset that this instrument belongs to. The song keeps the sound of each instrument.
     Status deletePreset();
+    // Puts one of the person's own presets into another folder, and gives it another name if it should have one there.
+    // The instrument takes the new name when it belongs to that preset.
+    Status movePreset(OwnPresetNumber, const OwnPresetId& to);
+    Status renameFolder(const std::string& folder, const juce::String& newName);
+    Status deleteFolder(const std::string& folder); // With all sounds in it. The song keeps those that it uses.
 
     PresetList& presets() { return allPresets; }
     const PresetList& presets() const { return allPresets; }
