@@ -92,13 +92,14 @@ std::string numberOfDriveAround(Disk& disk, std::filesystem::path folder)
     return disk.numberOfDrive(folder);
 }
 
+bool isMadeBySystem(const FileInFolder& file)
+{
+    const std::string name = withSmallLetters(file.name);
+    return name == ".ds_store" || name == "desktop.ini" || name == "thumbs.db";
+}
+
 bool isMissingOrEmpty(Disk& disk, const std::filesystem::path& folder)
 {
-    // These appear by themselves when somebody only opens a folder.
-    const auto isMadeBySystem = [](const FileInFolder& file) {
-        const std::string name = withSmallLetters(file.name);
-        return name == ".ds_store" || name == "desktop.ini" || name == "thumbs.db";
-    };
     std::vector<FileInFolder> files;
     std::vector<std::string> folders;
     std::vector<std::string> links;

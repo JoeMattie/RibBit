@@ -39,6 +39,16 @@ FaderPlaces fadersOf(const std::array<TrackSettings, trackCount>& settings, Volu
     return places;
 }
 
+/// Full level is one oscillator that nothing turns down but the fader. For the master, it is where the limiter begins.
+MeterPlaces metersOf(const Levels& levels)
+{
+    const auto placeOfLevel = [](float level, float full) { return std::min(level / full, 1.0f); };
+    MeterPlaces places{.master = placeOfLevel(levels.song, Limiter::ceiling)};
+    std::ranges::transform(levels.tracks, places.tracks.begin(),
+                           [&](float level) { return placeOfLevel(level, headroom); });
+    return places;
+}
+
 Mixer::Mixer(double sampleRate, int mostFrames)
     : gainFrames(static_cast<int>(gainSeconds * sampleRate)), effects(sampleRate, mostFrames), limiter(sampleRate)
 {
@@ -116,6 +126,7 @@ Levels Mixer::mix(const MixSettings& settings,
         }
     }
     effects.addEndsTo(out);
+    levels.song = std::max(loudestIn(out.left), loudestIn(out.right));
     follow(clickGain, placeOf(click.volume), isFirstMix);
     for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
         const float now = clickGain.next(); // Also without a click, so that the next one has the right volume.
