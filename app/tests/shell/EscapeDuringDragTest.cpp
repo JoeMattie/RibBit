@@ -23,6 +23,8 @@ constexpr std::array controls{
     Control{"Volume", "Mixer"},
     Control{"Track 3 volume", "Mixer"},
     Control{"Master volume", "Mixer"},
+    Control{"Track 3 send to FX 1", "Mixer"},
+    Control{"FX 1 Repeats", "Mixer"},
     Control{"Sound Tune", "Edit"},
     Control{"Envelope Attack", "Edit"},
     Control{"Filter Type", "Edit"},
@@ -124,7 +126,7 @@ TEST_CASE("Escape takes out of an armed automation note what the drag has put th
 {
     for (const auto& [title, panel] : controls) {
         const juce::String name{title};
-        if (name == "Tempo" || name == "Shuffle %" || name == "Velocity")
+        if (name == "Tempo" || name == "Shuffle %" || name == "Velocity" || name.contains("FX 1"))
             continue; // An automation note has none of them.
         CAPTURE(name);
         CAPTURE(juce::String{panel});
@@ -171,14 +173,17 @@ TEST_CASE("Escape ends no Clone and closes no panel during a drag, however long 
 {
     static bool isDown = false;
     const juce::ScopedValueSetter key{EscapeWhileHeld::isEscapeDown, +[] { return isDown; }};
-    for (const auto* title : {"Tempo", "Master volume"}) {
+    // Clone is off while the mixer covers the notes, and the Synth panel covers Tempo.
+    for (const auto& [title, panel] : {std::pair{"Volume", "Edit"}, {"Tempo", "Mixer"}, {"Master volume", "Mixer"}}) {
         CAPTURE(juce::String{title});
-        DragPage rig{"Mixer"};
-        rig.clickButton(cloneTitle);
+        DragPage rig{panel};
+        const bool isCloning = juce::String{panel} == "Edit";
+        if (isCloning)
+            rig.workspace.pressClone();
         const auto before = rig.now();
         const auto checkThatAllIsOpen = [&] {
             CHECK(rig.now() == before);
-            CHECK(rig.workspace.isCloning());
+            CHECK(rig.workspace.isCloning() == isCloning);
             CHECK(rig.isPanelOpen());
         };
 
@@ -193,9 +198,11 @@ TEST_CASE("Escape ends no Clone and closes no panel during a drag, however long 
 
         isDown = false;
         rig.window.getPeer()->handleKeyUpOrDown(false);
-        rig.escape();
-        CHECK_FALSE(rig.workspace.isCloning());
-        CHECK(rig.isPanelOpen());
+        if (isCloning) {
+            rig.escape();
+            CHECK_FALSE(rig.workspace.isCloning());
+            CHECK(rig.isPanelOpen());
+        }
         rig.escape();
         CHECK_FALSE(rig.isPanelOpen());
     }
@@ -331,10 +338,10 @@ TEST_CASE("while the mouse holds a slider, a fader or a synth control, a finger 
             const auto before = rig.now();
             const auto middle = control.getLocalBounds().toFloat().getCentre();
             for (int tap = 0; tap < 2; ++tap) {
-                rig.window.press(control, rig.time += 20, {-15, 8}, other);
-                rig.window.releaseAt(control, middle.translated(-15, 8), rig.time += 20, other);
+                rig.window.press(control, rig.time += 20, {-15, 5}, other);
+                rig.window.releaseAt(control, middle.translated(-15, 5), rig.time += 20, other);
             }
-            rig.window.press(control, rig.time += 20, {-15, 8}, other);
+            rig.window.press(control, rig.time += 20, {-15, 5}, other);
             rig.window.dragTo(control, middle.translated(-40, 30), rig.time += 20, other);
             deliverMessages();
             CHECK(rig.now() == before);

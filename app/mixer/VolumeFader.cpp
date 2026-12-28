@@ -4,11 +4,6 @@
 
 namespace iconsequence::mixer {
 
-namespace {
-// How far the mouse or a finger may slip during a tap.
-constexpr float tapSlip = 5.0f;
-} // namespace
-
 VolumeFader::VolumeFader(Volume usualVolume) : VolumeSlider(LinearVertical, usualVolume), usual(usualVolume.value())
 {
     setSliderSnapsToMousePosition(false);

@@ -6,9 +6,17 @@ function(iconsequence_compiler_settings target)
         # C4458 objects to a parameter that shares its name with a member function. C4459 objects to a name in a
         # template that shares its name with something global where the template is used. -Wshadow on the Mac finds
         # the real cases.
-        target_compile_options(${target} PRIVATE /W4 /WX /wd4458 /wd4459 /permissive- /utf-8)
+        # /bigobj: a file such as app_files.cpp holds a whole area of the app, more than an object file has room for without it.
+        target_compile_options(${target} PRIVATE /W4 /WX /wd4458 /wd4459 /permissive- /utf-8 /bigobj)
     else()
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion -Werror)
+    endif()
+    # A thread on Windows has 1 MB of stack and one on a Mac has 8, so a test with too many large objects at once would
+    # crash only there. If the build stops here, split the test function or put its rigs on the heap. The number is an upper
+    # limit: a Debug build on a Mac counts every object that the function ever makes, and Windows often needs less.
+    # A sanitizer needs more stack, so its builds have no limit.
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT MSVC AND NOT ICONSEQUENCE_SANITIZER)
+        target_compile_options(${target} PRIVATE -Wframe-larger-than=900000)
     endif()
     if(ICONSEQUENCE_SANITIZER)
         target_compile_options(${target} PUBLIC
