@@ -20,6 +20,7 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
+    void lookAndFeelChanged() override;
 
 private:
     using Action = songs::Action;

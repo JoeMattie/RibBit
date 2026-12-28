@@ -303,6 +303,11 @@ void SongPlayer::carryOut(const SetHalfSpeed& command, const Song&)
     sequencer.setHalfSpeed(command.isOn);
 }
 
+void SongPlayer::carryOut(const LeaveOutStep& command, const Song&)
+{
+    sequencer.leaveOut(command.track, command.visit);
+}
+
 void SongPlayer::carryOut(const KeepByHand& command, const Song&)
 {
     heard.keepByHand(command.control);

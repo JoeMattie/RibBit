@@ -60,6 +60,11 @@ struct Looping {
         next = {place, step - 1};
     }
 
+    Take::Silence silenceNow(const std::vector<int>& moreTracks = {}) const
+    {
+        return take.silenceAfter({newest, namePlace(editor.song(), next->place.value()), next->step}, moreTracks);
+    }
+
     bool press(char letter, std::uint32_t visit, int track = 0) { return take.press(track, noteFor(letter), visit); }
     std::uint32_t release(std::uint32_t visit, int track = 0) { return take.release(track, visit); }
 
@@ -585,6 +590,99 @@ TEST_CASE("what somebody changes by hand while a key is held counts when it goes
         CHECK(loop.editor.song().patterns.size() == 2);
     }
     CHECK_FALSE(loop.take.isWaiting());
+}
+
+TEST_CASE("while it wipes, all old notes and stops go that the playhead reaches after the first key")
+{
+    Looping loop{{"eg-.b.-."}};
+    loop.take.setWiping(true);
+    loop.reach(3);
+    CHECK(loop.pattern() == loop.before);
+    CHECK(loop.silenceNow().tracks.empty());
+    loop.take.wipeOn({0});
+    CHECK(loop.press('a', 4));
+    loop.reach(4);
+    CHECK(loop.pattern() == Rows{"eg-ab.-."});
+    CHECK(loop.silenceNow() == Take::Silence{5, {0}}); // It must not be heard before it goes.
+    loop.reach(5);
+    CHECK(loop.pattern() == Rows{"eg-a..-."});
+    CHECK(loop.silenceNow().tracks.empty());
+    CHECK(loop.release(7) == 7);
+    loop.reach(7);
+    CHECK(loop.pattern() == Rows{"eg-a..-."}); // Its own stop, in the place of an old one.
+
+    SUBCASE("and what is new stays when it comes round again")
+    {
+        loop.reach(24);
+        CHECK(loop.pattern() == Rows{"...a..-."});
+    }
+    SUBCASE("until it is turned off")
+    {
+        loop.reach(9);
+        loop.take.setWiping(false);
+        CHECK(loop.silenceNow().tracks.empty());
+        loop.reach(24);
+        CHECK(loop.pattern() == Rows{".g-a..-."});
+    }
+}
+
+TEST_CASE("it wipes on all tracks of the last chord and on no others")
+{
+    Looping loop{{"eeeeeeee", "gggggggg", "cccccccc", "eeeeeeee"}};
+    loop.take.setWiping(true);
+    loop.reach(1);
+    loop.take.wipeOn({0, 1, 2});
+    for (const int track : {0, 1, 2})
+        CHECK(loop.press('a', 1, track));
+    loop.reach(3);
+    CHECK(loop.pattern(4) == Rows{"a..eeeee", "a..ggggg", "a..ccccc", "eeeeeeee"});
+    CHECK(loop.silenceNow() == Take::Silence{4, {0, 1, 2}});
+    CHECK(loop.silenceNow({3}) == Take::Silence{4, {0, 1, 2, 3}});
+
+    loop.take.wipeOn({1});
+    CHECK(loop.press('a', 4, 1));
+    loop.reach(6);
+    CHECK(loop.pattern(4) == Rows{"a..eeeee", "a..a..gg", "a..ccccc", "eeeeeeee"});
+}
+
+TEST_CASE("on a track that is not wiped any more, a stop that still waits leaves an old note alone")
+{
+    Looping loop{{"eeeeeeee", "gggggggg"}};
+    loop.take.setWiping(true);
+    loop.reach(1);
+    loop.take.wipeOn({0});
+    CHECK(loop.press('a', 1));
+    loop.reach(3);
+    CHECK(loop.release(4) == 4);
+    loop.take.wipeOn({1});
+    CHECK(loop.press('a', 3, 1));
+    loop.reach(5);
+    CHECK(loop.pattern(2) == Rows{"a..eeeee", "gga..ggg"});
+}
+
+TEST_CASE("what somebody puts on a wiped track by hand during the take stays, and so does the pattern break")
+{
+    Looping loop{{"........"}};
+    loop.take.setWiping(true);
+    loop.reach(1);
+    constexpr int trackOfBreak = tracksInPattern - 1; // It comes after step 8.
+    loop.take.wipeOn({trackOfBreak});
+    CHECK(loop.press('a', 1, trackOfBreak));
+    REQUIRE(loop.editor.apply(setSlot(0, {trackOfBreak, 3}, noteFor('e'))).ok());
+    loop.reach(17);
+    CHECK(loop.pattern(tracksInPattern).back() == "a..e....");
+    CHECK(loop.next->step == 0); // The third time round, so the break is still there.
+}
+
+TEST_CASE("what plays already when a key goes down for an earlier step is wiped, too")
+{
+    Looping loop{{".eeeee.."}};
+    loop.take.setWiping(true);
+    loop.reach(4);
+    loop.take.wipeOn({0});
+    CHECK(loop.press('a', 2)); // The ears are later than the engine.
+    CHECK(loop.pattern() == Rows{".a..ee.."});
+    CHECK(loop.silenceNow() == Take::Silence{5, {0}});
 }
 
 TEST_CASE("a note stores the key without glide")

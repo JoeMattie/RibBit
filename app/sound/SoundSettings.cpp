@@ -31,7 +31,7 @@ SoundSettings::SoundSettings(SoundOutput& output) : sound(output), overload(outp
     const auto prepareLabel = [this](juce::Label& label, const juce::String& text) {
         label.setText(text, juce::dontSendNotification);
         label.setFont(look::font::label());
-        label.setColour(juce::Label::textColourId, look::colour::textQuiet);
+        look::setColour(label, juce::Label::textColourId, &look::Skin::textQuiet);
         addAndMakeVisible(label);
     };
     prepareLabel(deviceLabel, "Play through");
@@ -115,7 +115,7 @@ void SoundSettings::refresh()
     lowLatency.setToggleState(sound.choice().lowLatency, juce::dontSendNotification);
 
     const auto needsAttention = now.problem.isNotEmpty() || now.dropouts > 0;
-    status.setColour(juce::Label::textColourId, needsAttention ? look::colour::warning : look::colour::text);
+    look::setColour(status, juce::Label::textColourId, needsAttention ? &look::Skin::warning : &look::Skin::text);
     status.setText(describe(now), juce::dontSendNotification);
 }
 
