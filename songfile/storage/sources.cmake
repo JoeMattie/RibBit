@@ -26,6 +26,7 @@ set(sources
     SongKeeper.cpp
     SongPlace.cpp
     SongsAtStart.cpp
+    SoundFolders.cpp
     SpareCopies.cpp
     UsedFolders.cpp
     VersionName.cpp
@@ -66,6 +67,7 @@ set(tests
     tests/SongKeeperTest.cpp
     tests/SongPlaceTest.cpp
     tests/SongsAtStartTest.cpp
+    tests/SoundFoldersTest.cpp
     tests/SongsWithVersionsTest.cpp
     tests/SpareCopiesTest.cpp
     tests/TrackLockCopyTest.cpp
