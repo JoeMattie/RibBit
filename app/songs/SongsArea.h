@@ -63,6 +63,7 @@ private:
     songs::StripState stripState() const;
     std::optional<int> playingPlace() const;
 
+    void letGoOfSong() override;
     void shownPlaceChanged() override { refresh(); }
     void historyLedHere(bool hasArranged) override;
     void playheadMoved() override { refreshStrip(); }

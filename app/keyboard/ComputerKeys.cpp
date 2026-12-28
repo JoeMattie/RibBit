@@ -104,6 +104,10 @@ std::optional<bool> isRepeatOfHeldKey()
 {
     return std::nullopt;
 }
+std::optional<bool> isFromPlace(char)
+{
+    return std::nullopt;
+}
 AccentKeys::AccentKeys() = default;
 AccentKeys::~AccentKeys() = default;
 #endif
