@@ -1,5 +1,7 @@
 #include "SynthRig.h"
 #include "core/edit/InstrumentCommands.h"
+#include "files/SynthRules.h"
+#include "songfile/format/SongText.h"
 
 using namespace iconsequence;
 using test::Pointer;
@@ -20,6 +22,7 @@ struct ChoiceRig : SynthRig {
         return *dynamic_cast<juce::Button*>(choice().getChildComponent(oscillator - 1));
     }
     juce::Button& onOff() { return *dynamic_cast<juce::Button*>(choice().getChildComponent(4)); }
+    juce::Button& solo() { return *dynamic_cast<juce::Button*>(choice().getChildComponent(5)); }
     juce::Button& copyFrom() { return test::buttonNamed(choice(), "Copy from..."); }
 
     void open(int oscillator)
@@ -31,6 +34,12 @@ struct ChoiceRig : SynthRig {
     {
         REQUIRE(onOff().isEnabled());
         onOff().onClick();
+        settle();
+    }
+    void pressSolo()
+    {
+        REQUIRE(solo().isEnabled());
+        solo().onClick();
         settle();
     }
     void set(Control control, double value)
@@ -65,6 +74,24 @@ struct ArmedChoiceRig : ChoiceRig {
     }
 
     ControlChanges changes() const { return app.workspace.shownAutomation().at(armedSlot).changes; }
+};
+
+constexpr Note c2{.pitch = Pitch{60}};
+
+// With oscillator 2 on, open and turned down, so that only the first one can be heard.
+struct SoloRig : ChoiceRig {
+    SoloRig()
+    {
+        open(2);
+        switchIt();
+        set(Control::volume, 0);
+    }
+
+    bool isHeard()
+    {
+        run(2000); // More than the 20 ms of a change.
+        return run(4000) > 0.01f;
+    }
 };
 } // namespace
 
@@ -370,4 +397,129 @@ TEST_CASE("an armed note cannot switch an oscillator or copy one, and a message 
     SUBCASE("copy") { rig.instrument.copyFromOscillator(0); }
     CHECK(ear.message.contains("Armed"));
     CHECK(rig.app.editor.song() == before);
+}
+
+TEST_CASE("Solo lets only the open oscillator be heard, and goes along to another one")
+{
+    SoloRig rig;
+    rig.app.engine.keyDown(0, c2);
+    CHECK(rig.isHeard());
+    CHECK(rig.solo().getTitle() == "Oscillator 2 solo");
+    CHECK_FALSE(rig.solo().getToggleState());
+
+    rig.pressSolo();
+    CHECK(rig.solo().getToggleState());
+    CHECK_FALSE(rig.isHeard());
+    rig.open(1);
+    CHECK(rig.solo().getTitle() == "Oscillator 1 solo");
+    CHECK(rig.solo().getToggleState());
+    CHECK(rig.isHeard());
+    rig.open(3); // It is off.
+    CHECK_FALSE(rig.isHeard());
+
+    rig.pressSolo();
+    CHECK_FALSE(rig.solo().getToggleState());
+    CHECK(rig.isHeard());
+}
+
+TEST_CASE("Solo counts in the song and with Hold to hear, too")
+{
+    SoloRig rig;
+    rig.put(0, 0, c2);
+    rig.pressSolo();
+    for (const int oscillator : {2, 1}) {
+        CAPTURE(oscillator);
+        rig.open(oscillator);
+        Pointer hold{rig.inTitle("Hold to hear")};
+        hold.press();
+        CHECK(rig.isHeard() == (oscillator == 1));
+        hold.release();
+        CHECK_FALSE(rig.isStillSounding());
+
+        rig.app.workspace.togglePlay();
+        CHECK(rig.isHeard() == (oscillator == 1));
+        rig.app.workspace.togglePlay();
+        CHECK_FALSE(rig.isStillSounding());
+    }
+}
+
+TEST_CASE("Solo leaves the song as it is, so there is nothing to undo or to save, and a saved file is the same")
+{
+    SoloRig rig;
+    const auto rules = soundRulesOf(controlTable());
+    const auto textOfSong = [&] { return songToText(rig.app.editor.song(), rules).value(); };
+    const auto before = textOfSong();
+    const auto steps = test::undoStepsIn(rig.app.editor);
+    rig.app.editor.markSaved();
+    rig.settle();
+
+    rig.pressSolo();
+    rig.open(1);
+    CHECK(rig.instrument.isSolo());
+    CHECK_FALSE(rig.app.editor.hasUnsavedChanges());
+    CHECK(textOfSong() == before);
+    CHECK(test::undoStepsIn(rig.app.editor) == steps);
+}
+
+TEST_CASE("Solo does not go into an armed note, and each stays on without the other")
+{
+    ArmedChoiceRig rig;
+    rig.pressSolo();
+    CHECK(rig.instrument.isSolo());
+    CHECK(rig.app.workspace.isArmed());
+    CHECK(rig.changes() == ControlChanges{});
+    rig.app.workspace.setArmed(false);
+    rig.settle();
+    CHECK(rig.instrument.isSolo());
+}
+
+TEST_CASE("Solo goes off when another instrument, sound or song opens, and when the panel closes")
+{
+    SoloRig rig;
+    rig.pressSolo();
+    rig.app.engine.keyDown(0, c2);
+    REQUIRE_FALSE(rig.isHeard());
+    SUBCASE("another instrument, and back")
+    {
+        rig.instrument.addCopy();
+        rig.settle();
+        REQUIRE(rig.instrument.number() == InstrumentNumber{2});
+        rig.instrument.open(1);
+    }
+    SUBCASE("the empty slot, and back")
+    {
+        rig.instrument.open(2);
+        rig.settle();
+        REQUIRE(rig.instrument.isEmptySlot());
+        rig.instrument.open(1);
+    }
+    SUBCASE("another sound")
+    {
+        rig.instrument.load({.name = "Other", .controls = {{"waveform", "sine"}}});
+    }
+    SUBCASE("another song")
+    {
+        REQUIRE(rig.app.workspace.openSong(makeNewSong()).ok());
+    }
+    SUBCASE("the panel closes")
+    {
+        rig.closePage();
+    }
+    rig.settle();
+    CHECK_FALSE(rig.instrument.isSolo());
+    if (rig.page != nullptr)
+        CHECK_FALSE(rig.solo().getToggleState());
+    rig.app.engine.keyDown(0, c2);
+    CHECK(rig.isHeard());
+}
+
+TEST_CASE("Solo stands between the switch and Copy from..., and a finger can hit each of them")
+{
+    ChoiceRig rig;
+    CHECK(rig.solo().getY() > rig.onOff().getBottom());
+    CHECK(rig.copyFrom().getY() > rig.solo().getBottom());
+    for (const auto* button : {&rig.onOff(), &rig.solo(), &rig.copyFrom()}) {
+        CHECK(button->getHeight() >= look::size::touchTarget);
+        CHECK(button->getHeight() == rig.solo().getHeight());
+    }
 }

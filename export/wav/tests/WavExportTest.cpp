@@ -304,6 +304,21 @@ TEST_CASE("a file is the same, byte for byte, when the song plays at half speed 
     CHECK(loudest > 0.01f);
 }
 
+TEST_CASE("a file is the same, byte for byte, when one oscillator is on solo during the export")
+{
+    Song song = variedSong();
+    for (Instrument& instrument : song.instruments)
+        instrument.otherOscillators[0] = {{"waveform", "sine"}, {"tune", 7.0}};
+    LiveEngine engine;
+    engine.prepare(44100, 512);
+    engine.setSong(std::make_shared<const Song>(song));
+    engine.setSolo(OscillatorSolo{.sound = song.instruments.front().sound.tag(), .oscillator = 1});
+    engine.play(startOfSong(song));
+    float loudest = 0;
+    CHECK(exportWhilePlaying(engine, song, loudest) == exportSong(song, WavQuality::bits24, SongEnd::soundsFadeOut));
+    CHECK(loudest > 0.01f);
+}
+
 TEST_CASE("writing a WAV file can be cancelled, and stops at an error")
 {
     const TemporaryFolder folder;
