@@ -233,7 +233,8 @@ public:
     void watchCompressors(bool areOnScreen) { inView->compressorsOnScreen.watch(areOnScreen); }
     /// How many decibels the compressor in each place of the rack takes away in the song in view, the most since the
     /// last call. 0 for every other effect, for one that is switched off, and after Stop as soon as the last note is
-    /// over. Hold it back until it is heard, and call it from one place only.
+    /// over. It is the whole squashing, also for a track that sends only a small share. When no more sound is made, the
+    /// last number stays. Hold it back until it is heard, and call it from one place only.
     SquashOfPlaces takeSquash() { return inView->compressorsOnScreen.take(); }
 
     /// The same for how loud the reverb in each place is by itself, after its Volume and before Master. 1 is 0 dB on a
