@@ -58,11 +58,10 @@ struct MetronomeClick {
     Volume volume{Volume::highest};
 };
 
-/// What the mixer goes by. Only for the time of one call.
+/// What the mixer goes by.
 struct MixSettings {
     FaderPlaces faders;
-    const std::array<TrackSettings, trackCount>& tracks; ///< Of the song. Only what they send counts here.
-    const EffectPlaces& effects;
+    HeardRack rack;
     double stepFrames; ///< The length of a step now, for the effects.
 };
 
