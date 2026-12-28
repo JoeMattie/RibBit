@@ -480,7 +480,7 @@ TEST_CASE("pictures of Arp without a pitch")
         PageView view{model};
         view.setSize(size.x, size.y);
         test::press(view, "Edit");
-        test::press(view, "Arp");
+        test::buttonNamed(view, "Arp").triggerClick();
         test::deliverMessages();
         const auto name = "arp-without-a-pitch-" + juce::String(size.x) + ".png";
         CHECK(savePicture(view, juce::File{folder}.getChildFile(name)).wasOk());
