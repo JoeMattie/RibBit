@@ -1,5 +1,6 @@
 // A song is dragged onto a folder in the SONG window. The files are real, and presses go the whole way through JUCE.
 
+#include "../DoubleClickTime.h"
 #include "OtherSongRig.h"
 #include "files/MovedNote.h"
 #include "files/SynthRules.h"
@@ -818,6 +819,62 @@ TEST_CASE("the words about a move fit beside Cancel, and only names are cut")
         CHECK(cut[line].getLastCharacter() == lines[line].getLastCharacter()); // Only the names are cut.
     }
     CHECK(cut[0].contains(dots));
+}
+
+TEST_CASE("Version mode: a version that is open in the other place stays there, with its unsaved changes")
+{
+    for (const bool isInGallery : {false, true}) {
+        CAPTURE(isInGallery);
+        const SongsWithFolder songs;
+        const auto content = contentOf(songs.bus);
+        const auto versions = {"Bus v2.rib", "Bus v3.rib"};
+        for (const auto* name : versions) {
+            const auto version = songs.folders.songs.getChildFile(name);
+            REQUIRE(songs.bus.copyFileTo(version));
+            TwoSongs::setDaysOld(version, 3);
+        }
+        DragPage rig{songs}; // "Bus" is open in A.
+        const auto show = [&rig](WhichSong song) {
+            REQUIRE(rig.waitUntil([&rig] { return rig.desk.canChangeSongs(); }));
+            rig.desk.show(song);
+            REQUIRE(rig.desk.songInView() == song);
+        };
+        show(WhichSong::b);
+        rig.open(songs.tram);
+        rig.settle();
+        REQUIRE(rig.songWindow() == nullptr); // It closes when a song opens.
+        const test::DoubleClickTime time{0};  // Or the page would take no click for a moment after that.
+        rig.openSongWindow();
+        rig.click(rig.button("Version mode"));
+        REQUIRE(rig.songWindow()->songBrowser().isVersionMode());
+        if (isInGallery)
+            rig.showGallery();
+
+        const auto place = rig.placeOf("Drafts");
+        rig.carry("Bus", place);
+        rig.window.releaseAt(rig.page, place.toFloat(), rig.time += 20, DragPage::mouse);
+        rig.waitForQuestion();
+        CHECK(rig.desk.question()->title == "2 of 3 versions are in Drafts.");
+        CHECK(rig.desk.question()->lines == juce::StringArray{"Bus.rib: It is open in A."});
+        rig.answer("OK");
+        rig.settle();
+        CHECK(rig.note().isEmpty()); // The question has said it all.
+        for (const auto* name : versions) {
+            CHECK_FALSE(songs.folders.songs.getChildFile(name).exists());
+            CHECK(contentOf(songs.drafts.getChildFile(name)) == content);
+        }
+        CHECK(contentOf(songs.bus) == content);
+        CHECK(rig.desk.file() == songs.tram);
+
+        show(WhichSong::a);
+        CHECK(rig.desk.file() == songs.bus);
+        CHECK(rig.desk.hasUnsavedChanges());
+        CHECK(rig.tempo() == Tempo{150});
+        rig.desk.save();
+        REQUIRE(rig.waitUntil([&rig] { return !rig.desk.isSaving() && !rig.desk.hasUnsavedChanges(); }));
+        CHECK(contentOf(songs.bus) != content);
+        CHECK_FALSE(songs.drafts.getChildFile("Bus.rib").exists());
+    }
 }
 
 // The drag and what is said after it, in both views and both sizes of the window, when this names a folder:

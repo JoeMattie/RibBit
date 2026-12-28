@@ -183,6 +183,26 @@ TEST_CASE("the music plays until the export starts, and then stops")
     }
 }
 
+TEST_CASE("an export stops the music also when it comes from the song that is not in view")
+{
+    ExportRig rig;
+    const auto listen = [&rig] {
+        rig.hear(0.02);
+        rig.model.refreshHeardPlayhead();
+    };
+    rig.app.workspace.togglePlay();
+    listen();
+    rig.desk.show(WhichSong::b);
+    REQUIRE(rig.app.workspace.openSong(tune()).ok());
+    rig.askForName();
+    CHECK(rig.app.workspace.isPlayingInBackground());
+    rig.windows->choose(rig.wav, false);
+    REQUIRE(rig.desk.runningExport() != nullptr);
+    listen();
+    CHECK_FALSE(rig.app.workspace.isPlayingInBackground());
+    rig.settle();
+}
+
 TEST_CASE("an export takes the song as it was, and changes neither the song nor its saved state")
 {
     ExportRig rig;
