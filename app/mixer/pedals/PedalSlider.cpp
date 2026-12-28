@@ -25,15 +25,15 @@ juce::Point<float> PedalSlider::capOnPedal()
 void PedalSlider::paint(juce::Graphics& g)
 {
     if (isEnabled() && isMouseOverOrDragging())
-        drawTouched(g, *design, getLocalBounds(), isMouseButtonDown());
+        drawTouched(g, design->letters, getLocalBounds(), isMouseButtonDown());
     {
         const juce::Graphics::ScopedSaveState inField{g};
         g.setOrigin(-place().field.getPosition()); // From here on, places are those on the pedal.
         (place().isUpright() ? design->cap : design->lyingCap.value()).draw(g, capOnPedal());
         g.setFont(look::font::label());
-        drawOnPedal(g, *design, name, place().name, place().nameAt);
+        drawOnPedal(g, design->letters, name, place().name, place().nameAt);
         g.setFont(look::font::heading());
-        drawOnPedal(g, *design, getTextFromValue(getValue()), place().value, place().valueAt);
+        drawOnPedal(g, design->letters, getTextFromValue(getValue()), place().value, place().valueAt);
     }
     if (hasKeyboardFocus(false))
         drawFocusOnPedal(g, getLocalBounds());

@@ -6,6 +6,7 @@
 #include "look/Skins.h"
 #include "mixer/pedals/GlassDelay.h"
 #include "mixer/pedals/PedalSlider.h"
+#include "mixer/pedals/SharkCompressor.h"
 #include "mixer/pedals/ToadFilter.h"
 #include "synth/mix/FilterEffect.h"
 
@@ -231,7 +232,7 @@ TEST_CASE("the cross of a pedal stands on the glass, with no plate behind it")
 
 TEST_CASE("a part of a pedal that is drawn alone looks as it does in the whole")
 {
-    for (const auto& effect : {Effect{Delay{}}, Effect{TrackFilter{}}}) {
+    for (const auto& effect : {Effect{Delay{}}, Effect{TrackFilter{}}, Effect{Compressor{}}}) {
         const auto& kind = *mixer::kindOf(effect);
         CAPTURE(std::string{kind.name});
         PedalRig rig;
@@ -299,9 +300,16 @@ TEST_CASE("an effect whose pedal does not fit it stands in a box with all its co
     const Make withoutPictureOfButton = [] {
         return changedFilter([](mixer::PedalDesign& design) { design.buttonOff.reset(); });
     };
+    const Make withoutScreen = [] {
+        return changedFilter([](mixer::PedalDesign& design) { design.paintScreen = nullptr; });
+    };
+    const Make withoutName = [] {
+        return changedFilter([](mixer::PedalDesign& design) { design.paintName = nullptr; });
+    };
     const PedalRig rig;
     auto kind = *mixer::kindOf(TrackFilter{});
-    for (const auto& wrong : {withTooFewSliders, withTooFewButtons, withoutLyingCap, withoutPictureOfButton}) {
+    for (const auto& wrong : {withTooFewSliders, withTooFewButtons, withoutLyingCap, withoutPictureOfButton,
+                              withoutScreen, withoutName}) {
         kind.pedal = wrong;
         mixer::EffectControls controls{kind, "Filter"};
         controls.setSize(149, 125);
@@ -314,7 +322,17 @@ TEST_CASE("an effect whose pedal does not fit it stands in a box with all its co
             CHECK_FALSE(control->getBounds().isEmpty());
             CHECK(controls.getLocalBounds().contains(control->getBounds()));
         }
+        for (auto* box : controls.boxes())
+            CHECK(box->getTooltip().contains("\nDrag to change."));
     }
+}
+
+TEST_CASE("an effect with a large view stands in a box, because no pedal has a place for Edit yet")
+{
+    auto kind = *mixer::kindOf(TrackFilter{});
+    REQUIRE(mixer::pedalOf(kind) != nullptr);
+    kind.makeLargeView = mixer::kindOf(Eq{})->makeLargeView;
+    CHECK(mixer::pedalOf(kind) == nullptr);
 }
 
 TEST_CASE("the foot switch shows whether the pedal is on, and a box takes the place of a pedal")
@@ -340,6 +358,7 @@ TEST_CASE("the foot switch shows whether the pedal is on, and a box takes the pl
 namespace {
 using Type = TrackFilter::Type;
 const juce::StringArray types{"Low", "Band", "High"};
+constexpr double usualRate = 48000;
 
 struct ToadRig : PedalRig {
     ToadRig() { set(TrackFilter{}); }
@@ -353,10 +372,9 @@ struct ToadRig : PedalRig {
 };
 
 // How much louder a tone comes out of the filter as it sounds, in dB.
-double measured(const TrackFilter& filter, double hertz)
+double measured(const TrackFilter& filter, double hertz, double rate)
 {
-    constexpr double rate = 48000;
-    constexpr int frames = 24000, settled = 12000;
+    constexpr int frames = 9600, settled = 4800;
     FilterEffect effect{rate};
     FilterEffect::Amounts amounts{};
     amounts[0] = {1};
@@ -380,16 +398,34 @@ double measured(const TrackFilter& filter, double hertz)
 
 TEST_CASE("the curve on the screen of the filter is what one hears")
 {
-    for (const auto type : {Type::low, Type::band, Type::high})
-        for (const int resonance : {0, 35, 80})
-            for (const double hertz : {200.0, 700.0, 1000.0, 1500.0, 4000.0}) {
-                CAPTURE(static_cast<int>(type));
-                CAPTURE(resonance);
-                CAPTURE(hertz);
-                const TrackFilter filter{.type = type, .cutoff = Cutoff{1000}, .resonance = Resonance{resonance}};
-                // The sound bends the highest tones a little, because it knows none above half its rate.
-                CHECK(std::abs(mixer::loudnessAt(filter, hertz) - measured(filter, hertz)) < 0.6);
-            }
+    // A high Cutoff sounds a little different with each sample rate, because no tone goes above half of it.
+    const std::vector<std::pair<int, double>> cutoffsAndTones{
+        {1000, 200}, {1000, 700}, {1000, 1000}, {1000, 4000}, {8000, 4000}, {8000, 8000}, {8000, 16000}};
+    for (const double rate : {44100.0, 48000.0})
+        for (const auto type : {Type::low, Type::band, Type::high})
+            for (const int resonance : {0, 20, 80})
+                for (const auto& [cutoff, hertz] : cutoffsAndTones) {
+                    CAPTURE(rate);
+                    CAPTURE(static_cast<int>(type));
+                    CAPTURE(resonance);
+                    CAPTURE(cutoff);
+                    CAPTURE(hertz);
+                    const TrackFilter filter{
+                        .type = type, .cutoff = Cutoff{cutoff}, .resonance = Resonance{resonance}};
+                    CHECK(std::abs(mixer::loudnessAt(filter, hertz, rate) - measured(filter, hertz, rate)) < 0.1);
+                }
+}
+
+TEST_CASE("the curve on the screen of the filter follows the sample rate of the sound device")
+{
+    ToadRig rig;
+    rig.set(TrackFilter{.cutoff = Cutoff{6000}});
+    const auto screen = mixer::toadFilter()->screen;
+    const auto usual = rig.picture(screen);
+    rig.card().setSampleRate(16000); // As with a headset that also has its microphone on.
+    CHECK_FALSE(areAlike(rig.picture(screen), usual));
+    rig.card().setSampleRate(48000);
+    CHECK(areAlike(rig.picture(screen), usual));
 }
 
 TEST_CASE("the top of the curve stands right above the cap of Cutoff")
@@ -399,11 +435,11 @@ TEST_CASE("the top of the curve stands right above the cap of Cutoff")
         CAPTURE(hertz);
         const TrackFilter filter{.cutoff = Cutoff{hertz}, .resonance = Resonance{100}};
         rig.set(filter);
-        const auto curve = mixer::filterCurve(filter);
+        const auto curve = mixer::filterCurve(filter, usualRate);
         const auto top = std::ranges::min_element(curve, {}, [](const auto& point) { return point.y; });
         constexpr float oneNotch = 1;
         CHECK(std::abs(top->x - rig.cutoff().capOnPedal().x) <= oneNotch);
-        CHECK(top->y == doctest::Approx(44 - 0.6 * mixer::loudnessAt(filter, hertz)));
+        CHECK(top->y == doctest::Approx(44 - 0.6 * mixer::loudnessAt(filter, hertz, usualRate)));
         CHECK(top->y > 34); // Inside the screen.
     }
 }
@@ -420,7 +456,7 @@ TEST_CASE("the screen of the filter shows its curve as a bright line, with a wea
         return int{picture.getPixelAt(juce::roundToInt(inScreen.x), juce::roundToInt(inScreen.y)).getGreen()};
     };
     constexpr float besideRoundEnd = 62;
-    for (const auto& point : mixer::filterCurve(filter)) {
+    for (const auto& point : mixer::filterCurve(filter, usualRate)) {
         if (point.x < besideRoundEnd || point.x > rig.cutoff().capOnPedal().x)
             continue;
         CAPTURE(point.x);
@@ -493,6 +529,8 @@ TEST_CASE("the filter pedal shows its type, its curve, and what tracks do with i
     CHECK_FALSE(areAlike(rig.picture(high), unlit));
     CHECK_FALSE(areAlike(rig.picture(screen), low));
     CHECK(rig.card().getTooltip() == "Tracks go through this effect");
+    CHECK(rig.cutoff().getTooltip().contains("\nDrag left or right to change."));
+    CHECK(rig.resonance().getTooltip().contains("\nDrag up or down to change."));
     CHECK(rig.card().getComponentAt(juce::Point{10, 75}) == &rig.card()); // So the pointer finds it.
 
     rig.set(TrackFilter{.isOn = false});
@@ -514,4 +552,161 @@ TEST_CASE("the keyboard goes through the filter pedal in the order of its settin
     const std::vector<juce::Component*> expected{&rig.type("Low"), &rig.type("Band"), &rig.type("High"),
                                                  &rig.cutoff(), &rig.resonance()};
     CHECK(order == expected);
+}
+
+// The compressor
+
+namespace {
+struct SharkRig : PedalRig {
+    SharkRig() { set(Compressor{}); }
+    PedalSlider& slider(const juce::String& name) { return PedalRig::slider(name, "Compressor"); }
+
+    juce::Image radar() { return picture(design->screen); }
+
+    // Until the radar looks as it should, or for so long that it never will. Everything is shown when it is heard, and
+    // that is a moment later.
+    template <typename Function>
+    bool showsSoon(const Function& looksRight)
+    {
+        for (int tries = 0; tries < 100 && !looksRight(radar()); ++tries)
+            test::letTimeGoBy(50);
+        return looksRight(radar());
+    }
+
+    void playIntoCompressor()
+    {
+        set(Compressor{.threshold = CompressorThreshold{-36}});
+        for (int step = 0; step < stepCount; ++step)
+            REQUIRE(app.workspace.change(setSlot(0, {2, step}, Note{})));
+        REQUIRE(app.workspace.change(setSend(2, 0, Volume{100})));
+        deliverChanges();
+        app.engine.play({0, 0});
+    }
+
+    static inline const juce::StringArray sliderNames{"Threshold", "Ratio", "Attack", "Release", "Gain"};
+    const std::shared_ptr<const mixer::PedalDesign> design = mixer::sharkCompressor();
+};
+} // namespace
+
+TEST_CASE("each control of the compressor pedal has a field of its own, and its words fit")
+{
+    SharkRig rig;
+    const auto whole = rig.card().getLocalBounds();
+    CHECK(whole.getWidth() == mixer::sharkCompressorWidth);
+    std::vector<juce::Rectangle<int>> fields{rig.on().getBounds(),
+                                             test::find(*rig.panel, "Remove FX 1").getBounds(), rig.design->screen};
+    for (const auto& name : SharkRig::sliderNames) {
+        CAPTURE(name);
+        auto& slider = rig.slider(name);
+        const auto& place = slider.place();
+        fields.push_back(place.field);
+        CHECK(rig.card().getComponentAt(place.field.getCentre()) == &slider);
+        for (const auto& cap : {place.lowest, place.highest})
+            CHECK(place.field.toFloat().contains({cap.x - 11.2f, cap.y - 12.5f, 22.4f, 17.7f}));
+        CHECK(fits(look::font::label(), name, place.name));
+        for (double amount = slider.getMinimum(); amount <= slider.getMaximum(); ++amount) {
+            CAPTURE(amount);
+            CHECK(fits(look::font::heading(), slider.getTextFromValue(amount), place.value));
+        }
+    }
+    for (size_t one = 0; one < fields.size(); ++one) {
+        CAPTURE(fields[one].toString());
+        CHECK(whole.contains(fields[one]));
+        for (size_t other = one + 1; other < fields.size(); ++other)
+            CHECK_FALSE(fields[one].intersects(fields[other]));
+    }
+    CHECK(fits(look::font::heading(), "FX 8", rig.design->place));
+    CHECK(fits(look::font::label(), "Comp", rig.design->kind));
+    CHECK(fits(look::font::label(), "Off", rig.design->onWord));
+}
+
+TEST_CASE("the rings of the radar stand for 3, 6 and 12 dB")
+{
+    CHECK(mixer::radarReach(0) == 0);
+    CHECK(mixer::radarReach(1.5f) == doctest::Approx(1.0 / 6));
+    CHECK(mixer::radarReach(3) == doctest::Approx(1.0 / 3));
+    CHECK(mixer::radarReach(6) == doctest::Approx(2.0 / 3));
+    CHECK(mixer::radarReach(12) == doctest::Approx(1));
+    CHECK(mixer::radarReach(40) == 1);
+}
+
+TEST_CASE("the light of the radar shows how much the compressor squashes, and is dark while it is off")
+{
+    SharkRig rig;
+    const auto radar = rig.design->screen;
+    const auto quiet = rig.picture(radar);
+    rig.card().showSquashed(6);
+    const auto lit = rig.picture(radar);
+    CHECK_FALSE(areAlike(lit, quiet));
+    rig.card().showSquashed(12);
+    CHECK_FALSE(areAlike(rig.picture(radar), lit));
+    rig.card().showSquashed(0);
+    CHECK(areAlike(rig.picture(radar), quiet));
+
+    rig.set(Compressor{.isOn = false});
+    const auto dark = rig.picture(radar);
+    CHECK_FALSE(areAlike(dark, quiet));
+    rig.card().showSquashed(6);
+    CHECK(areAlike(rig.picture(radar), dark));
+}
+
+TEST_CASE("the radar lights up when a song plays into the compressor, and goes dark when another song comes")
+{
+    SharkRig rig;
+    const auto quiet = rig.radar();
+    rig.playIntoCompressor();
+    CHECK(rig.showsSoon([&](const auto& radar) {
+        rig.record(480);
+        return !areAlike(radar, quiet);
+    }));
+
+    auto other = rig.app.editor.song();
+    other.identity = Identity{};
+    REQUIRE(rig.app.workspace.openSong(other).ok());
+    rig.deliverChanges();
+    CHECK(areAlike(rig.radar(), quiet));
+}
+
+TEST_CASE("the radar goes dark when the sound device stops in the middle of a sound")
+{
+    SharkRig rig;
+    const auto quiet = rig.radar();
+    rig.playIntoCompressor();
+    REQUIRE(rig.showsSoon([&](const auto& radar) {
+        rig.record(480);
+        return !areAlike(radar, quiet);
+    }));
+
+    std::array<float, 480> left{}, right{};
+    const auto aSecondAgo = LiveEngine::Clock::now() - std::chrono::seconds{1};
+    rig.app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), aSecondAgo);
+    CHECK(rig.showsSoon([&](const auto& radar) { return areAlike(radar, quiet); }));
+}
+
+TEST_CASE("nobody works out how much a compressor squashes while its pedal is out of view")
+{
+    SharkRig rig;
+    rig.playIntoCompressor();
+    for (int place = 1; place < 4; ++place)
+        REQUIRE(rig.app.workspace.change(setEffect(place, Delay{})));
+    rig.deliverChanges();
+    auto& shelf = *rig.card().findParentComponentOfClass<mixer::EffectShelf>();
+    const auto squashAfterAPicture = [&] {
+        test::letTimeGoBy(100);
+        rig.record(4800);
+        return rig.app.engine.takeSquash()[0];
+    };
+    shelf.slideTo(0); // The new effects have come into view.
+    CHECK(squashAfterAPicture() > 0);
+    shelf.slideTo(shelf.getViewedComponent()->getWidth());
+    CHECK(squashAfterAPicture() == 0);
+    shelf.slideTo(0);
+    CHECK(squashAfterAPicture() > 0);
+}
+
+TEST_CASE("a press on the radar or on the closed hatch of the compressor reaches no control")
+{
+    SharkRig rig;
+    CHECK(rig.card().getComponentAt(rig.design->screen.getCentre()) == &rig.card());
+    CHECK(rig.card().getComponentAt(juce::Point{481, 120}) == &rig.card());
 }

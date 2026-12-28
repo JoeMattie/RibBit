@@ -9,8 +9,9 @@ class HeardSquash {
 public:
     using Clock = LiveEngine::Clock;
 
-    // Call this whenever the pictures can be drawn again. `workedOut` comes from LiveEngine::takeSquash(), and the
-    // delay from HeardPlayhead. Returns true when a number has changed.
+    // Call this whenever the pictures can be drawn again, also without new sound, because the last numbers wait until
+    // they are heard. `workedOut` comes from LiveEngine::takeSquash(), and the delay from HeardPlayhead. Returns true
+    // when a number has changed.
     bool update(const SquashOfPlaces& workedOut, Clock::time_point now, double delaySeconds);
 
     const SquashOfPlaces& decibels() const { return shown; }

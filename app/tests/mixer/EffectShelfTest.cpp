@@ -18,7 +18,7 @@ constexpr float oneNotch = test::FaderMouse::oneNotch;
 int wide(const mixer::EffectKind& kind)
 {
     const juce::String name{kind.name};
-    return name == "Reverb" ? 394 : name == "Compressor" ? 358 : kind.width;
+    return name == "Reverb" ? 394 : kind.width;
 }
 
 const juce::Point<float> besideName{120.0f, 10.0f}; // On a card, where it has no control.

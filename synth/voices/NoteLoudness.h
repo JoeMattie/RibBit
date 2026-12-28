@@ -69,6 +69,8 @@ private:
     float loudest(Level levelOf) const;
     float loudestAt(double ms, double powerOfFalls) const;
 
+    double turnAt(double ms) const;
+
     /// From here on, this is the pitch that plays then.
     void endRunAt(double ms);
 
@@ -81,6 +83,7 @@ private:
     bool isRun = false; ///< Whether pitches take turns, and nobody has let go of them.
     double runStarted = 0;
     double msPerPitch = 0;
+    double turnOfLetGo = 0; ///< The pitch of the run that ends at the letGo of the parts. Others have the whole Length.
 };
 
 } // namespace iconsequence
