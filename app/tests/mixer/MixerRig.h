@@ -17,6 +17,7 @@ struct MixerRig : Rig {
     {
         panel->setSize(1248, 165); // What a large panel gives its content.
         board().setSize(1248, 377);
+        panel->showsLessMovement = [] { return false; }; // Whatever this computer is set to.
     }
 
     juce::Component& board() { return panel->partOverGrid(); }

@@ -15,7 +15,10 @@ public:
     void show(const Effect&);
     bool hasRadar() const { return std::holds_alternative<Compressor>(shown); }
     void showSquashed(float decibels); // How much quieter a compressor makes the sound at this moment, on its radar.
-    void setSampleRate(double);        // Of the sound device.
+    bool hasOcean() const { return std::holds_alternative<Reverb>(shown); }
+    void showNeedle(float decibels); // How loud a reverb is at this moment, on its gauge.
+    void swimOn(double seconds);     // The fish in its window. They rest while it is switched off.
+    void setSampleRate(double);      // Of the sound device.
     void showLargeViewOpen(bool, const juce::String& hint = {}); // The hint stands in the card meanwhile.
     void focusEdit() { edit.grabKeyboardFocus(); }
     void forgetInput(); // Forgets a drag. For another song, which it was not meant for.

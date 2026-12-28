@@ -175,6 +175,43 @@ TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it
     }
 }
 
+TEST_CASE("a drag of Gap puts the milliseconds that the pedal shows into an armed note, all along its uneven way")
+{
+    ArmedMixer rig{Reverb{}};
+    auto& gap = gapOf(rig, 1);
+    REQUIRE(gap.getMaximum() == ReverbGap::highest);
+    FaderMouse mouse{gap};
+    mouse.press(80);
+    const auto shownAt = [&](float y) {
+        mouse.moveTo(y);
+        rig.deliverChanges();
+        const int shown = gap.amount();
+        CAPTURE(shown);
+        CHECK(gap.getTextFromValue(gap.getValue()) == juce::String(shown) + " ms");
+        CHECK(rig.changes() == ControlChanges{{"effect.1.reverb.gap_ms", static_cast<double>(shown)}});
+        CHECK(gap.isInNote());
+        rig.checkSettingsStay();
+        return shown;
+    };
+    CHECK(shownAt(400) == ReverbGap::lowest);
+    CHECK(shownAt(-400) == ReverbGap::highest);
+    CHECK(shownAt(400) == ReverbGap::lowest);
+    float y = 80;
+    while (y > 0 && shownAt(y) < 70)
+        --y;
+    const int nearMiddle = shownAt(y); // Half of the way of the cap is 79 ms.
+    CHECK(nearMiddle >= 70);
+    CHECK(nearMiddle < 80);
+    mouse.release();
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.reverb.gap_ms", static_cast<double>(nearMiddle)}});
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.changes().empty());
+    CHECK(gap.amount() == Reverb{}.gap.value());
+}
+
 TEST_CASE("a slider and On of an effect in the other song change that song, and not the note armed in this one")
 {
     ArmedMixer rig;

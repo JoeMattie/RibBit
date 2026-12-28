@@ -52,6 +52,8 @@ void EffectCard::RemoveButton::paintButton(juce::Graphics& g, bool isHovered, bo
 
 EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
 {
+    constexpr double secondsApart = 3.7;
+    sound.swum = secondsApart * number; // Two seas side by side do not look the same.
     setName("FX " + juce::String(number));
     setTitle(getName());
     setFocusContainerType(FocusContainerType::focusContainer);
@@ -150,6 +152,20 @@ void EffectCard::showSquashed(float decibels)
     const auto seen = std::round(decibels * 10) / 10; // Less than that is less than a pixel, also on a sharp screen.
     if (std::exchange(sound.squashed, seen) != seen && pedal != nullptr)
         repaint(pedal->screen);
+}
+
+void EffectCard::showNeedle(float decibels)
+{
+    if (!juce::exactlyEqual(std::exchange(sound.needle, decibels), decibels) && hasOcean() && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::swimOn(double seconds)
+{
+    if (!hasOcean() || !isSwitchedOn(shown) || pedal == nullptr)
+        return;
+    sound.swum += seconds;
+    repaint(pedal->screen);
 }
 
 void EffectCard::setSampleRate(double rate)
