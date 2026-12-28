@@ -2,10 +2,12 @@
 #include "ToText.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace iconsequence {
 
-PresetList::PresetList(const std::vector<Preset>& builtIn, OwnPresets& own) : builtInPresets(builtIn), ownPresets(own)
+PresetList::PresetList(const std::vector<Preset>& builtIn, OwnPresets& own, juce::String nounForOne)
+    : noun(std::move(nounForOne)), builtInPresets(builtIn), ownPresets(own)
 {
 }
 
@@ -42,7 +44,7 @@ std::optional<juce::String> PresetList::problemWithName(const juce::String& name
     if (name.trim().length() > longestName)
         return "Use " + juce::String(longestName) + " letters at most.";
     if (std::ranges::any_of(allNamed(name.trim().toStdString()), [](const Entry& entry) { return !entry.isOwn; }))
-        return name.trim() + " is a built-in sound. Choose another name.";
+        return name.trim() + " is a built-in " + noun + ". Choose another name.";
     return std::nullopt;
 }
 

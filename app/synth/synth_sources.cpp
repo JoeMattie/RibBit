@@ -23,4 +23,6 @@
 #include "SynthDisplay.cpp"
 #include "SynthPage.cpp"
 #include "ValueText.cpp"
+#include "WaveDrawing.cpp"
 #include "WaveShape.cpp"
+#include "WaveStroke.cpp"

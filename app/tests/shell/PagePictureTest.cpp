@@ -206,6 +206,43 @@ TEST_CASE("pictures of the page at half speed")
     rig.keepInEverySize("half-speed-synth-open");
 }
 
+TEST_CASE("pictures of a wave that somebody draws: before the first stroke, in the middle of it, after it and once saved")
+{
+    PageWithNotes rig;
+    HiddenWindow window{*rig.page};
+    pressText(*rig.page, "Edit");
+    REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "waveform", "organ")));
+    deliverMessages();
+    pressText(*rig.page, "Draw new");
+    deliverMessages();
+    rig.keepInEverySize("draw-1-new");
+
+    auto& display = find<juce::Component>(*rig.page, "Display");
+    const auto area = display.getLocalBounds().toFloat();
+    const std::vector<float> heights{0.55f, 0.48f, 0.36f, 0.27f, 0.24f, 0.29f, 0.4f, 0.46f, 0.43f, 0.35f, 0.33f, 0.4f,
+                                     0.55f, 0.68f, 0.74f, 0.72f, 0.64f, 0.6f,  0.63f, 0.67f, 0.65f, 0.6f};
+    const auto place = [&](size_t point) {
+        const auto along = 0.08f + 0.84f * static_cast<float>(point) / static_cast<float>(heights.size() - 1);
+        return area.getRelativePoint(along, heights[point]);
+    };
+    window.pressAt(display, place(0), 1000);
+    for (size_t point = 1; point < heights.size(); ++point) {
+        window.dragTo(display, place(point), 1000 + 20 * static_cast<juce::int64>(point));
+        if (point == 13)
+            rig.keepInEverySize("draw-2-stroke");
+    }
+    window.releaseAt(display, place(heights.size() - 1), 2000);
+    deliverMessages();
+    rig.keepInEverySize("draw-3-drawn");
+    CHECK(drawnWaveIn(rig.app.editor.song().instruments.at(0).controls) != nullptr);
+
+    find<juce::TextEditor>(*rig.page, "Name of the wave").onReturnKey();
+    PageWithNotes::waitForTimers(700); // Until the light of the display is out.
+    deliverMessages();
+    rig.keepInEverySize("draw-4-saved");
+    CHECK(drawnWaveIn(rig.app.editor.song().instruments.at(0).controls)->name == "Mine 1");
+}
+
 TEST_CASE("pictures of the two rows in D Minor, with a dark key held in each of them")
 {
     PageWithNotes rig;

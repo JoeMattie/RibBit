@@ -87,7 +87,7 @@ TEST_CASE("the display stands beside the waves, and six of the waves are in view
         CHECK(button->getHeight() >= look::size::touchTarget - 4); // Less the gap between them.
         inView += rig.waveList().getViewArea().contains(button->getBounds()) ? 1 : 0;
     }
-    CHECK(visible == 15);
+    CHECK(visible == 16); // With the one that starts to draw a new wave.
     CHECK(inView == 6);
 }
 

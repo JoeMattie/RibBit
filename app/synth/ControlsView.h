@@ -12,11 +12,14 @@ namespace iconsequence {
 // Every control of the open instrument. What there is and where it goes comes from the control table alone.
 class ControlsView final : public juce::Component {
 public:
-    ControlsView(OpenInstrument&, NotePreview&);
+    ControlsView(OpenInstrument&, NotePreview&, WaveDrawing&);
 
-    // Call when the song, the presets or the open instrument changed.
+    // Somebody has drawn a wave in the display.
+    std::function<void()> onDraw = [] {};
+
+    // Call when the song, the presets or the open instrument changed, and when drawing a wave has begun or ended.
     void refresh();
-    // Ends drags and typing before another instrument is shown.
+    // Ends drags, typing and drawing before another instrument is shown.
     void letGo();
 
     void paint(juce::Graphics&) override;
@@ -31,12 +34,16 @@ private:
     ChoiceButtons::DrawPicture pictureFor(const ControlInfo&) const;
     ChoiceButtons* waves() const;
     void placeWavesAndDisplay(const synthpage::ControlPlace&, int order);
+    // While somebody draws a wave, the display also takes the place of the list, which can choose nothing then.
+    void showListOrDrawing();
     void scrollToChosenWave();
+    void scrollTo(juce::Rectangle<int> wave);
     WaveLook lookOf(int waveform) const; // In the list.
     void redrawWaves();
 
     OpenInstrument& instrument;
     NotePreview& preview;
+    WaveDrawing& drawing;
     std::vector<const ControlInfo*> shown;
     std::vector<synthpage::ControlBlock> blocks;
     std::vector<std::unique_ptr<ControlTile>> tiles;
@@ -44,6 +51,7 @@ private:
     OscillatorChoice oscillators;
     juce::Viewport waveList;
     SynthDisplay display;
+    juce::Rectangle<int> displayPlace; // Beside the list.
     juce::Rectangle<int> displayHeading;
     int wavesInList = 0;
     double width; // In the pictures of the waves.

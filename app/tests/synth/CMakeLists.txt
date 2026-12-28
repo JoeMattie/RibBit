@@ -21,6 +21,8 @@ iconsequence_app_test(synth SOURCES
     SynthRig.cpp
     TrackLockTest.cpp
     ValueTextTest.cpp
+    WaveDrawingTest.cpp
+    WaveStrokeTest.cpp
     WidthTest.cpp
     SLOW
     DoubleClickBesideTest.cpp

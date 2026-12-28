@@ -16,11 +16,12 @@ double widthIn(const OpenInstrument& instrument)
 }
 } // namespace
 
-ControlsView::ControlsView(OpenInstrument& openInstrument, NotePreview& notePreview)
+ControlsView::ControlsView(OpenInstrument& openInstrument, NotePreview& notePreview, WaveDrawing& waveDrawing)
     : instrument(openInstrument),
       preview(notePreview),
+      drawing(waveDrawing),
       oscillators(openInstrument),
-      display(openInstrument),
+      display(openInstrument, waveDrawing),
       width(widthIn(openInstrument))
 {
     setTitle("Controls");
@@ -28,6 +29,10 @@ ControlsView::ControlsView(OpenInstrument& openInstrument, NotePreview& notePrev
     shown = shownControls();
     oscillators.onLeave = [this] { letGo(); };
     oscillators.onOpen = [this] { refresh(); };
+    display.onDraw = [this] {
+        onDraw();
+        preview.hearChosenWaveform();
+    };
     waveList.setWantsKeyboardFocus(false); // The waves have it, and the list follows them.
     waveList.setScrollBarsShown(true, false);
     waveList.setScrollBarThickness(synthpage::scrollBarOfWaves);
@@ -58,6 +63,7 @@ void ControlsView::refresh()
         return;
     if (waves()->buttonCount() != wavesInList)
         makeControls();
+    showListOrDrawing();
     display.refresh();
     redrawWaves();
     scrollToChosenWave();
@@ -91,10 +97,14 @@ void ControlsView::scrollToChosenWave()
 {
     const auto chosen = waves()->boundsOfChosen();
     const auto wave = instrument.value(controlInfo(Control::waveform));
-    if (chosen.isEmpty() || std::exchange(waveInView, wave) == wave)
-        return;
+    if (!chosen.isEmpty() && std::exchange(waveInView, wave) != wave)
+        scrollTo(chosen);
+}
+
+void ControlsView::scrollTo(juce::Rectangle<int> wave)
+{
     const auto view = waveList.getViewArea();
-    waveList.setViewPosition(0, juce::jlimit(chosen.getBottom() - view.getHeight(), chosen.getY(), view.getY()));
+    waveList.setViewPosition(0, juce::jlimit(wave.getBottom() - view.getHeight(), wave.getY(), view.getY()));
 }
 
 ChoiceButtons::DrawPicture ControlsView::pictureFor(const ControlInfo& info) const
@@ -109,6 +119,7 @@ ChoiceButtons::DrawPicture ControlsView::pictureFor(const ControlInfo& info) con
 
 void ControlsView::letGo()
 {
+    drawing.cancel();
     for (const auto& tile : tiles)
         tile->letGo();
     for (const auto& choices : buttons)
@@ -159,13 +170,33 @@ void ControlsView::placeWavesAndDisplay(const synthpage::ControlPlace& place, in
     const auto places = synthpage::makeRoomForDisplay(place, wavesInList);
     all.setButtonsInRow(places.wavesInRow);
     waveList.setViewedComponent(&all, false);
-    addAndMakeVisible(waveList);
+    addChildComponent(waveList);
     addAndMakeVisible(display);
     waveList.setExplicitFocusOrder(order);
+    display.setExplicitFocusOrder(order);
     waveList.setBounds(places.list);
     all.setSize(places.list.getWidth() - synthpage::scrollBarOfWaves - synthpage::gapInBlock, places.heightOfAllWaves);
-    display.setBounds(places.display);
+    displayPlace = places.display;
+    showListOrDrawing();
     scrollToChosenWave();
+}
+
+void ControlsView::showListOrDrawing()
+{
+    const auto isDrawing = drawing.isOn();
+    display.setBounds(isDrawing ? displayPlace.getUnion(waveList.getBounds()) : displayPlace);
+    if (waveList.isVisible() != isDrawing)
+        return;
+
+    // Otherwise the first control would get the keyboard, and the arrow keys would change it.
+    const auto hadKeyboard = waveList.hasKeyboardFocus(true) || display.hasKeyboardFocus(false);
+    display.setWantsKeyboardFocus(isDrawing);
+    if (isDrawing && hadKeyboard)
+        display.grabKeyboardFocus();
+    waveList.setVisible(!isDrawing);
+    if (!isDrawing && hadKeyboard)
+        waves()->grabKeyboardFocus();
+    repaint(); // The headings.
 }
 
 ChoiceButtons& ControlsView::buttonsFor(const synthpage::ControlPlace& place)
@@ -174,8 +205,11 @@ ChoiceButtons& ControlsView::buttonsFor(const synthpage::ControlPlace& place)
     if (found == buttons.end()) {
         found = buttons.insert(
             found, std::make_unique<ChoiceButtons>(instrument, *place.control, pictureFor(*place.control)));
-        if (place.control->control == Control::waveform)
+        if (place.control->control == Control::waveform) {
             (*found)->onChoose = [this] { preview.hearChosenWaveform(); };
+            (*found)->onGoToNew = [this](juce::Rectangle<int> button) { scrollTo(button); };
+            (*found)->addButtonForNew("Draw new", "Draws a wave of your own in the display", [this] { drawing.begin(); });
+        }
     }
     return **found;
 }
@@ -196,10 +230,17 @@ juce::Component& ControlsView::componentFor(const synthpage::ControlPlace& place
 
 void ControlsView::paint(juce::Graphics& g)
 {
-    g.setColour(look::colour::textQuiet);
     g.setFont(look::font::label());
-    for (const auto& block : blocks)
-        g.drawText(toText(block.heading).toUpperCase(), block.headingBounds, juce::Justification::centredLeft);
+    for (const auto& block : blocks) {
+        const auto hasWaves = !block.places.empty() && block.places.front().control->control == Control::waveform;
+        const auto isDrawn = hasWaves && drawing.isOn();
+        g.setColour(isDrawn ? look::colour::active : look::colour::textQuiet);
+        g.drawText(isDrawn ? juce::String{"DRAW A WAVE"} : toText(block.heading).toUpperCase(), block.headingBounds,
+                   juce::Justification::centredLeft);
+    }
+    if (drawing.isOn())
+        return;
+    g.setColour(look::colour::textQuiet);
     g.drawText("DISPLAY", displayHeading, juce::Justification::centredLeft);
 }
 
