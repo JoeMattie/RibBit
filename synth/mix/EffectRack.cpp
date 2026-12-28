@@ -56,7 +56,8 @@ EffectRack::EffectRack(double sampleRateToUse, int mostFrames)
     endsAfterMaster.prepare(fadeFrames);
 }
 
-void EffectRack::filter(const TrackBlocks& tracks, const TrackBlocks& earlier, const HeardRack& wanted)
+void EffectRack::filter(
+    const TrackBlocks& tracks, const TrackBlocks& earlier, const HeardRack& wanted, WatchedEq* watched)
 {
     bool isQuiet = true; // Nothing rings yet up to here. What rings in one place goes into all after it.
     for (std::size_t number = 0; number < places.size(); ++number) {
@@ -67,7 +68,8 @@ void EffectRack::filter(const TrackBlocks& tracks, const TrackBlocks& earlier, c
         passage.follow(wanted.effects[number], amounts);
         if (startsAfresh)
             isQuiet = passage.arriveInSilence(isQuiet);
-        passage.letThrough(tracks);
+        const bool isOnScreen = watched != nullptr && watched->isWatched(number);
+        passage.letThrough(tracks, isOnScreen ? watched : nullptr);
         places[number].passageOfSongBefore.letThrough(earlier);
     }
 }
@@ -95,10 +97,10 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     return isQuiet;
 }
 
-void EffectRack::Passage::letThrough(const TrackBlocks& tracks)
+void EffectRack::Passage::letThrough(const TrackBlocks& tracks, WatchedEq* watched)
 {
     filter.letThrough(tracks);
-    eq.letThrough(tracks);
+    eq.letThrough(tracks, watched);
     compressor.letThrough(tracks);
 }
 

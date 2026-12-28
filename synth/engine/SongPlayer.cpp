@@ -159,7 +159,8 @@ Levels SongPlayer::renderSlice(
     const Song& saved = song.song();
     const MixSettings settings{.faders = isAutomated ? heard.faders() : fadersOf(saved.tracks, saved.masterVolume),
         .rack = isAutomated ? heard.rack() : rackOf(saved),
-        .stepFrames = stepFrames};
+        .stepFrames = stepFrames,
+        .watchedEq = watchedEq};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, saved.masterVolume}); // So that automation never hides the click.
 }

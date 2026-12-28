@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../patterns/PatternMetal.h"
+#include "../patterns/PatternGlass.h"
 #include "Places.h"
 #include "core/edit/SongCommands.h"
 
@@ -15,6 +16,7 @@ struct SlotFace {
     std::optional<int> number;                   // The pattern's, as people see it. None in an empty slot
     juce::FillType fill = look::colour::pattern; // Of the chip: this grey, or the gradient of the pattern's notes
     patterns::PatternMetal metal;                // Over that
+    patterns::PatternGlass glass;                // Because of its automation notes
     bool isInSong = true;                        // False after the last column
 
     bool isSelected = false;

@@ -1,7 +1,12 @@
 #pragma once
 
 #include "../patterns/PatternMetal.h"
+#include "../patterns/PatternGlass.h"
 #include "ChipMetal.h"
+#include "Digits.h"
+#include "FinishedChips.h"
+
+#include <optional>
 
 namespace iconsequence::songs {
 
@@ -14,17 +19,36 @@ namespace chipline {
 inline constexpr float usual = 0.5f, onEmptyPlace = 0.18f;
 }
 
-// What a chip is made of: its colours, and how much metal lies over them.
+// What a chip is made of: its colours, how much metal lies over them, and how much it is of glass.
 struct ChipLook {
     juce::FillType fill;
     patterns::PatternMetal metal{};
+    patterns::PatternGlass glass{};
+    juce::Colour behind{};       // The empty place, which shows through the glass of a pattern without notes
+    std::optional<int> number{}; // Glass is darker under it. Whoever draws the chip writes it.
+    float numberToLeft = 0;      // How far it moves aside for a sign
 
     friend bool operator==(const ChipLook&, const ChipLook&) = default;
 };
 
+// What all chips of a page or of a song picture share.
+struct ChipTools {
+    ChipMetals metals;
+    FinishedChips finished;
+    DigitShapes digits;
+
+    template <typename ImageType>
+    static ChipTools with(DigitShapes shapes)
+    {
+        return {ChipMetals{std::make_unique<ImageType>()}, FinishedChips{std::make_unique<ImageType>()},
+                std::move(shapes)};
+    }
+};
+
 // Draws the chip of a pattern, in the Pattern Grid and in the picture of a song.
-void paintChip(juce::Graphics&, juce::Rectangle<float> area, const ChipLook&, ChipMetals&,
-               float line = chipline::usual);
+// The line of light and the dark lower edge can be weaker than usual.
+void paintChip(juce::Graphics&, juce::Rectangle<float> area, const ChipLook&, ChipTools&, float line = chipline::usual,
+               float lowerEdge = 1);
 
 // Chips that are too small for that and for a number. They are softer, so that each can still be told from the next,
 // also when a whole slot has only 5 x 3 pixels. All lengths are in real pixels.
@@ -34,7 +58,7 @@ public:
 
     // Without the dark gap at the right and at the bottom, which can be less than a pixel.
     juce::Rectangle<float> chipIn(juce::Rectangle<int> slot) const;
-    void paint(juce::Graphics&, juce::Rectangle<float> area, const ChipLook&, ChipMetals&) const;
+    void paint(juce::Graphics&, juce::Rectangle<float> area, const ChipLook&, ChipTools&, float lowerEdge = 1) const;
 
 private:
     float gap, corner;
