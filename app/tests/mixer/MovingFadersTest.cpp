@@ -86,6 +86,7 @@ TEST_CASE("while the song plays, the mixer shows what is heard, and after Stop w
 TEST_CASE("while the song plays, the strip of four tracks shows what is heard of it, and so do the signs of its tracks")
 {
     PlayingMixer rig;
+    rig.putNote(0, {{"track.9.volume", 50.0}});
     rig.putNote(4, {{"group.2.volume", 30.0}, {"group.2.mute", std::string{"on"}}});
     rig.deliverChanges();
     rig.before = rig.app.editor.song();
@@ -98,6 +99,11 @@ TEST_CASE("while the song plays, the strip of four tracks shows what is heard of
     CHECK(rig.button("Tracks 5-8", "mute").getToggleState());
     CHECK_FALSE(rig.button(5, "mute").getToggleState());
     CHECK(rig.sign(5).getTooltip() == "Track 5 is muted together with tracks 5-8.");
+    rig.playTo(stepCount + 0.5); // The song begins again.
+    CHECK(rig.shown("Track 9") == 50);
+    CHECK(rig.shown("Tracks 5-8") == 100);
+    CHECK_FALSE(rig.button("Tracks 5-8", "mute").getToggleState());
+    CHECK_FALSE(rig.sign(5).isVisible());
     CHECK(rig.app.editor.song() == rig.before);
     rig.workspace.togglePlay();
     rig.run(480);
