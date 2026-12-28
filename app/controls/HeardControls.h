@@ -39,6 +39,7 @@ public:
         std::uint64_t playCommand; ///< What is heard from before this one is out of date.
         Clock::time_point now;
         double delaySeconds; ///< Until the ears get what the engine works out.
+        bool isCovered = false; ///< An armed note has the controls for itself.
     };
     /// Call it once per screen refresh. Returns whether a control has to show something else than before.
     bool update(const Moment&);
