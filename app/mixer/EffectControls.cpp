@@ -194,7 +194,8 @@ void EffectControls::paint(juce::Graphics& g)
     const auto underRows = getLocalBounds().withTrimmedTop(rows * rowHeight());
     const auto text = hint.isNotEmpty() ? hint : juce::String{kind.note};
     const int lines = hint.isNotEmpty() ? 5 : 2;
-    g.drawFittedText(text, underRows.reduced(2, spaceBetweenRows), juce::Justification::centredLeft, lines, 1.0f);
+    // Under four rows, two lines need all the height that is left, or their letters get tiny.
+    g.drawFittedText(text, underRows.reduced(2, 0), juce::Justification::centredLeft, lines, 1.0f);
 }
 
 void EffectControls::resized()
