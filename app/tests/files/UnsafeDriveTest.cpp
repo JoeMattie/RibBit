@@ -1,4 +1,6 @@
 #include "RealRig.h"
+#include "songfile/format/SongText.h"
+#include "songfile/storage/LeftCopies.h"
 
 using namespace iconsequence;
 using test::DeskRig;
@@ -158,6 +160,130 @@ TEST_CASE("a song on a drive that cannot take it says so when it opens, and is s
     const Stick stick;
     StickRig rig{stick.appFolders(), stick.refuses()};
     openChangeAndSave(rig, stick);
+}
+
+// Like a stick that was pulled out within a rename and has kept both names. Here, a second name harms nothing.
+TEST_CASE("a song on a stick, and a second name there for its data: neither is deleted, moved or renamed")
+{
+    const Stick stick;
+    StickRig rig{stick.appFolders(), stick.renamesInSteps()};
+    rig.recycleBin = [](const juce::File& file) { return file.deleteFile(); };
+    const auto second = stick.drive.getChildFile("There x new.rib");
+    std::filesystem::create_hard_link(pathTo(stick.song), pathTo(second));
+    rig.open(stick.song);
+    REQUIRE(rig.waitUntil([&rig] { return rig.desk.canChangeSongs(); }));
+    const auto closeIt = [&rig] { // The open one cannot be deleted anyway.
+        rig.desk.newSong();
+        REQUIRE(rig.waitUntil([&rig] { return rig.desk.file() == juce::File{} && rig.desk.canChangeSongs(); }));
+    };
+    const auto isRefused = [&](const juce::String& title) {
+        rig.waitForQuestion();
+        CHECK(rig.desk.question()->title == title);
+        CHECK(rig.desk.question()->answers.size() == 1); // It is no question with a Yes.
+        CHECK(rig.desk.question()->text.contains("two names on it lead to the same data"));
+        CHECK(rig.desk.question()->text.contains("Save or copy it to your computer first"));
+        rig.answer("OK");
+        REQUIRE(rig.waitUntil([&rig] { return rig.desk.canChangeSongs(); }));
+        CHECK(Stick::checksumIn(second) == stick.content);
+        CHECK(Stick::checksumIn(stick.song) == stick.content);
+    };
+    SUBCASE("Rename")
+    {
+        rig.desk.rename("Here");
+        rig.waitForQuestion();
+        CHECK(rig.desk.question()->title == "Nothing was saved."); // That comes first.
+        CHECK(rig.desk.question()->text.contains("Save on your computer instead"));
+        rig.answer("Other place"); // Not on that drive.
+        CHECK(rig.whereTheWindowStarts() == rig.folders.songs.getChildFile("Here.rib"));
+        rig.windows->cancel();
+        CHECK(rig.desk.file() == stick.song);
+        CHECK_FALSE(stick.drive.getChildFile("Here.rib").exists());
+    }
+    SUBCASE("a move")
+    {
+        const auto drafts = stick.drive.getChildFile("Drafts");
+        REQUIRE(drafts.createDirectory().wasOk());
+        for (const auto& song : {second, stick.song}) {
+            rig.desk.moveSongs({song}, drafts, [](const SeveralFilesEnd& end) { CHECK(end.done.empty()); });
+            isRefused(questions::quoted(song.getFileName()) + " was not moved.");
+        }
+        CHECK(drafts.getNumberOfChildFiles(juce::File::findFiles) == 0);
+    }
+    SUBCASE("Delete")
+    {
+        closeIt();
+        for (const auto& song : {second, stick.song}) {
+            rig.desk.deleteSong(song);
+            isRefused(questions::quoted(song.getFileName()) + " was not deleted.");
+        }
+    }
+    SUBCASE("Delete, with another version that can go")
+    {
+        const auto other = stick.drive.getChildFile("There v3.rib");
+        REQUIRE(stick.song.copyFileTo(other));
+        closeIt();
+        rig.desk.deleteVersions("There", {stick.song, second, other});
+        rig.waitForQuestion();
+        CHECK(rig.desk.question()->title.contains(questions::quoted(other.getFileName())));
+        CHECK(rig.desk.question()->text.contains(questions::quoted(second.getFileName()) + " stays."));
+        CHECK(rig.desk.question()->text.contains(questions::quoted("There.rib") + " stays."));
+        rig.answer("Delete");
+        CHECK(rig.waitUntil([&other] { return !other.exists(); }));
+        CHECK(Stick::checksumIn(second) == stick.content);
+    }
+    SUBCASE("Delete, and the drive goes out and comes back before the answer")
+    {
+        closeIt();
+        REQUIRE(second.deleteFile());
+        rig.desk.deleteSong(stick.song);
+        rig.waitForQuestion();
+        std::filesystem::create_hard_link(pathTo(stick.song), pathTo(second));
+        rig.answer("Delete");
+        isRefused(questions::quoted("There.rib") + " was not deleted.");
+    }
+    SUBCASE("Delete, once the drive is repaired")
+    {
+        closeIt();
+        REQUIRE(second.deleteFile());
+        rig.desk.deleteSong(stick.song);
+        rig.answer("Delete");
+        CHECK(rig.waitUntil([&stick] { return !stick.song.exists(); }));
+    }
+    second.deleteFile();
+}
+
+TEST_CASE("a recovered song, and a second name on its stick for the data of its file: Save offers only another place")
+{
+    const Stick stick;
+    const auto second = stick.drive.getChildFile("There x new.rib");
+    std::filesystem::create_hard_link(pathTo(stick.song), pathTo(second));
+    {
+        SongFolder stopped{realDisk(), RunFolder::make(realDisk(), pathTo(stick.appFolders().recovery)), {}};
+        const auto work = songToText(test::songCalled("There"), soundRulesOf(controlTable()));
+        REQUIRE(stopped.copies.write(1, work.value(),
+                                     {.title = "There",
+                                      .original = pathTo(stick.song),
+                                      .keepOriginal = false,
+                                      .protectedFile = {},
+                                      .songBegan = 0}));
+    }
+    StickRig rig{stick.appFolders(), stick.renamesInSteps()};
+    rig.answer("Recover");
+    REQUIRE(rig.waitUntil([&rig] { return rig.desk.hasUnsavedChanges() && !rig.desk.isLookingAtDisk(); }));
+    CHECK(rig.desk.file().getFileName() == stick.song.getFileName());
+    rig.desk.save();
+    rig.waitForQuestion();
+    CHECK(rig.desk.question()->title == "Nothing was saved.");
+    CHECK(rig.desk.question()->text.contains("two names on it lead to the same data"));
+    CHECK(rig.desk.question()->text.contains("Save on your computer instead"));
+    CHECK(rig.desk.question()->answers.size() == 2); // Other place and Cancel.
+    rig.answer("Other place");
+    const auto here = rig.folders.songs.getChildFile("There.rib");
+    CHECK(rig.whereTheWindowStarts() == here);
+    rig.choose(here);
+    CHECK(Stick::checksumIn(second) == stick.content);
+    CHECK(Stick::checksumIn(stick.song) == stick.content);
+    second.deleteFile();
 }
 
 TEST_CASE("no window for a new file starts on a drive that cannot take it")

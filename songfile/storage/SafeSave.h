@@ -129,7 +129,7 @@ private:
     MaybeProblem writeAndCheck(const FileToSave& file, OpenNote& open, NewFile& temporary);
     MaybeProblem swap(const SaveNote& note, const MayReplace& mayReplace);
     std::filesystem::path newFileOf(const SaveNote& note);
-    DiskResult removeNewFile(const SaveNote& note, SaveEnd& end);
+    DiskResult removeNewFile(const OpenNote& open, SaveEnd& end);
 
     bool isOnOtherStick(const SaveNote& note);
     SaveEnd settle(OpenNote& open);
@@ -139,6 +139,10 @@ private:
     SaveEnd finishSaved(OpenNote& open, Since since);
     bool isPutAside(const SaveNote& note);
     SaveEnd useNewFile(OpenNote& open, bool nameIsFree);
+    std::optional<std::vector<std::filesystem::path>> filesThere(const SaveNote& note);
+    std::optional<bool> haveSameData(const SaveNote& note);
+    std::filesystem::path newestOf(const SaveNote& note, const std::vector<std::filesystem::path>& files);
+    SaveEnd leaveAll(const OpenNote& open);
     DiskResult giveName(const OpenNote& open, const std::filesystem::path& file);
     SaveEnd takeBack(const OpenNote& open, const Content& own);
     /// Which of two saves that have put the same file aside is the later one.
@@ -153,7 +157,9 @@ private:
 
     std::filesystem::path pathOfNote(std::uint64_t number) const;
     Content contentOf(const std::filesystem::path& path);
-    DiskResult removeOurs(const std::filesystem::path& path, const std::optional<Checksum>& content, SaveEnd& end);
+    std::optional<bool> canSpareFiles(const OpenNote& open);
+    DiskResult removeOurs(const OpenNote& open, const std::filesystem::path& path,
+                          const std::optional<Checksum>& content, SaveEnd& end);
     void leave(const std::filesystem::path& path, SaveEnd& end);
     DiskResult removeEmptyNames(const SaveNote& note);
 
@@ -187,6 +193,13 @@ void noteThatItMayGo(Disk& disk, const std::vector<std::filesystem::path>& folde
 /// it has a name like that of a song, so that a person can open it where nobody knows of the save.
 bool isNewFileOfSave(Disk& disk, const std::vector<std::filesystem::path>& foldersForNotes,
                      const std::filesystem::path& file);
+
+/// Whether another name in its folder leads to the same data as this file. A stick that was pulled out within a rename
+/// can keep both names. Then the data goes with the first of them that is deleted. Nothing when nobody can say.
+std::optional<bool> sharesItsData(Disk& disk, const std::filesystem::path& file);
+/// Why nobody may delete, move or rename a file for that reason. Ask it before the person has to decide anything, and
+/// again right before that. A link can always go.
+std::optional<SaveProblem> whyItMustStay(Disk& disk, const std::filesystem::path& file);
 
 /// Deletes only the note of a save, once the person knows where its files are.
 Status forgetSave(Disk& disk, const SaveEnd& save);

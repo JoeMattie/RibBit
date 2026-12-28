@@ -33,6 +33,8 @@ Line wordsFor(const SaveProblem& problem, const juce::String& folder)
 {
     if (problem.trouble == SaveTrouble::driveIsNotSafe)
         return {{}, "RibBit can't move files safely on this drive."};
+    if (problem.trouble == SaveTrouble::dataHasTwoNames) // The desk says what to do.
+        return {{}, "The drive has two names for this song."};
     if (!problem.reason)
         return {{}, toText(problem.error.message)};
     switch (*problem.reason) {

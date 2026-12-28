@@ -389,8 +389,12 @@ std::optional<bool> FakeDisk::isSameFile(const fs::path& one, const fs::path& ot
     if (comparisonsFail || !std::ranges::all_of(places, isThere))
         return std::nullopt;
     const auto isFile = [&](const fs::path& path) { return files.contains(path); };
-    return places[0] == places[1] || (keepsBothNames && std::ranges::all_of(places, isFile) &&
-                                      files.at(places[0]).identity == files.at(places[1]).identity);
+    if (places[0] == places[1] || !std::ranges::all_of(places, isFile))
+        return places[0] == places[1];
+    const FakeFile& first = files.at(places[0]);
+    const FakeFile& second = files.at(places[1]);
+    return (keepsBothNames && first.identity == second.identity) ||
+           (emptyFilesHaveOneNumber && first.contents.empty() && second.contents.empty());
 }
 
 DiskResult FakeDisk::read(const fs::path& asked, std::size_t mostBytes, std::string& contents)

@@ -1,3 +1,4 @@
+#include "songfile/storage/LeftCopies.h"
 #include "songfile/storage/RecoveryFolder.h"
 #include "songfile/storage/tests/FakeDisk.h"
 
@@ -5,6 +6,7 @@
 
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 
 using namespace iconsequence;
@@ -382,4 +384,46 @@ TEST_CASE("the numbers go on after those in the folder and in its notes")
     left = RunFolder::leftBehind(rig.disk, all).value();
     REQUIRE(left.size() == 1);
     CHECK(!RecoveryFolder(rig.disk, std::move(left[0])).isReadable());
+}
+
+TEST_CASE("a song on a stick is still offered while a second name leads to its data, also after the person knows that")
+{
+    const fs::path stick = elsewhere.parent_path();
+    FakeDisk disk;
+    disk.folders = {fs::path("/"), fs::path("/") / "private", stick};
+    disk.drivesThatRenameInSteps = {stick};
+    disk.keepsBothNames = true;
+    const std::string text = "the song";
+    {
+        SongFolder folder(disk, RunFolder::make(disk, all), {});
+        REQUIRE(folder.copies.write(1, text, {.title = "Song", .original = elsewhere, .secondsSince1970 = 5}));
+        disk.beforeCall = [](const std::string& kind, const fs::path& path) {
+            if (kind == "rename" && path == elsewhere)
+                throw Stopped{};
+        };
+        const FileToSave file{.target = elsewhere,
+                              .mayReplace = {},
+                              .write = [&](const WriteBytes& write) { return write(std::as_bytes(std::span(text))); },
+                              .newestCopy = 1};
+        CHECK_THROWS_AS(static_cast<void>(folder.saves.save(file)), Stopped);
+        disk.beforeCall = {};
+    }
+    disk.killApp();
+    REQUIRE(disk.filesIn(stick).size() == 1);
+    const fs::path second = disk.filesIn(stick).front();
+    disk.files[elsewhere] = disk.files.at(second);
+
+    for (const bool personKnows : {false, true}) {
+        CAPTURE(personKnows);
+        const LeftBehind left = findLeftBehind(disk, all);
+        CHECK(left.copies.size() == 1);
+        REQUIRE(left.saves.size() == (personKnows ? 0U : 1U));
+        for (const EarlierSave& save : left.saves) {
+            CHECK(!save.end.saved);
+            CHECK(save.end.leftThere == std::vector{second});
+            CHECK(forgetSave(disk, save.end));
+        }
+    }
+    disk.takeAway(second); // Disk Utility has repaired the stick.
+    CHECK(findLeftBehind(disk, all).copies.empty());
 }
