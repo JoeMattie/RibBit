@@ -18,6 +18,13 @@ constexpr float reach = look::size::touchTarget / 2.0f; // Around the middle of 
 constexpr float tapSlip = 5.0f;                         // How far the mouse or a finger may slip during a tap.
 constexpr float dragForStepOfQ = 6.0f;
 
+// A hand can go so far beyond the edge that the number would be too large for an int.
+template <typename Amount>
+Amount withinReach(double value)
+{
+    return Amount{juce::roundToInt(juce::jlimit<double>(Amount::lowest, Amount::highest, value))};
+}
+
 // For people who do not see it.
 juce::String inWords(const Eq& eq)
 {
@@ -168,12 +175,12 @@ EqBand EqCurve::movedBy(EqBand band, juce::Point<float> distance) const
     }
     const auto area = plot();
     const double timesHigher = std::pow(10.0, tenfolds * distance.x / area.getWidth());
-    band.frequency = EqFrequency::clamped(juce::roundToInt(band.frequency.value() * timesHigher));
+    band.frequency = withinReach<EqFrequency>(band.frequency.value() * timesHigher);
     const double louder = -distance.y * mostDecibels / (area.getHeight() / 2);
     if (band.type == EqBand::Type::pass)
-        band.q = EqQ::clamped(juce::roundToInt(band.q.value() * juce::Decibels::decibelsToGain(louder)));
+        band.q = withinReach<EqQ>(band.q.value() * juce::Decibels::decibelsToGain(louder));
     else
-        band.gain = EqGain::clamped(juce::roundToInt(band.gain.value() + 2 * louder));
+        band.gain = withinReach<EqGain>(band.gain.value() + 2 * louder);
     return band;
 }
 
