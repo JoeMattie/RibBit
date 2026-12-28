@@ -226,6 +226,7 @@ void Workspace::showPlace(int place, std::optional<Identity> heldLoop)
         const bool endsArmed = forgetArmed();
         shown = place;
         heldColumn.reset();
+        followSongInBackground();
         sendPlayOptions();
         const bool isOtherNote = followNote();
         listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
@@ -516,6 +517,7 @@ Status Workspace::openSong(Song song, std::optional<int> selectedRow)
     setGroup(std::nullopt);
     turnOver(PatternSide::notes);
     currentInstrument = InstrumentNumber{1};
+    forgetPlaceOfCopy(); // Paste begins at the cursor of this song, and not in a row that nobody has chosen in it.
     carryCursorTo({}, SlotRect::single({}));
     movedSelections.clear();
     selectInOrder(0, selectedRow);
@@ -542,6 +544,7 @@ void Workspace::swapSong(SongAside& other)
     std::swap(static_cast<StateOfSong&>(*this), other.state);
     engine.changeSongs();
     heard.changeSongs();
+    held.changeSongs();
     editor.swapSong(other.edited);
     comeBack(otherPlays);
     waitingPlayhead.step = step;
@@ -582,7 +585,8 @@ void Workspace::endWhatHandsDo()
     hold(nullptr);
     forgetHalfDone();
     forgetArmed();
-    triedChange = nullptr;
+    soundInNote.reset();
+    forgetTriedChange(); // Or it would still be heard while the song plays in the background.
 }
 
 SideSlot Workspace::shownContents(SlotPosition position) const
@@ -614,6 +618,7 @@ void Workspace::turnOver(PatternSide side)
     beginOrEndTake();
     lastErasure.reset();
     showVelocityOfNoteAtCursor();
+    takeInstrumentOfFront();
     followNote();
     tellModeChanged();
 }
@@ -715,6 +720,7 @@ bool Workspace::followNote()
     bool isOther = followTrackOfCursor();
     const auto now = noteOnControls();
     if (std::exchange(toldNote, now) != now) {
+        soundInNote.reset();
         controlsChanged();
         isOther = true;
     }
@@ -749,9 +755,22 @@ bool Workspace::openInstrumentInNote()
     }
     if (!first || isInstrumentKept())
         return false;
+    if (!instrumentOfFront)
+        instrumentOfFront = currentInstrument;
     currentInstrument = *first;
     held.letGo(chosenPresetPress);
     return true;
+}
+
+/// Or new notes would get an instrument that nobody has chosen. Whoever draws a wave or types a name for the one that is
+/// open has chosen it.
+void Workspace::takeInstrumentOfFront()
+{
+    const auto before = std::exchange(instrumentOfFront, std::nullopt);
+    if (!before || isInstrumentKept())
+        return;
+    currentInstrument = *before;
+    held.letGo(chosenPresetPress);
 }
 
 /// By the numbers that the controls have in this song.
@@ -990,7 +1009,7 @@ void Workspace::tryErasing(const SlotRect& slots)
 /// Gives the engine a changed copy of the song. Only the engine gets it, so undo and files never see it.
 void Workspace::playTriedChange()
 {
-    if (triedChange || hearsArmedNote())
+    if (triedChange || soundInNote || hearsArmedNote())
         sendSong();
 }
 
@@ -1000,15 +1019,17 @@ void Workspace::forgetTriedChange()
         sendSong();
 }
 
-/// The open song, unless something is tried or armed. An armed note is heard only while nothing plays. A song that plays
-/// makes the change by itself, when it gets there.
+/// The open song, unless something is tried, previewed or armed. An armed note is heard only while nothing plays. A song
+/// that plays makes the change by itself, when it gets there.
 void Workspace::sendSong()
 {
-    if (!triedChange && !hearsArmedNote())
+    if (!triedChange && !soundInNote && !hearsArmedNote())
         return engine.setSong(editor.snapshot());
     auto song = std::make_shared<Song>(hearsArmedNote() ? songOnControls() : editor.song());
     if (triedChange)
         triedChange(*song);
+    if (soundInNote && static_cast<int>(song->instruments.size()) < InstrumentNumber::highest)
+        song->instruments.push_back(*soundInNote);
     engine.setSong(std::move(song));
 }
 
@@ -2069,6 +2090,7 @@ void Workspace::setGlideAtCursor(bool shouldGlide)
 void Workspace::setInstrument(InstrumentNumber instrument)
 {
     followedInHistory.reset();
+    instrumentOfFront.reset();
     if (instrument == currentInstrument)
         return;
     if (editor.song().trackLock && !armed && !openedNote)
@@ -2103,8 +2125,17 @@ bool Workspace::followTrackOfCursor()
 
 void Workspace::hearChosenWaveform(const Note& note)
 {
-    if (!playing)
-        hearChosenPreset(note);
+    if (playing)
+        return;
+    const Instrument* shown = noteOnControls() && !armed ? songOnControls().findInstrument(note.instrument) : nullptr;
+    const auto count = static_cast<int>(editor.song().instruments.size());
+    if (!shown || count >= InstrumentNumber::highest)
+        return hearChosenPreset(note);
+    soundInNote = *shown;
+    sendSong();
+    Note inNote = note;
+    inNote.instrument = InstrumentNumber{count + 1};
+    hearChosenPreset(inNote);
 }
 
 void Workspace::hearChosenPreset(const Note& note, bool isChosenAgain)
@@ -2648,6 +2679,7 @@ void Workspace::followSong(std::optional<PlaceRange> groupNow)
     if (watchesPlayback() || showsHeldColumn || loopBeforeCopy)
         shown = afterEdit(shown, knownOrder, order);
     shown = shownPlace();
+    followSongInBackground();
     const bool showsAnother = shown != before;
     const bool endsArmed = armed && !find(*armed) && forgetArmed();
     playTriedChange(); // Because the engine has just got the song without it.
@@ -2714,8 +2746,7 @@ void Workspace::followPlayback()
         followTo(now);
 
     const bool isOtherNote = followNote();
-    if (isHeardInBackground()) // Its playhead goes over this song too, wherever one looks in it.
-        waitAt({shownPlace(), heard.heardInBackground().position.step});
+    followSongInBackground();
     const bool otherPlays = isPlayingInBackground();
     const bool isOtherSong = std::exchange(toldBackground, otherPlays) != otherPlays;
     if (std::exchange(toldPlaying, playing) != playing || isOtherNote || isOtherSong)
@@ -2725,6 +2756,13 @@ void Workspace::followPlayback()
         listeners.call([](Listener& listener) { listener.playheadMoved(); });
     if (hasEnded && now.state == PlayState::nothingToPlay)
         sayNothingToPlay();
+}
+
+/// The playhead of the song that is heard goes over this one too, wherever one looks in it.
+void Workspace::followSongInBackground()
+{
+    if (isHeardInBackground())
+        waitAt({shownPlace(), heard.heardInBackground().position.step});
 }
 
 /// Shows a column when playback enters it, and only then, so that another one can be looked at in the meantime.
@@ -2752,12 +2790,16 @@ void Workspace::followTo(const Playhead& now)
 
 void Workspace::placeCursor(SlotPosition position, const SlotRect& newSelection)
 {
-    if (Selected{position, newSelection} == selectedNow())
-        return;
+    forgetPlaceOfCopy(); // Also when the cursor is there already: the person has chosen this place now.
+    carryCursorTo(position, newSelection);
+}
+
+/// Paste begins at the cursor from now on.
+void Workspace::forgetPlaceOfCopy()
+{
     for (auto& clip : clipboards)
         if (clip)
             clip->from.reset();
-    carryCursorTo(position, newSelection);
 }
 
 void Workspace::carryCursorTo(SlotPosition position, const SlotRect& newSelection)
@@ -2920,13 +2962,15 @@ void Workspace::startPlaying()
     const auto firstStep = firstPlayable(editor.song(), start, playOptions());
     if (!firstStep)
         return sayNothingToPlay();
-    if (armed)
+    if (armed || soundInNote)
         engine.setSong(editor.snapshot()); // The song begins with its own settings, not with those of the note.
     if (!sendPlayOptions() || !endPreviewsAndPlay(*firstStep)) {
         playTriedChange();
         return sayEngineIsBehind();
     }
     playing = true;
+    wasPlayedLast = true;
+    background.wasPlayedLast = false;
     beginOrEndTake();
     heldColumn.reset();
     waitAt(*firstStep);
@@ -2993,8 +3037,11 @@ bool Workspace::stopPlaying()
 {
     if (!playing)
         return true;
-    if (!engine.stop())
+    // Then the other song is about to take over from this one, and nobody hears yet whether it has.
+    const bool endsBoth = background.wasPlayedLast && goesOnInBackground();
+    if (!(endsBoth ? engine.stopBoth() : engine.stop()))
         return false;
+    background.playing = background.playing && !endsBoth;
     waitAt(playhead());
     playing = false;
     turnedTo.reset();
