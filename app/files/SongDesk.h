@@ -199,6 +199,7 @@ private:
     };
     // Files that go or get another place, as one piece of work.
     struct FileWork {
+        OpenSong& own; // The song that was in view when it began.
         std::vector<FileStep> steps;
         std::function<void(const FileStep&, SeveralFilesParts::Tried)> doStep;
         juce::String where; // The others are there by then, such as "in Drafts".
@@ -232,7 +233,7 @@ private:
         std::unique_ptr<SongKeeper> keeper; // Last, so that it goes first. No answer arrives after that.
 
         juce::File file() const; // Empty when it has none.
-        // That one, and the file of a Save as of which nobody knows yet how it ended.
+        // That one, and the file of a Save as that runs, or of which nobody knows yet how it ended.
         std::vector<std::filesystem::path> files() const;
     };
     // It writes the song as it was when they asked for the export. By then, another one can be open.
@@ -341,7 +342,7 @@ private:
     void askToDeleteVersions(const juce::String& title, const std::vector<juce::File>&, const juce::String& alsoSay);
     // The files as they are now, and whether there is a spare copy of one of them. Then it asks.
     void askToDelete(const std::vector<juce::File>&, std::function<Question(bool hasCopy)>, const ThenChanged&);
-    void deleteAsAsked(const FileStep&, const FileThen&, const SeveralFilesParts::Tried&);
+    void deleteAsAsked(OpenSong& own, const FileStep&, const FileThen&, const SeveralFilesParts::Tried&);
     void moveFile(OpenSong& own, const FileStep&, const SeveralFilesParts::Tried&);
     void changeFiles(const FileWork&, const std::vector<FileStep>& doneBefore = {});
     void changeThese(const FileWork&, const std::vector<FileStep>& doneBefore);

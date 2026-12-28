@@ -141,6 +141,33 @@ TEST_CASE("the other song: a song that waits cannot be saved over the one in vie
     CHECK(rig.desk.hasUnsavedChanges(a));
 }
 
+TEST_CASE("the other song: the file that it is being saved into belongs to it already")
+{
+    AAndBRig rig;
+    rig.edit(133);
+    rig.beginSave();
+    rig.show(b);
+    rig.edit(144);
+    rig.keeper->endSaveBadly(SaveTrouble::other);
+    rig.settle();
+    rig.answer("Other place");
+    rig.keeper->holdsSavesBack = true;
+    rig.windows->choose(rig.song("Ferry"));
+    rig.settle();
+    REQUIRE(rig.keeper->isSaving());
+
+    rig.desk.saveNew(pathTo(rig.folders.songs), "Ferry");
+    rig.settle();
+    CHECK(rig.askedText().startsWith(isOpen("Ferry", "A")));
+    CHECK(rig.keeperB->allSaves.empty());
+    rig.answer("Cancel");
+    rig.keeper->endSaveWell();
+    rig.settle();
+    CHECK(rig.tempoIn("Ferry") == 133);
+    CHECK_FALSE(rig.desk.hasUnsavedChanges(a));
+    CHECK(rig.desk.hasUnsavedChanges(b));
+}
+
 TEST_CASE("the other song: no song gets its name, and a new title for all versions is for none of them")
 {
     SUBCASE("a single song")

@@ -174,6 +174,8 @@ std::vector<std::filesystem::path> SongDesk::OpenSong::files() const
         all.push_back(keeper->file());
     if (openSaveAs)
         all.push_back(pathTo(openSaveAs->place.file));
+    if (savesAsRunning > 0)
+        all.push_back(pathTo(savingAs));
     return all;
 }
 
@@ -946,7 +948,8 @@ void SongDesk::renameOthers(OpenSong& own, const std::vector<FileStep>& others)
         return finish();
     isMovingSong = true; // So that Save waits for the end.
     const FileStep first{{}, pathTo(own.file())};
-    changeFiles({.steps = others,
+    changeFiles({.own = own,
+                 .steps = others,
                  .doStep = [this, &own](const FileStep& step, const auto& tried) { moveFile(own, step, tried); },
                  .where = "renamed",
                  .then =
@@ -1746,12 +1749,14 @@ void SongDesk::askToDelete(const std::vector<juce::File>& songs, std::function<Q
             }
             return looked;
         },
-        [this, steps, question = std::move(question), then](const Looked& found) {
+        [this, &own = *inView, steps, question = std::move(question), then](const Looked& found) {
             --filesToLookInto;
-            const FileWork work{.steps = steps,
-                                .doStep = [this, asked = found.songs](
-                                              const auto& step,
-                                              const auto& tried) { deleteAsAsked(step, asked.at(step.file), tried); },
+            const auto doStep = [this, &own, asked = found.songs](const auto& step, const auto& tried) {
+                deleteAsAsked(own, step, asked.at(step.file), tried);
+            };
+            const FileWork work{.own = own,
+                                .steps = steps,
+                                .doStep = doStep,
                                 .where = questions::inRecycleBin(),
                                 .then = then};
             ask(question(found.hasCopy), {[this, work] { changeFiles(work); }, {}});
@@ -1759,7 +1764,8 @@ void SongDesk::askToDelete(const std::vector<juce::File>& songs, std::function<Q
         });
 }
 
-void SongDesk::deleteAsAsked(const FileStep& step, const FileThen& then, const SeveralFilesParts::Tried& tried)
+void SongDesk::deleteAsAsked(OpenSong& own, const FileStep& step, const FileThen& then,
+                             const SeveralFilesParts::Tried& tried)
 {
     struct Deleted {
         IsItStillThere found;
@@ -1767,7 +1773,7 @@ void SongDesk::deleteAsAsked(const FileStep& step, const FileThen& then, const S
         Found there;
     };
     background.run(
-        [&givenDisk = disk, path = step.file, open = inView->keeper->file(), other = elsewhere(*inView), then,
+        [&givenDisk = disk, path = step.file, open = own.keeper->file(), other = elsewhere(own), then,
          recovery = pathTo(folders.recovery), wait = waitUntilFree, move = moveToRecycleBin] {
             auto& disk = realDisk();
             wait(fileOf(path)); // First, because whoever holds the file can also change it.
@@ -1785,10 +1791,10 @@ void SongDesk::deleteAsAsked(const FileStep& step, const FileThen& then, const S
                 noteThatItMayGo(disk, *notes, path, *then.content);
             return Deleted{found, isGone, disk.look(path)};
         },
-        [this, path = step.file, then, tried](const Deleted& end) {
+        [this, &own, path = step.file, then, tried](const Deleted& end) {
             if (end.isGone) {
                 spare.deleted({path, then.content, then.home});
-                return inView->keeper->fileWasDeleted(path, [tried] { tried({}); });
+                return own.keeper->fileWasDeleted(path, [tried] { tried({}); });
             }
             tried(whyNotDeleted(end.found, end.there));
         });
@@ -1804,9 +1810,10 @@ void SongDesk::moveSongs(const std::vector<juce::File>& songs, const juce::File&
     if (steps.empty() || !isFree())
         return then({.inTheWay = FileThatStays{steps.empty() ? FileStep{} : steps.front(), isBusyNow}});
     isMovingSong = true;
-    changeFiles({.steps = steps,
-                 .doStep = [this, &own = *inView](const FileStep& step,
-                                                  const auto& tried) { moveFile(own, step, tried); },
+    auto& own = *inView;
+    changeFiles({.own = own,
+                 .steps = steps,
+                 .doStep = [this, &own](const FileStep& step, const auto& tried) { moveFile(own, step, tried); },
                  .where = "in " + folder.getFileName(),
                  .then = std::move(then)});
 }
@@ -1830,7 +1837,7 @@ void SongDesk::changeFiles(const FileWork& work, const std::vector<FileStep>& do
 {
     isChangingFile = true;
     whenNoSaveRuns([this, work, doneBefore] {
-        const auto other = elsewhere(*inView);
+        const auto other = elsewhere(work.own);
         if (other.files.empty())
             return changeThese(work, doneBefore);
         background.run(
@@ -1848,8 +1855,8 @@ void SongDesk::changeThese(const FileWork& work, const std::vector<FileStep>& do
 {
     if (work.steps.empty())
         return filesChanged(work, {.stayed = work.leftOut});
-    const auto waiting = std::ranges::find_if(work.steps, [&own = *inView](const FileStep& step) {
-        return own.openSaveAs && own.openSaveAs->before == step.file;
+    const auto waiting = std::ranges::find_if(work.steps, [&saveAs = work.own.openSaveAs](const FileStep& step) {
+        return saveAs && saveAs->before == step.file;
     });
     if (waiting != work.steps.end()) // Another place would look as if that Save as had worked.
         return filesChanged(work, {.inTheWay = FileThatStays{*waiting, isBusyNow}});
