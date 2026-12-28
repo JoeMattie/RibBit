@@ -17,7 +17,7 @@ namespace {
 
 const std::map<std::string, ControlValue> settingsOfSample{
     {"arpeggio", "off"},       {"arpeggio_1", 0.0},       {"arpeggio_2", "off"},   {"arpeggio_3", "off"},
-    {"arpeggio_4", "off"},     {"arpeggio_5", "off"},     {"arpeggio_speed", "4_per_step"},
+    {"arpeggio_4", "off"},     {"arpeggio_5", "off"},     {"arpeggio_speed", "1_per_step"},
     {"attack", 12.5},          {"chord", "minor_7"},      {"cutoff", 4321.5},      {"decay", 456.25},
     {"filter_type", "band"},   {"glide_time", 2.75},      {"length_ms", 1234.5},   {"length_steps", "0.7_steps"},
     {"length_sync", "on"},     {"lfo_amount", -37.5},     {"lfo_hz", 3.3},

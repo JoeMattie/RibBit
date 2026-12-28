@@ -140,8 +140,16 @@ TEST_CASE("a pitch of the arpeggiator can be Off, and two octaves down are not")
     CHECK(valueFromText(pitch, "-24", 4) == -24);
     CHECK(valueFromText(pitch, "-25", 4) == -24); // A number never means Off.
     CHECK(valueFromText(pitch, "99", pitch.lowest) == 24);
-    CHECK(valueText(controlInfo(Control::arpeggioSpeed), 3) == "4 per step");
-    CHECK(valueText(controlInfo(Control::arpeggioSpeed), 6) == "All at once");
+}
+
+TEST_CASE("a speed of the arpeggiator has the same short text everywhere, also in a menu")
+{
+    const auto& speed = controlInfo(Control::arpeggioSpeed);
+    for (auto place = speed.lowest; place <= speed.highest; ++place) {
+        const auto text = toText(speed.choices[static_cast<size_t>(place)].name);
+        CHECK(valueText(speed, place) == text);
+        CHECK(longValueText(speed, place) == text);
+    }
 }
 
 TEST_CASE("a length can be Off, and 10 seconds are not")
