@@ -550,6 +550,9 @@ public:
     class Listener {
     public:
         virtual ~Listener() = default;
+        /// After openSong() and swapSong(). What a hand holds and what is half typed was meant for the song before, so
+        /// it ends, and nothing of it goes into this one.
+        virtual void letGoOfSong() {}
         virtual void otherSongInView() {}   ///< After swapSong(). The ones below tell what else is different then.
         virtual void shownPlaceChanged() {} ///< Another column is on screen.
         /// Undo or Redo led to the column on screen, maybe the same as before. True when it is the same and this step

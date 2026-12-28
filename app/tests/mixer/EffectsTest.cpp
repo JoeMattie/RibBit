@@ -423,7 +423,7 @@ TEST_CASE("a filter has a type, Cutoff and Resonance, and says what the amounts 
     CHECK(lit() == "Band");
     CHECK(rig.app.editor.undoStepNumber() == before);
 
-    FaderMouse{rig.setting(5, "Cutoff", "Filter")}.drag(-500.0f);
+    FaderMouse{rig.setting(5, "Cutoff", "Filter")}.dragBy({500.0f, 0.0f}); // It lies on its pedal.
     FaderMouse{rig.setting(5, "Resonance", "Filter")}.drag(-500.0f);
     CHECK(rig.effect(5) == Effect{TrackFilter{Type::band, Cutoff{Cutoff::highest}, Resonance{Resonance::highest}}});
 

@@ -10,7 +10,7 @@ PedalSlider::PedalSlider(const juce::String& nameToShow, const Range& range, std
       index(placeOnPedal)
 {
     const auto way = place().highest - place().lowest;
-    const bool isUpright = std::abs(way.y) > std::abs(way.x);
+    const bool isUpright = place().isUpright();
     setSliderStyle(isUpright ? RotaryVerticalDrag : RotaryHorizontalDrag);
     setMouseDragSensitivity(juce::roundToInt(way.getDistanceFromOrigin()));
     setMouseCursor(isUpright ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::LeftRightResizeCursor);
@@ -25,15 +25,15 @@ juce::Point<float> PedalSlider::capOnPedal()
 void PedalSlider::paint(juce::Graphics& g)
 {
     if (isEnabled() && isMouseOverOrDragging())
-        drawTouched(g, getLocalBounds(), isMouseButtonDown());
+        drawTouched(g, *design, getLocalBounds(), isMouseButtonDown());
     {
         const juce::Graphics::ScopedSaveState inField{g};
         g.setOrigin(-place().field.getPosition()); // From here on, places are those on the pedal.
-        design->cap.draw(g, capOnPedal());
+        (place().isUpright() ? design->cap : design->lyingCap.value()).draw(g, capOnPedal());
         g.setFont(look::font::label());
-        drawOnPedal(g, name, place().name, juce::Justification::centred);
+        drawOnPedal(g, *design, name, place().name, place().nameAt);
         g.setFont(look::font::heading());
-        drawOnPedal(g, getTextFromValue(getValue()), place().value, juce::Justification::centred);
+        drawOnPedal(g, *design, getTextFromValue(getValue()), place().value, place().valueAt);
     }
     if (hasKeyboardFocus(false))
         drawFocusOnPedal(g, getLocalBounds());

@@ -138,11 +138,29 @@ void followPicked(Skin& skin, const Skin& usual)
     }
 }
 
-// Until somebody picks it, the page of the automation notes follows the panels. Then the panels no longer change it.
-void changeAutomationPage(Skin& skin, const Skin& usual, juce::Colour picked)
+// Lies on this way from the first one, and further if need be, until both can be told apart. Where the way ends before
+// that, such as from black to something darker, it lies on the other side.
+juce::Colour secondShade(juce::Colour first, const Oklab& way)
 {
+    constexpr double smallestContrast = 1.15; // The pages of the ready-made skins have 1.17 to 1.25.
+    constexpr double step = 0.005;
+    for (const auto side : {1.0, -1.0}) {
+        const Oklab further{.lightness = std::copysign(step, side * way.lightness)};
+        for (auto shade = oklabOf(first) + side * way; shade.lightness >= 0 && shade.lightness <= 1;
+             shade = shade + further)
+            if (contrastOf(toColour(shade), first) >= smallestContrast)
+                return toColour(shade);
+    }
+    return first; // Never, because one of the two sides always has room.
+}
+
+// Until somebody picks it, the page of the automation notes follows the panels. The other shade stays on the side where
+// it was, so that light beats stay light.
+void changeAutomationPage(Skin& skin, juce::Colour picked)
+{
+    const auto way = oklabOf(skin.backDark) - oklabOf(skin.backBright);
     skin.backBright = picked;
-    skin.backDark = toColour(oklabOf(usual.backDark) + oklabOf(picked) - oklabOf(usual.backBright));
+    skin.backDark = secondShade(picked, way);
 }
 
 int degreesOf(double hue)
@@ -199,7 +217,7 @@ Skin skinOf(const OwnSkin& own)
         skin.*colour = (own.*value).value_or(usual.*colour);
     followPicked(skin, usual);
     if (own.automationPage)
-        changeAutomationPage(skin, usual, *own.automationPage);
+        changeAutomationPage(skin, *own.automationPage);
     const auto& yellow = Skin{};
     const auto& daylight = readyMadeSkin("Daylight")->skin;
     const auto amberIsClearer =

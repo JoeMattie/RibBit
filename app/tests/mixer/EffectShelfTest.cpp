@@ -18,7 +18,7 @@ constexpr float oneNotch = test::FaderMouse::oneNotch;
 int wide(const mixer::EffectKind& kind)
 {
     const juce::String name{kind.name};
-    return name == "Delay" ? mixer::glassDelayWidth : name == "Reverb" ? 394 : name == "EQ" ? 149 : 358;
+    return name == "Reverb" ? 394 : name == "Compressor" ? 358 : kind.width;
 }
 
 const juce::Point<float> besideName{120.0f, 10.0f}; // On a card, where it has no control.
@@ -682,6 +682,7 @@ TEST_CASE("the wheel over a slider waits until it is clear where it goes")
 TEST_CASE("when nothing can slide, a slider changes right after a turn beside it")
 {
     ShelfRig rig{EffectShelf::usualWidth};
+    rig.put(3, NoEffect{});
     REQUIRE_FALSE(rig.shelf().canSlide());
     const int before = rig.left().amount();
     rig.turnAt(rig.card(1), besideName, 0, oneNotch);
