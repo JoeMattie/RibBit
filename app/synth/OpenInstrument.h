@@ -110,9 +110,9 @@ public:
     void followSong();
 
     // Controls. In the empty slot they show their defaults and cannot be changed. While an oscillator is off they show
-    // what it comes back with. Those that the automation note on the controls changes show what they are in it, and what
-    // somebody does to them goes into it. While it is armed, that is so for all of them. Without a note, they show what
-    // is heard while the song plays, and what somebody does to them goes into the song. See
+    // what it comes back with. Those that the automation note on the controls changes show what they are in it, and
+    // what somebody does to them goes into it. While it is armed, that is so for all of them. Without a note, they show
+    // what is heard while the song plays, and what somebody does to them goes into the song. See
     // Workspace::songOnControls().
     std::span<const ControlInfo> controls() const { return allControls; }
     double value(const ControlInfo&) const;

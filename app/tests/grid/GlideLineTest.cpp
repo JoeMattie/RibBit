@@ -162,8 +162,8 @@ TEST_CASE("a drag shows the lines as they will be after it")
 
 TEST_CASE("the lines of a drag are worked out again only when the column would be another one after it")
 {
-    GlideGrid t{{{{0, 4}, changing({{"instrument.1.cutoff", 400.0}})},
-                 {{0, 12}, gliding({{"instrument.1.cutoff", 900.0}})}}};
+    GlideGrid t{
+        {{{0, 4}, changing({{"instrument.1.cutoff", 400.0}})}, {{0, 12}, gliding({{"instrument.1.cutoff", 900.0}})}}};
     const auto before = t.context.editor.snapshot();
     const std::vector<InstrumentSound> sounds(before->instruments.begin(), before->instruments.end());
     grid::GlideLinesOfDrag lines;
@@ -260,8 +260,12 @@ TEST_CASE("the lines lie under the automation notes, and only what changes is dr
     fromElsewhere.glideLines.front().from = SlotPosition{3, 2};
     auto fromTheEdge = with;
     fromTheEdge.glideLines.front().from.reset();
-    for (const auto& [before, after] : {std::pair{with, without}, {without, with}, {with, fromElsewhere},
-                                        {fromElsewhere, with}, {with, fromTheEdge}, {fromTheEdge, fromElsewhere}}) {
+    for (const auto& [before, after] : {std::pair{with, without},
+                                        {without, with},
+                                        {with, fromElsewhere},
+                                        {fromElsewhere, with},
+                                        {with, fromTheEdge},
+                                        {fromTheEdge, fromElsewhere}}) {
         auto image = drawGrid(before);
         redrawChanges(image, before, after);
         CHECK(largestDifference(image, drawGrid(after)) <= 1); // Clipping can round a soft edge differently.

@@ -74,6 +74,7 @@ protected:
     VolumeControl(const juce::String& label, const juce::String& name, std::unique_ptr<VolumeSlider>);
 
     juce::Rectangle<int> labelRow() const;
+    void placeLabel(int top);
     juce::Rectangle<int> spaceUnderNumber() const;
     void placeFader(int spaceUnderLabel);
 
@@ -87,6 +88,7 @@ private:
     void showNumber();
     void describe();
 
+    int labelTop = 0;
     juce::String tooltipOfSlider, tooltipOfNumber; // While no note changes this.
     bool isInNote = false, wasInNoteBeforeDrag = false;
     std::optional<AutomationNoteAt> noteToChange; // What somebody does here goes into it.

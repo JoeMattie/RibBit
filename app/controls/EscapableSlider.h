@@ -27,6 +27,10 @@ public:
     void mouseUp(const juce::MouseEvent&) override;
     void mouseDoubleClick(const juce::MouseEvent&) override;
 
+protected:
+    /// Escape was pressed. This is the moment to end the drag, if the value was meant for something that is gone.
+    virtual void beforeTakeBack() {}
+
 private:
     void takeBack();
 

@@ -127,7 +127,10 @@ TEST_CASE("a change by hand is on the screen at once and stays there, although o
     rig.run(5);
     REQUIRE(rig.shownCutoff() == 4000);
     double wanted = 1000;
-    SUBCASE("another value") { rig.change(cutoff, 1000.0); }
+    SUBCASE("another value")
+    {
+        rig.change(cutoff, 1000.0);
+    }
     SUBCASE("the value that the song has already")
     {
         wanted = 400;
