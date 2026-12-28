@@ -461,14 +461,16 @@ TEST_CASE("pictures of Version mode")
         rig.typeTitle("Night bus v3");
         rig.chooseEntry("Tram");
         save("versions-list-other");
-        rig.press("Delete");
-        rig.waitForQuestion();
-        save("versions-delete");
-        rig.answer("Cancel");
         rig.click(rig.button("Gallery"));
+        REQUIRE(rig.songWindow()->songGallery().isShowing());
         save("versions-gallery");
         rig.click(rig.button("Version mode"));
         save("versions-gallery-off");
+        rig.click(rig.button("Version mode"));
+        rig.click(rig.button("List"));
+        rig.press("Delete"); // At the end, because the page takes no clicks for a moment after a question.
+        rig.waitForQuestion();
+        save("versions-delete");
     }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
 }
