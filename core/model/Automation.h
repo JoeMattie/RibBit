@@ -25,6 +25,7 @@ namespace iconsequence {
 ///   master.volume             from 0 to 100
 ///   effect.5.filter.cutoff    a setting of the filter in FX 5, by its names in EffectControls.h. While something else
 ///                             stands there, it does nothing.
+///   effect.4.eq.band.2.gain   the same for a band of the EQ in FX 4, 1 to 5
 ///   own_instrument.2.cutoff   the same for the second of the four tracks that the pattern stands on, and for the
 ///   own_track.2.volume        instrument with the number of that track. These go along to another row.
 ///
@@ -52,7 +53,7 @@ struct ControlName {
     /// Of the instrument, the track or the place in the rack, from 1. For the own ones, it counts in the pattern. 0 for
     /// the master.
     int number = 0;
-    std::string setting;
+    std::string setting; ///< Only that of an effect can have dots, as in "band.2.gain".
     int oscillator = 1; ///< Of an instrument, 1 to 4. Settings of the whole sound stand with the first.
     std::string kind{}; ///< Of an effect, such as "filter". It may be one that this app does not have.
 

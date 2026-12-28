@@ -1,5 +1,6 @@
 #include "core/edit/AutomationCommands.h"
 #include "core/edit/Editor.h"
+#include "core/edit/SongCommands.h"
 #include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
@@ -301,7 +302,8 @@ TEST_CASE("no control gets a value that it cannot have, neither in an automation
         {"track.1.send_2", on}, {"track.1.send_9", 5.0}, {"master.send_2", 5.0},
         {"effect.1.delay.left", 17.0}, {"effect.1.delay.left", on}, {"effect.1.delay.volume", -1.0},
         {"effect.1.delay.cutoff", 500.0}, {"effect.1.chorus.volume", 5.0}, {"effect.1.filter.type", on},
-        {"effect.1.filter.on", 1.0}};
+        {"effect.1.filter.on", 1.0}, {"effect.1.eq.band.2.gain", 18.5}, {"effect.1.eq.band.2.q", 0.2},
+        {"effect.1.eq.band.6.gain", 5.0}};
     for (const auto& [text, value] : wrong) {
         CAPTURE(text);
         const ControlName name = ControlName::from(text).value();
@@ -333,7 +335,15 @@ TEST_CASE("by hand, a control changes the settings of the song")
     // Something else stands there.
     checkRefused(editor, setControl(ControlName::from("effect.1.filter.cutoff").value(), 910.0));
     checkRefused(editor, setControl(ControlName::from("effect.2.delay.high_cut").value(), 910.0));
+    checkRefused(editor, setControl(ControlName::from("effect.1.eq.band.2.gain").value(), 6.0));
     CHECK(song.instruments[0].controls.at("cutoff") == ControlValue(56.0));
+
+    Eq eq;
+    eq.bands[1].gain = EqGain{12};
+    REQUIRE(editor.apply(setEffect(3, eq)).ok());
+    REQUIRE(editor.apply(setControl(ControlName::from("effect.4.eq.band.2.q").value(), 2.5)).ok());
+    eq.bands[1].q = EqQ{25};
+    CHECK(editor.song().effects[3] == Effect{eq});
 }
 
 TEST_CASE("by hand, a control of another oscillator changes that one only, and needs one that has been on")

@@ -57,10 +57,10 @@ const EqBand& bandIn(const Effect& effect)
 }
 
 template <size_t number>
-EffectSetting frequencyOfBand()
+EffectSetting frequencyOfBand(const char* id)
 {
     EffectSetting setting{
-        nullptr,
+        id,
         "Frequency",
         "The tones that this band changes",
         0,
@@ -76,9 +76,9 @@ EffectSetting frequencyOfBand()
 }
 
 template <size_t number>
-EffectSetting gainOfBand()
+EffectSetting gainOfBand(const char* id)
 {
-    EffectSetting setting{nullptr,
+    EffectSetting setting{id,
                           "Gain",
                           "Makes the tones of this band louder or quieter",
                           EqGain::lowest,
@@ -91,10 +91,10 @@ EffectSetting gainOfBand()
 }
 
 template <size_t number>
-EffectSetting widthOfBand()
+EffectSetting widthOfBand(const char* id)
 {
     EffectSetting setting{
-        nullptr,
+        id,
         "Q",
         "How narrow the band is. More makes it narrower",
         0,
@@ -135,18 +135,26 @@ std::vector<EffectRow> typesOf()
         return {};
 }
 
+// The names are those of the settings in automation notes.
 template <size_t number>
-EqBandSettings settingsOf()
+EqBandSettings settingsOf(const char* frequency, const char* gain, const char* width)
 {
     return {
         .types = {"", Eq{}, typesOf<number>()},
-        .amounts = {"", Eq{}, {{{frequencyOfBand<number>()}}, {{gainOfBand<number>()}}, {{widthOfBand<number>()}}}}};
+        .amounts = {
+            "",
+            Eq{},
+            {{{frequencyOfBand<number>(frequency)}}, {{gainOfBand<number>(gain)}}, {{widthOfBand<number>(width)}}}}};
 }
 } // namespace
 
 const std::array<EqBandSettings, Eq::bandCount>& eqBandSettings()
 {
-    static const std::array all{settingsOf<0>(), settingsOf<1>(), settingsOf<2>(), settingsOf<3>(), settingsOf<4>()};
+    static const std::array all{settingsOf<0>("band.1.frequency", "band.1.gain", "band.1.q"),
+                                settingsOf<1>("band.2.frequency", "band.2.gain", "band.2.q"),
+                                settingsOf<2>("band.3.frequency", "band.3.gain", "band.3.q"),
+                                settingsOf<3>("band.4.frequency", "band.4.gain", "band.4.q"),
+                                settingsOf<4>("band.5.frequency", "band.5.gain", "band.5.q")};
     return all;
 }
 
