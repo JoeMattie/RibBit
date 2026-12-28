@@ -83,4 +83,27 @@ Command setInstrumentControl(InstrumentNumber number, std::string control, doubl
     return setInstrumentControl(number, std::move(control), ControlValue{value});
 }
 
+Command setOscillator(InstrumentNumber number, std::size_t oscillator, ControlValues settings)
+{
+    return changeInstrument("Instrument setting", number,
+        [oscillator, newSettings = std::move(settings)](Instrument& instrument) {
+            (oscillator == 0 ? instrument.controls : instrument.otherOscillators.at(oscillator - 1)) = newSettings;
+        });
+}
+
+Command setOscillatorControl(InstrumentNumber number, int oscillator, std::string control, ControlValue value)
+{
+    return {"Instrument setting", std::nullopt,
+        [number, index = static_cast<std::size_t>(oscillator) - 2, id = std::move(control),
+            newValue = std::move(value)](Song& song) -> Status {
+            if (!song.findInstrument(number))
+                return refused("There is no such instrument.");
+            ControlValues& settings = song.instruments.at(number.value() - 1).otherOscillators.at(index);
+            if (settings.empty())
+                return refused("This oscillator was never on.");
+            settings[id] = newValue;
+            return Done{};
+        }};
+}
+
 } // namespace iconsequence

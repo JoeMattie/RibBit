@@ -20,6 +20,7 @@ set(tests
     tests/NamedCommandsTest.cpp
     tests/PlayedByHandTest.cpp
     tests/PreviewTest.cpp
+    tests/SeveralOscillatorsTest.cpp
     tests/StepTimesTest.cpp
     tests/TrackLockEditsTest.cpp
     tests/TrackLockTest.cpp

@@ -178,7 +178,7 @@ TEST_CASE("content can put its own row in place of the title, beside the Close b
     CHECK(row.getY() == close.getY());
     CHECK(row.getRight() < close.getX());
     CHECK(row.getX() == look::size::gap);
-    CHECK(row.getWidth() == 991);
+    CHECK(row.getWidth() == 1063);
 }
 
 TEST_CASE("a panel looks the same with and without a row, apart from the row")

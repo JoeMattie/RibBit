@@ -32,7 +32,9 @@ void ArmButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
     g.setColour(look::colour::text.withMultipliedAlpha(isEnabled() ? 1.0f : disabledStrength));
     drawIcon(g, Icon::automationNote, area.removeFromLeft(signWidth).toFloat().reduced(0, 6));
     g.setFont(look::font::body());
-    g.drawFittedText(getButtonText(), area.withTrimmedLeft(4), juce::Justification::centredLeft, 1);
+    constexpr int lines = 2;
+    constexpr float neverSquashed = 1.0f;
+    g.drawFittedText(getButtonText(), area.withTrimmedLeft(4), juce::Justification::centredLeft, lines, neverSquashed);
 }
 
 } // namespace iconsequence

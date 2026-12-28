@@ -5,6 +5,8 @@
 
 #include "controls/ControlsArea.h"
 
+#include <cstdlib>
+
 using namespace iconsequence;
 using namespace iconsequence::test;
 
@@ -57,7 +59,7 @@ TEST_CASE("the controls are named, explained, large enough to tap and do not ove
     checkButtons(rig.area);
 }
 
-TEST_CASE("the controls stand in two rows, in the order and beside the free place that Louie drew")
+TEST_CASE("the controls stand in two rows, in their order, with room between their groups")
 {
     ControlsRig rig;
     const auto placeOf = [&rig](const char* title) { // A slider stands in a box with its label and its number.
@@ -78,30 +80,25 @@ TEST_CASE("the controls stand in two rows, in the order and beside the free plac
             end = place.getRight();
         }
     };
-    checkRow({"Velocity", "Glide", "Automation", "Tempo", "Volume", "Record", "Mixer"});
-    checkRow({"Cut", "Copy", "Paste", "Shuffle %", "Slower", "Faster", "Select track", "Select all",
-              "Dragging moves notes and patterns", "Options", "Mixer"});
+    checkRow({"Record", "Select track", "Select all", "Dragging moves notes and patterns", "Velocity", "Glide",
+              "Automation", "Volume", "Mixer"});
+    checkRow({"Cut", "Copy", "Paste", "Options", "Shuffle %", "Slower", "Faster", "Tempo", "Mixer"});
     CHECK(placeOf("Cut").getY() >= placeOf("Glide").getBottom());
 
     const auto between = [&](const char* left, const char* right) {
         return placeOf(left).withLeft(placeOf(left).getRight()).withRight(placeOf(right).getX());
     };
 
-    const auto& slider = find<juce::Slider>(rig.area, "Tempo");
-    const auto underTempo = rig.area.getLocalArea(&slider, slider.getLocalBounds());
-    CHECK(placeOf("Slower").getX() >= underTempo.getX());
-    CHECK(placeOf("Faster").getRight() <= underTempo.getRight());
-
     const auto areas = layout::areaBounds();
     CHECK(placeOf("Cut").getX() + areas.controls.getX() == 389);
 
     CHECK(find<juce::Component>(rig.area, "Volume number").getBounds() ==
           find<juce::Component>(rig.area, "Velocity number").getBounds());
-    CHECK(placeOf("Volume").getX() + areas.controls.getX() == 900);
-    CHECK(placeOf("Record").getRight() == placeOf("Options").getRight());
-    CHECK(placeOf("Record").getWidth() == placeOf("Options").getWidth());
-    CHECK(between("Tempo", "Volume").getWidth() >= look::size::gap);
-    CHECK(between("Volume", "Mixer").getWidth() >= look::size::gap);
+    CHECK(placeOf("Dragging moves notes and patterns").getRight() == placeOf("Options").getRight());
+    CHECK(between("Options", "Shuffle %").getWidth() >= look::size::gap);
+    CHECK(between("Shuffle %", "Slower").getWidth() >= look::size::gap);
+    CHECK(between("Faster", "Tempo").getWidth() >= look::size::gap);
+    CHECK(between("Tempo", "Mixer").getWidth() >= look::size::gap);
 }
 
 namespace {
@@ -117,7 +114,8 @@ struct MessageRig : ControlsRig {
 
     bool standsFrom(const juce::Component& first, const juce::Component& last) const
     {
-        CHECK_FALSE(message.getBounds().intersects(volume.getBounds()));
+        for (const auto* other : {&record, &volume, &tempo})
+            CHECK_FALSE(message.getBounds().intersects(other->getBounds()));
         return message.getBounds() == first.getBounds().withRight(last.getRight());
     }
 
@@ -144,19 +142,25 @@ struct MessageRig : ControlsRig {
 
     juce::String text;
     juce::Component& message = find<juce::Component>(area, "Message");
+    const juce::Component& record = find(area, "Record");
+    const juce::Component& track = find(area, "Select track");
     const juce::Component& velocity = boxOf("Velocity");
     const juce::Component& glide = find(area, "Glide");
     const juce::Component& automation = find(area, "Automation");
     const juce::Component& tempo = boxOf("Tempo");
     const juce::Component& volume = boxOf("Volume");
+    const juce::Component& cut = find(area, "Cut");
     const juce::Component& shuffle = boxOf("Shuffle %");
     const juce::Component& faster = find(area, "Faster");
 };
 
-const juce::String longName = // 100 letters.
-    "Night train to the city by the sea in early December rain, the long version for the band, take three";
+// Letters are narrower on Windows than on a Mac. Each of these needs the same place on both.
+const juce::String longName = // 100 letters, the most that a song can have.
+    "NIGHT TRAIN TO THE CITY BY THE SEA IN EARLY DECEMBER RAIN, THE LONG VERSION FOR THE BAND, TAKE THREE";
+const juce::String longWord = // The same, but no line can end in it.
+    "Night_train_to_the_city_by_the_sea_in_early_December_rain,_the_long_version_for_the_band,_take_three";
 const juce::String longText =
-    "This sound was made with a newer version. Some of it will be missing or sound different.";
+    "This sound was made with a newer version. Some of it will be missing, or it will sound different.";
 } // namespace
 
 TEST_CASE("a click reaches Automation and Tempo while a short message is there")
@@ -172,7 +176,7 @@ TEST_CASE("a click reaches Automation and Tempo while a short message is there")
     REQUIRE(rig.song().tempo == Tempo{120});
     window.click(find<juce::Slider>(rig.area, "Tempo"), 1000); // In the middle.
     rig.deliverChanges();
-    CHECK(rig.song().tempo == Tempo{160});
+    CHECK(std::abs(rig.song().tempo.value() - 160) <= 3); // A step of the mouse is as much.
     rig.type("Tempo", "90");
     CHECK(rig.song().tempo == Tempo{90});
     window.click(find(rig.area, "Automation"), 2000);
@@ -180,32 +184,36 @@ TEST_CASE("a click reaches Automation and Tempo while a short message is there")
     CHECK(rig.message.isVisible());
 }
 
-TEST_CASE("a message that needs more room covers Automation and Tempo, too, but never Volume, and is whole")
+TEST_CASE("a longer message covers Automation, too, and the longest one also Track, All and Drag, and each is whole")
 {
     MessageRig rig;
+    rig.say(longText);
+    CHECK(rig.standsFrom(rig.velocity, rig.automation));
+    CHECK(rig.isWhole());
     for (const juce::String& text :
          {juce::String{"Saved Pond at midnight (new version 2).rib, but not in the Songs folder beside the app. It is "
                        "in C:\\Users\\Someone\\Documents\\Music\\Projects 2026\\Album\\Songs."},
-          "Saved " + longName + ".rib.", "Saved " + longName.replaceCharacter(' ', '_') + ".rib.", longText}) {
+          "Saved " + longName + ".rib.", "Saved " + longWord + ".rib."}) {
         CAPTURE(text);
         rig.say(text);
-        CHECK(rig.standsFrom(rig.velocity, rig.tempo));
+        CHECK(rig.standsFrom(rig.track, rig.automation));
         CHECK(rig.isWhole());
     }
 }
 
-TEST_CASE("the name of a song decides where the message ends, also right after another message")
+TEST_CASE("the name of a song decides how much the message covers, also right after another message")
 {
     REQUIRE(longName.length() == 100);
+    REQUIRE(longWord.length() == 100);
     struct Case {
         juce::String name;
-        int shortest, longest; // The longest one in the short place. Letters are narrower on Windows than on a Mac.
+        int shortest, longest; // The longest one in the short place.
     };
     for (const auto& [name, shortest, longest] :
-         {Case{longName, 45, 95}, Case{longName.replaceCharacter(' ', '_'), 20, 50}}) {
+         {Case{longName, 45, 95}, Case{longWord, 20, 50}}) {
         CAPTURE(name);
         MessageRig rig;
-        int longestInShortPlace = 0;
+        int longestInShortPlace = 0, longestWithAutomation = 0;
         for (int length = 1; length <= name.length(); ++length) {
             CAPTURE(length);
             rig.say("Saved " + name.substring(0, length) + ".rib.");
@@ -213,10 +221,15 @@ TEST_CASE("the name of a song decides where the message ends, also right after a
             if (rig.standsFrom(rig.velocity, rig.glide)) {
                 CHECK(longestInShortPlace == length - 1);
                 longestInShortPlace = length;
+            } else if (rig.standsFrom(rig.velocity, rig.automation)) {
+                CHECK(std::max(longestInShortPlace, longestWithAutomation) == length - 1);
+                longestWithAutomation = length;
             } else {
-                CHECK(rig.standsFrom(rig.velocity, rig.tempo));
+                CHECK(rig.standsFrom(rig.track, rig.automation));
             }
         }
+        CHECK(longestWithAutomation > longestInShortPlace);
+        CHECK(longestWithAutomation < name.length());
         CHECK(longestInShortPlace >= shortest);
         CHECK(longestInShortPlace < longest);
         rig.say("Saved Night bus.rib.");
@@ -236,8 +249,8 @@ TEST_CASE("on the back, Arm and Automation stay in reach beside a message, also 
     rig.text = rig.message.getDescription();
     CHECK(rig.standsFrom(rig.shuffle, rig.faster));
     CHECK(rig.isWhole());
-    rig.say(longText);
-    CHECK(rig.standsFrom(rig.glide, rig.tempo));
+    rig.say("Saved " + longName + ".rib.");
+    CHECK(rig.standsFrom(rig.cut, rig.faster));
     CHECK(rig.isWhole());
 }
 
@@ -256,7 +269,7 @@ TEST_CASE("a message goes to its place on the other side when the pattern is tur
 TEST_CASE("a message from before the page has its size, as at the start of the app, stands in its place after that")
 {
     for (const auto& [text, last] : {std::pair{juce::String{"Choose a sound first."}, "Glide"},
-                                     std::pair{longText, "Tempo"}}) {
+                                     std::pair{longText, "Automation"}}) {
         CAPTURE(text);
         Rig rig;
         ControlsArea area{rig.app};

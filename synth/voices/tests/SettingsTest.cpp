@@ -85,12 +85,14 @@ constexpr int wavesWithWidth = static_cast<int>(Waveform::hiss); ///< They come 
 /// Every control must be here, in the order of the Control list.
 const std::array<Change, controlCount> changes{{
     {Control::waveform, 0, 3},
+    {Control::soundVolume, 1.6, 0.3},
+    {Control::glideTime, 0.25, 4},
     {Control::tune, -3, 9},
     {Control::fineTune, -70, 90, {{Control::tune, 2}, {Control::sweepToPitch, 5}, {Control::lfoAmount, 30}}},
     {Control::subLevel, 10, 90},
     {Control::subOctave, 1, 2, {{Control::subLevel, 80}}},
-    {Control::glideTime, 0.25, 4},
     {Control::width, 25, 37, {{Control::waveform, pulse}}},
+    {Control::waveStart, 0, 40}, // From the next note.
     {Control::filterType, 0, 2, {{Control::cutoff, 500}}},
     {Control::cutoff, 200, 4000},
     {Control::resonance, 5, 95, {{Control::cutoff, 400}}},
