@@ -173,14 +173,14 @@ TEST_CASE("in Track Lock, controls of the pattern's own tracks get own names, an
 {
     const AutomationNote note{.changes = {{"instrument.6.cutoff", 400.0}, {"track.8.mute", "on"},
                                   {"instrument.9.cutoff", 500.0}, {"track.4.volume", 20.0}, {"master.volume", 30.0},
-                                  {"something.newer", 1.0}}};
+                                  {"group.2.volume", 60.0}, {"group.1.solo", "on"}, {"something.newer", 1.0}}};
     for (const bool isTrackLocked : {false, true}) {
         CAPTURE(isTrackLocked);
         Editor editor(songWithNotes(isTrackLocked));
         REQUIRE(editor.apply(setAutomationNote(0, {4, 0}, note)).ok());
         const AutomationNote own{.changes = {{"own_instrument.2.cutoff", 400.0}, {"own_track.4.mute", "on"},
                                      {"instrument.9.cutoff", 500.0}, {"track.4.volume", 20.0}, {"master.volume", 30.0},
-                                     {"something.newer", 1.0}}};
+                                     {"own_group.volume", 60.0}, {"group.1.solo", "on"}, {"something.newer", 1.0}}};
         CHECK(stored(editor, 1) == Automation{{{0, 0}, isTrackLocked ? own : note}});
         CHECK(backOf(editor) == Automation{{{4, 0}, note}});
 
@@ -189,17 +189,22 @@ TEST_CASE("in Track Lock, controls of the pattern's own tracks get own names, an
         CHECK(backOf(editor) == Automation{{{0, 1}, note}});
         CHECK(stored(editor, 0).at({0, 1}).changes.contains(isTrackLocked ? "own_track.4.volume" : "track.4.volume"));
         CHECK(stored(editor, 0).at({0, 1}).changes.contains("instrument.6.cutoff"));
+        CHECK(stored(editor, 0).at({0, 1}).changes.contains(isTrackLocked ? "own_group.solo" : "group.1.solo"));
+        CHECK(stored(editor, 0).at({0, 1}).changes.contains("group.2.volume"));
     }
 }
 
 TEST_CASE("when a note has the number and the own name of the same control, the own one counts and the other goes")
 {
     Song song = songWithNotes(true);
-    song.patterns[1].automation[{0, 0}].changes = {{"instrument.6.cutoff", 100.0}, {"own_instrument.2.cutoff", 700.0}};
+    song.patterns[1].automation[{0, 0}].changes = {{"instrument.6.cutoff", 100.0}, {"own_instrument.2.cutoff", 700.0},
+                                                   {"group.2.volume", 10.0}, {"own_group.volume", 70.0}};
     Editor editor(song);
-    CHECK(backOf(editor) == Automation{{{4, 0}, changing("instrument.6.cutoff", 700)}});
+    CHECK(backOf(editor) ==
+          Automation{{{4, 0}, {.changes = {{"instrument.6.cutoff", 700.0}, {"group.2.volume", 70.0}}}}});
     REQUIRE(editor.apply(setGlideOfAutomation(0, SlotRect::single({4, 0}), true)).ok());
-    CHECK(stored(editor, 1) == Automation{{{0, 0}, changing("own_instrument.2.cutoff", 700, true)}});
+    const ControlChanges own{{"own_instrument.2.cutoff", 700.0}, {"own_group.volume", 70.0}};
+    CHECK(stored(editor, 1) == Automation{{{0, 0}, {.changes = own, .glide = true}}});
 }
 
 TEST_CASE("a pattern that stands in two rows gets each change once, and shows in each row what it changes there")
@@ -300,6 +305,7 @@ TEST_CASE("no control gets a value that it cannot have, neither in an automation
         {"track.1.volume", -1.0}, {"track.1.mute", 1.0}, {"track.1.solo", std::string("yes")}, {"master.mute", on},
         {"track.1.pan", 5.0}, {"instrument.1.cutoff", UnknownValue{"[]"}}, {"track.1.send_2", 101.0},
         {"track.1.send_2", on}, {"track.1.send_9", 5.0}, {"master.send_2", 5.0},
+        {"group.1.volume", 101.0}, {"group.1.volume", on}, {"group.1.mute", 1.0}, {"group.1.send_2", 5.0},
         {"effect.1.delay.left", 17.0}, {"effect.1.delay.left", on}, {"effect.1.delay.volume", -1.0},
         {"effect.1.delay.cutoff", 500.0}, {"effect.1.chorus.volume", 5.0}, {"effect.1.filter.type", on},
         {"effect.1.filter.on", 1.0}, {"effect.1.eq.band.2.gain", 18.5}, {"effect.1.eq.band.2.q", 0.2},
@@ -311,6 +317,7 @@ TEST_CASE("no control gets a value that it cannot have, neither in an automation
         checkRefused(editor, setControl(name, value));
     }
     checkRefused(editor, setControl(ControlName::from("own_track.1.volume").value(), 5.0));
+    checkRefused(editor, setControl(ControlName::from("own_group.volume").value(), 5.0));
     checkRefused(editor, setControl(ControlName::from("instrument.9.cutoff").value(), 5.0));
     const ControlName chord{.owner = ControlName::Owner::instrument, .number = 1, .setting = "chord"};
     checkRefused(editor, setInAutomationNote(0, there, chord, std::string("major")));

@@ -37,9 +37,7 @@ ControlChanges renamed(const ControlChanges& changes, Rename rename)
     for (const bool isOwn : {false, true}) // When both names mean the same control, the own one counts.
         for (const auto& [text, value] : changes) {
             const auto name = ControlName::from(text);
-            const bool hasOwnName = name
-                && (name->owner == ControlName::Owner::ownInstrument || name->owner == ControlName::Owner::ownTrack);
-            if (hasOwnName == isOwn)
+            if ((name && name->isOwn()) == isOwn)
                 result.insert_or_assign(name ? rename(*name).text() : text, value);
         }
     return result;
@@ -138,8 +136,7 @@ bool isAmount(const ControlName& control)
 {
     using Owner = ControlName::Owner;
     const bool isOfTrack = control.owner == Owner::track || control.owner == Owner::ownTrack;
-    const bool hasVolume = isOfTrack || control.owner == Owner::trackGroup || control.owner == Owner::master;
-    return (hasVolume && control.setting == "volume")
+    return (!isOfInstrument(control) && control.owner != Owner::effect && control.setting == "volume")
         || (isOfTrack && placeOfSend(control.setting));
 }
 

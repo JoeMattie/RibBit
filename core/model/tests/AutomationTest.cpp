@@ -36,6 +36,8 @@ TEST_CASE("the name of a control says whose it is, and is written back as it was
     check("own_instrument.4.pan", {Owner::ownInstrument, 4, "pan"});
     check("own_track.1.mute", {Owner::ownTrack, 1, "mute"});
     check("track.3.send_5", {Owner::track, 3, "send_5"});
+    check("group.4.volume", {Owner::trackGroup, 4, "volume"});
+    check("own_group.solo", {Owner::ownTrackGroup, 0, "solo"});
     check("effect.8.filter.cutoff", {Owner::effect, 8, "cutoff", 1, "filter"});
     check("effect.1.later_kind.depth", {Owner::effect, 1, "depth", 1, "later_kind"});
     check("effect.4.eq.band.2.gain", {Owner::effect, 4, "band.2.gain", 1, "eq"});
@@ -56,19 +58,27 @@ TEST_CASE("a name of another form is not one that this app knows")
              "instrument.6.oscillator.5.cutoff", "instrument.6.oscillator.02.cutoff", "instrument.6.oscillator.2",
              "instrument.6.oscillator.2.", "instrument.6.oscillator.2.a.b", "instrument.6.oscillator.2.roll",
              "track.3.oscillator.2.volume", "master.oscillator.2.volume",
+             "group.0.volume", "group.5.volume", "group.volume", "own_group.1.volume", "own_group.", "own_group.send.1",
              "instrument.6.chord", "own_instrument.2.roll", "instrument.6.wave_start"}) {
         CAPTURE(text);
         CHECK(ControlName::from(text) == std::nullopt);
     }
 }
 
-TEST_CASE("what four tracks have together has a name to change it by hand, but none in an automation note")
+TEST_CASE("the own name of four tracks together means those of the row that the pattern plays in")
 {
-    const ControlName volume{.owner = ControlName::Owner::trackGroup, .number = 2, .setting = "volume"};
-    CHECK(volume.text() == "group.2.volume");
-    CHECK(ControlName::from(volume.text()) == std::nullopt);
-    CHECK(volume.inRow(3) == volume);
-    CHECK(volume.ownOf(0) == volume);
+    const ControlName own{Owner::ownTrackGroup, 0, "mute"};
+    CHECK(own.isOwn());
+    for (int row = 0; row < rowCount; ++row) {
+        CAPTURE(row);
+        const ControlName inRow{Owner::trackGroup, row + 1, "mute"};
+        CHECK(own.inRow(row) == inRow);
+        CHECK_FALSE(inRow.isOwn());
+        for (int other = 0; other < rowCount; ++other) {
+            CHECK(inRow.inRow(other) == inRow);
+            CHECK(inRow.ownOf(other) == (other == row ? own : inRow));
+        }
+    }
 }
 
 TEST_CASE("a send is called by the number of its place on screen, and by nothing else")
