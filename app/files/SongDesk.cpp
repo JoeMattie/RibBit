@@ -485,10 +485,53 @@ void SongDesk::saveAs()
         saveAsThen([](const SongState&) {});
 }
 
-void SongDesk::saveAsNew(const juce::String& title)
+void SongDesk::saveNew(const std::filesystem::path& folder, const juce::String& title)
 {
-    if (isFree())
-        saveAsThen([](const SongState&) {}, title);
+    if (savesAsRunning > 0) // As after a double click. The new file also gets what has changed since.
+        return save();
+    const auto name = title.toStdString();
+    if (!isFree() || problemWithName(name))
+        return;
+    const Place place{.file = fileOf(folder / pathOf(name + std::string{songFile.ending})), .agreed = {}};
+    const auto write = [this, place] { saveTo(place, [](const SongState&) {}, true); };
+    const auto isInSongs = folder == pathTo(folders.songs);
+    warnAboutLostParts([this, write, isInSongs] { isInSongs ? makeSongsFolder(write) : write(); }, {});
+}
+
+// Nobody has made it before the first song. One that is away with its drive stays away, and saving says so.
+void SongDesk::makeSongsFolder(const Then& then)
+{
+    ++filesToLookInto;
+    background.run(
+        [folder = pathTo(folders.songs)] {
+            auto& disk = realDisk();
+            return !isDeleted(disk, folder) || disk.makeFolder(folder) == DiskResult::done;
+        },
+        [this, then](bool) {
+            --filesToLookInto;
+            then();
+            finishLook();
+        });
+}
+
+void SongDesk::overwrite(const juce::File& other, const juce::String& remark)
+{
+    if (!isFree())
+        return;
+    lookInto(other, [this, other, remark](const Place& now) {
+        if (!now.agreed)
+            return now.isThere ? ask(questions::couldNotReplace(other.getFileName()),
+                                     {[this, other, remark] { overwrite(other, remark); }, [this] { saveAs(); }, {}})
+                               : ask(questions::songIsGone(other.getFileName()), {});
+        const auto replace = [this, now] { saveTo(now, [](const SongState&) {}, true); };
+        ask(questions::overwriteSong(titleIn(other), title(), remark),
+            {[this, replace] { warnAboutLostParts(replace, {}); }, {}});
+    });
+}
+
+bool SongDesk::needsOtherFile() const
+{
+    return keeper->nextSave() == NextSave::asksForName || savingLosesParts;
 }
 
 bool SongDesk::canRename() const
@@ -532,7 +575,9 @@ void SongDesk::renameTo(const std::filesystem::path& newFile, const Place& now)
             putTitleBack();
             ask(questions::songNotRenamed(title(), end.error), {});
         }
-        showFilesLeft(save, [this, save] { tellAboutOldSong(save, [this] { finish(); }); });
+        auto kept = save;
+        kept.file = end.file; // The message about the old song names this one as it is called now.
+        showFilesLeft(save, [this, kept] { tellAboutOldSong(kept, [this] { finish(); }); });
     });
 }
 
