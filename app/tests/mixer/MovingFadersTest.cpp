@@ -210,7 +210,6 @@ struct PlayingSends : PlayingMixer {
         putNote(2, {{"track.3.send_1", 40.0}});
         putNote(6, {{"track.3.send_1", 20.0}});
         deliverChanges();
-        waitForTimers(600);
         before = app.editor.song();
     }
 
@@ -235,7 +234,7 @@ TEST_CASE("while the song plays, a send shows what is heard, and a notch of the 
     rig.playTo(3.5);
     CHECK(rig.box().amount() == 41);
     CHECK_FALSE(rig.isChangedInPlay("track.3.send_1"));
-    rig.waitForTimers(600); // Until then, the hand is still on the wheel.
+    letTimeGoBy(600); // Until then, the hand is still on the wheel.
     rig.playTo(6.5);
     CHECK(rig.box().amount() == 20);
     rig.workspace.undo();
