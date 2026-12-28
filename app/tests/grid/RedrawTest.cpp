@@ -423,9 +423,9 @@ TEST_CASE("drawing keeps up with playback")
 
     const auto plain = busyPicture();
     const auto metal = with(plain, [](auto& p) { p.arps.fill({0, 4, 7}); });
-    for (const auto& [name, first, style] : {std::tuple{"plain", plain, PlayheadStyle::box},
-                                             {"plain", plain, PlayheadStyle::dash},
-                                             {"metal", metal, PlayheadStyle::box}}) {
+    for (const auto& [name, first, style] : {std::tuple{std::string{"Plain"}, plain, PlayheadStyle::box},
+                                             {"Plain", plain, PlayheadStyle::dash},
+                                             {"Metal", metal, PlayheadStyle::box}}) {
         auto picture = first;
         picture.playheadStyle = style;
         auto image = test::drawGrid(picture, scale);
