@@ -175,33 +175,29 @@ TEST_CASE("an empty place in a song picture is a black chip with a soft shine, a
         }
 }
 
-TEST_CASE("the strips that a song picture leaves free have black chips too, cut at the edge")
+TEST_CASE("what a song does not fill in its picture is plain black, the same on both sides")
 {
-    struct Strips {
-        int columns;
-        bool areAtTheSides;
-    };
-    for (const auto& [columns, areAtTheSides] : {Strips{1, true}, Strips{4, false}, Strips{13, false}}) {
-        CAPTURE(columns);
-        const auto layout = songPictureLayout(columns, largePicture, 1);
-        const auto picture = songPicture(colouredSong(columns), layout, digitShapes(), *look::palette());
-        const auto first = slotAt(layout, 0, 0), last = slotAt(layout, layout.across - 1, layout.blocks * rowCount - 1);
-        const auto free = areAtTheSides ? first.getX() : first.getY();
-        REQUIRE(free > 20);
-        const auto shift = areAtTheSides ? juce::Point{first.getWidth(), 0} : juce::Point{0, first.getHeight()};
-        for (const auto& strip : {first - shift, last + shift}) {
-            const auto seen = strip.getIntersection(picture.getBounds());
-            CHECK(!seen.isEmpty());
-            CHECK(picture.getPixelAt(seen.getCentreX(), seen.getCentreY()) == emptyPlace);
+    for (const int side : {156, 312, 468, 936})
+        for (const int columns : {1, 2, 4, 11, 13, 32, 66, 150, 500}) {
+            CAPTURE(side);
+            CAPTURE(columns);
+            const auto pixelsInUnit = side == 312 || side == 936 ? 2.0f : 1.0f;
+            const auto layout = songPictureLayout(columns, side, pixelsInUnit);
+            const auto picture = songPicture(colouredSong(columns), layout, digitShapes(), *look::palette());
+            const auto last = slotAt(layout, layout.across - 1, layout.blocks * rowCount - 1);
+            const auto filled = slotAt(layout, 0, 0).getUnion(last);
+            REQUIRE(picture.getBounds().contains(filled));
+            CHECK(std::abs(filled.getX() - (side - filled.getRight())) <= 1);
+            CHECK(std::abs(filled.getY() - (side - filled.getBottom())) <= 1);
+            CHECK(picture.getPixelAt(last.getCentreX(), last.getCentreY()) != juce::Colours::black);
+
+            int lightOutside = 0;
+            for (int y = 0; y < side; ++y)
+                for (int x = 0; x < side; ++x)
+                    if (!filled.contains(x, y))
+                        lightOutside += picture.getPixelAt(x, y) != juce::Colours::black;
+            CHECK(lightOutside == 0);
         }
-        // Right up to the edge there is a chip or the space around one, with the light on its upper edge.
-        int light = 0;
-        for (int along = 0; along < largePicture; ++along) {
-            const auto atEdge = areAtTheSides ? juce::Point{0, along} : juce::Point{along, 0};
-            light += picture.getPixelAt(atEdge.x, atEdge.y) != juce::Colours::black;
-        }
-        CHECK(light > largePicture / 2);
-    }
 }
 
 TEST_CASE("a pattern without notes keeps its grey chip and its number in a song picture")
