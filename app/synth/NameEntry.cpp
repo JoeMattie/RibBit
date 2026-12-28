@@ -151,7 +151,7 @@ void NameEntry::showWhatNameMeans()
     else if (other > 0)
         say((purpose == Purpose::newWave ? "You already have a wave" : "This folder already has a sound") +
             juce::String{" with this name. This replaces it."});
-    else if (!presets.own().areKeptForNextTime())
+    else if (purpose != Purpose::movedSound && !presets.own().areKeptForNextTime())
         say("For now, your own " + presets.noun() + "s are gone when the app closes. The song keeps the ones it uses.");
     else
         say(whatHappens(), &look::Skin::textQuiet);

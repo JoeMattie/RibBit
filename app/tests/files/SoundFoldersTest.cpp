@@ -185,7 +185,7 @@ TEST_CASE("Rename says which sound gets another name, also while another folder 
     rig.settle();
     rig.press(page, "Hard");
     rig.press(page, "Bass");
-    rig.press(page, "Soft");
+    rig.press(page, "Defaults");
     rig.press(page, "Rename");
     auto& line = *test::find<juce::TextEditor>(page.titleRow(), "Name of the sound").getParentComponent();
     CHECK(test::find<juce::Label>(line, "").getText() == juce::String::fromUTF8("Renames “Bass” in Hard."));

@@ -160,7 +160,7 @@ TEST_CASE("of two sounds with one name, the page renames and deletes the one tha
     {
         test::press(*rig.page, "Delete");
         test::letTimeGoBy(600);
-        rig.inList("Soft").onClick();
+        rig.instrument.load(bass(1), numberIn(rig.own, "Soft")); // The page hears of it a moment later.
         test::press(*rig.page, test::reallyDelete("Bass", "Hard"));
         CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 2");
     }
@@ -238,6 +238,7 @@ TEST_CASE("a sound in an opened song that is like neither counts as changed and 
     CHECK(rig.shownSoundName() == "Bass (changed)");
     CHECK_FALSE(rig.inList("Soft").getToggleState());
     CHECK_FALSE(rig.inList("Hard").getToggleState());
+    test::press(*rig.page, "Defaults"); // With one of the person's folders, there would be a button for that.
     CHECK_FALSE(test::buttonNamed(*rig.page, "Delete").isVisible());
 
     test::press(rig.page->titleRow(), "Save as");

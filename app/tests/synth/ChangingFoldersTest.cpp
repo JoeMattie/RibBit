@@ -217,6 +217,7 @@ TEST_CASE("a sound does not take the place of a wave, and does not become one")
     CHECK_FALSE(rig.instrument.movePreset(rig.number({"tent 2", "Drums"}), {"TENT", "Waves"}));
     CHECK_FALSE(rig.instrument.movePreset(rig.number({"Tent", "Drums"}), {"Hill", "Waves"}));
     REQUIRE(rig.own.rename({"Tent", "Drums"}, "Hill"));
+    rig.own.changes.sendChangeMessage();
     rig.settle();
     rig.drag("Hill", "Waves");
     CHECK_FALSE(rig.inList("New folder").isVisible()); // The page says why, and needs the room.
