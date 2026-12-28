@@ -166,7 +166,7 @@ TEST_CASE("undo, redo and the changed mark keep their promises at every moment")
 
 TEST_CASE("dragging a position past an equal one is an undo step, also in a group")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.order = inFirstRow({PatternId{1}, PatternId{1}});
     Editor editor{song};
     const Identity first = editor.song().order.at(0).identity;

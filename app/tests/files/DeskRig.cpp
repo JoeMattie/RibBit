@@ -3,6 +3,7 @@
 #include "files/OwnSkins.h"
 #include "files/Paths.h"
 #include "files/SongWindow.h"
+#include "tests/support/Songs.h"
 
 namespace iconsequence::test {
 
@@ -58,7 +59,7 @@ AppFolders TemporaryFolder::appFolders() const
 
 Song songCalled(const std::string& title)
 {
-    auto song = makeNewSong();
+    auto song = songWithFourPatterns();
     song.name = title;
     return song;
 }

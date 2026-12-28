@@ -318,6 +318,8 @@ void SynthPage::refresh()
         title->naming.saveInto(whereToSave, instrument.suggestName(whereToSave)); // It could not be made on the disk.
     const auto folderToSaveIn = title->folderToSaveIn();
     const auto showsSounds = wanted == Shows::sounds || isChoosingForNew || folderToSaveIn;
+    if (showsSounds)
+        instrument.setSolo(false); // Its button is out of view.
     if (numberChanged || soundChanged || showsSounds)
         controls.letGo();
     controls.setVisible(!showsSounds);
