@@ -130,6 +130,36 @@ TEST_CASE("one notch of the wheel over a number or over its slider changes the n
     }
 }
 
+TEST_CASE("with Shift, one notch does the same, and a wheel that goes to the right turns every value up")
+{
+    struct Way {
+        const char* name;
+        int keys;
+        float x, y; // As JUCE reports one notch. To the right is negative.
+    };
+    const std::vector<Way> ways{{"Shift on Windows", juce::ModifierKeys::shiftModifier, 0.0f, oneNotch},
+                                {"Shift on a Mac", juce::ModifierKeys::shiftModifier, oneNotch, 0.0f},
+                                {"to the right", juce::ModifierKeys::noModifiers, -oneNotch, 0.0f}};
+    for (const auto& value : allValues) {
+        WheelPage rig{value};
+        for (const auto& way : ways) {
+            CAPTURE(value.name);
+            CAPTURE(way.name);
+            rig.window.changeKeys(way.keys);
+            for (auto* over : rig.places()) {
+                rig.turn(*over, {way.x, way.y, false, false, false});
+                rig.checkThatItIs(atFirst + 1);
+                rig.turn(*over, {-way.x, -way.y, false, false, false});
+                rig.checkThatItIs(atFirst);
+                rig.turn(*over, {way.x, way.y, true, false, false}); // Where the pages scroll the other way round.
+                rig.checkThatItIs(atFirst - 1);
+                rig.turn(*over, {-way.x, -way.y, true, false, false});
+                rig.checkThatItIs(atFirst);
+            }
+        }
+    }
+}
+
 TEST_CASE("small movements of a trackpad add up to whole notches, and what runs on after them does not count")
 {
     for (const auto& value : allValues) {
