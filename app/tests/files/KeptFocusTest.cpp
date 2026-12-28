@@ -170,6 +170,24 @@ TEST_CASE("in no question does Return after a press that did not count give an a
     }
 }
 
+TEST_CASE("after a question that came while another program was in front, the keyboard is where it was before")
+{
+    for (const auto asking : {AskingBehind::doesNothing, AskingBehind::isTold, AskingBehind::getsFocus}) {
+        CAPTURE(static_cast<int>(asking));
+        test::PageBehind rig{asking, true};
+        auto& loop = rig.button("Loop");
+        loop.grabKeyboardFocus();
+        rig.goBehind();
+        rig.ask();
+        rig.comeInFront();
+        rig.hearOfFocus();
+        REQUIRE(test::partOf<QuestionBox>(rig.page)->hasKeyboardFocus(true));
+        rig.type(juce::KeyPress{juce::KeyPress::escapeKey});
+        REQUIRE_FALSE(rig.isAsking());
+        CHECK(juce::Component::getCurrentlyFocusedComponent() == &loop);
+    }
+}
+
 TEST_CASE("a click into the list of details moves the keyboard there, and Return gives no answer from there")
 {
     RefusingPage rig;

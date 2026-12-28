@@ -3,6 +3,9 @@
 
 #include <LicenceData.h>
 
+#include <algorithm>
+#include <array>
+
 namespace iconsequence {
 
 namespace {
@@ -93,6 +96,25 @@ void AboutPanel::show(const Text& text)
     list.updateContent();
     list.scrollToEnsureRowIsOnscreen(0);
     list.repaint();
+}
+
+bool AboutPanel::Lines::keyPressed(const juce::KeyPress& key)
+{
+    using juce::KeyPress;
+    const std::array scrolling{KeyPress::upKey,       KeyPress::downKey, KeyPress::pageUpKey,
+                               KeyPress::pageDownKey, KeyPress::homeKey, KeyPress::endKey};
+    if (std::ranges::none_of(scrolling, [&key](int code) { return key.isKeyCode(code); }))
+        return false;
+    getVerticalScrollBar().keyPressed(KeyPress{key.getKeyCode()});
+    return true; // Also at the end of the text, or the key would go on to the grid.
+}
+
+void AboutPanel::Lines::paintOverChildren(juce::Graphics& g)
+{
+    if (!hasKeyboardFocus(true))
+        return;
+    g.setColour(look::colour::focus);
+    g.drawRect(getLocalBounds().toFloat(), look::size::focusRing);
 }
 
 void AboutPanel::paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool)

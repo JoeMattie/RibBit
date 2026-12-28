@@ -1,3 +1,5 @@
+#include "../HiddenWindow.h"
+#include "../Messages.h"
 #include "app.h"
 
 #include "about/AboutPanel.h"
@@ -21,6 +23,16 @@ juce::Label* findLabel(const juce::Component& parent)
         if (auto* label = dynamic_cast<juce::Label*>(child))
             return label;
     return nullptr;
+}
+
+juce::ListBox* findList(const juce::Component& about)
+{
+    juce::ListBox* list = nullptr;
+    for (auto* child : about.getChildren())
+        if (auto* found = dynamic_cast<juce::ListBox*>(child))
+            list = found;
+    REQUIRE(list != nullptr);
+    return list;
 }
 
 #if JUCE_MAC || JUCE_LINUX
@@ -79,14 +91,47 @@ TEST_CASE("About says which version and commit this is, with room for all of it"
         CHECK((other == build || !other->getBounds().intersects(build->getBounds())));
 }
 
+TEST_CASE("in the text of About, each press of an arrow key scrolls by a line, and a frame shows the keyboard")
+{
+    AboutPanel about;
+    about.setSize(layout::areaBounds().largePanel.getWidth(), layout::areaBounds().largePanel.getHeight());
+    test::HiddenWindow window{about};
+    auto& list = *findList(about);
+    const auto lineAtTop = [&list] {
+        test::deliverMessages();
+        return list.getRowContainingPosition(1, 1);
+    };
+    const auto colourOfFrame = [&list] {
+        return list.createComponentSnapshot(list.getLocalBounds()).getPixelAt(1, list.getHeight() / 2);
+    };
+    const auto press = [&window](int key) { return window.getPeer()->handleKeyPress(juce::KeyPress{key}); };
+
+    CHECK(colourOfFrame() != look::colour::focus);
+    list.grabKeyboardFocus();
+    CHECK(colourOfFrame() == look::colour::focus);
+    REQUIRE(lineAtTop() == 0);
+    for (const int line : {1, 2, 3}) {
+        press(juce::KeyPress::downKey);
+        CHECK(lineAtTop() == line);
+    }
+    press(juce::KeyPress::upKey);
+    CHECK(lineAtTop() == 2);
+    press(juce::KeyPress::pageDownKey);
+    CHECK(lineAtTop() > 10);
+    press(juce::KeyPress::endKey);
+    const auto last = lineAtTop();
+    CHECK(press(juce::KeyPress::downKey)); // It does not go on to the grid.
+    CHECK(lineAtTop() == last);
+    press(juce::KeyPress::homeKey);
+    CHECK(lineAtTop() == 0);
+    juce::Component::unfocusAllComponents();
+    CHECK(colourOfFrame() != look::colour::focus);
+}
+
 TEST_CASE("the texts in About call the app RibBit, and say that its name and its pictures are not under Apache-2.0")
 {
     AboutPanel about;
-    juce::ListBox* list = nullptr;
-    for (auto* child : about.getChildren())
-        if (auto* found = dynamic_cast<juce::ListBox*>(child))
-            list = found;
-    REQUIRE(list != nullptr);
+    auto* list = findList(about);
 
     const auto textOf = [&](const juce::String& title) {
         for (auto* child : about.getChildren())

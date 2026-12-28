@@ -104,6 +104,8 @@ public:
         if (drawer != nullptr && panel != nullptr && panel->isParentOf(&drawer->openedBy()))
             closeDrawer(); // Its button goes with the panel.
         giveFocusBack(panel.get(), focusedBeforePanel);
+        if (panel != nullptr && panel->isParentOf(focusedBeforeQuestion.get()))
+            focusedBeforeQuestion = focusedBeforePanel; // The question that is in front stays.
         panel.reset();
         context.workspace.setGridCovered(false);
         controls.placeMessage();
@@ -155,10 +157,14 @@ public:
     void closeQuestion() override
     {
         const bool wasCovered = question != nullptr;
+        giveFocusBack(question.get(), focusedBeforeQuestion);
         question.reset();
         pauseClicks();
         guardKeys();
-        focusPanel();
+        if (getCurrentlyFocusedComponent() == nullptr)
+            focusPanel();
+        lastInput.followFocus();
+        lastInput.endPresses(); // Or a held Return would press the button that has the keyboard again.
         if (wasCovered)
             keyboard.coverClosed();
     }
@@ -235,6 +241,8 @@ private:
         closeDrawer();
         if (question != nullptr)
             pauseClicks();
+        else
+            focusedBeforeQuestion = focusedPart(); // Before the first one, when several follow each other.
         question = std::move(newQuestion);
         questionLetsShortcutsPass = letsShortcutsPass;
         place(*question, getLocalBounds());
@@ -263,10 +271,10 @@ private:
         addAndMakeVisible(*panel);
         controls.placeMessage();
         guardKeys();
-        if (question != nullptr)
-            question->toFront(false);
-        else
-            focusPanel();
+        if (question == nullptr)
+            return focusPanel();
+        focusedBeforeQuestion = panel.get();
+        question->toFront(false);
     }
 
     void focusPanel()
@@ -275,6 +283,14 @@ private:
             return;
         panel->grabKeyboardFocus();
         lastInput.followFocus();
+    }
+
+    // An export can end while another program is in front, and JUCE says then that nothing has the focus.
+    juce::Component* focusedPart() const
+    {
+        const auto* window = getPeer();
+        const auto isBehind = window != nullptr && !window->isFocused();
+        return isBehind ? window->getLastFocusedSubcomponent() : getCurrentlyFocusedComponent();
     }
 
     // Not when somebody has clicked beside what closes. The focus can also have been nowhere before. What had it can be
@@ -369,7 +385,8 @@ private:
     SafePointer<juce::Component> guarded;
     std::unique_ptr<KeyGuide> keyGuide; // While the pointer is on its field.
     std::unique_ptr<Drawer> drawer; // Never open together with a window or a question.
-    juce::WeakReference<juce::Component> focusedBeforeDrawer, focusedBeforePanel; // They know if it was deleted.
+    // They know if it was deleted.
+    juce::WeakReference<juce::Component> focusedBeforeDrawer, focusedBeforePanel, focusedBeforeQuestion;
     LastInput lastInput{*this, [this] { return question.get(); }};
     juce::uint32 clicksPausedAt = 0; // In JUCE's milliseconds.
     juce::VBlankAttachment everyRefresh;

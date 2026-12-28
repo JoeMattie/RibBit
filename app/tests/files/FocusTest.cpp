@@ -185,6 +185,120 @@ TEST_CASE("when a window or a panel closes, the keyboard goes back to where it w
         }
 }
 
+TEST_CASE("after a question, the keyboard goes back to where it was")
+{
+    FocusPage rig;
+    rig.edit();
+    const auto askAndCancel = [&rig] {
+        rig.desk.newSong();
+        rig.settle();
+        REQUIRE(partOf<QuestionBox>(rig.page) != nullptr);
+        REQUIRE(partOf<QuestionBox>(rig.page)->hasKeyboardFocus(true));
+        rig.type(escape);
+        REQUIRE(partOf<QuestionBox>(rig.page) == nullptr);
+    };
+    SUBCASE("on the grid, where Return does nothing")
+    {
+        auto* grid = partOf<GridArea>(rig.page);
+        grid->grabKeyboardFocus();
+        askAndCancel();
+        CHECK(rig.focused() == grid);
+        rig.type(returnKey);
+        CHECK(rig.panel() == nullptr);
+        rig.checkThatTabGoesOnFromGrid();
+    }
+    SUBCASE("on a button")
+    {
+        auto& loop = rig.button("Loop");
+        loop.grabKeyboardFocus();
+        askAndCancel();
+        CHECK(rig.focused() == &loop);
+    }
+    SUBCASE("in a window")
+    {
+        rig.open("Song");
+        rig.type(tab);
+        auto* const before = rig.focused();
+        REQUIRE(rig.isInPanel());
+        askAndCancel();
+        CHECK(rig.focused() == before);
+        CHECK(rig.isInPanel());
+    }
+    SUBCASE("on the grid beside a panel")
+    {
+        rig.open("Edit");
+        rig.clickInGrid(2, 4);
+        askAndCancel();
+        CHECK(rig.focused() == partOf<GridArea>(rig.page));
+        CHECK(rig.panel() != nullptr);
+    }
+    SUBCASE("nowhere")
+    {
+        juce::Component::unfocusAllComponents();
+        askAndCancel();
+        CHECK(rig.focused() == nullptr);
+        rig.checkThatTabStartsAtGrid();
+    }
+    SUBCASE("in the field of a number, which has closed")
+    {
+        rig.button("Undo").grabKeyboardFocus();
+        rig.tabToNumber();
+        askAndCancel();
+        REQUIRE_FALSE(rig.isTypingNumber());
+        rig.checkThatTabGoesOnFromGrid();
+    }
+}
+
+TEST_CASE("after several questions in a row, the keyboard goes back to where it was before the first")
+{
+    FocusPage rig;
+    auto& loop = rig.button("Loop");
+    loop.grabKeyboardFocus();
+    for (const auto* song : {"Bus", "Tram"})
+        rig.desk.ask(questions::saveChanges(song), {});
+    rig.settle();
+    rig.type(escape);
+    REQUIRE(rig.asked().contains("Tram"));
+    CHECK(partOf<QuestionBox>(rig.page)->hasKeyboardFocus(true));
+    rig.type(escape);
+    CHECK(rig.focused() == &loop);
+}
+
+TEST_CASE("after a message about the song that was opened, the keyboard is where it was before the SONG window")
+{
+    FocusPage rig;
+    ReadReport report;
+    report.newer = true;
+    rig.addSong("Old", report);
+    rig.open("Song");
+    rig.desk.open(rig.song("Old"));
+    rig.settle();
+    REQUIRE(rig.panel() == nullptr);
+    REQUIRE(partOf<QuestionBox>(rig.page) != nullptr);
+    rig.type(escape);
+    CHECK(rig.focused() == rig.opener);
+}
+
+TEST_CASE("Return that is still held after an answer does not press the button that has the keyboard again")
+{
+    FocusPage rig;
+    rig.edit();
+    rig.open("Song");
+    rig.button("New").grabKeyboardFocus();
+    rig.type(returnKey);
+    REQUIRE(rig.asked().isNotEmpty());
+    PageRig::button(*partOf<QuestionBox>(rig.page), "Cancel").grabKeyboardFocus();
+    rig.wait(1100); // Or the next Return would count as a second press of the first one.
+    for (int times = 0; times < 3; ++times) {
+        rig.window.getPeer()->handleKeyPress(returnKey);
+        rig.settle();
+    }
+    CHECK(rig.asked().isEmpty());
+    rig.window.getPeer()->handleKeyUpOrDown(false);
+    rig.type(returnKey);
+    CHECK(rig.asked().isNotEmpty());
+}
+
 TEST_CASE("Escape closes the Song window from its text fields too, and what was typed stays")
 {
     FocusPage rig;
