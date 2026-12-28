@@ -75,10 +75,11 @@ TEST_CASE("a delay from the mixer sounds in the exported file, and just the same
 
 TEST_CASE("a reverb from the mixer sounds in the exported file, and just the same after Save and Open")
 {
-    Mixed rig{oneShortNote()};
-    rig.exportTo(rig.wav);
-    const auto dry = readWav(rig.wav);
+    Mixed without{oneShortNote()};
+    without.exportTo(without.wav);
+    const auto dry = readWav(without.wav);
 
+    Mixed rig{oneShortNote()};
     REQUIRE(rig.app.workspace.change(setEffect(1, Reverb{})));
     rig.settle();
     rig.press(rig.page(), "Mixer");
