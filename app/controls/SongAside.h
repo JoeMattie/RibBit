@@ -48,7 +48,7 @@ struct StateOfSong {
     };
 
     int shown = 0; // Counts in knownOrder. An edit can take it out of the song, so read shownPlace().
-    std::optional<int> chosenRow;
+    std::optional<int> chosenRow = 0; // Of the new song that the app starts with.
     // Each other column or slot that the person selects gets a new number. The music moves on without one.
     int choice = 0;
     std::optional<Identity> heldColumn; // Has the slot that the screen stays at, see staysAtSlot().
@@ -67,8 +67,8 @@ struct StateOfSong {
 
     bool looping = false;
     std::optional<Identity> loopBeforeCopy; // While the note grid shows a copy and the song strip follows the loop.
-    /// Where the playhead is while nothing plays, and its place in the order, also while an edit has taken that out. All
-    /// songs share the step. See Workspace::swapSong().
+    /// Where the playhead is while nothing plays, and its place in the order, also while an edit has taken that out.
+    /// All songs share the step. See Workspace::swapSong().
     PlayPosition waitingPlayhead;
     std::optional<Identity> waitingPlace;
 };
@@ -77,8 +77,10 @@ struct StateOfSong {
 /// Workspace::swapSong().
 class SongAside {
 public:
+    /// A new song, as the app starts with one.
+    SongAside() : SongAside(makeNewSong(), 0) {}
     /// As after Workspace::openSong(). Throws std::invalid_argument when findProblem() finds a problem.
-    explicit SongAside(Song = makeNewSong());
+    explicit SongAside(Song, std::optional<int> selectedRow = std::nullopt);
 
     std::shared_ptr<const Song> snapshot() const { return edited.snapshot(); }
 

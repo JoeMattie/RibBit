@@ -75,7 +75,7 @@ inline Sound playAll(RenderedSong& song)
 /// Three steps with a note on the first and on the last, so that a sound still rings at the end.
 inline Song shortSong()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.name = "Short";
     song.patterns[0].at({0, 0}) = Note{};
     slotIn(song, 0, {3, 2}) = Note{.pitch = Pitch{72}};

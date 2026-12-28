@@ -1,6 +1,7 @@
 #include "SinglePatterns.h"
 
 #include "core/edit/SongCommands.h"
+#include "tests/support/Songs.h"
 
 #include <optional>
 #include <string>
@@ -15,7 +16,7 @@ constexpr float silent = 0.0001f;
 /// Two columns of four steps, with notes on each step. The first one has patterns in all rows.
 Song songNamed(const char* name)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.name = name;
     song.order.push_back(Column::with(PatternId{2}));
     for (const std::size_t pattern : {0u, 1u}) {

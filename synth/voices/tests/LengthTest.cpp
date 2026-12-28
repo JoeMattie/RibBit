@@ -109,7 +109,7 @@ Instrument instrumentWith(const Settings& settings)
 
 Song songWith(const Settings& settings, const std::map<int, Slot>& firstTrack = {})
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.instruments[0] = instrumentWith(settings);
     for (const auto& [step, slot] : firstTrack)
         song.patterns[0].at({0, step}) = slot;

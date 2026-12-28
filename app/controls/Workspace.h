@@ -23,6 +23,7 @@
 #include "core/edit/Take.h"
 #include "synth/engine/LiveEngine.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -40,6 +41,14 @@ using HeldSlider = const juce::Component*;
 struct ShownPatterns {
     Identity column;
     std::array<std::optional<Identity>, rowCount> patterns;
+
+    /// Whether all of these are still in their rows. A row that had no pattern can have got one since, as from a key
+    /// that was recorded there.
+    bool areStillIn(const ShownPatterns& now) const
+    {
+        const auto isKept = [](const auto& then, const auto& pattern) { return !then || then == pattern; };
+        return column == now.column && std::ranges::equal(patterns, now.patterns, isKept);
+    }
 
     friend bool operator==(const ShownPatterns&, const ShownPatterns&) = default;
 };
@@ -138,10 +147,11 @@ public:
     /// Undo gives it back the places that it had.
     void correctGroup(const PlaceRange&);
 
-    /// Opens another song and starts afresh: first column, all of it selected, cursor at the top left, stopped.
+    /// Opens another song and starts afresh: first column, all of it or this row selected, cursor at the top left,
+    /// stopped.
     /// Lets go of every note that is held. On an Error the open song stays as it was, and so do playback and the held
     /// notes. That also happens when the engine refuses to stop.
-    Status openSong(Song);
+    Status openSong(Song, std::optional<int> selectedRow = std::nullopt);
     /// Puts the other song in view just as it was left, and the open one aside in its place. Nothing that is heard
     /// changes: a song that plays goes on in the background. When it comes back, its column on screen is the one that
     /// is heard then, if the screen went along with the music before.

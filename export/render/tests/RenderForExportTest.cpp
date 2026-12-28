@@ -99,7 +99,7 @@ TEST_CASE("only the chosen positions are exported")
 TEST_CASE("a song without a note that plays is refused")
 {
     const std::string expected = "There are no notes to export.";
-    CHECK(refusal(makeNewSong()) == expected);
+    CHECK(refusal(songWithFourPatterns()) == expected);
 
     Song song = shortSong();
     CHECK(refusal(song) == "");

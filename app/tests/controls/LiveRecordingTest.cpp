@@ -4,10 +4,12 @@
 #include "controls/LeftShelf.h"
 #include "core/edit/InstrumentCommands.h"
 #include "grid/GridArea.h"
+#include "tests/support/Songs.h"
 
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -1890,6 +1892,111 @@ TEST_CASE("a note goes to the pattern that is heard, and makes one where there i
     CHECK(rig.steps(tracksInPattern + 1, 1) == "n-......");
     rig.app.workspace.undo();
     CHECK(rig.app.editor.song() == rig.before);
+}
+
+TEST_CASE("a row without a pattern is recorded like one with a blank pattern, and one Undo takes the new ones away")
+{
+    struct Recorded {
+        std::vector<std::array<float, trackCount>> levels; ///< Of each 10 ms.
+        SlotGrid slots;
+    };
+    const auto record = [](bool hasPatterns, Keys keys, int track, bool isArp, bool wipes) {
+        const auto rig = std::make_unique<RecordingRig>(8);
+        auto& workspace = rig->app.workspace;
+        REQUIRE(workspace.openSong(hasPatterns ? songWithFourPatterns() : songOf({.id = patternWithNumber(0)})).ok());
+        rig->put(tracksInPattern - 1, rig->length, PatternBreak{});
+        REQUIRE(workspace.change(setInstrumentControl(InstrumentNumber{1}, "arpeggio", isArp ? "on" : "off")));
+        rig->app.toggles.set(Toggle::recordingWipes, wipes);
+        rig->cursorOn(track, 1);
+        workspace.setWriting(true);
+        workspace.setRecordOn(true);
+        rig->play();
+
+        Recorded take;
+        auto hearUntil = [&, now = 0](int end) mutable {
+            for (; now < end; now += 10) {
+                rig->app.engine.takeLevels();
+                rig->wait(10);
+                take.levels.push_back(rig->app.engine.takeLevels().tracks);
+            }
+        };
+        hearUntil(10);
+        rig->press(keys);
+        hearUntil(30);
+        rig->press(keys, true);
+        hearUntil(300);
+        rig->letGo(keys);
+        rig->letGo(keys, true);
+        hearUntil(490);
+        rig->press(keys);
+        hearUntil(620);
+        rig->letGo(keys);
+        hearUntil(1130); // The second time round, after the first two keys.
+        rig->press(keys, true);
+        hearUntil(1260);
+        rig->cursorOn(track == trackCount ? tracksInPattern + 1 : track + tracksInPattern, 1);
+        rig->press(keys); // On yet another row, while a key is still held.
+        hearUntil(1500);
+        rig->letGo(keys);
+        rig->letGo(keys, true);
+        hearUntil(3000);
+
+        take.slots = workspace.shownSlots();
+        CHECK(workspace.isRecording());
+        CHECK(rig->app.editor.song().patterns.size() == (hasPatterns ? 4u : 3u));
+        workspace.undo();
+        CHECK(rig->app.editor.song() == rig->before);
+        return take;
+    };
+    for (const auto& [keys, track] : {std::pair{Keys::screen, 5}, {Keys::letters, 9}, {Keys::midi, trackCount}})
+        for (const bool isArp : {false, true})
+            for (const bool wipes : {false, true}) {
+                CAPTURE(track);
+                CAPTURE(isArp);
+                CAPTURE(wipes);
+                const Recorded blank = record(true, keys, track, isArp, wipes);
+                const Recorded none = record(false, keys, track, isArp, wipes);
+                CHECK_FALSE(blank.slots == SlotGrid{});
+                CHECK(none.slots == blank.slots);
+                const bool soundsSame = none.levels == blank.levels; // Nobody wants to read all of these numbers.
+                CHECK(soundsSame);
+            }
+}
+
+TEST_CASE("what is recorded in a row without a pattern leaves alone what the pointer does on another row")
+{
+    for (const bool hasPatterns : {true, false}) {
+        CAPTURE(hasPatterns);
+        RecordingRig rig(8);
+        auto& workspace = rig.app.workspace;
+        REQUIRE(workspace.openSong(hasPatterns ? songWithFourPatterns() : songOf({.id = patternWithNumber(0)})).ok());
+        rig.put(tracksInPattern - 1, rig.length, PatternBreak{});
+        rig.put(0, 6, oldNote);
+        rig.cursorOn(5, 1);
+        workspace.setWriting(true);
+        workspace.setRecordOn(true);
+        GridArea grid{rig.app};
+        grid.setSize(layout::areaBounds().grid.getWidth(), layout::areaBounds().grid.getHeight());
+        HiddenWindow window{grid};
+        auto turnUp = [&, when = 5000]() mutable {
+            juce::MouseWheelDetails up{};
+            up.deltaY = 0.2f;
+            window.turnWheelAt(grid, grid.slotPlaces().slot({0, 6}).getCentre(), up, when += 50);
+            rig.deliverChanges();
+            return rig.noteAt(0, 6)->pitch.value();
+        };
+        rig.play();
+        rig.goTo(10);
+        rig.touch(1, 48);
+        const int first = turnUp();
+        CHECK(first > oldNote.pitch.value());
+        rig.goTo(140); // The recorded note is written.
+        rig.lift(1);
+        rig.goTo(260);
+        rig.deliverChanges();
+        CHECK(rig.steps(5) == "n-......");
+        CHECK(turnUp() > first);
+    }
 }
 
 TEST_CASE("while something is dragged on the grid, a key is only heard")

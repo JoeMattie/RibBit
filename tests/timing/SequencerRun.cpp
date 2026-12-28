@@ -1,3 +1,4 @@
+#include "tests/support/Songs.h"
 #include "tests/timing/SequencerRun.h"
 
 #include <doctest/doctest.h>
@@ -60,7 +61,7 @@ void fillWithNotes(Pattern& pattern)
 
 Song fullSong(int tempo, int shuffle)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.tempo = Tempo{tempo};
     song.shuffle = Shuffle{shuffle};
     for (Pattern& pattern : song.patterns)
