@@ -350,6 +350,19 @@ TEST_CASE("silent tracks are left out, and their breaks still count. Volumes do 
     CHECK(notesOf(song) == "1: 60 0-400");
 }
 
+TEST_CASE("four tracks that are silent together are left out")
+{
+    Song song = songWith("60(1) x");
+    song.order[0].at(2) = lowestPatternId; // The same pattern once more, where its track is number 9.
+    const auto both = linesOf(song);
+    REQUIRE(both.size() == 2);
+    song.trackGroups[0].volume = Volume{0};
+    CHECK(linesOf(song) == both);
+    SUBCASE("muted") { song.trackGroups[0].mute = true; }
+    SUBCASE("others are on solo") { song.trackGroups[2].solo = true; }
+    CHECK(linesOf(song) == std::vector{both[1]});
+}
+
 TEST_CASE("a track that an automation note opens somewhere is in the file with all its notes")
 {
     Song song = songWith("60(1) . . .");

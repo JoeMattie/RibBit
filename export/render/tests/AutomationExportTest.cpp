@@ -318,6 +318,19 @@ TEST_CASE("an automation note opens only what it changes, so a track with anothe
         CHECK(leftOutTracks(song).muted.empty());
         CHECK(leftOutTracks(song).throughSolo == std::vector{1, 4});
     }
+    SUBCASE("while four others are on solo, SOLO of the track goes on")
+    {
+        song.trackGroups[2].solo = true;
+        change(song, {0, 4}, {{"track.1.solo", "on"}});
+        CHECK(leftOutTracks(song).muted == std::vector{4});
+        CHECK(leftOutTracks(song).throughSolo.empty());
+    }
+    SUBCASE("MUTE of the track goes off, but its four tracks stay muted")
+    {
+        song.trackGroups[1].mute = true;
+        change(song, {0, 4}, {{"track.5.mute", "off"}});
+        CHECK(leftOutTracks(song).muted == std::vector{4});
+    }
     SUBCASE("SOLO goes off, and the track is muted")
     {
         song.tracks[0].solo = true;
