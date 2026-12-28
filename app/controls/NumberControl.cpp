@@ -90,7 +90,7 @@ void NumberControl::mouseWheelMove(const juce::MouseEvent& event, const juce::Mo
     }
     if (event.mods.isAnyMouseButtonDown() || wheel.isInertial || number.isBeingEdited())
         return;
-    const int turned = notches.add(movementUp(wheel, event.mods), wheel.isSmooth);
+    const int turned = notches.add(movementOverValue(wheel, event.mods), wheel.isSmooth);
     if (turned == 0)
         return;
     isHeld = true;

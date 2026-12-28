@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Reverb.h"
 #include "core/model/Values.h"
 
 #include <array>
@@ -29,7 +30,7 @@ struct NoEffect {
 };
 
 /// What stands in one place of the rack.
-using Effect = std::variant<NoEffect, Delay>;
+using Effect = std::variant<NoEffect, Delay, Reverb>;
 using EffectPlaces = std::array<Effect, effectPlaceCount>;
 
 /// An effect that is off keeps its settings and what the tracks send to it. It takes nothing in, so it is heard like an
