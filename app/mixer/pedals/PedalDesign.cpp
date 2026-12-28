@@ -9,11 +9,12 @@ juce::Colour aroundRing(juce::Colour ring)
 }
 
 // Draws a line that is dark around a light ring, and light around a dark one. Gives the place for the ring.
-juce::Rectangle<int> insideLineAround(juce::Colour ring, juce::Graphics& g, juce::Rectangle<int> field)
+juce::Rectangle<int> insideLineAround(juce::Colour ring, juce::Graphics& g, juce::Rectangle<int> field,
+                                      float corner = look::size::corner)
 {
     constexpr float width = 1.5f;
     g.setColour(aroundRing(ring));
-    g.drawRoundedRectangle(field.toFloat().reduced(width / 2), look::size::corner, width);
+    g.drawRoundedRectangle(field.toFloat().reduced(width / 2), corner, width);
     return field.reduced(1);
 }
 } // namespace
@@ -55,11 +56,12 @@ void drawTouched(juce::Graphics& g, const PedalLetters& letters, juce::Rectangle
     g.fillRoundedRectangle(field.toFloat(), look::size::corner);
 }
 
-void drawFocusOnPedal(juce::Graphics& g, juce::Rectangle<int> field)
+void drawFocusOnPedal(juce::Graphics& g, juce::Rectangle<int> field, float corner)
 {
-    const auto ring = insideLineAround(look::colour::focus, g, field).toFloat().reduced(look::size::focusRing / 2);
+    const auto inside = insideLineAround(look::colour::focus, g, field, corner);
+    const auto ring = inside.toFloat().reduced(look::size::focusRing / 2);
     g.setColour(look::colour::focus);
-    g.drawRoundedRectangle(ring, look::size::corner, look::size::focusRing);
+    g.drawRoundedRectangle(ring, corner, look::size::focusRing);
 }
 
 void drawEdgeOnPedal(juce::Graphics& g, const juce::Path& line, juce::Colour colour)

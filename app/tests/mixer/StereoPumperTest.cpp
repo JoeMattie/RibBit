@@ -7,6 +7,7 @@
 #include "mixer/pedals/StereoPumper.h"
 
 #include <cmath>
+#include <map>
 
 using namespace iconsequence;
 
@@ -100,6 +101,26 @@ struct StereoRig : test::MixerRig {
     float hand = 0;
     test::HiddenWindow window{*panel};
 };
+
+int brightnessAt(const juce::Image& screen, juce::Point<float> placeOnPedal)
+{
+    const auto inScreen = (placeOnPedal - mixer::stereoPumper()->screen.getPosition().toFloat()) * 2;
+    return screen.getPixelAt(juce::roundToInt(inScreen.x), juce::roundToInt(inScreen.y)).getGreen();
+}
+
+// How many steps of the bars are lit. Both show the same, without a gap.
+int litSteps(const juce::Image& screen)
+{
+    int lit = 0;
+    for (int step = 0; step < 10; ++step) {
+        const auto y = 73.6f - 4.6f * static_cast<float>(step);
+        const bool isLit = brightnessAt(screen, {121.2f, y}) > 200;
+        CHECK((brightnessAt(screen, {328.9f, y}) > 200) == isLit);
+        CHECK((!isLit || lit == step));
+        lit += isLit ? 1 : 0;
+    }
+    return lit;
+}
 
 bool areAlike(const juce::Image& one, const juce::Image& other)
 {
@@ -536,7 +557,7 @@ TEST_CASE("all words and all values have room on the glass of the stereo")
         CAPTURE(name);
         const auto width = widthOf(look::font::label().withHeight(11).boldened(), name);
         CHECK((before + width) / 2 < betweenKeys);
-        CHECK(width <= static_cast<float>(rig.key(name).getWidth() + 8));
+        CHECK(width <= static_cast<float>(rig.key(name).getWidth()));
         before = width;
     }
     for (const auto& row : mixer::kindOf(Pumper{})->rows)
@@ -552,6 +573,44 @@ TEST_CASE("all words and all values have room on the glass of the stereo")
     CHECK(widthOf(look::font::label(), "Pumper") <= static_cast<float>(design.kind.getWidth()));
     CHECK(widthOf(design.fontOfButtons(), "Off") <= static_cast<float>(design.onWord.getWidth()));
     CHECK(widthOf(design.fontOfButtons(), "Sync") <= design.buttons.front().face.getWidth());
+}
+
+TEST_CASE("after a press on a key of the stereo, all words can be read, and the frame goes round the whole key")
+{
+    StereoRig rig;
+    const juce::Rectangle row{98, 74, 254, 27};
+    constexpr float topOfWords = 79.5f, endOfWords = 90, betweenKeys = 34.6f;
+    const auto brightness = [&](const juce::Image& picture, juce::Point<int> pixel) {
+        return picture.getPixelAt(pixel.x, pixel.y).getPerceivedBrightness();
+    };
+    const auto onPicture = [&](juce::Rectangle<float> part) {
+        return ((part - row.getPosition().toFloat()) * 2.0f).getLargestIntegerWithin();
+    };
+    for (int pressed = 0; pressed < keyNames.size(); ++pressed) {
+        CAPTURE(keyNames[pressed]);
+        rig.click(rig.key(keyNames[pressed]));
+        REQUIRE(rig.key(keyNames[pressed]).hasKeyboardFocus(false));
+        const auto framed = rig.picture(row);
+        juce::Component::unfocusAllComponents();
+        const auto plain = rig.picture(row);
+        for (int key = 0; key < keyNames.size(); ++key) {
+            CAPTURE(keyNames[key]);
+            const auto font = look::font::label().withHeight(11);
+            const auto width =
+                juce::GlyphArrangement::getStringWidth(key == pressed ? font.boldened() : font, keyNames[key]);
+            const auto middle = 104 + betweenKeys * (static_cast<float>(key) + 0.5f);
+            const juce::Rectangle word{middle - width / 2, topOfWords, width, endOfWords - topOfWords};
+            int covered = 0;
+            const auto part = onPicture(word);
+            for (int y = part.getY(); y < part.getBottom(); ++y)
+                for (int x = part.getX(); x < part.getRight(); ++x)
+                    covered += std::abs(brightness(framed, {x, y}) - brightness(plain, {x, y})) > 0.15f ? 1 : 0;
+            CHECK(covered == 0);
+        }
+        const auto middle = 104 + betweenKeys * (static_cast<float>(pressed) + 0.5f);
+        for (const float y : {78.25f, 95.75f}) // Above the word and below the light.
+            CHECK(brightness(framed, ((juce::Point{middle, y} - row.getPosition().toFloat()) * 2).roundToInt()) > 0.9f);
+    }
 }
 
 TEST_CASE("the lights of the stereo go out while it is off, and its values can still be set")
@@ -583,26 +642,17 @@ TEST_CASE("the screen of the stereo shows the dolphins and two full bars, and is
 {
     StereoRig rig;
     const auto screen = mixer::stereoPumper()->screen;
-    const auto brightnessAt = [&](const juce::Image& picture, juce::Point<float> place) {
-        const auto inScreen = (place - screen.getPosition().toFloat()) * 2;
-        return int{picture.getPixelAt(juce::roundToInt(inScreen.x), juce::roundToInt(inScreen.y)).getGreen()};
-    };
-    std::vector<juce::Point<float>> middlesOfSteps;
-    for (int step = 0; step < 10; ++step)
-        for (const float x : {121.2f, 328.9f})
-            middlesOfSteps.push_back({x, 73.6f - 4.6f * static_cast<float>(step)});
     const juce::Point<float> backOfDolphin{210, 47.1f}, skyAbove{135, 32};
 
     const auto on = rig.picture(screen);
-    for (const auto& step : middlesOfSteps)
-        CHECK(brightnessAt(on, step) > 200);
+    CHECK(litSteps(on) == 10);
     CHECK(brightnessAt(on, backOfDolphin) > 120);
     CHECK(brightnessAt(on, skyAbove) < 60);
 
     rig.set(Pumper{.isOn = false});
     const auto off = rig.picture(screen);
-    for (const auto& step : middlesOfSteps)
-        CHECK(brightnessAt(off, step) < 40);
+    CHECK(litSteps(off) == 0);
+    CHECK(brightnessAt(off, {121.2f, 73.6f}) < 40);
     CHECK(brightnessAt(off, backOfDolphin) < 40);
 }
 
@@ -733,4 +783,200 @@ TEST_CASE("while the song plays, the value on the glass follows the notes, and a
     rig.workspace.togglePlay();
     rig.playOn(1);
     CHECK(rig.value() == "Depth 70%");
+}
+
+namespace {
+// The song plays in made-up time, and the mixer looks at it every 50 ms, as in the app.
+struct DancingRig : StereoRig {
+    explicit DancingRig(Tempo tempo = Tempo{60}, const Pumper& pumper = {}, Song song = songWithFourPatterns())
+    {
+        song.tempo = tempo;
+        song.effects[0] = pumper;
+        REQUIRE(app.workspace.openSong(song).ok());
+        settle();
+        panel->clock = [this] { return now(); };
+        look(); // The sound works nothing out for the bars before that.
+        app.workspace.togglePlay();
+    }
+
+    // In milliseconds, and all of them are multiples of 5.
+    void hear(int milliseconds)
+    {
+        constexpr int block = 5, betweenLooks = 50;
+        std::vector<float> left(240), right(240);
+        for (const int end = time + milliseconds; time < end;) {
+            if (hasDevice)
+                app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), now());
+            time += block;
+            model.refreshHeardPlayhead();
+            if (time % betweenLooks == firstLook)
+                look();
+        }
+        settle();
+    }
+    static void look() { test::letTimeGoBy(60); }
+    LiveEngine::Clock::time_point now() const
+    {
+        return LiveEngine::Clock::time_point{std::chrono::seconds{1000} + std::chrono::milliseconds{time}};
+    }
+    juce::Image dolphins() { return picture(noBars); }
+
+    // As the pedal draws this picture by itself.
+    static juce::Image dolphinsAt(std::optional<int> halfSteps)
+    {
+        mixer::EffectCard card{1};
+        card.setSize(mixer::stereoPumperWidth, 150);
+        card.show(Pumper{});
+        card.danceTo(halfSteps);
+        return card.createComponentSnapshot(noBars, true, 2.0f);
+    }
+
+    static inline const juce::Rectangle<int> noBars{145, 32, 160, 42}; // Nor their light.
+    int time = 0; // Since Play, in milliseconds.
+    int firstLook = 5;
+    bool hasDevice = true;
+};
+} // namespace
+
+TEST_CASE("the bars of the stereo show how much of the sound the pumper lets through")
+{
+    for (const auto& [decibels, steps] :
+         {std::pair{0.0f, 10}, {0.3f, 10}, {0.9f, 9}, {6.0f, 5}, {14.0f, 2}, {20.0f, 1}, {30.0f, 0}, {100.0f, 0}}) {
+        CAPTURE(decibels);
+        CHECK(mixer::stereoLevel(decibels) == steps);
+    }
+    StereoRig rig;
+    const auto screen = mixer::stereoPumper()->screen;
+    for (const float decibels : {100.0f, 6.0f, 0.0f}) {
+        rig.card().showSquashed(decibels);
+        CHECK(litSteps(rig.picture(screen)) == mixer::stereoLevel(decibels));
+    }
+}
+
+TEST_CASE("the bars of the stereo go down on the beat of a song that plays, and are full again after Stop")
+{
+    DancingRig rig{Tempo{60}, {.depth = PumperDepth{100}, .release = PumperRelease{50}}};
+    const auto screen = mixer::stereoPumper()->screen;
+    rig.hear(5);
+    CHECK(litSteps(rig.picture(screen)) == 0);
+    rig.hear(950); // Just before the next beat, which is after a second.
+    CHECK(litSteps(rig.picture(screen)) == 10);
+    rig.hear(50);
+    CHECK(litSteps(rig.picture(screen)) == 0);
+
+    rig.app.workspace.togglePlay();
+    rig.hear(400);
+    CHECK(litSteps(rig.picture(screen)) == 10);
+}
+
+TEST_CASE("the dolphins jump with the song, and rest while it stands still")
+{
+    const auto resting = DancingRig::dolphinsAt({});
+    CHECK(areAlike(DancingRig::dolphinsAt(21), resting));
+    CHECK_FALSE(areAlike(DancingRig::dolphinsAt(20), resting));
+    CHECK(areAlike(DancingRig::dolphinsAt(64), DancingRig::dolphinsAt(0))); // They begin again.
+    CHECK(areAlike(StereoRig{}.picture(DancingRig::noBars), resting));
+
+    DancingRig rig; // A step has 250 ms.
+    rig.hear(555);
+    CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(4)));
+    rig.app.engine.jumpTo({0, 20});
+    rig.hear(250);
+    CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(40)));
+
+    SUBCASE("after Stop")
+    {
+        rig.app.workspace.togglePlay();
+    }
+    SUBCASE("with less movement")
+    {
+        rig.panel->showsLessMovement = [] { return true; };
+    }
+    SUBCASE("without a sound device, until there is one again")
+    {
+        rig.hasDevice = false;
+        rig.hear(1000);
+        CHECK(areAlike(rig.dolphins(), resting));
+        CHECK(litSteps(rig.picture(mixer::stereoPumper()->screen)) == 10);
+        rig.hasDevice = true;
+        rig.hear(500); // Two steps later.
+        CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(44)));
+        return;
+    }
+    rig.hear(100);
+    CHECK(areAlike(rig.dolphins(), resting));
+}
+
+TEST_CASE("each step has two pictures of the same length whenever the mixer looks, and a very short step has one")
+{
+    struct Speed {
+        int tempo;
+        int shuffle = 0;
+        bool isHalf = false;
+    };
+    constexpr double shortestWithTwo = 114; // In milliseconds, like all here.
+    std::map<int, juce::Image> drawn;
+    for (const auto& [tempo, shuffle, isHalf] :
+         {Speed{60}, {100}, {120}, {131}, {132}, {140}, {200}, {120, 40}, {90, 100}, {140, 0, true}})
+        for (const int firstLook : {5, 30}) {
+            CAPTURE(tempo);
+            CAPTURE(shuffle);
+            CAPTURE(isHalf);
+            CAPTURE(firstLook);
+            Song song = songWithFourPatterns();
+            song.shuffle = Shuffle{shuffle};
+            DancingRig rig{Tempo{tempo}, {}, song};
+            rig.firstLook = firstLook;
+            rig.app.workspace.setHalfSpeed(isHalf);
+            const auto startOf = [&, tempoToPlay = tempo, shuffleToPlay = shuffle, factor = isHalf ? 2 : 1](int step) {
+                const auto ticks = static_cast<double>(stepStartTick(step, Shuffle{shuffleToPlay}));
+                return factor * 1000 * framesPerStep(Tempo{tempoToPlay}, 1) * ticks / ticksPerStep;
+            };
+            rig.hear(firstLook);
+            for (int step = 0; rig.time < 700; rig.hear(50)) {
+                while (startOf(step + 1) <= rig.time)
+                    ++step;
+                const double length = startOf(step + 1) - startOf(step), over = rig.time - startOf(step);
+                const double toChange = std::min({over, std::abs(over - length / 2), length - over});
+                if (toChange < 1)
+                    continue; // The picture changes at this moment, to a sample.
+                CAPTURE(rig.time);
+                const bool isSecond = length >= shortestWithTwo && over >= length / 2;
+                const int number = 2 * step + (isSecond ? 1 : 0);
+                CAPTURE(number);
+                auto& image = drawn[number];
+                if (image.isNull())
+                    image = DancingRig::dolphinsAt(number);
+                CHECK(areAlike(rig.dolphins(), image));
+            }
+        }
+}
+
+TEST_CASE("in a pattern of one step, the dolphins go back to its first picture each time")
+{
+    Song song = songWithFourPatterns();
+    song.patterns.at(0).at({0, 1}) = PatternBreak{};
+    DancingRig rig{Tempo{120}, {}, song}; // A step has 125 ms.
+    for (int look = 0; look < 12; ++look) {
+        rig.hear(look == 0 ? 5 : 50);
+        CAPTURE(rig.time);
+        const bool isSecond = 2 * (rig.time % 125) >= 125;
+        CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(isSecond ? 1 : 0)));
+    }
+}
+
+TEST_CASE("the dolphins keep the time of their song while the other one is in view")
+{
+    DancingRig rig;
+    SongAside other;
+    rig.hear(555);
+    rig.app.workspace.swapSong(other);
+    rig.settle();
+    rig.hear(700);
+    rig.app.workspace.swapSong(other);
+    rig.settle();
+    rig.hear(50); // To 1305 ms, which is early in the sixth step.
+    CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(10)));
+    rig.hear(100);
+    CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(11)));
 }

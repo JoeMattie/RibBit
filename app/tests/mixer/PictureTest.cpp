@@ -238,6 +238,37 @@ TEST_CASE("pictures of the mixer over a song that plays, with every kind of effe
     }
 }
 
+TEST_CASE("the faint 0% beside an effect that no track uses can be read in every skin, and is paler than an amount")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    for (const auto& command : {setEffect(1, Reverb{}), setEffect(2, TrackFilter{}), switchEffect(2, false),
+                                setEffect(3, Compressor{}), setSend(5, 0, Volume{40})})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    test::deliverMessages();
+    const auto strongestIn = [&page](const juce::String& name, float scale) {
+        const auto& box = test::find<mixer::SliderBox>(page, name);
+        const auto besideEdge = box.getLocalBounds().withTrimmedLeft(box.getWidth() / 2).reduced(4);
+        return strongestContrast(drawn(page, box, besideEdge, scale), look::colour::page);
+    };
+    const test::SkinForATest usualAfterwards{{}};
+    for (const auto& [name, skin] : look::readyMadeSkins()) {
+        CAPTURE(name);
+        look::changeSkin(skin, page);
+        for (const auto& size : windowSizes) {
+            CAPTURE(size.x);
+            page.setSize(size.x, size.y);
+            const auto faint = strongestIn("Track 4 send to FX 2", untilStrokesFillPixels);
+            CHECK(faint >= canBeRead);
+            CHECK(faint < 0.7 * strongestIn("Track 6 send to FX 1", untilStrokesFillPixels));
+            CHECK(strongestIn("Track 4 send to FX 2", 1) >= isLeftOfThinStroke);
+            keepToLookAt(page, "faint-zero-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y));
+        }
+    }
+}
+
 TEST_CASE("pictures of the large view of a compressor while a song plays")
 {
     AppLook look;

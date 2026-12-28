@@ -1,4 +1,5 @@
 #include "../HiddenWindow.h"
+#include "../TimeGoesBy.h"
 #include "PageRig.h"
 #include "files/Paths.h"
 
@@ -64,7 +65,7 @@ struct TwoSongsLeft : AfterCrash {
     // The question about the first song is gone, and the one about the second has just come.
     void deleteFirstSong()
     {
-        juce::Thread::sleep(600);
+        test::letTimeGoBy(600);
         window.click(answerButton("Delete"), 1000);
         settle();
         REQUIRE(asked().contains("Two"));
@@ -209,7 +210,7 @@ TEST_CASE("a double click on Delete throws one recovered song away, and the next
     CHECK(rig.deleted() == "delete copy of One. ");
     CHECK(rig.asked().contains("Two"));
 
-    juce::Thread::sleep(600);
+    test::letTimeGoBy(600);
     rig.window.click(rig.answerButton("Delete"), 2000);
     rig.settle();
     CHECK(rig.deleted() == "delete copy of One. delete copy of Two. ");
@@ -228,7 +229,7 @@ TEST_CASE("a press on Delete that began too early throws no recovered song away,
         rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::returnKey});
         rig.settle();
     }
-    juce::Thread::sleep(600);
+    test::letTimeGoBy(600);
     rig.window.press(rig.answerButton("Delete"), 1700, {1, 0}); // A hand is never quite still.
     rig.window.release(rig.answerButton("Delete"), 1750, {1, 0});
     rig.settle();
@@ -250,13 +251,13 @@ TEST_CASE("a key that goes on to the next question throws no recovered song away
     CHECK(rig.deleted() == "delete copy of One. ");
     CHECK(rig.asked().contains("Two"));
 
-    juce::Thread::sleep(600);
+    test::letTimeGoBy(600);
     pressReturnOnDelete(); // Still held, so it repeats.
     CHECK(rig.deleted() == "delete copy of One. ");
     CHECK(rig.asked().contains("Two"));
 
     rig.window.getPeer()->handleKeyUpOrDown(false);
-    juce::Thread::sleep(600); // The repeat that did not count has started the wait again.
+    test::letTimeGoBy(600); // The repeat that did not count has started the wait again.
     pressReturnOnDelete();
     CHECK(rig.deleted() == "delete copy of One. delete copy of Two. ");
 }
@@ -284,7 +285,7 @@ TEST_CASE("Recover counts when the question has been there for half a second, an
         rig.window.click(rig.answerButton("Recover"), 1200);
         rig.settle();
         CHECK(rig.asked().contains("Two"));
-        juce::Thread::sleep(600);
+        test::letTimeGoBy(600);
         rig.window.click(rig.answerButton("Recover"), 2000);
         rig.settle();
         CHECK(rig.app.editor.song().name == "Two");

@@ -25,9 +25,9 @@ void LineMotion::update(LiveEngine& engine, Clock::time_point now, double delayS
     const auto sound = engine.soundClock();
     const auto onGrid =
         now + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(delaySeconds));
-    while (const auto crossing = engine.nextStepCrossing())
+    while (const auto crossing = engine.nextStepCrossing(reader))
         add(inView, *crossing, onGrid);
-    while (const auto crossing = engine.nextStepCrossingInBackground())
+    while (const auto crossing = engine.nextStepCrossingInBackground(reader))
         add(inBackground, *crossing, onGrid);
     if (sound.secondsMade > 0)
         followClock(sound, now, delaySeconds);
@@ -81,9 +81,26 @@ const LineMotion::Visit* LineMotion::newestVisit() const
 
 double LineMotion::stepsFromStart(const Crossings& crossings, const Playhead& heard) const
 {
+    const auto* now = visitNow(crossings, heard);
+    return now ? now->position.step + now->placeAt(heardUntil) : heard.position.step;
+}
+
+LineMotion::Step LineMotion::stepNow(const Playhead& heard) const
+{
+    const auto* now = visitNow(inView, heard);
+    if (!now)
+        return {.number = heard.position.step};
+    const double way = 1 - now->from;
+    return {.number = now->position.step,
+            .over = now->placeAt(heardUntil),
+            .seconds = way > 0 ? (now->end - now->start) / way : 0};
+}
+
+const LineMotion::Visit* LineMotion::visitNow(const Crossings& crossings, const Playhead& heard) const
+{
     const auto now = crossingNow(crossings, heard);
     const auto isKnown = now != crossings.end() && heardUntil <= now->end + longestWithoutBlock;
-    return isKnown ? now->position.step + now->placeAt(heardUntil) : heard.position.step;
+    return isKnown ? &*now : nullptr;
 }
 
 LineMotion::Crossings::const_iterator LineMotion::crossingNow(const Crossings& crossings, const Playhead& heard) const

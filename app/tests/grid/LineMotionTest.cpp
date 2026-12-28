@@ -98,6 +98,7 @@ public:
 
     // The same as the app shows it.
     double line() const { return motion.stepsFromStart(heard.heard()); }
+    LineMotion::Step step() const { return motion.stepNow(heard.heard()); }
 
     double delay;
     double refreshTime = 1.0 / 60;
@@ -555,4 +556,29 @@ TEST_CASE("the line is right again soon after the screen was away for a long tim
     session.runTo(62.5);
     const auto steps = std::fmod((62.5 - session.delay) * 280 * 4 / 60, stepCount);
     CHECK(session.lineAt(62.5, at(first, 0)) == doctest::Approx(steps).epsilon(0.02));
+}
+
+TEST_CASE("the step that is heard is as far as the line, and as long as it is at the speed of now")
+{
+    Session session{240, 0.011};
+    CHECK(session.step().seconds == 0); // Nothing is known yet.
+    session.play(at(first, 0));
+    double time = 0.05;
+    const auto hear = [&](double until, double evenLength, double oddLength) {
+        for (; time < until; time += session.refreshTime) {
+            session.runTo(time);
+            CAPTURE(time);
+            const auto step = session.step();
+            CHECK(step.number + step.over == session.line());
+            CHECK(step.seconds == doctest::Approx(step.number % 2 == 0 ? evenLength : oddLength).epsilon(0.001));
+        }
+    };
+    hear(0.55, stepSeconds, stepSeconds);
+    session.change(setTempo(Tempo{60})); // In the middle of a step.
+    session.runTo(time = 0.6);
+    hear(1.1, 0.25, 0.25);
+    session.change(setTempo(Tempo{120}));
+    session.change(setShuffle(Shuffle{40}));
+    session.runTo(time = 1.5);
+    hear(3, 1.2 * stepSeconds, 0.8 * stepSeconds);
 }

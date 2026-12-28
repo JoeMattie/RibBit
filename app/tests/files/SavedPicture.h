@@ -1,5 +1,7 @@
 #pragma once
 
+#include "app.h"
+
 #include "songs/SongPicture.h"
 
 namespace iconsequence::test {
