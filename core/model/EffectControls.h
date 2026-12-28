@@ -10,18 +10,27 @@
 
 namespace iconsequence {
 
+/// The version of a song in which an automation note changes a setting of an effect, and the same for a switch or a
+/// choice, such as On, and for a band of an EQ. An effect that came later has one number for itself and its settings.
+/// No other change of the songs may have these numbers. FileKind.h has the others.
+inline constexpr int automatedSettingsVersion = 17;
+inline constexpr int automatedSwitchesVersion = 18;
+inline constexpr int automatedBandsVersion = 19;
+
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
-    jump, ///< Not at all. A time between echoes changes on the step, with a short fade, or their pitch would bend.
+    jump, ///< Not at all. A time between echoes changes on the step, with a short fade, or their pitch would bend. The
+          ///< same goes for switches and choices.
     even,
-    octaves ///< For a frequency, or how fast something is, so that it moves evenly for the ear, as its slider does.
+    octaves ///< For a frequency, how fast something is or the Q of a band, so that it moves evenly for the ear, as its
+            ///< slider does.
 };
 
 /// One setting of an effect that automation notes can change. The song file, the sound and the app all go by these. Its
-/// value is a whole number, as in the song.
+/// value is a whole number, as in the song, also for a switch or a choice, where it counts the words from 0.
 struct EffectControl {
     std::string_view kind;    ///< The effect, as the song file calls it: "filter".
-    std::string_view setting; ///< The same for the setting: "cutoff".
+    std::string_view setting; ///< The same for the setting: "cutoff". For a band of an EQ: "band.2.gain".
     int lowest;
     int highest;
     SlideBy slides;
@@ -32,6 +41,7 @@ struct EffectControl {
     std::optional<int> (*valueIn)(const Effect&); ///< Empty when no effect of this kind stands there.
     void (*write)(Effect&, int);                  ///< Does nothing then.
     int partsInOne = 1; ///< More for a value in halves or tenths. The song file and a note have the number itself.
+    std::span<const std::string_view> words{}; ///< What a note holds instead of a number, such as "off" and "on".
 
     /// What a note holds for this value, such as 1.5 for 15 tenths.
     ControlValue stored(int value) const;
@@ -39,9 +49,9 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 21;
+inline constexpr std::size_t effectControlCount = 44;
 
-/// Their order stays the same while the app runs, and nothing else depends on it.
+/// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();
 
 /// The place in effectControls(). Empty for something that this app does not know.

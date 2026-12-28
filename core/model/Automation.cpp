@@ -46,6 +46,12 @@ std::optional<int> takeNumber(std::string_view& text, int lowest, int highest)
     return number;
 }
 
+/// Such as "a..b" or nothing at all.
+bool hasEmptyPart(std::string_view text)
+{
+    return text.empty() || text.starts_with('.') || text.ends_with('.') || text.find("..") != std::string_view::npos;
+}
+
 } // namespace
 
 std::optional<ControlName> ControlName::from(std::string_view text)
@@ -77,7 +83,8 @@ std::optional<ControlName> ControlName::from(std::string_view text)
         name.kind = rest.substr(0, dot);
         rest.remove_prefix(dot + 1);
     }
-    if (rest.empty() || rest.find('.') != std::string_view::npos)
+    const bool canHaveParts = name.owner == Owner::effect; // As a band of an EQ.
+    if (hasEmptyPart(rest) || (!canHaveParts && rest.find('.') != std::string_view::npos))
         return std::nullopt;
     name.setting = rest;
     if (isOfInstrument && std::ranges::count(settingsWithoutName, rest) > 0)

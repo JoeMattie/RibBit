@@ -52,9 +52,8 @@ inline constexpr int automatedSendsVersion = 14;
 inline constexpr int compressorVersion = 15;
 /// Of a song with an EQ among its effects.
 inline constexpr int eqVersion = 16;
-/// Of a song in which an automation note changes a setting of an effect. EffectControls.cpp in core has it too.
-inline constexpr int automatedSettingsVersion = 17;
-// tubeDriveVersion stands in TubeDrive.h, because core needs it for the notes too.
+// After it come the numbers for automated effects, up to automatedBandsVersion. EffectControls.h has them. Then comes
+// tubeDriveVersion, which TubeDrive.h has, because the notes need it too.
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.

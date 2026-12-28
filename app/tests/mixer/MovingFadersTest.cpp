@@ -26,9 +26,9 @@ struct PlayingMixer : MixerRig {
         before = app.editor.song();
     }
 
-    void putNote(int step, const ControlChanges& changes, bool glide = false)
+    void putNote(int step, const ControlChanges& changes, bool glide = false, int track = 0)
     {
-        const SlotPosition slot{0, step};
+        const SlotPosition slot{track, step};
         const AutomationNote note{.changes = changes, .glide = glide};
         REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), slot, note)));
     }
@@ -330,6 +330,36 @@ TEST_CASE("while the song plays, a setting of an effect moves with it, and only 
     CHECK(rig.text() == before);
 }
 
+TEST_CASE(
+    "while the song plays, On and the type of a filter show what is heard, and a press counts until the next note")
+{
+    PlayingFilter rig;
+    rig.putNote(2, {{"effect.1.filter.on", std::string{"off"}}, {"effect.1.filter.type", std::string{"band"}}});
+    rig.putNote(6, {{"effect.1.filter.type", std::string{"high"}}});
+    rig.deliverChanges();
+    rig.before = rig.app.editor.song();
+    const auto isLit = [&](const juce::String& name) { return rig.effectButton("FX 1 " + name).getToggleState(); };
+    rig.playTo(1.5);
+    CHECK(isLit("on"));
+    CHECK(isLit("Filter Low"));
+    rig.playTo(2.5);
+    CHECK_FALSE(isLit("on"));
+    CHECK(isLit("Filter Band"));
+    CHECK_FALSE(isLit("Filter Low"));
+
+    click(*rig.panel, "FX 1 on"); // On, as the song has it, so the song stays as it is.
+    CHECK(isLit("on"));
+    CHECK(rig.app.editor.song() == rig.before);
+    click(*rig.panel, "FX 1 Filter Low");
+    rig.playTo(3.5);
+    CHECK(isLit("on"));
+    CHECK(isLit("Filter Low"));
+    CHECK_FALSE(rig.isChangedInPlay("effect.1.filter.on"));
+    CHECK(rig.app.editor.song() == rig.before);
+    rig.playTo(6.5);
+    CHECK(isLit("Filter High"));
+}
+
 TEST_CASE("while the song plays, Gap shows the milliseconds of each note from its step on, and does not slide")
 {
     PlayingMixer rig;
@@ -506,12 +536,16 @@ TEST_CASE("all that automation can move in the mixer moves, also after an edit, 
     PlayingMixer rig;
     REQUIRE(rig.workspace.change(setEffect(0, Delay{})));
     REQUIRE(rig.workspace.change(setEffect(3, Reverb{})));
-    REQUIRE(rig.workspace.change(setEffect(5, Compressor{})));
+    REQUIRE(rig.workspace.change(setEffect(4, Compressor{})));
+    REQUIRE(rig.workspace.change(setEffect(5, Eq{})));
     REQUIRE(rig.workspace.change(setEffect(6, TubeDrive{})));
     REQUIRE(rig.workspace.change(setEffect(7, TrackFilter{})));
     const auto all = changesOfAll(rig.app.editor.song());
     REQUIRE(all.size() == trackCount * (3 + effectPlaceCount) + 1 + effectControlCount); // One effect of each kind.
-    rig.putNote(2, all);
+    // They are too many for one note.
+    const auto middle = std::next(all.begin(), std::ssize(all) / 2);
+    rig.putNote(2, ControlChanges(all.begin(), middle));
+    rig.putNote(2, ControlChanges(middle, all.end()), false, 1);
     rig.deliverChanges();
     rig.before = rig.app.editor.song();
     const auto asHeard = [&] {
@@ -538,4 +572,25 @@ TEST_CASE("all that automation can move in the mixer moves, also after an edit, 
     rig.panel = std::make_unique<MixerPanel>(rig.app, rig.positions);
     rig.playTo(4);
     CHECK(rig.workspace.songOnControls() == asHeard());
+}
+
+TEST_CASE("On that is held stays as it was at the press, and the release switches the other way from there")
+{
+    PlayingFilter rig;
+    rig.putNote(2, {{"effect.1.filter.on", std::string{"off"}}});
+    rig.deliverChanges();
+    rig.before = rig.app.editor.song();
+    HiddenWindow window{*rig.panel};
+    auto& on = rig.effectButton("FX 1 on");
+    rig.playTo(1.5);
+    window.press(on, 1'000'000);
+    rig.playTo(2.5);
+    CHECK(rig.isChangedInPlay("effect.1.filter.on"));
+    CHECK(on.getToggleState());
+    window.release(on, 1'000'500);
+    rig.deliverChanges();
+    CHECK_FALSE(on.getToggleState());
+    CHECK_FALSE(isSwitchedOn(rig.effect()));
+    rig.workspace.undo();
+    CHECK(rig.app.editor.song() == rig.before);
 }
