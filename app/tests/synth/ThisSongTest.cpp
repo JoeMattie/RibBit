@@ -574,10 +574,11 @@ TEST_CASE("the button Save puts a changed sound in the place of its version in t
     rig.pressHere("Zap");
     CHECK_FALSE(rig.inTitle("Save sound").isEnabled());
     SUBCASE("somebody has chosen it") {}
-    SUBCASE("both had the same settings when the song was opened again")
+    SUBCASE("somebody has clicked on it after the song was opened again") // Before that, Save asks.
     {
         rig.openAgain();
         rig.pressHere("This song");
+        rig.pressHere("Zap");
     }
     SUBCASE("somebody has saved it there")
     {
