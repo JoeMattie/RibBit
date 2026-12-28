@@ -18,9 +18,9 @@ Slope acrossMetal(juce::Rectangle<float> area)
     return {zero, juce::Point{1.0f, lean} / area.getWidth()};
 }
 
-float lightAt(float across)
+float lightAt(float across, float lightsInWidth)
 {
-    constexpr float lightsInWidth = 1.5f, firstLight = 0.5f;
+    constexpr float firstLight = 0.5f;
     return std::cos(2 * std::numbers::pi_v<float> * lightsInWidth * across + firstLight);
 }
 

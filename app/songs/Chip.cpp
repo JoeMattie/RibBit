@@ -6,12 +6,14 @@ namespace {
 juce::Colour light(float share) { return juce::Colours::white.withAlpha(share); }
 juce::Colour shade(float share) { return juce::Colours::black.withAlpha(share); }
 
-// It is lit from above. Light and shade lie over the fill, so that they suit any.
-void paintLit(juce::Graphics& g, juce::Rectangle<float> area, float corner, const juce::FillType& fill,
-              const juce::ColourGradient& lightAndShade)
+// It is lit from above. Metal, light and shade lie over the fill, so that they suit any.
+void paintLit(juce::Graphics& g, juce::Rectangle<float> area, float corner, const ChipLook& look, ChipMetals& metals,
+              ChipBorder border, const juce::ColourGradient& lightAndShade)
 {
-    g.setFillType(fill);
+    g.setFillType(look.fill);
     g.fillRoundedRectangle(area, corner);
+    if (look.metal.strength > 0)
+        metals.draw(g, area, look.metal.chordHeight, border, look.metal.strength);
     g.setGradientFill(lightAndShade);
     g.fillRoundedRectangle(area, corner);
 }
@@ -31,14 +33,18 @@ void paintLine(juce::Graphics& g, juce::Rectangle<float> area, float line)
 }
 } // namespace
 
-void paintChip(juce::Graphics& g, juce::Rectangle<float> area, const juce::FillType& fill, float line)
+void paintChip(juce::Graphics& g, juce::Rectangle<float> area, const ChipLook& look, ChipMetals& metals, float line)
 {
-    juce::ColourGradient shades{light(0.3f), area.getTopLeft(), shade(0.5f), area.getBottomLeft(), false};
+    // Metal has a light and a border of its own. The more of it there is, the less is left of these.
+    const auto left = 1 - look.metal.strength, shadeLeft = 1 - 0.6f * look.metal.strength;
+    juce::ColourGradient shades{light(0.3f * left), area.getTopLeft(), shade(0.5f * shadeLeft), area.getBottomLeft(),
+                                false};
     shades.addColour(0.14, light(0));
     shades.addColour(0.8, shade(0));
-    shades.addColour(0.9, shade(0.3f));
-    paintLit(g, area, chipCorner * (area.getWidth() / chipWidth), fill, shades);
-    paintLine(g, area, line);
+    shades.addColour(0.9, shade(0.3f * shadeLeft));
+    paintLit(g, area, chipCorner * (area.getWidth() / chipWidth), look, metals, ChipBorder::steel, shades);
+    if (left > 0)
+        paintLine(g, area, line * left);
 }
 
 SmallChips::SmallChips(float slotWidth, float slotHeight)
@@ -54,12 +60,12 @@ juce::Rectangle<float> SmallChips::chipIn(juce::Rectangle<int> slot) const
     return slot.toFloat().withTrimmedRight(gap).withTrimmedBottom(gap);
 }
 
-void SmallChips::paint(juce::Graphics& g, juce::Rectangle<float> area, const juce::FillType& fill) const
+void SmallChips::paint(juce::Graphics& g, juce::Rectangle<float> area, const ChipLook& look, ChipMetals& metals) const
 {
     juce::ColourGradient shades{light(top), area.getTopLeft(), shade(bottom), area.getBottomLeft(), false};
     shades.addColour(0.28, light(0));
     shades.addColour(0.62, shade(0));
-    paintLit(g, area, corner, fill, shades);
+    paintLit(g, area, corner, look, metals, ChipBorder::none, shades);
 }
 
 } // namespace iconsequence::songs

@@ -51,6 +51,7 @@ struct Pictures {
     }
 
     juce::Image of(PatternId pattern) { return pictures.of(pattern); }
+    float metalOf(PatternId pattern) { return pictures.metalOf(pattern).strength; }
     bool drawWaiting(std::span<const PatternId> inView, const std::function<bool()>& isTimeUp)
     {
         return pictures.drawWaiting(inView, isTimeUp);
@@ -211,6 +212,43 @@ TEST_CASE("the tempo, the shuffle and each control of the envelope count when th
         pictures.rest();
         CHECK(pictures.of(first) == after);
     }
+}
+
+TEST_CASE("the metal of a chip comes at once with an arp note, and with Arp when it rests")
+{
+    Pictures pictures;
+    const auto before = pictures.of(first), other = pictures.of(second);
+    CHECK(pictures.metalOf(first) == 0);
+    CHECK(pictures.metalOf(PatternId{99}) == 0);
+    SUBCASE("a note becomes an arp note")
+    {
+        Note note{.pitch = Pitch{40}};
+        note.arp.emplace().set(0, 4);
+        pictures.change(setSlot(place, inFirst, note));
+        CHECK(pictures.metalOf(first) == 1);
+        CHECK_FALSE(pictures.waitsForRest);
+        CHECK(pictures.metalOf(second) == 0);
+        pictures.editor.undo();
+        CHECK(pictures.metalOf(first) == 0);
+    }
+    SUBCASE("Arp goes on")
+    {
+        pictures.turn("arpeggio", "on");
+        CHECK(pictures.metalOf(first) == 0);
+        pictures.rest();
+        CHECK(pictures.metalOf(first) == 1);
+        CHECK(pictures.metalOf(second) == 1);
+        const auto height = pictures.pictures.metalOf(first).chordHeight;
+        pictures.turn("arpeggio_2", 12.0);
+        CHECK(pictures.pictures.metalOf(first).chordHeight == height);
+        pictures.rest();
+        CHECK(pictures.pictures.metalOf(first).chordHeight == 6);
+        pictures.turn("arpeggio", "off");
+        pictures.rest();
+        CHECK(pictures.metalOf(first) == 0);
+    }
+    CHECK(pictures.of(first) == before); // The colours below it stay the very same.
+    CHECK(pictures.of(second) == other);
 }
 
 TEST_CASE("a control that does not change how long notes ring has nothing to wait for")

@@ -5,7 +5,8 @@
 
 namespace iconsequence::patterns {
 
-// What decides how long the notes of a song ring, apart from the notes themselves.
+// What decides how the patterns of a song look, apart from their notes: how long these ring, and which instruments have
+// Arp on.
 struct SongSounds {
     SongSounds() = default;
     explicit SongSounds(const Song&);
@@ -13,10 +14,11 @@ struct SongSounds {
     Tempo tempo{120};
     Shuffle shuffle{0};
     std::vector<InstrumentSound> instruments;
+    look::InstrumentArps arps;
 };
 
-// Whether every note rings as long with one as with the other. They can differ in all else.
-bool ringAlike(const SongSounds&, const SongSounds&);
+// Whether every pattern looks the same with one as with the other. They can differ in all else.
+bool patternsLookAlike(const SongSounds&, const SongSounds&);
 
 // Where a pattern has colour: that of the fill of its notes in the grid. A note has it in its own slot, and in those
 // after it for as long as Tail::fills() says that it still rings there. A stop has none.

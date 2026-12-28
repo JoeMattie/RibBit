@@ -16,6 +16,6 @@ Slope downMetal(juce::Rectangle<float> area, float degrees);
 // The lights that lie across metal, all a little slanted. At 1 there is the brightest light, and at -1 the darkest
 // reflection.
 Slope acrossMetal(juce::Rectangle<float> area);
-float lightAt(float across);
+float lightAt(float across, float lightsInWidth = 1.5f);
 
 } // namespace iconsequence::look

@@ -531,22 +531,24 @@ TEST_CASE("the colours are the fills in the grid, and only a pitch or how long a
     CHECK(with({.pitch = Pitch{41}}) != coloured);
 }
 
-TEST_CASE("two songs ring alike when their tempo, their shuffle and the envelopes of their sounds are the same")
+TEST_CASE("patterns look alike in songs with the same tempo, shuffle, envelopes and arpeggios")
 {
     const std::vector<Instrument> instruments{builtIn("Kick"), builtIn("Round Bass")};
     const auto one = soundsAt({120, 20}, instruments);
-    CHECK(patterns::ringAlike(one, soundsAt({120, 20}, instruments)));
-    CHECK_FALSE(patterns::ringAlike(one, soundsAt({121, 20}, instruments)));
-    CHECK_FALSE(patterns::ringAlike(one, soundsAt({120, 21}, instruments)));
-    CHECK_FALSE(patterns::ringAlike(one, soundsAt({120, 20}, {builtIn("Kick")})));
+    CHECK(patterns::patternsLookAlike(one, soundsAt({120, 20}, instruments)));
+    CHECK_FALSE(patterns::patternsLookAlike(one, soundsAt({121, 20}, instruments)));
+    CHECK_FALSE(patterns::patternsLookAlike(one, soundsAt({120, 21}, instruments)));
+    CHECK_FALSE(patterns::patternsLookAlike(one, soundsAt({120, 20}, {builtIn("Kick")})));
 
-    // Whoever adds a control that moves a tail hears of it here, because the group will be the Envelope.
+    // Whoever adds a control that moves a tail hears of it here, because the group will be the Envelope. The pitches of
+    // the arpeggiator say nothing here, because it is off.
     for (const auto& control : controlTable()) {
         CAPTURE(control.id);
         auto turned = instruments;
         const auto other = control.defaultValue == control.lowest ? control.highest : control.lowest;
         turned[1].controls[std::string(control.id)] = toStore(control, other);
-        CHECK(patterns::ringAlike(one, soundsAt({120, 20}, turned)) == (control.group != "Envelope"));
+        CHECK(patterns::patternsLookAlike(one, soundsAt({120, 20}, turned)) ==
+              (control.group != "Envelope" && control.control != Control::arpeggio));
     }
 
     const auto withOscillator = [&](const ControlValues& oscillator) {
@@ -555,11 +557,11 @@ TEST_CASE("two songs ring alike when their tempo, their shuffle and the envelope
         return soundsAt({120, 20}, more);
     };
     const auto two = withOscillator({{"release", 900.0}});
-    CHECK_FALSE(patterns::ringAlike(one, two));
-    CHECK_FALSE(patterns::ringAlike(two, one));
-    CHECK_FALSE(patterns::ringAlike(two, withOscillator({{"release", 800.0}})));
-    CHECK(patterns::ringAlike(two, withOscillator({{"release", 900.0}, {"tune", 7.0}})));
-    CHECK(patterns::ringAlike(one, withOscillator({{"release", 900.0}, {"oscillator", "off"}})));
+    CHECK_FALSE(patterns::patternsLookAlike(one, two));
+    CHECK_FALSE(patterns::patternsLookAlike(two, one));
+    CHECK_FALSE(patterns::patternsLookAlike(two, withOscillator({{"release", 800.0}})));
+    CHECK(patterns::patternsLookAlike(two, withOscillator({{"release", 900.0}, {"tune", 7.0}})));
+    CHECK(patterns::patternsLookAlike(one, withOscillator({{"release", 900.0}, {"oscillator", "off"}})));
 }
 
 TEST_CASE("a pattern without a note has no gradient")
