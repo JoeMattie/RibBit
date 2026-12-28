@@ -217,6 +217,10 @@ TEST_CASE("pictures of the arpeggiator: off, on, all at once, with the chord of 
     set("arpeggio_2", 4.0);
     set("arpeggio_3", 7.0);
     rig.keepInEverySize("arp-on");
+    set("arpeggio_speed", std::string{"4_per_3_steps"});
+    rig.keepInEverySize("arp-4-per-3-steps");
+    set("arpeggio_speed", std::string{"1_per_16_steps"});
+    rig.keepInEverySize("arp-1-per-16-steps");
     set("arpeggio_speed", std::string{"all_at_once"});
     rig.keepInEverySize("arp-all-at-once");
 

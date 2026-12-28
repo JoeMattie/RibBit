@@ -1,5 +1,6 @@
 // A song is dragged onto a folder in the SONG window. The files are real, and presses go the whole way through JUCE.
 
+#include "../DoubleClickTime.h"
 #include "OtherSongRig.h"
 #include "files/MovedNote.h"
 #include "files/SynthRules.h"
@@ -842,8 +843,10 @@ TEST_CASE("Version mode: a version that is open in the other place stays there, 
         rig.open(songs.tram);
         rig.settle();
         REQUIRE(rig.songWindow() == nullptr); // It closes when a song opens.
+        const test::DoubleClickTime time{0};  // Or the page would take no click for a moment after that.
         rig.openSongWindow();
         rig.click(rig.button("Version mode"));
+        REQUIRE(rig.songWindow()->songBrowser().isVersionMode());
         if (isInGallery)
             rig.showGallery();
 

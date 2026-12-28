@@ -19,9 +19,9 @@ StereoBlock twoSides(std::vector<float>& samples, int frames)
     return StereoBlock{all.first(half), all.last(half)}.part(0, frames);
 }
 
-float shareOf(Volume amount)
+bool isSwitchedOn(const HeardEffect& effect)
 {
-    return static_cast<float>(amount.value()) / static_cast<float>(Volume::highest);
+    return std::visit([]([[maybe_unused]] const auto& kind) { return kind.isOn; }, effect); // NoEffect needs no object.
 }
 
 } // namespace
@@ -41,17 +41,14 @@ EffectRack::EffectRack(double sampleRateToUse, int mostFrames)
     endsAfterMaster.prepare(fadeFrames);
 }
 
-void EffectRack::filter(const TrackBlocks& tracks,
-    const TrackBlocks& earlier,
-    const EffectPlaces& effects,
-    const std::array<TrackSettings, trackCount>& settings)
+void EffectRack::filter(const TrackBlocks& tracks, const TrackBlocks& earlier, const HeardRack& wanted)
 {
     for (std::size_t number = 0; number < places.size(); ++number) {
         Place& place = places[number];
-        if (const auto* filter = std::get_if<TrackFilter>(&effects[number]); filter && filter->isOn) {
+        if (const auto* filter = std::get_if<HeardFilter>(&wanted.effects[number]); filter && filter->isOn) {
             FilterEffect::Amounts amounts;
             for (std::size_t track = 0; track < amounts.size(); ++track)
-                amounts[track] = shareOf(settings[track].sends[number]);
+                amounts[track] = shareOf(wanted.sends[track][number]);
             place.filter.follow(*filter, amounts);
         } else {
             place.filter.leave();
@@ -61,17 +58,13 @@ void EffectRack::filter(const TrackBlocks& tracks,
     }
 }
 
-void EffectRack::addTo(StereoBlock out,
-    const TrackBlocks& heard,
-    const EffectPlaces& effects,
-    const std::array<TrackSettings, trackCount>& settings,
-    double stepFrames)
+void EffectRack::addTo(StereoBlock out, const TrackBlocks& heard, const HeardRack& wanted, double stepFrames)
 {
     for (std::size_t number = 0; number < places.size(); ++number) {
         Place& place = places[number];
-        follow(place, effects[number]);
-        followSends(place, number, settings);
-        if (std::holds_alternative<NoEffect>(place.effect) || std::holds_alternative<TrackFilter>(place.effect))
+        follow(place, wanted.effects[number]);
+        followSends(place, number, wanted);
+        if (std::holds_alternative<NoEffect>(place.effect) || std::holds_alternative<HeardFilter>(place.effect))
             continue;
         const StereoBlock in = twoSides(incoming, out.frames());
         if (collect(place, heard, in) || !place.isSilent())
@@ -83,10 +76,10 @@ void EffectRack::addTo(StereoBlock out,
 
 void EffectRack::Place::addTo(StereoBlock out, StereoBlock in, double stepFrames)
 {
-    if (const auto* settings = std::get_if<Delay>(&effect)) {
+    if (const auto* settings = std::get_if<HeardDelay>(&effect)) {
         delay.follow(*settings, stepFrames);
         delay.addTo(out, in);
-    } else if (const auto* room = std::get_if<Reverb>(&effect)) {
+    } else if (const auto* room = std::get_if<HeardReverb>(&effect)) {
         reverb.follow(*room, stepFrames);
         reverb.addTo(out, in);
     }
@@ -100,7 +93,7 @@ void EffectRack::Place::addLastTo(StereoBlock out, StereoBlock nothing)
     reverb.clear();
 }
 
-void EffectRack::follow(Place& place, const Effect& wanted)
+void EffectRack::follow(Place& place, const HeardEffect& wanted)
 {
     const float opening = isSwitchedOn(wanted) ? 1.0f : 0.0f;
     if (isFirstBlock) {
@@ -113,16 +106,15 @@ void EffectRack::follow(Place& place, const Effect& wanted)
     place.entrance.moveTo(opening, fadeFrames);
 }
 
-void EffectRack::followSends(
-    Place& place, std::size_t number, const std::array<TrackSettings, trackCount>& settings)
+void EffectRack::followSends(Place& place, std::size_t number, const HeardRack& wanted)
 {
     for (std::size_t track = 0; track < place.sends.size(); ++track) {
-        const float amount = shareOf(settings[track].sends[number]);
+        const HeardValue amount = shareOf(wanted.sends[track][number]);
         // Nobody hears a jump while the place is closed, and later nothing may be left of the way there.
         if (isFirstBlock || place.isClosed())
-            place.sends[track].jumpTo(amount);
+            place.sends[track].jumpTo(amount.now);
         else
-            place.sends[track].moveTo(amount, moveFrames);
+            place.sends[track].follow(amount, moveFrames);
     }
 }
 

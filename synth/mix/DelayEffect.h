@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/model/Effects.h"
+#include "synth/mix/HeardEffects.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/StereoBlock.h"
 
@@ -16,10 +16,12 @@ public:
     explicit EchoLine(double sampleRate);
 
     struct Settings {
-        int frames;       ///< From a sound to its echo.
-        float repeats;    ///< What is left of an echo in the next one. Below 1, or the echoes would never end.
-        float brightness; ///< The share of the way to each new sample. A smaller one lets fewer high tones through.
-        float volume;
+        int frames; ///< From a sound to its echo.
+        /// What is left of an echo in the next one. Below 1, or the echoes would never end.
+        HeardValue repeats;
+        /// The share of the way to each new sample. A smaller one lets fewer high tones through.
+        HeardValue brightness;
+        HeardValue volume;
     };
     /// Counts for what comes next. It moves there without a click, or is there at once while nothing sounds.
     void follow(const Settings& settings);
@@ -63,7 +65,7 @@ public:
 
     /// Counts for what comes next. `stepFrames` is the length of a step now, with half speed, also while the song is
     /// stopped.
-    void follow(const Delay& delay, double stepFrames);
+    void follow(const HeardDelay& delay, double stepFrames);
 
     /// Adds the echoes, and not the sound itself.
     void addTo(StereoBlock out, StereoBlock in);

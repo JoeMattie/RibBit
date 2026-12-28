@@ -35,8 +35,8 @@ Preset pad(std::string name, std::string_view purpose, std::string chord)
 Preset arcade(std::string name, std::string_view purpose, double third)
 {
     return tone(std::move(name), purpose,
-        {{"arpeggio", "on"}, {"arpeggio_2", third}, {"arpeggio_3", 7.0}, {"cutoff", 9000.0}, {"decay", 800.0},
-            {"sustain", 40.0}});
+        {{"arpeggio", "on"}, {"arpeggio_2", third}, {"arpeggio_3", 7.0}, {"arpeggio_speed", "4_per_step"},
+            {"cutoff", 9000.0}, {"decay", 800.0}, {"sustain", 40.0}});
 }
 
 std::vector<Preset> makePresets()

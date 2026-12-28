@@ -217,7 +217,7 @@ void checkArpeggiator(const Search& search)
         Settings running = chord;
         running["arpeggio_speed"] = speed;
         for (const Turn& turn :
-            std::vector<Turn>{{"arpeggio", "off", "on", running}, {"arpeggio_1", 0.0, -24.0, running},
+            std::vector<Turn>{{"arpeggio", "off", "on", running}, {"arpeggio_3", 7.0, -24.0, running},
                 {"arpeggio_2", 4.0, "off", running}, {"arpeggio_4", 12.0, -12.0, running},
                 {"arpeggio_5", "off", 9.0, running}}) {
             CAPTURE(turn.control);
