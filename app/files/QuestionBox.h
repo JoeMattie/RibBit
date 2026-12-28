@@ -30,6 +30,7 @@ public:
     void paint(juce::Graphics&) override;
     void paintOverChildren(juce::Graphics&) override;
     void resized() override;
+    void lookAndFeelChanged() override;
     bool keyPressed(const juce::KeyPress&) override;
     void visibilityChanged() override { focusSafeAnswer(); }
     void parentHierarchyChanged() override { focusSafeAnswer(); }

@@ -19,7 +19,7 @@ A slot holds only one item. A note, a stop, or a pattern break replaces what was
 
 ## How a note is shown
 
-The fill of a note shows its pitch. Low notes are darker than high notes. Neighbouring note names have different hues. A note's border shows its instrument. Each of the 99 instruments has its own colour. The height of a note shows its velocity: louder notes stand higher and softer notes lower.
+The fill of a note shows its pitch. Low notes are darker than high notes. Neighbouring note names have different hues. A note's border shows its instrument. Each of the 99 instruments has a default colour of its own, and you can choose another for its number; see [Choose the colour of an instrument](sounds.md#choose-the-colour-of-an-instrument). The height of a note shows its velocity: louder notes stand higher and softer notes lower.
 
 A stop is always grey. A pattern break shows **END**. The selected slot has a green frame. The cursor slot and the selection also have a frame, and a selection box is red while you draw it and green when you release it. When **Backspace**, **Delete**, or **Clear** erases something, the frame turns red for a moment and then fades back to green; see [Erase](copy-notes.md#erase).
 

@@ -87,6 +87,7 @@ bool haveSameNotes(const Song& before, Song after)
     after.tempo = before.tempo;
     after.shuffle = before.shuffle;
     after.tracks = before.tracks;
+    after.effects = before.effects;
     after.masterVolume = before.masterVolume;
     for (std::size_t index = 0; index < after.instruments.size(); ++index) {
         after.instruments[index].controls = before.instruments[index].controls;
@@ -910,7 +911,7 @@ Press Workspace::pressKey(Pitch pitch, Press slidFrom, const KeyTouch& touch)
         holdTogether(); // Or it would not be clear yet which note the finger leaves.
         waitingKeys.pressTime(when);
     }
-    if (isRecording() && !isDragging() && !isCarrying())
+    if (isRecordingKeys())
         return pressToRecord(note, slidFrom, when);
     WaitingKeys::Key key{.press = held.newPress(), .note = note};
     decideArp(note);
@@ -997,17 +998,19 @@ Press Workspace::pressToWrite(const WaitingKeys::Key& key, Press slidFrom)
 void Workspace::sound(const WaitingKeys::Key& key, int track)
 {
     constexpr bool joins = true; // Another key can hold the same pitch there.
-    if (const auto visit = visitOf(key.press))
+    if (const auto visit = visitOf(key.press)) {
         held.record(key.press, track, asPlayedOn(track, key.note), visit);
-    else
+        silenced = {}; // The engine keeps only the last one of each track.
+    } else {
         held.sound(key.press, track, asPlayedOn(track, key.note), Layer::main, std::nullopt, joins);
+    }
     heldKeys.hold(key.press, key.note.pitch, track);
 }
 
 /// A key that writes sounds as the song will play it.
 Note Workspace::asPlayedOn(int track, Note note) const
 {
-    if (doKeysWrite())
+    if (isWritingKeys() || isRecordingKeys())
         note.instrument = instrumentOn(editor.song(), track, note);
     return note;
 }
@@ -1072,6 +1075,8 @@ void Workspace::settleArp(const WaitingKeys::Answer& answer)
     const ArpKeys& now = waitingArpKeys.isEmpty() ? arpKeys : waitingArpKeys;
     if (now.isHeld())
         held.soundTogether(now.presses(), arpTrack, now.sounding(), false, visit);
+    if (visit)
+        goOnWiping();
     tellHeldArp();
 }
 
@@ -1096,6 +1101,7 @@ void Workspace::recordInArp(const WaitingKeys::Key& key)
     if (own.beginsNote)
         arpKeys.goOnFrom(note);
     tellTakeOfSteps();
+    take->wipeOn({arpTrack});
     if (take->press(arpTrack, noteOfKeys(arpKeys.firstNote(), arpKeys.pitches()), own.visit))
         recorded.placeTogether(key.press, arpTrack);
     else
@@ -1415,7 +1421,7 @@ SlotRect shifted(SlotRect rect, SlotDistance distance)
 
 void Workspace::carrySelection(SlotDistance further)
 {
-    if (isDragging() || (!isCarriedHere() && !pickUpSelection()))
+    if (isDragging() || gridIsCovered || (!isCarriedHere() && !pickUpSelection()))
         return;
     const auto& [tracks, steps] = carried->distance;
     const auto next = limitToGrid(carried->before.slots, {tracks + further.tracks, steps + further.steps});
@@ -1501,6 +1507,17 @@ void Workspace::setWriting(bool shouldWrite)
     tellModeChanged();
 }
 
+void Workspace::setGridCovered(bool isCovered)
+{
+    if (gridIsCovered == isCovered)
+        return;
+    dropCarried();
+    holdTogether();
+    finishChord();
+    gridIsCovered = isCovered;
+    tellModeChanged();
+}
+
 void Workspace::setRecordOn(bool shouldRecord)
 {
     followedInHistory.reset();
@@ -1519,6 +1536,7 @@ void Workspace::beginOrEndTake()
     if (!take)
         return beginTake();
     letGoOfAllRecorded(keyClock());
+    take->setWiping(false);
     if (!playing || showsBack()) // What is done on the back is no part of the take, nor of its Undo step.
         take->finishInSilence();
     if (!take->isWaiting())
@@ -1552,6 +1570,7 @@ void Workspace::endTake()
 {
     hearStepsSoon.stopTimer();
     recorded.clear();
+    silenced = {};
     take.reset();
     collectStepOf(StepOf::nobody);
 }
@@ -1563,6 +1582,7 @@ void Workspace::hearSteps()
     if (!recorded.isEmpty())
         settleWaitingKeys();
     tellTakeOfSteps();
+    silenceWhatIsWiped();
     if (!isRecording() && !take->isWaiting())
         endTake();
 }
@@ -1570,8 +1590,39 @@ void Workspace::hearSteps()
 void Workspace::tellTakeOfSteps()
 {
     heardSteps.update(engine, editor.song().order, playCommand);
+    const bool wipes = isRecording() && toggles.isOn(Toggle::recordingWipes);
+    take->setWiping(wipes);
+    // As long as a key waits, nobody knows on which tracks old notes go from its step on.
+    const auto waiting = wipes ? recorded.waiting() : std::vector<RecordedKeys::Key>{};
     for (const auto& step : heardSteps.steps())
-        take->reach(step.visit);
+        if (waiting.empty() || step.visit.number < waiting.front().visit)
+            take->reach(step.visit);
+}
+
+/// The sound is made ahead, so what is about to be wiped has to be left out before its step begins. A key that waits
+/// sounds already, and an old note on its track would cut it off.
+void Workspace::silenceWhatIsWiped()
+{
+    if (heardSteps.steps().empty())
+        return;
+    std::vector<int> tracksOfWaiting;
+    for (const auto& key : recorded.waiting())
+        if (const auto track = heldKeys.trackOf(key.press))
+            tracksOfWaiting.push_back(*track);
+    const auto next = take->silenceAfter(heardSteps.steps().back().visit, tracksOfWaiting);
+    if (std::exchange(silenced, next) == next)
+        return;
+    for (const int track : next.tracks)
+        engine.leaveOut(track, next.visit);
+}
+
+/// After a key: the take hears of the steps that had to wait for it. The engine keeps only the last step to leave out on
+/// each track, also from a key, so it is told again of the next one.
+void Workspace::goOnWiping()
+{
+    tellTakeOfSteps();
+    silenced = {};
+    silenceWhatIsWiped();
 }
 
 std::uint32_t Workspace::visitAt(LiveEngine::Clock::time_point when) const
@@ -1663,8 +1714,10 @@ Press Workspace::pressToRecord(const Note& note, Press slidFrom, LiveEngine::Clo
     key.hasTrack = track.has_value();
     if (track)
         sound(key, *track); // At once, whatever it turns out to be.
-    if (!hasSlid && waitsInRecording(key, when, areOthersHeld))
+    if (!hasSlid && waitsInRecording(key, when, areOthersHeld)) {
+        silenceWhatIsWiped();
         return key.press;
+    }
     if (!track) {
         recorded.forget(key.press);
         return Press::none;
@@ -1690,7 +1743,8 @@ void Workspace::pressToRecordInArp(const WaitingKeys::Key& key, Press slidFrom, 
     if (waits) {
         if (!areOthersHeld)
             waitingArpKeys = {};
-        return soundWaitingInArp(key);
+        soundWaitingInArp(key);
+        return goOnWiping();
     }
     if (slidFrom != Press::none)
         holdTogether(); // Or it would not be clear yet which note the finger leaves.
@@ -1701,17 +1755,21 @@ void Workspace::pressToRecordInArp(const WaitingKeys::Key& key, Press slidFrom, 
     heldKeys.hold(key.press, key.note.pitch, arpTrack);
     recordInArp(key);
     held.soundTogether(arpKeys.presses(), arpTrack, arpKeys.sounding(), true, visitOf(key.press));
+    goOnWiping();
     tellHeldArp();
 }
 
 void Workspace::writeRecorded(const WaitingKeys::Keys& keys)
 {
     tellTakeOfSteps();
-    for (const auto& [key, track] : recorded.place(keys))
+    const auto placed = recorded.place(keys);
+    take->wipeOn(recorded.tracksOfChord(placed));
+    for (const auto& [key, track] : placed)
         if (track)
             writeRecorded(key, *track);
         else
             refuse(key);
+    goOnWiping();
 }
 
 /// A key that the take does not write is still heard.

@@ -40,6 +40,8 @@ public:
     const Key* find(Press) const;
     std::vector<Press> allDown() const;
     std::uint32_t visitOfNewest() const { return keys.back().visit; }
+    /// Those that have no track for their note yet.
+    std::vector<Key> waiting() const;
 
     void add(Press, Pitch, std::uint32_t visit, int trackOfCursor);
     /// Gives each of these keys a track for its note. Those that count for the same step lie by pitch. A key whose
@@ -47,6 +49,8 @@ public:
     std::vector<Placed> place(WaitingKeys::Keys);
     /// For keys that are written as one note, so that each of them has the same track.
     void placeTogether(Press, int track);
+    /// Where the notes of a chord are written: of these keys, and of the older ones that are still held.
+    std::vector<int> tracksOfChord(const std::vector<Placed>& newest) const;
     void letGo(Press, std::uint32_t visit);
     /// Those that are up and need a stop, each of them once. As long as a key that came before one went up has no
     /// track, it can take that of this one, and then no stop belongs between them.

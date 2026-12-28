@@ -26,6 +26,11 @@ struct SongPlace {
 SongPlace placeOfSong(Disk& disk, const std::filesystem::path& home, const UserFolders& user,
                       const std::filesystem::path& file);
 
+/// Whether this is still the file of a recovered song, right before a save replaces it. Since the look for it, somebody
+/// can have put a link to another file there, and that one can even be equal. Not whether it has come here since then:
+/// the person has agreed to replace this one. Also false when nobody can say.
+bool isStillThere(Disk& disk, const std::filesystem::path& home, const std::filesystem::path& file);
+
 /// The names of all files here that are noted to have come from this one, in whatever state. Nothing when nobody can
 /// say. Somebody can have deleted them.
 std::optional<std::vector<std::filesystem::path>> filesFrom(Disk& disk, const std::filesystem::path& home,

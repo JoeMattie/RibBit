@@ -253,6 +253,14 @@ public:
     /// Only the first of the two.
     bool isGridHeld() const { return gridIsHeld; }
 
+    /// Something lies over the grid, so nobody sees what happens at the cursor. Until it is gone, a piano key only
+    /// sounds, and the buttons and keys that change or select notes are off. Undo and Redo work, and a recording goes
+    /// on.
+    void setGridCovered(bool);
+    bool isGridCovered() const { return gridIsCovered; }
+    /// For those buttons. Some of them need more than this.
+    bool canEditNotes() const { return !isHalfDone() && !gridIsCovered; }
+
     // Clone and Select. After one press they are half done, and never both. All else then waits as during a drag, and
     // the screen stays at its column. They end without changing anything with cancelHalfDone(), with a press on the
     // other button, and when the cursor, the selection or the column on screen changes. Neither button does anything
@@ -301,6 +309,8 @@ public:
     /// isRecordOn(), and the notes are in view. All that changes the song from then on is one undo step, until the last
     /// note or stop that waits for its step is written.
     bool isRecording() const { return playing && recordOn && writing && !showsBack(); }
+    /// Whether every change to the song goes into the undo step of a recording now, also while its last note still waits.
+    bool hasOpenTake() const { return take.has_value(); }
     /// Turns Record off and writes at once what still waits, where the song would go next. The music goes on.
     void finishRecording();
     /// Looks which steps have begun, and writes what waits for them. It happens by itself every few milliseconds, so
@@ -362,7 +372,8 @@ public:
     /// For Shift with an arrow key: moves what is selected this much further and writes it at once, so that a playing
     /// song is heard with it. What it only passes over comes back. All of it is one step to undo, until dropCarried().
     /// Until then the keys only sound, and the column stays on screen. It stops at the edges of the grid. It does
-    /// nothing when only empty slots are selected, and while a finger holds the grid or Clone or Select waits.
+    /// nothing when only empty slots are selected, while a finger holds the grid or Clone or Select waits, and while
+    /// something covers the grid.
     /// A chord whose keys are held is over first, as if they had gone up.
     void carrySelection(SlotDistance further);
     /// Shift is up: what was carried stays where it is now. Another change to the song or the selection has ended it too.
@@ -553,8 +564,11 @@ private:
     bool edit(const Command&);
     void collectStepOf(StepOf);
     void endSteps();
-    bool doKeysWrite() const { return writing && !showsBack() && !isDragging() && !isCarrying(); }
-    bool isWritingKeys() const { return doKeysWrite() && !isRecording(); }
+    bool isWritingKeys() const
+    {
+        return writing && !gridIsCovered && !showsBack() && !isDragging() && !isCarrying() && !isRecording();
+    }
+    bool isRecordingKeys() const { return isRecording() && !isDragging() && !isCarrying(); }
     bool showsBack() const { return sideInView == PatternSide::automation; }
     Press pressToWrite(const WaitingKeys::Key&, Press slidFrom);
     bool pressToHear(const WaitingKeys::Key&, Press slidFrom);
@@ -587,6 +601,8 @@ private:
     void beginTake();
     void endTake();
     void tellTakeOfSteps();
+    void silenceWhatIsWiped();
+    void goOnWiping();
     Press pressToRecord(const Note&, Press slidFrom, LiveEngine::Clock::time_point when);
     bool waitsInRecording(const WaitingKeys::Key&, LiveEngine::Clock::time_point when, bool areOthersHeld);
     void pressToRecordInArp(const WaitingKeys::Key&, Press slidFrom, bool waits, bool areOthersHeld);
@@ -747,6 +763,7 @@ private:
     std::optional<Identity> followedInHistory; // Plays on while Undo and Redo keep showing it.
     bool hasEnteredColumn = false;  // Playback has, and it is not on screen yet because of a drag.
     bool gridIsHeld = false;
+    bool gridIsCovered = false;
     std::optional<HalfDoneHere> halfDone;
 
     HeldNotes held;
@@ -773,6 +790,7 @@ private:
     HeardSteps heardSteps;
     juce::TimedCallback hearStepsSoon{[this] { hearSteps(); }};
     RecordedKeys recorded;
+    Take::Silence silenced; // What the engine was told last.
 
     // What the listeners were told last.
     bool toldPlaying = false;

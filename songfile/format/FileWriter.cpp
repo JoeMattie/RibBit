@@ -2,6 +2,7 @@
 
 #include "songfile/format/AutomationRules.h"
 #include "songfile/format/ColourText.h"
+#include "songfile/format/DrawnWaveText.h"
 #include "songfile/format/FileKind.h"
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/JsonWriter.h"
@@ -11,11 +12,18 @@
 #include <cmath>
 #include <span>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace iconsequence {
 
 namespace {
+
+bool usesEffects(const Song& song)
+{
+    return song.effects != usualEffects()
+        || std::ranges::any_of(song.tracks, [](const TrackSettings& track) { return track.sends != noSends; });
+}
 
 /// Remembers whether everything it wrote kept to the limits, and writes no more once it did not.
 class FileWriter {
@@ -32,6 +40,8 @@ private:
     void writeSongFields(const Song& song);
     void writeShape();
     void writeTrack(const TrackSettings& track);
+    void writeEffects(const EffectPlaces& effects);
+    void writeSettings(const Delay& delay);
     void writeInstrument(int number, const Instrument& sound);
     void writeSavedSounds(const std::vector<Instrument>& sounds);
     void writeSoundFields(const Instrument& sound);
@@ -98,6 +108,9 @@ void FileWriter::writeSong(const Song& song)
     for (const TrackSettings& track : song.tracks)
         writeTrack(track);
     json.endList();
+
+    if (usesEffects(song))
+        writeEffects(song.effects);
 
     json.name("master");
     json.beginObject();
@@ -170,6 +183,45 @@ void FileWriter::writeTrack(const TrackSettings& track)
     whole("volume", track.volume.value());
     flag("mute", track.mute);
     flag("solo", track.solo);
+    if (track.sends != noSends) {
+        json.name("sends");
+        json.beginList();
+        for (const Volume amount : track.sends)
+            json.whole(amount.value());
+        json.endList();
+    }
+    json.endObject();
+}
+
+/// Only the places that hold something.
+void FileWriter::writeEffects(const EffectPlaces& effects)
+{
+    json.name("effects");
+    json.beginList();
+    for (std::size_t place = 0; place < effects.size(); ++place) {
+        const auto* delay = std::get_if<Delay>(&effects[place]);
+        if (!delay)
+            continue;
+        json.beginObject();
+        whole("place", static_cast<int>(place) + 1);
+        text("kind", "delay");
+        if (!delay->isOn)
+            flag("on", false);
+        writeSettings(*delay);
+        json.endObject();
+    }
+    json.endList();
+}
+
+void FileWriter::writeSettings(const Delay& delay)
+{
+    json.name("settings");
+    json.beginObject();
+    whole("left", delay.left.value());
+    whole("right", delay.right.value());
+    whole("repeats", delay.repeats.value());
+    whole("high_cut", delay.highCut.value());
+    whole("volume", delay.volume.value());
     json.endObject();
 }
 
@@ -250,7 +302,7 @@ void FileWriter::writeSettings(const SoundSettings& settings, const SoundRules& 
     bool first = true;
     for (const auto& [id, value] : settingsForFile(settings, known)) {
         const SettingRule* rule = ruleForName(id, known);
-        const bool counts = isUnknown(rule, value);
+        const bool counts = isUnknown(rule, value) || std::holds_alternative<DrawnWave>(value); // As older releases do.
         if (counts && unknownBytes + leastBytesInSong(id, value) > mostUnknownBytes) {
             withinLimits = false;
             return;
@@ -269,6 +321,8 @@ void FileWriter::writeSetting(const SettingRule* rule, const ControlValue& value
 {
     if (const auto* unknown = std::get_if<UnknownValue>(&value))
         json.compact(unknown->json, mostSize);
+    else if (const auto* wave = std::get_if<DrawnWave>(&value))
+        json.compact(drawnWaveText(*wave), mostSize);
     else if (const auto* choice = std::get_if<std::string>(&value))
         json.text(*choice);
     else if (rule && rule->whole)
@@ -401,6 +455,12 @@ int versionFor(const Instrument& sound, const FileKind& kind, const SoundRules& 
 {
     if (usesArpeggiator(sound.controls, rules))
         return kind.arpeggiatorVersion;
+    const auto hasDrawnWave = [](const SoundSettings& settings) {
+        return settings.contains(std::string(drawnWaveSetting));
+    };
+    if (knowsDrawnWaves(rules)
+        && (hasDrawnWave(sound.controls) || std::ranges::any_of(sound.otherOscillators, hasDrawnWave)))
+        return kind.drawnWaveVersion;
     if (hasOtherOscillators(sound) || hasLateSetting(sound.controls, rules))
         return kind.oscillatorVersion;
     switch (widthInFile(sound.controls, rules)) {
@@ -440,6 +500,8 @@ std::size_t leastBytesInSong(std::string_view id, const ControlValue& value)
     std::size_t bytes = around + id.size();
     if (const auto* unknown = std::get_if<UnknownValue>(&value))
         bytes += unknown->json.size();
+    else if (const auto* wave = std::get_if<DrawnWave>(&value))
+        bytes += drawnWaveText(*wave).size();
     else if (const auto* text = std::get_if<std::string>(&value))
         bytes += text->size() + 2;
     return bytes;
@@ -455,6 +517,8 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
     for (const std::vector<Instrument>* sounds : {&song.instruments, &song.savedSounds})
         for (const Instrument& sound : *sounds)
             version = std::max(version, versionFor(sound, songFile, rules));
+    if (usesEffects(song))
+        version = std::max(version, effectsVersion);
     FileWriter writer(rules);
     writer.beginFile(songFile, version);
     writer.writeSong(song);

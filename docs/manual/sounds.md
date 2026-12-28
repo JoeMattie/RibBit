@@ -20,6 +20,18 @@ Notes on tracks silenced by **MUTE** or **SOLO** do not count. The playing colum
 
 Every new choice ends the previous preview, also when the new choice is silent. **Stop**, Undo, Redo, and another instrument number end it too, with its usual short release. **Play** cuts it off in 5 ms. Choosing an instrument number with the arrows is silent.
 
+## Choose the colour of an instrument
+
+Each instrument number has a colour, which shows on its number and on the borders of its notes. Right-click the coloured number in the instrument row, or click the number and choose **Change colour...** in its list. A picker opens under the number.
+
+- Drag **Hue**, **Saturation**, or **Brightness** to set the colour. The value is shown beside each name. The number and its notes change while you drag.
+- While you drag a slider, Escape brings the old colour back and leaves the picker open. Escape again closes it.
+- **Randomize** picks any colour. **Reset to default** brings back the usual colour for that number; it is grey while the instrument already has its default colour.
+- With the keyboard, Tab goes to the sliders, and the arrow keys change them by one. One drag is one step for **Undo**, and so is a wheel turn or a held arrow.
+- The colour belongs to the instrument number and is saved with the song. It stays when you load another sound into that number. **Copy** makes a new instrument number with its own default colour, so it does not take the colour along. An own sound preset does not keep a colour either. An empty instrument slot has no colour to change.
+
+![The RibBit main window from 0.1.0-test.52 with the colour picker open under the number of instrument 7, Lead. The picker lies over part of the piano and the right side of the bottom two rows of the left shelf. It shows Hue 315°, Saturation 44%, and Brightness 100%, with a coloured bar and marker for each, then Randomize and a grey Reset to default. Its label says Colour of instrument 7. Pattern 03 in the bottom row of column 5 is chosen and the E-5 note at track 13, step 1 is selected in the test song Pond at midnight. Record is beside Volume in the upper control row, and the instrument row shows Lead with Metro and ½ Speed left of Edit.](../images/colour-picker.png)
+
 ## Edit the sound
 
 The Synth panel lies over the lower part of the page, under the tracks, so the notes stay in view. Its title row shows the instrument number, sound name, the arrows, **Save as**, **Drum**, and **Hold to hear**. **Hold to hear** plays the sound while you hold it, because the panel covers the keyboard. It plays the note under the cursor, or C-2 if there is none, on the cursor's track and takes over that track while held, so it can end a long note of the song there.
@@ -91,6 +103,6 @@ A sound made with a newer version that this version can read says so when loaded
 
 ## Manage instruments
 
-Use the arrows in the instrument row to move between instrument slots. **Copy** beside the instrument row creates a new instrument by copying the current one, so you can change the copy without losing the original. **Set notes** gives selected notes the current instrument. With **Instrument Track Lock Mode** on, each track plays its own instrument, the instrument row shows the instrument of the cursor's track, and **Set notes** and **Copy** are off; see [Options](controls.md#options) and [Tracks, sounds, and mixing](tracks-and-sounds.md#instrument-track-lock-mode). See [Write and edit notes](write-notes.md#change-a-notes-instrument).
+Use the arrows in the instrument row to move between instrument slots. **Copy** beside the instrument row creates a new instrument by copying the current one, so you can change the copy without losing the original. The new number starts with its own default colour; see [Choose the colour of an instrument](#choose-the-colour-of-an-instrument). **Set notes** gives selected notes the current instrument. With **Instrument Track Lock Mode** on, each track plays its own instrument, the instrument row shows the instrument of the cursor's track, and **Set notes** and **Copy** are off; see [Options](controls.md#options) and [Tracks, sounds, and mixing](tracks-and-sounds.md#instrument-track-lock-mode). See [Write and edit notes](write-notes.md#change-a-notes-instrument).
 
 [Back to the RibBit manual](../manual.md)

@@ -27,7 +27,6 @@ public:
     void goOnFrom(const Note& note) { first = note; }
 
     bool isEmpty() const { return keys.empty(); }
-    bool contains(Press press) const { return keys.contains(press); }
     bool isHeld() const { return !presses().empty(); }
     std::vector<Press> presses() const; ///< Of the keys that are down.
     std::vector<Pitch> pitches() const; ///< Of all keys, from the lowest on, each once.
