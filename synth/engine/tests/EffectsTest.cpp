@@ -384,6 +384,17 @@ TEST_CASE("a setting of an effect slides evenly for the ear, and is on time all 
             return still(TrackFilter{.cutoff = cutoff, .resonance = Resonance{40}});
         };
     }
+    SUBCASE("the frequency of a band of an EQ, in octaves too")
+    {
+        control = "effect.1.eq.band.2.frequency";
+        last = 12800;
+        stillAt = [&](double share) {
+            Eq eq;
+            eq.bands[1] = {.frequency = EqFrequency{static_cast<int>(std::lround(200 * std::pow(64, share)))},
+                .gain = EqGain{EqGain::highest}};
+            return still(eq);
+        };
+    }
     SUBCASE("Resonance")
     {
         control = "effect.1.filter.resonance";

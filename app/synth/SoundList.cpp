@@ -13,6 +13,8 @@ constexpr int shelfHeadingHeight = 15;
 constexpr int gapBetweenLists = 14;
 constexpr int secondsToConfirm = 4;
 constexpr int secondsToRead = 6;
+constexpr auto howToMove = "\nDrag it onto one of your folders to move it there, or onto This song to copy it";
+constexpr auto howToCopy = "\nDrag it onto one of your folders to copy it there";
 
 // The name of the sound is there in full, so that nobody takes "Bass 12" for "Bass 13". When the room is too small, the
 // letters get smaller, and then the name of the folder shorter.
@@ -190,7 +192,7 @@ public:
     {
         // A long name does not fit on the button.
         setTooltip(toText(entry.isBuiltIn() ? entry.purpose : sound.name) +
-                   (ownNumber() > 0 ? "\nDrag it onto one of your folders to move it there" : ""));
+                   (entry.isBuiltIn() ? "" : (entry.isOwn() ? howToMove : howToCopy)));
         onClick = [this, &list] {
             if (list.sounds->isScrolling() || list.drag.takesRelease())
                 return;
@@ -207,13 +209,7 @@ public:
         };
     }
 
-    // 0 for a built-in one, and for one that the song keeps.
-    OwnPresetNumber ownNumber() const
-    {
-        const auto* number = std::get_if<OwnPresetNumber>(&which.first);
-        return number != nullptr ? *number : 0;
-    }
-
+    bool isBuiltIn() const { return which.first == SoundId{}; }
     bool shows(const PresetList::Entry& entry) const { return sound == *entry.sound && which == whichIs(entry); }
 
     const WhichSound which;
@@ -228,7 +224,7 @@ public:
     InstrumentButton(SoundList& list, InstrumentNumber itsNumber) : number(itsNumber)
     {
         onClick = [this, &list] {
-            if (list.instruments->isScrolling())
+            if (list.instruments->isScrolling() || list.dragInUse.takesRelease())
                 return;
             const auto isChosenAgain = list.instrument.hasSoundOf(number);
             auto& player = list.preview;
@@ -242,7 +238,8 @@ public:
         const auto shownNumber = juce::String(number.value());
         setButtonText(shownNumber + " " + name);
         setTitle("Instrument " + shownNumber + ": " + name);
-        setTooltip("The sound of instrument " + shownNumber + ", " + name); // A long name does not fit on the button.
+        // A long name does not fit on the button.
+        setTooltip("The sound of instrument " + shownNumber + ", " + name + howToCopy);
     }
 
     const InstrumentNumber number;
@@ -257,17 +254,21 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
       drag(sounds->view(), folders->view(),
            {.entryOn = [this](const juce::MouseEvent& press) -> std::optional<SoundDrag::Entry> {
                 const auto* button = dynamic_cast<const SoundButton*>(press.eventComponent);
-                if (button == nullptr || button->ownNumber() == 0 || isSaving)
+                if (button == nullptr || button->isBuiltIn() || isSaving)
                     return std::nullopt;
-                return SoundDrag::Entry{button->ownNumber(), button->getButtonText()};
+                return SoundDrag::Entry{button->which.first, button->getButtonText()};
             },
-            .targetAt = [this](juce::Point<int> place) -> std::optional<std::string> {
-                const auto* button = static_cast<const FolderButton*>(folders->buttonAt(place));
-                if (button == nullptr || button->folder.kind != SoundFolder::Kind::own || button->folder == chosen)
-                    return std::nullopt;
-                return button->folder.name;
-            },
-            .areaAt = [this](juce::Point<int> place) { return folders->areaAt(place); }})
+            .targetAt = [this](juce::Point<int> place) { return targetAt(place); },
+            .areaAt = [this](juce::Point<int> place) { return folders->areaAt(place); }}),
+      dragInUse(instruments->view(), folders->view(),
+                {.entryOn = [this](const juce::MouseEvent& press) -> std::optional<SoundDrag::Entry> {
+                     const auto* button = dynamic_cast<const InstrumentButton*>(press.eventComponent);
+                     if (button == nullptr || isSaving)
+                         return std::nullopt;
+                     return SoundDrag::Entry{button->number, button->getButtonText()};
+                 },
+                 .targetAt = [this](juce::Point<int> place) { return targetAt(place); },
+                 .areaAt = [this](juce::Point<int> place) { return folders->areaAt(place); }})
 {
     setTitle("Sounds");
     heading.setFont(look::font::label());
@@ -292,8 +293,10 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
         else if (!toDelete)
             askBeforeDeleting(owned);
     };
-    drag.changed = [this] { showTarget(); };
-    drag.dropped = [this](OwnPresetNumber sound, const std::string& folder) { onMove(sound, folder); };
+    for (auto* sound : {&drag, &dragInUse}) {
+        sound->changed = [this] { showTarget(); };
+        sound->dropped = [this](const auto& what, const SoundFolder& folder) { onDrop(what, folder); };
+    }
     newFolder.setTooltip("Makes a folder for your own sounds");
     done.setTooltip("Goes back to the controls of this sound");
 
@@ -454,12 +457,20 @@ void SoundList::showFolders()
     showTarget();
 }
 
+std::optional<SoundFolder> SoundList::targetAt(juce::Point<int> place) const
+{
+    const auto* button = static_cast<const FolderButton*>(folders->buttonAt(place));
+    if (button == nullptr || button->folder.kind == SoundFolder::Kind::defaults || button->folder == chosen)
+        return std::nullopt;
+    return button->folder;
+}
+
 // Where the sound goes that the mouse is dragging.
 void SoundList::showTarget()
 {
     for (const auto& button : folders->all()) {
         auto& target = static_cast<FolderButton&>(*button);
-        target.setTarget(target.folder.kind == SoundFolder::Kind::own && drag.target() == target.folder.name);
+        target.setTarget(drag.target() == target.folder || dragInUse.target() == target.folder);
     }
 }
 

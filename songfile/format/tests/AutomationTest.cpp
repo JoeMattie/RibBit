@@ -157,7 +157,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(automatedSendsVersion == 14); // Songs out there have this number, so it stays.
     CHECK(automatedSettingsVersion > eqVersion);
     CHECK(automatedSwitchesVersion > automatedSettingsVersion);
-    CHECK(songFile.version >= automatedSwitchesVersion);
+    CHECK(automatedBandsVersion > automatedSwitchesVersion);
+    CHECK(songFile.version >= automatedBandsVersion);
     const auto numberOf = [](const std::string& control, const ControlValue& value) {
         const std::string text = textOf(songWith({.changes = {{"track.1.volume", 5.0}, {control, value}}}));
         const std::string field = "\"formatVersion\": ";
@@ -169,9 +170,11 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     for (const EffectControl& control : effectControls()) {
         CAPTURE(control.setting);
         const std::string name = "effect.8." + std::string(control.kind) + "." + std::string(control.setting);
-        const int wanted = control.words.empty() ? automatedSettingsVersion : automatedSwitchesVersion;
+        const int numberOfAmount = control.kind == "eq" ? automatedBandsVersion : automatedSettingsVersion;
+        const int wanted = control.words.empty() ? numberOfAmount : automatedSwitchesVersion;
         CHECK(numberOf(name, control.stored(control.highest)) == wanted);
     }
+    CHECK(numberOf("effect.8.eq.band.6.gain", UnknownValue{"5"}) == automationVersion);
     CHECK(numberOf("effect.8.chorus.depth", UnknownValue{"5"}) == automationVersion);
     // What this app does not know has the number of a newer one, which is not known here.
     CHECK(numberOf("track.16.send_9", UnknownValue{"5"}) == automationVersion);
@@ -275,6 +278,10 @@ TEST_CASE("wrong values are moved into range, and a change that makes no sense i
              {R"("effect.3.reverb.gap_steps": 0.72)", {{"effect.3.reverb.gap_steps", 0.7}}},
              {R"("effect.3.compressor.ratio": 4.4)", {{"effect.3.compressor.ratio", 4.5}}},
              {R"("effect.3.compressor.gain": 1e300)", {{"effect.3.compressor.gain", 24.0}}},
+             {R"("effect.3.eq.band.1.frequency": 30000)", {{"effect.3.eq.band.1.frequency", 20000.0}}},
+             {R"("effect.3.eq.band.2.gain": -3.3)", {{"effect.3.eq.band.2.gain", -3.5}}},
+             {R"("effect.3.eq.band.5.q": 0.1)", {{"effect.3.eq.band.5.q", 0.3}}},
+             {R"("effect.3.eq.band.2.gain": "bell")", {}},
              {R"("effect.3.delay.left": "2_steps")", {}},
              {R"("effect.3.filter.on": 1)", {}},
              {R"("instrument.1.cutoff": "loud")", {}},
