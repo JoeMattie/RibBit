@@ -38,7 +38,7 @@ struct DelayedRig {
     std::string steps() const { return stepsOf(editor.song(), 16); }
 
     double delay;
-    Clock::time_point now{std::chrono::seconds{1000}};
+    LiveEngine::Clock::time_point now{std::chrono::seconds{1000}};
     int passed = 0;
     Editor editor;
     LiveEngine engine;

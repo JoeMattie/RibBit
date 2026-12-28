@@ -16,6 +16,8 @@ public:
 
     void mouseDown(const juce::MouseEvent& event) override
     {
+        if (isPressFromOther(event))
+            return;
         followsClick = event.getNumberOfClicks() > 1;
         if (!followsClick)
             stepIsOver();
@@ -24,6 +26,8 @@ public:
 
     void mouseDrag(const juce::MouseEvent& event) override
     {
+        if (isFromOther(event))
+            return;
         if (event.mouseWasDraggedSinceMouseDown() && std::exchange(followsClick, false))
             stepIsOver(); // That was a click, and this is a drag.
         VolumeSlider::mouseDrag(event);
@@ -32,7 +36,7 @@ public:
     void mouseUp(const juce::MouseEvent& event) override
     {
         VolumeSlider::mouseUp(event);
-        if (event.mouseWasDraggedSinceMouseDown())
+        if (event.mouseWasDraggedSinceMouseDown() && !isFromOther(event))
             stepIsOver();
     }
 
