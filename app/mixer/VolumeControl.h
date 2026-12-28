@@ -50,6 +50,12 @@ public:
     // The slider was moved, and the amount is the same as before, such as at an end.
     std::function<void(Volume)> onStay = [](Volume) {};
 
+    // For an amount that automation moves while the song plays. A drag and a number that is being typed keep what the
+    // first one gives, so that the amount stays under the hand. The second one is the amount that they change, which is
+    // another one than show() gets then. Escape brings that one back.
+    std::function<HeardControls::Token()> keepStill = [] { return nullptr; };
+    std::function<Volume()> ownVolume = [this] { return slider->volume(); };
+
     // Marks it as one that the automation note on the controls changes. When what somebody does here goes into another
     // note than before, or into none, this forgets a drag that was meant for that one.
     void showInNote(bool isInNote, const std::optional<AutomationNoteAt>& goesInto);
@@ -85,6 +91,10 @@ private:
     bool isInNote = false, wasInNoteBeforeDrag = false;
     std::optional<AutomationNoteAt> noteToChange; // What somebody does here goes into it.
     bool isInputOutdated = false; // It was meant for another amount, another note or another song.
+    bool hasTyped = false;        // Or else the field still holds the amount that was there when it opened.
+
+    HeardControls::Token handOnSlider, handOnNumber;
+    std::optional<Volume> ownBeforeDrag; // From the first movement on.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VolumeControl)
 };

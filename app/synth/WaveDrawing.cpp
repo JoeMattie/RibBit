@@ -23,7 +23,7 @@ void WaveDrawing::begin()
         return;
     cancel();
     const auto place = *instrument.oscillatorHere();
-    begun = Begun{place, *instrument.waveOf(place)};
+    begun = Begun{place, *instrument.waveOf(place), instrument.keepStill(controlInfo(Control::waveform))};
     onBeginOrEnd();
 }
 
