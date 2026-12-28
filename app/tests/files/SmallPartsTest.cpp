@@ -59,6 +59,7 @@ TEST_CASE("the song files know every control of the synth")
         CHECK(rule.highest == highestNumber(info));
         CHECK(rule.choices.size() == info.choices.size());
         CHECK(rule.startingValue == toStore(info, info.defaultValue));
+        CHECK(rule.whenMissing == (rule.id == "arpeggio_speed" ? ControlValue{"4_per_step"} : rule.startingValue));
         CHECK(rule.canBeOff == canBeOff(info));
         CHECK(rule.leftOutUnlessChanged == info.cameLater);
         CHECK(rule.ofWholeSound == info.ofWholeSound);

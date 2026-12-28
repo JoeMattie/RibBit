@@ -45,7 +45,7 @@ Settings with(Settings settings, const Settings& more)
     return settings;
 }
 
-/// What is not in the list is off.
+/// What is not in the list is off. It begins with the root, which is always 0.
 Settings arpeggio(const char* speed, const Pitches& pitches)
 {
     Settings settings{{"arpeggio", "on"}, {"arpeggio_speed", speed}};
@@ -146,22 +146,31 @@ std::vector<float> performed(
 
 } // namespace
 
-TEST_CASE("the arpeggiator plays its pitches in the order of the boxes, over and over, without those that are off")
+TEST_CASE("the arpeggiator plays the note and then its pitches in the order of the boxes, over and over, without those that "
+          "are off")
 {
     CHECK(heardInNote(arpeggio("1_per_step", {0, 4, 7, 12, 16}), 11) == Pitches{0, 4, 7, 12, 16, 0, 4, 7, 12, 16, 0});
-    CHECK(heardInNote(arpeggio("1_per_step", {12, 7, 4, 0}), 5) == Pitches{12, 7, 4, 0, 12});
-    CHECK(heardInNote(arpeggio("1_per_step", {-24, 24}), 4) == Pitches{-24, 24, -24, 24});
-    CHECK(heardInNote(arpeggio("1_per_step", {5}), 3) == Pitches{5, 5, 5});
+    CHECK(heardInNote(arpeggio("1_per_step", {0, 12, 7, -5}), 5) == Pitches{0, 12, 7, -5, 0});
+    CHECK(heardInNote(arpeggio("1_per_step", {0, -24, 24}), 4) == Pitches{0, -24, 24, 0});
 
-    Settings gap = arpeggio("1_per_step", {12, 0, 3, -7});
+    Settings gap = arpeggio("1_per_step", {0, 12, 3, -7});
     gap["arpeggio_2"] = "off";
-    CHECK(heardInNote(gap, 5) == Pitches{12, 3, -7, 12, 3});
+    CHECK(heardInNote(gap, 5) == Pitches{0, 3, -7, 0, 3});
+}
+
+TEST_CASE("the note itself always comes first, whatever a sound says about it")
+{
+    for (const Setting& root : {Setting(5), Setting("off"), Setting(-24)}) {
+        Settings settings = arpeggio("1_per_step", {0, 4, 7});
+        settings["arpeggio_1"] = root;
+        CHECK(heardInNote(settings, 4) == Pitches{0, 4, 7, 0});
+    }
 }
 
 TEST_CASE("an arp note plays its own chord, whether Arp is on or off, and takes only the speed from its instrument")
 {
     const Note chord = withChord(noteOf(typed), {0, 3, 10});
-    Settings boxes = arpeggio("1_per_step", {5, -7});
+    Settings boxes = arpeggio("1_per_step", {0, 5, -7});
     CHECK(heardInNote(boxes, 5, 1, chord) == Pitches{0, 3, 10, 0, 3});
     boxes["arpeggio"] = "off";
     CHECK(heardInNote(boxes, 5, 1, chord) == Pitches{0, 3, 10, 0, 3});
@@ -169,8 +178,8 @@ TEST_CASE("an arp note plays its own chord, whether Arp is on or off, and takes 
     CHECK(heardInNote(boxes, 2, 2, chord) == Pitches{0, 3, 10, 0});
     CHECK(heardInNote({{"arpeggio_speed", "1_per_step"}}, 3, 1, withChord(noteOf(typed - 30), {30})) == Pitches(3, 0));
 
-    // Even with none of them left, it stays an arp note, and the boxes are nothing to it.
-    CHECK(heardInNote(arpeggio("1_per_step", {5, -7}), 3, 1, withChord(noteOf(typed), {})) == Pitches{0, 0, 0});
+    // Also with nothing but the note left, it stays an arp note, and the boxes are nothing to it.
+    CHECK(heardInNote(arpeggio("1_per_step", {0, 5, -7}), 3, 1, withChord(noteOf(typed), {})) == Pitches{0, 0, 0});
 }
 
 TEST_CASE("Speed is how many pitches there are in a step")
@@ -192,7 +201,7 @@ TEST_CASE("with Arp off, without a pitch or with nothing but the note itself, on
     const std::vector<float> sound = performed(plain);
     for (const char* speed : {"4_per_step", "all_at_once"}) {
         CAPTURE(speed);
-        Settings off = arpeggio(speed, {5, -7, 12, 24, 0});
+        Settings off = arpeggio(speed, {0, -7, 12, 24, 5});
         off["arpeggio"] = "off";
         CHECK(performed(with(plain, off)) == sound);
         CHECK(performed(with(plain, arpeggio(speed, {}))) == sound);
@@ -221,7 +230,7 @@ TEST_CASE("All at once plays the pitches together as one voice, as loud as one n
 
 TEST_CASE("Speed can go to All at once and back in a note that sounds, and then the run begins with the first pitch")
 {
-    const Pitches chord{3, 8, 0};
+    const Pitches chord{0, 3, 8};
     Recorder recorder({sineWith(arpeggio("1_per_step", chord))});
     recorder.start(noteOf(typed));
     recordSteps(recorder, 2);
@@ -231,8 +240,8 @@ TEST_CASE("Speed can go to All at once and back in a note that sounds, and then 
     recorder.set(1, sineWith(arpeggio("1_per_step", chord)));
     recordSteps(recorder, 2);
     const Pitches found = heard(recorder);
-    CHECK(Pitches(found.begin(), found.begin() + 2) == Pitches{3, 8});
-    CHECK(Pitches(found.end() - 2, found.end()) == Pitches{3, 8});
+    CHECK(Pitches(found.begin(), found.begin() + 2) == Pitches{0, 3});
+    CHECK(Pitches(found.end() - 2, found.end()) == Pitches{0, 3});
 }
 
 TEST_CASE("in a glide each pitch goes to the one in its place, and a note without a chord takes no part of it along")
@@ -327,7 +336,7 @@ TEST_CASE("switched on in a note that sounds, it begins with the first pitch, an
     Recorder recorder({sineWith({})});
     recorder.start(noteOf(typed));
     recordSteps(recorder, 1);
-    const Settings running = sineWith(arpeggio("1_per_step", {3, 7, 12, 0}));
+    const Settings running = sineWith(arpeggio("1_per_step", {0, 3, 7, 12}));
     recorder.set(1, running);
     recordSteps(recorder, 2);
     recorder.set(1, with(running, {{"arpeggio_3", -2.0}}));
@@ -336,7 +345,7 @@ TEST_CASE("switched on in a note that sounds, it begins with the first pitch, an
     recordSteps(recorder, 2);
     recorder.set(1, running);
     recordSteps(recorder, 2);
-    CHECK(heard(recorder) == Pitches{0, 3, 7, -2, 0, 0, 3, 7});
+    CHECK(heard(recorder) == Pitches{0, 0, 3, -2, 0, 0, 0, 3});
 }
 
 TEST_CASE("all oscillators and their subs run together")
@@ -356,27 +365,27 @@ TEST_CASE("all oscillators and their subs run together")
 
 TEST_CASE("with All at once each sub plays below the first pitch only")
 {
-    Recorder recorder({sineWith(with(arpeggio("all_at_once", {5, 0, 9}), {{"sub_level", 60.0}}))});
+    Recorder recorder({sineWith(with(arpeggio("all_at_once", {0, 5, 9}), {{"sub_level", 60.0}}))});
     recorder.start(noteOf(typed));
     recordSteps(recorder, 1);
-    const std::vector<double> subs = loudnessOf({5 - 12, 0 - 12, 9 - 12}, recorder, 0);
+    const std::vector<double> subs = loudnessOf({0 - 12, 5 - 12, 9 - 12}, recorder, 0);
     CHECK(subs[0] > 0.3);
     CHECK(subs[1] < 0.02);
     CHECK(subs[2] < 0.02);
 }
 
-TEST_CASE("one pitch alone sounds as if the note had been typed there, with every wave and with its sub")
+TEST_CASE("one pitch of a chord alone sounds as if the note had been typed there, with every wave and with its sub")
 {
     for (const ControlChoice& wave : controlInfo(Control::waveform).choices) {
         CAPTURE(wave.id);
         const Settings plain{{"waveform", std::string(wave.id).c_str()}, {"sub_level", 50.0}, {"width", 30.0}};
-        const auto played = [](const Settings& settings, int pitch) {
-            Recorder recorder({settings});
-            recorder.start(noteOf(pitch));
+        const auto played = [&](const Note& note) {
+            Recorder recorder({plain});
+            recorder.start(note);
             recorder.recordSeconds(0.4);
             return recorder.left;
         };
-        CHECK(largestGap(played(with(plain, arpeggio("4_per_step", {12})), 48), played(plain, 60)) < 0.0001);
+        CHECK(largestGap(played(withChord(noteOf(48), {12})), played(noteOf(60))) < 0.0001);
     }
 }
 
@@ -438,7 +447,7 @@ TEST_CASE("the arpeggiator allocates and frees no memory, also while its control
     recorder.start(noteOf(60));
     const Note next = withChord(noteOf(62, true), {0, 3, 7, 10, 14});
     for (const char* speed : {"8_per_step", "all_at_once", "4_per_step"})
-        for (const Pitches& pitches : std::vector<Pitches>{{0, 4, 7, 12, 16}, {-24, 24}, {}}) {
+        for (const Pitches& pitches : std::vector<Pitches>{{0, 4, 7, 12, 16}, {0, -24, 24}, {}}) {
             recorder.set(1, arpeggio(speed, pitches));
             const std::size_t allocated = allocationsOnThisThread();
             const std::size_t freed = releasesOnThisThread();

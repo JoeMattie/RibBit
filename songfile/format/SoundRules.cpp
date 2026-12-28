@@ -60,11 +60,17 @@ SoundRules rulesOfOscillator(const SoundRules& rules)
     return own;
 }
 
-bool usesArpeggiator(const ControlValues& settings, const SoundRules& rules)
+const ControlValue& valueWhenLeftOut(const SettingRule& rule, bool arpIsPlayed)
+{
+    return rule.ofArpeggiator && !arpIsPlayed ? rule.startingValue : rule.whenMissing;
+}
+
+bool needsArpeggiatorInFile(const ControlValues& settings, const SoundRules& rules, bool arpIsPlayed)
 {
     return std::ranges::any_of(rules.settings, [&](const SettingRule& rule) {
         const auto setting = settings.find(rule.id);
-        return rule.ofArpeggiator && setting != settings.end() && setting->second != rule.startingValue;
+        return rule.ofArpeggiator && setting != settings.end()
+            && setting->second != valueWhenLeftOut(rule, arpIsPlayed);
     });
 }
 
@@ -78,8 +84,8 @@ std::optional<std::string> findProblem(const SoundRules& rules)
             return "The range of \"" + rule.id + "\" makes no sense.";
         if (!fits(rule, rule.startingValue) || !fits(rule, rule.whenMissing))
             return "A default of \"" + rule.id + "\" is not allowed by its own range or choices.";
-        if (rule.leftOutUnlessChanged && rule.startingValue != rule.whenMissing)
-            return "A new sound would not come back with its \"" + rule.id + "\".";
+        if (rule.leftOutUnlessChanged && !rule.ofArpeggiator && rule.startingValue != rule.whenMissing)
+            return "Every new sound would need a newer version number because of its \"" + rule.id + "\".";
         if (rule.id == oscillatorSwitch || rule.id == oscillatorList)
             return "The name \"" + rule.id + "\" is taken.";
     }

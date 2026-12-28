@@ -20,9 +20,7 @@ SoundRules soundRulesOf(std::span<const ControlInfo> controls)
                          .ofArpeggiator = isOfArpeggiator(info.control),
                          .choices = {},
                          .startingValue = toStore(info, info.defaultValue),
-                         // With the default of every control so far, older songs sound as they did. One that comes
-                         // later may need a value of its own here.
-                         .whenMissing = toStore(info, info.defaultValue)};
+                         .whenMissing = toStore(info, info.whenMissing.value_or(info.defaultValue))};
         for (const auto& choice : info.choices)
             rule.choices.emplace_back(choice.id);
         rules.settings.push_back(std::move(rule));
@@ -33,7 +31,7 @@ SoundRules soundRulesOf(std::span<const ControlInfo> controls)
     }
     rules.bringSoundUpToDate = [](Instrument sound) { return broughtUpToDate(std::move(sound)); };
     rules.bringSongUpToDate = [](Song song) { return broughtUpToDate(std::move(song)); };
-    rules.soundsDifferentNow = movesMoreThanRoll;
+    rules.soundsDifferentNow = soundsDifferentNow;
     return rules;
 }
 

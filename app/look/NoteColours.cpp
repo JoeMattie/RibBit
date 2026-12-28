@@ -107,12 +107,11 @@ std::vector<int> arpOf(const Instrument& instrument)
     };
     if (valueOf(controlInfo(Control::arpeggio)) == 0)
         return {};
-    std::vector<int> pitches;
-    for (const auto box :
-         {Control::arpeggio1, Control::arpeggio2, Control::arpeggio3, Control::arpeggio4, Control::arpeggio5})
+    std::vector<int> pitches{0}; // The note itself.
+    for (const auto box : {Control::arpeggio2, Control::arpeggio3, Control::arpeggio4, Control::arpeggio5})
         if (const auto& info = controlInfo(box); !isOff(info, valueOf(info)))
             pitches.push_back(juce::roundToInt(valueOf(info)));
-    return pitches.empty() ? std::vector{0} : pitches;
+    return pitches;
 }
 } // namespace
 

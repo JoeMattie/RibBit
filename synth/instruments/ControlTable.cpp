@@ -103,16 +103,22 @@ constexpr std::array<ControlChoice, 7> rolls{{
     {"8_per_step", "8", 8},
 }};
 
-/// The same for the arpeggiator. With 0, its pitches do not take turns but sound together.
+/// Pitches in a step. On screen, it is the length of a pitch as a note value, and a step is 1/16. With 0, the pitches
+/// do not take turns but sound together.
 constexpr std::array<ControlChoice, 7> arpeggioSpeeds{{
-    {"1_per_step", "1 per step", 1},
-    {"2_per_step", "2 per step", 2},
-    {"3_per_step", "3 per step", 3},
-    {"4_per_step", "4 per step", 4},
-    {"6_per_step", "6 per step", 6},
-    {"8_per_step", "8 per step", 8},
+    {"1_per_step", "1/16", 1},
+    {"2_per_step", "1/32", 2},
+    {"3_per_step", "1/48", 3},
+    {"4_per_step", "1/64", 4},
+    {"6_per_step", "1/96", 6},
+    {"8_per_step", "1/128", 8},
     {"all_at_once", "All at once", 0},
 }};
+
+constexpr double placeOfSpeed(std::string_view id)
+{
+    return static_cast<double>(std::ranges::find(arpeggioSpeeds, id, &ControlChoice::id) - arpeggioSpeeds.begin());
+}
 
 /// Whole percents, and the two widths between them that many old game machines had.
 constexpr auto widths = [] {
@@ -147,11 +153,11 @@ constexpr double placeOf(List choice)
 constexpr double pitchOff = -25;
 
 constexpr ControlInfo arpeggioPitch(
-    Control control, std::string_view id, std::string_view name, std::string_view explanation, double usual)
+    Control control, std::string_view id, std::string_view name, std::string_view explanation, bool isRoot = false)
 {
     return {.control = control, .id = id, .name = name, .group = "Arpeggiator", .explanation = explanation,
-            .unit = "semitones", .lowest = pitchOff, .highest = 24, .defaultValue = usual, .scale = ControlScale::whole,
-            .offBelow = -24, .ofWholeSound = true, .cameLater = true};
+            .unit = "semitones", .lowest = pitchOff, .highest = 24, .defaultValue = isRoot ? 0 : pitchOff,
+            .scale = ControlScale::whole, .offBelow = -24, .ofWholeSound = true, .cameLater = true, .hidden = isRoot};
 }
 
 constexpr double fourSteps = 5; // Its place in lfoLengths.
@@ -172,23 +178,25 @@ constexpr std::array<ControlInfo, controlCount> table{{
      .ofWholeSound = true},
 
     {.control = Control::arpeggio, .id = "arpeggio", .name = "Arp", .group = "Arpeggiator",
-     .explanation = "Each note runs through the pitches of the arpeggiator, over and over.",
+     .explanation = "Each note runs through itself and the pitches of the arpeggiator, over and over.",
      .highest = lastOf(offOrOn), .defaultValue = 0, .scale = ControlScale::choice, .choices = offOrOn,
      .ofWholeSound = true, .cameLater = true, .hidden = true},
-    arpeggioPitch(Control::arpeggio1, "arpeggio_1", "Pitch 1",
-                  "Where the arpeggiator begins, counted from the note. Off leaves it out.", 0),
-    arpeggioPitch(Control::arpeggio2, "arpeggio_2", "Pitch 2",
-                  "Its second pitch, counted from the note. Off leaves it out.", pitchOff),
-    arpeggioPitch(Control::arpeggio3, "arpeggio_3", "Pitch 3",
-                  "Its third pitch, counted from the note. Off leaves it out.", pitchOff),
-    arpeggioPitch(Control::arpeggio4, "arpeggio_4", "Pitch 4",
-                  "Its fourth pitch, counted from the note. Off leaves it out.", pitchOff),
-    arpeggioPitch(Control::arpeggio5, "arpeggio_5", "Pitch 5",
-                  "Its fifth pitch, counted from the note. Off leaves it out.", pitchOff),
+    // Files count the root as the first of five pitches. It is the note itself, so this is 0 and does nothing. Only an
+    // older file can have something else here, which OldChords.h puts right.
+    arpeggioPitch(Control::arpeggio1, "arpeggio_1", "Root", "The note itself, which always plays first.", true),
+    arpeggioPitch(Control::arpeggio2, "arpeggio_2", "Pitch 1",
+                  "The first pitch after the note, counted from the note. Off leaves it out."),
+    arpeggioPitch(Control::arpeggio3, "arpeggio_3", "Pitch 2",
+                  "The second pitch after the note, counted from the note. Off leaves it out."),
+    arpeggioPitch(Control::arpeggio4, "arpeggio_4", "Pitch 3",
+                  "The third pitch after the note, counted from the note. Off leaves it out."),
+    arpeggioPitch(Control::arpeggio5, "arpeggio_5", "Pitch 4",
+                  "The fourth pitch after the note, counted from the note. Off leaves it out."),
     {.control = Control::arpeggioSpeed, .id = "arpeggio_speed", .name = "Speed", .group = "Arpeggiator",
-     .explanation = "How many pitches the arpeggiator plays in a step, or all of them at once.",
-     .highest = lastOf(arpeggioSpeeds), .defaultValue = 3, .scale = ControlScale::choice, .choices = arpeggioSpeeds,
-     .ofWholeSound = true, .cameLater = true},
+     .explanation = "How long each pitch of the arpeggiator is, or all of them at once. A step is 1/16.",
+     .highest = lastOf(arpeggioSpeeds), .defaultValue = placeOfSpeed("1_per_step"),
+     .whenMissing = placeOfSpeed("4_per_step"), // It was the default in the first release with an arpeggiator.
+     .scale = ControlScale::choice, .choices = arpeggioSpeeds, .ofWholeSound = true, .cameLater = true},
 
     {.control = Control::tune, .id = "tune", .name = "Tune", .group = "Sound",
      .explanation = "Moves this oscillator up or down from the note.",
