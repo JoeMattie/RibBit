@@ -95,17 +95,6 @@ juce::Image pictureOf(const Song& song, int side = largePicture, float pixelsInU
     return songPicture(song, layout, digitShapes(), *look::palette());
 }
 
-// The slot of one place, with the space around its chip.
-juce::Rectangle<int> slotAt(const songs::SongPictureLayout& layout, int column, int row)
-{
-    const auto left = layout.left + static_cast<float>(column) * layout.slotWidth;
-    const auto top = layout.top + static_cast<float>(row) * layout.slotHeight +
-                     static_cast<float>(row / rowCount) * layout.blockSpace;
-    return juce::Rectangle<int>::leftTopRightBottom(juce::roundToInt(left), juce::roundToInt(top),
-                                                    juce::roundToInt(left + layout.slotWidth),
-                                                    juce::roundToInt(top + layout.slotHeight));
-}
-
 // Where a chip has its own colour: beside the number, and between the light above and the shade below.
 juce::Colour colourOf(const juce::Image& picture, juce::Rectangle<int> slot)
 {
@@ -140,7 +129,7 @@ TEST_CASE("a song picture shows each column at its place, block under block, and
                 const auto expected = pattern ? look::noteFill(pitchOf(shownNumber(*pattern))) : emptyPlace;
                 CAPTURE(place);
                 CAPTURE(row);
-                CHECK(largestDifference(colourOf(picture, slotAt(layout, column, row)), expected) <= 3);
+                CHECK(largestDifference(colourOf(picture, layout.slotAt(column, row)), expected) <= 3);
             }
     }
 }
@@ -153,7 +142,7 @@ TEST_CASE("an empty place in a song picture is a black chip with a soft shine, a
     REQUIRE(layout.top > 20);
     const auto picture = songPicture(song, layout, digitShapes(), *look::palette());
 
-    const auto slot = slotAt(layout, 1, 1);
+    const auto slot = layout.slotAt(1, 1);
     const auto middle = slot.getCentreX();
     CHECK(colourOf(picture, slot) == emptyPlace);
     CHECK(picture.getPixelAt(middle, slot.getY() + 2).getBrightness() > emptyPlace.getBrightness() + 0.1f);
@@ -184,8 +173,8 @@ TEST_CASE("what a song does not fill in its picture is plain black, the same on 
             const auto pixelsInUnit = side == 312 || side == 936 ? 2.0f : 1.0f;
             const auto layout = songPictureLayout(columns, side, pixelsInUnit);
             const auto picture = songPicture(colouredSong(columns), layout, digitShapes(), *look::palette());
-            const auto last = slotAt(layout, layout.across - 1, layout.blocks * rowCount - 1);
-            const auto filled = slotAt(layout, 0, 0).getUnion(last);
+            const auto last = layout.slotAt(layout.across - 1, layout.blocks * rowCount - 1);
+            const auto filled = layout.slotAt(0, 0).getUnion(last);
             REQUIRE(picture.getBounds().contains(filled));
             CHECK(std::abs(filled.getX() - (side - filled.getRight())) <= 1);
             CHECK(std::abs(filled.getY() - (side - filled.getBottom())) <= 1);
@@ -206,7 +195,7 @@ TEST_CASE("a pattern without notes keeps its grey chip and its number in a song 
     song.patterns.front().slots = {};
     const auto picture = pictureOf(song);
     const auto layout = songPictureLayout(1, largePicture, 1);
-    const auto slot = slotAt(layout, 0, 0);
+    const auto slot = layout.slotAt(0, 0);
     CHECK(largestDifference(colourOf(picture, slot), look::colour::pattern) <= 1);
     int white = 0;
     for (int y = slot.getY(); y < slot.getCentreY(); ++y)
@@ -258,7 +247,7 @@ TEST_CASE("a chip in a song picture has the pixels of the chip in the Pattern Gr
             g.addTransform(juce::AffineTransform::scale(static_cast<float>(scale)));
             box.paint(g);
 
-            const auto slot = slotAt(layout, column, row);
+            const auto slot = layout.slotAt(column, row);
             REQUIRE(slot.getWidth() == inGrid.getWidth());
             REQUIRE(slot.getHeight() == inGrid.getHeight());
             int most = 0;
@@ -295,7 +284,7 @@ TEST_CASE("each chip of a song picture has a darker edge on all sides, also in t
         const auto brightnessAt = [&](int x, int y) { return picture.getPixelAt(x, y).getBrightness(); };
         for (int place = 0; place < columns; ++place)
             for (int row = 0; row < rowCount; ++row) {
-                const auto slot = slotAt(layout, place % layout.across, place / layout.across * rowCount + row);
+                const auto slot = layout.slotAt(place % layout.across, place / layout.across * rowCount + row);
                 const auto x = slot.getX() + slot.getWidth() / 2, y = slot.getY() + (slot.getHeight() - 1) / 2;
                 const auto inside = brightnessAt(x, y);
                 REQUIRE(brightnessAt(slot.getRight() - 1, y) < mostAcross * inside);
