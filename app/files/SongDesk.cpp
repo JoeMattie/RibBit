@@ -576,11 +576,11 @@ void SongDesk::rename(const juce::String& title)
     renameTo(besides(file(), name), {.file = file(), .agreed = {}}, {});
 }
 
-void SongDesk::renameAll(const juce::String& title, const std::vector<FileStep>& others)
+void SongDesk::renameAll(const juce::String& newTitle, const std::vector<FileStep>& others)
 {
-    const auto name = title.toStdString();
+    const auto name = newTitle.toStdString();
     if (others.empty())
-        return rename(title);
+        return rename(newTitle);
     if (!isFree() || !canRename() || problemWithName(name))
         return;
     isBusy = true;
