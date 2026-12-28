@@ -109,6 +109,45 @@ TEST_CASE("a control that was turned away and back again stays in the note, so t
     CHECK(rig.newUndoSteps() == 1);
 }
 
+TEST_CASE("a control that stands at its end goes into the note when somebody turns it further")
+{
+    const auto& cutoff = controlInfo(Control::cutoff);
+    REQUIRE(cutoff.defaultValue == cutoff.highest);
+    ArmedSynth rig;
+    auto& tile = *rig.tile("cutoff");
+    Pointer finger{tile};
+    SUBCASE("a drag")
+    {
+        finger.press();
+        for (int move = 0; move < 4; ++move)
+            finger.moveBy(0, -10);
+        finger.release();
+    }
+    SUBCASE("the wheel") { finger.turnWheel(1); }
+    SUBCASE("a key") { CHECK(tile.keyPressed(juce::KeyPress{juce::KeyPress::upKey})); }
+    rig.settle();
+    CHECK(rig.changes() == ControlChanges{{"instrument.1.cutoff", cutoff.highest}});
+    CHECK(rig.newUndoSteps() == 1);
+    rig.checkOnlyTheNoteChanged();
+}
+
+TEST_CASE("a tap on a control puts nothing into the note, and Escape takes a turn at its end out again")
+{
+    ArmedSynth rig;
+    Pointer{*rig.tile("volume")}.tap();
+    rig.settle();
+    CHECK(rig.changes().empty());
+
+    Pointer finger{*rig.tile("cutoff")};
+    finger.press();
+    finger.moveBy(0, -40);
+    CHECK(rig.changes().contains("instrument.1.cutoff"));
+    typeKey(*rig.tile("cutoff"), juce::KeyPress{juce::KeyPress::escapeKey});
+    finger.release();
+    rig.settle();
+    CHECK(rig.changes().empty());
+}
+
 TEST_CASE("a double click on a control that has its usual value already puts that value into the note")
 {
     ArmedSynth rig;

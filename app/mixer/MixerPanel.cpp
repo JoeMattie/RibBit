@@ -49,6 +49,10 @@ MixerPanel::~MixerPanel()
 void MixerPanel::add(mixer::VolumeControl& control, const ControlName& name)
 {
     control.onChange = [this, &control, name](Volume volume) { change(control, name, volume); };
+    control.onStay = [this, &control, name](Volume volume) {
+        if (context.workspace.isArmed() && !context.workspace.valueInNote(name))
+            change(control, name, volume);
+    };
     // A step to undo of its own, also right after the wheel or while another fader is held.
     control.onType = [this, name](Volume volume) { context.workspace.moveControl(name, mixer::toStore(volume)); };
     control.onTakeOutOfNote = [this, name] { context.workspace.takeOutOfNote(name, this); };

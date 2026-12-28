@@ -22,6 +22,9 @@ public:
     // A double-click has set the amount that it has already, so onValueChange did not come.
     std::function<void()> onSetAgain = [] {};
 
+    // A hand or a key has moved it, and the amount is the same as before, such as at an end. So onValueChange did not come.
+    std::function<void()> onStay = [] {};
+
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
@@ -35,6 +38,7 @@ protected:
 
 private:
     static juce::NormalisableRange<double> squareLaw();
+    void tellIfItStays(Volume before);
 
     double notYetScrolled = 0; // The part of the wheel's turn that did not add up to a whole percent.
 

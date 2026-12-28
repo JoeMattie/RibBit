@@ -82,6 +82,39 @@ TEST_CASE("a double click on a fader that is at its usual place already puts tha
     rig.checkSettingsStay();
 }
 
+TEST_CASE("a fader that stands at its end goes into the note when somebody moves it further")
+{
+    ArmedMixer rig;
+    auto& fader = rig.fader("Master");
+    REQUIRE(fader.volume().value() == Volume::highest);
+    FaderMouse mouse{fader};
+    mouse.press(80);
+    mouse.release();
+    CHECK(rig.changes().empty()); // Nobody has moved it.
+    SUBCASE("a drag") { mouse.drag(-30); }
+    SUBCASE("the wheel") { mouse.turnWheel(1); }
+    SUBCASE("a key") { CHECK(fader.keyPressed(juce::KeyPress{juce::KeyPress::upKey})); }
+    CHECK(rig.changes() == ControlChanges{{"master.volume", static_cast<double>(Volume::highest)}});
+    rig.checkSettingsStay();
+    rig.app.workspace.undo();
+    CHECK(rig.changes().empty());
+}
+
+TEST_CASE("the small Volume slider goes into an armed note from its end, too")
+{
+    ArmedMixer rig;
+    SongVolume volume{rig.app};
+    volume.setSize(195, look::size::touchTarget);
+    HiddenWindow window{volume};
+    auto& slider = find<juce::Slider>(volume, "Volume");
+    const juce::Point atEnd{slider.getPositionOfValue(Volume::highest), slider.getLocalBounds().toFloat().getCentreY()};
+    window.pressAt(slider, atEnd, 1000);
+    window.dragTo(slider, atEnd + juce::Point{30.0f, 0.0f}, 1010);
+    window.releaseAt(slider, atEnd + juce::Point{30.0f, 0.0f}, 1020);
+    CHECK(rig.changes() == ControlChanges{{"master.volume", static_cast<double>(Volume::highest)}});
+    rig.checkSettingsStay();
+}
+
 TEST_CASE("the small Volume slider beside Record goes into an armed note as the Master does")
 {
     ArmedMixer rig;

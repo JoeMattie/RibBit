@@ -52,7 +52,10 @@ void VolumeSlider::mouseDown(const juce::MouseEvent& event)
 void VolumeSlider::mouseDrag(const juce::MouseEvent& event)
 {
     beforeMove();
+    const auto before = volume();
     EscapableSlider::mouseDrag(event);
+    if (!hasDragEnded())
+        tellIfItStays(before);
 }
 
 // The last movement can arrive with the release alone.
@@ -79,13 +82,26 @@ void VolumeSlider::mouseWheelMove(const juce::MouseEvent& event, const juce::Mou
     notYetScrolled += turned / wheelNotch * percentPerNotch;
     const auto whole = std::trunc(notYetScrolled);
     notYetScrolled -= whole;
+    const auto before = volume();
     setValue(getValue() + whole, juce::sendNotificationSync);
+    if (whole != 0)
+        tellIfItStays(before);
 }
 
 bool VolumeSlider::keyPressed(const juce::KeyPress& key)
 {
     beforeMove();
-    return Slider::keyPressed(key);
+    const auto before = volume();
+    const auto isForSlider = Slider::keyPressed(key);
+    if (isForSlider)
+        tellIfItStays(before);
+    return isForSlider;
+}
+
+void VolumeSlider::tellIfItStays(Volume before)
+{
+    if (volume() == before)
+        onStay();
 }
 
 } // namespace iconsequence::mixer
