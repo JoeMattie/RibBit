@@ -146,6 +146,14 @@ Command anySlotEdit(Dice& dice, const Song& song)
     }
 }
 
+Effect anyEffect(Dice& dice)
+{
+    if (dice.oneIn(3))
+        return NoEffect{};
+    return Delay{
+        .left = EchoSteps{dice.between(1, 16)}, .repeats = Repeats{dice.between(0, 90)}, .isOn = dice.oneIn(2)};
+}
+
 Command anySongEdit(Dice& dice, const Song& song)
 {
     const PatternId pattern = anyPattern(dice, song);
@@ -159,7 +167,7 @@ Command anySongEdit(Dice& dice, const Song& song)
     // Songs that keep growing would make the test slow and find nothing more.
     if (song.patterns.size() > 20)
         return removePattern(pattern);
-    switch (dice.between(0, 27)) {
+    switch (dice.between(0, 29)) {
     case 0: return addColumn(anyPlace());
     case 1: return copyColumn(anyPlace());
     case 2: return removePattern(pattern);
@@ -190,6 +198,10 @@ Command anySongEdit(Dice& dice, const Song& song)
     case 25:
         return copyPatternBetween(anySlotOfSong(), anySlotOfSong(),
             dice.oneIn(2) ? CopyOfPattern::withNewNumber : CopyOfPattern::withSameNumber);
+    case 26:
+        return setSend(
+            dice.between(0, trackCount), dice.between(0, effectPlaceCount), Volume{dice.between(0, 100)});
+    case 27: return setEffect(dice.between(0, effectPlaceCount), anyEffect(dice));
     default: return renameSong("Song " + std::to_string(dice.between(0, 999)));
     }
 }
@@ -368,6 +380,25 @@ std::vector<std::string> hear(Sequencer& sequencer, const Song& song, int frames
                 + std::to_string(start->note.velocity.value()) + (start->note.glide ? " glide" : "");
     }
     return heard;
+}
+
+/// Whether a row of the playing column holds a pattern that only another row plays so far, because an edit has just put
+/// it there.
+bool isAnyRowWaiting(const Sequencer& sequencer, const Song& song)
+{
+    const std::optional<int> place = sequencer.position().place;
+    if (!place)
+        return false;
+    for (int row = 0; row < rowCount; ++row) {
+        const auto& id = song.order.at(*place).at(row);
+        const Pattern* pattern = id ? song.findPattern(*id) : nullptr;
+        if (!pattern || sequencer.playingPattern(row, song))
+            continue;
+        for (int other = 0; other < rowCount; ++other)
+            if (sequencer.playingPattern(other, song) == pattern)
+                return true;
+    }
+    return false;
 }
 
 } // namespace
@@ -725,6 +756,8 @@ TEST_CASE("switching Track Lock off, back and off again while the song plays sou
             playBoth(editor.song(), dice.between(1, 2 * stepFrames));
         }
         const auto locked = editor.snapshot();
+        if (isAnyRowWaiting(stays, *locked))
+            continue; // The switch gives that row a pattern of its own, and it joins in early. See Sequencer.h, rule 2.
         REQUIRE(editor.apply(switchTrackLockOff()).ok());
         for (int turn = 0; turn < 6; ++turn) {
             playBoth(*locked, dice.between(1, 20 * stepFrames));

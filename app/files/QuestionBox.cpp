@@ -25,9 +25,9 @@ QuestionBox::QuestionBox(const Question& toAsk) : question(toAsk)
     lines.setMultiLine(true);
     lines.setReadOnly(true);
     lines.setCaretVisible(false);
-    lines.setColour(juce::TextEditor::backgroundColourId, look::colour::page);
-    lines.setColour(juce::TextEditor::outlineColourId, look::colour::divider);
-    lines.setColour(juce::TextEditor::textColourId, look::colour::text);
+    look::setColour(lines, juce::TextEditor::backgroundColourId, &look::Skin::page);
+    look::setColour(lines, juce::TextEditor::outlineColourId, &look::Skin::divider);
+    look::setColour(lines, juce::TextEditor::textColourId, &look::Skin::text);
     lines.setFont(look::font::body());
     lines.setText(question.lines.joinIntoString("\n"), false);
     addChildComponent(lines);
@@ -100,6 +100,11 @@ bool QuestionBox::keyPressed(const juce::KeyPress& key)
         return false;
     answers.getFirst()->triggerClick(); // Not give(), because Return has to wait like any other press.
     return true;
+}
+
+void QuestionBox::lookAndFeelChanged()
+{
+    text.setColour(look::colour::text);
 }
 
 int QuestionBox::textHeight() const

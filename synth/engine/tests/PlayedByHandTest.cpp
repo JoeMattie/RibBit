@@ -148,6 +148,22 @@ TEST_CASE("a key that is let go for the step of a glide ends one step later")
     CHECK(rig.loudestOf(480) == 0.0f);
 }
 
+TEST_CASE("a step that is left out is silent once, and a key can be let go with it")
+{
+    Rig rig;
+    rig.write(1, key);
+    rig.write(2, Stop{});
+    rig.hear(5000);
+    rig.engine.leaveOut(track, 2);
+    CHECK(rig.loudestOf(stepFrames * 2) == 0);
+
+    rig.engine.keyDown(track, key);
+    rig.engine.keyUp(track, 5);
+    rig.engine.leaveOut(track, 5);
+    rig.hear(stepFrames * 2 + releaseFrames);
+    CHECK(rig.loudestOf(480) == 0);
+}
+
 TEST_CASE("a second key goes on sounding when the first one was to end")
 {
     Rig rig;

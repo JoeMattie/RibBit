@@ -38,6 +38,7 @@ public:
         // Checks never read or write anything that belongs to the person.
         model = options.isCheck() ? std::make_unique<AppModel>(std::make_unique<juce::PropertySet>())
                                   : std::make_unique<AppModel>(userSettings(), SongFiles::ofThisUser());
+        model->useChosenSkin();
         auto page = std::make_unique<PageView>(*model);
 
         if (options.pictureFile) {

@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <complex>
+#include <cstdint>
 #include <initializer_list>
 #include <mutex>
 #include <numbers>
@@ -137,6 +138,7 @@ Recipe recipeOf(Waveform waveform)
 {
     switch (waveform) {
     case Waveform::sine:
+    case Waveform::drawn:
         return {.sines = sines({{1, 1}})};
     case Waveform::triangle:
         return {.lines = {{0, 0.25, 0, 1}, {0.25, 0.75, 1, -1}, {0.75, 1, -1, 0}}};
@@ -274,30 +276,49 @@ Harmonics bentSines(const Recipe& recipe, double width)
     return harmonics;
 }
 
+/// A narrow or a drawn wave can be loud up to its last harmonic. With this room that one still fades out when Tune jumps
+/// by three octaves. With the usual room it would stop at once, which clicks.
+constexpr double roomForLoudHarmonics = 1.2;
+
 WaveTable bentTable(Waveform waveform, double width)
 {
-    // A narrow wave can be loud up to its last harmonic. With this room that one still fades out when Tune jumps by
-    // three octaves. With the usual room it would stop at once, which clicks.
-    constexpr double roomToRise = 1.2;
     const Recipe recipe = recipeOf(waveform);
     const Harmonics harmonics = recipe.lines.empty()
         ? bentSines(recipe, width)
         : harmonicsOfCorners(bentLines(recipe.lines, recipe.cyclesInLoop, width));
-    return WaveTable(harmonics, roomToRise);
+    return WaveTable(harmonics, roomForLoudHarmonics);
 }
 
-/// The tables for widths other than 50%. Any thread may ask.
-class TablesOfWidths {
+using Points = std::vector<std::int16_t>;
+
+WaveTable drawnTable(const Points& points, double width)
+{
+    std::vector<Line> lines;
+    const auto last = static_cast<double>(points.size() - 1);
+    for (std::size_t point = 1; point < points.size(); ++point)
+        lines.push_back({static_cast<double>(point - 1) / last, static_cast<double>(point) / last,
+                         static_cast<double>(points[point - 1]), static_cast<double>(points[point])});
+    return WaveTable(harmonicsOfCorners(bentLines(lines, 1, width)), roomForLoudHarmonics);
+}
+
+/// The tables of drawn waves, and those for widths other than 50%. Any thread may ask.
+class TablesOnRequest {
 public:
-    std::shared_ptr<const WaveTable> tableOf(Waveform waveform, double percent)
+    /// The points are for a drawn wave. Any other one has none.
+    std::shared_ptr<const WaveTable> tableOf(Waveform waveform, double percent, const Points& points = {})
     {
         const std::lock_guard guard(lock);
-        const auto isWanted = [&](const Entry& entry) { return entry.waveform == waveform && entry.percent == percent; };
+        const auto isWanted = [&](const Entry& entry) {
+            return entry.waveform == waveform && entry.percent == percent && entry.points == points;
+        };
         const auto found = std::ranges::find_if(entries, isWanted);
-        if (found != entries.end())
+        if (found != entries.end()) {
             std::rotate(found, found + 1, entries.end());
-        else
-            entries.push_back({waveform, percent, std::make_shared<const WaveTable>(bentTable(waveform, percent / 100))});
+        } else {
+            const double width = percent / 100;
+            entries.push_back({waveform, percent, points,
+                std::make_shared<const WaveTable>(points.empty() ? bentTable(waveform, width) : drawnTable(points, width))});
+        }
         return entries.back().table;
     }
 
@@ -317,11 +338,18 @@ private:
     struct Entry {
         Waveform waveform;
         double percent;
+        Points points;
         std::shared_ptr<const WaveTable> table;
     };
     std::mutex lock;
     std::vector<Entry> entries; ///< What was asked for last is at the end.
 };
+
+TablesOnRequest& tablesOnRequest()
+{
+    static TablesOnRequest tables;
+    return tables;
+}
 
 /// Builds each part the first time that somebody asks for it. Any thread may ask.
 template <typename Part, std::size_t count>
@@ -395,7 +423,7 @@ double bent(double phase, double width)
 
 HeldSource sourceOf(Waveform waveform, double percent)
 {
-    static TablesOfWidths tables;
+    TablesOnRequest& tables = tablesOnRequest();
     tables.letGoOfUnused();
     const Wave& wave = waveOf(waveform);
     if (wave.kind == Wave::Kind::pulse)
@@ -406,6 +434,15 @@ HeldSource sourceOf(Waveform waveform, double percent)
         return {{&*wave.table, wave.loopsPerCycle}};
     std::shared_ptr<const WaveTable> table = tables.tableOf(waveform, percent);
     const WaveSource source{table.get(), wave.loopsPerCycle};
+    return {source, std::move(table)};
+}
+
+HeldSource sourceOf(const DrawnWave& wave, double percent)
+{
+    TablesOnRequest& tables = tablesOnRequest();
+    tables.letGoOfUnused();
+    std::shared_ptr<const WaveTable> table = tables.tableOf(Waveform::drawn, percent, wave.points);
+    const WaveSource source{table.get()};
     return {source, std::move(table)};
 }
 

@@ -52,7 +52,7 @@ SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options)
     : sampleRate(sampleRateToUse)
     , sequencer(sampleRateToUse)
     , synth(sampleRateToUse)
-    , mixer(sampleRateToUse)
+    , mixer(sampleRateToUse, longestSlice)
     , buffers(longestSlice)
     , earlierBuffers(longestSlice)
     , metronome(sampleRateToUse, longestSlice)
@@ -126,10 +126,15 @@ Levels SongPlayer::renderSlice(
     const bool isAutomated = followAutomation(song, out.frames());
     const TrackBlocks tracks = buffers.blocks(out.frames());
     const TrackBlocks earlier = earlierBuffers.blocks(out.frames());
-    synth.render(events, isAutomated ? heard.instruments() : song.instruments(), sequencer.stepLength(song.song()),
-                 tracks, earlier);
-    return mixer.mix(isAutomated ? heard.faders() : fadersOf(song.song().tracks, song.song().masterVolume), tracks,
-                     earlier, out, {click, song.song().masterVolume}); // So that automation never hides the click.
+    const double stepFrames = sequencer.stepLength(song.song());
+    synth.render(events, isAutomated ? heard.instruments() : song.instruments(), stepFrames, tracks, earlier);
+    const Song& saved = song.song();
+    const MixSettings settings{.faders = isAutomated ? heard.faders() : fadersOf(saved.tracks, saved.masterVolume),
+        .tracks = saved.tracks,
+        .effects = saved.effects,
+        .stepFrames = stepFrames};
+    return mixer.mix(settings, tracks, earlier, out,
+                     {click, saved.masterVolume}); // So that automation never hides the click.
 }
 
 /// Makes the changes of a step that has begun, before its notes are heard. False when the song sounds as it is.
@@ -159,11 +164,12 @@ void SongPlayer::noticeOtherSong(const Song& song)
     playedSong = song.identity.value;
 }
 
-/// What sounds now rings on as it is heard now. What comes next is heard as the song has it, from its first sample on.
+/// What sounds now rings on as it is heard now, but its echoes end. What comes next is heard as the song has it, from
+/// its first sample on.
 void SongPlayer::beginWithSavedSettings()
 {
     synth.leaveSong(mixer.faders());
-    mixer.startAfresh();
+    mixer.leaveSong();
     heard.forgetChanges();
 }
 
@@ -213,6 +219,7 @@ void SongPlayer::carryOut(const PlayFromStep& command, const Song& song)
             sounded[track] = {};
     }
     endPreviews(NoteCut{});
+    mixer.endEffects();
     sequencer.play(*from, RingingNotes::leaveAlone);
     letSequencerAct(song);
 }
@@ -309,6 +316,11 @@ void SongPlayer::carryOut(const SetMetronome& command, const Song&)
 void SongPlayer::carryOut(const SetHalfSpeed& command, const Song&)
 {
     sequencer.setHalfSpeed(command.isOn);
+}
+
+void SongPlayer::carryOut(const LeaveOutStep& command, const Song&)
+{
+    sequencer.leaveOut(command.track, command.visit);
 }
 
 void SongPlayer::carryOut(const KeepByHand& command, const Song&)

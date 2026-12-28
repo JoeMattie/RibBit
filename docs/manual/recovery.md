@@ -7,7 +7,7 @@ RibBit keeps recovery copies of unsaved work and, on Windows, spare copies of sa
 1. Start RibBit again.
 2. If RibBit offers to recover a song, choose **Recover**.
 3. Check the song. It opens with the unsaved dot.
-4. Click **Save** or **Save as**, and choose a name and place.
+4. Click **Save**, or press Ctrl+Shift+S (Cmd+Shift+S on a Mac) to choose another name and place.
 
 While a song has unsaved changes, RibBit writes a recovery copy on this computer, usually at most about 10 seconds behind. It waits about five seconds after a change before writing a copy, and a slow drive can take longer. If recovery copies cannot be written, for example because the disk is full, RibBit warns once and keeps trying. Copies can then be further behind until one is written again. Recovery needs a completed copy. If RibBit stops before the first copy is finished, a new song has nothing to recover.
 

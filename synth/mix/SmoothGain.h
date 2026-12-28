@@ -28,8 +28,12 @@ public:
             setOut(target, std::max(framesLeft, frames));
     }
 
+    /// Is at once where it was going.
+    void arrive() { jumpTo(aim); }
+
     float now() const { return current; }
     float target() const { return aim; }
+    bool isStill() const { return framesLeft == 0; }
 
     float next()
     {
