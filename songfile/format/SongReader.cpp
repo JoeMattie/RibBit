@@ -107,6 +107,7 @@ private:
     Delay readDelay(const std::string& part, JsonValue source);
     Reverb readReverb(const std::string& part, JsonValue source);
     TrackFilter readFilter(const std::string& part, JsonValue source);
+    Compressor readCompressor(const std::string& part, JsonValue source);
     Eq readEq(const std::string& part, JsonValue source);
     void readEqBand(EqBand& band, const std::string& part, JsonValue source);
     void readMaster();
@@ -347,6 +348,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readReverb(part, fields.object("settings")));
     if (kind.text() == "filter")
         return withSwitch(readFilter(part, fields.object("settings")));
+    if (kind.text() == "compressor")
+        return withSwitch(readCompressor(part, fields.object("settings")));
     if (kind.text() == "eq")
         return withSwitch(readEq(part, fields.object("settings")));
     if (const auto laterKind = kind.text()) {
@@ -403,6 +406,21 @@ TrackFilter SongReader::readFilter(const std::string& part, JsonValue source)
     filter.resonance = fields.bounded("resonance", filter.resonance);
     notes.add(part, fields);
     return filter;
+}
+
+Compressor SongReader::readCompressor(const std::string& part, JsonValue source)
+{
+    Compressor compressor;
+    if (!source.exists())
+        return compressor;
+    FieldReader fields(source, {"threshold", "ratio", "attack_ms", "release_ms", "gain"});
+    compressor.threshold = fields.bounded("threshold", compressor.threshold);
+    compressor.ratio = readParts(fields, "ratio", compressor.ratio, 2);
+    compressor.attack = fields.bounded("attack_ms", compressor.attack);
+    compressor.release = fields.bounded("release_ms", compressor.release);
+    compressor.gain = readParts(fields, "gain", compressor.gain, 2);
+    notes.add(part, fields);
+    return compressor;
 }
 
 /// A band that is not in the list stays as in a new EQ.

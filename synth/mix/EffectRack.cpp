@@ -58,6 +58,8 @@ EffectRack::EffectRack(double sampleRateToUse, int mostFrames)
 
 void EffectRack::filter(const TrackBlocks& tracks, const TrackBlocks& earlier, const HeardRack& wanted)
 {
+    const auto ringsNoMore = [](const Place& place) { return place.passage.isSilent(); };
+    const bool compressorsStartAfresh = startsAfresh && std::ranges::all_of(places, ringsNoMore);
     for (std::size_t number = 0; number < places.size(); ++number) {
         Passage& passage = places[number].passage;
         std::array<HeardValue, trackCount> amounts;
@@ -66,6 +68,8 @@ void EffectRack::filter(const TrackBlocks& tracks, const TrackBlocks& earlier, c
         passage.follow(wanted.effects[number], amounts);
         if (startsAfresh)
             passage.arriveInSilence();
+        if (compressorsStartAfresh)
+            passage.compressor.startAfresh();
         passage.letThrough(tracks);
         places[number].passageOfSongBefore.letThrough(earlier);
     }
@@ -75,6 +79,7 @@ void EffectRack::Passage::follow(const HeardEffect& wanted, const std::array<Hea
 {
     followIfWanted<HeardFilter>(filter, wanted, amounts);
     followIfWanted<HeardEq>(eq, wanted, amounts);
+    followIfWanted<HeardCompressor>(compressor, wanted, amounts);
 }
 
 void EffectRack::Passage::arriveInSilence()
@@ -89,12 +94,14 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks)
 {
     filter.letThrough(tracks);
     eq.letThrough(tracks);
+    compressor.letThrough(tracks);
 }
 
 void EffectRack::Passage::turnDown(float gain)
 {
     filter.turnDown(gain);
     eq.turnDown(gain);
+    compressor.turnDown(gain);
 }
 
 void EffectRack::addTo(StereoBlock out, const TrackBlocks& heard, const HeardRack& wanted, double stepFrames)
@@ -236,6 +243,12 @@ bool EffectRack::isSilent() const
 {
     return !isRinging() && endsAfterMaster.isEmpty()
         && std::ranges::all_of(places, [](const Place& place) { return place.passageOfSongBefore.isSilent(); });
+}
+
+bool EffectRack::isAtRest() const
+{
+    return isSilent()
+        && std::ranges::all_of(places, [](const Place& place) { return place.passage.compressor.isAtRest(); });
 }
 
 } // namespace iconsequence

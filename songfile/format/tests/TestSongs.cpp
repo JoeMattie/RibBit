@@ -254,6 +254,14 @@ void addRandomEffects(Dice& dice, Song& song)
                 .resonance = Resonance(dice.from(Resonance::lowest, Resonance::highest)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
+            effect = Compressor{
+                .threshold = CompressorThreshold(dice.from(CompressorThreshold::lowest, CompressorThreshold::highest)),
+                .ratio = CompressorRatio(dice.from(CompressorRatio::lowest, CompressorRatio::highest)),
+                .attack = CompressorAttack(dice.from(CompressorAttack::lowest, CompressorAttack::highest)),
+                .release = CompressorRelease(dice.from(CompressorRelease::lowest, CompressorRelease::highest)),
+                .gain = CompressorGain(dice.from(CompressorGain::lowest, CompressorGain::highest)),
+                .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
             effect = randomEq(dice);
         else
             effect = Delay{.left = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
@@ -467,6 +475,19 @@ std::string songWithFilter()
         "type": "band",
         "cutoff": 2345,
         "resonance": 67
+      })");
+}
+
+std::string songWithCompressor()
+{
+    return songWithEffect(compressorVersion, R"("kind": "compressor",
+      "on": false,
+      "settings": {
+        "threshold": -23,
+        "ratio": 3.5,
+        "attack_ms": 45,
+        "release_ms": 678,
+        "gain": 7.5
       })");
 }
 

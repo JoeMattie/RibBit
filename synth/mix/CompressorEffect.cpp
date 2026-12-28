@@ -1,5 +1,7 @@
 #include "synth/mix/CompressorEffect.h"
 
+#include "synth/mix/Headroom.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -9,7 +11,8 @@ namespace {
 
 constexpr double moveSeconds = 0.02; // As for a fader.
 constexpr std::size_t mostAtOnce = 32;
-constexpr float nothing = 1e-3f; // In decibels.
+constexpr float nothing = 1e-3f;      // In decibels.
+constexpr float loudestSound = 1e12f; // No sound gets there, also not through several compressors with all their Gain.
 
 using Frames = std::array<float, mostAtOnce>;
 
@@ -25,10 +28,33 @@ float gainOf(float decibels)
     return std::exp2(octavesPerDecibel * decibels);
 }
 
+/// The lowest, for something that is not a number. `partsInOne` is how the song counts this setting.
+template <typename Setting>
+void holdInRange(HeardValue& value, float partsInOne = 1)
+{
+    const float lowest = static_cast<float>(Setting::lowest) / partsInOne;
+    const float highest = static_cast<float>(Setting::highest) / partsInOne;
+    value.now = std::min(std::max(lowest, value.now), highest);
+}
+
+/// Wherever a setting comes from, a wrong one must not make the sound grow or stop for good.
+HeardCompressor withinRanges(HeardCompressor compressor)
+{
+    holdInRange<CompressorThreshold>(compressor.threshold);
+    holdInRange<CompressorRatio>(compressor.ratio, 2);
+    holdInRange<CompressorAttack>(compressor.attack);
+    holdInRange<CompressorRelease>(compressor.release);
+    holdInRange<CompressorGain>(compressor.gain, 2);
+    return compressor;
+}
+
 } // namespace
 
 CompressorEffect::CompressorEffect(double sampleRateToUse)
-    : sampleRate(sampleRateToUse), moveFrames(static_cast<int>(moveSeconds * sampleRateToUse)), peak(sampleRateToUse)
+    : sampleRate(sampleRateToUse)
+    , moveFrames(static_cast<int>(moveSeconds * sampleRateToUse))
+    , zeroDecibels(fullLevel)
+    , peak(sampleRateToUse)
 {
     set(settings);
 }
@@ -38,8 +64,7 @@ void CompressorEffect::follow(const HeardCompressor& compressor, const Amounts& 
     if (compressor != settings)
         set(compressor);
     if (isAtRest() && std::ranges::none_of(amountOf, isUsed)) // Nobody can hear a jump.
-        for (SmoothGain* value : {&threshold, &strength, &gain})
-            value->arrive();
+        arrive();
     moveTo(amounts);
     isIn = true;
 }
@@ -63,9 +88,18 @@ void CompressorEffect::moveTo(const Amounts& amounts)
     isNew = false;
 }
 
-void CompressorEffect::set(const HeardCompressor& compressor)
+void CompressorEffect::arrive()
 {
-    settings = compressor;
+    for (SmoothGain* value : {&threshold, &strength, &gain})
+        value->arrive();
+    for (SmoothGain& amount : amountOf)
+        amount.arrive();
+}
+
+void CompressorEffect::set(const HeardCompressor& wanted)
+{
+    settings = wanted;
+    const HeardCompressor compressor = withinRanges(wanted);
     threshold.follow(compressor.threshold, moveFrames);
     strength.follow({1 - 1 / compressor.ratio.now, compressor.ratio.slides}, moveFrames);
     gain.follow({gainOf(compressor.gain.now), compressor.gain.slides}, moveFrames);
@@ -134,6 +168,8 @@ float CompressorEffect::changeFor(float level)
 /// How many decibels go away now.
 float CompressorEffect::squash(float level)
 {
+    if (!(level < loudestSound)) // A broken sample, also one that is not a number, would turn everything down for good.
+        level = 0;
     const float line = threshold.next();
     const float share = strength.next();
     if (level == 0 && isAtRest())
@@ -146,16 +182,22 @@ float CompressorEffect::squash(float level)
     }
     const float over = loudest == 0 ? 0.0f : std::max(0.0f, decibels - line);
     const float aim = share * over;
-    wanted = aim >= wanted ? aim : aim + releaseRest * (wanted - aim);
-    squashed += attackStep * (wanted - squashed);
-    if (aim == 0 && std::max(wanted, squashed) < nothing)
-        wanted = squashed = 0;
+    squashed = aim > squashed ? squashed + attackStep * (aim - squashed) : aim + releaseRest * (squashed - aim);
+    if (aim == 0 && squashed < nothing)
+        squashed = 0;
     return squashed;
+}
+
+void CompressorEffect::startAfresh()
+{
+    peak = RecentPeak(sampleRate);
+    measured = squashed = 0;
+    arrive();
 }
 
 bool CompressorEffect::isAtRest() const
 {
-    return squashed == 0 && wanted == 0 && peak.isNothing();
+    return squashed == 0 && peak.isNothing();
 }
 
 void CompressorEffect::turnDown(float by)
