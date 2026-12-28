@@ -522,6 +522,7 @@ Status Workspace::openSong(Song song, std::optional<int> selectedRow)
     heardControls.forget();
     held.letGoOfAll();
     listeners.call([](Listener& listener) { listener.letGoOfKeys(); });
+    listeners.call([](Listener& listener) { listener.letGoOfSong(); });
     followedInHistory.reset();
     setGroup(std::nullopt);
     turnOver(PatternSide::notes);
@@ -563,6 +564,7 @@ void Workspace::swapSong(SongAside& other)
         if (clip)
             clip->wasOtherSongInView = true;
 
+    listeners.call([](Listener& listener) { listener.letGoOfSong(); });
     listeners.call([](Listener& listener) { listener.otherSongInView(); });
     followTrackOfCursor();
     followPlayback();
