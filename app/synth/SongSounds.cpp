@@ -47,8 +47,9 @@ Status SongSounds::save(InstrumentNumber number, const juce::String& name, const
 Status SongSounds::rename(const std::string& oldName, const juce::String& name, const Also& also)
 {
     const auto newName = name.trim().toStdString();
-    if (std::ranges::any_of(
-            all(), [&](const Instrument& sound) { return sound.name != oldName && haveSameName(sound, newName); }))
+    const auto isTaken = std::ranges::any_of(
+        all(), [&](const Instrument& sound) { return sound.name != oldName && haveSameName(sound, newName); });
+    if (isTaken && newName != oldName) // A song from elsewhere can have both already.
         return Error{ErrorKind::refused, "This song already has a saved sound with this name."};
     return change(renameSavedSound(oldName, newName), also);
 }

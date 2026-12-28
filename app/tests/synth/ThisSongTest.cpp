@@ -288,6 +288,20 @@ TEST_CASE("a saved sound gets another name together with the open instrument, in
     CHECK(rig.sound().name == "Zap");
 }
 
+TEST_CASE("Rename takes the unchanged name also when another saved sound differs from it only in capitals")
+{
+    SongRig rig{{named("Bass", 5), named("bass", 6)}};
+    rig.pressHere("This song");
+    rig.pressHere("bass");
+    CHECK(rig.saved() == "Bass, bass*");
+    const auto before = rig.app.editor.song();
+    rig.pressHere("Rename");
+    REQUIRE(rig.nameField().getText() == "bass");
+    rig.pressInTitle("Rename");
+    CHECK_FALSE(rig.isNaming());
+    CHECK(rig.app.editor.song() == before);
+}
+
 TEST_CASE("Delete takes a sound out of Saved after a question, and no instrument changes")
 {
     SongRig rig{{named("Zap", 5), named("Bass", 6)}};

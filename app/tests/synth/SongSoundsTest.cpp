@@ -88,6 +88,17 @@ TEST_CASE("a letter with an accent has a capital as well")
     CHECK(rig.songSounds.suggestName("CAF\xc3\x89", false) == juce::String::fromUTF8("CAF\xc3\x89 2"));
 }
 
+TEST_CASE("of two names that differ only in capital letters, each can stay as it is when somebody renames it")
+{
+    SongRig rig{{"Bass", "bass"}};
+    const auto steps = test::undoStepsIn(rig.app.editor);
+    CHECK(rig.songSounds.rename("Bass", "Bass").ok());
+    CHECK(rig.songSounds.rename("bass", " bass ").ok());
+    CHECK_FALSE(rig.songSounds.rename("bass", "BASS").ok());
+    CHECK(rig.saved() == "Bass, bass");
+    CHECK(test::undoStepsIn(rig.app.editor) == steps);
+}
+
 TEST_CASE("a song with two names that differ only in capital letters keeps both")
 {
     SongRig rig{{"Bass", "bass"}};
