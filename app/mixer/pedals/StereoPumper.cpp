@@ -158,12 +158,14 @@ std::shared_ptr<const PedalDesign> stereoPumper()
     design.paintScreen = [name, dolphins = readDolphins()](juce::Graphics& g, const Effect& effect,
                                                            const SoundNow& sound) {
         constexpr int left = 109, top = 23, width = 232, height = 56; // With the glow around the points.
+        const juce::Point<float> placeOfName{105, 16};
+        constexpr float withoutLight = 0.6f; // It can still be read.
         if (!isSwitchedOn(effect))
-            return;
+            return name.draw(g, placeOfName, withoutLight);
         const int number = sound.halfSteps.value_or(restingDolphins) % (dolphins.getHeight() / pointsDown);
         drawGlow(g, {left, top, width, height}, dolphins, number, sound.stereoLevel);
         drawLights(g, dolphins, number, sound.stereoLevel);
-        name.draw(g, {105, 16});
+        name.draw(g, placeOfName);
     };
     design.paintName = [](juce::Graphics&) {}; // It shines on the screen.
 

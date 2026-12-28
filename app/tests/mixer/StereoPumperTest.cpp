@@ -640,7 +640,7 @@ TEST_CASE("the lights of the stereo go out while it is off, and its values can s
     CHECK(rig.depth() > 80);
 }
 
-TEST_CASE("the name of the stereo shines whole on the glass, in place of the number, and goes out with the dolphins")
+TEST_CASE("the name of the stereo shines on the glass in place of the number, and is darker while it is off")
 {
     StereoRig rig;
     const juce::Rectangle glass{108, 18, 110, 11}; // Above the dolphins, up to the value at the right.
@@ -660,7 +660,9 @@ TEST_CASE("the name of the stereo shines whole on the glass, in place of the num
     CHECK(rig.value() == "Depth 70%");
 
     rig.set(Pumper{.isOn = false});
-    CHECK(placeOf(rig.picture(glass), 60).isEmpty()); // The number and the kind would be white here.
+    const auto off = rig.picture(glass);
+    CHECK(placeOf(off, 100).expanded(1).contains(lit)); // It can still be read.
+    CHECK(placeOf(off, 180).isEmpty());                 // The number and the kind would be white here.
     CHECK(rig.value() == "Depth 70%");
     rig.set(Pumper{});
     CHECK(placeOf(rig.picture(glass), 180) == lit);
