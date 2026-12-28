@@ -14,6 +14,7 @@ namespace iconsequence {
 const DrawnWave* ownWaveIn(const OwnPreset&);
 OwnPreset asOwnWave(const DrawnWave&);
 OwnPresetId idOfOwnWave(const std::string& name);
+bool isFolderOfWaves(const std::string& folder);
 
 // The names of the others, as sounds.
 const std::vector<Preset>& builtInWaves();

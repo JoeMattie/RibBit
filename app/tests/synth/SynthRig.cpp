@@ -259,9 +259,9 @@ void press(juce::Component& parent, const juce::String& name)
     button.onClick();
 }
 
-juce::String reallyDelete(const juce::String& sound)
+juce::String reallyDelete(const juce::String& sound, const juce::String& folder)
 {
-    return juce::String::fromUTF8("Really delete “") + sound + juce::String::fromUTF8("”?");
+    return juce::String::fromUTF8("Really delete “") + sound + juce::String::fromUTF8("” in ") + folder + "?";
 }
 
 bool typeKey(juce::Component& focused, const juce::KeyPress& key)
@@ -287,6 +287,14 @@ SynthPage& SynthRig::openPage(SynthPage::Shows shows)
     page->setSize(pageContentWidth, pageContentHeight);
     page->titleRow().setSize(pageTitleWidth, look::size::touchTarget);
     return *page;
+}
+
+void SynthRig::pressInList(const juce::String& name)
+{
+    const auto sounds = presets.allNamed(name.toStdString());
+    REQUIRE(sounds.size() == 1);
+    press(*page, sounds.front().place().shownName());
+    press(*page, name);
 }
 
 void SynthRig::settle()

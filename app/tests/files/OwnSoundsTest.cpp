@@ -142,9 +142,10 @@ TEST_CASE("the person's own waves are kept beside the sounds, and still waves th
     REQUIRE(rig.own->all().size() == 2);
     const PresetList sounds{builtInPresets(), *rig.own};
     const PresetList waves{builtInWaves(), *rig.own, PresetList::Of::waves};
-    REQUIRE(sounds.ownNamed("Tent").size() == 1);
-    REQUIRE(waves.ownNamed("Tent").size() == 1);
-    CHECK(sounds.ownNamed("Tent") != waves.ownNamed("Tent"));
+    REQUIRE(sounds.allNamed("Tent").size() == 1);
+    REQUIRE(waves.allNamed("Tent").size() == 1);
+    CHECK(sounds.allNamed("Tent").front().number != waves.allNamed("Tent").front().number);
+    CHECK(sounds.folders().size() == 2); // Defaults and Custom 1. Only the disk shows the folder of the waves.
     const auto kept = waves.allNamed("Tent").front();
     CHECK(kept.sound->controls.at("drawn_wave") == ControlValue{tent});
     CHECK_FALSE(kept.isNewer);
@@ -152,7 +153,36 @@ TEST_CASE("the person's own waves are kept beside the sounds, and still waves th
     REQUIRE(rig.own->remove(kept.id()));
     rig.settle();
     CHECK(rig.files().size() == 1);
-    CHECK(sounds.ownNamed("Tent").size() == 1);
+    CHECK(sounds.allNamed("Tent").size() == 1);
+    CHECK(rig.asked.empty());
+}
+
+TEST_CASE("a sound and a wave share a folder on the disk, and neither takes the place of the other")
+{
+    SoundsRig rig;
+    rig.settle();
+    const DrawnWave tent{"Tent", {-10'000, 10'000, -10'000}};
+    REQUIRE(rig.own->save(asOwnWave(tent)));
+    REQUIRE(rig.own->save({soundCalled("Sea"), "Waves"})); // As in a folder that somebody has made by hand.
+    const auto check = [&](int foldersInList) {
+        rig.restart();
+        const PresetList sounds{builtInPresets(), *rig.own};
+        const PresetList waves{builtInWaves(), *rig.own, PresetList::Of::waves};
+        CHECK(static_cast<int>(sounds.folders().size()) == foldersInList);
+        CHECK(sounds.problemWithFolderName("waves"));
+        CHECK(sounds.problemWith({"tent", "Waves"}));
+        CHECK_FALSE(sounds.problemWith({"tent", ""}));
+        CHECK(waves.problemWith(idOfOwnWave("sea")).has_value() == (foldersInList == 3));
+        CHECK_FALSE(rig.own->save({soundCalled("tent"), "Waves"}));
+        CHECK_FALSE(rig.own->rename({"Sea", "Waves"}, "Tent"));
+        REQUIRE(waves.allNamed("Tent").size() == 1);
+        CHECK(*drawnWaveIn(waves.allNamed("Tent").front().sound->controls) == tent);
+    };
+    check(3);
+    REQUIRE(rig.own->remove({"Sea", "Waves"}));
+    rig.settle();
+    check(2);
+    CHECK(rig.files().size() == 1);
     CHECK(rig.asked.empty());
 }
 
@@ -166,17 +196,33 @@ TEST_CASE("a sound with a drawn wave is still a sound the next time the app star
     plain.name = "Plain";
     quiet.name = "Quiet";
     quiet.controls["sustain"] = 20.0;
+    auto four = plain;
+    four.name = "Four";
+    for (auto& oscillator : four.otherOscillators) {
+        oscillator = plain.controls;
+        oscillator["oscillator"] = "on";
+    }
     REQUIRE(rig.own->save({plain})); // As Save as does. Only its place tells it from a wave.
     REQUIRE(rig.own->save({quiet, "Waves"}));
+    REQUIRE(rig.own->save({plain, "Pads"}));
+    REQUIRE(rig.own->save({four, "Pads"}));
     rig.restart();
 
-    REQUIRE(rig.own->all().size() == 2);
+    REQUIRE(rig.own->all().size() == 4);
     const PresetList sounds{builtInPresets(), *rig.own};
     const PresetList waves{builtInWaves(), *rig.own, PresetList::Of::waves};
-    CHECK(sounds.ownNamed("Plain").size() == 1);
-    CHECK(sounds.ownNamed("Quiet").size() == 1);
-    CHECK(waves.ownNamed("Plain").empty());
-    CHECK(waves.ownNamed("Quiet").empty());
+    CHECK(sounds.allNamed("Plain").size() == 2);
+    CHECK(sounds.allNamed("Quiet").size() == 1);
+    const auto inPads = sounds.soundsIn({SoundFolder::Kind::own, "Pads"});
+    REQUIRE(inPads.size() == 2);
+    REQUIRE(inPads.front().sound->name == "Four");
+    for (size_t oscillator = 0; oscillator <= four.otherOscillators.size(); ++oscillator) {
+        const auto* drawn = drawnWaveIn(settingsOf(*inPads.front().sound, oscillator));
+        REQUIRE(drawn != nullptr);
+        CHECK(*drawn == tent);
+    }
+    CHECK(waves.allNamed("Plain").empty());
+    CHECK(waves.allNamed("Quiet").empty());
 }
 
 TEST_CASE("an app that lies in its folder in Documents and cannot write there shows each sound once")

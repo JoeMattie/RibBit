@@ -1,5 +1,4 @@
 #include "SynthRig.h"
-#include "shell/Picture.h"
 #include "synth/ToText.h"
 
 using namespace iconsequence;
@@ -22,10 +21,10 @@ Instrument ownSound(int index)
     return sound;
 }
 
-void saveOwnSounds(OwnPresets& own, int count)
+void saveOwnSounds(OwnPresets& own, int count, const std::string& folder = {})
 {
     for (int index = 0; index < count; ++index)
-        REQUIRE(own.save({ownSound(index)}).ok());
+        REQUIRE(own.save({ownSound(index), folder}).ok());
 }
 
 std::vector<juce::Viewport*> viewsIn(juce::Component& page)
@@ -57,19 +56,39 @@ struct ListRig : SynthRig {
         settle();
     }
 
-    std::vector<juce::Button*> buttons()
+    void openFolder(const juce::String& name)
+    {
+        test::press(*page, name);
+        settle();
+    }
+
+    static std::vector<juce::Button*> buttonsIn(const juce::Viewport& view)
     {
         std::vector<juce::Button*> all;
-        for (auto* view : viewsIn(*page))
-            for (auto* child : view->getViewedComponent()->getChildren())
-                if (auto* button = dynamic_cast<juce::Button*>(child))
-                    all.push_back(button);
+        for (auto* child : view.getViewedComponent()->getChildren())
+            if (auto* button = dynamic_cast<juce::Button*>(child))
+                all.push_back(button);
         return all;
+    }
+    std::vector<juce::Button*> folders() { return buttonsIn(*viewsIn(*page).at(0)); }
+    std::vector<juce::Button*> sounds() { return buttonsIn(*viewsIn(*page).at(1)); }
+
+    static juce::String namesOn(const std::vector<juce::Button*>& buttons)
+    {
+        juce::StringArray names;
+        for (const auto* button : buttons)
+            names.add(button->getButtonText());
+        return names.joinIntoString(", ");
+    }
+    juce::String chosenIn(std::vector<juce::Button*> buttons)
+    {
+        std::erase_if(buttons, [](const auto* button) { return !button->getToggleState(); });
+        return namesOn(buttons);
     }
 
     juce::Button& buttonFor(const std::string& name)
     {
-        const auto all = buttons();
+        const auto all = sounds();
         const auto found = std::ranges::find(all, toText(name), &juce::Button::getButtonText);
         REQUIRE(found != all.end());
         return **found;
@@ -82,13 +101,84 @@ struct ListRig : SynthRig {
         return *view;
     }
 
-    bool isInView(const std::string& name)
+    static bool isInView(const juce::Button* button)
     {
-        const auto& button = buttonFor(name);
-        return viewOf(button).getViewArea().contains(button.getBounds());
+        return viewOf(*button).getViewArea().contains(button->getBounds());
     }
+    bool isInView(const std::string& name) { return isInView(&buttonFor(name)); }
 };
+
+const auto everyFolder = {"Defaults", "Custom 1"};
 } // namespace
+
+TEST_CASE("the list has Defaults first, then Custom 1 and the other folders by their names")
+{
+    ListRig rig{0};
+    rig.openList();
+    CHECK(ListRig::namesOn(rig.folders()) == "Defaults, Custom 1"); // Also before there is any own sound.
+    CHECK(ListRig::namesOn(rig.sounds()).startsWith(toText(builtInPresets().front().sound.name)));
+
+    for (const auto* folder : {"Set 10", "bass", "Set 2", ""})
+        saveOwnSounds(rig.own, 1, folder);
+    rig.own.changes.sendChangeMessage();
+    rig.settle();
+    CHECK(ListRig::namesOn(rig.folders()) == "Defaults, Custom 1, bass, Set 2, Set 10");
+}
+
+TEST_CASE("a folder shows its own sounds and no others")
+{
+    ListRig rig{2};
+    REQUIRE(rig.own.save({ownSound(0), "Bass"}).ok()); // The same name as in Custom 1.
+    REQUIRE(rig.own.save({ownSound(5), "Bass"}).ok());
+    rig.openList();
+    CHECK(rig.chosenIn(rig.folders()) == "Defaults");
+    CHECK(rig.sounds().size() == builtInPresets().size());
+    rig.openFolder("Bass");
+    CHECK(rig.chosenIn(rig.folders()) == "Bass");
+    CHECK(ListRig::namesOn(rig.sounds()) == "Mine 1, Mine 6");
+    CHECK(rig.chosenIn(rig.sounds()).isEmpty());
+
+    test::press(*rig.page, "Mine 1");
+    rig.settle();
+    CHECK(rig.instrument.preset()->folder == "Bass");
+    CHECK(rig.chosenIn(rig.sounds()) == "Mine 1");
+    rig.openFolder("Custom 1");
+    CHECK(rig.sounds().size() == 2);
+    CHECK(rig.chosenIn(rig.sounds()).isEmpty()); // The one with this name here is another one.
+    CHECK(rig.sound().name == "Mine 1"); // To look into a folder changes nothing in the song.
+}
+
+TEST_CASE("the list opens the folder of a sound that comes from somewhere else, and otherwise the folder stays")
+{
+    ListRig rig{3};
+    rig.openList();
+    rig.openFolder("Custom 1");
+    rig.instrument.setDrum(!rig.instrument.isDrum());
+    rig.settle();
+    CHECK(rig.chosenIn(rig.folders()) == "Custom 1"); // Although the sound in use is from Defaults.
+    test::press(rig.page->titleRow(), "Next sound");
+    rig.settle();
+    CHECK(rig.chosenIn(rig.folders()) == "Defaults");
+    REQUIRE(rig.app.editor.undo());
+    rig.instrument.load(rig.own.all()[1].sound, rig.own.all()[1].number);
+    rig.settle();
+    CHECK(rig.chosenIn(rig.folders()) == "Custom 1");
+    CHECK(rig.chosenIn(rig.sounds()) == toText(rig.own.all()[1].sound.name));
+}
+
+TEST_CASE("Defaults and five own folders are in view, and so is every built-in sound")
+{
+    ListRig rig{0};
+    for (const auto* folder : {"Bass", "Drums", "Leads", "Pads"})
+        saveOwnSounds(rig.own, 50, folder);
+    rig.openList();
+    CHECK(rig.folders().size() == 6);
+    for (const auto* button : rig.folders())
+        CHECK(ListRig::isInView(button));
+    for (const auto* button : rig.sounds())
+        CHECK(ListRig::isInView(button));
+    CHECK(rig.sounds().size() == builtInPresets().size());
+}
 
 TEST_CASE("the list of sounds never goes off to the side, however many own sounds there are")
 {
@@ -96,11 +186,14 @@ TEST_CASE("the list of sounds never goes off to the side, however many own sound
         CAPTURE(ownCount);
         ListRig rig{ownCount};
         rig.openList();
-        for (auto* view : viewsIn(*rig.page)) {
-            CHECK_FALSE(view->getHorizontalScrollBar().isVisible());
-            CHECK(view->getViewedComponent()->getWidth() <= view->getMaximumVisibleWidth());
-            CHECK(view->getVerticalScrollBar().isVisible() ==
-                  (view->getViewedComponent()->getHeight() > view->getHeight()));
+        for (const auto* folder : everyFolder) {
+            rig.openFolder(folder);
+            for (auto* view : viewsIn(*rig.page)) {
+                CHECK_FALSE(view->getHorizontalScrollBar().isVisible());
+                CHECK(view->getViewedComponent()->getWidth() <= view->getMaximumVisibleWidth());
+                CHECK(view->getVerticalScrollBar().isVisible() ==
+                      (view->getViewedComponent()->getHeight() > view->getHeight()));
+            }
         }
     }
 }
@@ -111,8 +204,10 @@ TEST_CASE("every sound has a button that a finger can hit, however many own soun
         CAPTURE(ownCount);
         ListRig rig{ownCount};
         rig.openList();
-        const auto buttons = rig.buttons();
-        CHECK(buttons.size() == builtInPresets().size() + static_cast<size_t>(ownCount));
+        rig.openFolder("Custom 1");
+        auto buttons = rig.sounds();
+        CHECK(buttons.size() == static_cast<size_t>(ownCount));
+        std::ranges::copy(rig.folders(), std::back_inserter(buttons));
         for (size_t index = 0; index < buttons.size(); ++index) {
             auto& button = *buttons[index];
             CAPTURE(button.getButtonText().toStdString());
@@ -127,19 +222,11 @@ TEST_CASE("every sound has a button that a finger can hit, however many own soun
     }
 }
 
-TEST_CASE("the first own sounds are in view beside the built-in ones")
-{
-    ListRig rig{60};
-    rig.openList();
-    CHECK(rig.isInView(builtInPresets().front().sound.name));
-    for (int index = 0; index < 3; ++index)
-        CHECK(rig.isInView(rig.own.all()[static_cast<size_t>(index)].sound.name));
-}
-
 TEST_CASE("an own sound at the end of a long list can be scrolled to and chosen")
 {
     ListRig rig{60};
     rig.openList();
+    rig.openFolder("Custom 1");
     const auto name = rig.own.all().back().sound.name;
     CHECK_FALSE(rig.isInView(name));
     scrollToTheEnd(*rig.page);
@@ -175,45 +262,40 @@ TEST_CASE("the list shows the sound that is in use")
     CHECK(rig.isInView(rig.sound().name));
 }
 
-// Draws the page with the list and 0, 3, 12 and 60 own sounds when this names a folder:
-//   ICONSEQUENCE_PICTURES=/tmp/pictures app_synth_tests -tc="pictures of the list*"
-TEST_CASE("pictures of the list with few and many own sounds")
+TEST_CASE("New folder is always in view, except while the question before Delete needs the room")
 {
-    const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
-    if (folder.isEmpty())
-        return;
-
-    look::AppLookAndFeel style;
-    juce::LookAndFeel::setDefaultLookAndFeel(&style);
-    const juce::ScopeGuard usualStyle{[] { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }};
-    for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
-        AppModel model{std::make_unique<juce::PropertySet>()};
-        PageView view{model};
-        view.setSize(size.x, size.y);
-        test::press(view, "Edit");
-        auto& page = test::find<SynthPage>(view, "Edit instrument");
-        int saved = 0;
-        for (const int ownCount : {0, 3, 12, 60}) {
-            for (; saved < ownCount; ++saved) {
-                test::press(view, "Save as");
-                test::find<juce::TextEditor>(view, "Name of the sound").setText(toText(ownName(saved)));
-                test::deliverMessages();
-                test::press(view, "Save");
-                test::deliverMessages();
-            }
-            page.show(SynthPage::Shows::sounds);
-            test::deliverMessages();
-            const auto save = [&](const juce::String& where) {
-                const auto name = "own-" + juce::String(ownCount) + where + "-" + juce::String(size.x) + ".png";
-                CHECK(savePicture(view, juce::File{folder}.getChildFile(name)).wasOk());
-            };
-            for (auto* shelf : viewsIn(page))
-                shelf->setViewPosition(0, 0);
-            save("");
-            scrollToTheEnd(page);
-            if (ownCount > 0)
-                save("-end");
-            page.show(SynthPage::Shows::controls);
+    ListRig rig{3};
+    rig.openList();
+    auto& newFolder = test::buttonNamed(*rig.page, "New folder");
+    auto& list = *newFolder.getParentComponent();
+    const auto checkRoom = [&] {
+        CHECK(newFolder.isVisible());
+        CHECK(newFolder.isEnabled());
+        CHECK(newFolder.getHeight() >= look::size::touchTarget);
+        CHECK(list.getLocalBounds().contains(newFolder.getBounds()));
+        for (auto* other : list.getChildren()) {
+            if (other != &newFolder && other->isVisible())
+                CHECK_FALSE(other->getBounds().intersects(newFolder.getBounds()));
+            auto* heading = dynamic_cast<juce::Label*>(other);
+            if (heading == nullptr)
+                continue;
+            CAPTURE(heading->getText());
+            const auto room = heading->getBorderSize().subtractedFrom(heading->getLocalBounds());
+            const auto width = juce::GlyphArrangement::getStringWidthInt(heading->getFont(), heading->getText());
+            CHECK(width <= room.getWidth());
+            CHECK(heading->getFont().getHeight() <= static_cast<float>(room.getHeight()));
         }
-    }
+    };
+    checkRoom();
+    rig.openFolder("Custom 1");
+    test::press(*rig.page, toText(rig.own.all().front().sound.name));
+    rig.settle();
+    checkRoom();
+    test::press(*rig.page, "Delete");
+    CHECK_FALSE(newFolder.isVisible());
+    test::letTimeGoBy(4500); // Until nobody has answered.
+    checkRoom();
+    test::press(rig.page->titleRow(), "Save as");
+    rig.settle();
+    checkRoom();
 }
