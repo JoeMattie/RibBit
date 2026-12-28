@@ -67,6 +67,21 @@ target_link_libraries(iconsequence_ui PUBLIC
 target_include_directories(iconsequence_ui PRIVATE "${build_info_folder}")
 add_dependencies(iconsequence_ui iconsequence_build_info)
 iconsequence_compiler_settings(iconsequence_ui)
+
+# Nearly every file of the app and its tests reads app.h, and that takes about 40 percent of the time to compile a test. In a
+# Debug build on a Mac, the compiler reads it once beforehand and keeps the result. An include that a file forgets does not
+# show there, so the checks at night and before a merge compile without it. To do the same in a build of your own:
+#   cmake --preset app -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON
+set(prepares_app_h OFF)
+if(APPLE AND CMAKE_BUILD_TYPE STREQUAL "Debug" AND NOT ICONSEQUENCE_SANITIZER)
+    set(prepares_app_h ON)
+    target_precompile_headers(iconsequence_ui PRIVATE app.h)
+    # It fits only files with the same language and options. app_patterns.cpp has an option of its own, see below.
+    set(without_prepared_header ${app_module_sources})
+    list(FILTER without_prepared_header INCLUDE REGEX "([.]mm|/app_patterns[.]cpp)$")
+    set_source_files_properties(${without_prepared_header} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+endif()
+
 if(NOT MSVC)
     # The tests work out tens of thousands of pattern chips. Without -O2 each takes up to 16 ms in a Debug build, and
     # app_songs_tests runs into its time limit.
@@ -133,6 +148,15 @@ if(ICONSEQUENCE_BUILD_TESTS)
     # should be split, with SLOW below.
     set(test_time_limit 120)
 
+    # All test programs share one prepared header. CMake needs a target that makes it, with a file to compile.
+    if(prepares_app_h)
+        file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/HeaderForTests.cpp" CONTENT "// Empty, for the prepared header.\n")
+        add_library(iconsequence_header_for_tests OBJECT "${CMAKE_CURRENT_BINARY_DIR}/HeaderForTests.cpp")
+        target_link_libraries(iconsequence_header_for_tests PRIVATE iconsequence_ui doctest::doctest)
+        iconsequence_compiler_settings(iconsequence_header_for_tests)
+        target_precompile_headers(iconsequence_header_for_tests PRIVATE <doctest/doctest.h> app.h)
+    endif()
+
     # iconsequence_app_test(grid SOURCES GridAreaTest.cpp ... SLOW RedrawTest.cpp ...)
     # Makes the program app_grid_tests, run by "ctest -L app". JUCE is ready before the tests start.
     # Each file under SLOW gets a run of its own, such as app_grid_tests_RedrawTest, so that no run takes
@@ -146,6 +170,14 @@ if(ICONSEQUENCE_BUILD_TESTS)
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tests/TimeGoesBy.cpp" ${arg_SOURCES} ${own_runs})
         target_link_libraries(${target} PRIVATE iconsequence_ui doctest::doctest)
         iconsequence_compiler_settings(${target})
+        if(prepares_app_h)
+            target_precompile_headers(${target} REUSE_FROM iconsequence_header_for_tests)
+            # TestMain.cpp makes doctest itself, which needs doctest.h in another way.
+            set(without_prepared_header ${arg_SOURCES} ${own_runs})
+            list(FILTER without_prepared_header INCLUDE REGEX "[.]mm$")
+            set_source_files_properties("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tests/TestMain.cpp" ${without_prepared_header}
+                PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+        endif()
 
         set(all_others "")
         if(own_runs)
