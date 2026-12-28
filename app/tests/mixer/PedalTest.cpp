@@ -4,6 +4,10 @@
 #include "MixerRig.h"
 #include "mixer/pedals/GlassDelay.h"
 #include "mixer/pedals/PedalSlider.h"
+#include "mixer/pedals/ToadFilter.h"
+#include "synth/mix/FilterEffect.h"
+
+#include <numbers>
 
 using namespace iconsequence;
 using mixer::PedalSlider;
@@ -12,12 +16,15 @@ using test::FaderMouse;
 namespace {
 struct PedalRig : test::MixerRig {
     mixer::EffectCard& card() { return test::find<mixer::EffectCard>(*panel, "FX 1"); }
-    PedalSlider& slider(const juce::String& name) { return dynamic_cast<PedalSlider&>(setting(1, name)); }
+    PedalSlider& slider(const juce::String& name, const juce::String& kind = "Delay")
+    {
+        return dynamic_cast<PedalSlider&>(setting(1, name, kind));
+    }
     juce::Button& on() { return test::find(*panel, "FX 1 on"); }
 
-    void set(const Delay& delay)
+    void set(const Effect& effect)
     {
-        REQUIRE(app.workspace.change(setEffect(0, delay)));
+        REQUIRE(app.workspace.change(setEffect(0, effect)));
         deliverChanges();
     }
     juce::Image picture(juce::Rectangle<int> part) { return card().createComponentSnapshot(part, true, 2.0f); }
@@ -213,19 +220,25 @@ TEST_CASE("the cross of a pedal stands on the glass, with no plate behind it")
     CHECK(areAlike(rig.picture(besideIt), with));
 }
 
-TEST_CASE("a part of the pedal that is drawn alone looks as it does in the whole")
+TEST_CASE("a part of a pedal that is drawn alone looks as it does in the whole")
 {
-    PedalRig rig;
-    const auto whole = rig.picture(rig.card().getLocalBounds());
-    std::vector<juce::Rectangle<int>> parts{mixer::glassDelay()->screen, rig.on().getBounds()};
-    for (const auto& name : names)
-        parts.push_back(rig.slider(name).getBounds());
-    for (int x = 0; x < mixer::glassDelayWidth; x += 32)
-        parts.push_back(rig.card().getLocalBounds().withX(x).withWidth(32));
-    for (const auto& part : parts) {
-        CAPTURE(part.toString());
-        constexpr int unseen = 12; // The edges of the letters depend a little on where the drawing begins.
-        CHECK(greatestDifference(rig.picture(part), whole.getClippedImage(part * 2)) <= unseen);
+    for (const auto& effect : {Effect{Delay{}}, Effect{TrackFilter{}}}) {
+        const auto& kind = *mixer::kindOf(effect);
+        CAPTURE(std::string{kind.name});
+        PedalRig rig;
+        rig.set(effect);
+        const auto all = rig.card().getLocalBounds();
+        const auto whole = rig.picture(all);
+        std::vector<juce::Rectangle<int>> parts{kind.pedal()->screen, rig.on().getBounds()};
+        for (const auto& slider : kind.pedal()->sliders)
+            parts.push_back(slider.field);
+        for (int x = 0; x < all.getWidth(); x += 32)
+            parts.push_back(all.withX(x).withWidth(32).getIntersection(all));
+        for (const auto& part : parts) {
+            CAPTURE(part.toString());
+            constexpr int unseen = 12; // The edges of the letters depend a little on where the drawing begins.
+            CHECK(greatestDifference(rig.picture(part), whole.getClippedImage(part * 2)) <= unseen);
+        }
     }
 }
 
@@ -245,4 +258,185 @@ TEST_CASE("the foot switch shows whether the pedal is on, and a box takes the pl
     CHECK(rig.card().getWidth() == 149);
     CHECK(rig.isShown(rig.setting(1, "Length", "Reverb")));
     CHECK_FALSE(rig.isShown(rig.setting(1, "Left")));
+}
+
+// The filter
+
+namespace {
+using Type = TrackFilter::Type;
+const juce::StringArray types{"Low", "Band", "High"};
+
+struct ToadRig : PedalRig {
+    ToadRig() { set(TrackFilter{}); }
+    PedalSlider& cutoff() { return slider("Cutoff", "Filter"); }
+    PedalSlider& resonance() { return slider("Resonance", "Filter"); }
+    juce::Button& type(const juce::String& name) { return test::find(*panel, "FX 1 Filter " + name); }
+    juce::Rectangle<int> placeOf(const juce::Component& control)
+    {
+        return card().getLocalArea(&control, control.getLocalBounds());
+    }
+};
+
+// How much louder a tone comes out of the filter as it sounds, in dB.
+double measured(const TrackFilter& filter, double hertz)
+{
+    constexpr double rate = 48000;
+    constexpr int frames = 24000, settled = 12000;
+    FilterEffect effect{rate};
+    FilterEffect::Amounts amounts{};
+    amounts[0] = {1};
+    effect.follow(asHeard(filter), amounts);
+    effect.arrive();
+    TrackBuffers buffers{frames};
+    const auto tracks = buffers.blocks(frames);
+    const auto tone = [&](int frame) { return std::sin(2 * std::numbers::pi * hertz * frame / rate); };
+    for (int frame = 0; frame < frames; ++frame)
+        tracks[0].left[static_cast<size_t>(frame)] = static_cast<float>(0.1 * tone(frame));
+    effect.letThrough(tracks);
+    double before = 0, after = 0;
+    for (int frame = settled; frame < frames; ++frame) {
+        const double sample = tracks[0].left[static_cast<size_t>(frame)];
+        before += 0.01 * tone(frame) * tone(frame);
+        after += sample * sample;
+    }
+    return 10 * std::log10(after / before);
+}
+} // namespace
+
+TEST_CASE("the curve on the screen of the filter is what one hears")
+{
+    for (const auto type : {Type::low, Type::band, Type::high})
+        for (const int resonance : {0, 35, 80})
+            for (const double hertz : {200.0, 700.0, 1000.0, 1500.0, 4000.0}) {
+                CAPTURE(static_cast<int>(type));
+                CAPTURE(resonance);
+                CAPTURE(hertz);
+                const TrackFilter filter{.type = type, .cutoff = Cutoff{1000}, .resonance = Resonance{resonance}};
+                // The sound bends the highest tones a little, because it knows none above half its rate.
+                CHECK(std::abs(mixer::loudnessAt(filter, hertz) - measured(filter, hertz)) < 0.6);
+            }
+}
+
+TEST_CASE("the top of the curve stands right above the cap of Cutoff")
+{
+    ToadRig rig;
+    for (const int hertz : {60, 440, 3300, 12000}) {
+        CAPTURE(hertz);
+        const TrackFilter filter{.cutoff = Cutoff{hertz}, .resonance = Resonance{100}};
+        rig.set(filter);
+        const auto curve = mixer::filterCurve(filter);
+        const auto top = std::ranges::min_element(curve, {}, [](const auto& point) { return point.y; });
+        constexpr float oneNotch = 1;
+        CHECK(std::abs(top->x - rig.cutoff().capOnPedal().x) <= oneNotch);
+        CHECK(top->y == doctest::Approx(44 - 0.6 * mixer::loudnessAt(filter, hertz)));
+        CHECK(top->y > 34); // Inside the screen.
+    }
+}
+
+TEST_CASE("the screen of the filter shows its curve as a bright line, with a weak light below it and none above")
+{
+    ToadRig rig;
+    const TrackFilter filter{.cutoff = Cutoff{2000}, .resonance = Resonance{50}};
+    rig.set(filter);
+    const auto screen = mixer::toadFilter()->screen;
+    const auto picture = rig.picture(screen);
+    const auto greenAt = [&](juce::Point<float> place) {
+        const auto inScreen = (place - screen.getPosition().toFloat()) * 2;
+        return int{picture.getPixelAt(juce::roundToInt(inScreen.x), juce::roundToInt(inScreen.y)).getGreen()};
+    };
+    constexpr float besideRoundEnd = 62;
+    for (const auto& point : mixer::filterCurve(filter)) {
+        if (point.x < besideRoundEnd || point.x > rig.cutoff().capOnPedal().x)
+            continue;
+        CAPTURE(point.x);
+        const int below = greenAt(point.translated(0, 5)), above = greenAt(point.translated(0, -5));
+        CHECK(greenAt(point) > 180);
+        CHECK(below > 50);
+        CHECK(below < 120);
+        CHECK(above < 40);
+    }
+}
+
+TEST_CASE("each control of the filter pedal has a field of its own, and its words fit")
+{
+    ToadRig rig;
+    const auto whole = rig.card().getLocalBounds();
+    CHECK(whole.getWidth() == mixer::toadFilterWidth);
+    std::vector<juce::Rectangle<int>> fields{rig.placeOf(rig.on()), rig.placeOf(rig.cutoff()),
+                                             rig.placeOf(rig.resonance()),
+                                             rig.placeOf(test::find(*rig.panel, "Remove FX 1"))};
+    for (const auto& name : types) {
+        fields.push_back(rig.placeOf(rig.type(name)));
+        CHECK(rig.card().getComponentAt(fields.back().getCentre()) == &rig.type(name));
+        CHECK(fits(look::font::label(), name, fields.back()));
+    }
+    for (size_t one = 0; one < fields.size(); ++one) {
+        CAPTURE(fields[one].toString());
+        CHECK(whole.contains(fields[one]));
+        for (size_t other = one + 1; other < fields.size(); ++other)
+            CHECK_FALSE(fields[one].intersects(fields[other]));
+    }
+    const auto lies = [](const PedalSlider& slider) { return !slider.place().isUpright(); };
+    CHECK(lies(rig.cutoff()));
+    CHECK_FALSE(lies(rig.resonance()));
+    for (const auto& cap : {rig.cutoff().place().lowest, rig.cutoff().place().highest})
+        CHECK(rig.placeOf(rig.cutoff()).toFloat().contains({cap.x - 7.2f, cap.y - 14.8f, 14.3f, 22.3f}));
+    for (const auto& cap : {rig.resonance().place().lowest, rig.resonance().place().highest})
+        CHECK(rig.placeOf(rig.resonance()).toFloat().contains({cap.x - 11.2f, cap.y - 12.5f, 22.4f, 17.7f}));
+    for (auto* slider : {&rig.cutoff(), &rig.resonance()}) {
+        const auto& place = slider->place();
+        CHECK(fits(look::font::label(), slider == &rig.cutoff() ? "Cutoff" : "Resonance", place.name));
+        for (double amount = slider->getMinimum(); amount <= slider->getMaximum(); ++amount)
+            CHECK(fits(look::font::heading(), slider->getTextFromValue(amount), place.value));
+    }
+}
+
+TEST_CASE("the cap of Cutoff goes exactly with the hand to the side, and does not hear of up and down")
+{
+    ToadRig rig;
+    auto& cutoff = rig.cutoff();
+    const auto before = cutoff.capOnPedal();
+    constexpr float lostToTap = 5, way = 20;
+    FaderMouse{cutoff}.dragBy({way + lostToTap, 0});
+    const auto after = cutoff.capOnPedal();
+    CHECK(std::abs(after.x - before.x - way) <= 1); // One step is almost 2 units.
+    CHECK(after.y == doctest::Approx(before.y));
+    FaderMouse{cutoff}.drag(-50);
+    CHECK(cutoff.capOnPedal() == after);
+}
+
+TEST_CASE("the filter pedal shows its type, its curve, and what tracks do with it")
+{
+    ToadRig rig;
+    const auto screen = mixer::toadFilter()->screen;
+    const auto low = rig.picture(screen);
+    const auto high = rig.placeOf(rig.type("High"));
+    const auto unlit = rig.picture(high);
+    rig.type("High").onClick();
+    rig.deliverChanges();
+    REQUIRE(std::get<TrackFilter>(rig.app.editor.song().effects[0]).type == Type::high);
+    CHECK_FALSE(areAlike(rig.picture(high), unlit));
+    CHECK_FALSE(areAlike(rig.picture(screen), low));
+    CHECK(rig.card().getTooltip() == "Tracks go through this effect");
+    CHECK(rig.card().getComponentAt(juce::Point{10, 75}) == &rig.card()); // So the pointer finds it.
+
+    rig.set(TrackFilter{.isOn = false});
+    const auto dark = rig.picture(screen);
+    rig.set(TrackFilter{.cutoff = Cutoff{100}, .isOn = false});
+    CHECK(areAlike(rig.picture(screen), dark)); // An effect that is off has no curve.
+
+    rig.set(Reverb{});
+    CHECK(rig.card().getTooltip().isEmpty());
+}
+
+TEST_CASE("the keyboard goes through the filter pedal in the order of its settings")
+{
+    ToadRig rig;
+    auto& parent = *rig.cutoff().getParentComponent();
+    std::vector<juce::Component*> order;
+    for (auto* control : parent.createKeyboardFocusTraverser()->getAllComponents(&parent))
+        order.push_back(control);
+    const std::vector<juce::Component*> expected{&rig.type("Low"), &rig.type("Band"), &rig.type("High"),
+                                                 &rig.cutoff(), &rig.resonance()};
+    CHECK(order == expected);
 }

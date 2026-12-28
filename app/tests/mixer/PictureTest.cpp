@@ -186,6 +186,11 @@ TEST_CASE("pictures of the mixer over a song that plays, with every kind of effe
         keepToLookAt(page, "mixer-with-song-" + juce::String(size.x) + "x" + juce::String(size.y));
     }
 
+    test::find<juce::Button>(page, "Show FX 6").onClick(); // It is out of view until then.
+    test::letTimeGoBy(300);
+    page.setSize(1280, 800);
+    keepToLookAt(page, "mixer-further-effects-1280x800");
+    keepToLookAt(page, "mixer-further-effects-sharp-screen", 2.0f);
     page.setSize(960, 600);
     const test::SkinForATest usualAfterwards{{}};
     for (const auto& [name, skin] : look::readyMadeSkins()) {

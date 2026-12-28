@@ -1,6 +1,7 @@
 #include "EffectSettings.h"
 #include "EqView.h"
 #include "pedals/GlassDelay.h"
+#include "pedals/ToadFilter.h"
 
 #include <algorithm>
 #include <array>
@@ -241,18 +242,22 @@ EffectButton filterType(const char* name, const char* explanation)
 EffectKind filter()
 {
     using Type = TrackFilter::Type;
-    return {"Filter",
-            TrackFilter{},
-            {
-                {{},
-                 {filterType<Type::low>("Low", "Lets everything below Cutoff through."),
-                  filterType<Type::band>("Band", "Lets only what is near Cutoff through."),
-                  filterType<Type::high>("High", "Lets everything above Cutoff through.")}},
-                {{frequency<&TrackFilter::cutoff>("Cutoff", "Where the filter begins to make sounds quieter")}},
-                {{setting<&TrackFilter::resonance>("Resonance", "Makes what is near Cutoff louder, up to a whistle",
-                                                   percent)}},
-            },
-            "Tracks go through this effect"};
+    EffectKind result{
+        "Filter",
+        TrackFilter{},
+        {
+            {{},
+             {filterType<Type::low>("Low", "Lets everything below Cutoff through."),
+              filterType<Type::band>("Band", "Lets only what is near Cutoff through."),
+              filterType<Type::high>("High", "Lets everything above Cutoff through.")}},
+            {{frequency<&TrackFilter::cutoff>("Cutoff", "Where the filter begins to make sounds quieter")}},
+            {{setting<&TrackFilter::resonance>("Resonance", "Makes what is near Cutoff louder, up to a whistle",
+                                               percent)}},
+        },
+        "Tracks go through this effect"};
+    result.width = toadFilterWidth;
+    result.pedal = toadFilter;
+    return result;
 }
 
 juce::String ratioText(int halves)
