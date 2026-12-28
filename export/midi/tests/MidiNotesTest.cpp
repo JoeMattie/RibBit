@@ -216,6 +216,38 @@ TEST_CASE("silent tracks are left out, and their breaks still count. Volumes do 
     CHECK(notesOf(song) == "1: 60 0-400");
 }
 
+TEST_CASE("a track that an automation note opens somewhere is in the file with all its notes")
+{
+    Song song = songWith("60(1) . . .");
+    Pattern& pattern = song.patterns[0];
+    pattern.at({1, 0}) = noteOf(70, 2);
+    ControlChanges changes;
+    SUBCASE("MUTE goes off")
+    {
+        song.tracks[1].mute = true;
+        changes = {{"track.2.mute", "off"}};
+    }
+    SUBCASE("MUTE of the own track goes off")
+    {
+        song.tracks[1].mute = true;
+        changes = {{"own_track.2.mute", "off"}};
+    }
+    SUBCASE("SOLO of another track goes off")
+    {
+        song.tracks[0].solo = true;
+        changes = {{"track.1.solo", "off"}};
+    }
+    CHECK(notesOf(song) == "1: 60 0-800");
+    pattern.automation[{3, 2}] = {.changes = changes};
+    REQUIRE_FALSE(findProblem(song));
+    CHECK(notesOf(song) == "1: 60 0-800; 2: 70 0-800");
+
+    // The volume changes too, but that opens nothing while the track is muted.
+    song.tracks[1].mute = true;
+    pattern.automation[{3, 2}] = {.changes = {{"track.2.volume", 90.0}}};
+    CHECK(notesOf(song) == "1: 60 0-800");
+}
+
 TEST_CASE("with Track Lock, a note is in the file with the instrument that it plays")
 {
     Song song = songWith("60(1) x");

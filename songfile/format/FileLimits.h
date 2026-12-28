@@ -20,4 +20,8 @@ inline constexpr int deepestLevel = 32;
 /// instrument. This counts by how much the file would be shorter without them.
 inline constexpr std::size_t mostUnknownBytes = 256 * 1024;
 
+/// The same for the changes in the automation notes of a whole song that this app does not know. A newer app may have
+/// other controls in all of the changes that a song can hold, so this is much more than one name for each of them.
+inline constexpr std::size_t mostUnknownAutomationBytes = 6 * 1024 * 1024;
+
 } // namespace iconsequence

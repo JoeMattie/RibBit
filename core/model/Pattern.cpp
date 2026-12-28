@@ -22,6 +22,11 @@ int stepsBeforeBreak(const Tracks& tracks)
 
 } // namespace
 
+bool isEmpty(const Pattern& pattern)
+{
+    return pattern.automation.empty() && pattern.slots == decltype(Pattern::slots){};
+}
+
 int playedStepCount(const Pattern& pattern)
 {
     return stepsBeforeBreak(pattern.slots);

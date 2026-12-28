@@ -36,6 +36,10 @@ std::string fileWithWaveWidth(std::string_view name);
 /// sampleSong() with Instrument Track Lock Mode on: 16 instruments, and each note holds the one of its track.
 std::string songWithTrackLock();
 
+/// The song in songfile/format/tests/version6, made by hand and with a small script, not by our own code. It is
+/// sampleSong() with automation notes in patterns 0 and 3.
+std::string songWithAutomation();
+
 /// A file in songfile/format/tests/later, made up: a later version could write it.
 std::string laterFile(std::string_view name);
 
@@ -51,8 +55,8 @@ std::string with(std::string text, std::string_view old, std::string_view replac
 /// Any song that passes findProblem(), with names, notes and settings of every kind.
 Song randomSong(std::mt19937& random);
 
-/// As many patterns, places and sounds as a song can have, a note in every slot and the longest texts. Each sound
-/// also gets as many unknown settings as the limit allows, when asked.
+/// As many patterns, places, sounds and automation notes as a song can have, a note in every slot and the longest texts.
+/// Each sound also gets as many unknown settings as the limit allows, when asked, and so does the automation.
 Song largestSong(bool withUnknownSettings);
 
 /// A setting called "x" that counts this many bytes towards the limit for unknown settings.

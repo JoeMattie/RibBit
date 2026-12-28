@@ -19,6 +19,10 @@ inline constexpr int mostOrderEntries = 500;
 /// Even when all of them are full of settings from a newer app, the largest song takes less than two thirds of what a
 /// file may have. A higher number would need a higher oldestReader, because the apps of today leave out the rest.
 inline constexpr int mostSavedSounds = 200;
+/// Of all patterns together. They keep a song file small enough to open, and the sound thread fast enough.
+inline constexpr int mostAutomationNotes = 20'000;
+inline constexpr int mostAutomationChanges = 50'000;
+inline constexpr int mostChangesInNote = 200;
 
 // The longest texts, in characters. See characterCount().
 inline constexpr int longestSongName = 100;

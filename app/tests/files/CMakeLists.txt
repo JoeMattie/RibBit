@@ -8,20 +8,25 @@ iconsequence_app_test(files SOURCES
     DeskRig.cpp FakeKeeper.cpp PageRig.cpp
     ClosingTest.cpp DeleteAsAskedTest.cpp DeletingTest.cpp FilesLeftTest.cpp HeldSoundsTest.cpp
     HomeFolderTest.cpp MoveSongTest.cpp NewerSoundsTest.cpp OpeningTest.cpp RememberedPlacesTest.cpp SavingTest.cpp
-    SmallPartsTest.cpp SongBrowserTest.cpp SongPictureBoxTest.cpp TypedPathTest.cpp
-    SLOW OwnSoundsTest.cpp RealDiskTest.cpp ExportWavTest.cpp ExportWhilePlayingTest.cpp ExportChoicesTest.cpp
+    SmallPartsTest.cpp SongPictureBoxTest.cpp TypedPathTest.cpp
+    ALONE ExportWavTest.cpp SharedSettingsTest.cpp SongBrowserTest.cpp SongGalleryTest.cpp SongListTest.cpp
+    SpareSongsTest.cpp StartTimeTest.cpp
+    SLOW OwnSoundsTest.cpp RealDiskTest.cpp ExportWhilePlayingTest.cpp ExportChoicesTest.cpp
     ExportMp3Test.cpp ExportMidiTest.cpp
     FilesPageTest.cpp QuickClicksTest.cpp ComingBackTest.cpp ComingBackToSoundsTest.cpp DeleteCopiesTest.cpp
     SaveDuringSaveAsTest.cpp
     AnswersBehindTest.cpp EscapeTest.cpp FocusTest.cpp KeptFocusTest.cpp RecoveredPlaceTest.cpp SongListClicksTest.cpp
-    StartTimeTest.cpp SpareSongsTest.cpp TakenNamesTest.cpp SavedElsewhereTest.cpp DeletedElsewhereTest.cpp
-    BringingOverTest.cpp SongListTest.cpp SaveKeepsOthersTest.cpp SharedSettingsTest.cpp PicturesTest.cpp
+    TakenNamesTest.cpp SavedElsewhereTest.cpp DeletedElsewhereTest.cpp
+    BringingOverTest.cpp SaveKeepsOthersTest.cpp PicturesTest.cpp
     RenamedAgainTest.cpp RenameSongTest.cpp SaveNewTest.cpp RecoveryTest.cpp SongPreviewTest.cpp
-    SelectedPictureTest.cpp SavePictureTest.cpp SettingsPageTest.cpp SongCoverTest.cpp SongGalleryTest.cpp
+    SelectedPictureTest.cpp SavePictureTest.cpp SettingsPageTest.cpp SongCoverTest.cpp
     TrackLockTest.cpp DragSongTest.cpp ChosenFolderTest.cpp ChosenSongFolderTest.cpp
     ${windows_only})
-target_compile_definitions(app_files_tests PRIVATE
-    SONGFILE_FORMAT_TESTS="${PROJECT_SOURCE_DIR}/songfile/format/tests") # The example files.
+# Where the example files are, only for those who read them. A full path is different in each folder of the project, so
+# a compiler cache could not share what it compiles for the others.
+set_source_files_properties(NewerSoundsTest.cpp RealDiskTest.cpp RecoveredPlaceTest.cpp SelectedPictureTest.cpp
+    SongPreviewTest.cpp
+    PROPERTIES COMPILE_DEFINITIONS SONGFILE_FORMAT_TESTS="${PROJECT_SOURCE_DIR}/songfile/format/tests")
 
 if(WIN32)
     set_tests_properties(app_files_tests_RecycleBinTest app_files_tests_RecycleBinOffTest
