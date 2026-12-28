@@ -15,6 +15,7 @@
 #include "HomeNews.cpp"
 #include "LastFolders.cpp"
 #include "MovedNote.cpp"
+#include "OpenElsewhere.cpp"
 #include "OwnPresetsOnDisk.cpp"
 #include "OwnSkins.cpp"
 #include "Question.cpp"
