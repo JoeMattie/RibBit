@@ -829,9 +829,11 @@ TEST_CASE("the fish swim while the song plays, and rest while it does not")
     rig.app.workspace.togglePlay();
     CHECK(rig.swims());
 
+    const auto before = rig.sea();
     rig.set(Reverb{.isOn = false});
-    CHECK_FALSE(rig.swims());
+    rig.goOn();
     rig.set(Reverb{});
+    CHECK(areAlike(rig.sea(), before)); // They have rested where nobody saw them.
     CHECK(rig.swims());
 
     rig.panel->showsLessMovement = [] { return true; };
@@ -842,6 +844,29 @@ TEST_CASE("the fish swim while the song plays, and rest while it does not")
     rig.app.workspace.togglePlay();
     rig.goOn();
     CHECK_FALSE(rig.swims());
+}
+
+TEST_CASE("the sea of the reverb is dark and empty while the reverb is off")
+{
+    OceanRig rig;
+    const auto brightnessOf = [](const juce::Image& image) {
+        float sum = 0;
+        for (int y = 0; y < image.getHeight(); ++y)
+            for (int x = 0; x < image.getWidth(); ++x)
+                sum += image.getPixelAt(x, y).getPerceivedBrightness();
+        return sum / static_cast<float>(image.getWidth() * image.getHeight());
+    };
+    const auto lit = rig.sea();
+    rig.set(Reverb{.isOn = false});
+    const auto dark = rig.sea();
+    CHECK(brightnessOf(dark) < brightnessOf(lit) / 2);
+
+    rig.set(Reverb{});
+    CHECK(areAlike(rig.sea(), lit));
+    rig.card().swimOn(3);
+    CHECK_FALSE(areAlike(rig.sea(), lit));
+    rig.set(Reverb{.isOn = false});
+    CHECK(areAlike(rig.sea(), dark)); // Wherever the fish are.
 }
 
 TEST_CASE("two reverbs side by side do not show the same fish")

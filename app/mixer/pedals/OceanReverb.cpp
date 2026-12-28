@@ -76,11 +76,16 @@ std::shared_ptr<const PedalDesign> oceanReverb()
                                   .value = field.withY(88).withHeight(17)});
     }
 
-    design.screen = {56, 12, 382, 62}; // All open water. The dial lies in it, and the words of the sliders below.
+    design.screen = {56, 6, 382, 68}; // All open water. The dial lies in it, and the words of the sliders below.
     const PedalPicture hub{{reverbhub_png, reverbhub_pngSize}, juce::Point{7.0f, 7.05f}};
-    design.paintScreen = [hub, water = lineFrom({reverbwater_svg, reverbwater_svgSize})](
-                             juce::Graphics& g, const Effect&, const SoundNow& sound) {
-        drawOceanLife(g, water, sound.swum);
+    const PedalPicture darkness{{reverbdark_png, reverbdark_pngSize}};
+    design.paintScreen = [hub, darkness, corner = design.screen.getPosition().toFloat(),
+                          water = lineFrom({reverbwater_svg, reverbwater_svgSize})](
+                             juce::Graphics& g, const Effect& effect, const SoundNow& sound) {
+        if (isSwitchedOn(effect))
+            drawOceanLife(g, water, sound.swum);
+        else
+            darkness.draw(g, corner);
         drawNeedle(g, needleAngle(sound.needle));
         hub.draw(g, middleOfDial);
     };
