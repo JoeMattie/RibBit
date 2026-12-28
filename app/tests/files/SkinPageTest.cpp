@@ -102,6 +102,53 @@ TEST_CASE("another automation page shows at once, also while the song plays, and
     CHECK(rig.app.workspace.isPlaying());
 }
 
+TEST_CASE("one of the colours for automation goes along when somebody saves, renames and copies a skin")
+{
+    for (const auto& [button, value] : {std::pair{"Automation", &look::OwnSkin::automation},
+                                        {"Automation page", &look::OwnSkin::automationPage}}) {
+        CAPTURE(button);
+        OwnSkinRig rig;
+        rig.makeOwnFrom("Candy");
+        rig.click(rig.placeOf(PageRig::button(rig.skinPage(), button)));
+        rig.click(rig.placeOf(rig.button("Randomize")));
+        const auto picked = rig.chosen().*value;
+        REQUIRE(picked);
+        rig.drag("Hue", 100, 300);
+        rig.type(juce::KeyPress{juce::KeyPress::escapeKey});
+        rig.release("Hue", 200);
+        CHECK(rig.chosen().*value == picked);
+        rig.click(rig.placeOf(PageRig::button(rig.skinPage(), button))); // Closes the picker.
+
+        auto expected = look::OwnSkin{.name = "Candy 2", .madeFrom = "Candy"};
+        expected.*value = picked;
+        rig.clickInTitle("Back to Candy");
+        CHECK_FALSE(rig.chosen().*value);
+        rig.clickInTitle("Take that back");
+        CHECK(rig.chosen() == expected);
+
+        rig.clickInTitle("Save");
+        CHECK(rig.inFile("Candy 2") == expected);
+        rig.clickInTitle("Rename");
+        rig.type("Night");
+        rig.type(juce::KeyPress{juce::KeyPress::returnKey});
+        expected.name = "Night";
+        CHECK(rig.inFile("Night") == expected);
+        rig.goBack();
+        rig.click(rig.placeOf(rig.card(OwnSkinRig::makeOwn)));
+        expected.name = "Night 2";
+        CHECK(rig.chosen() == expected);
+    }
+}
+
+TEST_CASE("the button for the colour of automation has another name for a screen reader than the one beside the grid")
+{
+    OwnSkinRig rig;
+    rig.makeOwnFrom("RibBit");
+    auto& colour = PageRig::button(rig.skinPage(), "Automation");
+    CHECK(colour.getTitle() == "Colour: Automation");
+    CHECK(&test::find(rig.page, "Automation") != &colour);
+}
+
 TEST_CASE("the picker lies beside its button and inside the page, whichever colour it is for")
 {
     OwnSkinRig rig;
@@ -512,9 +559,10 @@ TEST_CASE("pictures of an own skin with orange automation notes on a blue page")
                 CHECK(savePicture(rig.page, juce::File{folder}.getChildFile(file)).wasOk());
             }
         };
+        const juce::Colour orange{0xffff8c00}, lightPanels{0xfff1efe8}, onLightPanels{0xffe5d1eb};
         rig.put("Orange", {.name = "Orange",
                            .madeFrom = madeFrom,
-                           .automation = juce::Colour{0xffff8c00},
+                           .automation = orange,
                            .automationPage = juce::Colour{0xff1e3a8a}});
         rig.openSection();
         rig.card("Orange").triggerClick();
@@ -545,5 +593,17 @@ TEST_CASE("pictures of an own skin with orange automation notes on a blue page")
         save("edit");
         rig.button("Mixer").onClick();
         save("mixer");
+        rig.button("Mixer").onClick();
+
+        const std::vector<std::pair<juce::String, look::OwnSkin>> pages{
+            {"back-black", {.madeFrom = madeFrom, .automation = orange, .automationPage = juce::Colours::black}},
+            {"back-light", {.madeFrom = madeFrom, .automation = orange, .automationPage = juce::Colour{0xfff4f1ea}}},
+            {"back-light-panels", {.madeFrom = madeFrom, .panels = lightPanels, .automation = orange}},
+            {"back-light-panels-picked",
+             {.madeFrom = madeFrom, .panels = lightPanels, .automation = orange, .automationPage = onLightPanels}}};
+        for (const auto& [name, own] : pages) {
+            look::changeSkin(skinOf(own), rig.window);
+            save(name);
+        }
     }
 }
