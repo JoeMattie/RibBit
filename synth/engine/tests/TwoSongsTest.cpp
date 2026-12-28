@@ -247,7 +247,10 @@ TEST_CASE("after any silence a song sounds just as if it had been worked out all
     Song song = songWithNotes(40);
     SUBCASE("with echoes") {}
     SUBCASE("with a reverb") { song.effects[0] = Reverb{.length = ReverbLength{600}}; }
-    SUBCASE("with a filter in the rack") { song.effects[0] = TrackFilter{.resonance = Resonance{80}}; }
+    SUBCASE("with a filter in the rack that rings for long")
+    {
+        song.effects[0] = TrackFilter{.cutoff = Cutoff{40}, .resonance = Resonance{100}};
+    }
     SUBCASE("with an LFO")
     {
         song.instruments[0].controls["lfo_target"] = std::string("cutoff");

@@ -59,7 +59,8 @@ SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options, Limiting lim
     , sliceFrames(std::clamp(static_cast<int>(Sequencer::shortestStep(sampleRateToUse)), 1, longestSlice))
 {
     sequencer.setOptions(options);
-    constexpr std::size_t mostCommands = mostWaiting + 1; // One more when this song and another one take turns.
+    // Beside its own ones, another song sends a Stop when it takes over, or up to two when a Stop is for both.
+    constexpr std::size_t mostCommands = mostWaiting + 2;
     waiting.reserve(mostCommands);
     // A command sends at most three events for each track. A play cuts off both layers and starts the song's note.
     // A stop releases both and ends a short tap. The start that carryOnFrom() asks for counts as one more command.
