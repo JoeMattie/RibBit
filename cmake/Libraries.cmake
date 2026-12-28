@@ -19,6 +19,11 @@ function(iconsequence_read_folder folder)
     set(folder_libraries "${libraries}" PARENT_SCOPE)
 endfunction()
 
+# The tests work out minutes of sound, and in a Debug build most of their time went into these libraries. With -O1 they need
+# about a third of it. Assertions and line numbers stay, but a debugger skips some lines and variables. Without it:
+#   cmake --preset app -DICONSEQUENCE_FAST_LIBRARIES=OFF
+option(ICONSEQUENCE_FAST_LIBRARIES "Optimise the libraries a little in Debug builds with Clang" ON)
+
 # iconsequence_library(core FOLDERS model edit DEPENDS_ON ... SLOW_TESTS EditorTest.cpp ...)
 # Makes the library iconsequence::core and the test program core_tests.
 function(iconsequence_library name)
@@ -29,6 +34,9 @@ function(iconsequence_library name)
     target_include_directories(${target} PUBLIC "${PROJECT_SOURCE_DIR}")
     target_link_libraries(${target} PUBLIC ${arg_DEPENDS_ON})
     iconsequence_compiler_settings(${target})
+    if(ICONSEQUENCE_FAST_LIBRARIES AND CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT MSVC AND NOT ICONSEQUENCE_SANITIZER)
+        target_compile_options(${target} PRIVATE $<$<CONFIG:Debug>:-O1>)
+    endif()
 
     set(all_tests "")
     foreach(folder IN LISTS arg_FOLDERS)
