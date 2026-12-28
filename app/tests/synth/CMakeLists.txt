@@ -12,6 +12,7 @@ iconsequence_app_test(synth SOURCES
     OwnPresetsTest.cpp
     SameNameTest.cpp
     SetNotesTest.cpp
+    SongSoundsTest.cpp
     SoundListTest.cpp
     SynthDisplayTest.cpp
     SynthPageTest.cpp
