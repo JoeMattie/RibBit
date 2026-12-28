@@ -43,6 +43,10 @@ struct Setting {
     }
 };
 
+/// The number of a control. An own name of a pattern counts as the one in the first row. Empty for a control that only a
+/// newer app has.
+std::optional<std::size_t> numberOf(const ControlName& name);
+
 } // namespace automated
 
 /// One change of an automation note.

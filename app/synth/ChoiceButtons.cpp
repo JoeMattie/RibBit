@@ -114,7 +114,8 @@ void ChoiceButtons::refresh()
         buttons[choice]->setToggleState(choice == chosen(), juce::dontSendNotification);
         buttons[choice]->showAsPreset(choice == fromPreset);
     }
-    if (hasKeyboardFocus(true))
+    const bool isInNoteNow = instrument.isInNote(info);
+    if (std::exchange(isInNote, isInNoteNow) || isInNoteNow || hasKeyboardFocus(true))
         repaint(); // The ring around the chosen one.
 }
 
@@ -142,7 +143,11 @@ void ChoiceButtons::resized()
 
 void ChoiceButtons::paintOverChildren(juce::Graphics& g)
 {
-    if (!hasKeyboardFocus(true) || !juce::isPositiveAndBelow(chosen(), buttons.size()))
+    if (!juce::isPositiveAndBelow(chosen(), buttons.size()))
+        return;
+    if (isInNote)
+        look::drawInNote(g, buttons[chosen()]->getBounds());
+    if (!hasKeyboardFocus(true))
         return;
     g.setColour(look::colour::focus);
     g.drawRoundedRectangle(buttons[chosen()]->getBounds().toFloat().reduced(look::size::focusRing / 2),

@@ -60,14 +60,27 @@ void HeardSettings::follow(const PlayableSong& song)
         Change& change = changes[control];
         if (!change.holds)
             continue;
-        if (isChangedByHand(control)) {
-            change = {.isByHand = true};
-            isAnyByHand = true;
-            --changesThatHold;
-        } else if (!change.inSong)
+        if (isChangedByHand(control))
+            endByHand(control);
+        else if (!change.inSong)
             change.inSong = valueInSong(control, song);
     }
     takeOver(song);
+}
+
+void HeardSettings::keepByHand(std::size_t control)
+{
+    if (!changes[control].holds)
+        return;
+    endByHand(control);
+    followed.reset(); // The next follow() brings back what the song has.
+}
+
+void HeardSettings::endByHand(std::size_t control)
+{
+    changes[control] = {.isByHand = true};
+    isAnyByHand = true;
+    --changesThatHold;
 }
 
 /// Everything as the song has it, with the changes that hold over it.

@@ -489,6 +489,57 @@ TEST_CASE("an oscillator that is switched on while the song plays has the automa
     CHECK(isSame(automated.sound, byHand.sound));
 }
 
+TEST_CASE("a control that a person sets to the value that is saved already is heard with it again")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{0, 2}].changes = {{"instrument.1.cutoff", 400.0}, {"instrument.2.waveform", "pulse"},
+        {"track.2.volume", 30.0}, {"track.6.mute", "on"}, {"master.volume", 40.0}};
+    song.patterns[0].automation[{0, 20}].changes = {{"instrument.1.cutoff", 600.0}};
+    constexpr int handMoves = 13 * framesInStep + 1234;
+
+    Recorder automated;
+    automated.player->play({0, 0});
+    automated.record(*playable(song), handMoves);
+    for (const char* name : {"instrument.1.cutoff", "instrument.2.waveform", "track.6.mute", "master.volume",
+             "track.9.volume"}) // Nothing has changed the last one.
+        automated.player->add(KeepByHand{*automated::numberOf(*ControlName::from(name))});
+    automated.record(*playable(song), 26 * framesInStep - handMoves);
+
+    Recorder byHand;
+    byHand.player->play({0, 0});
+    const auto until = [&](int frame, const Settings& settings) {
+        byHand.record(*playable(setByHand(withoutAutomation(song), settings)), frame - byHand.frames());
+    };
+    until(2 * framesInStep, {});
+    until(handMoves, song.patterns[0].automation[{0, 2}].changes);
+    until(20 * framesInStep, {{"track.2.volume", 30.0}});
+    until(26 * framesInStep, {{"instrument.1.cutoff", 600.0}, {"track.2.volume", 30.0}});
+    CHECK(isSame(automated.sound, byHand.sound));
+}
+
+TEST_CASE("a person who sets one oscillator to the value that is saved already leaves the others as they are")
+{
+    constexpr const char* ofSecond = "instrument.2.oscillator.2.cutoff";
+    const Settings first{{"instrument.2.cutoff", 400.0}}, both{{"instrument.2.cutoff", 400.0}, {ofSecond, 300.0}};
+    Song song = songWithOscillators();
+    song.patterns[0].automation[{0, 2}].changes = both;
+    constexpr int handMoves = 9 * framesInStep + 1234;
+
+    Recorder automated;
+    automated.player->play({0, 0});
+    automated.record(*playable(song), handMoves);
+    automated.player->add(KeepByHand{*automated::numberOf(*ControlName::from(ofSecond))});
+    automated.record(*playable(song), 20 * framesInStep - handMoves);
+
+    Recorder byHand;
+    byHand.player->play({0, 0});
+    const Song plain = withoutAutomation(song), onlyFirst = setByHand(plain, first);
+    byHand.record(*playable(plain), 2 * framesInStep);
+    byHand.record(*playable(setByHand(plain, both)), handMoves - byHand.frames());
+    byHand.record(*playable(onlyFirst), 20 * framesInStep - handMoves);
+    CHECK(isSame(automated.sound, byHand.sound));
+}
+
 TEST_CASE("another sound in the slot is heard as it is, also where it has the same settings as the one before")
 {
     Song song = songWithOscillators();

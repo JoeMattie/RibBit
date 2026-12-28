@@ -215,7 +215,7 @@ TEST_CASE("a chord stays as it is when its oscillators could not follow an autom
     CHECK(becomesOscillators());
     later = {{"own_instrument.1.sub_level", 30.0}};
     CHECK_FALSE(becomesOscillators());
-    song.patterns.at(0).automation.erase({0, 8});
+    song.patterns.at(0).automation.erase(SlotPosition{0, 8});
 
     changes.clear();
     for (int number = 0; number < mostChangesInNote - 2; ++number)
