@@ -69,14 +69,21 @@ void NoteLoudness::glideAt(double ms)
 bool NoteLoudness::glideTo(const Note& next, const InstrumentSound& sound, double ms)
 {
     const bool becomesRun = takesTurns(next, sound);
-    if (isRun && becomesRun)
+    if (isRun && becomesRun) { // The run keeps its beat, but the Length of the pitch that plays starts again.
+        NoteLoudness pitch = *this;
+        pitch.endRunAt(ms);
+        pitch.glideAt(ms);
+        allParts = pitch.allParts;
+        turnOfLetGo = turnAt(ms);
         return true;
+    }
     endRunAt(ms);
     if (!isHeldAt(ms))
         return false;
     glideAt(ms);
     isRun = becomesRun;
     runStarted = ms;
+    turnOfLetGo = 0;
     return true;
 }
 
@@ -87,17 +94,23 @@ void NoteLoudness::letGoAt(double ms)
         part.letGo = std::min(part.letGo, ms - started);
 }
 
+double NoteLoudness::turnAt(double ms) const
+{
+    constexpr double roundingError = 1e-6;
+    return std::floor((ms - runStarted + roundingError) / msPerPitch);
+}
+
 void NoteLoudness::endRunAt(double ms)
 {
     if (!std::exchange(isRun, false))
         return;
-    constexpr double roundingError = 1e-6;
-    const double turns = std::floor((ms - runStarted + roundingError) / msPerPitch);
-    if (turns < 1)
+    const double turn = turnAt(ms);
+    if (turn < 1)
         return; // The first pitch is the sound that was there before the run.
-    started = runStarted + turns * msPerPitch;
-    for (Part& part : parts())
-        part.letGo = part.length;
+    started = runStarted + turn * msPerPitch;
+    if (turn != turnOfLetGo)
+        for (Part& part : parts())
+            part.letGo = part.length;
 }
 
 float NoteLoudness::at(double ms) const
