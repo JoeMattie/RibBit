@@ -112,6 +112,7 @@ struct OwnPresetsOnDisk::Saved {
 struct OwnPresetsOnDisk::SavedIfKnown {
     std::optional<Error> refused; // Then nothing was written.
     Saved saved;
+    std::optional<OwnPreset> before; // What was in its file. The list can show an earlier try by then.
 };
 
 struct OwnPresetsOnDisk::LookedAgain {
@@ -220,10 +221,14 @@ public:
     {
         settleSaver();
         lookAfterGiveUp(preset.number);
-        if (const auto old = known.find(preset.number); old != known.end())
+        std::optional<OwnPreset> before;
+        if (const auto old = known.find(preset.number); old != known.end()) {
+            const auto& own = old->second;
+            before = OwnPreset{own.sound.sound, own.folder, own.sound.report, preset.number};
             if (auto why = whyNotKnown(old->second))
-                return {std::move(why), {{}, takeNews()}};
-        return {std::nullopt, save(std::move(preset))};
+                return {std::move(why), {{}, takeNews()}, std::move(before)};
+        }
+        return {std::nullopt, save(std::move(preset)), std::move(before)};
     }
 
     // When it ends late, a new file belongs to `lateOne`, and the file that the sound had still to the sound itself.
@@ -803,12 +808,12 @@ void OwnPresetsOnDisk::saveOver(OwnPresetNumber sound, OwnPreset preset, std::fu
         [this, wanted, before, then = std::move(then)](const SavedIfKnown& answer) {
             const auto& end = answer.saved.sound.end;
             if (answer.refused) {
-                takeBack(before);
+                takeBack(answer.before.value_or(before));
                 tell(answer.saved.news);
                 return then({SavedOver::End::refused, answer.refused->message});
             }
             if (!end.saved && end.finished) {
-                takeBack(before);
+                takeBack(answer.before.value_or(before));
                 ask(questions::soundNotSavedOver(toText(wanted.sound.name), end.error), {});
                 tellAboutFilesOf(end);
                 tell(answer.saved.news);

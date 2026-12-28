@@ -132,6 +132,20 @@ TEST_CASE("when a folder cannot be written, the person hears why, and the file a
     CHECK(rig.bass.loadFileAsString() != before);
 }
 
+TEST_CASE("after two quick presses that could not write, the list shows what is in the file")
+{
+    BassRig rig;
+    const auto listed = rig.inList().sound;
+    REQUIRE(rig.bass.replaceWithText("Somebody else's work"));
+    int refused = 0;
+    for (const double value : {0.6, 0.75})
+        rig.own->saveOver(rig.inList().number, {soundCalled("Bass", value)},
+                          [&](const SavedOver& answer) { refused += answer.end == SavedOver::End::refused ? 1 : 0; });
+    rig.settle();
+    CHECK(refused == 2);
+    CHECK(rig.inList().sound == listed);
+}
+
 TEST_CASE("what somebody does right after Save counts, also when the file has not been written yet")
 {
     BassRig rig;
