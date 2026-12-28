@@ -173,9 +173,10 @@ double worstErrorOf(
 
     const int tempoAt = changeAt + framesUntilTempo;
     std::map<int, std::vector<std::function<void()>>> events;
-    events[changeAt].push_back([&] { comparison.set(settings); });
+    // First the glide. It slides from the pitches that were heard before, also when one changes on the same sample.
     if (!staysOnPitch)
         events[glideAt].push_back([&] { comparison.glideTo(notes.second); });
+    events[changeAt].push_back([&] { comparison.set(settings); });
     events[releaseAt].push_back([&] { comparison.release(); });
     events[tempoAt].push_back([&] { comparison.multiplyStep(2.5); });
     events[changeAt + 1500];

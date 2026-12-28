@@ -182,8 +182,8 @@ TEST_CASE("an arp note comes back as one, also with a single pitch or with none,
 
 TEST_CASE("the newest thing in a song decides about its version, wherever the arp note is")
 {
-    Song song = songWithNote(arpOf({0, 3}));
-    song.trackLock = true;
+    Song song = openedSong(test::songWithTrackLock()).song;
+    song.patterns.front().at(place) = Note{.arp = arpOf({0, 3})};
     song.patterns.front().automation[{0, 4}].changes = {{"track.1.volume", 50.0}};
     CHECK(has(songToText(finishedSong(song, rules), rules).value(), version(songFile.arpeggiatorVersion)));
 }
@@ -204,7 +204,7 @@ TEST_CASE("a chord that is damaged keeps what is right in it, and the file is re
     for (const auto& [chord, wanted] : damaged) {
         CAPTURE(chord);
         const OpenedSong song = openedWithChord(chord);
-        CHECK(song.report.repairs.kept() == std::vector<std::string>{"Pattern 00: arpeggio"});
+        CHECK(song.report.repairs.kept() == std::vector<std::string>{"Pattern 00, track 1, step 5: arpeggio"});
         CHECK(noteIn(song.song) == Note{.pitch = Pitch{67}, .velocity = Velocity{90}, .arp = wanted});
         CHECK(openedSong(songToText(song.song, rules).value()).song == song.song);
     }
