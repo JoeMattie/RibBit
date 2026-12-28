@@ -173,14 +173,19 @@ std::optional<bool> isNotedForTwo(Disk& disk, const fs::path& home, const std::s
     return false;
 }
 
+/// For a file whose path says that it is in this home folder.
+SongPlace lookUnderName(Disk& disk, const fs::path& home, const std::string& name)
+{
+    const auto isOfTwo = isNotedForTwo(disk, home, name);
+    return isOfTwo == false ? lookHere(disk, home, name) : SongPlace{.is = isOfTwo ? Is::gone : Is::nobodyKnows};
+}
+
 } // namespace
 
 SongPlace placeOfSong(Disk& disk, const fs::path& home, const UserFolders& user, const fs::path& file)
 {
-    if (const auto name = nameInPath(disk, home, file)) {
-        const auto isOfTwo = isNotedForTwo(disk, home, *name);
-        return isOfTwo == false ? lookHere(disk, home, *name) : SongPlace{.is = isOfTwo ? Is::gone : Is::nobodyKnows};
-    }
+    if (const auto name = nameInPath(disk, home, file))
+        return lookUnderName(disk, home, *name);
     const auto noted = notedAbout(disk, home, user, file);
     if (!noted)
         return {.is = Is::nobodyKnows};
@@ -196,6 +201,13 @@ SongPlace placeOfSong(Disk& disk, const fs::path& home, const UserFolders& user,
     if (last == noted->rend())
         return lookThere(disk, file);
     return last->isReplaced ? SongPlace{.is = Is::gone} : lookHere(disk, home, last->name);
+}
+
+bool isStillThere(Disk& disk, const fs::path& home, const fs::path& file)
+{
+    const auto name = nameInPath(disk, home, file);
+    const SongPlace now = name ? lookUnderName(disk, home, *name) : lookThere(disk, file);
+    return now.is == Is::asBefore || (now.is == Is::here && now.file == file);
 }
 
 std::optional<std::vector<fs::path>> filesFrom(Disk& disk, const fs::path& home, const UserFolders& user,

@@ -489,18 +489,21 @@ TEST_CASE("a recovered song belongs to the file here: Export project file does n
 
 TEST_CASE("a link to an equal song comes right after the look for the file: Save replaces nothing")
 {
-    for (const bool hasCome : {false, true}) {
-        CAPTURE(hasCome);
+    enum class Comes { never, beforeTheLook, afterTheLook };
+    for (const Comes comes : {Comes::never, Comes::beforeTheLook, Comes::afterTheLook}) {
+        CAPTURE(comes);
         Rig rig;
         rig.disk.put(oldLake, textOfSong("Lake"));
-        if (hasCome)
+        if (comes == Comes::beforeTheLook)
             rig.bringOver(documents);
         rig.leaveWork("Work", oldLake);
         rig.start();
         rig.recover();
         CHECK(rig.findFile());
         const fs::path file = rig.file();
-        REQUIRE(file == (hasCome ? here : oldLake));
+        REQUIRE(file == (comes == Comes::beforeTheLook ? here : oldLake));
+        if (comes == Comes::afterTheLook)
+            rig.bringOver(documents);
         const fs::path sea = file.parent_path() / "Sea.rib";
         rig.disk.put(sea, textOfSong("Lake"));
         rig.disk.links[file] = sea;

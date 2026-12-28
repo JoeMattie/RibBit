@@ -227,14 +227,6 @@ Result<OldSongLook> keepOldSongIn(Disk& disk, const SaveRequest& request, MayRep
     return OldSongLook{.file = file, .copy = std::move(kept).value()};
 }
 
-/// Whether this is still the file of a recovered song, right before a save replaces it. Since the look for it, somebody
-/// can have put a link to another file there, and that one can even be equal.
-bool isStillThere(const KeeperParts& parts, const fs::path& file)
-{
-    const SongPlace now = placeOfSong(parts.disk, parts.home, parts.user, file);
-    return now.is == SongPlace::Is::asBefore || (now.is == SongPlace::Is::here && now.file == file);
-}
-
 SaveEnd saveSong(const KeeperParts& parts, const SaveRequest& request, const SoundRules& rules, const OwnFile& own)
 {
     Disk& disk = parts.disk;
@@ -257,7 +249,7 @@ SaveEnd saveSong(const KeeperParts& parts, const SaveRequest& request, const Sou
     const bool mayBeOriginal = !stays && !(isOwnFile && own.file != request.original);
     if (mayBeOriginal || (!request.newestCopy && !isOwn))
         return notSaved(request.file, cannotCompare(disk.look(request.file)));
-    if (request.isRecovered && isOwnFile && !isStillThere(parts, own.file))
+    if (request.isRecovered && isOwnFile && !isStillThere(disk, parts.home, own.file))
         return notSaved(request.file, {ErrorKind::refused, "What is in the place of this file has just changed."});
     if (!request.folder)
         return notSaved(request.file, cannotStart(DiskResult::failed));
