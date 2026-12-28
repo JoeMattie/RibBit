@@ -4,7 +4,6 @@
 #include "WaitingKeys.h"
 
 #include <cstdint>
-#include <functional>
 #include <optional>
 #include <vector>
 
@@ -19,11 +18,11 @@ public:
         Press press;
         Pitch pitch;
         std::uint32_t visit;                  ///< The one for which its note counts.
-        bool beginsChord;                     ///< None of the others was held when it came.
-        bool beginsNote;                      ///< The same, or it counts for another visit than the key before.
+        bool beginsNote;                      ///< It is the first, or counts for another visit than the key before.
         std::optional<int> track = {};        ///< Where its note is written. Empty while the key waits.
         std::optional<std::uint32_t> up = {}; ///< The visit at which it was let go.
-        bool isLeaving = false;               ///< Others have begun the next note or chord since.
+        std::optional<Press> lastRival = {};  ///< While it is up without a stop: the newest key by then.
+        bool isLeaving = false;               ///< A new key can have its track.
     };
     struct Placed {
         WaitingKeys::Key key;
@@ -33,6 +32,8 @@ public:
     bool isEmpty() const { return keys.empty(); }
     /// Whether a key is down that a new one can join.
     bool isAnyHeld() const;
+    /// Whether one of those has its track already.
+    bool isAnyPlacedHeld() const;
     /// The track of the cursor when the first of those keys came.
     int firstTrack() const { return cursorTrack; }
     /// Null for every press that is not here.
@@ -47,9 +48,12 @@ public:
     /// For keys that are written as one note, so that each of them has the same track.
     void placeTogether(Press, int track);
     void letGo(Press, std::uint32_t visit);
+    /// Those that are up and need a stop, each of them once. As long as a key that came before one went up has no
+    /// track, it can take that of this one, and then no stop belongs between them.
+    std::vector<Key> takeEnded();
     void forget(Press);
-    /// All keys but these are about to go up, and new ones can have their tracks.
-    void othersLeave(const std::function<bool(Press)>& stays);
+    /// This key is about to go up, and a new one can have its track.
+    void leave(Press);
     void clear() { keys.clear(); }
 
 private:

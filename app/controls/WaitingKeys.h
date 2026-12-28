@@ -53,10 +53,18 @@ public:
     /// Takes out those that have waited long enough. They belong to the keys that were held when they came.
     Keys takeSettled(Time now);
     Keys takeAll();
+    /// For a recording, where each held key has a place of its own until it goes up. Notes that one of these keys is
+    /// up, and decides nothing.
+    void lift(Press);
+    /// Takes out the first of them and those that it came together with, once they can wait for nothing more: no older
+    /// key is held, none of their own is down, or they have waited long enough. Empty before that.
+    Keys takeFirst(Time now, bool areOlderHeld);
     /// Asks for a track for each key that has none.
     void giveTracks(const std::function<bool(const Key&)>& give);
 
     bool contains(Press) const;
+    /// The one that came first, or Press::none.
+    Press oldest() const { return waiting.empty() ? Press::none : waiting.front().key.press; }
     /// Whether this key still waits and has no track yet.
     bool waitsWithoutTrack(Press) const;
     /// The first one that waits with this pitch and is still down, or Press::none.
