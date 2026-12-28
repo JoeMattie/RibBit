@@ -438,7 +438,7 @@ TEST_CASE("the regular work on the disk goes on for both songs, whichever is in 
     const auto start = juce::Time::getMillisecondCounter();
     while ((rig.keeper->ticks == before.first || rig.keeperB->ticks == before.second) &&
            juce::Time::getMillisecondCounter() - start < 10'000) {
-        deliverMessages();
+        test::deliverMessages();
         juce::Thread::sleep(1);
     }
     CHECK(rig.keeper->ticks > before.first);
