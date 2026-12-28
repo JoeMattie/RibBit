@@ -13,7 +13,7 @@ namespace {
 
 constexpr double silence = 0.00001; // 100 dB down, where a voice ends.
 
-double lengthOf(const InstrumentSound& sound, double msPerStep)
+double lengthOf(const OscillatorSound& sound, double msPerStep)
 {
     constexpr double framesPerMs = 1e6; // So many that rounding to whole ones does not matter.
     HeldTime held;
@@ -35,22 +35,67 @@ double leftAfter(double part)
 } // namespace
 
 NoteLoudness::NoteLoudness(const InstrumentSound& sound, double msPerStep)
-    : attack(sound[Control::attack]), decay(sound[Control::decay]), sustain(sound[Control::sustain] / 100.0),
-      release(sound[Control::release]), length(lengthOf(sound, msPerStep)), letGo(length)
 {
+    for (std::size_t index = 0; index < mostOscillators; ++index)
+        if (const OscillatorSound* oscillator = sound.oscillator(index)) {
+            const double length = lengthOf(*oscillator, msPerStep);
+            allParts[partCount++] = {.attack = (*oscillator)[Control::attack],
+                                     .decay = (*oscillator)[Control::decay],
+                                     .sustain = (*oscillator)[Control::sustain] / 100.0,
+                                     .release = (*oscillator)[Control::release],
+                                     .length = length,
+                                     .letGo = length};
+        }
+}
+
+void NoteLoudness::glideAt(double ms)
+{
+    for (Part& part : std::span(allParts).first(partCount))
+        if (part.isHeldAt(ms))
+            part.letGo = ms + part.length;
+}
+
+void NoteLoudness::letGoAt(double ms)
+{
+    for (Part& part : std::span(allParts).first(partCount))
+        part.letGo = std::min(part.letGo, ms);
 }
 
 float NoteLoudness::at(double ms) const
 {
-    return levelAt(ms, 1);
+    return loudest([=](const Part& part) { return part.levelAt(ms, 1); });
 }
 
 float NoteLoudness::heightAt(double ms) const
 {
-    return levelAt(ms, 0.5);
+    return loudest([=](const Part& part) { return part.levelAt(ms, 0.5); });
 }
 
-float NoteLoudness::levelAt(double ms, double powerOfFalls) const
+double NoteLoudness::letGoTime() const
+{
+    return std::ranges::max(parts(), {}, &Part::letGo).letGo;
+}
+
+bool NoteLoudness::isHeldAt(double ms) const
+{
+    return std::ranges::any_of(parts(), [=](const Part& part) { return part.isHeldAt(ms); });
+}
+
+bool NoteLoudness::isDyingAwayAt(double ms) const
+{
+    return std::ranges::all_of(parts(), [=](const Part& part) { return part.isDyingAwayAt(ms); });
+}
+
+template <typename Level>
+float NoteLoudness::loudest(Level levelOf) const
+{
+    float highest = 0;
+    for (const Part& part : parts())
+        highest = std::max(highest, levelOf(part));
+    return highest;
+}
+
+float NoteLoudness::Part::levelAt(double ms, double powerOfFalls) const
 {
     const double held = std::min(ms, letGo);
     const double rise = std::min(1.0, held / attack);
@@ -59,14 +104,14 @@ float NoteLoudness::levelAt(double ms, double powerOfFalls) const
     return static_cast<float>(rise * (sustain + (1 - sustain) * fall) * fade);
 }
 
-bool NoteLoudness::isHeldAt(double ms) const
+bool NoteLoudness::Part::isHeldAt(double ms) const
 {
     constexpr double roundingError = 1e-6;
-    const bool hasEnded = isDyingAwayAt(ms) && at(ms) < silence;
+    const bool hasEnded = isDyingAwayAt(ms) && levelAt(ms, 1) < silence;
     return ms <= letGo + roundingError && !hasEnded;
 }
 
-bool NoteLoudness::isDyingAwayAt(double ms) const
+bool NoteLoudness::Part::isDyingAwayAt(double ms) const
 {
     return ms > letGo || (ms > attack && sustain < silence);
 }

@@ -23,6 +23,7 @@ set(tests
     tests/LimitsTest.cpp
     tests/NoteLengthTest.cpp
     tests/OldSongsTest.cpp
+    tests/OscillatorsTest.cpp
     tests/Progress.cpp
     tests/PulseTest.cpp
     tests/ReadingRulesTest.cpp

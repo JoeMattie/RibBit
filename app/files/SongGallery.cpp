@@ -1,5 +1,6 @@
 #include "SongGallery.h"
 #include "../controls/Icons.h"
+#include "PathText.h"
 #include "SharpSquare.h"
 
 namespace iconsequence {
@@ -301,6 +302,8 @@ juce::String SongGallery::tooltipOf(int entry) const
     const auto* row = rowAt(entry);
     if (row == nullptr)
         return {};
+    if (row->where.isNotEmpty())
+        return row->where;
     return juce::GlyphArrangement::getStringWidthInt(look::font::body(), row->name) > squareSize ? row->name
                                                                                                : juce::String{};
 }
@@ -365,8 +368,8 @@ void SongGallery::paint(juce::Graphics& g)
 
 void SongGallery::paintOverChildren(juce::Graphics& g)
 {
-    const auto wayUp = rows.empty() ? 0 : placeOnBoard(0).getRight(); // Nothing else is there beside a message.
-    drawMessage(g, getLocalBounds().withTrimmedLeft(wayUp), message);
+    const auto waysOut = rows.empty() ? 0 : placeOnBoard(size() - 1).getRight(); // Nothing else is there then.
+    drawMessage(g, getLocalBounds().withTrimmedLeft(waysOut), message);
 }
 
 void SongGallery::paintEntry(juce::Graphics& g, const Entry& entry)
@@ -390,12 +393,12 @@ void SongGallery::paintEntry(juce::Graphics& g, const Entry& entry)
     g.setColour(isChosen ? look::colour::textOnActive : look::colour::text);
     g.setFont(look::font::body());
     g.drawText(row->name, area.removeFromTop(nameHeight), juce::Justification::centred);
-    if (row->kind != Kind::song)
-        return;
     g.setColour(isChosen ? look::colour::textOnActive : look::colour::textQuiet);
     g.setFont(look::font::label());
-    g.drawText(browser.isOpenSong(*row) ? juce::String{"Open now"} : daySaved(*row), area.removeFromTop(detailHeight),
-               juce::Justification::centred);
+    const auto detail = row->kind != Kind::song    ? endThatFits(row->where, look::font::label(), area.getWidth())
+                        : browser.isOpenSong(*row) ? juce::String{"Open now"}
+                                                   : daySaved(*row);
+    g.drawText(detail, area.removeFromTop(detailHeight), juce::Justification::centred);
 }
 
 void SongGallery::paintIcon(juce::Graphics& g, const Entry& entry, const Row& row, juce::Rectangle<int> area) const

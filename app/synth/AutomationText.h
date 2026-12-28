@@ -10,7 +10,7 @@ namespace iconsequence {
 
 // One change of an automation note in words.
 struct ChangeText {
-    juce::String control;            // Such as "Instrument 6, LFO speed"
+    juce::String control;            // Such as "Instrument 6, LFO speed" or "Instrument 6, oscillator 2, Pan"
     juce::String value;              // Such as "400 Hz"
     std::optional<ControlName> name; // Empty for what a newer version has put there.
 };

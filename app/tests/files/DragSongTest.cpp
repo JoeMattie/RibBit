@@ -211,6 +211,28 @@ TEST_CASE("a song dragged onto the first row goes into the folder above")
     CHECK(rig.note() == "Tram is in " + parent.getFileName() + " now.");
 }
 
+TEST_CASE("a song dragged onto the row for the chosen folder moves there, and the note names that row")
+{
+    const SongsWithFolder songs;
+    const auto band = songs.disk.folder.getChildFile("Band/Songs");
+    REQUIRE(band.createDirectory().wasOk());
+    DragPage rig{songs};
+    auto& chosen = *rig.desk.chosenFolders().front();
+    rig.desk.chooseFolder(chosen);
+    REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
+    rig.windows->choose(band);
+    REQUIRE(rig.waitUntil([&] { return chosen.places().chosen == band; }));
+    rig.songWindow()->songBrowser().goTo(pathTo(songs.folders.songs));
+    rig.settle();
+
+    const auto before = contentOf(songs.tram);
+    rig.drop("Tram", "Chosen folder");
+    CHECK_FALSE(songs.tram.exists());
+    CHECK(contentOf(band.getChildFile("Tram.rib")) == before);
+    CHECK(rig.note() == "Tram is in Chosen folder now.");
+    CHECK(rig.names() == "Chosen folder, Drafts, Bus*");
+}
+
 TEST_CASE("a song that cannot be moved stays, and the window says why")
 {
     const SongsWithFolder songs;
