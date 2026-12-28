@@ -215,6 +215,7 @@ public:
         struct Sound {
             SoundFolder folder;
             std::string name;
+            bool isFileGone = false; // The list still shows it.
         };
         std::optional<Sound> onlyWhenAsked = {}; // Only the person can say whether this one may go.
     };
@@ -230,6 +231,9 @@ public:
     // any more.
     Status saveAs(const juce::String& name, const SoundFolder& = {SoundFolder::Kind::own},
                   const std::optional<SoundId>& toReplace = {});
+    // For after saveAs(): says where the sound is as soon as it is kept there, which can take a moment. Never when the
+    // drive fails, because the person hears that.
+    void whenSaved(const std::function<void(const juce::String& whereItIs)>& then);
     // Renames the preset that this instrument belongs to, and the instrument with it. Not a built-in one.
     Status renamePreset(const juce::String& name);
     // Deletes the preset that this instrument belongs to. The song keeps the sound of each instrument.
