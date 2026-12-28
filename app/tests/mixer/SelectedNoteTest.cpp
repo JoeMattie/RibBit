@@ -338,6 +338,29 @@ TEST_CASE("a click on MUTE or SOLO changes nothing when playback starts or stops
             }
 }
 
+TEST_CASE("Escape during a press on a grey send box changes nothing")
+{
+    for (const bool wasDragged : {false, true}) {
+        CAPTURE(wasDragged);
+        ClickedMixer rig;
+        rig.putNote(place, {{"track.4.send_1", 40.0}});
+        rig.deliverChanges();
+        FaderMouse mouse{rig.send(4, 1)};
+        if (wasDragged)
+            mouse.drag(-20);
+        REQUIRE((rig.changeAt(place, "track.4.send_1") != ControlValue{40.0}) == wasDragged);
+        REQUIRE(rig.workspace.change(setEffect(0, NoEffect{})));
+        rig.deliverChanges();
+        REQUIRE_FALSE(rig.send(4, 1).isEnabled());
+        const Song before = rig.app.editor.song();
+        mouse.press(80);
+        rig.windowOfBoard.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
+        mouse.release();
+        rig.deliverChanges();
+        CHECK(rig.app.editor.song() == before);
+    }
+}
+
 TEST_CASE("Escape on a fader or a box brings nothing back when its note is not selected any more")
 {
     const std::vector<std::pair<const char*, juce::Slider& (*)(MixerRig&)>> sliders{
