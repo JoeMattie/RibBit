@@ -1,5 +1,7 @@
 #include "EffectCard.h"
 
+#include <cmath>
+
 namespace iconsequence::mixer {
 
 namespace {
@@ -140,7 +142,8 @@ void EffectCard::changeKind()
 
 void EffectCard::showSquashed(float decibels)
 {
-    if (std::exchange(squashed, decibels) != decibels && pedal != nullptr)
+    const auto seen = std::round(decibels * 10) / 10; // Less than that is less than a pixel, also on a sharp screen.
+    if (std::exchange(squashed, seen) != seen && pedal != nullptr)
         repaint(pedal->screen);
 }
 

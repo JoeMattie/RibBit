@@ -524,6 +524,28 @@ struct SharkRig : PedalRig {
     SharkRig() { set(Compressor{}); }
     PedalSlider& slider(const juce::String& name) { return PedalRig::slider(name, "Compressor"); }
 
+    juce::Image radar() { return picture(design->screen); }
+
+    // Until the radar looks as it should, or for so long that it never will. Everything is shown when it is heard, and
+    // that is a moment later.
+    template <typename Function>
+    bool showsSoon(const Function& looksRight)
+    {
+        for (int tries = 0; tries < 100 && !looksRight(radar()); ++tries)
+            test::letTimeGoBy(50);
+        return looksRight(radar());
+    }
+
+    void playIntoCompressor()
+    {
+        set(Compressor{.threshold = CompressorThreshold{-36}});
+        for (int step = 0; step < stepCount; ++step)
+            REQUIRE(app.workspace.change(setSlot(0, {2, step}, Note{})));
+        REQUIRE(app.workspace.change(setSend(2, 0, Volume{100})));
+        deliverChanges();
+        app.engine.play({0, 0});
+    }
+
     static inline const juce::StringArray sliderNames{"Threshold", "Ratio", "Attack", "Release", "Gain"};
     const std::shared_ptr<const mixer::PedalDesign> design = mixer::sharkCompressor();
 };
@@ -589,6 +611,60 @@ TEST_CASE("the light of the radar shows how much the compressor squashes, and is
     CHECK_FALSE(areAlike(dark, quiet));
     rig.card().showSquashed(6);
     CHECK(areAlike(rig.picture(radar), dark));
+}
+
+TEST_CASE("the radar lights up when a song plays into the compressor, and goes dark when another song comes")
+{
+    SharkRig rig;
+    const auto quiet = rig.radar();
+    rig.playIntoCompressor();
+    CHECK(rig.showsSoon([&](const auto& radar) {
+        rig.record(480);
+        return !areAlike(radar, quiet);
+    }));
+
+    auto other = rig.app.editor.song();
+    other.identity = Identity{};
+    REQUIRE(rig.app.workspace.openSong(other).ok());
+    rig.deliverChanges();
+    CHECK(areAlike(rig.radar(), quiet));
+}
+
+TEST_CASE("the radar goes dark when the sound device stops in the middle of a sound")
+{
+    SharkRig rig;
+    const auto quiet = rig.radar();
+    rig.playIntoCompressor();
+    REQUIRE(rig.showsSoon([&](const auto& radar) {
+        rig.record(480);
+        return !areAlike(radar, quiet);
+    }));
+
+    std::array<float, 480> left{}, right{};
+    const auto aSecondAgo = LiveEngine::Clock::now() - std::chrono::seconds{1};
+    rig.app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), aSecondAgo);
+    CHECK(rig.showsSoon([&](const auto& radar) { return areAlike(radar, quiet); }));
+}
+
+TEST_CASE("nobody works out how much a compressor squashes while its pedal is out of view")
+{
+    SharkRig rig;
+    rig.playIntoCompressor();
+    for (int place = 1; place < 4; ++place)
+        REQUIRE(rig.app.workspace.change(setEffect(place, Delay{})));
+    rig.deliverChanges();
+    auto& shelf = *rig.card().findParentComponentOfClass<mixer::EffectShelf>();
+    const auto squashAfterAPicture = [&] {
+        test::letTimeGoBy(100);
+        rig.record(4800);
+        return rig.app.engine.takeSquash()[0];
+    };
+    shelf.slideTo(0); // The new effects have come into view.
+    CHECK(squashAfterAPicture() > 0);
+    shelf.slideTo(shelf.getViewedComponent()->getWidth());
+    CHECK(squashAfterAPicture() == 0);
+    shelf.slideTo(0);
+    CHECK(squashAfterAPicture() > 0);
 }
 
 TEST_CASE("a press on the radar or on the closed hatch of the compressor reaches no control")
