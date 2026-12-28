@@ -1,6 +1,7 @@
 #include "SongEntries.h"
 #include "../shell/LastInput.h"
 #include "Paths.h"
+#include "songfile/storage/VersionName.h"
 
 namespace iconsequence {
 
@@ -10,6 +11,16 @@ using Row = SongBrowser::Row;
 int clicksInApp()
 {
     return juce::Desktop::getInstance().getMouseButtonClickCounter();
+}
+
+// "v3" for "Night bus v3", and "3" for "Night bus (3)". Empty for a name without a version.
+juce::String versionIn(const std::filesystem::path& file)
+{
+    const auto name = textOf(file.stem());
+    const auto version = versionOf(name, {});
+    if (version.sign.empty())
+        return {};
+    return toText(name.substr(version.song.size())).trimCharactersAtStart(" _-.([{").trimCharactersAtEnd(")]}");
 }
 
 juce::String saved(const Row& song, bool withTime)
@@ -48,7 +59,28 @@ juce::String textForScreenReader(const SongBrowser& browser, const Row& row)
         return "Folder above";
     if (row.kind != Row::Kind::song)
         return row.name + (row.kind == Row::Kind::folder ? ", folder" : ", drive");
-    return row.name + ", saved " + timeSaved(row) + (browser.isOpenSong(row) ? ", open now" : "");
+    const auto mark = openMark(browser, row);
+    juce::StringArray parts{row.name, versionsOf(row), "saved " + timeSaved(row),
+                            browser.canOpen(row) ? mark : mark.toLowerCase()};
+    parts.removeEmptyStrings();
+    return parts.joinIntoString(", ");
+}
+
+juce::String openMark(const SongBrowser& browser, const Row& song)
+{
+    const auto open = browser.openFileIn(song);
+    if (open.empty())
+        return {};
+    if (open == song.path)
+        return "Open now";
+    const auto older = versionIn(open);
+    const auto newest = versionIn(song.path);
+    return (older.isEmpty() ? "Older version" : older) + " open" + (newest.isEmpty() ? "" : ", newest " + newest);
+}
+
+juce::String versionsOf(const Row& song)
+{
+    return song.versions.empty() ? juce::String{} : juce::String{song.versions.size()} + " versions";
 }
 
 juce::String timeSaved(const Row& song)

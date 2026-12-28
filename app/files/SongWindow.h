@@ -18,7 +18,8 @@ struct AppContext;
 // from a file, to show that song in the grid.
 //
 // While another song is selected on the right, the left side shows that one, as it was last saved. Then nothing there
-// can be changed, and Save still saves the open song.
+// can be changed, and Save still saves the open song. In Version mode, that is the newest version of the selected song.
+// But when any of its versions is the open song, the left side shows the open song.
 //
 // The title is the name of the song's file. So another title does nothing by itself: Save turns into Rename, and beside
 // it is Save new, or Overwrite when another song has that name. SaveButtons.h says when. The title of a song without a
@@ -31,6 +32,7 @@ class SongWindow final : public juce::Component,
                          private juce::ChangeListener {
 public:
     static inline const juce::String asListSetting = "files.songsAsList"; // Without it, they are a gallery.
+    static inline const juce::String versionModeSetting = "files.versionMode";
 
     SongWindow(AppContext&, SongDesk&);
     ~SongWindow() override;
@@ -108,6 +110,7 @@ private:
     juce::Label message; // About the song that is selected, below its picture or in place of it.
 
     juce::Rectangle<int> heading;
+    juce::ToggleButton versionMode{"Version mode"};
     juce::TextButton asGallery{"Gallery"};
     juce::TextButton asList{"List"};
     juce::TextButton close{"Close"};

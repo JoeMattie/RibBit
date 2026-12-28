@@ -46,6 +46,16 @@ void drawLargeSign(juce::Graphics& g, Icon sign, juce::Rectangle<int> area)
     g.addTransform(juce::AffineTransform::scale(larger));
     drawIcon(g, sign, area.withSizeKeepingCentre(signSize, signSize).toFloat() / larger);
 }
+// The small line below the name of a song.
+juce::String detailOf(const SongBrowser& browser, const SongBrowser::Row& song)
+{
+    const auto mark = openMark(browser, song);
+    if (mark.isNotEmpty() && browser.canOpen(song)) // An older version is open, and there is no room for more.
+        return mark;
+    const auto detail = mark.isNotEmpty() ? mark : daySaved(song);
+    const auto versions = versionsOf(song);
+    return versions.isEmpty() ? detail : detail + juce::String::fromUTF8(" \xc2\xb7 ") + versions;
+}
 } // namespace
 
 // All of them on one plate, which the view moves. It takes the mouse for all of them.
@@ -143,7 +153,8 @@ SongGallery::SongGallery(SongBrowser& songBrowser, Disk& disk)
     drag.changed = [this] { repaint(); };
     drag.dropped = [this](const auto& song, const auto& folder) {
         if (const auto* onto = entryOf(rows, folder))
-            browser.moveSong(song, *onto);
+            if (const auto* moved = entryOf(rows, song)) // With the files that the entry has now, as it is seen.
+                browser.moveSong(*moved, *onto);
     };
     setTitle("Folders and songs");
     setWantsKeyboardFocus(true);
@@ -393,8 +404,7 @@ void SongGallery::paintEntry(juce::Graphics& g, const Entry& entry)
         return;
     g.setColour(isChosen ? look::colour::textOnActive : look::colour::textQuiet);
     g.setFont(look::font::label());
-    g.drawText(browser.isOpenSong(*row) ? juce::String{"Open now"} : daySaved(*row), area.removeFromTop(detailHeight),
-               juce::Justification::centred);
+    g.drawText(detailOf(browser, *row), area.removeFromTop(detailHeight), juce::Justification::centred);
 }
 
 void SongGallery::paintIcon(juce::Graphics& g, const Entry& entry, const Row& row, juce::Rectangle<int> area) const

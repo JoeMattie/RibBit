@@ -2,6 +2,7 @@
 #include "Paths.h"
 #include "TypedPath.h"
 #include "songfile/storage/FileNames.h"
+#include "songfile/storage/VersionName.h"
 
 namespace iconsequence {
 
@@ -51,6 +52,25 @@ std::vector<Row> rowsOf(const FolderContents& found)
     return rows;
 }
 
+// Each song once, with all its versions. The folders come first, as they are.
+std::vector<Row> withVersions(const std::vector<Row>& files)
+{
+    const auto firstSong = std::ranges::find(files, Row::Kind::song, &Row::kind);
+    std::vector<Row> rows{files.begin(), firstSong};
+    std::vector<NamedSongFile> names;
+    for (auto song = firstSong; song != files.end(); ++song)
+        names.push_back({textOf(song->path.stem()), song->changed});
+    const auto fileAt = [&](size_t place) -> const Row& { return firstSong[static_cast<std::ptrdiff_t>(place)]; };
+    for (const auto& song : songsWithVersions(names)) {
+        auto& row = rows.emplace_back(fileAt(song.newest()));
+        row.name = toText(song.name);
+        if (song.versions.size() > 1)
+            for (const auto version : song.versions)
+                row.versions.push_back(fileAt(version).path);
+    }
+    return rows;
+}
+
 juce::String nameOf(const std::filesystem::path& folder)
 {
     return textFor(folder.has_filename() ? folder.filename() : folder); // The top of a drive has none.
@@ -67,6 +87,11 @@ SaveProblem notMoved(DiskResult reason)
 }
 
 } // namespace
+
+juce::String SongBrowser::Row::fileName() const
+{
+    return textFor(path.stem());
+}
 
 // Going somewhere
 
@@ -188,6 +213,7 @@ void SongBrowser::leave()
     trouble.clear();
     parent.clear();
     wayUp.clear();
+    inFolder.clear();
     all.clear();
     chosenPath.clear();
     lastMoved.reset();
@@ -212,9 +238,30 @@ void SongBrowser::read()
     reader.read(folder, [this](const FolderContents& found) { show(found); });
 }
 
-void SongBrowser::show(const FolderContents& found)
+void SongBrowser::setVersionMode(bool isOn)
 {
-    if (found.state == State::isFile)
+    if (isGrouped == isOn)
+        return;
+    const auto* before = chosen();
+    if (before != nullptr && before->kind == Row::Kind::song) {
+        const auto open = openFileIn(*before);
+        chosenPath = open.empty() ? before->path : Path{open};
+    }
+    isGrouped = isOn;
+    if (!showsDrives && isRead)
+        makeRows();
+    changes.sendChangeMessage();
+}
+
+void SongBrowser::makeRows()
+{
+    all = wayUp;
+    std::ranges::move(isGrouped ? withVersions(inFolder) : inFolder, std::back_inserter(all));
+}
+
+void SongBrowser::show(const FolderContents& contents)
+{
+    if (contents.state == State::isFile)
         return goTo(Path{folder.parent_path()}, Path{folder});
     forFolder.end();
     if (!checking.isWaiting())
@@ -222,11 +269,11 @@ void SongBrowser::show(const FolderContents& found)
     isReading = false;
     isRead = true;
     // The app makes the Songs folder when it first saves a song.
-    const auto isYetToCome = found.state == State::notThere && folder == pathTo(desk.songsFolder());
-    trouble = isYetToCome ? juce::String{} : troubleWith(found.state);
-    all = wayUp;
-    std::ranges::move(rowsOf(found), std::back_inserter(all));
-    const auto isChosen = [this](const Row& row) { return row.path == chosenPath; };
+    const auto isYetToCome = contents.state == State::notThere && folder == pathTo(desk.songsFolder());
+    trouble = isYetToCome ? juce::String{} : troubleWith(contents.state);
+    inFolder = rowsOf(contents);
+    makeRows();
+    const auto isChosen = [this](const Row& row) { return row.stands(chosenPath); };
     if (chosenPath != openFile && std::ranges::none_of(all, isChosen))
         chosenPath.clear();
     findOpenSong();
@@ -278,7 +325,7 @@ void SongBrowser::findOpenSong()
 {
     comparing.forget();
     std::vector<Path> certain, marked, alike;
-    for (const auto& row : all) {
+    for (const auto& row : inFolder) {
         if (openFile.empty() || row.kind != Row::Kind::song)
             continue;
         const auto& real = row.leadsTo.empty() ? row.path : row.leadsTo;
@@ -294,11 +341,11 @@ void SongBrowser::findOpenSong()
         return;
     comparing.ask(
         [&drive = disk.disk, alike, certain, open = openFile] {
-            auto found = certain;
+            auto all = certain;
             for (const auto& song : alike)
                 if (leadsToOpenSong(drive, song, open) == LeadsToOpenSong::yes)
-                    found.push_back(song);
-            return found;
+                    all.push_back(song);
+            return all;
         },
         [this](const std::vector<Path>& rows) { markOpenSong(rows); });
 }
@@ -307,15 +354,27 @@ void SongBrowser::markOpenSong(std::vector<Path> rows)
 {
     openRows = std::move(rows);
     const auto chooseFirst = [this](const auto& isWanted) {
-        const auto found = std::ranges::find_if(all, [&](const Row& row) { return isOpenSong(row) && isWanted(row); });
-        if (found == all.end())
+        const auto isRight = [&](const Row& row) { return isOpenSong(row) && isWanted(row); };
+        const auto open = std::ranges::find_if(inFolder, isRight);
+        if (open == inFolder.end())
             return false;
-        chosenPath = found->path;
+        chosenPath = open->path;
         return true;
     };
     if (followsOpenSong && !chooseFirst([](const Row& row) { return row.leadsTo.empty(); }))
         chooseFirst([](const Row&) { return true; });
     changes.sendChangeMessage();
+}
+
+SongBrowser::Path SongBrowser::openFileIn(const Row& row) const
+{
+    const auto file = std::ranges::find_if(openRows, [&row](const Path& open) { return row.stands(open); });
+    return file != openRows.end() ? *file : Path{};
+}
+
+bool SongBrowser::canOpen(const Row& row) const
+{
+    return row.kind != Row::Kind::song || std::ranges::find(openRows, row.path) == openRows.end();
 }
 
 std::filesystem::path SongBrowser::folderToSaveIn() const
@@ -325,10 +384,10 @@ std::filesystem::path SongBrowser::folderToSaveIn() const
 
 const SongBrowser::Row* SongBrowser::otherSongCalled(const juce::String& name) const
 {
-    const auto found = std::ranges::find_if(all, [&, wanted = name.toStdString()](const Row& row) {
+    const auto other = std::ranges::find_if(inFolder, [&, wanted = name.toStdString()](const Row& row) {
         return row.kind == Row::Kind::song && !isOpenSong(row) && isSameFileName(row.name.toStdString(), wanted);
     });
-    return found != all.end() ? &*found : nullptr;
+    return other != inFolder.end() ? &*other : nullptr;
 }
 
 // The chosen row
@@ -346,8 +405,8 @@ void SongBrowser::choose(const Path& path)
 
 const Row* SongBrowser::chosen() const
 {
-    const auto found = std::ranges::find(rows(), chosenPath, &Row::path);
-    return found == rows().end() ? nullptr : &*found;
+    const auto row = std::ranges::find_if(rows(), [this](const Row& each) { return each.stands(chosenPath); });
+    return row == rows().end() ? nullptr : &*row;
 }
 
 void SongBrowser::openChosen()
@@ -358,48 +417,63 @@ void SongBrowser::openChosen()
     else if (row != nullptr && row->kind != Row::Kind::song)
         goTo(Path{row->path});
     else
-        check(row, [this](const juce::File& song) { desk.open(song); }, Reason::open);
+        check(row, [this](const auto& files) { desk.open(files.back()); }, Reason::open);
 }
 
 void SongBrowser::deleteChosen()
 {
-    check(chosen(), [this](const juce::File& song) { desk.deleteSong(song); }, Reason::remove);
+    if (const auto* row = chosen())
+        check(row, [this, song = row->name](const auto& files) { desk.deleteVersions(song, files); }, Reason::remove);
 }
 
 void SongBrowser::overwrite(const Row& song, const juce::String& remark)
 {
-    check(&song, [this, remark](const juce::File& file) { desk.overwrite(file, remark); }, Reason::overwrite);
+    check(&song, [this, remark](const auto& files) { desk.overwrite(files.back(), remark); }, Reason::overwrite);
 }
 
 // What comes after this uses the thread that saves, so a drive that does not answer must not get that far. And another
 // program can have renamed or deleted the song.
-void SongBrowser::check(const Row* row, std::function<void(const juce::File&)> then, Reason reason)
+void SongBrowser::check(const Row* row, std::function<void(const std::vector<juce::File>&)> then, Reason reason)
 {
-    if (row == nullptr || row->kind != Row::Kind::song || isOpenSong(*row))
+    if (row == nullptr || row->kind != Row::Kind::song || (reason == Reason::open ? !canOpen(*row) : isOpenSong(*row)))
         return;
+    const auto files = reason == Reason::remove ? row->files() : std::vector{row->path};
     forSong.begin(disk);
-    checking.ask(
-        [&drive = disk.disk, song = row->path, open = openFile] {
-            Checked found{.file = drive.resolved(song.parent_path()) / song.filename()};
-            found.isThere = drive.look(found.file) == Found::file;
-            if (found.isThere)
-                found.isOpen = leadsToOpenSong(drive, found.file, open);
-            return found;
-        },
-        [this, then = std::move(then), reason, open = openFile](const Checked& found) {
-            forSong.end();
-            changes.sendChangeMessage();
-            const auto file = fileOf(found.file);
-            if (!found.isThere) {
-                refresh();
-                return desk.ask(questions::songIsGone(file.getFileName()), {});
-            }
-            if (reason != Reason::open && found.isOpen == LeadsToOpenSong::yes)
-                return refresh(); // Then it is marked.
-            if (reason == Reason::remove && found.isOpen == LeadsToOpenSong::nobodyKnows)
-                return desk.ask(questions::couldNotDelete(file.getFileName()), {});
-            then(found.isOpen == LeadsToOpenSong::yes ? fileOf(open) : file);
-        });
+    checking.ask([&drive = disk.disk, files, open = openFile] { return lookBefore(drive, files, open); },
+                 [this, then = std::move(then), reason, open = openFile, newest = row->path](const Checked& now) {
+                     forSong.end();
+                     changes.sendChangeMessage();
+                     const auto name = fileOf(newest).getFileName();
+                     if (now.files.empty()) {
+                         refresh();
+                         return desk.ask(questions::songIsGone(name), {});
+                     }
+                     if (reason != Reason::open && now.isOpen == LeadsToOpenSong::yes)
+                         return refresh(); // Then it is marked.
+                     if (reason == Reason::remove && now.isOpen == LeadsToOpenSong::nobodyKnows)
+                         return desk.ask(questions::couldNotDelete(name), {});
+                     if (now.isOpen == LeadsToOpenSong::yes)
+                         return then({fileOf(open)});
+                     std::vector<juce::File> there;
+                     std::ranges::transform(now.files, std::back_inserter(there), fileOf);
+                     then(there);
+                 });
+}
+
+SongBrowser::Checked SongBrowser::lookBefore(Disk& drive, const std::vector<Path>& files, const Path& open)
+{
+    Checked now;
+    const auto folder = drive.resolved(files.front().parent_path());
+    for (const auto& song : files) {
+        const auto file = folder / song.filename();
+        if (drive.look(file) != Found::file)
+            continue;
+        now.files.push_back(file);
+        if (const auto isOpen = leadsToOpenSong(drive, file, open);
+            isOpen == LeadsToOpenSong::yes || now.isOpen == LeadsToOpenSong::no)
+            now.isOpen = isOpen;
+    }
+    return now;
 }
 
 // Moving a song
@@ -412,49 +486,73 @@ SongBrowser::Path SongBrowser::folderBehind(const Row& row) const
 }
 
 // As in check(), a drive that does not answer must not get as far as the thread that saves.
-void SongBrowser::moveSong(const Path& song, const Row& onto)
+void SongBrowser::moveSong(const Row& song, const Row& onto)
 {
     const auto target = folderBehind(onto);
     if (target.empty())
         return;
     isMoving = true;
-    nowMoving = {.song = textFor(song.stem()), .folder = nameOf(target)};
+    const auto files = song.files();
+    nowMoving = {.song = files.size() > 1 ? song.name : song.fileName(),
+                 .folder = nameOf(target),
+                 .files = static_cast<int>(files.size())};
     lastMoved.reset();
     changes.sendChangeMessage();
     forMove.begin(disk, true);
     lookingToMove.ask(
-        [&drive = disk.disk, song, target, open = openFile] { return lookBeforeMove(drive, song, target, open); },
-        [this, song](const ToMove& now) {
+        [&drive = disk.disk, files, target, open = openFile] { return lookBeforeMove(drive, files, target, open); },
+        [this](const ToMove& now) {
             forMove.end();
             if (now.found != DiskResult::done) {
                 refresh();
                 return moveEnded(notMoved(now.found));
             }
             movesTo = now.folder;
-            desk.moveSongs({fileOf(now.song)}, fileOf(now.folder),
-                           [this, isHere = std::weak_ptr{life}](const SeveralFilesEnd& end) {
-                               if (isHere.expired())
-                                   return;
-                               auto stays = end.inTheWay;
-                               if (!end.stayed.empty())
-                                   stays = end.stayed.front();
-                               moveEnded(stays ? std::optional{stays->why} : std::nullopt);
-                           });
+            nowMoving.files = static_cast<int>(now.files.size());
+            if (nowMoving.files == 1)
+                nowMoving.song = textFor(now.files.front().stem());
+            std::vector<juce::File> songs;
+            std::ranges::transform(now.files, std::back_inserter(songs), fileOf);
+            desk.moveSongs(songs, fileOf(now.folder), [this, isHere = std::weak_ptr{life}](const SeveralFilesEnd& end) {
+                if (!isHere.expired())
+                    severalMoved(end);
+            });
         });
 }
 
-SongBrowser::ToMove SongBrowser::lookBeforeMove(Disk& drive, const Path& song, const Path& target, const Path& open)
+void SongBrowser::severalMoved(const SeveralFilesEnd& end)
 {
-    ToMove now{.song = drive.resolved(song.parent_path()) / song.filename(), .folder = drive.resolved(target)};
-    const auto file = drive.look(now.song);
-    if (file == Found::unreachable || drive.look(now.folder) != Found::folder)
-        now.found = DiskResult::unreachable;
-    else
-        now.found = file == Found::file ? DiskResult::done : DiskResult::missing;
-    // The desk knows the open song by its own path. A link to it is not the song.
-    if (now.found == DiskResult::done && !drive.isLink(now.song) &&
-        leadsToOpenSong(drive, now.song, open) == LeadsToOpenSong::yes)
-        now.song = open;
+    const auto isOne = nowMoving.files == 1;
+    if (end.inTheWay && !isOne && end.inTheWay->why.reason == DiskResult::taken)
+        nowMoving.song = textFor(end.inTheWay->step.file.stem()); // The note says which one it is.
+    if (end.inTheWay)
+        return moveEnded(end.inTheWay->why);
+    if (end.stayed.empty())
+        return moveEnded({});
+    moveEnded(end.stayed.front().why);
+    if (!isOne)
+        lastMoved.reset(); // The desk has asked about them, and has said it all.
+}
+
+SongBrowser::ToMove SongBrowser::lookBeforeMove(Disk& drive, const std::vector<Path>& files, const Path& target,
+                                                const Path& open)
+{
+    ToMove now{.files = {}, .folder = drive.resolved(target), .found = DiskResult::unreachable};
+    if (drive.look(now.folder) != Found::folder)
+        return now;
+    const auto folder = drive.resolved(files.front().parent_path());
+    for (const auto& song : files) {
+        const auto file = folder / song.filename();
+        const auto there = drive.look(file);
+        if (there == Found::unreachable)
+            return now;
+        if (there != Found::file)
+            continue;
+        // The desk knows the open song by its own path. A link to it is not the song.
+        const auto isOpen = !drive.isLink(file) && leadsToOpenSong(drive, file, open) == LeadsToOpenSong::yes;
+        now.files.push_back(isOpen ? open : file);
+    }
+    now.found = now.files.empty() ? DiskResult::missing : DiskResult::done;
     return now;
 }
 

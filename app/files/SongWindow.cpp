@@ -12,6 +12,7 @@ constexpr int drawnRowHeight = 40; // Of the left side. A finger hits a little a
 constexpr int closeButtonWidth = 72; // As in every other window.
 constexpr int listButtonWidth = 116;
 constexpr int viewButtonWidth = 84;
+constexpr int versionModeWidth = 128;
 constexpr int gapBeforeClose = 12;
 constexpr int marginOfRow = (look::size::touchTarget - drawnRowHeight) / 2;
 constexpr int textIndent = 9;
@@ -101,8 +102,8 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
 
     int order = 1; // For the Tab key. By their places, it would jump between the two sides.
     for (auto* component : std::initializer_list<juce::Component*>{
-             &title, &author, &newSong, &save, &saveNew, &exportFile, &exportSound, &savePicture, &picture, &asGallery,
-             &asList, &close, &path, &songs, &gallery, &open, &cancel, &remove}) {
+             &title, &author, &newSong, &save, &saveNew, &exportFile, &exportSound, &savePicture, &picture,
+             &versionMode, &asGallery, &asList, &close, &path, &songs, &gallery, &open, &cancel, &remove}) {
         component->setExplicitFocusOrder(order++);
         addAndMakeVisible(component);
     }
@@ -119,6 +120,7 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     desk.changes.addChangeListener(this);
     browser.changes.addChangeListener(this);
     context.songChanges.addChangeListener(this);
+    browser.setVersionMode(versionMode.getToggleState());
     browser.goHome();
     showAsList(context.settings.getBoolValue(asListSetting));
     refresh();
@@ -157,6 +159,15 @@ void SongWindow::connectViews()
         showAsList(isList);
         focusSongs(); // For the arrow keys, which would stay on the button.
     };
+    versionMode.setToggleState(context.settings.getBoolValue(versionModeSetting), juce::dontSendNotification);
+    versionMode.onClick = [this] {
+        context.settings.setValue(versionModeSetting, versionMode.getToggleState());
+        browser.setVersionMode(versionMode.getToggleState());
+        refreshBrowser();
+        songs.isVisible() ? songs.showChosen() : gallery.showChosen();
+        focusSongs();
+    };
+    versionMode.setTooltip("Shows all versions of a song, such as Bus v1 and Bus v2, as one song");
     asGallery.onClick = [show] { show(false); };
     asList.onClick = [show] { show(true); };
     asGallery.setTooltip("Shows each song as a picture of its chips");
@@ -387,9 +398,9 @@ void SongWindow::refreshBrowser()
     songs.refresh();
     gallery.refresh();
     const auto* chosen = browser.chosen();
-    const auto isOther = chosen != nullptr && !browser.isOpenSong(*chosen);
-    open.setEnabled(isOther);
-    const auto isOtherSong = isOther && chosen->kind == SongBrowser::Row::Kind::song;
+    open.setEnabled(chosen != nullptr && browser.canOpen(*chosen));
+    const auto isOtherSong =
+        chosen != nullptr && chosen->kind == SongBrowser::Row::Kind::song && !browser.isOpenSong(*chosen);
     remove.setEnabled(isOtherSong);
     isOtherSong ? preview.show(*chosen) : preview.showNothing();
     refresh();
@@ -452,6 +463,8 @@ void SongWindow::resized()
     heading.removeFromRight(gapBeforeClose);
     asList.setBounds(heading.removeFromRight(viewButtonWidth));
     asGallery.setBounds(heading.removeFromRight(viewButtonWidth));
+    heading.removeFromRight(gapBeforeClose);
+    versionMode.setBounds(heading.removeFromRight(versionModeWidth));
     area.removeFromTop(gap);
     path.setBounds(area.removeFromTop(touchTarget));
     area.removeFromTop(gap);
