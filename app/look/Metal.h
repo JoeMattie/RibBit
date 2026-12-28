@@ -2,11 +2,6 @@
 
 namespace iconsequence::look {
 
-// How light lies on polished metal.
-struct Shine {
-    float strength = 1.0f; // 1 as on a note. 0 leaves everything as it is.
-};
-
 // A value that grows evenly across a surface in one direction, so that its lines are straight.
 struct Slope {
     juce::Point<float> zero;    // One place where it is 0.
@@ -22,9 +17,5 @@ Slope downMetal(juce::Rectangle<float> area, float degrees);
 // reflection.
 Slope acrossMetal(juce::Rectangle<float> area);
 float lightAt(float across);
-
-// Polishes what is in this area already, with light and shadow over its colours. It draws with a few gradients and
-// keeps nothing, so whoever draws many of them had better keep the picture.
-void drawPolish(juce::Graphics&, juce::Rectangle<float> area, float corner, const Shine& = {});
 
 } // namespace iconsequence::look
