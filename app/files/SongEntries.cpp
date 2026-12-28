@@ -63,21 +63,31 @@ juce::String textForScreenReader(const SongBrowser& browser, const Row& row)
         return row.name + (row.kind == Row::Kind::folder ? ", folder" : ", drive");
     const auto mark = openMark(browser, row);
     juce::StringArray parts{row.name, versionsOf(row), "saved " + timeSaved(row),
-                            browser.canOpen(row) ? mark : mark.toLowerCase()};
+                            mark.substring(0, 1).toLowerCase() + mark.substring(1)};
     parts.removeEmptyStrings();
     return parts.joinIntoString(", ");
 }
 
 juce::String openMark(const SongBrowser& browser, const Row& song)
 {
-    const auto open = browser.openFileIn(song);
-    if (open.empty())
+    const auto open = browser.openFileIn(song), other = browser.otherFileIn(song);
+    const auto& file = open.empty() ? other : open;
+    if (file.empty())
         return {};
-    if (open == song.path)
-        return "Open now";
-    const auto older = versionIn(open);
+    const auto inOtherPlace = " in " + questions::letterOf(browser.placeOfOther());
+    const auto isNewest = file == song.path;
+    const auto version = versionIn(file);
+    auto mark = isNewest ? juce::String{"Open"} : (version.isEmpty() ? "Older version" : version) + " open";
+    if (open.empty())
+        mark += inOtherPlace;
+    else if (isNewest)
+        mark += " now";
+    if (!open.empty() && !other.empty()) {
+        const auto otherVersion = versionIn(other);
+        return mark + ", " + (otherVersion.isEmpty() ? "another version" : otherVersion) + inOtherPlace;
+    }
     const auto newest = versionIn(song.path);
-    return (older.isEmpty() ? "Older version" : older) + " open" + (newest.isEmpty() ? "" : ", newest " + newest);
+    return isNewest || newest.isEmpty() ? mark : mark + ", newest " + newest;
 }
 
 juce::String versionsOf(const Row& song)
