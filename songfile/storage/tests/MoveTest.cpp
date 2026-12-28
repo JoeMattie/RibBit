@@ -233,6 +233,11 @@ void checkWhyItStays(const fs::path& song)
         rig.disk.drivesThatCannotRename = {drafts};
         trouble = SaveTrouble::driveIsNotSafe;
     }
+    SUBCASE("the drive is a stick, where a file can lose its name during a rename")
+    {
+        rig.disk.drivesThatRenameInSteps = {drafts};
+        trouble = SaveTrouble::driveIsNotSafe;
+    }
     SUBCASE("the drive gives another error")
     {
         rig.disk.failEvery("rename", textOf(song.filename()), DiskResult::failed);

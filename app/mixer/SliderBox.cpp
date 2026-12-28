@@ -96,4 +96,10 @@ void SliderBox::paint(juce::Graphics& g)
     g.drawText(getTextFromValue(getValue()), inside, juce::Justification::centredRight, false);
 }
 
+void SliderBox::paintOverChildren(juce::Graphics& g)
+{
+    if (isInNote())
+        look::drawInNote(g, getLocalBounds());
+}
+
 } // namespace iconsequence::mixer

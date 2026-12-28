@@ -282,10 +282,10 @@ TEST_CASE("the line has an edge in the colour of the automation while an automat
                picture.at(line, -inEdge) == look::colour::automation;
     };
     CHECK_FALSE(hasEdge());
-    picture.fader.showInNote(true);
+    picture.fader.showInNote(true, {});
     CHECK(hasEdge());
     CHECK(picture.at(line) == look::fixed::faderLine);
-    picture.fader.showInNote(false);
+    picture.fader.showInNote(false, {});
     CHECK_FALSE(hasEdge());
 }
 

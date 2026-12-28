@@ -399,6 +399,115 @@ TEST_CASE("everything that comes in the middle of a turn ends it")
         }
 }
 
+TEST_CASE("Undo that takes a box away ends the drag and the typing in it, and Redo stays")
+{
+    struct Case {
+        std::string_view held, other;
+        double without, with; ///< Of the other control. The box is there only with the second one.
+        float down;           ///< The way of the drag, because each control starts at another place.
+    };
+    const std::vector<Case> cases{
+        {"width", "waveform", static_cast<double>(Waveform::hiss), static_cast<double>(Waveform::pulse), 20},
+        {"arpeggio_3", "arpeggio", 0, 1, -20},
+        {"lfo_hz", "lfo_sync", 1, 0, 20}};
+    for (const auto& [held, other, without, with, down] : cases)
+        for (const bool isTyping : {false, true})
+            for (const bool hasPageHeard : {false, true}) {
+                CAPTURE(held);
+                CAPTURE(isTyping);
+                CAPTURE(hasPageHeard);
+                TurnRig rig;
+                rig.set(other, without);
+                rig.set(other, with);
+                rig.settle();
+                auto& box = rig.knob(held);
+                Pointer finger{box};
+                if (isTyping) {
+                    box.startTyping("3");
+                } else {
+                    const double start = rig.valueOf(held);
+                    finger.press();
+                    finger.moveBy(0, down);
+                    REQUIRE(rig.valueOf(held) != start);
+                    rig.workspace().undo(); // The drag so far.
+                    REQUIRE(rig.valueOf(held) == start);
+                }
+                rig.settle();
+                REQUIRE(rig.tile(held) == &box);
+                REQUIRE(box.isHeld());
+
+                rig.workspace().undo();
+                REQUIRE(rig.valueOf(other) == without);
+                const auto song = rig.editor().snapshot();
+                if (hasPageHeard)
+                    rig.settle();
+                if (rig.tile(held) != nullptr) {
+                    if (isTyping) {
+                        box.letGo(); // As when the field loses the keyboard. What is in it counts otherwise.
+                    } else {
+                        finger.moveBy(0, down);
+                        finger.release();
+                    }
+                }
+                rig.settle();
+                CHECK(rig.editor().snapshot() == song);
+                CHECK(rig.editor().canRedo());
+                if (const auto* boxNow = rig.tile(held)) {
+                    CHECK_FALSE(boxNow->isHeld());
+                    CHECK_FALSE(boxNow->isTyping());
+                    CHECK_FALSE(boxNow->isEnabled());
+                } else {
+                    CHECK(held == "lfo_hz"); // Its place is for the length in steps now.
+                }
+            }
+}
+
+TEST_CASE("another instrument and another song end a drag of a box and the typing in it")
+{
+    auto withSameSound = makeNewSong();
+    withSameSound.instruments = {builtInPresets().front().sound};
+    SongAside aside;
+    const std::vector<std::pair<std::string_view, std::function<void(TurnRig&)>>> others{
+        {"another instrument", [](TurnRig& rig) { rig.workspace().setInstrument(InstrumentNumber{2}); }},
+        {"another song", [&](TurnRig& rig) { REQUIRE(rig.workspace().openSong(withSameSound).ok()); }},
+        {"the other of two songs", [&](TurnRig& rig) {
+             aside = SongAside{withSameSound};
+             rig.workspace().swapSong(aside);
+         }}};
+    for (const auto& [name, happens] : others)
+        for (const bool isTyping : {false, true}) {
+            CAPTURE(name);
+            CAPTURE(isTyping);
+            TurnRig rig;
+            rig.instrument.addCopy();
+            rig.instrument.open(1);
+            rig.settle();
+            auto& box = rig.knob("width");
+            Pointer finger{box};
+            if (isTyping) {
+                box.startTyping("3");
+            } else {
+                finger.press();
+                finger.moveBy(-10, 0);
+                REQUIRE(rig.stored("width") == 48);
+            }
+            REQUIRE(box.isHeld());
+
+            happens(rig);
+            rig.settle();
+            REQUIRE(&rig.knob("width") == &box);
+            CHECK_FALSE(box.isHeld());
+            CHECK_FALSE(box.isTyping());
+            CHECK(box.isEnabled());
+            const auto song = rig.editor().snapshot();
+            finger.moveBy(-10, 0);
+            finger.release();
+            rig.settle();
+            CHECK(rig.editor().snapshot() == song);
+            CHECK_FALSE(rig.stored("width"));
+        }
+}
+
 TEST_CASE("only a real movement begins a turn, and without one the turn of another control goes on")
 {
     using Act = std::function<void(TurnRig&, Pointer& heldFinger)>;

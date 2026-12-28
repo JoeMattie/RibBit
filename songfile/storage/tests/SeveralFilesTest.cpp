@@ -309,6 +309,12 @@ TEST_CASE("several files: nothing begins when the folder cannot be used")
             [](Rig& rig, const FileStep& third) { rig.disk.drivesThatCannotRename = {third.newFile.parent_path()}; },
             std::nullopt, 0);
     }
+    SUBCASE("its drive is a stick, where a file can lose its name during a rename")
+    {
+        checkNothingBegins(
+            [](Rig& rig, const FileStep& third) { rig.disk.drivesThatRenameInSteps = {third.newFile.parent_path()}; },
+            std::nullopt, 0);
+    }
     SUBCASE("the drive is out")
     {
         for (const Kind kind : {Kind::move, Kind::rename, Kind::deletion}) {

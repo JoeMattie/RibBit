@@ -23,6 +23,7 @@ public:
     void showExactly(const juce::String& text);
 
     void paint(juce::Graphics&) override;
+    void paintOverChildren(juce::Graphics&) override;
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
     void enablementChanged() override;

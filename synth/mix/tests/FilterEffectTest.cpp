@@ -393,6 +393,25 @@ TEST_CASE("what automation slides has arrived soon after its last value, and wha
     CHECK(soundAfter(100, false) != atRest);
 }
 
+TEST_CASE("a filter that is put in while a send slides comes in as slowly as at any other time")
+{
+    const auto soundWith = [](bool slides) {
+        FilterEffect effect(sampleRate);
+        Tracks tracks(0.1);
+        fillWithNoise(tracks);
+        Amounts amounts;
+        amounts.fill({0.8f, slides});
+        run(effect, tracks, [&](int frame) {
+            if (frame >= 960 && (frame < 1920 || frame >= 2880)) // The second time, too.
+                effect.follow(asHeard(TrackFilter{.cutoff = Cutoff{300}}), amounts);
+            else
+                effect.leave();
+        });
+        return copyOf(tracks.left(0));
+    };
+    CHECK((soundWith(true) == soundWith(false)));
+}
+
 TEST_CASE("the highest Resonance never grows, however fast Cutoff moves")
 {
     for (const double rate : {8000.0, 44100.0, 192000.0}) {
