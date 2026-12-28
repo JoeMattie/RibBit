@@ -2,6 +2,8 @@
 
 #include "songfile/storage/Disk.h"
 
+#include <functional>
+
 namespace iconsequence::test {
 
 class Calls;
@@ -14,6 +16,9 @@ public:
     WatchedDisk();
     ~WatchedDisk() override;
 
+    /// Runs right before a rename, on the thread that asks for it.
+    std::function<void()> beforeRename;
+
     std::filesystem::path resolved(const std::filesystem::path& path) override;
     Found look(const std::filesystem::path& path) override;
     bool canChange(const std::filesystem::path& path) override;
@@ -23,6 +28,7 @@ public:
     DiskResult list(const std::filesystem::path& folder, std::vector<FileInFolder>& files) override;
     DiskResult listFolders(const std::filesystem::path& folder, std::vector<std::string>& names) override;
     DiskResult listLinksToMissingDrives(const std::filesystem::path& folder, std::vector<std::string>& names) override;
+    std::string numberOfDrive(const std::filesystem::path& folder) override;
     bool canRenameSafely(const std::filesystem::path& folder) override;
     bool canSaveSafely(const std::filesystem::path& folder) override;
     std::optional<std::uint64_t> freeSpace(const std::filesystem::path& folder) override;

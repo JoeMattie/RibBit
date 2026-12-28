@@ -67,6 +67,11 @@ public:
     /// Called while readPatiently() waits for a file that another program has.
     std::function<void()> whileWaiting;
 
+    /// The drive in this folder goes out, but the folder is still there and empty, as in /Volumes for a moment. It has
+    /// the number of the computer's own drive then, and nobody can make a file in it.
+    void takeOutOf(const std::filesystem::path& folder);
+    void putBackIn(const std::filesystem::path& folder);
+
     void put(const std::filesystem::path& path, std::string contents);
     void takeAway(const std::filesystem::path& path) { files.erase(path); }
     bool has(const std::filesystem::path& path) const { return files.contains(path); }
@@ -169,6 +174,8 @@ private:
     /// The path as it is spelled on the disk, if something is there.
     std::filesystem::path there(const std::filesystem::path& asked) const;
 
+    std::set<std::filesystem::path> emptyPlaces; ///< See takeOutOf().
+    std::map<std::filesystem::path, FakeFile> filesOut;
     int callCount = 0;
     std::vector<std::string> history;
     int stopCall = 0;

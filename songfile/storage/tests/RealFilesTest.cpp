@@ -1320,6 +1320,51 @@ TEST_CASE("real files: a drive that cannot rename safely")
     CHECK(realDisk().remove(sound) == DiskResult::done);
 }
 
+TEST_CASE("real files: a stick is taken out right before a rename of an export, and the app goes on with it when it is "
+          "back")
+{
+    if (test::fromEnvironment("ICONSEQUENCE_STICK_ROUNDS", 0) == 0) // It makes disk images.
+        return;
+    for (const char* format : {"ExFAT", "MS-DOS FAT32", "APFS"}) {
+        const TemporaryFolder folder;
+        StickOfImage stick(folder.path, format);
+        const fs::path sound = stick.place / "Song.wav";
+        const std::string older = "the export from before";
+        const std::string contents = "the new export";
+        const auto write = [&](const WriteBytes& bytes) { return bytes(std::as_bytes(std::span(contents))); };
+        stick.putIn();
+        put(sound, older);
+        const int renames = std::string(format) == "APFS" ? 2 : 3;
+        for (int last = 1; last <= renames; ++last) {
+            CAPTURE(format);
+            CAPTURE(last);
+            WatchedDisk disk;
+            int begun = 0;
+            disk.beforeRename = [&] {
+                if (++begun == last)
+                    stick.takeOut(); // The folder of the image is still there, and empty.
+            };
+            FileSaver saver(disk, folder.path / "exports");
+            const MayReplace mayReplace{.agreed = contentNow(realDisk(), sound)};
+            const SaveEnd end = saver.save({.target = sound, .mayReplace = mayReplace, .write = write});
+            CHECK(begun == last);
+            CHECK(!end.saved);
+            CHECK(!end.finished);
+            CHECK(end.trouble == SaveTrouble::other);
+            CHECK(end.error.message.find("taken out") != std::string::npos);
+            CHECK(saver.settle().empty()); // Nothing new, and it goes on trying.
+            CHECK(namesIn(stick.place).empty());
+
+            stick.putIn();
+            const auto told = saver.settle();
+            REQUIRE(told.size() == 1);
+            CHECK(told.front().finished);
+            CHECK(textIn(sound) == older);
+            CHECK(shownIn(stick.place) == Names{"Song.wav"});
+        }
+    }
+}
+
 TEST_CASE("real files: a stick is taken out in the middle of a save, and the next start finds a whole song on it")
 {
     // How often, for each of the two formats. It makes disk images and takes a few seconds each time.

@@ -222,6 +222,20 @@ void FakeDisk::restart()
     isStopped = false;
 }
 
+void FakeDisk::takeOutOf(const fs::path& folder)
+{
+    for (const fs::path& path : filesIn(folder))
+        filesOut.insert(files.extract(path));
+    emptyPlaces.insert(folder);
+}
+
+void FakeDisk::putBackIn(const fs::path& folder)
+{
+    emptyPlaces.erase(folder);
+    files.merge(filesOut);
+    filesOut.clear();
+}
+
 void FakeDisk::put(const fs::path& path, std::string contents)
 {
     files[path] = {std::move(contents), ++newestIdentity, ++time};
@@ -301,6 +315,8 @@ std::optional<DiskResult> FakeDisk::failureOf(const std::string& kind, const fs:
     };
     if (std::ranges::any_of(links, isBehindIt))
         return DiskResult::unreachable;
+    if (kind == "make file" && emptyPlaces.contains(path.parent_path()))
+        return DiskResult::notAllowed;
     if (textOf(path.filename()).size() > 255)
         return DiskResult::failed; // No drive takes a longer name.
     for (const Failing& each : failing)
@@ -317,6 +333,8 @@ bool FakeDisk::isReachable(const fs::path& folder) const
 
 std::string FakeDisk::numberOfDrive(const fs::path& folder)
 {
+    if (emptyPlaces.contains(driveOf(folder)))
+        return "the computer's own";
     const auto number = driveNumbers.find(driveOf(folder));
     return number == driveNumbers.end() || !isReachable(folder) ? std::string() : number->second;
 }

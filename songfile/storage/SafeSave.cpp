@@ -305,6 +305,7 @@ SafeSave::SafeSave(Disk& usedDisk, fs::path folderForNotes, fs::path homeOfSongs
 SaveEnd SafeSave::save(const FileToSave& file)
 {
     const fs::path target = disk.resolved(file.target);
+    const std::string drive = numberOfDriveAround(disk, target.parent_path());
     const auto refused = [&](SaveProblem problem) {
         return SaveEnd{.file = target, .trouble = problem.trouble, .error = std::move(problem.error)};
     };
@@ -324,14 +325,14 @@ SaveEnd SafeSave::save(const FileToSave& file)
     if (there.kind == Content::Kind::file && otherNotes)
         noteThatItIsSaved(disk, otherNotes().value_or(std::vector<fs::path>{}), target, there.checksum);
     const bool canRenameSafely = disk.canRenameSafely(target.parent_path());
-    OpenNote open{.number = 0, .note = noteFor(target), .isRunning = true};
+    OpenNote open{.number = 0, .note = noteFor(target), .drive = drive, .isRunning = true};
     open.note.newestCopy = file.newestCopy;
     if (there.kind == Content::Kind::file)
         open.note.replaced = there.checksum;
     if (open.note.replaced && !canRenameSafely)
         open.note.whole = textOf(open.note.temporaryFile().stem()) + endOfWholeFile + textOf(target.extension());
     noteHome(open.note);
-    open.note.drive = disk.numberOfDrive(open.note.folder);
+    open.note.drive = drive;
     if (const DiskResult started = start(open); started != DiskResult::done)
         return refused({SaveTrouble::other, cannotStart(started)});
 
@@ -341,8 +342,11 @@ SaveEnd SafeSave::save(const FileToSave& file)
     // Whatever happened, the files now say how it ended, just as they would after a restart.
     SaveEnd end = settle(open);
     if (!end.saved && problem) {
+        const bool isDriveOut = !isOnSameDrive(open);
+        if (isDriveOut) // Or else a file that is only out with it could count as changed by another program.
+            problem = problemOf(DiskResult::unreachable);
         end.trouble = problem->trouble;
-        const bool isStickOut = !canRenameSafely && disk.look(open.note.folder) != Found::folder;
+        const bool isStickOut = !canRenameSafely && (isDriveOut || disk.look(open.note.folder) != Found::folder);
         end.error = isStickOut ? stickIsOut() : std::move(problem->error);
     }
     return end;
@@ -533,11 +537,24 @@ void SafeSave::finishEarlier(const fs::path& target, const Content& there)
         if (!note || note->file() != target || !there.is(note->checksum) || !isOnThisStick(disk, *note))
             continue;
         newestNumber = std::max(newestNumber, number); // The next save must not get the same one.
-        OpenNote open{.number = number, .note = std::move(*note)};
+        OpenNote open = openNote(number, std::move(*note));
         SaveEnd end = finishSaved(open, Since::stillThere);
         if (end.finished && end.leftThere.empty()) // Or else its note still tells it.
             finishedMeanwhile.push_back(std::move(end));
     }
+}
+
+SafeSave::OpenNote SafeSave::openNote(std::uint64_t number, SaveNote note)
+{
+    std::string drive = numberOfDriveAround(disk, note.folder);
+    return {.number = number, .note = std::move(note), .drive = std::move(drive)};
+}
+
+/// When a drive goes out, the empty folder in its place can still be there, in /Volumes only for a moment. Then no file
+/// of a save seems to be left. So a save is not forgotten unless this is still true after everybody has looked.
+bool SafeSave::isOnSameDrive(const OpenNote& open)
+{
+    return numberOfDriveAround(disk, open.note.folder) == open.drive;
 }
 
 /// Writes the note. Until it is on the disk, the folder of the file is not touched.
@@ -679,7 +696,7 @@ std::optional<std::vector<SaveEnd>> SafeSave::settle()
             static_cast<void>(disk.remove(pathOfNote(number)));
             continue;
         }
-        OpenNote open{.number = number, .note = std::move(*note)};
+        OpenNote open = openNote(number, std::move(*note));
         if (isOnOtherStick(open.note)) {
             ends.push_back(notFinished(open, DiskResult::unreachable));
             ends.back().leftThere = {newFileOf(open.note), open.note.backupFile()};
@@ -774,6 +791,8 @@ SaveEnd SafeSave::finishSaved(OpenNote& open, Since since)
     }
     if (const DiskResult gone = removeNewFile(open.note, end); !isGone(gone))
         return notFinished(open, gone);
+    if (!isOnSameDrive(open)) // The recovery copy stays as well until the drive is back.
+        return notFinished(open, DiskResult::unreachable);
     if (since != Since::gone && open.note.newestCopy && dropCopies &&
         !dropCopies(*open.note.newestCopy, open.note.file())) {
         end = notFinished(open, DiskResult::failed);
@@ -946,7 +965,7 @@ std::optional<std::vector<fs::path>> SafeSave::keptBy(const SaveNote& note)
 SaveEnd SafeSave::withoutNote(const OpenNote& open, SaveEnd end)
 {
     const auto kept = keptBy(open.note);
-    if (!kept)
+    if (!kept || !isOnSameDrive(open))
         return notFinished(open, DiskResult::unreachable);
     end.leftThere.insert(end.leftThere.end(), kept->begin(), kept->end());
     if (!kept->empty())

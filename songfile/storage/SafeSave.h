@@ -100,6 +100,7 @@ private:
     struct OpenNote {
         std::uint64_t number;
         SaveNote note;
+        std::string drive = {}; ///< The number of the one that the folder was on before anybody looked into it.
         bool isRunning = false; ///< Its save goes on right now, so whoever asked for it can write the same once more.
     };
     /// What a name stands for now.
@@ -121,6 +122,8 @@ private:
     std::optional<bool> hasNoteAbout(const std::filesystem::path& file);
     void noteHome(SaveNote& note);
     void finishEarlier(const std::filesystem::path& target, const Content& there);
+    OpenNote openNote(std::uint64_t number, SaveNote note);
+    bool isOnSameDrive(const OpenNote& open);
     DiskResult start(OpenNote& open);
     MaybeProblem write(const FileToSave& file, OpenNote& open);
     MaybeProblem writeAndCheck(const FileToSave& file, OpenNote& open, NewFile& temporary);

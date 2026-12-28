@@ -990,7 +990,8 @@ TEST_CASE("stick gone, then Save as")
     CHECK(songIn(rig.disk, song) == "C");
 }
 
-TEST_CASE("a save on a stick is stopped between its renames: both files can be opened, only the old song shows, and it gets its name back")
+TEST_CASE("a save on a stick is stopped between its renames: both files can be opened, only the old song shows, and it "
+          "gets its name back")
 {
     Rig rig;
     rig.disk.drivesThatRenameInSteps = {stick};
@@ -1023,6 +1024,44 @@ TEST_CASE("a save on a stick is stopped between its renames: both files can be o
     rig.app->wait(11);
     CHECK(rig.disk.filesIn(stick) == std::vector{onStick});
     CHECK(songIn(rig.disk, onStick) == "A");
+}
+
+TEST_CASE("a drive goes out between the two renames, and its empty folder is still there: RibBit goes on trying, and "
+          "the old song gets its name back")
+{
+    for (const bool renamesInSteps : {false, true}) {
+        CAPTURE(renamesInSteps);
+        Rig rig;
+        rig.disk.driveNumbers = {{stick, "4711"}};
+        if (renamesInSteps)
+            rig.disk.drivesThatRenameInSteps = {stick};
+        rig.app->change("A");
+        REQUIRE(rig.app->save(onStick).saved);
+        rig.app->change("B");
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            if (kind == "rename" && path == onStick)
+                rig.disk.takeOutOf(stick);
+        };
+        const SaveEnd end = rig.app->save(onStick);
+        rig.disk.beforeCall = {};
+        CHECK(!end.saved);
+        CHECK(!end.finished);
+        CHECK(end.error.message.find("taken out") != std::string::npos);
+        rig.app->wait(25);
+        REQUIRE(rig.app->troubles.size() == 1);
+        CHECK(rig.app->troubles[0].kind == KeeperTrouble::Kind::saveNotFinished);
+        CHECK(rig.dot());
+
+        rig.disk.putBackIn(stick);
+        REQUIRE(!rig.disk.has(onStick));
+        rig.app->wait(11);
+        CHECK(rig.disk.filesIn(stick) == std::vector{onStick});
+        CHECK(songIn(rig.disk, onStick) == "A");
+        CHECK(rig.dot());
+        CHECK(rig.app->save(onStick).saved);
+        CHECK(songIn(rig.disk, onStick) == "B");
+        CHECK(!rig.dot());
+    }
 }
 
 TEST_CASE("a save that turns out well later makes its file the song's own")
