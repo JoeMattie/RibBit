@@ -467,13 +467,15 @@ TEST_CASE("Save during a Save as to a drive that goes away writes nothing into t
         rig.answer("Keep trying");
         isStillUnsaved();
 
-        save.isGone = false; // The drive is back. The app looks every ten seconds, and there is no Tram.
-        REQUIRE(rig.waitUntil([&] { return rig.desk.question() != nullptr; }, 30'000));
-        CHECK(rig.desk.question()->title == questions::quoted("Tram.rib") + " was not saved.");
-        CHECK_FALSE(save.tram.exists());
-        isStillUnsaved();
-        rig.answer("Try again");
-        CHECK(rig.waitUntil([&] { return rig.desk.file() == save.tram && !rig.desk.hasUnsavedChanges(); }));
+        save.isGone = false; // The drive is back. The app looks every ten seconds, and then it finishes the Save as.
+        REQUIRE(rig.waitUntil([&] { return rig.desk.file() == save.tram; }, 30'000));
+        CHECK(rig.desk.question() == nullptr);
+        CHECK(rig.desk.hasUnsavedChanges());
+        CHECK(save.tram.existsAsFile());
+        CHECK_FALSE(save.tram.loadFileAsString().contains("144")); // That came after the Save as.
+        save.isOldFileAsItWas();
+        rig.desk.save();
+        CHECK(rig.waitUntil([&] { return !rig.desk.hasUnsavedChanges(); }));
         CHECK(save.tram.loadFileAsString().contains("144"));
         save.isOldFileAsItWas();
     }

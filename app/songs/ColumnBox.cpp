@@ -1,4 +1,5 @@
 #include "ColumnBox.h"
+#include "../patterns/GlassChip.h"
 #include "Chip.h"
 
 namespace iconsequence::songs {
@@ -100,13 +101,13 @@ juce::String describe(const NumberFace& face)
     return words.joinIntoString(", ");
 }
 
-// All chips on the page are of one size, so they share their metal.
-class MetalOnPage final : private juce::DeletedAtShutdown {
+// All chips on the page are of one size, so they share what lies over them.
+class ToolsOnPage final : private juce::DeletedAtShutdown {
 public:
-    ~MetalOnPage() override { clearSingletonInstance(); }
-    JUCE_DECLARE_SINGLETON_INLINE(MetalOnPage, false)
+    ~ToolsOnPage() override { clearSingletonInstance(); }
+    JUCE_DECLARE_SINGLETON_INLINE(ToolsOnPage, false)
 
-    ChipMetals metals{std::make_unique<juce::NativeImageType>()};
+    ChipTools tools = ChipTools::with<juce::NativeImageType>(digitShapes());
 };
 
 std::unique_ptr<juce::AccessibilityHandler> buttonHandler(juce::Component& box, std::function<void()> press)
@@ -151,7 +152,9 @@ void SlotBox::paint(juce::Graphics& g)
     const bool isEmpty = !shown.number.has_value();
     const bool isFull = !isEmpty && !shown.isGap;
     if (isFull) {
-        paintChip(g, tile, {shown.fill, shown.metal}, MetalOnPage::getInstance()->metals);
+        const auto behind = patterns::behindGlass(colourOfEmptySlot(shown.slot.place), look::colour::pattern);
+        paintChip(g, tile, {shown.fill, shown.metal, shown.glass, behind, shown.number},
+                  ToolsOnPage::getInstance()->tools);
     } else {
         const auto empty = colourOfEmptySlot(shown.slot.place);
         g.setColour(shown.isGap && shown.copies ? empty.interpolatedWith(colourOf(shown.copies), 0.5f) : empty);
