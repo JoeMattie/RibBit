@@ -15,6 +15,8 @@ namespace iconsequence {
 
 // The person's own sounds, each in a file of its own in the Sounds folder. A folder in there is a folder of the list.
 //
+// The person can choose another folder for new sounds in Settings. The list then has the sounds of both.
+//
 // A change shows in the list at once. The files follow, one after the other, on a thread of their own. The person
 // hears about every file that could not be written or deleted, and the list then shows what is really kept.
 class OwnPresetsOnDisk final : public OwnPresets, public OtherFiles, private juce::Timer {
@@ -37,6 +39,7 @@ public:
     void finish(std::function<void(bool mayClose)> then) override;
     bool areFinished() const override;
     void lookForNew() override;
+    void newFilesGoTo(const juce::File& chosen) override;
 
     // For tests, which have to wait for it, but not for the timer.
     bool isWorking() const { return background.isRunning(); }
@@ -45,6 +48,7 @@ public:
 private:
     class Files;
     struct Unreadable;
+    struct Opened;
     struct Found;
     struct Saved;
     struct LookedAgain;
@@ -64,8 +68,9 @@ private:
     void showLateRename(const SaveEnd&);
     void lookAfterLateRename(OwnPresetNumber lateOne);
     void tellAboutFilesOf(const SaveEnd&);
-    juce::StringArray toldSoFar(const Found&) const;
-    void tellAboutUnreadable(const Found&);
+    juce::StringArray toldSoFar(const Opened&, const juce::String& setting) const;
+    void tellAboutUnreadable(const Opened&, const juce::String& setting);
+    void addToList(const NewOnDisk&);
     void timerCallback() override;
 
     // A sound whose last save did not end well, or not yet.

@@ -1,6 +1,7 @@
 #include "ChosenFolder.h"
 #include "HomeFolder.h"
 #include "Paths.h"
+#include "songfile/storage/Places.h"
 
 namespace iconsequence {
 
@@ -23,12 +24,15 @@ struct Tried {
     bool isUsual = false;
 };
 
-Tried tryFolder(Disk& disk, const std::filesystem::path& folder, const std::filesystem::path& usual)
+Tried tryFolder(Disk& disk, const std::filesystem::path& folder, const std::filesystem::path& usual,
+                const juce::String& whyNotInUsual)
 {
     if (disk.look(folder) != Found::folder)
         return {"The app cannot reach it."};
     if (isOneFolder(disk, folder, usual))
         return {{}, true};
+    if (whyNotInUsual.isNotEmpty() && nameInHome(disk, usual, folder))
+        return {whyNotInUsual};
     if (!disk.canRenameSafely(folder))
         return {"Files cannot be saved safely on this drive. On a Mac, that is so for many sticks and network drives."};
     return {canWriteIn(disk, folder) ? "" : "The app may not save files in it."};
@@ -84,6 +88,8 @@ void ChosenFolder::found(bool isGone)
 
 void ChosenFolder::hasLooked()
 {
+    if (onLook)
+        onLook();
     for (const auto& then : std::exchange(afterLook, {}))
         then();
 }
@@ -99,8 +105,8 @@ void ChosenFolder::choose(const juce::File& folder, std::function<void(const juc
     };
     waitForTry.gaveUp = [end] { end({}); };
     waitForTry.begin(browsed);
-    trying.ask([&disk = browsed.disk, folder = pathTo(folder),
-                usual = pathTo(now.usual)] { return tryFolder(disk, folder, usual); },
+    trying.ask([&disk = browsed.disk, folder = pathTo(folder), usual = pathTo(now.usual),
+                whyNotInUsual = whyNotInUsual] { return tryFolder(disk, folder, usual, whyNotInUsual); },
                end);
 }
 
