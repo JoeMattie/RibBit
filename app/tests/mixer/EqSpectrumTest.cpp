@@ -62,6 +62,18 @@ TEST_CASE("a tone stands where it lies on the curve, and as high as it is loud")
         }
 }
 
+TEST_CASE("the bass is not coarse at a low sample rate, as of a headset with a microphone")
+{
+    for (const double rate : {8000.0, 16000.0, 32000.0}) {
+        CAPTURE(rate);
+        Watching eq{rate};
+        eq.hear(60, 0.5, 0.6);
+        eq.look(50ms);
+        CHECK(eq.levelOf(60) == doctest::Approx(-6).epsilon(0.35));
+        CHECK(eq.levelOf(80) < eq.levelOf(60) - 25);
+    }
+}
+
 TEST_CASE("a short drum is in the picture whenever it came since the last one, at every sample rate")
 {
     for (const double rate : {44100.0, 48000.0, 96000.0, 192000.0})

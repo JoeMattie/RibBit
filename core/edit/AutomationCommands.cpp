@@ -277,8 +277,14 @@ Command setInAutomationNote(int place, SlotPosition position, const ControlName&
 
 Command takeOutOfAutomationNote(int place, SlotPosition position, const ControlName& control)
 {
-    return changeNote(place, position, [name = inColumn(control, position).text()](ControlChanges& changes) -> Status {
-        changes.erase(name);
+    return takeOutOfAutomationNote(place, position, std::vector{control});
+}
+
+Command takeOutOfAutomationNote(int place, SlotPosition position, const std::vector<ControlName>& controls)
+{
+    return changeNote(place, position, [position, controls](ControlChanges& changes) -> Status {
+        for (const auto& control : controls)
+            changes.erase(inColumn(control, position).text());
         return Done{};
     });
 }

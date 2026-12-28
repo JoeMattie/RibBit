@@ -175,6 +175,36 @@ TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it
     }
 }
 
+TEST_CASE("a slider of an effect in the other song changes that song, and not the note that is armed in this one")
+{
+    ArmedMixer rig;
+    auto& workspace = rig.app.workspace;
+    SongAside other{rig.app.editor.song()}; // It has a note in the same slot.
+    FaderMouse{rig.setting(1, "Volume", "Delay")}.turnWheel(1);
+    REQUIRE(rig.changes().size() == 1);
+    const Song first = rig.app.editor.song();
+
+    workspace.swapSong(other);
+    CHECK_FALSE(workspace.isArmed());
+    rig.deliverChanges();
+    const auto turnDownTo = [&](int volume) {
+        FaderMouse{rig.setting(1, "Volume", "Delay")}.turnWheel(-1);
+        rig.deliverChanges();
+        CHECK(rig.app.editor.song().effects[0] == Effect{Delay{.volume = Volume{volume}}});
+    };
+    const int usual = Delay{}.volume.value();
+    turnDownTo(usual - 1);
+    workspace.showSide(PatternSide::automation);
+    workspace.tapSlot(place);
+    turnDownTo(usual - 2);
+    CHECK(rig.changes().empty());
+
+    workspace.swapSong(other);
+    rig.deliverChanges();
+    CHECK(rig.app.editor.song() == first);
+    CHECK_FALSE(workspace.isArmed());
+}
+
 TEST_CASE("the buttons of an effect and the rack stay as they are while a note is armed, and RibBit says why")
 {
     ArmedMixer rig{TrackFilter{}};

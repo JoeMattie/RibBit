@@ -22,7 +22,7 @@ class MixerPanel final : public juce::Component,
                          private Workspace::Listener,
                          private juce::Timer {
 public:
-    MixerPanel(AppContext&, mixer::ShelfPositions&, mixer::EffectShelf::WidthOf = mixer::EffectShelf::usualWidth);
+    MixerPanel(AppContext&, mixer::ShelfPositions&);
     ~MixerPanel() override;
 
     juce::Component& partOverGrid() override { return board; }

@@ -21,10 +21,10 @@ struct Release {
 template <typename Ref>
 using Owned = std::unique_ptr<std::remove_pointer_t<Ref>, Release>;
 
-constexpr std::array<std::pair<char, int>, 32> keyCodes{{
+constexpr std::array<std::pair<char, int>, 33> keyCodes{{
     {'1', kVK_ANSI_1}, {'2', kVK_ANSI_2}, {'3', kVK_ANSI_3},     {'4', kVK_ANSI_4},      {'5', kVK_ANSI_5},         //
     {'Q', kVK_ANSI_Q}, {'W', kVK_ANSI_W}, {'E', kVK_ANSI_E},     {'R', kVK_ANSI_R},      {'T', kVK_ANSI_T},         //
-    {'[', kVK_ANSI_LeftBracket}, {']', kVK_ANSI_RightBracket},                                                      //
+    {'[', kVK_ANSI_LeftBracket}, {']', kVK_ANSI_RightBracket}, {'\\', kVK_ANSI_Backslash},                          //
     {'A', kVK_ANSI_A}, {'S', kVK_ANSI_S}, {'D', kVK_ANSI_D},     {'F', kVK_ANSI_F},      {'G', kVK_ANSI_G},         //
     {'H', kVK_ANSI_H}, {'J', kVK_ANSI_J}, {'K', kVK_ANSI_K},     {'L', kVK_ANSI_L},      {';', kVK_ANSI_Semicolon}, //
     {'Z', kVK_ANSI_Z}, {'X', kVK_ANSI_X}, {'C', kVK_ANSI_C},     {'V', kVK_ANSI_V},      {'B', kVK_ANSI_B},         //
@@ -120,6 +120,14 @@ std::optional<bool> isRepeatOfHeldKey()
     if (event == nil || event.type != NSEventTypeKeyDown)
         return std::nullopt;
     return event.isARepeat;
+}
+
+std::optional<bool> isFromPlace(char place)
+{
+    NSEvent* const event = NSApp.currentEvent;
+    if (event == nil || event.type != NSEventTypeKeyDown)
+        return std::nullopt;
+    return keyCodeAt(place) == event.keyCode;
 }
 
 char32_t systemLetterAt(char place)
