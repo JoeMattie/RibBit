@@ -660,7 +660,7 @@ TEST_CASE("pictures of the files area")
             rig.saveBothSizes(juce::String{"question-"} + name);
         else
             rig.save(juce::String{"question-"} + name);
-        rig.desk.answer(question.escape);
+        rig.desk.answer(question.escape, rig.desk.questionNumber());
         rig.settle();
     }
 }

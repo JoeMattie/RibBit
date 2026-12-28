@@ -259,37 +259,50 @@ TEST_CASE("the EQ on screen is always one of the song in view")
     CHECK_FALSE(rig.engine.watchedEq().place().has_value());
 }
 
-TEST_CASE("how much the compressors squash is always that of the song in view")
+TEST_CASE("how much the compressors squash and how loud the reverbs are is always that of the song in view")
 {
-    const auto withCompressor = [](Song song, std::size_t place) {
+    const auto withBoth = [](Song song, std::size_t place) {
         song.effects[place] = Compressor{.threshold = CompressorThreshold{-36}};
+        song.effects[place + 1] = Reverb{};
         for (TrackSettings& track : song.tracks)
-            track.sends[place] = Volume{100};
+            track.sends[place] = track.sends[place + 1] = Volume{100};
         return song;
     };
-    const Song song = withCompressor(songWithNotes(40), 3);
+    const Song song = withBoth(songWithNotes(40), 3);
     Rig rig(song);
     rig.engine.watchCompressors(true);
+    rig.engine.watchReverbs(true);
+    const auto isNothing = [&] {
+        const bool isSquashed = rig.engine.takeSquash() != SquashOfPlaces{};
+        return rig.engine.takeReverbLoudness() == LoudnessOfPlaces{} && !isSquashed;
+    };
     rig.engine.play(startOfSong(song));
     rig.sound.hear(rig.engine, blocksInStep);
     CHECK(rig.engine.takeSquash()[3] > 0);
+    CHECK(rig.engine.takeReverbLoudness()[4] > 0);
 
-    rig.openSecond(withCompressor(songWithNotes(60), 5));
-    CHECK(rig.engine.takeSquash() == SquashOfPlaces{});
+    rig.openSecond(withBoth(songWithNotes(60), 5));
+    CHECK(isNothing());
     rig.sound.hear(rig.engine, blocksInStep);
-    CHECK(rig.engine.takeSquash() == SquashOfPlaces{}); // Only the other one plays.
+    CHECK(isNothing()); // Only the other one plays.
     rig.engine.keyDown(0, Note{});
     rig.sound.hear(rig.engine, blocksInStep);
     const SquashOfPlaces ofSecond = rig.engine.takeSquash();
     CHECK(ofSecond[3] == 0);
     CHECK(ofSecond[5] > 0);
+    const LoudnessOfPlaces reverbsOfSecond = rig.engine.takeReverbLoudness();
+    CHECK(reverbsOfSecond[4] == 0);
+    CHECK(reverbsOfSecond[6] > 0);
 
     rig.engine.changeSongs();
-    CHECK(rig.engine.takeSquash() == SquashOfPlaces{}); // Nothing from before.
+    CHECK(isNothing()); // Nothing from before.
     rig.sound.hear(rig.engine, 4 * blocksInStep);
     const SquashOfPlaces ofFirst = rig.engine.takeSquash();
     CHECK(ofFirst[3] > 0);
     CHECK(ofFirst[5] == 0);
+    const LoudnessOfPlaces reverbsOfFirst = rig.engine.takeReverbLoudness();
+    CHECK(reverbsOfFirst[4] > 0);
+    CHECK(reverbsOfFirst[6] == 0);
 }
 
 TEST_CASE("a solo counts for the sound that it names, whichever song is in view")

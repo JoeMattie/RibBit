@@ -32,8 +32,10 @@ private:
     std::array<double, controlCount> values{};
 };
 
-/// Works out one voice sample by sample, straight from the design in docs/spec/synth-proposal.md. It is
+/// Works out one note sample by sample, straight from the design in docs/spec/synth-proposal.md. It is
 /// slow and knows no ticks, so whatever the real voice does on another sample, or in another way, shows.
+///
+/// It has no limit of voices. So in a run, each pitch must be over before the fourth one after it.
 class Reference {
 public:
     struct Sample {
@@ -43,9 +45,9 @@ public:
 
     Reference(const Values& settings, const Note& note, std::uint64_t seed, double rate = sampleRate);
 
-    void set(const Values& settings) { wanted = settings; }
+    void set(const Values& settings);
     void glideTo(const Note& note);
-    void release() { isReleased = true; }
+    void release();
 
     Sample next(double framesPerStep);
 
@@ -61,6 +63,10 @@ private:
         bool isPlaying = false;
     };
 
+    Sample nextOfPitch(double framesPerStep);
+    void takeSettings();
+    bool takesTurns() const;
+    void beginNextPitch();
     double shareIn(double ms) const;
     double wantedTune() const; ///< Tune and Fine together, in semitones.
     void moveStraight(double& value, double target, double ms) const;
@@ -70,9 +76,8 @@ private:
     void moveWave();
     void moveWidth();
     void moveOscillator(Oscillator& oscillator, double pitch, double arpeggio, double highest, bool comesIn);
-    double nextTone(double framesPerStep);
+    double nextTone();
     std::vector<double> arpeggioPitches() const; ///< In semitones from the note, without those that are off.
-    double nextArpeggioPitch(const std::vector<double>& pitches, double framesPerStep);
     double pitchesPerStep() const; ///< 0 for "All at once".
     bool isAllAtOnce(const std::vector<double>& pitches) const;
     std::size_t wavesWanted(const std::vector<double>& pitches) const;
@@ -86,7 +91,10 @@ private:
 
     double rate;
     double framesPerMs;
-    Values wanted;
+    Note note; ///< The last one.
+    std::uint64_t firstSeed;
+    Values newest; ///< What the next pitch of a run begins with.
+    Values wanted; ///< What this one follows.
     Values played; ///< With the smooth controls on their way.
 
     double hertzFrom;
@@ -115,7 +123,11 @@ private:
     std::span<const int> chord;
     std::optional<ArpPitches> ownPitches; ///< Of an arp note.
     std::vector<double> slideFrom;
-    double arpeggiated = 0;
+    double arpeggiated = 0; ///< In pitches.
+    std::uint64_t turn = 0;
+    bool isLetGo = false; ///< The whole note, and not only this pitch.
+    bool stays = false;   ///< Where it is, because its turn is over.
+    std::vector<Reference> ringing; ///< The pitches before this one.
     std::array<Oscillator, ArpPitches::count> oscillators{};
     double countForLoudness = 1;
     Oscillator sub;

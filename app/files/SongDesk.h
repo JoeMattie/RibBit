@@ -71,7 +71,9 @@ public:
     int questionNumber() const { return questions.empty() ? 0 : questions.front().number; } // A new one for each.
     // Whether somebody has tried to close the app while this question was in front.
     bool isClosingHeldUp() const { return !questions.empty() && questions.front().holdsUpClosing; }
-    void answer(int index);
+    // With the number of the question that it is for. A click counts a moment after the press, and by then another
+    // question can be there.
+    void answer(int index, int number);
     // Asks once the questions before it are answered. There is one thing to do for each answer, in the same order.
     // Those that are left out do nothing.
     void ask(Question, std::vector<std::function<void()>> then);
@@ -98,7 +100,7 @@ public:
     void save() { saveSong(*inView); }
     void saveAs() { saveSongAs(*inView); }
     // Goes on with a new file in this folder. A song that is there already is only replaced after a question.
-    void saveNew(const std::filesystem::path& folder, const juce::String& title) { saveNew(*inView, folder, title); }
+    void saveNew(const std::filesystem::path& folder, const juce::String& title) { saveNew(*inView, {folder, title}); }
     // Goes on with a new file beside the one that the song has, which stays as it was last saved. Its name has the
     // number after the highest one that is in the folder by then, so no other file is ever in the way. It does nothing
     // for a song without a file.
@@ -155,7 +157,8 @@ public:
     {
         return background.isRunning() || noting.isRunning() || forSongs.isWorking() || forExports.isWorking() ||
                sound->isWorking() || smallFiles.isWorking() || spare.isWorking() || looksForFile > 0 ||
-               lookingForLeftCopies || lookToOpen.isWaiting();
+               lookingForLeftCopies || lookToOpen.isWaiting() || songA.lookAtNewFile.isWaiting() ||
+               (songB != nullptr && songB->lookAtNewFile.isWaiting());
     }
     bool isChangingFiles() const { return isChangingFile; } // From the first of several to the last.
 
@@ -243,6 +246,8 @@ private:
     struct NewFile {
         std::filesystem::path folder;
         juce::String title;
+
+        juce::File file() const;
     };
     // A song that is open, with what belongs to it alone. An answer can come after the other song has come into view.
     // So each piece of work keeps hold of the song that it began with, and that one is always called `own`. The notes
@@ -252,12 +257,13 @@ private:
         FileOnItsWay opening = {}; // No file when none is on its way into it.
         bool savingLosesParts = false;
         int savesAsRunning = 0;
-        FileOnItsWay savingAs = {}; // Where the last one of them goes.
+        FileOnItsWay savingAs = {};      // Where the last one of them goes.
+        LatestAnswer lookAtNewFile = {}; // Where that leads. Nobody waits for its drive.
         std::optional<OpenSaveAs> openSaveAs = {};
         // For whatever else is going on. It goes ahead as soon as that is over, however it ends. Only one that belongs
         // to a Save as ends with that.
         bool saveWaits = false;
-        std::optional<NewFile> newFileWaits = {}; // A Save new, for a chosen folder or for the end of the start.
+        std::optional<NewFile> newFileWaits = {}; // The same for a Save new.
         int failedSavesBeingAnswered = 0;
         Then afterFailedSaves = {};
         std::unique_ptr<SongKeeper> keeper; // Last, so that it goes first. No answer arrives after that.
@@ -266,6 +272,11 @@ private:
         // That one, and the file of a Save as that runs, or of which nobody knows yet how it ended.
         std::vector<std::filesystem::path> ownFiles() const;
         OpenElsewhere files(WhichSong itsPlace) const; // Also the one that is on its way into it.
+        // A Save from before the Save new was for the file that the song has now. Without one, the new file is enough.
+        bool isSaveForOwnFile() const
+        {
+            return saveWaits && (!newFileWaits || keeper->nextSave() == NextSave::goesAhead);
+        }
         bool isSavingAs() const { return savesAsRunning > 0 || openSaveAs; } // The old file has to stay as it is.
         // One that comes during a Save as is for the new file. Either that is written, with everything, or the old file
         // stays as it is, and so does the dot. While another Save as is not over yet, the Save still waits for that.
@@ -346,7 +357,8 @@ private:
     void putTitleBack(OpenSong& own);
     void saveSong(OpenSong& own);
     void saveSongAs(OpenSong& own);
-    void saveNew(OpenSong& own, const std::filesystem::path& folder, const juce::String& title);
+    void saveNew(OpenSong& own, const NewFile&);
+    void saveNewThen(OpenSong& own, const NewFile&, const ThenIfSaved&);
     void overwrite(OpenSong& own, const juce::File& other, const juce::String& remark);
     void saveThen(OpenSong& own, const ThenIfSaved&);
     void saveAtLast(); // Whatever waits, in every song that is open.
