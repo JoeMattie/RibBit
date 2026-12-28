@@ -9,6 +9,8 @@
 #include "songfile/format/SoundText.h"
 
 #include <algorithm>
+#include <array>
+#include <set>
 #include <utility>
 
 namespace iconsequence {
@@ -50,6 +52,29 @@ juce::String nameOfDrawn(const std::string& name)
 {
     return name.empty() ? valueText(controlInfo(Control::waveform), firstDrawn) : toText(name);
 }
+
+/// What the notes of a pattern call a control of the song. In Instrument Track Lock Mode that depends on the row.
+class NamesInPatterns {
+public:
+    explicit NamesInPatterns(const ControlName& control) : inSong(control.text())
+    {
+        for (int row = 0; row < rowCount; ++row)
+            own.at(static_cast<size_t>(row)) = control.ownOf(row).text();
+    }
+
+    /// Null when the note does not change the control.
+    const ControlValue* findIn(const ControlChanges& changes, int row) const
+    {
+        for (const auto* name : {&own.at(static_cast<size_t>(row)), &inSong}) // If a note has both, the own one counts.
+            if (const auto found = changes.find(*name); found != changes.end())
+                return &found->second;
+        return nullptr;
+    }
+
+private:
+    std::string inSong;
+    std::array<std::string, rowCount> own;
+};
 
 std::optional<ControlValue> stored(const ControlValues& settings, std::string_view id)
 {
@@ -545,8 +570,14 @@ bool OpenInstrument::isInNote(const ControlInfo& info) const
 
 bool OpenInstrument::takeOutOfNote(const ControlInfo& info)
 {
-    if (!workspace.takeOutOfNote(nameOf(info)))
+    if (!isInNote(info))
         return false;
+    const auto turn = beginTurn(false, &info); // For one undo step.
+    const HeldSlider slider = turn ? &turn->slider : nullptr;
+    workspace.takeOutOfNote(nameOf(info), slider);
+    for (const auto* other : switchedBy(info))
+        if (!countsWithoutNote(*other, info))
+            workspace.takeOutOfNote(nameOf(*other), slider);
     lastSeen = seenNow();
     return true;
 }
@@ -556,6 +587,18 @@ bool OpenInstrument::isOscillatorInNote(int index) const
     return std::ranges::any_of(allControls, [&](const ControlInfo& info) {
         return !info.ofWholeSound && workspace.valueInNote(nameOf(info, index)).has_value();
     });
+}
+
+bool OpenInstrument::takeOscillatorOutOfNote(int index)
+{
+    std::vector<ControlName> names;
+    for (const auto& info : allControls)
+        if (!info.ofWholeSound)
+            names.push_back(nameOf(info, index));
+    if (!workspace.takeOutOfNote(names))
+        return false;
+    lastSeen = seenNow();
+    return true;
 }
 
 bool OpenInstrument::refusesDrawing()
@@ -653,14 +696,40 @@ void OpenInstrument::putIntoNote(const ControlInfo& info, const Setting& wanted,
 /// heard again. Any note can be the next one, because of loops and jumps.
 bool OpenInstrument::canCountAgain(const ControlInfo& info, const ControlInfo& itsSwitch) const
 {
-    const auto back = toStore(itsSwitch, info.shownWhen->value);
-    return std::ranges::any_of(editor.song().order, [&](const Column& column) {
-        return std::ranges::any_of(automationOf(editor.song(), column), [&](const auto& at) {
+    constexpr bool onlyWithoutValue = true;
+    return anyNoteSwitchesTo(info, itsSwitch, onlyWithoutValue);
+}
+
+/// Whether this control counts where nothing but the song or another note has set its switch.
+bool OpenInstrument::countsWithoutNote(const ControlInfo& info, const ControlInfo& itsSwitch) const
+{
+    constexpr bool onlyWithoutValue = false;
+    const auto inSong = storedValue(itsSwitch, sound()).value_or(itsSwitch.defaultValue);
+    return inSong == info.shownWhen->value || anyNoteSwitchesTo(info, itsSwitch, onlyWithoutValue);
+}
+
+/// Looks through each pattern once for every row in which it plays. A song can have hundreds of columns.
+bool OpenInstrument::anyNoteSwitchesTo(const ControlInfo& info, const ControlInfo& itsSwitch,
+                                       bool onlyWithoutValue) const
+{
+    const auto wanted = toStore(itsSwitch, info.shownWhen->value);
+    const NamesInPatterns ofSwitch{nameOf(itsSwitch)}, ofControl{nameOf(info)};
+    const auto switchesIn = [&](const Pattern& pattern, int row) {
+        return std::ranges::any_of(pattern.automation, [&](const auto& at) {
             const ControlChanges& changes = at.second.changes;
-            const auto found = changes.find(nameOf(itsSwitch).text());
-            return found != changes.end() && found->second == back && !changes.contains(nameOf(info).text());
+            const auto* value = ofSwitch.findIn(changes, row);
+            return value && *value == wanted && !(onlyWithoutValue && ofControl.findIn(changes, row));
         });
-    });
+    };
+    const Song& song = editor.song();
+    std::set<std::pair<PatternId, int>> seen;
+    for (const Column& column : song.order)
+        for (int row = 0; row < rowCount; ++row) {
+            const auto pattern = column.at(row);
+            if (pattern && seen.emplace(*pattern, row).second && switchesIn(*song.findPattern(*pattern), row))
+                return true;
+        }
+    return false;
 }
 
 void OpenInstrument::takeBack(const ControlInfo& info, const Setting& before, const Turn& turn)

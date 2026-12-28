@@ -25,6 +25,8 @@ namespace {
 
 // The numbers that macOS has for these places.
 constexpr unsigned short keyOfLeftBracket = 0x21;
+constexpr unsigned short keyOfBackslash = 0x2a;
+constexpr unsigned short keyOfGrave = 0x32; // Left of Z on a European keyboard.
 constexpr unsigned short keyOfX = 0x07;
 constexpr unsigned short keyOfSpace = 0x31;
 constexpr unsigned short keyOfEscape = 0x35;
@@ -289,6 +291,20 @@ TEST_CASE("on a Mac, a key press is a repeat only when the system says so about 
             now.event = keyEvent(NSEventTypeKeyDown, keyOfX, @"x", 0, isRepeat);
             CHECK(isRepeatOfHeldKey() == std::optional{isRepeat});
         }
+    }
+}
+
+TEST_CASE("on a Mac, the key left of Z is not the one beside ], also when both say the same")
+{
+    @autoreleasepool {
+        CurrentEvent now;
+        CHECK_FALSE(isFromPlace('\\').has_value());
+        now.event = keyEvent(NSEventTypeKeyDown, keyOfBackslash, @"\\");
+        CHECK(isFromPlace('\\') == std::optional{true});
+        now.event = keyEvent(NSEventTypeKeyDown, keyOfGrave, @"\\");
+        CHECK(isFromPlace('\\') == std::optional{false});
+        now.event = keyEvent(NSEventTypeKeyUp, keyOfBackslash, @"\\");
+        CHECK_FALSE(isFromPlace('\\').has_value());
     }
 }
 
