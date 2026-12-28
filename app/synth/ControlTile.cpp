@@ -200,7 +200,12 @@ void ControlTile::mouseUp(const juce::MouseEvent& event)
     const auto sound = drag->sound;
     const auto press = drag->press;
     const auto isDoubleTap = wasTap && event.getNumberOfClicks() >= 2 && followsTap(press);
-    lastTap = wasTap ? std::optional{press} : std::nullopt;
+    if (!wasTap)
+        lastTap.reset();
+    else if (isDoubleTap && lastTap->sound == sound)
+        lastTap->press = press; // A third one goes back to the same.
+    else
+        lastTap = Tap{press, sound, instrument.setting(info)};
     drag.reset();
     turn.end();
     handIsOff();
@@ -210,7 +215,8 @@ void ControlTile::mouseUp(const juce::MouseEvent& event)
     if (isDoubleTap) {
         stopTimer();
         tapSound.reset();
-        backToPreset();
+        instrument.set(info, instrument.presetValue(info), &lastTap->before);
+        refresh();
     } else if (info.choices.size() == 2) {
         tap(); // Switching needs no waiting: a second tap still ends at the preset's value.
     } else {
@@ -252,7 +258,7 @@ void ControlTile::timerCallback()
 // something else. Here the press right before this one has to be a tap on this control.
 bool ControlTile::followsTap(int press) const
 {
-    return lastTap && press - *lastTap <= 1;
+    return lastTap && press - lastTap->press <= 1;
 }
 
 void ControlTile::tap()
@@ -367,7 +373,7 @@ void ControlTile::stopTyping(bool keepValue)
 void ControlTile::endDoubleTapInField()
 {
     const auto isSameSound = instrument.isStillOn(typingSound);
-    lastTap = pressesSoFar(); // So a third one does not open the field again.
+    lastTap->press = pressesSoFar(); // So a third one does not open the field again.
     stopTyping(false);
     if (isSameSound)
         backToPreset();
