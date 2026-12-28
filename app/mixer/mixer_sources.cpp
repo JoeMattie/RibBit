@@ -8,6 +8,7 @@
 #include "EqSettings.cpp"
 #include "EqSpectrum.cpp"
 #include "EqView.cpp"
+#include "HeardSquash.cpp"
 #include "LevelBlocks.cpp"
 #include "LevelMeters.cpp"
 #include "ListeningVolumeControl.cpp"

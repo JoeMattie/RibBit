@@ -4,6 +4,7 @@ iconsequence_app_test(mixer SOURCES
     EffectsTest.cpp
     EqSpectrumTest.cpp
     EqViewTest.cpp
+    HeardSquashTest.cpp
     LevelBlocksTest.cpp
     LevelMetersTest.cpp
     ListeningVolumeTest.cpp
