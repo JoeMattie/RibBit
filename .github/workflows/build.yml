@@ -1,240 +1,38 @@
-# Builds the Windows app, runs every test once, shared among three machines, and proves that the app starts. It is
-# part of release.yml, for the commit of a release. Otherwise it is started by hand, for the newest commit of a branch:
-#   gh workflow run build.yml --ref <branch>
-# Pull requests and merges do not start it. mac.yml runs the tests on a Mac.
+# Only for this branch: how often does one test damage its heap on Windows, and what does it? It uses the files of a
+# build that is there already.
 name: Build
 
 on:
   workflow_dispatch:
-  workflow_call:
     inputs:
-      commit:
-        description: The commit to build. Empty means the one that the run started with.
-        type: string
-      version:
-        description: What the app calls itself, such as 0.1.0-test.2. Empty means the project's own version.
-        type: string
-      zip:
-        description: The name of the zip that people download
-        type: string
-      tested_in:
-        description: The run that has already tested exactly these files. Empty means that the tests run here.
-        type: string
+      run:
+        description: The run whose build is tried
+        default: "52256833721"
+      minutes:
+        default: "4"
 
 permissions:
   contents: read
+  actions: read
 
-env:
-  ZIP: ${{ inputs.zip || 'RibBit-Windows.zip' }}
-
-# What only these jobs need is kept for one day. That long, a job that failed can run again without a new build.
 jobs:
-  build:
-    name: Build
-    # GitHub has no Windows 10 machine. This is the closest: Windows 11 and Server 2025 are newer.
+  heap:
+    name: ${{ matrix.way }} ${{ matrix.machine }}
     runs-on: windows-2022
-    timeout-minutes: 45
-    outputs:
-      commit: ${{ steps.commit.outputs.commit }}
-      tree: ${{ steps.commit.outputs.tree }}
-      python: ${{ steps.tests.outputs.python }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.commit }}
-          submodules: true
-          persist-credentials: false
-
-      - name: Say which commit is built
-        id: commit
-        shell: bash
-        run: |
-          commit=$(git rev-parse HEAD)
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
-          echo "Built from commit $commit. The app shows its first 7 characters under About." >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Test the scripts of these jobs
-        run: python -m unittest discover --start-directory .github/scripts --pattern "*_test.py"
-
-      - uses: ./.github/actions/windows-app
-        with:
-          version: ${{ inputs.version }}
-
-      # As in a release, so that a mistake there shows here first.
-      - name: Zip it as one folder, and check that nothing else is in it
-        shell: pwsh
-        run: |
-          Compress-Archive out/RibBit $env:ZIP
-          python app/standalone/check_zip.py $env:ZIP
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Not-tested-yet
-          path: |
-            ${{ env.ZIP }}
-            out/RibBit-on-Windows.png
-          if-no-files-found: error
-          retention-days: 1
-          overwrite: true
-
-      # Some tests are Python scripts, and ctest knows the path of the Python here, with its version. Another machine
-      # can have another one while GitHub changes its machines.
-      - name: Share the tests among the machines
-        id: tests
-        shell: bash
-        run: |
-          ctest --preset app-release --show-only=json-v1 > build/app-release/tests.json
-          python .github/scripts/share_tests.py share build/app-release
-          python=$(sed -nE 's|^_Python3_EXECUTABLE:.*/Python/([0-9.]+)/x64/.*|\1|p' build/app-release/CMakeCache.txt)
-          [[ -n $python ]]
-          echo "python=$python" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Tests-of-the-build
-          path: build/app-release/tests.json
-          if-no-files-found: error
-          retention-days: 1
-          overwrite: true
-
-      # The whole folder without what only the compiler and the linker need, so that a new test finds its files.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Files-for-the-tests
-          path: |
-            build/app-release
-            !build/app-release/**/*.obj
-            !build/app-release/**/*.lib
-          if-no-files-found: error
-          retention-days: 1
-          overwrite: true
-
-  # On machines of their own. ctest runs the tests that measure time alone, and the others side by side.
-  tests:
-    name: Tests ${{ matrix.machine }} of 3
-    needs: build
-    if: ${{ !inputs.tested_in }}
-    runs-on: windows-2022
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
-      fail-fast: false # One run reports every failure.
+      fail-fast: false
       matrix:
-        machine: [1, 2, 3]
+        way: [plain, halves, page-heap, page-heap-encoder, checked]
+        machine: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.build.outputs.commit }}
-          submodules: true
           persist-credentials: false
-
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: Files-for-the-tests
           path: build/app-release
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ needs.build.outputs.python }}
-          update-environment: false
-
-      # The limit stops a test that hangs. It is not there to find slow ones: on a slow machine a good test needed
-      # 44 seconds. One that comes near 60 should be split. A test with a TIMEOUT of its own keeps that.
-      - name: Test
-        run: >
-          ctest --preset app-release --timeout 120 --parallel 4
-          --tests-from-file share-${{ matrix.machine }}.txt --no-tests=error
-          --output-junit ran-${{ matrix.machine }}.xml
-
-      # ctest prints what a test says only when it fails.
-      - name: Say what the tests found out about this computer
-        run: >
-          Select-String -Path build/app-release/Testing/Temporary/LastTest.log -Pattern '^Found out: '
-          | ForEach-Object Line
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
-        with:
-          name: Tests-on-machine-${{ matrix.machine }}
-          path: build/app-release/ran-${{ matrix.machine }}.xml
-          if-no-files-found: error
-          retention-days: 1
-          overwrite: true
-
-  # The check that people and scripts look for. It stands for all jobs here. Without always(), GitHub would skip it
-  # when one of them fails, is cancelled or does not start, and a skipped check counts as passed.
-  windows:
-    name: Windows
-    needs: [build, tests]
-    if: always()
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    defaults:
-      run:
-        shell: bash # Also fails when the first of two commands joined by | fails.
-    steps:
-      - name: Stop if there is no build to look at
-        if: needs.build.result != 'success'
-        run: |
-          echo "::error title=Nothing was tested::The build ended with: ${{ needs.build.result }}"
-          exit 1
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.build.outputs.commit }}
-          sparse-checkout: .github/scripts
-          persist-credentials: false
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: ${{ !inputs.tested_in }}
-        with:
-          pattern: Tests-*
-          merge-multiple: true
-          path: tests
-
-      - name: Check that every test of the build ran exactly once
-        if: ${{ !inputs.tested_in }}
-        run: |
-          python3 .github/scripts/share_tests.py check tests | tee -a "$GITHUB_STEP_SUMMARY"
-          if [[ ${{ needs.tests.result }} != success ]]; then
-            echo "::error title=Not every machine finished::The three machines ended with: ${{ needs.tests.result }}"
-            exit 1
-          fi
-
-      # Only now do people get the app, from the build that was tested.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: Not-tested-yet
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          path: ${{ env.ZIP }}
-          archive: false # It keeps its own name and is not zipped again.
-          if-no-files-found: error
-          retention-days: 14
-          overwrite: true
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Picture-of-the-app-on-Windows
-          path: out/RibBit-on-Windows.png
-          if-no-files-found: error
-          retention-days: 14
-          overwrite: true
-
-      # For find_tested_run.py, so that a release does not test the same files again. Not kept for long, because
-      # GitHub changes its compiler now and then.
-      - name: Note which files were tested
-        if: ${{ !inputs.tested_in }}
-        run: >
-          jq '{commit: "${{ needs.build.outputs.commit }}", tree: "${{ needs.build.outputs.tree }}",
-          tests: (.tests | length)}' tests/tests.json | tee tested.json
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !inputs.tested_in }}
-        with:
-          name: Tested-${{ needs.build.outputs.tree }}
-          path: tested.json
-          if-no-files-found: error
-          retention-days: 3
-          overwrite: true
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - run: python .github/scripts/try_heap.py ${{ matrix.way }} ${{ inputs.minutes }}
