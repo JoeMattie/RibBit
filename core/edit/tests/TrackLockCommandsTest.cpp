@@ -6,6 +6,7 @@
 #include "core/edit/SongCommands.h"
 #include "core/edit/TrackLockCommands.h"
 #include "core/edit/tests/PatternText.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -87,7 +88,7 @@ void switchOn(Editor& editor)
 
 TEST_CASE("switching Track Lock on gives every track an instrument")
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.instruments.at(0).name = "Bass";
     const Instrument starting{.name = "Any", .synthVersion = SynthVersion{3}, .controls = {{"tune", 7.0}}};
     std::vector<Instrument> expected = song.instruments;

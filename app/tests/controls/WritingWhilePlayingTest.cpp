@@ -172,7 +172,7 @@ TEST_CASE("a key that cannot be written begins no chord, so the next one writes 
 TEST_CASE("a waiting key refused at the pattern limit releases its sound when its finger goes up")
 {
     WritingRig rig;
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.patterns.clear();
     for (int number = 0; number < mostPatterns; ++number) {
         Pattern pattern;
@@ -208,7 +208,7 @@ TEST_CASE("a waiting key refused at the pattern limit releases its sound when it
 TEST_CASE("a refused waiting key releases its shared pitch without stopping the key that stays down")
 {
     WritingRig rig;
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.patterns.clear();
     for (int number = 0; number < mostPatterns; ++number) {
         Pattern pattern;
