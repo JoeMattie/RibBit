@@ -9,7 +9,7 @@
 
 namespace iconsequence {
 
-// A song or a sound that somebody has deleted in the app, or whose file has another name now.
+// A song or a sound that somebody has deleted in the app, or that is in another file now.
 struct DeletedFile {
     std::filesystem::path file;
     std::optional<Checksum> content; // If somebody could read it.
@@ -31,6 +31,7 @@ public:
     // SongDesk sets these, to hear about every change.
     std::function<void(const SaveEnd&)> fileWasSaved = [](auto&&...) {};
     std::function<void(const DeletedFile&)> fileIsGone = [](auto&&...) {};
+    std::function<void(const RenameEnd&)> fileWasRenamed = [](auto&&...) {}; // Or it is in another folder.
     // Files have come into their folder, such as from the spare copies.
     virtual void lookForNew() {}
 };
