@@ -24,14 +24,14 @@ NameEntry::NameEntry(const PresetList& allPresets, Names names)
     name.onTextChange = [this] { showWhatNameMeans(); };
     name.onReturnKey = [this] {
         showWhatNameMeans(); // The last letter may be so new that nobody has looked at the name yet.
-        if (!toReplace)
+        if (!losesOther())
             accept();
     };
     name.onEscapeKey = [this] { onClose(); };
     acceptButton.onClick = [this] {
         showWhatNameMeans();
         const auto wasMeant = replacing.wasMeant();
-        if (!toReplace || wasMeant)
+        if (!losesOther() || wasMeant)
             accept();
     };
     cancelButton.onClick = [this] { onClose(); };
@@ -46,9 +46,14 @@ NameEntry::NameEntry(const PresetList& allPresets, Names names)
     showWhatNameMeans();
 }
 
-void NameEntry::openForSaving(const SoundFolder& target, const juce::String& suggestion, Accept whatToDo)
+void NameEntry::openForSaving(const SoundFolder& target, const juce::String& suggestion, Accept whatToDo,
+                              bool isFileGone)
 {
     open(suggestion, target, Purpose::newSound, std::move(whatToDo));
+    if (!isFileGone)
+        return;
+    withoutFile = presets.soundNamed(suggestion, target);
+    showWhatNameMeans();
 }
 
 void NameEntry::saveInto(const SoundFolder& target, const juce::String& suggestion)
@@ -113,6 +118,7 @@ void NameEntry::open(const juce::String& newName, const SoundFolder& newFolder, 
     acceptName = std::move(whatToDo);
     isReady = purpose != Purpose::newWave;
     toReplace.reset(); // Nobody has been warned yet since the line is open.
+    withoutFile.reset();
     name.setTitle("Name of the " + (isForFolder() ? "folder" : presets.noun()));
     name.setText(startName, false);
     showWhatNameMeans();
@@ -139,10 +145,10 @@ void NameEntry::showWhatNameMeans()
         lost != toReplace) { // A warning about another sound is a new one.
         toReplace = lost;
         replacing.warningAppears();
-        if (toReplace)
+        if (losesOther())
             replacing.moveOldFocusTo(name);
     }
-    look::setWarning(acceptButton, toReplace.has_value());
+    look::setWarning(acceptButton, losesOther());
     acceptButton.setEnabled(isReady && !problem && other == toReplace);
     acceptButton.setButtonText(wordOnButton());
     acceptButton.setTooltip(whatButtonDoes());
@@ -152,6 +158,8 @@ void NameEntry::showWhatNameMeans()
         say(typed.isEmpty() ? juce::String{} : *problem);
     else if (other && !mayReplace()) // The list can show another folder.
         say(shortened(folder.shownName(), longestInMessage) + " already has a sound with this name.");
+    else if (other && !losesOther())
+        say("The file of this sound is gone. This saves it again.", &look::Skin::textQuiet);
     else if (other)
         say((purpose == Purpose::newWave ? "You already have a wave" : "This folder already has a sound") +
             juce::String{" with this name. This replaces it."});
@@ -172,7 +180,7 @@ juce::String NameEntry::wordOnButton() const
     case Purpose::movedSound:
         return "Move";
     default:
-        return toReplace ? "Replace" : "Save";
+        return losesOther() ? "Replace" : "Save";
     }
 }
 

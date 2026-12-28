@@ -366,3 +366,108 @@ TEST_CASE("a second finger on Clone or Select stops a drag of Velocity, and the 
         CHECK(rig.app.editor.song() == rig.song);
     }
 }
+
+namespace {
+struct TempoPage : PageWithButtons {
+    explicit TempoPage(bool isPlaying)
+    {
+        workspace.select(SlotRect::single(start));
+        if (isPlaying)
+            play(*this);
+    }
+
+    juce::Slider& slider() { return find<juce::Slider>(page, "Tempo"); }
+    juce::Label& number() { return find<juce::Label>(page, "Tempo number"); }
+
+    void hold() { window.press(slider(), time += 5000); }
+    void pull(int fromStart)
+    {
+        window.press(slider(), time += 10, {fromStart, 0});
+        settle();
+    }
+    void letGo(int fromStart)
+    {
+        window.release(slider(), time += 10, {fromStart, 0});
+        settle();
+    }
+    void settle()
+    {
+        deliverMessages();
+        deliverChanges();
+    }
+    void undo()
+    {
+        workspace.undo();
+        settle();
+    }
+    const Song& now() const { return app.editor.song(); }
+};
+} // namespace
+
+TEST_CASE("while Clone or Select waits, Tempo can be dragged and typed, and neither of them ends it")
+{
+    for (const auto& button : buttons)
+        for (const bool isPlaying : {false, true}) {
+            CAPTURE(button.name);
+            CAPTURE(isPlaying);
+            TempoPage rig{isPlaying};
+            rig.clickButton(button.title);
+            const Waiting waiting{rig};
+            rig.hold();
+            for (const int distance : {-10, -20, -30})
+                rig.pull(distance);
+            rig.letGo(-30);
+            const Song dragged = rig.now();
+            CHECK(dragged != rig.song);
+            waiting.check();
+
+            rig.number().setText("55", juce::sendNotificationSync);
+            rig.settle();
+            const Song typed = rig.now();
+            CHECK(typed.tempo == Tempo{55});
+            waiting.check();
+
+            rig.number().showEditor();
+            REQUIRE(rig.number().getCurrentTextEditor() != nullptr);
+            rig.number().getCurrentTextEditor()->setText("66");
+            rig.type(juce::KeyPress::escapeKey);
+            CHECK_FALSE(rig.number().isBeingEdited());
+            CHECK(rig.now() == typed);
+            waiting.check(); // That Escape was for the field.
+
+            rig.workspace.cancelHalfDone();
+            rig.undo();
+            CHECK(rig.now() == dragged);
+            rig.undo();
+            CHECK(rig.now() == rig.song);
+        }
+}
+
+TEST_CASE("a second finger places the copy of Clone while a hand moves Tempo, which goes on after that")
+{
+    constexpr SlotPosition other{8, 17};
+    for (const bool isPlaying : {false, true}) {
+        CAPTURE(isPlaying);
+        TempoPage rig{isPlaying};
+        rig.clickButton(cloneTitle);
+        rig.hold();
+        rig.pull(-20);
+        const Song moved = rig.now();
+        REQUIRE(moved != rig.song);
+
+        rig.window.clickAt(rig.grid, rig.centreOf(other), rig.time += 10, PageWithButtons::pen);
+        rig.settle();
+        CHECK_FALSE(rig.workspace.isHalfDone());
+        REQUIRE(rig.noteAt(other.track, other.step) != nullptr);
+        const Song placed = rig.now();
+        rig.pull(-40);
+        rig.letGo(-40);
+        CHECK(rig.now() != placed);
+
+        for (const auto& earlier : {placed, moved, rig.song}) {
+            rig.undo();
+            CHECK(rig.now() == earlier);
+        }
+        CHECK(rig.workspace.isPlaying() == isPlaying);
+    }
+}
