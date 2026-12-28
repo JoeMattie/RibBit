@@ -99,13 +99,23 @@ void NumberControl::enablementChanged()
     if (!isEnabled())
         number.hideEditor(dropsWhatIsTyped);
     number.setEditable(isEnabled()); // A screen reader could open the field of a grey number.
-    // JUCE paints the number grey by itself, but not the slider.
+    colourSlider();
+    repaint();
+}
+
+void NumberControl::lookAndFeelChanged()
+{
+    colourSlider(); // The grey of the old skin would stay.
+}
+
+/// JUCE paints the number grey by itself while it cannot be used, but not the slider.
+void NumberControl::colourSlider()
+{
     for (const int part : {juce::Slider::trackColourId, juce::Slider::thumbColourId})
         if (isEnabled())
             slider.removeColour(part);
         else
             slider.setColour(part, look::colour::outline);
-    repaint();
 }
 
 void NumberControl::paint(juce::Graphics& g)
