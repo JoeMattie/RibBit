@@ -49,17 +49,21 @@ private:
     template <std::size_t length>
     using Row = std::array<Lanes, length + 1>;
 
-    /// Through every other all-pass, from `start` on.
+    /// Through every other all-pass, from `start` on. It works with copies. Otherwise the compiler has to expect that a
+    /// result changes the next value to read, and takes one lane after the other.
     template <std::size_t start, std::size_t size>
     Lanes pass(Lanes sound, std::array<Lanes, size>& last)
     {
         for (std::size_t place = 0; place + 1 < size; ++place) {
             const float turn = turns[start + 2 * place];
-            for (std::size_t lane = 0; lane < laneCount; ++lane) {
-                const float in = sound[lane];
-                sound[lane] = turn * (in - last[place + 1][lane]) + last[place][lane];
-                last[place][lane] = in;
-            }
+            const Lanes in = sound;
+            const Lanes inBefore = last[place];
+            const Lanes outBefore = last[place + 1];
+            Lanes out;
+            for (std::size_t lane = 0; lane < laneCount; ++lane)
+                out[lane] = turn * (in[lane] - outBefore[lane]) + inBefore[lane];
+            last[place] = in;
+            sound = out;
         }
         last[size - 1] = sound;
         return sound;

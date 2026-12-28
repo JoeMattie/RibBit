@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 namespace iconsequence {
 
@@ -17,6 +18,8 @@ struct TubeKnobs {
     float firstRest = 0; ///< What the first tube gives without a sound.
     float secondGain = 1;
     float toneStep = 1;
+
+    friend bool operator==(const TubeKnobs&, const TubeKnobs&) = default;
 };
 
 /// What the tubes need to know about the sample rate. A step is the share of the way that a filter goes in one of the
@@ -47,9 +50,9 @@ struct TubeRates {
 /// steep.
 class Tubes {
 public:
-    /// One frame. A sound of 1 is as loud as 0 dB. `inside` fades from the sound as it comes in to what goes through
-    /// here. Of that, `amounts` is the share that the tubes get, and the rest goes past them.
-    void next(Lanes& sound, const Lanes& inside, const Lanes& amounts, const TubeKnobs& knobs, const TubeRates& rates);
+    /// What comes out for one frame. A sound of 1 is as loud as 0 dB. `inside` fades from the sound as it comes in to
+    /// what goes through here. Of that, `amounts` is the share that the tubes get, and the rest goes past them.
+    Lanes next(Lanes sound, Lanes inside, Lanes amounts, const TubeKnobs& knobs, const TubeRates& rates);
 
     /// Whether nothing would come any more without a new sound.
     bool isSilent(const TubeRates& rates) const;
@@ -61,16 +64,17 @@ private:
         Lanes root{};    ///< Of 1 + bent * bent.
     };
 
-    Lanes listen(const Lanes& sound, const Lanes& inside, int framesOfRest);
+    Lanes listen(Lanes sound, Lanes inside, int framesOfRest);
     void forget(std::size_t lane);
-    void warmUp(const TubeKnobs& knobs);
+    void warmUp(TubeKnobs knobs);
     Lanes glow(Lanes sound, Lanes amounts, TubeKnobs knobs, TubeRates rates);
 
-    std::array<std::int32_t, laneCount> quietFrames = allQuiet(); ///< Since the last sound of each lane.
+    using Counts = std::array<std::int32_t, laneCount>;
+    Counts quietFrames = allQuiet(); ///< Since the last sound of each lane.
     static constexpr std::int32_t longEnough = INT32_MAX / 2;
-    static constexpr std::array<std::int32_t, laneCount> allQuiet()
+    static constexpr Counts allQuiet()
     {
-        std::array<std::int32_t, laneCount> all{};
+        Counts all{};
         all.fill(longEnough);
         return all;
     }
@@ -83,6 +87,7 @@ private:
     HalfBand<3> downToTwo{gentle};
     HalfBand<6> downToOne{steep};
 
+    std::optional<TubeKnobs> warmFor; ///< Empty when a lane has started anew.
     Lanes low{};
     Tube first;
     Lanes coupled{};

@@ -10,10 +10,10 @@ namespace {
 
 // In hertz.
 constexpr double thinnedBelow = 350; // Less of this goes into the first tube, or low notes would flap.
-constexpr double roundedAbove = 5000;
+constexpr double roundedAbove = 8000;
 constexpr double coupledAbove = 30;
 constexpr double letOutAbove = 10; // Every note, but no direct current.
-constexpr double darkestTone = 1000;
+constexpr double darkestTone = 1500;
 constexpr double brightestTone = 20000;
 
 constexpr float thinning = 0.7f;
@@ -27,7 +27,7 @@ constexpr float loudestSound = 1e12f; // No sound gets there, also not through s
 
 /// How many decibels louder or quieter the tubes have to be at each tenth of the way of Drive, so that a sound stays as
 /// loud as it was. This is the middle of what our own sounds need.
-constexpr std::array<float, 11> makeup{7.0f, 3.0f, -0.6f, -3.5f, -5.7f, -7.1f, -7.9f, -8.4f, -8.8f, -9.0f, -9.2f};
+constexpr std::array<float, 11> makeup{8.2f, 5.2f, 3.2f, 1.4f, -0.3f, -1.3f, -1.6f, -1.9f, -2.2f, -2.3f, -2.5f};
 
 float gainOf(float decibels)
 {
@@ -89,11 +89,14 @@ TubeKnobs TubeRates::knobsFor(float drive, float tone, float volume) const
     return knobs;
 }
 
-void Tubes::next(
-    Lanes& sound, const Lanes& inside, const Lanes& amounts, const TubeKnobs& knobs, const TubeRates& rates)
+// All that follows works with copies, so that the compiler knows that no result changes the next value to read. Only
+// then does it take several lanes at once, which is several times as fast.
+
+Lanes Tubes::next(Lanes sound, Lanes inside, Lanes amounts, const TubeKnobs& knobs, const TubeRates& rates)
 {
     const Lanes heard = listen(sound, inside, rates.framesOfRest);
-    warmUp(knobs);
+    if (warmFor != knobs)
+        warmUp(knobs);
     std::array<Lanes, 2> twice;
     upToTwo.goUp(heard, twice[0], twice[1]);
     for (Lanes& one : twice) {
@@ -108,36 +111,38 @@ void Tubes::next(
         one = downToTwo.goDown(again[0], again[1]);
     }
     const Lanes through = downToOne.goDown(twice[0], twice[1]);
+    const Counts quiet = quietFrames;
+    Lanes result;
     for (std::size_t lane = 0; lane < laneCount; ++lane) {
-        const float left = quietFrames[lane] < rates.framesOfRest ? through[lane] : 0.0f;
+        const float left = quiet[lane] < rates.framesOfRest ? through[lane] : 0.0f;
         const float mixed = heard[lane] + inside[lane] * (left - heard[lane]);
-        sound[lane] = inside[lane] == 0 ? sound[lane] : mixed;
+        result[lane] = inside[lane] != 0 ? mixed : sound[lane];
     }
+    return result;
 }
 
-/// What goes in here. A lane starts anew when it has been quiet for long enough, and when nothing of it is inside any
-/// more.
-Lanes Tubes::listen(const Lanes& sound, const Lanes& inside, int framesOfRest)
+/// What goes in here. A lane starts anew when it has been quiet for long enough, and at the first sound after that. It
+/// also counts as quiet when nothing of it is inside any more.
+Lanes Tubes::listen(Lanes sound, Lanes inside, int framesOfRest)
 {
+    const Counts before = quietFrames;
+    Counts now;
     Lanes heard;
-    std::array<std::int32_t, laneCount> startsAnew;
-    std::int32_t anyStartsAnew = 0;
     for (std::size_t lane = 0; lane < laneCount; ++lane) {
         // A broken sample, also one that is not a number, would stay in the filters for good.
-        const bool isIn = inside[lane] != 0 && std::abs(sound[lane]) < loudestSound;
-        heard[lane] = isIn ? sound[lane] : 0.0f;
-        const std::int32_t before = quietFrames[lane];
-        const std::int32_t waited = std::min(before + 1, longEnough);
-        const std::int32_t quiet = inside[lane] == 0 ? std::max(waited, framesOfRest) : waited;
-        const std::int32_t now = heard[lane] != 0 ? 0 : quiet;
-        startsAnew[lane] = before < framesOfRest && now >= framesOfRest ? 1 : 0;
-        startsAnew[lane] |= before >= framesOfRest && now == 0 ? 1 : 0;
-        anyStartsAnew |= startsAnew[lane];
-        quietFrames[lane] = now;
+        const float fine = std::abs(sound[lane]) < loudestSound ? sound[lane] : 0.0f;
+        heard[lane] = inside[lane] != 0 ? fine : 0.0f;
+        const std::int32_t waited = std::min(before[lane] + 1, longEnough);
+        const std::int32_t quiet = inside[lane] != 0 ? waited : std::max(waited, framesOfRest);
+        now[lane] = heard[lane] != 0 ? 0 : quiet;
     }
-    if (anyStartsAnew != 0)
+    std::int32_t changes = 0; // Below 0 as soon as a lane begins or ends its rest.
+    for (std::size_t lane = 0; lane < laneCount; ++lane)
+        changes |= (before[lane] - framesOfRest) ^ (now[lane] - framesOfRest);
+    quietFrames = now;
+    if (changes < 0)
         for (std::size_t lane = 0; lane < laneCount; ++lane)
-            if (startsAnew[lane] != 0)
+            if ((before[lane] < framesOfRest) != (now[lane] < framesOfRest))
                 forget(lane);
     return heard;
 }
@@ -150,23 +155,29 @@ void Tubes::forget(std::size_t lane)
     downToOne.forget(lane);
     for (Lanes* state : {&low, &first.rounded, &coupled, &second.rounded, &bright, &direct})
         (*state)[lane] = 0;
+    warmFor.reset();
 }
 
 /// The knobs can stand elsewhere than a frame ago, and the average has to begin where the sound was with those of now.
-void Tubes::warmUp(const TubeKnobs& knobs)
+void Tubes::warmUp(TubeKnobs knobs)
 {
-    for (std::size_t lane = 0; lane < laneCount; ++lane) {
-        const float one = knobs.firstGain * first.rounded[lane] + knobs.firstBias;
-        first.bent[lane] = one;
-        first.root[lane] = std::sqrt(1 + one * one);
-        const float other = knobs.secondGain * second.rounded[lane] + secondBias;
-        second.bent[lane] = other;
-        second.root[lane] = std::sqrt(1 + other * other);
-    }
+    warmFor = knobs;
+    const auto warm = [](Tube& tube, float gain, float bias) {
+        const Lanes rounded = tube.rounded;
+        Lanes bent;
+        Lanes root;
+        for (std::size_t lane = 0; lane < laneCount; ++lane) {
+            bent[lane] = gain * rounded[lane] + bias;
+            root[lane] = std::sqrt(1 + bent[lane] * bent[lane]);
+        }
+        tube.bent = bent;
+        tube.root = root;
+    };
+    warm(first, knobs.firstGain, knobs.firstBias);
+    warm(second, knobs.secondGain, secondBias);
 }
 
-/// One moment. It gets copies, so that the compiler knows that none of them can change another, and takes several lanes
-/// at once.
+/// One moment.
 Lanes Tubes::glow(Lanes sound, const Lanes amounts, const TubeKnobs knobs, const TubeRates rates)
 {
     // The average of x / sqrt(1 + x * x) between two values is their sum, divided by the sum of the two roots.
