@@ -26,9 +26,16 @@ struct Stack {
     bool hasButtons = false;
 };
 
+// Without the drawn wave, so that the columns stay as they are when there is one. It comes last in a list that scrolls.
+int buttonCount(const ControlInfo& control)
+{
+    const auto choices = static_cast<int>(control.choices.size());
+    return choices - (control.choices.back().id == drawnWaveform ? 1 : 0);
+}
+
 int buttonCount(const ControlBlock& block)
 {
-    return static_cast<int>(block.places.front().control->choices.size());
+    return buttonCount(*block.places.front().control);
 }
 
 bool isOfWholeSound(const ControlInfo* control)
@@ -178,9 +185,9 @@ std::vector<ControlBlock> layOut(const std::vector<const ControlInfo*>& controls
     return blocks;
 }
 
-WavesAndDisplay makeRoomForDisplay(const ControlPlace& waves)
+WavesAndDisplay makeRoomForDisplay(const ControlPlace& waves, int wavesInList)
 {
-    const auto count = static_cast<int>(waves.control->choices.size());
+    const auto count = buttonCount(*waves.control);
     const auto inRow = std::max(1, waves.choicesInRow - columnsOfDisplay);
     const auto rowsInView = std::min(divideUp(count, inRow), rowsForFingers(waves.bounds.getHeight() + gapInBlock));
     const auto width = (waves.bounds.getWidth() + gapInBlock) / waves.choicesInRow;
@@ -189,7 +196,7 @@ WavesAndDisplay makeRoomForDisplay(const ControlPlace& waves)
     WavesAndDisplay places{.list = waves.bounds.withWidth(inRow * width + scrollBarOfWaves),
                            .display = {},
                            .wavesInRow = inRow,
-                           .heightOfAllWaves = divideUp(count, inRow) * height - gapInBlock};
+                           .heightOfAllWaves = divideUp(wavesInList, inRow) * height - gapInBlock};
     places.display = waves.bounds.withLeft(places.list.getRight() + gapBetweenBlocks);
     return places;
 }

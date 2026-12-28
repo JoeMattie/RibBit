@@ -43,6 +43,7 @@ public:
     int neededHeight(int width) const;
     void paint(juce::Graphics&) override;
     void resized() override;
+    void lookAndFeelChanged() override;
 
 private:
     class Row;

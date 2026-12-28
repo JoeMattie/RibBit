@@ -597,6 +597,8 @@ struct TypingMidiPage : MidiPage {
     }
     juce::Label& number() { return find<juce::Label>(page, title); }
     bool isWritten() const { return noteAt(3, 1) != nullptr; }
+    /// Not while the mixer covers the notes.
+    bool canWrite() const { return app.workspace.isWriting() && !app.workspace.isGridCovered(); }
 
     const juce::String title;
     juce::String numberBefore;
@@ -617,7 +619,7 @@ TEST_CASE("MIDI keys play and write while a number is typed, and the field stays
             rig.startTyping();
             CHECK(rig.playsKey(60));
             rig.checkField();
-            CHECK(rig.isWritten() == writes);
+            CHECK(rig.isWritten() == rig.canWrite());
 
             rig.type(returnKey);
             CHECK(rig.number().getText().startsWith("78"));
@@ -648,10 +650,10 @@ TEST_CASE("after a MIDI key, Escape in a number leaves the note and the number t
 
             rig.type(escape);
             REQUIRE_FALSE(rig.number().isBeingEdited());
-            CHECK(rig.isWritten() == writes);
-            const bool showsTheNote = writes && rig.title == "Velocity number"; // The cursor stands on it.
+            CHECK(rig.isWritten() == rig.canWrite());
+            const bool showsTheNote = rig.canWrite() && rig.title == "Velocity number"; // The cursor stands on it.
             CHECK(rig.number().getText() == (showsTheNote ? "90" : rig.numberBefore));
-            CHECK(rig.undoAll() == (writes ? 1 : 0));
+            CHECK(rig.undoAll() == (rig.canWrite() ? 1 : 0));
         }
 }
 

@@ -475,6 +475,12 @@ std::optional<int> SongsArea::playingPlace() const
     return workspace.isPlaying() ? workspace.playhead().place : std::nullopt;
 }
 
+void SongsArea::lookAndFeelChanged()
+{
+    pictures.coloursChanged();
+    refreshStrip();
+}
+
 void SongsArea::paint(juce::Graphics& g)
 {
     look::drawPanel(g, stripPanel);

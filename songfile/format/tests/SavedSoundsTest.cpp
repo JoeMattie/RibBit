@@ -85,7 +85,7 @@ TEST_CASE("a saved sound is read and written as it stands in a sound file")
 
 TEST_CASE("what a newer app wrote into a saved sound is reported, kept and written back")
 {
-    const std::string text = with(sampleWith(entry("\"Pad\"", R"("later_steps":[1, 2.50],"waveform":"drawn")")),
+    const std::string text = with(sampleWith(entry("\"Pad\"", R"("later_steps":[1, 2.50],"waveform":"painted")")),
                             "\"synthVersion\":1", "\"synthVersion\":2");
     const OpenedSong song = opened(text);
     CHECK(song.report.newer);
@@ -98,7 +98,7 @@ TEST_CASE("what a newer app wrote into a saved sound is reported, kept and writt
     CHECK(again == song.song);
     REQUIRE(again.savedSounds.size() == 1);
     CHECK(again.savedSounds[0].controls.at("later_steps") == ControlValue(UnknownValue{"[1,2.50]"}));
-    CHECK(again.savedSounds[0].controls.at("waveform") == ControlValue("drawn"));
+    CHECK(again.savedSounds[0].controls.at("waveform") == ControlValue("painted"));
     CHECK(again.savedSounds[0].synthVersion == SynthVersion{2});
 }
 

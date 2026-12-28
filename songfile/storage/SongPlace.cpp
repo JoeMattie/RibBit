@@ -111,13 +111,24 @@ std::optional<bool> leadsToItself(Disk& disk, const fs::path& home, const std::s
     return true;
 }
 
-/// Whether somebody has put a link to another file in the place of this one, which was no link when it was noted.
-/// Disk::isLink() also says yes for a file in the folder of a cloud, so that does not help.
-bool isLinkNow(Disk& disk, const fs::path& file)
+/// The home folder that the path of a file says it is in, or else only the folder around the file. People can always
+/// have had links further up.
+fs::path startOf(Disk& disk, const fs::path& file)
 {
-    fs::path resolved = disk.resolved(file);
-    fs::path expected = disk.resolved(file.parent_path()) / file.filename();
-    return resolved != expected && !haveSameName(textOf(resolved.make_preferred()), textOf(expected.make_preferred()));
+    fs::path start = homeAround(disk, file.parent_path()).value_or(fs::path());
+    for (fs::path in = file.parent_path(); start.empty() && in.has_relative_path(); in = in.parent_path())
+        if (haveSameName(textOf(in.filename()), std::string(songsInHome))) // Older releases have left no note.
+            start = in.parent_path();
+    return start.empty() ? file.parent_path() : start;
+}
+
+/// For a file that has not come here. Nobody has noted whether there was a link before, so each one counts as new.
+/// Disk::isLink() also says yes for a file in the folder of a cloud, so that does not help.
+SongPlace lookThere(Disk& disk, const fs::path& file)
+{
+    const fs::path start = startOf(disk, file);
+    const auto isItself = leadsToItself(disk, start, nameBelow(start, file).value_or(std::string()));
+    return {.is = !isItself ? Is::nobodyKnows : *isItself ? Is::asBefore : Is::gone};
 }
 
 /// The name from the home folder as the path itself says it, without following a link in there.
@@ -142,18 +153,44 @@ SongPlace lookHere(Disk& disk, const fs::path& home, const std::string& name)
     return {.is = isFileDeleted(disk, here) ? Is::gone : Is::nobodyKnows};
 }
 
+/// Whether two different songs were brought over under this name, one after the other, because the first one was
+/// deleted here. Nobody can tell to which of them a recovered song belongs. Nothing while the note cannot be read.
+std::optional<bool> isNotedForTwo(Disk& disk, const fs::path& home, const std::string& name)
+{
+    FolderNote note;
+    if (readFolderNote(disk, home, note) != DiskResult::done)
+        return std::nullopt;
+    const Brought* first = nullptr;
+    for (const Brought& each : note.brought) {
+        const auto isIt = isOneFile(disk, home, each.name, name);
+        if (!isIt)
+            return std::nullopt;
+        const bool isFromSame = first && !each.from.name.empty() && each.from == first->from;
+        if (*isIt && first && !(isFromSame && each.nameThere == first->nameThere))
+            return true;
+        first = *isIt ? &each : first;
+    }
+    return false;
+}
+
+/// For a file whose path says that it is in this home folder.
+SongPlace lookUnderName(Disk& disk, const fs::path& home, const std::string& name)
+{
+    const auto isOfTwo = isNotedForTwo(disk, home, name);
+    return isOfTwo == false ? lookHere(disk, home, name) : SongPlace{.is = isOfTwo ? Is::gone : Is::nobodyKnows};
+}
+
 } // namespace
 
 SongPlace placeOfSong(Disk& disk, const fs::path& home, const UserFolders& user, const fs::path& file)
 {
     if (const auto name = nameInPath(disk, home, file))
-        return lookHere(disk, home, *name);
+        return lookUnderName(disk, home, *name);
     const auto noted = notedAbout(disk, home, user, file);
     if (!noted)
         return {.is = Is::nobodyKnows};
-    const SongPlace before{.is = isLinkNow(disk, file) ? Is::gone : Is::asBefore};
     if (noted->empty())
-        return before;
+        return lookThere(disk, file);
     Checksum content;
     const bool isRead = disk.checksum(file, content) == DiskResult::done;
     if (!isRead && !isFileDeleted(disk, file))
@@ -162,8 +199,15 @@ SongPlace placeOfSong(Disk& disk, const fs::path& home, const UserFolders& user,
     const auto last = std::find_if(noted->rbegin(), noted->rend(),
                                    [&](const Noted& each) { return !isRead || each.content == content; });
     if (last == noted->rend())
-        return before;
+        return lookThere(disk, file);
     return last->isReplaced ? SongPlace{.is = Is::gone} : lookHere(disk, home, last->name);
+}
+
+bool isStillThere(Disk& disk, const fs::path& home, const fs::path& file)
+{
+    const auto name = nameInPath(disk, home, file);
+    const SongPlace now = name ? lookUnderName(disk, home, *name) : lookThere(disk, file);
+    return now.is == Is::asBefore || (now.is == Is::here && now.file == file);
 }
 
 std::optional<std::vector<fs::path>> filesFrom(Disk& disk, const fs::path& home, const UserFolders& user,

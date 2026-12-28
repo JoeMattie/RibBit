@@ -99,7 +99,7 @@ TEST_CASE("a length stays in a sound that is chosen, changed and saved")
     REQUIRE(rig.own.save({{.name = "Short", .isDrum = false, .controls = length}}).ok());
     rig.openPage(SynthPage::Shows::sounds);
     const auto choose = [&](const char* name) {
-        test::press(*rig.page, name);
+        rig.pressInList(name);
         rig.settle();
     };
     const auto checkLength = [&](const Instrument& sound) {

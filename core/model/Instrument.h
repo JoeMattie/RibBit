@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/DrawnWave.h"
 #include "core/model/Identity.h"
 #include "core/model/Values.h"
 #include "core/support/MapCount.h"
@@ -26,8 +27,8 @@ struct UnknownValue {
     friend bool operator==(const UnknownValue&, const UnknownValue&) = default;
 };
 
-/// The value of one setting: a number, or the id of a choice, such as "square".
-using ControlValue = std::variant<double, std::string, UnknownValue>;
+/// The value of one setting: a number, or the id of a choice, such as "square". Only drawnWaveSetting has a drawn wave.
+using ControlValue = std::variant<double, std::string, UnknownValue, DrawnWave>;
 
 using ControlValues = std::map<std::string, ControlValue>;
 
@@ -83,6 +84,13 @@ inline const ControlValues& settingsOf(const Instrument& sound, std::size_t osci
 inline bool hasOtherOscillators(const Instrument& sound)
 {
     return std::ranges::any_of(sound.otherOscillators, [](const ControlValues& oscillator) { return !oscillator.empty(); });
+}
+
+/// The drawn wave of an oscillator, also while it plays another one. Null without one.
+inline const DrawnWave* drawnWaveIn(const ControlValues& settings)
+{
+    const auto position = settings.find(std::string(drawnWaveSetting));
+    return position == settings.end() ? nullptr : std::get_if<DrawnWave>(&position->second);
 }
 
 /// Whether one of the other oscillators plays.

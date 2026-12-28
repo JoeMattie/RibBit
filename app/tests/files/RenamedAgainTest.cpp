@@ -64,7 +64,7 @@ struct OnStick : SoundsRig {
 };
 
 const auto notSaved = "The sound " + questions::quoted("Bass") + " was not saved as a file.";
-const auto notRenamed = "The sound " + questions::quoted("Bass") + " was not renamed.";
+const auto notRenamed = "The sound " + nameWithFolder({"Bass"}) + " was not renamed.";
 
 // Each lets one step of writing a sound fail.
 struct Step {
@@ -129,7 +129,7 @@ TEST_CASE("a rename is tried again and fails: the file of the first try stays, a
         REQUIRE(rig.own->rename({"A"}, "B"));
         rig.settle();
         CHECK(rig.fileCalled("B").loadFileAsString() == before);
-        CHECK(wasTold(rig, "The sound " + questions::quoted("A") + " was not renamed."));
+        CHECK(wasTold(rig, "The sound " + nameWithFolder({"A"}) + " was not renamed."));
         CHECK(rig.names() == "A, B");
 
         rig.theDisk.beforeMakeFile = nullptr;
@@ -157,7 +157,7 @@ TEST_CASE("a rename is cut short, and the next one to another name fails: the fi
         rig.settle();
         CHECK(rig.fileCalled("B").loadFileAsString() == before);
         CHECK_FALSE(rig.fileCalled("C").exists());
-        CHECK(wasTold(rig, "The sound " + questions::quoted("A") + " was not renamed."));
+        CHECK(wasTold(rig, "The sound " + nameWithFolder({"A"}) + " was not renamed."));
         CHECK(rig.names() == "A, B");
     }
 }
@@ -170,7 +170,7 @@ TEST_CASE("a rename is tried again when its first try has written the very sound
     REQUIRE(rig.own->rename({"A"}, "B"));
     rig.settle();
     CHECK(rig.names() == "B");
-    CHECK_FALSE(wasTold(rig, "The sound " + questions::quoted("A") + " was not renamed."));
+    CHECK_FALSE(wasTold(rig, "The sound " + nameWithFolder({"A"}) + " was not renamed."));
     CHECK(rig.fileCalled("B").loadFileAsString() == before);
     CHECK(rig.files().size() == 1);
 }
