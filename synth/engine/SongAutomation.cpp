@@ -330,14 +330,14 @@ void SongAutomation::workOutColumns(
     const auto addSlide = [&](std::size_t control, float to, std::int64_t ends, SlotPosition slot) {
         const LastChange& start = last[control];
         const bool beginsInSong = std::isnan(start.value);
-        const auto from = beginsInSong ? valueInSong(control, song, sounds) : start.value;
+        const auto inSong = valueInSong(control, song, sounds);
         const std::int64_t begins = beginsInSong ? startTick : start.tick;
-        if (!from || begins >= ends)
+        if (!inSong || begins >= ends) // Nobody hears an oscillator that is off.
             return;
         const auto first = std::max<std::ptrdiff_t>(beginsInSong ? place : start.note.place, 0);
         for (auto each = first; each <= std::min(place, columnCount - 1); ++each)
             underWay.emplace_back(each, static_cast<std::uint32_t>(slides.size()));
-        slides.push_back({static_cast<std::uint16_t>(control), *from, to, begins, ends,
+        slides.push_back({static_cast<std::uint16_t>(control), beginsInSong ? *inSong : start.value, to, begins, ends,
             beginsInSong ? std::nullopt : std::optional(start.note), {place, slot}});
     };
     const auto play = [&](const Column& column) {
