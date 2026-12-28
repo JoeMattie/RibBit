@@ -7,7 +7,8 @@
 
 namespace iconsequence::patterns {
 
-// What decides how long the notes of a song ring, apart from the notes themselves.
+// What decides the colours of the patterns of a song, apart from their notes: how long these ring, and which colours
+// somebody has chosen for the instruments.
 struct SongSounds {
     SongSounds() = default;
     explicit SongSounds(const Song&);
@@ -15,14 +16,22 @@ struct SongSounds {
     Tempo tempo{120};
     Shuffle shuffle{0};
     std::vector<InstrumentSound> instruments;
+    std::vector<std::optional<OwnColour>> ownColours; // Of the instruments. Those without one have that of the skin.
 };
 
-// Whether every note rings as long with one as with the other. They can differ in all else.
-bool ringAlike(const SongSounds&, const SongSounds&);
+// Whether every pattern has the same colours with one as with the other. They can differ in all else.
+bool colourAlike(const SongSounds&, const SongSounds&);
 
-// Where a pattern has colour: that of the fill of its notes in the grid. A note has it in its own slot, and in those
-// after it for as long as Tail::fills() says that it still rings there. A stop has none.
-using ColouredPattern = std::array<std::array<std::optional<juce::Colour>, stepCount>, tracksInPattern>;
+// The two colours of a note in the grid: its fill, and the border from its instrument.
+struct NoteColours {
+    juce::Colour note, instrument;
+
+    friend bool operator==(const NoteColours&, const NoteColours&) = default;
+};
+
+// Where a pattern has colour. A note has its colours in its own slot, and in those after it for as long as
+// Tail::fills() says that it still rings there. A stop has none.
+using ColouredPattern = std::array<std::array<std::optional<NoteColours>, stepCount>, tracksInPattern>;
 ColouredPattern colouredPattern(const Pattern&, const SongSounds&, const look::Palette&);
 
 // How many of its 128 slots have colour.
@@ -34,13 +43,18 @@ inline constexpr int slotsForFullColour = 26;
 // How much of these colours a chip has away from its notes, from 0.2 for one filled slot to 1. The rest is dark.
 float brightnessWith(int filled);
 
+// How far a chip goes from the colours of its notes to those of their instruments, at most: from 0, where only the
+// notes have colour, to 1.
+inline constexpr float usualInstrumentStrength = 0.3f;
+
 // How many points a gradient has: 132 x 66, 24 x 12 or 12 x 6. The fewer, the faster, so a small chip needs only few.
 enum class Fineness { full, small, tiny };
 
 // The pattern as a small picture, with the space between its notes blended: dark with few notes, and brighter the more
-// slots are filled. None for a pattern without a note. The usual kind of image is only for the message thread.
+// slots are filled. Each filled slot has the colour of its note, and below it that of its instrument. None for a
+// pattern without a note. The usual kind of image is only for the message thread.
 juce::Image gradientOf(const ColouredPattern&, const juce::ImageType& = juce::NativeImageType{},
-                       Fineness = Fineness::full);
+                       Fineness = Fineness::full, float instrumentStrength = usualInstrumentStrength);
 
 // The gradient over a whole chip, whatever its size.
 juce::FillType fillWith(const juce::Image& gradient, juce::Rectangle<float> chip);

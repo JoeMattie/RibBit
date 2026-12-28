@@ -25,9 +25,9 @@ public:
     bool hasWave() const;
     // Whether the stroke made a wave. A flat one leaves everything as it is.
     bool add(const WaveStroke&);
-    // Keeps the wave in the person's list and in the sound. `toReplace` are the own waves with this name that the
-    // person agreed to lose. When it is refused, the drawing goes on.
-    Status save(const juce::String& name, const std::vector<OwnPresetNumber>& toReplace);
+    // Keeps the wave in the person's list and in the sound. `toReplace` is the own wave with this name that the person
+    // agreed to lose, or 0. When it is refused, the drawing goes on.
+    Status save(const juce::String& name, OwnPresetNumber toReplace);
     void cancel();
     // Call after every change to the song or the open instrument. Whoever leaves the oscillator has not saved.
     void followSong();
