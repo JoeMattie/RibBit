@@ -15,6 +15,7 @@ MixerBoard::MixerBoard() : master("Master", "Master volume", Song{}.masterVolume
     setFocusContainerType(FocusContainerType::focusContainer);
     for (int number = 1; number <= trackCount; ++number)
         addAndMakeVisible(tracks.add(new TrackStrip(number)));
+    master.explain("Volume of the song, also in exports");
     addAndMakeVisible(master);
 }
 

@@ -30,6 +30,9 @@ public:
     // Forgets a drag and a number that is being typed. For another song, which neither of them was meant for.
     void forgetInput();
 
+    // What the tooltips say about this volume, without a full stop. A note is a sentence of its own.
+    void explain(const juce::String& what, const juce::String& note = {});
+
     std::function<void(Volume)> onChange; // The slider was moved. More may follow.
     std::function<void(Volume)> onType;   // Another number was typed.
     std::function<void()> onGrab;         // A finger or the mouse took hold of the slider.
