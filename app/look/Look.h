@@ -181,6 +181,10 @@ void setFreeAtRight(juce::TextButton&, int width);
 
 // Draws a button less high than what a finger can hit.
 void setMarginsAboveAndBelow(juce::TextButton&, int margin);
+void setMargins(juce::TextButton&, juce::BorderSize<int>);
+
+// The part of a button inside these margins, in its own coordinates.
+juce::Rectangle<int> drawnPart(const juce::Button&);
 
 // Marks an area nobody has built yet.
 void drawPlaceholder(juce::Graphics&, juce::Rectangle<int> bounds, const juce::String& title,

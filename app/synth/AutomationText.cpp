@@ -3,6 +3,7 @@
 #include "ToText.h"
 #include "ValueText.h"
 
+#include "../look/SilentTrackText.h"
 #include "../mixer/EffectSettings.h"
 #include "core/model/EffectControls.h"
 
@@ -127,6 +128,8 @@ juce::String ownerText(const ControlName& name)
         const auto inRack = settingInRack(name);
         return "FX " + number + (inRack ? juce::String{" "} + inRack->kind.name : "");
     }
+    case Owner::trackGroup:
+        return "Tracks " + look::tracksInRow(name.number - 1);
     case Owner::ownInstrument:
     case Owner::ownTrack:
         break; // automationOf() has made numbers of the song from these.
