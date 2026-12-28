@@ -164,7 +164,7 @@ TEST_CASE("from every track of every row, a chord goes round the 4 tracks of its
                 CAPTURE(step);
                 CAPTURE(count);
                 WritingRig rig;
-                Song before = makeNewSong();
+                Song before = songWithFourPatterns();
                 for (int row = 1; row < rowCount; row += 2) // Two rows without a pattern. The chord brings one.
                     before.order.at(0).at(row).reset();
                 REQUIRE(rig.app.workspace.openSong(before).ok());
@@ -601,7 +601,7 @@ TEST_CASE("a key that cannot be written says why and leaves the chord and the cu
 TEST_CASE("when the song has no room for another pattern, a chord in an empty row writes nothing")
 {
     WritingRig rig;
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.order.at(0).at(3).reset();
     song.patterns.clear();
     for (int number = 0; number < mostPatterns; ++number) {

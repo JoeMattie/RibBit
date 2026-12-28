@@ -1,6 +1,7 @@
 #include "Drawing.h"
 #include "ExamplePatterns.h"
 #include "TestGrid.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -459,7 +460,7 @@ TEST_CASE("how long one picture of the fullest pattern takes while the song play
     constexpr float scale = 2.0f;
     constexpr int refreshes = 320;
     const auto milliseconds = [] { return juce::Time::getMillisecondCounterHiRes(); };
-    auto song = makeNewSong();
+    auto song = songWithFourPatterns();
     song.instruments[0].controls = {{"decay", 2000.0}, {"sustain", 90.0}};
     const auto withTails = test::patternWithManyTails();
     auto withoutTails = withTails;

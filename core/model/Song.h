@@ -111,7 +111,7 @@ const Slot& slotAt(const Song& song, const Column& column, SlotPosition position
 /// How many steps of a column play before the first pattern break in any of its rows, from 0 to 32.
 int playedStepCount(const Song& song, const Column& column);
 
-/// One column with an empty pattern in each row, and one instrument with default settings.
+/// One empty pattern, which stands alone in the first row, and one instrument with default settings.
 Song makeNewSong();
 
 /// Says in plain English what is wrong with a song, or nothing when it is sound.

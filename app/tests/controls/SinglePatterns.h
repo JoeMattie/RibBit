@@ -27,7 +27,7 @@ inline PatternId heardId(const Rig& rig)
 /// Opens a song that plays pattern 1 and then pattern 2.
 inline void openTwoPatterns(Rig& rig)
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.order = inFirstRow({PatternId{1}, PatternId{2}});
     REQUIRE(rig.app.workspace.openSong(song).ok());
     rig.deliverChanges();

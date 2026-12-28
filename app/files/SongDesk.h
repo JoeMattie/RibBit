@@ -141,6 +141,7 @@ private:
         juce::String name;
         std::function<void(const GiveSong&)> read;
         std::function<Question(const Error&)> couldNotRead;
+        std::optional<int> selectedRow = std::nullopt; // Without one, the whole first column is selected.
         AskToSave askToSave = questions::saveChanges;
     };
     // Where a file goes, and what the person agreed to replace there.
