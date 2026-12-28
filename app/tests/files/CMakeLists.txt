@@ -8,16 +8,18 @@ iconsequence_app_test(files SOURCES
     DeskRig.cpp FakeKeeper.cpp PageRig.cpp
     ClosingTest.cpp DeleteAsAskedTest.cpp DeletingTest.cpp FilesLeftTest.cpp HeldSoundsTest.cpp
     HomeFolderTest.cpp MoveSongTest.cpp NewerSoundsTest.cpp OpeningTest.cpp RememberedPlacesTest.cpp SavingTest.cpp
-    SmallPartsTest.cpp SongBrowserTest.cpp SongPictureBoxTest.cpp TypedPathTest.cpp
-    SLOW OwnSoundsTest.cpp RealDiskTest.cpp ExportWavTest.cpp ExportWhilePlayingTest.cpp ExportChoicesTest.cpp
+    SmallPartsTest.cpp SongPictureBoxTest.cpp TypedPathTest.cpp
+    ALONE ExportWavTest.cpp SharedSettingsTest.cpp SongBrowserTest.cpp SongGalleryTest.cpp SongListTest.cpp
+    SpareSongsTest.cpp StartTimeTest.cpp
+    SLOW OwnSoundsTest.cpp RealDiskTest.cpp ExportWhilePlayingTest.cpp ExportChoicesTest.cpp
     ExportMp3Test.cpp ExportMidiTest.cpp
     FilesPageTest.cpp QuickClicksTest.cpp ComingBackTest.cpp ComingBackToSoundsTest.cpp DeleteCopiesTest.cpp
     SaveDuringSaveAsTest.cpp
     AnswersBehindTest.cpp EscapeTest.cpp FocusTest.cpp KeptFocusTest.cpp RecoveredPlaceTest.cpp SongListClicksTest.cpp
-    StartTimeTest.cpp SpareSongsTest.cpp TakenNamesTest.cpp SavedElsewhereTest.cpp DeletedElsewhereTest.cpp
-    BringingOverTest.cpp SongListTest.cpp SaveKeepsOthersTest.cpp SharedSettingsTest.cpp PicturesTest.cpp
+    TakenNamesTest.cpp SavedElsewhereTest.cpp DeletedElsewhereTest.cpp
+    BringingOverTest.cpp SaveKeepsOthersTest.cpp PicturesTest.cpp
     RenamedAgainTest.cpp RenameSongTest.cpp SaveNewTest.cpp RecoveryTest.cpp SongPreviewTest.cpp
-    SelectedPictureTest.cpp SavePictureTest.cpp SettingsPageTest.cpp SongCoverTest.cpp SongGalleryTest.cpp
+    SelectedPictureTest.cpp SavePictureTest.cpp SettingsPageTest.cpp SongCoverTest.cpp
     TrackLockTest.cpp DragSongTest.cpp ChosenFolderTest.cpp
     ${windows_only})
 target_compile_definitions(app_files_tests PRIVATE
