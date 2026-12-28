@@ -6,7 +6,8 @@
 
 namespace iconsequence {
 
-/// Adds an instrument after the last one. Its number is then the size of song().instruments.
+/// Adds an instrument after the last one. Its number is then the size of song().instruments, and has its default colour,
+/// also when the instrument is a copy of one with another colour.
 Command addInstrument(Instrument instrument);
 
 /// Swaps in a whole instrument, such as a loaded preset. Notes that use the number play the new one.
@@ -18,6 +19,9 @@ Command replaceInstrument(InstrumentNumber number, Instrument instrument);
 Command removeInstrument(InstrumentNumber number);
 
 Command renameInstrument(InstrumentNumber number, std::string name);
+
+/// Nothing brings back the default colour of the number.
+Command setInstrumentColour(InstrumentNumber number, std::optional<OwnColour> colour);
 
 /// Marks a drum sound, which transpose can leave alone.
 Command setInstrumentDrum(InstrumentNumber number, bool isDrum);

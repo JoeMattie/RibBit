@@ -22,6 +22,7 @@ set(tests
     tests/FourOscillatorsTest.cpp
     tests/GlideTest.cpp
     tests/LengthTest.cpp
+    tests/LoadTest.cpp
     tests/Measure.cpp
     tests/OldChordsTest.cpp
     tests/OscillatorTest.cpp

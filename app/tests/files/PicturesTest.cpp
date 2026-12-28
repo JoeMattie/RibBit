@@ -86,7 +86,11 @@ std::vector<std::pair<std::string, ExportOffer>> exportOffers()
     auto onWindows = without("This edition of Windows has no MP3 encoder. WAV works. To add MP3, install Microsoft's "
                              "free Media Feature Pack and restart the computer.");
     onWindows.mp3Help = juce::URL{"https://support.microsoft.com/"};
-    return {{"mp3", ExportOffer{{.format = SoundFormat::mp3}, std::nullopt}},
+    return {{"mp3", ExportOffer{{.format = ExportFormat::mp3}, std::nullopt}},
+            {"midi", ExportOffer{{.format = ExportFormat::midi}, std::nullopt}},
+            {"midi-on-mac",
+             ExportOffer{{.format = ExportFormat::midi},
+                         Error{ErrorKind::encoderMissing, "This computer cannot make MP3 files yet. WAV works."}}},
             {"no-mp3", without("This computer cannot make MP3 files yet. WAV works.")},
             {"no-mp3-on-windows", onWindows}};
 }
@@ -165,12 +169,15 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
                                       "finished file here in Finder."})},
             {"could-not-save", questions::couldNotSave(file, becauseFull)},
             {"could-not-replace", questions::couldNotReplace(file)},
+            {"overwrite-song", questions::overwriteSong("Rain on the tram", "Night bus", {})},
             {"replace-with-recovered", questions::replaceWithRecovered(file)},
             {"saving-loses-parts", questions::savingLosesParts()},
             {"nothing-to-export", questions::nothingToExport({ErrorKind::refused, "There are no notes to export."})},
             {"exported", questions::exported(juce::File{"/Exports/Night bus.wav"}, {})},
             {"exported-without-tracks",
              questions::exported(juce::File{"/Exports/Night bus.wav"}, questions::leftOut(mostLeftOut))},
+            {"exported-as-midi", questions::midiExported(juce::File{"/Exports/Night bus 120 BPM.mid"},
+                                                         questions::leftOut(mostLeftOut), 17)},
             {"export-still-runs", questions::exportStillRuns("Night bus.wav")},
             {"could-not-open", questions::couldNotOpen(file, {ErrorKind::damagedFile, "This is not a song file."})},
             {"opened-repaired", questions::openedWithReport(file, repaired)},
@@ -234,7 +241,8 @@ bool isEmptyBeside(juce::Component& question, juce::Rectangle<int> box)
 }
 
 const juce::StringArray answersThatLose{"Replace",       "Don't save",        "Give up",      "Close anyway", "Delete",
-                                        "Cancel export", "Delete the copies", "Lose changes", "Switch on"};
+                                        "Cancel export", "Delete the copies", "Lose changes", "Switch on",
+                                        "Overwrite"};
 
 bool losesSomething(const juce::String& question, const juce::String& answer)
 {
@@ -595,7 +603,7 @@ TEST_CASE("pictures of the files area")
     rig.saveBothSizes("export-choices");
     rig.answer("Cancel");
     for (const auto& [name, offer] : exportOffers()) {
-        rig.desk.ask(questions::exportSound(offer), {});
+        rig.desk.ask(questions::exportSong(offer), {});
         rig.saveBothSizes(juce::String{"export-choices-"} + name);
         rig.answer("Cancel");
     }

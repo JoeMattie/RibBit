@@ -62,7 +62,8 @@ public:
     juce::String nameOf(int slotNumber) const; // Empty for the empty slot. See shownName() about the others.
     void open(int slotNumber);
     void addCopy();
-    // Call after every change to the song or the workspace. Undo can take the open instrument away.
+    // Call after every change to the song or the workspace. Undo can take the open instrument away. When it changes an
+    // oscillator that is not open, that one opens.
     void followSong();
 
     // Controls. In the empty slot they show their defaults and cannot be changed. While an oscillator is off they show
@@ -88,6 +89,12 @@ public:
     bool isOpen(const Turn&) const;
     // Makes the song hold exactly this. Outside a turn that is an undo step of its own.
     void put(const ControlInfo&, const std::optional<ControlValue>& setting, const Turn* = nullptr);
+
+    // The colour of its number and of the borders of its notes. The number keeps it when another sound comes.
+    juce::Colour colour() const;
+    std::optional<juce::Colour> chosenColour() const; // Nothing while the number has its default.
+    // Nothing brings back the default. Outside a turn it is an undo step of its own.
+    void setColour(std::optional<juce::Colour>, const Turn* = nullptr);
 
     bool isShown(const ControlInfo&) const;
     // Not in the empty slot or while the oscillator is off, and not where it would change nothing, such as Width for Hiss.
@@ -126,6 +133,13 @@ private:
     const ControlValues& settingsWith(const ControlInfo&, const Instrument&, int oscillator) const;
     std::optional<double> storedValue(const ControlInfo&, const Instrument*) const;
     void changeOscillator(int oscillator, ControlValues, const Turn* = nullptr);
+    // What each oscillator of the open instrument has, without the settings of the whole sound.
+    struct Seen {
+        SoundAt sound;
+        std::array<ControlValues, mostOscillators> oscillators;
+    };
+    std::optional<Seen> seenNow() const;
+    void openWhatChanged();
     std::optional<PresetList::Entry> presetOf(const Instrument&) const;
     bool haveSameSettings(const Instrument&, const Instrument&) const;
     void tellIfNewer(const Instrument& loaded, const std::string& folder);
@@ -146,6 +160,7 @@ private:
     std::map<std::pair<Identity, std::string>, OwnPresetNumber> cameFrom;
     std::optional<SoundAt> toldIsNewer; // While it is open, the message about it may stay.
     std::weak_ptr<const Turn> turnByFinger;
+    std::optional<Seen> lastSeen; // By followSong(), or after a change that was made here.
     std::optional<OscillatorAt> chosenOscillator; // Of a sound that may not be open any more. Another one opens its first.
     bool emptySlotIsOpen; // As the person left it, which tells it apart from an instrument that vanished.
 };

@@ -178,6 +178,7 @@ void OpenInstrument::changeOscillator(int index, ControlValues settings, const T
     rememberPresetOf(*sound()); // Afterwards the settings do not tell any more.
     workspace.change(setOscillator(number(), static_cast<size_t>(index), std::move(settings)),
                      turn != nullptr ? &turn->slider : nullptr);
+    lastSeen = seenNow(); // A number that was typed for an oscillator does not open that one again.
 }
 
 int OpenInstrument::slotCount() const
@@ -219,10 +220,41 @@ void OpenInstrument::followSong()
     if (isEmptySlot())
         open(emptySlotIsOpen ? slotCount() : instrumentCount());
     emptySlotIsOpen = isEmptySlot();
+    openWhatChanged();
     if (toldIsNewer && !isStillOn(toldIsNewer)) {
         toldIsNewer.reset();
         workspace.takeBack(newerSoundMessage());
     }
+}
+
+std::optional<OpenInstrument::Seen> OpenInstrument::seenNow() const
+{
+    const auto here = soundHere();
+    if (!here)
+        return std::nullopt;
+    Seen now{*here, {}};
+    for (size_t index = 0; index < mostOscillators; ++index)
+        now.oscillators.at(index) = settingsOf(*sound(), index);
+    for (const auto& info : allControls)
+        if (info.ofWholeSound) // They are in view whichever one is open.
+            now.oscillators.front().erase(std::string{info.id});
+    return now;
+}
+
+// Undo and Redo can change another oscillator than the open one, and then no control on the page would move.
+void OpenInstrument::openWhatChanged()
+{
+    const auto before = std::exchange(lastSeen, seenNow());
+    if (!before || !lastSeen || before->sound != lastSeen->sound)
+        return;
+    const auto hasChanged = [&](int index) {
+        return before->oscillators.at(static_cast<size_t>(index)) != lastSeen->oscillators.at(static_cast<size_t>(index));
+    };
+    if (hasChanged(oscillator()))
+        return;
+    for (int index = 0; index < static_cast<int>(mostOscillators); ++index)
+        if (hasChanged(index))
+            return openOscillator(index);
 }
 
 double OpenInstrument::value(const ControlInfo& info) const
@@ -296,6 +328,26 @@ bool OpenInstrument::isOpen(const Turn& turn) const
     return workspace.isHeld(&turn.slider) && isStillOn(std::optional{turn.oscillator});
 }
 
+juce::Colour OpenInstrument::colour() const
+{
+    return look::instrumentColour(editor.song(), number());
+}
+
+std::optional<juce::Colour> OpenInstrument::chosenColour() const
+{
+    return isEmptySlot() || !sound()->colour ? std::nullopt : std::optional{colour()};
+}
+
+void OpenInstrument::setColour(std::optional<juce::Colour> wanted, const Turn* turn)
+{
+    if (isEmptySlot() || wanted == chosenColour())
+        return;
+    std::optional<OwnColour> chosen;
+    if (wanted)
+        chosen = OwnColour{wanted->getRed(), wanted->getGreen(), wanted->getBlue()};
+    workspace.change(setInstrumentColour(number(), chosen), turn != nullptr ? &turn->slider : nullptr);
+}
+
 bool OpenInstrument::isShown(const ControlInfo& info) const
 {
     if (info.hidden)
@@ -357,6 +409,7 @@ std::optional<PresetList::Entry> OpenInstrument::presetOf(const Instrument& inst
     for (const auto& entry : sameName) {
         auto same = *entry.sound;
         same.name = instrument.name; // Its letters may be in another case.
+        same.colour = instrument.colour;
         if (same == instrument)
             return entry;
     }
@@ -504,6 +557,7 @@ Status OpenInstrument::saveAs(const juce::String& name, const std::vector<OwnPre
         return Error{ErrorKind::refused, "Choose a sound first."};
 
     auto own = *sound();
+    own.colour.reset(); // It belongs to the number.
     own.name = name.trim().toStdString();
     const auto newName = own.name;
     if (allPresets.ownNamed(newName) != seen)

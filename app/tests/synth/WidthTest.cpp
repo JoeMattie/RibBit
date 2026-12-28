@@ -125,7 +125,7 @@ TEST_CASE("a grey Width shows its value, and nothing that somebody does to it ch
     pointer.release();
     pointer.turnWheel(1);
     pointer.doubleTap();
-    test::wait(400);
+    test::letTimeGoBy(400);
     CHECK_FALSE(rig.knob().isTyping());
     CHECK_FALSE(rig.knob().keyPressed(juce::KeyPress{juce::KeyPress::downKey}));
     CHECK_FALSE(rig.knob().keyPressed(juce::KeyPress{'7', juce::ModifierKeys{}, '7'}));
@@ -186,11 +186,11 @@ TEST_CASE("Width is dragged, turned, stepped and typed, a double tap brings 50% 
     CHECK(rig.value() == 28);
 
     pointer.turnWheel(1);
-    test::wait(400);
+    test::letTimeGoBy(400);
     CHECK(rig.value() == 29);
 
     CHECK(rig.knob().keyPressed(juce::KeyPress{juce::KeyPress::downKey}));
-    test::wait(400);
+    test::letTimeGoBy(400);
     CHECK(rig.value() == 28);
 
     rig.type("37,4 %");

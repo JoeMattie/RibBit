@@ -457,6 +457,38 @@ TEST_CASE("what a person changes while the song plays is heard at once, and hold
     CHECK(isSame(automated.sound, byHand.sound));
 }
 
+TEST_CASE("an oscillator that is switched on while the song plays has the automation notes that have passed")
+{
+    const Settings changes{{"instrument.2.oscillator.4.cutoff", 400.0}, {"instrument.2.oscillator.4.waveform", "saw"},
+                           {"instrument.2.oscillator.4.width", 12.0}, {"instrument.2.sound_volume", 0.6}};
+    Song on = songWithOscillators();
+    on.patterns[0].automation[{3, 2}].changes = changes;
+    Song off = on;
+    off.instruments[1].otherOscillators[2]["oscillator"] = std::string("off");
+    constexpr int switchedOn = 9 * framesInStep + 1000, switchedOff = 13 * framesInStep, onAgain = 16 * framesInStep + 10;
+    constexpr int end = 24 * framesInStep;
+
+    Recorder automated;
+    automated.player->play({0, 0});
+    const auto until = [](Recorder& recorder, int frame, const Song& song) {
+        recorder.record(*playable(song), frame - recorder.frames());
+    };
+    until(automated, switchedOn, off);
+    until(automated, switchedOff, on);
+    until(automated, onAgain, off);
+    until(automated, end, on);
+
+    Recorder byHand;
+    byHand.player->play({0, 0});
+    const Song plainOn = withoutAutomation(on), plainOff = withoutAutomation(off);
+    until(byHand, 2 * framesInStep, plainOff);
+    until(byHand, switchedOn, setByHand(plainOff, changes));
+    until(byHand, switchedOff, setByHand(plainOn, changes));
+    until(byHand, onAgain, setByHand(plainOff, changes));
+    until(byHand, end, setByHand(plainOn, changes));
+    CHECK(isSame(automated.sound, byHand.sound));
+}
+
 TEST_CASE("another sound in the slot is heard as it is, also where it has the same settings as the one before")
 {
     Song song = songWithOscillators();

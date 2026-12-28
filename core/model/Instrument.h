@@ -55,7 +55,7 @@ struct Instrument {
     /// keeps them. One that was never on has none at all, not even the switch.
     std::array<ControlValues, mostOscillators - 1> otherOscillators{};
     /// Belongs to the number in the song and not to the sound, so a file with only a sound does not have it.
-    /// The app keeps it, but does not show it yet.
+    /// Without one, the number has its default colour.
     std::optional<OwnColour> colour{};
 
     /// Tells whether this is still the same sound. It stays when a setting or the name changes. Whoever

@@ -198,6 +198,51 @@ TEST_CASE("an oscillator takes over all settings of another one that is on")
     }
 }
 
+TEST_CASE("Undo and Redo open the oscillator that they change")
+{
+    ChoiceRig rig;
+    rig.open(2);
+    rig.switchIt();
+    rig.set(Control::tune, 12);
+    rig.open(1);
+    rig.set(Control::cutoff, 500);
+    rig.open(3);
+    const auto undo = [&rig] {
+        rig.app.editor.undo();
+        rig.settle();
+    };
+    undo();
+    CHECK(rig.number(1).getToggleState());
+    CHECK(rig.settings(1) == first);
+    undo();
+    CHECK(rig.number(2).getToggleState());
+    CHECK(rig.valueOf("tune") == 5);
+    rig.app.editor.redo();
+    rig.settle();
+    CHECK(rig.number(2).getToggleState());
+    CHECK(rig.valueOf("tune") == 12);
+    rig.app.editor.redo();
+    rig.settle();
+    CHECK(rig.number(1).getToggleState());
+    CHECK(rig.valueOf("cutoff") == 500);
+}
+
+TEST_CASE("the open oscillator stays open when Undo changes something of the whole sound, and when a number is typed")
+{
+    ChoiceRig rig;
+    rig.open(2);
+    rig.switchIt();
+    rig.set(Control::soundVolume, 0.5);
+    rig.app.editor.undo();
+    rig.settle();
+    CHECK(rig.number(2).getToggleState());
+
+    rig.tile("tune")->startTyping("9");
+    rig.open(1);
+    CHECK(rig.settings(2) == with(copyOfFirst, "tune", 9.0));
+    CHECK(rig.number(1).getToggleState());
+}
+
 TEST_CASE("another sound opens with its first oscillator")
 {
     ChoiceRig rig;

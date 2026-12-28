@@ -30,11 +30,21 @@ int pick(Dice& dice, int count)
 }
 
 /// Every control has a random value, so also those that count in steps: Glide, Length, Roll and the speed of the LFO.
+ControlValues randomControls(Dice& dice, bool ofWholeSound)
+{
+    ControlValues controls;
+    for (const ControlInfo& info : controlTable())
+        if (ofWholeSound || !info.ofWholeSound)
+            controls[std::string(info.id)] = toStore(info, valueAt(info, pick(dice, 101) / 100.0));
+    return controls;
+}
+
 Instrument randomInstrument(Dice& dice)
 {
-    Instrument instrument{.name = "Random", .controls = {}};
-    for (const ControlInfo& info : controlTable())
-        instrument.controls[std::string(info.id)] = toStore(info, valueAt(info, pick(dice, 101) / 100.0));
+    Instrument instrument{.name = "Random", .controls = randomControls(dice, true)};
+    for (ControlValues& other : instrument.otherOscillators)
+        if (pick(dice, 2) == 0)
+            other = randomControls(dice, false);
     return instrument;
 }
 

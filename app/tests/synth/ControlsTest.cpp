@@ -167,7 +167,7 @@ TEST_CASE("one key press leaves Off, also with Shift for small steps")
         CHECK(tile->keyPressed(juce::KeyPress{juce::KeyPress::downKey, modifiers, 0}));
         CHECK(rig.valueOf("length_ms") > 9000);
         CHECK(rig.valueOf("length_ms") < 10000);
-        test::wait(400); // The next press is a new turn.
+        test::letTimeGoBy(400); // The next press is a new turn.
     }
 }
 
@@ -301,12 +301,12 @@ TEST_CASE("the wheel and the arrow keys move a control by a step, and a short bu
     for (int press = 0; press < 3; ++press)
         CHECK(tile->keyPressed(up));
     CHECK(rig.valueOf("tune") == 3);
-    test::wait(400);
+    test::waitInRealTime(400);
     CHECK(undoStepsIn(rig.app.editor) == 1);
 
     Pointer{*tile}.turnWheel(2);
     CHECK(rig.valueOf("tune") == 5);
-    test::wait(400);
+    test::letTimeGoBy(400);
     CHECK(undoStepsIn(rig.app.editor) == 2);
 }
 
@@ -380,7 +380,7 @@ TEST_CASE("movement that only arrives with the release still counts")
         pointer.press();
         pointer.releaseAfter(0, -60);
         CHECK(rig.valueOf("tune") > 0);
-        test::wait(400);
+        test::letTimeGoBy(400);
         CHECK_FALSE(tile->isTyping()); // It was no tap.
     }
     SUBCASE("on a control that a tap would switch")

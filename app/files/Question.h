@@ -22,7 +22,7 @@ struct Question {
     juce::StringArray lines; // A list that can be long, such as everything that was repaired.
     std::vector<Answer> answers;
     int escape = 0; // Which answer the Escape key gives. Always one that changes nothing.
-    // Only before an export as sound. The box shows them, and what the person picks goes in here.
+    // Only before an export as sound or as MIDI. The box shows them, and what the person picks goes in here.
     std::shared_ptr<ExportOffer> exportOffer = nullptr;
 };
 
@@ -67,14 +67,19 @@ Question savingLosesParts();
 
 // OK
 Question nothingToExport(const Error& why);
+// Try again, OK
+Question exportFolderIsGone(const juce::File& chosen, const juce::File& usual);
+// Other folder, Cancel
+Question folderNotUsed(const juce::File&, const juce::String& why);
 // Export, Cancel
-Question exportSound(const ExportOffer&);
+Question exportSong(const ExportOffer&);
 // The title of the box while an export runs.
 juce::String exporting(const juce::String& fileName);
 // Such as "Left out: tracks 3 and 5 (muted)." Empty when none are.
 juce::String leftOut(const LeftOutTracks&);
 // OK, Show in folder
 Question exported(const juce::File&, const juce::String& leftOut);
+Question midiExported(const juce::File&, const juce::String& leftOut, int tracksInFile);
 Question pictureSaved(const juce::File&);
 // Keep exporting, Cancel export
 Question exportStillRuns(const juce::String& fileName);
@@ -135,6 +140,8 @@ Question cannotWriteBesideTheApp(const AppFolders&);
 Question trouble(const KeeperTrouble&);
 // OK. For files that a save has left. Once it was read, tell the SongKeeper or the FileSaver.
 Question filesLeft(const SaveEnd&);
+// Overwrite, Cancel. The remark is about what is in that file now, and can be empty.
+Question overwriteSong(const juce::String& other, const juce::String& openSong, const juce::String& remark);
 Question songNotRenamed(const juce::String& title, const Error&); // It is saved under its old name.
 Question keptOldSong(const SaveEnd&); // Where the song as it was is now, and why it was kept.
 // OK. For a save that was not finished when the person heard about it.

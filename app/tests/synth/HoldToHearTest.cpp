@@ -53,7 +53,7 @@ TEST_CASE("no note is left sounding, whatever ends the hold")
 
     SUBCASE("the release never arrives")
     {
-        test::wait(300); // The real mouse is not down, which is how a lost release looks.
+        test::waitInRealTime(300); // The real mouse is not down, which is how a lost release looks.
     }
     SUBCASE("the page closes")
     {
@@ -97,12 +97,15 @@ TEST_CASE("choosing a preset plays a short note that ends by itself, also when t
     HoldRig rig;
     test::press(rig.page->titleRow(), "Next sound");
     CHECK(rig.isHeard());
-    SUBCASE("the page stays open") {}
+    SUBCASE("the page stays open")
+    {
+        test::waitInRealTime(700);
+    }
     SUBCASE("the page closes")
     {
         rig.closePage();
+        test::letTimeGoBy(700);
     }
-    test::wait(700);
     CHECK_FALSE(rig.isStillSounding());
 }
 
@@ -119,14 +122,14 @@ TEST_CASE("a held note and a short one never end each other")
         pointer.release();
         rig.run(4800); // Longer than a note that was let go needs to fade.
         CHECK(rig.isHeard());
-        test::wait(700);
+        test::letTimeGoBy(700);
     }
     SUBCASE("the held one sounds on when the time of an earlier short one is over")
     {
         pointer.release();
         test::press(rig.page->titleRow(), "Next sound");
         pointer.press();
-        test::wait(700);
+        test::letTimeGoBy(700);
         CHECK(rig.isHeard());
         pointer.release();
     }
@@ -143,7 +146,7 @@ TEST_CASE("a note that cannot be let go at once is let go later, also when the p
     }
     rig.closePage();
     CHECK(rig.isHeard());
-    test::wait(100);
+    test::letTimeGoBy(100);
     CHECK_FALSE(rig.isStillSounding());
 }
 
@@ -200,6 +203,6 @@ TEST_CASE("a screen reader says the name of the button, and plays a short note")
     CHECK(rig.button().createAccessibilityHandler()->getTitle() == "Hold to hear");
     rig.pressWithScreenReader();
     CHECK(rig.isHeard());
-    test::wait(700);
+    test::waitInRealTime(700);
     CHECK_FALSE(rig.isStillSounding());
 }

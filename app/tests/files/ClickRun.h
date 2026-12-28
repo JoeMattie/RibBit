@@ -1,12 +1,12 @@
 #pragma once
 
-#include "../Messages.h"
+#include "../TimeGoesBy.h"
 
 namespace iconsequence::test {
 
-// Clicks that follow each other in real time, each within the double-click time of the one before. A busy machine can
-// take longer than it should between two of them. The second one is then a new click for the app, and the test has to
-// start again. It does so long before that, because the click itself takes time too.
+// Clicks that follow each other, each within the double-click time of the one before. The time in between goes by at
+// once, but a busy machine can take long for the clicks themselves. The next one is then a new click for the app, and
+// the test has to start again. It does so long before that.
 class ClickRun {
 public:
     static constexpr int doubleClick = 1000;
@@ -14,10 +14,7 @@ public:
     // Call before every click but the first. False when it is too late.
     bool waitForNext(int pause)
     {
-        while (sinceLast() < pause) {
-            deliverMessages();
-            juce::Thread::sleep(1);
-        }
+        letTimeGoBy(pause - sinceLast());
         const auto isInTime = sinceLast() < doubleClick / 2;
         last = juce::Time::getMillisecondCounter();
         return isInTime;
