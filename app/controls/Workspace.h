@@ -200,8 +200,8 @@ public:
     /// Another number whenever a note is armed or not armed any more. What a hand began before that was meant for
     /// something else, so the rest of it must go nowhere.
     int armings() const { return timesArmed; }
-    /// Another number whenever a song has opened or the other of two has come into view. It can have the same instruments,
-    /// but what a hand began before that was not meant for it.
+    /// Another number whenever a song has opened or the other of two has come into view. It can have the same
+    /// instruments, but what a hand began before that was not meant for it.
     int songsShown() const { return timesSongChanged; }
     /// Another number after each Undo and Redo.
     int historySteps() const { return timesInHistory; }
