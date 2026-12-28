@@ -2,6 +2,7 @@
 
 #include "core/playback/Timing.h"
 #include "synth/engine/tests/TwoSongsRig.h"
+#include "tests/support/AllocationCount.h"
 
 #include <doctest/doctest.h>
 
@@ -434,6 +435,45 @@ TEST_CASE("presses that come all at once count in their order, whichever of the 
             CHECK(rig.engine.playhead().state == PlayState::stopped);
             CHECK(rig.engine.playheadInBackground().state == PlayState::stopped);
         });
+    }
+}
+
+TEST_CASE("a Stop for both songs works as long as one of them has room for it, whichever of them plays or waits")
+{
+    for (const bool isOver : {false, true}) {
+        for (const bool isFirstFull : {false, true}) {
+            CAPTURE(isOver);
+            CAPTURE(isFirstFull);
+            TakeoverRig rig(songWithNotes(40), songWithNotes(60));
+            rig.sound.hearFrames(rig.engine, 13000);
+            rig.engine.play({0, 0});
+            rig.sound.hearFrames(rig.engine, isOver ? 6000 : 100);
+            REQUIRE((rig.b().state == PlayState::playing) == isOver);
+            const auto fillQueue = [&] {
+                while (rig.engine.keyUp(0))
+                    ;
+            };
+            if (isFirstFull)
+                rig.engine.changeSongs();
+            fillQueue();
+            if (isFirstFull)
+                rig.engine.changeSongs();
+            CHECK(rig.engine.stopBoth());
+
+            std::vector<float> left(blockFrames), right(blockFrames);
+            const auto before = allocationsOnThisThread();
+            rig.engine.process(left.data(), right.data(), blockFrames);
+            CHECK(allocationsOnThisThread() == before);
+            rig.sound.hearFrames(rig.engine, 10000);
+            CHECK(rig.a().state == PlayState::stopped);
+            CHECK(rig.b().state == PlayState::stopped);
+            CHECK_FALSE(rig.b().isTakingOver);
+
+            fillQueue();
+            rig.engine.changeSongs();
+            fillQueue();
+            CHECK_FALSE(rig.engine.stopBoth());
+        }
     }
 }
 

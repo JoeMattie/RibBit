@@ -146,6 +146,11 @@ void LiveEngine::OpenSong::take(const StopPlaying& stop, OpenSong* other) noexce
     if (std::exchange(plays, false))
         press(stop.press, other);
     player->add(stop);
+    if (!stop.endsBoth || !other)
+        return;
+    other->waitingPlay.reset();
+    if (std::exchange(other->plays, false))
+        other->player->add(stop);
 }
 
 /// What a person does with the song that is heard takes back a Play that waits in the other one.
@@ -413,9 +418,15 @@ bool LiveEngine::stopInBackground()
     return !other || other->inbox.send(StopPlaying{++presses});
 }
 
+// A song whose queue is full gets no new Play either. So never more than one command reaches it beside its queue, and
+// its player has room for that.
 bool LiveEngine::stopBoth()
 {
-    return sendToAll(StopPlaying{++presses});
+    StopPlaying stop{++presses};
+    if (sendToAll(stop))
+        return true;
+    stop.endsBoth = true;
+    return first.inbox.send(stop) || (second && second->inbox.send(stop));
 }
 
 bool LiveEngine::setOptions(const PlayOptions& options)

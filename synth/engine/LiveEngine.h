@@ -121,7 +121,7 @@ public:
     /// The same for the song that is not in view. Does nothing while there is only one.
     bool stopInBackground();
     /// Ends whichever song plays or waits to take over. For a Stop in the song that is still heard while the other one
-    /// may have taken over already.
+    /// may have taken over already. One of them having room for a command is enough.
     bool stopBoth();
 
     /// The group shrinks when some of its places are deleted. When all are, or while there is none, the

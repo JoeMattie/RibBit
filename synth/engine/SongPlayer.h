@@ -39,6 +39,7 @@ struct JumpToPlace {
 };
 struct StopPlaying {
     std::uint64_t press = 0; ///< See PlayFromStep.
+    bool endsBoth = false;   ///< See LiveEngine::stopBoth().
 };
 struct SetPlayOptions {
     PlayOptions options;
