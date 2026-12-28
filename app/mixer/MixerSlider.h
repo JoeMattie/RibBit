@@ -3,6 +3,7 @@
 #include "../controls/EscapableSlider.h"
 #include "../controls/RightClick.h"
 #include "../controls/WheelNotches.h"
+#include "../controls/Workspace.h"
 
 namespace iconsequence::mixer {
 
@@ -37,6 +38,22 @@ public:
 
     RightClick rightClick;
 
+    // For an amount that automation moves while the song plays. A drag keeps what the first one gives, so that the
+    // amount stays under the hand. The second one is the amount that it changes, which is another one than showAmount()
+    // gets then. Escape brings that one back.
+    std::function<HeardControls::Token()> keepStill = [] { return nullptr; };
+    std::function<int()> ownAmount = [this] { return amount(); };
+    // Escape has taken back a drag that has put this into an automation note.
+    std::function<void()> onTakeOutOfNote = [] {};
+
+    // Marks it as one that the automation note on the controls changes. When what a hand does here goes into another
+    // note than before, or into none, this ends a drag that was meant for that one, and returns true.
+    bool showInNote(bool isInNote, const std::optional<AutomationNoteAt>& goesInto);
+    bool isInNote() const { return isChangedByNote; }
+
+    // The tooltip while no note changes this.
+    void explain(const juce::String&);
+
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
@@ -47,12 +64,23 @@ public:
 protected:
     static constexpr float tapSlip = 5.0f; // How far the mouse or a finger may slip during a tap.
 
+    void startedDragging() override;
+    void stoppedDragging() override { hand.reset(); }
+    void valueChanged() override;
+
 private:
     void beforeTakeBack() override { beforeMove(); }
     void tellIfItStays(int before);
+    void describe();
 
     const int perNotch;
     WheelNotches notches;
+    juce::String explanation;
+
+    bool isChangedByNote = false, wasInNoteBeforeDrag = false;
+    std::optional<AutomationNoteAt> noteToChange; // What a hand does here goes into it.
+    HeardControls::Token hand;
+    std::optional<int> ownBeforeDrag; // From the first movement on.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerSlider)
 };

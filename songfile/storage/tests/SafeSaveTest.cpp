@@ -37,9 +37,11 @@ const std::vector<DiskResult> failures{DiskResult::full, DiskResult::inUse, Disk
 
 /// A disk with a folder for songs, and what a test needs to save into it.
 struct Rig {
-    explicit Rig(bool withOldSong) : hadOldSong(withOldSong)
+    explicit Rig(bool withOldSong, bool onStick = false) : hadOldSong(withOldSong), isOnStick(onStick)
     {
         disk.folders = {fs::path("/"), songs, fs::path("/") / "private"};
+        if (isOnStick)
+            disk.drivesThatRenameInSteps = {songs};
         if (withOldSong)
             disk.put(target, oldSong);
         disk.put(other, strange);
@@ -143,7 +145,8 @@ struct Rig {
                 return path;
         return {};
     }
-    fs::path temporary() const { return nameWith(".saving"); }
+    fs::path temporary() const { return whole().empty() ? nameWith(".saving") : whole(); }
+    fs::path whole() const { return nameWith(" new.rib"); } ///< Only on a stick.
     fs::path backup() const { return nameWith(" backup"); }
 
     bool wasReported(const fs::path& path) const { return std::ranges::find(reported, path) != reported.end(); }
@@ -153,8 +156,10 @@ struct Rig {
     {
         CHECK(disk.at(other) == strange);
         const bool oldIsThere = !hadOldSong || disk.at(target) == oldSong || disk.at(backup()) == oldSong;
-        CHECK((oldIsThere || disk.at(target) == newSong));
+        const bool newIsBeside = isOnStick && disk.at(whole()) == newSong; // Under a name that a person can open.
+        CHECK((oldIsThere || newIsBeside || disk.at(target) == newSong));
         CHECK((copyIsThere || disk.at(target) == newSong));
+        CHECK((whole().empty() || disk.at(whole()) == newSong)); // Whoever opens it gets a song.
     }
 
     /// What must be true once everything has been settled on a disk that works.
@@ -202,6 +207,7 @@ struct Rig {
 
     FakeDisk disk;
     bool hadOldSong;
+    bool isOnStick; ///< In ExFAT or FAT32 format, on a Mac.
     bool copyIsThere = true;
     fs::path home;             ///< The app does not know one if this is empty.
     fs::path savedTo = target; ///< Of the last save.
@@ -220,9 +226,9 @@ Names contentsIn(const FakeDisk& disk)
 }
 
 /// How many calls one save makes.
-int callsOfSave(bool replaces)
+int callsOfSave(bool replaces, bool onStick = false)
 {
-    Rig rig(replaces);
+    Rig rig(replaces, onStick);
     REQUIRE(rig.save());
     return rig.disk.calls();
 }
@@ -715,13 +721,15 @@ TEST_CASE("a save looks only a few folders up for its home folder, and never at 
     }
 }
 
-TEST_CASE("a step fails: every call goes on failing until the third start")
+namespace {
+
+void checkEveryFailure(bool onStick)
 {
     for (const bool replaces : {false, true}) {
-        const int calls = callsOfSave(replaces);
+        const int calls = callsOfSave(replaces, onStick);
         for (const DiskResult failure : failures)
             for (int call = 1; call <= calls + 10; ++call) {
-                Rig rig(replaces);
+                Rig rig(replaces, onStick);
                 rig.disk.failFrom(call, failure);
                 const auto end = rig.save();
                 REQUIRE(end);
@@ -739,6 +747,13 @@ TEST_CASE("a step fails: every call goes on failing until the third start")
                 rig.checkSettled();
             }
     }
+}
+
+} // namespace
+
+TEST_CASE("a step fails: every call goes on failing until the third start")
+{
+    checkEveryFailure(false);
 }
 
 TEST_CASE("others at work: another program changes or deletes files after every stop")
@@ -939,6 +954,416 @@ TEST_CASE("the song and its backup are gone after a stop: a file that takes the 
     CHECK(rig.reported == std::vector{rig.newFile});
     CHECK(rig.copyIsThere);
     CHECK(rig.disk.filesIn(notes).empty());
+}
+
+TEST_CASE("the song and its backup are gone after a stop: the only whole file also stays when RibBit looks again "
+          "before the person knows")
+{
+    for (const bool wasThereBefore : {true, false}) {
+        CAPTURE(wasThereBefore);
+        OnlyTheNewFile rig;
+        rig.disk.restart();
+        if (wasThereBefore) // Such as an older copy that somebody has put on the stick.
+            rig.disk.put(target, strange);
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            if (kind == "rename" && path == target)
+                rig.disk.put(target, strange);
+        };
+        SafeSave saver = rig.newRun();
+        for (int look = 1; look <= 3; ++look) {
+            const auto ends = saver.settle();
+            REQUIRE(ends);
+            REQUIRE(ends->size() == 1);
+            CHECK(ends->front().finished);
+            CHECK(!ends->front().saved);
+            CHECK(ends->front().leftThere == std::vector{rig.newFile});
+            CHECK(rig.disk.at(rig.newFile) == newSong);
+            CHECK(rig.disk.at(target) == strange);
+        }
+        rig.startAgain(); // Here the person hears it.
+        CHECK(rig.disk.at(rig.newFile) == newSong);
+        CHECK(rig.copyIsThere);
+        CHECK(rig.disk.filesIn(notes).empty());
+    }
+}
+
+TEST_CASE("another program changes the old file while the new one is written: nothing is left, because the person is "
+          "asked at once")
+{
+    Rig rig(true);
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path&) {
+        if (kind == "read back")
+            rig.disk.put(target, strange);
+    };
+    const auto end = rig.save();
+    REQUIRE(end);
+    CHECK(end->trouble == SaveTrouble::nameIsTaken);
+    CHECK(end->finished);
+    CHECK(end->leftThere.empty());
+    CHECK(rig.disk.at(target) == strange);
+    CHECK(rig.temporary().empty());
+    CHECK(rig.copyIsThere);
+    CHECK(rig.disk.filesIn(notes).empty());
+}
+
+TEST_CASE("the drive goes out at any call of a save, and its empty folder is still there: the save goes on when it is "
+          "back")
+{
+    for (const bool onStick : {false, true})
+        for (const bool replaces : {false, true}) {
+            const int calls = callsOfSave(replaces, onStick);
+            for (int call = 2; call <= calls; ++call) { // When it is out before the first one, no save begins.
+                CAPTURE(onStick);
+                CAPTURE(replaces);
+                CAPTURE(call);
+                Rig rig(replaces, onStick);
+                rig.disk.driveNumbers = {{songs, "4711"}};
+                rig.disk.beforeCall = [&](const std::string&, const fs::path&) {
+                    if (rig.disk.calls() + 1 == call)
+                        rig.disk.takeOutOf(songs);
+                };
+                const auto end = rig.save();
+                rig.disk.beforeCall = {};
+                REQUIRE(end);
+                if (!end->saved) {
+                    CHECK(!end->finished);
+                    CHECK(end->trouble == SaveTrouble::other); // And not that another program has changed the song.
+                }
+                const auto later = rig.start(); // As every ten seconds while the app runs.
+                REQUIRE(later);
+                CHECK(std::ranges::none_of(*later, &SaveEnd::finished));
+                CHECK(rig.disk.filesIn(songs).empty());
+                rig.disk.putBackIn(songs);
+                rig.checkNothingIsLost();
+                rig.reported.clear();
+                rig.startAgain();
+                rig.checkSettled();
+            }
+        }
+}
+
+TEST_CASE("the drive goes out at any call while a stopped save is settled, and its empty folder is still there: that "
+          "goes on when it is back")
+{
+    for (const bool onStick : {false, true})
+        for (const bool backupIsThere : {true, false}) {
+            bool wasOut = true;
+            for (int call = 1; wasOut; ++call) {
+                CAPTURE(onStick);
+                CAPTURE(backupIsThere);
+                CAPTURE(call);
+                Rig rig(true, onStick);
+                rig.disk.driveNumbers = {{songs, "4711"}};
+                rig.disk.beforeCall = [](const std::string& kind, const fs::path& path) {
+                    if (kind == "rename" && path == target)
+                        throw Stopped{};
+                };
+                REQUIRE(!rig.save());
+                if (!backupIsThere)
+                    rig.disk.takeAway(rig.backup());
+                rig.disk.restart();
+                rig.disk.beforeCall = [&](const std::string&, const fs::path&) {
+                    if (rig.disk.calls() + 1 == call)
+                        rig.disk.takeOutOf(songs);
+                };
+                REQUIRE(rig.start());
+                wasOut = rig.disk.calls() >= call;
+                rig.disk.beforeCall = {};
+                if (wasOut)
+                    rig.disk.putBackIn(songs);
+                rig.startAgain();
+                rig.checkSettled();
+                CHECK(rig.disk.at(target) == (backupIsThere ? oldSong : newSong));
+                CHECK(rig.disk.filesIn(songs).size() == 2);
+            }
+        }
+}
+
+TEST_CASE("a stick: before the old song is put aside, the new one gets a name that a person can open, and nothing else "
+          "is left")
+{
+    for (const bool replaces : {false, true}) {
+        Rig rig(replaces, true);
+        fs::path whole;
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            if (kind == "rename" && textOf(path.filename()).ends_with(" backup.rib"))
+                whole = rig.whole();
+        };
+        const auto end = rig.save();
+        REQUIRE(end);
+        CHECK(end->saved);
+        CHECK(end->finished);
+        CHECK(whole.empty() != replaces); // A first save has nothing to put aside.
+        CHECK(rig.disk.filesIn(songs).size() == 2);
+        CHECK(!rig.copyIsThere);
+        rig.checkSettled();
+    }
+}
+
+TEST_CASE("a stick: the app is killed at any point of a save, also within a rename, and a whole song is there after "
+          "the next start")
+{
+    for (const bool replaces : {false, true}) {
+        const int calls = callsOfSave(replaces, true);
+        for (int call = 1; call <= calls; ++call)
+            for (const Moment moment : moments)
+                for (int second = 0; second == 0 || second < 80; ++second) { // 0 as in the test for any other drive.
+                    Rig rig(replaces, true);
+                    CAPTURE(call);
+                    CAPTURE(second);
+                    rig.disk.stopAt(call, moment);
+                    REQUIRE(!rig.save());
+                    rig.checkNothingIsLost();
+                    rig.disk.restart();
+                    rig.disk.stopAt(second, moment);
+                    const bool stoppedAgain = !rig.start();
+                    // The start after that also has to rename the only whole file. When it is stopped within that as
+                    // well, the recovery copy is what is left.
+                    const bool wasInRename =
+                        stoppedAgain && moment == Moment::during && rig.disk.call(second).starts_with("rename ");
+                    if (stoppedAgain && !wasInRename)
+                        rig.checkNothingIsLost();
+                    rig.startAgain();
+                    CHECK(rig.whole().empty());
+                    if (wasInRename && !rig.disk.has(target)) {
+                        CHECK(rig.copyIsThere);
+                        CHECK(rig.disk.filesIn(notes).empty());
+                    } else {
+                        rig.checkSettled();
+                        CHECK((!replaces || rig.disk.has(target)));
+                    }
+                    if (second > 0 && !stoppedAgain)
+                        break;
+                }
+    }
+}
+
+TEST_CASE("a stick: every call goes on failing until the third start")
+{
+    checkEveryFailure(true);
+}
+
+TEST_CASE("a stick: it is taken out in the middle of a save, and the person hears that")
+{
+    const std::string sentence =
+        "The drive was taken out during the save, so put it back and save again, or save somewhere else.";
+    for (const bool onStick : {true, false})
+        for (const char* step : {"make file", "write", "flush", "read back", "rename"}) {
+            CAPTURE(step);
+            Rig rig(true, onStick);
+            rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+                if (kind == step && path.parent_path() == songs)
+                    rig.disk.removedDrives = {songs};
+            };
+            const auto end = rig.save();
+            REQUIRE(end);
+            CHECK(!end->saved);
+            CHECK(!end->finished);
+            CHECK((end->error.message == sentence) == onStick);
+            CHECK(rig.copyIsThere);
+            rig.disk.beforeCall = {};
+            rig.disk.removedDrives.clear();
+            rig.startAgain();
+            rig.checkSettled();
+            CHECK(rig.disk.at(target) == oldSong);
+        }
+}
+
+namespace {
+
+/// A stick was pulled out within a rename of a save, and it has kept both names of that file.
+struct BothNames : Rig {
+    BothNames(bool withOldSong, int stoppedAt) : Rig(withOldSong, true)
+    {
+        disk.keepsBothNames = true;
+        disk.stopAt(stoppedAt, Moment::during);
+        REQUIRE(!save());
+        disk.restart();
+        for (const fs::path& one : disk.filesIn(songs))
+            for (const fs::path& another : disk.filesIn(songs))
+                if (one != another && disk.isSameFile(one, another) == true)
+                    names.push_back(one);
+    }
+
+    /// Stops the first start at this call, if there is one, and says whether that has happened.
+    bool startTwice(int stoppedAt, Moment moment)
+    {
+        disk.stopAt(stoppedAt, moment);
+        const bool isStopped = !start();
+        startAgain();
+        return isStopped;
+    }
+
+    void checkEveryFileIsWhole() const
+    {
+        for (const fs::path& file : disk.filesIn(songs))
+            CHECK((disk.at(file) == oldSong || disk.at(file) == newSong || disk.at(file) == strange));
+    }
+
+    std::vector<fs::path> names; ///< The two that lead to one file. None when no rename was under way.
+};
+
+/// Does this for each rename of a save.
+void forEachRename(const std::function<void(bool replaces, int call)>& work)
+{
+    int renames = 0;
+    for (const bool replaces : {false, true}) {
+        const int calls = callsOfSave(replaces, true);
+        for (int call = 1; call <= calls; ++call)
+            if (BothNames(replaces, call).names.size() == 2) {
+                CAPTURE(replaces);
+                CAPTURE(call);
+                work(replaces, call);
+                ++renames;
+            }
+    }
+    CHECK(renames == 4);
+}
+
+} // namespace
+
+TEST_CASE("a stick keeps both names of a file: neither goes, the song stays whole, and the person hears what to do")
+{
+    forEachRename([](bool replaces, int call) {
+        for (const Moment moment : moments)
+            for (int second = 0; second == 0 || second < 80; ++second) {
+                CAPTURE(second);
+                BothNames rig(replaces, call);
+                const bool stoppedAgain = rig.startTwice(second, moment);
+                rig.checkEveryFileIsWhole();
+                rig.checkNothingIsLost();
+                CHECK(rig.disk.at(target).has_value());
+                CHECK(rig.disk.filesIn(notes).empty());
+                for (const fs::path& name : rig.names) {
+                    CHECK(rig.disk.has(name));
+                    CHECK((name == target || rig.wasReported(name)));
+                }
+                if (second > 0 && !stoppedAgain)
+                    break;
+            }
+    });
+}
+
+TEST_CASE("a stick keeps both names of a file: the message says so, and nothing more is written under either name")
+{
+    forEachRename([](bool replaces, int call) {
+        BothNames rig(replaces, call);
+        const auto ends = rig.start();
+        REQUIRE(ends);
+        REQUIRE(ends->size() == 1);
+        CHECK(ends->front().finished);
+        CHECK(ends->front().error.message ==
+              "The drive was taken out in the middle of a save, and now two names on it lead to the same data. The file "
+              "is still whole, but deleting one of them would damage it. So copy it to your computer first, and then let "
+              "Disk Utility check the drive.");
+
+        const auto before = contentsIn(rig.disk);
+        FileToSave next = rig.file();
+        for (const fs::path& name : rig.names) {
+            next.target = name;
+            next.mayReplace.agreed = checksumOf(*rig.disk.at(name));
+            const auto end = rig.save(next);
+            REQUIRE(end);
+            CHECK(!end->saved);
+            CHECK(end->trouble == SaveTrouble::driveIsNotSafe);
+            CHECK(end->error.message ==
+                  "The drive was taken out in the middle of a save, and now two names on it lead to the same data. Save "
+                  "on your computer instead, and then let Disk Utility check the drive.");
+            CHECK(whyNotSave(rig.disk, name, 1).has_value());
+        }
+        CHECK(contentsIn(rig.disk) == before);
+
+        next.target = songs / "Another name.rib";
+        CHECK(rig.save(next)->saved);
+        rig.checkEveryFileIsWhole();
+    });
+}
+
+TEST_CASE("a stick kept both names of a file, and macOS has made one of them empty: the song has its name, and nothing "
+          "else is left")
+{
+    forEachRename([](bool replaces, int call) {
+        for (const bool toTheFirst : {true, false})
+            for (const Moment moment : {Moment::before, Moment::after})
+                for (int second = 0; second == 0 || second < 80; ++second) {
+                    CAPTURE(toTheFirst);
+                    CAPTURE(second);
+                    BothNames rig(replaces, call);
+                    rig.disk.giveDataToOneName(toTheFirst);
+                    const bool stoppedAgain = rig.startTwice(second, moment);
+                    rig.checkSettled();
+                    rig.checkEveryFileIsWhole();
+                    CHECK((rig.disk.has(target) || !replaces));
+                    CHECK(rig.disk.filesIn(songs).size() == (rig.disk.has(target) ? 2U : 1U));
+                    CHECK(rig.reported.empty());
+                    if (second > 0 && !stoppedAgain)
+                        break;
+                }
+    });
+}
+
+TEST_CASE("a stick: an empty file that somebody else has made keeps its name")
+{
+    SUBCASE("without a save before")
+    {
+        Rig rig(false, true);
+        rig.disk.put(target, "");
+        CHECK(rig.save()->trouble == SaveTrouble::nameIsTaken);
+        CHECK(rig.disk.at(target) == "");
+    }
+    SUBCASE("after a save that was stopped before its new file was whole")
+    {
+        Rig rig(false, true);
+        rig.disk.beforeCall = [](const std::string& kind, const fs::path&) {
+            if (kind == "read back")
+                throw Stopped{};
+        };
+        CHECK(!rig.save());
+        rig.disk.beforeCall = {};
+        rig.disk.put(target, "");
+        rig.startAgain();
+        CHECK(rig.disk.at(target) == "");
+    }
+    SUBCASE("after a complete save that could not tidy up")
+    {
+        Rig rig(true, true);
+        rig.disk.failEvery("remove", " backup", DiskResult::inUse);
+        CHECK(!rig.save()->finished);
+        rig.disk.repair();
+        const fs::path backup = rig.backup();
+        rig.disk.put(target, "");
+        rig.startAgain();
+        CHECK(rig.disk.at(target) == "");
+        CHECK(rig.disk.at(backup) == oldSong);
+        CHECK(rig.wasReported(backup));
+    }
+}
+
+TEST_CASE("a stick: the new file of a save is told from a song by the note, and only as long as there is one")
+{
+    Rig rig(true, true);
+    rig.disk.beforeCall = [](const std::string& kind, const fs::path& path) {
+        if (kind == "rename" && path == target)
+            throw Stopped{};
+    };
+    REQUIRE(!rig.save());
+    rig.disk.beforeCall = {};
+    rig.disk.restart();
+    const fs::path newFile = rig.whole();
+    REQUIRE(rig.disk.at(newFile) == newSong);
+    const fs::path theirs = songs / "Something new.rib";
+    rig.disk.put(theirs, strange);
+    const std::vector<fs::path> folders{fs::path("/") / "none", notes};
+    const auto isOfSave = [&](const fs::path& file) { return isNewFileOfSave(rig.disk, folders, file); };
+    CHECK(isOfSave(newFile));
+    CHECK(!isOfSave(theirs));
+    CHECK(!isOfSave(rig.backup())); // The old song. It is shown, because it can be opened.
+    CHECK(!isOfSave(target));
+    CHECK(!isNewFileOfSave(rig.disk, {}, newFile));
+
+    REQUIRE(rig.start());
+    rig.disk.put(newFile, newSong); // Somebody has copied it before.
+    CHECK(!isOfSave(newFile));
 }
 
 TEST_CASE("temporary file without a checksum: it stays, whoever it belongs to")

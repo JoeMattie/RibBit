@@ -2,7 +2,9 @@
 #include "EqView.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdlib>
 
 namespace iconsequence::mixer {
 
@@ -25,6 +27,11 @@ juce::String percent(int amount)
 juce::String milliseconds(int count)
 {
     return juce::String(count) + " ms";
+}
+
+juce::String wholeDecibels(int count)
+{
+    return (count < 0 ? juce::String::charToString(0x2212) : juce::String{}) + juce::String(std::abs(count)) + " dB";
 }
 
 juce::String tenthsOfSecond(int count)
@@ -104,6 +111,49 @@ EffectSetting frequency(const char* name, const char* explanation)
     return result;
 }
 
+// The times of a slider. They sound about equally far apart. A song from elsewhere can have any other one.
+struct Attacks {
+    static constexpr std::array all{1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 12, 14, 16, 18,
+                                    20, 22, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 90, 100};
+};
+struct Releases {
+    static constexpr std::array all{20,  22,  25,  30,  35,  40,  45,   50,   55,   60,   70,   80,   90,  100,
+                                    110, 120, 130, 140, 150, 160, 180,  200,  220,  250,  300,  350,  400, 450,
+                                    500, 550, 600, 700, 800, 900, 1000, 1100, 1200, 1400, 1600, 1800, 2000};
+};
+
+template <typename Times>
+int placeNearest(int wanted)
+{
+    const auto isNearer = [wanted](int one, int other) { return std::abs(one - wanted) < std::abs(other - wanted); };
+    const auto place = std::min_element(Times::all.begin(), Times::all.end(), isNearer) - Times::all.begin();
+    // A time in between is never at an end of the slider, so that it can go both ways.
+    const int last = static_cast<int>(Times::all.size()) - 1;
+    return std::clamp(static_cast<int>(place), wanted == Times::all.front() ? 0 : 1,
+                      wanted == Times::all.back() ? last : last - 1);
+}
+
+template <auto member, typename Times>
+EffectSetting timeAmong(const char* name, const char* explanation)
+{
+    using Kind = decltype(kindWith(member));
+    using Value = decltype(valueIn(member));
+    static_assert(Times::all.front() == Value::lowest && Times::all.back() == Value::highest);
+    EffectSetting result{
+        name,
+        explanation,
+        0,
+        static_cast<int>(Times::all.size()) - 1,
+        [](const Effect& effect) { return placeNearest<Times>((std::get<Kind>(effect).*member).value()); },
+        [](Effect& effect, int place) {
+            std::get<Kind>(effect).*member = Value{Times::all[static_cast<size_t>(place)]};
+        },
+        [](int place) { return milliseconds(Times::all[static_cast<size_t>(place)]); }};
+    result.copy = [](Effect& to, const Effect& from) { std::get<Kind>(to).*member = std::get<Kind>(from).*member; };
+    result.exactText = [](const Effect& effect) { return milliseconds((std::get<Kind>(effect).*member).value()); };
+    return result;
+}
+
 EffectKind delay()
 {
     return {
@@ -142,12 +192,17 @@ EffectSetting reverbLength()
 // The gap is in milliseconds, or in steps with Sync. Each has an amount of its own, which stays while the other counts.
 EffectRow reverbGap()
 {
-    auto inTime = setting<&Reverb::gap>(
-        "Gap", "The time from a sound to its reverb. A longer one keeps the sound clear", milliseconds);
+    auto inTime = setting<&Reverb::gap>("Gap",
+                                        "The time from a sound to its reverb. A longer one keeps the sound clear. "
+                                        "A long reverb needs up to 22 ms for its first sound",
+                                        milliseconds);
     inTime.isShown = [](const Effect& effect) { return !std::get<Reverb>(effect).gapSync; };
     inTime.perNotch = 5;
     auto inSteps = setting<&Reverb::gapSteps>(
-        "Gap", "The time from a sound to its reverb. It follows the tempo. Four steps are one beat", tenthsOfStep);
+        "Gap",
+        "The time from a sound to its reverb. It follows the tempo. Four steps are one beat. "
+        "A long reverb needs up to 22 ms for its first sound",
+        tenthsOfStep);
     inSteps.isShown = [](const Effect& effect) { return std::get<Reverb>(effect).gapSync; };
     const EffectButton sync{"Sync", "Gap sync",
                             "On, Gap is in steps and follows the tempo. Off, it is in milliseconds.",
@@ -196,6 +251,35 @@ EffectKind filter()
             "Tracks go through this effect"};
 }
 
+juce::String ratioText(int halves)
+{
+    return juce::String(halves / 2) + (halves % 2 == 0 ? ":1" : ".5:1");
+}
+
+EffectKind compressor()
+{
+    EffectKind kind{
+        "Compressor",
+        Compressor{},
+        {
+            {{setting<&Compressor::threshold>(
+                "Threshold", "Sounds that are louder than this get quieter. At 0 dB, a track fills its level meter",
+                wholeDecibels)}},
+            {{setting<&Compressor::ratio>("Ratio",
+                                          "How much quieter they get. At 4:1, 4 dB over Threshold become 1 dB. At "
+                                          "1:1, only Gain changes something",
+                                          ratioText)}},
+            {{timeAmong<&Compressor::attack, Attacks>(
+                "Attack", "How long it takes to get quieter. A longer one keeps the beginning of each sound")}},
+            {{timeAmong<&Compressor::release, Releases>("Release",
+                                                        "How long it takes to come back after a loud sound")}},
+            {{setting<&Compressor::gain>("Gain", "Makes everything that goes through louder again", gainText)}},
+        },
+        "Tracks go through this effect together"};
+    kind.shortName = "Comp";
+    return kind;
+}
+
 EffectKind eq()
 {
     return {"EQ", Eq{}, {}, "Tracks go through this effect", [](AppContext& context) -> std::unique_ptr<LargeView> {
@@ -206,7 +290,7 @@ EffectKind eq()
 
 const std::vector<EffectKind>& effectKinds()
 {
-    static const std::vector<EffectKind> kinds{delay(), reverb(), filter(), eq()};
+    static const std::vector<EffectKind> kinds{delay(), reverb(), filter(), eq(), compressor()};
     return kinds;
 }
 
@@ -218,10 +302,19 @@ const EffectKind* kindOf(const Effect& effect)
     return kind == kinds.end() ? nullptr : &*kind;
 }
 
-juce::String nameOf(const Effect& effect)
+juce::String shortNameOf(const Effect& effect)
 {
     const auto* kind = kindOf(effect);
-    return kind == nullptr ? "" : kind->name;
+    if (kind == nullptr)
+        return {};
+    return kind->shortName != nullptr ? kind->shortName : kind->name;
+}
+
+juce::String gainText(int halfDecibels)
+{
+    const auto minus = juce::String::charToString(0x2212);
+    const auto sign = halfDecibels > 0 ? juce::String{"+"} : halfDecibels < 0 ? minus : juce::String{};
+    return sign + juce::String(std::abs(halfDecibels) / 2.0, 1) + " dB";
 }
 
 } // namespace iconsequence::mixer

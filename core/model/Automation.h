@@ -21,6 +21,7 @@ namespace iconsequence {
 ///                             the first oscillator or, such as glide_time, to the whole sound.
 ///   instrument.6.oscillator.2.cutoff   the same for one of its other oscillators, 2 to 4
 ///   track.3.volume            the fader of track 3, from 0 to 100, and track.3.mute and track.3.solo, "on" or "off"
+///   track.3.send_5            what track 3 sends to FX 5, from 0 to 100, whatever effect stands there
 ///   master.volume             from 0 to 100
 ///   own_instrument.2.cutoff   the same for the second of the four tracks that the pattern stands on, and for the
 ///   own_track.2.volume        instrument with the number of that track. These go along to another row.
@@ -63,5 +64,10 @@ struct ControlName {
 
     friend bool operator==(const ControlName&, const ControlName&) = default;
 };
+
+/// What a send is called as a setting of a track: "send_5" for FX 5, the place that counts 4 from 0.
+std::string nameOfSend(int place);
+/// The way back. Empty for every other setting.
+std::optional<int> placeOfSend(std::string_view setting);
 
 } // namespace iconsequence

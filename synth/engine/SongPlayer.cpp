@@ -9,7 +9,7 @@
 namespace iconsequence {
 
 // An export keeps a player on the stack of its thread. A Mac gives that 512 KB, and Windows gives a program 1 MB.
-static_assert(sizeof(SongPlayer) <= 20 * 1024);
+static_assert(sizeof(SongPlayer) <= 24 * 1024);
 
 namespace {
 
@@ -82,8 +82,8 @@ bool SongPlayer::isAtRest() const
 {
     const auto sounds = [](const SoundedNote& note) { return note.state != Sounding::nothing; };
     const bool isBusy = sequencer.state() == PlayState::playing || !waiting.empty() || heard.hasChanges();
-    return !isBusy && isSilent() && metronome.isSilent() && std::ranges::none_of(sounded, sounds)
-        && std::ranges::none_of(previews, sounds);
+    return !isBusy && synth.isSilent() && mixer.isAtRest() && metronome.isSilent()
+        && std::ranges::none_of(sounded, sounds) && std::ranges::none_of(previews, sounds);
 }
 
 bool SongPlayer::takeRefusal()
@@ -149,33 +149,32 @@ Levels SongPlayer::renderSlice(
         times->afterPart(sequencer, song.song(), out.frames());
     const std::span<const float> click = metronome.afterPart(sequencer, out.frames());
     releaseSounded(firstSongEvent, out.frames());
-    const bool isAutomated = followAutomation(song, out.frames());
+    const bool stepHasBegun = std::exchange(stepSeen, sequencer.stepsStarted()) != sequencer.stepsStarted();
+    const bool isAutomated = followAutomation(song, out.frames(), stepHasBegun);
+    if (stepHasBegun && sequencer.startedAnew() && synth.isSilent())
+        mixer.startAfresh(); // The first note must not begin while faders and effects are still on their way.
     const TrackBlocks tracks = buffers.blocks(out.frames());
     const TrackBlocks earlier = earlierBuffers.blocks(out.frames());
     const double stepFrames = sequencer.stepLength(song.song());
     synth.render(events, isAutomated ? heard.instruments() : song.instruments(), stepFrames, tracks, earlier);
     const Song& saved = song.song();
     const MixSettings settings{.faders = isAutomated ? heard.faders() : fadersOf(saved.tracks, saved.masterVolume),
-        .rack = rackOf(saved),
+        .rack = isAutomated ? heard.rack() : rackOf(saved),
         .stepFrames = stepFrames};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, saved.masterVolume}); // So that automation never hides the click.
 }
 
 /// Makes the changes of a step that has begun, before its notes are heard. False when the song sounds as it is.
-bool SongPlayer::followAutomation(const PlayableSong& song, int frameCount)
+bool SongPlayer::followAutomation(const PlayableSong& song, int frameCount, bool stepHasBegun)
 {
-    const bool stepHasBegun = std::exchange(stepSeen, sequencer.stepsStarted()) != sequencer.stepsStarted();
     const int framesBefore = stepHasBegun ? 0 : framesSinceSlide;
     framesSinceSlide = (framesBefore + frameCount) % framesPerSlide;
     if (song.automation().isEmpty() && !heard.hasChanges())
         return false;
     heard.follow(song);
-    if (stepHasBegun) {
+    if (stepHasBegun)
         heard.beginStep(song, sequencer);
-        if (sequencer.startedAnew() && synth.isSilent())
-            mixer.startAfresh(); // The first note must not begin while the faders are still on their way.
-    }
     if (sequencer.state() == PlayState::playing && framesBefore == 0)
         heard.slide(song, sequencer, sequencer.ticksInColumn(song.song(), frameCount));
     return true;

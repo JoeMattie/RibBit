@@ -131,7 +131,7 @@ void EffectCard::paint(juce::Graphics& g)
     auto words = onButton.getBounds().withLeft(onButton.getRight() + besideName).withRight(takeOut.getX());
     g.drawText(getName(), words.removeFromLeft(placeNameWidth), juce::Justification::centredLeft, false);
     g.setFont(look::font::label());
-    g.drawText(nameOf(shown), words, juce::Justification::centredLeft, false);
+    g.drawText(shortNameOf(shown), words, juce::Justification::centredLeft, false);
 }
 
 void EffectCard::resized()

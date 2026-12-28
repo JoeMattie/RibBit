@@ -7,8 +7,16 @@ inline constexpr int framesPerSlide = 64;
 
 /// A setting as it is heard now, in the unit of the song. While automation slides it, it stands between whole numbers.
 struct HeardValue {
+    /// Always inside the range of the setting. A Cutoff or a Length of 0 would give infinity.
     float now = 0;
-    bool slides = false; ///< Another value comes after framesPerSlide, so this one has to be reached by then.
+
+    /// Only for a small step from the value before, on a slide or at its end. It is reached within framesPerSlide, when
+    /// the next one comes. Everything else takes 20 ms, or it would click: the first value of a slide, because the
+    /// control may have stood elsewhere, and what comes with a note without Glide, a pattern that comes round, a jump
+    /// or a new Play.
+    /// Times cannot go quickly. Those of a delay, and the Gap and the echo times of a reverb, always fade in 20 ms, one
+    /// after the other.
+    bool slides = false;
 
     friend bool operator==(const HeardValue&, const HeardValue&) = default;
 };

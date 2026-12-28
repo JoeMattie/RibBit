@@ -14,7 +14,7 @@ public:
     // Screen readers say the title before the name of each setting. The height has room for that many rows.
     EffectControls(const EffectKind&, const juce::String& title, int rowsInHeight = 5);
 
-    void show(const Effect&); // Whatever stands in the place now.
+    void show(const Effect&);           // Whatever stands in the place now.
     void showHint(const juce::String&); // In the place of the note of the effect. Empty to show that again.
     void forgetInput();
 

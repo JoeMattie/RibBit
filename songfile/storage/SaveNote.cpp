@@ -27,6 +27,8 @@ void apply(std::string_view name, const std::string& value, SaveNote& note)
         note.name = value;
     else if (name == "temporary")
         note.temporary = value;
+    else if (name == "whole")
+        note.whole = value;
     else if (name == "backup")
         note.backup = value;
     else if (name == "replaces")
@@ -60,6 +62,8 @@ std::string firstLine(const SaveNote& note)
         .add("temporary", note.temporary)
         .add("backup", note.backup)
         .add("replaces", note.replaced ? note.replaced->toText() : std::string(noFile));
+    if (!note.whole.empty())
+        line.add("whole", note.whole);
     if (note.newestCopy)
         line.add("newestCopy", std::to_string(*note.newestCopy));
     if (!note.mark.empty())
