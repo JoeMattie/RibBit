@@ -4,6 +4,8 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
+
 using namespace iconsequence;
 using namespace iconsequence::test;
 
@@ -48,6 +50,74 @@ struct TwoOnPage : PageWithButtons {
     SongAside other{app.editor.song()};
 };
 
+/// Two long songs, both in the middle, so that every button that repeats can go on for a while in each of them.
+struct TwoLongOnPage : PageWithButtons {
+    TwoLongOnPage()
+    {
+        for (int opened = 0; opened < 2; ++opened) {
+            open();
+            change();
+        }
+    }
+
+    void open()
+    {
+        constexpr int columns = 400;
+        const Pattern pattern{.id = patternWithNumber(100)};
+        Song longSong = songOf(pattern);
+        longSong.order = inFirstRow(std::vector<PatternId>(columns, pattern.id));
+        REQUIRE(workspace.openSong(longSong).ok());
+        workspace.goToSlot({columns / 2, 0});
+        deliverMessages();
+    }
+
+    void change()
+    {
+        workspace.swapSong(other);
+        deliverMessages();
+    }
+
+    /// Counts the clicks of this button from now on, also those that change nothing.
+    juce::Button& watch(const char* title)
+    {
+        auto& button = find(page, title);
+        button.onClick = [this, click = button.onClick] {
+            ++clicks;
+            click();
+        };
+        return button;
+    }
+
+    /// Whether the held button clicks again and again by itself. A busy computer can be late with it.
+    bool repeats()
+    {
+        const int enough = clicks + 2;
+        for (int waited = 0; waited < longestWait && clicks < enough; ++waited)
+            waitForTimers(10);
+        return clicks >= enough;
+    }
+
+    /// How often it clicks in a time that is long enough for each of these buttons to repeat.
+    int clicksMeanwhile()
+    {
+        const int before = clicks;
+        bool isOver = false;
+        juce::TimedCallback end{[&isOver] { isOver = true; }};
+        end.startTimer(300); // The arrows for the pages are the slowest, with 200.
+        for (int waited = 0; waited < longestWait && !isOver; ++waited)
+            waitForTimers(10);
+        REQUIRE(isOver);
+        return clicks - before;
+    }
+
+    static constexpr int longestWait = 500; // Times 10 milliseconds.
+    int clicks = 0;
+    SongAside other;
+};
+
+constexpr std::array thatRepeat{"Slower",         "Faster",               "Scroll back",
+                                "Scroll forward", "Lower pattern number", "Higher pattern number"};
+
 } // namespace
 
 TEST_CASE("a button that is held when another song comes into view does nothing there until its next press")
@@ -55,7 +125,7 @@ TEST_CASE("a button that is held when another song comes into view does nothing 
     using Source = juce::MouseInputSource::InputSourceType;
     for (const Source source : {Source::mouse, PageWithButtons::pen}) {
         for (const char* title : {"Paste", "Clear", "Play", "Faster", "Clone", "Next instrument"}) {
-            CAPTURE(title);
+            CAPTURE(juce::String{title});
             CAPTURE(source == Source::mouse);
             TwoOnPage rig;
             auto& button = find(rig.page, title);
@@ -79,6 +149,55 @@ TEST_CASE("a button that is held when another song comes into view does nothing 
             rig.change();
             CHECK(rig.app.editor.song() == left.song);
         }
+    }
+}
+
+TEST_CASE("a button that repeats stops at another song until its next press, also when a second finger taps it there")
+{
+    for (const char* title : thatRepeat) {
+        CAPTURE(juce::String{title});
+        TwoLongOnPage rig;
+        auto& button = rig.watch(title);
+        REQUIRE(button.isEnabled());
+        rig.window.press(button, rig.time += 1000);
+        REQUIRE(rig.repeats());
+
+        rig.change();
+        REQUIRE(button.isEnabled());
+        const Song untouched = rig.app.editor.song();
+        rig.clicks = 0;
+        rig.touchButton(title); // The mouse holds it all the while.
+        CHECK(rig.clicksMeanwhile() == 0);
+        CHECK(rig.app.editor.song() == untouched);
+        rig.change();
+        CHECK(rig.clicksMeanwhile() == 0);
+
+        rig.window.release(button, rig.time += 1000);
+        deliverMessages();
+        CHECK(rig.clicks == 0);
+        rig.clickButton(title);
+        CHECK(rig.clicks == 1);
+    }
+}
+
+TEST_CASE("a button that repeats stops at a song that is opened until its next press")
+{
+    for (const char* title : thatRepeat) {
+        CAPTURE(juce::String{title});
+        TwoLongOnPage rig;
+        auto& button = rig.watch(title);
+        rig.window.press(button, rig.time += 1000);
+        REQUIRE(rig.repeats());
+
+        rig.open();
+        REQUIRE(button.isEnabled());
+        rig.clicks = 0;
+        CHECK(rig.clicksMeanwhile() == 0);
+        rig.window.release(button, rig.time += 1000);
+        deliverMessages();
+        CHECK(rig.clicks == 0);
+        rig.clickButton(title);
+        CHECK(rig.clicks == 1);
     }
 }
 

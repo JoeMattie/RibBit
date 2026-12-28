@@ -24,6 +24,9 @@ public:
     // Call it for a click or a key that the page has refused while this is in front. The answers start to wait again.
     void pressWasLost();
 
+    // Call it when somebody wants to close the app. The box says from then on that the closing waits for an answer.
+    void sayThatClosingWaits();
+
     // Call it when the app comes back from behind another window. DeliberatePress hears of that by itself.
     void windowCameBack();
 
@@ -49,6 +52,7 @@ private:
     const Question question;
     juce::AttributedString text;
     juce::TextEditor lines;
+    juce::Label closing; // Hidden until the app should close.
     std::unique_ptr<ExportChoicesView> choices; // Null for most questions.
     juce::OwnedArray<juce::TextButton> answers;
     juce::OwnedArray<DeliberatePress> deliberatePresses;

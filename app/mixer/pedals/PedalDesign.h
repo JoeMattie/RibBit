@@ -13,6 +13,8 @@ struct PedalLetters {
 struct SoundNow {
     float squashed = 0;        // By how many dB a compressor makes the sound quieter at this moment.
     double sampleRate = 48000; // Of the sound device, because very high tones sound a little different with each.
+    float needle = -48;        // How loud a reverb is, in dB. 0 is the full level of a track.
+    double swum = 0;           // For how many seconds the fish have swum.
 };
 
 // How one kind of effect looks as a pedal. All places are in page units from the top left corner of its picture.
@@ -35,6 +37,7 @@ struct PedalDesign {
 
     PedalLetters letters = {};
     std::optional<PedalLetters> titleLetters = {}; // If the title and the cross stand on another material.
+    std::optional<PedalLetters> litLetters = {};   // If a button that is on needs others, because it is so light.
 
     juce::Rectangle<int> place, kind; // The title, such as FX 1 and Delay.
     juce::Rectangle<int> remove;      // The cross.
@@ -45,12 +48,12 @@ struct PedalDesign {
 
     // What shows the settings, such as a small screen. It draws only in here.
     juce::Rectangle<int> screen = {};
-    std::function<void(juce::Graphics&, const Effect&, const SoundNow&)> paintScreen =
-        [](juce::Graphics&, const Effect&, const SoundNow&) {};
-
-    std::function<void(juce::Graphics&)> paintName = [](juce::Graphics&) {};
+    // A design has to say how both are drawn, also when there is nothing to draw. Without that it fits no effect.
+    std::function<void(juce::Graphics&, const Effect&, const SoundNow&)> paintScreen = {};
+    std::function<void(juce::Graphics&)> paintName = {};
 
     const PedalLetters& lettersOfTitle() const { return titleLetters ? *titleLetters : letters; }
+    const PedalLetters& lettersOfButton(bool isOn) const { return isOn && litLetters ? *litLetters : letters; }
 };
 
 // The line of an SVG file, for a name that is written by hand.

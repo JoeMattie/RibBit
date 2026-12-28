@@ -73,7 +73,7 @@ PlacesOnShelf placesOnShelf(const std::vector<std::optional<int>>& widths, int r
     return places;
 }
 
-EffectShelf::EffectShelf(WidthOf widthOfKind) : widthOf(std::move(widthOfKind))
+EffectShelf::EffectShelf()
 {
     constexpr bool vertically = false, horizontally = true;
     setScrollBarsShown(vertically, horizontally);
@@ -103,8 +103,8 @@ void EffectShelf::add(EffectCard& card)
         control.setViewportIgnoreDragFlag(true); // A press there is not for the shelf.
         control.addKeyListener(this);
     });
-    for (auto* box : card.boxes())
-        box->isWheelTaken = [this](const auto& event, const auto& wheel) {
+    for (const auto& each : card.boxes())
+        each.box.isWheelTaken = [this](const auto& event, const auto& wheel) {
             constexpr bool isOverSlider = true;
             return takeWheel(event, wheel, isOverSlider);
         };
@@ -139,7 +139,7 @@ void EffectShelf::arrange()
     std::vector<std::optional<int>> widths;
     for (const auto& effect : shown) {
         const auto* kind = kindOf(effect);
-        widths.push_back(kind != nullptr ? std::optional{widthOf(*kind)} : std::nullopt);
+        widths.push_back(kind != nullptr ? std::optional{kind->width} : std::nullopt);
     }
     if (std::exchange(places, placesOnShelf(widths, getWidth())) != places)
         letGoOfSliders();

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/EffectControls.h"
 #include "core/model/Song.h"
 #include "synth/instruments/ControlTable.h"
 
@@ -14,7 +15,7 @@
 namespace iconsequence {
 
 /// The controls of a song that automation notes can change have numbers here, so that the sound thread needs no names.
-/// First come the settings of all instruments that a song can have, then the tracks, then the master volume.
+/// First come the settings of all instruments that a song can have, then the tracks, the master volume and the effects.
 namespace automated {
 
 enum class TrackControl { volume, mute, solo, firstSend, count = firstSend + effectPlaceCount };
@@ -23,7 +24,8 @@ inline constexpr std::size_t controlsOfTrack = static_cast<std::size_t>(TrackCon
 inline constexpr std::size_t controlsOfInstrument = mostOscillators * controlCount;
 inline constexpr std::size_t firstOfTracks = InstrumentNumber::highest * controlsOfInstrument;
 inline constexpr std::size_t masterVolume = firstOfTracks + trackCount * controlsOfTrack;
-inline constexpr std::size_t count = masterVolume + 1;
+inline constexpr std::size_t firstOfEffects = masterVolume + 1;
+inline constexpr std::size_t count = firstOfEffects + effectPlaceCount * effectControlCount;
 
 /// Where in the rack a send goes to, from 0.
 constexpr std::size_t placeOf(TrackControl send)
@@ -50,6 +52,20 @@ struct Setting {
     }
 };
 
+/// A setting of an effect. Each place has all settings of all kinds, though only one kind can stand there.
+struct EffectSetting {
+    std::size_t place;   ///< In the rack, from 0.
+    std::size_t control; ///< In effectControls().
+
+    constexpr std::size_t number() const { return firstOfEffects + place * effectControlCount + control; }
+
+    /// The way back, for a number from firstOfEffects on.
+    static constexpr EffectSetting from(std::size_t number)
+    {
+        return {(number - firstOfEffects) / effectControlCount, (number - firstOfEffects) % effectControlCount};
+    }
+};
+
 /// The number of a control. An own name of a pattern counts as the one in the first row. Empty for a control that only a
 /// newer app has.
 std::optional<std::size_t> numberOf(const ControlName& name);
@@ -64,7 +80,7 @@ ControlValue toStore(std::size_t number, float value);
 struct PreparedChange {
     std::uint16_t control;
     std::uint16_t perRow; ///< How much further on the control is with each row, for one that belongs to the row.
-    float value;          ///< As in InstrumentSound. A volume or a send goes from 0 to 100, and a switch is 0 or 1.
+    float value;          ///< As in InstrumentSound or in the effect. A volume or a send goes to 100, a switch to 1.
     bool slides = false;  ///< The control gets to the value on this step, and is on its way before.
     std::uint8_t track = 0; ///< Where the note stands in its pattern.
 
@@ -100,8 +116,8 @@ struct Surroundings {
     std::span<const Column> after = {};
 };
 
-/// What the song itself has for a control. Empty for an instrument that it does not have, and for an oscillator that is
-/// off.
+/// What the song itself has for a control. Empty for an instrument that it does not have, for an oscillator that is off
+/// and for an effect that does not stand in this place.
 std::optional<float> valueInSong(std::size_t control, const Song& song, std::span<const InstrumentSound> sounds);
 
 /// The automation of a song, worked out for the sound thread. It never changes, and empty it takes no memory.

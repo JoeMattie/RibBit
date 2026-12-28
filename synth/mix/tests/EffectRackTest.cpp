@@ -304,6 +304,64 @@ TEST_CASE("a send that automation slides is never later than one of its values")
     CHECK(furthest < 1.2f / pieces); // The high cut of the delay takes a moment, too.
 }
 
+TEST_CASE("effects come and go while automation slides them just as they do at rest")
+{
+    const Delay delay{.left = EchoSteps{1}, .right = EchoSteps{1}, .volume = Volume{80}};
+    const TrackFilter filter{.type = TrackFilter::Type::high, .cutoff = Cutoff{100}, .resonance = Resonance{30}};
+    const Reverb reverb{.length = ReverbLength{500}};
+    const auto off = [](auto effect) {
+        effect.isOn = false;
+        return effect;
+    };
+    const std::vector<Effect> oneAfterTheOther{delay, off(delay), delay, NoEffect{}, filter, off(filter), filter, reverb,
+        off(reverb), reverb, filter, delay, NoEffect{}, reverb, delay};
+
+    // The slides stand still. So only their marks make a difference, if anything does.
+    const auto wantedFor = [](const Song& song, bool slides) {
+        HeardRack wanted = rackOf(song);
+        for (auto& sends : wanted.sends)
+            sends[0].slides = slides;
+        std::vector<HeardValue*> settings;
+        if (auto* echoes = std::get_if<HeardDelay>(&wanted.effects[0]))
+            settings = {&echoes->repeats, &echoes->highCut, &echoes->volume};
+        else if (auto* room = std::get_if<HeardReverb>(&wanted.effects[0]))
+            settings = {&room->length, &room->lowCut, &room->highCut, &room->volume};
+        else if (auto* tones = std::get_if<HeardFilter>(&wanted.effects[0]))
+            settings = {&tones->cutoff, &tones->resonance};
+        for (HeardValue* setting : settings)
+            setting->slides = slides;
+        return wanted;
+    };
+    const auto soundWith = [&](bool slides, int blocksOfEach) {
+        Rack rack;
+        rack.song.tracks[0].sends[0] = Volume{70};
+        rack.song.tracks[3].sends[0] = Volume{20};
+        TrackBuffers nothing(Rack::blockFrames);
+        const TrackBlocks tracks = rack.buffers.blocks(Rack::blockFrames);
+        std::vector<float> heard;
+        for (int block = 0; block < static_cast<int>(oneAfterTheOther.size()) * blocksOfEach; ++block) {
+            rack.song.effects[0] = oneAfterTheOther[static_cast<std::size_t>(block / blocksOfEach)];
+            const HeardRack wanted = wantedFor(rack.song, slides);
+            for (const StereoBlock& track : tracks)
+                for (const auto side : {track.left, track.right})
+                    std::ranges::fill(side, 1.0f);
+            rack.rack.filter(tracks, nothing.blocks(Rack::blockFrames), wanted);
+            for (const StereoBlock& track : tracks)
+                heard.insert(heard.end(), track.left.begin(), track.left.end());
+            std::vector<float> left(Rack::blockFrames);
+            std::vector<float> right(Rack::blockFrames);
+            rack.rack.addTo({left, right}, tracks, wanted, 700);
+            rack.rack.addEndsTo({left, right});
+            heard.insert(heard.end(), left.begin(), left.end());
+        }
+        return heard;
+    };
+    for (const int blocks : {3, 40}) { // Before the last change is over, and long after.
+        CAPTURE(blocks);
+        CHECK((soundWith(true, blocks) == soundWith(false, blocks)));
+    }
+}
+
 TEST_CASE("a reverb sounds for the tracks that send to it, and takes the place of a delay without its echoes")
 {
     Rack rack;

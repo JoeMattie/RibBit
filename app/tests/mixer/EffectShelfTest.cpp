@@ -14,21 +14,14 @@ namespace {
 constexpr int room = 1248;
 constexpr float oneNotch = test::FaderMouse::oneNotch;
 
-// Wider than today, so that three effects fill the shelf.
-int wide(const mixer::EffectKind& kind)
-{
-    const juce::String name{kind.name};
-    return name == "Reverb" ? 394 : kind.width;
-}
-
 const juce::Point<float> besideName{120.0f, 10.0f}; // On a card, where it has no control.
 
-// The mixer with a Delay in FX 1, a Reverb in FX 2 and a Filter in FX 3.
+// The mixer with a Delay in FX 1 and a Filter in FX 2 and in FX 3. With the empty places, that is wider than the shelf.
 struct ShelfRig : test::MixerRig {
-    explicit ShelfRig(EffectShelf::WidthOf widthOfKind = wide) : widthOf(std::move(widthOfKind))
+    ShelfRig()
     {
         put(1, Delay{});
-        put(2, Reverb{});
+        put(2, TrackFilter{});
         put(3, TrackFilter{});
         open();
     }
@@ -37,7 +30,7 @@ struct ShelfRig : test::MixerRig {
     {
         window.reset();
         panel.reset(); // As in the app, the old one is gone before the next one opens.
-        panel = std::make_unique<MixerPanel>(app, positions, widthOf);
+        panel = std::make_unique<MixerPanel>(app, positions);
         panel->setSize(room, 165);
         board().setSize(room, 377);
         window = std::make_unique<test::HiddenWindow>(*panel);
@@ -120,7 +113,6 @@ struct ShelfRig : test::MixerRig {
         settle();
     }
 
-    const EffectShelf::WidthOf widthOf;
     juce::int64 time = 1000;
     std::unique_ptr<test::HiddenWindow> window;
 };
@@ -160,11 +152,11 @@ TEST_CASE("empty places share the room that the effects leave")
     }
 }
 
-TEST_CASE("with the boxes of today, eight effects fit and nothing slides")
+TEST_CASE("eight effects in boxes fit, and nothing slides")
 {
     test::MixerRig rig;
     for (int place = 0; place < effectPlaceCount; ++place)
-        REQUIRE(rig.app.workspace.change(setEffect(place, Reverb{})));
+        REQUIRE(rig.app.workspace.change(setEffect(place, Eq{})));
     rig.deliverChanges();
     const auto& last = test::find<mixer::EffectCard>(*rig.panel, "FX 8");
     CHECK(rig.panel->getLocalArea(&last, last.getLocalBounds()) == juce::Rectangle<int>{room - 149, 0, 149, 150});
@@ -681,7 +673,7 @@ TEST_CASE("the wheel over a slider waits until it is clear where it goes")
 
 TEST_CASE("when nothing can slide, a slider changes right after a turn beside it")
 {
-    ShelfRig rig{EffectShelf::usualWidth};
+    ShelfRig rig;
     rig.put(3, NoEffect{});
     REQUIRE_FALSE(rig.shelf().canSlide());
     const int before = rig.left().amount();

@@ -138,6 +138,8 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
                browsed),
       forExports("exports", appSettings, "files.chosenExportFolder", folders.home,
                  lastFolders.forNewFiles(folders.exports), browsed),
+      forSounds("sounds", appSettings, "files.chosenSoundFolder", folders.home, lastFolders.forNewFiles(folders.sounds),
+                browsed),
       spare(folders, files.disk),
       smallFiles(folders.saves, files.disk,
                  [this](Question question, std::vector<Then> then) { ask(std::move(question), std::move(then)); }),
@@ -150,7 +152,9 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
     // Or the next new file would go where the last one went.
     forSongs.onChoice = [this] { lastFolders.forget(songFolderSetting); };
     forExports.onChoice = [this] { lastFolders.forget(exportFolderSetting); };
-    forSongs.takesLong = forExports.takesLong = [this] {
+    forSounds.onLook = [this] { tellWhereSoundsGo(); };
+    forSounds.whyNotInUsual = "It is in the usual folder, so it is a folder of your list of sounds already.";
+    forSongs.takesLong = forExports.takesLong = forSounds.takesLong = [this] {
         if (waitsForFolder)
             tellItWaitsForFolder();
     };
@@ -231,8 +235,21 @@ void SongDesk::finishBeforeClosing(OtherFiles& files)
     otherFiles = &files;
     files.fileWasSaved = [this](const SaveEnd& end) { spare.saved(end); };
     files.fileIsGone = [this](const DeletedFile& file) { spare.deleted(file); };
+    files.chosenFolderIsGone = [this] {
+        forSounds.look([this] {
+            if (forSounds.places().isGone)
+                tellWhichAreGone();
+        });
+    };
     files.fileWasRenamed = [this](const RenameEnd& end) { spare.renamed(end); };
     spare.soundsHaveCome = [&files] { files.lookForNew(); };
+}
+
+void SongDesk::tellWhereSoundsGo()
+{
+    const auto& places = forSounds.places();
+    if (otherFiles != nullptr)
+        otherFiles->newFilesGoTo(places.isGone ? juce::File{} : places.chosen);
 }
 
 void SongDesk::start()
@@ -325,6 +342,11 @@ void SongDesk::filesMayHaveChanged()
 bool SongDesk::isOpen(WhichSong song) const
 {
     return song == WhichSong::a || isBOpen;
+}
+
+bool SongDesk::hasOpen(Identity song) const
+{
+    return editor.song().identity.value == song || (isBOpen && aside->snapshot()->identity.value == song);
 }
 
 bool SongDesk::hasUnsavedChanges(WhichSong song) const
@@ -458,7 +480,7 @@ void SongDesk::openUnlessOther(OpenSong& own, const juce::File& song, const Then
     const auto other = elsewhere(own);
     waitForDrive(song.getFileName());
     lookToOpen.ask([&givenDisk = disk, path = pathTo(song),
-                    other] { return Look{givenDisk.resolved(path), other.has(givenDisk, path)}; },
+                    other] { return Look{givenDisk.resolved(path), other.hasOnceAnswered(givenDisk, path)}; },
                    [this, &own, song, open, place = other.place](const Look& found) {
                        driveHasAnswered();
                        own.opening.real = found.real;
@@ -788,11 +810,27 @@ bool SongDesk::areStillAgreed(const std::vector<Leaving>& all)
 
 void SongDesk::close(std::function<void()> then)
 {
+    readMessageInFront();
+    if (!questions.empty()) {
+        auto& front = questions.front();
+        front.holdsUpClosing = !front.question.isMessage(); // Closing again takes a message, without an answer.
+        return changed();
+    }
     if (!isFreeOrSaysWhy())
         return;
     startWith(*inView);
     stopPlaying();
     leaveExport(then);
+}
+
+// Whoever closes the app has seen it. The ones behind it have not been on the screen yet, so they still come.
+void SongDesk::readMessageInFront()
+{
+    if (questions.empty() || !questions.front().question.isMessage())
+        return;
+    const auto next = std::exchange(waitingToOpen, std::nullopt); // Closing is newer. After Cancel, it opens.
+    answer(questions.front().question.escape, questions.front().number);
+    waitingToOpen = next;
 }
 
 void SongDesk::stopPlaying()
@@ -1269,20 +1307,20 @@ void SongDesk::saveThen(OpenSong& own, const ThenIfSaved& then)
     case NextSave::goesAhead:
         return saveTo(own, {.file = own.file(), .agreed = {}}, then);
     case NextSave::asksToReplace:
-        return askAboutRecoveredReplace(own, then, false);
+        return askAboutRecoveredReplace(own, then);
     case NextSave::asksForName:
         return saveAsThen(own, then);
     }
 }
 
-void SongDesk::askAboutRecoveredReplace(OpenSong& own, const ThenIfSaved& then, bool afterUnreadable)
+void SongDesk::askAboutRecoveredReplace(OpenSong& own, const ThenIfSaved& then)
 {
-    const auto askNow = [this, &own, then, afterUnreadable](const Place& place) {
+    const auto askNow = [this, &own, then](const Place& place) {
         if (place.hasTwoNames) // The save is refused, and that says what to do. Nobody has agreed to anything yet.
             return saveTo(own, {.file = place.file, .agreed = {}}, then);
         if (!place.agreed && place.isThere)
             return tellCouldNotReplace(own, then);
-        if (afterUnreadable && !place.agreed) // The file is gone, so the save goes on.
+        if (!place.agreed) // The file is gone, so there is nothing to replace.
             return saveTo(own, place, then);
         own.saveWaits = false; // A second Save would only ask the same again.
         askAbout(own, questions::replaceWithRecovered(place.file.getFileName()),
@@ -1303,7 +1341,7 @@ void SongDesk::tellCouldNotReplace(OpenSong& own, const ThenIfSaved& then)
 {
     own.saveWaits = false; // A second Save would only ask the same again.
     askAbout(own, questions::couldNotReplace(own.file().getFileName()),
-             {[this, &own, then] { askAboutRecoveredReplace(own, then, true); },
+             {[this, &own, then] { askAboutRecoveredReplace(own, then); },
               [this, &own, then] { saveAsThen(own, then); }, [then] { then(nullptr); }});
 }
 
@@ -1426,7 +1464,7 @@ void SongDesk::saveTo(OpenSong& own, const Place& place, const ThenIfSaved& then
         if (!isKnown)
             return tellCouldNotReplace(own, then);
         if (place.file != own.file())
-            return askAboutRecoveredReplace(own, then, false);
+            return askAboutRecoveredReplace(own, then);
         unlessOther(own, place.file, [this, &own, place, then] { writeTo(own, place, then, false); },
                     [this, &own, place, then](const SaveEnd& end) {
                         askAfterFailedSave(whenFailed(own, end, place, then, false));

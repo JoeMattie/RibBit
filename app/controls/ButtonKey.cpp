@@ -19,4 +19,10 @@ bool isInReach(const juce::Component& part)
     return true;
 }
 
+bool isTypingOrChoosing()
+{
+    const auto* text = dynamic_cast<const juce::TextInputTarget*>(juce::Component::getCurrentlyFocusedComponent());
+    return (text != nullptr && text->isTextInputActive()) || juce::Component::getNumCurrentlyModalComponents() > 0;
+}
+
 } // namespace iconsequence
