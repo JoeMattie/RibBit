@@ -82,7 +82,7 @@ While **Select** waits, the arrow keys and **Step** move the second corner and s
 | Drag a slider, fader, or knob | Change its value. On many controls, one drag is one undo step. |
 | Escape while dragging a slider, fader, or knob | Bring back the value from before the press for every note the drag changed. There is no Undo step, and whatever is open stays open. |
 | Click a slider | Jump to that value. |
-| Double-click a slider or knob | Return to its default. On a track fader in the **Mixer**, the default is 60%. On **Master** and **Volume**, it is 100%. On **Velocity**, it is 127%. On **Tempo**, it is 120. On **Shuffle %**, it is 0. |
+| Double-click a slider or knob | Return to its default. On a track fader in the **Mixer**, the default is 60%. On a send box in the **Mixer**, it is 0%. On **Master** and **Volume**, it is 100%. On **Velocity**, it is 127%. On **Tempo**, it is 120. On **Shuffle %**, it is 0. |
 | Wheel over a slider or knob | Change its value in small steps. |
 | Click the number beside a slider or knob | Type a value. |
 | Up arrow, Down arrow on a focused fader | Move it one step. |
@@ -107,7 +107,7 @@ Each of the 25 buttons of the left shelf has a key of the computer. The keys lie
 - After you type a number, such as a tempo, click into the notes before you use 1 to 5. The number pad plays nothing and presses no button.
 - With Ctrl, Alt, or Cmd held, no shelf key does anything. Shift only applies to **To start**.
 
-![The RibBit main window from 0.1.0-test.53 with the pointer over the small keys field left of Cut, so the hotkeys guide shows. Every button of the left shelf shows its key at its upper left corner: ~ on To start, F1 to F4, 1 to 5, Q to T, A to G, and Z to B. Song shows Esc, Save Cmd+S, Cut Cmd+X, Copy Cmd+C, Paste Cmd+V, All Cmd+A, and the two Octave buttons show the left and right bracket keys. A box over the Note Grid lists Space, Arrows, Delete, Fn+Delete, and Esc, and says that while the computer keys play the piano, A to G and Z to B belong to the piano. The test song Pond at midnight is open with pattern 03 in the bottom row of column 5 chosen and the E-5 note at track 13, step 1 selected. Record is at the left of the upper control row, with Track, All, Drag: Move, Velocity, Glide, Automation and Volume beside it; Options stands beside Paste in the lower row, and Volume and Tempo are next to the Mixer. The instrument row shows Lead with Metro and ½ Speed left of Edit.](../images/hotkeys.png)
+![The RibBit main window from 0.1.0-test.54 with the pointer over the small keys field left of Cut, so the hotkeys guide shows. Every button of the left shelf shows its key at its upper left corner: ~ on To start, F1 to F4, 1 to 5, Q to T, A to G, and Z to B. Song shows Esc, Save Cmd+S, Cut Cmd+X, Copy Cmd+C, Paste Cmd+V, All Cmd+A, and the two Octave buttons show the left and right bracket keys. A box over the Note Grid lists Space, Arrows, Delete, Fn+Delete, and Esc, and says that while the computer keys play the piano, A to G and Z to B belong to the piano. The test song Pond at midnight is open with pattern 03 in the bottom row of column 5 chosen and the E-5 note at track 13, step 1 selected. Its Pattern Grid chips show the colours of notes and instruments, and track 15 has metal arp notes with interval marks at steps 1, 9, 17 and 25. Record is at the left of the upper control row, with Track, All, Drag: Move, Velocity, Glide, Automation and Volume beside it; Options stands beside Paste in the lower row, and Volume and Tempo are next to the Mixer. The instrument row shows Lead with Metro and ½ Speed left of Edit.](../images/hotkeys.png)
 
 ## Computer keyboard notes
 
@@ -122,7 +122,7 @@ Only the place of a key counts, so the layout works on other keyboard languages.
 
 ## Keys in open windows
 
-While the **SONG** window, the **Mixer**, the **Options** switches, or another panel is open, Tab and Shift+Tab go around inside it. Return stays inside it unless you click a button beside it. Escape closes it, also the **SONG** window from its text fields. When nothing else is open or under way, Escape opens the **SONG** window with the keyboard in the songs. Selected notes stay, and the song plays on. A held Escape counts once, and it opens nothing while a mouse button or a finger is down.
+While the **SONG** window, the **Mixer**, the **Options** switches, or another panel is open, Tab and Shift+Tab go around inside it. Return stays inside it unless you click a button beside it. Escape closes it, also the **SONG** window from its text fields. When nothing else is open or under way, Escape opens the **SONG** window with the keyboard in the songs. Selected notes stay, and the song plays on. A held Escape counts once, and it opens nothing while a mouse button or a finger is down. While the **Mixer** covers the notes, keys that change or select notes are off, and piano keys sound but write nothing. Undo, Redo and a recording go on.
 
 While you are dragging a slider, fader, or knob, Escape brings back the value from before the press instead and does nothing else, also when the key stays down after the mouse button is up: no panel closes, and **Clone** and **Select** go on. Whatever is open stays open.
 
@@ -143,13 +143,13 @@ In **Save changes?** and every other question, the answer that Escape gives, suc
 - After any such press, the wait is the system's double-click time if that is longer, up to one second. With a slow setting, a press after 0.6 seconds does nothing.
 - When RibBit comes back to the front after another program or window, or from being minimised, the wait starts again for a question that was already there or came while RibBit was behind. The click that brings RibBit back does not answer **Save** or **Don't save**. From then on, Return and Escape reach the question.
 - In the sound panel, the click that brings RibBit back from another program or from being minimised does not count on **Replace** or **Really delete?** either.
-- If **Save** or **Delete** turns into **Replace** or **Really delete?** while it has the keyboard, the keyboard moves to the name field or to **Show controls**, not onto the question, also while RibBit is minimised. Under **Options**, the keyboard is in the open panel once **Options** closes, or in the **Note Grid** without one.
+- If **Save** or **Delete** turns into **Replace** or **Really delete?** while it has the keyboard, the keyboard moves to the name field or to **Edit**, not onto the question, also while RibBit is minimised. Under **Options**, the keyboard is in the open panel once **Options** closes, or in the **Note Grid** without one.
 - **OK** of a plain message has no wait, so a Return still held from another window can close it at once.
 - If a double click or triple click brings up a question with **Cancel** or **OK** under the pointer, the extra clicks do nothing, and a quick second Return is refused too.
 - In **Save changes?**, Return means **Save** once it has waited, and that saves the song over its old file. To avoid that, press Escape or click **Cancel**.
 - A double click on an answer counts once. A double click on Close in the sound panel, **Settings**, or **About** only closes it.
 - Right after a click outside the **Options** switches closes them, or a click closes the **SONG** window or a question, other clicks do nothing for the system's double-click time, up to one second. Without a question on screen, a refused click does not extend that time, and no such pause follows a key. Pressing **Options** again closes the switches without that pause.
-- A second or held Return is blocked only while a question is open. After Return on **Delete** in the sound panel, the next Return presses **Show controls**, which deletes nothing.
+- A second or held Return is blocked only while a question is open. After Return on **Delete** in the sound panel, the next Return presses **Edit**, which deletes nothing.
 - The system's own file window, from Ctrl+Shift+S or an export, is not covered in the same way. A Return held in a Windows file window can answer a question that follows, because RibBit does not see the first key press there. It still waits first, so a short press is enough.
 
 [Back to the RibBit manual](../manual.md)

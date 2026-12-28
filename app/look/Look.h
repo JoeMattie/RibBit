@@ -161,6 +161,9 @@ bool hasWarning(const juce::Button&);
 // For a button too narrow for words of the usual size.
 void setSmallWords(juce::TextButton&, bool areSmall = true);
 
+// Keeps the words of a button out of its right end, where a sign stands. A text that is too long ends with dots.
+void setFreeAtRight(juce::TextButton&, int width);
+
 // Draws a button less high than what a finger can hit.
 void setMarginsAboveAndBelow(juce::TextButton&, int margin);
 
