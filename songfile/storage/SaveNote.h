@@ -16,6 +16,9 @@ struct SaveNote {
     std::filesystem::path folder;
     std::string name;                 ///< Of the file itself. The other two are next to it.
     std::string temporary;
+    /// Only where a stop within a rename can leave no other whole file. The new file has this name from the moment when
+    /// it is whole, so that a person can open it.
+    std::string whole;
     std::string backup;
     std::optional<Checksum> replaced; ///< Of the file that the person agreed to replace, if there was one.
     /// The newest recovery copy when the song was copied for this save. Only for Save and Save as.
@@ -33,6 +36,7 @@ struct SaveNote {
 
     std::filesystem::path file() const { return folder / pathOf(name); }
     std::filesystem::path temporaryFile() const { return folder / pathOf(temporary); }
+    std::filesystem::path wholeFile() const { return folder / pathOf(whole); }
     std::filesystem::path backupFile() const { return folder / pathOf(backup); }
 };
 

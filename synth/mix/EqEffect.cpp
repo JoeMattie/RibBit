@@ -62,6 +62,14 @@ void EqEffect::leave()
     moveTo({});
 }
 
+void EqEffect::arrive()
+{
+    for (EqBandFilter& band : bands)
+        band.arrive();
+    for (SmoothGain& amount : amountOf)
+        amount.arrive();
+}
+
 void EqEffect::moveTo(const Amounts& amounts)
 {
     for (std::size_t track = 0; track < amounts.size(); ++track) {

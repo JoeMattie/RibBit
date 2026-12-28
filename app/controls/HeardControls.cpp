@@ -30,13 +30,16 @@ Stored storedIn(const Song& song, std::size_t control)
     if (control >= automated::firstOfTracks) {
         const auto place = control - automated::firstOfTracks;
         const auto& track = song.tracks.at(place / automated::controlsOfTrack);
-        switch (static_cast<automated::TrackControl>(place % automated::controlsOfTrack)) {
+        const auto ofTrack = static_cast<automated::TrackControl>(place % automated::controlsOfTrack);
+        switch (ofTrack) {
         case automated::TrackControl::mute:
             return {{}, switched(track.mute)};
         case automated::TrackControl::solo:
             return {{}, switched(track.solo)};
-        default:
+        case automated::TrackControl::volume:
             return {{}, numberOf(track.volume)};
+        default:
+            return {{}, numberOf(track.sends.at(automated::placeOf(ofTrack)))};
         }
     }
     const auto setting = automated::Setting::from(control);
@@ -107,8 +110,9 @@ HeardControls::Values HeardControls::valuesInView() const
 /// Something that has just come into view shows at once what the engine has. It would jump otherwise.
 void HeardControls::look(const Moment& moment)
 {
-    const View viewNow{instrumentInView.expired() ? std::nullopt : std::optional{moment.instrument},
-                       !mixerInView.expired()};
+    const bool showsInstrument = !moment.isCovered && !instrumentInView.expired();
+    const View viewNow{showsInstrument ? std::optional{moment.instrument} : std::nullopt,
+                       !moment.isCovered && !mixerInView.expired()};
     const bool isOtherView = std::exchange(view, viewNow) != viewNow;
     const bool wasPlaying = std::exchange(isPlaying, moment.isPlaying);
     if (isOtherView || !isPlaying)

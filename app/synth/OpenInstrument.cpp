@@ -170,7 +170,7 @@ std::optional<OpenInstrument::SoundAt> OpenInstrument::soundHere() const
     const auto* open = sound();
     if (open == nullptr)
         return std::nullopt;
-    return SoundAt{number(), open->sound, workspace.armings()};
+    return SoundAt{number(), open->sound, workspace.armings(), workspace.songsShown()};
 }
 
 bool OpenInstrument::isStillOn(const std::optional<SoundAt>& sound) const

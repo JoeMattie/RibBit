@@ -7,6 +7,8 @@
 #include <doctest/doctest.h>
 
 #include <atomic>
+#include <set>
+#include <string>
 #include <thread>
 
 using namespace iconsequence;
@@ -54,6 +56,20 @@ AutomationNote changing(ControlChanges changes, bool glide = false)
 }
 
 } // namespace
+
+TEST_CASE("every control of the Mixer has a number and a name, and one leads to the other")
+{
+    std::set<std::string> names;
+    for (std::size_t number = automated::firstOfTracks; number < automated::count; ++number) {
+        const ControlName name = automated::nameOf(number);
+        CAPTURE(name.text());
+        CHECK(ControlName::from(name.text()));
+        CHECK(automated::numberOf(name) == number);
+        names.insert(name.text());
+    }
+    CHECK(names.size() == automated::count - automated::firstOfTracks);
+    CHECK(names.contains("track.16.send_8"));
+}
 
 TEST_CASE("the screen gets each value that an automation note makes, from its step on")
 {
