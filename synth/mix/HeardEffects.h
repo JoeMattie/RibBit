@@ -62,7 +62,7 @@ struct HeardEq {
     friend bool operator==(const HeardEq&, const HeardEq&) = default;
 };
 
-using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter>;
+using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq>;
 
 /// Everything that the rack goes by.
 struct HeardRack {

@@ -3,6 +3,7 @@
 #include "Rig.h"
 #include "controls/HeardControls.h"
 #include "core/edit/AutomationCommands.h"
+#include "core/edit/InstrumentCommands.h"
 #include "synth/engine/SongAutomation.h"
 
 #include <chrono>
@@ -191,6 +192,35 @@ TEST_CASE("a control stays still while any hand is on it, and only the song move
         rig.run(1);
         CHECK(rig.shownCutoff() == 500);
     }
+}
+
+TEST_CASE("a hand holds nothing any more once Undo has taken the instrument away")
+{
+    HeardRig rig;
+    const Song without = *rig.song;
+    Song with = without;
+    REQUIRE(addInstrument(Instrument{with.instruments.front()}).change(with).ok());
+    const auto ofSecond = *ControlName::from("instrument.2.cutoff");
+    REQUIRE(setAutomationNote(0, {0, 1}, {.changes = {{ofSecond.text(), 900.0}}}).change(with).ok());
+    rig.send(with);
+    auto view = rig.heard.show(HeardControls::Part::instrument);
+    rig.instrument = InstrumentNumber{2};
+    rig.play();
+    rig.run(1.5);
+    REQUIRE(rig.heard.over(rig.song) != nullptr);
+    const auto hand = rig.heard.hold(ofSecond);
+    rig.instrument = InstrumentNumber{1};
+    rig.run(0.2);
+    REQUIRE(rig.heard.over(rig.song) != nullptr); // The hand still keeps it.
+
+    rig.send(without);
+    CHECK(rig.heard.over(rig.song) == nullptr);
+    rig.refresh();
+    CHECK(rig.heard.over(rig.song) == nullptr);
+    rig.run(1);
+    CHECK(rig.shownCutoff() == 4000); // The other instrument goes on.
+    rig.run(4);
+    CHECK(rig.shownCutoff() == 800);
 }
 
 TEST_CASE("an edit of anything else leaves what is heard on the screen")

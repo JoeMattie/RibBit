@@ -17,14 +17,21 @@ public:
 
     explicit EqEffect(double sampleRateToUse);
 
-    /// Counts for what comes next. It moves there without a click. A new EqEffect starts there at once.
+    /// Counts for what comes next. It moves there without a click. A new EqEffect starts there at once. Nobody looks at
+    /// `isOn` here: for an EQ that is off, call leave().
     void follow(const HeardEq& eq, const Amounts& amounts);
 
     /// All tracks go past it from now on, also without a click.
     void leave();
 
+    /// Is at once where it was going. That clicks while anything sounds in it.
+    void arrive();
+
     /// Changes the tracks where they are.
     void letThrough(const TrackBlocks& tracks);
+
+    /// Its steps of a few frames begin anew with the next frame. A song that starts here sounds the same each time.
+    void beginSteps();
 
     /// Turns down what still rings in it, because all tracks are this much quieter from now on.
     void turnDown(float gain);
@@ -43,11 +50,13 @@ private:
 
     int moveFrames;
     bool isNew = true;
+    bool isIn = false; ///< Until leave().
     std::array<EqBandFilter, Eq::bandCount> bands;
     std::array<SmoothGain, trackCount> amountOf;
     /// Whether any of a track goes through in this step. It counts for the whole step, or the sound would depend on the
     /// size of the blocks.
     std::array<bool, trackCount> isUsed{};
+    Lanes loudestIn{}; ///< Of what went in since this step began.
     std::size_t frameInStep = 0;
 };
 

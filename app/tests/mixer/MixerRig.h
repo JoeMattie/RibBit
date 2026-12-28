@@ -98,7 +98,8 @@ struct MixerRig : Rig {
         CHECK(number("Master").getText() == juce::String(master()) + "%");
     }
 
-    std::unique_ptr<MixerPanel> panel = std::make_unique<MixerPanel>(app);
+    mixer::ShelfPositions positions;
+    std::unique_ptr<MixerPanel> panel = std::make_unique<MixerPanel>(app, positions);
 };
 
 // The Gap of a reverb. There are two of the same name, one for milliseconds and one for steps, and only one of them can
