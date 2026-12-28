@@ -167,6 +167,8 @@ ControlsArea::~ControlsArea()
 {
     context.songChanges.removeChangeListener(this);
     workspace.removeListener(this);
+    for (auto* number : {&tempo, &shuffle, &velocity})
+        number->endRunOfWheel();
 }
 
 void ControlsArea::connect(ToolButton& button, std::function<void()> action)
@@ -287,6 +289,13 @@ void ControlsArea::refresh()
         button->setEnabled(canSelect);
     if (message->isVisible())
         placeMessage(); // The side can be another one now.
+}
+
+/// Velocity is the one of another note now, so what the wheel does there is a step of its own.
+void ControlsArea::showOtherNote()
+{
+    velocity.endRunOfWheel();
+    refresh();
 }
 
 void ControlsArea::refreshDragAction()

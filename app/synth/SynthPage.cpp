@@ -69,7 +69,7 @@ public:
           namingWave(openInstrument.waves(), NameEntry::Names::sounds),
           instrument(openInstrument),
           drawing(waveDrawing),
-          picker(openInstrument, context),
+          picker(openInstrument, context, InstrumentPicker::Place::editPanel),
           hold(notePreview)
     {
         setTitle("Sound");
@@ -272,6 +272,7 @@ SynthPage::~SynthPage()
 {
     drawing.onBeginOrEnd = [] {};
     drawing.cancel();
+    instrument.setSolo(false); // Nothing would show any more why the others are silent.
     workspace.removeListener(this);
     instrument.presets().own().changes.removeChangeListener(this);
     songChanges.removeChangeListener(this);
