@@ -98,8 +98,9 @@ std::optional<juce::String> PresetList::problemWithFolderName(const juce::String
 
 bool PresetList::hasFolder(const juce::String& shownName) const
 {
-    return std::ranges::any_of(
-        folders(), [&](const SoundFolder& folder) { return folder.shownName().equalsIgnoreCase(shownName); });
+    return std::ranges::any_of(folders(), [name = shownName.toStdString()](const SoundFolder& folder) {
+        return isSameName(folder.shownName().toStdString(), name);
+    });
 }
 
 juce::String PresetList::suggestFolderName() const

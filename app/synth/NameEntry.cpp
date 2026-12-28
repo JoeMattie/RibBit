@@ -98,7 +98,7 @@ void NameEntry::showWhatNameMeans()
     const auto isFolder = purpose == Purpose::newFolder;
     const auto typed = name.getText().trim();
     const auto problem = isFolder ? presets.problemWithFolderName(typed) : PresetList::problemWithName(typed);
-    const auto isItsOwn = isRename && typed.equalsIgnoreCase(toText(start.name));
+    const auto isItsOwn = isRename && isSameName(typed.toStdString(), start.name);
     const auto other = problem || isItsOwn || isFolder ? 0 : presets.ownNumber({typed.toStdString(), start.folder});
     if (const auto lost = isRename ? 0 : other; lost != toReplace) { // A warning about another sound is a new one.
         toReplace = lost;

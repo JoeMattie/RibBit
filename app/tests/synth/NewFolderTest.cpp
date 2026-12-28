@@ -105,6 +105,22 @@ TEST_CASE("a folder only gets a name that works on every computer and that no ot
     CHECK(rig.create().isEnabled());
 }
 
+TEST_CASE("a folder has one name, in whatever way its letters are written")
+{
+    NewFolderRig rig;
+    REQUIRE(rig.own.makeFolder("B\xc3\xa4sse").ok());
+    rig.press("New folder");
+    // The last one has the dots as a sign of their own, as a Mac may write it.
+    for (const auto* name : {"b\xc3\xa4sse", "B\xc3\x84SSE", "Ba\xcc\x88sse"}) {
+        CAPTURE(name);
+        rig.type(rig.folderName(), juce::String::fromUTF8(name));
+        CHECK_FALSE(rig.create().isEnabled());
+        CHECK(rig.own.putFolder(name) == "B\xc3\xa4sse");
+    }
+    rig.type(rig.folderName(), "Basse");
+    CHECK(rig.create().isEnabled());
+}
+
 TEST_CASE("New folder while a sound is being saved is for that sound, and its typed name stays")
 {
     NewFolderRig rig;

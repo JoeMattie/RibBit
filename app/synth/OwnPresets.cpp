@@ -1,5 +1,6 @@
 #include "OwnPresets.h"
 #include "ToText.h"
+#include "songfile/storage/FileNames.h"
 
 #include <algorithm>
 #include <utility>
@@ -34,7 +35,7 @@ juce::String shownFolderName(const std::string& folder)
 
 bool isSameName(const std::string& a, const std::string& b)
 {
-    return toText(a).equalsIgnoreCase(toText(b));
+    return isSameFileName(a, b);
 }
 
 bool isSamePreset(const OwnPresetId& a, const OwnPresetId& b)

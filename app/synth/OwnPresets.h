@@ -20,7 +20,7 @@ struct OwnPresetId {
 // What the person reads. Custom 1 has no name on the disk, because its sounds lie in the Sounds folder itself.
 juce::String shownFolderName(const std::string& folder);
 
-// The case of the letters in a name does not count, because it does not count on most disks.
+// As on most disks: capitals do not count, and neither do other ways to write the same letter.
 bool isSameName(const std::string&, const std::string&);
 bool isSamePreset(const OwnPresetId&, const OwnPresetId&);
 
