@@ -94,11 +94,11 @@ TEST_CASE(
             CHECK(button->getParentComponent() == strip);
             CHECK(button->getX() >= fader.getRight());
             CHECK(button->getY() >= rig.number("Track " + juce::String(number)).getBottom());
-            constexpr int edges = 6; // What the button keeps free on both sides together.
+            constexpr int edges = 4; // What the button keeps free on both sides together.
             CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::label(), button->getButtonText()) <=
-                  button->getWidth() - edges);
+                  look::drawnPart(*button).getWidth() - edges);
         }
-        CHECK(mute.getBottom() < solo.getY());
+        CHECK(mute.getBottom() <= solo.getY());
     }
     for (const auto* child : rig.fader("Master").getParentComponent()->getChildren())
         CHECK(dynamic_cast<const juce::Button*>(child) == nullptr);

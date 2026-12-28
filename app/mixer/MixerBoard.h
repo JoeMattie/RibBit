@@ -1,14 +1,15 @@
 #pragma once
 
+#include "GroupStrip.h"
 #include "LargeView.h"
 #include "TrackStrip.h"
 #include "synth/mix/Mixer.h"
 
 namespace iconsequence::mixer {
 
-// The part of the mixer over the grid: the strips of all tracks and Master, with the names of the places of the rack
-// beside the sends. The picture of one effect can take the place of the sends to all others. All FX, above Master, is
-// the way back from it.
+// The part of the mixer over the grid: the strips of all tracks, of each four of them together and of Master, with the
+// names of the places of the rack beside the sends. The picture of one effect can take the place of the sends to all
+// others. All FX, above Master, is the way back from it.
 class MixerBoard final : public juce::Component {
 public:
     MixerBoard();
@@ -31,6 +32,7 @@ public:
     std::function<void(int place)> onShowEffect = [](int) {};
 
     const juce::OwnedArray<TrackStrip>& strips() const { return tracks; }
+    const juce::OwnedArray<GroupStrip>& groupStrips() const { return groups; } // From the top row of patterns down.
     VolumeControl& masterStrip() { return master; }
 
     void paint(juce::Graphics&) override;
@@ -49,6 +51,7 @@ private:
     void placeLinks();
 
     juce::OwnedArray<TrackStrip> tracks;
+    juce::OwnedArray<GroupStrip> groups;
     juce::OwnedArray<NameLink> links;
     bool areNamesLinks = false;
     juce::TextButton wayBack;

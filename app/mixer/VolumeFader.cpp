@@ -5,7 +5,7 @@
 namespace iconsequence::mixer {
 
 namespace {
-constexpr float spaceBesideBar = 4.0f; // Between it and the number. A press there moves the fader as well.
+constexpr float spaceBesideBar = 2.0f; // On both sides. A press there moves the fader as well.
 constexpr float barCorner = 3.0f;
 constexpr float barEdge = 1.0f;
 constexpr float insideBar = 2.0f; // From its outside to the blocks.
@@ -46,7 +46,7 @@ void VolumeFader::mouseDrag(const juce::MouseEvent& event)
 
 juce::Rectangle<float> VolumeFader::bar() const
 {
-    return getLocalBounds().toFloat().withTrimmedRight(spaceBesideBar);
+    return getLocalBounds().toFloat().reduced(spaceBesideBar, 0);
 }
 
 // Draws only the blocks that go on or off, over the whole width: beside the blocks, a place would end within the

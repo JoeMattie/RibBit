@@ -5,8 +5,10 @@
 namespace iconsequence::mixer {
 
 namespace {
-constexpr int spaceBetween = 4;
-constexpr int namesWidth = 75;
+constexpr int namesWidth = 72;
+constexpr int spaceForNames = namesWidth + VolumeControl::besideStrip; // The first strip begins a little later.
+constexpr int spaceUnderPicture = 4;
+constexpr float shadeOfGroups = 0.6f; // From the ground of a panel to that of a button.
 
 // Beside the sends. While automation moves the settings of an effect, its name stays as it is.
 bool haveSameName(const Effect& one, const Effect& other)
@@ -52,6 +54,8 @@ MixerBoard::MixerBoard() : master("Master", "Master volume", Song{}.masterVolume
     setFocusContainerType(FocusContainerType::focusContainer);
     for (int number = 1; number <= trackCount; ++number)
         addAndMakeVisible(tracks.add(new TrackStrip(number)));
+    for (int row = 0; row < rowCount; ++row)
+        addAndMakeVisible(groups.add(new GroupStrip(row)));
     for (int place = 0; place < effectPlaceCount; ++place) {
         auto* link = links.add(new NameLink(place + 1));
         link->onClick = [this, place] { onShowEffect(place); };
@@ -74,10 +78,12 @@ void MixerBoard::show(const Song& song)
         tracks[track]->show(song.tracks[static_cast<size_t>(track)], look::whySilent(song, track));
         tracks[track]->showEffects(song.effects);
     }
+    for (int row = 0; row < groups.size(); ++row)
+        groups[row]->show(song.trackGroups[static_cast<size_t>(row)]);
     master.show(song.masterVolume);
     const auto effectsBefore = std::exchange(shownEffects, song.effects);
     if (!std::ranges::equal(effectsBefore, shownEffects, haveSameName))
-        repaint(getLocalBounds().removeFromLeft(namesWidth));
+        repaint(getLocalBounds().removeFromLeft(spaceForNames));
     showWhereToDrag();
 }
 
@@ -111,6 +117,8 @@ void MixerBoard::showMeters(const MeterPlaces& places)
 {
     for (int track = 0; track < tracks.size(); ++track)
         tracks[track]->showLevel(places.tracks[static_cast<size_t>(track)]);
+    for (int row = 0; row < groups.size(); ++row)
+        groups[row]->showLevel(places.groups[static_cast<size_t>(row)]);
     master.showLevel(places.master);
 }
 
@@ -122,6 +130,8 @@ void MixerBoard::showPicture(juce::Component& pictureToShow, int place, bool has
     wayBack.setVisible(hasWayBack);
     for (auto* track : tracks)
         track->showOnlySendTo(place);
+    for (auto* group : groups)
+        group->showLabelAtFader(true);
     resized();
     repaint();
 }
@@ -132,6 +142,8 @@ void MixerBoard::showAllSends()
     wayBack.setVisible(false);
     for (auto* track : tracks)
         track->showOnlySendTo({});
+    for (auto* group : groups)
+        group->showLabelAtFader(false);
     placeLinks();
     repaint();
 }
@@ -165,18 +177,26 @@ void MixerBoard::forgetInput()
 {
     for (auto* track : tracks)
         track->forgetInput();
+    for (auto* group : groups)
+        group->forgetInput();
     master.forgetInput();
 }
 
 void MixerBoard::paint(juce::Graphics& g)
 {
+    const int top = picture != nullptr ? TrackStrip::aboveOnlySend : 0;
+    g.setColour(look::colour::text);
+    g.setFont(look::font::label().boldened());
+    g.drawText("Track", 0, top, namesWidth, TrackStrip::aboveSends - 1, juce::Justification::centredLeft, false);
+
     const auto drawName = [&g](const juce::String& text, int y, int x = 0) {
-        g.drawText(text, x, y, namesWidth - x, TrackStrip::sendStep - 3, juce::Justification::centredLeft, false);
+        const juce::Rectangle<int> row{0, y, spaceForNames, TrackStrip::sendStep - 3};
+        g.drawText(text, row.withTrimmedLeft(x), juce::Justification::centredLeft, false);
     };
     for (int place = 0; place < effectPlaceCount; ++place) {
         if (picture != nullptr && place != placeOfPicture)
             continue;
-        constexpr int widthOfNumber = 34;
+        constexpr int widthOfNumber = 31;
         const int y = topOfName(place);
         const auto& effect = shownEffects[static_cast<size_t>(place)];
         const auto name = shortNameOf(effect);
@@ -187,32 +207,38 @@ void MixerBoard::paint(juce::Graphics& g)
         drawName(name.isEmpty() ? "empty" : isSwitchedOn(effect) ? name : "off", y, widthOfNumber);
     }
 
-    // Each number stands between two faders. The lines show which one it belongs to, and the bright ones which tracks
-    // belong together.
-    for (int index = 0; index < tracks.size(); ++index) {
-        const bool endsGroup = (index + 1) % tracksInPattern == 0;
-        const int thickness = endsGroup ? 2 : 1;
-        g.setColour(endsGroup ? look::colour::textQuiet : look::colour::divider);
-        const int top = picture != nullptr ? TrackStrip::aboveOnlySend : 0;
-        g.fillRect(tracks[index]->getRight() + (spaceBetween - thickness) / 2, top, thickness, getHeight() - top);
+    // Each number stands between two faders. The lines show which one it belongs to. After each four tracks comes their
+    // strip together, on a lighter ground.
+    const auto fill = [&g, top](juce::Colour colour, int x, int width, int bottom) {
+        g.setColour(colour);
+        g.fillRect(x, top, width, bottom - top);
+    };
+    for (const auto* track : tracks)
+        fill(look::colour::divider, track->getRight() - 1, 1, getHeight());
+    for (const auto* group : groups) {
+        fill(look::colour::panel.interpolatedWith(look::colour::control, shadeOfGroups), group->getX(),
+             group->getWidth(), getHeight());
+        fill(look::colour::textQuiet, group->getRight() - 1, 2, getHeight());
     }
 }
 
 void MixerBoard::resized()
 {
     if (picture != nullptr)
-        picture->setBounds(getLocalBounds().withHeight(TrackStrip::aboveOnlySend - spaceBetween));
+        picture->setBounds(getLocalBounds().withHeight(TrackStrip::aboveOnlySend - spaceUnderPicture));
     placeLinks();
     auto area = getLocalBounds().withTrimmedLeft(namesWidth);
     const auto place = [&area](VolumeControl& control) {
         control.setBounds(area.removeFromLeft(VolumeControl::width));
-        area.removeFromLeft(spaceBetween);
     };
-    for (auto* track : tracks)
-        place(*track);
+    for (int track = 0; track < tracks.size(); ++track) {
+        place(*tracks[track]);
+        if (track % tracksInPattern == tracksInPattern - 1)
+            place(*groups[rowOf(track)]);
+    }
     // Beside the other faders, so that the same height means the same volume on all of them.
     auto aboveMaster = area.removeFromTop(TrackStrip::spaceForSends).withTrimmedTop(TrackStrip::aboveOnlySend);
-    wayBack.setBounds(aboveMaster.withWidth(VolumeControl::width).reduced(0, 2));
+    wayBack.setBounds(aboveMaster.withWidth(VolumeControl::width).reduced(VolumeControl::besideStrip, 2));
     place(master);
 }
 

@@ -11,9 +11,10 @@
 
 namespace iconsequence {
 
-// The volume of every track, with MUTE, SOLO and what it sends to each effect, and of the whole song. They lie over the
-// grid, and the settings of the effects under the controls. MixerButton opens it. All of that can go into an automation
-// note, see Workspace::noteFor(). It cannot hold which effects there are, nor what kind each band of an EQ is.
+// The volume of every track, with MUTE, SOLO and what it sends to each effect, of each four tracks together and of the
+// whole song. They lie over the grid, and the settings of the effects under the controls. MixerButton opens it. All of
+// that can go into an automation note, see Workspace::noteFor(). It cannot hold which effects there are, what kind each
+// band of an EQ is, nor anything of four tracks together.
 //
 // An effect can have a large view. It takes the place of the sends to all others, and one with settings of its own also
 // the place of all other effects. Only one is open at a time.
@@ -42,6 +43,7 @@ private:
     void connect(mixer::SliderBox&, const ControlName&, std::function<std::optional<ControlValue>(const Song&)> valueIn,
                  std::function<ControlValue(int)> stored);
     void connectTrack(int track);
+    void connectStrip(mixer::SwitchedStrip&, ControlName::Owner, int number);
     void connectSend(int track, int place);
     void connectSetting(int place, const mixer::BoxOfSetting&);
     void connectButton(int place, const mixer::ButtonOfSetting&);

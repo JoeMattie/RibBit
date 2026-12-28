@@ -1,0 +1,234 @@
+// The strips of four tracks together.
+
+#include "../Messages.h"
+#include "FaderMouse.h"
+#include "MixerRig.h"
+#include "mixer/EffectSettings.h"
+
+using namespace iconsequence;
+using test::click;
+using test::FaderMouse;
+using test::MixerRig;
+
+namespace {
+const juce::StringArray groupNames{"Tracks 1-4", "Tracks 5-8", "Tracks 9-12", "Tracks 13-16"};
+
+juce::Component& stripOf(MixerRig& rig, const juce::String& name)
+{
+    return *rig.fader(name).getParentComponent();
+}
+
+// All that somebody can read or hear about a component and what is in it.
+juce::String wordsOf(const juce::Component& component)
+{
+    juce::String words = component.getName() + "|" + component.getTitle() + "|" + component.getDescription() + "|";
+    if (auto* tips = dynamic_cast<const juce::SettableTooltipClient*>(&component))
+        words << const_cast<juce::SettableTooltipClient*>(tips)->getTooltip() << "|";
+    for (const auto* child : component.getChildren())
+        words << wordsOf(*child);
+    return words;
+}
+} // namespace
+
+TEST_CASE("a fader of four tracks leaves the faders of the tracks where they are, and a drag of it is one undo step")
+{
+    MixerRig rig;
+    const auto before = rig.app.editor.song();
+    for (int row = 0; row < rowCount; ++row) {
+        CAPTURE(row);
+        CHECK(rig.group(row).volume == Volume{100});
+        FaderMouse{rig.fader(groupNames[row])}.drag(30);
+        rig.checkThatThePanelShowsTheSong();
+        CHECK(rig.group(row).volume < Volume{100});
+        CHECK(rig.group(row).volume > Volume{0});
+        CHECK(rig.app.editor.song().tracks == before.tracks);
+        CHECK(rig.app.editor.song().masterVolume == before.masterVolume);
+        rig.app.workspace.undo();
+        CHECK(rig.app.editor.song() == before);
+        rig.checkThatThePanelShowsTheSong();
+    }
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("the fader of four tracks has the wheel, a double-click and digits as every other one")
+{
+    MixerRig rig;
+    auto& fader = rig.fader("Tracks 9-12");
+    FaderMouse{fader}.turnWheel(-1);
+    CHECK(rig.group(2).volume == Volume{99});
+    FaderMouse{fader}.turnWheel(-3);
+    CHECK(rig.group(2).volume == Volume{96});
+    FaderMouse{fader}.turnWheel(1);
+    CHECK(rig.group(2).volume == Volume{97});
+    rig.number("Tracks 9-12").setText("40", juce::sendNotificationSync);
+    CHECK(rig.group(2).volume == Volume{40});
+    FaderMouse{fader}.doubleClick();
+    CHECK(rig.group(2).volume == Volume{100});
+    CHECK(rig.fader("Track 9").volume() == TrackSettings{}.volume);
+    rig.checkThatThePanelShowsTheSong();
+}
+
+TEST_CASE("MUTE and SOLO of four tracks leave the buttons of the tracks as they are, and each press is one undo step")
+{
+    MixerRig rig;
+    click(rig.board(), "Track 6 mute");
+    click(rig.board(), "Tracks 5-8 mute");
+    CHECK(rig.group(1) == TrackGroupSettings{.mute = true});
+    rig.checkThatThePanelShowsTheSong();
+    CHECK_FALSE(rig.button(5, "mute").getToggleState());
+    CHECK(rig.button(6, "mute").getToggleState());
+    CHECK(rig.sign(5).getTooltip() == "Track 5 is muted together with tracks 5-8.");
+    CHECK(rig.sign(6).getTooltip() == "Track 6 is muted, also together with tracks 5-8.");
+    CHECK_FALSE(rig.sign(4).isVisible());
+
+    click(rig.board(), "Tracks 13-16 solo");
+    rig.checkThatThePanelShowsTheSong();
+    CHECK(rig.sign(1).getTooltip() == "Track 1 is silent because another track is on solo.");
+    CHECK_FALSE(rig.sign(13).isVisible());
+
+    rig.app.workspace.undo();
+    CHECK(rig.group(3) == TrackGroupSettings{});
+    rig.app.workspace.undo();
+    CHECK(rig.group(1) == TrackGroupSettings{});
+    CHECK(rig.settings(5).mute);
+    rig.checkThatThePanelShowsTheSong();
+    click(rig.board(), "Tracks 5-8 mute");
+    click(rig.board(), "Tracks 5-8 mute");
+    CHECK(rig.group(1) == TrackGroupSettings{});
+}
+
+TEST_CASE("another song shows its own volumes of four tracks, and a drag that was meant for the one before is over")
+{
+    MixerRig rig;
+    FaderMouse mouse{rig.fader("Tracks 1-4")};
+    mouse.press(40.0f);
+    mouse.moveTo(60.0f);
+    auto other = makeNewSong();
+    other.trackGroups = {{{.volume = Volume{70}}, {.solo = true}, {.mute = true}, {.volume = Volume{0}}}};
+    REQUIRE(rig.app.workspace.openSong(other).ok());
+    rig.checkThatThePanelShowsTheSong();
+    mouse.moveTo(90.0f);
+    mouse.release();
+    CHECK(rig.app.editor.song().trackGroups == other.trackGroups);
+}
+
+TEST_CASE("the meter of four tracks shows them together, as they are heard")
+{
+    MixerRig rig;
+    for (const int track : {4, 5})
+        rig.put(track, 0, test::noteWith(60));
+    const auto letItPlay = [&](int times) {
+        for (int time = 0; time < times; ++time) {
+            rig.run(4800);
+            test::letTimeGoBy(100);
+        }
+    };
+    letItPlay(1);
+    rig.app.workspace.togglePlay();
+    letItPlay(2);
+    CHECK(rig.fader("Tracks 5-8").level() > 0.03f);
+    CHECK(rig.fader("Tracks 5-8").level() == doctest::Approx(rig.fader("Master").level()));
+    for (const char* others : {"Tracks 1-4", "Tracks 9-12", "Tracks 13-16"})
+        CHECK(rig.fader(others).level() == 0.0f);
+
+    rig.number("Tracks 5-8").setText("0", juce::sendNotificationSync);
+    letItPlay(30);
+    CHECK(rig.fader("Tracks 5-8").level() == 0.0f);
+    CHECK(rig.fader("Track 5").level() == 0.0f);
+}
+
+TEST_CASE("while an automation note is armed, nothing of four tracks together moves, and a message says why")
+{
+    MixerRig rig;
+    rig.app.workspace.showSide(PatternSide::automation);
+    rig.app.workspace.putAutomationNote({5, 0});
+    rig.app.workspace.setArmed(true);
+    REQUIRE(rig.app.workspace.isArmed());
+    rig.deliverChanges();
+    const auto before = rig.app.editor.song();
+    test::Ear ear{rig.app.workspace};
+    const std::vector<std::pair<const char*, std::function<void()>>> ways{
+        {"a drag", [&] { FaderMouse{rig.fader("Tracks 5-8")}.drag(30); }},
+        {"the wheel", [&] { FaderMouse{rig.fader("Tracks 5-8")}.turnWheel(-2); }},
+        {"digits", [&] { rig.number("Tracks 5-8").setText("40", juce::sendNotificationSync); }},
+        {"MUTE", [&] { click(rig.board(), "Tracks 5-8 mute"); }},
+        {"SOLO", [&] { click(rig.board(), "Tracks 5-8 solo"); }}};
+    for (const auto& [name, change] : ways) {
+        CAPTURE(name);
+        ear.message = {};
+        change();
+        CHECK(ear.message == "An automation note cannot change this. Switch Armed off first.");
+        CHECK(rig.app.editor.song() == before);
+        CHECK(rig.fader("Tracks 5-8").volume() == Volume{100});
+        CHECK(rig.number("Tracks 5-8").getText() == "100%");
+        CHECK_FALSE(rig.button("Tracks 5-8", "mute").getToggleState());
+        CHECK_FALSE(rig.button("Tracks 5-8", "solo").getToggleState());
+    }
+    rig.app.workspace.setArmed(false);
+    FaderMouse{rig.fader("Tracks 5-8")}.drag(30);
+    CHECK(rig.group(1).volume < Volume{100});
+}
+
+TEST_CASE("each four tracks have their strip right behind them, and all strips and names have room")
+{
+    MixerRig rig;
+    int right = 0;
+    for (int track = 1; track <= trackCount; ++track) {
+        CAPTURE(track);
+        juce::StringArray strips{"Track " + juce::String(track)};
+        if (track % tracksInPattern == 0)
+            strips.add(groupNames[track / tracksInPattern - 1]);
+        for (const auto& name : strips) {
+            const auto place = stripOf(rig, name).getBounds();
+            CHECK(place.getX() >= right);
+            CHECK(place.getWidth() == mixer::VolumeControl::width);
+            CHECK(place.getY() == 0);
+            CHECK(place.getBottom() == rig.board().getHeight());
+            right = place.getRight();
+        }
+    }
+    CHECK(stripOf(rig, "Master").getX() >= right);
+    CHECK(stripOf(rig, "Master").getRight() <= rig.board().getWidth());
+
+    const auto widthOf = [](const juce::Font& font, const juce::String& text) {
+        return juce::GlyphArrangement::getStringWidthInt(font, text);
+    };
+    for (const auto& name : groupNames) {
+        CHECK(stripOf(rig, name).getName() == name.fromFirstOccurrenceOf(" ", false, false));
+        CHECK(widthOf(look::font::heading(), stripOf(rig, name).getName()) <= mixer::VolumeControl::width);
+    }
+    auto& digits = rig.number("Tracks 1-4");
+    const auto room = digits.getBorderSize().subtractedFrom(digits.getLocalBounds()).getWidth();
+    CHECK(widthOf(digits.getFont(), "100%") <= room);
+    const int besideNumbers = rig.send(1, 1).getX() + stripOf(rig, "Track 1").getX() - 31;
+    for (const auto& kind : mixer::effectKinds())
+        CHECK(widthOf(look::font::label(), mixer::shortNameOf(kind.usual)) <= besideNumbers);
+}
+
+TEST_CASE("a finger hits MUTE and SOLO also in the gaps around them")
+{
+    MixerRig rig;
+    for (const juce::String name : {"Track 1", "Track 16", "Tracks 5-8"}) {
+        CAPTURE(name);
+        auto& strip = stripOf(rig, name);
+        auto &mute = rig.button(name, "mute"), &solo = rig.button(name, "solo");
+        const auto drawn = look::drawnPart(solo) + solo.getPosition();
+        CHECK(strip.getComponentAt(strip.getWidth() - 1, drawn.getY()) == &solo);
+        CHECK(strip.getComponentAt(drawn.getX(), drawn.getY() - 2) == &solo);
+        CHECK(strip.getComponentAt(drawn.getX(), rig.number(name).getBottom()) == &mute);
+        CHECK(strip.getComponentAt(drawn.getX() - 1, drawn.getY()) == &rig.fader(name));
+    }
+}
+
+TEST_CASE("the strips of four tracks name their tracks and never say Group")
+{
+    MixerRig rig;
+    for (const auto& name : groupNames) {
+        const auto words = wordsOf(stripOf(rig, name));
+        CAPTURE(words);
+        CHECK(words.contains(name + " volume"));
+        CHECK(words.contains(name + " mute"));
+        CHECK(words.contains(name + " solo"));
+        CHECK_FALSE(words.containsIgnoreCase("group"));
+    }
+}

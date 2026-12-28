@@ -11,9 +11,15 @@ bool isMakingSound(const LiveEngine& engine, LiveEngine::Clock::time_point now)
     return std::chrono::duration<double>(now - sound.began).count() < sound.secondsMade + longestWithoutSound;
 }
 
+/// The number counts from 1, as on screen.
+ControlName ofStrip(ControlName::Owner owner, int number, std::string setting)
+{
+    return {.owner = owner, .number = number, .setting = std::move(setting)};
+}
+
 ControlName ofTrack(int track, std::string setting)
 {
-    return {.owner = ControlName::Owner::track, .number = track + 1, .setting = std::move(setting)};
+    return ofStrip(ControlName::Owner::track, track + 1, std::move(setting));
 }
 
 ControlName ofEffect(int place, const EffectControl& control)
@@ -50,8 +56,18 @@ const Effect& effectIn(const Song& song, int place)
 
 Volume volumeIn(const Song& song, const ControlName& name)
 {
-    const bool isOfTrack = name.owner == ControlName::Owner::track;
-    return isOfTrack ? song.tracks.at(static_cast<size_t>(name.number - 1)).volume : song.masterVolume;
+    const auto index = static_cast<size_t>(name.number - 1);
+    if (name.owner == ControlName::Owner::track)
+        return song.tracks.at(index).volume;
+    return name.owner == ControlName::Owner::trackGroup ? song.trackGroups.at(index).volume : song.masterVolume;
+}
+
+/// MUTE or SOLO of a track, or of four tracks together.
+bool isSwitchOn(const Song& song, const ControlName& name)
+{
+    const auto index = static_cast<size_t>(name.number - 1);
+    const auto isOn = [&name](const auto& settings) { return name.setting == "mute" ? settings.mute : settings.solo; };
+    return name.owner == ControlName::Owner::track ? isOn(song.tracks.at(index)) : isOn(song.trackGroups.at(index));
 }
 } // namespace
 
@@ -65,6 +81,8 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
 
     for (int track = 0; track < trackCount; ++track)
         connectTrack(track);
+    for (int row = 0; row < rowCount; ++row)
+        connectStrip(*board.groupStrips()[row], ControlName::Owner::trackGroup, row + 1);
     connect(board.masterStrip(), mixer::masterVolume());
     for (int place = 0; place < effectPlaceCount; ++place)
         addCard(place);
@@ -94,21 +112,24 @@ MixerPanel::~MixerPanel()
 
 void MixerPanel::connectTrack(int track)
 {
-    const auto settings = [this, track]() -> const TrackSettings& {
-        return context.workspace.songOnControls().tracks[static_cast<size_t>(track)];
-    };
-    auto& strip = *board.strips()[track];
-    connect(strip, ofTrack(track, "volume"));
-    strip.placeOfMute = [this, track, settings] { return placeOf(ofTrack(track, "mute"), settings().mute); };
-    strip.placeOfSolo = [this, track, settings] { return placeOf(ofTrack(track, "solo"), settings().solo); };
-    strip.onMute = [this, track, settings] { press(ofTrack(track, "mute"), switched(!settings().mute)); };
-    strip.onSolo = [this, track, settings] { press(ofTrack(track, "solo"), switched(!settings().solo)); };
-    strip.keepMuteStill = [this, track] { return context.workspace.keepStill(ofTrack(track, "mute")); };
-    strip.keepSoloStill = [this, track] { return context.workspace.keepStill(ofTrack(track, "solo")); };
-    strip.onRightClickMute = [this, track] { return context.workspace.takeOutOfNote(ofTrack(track, "mute")); };
-    strip.onRightClickSolo = [this, track] { return context.workspace.takeOutOfNote(ofTrack(track, "solo")); };
+    connectStrip(*board.strips()[track], ControlName::Owner::track, track + 1);
     for (int place = 0; place < effectPlaceCount; ++place)
         connectSend(track, place);
+}
+
+void MixerPanel::connectStrip(mixer::SwitchedStrip& strip, ControlName::Owner owner, int number)
+{
+    connect(strip, ofStrip(owner, number, "volume"));
+    const auto mute = ofStrip(owner, number, "mute"), solo = ofStrip(owner, number, "solo");
+    const auto isOn = [this](const auto& name) { return isSwitchOn(context.workspace.songOnControls(), name); };
+    strip.placeOfMute = [this, mute, isOn] { return placeOf(mute, isOn(mute)); };
+    strip.placeOfSolo = [this, solo, isOn] { return placeOf(solo, isOn(solo)); };
+    strip.onMute = [this, mute, isOn] { press(mute, switched(!isOn(mute))); };
+    strip.onSolo = [this, solo, isOn] { press(solo, switched(!isOn(solo))); };
+    strip.keepMuteStill = [this, mute] { return context.workspace.keepStill(mute); };
+    strip.keepSoloStill = [this, solo] { return context.workspace.keepStill(solo); };
+    strip.onRightClickMute = [this, mute] { return context.workspace.takeOutOfNote(mute); };
+    strip.onRightClickSolo = [this, solo] { return context.workspace.takeOutOfNote(solo); };
 }
 
 void MixerPanel::connectSend(int track, int place)
@@ -353,7 +374,10 @@ void MixerPanel::connect(mixer::VolumeControl& control, const ControlName& name)
     control.keepStill = [this, name] { return context.workspace.keepStill(name); };
     control.ownVolume = [this, name] { return volumeIn(context.workspace.songWithNote(), name); };
     // A step to undo of its own, also right after the wheel or while another slider is held.
-    control.onType = [this, name](Volume volume) { context.workspace.moveControl(name, mixer::toStore(volume)); };
+    control.onType = [this, name](Volume volume) {
+        if (!context.workspace.moveControl(name, mixer::toStore(volume)))
+            showSong();
+    };
     control.onTakeOutOfNote = [this, name] { context.workspace.takeOutOfNote(name, this); };
     control.onRightClick = [this, name] { return context.workspace.takeOutOfNote(name); };
     control.onGrab = [this] { grab(); };
@@ -393,7 +417,8 @@ void MixerPanel::move(const juce::Component& slider, const ControlName& name, co
     beginOrGoOn(slider);
     if (turned == &slider) // Until the wheel or the keys have rested. A drag holds it by itself.
         handOnTurned = {context.workspace.keepStill(name)};
-    context.workspace.moveControl(name, value, this);
+    if (!context.workspace.moveControl(name, value, this))
+        showSong(); // Such as one that an automation note cannot hold.
     showOnShelf(mixer::EffectShelf::ChangedBy::hand);
 }
 
@@ -615,6 +640,8 @@ void MixerPanel::showWhatIsInNote()
         show(strip, ofTrack(track, "volume"));
         strip.showSwitchesInNote(isInNote(ofTrack(track, "mute")), isInNote(ofTrack(track, "solo")));
     }
+    for (int row = 0; row < rowCount; ++row)
+        show(*board.groupStrips()[row], ofStrip(ControlName::Owner::trackGroup, row + 1, "volume"));
     show(board.masterStrip(), mixer::masterVolume());
     for (const auto& [box, name] : boxes)
         box->showInNote(isInNote(name), context.workspace.noteFor(name));

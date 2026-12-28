@@ -57,13 +57,13 @@ juce::Image drawn(juce::Component& page, const juce::Component& owner, juce::Rec
 juce::Rectangle<int> wordOf(const juce::Button& button)
 {
     constexpr int edge = 5;
-    return button.getLocalBounds().reduced(edge).withTrimmedBottom(3);
+    return look::drawnPart(button).reduced(edge).withTrimmedBottom(3);
 }
 
 // Where a lit button has the bar that says "on", without its ends.
 juce::Rectangle<int> barOf(const juce::Button& button)
 {
-    return button.getLocalBounds().reduced(10, 2).removeFromBottom(3);
+    return look::drawnPart(button).reduced(10, 2).removeFromBottom(3);
 }
 
 // The strongest contrast between what is behind and any pixel.
@@ -160,7 +160,8 @@ TEST_CASE("the Mixer button opens the mixer over the grid, and the settings of t
     type("Track 5", "5");
     type("Track 6", "0");
     type("Master", "90");
-    for (const char* name : {"Track 2 mute", "Track 5 solo", "Track 7 mute", "Track 7 solo"})
+    type("Tracks 5-8", "70");
+    for (const char* name : {"Track 2 mute", "Track 5 solo", "Track 7 mute", "Track 7 solo", "Tracks 13-16 mute"})
         test::click(page, name);
     for (const auto& command : {setEffect(1, Delay{}), setEffect(2, Reverb{})})
         REQUIRE(rig.app.workspace.change(command));
