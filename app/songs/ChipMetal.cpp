@@ -123,7 +123,7 @@ private:
 // On a chip of few pixels they would flicker if they were closer together than this.
 float lightsIn(int width, int chordHeight)
 {
-    constexpr float fewest = 1.5f, forEachSemitone = 0.26f, pixelsForOne = 4;
+    constexpr float fewest = 1.5f, forEachSemitone = 0.26f, pixelsForOne = 6;
     const auto most = std::max(fewest, static_cast<float>(width) / pixelsForOne);
     return std::min(fewest + forEachSemitone * static_cast<float>(chordHeight), most);
 }
