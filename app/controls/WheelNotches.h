@@ -12,6 +12,13 @@ public:
     /// How many notches this movement completes. It takes one direction of the wheel, and keeps its sign.
     int add(float reported, bool isSmooth);
 
+    /// What JUCE reports for one notch on Windows, and for 120 points on a trackpad.
+    static constexpr float oneNotch = 60.0f / 256.0f;
+
+    /// On a Mac, what an ordinary wheel reports depends on its speed, so there each of its movements is one notch. A
+    /// smooth wheel and a trackpad report how far they went.
+    static float evened(float reported, bool isSmooth);
+
 private:
     float left = 0; // Of a notch that is not whole yet, as JUCE measures it.
 };

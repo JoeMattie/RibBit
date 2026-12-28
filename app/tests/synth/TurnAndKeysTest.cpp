@@ -52,7 +52,7 @@ struct KeysRig : test::SynthRig {
         REQUIRE(app.workspace.isPlaying());
     }
 
-    void wheel(std::string_view id, float notches) { Pointer{*tile(id)}.turnWheel(notches); }
+    void wheel(std::string_view id, int notches) { Pointer{*tile(id)}.turnWheel(notches); }
     void drag(std::string_view id, float right)
     {
         Pointer finger{*tile(id)};
@@ -1145,9 +1145,9 @@ TEST_CASE("random keys, turns and Undo: a step of Undo has notes or a control, n
                 }
             } else if (what < 9) {
                 if (what == 5)
-                    rig.wheel("width", static_cast<float>(pick(5) - 2));
+                    rig.wheel("width", pick(5) - 2);
                 else if (what == 6)
-                    rig.wheel("cutoff", static_cast<float>(pick(3) - 1));
+                    rig.wheel("cutoff", pick(3) - 1);
                 else if (what == 7)
                     Pointer{*rig.tile("width")}.turnWheelBy(0.03f * static_cast<float>(pick(3) - 1));
                 else {
