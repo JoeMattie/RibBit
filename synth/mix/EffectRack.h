@@ -1,8 +1,8 @@
 #pragma once
 
-#include "core/model/Song.h"
 #include "synth/mix/DelayEffect.h"
 #include "synth/mix/FilterEffect.h"
+#include "synth/mix/HeardEffects.h"
 #include "synth/mix/ReverbEffect.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
@@ -23,18 +23,11 @@ public:
 
     /// Lets the tracks go through the filters, one after the other. Comes before addTo(), so that the other effects get
     /// what is left. `earlier` is what each track still plays of the song before, and goes through the filters of that.
-    void filter(const TrackBlocks& tracks,
-        const TrackBlocks& earlier,
-        const EffectPlaces& effects,
-        const std::array<TrackSettings, trackCount>& settings);
+    void filter(const TrackBlocks& tracks, const TrackBlocks& earlier, const HeardRack& wanted);
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
     /// the length of a step now, also while the song is stopped.
-    void addTo(StereoBlock out,
-        const TrackBlocks& heard,
-        const EffectPlaces& effects,
-        const std::array<TrackSettings, trackCount>& settings,
-        double stepFrames);
+    void addTo(StereoBlock out, const TrackBlocks& heard, const HeardRack& wanted, double stepFrames);
 
     /// Ends what still sounds in here with a short fade. This end keeps the master volume that it had, and comes from
     /// addEndsTo().
@@ -66,7 +59,7 @@ private:
         SmoothGain entrance;
         bool isClosed() const { return entrance.isStill() && entrance.now() == 0; }
 
-        Effect effect;
+        HeardEffect effect;
         // No more than one of them sounds, because another kind of effect ends the one before.
         DelayEffect delay;
         ReverbEffect reverb;
@@ -74,8 +67,8 @@ private:
         FilterEffect filterOfSongBefore;
     };
 
-    void follow(Place& place, const Effect& wanted);
-    void followSends(Place& place, std::size_t number, const std::array<TrackSettings, trackCount>& settings);
+    void follow(Place& place, const HeardEffect& wanted);
+    void followSends(Place& place, std::size_t number, const HeardRack& wanted);
     bool collect(Place& place, const TrackBlocks& heard, StereoBlock in);
     void end(Place& place);
 

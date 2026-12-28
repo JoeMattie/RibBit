@@ -204,6 +204,38 @@ TEST_CASE("nothing that happens to a reverb clicks, at once or while it rings")
         }
 }
 
+// The way into a reverb is what its shortest round leaves of the Gap. So with a long Gap, it moves when Length does.
+TEST_CASE("a new Length of a reverb does not click with a long Gap either")
+{
+    for (const int gap : {100, 250}) {
+        Song song = songWithEchoes();
+        song.effects[0] =
+            Reverb{.length = ReverbLength{1500}, .gap = ReverbGap{gap}, .highCut = HighCut{HighCut::highest}};
+        const auto turnTo = [](int milliseconds) {
+            return edit([=](Song& edited) {
+                std::get<Reverb>(edited.effects[0]).length = ReverbLength{milliseconds};
+            });
+        };
+        const std::vector<Named> all{
+            {"longer", turnTo(5000)},
+            {"shorter", turnTo(200)},
+            {"dragged", [&](Tape& tape) {
+                 for (const int milliseconds : {1600, 2000, 2700, 4000, 3100, 900, 300}) {
+                     turnTo(milliseconds)(tape);
+                     tape.recordSeconds(0.011);
+                 }
+             }},
+        };
+        for (const Named& each : all)
+            for (const int pitch : {60, 108}) {
+                CAPTURE(gap);
+                CAPTURE(each.name);
+                CAPTURE(pitch);
+                CHECK(worstClick(song, each.change, pitch) < limit);
+            }
+    }
+}
+
 TEST_CASE("nothing that happens to a filter clicks")
 {
     constexpr TrackFilter dark{.cutoff = Cutoff{400}, .resonance = Resonance{50}};

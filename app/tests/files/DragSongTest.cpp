@@ -441,11 +441,14 @@ TEST_CASE("Version mode: an entry that is dragged takes all of its versions alon
                 rig.showGallery();
             rig.carry(name, rig.placeOf("Drafts"));
             REQUIRE(rig.title() != nullptr);
+            rig.settle();
             CHECK((songs.all() == before)); // Not before the release.
             rig.release(rig.placeOf("Drafts"));
             CHECK((songs.all() == inDrafts));
             CHECK(rig.note() == name + " (3 versions) is in Drafts now.");
             CHECK(rig.desk.file() == (isOpen ? songs.drafts : songs.folders.songs).getChildFile("Bus.rib"));
+            CHECK(rig.desk.hasUnsavedChanges());
+            CHECK(rig.tempo() == Tempo{150});
 
             rig.songWindow()->songBrowser().goTo(pathTo(songs.drafts));
             rig.settle();
