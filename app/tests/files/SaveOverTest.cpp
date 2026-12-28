@@ -213,9 +213,9 @@ struct SavePage {
 
     void change(double value)
     {
-        const auto& control = controlTable().front();
+        const std::string control{controlTable().front().id};
         REQUIRE(app->app.workspace.change(
-            setInstrumentControl(InstrumentNumber{1}, control.id, valueOf(soundCalled("", value)))));
+            setInstrumentControl(InstrumentNumber{1}, control, valueOf(soundCalled("", value)))));
         app->settle();
     }
 
