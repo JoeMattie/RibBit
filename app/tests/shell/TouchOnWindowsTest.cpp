@@ -68,11 +68,13 @@ public:
     /// Returns false when Windows makes no touches here.
     bool put(int finger)
     {
-        static const bool works = InitializeTouchInjection(2, TOUCH_FEEDBACK_NONE) != 0;
+        static const bool works = InitializeTouchInjection(10, TOUCH_FEEDBACK_NONE) != 0;
         down[finger] = POINTER_FLAG_DOWN | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
         const auto isThere = works && send();
-        if (!isThere)
+        if (!isThere) {
+            MESSAGE("Windows refuses finger ", finger, " with error ", error);
             down.clear();
+        }
         settle();
         return isThere;
     }
@@ -129,7 +131,8 @@ private:
             ClientToScreen(handle(), &place);
             POINTER_TOUCH_INFO contact{};
             contact.pointerInfo.pointerType = PT_TOUCH;
-            contact.pointerInfo.pointerId = static_cast<UINT32>(finger);
+            contact.pointerInfo.pointerId =
+                static_cast<UINT32>(finger - 1); // Windows refused the second of two from 1 on.
             contact.pointerInfo.ptPixelLocation = place;
             contact.pointerInfo.pointerFlags = flags;
             contact.touchMask = TOUCH_MASK_CONTACTAREA;
@@ -137,11 +140,15 @@ private:
             contacts.push_back(contact);
             flags = POINTER_FLAG_UPDATE | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
         }
-        return InjectTouchInput(static_cast<UINT32>(contacts.size()), contacts.data()) != 0;
+        const auto isSent = InjectTouchInput(static_cast<UINT32>(contacts.size()), contacts.data()) != 0;
+        if (!isSent && error == 0)
+            error = GetLastError();
+        return isSent;
     }
 
     std::unique_ptr<MainWindow> window;
     std::map<int, POINTER_FLAGS> down; // What Windows hears next of each finger that is down.
+    DWORD error = 0;                   // Of the first touch that Windows refused.
 };
 
 int pointersDown()
