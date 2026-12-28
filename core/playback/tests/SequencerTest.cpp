@@ -421,7 +421,8 @@ TEST_CASE("a jump that waits says which step another song has to play next, unle
 {
     Song song = songWithNoteOnEveryStep();
     song.shuffle = Shuffle{40};
-    song.order.push_back(Column::with(PatternId{2}));
+    song.patterns.push_back({.id = patternWithNumber(rowCount)});
+    song.order.push_back(Column::with(patternWithNumber(rowCount)));
     slotIn(song, 1, {0, 9}) = PatternBreak{};
     const auto nextAfter = [&song](int playing, const auto& jump) {
         Sequencer sequencer(44100);
