@@ -25,6 +25,12 @@ Song heldNote()
     return song;
 }
 
+Song withArpOff(Song song)
+{
+    song.instruments.front().controls["arpeggio"] = "off";
+    return song;
+}
+
 std::vector<float> rendered(SongPlayer& player, const Song& song, int steps)
 {
     const PlayableSong playable(std::make_shared<const Song>(song));
@@ -49,7 +55,7 @@ TEST_CASE("Shuffle moves notes and not the run of the arpeggiator, which counts 
     Song shuffled = straight;
     shuffled.shuffle = Shuffle{70};
     CHECK(played(shuffled, 12) == played(straight, 12));
-    CHECK(played(straight, 1) != played(makeNewSong(), 1));
+    CHECK(played(straight, 12) != played(withArpOff(straight), 12));
 }
 
 TEST_CASE("a held note runs on over the end of a pattern, and does not begin with the first pitch there")
@@ -58,7 +64,9 @@ TEST_CASE("a held note runs on over the end of a pattern, and does not begin wit
     song.order.push_back(Column::with(patternWithNumber(1))); // Without notes.
     const auto byHand = std::make_unique<SongPlayer>(48000);
     byHand->sound(0, Note{});
-    CHECK(played(song, stepCount + 6) == rendered(*byHand, song, stepCount + 6));
+    const std::vector<float> heard = played(song, stepCount + 6);
+    CHECK(heard == rendered(*byHand, song, stepCount + 6));
+    CHECK(heard != played(withArpOff(song), stepCount + 6));
 }
 
 TEST_CASE("an arp note plays its chord in a song whose instrument has Arp off, and at the speed that is set there")
