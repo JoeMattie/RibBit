@@ -50,17 +50,33 @@ void EffectRack::addTo(StereoBlock out,
         Place& place = places[number];
         follow(place, effects[number]);
         followSends(place, number, settings);
-        const auto* delay = std::get_if<Delay>(&place.effect);
-        if (!delay)
+        if (std::holds_alternative<NoEffect>(place.effect))
             continue;
         const StereoBlock in = twoSides(incoming, out.frames());
-        if (!collect(place, heard, in) && place.delay.isSilent())
-            continue;
-        place.delay.follow(*delay, stepFrames);
-        place.delay.addTo(out, in);
+        if (collect(place, heard, in) || !place.isSilent())
+            place.addTo(out, in, stepFrames);
     }
     leftovers.addTo(out);
     isFirstBlock = false;
+}
+
+void EffectRack::Place::addTo(StereoBlock out, StereoBlock in, double stepFrames)
+{
+    if (const auto* settings = std::get_if<Delay>(&effect)) {
+        delay.follow(*settings, stepFrames);
+        delay.addTo(out, in);
+    } else if (const auto* room = std::get_if<Reverb>(&effect)) {
+        reverb.follow(*room, stepFrames);
+        reverb.addTo(out, in);
+    }
+}
+
+void EffectRack::Place::addLastTo(StereoBlock out, StereoBlock nothing)
+{
+    delay.addTo(out, nothing);
+    delay.clear();
+    reverb.addTo(out, nothing);
+    reverb.clear();
 }
 
 void EffectRack::follow(Place& place, const Effect& wanted)
@@ -134,12 +150,11 @@ void EffectRack::leaveSong(float masterGain)
 /// Works out at once how the place goes on without any new sound, and fades that.
 void EffectRack::end(Place& place)
 {
-    if (place.delay.isSilent())
+    if (place.isSilent())
         return;
     const StereoBlock last = twoSides(ending, fadeFrames);
     last.clear();
-    place.delay.addTo(last, {silence, silence});
-    place.delay.clear();
+    place.addLastTo(last, {silence, silence});
     place.entrance.jumpTo(0);
 
     const StereoBlock room = leftovers.roomForAnother();
@@ -153,7 +168,7 @@ void EffectRack::end(Place& place)
 bool EffectRack::isRinging() const
 {
     return !leftovers.isEmpty()
-        || std::ranges::any_of(places, [](const Place& place) { return !place.delay.isSilent(); });
+        || std::ranges::any_of(places, [](const Place& place) { return !place.isSilent(); });
 }
 
 } // namespace iconsequence
