@@ -10,7 +10,7 @@ class NoteChanges::Row final : public juce::Component, public juce::SettableTool
 public:
     Row(const ChangeText& change, std::function<void()> takeOut) : text(change)
     {
-        const auto words = text.control + ": " + text.value;
+        const auto words = inOneLine(text);
         setTitle(words);
         setTooltip(words); // All of it, also when the name is too long for the row.
         remove.setTitle("Take out " + text.control);
@@ -26,7 +26,7 @@ public:
         auto area = getLocalBounds().withTrimmedLeft(besideText).withTrimmedRight(removeWidth + 6);
         g.setFont(look::font::body());
         const auto widthOfValue = juce::GlyphArrangement::getStringWidthInt(look::font::body(), text.value);
-        g.setColour(look::colour::active);
+        g.setColour(text.remark.isEmpty() ? look::colour::active : look::colour::textQuiet);
         g.drawText(text.value, area.removeFromRight(juce::jmin(widthOfValue + 2, area.getWidth() / 2)),
                    juce::Justification::centredRight);
         g.setColour(look::colour::text);

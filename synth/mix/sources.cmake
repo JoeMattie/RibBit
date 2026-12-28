@@ -10,5 +10,6 @@ set(tests
     tests/DelayEffectTest.cpp
     tests/EffectRackTest.cpp
     tests/FilterEffectTest.cpp
+    tests/HeardEffectsTest.cpp
     tests/MixerTest.cpp
     tests/ReverbEffectTest.cpp)

@@ -235,7 +235,7 @@ TEST_CASE("automation of the volumes counts for the echoes, and leaves the sends
     }
 }
 
-TEST_CASE("blocks of any size give the same reverb while automation changes and slides what goes into it")
+TEST_CASE("blocks of any size give the same effects while automation changes and slides them and what goes into them")
 {
     Song song = shortNoteWithEchoes();
     song.effects[0] = Reverb{.length = ReverbLength{700}, .gapSync = true, .volume = Volume{100}};
@@ -245,6 +245,15 @@ TEST_CASE("blocks of any size give the same reverb while automation changes and 
     automation[{0, 6}] = {.changes = {{"track.1.volume", 10.0}, {"master.volume", 90.0}}, .glide = true};
     automation[{1, 5}].changes = {{"track.1.send_1", 30.0}};
     automation[{1, 9}] = {.changes = {{"track.1.send_1", 95.0}}, .glide = true};
+    song.effects[1] = Delay{.left = EchoSteps{1}};
+    song.effects[2] = TrackFilter{};
+    song.tracks[0].sends[1] = song.tracks[0].sends[2] = Volume{50};
+    automation[{2, 2}].changes = {{"effect.1.reverb.length_ms", 3000.0}, {"effect.2.delay.left", 2.0}};
+    automation[{2, 8}] = {.changes = {{"effect.1.reverb.length_ms", 200.0}, {"effect.1.reverb.low_cut", 900.0},
+                                      {"effect.1.reverb.gap_steps", 2.0}, {"effect.1.reverb.volume", 60.0},
+                                      {"effect.2.delay.repeats", 90.0}, {"effect.2.delay.high_cut", 700.0},
+                                      {"effect.3.filter.cutoff", 9000.0}, {"effect.3.filter.resonance", 70.0}},
+                          .glide = true};
     const std::vector<float> whole = soundOf(song, 12 * step);
     CHECK(whole != soundOf(shortNoteWithEchoes(), 12 * step));
     for (const int block : {77, 512, 5000}) {
@@ -304,6 +313,66 @@ TEST_CASE("when a slide moves a track or its send, the echo gets quieter or loud
         const double share = std::min(1.0, (from + part / 2.0 - echo * step) / (slideEnd * step));
         const double heard = 8 * loudness(sound, from) / loudness(constant, from);
         CHECK(std::abs(heard - std::lerp(8.0, last, share)) < 0.017 * std::abs(last - 8));
+    }
+}
+
+TEST_CASE("a setting of an effect slides evenly for the ear, and is on time all the way")
+{
+    constexpr int slideEnd = 8;
+    Song song = makeNewSong();
+    slotIn(song, 0, {0, 0}) = Note{.pitch = Pitch{48}};
+    song.tracks[0].sends[0] = Volume{100};
+    std::string control;
+    std::function<Song(double)> stillAt; // With the value that the slide has after this share of its way.
+    const auto still = [&song](Effect effect) {
+        Song changed = song;
+        changed.effects[0] = effect;
+        return changed;
+    };
+    double last = 100;
+    const auto percent = [](double share) { return static_cast<int>(std::lround(100 * share)); };
+    SUBCASE("Cutoff goes in octaves")
+    {
+        control = "effect.1.filter.cutoff";
+        last = 12800;
+        stillAt = [&](double share) {
+            const auto cutoff = Cutoff::clamped(static_cast<int>(std::lround(200 * std::pow(64, share))));
+            return still(TrackFilter{.cutoff = cutoff, .resonance = Resonance{40}});
+        };
+    }
+    SUBCASE("Resonance")
+    {
+        control = "effect.1.filter.resonance";
+        stillAt = [&](double share) { return still(TrackFilter{.resonance = Resonance{percent(share)}}); };
+    }
+    SUBCASE("the volume of a delay")
+    {
+        control = "effect.1.delay.volume";
+        stillAt = [&](double share) {
+            return still(Delay{.left = EchoSteps{1}, .right = EchoSteps{1}, .volume = Volume{percent(share)}});
+        };
+    }
+    SUBCASE("the volume of a reverb")
+    {
+        control = "effect.1.reverb.volume";
+        stillAt = [&](double share) { return still(Reverb{.volume = Volume{percent(share)}}); };
+    }
+    Song sliding = stillAt(0);
+    sliding.patterns[0].automation[{0, slideEnd}] = {.changes = {{control, last}}, .glide = true};
+    const std::vector<float> sound = soundOf(sliding, slideEnd * step);
+
+    // One hundredth of the way is 10 ms, so the still sound that is nearest tells the time.
+    constexpr int window = 734; // Two waves of the note.
+    const int late = SongPlayer(sampleRate).delayFrames(); // All sound is.
+    for (const double share : {0.3, 0.7}) {
+        CAPTURE(share);
+        const int from = static_cast<int>(share * slideEnd * step) + late - window / 2;
+        const auto distance = [&](int hundredths) {
+            const std::vector<float> other = soundOf(stillAt(share + hundredths / 100.0), from + window);
+            return std::transform_reduce(other.begin() + from, other.end(), sound.begin() + from, 0.0, std::plus{},
+                [](double one, double two) { return (one - two) * (one - two); });
+        };
+        CHECK(std::ranges::min({-2, -1, 0, 1, 2}, {}, distance) == 0);
     }
 }
 

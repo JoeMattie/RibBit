@@ -4,6 +4,7 @@
 #include "synth/mix/HeardValue.h"
 
 #include <array>
+#include <cstddef>
 #include <variant>
 
 namespace iconsequence {
@@ -51,6 +52,9 @@ struct HeardRack {
     std::array<HeardEffect, effectPlaceCount> effects;
     std::array<std::array<HeardValue, effectPlaceCount>, trackCount> sends; ///< What each track sends to each place.
 };
+
+/// The setting with this place in effectControls(). Null when the effect is of another kind.
+HeardValue* settingIn(HeardEffect& effect, std::size_t control);
 
 HeardDelay asHeard(const Delay& delay);
 HeardReverb asHeard(const Reverb& reverb);
