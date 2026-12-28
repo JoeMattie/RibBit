@@ -14,6 +14,8 @@ constexpr float dialGrip = 12.8f;              // So much below its top, the dia
 // The field of the dial ends where the letters on the glass begin, because its light would lie on them.
 const juce::Rectangle<int> dialField{27, 5, 81, 80}, padField{343, 16, 77, 65}, valueField{232, 15, 110, 17};
 constexpr std::array keyEdges{104, 139, 173, 208, 242, 277, 312, 346};
+constexpr int besideKey = 5, aboveKey = 3; // Room for the frame.
+constexpr int topOfWords = 78, heightOfWords = 11;
 constexpr size_t speedPlace = 1;
 
 juce::Rectangle<int> fieldOfKey(size_t place)
@@ -35,7 +37,7 @@ StereoKey::StereoKey(const juce::String& nameToShow, const Range& range, std::fu
 {
     setMouseDragSensitivity(juce::roundToInt(degreesForOne() * static_cast<float>(range.highest - range.lowest)));
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
-    setBounds(fieldOfKey(place));
+    setBounds(fieldOfKey(place).expanded(besideKey, aboveKey));
 }
 
 // One percent is the same everywhere. All of Speed takes as much turning as 0 to 100%.
@@ -114,31 +116,51 @@ void StereoKey::valueChanged()
     onChoose();
 }
 
+juce::Rectangle<int> StereoKey::field() const
+{
+    return getLocalBounds().reduced(besideKey, aboveKey);
+}
+
+bool StereoKey::hitTest(int x, int y)
+{
+    return field().contains(x, y);
+}
+
+juce::Font StereoKey::fontOfWord() const
+{
+    return look::font::label().withHeight(heightOfWords).withStyle(isChosen ? juce::Font::bold : juce::Font::plain);
+}
+
+// Close around the word and the light, because the words beside them leave little room.
+juce::Rectangle<int> StereoKey::frame() const
+{
+    constexpr int line = 4;
+    const auto word = juce::GlyphArrangement::getStringWidth(fontOfWord(), name);
+    const int beside = juce::roundToInt((word - static_cast<float>(field().getWidth())) / 2) + line;
+    return field().expanded(std::clamp(beside, 1, besideKey), 0).withTop(0).withBottom(field().getBottom() + 2);
+}
+
 void StereoKey::paint(juce::Graphics& g)
 {
-    constexpr float lightTop = 87, nameTop = 78, nameHeight = 11;
+    constexpr float lightTop = 87, cornerOfFrame = 2; // A round one would lie on the first letter.
     constexpr std::array lightLefts{104.0f, 138.0f, 173.0f, 208.0f, 242.0f, 277.0f, 311.0f};
     if (isMouseOverOrDragging())
-        drawTouched(g, art.letters, getLocalBounds(), isMouseButtonDown());
+        drawTouched(g, art.letters, field(), isMouseButtonDown());
     {
         const juce::Graphics::ScopedSaveState inField{g};
         g.setOrigin(-getPosition());
         if (isChosen)
             art.keys[place].draw(g, {lightLefts[place], lightTop});
     }
+    if (hasKeyboardFocus(false))
+        drawFocusOnPedal(g, frame(), cornerOfFrame);
+    if (isInNote())
+        drawInNoteOnPedal(g, frame(), cornerOfFrame);
     auto letters = art.letters;
     letters.colour = isChosen ? juce::Colours::white : juce::Colour{0xffc4ced2};
-    g.setFont(look::font::label().withHeight(nameHeight).withStyle(isChosen ? juce::Font::bold : juce::Font::plain));
-    const juce::Rectangle word{0, juce::roundToInt(nameTop) - getY(), getWidth(), juce::roundToInt(nameHeight)};
-    drawOnPedal(g, letters, name, word.expanded(4, 0), juce::Justification::centred); // None gets cut.
-    if (hasKeyboardFocus(false))
-        drawFocusOnPedal(g, getLocalBounds());
-}
-
-void StereoKey::paintOverChildren(juce::Graphics& g)
-{
-    if (isInNote())
-        drawInNoteOnPedal(g, getLocalBounds());
+    g.setFont(fontOfWord());
+    const juce::Rectangle word{0, topOfWords - getY(), getWidth(), heightOfWords};
+    drawOnPedal(g, letters, name, word, juce::Justification::centred);
 }
 
 // The dial

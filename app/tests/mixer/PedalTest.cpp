@@ -7,13 +7,16 @@
 #include "WantsDrawing.h"
 #include "core/edit/AutomationCommands.h"
 #include "look/Skins.h"
+#include "mixer/pedals/BoardEq.h"
 #include "mixer/pedals/GlassDelay.h"
 #include "mixer/pedals/HotRodDrive.h"
 #include "mixer/pedals/OceanLife.h"
 #include "mixer/pedals/OceanReverb.h"
 #include "mixer/pedals/PedalSlider.h"
 #include "mixer/pedals/SharkCompressor.h"
+#include "mixer/pedals/StereoPumper.h"
 #include "mixer/pedals/ToadFilter.h"
+#include "synth/mix/EqDesign.h"
 #include "synth/mix/FilterEffect.h"
 
 #include <numbers>
@@ -51,7 +54,8 @@ std::shared_ptr<const mixer::PedalDesign> changedFilter(void (*change)(mixer::Pe
 
 // All pedals with sliders. With Sync, another Gap stands in the same place.
 const std::vector<Effect> withSliders{Delay{},       Reverb{},     Reverb{.gapSync = true},
-                                      TrackFilter{}, Compressor{}, TubeDrive{}};
+                                      TrackFilter{}, Compressor{}, TubeDrive{},
+                                      Eq{}};
 const std::vector<Effect> onPedals = [] {
     auto all = withSliders;
     all.push_back(Pumper{});
@@ -172,6 +176,8 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
         if (std::holds_alternative<Delay>(effect))
             toLookAt = toLookAt.withTrimmedRight(11).withTrimmedBottom(2); // The holder of the tube reaches farther.
         fields.push_back(toLookAt);
+        if (std::holds_alternative<Eq>(effect))
+            fields.push_back(mixer::boardEqName);
         if (design->hatch) {
             addFieldOf(test::find(*rig.panel, "Edit FX 1"));
             CHECK(fits(look::font::label(), "Edit", design->hatch->face));
@@ -340,6 +346,57 @@ void checkThatPartsLookAsInTheWhole(PedalRig& rig, juce::Rectangle<int> all,
     }
 }
 } // namespace
+
+TEST_CASE("the name of a pedal is whole, stays bright while the pedal is off, and no control lies over it")
+{
+    struct Named {
+        Effect on, off;
+        juce::Rectangle<float> place;
+    };
+    for (const auto& pedal :
+         {Named{Compressor{}, Compressor{.isOn = false}, {344.75f, 110, 90.5f, 22}},
+          Named{Reverb{}, Reverb{.isOn = false}, {287.75f, 121.25f, 122.5f, 17.5f}},
+          Named{Pumper{}, Pumper{.isOn = false}, {143.75f, 104.25f, 164.5f, 11.5f}}}) {
+        const auto& kind = *mixer::kindOf(pedal.on);
+        CAPTURE(std::string{kind.name});
+        PedalRig rig;
+        rig.set(pedal.on);
+        const auto design = kind.pedal();
+        const auto name = pedal.place;
+        const auto around = name.getSmallestIntegerContainer().expanded(2);
+        constexpr float pixelsForUnit = mixer::PedalPicture::pixelsPerUnit;
+        const auto withName = rig.picture(around, pixelsForUnit);
+        juce::Image withoutName{juce::Image::ARGB, withName.getWidth(), withName.getHeight(), true};
+        {
+            juce::Graphics g{withoutName};
+            g.addTransform(juce::AffineTransform::scale(pixelsForUnit));
+            g.setOrigin(-around.getPosition());
+            design->body.draw(g, {});
+        }
+        const auto seen = between(withName, withoutName).where.toFloat() / pixelsForUnit;
+        const auto place = name - around.getPosition().toFloat();
+        constexpr float softEdge = 2.5f;
+        CHECK(place.expanded(0.25f).contains(seen));
+        CHECK(seen.contains(place.reduced(softEdge)));
+
+        CHECK_FALSE(design->screen.toFloat().intersects(name));
+        const std::function<void(juce::Component&)> checkControls = [&](juce::Component& parent) {
+            for (auto* control : parent.getChildren()) {
+                if (!control->isVisible())
+                    continue;
+                const auto field = rig.card().getLocalArea(control, control->getLocalBounds());
+                CAPTURE(field.toString());
+                if (field == rig.card().getLocalBounds())
+                    checkControls(*control); // It only holds others.
+                else
+                    CHECK_FALSE(field.toFloat().intersects(name));
+            }
+        };
+        checkControls(rig.card());
+        rig.set(pedal.off);
+        CHECK(areAlike(rig.picture(around, pixelsForUnit), withName));
+    }
+}
 
 TEST_CASE("a part of a pedal that is drawn alone looks as it does in the whole")
 {
@@ -512,7 +569,7 @@ TEST_CASE("only the glass itself takes a press, and not its rim")
     }
 }
 
-TEST_CASE("the foot switch shows whether the pedal is on, and a box takes the place of a pedal")
+TEST_CASE("the foot switch shows whether the pedal is on, and a box takes its place beside the bands of an EQ")
 {
     PedalRig rig;
     const auto field = rig.on().getBounds();
@@ -522,11 +579,124 @@ TEST_CASE("the foot switch shows whether the pedal is on, and a box takes the pl
     CHECK_FALSE(areAlike(rig.picture(field), on));
 
     rig.set(Eq{});
-    CHECK(rig.on().getBounds() != field);
-    CHECK(rig.on().getHeight() == 24);
-    CHECK(rig.card().getWidth() == 149);
-    CHECK(rig.isShown(test::find(*rig.panel, "Edit FX 1")));
     CHECK_FALSE(rig.isShown(rig.setting(1, "Left")));
+    const auto all = rig.card().getLocalBounds();
+    const auto pedal = rig.picture(all);
+    CHECK(all.getWidth() == mixer::boardEqWidth);
+    test::find(*rig.panel, "Edit FX 1").onClick();
+    CHECK(rig.on().getHeight() == 24);
+    CHECK(rig.card().getWidth() == mixer::boxWidth);
+    for (int band = 1; band <= Eq::bandCount; ++band)
+        CHECK_FALSE(rig.isShown(rig.setting(1, "Band " + juce::String(band), "EQ")));
+    test::find(*rig.panel, "Back to all effects").onClick();
+    CHECK(rig.card().getLocalBounds() == all);
+    CHECK(areAlike(rig.picture(all), pedal));
+}
+
+// The EQ
+
+TEST_CASE("each slider of the EQ changes the gain of its band, and one that is a Pass has none")
+{
+    PedalRig rig;
+    Eq eq;
+    eq.bands[4].type = EqBand::Type::pass;
+    rig.set(eq);
+    for (size_t band = 0; band < 4; ++band) {
+        CAPTURE(band);
+        auto& slider = rig.slider("Band " + juce::String(static_cast<int>(band) + 1), "EQ");
+        FaderMouse{slider}.turnWheel(3);
+        rig.deliverChanges();
+        eq.bands[band].gain = EqGain{3};
+        CHECK(rig.app.editor.song().effects[0] == Effect{eq});
+        CHECK(slider.getTextFromValue(slider.getValue()) == "+1.5 dB");
+    }
+    auto& pass = rig.slider("Band 5", "EQ");
+    CHECK_FALSE(pass.isEnabled());
+    CHECK(pass.getAlpha() < 1);
+    CHECK(pass.getTextFromValue(pass.getValue()) == "Pass");
+    eq.bands[4].type = EqBand::Type::shelf;
+    rig.set(eq);
+    CHECK(pass.isEnabled());
+    CHECK(pass.getTextFromValue(pass.getValue()) == "0.0 dB");
+}
+
+TEST_CASE("the screen of the EQ shows how loud it makes each tone, up to what the sound device can play")
+{
+    Eq eq;
+    eq.bands[1].gain = EqGain{EqGain::highest};
+    eq.bands[2] = {.frequency = EqFrequency{1000}, .gain = EqGain{-12}, .q = EqQ{20}};
+    constexpr int columns = 60;
+    for (const double rate : {48000.0, 16000.0}) {
+        CAPTURE(rate);
+        const auto lit = mixer::litOnBoard(eq, rate, columns);
+        const auto hertzOf = [](size_t column) {
+            return 20 * std::pow(1000, (static_cast<double>(column) + 0.5) / columns);
+        };
+        for (size_t column = 0; column < lit.size(); ++column) {
+            const double decibels = eqGainAt(asHeard(eq), hertzOf(column), rate);
+            CHECK(lit[column] == doctest::Approx(std::clamp(0.5 + decibels / 36, 0.0, 1.0)).epsilon(0.001));
+        }
+        CHECK((lit.size() == columns) == (rate > 40000));
+        CHECK(hertzOf(lit.size() - 1) < rate / 2);
+    }
+}
+
+TEST_CASE("the screen of the EQ is orange below its curve and dark above, and black while the EQ is off")
+{
+    PedalRig rig;
+    Eq eq;
+    eq.bands[2] = {.frequency = EqFrequency{632}, .gain = EqGain{24}, .q = EqQ{10}}; // In the middle, up by 12 dB.
+    rig.set(eq);
+    const auto screen = mixer::boardEq()->screen;
+    // As a mean, because the lines between the dots are dark.
+    const auto redAt = [&](juce::Point<int> place) {
+        const auto part = rig.picture(juce::Rectangle{6, 6}.withCentre(place));
+        int red = 0;
+        for (int y = 0; y < part.getHeight(); ++y)
+            for (int x = 0; x < part.getWidth(); ++x)
+                red += part.getPixelAt(x, y).getRed();
+        return red / (part.getWidth() * part.getHeight());
+    };
+    const auto middle = screen.getCentre();
+    const auto above = middle.translated(0, -21), inHill = middle.translated(0, -9), atSide = inHill.translated(-52, 0);
+    CHECK(redAt(inHill) > 110);
+    CHECK(redAt(middle.translated(0, 18)) > 110);
+    CHECK(redAt(above) < 60);
+    CHECK(redAt(atSide) < 60);
+    rig.on().onClick();
+    rig.deliverChanges();
+    CHECK(redAt(inHill) < 30);
+}
+
+TEST_CASE("the frog on the board has the colours of the logo, on plain black")
+{
+    PedalRig rig;
+    rig.set(Eq{});
+    const juce::Rectangle chip{122, 76, 26, 26};
+    const auto picture = rig.picture(chip);
+    const auto hasColour = [&](juce::Point<int> square, juce::uint32 colour) { // Each is 5 pixels wide.
+        const juce::Point corner{2 * 3, 2 * 3};
+        const auto drawn = picture.getPixelAt(corner.x + 5 * square.x + 2, corner.y + 5 * square.y + 2);
+        return drawn == juce::Colour{colour};
+    };
+    CHECK(hasColour({0, 0}, 0xff37c971));
+    CHECK(hasColour({1, 1}, 0xff0b2f22)); // An eye.
+    CHECK(hasColour({3, 4}, 0xffff4b7d)); // The tongue.
+    CHECK(picture.getPixelAt(2, 2).getPerceivedBrightness() < 0.3f);
+}
+
+TEST_CASE("the name of the EQ stands on its long chip, also while the EQ is off")
+{
+    PedalRig rig;
+    rig.set(Eq{});
+    const auto name = rig.picture(mixer::boardEqName);
+    int white = 0;
+    for (int y = 0; y < name.getHeight(); ++y)
+        for (int x = 0; x < name.getWidth(); ++x)
+            white += name.getPixelAt(x, y).getPerceivedBrightness() > 0.8f ? 1 : 0;
+    CHECK(white > 1500); // Of 336 x 30.
+    rig.set(Eq{.isOn = false});
+    CHECK(areAlike(rig.picture(mixer::boardEqName), name));
 }
 
 // The reverb

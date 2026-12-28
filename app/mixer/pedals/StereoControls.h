@@ -48,7 +48,8 @@ public:
     using SliderBox::tapSlip;
 
     void paint(juce::Graphics&) override;
-    void paintOverChildren(juce::Graphics&) override;
+    void paintOverChildren(juce::Graphics&) override {} // The edge of a note would lie on the word.
+    bool hitTest(int x, int y) override;
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override {}
     void mouseUp(const juce::MouseEvent&) override {}
@@ -58,6 +59,9 @@ public:
 
 private:
     void valueChanged() override;
+    juce::Rectangle<int> field() const; // For a hand.
+    juce::Rectangle<int> frame() const; // Of the keyboard and of an automation note.
+    juce::Font fontOfWord() const;
 
     const StereoArt& art;
     bool isChosen = false;

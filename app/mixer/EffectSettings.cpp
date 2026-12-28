@@ -2,6 +2,7 @@
 #include "CompressorView.h"
 #include "EqSettings.h"
 #include "EqView.h"
+#include "pedals/BoardEq.h"
 #include "pedals/GlassDelay.h"
 #include "pedals/HotRodDrive.h"
 #include "pedals/OceanReverb.h"
@@ -383,9 +384,13 @@ EffectKind pumper()
 
 EffectKind eq()
 {
-    return {"EQ", Eq{}, {}, "Tracks go through this effect", [](AppContext& context) -> std::unique_ptr<LargeView> {
-                return std::make_unique<EqView>(context);
-            }};
+    EffectKind kind{"EQ", Eq{}, eqGainRows(), "Tracks go through this effect"};
+    kind.width = boardEqWidth;
+    kind.pedal = boardEq;
+    kind.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
+        return std::make_unique<EqView>(context);
+    };
+    return kind;
 }
 
 const EffectSetting* sliderIn(const EffectKind& kind, const EffectControl& control)
@@ -467,11 +472,11 @@ juce::String gainText(int halfDecibels)
 
 const EffectSetting* sliderFor(const EffectControl& control)
 {
+    for (const auto& band : eqBandSettings()) // First, because on the pedal a gain has only the name of its band.
+        if (const auto* found = sliderIn(band.amounts, control))
+            return found;
     for (const auto& kind : effectKinds())
         if (const auto* found = sliderIn(kind, control))
-            return found;
-    for (const auto& band : eqBandSettings())
-        if (const auto* found = sliderIn(band.amounts, control))
             return found;
     return nullptr;
 }

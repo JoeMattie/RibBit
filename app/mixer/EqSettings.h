@@ -12,6 +12,9 @@ struct EqBandSettings {
 
 const std::array<EqBandSettings, Eq::bandCount>& eqBandSettings();
 
+// The gains alone, for a pedal with a slider for each band. They change the same as Gain above.
+std::vector<EffectRow> eqGainRows();
+
 // So many steps of the box for Q further up, or down below 0.
 EqQ narrower(EqQ, int steps);
 
