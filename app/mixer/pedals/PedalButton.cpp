@@ -14,12 +14,14 @@ void PedalButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
     {
         const juce::Graphics::ScopedSaveState inField{g};
         g.setOrigin(-field.getPosition()); // From here on, places are those on the pedal.
-        (getToggleState() ? design->buttonOn : design->buttonOff).value().draw(g, face.getPosition());
+        const bool isOn = getToggleState();
+        (isOn ? design->buttonOn : design->buttonOff).value().draw(g, face.getPosition());
+        const auto& letters = design->lettersOfButton(isOn);
         const auto inside = face.getSmallestIntegerContainer();
         if (isHovered)
-            drawTouched(g, design->letters, inside, isPressed);
+            drawTouched(g, letters, inside, isPressed);
         g.setFont(look::font::label());
-        drawOnPedal(g, design->letters, getButtonText(), inside, juce::Justification::centred);
+        drawOnPedal(g, letters, getButtonText(), inside, juce::Justification::centred);
     }
     if (hasKeyboardFocus(false))
         drawFocusOnPedal(g, getLocalBounds());

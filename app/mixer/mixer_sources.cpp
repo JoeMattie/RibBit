@@ -24,6 +24,7 @@
 #include "VolumeSlider.cpp"
 #include "pedals/FootSwitch.cpp"
 #include "pedals/GlassDelay.cpp"
+#include "pedals/OceanReverb.cpp"
 #include "pedals/PedalButton.cpp"
 #include "pedals/PedalDesign.cpp"
 #include "pedals/PedalPicture.cpp"

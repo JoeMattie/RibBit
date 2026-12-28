@@ -142,9 +142,13 @@ bool NoteLoudness::isDyingAwayAt(double ms) const
 
 float NoteLoudness::loudestAt(double ms, double powerOfFalls) const
 {
+    if (!isRun)
+        return loudest([=, this](const Part& part) { return part.levelAt(ms - started, powerOfFalls); });
+    const bool isFirstPitch = turnAt(ms) < 1; // After a glide, it goes on with the sound that was there.
     return loudest([=, this](const Part& part) {
-        const double top = std::min({part.attack, part.length, msPerPitch});
-        return part.levelAt(isRun ? std::min(ms - started, top) : ms - started, powerOfFalls);
+        const double top = isFirstPitch ? std::max(runStarted - started, std::min(part.attack, part.letGo))
+                                        : std::min({part.attack, part.length, msPerPitch});
+        return part.levelAt(std::min(ms - started, top), powerOfFalls);
     });
 }
 
