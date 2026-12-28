@@ -146,8 +146,8 @@ TEST_CASE("the picture of a song shows the metal of its patterns, also on small 
         CAPTURE(side);
         const auto layout = songs::songPictureLayout(60, side, side > 500 ? 2.0f : 1.0f);
         const auto digits = songs::digitShapes();
-        const auto plain = songs::songPicture(song, layout, digits),
-                   metal = songs::songPicture(withArps, layout, digits);
+        const auto plain = songs::songPicture(song, layout, digits, *look::palette()),
+                   metal = songs::songPicture(withArps, layout, digits, *look::palette());
         const auto mostIn = [&](int row) {
             const auto top = juce::roundToInt(layout.top + static_cast<float>(row) * layout.slotHeight);
             float most = 0;
