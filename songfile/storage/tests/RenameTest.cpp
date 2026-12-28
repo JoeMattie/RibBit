@@ -321,7 +321,8 @@ TEST_CASE("rename: a stick can take a save, but it could lose a song during a re
     const auto [save, end] = rig.app->rename(newName);
     CHECK(save.saved);
     checkNotRenamed(end, SaveTrouble::driveIsNotSafe);
-    CHECK(end.error.message == "Songs cannot be renamed safely on this drive. Use Save new.");
+    CHECK(end.error.message ==
+          "Files cannot be renamed or moved safely on this drive. Save a new one instead.");
     checkNotRenamed(rig.app->renameFile(newName), SaveTrouble::driveIsNotSafe);
     rig.checkOnly(oldName, "B");
     CHECK(!rig.dot());

@@ -127,7 +127,8 @@ void openChangeAndSaveThere(StickRig& rig, const Stick& stick)
     rig.waitForQuestion();
     CHECK(rig.desk.question()->title == questions::quoted("There") + " was not renamed.");
     CHECK(rig.desk.question()->text ==
-          "Your song is saved under its old name. Songs cannot be renamed safely on this drive. Use Save new.");
+          "Your song is saved under its old name. "
+          "Files cannot be renamed or moved safely on this drive. Save a new one instead.");
     rig.answer("OK");
     CHECK(rig.desk.file() == stick.song);
     REQUIRE(rig.waitUntil([&] { return !rig.desk.isSaving(); }));

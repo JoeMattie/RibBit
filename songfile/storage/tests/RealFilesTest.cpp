@@ -1297,7 +1297,7 @@ TEST_CASE("real files: a drive that cannot rename safely")
         CHECK(nameOfSongIn(song) == name);
         CHECK(shownIn(drive) == Names{"Song.rib"});
     }
-    CHECK(!app.keeper->hasUnsavedChanges());
+    CHECK(app.workUntil([&] { return !app.keeper->hasUnsavedChanges(); }));
     const RenameEnd renamed = app.rename(drive / "Other.rib");
     CHECK(!renamed.renamed);
     CHECK(renamed.trouble == SaveTrouble::driveIsNotSafe);
@@ -1316,6 +1316,9 @@ TEST_CASE("real files: a drive that cannot rename safely")
     CHECK(realDisk().rename(sound, drive / "song.RIB") == DiskResult::taken);
     CHECK(nameOfSongIn(song) == "C");
     CHECK(realDisk().rename(drive / "None.wav", drive / "New.wav") == DiskResult::missing);
+    fs::create_directory(drive / "Drums");
+    CHECK(!renameSoundFolder(realDisk(), drive / "Drums", drive / "Beats"));
+    CHECK(fs::remove(drive / "Drums"));
     CHECK(realDisk().remove(song) == DiskResult::done);
     CHECK(realDisk().remove(sound) == DiskResult::done);
 }

@@ -440,7 +440,8 @@ std::optional<SaveProblem> SafeSave::whyNotRename(const fs::path& from, const fs
         return problem;
     if (!disk.canRenameSafely(to.parent_path())) // There is no second whole file, as a save has.
         return SaveProblem{SaveTrouble::driveIsNotSafe,
-                           {ErrorKind::cannotWrite, "Songs cannot be renamed safely on this drive. Use Save new."}};
+                           {ErrorKind::cannotWrite,
+                            "Files cannot be renamed or moved safely on this drive. Save a new one instead."}};
     for (const fs::path& name : {from, to})
         if (hasNoteAbout(name).value_or(true))
             return SaveProblem{

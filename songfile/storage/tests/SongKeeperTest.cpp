@@ -1055,7 +1055,14 @@ TEST_CASE("the only whole file of a save that still waits stays when the person 
         rig.disk.repair();
         rig.app->open("New song");
         rig.app->change("C");
-        REQUIRE(rig.app->save(song).saved);
+        const SaveEnd end = rig.app->save(song);
+        if (!startsAgain) { // The same run looks at its own saves first, so the file has its name back before.
+            CHECK(end.trouble == SaveTrouble::nameIsTaken);
+            CHECK(songIn(rig.disk, song) == "B");
+            CHECK(rig.disk.filesIn(desktop) == std::vector{song});
+            continue;
+        }
+        REQUIRE(end.saved);
         rig.app->wait(25);
         CHECK(songIn(rig.disk, song) == "C");
         CHECK(songIn(rig.disk, files[0]) == "B");

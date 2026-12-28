@@ -1012,7 +1012,7 @@ TEST_CASE("the drive goes out at any call of a save, and its empty folder is sti
     for (const bool onStick : {false, true})
         for (const bool replaces : {false, true}) {
             const int calls = callsOfSave(replaces, onStick);
-            for (int call = 1; call <= calls; ++call) {
+            for (int call = 2; call <= calls; ++call) { // When it is out before the first one, no save begins.
                 CAPTURE(onStick);
                 CAPTURE(replaces);
                 CAPTURE(call);
