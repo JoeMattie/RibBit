@@ -12,7 +12,7 @@ namespace iconsequence {
 
 namespace {
 
-constexpr int columns = 5;
+constexpr int columns = 6;
 constexpr int gap = 4;
 constexpr int buttonWidth = 79;
 constexpr int buttonHeight = 50; // Three rows of these fit under the controls.
@@ -46,6 +46,8 @@ Icon iconOf(Toggle toggle)
         return Icon::tapJumps;
     case Toggle::twoRowKeyboard:
         return Icon::twoRowsOfKeys;
+    case Toggle::recordingWipes:
+        return Icon::recordingWipes;
     }
     return Icon::clear;
 }

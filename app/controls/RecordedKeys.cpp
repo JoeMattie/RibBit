@@ -1,6 +1,7 @@
 #include "RecordedKeys.h"
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 namespace iconsequence {
@@ -30,6 +31,13 @@ std::vector<Press> RecordedKeys::allDown() const
     return down;
 }
 
+std::vector<RecordedKeys::Key> RecordedKeys::waiting() const
+{
+    std::vector<Key> found;
+    std::ranges::copy_if(keys, std::back_inserter(found), [](const Key& key) { return !key.track; });
+    return found;
+}
+
 void RecordedKeys::add(Press press, Pitch pitch, std::uint32_t visit, int trackOfCursor)
 {
     if (!isAnyHeld())
@@ -53,6 +61,18 @@ std::vector<RecordedKeys::Placed> RecordedKeys::place(WaitingKeys::Keys group)
         std::ranges::find(keys, key.press, &Key::press)->track = track;
     }
     return placed;
+}
+
+std::vector<int> RecordedKeys::tracksOfChord(const std::vector<Placed>& newest) const
+{
+    std::vector<int> tracks;
+    for (const Placed& one : newest)
+        if (one.track)
+            tracks.push_back(*one.track);
+    for (const Key& key : keys)
+        if (key.track && !key.up && !key.isLeaving)
+            tracks.push_back(*key.track);
+    return tracks;
 }
 
 std::optional<int> RecordedKeys::trackFor(const Key& own) const
