@@ -79,7 +79,7 @@ Sound reverbOf(
     const StereoBlock out{heard.left, heard.right};
     for (int done = 0; done < in.frames(); done += block) {
         const int frames = std::min(block, in.frames() - done);
-        effect.follow(reverb, stepFrames);
+        effect.follow(asHeard(reverb), stepFrames);
         effect.addTo(out.part(done, frames), in.part(done, frames));
     }
     return heard;
@@ -156,12 +156,19 @@ TEST_CASE("nothing comes without a sound, and the end of a reverb is silent to t
 TEST_CASE("Gap is the time before the reverb, and it is not silent in between")
 {
     Reverb reverb = plain;
-    const double start = startOf(reverbOf(reverb, noise(0.4)).left);
-    CHECK(start > 0.005);
-    CHECK(start < 0.02);
-    reverb.gap = ReverbGap{250};
-    CHECK(startOf(reverbOf(reverb, noise(0.4)).left) == doctest::Approx(start + 0.25).epsilon(0.0001));
+    for (const int length : {ReverbLength::lowest, 1800, ReverbLength::highest}) {
+        CAPTURE(length);
+        reverb.length = ReverbLength{length};
+        for (const int gap : {25, 100, ReverbGap::highest}) {
+            reverb.gap = ReverbGap{gap};
+            CHECK(startOf(reverbOf(reverb, noise(0.4)).left) == doctest::Approx(gap / 1000.0).epsilon(0.0001));
+        }
+        reverb.gap = ReverbGap{0};
+        CHECK(startOf(reverbOf(reverb, noise(0.4)).left) < 0.023); // As soon as it can.
+    }
 
+    reverb.length = plain.length;
+    reverb.gap = ReverbGap{250};
     ReverbEffect effect(sampleRate);
     Sound click = silent(0.24);
     click.left[0] = 1;
@@ -181,11 +188,11 @@ TEST_CASE("with Gap sync, the gap is so many steps and follows the tempo")
     const double start = startAt(usualStep);
     CHECK(startAt(2 * usualStep) == start); // Gap sync is off.
     reverb.gapSync = true;
-    CHECK(startAt(usualStep) == doctest::Approx(start + 0.1875).epsilon(0.0001));
-    CHECK(startAt(2 * usualStep) == doctest::Approx(start + 0.375).epsilon(0.0001));
+    CHECK(startAt(usualStep) == doctest::Approx(0.1875).epsilon(0.0001));
+    CHECK(startAt(2 * usualStep) == doctest::Approx(0.375).epsilon(0.0001));
     const double slowest = 2 * framesPerStep(Tempo{Tempo::lowest}, sampleRate); // At half speed.
     reverb.gapSteps = ReverbGapSteps{ReverbGapSteps::highest};
-    CHECK(startAt(slowest) == doctest::Approx(start + 1.5).epsilon(0.0001));
+    CHECK(startAt(slowest) == doctest::Approx(1.5).epsilon(0.0001));
 }
 
 TEST_CASE("Length is the time in which it gets 60 dB quieter")
@@ -348,6 +355,61 @@ TEST_CASE("nothing that changes while it sounds makes a jump")
     }
 }
 
+TEST_CASE("a Volume that automation slides is never later than one of its values")
+{
+    const Sound sound = noise(0.5);
+    const auto inPieces = [&](auto volumeOf) {
+        ReverbEffect effect(sampleRate);
+        HeardReverb reverb = asHeard(plain);
+        Sound in = sound;
+        Sound heard(in.left.size());
+        const StereoBlock from{in.left, in.right};
+        const StereoBlock to{heard.left, heard.right};
+        for (int done = 0; done + framesPerSlide <= from.frames(); done += framesPerSlide) {
+            reverb.volume = {volumeOf(done), true};
+            effect.follow(reverb, usualStep);
+            effect.addTo(to.part(done, framesPerSlide), from.part(done, framesPerSlide));
+        }
+        return heard.left;
+    };
+    const auto end = static_cast<float>(framesIn(0.5));
+    const auto fading = [end](int frame) { return 100 - 100 * static_cast<float>(frame) / end; };
+    const std::vector<float> full = inPieces([](int) { return 100.0f; });
+    const std::vector<float> faded = inPieces(fading);
+    float furthest = 0;
+    for (std::size_t frame = framesPerSlide - 1; frame < full.size() - framesPerSlide; frame += framesPerSlide) {
+        const float wanted = full[frame] * fading(static_cast<int>(frame) - framesPerSlide + 1) / 100;
+        furthest = std::max(furthest, std::abs(faded[frame] - wanted));
+    }
+    CHECK(loudest(full) > 0.1f);
+    CHECK(furthest < 0.0001f);
+}
+
+TEST_CASE("sixteen gains arrive in time for the next value of a slide, but never cut a longer way short")
+{
+    Sixteen one{};
+    one.fill(1);
+    Sixteen two{};
+    two.fill(2);
+    const auto framesToArrive = [](SmoothSixteen& gains, const Sixteen& target) {
+        int frames = 1;
+        while (gains.next() != target && frames < 5000)
+            ++frames;
+        return frames;
+    };
+    SmoothSixteen gains;
+    gains.follow(one, false, 960);
+    CHECK(framesToArrive(gains, one) == 960);
+    gains.follow(two, true, 960);
+    CHECK(framesToArrive(gains, two) == framesPerSlide);
+
+    gains.follow(one, false, 960);
+    gains.next();
+    gains.follow(one, false, 960); // It is on its way there already.
+    gains.follow(two, true, 960);
+    CHECK(framesToArrive(gains, two) == 959);
+}
+
 TEST_CASE("another tempo moves a gap in steps without a jump")
 {
     const Reverb reverb{.gapSync = true, .gapSteps = ReverbGapSteps{10}, .volume = Volume{100}};
@@ -461,7 +523,7 @@ TEST_CASE("the longest settings fit at every sample rate")
         in[0] = 1;
         std::vector<float> left(in.size());
         std::vector<float> right(in.size());
-        effect.follow(longest, slowestStep);
+        effect.follow(asHeard(longest), slowestStep);
         effect.addTo({left, right}, {in, in});
         CHECK(loudest(std::span(left).first(due)) == 0.0f);
         CHECK(loudest(std::span(left).subspan(due)) > 0.001f);
@@ -476,7 +538,8 @@ TEST_CASE("only the constructor takes memory")
     Sound out = silent(0.1);
     const std::size_t before = allocationsOnThisThread();
     for (const int milliseconds : {200, 5000, 1000}) {
-        effect.follow({.length = ReverbLength{milliseconds}, .gap = ReverbGap{milliseconds / 20}}, usualStep);
+        const Reverb reverb{.length = ReverbLength{milliseconds}, .gap = ReverbGap{milliseconds / 20}};
+        effect.follow(asHeard(reverb), usualStep);
         effect.addTo({out.left, out.right}, {in.left, in.right});
     }
     effect.clear();

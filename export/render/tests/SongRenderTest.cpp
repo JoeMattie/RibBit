@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <set>
 #include <span>
 #include <utility>
 #include <vector>
@@ -146,6 +147,26 @@ TEST_CASE("a render has every sample of playback, without the delay of the limit
     CHECK(rendered[1] != 0.0f); // A wave may begin with one sample of silence.
     CHECK(std::ranges::equal(rendered, std::span(played).first(rendered.size())));
     CHECK(std::ranges::all_of(std::span(played).subspan(rendered.size()), [](float sample) { return sample == 0.0f; }));
+}
+
+TEST_CASE("the export has every sample of playback at the slow and the uneven speeds of the arpeggiator")
+{
+    Song song = heldNoteSong(50);
+    song.patterns[0].at({0, 4}) = Empty{}; // So the note sounds for the whole pattern.
+    ControlValues& controls = song.instruments[0].controls;
+    for (const auto& [pitch, semitones] : {std::pair{"arpeggio_2", 4}, {"arpeggio_3", 7}, {"arpeggio_4", 11}})
+        controls[pitch] = static_cast<double>(semitones);
+    controls["arpeggio"] = "on";
+    std::set<std::vector<float>> different;
+    const std::vector<const char*> speeds{"4_per_step", "1_per_4_steps", "3_per_8_steps", "2_per_3_steps",
+        "5_per_4_steps", "4_per_3_steps", "3_per_2_steps", "5_per_2_steps", "5_per_step"};
+    for (const char* speed : speeds) {
+        CAPTURE(speed);
+        controls["arpeggio_speed"] = speed;
+        checkEndMatchesPlayback(song, 44100);
+        different.insert(renderedLeft(song, 44100));
+    }
+    CHECK(different.size() == speeds.size());
 }
 
 TEST_CASE("a render can be cancelled")
