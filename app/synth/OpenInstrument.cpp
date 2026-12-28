@@ -1098,7 +1098,7 @@ void OpenInstrument::saveOverOwn(const PresetList::Entry& old, const std::functi
     addVersion(*sound());
     allPresets.own().saveOver(number, std::move(own).value(), [then, id, folder](const SavedOver& answer) {
         if (answer.end == SavedOver::End::refused)
-            return then(onlyWhenAsked({folder, id.name}, toText(answer.why)));
+            return then(onlyWhenAsked({folder, id.name, answer.isFileGone}, toText(answer.why)));
         then(answer.end == SavedOver::End::saved ? SaveAnswer{.whereItIs = nameWithFolder(id)} : SaveAnswer{});
     });
 }
@@ -1126,6 +1126,17 @@ Status OpenInstrument::saveAs(const juce::String& name, const SoundFolder& folde
     if (allPresets.soundNamed(name, folder) != toReplace)
         return Error{ErrorKind::refused, "Your sounds have changed just now. Look at the name again."};
     return folder.kind == SoundFolder::Kind::song ? saveInSong(name) : saveInFolder(name, folder.name);
+}
+
+void OpenInstrument::whenSaved(const std::function<void(const juce::String&)>& then)
+{
+    const auto kept = preset();
+    if (!kept || kept->isBuiltIn())
+        return;
+    if (!kept->isOwn())
+        return then(nameWithFolder(toText(kept->sound->name), kept->folder.shownName()));
+    allPresets.own().whenSaved(std::get<OwnPresetNumber>(kept->id),
+                               [then](const OwnPresetId& id) { then(nameWithFolder(id)); });
 }
 
 Status OpenInstrument::saveInSong(const juce::String& name)

@@ -17,8 +17,9 @@ public:
     // when the line has warned about it, or nothing for a new sound.
     using Accept = std::function<Status(const juce::String& name, const std::optional<SoundId>& toReplace)>;
 
-    // For a new preset in this folder. Another one with this name in there is replaced, after a warning.
-    void openForSaving(const SoundFolder&, const juce::String& suggestion, Accept);
+    // For a new preset in this folder. Another one with this name in there is replaced, after a warning. With
+    // `isFileGone`, the one that has the suggested name is only in the list any more, so saving it again loses nothing.
+    void openForSaving(const SoundFolder&, const juce::String& suggestion, Accept, bool isFileGone = false);
     // Another folder for it. A name that somebody has typed stays.
     void saveInto(const SoundFolder&, const juce::String& suggestion);
     // Where it goes. Nothing while the line gives an old sound another name.
@@ -44,6 +45,7 @@ private:
     void open(const juce::String& name, const SoundFolder&, Purpose, Accept);
     std::optional<juce::String> problemWithSoundName(const juce::String& typed) const;
     void showWhatNameMeans();
+    bool losesOther() const { return toReplace && toReplace != withoutFile; }
     void accept();
     void say(const juce::String&, look::ColourName = &look::Skin::warning);
 
@@ -51,7 +53,8 @@ private:
     juce::String startName; // The one that the line began with.
     SoundFolder folder;
     Purpose purpose;
-    std::optional<SoundId> toReplace; // When there is one, Return does nothing. It takes a click on Replace.
+    std::optional<SoundId> toReplace;   // While it would be lost, Return does nothing. It takes a click on Replace.
+    std::optional<SoundId> withoutFile; // The one that is only in the list.
     Accept acceptName;
     bool isReady = true;
     TextField name;
