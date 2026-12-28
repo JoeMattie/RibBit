@@ -43,6 +43,19 @@ const GlideLines& GlideLinesOnScreen::of(std::shared_ptr<const Song> songNow, st
     return lines;
 }
 
+const GlideLines& GlideLinesOfDrag::of(std::shared_ptr<const Song> before, const Song& after,
+                                       std::span<const InstrumentSound> sounds, int placeNow, Contents contentsNow)
+{
+    if (song == before && place == placeNow && contents == contentsNow)
+        return lines;
+    lines = glideLinesIn(after, sounds, placeNow);
+    song = std::move(before);
+    place = placeNow;
+    contents = std::move(contentsNow);
+    ++times;
+    return lines;
+}
+
 juce::RectangleList<float> partsOf(const GridLayout& layout, const GlideLine& line)
 {
     juce::RectangleList<float> parts;

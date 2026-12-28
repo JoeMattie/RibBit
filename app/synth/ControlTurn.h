@@ -8,7 +8,8 @@ namespace iconsequence {
 // Turns one control by finger, mouse wheel or arrow keys, and makes each turn one undo step.
 //
 // While a turn runs, the song always follows from two things: what was there when the turn began, and the way since
-// then. So nothing is left to write when it ends, and back at its start everything is as it was.
+// then. So nothing is left to write when it ends, and back at its start everything is as it was. When automation has
+// moved the control, the turn begins at the number on the screen. From then on, only the hand moves it.
 //
 // Whoever drags says when the turn ends. A turn by wheel or keys ends by itself, a moment after the last
 // movement or when the key comes up. Any other change of the song ends it, too, but not a note that somebody plays.
@@ -41,13 +42,16 @@ private:
 
     struct Running {
         std::shared_ptr<const OpenInstrument::Turn> turn;
+        HeardControls::Token hand;
         OpenInstrument::Setting setting; // As it was stored at the start.
+        bool isOnlyHeard;                // The value is another one than the stored one.
         double value;                    // The same as a number, or as a place in the list.
         double start;
         double position; // Not rounded to a step, so that slow movements add up.
         // From a value between two steps, such as a typed one, how far it is to them.
         double toStepBelow = 0;
         double toStepAbove = 0;
+        bool hasMoved = false;
         std::optional<WheelTravel> wheel = std::nullopt;
         WheelNotches notches = {}; // Only for percents.
     };
