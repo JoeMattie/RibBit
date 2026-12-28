@@ -966,6 +966,12 @@ Question skinNotDeleted(const juce::String& name, const Error& error)
     return message("The skin " + quoted(name) + " was not deleted.", toText(error.message));
 }
 
+Question skinNotOpened(const juce::String& fileName, const Error& error)
+{
+    return message(quoted(fileName) + " was not opened.",
+                   toText(error.message) + "\nThe app keeps the skin that it has.");
+}
+
 Question oldSkinStays(const juce::String& oldName, const juce::String& newName)
 {
     return message("The file of " + quoted(oldName) + " stays.",

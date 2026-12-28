@@ -264,6 +264,13 @@ void SkinPage::change(const OwnSkin& wanted)
     refresh();
 }
 
+// Somebody can have dropped the file of another skin on the window.
+void SkinPage::changeListenerCallback(juce::ChangeBroadcaster*)
+{
+    skin = look::chosenOwnSkin(context.settings).value_or(skin);
+    refresh();
+}
+
 void SkinPage::refresh()
 {
     const auto shown = look::filledIn(skin);

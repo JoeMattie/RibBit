@@ -24,7 +24,10 @@ public:
     };
 
     // Reads the folder again. Somebody can put a file there at any time.
-    void lookAgain();
+    void lookAgain()
+    {
+        lookAgain([] {});
+    }
     juce::ChangeBroadcaster changes; // Tells about a new list, a moment later.
 
     const std::vector<Kept>& all() const { return found.skins; }
@@ -56,6 +59,10 @@ public:
     void rename(const juce::String& name, const juce::String& newName, std::function<void()> then);
     void remove(const juce::String& name, std::function<void()> then); // The person has to agree before.
 
+    // Copies a skin file from anywhere into the folder as it is, unless it is there already, and calls `then` with the
+    // skin. The person hears when it cannot be opened or copied.
+    void bring(const juce::File&, std::function<void(const look::OwnSkin&)> then);
+
     // Whether it still reads or saves.
     bool isWorking() const { return background.isRunning() || saver.isWorking(); }
 
@@ -65,6 +72,7 @@ private:
         std::vector<NotOpened> notOpened;
     };
     static Found read(Disk&, const std::vector<std::filesystem::path>& folders);
+    void lookAgain(std::function<void()> then);
     void wasSaved(Kept);
 
     const Ask ask;

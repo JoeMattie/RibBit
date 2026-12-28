@@ -43,7 +43,7 @@ private:
     void takeName(const juce::String& newName);
     void remove();
     void openAllSkins();
-    void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
+    void changeListenerCallback(juce::ChangeBroadcaster*) override;
 
     AppContext& context;
     look::OwnSkin skin;

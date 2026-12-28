@@ -1,5 +1,6 @@
 // Every .cpp in this folder is listed here and nowhere else.
 #include "AskingButton.cpp"
+#include "LeavingSkin.cpp"
 #include "OptionsArea.cpp"
 #include "SettingsPage.cpp"
 #include "SkinColourPicker.cpp"

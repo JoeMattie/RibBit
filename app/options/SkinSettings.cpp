@@ -1,8 +1,8 @@
 #include "SkinSettings.h"
 #include "../files/OwnSkins.h"
-#include "../files/SongDesk.h"
 #include "../look/Skins.h"
 #include "../synth/OwnPresets.h"
+#include "LeavingSkin.h"
 #include "SkinPage.h"
 
 namespace iconsequence {
@@ -291,19 +291,11 @@ void SkinSettings::choose(const Skin& skin)
 
 void SkinSettings::leaveSkin(std::function<void()> then)
 {
-    const auto chosen = look::chosenOwnSkin(context.settings);
-    if (!chosen || !context.ownSkins.wouldLose(*chosen))
-        return then();
     // The section can have closed before the answer or the end of saving.
-    const auto goOn = [then = std::move(then), section = SafePointer<SkinSettings>{this}] {
+    beforeLeavingSkin(context, [then = std::move(then), section = SafePointer<SkinSettings>{this}] {
         if (section != nullptr)
             then();
-    };
-    context.desk.ask(questions::saveChanges(chosen->name), {[goOn, skin = *chosen, &ownSkins = context.ownSkins] {
-                                                                ownSkins.save(skin,
-                                                                              [goOn](const look::OwnSkin&) { goOn(); });
-                                                            },
-                                                            goOn, [] {}});
+    });
 }
 
 void SkinSettings::makeOwn()

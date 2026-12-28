@@ -323,3 +323,49 @@ TEST_CASE("Delete asks first, and then the app has the skin from which that one 
     CHECK(rig.card("Candy").getToggleState());
     CHECK(look::chosenSkin(rig.app.settings).name == "Candy");
 }
+
+TEST_CASE("a skin file that is dropped on the window goes into the folder, and the app gets its colours")
+{
+    OwnSkinRig rig;
+    rig.put("Night", skinCalled("Night"));
+    const auto outside = rig.disk.folder.getChildFile("From a friend.skin");
+    rig.putOnDisk(outside, juce::String{skinToText(skinCalled("Night", juce::Colours::darkred))});
+    REQUIRE(rig.page.isInterestedInFileDrag({outside.getFullPathName()}));
+    const auto drop = [&](const juce::File& file) {
+        rig.page.filesDropped({file.getFullPathName()}, 5, 5);
+        rig.settle();
+    };
+    drop(outside);
+    CHECK(rig.chosen() == skinCalled("Night 2", juce::Colours::darkred)); // One with this name is there already.
+    CHECK(look::colour::panel == juce::Colours::darkred);
+    CHECK(rig.file("Night 2").loadFileAsString() == outside.loadFileAsString());
+
+    drop(rig.file("Night"));
+    CHECK(rig.chosen() == skinCalled("Night"));
+    drop(outside);
+    CHECK(rig.chosen().name == "Night 2");
+    CHECK(rig.files() == juce::StringArray{"Night 2.skin", "Night.skin"}); // No copy of a copy.
+
+    rig.putOnDisk(outside, "GIF89a");
+    drop(outside);
+    CHECK(rig.asked() == juce::String::fromUTF8("“From a friend.skin” was not opened."));
+    CHECK(rig.chosen().name == "Night 2");
+    CHECK(rig.files().size() == 2);
+}
+
+TEST_CASE("a dropped skin asks about changes, and an open page goes on with the new one")
+{
+    OwnSkinRig rig;
+    rig.makeOwnFrom("Candy");
+    rig.slider("Saturation of the notes").setValue(30, juce::sendNotificationSync);
+    const auto outside = rig.disk.folder.getChildFile("Night.skin");
+    rig.putOnDisk(outside, juce::String{skinToText(skinCalled("Night"))});
+    rig.page.filesDropped({outside.getFullPathName()}, 5, 5);
+    rig.settle();
+    CHECK(rig.asked() == juce::String::fromUTF8("Save changes to “Candy 2”?"));
+    CHECK(rig.chosen().name == "Candy 2");
+    rig.answer("Save");
+    CHECK(rig.chosen() == skinCalled("Night"));
+    CHECK(rig.shownName() == "Night");
+    CHECK(rig.inFile("Candy 2").saturation == 30);
+}

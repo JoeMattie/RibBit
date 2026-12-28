@@ -167,6 +167,7 @@ Question skinNotSaved(const juce::String& name, const Error&);
 Question skinGotOtherName(const juce::String& name, const juce::String& newName);
 Question skinNotRenamed(const juce::String& name, const Error&);
 Question skinNotDeleted(const juce::String& name, const Error&);
+Question skinNotOpened(const juce::String& fileName, const Error&);
 Question oldSkinStays(const juce::String& oldName, const juce::String& newName);
 
 // OK. The address is there to copy.

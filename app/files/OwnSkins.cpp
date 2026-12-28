@@ -68,6 +68,13 @@ std::filesystem::path freeFileFor(Disk& disk, const std::filesystem::path& folde
     return fileFor(isThere(skinName) ? nextFreeName(skinName, isThere) : skinName);
 }
 
+// Nobody has made it before the first skin. One that is away with its drive stays away, and saving says so.
+void makeSkinsFolder(Disk& disk, const std::filesystem::path& folder)
+{
+    if (isDeleted(disk, folder))
+        static_cast<void>(disk.makeFolder(folder)); // If that fails, saving fails too.
+}
+
 SaveEnd writeSkin(FileSaver& files, OwnSkins::Kept& skin, const std::filesystem::path& file, const Agreed& agreed)
 {
     const auto text = skinToText(skin.skin);
@@ -105,14 +112,15 @@ OwnSkins::OwnSkins(const AppFolders& appFolders, Ask askPerson, Disk& usedDisk)
 {
 }
 
-void OwnSkins::lookAgain()
+void OwnSkins::lookAgain(std::function<void()> then)
 {
     if (folders.empty())
         return;
     background.run([&usedDisk = disk, all = folders] { return read(usedDisk, all); },
-                   [this](Found&& now) {
+                   [this, then = std::move(then)](Found&& now) {
                        found = std::move(now);
                        changes.sendChangeMessage();
+                       then();
                    });
 }
 
@@ -196,8 +204,7 @@ void OwnSkins::save(const look::OwnSkin& skin, std::function<void(const look::Ow
                 return end;
             saved->skin.name = otherName;
         }
-        if (isDeleted(usedDisk, folder))                    // Nobody has made it before the first skin.
-            static_cast<void>(usedDisk.makeFolder(folder)); // If that fails, saving fails too.
+        makeSkinsFolder(usedDisk, folder);
         return writeSkin(files, *saved, freeFileFor(usedDisk, folder, saved->skin.name), {});
     };
     saver.save(fileOf(saved->file), work, [this, saved, name = skin.name, then = std::move(then)](const SaveEnd& end) {
@@ -257,6 +264,42 @@ void OwnSkins::remove(const juce::String& name, std::function<void()> then)
                        changes.sendChangeMessage();
                        then();
                    });
+}
+
+void OwnSkins::bring(const juce::File& from, std::function<void(const look::OwnSkin&)> then)
+{
+    if (folders.empty())
+        return;
+    const auto file = std::make_shared<std::filesystem::path>();
+    const auto work = [&usedDisk = disk, all = folders, from, file](FileSaver& files) -> SaveEnd {
+        const auto text = readWholeFile(usedDisk, pathTo(from), look::skinFile);
+        if (!text)
+            return noFile(from, {SaveTrouble::other, text.error()});
+        const auto opened = look::skinFromText(text.value());
+        if (!opened)
+            return noFile(from, {SaveTrouble::other, opened.error()});
+        const auto here = read(usedDisk, all).skins;
+        const auto same = std::ranges::find(here, checksumOf(text.value()), &Kept::content);
+        if (same != here.end()) {
+            *file = same->file;
+            return {.saved = true};
+        }
+        makeSkinsFolder(usedDisk, all.back());
+        *file = freeFileFor(usedDisk, all.back(), opened.value().skin.name);
+        return saveBytes(files, std::as_bytes(std::span{text.value()}), fileOf(*file), {});
+    };
+    saver.save({}, work, [this, name = from.getFileName(), file, then = std::move(then)](const SaveEnd& end) {
+        if (!end.saved) {
+            if (end.finished) // Or else the saver asks about it.
+                ask(questions::skinNotOpened(name, end.error), {});
+            return;
+        }
+        lookAgain([this, file, then] { // It has another name here when that of the file is taken.
+            const auto kept = std::ranges::find(found.skins, *file, &Kept::file);
+            if (kept != found.skins.end())
+                then(look::OwnSkin{kept->skin});
+        });
+    });
 }
 
 // The folder can be a slow one, and the page should not say meanwhile that the skin is not saved.
