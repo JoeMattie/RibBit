@@ -83,6 +83,8 @@ public:
     explicit SongAside(Song, std::optional<int> selectedRow = std::nullopt);
 
     std::shared_ptr<const Song> snapshot() const { return edited.snapshot(); }
+    /// Whether there is something to undo or to redo.
+    bool hasHistory() const { return edited.hasHistory(); }
 
 private:
     friend class Workspace;
