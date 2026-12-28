@@ -28,6 +28,15 @@ juce::Array<juce::File> songFilesIn(const juce::File& folder)
 {
     return folder.findChildFiles(juce::File::findFiles, true, "*" + toText(songFile.ending) + ";copy-*.song");
 }
+
+// The example of the oldest format has a Roll and a Sub, which sound a little different now.
+void openWithRoll(RealRig& rig, const juce::File& file)
+{
+    rig.open(file);
+    rig.waitForQuestion();
+    CHECK(rig.desk.question()->text.contains("arpeggiator"));
+    rig.answer("OK");
+}
 } // namespace
 
 TEST_CASE("a saved song is the same after the app has closed and started again")
@@ -443,7 +452,7 @@ TEST_CASE("the first save of a song with 8 tracks keeps its file, and the app sa
     REQUIRE(example.copyFileTo(file));
 
     RealRig rig{folders};
-    rig.open(file);
+    openWithRoll(rig, file);
     CHECK(rig.desk.question() == nullptr);
     rig.edit(140);
     bool isClosing = false;
@@ -514,7 +523,7 @@ TEST_CASE("a link to the song with the name of the copy does not count as the co
         return; // Windows allows links only to some people.
 
     RealRig rig{folders};
-    rig.open(file);
+    openWithRoll(rig, file);
     rig.edit(140);
     rig.desk.save();
     rig.answer("OK");

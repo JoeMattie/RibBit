@@ -1,7 +1,8 @@
 #include "Glass.h"
+#include "KeptPictures.h"
 
 #include <cmath>
-#include <map>
+#include <variant>
 
 namespace iconsequence::grid {
 
@@ -32,49 +33,22 @@ float lightInPixel(juce::Point<float> corner, float width, juce::Rectangle<float
     return light / (places * places);
 }
 
-// Working a picture out takes much longer than drawing it, so they are kept: one for each place inside a pixel. They
-// are only for the size that was drawn last.
-class GlassPictures final : private juce::DeletedAtShutdown {
-public:
+juce::Image makeGlass(const RaisedKey& key, juce::Point<float> inPixel, float perUnit)
+{
+    const auto end = ((key.face.getBottomRight() - key.body.getPosition()) * perUnit + inPixel).roundToInt();
+    juce::Image picture{juce::Image::ARGB, end.x + 1, end.y + 1, true};
+    const juce::Image::BitmapData data{picture, juce::Image::BitmapData::writeOnly};
+    for (int y = 0; y < data.height; ++y)
+        for (int x = 0; x < data.width; ++x) {
+            const auto corner = key.body.getPosition() + (juce::Point{x, y}.toFloat() - inPixel) / perUnit;
+            data.setPixelColour(x, y, juce::Colours::white.withAlpha(lightInPixel(corner, 1 / perUnit, key.face)));
+        }
+    return picture;
+}
+
+struct GlassPictures final : KeptPictures<std::monostate>, private juce::DeletedAtShutdown { // All of one kind.
     ~GlassPictures() override { clearSingletonInstance(); }
     JUCE_DECLARE_SINGLETON_INLINE(GlassPictures, false)
-
-    void draw(juce::Graphics& g, const RaisedKey& key, const Pixels& pixels)
-    {
-        // All keys in tiles of one size have a face of one size.
-        if (const auto face = key.face.withZeroOrigin();
-            face != keptFace || !juce::exactlyEqual(pixels.perUnit, perUnit)) {
-            pictures.clear();
-            keptFace = face;
-            perUnit = pixels.perUnit;
-        }
-        const OnPixels lies{key.body.getPosition(), pixels};
-        auto known = pictures.find(lies.number());
-        if (known == pictures.end())
-            known = pictures.emplace(lies.number(), make(key, lies.inPixel())).first;
-        g.setOpacity(1.0f);
-        g.drawImageTransformed(known->second,
-                               juce::AffineTransform::translation(lies.pixel - pixels.origin).scaled(1.0f / perUnit));
-    }
-
-private:
-    // Begins at the pixel that holds the corner of the key.
-    juce::Image make(const RaisedKey& key, juce::Point<float> inPixel) const
-    {
-        const auto end = ((key.face.getBottomRight() - key.body.getPosition()) * perUnit + inPixel).roundToInt();
-        juce::Image picture{juce::Image::ARGB, end.x + 1, end.y + 1, true};
-        const juce::Image::BitmapData data{picture, juce::Image::BitmapData::writeOnly};
-        for (int y = 0; y < data.height; ++y)
-            for (int x = 0; x < data.width; ++x) {
-                const auto corner = key.body.getPosition() + (juce::Point{x, y}.toFloat() - inPixel) / perUnit;
-                data.setPixelColour(x, y, juce::Colours::white.withAlpha(lightInPixel(corner, 1 / perUnit, key.face)));
-            }
-        return picture;
-    }
-
-    std::map<int, juce::Image> pictures;
-    juce::Rectangle<float> keptFace;
-    float perUnit = 0;
 };
 } // namespace
 
@@ -94,7 +68,9 @@ float glossAt(juce::Point<float> place)
 
 void drawGlass(juce::Graphics& g, const RaisedKey& key, const Pixels& pixels)
 {
-    GlassPictures::getInstance()->draw(g, key, pixels);
+    GlassPictures::getInstance()->draw(g, key, pixels, {}, [&](juce::Point<float> inPixel) {
+        return PartOfKey{makeGlass(key, inPixel, pixels.perUnit), {}};
+    });
 }
 
 } // namespace iconsequence::grid

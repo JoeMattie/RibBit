@@ -628,7 +628,8 @@ grid::GridPicture GridArea::pictureNow()
                               .playheadStyle = toggles.playheadStyle(),
                               .liftedFrom = std::nullopt,
                               .isSilent = silentTracks(editor.song().tracks),
-                              .instrumentColours = look::instrumentColours(editor.song())};
+                              .instrumentColours = look::instrumentColours(editor.song()),
+                              .arps = look::instrumentArps(editor.song())};
     if (workspace.side() == PatternSide::automation) {
         picture.back = workspace.shownAutomation();
         picture.armed = workspace.armedSlot();
@@ -749,7 +750,7 @@ juce::String GridArea::tooltipAt(juce::Point<float> point) const
     if (!note)
         return {};
     juce::StringArray lines;
-    for (const auto& change : textOf(note->changes))
+    for (const auto& change : textOf(note->changes, editor.song()))
         lines.add(change.control + ": " + change.value);
     return lines.isEmpty() ? juce::String{"Changes nothing yet"} : lines.joinIntoString("\n");
 }

@@ -1,6 +1,7 @@
 #include "SkinSettings.h"
 #include "../files/OwnSkins.h"
-#include "../look/Skins.h"
+#include "../files/Paths.h"
+#include "../shell/OtherPrograms.h"
 #include "../synth/OwnPresets.h"
 #include "LeavingSkin.h"
 #include "SkinPage.h"
@@ -10,8 +11,15 @@ namespace iconsequence {
 namespace {
 constexpr int cardWidth = 144, cardHeight = 100, gapBetweenCards = 12;
 constexpr int spaceAround = 10, spaceAboveCards = 8;
-constexpr int scrollBarHeight = 8, spaceAboveScrollBar = 3, spaceAboveNote = 3, changeWidth = 168;
+constexpr int scrollBarHeight = 8, spaceAboveScrollBar = 3, spaceAboveNote = 3;
+constexpr int changeWidth = 168, showFileWidth = 124;
 constexpr int groupOfCards = 1;
+
+// Whatever colours the app has given it since.
+bool isSame(const std::optional<look::OwnSkinWithFile>& chosen, const look::OwnSkinWithFile& other)
+{
+    return chosen && chosen->skin.name == other.skin.name && chosen->file == other.file;
+}
 } // namespace
 
 // Its name, too, has the colours of the skin. So the way back can always be read, whatever skin the app has.
@@ -111,7 +119,8 @@ private:
             g.fillPath(tick, tick.getTransformToScaleToFit(tickPlace, true));
             place.removeFromLeft(besideTick);
         }
-        g.drawText(getName(), place, juce::Justification::centredLeft);
+        constexpr float narrowest = 0.75f;
+        g.drawFittedText(getName(), place.toNearestInt(), juce::Justification::centredLeft, 1, narrowest);
     }
 
     const look::Palette palette;
@@ -206,6 +215,8 @@ SkinSettings::SkinSettings(AppContext& appContext)
     addAndMakeVisible(rowInView);
     change.onClick = [this] { openPage(); };
     addChildComponent(change);
+    showFile.onClick = [this] { OtherPrograms::showInFolder(fileOfChosen); };
+    addChildComponent(showFile);
     addAndMakeVisible(*note);
 
     context.ownSkins.changes.addChangeListener(this);
@@ -228,20 +239,19 @@ void SkinSettings::addCard(std::unique_ptr<Card> newCard)
 
 std::vector<SkinSettings::Own> SkinSettings::ownSkinsNow() const
 {
+    const auto chosen = look::chosenOwnSkin(context.settings);
+    const auto* keptChosen = chosen ? context.ownSkins.find(chosen->file) : nullptr;
     std::vector<Own> all;
     for (const auto& kept : context.ownSkins.all())
-        all.push_back({kept.skin,
-                       kept.report.newer ? "\nIt was made with a newer version, and some of it is missing here." : ""});
-    const auto chosen = look::chosenOwnSkin(context.settings);
-    if (!chosen || context.ownSkins.isSaved(*chosen))
+        all.push_back(
+            {&kept == keptChosen ? *chosen : kept.withFile(), kept.skin.name,
+             "\n" + fileOf(kept.file).getFullPathName() +
+                 (kept.report.newer ? "\nIt was made with a newer version, and some of it is missing here." : "")});
+    if (!chosen || keptChosen != nullptr)
         return all;
-    // Its file has older colours or none, or the app is still reading. The app has these all the same.
-    const auto sameName =
-        std::ranges::find_if(all, [&](const Own& own) { return own.skin.name.equalsIgnoreCase(chosen->name); });
-    if (sameName != all.end())
-        sameName->skin = *chosen;
-    else
-        all.push_back({*chosen, {}});
+    // It has no file, or something else is in that now, or the app is still reading. The app has it all the same.
+    const auto& name = chosen->skin.name;
+    all.push_back({*chosen, context.ownSkins.isTaken(name) ? name + " (not saved)" : name, {}});
     return all;
 }
 
@@ -255,10 +265,10 @@ void SkinSettings::showOwnSkins()
             if (cards[index]->hasKeyboardFocus(false))
                 nameWithFocus = cards[index]->getName();
         cards.removeLast(cards.size() - numberOfReadyMade);
-        for (const auto& [skin, remark] : now) {
-            addCard(std::make_unique<Card>(look::NamedSkin{skin.name, skinOf(skin)}, remark,
-                                           [this, own = skin] { choose(own); }));
-            if (skin.name == nameWithFocus)
+        for (const auto& [own, name, remark] : now) {
+            addCard(std::make_unique<Card>(look::NamedSkin{name, skinOf(own.skin)}, remark,
+                                           [this, chosen = own] { choose(chosen); }));
+            if (name == nameWithFocus)
                 cards.getLast()->grabKeyboardFocus();
         }
         shownOwn = std::move(now);
@@ -268,21 +278,28 @@ void SkinSettings::showOwnSkins()
 
 void SkinSettings::showChosen()
 {
-    const auto chosen = look::chosenSkin(context.settings).name;
-    for (auto* card : cards)
-        card->setToggleState(card->getName() == chosen, juce::dontSendNotification);
     const auto own = look::chosenOwnSkin(context.settings);
+    const auto card = std::ranges::find_if(shownOwn, [&](const Own& shown) { return isSame(own, shown.own); });
+    const auto chosen = card != shownOwn.end() ? card->name : look::chosenSkin(context.settings).name;
+    for (auto* each : cards)
+        each->setToggleState(each->getName() == chosen, juce::dontSendNotification);
     change.setVisible(own.has_value());
-    note->show(context.ownSkins.notOpened(), own && context.ownSkins.wouldLose(*own) ? own->name : juce::String{});
+    const auto* kept = own ? context.ownSkins.find(own->file) : nullptr;
+    fileOfChosen = kept != nullptr ? fileOf(kept->file) : juce::File{};
+    showFile.setVisible(kept != nullptr);
+    showFile.setTooltip("Shows the file of this skin, which you can copy or give to others:\n" +
+                        fileOfChosen.getFullPathName());
+    note->show(context.ownSkins.notOpened(),
+               own && context.ownSkins.wouldLose(own->skin) ? own->skin.name : juce::String{});
     resized();
 }
 
 template <typename Skin>
 void SkinSettings::choose(const Skin& skin)
 {
-    const auto own = look::chosenOwnSkin(context.settings);
-    if (own && own->name == skin.name)
-        return;
+    if constexpr (std::is_same_v<Skin, look::OwnSkinWithFile>)
+        if (isSame(look::chosenOwnSkin(context.settings), skin))
+            return;
     leaveSkin([this, skin] {
         look::choose(skin, context.settings, *getTopLevelComponent());
         context.ownSkins.changes.sendChangeMessage(); // The old one can lose its card. Not now, during a click on one.
@@ -301,8 +318,16 @@ void SkinSettings::leaveSkin(std::function<void()> then)
 void SkinSettings::makeOwn()
 {
     const auto chosen = look::chosenSkin(context.settings).name;
-    auto copy = look::chosenOwnSkin(context.settings).value_or(look::OwnSkin{.madeFrom = chosen});
-    copy.name = nextFreeName(chosen, [this](const juce::String& name) { return context.ownSkins.isTaken(name); });
+    const auto isTaken = [this](const juce::String& name) { return context.ownSkins.isTaken(name); };
+    look::OwnSkinWithFile copy{.skin{.madeFrom = chosen}};
+    if (const auto own = look::chosenOwnSkin(context.settings)) {
+        copy.skin = own->skin;
+        if (context.ownSkins.wouldLose(own->skin)) { // The answer was that the changes are not wanted.
+            const auto* kept = context.ownSkins.find(own->file);
+            copy.skin = kept != nullptr ? kept->skin : look::OwnSkin{.madeFrom = own->skin.madeFrom};
+        }
+    }
+    copy.skin.name = isTaken(chosen) ? nextFreeName(chosen, isTaken) : chosen;
     look::choose(copy, context.settings, *getTopLevelComponent());
     openPage();
 }
@@ -346,6 +371,10 @@ void SkinSettings::resized()
     if (change.isVisible()) {
         change.setBounds(area.removeFromLeft(changeWidth));
         area.removeFromLeft(gapBetweenCards);
+    }
+    if (showFile.isVisible()) {
+        showFile.setBounds(area.removeFromRight(showFileWidth));
+        area.removeFromRight(gapBetweenCards);
     }
     note->setBounds(area);
     placeCards();

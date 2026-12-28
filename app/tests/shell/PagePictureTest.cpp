@@ -203,6 +203,44 @@ TEST_CASE("pictures of the two rows of controls: the mixer closed and open, the 
     rig.keepInEverySize("rows-automation-message");
 }
 
+TEST_CASE("pictures of the arpeggiator: off, on, all at once, with the chord of a note, and in an armed note")
+{
+    PageWithNotes rig;
+    Workspace& workspace = rig.app.workspace;
+    const auto set = [&](const char* id, const ControlValue& value) {
+        REQUIRE(rig.app.editor.apply(setInstrumentControl(InstrumentNumber{1}, id, value)).ok());
+        deliverMessages();
+    };
+    pressText(*rig.page, "Edit");
+    rig.keepInEverySize("arp-off");
+    set("arpeggio", std::string{"on"});
+    set("arpeggio_2", 4.0);
+    set("arpeggio_3", 7.0);
+    rig.keepInEverySize("arp-on");
+    set("arpeggio_speed", std::string{"all_at_once"});
+    rig.keepInEverySize("arp-all-at-once");
+
+    Note chord = noteWith(67);
+    chord.arp.emplace();
+    for (const auto& [which, semitones] : {std::pair{0, 0}, {1, 3}, {2, 7}, {3, 10}, {4, 26}})
+        chord.arp->set(static_cast<std::size_t>(which), semitones);
+    rig.put(3, 8, chord);
+    workspace.tapSlot({3, 8});
+    deliverMessages();
+    rig.keepInEverySize("arp-note-selected");
+    set("arpeggio", std::string{"off"});
+    rig.keepInEverySize("arp-note-selected-and-arp-off");
+
+    set("arpeggio", std::string{"on"});
+    workspace.showSide(PatternSide::automation);
+    workspace.putAutomationNote({3, 8});
+    workspace.setArmed(true);
+    workspace.moveControl(*ControlName::from("instrument.1.arpeggio_3"), 9.0);
+    workspace.moveControl(*ControlName::from("instrument.1.arpeggio"), std::string{"on"});
+    deliverMessages();
+    rig.keepInEverySize("arp-in-armed-note");
+}
+
 TEST_CASE("pictures of the page with the metronome on")
 {
     PageWithNotes rig;

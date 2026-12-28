@@ -13,9 +13,9 @@ constexpr int shelfHeadingHeight = 15;
 constexpr int gapBetweenLists = 14;
 constexpr int secondsToConfirm = 4;
 
-juce::String askToDelete(const OwnPresetId& id)
+juce::String askToDelete(const juce::String& nameWithItsFolder)
 {
-    return "Really delete " + nameWithFolder(id) + "?";
+    return "Really delete " + nameWithItsFolder + "?";
 }
 
 // The name of the sound is there in full, so that nobody takes "Bass 12" for "Bass 13". When the room is too small, the
@@ -144,15 +144,15 @@ public:
 class SoundList::SoundButton final : public juce::TextButton {
 public:
     SoundButton(SoundList& list, const PresetList::Entry& entry)
-        : TextButton(toText(entry.sound->name)), sound(*entry.sound), number(entry.number)
+        : TextButton(toText(entry.sound->name)), which(whichIs(entry)), sound(*entry.sound)
     {
-        setTooltip(toText(entry.isOwn ? sound.name : entry.purpose)); // A long name does not fit on the button.
+        setTooltip(toText(entry.isBuiltIn() ? entry.purpose : sound.name)); // A long name does not fit on the button.
         onClick = [this, &list] {
             if (list.sounds->isScrolling())
                 return;
             // Copies first, because the button may be gone once the list follows the change.
             const auto wanted = sound;
-            const auto from = number;
+            const auto from = which.first;
             auto& player = list.preview;
             const auto isChosenAgain = list.instrument.hasAlready(wanted, from);
             list.instrument.load(wanted, from);
@@ -160,19 +160,46 @@ public:
         };
     }
 
-    bool shows(const PresetList::Entry& entry) const { return sound == *entry.sound && number == entry.number; }
-    WhichSound which() const { return {number, number > 0 ? std::string{} : sound.name}; }
+    bool shows(const PresetList::Entry& entry) const { return sound == *entry.sound && which == whichIs(entry); }
+
+    const WhichSound which;
 
 private:
     const Instrument sound;
-    const OwnPresetNumber number;
+};
+
+// One line under In use. It keeps no sound itself, because that of its instrument can change at any time.
+class SoundList::InstrumentButton final : public juce::TextButton {
+public:
+    InstrumentButton(SoundList& list, InstrumentNumber itsNumber) : number(itsNumber)
+    {
+        onClick = [this, &list] {
+            if (list.instruments->isScrolling())
+                return;
+            const auto isChosenAgain = list.instrument.hasSoundOf(number);
+            auto& player = list.preview;
+            list.instrument.loadFrom(number);
+            player.hearChosenPreset(isChosenAgain);
+        };
+    }
+
+    void showName(const juce::String& name)
+    {
+        const auto shownNumber = juce::String(number.value());
+        setButtonText(shownNumber + " " + name);
+        setTitle("Instrument " + shownNumber + ": " + name);
+        setTooltip("The sound of instrument " + shownNumber + ", " + name); // A long name does not fit on the button.
+    }
+
+    const InstrumentNumber number;
 };
 
 SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
     : instrument(openInstrument),
       preview(notePreview),
       folders(std::make_unique<Shelf>()),
-      sounds(std::make_unique<Shelf>())
+      sounds(std::make_unique<Shelf>()),
+      instruments(std::make_unique<Shelf>())
 {
     setTitle("Sounds");
     heading.setFont(look::font::label());
@@ -191,7 +218,7 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
     };
     newFolder.setTooltip("Makes a folder for your own sounds");
     done.setTooltip("Goes back to the controls of this sound");
-    rename.setTooltip("Gives your own sound another name");
+    rename.setTooltip("Gives this sound another name");
 
     addAndMakeVisible(heading);
     addAndMakeVisible(newFolder);
@@ -200,26 +227,33 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
     addChildComponent(remove);
     addAndMakeVisible(*folders);
     addAndMakeVisible(*sounds);
+    addChildComponent(*instruments);
     folders->setWords("FOLDERS", {});
     askBeforeDeleting(std::nullopt);
 }
 
-void SoundList::refresh(const std::optional<std::string>& folderToSaveIn)
+SoundList::WhichSound SoundList::whichIs(const PresetList::Entry& entry)
+{
+    return {entry.id, entry.isBuiltIn() ? entry.sound->name : std::string{}};
+}
+
+void SoundList::refresh(const std::optional<SoundFolder>& folderToSaveIn)
 {
     const auto wasSaving = std::exchange(isSaving, folderToSaveIn.has_value());
     const auto preset = instrument.preset();
-    const auto inUse = preset ? std::optional{WhichSound{preset->number, preset->isOwn ? "" : preset->sound->name}}
-                              : std::nullopt;
+    const auto inUse = preset ? std::optional{whichIs(*preset)} : std::nullopt;
+    const SoundFolder ofTheSong{SoundFolder::Kind::song};
     if (isSaving)
-        chosen = {SoundFolder::Kind::own, *folderToSaveIn};
-    else if (preset && (wasSaving || inUse != lastInUse))
-        chosen = preset->place();
+        chosen = *folderToSaveIn;
+    else if (!instrument.isEmptySlot() && (wasSaving || !shown || (inUse != lastInUse && shown != ofTheSong)))
+        chosen = preset ? preset->folder : (instrument.hasStartingSound() ? SoundFolder{} : ofTheSong);
     showFolders();
+    showInstruments();
     showSounds(inUse);
     const auto ownInUse = ownSoundInUse();
     rename.setVisible(ownInUse && !isSaving);
     remove.setVisible(ownInUse && !isSaving);
-    if (soundToDelete && (isSaving || !ownInUse || !isSamePreset(*soundToDelete, *ownInUse)))
+    if (soundToDelete && (isSaving || soundToDelete != ownInUse))
         askBeforeDeleting(std::nullopt);
     done.setVisible(!isSaving);
     done.setEnabled(!instrument.isEmptySlot());
@@ -236,7 +270,7 @@ void SoundList::paint(juce::Graphics& g)
     if (!soundToDelete)
         return;
     const auto room = questionArea.toFloat();
-    questionIn(room, askToDelete(*soundToDelete)).draw(g, room);
+    questionIn(room, askToDelete(soundToDelete->name)).draw(g, room);
 }
 
 // The buttons beside the lists are in line with the rows in them. Edit is where the button of that name is while no
@@ -248,6 +282,10 @@ void SoundList::resized()
     area.removeFromRight(2 * look::size::gap);
     folders->setBounds(area.removeFromLeft(foldersWidth));
     area.removeFromLeft(gapBetweenLists);
+    if (instruments->isVisible()) {
+        instruments->setBounds(area.removeFromLeft((area.getWidth() - gapBetweenLists) / 2));
+        area.removeFromLeft(gapBetweenLists);
+    }
     sounds->setBounds(area);
 
     heading.setBounds(side.removeFromTop(shelfHeadingHeight));
@@ -265,10 +303,8 @@ void SoundList::resized()
 void SoundList::choose(SoundFolder folder)
 {
     if (isSaving)
-        return onSaveInto(folder.name);
+        return onSaveInto(folder);
     chosen = std::move(folder);
-    if (chosen.kind == SoundFolder::Kind::own)
-        instrument.useFolder(chosen.name);
     refresh();
 }
 
@@ -286,10 +322,40 @@ void SoundList::showFolders()
     }
     for (const auto& button : folders->all()) {
         button->setToggleState(folderOn(button) == chosen, juce::dontSendNotification);
-        button->setEnabled(!isSaving || folderOn(button).kind == SoundFolder::Kind::own);
+        button->setEnabled(!isSaving || folderOn(button).kind != SoundFolder::Kind::defaults);
     }
     if (chosen != shown)
         folders->showChosen();
+}
+
+void SoundList::showInstruments()
+{
+    const auto isOfTheSong = chosen.kind == SoundFolder::Kind::song;
+    if (instruments->isVisible() != isOfTheSong) {
+        instruments->setVisible(isOfTheSong);
+        resized();
+    }
+    if (!isOfTheSong)
+        return;
+    const auto count = instrument.instrumentCount();
+    if (static_cast<int>(instruments->all().size()) != count) {
+        Shelf::Buttons buttons;
+        for (int number = InstrumentNumber::lowest; number <= count; ++number)
+            buttons.push_back(std::make_unique<InstrumentButton>(*this, InstrumentNumber{number}));
+        instruments->fill(std::move(buttons));
+    }
+    instruments->setWords("IN USE", "This song has no instruments yet.");
+    auto isOtherInstrument = chosen != shown;
+    for (const auto& button : instruments->all()) {
+        auto& line = static_cast<InstrumentButton&>(*button);
+        const auto isOpen = line.number == instrument.number();
+        isOtherInstrument = isOtherInstrument || (isOpen && !line.getToggleState());
+        line.showName(instrument.nameOf(line.number.value()));
+        line.setToggleState(isOpen, juce::dontSendNotification);
+        line.setEnabled(!isSaving);
+    }
+    if (isOtherInstrument)
+        instruments->showChosen();
 }
 
 void SoundList::showSounds(const std::optional<WhichSound>& inUse)
@@ -305,10 +371,12 @@ void SoundList::showSounds(const std::optional<WhichSound>& inUse)
         sounds->fill(std::move(buttons));
     }
     const auto count = juce::String(entries.size()) + (entries.size() == 1 ? " SOUND" : " SOUNDS");
-    sounds->setWords(chosen.shownName().toUpperCase() + ", " + count,
-                     "No sounds in here yet. Save as can put one into this folder.");
+    const auto isOfTheSong = chosen.kind == SoundFolder::Kind::song;
+    sounds->setWords((isOfTheSong ? "SAVED" : chosen.shownName().toUpperCase()) + ", " + count,
+                     isOfTheSong ? "Save as can put a sound in here."
+                                 : "No sounds in here yet. Save as can put one into this folder.");
     for (const auto& button : sounds->all()) {
-        button->setToggleState(static_cast<const SoundButton&>(*button).which() == inUse, juce::dontSendNotification);
+        button->setToggleState(static_cast<const SoundButton&>(*button).which == inUse, juce::dontSendNotification);
         button->setEnabled(!isSaving);
     }
     const auto isOtherFolder = chosen != shown;
@@ -319,27 +387,28 @@ void SoundList::showSounds(const std::optional<WhichSound>& inUse)
         sounds->showChosen();
 }
 
-std::optional<OwnPresetId> SoundList::ownSoundInUse() const
+std::optional<SoundList::OwnSound> SoundList::ownSoundInUse() const
 {
     const auto preset = instrument.preset();
-    return preset && preset->isOwn ? std::optional{preset->id()} : std::nullopt;
+    if (!preset || preset->isBuiltIn())
+        return std::nullopt;
+    return OwnSound{preset->id, nameWithFolder(toText(preset->sound->name), preset->folder.shownName())};
 }
 
-// Deleting a preset is not part of the song, so undo cannot bring it back.
-void SoundList::askBeforeDeleting(std::optional<OwnPresetId> id)
+// Undo brings back only one that was saved in the song. The files of the others are not part of it.
+void SoundList::askBeforeDeleting(std::optional<OwnSound> sound)
 {
-    const auto isNewQuestion = id.has_value() != soundToDelete.has_value() ||
-                               (id && soundToDelete && !isSamePreset(*id, *soundToDelete));
-    soundToDelete = std::move(id);
+    const auto isNewQuestion = sound != soundToDelete;
+    soundToDelete = std::move(sound);
     if (isNewQuestion)
         deleting.warningAppears();
     const auto isAsking = soundToDelete.has_value();
     newFolder.setVisible(!isAsking);
     repaint();
     remove.setButtonText(isAsking ? "Really delete?" : "Delete");
-    remove.setTitle(isAsking ? askToDelete(*soundToDelete) : juce::String{}); // For a screen reader.
-    remove.setTooltip(isAsking ? "Tap again to delete " + nameWithFolder(*soundToDelete)
-                               : "Deletes your own sound from this list. Songs that use it keep it.");
+    remove.setTitle(isAsking ? askToDelete(soundToDelete->name) : juce::String{}); // For a screen reader.
+    remove.setTooltip(isAsking ? "Tap again to delete " + soundToDelete->name
+                               : "Deletes this sound from the list. Instruments that use it keep it.");
     rename.setEnabled(!isAsking); // It stays where it is, so that a click there by mistake does not delete.
     look::setWarning(remove, isAsking);
     remove.setMouseClickGrabsKeyboardFocus(!isAsking); // A click that asks leads the focus to Edit, see below.
@@ -355,8 +424,7 @@ void SoundList::deleteOwn()
 {
     const auto agreedTo = std::exchange(soundToDelete, std::nullopt);
     askBeforeDeleting(std::nullopt);
-    const auto inUse = ownSoundInUse();
-    if (agreedTo && inUse && isSamePreset(*agreedTo, *inUse))
+    if (agreedTo && agreedTo == ownSoundInUse())
         juce::ignoreUnused(instrument.deletePreset());
     refresh();
 }

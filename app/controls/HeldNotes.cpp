@@ -48,14 +48,15 @@ void HeldNotes::sound(Press press, int track, const Note& note, Layer layer,
     }
 }
 
-void HeldNotes::soundTogether(const std::vector<Press>& keys, int track, const Note& note, bool startsAgain)
+void HeldNotes::soundTogether(const std::vector<Press>& keys, int track, const Note& note, bool startsAgain,
+                              std::optional<std::uint32_t> visit)
 {
     Place& place = at(track);
     const bool goesOn = !startsAgain && !place.owners.empty() && !place.endsAt && place.pitch == note.pitch;
     if (!goesOn) {
         Note alone = note;
         alone.glide = false;
-        if (!engine.keyDown(track, alone))
+        if (!engine.keyDown(track, alone, visit))
             return;
     } else if (note.arp) {
         engine.keyChord(track, *note.arp);
