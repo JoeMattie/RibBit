@@ -1,5 +1,6 @@
 #include "Workspace.h"
 #include "../grid/StopLines.h"
+#include "SilentNotes.h"
 #include "WheelNotches.h"
 
 #include "core/playback/SilentTracks.h"
@@ -1993,10 +1994,13 @@ void Workspace::copy()
 
 void Workspace::paste()
 {
-    if (!canPaste() || !pasteAt(cursorPosition, *clipboard()))
+    const SlotPosition topLeft = cursorPosition;
+    if (!canPaste() || !pasteAt(topLeft, *clipboard()))
         return;
     const SlotPosition next = stepCursor(cursorPosition, stepsOf(*clipboard()));
     placeCursor(next, SlotRect::single(next));
+    if (const auto silent = silentAfterPaste(editor.song(), shownColumn(), topLeft, *clipboard()); silent.isNotEmpty())
+        say(silent);
 }
 
 void Workspace::copySelectionTo(SlotPosition topLeft)
