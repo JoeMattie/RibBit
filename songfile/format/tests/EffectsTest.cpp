@@ -238,7 +238,8 @@ TEST_CASE("a song with a filter opens, and is written back as it is, with each t
     using Type = TrackFilter::Type;
     for (const auto& [type, name] : {std::pair{Type::low, "low"}, {Type::band, "band"}, {Type::high, "high"}}) {
         CAPTURE(name);
-        const std::string text = with(test::songWithFilter(), "\"band\"", "\"" + std::string(name) + "\"");
+        const std::string right = "\"type\": \"" + std::string(name) + "\"";
+        const std::string text = with(test::songWithFilter(), "\"type\": \"band\"", right);
         const OpenedSong song = opened(text);
         CHECK_FALSE(song.report.keepOriginal());
         CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
