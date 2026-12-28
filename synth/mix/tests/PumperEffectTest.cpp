@@ -87,7 +87,7 @@ struct Playing {
             : std::nullopt;
         const std::size_t allocations = allocationsOnThisThread();
         effect.follow(settings, amounts);
-        effect.letThrough(tracks, place);
+        effect.letThrough(tracks, place, isOnScreen ? &shown : nullptr);
         CHECK(allocationsOnThisThread() == allocations);
         sound.insert(sound.end(), tracks[0].left.begin(), tracks[0].left.end());
     }
@@ -106,6 +106,8 @@ struct Playing {
     std::vector<NoteEvent> events;
     std::vector<StepStart> stepStarts;
     int framesPlayed = 0;
+    bool isOnScreen = false;
+    Squash shown;
 };
 
 /// The frames at which the sound is down.
@@ -559,4 +561,44 @@ TEST_CASE("a setting that is no number or out of range counts as the nearest one
             .shift = PumperShift{-50}});
         CHECK(broken.play(beat) == right.play(beat));
     }
+}
+
+TEST_CASE("the screen gets how far the sound is down, also while no track goes through")
+{
+    const auto gainAt = [](float decibels) { return std::pow(10.0f, -decibels / 20); };
+    const Pumper pumper{.depth = PumperDepth{100}, .attack = PumperAttack{20}, .shift = PumperShift{30}};
+    Playing heard(pumper);
+    Playing unheard(pumper);
+    unheard.amounts = {};
+    for (Playing* each : {&heard, &unheard})
+        each->isOnScreen = true;
+    const Sound asWithoutScreen = Playing(pumper).play(2 * beat);
+    float highest = 0;
+    float lowest = 1;
+    Sound all;
+    while (static_cast<int>(all.size()) < 2 * beat) {
+        Sound sound;
+        Sound whole;
+        heard.playSlice(sound, 512);
+        unheard.playSlice(whole, 512);
+        CHECK(gainAt(heard.shown.last) == doctest::Approx(sound.back()).epsilon(0.0001));
+        CHECK(std::abs(gainAt(heard.shown.most) - std::ranges::min(sound)) < 0.02f);
+        CHECK(std::abs(gainAt(unheard.shown.last) - sound.back()) < 0.001f);
+        CHECK(std::ranges::all_of(whole, [](float level) { return level == 1; }));
+        highest = std::max(highest, gainAt(unheard.shown.last));
+        lowest = std::min(lowest, gainAt(unheard.shown.most));
+        all.insert(all.end(), sound.begin(), sound.end());
+    }
+    CHECK(highest > 0.99f);
+    CHECK(lowest < 0.02f);
+    all.resize(asWithoutScreen.size());
+    CHECK(all == asWithoutScreen);
+
+    heard.sequencer.stop();
+    heard.play(backAfterStop + 1000);
+    CHECK(heard.shown.last == 0);
+    heard.shown = {.most = 3, .last = 3};
+    heard.effect.leave();
+    heard.effect.letThrough(heard.buffers.blocks(64), std::nullopt, &heard.shown);
+    CHECK(heard.shown.last == 3); // Whatever comes in its place shows its own.
 }

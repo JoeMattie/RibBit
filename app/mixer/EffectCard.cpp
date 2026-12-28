@@ -1,6 +1,7 @@
 #include "EffectCard.h"
 #include "LargeView.h"
 #include "pedals/OceanReverb.h"
+#include "pedals/StereoPumper.h"
 
 #include <cmath>
 
@@ -130,10 +131,11 @@ void EffectCard::show(const Effect& effect)
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
-    const bool isSameSea = hasOcean() && isSwitchedOn(before) == isSwitchedOn(effect); // Whatever the settings are.
+    const bool showsNoSettings = hasOcean() || hasStereo();
+    const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
     if (before.index() != effect.index())
         changeKind();
-    else if (pedal != nullptr && before != effect && !isSameSea)
+    else if (pedal != nullptr && before != effect && !isSamePicture)
         repaint(pedal->screen);
 }
 
@@ -167,7 +169,17 @@ void EffectCard::changeKind()
 void EffectCard::showSquashed(float decibels)
 {
     const auto seen = std::round(decibels * 10) / 10; // Less than that is less than a pixel, also on a sharp screen.
-    if (std::exchange(sound.squashed, seen) != seen && pedal != nullptr)
+    const int level = stereoLevel(decibels);
+    const bool hasOtherRadar = std::exchange(sound.squashed, seen) != seen;
+    const bool hasOtherLevel = std::exchange(sound.stereoLevel, level) != level;
+    if ((hasStereo() ? hasOtherLevel : hasOtherRadar) && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::danceTo(std::optional<int> halfSteps)
+{
+    const bool isNew = std::exchange(sound.halfSteps, halfSteps) != halfSteps;
+    if (isNew && hasStereo() && isSwitchedOn(shown) && pedal != nullptr)
         repaint(pedal->screen);
 }
 

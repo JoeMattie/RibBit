@@ -72,6 +72,7 @@ private:
     void followSquash(LiveEngine::Clock::time_point now);
     void showSquash();
     void followReverbs(LiveEngine::Clock::time_point now);
+    void followPumpers(LiveEngine::Clock::time_point now);
     void showNeedles();
     void useSampleRate();
     const EffectControl* controlOf(int place, const mixer::EffectButton&) const; // Null when nothing here has it now.
@@ -122,6 +123,8 @@ private:
     mixer::HeardSquash squash;
     mixer::ReverbNeedles needles;
     LiveEngine::Clock::time_point lastPicture{}; // Of the fish.
+    PlayPosition danced;                         // The step that was heard in the last picture.
+    LiveEngine::Clock::time_point dancedSince{}; // When it was heard first.
     juce::TimedCallback meterPace{[this] { moveWithSound(); }};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanel)

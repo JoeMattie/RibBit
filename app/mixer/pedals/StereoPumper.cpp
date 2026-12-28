@@ -105,6 +105,11 @@ StereoArt stereoArt(const PedalLetters& letters)
 }
 } // namespace
 
+int stereoLevel(float decibels)
+{
+    return juce::roundToInt(juce::Decibels::decibelsToGain(-decibels) * stepsOfLevel);
+}
+
 std::shared_ptr<const PedalDesign> stereoPumper()
 {
     // The mixer keeps it while it is open, and the pictures go with it.
@@ -144,11 +149,12 @@ std::shared_ptr<const PedalDesign> stereoPumper()
 
     design.screen = {109, 23, 232, 56}; // With the glow around the points, down to the keys.
     design.paintScreen = [screen = design.screen, dolphins = readDolphins()](juce::Graphics& g, const Effect& effect,
-                                                                             const SoundNow&) {
+                                                                             const SoundNow& sound) {
         if (!isSwitchedOn(effect))
             return;
-        drawGlow(g, screen, dolphins, restingDolphins, stepsOfLevel);
-        drawLights(g, dolphins, restingDolphins, stepsOfLevel);
+        const int number = sound.halfSteps.value_or(restingDolphins) % (dolphins.getHeight() / pointsDown);
+        drawGlow(g, screen, dolphins, number, sound.stereoLevel);
+        drawLights(g, dolphins, number, sound.stereoLevel);
     };
     design.paintName = [](juce::Graphics&) {}; // It has none of its own.
 

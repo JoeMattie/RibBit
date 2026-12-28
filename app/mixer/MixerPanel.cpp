@@ -535,14 +535,17 @@ void MixerPanel::moveWithSound()
         board.showMeters(meters.places());
     followSquash(now);
     followReverbs(now);
+    followPumpers(now);
     if (open)
         open->view.moveWithSound();
 }
 
 void MixerPanel::followSquash(LiveEngine::Clock::time_point now)
 {
-    const auto isRadarInView = [this](const auto* card) { return card->hasRadar() && shelf.isInView(*card); };
-    context.engine.watchCompressors(std::any_of(cards.begin(), cards.end(), isRadarInView));
+    const auto isOneInView = [this](const auto* card) {
+        return (card->hasRadar() || card->hasStereo()) && shelf.isInView(*card);
+    };
+    context.engine.watchCompressors(std::any_of(cards.begin(), cards.end(), isOneInView));
     // Without a sound device, the engine would give the last number for ever.
     const auto workedOut = isMakingSound(context.engine, now) ? context.engine.takeSquash() : SquashOfPlaces{};
     if (squash.update(workedOut, now, context.heard.delaySeconds()))
@@ -572,6 +575,28 @@ void MixerPanel::followReverbs(LiveEngine::Clock::time_point now)
     for (auto* card : cards)
         if (isOceanInView(card))
             card->swimOn(seconds);
+}
+
+// The dolphins have two pictures for each step. They go by the step that is heard, so they jump with the song.
+void MixerPanel::followPumpers(LiveEngine::Clock::time_point now)
+{
+    const auto& heard = context.heard.heard();
+    if (std::exchange(danced, heard.position) != heard.position)
+        dancedSince = now;
+    const auto isStereoInView = [this](const auto* card) { return card->hasStereo() && shelf.isInView(*card); };
+    if (std::none_of(cards.begin(), cards.end(), isStereoInView))
+        return;
+
+    std::optional<int> halfSteps;
+    if (heard.state == PlayState::playing && !showsLessMovement()) {
+        const auto secondsOfStep =
+            framesPerStep(context.editor.song().tempo, 1) * (context.workspace.isAtHalfSpeed() ? 2 : 1);
+        const bool isSecondHalf = std::chrono::duration<double>(now - dancedSince).count() >= secondsOfStep / 2;
+        halfSteps = 2 * heard.position.step + (isSecondHalf ? 1 : 0);
+    }
+    for (auto* card : cards)
+        if (isStereoInView(card))
+            card->danceTo(halfSteps);
 }
 
 void MixerPanel::showNeedles()

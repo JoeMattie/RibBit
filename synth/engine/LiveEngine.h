@@ -228,13 +228,14 @@ public:
     /// the EQ in the same place of the other song. Only its functions for the screen are for here.
     WatchedEq& watchedEq() { return inView->eqOnScreen; }
 
-    /// Whether a picture shows how much the compressors squash. Nothing is worked out for it before that. It goes on
-    /// after changeSongs().
+    /// Whether a picture shows how much the compressors and the pumpers squash. Nothing is worked out for it before
+    /// that. It goes on after changeSongs().
     void watchCompressors(bool areOnScreen) { inView->compressorsOnScreen.watch(areOnScreen); }
-    /// How many decibels the compressor in each place of the rack takes away in the song in view, the most since the
-    /// last call. 0 for every other effect, for one that is switched off, and after Stop as soon as the last note is
-    /// over. It is the whole squashing, also for a track that sends only a small share. When no more sound is made, the
-    /// last number stays. Hold it back until it is heard, and call it from one place only.
+    /// How many decibels the compressor or the pumper in each place of the rack takes away in the song in view, the
+    /// most since the last call. 0 for every other effect, for one that is switched off, and after Stop as soon as the
+    /// last note is over. It is the whole squashing, also for a track that sends only a small share. A pumper goes by
+    /// the song, so it has a number also while no track goes through. When no more sound is made, the last number
+    /// stays. Hold it back until it is heard, and call it from one place only.
     SquashOfPlaces takeSquash() { return inView->compressorsOnScreen.take(); }
 
     /// What goes through one compressor of the song in view, for a picture of it. The same as with watchedEq(). After

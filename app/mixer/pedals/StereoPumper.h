@@ -8,4 +8,7 @@ namespace iconsequence::mixer {
 inline constexpr int stereoPumperWidth = 452;
 std::shared_ptr<const PedalDesign> stereoPumper();
 
+// How many steps of its bars are lit, up to 10, while it takes away so many decibels.
+int stereoLevel(float decibels);
+
 } // namespace iconsequence::mixer
