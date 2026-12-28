@@ -9,8 +9,7 @@ namespace iconsequence {
 /// The editing switches behind the Options button, in the order it shows them.
 ///
 /// To add one, add a name here and a row to the table in Toggles.cpp. The drawer finds room for it.
-/// Two are still to come, because what they act on does not exist yet: transpose also changes drums, and live
-/// recording wipes old notes.
+/// One is still to come, because what it acts on does not exist yet: transpose also changes drums.
 enum class Toggle {
     moveCursorAfterNote,
     pastedGapsErase,
@@ -20,7 +19,8 @@ enum class Toggle {
     tapSwitchesInstrument,
     velocityChangesSelection,
     tapMovesPlayhead,
-    twoRowKeyboard
+    twoRowKeyboard,
+    recordingWipes
 };
 
 struct ToggleInfo {

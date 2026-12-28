@@ -203,7 +203,7 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
 {
     setTitle("Sounds");
     heading.setFont(look::font::label());
-    heading.setColour(juce::Label::textColourId, look::colour::textQuiet);
+    look::setColour(heading, juce::Label::textColourId, &look::Skin::textQuiet);
     heading.setMinimumHorizontalScale(1.0f);
     newFolder.onClick = [this] { onNewFolder(); };
     done.onClick = [this] { onDone(); };

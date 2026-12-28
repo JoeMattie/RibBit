@@ -5,11 +5,11 @@
 
 # RibBit
 
-RibBit is a free, open-source pattern sequencer with a built-in synthesizer for Windows and Mac. iPad and Android are planned later. Write notes, arrange patterns, shape sounds, mix 16 tracks, and export WAV or MP3.
+RibBit is a free, open-source pattern sequencer with a built-in synthesizer for Windows and Mac. iPad and Android are planned later. Write notes, arrange patterns, shape sounds, mix 16 tracks, and export WAV, MP3 or MIDI.
 
 **RibBit is early and may have bugs.** Test builds save songs and your own sounds.
 
-**Download:** [RibBit 0.1.0-test.51 for 64-bit Windows](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.51), for Windows 10 version 1607 or later or Windows 11. No installer. The Mac zip is not for testers yet: it is signed and checked by Apple, but nobody has opened a downloaded copy yet.
+**Download:** [RibBit 0.1.0-test.52 for 64-bit Windows](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.52), for Windows 10 version 1607 or later or Windows 11. No installer. The Mac zip is not for testers yet: it is signed and checked by Apple, but nobody has opened a downloaded copy yet.
 
 ![RibBit main window showing the grids and controls.](docs/images/main-window.png)
 
@@ -27,7 +27,7 @@ RibBit is a free, open-source pattern sequencer with a built-in synthesizer for 
 Test builds are pre-releases on the [Releases](https://github.com/JoeMattie/RibBit/releases) page. The newest is the one to try. They need 64-bit Windows 10 version 1607 or later, or Windows 11.
 
 1. Read the newest release's notes on what is new, missing, and wrong.
-2. Under **Assets**, download **RibBit-0.1.0-test.51-Windows.zip**.
+2. Under **Assets**, download **RibBit-0.1.0-test.52-Windows.zip**.
 3. Close RibBit.
 4. Right-click the zip, choose **Extract All**, and keep it somewhere such as `Music`. Do not run it from inside the zip.
 5. Open the RibBit folder and start RibBit.
@@ -43,7 +43,7 @@ The Mac zip is signed with a Developer ID and checked by Apple. A downloaded cop
 
 **Windows 10 is not tested automatically.** Hosted builds test on Windows Server 2022. Please [report](../../issues) what you see, with the version and commit from **About**.
 
-If the sound crackles, choose a larger buffer in **Options** > **Sound settings**. Report other bugs on the [issues page](../../issues) with the version and commit from **About**.
+If the sound crackles, choose a larger buffer in **Options** > **Settings**. Report other bugs on the [issues page](../../issues) with the version and commit from **About**.
 
 ## Build it
 
