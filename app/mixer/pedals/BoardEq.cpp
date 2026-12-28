@@ -140,8 +140,11 @@ std::shared_ptr<const PedalDesign> boardEq()
                                       .corner = {102, 104},
                                       .field = {105, 107, 56, 32},
                                       .face = {108, 110, 50, 23}};
-    // The long chip is free for a name. There is none yet.
-    design.paintName = [frog = squaresOfFrog()](juce::Graphics& g) { drawFrog(g, frog); };
+    const PedalPicture name{{eqname_png, eqname_pngSize}};
+    design.paintName = [name, frog = squaresOfFrog()](juce::Graphics& g) {
+        drawFrog(g, frog);
+        name.draw(g, boardEqName.getPosition().toFloat());
+    };
 
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));
     inUse = kept;

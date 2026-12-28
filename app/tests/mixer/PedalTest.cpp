@@ -172,6 +172,8 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
         if (std::holds_alternative<Delay>(effect))
             toLookAt = toLookAt.withTrimmedRight(11).withTrimmedBottom(2); // The holder of the tube reaches farther.
         fields.push_back(toLookAt);
+        if (std::holds_alternative<Eq>(effect))
+            fields.push_back(mixer::boardEqName);
         if (design->hatch) {
             addFieldOf(test::find(*rig.panel, "Edit FX 1"));
             CHECK(fits(look::font::label(), "Edit", design->hatch->face));
@@ -625,6 +627,20 @@ TEST_CASE("the frog on the board has the colours of the logo, on plain black")
     CHECK(hasColour({1, 1}, 0xff0b2f22)); // An eye.
     CHECK(hasColour({3, 4}, 0xffff4b7d)); // The tongue.
     CHECK(picture.getPixelAt(2, 2).getPerceivedBrightness() < 0.3f);
+}
+
+TEST_CASE("the name of the EQ stands on its long chip, also while the EQ is off")
+{
+    PedalRig rig;
+    rig.set(Eq{});
+    const auto name = rig.picture(mixer::boardEqName);
+    int white = 0;
+    for (int y = 0; y < name.getHeight(); ++y)
+        for (int x = 0; x < name.getWidth(); ++x)
+            white += name.getPixelAt(x, y).getPerceivedBrightness() > 0.8f ? 1 : 0;
+    CHECK(white > 1500); // Of 336 x 30.
+    rig.set(Eq{.isOn = false});
+    CHECK(areAlike(rig.picture(mixer::boardEqName), name));
 }
 
 // The reverb
