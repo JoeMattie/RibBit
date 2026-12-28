@@ -337,6 +337,8 @@ TEST_CASE("the settings of a compressor that another program has written wrong a
         [](Compressor& compressor) { compressor.ratio = Compressor{}.ratio; });
     check("\"attack_ms\": 45", "\"attack_ms\": 0", "attack_ms",
         [](Compressor& compressor) { compressor.attack = CompressorAttack{1}; });
+    check("\"release_ms\": 678", "\"release_ms\": -678", "release_ms",
+        [](Compressor& compressor) { compressor.release = CompressorRelease{20}; });
     check("\"release_ms\": 678", "\"release_ms\": 5000", "release_ms",
         [](Compressor& compressor) { compressor.release = CompressorRelease{2000}; });
     check("\"gain\": 7.5", "\"gain\": 1e300", "gain",

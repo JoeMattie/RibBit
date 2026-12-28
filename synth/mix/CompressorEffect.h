@@ -35,7 +35,8 @@ public:
     /// All tracks are this much quieter from now on, and it squashes them as much as before.
     void turnDown(float gain);
 
-    /// Forgets how much it squashes, as after a long silence. Only for a moment when nothing sounds, or it would click.
+    /// Forgets how much it squashes, and has its settings and amounts at once, as a new one does. Only for a moment
+    /// when nothing sounds in it, or it would click.
     void startAfresh();
 
     /// Whether it would squash the next sound just as a new one does.
@@ -43,7 +44,8 @@ public:
 
 private:
     void moveTo(const Amounts& amounts);
-    void set(const HeardCompressor& compressor);
+    void set(const HeardCompressor& wanted);
+    void arrive();
     void letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames);
     float changeFor(float level);
     float squash(float level);
@@ -65,8 +67,7 @@ private:
     RecentPeak peak;
     float measured = 0; ///< The peak that `decibels` belongs to.
     float decibels = 0;
-    float wanted = 0;   ///< In decibels. It rises at once and falls with Release.
-    float squashed = 0; ///< In decibels. It goes after `wanted` with Attack.
+    float squashed = 0; ///< In decibels. It rises with Attack and falls with Release.
 };
 
 } // namespace iconsequence
