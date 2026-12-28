@@ -230,12 +230,20 @@ TEST_CASE("while the song plays, another sound is left to its audible notes, and
             REQUIRE(rig.app.workspace.change(command));
     };
     const SlotRect firstTrack{.track = 0, .step = 0, .tracks = 1, .steps = stepCount};
+    const SlotRect topRow{.track = 0, .step = 0, .tracks = tracksInPattern, .steps = stepCount};
+    const Note below{.pitch = Pitch{48}, .instrument = one, .velocity = ChoosingRig::quiet};
     const std::vector<Column> columns{
         {"notes of the instrument", [](ChoosingRig&) {}, true},
         {"notes of another one",
          [&](ChoosingRig& rig) { changeAll(rig, {setInstrumentOfNotes(0, SlotRect::wholeGrid(), two)}); }, false},
         {"notes of the instrument on a muted track",
          [&](ChoosingRig& rig) { changeAll(rig, {setInstrumentOfNotes(0, firstTrack, two), setMuted(3, true)}); },
+         false},
+        {"notes of the instrument on four tracks that are muted together",
+         [&](ChoosingRig& rig) {
+             changeAll(rig, {addPatternIn({0, 1}), setSlot(0, {5, 1}, below), setInstrumentOfNotes(0, topRow, two),
+                             setTrackGroupMuted(1, true)});
+         },
          false},
         {"notes of the instrument, and SOLO on another track",
          [&](ChoosingRig& rig) { changeAll(rig, {setInstrumentOfNotes(0, firstTrack, two), setSolo(0, true)}); },

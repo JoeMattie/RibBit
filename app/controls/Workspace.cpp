@@ -96,6 +96,7 @@ bool haveSameNotes(const Song& before, Song after)
     after.tempo = before.tempo;
     after.shuffle = before.shuffle;
     after.tracks = before.tracks;
+    after.trackGroups = before.trackGroups;
     after.effects = before.effects;
     after.masterVolume = before.masterVolume;
     for (std::size_t index = 0; index < after.instruments.size(); ++index) {
@@ -145,7 +146,7 @@ std::optional<int> placeThatCameBack(const std::vector<Column>& before, const st
 bool hasAudibleNotesOf(InstrumentNumber instrument, const Song& song, const Column& column)
 {
     const SlotGrid grid = slotsOf(song, column);
-    const auto silent = silentTracks(song.tracks);
+    const auto silent = silentTracks(song);
     const auto playsIt = [instrument](const Slot& slot) {
         const Note* note = std::get_if<Note>(&slot);
         return note && note->instrument == instrument;

@@ -628,7 +628,7 @@ grid::GridPicture GridArea::pictureNow()
                               .playheadStep = std::nullopt,
                               .playheadStyle = toggles.playheadStyle(),
                               .liftedFrom = std::nullopt,
-                              .isSilent = silentTracks(editor.song().tracks),
+                              .isSilent = silentTracks(editor.song()),
                               .instrumentColours = look::instrumentColours(editor.song()),
                               .arps = look::instrumentArps(editor.song())};
     if (workspace.side() == PatternSide::automation) {
@@ -742,13 +742,13 @@ void GridArea::changeListenerCallback(juce::ChangeBroadcaster*)
 // For screen readers, which cannot see the sign on a silent track.
 void GridArea::updateDescription()
 {
-    setDescription(look::describeSilentTracks(editor.song().tracks));
+    setDescription(look::describeSilentTracks(editor.song()));
 }
 
 juce::String GridArea::tooltipAt(juce::Point<float> point) const
 {
     if (const auto track = places.trackLabelAt(point))
-        return look::whySilent(editor.song().tracks, *track);
+        return look::whySilent(editor.song(), *track);
     const auto slot = places.slotAt(point);
     const auto contents = slot ? workspace.shownContents(*slot) : SideSlot{};
     const auto* note = std::get_if<AutomationNote>(&contents);

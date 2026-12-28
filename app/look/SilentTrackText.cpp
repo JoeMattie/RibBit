@@ -15,39 +15,54 @@ juce::String tracksAre(const juce::StringArray& numbers)
     return "Tracks " + numbers.joinIntoString(", ", 0, last) + " and " + numbers[last] + " are";
 }
 
-bool stillSilentWithoutMute(const std::array<TrackSettings, trackCount>& tracks, size_t index)
+// Whatever MUTE does besides.
+std::array<bool, trackCount> tracksSilentThroughSolo(const Song& song)
 {
-    auto withoutMute = tracks;
-    withoutMute[index].mute = false;
-    return silentTracks(withoutMute)[index];
+    auto tracks = song.tracks;
+    auto groups = song.trackGroups;
+    for (auto& track : tracks)
+        track.mute = false;
+    for (auto& group : groups)
+        group.mute = false;
+    return silentTracks(tracks, groups);
+}
+
+// Such as "tracks 5-8".
+juce::String nameOfGroup(size_t group)
+{
+    const auto first = static_cast<int>(group) * tracksInPattern + 1;
+    return "tracks " + juce::String{first} + "-" + juce::String{first + tracksInPattern - 1};
 }
 } // namespace
 
-juce::String whySilent(const std::array<TrackSettings, trackCount>& tracks, int track)
+juce::String whySilent(const Song& song, int track)
 {
     const auto index = static_cast<size_t>(track);
-    if (!silentTracks(tracks)[index])
-        return {};
+    const auto group = static_cast<size_t>(rowOf(track));
+    const auto isThroughSolo = tracksSilentThroughSolo(song)[index];
+    const auto isMuted = song.tracks[index].mute;
+    const auto isGroupMuted = song.trackGroups[group].mute;
     const auto trackIs = tracksAre({juce::String{track + 1}});
-    if (!tracks[index].mute)
-        return trackIs + silentThroughSolo;
+    if (!isMuted && !isGroupMuted)
+        return isThroughSolo ? trackIs + silentThroughSolo : juce::String{};
 
-    return trackIs + (stillSilentWithoutMute(tracks, index) ? " muted, and another track is on solo." : " muted.");
+    auto why = trackIs + " muted";
+    if (isGroupMuted)
+        why << (isMuted ? ", also together with " : " together with ") << nameOfGroup(group);
+    return why + (isThroughSolo ? ", and another track is on solo." : ".");
 }
 
-juce::String describeSilentTracks(const std::array<TrackSettings, trackCount>& tracks)
+juce::String describeSilentTracks(const Song& song)
 {
-    const auto isSilent = silentTracks(tracks);
+    const auto isSilent = silentTracks(song);
+    const auto isThroughSolo = tracksSilentThroughSolo(song);
     juce::StringArray muted, mutedWithSolo, others, sentences;
-    for (size_t track = 0; track < tracks.size(); ++track) {
+    for (size_t track = 0; track < isSilent.size(); ++track) {
         if (!isSilent[track])
             continue;
-        if (!tracks[track].mute)
-            others.add(juce::String{track + 1});
-        else if (stillSilentWithoutMute(tracks, track))
-            mutedWithSolo.add(juce::String{track + 1});
-        else
-            muted.add(juce::String{track + 1});
+        const auto isMuted = song.tracks[track].mute || song.trackGroups[track / tracksInPattern].mute;
+        auto& alike = !isMuted ? others : isThroughSolo[track] ? mutedWithSolo : muted;
+        alike.add(juce::String{static_cast<int>(track) + 1});
     }
     if (!muted.isEmpty())
         sentences.add(tracksAre(muted) + " muted.");

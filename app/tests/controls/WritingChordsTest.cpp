@@ -493,6 +493,9 @@ TEST_CASE("Undo and Redo of a change that touches no note leave Velocity as it i
         {"an effect", setEffect(0, Delay{.left = EchoSteps{5}}), setEffect(0, Delay{.left = EchoSteps{6}})},
         {"MUTE", setMuted(1, true), setMuted(1, false)},
         {"SOLO", setSolo(1, true), setSolo(1, false)},
+        {"the volume of four tracks", setTrackGroupVolume(0, Volume(50)), setTrackGroupVolume(0, Volume(51))},
+        {"MUTE of four tracks", setTrackGroupMuted(0, true), setTrackGroupMuted(0, false)},
+        {"SOLO of four tracks", setTrackGroupSolo(0, true), setTrackGroupSolo(0, false)},
         {"the title", renameSong("Night bus"), renameSong("Day bus")}};
     for (const auto& [name, first, second] : changes)
         for (const std::string_view actions : {"u", "ur", "uu", "uur"}) { // u is Undo, r is Redo.
