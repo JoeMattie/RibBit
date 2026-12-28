@@ -78,6 +78,7 @@ std::shared_ptr<const PedalDesign> oceanReverb()
         drawNeedle(g);
         hub.draw(g, middleOfDial);
     };
+    design.paintName = [](juce::Graphics&) {}; // It has none yet.
 
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));
     inUse = kept;

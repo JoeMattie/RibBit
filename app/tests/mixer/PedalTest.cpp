@@ -347,6 +347,37 @@ TEST_CASE("an effect whose pedal does not fit it stands in a box with all its co
     }
 }
 
+TEST_CASE("a design that does not say how its screen and its name are drawn fits no effect")
+{
+    const auto whole = *mixer::toadFilter();
+    const mixer::PedalDesign forgetful{.body = whole.body,
+                                       .cap = whole.cap,
+                                       .switchUp = whole.switchUp,
+                                       .switchPressed = whole.switchPressed,
+                                       .lampOn = whole.lampOn,
+                                       .lampOff = whole.lampOff,
+                                       .lyingCap = whole.lyingCap,
+                                       .buttonOn = whole.buttonOn,
+                                       .buttonOff = whole.buttonOff,
+                                       .place = whole.place,
+                                       .kind = whole.kind,
+                                       .remove = whole.remove,
+                                       .onField = whole.onField,
+                                       .onWord = whole.onWord,
+                                       .footSwitch = whole.footSwitch,
+                                       .lamp = whole.lamp,
+                                       .sliders = whole.sliders,
+                                       .buttons = whole.buttons};
+    const auto& filter = *mixer::kindOf(TrackFilter{});
+    auto withoutScreen = forgetful, withoutName = forgetful;
+    withoutScreen.paintName = whole.paintName;
+    CHECK_FALSE(mixer::fits(withoutScreen, filter));
+    withoutName.paintScreen = whole.paintScreen;
+    CHECK_FALSE(mixer::fits(withoutName, filter));
+    withoutName.paintName = whole.paintName; // Now nothing is missing.
+    CHECK(mixer::fits(withoutName, filter));
+}
+
 TEST_CASE("an effect with a large view stands in a box, because no pedal has a place for Edit yet")
 {
     auto kind = *mixer::kindOf(TrackFilter{});

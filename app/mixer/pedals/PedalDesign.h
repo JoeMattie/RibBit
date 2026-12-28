@@ -46,10 +46,9 @@ struct PedalDesign {
 
     // What shows the settings, such as a small screen. It draws only in here.
     juce::Rectangle<int> screen = {};
-    std::function<void(juce::Graphics&, const Effect&, const SoundNow&)> paintScreen =
-        [](juce::Graphics&, const Effect&, const SoundNow&) {};
-
-    std::function<void(juce::Graphics&)> paintName = [](juce::Graphics&) {};
+    // A design has to say how both are drawn, also when there is nothing to draw. Without that it fits no effect.
+    std::function<void(juce::Graphics&, const Effect&, const SoundNow&)> paintScreen = {};
+    std::function<void(juce::Graphics&)> paintName = {};
 
     const PedalLetters& lettersOfTitle() const { return titleLetters ? *titleLetters : letters; }
     const PedalLetters& lettersOfButton(bool isOn) const { return isOn && litLetters ? *litLetters : letters; }
