@@ -22,7 +22,7 @@ LeftOutTracks leftOutTracks(const Song& song);
 
 /// The song without the notes and stops of the tracks that MUTE, SOLO or a volume of 0 silences. It sounds the same to
 /// the last sample, but such a track cannot hold up the end any more. Breaks stay, because they end the pattern in
-/// playback too.
+/// playback too. An effect with a volume of 0 goes away for the same reason.
 Song withoutSilentTracks(Song song);
 
 /// Why there is nothing to make a sound file of in this song, or in this part of it. Empty when there is. It is quick, so

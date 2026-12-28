@@ -1,5 +1,9 @@
 set(sources
+    DelayEffect.cpp
+    EffectRack.cpp
     Limiter.cpp
     Mixer.cpp)
 set(tests
+    tests/DelayEffectTest.cpp
+    tests/EffectRackTest.cpp
     tests/MixerTest.cpp)
