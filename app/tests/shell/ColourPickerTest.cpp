@@ -7,7 +7,9 @@
 #include "core/edit/TrackLockCommands.h"
 #include "files/SynthRules.h"
 #include "shell/Drawer.h"
+#include "shell/Picture.h"
 #include "synth/ColourPicker.h"
+#include "synth/SynthPage.h"
 #include "songfile/format/SongText.h"
 
 using namespace iconsequence;
@@ -35,10 +37,11 @@ struct PickerPage : PageWithButtons {
         REQUIRE(found);
         return *found;
     }
-    void rightClickNumber()
+    void rightClickNumber() { rightClickNumber(number().getLocalBounds().toFloat().getCentre()); }
+    void rightClickNumber(juce::Point<float> place)
     {
         window.button = juce::ModifierKeys::rightButtonModifier;
-        clickAt(number(), number().getLocalBounds().toFloat().getCentre());
+        clickAt(number(), place);
         window.button = juce::ModifierKeys::leftButtonModifier;
     }
     bool isPickerOpen() { return !all<Drawer>().empty(); }
@@ -144,6 +147,21 @@ TEST_CASE("a click on the number opens the list, and its first line opens the pi
     rig.deliver();
     CHECK(rig.isPickerOpen());
     CHECK(rig.workspace.instrument() == InstrumentNumber{1});
+}
+
+TEST_CASE("a click on the pencil in the corner of the number is a click on the number")
+{
+    PickerPage rig{Place::panel};
+    const auto pencil = rig.number().getLocalBounds().toFloat().getBottomRight().translated(-9, -9);
+    rig.rightClickNumber(pencil);
+    CHECK(rig.isPickerOpen());
+    rig.rightClickNumber(pencil);
+    CHECK_FALSE(rig.isPickerOpen());
+
+    int clicks = 0; // JUCE can close a list at once when the program is not the one in front.
+    rig.number().onClick = [&clicks] { ++clicks; };
+    rig.clickAt(rig.number(), pencil);
+    CHECK(clicks == 1);
 }
 
 TEST_CASE("the notes and the number have the new colour during the drag, and one drag is one step to undo")
@@ -489,4 +507,33 @@ TEST_CASE("a chosen colour is there again after the song was saved and opened in
     next.deliver();
     CHECK(next.colour() == rig.colour());
     CHECK(next.borderOfNote() == rig.borderOfNote());
+}
+
+// Draws the page with a bright and a dark instrument colour, with and without the Edit panel, when this names a folder:
+//   ICONSEQUENCE_PICTURES=/tmp/pictures app_shell_tests -tc="pictures of the pencil on the number"
+TEST_CASE("pictures of the pencil on the number")
+{
+    const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
+    if (folder.isEmpty())
+        return;
+    look::AppLookAndFeel style;
+    juce::LookAndFeel::setDefaultLookAndFeel(&style);
+    const juce::ScopeGuard usualStyle{[] { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }};
+    for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}})
+        for (const auto& [name, colour] : {std::pair{"bright", green}, std::pair{"dark", OwnColour{40, 20, 90}}}) {
+            PickerPage rig;
+            rig.page.setSize(size.x, size.y);
+            REQUIRE(rig.workspace.change(setInstrumentColour(InstrumentNumber{1}, colour)));
+            rig.deliver();
+            const auto start = "pencil-" + juce::String{name} + "-", end = "-" + juce::String{size.x} + ".png";
+            const auto save = [&](const juce::String& shown) {
+                CHECK(savePicture(rig.page, juce::File{folder}.getChildFile(start + shown + end)).wasOk());
+            };
+            save("closed");
+            rig.clickText("Edit");
+            save("open");
+            find<SynthPage>(rig.page, "Edit instrument").show(SynthPage::Shows::sounds);
+            rig.deliver();
+            save("list");
+        }
 }

@@ -1,3 +1,4 @@
+#include "../OtherSkin.h"
 #include "Drawing.h"
 #include "TestGrid.h"
 #include "grid/ChordLine.h"
@@ -133,6 +134,35 @@ TEST_CASE("the marks of a chord stay on the face, however wide it is")
                 g.fillRect(faceOf(127, scale).getSmallestIntegerContainer());
             }
             CHECK(test::largestDifference(with, without) == 0);
+        }
+}
+
+TEST_CASE("the marks of a chord are the same in every skin, also right after a change of the skin")
+{
+    for (const auto scale : everyScale)
+        for (const auto& semitones : {std::vector{0, 4, 7, 12, 16}, wide}) {
+            CAPTURE(scale);
+            CAPTURE(semitones.size());
+            const auto picture = pictureOf(semitones);
+            const auto face = faceOf(127, scale);
+            const auto whitePixels = [&] { // In the upper row of the line, which only the pitches reach.
+                const auto image = test::drawGrid(picture, scale);
+                const auto y = juce::roundToInt(face.getY() + 10.6f * scale);
+                std::vector<int> found;
+                for (auto x = juce::roundToInt(face.getX() + scale); x < juce::roundToInt(face.getRight() - scale); ++x)
+                    if (isWhite(image.getPixelAt(x, y)))
+                        found.push_back(x);
+                return found;
+            };
+            const auto usual = whitePixels();
+            CHECK_FALSE(usual.empty());
+            {
+                const test::SkinForATest other{test::otherSkin()};
+                CHECK(whitePixels() == usual);
+                test::drawGrid(picture, 5.0f); // Another size, so that no picture from before is left.
+                CHECK(whitePixels() == usual);
+            }
+            CHECK(whitePixels() == usual);
         }
 }
 

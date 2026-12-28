@@ -1,5 +1,6 @@
 #include "app.h"
 #include "patterns/PatternPictures.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -21,7 +22,7 @@ constexpr SlotPosition inFirst{0, 4}, inSecond{tracksInPattern, 4};
 
 Song threePatterns()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.instruments.push_back({.name = "Another", .isDrum = false, .controls = {}});
     song.patterns.clear();
     for (const PatternId id : {first, second, empty})

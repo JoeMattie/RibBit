@@ -34,6 +34,7 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
     slider->beforeMove = [this] { beforeMove(); };
     slider->onDragEnd = [this] { onLetGo(); };
     slider->onSetAgain = [this] { onType(slider->volume()); };
+    slider->onStay = [this] { onStay(slider->volume()); };
     slider->onTakeBack = [this, bringBack = slider->onTakeBack](double valueBefore) {
         bringBack(valueBefore);
         if (!wasInNoteBeforeDrag)
@@ -113,6 +114,15 @@ void VolumeControl::useTypedNumber()
         onType(volume);
     }
     showNumber();
+}
+
+// The wheel comes here from the digits. They turn the slider, but not while somebody types there.
+void VolumeControl::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
+{
+    if (event.originalComponent != &number && !number.isParentOf(event.originalComponent))
+        Component::mouseWheelMove(event, wheel);
+    else if (!number.isBeingEdited())
+        slider->mouseWheelMove(event.getEventRelativeTo(slider.get()), wheel);
 }
 
 void VolumeControl::paint(juce::Graphics& g)

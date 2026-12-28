@@ -1,10 +1,13 @@
 #include "NumberControl.h"
 
+#include <cmath>
+
 namespace iconsequence {
 
 namespace {
 constexpr int captionHeight = 16;
 constexpr int mostDigits = 3;
+constexpr int pauseAfterWheel = 500; // In milliseconds, as for the volumes.
 } // namespace
 
 NumberControl::NumberControl(const juce::String& name, const juce::String& explanation, Range rangeToUse)
@@ -42,8 +45,12 @@ NumberControl::NumberControl(const juce::String& name, const juce::String& expla
     slider.setRange(range.lowest, range.highest, 1);
     slider.setDoubleClickReturnValue(true, range.usual);
     slider.setMouseClickGrabsKeyboardFocus(false);
+    slider.setScrollWheelEnabled(false); // So it comes to mouseWheelMove(), as it does from the number.
     slider.onValueChange = [this] { change(juce::roundToInt(slider.getValue())); };
-    slider.onDragStart = [this] { isHeld = true; };
+    slider.onDragStart = [this] {
+        endRunOfWheel();
+        isHeld = true;
+    };
     slider.onDragEnd = [this] {
         isHeld = false;
         if (onLetGo)
@@ -75,6 +82,33 @@ void NumberControl::display(int value)
     slider.setValue(current, juce::dontSendNotification);
     if (!number.isBeingEdited())
         number.setText(juce::String(current), juce::dontSendNotification);
+}
+
+void NumberControl::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
+{
+    if (event.originalComponent == this) { // Its name, above the number.
+        Component::mouseWheelMove(event, wheel);
+        return;
+    }
+    if (event.mods.isAnyMouseButtonDown() || wheel.isInertial || number.isBeingEdited())
+        return;
+    const float up = std::abs(wheel.deltaX) > std::abs(wheel.deltaY) ? -wheel.deltaX : wheel.deltaY;
+    const int turned = notches.add(wheel.isReversed ? -up : up, wheel.isSmooth);
+    if (turned == 0)
+        return;
+    isHeld = true;
+    slider.setValue(slider.getValue() + turned, juce::sendNotificationSync);
+    isHeld = false;
+    startTimer(pauseAfterWheel);
+}
+
+void NumberControl::endRunOfWheel()
+{
+    if (!isTimerRunning())
+        return;
+    stopTimer();
+    if (onLetGo)
+        onLetGo();
 }
 
 void NumberControl::enterText(const juce::String& text)

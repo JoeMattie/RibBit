@@ -1,4 +1,5 @@
 #include "synth/engine/SongPlayer.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -18,7 +19,7 @@ constexpr int framesInStep = 6000; // At 120 beats a minute and 48,000 samples a
 /// middle of a round when the pattern ends.
 Song heldNote()
 {
-    Song song = makeNewSong();
+    Song song = songWithFourPatterns();
     song.instruments.front().controls = {
         {"waveform", "sine"}, {"arpeggio", "on"}, {"arpeggio_2", 4.0}, {"arpeggio_3", 7.0}};
     song.patterns.front().at({0, 0}) = Note{};

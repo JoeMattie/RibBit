@@ -32,6 +32,18 @@ inline std::vector<PatternId> firstRow(const Song& song)
     return patterns;
 }
 
+/// A new song with an empty pattern in each row of its only column.
+inline Song songWithFourPatterns()
+{
+    Song song = makeNewSong();
+    song.patterns.clear();
+    for (int row = 0; row < rowCount; ++row) {
+        song.order.front().at(row) = patternWithNumber(row);
+        song.patterns.push_back({.id = patternWithNumber(row)});
+    }
+    return song;
+}
+
 /// A new song with only this pattern, which stands alone in the first row. Many tests need no more.
 inline Song songOf(const Pattern& pattern)
 {

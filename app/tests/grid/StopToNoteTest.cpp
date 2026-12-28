@@ -193,7 +193,7 @@ TEST_CASE("when the stop goes during the drag, the release changes nothing, and 
 TEST_CASE("while the song plays, it plays the new note already during the drag, and not after Escape")
 {
     using test::twoSteps;
-    auto song = makeNewSong();
+    auto song = songWithFourPatterns();
     SlotGrid slots;
     slots.at(test::dragged) = stop; // On step 4.
     test::fillColumn(song, 0, slots);

@@ -20,6 +20,7 @@ set(tests
     tests/MetronomeTest.cpp
     tests/MuteSoloTest.cpp
     tests/NamedCommandsTest.cpp
+    tests/OscillatorSoloTest.cpp
     tests/PlayedByHandTest.cpp
     tests/PreviewTest.cpp
     tests/SeveralOscillatorsTest.cpp

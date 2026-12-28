@@ -70,6 +70,10 @@ void MixerPanel::connect(mixer::VolumeControl& control, const ControlName& name)
         beginOrGoOn(control);
         context.workspace.moveControl(name, mixer::toStore(volume), this);
     };
+    control.onStay = [this, &control, name](Volume volume) {
+        if (context.workspace.isArmed() && !context.workspace.valueInNote(name))
+            control.onChange(volume);
+    };
     // A step to undo of its own, also right after the wheel or while another slider is held.
     control.onType = [this, name](Volume volume) { context.workspace.moveControl(name, mixer::toStore(volume)); };
     control.onTakeOutOfNote = [this, name] { context.workspace.takeOutOfNote(name, this); };

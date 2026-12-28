@@ -119,7 +119,7 @@ public:
         focusedBeforeDrawer = getCurrentlyFocusedComponent();
         drawer = std::make_unique<Drawer>(button, std::move(content));
         drawer->isButtonCovered = panel != nullptr && !panel->isParentOf(&button) &&
-                                  panel->getBounds().intersects(getLocalArea(&button, button.getLocalBounds()));
+                                  panel->covers(getLocalArea(&button, button.getLocalBounds()));
         drawer->onEscape = [this] { closeDrawer(); };
         drawer->onClickOutside = [this] {
             pauseClicks();
@@ -166,7 +166,7 @@ public:
 
     bool coversLowerRow() const override
     {
-        return panel != nullptr && panel->getBounds().intersects(controls.getBounds());
+        return panel != nullptr && panel->covers(controls.getBounds());
     }
 
     void takeSkin(const juce::File& file)
