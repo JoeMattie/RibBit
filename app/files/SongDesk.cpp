@@ -382,7 +382,8 @@ void SongDesk::putOnDesk(OpenSong& own, const Source& source, const ReadSong& re
     ++openedSongs;
     leftCopies.clear(); // One song is enough to go on with. The others are offered again next time.
     if (!read.origin.file.empty() && read.origin.recoveredIn == nullptr) {
-        lastFolders.remember(songFolderSetting, fileOf(read.origin.file));
+        if (read.canBeSavedThere) // Or the last one that takes files would be forgotten.
+            lastFolders.remember(songFolderSetting, fileOf(read.origin.file));
         ++openedFiles;
     }
     if (questions::hasSomethingToSay(read.report))
@@ -893,7 +894,7 @@ void SongDesk::saveAsThen(OpenSong& own, const ThenIfSaved& then, const juce::St
                                      .heading = "Save the song as",
                                      .folderSetting = songFolderSetting,
                                      .folder = forSongs,
-                                     .title = titleOf(own),
+                                     .title = suggestedTitle.isEmpty() ? titleOf(own) : suggestedTitle,
                                      .ending = toText(songFile.ending),
                                      .besides = newFile};
             const auto waitedBefore = own.saveWaits;
@@ -1011,13 +1012,14 @@ SongDesk::FailedSave SongDesk::whenFailed(OpenSong& own, const SaveEnd& end, con
                                           const ThenIfSaved& then, bool isSaveAs)
 {
     const auto isOwnFile = place.file == own.file();
+    const auto newTitle = isOwnFile ? juce::String{} : titleIn(place.file);
     return {.own = own,
             .end = end,
             .place = place,
             .again = [this, &own, then, isSaveAs, isOwnFile](const Place& now) {
                 saveTo(own, placeNow(own, now, isOwnFile), then, isSaveAs);
             },
-            .elsewhere = [this, &own, then] { saveAsThen(own, then); },
+            .elsewhere = [this, &own, then, newTitle] { saveAsThen(own, then, newTitle); },
             .cancel = [then] { then(nullptr); },
             .isOwnFile = isOwnFile};
 }
@@ -1384,7 +1386,7 @@ void SongDesk::openNameWindow(const NameToSuggest& name, std::function<void(cons
                 return takesNewFiles(disk, folder) ? folder : juce::File{};
             };
             const auto usual = lastFolders.forNewFiles(places.usual);
-            const auto folder = hasChoice ? folderToStartIn({ifUsable(last()), places.inUse()}, usual)
+            const auto folder = hasChoice ? folderToStartIn({ifUsable(last()), ifUsable(places.inUse())}, usual)
                                           : folderToStartIn({ifUsable(lastFolders.forNewFiles(last()))}, usual);
             return freeNameLike(folder.getChildFile(besides == juce::File{} ? fromTitle : besides.getFileName()));
         },
