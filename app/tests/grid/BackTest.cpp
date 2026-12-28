@@ -93,7 +93,7 @@ TEST_CASE("on the back, the pointer moves, copies and erases automation notes, a
         {"the wheel",
          [](BackGrid& t) {
              juce::MouseWheelDetails up{};
-             up.deltaY = 0.2f;
+             up.deltaY = 60.0f / 256.0f; // One notch on Windows. On a Mac, any movement is one.
              t.finger.turnWheel(t.centreOf(filled), up);
          },
          {{filled, dull}}},
