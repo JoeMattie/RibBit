@@ -136,14 +136,8 @@ std::shared_ptr<const PedalDesign> sharkCompressor()
                            .field = {448, 104, 66, 34},
                            .face = {456, 109, 50, 23}};
 
-    const juce::PathStrokeType brush{1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded};
-    design.paintName = [name = outlineOf(lineFrom({compressorname_svg, compressorname_svgSize}), brush)](
-                           juce::Graphics& g) {
-        g.setColour(onPaint);
-        g.fillPath(name, juce::AffineTransform::translation(0.4f, 0.8f));
-        g.setColour(cream);
-        g.fillPath(name);
-    };
+    const PedalPicture name{{compressorname_png, compressorname_pngSize}};
+    design.paintName = [name](juce::Graphics& g) { name.draw(g, {343, 109}); };
 
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));
     inUse = kept;
