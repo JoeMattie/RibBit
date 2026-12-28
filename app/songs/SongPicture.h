@@ -19,8 +19,9 @@ struct DigitShapes {
 // threads, whenever it writes text.
 DigitShapes digitShapes();
 
-// The whole song as a square of chips. Every other place has a black chip, so the square is always full, and no pixel
-// is transparent. It takes all colours from the palette and keeps nothing, so that any thread may call it.
+// The whole song as a square of chips. An empty place has a black chip, and what the song does not fill has the colour
+// behind the picture, so no pixel is transparent. It takes all colours from the palette and keeps nothing, so that any
+// thread may call it.
 juce::Image songPicture(const Song&, const SongPictureLayout&, const DigitShapes&, const look::Palette&);
 
 // The same for a picture file and for the cover of an MP3: always 936 x 936, as large and sharp as the SONG window has
