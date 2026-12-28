@@ -36,8 +36,8 @@ private:
 
     const Row* rowAt(int row) const;
     std::optional<SongDrag::Entry> songOn(juce::Component&) const;
-    std::optional<std::filesystem::path> folderAt(juce::Point<int>) const;
-    int chosenRow() const; // -1 when none is.
+    int folderAt(juce::Point<int> placeInView) const; // Its row, or -1.
+    int chosenRow() const;                            // -1 when none is.
     void chooseAgain();
 
     SongBrowser& browser;

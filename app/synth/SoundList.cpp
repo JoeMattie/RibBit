@@ -91,6 +91,14 @@ public:
             std::ranges::find_if(buttons, [&](const auto& button) { return button->getBounds().contains(place); });
         return found == buttons.end() ? nullptr : found->get();
     }
+    // Of this button, in the view.
+    std::optional<juce::Rectangle<int>> areaAt(juce::Point<int> placeInView) const
+    {
+        const auto* button = buttonAt(placeInView);
+        if (button == nullptr)
+            return std::nullopt;
+        return viewport.getLocalArea(&content, button->getBounds());
+    }
 
     void showChosen()
     {
@@ -250,7 +258,8 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
                     return std::nullopt;
                 return SoundDrag::Entry{button->which.first, button->getButtonText()};
             },
-            .targetAt = [this](juce::Point<int> place) { return targetAt(place); }}),
+            .targetAt = [this](juce::Point<int> place) { return targetAt(place); },
+            .areaAt = [this](juce::Point<int> place) { return folders->areaAt(place); }}),
       dragInUse(instruments->view(), folders->view(),
                 {.entryOn = [this](const juce::MouseEvent& press) -> std::optional<SoundDrag::Entry> {
                      const auto* button = dynamic_cast<const InstrumentButton*>(press.eventComponent);
@@ -258,7 +267,8 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
                          return std::nullopt;
                      return SoundDrag::Entry{button->number, button->getButtonText()};
                  },
-                 .targetAt = [this](juce::Point<int> place) { return targetAt(place); }})
+                 .targetAt = [this](juce::Point<int> place) { return targetAt(place); },
+                 .areaAt = [this](juce::Point<int> place) { return folders->areaAt(place); }})
 {
     setTitle("Sounds");
     heading.setFont(look::font::label());

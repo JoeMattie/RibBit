@@ -21,6 +21,7 @@ using Oscillators = std::vector<Settings>;
 
 /// Between them, they use every wave and every control but Chord, which only the first one has. No sound ends
 /// before the next note comes, because alone it would then start again with a glide note, and beside others it does not.
+/// Of the fastest arpeggio, so few pitches ring out together that none has to go for another one.
 Settings anyOscillator(std::mt19937& dice, const Settings& ofWholeSound)
 {
     Settings settings = ofWholeSound;
@@ -28,7 +29,7 @@ Settings anyOscillator(std::mt19937& dice, const Settings& ofWholeSound)
         if (!info.ofWholeSound)
             settings[std::string(info.id)].value =
                 toStore(info, valueAt(info, static_cast<double>(dice() % 1001) / 1000));
-    settings["release"] = 10.0 + static_cast<double>(dice() % 100);
+    settings["release"] = 10.0 + static_cast<double>(dice() % 18);
     settings["sustain"] = 5.0 + static_cast<double>(dice() % 95);
     settings["length_ms"] = 300.0 + static_cast<double>(dice() % 1000);
     settings["length_steps"] = "off";

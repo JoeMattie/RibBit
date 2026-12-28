@@ -162,6 +162,9 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"save-changes", questions::saveChanges("Night bus")},
             {"open-loses-changes", questions::losesChangesByOpening("Night bus", "Rain on the tram")},
             {"copy-stays-behind", questions::copyStaysBehind()},
+            {"came-back-without-file",
+             questions::cameBackWithoutFile("Night bus (B)",
+                                            questions::isOpenIn(questions::quoted(file), WhichSong::a, true))},
             {"file-changed-on-disk", questions::fileChangedOnDisk(file)},
             {"name-is-taken", questions::nameIsTaken(file)},
             {"file-is-read-only", questions::fileIsReadOnly(file)},
@@ -648,7 +651,7 @@ TEST_CASE("pictures of the files area")
             rig.saveBothSizes(juce::String{"question-"} + name);
         else
             rig.save(juce::String{"question-"} + name);
-        rig.desk.answer(question.escape);
+        rig.desk.answer(question.escape, rig.desk.questionNumber());
         rig.settle();
     }
 }

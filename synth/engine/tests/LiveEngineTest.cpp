@@ -190,6 +190,115 @@ TEST_CASE("nothing more goes to the screen once the watched EQ is off, replaced 
     CHECK(watched.framesHeard() == atTheEnd);
 }
 
+TEST_CASE("how much a compressor squashes goes to the screen only while it is watched, and is 0 after a stop")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setSlot(0, {2, 8}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Compressor{.threshold = CompressorThreshold{-36},
+        .release = CompressorRelease{CompressorRelease::highest}})).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    Rig rig(editor);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(rig.engine.takeSquash() == SquashOfPlaces{});
+
+    rig.engine.watchCompressors(true);
+    CHECK(rig.engine.takeSquash() == SquashOfPlaces{});
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    const SquashOfPlaces first = rig.engine.takeSquash();
+    CHECK(allocationsOnThisThread() == before);
+    CHECK(first[3] > 1);
+    for (const std::size_t place : {0u, 1u, 2u, 4u, 5u, 6u, 7u})
+        CHECK(first[place] == 0);
+    const SquashOfPlaces again = rig.engine.takeSquash(); // Another picture, before any new sound.
+    CHECK(again[3] > 1);
+    CHECK(again[3] <= first[3]);
+
+    rig.engine.prepare(44100.0, 480);
+    rig.engine.watchCompressors(false);
+    rig.engine.watchCompressors(true); // So that nothing from before counts.
+    rig.loudestOf(44100); // Into the next note.
+    CHECK(rig.engine.takeSquash()[3] > 1);
+    rig.engine.stop();
+    rig.loudestOf(44100);
+    rig.engine.takeSquash();
+    CHECK(rig.loudestOf(480) == 0);
+    CHECK(rig.engine.takeSquash() == SquashOfPlaces{}); // Its Release would take much longer.
+
+    rig.engine.keyDown(2, Note{});
+    rig.loudestOf(9600);
+    CHECK(rig.engine.takeSquash()[3] > 1);
+    rig.engine.watchCompressors(false);
+    rig.loudestOf(480);
+    CHECK(rig.engine.takeSquash() == SquashOfPlaces{});
+}
+
+TEST_CASE("how loud a reverb is goes to the screen only while it is watched, and follows its tail after a stop")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Reverb{})).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    Rig rig(editor);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(rig.engine.takeReverbLoudness() == LoudnessOfPlaces{});
+
+    rig.engine.watchReverbs(true);
+    CHECK(rig.engine.takeReverbLoudness() == LoudnessOfPlaces{});
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    const LoudnessOfPlaces first = rig.engine.takeReverbLoudness();
+    CHECK(allocationsOnThisThread() == before);
+    CHECK(first[3] > 0);
+    for (const std::size_t place : {0u, 1u, 2u, 4u, 5u, 6u, 7u})
+        CHECK(first[place] == 0);
+    CHECK(rig.engine.takeReverbLoudness()[3] > 0); // Another picture, before any new sound.
+
+    rig.engine.stop();
+    rig.loudestOf(24000);
+    rig.engine.takeReverbLoudness();
+    rig.loudestOf(480);
+    const float tail = rig.engine.takeReverbLoudness()[3];
+    CHECK(tail > 0);
+    rig.loudestOf(48000);
+    rig.engine.takeReverbLoudness();
+    rig.loudestOf(480);
+    CHECK(rig.engine.takeReverbLoudness()[3] < tail / 2);
+    for (int second = 0; second < 5; ++second)
+        rig.loudestOf(48000);
+    rig.engine.takeReverbLoudness();
+    CHECK(rig.engine.takeReverbLoudness() == LoudnessOfPlaces{});
+}
+
+TEST_CASE("the first picture after another song has opened shows nothing of the one before")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Reverb{})).ok());
+    REQUIRE(editor.apply(setEffect(4, Compressor{.threshold = CompressorThreshold{-36}})).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    REQUIRE(editor.apply(setSend(2, 4, Volume{100})).ok());
+    Rig rig(editor);
+    rig.engine.watchReverbs(true);
+    rig.engine.watchCompressors(true);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    REQUIRE(rig.engine.takeReverbLoudness()[3] > 0);
+    REQUIRE(rig.engine.takeSquash()[4] > 0);
+    rig.loudestOf(480);
+
+    Editor other;
+    REQUIRE(other.apply(setEffect(3, Reverb{})).ok());
+    REQUIRE(other.apply(setEffect(4, Compressor{.threshold = CompressorThreshold{-36}})).ok());
+    rig.engine.setSong(other.snapshot());
+    rig.loudestOf(480);
+    CHECK(rig.engine.takeReverbLoudness() == LoudnessOfPlaces{});
+    CHECK(rig.engine.takeSquash() == SquashOfPlaces{});
+}
+
 TEST_CASE("a slot can be heard while stopped, for one beat")
 {
     Editor editor;

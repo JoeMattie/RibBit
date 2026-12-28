@@ -17,7 +17,7 @@ namespace iconsequence {
 class WatchedEq {
 public:
     /// The most that copyNewest() can give. The memory holds more, so that nothing is written over while it is copied.
-    static constexpr std::size_t mostFrames = 4096;
+    static constexpr std::size_t mostFrames = 16384;
 
     WatchedEq();
 
@@ -41,7 +41,7 @@ public:
     void add(std::span<const float> left, std::span<const float> right);
 
 private:
-    static constexpr std::size_t framesKept = 4 * mostFrames;
+    static constexpr std::size_t framesKept = 2 * mostFrames;
     static constexpr int none = -1;
 
     std::vector<std::atomic<float>> samples; ///< Left and right in turn.

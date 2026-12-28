@@ -1,12 +1,13 @@
 #pragma once
 
 #include "EffectControls.h"
+#include "pedals/FootSwitch.h"
 
 namespace iconsequence::mixer {
 
 // One place of the rack: what stands there with its settings, or a large plus to put an effect there. An effect that
 // has a large view has the button Edit. While that view is open, the card stands beside it, and the button leads back.
-class EffectCard final : public juce::Component {
+class EffectCard final : public juce::Component, public juce::SettableTooltipClient {
 public:
     // The number counts from 1, as on screen.
     explicit EffectCard(int number);
@@ -34,15 +35,29 @@ private:
         void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
     };
 
+    // A cross, because there is no room for a word. On a pedal it stands right on the material.
+    class RemoveButton final : public juce::TextButton {
+    public:
+        RemoveButton() : TextButton(juce::String::charToString(0xd7)) {}
+        void standOn(std::shared_ptr<const PedalDesign>); // Null for what is no pedal.
+        void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
+
+    private:
+        std::shared_ptr<const PedalDesign> pedal;
+    };
+
     bool isEmpty() const { return kindOf(shown) == nullptr; }
     bool hasLargeView() const { return !isEmpty() && kindOf(shown)->makeLargeView != nullptr; }
     void openListOfKinds();
+    void changeKind();
+    void paintPedal(juce::Graphics&);
 
     Effect shown;
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().
-    juce::TextButton onButton{"On"};
+    std::shared_ptr<const PedalDesign> pedal; // Null while a box stands here, or nothing.
+    FootSwitch onButton{"On"};
     juce::TextButton edit;
-    juce::TextButton takeOut{juce::String::charToString(0xd7)}; // A cross. There is no room for a word.
+    RemoveButton takeOut;
     PlusButton plus;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectCard)

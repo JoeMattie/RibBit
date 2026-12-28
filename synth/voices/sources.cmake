@@ -3,6 +3,7 @@ set(sources
     Envelope.cpp
     Filter.cpp
     Glide.cpp
+    HeldNote.cpp
     HeldTime.cpp
     Leftovers.cpp
     Lfo.cpp
@@ -30,6 +31,7 @@ set(tests
     tests/OldRollTest.cpp
     tests/OldRootTest.cpp
     tests/OscillatorTest.cpp
+    tests/PitchEnvelopesTest.cpp
     tests/Reference.cpp
     tests/SettingsTest.cpp
     tests/SongSoundTest.cpp

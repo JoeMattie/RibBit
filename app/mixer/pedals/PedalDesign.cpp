@@ -1,0 +1,61 @@
+#include "PedalDesign.h"
+
+namespace iconsequence::mixer {
+
+namespace {
+// Draws a line that is dark around a light ring, and light around a dark one. Gives the place for the ring.
+juce::Rectangle<int> insideLineAround(juce::Colour ring, juce::Graphics& g, juce::Rectangle<int> field)
+{
+    constexpr float width = 1.5f;
+    const bool isRingLight = ring.getPerceivedBrightness() > 0.5f;
+    g.setColour(isRingLight ? juce::Colour{0xff0b0e12} : juce::Colours::white);
+    g.drawRoundedRectangle(field.toFloat().reduced(width / 2), look::size::corner, width);
+    return field.reduced(1);
+}
+} // namespace
+
+juce::Path lineFrom(PedalPicture::File svg)
+{
+    const auto drawing = juce::parseXML(juce::String::fromUTF8(svg.data, svg.size));
+    const auto* line = drawing == nullptr ? nullptr : drawing->getChildByName("path");
+    jassert(line != nullptr);
+    return line == nullptr ? juce::Path{} : juce::Drawable::parseSVGPath(line->getStringAttribute("d"));
+}
+
+juce::Path outlineOf(const juce::Path& line, const juce::PathStrokeType& stroke)
+{
+    constexpr float accuracy = PedalPicture::pixelsPerUnit;
+    juce::Path outline;
+    stroke.createStrokedPath(outline, line, {}, accuracy);
+    return outline;
+}
+
+void drawOnPedal(juce::Graphics& g, const PedalDesign& design, const juce::String& text, juce::Rectangle<int> area,
+                 juce::Justification where)
+{
+    constexpr bool endsWithDots = false;
+    g.setColour(design.edge);
+    g.drawText(text, area.translated(0, 1), where, endsWithDots);
+    g.setColour(design.letters);
+    g.drawText(text, area, where, endsWithDots);
+}
+
+void drawTouched(juce::Graphics& g, const PedalDesign& design, juce::Rectangle<int> field, bool isHeld)
+{
+    g.setColour(design.letters.withAlpha(isHeld ? 0.16f : 0.08f));
+    g.fillRoundedRectangle(field.toFloat(), look::size::corner);
+}
+
+void drawFocusOnPedal(juce::Graphics& g, juce::Rectangle<int> field)
+{
+    const auto ring = insideLineAround(look::colour::focus, g, field).toFloat().reduced(look::size::focusRing / 2);
+    g.setColour(look::colour::focus);
+    g.drawRoundedRectangle(ring, look::size::corner, look::size::focusRing);
+}
+
+void drawInNoteOnPedal(juce::Graphics& g, juce::Rectangle<int> field)
+{
+    look::drawInNote(g, insideLineAround(look::colour::automation, g, field));
+}
+
+} // namespace iconsequence::mixer

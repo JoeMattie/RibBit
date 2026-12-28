@@ -9,6 +9,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <random>
@@ -175,8 +176,15 @@ TEST_CASE("what sounds when another song is opened goes on unchanged, and the ne
     for (unsigned seed = 1; seed <= 15; ++seed) {
         CAPTURE(seed);
         std::mt19937 dice(seed);
-        Song first = songWith({anySettings(dice)});
-        Song second = songWith({anySettings(dice)});
+        std::array sounds{anySettings(dice), anySettings(dice)};
+        // The pitches of an arpeggio that ring out for long would take the place of older ones on their track, also of
+        // those from the song before.
+        const auto hasArpeggio = [](const Settings& sound) { return sound.at("arpeggio") == ControlValue("on"); };
+        if (std::ranges::any_of(sounds, hasArpeggio))
+            for (Settings& sound : sounds)
+                sound["release"] = std::min(std::get<double>(sound["release"]), 20.0);
+        Song first = songWith({sounds[0]});
+        Song second = songWith({sounds[1]});
         for (Song* song : {&first, &second})
             for (TrackSettings& track : song->tracks)
                 track.volume = Volume{static_cast<int>(dice() % 40)}; // Quiet enough for the limiter to do nothing.

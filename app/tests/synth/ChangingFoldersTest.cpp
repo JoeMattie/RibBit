@@ -228,6 +228,69 @@ TEST_CASE("a copy gets a number where its name is taken, and replaces nothing")
     CHECK(rig.line() == nullptr); // Nobody is asked.
 }
 
+TEST_CASE("the folders stay where they are under a sound, and scroll when it is held below them")
+{
+    FoldersOnPage rig;
+    for (int number = 1; number <= 8; ++number)
+        REQUIRE(rig.own.makeFolder("Rack " + std::to_string(number)));
+    rig.press("Drums"); // This song and Defaults, Custom 1 and Bass, and in the last row in view Drums and Pads.
+    const auto before = rig.kept();
+    const auto topOf = [&](const juce::String& name) {
+        return rig.page->getLocalPoint(&rig.inList(name), juce::Point<int>{}).y;
+    };
+    const auto top = topOf("Pads");
+    auto& snare = rig.inList("Snare");
+    rig.pressAt(snare);
+    rig.window->dragTo(snare, middleOf(snare).translated(-12, 12), rig.time += 20);
+    SUBCASE("on another folder")
+    {
+        rig.moveTo(rig.inList("Pads"));
+        test::letTimeGoBy(1000);
+        CHECK(topOf("Pads") == top);
+        rig.release(rig.inList("Pads"));
+        CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Snare in Pads 2");
+    }
+    SUBCASE("on its own folder")
+    {
+        rig.moveTo(rig.inList("Drums"));
+        test::letTimeGoBy(1000);
+        CHECK(topOf("Pads") == top);
+        rig.release(rig.inList("Drums"));
+        CHECK(rig.kept() == before);
+    }
+    SUBCASE("below them, and then on the last one")
+    {
+        const auto& pads = rig.inList("Pads");
+        rig.window->dragTo(pads, middleOf(pads).withY(static_cast<float>(pads.getHeight() + 8)), rig.time += 20);
+        test::letTimeGoBy(3000);
+        const auto& last = rig.inList("Rack 8");
+        const auto* view = last.findParentComponentOfClass<juce::Viewport>();
+        CHECK(view->getLocalBounds().contains(view->getLocalArea(&last, last.getLocalBounds())));
+        rig.moveTo(rig.inList("Rack 8"));
+        test::letTimeGoBy(1000);
+        rig.release(rig.inList("Rack 8"));
+        CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Snare in Rack 8 2");
+    }
+}
+
+TEST_CASE("the folders stay where they are under a line of In use as well")
+{
+    FoldersOnPage rig;
+    for (int number = 1; number <= 8; ++number)
+        REQUIRE(rig.own.makeFolder("Rack " + std::to_string(number)));
+    rig.press("This song"); // Pads is in the last row in view.
+    const auto topOfPads = [&] { return rig.page->getLocalPoint(&rig.inList("Pads"), juce::Point<int>{}).y; };
+    const auto top = topOfPads();
+    auto& line = rig.inList("Instrument 1: Kick");
+    rig.pressAt(line);
+    rig.window->dragTo(line, middleOf(line).translated(-12, 12), rig.time += 20);
+    rig.moveTo(rig.inList("Pads"));
+    test::letTimeGoBy(1000);
+    CHECK(topOfPads() == top);
+    rig.release(rig.inList("Pads"));
+    CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Kick in Pads 1, Snare in Drums 2");
+}
+
 TEST_CASE("a sound under Saved that is dragged onto an own folder is copied there, and the song stays as it is")
 {
     FoldersOnPage rig;

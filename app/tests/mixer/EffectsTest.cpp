@@ -423,7 +423,7 @@ TEST_CASE("a filter has a type, Cutoff and Resonance, and says what the amounts 
     CHECK(lit() == "Band");
     CHECK(rig.app.editor.undoStepNumber() == before);
 
-    FaderMouse{rig.setting(5, "Cutoff", "Filter")}.drag(-500.0f);
+    FaderMouse{rig.setting(5, "Cutoff", "Filter")}.dragBy({500.0f, 0.0f}); // It lies on its pedal.
     FaderMouse{rig.setting(5, "Resonance", "Filter")}.drag(-500.0f);
     CHECK(rig.effect(5) == Effect{TrackFilter{Type::band, Cutoff{Cutoff::highest}, Resonance{Resonance::highest}}});
 
@@ -576,6 +576,8 @@ TEST_CASE("every setting has room for its name and any amount, and shows again w
                     widest = std::max(
                         widest, juce::GlyphArrangement::getStringWidthInt(look::font::heading(), setting.text(amount)));
                 }
+                if (kind->pedal() != nullptr)
+                    continue; // Name and amount have places of their own there, and tests in PedalTest.cpp.
                 const int name = juce::GlyphArrangement::getStringWidthInt(look::font::label(), setting.name);
                 constexpr int edges = 12, space = 4;
                 CHECK(name + space + widest + edges <= rig.setting(1, setting.name, kind->name).getWidth());
@@ -709,8 +711,10 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
         }
         return static_cast<int>(places.size());
     };
-    // Each track has a fader, a number, MUTE and SOLO beside its sends, and Master the first two.
-    CHECK(check(rig.board()) == trackCount * (effectPlaceCount + 4) + 2);
+    // Each track has a fader, a number, MUTE and SOLO beside its sends, and Master the first two. The name of each
+    // place leads to its effect, because not all of them are in view.
+    CHECK(check(rig.board()) == trackCount * (effectPlaceCount + 4) + 2 + effectPlaceCount);
     // Two delays, two reverbs with Sync, three filters with three types, and a compressor. Each has On and Remove.
-    CHECK(check(*rig.panel) == 2 * 7 + 2 * 8 + 3 * 7 + 7);
+    auto& allOnShelf = *test::find<mixer::EffectCard>(*rig.panel, "FX 1").getParentComponent();
+    CHECK(check(allOnShelf) == 2 * 7 + 2 * 8 + 3 * 7 + 7);
 }
