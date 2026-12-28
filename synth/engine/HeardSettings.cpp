@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace iconsequence {
 
@@ -78,6 +79,17 @@ void HeardSettings::endByHand(std::size_t control)
     changes[control] = {.isByHand = true};
     isAnyByHand = true;
     --changesThatHold;
+    show(control);
+}
+
+void HeardSettings::show(std::size_t control)
+{
+    if (!screen)
+        return;
+    if (const Change& change = changes[control]; change.holds)
+        screen->set(control, change.value);
+    else
+        screen->setAsInSong(control);
 }
 
 /// Everything as the song has it, with the changes that hold over it.
@@ -116,7 +128,9 @@ void HeardSettings::forgetChanges()
 {
     if (!hasChanges() && !isAnyByHand)
         return;
-    std::ranges::fill(changes, Change{});
+    for (std::size_t control = 0; control < changes.size(); ++control)
+        if (std::exchange(changes[control], Change{}).holds)
+            show(control);
     changesThatHold = 0;
     isAnyByHand = false;
     followed.reset();
@@ -203,6 +217,7 @@ void HeardSettings::change(std::size_t control, float value, const PlayableSong&
     const auto inSong = valueInSong(control, song);
     changesThatHold += changes[control].holds ? 0 : 1;
     changes[control] = {.holds = true, .value = value, .inSong = inSong};
+    show(control);
     if (const auto [instrument, oscillator, setting] = Setting::from(control); isOfWave(control))
         writeWave(instrument, oscillator, song);
     else

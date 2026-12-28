@@ -21,6 +21,8 @@ public:
 
     // Call when the song or the open instrument changed, and when drawing has begun or ended.
     void refresh();
+    // The same when automation may have changed the sound, up to once per screen refresh. Then nothing lights up.
+    void followHeard();
 
     void paint(juce::Graphics&) override;
     void mouseDown(const juce::MouseEvent&) override;
@@ -34,6 +36,7 @@ private:
     WaveLook waveNow() const;
     EnvelopeShape envelopeNow() const;
     juce::Rectangle<int> boundsOf(Part) const;
+    void show(bool lightsUp);
     void lightUp(Part);
     juce::Rectangle<float> drawingArea() const;
     juce::Point<float> placeOf(const juce::MouseEvent&) const;

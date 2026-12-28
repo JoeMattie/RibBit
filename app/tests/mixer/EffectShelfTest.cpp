@@ -3,6 +3,7 @@
 #include "../HiddenWindow.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
+#include "core/edit/AutomationCommands.h"
 
 using namespace iconsequence;
 using mixer::EffectShelf;
@@ -393,5 +394,29 @@ TEST_CASE("a setting that Undo changes comes into view, and one below a hand doe
         test::find(*rig.panel, "FX 1 on").onClick();
         REQUIRE_FALSE(isSwitchedOn(rig.app.editor.song().effects[0]));
         CHECK(positionLater() == 200);
+    }
+}
+
+TEST_CASE("while automation moves a fader, the shelf slides away and back like any other time")
+{
+    ShelfRig rig;
+    auto& workspace = rig.app.workspace;
+    REQUIRE(workspace.change(setAutomationNote(0, {0, 1}, {.changes = {{"track.3.volume", 10.0}}})));
+    REQUIRE(workspace.change(setAutomationNote(0, {0, 9}, {.changes = {{"track.3.volume", 90.0}}, .glide = true})));
+    rig.settle();
+    const auto effects = rig.app.editor.song().effects;
+    workspace.togglePlay();
+    rig.playStepByStep(2);
+    int last = rig.fader("Track 3").volume().value();
+    for (const int position : {200, 0, 200}) {
+        CAPTURE(position);
+        rig.shelf().slideTo(position);
+        CHECK(rig.isWhole(1) == (position == 0));
+        rig.playStepByStep(1);
+        rig.settle();
+        CHECK(rig.fader("Track 3").volume().value() > last);
+        last = rig.fader("Track 3").volume().value();
+        CHECK(rig.shelf().position() == position);
+        CHECK(rig.app.editor.song().effects == effects);
     }
 }

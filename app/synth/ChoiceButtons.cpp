@@ -130,17 +130,24 @@ void ChoiceButtons::refresh()
     setEnabled(instrument.canChange(info));
     const auto wasInNote = std::exchange(isInNote, instrument.isInNote(info));
     const auto fromPreset = instrument.placeInPreset(info);
+    shownAsChosen = chosen();
     buttons.removeLast(std::max(buttons.size() - instrument.choicesNow(info), 0));
     while (buttons.size() < instrument.choicesNow(info))
         addAndMakeVisible(buttons.add(std::make_unique<ChoiceButton>(*this, buttons.size())));
     for (int choice = 0; choice < buttons.size(); ++choice) {
         buttons[choice]->showName(instrument.nameOfChoice(info, choice));
-        buttons[choice]->setToggleState(choice == chosen(), juce::dontSendNotification);
+        buttons[choice]->setToggleState(choice == shownAsChosen, juce::dontSendNotification);
         buttons[choice]->showAsPreset(choice == fromPreset);
     }
     resized(); // One button can go as another one comes, and then the size stays the same.
     if (wasInNote || isInNote || hasKeyboardFocus(true))
         repaint(); // The ring around the chosen one.
+}
+
+void ChoiceButtons::followHeard()
+{
+    if (shownAsChosen != chosen() || isEnabled() != instrument.canChange(info))
+        refresh();
 }
 
 void ChoiceButtons::redrawPictures()

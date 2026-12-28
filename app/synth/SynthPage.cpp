@@ -37,7 +37,7 @@ public:
     using IsOn = bool (OpenInstrument::*)() const;
     using Switch = void (OpenInstrument::*)(bool);
 
-    // Without a control when no automation note can change it.
+    // Without a control when automation cannot move it.
     SoundSwitch(const juce::String& name, OpenInstrument& openInstrument, IsOn askIt, Switch switchIt,
                 const ControlInfo* switchedControl = nullptr)
         : MeantSwitch(name), instrument(openInstrument), isOn(askIt), setOn(switchIt)
@@ -46,6 +46,8 @@ public:
             const auto here = switchedControl != nullptr ? instrument.controlHere(*switchedControl) : std::nullopt;
             return {instrument.soundHere(), here ? here->note : std::nullopt, (instrument.*isOn)()};
         };
+        if (switchedControl != nullptr)
+            keepStill = [this, switchedControl] { return instrument.keepStill(*switchedControl); };
     }
 
     void refresh()
@@ -131,6 +133,8 @@ public:
         hold.setEnabled(sound != nullptr);
         namingWave.setReady(drawing.hasWave());
     }
+
+    void followHeard() { arp.refresh(); }
 
     void showNaming(bool isNaming)
     {
@@ -351,12 +355,21 @@ void SynthPage::refresh()
     if (numberChanged || soundChanged || showsSounds)
         controls.letGo();
     controls.setVisible(!showsSounds);
+    controlsInView = showsSounds ? nullptr : workspace.showInPlay(HeardControls::Part::instrument);
     sounds.setVisible(showsSounds);
     title->refresh(showsSounds);
     if (showsSounds)
         sounds.refresh(folderToSaveIn);
     else
         controls.refresh();
+}
+
+void SynthPage::heardControlsMoved()
+{
+    if (!controls.isVisible())
+        return;
+    controls.followHeard();
+    title->followHeard();
 }
 
 // The next sound that somebody picks, the name that they are typing or the wave that they draw is meant for this
