@@ -14,6 +14,7 @@ struct EffectSetting {
     void (*write)(Effect&, int);
     juce::String (*text)(int);
     bool (*isShown)(const Effect&) = [](const Effect&) { return true; };
+    int perNotch = 1; // Of the mouse wheel.
 };
 
 // A button among the sliders. It is lit while isOn says so.
@@ -27,13 +28,15 @@ struct EffectButton {
 
 struct EffectRow {
     std::vector<EffectSetting> settings;    // Only one of them is shown at a time.
-    std::vector<EffectButton> buttons = {}; // At the right end of the row.
+    std::vector<EffectButton> buttons = {}; // At the right end of the row, or all over it where there is no setting.
 };
 
 struct EffectKind {
     const char* name;
     Effect usual; // As it comes into the rack.
     std::vector<EffectRow> rows;
+    // Stands under the rows. Says what the amounts of the tracks mean, where that is not what people expect.
+    const char* note = "";
 };
 
 const std::vector<EffectKind>& effectKinds();

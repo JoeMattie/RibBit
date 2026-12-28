@@ -109,6 +109,9 @@ public:
     // The gradient that fills the chips of a pattern. Without one they are grey.
     std::function<juce::Image(PatternId)> gradientOf = [](PatternId) { return juce::Image{}; };
 
+    // The metal over these chips.
+    std::function<patterns::PatternMetal(PatternId)> metalOf = [](PatternId) { return patterns::PatternMetal{}; };
+
     // Empty beside the columns of the song.
     juce::String tooltipAt(juce::Point<int> pointInColumns) const;
 

@@ -4,6 +4,7 @@ iconsequence_app_test(songs SOURCES
     BoxMoveTest.cpp
     BoxTest.cpp
     ButtonsTest.cpp
+    ChipMetalTest.cpp
     DoubleClickTest.cpp
     DragKeysTest.cpp
     NumberDragTest.cpp

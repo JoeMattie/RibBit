@@ -20,15 +20,16 @@ While the song plays, a switch of the mode counts from the next column, and so d
 
 The mode is saved with the song. See [Options](controls.md#options) and [Old songs](song-window.md#old-songs) for the copy kept when the first save replaces a song after notes have lost their instruments.
 
-## Three volume stages
+## Volume stages
 
-Sound passes through three stages:
+Sound passes through these stages:
 
 1. **Sound and oscillator volume and pan**. **Volume** under **ALL FOUR** belongs to the whole sound, and each oscillator has its own **Output** **Volume** and **Pan** in the Synth panel. These follow the instrument to every track that plays it.
 2. **Track volume**. The **Mixer** fader belongs to the track. It affects every instrument played on that track. Each track also has **MUTE** and **SOLO**.
-3. **Master volume**. This is the volume of the whole song. **Volume** in the upper control row next to the **Mixer**, and **Master** in the **Mixer**, are the same setting in two places.
+3. **Sends and effects**. Each track sends 0 to 100% to each of eight shared effects, **FX 1** to **FX 8**. Sends come after the track's volume, **MUTE** and **SOLO**. The last echoes come back before the master volume and the limiter. See [Use the effects](mixing.md#use-the-effects).
+4. **Master volume**. This is the volume of the whole song. **Volume** in the upper control row next to the **Mixer**, and **Master** in the **Mixer**, are the same setting in two places.
 
-An export follows all three stages, including the volume and pan of each oscillator and of the whole sound, track faders, **MUTE**, **SOLO**, and master volume. To listen more quietly while you work without changing the exported file, use the volume of your computer.
+An export follows all of them, including the volume and pan of each oscillator and of the whole sound, track faders, **MUTE**, **SOLO**, sends and effects, and master volume. It waits up to 10 seconds for the last echo. To listen more quietly while you work without changing the exported file, use the volume of your computer.
 
 ## Velocity and volume
 
@@ -40,7 +41,7 @@ Volume belongs to a sound, a track, or the song, not to a note. Changing a volum
 
 **MUTE** silences its track. While any track is on **SOLO**, only tracks that are on **SOLO** and not muted can be heard. A muted track is silent even when it is also on **SOLO**. Tracks that are silent are marked with a crossed-out loudspeaker sign in the **Note Grid** and in the **Mixer**. A track with no sign is not silenced by **MUTE** or **SOLO**, even when its fader is at 0.
 
-Tracks keep playing while muted, so a track returns in time when you unmute it. Track volume changes fade in and out without clicks.
+Tracks keep playing while muted, so a track returns in time when you unmute it. Track volume changes fade in and out without clicks. Sends and echoes follow **MUTE**, **SOLO** and the track fader.
 
 ## Limiter
 
@@ -48,6 +49,6 @@ The master output always goes through a limiter in playback and export. It keeps
 
 ## Note tails and chips
 
-Pattern chips and note tails show the sound as it comes from the pattern and the sound's envelope, **Length**, tempo, and shuffle. They do not change with velocity, instrument volume, track volume, master volume, **MUTE**, **SOLO**, filter, or LFO. See [Notes, stops, and tails](notes-and-sound.md#tails-and-pattern-colours).
+Pattern chips show the colours of notes and instruments, and they and note tails show the sound as it comes from the pattern and the sound's envelope, **Length**, tempo, and shuffle. Another instrument on a note changes its chip at once. The tails do not change with velocity, instrument volume, track volume, master volume, **MUTE**, **SOLO**, filter, or LFO. The instrument colours in a chip follow the chosen skin. See [Notes, stops, and tails](notes-and-sound.md#tails-and-pattern-colours).
 
 [Back to the RibBit manual](../manual.md)
