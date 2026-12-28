@@ -4,6 +4,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
@@ -106,15 +107,20 @@ TEST_CASE("an oscillator plays a whole tick like its samples one by one, to the 
                 one->beginTick(thin, full, pitch, loudness, static_cast<int>(frames));
             else
                 one->beginTick(full, pitch, loudness, static_cast<int>(frames));
-        std::vector<float> shares(isFading ? frames : 0), wanted, sound(frames);
-        for (std::size_t frame = 0; frame < shares.size(); ++frame)
-            shares[frame] = 1 - static_cast<float>(frame) / 100;
-        for (std::size_t frame = 0; frame < frames; ++frame) {
-            wanted.push_back(single.next(isFading ? shares[frame] : 0.0F));
-            loudest = std::max(loudest, std::abs(wanted.back()));
+        FoursOfTick shares, sound;
+        for (std::size_t four = 0; four < sound.size(); ++four) {
+            shares[four] = Four::of(1 - static_cast<float>(four) / 100);
+            sound[four] = Four::of(0);
         }
-        whole.addTo(sound, shares);
-        CHECK(sound == wanted);
+        whole.addTo(sound, frames, isFading ? &shares : nullptr);
+        std::array<float, longestTick> samples;
+        for (std::size_t four = 0; four < sound.size(); ++four)
+            sound[four].to(samples.data() + 4 * four);
+        for (std::size_t frame = 0; frame < frames; ++frame) {
+            const float wanted = single.next(isFading ? 1 - static_cast<float>(frame / 4) / 100 : 0);
+            CHECK(samples[frame] == wanted);
+            loudest = std::max(loudest, std::abs(wanted));
+        }
     }
     CHECK(loudest > 0.5F);
 }

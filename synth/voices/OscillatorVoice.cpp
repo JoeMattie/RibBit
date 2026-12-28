@@ -109,7 +109,7 @@ void OscillatorVoice::addPart(StereoBlock out)
     const auto frames = static_cast<std::size_t>(out.frames());
     std::array<float, longestTick> tones, levels;
     std::array<double, longestTick> samples;
-    tone.fill(std::span(tones).first(frames));
+    tone.fill(tones, frames);
     std::ranges::copy(std::span(tones).first(frames), samples.begin());
     filter.process(std::span(samples).first(frames));
     const std::size_t heard = envelope.fill(std::span(levels).first(frames));

@@ -64,33 +64,48 @@ void Tone::beginTick(const Motion& motion, int frames)
     crunchWidthBefore = before.crunchWidth;
 }
 
-void Tone::fill(std::span<float> out)
+void Tone::fill(std::array<float, longestTick>& out, std::size_t frames)
 {
-    const std::size_t count = out.size();
-    std::array<float, longestTick> shares, subs;
-    bool isFading = false;
-    for (std::size_t frame = 0; frame < count; ++frame) {
-        shares[frame] = static_cast<float>(shareOfOldSource.next());
-        isFading = isFading || shares[frame] != 0;
+    const bool isFading = shareOfOldSource.now() != 0;
+    FoursOfTick shares, waves, subs;
+    for (std::size_t four = 0; 4 * four < frames; ++four) {
+        shares[four] = nextFour(samplesInFour(four, frames), shareOfOldSource);
+        waves[four] = subs[four] = Four::of(0);
     }
-    const std::span<const float> sharesOfOld = std::span(shares).first(isFading ? count : 0);
 
-    std::ranges::fill(out, 0.0f);
     for (std::size_t index = 0; index < oscillatorCount; ++index)
-        oscillators[index].addTo(out, sharesOfOld);
-    const bool isNoise = kind != Wave::Kind::table && kind != Wave::Kind::pulse;
-    for (std::size_t frame = 0; frame < count; ++frame) {
-        if (isNoise)
-            out[frame] = nextNoise(shares[frame]);
-        cyclesSoFar += notePitch.next();
-        ++samplesSoFar;
-    }
+        oscillators[index].addTo(waves, frames, isFading ? &shares : nullptr);
+    sub.addTo(subs, frames);
+    if (kind != Wave::Kind::table && kind != Wave::Kind::pulse)
+        fillWithNoise(waves, frames, shares);
+    else
+        for (std::size_t frame = 0; frame < frames; ++frame) // Another wave can come in at any time.
+            passNoise();
 
-    const std::span<float> subWave = std::span(subs).first(count);
-    std::ranges::fill(subWave, 0.0f);
-    sub.addTo(subWave);
-    for (std::size_t frame = 0; frame < count; ++frame)
-        out[frame] = out[frame] * static_cast<float>(waveGain.next()) + subs[frame] * static_cast<float>(subGain.next());
+    for (std::size_t four = 0; 4 * four < frames; ++four) {
+        const std::size_t count = samplesInFour(four, frames);
+        const Four lowest = subs[four] * nextFour(count, subGain);
+        sumWith(waves[four], nextFour(count, waveGain), lowest).to(out.data() + 4 * four);
+    }
+}
+
+void Tone::fillWithNoise(FoursOfTick& waves, std::size_t frames, const FoursOfTick& sharesOfOld)
+{
+    for (std::size_t four = 0; 4 * four < frames; ++four) {
+        std::array<float, 4> values{}, shares;
+        sharesOfOld[four].to(shares.data());
+        for (std::size_t one = 0; one < samplesInFour(four, frames); ++one) {
+            values[one] = noiseNow(shares[one]);
+            passNoise();
+        }
+        waves[four] = Four::from(values.data());
+    }
+}
+
+void Tone::passNoise()
+{
+    cyclesSoFar += notePitch.next();
+    ++samplesSoFar;
 }
 
 float Tone::crunchAt(double width) const
@@ -101,7 +116,7 @@ float Tone::crunchAt(double width) const
     return static_cast<float>(noise.at(static_cast<std::uint64_t>(place)) < 0 ? -usualPower : usualPower);
 }
 
-float Tone::nextNoise(float shareOfOld)
+float Tone::noiseNow(float shareOfOld) const
 {
     const double hissGain = usualPower * std::sqrt(3.0);
     switch (kind) {

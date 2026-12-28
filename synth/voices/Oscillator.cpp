@@ -13,6 +13,17 @@ constexpr double cyclesUntilRepeat = 4;
 
 constexpr double almostNothing = 1e-6;
 
+Four mixed(Four from, Four to, Four shares)
+{
+    std::array<float, 4> values, ends, places;
+    from.to(values.data());
+    to.to(ends.data());
+    shares.to(places.data());
+    for (std::size_t one = 0; one < values.size(); ++one)
+        values[one] = std::lerp(values[one], ends[one], places[one]);
+    return Four::from(values.data());
+}
+
 } // namespace
 
 void Oscillator::start(const WaveSource& newSource, double pitch, double loudness, double startCycle)
@@ -96,59 +107,49 @@ void Oscillator::Reader::chooseLayer(double highestPitch, int frames)
     shareOfBefore.moveTo(0, frames);
 }
 
-void Oscillator::Reader::read(std::span<const double> places, std::span<float> values)
+inline Four Oscillator::Reader::next(const FourPlaces& places, std::size_t count)
 {
-    source.read(*layer, places, values);
-    if (layer == layerBefore)
-        return;
-    std::array<float, longestTick> before;
-    source.read(*layerBefore, places, std::span(before).first(places.size()));
-    for (std::size_t frame = 0; frame < places.size(); ++frame)
-        values[frame] = std::lerp(values[frame], before[frame], static_cast<float>(shareOfBefore.next()));
+    const Four value = source.at(*layer, places);
+    return layer == layerBefore ? value : mixed(value, source.at(*layerBefore, places), nextFour(count, shareOfBefore));
 }
 
-void Oscillator::addTo(std::span<float> out, std::span<const float> sharesOfOldSource)
+void Oscillator::addTo(FoursOfTick& out, std::size_t frames, const FoursOfTick* sharesOfOldSource)
 {
-    static_assert(longestTick <= WaveLayer::mostAtOnce);
-    const std::size_t count = out.size();
-    std::array<double, longestTick> cycles;
-    for (std::size_t frame = 0; frame < count; ++frame) {
-        cycle += speed.next();
-        if (cycle >= cyclesUntilRepeat)
-            cycle -= cyclesUntilRepeat * std::floor(cycle / cyclesUntilRepeat);
-        cycles[frame] = cycle;
+    // In copies that nothing else points to, these can stay in the registers of the processor.
+    double cycleNow = cycle;
+    Ramp speedNow = speed, levelNow = level;
+    const auto nextCycle = [&] {
+        cycleNow += speedNow.next();
+        if (cycleNow >= cyclesUntilRepeat) // Seldom. On Windows, std::floor takes long.
+            cycleNow -= cyclesUntilRepeat * std::floor(cycleNow / cyclesUntilRepeat);
+        return cycleNow;
+    };
+    const double loopsPerCycle = playing.source.loopsPerCycle;
+    const bool isFading = sharesOfOldSource && leaving.layer;
+    for (std::size_t four = 0; 4 * four < frames; ++four) {
+        const std::size_t count = samplesInFour(four, frames);
+        const FourPlaces cycles = fourOf(count, nextCycle);
+        if (isSilent)
+            continue;
+        const FourPlaces places = (cycles * loopsPerCycle).rest();
+        Four value = playing.next(places, count);
+        if (isFading)
+            value = mixed(value, leaving.next(places, count), (*sharesOfOldSource)[four]);
+        out[four] = out[four] + value * nextFour(count, levelNow);
     }
-    if (isSilent)
-        return;
-
-    std::array<double, longestTick> loops;
-    for (std::size_t frame = 0; frame < count; ++frame) {
-        const double loop = cycles[frame] * playing.source.loopsPerCycle;
-        loops[frame] = loop - static_cast<double>(static_cast<int>(loop)); // On Windows, std::floor takes much longer.
-    }
-    const std::span<const double> places = std::span(loops).first(count);
-    std::array<float, longestTick> values;
-    playing.read(places, std::span(values).first(count));
-    if (!sharesOfOldSource.empty() && leaving.layer) {
-        std::array<float, longestTick> old;
-        leaving.read(places, std::span(old).first(count));
-        for (std::size_t frame = 0; frame < count; ++frame)
-            values[frame] = std::lerp(values[frame], old[frame], sharesOfOldSource[frame]);
-    }
-    for (std::size_t frame = 0; frame < count; ++frame) {
-        const float value = values[frame] * static_cast<float>(level.next());
-        out[frame] += value;
-    }
+    cycle = cycleNow;
+    speed = speedNow;
+    level = levelNow;
 }
 
 float Oscillator::next(float shareOfOldSource)
 {
-    float value = 0;
-    if (shareOfOldSource == 0)
-        addTo({&value, 1});
-    else
-        addTo({&value, 1}, {&shareOfOldSource, 1});
-    return value;
+    const FoursOfTick shares{Four::of(shareOfOldSource)};
+    FoursOfTick out{Four::of(0)};
+    addTo(out, 1, shareOfOldSource == 0 ? nullptr : &shares);
+    std::array<float, 4> values;
+    out[0].to(values.data());
+    return values[0];
 }
 
 } // namespace iconsequence

@@ -1,12 +1,38 @@
 #pragma once
 
+#include "synth/instruments/Four.h"
 #include "synth/instruments/WaveTable.h"
 #include "synth/voices/Ramp.h"
 
+#include <array>
 #include <cstddef>
-#include <span>
 
 namespace iconsequence {
+
+/// The samples of one tick, four at a time. What comes behind the last sample means nothing.
+using FoursOfTick = std::array<Four, longestTick / 4>;
+
+/// How many of these four are samples of the tick.
+constexpr std::size_t samplesInFour(std::size_t four, std::size_t frames)
+{
+    return frames - 4 * four < 4 ? frames - 4 * four : 4;
+}
+
+/// The next values of a ramp or of something else that adds up, from one to four of them.
+template <typename Next>
+FourPlaces fourOf(std::size_t count, Next next)
+{
+    const double first = next();
+    const double second = count > 1 ? next() : first;
+    const double third = count > 2 ? next() : second;
+    const double fourth = count > 3 ? next() : third;
+    return {first, second, third, fourth};
+}
+
+inline Four nextFour(std::size_t count, Ramp& ramp)
+{
+    return fourOf(count, [&] { return ramp.next(); }).asFloats();
+}
 
 /// Plays a wave table at a pitch and a loudness that may move all the time. A pitch is given in cycles of
 /// the note per sample. While it is silent it keeps its place in the wave.
@@ -22,9 +48,9 @@ public:
     void beginTick(
         const WaveSource& newSource, const WaveSource& sourceBefore, double pitch, double loudness, int frames);
 
-    /// Adds its next samples, at most those of one tick. While a source fades in over the old one, it also needs the
-    /// share of the old one for each sample.
-    void addTo(std::span<float> out, std::span<const float> sharesOfOldSource = {});
+    /// Adds its next samples. While a source fades in over the old one, it also needs the share of the old one for each
+    /// sample.
+    void addTo(FoursOfTick& out, std::size_t frames, const FoursOfTick* sharesOfOldSource = nullptr);
 
     /// One sample alone, which takes longer.
     float next(float shareOfOldSource = 0);
@@ -42,7 +68,7 @@ private:
 
         void jumpTo(const WaveSource& newSource, double pitch);
         void chooseLayer(double highestPitch, int frames);
-        void read(std::span<const double> places, std::span<float> values);
+        Four next(const FourPlaces& places, std::size_t count);
     };
 
     void jumpTo(const WaveSource& newSource, double pitch, double loudness);

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "synth/instruments/Four.h"
+
 #include <complex>
 #include <cstddef>
 #include <span>
@@ -35,18 +37,23 @@ public:
         return cubic(around[0], around[1], around[2], around[3], between);
     }
 
-    /// The same for up to mostAtOnce places. That is quicker, and the result is the same to the last bit.
-    void read(std::span<const double> phases, std::span<float> values) const;
-    static constexpr std::size_t mostAtOnce = 16;
+    /// The same for four places, to the last bit.
+    Four at(const FourPlaces& phases) const
+    {
+        const FourPlaces::Parts parts = (phases * size).parts();
+        const auto [before, from, to, after] = FourNeighbours::from(samples.data(), parts.whole);
+        return cubic(before, from, to, after, parts.rest);
+    }
 
 private:
     /// A cubic curve through the two samples on each side.
-    static float cubic(float before, float from, float to, float after, float between)
+    template <typename Value>
+    static Value cubic(Value before, Value from, Value to, Value after, Value between)
     {
-        const float a = to - before / 3 - from / 2 - after / 6;
-        const float b = (before + to) / 2 - from;
-        const float c = (after - before) / 6 + (from - to) / 2;
-        return ((c * between + b) * between + a) * between + from;
+        const Value a = to - before / 3.0f - from * 0.5f - after / 6.0f;
+        const Value b = (before + to) * 0.5f - from;
+        const Value c = (after - before) / 6.0f + (from - to) * 0.5f;
+        return sumWith(sumWith(sumWith(c, between, b), between, a), between, from);
     }
 
     double size;
@@ -109,8 +116,13 @@ struct WaveSource {
         return gain * (layer.at(later < 1 ? later : later - 1) - layer.at(phase));
     }
 
-    /// The same for many places, like WaveLayer::read().
-    void read(const WaveLayer& layer, std::span<const double> phases, std::span<float> values) const;
+    /// The same for four places.
+    Four at(const WaveLayer& layer, const FourPlaces& phases) const
+    {
+        if (pulseWidth == 0)
+            return layer.at(phases);
+        return Four::of(gain) * (layer.at((phases + (1 - pulseWidth)).rest()) - layer.at(phases));
+    }
 
     friend bool operator==(const WaveSource&, const WaveSource&) = default;
 };

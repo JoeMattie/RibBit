@@ -9,7 +9,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <span>
 
 namespace iconsequence {
 
@@ -24,12 +23,14 @@ public:
     /// Arrives where the motion is after a tick of this many samples.
     void beginTick(const Motion& motion, int frames);
 
-    /// Its next samples, at most those of one tick.
-    void fill(std::span<float> out);
+    /// Its next samples, at the front of `out`. What comes behind them means nothing.
+    void fill(std::array<float, longestTick>& out, std::size_t frames);
 
 private:
     WaveSource subSource(const Motion& motion) const { return {subTable, motion.loopsOfSub()}; }
-    float nextNoise(float shareOfOld);
+    void fillWithNoise(FoursOfTick& waves, std::size_t frames, const FoursOfTick& sharesOfOld);
+    void passNoise();
+    float noiseNow(float shareOfOld) const;
     float crunchAt(double width) const;
 
     double sampleRate = 44100;
