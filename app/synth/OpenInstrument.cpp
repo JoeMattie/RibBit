@@ -124,6 +124,7 @@ private:
 OpenInstrument::OpenInstrument(AppContext& context, std::span<const ControlInfo> controls, PresetList& presets)
     : editor(context.editor),
       workspace(context.workspace),
+      engine(context.engine),
       allControls(controls),
       allPresets(presets),
       allWaves(PresetList::ofWaves(presets.own())),
@@ -179,6 +180,27 @@ void OpenInstrument::openOscillator(int wanted)
 {
     if (const auto here = soundHere())
         chosenOscillator = OscillatorAt{*here, wanted};
+    followSolo();
+}
+
+bool OpenInstrument::isSolo() const
+{
+    const auto here = soundHere();
+    return here && soloSound && here->isSameSound(*soloSound);
+}
+
+void OpenInstrument::setSolo(bool isOn)
+{
+    soloSound = isOn ? soundHere() : std::nullopt;
+    followSolo();
+}
+
+void OpenInstrument::followSolo()
+{
+    if (!isSolo())
+        soloSound.reset();
+    engine.setSolo(soloSound ? std::optional{OscillatorSolo{soloSound->sound.tag(), static_cast<size_t>(oscillator())}}
+                             : std::nullopt);
 }
 
 std::optional<OpenInstrument::OscillatorAt> OpenInstrument::oscillatorHere() const
@@ -387,6 +409,7 @@ void OpenInstrument::followSong()
         open(emptySlotIsOpen ? slotCount() : instrumentCount());
     emptySlotIsOpen = isEmptySlot();
     openWhatChanged();
+    followSolo();
     if (const auto here = soundHere(); toldIsNewer && !(here && here->isSameSound(*toldIsNewer))) {
         toldIsNewer.reset();
         workspace.takeBack(newerSoundMessage());

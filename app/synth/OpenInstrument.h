@@ -48,6 +48,11 @@ public:
     // The open oscillator takes over all settings of this one.
     void copyFromOscillator(int from);
 
+    // While it is on, only the open oscillator of this sound is heard, whatever plays it. When that one is off, nothing
+    // is. It is for listening and no part of the song. It goes off when another instrument or another sound opens.
+    bool isSolo() const;
+    void setSolo(bool);
+
     // A sound that has only the open oscillator, with what the controls show.
     Instrument oscillatorAlone() const;
 
@@ -248,6 +253,7 @@ private:
     };
     std::optional<Seen> seenNow() const;
     void openWhatChanged();
+    void followSolo();
     std::optional<PresetList::Entry> presetOf(const Instrument&) const;
     bool haveSameSettings(const Instrument&, const Instrument&) const;
     bool putSound(const Instrument&);
@@ -266,6 +272,7 @@ private:
 
     const Editor& editor;
     Workspace& workspace;
+    LiveEngine& engine;
     std::span<const ControlInfo> allControls;
     PresetList& allPresets;
     const PresetList allWaves;
@@ -277,6 +284,7 @@ private:
     std::weak_ptr<const Turn> turnByFinger;
     std::optional<Seen> lastSeen; // By followSong(), or after a change that was made here.
     std::optional<OscillatorAt> chosenOscillator; // Of a sound that may not be open any more. Another one opens its first.
+    std::optional<SoundAt> soloSound; // The one that Solo was switched on for.
     bool emptySlotIsOpen; // As the person left it, which tells it apart from an instrument that vanished.
 };
 

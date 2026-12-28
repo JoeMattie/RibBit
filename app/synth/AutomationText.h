@@ -18,8 +18,9 @@ struct ChangeText {
     friend bool operator==(const ChangeText&, const ChangeText&) = default;
 };
 
-// In the order that the controls have on screen: the instruments, the tracks, the Master. What this version of the app
-// does not know comes last. The song has the names of drawn waves.
+// In the order that the controls have on screen: the instruments, each from left to right as on the Synth panel, then
+// the tracks and the Master. What this version of the app does not know comes last. The song has the names of drawn
+// waves.
 std::vector<ChangeText> textOf(const ControlChanges&, const Song&);
 
 // A word that fits into a slot of the grid: the control such as "Cutoff", or how many there are. Empty for none.

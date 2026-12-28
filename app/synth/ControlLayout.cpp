@@ -52,10 +52,14 @@ bool hasOnlyWaves(const Stack& stack)
     return stack.blocks.size() == 1 && stack.blocks.front().places.front().control->control == Control::waveform;
 }
 
-std::ptrdiff_t placeFromLeft(const Stack& stack)
+int placeOfSection(std::string_view section)
 {
-    const auto section = stack.hasButtons ? "Wave" : stack.blocks.front().heading;
-    return std::ranges::find(sectionsFromLeft, section) - sectionsFromLeft.begin();
+    return static_cast<int>(std::ranges::find(sectionsFromLeft, section) - sectionsFromLeft.begin());
+}
+
+int placeFromLeft(const Stack& stack)
+{
+    return placeOfSection(stack.hasButtons ? "Wave" : stack.blocks.front().heading);
 }
 
 int rowsForFingers(int height)
@@ -163,6 +167,11 @@ void placeStack(Stack& stack, juce::Rectangle<int> area)
     }
 }
 } // namespace
+
+int sectionFromLeft(const ControlInfo& control)
+{
+    return placeOfSection(control.choicesInView ? "Wave" : control.group);
+}
 
 std::vector<ControlBlock> layOut(const std::vector<const ControlInfo*>& controls, juce::Rectangle<int> area)
 {

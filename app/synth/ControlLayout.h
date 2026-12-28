@@ -38,6 +38,10 @@ inline constexpr std::string_view oscillatorHeading = "Oscillator";
 // is at least as high as a finger needs, if the area allows it.
 std::vector<ControlBlock> layOut(const std::vector<const ControlInfo*>& controls, juce::Rectangle<int> area);
 
+// The number of the section that the control stands in, counted from the left. For lists that go through the controls
+// in the same order.
+int sectionFromLeft(const ControlInfo&);
+
 // The waves as a list that scrolls up and down, and the display to the right of it.
 struct WavesAndDisplay {
     juce::Rectangle<int> list; // With the scroll bar at its right edge.

@@ -1,6 +1,7 @@
 #include "SliderBox.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace iconsequence::mixer {
 
@@ -11,15 +12,14 @@ constexpr int besideText = 6;
 constexpr int dragForWholeRange = 200;
 constexpr int longestDragForOneAmount = 12;
 
-int notchFor(const SliderBox::Range& range)
+int twentiethOf(const SliderBox::Range& range)
 {
-    constexpr int notchesInWholeRange = 20;
-    return std::max(1, (range.highest - range.lowest) / notchesInWholeRange);
+    return std::max(1, (range.highest - range.lowest) / 20);
 }
 } // namespace
 
 SliderBox::SliderBox(const juce::String& labelToShow, const Range& range, std::function<juce::String(int)> textOf)
-    : MixerSlider(RotaryHorizontalVerticalDrag, notchFor(range)), label(labelToShow)
+    : MixerSlider(RotaryHorizontalVerticalDrag), label(labelToShow), forTwoNotches(twentiethOf(range))
 {
     setRange(range.lowest, range.highest, 1);
     setDoubleClickReturnValue(true, range.usual);
@@ -47,6 +47,15 @@ void SliderBox::mouseDrag(const juce::MouseEvent& event)
     if (!std::exchange(isMoving, true))
         slipped = moved * (tapSlip / distance); // Without a jump, and also a fast first movement counts.
     MixerSlider::mouseDrag(event.withNewPosition(event.position - slipped));
+}
+
+int SliderBox::changeByWheel(float turned, bool)
+{
+    constexpr double twoNotches = 120.0 / 256.0; // On Windows, as JUCE reports them.
+    notYetScrolled += static_cast<double>(turned) / twoNotches * forTwoNotches;
+    const auto whole = std::trunc(notYetScrolled);
+    notYetScrolled -= whole;
+    return static_cast<int>(whole);
 }
 
 void SliderBox::enablementChanged()
