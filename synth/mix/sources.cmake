@@ -8,10 +8,15 @@ set(sources
     FilterEffect.cpp
     HeardEffects.cpp
     Limiter.cpp
+    MaximizerEffect.cpp
     Mixer.cpp
+    PeaksBetween.cpp
     PumperEffect.cpp
     RecentPeak.cpp
     ReverbEffect.cpp
+    TubeDriveEffect.cpp
+    Tubes.cpp
+    WatchedCompressor.cpp
     WatchedEq.cpp
     WatchedPlaces.cpp)
 
@@ -23,8 +28,12 @@ set(tests
     tests/EqEffectTest.cpp
     tests/FilterEffectTest.cpp
     tests/HeardEffectsTest.cpp
+    tests/MaximizerEffectTest.cpp
     tests/MixerTest.cpp
+    tests/PeaksBetweenTest.cpp
     tests/PumperEffectTest.cpp
     tests/ReverbEffectTest.cpp
+    tests/TubeDriveEffectTest.cpp
+    tests/WatchedCompressorTest.cpp
     tests/WatchedEqTest.cpp
     tests/WatchedPlacesTest.cpp)

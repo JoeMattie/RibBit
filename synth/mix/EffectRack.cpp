@@ -32,6 +32,12 @@ bool takesSends(const HeardEffect& effect)
     return std::holds_alternative<HeardDelay>(effect) || std::holds_alternative<HeardReverb>(effect);
 }
 
+/// Whether it turns down what goes through it, and has a picture of that.
+bool squashes(const HeardEffect& effect)
+{
+    return std::holds_alternative<HeardCompressor>(effect) || std::holds_alternative<HeardPumper>(effect);
+}
+
 template <typename Settings, typename Sound>
 void followIfWanted(Sound& sound, const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts)
 {
@@ -61,8 +67,10 @@ EffectRack::EffectRack(double sampleRateToUse, int mostFrames)
 void EffectRack::filter(const TrackBlocks& tracks,
     const TrackBlocks& earlier,
     const HeardRack& wanted,
+    const std::optional<PlaceInPattern>& place,
     WatchedEq* watchedEq,
-    WatchedPlaces* watchedCompressors)
+    WatchedPlaces* watchedCompressors,
+    WatchedCompressor* watchedCompressor)
 {
     bool isQuiet = true; // Nothing rings yet up to here. What rings in one place goes into all after it.
     for (std::size_t number = 0; number < places.size(); ++number) {
@@ -74,14 +82,19 @@ void EffectRack::filter(const TrackBlocks& tracks,
         if (startsAfresh)
             isQuiet = passage.arriveInSilence(isQuiet);
         const bool isEqOnScreen = watchedEq != nullptr && watchedEq->isWatched(number);
+        const bool isCompressorOnScreen = watchedCompressor != nullptr && watchedCompressor->isWatched(number);
         // One that is switched off or taken out still lets go, but does nothing any more to what is heard.
-        const bool showsSquash = watchedCompressors != nullptr
-            && std::holds_alternative<HeardCompressor>(wanted.effects[number]) && isSwitchedOn(wanted.effects[number]);
+        const bool showsSquash =
+            watchedCompressors != nullptr && squashes(wanted.effects[number]) && isSwitchedOn(wanted.effects[number]);
         Squash squash;
-        passage.letThrough(tracks, isEqOnScreen ? watchedEq : nullptr, showsSquash ? &squash : nullptr);
+        passage.letThrough(tracks,
+            place,
+            isEqOnScreen ? watchedEq : nullptr,
+            showsSquash ? &squash : nullptr,
+            isCompressorOnScreen ? watchedCompressor : nullptr);
         if (watchedCompressors != nullptr)
             watchedCompressors->show(number, squash.most, squash.last);
-        places[number].passageOfSongBefore.letThrough(earlier);
+        places[number].passageOfSongBefore.letThrough(earlier, std::nullopt); // That song stands still.
     }
 }
 
@@ -90,6 +103,7 @@ void EffectRack::Passage::follow(const HeardEffect& wanted, const std::array<Hea
     followIfWanted<HeardFilter>(filter, wanted, amounts);
     followIfWanted<HeardEq>(eq, wanted, amounts);
     followIfWanted<HeardCompressor>(compressor, wanted, amounts);
+    followIfWanted<HeardPumper>(pumper, wanted, amounts);
 }
 
 bool EffectRack::Passage::arriveInSilence(bool isQuiet)
@@ -105,16 +119,23 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     if (isQuiet || compressor.hearsNothing())
         compressor.startAfresh();
     arriveIfQuiet(compressor);
+    arriveIfQuiet(pumper);
     return isQuiet;
 }
 
-void EffectRack::Passage::letThrough(const TrackBlocks& tracks, WatchedEq* watched, Squash* shown)
+void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
+    const std::optional<PlaceInPattern>& place,
+    WatchedEq* watchedEq,
+    Squash* shown,
+    WatchedCompressor* watchedCompressor)
 {
     filter.letThrough(tracks);
-    eq.letThrough(tracks, watched);
-    compressor.letThrough(tracks, shown);
+    eq.letThrough(tracks, watchedEq);
+    compressor.letThrough(tracks, shown, watchedCompressor);
+    pumper.letThrough(tracks, place, shown);
 }
 
+/// A pumper goes by the song and not by the sound, so it stays as it is.
 void EffectRack::Passage::turnDown(float gain)
 {
     filter.turnDown(gain);
@@ -273,8 +294,7 @@ bool EffectRack::isSilent() const
 
 bool EffectRack::isAtRest() const
 {
-    return isSilent()
-        && std::ranges::all_of(places, [](const Place& place) { return place.passage.compressor.isAtRest(); });
+    return isSilent() && std::ranges::all_of(places, [](const Place& place) { return place.passage.isAtRest(); });
 }
 
 } // namespace iconsequence

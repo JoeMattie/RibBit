@@ -202,6 +202,13 @@ TEST_CASE("pictures of the two rows of controls: the mixer closed and open, the 
     rig.keepInEverySize("rows-automation-armed");
     click(*rig.page, "Faster");
     rig.keepInEverySize("rows-automation-message");
+
+    REQUIRE(rig.app.editor.apply(setEffect(1, Reverb{})).ok());
+    for (const auto& [control, value] : {std::pair{"track.4.volume", 30.0}, {"effect.2.reverb.gap_steps", 1.5},
+                                         {"effect.3.filter.cutoff", 800.0}}) // Nothing stands in FX 3.
+        REQUIRE(workspace.moveControl(*ControlName::from(control), value));
+    deliverMessages();
+    rig.keepInEverySize("rows-automation-reasons");
 }
 
 TEST_CASE("pictures of the arpeggiator: off, on, all at once, with the chord of a note, and in an armed note")

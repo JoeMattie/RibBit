@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/model/EffectControls.h"
+
 #include <string_view>
 
 namespace iconsequence {
@@ -50,12 +52,11 @@ inline constexpr int automatedSendsVersion = 14;
 inline constexpr int compressorVersion = 15;
 /// Of a song with an EQ among its effects.
 inline constexpr int eqVersion = 16;
-/// Of a song in which an automation note changes a setting of an effect. EffectControls.cpp in core has it too.
-inline constexpr int automatedSettingsVersion = 17;
+// The numbers after it are in EffectControls.h, because automation notes can change the effects.
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.
-inline constexpr FileKind songFile{".rib", "pattern-song", "song", automatedSettingsVersion, 2, 3, 4, 7, 8, 10, 13, 2};
+inline constexpr FileKind songFile{".rib", "pattern-song", "song", pumperVersion, 2, 3, 4, 7, 8, 10, 13, 2};
 inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 7, 1, 2, 3, 4, 5, 6, 7, 1};
 
 } // namespace iconsequence

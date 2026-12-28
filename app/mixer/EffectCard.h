@@ -1,12 +1,16 @@
 #pragma once
 
 #include "EffectControls.h"
+#include "pedals/EditButton.h"
 #include "pedals/FootSwitch.h"
 
 namespace iconsequence::mixer {
 
-// One place of the rack: what stands there with its settings, or a large plus to put an effect there. An effect that
-// has a large view has the button Edit. While that view is open, the card stands beside it, and the button leads back.
+// One place of the rack: what stands there with its settings, or a large plus to put an effect there.
+//
+// An effect that has a large view has the button Edit. A box stands alone beside that view, and the button leads back.
+// When an automation note changes what only the large view shows, Edit has the edge for that.
+// On a pedal, Edit is a hatch and the glass does the same, and both show that the view is open.
 class EffectCard final : public juce::Component, public juce::SettableTooltipClient {
 public:
     // The number counts from 1, as on screen.
@@ -14,22 +18,26 @@ public:
 
     void show(const Effect&);
     bool hasRadar() const { return std::holds_alternative<Compressor>(shown); }
-    void showSquashed(float decibels); // How much quieter a compressor makes the sound at this moment, on its radar.
+    bool hasStereo() const { return std::holds_alternative<Pumper>(shown); }
+    void showSquashed(float decibels);          // How much quieter either of them makes the sound at this moment.
+    void danceTo(std::optional<int> halfSteps); // How far the song is in its pattern, for the dolphins of a pumper.
     bool hasOcean() const { return std::holds_alternative<Reverb>(shown); }
     void showNeedle(float decibels); // How loud a reverb is at this moment, on its gauge.
     void swimOn(double seconds);     // The fish in its window. They rest while it is switched off.
     void setSampleRate(double);      // Of the sound device.
     void showLargeViewOpen(bool, const juce::String& hint = {}); // The hint stands in the card meanwhile.
-    void focusEdit() { edit.grabKeyboardFocus(); }
+    void showEditInNote(bool); // An automation note changes something that only the large view shows.
+    void focusEdit();
     void forgetInput(); // Forgets a drag. For another song, which it was not meant for.
 
-    std::vector<BoxOfSetting> boxes() const; // Of all kinds of effects.
+    // Of all kinds of effects.
+    std::vector<BoxOfSetting> boxes() const;
+    std::vector<ButtonOfSetting> rackButtons();
 
     std::function<void(const Effect&)> onReplace; // Something was put in or taken out.
-    std::function<void(const EffectButton&)> onPress;
-    std::function<void()> onSwitch;    // On was pressed.
-    std::function<void()> onEdit;      // Edit was pressed, or the same button as the way back.
-    std::function<void()> beforePress; // For a last call of show().
+    std::function<void()> onEdit;                 // Edit or the glass was pressed, to open or close the large view.
+    std::function<bool()> onRightClickEdit;       // Only while Edit has the edge. Says whether there was something.
+    std::function<void()> beforePress;            // For a last call of show().
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -56,14 +64,18 @@ private:
     bool hasLargeView() const { return !isEmpty() && kindOf(shown)->makeLargeView != nullptr; }
     void openListOfKinds();
     void changeKind();
+    void nameEdit();
     void paintPedal(juce::Graphics&);
 
     Effect shown;
     SoundNow sound;
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().
     std::shared_ptr<const PedalDesign> pedal; // Null while a box stands here, or nothing.
-    FootSwitch onButton{"On"};
-    juce::TextButton edit;
+    FootSwitch on{onButton().text, onButton().explanation};
+    bool isLargeViewOpen = false;
+    bool isEditInNote = false;
+    EditButton edit;
+    GlassButton glass;
     RemoveButton takeOut;
     PlusButton plus;
 

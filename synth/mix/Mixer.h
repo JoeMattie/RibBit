@@ -63,9 +63,11 @@ struct MixSettings {
     FaderPlaces faders;
     HeardRack rack;
     double stepFrames; ///< The length of a step now, for the effects.
+    std::optional<PlaceInPattern> place = std::nullopt; ///< See EffectRack::filter().
     // For the screen, if there is one. They change nothing of the sound.
     WatchedEq* watchedEq = nullptr;
     WatchedPlaces* watchedCompressors = nullptr;
+    WatchedCompressor* watchedCompressor = nullptr;
     WatchedPlaces* watchedReverbs = nullptr;
 };
 

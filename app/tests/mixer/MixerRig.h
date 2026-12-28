@@ -51,6 +51,9 @@ struct MixerRig : Rig {
         return find<mixer::SliderBox>(*panel, "FX " + juce::String(place) + " " + kind + " " + name);
     }
 
+    // Such as "FX 1 on" and "FX 2 Filter Low".
+    juce::TextButton& effectButton(const juce::String& name) { return find<juce::TextButton>(*panel, name); }
+
     // Chooses it from the list that the plus of an empty place opens.
     void add(const juce::String& kind, int place)
     {
@@ -100,11 +103,22 @@ struct MixerRig : Rig {
     std::unique_ptr<MixerPanel> panel = std::make_unique<MixerPanel>(app, positions);
 };
 
-// The Gap of a reverb. There are two of the same name, one for milliseconds and one for steps, and only one of them can
-// be seen.
-inline mixer::SliderBox& gapOf(MixerRig& rig, int place)
+// Edges are drawn a little differently on each system.
+inline bool isNear(juce::Colour drawn, juce::Colour expected)
 {
-    auto& either = rig.setting(place, "Gap", "Reverb");
+    const auto areNear = [](int one, int other) {
+        constexpr int mostApart = 40; // Of 255.
+        return std::abs(one - other) <= mostApart;
+    };
+    return areNear(drawn.getAlpha(), expected.getAlpha()) && areNear(drawn.getRed(), expected.getRed()) &&
+           areNear(drawn.getGreen(), expected.getGreen()) && areNear(drawn.getBlue(), expected.getBlue());
+}
+
+// For a setting such as the Gap of a reverb. There are two of the same name, one for a time and one for steps, and only
+// one of them can be seen.
+inline mixer::SliderBox& shownOf(MixerRig& rig, int place, const juce::String& name, const juce::String& kind)
+{
+    auto& either = rig.setting(place, name, kind);
     mixer::SliderBox* found = nullptr;
     for (auto* child : either.getParentComponent()->getChildren())
         if (child->isVisible() && child->getTitle() == either.getTitle()) {
@@ -113,6 +127,11 @@ inline mixer::SliderBox& gapOf(MixerRig& rig, int place)
         }
     REQUIRE(found != nullptr);
     return *found;
+}
+
+inline mixer::SliderBox& gapOf(MixerRig& rig, int place)
+{
+    return shownOf(rig, place, "Gap", "Reverb");
 }
 
 } // namespace iconsequence::test

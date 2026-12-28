@@ -5,6 +5,9 @@ namespace iconsequence {
 /// What a right click does on a control that an automation note changes. The tooltip of such a control ends with this.
 constexpr auto howToTakeOutOfNote = "\nA right click takes it out of the note.";
 
+/// The same for a button that stands for several controls.
+constexpr auto howToTakeAllOutOfNote = "\nA right click takes all its values out of the note.";
+
 /// A right click that does something of its own on a control. Until the next press, all else that the control does with
 /// a mouse has to be left out. The second of two quick clicks is used up too: the control stands for something else by
 /// then, which nobody meant to change.

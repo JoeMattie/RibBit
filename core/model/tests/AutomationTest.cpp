@@ -38,6 +38,8 @@ TEST_CASE("the name of a control says whose it is, and is written back as it was
     check("track.3.send_5", {Owner::track, 3, "send_5"});
     check("effect.8.filter.cutoff", {Owner::effect, 8, "cutoff", 1, "filter"});
     check("effect.1.later_kind.depth", {Owner::effect, 1, "depth", 1, "later_kind"});
+    check("effect.4.eq.band.2.gain", {Owner::effect, 4, "band.2.gain", 1, "eq"});
+    check("effect.1.delay.a.b", {Owner::effect, 1, "a.b", 1, "delay"});
     check("instrument.6.oscillator.2.cutoff", {Owner::instrument, 6, "cutoff", 2});
     check("own_instrument.4.oscillator.4.pan", {Owner::ownInstrument, 4, "pan", 4});
 }
@@ -49,8 +51,8 @@ TEST_CASE("a name of another form is not one that this app knows")
              "instrument.06.cutoff", "instrument. 6.cutoff", "instrument.6 .cutoff", "instrument.99999999999.cutoff",
              "Instrument.6.cutoff", "track.0.volume", "track.17.volume", "track.3.send.1", "master.", "master.1.volume",
              "own_track.5.volume", "own_instrument.0.cutoff", "effect.9.delay.repeats", "effect.0.delay.repeats",
-             "effect.1.repeats", "effect.1..repeats", "effect.1.delay.", "effect.1.delay.a.b",
-             "effect.1.oscillator.2.cutoff", "instrument.6.oscillator.1.cutoff",
+             "effect.1.repeats", "effect.1..repeats", "effect.1.delay.", "effect.1.eq.band.", "effect.1.eq..gain",
+             "effect.1.eq.band..gain", "own_effect.1.eq.band.2.gain", "instrument.6.oscillator.1.cutoff",
              "instrument.6.oscillator.5.cutoff", "instrument.6.oscillator.02.cutoff", "instrument.6.oscillator.2",
              "instrument.6.oscillator.2.", "instrument.6.oscillator.2.a.b", "instrument.6.oscillator.2.roll",
              "track.3.oscillator.2.volume", "master.oscillator.2.volume",

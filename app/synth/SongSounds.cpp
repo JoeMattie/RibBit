@@ -49,6 +49,11 @@ Status SongSounds::saveOver(InstrumentNumber number, const std::string& name, co
     return change(saveSoundOver(name, number, name), also);
 }
 
+Status SongSounds::add(const Instrument& sound, const Also& also)
+{
+    return change(addSavedSound(sound), also);
+}
+
 Status SongSounds::rename(const std::string& oldName, const juce::String& name, const Also& also)
 {
     const auto newName = name.trim().toStdString();

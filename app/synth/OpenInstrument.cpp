@@ -1095,16 +1095,24 @@ bool OpenInstrument::putSound(const Instrument& preset)
     if (workspace.refusesWhileArmed())
         return false;
     auto command = isEmptySlot() ? addInstrument(preset) : replaceInstrument(number(), preset);
-    if (hasUnknownSetting(preset, allControls)) // Only those can make a song too big to be saved.
-        command.change = [change = command.change, rules = soundRulesOf(allControls)](Song& song) -> Status {
+    if (const auto checkSize = checkOfSizeWith(preset))
+        command.change = [change = command.change, checkSize](Song& song) -> Status {
             const auto changed = change(song);
-            return changed ? checkSongFits(song, rules) : changed;
+            return changed ? checkSize(song) : changed;
         };
     if (!isEmptySlot())
         rememberPresetOf(*sound()); // Undo can bring it back when its name stands for another sound.
     const auto isIn = workspace.change(command);
     emptySlotIsOpen = isEmptySlot();
     return isIn;
+}
+
+// Only a setting that this version does not know can make a song too big to be saved.
+SongSounds::Also OpenInstrument::checkOfSizeWith(const Instrument& added) const
+{
+    if (!hasUnknownSetting(added, allControls))
+        return {};
+    return [rules = soundRulesOf(allControls)](Song& song) { return checkSongFits(song, rules); };
 }
 
 // In a message that goes away by itself, so that going through the list stays quick.
@@ -1276,7 +1284,7 @@ void OpenInstrument::saveOverOwn(const PresetList::Entry& old, const std::functi
     const auto id = old.ownId();
     const auto folder = old.folder;
     const auto number = std::get<OwnPresetNumber>(old.id);
-    auto own = ownPresetFrom(id);
+    auto own = ownPresetFrom(*sound(), id);
     if (!own)
         return then({.whyNot = toText(own.error().message)});
     remember(number);
@@ -1349,7 +1357,7 @@ Status OpenInstrument::saveInFolder(const juce::String& name, const std::string&
     const OwnPresetId id{name.trim().toStdString(), folder};
     if (const auto problem = allPresets.problemWith(id))
         return Error{ErrorKind::refused, problem->toStdString()};
-    auto preset = ownPresetFrom(id);
+    auto preset = ownPresetFrom(*sound(), id);
     if (!preset)
         return preset.error();
     rememberAllPresets();
@@ -1368,9 +1376,9 @@ Status OpenInstrument::saveInFolder(const juce::String& name, const std::string&
     return Done{};
 }
 
-Result<OwnPreset> OpenInstrument::ownPresetFrom(const OwnPresetId& id) const
+Result<OwnPreset> OpenInstrument::ownPresetFrom(const Instrument& from, const OwnPresetId& id) const
 {
-    auto own = *sound();
+    auto own = from;
     own.colour.reset(); // It belongs to the number.
     own.name = id.name;
     OwnPreset preset{own, id.folder, reportOnceSaved(own, soundRulesOf(allControls))};
@@ -1450,6 +1458,80 @@ Status OpenInstrument::movePreset(OwnPresetNumber number, const OwnPresetId& to)
         giveName(to.name, number);
     allPresets.own().changes.sendChangeMessage(); // The song can stay as it is, as for deletePreset().
     return Done{};
+}
+
+std::optional<PresetList::Entry> OpenInstrument::entryOf(const AnySound& which) const
+{
+    if (const auto* theirs = std::get_if<InstrumentNumber>(&which)) {
+        const auto* found = editor.song().findInstrument(*theirs);
+        if (found == nullptr)
+            return std::nullopt;
+        const auto from = presetOf(*found);
+        // Without the id of that one, because a copy beside it needs another name.
+        return PresetList::Entry{found, {}, from ? from->folder : SoundFolder{SoundFolder::Kind::own}};
+    }
+    const auto entries = allPresets.all();
+    const auto found = std::ranges::find(entries, std::get<SoundId>(which), &PresetList::Entry::id);
+    return found == entries.end() ? std::nullopt : std::optional{*found};
+}
+
+// The song file does not say which sound an instrument belongs to. After opening, only names and settings tell. So a
+// copy may not have the name of an instrument, or Save would write over the copy instead of the first sound. A copy of
+// a sound that the song keeps may, because an instrument with exactly that name belongs to the one in the song first.
+std::string OpenInstrument::nameOfCopy(const Instrument& copy, const PresetList::Entry& from,
+                                       const SoundFolder& to) const
+{
+    const auto isKeptBySong = from.folder.kind == SoundFolder::Kind::song && from.id != SoundId{};
+    const auto couldGetAnInstrument = [&](const std::string& name) {
+        return std::ranges::any_of(editor.song().instruments, [&](const Instrument& instrument) {
+            return isSameName(instrument.name, name) && !(isKeptBySong && instrument.name == from.sound->name);
+        });
+    };
+    auto named = copy;
+    named.name = allPresets.suggestName({.sound = &copy, .purpose = {}, .folder = from.folder}, to).toStdString();
+    while (couldGetAnInstrument(named.name)) {
+        named.name = nextFreeName(toText(named.name), [](const juce::String&) { return false; }).toStdString();
+        named.name = allPresets.suggestName({.sound = &named, .purpose = {}, .folder = to}, to).toStdString();
+    }
+    return named.name;
+}
+
+Result<std::optional<std::string>> OpenInstrument::copySound(const AnySound& which, const SoundFolder& to)
+{
+    const auto from = entryOf(which);
+    if (!from)
+        return Error{ErrorKind::refused, "That sound is not there any more."};
+    auto copy = *from->sound;
+    if (const auto* theirs = std::get_if<InstrumentNumber>(&which))
+        copy.name = nameOf(theirs->value()).toStdString();
+    const auto oldName = copy.name;
+    copy.name = nameOfCopy(copy, *from, to);
+    rememberAllPresets();
+    const auto isCopied = to.kind == SoundFolder::Kind::song ? copyIntoSong(copy) : copyIntoFolder(copy, to.name);
+    if (!isCopied)
+        return isCopied.error();
+    return copy.name == oldName ? std::nullopt : std::optional{copy.name};
+}
+
+Status OpenInstrument::copyIntoSong(const Instrument& copy)
+{
+    return allPresets.inSong().add(copy, checkOfSizeWith(copy));
+}
+
+Status OpenInstrument::copyIntoFolder(const Instrument& copy, const std::string& folder)
+{
+    const OwnPresetId id{copy.name, folder};
+    if (const auto problem = allPresets.problemWith(id))
+        return Error{ErrorKind::refused, problem->toStdString()};
+    auto own = ownPresetFrom(copy, id);
+    if (!own)
+        return own.error();
+    if (const auto isFree = allPresets.own().mayTake(id, 0); !isFree)
+        return isFree;
+    const auto saved = allPresets.own().save(std::move(own).value());
+    if (saved)
+        allPresets.own().changes.sendChangeMessage(); // The song stays as it is, as for deletePreset().
+    return saved;
 }
 
 Status OpenInstrument::renameFolder(const std::string& folder, const juce::String& newName)

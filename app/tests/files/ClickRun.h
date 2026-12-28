@@ -1,5 +1,7 @@
 #pragma once
 
+#include "app.h"
+
 #include "../TimeGoesBy.h"
 
 namespace iconsequence::test {

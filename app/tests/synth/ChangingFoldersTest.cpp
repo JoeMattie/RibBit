@@ -3,6 +3,9 @@
 #include "../HiddenWindow.h"
 #include "SynthRig.h"
 #include "core/edit/InstrumentCommands.h"
+#include "files/SynthRules.h"
+#include "songfile/format/FileLimits.h"
+#include "songfile/format/SongText.h"
 #include "synth/ToText.h"
 
 using namespace iconsequence;
@@ -43,6 +46,14 @@ struct FoldersOnPage : SynthRig {
             all.add(toText(preset.sound.name) + " in " + shownFolderName(preset.folder) + " " +
                     juce::String(std::get<double>(preset.sound.controls.at("tune"))));
         all.sort(false);
+        return all.joinIntoString(", ");
+    }
+    // Under Saved, in their order. Such as "Snare 2, Boom 1".
+    juce::String keptInSong() const
+    {
+        juce::StringArray all;
+        for (const auto& saved : app.editor.song().savedSounds)
+            all.add(toText(saved.name) + " " + juce::String(std::get<double>(saved.controls.at("tune"))));
         return all.joinIntoString(", ");
     }
     juce::String folders() const
@@ -105,6 +116,31 @@ struct FoldersOnPage : SynthRig {
         settle();
     }
 
+    // As after the app was closed and started again.
+    void openAgain()
+    {
+        const auto rules = soundRulesOf(test::smallTable());
+        const auto file = songToText(app.editor.song(), rules).value();
+        const auto opened = instrument.number().value();
+        REQUIRE(app.workspace.openSong(songFromText(file, rules).value().song));
+        instrument.open(opened);
+        settle();
+    }
+    void addAndOpen(const Instrument& sound)
+    {
+        REQUIRE(app.workspace.change(addInstrument(sound)));
+        instrument.open(instrument.instrumentCount());
+        settle();
+    }
+    void changeAndSave(double tune)
+    {
+        REQUIRE(app.workspace.change(setInstrumentControl(instrument.number(), "tune", tune)));
+        settle();
+        test::press(page->titleRow(), "Save sound");
+        settle();
+        CHECK(line() == nullptr); // Nobody is asked.
+    }
+
     // With the mouse
     void pressAt(const juce::Component& on) { window->pressAt(on, middleOf(on), time += 5000); }
     void moveTo(const juce::Component& over) { window->dragTo(over, middleOf(over), time += 20); }
@@ -154,17 +190,69 @@ TEST_CASE("a sound that is in use can move, and is still the one in use")
     CHECK(test::undoStepsIn(rig.app.editor) == 1); // Only what the rig itself has done.
 }
 
-TEST_CASE("nothing goes into This song or Defaults, into its own folder or beside the folders")
+TEST_CASE("nothing goes into Defaults, into its own folder or beside the folders")
 {
     FoldersOnPage rig;
     const auto before = rig.kept();
-    for (const auto* name : {"This song", "Defaults", "Drums", "New folder", "Kick", "Snare"}) {
+    const auto song = rig.app.editor.song();
+    for (const auto* name : {"Defaults", "Drums", "New folder", "Kick", "Snare"}) {
         CAPTURE(name);
         rig.drag("Snare", name);
         CHECK(rig.kept() == before);
+        CHECK(rig.app.editor.song() == song);
         CHECK(rig.line() == nullptr);
         CHECK(rig.sound().name == "Kick"); // The press does not choose a sound either.
     }
+}
+
+TEST_CASE("the mouse drags no sound of Defaults")
+{
+    FoldersOnPage rig;
+    const auto before = rig.kept();
+    const auto song = rig.app.editor.song();
+    rig.press("Defaults");
+    for (const auto* folder : {"Pads", "This song"})
+        rig.drag("Low", folder);
+    CHECK(rig.presets.soundsIn({}).size() == test::smallPresets().size());
+    CHECK(rig.kept() == before);
+    CHECK(rig.app.editor.song() == song);
+    CHECK(rig.line() == nullptr);
+}
+
+TEST_CASE("an own sound that is dragged onto This song is copied into it, in one Undo step")
+{
+    FoldersOnPage rig;
+    const auto before = rig.kept();
+    const auto song = rig.app.editor.song();
+    const auto steps = test::undoStepsIn(rig.app.editor);
+    rig.drag("Snare", "This song");
+    CHECK(rig.keptInSong() == "Snare 2");
+    CHECK(rig.heading() == "Copied to This song");
+    CHECK(rig.inList("Drums").getToggleState()); // The list stays where it is.
+    CHECK(rig.kept() == before);
+    CHECK(rig.app.editor.song().instruments == song.instruments);
+    CHECK(test::undoStepsIn(rig.app.editor) == steps + 1);
+
+    REQUIRE(rig.own.remove({"Snare", "Drums"}));
+    CHECK(rig.keptInSong() == "Snare 2");
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song() == song);
+}
+
+TEST_CASE("a copy gets a number where its name is taken, and replaces nothing")
+{
+    FoldersOnPage rig;
+    REQUIRE(rig.instrument.saveAs("KICK", {SoundFolder::Kind::song}, std::nullopt));
+    rig.settle();
+    rig.press("Drums");
+    rig.drag("Kick", "This song");
+    CHECK(rig.keptInSong() == "KICK 1, Kick 2 1");
+    CHECK(rig.heading() == "Copied as Kick 2");
+    rig.press("This song");
+    rig.drag("KICK", "Bass");
+    CHECK(rig.kept() == "KICK 2 in Bass 1, Kick in Bass 3, Kick in Drums 1, Snare in Drums 2");
+    CHECK(rig.heading() == "Copied as KICK 2");
+    CHECK(rig.line() == nullptr); // Nobody is asked.
 }
 
 TEST_CASE("the folders stay where they are under a sound, and scroll when it is held below them")
@@ -212,26 +300,178 @@ TEST_CASE("the folders stay where they are under a sound, and scroll when it is 
     }
 }
 
-TEST_CASE("only own sounds go into another folder")
+TEST_CASE("the folders stay where they are under a line of In use as well")
+{
+    FoldersOnPage rig;
+    for (int number = 1; number <= 8; ++number)
+        REQUIRE(rig.own.makeFolder("Rack " + std::to_string(number)));
+    rig.press("This song"); // Pads is in the last row in view.
+    const auto topOfPads = [&] { return rig.page->getLocalPoint(&rig.inList("Pads"), juce::Point<int>{}).y; };
+    const auto top = topOfPads();
+    auto& line = rig.inList("Instrument 1: Kick");
+    rig.pressAt(line);
+    rig.window->dragTo(line, middleOf(line).translated(-12, 12), rig.time += 20);
+    rig.moveTo(rig.inList("Pads"));
+    test::letTimeGoBy(1000);
+    CHECK(topOfPads() == top);
+    rig.release(rig.inList("Pads"));
+    CHECK(rig.kept() == "Kick 2 in Pads 1, Kick in Bass 3, Kick in Drums 1, Snare in Drums 2");
+}
+
+TEST_CASE("a sound under Saved that is dragged onto an own folder is copied there, and the song stays as it is")
 {
     FoldersOnPage rig;
     REQUIRE(rig.instrument.saveAs("Boom", {SoundFolder::Kind::song}, std::nullopt));
     rig.settle();
-    const auto before = rig.kept();
-    SUBCASE("and none of Defaults")
+    rig.press("This song");
+    const auto song = rig.app.editor.song();
+    const auto steps = test::undoStepsIn(rig.app.editor);
+    rig.drag("Boom", "Pads");
+    CHECK(rig.kept() == "Boom in Pads 1, Kick in Bass 3, Kick in Drums 1, Snare in Drums 2");
+    CHECK(rig.heading() == "Copied to Pads");
+    CHECK(rig.app.editor.song() == song);
+    CHECK(test::undoStepsIn(rig.app.editor) == steps);
+    CHECK(rig.instrument.preset()->folder.kind == SoundFolder::Kind::song);
+
+    for (const auto* beside : {"This song", "Defaults", "New folder"})
+        rig.drag("Boom", beside);
+    CHECK(rig.own.all().size() == 4);
+    CHECK(rig.app.editor.song() == song);
+}
+
+TEST_CASE("a line under In use can be dragged onto an own folder, with the sound as the instrument has it now")
+{
+    FoldersOnPage rig;
+    REQUIRE(rig.app.workspace.change(addInstrument(test::smallPresets()[1].sound))); // "Low"
+    REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "tune", 5.0)));
+    REQUIRE(rig.app.workspace.change(setInstrumentColour(InstrumentNumber{1}, OwnColour{0x37, 0xc9, 0x71})));
+    rig.press("This song");
+    const auto song = rig.app.editor.song();
+    rig.drag("Instrument 1: Kick", "Pads");
+    CHECK(rig.kept() == "Kick 2 in Pads 5, Kick in Bass 3, Kick in Drums 1, Snare in Drums 2");
+    CHECK_FALSE(rig.presets.numbered(rig.number({"Kick 2", "Pads"}))->sound->colour);
+    rig.drag("Instrument 1: Kick", "Drums"); // Beside the one that it came from.
+    CHECK(rig.kept() == "Kick 2 in Drums 5, Kick 2 in Pads 5, Kick in Bass 3, Kick in Drums 1, Snare in Drums 2");
+    CHECK(rig.instrument.preset()->folder.name == "Drums"); // The instrument does not go along.
+
+    rig.drag("Instrument 2: Low", "Pads");
+    CHECK(rig.presets.ownNumber({"Low 1", "Pads"}) != 0); // From Defaults, so it gets a number.
+    CHECK(rig.heading() == "Copied as Low 1");
+    for (const auto* beside : {"This song", "Instrument 2: Low"})
+        rig.drag("Instrument 2: Low", beside);
+    CHECK(rig.app.editor.song() == song); // The press does not choose a sound either.
+    CHECK(rig.instrument.number() == InstrumentNumber{1});
+}
+
+TEST_CASE("an instrument still belongs to its own sound after that was copied into the song")
+{
+    FoldersOnPage rig;
+    auto isSame = true;
+    SUBCASE("with the same settings") {}
+    SUBCASE("with other settings, so only its name says where it comes from")
     {
-        rig.press("Defaults");
-        rig.drag("Low", "Pads");
-        CHECK(rig.presets.soundsIn({}).size() == test::smallPresets().size());
+        isSame = false;
     }
-    SUBCASE("and none that the song keeps")
+    rig.addAndOpen(tuned("Snare", isSame ? 2 : 7));
+    rig.press("Drums");
+    rig.drag("Snare", "This song");
+    CHECK(rig.keptInSong() == "Snare 2 2");
+    CHECK(rig.heading() == "Copied as Snare 2");
+    for (const auto isOpenedAgain : {false, true}) {
+        CAPTURE(isOpenedAgain);
+        if (isOpenedAgain)
+            rig.openAgain();
+        REQUIRE(rig.instrument.preset());
+        CHECK(rig.instrument.preset()->folder.name == "Drums");
+        CHECK(rig.instrument.preset()->sound->name == "Snare");
+    }
+    if (!isSame)
+        return;
+    rig.changeAndSave(5);
+    CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Snare in Drums 5");
+    CHECK(rig.keptInSong() == "Snare 2 2");
+}
+
+TEST_CASE("an instrument that is in no folder does not belong to a copy of its sound")
+{
+    FoldersOnPage rig;
+    REQUIRE(rig.app.workspace.change(addInstrument(tuned("Zap 2", 4))));
+    rig.addAndOpen(tuned("Zap", 2));
+    rig.press("This song");
+    rig.drag("Instrument 3: Zap", "Pads");
+    CHECK(rig.heading() == "Copied as Zap 3"); // The name of the other instrument is not free either.
+    rig.drag("Instrument 3: Zap", "Pads");
+    const juce::String kept = "Kick in Bass 3, Kick in Drums 1, Snare in Drums 2, Zap 3 in Pads 2, Zap 4 in Pads 2";
+    CHECK(rig.kept() == kept);
+    SUBCASE("now") {}
+    SUBCASE("after the song is opened again")
     {
-        rig.press("This song");
-        rig.drag("Boom", "Pads");
-        CHECK(rig.presets.soundsIn({SoundFolder::Kind::song}).size() == 1);
+        rig.openAgain();
     }
-    CHECK(rig.kept() == before);
-    CHECK(rig.line() == nullptr);
+    CHECK(rig.instrument.number() == InstrumentNumber{3});
+    CHECK_FALSE(rig.instrument.preset());
+    rig.changeAndSave(5);
+    CHECK(rig.kept() == kept);
+    CHECK(rig.keptInSong() == "Zap 5");
+}
+
+TEST_CASE("an instrument still belongs to the sound in the song after that was copied into a folder")
+{
+    FoldersOnPage rig;
+    rig.addAndOpen(tuned("Zap", 2));
+    REQUIRE(rig.instrument.saveAs("Zap", {SoundFolder::Kind::song}, std::nullopt));
+    rig.settle();
+    rig.press("This song");
+    SUBCASE("as it is there, so the copy can have the same name")
+    {
+        rig.drag("Zap", "Pads");
+        const juce::String kept = "Kick in Bass 3, Kick in Drums 1, Snare in Drums 2, Zap in Pads 2";
+        CHECK(rig.kept() == kept);
+        rig.openAgain();
+        rig.changeAndSave(5);
+        CHECK(rig.kept() == kept);
+        CHECK(rig.keptInSong() == "Zap 5");
+    }
+    SUBCASE("as the instrument has it now")
+    {
+        REQUIRE(rig.app.workspace.change(setInstrumentControl(InstrumentNumber{2}, "tune", 7.0)));
+        rig.settle();
+        rig.drag("Instrument 2: Zap", "Pads");
+        CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Snare in Drums 2, Zap 2 in Pads 7");
+        rig.openAgain();
+    }
+    REQUIRE(rig.instrument.preset());
+    CHECK(rig.instrument.preset()->folder.kind == SoundFolder::Kind::song);
+}
+
+TEST_CASE("when the song has no room for a copy, the page says why and nothing changes")
+{
+    FoldersOnPage rig;
+    std::string name = "Snare";
+    juce::String shortReason;
+    SUBCASE("because 200 sounds are in it")
+    {
+        auto song = rig.app.editor.song();
+        for (int count = 0; count < mostSavedSounds; ++count)
+            song.savedSounds.push_back(tuned(("Sound " + std::to_string(count)).c_str(), 1));
+        REQUIRE(rig.app.workspace.openSong(std::move(song)));
+    }
+    SUBCASE("because the song could not be saved any more")
+    {
+        name = "Newer";
+        shortReason = "This song is too big to save.";
+        REQUIRE(rig.own.save({{.name = name, .controls = {{"sparkle", std::string(mostUnknownBytes, 'x')}}}, "Drums"}));
+        rig.own.changes.sendChangeMessage();
+    }
+    rig.settle();
+    rig.press("Drums");
+    const auto song = rig.app.editor.song();
+    const auto steps = test::undoStepsIn(rig.app.editor);
+    rig.drag(toText(name), "This song");
+    CHECK(rig.app.editor.song() == song);
+    CHECK(test::undoStepsIn(rig.app.editor) == steps);
+    CHECK(rig.heading() == (shortReason.isEmpty() ? "Sound for instrument 1" : shortReason));
+    CHECK(rig.inList("New folder").isVisible() == shortReason.isNotEmpty()); // A long reason needs its room.
 }
 
 TEST_CASE("where a folder has the name already, the page asks for another one and replaces nothing")

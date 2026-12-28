@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <variant>
 #include <vector>
 
@@ -106,7 +107,7 @@ struct SlowCompressor {
         std::ranges::fill(tracks[0].left, level);
         std::ranges::fill(tracks[other].left, level);
         const HeardRack wanted = rackOf(song);
-        played.filter(tracks, earlier, wanted, nullptr, screen);
+        played.filter(tracks, earlier, wanted, std::nullopt, nullptr, screen);
         std::vector<float> left(tracks[0].left.begin(), tracks[0].left.end());
         std::vector<float> outLeft(left.size());
         std::vector<float> outRight(left.size());
@@ -345,7 +346,7 @@ TEST_CASE("effects come and go while automation slides them just as they do at r
             for (const StereoBlock& track : tracks)
                 for (const auto side : {track.left, track.right})
                     std::ranges::fill(side, 1.0f);
-            rack.rack.filter(tracks, nothing.blocks(Rack::blockFrames), wanted);
+            rack.rack.filter(tracks, nothing.blocks(Rack::blockFrames), wanted, std::nullopt);
             for (const StereoBlock& track : tracks)
                 heard.insert(heard.end(), track.left.begin(), track.left.end());
             std::vector<float> left(Rack::blockFrames);
