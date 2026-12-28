@@ -16,7 +16,10 @@ namespace {
 bool isGoneAfterDeleting(const juce::File& file)
 {
     bool isGone = false;
-    std::thread{[&] { isGone = moveToRecycleBin(pathTo(file)); }}.join();
+    std::thread{[&] {
+        waitUntilFree(pathTo(file));
+        isGone = moveToRecycleBin(pathTo(file));
+    }}.join();
     return isGone;
 }
 } // namespace
@@ -30,7 +33,7 @@ TEST_CASE("a deleted song is in the Recycle Bin")
     CHECK(song.inTheBin().size() == 1);
 }
 
-TEST_CASE("a song that another program has open stays in its place")
+TEST_CASE("a song that another program has open stays in its place, and goes once it is free")
 {
     const FileToDelete song;
     {
@@ -39,6 +42,7 @@ TEST_CASE("a song that another program has open stays in its place")
         CHECK_FALSE(isGoneAfterDeleting(song.file));
     }
     CHECK(song.isThere());
+    CHECK(isGoneAfterDeleting(song.file));
 }
 
 TEST_CASE("a song that another program lets go of soon is deleted")

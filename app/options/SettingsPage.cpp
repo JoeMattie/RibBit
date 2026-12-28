@@ -29,7 +29,12 @@ public:
         }
     }
 
-    juce::Button& first() { return *buttons.getFirst(); }
+    void open(const juce::String& section)
+    {
+        for (auto* button : buttons)
+            if (button->getButtonText() == section)
+                button->onClick();
+    }
 
     void paint(juce::Graphics& g) override
     {
@@ -61,17 +66,17 @@ private:
     juce::OwnedArray<juce::TextButton> buttons;
 };
 
-SettingsPage::SettingsPage(SoundOutput& sound, MidiKeyboards& midi, SongDesk& desk, juce::PropertySet& settings)
+SettingsPage::SettingsPage(AppContext& context, const juce::String& firstSection)
     : sections{{"Sound", "The sound device and its buffer",
-                [&sound] { return std::make_unique<SoundSettings>(sound); }},
+                [&context] { return std::make_unique<SoundSettings>(context.sound); }},
                {"MIDI", "The MIDI keyboards, and what they send",
-                [&midi] { return std::make_unique<MidiSettings>(midi); }},
-               {"Folders", "Where new files go", [&desk] { return std::make_unique<FolderSettings>(desk); }},
+                [&context] { return std::make_unique<MidiSettings>(context.midi); }},
+               {"Folders", "Where new files go", [&context] { return std::make_unique<FolderSettings>(context.desk); }},
                {"Skins", "The colours of the whole app",
-                [&settings] { return std::make_unique<SkinSettings>(settings); }}},
+                [&context] { return std::make_unique<SkinSettings>(context); }}},
       title(std::make_unique<TitleRow>(sections, [this](const Section& section) { show(section); }))
 {
-    title->first().onClick();
+    title->open(firstSection);
 }
 
 SettingsPage::~SettingsPage() = default;

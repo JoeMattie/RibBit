@@ -3,6 +3,7 @@
 namespace iconsequence {
 
 class OwnPresets;
+class OwnSkins;
 class PanelHost;
 class SongDesk;
 
@@ -50,6 +51,9 @@ struct AppContext {
 
     // The sounds that the person has saved.
     OwnPresets& ownPresets;
+
+    // The skins that the person has made.
+    OwnSkins& ownSkins;
 };
 
 } // namespace iconsequence
