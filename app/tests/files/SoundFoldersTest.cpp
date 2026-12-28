@@ -254,7 +254,8 @@ TEST_CASE("pictures of sounds in folders")
         const auto& sound = builtInPresets().at(static_cast<size_t>(2 * number)).sound;
         REQUIRE(rig.app.workspace.change(addInstrument(sound)));
         if (number % 2 == 0)
-            REQUIRE(rig.app.workspace.change(saveSound(InstrumentNumber{number}, sound.name + " 1")));
+            REQUIRE(rig.app.workspace.change(
+                saveSound(InstrumentNumber{number}, sound.name + " " + std::to_string(number))));
     }
     rig.settle();
     save("11-this-song-in-use");

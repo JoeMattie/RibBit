@@ -439,13 +439,9 @@ std::optional<PresetList::Entry> OpenInstrument::presetOf(const Instrument& inst
         for (const auto& entry : known->second == SoundId{} ? sameName : allPresets.all())
             if (entry.id == known->second)
                 return entry;
-    for (const auto& entry : sameName) {
-        auto same = *entry.sound;
-        same.name = instrument.name; // Its letters may be in another case.
-        same.colour = instrument.colour;
-        if (same == instrument)
+    for (const auto& entry : sameName) // An opened song names every setting, a sound only the ones that somebody chose.
+        if (haveSameSettings(instrument, *entry.sound))
             return entry;
-    }
     if (known == cameFrom.end() && !sameName.empty() && sameName.front().folder.kind == SoundFolder::Kind::song)
         return sameName.front();
     return std::nullopt;

@@ -370,8 +370,7 @@ TEST_CASE("a song takes a default, a saved sound and one from an own folder to a
     CHECK(there.folders() == "This song*, Defaults, Custom 1");
     CHECK(there.inUse() == "1 Plain*, 2 Low 1, 3 Night bus");
     CHECK(there.saved() == "Low 1");
-    CHECK(there.app.editor.song().instruments == here.app.editor.song().instruments);
-    CHECK(there.savedSounds() == here.savedSounds());
+    CHECK(songToText(there.app.editor.song(), rules).value() == file);
 }
 
 TEST_CASE("after a song was opened again, a sound under Saved counts before one with its name in a folder")
