@@ -259,7 +259,8 @@ private:
     // Nothing is opened that is open in the other place. It looks at the disk for that.
     void openUnlessOther(const juce::File&, const Then& open);
     // Goes ahead unless this file is open in the other place. Then it answers as a save that was refused.
-    void unlessOther(const OpenSong& own, const juce::File&, const Then& goAhead, const ThenEnd& refuse);
+    void unlessOther(const OpenSong& own, const juce::File&, const Then& goAhead, const ThenEnd& refuse,
+                     bool isForSave = true);
 
     void replaceSong(OpenSong& own, const Source&);
     void putOnDesk(OpenSong& own, const Source&, const ReadSong&);
@@ -331,11 +332,16 @@ private:
     void windowHasClosed();
     void chooseName(const NameToSuggest&, std::function<void(const std::optional<Place>&)> then);
     void openNameWindow(const NameToSuggest&, std::function<void(const std::optional<Place>&)> then);
+    bool isNameForSave(const NameToSuggest& name) const { return &name.folder == &forSongs; } // Or for an export.
     void chooseWithPlace(const NameToSuggest&, std::function<void(const std::optional<Place>&)> then, const Place&,
                          bool afterUnreadable = false);
     // Finds out what is in the file now. That is what the person agrees to replace, and nothing that comes later.
-    void lookInto(const juce::File&, std::function<void(const Place&)> then);
+    void lookInto(const juce::File&, std::function<void(const Place&)> then, bool isForSave = true);
     void makeSongsFolder(const Then&);
+    // A look for a save ends in a file with all changes so far, or in a question, and either answers a Save that comes
+    // meanwhile. After any other look, that Save still has to go ahead.
+    void beginLook(bool isForSave);
+    void endLook(bool isForSave);
     void finishLook();
 
     void askToDeleteSong(const juce::File&, const juce::String& alsoSay);
@@ -386,6 +392,7 @@ private:
     bool waitsForFolder = false; // For the second of these. Only a message shows it.
     juce::String waitMessage;
     int filesToLookInto = 0;
+    int looksBesideSave = 0; // Of these, those for an export, Overwrite or Delete.
     int exportsRunning = 0;
     std::vector<Then> afterChangingFile;
     std::optional<juce::File> waitingToOpen;

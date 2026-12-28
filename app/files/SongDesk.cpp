@@ -386,28 +386,28 @@ void SongDesk::openUnlessOther(const juce::File& song, const Then& open)
                    });
 }
 
-void SongDesk::unlessOther(const OpenSong& own, const juce::File& file, const Then& goAhead, const ThenEnd& refuse)
+void SongDesk::unlessOther(const OpenSong& own, const juce::File& file, const Then& goAhead, const ThenEnd& refuse,
+                           bool isForSave)
 {
     const auto other = elsewhere(own);
     if (other.files.empty())
         return goAhead();
-    ++filesToLookInto;
-    background.run([this, path = pathTo(file), other] { return other.has(disk, path); },
-                   [this, name = file.getFileName(), place = other.place, goAhead, refuse](LeadsToOpenSong isOther) {
-                       --filesToLookInto;
-                       if (isOther == LeadsToOpenSong::no) {
-                           goAhead();
-                       } else {
-                           const auto why =
-                               questions::isOpenIn(questions::quoted(name), place, isOther == LeadsToOpenSong::yes);
-                           SaveEnd end;
-                           end.trouble = SaveTrouble::other;
-                           end.error = {ErrorKind::refused,
-                                        (why + " Save this song under another name.").toStdString()};
-                           refuse(end);
-                       }
-                       finishLook();
-                   });
+    beginLook(isForSave);
+    background.run(
+        [this, path = pathTo(file), other] { return other.has(disk, path); },
+        [this, name = file.getFileName(), place = other.place, goAhead, refuse, isForSave](LeadsToOpenSong isOther) {
+            endLook(isForSave);
+            if (isOther == LeadsToOpenSong::no) {
+                goAhead();
+            } else {
+                const auto why = questions::isOpenIn(questions::quoted(name), place, isOther == LeadsToOpenSong::yes);
+                SaveEnd end;
+                end.trouble = SaveTrouble::other;
+                end.error = {ErrorKind::refused, (why + " Choose another name.").toStdString()};
+                refuse(end);
+            }
+            finishLook();
+        });
 }
 
 // One thing at a time
@@ -690,7 +690,7 @@ void SongDesk::dropCopies(const Leaving& leaving, const Then& then)
 void SongDesk::saveSong(OpenSong& own)
 {
     // The open song can be the one that gets another place. A Save new that waits will have the same changes.
-    own.saveWaits = own.saveWaits || isMovingSong || (waitsForFolder && !own.newFileWaits);
+    own.saveWaits = own.saveWaits || isMovingSong || looksBesideSave > 0 || (waitsForFolder && !own.newFileWaits);
     if (!isFreeOrSaysWhy())
         return;
     if (own.savesAsRunning > 0) { // It belongs into the new file. The old one is what somebody wanted to keep.
@@ -823,9 +823,10 @@ void SongDesk::overwrite(OpenSong& own, const juce::File& other, const juce::Str
         ask(questions::overwriteSong(titleIn(other), titleOf(own), remark),
             {[this, &own, replace] { warnAboutLostParts(own, replace, {}); }, {}});
     };
-    unlessOther(own, other, [this, other, askFirst] { lookInto(other, askFirst); }, [this, &own](const SaveEnd& end) {
+    const auto refuse = [this, &own](const SaveEnd& end) {
         ask(questions::cannotSaveThere(end.error), {[this, &own] { saveSongAs(own); }, {}});
-    });
+    };
+    unlessOther(own, other, [this, other, askFirst] { lookInto(other, askFirst, false); }, refuse, false);
 }
 
 bool SongDesk::needsOtherFile() const
@@ -1227,7 +1228,7 @@ void SongDesk::exportProjectFile()
                 tellAboutOldSong(end, [then, end] { then(end); });
             });
         };
-        unlessOther(own, place.file, saveIt, then);
+        unlessOther(own, place.file, saveIt, then, false);
     };
     const auto tell = [this](const juce::File& file) {
         workspace.say("Exported " + file.getFileName() + ".");
@@ -1591,9 +1592,10 @@ void SongDesk::openNameWindow(const NameToSuggest& name, std::function<void(cons
                     isChoosingFile = false;
                     changed();
                     if (chosen && chosen->mayReplace)
-                        lookInto(chosen->file, [this, name, then](const Place& place) {
-                            chooseWithPlace(name, then, place);
-                        });
+                        lookInto(
+                            chosen->file,
+                            [this, name, then](const Place& place) { chooseWithPlace(name, then, place); },
+                            isNameForSave(name));
                     else
                         then(chosen ? std::optional{Place{chosen->file, {}}} : std::nullopt);
                     openWaiting();
@@ -1608,35 +1610,46 @@ void SongDesk::chooseWithPlace(const NameToSuggest& name, std::function<void(con
     if (!place.agreed && place.isThere)
         return ask(questions::couldNotReplace(place.file.getFileName()),
                    {[this, name, then, file = place.file] {
-                        lookInto(file, [this, name, then](const Place& now) {
-                            chooseWithPlace(name, then, now, true);
-                        });
+                        lookInto(
+                            file, [this, name, then](const Place& now) { chooseWithPlace(name, then, now, true); },
+                            isNameForSave(name));
                     },
-                    [this, name, then] { chooseName(name, then); },
-                    [then] { then(std::nullopt); }});
+                    [this, name, then] { chooseName(name, then); }, [then] { then(std::nullopt); }});
     if (afterUnreadable && place.agreed)
         return askAboutReplacing(name.own, place, [then, place] { then(place); },
                                  [this, name, then] { chooseName(name, then); }, [then] { then(std::nullopt); });
     then(place);
 }
 
-void SongDesk::lookInto(const juce::File& file, std::function<void(const Place&)> then)
+void SongDesk::lookInto(const juce::File& file, std::function<void(const Place&)> then, bool isForSave)
 {
     struct Looked {
         Agreed agreed;
         bool isThere;
     };
-    ++filesToLookInto;
+    beginLook(isForSave);
     background.run(
         [path = pathTo(file)] {
             const auto found = realDisk().look(path);
             return Looked{contentNow(realDisk(), path), found == Found::file};
         },
-        [this, file, then = std::move(then)](const Looked& found) {
-            --filesToLookInto;
+        [this, file, then = std::move(then), isForSave](const Looked& found) {
+            endLook(isForSave);
             then({file, found.agreed, found.isThere});
             finishLook();
         });
+}
+
+void SongDesk::beginLook(bool isForSave)
+{
+    ++filesToLookInto;
+    looksBesideSave += isForSave ? 0 : 1;
+}
+
+void SongDesk::endLook(bool isForSave)
+{
+    --filesToLookInto;
+    looksBesideSave -= isForSave ? 0 : 1;
 }
 
 void SongDesk::finishLook()
@@ -1665,11 +1678,11 @@ void SongDesk::deleteVersions(const juce::String& title, const std::vector<juce:
     std::vector<FileStep> all;
     for (const auto& version : versions)
         all.push_back({pathTo(version)});
-    ++filesToLookInto;
+    beginLook(false);
     background.run(
         [this, all, other] { return other.sorted(disk, all); },
         [this, title](const OpenElsewhere::Sorted& sorted) {
-            --filesToLookInto;
+            endLook(false);
             juce::StringArray why;
             for (const auto& [step, problem] : sorted.stay)
                 why.add(questions::quoted(fileOf(step.file).getFileName()) + " stays. " +
@@ -1735,7 +1748,7 @@ void SongDesk::askToDelete(const std::vector<juce::File>& songs, std::function<Q
     std::vector<FileStep> steps;
     for (const auto& song : songs)
         steps.push_back({pathTo(song)});
-    ++filesToLookInto;
+    beginLook(false);
     background.run(
         [steps, homes = spare.homesFor(songs.front()), keepsCopies = spare.keepsCopies(),
          copies = pathTo(folders.spareSongs)] {
@@ -1750,7 +1763,7 @@ void SongDesk::askToDelete(const std::vector<juce::File>& songs, std::function<Q
             return looked;
         },
         [this, &own = *inView, steps, question = std::move(question), then](const Looked& found) {
-            --filesToLookInto;
+            endLook(false);
             const auto doStep = [this, &own, asked = found.songs](const auto& step, const auto& tried) {
                 deleteAsAsked(own, step, asked.at(step.file), tried);
             };

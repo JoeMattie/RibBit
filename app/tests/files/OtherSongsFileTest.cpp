@@ -98,6 +98,75 @@ TEST_CASE("the other song: after Cancel, everything is as it was and Save goes i
     rig.checkWaiting();
 }
 
+TEST_CASE("the other song: a Save that comes while RibBit looks at the disk for its file is never lost")
+{
+    BesideOther rig;
+    const auto ferry = rig.addSong("Ferry");
+    DeskRig::putOnDisk(ferry, "ferry");
+    const auto chooseAndSave = [&rig](const juce::File& file, bool mayReplace) {
+        rig.settle();
+        rig.windows->choose(file, mayReplace);
+        rig.desk.save();
+        rig.settle();
+    };
+    auto own = juce::String{"Tram"};
+    SUBCASE("before Save as")
+    {
+        own = "Quay";
+        rig.desk.saveAs();
+        chooseAndSave(rig.song(own), false);
+        CHECK(rig.desk.file() == rig.song(own));
+        CHECK(rig.keeperB->allSaves.size() == 1);
+    }
+    SUBCASE("before Export project file")
+    {
+        rig.desk.exportProjectFile();
+        chooseAndSave(rig.song("Quay"), false);
+        CHECK(rig.tempoIn("Quay") == 133);
+    }
+    SUBCASE("before Export project file, over a file that is there")
+    {
+        rig.desk.exportProjectFile();
+        chooseAndSave(ferry, true);
+        CHECK(rig.tempoIn("Ferry") == 133);
+    }
+    SUBCASE("before an export that is refused")
+    {
+        rig.desk.exportProjectFile();
+        chooseAndSave(rig.song("Bus"), false);
+        CHECK(rig.asked() == "Nothing was saved.");
+        rig.answer("Cancel");
+    }
+    SUBCASE("before the question of Overwrite")
+    {
+        rig.desk.overwrite(ferry, {});
+        rig.desk.save();
+        rig.settle();
+        CHECK(rig.keeperB->allSaves.empty());
+        rig.answer("Cancel");
+    }
+    SUBCASE("before the question of Delete")
+    {
+        rig.desk.deleteSong(ferry);
+        rig.desk.save();
+        rig.settle();
+        CHECK(rig.keeperB->allSaves.empty());
+        SUBCASE("Cancel")
+        {
+            rig.answer("Cancel");
+        }
+        SUBCASE("Delete")
+        {
+            rig.answer("Delete");
+            CHECK(rig.recycled == std::vector{ferry});
+        }
+    }
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(rig.tempoIn(own) == 133);
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    rig.checkWaiting();
+}
+
 TEST_CASE("the other song: a file that may be it is not replaced either")
 {
     BesideOther rig;
