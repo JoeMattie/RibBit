@@ -435,7 +435,7 @@ bool SongReader::readChanges(const std::string& part, JsonValue source, ControlC
         const std::size_t room = mostUnknownAutomationBytes - unknownAutomationBytes;
         const SettingRule* rule = ruleForControl(member.name, rules);
         auto value = valueOfChange(member.value, rule, room);
-        if (!value || member.name.size() > room)
+        if (!value || (!rule && member.name.size() > room))
             return false;
         std::string control(member.name);
         if (found.contains(control) || (rule && !isOfRightKind(*rule, *value))) {
