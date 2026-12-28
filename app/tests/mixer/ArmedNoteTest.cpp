@@ -80,13 +80,13 @@ TEST_CASE("sends and effects stay as they are while a note is armed, and RibBit 
         CHECK(rig.app.workspace.isArmed());
         CHECK(rig.send(3, 1).amount() == 0);
         CHECK(rig.setting(1, "Left").amount() == Delay{}.left.value());
-        CHECK(rig.setting(1, "Left").isVisible());
-        CHECK_FALSE(rig.setting(2, "Left").isVisible());
+        CHECK(rig.isShown(rig.setting(1, "Left")));
+        CHECK_FALSE(rig.isShown(rig.setting(2, "Left")));
     };
     checkRefusal("a send", [&] { FaderMouse{rig.send(3, 1)}.drag(-105.0f); });
     checkRefusal("a setting", [&] { FaderMouse{rig.setting(1, "Left")}.drag(-105.0f); });
     checkRefusal("Remove", [&] { click(*rig.panel, "Remove FX 1"); });
-    checkRefusal("another effect", [&] { click(*rig.panel, "Add a delay to FX 2"); });
+    checkRefusal("another effect", [&] { rig.add("Delay", 2); });
 
     rig.app.workspace.setArmed(false);
     rig.deliverChanges();

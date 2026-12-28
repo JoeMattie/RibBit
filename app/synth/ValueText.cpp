@@ -25,6 +25,7 @@ constexpr std::array writtenUnits{
 // Units whose numbers are not shown as they are stored.
 constexpr std::string_view gainUnit = "gain"; // A multiplier, shown in decibels.
 constexpr std::string_view panUnit = "pan";   // From -100, left, to 100, right.
+constexpr std::string_view percentUnit = "%";
 
 constexpr auto offText = "Off";
 
@@ -150,6 +151,11 @@ juce::String longValueText(const ControlInfo& info, double value)
 {
     const auto alsoCalled = info.choices.empty() ? std::string_view{} : choiceAt(info, value).alsoCalled;
     return valueText(info, value) + (alsoCalled.empty() ? juce::String{} : " (" + toText(alsoCalled) + ")");
+}
+
+bool isShownInPercent(const ControlInfo& info)
+{
+    return info.unit == percentUnit || info.unit == panUnit;
 }
 
 std::optional<double> valueFromText(const ControlInfo& info, const juce::String& typed, double valueNow)
