@@ -248,6 +248,36 @@ TEST_CASE("a folder does not get the name of another one")
     CHECK(rig.shownSounds() == "Custom 1/Air, Drums/Kick, Drums/Snare");
 }
 
+TEST_CASE("after a new name that the disk refuses, the list shows the folders that are on the disk")
+{
+    MovingRig rig;
+    rig.theDisk.beforeRename = [](const auto&, const auto&) { return std::optional{DiskResult::notAllowed}; };
+    REQUIRE(rig.folders.sounds.getChildFile("Loose").replaceWithText("Not a folder"));
+    const juce::String folders = "Custom 1, Bass, Drums";
+    juce::String sounds = "Custom 1/Air, Drums/Kick, Drums/Snare";
+    SUBCASE("another one") { REQUIRE(rig.own->renameFolder("Drums", "Beats")); }
+    SUBCASE("the same with other capitals") { REQUIRE(rig.own->renameFolder("Drums", "DRUMS")); }
+    SUBCASE("one for Custom 1") { REQUIRE(rig.own->renameFolder("", "Loose")); }
+    SUBCASE("one for Custom 1 without sounds")
+    {
+        REQUIRE(rig.own->remove({"Air"}));
+        sounds = "Drums/Kick, Drums/Snare";
+        REQUIRE(rig.own->renameFolder("", "Loose"));
+    }
+    SUBCASE("one for a new folder, with a sound that is on its way into it")
+    {
+        REQUIRE(rig.own->makeFolder("Loose"));
+        REQUIRE(rig.move({"Air"}, "Loose"));
+    }
+    rig.settle();
+    CHECK(rig.shownFolders() == folders);
+    CHECK(rig.shownSounds() == sounds);
+    CHECK_FALSE(rig.asked.empty());
+    rig.startAgain();
+    CHECK(rig.shownFolders() == folders);
+    CHECK(rig.shownSounds() == sounds);
+}
+
 TEST_CASE("a folder that lies in two places gets its new name in both")
 {
     MovingRig rig;

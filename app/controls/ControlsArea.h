@@ -45,7 +45,7 @@ private:
     void modeChanged() override { refresh(); }
     void selectionChanged() override { showOtherNote(); }
     void shownPlaceChanged() override { showOtherNote(); }
-    void otherSongInView() override;
+    void letGoOfSong() override;
     void showOtherNote();
     void messageToShow(const juce::String&) override;
     void messageToTakeBack(const juce::String&) override;
