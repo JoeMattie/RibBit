@@ -59,7 +59,8 @@ Stored storedIn(const Song& song, std::size_t control)
 
 bool isIn(const Song& song, std::size_t control)
 {
-    return control >= automated::firstOfTracks || automated::Setting::from(control).instrument < song.instruments.size();
+    return control >= automated::firstOfTracks ||
+           automated::Setting::from(control).instrument < song.instruments.size();
 }
 } // namespace
 

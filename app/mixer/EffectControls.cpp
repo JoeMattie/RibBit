@@ -3,12 +3,12 @@
 namespace iconsequence::mixer {
 
 namespace {
-constexpr int rowsInCard = 5;
 constexpr int spaceBetweenRows = 3;
 constexpr int buttonWidth = 36;
 } // namespace
 
-EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String& title) : kind(kindToShow)
+EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String& title, int rowsInHeightToUse)
+    : kind(kindToShow), rowsInHeight(rowsInHeightToUse)
 {
     setTitle(title);
     setDescription(kind.note);
@@ -27,6 +27,8 @@ void EffectControls::add(const EffectSetting& setting)
     const auto usual = box->getTextFromValue(box->getDoubleClickReturnValue());
     box->setTitle(getTitle() + " " + setting.name);
     box->explain(juce::String(setting.explanation) + ".\nDrag to change. Double-click to return to " + usual + ".");
+    if (setting.id == nullptr)
+        connect(setting, *box);
     addChildComponent(box);
 }
 
@@ -34,6 +36,10 @@ void EffectControls::add(const EffectButton& button)
 {
     auto* added = buttons.add(new RackButton(button.text, button.explanation, button.choice.has_value()));
     added->setTitle(getTitle() + " " + button.name);
+    if (button.id == nullptr) {
+        added->placeNow = [] { return SwitchPlace{}; };
+        added->onClick = [this, &button] { press(button); };
+    }
     addAndMakeVisible(added);
 }
 
@@ -55,6 +61,47 @@ std::vector<ButtonOfSetting> EffectControls::rackButtons() const
     return all;
 }
 
+// Automation notes cannot change this setting, so the box changes the effect as a whole.
+void EffectControls::connect(const EffectSetting& setting, SliderBox& box)
+{
+    box.onValueChange = box.onSetAgain = [this, &setting, &box] { changeWith(setting, box); };
+    box.onPress = [this, &box] { beforeDrag[&box] = shown; };
+    if (setting.copy != nullptr)
+        box.onTakeBack = [this, &setting, &box](double) { takeBack(setting, box); };
+}
+
+void EffectControls::changeWith(const EffectSetting& setting, SliderBox& box)
+{
+    if (!isHere())
+        return; // The effect was taken out while a hand held the box.
+    Effect changed = shown;
+    setting.write(changed, box.amount());
+    if (changed == shown)
+        return;
+    shown = changed; // Another setting can change before the next show(), and must not bring back this one.
+    onChange(box, changed);
+}
+
+// Exactly, where the box itself can only go to the nearest of its amounts.
+void EffectControls::takeBack(const EffectSetting& setting, SliderBox& box)
+{
+    if (!isHere())
+        return;
+    Effect changed = shown;
+    setting.copy(changed, beforeDrag[&box]);
+    if (changed == shown)
+        return;
+    show(changed);
+    onChange(box, changed);
+}
+
+void EffectControls::press(const EffectButton& button)
+{
+    beforePress();
+    if (isHere())
+        onPress(button);
+}
+
 void EffectControls::show(const Effect& effect)
 {
     shown = effect;
@@ -69,23 +116,32 @@ void EffectControls::show(const Effect& effect)
             auto* box = sliders[nextBox++];
             box->setVisible(setting.isShown(effect));
             if (!box->isVisible())
-                box->forgetInput();
+                box->endDrag();
+            box->setEnabled(setting.counts(effect));
             box->showAmount(setting.read(effect));
+            if (setting.exactText != nullptr)
+                box->showExactly(setting.exactText(effect));
         }
         for (const auto& button : row.buttons)
             buttons[nextButton++]->setToggleState(isLit(button, effect), juce::dontSendNotification);
     }
 }
 
+void EffectControls::showHint(const juce::String& hintToShow)
+{
+    hint = hintToShow;
+    repaint();
+}
+
 void EffectControls::forgetInput()
 {
     for (auto* box : sliders)
-        box->forgetInput();
+        box->endDrag();
 }
 
 int EffectControls::rowHeight() const
 {
-    return getHeight() / rowsInCard;
+    return getHeight() / rowsInHeight;
 }
 
 void EffectControls::paint(juce::Graphics& g)
@@ -93,7 +149,9 @@ void EffectControls::paint(juce::Graphics& g)
     g.setColour(look::colour::textQuiet);
     g.setFont(look::font::label());
     const auto underRows = getLocalBounds().withTrimmedTop(static_cast<int>(kind.rows.size()) * rowHeight());
-    g.drawFittedText(kind.note, underRows.reduced(2, spaceBetweenRows), juce::Justification::centredLeft, 2, 1.0f);
+    const auto text = hint.isNotEmpty() ? hint : juce::String{kind.note};
+    const int lines = hint.isNotEmpty() ? 5 : 2;
+    g.drawFittedText(text, underRows.reduced(2, spaceBetweenRows), juce::Justification::centredLeft, lines, 1.0f);
 }
 
 void EffectControls::resized()

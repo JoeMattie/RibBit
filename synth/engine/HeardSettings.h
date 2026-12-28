@@ -66,7 +66,8 @@ private:
     void takeOver(const PlayableSong& song);
     void beginColumn(const PlayableSong& song, const Sequencer& sequencer);
     void changeOnStep(const PlayableSong& song, const Sequencer& sequencer, int step);
-    bool hasSlidTo(std::size_t control, float value, std::int64_t tick) const;
+    bool hasSlidTo(
+        std::size_t control, float value, std::int64_t tick, const SongAutomation& automation, int place) const;
     void change(std::size_t control, HeardValue value, const PlayableSong& song);
     void write(std::size_t control, HeardValue value);
     void writeToTrack(std::size_t control, HeardValue value);
@@ -99,6 +100,7 @@ private:
     };
     /// What has moved a control last, if that was a slide. Only for those that the rack goes by, from firstOfTracks on.
     std::vector<std::optional<Way>> ways;
+    static Way wayAlong(const Slide& slide);
     std::optional<Way> wayOf(std::size_t control) const;
     void setWay(std::size_t control, const std::optional<Way>& way);
 

@@ -180,6 +180,25 @@ TEST_CASE("On and the type of a filter that a selected note changes go into the 
     CHECK_FALSE(isSwitchedOn(rig.app.editor.song().effects[0]));
 }
 
+TEST_CASE("On of an EQ that a selected note changes stays out of the song when the large view changes the EQ")
+{
+    SelectedMixer rig;
+    rig.add("EQ", 2);
+    rig.putNote(place, {{"effect.2.eq.on", std::string{"off"}}});
+    rig.deliverChanges();
+    click(*rig.panel, "Edit FX 2");
+    rig.deliverChanges();
+    CHECK_FALSE(rig.effectButton("FX 2 on").getToggleState());
+
+    FaderMouse{find<mixer::SliderBox>(*rig.panel, "Band 2 Gain")}.turnWheel(1);
+    click(*rig.panel, "Band 1 Pass");
+    Eq wanted;
+    wanted.bands[1].gain = EqGain{wanted.bands[1].gain.value() + 1};
+    wanted.bands[0].type = EqBand::Type::pass;
+    CHECK(rig.app.editor.song().effects[1] == Effect{wanted});
+    CHECK(rig.changeAt(place, "effect.2.eq.on") == ControlValue{std::string{"off"}});
+}
+
 TEST_CASE("the rest of a drag of a fader goes nowhere when its note is not selected any more")
 {
     const std::vector<std::pair<const char*, void (*)(Workspace&)>> endings{
@@ -427,6 +446,29 @@ TEST_CASE("a click on On changes nothing when another effect comes into the plac
         rig.deliverChanges();
         rig.windowOfEffects.click(on, rig.time += 5000);
         CHECK(rig.app.editor.song().effects[0] == Effect{Reverb{.isOn = false}});
+    }
+}
+
+TEST_CASE("Escape during a press on a grey send box changes nothing")
+{
+    for (const bool wasDragged : {false, true}) {
+        CAPTURE(wasDragged);
+        ClickedMixer rig;
+        rig.putNote(place, {{"track.4.send_1", 40.0}});
+        rig.deliverChanges();
+        FaderMouse mouse{rig.send(4, 1)};
+        if (wasDragged)
+            mouse.drag(-20);
+        REQUIRE((rig.changeAt(place, "track.4.send_1") != ControlValue{40.0}) == wasDragged);
+        REQUIRE(rig.workspace.change(setEffect(0, NoEffect{})));
+        rig.deliverChanges();
+        REQUIRE_FALSE(rig.send(4, 1).isEnabled());
+        const Song before = rig.app.editor.song();
+        mouse.press(80);
+        rig.windowOfBoard.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
+        mouse.release();
+        rig.deliverChanges();
+        CHECK(rig.app.editor.song() == before);
     }
 }
 

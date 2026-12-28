@@ -20,7 +20,7 @@ constexpr EffectControl control(std::string_view kind, std::string_view setting,
 {
     using Kind = decltype(kindWith(member));
     using Value = decltype(valueWith(member));
-    return {kind, setting, Value::lowest, Value::highest, slides, 14,
+    return {kind, setting, Value::lowest, Value::highest, slides, 17,
         [](const Effect& effect) {
             const auto* found = std::get_if<Kind>(&effect);
             return found ? std::optional((found->*member).value()) : std::nullopt;
@@ -42,7 +42,7 @@ constexpr EffectControl choice(std::string_view kind, std::string_view setting)
 {
     using Kind = decltype(kindWith(member));
     using Value = decltype(valueWith(member));
-    return {kind, setting, 0, lastOf<words>, SlideBy::jump, 14,
+    return {kind, setting, 0, lastOf<words>, SlideBy::jump, 18,
         [](const Effect& effect) {
             const auto* found = std::get_if<Kind>(&effect);
             return found ? std::optional(static_cast<int>(found->*member)) : std::nullopt;
@@ -73,6 +73,7 @@ constexpr std::array<EffectControl, effectControlCount> all{
     choice<&TrackFilter::type, filterTypes>("filter", "type"),
     control<&TrackFilter::cutoff>("filter", "cutoff", SlideBy::octaves),
     control<&TrackFilter::resonance>("filter", "resonance", SlideBy::even),
+    choice<&Eq::isOn, offAndOn>("eq", "on"),
 };
 
 } // namespace

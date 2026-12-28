@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EffectShelf.h"
+#include "LargeView.h"
 #include "LevelMeters.h"
 #include "MixerBoard.h"
 
@@ -8,10 +9,13 @@ namespace iconsequence {
 
 // The volume of every track, with MUTE, SOLO and what it sends to each effect, and of the whole song. They lie over the
 // grid, and the settings of the effects under the controls. MixerButton opens it. All of that can go into an automation
-// note, see Workspace::noteFor(). It cannot hold which effects there are.
+// note, see Workspace::noteFor(). It cannot hold which effects there are, nor the bands of an EQ.
+//
+// An effect can have a large view. It takes the place of the sends to all others and of the boxes of all others.
 class MixerPanel final : public juce::Component,
                          public PanelWithoutTitle,
                          public PanelOverGrid,
+                         public PanelWithStepBack,
                          private juce::ChangeListener,
                          private Workspace::Listener,
                          private juce::Timer {
@@ -20,13 +24,15 @@ public:
     ~MixerPanel() override;
 
     juce::Component& partOverGrid() override { return board; }
+    bool goBack() override; // From a large view.
 
     void resized() override;
 
 private:
     void connect(mixer::VolumeControl&, const ControlName&);
-    // The functions say which amount a song has for the box, and what the control holds for an amount.
-    void connect(mixer::SliderBox&, const ControlName&, std::function<int(const Song&)> amountIn,
+    void connect(mixer::SliderBox&);
+    // The functions say what a song has there, and what the control holds for an amount.
+    void connect(mixer::SliderBox&, const ControlName&, std::function<std::optional<ControlValue>(const Song&)> valueIn,
                  std::function<ControlValue(int)> stored);
     void connectTrack(int track);
     void connectSend(int track, int place);
@@ -34,7 +40,11 @@ private:
     void connectButton(int place, const mixer::ButtonOfSetting&);
     mixer::SwitchPlace placeOf(const ControlName&, bool isOn) const;
     void addCard(int place);
+    void openLargeView(int place);
+    void connect(mixer::LargeView&);
+    void closeLargeViewUnlessItFits(const Song&);
     void move(const juce::Component& slider, const ControlName&, const ControlValue&);
+    void change(const juce::Component& slider, const Command&);
     void putIntoRack(int place, const Effect&);
     void press(const ControlName&, const ControlValue&);
     void press(int place, const mixer::EffectButton&);
@@ -70,6 +80,14 @@ private:
     juce::OwnedArray<mixer::EffectCard> cards;
     std::vector<std::pair<mixer::SliderBox*, ControlName>> boxes; // In both parts, and what each of them moves.
     mixer::EffectShelf shelf;
+
+    struct OpenView {
+        mixer::LargeView& view;
+        const mixer::EffectKind& kind;
+        int place;
+    };
+    std::map<const mixer::EffectKind*, std::unique_ptr<mixer::LargeView>> largeViews; // Of each kind that was open.
+    std::optional<OpenView> open;
 
     mixer::LevelMeters meters;
     juce::TimedCallback meterPace{[this] { moveMeters(); }};

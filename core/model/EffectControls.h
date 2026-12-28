@@ -26,8 +26,8 @@ struct EffectControl {
     int lowest;
     int highest;
     SlideBy slides;
-    /// The first version of a song in which a note could change it. A new one gets the number of the next release that
-    /// raises it, or an older app would not say that the song is newer.
+    /// The first version of a song in which a note could change it. A new one gets a number of its own, or an older app
+    /// would not say that the song is newer.
     int songVersion;
 
     std::optional<int> (*valueIn)(const Effect&); ///< Empty when no effect of this kind stands there.
@@ -40,7 +40,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 18;
+inline constexpr std::size_t effectControlCount = 19;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

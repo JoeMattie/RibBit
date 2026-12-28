@@ -4,13 +4,16 @@
 
 namespace iconsequence::mixer {
 
-// One place of the rack: what stands there with its settings, or a large plus to put an effect there.
+// One place of the rack: what stands there with its settings, or a large plus to put an effect there. An effect that
+// has a large view has the button Edit. While that view is open, the card stands beside it, and the button leads back.
 class EffectCard final : public juce::Component {
 public:
     // The number counts from 1, as on screen.
     explicit EffectCard(int number);
 
     void show(const Effect&);
+    void showLargeViewOpen(bool, const juce::String& hint = {}); // The hint stands in the card meanwhile.
+    void focusEdit() { edit.grabKeyboardFocus(); }
     void forgetInput(); // Forgets a drag. For another song, which it was not meant for.
 
     // Of all kinds of effects.
@@ -18,6 +21,7 @@ public:
     std::vector<ButtonOfSetting> rackButtons();
 
     std::function<void(const Effect&)> onReplace; // Something was put in or taken out.
+    std::function<void()> onEdit;                 // Edit was pressed, or the same button as the way back.
     std::function<void()> beforePress;            // For a last call of show().
 
     void paint(juce::Graphics&) override;
@@ -31,11 +35,13 @@ private:
     };
 
     bool isEmpty() const { return kindOf(shown) == nullptr; }
+    bool hasLargeView() const { return !isEmpty() && kindOf(shown)->makeLargeView != nullptr; }
     void openListOfKinds();
 
     Effect shown;
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().
     RackButton on{onButton().text, onButton().explanation};
+    juce::TextButton edit;
     juce::TextButton takeOut{juce::String::charToString(0xd7)}; // A cross. There is no room for a word.
     PlusButton plus;
 

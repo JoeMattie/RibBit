@@ -58,6 +58,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardFilter::type>,
     write<&HeardFilter::cutoff>,
     write<&HeardFilter::resonance>,
+    write<&HeardEq::isOn>,
 };
 
 } // namespace

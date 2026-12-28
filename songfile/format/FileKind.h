@@ -48,10 +48,14 @@ inline constexpr int filterVersion = 12;
 inline constexpr int automatedSendsVersion = 14;
 /// Of a song with an EQ among its effects.
 inline constexpr int eqVersion = 16;
+/// Of a song in which an automation note changes a setting of an effect. EffectControls.cpp in core has it too.
+inline constexpr int automatedSettingsVersion = 17;
+/// The same for a switch or a choice, such as On.
+inline constexpr int automatedSwitchesVersion = 18;
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.
-inline constexpr FileKind songFile{".rib", "pattern-song", "song", eqVersion, 2, 3, 4, 7, 8, 10, 13, 2};
+inline constexpr FileKind songFile{".rib", "pattern-song", "song", automatedSwitchesVersion, 2, 3, 4, 7, 8, 10, 13, 2};
 inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 7, 1, 2, 3, 4, 5, 6, 7, 1};
 
 } // namespace iconsequence

@@ -267,8 +267,8 @@ TEST_CASE("a send that is held stays with the hand, and Escape brings back the o
 
 namespace {
 
-/// A filter in FX 1 with Cutoff at 8 kHz. An automation note on step 3 makes 400 Hz of it, and from there it slides to
-/// 4 kHz on step 7.
+/// A filter in FX 1 with Cutoff at 8 kHz, a little beside a notch of its slider. An automation note on step 3 makes 400
+/// Hz of it, and from there it slides to 4 kHz on step 7.
 struct PlayingFilter : PlayingMixer {
     PlayingFilter()
     {
@@ -283,7 +283,7 @@ struct PlayingFilter : PlayingMixer {
     juce::String text() { return box().getTextFromValue(box().getValue()); }
     const Effect& effect() const { return app.editor.song().effects[0]; }
 
-    const TrackFilter inSong{.cutoff = Cutoff{8000}};
+    const TrackFilter inSong{.cutoff = Cutoff{8010}};
 };
 
 } // namespace
@@ -380,6 +380,25 @@ TEST_CASE("a setting that is held stays with the hand, and taking the effect out
     CHECK_FALSE(rig.isShown(rig.box()));
 }
 
+TEST_CASE("Escape brings back a setting of the song exactly, and before the first movement it changes nothing")
+{
+    for (const bool hasMoved : {false, true}) {
+        CAPTURE(hasMoved);
+        const auto rig = std::make_unique<PlayingFilter>();
+        HiddenWindow window{*rig->panel};
+        rig->playTo(3.5);
+        FaderMouse mouse{rig->box()};
+        mouse.press(80);
+        if (hasMoved)
+            mouse.moveTo(60);
+        CHECK((rig->app.editor.song() == rig->before) == !hasMoved);
+        CHECK(window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey}));
+        mouse.releaseAt(50);
+        CHECK(rig->app.editor.song() == rig->before);
+        CHECK(rig->isChangedInPlay("effect.1.filter.cutoff") == !hasMoved);
+    }
+}
+
 TEST_CASE("a typed volume is simply that number, also the one on the screen")
 {
     const std::vector<std::pair<juce::String, int>> cases{{"55", 55}, {"40", 40}, {"80", 80}, {"", 20}};
@@ -474,6 +493,7 @@ TEST_CASE("all that automation can move in the mixer moves, also after an edit, 
     PlayingMixer rig;
     REQUIRE(rig.workspace.change(setEffect(0, Delay{})));
     REQUIRE(rig.workspace.change(setEffect(3, Reverb{})));
+    REQUIRE(rig.workspace.change(setEffect(5, Eq{})));
     REQUIRE(rig.workspace.change(setEffect(7, TrackFilter{})));
     const auto all = changesOfAll(rig.app.editor.song());
     REQUIRE(all.size() == trackCount * (3 + effectPlaceCount) + 1 + effectControlCount); // One effect of each kind.

@@ -197,6 +197,11 @@ TEST_CASE("On, the types of a filter and Sync go into an armed note, also what i
     }
     filter.checkSettingsStay();
 
+    ArmedMixer eq{Eq{}};
+    click(*eq.panel, "FX 1 on");
+    CHECK(eq.changes() == ControlChanges{{"effect.1.eq.on", off}});
+    eq.checkSettingsStay();
+
     ArmedMixer reverb{Reverb{}};
     click(*reverb.panel, "FX 1 Reverb Gap sync");
     reverb.deliverChanges();

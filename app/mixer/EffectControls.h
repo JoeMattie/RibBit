@@ -4,6 +4,8 @@
 #include "RackButton.h"
 #include "SliderBox.h"
 
+#include <map>
+
 namespace iconsequence::mixer {
 
 // A slider of the rack, and what it sets.
@@ -19,18 +21,25 @@ struct ButtonOfSetting {
     const EffectButton& setting;
 };
 
-// The settings of one kind of effect in one place of the rack. They hide while something else stands there. They never
-// go away, because a hand may still hold one of them.
+// The settings of one kind of effect in one place of the rack, or some of them. They hide while something else stands
+// there. They never go away, because a hand may still hold one of them.
 class EffectControls final : public juce::Component {
 public:
-    // Screen readers say the title before the name of each setting.
-    EffectControls(const EffectKind&, const juce::String& title);
+    // Screen readers say the title before the name of each setting. The height has room for that many rows.
+    EffectControls(const EffectKind&, const juce::String& title, int rowsInHeight = 5);
 
-    void show(const Effect&); // Whatever stands in the place now.
+    void show(const Effect&);           // Whatever stands in the place now.
+    void showHint(const juce::String&); // In the place of the note of the effect. Empty to show that again.
     void forgetInput();
 
     std::vector<BoxOfSetting> boxes() const;
     std::vector<ButtonOfSetting> rackButtons() const;
+
+    // Only for what has no id. A box was moved, and this is the effect with it. Or a button was pressed.
+    std::function<void(SliderBox&, const Effect&)> onChange;
+    std::function<void()> beforePress; // For a last call of show().
+    std::function<void(const EffectButton&)> onPress;
+    const Effect& effect() const { return shown; }
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -38,14 +47,21 @@ public:
 private:
     void add(const EffectSetting&);
     void add(const EffectButton&);
-    bool isHere() const { return kindOf(shown) == &kind; }
+    void connect(const EffectSetting&, SliderBox&);
+    void changeWith(const EffectSetting&, SliderBox&);
+    void takeBack(const EffectSetting&, SliderBox&);
+    void press(const EffectButton&);
+    bool isHere() const { return shown.index() == kind.usual.index(); }
     int rowHeight() const;
 
     const EffectKind& kind;
+    const int rowsInHeight;
     Effect shown;
+    juce::String hint;
     // Both are in the order of the rows.
     juce::OwnedArray<SliderBox> sliders;
     juce::OwnedArray<RackButton> buttons;
+    std::map<const SliderBox*, Effect> beforeDrag; // As it was at the last press of each box.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectControls)
 };

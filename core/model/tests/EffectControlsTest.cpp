@@ -13,7 +13,7 @@ using namespace iconsequence;
 
 namespace {
 
-const std::array<Effect, 4> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}};
+const std::array<Effect, 5> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}};
 
 } // namespace
 
