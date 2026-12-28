@@ -269,7 +269,7 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
     sounds.onRename = [this] { startRenaming(); };
     sounds.onNewFolder = [this] { startNewFolder(); };
     sounds.onRenameFolder = [this](const std::string& folder) { startRenamingFolder(folder); };
-    sounds.onMove = [this](OwnPresetNumber sound, const std::string& folder) { moveSound(sound, folder); };
+    sounds.onDrop = [this](const auto& sound, const SoundFolder& folder) { dropSound(sound, folder); };
     sounds.onSaveInto = [this](const SoundFolder& folder) {
         title->naming.saveInto(folder, instrument.suggestName(folder));
         refresh();
@@ -478,6 +478,21 @@ void SynthPage::startRenamingFolder(const std::string& folder)
         sounds.choose({SoundFolder::Kind::own, folderNamed(chosen.toStdString())});
         return Done{};
     });
+}
+
+// From one own folder to another a sound moves. Into the song and out of it goes a copy.
+void SynthPage::dropSound(const OpenInstrument::AnySound& sound, const SoundFolder& folder)
+{
+    const auto* id = std::get_if<SoundId>(&sound);
+    const auto* number = id != nullptr ? std::get_if<OwnPresetNumber>(id) : nullptr;
+    if (number != nullptr && folder.kind == SoundFolder::Kind::own)
+        return moveSound(*number, folder.name);
+    const auto copied = instrument.copySound(sound, folder);
+    refresh();
+    if (!copied)
+        return sounds.say(toText(copied.error().message));
+    const auto& newName = copied.value();
+    sounds.say(newName ? "Copied as " + toText(*newName) : "Copied to " + shortened(folder.shownName(), 14));
 }
 
 // Asks for another name when that folder has one with its name. Nothing is ever replaced.

@@ -177,6 +177,7 @@ Levels SongPlayer::renderSlice(
         .place = placeSince(saved, out.frames()),
         .watchedEq = watchedEq,
         .watchedCompressors = compressorsToShow(),
+        .watchedCompressor = hasNotes() ? watchedCompressor : nullptr,
         .watchedReverbs = ifOnScreen(watchedReverbs)};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, saved.masterVolume}); // So that automation never hides the click.
@@ -196,7 +197,7 @@ WatchedPlaces* SongPlayer::compressorsToShow() const
 {
     if (ifOnScreen(watchedCompressors) == nullptr)
         return nullptr;
-    if (sequencer.state() == PlayState::playing || !synth.isSilent())
+    if (hasNotes())
         return watchedCompressors;
     watchedCompressors->clear();
     return nullptr;

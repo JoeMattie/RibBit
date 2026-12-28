@@ -13,7 +13,10 @@ namespace iconsequence {
 /// Refused when the list is full or has the name already.
 Command saveSound(InstrumentNumber number, std::string name);
 
-/// The same in the place of the saved sound with the old name, which is lost. It may be the same name.
+/// Keeps this sound under the name that it has, at the end of the list. It can come from anywhere. Refused as above.
+Command addSavedSound(Instrument sound);
+
+/// As saveSound(), but in the place of the saved sound with the old name, which is lost. It may be the same name.
 Command saveSoundOver(std::string oldName, InstrumentNumber number, std::string name);
 
 Command renameSavedSound(std::string oldName, std::string name);

@@ -1,4 +1,5 @@
 #include "EffectSettings.h"
+#include "CompressorView.h"
 #include "EqSettings.h"
 #include "EqView.h"
 #include "pedals/GlassDelay.h"
@@ -291,6 +292,9 @@ EffectKind compressor()
     kind.width = sharkCompressorWidth;
     kind.shortName = "Comp";
     kind.pedal = sharkCompressor;
+    kind.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
+        return std::make_unique<CompressorView>(context);
+    };
     return kind;
 }
 
@@ -314,7 +318,7 @@ bool fits(const PedalDesign& design, const EffectKind& kind)
     const bool hasButtonPictures = buttons == 0 || (design.buttonOn.has_value() && design.buttonOff.has_value());
     const bool canBeDrawn = design.paintScreen != nullptr && design.paintName != nullptr;
     return design.sliders.size() == rowsWithSlider && design.buttons.size() == buttons && hasEachCap &&
-           hasButtonPictures && canBeDrawn && kind.makeLargeView == nullptr;
+           hasButtonPictures && canBeDrawn && (kind.makeLargeView == nullptr || !design.glass.isEmpty());
 }
 
 std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)

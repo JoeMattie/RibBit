@@ -159,6 +159,8 @@ public:
     void showEqTo(WatchedEq& watched) { watchedEq = &watched; }
     /// The same for how much each compressor squashes.
     void showCompressorsTo(WatchedPlaces& watched) { watchedCompressors = &watched; }
+    /// And for what goes through the one that is on screen.
+    void showCompressorTo(WatchedCompressor& watched) { watchedCompressor = &watched; }
     /// And for how loud each reverb is.
     void showReverbsTo(WatchedPlaces& watched) { watchedReverbs = &watched; }
 
@@ -231,6 +233,7 @@ private:
     bool followAutomation(const PlayableSong& song, int frameCount, bool stepHasBegun);
     std::optional<PlaceInPattern> placeSince(const Song& song, int framesAgo) const;
     WatchedPlaces* compressorsToShow() const;
+    bool hasNotes() const { return sequencer.state() == PlayState::playing || !synth.isSilent(); }
     void releaseSounded(std::size_t firstSongEvent, int frameCount);
     void releaseSounded(Layer layer, int track, std::size_t firstSongEvent, int frameCount);
     SoundedNote& soundedOn(Layer layer, int track);
@@ -244,6 +247,7 @@ private:
     TrackBuffers earlierBuffers; ///< For what still sounds of a song that was open before.
     WatchedEq* watchedEq = nullptr;
     WatchedPlaces* watchedCompressors = nullptr;
+    WatchedCompressor* watchedCompressor = nullptr;
     WatchedPlaces* watchedReverbs = nullptr;
     HeardSettings heard; ///< Only for a song with automation.
     std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.

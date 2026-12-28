@@ -31,13 +31,14 @@ public:
     /// Lets the tracks go through the filters, EQs, compressors and pumpers, one after the other. Comes before addTo(),
     /// so that the other effects get what is left. `earlier` is what each track still plays of the song before, and
     /// goes through those of that song. `place` is that of the first frame, for the pumpers. No step may begin after
-    /// that frame. It is empty while the song stands still. The last two are for the screen, if there is one.
+    /// that frame. It is empty while the song stands still. The last three are for the screen, if there is one.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         const HeardRack& wanted,
         const std::optional<PlaceInPattern>& place,
         WatchedEq* watchedEq = nullptr,
-        WatchedPlaces* watchedCompressors = nullptr);
+        WatchedPlaces* watchedCompressors = nullptr,
+        WatchedCompressor* watchedCompressor = nullptr);
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
     /// the length of a step now, also while the song is stopped. The last one is for the screen, if there is one.
@@ -81,8 +82,9 @@ private:
         bool arriveInSilence(bool isQuiet);
         void letThrough(const TrackBlocks& tracks,
             const std::optional<PlaceInPattern>& place,
-            WatchedEq* watched = nullptr,
-            Squash* shown = nullptr);
+            WatchedEq* watchedEq = nullptr,
+            Squash* shown = nullptr,
+            WatchedCompressor* watchedCompressor = nullptr);
         void turnDown(float gain);
         void beginSteps() { eq.beginSteps(); }
         /// A compressor and a pumper hold no sound.

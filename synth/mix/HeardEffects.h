@@ -3,6 +3,7 @@
 #include "core/model/Eq.h"
 #include "core/model/Pumper.h"
 #include "core/model/Song.h"
+#include "core/model/TubeDrive.h"
 #include "synth/mix/HeardValue.h"
 
 #include <array>
@@ -74,6 +75,15 @@ struct HeardCompressor {
     friend bool operator==(const HeardCompressor&, const HeardCompressor&) = default;
 };
 
+struct HeardTubeDrive {
+    HeardValue drive;  ///< In percent, and the tone too.
+    HeardValue tone;
+    HeardValue volume; ///< In decibels.
+    bool isOn = true;
+
+    friend bool operator==(const HeardTubeDrive&, const HeardTubeDrive&) = default;
+};
+
 struct HeardPumper {
     bool sync = true;
     HeardValue steps; ///< It is rounded to whole ones.
@@ -106,6 +116,7 @@ HeardReverb asHeard(const Reverb& reverb);
 HeardFilter asHeard(const TrackFilter& filter);
 HeardEq asHeard(const Eq& eq);
 HeardCompressor asHeard(const Compressor& compressor);
+HeardTubeDrive asHeard(const TubeDrive& drive);
 HeardPumper asHeard(const Pumper& pumper);
 
 /// As the song has it, without any automation. Safe on the sound thread.
