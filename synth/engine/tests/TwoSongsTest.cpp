@@ -1,11 +1,10 @@
 // Two songs are open at once. What plays in one goes on while the other is in view, and nothing of one reaches the
 // other.
 
-#include "synth/engine/LiveEngine.h"
 #include "synth/engine/SongPlayer.h"
+#include "synth/engine/tests/TwoSongsRig.h"
 #include "synth/mix/Limiter.h"
 #include "tests/support/AllocationCount.h"
-#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -20,79 +19,7 @@
 #include <vector>
 
 using namespace iconsequence;
-
-namespace {
-
-constexpr double sampleRate = 48000;
-constexpr int blockFrames = 480;
-constexpr int framesInStep = 6000; // At 120 beats per minute.
-constexpr int blocksInStep = 13;   // A little more than one step.
-
-/// Notes on every track, with echoes. A quiet song leaves the limiter nothing to do.
-Song songWithNotes(int lowestPitch, Volume volume = Volume{10})
-{
-    Song song = songWithFourPatterns();
-    song.masterVolume = volume;
-    song.instruments[0].controls["release"] = 200.0;
-    for (int track = 0; track < trackCount; ++track) {
-        song.tracks[static_cast<std::size_t>(track)].sends[0] = Volume{track * 5};
-        for (int step = track % 3; step < stepCount; step += 3)
-            slotIn(song, 0, {track, step}) = Note{.pitch = Pitch{lowestPitch + track * 2}};
-    }
-    return song;
-}
-
-std::shared_ptr<const Song> shared(Song song)
-{
-    return std::make_shared<const Song>(std::move(song));
-}
-
-struct Sound {
-    std::vector<float> left, right;
-
-    void hear(LiveEngine& engine, int blocks = 1, int frames = blockFrames)
-    {
-        for (int block = 0; block < blocks; ++block) {
-            const std::size_t before = left.size();
-            left.resize(before + static_cast<std::size_t>(frames));
-            right.resize(left.size());
-            engine.process(left.data() + before, right.data() + before, frames);
-        }
-    }
-
-    float loudest() const { return std::max(loudestSample(left), loudestSample(right)); }
-    friend bool operator==(const Sound&, const Sound&) = default;
-};
-
-Sound sumOf(const Sound& one, const Sound& other)
-{
-    Sound sum = one;
-    for (std::size_t frame = 0; frame < sum.left.size(); ++frame) {
-        sum.left[frame] += other.left[frame];
-        sum.right[frame] += other.right[frame];
-    }
-    return sum;
-}
-
-/// An engine with the first song in view.
-struct Rig {
-    explicit Rig(const Song& song, double rate = sampleRate)
-    {
-        engine.prepare(rate, blockFrames);
-        engine.setSong(shared(song));
-    }
-
-    void openSecond(const Song& song)
-    {
-        engine.changeSongs();
-        engine.setSong(shared(song));
-    }
-
-    LiveEngine engine;
-    Sound sound;
-};
-
-} // namespace
+using namespace iconsequence::twosongs;
 
 TEST_CASE("the song that plays goes on to the last bit while the other one is opened, edited and left again")
 {
@@ -191,16 +118,15 @@ TEST_CASE("each song has its own playhead, commands and levels")
     CHECK(rig.engine.playheadInBackground().position == PlayPosition{0, 3});
 
     rig.engine.stop();
-    rig.engine.play({0, 20});
+    rig.engine.keyDown(0, Note{});
     CHECK(rig.engine.commandsSent() == before + 2);
     rig.sound.hear(rig.engine);
-    CHECK(rig.engine.playhead().position == PlayPosition{0, 20});
     CHECK(rig.engine.playheadInBackground().state == PlayState::playing);
     CHECK(std::ranges::any_of(rig.engine.takeLevels().tracks, [](float level) { return level > 0; }));
 
     rig.engine.changeSongs();
     CHECK(rig.engine.playhead().position == PlayPosition{0, 3});
-    CHECK(rig.engine.playheadInBackground().position == PlayPosition{0, 20});
+    CHECK(rig.engine.playheadInBackground().state == PlayState::stopped);
 }
 
 TEST_CASE("a song in the background that does not repeat stops at its end")
@@ -356,6 +282,9 @@ TEST_CASE("both songs go on after a change of sample rate")
     CHECK(rig.sound.loudest() > 0.001f);
     CHECK(rig.engine.playheadInBackground().state == PlayState::playing);
     CHECK(rig.engine.playheadInBackground().position == PlayPosition{0, 6});
+    rig.engine.changeSongs();
+    rig.engine.stop();
+    rig.engine.changeSongs();
     rig.engine.play({0, 9});
     rig.sound.hear(rig.engine);
     CHECK(rig.engine.playhead().position == PlayPosition{0, 9});
@@ -448,5 +377,7 @@ TEST_CASE("a second song can be opened and used while another thread plays")
         isEnding = true;
         soundThread.join();
         CHECK(isSane);
+        const bool isHeardHere = rig.engine.playhead().state == PlayState::playing;
+        CHECK_FALSE((isHeardHere && rig.engine.playheadInBackground().state == PlayState::playing));
     }
 }
