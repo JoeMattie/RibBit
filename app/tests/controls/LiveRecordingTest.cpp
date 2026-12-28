@@ -940,6 +940,36 @@ TEST_CASE("what still waits for its step is written before the back is in view, 
     CHECK(rig.steps() == "........");
 }
 
+TEST_CASE("a note stays armed while the song goes on after a recording, and its changes are Undo steps of their own")
+{
+    RecordingRig rig(8);
+    auto& workspace = rig.app.workspace;
+    rig.play();
+    rig.goTo(3 * stepMilliseconds - 40);
+    rig.press(Keys::screen);
+    REQUIRE(workspace.cursorFollows());
+    workspace.showSide(PatternSide::automation);
+    workspace.putAutomationNote({1, 6});
+    workspace.setArmed(true);
+    REQUIRE(workspace.isArmed());
+
+    rig.goTo(10 * stepMilliseconds + 20); // The pattern has come round, and the playhead was at the armed note.
+    CHECK(workspace.isArmed());
+    CHECK(rig.cursor() == "2:7");
+    const auto changes = [&] { return workspace.shownAutomation().at({1, 6}).changes; };
+    workspace.moveControl(*ControlName::from("track.3.volume"), 40.0);
+    CHECK(changes().size() == 1);
+
+    workspace.undo();
+    CHECK(changes().empty());
+    CHECK(rig.steps() == "...n-...");
+    workspace.undo();
+    CHECK(workspace.shownAutomation().empty());
+    CHECK(rig.steps() == "...n-...");
+    workspace.undo();
+    CHECK(rig.steps() == "........");
+}
+
 TEST_CASE("turning the pattern over ends a recording and its key, and on the back the cursor stays where it is")
 {
     RecordingRig rig(8);

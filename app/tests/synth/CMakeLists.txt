@@ -1,4 +1,5 @@
 iconsequence_app_test(synth SOURCES
+    ArmedNoteTest.cpp
     AutomationTextTest.cpp
     ChoosingSoundsTest.cpp
     ControlLayoutTest.cpp
@@ -6,10 +7,13 @@ iconsequence_app_test(synth SOURCES
     FineTuneTest.cpp
     HoldToHearTest.cpp
     InstrumentColourTest.cpp
+    MovedByHandTest.cpp
     NameUsedAgainTest.cpp
+    OscillatorChoiceTest.cpp
     OwnPresetsTest.cpp
     SameNameTest.cpp
     SetNotesTest.cpp
+    SongSoundsTest.cpp
     SoundListTest.cpp
     SynthDisplayTest.cpp
     SynthPageTest.cpp

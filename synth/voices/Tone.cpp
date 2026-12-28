@@ -21,8 +21,8 @@ void Tone::start(const Motion& motion, RandomStream noiseToUse)
     oscillatorCount = motion.oscillators().size();
     for (std::size_t index = 0; index < oscillatorCount; ++index) {
         const MovingPitch& pitch = motion.oscillators()[index];
-        const double startCycle = static_cast<double>(index) / mostChordNotes; // So that they make no loud peak.
-        oscillators[index].start(motion.source(), pitch.pitch(), pitch.loudness(), startCycle);
+        const double ofChord = static_cast<double>(index) / mostChordNotes; // So that they make no loud peak.
+        oscillators[index].start(motion.source(), pitch.pitch(), pitch.loudness(), motion.startCycle() + ofChord);
     }
     sub.start(subSource(motion), motion.subOscillator().pitch(), motion.subOscillator().loudness(), 0);
     shareOfOldSource.jumpTo(0);

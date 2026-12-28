@@ -22,10 +22,12 @@ const ControlInfo* infoOf(const ControlName& name)
     return control ? &controlInfo(*control) : nullptr;
 }
 
-// "LFO speed", because "Speed" alone would not say of what.
+// "LFO speed", because "Speed" alone would not say of what. An oscillator has a Volume as well.
 juce::String nameOf(const ControlInfo& info)
 {
     const auto name = toText(info.name);
+    if (info.control == Control::soundVolume)
+        return name + " of all four";
     const auto needsGroup = info.group == "LFO" || info.group == "Sweep" || info.control == Control::filterType;
     return needsGroup ? toText(info.group) + " " + name.toLowerCase() : name;
 }
@@ -48,7 +50,7 @@ juce::String ownerText(const ControlName& name)
     const juce::String number{name.number};
     switch (name.owner) {
     case Owner::instrument:
-        return "Instrument " + number;
+        return "Instrument " + number + (name.oscillator > 1 ? ", oscillator " + juce::String{name.oscillator} : "");
     case Owner::track:
         return "Track " + number;
     case Owner::master:
@@ -69,28 +71,40 @@ juce::String settingText(const ControlName& name)
     return "a control of a newer version";
 }
 
+bool isVolume(const std::optional<ControlName>& name)
+{
+    return name && name->owner != Owner::instrument && name->owner != Owner::ownInstrument && name->setting == "volume";
+}
+
+// "3" and "0.25". It is not known what they count.
+juce::String plainText(double number)
+{
+    const juce::String text{number};
+    return text.endsWith(".0") ? text.dropLastCharacters(2) : text;
+}
+
 juce::String valueOf(const std::optional<ControlName>& name, const ControlValue& stored)
 {
     if (const auto* info = name ? infoOf(*name) : nullptr)
         if (const auto value = valueFrom(*info, stored))
             return longValueText(*info, *value);
     if (const auto* number = std::get_if<double>(&stored))
-        return juce::String(juce::roundToInt(*number)) + "%";
+        return isVolume(name) ? juce::String(juce::roundToInt(*number)) + "%" : plainText(*number);
     if (const auto* text = std::get_if<std::string>(&stored))
         return toText(*text);
     return "?";
 }
 
-// Where the control stands among all of them.
-std::tuple<int, int, std::size_t> placeOf(const std::optional<ControlName>& name)
+// Where the control stands among all of them. Those of the whole sound come before its oscillators.
+std::tuple<int, int, int, std::size_t> placeOf(const std::optional<ControlName>& name)
 {
     if (!name)
-        return {std::numeric_limits<int>::max(), 0, 0};
+        return {std::numeric_limits<int>::max(), 0, 0, 0};
     const auto* info = infoOf(*name);
     const auto inOwner = info ? static_cast<std::size_t>(info->control) : placeInStrip(*name).value_or(controlCount);
     const auto isInstrument = name->owner == Owner::instrument || name->owner == Owner::ownInstrument;
     const auto kind = isInstrument ? 0 : name->owner == Owner::master ? 2 : 1;
-    return {kind, name->number, inOwner};
+    return {kind, name->number, info && info->ofWholeSound ? 0 : name->oscillator, inOwner};
 }
 
 juce::String shortNameOf(const std::optional<ControlName>& name)
@@ -116,7 +130,7 @@ std::vector<ChangeText> textOf(const ControlChanges& changes)
     for (const auto& [name, value] : all) {
         const auto control = name ? ownerText(*name) + ", " + settingText(*name)
                                   : juce::String{"Something of a newer version"};
-        texts.push_back({control, valueOf(name, *value)});
+        texts.push_back({control, valueOf(name, *value), name});
     }
     return texts;
 }

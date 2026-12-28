@@ -137,6 +137,37 @@ public:
     /// Puts an automation note there that changes nothing yet, unless there is one, and selects it. Only on the back.
     void putAutomationNote(SlotPosition);
 
+    // Arming. What a person moves while an automation note is armed goes into the note, and the settings of the song stay
+    // as they are. Each control asks here what it shows and tells here where it goes, so that it need not know which of
+    // the two it is.
+    /// Whether an automation note is selected, and nothing beside it.
+    bool canArm() const;
+    /// It also ends when anything else is selected or shown, and when the note is gone. The column stays on screen
+    /// meanwhile, also while the song plays on. In Instrument Track Lock Mode, setInstrument() leaves the cursor.
+    void setArmed(bool);
+    bool isArmed() const { return armed.has_value(); }
+    /// Another number whenever a note is armed or not armed any more. What a hand began before that was meant for
+    /// something else, so the rest of it must go nowhere.
+    int armings() const { return timesArmed; }
+    std::optional<SlotPosition> armedSlot() const { return armed ? std::optional(armed->slot) : std::nullopt; }
+    /// The settings that the controls show: those of the song, and over them what the armed note changes. The keys sound
+    /// with them too, but only while the song is stopped. Good until the next edit.
+    const Song& songOnControls() const;
+    /// Moves a control by hand, in the song or in the armed note. See change() about the slider.
+    bool moveControl(const ControlName&, const ControlValue&, HeldSlider = nullptr);
+    /// The same with the value that the song has already. The song stays as it is, but while an automation note lets
+    /// another one be heard, this brings back the one of the song.
+    void keepByHand(const ControlName&);
+    /// What the armed note gives to this control. None also when nothing is armed.
+    std::optional<ControlValue> valueInNote(const ControlName&) const;
+    /// The armed note does not change this control any more, so it shows what the song has.
+    void takeOutOfNote(const ControlName&, HeldSlider = nullptr);
+    /// The same for the note at the cursor, armed or not.
+    void takeOutOfNoteAtCursor(const ControlName&);
+    /// For something that a person changes and that an automation note cannot hold. While one is armed, says so and
+    /// returns true. Then the song must stay as it is, because nobody meant that.
+    bool refusesWhileArmed();
+
     // Cursor and selection. The cursor always lies inside the selection.
     SlotPosition cursor() const { return cursorPosition; }
     const SlotRect& selection() const { return selectedSlots; }
@@ -298,7 +329,8 @@ public:
     void setGlideAtCursor(bool);
     /// The current instrument, which new notes get. In Instrument Track Lock Mode, it is that of the cursor's track.
     InstrumentNumber instrument() const { return currentInstrument; }
-    /// Silent. In that mode, it moves the cursor to the track of this instrument, unless isDragging().
+    /// Silent. In that mode, it moves the cursor to the track of this instrument, unless isDragging(). While isArmed(),
+    /// the cursor stays with the note.
     void setInstrument(InstrumentNumber);
     /// Lets a waveform be heard that was just chosen: this note, on the cursor's track, for half a second. Silent
     /// while the song plays, and while something is held on that track, so that a choice never disturbs either.
@@ -568,6 +600,23 @@ private:
         std::shared_ptr<const Song> now; // As the last arrow left it, so that any other change shows.
     };
 
+    /// The note that takes what a person moves, and the pattern that has it on its back.
+    struct ArmedNote {
+        SlotPosition slot;
+        Identity pattern;
+    };
+    /// The song on the controls and what the armed note changes in it. They are made anew after each edit.
+    struct ArmedSettings {
+        std::shared_ptr<const Song> from, shown;
+        ControlChanges changes;
+    };
+    const AutomationNote* armedNote() const;
+    const ArmedSettings& settingsWhileArmed() const;
+    bool forgetArmed();
+    void tellControlsChanged();
+    void sendSong();
+    bool hearsArmedNote() const { return armed && !playing; }
+
     void turnOver(PatternSide);
     const SideCommands& commands() const { return commandsOn(sideInView); }
     SideBlock copyFrom(const SlotRect& slots) const
@@ -632,6 +681,9 @@ private:
     juce::TimedCallback wheelRests{[this] { goWhereWheelRests(); }};
     bool holdsCopy = false;             // This slot has got a copy by right click, so it need not be empty.
     PatternSide sideInView = PatternSide::notes;
+    std::optional<ArmedNote> armed;
+    int timesArmed = 0; // Counts the ends, too.
+    mutable ArmedSettings armedSettings;
     SlotPosition cursorPosition;
     SlotRect selectedSlots;
     std::deque<MovedSelection> movedSelections;

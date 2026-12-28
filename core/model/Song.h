@@ -53,8 +53,8 @@ struct Song {
     std::vector<Instrument> instruments;
 
     /// What a person puts into this song with Save as on the synth page. The sounds of the instruments are not
-    /// repeated here. This is room for a later feature: the app carries the list along, but does not show or
-    /// change it yet. Nothing plays from here, so the names have to differ, but not the identities.
+    /// repeated here. The commands for it are in core/edit/SavedSoundCommands.h. Nothing plays from here, so the
+    /// names have to differ, but not the identities.
     std::vector<Instrument> savedSounds;
 
     /// Sorted by their numbers.

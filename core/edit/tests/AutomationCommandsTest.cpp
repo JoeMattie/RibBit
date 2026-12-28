@@ -5,6 +5,7 @@
 #include <doctest/doctest.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace iconsequence;
@@ -227,4 +228,112 @@ TEST_CASE("nothing is done outside the grid, in a column that has gone, or with 
     checkRefused(editor, setGlideOfAutomation(0, outside, true));
     checkRefused(editor, pasteAutomation(0, {0, 0}, {}));
     checkRefused(editor, pasteAutomation(0, {0, 32}, {.tracks = 1, .steps = 1}));
+}
+
+TEST_CASE("one control is put into an automation note and taken out again, and the rest of the note stays")
+{
+    for (const bool isTrackLocked : {false, true}) {
+        CAPTURE(isTrackLocked);
+        const Song before = songWithNotes(isTrackLocked);
+        Editor editor(before);
+        const SlotPosition there{5, 9};
+        const ControlName cutoff = ControlName::from("instrument.6.cutoff").value();
+        checkRefused(editor, setInAutomationNote(0, there, cutoff, 400.0)); // There is no note yet.
+
+        REQUIRE(editor.apply(setAutomationNote(0, there, changing("master.volume", 10, true))).ok());
+        REQUIRE(editor.apply(setInAutomationNote(0, there, cutoff, 400.0)).ok());
+        REQUIRE(editor.apply(setInAutomationNote(0, there, cutoff, 500.0)).ok());
+        REQUIRE(editor.apply(setInAutomationNote(0, there, *ControlName::from("track.6.mute"), std::string("on"))).ok());
+        AutomationNote expected = changing("master.volume", 10, true);
+        expected.changes["instrument.6.cutoff"] = 500.0;
+        expected.changes["track.6.mute"] = std::string("on");
+        CHECK(backOf(editor) == Automation{{there, expected}});
+        CHECK(stored(editor, 1).at({1, 9}).changes.contains("own_track.2.mute") == isTrackLocked);
+
+        REQUIRE(editor.apply(takeOutOfAutomationNote(0, there, cutoff)).ok());
+        expected.changes.erase("instrument.6.cutoff");
+        CHECK(backOf(editor) == Automation{{there, expected}});
+        checkFrontsAreAsIn(before, editor);
+        CHECK(editor.song().tracks == before.tracks);
+        CHECK(editor.song().instruments == before.instruments);
+    }
+}
+
+TEST_CASE("an automation note has a whole volume, as the sound and the file do")
+{
+    Editor editor(songWithNotes());
+    const SlotPosition there{0, 0};
+    REQUIRE(editor.apply(setAutomationNote(0, there, {})).ok());
+    for (const char* text : {"master.volume", "track.3.volume"}) {
+        const ControlName volume = ControlName::from(text).value();
+        REQUIRE(editor.apply(setInAutomationNote(0, there, volume, 50.4)).ok());
+        CHECK(backOf(editor).at(there).changes.at(text) == ControlValue(50.0));
+    }
+}
+
+TEST_CASE("a control of a note can also be called by its own name in the pattern")
+{
+    for (const bool isTrackLocked : {false, true}) {
+        CAPTURE(isTrackLocked);
+        Editor editor(songWithNotes(isTrackLocked));
+        const SlotPosition there{5, 9};
+        const ControlName mute = ControlName::from("own_track.2.mute").value(); // In the second row, that is track 6.
+        REQUIRE(editor.apply(setAutomationNote(0, there, {})).ok());
+        const std::string on = "on", off = "off";
+        REQUIRE(editor.apply(setInAutomationNote(0, there, ControlName::from("track.6.mute").value(), on)).ok());
+        REQUIRE(editor.apply(setInAutomationNote(0, there, mute, off)).ok());
+        CHECK(backOf(editor).at(there).changes == ControlChanges{{"track.6.mute", off}});
+        REQUIRE(editor.apply(takeOutOfAutomationNote(0, there, mute)).ok());
+        CHECK(backOf(editor).at(there).changes.empty());
+    }
+}
+
+TEST_CASE("no control gets a value that it cannot have, neither in an automation note nor in the song")
+{
+    Editor editor(songWithNotes());
+    const SlotPosition there{0, 0};
+    REQUIRE(editor.apply(setAutomationNote(0, there, {})).ok());
+    const std::string on = "on";
+    const std::vector<std::pair<std::string, ControlValue>> wrong{{"master.volume", on}, {"master.volume", 101.0},
+        {"track.1.volume", -1.0}, {"track.1.mute", 1.0}, {"track.1.solo", std::string("yes")}, {"master.mute", on},
+        {"track.1.pan", 5.0}, {"instrument.1.cutoff", UnknownValue{"[]"}}};
+    for (const auto& [text, value] : wrong) {
+        CAPTURE(text);
+        const ControlName name = ControlName::from(text).value();
+        checkRefused(editor, setInAutomationNote(0, there, name, value));
+        checkRefused(editor, setControl(name, value));
+    }
+    checkRefused(editor, setControl(ControlName::from("own_track.1.volume").value(), 5.0));
+    checkRefused(editor, setControl(ControlName::from("instrument.9.cutoff").value(), 5.0));
+    const ControlName chord{.owner = ControlName::Owner::instrument, .number = 1, .setting = "chord"};
+    checkRefused(editor, setInAutomationNote(0, there, chord, std::string("major")));
+}
+
+TEST_CASE("by hand, a control changes the settings of the song")
+{
+    Editor editor(songWithNotes());
+    const std::string on = "on";
+    for (const auto& [text, value] : std::vector<std::pair<std::string, ControlValue>>{{"master.volume", 12.0},
+             {"track.3.volume", 34.0}, {"track.4.mute", on}, {"track.5.solo", on}, {"instrument.1.cutoff", 56.0}})
+        REQUIRE(editor.apply(setControl(ControlName::from(text).value(), value)).ok());
+    const Song& song = editor.song();
+    CHECK(song.masterVolume == Volume(12));
+    CHECK(song.tracks[2].volume == Volume(34));
+    CHECK(song.tracks[3].mute);
+    CHECK(song.tracks[4].solo);
+    CHECK(song.instruments[0].controls.at("cutoff") == ControlValue(56.0));
+}
+
+TEST_CASE("by hand, a control of another oscillator changes that one only, and needs one that has been on")
+{
+    Song song = songWithNotes();
+    song.instruments[0].controls = {{"cutoff", 100.0}};
+    song.instruments[0].otherOscillators[1] = {{"cutoff", 200.0}, {"oscillator", std::string("off")}};
+    Editor editor(song);
+    REQUIRE(editor.apply(setControl(ControlName::from("instrument.1.oscillator.3.cutoff").value(), 300.0)).ok());
+    const Instrument& instrument = editor.song().instruments[0];
+    CHECK(instrument.controls == song.instruments[0].controls);
+    CHECK(instrument.otherOscillators[1] == ControlValues{{"cutoff", 300.0}, {"oscillator", std::string("off")}});
+    checkRefused(editor, setControl(ControlName::from("instrument.1.oscillator.2.cutoff").value(), 300.0));
+    checkRefused(editor, setControl(ControlName::from("instrument.9.oscillator.2.cutoff").value(), 300.0));
 }
