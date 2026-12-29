@@ -103,6 +103,7 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.1.crusher.jitter", 40.0}}) == "FX 1 Crusher, Jitter = 40%");
     CHECK(linesOf({{"effect.1.crusher.clean_bass", 123.0}}) == "FX 1 Crusher, Clean bass = 123 Hz");
     CHECK(linesOf({{"effect.1.crusher.clean_bass", 0.0}}) == "FX 1 Crusher, Clean bass = Off");
+    CHECK(shortTextOf({{"effect.1.crusher.clean_bass", 123.0}}) == "Bass");
     CHECK(linesOf({{"master.effect.4.crusher.volume", 3.5}}) == "Master 4 Crusher, Volume = +3.5 dB");
     CHECK(linesOf({{"effect.8.fuzz.fuzz", 75.0}}) == "FX 8 Fuzz, Fuzz = 75%");
 
@@ -493,8 +494,26 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"effect.6.delay.ping_pong", std::string("on")}}) == "Ping");
     CHECK(shortTextOf({{"effect.6.delay.duck", 50.0}}) == "Duck");
     CHECK(shortTextOf({{"effect.6.pumper.sync", std::string("off")}}) == "Sync");
+    CHECK(shortTextOf({{"effect.6.crusher.clean_bass", 120.0}}) == "Bass");
     CHECK(shortTextOf({{"master.effect.4.maximizer.loudness", 6.0}}) == "Loud");
     CHECK(shortTextOf({{"effect.6.chorus.volume", 1.0}}) == "?");
     CHECK(shortTextOf({{"nobody knows", 1.0}}) == "?");
     CHECK(shortTextOf({{"instrument.6.cutoff", 1.0}, {"track.6.volume", 1.0}, {"master.volume", 1.0}}) == "3");
+}
+
+TEST_CASE("a note says when a setting of a crusher changes nothing at 48 kHz or at 16 bits")
+{
+    Song song;
+    song.effects[0] = Crusher{.bits = CrusherBits{16}, .rate = CrusherRate{48000}};
+    const auto lineOf = [&song](const ControlChanges& changes) { return inOneLine(textOf(changes, song).front()); };
+    CHECK(lineOf({{"effect.1.crusher.jitter", 40.0}}) == "FX 1 Crusher, Jitter: 40% (only below 48 kHz)");
+    CHECK(lineOf({{"effect.1.crusher.tone", 50.0}}) == "FX 1 Crusher, Tone: 50% (not at 16 bits and 48 kHz)");
+    CHECK(lineOf({{"effect.1.crusher.clean_bass", 120.0}}) ==
+          "FX 1 Crusher, Clean bass: 120 Hz (not at 16 bits and 48 kHz)");
+    song.effects[0] = Crusher{.bits = CrusherBits{8}, .rate = CrusherRate{48000}};
+    CHECK(lineOf({{"effect.1.crusher.jitter", 40.0}}) == "FX 1 Crusher, Jitter: 40% (only below 48 kHz)");
+    CHECK(lineOf({{"effect.1.crusher.tone", 50.0}}) == "FX 1 Crusher, Tone: 50%");
+    CHECK(lineOf({{"effect.1.crusher.clean_bass", 120.0}}) == "FX 1 Crusher, Clean bass: 120 Hz");
+    song.effects[0] = Crusher{};
+    CHECK(lineOf({{"effect.1.crusher.jitter", 40.0}}) == "FX 1 Crusher, Jitter: 40%");
 }

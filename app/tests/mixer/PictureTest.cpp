@@ -639,6 +639,7 @@ TEST_CASE("pictures of the pedal of the crusher, with little and with much crush
     keepToLookAt(page, "crusher-sharp-screen", 2.0f);
     keepToLookAt(page, "crusher-screen-at-125", 1.25f);
     REQUIRE(rig.app.workspace.change(setMasterEffect(3, Crusher{})));
+    test::deliverMessages();
     test::find<juce::Button>(page, "Show Master 4 8-Bit Hero (Crusher)").onClick();
     test::letTimeGoBy(300); // Until then, the effects of Master have no size.
     keepToLookAt(test::find<mixer::EffectCard>(page, "Master 4"), "crusher-alone-on-master", 4.0f);
