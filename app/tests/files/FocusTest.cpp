@@ -88,7 +88,6 @@ const auto windows = {"Song", "Mixer", "Edit", "Settings", "About"};
 
 TEST_CASE("Tab goes round inside a window or a panel, and never to the page behind")
 {
-    constexpr std::size_t moreThanItHas = 160;
     for (const auto* name : windows)
         for (const auto& key : {tab, tabBack}) {
             CAPTURE(std::string{name});
@@ -97,10 +96,11 @@ TEST_CASE("Tab goes round inside a window or a panel, and never to the page behi
             rig.open(name);
             CHECK(rig.isInPanel());
             const auto inside = juce::KeyboardFocusTraverser{}.getAllComponents(rig.panel());
-            REQUIRE(inside.size() < moreThanItHas);
+            REQUIRE_FALSE(inside.empty());
+            const auto roundAndMore = inside.size() + 10;
             std::set<juce::Component*> reached;
             bool wasAlwaysOnOneOfThem = true;
-            for (std::size_t press = 0; press < moreThanItHas; ++press) {
+            for (std::size_t press = 0; press < roundAndMore; ++press) {
                 rig.type(key);
                 auto* now = rig.isTypingNumber() ? rig.focused()->getParentComponent() : rig.focused();
                 wasAlwaysOnOneOfThem = wasAlwaysOnOneOfThem && std::ranges::find(inside, now) != inside.end();

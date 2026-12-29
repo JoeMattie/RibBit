@@ -42,14 +42,9 @@ float volumeForRepeats(const Delay& delay)
     return share(std::max(least, delay.volume.value()));
 }
 
-juce::String stepsText(EchoSteps time)
-{
-    return juce::String(time.value()) + (time.value() == 1 ? " step" : " steps");
-}
-
 float cornerOf(juce::Rectangle<float> bar)
 {
-    return std::min(EchoPlot::widthOfBar, bar.getHeight()) / 2;
+    return std::min(bar.getWidth(), bar.getHeight()) / 2;
 }
 
 constexpr float farthestLight = 9; // Around an echo.
@@ -122,7 +117,8 @@ void EchoPicture::followSound(bool hasMoved, double)
         repaint(plot().area().getSmallestIntegerContainer());
 }
 
-// However low an echo is, its point stands on its own side of the middle, or two could lie on each other.
+// However low an echo is, its point stands on its own side of the middle, or two could lie on each other. For the same
+// reason, the second point of a side stands a little behind its echo when that follows the first one very quickly.
 juce::Point<float> EchoPicture::placeOf(Point point) const
 {
     const auto ground = plot();
@@ -130,8 +126,9 @@ juce::Point<float> EchoPicture::placeOf(Point point) const
     const auto volume = share(now.volume.value());
     const auto level = isRepeats(point) ? volume * share(now.repeats.value()) : volume;
     const auto height = std::max(ground.heightOf(level), radiusOf(point));
-    const auto time = timeOf(now, isOfLeft(point)).value() * (isRepeats(point) ? 2 : 1);
-    return {ground.xOf(static_cast<float>(time)), ground.middle() + (isOfLeft(point) ? -height : height)};
+    const auto widthOfTime = static_cast<float>(timeOf(now, isOfLeft(point)).of(ground.stepWidth()));
+    const auto toSecond = isRepeats(point) ? std::max(widthOfTime, radiusOfTime + radiusOfRepeats) : 0.0f;
+    return {ground.xOf(0) + widthOfTime + toSecond, ground.middle() + (isOfLeft(point) ? -height : height)};
 }
 
 EchoPicture::Hint EchoPicture::hintOf(Point point) const
@@ -173,7 +170,7 @@ Delay EchoPicture::movedBy(Point point, const Delay& before, juce::Point<float> 
         return delay;
     }
     const auto stepsFurther = static_cast<double>(distance.x / ground.stepWidth());
-    (isLeft ? delay.left : delay.right) = point::nearest<EchoSteps>(timeOf(before, isLeft).value() + stepsFurther);
+    (isLeft ? delay.left : delay.right) = EchoSteps::nearest(timeOf(before, isLeft).inSteps() + stepsFurther);
     delay.volume = point::nearest<Volume>(ground.percentAfter(share(before.volume.value()), away));
     return delay;
 }
@@ -184,9 +181,9 @@ Delay EchoPicture::turnedBy(Point point, int notches) const
     if (isRepeats(point))
         delay.repeats = point::nearest<Repeats>(delay.repeats.value() + notches);
     else if (isOfLeft(point))
-        delay.left = point::nearest<EchoSteps>(delay.left.value() + notches);
+        delay.left = EchoSteps::at(delay.left.place() + notches);
     else
-        delay.right = point::nearest<EchoSteps>(delay.right.value() + notches);
+        delay.right = EchoSteps::at(delay.right.place() + notches);
     return delay;
 }
 
@@ -234,11 +231,13 @@ std::vector<EchoPicture::Kept::Echo> EchoPicture::echoesOf(const EchoPlot& groun
     const auto& delay = effect();
     std::vector<Kept::Echo> all;
     float level = share(delay.volume.value());
-    const int time = timeOf(delay, isLeft).value();
-    for (int number = 1; number * time <= EchoPlot::steps && ground.heightOf(level) >= lowest; ++number) {
-        const auto height = ground.heightOf(level), after = static_cast<float>(number * time);
-        const juce::Rectangle<float> bar{ground.xOf(after) - EchoPlot::widthOfBar / 2,
-                                         ground.middle() - (isLeft ? height : 0), EchoPlot::widthOfBar, height};
+    const auto time = timeOf(delay, isLeft);
+    // Where echoes follow each other quickly, thinner ones still stand apart.
+    const auto width = std::min(EchoPlot::widthOfBar, 0.7f * static_cast<float>(time.of(ground.stepWidth())));
+    for (int number = 1; time.of(number) <= EchoPlot::steps && ground.heightOf(level) >= lowest; ++number) {
+        const auto height = ground.heightOf(level), after = static_cast<float>(time.of(number));
+        const juce::Rectangle<float> bar{ground.xOf(after) - width / 2, ground.middle() - (isLeft ? height : 0), width,
+                                         height};
         const auto colour = delay.isOn ? colourOfEcho(number, delay.highCut) : look::fixed::meterMark.darker();
         all.push_back({isLeft, after, bar, colour, delay.isOn ? inFullLight(bar, colour, scale) : juce::Image{}});
         level *= share(delay.repeats.value());

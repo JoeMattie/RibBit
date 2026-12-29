@@ -84,6 +84,7 @@ const EffectButton& onButton(); // Every kind has it.
 const EffectKind* kindOf(const Effect&); // Null for an empty place.
 juce::String shortNameOf(const Effect&); // Empty for an empty place.
 
+juce::String stepsText(StepLength);      // Such as "1⅓ steps"
 juce::String gainText(int halfDecibels); // Such as "+3.5 dB"
 juce::String signedPercent(int amount);  // Such as "+40%"
 
