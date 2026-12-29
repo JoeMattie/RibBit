@@ -446,6 +446,12 @@ TEST_CASE("pictures of the effects of four tracks, above their faders and on the
     keep("beside-fx-1-8");
     test::find<juce::Button>(page, "Tracks 13-16 rack").onClick();
     keep("effects");
+    auto& nameOfStrip = test::find<juce::Button>(page, "Show Tracks 1-4 rack");
+    nameOfStrip.onClick();
+    nameOfStrip.setState(juce::Button::buttonOver);
+    keep("name-under-the-mouse");
+    nameOfStrip.setState(juce::Button::buttonNormal);
+    test::find<juce::Button>(page, "Tracks 13-16 rack").onClick();
     test::find<juce::Button>(page, "Edit Tracks 13-16 FX 1").onClick();
     keep("eq-large");
     test::find<juce::Button>(page, "Back to all effects").onClick();

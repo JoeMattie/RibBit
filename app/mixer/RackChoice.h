@@ -17,6 +17,8 @@ public:
     void resized() override;
 
     static int width(); // Of all of them side by side.
+    static juce::String titleOf(Rack); // Of anything that chooses this rack, as the tooltip.
+    static juce::String tooltipOf(Rack);
 
 private:
     juce::OwnedArray<juce::TextButton> buttons;
