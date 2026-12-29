@@ -251,6 +251,7 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .highCut = HighCut(dice.from(HighCut::lowest, HighCut::highest)),
                 .volume = Volume(dice.from(0, 100)),
                 .duck = DuckAmount(dice.oneIn(2) ? 0 : dice.from(0, 100)),
+                .shimmer = ShimmerAmount(dice.oneIn(2) ? 0 : dice.from(0, 100)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = TrackFilter{.type = static_cast<TrackFilter::Type>(dice.from(0, 2)),

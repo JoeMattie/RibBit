@@ -54,12 +54,22 @@ bool hasLaterBand(const Eq& eq)
     return false;
 }
 
+int versionFor(const Reverb& reverb)
+{
+    int version = reverbVersion;
+    if (reverb.duck != Reverb{}.duck)
+        version = std::max(version, duckVersion);
+    if (reverb.shimmer != Reverb{}.shimmer)
+        version = std::max(version, shimmerVersion);
+    return version;
+}
+
 int versionFor(const Effect& effect)
 {
     if (const auto* delay = std::get_if<Delay>(&effect))
         return delay->duck == Delay{}.duck ? effectsVersion : duckVersion;
     if (const auto* reverb = std::get_if<Reverb>(&effect))
-        return reverb->duck == Reverb{}.duck ? reverbVersion : duckVersion;
+        return versionFor(*reverb);
     if (const auto* filter = std::get_if<TrackFilter>(&effect))
         return filter->gain == TrackFilter{}.gain ? filterVersion : filterGainVersion;
     if (const auto* compressor = std::get_if<Compressor>(&effect)) {
@@ -379,6 +389,8 @@ void FileWriter::writeEffect(const Reverb& reverb)
     whole("high_cut", reverb.highCut.value());
     whole("volume", reverb.volume.value());
     writeDuck(reverb.duck);
+    if (reverb.shimmer != Reverb{}.shimmer)
+        whole("shimmer", reverb.shimmer.value());
     json.endObject();
 }
 

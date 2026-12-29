@@ -500,7 +500,7 @@ Reverb SongReader::readReverb(const std::string& part, JsonValue source)
     if (!source.exists())
         return reverb;
     FieldReader fields(
-        source, {"length_ms", "gap_sync", "gap_ms", "gap_steps", "low_cut", "high_cut", "volume", "duck"});
+        source, {"length_ms", "gap_sync", "gap_ms", "gap_steps", "low_cut", "high_cut", "volume", "duck", "shimmer"});
     reverb.length = fields.bounded("length_ms", reverb.length);
     reverb.gapSync = fields.flag("gap_sync", reverb.gapSync);
     reverb.gap = fields.bounded("gap_ms", reverb.gap);
@@ -510,6 +510,8 @@ Reverb SongReader::readReverb(const std::string& part, JsonValue source)
     reverb.volume = fields.bounded("volume", reverb.volume);
     if (fields.has("duck"))
         reverb.duck = fields.bounded("duck", reverb.duck);
+    if (fields.has("shimmer"))
+        reverb.shimmer = fields.bounded("shimmer", reverb.shimmer);
     notes.add(part, fields);
     return reverb;
 }

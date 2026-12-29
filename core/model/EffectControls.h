@@ -47,6 +47,8 @@ inline constexpr int sidechainVersion = 27;
 inline constexpr int duckVersion = 28;
 /// The same for a note that switches the Freeze of a reverb.
 inline constexpr int freezeVersion = duckVersion;
+/// Of a song with a reverb that has a Shimmer.
+inline constexpr int shimmerVersion = duckVersion;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {

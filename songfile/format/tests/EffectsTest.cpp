@@ -191,7 +191,7 @@ TEST_CASE("a song with a reverb opens, and is written back as it is")
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
     CHECK(song.song.effects[7]
         == Effect{Reverb{ReverbLength{3210}, true, ReverbGap{123}, ReverbGapSteps{7}, LowCut{345}, HighCut{6789},
-            Volume{61}, DuckAmount{0}, false}});
+            Volume{61}, DuckAmount{0}, ShimmerAmount{0}, false}});
 }
 
 TEST_CASE("only a song with a reverb gets the number of the reverb")
@@ -268,6 +268,28 @@ TEST_CASE("each Duck comes back from the file, which has it only when it does so
     }
 }
 
+TEST_CASE("Shimmer comes back from the file, which has it only when it does something, and a wrong one is repaired")
+{
+    Song song = opened(test::songWithReverb()).song;
+    auto& reverb = std::get<Reverb>(song.effects[7]);
+    for (const int amount : {0, 1, 50, 100}) {
+        CAPTURE(amount);
+        reverb.shimmer = ShimmerAmount{amount};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, "\"shimmer\"") == (amount > 0));
+        const OpenedSong again = opened(text);
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+    const std::string right = "\"shimmer\": 100";
+    for (const auto& [wrong, repaired] : {std::pair{"101", 100}, {"-1", 0}, {"\"much\"", 0}}) {
+        CAPTURE(wrong);
+        const OpenedSong again = opened(with(textOfSong(song), right, "\"shimmer\": " + std::string(wrong)));
+        CHECK(std::get<Reverb>(again.song.effects[7]).shimmer == ShimmerAmount{repaired});
+        CHECK(again.report.repairs.kept() == Lines{"FX 8: shimmer"});
+    }
+}
+
 TEST_CASE("a song with a filter opens, and is written back as it is, with each type")
 {
     using Type = TrackFilter::Type;
@@ -326,7 +348,9 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     CHECK(louderTubeDriveVersion > groupEffectsVersion);
     CHECK(sidechainVersion > eqTypesVersion);
     CHECK(duckVersion > sidechainVersion);
-    CHECK(songFile.version >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion, duckVersion}));
+    CHECK(shimmerVersion > sidechainVersion);
+    CHECK(songFile.version
+        >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion, duckVersion, shimmerVersion}));
     const auto check = [](const Effect& effect, int number, bool isNew) {
         const Song plain = opened(test::sampleSong()).song;
         for (int rack = 0; rack < 3; ++rack) {
@@ -352,7 +376,8 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     check(Delay{.duck = DuckAmount{1}}, duckVersion, true);
     check(Delay{.repeats = Repeats{1}}, duckVersion, false);
     check(Reverb{.duck = DuckAmount{100}, .isOn = false}, duckVersion, true);
-    check(Reverb{.length = ReverbLength{1000}}, duckVersion, false);
+    check(Reverb{.shimmer = ShimmerAmount{1}}, shimmerVersion, true);
+    check(Reverb{.length = ReverbLength{1000}}, std::min(duckVersion, shimmerVersion), false);
 }
 
 TEST_CASE("each half decibel of the Gain of a filter comes back from the file as it was")

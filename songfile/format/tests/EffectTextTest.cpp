@@ -26,7 +26,8 @@ std::vector<Effect> oneOfEach()
     eq.bands[1].gain = EqGain{-7};
     return {
         Delay{.left = EchoSteps{5}, .duck = DuckAmount{45}},
-        Reverb{.gapSync = true, .gapSteps = ReverbGapSteps{15}, .duck = DuckAmount{100}},
+        Reverb{.gapSync = true, .gapSteps = ReverbGapSteps{15}, .duck = DuckAmount{100},
+            .shimmer = ShimmerAmount{35}},
         TrackFilter{.type = TrackFilter::Type::band, .gain = FilterGain{15}},
         eq,
         Compressor{.ratio = CompressorRatio{11}, .mix = CompressorMix{35}},
