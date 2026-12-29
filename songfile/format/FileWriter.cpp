@@ -56,6 +56,8 @@ bool hasLaterBand(const Eq& eq)
 
 int versionFor(const Effect& effect)
 {
+    if (const auto* delay = std::get_if<Delay>(&effect))
+        return delay->left.isWhole() && delay->right.isWhole() ? effectsVersion : partsOfStepVersion;
     if (std::holds_alternative<Reverb>(effect))
         return reverbVersion;
     if (const auto* filter = std::get_if<TrackFilter>(&effect)) {
@@ -72,12 +74,12 @@ int versionFor(const Effect& effect)
         return hasLaterBand(*eq) ? eqTypesVersion : eqVersion;
     if (const auto* drive = std::get_if<TubeDrive>(&effect))
         return drive->volume > oldTopOfTubeDrive ? louderTubeDriveVersion : tubeDriveVersion;
-    if (std::holds_alternative<Pumper>(effect))
-        return pumperVersion;
+    if (const auto* pumper = std::get_if<Pumper>(&effect))
+        return pumper->steps.isWhole() ? pumperVersion : partsOfStepVersion;
     if (std::holds_alternative<Gate>(effect))
         return gateVersion;
-    if (std::holds_alternative<Tremolo>(effect))
-        return tremoloVersion;
+    if (const auto* tremolo = std::get_if<Tremolo>(&effect))
+        return tremolo->steps.isWhole() ? tremoloVersion : partsOfStepVersion;
     if (std::holds_alternative<Amp>(effect))
         return ampVersion;
     if (std::holds_alternative<Fuzz>(effect))
@@ -152,6 +154,7 @@ private:
 
     void text(std::string_view name, std::string_view value);
     void whole(std::string_view name, int value);
+    void steps(std::string_view name, StepLength value);
     void flag(std::string_view name, bool value);
     void colour(std::string_view name, const std::optional<OwnColour>& value);
 
@@ -350,8 +353,8 @@ void FileWriter::writeEffect(const Delay& delay)
     writeKind("delay", delay.isOn);
     json.name("settings");
     json.beginObject();
-    whole("left", delay.left.value());
-    whole("right", delay.right.value());
+    steps("left", delay.left);
+    steps("right", delay.right);
     whole("repeats", delay.repeats.value());
     whole("high_cut", delay.highCut.value());
     whole("volume", delay.volume.value());
@@ -454,7 +457,7 @@ void FileWriter::writeEffect(const Pumper& pumper)
     json.name("settings");
     json.beginObject();
     flag("sync", pumper.sync);
-    whole("speed_steps", pumper.steps.value());
+    steps("speed_steps", pumper.steps);
     json.name("speed_hz");
     json.number(pumper.speed.value() / 10.0);
     whole("depth", pumper.depth.value());
@@ -484,7 +487,7 @@ void FileWriter::writeEffect(const Tremolo& tremolo)
     json.name("settings");
     json.beginObject();
     flag("sync", tremolo.sync);
-    whole("speed_steps", tremolo.steps.value());
+    steps("speed_steps", tremolo.steps);
     json.name("speed_hz");
     json.number(tremolo.speed.value() / 10.0);
     whole("depth", tremolo.depth.value());
@@ -651,10 +654,11 @@ void FileWriter::writeSetting(const SettingRule* rule, const ControlValue& value
         json.compact(drawnWaveText(*wave), mostSize);
     else if (const auto* choice = std::get_if<std::string>(&value))
         json.text(*choice);
-    else if (rule && rule->whole && rule->partsInOne == 1)
-        json.whole(std::llround(std::get<double>(value)));
+    else if (const double number = std::get<double>(value);
+             rule && ((rule->whole && rule->partsInOne == 1) || (rule->isStepLength && number == std::round(number))))
+        json.whole(std::llround(number));
     else
-        json.number(std::get<double>(value));
+        json.number(number);
 }
 
 void FileWriter::writePattern(const Pattern& pattern)
@@ -749,6 +753,16 @@ void FileWriter::text(std::string_view name, std::string_view value)
 {
     json.name(name);
     json.text(value);
+}
+
+/// Whole ones have no decimals, as they always had.
+void FileWriter::steps(std::string_view name, StepLength value)
+{
+    json.name(name);
+    if (value.isWhole())
+        json.whole(std::llround(value.inSteps()));
+    else
+        json.number(value.inSteps());
 }
 
 void FileWriter::whole(std::string_view name, int value)

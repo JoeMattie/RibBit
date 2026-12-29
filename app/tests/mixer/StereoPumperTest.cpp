@@ -324,15 +324,15 @@ TEST_CASE("all of Speed takes as long a drag as 0 to 100%")
 {
     for (const bool sync : {true, false}) {
         CAPTURE(sync);
-        StereoRig rig{{.sync = sync, .steps = PumperSteps{1}, .speed = PumperSpeed{5}}};
+        StereoRig rig{{.sync = sync, .steps = PumperSteps::shortest(), .speed = PumperSpeed{5}}};
         rig.click(rig.key("Speed"));
         rig.pressDial();
         rig.dragUp(5 + 187);
-        CHECK(rig.pumper().steps.value() < 16);
+        CHECK(rig.pumper().steps < PumperSteps{16});
         CHECK(rig.pumper().speed.value() < 100);
         rig.dragUp(5 + 201);
         CHECK(rig.value() == (sync ? "Speed 16 steps" : "Speed 10 Hz"));
-        CHECK(rig.pumper().steps.value() == (sync ? 16 : 1)); // The other one keeps its number.
+        CHECK(rig.pumper().steps == (sync ? PumperSteps::longest() : PumperSteps::shortest())); // The other one stays.
         CHECK(rig.pumper().speed.value() == (sync ? 5 : 100));
         rig.release();
     }
@@ -603,6 +603,21 @@ TEST_CASE("the wheel over the dial and over the value goes by one small step, an
     const auto before = rig.pumper();
     rig.turnWheel(rig.key("Hold").getBounds().getCentre().toFloat(), 2);
     CHECK(rig.pumper() == before);
+}
+
+TEST_CASE("the wheel takes Speed from a beat down to a quarter of a step, and the glass says each part")
+{
+    StereoRig rig;
+    rig.click(rig.key("Speed"));
+    juce::StringArray said;
+    for (int notch = 0; notch < PumperSteps{4}.place(); ++notch) {
+        rig.turnWheel(onDial(0), -1);
+        said.add(rig.value().fromFirstOccurrenceOf("Speed ", false, false));
+    }
+    CHECK(said.joinIntoString(", ") ==
+          juce::String::fromUTF8("3 steps, 2⅔ steps, 2 steps, 1½ steps, 1⅓ steps, 1 step, ¾ step, ⅔ step, ½ step, "
+                                 "⅓ step, ¼ step"));
+    CHECK(rig.pumper() == Pumper{.steps = PumperSteps{1, 4}});
 }
 
 TEST_CASE("left and right on the pad go through all settings, and from the last one to the first")
@@ -984,7 +999,7 @@ TEST_CASE("the name of the stereo shines on the glass in place of the number, an
 
 TEST_CASE("the name of the stereo ends well before the words at its right, also when each setting is at its highest")
 {
-    StereoRig rig{{.steps = PumperSteps{PumperSteps::highest},
+    StereoRig rig{{.steps = PumperSteps::longest(),
                    .depth = PumperDepth{PumperDepth::highest},
                    .attack = PumperAttack{PumperAttack::highest},
                    .hold = PumperHold{PumperHold::highest},
@@ -1064,10 +1079,12 @@ TEST_CASE("a turn of the dial goes into an armed note for each setting, and Undo
             CHECK(key.amount() > usual);
             CHECK(key.isInNote());
             CHECK(rig.pumper() == Pumper{.sync = sync});
-            const bool isInHertz = name == "Speed" && !sync;
+            const double amount = name != "Speed" ? key.amount()
+                                  : sync          ? PumperSteps::at(key.amount()).inSteps()
+                                                  : key.amount() / 10.0;
             const auto setting = name == "Speed" ? juce::String{sync ? "speed_steps" : "speed_hz"} : name.toLowerCase();
             const auto control = ("effect.1.pumper." + setting).toStdString();
-            CHECK(rig.changes() == ControlChanges{{control, key.amount() / (isInHertz ? 10.0 : 1.0)}});
+            CHECK(rig.changes() == ControlChanges{{control, amount}});
 
             rig.undo();
             CHECK(rig.changes().empty());

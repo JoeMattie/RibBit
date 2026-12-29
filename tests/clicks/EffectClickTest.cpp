@@ -676,6 +676,7 @@ TEST_CASE("nothing that happens to a pumper clicks, and it does not click by its
              pumper.release = PumperRelease{100};
          })},
         {"speed", turn([](Pumper& pumper) { pumper.steps = PumperSteps{16}; })},
+        {"a quarter of a step", turn([](Pumper& pumper) { pumper.steps = PumperSteps{1, 4}; })},
         {"without Sync", turn([](Pumper& pumper) { pumper.sync = false; })},
         {"taken out", edit([](Song& edited) { edited.effects[1] = NoEffect{}; })},
         {"off and on", [&](Tape& tape) {
@@ -739,6 +740,7 @@ TEST_CASE("nothing that happens to a tremolo clicks, and it does not click by it
         {"shape", turn([](Tremolo& tremolo) { tremolo.shape = TremoloShape{0}; })},
         {"stereo", turn([](Tremolo& tremolo) { tremolo.stereo = TremoloStereo{100}; })},
         {"speed", turn([](Tremolo& tremolo) { tremolo.steps = TremoloSteps{7}; })},
+        {"a quarter of a step", turn([](Tremolo& tremolo) { tremolo.steps = TremoloSteps{1, 4}; })},
         {"without Sync", turn([](Tremolo& tremolo) { tremolo.sync = false; })},
         {"taken out", put(NoEffect{})},
         {"off and on", inTurn(off, 0.002, put(strong))},

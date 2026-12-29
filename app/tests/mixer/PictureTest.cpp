@@ -201,7 +201,7 @@ TEST_CASE("the Mixer button opens the mixer over the grid, and the settings of t
     turn("Track 4 send to FX 1", 60);
     turn("Track 4 send to FX 2", 100);
     turn("Track 16 send to FX 3", 8);
-    turn("FX 2 Delay Left", 4);
+    turn("FX 2 Delay Left", EchoSteps{4}.place());
     turn("FX 2 Delay Repeats", 55);
     turn("FX 2 Delay High cut", 20);
     turn("FX 3 Reverb Length", 42);
@@ -394,6 +394,38 @@ TEST_CASE("pictures of a delay while a song plays, when two echoes are heard and
     };
     CHECK(brightPixelsOf(atRest) > brightPixelsOf(loud));
     CHECK(brightPixelsOf(loud) > brightPixelsOf(quiet) + 10);
+}
+
+TEST_CASE("pictures of a delay with parts of a step, on its pedal and in its large view")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    buttonWithText(page, "Mixer").onClick();
+    struct Case {
+        const char* name;
+        EchoSteps left, right;
+    };
+    for (const auto& [name, left, right] :
+         {Case{"half-and-two-thirds", {1, 2}, {2, 3}}, Case{"quickest", {1, 4}, {1, 3}},
+          Case{"triplet-and-dotted", {4, 3}, {3, 2}}}) {
+        REQUIRE(rig.app.workspace.change(setEffect(0, Delay{.left = left, .right = right, .repeats = Repeats{70}})));
+        rig.deliverChanges();
+        const juce::String beginning = "delay-" + juce::String{name} + "-";
+        keepToLookAt(test::find<mixer::EffectCard>(page, "FX 1"), beginning + "pedal", 4.0f);
+        for (const bool isLarge : {false, true}) {
+            if (isLarge)
+                test::find<juce::Button>(page, "Edit FX 1").onClick();
+            for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+                page.setSize(size.x, size.y);
+                test::deliverMessages();
+                keepToLookAt(page, beginning + (isLarge ? "large-" : "page-") + juce::String(size.x) + "x" +
+                                       juce::String(size.y));
+            }
+        }
+        test::find<juce::TextButton>(page, "Back to all effects").onClick();
+    }
 }
 
 TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
@@ -946,6 +978,34 @@ TEST_CASE("pictures of the pedal of the tremolo, alone and on the page")
         keepToLookAt(pedal, "tremolo-" + state, 4.0f);
     }
     keepToLookAt(test::find<mixer::EffectCard>(page, "FX 2"), "tremolo-without-sync", 4.0f);
+}
+
+TEST_CASE("pictures of a pumper and a tremolo with a part of a step, alone and on the page")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    buttonWithText(page, "Mixer").onClick();
+    struct Case {
+        const char* name;
+        StepLength length;
+    };
+    for (const auto& [name, length] : {Case{"third", {1, 3}}, Case{"two-and-two-thirds", {8, 3}}}) {
+        REQUIRE(rig.app.workspace.change(setEffect(0, Pumper{.steps = StepLength{4}})));
+        REQUIRE(rig.app.workspace.change(setEffect(1, Tremolo{.steps = length})));
+        test::letTimeGoBy(50);
+        auto& speed = test::shownOf(test::find<mixer::SliderBox>(page, "FX 1 Pumper Speed"));
+        speed.setValue(length.place(), juce::sendNotificationSync);
+        test::letTimeGoBy(50);
+        const juce::String beginning = "parts-" + juce::String{name} + "-";
+        keepToLookAt(test::find<mixer::EffectCard>(page, "FX 1"), beginning + "pumper", 4.0f);
+        keepToLookAt(test::find<mixer::EffectCard>(page, "FX 2"), beginning + "tremolo", 4.0f);
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, beginning + "page-" + juce::String(size.x) + "x" + juce::String(size.y));
+        }
+    }
 }
 
 TEST_CASE("pictures of the neon of the tremolo over one glow, at a wave a second and at four")

@@ -44,6 +44,7 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"group.4.solo", on}}) == "Tracks 13-16, SOLO = on");
     CHECK(linesOf({{"master.volume", 100.0}}) == "Master, Volume = 100%");
     CHECK(linesOf({{"effect.1.delay.left", 1.0}}) == "FX 1 Delay, Left = 1 step");
+    CHECK(linesOf({{"effect.1.delay.left", 1.0 / 3}}) == juce::String::fromUTF8("FX 1 Delay, Left = ⅓ step"));
     CHECK(linesOf({{"effect.1.delay.high_cut", 2500.0}}) == "FX 1 Delay, High cut = 2.5 kHz");
     CHECK(linesOf({{"effect.8.reverb.length_ms", 1500.0}}) == "FX 8 Reverb, Length = 1.5 s");
     CHECK(linesOf({{"effect.8.reverb.gap_ms", 25.0}}) == "FX 8 Reverb, Gap = 25 ms");
@@ -66,6 +67,7 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.5.compressor.gain", 4.5}}) == "FX 5 Compressor, Gain = +4.5 dB");
     CHECK(linesOf({{"effect.6.pumper.depth", 70.0}}) == "FX 6 Pumper, Depth = 70%");
     CHECK(linesOf({{"effect.6.pumper.speed_steps", 8.0}}) == "FX 6 Pumper, Speed = 8 steps");
+    CHECK(linesOf({{"effect.6.pumper.speed_steps", 0.25}}) == juce::String::fromUTF8("FX 6 Pumper, Speed = ¼ step"));
     CHECK(linesOf({{"effect.6.pumper.speed_hz", 2.5}}) == "FX 6 Pumper, Speed = 2.5 Hz");
     CHECK(linesOf({{"effect.6.pumper.sync", off}}) == "FX 6 Pumper, Speed sync = Off");
     CHECK(linesOf({{"effect.6.pumper.on", off}}) == "FX 6 Pumper = Off");
@@ -79,6 +81,8 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.7.tube_drive.drive", 75.0}}) == "FX 7 Tube drive, Drive = 75%");
     CHECK(linesOf({{"effect.8.amp.treble", 75.0}}) == "FX 8 Amp, Treble = 75%");
     CHECK(linesOf({{"effect.8.tremolo.speed_steps", 3.0}}) == "FX 8 Tremolo, Speed = 3 steps");
+    CHECK(linesOf({{"effect.8.tremolo.speed_steps", 1.5}}) ==
+          juce::String::fromUTF8("FX 8 Tremolo, Speed = 1½ steps"));
     CHECK(linesOf({{"effect.8.tremolo.speed_hz", 6.5}}) == "FX 8 Tremolo, Speed = 6.5 Hz");
     CHECK(linesOf({{"master.effect.3.tremolo.stereo", 80.0}}) == "Master 3 Tremolo, Stereo = 80%");
     CHECK(linesOf({{"effect.8.fuzz.fuzz", 75.0}}) == "FX 8 Fuzz, Fuzz = 75%");

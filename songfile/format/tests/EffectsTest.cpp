@@ -160,8 +160,11 @@ TEST_CASE("effects that another program has written wrong are repaired")
     CHECK(repairsOf(tooMany) == Lines{"Track 1: sends"});
 
     const OpenedSong settings = opened(with(text, "\"left\": 6", "\"left\": 0"));
-    CHECK(std::get<Delay>(settings.song.effects[7]).left == EchoSteps{1});
+    CHECK(std::get<Delay>(settings.song.effects[7]).left == EchoSteps::shortest());
     CHECK(repairsOf(settings) == Lines{"FX 8: left"});
+    const OpenedSong rounded = opened(with(text, "\"left\": 6", "\"left\": 0.33"));
+    CHECK(std::get<Delay>(rounded.song.effects[7]).left == EchoSteps{1, 3});
+    CHECK(repairsOf(rounded) == Lines{"FX 8: left"});
 
     const OpenedSong places = opened(with(text, "\"place\": 8", "\"place\": 1"));
     CHECK(std::get<Delay>(places.song.effects[0]).repeats == Repeats{90});
@@ -323,6 +326,31 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     check(Compressor{.mix = CompressorMix{99}}, sidechainVersion, true);
     check(Compressor{.sidechain = CompressorSidechain{1}}, sidechainVersion, true);
     check(Compressor{.gain = CompressorGain{1}}, sidechainVersion, false);
+    CHECK(partsOfStepVersion > sidechainVersion);
+    CHECK(songFile.version >= partsOfStepVersion);
+    for (int place = 0; place < EchoSteps::count; ++place) {
+        CAPTURE(place);
+        const EchoSteps time = EchoSteps::at(place);
+        check(Delay{.left = time}, partsOfStepVersion, !time.isWhole());
+        check(Delay{.right = time}, partsOfStepVersion, !time.isWhole());
+        for (const bool sync : {true, false}) { // Speed in steps stays in the file without Sync, too.
+            check(Pumper{.sync = sync, .steps = time}, partsOfStepVersion, !time.isWhole());
+            check(Tremolo{.sync = sync, .steps = time}, partsOfStepVersion, !time.isWhole());
+        }
+    }
+}
+
+TEST_CASE("whole steps are written as they always were, and a third as the number that it is")
+{
+    Song song = opened(test::sampleSong()).song;
+    song.effects[0] = Delay{.left = EchoSteps{5}, .right = EchoSteps{1, 3}};
+    const std::string text = textOfSong(song);
+    CHECK(has(text, "\"left\": 5,"));
+    CHECK(has(text, "\"right\": 0.3333333333333333,"));
+    song.effects[0] = Pumper{.steps = PumperSteps{8, 3}};
+    song.effects[1] = Tremolo{.steps = TremoloSteps{5}};
+    CHECK(has(textOfSong(song), "\"speed_steps\": 2.6666666666666665,"));
+    CHECK(has(textOfSong(song), "\"speed_steps\": 5,"));
 }
 
 TEST_CASE("each half decibel of the Gain of a filter comes back from the file as it was")
@@ -512,7 +540,7 @@ TEST_CASE("the settings of a pumper that another program has written wrong are r
     };
     check("\"sync\": false", "\"sync\": 1", "sync", [](Pumper& pumper) { pumper.sync = true; });
     check("\"speed_steps\": 12", "\"speed_steps\": 0", "speed_steps",
-        [](Pumper& pumper) { pumper.steps = PumperSteps{1}; });
+        [](Pumper& pumper) { pumper.steps = PumperSteps::shortest(); });
     check("\"speed_hz\": 3.7", "\"speed_hz\": 3.71", "speed_hz", [](Pumper&) {});
     check("\"speed_hz\": 3.7", "\"speed_hz\": 1e300", "speed_hz",
         [](Pumper& pumper) { pumper.speed = PumperSpeed{100}; });

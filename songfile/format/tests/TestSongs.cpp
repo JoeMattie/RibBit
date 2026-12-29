@@ -290,7 +290,7 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Pumper{.sync = dice.oneIn(2),
-                .steps = PumperSteps(dice.from(PumperSteps::lowest, PumperSteps::highest)),
+                .steps = PumperSteps::at(dice.from(0, PumperSteps::count - 1)),
                 .speed = PumperSpeed(dice.from(PumperSpeed::lowest, PumperSpeed::highest)),
                 .depth = PumperDepth(dice.from(PumperDepth::lowest, PumperDepth::highest)),
                 .attack = PumperAttack(dice.from(PumperAttack::lowest, PumperAttack::highest)),
@@ -307,15 +307,15 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Tremolo{.sync = dice.oneIn(2),
-                .steps = TremoloSteps(dice.from(TremoloSteps::lowest, TremoloSteps::highest)),
+                .steps = TremoloSteps::at(dice.from(0, TremoloSteps::count - 1)),
                 .speed = TremoloSpeed(dice.from(TremoloSpeed::lowest, TremoloSpeed::highest)),
                 .depth = TremoloDepth(dice.from(TremoloDepth::lowest, TremoloDepth::highest)),
                 .shape = TremoloShape(dice.from(TremoloShape::lowest, TremoloShape::highest)),
                 .stereo = TremoloStereo(dice.from(TremoloStereo::lowest, TremoloStereo::highest)),
                 .isOn = dice.oneIn(2)};
         else
-            effect = Delay{.left = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
-                .right = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
+            effect = Delay{.left = EchoSteps::at(dice.from(0, EchoSteps::count - 1)),
+                .right = EchoSteps::at(dice.from(0, EchoSteps::count - 1)),
                 .repeats = Repeats(dice.from(Repeats::lowest, Repeats::highest)),
                 .highCut = HighCut(dice.from(HighCut::lowest, HighCut::highest)),
                 .volume = Volume(dice.from(0, 100)),

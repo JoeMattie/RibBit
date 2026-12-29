@@ -88,6 +88,16 @@ Number readParts(FieldReader& fields, std::string_view name, Number fallback, do
     return Number(static_cast<int>(parts));
 }
 
+StepLength readSteps(FieldReader& fields, std::string_view name, StepLength fallback)
+{
+    const JsonValue value = fields.any(name);
+    const auto number = value.number();
+    const StepLength length = number ? StepLength::nearest(*number) : fallback;
+    if (value.exists() && number != length.inSteps())
+        fields.markRepaired(name);
+    return length;
+}
+
 /// One that this app does not have counts as the first of `known`, which is that of a new effect. A file leaves that
 /// one out.
 template <typename Slope>
@@ -486,8 +496,8 @@ Delay SongReader::readDelay(const std::string& part, JsonValue source)
     if (!source.exists())
         return delay;
     FieldReader fields(source, {"left", "right", "repeats", "high_cut", "volume"});
-    delay.left = fields.bounded("left", delay.left);
-    delay.right = fields.bounded("right", delay.right);
+    delay.left = readSteps(fields, "left", delay.left);
+    delay.right = readSteps(fields, "right", delay.right);
     delay.repeats = fields.bounded("repeats", delay.repeats);
     delay.highCut = fields.bounded("high_cut", delay.highCut);
     delay.volume = fields.bounded("volume", delay.volume);
@@ -610,7 +620,7 @@ Pumper SongReader::readPumper(const std::string& part, JsonValue source)
     FieldReader fields(
         source, {"sync", "speed_steps", "speed_hz", "depth", "attack", "hold", "release", "shape", "shift"});
     pumper.sync = fields.flag("sync", pumper.sync);
-    pumper.steps = fields.bounded("speed_steps", pumper.steps);
+    pumper.steps = readSteps(fields, "speed_steps", pumper.steps);
     pumper.speed = readParts(fields, "speed_hz", pumper.speed, 10);
     pumper.depth = fields.bounded("depth", pumper.depth);
     pumper.attack = fields.bounded("attack", pumper.attack);
@@ -643,7 +653,7 @@ Tremolo SongReader::readTremolo(const std::string& part, JsonValue source)
         return tremolo;
     FieldReader fields(source, {"sync", "speed_steps", "speed_hz", "depth", "shape", "stereo"});
     tremolo.sync = fields.flag("sync", tremolo.sync);
-    tremolo.steps = fields.bounded("speed_steps", tremolo.steps);
+    tremolo.steps = readSteps(fields, "speed_steps", tremolo.steps);
     tremolo.speed = readParts(fields, "speed_hz", tremolo.speed, 10);
     tremolo.depth = fields.bounded("depth", tremolo.depth);
     tremolo.shape = fields.bounded("shape", tremolo.shape);
