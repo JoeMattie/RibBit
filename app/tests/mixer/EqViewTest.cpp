@@ -354,7 +354,7 @@ TEST_CASE("a drag with the right button changes Q, up is narrower, and a click w
     CHECK(rig.eq().bands[2].q > EqQ{10});
     expected.bands[2].q = rig.eq().bands[2].q;
     CHECK(rig.eq() == expected);
-    hand.moveBy(40.0f, slip + 60.0f);
+    hand.moveBy(0.0f, slip + 60.0f);
     CHECK(rig.eq().bands[2].q < EqQ{10});
     expected.bands[2].q = rig.eq().bands[2].q;
     CHECK(rig.eq() == expected);
@@ -363,6 +363,29 @@ TEST_CASE("a drag with the right button changes Q, up is narrower, and a click w
     hand.release();
     rig.app.workspace.undo();
     CHECK(rig.eq() == Eq{});
+}
+
+TEST_CASE("a drag with the right button to the side changes Q as well, right is narrower, and both ways add up")
+{
+    const auto qAfter = [](float right, float down) {
+        EqRig rig;
+        rig.open();
+        Hand hand{*rig.curve(), juce::ModifierKeys::rightButtonModifier};
+        hand.press(rig.curve()->placeOf(1000, 0));
+        hand.moveBy(right, down);
+        hand.release();
+        Eq expected;
+        expected.bands[2].q = rig.eq().bands[2].q;
+        CHECK(rig.eq() == expected);
+        return expected.bands[2].q;
+    };
+    constexpr float way = slip + 30.0f;
+    CHECK(qAfter(way, 0) > EqQ{10});
+    CHECK(qAfter(way, 0) == qAfter(0, -way));
+    CHECK(qAfter(-way, 0) < EqQ{10});
+    CHECK(qAfter(-way, 0) == qAfter(0, way));
+    CHECK(qAfter(way, -way) == qAfter(0, -way - 30));
+    CHECK(qAfter(way, way) == EqQ{10});
 }
 
 TEST_CASE("the wheel over a point changes its Q, and elsewhere it changes nothing")

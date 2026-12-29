@@ -252,6 +252,7 @@ TEST_CASE("each Play out of silence sounds the same with effects on Master")
     SUBCASE("an amp") { effects[3] = Amp{.gain = AmpGain{80}}; }
     SUBCASE("a gate") { effects[3] = Gate{.threshold = GateThreshold{-40}, .attack = GateAttack{100}}; }
     SUBCASE("a tremolo") { effects[3] = Tremolo{.steps = TremoloSteps{3}}; }
+    SUBCASE("a fuzz") { effects[3] = Fuzz{.drive = FuzzDrive{80}}; }
     Rig rig(withMaster(songWithNotes(50), effects));
     const Sound first = played(rig.engine);
     rig.engine.stop();

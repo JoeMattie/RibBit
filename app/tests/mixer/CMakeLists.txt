@@ -15,6 +15,7 @@ iconsequence_app_test(mixer SOURCES
     GroupPlacesTest.cpp
     HeardSquashTest.cpp
     HeardTonesTest.cpp
+    HitsForTheEyeTest.cpp
     LargeViewStaysTest.cpp
     LevelBlocksTest.cpp
     LevelMetersTest.cpp

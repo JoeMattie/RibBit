@@ -20,6 +20,16 @@ StereoBlock twoSides(std::vector<float>& samples, int frames)
     return StereoBlock{all.first(half), all.last(half)}.part(0, frames);
 }
 
+/// The loudest sample that any track lets into a place with these amounts.
+float loudestOf(const TrackBlocks& tracks, const std::array<HeardValue, trackCount>& amounts)
+{
+    float loudest = 0;
+    for (std::size_t track = 0; track < tracks.size(); ++track)
+        if (amounts[track].now > 0)
+            loudest = std::max(loudest, amounts[track].now * tracks[track].loudest());
+    return loudest;
+}
+
 template <typename Settings, typename Sound, typename... More>
 void followIfWanted(
     Sound& sound, const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts, More... more)
@@ -55,7 +65,8 @@ void EffectRack::filter(const TrackBlocks& tracks,
     WatchedPlaces* watchedCompressors,
     WatchedCompressor* watchedCompressor,
     WatchedPlaces* watchedGates,
-    WatchedPlaces* watchedReverbs)
+    WatchedPlaces* watchedReverbs,
+    WatchedPlaces* watchedLoudnessIn)
 {
     bool isQuiet = true; // Nothing rings yet up to here. What rings in one place goes into all after it.
     for (std::size_t number = 0; number < places.size(); ++number) {
@@ -71,6 +82,10 @@ void EffectRack::filter(const TrackBlocks& tracks,
         const bool showsSquash =
             watchedCompressors != nullptr && squashes(wanted.effects[number]) && isSwitchedOn(wanted.effects[number]);
         const bool showsDoors = watchedGates != nullptr && isGateOn(wanted.effects[number]);
+        if (watchedLoudnessIn != nullptr) {
+            const float loudest = showsLoudnessIn(wanted.effects[number]) ? loudestOf(tracks, amounts) : 0;
+            watchedLoudnessIn->show(number, loudest / fullLevel, loudest / fullLevel);
+        }
         const bool hasAmpOnScreen =
             watchedReverbs != nullptr && std::holds_alternative<HeardAmp>(wanted.effects[number]);
         Squash squash;
@@ -104,6 +119,7 @@ void EffectRack::Passage::follow(
     followIfWanted<HeardGate>(gate, wanted, amounts);
     followIfWanted<HeardTremolo>(tremolo, wanted, amounts, stepFrames);
     followIfWanted<HeardAmp>(amp, wanted, amounts);
+    followIfWanted<HeardFuzz>(fuzz, wanted, amounts);
 }
 
 bool EffectRack::Passage::arriveInSilence(bool isQuiet)
@@ -128,6 +144,8 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     arriveIfQuiet(tremolo);
     isQuiet = isQuiet && amp.isSilent();
     arriveIfQuiet(amp);
+    isQuiet = isQuiet && fuzz.isSilent();
+    arriveIfQuiet(fuzz);
     return isQuiet;
 }
 
@@ -148,6 +166,7 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     gate.letThrough(tracks, shownDoors);
     tremolo.letThrough(tracks, place);
     amp.letThrough(tracks, loudestOfAmp);
+    fuzz.letThrough(tracks);
 }
 
 /// A pumper and a tremolo go by the song and not by the sound, so they stay as they are. A compressor goes by all
@@ -163,6 +182,7 @@ void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>
     tubeDrive.turnDown(gains);
     gate.turnDown(gains);
     amp.turnDown(gains);
+    fuzz.turnDown(gains);
 }
 
 void EffectRack::Passage::forgetSound()

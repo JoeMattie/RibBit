@@ -157,7 +157,7 @@ struct HeardTremolo {
 };
 
 using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor,
-    HeardTubeDrive, HeardPumper, HeardGate, HeardTremolo, HeardAmp, HeardMaximizer>;
+    HeardTubeDrive, HeardPumper, HeardGate, HeardTremolo, HeardAmp, HeardFuzz, HeardMaximizer>;
 
 /// Not for an effect that is off, and not for an empty place.
 inline bool isSwitchedOn(const HeardEffect& effect)
@@ -182,6 +182,12 @@ inline bool squashes(const HeardEffect& effect)
 {
     return std::holds_alternative<HeardCompressor>(effect) || std::holds_alternative<HeardPumper>(effect)
         || std::holds_alternative<HeardMaximizer>(effect);
+}
+
+/// Whether it is switched on and has a picture of how loud the sound is that goes into it.
+inline bool showsLoudnessIn(const HeardEffect& effect)
+{
+    return std::holds_alternative<HeardTubeDrive>(effect) && isSwitchedOn(effect);
 }
 
 /// Everything that the rack goes by.
