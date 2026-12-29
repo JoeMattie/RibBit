@@ -42,8 +42,12 @@ struct SongWithSnare {
     SongWithSnare()
     {
         SoundsApp app{folders};
-        // The app takes no new ones before it has read those that are there.
-        REQUIRE(app.rig.waitUntil([&] { return app.instrument.saveAs("Snare", {SoundFolder::Kind::own}).ok(); }));
+        // The app takes no new ones before it has read those that are there. Once it is saved, the name is taken.
+        bool isSaved = false;
+        REQUIRE(app.rig.waitUntil([&] {
+            isSaved = isSaved || app.instrument.saveAs("Snare", {SoundFolder::Kind::own}).ok();
+            return isSaved;
+        }));
         REQUIRE(app.rig.waitUntil([&] { return soundFileOf("Snare").existsAsFile(); }));
         app.rig.saveIn(bus);
     }
