@@ -243,6 +243,23 @@ TEST_CASE("a note that dies away ends in silence in the crusher, also at 1 bit")
     }
 }
 
+TEST_CASE("a soft note right after a loud one is soon heard in the crusher, also at 1 bit")
+{
+    for (const auto [decibels, wait] : {std::pair{-32.0, std::size_t{720}}, {-42.0, std::size_t{960}}}) {
+        const Sound soft = tone(Wave::sine, 2, 480, decibels, 20);
+        Sound sound = tone(Wave::sine, 2, 480, -12, 10);
+        const std::size_t begins = sound.size();
+        sound.insert(sound.end(), soft.begin(), soft.end());
+        for (const float bits : {1.0f, 2.0f, 4.0f}) {
+            CAPTURE(decibels);
+            CAPTURE(bits);
+            const Sound after = afterwards(sound, {.bits{bits}, .rate{fullRate}, .tone{100}});
+            const auto wave = [&](const Sound& from) { return std::span(from).subspan(begins + wait, 480); };
+            CHECK(std::abs(loudnessOf(wave(after)) - loudnessOf(wave(sound))) < 4);
+        }
+    }
+}
+
 TEST_CASE("the part of a track that goes past the crusher comes out as late as the rest")
 {
     const Sound sound = tone(Wave::sine, 60, 480, -6); // Four samples are half of its wave.

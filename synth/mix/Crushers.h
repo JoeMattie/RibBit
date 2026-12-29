@@ -32,9 +32,12 @@ struct CrusherRates {
     /// What to add to each of them for a jump of 1. The jump is `early` before the fourth of them, from 0 to 1.
     Jump jumpAt(float early) const;
 
+    static constexpr std::size_t partsOfLoudness = 4;
+
     double sampleRate;
     int framesOfRest; ///< So long after the last sound, nothing is left that anybody could hear.
-    float louderLasts; ///< What is left of the loudest point after one frame.
+    int framesOfPart;  ///< The loudest point counts for `partsOfLoudness` of these parts, and then it falls.
+    float louderLasts; ///< What is left of it after each frame of its fall.
     float stillStep;   ///< The share of the way that direct current goes in one frame.
 
 private:
@@ -84,6 +87,8 @@ private:
 
     void startAnew(std::size_t lane, const CrusherRates& rates);
     void hold(std::size_t track, const CrusherKnobs& knobs, const CrusherRates& rates);
+    void followLoudness(const Lanes& sound, const CrusherRates& rates);
+    void beginPartOfLoudness(std::size_t track);
     static std::size_t at(std::size_t place) { return place % framesKept; }
 
     LaneRests rests;
@@ -92,7 +97,16 @@ private:
     Ring heldLater{};  ///< What is held when each of the next frames comes out.
     Ring jumpsLater{}; ///< What the jumps add to it.
     Lanes held{};
-    Lanes loudest{}; ///< How far the sound has gone up or down lately.
+
+    /// How far the sound has gone up or down lately. The loudest point counts for some milliseconds, so that the steps
+    /// keep their size within a low wave. Then it falls fast, so that a soft note right after a loud one is not lost.
+    Lanes loudest{};
+    Lanes loudestInPart{}; ///< In the part that is under way.
+    Lanes loudestBefore{}; ///< In all of the parts before.
+    std::array<Lanes, CrusherRates::partsOfLoudness - 1> partsBefore{};
+    std::array<int, laneCount / trackSides> framesInPart{};
+    std::array<std::size_t, laneCount / trackSides> partsDone{};
+
     Lanes dulled{};
     Lanes still{}; ///< Direct current. A thin pulse gets some, because its low side is less than one step.
 
