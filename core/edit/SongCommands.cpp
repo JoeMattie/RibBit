@@ -2,6 +2,7 @@
 
 #include "core/edit/NewPattern.h"
 #include "core/edit/Refused.h"
+#include "core/model/Racks.h"
 
 #include <algorithm>
 #include <functional>
@@ -195,12 +196,6 @@ Command changeTrackGroup(std::string label, int row, std::function<void(TrackGro
             }};
 }
 
-template <std::size_t count>
-bool isIn(const std::array<Effect, count>& effects, int place)
-{
-    return place >= 0 && static_cast<std::size_t>(place) < effects.size();
-}
-
 Error noSuchEffectPlace()
 {
     return refused("There is no such place for an effect.");
@@ -219,38 +214,12 @@ Status switchTo(bool isOn, Effect& effect)
     return std::visit(change, effect);
 }
 
-/// `place` counts the rack and Master in one row, as Song::effectPresets does. Null when there is no such place.
-Effect* findEffect(Song& song, int place)
-{
-    const int onMaster = place - effectPlaceCount;
-    if (isIn(song.masterEffects, onMaster))
-        return &song.masterEffects.at(onMaster);
-    return isIn(song.effects, place) ? &song.effects.at(place) : nullptr;
-}
+constexpr int noPlace = -1;
 
-/// `effects` is a list of places in the song, and `first` is where it begins when all are counted in one row.
-template <typename Places>
-Command putEffect(Places Song::*effects, int first, int place, Effect effect)
+/// Such as 9 for the second one of Master. `index` counts from 0.
+int placeInRack(Rack rack, int index)
 {
-    return {"Effect", std::nullopt, [effects, first, place, effect](Song& song) -> Status {
-                if (!isIn(song.*effects, place))
-                    return noSuchEffectPlace();
-                auto& there = (song.*effects).at(place);
-                if (there.index() != effect.index())
-                    song.effectPresets.value.at(first + place).reset(); // It was for the other kind.
-                there = effect;
-                return Done{};
-            }};
-}
-
-template <typename Places>
-Command switchOver(Places Song::*effects, int place, bool isOn)
-{
-    return {isOn ? "Effect on" : "Effect off", std::nullopt, [effects, place, isOn](Song& song) -> Status {
-                if (!isIn(song.*effects, place))
-                    return noSuchEffectPlace();
-                return switchTo(isOn, (song.*effects).at(place));
-            }};
+    return index >= 0 && index < placesIn(rack) ? firstPlaceOf(rack) + index : noPlace;
 }
 
 } // namespace
@@ -343,7 +312,7 @@ Command setSend(int track, int place, Volume amount)
     return {"Send", std::nullopt, [track, place, amount](Song& song) -> Status {
                 if (!isTrack(track))
                     return noSuchTrack();
-                if (!isIn(song.effects, place))
+                if (placeInRack(Rack::tracks, place) == noPlace)
                     return noSuchEffectPlace();
                 song.tracks.at(track).sends.at(place) = amount;
                 return Done{};
@@ -352,39 +321,61 @@ Command setSend(int track, int place, Volume amount)
 
 Command setEffect(int place, Effect effect)
 {
-    if (isOnlyForMaster(effect))
-        return {"Effect", std::nullopt, [](Song&) -> Status { return refused("This effect is only for Master."); }};
-    return putEffect(&Song::effects, 0, place, effect);
+    return setEffectAt(placeInRack(Rack::tracks, place), effect);
 }
 
 Command switchEffect(int place, bool isOn)
 {
-    return switchOver(&Song::effects, place, isOn);
+    return switchEffectAt(placeInRack(Rack::tracks, place), isOn);
 }
 
-Command setMasterEffect(int place, Effect effect)
+Command setEffectAt(int place, Effect effect)
 {
-    return putEffect(&Song::masterEffects, effectPlaceCount, place, effect);
+    return {"Effect", std::nullopt, [place, effect](Song& song) -> Status {
+                if (!isPlaceOfEffect(place))
+                    return noSuchEffectPlace();
+                if (!canStandIn(effect, rackOf(place)))
+                    return refused("This effect is only for Master.");
+                Effect& there = effectAt(song, place);
+                if (there.index() != effect.index())
+                    song.effectPresets.value.at(place).reset(); // It was for the other kind.
+                there = effect;
+                return Done{};
+            }};
 }
 
-Command switchMasterEffect(int place, bool isOn)
+Command switchEffectAt(int place, bool isOn)
 {
-    return switchOver(&Song::masterEffects, place, isOn);
+    return {isOn ? "Effect on" : "Effect off", std::nullopt, [place, isOn](Song& song) -> Status {
+                if (!isPlaceOfEffect(place))
+                    return noSuchEffectPlace();
+                return switchTo(isOn, effectAt(song, place));
+            }};
 }
 
 Command chooseEffectPreset(int place, Effect settings, Identity preset)
 {
     return {"Preset", std::nullopt, [place, settings, preset](Song& song) -> Status {
-                Effect* effect = findEffect(song, place);
-                if (effect == nullptr)
+                if (!isPlaceOfEffect(place))
                     return noSuchEffectPlace();
-                if (effect->index() != settings.index())
+                Effect& effect = effectAt(song, place);
+                if (effect.index() != settings.index())
                     return refused("This preset is for another effect.");
-                const bool isOn = isSwitchedOn(*effect);
-                *effect = settings;
+                const bool isOn = isSwitchedOn(effect);
+                effect = settings;
                 song.effectPresets.value.at(place) = preset;
-                return switchTo(isOn, *effect);
+                return switchTo(isOn, effect);
             }};
+}
+
+Command setMasterEffect(int place, Effect effect)
+{
+    return setEffectAt(placeInRack(Rack::master, place), effect);
+}
+
+Command switchMasterEffect(int place, bool isOn)
+{
+    return switchEffectAt(placeInRack(Rack::master, place), isOn);
 }
 
 Command addColumn(int place)

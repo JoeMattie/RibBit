@@ -357,23 +357,24 @@ void MixerPanel::connect(mixer::LargeView& view, int place)
     using Settings = mixer::LargeView::Settings;
     for (const auto& each : view.boxes())
         connectSetting(place, each);
+    for (const auto& each : view.buttons())
+        connectButton(place, each);
+    view.beforePress = [this] { showSong(); };
     view.isInNote = [this, place](std::string_view id) {
         const auto* control = mixer::controlOf(effectIn(context.editor.song(), place), id);
         return control != nullptr && context.workspace.valueInNote(ofEffect(place, *control)).has_value();
     };
-    view.onPress = [this, place](const mixer::EffectButton& button) {
-        if (open) // Another effect can have come there a moment ago.
-            press(place, button);
-    };
-    view.beforePress = [this] { showSong(); };
     view.onGrab = [this, place](const Settings& ofPoint) { grabPoint(place, ofPoint); };
     view.onMove = [this, &view, place](const Settings& ofPoint, const Effect& effect) {
         movePoint(view, place, ofPoint, effect);
     };
     view.onTakeBack = [this] { takePointBack(); };
     view.onLetGo = [this] {
+        const bool hidesTheSong = std::ranges::any_of(heldAtPoint, &Held::isBack);
         heldAtPoint.clear();
         letGo();
+        if (hidesTheSong)
+            showEffects(context.workspace.songOnControls());
     };
     view.onTakeOutOfNote = [this, place](const Settings& ofPoint) {
         std::vector<ControlName> names;
@@ -526,7 +527,7 @@ void MixerPanel::move(const juce::Component& slider, const ControlName& name, co
         showSong(); // Or the slider would stay where the hand has it, and say so again with each movement.
 }
 
-/// For which effects there are, and for a button that an automation note cannot hold.
+/// For which effects there are.
 void MixerPanel::putInto(int place, const Effect& effect)
 {
     const int inItsRow = mixer::numberOf(place) - 1;
@@ -574,11 +575,7 @@ const EffectControl* MixerPanel::controlOf(int place, const mixer::EffectButton&
 
 void MixerPanel::press(int place, const mixer::EffectButton& button)
 {
-    if (button.id == nullptr) {
-        Effect changed = effectIn(context.editor.song(), place); // What is shown can be what automation has made of it.
-        button.press(changed);
-        putInto(place, changed);
-    } else if (const auto* control = controlOf(place, button)) { // Another effect can have come a moment ago.
+    if (const auto* control = controlOf(place, button)) { // Another effect can have come a moment ago.
         const bool wasLit = mixer::isLit(button, effectIn(context.workspace.songOnControls(), place));
         press(ofEffect(place, *control), control->stored(button.choice.value_or(wasLit ? 0 : 1)));
     }
@@ -801,11 +798,14 @@ void MixerPanel::showWhatIsInNote()
     show(board.masterStrip(), mixer::masterVolume());
     for (const auto& [box, name] : boxes)
         box->showInNote(isInNote(name), context.workspace.noteFor(name));
-    for (int place = 0; place < cards.size(); ++place) {
-        for (const auto& [button, setting] : cards[place]->rackButtons()) {
+    const auto showButtons = [&](int place, const std::vector<mixer::ButtonOfSetting>& buttons) {
+        for (const auto& [button, setting] : buttons) {
             const auto* control = controlOf(place, setting);
             button.showInNote(control != nullptr && isInNote(ofEffect(place, *control)));
         }
+    };
+    for (int place = 0; place < cards.size(); ++place) {
+        showButtons(place, cards[place]->rackButtons());
         cards[place]->showEditInNote(
             std::ranges::any_of(behindEdit(place, effectIn(context.editor.song(), place)), isInNote));
     }
@@ -816,6 +816,7 @@ void MixerPanel::showWhatIsInNote()
     };
     if (std::ranges::any_of(heldAtPoint, goesElsewhere))
         open->view.forgetInput();
+    showButtons(open->place, open->view.buttons());
     open->view.showWhatIsInNote();
 }
 
