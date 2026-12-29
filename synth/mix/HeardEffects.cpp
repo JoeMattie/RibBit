@@ -148,6 +148,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardAmp::gain>,
     write<&HeardAmp::bass>,
     write<&HeardAmp::mid>,
+    write<&HeardAmp::sweetSpot>,
     write<&HeardAmp::treble>,
     write<&HeardAmp::volume, 2>,
     write<&HeardFuzz::isOn>,

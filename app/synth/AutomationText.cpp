@@ -265,6 +265,8 @@ juce::String shortNameOf(const SettingInRack& inRack)
         return "Freq";
     if (name == "Loudness")
         return "Loud";
+    if (name == "Sweet spot")
+        return "Sweet";
     return name.replace("High ", "Hi ")
         .replace("Low ", "Lo ")
         .replace("Gap sync", "Sync")

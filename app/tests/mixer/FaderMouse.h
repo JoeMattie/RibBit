@@ -11,9 +11,10 @@ class FaderMouse {
 public:
     explicit FaderMouse(juce::Slider& faderToUse) : fader(faderToUse) {}
 
-    void press(float y)
+    void press(float y) { pressAt({20.0f, y}); }
+    void pressAt(juce::Point<float> place)
     {
-        now = pressedAt = {20.0f, y};
+        now = pressedAt = place;
         fader.mouseDown(event(false));
     }
     void moveTo(float y) { moveTo(juce::Point{now.x, y}); }

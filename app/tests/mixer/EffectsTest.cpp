@@ -32,7 +32,7 @@ const juce::StringArray reverbSettingNames{"Length", "Gap", "Low cut", "High cut
 const juce::StringArray compressorSettingNames{"Threshold", "Ratio", "Attack", "Release",
                                                "Gain",      "Mix",   "Sidechain"};
 const juce::StringArray tubeDriveSettingNames{"Drive", "Tone", "Volume"};
-const juce::StringArray ampSettingNames{"Gain", "Bass", "Mid", "Treble", "Volume"};
+const juce::StringArray ampSettingNames{"Gain", "Bass", "Mid", "Sweet spot", "Treble", "Volume"};
 const juce::StringArray fuzzSettingNames{"Drive", "Fuzz", "Tone", "Volume"};
 const juce::StringArray pumperSettingNames{"Depth", "Attack", "Hold", "Release", "Shape", "Shift"}; // Beside Speed.
 const juce::StringArray gateSettingNames{"Threshold", "Attack", "Hold", "Release"};
@@ -640,13 +640,39 @@ TEST_CASE("an amp from the list of the plus has its usual settings, and Undo tak
         CHECK(rig.isShown(rig.setting(6, name, "Amp")));
         texts.add(textOf(rig.setting(6, name, "Amp")));
     }
-    CHECK(texts.joinIntoString(", ") == "50%, 50%, 50%, 50%, 0.0 dB");
+    CHECK(texts.joinIntoString(", ") == "50%, 50%, 50%, 525 Hz, 50%, 0.0 dB");
 
     rig.app.workspace.undo();
     rig.deliverChanges();
     CHECK(rig.effect(6) == Effect{NoEffect{}});
     CHECK(rig.plus(6).isVisible());
     CHECK_FALSE(rig.isShown(rig.setting(6, "Gain", "Amp")));
+}
+
+TEST_CASE("Sweet spot goes from 150 Hz to 4 kHz, and a hand and a double click find back to where it began")
+{
+    EffectsRig rig;
+    rig.add("Amp", 2);
+    auto& box = rig.setting(2, "Sweet spot", "Amp");
+    CHECK(box.getTooltip().contains("Which middle tones Mid makes louder or quieter."));
+    FaderMouse mouse{box};
+    const auto turn = [&](int notches) {
+        mouse.turnWheel(notches);
+        rig.deliverChanges();
+        return textOf(box);
+    };
+    CHECK(turn(1) == "580 Hz");
+    CHECK(turn(-1) == "525 Hz");
+    CHECK(rig.effect(2) == Effect{Amp{}});
+    CHECK(turn(-1) == "470 Hz");
+    CHECK(turn(1) == "525 Hz");
+    CHECK(turn(-100) == "150 Hz");
+    CHECK(rig.effect(2) == Effect{Amp{.sweetSpot = AmpSweetSpot{150}}});
+    CHECK(turn(100) == "4 kHz");
+    CHECK(rig.effect(2) == Effect{Amp{.sweetSpot = AmpSweetSpot{4000}}});
+    mouse.doubleClick();
+    rig.deliverChanges();
+    CHECK(rig.effect(2) == Effect{Amp{}});
 }
 
 TEST_CASE("each setting of an amp changes only what it is called, and one drag is one step to undo")
@@ -675,6 +701,9 @@ TEST_CASE("each setting of an amp changes only what it is called, and one drag i
     expected = before;
     expected.mid = AmpMid{100};
     check("Mid", "100%", expected);
+    expected = before;
+    expected.sweetSpot = AmpSweetSpot{4000};
+    check("Sweet spot", "4 kHz", expected);
     expected = before;
     expected.treble = AmpTreble{100};
     check("Treble", "100%", expected);

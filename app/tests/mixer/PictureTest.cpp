@@ -434,7 +434,11 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
     test::Rig rig;
     PageView page{rig.model};
     REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
-    const Amp dirty{.gain = AmpGain{70}, .bass = AmpBass{55}, .mid = AmpMid{35}, .treble = AmpTreble{60}};
+    const Amp dirty{.gain = AmpGain{70},
+                    .bass = AmpBass{55},
+                    .mid = AmpMid{35},
+                    .treble = AmpTreble{60},
+                    .sweetSpot = AmpSweetSpot{920}};
     Amp quiet = dirty;
     quiet.volume = AmpVolume{-24}; // In half decibels.
     for (const auto& command :
@@ -457,10 +461,28 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
     }
     page.setSize(1280, 800);
     keepToLookAt(page, "mixer-amp-sharp-screen", 2.0f);
-    test::find<juce::Button>(page, "Show Master 4 Grand Touring (Amp)").onClick(); // Until then, the effects of Master have no size.
-    test::letTimeGoBy(300);
+    const auto keepShown = [&page](const juce::String& link, const juce::String& name) {
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            test::find<juce::Button>(page, link).onClick();
+            test::letTimeGoBy(1000);
+            keepToLookAt(page, "mixer-amp-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y));
+        }
+    };
+    keepShown("Show FX 3 Grand Touring (Amp), off", "off");
+    keepShown("Show Master 4 Grand Touring (Amp)", "on-master"); // Until then, the effects of Master have no size.
     keepAlone("Master 4", "amp-on-master", -27); // About in the middle of its dial.
-    keepToLookAt(page, "mixer-amp-on-master-1280x800");
+    REQUIRE(rig.app.workspace.change(setMasterEffect(3, Amp{.isOn = false})));
+    test::deliverMessages();
+    keepShown("Show Master 4 Grand Touring (Amp), off", "off-on-master");
+
+    test::HiddenWindow window{page};
+    auto& lever = test::find<mixer::FootSwitch>(page, "Master 4 on");
+    window.pressAt(lever, {12, 33}, 1000);
+    window.dragTo(lever, {12, 21}, 1010); // Not quite to the middle.
+    keepToLookAt(page, "mixer-amp-lever-in-hand-1280x800");
+    keepToLookAt(test::find<mixer::EffectCard>(page, "Master 4"), "amp-lever-in-hand", 4.0f);
+    window.releaseAt(lever, {12, 21}, 1020);
 }
 
 TEST_CASE("pictures of the places of effects in all columns, with effects that are on and off")
