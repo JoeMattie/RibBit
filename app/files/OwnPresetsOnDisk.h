@@ -20,6 +20,7 @@ struct OwnPlace {
     juce::File inDocuments; // The same folder in AppFolders::homeInDocuments.
     int levelsBelowHome = 1;
     juce::String settings = {}; // Ends the names of the settings that are only about these files.
+    juce::String inChosen = {}; // The folder for them in the one that the person chooses. Empty for that one itself.
 };
 OwnPlace placeOf(const AppFolders&, const RulesFor<Instrument>&);
 OwnPlace placeOf(const AppFolders&, const RulesFor<NamedEffect>&);

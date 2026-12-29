@@ -55,7 +55,7 @@ std::unique_ptr<OwnEffects> AppModel::openEffects()
             if (!std::exchange(*wasTold, true))
                 all->sayItIsNotReadable(error);
         };
-        desk.finishBeforeClosing(*list);
+        desk.finishPresetsBeforeClosing(*list);
         return list;
     });
 }

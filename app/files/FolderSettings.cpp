@@ -113,7 +113,7 @@ FolderSettings::FolderSettings(SongDesk& desk)
     for (auto* folder : desk.chosenFolders())
         addAndMakeVisible(rows.add(new Row(desk, *folder)));
     explanation.setText(
-        "Choosing another folder moves no file. The songs and sounds in the usual folder can still be used.",
+        "Choosing another folder moves no file. The songs, sounds and presets in the usual folder can still be used.",
         juce::dontSendNotification);
     explanation.setFont(look::font::label());
     look::setColour(explanation, juce::Label::textColourId, &look::Skin::textQuiet);
