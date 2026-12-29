@@ -15,6 +15,7 @@ set(tests
     tests/AutomationTest.cpp
     tests/CommandOrderTest.cpp
     tests/EffectsTest.cpp
+    tests/GateTest.cpp
     tests/HalfSpeedTest.cpp
     tests/HeardValuesTest.cpp
     tests/InboxTest.cpp
@@ -30,6 +31,7 @@ set(tests
     tests/SeveralOscillatorsTest.cpp
     tests/StepTimesTest.cpp
     tests/TakeoverTest.cpp
+    tests/TrackGroupsTest.cpp
     tests/TrackLockEditsTest.cpp
     tests/TrackLockTest.cpp
     tests/TwoSongsTest.cpp

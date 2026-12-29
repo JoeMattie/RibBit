@@ -36,11 +36,12 @@ float loudestSample(std::span<const float> samples)
     return loudest;
 }
 
-FaderPlaces fadersOf(const std::array<TrackSettings, trackCount>& settings, Volume master)
+FaderPlaces fadersOf(const Song& song)
 {
-    FaderPlaces places{.isSilent = silentTracks(settings), .master = placeOf(master)};
-    std::ranges::transform(
-        settings, places.tracks.begin(), [](const TrackSettings& track) { return placeOf(track.volume); });
+    FaderPlaces places{.isSilent = silentTracks(song), .master = placeOf(song.masterVolume)};
+    const auto placeOfVolume = [](const auto& settings) { return placeOf(settings.volume); };
+    std::ranges::transform(song.tracks, places.tracks.begin(), placeOfVolume);
+    std::ranges::transform(song.trackGroups, places.groups.begin(), placeOfVolume);
     return places;
 }
 
@@ -84,9 +85,11 @@ void Mixer::endEffects()
 
 void Mixer::leaveSong()
 {
+    std::array<float, rowCount> groups{};
+    std::ranges::transform(groupGains, groups.begin(), &SmoothGain::now);
     const StereoBlock last = roomForEnd();
     const float gain = masterGain.now();
-    if (masterEffects.leaveSong(last, effects.leaveSong(last, gain), gain))
+    if (masterEffects.leaveSong(last, effects.leaveSong(last, gain, groups), gain))
         add(ends.roomForAnother(), last, gain);
     startAfresh();
 }
@@ -94,6 +97,7 @@ void Mixer::leaveSong()
 void Mixer::startAfresh()
 {
     isFirstMix = true;
+    groupsJump = !effects.isRingingInTracks();
     masterJumps = !effects.isRinging() && !masterEffects.isRinging();
     masterEffects.startAfresh(effects.isRinging());
     effects.startAfresh();
@@ -102,9 +106,23 @@ void Mixer::startAfresh()
 std::array<float, trackCount> Mixer::faders() const
 {
     std::array<float, trackCount> now{};
-    std::ranges::transform(
-        gains, now.begin(), [this](const SmoothGain& gain) { return gain.now() * masterGain.now(); });
+    for (std::size_t track = 0; track < now.size(); ++track)
+        now[track] = gains[track].now() * groupGains[track / tracksInPattern].now() * masterGain.now();
     return now;
+}
+
+void Mixer::turnDownGroups(const TrackBlocks& tracks)
+{
+    for (std::size_t group = 0; group < groupGains.size(); ++group) {
+        const auto four = std::span(tracks).subspan(group * tracksInPattern, tracksInPattern);
+        for (int frame = 0; frame < tracks[0].frames(); ++frame) {
+            const float now = groupGains[group].next();
+            for (const StereoBlock& track : four) {
+                track.left[frame] *= now;
+                track.right[frame] *= now;
+            }
+        }
+    }
 }
 
 void Mixer::addClick(StereoBlock out, std::span<const float> samples)
@@ -149,9 +167,12 @@ Levels Mixer::mix(const MixSettings& settings,
         earlier,
         settings.rack,
         settings.place,
-        settings.onScreen.eq,
+        settings.onScreen.sound,
         settings.onScreen.compressors,
         settings.onScreen.compressor);
+    for (std::size_t group = 0; group < groupGains.size(); ++group)
+        follow(groupGains[group], faders.groups[group], isFirstMix && groupsJump);
+    turnDownGroups(tracks);
 
     out.clear();
     Levels levels;
@@ -166,7 +187,7 @@ Levels Mixer::mix(const MixSettings& settings,
                 std::abs(right + earlier[track].right[frame])});
         }
     }
-    effects.addTo(out, tracks, settings.rack, settings.stepFrames, settings.onScreen.reverbs);
+    effects.addTo(out, tracks, settings.rack, settings.stepFrames, settings.onScreen.reverbs, settings.onScreen.sends);
     masterEffects.letThrough(
         out, settings.masterEffects, settings.stepFrames, settings.place, settings.onScreen);
     follow(masterGain, faders.master, isFirstMix && masterJumps);

@@ -68,6 +68,7 @@ void EffectControls::add(const EffectSetting& setting, size_t placeOnPedal)
         how = juce::String("Drag") + way + " to change. Double-click to return to " + usual + ".";
     }
     box->explain(juce::String(setting.explanation) + ".\n" + how);
+    waysToChange.add(how);
     box->setExplicitFocusOrder(getNumChildComponents() + 1); // As in the rows, wherever it stands on a pedal.
     addChildComponent(box);
 }
@@ -125,6 +126,7 @@ void EffectControls::show(const Effect& effect)
     for (const auto& row : kind.rows) {
         handOverKeyboard(row, nextBox);
         for (const auto& setting : row.settings) {
+            const auto& way = waysToChange.getReference(nextBox);
             auto* box = sliders[nextBox++];
             box->setVisible(!isBox && setting.isShown(effect));
             if (!box->isVisible())
@@ -133,6 +135,8 @@ void EffectControls::show(const Effect& effect)
             box->showAmount(setting.read(effect));
             if (setting.exactText != nullptr)
                 box->showExactly(setting.exactText(effect));
+            if (setting.explanationNow != nullptr)
+                box->explain(setting.explanationNow(effect) + (setting.counts(effect) ? "\n" + way : juce::String{}));
         }
         for (const auto& button : row.buttons)
             buttons[nextButton++]->setToggleState(isLit(button, effect), juce::dontSendNotification);
@@ -201,7 +205,8 @@ void EffectControls::paint(juce::Graphics& g)
     const auto underRows = getLocalBounds().withTrimmedTop(rows * rowHeight());
     const auto& text = hint.isNotEmpty() ? hint : note;
     const int lines = hint.isNotEmpty() ? 5 : 2;
-    g.drawFittedText(text, underRows.reduced(2, spaceBetweenRows), juce::Justification::centredLeft, lines, 1.0f);
+    // Under four rows, two lines need all the height that is left, or their letters get tiny.
+    g.drawFittedText(text, underRows.reduced(2, 0), juce::Justification::centredLeft, lines, 1.0f);
 }
 
 void EffectControls::resized()

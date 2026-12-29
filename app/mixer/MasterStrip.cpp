@@ -1,5 +1,4 @@
 #include "MasterStrip.h"
-#include "ListOfKinds.h"
 #include "TrackStrip.h"
 
 namespace iconsequence::mixer {
@@ -68,11 +67,17 @@ void MasterStrip::press(PlaceButton& button, int place)
 {
     if (!button.isEmpty())
         return onShowEffect(place);
-    openListOfKinds(button, place, [this, &button, place](const EffectKind& kind) {
+    const auto isStillEmpty = [this, &button] {
         beforePutIn();
-        if (button.isEmpty()) // Undo may have brought an effect back while the list was open.
-            onPutIn(place, kind.usual);
-    });
+        return button.isEmpty();
+    };
+    list.open(button, place, isStillEmpty, [this, place](const EffectKind& kind) { onPutIn(place, kind.usual); });
+}
+
+void MasterStrip::forgetInput()
+{
+    VolumeControl::forgetInput();
+    list.close();
 }
 
 void MasterStrip::showEffects(const ChainPlaces& effects)
@@ -91,6 +96,11 @@ void MasterStrip::showPlaces(bool areShown)
 void MasterStrip::focusPlace(int place)
 {
     places[numberOf(place) - 1]->grabKeyboardFocus();
+}
+
+bool MasterStrip::hasFocusAt(int place) const
+{
+    return places[numberOf(place) - 1]->hasKeyboardFocus(false);
 }
 
 void MasterStrip::resized()

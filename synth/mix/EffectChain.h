@@ -21,10 +21,11 @@ namespace iconsequence {
 
 /// What the pictures of effects want to know. Null for each that nobody looks at.
 struct EffectsOnScreen {
-    WatchedEq* eq = nullptr;
+    WatchedSound* sound = nullptr;
     WatchedPlaces* compressors = nullptr;
     WatchedCompressor* compressor = nullptr;
     WatchedPlaces* reverbs = nullptr;
+    WatchedSends* sends = nullptr; ///< Only of the rack.
 };
 
 /// The sound of a ChainPlaces. One whole sound goes through all of its effects, from the first to the last. A delay and
@@ -74,7 +75,7 @@ public:
     /// Whether anything can still come without new sound.
     bool isRinging() const;
     bool isSilent() const;
-    /// The same, and each compressor, pumper and maximizer has let go completely.
+    /// The same, and each compressor, pumper and maximizer has let go completely, and each gate is shut.
     bool isAtRest() const;
 
 private:
@@ -126,7 +127,7 @@ private:
             return !endsGoingInOfSongBefore.isEmpty() || !passageOfSongBefore.isSilent()
                 || !maximizerOfSongBefore.isSilent();
         }
-        /// Something that bends the sound gets an end together with what comes next. False when nothing does.
+        /// Something that needs the whole sound gets an end together with what comes next. False when nothing does.
         bool takeEnd(StereoBlock last);
 
         Leftovers endsGoingIn; ///< See takeEnd().

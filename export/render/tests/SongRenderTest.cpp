@@ -337,6 +337,26 @@ TEST_CASE("a render has every sample of playback through a pumper, and is as lon
     CHECK(sound != dry);
 }
 
+TEST_CASE("a render has every sample of playback through a gate, and does not wait until that is shut")
+{
+    const Song dry = shortNoteInLastBlock();
+    Song song = dry;
+    constexpr Gate slow{.threshold = GateThreshold{-40},
+        .attack = GateAttack{20},
+        .hold = GateHold{1000},
+        .release = GateRelease{2000}};
+    SUBCASE("in the rack")
+    {
+        song.effects[0] = slow;
+        song.tracks[0].sends[0] = Volume{100};
+    }
+    SUBCASE("on Master") { song.masterEffects[0] = slow; }
+    checkEndMatchesPlayback(song, 48000);
+    const auto sound = renderedLeft(song, 48000);
+    CHECK(sound.size() == renderedLeft(dry, 48000).size());
+    CHECK(sound != renderedLeft(dry, 48000));
+}
+
 TEST_CASE("a render does not begin later or get longer with a maximizer on Master, and has every sample of playback")
 {
     Song song = heldNoteSong(1000);

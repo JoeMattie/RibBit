@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EffectControls.h"
+#include "ListOfKinds.h"
 #include "pedals/EditButton.h"
 #include "pedals/FootSwitch.h"
 
@@ -20,7 +21,8 @@ public:
     bool hasRadar() const { return std::holds_alternative<Compressor>(shown); }
     bool hasStereo() const { return std::holds_alternative<Pumper>(shown); }
     void showSquashed(float decibels);          // How much quieter either of them makes the sound at this moment.
-    void danceTo(std::optional<int> halfSteps); // How far the song is in its pattern, for the dolphins of a pumper.
+    // How far the song is in its pattern, for the picture of a pumper. Empty for the one that rests.
+    void danceTo(std::optional<int> halfSteps);
     bool hasOcean() const { return std::holds_alternative<Reverb>(shown); }
     void showNeedle(float decibels); // How loud a reverb is at this moment, on its gauge.
     void swimOn(double seconds);     // The fish in its window. They rest while it is switched off.
@@ -29,7 +31,15 @@ public:
     void standAsBox(bool); // Instead of the pedal, while the settings of the large view stand beside it.
     void showEditInNote(bool); // An automation note changes something that only the large view shows.
     void focusEdit();
-    void forgetInput(); // Forgets a drag. For another song, which it was not meant for.
+    void focusNearby(); // For when the keyboard comes from the card beside it. Return changes nothing there.
+    void forgetInput(); // Forgets a drag, and closes the list. For another song, which they were not meant for.
+
+    // Its title, such as FX 1 and Delay, and the room for both. Empty on a pedal without one.
+    struct Title {
+        juce::Rectangle<int> place, kind;
+        juce::String nameOfKind;
+    };
+    Title titleNow() const;
 
     // Of all kinds of effects.
     std::vector<BoxOfSetting> boxes() const;
@@ -62,7 +72,7 @@ private:
     };
 
     bool isEmpty() const { return kindOf(shown) == nullptr; }
-    bool hasLargeView() const { return !isEmpty() && kindOf(shown)->makeLargeView != nullptr; }
+    bool hasLargeView() const { return !isEmpty() && opensLarge(*kindOf(shown), isMaster); }
     void changeKind();
     void nameEdit();
     void paintPedal(juce::Graphics&);
@@ -79,6 +89,7 @@ private:
     GlassButton glass;
     RemoveButton takeOut;
     PlusButton plus;
+    ListOfKinds list;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectCard)
 };

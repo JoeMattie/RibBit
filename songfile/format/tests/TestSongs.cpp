@@ -280,6 +280,12 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .shape = PumperShape(dice.from(PumperShape::lowest, PumperShape::highest)),
                 .shift = PumperShift(dice.from(PumperShift::lowest, PumperShift::highest)),
                 .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
+            effect = Gate{.threshold = GateThreshold(dice.from(GateThreshold::lowest, GateThreshold::highest)),
+                .attack = GateAttack(dice.from(GateAttack::lowest, GateAttack::highest)),
+                .hold = GateHold(dice.from(GateHold::lowest, GateHold::highest)),
+                .release = GateRelease(dice.from(GateRelease::lowest, GateRelease::highest)),
+                .isOn = dice.oneIn(2)};
         else
             effect = Delay{.left = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
                 .right = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
@@ -600,6 +606,18 @@ std::string songWithPumper()
       })");
 }
 
+std::string songWithGate()
+{
+    return songWithEffect(gateVersion, R"("kind": "gate",
+      "on": false,
+      "settings": {
+        "threshold": -23,
+        "attack_ms": 45,
+        "hold_ms": 123,
+        "release_ms": 678
+      })");
+}
+
 std::string songWithEq()
 {
     return songWithEffect(eqVersion, R"("kind": "eq",
@@ -674,6 +692,35 @@ std::string songWithSavedSound()
                 "  \"savedSounds\": [\n    " + sound + "\n  ],\n" + patterns);
 }
 
+std::string songWithTrackGroups()
+{
+    const std::string number = "\"formatVersion\": ";
+    return with(with(sampleSong(), number + "2", number + std::to_string(trackGroupsVersion)), "  \"master\": {",
+        R"(  "trackGroups": [
+    {
+      "volume": 100,
+      "mute": false,
+      "solo": false
+    },
+    {
+      "volume": 37,
+      "mute": true,
+      "solo": false
+    },
+    {
+      "volume": 0,
+      "mute": false,
+      "solo": true
+    },
+    {
+      "volume": 99,
+      "mute": true,
+      "solo": true
+    }
+  ],
+  "master": {)");
+}
+
 std::string withoutAppVersion(const std::string& text)
 {
     const std::size_t start = text.find("  \"savedBy\"");
@@ -721,6 +768,9 @@ Song randomSong(std::mt19937& random)
     }
     if (dice.oneIn(2))
         addRandomEffects(dice, song);
+    if (dice.oneIn(2))
+        for (TrackGroupSettings& group : song.trackGroups)
+            group = {.volume = Volume(dice.from(0, 100)), .mute = dice.oneIn(4), .solo = dice.oneIn(4)};
     return song;
 }
 

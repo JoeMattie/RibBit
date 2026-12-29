@@ -8,6 +8,7 @@
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/FilterNames.h"
 #include "songfile/format/JsonWriter.h"
+#include "songfile/format/OriginNames.h"
 #include "songfile/format/WaveNames.h"
 
 #include <algorithm>
@@ -32,6 +33,11 @@ bool hasMasterEffect(const Song& song)
     return song.masterEffects != ChainPlaces{};
 }
 
+bool usesTrackGroups(const Song& song)
+{
+    return song.trackGroups != Song{}.trackGroups;
+}
+
 int versionFor(const Effect& effect)
 {
     if (std::holds_alternative<Reverb>(effect))
@@ -46,9 +52,18 @@ int versionFor(const Effect& effect)
         return tubeDriveVersion;
     if (std::holds_alternative<Pumper>(effect))
         return pumperVersion;
+    if (std::holds_alternative<Gate>(effect))
+        return gateVersion;
     if (std::holds_alternative<Maximizer>(effect))
         return maximizerVersion;
     return effectsVersion;
+}
+
+/// All other songs say nothing about it, so their files stay as they always were.
+bool knowsKeptSounds(const Song& song)
+{
+    return std::ranges::any_of(song.instruments,
+                               [&](const Instrument& instrument) { return song.originOf(instrument).isKept(); });
 }
 
 /// Remembers whether everything it wrote kept to the limits, and writes no more once it did not.
@@ -66,6 +81,7 @@ private:
     void writeSongFields(const Song& song);
     void writeShape();
     void writeTrack(const TrackSettings& track);
+    void writeTrackGroups(const Song& song);
     void writeEffects(std::span<const Effect> effects);
     void writeKind(std::string_view kind, bool isOn);
     void writeEffect(const NoEffect&) {}
@@ -76,8 +92,10 @@ private:
     void writeEffect(const Eq& eq);
     void writeEffect(const TubeDrive& drive);
     void writeEffect(const Pumper& pumper);
+    void writeEffect(const Gate& gate);
     void writeEffect(const Maximizer& maximizer);
-    void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed);
+    void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed, const SoundOrigin& origin);
+    void writeOrigin(const SoundOrigin& origin);
     void writeSavedSounds(const std::vector<Instrument>& sounds);
     void writeSoundFields(const Instrument& sound, bool arpIsPlayed);
     void writeSettings(const Instrument& sound, bool arpIsPlayed);
@@ -145,6 +163,8 @@ void FileWriter::writeSong(const Song& song)
         writeTrack(track);
     json.endList();
 
+    if (usesTrackGroups(song))
+        writeTrackGroups(song);
     if (usesEffects(song))
         writeEffects(song.effects);
 
@@ -158,9 +178,12 @@ void FileWriter::writeSong(const Song& song)
     json.name("instruments");
     json.beginList();
     const ArpeggiatorUse use(song);
+    const bool saysOrigins = knowsKeptSounds(song);
+    const SoundOrigin nothingToSay{.place = SoundOrigin::Place::none};
     for (std::size_t index = 0; index < song.instruments.size() && canGoOn(); ++index) {
         const int number = static_cast<int>(index) + InstrumentNumber::lowest;
-        writeInstrument(number, song.instruments[index], use.has(number));
+        const Instrument& instrument = song.instruments[index];
+        writeInstrument(number, instrument, use.has(number), saysOrigins ? song.originOf(instrument) : nothingToSay);
     }
     json.endList();
 
@@ -232,6 +255,21 @@ void FileWriter::writeTrack(const TrackSettings& track)
         json.endList();
     }
     json.endObject();
+}
+
+/// From the top row of patterns down.
+void FileWriter::writeTrackGroups(const Song& song)
+{
+    json.name("trackGroups");
+    json.beginList();
+    for (const TrackGroupSettings& group : song.trackGroups) {
+        json.beginObject();
+        whole("volume", group.volume.value());
+        flag("mute", group.mute);
+        flag("solo", group.solo);
+        json.endObject();
+    }
+    json.endList();
 }
 
 /// Only the places that hold something.
@@ -363,6 +401,18 @@ void FileWriter::writeEffect(const Pumper& pumper)
     json.endObject();
 }
 
+void FileWriter::writeEffect(const Gate& gate)
+{
+    writeKind("gate", gate.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("threshold", gate.threshold.value());
+    whole("attack_ms", gate.attack.value());
+    whole("hold_ms", gate.hold.value());
+    whole("release_ms", gate.release.value());
+    json.endObject();
+}
+
 void FileWriter::writeEffect(const Maximizer& maximizer)
 {
     writeKind("maximizer", maximizer.isOn);
@@ -376,12 +426,27 @@ void FileWriter::writeEffect(const Maximizer& maximizer)
     json.endObject();
 }
 
-void FileWriter::writeInstrument(int number, const Instrument& sound, bool arpIsPlayed)
+void FileWriter::writeInstrument(int number, const Instrument& sound, bool arpIsPlayed, const SoundOrigin& origin)
 {
     json.beginObject();
     whole("number", number);
     colour("colour", sound.colour);
+    writeOrigin(origin);
     writeSoundFields(sound, arpIsPlayed);
+    json.endObject();
+}
+
+/// Without the field, the instrument belongs to none. An empty field says that nobody knows.
+void FileWriter::writeOrigin(const SoundOrigin& origin)
+{
+    if (origin.place == SoundOrigin::Place::none)
+        return;
+    json.name("from");
+    json.beginObject();
+    if (origin.isKept()) {
+        text("place", nameInFile(origin.place));
+        text("name", origin.name);
+    }
     json.endObject();
 }
 
@@ -699,12 +764,16 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
         version = std::max(version, versionFor(sound, songFile, rules, use.has(++number)));
     for (const Instrument& sound : song.savedSounds)
         version = std::max(version, versionFor(sound, songFile, rules, false));
+    if (usesTrackGroups(song))
+        version = std::max(version, trackGroupsVersion);
     if (usesEffects(song))
         for (const Effect& effect : song.effects)
             version = std::max(version, versionFor(effect));
     if (hasMasterEffect(song))
         for (const Effect& effect : song.masterEffects)
             version = std::max({version, masterEffectsVersion, versionFor(effect)});
+    if (knowsKeptSounds(song))
+        version = std::max(version, soundOriginVersion);
     FileWriter writer(rules);
     writer.beginFile(songFile, version);
     writer.writeSong(song);

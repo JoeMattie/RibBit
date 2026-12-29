@@ -39,6 +39,16 @@ Song twoTracks()
     return song;
 }
 
+/// The same with a track in the second row, so that it is number 5 of the song.
+Song twoRows()
+{
+    Song song = twoTracks();
+    song.patterns[1].at({0, 0}) = Note{.pitch = Pitch{64}};
+    song.patterns[1].at({0, 4}) = Note{.pitch = Pitch{67}};
+    song.order.back().at(1) = song.patterns[1].id;
+    return song;
+}
+
 Sound playback(const Song& song, double tailSeconds)
 {
     Sound sound;
@@ -96,6 +106,51 @@ TEST_CASE("a file has the same samples as playback when a track is silent, and i
     CHECK(std::equal(played.right.begin(), played.right.end(), file.right.begin()));
 }
 
+TEST_CASE("four tracks that are silent together are left out and named, and the file sounds as playback does")
+{
+    Song song = twoRows();
+    SUBCASE("muted")
+    {
+        song.trackGroups[0].mute = true;
+        CHECK(leftOutTracks(song).muted == std::vector{0, 1});
+        CHECK(leftOutTracks(song).throughSolo.empty());
+    }
+    SUBCASE("others are on solo")
+    {
+        song.trackGroups[1].solo = true;
+        song.tracks[1].mute = true;
+        CHECK(leftOutTracks(song).muted == std::vector{1});
+        CHECK(leftOutTracks(song).throughSolo == std::vector{0});
+    }
+    const Sound file = exported(song), played = playback(song, 0);
+    REQUIRE(*std::ranges::max_element(file.left) > 0.05f);
+    REQUIRE(file.left.size() >= played.left.size());
+    CHECK(std::equal(played.left.begin(), played.left.end(), file.left.begin()));
+
+    Song without = song;
+    for (auto& track : without.patterns[0].slots)
+        for (Slot& slot : track)
+            if (!std::holds_alternative<PatternBreak>(slot))
+                slot = Empty{};
+    CHECK(file.left == exported(without).left);
+}
+
+TEST_CASE("four tracks that are turned down to 0 still work a compressor in the file, as in playback")
+{
+    Song song = twoRows();
+    song.effects[0] = Compressor{.threshold = CompressorThreshold{-36}, .ratio = CompressorRatio{40}};
+    for (const std::size_t track : {0, 1, 4})
+        song.tracks[track].sends[0] = Volume{100};
+    song.trackGroups[0].volume = Volume{0};
+    CHECK(leftOutTracks(song).muted.empty());
+    const Sound file = exported(song), played = playback(song, 0);
+    REQUIRE(*std::ranges::max_element(played.left) > 0.01f);
+    REQUIRE(file.left.size() >= played.left.size());
+    CHECK(std::equal(played.left.begin(), played.left.end(), file.left.begin()));
+    song.trackGroups[0].mute = true;
+    CHECK(exported(song).left != file.left);
+}
+
 TEST_CASE("a silent track adds no silence at the end")
 {
     Song song = twoTracks();
@@ -143,6 +198,10 @@ TEST_CASE("an effect that is turned down or off adds no silence at the end")
     CHECK(exported(song).left != dry.left);
     eq.isOn = false;
     song.effects[0] = eq;
+    CHECK(exported(song).left == dry.left);
+    song.effects[0] = Gate{};
+    CHECK(exported(song).left != dry.left);
+    song.effects[0] = Gate{.isOn = false};
     CHECK(exported(song).left == dry.left);
     song.effects[0] = TubeDrive{}; // Its Volume of 0 dB silences nothing, and neither does a lower one.
     const Sound dirty = exported(song);
@@ -206,6 +265,11 @@ TEST_CASE("a song in which nothing can be heard says why")
         song.tracks[0].mute = song.tracks[1].mute = true;
         CHECK(reason(song) == "All tracks with notes are muted, or silent because of SOLO.");
     }
+    SUBCASE("four tracks that are muted together")
+    {
+        song.trackGroups[0].mute = true;
+        CHECK(reason(song) == "All tracks with notes are muted, or silent because of SOLO.");
+    }
     SUBCASE("an empty track is on solo")
     {
         song.tracks[7].solo = true;
@@ -225,6 +289,12 @@ TEST_CASE("a song in which nothing can be heard says why")
         SUBCASE("of the only track that is left")
         {
             song.tracks[0].volume = Volume{0};
+            CHECK(reason(song) ==
+                  "All tracks with notes have their volume at 0, or are silent because of MUTE or SOLO.");
+        }
+        SUBCASE("of the four tracks together")
+        {
+            song.trackGroups[0].volume = Volume{0};
             CHECK(reason(song) ==
                   "All tracks with notes have their volume at 0, or are silent because of MUTE or SOLO.");
         }
