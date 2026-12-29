@@ -427,8 +427,9 @@ void MixerBoard::resized()
             area.removeFromLeft(betweenOutlines);
         }
     }
-    const auto aboveFader = area.withHeight(TrackStrip::spaceAboveDeck - 3).withTrimmedTop(TrackStrip::aboveOnlySend);
-    wayBack.setBounds(aboveFader.withWidth(VolumeControl::width).reduced(VolumeControl::besideStrip, 2));
+    const juce::Rectangle<int> aboveFader{area.getX(), TrackStrip::aboveOnlySend, VolumeControl::width,
+                                          TrackStrip::spaceAboveDeck - 2 - TrackStrip::aboveOnlySend};
+    wayBack.setBounds(aboveFader.reduced(VolumeControl::besideStrip, 0));
     master.setBounds(area.removeFromLeft(VolumeControl::width));
     placeHeadings();
 }
