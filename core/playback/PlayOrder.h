@@ -73,6 +73,9 @@ enum class PlayFrom { patternStart, whereItStopped };
 PlayPosition choosePlayStart(PlayFrom from, const PlayPosition& shown, const std::optional<PlayPosition>& stoppedAt,
     PlayDirection direction = PlayDirection::forwards);
 
+/// Whether this is the first step that plays in the song, or in what Loop repeats.
+bool isVeryFirst(const Song& song, const PlayPosition& position, const PlayOptions& options);
+
 /// The step with which Play begins when it should start at `wanted`: see firstPlayable(). But nothing stands before the
 /// very first step of the playing order, so backwards Play begins at the end from there.
 std::optional<PlayPosition> firstOfPlay(
