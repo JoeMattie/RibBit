@@ -79,6 +79,8 @@ ControlTile::~ControlTile()
 
 void ControlTile::refresh()
 {
+    if (instrument.showsHeldKeys(info))
+        stopTyping(false); // The number would be for something that the box does not show any more.
     const auto wasEnabled = isEnabled();
     const auto canChange = instrument.canChange(info);
     setEnabled(canChange || (wasEnabled && isHeld()));
@@ -112,10 +114,13 @@ bool ControlTile::isGone() const
 
 void ControlTile::showNow(juce::AccessibilityHandler* handler)
 {
-    const Shown now{instrument.text(info), instrument.value(info), instrument.presetValue(info),
-                    instrument.isInNote(info),
+    const auto isOfHeldKeys = instrument.showsHeldKeys(info);
+    const Shown now{instrument.text(info),
+                    instrument.value(info),
+                    instrument.presetValue(info),
+                    instrument.isInNote(info) && !isOfHeldKeys,
                     instrument.showsArpNote(info) ? instrument.arpNoteName() : juce::String{},
-                    instrument.showsHeldKeys(info)};
+                    isOfHeldKeys};
     if (shown == now)
         return;
     shown = now;
@@ -238,10 +243,11 @@ void ControlTile::takeBackDrag()
     repaint();
 }
 
-// Also while the control has no effect, such as Width for Hiss. The note changes it all the same.
+// Also while the control has no effect, such as Width for Hiss. The note changes it all the same. But not while the box
+// shows a chord that somebody holds.
 bool ControlTile::takeOutOfNote()
 {
-    if (!instrument.isInNote(info))
+    if (!instrument.isInNote(info) || instrument.showsHeldKeys(info))
         return false;
     letGo();
     instrument.takeOutOfNote(info);
@@ -324,7 +330,7 @@ double ControlTile::unitsForWholeRange() const
 
 void ControlTile::startTyping(const juce::String& firstLetters)
 {
-    if (!info.choices.empty())
+    if (!info.choices.empty() || instrument.showsHeldKeys(info))
         return;
     const auto sound = instrument.controlHere(info);
     if (!sound)

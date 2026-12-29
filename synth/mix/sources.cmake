@@ -27,6 +27,7 @@ set(sources
     Tubes.cpp
     WatchedPieces.cpp
     WatchedPlaces.cpp
+    WatchedSends.cpp
     WatchedSound.cpp)
 
 set(tests
