@@ -123,12 +123,6 @@ TEST_CASE("nothing that happens to a delay clicks, at once or in its echoes")
              tape.recordSeconds(stepSeconds);
              turnDelay([](Delay&) {})(tape);
          }},
-        {"tape", turnDelay([](Delay& delay) { delay.tape = TapeAmount{100}; })},
-        {"tape and back", [](Tape& tape) {
-             turnDelay([](Delay& delay) { delay.tape = TapeAmount{100}; })(tape);
-             tape.recordSeconds(stepSeconds);
-             turnDelay([](Delay&) {})(tape);
-         }},
         {"off", turnDelay([](Delay& delay) { delay.isOn = false; })},
         {"off and on", [](Tape& tape) {
              turnDelay([](Delay& delay) { delay.isOn = false; })(tape);
@@ -181,6 +175,28 @@ TEST_CASE("with Ping-pong, Repeats that jumps up from 0% does not click in the n
     for (const int pitch : {60, 108}) {
         CAPTURE(pitch);
         CHECK(worstClick(song, more, pitch) < limit);
+    }
+}
+
+TEST_CASE("Tape that comes on or goes off does not click, at once or in the echoes")
+{
+    // For as long as it is on, it rounds loud peaks. That gives a loud and very high note overtones above 8 kHz, which
+    // are no click. So that note is soft here, and the limit for it as much lower.
+    Song soft = songWithEchoes();
+    soft.tracks[0].volume = Volume{8};
+    const double softer = decibels(8.0 / TrackSettings{}.volume.value());
+    const std::vector<Named> all{
+        {"on", turnDelay([](Delay& delay) { delay.tape = TapeAmount{100}; })},
+        {"on and off", [](Tape& tape) {
+             turnDelay([](Delay& delay) { delay.tape = TapeAmount{100}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turnDelay([](Delay&) {})(tape);
+         }},
+    };
+    for (const Named& each : all) {
+        CAPTURE(each.name);
+        CHECK(worstClick(songWithEchoes(), each.change, 60) < limit);
+        CHECK(worstClick(soft, each.change, 108) < limit + softer);
     }
 }
 
