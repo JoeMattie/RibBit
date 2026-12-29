@@ -7,7 +7,7 @@ namespace iconsequence::mixer {
 
 // One line in the list of all ways that the sound can go through an effect.
 struct WayToGoal {
-    EffectGoal goal;
+    std::optional<EffectGoal> goal; // Empty for Insert, as goalOf() has it.
     juce::String name, effect; // Such as "Send to 5-8", or "Send to FX 4" and " - Lily Echo (Delay)".
     juce::String note;
     bool canBeChosen = true;
@@ -15,12 +15,12 @@ struct WayToGoal {
     friend bool operator==(const WayToGoal&, const WayToGoal&) = default;
 };
 
-// Empty for an effect that has only one way.
+// Empty where there is only one way, and where there is no effect.
 std::vector<WayToGoal> waysFor(const Song&, int place);
 
 // Stands between an effect and its preset and says how the sound goes through that effect: "Insert", or "Send to" and
-// below it where to. A press opens the list to choose from. Where there is only one way, it is gray and keeps its
-// place.
+// below it where to. A press opens the list to choose from. Where there is nothing to choose, it is gray and
+// keeps its place.
 class GoalButton final : public juce::Button {
 public:
     static constexpr int width = 92;
@@ -31,13 +31,13 @@ public:
     bool hasChoice() const { return !shown.ways.empty(); }
 
     std::function<void()> beforeChoice = [] {}; // The news of a change may still be on its way. Then nothing comes.
-    std::function<void(int place, const EffectGoal&)> onChoose = [](int, const EffectGoal&) {};
+    std::function<void(int place, const std::optional<EffectGoal>&)> onChoose = [](int, const auto&) {};
 
 private:
     struct Shown {
         std::optional<Identity> song;
         int place = -1;
-        EffectGoal goal;
+        std::optional<EffectGoal> goal;
         std::vector<WayToGoal> ways;
 
         friend bool operator==(const Shown&, const Shown&) = default;

@@ -84,7 +84,7 @@ void MixerBoard::show(const Song& song)
 {
     for (int track = 0; track < tracks.size(); ++track) {
         tracks[track]->show(song.tracks[static_cast<size_t>(track)], look::whySilent(song, track));
-        tracks[track]->showEffects(song.effects);
+        tracks[track]->showEffects(song);
     }
     for (int row = 0; row < groups.size(); ++row)
         groups[row]->show(song.trackGroups[static_cast<size_t>(row)]);

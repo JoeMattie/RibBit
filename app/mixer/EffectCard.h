@@ -20,6 +20,7 @@ public:
     explicit EffectCard(int place); // As in PlaceOfEffect.h.
 
     void show(const Effect&);
+    void explainWith(const char* whatTracksDo); // Only in FX 1 to 8.
     bool hasRadar() const { return std::holds_alternative<Compressor>(shown); }
     bool hasStereo() const { return std::holds_alternative<Pumper>(shown); }
     void showSquashed(float decibels);          // How much quieter either of them makes the sound at this moment.
@@ -115,8 +116,7 @@ private:
     const int number; // Of its place, as in PlaceOfEffect.h.
     const Rack rack;
     const juce::String shortName; // Of the place, for the pedal.
-    // Where no track sends anything, and all of the sound goes through it instead. Empty in FX 1 to 8.
-    const juce::String whatGoesThrough;
+    juce::String whatGoesThrough; // In words, where that is not what people expect.
     Effect shown;
     SoundNow sound;
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().

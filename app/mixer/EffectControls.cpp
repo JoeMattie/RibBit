@@ -14,7 +14,6 @@ EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String&
       parts(pedal != nullptr && pedal->makeParts != nullptr ? pedal->makeParts() : nullptr)
 {
     setTitle(title);
-    setNote(kind.note);
     setInterceptsMouseClicks(pedal == nullptr, true); // They cover all of a pedal, and its card has the hint.
     if (parts != nullptr)
         addAndMakeVisible(*parts);

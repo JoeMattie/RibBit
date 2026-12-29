@@ -137,7 +137,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     };
     effectBar.onPreset = [this] { showPresets(!presets.isVisible()); };
     effectBar.goalButton().beforeChoice = [this] { showSong(); };
-    effectBar.goalButton().onChoose = [this](int place, const EffectGoal& goal) { send(place, goal); };
+    effectBar.goalButton().onChoose = [this](int place, const auto& goal) { chooseWay(place, goal); };
     effectBar.onStepPreset = [this](int direction) { stepPreset(direction); };
     addChildComponent(presets);
     presets.onChange = [this] { presetHasChanged(); };
@@ -777,11 +777,11 @@ void MixerPanel::putIntoColumn(int place, const Effect& effect)
         cards[place]->grabKeyboardFocus();
 }
 
-void MixerPanel::send(int place, const EffectGoal& goal)
+void MixerPanel::chooseWay(int place, const std::optional<EffectGoal>& goal)
 {
     // While a finger holds the grid, a second one must not change the song.
     if (!context.workspace.isGridHeld() && !context.workspace.refusesWhileArmed())
-        context.workspace.change(setEffectGoal(place, goal));
+        context.workspace.change(goal ? setEffectGoal(place, *goal) : putOnInsert(place));
     showSong();
 }
 
@@ -960,6 +960,8 @@ void MixerPanel::heardControlsMoved()
 
 void MixerPanel::showEffects(const Song& song)
 {
+    for (int place = 0; place < effectPlaceCount; ++place)
+        cards[place]->explainWith(mixer::whatTracksDoIn(song, place));
     for (int place = 0; place < cards.size(); ++place)
         cards[place]->show(asInHand(cards[place]->points(), effectIn(song, place)));
     if (open && mixer::kindOf(effectIn(song, open->place)) == &open->kind)

@@ -826,13 +826,20 @@ TEST_CASE("pictures of the row that says where an effect goes, beside the longes
             tooltips.hideTip();
             test::ListsInside lists{scaled};
             button.onClick();
-            CHECK(lists.has("Send to Master")); // Without waiting, or JUCE closes the list of a test.
+            CHECK(lists.has("Insert")); // Without waiting, or JUCE closes the list of a test.
             keep(name + "-list");
             juce::PopupMenu::dismissAllActiveMenus();
         }
     }
     test::find<juce::Button>(page, "Next effect").onClick();
     keepInBothSizes("compressor");
+    {
+        test::ListsInside lists{*page.getChildComponent(1)};
+        bar.goalButton().onClick();
+        CHECK(lists.has("Insert"));
+        keep("compressor-list");
+        juce::PopupMenu::dismissAllActiveMenus();
+    }
     test::find<juce::Button>(page, "Tracks 13-16 rack").onClick();
     test::find<juce::Button>(page, "Show Tracks 13-16 FX 4 Dolphin Jumper (Pumper)").onClick();
     keepInBothSizes("pumper-of-four-tracks");
