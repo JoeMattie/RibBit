@@ -6,6 +6,7 @@
 #include "files/SynthRules.h"
 #include "mixer/MixerPanel.h"
 #include "songfile/format/SongText.h"
+#include "songfile/storage/LeftCopies.h"
 #include "synth/AutomationText.h"
 
 using namespace iconsequence;
@@ -156,6 +157,64 @@ TEST_CASE("a pumper from the mixer ducks the exported file on the beat, and just
     CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
 }
 
+TEST_CASE("only a new song has the EQ on Master, and neither New nor closing asks about it")
+{
+    const TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    REQUIRE(folders.songs.createDirectory().wasOk());
+    const auto older = folders.songs.getChildFile("Older.rib"), newer = folders.songs.getChildFile("Newer.rib");
+    auto known = oneShortNote();
+    known.masterEffects = {};
+    const auto text = songToText(known, soundRulesOf(controlTable()));
+    REQUIRE(text.ok());
+    REQUIRE(older.replaceWithText(juce::String{text.value()}, false, false, nullptr));
+
+    const ChainPlaces ofNewSong{Eq{}, NoEffect{}, NoEffect{}, NoEffect{}}, none{};
+    const auto onMaster = [](const RealRig& rig) { return rig.app.editor.song().masterEffects; };
+    const auto closeWithoutQuestion = [](RealRig& rig) {
+        // At first, it still looks for songs that a crash left behind.
+        REQUIRE(rig.waitUntil([&] { return rig.desk.canChangeSongs() && !rig.desk.isLookingAtDisk(); }));
+        CHECK_FALSE(rig.desk.hasUnsavedChanges());
+        bool hasClosed = false;
+        rig.desk.close([&] { hasClosed = true; });
+        REQUIRE(rig.waitUntil([&] { return hasClosed; })); // A question would keep it open.
+    };
+    {
+        RealRig rig{folders};
+        CHECK(onMaster(rig) == ofNewSong);
+        closeWithoutQuestion(rig);
+    }
+    {
+        RealRig rig{folders};
+        rig.open(older);
+        CHECK(onMaster(rig) == none);
+        CHECK_FALSE(rig.desk.hasUnsavedChanges());
+        rig.desk.newSong();
+        REQUIRE(rig.waitUntil([&] { return rig.desk.file() == juce::File{}; }));
+        CHECK(onMaster(rig) == ofNewSong);
+        rig.saveIn(newer);
+        rig.open(older);
+        CHECK(onMaster(rig) == none);
+        rig.open(newer);
+        CHECK(onMaster(rig) == ofNewSong);
+        closeWithoutQuestion(rig);
+    }
+    CHECK(older.loadFileAsString() == juce::String{text.value()});
+    CHECK(newer.loadFileAsString().contains("\"formatVersion\": " + juce::String{masterEffectsVersion} + ","));
+
+    { // What a crash leaves behind.
+        SongFolder stopped{realDisk(), RunFolder::make(realDisk(), pathTo(folders.recovery)), {}};
+        CopyFacts facts;
+        facts.title = known.name;
+        facts.openAs = WhichSong::a;
+        REQUIRE(stopped.copies.write(1, text.value(), facts));
+    }
+    RealRig rig{folders};
+    rig.answer("Recover");
+    REQUIRE(rig.waitUntil([&] { return rig.app.editor.song().name == known.name; }));
+    CHECK(onMaster(rig) == none);
+}
+
 TEST_CASE("a tremolo from the mixer goes from side to side in the exported file, also after Save and Open")
 {
     Song held = oneShortNote();
@@ -270,6 +329,7 @@ TEST_CASE("a type of filter that only a newer version knows stays in the note, a
     const std::string cutoff{"effect.2.filter.cutoff"}, type{"effect.2.filter.type"}, notch{"notch"};
     constexpr SlotPosition place{0, 0};
     auto known = oneShortNote();
+    known.masterEffects = {}; // With the EQ of a new song, the file would have a newer version anyway.
     known.effects[1] = TrackFilter{.type = TrackFilter::Type::high};
     known.tracks[0].sends[1] = Volume{100};
     known.patterns[0].automation[place].changes = {{cutoff, 800.0}};
