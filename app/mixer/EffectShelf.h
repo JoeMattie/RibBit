@@ -12,8 +12,13 @@ namespace iconsequence::mixer {
 using PlacesOnShelf = std::vector<juce::Range<int>>;
 PlacesOnShelf placesOnShelf(const std::vector<std::optional<int>>& widths, int room);
 
-// How far the shelf was slid for each song. It outlives the mixer, which is made anew each time that it opens.
-using ShelfPositions = std::map<Identity, int>;
+// How far the shelf was slid for each song, and which of its effects somebody touched last. It outlives the mixer,
+// which is made anew each time that it opens.
+struct PlaceOnShelf {
+    int position = 0;
+    int lastTouched = 0; // Of the rack, from 0.
+};
+using ShelfPositions = std::map<Identity, PlaceOnShelf>;
 
 // The places of the rack side by side. When they need more room than there is, they slide sideways: with the bar below
 // them, with a drag beside the controls, and with the wheel. The keyboard takes them along.
@@ -33,7 +38,7 @@ public:
     //
     // A setting that changed elsewhere, such as by Undo, comes into view as well. Below a hand, nothing slides away.
     enum class ChangedBy { hand, elsewhere };
-    void show(const EffectPlaces&, ChangedBy);
+    std::optional<size_t> show(const EffectPlaces&, ChangedBy); // Gives the place that changed, if it was only one.
 
     // For the large view of an effect, which takes the room of the others. The effect stands at the left end, and
     // nothing slides. When all come back, they stand where they were, with this one as a whole in view.
@@ -50,6 +55,10 @@ public:
     void glideTo(size_t place); // Takes a moment, so that the eye can follow. It ends with all of it in view.
     std::function<void()> onSlide = [] {};
 
+    // The keyboard has come to an effect or changes it, a control of it was pressed or turned, or something beside its
+    // controls was clicked. A drag there is for the shelf and touches none.
+    std::function<void(size_t place)> onTouch = [](size_t) {};
+
     void resized() override;
     void mouseDown(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
@@ -63,6 +72,9 @@ private:
     bool keyPressed(const juce::KeyPress&, juce::Component* control) override;
     void arrange();
     int positionToShow(size_t place) const;
+    std::optional<size_t> placeWith(const juce::Component&) const;
+    bool isForControl(const juce::Component& pressed) const;
+    void touch(const juce::Component&);
     void slideToEffectWith(const juce::Component& control);
     void glide();
     void stopSliding();

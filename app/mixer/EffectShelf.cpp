@@ -117,7 +117,7 @@ void EffectShelf::add(EffectCard& card)
         };
 }
 
-void EffectShelf::show(const EffectPlaces& effects, ChangedBy by)
+std::optional<size_t> EffectShelf::show(const EffectPlaces& effects, ChangedBy by)
 {
     const auto before = std::exchange(shown, effects);
     const auto place = onlyChange(before, shown);
@@ -125,11 +125,12 @@ void EffectShelf::show(const EffectPlaces& effects, ChangedBy by)
     if (hasNewKind)
         arrange();
     if (!place || places.empty())
-        return;
+        return std::nullopt;
     if (hasNewKind)
         slideTo(positionToShow(*place));
     else if (by == ChangedBy::elsewhere)
         glideTo(*place);
+    return place;
 }
 
 void EffectShelf::arrange()
@@ -201,11 +202,23 @@ int EffectShelf::positionToShow(size_t place) const
     return wanted.getEnd() > inView.getEnd() ? wanted.getEnd() - getWidth() : position();
 }
 
+std::optional<size_t> EffectShelf::placeWith(const juce::Component& part) const
+{
+    const auto card =
+        std::ranges::find_if(cards, [&](const auto* each) { return each == &part || each->isParentOf(&part); });
+    return card != cards.end() ? std::optional{static_cast<size_t>(card - cards.begin())} : std::nullopt;
+}
+
+void EffectShelf::touch(const juce::Component& part)
+{
+    if (const auto place = placeWith(part))
+        onTouch(*place);
+}
+
 void EffectShelf::slideToEffectWith(const juce::Component& control)
 {
-    const auto card = std::ranges::find_if(cards, [&](const EffectCard* each) { return each->isParentOf(&control); });
-    if (card != cards.end() && !places.empty())
-        slideTo(positionToShow(static_cast<size_t>(card - cards.begin())));
+    if (const auto place = placeWith(control); place && !places.empty())
+        slideTo(positionToShow(*place));
 }
 
 void EffectShelf::glideTo(size_t place)
@@ -276,13 +289,25 @@ void EffectShelf::mouseDown(const juce::MouseEvent& event)
         row.setViewportIgnoreDragFlag(false);
     Viewport::mouseDown(event);
     pressed = event.eventComponent->getMouseClickGrabsKeyboardFocus() ? event.eventComponent : nullptr;
+    if (isForControl(*event.eventComponent))
+        touch(*event.eventComponent);
 }
 
 // Also after a drag that has lost the shelf, JUCE goes on from where the hand had it.
-void EffectShelf::mouseUp(const juce::MouseEvent&)
+void EffectShelf::mouseUp(const juce::MouseEvent& event)
 {
     if (row.getViewportIgnoreDragFlag())
         stopFlickOfDrag();
+    if (event.mouseWasClicked() && !isForControl(*event.eventComponent))
+        touch(*event.eventComponent);
+}
+
+bool EffectShelf::isForControl(const juce::Component& pressedPart) const
+{
+    for (const auto* part = &pressedPart; part != nullptr && part != &row; part = part->getParentComponent())
+        if (part->getViewportIgnoreDragFlag())
+            return true;
+    return false;
 }
 
 // This comes a moment after the change. A press does not slide the shelf, or its control would leave the pointer. Nor
@@ -296,16 +321,21 @@ void EffectShelf::globalFocusChanged(juce::Component* focused)
     const bool isHandedOver = isInPlaceOf(followed, *focused);
     followed = focused;
     pressed = nullptr;
-    if (hasMoved && !isByPress && !isHandedOver)
-        slideToEffectWith(*focused);
+    if (!hasMoved || isByPress || isHandedOver)
+        return;
+    slideToEffectWith(*focused);
+    touch(*focused);
 }
 
 // The control gets the key after this, so nothing changes out of view.
 bool EffectShelf::keyPressed(const juce::KeyPress& key, juce::Component* control)
 {
+    if (!changesControl(key, *control))
+        return false;
     const auto inShelf = getLocalArea(control, control->getLocalBounds()).getHorizontalRange();
-    if (changesControl(key, *control) && !juce::Range<int>{0, getWidth()}.contains(inShelf))
+    if (!juce::Range<int>{0, getWidth()}.contains(inShelf))
         slideToEffectWith(*control);
+    touch(*control);
     return false;
 }
 
@@ -337,7 +367,10 @@ bool EffectShelf::takeWheel(const juce::MouseEvent& event, const juce::MouseWhee
         along.deltaY = 0;
         useMouseWheelMoveIfNeeded(event, along);
     }
-    return slides.value_or(true);
+    const bool isForSlider = !slides.value_or(true);
+    if (isForSlider)
+        touch(*event.eventComponent);
+    return !isForSlider;
 }
 
 // A turn goes on with what it has begun. Otherwise the next slider that comes under the pointer would change. When

@@ -170,8 +170,6 @@ TEST_CASE("pictures of the page to check by eye")
     rig.keepInEverySize("playing-about-notice");
     pressText(*rig.page, "Mixer");
     rig.keepInEverySize("playing-mixer-open");
-    click(*rig.page, "Options");
-    rig.keepInEverySize("mixer-and-options-open");
 }
 
 TEST_CASE("pictures of the two rows of controls: the mixer closed and open, the back of a pattern, a panel, messages")
@@ -273,6 +271,27 @@ TEST_CASE("pictures of the page with Record on, and while it records")
     CHECK(workspace.cursor() == SlotPosition{3, workspace.playhead().step});
     CHECK_FALSE(find(*rig.page, "Cut").isEnabled());
     rig.keepInEverySize("recording");
+}
+
+TEST_CASE("pictures of the row above the effects: a Pumper, an EQ, an empty place, and a message over it")
+{
+    PageWithNotes rig;
+    int place = 0;
+    for (const auto& effect : {Effect{Pumper{}}, Effect{Compressor{}}, Effect{Reverb{}}, Effect{Eq{}}})
+        REQUIRE(rig.app.workspace.change(setEffect(place++, effect)));
+    pressText(*rig.page, "Mixer");
+    deliverMessages();
+    rig.deliverChanges();
+    rig.keepInEverySize("effect-row-pumper");
+    for (const auto& [presses, name] : {std::pair{3, "effect-row-eq"}, {1, "effect-row-empty"}}) {
+        for (int press = 0; press < presses; ++press)
+            find(*rig.page, "Next effect").onClick();
+        letTimeGoBy(300);
+        rig.keepInEverySize(name);
+    }
+    rig.app.workspace.showSide(PatternSide::automation);
+    rig.app.workspace.say("An automation note cannot change this. Switch Armed off first.");
+    rig.keepInEverySize("effect-row-message");
 }
 
 TEST_CASE("pictures of the page at half speed")
@@ -396,10 +415,7 @@ TEST_CASE("pictures of all hotkeys, with the pointer on the field beside Cut")
             deliverMessages();
             rig.keepInEverySize(name);
         };
-        const juce::String name = playsNotes ? "hotkeys-beside-piano" : "hotkeys";
-        keep(name);
-        pressText(*rig.page, "Mixer");
-        keep(name + "-mixer-open");
+        keep(playsNotes ? "hotkeys-beside-piano" : "hotkeys");
     }
 }
 

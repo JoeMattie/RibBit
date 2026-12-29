@@ -76,9 +76,10 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     for (int place = 0; place < effectPlaceCount; ++place)
         addCard(place);
     addAndMakeVisible(shelf);
-    shelf.slideTo(positions[shownSong]);
-    shelf.onSlide = [this] { positions[shownSong] = shelf.position(); };
-    board.onShowEffect = [this](int place) { shelf.glideTo(static_cast<size_t>(place)); };
+    shelf.slideTo(positions[shownSong].position);
+    shelf.onSlide = [this] { positions[shownSong].position = shelf.position(); };
+    shelf.onTouch = [this](size_t place) { touch(static_cast<int>(place)); };
+    board.onShowEffect = effectBar.onGoTo = [this](int place) { goTo(place); };
     board.onWayBack = [this] { goBack(); };
 
     context.songChanges.addChangeListener(this);
@@ -185,6 +186,24 @@ void MixerPanel::addCard(int place)
     shelf.add(*card);
 }
 
+/// Out of the large view of another effect, too.
+void MixerPanel::goTo(int place)
+{
+    if (open && open->place != place)
+        goBack();
+    touch(place);
+    shelf.glideTo(static_cast<size_t>(place));
+}
+
+/// Beside a large view with settings of its own, there is no other effect to touch.
+void MixerPanel::touch(int place)
+{
+    const bool standsAlone = open && open->view.settings() != nullptr;
+    const int touched = standsAlone ? open->place : place;
+    positions[shownSong].lastTouched = touched;
+    effectBar.show(touched, effectIn(context.editor.song(), touched));
+}
+
 /// From the view of another effect, this goes straight there.
 void MixerPanel::openOrClose(int place)
 {
@@ -206,6 +225,7 @@ void MixerPanel::openLargeView(int place)
         connect(*view, place);
     }
     open.emplace(OpenView{*view, *kind, place});
+    touch(place);
     view->open(place);
     cards[place]->showLargeViewOpen(true, view->hint());
     std::string_view withKeyboard;
@@ -278,6 +298,7 @@ void MixerPanel::grabPoint(int place, const mixer::LargeView::Settings& ofPoint)
     heldAtPoint.clear();
     if (!open)
         return;
+    touch(place);
     auto& workspace = context.workspace;
     const auto& effect = effectIn(workspace.songWithNote(), place);
     const Effect shown = effectIn(workspace.songOnControls(), place);
@@ -301,6 +322,7 @@ void MixerPanel::movePoint(mixer::LargeView& view, int place, const mixer::Large
 {
     if (!open)
         return;
+    touch(place); // The wheel has not grabbed it.
     beginOrGoOn(view.picture());
     const Effect shown = effectIn(context.workspace.songOnControls(), place);
     std::vector<HeardControls::Token> still;
@@ -517,7 +539,7 @@ void MixerPanel::showSong()
     const auto& song = context.workspace.songOnControls();
     const int armings = context.workspace.armings();
     const bool isOtherSong = std::exchange(shownSong, song.identity.value) != song.identity.value;
-    const int position = positions[shownSong];
+    const auto before = positions[shownSong]; // The first look at another song may change it.
     if (std::exchange(shownArmings, armings) != armings || isOtherSong) {
         board.forgetInput();
         for (auto* card : cards)
@@ -537,8 +559,10 @@ void MixerPanel::showSong()
     board.show(song);
     showEffects(song);
     showOnShelf(heldSliders > 0 ? mixer::EffectShelf::ChangedBy::hand : mixer::EffectShelf::ChangedBy::elsewhere);
-    if (isOtherSong)
-        shelf.slideTo(position);
+    if (isOtherSong) {
+        shelf.slideTo(before.position);
+        touch(before.lastTouched);
+    }
     showWhatIsInNote();
 }
 
@@ -614,8 +638,9 @@ void MixerPanel::showNeedles()
 
 void MixerPanel::showOnShelf(mixer::EffectShelf::ChangedBy by)
 {
-    shelf.show(context.editor.song().effects, by);
+    const auto changed = shelf.show(context.editor.song().effects, by);
     board.linkNames(shelf.canSlide());
+    touch(changed ? static_cast<int>(*changed) : positions[shownSong].lastTouched); // It can be of another kind now.
 }
 
 void MixerPanel::showWhatIsInNote()

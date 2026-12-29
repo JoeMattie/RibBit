@@ -18,8 +18,8 @@ constexpr int columnStep = 67, rowStep = 57;
 constexpr int aboveFirstRow = 1;
 static_assert(buttonWidth >= look::size::touchTarget && buttonHeight >= look::size::touchTarget);
 
-// Where a finger goes from one row to the next. A large panel opens right under the first row, and the mixer right
-// under the second, so neither of them cuts a button in two.
+// Where a finger goes from one row to the next. A large panel opens right under the first row. One without a title or a
+// row of its own opens right under the second, so neither of them cuts a button in two.
 constexpr std::array<int, rowCount + 1> rowEdges{0, 51, 109, 166, 223, 280};
 
 // In semitones. The upper row goes up by these, the lower one down.

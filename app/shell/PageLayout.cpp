@@ -23,6 +23,7 @@ constexpr int synthHeight = 48;
 constexpr int titleHeight = 58;
 constexpr int titleOverControls = 53; // As much as covers the lower row and leaves the upper one free.
 constexpr int titleWidth = 1159;
+constexpr int rowWidth = 815; // Up to Slower.
 } // namespace
 
 AreaBounds areaBounds()
@@ -52,6 +53,7 @@ AreaBounds areaBounds()
     areas.controls = takeRow(controlsHeight);
     areas.largePanel = page.withLeft(areas.shelf.getX());
     areas.panelTitle = {areas.shelf.getX(), areas.controls.getBottom() - titleOverControls, titleWidth, titleHeight};
+    areas.panelRow = areas.panelTitle.withWidth(rowWidth);
     areas.synth = takeRow(synthHeight);
     areas.keyboard = page;
     return areas;

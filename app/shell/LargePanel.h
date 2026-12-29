@@ -3,17 +3,18 @@
 namespace iconsequence {
 
 // The frame around whatever PanelHost shows: a title or the content's own title row, a Close button and the content.
-// Some content has none of the first three, and some has a second part over the grid.
+// Some content has none of the first three. Some has a second part over the grid, or a row over the controls.
 class LargePanel final : public juce::Component, private juce::AsyncUpdater {
 public:
     LargePanel(const juce::String& title, std::unique_ptr<juce::Component> panelContent);
 
     // Places it on the page. The part for the title can be narrower than the rest. What is beside it stays in reach.
     // What is between the content and its part over the grid stays in reach, too.
-    void place(juce::Rectangle<int> titlePart, juce::Rectangle<int> contentPart,
-               juce::Rectangle<int> gridPart = {});
+    void place(juce::Rectangle<int> titlePart, juce::Rectangle<int> contentPart, juce::Rectangle<int> gridPart = {},
+               juce::Rectangle<int> rowPart = {});
 
     bool coversGrid() const { return overGrid != nullptr; }
+    juce::Component* rowOverControls() const { return overControls; } // Null when the content has none.
 
     // Whether one of its parts lies over this place on the page. What stays in reach between them is not covered.
     bool covers(juce::Rectangle<int> placeOnPage) const;
@@ -35,8 +36,9 @@ private:
     std::unique_ptr<juce::Component> content;
     juce::Component* contentTitleRow = nullptr; // Belongs to the content. Most content has none.
     juce::Component* overGrid = nullptr;        // The same.
+    juce::Component* overControls = nullptr;    // The same.
     bool hasTitle;
-    juce::Rectangle<int> titleBounds, contentBounds, gridBounds; // With the space around them.
+    juce::Rectangle<int> titleBounds, contentBounds, gridBounds, rowBounds; // With the space around them.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LargePanel)
 };

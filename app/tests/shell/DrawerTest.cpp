@@ -504,7 +504,14 @@ TEST_CASE("Escape closes the drawer first and the panel behind it next")
 TEST_CASE("when a panel covers Options, a click there closes the drawer and does not reach the panel")
 {
     PageRig rig;
-    rig.pressText("Edit");
+    SUBCASE("the Synth page")
+    {
+        rig.pressText("Edit");
+    }
+    SUBCASE("the mixer")
+    {
+        rig.pressText("Mixer");
+    }
     const auto place = rig.onPage(rig.options()).getCentre();
     REQUIRE(partOf<LargePanel>(rig.page)->isParentOf(rig.page.getComponentAt(place)));
     rig.options().onClick(); // As a screen reader does.
@@ -513,18 +520,6 @@ TEST_CASE("when a panel covers Options, a click there closes the drawer and does
     rig.clickAt(rig.page, place.toFloat());
     CHECK_FALSE(rig.isDrawerOpen());
     CHECK(partOf<LargePanel>(rig.page) != nullptr);
-}
-
-TEST_CASE("the mixer leaves Options free, so a click there closes the drawer and the next click counts at once")
-{
-    PageRig rig;
-    rig.pressText("Mixer");
-    rig.openDrawer();
-    CHECK(rig.page.getComponentAt(rig.onPage(rig.options()).getCentre()) == &rig.options());
-    rig.clickOn(rig.options());
-    CHECK_FALSE(rig.isDrawerOpen());
-    rig.clickOn(rig.options());
-    CHECK(rig.isDrawerOpen());
 }
 
 TEST_CASE("the drawer closes when a panel opens")
@@ -569,12 +564,6 @@ TEST_CASE("Play stands in one place, whatever is open, and nothing covers it")
             REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
             CHECK(rig.onPage(play()) == place);
             checkThatPlayWorks();
-            if (juce::String{panel} == "Mixer") { // The others cover Options.
-                rig.openDrawer();
-                CHECK(rig.page.getComponentAt(place.getCentre()) == partOf<Drawer>(rig.page));
-                CHECK_FALSE(rig.onPage(*partOf<OptionsArea>(rig.page)).intersects(place));
-                rig.type(escape);
-            }
             rig.type(escape);
             REQUIRE(partOf<LargePanel>(rig.page) == nullptr);
         }
@@ -610,7 +599,7 @@ TEST_CASE("Undo and Redo work beside every panel, and leave it open")
     }
 }
 
-TEST_CASE("the two rows of controls stay on the page and in their places, and a panel covers all of the lower one")
+TEST_CASE("the two rows of controls stay on the page and in their places, and the mixer leaves the tempo in reach")
 {
     PageRig rig;
     auto& controls = *partOf<ControlsArea>(rig.page);
@@ -624,7 +613,7 @@ TEST_CASE("the two rows of controls stay on the page and in their places, and a 
             found.push_back(rig.onPage(*part));
         return found;
     };
-    const auto upperRow = find(rig.page, "Glide").getY();
+    const auto upperRow = find(rig.page, "Glide").getY(), besideRow = find(rig.page, "Slower").getX();
 
     for (const juce::Point size :
          {juce::Point{960, 600}, {960, 1600}, {1000, 900}, {1280, 800}, {1920, 1200}, {2560, 1080}, {3440, 700}}) {
@@ -645,7 +634,8 @@ TEST_CASE("the two rows of controls stay on the page and in their places, and a 
             CHECK(places() == before);
             for (auto* part : parts) {
                 INFO(part->getTitle(), part->getName());
-                const auto staysInReach = juce::String{panel} == "Mixer" || part->getY() == upperRow;
+                const auto isSpeed = part->getX() >= besideRow;
+                const auto staysInReach = part->getY() == upperRow || (juce::String{panel} == "Mixer" && isSpeed);
                 CHECK(rig.pointsInReach(*part) == (staysInReach ? rig.allPoints : 0));
             }
             rig.type(escape);
@@ -654,7 +644,7 @@ TEST_CASE("the two rows of controls stay on the page and in their places, and a 
     }
 }
 
-TEST_CASE("the first row of the left shelf stays in reach beside every panel, and the second one beside the mixer")
+TEST_CASE("only the first row of the left shelf stays in reach beside a panel")
 {
     PageRig rig;
     auto& shelf = *partOf<LeftShelf>(rig.page);
@@ -676,11 +666,10 @@ TEST_CASE("the first row of the left shelf stays in reach beside every panel, an
             rig.openDrawer(); // Two of the panels are in there.
             rig.pressText(panel);
             REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
-            const int rowsInReach = juce::String{panel} == "Mixer" ? 2 : 1;
             for (auto* button : buttons) {
                 INFO(button->getTitle());
                 const auto row = std::distance(rows.begin(), rows.find(button->getY()));
-                CHECK(rig.pointsInReach(*button) == (row < rowsInReach ? rig.allPoints : 0));
+                CHECK(rig.pointsInReach(*button) == (row == 0 ? rig.allPoints : 0));
             }
             rig.type(escape);
             REQUIRE(partOf<LargePanel>(rig.page) == nullptr);

@@ -1,6 +1,7 @@
 // Every .cpp in this folder is listed here and nowhere else.
 #include "CompressorPicture.cpp"
 #include "CompressorView.cpp"
+#include "EffectBar.cpp"
 #include "EffectCard.cpp"
 #include "EffectControls.cpp"
 #include "EffectSettings.cpp"

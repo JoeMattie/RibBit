@@ -187,8 +187,9 @@ TEST_CASE("while Computer is on, the keys of the piano are no hotkeys and have n
 
 TEST_CASE("only buttons that can be seen get a cap")
 {
+    struct WithoutTitle final : juce::Component, PanelWithoutTitle {};
     GuidePage rig;
-    rig.clickAt(find(rig.page, "Mixer"), {20.0f, 20.0f});
+    rig.all<PanelHost>().front()->openPanel("Test", std::make_unique<WithoutTitle>()); // Leaves the field free.
     REQUIRE(rig.isPanelOpen());
     rig.pointAtField();
     // The first two rows of the shelf, and all others but the two Octaves.

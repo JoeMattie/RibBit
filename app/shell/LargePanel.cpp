@@ -7,6 +7,11 @@ constexpr int closeButtonWidth = 72;
 constexpr int spaceAroundContent = 6;
 constexpr int spaceUnderTitle = 2;
 
+juce::Rectangle<int> buttonsIn(juce::Rectangle<int> part)
+{
+    return part.reduced(look::size::gap, 0).withTrimmedTop(spaceAroundContent).withHeight(look::size::touchTarget);
+}
+
 // The two parts as one shape. The title may be narrower, and then the right side has a step.
 juce::Path outlineOf(juce::Rectangle<float> title, juce::Rectangle<float> content)
 {
@@ -41,16 +46,24 @@ LargePanel::LargePanel(const juce::String& title, std::unique_ptr<juce::Componen
         overGrid = &withPartOverGrid->partOverGrid();
         addAndMakeVisible(*overGrid);
     }
+    if (auto* withRow = dynamic_cast<PanelOverLowerRow*>(content.get())) {
+        overControls = &withRow->rowOverControls();
+        addAndMakeVisible(*overControls);
+    }
 
     // Closing deletes the button, so it has to wait until the button has finished with this click.
     closeButton.onClick = [this] { triggerAsyncUpdate(); };
 }
 
-void LargePanel::place(juce::Rectangle<int> titlePart, juce::Rectangle<int> contentPart, juce::Rectangle<int> gridPart)
+void LargePanel::place(juce::Rectangle<int> titlePart, juce::Rectangle<int> contentPart, juce::Rectangle<int> gridPart,
+                       juce::Rectangle<int> rowPart)
 {
     auto whole = hasTitle ? titlePart.getUnion(contentPart) : contentPart;
     if (coversGrid())
         whole = whole.getUnion(gridPart);
+    if (overControls != nullptr)
+        whole = whole.getUnion(rowPart);
+    rowBounds = overControls != nullptr ? rowPart - whole.getPosition() : juce::Rectangle<int>{};
     gridBounds = coversGrid() ? gridPart - whole.getPosition() : juce::Rectangle<int>{};
     titleBounds = hasTitle ? titlePart - whole.getPosition() : juce::Rectangle<int>{};
     contentBounds = contentPart.withTop(hasTitle ? titlePart.getBottom() : contentPart.getY()) - whole.getPosition();
@@ -59,7 +72,7 @@ void LargePanel::place(juce::Rectangle<int> titlePart, juce::Rectangle<int> cont
     constexpr int gap = look::size::gap;
     auto inside = contentBounds.reduced(gap, spaceAroundContent);
     if (hasTitle) {
-        auto row = titleBounds.reduced(gap, 0).withTrimmedTop(spaceAroundContent).withHeight(look::size::touchTarget);
+        auto row = buttonsIn(titleBounds);
         closeButton.setBounds(row.removeFromRight(closeButtonWidth));
         if (contentTitleRow != nullptr)
             contentTitleRow->setBounds(row.withTrimmedRight(gap));
@@ -68,12 +81,15 @@ void LargePanel::place(juce::Rectangle<int> titlePart, juce::Rectangle<int> cont
     content->setBounds(inside);
     if (coversGrid())
         overGrid->setBounds(gridBounds.reduced(gap, spaceAroundContent));
+    if (overControls != nullptr)
+        overControls->setBounds(buttonsIn(rowBounds));
 }
 
 bool LargePanel::covers(juce::Rectangle<int> placeOnPage) const
 {
     const auto place = placeOnPage - getPosition();
-    return titleBounds.intersects(place) || contentBounds.intersects(place) || gridBounds.intersects(place);
+    return titleBounds.intersects(place) || contentBounds.intersects(place) || gridBounds.intersects(place) ||
+           rowBounds.intersects(place);
 }
 
 void LargePanel::paint(juce::Graphics& g)
@@ -85,6 +101,8 @@ void LargePanel::paint(juce::Graphics& g)
     g.setColour(look::colour::panel);
     g.fillPath(outlineOf(titleBounds.toFloat(), contentBounds.toFloat()));
     g.fillPath(outlineOf({}, gridBounds.toFloat()));
+    if (overControls != nullptr)
+        look::drawPanel(g, rowBounds); // As if its buttons stood on the panels below it.
     g.setColour(look::colour::outline);
     constexpr float half = look::size::outline / 2;
     const auto title = titleBounds.toFloat().withTrimmedTop(half).withTrimmedRight(half).withTrimmedLeft(half);
@@ -104,7 +122,8 @@ void LargePanel::paint(juce::Graphics& g)
 
 bool LargePanel::hitTest(int x, int y)
 {
-    return titleBounds.contains(x, y) || contentBounds.contains(x, y) || gridBounds.contains(x, y);
+    return titleBounds.contains(x, y) || contentBounds.contains(x, y) || gridBounds.contains(x, y) ||
+           rowBounds.contains(x, y);
 }
 
 bool LargePanel::keyPressed(const juce::KeyPress& key)

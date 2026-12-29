@@ -225,3 +225,36 @@ TEST_CASE("on the back, a message goes to the upper row while a panel covers the
         CHECK(rig.message.isVisible());
     }
 }
+
+TEST_CASE("on the back, the row of the mixer holds a message, and the page has it again when the mixer closes")
+{
+    for (const auto size : sizes)
+        for (const char* text : {"The tempo stays.", "An automation note cannot change this. Switch Armed off first.",
+                                 "This sound was made with a newer version. Some of it will be missing or sound "
+                                 "different."}) {
+            CAPTURE(size.x);
+            CAPTURE(text);
+            RowsPage rig;
+            rig.setPageSize(size);
+            rig.workspace.showSide(PatternSide::automation);
+            rig.clickButton("Mixer");
+            rig.workspace.say(text);
+            const auto isInFront = [&rig] {
+                return rig.message.isVisible() &&
+                       rig.page.getComponentAt(rig.placeOf(rig.message).getCentre()) == &rig.message;
+            };
+            CHECK(isInFront());
+            for (const char* free : {"Arm automation note", "Next effect", "Slower", "Faster"}) {
+                CAPTURE(free);
+                CHECK_FALSE(rig.placeOf(rig.message).intersects(rig.placeOfButton(free)));
+            }
+
+            rig.type(juce::KeyPress::escapeKey);
+            REQUIRE_FALSE(rig.isPanelOpen());
+            CHECK(isInFront());
+            CHECK(rig.message.getParentComponent() == &rig.controls);
+            rig.clickButton("Mixer");
+            CHECK(isInFront());
+            CHECK(rig.message.getParentComponent() != &rig.controls);
+        }
+}

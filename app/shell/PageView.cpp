@@ -187,6 +187,8 @@ public:
         return panel != nullptr && panel->covers(controls.getBounds());
     }
 
+    juce::Component* rowOverControls() const override { return panel != nullptr ? panel->rowOverControls() : nullptr; }
+
     void takeSkin(const juce::File& file)
     {
         context.ownSkins.bring(file, [here = SafePointer<Page>{this}](const std::filesystem::path& brought) {
@@ -270,7 +272,7 @@ private:
             workspace.putCarriedBack();
             return wasBusy;
         };
-        panel->place(titlePart, contentPart, layout::areaBounds().grid);
+        panel->place(titlePart, contentPart, layout::areaBounds().grid, layout::areaBounds().panelRow);
         context.workspace.setGridCovered(panel->coversGrid());
         addAndMakeVisible(*panel);
         controls.placeMessage();

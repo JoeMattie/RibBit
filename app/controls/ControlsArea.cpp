@@ -329,16 +329,27 @@ void ControlsArea::messageToTakeBack(const juce::String& text)
 }
 
 /// In the first of these places that holds all of it, and never over Record, Volume or Tempo. On the back it can be
-/// about Arm or Automation, so it leaves the upper row free, unless a panel lies over the lower one.
+/// about Arm or Automation, so it leaves the upper row free, unless a panel lies over the lower one. A panel with a row
+/// of its own there holds the message in that, or it would lie behind the panel.
 void ControlsArea::placeMessage()
 {
     const auto from = [](const juce::Component& first, const juce::Component& last) {
         return first.getBounds().withRight(last.getRight());
     };
-    const bool isInLowerRow = workspace.side() == PatternSide::automation && !context.panels.coversLowerRow();
+    const bool isOnBack = workspace.side() == PatternSide::automation;
+    auto* row = isOnBack ? context.panels.rowOverControls() : nullptr;
+    auto& holder = row != nullptr ? *row : static_cast<juce::Component&>(*this);
+    if (message->getParentComponent() != &holder)
+        holder.addChildComponent(*message);
+    const auto placesInRow = [&] {
+        const auto all = row->getLocalBounds();
+        return std::vector{all.withLeft(row->getLocalPoint(this, cut.getPosition()).x), all};
+    };
     const auto places =
-        isInLowerRow ? std::vector{from(shuffle, faster), from(cut, faster)}
-                     : std::vector{from(velocity, glide), from(velocity, automation), from(selectTrack, automation)};
+        row != nullptr ? placesInRow()
+        : isOnBack && !context.panels.coversLowerRow()
+            ? std::vector{from(shuffle, faster), from(cut, faster)}
+            : std::vector{from(velocity, glide), from(velocity, automation), from(selectTrack, automation)};
     const auto fitting =
         std::ranges::find_if(places, [this](const auto& place) { return message->fitsIn(place.getWidth()); });
     message->setBounds(fitting != places.end() ? *fitting : places.back());

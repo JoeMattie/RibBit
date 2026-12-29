@@ -1,0 +1,264 @@
+// The row above the effects: which of them somebody touched last, and the ways to the others.
+
+#include "../shell/PageWithButtons.h"
+#include "FaderMouse.h"
+#include "mixer/MixerPanel.h"
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+const juce::Point<float> besideControls{120.0f, 10.0f}; // On a Filter.
+const juce::String previous = "Previous effect", next = "Next effect";
+
+// The open mixer with a Delay, two Filters and an EQ, and four empty places after them.
+struct BarPage : PageWithButtons {
+    BarPage()
+    {
+        putEffect(1, Delay{});
+        putEffect(2, TrackFilter{});
+        putEffect(3, TrackFilter{});
+        putEffect(4, Eq{});
+        openOrCloseMixer();
+        REQUIRE(isPanelOpen());
+    }
+
+    void openOrCloseMixer()
+    {
+        clickButton("Mixer");
+        settle();
+    }
+    void putEffect(int place, const Effect& effect)
+    {
+        REQUIRE(workspace.change(setEffect(place - 1, effect)));
+        settle();
+    }
+    void settle()
+    {
+        deliverMessages();
+        deliverChanges();
+    }
+
+    // What the row says, such as "FX 2 Filter".
+    juce::String shown()
+    {
+        const auto bars = all<mixer::EffectBar>();
+        REQUIRE(bars.size() == 1);
+        const juce::String before = "Effect: ";
+        for (const auto* child : bars.front()->getChildren())
+            if (child->getTitle().startsWith(before))
+                return child->getTitle().substring(before.length());
+        FAIL("The row names nothing");
+        return {};
+    }
+
+    mixer::EffectShelf& shelf() { return *all<mixer::EffectShelf>().front(); }
+    mixer::EffectCard& card(int place) { return find<mixer::EffectCard>(page, "FX " + juce::String(place)); }
+    bool isWhole(int place)
+    {
+        const auto area = shelf().getLocalArea(&card(place), card(place).getLocalBounds());
+        return juce::Range<int>{0, shelf().getWidth()}.contains(area.getHorizontalRange());
+    }
+    mixer::SliderBox& slider(const juce::String& name) { return find<mixer::SliderBox>(page, name); }
+
+    void turnWheelOver(const juce::Component& target)
+    {
+        window.turnWheelAt(target, target.getLocalBounds().toFloat().getCentre(),
+                           {0, FaderMouse::oneNotch, false, false, false}, time += 1000);
+        settle();
+    }
+    void dragToTheLeft(const juce::Component& target, juce::Point<float> from)
+    {
+        window.pressAt(target, from, time += 1000);
+        const auto inShelf = shelf().getLocalPoint(&target, from);
+        for (const float way : {20.0f, 60.0f})
+            window.dragTo(shelf(), inShelf.translated(-way, 0), time += 200);
+        window.releaseAt(shelf(), inShelf.translated(-60.0f, 0), time += 500);
+        settle();
+    }
+};
+} // namespace
+
+TEST_CASE("the row names the effect that somebody touched last")
+{
+    BarPage rig;
+    REQUIRE(rig.shown() == "FX 1 Delay");
+
+    SUBCASE("a press on a slider")
+    {
+        auto& cutoff = rig.slider("FX 2 Filter Cutoff");
+        rig.clickAt(cutoff, cutoff.getLocalBounds().toFloat().getCentre());
+        CHECK(rig.shown() == "FX 2 Filter");
+    }
+    SUBCASE("a press on a button")
+    {
+        rig.clickButton("FX 2 on");
+        rig.settle();
+        CHECK(rig.shown() == "FX 2 Filter");
+    }
+    SUBCASE("a click beside its controls")
+    {
+        rig.clickAt(rig.card(2), besideControls);
+        CHECK(rig.shown() == "FX 2 Filter");
+    }
+    SUBCASE("the wheel over a slider")
+    {
+        rig.turnWheelOver(rig.slider("FX 2 Filter Cutoff"));
+        CHECK(rig.shown() == "FX 2 Filter");
+    }
+    SUBCASE("the keyboard")
+    {
+        rig.slider("FX 3 Filter Cutoff").grabKeyboardFocus();
+        rig.settle();
+        CHECK(rig.shown() == "FX 3 Filter");
+        rig.clickAt(rig.card(2), besideControls); // The keyboard stays where it is.
+        REQUIRE(rig.shown() == "FX 2 Filter");
+        REQUIRE(rig.slider("FX 3 Filter Cutoff").hasKeyboardFocus(true));
+        rig.type(juce::KeyPress::upKey);
+        CHECK(rig.shown() == "FX 3 Filter");
+    }
+    SUBCASE("a change that comes from somewhere else, and its Undo")
+    {
+        rig.putEffect(3, TrackFilter{.isOn = false});
+        CHECK(rig.shown() == "FX 3 Filter");
+        rig.clickButton("FX 1 on");
+        rig.settle();
+        REQUIRE(rig.shown() == "FX 1 Delay");
+        rig.workspace.undo();
+        rig.workspace.undo();
+        rig.settle();
+        CHECK(rig.shown() == "FX 3 Filter");
+    }
+}
+
+TEST_CASE("what is no touch of an effect leaves the row as it is")
+{
+    BarPage rig;
+    rig.clickAt(rig.card(2), besideControls);
+    REQUIRE(rig.shown() == "FX 2 Filter");
+
+    SUBCASE("a drag that slides the shelf")
+    {
+        const int before = rig.shelf().position();
+        rig.dragToTheLeft(rig.card(3), besideControls);
+        CHECK(rig.shelf().position() > before);
+    }
+    SUBCASE("the wheel beside the sliders")
+    {
+        rig.window.turnWheelAt(rig.card(3), besideControls, {0, -FaderMouse::oneNotch, false, false, false},
+                               rig.time += 1000);
+        rig.settle();
+        CHECK(rig.shelf().position() > 0);
+    }
+    SUBCASE("how much a track sends")
+    {
+        auto& send = rig.slider("Track 3 send to FX 1");
+        rig.clickAt(send, send.getLocalBounds().toFloat().getCentre());
+        rig.turnWheelOver(send);
+        CHECK(rig.workspace.songOnControls().tracks[2].sends[0].value() > 0);
+    }
+    CHECK(rig.shown() == "FX 2 Filter");
+}
+
+TEST_CASE("the row has the plain name of each kind, and says when a place is empty")
+{
+    BarPage rig;
+    for (const auto& kind : mixer::effectKinds()) {
+        rig.putEffect(8, kind.usual);
+        CHECK(rig.shown() == juce::String{"FX 8 "} + kind.name);
+    }
+    rig.putEffect(8, NoEffect{});
+    CHECK(rig.shown() == "FX 8 empty");
+}
+
+TEST_CASE("the arrows go to each place in turn, also an empty one, and the shelf slides along")
+{
+    BarPage rig;
+    const juce::StringArray places{"FX 1 Delay", "FX 2 Filter", "FX 3 Filter", "FX 4 EQ",
+                                   "FX 5 empty", "FX 6 empty",  "FX 7 empty",  "FX 8 empty"};
+    const auto checkPlace = [&](int place) {
+        CAPTURE(place);
+        CHECK(rig.shown() == places[place - 1]);
+        letTimeGoBy(300);
+        CHECK(rig.isWhole(place));
+        CHECK(find(rig.page, previous).isEnabled() == (place > 1));
+        CHECK(find(rig.page, next).isEnabled() == (place < 8));
+    };
+    const auto before = rig.app.editor.song();
+    checkPlace(1);
+    REQUIRE_FALSE(rig.isWhole(8));
+    for (int place = 2; place <= 8; ++place) {
+        rig.clickButton(next);
+        checkPlace(place);
+    }
+    for (int place = 7; place >= 1; --place) {
+        rig.clickButton(previous);
+        checkPlace(place);
+    }
+    CHECK(rig.app.editor.song() == before);
+}
+
+TEST_CASE("the name leads back to an effect that has slid out of view, and a name beside the sends to another one")
+{
+    BarPage rig;
+    rig.shelf().slideTo(10'000);
+    REQUIRE_FALSE(rig.isWhole(1));
+    rig.clickButton("Effect: FX 1 Delay");
+    letTimeGoBy(300);
+    CHECK(rig.isWhole(1));
+    rig.clickButton("Show FX 4");
+    letTimeGoBy(300);
+    CHECK(rig.shown() == "FX 4 EQ");
+    CHECK(rig.isWhole(4));
+}
+
+TEST_CASE("the row belongs to the effect whose settings stand alone, and the arrows lead back to all")
+{
+    BarPage rig;
+    find(rig.page, "Edit FX 4").onClick();
+    rig.settle();
+    REQUIRE_FALSE(rig.card(1).isVisible());
+    CHECK(rig.shown() == "FX 4 EQ");
+    rig.putEffect(1, Delay{.isOn = false});
+    CHECK(rig.shown() == "FX 4 EQ");
+
+    rig.clickButton("Effect: FX 4 EQ"); // It is in view.
+    CHECK_FALSE(rig.card(1).isVisible());
+    rig.clickButton(previous);
+    CHECK(rig.shown() == "FX 3 Filter");
+    CHECK(rig.card(1).isVisible());
+    letTimeGoBy(300);
+    CHECK(rig.isWhole(3));
+}
+
+TEST_CASE("each song keeps the effect that was touched last, also when the mixer opens again")
+{
+    BarPage rig;
+    rig.clickButton(next);
+    rig.clickButton(next);
+    REQUIRE(rig.shown() == "FX 3 Filter");
+    rig.openOrCloseMixer();
+    rig.openOrCloseMixer();
+    CHECK(rig.shown() == "FX 3 Filter");
+
+    const auto first = rig.app.editor.song();
+    auto other = first;
+    other.identity = Identity{};
+    other.effects[2] = Delay{}; // As if only this had changed.
+    REQUIRE(rig.workspace.openSong(other).ok());
+    rig.settle();
+    CHECK(rig.shown() == "FX 1 Delay");
+    REQUIRE(rig.workspace.openSong(first).ok());
+    rig.settle();
+    CHECK(rig.shown() == "FX 3 Filter");
+}
+
+TEST_CASE("the keyboard goes to the name when the arrow that has it turns gray")
+{
+    BarPage rig;
+    rig.clickButton(next);
+    REQUIRE(rig.shown() == "FX 2 Filter");
+    rig.pressWithReturn(previous);
+    CHECK(rig.shown() == "FX 1 Delay");
+    CHECK(find(rig.page, "Effect: FX 1 Delay").hasKeyboardFocus(false));
+}

@@ -234,6 +234,29 @@ TEST_CASE("content without a title has the whole panel, and Escape closes it")
     CHECK(timesClosed == 1);
 }
 
+TEST_CASE("content without a title can have a row over the controls, and what is beside it stays in reach")
+{
+    struct WithRow final : juce::Component, PanelWithoutTitle, PanelOverLowerRow {
+        juce::Component& rowOverControls() override { return row; }
+        juce::Component row;
+    };
+    auto content = std::make_unique<WithRow>();
+    auto& inside = *content;
+    LargePanel panel{"Test", std::move(content)};
+    const auto areas = layout::areaBounds();
+    panel.place(areas.panelTitle, areas.largePanel, {}, areas.panelRow);
+    const auto onPage = [&panel](const juce::Component& part) { return part.getBounds() + panel.getPosition(); };
+
+    CHECK(panel.rowOverControls() == &inside.row);
+    CHECK(onPage(inside.row) == juce::Rectangle{16, 567, 799, look::size::touchTarget});
+    CHECK(onPage(inside).getY() == areas.largePanel.getY() + 6); // As without a row.
+    CHECK(panel.covers(areas.panelRow));
+    const auto beside = areas.panelTitle.withLeft(areas.panelRow.getRight());
+    CHECK_FALSE(panel.covers(beside));
+    const auto middle = beside.getCentre() - panel.getPosition();
+    CHECK_FALSE(panel.hitTest(middle.x, middle.y));
+}
+
 TEST_CASE("a panel closes while its row has the focus")
 {
     int timesClosed = 0;

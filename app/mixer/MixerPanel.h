@@ -1,5 +1,6 @@
 #pragma once
 
+#include "EffectBar.h"
 #include "EffectShelf.h"
 #include "HeardSquash.h"
 #include "LargeView.h"
@@ -15,11 +16,14 @@ namespace iconsequence {
 // grid, and the settings of the effects under the controls. MixerButton opens it. All of that can go into an automation
 // note, see Workspace::noteFor(). It cannot hold which effects there are, nor what kind each band of an EQ is.
 //
+// The row above the settings names the effect that somebody touched last.
+//
 // An effect can have a large view. It takes the place of the sends to all others, and one with settings of its own also
 // the place of all other effects. Only one is open at a time.
 class MixerPanel final : public juce::Component,
                          public PanelWithoutTitle,
                          public PanelOverGrid,
+                         public PanelOverLowerRow,
                          public PanelWithStepBack,
                          private juce::ChangeListener,
                          private Workspace::Listener,
@@ -29,6 +33,7 @@ public:
     ~MixerPanel() override;
 
     juce::Component& partOverGrid() override { return board; }
+    juce::Component& rowOverControls() override { return effectBar; }
     bool goBack() override; // From a large view.
 
     std::function<bool()> showsLessMovement = systemShowsLessMovement; // Tests do not go by the settings of a computer.
@@ -47,6 +52,8 @@ private:
     void connectButton(int place, const mixer::ButtonOfSetting&);
     mixer::SwitchPlace placeOf(const ControlName&, bool isOn) const;
     void addCard(int place);
+    void goTo(int place);
+    void touch(int place);
     void openLargeView(int place);
     void openOrClose(int place);
     void connect(mixer::LargeView&, int place);
@@ -109,6 +116,7 @@ private:
 
     // Last, because a slider that is held when the panel closes still says that it was let go.
     mixer::MixerBoard board;
+    mixer::EffectBar effectBar;
     juce::OwnedArray<mixer::EffectCard> cards;
     std::vector<std::pair<mixer::SliderBox*, ControlName>> boxes; // In both parts, and what each of them moves.
     mixer::EffectShelf shelf;
