@@ -220,6 +220,15 @@ TEST_CASE("pictures of the mixer over a song that plays, with every kind of effe
         page.setSize(size.x, size.y);
         keepToLookAt(page, "mixer-with-song-" + juce::String(size.x) + "x" + juce::String(size.y));
     }
+    for (const auto& command :
+         {setTrackGroupVolume(0, Volume{65}), setTrackGroupMuted(1, true), setTrackGroupVolume(3, Volume{35})})
+        REQUIRE(rig.app.workspace.change(command));
+    rig.run(test::Rig::framesPerStep);
+    test::letTimeGoBy(50);
+    for (const auto& size : windowSizes) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "mixer-four-tracks-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
 
     page.setSize(1280, 800);
     for (const auto& [name, which] :

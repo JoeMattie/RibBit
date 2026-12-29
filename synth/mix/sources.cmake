@@ -18,6 +18,7 @@ set(sources
     PumperEffect.cpp
     RecentPeak.cpp
     ReverbEffect.cpp
+    RoundsInSong.cpp
     TubeDriveEffect.cpp
     Tubes.cpp
     WatchedPieces.cpp
