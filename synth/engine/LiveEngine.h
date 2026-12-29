@@ -169,6 +169,10 @@ public:
     /// arrives, because nobody could see why something is silent. It counts for both songs, which share no sound.
     void setSolo(const std::optional<OscillatorSolo>& solo);
 
+    /// Only this band of its EQ is heard from now on, before its Gain, or all of it again. Live only: never in a song,
+    /// Undo, automation notes or an export. Like setSolo(), it always arrives and counts for both songs.
+    void setEqSolo(const std::optional<EqBandSolo>& solo);
+
     /// A person has set this control to the value that the song has already. When an automation note has changed it, it
     /// goes back to that value, until the next automation note. setSong() notices any other value by itself.
     bool keepByHand(const ControlName& control);
@@ -321,7 +325,8 @@ private:
         /// Takes in what was sent before the next Play or Stop, and says which press that is, or noMorePresses.
         std::uint64_t takeUntilPress() noexcept;
         void takePress(OpenSong* other) noexcept;
-        void followScreen(const std::optional<OscillatorSolo>& solo) noexcept;
+        void followScreen(
+            const std::optional<OscillatorSolo>& solo, const std::optional<EqBandSolo>& eqSolo) noexcept;
         /// How many samples late its player is by itself.
         int delayFrames() const noexcept { return player->delayFrames(playable->song()); }
         /// From now on, it is as late as the later one of both songs, which can be itself.
@@ -436,6 +441,7 @@ private:
     int framesLate = 0;                         ///< How late both songs are, without the limiter.
 
     std::atomic<std::uint64_t> packedSolo{0};
+    std::atomic<std::uint64_t> packedEqSolo{0};
     std::atomic<int> framesOfDelay{0};
     std::atomic<Clock::rep> soundBegan{0};
     std::atomic<double> secondsMade{0};

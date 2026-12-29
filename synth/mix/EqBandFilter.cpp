@@ -567,4 +567,288 @@ bool EqBandFilter::isAtRest() const
 template void EqBandFilter::letThrough(std::span<Lanes>, std::size_t, std::span<const StereoFrame>);
 template void EqBandFilter::letThrough(std::span<FewLanes>, std::size_t, std::span<const StereoFrame>);
 
+namespace {
+
+/// Only the fields that Solo hears: Gain, Shift and Threshold do not count.
+HeardEqBand soloFieldsOf(const HeardEqBand& band)
+{
+    HeardEqBand clean = heldWithin(band);
+    clean.gain = {};
+    clean.shift = {};
+    clean.threshold = {static_cast<float>(eqThresholdOff)};
+    return clean;
+}
+
+} // namespace
+
+EqSoloFilter::EqSoloFilter(double sampleRateToUse)
+    : sampleRate(sampleRateToUse)
+    , stepsOfMove(std::max(1, static_cast<int>(moveSeconds * sampleRateToUse / framesInStep)))
+{
+    mix.jumpTo(0);
+    change.jumpTo(1);
+    middleShare.jumpTo(1);
+    sidesShare.jumpTo(1);
+    tuning.jumpTo(std::log2(1000.0f));
+    width.jumpTo(0);
+}
+
+void EqSoloFilter::follow(const std::optional<HeardEqBand>& asked, bool atOnce)
+{
+    if (!asked || asked->type == EqBand::Type::off) {
+        if (isOn) {
+            isOn = false;
+            mix.moveTo(0, stepsOfMove);
+        }
+        if (atOnce)
+            arrive();
+        return;
+    }
+    const HeardEqBand wanted = soloFieldsOf(*asked);
+    const bool wasOff = !activeNow && !isOn && mix.isStill();
+    isOn = true;
+    mix.moveTo(1, stepsOfMove);
+    if (wasOff) {
+        settings = wanted;
+        tuning.jumpTo(std::log2(wanted.frequency.now));
+        width.jumpTo(std::log2(wanted.q.now));
+        middleShare.jumpTo(middleTargetOf(wanted.part));
+        sidesShare.jumpTo(sidesTargetOf(wanted.part));
+        beginMiddle = endMiddle = middleShare.now();
+        beginSides = endSides = sidesShare.now();
+        change.jumpTo(1);
+        countBeforeChange = 0;
+        const EqFilters target = design(tuning.now(), width.now());
+        goTo(target, 1);
+        for (Filter& filter : filters)
+            filter.begin = filter.end;
+        countNow = target.count;
+    }
+    else if (wanted != settings) {
+        const bool areOtherFilters = wanted.type != settings.type || wanted.slope != settings.slope;
+        if (areOtherFilters) {
+            countBeforeChange = filtersInUse();
+            for (Filter& filter : filters)
+                filter.beforeChange = filter.end;
+            change.jumpTo(0);
+            change.moveTo(1, stepsOfMove);
+        }
+        settings = wanted;
+        const auto go = [&](SmoothGain& value, float target, bool slides) {
+            if (slides)
+                value.followTo(target, stepsOfSlide);
+            else
+                value.moveTo(target, stepsOfMove);
+        };
+        go(tuning, std::log2(wanted.frequency.now), wanted.frequency.slides);
+        go(width, std::log2(wanted.q.now), wanted.q.slides);
+        middleShare.moveTo(middleTargetOf(wanted.part), stepsOfMove);
+        sidesShare.moveTo(sidesTargetOf(wanted.part), stepsOfMove);
+        if (areOtherFilters)
+            tuneThoseThatComeIn();
+    }
+    if (atOnce)
+        arrive();
+}
+
+bool EqSoloFilter::isStill() const
+{
+    return tuning.isStill() && width.isStill() && change.isStill();
+}
+
+std::size_t EqSoloFilter::filtersInUse() const
+{
+    const std::size_t count = soloFilterCountOf(settings.type, settings.slope);
+    return change.isStill() ? count : std::max(count, countBeforeChange);
+}
+
+EqFilters EqSoloFilter::design(double octaves, double octavesOfQ) const
+{
+    return designEqSolo(
+        {.type = settings.type, .hertz = std::exp2(octaves), .decibels = 0, .q = std::exp2(octavesOfQ),
+            .slope = settings.slope},
+        sampleRate);
+}
+
+void EqSoloFilter::tuneThoseThatComeIn()
+{
+    const EqFilters wanted = design(tuning.now(), width.now());
+    for (std::size_t number = countBeforeChange; number < wanted.count; ++number)
+        filters[number].end = wanted.all[number].unheard();
+}
+
+void EqSoloFilter::goTo(const EqFilters& wanted, float shareOfChange)
+{
+    for (std::size_t number = 0; number < filters.size(); ++number) {
+        Filter& filter = filters[number];
+        const EqCoefficients& before = filter.beforeChange;
+        const EqCoefficients& target = wanted.all[number];
+        const EqCoefficients to = number < wanted.count ? target : before.unheard();
+        const EqCoefficients from = number < countBeforeChange ? before : target.unheard();
+        filter.end = shareOfChange < 1 ? from.towards(to, shareOfChange) : to;
+    }
+}
+
+void EqSoloFilter::arrive()
+{
+    for (SmoothGain* value : {&mix, &tuning, &width, &change, &middleShare, &sidesShare})
+        value->arrive();
+    beginMix = endMix = mix.now();
+    beginMiddle = endMiddle = middleShare.now();
+    beginSides = endSides = sidesShare.now();
+    activeNow = beginMix != 0.0f || endMix != 0.0f;
+    if (activeNow) {
+        const EqFilters wanted = design(tuning.now(), width.now());
+        goTo(wanted, 1);
+        for (Filter& filter : filters)
+            filter.begin = filter.end;
+        countNow = wanted.count;
+    }
+    else {
+        countNow = 0;
+        for (Filter& filter : filters)
+            filter.forget();
+    }
+    moves = wasCut = false;
+}
+
+void EqSoloFilter::cutStep(std::size_t frames)
+{
+    const float share = static_cast<float>(frames) / static_cast<float>(framesInStep);
+    if (moves) {
+        for (Filter& filter : filters)
+            filter.end = filter.begin.towards(filter.end, share);
+        wasCut = true;
+    }
+    if (beginMix != endMix)
+        endMix = beginMix + share * (endMix - beginMix);
+    if (beginMiddle != endMiddle || beginSides != endSides) {
+        endMiddle = beginMiddle + share * (endMiddle - beginMiddle);
+        endSides = beginSides + share * (endSides - beginSides);
+    }
+}
+
+void EqSoloFilter::beginStep(const Lanes& isUsed, const Lanes& loudestBefore, std::size_t laneCount)
+{
+    beginMix = endMix;
+    endMix = mix.next();
+    activeNow = beginMix != 0.0f || endMix != 0.0f;
+    if (!activeNow) {
+        countNow = 0;
+        moves = wasCut = false;
+        for (Filter& filter : filters)
+            filter.forget();
+        return;
+    }
+    for (Filter& filter : filters)
+        filter.begin = filter.end;
+    countNow = filtersInUse();
+    moves = std::exchange(wasCut, false) || !isStill();
+    if (moves) {
+        const EqFilters wanted = design(tuning.next(), width.next());
+        goTo(wanted, change.next());
+    }
+    beginMiddle = endMiddle;
+    beginSides = endSides;
+    endMiddle = middleShare.next();
+    endSides = sidesShare.next();
+    for (std::size_t number = countNow; number < filters.size(); ++number)
+        filters[number].forget();
+    for (std::size_t number = countNow; number-- > 0;)
+        filters[number].forgetSilence(isUsed, loudestBefore, laneCount);
+}
+
+template <typename Frame>
+void EqSoloFilter::letThrough(std::span<const Frame> dry, std::span<Frame> wet, std::size_t firstFrame)
+{
+    std::array<Frame, framesInStep> solo{};
+    std::copy(dry.begin(), dry.end(), solo.begin());
+    const auto soloSpan = std::span(solo).first(dry.size());
+    for (std::size_t number = 0; number < countNow; ++number)
+        filters[number].letThrough(soloSpan, firstFrame, moves);
+    constexpr std::size_t lanes = std::tuple_size_v<Frame>;
+    for (std::size_t frame = 0; frame < dry.size(); ++frame) {
+        const float share = static_cast<float>(firstFrame + frame + 1) / static_cast<float>(framesInStep);
+        const float mixNow = beginMix + share * (endMix - beginMix);
+        const float mid = beginMiddle + share * (endMiddle - beginMiddle);
+        const float side = beginSides + share * (endSides - beginSides);
+        for (std::size_t lane = 0; lane < lanes; lane += 2) {
+            const float sL = solo[frame][lane];
+            const float sR = solo[frame][lane + 1];
+            const float m = mid * 0.5f * (sL + sR);
+            const float s = side * 0.5f * (sL - sR);
+            const float outL = m + s;
+            const float outR = m - s;
+            wet[frame][lane] += mixNow * (outL - wet[frame][lane]);
+            wet[frame][lane + 1] += mixNow * (outR - wet[frame][lane + 1]);
+        }
+    }
+}
+
+void EqSoloFilter::Filter::forgetSilence(const Lanes& isUsed, const Lanes& loudestBefore, std::size_t laneCount)
+{
+    const float ownLift = std::max(1.0f, std::abs(end.bandShare) + std::abs(end.lowShare));
+    const float limit = silence / ownLift;
+    for (std::size_t lane = 0; lane < laneCount; ++lane) {
+        const float rest = std::abs(first[lane]) + std::abs(second[lane]);
+        const bool isHeard = loudestBefore[lane] >= limit || rest >= limit;
+        const bool goesOn = isUsed[lane] != 0 && isHeard && rest <= mostKept;
+        first[lane] = goesOn ? first[lane] : 0.0f;
+        second[lane] = goesOn ? second[lane] : 0.0f;
+    }
+}
+
+template <typename Frame>
+void EqSoloFilter::Filter::letThrough(std::span<Frame> frames, std::size_t firstFrame, bool isMoving)
+{
+    isEmpty = false;
+    for (std::size_t frame = 0; frame < frames.size(); ++frame) {
+        const float share = static_cast<float>(firstFrame + frame + 1) / static_cast<float>(framesInStep);
+        const EqCoefficients now = isMoving ? begin.towards(end, share) : end;
+        const float open = 1 / (1 + now.tuning * (now.tuning + now.damping));
+        const float opened = now.tuning * open;
+        const float openedTwice = now.tuning * opened;
+
+        Frame& sounds = frames[frame];
+        for (std::size_t lane = 0; lane < sounds.size(); ++lane) {
+            const float driven = sounds[lane] - second[lane];
+            const float band = open * first[lane] + opened * driven;
+            const float low = second[lane] + opened * first[lane] + openedTwice * driven;
+            sounds[lane] = now.inputShare * sounds[lane] + now.bandShare * band + now.lowShare * low;
+            first[lane] = 2 * band - first[lane];
+            second[lane] = 2 * low - second[lane];
+        }
+    }
+}
+
+void EqSoloFilter::Filter::forget()
+{
+    if (std::exchange(isEmpty, true))
+        return;
+    first.fill(0);
+    second.fill(0);
+}
+
+bool EqSoloFilter::Filter::isSilent() const
+{
+    const auto isNothing = [](float value) { return value == 0; };
+    return isEmpty || (std::ranges::all_of(first, isNothing) && std::ranges::all_of(second, isNothing));
+}
+
+void EqSoloFilter::turnDown(const std::array<float, trackCount>& gains)
+{
+    for (Filter& filter : filters)
+        for (Lanes* half : {&filter.first, &filter.second})
+            for (std::size_t lane = 0; lane < half->size(); ++lane)
+                (*half)[lane] *= gains[lane / 2];
+}
+
+bool EqSoloFilter::isSilent() const
+{
+    return std::ranges::all_of(filters, &Filter::isSilent);
+}
+
+template void EqSoloFilter::letThrough(std::span<const Lanes>, std::span<Lanes>, std::size_t);
+template void EqSoloFilter::letThrough(std::span<const FewLanes>, std::span<FewLanes>, std::size_t);
+
 } // namespace iconsequence

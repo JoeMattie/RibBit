@@ -12,6 +12,8 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <span>
 #include <variant>
 
@@ -71,9 +73,19 @@ struct HeardEqBand {
     friend bool operator==(const HeardEqBand&, const HeardEqBand&) = default;
 };
 
+/// A person listens to the part of the sound that one band of an EQ touches, before its Gain.
+/// Only live: never in a song, Undo, automation notes or an export.
+struct EqBandSolo {
+    std::uint32_t effect = 0; ///< Identity::tag() of the EQ in Song::effectIdentities.
+    std::size_t band = 0;     ///< Counts from 0, up to Eq::bandCount - 1.
+
+    friend bool operator==(const EqBandSolo&, const EqBandSolo&) = default;
+};
+
 struct HeardEq {
     std::array<HeardEqBand, Eq::bandCount> bands;
     bool isOn = true;
+    std::optional<std::uint8_t> soloBand{}; ///< Live only: hear only this band's part of the sound, before its Gain.
 
     friend bool operator==(const HeardEq&, const HeardEq&) = default;
 };

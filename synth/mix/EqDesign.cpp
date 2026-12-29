@@ -259,6 +259,55 @@ EqFilters designEqBand(const EqShape& wanted, double sampleRate)
     return {.all = {stable(matched(single, sampleRate))}, .count = 1};
 }
 
+std::size_t soloFilterCountOf(EqBand::Type type, EqBand::Slope slope)
+{
+    switch (type) {
+    case Type::off:
+        return 0;
+    case Type::bell:
+        return filterCountOf(Type::bandPass, EqBand::Slope::of12);
+    case Type::lowShelf:
+    case Type::highShelf:
+    case Type::bandPass:
+        return 1;
+    case Type::lowPass:
+    case Type::highPass:
+        return filterCountOf(type, slope);
+    }
+    return 0;
+}
+
+EqFilters designEqSolo(const EqShape& wanted, double sampleRate)
+{
+    constexpr double flatQ = std::numbers::sqrt2 / 2;
+    const double hertz = std::min(wanted.hertz, highestTuning * sampleRate);
+    switch (wanted.type) {
+    case Type::off:
+        return {};
+    case Type::bell:
+        return designBandPass({.type = Type::bandPass, .hertz = hertz, .decibels = 0, .q = wanted.q}, sampleRate);
+    case Type::lowShelf:
+        return designPass({.type = Type::lowPass, .hertz = hertz, .decibels = 0, .q = flatQ}, sampleRate);
+    case Type::highShelf:
+        return designPass({.type = Type::highPass, .hertz = hertz, .decibels = 0, .q = flatQ}, sampleRate);
+    case Type::lowPass:
+        return designPass(
+            {.type = Type::highPass, .hertz = hertz, .decibels = 0, .q = flatQ, .slope = wanted.slope}, sampleRate);
+    case Type::highPass:
+        return designPass(
+            {.type = Type::lowPass, .hertz = hertz, .decibels = 0, .q = flatQ, .slope = wanted.slope}, sampleRate);
+    case Type::bandPass: {
+        // What a Band pass cuts off lies on both sides: a notch removes the band and leaves below and above.
+        const double g = std::tan(std::numbers::pi * hertz / sampleRate);
+        const double k = 1.0 / wanted.q;
+        return {.all = {{EqCoefficients{
+                    static_cast<float>(g), static_cast<float>(k), 1.0f, static_cast<float>(-k), 0.0f}}},
+            .count = 1};
+    }
+    }
+    return {};
+}
+
 EqCoefficients designFilter(EqBand::Type type, double hertz, double decibels, double q, double sampleRate)
 {
     return designEqBand({.type = type, .hertz = hertz, .decibels = decibels, .q = q}, sampleRate).all.front();

@@ -98,6 +98,7 @@ SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options, Limiting lim
 void SongPlayer::carryOnFrom(const SongPlayer& old)
 {
     sequencer.carryOnFrom(old.sequencer);
+    eqSolo = old.eqSolo;
     heard = old.heard;
     stepSeen = old.stepSeen;
     metronome.setOn(old.metronome.isOn());
@@ -212,6 +213,20 @@ Levels SongPlayer::renderSlice(const PlayableSong& song,
     const double stepFrames = sequencer.stepLength(song.song());
     synth.render(events, isAutomated ? heard.instruments() : song.instruments(), stepFrames, tracks, earlier);
     MixSettings settings = mixToHear(song, out.frames(), isAutomated);
+    if (eqSolo && eqSolo->band < Eq::bandCount) {
+        const auto& ids = song.song().effectIdentities.value;
+        const auto found = std::ranges::find_if(ids, [&](Identity id) { return id.tag() == eqSolo->effect; });
+        if (found != ids.end()) {
+            const int place = static_cast<int>(found - ids.begin());
+            const Rack rack = rackOf(place);
+            const auto index = static_cast<std::size_t>(numberInRack(place) - 1);
+            HeardEffect& effect = rack == Rack::tracks ? settings.rack.effects[index]
+                : rack == Rack::master                 ? settings.masterEffects[index]
+                                                       : settings.groupEffects[static_cast<std::size_t>(*rowOfGroup(rack))][index];
+            if (auto* eq = std::get_if<HeardEq>(&effect))
+                eq->soloBand = static_cast<std::uint8_t>(eqSolo->band);
+        }
+    }
     settings.place = placeSince(song.song(), out.frames());
     settings.notes = notesFor(settings, song.song(), out.frames());
     settings.onScreen = {.sounds = watchedSounds,

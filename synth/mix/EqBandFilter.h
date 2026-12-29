@@ -131,4 +131,73 @@ private:
     bool wasCut = false; ///< So no filter is yet where it was going.
 };
 
+/// Live-only Solo for one band of an EqEffect: filters what comes into the EQ to leave only the part that the chosen
+/// band touches, before its Gain, and crossfades smoothly with the normal EQ output. Costs nothing while off.
+class EqSoloFilter {
+public:
+    using Lanes = EqBandFilter::Lanes;
+    using FewLanes = EqBandFilter::FewLanes;
+    static constexpr std::size_t framesInStep = EqBandFilter::framesInStep;
+
+    explicit EqSoloFilter(double sampleRateToUse);
+
+    void follow(const std::optional<HeardEqBand>& asked, bool atOnce);
+    void arrive();
+    void beginStep(const Lanes& isUsed, const Lanes& loudestBefore, std::size_t laneCount);
+    void cutStep(std::size_t frames);
+    bool isAtWork() const { return activeNow; }
+
+    template <typename Frame>
+    void letThrough(std::span<const Frame> dry, std::span<Frame> wet, std::size_t firstFrame);
+
+    void turnDown(const std::array<float, trackCount>& gains);
+    bool isSilent() const;
+    bool isAtRest() const { return isSilent() && mix.isStill() && beginMix == endMix; }
+
+private:
+    struct Filter {
+        template <typename Frame>
+        void letThrough(std::span<Frame> frames, std::size_t firstFrame, bool isMoving);
+        void forgetSilence(const Lanes& isUsed, const Lanes& loudestBefore, std::size_t laneCount);
+        void forget();
+        bool isSilent() const;
+
+        EqCoefficients beforeChange;
+        EqCoefficients begin;
+        EqCoefficients end;
+        Lanes first{};
+        Lanes second{};
+        bool isEmpty = true;
+    };
+
+    bool isStill() const;
+    std::size_t filtersInUse() const;
+    EqFilters design(double octaves, double octavesOfQ) const;
+    void tuneThoseThatComeIn();
+    void goTo(const EqFilters& wanted, float shareOfChange);
+
+    double sampleRate;
+    int stepsOfMove;
+    bool isOn = false;
+    bool activeNow = false;
+    HeardEqBand settings;
+    SmoothGain mix;
+    float beginMix = 0;
+    float endMix = 0;
+    SmoothGain tuning;
+    SmoothGain width;
+    SmoothGain change;
+    SmoothGain middleShare;
+    SmoothGain sidesShare;
+    float beginMiddle = 1;
+    float endMiddle = 1;
+    float beginSides = 1;
+    float endSides = 1;
+    std::size_t countBeforeChange = 0;
+    std::array<Filter, EqFilters::most> filters;
+    std::size_t countNow = 0;
+    bool moves = false;
+    bool wasCut = false;
+};
+
 } // namespace iconsequence

@@ -165,6 +165,9 @@ public:
     /// Only this oscillator of its sound is heard from the next render() on, or all of them again.
     void setSolo(const std::optional<OscillatorSolo>& solo) { synth.setSolo(solo); }
 
+    /// Only this band of its EQ is heard from the next render() on, or all of it again. Live only, never in exports.
+    void setEqSolo(const std::optional<EqBandSolo>& solo) { eqSolo = solo; }
+
     /// What comes out of each EQ and filter on screen goes there too. It has to last as long as the player.
     void showSoundsTo(WatchedSounds& watched) { watchedSounds = &watched; }
     /// The same for how much each compressor squashes.
@@ -315,6 +318,7 @@ private:
     std::vector<NoteEvent> events;
     std::array<SoundedNote, trackCount> sounded;
     std::array<SoundedNote, trackCount> previews;
+    std::optional<EqBandSolo> eqSolo;
 };
 
 } // namespace iconsequence

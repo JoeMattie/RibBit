@@ -58,6 +58,18 @@ std::optional<OscillatorSolo> unpackSolo(std::uint64_t packed)
     return OscillatorSolo{static_cast<std::uint32_t>(packed >> 32), static_cast<std::size_t>(packed & 0xffffffff)};
 }
 
+std::uint64_t packEqSolo(const std::optional<EqBandSolo>& solo)
+{
+    return solo ? static_cast<std::uint64_t>(solo->effect) << 32 | solo->band : 0;
+}
+
+std::optional<EqBandSolo> unpackEqSolo(std::uint64_t packed)
+{
+    if (packed == 0)
+        return std::nullopt;
+    return EqBandSolo{static_cast<std::uint32_t>(packed >> 32), static_cast<std::size_t>(packed & 0xffffffff)};
+}
+
 constexpr std::size_t mostCrossingsKept = 512;
 constexpr int framesAtOnce = 512;         // Of two songs that are added together.
 constexpr double secondsUntilSleep = 0.1; // Longer than any fader is on its way.
@@ -141,9 +153,11 @@ void LiveEngine::OpenSong::takePress(OpenSong* other) noexcept
         take(std::get<StopPlaying>(command), other);
 }
 
-void LiveEngine::OpenSong::followScreen(const std::optional<OscillatorSolo>& solo) noexcept
+void LiveEngine::OpenSong::followScreen(
+    const std::optional<OscillatorSolo>& solo, const std::optional<EqBandSolo>& eqSolo) noexcept
 {
     player->setSolo(solo);
+    player->setEqSolo(eqSolo);
     if (std::exchange(heardSong, playable->identity()) != playable->identity())
         framesAtRest = 0;
 }
@@ -387,9 +401,10 @@ void LiveEngine::takeCommands(const Songs& songs) noexcept
         songs[next]->takePress(songs[1 - next]);
     }
     const auto solo = unpackSolo(packedSolo.load(std::memory_order_acquire));
+    const auto eqSolo = unpackEqSolo(packedEqSolo.load(std::memory_order_acquire));
     for (OpenSong* song : songs)
         if (song)
-            song->followScreen(solo);
+            song->followScreen(solo, eqSolo);
 }
 
 /// Replaces what is in `out`.
@@ -628,6 +643,20 @@ void LiveEngine::setSolo(const std::optional<OscillatorSolo>& solo)
     if (!isOther)
         return;
     ahead.setSolo(solo);
+    if (!kept)
+        return;
+    for (OpenSong* song : {&first, second.get()})
+        if (song && song->onScreen)
+            send(*song, false);
+}
+
+void LiveEngine::setEqSolo(const std::optional<EqBandSolo>& solo)
+{
+    const std::uint64_t next = packEqSolo(solo);
+    const bool isOther = packedEqSolo.exchange(next, std::memory_order_acq_rel) != next;
+    if (!isOther)
+        return;
+    ahead.setEqSolo(solo);
     if (!kept)
         return;
     for (OpenSong* song : {&first, second.get()})

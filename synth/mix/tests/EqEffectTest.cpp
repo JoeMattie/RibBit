@@ -836,6 +836,8 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
                 one.threshold = {dice() % 3 == 0 ? static_cast<float>(eqThresholdOff)
                                                  : static_cast<float>(dice() % 61) - 60.0f};
             }
+            if (dice() % 4 == 0)
+                eq.soloBand = static_cast<std::uint8_t>(dice() % Eq::bandCount);
             Amounts amounts{};
             const bool isUsed = dice() % 3 != 0;
             for (HeardValue& amount : amounts)
@@ -1158,4 +1160,94 @@ TEST_CASE("a band with Threshold comes to rest after silence, and takes no memor
     CHECK_FALSE(restingDuringSound);
     CHECK(restingAfterSilence);
     CHECK(after == before);
+}
+
+TEST_CASE("Solo isolates the part of the sound each band type touches, before its Gain")
+{
+    const auto soloLevel = [](const HeardEqBand& chosen, double toneHz) {
+        HeardEq eq = withBand(2, chosen);
+        eq.soloBand = 2;
+        Tracks tracks(0.3);
+        fillWithTone(tracks.blocks()[0], toneHz, sampleRate, 0.5);
+        const double before = level(tracks.left(0).last(4800));
+        EqEffect effect(sampleRate);
+        run(effect, tracks, eq);
+        return level(tracks.left(0).last(4800)) - before;
+    };
+
+    // Bell: around Freq at 0 dB even when Gain is -18 dB and Threshold is set.
+    HeardEqBand bell = band(Type::bell, 1000, -18, 2);
+    bell.threshold = {-10.0f};
+    CHECK(std::abs(soloLevel(bell, 1000)) < 0.2);
+    CHECK(soloLevel(bell, 100) < -20);
+    CHECK(soloLevel(bell, 10000) < -20);
+
+    // High shelf: tones above Freq at 0 dB, cuts below (even with Gain = 0 dB!).
+    const HeardEqBand highShelf = band(Type::highShelf, 2000, 0, 0.7f);
+    CHECK(std::abs(soloLevel(highShelf, 10000)) < 0.5);
+    CHECK(soloLevel(highShelf, 200) < -30);
+
+    // Low shelf: tones below Freq at 0 dB, cuts above.
+    const HeardEqBand lowShelf = band(Type::lowShelf, 500, -12, 0.7f);
+    CHECK(std::abs(soloLevel(lowShelf, 80)) < 0.5);
+    CHECK(soloLevel(lowShelf, 5000) < -30);
+
+    // High pass (48 dB/oct): Solo hears what gets cut off (below Freq) at the same 48 dB/oct slope.
+    const HeardEqBand highPass = band(Type::highPass, 1000, 0, 0.7f, Slope::of48);
+    CHECK(std::abs(soloLevel(highPass, 200)) < 0.5);
+    CHECK(soloLevel(highPass, 2000) < -40);
+
+    // Low pass (48 dB/oct): Solo hears what gets cut off (above Freq) at the same 48 dB/oct slope.
+    const HeardEqBand lowPass = band(Type::lowPass, 1000, 0, 0.7f, Slope::of48);
+    CHECK(std::abs(soloLevel(lowPass, 4000)) < 0.5);
+    CHECK(soloLevel(lowPass, 500) < -40);
+
+    // Band pass: Solo removes the band and leaves below and above.
+    const HeardEqBand bandPass = band(Type::bandPass, 1000, 0, 2);
+    CHECK(soloLevel(bandPass, 1000) < -30);
+    CHECK(std::abs(soloLevel(bandPass, 100)) < 0.5);
+    CHECK(std::abs(soloLevel(bandPass, 10000)) < 0.5);
+}
+
+TEST_CASE("Solo on an Off band does nothing, and Solo respects Middle and Sides")
+{
+    HeardEq offEq = withBand(1, band(Type::bell, 500, 12, 1), withBand(2, band(Type::off, 1000, 0, 1)));
+    HeardEq offSolo = offEq;
+    offSolo.soloBand = 2;
+    Tracks a(0.2), b(0.2);
+    fillWithNoise(a);
+    fillWithNoise(b);
+    EqEffect e1(sampleRate), e2(sampleRate);
+    run(e1, a, offEq);
+    run(e2, b, offSolo);
+    CHECK(a.all() == b.all());
+
+    // Mono sound with Sides Solo is completely silent.
+    HeardEqBand sidesBand = band(Type::highPass, 120, 0, 0.7f);
+    sidesBand.part = Part::sides;
+    HeardEq sidesSolo = withBand(0, sidesBand);
+    sidesSolo.soloBand = 0;
+    Tracks mono(0.2);
+    fillWithTone(mono.blocks()[0], 60, sampleRate, 0.5);
+    EqEffect e3(sampleRate);
+    run(e3, mono, sidesSolo);
+    CHECK(loudest(mono.left(0).last(4800)) < 1e-5f);
+}
+
+TEST_CASE("turning Solo on and off or switching bands does not click")
+{
+    HeardEq eq = withBand(1, band(Type::bell, 220, 12, 1));
+    eq.bands[2] = band(Type::highShelf, 2000, -12, 0.7f);
+    EqEffect effect(sampleRate);
+    Tracks tracks(0.6);
+    fillWithTone(tracks.blocks()[0], 220, sampleRate, 0.25);
+    run(effect, tracks, [&](int frame) {
+        HeardEq now = eq;
+        if (frame >= 4800 && frame < 12000)
+            now.soloBand = 1;
+        else if (frame >= 12000 && frame < 19200)
+            now.soloBand = 2;
+        effect.follow(now, allTracks(full));
+    }, 120);
+    CHECK(levelOfHighs(tracks) < -75);
 }

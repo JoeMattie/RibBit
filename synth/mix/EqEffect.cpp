@@ -53,6 +53,7 @@ EqEffect::EqEffect(double sampleRate, float levelOfZero)
     , bands{EqBandFilter(0, sampleRate, levelOfZero), EqBandFilter(1, sampleRate, levelOfZero),
           EqBandFilter(2, sampleRate, levelOfZero), EqBandFilter(3, sampleRate, levelOfZero),
           EqBandFilter(4, sampleRate, levelOfZero)}
+    , solo(sampleRate)
 {
 }
 
@@ -64,6 +65,10 @@ void EqEffect::follow(const HeardEq& eq, const Amounts& amounts)
             bands[number].startAfresh();
         bands[number].follow(eq.bands[number], isUnheard);
     }
+    const std::optional<HeardEqBand> soloed = eq.soloBand && *eq.soloBand < eq.bands.size()
+        ? std::optional(eq.bands[*eq.soloBand])
+        : std::nullopt;
+    solo.follow(soloed, isUnheard);
     moveTo(amounts);
     isIn = true;
 }
@@ -78,6 +83,7 @@ void EqEffect::arrive()
 {
     for (EqBandFilter& band : bands)
         band.arrive();
+    solo.arrive();
     for (SmoothGain& amount : amountOf)
         amount.arrive();
 }
@@ -98,9 +104,11 @@ void EqEffect::moveTo(const Amounts& amounts)
 
 void EqEffect::beginSteps()
 {
-    if (frameInStep != 0)
+    if (frameInStep != 0) {
         for (EqBandFilter& band : bands)
             band.cutStep(frameInStep);
+        solo.cutStep(frameInStep);
+    }
     frameInStep = 0;
 }
 
@@ -137,6 +145,7 @@ void EqEffect::beginStep()
         bands[number].beginStep(usedLanes, loudestIn, liftAfter, lanes);
         liftAfter *= bands[number].mostLift();
     }
+    solo.beginStep(usedLanes, loudestIn, lanes);
     loudestIn.fill(0);
 }
 
@@ -184,6 +193,8 @@ void EqEffect::letThrough(
     for (EqBandFilter& band : bands)
         if (band.isAtWork())
             band.letThrough(std::span(wet).first(frames), frameInStep, heard);
+    if (solo.isAtWork())
+        solo.letThrough<Frame>(std::span<const Frame>(dry).first(frames), std::span(wet).first(frames), frameInStep);
     if (screen.isWatched())
         show<Frame>(screen, std::span(wet).first(frames), std::span(shares).first(frames));
     for (std::size_t frame = 0; frame < frames; ++frame)
@@ -199,7 +210,7 @@ void EqEffect::letThrough(
 
 bool EqEffect::wouldChangeNothing(const TrackBlocks& tracks, std::size_t start, std::size_t frames) const
 {
-    if (std::ranges::none_of(bands, &EqBandFilter::isAtWork))
+    if (std::ranges::none_of(bands, &EqBandFilter::isAtWork) && !solo.isAtWork())
         return true;
     if (!isAtRest())
         return false;
@@ -233,6 +244,7 @@ void EqEffect::turnDown(const std::array<float, trackCount>& gains, float overal
 {
     for (EqBandFilter& band : bands)
         band.turnDown(gains, overallGain);
+    solo.turnDown(gains);
 }
 
 void EqEffect::startAfresh()
@@ -243,12 +255,12 @@ void EqEffect::startAfresh()
 
 bool EqEffect::isSilent() const
 {
-    return !isInUse() || std::ranges::all_of(bands, &EqBandFilter::isSilent); // Unused bands remember nothing.
+    return !isInUse() || (std::ranges::all_of(bands, &EqBandFilter::isSilent) && solo.isSilent());
 }
 
 bool EqEffect::isAtRest() const
 {
-    return !isInUse() || std::ranges::all_of(bands, &EqBandFilter::isAtRest);
+    return !isInUse() || (std::ranges::all_of(bands, &EqBandFilter::isAtRest) && solo.isAtRest());
 }
 
 } // namespace iconsequence

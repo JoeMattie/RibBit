@@ -64,6 +64,7 @@ private:
     bool isNew = true;
     bool isIn = false; ///< Until leave().
     std::array<EqBandFilter, Eq::bandCount> bands;
+    EqSoloFilter solo;
     std::array<SmoothGain, trackCount> amountOf;
     /// Whether any of a track goes through in this step. It counts for the whole step, or the sound would depend on the
     /// size of the blocks.
