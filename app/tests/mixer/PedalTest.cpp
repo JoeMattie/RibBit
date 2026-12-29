@@ -1253,6 +1253,18 @@ struct SharkRig : PedalRig {
 };
 } // namespace
 
+TEST_CASE("the tooltip of Sidechain explains it in one line, so that it does not cover the sliders beside it")
+{
+    SharkRig rig;
+    look::AppLookAndFeel look;
+    const auto heightOf = [&look](const juce::String& words) {
+        return look.getTooltipBounds(words, {}, {0, 0, 1280, 800}).getHeight();
+    };
+    const auto explanation = rig.slider("Sidechain").getTooltip().upToFirstOccurrenceOf("\n", false, false);
+    CHECK(explanation.isNotEmpty());
+    CHECK(heightOf(explanation) == heightOf("Sidechain"));
+}
+
 TEST_CASE("Mix and Sidechain stand in the last two slots of the compressor, and the cross to the right of them")
 {
     SharkRig rig;

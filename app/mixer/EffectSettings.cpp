@@ -355,8 +355,7 @@ EffectKind compressor()
                                         percent)}},
             {{setting<&Compressor::sidechain>(
                 "sidechain", "Sidechain",
-                "The track that decides how much gets quieter, also while it is muted. So a kick can push a bass down "
-                "with each hit. Off, the sound that goes through decides",
+                "The track that pushes the sound down, also while muted",
                 trackOrOff)}},
         },
         "Tracks go through this effect together"};
