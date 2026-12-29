@@ -48,23 +48,23 @@ struct FlapsRig {
 };
 } // namespace
 
-TEST_CASE("what goes up and down more than 3 times a second does so less and less, and from 6 times on it stays")
+TEST_CASE("what goes up and down more than twice a second does so less and less, and from 3 times on it stays")
 {
     CHECK(swingFor(0) == 1);
-    CHECK(swingFor(3) == 1);
-    CHECK(swingFor(4.5) == doctest::Approx(0.5));
-    CHECK(swingFor(6) == 0);
+    CHECK(swingFor(2) == 1);
+    CHECK(swingFor(2.5) == doctest::Approx(0.5));
+    CHECK(swingFor(3) == 0);
     CHECK(swingFor(30) == 0);
 }
 
-TEST_CASE("the flaps fly open with a hit, stay for a moment, and are shut a third of a second later")
+TEST_CASE("the flaps fly open with a hit, stay for a moment, and are shut half a second later")
 {
     FlapsRig rig;
     rig.hear(0, 500);
     CHECK(rig.share() == 0);
     rig.hit();
     CHECK(rig.share() == 1);
-    rig.hear(0, 160);
+    rig.hear(0, 330);
     CHECK(rig.share() == 1);
     rig.hear(0, 80);
     CHECK(rig.share() > 0.2f);
@@ -73,14 +73,14 @@ TEST_CASE("the flaps fly open with a hit, stay for a moment, and are shut a thir
     CHECK(rig.share() == 0);
 }
 
-TEST_CASE("the flaps shut between slow hits, less between faster ones, and stay open when 6 or more come in a second")
+TEST_CASE("the flaps shut between slow hits, less between faster ones, and stay open when 3 or more come in a second")
 {
     CHECK(FlapsRig{}.narrowestWithHitsEvery(1000) == 0);
-    CHECK(FlapsRig{}.narrowestWithHitsEvery(340) == 0);
-    const auto withFour = FlapsRig{}.narrowestWithHitsEvery(250);
-    CHECK(withFour > 0.3f);
-    CHECK(withFour < 0.45f);
-    CHECK(FlapsRig{}.narrowestWithHitsEvery(160) == 1);
+    CHECK(FlapsRig{}.narrowestWithHitsEvery(520) == 0);
+    const auto inBetween = FlapsRig{}.narrowestWithHitsEvery(410);
+    CHECK(inBetween > 0.4f);
+    CHECK(inBetween < 0.6f);
+    CHECK(FlapsRig{}.narrowestWithHitsEvery(330) == 1);
     CHECK(FlapsRig{}.narrowestWithHitsEvery(50) == 1);
 }
 
@@ -91,7 +91,7 @@ TEST_CASE("a sound that goes on holds the flaps open, and its end lets them go")
     rig.narrowest = 1;
     rig.hear(0.3f, 3000);
     CHECK(rig.narrowest == 1);
-    rig.hear(0, 340);
+    rig.hear(0, 510);
     CHECK(rig.share() == 0);
 }
 
