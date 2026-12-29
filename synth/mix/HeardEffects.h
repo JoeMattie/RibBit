@@ -102,8 +102,8 @@ struct HeardPumper {
 };
 
 struct HeardCrusher {
-    HeardValue bits; ///< It is rounded to whole ones, and so is the place of the rate in crusherHertz.
-    HeardValue rate;
+    HeardValue bits;   ///< It is rounded to whole ones.
+    HeardValue rate;   ///< In hertz. The nearest of crusherHertz counts.
     HeardValue tone;   ///< In percent.
     HeardValue volume; ///< In decibels.
     bool isOn = true;

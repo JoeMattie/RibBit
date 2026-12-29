@@ -26,17 +26,10 @@ namespace {
 constexpr float allBits = CrusherBits::highest;
 constexpr float fullRate = CrusherRate::highest;
 
-float placeOf(int hertz)
-{
-    const auto found = std::ranges::find(crusherHertz, hertz);
-    REQUIRE(found != crusherHertz.end());
-    return static_cast<float>(found - crusherHertz.begin());
-}
-
 /// A test names only the settings that it is about.
 struct Settings {
     HeardValue bits{4};
-    HeardValue rate{34};
+    HeardValue rate{8000};
     HeardValue tone{70};
     HeardValue volume{0};
 
@@ -74,9 +67,9 @@ std::vector<double> jumpsIn(std::span<const float> sound)
 
 TEST_CASE("the crusher hears its sliders as the song has them, and the volume in whole decibels")
 {
-    const Crusher crusher{.bits{3}, .rate{20}, .tone{30}, .volume{-7}, .isOn = false};
+    const Crusher crusher{.bits{3}, .rate{4500}, .tone{30}, .volume{-7}, .isOn = false};
     CHECK(asHeard(crusher)
-        == HeardCrusher{.bits = {3}, .rate = {20}, .tone = {30}, .volume = {-3.5f}, .isOn = false});
+        == HeardCrusher{.bits = {3}, .rate = {4500}, .tone = {30}, .volume = {-3.5f}, .isOn = false});
     CHECK(asHeard(Crusher{}) == HeardCrusher(Settings{}));
 }
 
@@ -92,6 +85,9 @@ TEST_CASE("the rates of the crusher go up in small steps, and those of old conso
     }
     for (const int hertz : {8000, 11000, 16000, 22000, 32000})
         CHECK(std::ranges::count(crusherHertz, hertz) == 1);
+    CHECK(nearestCrusherHertz(8000) == 8000);
+    CHECK(nearestCrusherHertz(8240) == 8000);
+    CHECK(nearestCrusherHertz(8260) == 8500);
 }
 
 TEST_CASE("a track that does not go through the crusher keeps its exact samples, and the others do not hear it")
@@ -131,7 +127,8 @@ TEST_CASE("with Bits and Rate at their highest, the crusher leaves every sample 
         const Sound sound = tone(Wave::saw, 2, 480, -6, 20);
         const Sound after = afterwards(sound, [](CrusherEffect& effect, int frame) {
             const bool isAfter = frame >= 4800;
-            effect.follow(Settings{.bits{isAfter ? allBits : 3.0f}, .rate{isAfter ? fullRate : 20.0f}}, allTracks(all));
+            effect.follow(
+                Settings{.bits{isAfter ? allBits : 3.0f}, .rate{isAfter ? fullRate : 3600.0f}}, allTracks(all));
         });
         CHECK_FALSE(std::ranges::equal(std::span(after).first(4800), std::span(sound).first(4800)));
         CHECK(std::ranges::equal(std::span(after).subspan(4800 + 960), std::span(sound).subspan(4800 + 960)));
@@ -155,7 +152,8 @@ TEST_CASE("a sound that is held has the tones of its Rate and no others, at ever
                  {42000, 31}}) {
             const int stretch = static_cast<int>(rate / 100);
             const Sound note = tone(Wave::sine, hundreds, stretch, -6);
-            const Sound after = afterwards(note, {.bits{allBits}, .rate{placeOf(hertz)}, .tone{100}}, all, rate);
+            const Settings settings{.bits{allBits}, .rate{static_cast<float>(hertz)}, .tone{100}};
+            const Sound after = afterwards(note, settings, all, rate);
             const auto tones = tonesOf(after, stretch);
             const double level = std::abs(tonesOf(note, stretch).at(static_cast<std::size_t>(hundreds)));
 
@@ -178,11 +176,11 @@ TEST_CASE("a sound that is held has the tones of its Rate and no others, at ever
         }
 }
 
-TEST_CASE("a slide of Bits and Rate in the crusher goes through the whole values")
+TEST_CASE("a slide of Bits and Rate in the crusher goes through the values that a person can choose")
 {
     const Sound sound = tone(Wave::saw, 2, 480, -6, 20);
-    CHECK(afterwards(sound, {.bits{3.4f, true}, .rate{20.4f, true}}) == afterwards(sound, {.bits{3}, .rate{20}}));
-    CHECK(afterwards(sound, {.bits{3.6f, true}, .rate{20.6f, true}}) == afterwards(sound, {.bits{4}, .rate{21}}));
+    CHECK(afterwards(sound, {.bits{3.4f, true}, .rate{3690, true}}) == afterwards(sound, {.bits{3}, .rate{3600}}));
+    CHECK(afterwards(sound, {.bits{3.6f, true}, .rate{3710, true}}) == afterwards(sound, {.bits{4}, .rate{3800}}));
 }
 
 TEST_CASE("Bits says how many steps of loudness a sound has")
@@ -213,7 +211,7 @@ TEST_CASE("a sound stays about as loud in the crusher, whatever Bits says and ho
             for (const double decibels : {-3.0, -20.0, -50.0}) {
                 const Sound before = tone(wave, times, 480, decibels);
                 for (const float bits : {1.0f, 2.0f, 4.0f, 8.0f})
-                    for (const float rate : {placeOf(8000), fullRate}) {
+                    for (const float rate : {8000.0f, fullRate}) {
                         CAPTURE(static_cast<int>(wave));
                         CAPTURE(times);
                         CAPTURE(decibels);
@@ -305,7 +303,7 @@ TEST_CASE("nothing comes out of the crusher in silence, and it is silent again s
     int block = 0;
     const auto turnEverything = [&](int) {
         const float way = static_cast<float>(++block % 2);
-        effect.follow(Settings{.bits{1 + 9 * way}, .rate{60 * way}, .tone{100 * way}, .volume{10 * way}},
+        effect.follow(Settings{.bits{1 + 9 * way}, .rate{1000 + 39000 * way}, .tone{100 * way}, .volume{10 * way}},
             allTracks(all));
     };
     run(effect, nothing, turnEverything);
@@ -340,7 +338,7 @@ TEST_CASE("after a silence, a sound comes out as from a new crusher")
 
 TEST_CASE("nothing jumps when Tone, Volume or an amount of the crusher changes, or when it is put in or taken out")
 {
-    Settings usual{.bits{15}, .rate{placeOf(45000)}}; // Nearly as clean as the note, so a click would stand out.
+    Settings usual{.bits{15}, .rate{45000}}; // Nearly as clean as the note, so a click would stand out.
     Settings changed = usual;
     float amountBefore = all;
     float amountAfterwards = all;
@@ -395,7 +393,7 @@ TEST_CASE("a broken sample or setting leaves nothing behind in the crusher")
     };
     for (const float low : {-100.0f, -infinite, notANumber})
         CHECK(isTheSame(
-            {.bits{low}, .rate{low}, .tone{low}, .volume{low}}, {.bits{1}, .rate{0}, .tone{0}, .volume{-12}}));
+            {.bits{low}, .rate{low}, .tone{low}, .volume{low}}, {.bits{1}, .rate{1000}, .tone{0}, .volume{-12}}));
     for (const float high : {500.0f, infinite})
         CHECK(isTheSame({.bits{high}, .rate{high}, .tone{high}, .volume{high}},
             {.bits{allBits}, .rate{fullRate}, .tone{100}, .volume{12}}));
@@ -411,7 +409,8 @@ TEST_CASE("the loudest sounds stay within bounds in the crusher at every sample 
         tracks.fillWithNoise(1);
         const auto somewhere = [&](int) {
             const auto any = [&](int most) { return static_cast<float>(dice() % static_cast<unsigned>(most + 1)); };
-            const Settings settings{.bits{1 + any(15)}, .rate{any(64)}, .tone{any(100)}, .volume{any(24) - 12}};
+            const Settings settings{
+                .bits{1 + any(15)}, .rate{1000 + any(47000)}, .tone{any(100)}, .volume{any(24) - 12}};
             effect.follow(settings, allTracks(any(4) / 4));
         };
         run(effect, tracks, somewhere, static_cast<int>(rate / 100));
@@ -432,7 +431,9 @@ TEST_CASE("blocks of any size give the same sound in the crusher, also while eve
         for (int done = 0; done < tracks.frames;) {
             const auto any = [&](int most) { return static_cast<float>(dice() % static_cast<unsigned>(most + 1)); };
             const bool slides = dice() % 2 == 0;
-            const Settings settings{.bits{1 + any(15), slides}, .rate{any(64), slides}, .tone{any(100), slides},
+            const Settings settings{.bits{1 + any(15), slides},
+                .rate{1000 + any(47000), slides},
+                .tone{any(100), slides},
                 .volume{any(24) - 12, slides}};
             Amounts amounts{};
             for (HeardValue& amount : amounts)
@@ -461,7 +462,7 @@ TEST_CASE("the crusher takes no memory on the sound thread")
     const std::size_t before = allocationsOnThisThread();
     effect.follow(Settings{}, allTracks(0.5f));
     effect.letThrough(blocks);
-    effect.follow(Settings{.bits{1}, .rate{5}, .tone{0}}, allTracks(all));
+    effect.follow(Settings{.bits{1}, .rate{1500}, .tone{0}}, allTracks(all));
     effect.letThrough(blocks);
     effect.leave();
     effect.letThrough(blocks);

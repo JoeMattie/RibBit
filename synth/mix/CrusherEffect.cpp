@@ -7,17 +7,6 @@
 
 namespace iconsequence {
 
-namespace {
-
-/// A slide goes through the whole values, one after the other.
-template <typename Setting>
-Setting nearest(HeardValue value)
-{
-    return Setting::clamped(static_cast<int>(std::lround(withinRange<Setting>(value).now)));
-}
-
-} // namespace
-
 CrusherEffect::CrusherEffect(double sampleRateToUse) : way(sampleRateToUse, fullLevel)
 {
     set(asHeard(Crusher{}));
@@ -27,10 +16,10 @@ CrusherEffect::CrusherEffect(double sampleRateToUse) : way(sampleRateToUse, full
 void CrusherEffect::set(const HeardCrusher& wanted)
 {
     settings = wanted;
-    bits = nearest<CrusherBits>(wanted.bits).value();
-    const auto rate = nearest<CrusherRate>(wanted.rate);
-    hertz = hertzOf(rate);
-    const bool wasPlain = std::exchange(isPlain, bits == CrusherBits::highest && rate.value() == CrusherRate::highest);
+    // A slide goes through the values that a person can choose, one after the other.
+    bits = static_cast<int>(std::lround(withinRange<CrusherBits>(wanted.bits).now));
+    hertz = nearestCrusherHertz(withinRange<CrusherRate>(wanted.rate).now);
+    const bool wasPlain = std::exchange(isPlain, bits == CrusherBits::highest && hertz == CrusherRate::highest);
     // Tone takes the edge off what the Crusher makes. Without that, it leaves the sound alone.
     HeardValue openness = isPlain ? HeardValue{CrusherTone::highest} : withinRange<CrusherTone>(wanted.tone);
     openness.slides = openness.slides && !wasPlain;

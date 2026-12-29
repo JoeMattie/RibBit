@@ -2,8 +2,9 @@
 
 #include "core/support/Bounded.h"
 
+#include <algorithm>
 #include <array>
-#include <cstddef>
+#include <cmath>
 
 namespace iconsequence {
 
@@ -17,12 +18,12 @@ inline constexpr std::array crusherHertz{1000, 1100, 1200, 1300, 1400, 1500, 160
 /// With 16, a sound keeps all its steps of loudness.
 using CrusherBits = Bounded<struct CrusherBitsTag, 1, 16>;
 
-/// A place in crusherHertz. So whatever moves it goes through the list.
-using CrusherRate = Bounded<struct CrusherRateTag, 0, static_cast<int>(crusherHertz.size()) - 1>;
+/// In hertz. Between two of crusherHertz, the nearest one counts, so whatever moves it goes through the list.
+using CrusherRate = Bounded<struct CrusherRateTag, crusherHertz.front(), crusherHertz.back()>;
 
-constexpr int hertzOf(CrusherRate rate)
+inline int nearestCrusherHertz(double hertz)
 {
-    return crusherHertz[static_cast<std::size_t>(rate.value())];
+    return *std::ranges::min_element(crusherHertz, {}, [&](int each) { return std::abs(each - hertz); });
 }
 
 /// In percent.
@@ -35,14 +36,12 @@ using CrusherVolume = Bounded<struct CrusherVolumeTag, -24, 24>;
 /// second. Each track goes through by itself. With Bits and Rate at their highest, a sound stays exactly as it was.
 struct Crusher {
     CrusherBits bits{4};
-    CrusherRate rate{34};    ///< 8 kHz.
+    CrusherRate rate{8000};
     CrusherTone tone{70};    ///< Takes the sharpest edge off the top. At 100, nothing of it.
     CrusherVolume volume{0}; ///< At 0, most sounds stay as loud as they were within 2 dB, whatever Bits says.
     bool isOn = true;
 
     friend bool operator==(const Crusher&, const Crusher&) = default;
 };
-
-static_assert(hertzOf(Crusher{}.rate) == 8000);
 
 } // namespace iconsequence
