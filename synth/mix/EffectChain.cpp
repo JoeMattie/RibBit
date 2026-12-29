@@ -106,7 +106,13 @@ void EffectChain::letThrough(StereoBlock sound,
         // One that is switched off rings out, but its picture shows that it is off.
         const bool showsLoudness = onScreen.reverbs != nullptr && isSwitchedOn(wanted[number]);
         float loudest = 0;
-        addEchoes(place, wanted[number], sound, stepFrames, showsLoudness ? &loudest : nullptr);
+        addEchoes(place,
+            onScreenNumber,
+            wanted[number],
+            sound,
+            stepFrames,
+            onScreen.sends,
+            showsLoudness ? &loudest : nullptr);
         if (onScreen.reverbs != nullptr)
             onScreen.reverbs->show(onScreenNumber, loudest / zeroDecibels, loudest / zeroDecibels);
         place.leftovers.addTo(sound);
@@ -151,21 +157,32 @@ void EffectChain::follow(Place& place, const HeardEffect& wanted)
     place.entrance.moveTo(opening, fadeFrames);
 }
 
-void EffectChain::addEchoes(
-    Place& place, const HeardEffect& wanted, StereoBlock sound, double stepFrames, float* loudestOfReverb)
+void EffectChain::addEchoes(Place& place,
+    std::size_t onScreenNumber,
+    const HeardEffect& wanted,
+    StereoBlock sound,
+    double stepFrames,
+    WatchedSends* watched,
+    float* loudestOfReverb)
 {
-    const auto isAsleep = [&place](const auto& echoes) { return place.isClosed() && echoes.isSilent(); };
+    const bool isOnScreen = watched != nullptr && watched->isWatched(onScreenNumber);
+    const auto addOf = [&](auto& echoes, const auto& settings, auto... loudest) {
+        echoes.follow(settings, stepFrames);
+        const bool isAsleep = place.isClosed() && echoes.isSilent();
+        if (isAsleep && !isOnScreen)
+            return;
+        const StereoBlock in = goingInto(place, sound); // Silence while the place is closed.
+        if (isOnScreen)
+            showWhatGoesIn(*watched, in, zeroDecibels, stepFrames / sampleRate);
+        if (!isAsleep)
+            echoes.addTo(sound, in, loudest...);
+    };
     DelayEffect* delay = place.delay.get();
     ReverbEffect* reverb = place.reverb.get();
-    if (const auto* settings = std::get_if<HeardDelay>(&wanted); settings && delay) {
-        delay->follow(*settings, stepFrames);
-        if (!isAsleep(*delay))
-            delay->addTo(sound, goingInto(place, sound));
-    } else if (const auto* room = std::get_if<HeardReverb>(&wanted); room && reverb) {
-        reverb->follow(*room, stepFrames);
-        if (!isAsleep(*reverb))
-            reverb->addTo(sound, goingInto(place, sound), loudestOfReverb);
-    }
+    if (const auto* settings = std::get_if<HeardDelay>(&wanted); settings && delay)
+        addOf(*delay, *settings);
+    else if (const auto* room = std::get_if<HeardReverb>(&wanted); room && reverb)
+        addOf(*reverb, *room, loudestOfReverb);
 }
 
 StereoBlock EffectChain::goingInto(Place& place, StereoBlock sound)

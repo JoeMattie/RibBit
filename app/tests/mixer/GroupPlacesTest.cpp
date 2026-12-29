@@ -2,6 +2,9 @@
 
 #include "FaderMouse.h"
 #include "RackRig.h"
+#include "SentViewRig.h"
+#include "mixer/EchoPicture.h"
+#include "mixer/WavePicture.h"
 
 using namespace iconsequence;
 using test::RackRig;
@@ -198,14 +201,39 @@ TEST_CASE("the doors of a gate of four tracks open with these tracks, and not wi
     CHECK(isOpenWhile("Tracks 13-16 FX 4", 1));
 }
 
-TEST_CASE("a delay and a reverb of four tracks have no large view yet")
+TEST_CASE_TEMPLATE("the large view of a delay or a reverb of four tracks moves with their sound and changes it alone",
+                   Picture, mixer::EchoPicture, mixer::WavePicture)
 {
+    using Kind = typename Picture::Kind;
     RackRig rig;
-    for (const Effect& effect : {Effect{Delay{}}, Effect{Reverb{}}}) {
-        rig.change(setEffectAt(firstPlaceOf(Rack::group1), effect));
-        for (const auto* child : rig.card("Tracks 1-4 FX 1").getChildren())
-            CHECK_FALSE(child->getTitle().startsWith("Edit"));
+    for (const auto rack : {Rack::tracks, Rack::master, Rack::group2})
+        rig.change(setEffectAt(firstPlaceOf(rack), Kind{}));
+    rig.change(addColumn(1));
+    for (int step = 0; step < stepCount; ++step) {
+        rig.change(setSlot(0, {2, step}, Note{}));
+        rig.change(setSlot(1, {6, step}, Note{}));
     }
+    rig.press("Edit Tracks 5-8 FX 1");
+    auto& picture = test::pictureIn<Picture>(rig);
+    const auto quiet = test::drawn(picture);
+    const auto movesWith = [&](int columnThatPlays) {
+        rig.app.engine.play({columnThatPlays, 0});
+        rig.hearAWhile();
+        rig.app.engine.stop();
+        return !test::isSameIn(quiet.getBounds(), test::drawn(picture), quiet);
+    };
+    CHECK_FALSE(movesWith(0)); // Only track 3 plays.
+    CHECK(movesWith(1));
+
+    Song expected = rig.song();
+    test::Hand hand{picture};
+    hand.press(picture.placeOf(typename Picture::Point{})); // The first one, for the time and for Volume.
+    hand.moveBy(90.0f, -30.0f);
+    hand.release();
+    rig.settle();
+    CHECK(std::get<Kind>(effectOf(rig, 1, 1)).volume > Kind{}.volume);
+    expected.trackGroups[1].effects[0] = effectOf(rig, 1, 1);
+    CHECK(rig.song() == expected);
 }
 
 TEST_CASE("only the strip whose effects are on the shelf has a frame")
