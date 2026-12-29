@@ -47,6 +47,7 @@ EffectRack::EffectRack(double sampleRateToUse, int mostFrames)
     , fadeFrames(shortFadeFrames(sampleRate))
     , moveFrames(static_cast<int>(moveSeconds * sampleRate))
     , incoming(2 * static_cast<std::size_t>(mostFrames))
+    , sent(2 * static_cast<std::size_t>(mostFrames))
     , played(static_cast<std::size_t>(effectPlaceCount) * static_cast<std::size_t>(mostFrames))
     , ending(2 * static_cast<std::size_t>(fadeFrames))
     , silence(static_cast<std::size_t>(fadeFrames))
@@ -361,9 +362,15 @@ bool EffectRack::collect(Place& place,
     std::span<float> playedHere)
 {
     in.clear();
-    if (place.isClosed() && playedHere.empty())
+    const bool isListening = !playedHere.empty();
+    if (place.isClosed() && !isListening)
         return false;
-    bool isUsed = false;
+    const StereoBlock ofTracks = twoSides(sent, in.frames());
+    if (isListening)
+        ofTracks.clear();
+    bool isUsed = others.has_value();
+    if (others)
+        add(in, *others);
     for (std::size_t track = 0; track < heard.size(); ++track) {
         SmoothGain& send = place.sends[track];
         if (send.isStill() && send.now() == 0)
@@ -373,17 +380,17 @@ bool EffectRack::collect(Place& place,
             const float now = send.next();
             in.left[frame] += now * heard[track].left[frame];
             in.right[frame] += now * heard[track].right[frame];
+            if (isListening) {
+                ofTracks.left[frame] += now * heard[track].left[frame];
+                ofTracks.right[frame] += now * heard[track].right[frame];
+            }
         }
     }
-    if (!playedHere.empty())
-        keepLouder(playedHere, in);
+    if (isListening)
+        keepLouder(playedHere, ofTracks);
     if (place.isClosed()) {
         in.clear();
         return false;
-    }
-    if (others) {
-        add(in, *others);
-        isUsed = true;
     }
     if (place.entrance.isStill())
         return isUsed;

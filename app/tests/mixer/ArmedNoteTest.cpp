@@ -352,19 +352,6 @@ TEST_CASE("On, the types of a filter and Sync go into an armed note, also what i
     CHECK(gapOf(reverb, 1).getTextFromValue(gapOf(reverb, 1).getValue()) == "0.5 steps");
     reverb.checkSettingsStay();
 
-    ArmedMixer frozen{Reverb{}};
-    auto& freeze = frozen.effectButton("FX 1 Reverb Freeze");
-    for (const auto& value : {on, off}) {
-        click(*frozen.panel, "FX 1 Reverb Freeze");
-        frozen.deliverChanges();
-        CHECK(frozen.changes() == ControlChanges{{"effect.1.reverb.freeze", value}});
-        CHECK(freeze.getToggleState() == (value == on));
-    }
-    frozen.app.workspace.undo();
-    frozen.deliverChanges();
-    CHECK(freeze.getToggleState());
-    frozen.checkSettingsStay();
-
     ArmedMixer pumper{Pumper{}};
     click(*pumper.panel, "FX 1 Dolphin Jumper (Pumper)");
     click(*pumper.panel, "FX 1 Pumper Speed sync");
@@ -382,6 +369,22 @@ TEST_CASE("On, the types of a filter and Sync go into an armed note, also what i
     auto& waves = shownOf(tremolo, 1, "Speed", "Tremolo");
     CHECK(waves.getTextFromValue(waves.getValue()) == "5 Hz");
     tremolo.checkSettingsStay();
+}
+
+TEST_CASE("Freeze goes into an armed note as on or off, and its key shows what the note has")
+{
+    ArmedMixer rig{Reverb{}};
+    auto& freeze = rig.effectButton("FX 1 Reverb Freeze");
+    for (const std::string value : {"on", "off"}) {
+        click(*rig.panel, "FX 1 Reverb Freeze");
+        rig.deliverChanges();
+        CHECK(rig.changes() == ControlChanges{{"effect.1.reverb.freeze", value}});
+        CHECK(freeze.getToggleState() == (value == "on"));
+    }
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(freeze.getToggleState());
+    rig.checkSettingsStay();
 }
 
 TEST_CASE("which effects there are stays as it is while a note is armed, and RibBit says why")

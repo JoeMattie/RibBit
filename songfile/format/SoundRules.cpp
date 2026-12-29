@@ -17,7 +17,9 @@ SettingFit makeNumberFit(const SettingRule& rule, ControlValue& value)
         value = rule.whenMissing;
         return SettingFit::changed;
     }
-    const double wanted = rule.whole ? std::round(*number * rule.partsInOne) / rule.partsInOne : *number;
+    const double wanted = rule.isStepLength ? StepLength::nearest(*number).inSteps()
+        : rule.whole                        ? std::round(*number * rule.partsInOne) / rule.partsInOne
+                                            : *number;
     const double allowed = std::clamp(wanted, rule.lowest, rule.highest);
     if (allowed == *number)
         return SettingFit::fits;

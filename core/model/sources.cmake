@@ -10,4 +10,5 @@ set(tests
     tests/AutomationTest.cpp
     tests/EffectControlsTest.cpp
     tests/RacksTest.cpp
-    tests/SongTest.cpp)
+    tests/SongTest.cpp
+    tests/StepLengthTest.cpp)
