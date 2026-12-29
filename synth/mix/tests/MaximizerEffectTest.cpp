@@ -28,9 +28,14 @@ struct Settings {
     HeardValue loudness{0};
     HeardValue ceiling{-1};
     HeardValue release{150};
+    bool isOn = true;
 
-    operator HeardMaximizer() const { return {.loudness = loudness, .ceiling = ceiling, .release = release}; }
+    operator HeardMaximizer() const
+    {
+        return {.loudness = loudness, .ceiling = ceiling, .release = release, .isOn = isOn};
+    }
 };
+constexpr Settings off{.isOn = false};
 
 struct Stereo {
     std::vector<float> left;
@@ -207,7 +212,7 @@ TEST_CASE("a sound keeps its exact samples")
         const Stereo sound = noise(4, 48000);
         Stereo after = sound;
         MaximizerEffect effect(usualRate);
-        run(effect, after, [&](int) { effect.leave(); });
+        run(effect, after, off);
         CHECK(after == late(sound));
     }
     SUBCASE("again after a peak, as soon as Release is over")
@@ -387,7 +392,7 @@ TEST_CASE("it says how many decibels it holds back, without Loudness")
     CHECK(later.last > 0);
     CHECK(later.last < 5);
 
-    effect.leave();
+    effect.follow(Settings{.loudness{12}, .isOn = false});
     loud = tone(440, 1, 9600);
     effect.letThrough(loud.part(0, 9600), &later);
     later.most = 0;
@@ -501,10 +506,8 @@ TEST_CASE("nothing jumps when a setting changes, or when the effect is put in or
         }
         usual.loudness = {12};
         change = [&, isPutIn](MaximizerEffect& effect, bool isAfter) {
-            if (isAfter == isPutIn)
-                effect.follow(usual);
-            else
-                effect.leave();
+            usual.isOn = isAfter == isPutIn;
+            effect.follow(usual);
         };
     }
 
@@ -520,6 +523,24 @@ TEST_CASE("nothing jumps when a setting changes, or when the effect is put in or
         MESSAGE("values: the widest step is ", widest);
         CHECK(widest < 0.02f * loudest(std::span(sound.left).subspan(1000)));
     }
+}
+
+TEST_CASE("switched on, it is soon as if it had never been off, with the settings that came in the meantime")
+{
+    const Stereo sound = tone(220, 0.2, 28800);
+    const auto afterChanges = [&](bool isOffAtFirst) {
+        Stereo changed = sound;
+        MaximizerEffect effect(usualRate);
+        run(effect, changed, [&](int frame) {
+            const HeardValue loudness{frame < 9600 ? 24.0f : 12.0f};
+            effect.follow(Settings{.loudness = loudness, .isOn = !isOffAtFirst || frame >= 19200});
+        });
+        return changed;
+    };
+    const Stereo switchedOn = afterChanges(true), alwaysOn = afterChanges(false);
+    constexpr int onItsWay = 960 + usualDelay; // On fades in for 20 ms.
+    const auto after = [](const Stereo& all) { return std::span(all.left).subspan(19200 + onItsWay); };
+    CHECK(std::ranges::equal(after(switchedOn), after(alwaysOn)));
 }
 
 TEST_CASE("what automation slides has arrived soon after its last value, and what a person moves takes longer")
@@ -634,15 +655,12 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
         int done = 0;
         while (done < sound.frames()) {
             const auto any = [&](int most) { return static_cast<float>(dice() % static_cast<unsigned>(most + 1)); };
-            const Settings settings{.loudness{any(24)}, .ceiling{-1 - any(11)}, .release{10 + any(500)}};
-            const bool leaves = dice() % 4 == 0;
+            const Settings settings{
+                .loudness{any(24)}, .ceiling{-1 - any(11)}, .release{10 + any(500)}, .isOn = dice() % 4 != 0};
             const int next = std::min(sound.frames(), done + 1 + static_cast<int>(dice() % 3000));
             while (done < next) {
                 const int frames = std::min(blockSize(), next - done);
-                if (leaves)
-                    effect.leave();
-                else
-                    effect.follow(settings);
+                effect.follow(settings);
                 effect.letThrough(sound.part(done, frames));
                 done += frames;
             }
@@ -663,7 +681,7 @@ TEST_CASE("it takes no memory on the sound thread")
     const std::size_t before = allocationsOnThisThread();
     effect.follow(Settings{.loudness{12}});
     effect.letThrough(block, &shown);
-    effect.leave();
+    effect.follow(off);
     effect.letThrough(block);
     effect.startAfresh();
     CHECK(allocationsOnThisThread() == before);
