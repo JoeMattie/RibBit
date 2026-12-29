@@ -182,7 +182,8 @@ Effect anyEffect(Dice& dice)
         return Tremolo{.sync = dice.oneIn(2), .depth = TremoloDepth{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
         return Reverb{
-            .length = ReverbLength{dice.between(200, 5000)}, .gapSync = dice.oneIn(2), .isOn = dice.oneIn(2)};
+            .length = ReverbLength{dice.between(200, 5000)}, .gapSync = dice.oneIn(2),
+            .duck = DuckAmount{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
     return Delay{
         .left = EchoSteps{dice.between(1, 16)}, .repeats = Repeats{dice.between(0, 90)}, .isOn = dice.oneIn(2)};
 }

@@ -10,7 +10,7 @@ namespace iconsequence::mixer {
 //
 // It knows for some seconds what went into the delays. An echo after six steps shines like the sound of six steps ago.
 // As with HitsForTheEye, the hits of a quiet track can be seen as well, and nothing flashes: what is too fast for the
-// eye shines on.
+// eye shines on. What Duck holds back at that moment does not shine.
 class EchoesForTheEye {
 public:
     using Clock = LiveEngine::Clock;
@@ -24,14 +24,16 @@ public:
     EchoLights lightsOf(size_t place, const Delay&, double secondsOfStep) const;
     // Whether one of these lights is on, or will still come on.
     bool goesOn(size_t place, const Delay&, double secondsOfStep) const;
+    // The share of what one hears now that Duck takes away from the delay in this place.
+    float heldBackIn(size_t place) const { return looks.empty() ? 0 : looks.back().sound.heldBack[place]; }
 
 private:
     struct Look {
         Clock::time_point at;
-        LoudnessIntoDelays hits; // How much of a hit there was in what was heard since the look before, from 0 to 1.
+        LoudnessIntoDelays sound; // On each side, how much of a hit was heard since the look before, from 0 to 1.
     };
 
-    float lightAgo(size_t place, bool isLeft, double seconds) const;
+    float lightAgo(size_t place, bool isLeft, bool isPingPong, double seconds) const;
 
     UntilHeard<LoudnessIntoDelays> waiting;
     std::deque<Look> looks; // The oldest first.

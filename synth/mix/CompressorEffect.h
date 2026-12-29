@@ -1,7 +1,7 @@
 #pragma once
 
 #include "synth/mix/HeardEffects.h"
-#include "synth/mix/RecentPeak.h"
+#include "synth/mix/Loudness.h"
 #include "synth/mix/Sidechains.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
@@ -53,7 +53,7 @@ public:
     void arrive();
 
     /// Whether nothing has gone into it for 12 ms. It cannot tell while it listens to another track.
-    bool hearsNothing() const { return !hasSidechain() && shareBefore.isStill() && peak.isNothing(); }
+    bool hearsNothing() const { return !hasSidechain() && shareBefore.isStill() && loudness.isNothing(); }
 
     /// Whether it would squash the next sound just as a new one does.
     bool isAtRest() const;
@@ -73,7 +73,7 @@ private:
     float squash(float level);
     /// `share` is that of squashedBefore.
     float squashNow(float share) const { return squashed + share * (squashedBefore - squashed); }
-    bool hasLetGo() const { return squashed == 0 && peak.isNothing(); }
+    bool hasLetGo() const { return squashed == 0 && loudness.isNothing(); }
 
     double sampleRate;
     int moveFrames;
@@ -89,10 +89,7 @@ private:
     float attackStep = 0;  ///< The share of the way that one frame takes.
     float releaseRest = 0; ///< The share of the way that is left after one frame.
 
-    float zeroDecibels; ///< The level that counts as 0 dB. Lower after turnDown().
-    RecentPeak peak;
-    float measured = 0; ///< The peak that `decibels` belongs to.
-    float decibels = 0;
+    Loudness loudness;  ///< Of what decides.
     float squashed = 0; ///< In decibels. It rises with Attack and falls with Release.
 
     // Another Sidechain can be much louder than what decided so far, and the shortest Attack would click then.

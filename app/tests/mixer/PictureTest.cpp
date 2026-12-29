@@ -157,6 +157,66 @@ Song songForLargeViews()
     return song;
 }
 
+// A single kick that goes into a delay in FX 1. The clock is made up, so a step takes five pictures of the page.
+struct DelayThatPlays {
+    DelayThatPlays(const Delay& delay, juce::String nameOfPictures) : name(std::move(nameOfPictures))
+    {
+        Song song = songForLargeViews();
+        song.tempo = Tempo{60};
+        for (int number = 0; number < 2; ++number)
+            for (int step = 1; step < stepCount; ++step)
+                song.patterns[static_cast<size_t>(number)].at({0, step}) = Slot{};
+        song.effects = {delay, Reverb{}, Compressor{}, TubeDrive{}};
+        song.tracks[0].sends[0] = Volume{100};
+        song.tracks[1].sends[0] = Volume{0};
+        REQUIRE(rig.app.workspace.openSong(song).ok());
+        page.setSize(1280, 800);
+        buttonWithText(page, "Mixer").onClick();
+        auto& panel = partOf<MixerPanel>(page);
+        panel.clock = [this] { return now; };
+        panel.showsLessMovement = [] { return false; }; // Whatever this computer is set to.
+    }
+
+    void playOn(int pictures)
+    {
+        std::vector<float> left(2400), right(left.size());
+        for (int each = 0; each < pictures; ++each) {
+            rig.app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), now);
+            rig.model.refreshHeardPlayhead();
+            now += std::chrono::milliseconds{50};
+            test::letTimeGoBy(60);
+        }
+        rig.deliverChanges();
+    }
+
+    // Gives the tube of the pedal.
+    juce::Image keep(const juce::String& moment)
+    {
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, name + moment + "-" + juce::String(size.x) + "x" + juce::String(size.y));
+        }
+        auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
+        keepToLookAt(pedal, name + moment, 4.0f);
+        return pedal.createComponentSnapshot(mixer::glassDelay()->screen);
+    }
+
+    AppLook look;
+    juce::String name;
+    test::Rig rig;
+    PageView page{rig.model};
+    LiveEngine::Clock::time_point now = LiveEngine::Clock::now();
+};
+
+int brightPixelsOf(const juce::Image& picture)
+{
+    int bright = 0;
+    for (int y = 0; y < picture.getHeight(); ++y)
+        for (int x = 0; x < picture.getWidth(); ++x)
+            bright += picture.getPixelAt(x, y).getBrightness() > 0.85f ? 1 : 0;
+    return bright;
+}
+
 constexpr double canBeRead = 4.5; // Between two colours, each of them filling whole pixels.
 // A thin stroke of a letter that fills no pixel is paler than its colour. How pale depends on the font of the system
 // and on where between the pixels the letter happens to stand. In its own size this much has to be left of it.
@@ -343,57 +403,36 @@ TEST_CASE("pictures of a tube drive while a song plays, at a kick and before the
 
 TEST_CASE("pictures of a delay while a song plays, when two echoes are heard and when none is")
 {
-    AppLook look;
-    test::Rig rig;
-    PageView page{rig.model};
-    Song song = songForLargeViews();
-    song.tempo = Tempo{60};
-    for (int number = 0; number < 2; ++number)
-        for (int step = 1; step < stepCount; ++step) // One kick and then nothing, so that one can follow it.
-            song.patterns[static_cast<size_t>(number)].at({0, step}) = Slot{};
-    song.effects = {Delay{.left = EchoSteps{4}, .right = EchoSteps{6}, .repeats = Repeats{70}}, Reverb{}, Compressor{},
-                    TubeDrive{}};
-    song.tracks[0].sends[0] = Volume{100};
-    song.tracks[1].sends[0] = Volume{0};
-    REQUIRE(rig.app.workspace.openSong(song).ok());
-    page.setSize(1280, 800);
-    buttonWithText(page, "Mixer").onClick();
-    auto now = LiveEngine::Clock::now();
-    partOf<MixerPanel>(page).clock = [&now] { return now; };
-    const auto playOn = [&](int pictures) {
-        std::vector<float> left(2400), right(left.size());
-        for (int each = 0; each < pictures; ++each) {
-            rig.app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), now);
-            rig.model.refreshHeardPlayhead();
-            now += std::chrono::milliseconds{50};
-            test::letTimeGoBy(60);
-        }
-        rig.deliverChanges();
-    };
-    const auto keep = [&](const juce::String& moment) {
-        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
-            page.setSize(size.x, size.y);
-            keepToLookAt(page, "delay-" + moment + "-" + juce::String(size.x) + "x" + juce::String(size.y));
-        }
-        auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
-        keepToLookAt(pedal, "delay-" + moment, 4.0f);
-        return pedal.createComponentSnapshot(mixer::glassDelay()->screen);
-    };
-    const auto atRest = keep("at-rest");
-    rig.app.workspace.togglePlay();
-    playOn(64); // A step has 5 of these pictures. After 12 steps, one hears the third echo left and the second right.
-    const auto loud = keep("loud");
-    playOn(13); // The next one comes after 16 steps.
-    const auto quiet = keep("quiet");
-    const auto brightPixelsOf = [](const juce::Image& picture) {
-        int bright = 0;
-        for (int y = 0; y < picture.getHeight(); ++y)
-            for (int x = 0; x < picture.getWidth(); ++x)
-                bright += picture.getPixelAt(x, y).getBrightness() > 0.85f ? 1 : 0;
-        return bright;
-    };
+    DelayThatPlays play{{.left = EchoSteps{4}, .right = EchoSteps{6}, .repeats = Repeats{70}}, "delay-"};
+    const auto atRest = play.keep("at-rest");
+    play.rig.app.workspace.togglePlay();
+    play.playOn(64); // After 12 steps, one hears the third echo left and the second right.
+    const auto loud = play.keep("loud");
+    play.playOn(13); // The next one comes after 16 steps.
+    const auto quiet = play.keep("quiet");
     CHECK(brightPixelsOf(atRest) > brightPixelsOf(loud));
     CHECK(brightPixelsOf(loud) > brightPixelsOf(quiet) + 10);
+}
+
+TEST_CASE("pictures of a delay with Ping-pong, Tape and Duck while a song plays, on the pedal and in the large view")
+{
+    DelayThatPlays play{{.left = EchoSteps{3},
+                         .right = EchoSteps{5},
+                         .repeats = Repeats{70},
+                         .duck = DuckAmount{60},
+                         .pingPong = true,
+                         .tape = TapeAmount{40}},
+                        "ping-pong-"};
+    play.keep("at-rest");
+    play.rig.app.workspace.togglePlay();
+    play.playOn(44); // After 8 steps, one hears the first echo right.
+    play.keep("right");
+    play.playOn(15); // After 11 steps, the second one left.
+    play.keep("left");
+    test::find<juce::Button>(play.page, "Edit FX 1").onClick();
+    test::letTimeGoBy(300);
+    play.playOn(25); // After 16 steps, the second one right.
+    play.keep("large");
 }
 
 TEST_CASE("pictures of a delay with parts of a step, on its pedal and in its large view")

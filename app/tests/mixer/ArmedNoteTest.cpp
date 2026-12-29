@@ -365,6 +365,16 @@ TEST_CASE("On, the types of a filter and Sync go into an armed note, also what i
     tremolo.checkSettingsStay();
 }
 
+TEST_CASE("Ping-pong of a delay goes into an armed note")
+{
+    ArmedMixer rig{Delay{}};
+    click(*rig.panel, "FX 1 Delay Ping-pong");
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.delay.ping_pong", std::string{"on"}}});
+    CHECK(rig.effectButton("FX 1 Delay Ping-pong").getToggleState());
+    rig.checkSettingsStay();
+}
+
 TEST_CASE("which effects there are stays as it is while a note is armed, and RibBit says why")
 {
     ArmedMixer rig;
