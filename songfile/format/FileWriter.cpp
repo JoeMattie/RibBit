@@ -33,6 +33,11 @@ bool hasMasterEffect(const Song& song)
     return song.masterEffects != ChainPlaces{};
 }
 
+bool isAnyEffect(const Effect& effect)
+{
+    return !std::holds_alternative<NoEffect>(effect);
+}
+
 bool usesTrackGroups(const Song& song)
 {
     return song.trackGroups != Song{}.trackGroups;
@@ -278,6 +283,8 @@ void FileWriter::writeTrackGroups(const Song& song)
         whole("volume", group.volume.value());
         flag("mute", group.mute);
         flag("solo", group.solo);
+        if (std::ranges::any_of(group.effects, isAnyEffect))
+            writeEffects(group.effects);
         json.endObject();
     }
     json.endList();
@@ -794,6 +801,10 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
         version = std::max(version, versionFor(sound, songFile, rules, false));
     if (usesTrackGroups(song))
         version = std::max(version, trackGroupsVersion);
+    for (const TrackGroupSettings& group : song.trackGroups)
+        for (const Effect& effect : group.effects)
+            if (isAnyEffect(effect))
+                version = std::max({version, groupEffectsVersion, versionFor(effect)});
     if (usesEffects(song))
         for (const Effect& effect : song.effects)
             version = std::max(version, versionFor(effect));
