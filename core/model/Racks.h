@@ -31,8 +31,6 @@ constexpr std::optional<int> rowOfGroup(Rack rack)
 // The places of all racks count in one row from 0. FX 1 to 8 are 0 to 7, those of Master are 8 to 11, and then come
 // those of each four tracks. That never changes, so another rack comes after them.
 
-inline constexpr int allEffectPlaceCount = effectPlaceCount + (1 + rowCount) * chainPlaceCount;
-
 constexpr int placesIn(Rack rack)
 {
     return rack == Rack::tracks ? effectPlaceCount : chainPlaceCount;
