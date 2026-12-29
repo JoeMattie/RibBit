@@ -353,7 +353,7 @@ TEST_CASE("On, the types of a filter and Sync go into an armed note, also what i
     reverb.checkSettingsStay();
 
     ArmedMixer pumper{Pumper{}};
-    click(*pumper.panel, "FX 1 on");
+    click(*pumper.panel, "FX 1 Dolphin Jumper (Pumper)");
     click(*pumper.panel, "FX 1 Pumper Speed sync");
     pumper.deliverChanges();
     CHECK(pumper.changes() == ControlChanges{{"effect.1.pumper.on", off}, {"effect.1.pumper.sync", off}});
@@ -507,7 +507,7 @@ TEST_CASE("the rest of a drag goes nowhere, also when the fader stands where the
         FaderMouse mouse{rig.fader("Track 3")};
         mouse.press(80);
         mouse.moveTo(100);
-        mouse.moveTo(85); // Where it began, because the first 5 units do not move a fader.
+        mouse.moveTo(80); // Where it began.
         REQUIRE(rig.changes().at("track.3.volume") == ControlValue{static_cast<double>(startVolume)});
         endArming(rig.app.workspace);
         REQUIRE_FALSE(rig.app.workspace.isArmed());

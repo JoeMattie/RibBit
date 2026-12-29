@@ -65,12 +65,12 @@ constexpr float ofTheNote = 0.2f, ofHighTones = 0.95f; // From left to right.
 struct BoardRig : TonesRig {
     BoardRig() : TonesRig(Eq{}, mixer::boardEq()) {}
 
-    // A little below the flat curve. As a mean, because the lines between the dots are dark.
+    // A little below the flat curve and its points. As a mean, because the lines between the dots are dark.
     int redAt(float share, const juce::String& name = "FX 1")
     {
         const auto all = screen(name);
-        const juce::Point middle{juce::roundToInt(share * static_cast<float>(all.getWidth())), all.getHeight() - 36};
-        const auto part = all.getClippedImage(juce::Rectangle{12, 12}.withCentre(middle));
+        const juce::Point middle{juce::roundToInt(share * static_cast<float>(all.getWidth())), all.getHeight() - 33};
+        const auto part = all.getClippedImage(juce::Rectangle{12, 6}.withCentre(middle));
         int red = 0;
         for (int y = 0; y < part.getHeight(); ++y)
             for (int x = 0; x < part.getWidth(); ++x)

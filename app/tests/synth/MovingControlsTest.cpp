@@ -394,6 +394,25 @@ TEST_CASE("a typed number is simply that number, also the one on the screen, and
     }
 }
 
+TEST_CASE("while Width slides, the list of waves is drawn again only for each whole percent")
+{
+    PlayingSynth rig;
+    const auto& waveform = controlInfo(Control::waveform);
+    rig.instrument.set(waveform, static_cast<double>(Waveform::pulse));
+    rig.putNote(2, {{"instrument.1.width", 20.0}});
+    rig.putNote(14, {{"instrument.1.width", 30.0}}, true);
+    rig.rememberSong();
+    rig.playTo(2.5);
+    int drawnBoxes = 0, drawnWaves = 0;
+    rig.tile("width")->setCachedComponentImage(new Repaints{drawnBoxes});
+    buttonNamed(*rig.choices("waveform"), "Wave Pulse").setCachedComponentImage(new Repaints{drawnWaves});
+    rig.playTo(13.5);
+    CHECK(rig.valueOf("width") > 29);
+    CHECK(drawnBoxes > 40);
+    CHECK(drawnWaves >= 8);
+    CHECK(drawnWaves <= 11);
+}
+
 TEST_CASE("lists and Arp move too, and a click on what the song has lets that be heard again")
 {
     PlayingSynth rig;

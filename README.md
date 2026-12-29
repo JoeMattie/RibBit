@@ -9,11 +9,11 @@ RibBit is a free, open-source pattern sequencer with a built-in synthesizer for 
 
 **RibBit is early and may have bugs.** Test builds save songs and sounds.
 
-**Download:** [RibBit 0.1.0-test.64 for 64-bit Windows](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.64), for Windows 10 version 1607 or later or Windows 11. No installer. The Mac zip is not for testers yet: it is signed and checked by Apple, but nobody has opened a downloaded copy yet.
+**Download:** [RibBit 0.1.0-test.65 for 64-bit Windows](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.65), for Windows 10 version 1607 or later or Windows 11. No installer. The Mac zip is not for testers yet: it is signed and checked by Apple, but nobody has opened a downloaded copy yet.
 
-![RibBit main window with Reverse.](docs/images/main-window.png)
+![RibBit main window.](docs/images/main-window.png)
 
-![RibBit Mixer with four-track outlines and the EQ pedal.](docs/images/mixer.png)
+![RibBit Mixer with Amp, Tremolo, Fuzz and Maximizer.](docs/images/mixer.png)
 
 **Start here:** [First song](docs/manual/first-song.md) · [RibBit manual](docs/manual.md) · [Windows setup](#test-it-on-windows) · [Recover songs](docs/manual/recovery.md)
 
@@ -29,7 +29,7 @@ RibBit is a free, open-source pattern sequencer with a built-in synthesizer for 
 Test builds are pre-releases on the [Releases](https://github.com/JoeMattie/RibBit/releases) page. They need 64-bit Windows 10 version 1607 or later, or Windows 11.
 
 1. Read the release notes on what is new, missing, and wrong.
-2. Under **Assets**, download **RibBit-0.1.0-test.64-Windows.zip**.
+2. Under **Assets**, download **RibBit-0.1.0-test.65-Windows.zip**.
 3. Close RibBit.
 4. Right-click the zip, choose **Extract All**, and keep it in a folder such as `Music`, not inside the zip.
 5. Open the RibBit folder and start RibBit.

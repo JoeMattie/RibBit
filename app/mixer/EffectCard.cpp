@@ -95,8 +95,11 @@ EffectCard::EffectCard(int place)
         addChildComponent(each);
     }
     for (const auto* each : controls)
-        if (auto* parts = each->partsOfPedal())
+        if (auto* parts = each->partsOfPedal()) {
             parts->switchWith(on, [this] { return showsLessMovement(); });
+            parts->onView = [this] { onView(); };
+            parts->nameWith(getName());
+        }
     on.setTitle(getName() + " " + onButton().name);
     addChildComponent(on);
     takeOut.setTitle("Remove " + getName());
@@ -160,7 +163,7 @@ void EffectCard::show(const Effect& effect)
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
-    const bool showsNoSettings = hasNeedle() || hasStereo() || hasDoors() || hasRacer();
+    const bool showsNoSettings = hasNeedle() || (hasStereo() && !sound.showsPump) || hasDoors() || hasRacer();
     const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
     if (before.index() != effect.index())
         changeKind();
@@ -168,6 +171,8 @@ void EffectCard::show(const Effect& effect)
         repaint(pedal->screen);
     if (pedal != nullptr && pedal->neon && isSwitchedOn(before) != isSwitchedOn(effect))
         repaint(pedal->neon->place);
+    pointsOfBands.show(effect);
+    showOrTakeAway(pointsOfBands.picture(), hasFrog() && isSwitchedOn(effect)); // Else the screen is dark.
     // Last, when the controls of a new effect are there. JUCE gives the keyboard from the plus to the first of them, or
     // else to one in another place, and the shelf would slide there.
     plus.setVisible(isEmpty());
@@ -180,16 +185,12 @@ void EffectCard::changeKind()
         if (each->isVisible())
             pedal = each->design();
     on.standOn(pedal);
+    const bool hasOtherSwitch = pedal != nullptr && pedal->hasSwitchInParts;
+    on.setTitle(getName() + " " + (hasOtherSwitch ? bothNamesOf(*kindOf(shown)) : juce::String{onButton().name}));
     takeOut.standOn(pedal);
     const bool hasHatch = pedal != nullptr && pedal->hatch;
     edit.standOn(hasHatch ? pedal : nullptr);
     glass.standOn(pedal);
-    const auto showOrTakeAway = [this](juce::Component& button, bool isHere) {
-        if (isHere)
-            addAndMakeVisible(button);
-        else
-            removeChildComponent(&button); // Not only hidden, because the page has another button that says Edit.
-    };
     showOrTakeAway(edit, hasLargeView() && (hasHatch || pedal == nullptr));
     showOrTakeAway(glass, hasLargeView() && pedal != nullptr);
     glass.setWantsKeyboardFocus(!hasHatch); // Or the keyboard and a screen reader would find the same thing twice.
@@ -198,6 +199,14 @@ void EffectCard::changeKind()
     explain();
     resized();
     repaint();
+}
+
+void EffectCard::showOrTakeAway(juce::Component& part, bool isHere)
+{
+    if (isHere)
+        addAndMakeVisible(part);
+    else
+        removeChildComponent(&part); // Not only hidden, because the page has another button that says Edit.
 }
 
 void EffectCard::explain()
@@ -228,7 +237,24 @@ void EffectCard::showSquashed(float decibels)
 void EffectCard::danceTo(std::optional<int> halfSteps)
 {
     const bool isNew = std::exchange(sound.halfSteps, halfSteps) != halfSteps;
-    if (isNew && hasStereo() && isSwitchedOn(shown) && pedal != nullptr)
+    if (isNew && hasStereo() && !sound.showsPump && isSwitchedOn(shown) && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::showPump(bool isPump)
+{
+    sound.showsPump = isPump;
+    for (const auto* each : controls)
+        if (auto* parts = each->partsOfPedal())
+            parts->showView(isPump);
+    if (hasStereo() && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::showRound(const HeardRound::Picture& round)
+{
+    const bool isNew = std::exchange(sound.round, round) != round;
+    if (isNew && hasStereo() && sound.showsPump && isSwitchedOn(shown) && pedal != nullptr)
         repaint(pedal->screen);
 }
 
@@ -315,6 +341,7 @@ void EffectCard::chooseBand(int band)
 {
     for (auto* each : controls)
         each->chooseBand(band);
+    pointsOfBands.chooseBand(band);
 }
 
 void EffectCard::showEditInNote(bool isInNote)
@@ -328,7 +355,8 @@ void EffectCard::nameEdit()
     edit.setButtonText("Edit");
     edit.showInNote(isEditInNote);
     edit.setTitle("Edit " + getName() + (isEditInNote ? ", another band changed by the note" : ""));
-    glass.setTitle(pedal != nullptr && pedal->hatch ? "Glass of " + getName() : "Edit " + getName());
+    const bool hasHatch = pedal != nullptr && pedal->hatch;
+    glass.setTitle((hasFrog() ? "Frog of " : hasHatch ? "Glass of " : "Edit ") + getName());
     for (auto* button : std::initializer_list<juce::Button*>{&edit, &glass}) {
         button->setTooltip(isLargeViewOpen ? juce::String{"Shows the sends again."}
                                            : "Shows the sound in " + getName() + " large, over the sends.");
@@ -361,6 +389,7 @@ void EffectCard::forgetInput()
     list.close();
     for (auto* each : controls)
         each->forgetInput();
+    pointsOfBands.forgetInput();
 }
 
 EffectCard::Title EffectCard::titleNow() const
@@ -410,11 +439,13 @@ void EffectCard::paint(juce::Graphics& g)
     g.drawText(title.nameOfKind, title.kind, juce::Justification::centredLeft, false);
 }
 
-void EffectCard::showDrag(DraggedEffect::Role roleNow, const juce::String& name)
+void EffectCard::showDrag(const DraggedEffect* dragged)
 {
-    nameOfDragged = name;
+    const auto roleNow = dragged != nullptr ? dragged->roleOf(number) : DraggedEffect::Role::none;
     if (std::exchange(role, roleNow) == roleNow)
         return;
+    constexpr int besideNames = 8;
+    namesOfDragged = dragged != nullptr ? dragged->namesInRoom(getWidth() - 2 * besideNames) : juce::String{};
     setAlpha(role == DraggedEffect::Role::old ? alphaOfOldPlace : 1.0f);
     repaint();
 }
@@ -430,7 +461,7 @@ void EffectCard::paintOverChildren(juce::Graphics& g)
         g.fillRoundedRectangle(edge, look::size::corner);
         g.setColour(look::colour::text);
         g.setFont(look::font::readout());
-        g.drawText(nameOfDragged, getLocalBounds(), juce::Justification::centred);
+        g.drawFittedText(namesOfDragged, getLocalBounds(), juce::Justification::centred, 2);
     }
     g.setColour(look::colour::active);
     g.drawRoundedRectangle(edge, look::size::corner, look::size::outline);
@@ -467,6 +498,7 @@ void EffectCard::resized()
         on.setBounds(pedal->onField);
         takeOut.setBounds(pedal->remove);
         glass.setBounds(glass.placeOnPedal());
+        pointsOfBands.picture().setBounds(pedal->screen);
         if (pedal->hatch)
             edit.setBounds(pedal->hatch->field);
         for (auto* each : controls)

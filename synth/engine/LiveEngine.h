@@ -292,6 +292,11 @@ public:
     void watchIntoDelays(bool areOnScreen) { inView->delaysOnScreen.watch(areOnScreen); }
     LoudnessIntoDelays takeIntoDelays() { return inView->delaysOnScreen.take(); }
 
+    /// The round of the pumper in one place, as in WatchedRound::Seen. While the song stands still, and while the pumper
+    /// is switched off or nobody watches, what came last stays. Hold it back until it is heard, like the others.
+    void watchRounds(bool areOnScreen) { inView->roundsOnScreen.watch(areOnScreen); }
+    WatchedRound::Seen roundIn(std::size_t place) const { return inView->roundsOnScreen.at(place).look(); }
+
     /// What the tracks send to one delay or reverb of the song in view, for a picture of it, with the length of a step.
     /// The same as with watchedCompressor(), but after Stop it goes on until nothing comes back any more. Pieces of
     /// silence can come even longer, while a compressor with a long Release still lets go.
@@ -376,6 +381,7 @@ private:
         WatchedPlaces loudnessInOnScreen; ///< The same.
         WatchedDelays delaysOnScreen; ///< The same.
         WatchedSends sendsOnScreen; ///< The same.
+        WatchedRounds roundsOnScreen; ///< The same.
 
     private:
         void take(const PlayFromStep& play, OpenSong* other) noexcept;

@@ -234,6 +234,7 @@ Levels Mixer::mix(const MixSettings& settings,
         settings.onScreen.gates,
         settings.onScreen.reverbs,
         settings.onScreen.loudnessIn,
+        settings.onScreen.rounds,
         sidechains);
     groups.letThrough(
         tracks, settings.groupEffects, settings.stepFrames, settings.place, settings.onScreen, sidechains);

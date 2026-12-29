@@ -50,6 +50,18 @@ DraggedEffect::Role DraggedEffect::roleOf(int place) const
     return place == below ? Role::below : Role::canTake;
 }
 
+juce::String DraggedEffect::namesInRoom(int width) const
+{
+    const auto fits = [width](const juce::String& line) {
+        return juce::GlyphArrangement::getStringWidthInt(look::font::readout(), line) <= width;
+    };
+    if (fits(bothNames))
+        return bothNames;
+    const auto ofPedal = bothNames.upToFirstOccurrenceOf(" (", false, false);
+    const auto kind = bothNames.fromFirstOccurrenceOf(" (", true, false).trimStart();
+    return fits(ofPedal) && fits(kind) ? ofPedal + "\n" + kind : name;
+}
+
 EffectDrag::EffectDrag(std::vector<juce::Component*> partsWithPlaces, Places placesToUse)
     : parts(std::move(partsWithPlaces)), places(std::move(placesToUse)), escape(*parts.front(), [this] { stop(); })
 {

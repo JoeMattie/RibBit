@@ -58,12 +58,12 @@ TEST_CASE("another press, All FX and Escape each lead back from the large view, 
     REQUIRE(isAsBefore());
     const std::vector<std::pair<const char*, std::function<void()>>> ways{
         {"Edit", [&] { rig.press("Edit FX 4"); }},
-        {"the small screen", [&] { rig.press("Glass of FX 4"); }},
+        {"the frog", [&] { rig.press("Frog of FX 4"); }},
         {"All FX", [&] { wayBack.onClick(); }},
         {"Escape", [&] { CHECK(rig.panel->goBack()); }},
     };
     for (const auto& [name, goBack] : ways)
-        for (const auto* opens : {"Edit FX 4", "Glass of FX 4"}) {
+        for (const auto* opens : {"Edit FX 4", "Frog of FX 4"}) {
             CAPTURE(juce::String{name});
             CAPTURE(juce::String{opens});
             rig.press(opens);
@@ -89,9 +89,9 @@ TEST_CASE("the keyboard stays with its slider while the large view opens and clo
     auto& gain = rig.inHand(3, "Gain");
     gain.grabKeyboardFocus();
     REQUIRE(gain.hasKeyboardFocus(true));
-    rig.press("Glass of FX 4");
+    rig.press("Frog of FX 4");
     CHECK(gain.hasKeyboardFocus(true));
-    rig.press("Glass of FX 4");
+    rig.press("Frog of FX 4");
     CHECK(gain.hasKeyboardFocus(true));
 
     rig.open();

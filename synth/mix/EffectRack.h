@@ -38,8 +38,8 @@ public:
     /// Lets the tracks go through everything but the delays and reverbs, one after the other. Comes before addTo(), so
     /// that those get what is left. `earlier` is what each track still plays of the song before, and goes through the
     /// effects of that song. `place` is that of the first frame, for the pumpers and tremolos. No step may begin after
-    /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The next six are for the
-    /// screen, if there is one. `watchedReverbs` gets how loud the amps are, and addTo() leaves their places alone.
+    /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The next seven are for
+    /// the screen, if there is one. `watchedReverbs` gets how loud the amps are, and addTo() leaves their places alone.
     /// `sidechains` is for the compressors. A track that has gone through a tube drive or a fuzz comes to them a few
     /// samples late, but not all tracks do, so nothing waits for that.
     void filter(const TrackBlocks& tracks,
@@ -53,6 +53,7 @@ public:
         WatchedPlaces* watchedGates = nullptr,
         WatchedPlaces* watchedReverbs = nullptr,
         WatchedPlaces* watchedLoudnessIn = nullptr,
+        WatchedRounds* watchedRounds = nullptr,
         const Sidechains& sidechains = {});
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
@@ -134,6 +135,7 @@ public:
             WatchedCompressor* watchedCompressor = nullptr,
             Opening* shownDoors = nullptr,
             float* loudestOfAmp = nullptr,
+            WatchedRound* shownRound = nullptr,
             const Sidechains& sidechains = {});
         void turnDown(float gain, const std::array<float, rowCount>& groupGains = {1, 1, 1, 1});
         /// Nothing of what has gone through rings on. A compressor goes on squashing as it does.

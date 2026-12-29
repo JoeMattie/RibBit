@@ -860,14 +860,15 @@ TEST_CASE("a point that is held stays with the hand while automation moves its n
 TEST_CASE("while a song plays, what a hand brings back to where the drag began does not get into the song")
 {
     const auto gain = *ControlName::from("effect.4.eq.band.3.gain");
-    for (const bool isSlip : {true, false}) {
+    for (const auto& [isSlip, isOnPedal] : {std::pair{true, false}, {false, false}, {true, true}, {false, true}}) {
         CAPTURE(isSlip);
+        CAPTURE(isOnPedal); // Its small screen, or the large view.
         PlayingEq rig;
         rig.playTo(4.5);
         const int heard = rig.box(3, "Gain").amount();
         REQUIRE(heard != 0);
-        Hand hand{*rig.curve()};
-        hand.press(rig.point(3));
+        Hand hand{isOnPedal ? rig.pointsOnPedal() : *rig.curve()};
+        hand.press(isOnPedal ? rig.placeOnPedal(3) : rig.point(3));
         hand.moveBy(40, 0);
         const float aside = isSlip ? 4.0f : 40.0f;
         hand.moveBy(0, aside);
@@ -876,7 +877,8 @@ TEST_CASE("while a song plays, what a hand brings back to where the drag began d
         hand.moveBy(0, -aside);
         rig.playTo(5.5);
         CHECK(rig.eq().bands[2].gain == EqGain{0});
-        CHECK(rig.box(3, "Gain").amount() == (isSlip ? heard : 0)); // What the song has now.
+        // The pedal goes with the hand on it. Else it shows what the song has now.
+        CHECK(rig.box(3, "Gain").amount() == (isSlip || isOnPedal ? heard : 0));
         CHECK(rig.app.workspace.isChangedInPlay(gain) == isSlip);
 
         const auto before = rig.eq().bands[2].frequency;

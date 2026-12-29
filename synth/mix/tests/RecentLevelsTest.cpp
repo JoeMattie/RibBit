@@ -1,6 +1,5 @@
 #include "synth/mix/RecentLevels.h"
 
-#include "synth/mix/Headroom.h"
 #include "tests/support/AllocationCount.h"
 
 #include <doctest/doctest.h>
@@ -21,7 +20,7 @@ struct Listener {
     {
         const TrackBlocks tracks = buffers.blocks(frames);
         for (int frame = 0; frame < frames; ++frame) {
-            tracks[track].left[static_cast<std::size_t>(frame)] = -fullLevel * static_cast<float>(first + frame);
+            tracks[track].left[static_cast<std::size_t>(frame)] = -static_cast<float>(first + frame);
             tracks[track].right[static_cast<std::size_t>(frame)] = 0;
         }
         RecentLevels::Wanted wanted{};

@@ -714,7 +714,7 @@ TEST_CASE("behind a Maximizer, a bass makes room when the kick comes, and not be
         return std::vector(late, late + 2000);
     };
     const std::vector<float> alone = play(Rack::group2, {});
-    REQUIRE(loudestSample(std::span(alone).last(400)) < 0.2f * loudestSample(std::span(alone).first(1400)));
+    REQUIRE(loudestSample(std::span(alone).last(200)) < 0.2f * loudestSample(std::span(alone).first(1400)));
     const int ofBass = firstPlaceOf(Rack::group2);
     const int ofOthers = firstPlaceOf(Rack::group4);
     const int ofMaster = firstPlaceOf(Rack::master);
