@@ -122,6 +122,7 @@ void EffectChain::letThrough(StereoBlock sound,
             showsSquash ? &squash : nullptr,
             showsDoors ? &opening : nullptr,
             showsLoudness && isAmp ? &loudest : nullptr,
+            roundToShow(onScreen.rounds, onScreenNumber, wanted[number]),
             sidechains.later(framesLate));
         framesLate += framesLateAfter(wanted[number]);
         if (onScreen.gates != nullptr)
@@ -159,6 +160,7 @@ void EffectChain::letThroughPassage(Place& place,
     Squash* shown,
     Opening* shownDoors,
     float* loudestOfAmp,
+    WatchedRound* shownRound,
     const Sidechains& sidechains)
 {
     const bool isCompressorOnScreen =
@@ -170,6 +172,7 @@ void EffectChain::letThroughPassage(Place& place,
         isCompressorOnScreen ? onScreen.compressor : nullptr,
         shownDoors,
         loudestOfAmp,
+        shownRound,
         sidechains);
 }
 

@@ -11,9 +11,11 @@ PointScreen::PointScreen(PedalPicture::File png, juce::Rectangle<float> areaOfPo
     const auto image = juce::ImageFileFormat::loadFrom(png.data, static_cast<size_t>(png.size));
     jassert(image.getWidth() == columns && image.getHeight() % rows == 0);
     const juce::Image::BitmapData pixels{image, juce::Image::BitmapData::readOnly};
+    pictures.resize(static_cast<size_t>(image.getHeight() / rows));
     for (int y = 0; y < image.getHeight(); ++y)
         for (int x = 0; x < columns; ++x)
-            greys.push_back(pixels.getPixelColour(x, y).getRed() / 85);
+            pictures[static_cast<size_t>(y / rows)][static_cast<size_t>(y % rows * columns + x)] =
+                pixels.getPixelColour(x, y).getRed() / 85;
 }
 
 juce::Rectangle<float> PointScreen::pointAt(int column, int row) const
@@ -23,7 +25,8 @@ juce::Rectangle<float> PointScreen::pointAt(int column, int row) const
             height};
 }
 
-void PointScreen::drawPoints(juce::Graphics& g, int picture, juce::Colour colour, const grid::Pixels& pixels) const
+void PointScreen::drawPoints(juce::Graphics& g, const Points& points, juce::Colour colour,
+                             const grid::Pixels& pixels) const
 {
     // Whole pixels from the corner of the window make no difference to the picture. They would only change the last
     // digits of the sums, and with them a few pixels wherever else the pedal stands.
@@ -36,14 +39,14 @@ void PointScreen::drawPoints(juce::Graphics& g, int picture, juce::Colour colour
     constexpr std::array strengths{0.04f, 0.32f, 0.63f, 1.0f};
     for (int row = 0; row < rows; ++row)
         for (int column = 0; column < columns; ++column) {
-            const auto grey = greys[static_cast<size_t>((picture * rows + row) * columns + column)];
+            const auto step = points[static_cast<size_t>(row * columns + column)];
             const auto point = inPixels(pointAt(column, row));
             const auto touched = point.getSmallestIntegerContainer().getIntersection(all);
             for (int y = touched.getY(); y < touched.getBottom(); ++y)
                 for (int x = touched.getX(); x < touched.getRight(); ++x) {
                     const auto covered = juce::Rectangle{x, y, 1, 1}.toFloat().getIntersection(point);
                     light[static_cast<size_t>((y - all.getY()) * all.getWidth() + x - all.getX())] +=
-                        strengths[static_cast<size_t>(grey)] * covered.getWidth() * covered.getHeight();
+                        strengths[static_cast<size_t>(step)] * covered.getWidth() * covered.getHeight();
                 }
         }
 

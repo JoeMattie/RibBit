@@ -18,11 +18,21 @@ public:
     virtual std::unique_ptr<SliderBox> boxFor(const juce::String& name, const SliderBox::Range&,
                                               std::function<juce::String(int)> textOf, size_t row) = 0;
 
-    // For a part that switches the whole effect, as this button does. The function says whether what moves by itself has
-    // to be there at once.
+    // For a part that switches the whole effect, as this button does. The design has a name for it then. The function
+    // says whether what moves by itself has to be there at once.
     virtual void switchWith(RackButton&, std::function<bool()> /*showsLessMovement*/) {}
 
     virtual void show(const Effect&) = 0; // All boxes show it already.
+
+    // For a screen with two pictures, and a key that changes them.
+    std::function<void()> onView = [] {};
+    virtual void showView(bool /*isSecond*/) {}
+
+    // How strongly lights that go with the beat of the song shine while the effect is on, from 0 to 1.
+    virtual void glow(float /*strength*/) {}
+
+    // Such as FX 1. Screen readers say it before the name of a key that is no setting.
+    virtual void nameWith(const juce::String& /*place*/) {}
 
     // Right on the body, below the screen and all that is written on the pedal.
     virtual void paintBelowScreen(juce::Graphics&) const {}

@@ -16,6 +16,7 @@ constexpr float endOfGrip = 84;                // Below its top, the dial is as 
 // The field of the dial ends where the letters on the glass begin, because its light would lie on them.
 const juce::Rectangle<int> dialField{27, 5, 81, 80}, padField{343, 16, 77, 65}, valueField{232, 15, 110, 17};
 const juce::Rectangle<int> dialPicture{18, 0, 107, 99}; // With its shadow on the body.
+const juce::Rectangle<int> viewField{34, 85, 50, 14};
 constexpr std::array keyEdges{104, 139, 173, 208, 242, 277, 312, 346};
 constexpr int besideKey = 5, aboveKey = 3; // Room for the frame.
 constexpr int topOfWords = 78, heightOfWords = 11;
@@ -220,6 +221,12 @@ void StereoDial::show(bool isNowOn)
         beginToMove();
 }
 
+void StereoDial::glow(float strength)
+{
+    if (!juce::exactlyEqual(std::exchange(strengthOfRing, strength), strength) && isRingLit())
+        repaint();
+}
+
 juce::Point<float> StereoDial::middle() const
 {
     return {dialAcross, dialMiddles[static_cast<size_t>(heightNow)]};
@@ -227,9 +234,10 @@ juce::Point<float> StereoDial::middle() const
 
 DialHeight StereoDial::wantedHeight() const
 {
-    if (held != nullptr && !isTurning && !held->hasDragEnded())
-        return DialHeight::deep;
-    return isOn ? DialHeight::out : DialHeight::in;
+    if (isOn) // Also during a press. That can still become a turn, for which the ring should not go dark.
+        return DialHeight::out;
+    const bool isPressed = held != nullptr && !isTurning && !held->hasDragEnded();
+    return isPressed ? DialHeight::deep : DialHeight::in;
 }
 
 void StereoDial::beginToMove()
@@ -288,8 +296,8 @@ void StereoDial::follow(const StereoKey& lit)
 void StereoDial::paint(juce::Graphics& g)
 {
     g.setOrigin(-getPosition());
-    if (isOn && heightNow == DialHeight::out)
-        art.ringOfDial.draw(g, {27, 10});
+    if (isRingLit())
+        art.ringOfDial.draw(g, {27, 10}, strengthOfRing);
     if (isMouseOverOrDragging()) {
         constexpr float faceRadius = 28;
         g.setColour(art.letters.colour.withAlpha(isMouseButtonDown() ? 0.16f : 0.08f));
@@ -298,21 +306,45 @@ void StereoDial::paint(juce::Graphics& g)
     const auto at = [angle = juce::degreesToRadians(markAt), centre = middle()](float radius) {
         return centre + juce::Point{std::sin(angle), -std::cos(angle) * stereoLean} * radius;
     };
+    paintEdges(g);
     g.setColour(juce::Colour{0xff10141a});
     g.drawLine({at(33.4f), at(37)}, 2.25f);
 }
 
-// The round top, and the grip below it.
+// Of the button that lies here. The ring for the keyboard is inside the edge of an automation note, as everywhere.
+void StereoDial::paintEdges(juce::Graphics& g) const
+{
+    if (on == nullptr)
+        return;
+    const auto drawEdge = [&](float radius, juce::Colour colour) {
+        juce::Path line;
+        line.addEllipse(roundOnPedal(middle(), radius));
+        drawEdgeOnPedal(g, line, colour);
+    };
+    constexpr float outside = 36, inside = 32;
+    if (on->isInNote())
+        drawEdge(outside, look::colour::automation);
+    if (on->hasKeyboardFocus(false))
+        drawEdge(on->isInNote() ? inside : outside, look::colour::focus);
+}
+
+juce::String StereoDial::getTooltip()
+{
+    return SettableTooltipClient::getTooltip() + (on != nullptr && on->isInNote() ? howToTakeOutOfNote : "");
+}
+
+// The round top, and the grip below it. While the dial is in, a press also counts where its top is when it is out, so
+// that a second click in the same place switches back.
 bool StereoDial::hitTest(int x, int y)
 {
-    const auto place = (juce::Point{x, y} + getPosition()).toFloat() + juce::Point{0.5f, 0.5f} - middle();
-    const auto across = place.x / dialReach;
+    const auto place = (juce::Point{x, y} + getPosition()).toFloat() + juce::Point{0.5f, 0.5f};
+    const auto across = (place.x - dialAcross) / dialReach;
     if (std::abs(across) > 1)
         return false;
     constexpr float highestOfTop = dialReach * stereoLean;
     const auto halfHeight = highestOfTop * std::sqrt(1 - across * across);
-    const auto grip = std::max(0.0f, endOfGrip - middle().y - highestOfTop);
-    return place.y >= -halfHeight && place.y <= halfHeight + grip;
+    const auto endOfTop = std::max(endOfGrip, middle().y + highestOfTop) - highestOfTop;
+    return place.y >= dialMiddles.front() - halfHeight && place.y <= endOfTop + halfHeight;
 }
 
 void StereoDial::mouseDown(const juce::MouseEvent& event)
@@ -322,6 +354,8 @@ void StereoDial::mouseDown(const juce::MouseEvent& event)
             return;
         held->letGo(event); // Its release never arrived.
     }
+    if (on != nullptr && on->rightClick.uses(event))
+        return;
     if (on != nullptr)
         on->beginPress(); // Before the hand holds the setting, as for a press on that button.
     held = &chosen();
@@ -499,11 +533,17 @@ void StereoPad::setLit(bool isNowLit)
         repaint();
 }
 
+void StereoPad::glow(float strength)
+{
+    if (!juce::exactlyEqual(std::exchange(strengthOfRing, strength), strength) && isLit)
+        repaint();
+}
+
 void StereoPad::paint(juce::Graphics& g)
 {
     g.setOrigin(-getPosition());
     if (isLit)
-        art.ringOfPad.draw(g, {347, 22});
+        art.ringOfPad.draw(g, {347, 22}, strengthOfRing);
 }
 
 // The value
@@ -545,14 +585,50 @@ void StereoValue::mouseWheelMove(const juce::MouseEvent& event, const juce::Mous
     chosen().turnWheel(event, wheel);
 }
 
+// View
+
+StereoView::StereoView(const StereoArt& artToUse) : Button("View"), art(artToUse)
+{
+    setBounds(viewField);
+    setToggleable(true); // Screen readers say whether it is on.
+    setMouseClickGrabsKeyboardFocus(false);
+    setViewportIgnoreDragFlag(true);
+}
+
+void StereoView::show(bool isPumpShown, bool isEffectOn)
+{
+    setToggleState(isPumpShown, juce::dontSendNotification);
+    setTooltip(isPumpShown ? "Shows the frogs on the screen again."
+                           : "Shows on the screen what the pumping does to the sound, in place of the frogs.");
+    if (std::exchange(isLit, isPumpShown && isEffectOn) != (isPumpShown && isEffectOn))
+        repaint();
+}
+
+void StereoView::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
+{
+    if (isHovered)
+        drawTouched(g, art.letters, getLocalBounds(), isPressed);
+    if (isLit)
+        art.view.draw(g, {});
+    auto letters = art.letters;
+    letters.edge = juce::Colours::transparentBlack;
+    g.setFont(look::font::label().boldened());
+    drawOnPedal(g, letters, "View", getLocalBounds().translated(0, -1), juce::Justification::centred);
+    if (hasKeyboardFocus(false))
+        drawFocusOnPedal(g, getLocalBounds());
+}
+
 // All together
 
 StereoControls::StereoControls(std::shared_ptr<const StereoArt> artToUse) : art(std::move(artToUse))
 {
-    setAccessible(false); // Screen readers have a slider for each setting, and need no dial.
-    for (auto* part : std::initializer_list<juce::Component*>{&dial, &pad, &value})
+    for (auto* part : std::initializer_list<juce::Component*>{&dial, &pad, &value}) {
+        part->setAccessible(false); // Screen readers have a slider for each setting, and a button for the switch.
         addAndMakeVisible(part);
+    }
+    addAndMakeVisible(view);
     pad.onPress = [this](int side) { pressPad(side); };
+    view.onClick = [this] { onView(); };
 }
 
 std::unique_ptr<SliderBox> StereoControls::boxFor(const juce::String& name, const SliderBox::Range& range,
@@ -560,6 +636,7 @@ std::unique_ptr<SliderBox> StereoControls::boxFor(const juce::String& name, cons
 {
     auto key = std::make_unique<StereoKey>(name, range, std::move(textOf), row, *art);
     key->showChosen(row == chosenPlace);
+    key->setExplicitFocusOrder(static_cast<int>(row) + 1); // The first of them has the keyboard first, before View.
     key->onChoose = [this, row] { choose(row); };
     key->onKeyboardByPress = [this] { chosen().grabKeyboardFocus(); };
     keys.push_back(key.get());
@@ -624,10 +701,23 @@ void StereoControls::showValue()
 
 void StereoControls::show(const Effect& effect)
 {
-    const bool isOn = isSwitchedOn(effect);
+    isOn = isSwitchedOn(effect);
     dial.show(isOn);
     pad.setLit(isOn);
+    view.show(showsPump, isOn);
     showValue();
+}
+
+void StereoControls::glow(float strength)
+{
+    dial.glow(strength);
+    pad.glow(strength);
+}
+
+void StereoControls::showView(bool isPump)
+{
+    showsPump = isPump;
+    view.show(showsPump, isOn);
 }
 
 } // namespace iconsequence::mixer

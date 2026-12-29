@@ -940,17 +940,116 @@ TEST_CASE("pictures of the pedal of the pumper, alone and on the page")
         }
     };
     press();
-    keepWay("goes-in");
     letGo();
-    test::letTimeGoBy(4 * onePicture);
+    keepWay("goes-in");
     keepToLookAt(pedal, "pumper-off", 4.0f);
     for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
         page.setSize(size.x, size.y);
         keepToLookAt(page, "pumper-off-on-page-" + juce::String(size.x) + "x" + juce::String(size.y), 2.0f);
     }
     press();
+    test::letTimeGoBy(4 * onePicture);
+    keepToLookAt(pedal, "pumper-dial-under-the-finger", 2.0f);
     letGo();
     keepWay("comes-out");
+}
+
+TEST_CASE("pictures of the pump view while a song plays, then with Shift turned, and switched off")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    Song song = songForLargeViews();
+    song.effects = {Pumper{.shape = PumperShape{40}}, Compressor{}, Reverb{}};
+    for (const size_t track : {size_t{0}, size_t{1}})
+        song.tracks[track].sends[0] = Volume{100};
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    page.setSize(1280, 800);
+    buttonWithText(page, "Mixer").onClick();
+    auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
+    test::find<juce::Button>(pedal, "FX 1 View").onClick();
+    rig.app.workspace.togglePlay();
+    const auto playOn = [&](int pictures) {
+        for (int each = 0; each < pictures; ++each) {
+            rig.run(2400);
+            test::letTimeGoBy(50);
+        }
+        rig.deliverChanges();
+    };
+    const auto keep = [&](const juce::String& moment) {
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, "pump-view-" + moment + "-" + juce::String(size.x) + "x" + juce::String(size.y), 2.0f);
+        }
+        keepToLookAt(pedal, "pump-view-" + moment, 4.0f);
+        return pedal.createComponentSnapshot({145, 32, 160, 42});
+    };
+    const auto isOther = [](const juce::Image& one, const juce::Image& other) {
+        for (int x = 0; x < one.getWidth(); ++x)
+            for (int y = 0; y < one.getHeight(); ++y)
+                if (one.getPixelAt(x, y) != other.getPixelAt(x, y))
+                    return true;
+        return false;
+    };
+    playOn(44);
+    const auto playing = keep("playing");
+    REQUIRE(rig.app.workspace.change(setEffect(0, Pumper{.shape = PumperShape{40}, .shift = PumperShift{25}})));
+    playOn(20);
+    const auto shifted = keep("shifted");
+    CHECK(isOther(playing, shifted));
+    REQUIRE(rig.app.workspace.change(setEffect(0, Pumper{.isOn = false})));
+    playOn(6);
+    CHECK(isOther(keep("off"), shifted));
+}
+
+TEST_CASE("pictures of the rings of a pumper on a beat and between two beats")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    Song song = songForLargeViews();
+    song.effects = {Pumper{}, Compressor{}, Reverb{}};
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    page.setSize(1280, 800);
+    buttonWithText(page, "Mixer").onClick();
+    auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
+    const auto blueOf = [](mixer::EffectCard& card) {
+        const auto ring = card.createComponentSnapshot({350, 32, 45, 45});
+        int all = 0;
+        for (int x = 0; x < ring.getWidth(); ++x)
+            for (int y = 0; y < ring.getHeight(); ++y)
+                all += ring.getPixelAt(x, y).getBlue();
+        return all;
+    };
+    const auto blueWith = [&](float strength) {
+        mixer::EffectCard alone{1};
+        alone.setSize(pedal.getWidth(), pedal.getHeight());
+        alone.show(Pumper{});
+        alone.glow(strength);
+        return blueOf(alone);
+    };
+    const int bright = blueWith(0.95f), soft = blueWith(0.45f);
+    REQUIRE(soft < bright);
+    rig.app.workspace.togglePlay();
+    const auto playUntil = [&](const std::function<bool()>& isThere) {
+        for (int look = 0; look < 60 && !isThere(); ++look) {
+            rig.run(2400);
+            test::letTimeGoBy(50);
+        }
+        CHECK(isThere());
+    };
+    const auto keep = [&](const juce::String& moment) {
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, "pumper-rings-" + moment + "-" + juce::String(size.x) + "x" + juce::String(size.y),
+                         2.0f);
+        }
+        keepToLookAt(pedal, "pumper-rings-" + moment, 4.0f);
+    };
+    playUntil([&] { return blueOf(pedal) <= soft; });
+    keep("between-beats");
+    playUntil([&] { return blueOf(pedal) >= bright; });
+    keep("on-a-beat");
 }
 
 TEST_CASE("pictures of an EQ on the shelf, and of its large view with a band that a press on its point has chosen")

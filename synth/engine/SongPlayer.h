@@ -182,6 +182,9 @@ public:
     /// And for what the tracks send to the delay or the reverb that is on screen.
     void showSendsTo(WatchedSends& watched) { watchedSends = &watched; }
 
+    /// And for the round of each pumper.
+    void showRoundsTo(WatchedRounds& watched) { watchedRounds = &watched; }
+
     /// Replaces what is in `out`, which may be of any length.
     /// `times` learns when each step plays. `lastCommand` is the number of the last command from add().
     /// The click of the metronome is added to the block of `clicks` if there is one, which is as long as `out`.
@@ -291,6 +294,7 @@ private:
     WatchedPlaces* watchedLoudnessIn = nullptr;
     WatchedDelays* watchedDelays = nullptr;
     WatchedSends* watchedSends = nullptr;
+    WatchedRounds* watchedRounds = nullptr;
     HeardSettings heard; ///< Only for a song with automation.
     std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.
     int framesInStep = 0; ///< Since the step began that plays now. 0 while nothing plays.

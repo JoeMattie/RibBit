@@ -220,7 +220,8 @@ Levels SongPlayer::renderSlice(const PlayableSong& song,
         .gates = ifOnScreen(watchedGates),
         .loudnessIn = ifOnScreen(watchedLoudnessIn),
         .delays = ifOnScreen(watchedDelays),
-        .sends = watchedSends};
+        .sends = watchedSends,
+        .rounds = watchedRounds};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, song.song().masterVolume, clicks}); // So that automation never hides the click.
 }
@@ -312,6 +313,8 @@ void SongPlayer::noticeOtherSong(const Song& song)
                 watched->clear(); // Or the next picture would still show the song before.
         if (watchedDelays != nullptr)
             watchedDelays->clear();
+        if (watchedRounds != nullptr)
+            watchedRounds->clear();
     }
     playedSong = song.identity.value;
 }
