@@ -80,12 +80,14 @@ void LiveEngine::OpenSong::prepare(double sampleRate)
         next->carryOnFrom(*player);
     if (newestSong)
         next->makeRoomFor(*newestSong);
-    next->showEqTo(eqOnScreen);
+    next->showSoundTo(soundOnScreen);
     next->showCompressorsTo(compressorsOnScreen);
     compressorOnScreen.prepare(sampleRate);
     next->showCompressorTo(compressorOnScreen);
     next->showReverbsTo(reverbsOnScreen);
     next->showGatesTo(gatesOnScreen);
+    sendsOnScreen.prepare(sampleRate);
+    next->showSendsTo(sendsOnScreen);
     next->showHeardOn(&heard);
     player = std::move(next);
     untilOther.emplace(sampleRate, EffectChain::mostDelayFrames(sampleRate));
@@ -257,19 +259,22 @@ void LiveEngine::changeSongs()
         second = std::move(made);
         heardSecond.store(second.get(), std::memory_order_release);
     }
-    const auto placeOfEq = inView->eqOnScreen.place();
+    const auto placeOfSound = inView->soundOnScreen.place();
     const auto placeOfCompressor = inView->compressorOnScreen.place();
+    const auto placeOfSends = inView->sendsOnScreen.place();
     const bool areCompressorsWatched = inView->compressorsOnScreen.areWatched();
     const bool areReverbsWatched = inView->reverbsOnScreen.areWatched();
     const bool areGatesWatched = inView->gatesOnScreen.areWatched();
-    inView->eqOnScreen.watch(std::nullopt);
+    inView->soundOnScreen.watch(std::nullopt);
     inView->compressorOnScreen.watch(std::nullopt);
+    inView->sendsOnScreen.watch(std::nullopt);
     inView->compressorsOnScreen.watch(false);
     inView->reverbsOnScreen.watch(false);
     inView->gatesOnScreen.watch(false);
     inView = inView == &first ? second.get() : &first;
-    inView->eqOnScreen.watch(placeOfEq);
+    inView->soundOnScreen.watch(placeOfSound);
     inView->compressorOnScreen.watch(placeOfCompressor);
+    inView->sendsOnScreen.watch(placeOfSends);
     inView->compressorsOnScreen.watch(areCompressorsWatched);
     inView->reverbsOnScreen.watch(areReverbsWatched);
     inView->gatesOnScreen.watch(areGatesWatched);

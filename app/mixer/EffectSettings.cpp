@@ -2,6 +2,7 @@
 #include "CompressorView.h"
 #include "EqSettings.h"
 #include "EqView.h"
+#include "FilterView.h"
 #include "pedals/BoardEq.h"
 #include "pedals/GlassDelay.h"
 #include "pedals/HotRodDrive.h"
@@ -273,6 +274,9 @@ EffectKind filter()
         "Tracks go through this effect"};
     result.width = toadFilterWidth;
     result.pedal = toadFilter;
+    result.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
+        return std::make_unique<FilterView>(context);
+    };
     return result;
 }
 
@@ -341,11 +345,11 @@ juce::String signedPercent(int amount)
 EffectRow pumperSpeed()
 {
     auto inSteps = setting<&Pumper::steps>(
-        "speed_steps", "Speed", "The time from one duck to the next. It follows the tempo. Four steps are one beat",
+        "speed_steps", "Speed", "The time from one dip to the next. It follows the tempo. Four steps are one beat",
         steps);
     inSteps.isShown = [](const Effect& effect) { return std::get<Pumper>(effect).sync; };
     auto inHertz = setting<&Pumper::speed>(
-        "speed_hz", "Speed", "How often it ducks in a second, whatever the tempo is", tenthsOfHertz);
+        "speed_hz", "Speed", "How many dips there are in a second, whatever the tempo is", tenthsOfHertz);
     inHertz.isShown = [](const Effect& effect) { return !std::get<Pumper>(effect).sync; };
     const EffectButton sync{
         "sync", "Sync", "Speed sync", "On, Speed is in steps and follows the tempo. Off, it is in hertz."};
@@ -359,18 +363,20 @@ EffectKind pumper()
         Pumper{},
         {
             {{setting<&Pumper::depth>(
-                "depth", "Depth", "How far the sound goes down while the song plays. At 100% there is silence",
+                "depth", "Depth",
+                "How far the sound goes down in each dip. A dip is when it gets quieter for a moment while the song "
+                "plays. At 100% there is silence",
                 percent)}},
             pumperSpeed(),
             {{setting<&Pumper::attack>("attack", "Attack",
-                                       "How long the sound takes to go down, in percent of the time from one duck to "
+                                       "How long the sound takes to go down, in percent of the time from one dip to "
                                        "the next. Without Shift, it is down exactly on the beat",
                                        percent)}},
             {{setting<&Pumper::hold>(
-                "hold", "Hold", "How long the sound stays down, in percent of the time from one duck to the next",
+                "hold", "Hold", "How long the sound stays down, in percent of the time from one dip to the next",
                 percent)}},
             {{setting<&Pumper::release>("release", "Release",
-                                        "How long the sound takes to come back, in percent of the time from one duck "
+                                        "How long the sound takes to come back, in percent of the time from one dip "
                                         "to the next",
                                         percent)}},
             {{setting<&Pumper::shape>("shape", "Shape",
@@ -378,7 +384,7 @@ EffectKind pumper()
                                       "comes late",
                                       percent)}},
             {{setting<&Pumper::shift>("shift", "Shift",
-                                      "Moves each duck against the beat, in percent of the time from one duck to the "
+                                      "Moves each dip against the beat, in percent of the time from one dip to the "
                                       "next. Below 0% it comes earlier",
                                       signedPercent)}},
         },

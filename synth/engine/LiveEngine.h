@@ -224,9 +224,10 @@ public:
     /// This is from before Volume on the main page, so a meter stays up while a person listens quietly.
     Levels takeLevels();
 
-    /// What comes out of one EQ of the song in view, for a picture of it. Nothing at first. After changeSongs(), it is
-    /// the EQ in the same place of the other song. Only its functions for the screen are for here.
-    WatchedEq& watchedEq() { return inView->eqOnScreen; }
+    /// What comes out of one EQ or filter of the song in view, for a picture of it. Nothing at first. After
+    /// changeSongs(), it is the one in the same place of the other song. Only its functions for the screen are for
+    /// here.
+    WatchedSound& watchedSound() { return inView->soundOnScreen; }
 
     /// Whether a picture shows how much the compressors and the pumpers squash. Nothing is worked out for it before
     /// that. It goes on after changeSongs().
@@ -238,8 +239,8 @@ public:
     /// last number stays. Hold it back until it is heard, and call it from one place only.
     SquashOfPlaces takeSquash() { return inView->compressorsOnScreen.take(); }
 
-    /// What goes through one compressor of the song in view, for a picture of it. The same as with watchedEq(). After
-    /// Stop, nothing more comes as soon as the last note is over.
+    /// What goes through one compressor of the song in view, for a picture of it. The same as with watchedSound().
+    /// After Stop, nothing more comes as soon as the last note is over.
     WatchedCompressor& watchedCompressor() { return inView->compressorOnScreen; }
 
     /// The same for how loud the reverb in each place is by itself, as in LoudnessOfPlaces. After Stop it goes on until
@@ -251,6 +252,11 @@ public:
     /// is shut. One that is switched off is 0 at once.
     void watchGates(bool areOnScreen) { inView->gatesOnScreen.watch(areOnScreen); }
     OpeningOfPlaces takeGateOpenings() { return inView->gatesOnScreen.take(); }
+
+    /// What the tracks send to one delay or reverb of the song in view, for a picture of it, with the length of a step.
+    /// The same as with watchedCompressor(), but after Stop it goes on until nothing comes back any more. Pieces of
+    /// silence can come even longer, while a compressor with a long Release still lets go.
+    WatchedSends& watchedSends() { return inView->sendsOnScreen; }
 
     /// How many samples late everything comes out, because the limiter looks ahead, and each Maximizer on Master too.
     /// Both songs are equally late. Add it to the delay that the sound card reports. It is 0 before prepare(), and can
@@ -320,11 +326,12 @@ private:
         std::atomic<bool> jumpWasRefused{false};
         std::array<std::atomic<float>, trackCount> trackLevels{};
         std::atomic<float> songLevel{0};
-        WatchedEq eqOnScreen; ///< Watched only while its song is in view.
+        WatchedSound soundOnScreen; ///< Watched only while its song is in view.
         WatchedPlaces compressorsOnScreen; ///< The same.
         WatchedCompressor compressorOnScreen; ///< The same.
         WatchedPlaces reverbsOnScreen; ///< The same.
         WatchedPlaces gatesOnScreen; ///< The same.
+        WatchedSends sendsOnScreen; ///< The same.
 
     private:
         void take(const PlayFromStep& play, OpenSong* other) noexcept;

@@ -21,11 +21,12 @@ namespace iconsequence {
 
 /// What the pictures of effects want to know. Null for each that nobody looks at.
 struct EffectsOnScreen {
-    WatchedEq* eq = nullptr;
+    WatchedSound* sound = nullptr;
     WatchedPlaces* compressors = nullptr;
     WatchedCompressor* compressor = nullptr;
     WatchedPlaces* reverbs = nullptr;
     WatchedPlaces* gates = nullptr;
+    WatchedSends* sends = nullptr; ///< Only of the rack.
 };
 
 /// The sound of a ChainPlaces. One whole sound goes through all of its effects, from the first to the last. A delay and

@@ -176,13 +176,14 @@ Levels SongPlayer::renderSlice(
     const MixSettings settings{.faders = isAutomated ? heard.faders() : fadersOf(saved.tracks, saved.masterVolume),
         .rack = isAutomated ? heard.rack() : rackOf(saved),
         .stepFrames = stepFrames,
-        .masterEffects = chainOf(saved.masterEffects),
+        .masterEffects = isAutomated ? heard.masterEffects() : chainOf(saved.masterEffects),
         .place = placeSince(saved, out.frames()),
-        .onScreen = {.eq = watchedEq,
+        .onScreen = {.sound = watchedSound,
             .compressors = compressorsToShow(),
             .compressor = hasNotes() ? watchedCompressor : nullptr,
             .reverbs = ifOnScreen(watchedReverbs),
-            .gates = ifOnScreen(watchedGates)}};
+            .gates = ifOnScreen(watchedGates),
+            .sends = watchedSends}};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, saved.masterVolume}); // So that automation never hides the click.
 }

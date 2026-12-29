@@ -26,6 +26,14 @@ bool takesSends(const HeardEffect& effect)
     return std::holds_alternative<HeardDelay>(effect) || std::holds_alternative<HeardReverb>(effect);
 }
 
+void showWhatGoesIn(WatchedSends& watched, StereoBlock in, double stepSeconds)
+{
+    for (std::size_t frame = 0; frame < in.left.size(); ++frame)
+        watched.add({.left = std::abs(in.left[frame]) / fullLevel,
+            .right = std::abs(in.right[frame]) / fullLevel,
+            .stepSeconds = static_cast<float>(stepSeconds)});
+}
+
 template <typename Settings, typename Sound>
 void followIfWanted(Sound& sound, const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts)
 {
@@ -55,7 +63,7 @@ void EffectRack::filter(const TrackBlocks& tracks,
     const TrackBlocks& earlier,
     const HeardRack& wanted,
     const std::optional<PlaceInPattern>& place,
-    WatchedEq* watchedEq,
+    WatchedSound* watchedSound,
     WatchedPlaces* watchedCompressors,
     WatchedCompressor* watchedCompressor,
     WatchedPlaces* watchedGates)
@@ -69,7 +77,7 @@ void EffectRack::filter(const TrackBlocks& tracks,
         passage.follow(wanted.effects[number], amounts);
         if (startsAfresh)
             isQuiet = passage.arriveInSilence(isQuiet);
-        const bool isEqOnScreen = watchedEq != nullptr && watchedEq->isWatched(number);
+        const bool isSoundOnScreen = watchedSound != nullptr && watchedSound->isWatched(number);
         const bool isCompressorOnScreen = watchedCompressor != nullptr && watchedCompressor->isWatched(number);
         // One that is switched off or taken out still lets go, but does nothing any more to what is heard.
         const bool showsSquash =
@@ -79,7 +87,7 @@ void EffectRack::filter(const TrackBlocks& tracks,
         Opening opening;
         passage.letThrough(tracks,
             place,
-            isEqOnScreen ? watchedEq : nullptr,
+            isSoundOnScreen ? watchedSound : nullptr,
             showsSquash ? &squash : nullptr,
             isCompressorOnScreen ? watchedCompressor : nullptr,
             showsDoors ? &opening : nullptr);
@@ -125,13 +133,14 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
 
 void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     const std::optional<PlaceInPattern>& place,
-    WatchedEq* watchedEq,
+    WatchedSound* watchedSound,
     Squash* shown,
     WatchedCompressor* watchedCompressor,
     Opening* shownDoors)
 {
-    filter.letThrough(tracks);
-    eq.letThrough(tracks, watchedEq);
+    // While one of the two takes the place of the other, both sound for a moment. The picture gets only the new one.
+    filter.letThrough(tracks, eq.hasLeft() ? watchedSound : nullptr);
+    eq.letThrough(tracks, filter.hasLeft() ? watchedSound : nullptr);
     compressor.letThrough(tracks, shown, watchedCompressor);
     tubeDrive.letThrough(tracks);
     pumper.letThrough(tracks, place, shown);
@@ -158,7 +167,8 @@ void EffectRack::addTo(StereoBlock out,
     const TrackBlocks& heard,
     const HeardRack& wanted,
     double stepFrames,
-    WatchedPlaces* watchedReverbs)
+    WatchedPlaces* watchedReverbs,
+    WatchedSends* watchedSends)
 {
     for (std::size_t number = 0; number < places.size(); ++number) {
         Place& place = places[number];
@@ -168,9 +178,15 @@ void EffectRack::addTo(StereoBlock out,
         const bool showsLoudness = watchedReverbs != nullptr && std::holds_alternative<HeardReverb>(place.effect)
             && isSwitchedOn(place.effect);
         float loudest = 0;
-        const StereoBlock in = twoSides(incoming, out.frames());
-        if (takesSends(place.effect) && (collect(place, heard, in) || !place.isSilent()))
-            place.addTo(out, in, stepFrames, showsLoudness ? &loudest : nullptr);
+        const bool isOnScreen = watchedSends != nullptr && watchedSends->isWatched(number);
+        if (takesSends(place.effect)) {
+            const StereoBlock in = twoSides(incoming, out.frames());
+            const bool isUsed = collect(place, heard, in);
+            if (isOnScreen)
+                showWhatGoesIn(*watchedSends, in, stepFrames / sampleRate);
+            if (isUsed || !place.isSilent())
+                place.addTo(out, in, stepFrames, showsLoudness ? &loudest : nullptr);
+        }
         if (watchedReverbs != nullptr)
             watchedReverbs->show(number, loudest / fullLevel, loudest / fullLevel);
     }
