@@ -12,6 +12,7 @@ iconsequence_app_test(mixer SOURCES
     EqPointsOnPedalTest.cpp
     EqViewTest.cpp
     FaintZeroTest.cpp
+    FallingBarsTest.cpp
     FilterViewTest.cpp
     FlickSwitchTest.cpp
     FrogMouthTest.cpp
@@ -40,6 +41,7 @@ iconsequence_app_test(mixer SOURCES
     ReverbViewTest.cpp
     SelectedNoteTest.cpp
     SentHistoryTest.cpp
+    SpectrumOnPedalTest.cpp
     SquashHistoryTest.cpp
     TonesOnShelfTest.cpp
     TrackGroupsTest.cpp

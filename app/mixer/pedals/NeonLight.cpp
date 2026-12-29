@@ -72,10 +72,9 @@ float NeonLight::lightIn(const Tremolo& tremolo, const Way& way, const LineMotio
         double wavesPerSecond;
         double brightStarts;
         if (tremolo.sync) {
-            const int waveSteps = std::max(1, static_cast<int>(tremolo.steps.value())) * times;
-            const double waveTicks = std::max(1.0, static_cast<double>(stepStartTick(waveSteps, way.shuffle)));
-            wavesPerSecond = ticksPerSecond / waveTicks;
-            brightStarts = std::ceil(static_cast<double>(patternSteps) / waveSteps);
+            const int twelfths = tremolo.steps.twelfths() * times;
+            wavesPerSecond = ticksPerSecond / tickOfTwelfth(twelfths, way.shuffle);
+            brightStarts = std::ceil(static_cast<double>(patternSteps * StepLength::twelfthsInStep) / twelfths);
         } else {
             const double waveSeconds = 10.0 / tremolo.speed.value() * times;
             wavesPerSecond = 1.0 / waveSeconds;
@@ -89,7 +88,7 @@ float NeonLight::lightIn(const Tremolo& tremolo, const Way& way, const LineMotio
         return 1;
     }
     waves.follow({.sync = tremolo.sync,
-                  .steps = static_cast<int>(tremolo.steps.value()) * times,
+                  .twelfths = tremolo.steps.twelfths() * times,
                   .frames = 10.0 / tremolo.speed.value() * times});
     waves.beginBlock(place);
     const auto at = waves.at(place, 0);

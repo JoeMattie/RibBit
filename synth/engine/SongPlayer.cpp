@@ -11,7 +11,7 @@
 namespace iconsequence {
 
 // An export keeps a player on the stack of its thread. A Mac gives that 512 KB, and Windows gives a program 1 MB.
-static_assert(sizeof(SongPlayer) <= 32 * 1024);
+static_assert(sizeof(SongPlayer) <= 24 * 1024);
 
 namespace {
 
@@ -213,6 +213,7 @@ Levels SongPlayer::renderSlice(const PlayableSong& song,
     synth.render(events, isAutomated ? heard.instruments() : song.instruments(), stepFrames, tracks, earlier);
     MixSettings settings = mixToHear(song, out.frames(), isAutomated);
     settings.place = placeSince(song.song(), out.frames());
+    settings.notes = notesFor(settings, song.song(), out.frames());
     settings.onScreen = {.sounds = watchedSounds,
         .compressors = compressorsToShow(),
         .compressor = hasNotes() ? watchedCompressor : nullptr,
@@ -232,6 +233,30 @@ std::optional<PlaceInPattern> SongPlayer::placeSince(const Song& song, int frame
     if (sequencer.state() != PlayState::playing)
         return std::nullopt;
     return sequencer.placeSince(song, framesAgo);
+}
+
+/// Of the slice that has just been played. When a pumper is wanted, no step begins later in it, and a key never does.
+SidechainNotes SongPlayer::notesFor(const MixSettings& settings, const Song& song, int frameCount)
+{
+    bool isNeeded = false, comesEarlier = false;
+    forEachEffect(settings, [&](const HeardEffect& effect) {
+        const auto* pumper = std::get_if<HeardPumper>(&effect);
+        if (pumper == nullptr || !pumper->isOn || pumper->sidechain.value() == 0)
+            return;
+        isNeeded = true;
+        comesEarlier = comesEarlier || pumper->shift.now < 0;
+    });
+    // After a new Play, no step counts as one that a pumper has seen coming.
+    constexpr std::uint32_t outOfSight = 1000;
+    SidechainNotes notes{.step = sequencer.stepsStarted() + outOfSight * playsBegun};
+    if (!isNeeded)
+        return notes;
+    for (const NoteEvent& event : events)
+        if (isNoteStart(event))
+            notes.begin.set(static_cast<std::size_t>(event.track));
+    if (comesEarlier && !hasKeptSound)
+        notes.ahead = sequencer.stepsAhead(song, frameCount, stepsAhead);
+    return notes;
 }
 
 /// Null while nobody looks. After Stop, one with a long Release lets go for many seconds. Nobody hears that, so the
@@ -375,6 +400,7 @@ void SongPlayer::carryOut(const PlayFromStep& command, const Song& song)
     }
     endPreviews(NoteCut{});
     mixer.endEffects();
+    ++playsBegun;
     sequencer.play(*from, RingingNotes::leaveAlone, command.ticksLate);
     letSequencerAct(song);
 }

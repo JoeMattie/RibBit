@@ -8,8 +8,9 @@ namespace iconsequence::mixer {
 // The lamp of a pedal, and the word On or Off with it.
 void drawLamp(juce::Graphics&, const PedalDesign&, bool isOn);
 
-// On, which every effect has. On a pedal it is a switch for the foot with a lamp, and elsewhere a button. Where another
-// part of the pedal is the switch, that has the mouse and the look, and this is for the keyboard and screen readers.
+// On, which every effect has. On a pedal it is a switch for the foot with a lamp, or one that slides, and elsewhere a
+// button. Where another part of the pedal is the switch, that has the mouse and the look, and this is for the keyboard
+// and screen readers.
 //
 // On some pedals it is a lever for a finger. A click flips that. A hand can also drag it: it follows until it is past
 // the middle, and goes over by itself from there. Before that, it falls back when the hand lets go.
@@ -40,6 +41,8 @@ private:
     void goOver();
     void beginToMove();
     void moveOn();
+    void paintForFoot(juce::Graphics&, bool isPressed);
+    void paintSlide(juce::Graphics&, const PedalDesign::SlideSwitch&);
 
     std::shared_ptr<const PedalDesign> design;
     float lever = 0, end = 0, leverAtPress = 0; // It goes to the end.

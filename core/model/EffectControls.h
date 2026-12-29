@@ -45,6 +45,18 @@ inline constexpr TubeDriveVolume oldTopOfTubeDrive{24};
 inline constexpr int eqTypesVersion = 26;
 /// Of a song with a compressor that has a Mix below 100% or a Sidechain.
 inline constexpr int sidechainVersion = 27;
+/// Of a song with a note that changes one of the two. It came one release later.
+inline constexpr int automatedSidechainVersion = 28;
+/// Of a song with a pumper that has a Sidechain, or with a note that changes it.
+inline constexpr int pumperSidechainVersion = 28;
+/// The same for Bass only.
+inline constexpr int pumperBassVersion = 28;
+/// Of a song with a delay or a reverb that has a Duck, or with a note that changes one.
+inline constexpr int duckVersion = 28;
+/// Of a song with a delay that has Ping-pong, or with a note that changes it.
+inline constexpr int pingPongVersion = 28;
+/// Of a song with a delay that has a Tape, or with a note that changes it.
+inline constexpr int tapeVersion = 28;
 /// The same for a song in which something of an effect takes a part of a step, such as 1/3 or 1 1/2, or gets that from
 /// a note. Until then, there were only whole steps. See StepLength.
 inline constexpr int partsOfStepVersion = 28;
@@ -82,7 +94,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 98;
+inline constexpr std::size_t effectControlCount = 105;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

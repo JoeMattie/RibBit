@@ -65,7 +65,7 @@ constexpr ChoicesOf<LfoTarget> lfoTargets{{
 }};
 
 /// The length of a cycle in steps. The fractions on screen are written in UTF-8.
-constexpr std::array<ControlChoice, 12> lfoLengths{{
+constexpr std::array<ControlChoice, 14> lfoLengths{{
     {"32_steps", "32", 32},
     {"16_steps", "16", 16},
     {"12_steps", "12", 12},
@@ -78,6 +78,8 @@ constexpr std::array<ControlChoice, 12> lfoLengths{{
     {"1.33_steps", "1\xE2\x85\x93", 4.0 / 3},
     {"1_steps", "1", 1},
     {"0.5_steps", "\xC2\xBD", 0.5},
+    {"0.33_steps", "\xE2\x85\x93", 1.0 / 3, {}, true},
+    {"0.25_steps", "\xC2\xBC", 0.25, {}, true},
 }};
 
 /// How long a note is held, in steps.
