@@ -58,6 +58,7 @@ TEST_CASE("each setting has a name of its own that an automation note can hold")
     CHECK(names.size() == effectControlCount);
     CHECK(findEffectControl("filter", "volume") == std::nullopt);
     CHECK(findEffectControl("chorus", "volume") == std::nullopt);
+    CHECK(findEffectControl("eq", "band.2.type") == std::nullopt); // It has no choice.
 }
 
 TEST_CASE("a note holds the number itself, as the song file does, and a word for a button")
@@ -97,6 +98,8 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("crusher", "volume").stored(-7) == ControlValue(-3.5));
     CHECK(called("maximizer", "loudness").stored(13) == ControlValue(6.5));
     CHECK(called("maximizer", "ceiling").stored(-3) == ControlValue(-1.5));
+    const int pass = static_cast<int>(EqBand::Type::pass);
+    CHECK(called("eq", "band.5.type").stored(pass) == ControlValue(std::string("pass")));
 }
 
 TEST_CASE("times of echoes and whole steps change on the step, and frequencies, speeds and a Q slide in octaves")

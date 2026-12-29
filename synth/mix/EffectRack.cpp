@@ -20,12 +20,6 @@ StereoBlock twoSides(std::vector<float>& samples, int frames)
     return StereoBlock{all.first(half), all.last(half)}.part(0, frames);
 }
 
-/// Whether the tracks send to it, and do not go through it themselves.
-bool takesSends(const HeardEffect& effect)
-{
-    return std::holds_alternative<HeardDelay>(effect) || std::holds_alternative<HeardReverb>(effect);
-}
-
 void showWhatGoesIn(WatchedSends& watched, StereoBlock in, double stepSeconds)
 {
     for (std::size_t frame = 0; frame < in.left.size(); ++frame)
@@ -150,8 +144,8 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     crusher.letThrough(tracks);
 }
 
-/// A pumper and a tremolo go by the song and not by the sound, so they stay as they are. A compressor goes by all tracks
-/// together. So where a group is quieter, it lets go a little, with its Release.
+/// A pumper and a tremolo go by the song and not by the sound, so they stay as they are. A compressor goes by all
+/// tracks together. So where a group is quieter, it lets go a little, with its Release.
 void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>& groupGains)
 {
     std::array<float, trackCount> gains{};
@@ -243,7 +237,7 @@ void EffectRack::followSends(Place& place, std::size_t number, const HeardRack& 
         if (isFirstBlock || startsAfresh || place.isClosed())
             place.sends[track].jumpTo(amount.now);
         else
-            place.sends[track].follow(amount, moveFrames);
+            place.sends[track].follow(amount, wanted.sendsAreQuick ? fadeFrames : moveFrames);
     }
 }
 

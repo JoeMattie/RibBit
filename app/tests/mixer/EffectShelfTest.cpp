@@ -1,4 +1,4 @@
-// The places of the rack side by side, and how they slide when they need more room than there is.
+// The places of a rack side by side, and how they slide when they need more room than there is.
 
 #include "../HiddenWindow.h"
 #include "FaderMouse.h"
@@ -11,7 +11,7 @@ using mixer::EffectShelf;
 using mixer::placesOnShelf;
 
 namespace {
-constexpr int room = 1248;
+constexpr int room = 1248; // Of the whole panel. The buttons for the racks take some of it.
 constexpr float oneNotch = test::FaderMouse::oneNotch;
 
 const juce::Point<float> besideName{120.0f, 10.0f}; // On a card, where it has no control.
@@ -62,7 +62,8 @@ struct ShelfRig : test::MixerRig {
         const auto area = shelf().getLocalArea(&card(place), card(place).getLocalBounds());
         return area.getHorizontalRange();
     }
-    bool isWhole(int place) { return juce::Range<int>{0, room}.contains(placeOf(place)); }
+    int widthOfShelf() { return shelf().getWidth(); }
+    bool isWhole(int place) { return juce::Range<int>{0, widthOfShelf()}.contains(placeOf(place)); }
 
     mixer::SliderBox& left() { return setting(1, "Left"); }
     mixer::SliderBox& cutoff() { return setting(3, "Cutoff", "Filter"); }
@@ -158,7 +159,7 @@ TEST_CASE("eight empty places fit, and nothing slides")
     REQUIRE(rig.app.workspace.change(setEffect(0, NoEffect{}))); // A new song has a delay there.
     rig.deliverChanges();
     const auto& last = test::find<mixer::EffectCard>(*rig.panel, "FX 8");
-    CHECK(rig.panel->getLocalArea(&last, last.getLocalBounds()) == juce::Rectangle<int>{room - 149, 0, 149, 150});
+    CHECK(rig.panel->getLocalArea(&last, last.getLocalBounds()) == juce::Rectangle<int>{room - 143, 0, 143, 150});
     CHECK_FALSE(test::find(rig.board(), "Show FX 8").isVisible());
 }
 
@@ -211,7 +212,7 @@ TEST_CASE("beside the sliders, the wheel slides the shelf in both directions")
     CHECK(rig.shelf().position() > first);
     for (int notch = 0; notch < 100; ++notch)
         rig.turnAt(rig.card(3), besideName, 0, -oneNotch);
-    CHECK(rig.placeOf(8).getEnd() == room);
+    CHECK(rig.placeOf(8).getEnd() == rig.widthOfShelf());
 }
 
 TEST_CASE("a turn of the wheel goes on with what it began, until it rests")
@@ -352,7 +353,7 @@ TEST_CASE("the shelf follows the keyboard, and not a click")
         rig.shelf().slideTo(0);
         test::find(*rig.panel, "Add an effect to FX 8").grabKeyboardFocus();
         rig.settle();
-        CHECK(rig.placeOf(8).getEnd() == room);
+        CHECK(rig.placeOf(8).getEnd() == rig.widthOfShelf());
     }
     SUBCASE("a click")
     {
@@ -373,6 +374,32 @@ TEST_CASE("the shelf follows the keyboard, and not a click")
         rig.settle();
         CHECK(rig.shelf().position() == 200);
     }
+}
+
+TEST_CASE("a press on the bar or beside the controls leaves the shelf where it is, wherever the keyboard was")
+{
+    ShelfRig rig;
+    rig.shelf().slideTo(200);
+    REQUIRE_FALSE(rig.isWhole(1));
+    REQUIRE_FALSE(rig.shelf().hasKeyboardFocus(true));
+    SUBCASE("the bar")
+    {
+        const auto bar = rig.shelf().getHorizontalScrollBar().getBounds().toFloat();
+        rig.window->pressAt(rig.shelf(), bar.getCentre(), rig.time += 1000);
+        rig.settle();
+        CHECK(rig.shelf().position() == 200);
+        rig.window->dragTo(rig.shelf(), bar.getCentre().translated(20.0f, 0), rig.time += 10);
+    }
+    SUBCASE("a pedal that is cut off")
+    {
+        const auto start = rig.shelf().getLocalPoint(&rig.card(1), juce::Point{430.0f, 140.0f});
+        rig.window->pressAt(rig.shelf(), start, rig.time += 1000);
+        rig.settle();
+        CHECK(rig.shelf().position() == 200);
+        rig.window->dragTo(rig.shelf(), start.translated(-20.0f, 0), rig.time += 10);
+    }
+    rig.settle();
+    CHECK(rig.shelf().position() > 200); // The hand still has it.
 }
 
 TEST_CASE("the shelf stays when Sync puts another Gap below the keyboard")
@@ -460,7 +487,7 @@ TEST_CASE("a place where an effect comes or goes stays where it is, and all of i
     {
         REQUIRE_FALSE(rig.isWhole(4));
         rig.add("Delay", 4);
-        CHECK(rig.placeOf(4) == juce::Range<int>{room - mixer::glassDelayWidth, room});
+        CHECK(rig.placeOf(4) == juce::Range<int>{rig.widthOfShelf() - mixer::glassDelayWidth, rig.widthOfShelf()});
     }
     SUBCASE("one that is taken out, and comes back with Undo")
     {
@@ -473,7 +500,7 @@ TEST_CASE("a place where an effect comes or goes stays where it is, and all of i
         rig.shelf().slideTo(0);
         rig.app.workspace.undo();
         rig.settle();
-        CHECK(rig.placeOf(3).getEnd() <= room);
+        CHECK(rig.placeOf(3).getEnd() <= rig.widthOfShelf());
         CHECK(rig.isWhole(3));
     }
     SUBCASE("one far away, by Undo")
@@ -543,7 +570,7 @@ TEST_CASE("the name of a place beside the sends leads to its effect")
     SUBCASE("after a moment")
     {
         test::letTimeGoBy(300);
-        CHECK(rig.placeOf(8).getEnd() == room);
+        CHECK(rig.placeOf(8).getEnd() == rig.widthOfShelf());
     }
     SUBCASE("unless the wheel says something else")
     {
@@ -596,10 +623,10 @@ TEST_CASE("a flick ends when the large view of an effect opens")
 {
     ShelfRig rig;
     rig.put(4, Eq{});
-    rig.shelf().slideTo(500); // All of FX 4 is in view.
+    rig.shelf().slideTo(510); // All of FX 4 is in view.
     rig.flick(rig.card(4), belowSliders);
     const int position = rig.shelf().position();
-    REQUIRE(position > 500);
+    REQUIRE(position > 510);
     rig.press("Edit FX 4");
     rig.press("Back to all effects");
     test::letTimeGoBy(300);
@@ -610,7 +637,7 @@ TEST_CASE("while the large view of an effect is open nothing slides, and afterwa
 {
     ShelfRig rig;
     rig.put(4, Eq{});
-    constexpr int position = 500; // All of FX 4 is in view.
+    constexpr int position = 510; // All of FX 4 is in view.
     rig.shelf().slideTo(position);
     const auto before = rig.placeOf(3);
     rig.press("Edit FX 4");
@@ -647,18 +674,18 @@ TEST_CASE("a hand that drags on while a large view closes does not take the shel
 {
     ShelfRig rig;
     rig.put(4, Eq{});
-    rig.shelf().slideTo(500);
+    rig.shelf().slideTo(510);
     rig.press("Edit FX 4");
     rig.window->pressAt(rig.shelf(), besideControls, rig.time += 1000);
     rig.window->dragTo(rig.shelf(), besideControls.translated(-20.0f, 0), rig.time += 10);
     rig.press("Back to all effects");
     rig.window->dragTo(rig.shelf(), besideControls.translated(-40.0f, 0), rig.time += 10);
-    CHECK(rig.shelf().position() == 500);
+    CHECK(rig.shelf().position() == 510);
     rig.window->releaseAt(rig.shelf(), besideControls.translated(-40.0f, 0), rig.time += 10);
 
     rig.window->pressAt(rig.shelf(), belowSliders, rig.time += 1000);
     rig.window->dragTo(rig.shelf(), belowSliders.translated(-40.0f, 0), rig.time += 10);
-    CHECK(rig.shelf().position() == 540);
+    CHECK(rig.shelf().position() == 550);
     rig.window->releaseAt(rig.shelf(), belowSliders.translated(-40.0f, 0), rig.time += 10);
 }
 
@@ -688,7 +715,7 @@ TEST_CASE("Edit of an effect that is half out of view brings all of it into view
     REQUIRE_FALSE(rig.isWhole(4));
     rig.press("Edit FX 4");
     rig.press("Back to all effects");
-    CHECK(rig.placeOf(4).getEnd() == room);
+    CHECK(rig.placeOf(4).getEnd() == rig.widthOfShelf());
 }
 
 TEST_CASE("an effect is in view as a whole after its large view, also when Undo has put a wide one before it")
@@ -703,7 +730,7 @@ TEST_CASE("an effect is in view as a whole after its large view, also when Undo 
     rig.app.workspace.undo();
     rig.settle();
     rig.press("Back to all effects");
-    CHECK(rig.placeOf(4).getEnd() == room);
+    CHECK(rig.placeOf(4).getEnd() == rig.widthOfShelf());
 }
 
 TEST_CASE("all effects and the links to them come back when the one with the large view goes")
@@ -737,7 +764,7 @@ TEST_CASE("each song keeps the position of its shelf, also when the mixer or the
 {
     ShelfRig rig;
     rig.put(4, Eq{});
-    rig.shelf().slideTo(500);
+    rig.shelf().slideTo(510);
     rig.press("Edit FX 4");
     SUBCASE("the mixer")
     {
@@ -754,7 +781,7 @@ TEST_CASE("each song keeps the position of its shelf, also when the mixer or the
         REQUIRE(rig.app.workspace.openSong(song).ok());
         rig.settle();
     }
-    CHECK(rig.shelf().position() == 500);
+    CHECK(rig.shelf().position() == 510);
 }
 
 TEST_CASE("while automation moves a fader, the shelf slides away and back like any other time")
@@ -823,6 +850,7 @@ TEST_CASE("the wheel over a slider waits until it is clear where it goes")
 TEST_CASE("when nothing can slide, a slider changes right after a turn beside it")
 {
     ShelfRig rig;
+    rig.put(2, NoEffect{});
     rig.put(3, NoEffect{});
     REQUIRE_FALSE(rig.shelf().canSlide());
     const int before = rig.left().amount();
@@ -871,9 +899,11 @@ TEST_CASE("a flick ends when anything slides the shelf on purpose")
     SUBCASE("a new effect")
     {
         rig.flickToTheLeft();
-        rig.add("Delay", 4);
+        rig.put(4, Delay{}); // Not from the list of its plus, because each movement of the shelf closes that.
+        CHECK(rig.isWhole(4));
+        const int position = rig.shelf().position();
         test::letTimeGoBy(1000);
-        CHECK(rig.placeOf(4).getEnd() == room);
+        CHECK(rig.shelf().position() == position);
         return;
     }
     test::letTimeGoBy(1000);

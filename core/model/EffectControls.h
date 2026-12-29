@@ -27,8 +27,10 @@ inline constexpr int gateVersion = 22;
 inline constexpr int maximizerVersion = 22;
 /// The same for a tremolo.
 inline constexpr int tremoloVersion = 23;
+/// The same for a note that makes a band of an EQ a Pass, a Shelf or a Bell.
+inline constexpr int automatedBandTypesVersion = 23;
 /// The same for a crusher.
-inline constexpr int crusherVersion = 23;
+inline constexpr int crusherVersion = 24;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
@@ -62,7 +64,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 75;
+inline constexpr std::size_t effectControlCount = 77;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

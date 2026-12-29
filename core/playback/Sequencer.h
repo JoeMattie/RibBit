@@ -139,6 +139,15 @@ public:
     };
     NextStep nextStep(const Song& song) const;
 
+    /// The step after the one that plays now, if nobody edits the song or asks for something else until then.
+    struct StepAfter {
+        PlayPosition position;
+        bool isInSameColumn = false; ///< Then the patterns that play now go on. Or else those of the order begin.
+        bool startsAnew = false;     ///< What startedAnew() will say.
+    };
+    /// Only while playing. Empty when nothing comes any more.
+    std::optional<StepAfter> stepAfter(const Song& song) const;
+
     /// While playing, how far the column had come so many frames ago, in ticks. The step that plays now must have begun by
     /// then. It is never less than the start of that step, which is moved to a whole sample.
     double ticksInColumn(const Song& song, int framesAgo) const;
@@ -206,7 +215,6 @@ private:
     int stepAfterThis(const Song& song) const;
     bool goesOnAfterThis(const Song& song) const;
     bool endsAfterThis(const Song& song) const;
-    bool goToPlace(int place, const Song& song);
     bool goTo(const std::optional<PlayPosition>& position, const Song& song);
     std::optional<PlayPosition> afterColumnEnd(const Song& song) const;
     bool startsOver(const PlayPosition& next) const;
