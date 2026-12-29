@@ -934,7 +934,7 @@ TEST_CASE("a song with a fuzz opens, and is written back as it is")
 TEST_CASE("only a song with a fuzz gets its number, also beside a tube drive")
 {
     CHECK(songFile.version >= fuzzVersion);
-    CHECK(fuzzVersion > 23); // Test 62 knows songs up to that one, so it says that a song with a fuzz is newer.
+    CHECK(fuzzVersion > 24); // Test 63 knows songs up to that one, so it says that a song with a fuzz is newer.
     Song song = opened(test::songWithTubeDrive()).song;
     song.effects[3] = Fuzz{.isOn = false};
     CHECK(has(textOfSong(song), numbered(fuzzVersion) + ","));
@@ -943,6 +943,8 @@ TEST_CASE("only a song with a fuzz gets its number, also beside a tube drive")
     CHECK(has(textOfSong(song), numbered(tremoloVersion) + ","));
     song.effects[3] = NoEffect{};
     CHECK(has(textOfSong(song), numbered(tubeDriveVersion) + ","));
+    song.trackGroups[2].effects[1] = Fuzz{};
+    CHECK(has(textOfSong(song), numbered(fuzzVersion) + ","));
 }
 
 TEST_CASE("a fuzz on Master comes back from the file as it was, with its own number and not that of the effects there")

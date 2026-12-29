@@ -208,8 +208,9 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         name.replace(name.find('8'), 1, "4");
         CHECK(numberOf("master." + name, control.stored(control.highest))
             == std::max(automatedMasterEffectsVersion, wanted));
-        CHECK(numberOf("group.4." + name, control.stored(control.highest)) == groupEffectsVersion);
-        CHECK(numberOf("own_group." + name, control.stored(control.highest)) == groupEffectsVersion);
+        const int ofGroup = std::max(groupEffectsVersion, wanted);
+        CHECK(numberOf("group.4." + name, control.stored(control.highest)) == ofGroup);
+        CHECK(numberOf("own_group." + name, control.stored(control.highest)) == ofGroup);
     }
     CHECK(groupEffectsVersion > trackGroupsVersion);
     CHECK(groupEffectsVersion > automatedMasterEffectsVersion);
