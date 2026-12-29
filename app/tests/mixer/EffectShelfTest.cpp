@@ -376,7 +376,7 @@ TEST_CASE("the shelf follows the keyboard, and not a click")
     }
 }
 
-TEST_CASE("a press on the bar or beside the controls leaves the shelf where it is, also when the keyboard was elsewhere")
+TEST_CASE("a press on the bar or beside the controls leaves the shelf where it is, wherever the keyboard was")
 {
     ShelfRig rig;
     rig.shelf().slideTo(200);
