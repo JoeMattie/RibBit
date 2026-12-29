@@ -2,13 +2,14 @@
 
 #include "../../grid/LineMotion.h"
 #include "core/model/Effects.h"
+#include "core/model/Pattern.h"
 #include "synth/mix/RoundsInSong.h"
 
 namespace iconsequence::mixer {
 
 // How strongly the neon of a tremolo shines, from 0 to 1, at one moment of its wave. A wave begins at each whole number
 // of `share`. The light goes with the left side, but a little of it stays, and from dark to bright it takes at least
-// 80 ms. When the waves come too fast for the eye, it swings less, and then not at all.
+// 80 ms. Above 3 waves a second it follows every second wave, and above 6 it is a steady, full light.
 float neonAt(const Tremolo&, double share, double wavesPerSecond);
 
 // That light while a song plays. It counts the waves as the sound does.
@@ -18,6 +19,7 @@ public:
     struct Way { // How the song goes over its steps.
         Shuffle shuffle{0};
         PlayDirection direction = PlayDirection::forwards;
+        int patternSteps = stepCount; // Of the pattern that plays.
     };
 
     // For each picture, with the step that is heard. That is empty while the song stands still, or when nothing should

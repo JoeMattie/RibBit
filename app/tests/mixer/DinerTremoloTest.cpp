@@ -190,13 +190,19 @@ struct ShiningRig : test::InMadeUpTime<DinerRig> {
 };
 } // namespace
 
-TEST_CASE("the neon goes with the wave up to 3 waves a second, then less and less, and from 6 on it only shines")
+TEST_CASE("the neon follows the wave up to three waves a second, every second wave up to six, and then only shines")
 {
-    for (const auto& [wavesPerSecond, quiet] :
-         {std::pair{0.1, 0.15}, {1.0, 0.15}, {3.0, 0.15}, {4.5, 0.575}, {6.0, 1.0}, {20.0, 1.0}}) {
+    for (const double wavesPerSecond : {0.1, 1.0, 2.5, 3.0}) {
         CAPTURE(wavesPerSecond);
         CHECK(mixer::neonAt(waveOf(4), 0, wavesPerSecond) == doctest::Approx(1));
-        CHECK(mixer::neonAt(waveOf(4), 0.5, wavesPerSecond) == doctest::Approx(quiet));
+        CHECK(mixer::neonAt(waveOf(4), 0.5, wavesPerSecond) == doctest::Approx(0.15));
+    }
+    CHECK(mixer::neonAt(waveOf(4), 1.0, 4.5) == doctest::Approx(0.15)); // Every second wave.
+    CHECK(mixer::neonAt(waveOf(4), 2.0, 4.5) == doctest::Approx(1));
+    CHECK(mixer::neonAt(waveOf(4), 1.0, 6.0) == doctest::Approx(0.15));
+    for (const double wavesPerSecond : {6.5, 7.0, 20.0}) {
+        CAPTURE(wavesPerSecond);
+        CHECK(mixer::neonAt(waveOf(4), 0.5, wavesPerSecond) == doctest::Approx(1));
     }
     auto shallow = waveOf(4);
     shallow.depth = TremoloDepth{40};
@@ -219,6 +225,85 @@ TEST_CASE("the neon takes 80 ms from bright to dark, also when the sound is cut 
         CHECK(mostWithin(0.08) == doctest::Approx(0.85).epsilon(0.01));
         CHECK(mostWithin(0.06) < 0.8f);
     }
+}
+
+TEST_CASE("a tremolo of 2 steps at tempo 120 in a pattern of 16 steps is bright on every second wave")
+{
+    using namespace std::chrono_literals;
+    Tremolo tremolo{.steps = TremoloSteps{2}}; // Depth 60.
+    const float dark = static_cast<float>(1.0 - 0.85 * tremolo.depth.value() / 100.0);
+    mixer::NeonLight neon;
+    LiveEngine::Clock::time_point now{};
+    const mixer::NeonLight::Way way{.patternSteps = 16};
+    constexpr double stepSeconds = 60.0 / (120.0 * stepsPerBeat);
+    for (int step = 0; step < 16; ++step) {
+        const float light = neon.next(tremolo, way,
+            LineMotion::Step{.number = step, .over = 0, .seconds = stepSeconds}, now += 125ms);
+        CAPTURE(step);
+        CAPTURE(light);
+        if (step % 4 == 0) // Steps 1, 5, 9 and 13 of the pattern.
+            CHECK(light == doctest::Approx(1));
+        else if (step % 4 == 2) // Dark in between, down to what Depth says.
+            CHECK(light == doctest::Approx(dark).epsilon(0.01));
+    }
+}
+
+TEST_CASE("seven waves a second keep the neon steady and full")
+{
+    using namespace std::chrono_literals;
+    auto tremolo = waveOf(4);
+    tremolo.sync = false;
+    tremolo.speed = TremoloSpeed{70}; // Seven waves in ten seconds.
+    mixer::NeonLight neon;
+    LiveEngine::Clock::time_point now{};
+    const mixer::NeonLight::Way way{.patternSteps = 16};
+    const auto lightAt = [&](int step) {
+        return neon.next(tremolo, way, LineMotion::Step{.number = step, .over = 0, .seconds = 0.25}, now += 20ms);
+    };
+    CHECK(lightAt(0) == doctest::Approx(1));
+    for (const int step : {1, 2, 3})
+        for (int look = 0; look < 4; ++look) {
+            CAPTURE(step);
+            CAPTURE(look);
+            CHECK(lightAt(step) == doctest::Approx(1));
+        }
+}
+
+TEST_CASE("a pattern of 3 steps at tempo 174 with a wave of 6 steps keeps the neon steady and full")
+{
+    using namespace std::chrono_literals;
+    constexpr double stepSeconds = 60.0 / (174.0 * stepsPerBeat);
+    auto tremolo = waveOf(6);
+    mixer::NeonLight neon;
+    LiveEngine::Clock::time_point now{};
+    const mixer::NeonLight::Way way{.patternSteps = 3};
+    const auto lightAt = [&](int step) {
+        return neon.next(tremolo, way, LineMotion::Step{.number = step, .over = 0, .seconds = stepSeconds},
+                         now += 20ms);
+    };
+    for (int round = 0; round < 3; ++round)
+        for (int step = 0; step < 3; ++step) {
+            CAPTURE(round);
+            CAPTURE(step);
+            CHECK(lightAt(step) == doctest::Approx(1));
+        }
+}
+
+TEST_CASE("a wave of one a second in a pattern of 16 steps still swings fully")
+{
+    using namespace std::chrono_literals;
+    auto tremolo = waveOf(4); // 4 steps at 4 steps a second is one wave a second.
+    mixer::NeonLight neon;
+    LiveEngine::Clock::time_point now{};
+    const mixer::NeonLight::Way way{.patternSteps = 16};
+    const auto lightAt = [&](int step) {
+        return neon.next(tremolo, way, LineMotion::Step{.number = step, .over = 0, .seconds = 0.25}, now += 20ms);
+    };
+    CHECK(lightAt(0) == doctest::Approx(1));
+    float light = 1;
+    for (int look = 0; look < 5; ++look)
+        light = lightAt(2); // Half a wave after its bright start.
+    CHECK(light == doctest::Approx(darkest));
 }
 
 TEST_CASE("after a jump in the song and after Stop, the neon takes its time too")

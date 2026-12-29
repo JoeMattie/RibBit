@@ -771,7 +771,8 @@ void MixerPanel::followPlace(LiveEngine::Clock::time_point now)
     // Also while none is in view, so that it is right at once when one comes.
     motion.update(context.engine, now, context.heard.delaySeconds());
     const auto& heard = context.heard.heard();
-    const int step = context.workspace.playhead().step;
+    const PlayPosition playhead = context.workspace.playhead();
+    const int step = playhead.step;
     const PlayDirection direction = context.workspace.direction();
     // From Stop on, although the end of the sound can take a moment to the ears.
     const bool isHeard = context.workspace.isPlaying() && heard.state == PlayState::playing;
@@ -787,6 +788,10 @@ void MixerPanel::followPlace(LiveEngine::Clock::time_point now)
     if (rests)
         stepNow.reset();
     const auto& song = context.workspace.songOnControls();
+    const int patternSteps = playhead.place && *playhead.place >= 0 &&
+                                     *playhead.place < static_cast<int>(song.order.size())
+                                 ? playedStepCount(song, song.order[static_cast<size_t>(*playhead.place)])
+                                 : stepCount;
     for (int place = 0; place < cards.size(); ++place) {
         auto& card = *cards[place];
         if (!shelf.isInView(card))
@@ -794,7 +799,8 @@ void MixerPanel::followPlace(LiveEngine::Clock::time_point now)
         if (card.hasStereo())
             card.danceTo(halfSteps);
         if (const auto* tremolo = std::get_if<Tremolo>(&effectIn(song, place)))
-            card.shine(neons[static_cast<size_t>(place)].next(*tremolo, {song.shuffle, direction}, stepNow, now));
+            card.shine(neons[static_cast<size_t>(place)].next(
+                *tremolo, {song.shuffle, direction, patternSteps}, stepNow, now));
     }
 }
 
