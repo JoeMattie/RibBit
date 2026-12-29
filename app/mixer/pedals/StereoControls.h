@@ -86,6 +86,7 @@ public:
 
     void switchWith(RackButton&, std::function<bool()> showsLessMovement);
     void show(bool isOn);
+    void glow(float strength); // The ring, while it is lit at all.
     void arriveWithNextShow() { arrives = true; } // It has nothing to do with what it has shown so far.
     DialHeight height() const { return heightNow; }
     void paintBelowScreen(juce::Graphics&) const;
@@ -109,6 +110,7 @@ private:
     void beginToMove();
     void moveOn();
     void setHeight(DialHeight);
+    bool isRingLit() const { return isOn && heightNow == DialHeight::out; }
     void paintEdges(juce::Graphics&) const;
 
     const StereoArt& art;
@@ -117,6 +119,7 @@ private:
     std::function<bool()> showsLessMovement = [] { return false; };
     bool isOn = false, arrives = true;
     DialHeight heightNow = DialHeight::in;
+    float strengthOfRing = 1;
     juce::TimedCallback pace{[this] { moveOn(); }};
 
     float markAt = -120;
@@ -144,6 +147,7 @@ public:
     void forgetPress();
 
     void setLit(bool);
+    void glow(float strength); // While it is lit at all.
     juce::Button& side(int number); // Right, down, left and up.
 
     void paint(juce::Graphics&) override;
@@ -153,6 +157,7 @@ private:
 
     const StereoArt& art;
     bool isLit = false;
+    float strengthOfRing = 1;
     juce::OwnedArray<Side> sides;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StereoPad)
@@ -206,6 +211,7 @@ public:
     void switchWith(RackButton&, std::function<bool()> showsLessMovement) override;
     void show(const Effect&) override;
     void showView(bool isPump) override;
+    void glow(float strength) override;
     void nameWith(const juce::String& place) override { view.setTitle(place + " " + view.getName()); }
     void forgetInput() override;
     void paintBelowScreen(juce::Graphics& g) const override { dial.paintBelowScreen(g); }
