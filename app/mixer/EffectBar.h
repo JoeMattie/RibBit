@@ -1,16 +1,18 @@
 #pragma once
 
 #include "PlaceOfEffect.h"
+#include "../controls/KeysField.h"
 #include "../synth/SmallButtons.h"
 
 namespace iconsequence::mixer {
 
 // The row right above the effects while the mixer is open: number and name of the effect that was touched last, with
 // arrows to the one before it in its rack and the one after. An empty place has a number, too. These buttons stand at
-// the left. The rest of the row is for what belongs to this effect.
+// the left. The rest of the row is for what belongs to this effect, after the field with the hotkeys: the row lies over
+// the one beside Cut.
 class EffectBar final : public juce::Component {
 public:
-    EffectBar();
+    explicit EffectBar(PanelHost&);
 
     void show(const Song&, int place); // As in PlaceOfEffect.h.
 
@@ -32,6 +34,7 @@ private:
         juce::String place, kind, shortKind; // No kind for an empty place.
     };
 
+    void step(int place);
     void allow(ArrowButton&, bool isThereOne);
 
     int shown = 0;
@@ -39,6 +42,7 @@ private:
     ArrowButton previous{"Previous effect", ArrowButton::Points::left};
     NameButton name;
     ArrowButton next{"Next effect", ArrowButton::Points::right};
+    KeysField hotkeys;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectBar)
 };

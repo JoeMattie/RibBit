@@ -49,15 +49,24 @@ void EffectBar::NameButton::paintButton(juce::Graphics& g, bool isHovered, bool 
     g.drawText(word, words.withTrimmedLeft(between), juce::Justification::centredLeft, false);
 }
 
-EffectBar::EffectBar()
+EffectBar::EffectBar(PanelHost& panels) : hotkeys(panels)
 {
     setTitle("Effect");
     setFocusContainerType(FocusContainerType::focusContainer);
-    previous.onClick = [this] { onGoTo(*before); };
+    previous.onClick = [this] { step(*before); };
     name.onClick = [this] { onGoTo(shown); };
-    next.onClick = [this] { onGoTo(*after); };
+    next.onClick = [this] { step(*after); };
     for (auto* button : std::initializer_list<juce::Button*>{&previous, &name, &next})
         addAndMakeVisible(button);
+    addAndMakeVisible(hotkeys);
+}
+
+// The keyboard stays on the arrow, so a screen reader would not say where it led.
+void EffectBar::step(int place)
+{
+    onGoTo(place);
+    juce::AccessibilityHandler::postAnnouncement(name.getTitle(),
+                                                 juce::AccessibilityHandler::AnnouncementPriority::medium);
 }
 
 void EffectBar::show(const Song& song, int place)
@@ -80,7 +89,7 @@ void EffectBar::allow(ArrowButton& arrow, bool isThereOne)
 
 void EffectBar::resized()
 {
-    constexpr int nameWidth = 136, gapInGroup = 4;
+    constexpr int nameWidth = 136, gapInGroup = 4, ofThisEffect = 326; // Where the rest of the row begins.
     auto area = getLocalBounds();
     const auto place = [&area](juce::Component& part, int width) {
         part.setBounds(area.removeFromLeft(width));
@@ -89,6 +98,7 @@ void EffectBar::resized()
     place(previous, look::size::touchTarget);
     place(name, nameWidth);
     place(next, look::size::touchTarget);
+    hotkeys.setBounds(getLocalBounds().withX(ofThisEffect - KeysField::width).withWidth(KeysField::width));
 }
 
 } // namespace iconsequence::mixer

@@ -106,6 +106,13 @@ TEST_CASE("the row names the effect that somebody touched last")
         rig.clickAt(rig.card(2), besideControls);
         CHECK(rig.shown() == "FX 2 Filter");
     }
+    SUBCASE("a slow click beside its controls")
+    {
+        rig.window.pressAt(rig.card(2), besideControls, rig.time += 1000);
+        rig.window.releaseAt(rig.card(2), besideControls, rig.time += 600);
+        rig.settle();
+        CHECK(rig.shown() == "FX 2 Filter");
+    }
     SUBCASE("the wheel over a slider")
     {
         auto& cutoff = rig.slider("FX 2 Filter Cutoff");
@@ -323,6 +330,44 @@ TEST_CASE("each song keeps the effect that was touched last, also when the mixer
     REQUIRE(rig.workspace.openSong(first).ok());
     rig.settle();
     CHECK(rig.shown() == "FX 3 Filter");
+}
+
+TEST_CASE("the keyboard touches no effect of a song that comes into view, wherever it goes then")
+{
+    BarPage rig;
+    const auto first = rig.app.editor.song();
+    auto other = first;
+    other.identity = Identity{};
+    const auto openSong = [&rig](const Song& song) {
+        REQUIRE(rig.workspace.openSong(song).ok());
+        rig.settle();
+    };
+    SUBCASE("from a slider whose effect is another one there")
+    {
+        other.effects[2] = Eq{};
+        openSong(other);
+        rig.clickAt(rig.card(2), besideControls);
+        REQUIRE(rig.shown() == "FX 2 Filter");
+        openSong(first);
+        auto& cutoff = rig.slider("FX 3 Filter Cutoff");
+        rig.clickAt(cutoff, cutoff.getLocalBounds().toFloat().getCentre());
+        REQUIRE(cutoff.hasKeyboardFocus(true));
+    }
+    SUBCASE("from the settings of a large view")
+    {
+        openSong(other);
+        rig.clickAt(rig.card(2), besideControls);
+        REQUIRE(rig.shown() == "FX 2 Filter");
+        openSong(first);
+        rig.pressWithReturn("Edit FX 4");
+        rig.settle();
+        REQUIRE(rig.shown() == "FX 4 EQ");
+    }
+    openSong(other);
+    CHECK(rig.shown() == "FX 2 Filter");
+    rig.type(juce::KeyPress::tabKey); // From here on, it counts again.
+    rig.settle();
+    CHECK(rig.shown() != "FX 2 Filter");
 }
 
 TEST_CASE("the keyboard goes to the name when the arrow that has it turns gray")
