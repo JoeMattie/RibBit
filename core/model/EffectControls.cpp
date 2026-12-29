@@ -159,7 +159,7 @@ constexpr EffectControl slopeOfBand(std::string_view setting)
     return choiceOfBand<band, &EqBand::slope, slopes>(setting, eqTypesVersion);
 }
 
-constexpr std::array<EffectControl, effectControlCount> all{
+constexpr std::array all{
     choice<&Delay::isOn, offAndOn>("delay", "on"),
     stepLength<&Delay::left>("delay", "left", automatedSettingsVersion),
     stepLength<&Delay::right>("delay", "right", automatedSettingsVersion),
@@ -262,6 +262,7 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&Maximizer::ceiling>("maximizer", "ceiling", SlideBy::even, 2, maximizerVersion),
     control<&Maximizer::release>("maximizer", "release_ms", SlideBy::octaves, 1, maximizerVersion),
 };
+static_assert(all.size() == effectControlCount); // Two branches that each add some need the sum of both.
 
 } // namespace
 
