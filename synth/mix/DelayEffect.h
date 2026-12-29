@@ -1,5 +1,6 @@
 #pragma once
 
+#include "synth/mix/Duck.h"
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/StereoBlock.h"
@@ -26,7 +27,8 @@ public:
     /// Counts for what comes next. It moves there without a click, or is there at once while nothing sounds.
     void follow(const Settings& settings);
 
-    void addTo(std::span<float> out, std::span<const float> in);
+    /// `gains` is what is heard of each frame. It can be empty, and then all of it is.
+    void addTo(std::span<float> out, std::span<const float> in, std::span<const float> gains = {});
 
     /// Forgets everything that would still come.
     void clear();
@@ -67,16 +69,26 @@ public:
     /// stopped.
     void follow(const HeardDelay& delay, double stepFrames);
 
-    /// Adds the echoes, and not the sound itself.
-    void addTo(StereoBlock out, StereoBlock in);
+    /// Adds the echoes, and not the sound itself. `played` is for Duck::next(), and only matters with needsPlayed().
+    void addTo(StereoBlock out, StereoBlock in, std::span<const float> played = {});
 
+    /// Whether Duck listens. It does so also while nothing goes in and nothing sounds.
+    bool needsPlayed() const { return !duck.isOff(); }
+
+    /// The share of the echoes that Duck takes away now, from 0 to 1.
+    float heldBack() const { return duck.heldBack(); }
+
+    /// Is like a new one.
     void clear();
     bool isSilent() const { return left.isSilent() && right.isSilent(); }
+    /// Whether the next sound would come out as from a new one.
+    bool isAtRest() const { return isSilent() && duck.isAtRest(); }
 
 private:
     double sampleRate;
     EchoLine left;
     EchoLine right;
+    Duck duck;
 };
 
 } // namespace iconsequence

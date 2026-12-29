@@ -25,8 +25,8 @@ std::vector<Effect> oneOfEach()
     Eq eq;
     eq.bands[1].gain = EqGain{-7};
     return {
-        Delay{.left = EchoSteps{5}},
-        Reverb{.gapSync = true, .gapSteps = ReverbGapSteps{15}},
+        Delay{.left = EchoSteps{5}, .duck = DuckAmount{45}},
+        Reverb{.gapSync = true, .gapSteps = ReverbGapSteps{15}, .duck = DuckAmount{100}},
         TrackFilter{.type = TrackFilter::Type::band, .gain = FilterGain{15}},
         eq,
         Compressor{.ratio = CompressorRatio{11}, .mix = CompressorMix{35}},
@@ -168,8 +168,16 @@ TEST_CASE("the preset of a filter keeps Wobble and all that belongs to it, and s
     CHECK(text.find("\"formatVersion\": " + std::to_string(filterWobbleVersion) + ",") != std::string::npos);
     CHECK(opened(text).preset == wobbling);
     const std::string usual = textOf({"Wob", TrackFilter{}});
-    for (const char* name : {"wobble", "shape", "sync", "speed"})
+    for (const char* name : {"wobble", "shape", "sync", "speed", "follow", "sidechain"})
         CHECK(usual.find(name) == std::string::npos);
+}
+
+TEST_CASE("the preset of a filter keeps Follow but not its Sidechain")
+{
+    const std::string text = textOf({"Wah", TrackFilter{.follow = Follow{70}, .sidechain = Sidechain{1}}});
+    CHECK(text.find("\"follow\": 70") != std::string::npos);
+    CHECK(text.find("sidechain") == std::string::npos);
+    CHECK(opened(text).preset == NamedEffect{"Wah", TrackFilter{.follow = Follow{70}}});
 }
 
 TEST_CASE("the preset of a compressor has its Mix but not its Sidechain, and an older one without Mix has 100%")
@@ -187,6 +195,11 @@ TEST_CASE("the preset of a compressor has its Mix but not its Sidechain, and an 
     CHECK(opened(blended).preset == NamedEffect{"Tight", Compressor{.mix = CompressorMix{50}}});
     const std::string byHand = with(blended, "\"mix\": 50", "\"mix\": 50, \"sidechain\": 1");
     CHECK(opened(byHand).preset == NamedEffect{"Tight", Compressor{.mix = CompressorMix{50}}});
+}
+
+TEST_CASE("the preset of a pumper has no Sidechain, so older apps open it too")
+{
+    CHECK(textOf({"Deep", Pumper{.sidechain = Sidechain{1}}}) == textOf({"Deep", Pumper{}}));
 }
 
 TEST_CASE("a preset of a newer version opens with what this one knows, and its file stays as it is")

@@ -12,6 +12,7 @@ namespace {
 constexpr double moveSeconds = 0.02; // As for a fader.
 constexpr float silence = 1e-5f;     // -100 dB.
 constexpr std::size_t mostAtOnce = 32;
+using Frames = std::array<float, mostAtOnce>;
 
 // As for the filter of an instrument, so that the same settings sound the same.
 constexpr double flatQ = 0.7071; ///< No boost at the cutoff.
@@ -34,15 +35,34 @@ bool isNothing(std::span<const float> sound)
     return !isAnything;
 }
 
+/// How loud these tracks are together in each frame, on the louder side. Each counts with its share.
+template <typename Lanes>
+Frames levelsOf(std::span<const std::size_t> tracks,
+    const std::array<Lanes, mostAtOnce>& sounds,
+    const std::array<Lanes, mostAtOnce>& shares)
+{
+    Frames left{};
+    Frames right{};
+    for (const std::size_t track : tracks)
+        for (std::size_t frame = 0; frame < mostAtOnce; ++frame) {
+            left[frame] += shares[frame][2 * track] * sounds[frame][2 * track];
+            right[frame] += shares[frame][2 * track + 1] * sounds[frame][2 * track + 1];
+        }
+    Frames levels;
+    std::ranges::transform(left, right, levels.begin(),
+        [](float one, float other) { return std::max(std::abs(one), std::abs(other)); });
+    return levels;
+}
+
 } // namespace
 
 // The filter is the trapezoidal state variable filter that Andrew Simper describes in
 // "Linear Trapezoidal Integrated SVF" (Cytomic, 2013), written here from its formulas. It stays stable however fast
 // its settings move.
 
-FilterEffect::FilterEffect(double sampleRateToUse)
+FilterEffect::FilterEffect(double sampleRateToUse, float zeroDecibels)
     : sampleRate(sampleRateToUse), moveFrames(static_cast<int>(moveSeconds * sampleRateToUse))
-    , wobble(sampleRateToUse)
+    , wobble(sampleRateToUse), follower(sampleRateToUse, zeroDecibels)
 {
     set(settings);
 }
@@ -52,7 +72,7 @@ void FilterEffect::follow(const HeardFilter& wanted, const Amounts& amounts, dou
     if (wanted != settings)
         set(wanted);
     wobble.follow(settings, stepFrames);
-    if (std::ranges::none_of(amountOf, isUsed)) // Nobody can hear a jump.
+    if (!hasTracks()) // Nobody can hear a jump.
         arrive();
     moveTo(amounts);
     isIn = true;
@@ -66,6 +86,7 @@ void FilterEffect::arrive()
     for (SmoothGain& amount : amountOf)
         amount.arrive();
     wobble.arrive();
+    follower.arrive();
 }
 
 void FilterEffect::leave()
@@ -100,20 +121,33 @@ void FilterEffect::set(const HeardFilter& wanted)
     for (std::size_t type = 0; type < typeShares.size(); ++type)
         typeShares[type].moveTo(type == static_cast<std::size_t>(wanted.type) ? 1.0f : 0.0f, moveFrames);
     steepness.moveTo(wanted.slope == TrackFilter::Slope::of24 ? 1.0f : 0.0f, moveFrames);
+    follower.follow(wanted.follow);
+}
+
+bool FilterEffect::hasTracks() const
+{
+    return std::ranges::any_of(amountOf, isUsed);
 }
 
 bool FilterEffect::goesByPlace() const
 {
-    return wobble.isUsed() && std::ranges::any_of(amountOf, isUsed);
+    return wobble.isUsed() && hasTracks();
 }
 
-void FilterEffect::letThrough(
-    const TrackBlocks& tracks, SoundToScreen screen, const std::optional<PlaceInPattern>& place)
+void FilterEffect::letThrough(const TrackBlocks& tracks,
+    SoundToScreen screen,
+    const std::optional<PlaceInPattern>& place,
+    const Sidechains& sidechains)
 {
     wobble.beginBlock(place);
     const std::size_t frames = tracks.front().left.size();
-    for (std::size_t done = 0; done < frames; done += mostAtOnce)
-        letThrough(tracks, place, done, std::min(mostAtOnce, frames - done), screen);
+    std::span<const float> sidechain;
+    if (hasSidechain())
+        sidechain = sidechains.levelsOf(static_cast<std::size_t>(settings.sidechain.value() - 1), frames);
+    for (std::size_t done = 0; done < frames; done += mostAtOnce) {
+        const std::size_t count = std::min(mostAtOnce, frames - done);
+        letThrough(tracks, place, done, count, screen, sidechain.empty() ? sidechain : sidechain.subspan(done, count));
+    }
 }
 
 /// Goes frame by frame through all tracks together, because the processor can do the same for several values at once.
@@ -121,7 +155,8 @@ void FilterEffect::letThrough(const TrackBlocks& tracks,
     const std::optional<PlaceInPattern>& place,
     std::size_t start,
     std::size_t frames,
-    SoundToScreen screen)
+    SoundToScreen screen,
+    std::span<const float> sidechain)
 {
     std::array<std::size_t, trackCount> used{};
     std::size_t usedCount = 0;
@@ -131,6 +166,9 @@ void FilterEffect::letThrough(const TrackBlocks& tracks,
     const bool wobbles = usedCount != 0 && wobble.isUsed();
     if (!wobbles)
         wobble.rest();
+    const bool follows = usedCount != 0 && follower.isUsed();
+    if (!follows)
+        follower.rest();
     octavesUp = 0;
     if (usedCount == 0)
         return;
@@ -138,11 +176,14 @@ void FilterEffect::letThrough(const TrackBlocks& tracks,
         return isNothing(tracks[track].left.subspan(start, frames))
             && isNothing(tracks[track].right.subspan(start, frames));
     };
-    std::array<float, mostAtOnce> shownLeft{};
-    std::array<float, mostAtOnce> shownRight{};
+    Frames shownLeft{};
+    Frames shownRight{};
     const auto show = [&] {
         screen.add(std::span(shownLeft).first(frames), std::span(shownRight).first(frames));
     };
+    Frames levels{}; // What Follow goes by.
+    for (std::size_t frame = 0; follows && frame < sidechain.size(); ++frame)
+        levels[frame] = follower.levelOfZero() * sidechain[frame];
     const auto moveCutoff = [&](std::size_t frame) {
         const auto hasSound = [&](std::size_t track) {
             return tracks[track].left[start + frame] != 0 || tracks[track].right[start + frame] != 0;
@@ -150,12 +191,13 @@ void FilterEffect::letThrough(const TrackBlocks& tracks,
         const auto isHeard = [&] { // Only without the song. What still rings counts too.
             return !place && (std::ranges::any_of(std::span(used).first(usedCount), hasSound) || !isSilent());
         };
-        if (wobbles)
-            octavesUp = wobble.next(place, static_cast<int>(start + frame), isHeard());
+        octavesUp = wobbles ? wobble.next(place, static_cast<int>(start + frame), isHeard()) : 0.0f;
+        if (follows)
+            octavesUp += follower.next(levels[frame]);
     };
     if (isSilent() && !isMoving() && std::ranges::all_of(std::span(used).first(usedCount), hasNoSound)) {
-        for (std::size_t frame = 0; wobbles && frame < frames; ++frame)
-            moveCutoff(frame); // The wave goes on in a pause.
+        for (std::size_t frame = 0; (wobbles || follows) && frame < frames; ++frame)
+            moveCutoff(frame); // The wave goes on in a pause, and Follow closes.
         return show(); // Silence would come out.
     }
 
@@ -169,6 +211,8 @@ void FilterEffect::letThrough(const TrackBlocks& tracks,
             shares[frame][2 * track] = shares[frame][2 * track + 1] = amountOf[track].next();
         }
     }
+    if (follows && !hasSidechain())
+        levels = levelsOf(std::span(used).first(usedCount), sounds, shares);
     for (std::size_t frame = 0; frame < frames; ++frame) {
         moveCutoff(frame);
         filter(sounds[frame], shares[frame], nextTuning());
@@ -196,7 +240,7 @@ float FilterEffect::nextTuning()
     return octavesUp == 0 ? g : std::tan(pi * movedCutoff(g));
 }
 
-/// Where Wobble brings the cutoff from this tuning, in cycles per sample.
+/// Where Wobble and Follow bring the cutoff from this tuning, in cycles per sample.
 float FilterEffect::movedCutoff(float g) const
 {
     const auto rate = static_cast<float>(sampleRate);
@@ -293,8 +337,9 @@ bool FilterEffect::isMoving() const
         && std::ranges::all_of(typeShares, isStill) && std::ranges::all_of(amountOf, isStill));
 }
 
-void FilterEffect::turnDown(const std::array<float, trackCount>& gains)
+void FilterEffect::turnDown(const std::array<float, trackCount>& gains, float gain)
 {
+    follower.turnDown(gain);
     for (Lanes* half : {&memory.first, &memory.second, &memoryOfSecond.first, &memoryOfSecond.second})
         for (std::size_t lane = 0; lane < half->size(); ++lane)
             (*half)[lane] *= gains[lane / 2];
@@ -307,6 +352,12 @@ bool FilterEffect::isSilent() const
         return std::ranges::all_of(held.first, isZero) && std::ranges::all_of(held.second, isZero);
     };
     return holdsNothing(memory) && holdsNothing(memoryOfSecond);
+}
+
+bool FilterEffect::isAtRest() const
+{
+    const bool wobbles = wobble.isUsed() && !wobble.isAtRest();
+    return isSilent() && (!hasTracks() || (!wobbles && follower.isAtRest()));
 }
 
 } // namespace iconsequence

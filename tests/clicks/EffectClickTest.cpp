@@ -106,6 +106,17 @@ TEST_CASE("nothing that happens to a delay clicks, at once or in its echoes")
              turnDelay([](Delay&) {})(tape);
          }},
         {"volume", turnDelay([](Delay& delay) { delay.volume = Volume{0}; })},
+        {"duck", turnDelay([](Delay& delay) { delay.duck = DuckAmount{100}; })},
+        {"duck and back", [](Tape& tape) {
+             turnDelay([](Delay& delay) { delay.duck = DuckAmount{100}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turnDelay([](Delay&) {})(tape);
+         }},
+        {"duck and taken out", [](Tape& tape) {
+             turnDelay([](Delay& delay) { delay.duck = DuckAmount{50}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             edit([](Song& song) { song.effects[0] = NoEffect{}; })(tape);
+         }},
         {"off", turnDelay([](Delay& delay) { delay.isOn = false; })},
         {"off and on", [](Tape& tape) {
              turnDelay([](Delay& delay) { delay.isOn = false; })(tape);
@@ -178,6 +189,12 @@ TEST_CASE("nothing that happens to a reverb clicks, at once or while it rings")
         {"low cut", turn([](Reverb& reverb) { reverb.lowCut = LowCut{LowCut::highest}; })},
         {"high cut", turn([](Reverb& reverb) { reverb.highCut = HighCut{HighCut::lowest}; })},
         {"volume", turn([](Reverb& reverb) { reverb.volume = Volume{0}; })},
+        {"duck", turn([](Reverb& reverb) { reverb.duck = DuckAmount{100}; })},
+        {"duck and back", [&](Tape& tape) {
+             turn([](Reverb& reverb) { reverb.duck = DuckAmount{100}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turn([](Reverb&) {})(tape);
+         }},
         {"taken out", edit([](Song& edited) { edited.effects[0] = NoEffect{}; })},
         {"off", turn([](Reverb& reverb) { reverb.isOn = false; })},
         {"off and on", [&](Tape& tape) {
@@ -678,6 +695,12 @@ TEST_CASE("nothing that happens to a pumper clicks, and it does not click by its
         {"speed", turn([](Pumper& pumper) { pumper.steps = PumperSteps{16}; })},
         {"a quarter of a step", turn([](Pumper& pumper) { pumper.steps = PumperSteps{1, 4}; })},
         {"without Sync", turn([](Pumper& pumper) { pumper.sync = false; })},
+        {"sidechain", turn([](Pumper& pumper) { pumper.sidechain = Sidechain{1}; })},
+        {"sidechain and back", [&](Tape& tape) {
+             turn([](Pumper& pumper) { pumper.sidechain = Sidechain{1}; })(tape);
+             tape.recordSeconds(0.13); // A duck of its note is on its way.
+             turn([](Pumper&) {})(tape);
+         }},
         {"taken out", edit([](Song& edited) { edited.effects[1] = NoEffect{}; })},
         {"off and on", [&](Tape& tape) {
              turn([](Pumper& pumper) { pumper.isOn = false; })(tape);
@@ -1161,6 +1184,40 @@ TEST_CASE("nothing that happens to a filter clicks")
             CAPTURE(pitch);
             CHECK(worstClick(song, each.change, pitch) < limit);
         }
+}
+
+TEST_CASE("nothing that happens to a filter with Follow clicks, and it does not click by itself")
+{
+    constexpr TrackFilter wah{.cutoff = Cutoff{400}, .resonance = Resonance{50}, .follow = Follow{100}};
+    Song song = songWithEchoes();
+    song.effects[1] = wah;
+    song.tracks[0].sends[1] = Volume{100};
+    const auto turn = [&](const std::function<void(TrackFilter&)>& change) {
+        return edit([=](Song& edited) {
+            TrackFilter filter = wah;
+            change(filter);
+            edited.effects[1] = filter;
+        });
+    };
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"it closes instead", turn([](TrackFilter& filter) { filter.follow = Follow{-100}; })},
+        {"no Follow", turn([](TrackFilter& filter) { filter.follow = Follow{0}; })},
+        {"a silent Sidechain", turn([](TrackFilter& filter) { filter.sidechain = Sidechain{9}; })},
+        {"Wobble", turn([](TrackFilter& filter) { filter.wobble = Wobble{100}; })},
+        {"24 dB", turn([](TrackFilter& filter) { filter.slope = TrackFilter::Slope::of24; })},
+        {"off", turn([](TrackFilter& filter) { filter.isOn = false; })},
+        {"Play again", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"Stop", [](Tape& tape) { tape.player.stop(); }},
+    };
+    for (const int pitch : {60, 108}) {
+        CAPTURE(pitch);
+        for (const Named& each : all) {
+            CAPTURE(each.name);
+            CHECK(worstClick(song, each.change, pitch, true) < limit);
+            CHECK(worstClick(song, each.change, pitch) < limit); // While the song stands still.
+        }
+    }
 }
 
 TEST_CASE("nothing that happens to a filter with Wobble clicks, and it does not click by itself")

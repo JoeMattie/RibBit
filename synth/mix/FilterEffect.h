@@ -1,8 +1,11 @@
 #pragma once
 
 #include "core/playback/PlaceInPattern.h"
+#include "synth/mix/FilterFollower.h"
 #include "synth/mix/FilterWobble.h"
+#include "synth/mix/Headroom.h"
 #include "synth/mix/HeardEffects.h"
+#include "synth/mix/Sidechains.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/mix/WatchedSound.h"
@@ -10,6 +13,7 @@
 #include <array>
 #include <cstddef>
 #include <optional>
+#include <span>
 
 namespace iconsequence {
 
@@ -34,7 +38,8 @@ public:
     /// The share of each track that goes through, from 0 to 1.
     using Amounts = std::array<HeardValue, trackCount>;
 
-    explicit FilterEffect(double sampleRateToUse);
+    /// `zeroDecibels` is the level that a person sees as 0 dB in what goes through. Follow goes by it.
+    explicit FilterEffect(double sampleRateToUse, float zeroDecibels = fullLevel);
 
     /// Counts for what comes next. It moves there without a click. A new FilterEffect starts there at once.
     /// `stepFrames` is the length of a step, with half speed, for Wobble while the song stands still.
@@ -49,10 +54,12 @@ public:
     void arrive();
 
     /// Changes the tracks where they are. `screen` gets what comes out of it, if it is on screen. `place` is that of
-    /// the first frame, and no step may begin after that. It is empty while the song stands still.
+    /// the first frame, and no step may begin after that. It is empty while the song stands still. `sidechains` are for
+    /// these frames. The track that Follow listens to is silent when it is not in there.
     void letThrough(const TrackBlocks& tracks,
         SoundToScreen screen = {},
-        const std::optional<PlaceInPattern>& place = std::nullopt);
+        const std::optional<PlaceInPattern>& place = std::nullopt,
+        const Sidechains& sidechains = {});
 
     /// Whether it needs the place in the song.
     bool goesByPlace() const;
@@ -61,13 +68,14 @@ public:
     /// nothing sounds and the song stands still, it is where the settings say.
     float cutoffNow() const;
 
-    /// Turns down what still rings in it, because each track is this much quieter from now on.
-    void turnDown(const std::array<float, trackCount>& gains);
+    /// Turns down what still rings in it, because each track is this much quieter from now on. Where all of them get
+    /// quieter by `gain`, Follow opens it as far as before.
+    void turnDown(const std::array<float, trackCount>& gains, float gain);
 
     /// Whether nothing would come any more without a new sound.
     bool isSilent() const;
-    /// The same, and Wobble waits for a new sound, too.
-    bool isAtRest() const { return isSilent() && (!goesByPlace() || wobble.isAtRest()); }
+    /// The same, and Wobble and Follow wait for a new sound, too.
+    bool isAtRest() const;
 
 private:
     /// One value for each side of each track.
@@ -89,7 +97,10 @@ private:
         const std::optional<PlaceInPattern>& place,
         std::size_t start,
         std::size_t frames,
-        SoundToScreen screen);
+        SoundToScreen screen,
+        std::span<const float> sidechain);
+    bool hasTracks() const;
+    bool hasSidechain() const { return settings.sidechain.value() > 0; }
     bool isMoving() const;
     float nextTuning();
     float movedCutoff(float g) const;
@@ -111,7 +122,8 @@ private:
     std::array<SmoothGain, 3> typeShares; ///< How much of each Type is heard, because a switch would click.
     SmoothGain steepness;                 ///< From 0 with 12 dB per octave to 1 with 24 dB.
     FilterWobble wobble;
-    float octavesUp = 0; ///< So far the cutoff is moved in this frame.
+    FilterFollower follower;
+    float octavesUp = 0; ///< So far both together move the cutoff in this frame.
 
     Memory memory;
     Memory memoryOfSecond; ///< It rests with 12 dB, and holds nothing then.

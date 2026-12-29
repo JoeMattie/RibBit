@@ -13,7 +13,6 @@ constexpr double moveSeconds = 0.02;      // As for a fader.
 constexpr double shortestJump = 0.004;    // From whole to silent, after whatever makes it jump.
 constexpr double shortestWay = 0.006;     // Down or back. The S-curve is then as steep as such a jump.
 constexpr double secondsAfterStop = 0.15; // A quicker return would sound like a bump in the last notes.
-constexpr double earliestHalf = 0.1;      // Of the release, until half of the sound is back at the lowest shape.
 constexpr int mostAtOnce = 32;
 constexpr double secondsShown = 0.02; // Or a picture of a low note would show each of its waves.
 
@@ -28,15 +27,6 @@ float decibelsBelowWhole(float gain)
 {
     constexpr float quietest = 0.00001f;
     return std::clamp(-20 * std::log10(std::max(gain, quietest)), 0.0f, 100.0f);
-}
-
-/// How far the sound is back after this share of the release. One shape is the mirror image of another one, and the one
-/// in the middle is the plain curve.
-double wayBack(double share, double shape)
-{
-    const double x = std::clamp(share, 0.0, 1.0);
-    const double halfAt = std::lerp(earliestHalf, 1 - earliestHalf, shape);
-    return sCurve(x / ((1 / (1 - halfAt) - 2) * (1 - x) + 1));
 }
 
 /// The settings that make the form of a duck, and how deep it goes.
@@ -88,13 +78,16 @@ float gainInRound(const Pumper& pumper, double share, double shortest)
 }
 
 PumperEffect::PumperEffect(double sampleRateToUse)
-    : sampleRate(sampleRateToUse), moveFrames(static_cast<int>(moveSeconds * sampleRateToUse))
+    : sampleRate(sampleRateToUse)
+    , moveFrames(static_cast<int>(moveSeconds * sampleRateToUse))
+    , ducks(shortestWay * sampleRateToUse)
 {
     set(settings);
 }
 
-void PumperEffect::follow(const HeardPumper& pumper, const Amounts& amounts)
+void PumperEffect::follow(const HeardPumper& pumper, const Amounts& amounts, double stepFramesNow)
 {
+    stepFrames = stepFramesNow;
     if (pumper != settings)
         set(pumper);
     if (!hasTracks()) // Nobody can hear a jump.
@@ -128,6 +121,15 @@ void PumperEffect::set(const HeardPumper& wanted)
     release.follow(shares.release, moveFrames);
     shape.follow(shares.shape, moveFrames);
     shift.follow(shares.shift, moveFrames);
+    if (!hasSidechain())
+        ducks.startAfresh();
+}
+
+double PumperEffect::roundFrames() const
+{
+    if (!settings.sync)
+        return sampleRate / static_cast<double>(withinRange<PumperSpeed>(settings.speed, 10).now);
+    return settings.steps.of(stepFrames);
 }
 
 void PumperEffect::moveTo(const Amounts& amounts)
@@ -156,10 +158,17 @@ void PumperEffect::arrive()
 void PumperEffect::letThrough(const TrackBlocks& tracks,
     const std::optional<PlaceInPattern>& place,
     Squash* shown,
-    WatchedRound* shownRound)
+    WatchedRound* shownRound,
+    const Sidechains& sidechains)
 {
     const int frames = tracks.front().frames();
     rounds.beginBlock(place);
+    if (hasSidechain()) {
+        ducks.beginBlock(sidechains, settings.sidechain.value(), roundFrames());
+        const bool isHit = sidechains.notes.begin.test(static_cast<std::size_t>(settings.sidechain.value() - 1));
+        if (shownRound != nullptr && isIn && isHit)
+            shownRound->hit();
+    }
     const bool isHeard = hasTracks();
     float lowest = 1;
     float last = 1;
@@ -173,6 +182,8 @@ void PumperEffect::letThrough(const TrackBlocks& tracks,
         last = isHeard ? gain : gainUnheard(place, done + count - 1);
         lowest = std::min(lowest, last); // Between two of these looks is less than a thousandth of a second.
     }
+    if (!isIn && !hasTracks())
+        ducks.startAfresh(); // Nobody will hear them.
     if (shown != nullptr && isIn)
         *shown = {.most = decibelsBelowWhole(lowest), .last = decibelsBelowWhole(last)};
 }
@@ -183,6 +194,8 @@ void PumperEffect::letThrough(
     if (std::ranges::none_of(amountOf, isUsed)) {
         gain = 1;
         jumps = true;
+        if (hasSidechain())
+            passUnheard(frames);
         return;
     }
     std::array<float, mostAtOnce> changes{};
@@ -205,8 +218,14 @@ float PumperEffect::next(const std::optional<PlaceInPattern>& place, int frame)
 {
     const float deep = depth.next();
     const PumperDuck duck{attack.next(), hold.next(), release.next(), shape.next(), shift.next()};
-    const float aim = place ? gainOf(deep, openness(*place, frame, duck)) : 1.0f;
-    const auto most = static_cast<float>(1 / ((place ? shortestJump : secondsAfterStop) * sampleRate));
+    const bool hasEnded = !place && !hasSidechain();
+    double open = 1;
+    if (hasSidechain())
+        open = ducks.next(duck);
+    else if (place)
+        open = openness(*place, frame, duck);
+    const float aim = gainOf(deep, open);
+    const auto most = static_cast<float>(1 / ((hasEnded ? secondsAfterStop : shortestJump) * sampleRate));
     if (std::exchange(jumps, false) || std::abs(aim - gain) <= most)
         gain = aim;
     else
@@ -214,9 +233,19 @@ float PumperEffect::next(const std::optional<PlaceInPattern>& place, int frame)
     return gain;
 }
 
+/// The notes go on, for the picture and for a track that comes in later.
+void PumperEffect::passUnheard(int frames)
+{
+    const PumperDuck duck{attack.now(), hold.now(), release.now(), shape.now(), shift.now()};
+    for (int frame = 0; frame < frames; ++frame)
+        openUnheard = ducks.next(duck);
+}
+
 /// The same for a picture while nothing goes through. No jump clicks then.
 float PumperEffect::gainUnheard(const std::optional<PlaceInPattern>& place, int frame) const
 {
+    if (hasSidechain())
+        return gainOf(depth.now(), openUnheard);
     const PumperDuck duck{attack.now(), hold.now(), release.now(), shape.now(), shift.now()};
     return place ? gainOf(depth.now(), openness(*place, frame, duck)) : 1.0f;
 }
@@ -253,6 +282,11 @@ void PumperEffect::showRound(
 {
     const auto fall = static_cast<float>(std::exp(-frames / (secondsShown * sampleRate)));
     loudnessShown = std::max(loudest, loudnessShown * fall);
+    if (hasSidechain()) {
+        const PumperDuck duck{attack.now(), hold.now(), release.now(), shape.now(), shift.now()};
+        const auto share = ducks.shareOfRound(duck);
+        return share ? shown.show(*share, roundFrames() / sampleRate, loudnessShown) : shown.standStill();
+    }
     if (!place)
         return shown.standStill();
     const RoundsInSong::Moment now = rounds.at(*place, start + frames - 1).now;

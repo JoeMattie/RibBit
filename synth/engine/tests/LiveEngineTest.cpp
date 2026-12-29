@@ -829,6 +829,7 @@ TEST_CASE("the round of each pumper goes to the screen while it is watched, and 
     Editor editor;
     REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
     REQUIRE(editor.apply(setEffect(3, Pumper{})).ok());
+    REQUIRE(editor.apply(setEffect(5, Pumper{.sidechain = Sidechain{3}})).ok());
     REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
     REQUIRE(editor.apply(setMasterEffect(1, Pumper{})).ok());
     const int ofFirstFour = firstPlaceOf(rackOfGroup(0)) + 2;
@@ -852,6 +853,10 @@ TEST_CASE("the round of each pumper goes to the screen while it is watched, and 
         CHECK(std::ranges::max(round.loudness) > 0.01f);
     }
     CHECK(rig.engine.roundIn(4) == WatchedRound::Seen{});
+    rig.engine.play({0, 0});
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    CHECK(rig.engine.roundIn(5).hits == 1);
+    CHECK(rig.engine.roundIn(3).hits == 0);
 
     Editor other;
     REQUIRE(other.apply(setEffect(3, Pumper{})).ok());

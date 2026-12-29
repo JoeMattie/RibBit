@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Sidechain.h"
 #include "core/model/StepLength.h"
 #include "core/support/Bounded.h"
 
@@ -28,6 +29,9 @@ using PumperShift = Bounded<struct PumperShiftTag, -50, 50>;
 /// Ducks whole tracks in time with the song, as if a kick pushed them away. Without a shift, the sound is all the way
 /// down exactly when a step begins, so the attack lies before that. When the parts together are longer than a round,
 /// the next attack begins where the release has got to, and the sound never comes back all the way.
+///
+/// With a Sidechain, each note of that track starts one duck instead, and a round only says how long the parts are. The
+/// attack begins with the note, or earlier or later by the shift. Between two ducks the sound is whole.
 struct Pumper {
     bool sync = true; ///< Which of the next two counts. The other one is kept for later.
     PumperSteps steps{4};
@@ -38,6 +42,7 @@ struct Pumper {
     PumperRelease release{60};
     PumperShape shape{50};
     PumperShift shift{0};
+    Sidechain sidechain{0};
     bool isOn = true;
 
     friend bool operator==(const Pumper&, const Pumper&) = default;

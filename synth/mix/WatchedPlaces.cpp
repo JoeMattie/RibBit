@@ -55,18 +55,21 @@ void WatchedDelays::watch(bool areOnScreen)
 {
     left.watch(areOnScreen);
     right.watch(areOnScreen);
+    heldBack.watch(areOnScreen);
 }
 
-void WatchedDelays::show(std::size_t place, LoudnessOfSides loudestOfBlock)
+void WatchedDelays::show(std::size_t place, LoudnessOfSides loudestOfBlock, float heldBackNow)
 {
     left.show(place, loudestOfBlock.left, loudestOfBlock.left);
     right.show(place, loudestOfBlock.right, loudestOfBlock.right);
+    heldBack.show(place, heldBackNow, heldBackNow);
 }
 
 void WatchedDelays::clear()
 {
     left.clear();
     right.clear();
+    heldBack.clear();
 }
 
 } // namespace iconsequence

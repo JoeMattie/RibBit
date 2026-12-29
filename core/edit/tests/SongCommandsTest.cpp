@@ -993,6 +993,25 @@ TEST_CASE("a preset brings its Mix, and the compressor goes on listening to the 
     }
 }
 
+TEST_CASE("a filter goes on listening to the same track with another preset")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setEffectAt(2, TrackFilter{.follow = Follow{20}, .sidechain = Sidechain{5}})).ok());
+    REQUIRE(editor.apply(chooseEffectPreset(2, TrackFilter{.follow = Follow{90}}, Identity{})).ok());
+    CHECK(editor.song().effects[2] == Effect{TrackFilter{.follow = Follow{90}, .sidechain = Sidechain{5}}});
+}
+
+TEST_CASE("a pumper goes on listening to the same track with another preset, until Undo")
+{
+    Editor editor;
+    const Pumper before{.sidechain = Sidechain{5}};
+    REQUIRE(editor.apply(setEffectAt(2, before)).ok());
+    REQUIRE(editor.apply(chooseEffectPreset(2, Pumper{.depth = PumperDepth{90}}, Identity{})).ok());
+    CHECK(editor.song().effects[2] == Effect{Pumper{.depth = PumperDepth{90}, .sidechain = before.sidechain}});
+    editor.undo();
+    CHECK(editor.song().effects[2] == Effect{before});
+}
+
 TEST_CASE("the same settings from another preset are a step of their own")
 {
     Editor editor;

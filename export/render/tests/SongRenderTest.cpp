@@ -344,7 +344,7 @@ TEST_CASE("a render has every sample of playback through a pumper or a tremolo, 
     CHECK(sound != dry);
 }
 
-TEST_CASE("a render has every sample of playback through a filter with Wobble")
+TEST_CASE("a render has every sample of playback through a filter with Wobble or Follow")
 {
     Song song = heldNoteSong(1000);
     song.shuffle = Shuffle{40};
@@ -357,6 +357,7 @@ TEST_CASE("a render has every sample of playback through a filter with Wobble")
         filter.sync = false;
         song.masterEffects[0] = filter;
     }
+    SUBCASE("in the rack, with Follow") { song.effects[0] = TrackFilter{.follow = Follow{100}}; }
     checkEndMatchesPlayback(song, 48000);
 }
 

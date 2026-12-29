@@ -27,19 +27,20 @@ StereoBlock twoSides(std::span<float> samples)
     return {samples.first(samples.size() / 2), samples.last(samples.size() / 2)};
 }
 
-/// By the compressors in all racks.
+/// By the compressors and the filters in all racks.
 RecentLevels::Wanted tracksListenedTo(const MixSettings& settings)
 {
     RecentLevels::Wanted wanted{};
     const auto look = [&wanted](const HeardEffect& effect) {
-        const auto* compressor = std::get_if<HeardCompressor>(&effect);
-        if (compressor != nullptr && compressor->isOn && compressor->sidechain.value() > 0)
-            wanted[static_cast<std::size_t>(compressor->sidechain.value() - 1)] = true;
+        Sidechain sidechain{0};
+        if (const auto* compressor = std::get_if<HeardCompressor>(&effect))
+            sidechain = compressor->sidechain;
+        else if (const auto* filter = std::get_if<HeardFilter>(&effect))
+            sidechain = filter->sidechain;
+        if (sidechain.value() > 0 && isSwitchedOn(effect))
+            wanted[static_cast<std::size_t>(sidechain.value() - 1)] = true;
     };
-    std::ranges::for_each(settings.rack.effects, look);
-    for (const HeardGroup& group : settings.groupEffects)
-        std::ranges::for_each(group, look);
-    std::ranges::for_each(settings.masterEffects, look);
+    forEachEffect(settings, look);
     return wanted;
 }
 
@@ -212,7 +213,8 @@ Levels Mixer::mix(const MixSettings& settings,
             gain.moveTo(target, framesOfFaders);
     };
 
-    const Sidechains sidechains{levelsOfTracks.listenTo(tracks, tracksListenedTo(settings))};
+    const Sidechains sidechains{
+        .levels = levelsOfTracks.listenTo(tracks, tracksListenedTo(settings)), .notes = settings.notes};
     const FaderPlaces& faders = settings.faders;
     for (std::size_t track = 0; track < tracks.size(); ++track) {
         SmoothGain& gain = gains[track];

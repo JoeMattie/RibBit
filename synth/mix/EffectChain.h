@@ -55,8 +55,8 @@ public:
     static int mostDelayFrames(double sampleRate, Rack rack);
 
     /// Changes `sound` where it is. `stepFrames` is the length of a step now, also while the song is stopped. `place`
-    /// is for the pumpers and tremolos, as in EffectRack::filter(), and `sidechains` for the compressors, as they are
-    /// for the sound that comes in. Behind an effect that brings it later, they wait as long.
+    /// is for the pumpers and tremolos, as in EffectRack::filter(), and `sidechains` for the compressors, pumpers
+    /// and filters, as they are for the sound that comes in. Behind an effect that brings it later, they wait as long.
     void letThrough(StereoBlock sound,
         HeardChain wanted,
         double stepFrames,
@@ -112,6 +112,21 @@ private:
             const Sound* sound = get();
             return sound == nullptr || sound->isSilent();
         }
+        bool isAtRest() const
+        {
+            const Sound* sound = get();
+            return sound == nullptr || sound->isAtRest();
+        }
+        bool needsPlayed() const
+        {
+            const Sound* sound = get();
+            return sound != nullptr && sound->needsPlayed();
+        }
+        void clear()
+        {
+            if (Sound* sound = get())
+                sound->clear();
+        }
 
     private:
         std::unique_ptr<Sound> made; ///< Not for the sound thread.
@@ -132,6 +147,12 @@ private:
 
         bool isClosed() const { return entrance.isStill() && entrance.now() == 0; }
         bool hasEchoes() const { return !delay.isSilent() || !reverb.isSilent(); }
+        bool needsPlayed() const { return delay.needsPlayed() || reverb.needsPlayed(); }
+        void clearEchoes()
+        {
+            delay.clear();
+            reverb.clear();
+        }
         bool isRinging() const
         {
             return !endsGoingIn.isEmpty() || !passage.isSilent() || hasEchoes() || !leftovers.isEmpty()
@@ -160,6 +181,7 @@ private:
     };
 
     int framesLateAfter(const HeardEffect& effect) const;
+    bool isAnyDucking(HeardChain wanted) const;
     void follow(Place& place, const HeardEffect& wanted);
     /// `shown` is for how much a compressor or a pumper takes away, and `shownDoors` for how far a gate is open.
     /// `loudestOfAmp` is as in AmpEffect, and `shownRound` as in PumperEffect.
@@ -173,12 +195,13 @@ private:
         float* loudestOfAmp,
         WatchedRound* shownRound,
         const Sidechains& sidechains);
-    /// `loudestOfReverb` rises to its loudest sample, if there is one, and `intoDelay` gets how loud the sound is that
-    /// goes into a delay.
+    /// `playedHere` is for Duck::next(). `loudestOfReverb` rises to its loudest sample, if there is one, and
+    /// `intoDelay` gets how loud the sound is that goes into a delay.
     void addEchoes(Place& place,
         std::size_t onScreenNumber,
         const HeardEffect& wanted,
         StereoBlock sound,
+        std::span<const float> playedHere,
         double stepFrames,
         WatchedSends* watched,
         float* loudestOfReverb,
@@ -195,6 +218,7 @@ private:
     bool soundRingsBefore = false; ///< Only counts together with startsAfresh.
     std::deque<Place> places;      ///< As many as the rack has. None ever moves to other memory.
     std::vector<float> incoming;   ///< Room for one place, first the left side and then the right one.
+    std::vector<float> played;     ///< How loud each frame of the sound is, before any echoes that are made in here.
     std::vector<float> ending;
     std::vector<float> silence;
 };
