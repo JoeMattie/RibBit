@@ -67,6 +67,8 @@ void AppModel::useChosenSkin() const
 
 void AppModel::openSound()
 {
+    engine.keepSound();
+    soundAhead = std::make_unique<SoundAheadThread>(engine);
     sound.open(SoundChoice::load(*settings));
     sound.addChangeListener(this);
 }

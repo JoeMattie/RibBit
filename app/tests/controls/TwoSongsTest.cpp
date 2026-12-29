@@ -266,7 +266,7 @@ TEST_CASE("with Reverse on, Play takes over with the pattern on screen, also fro
 {
     TwoSongs rig;
     Workspace& workspace = rig.workspace;
-    workspace.setReversed(true);
+    workspace.setReverse(Reverse::notes);
     workspace.togglePlay();
     rig.playStepByStep(3);
     rig.change();

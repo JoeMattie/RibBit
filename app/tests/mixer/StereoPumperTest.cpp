@@ -1284,7 +1284,7 @@ TEST_CASE("backwards, the frogs dance backwards")
     rig.app.toggles.set(Toggle::playFromPatternStart, false);
     rig.hear(1055);
     CHECK(rig.number() == 8);
-    rig.app.workspace.setReversed(true);
+    rig.app.workspace.setReverse(Reverse::notes);
     rig.hear(150); // Step 5 had gone on for 55 ms, and it goes back to its left edge first.
     CHECK(rig.number() == 7);
     rig.hear(125);
