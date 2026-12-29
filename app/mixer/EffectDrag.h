@@ -15,11 +15,14 @@ inline constexpr float alphaOfOldPlace = 0.35f; // While its effect is on the wa
 struct DraggedEffect {
     int from = 0;
     juce::String name;                             // As short as beside the sends.
+    juce::String bothNames;                        // As bothNamesOf() has them.
     std::array<bool, allEffectPlaceCount> takes{}; // Never the place that it comes from.
     std::optional<int> below;                      // The place at the pointer, also one that does not take it.
 
     enum class Role { none, old, canTake, below };
     Role roleOf(int place) const;
+    // For the shelf: both names, on two lines where one is too narrow, or only the short one in a narrow empty place.
+    juce::String namesInRoom(int width) const;
 };
 
 // Carries an effect from its place to another one, with the mouse or a finger. A small picture of it hangs at the

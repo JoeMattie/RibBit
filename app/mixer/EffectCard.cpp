@@ -410,11 +410,13 @@ void EffectCard::paint(juce::Graphics& g)
     g.drawText(title.nameOfKind, title.kind, juce::Justification::centredLeft, false);
 }
 
-void EffectCard::showDrag(DraggedEffect::Role roleNow, const juce::String& name)
+void EffectCard::showDrag(const DraggedEffect* dragged)
 {
-    nameOfDragged = name;
+    const auto roleNow = dragged != nullptr ? dragged->roleOf(number) : DraggedEffect::Role::none;
     if (std::exchange(role, roleNow) == roleNow)
         return;
+    constexpr int besideNames = 8;
+    namesOfDragged = dragged != nullptr ? dragged->namesInRoom(getWidth() - 2 * besideNames) : juce::String{};
     setAlpha(role == DraggedEffect::Role::old ? alphaOfOldPlace : 1.0f);
     repaint();
 }
@@ -430,7 +432,7 @@ void EffectCard::paintOverChildren(juce::Graphics& g)
         g.fillRoundedRectangle(edge, look::size::corner);
         g.setColour(look::colour::text);
         g.setFont(look::font::readout());
-        g.drawText(nameOfDragged, getLocalBounds(), juce::Justification::centred);
+        g.drawFittedText(namesOfDragged, getLocalBounds(), juce::Justification::centred, 2);
     }
     g.setColour(look::colour::active);
     g.drawRoundedRectangle(edge, look::size::corner, look::size::outline);
