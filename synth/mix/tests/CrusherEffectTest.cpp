@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
 #include <cstddef>
@@ -370,6 +371,47 @@ TEST_CASE("nothing jumps when Tone, Volume or an amount of the crusher changes, 
         MESSAGE("values: corner ", cornerWithin / fullLevel, ", usually ", usualCorner / fullLevel);
         CHECK(cornerWithin < 1.5f * usualCorner + cornerOfSlide * fullLevel);
     }
+}
+
+TEST_CASE("when a track gets quieter, the crusher makes it as rough as before, and the track beside it does not change")
+{
+    constexpr float quieter = 0.25f; // A power of two, so that not even the last digit is another one.
+    const Sound sound = tone(Wave::saw, 2, 480, -3, 20);
+    const auto endsWith = [&](bool isQuieter) {
+        CrusherEffect effect(usualRate);
+        Tracks tracks(static_cast<int>(sound.size()));
+        tracks.put(0, sound);
+        tracks.put(1, sound);
+        const int half = tracks.frames / 2;
+        effect.follow(Settings{}, allTracks(all));
+        effect.letThrough(tracks.part(0, half));
+        if (isQuieter) {
+            std::array<float, trackCount> gains;
+            gains.fill(1);
+            gains[0] = quieter;
+            effect.turnDown(gains);
+            for (float& sample : tracks.left(0).last(static_cast<std::size_t>(half)))
+                sample *= quieter;
+        }
+        effect.letThrough(tracks.part(half, half));
+        const auto endOf = [&](std::size_t track) {
+            const std::span<const float> end = tracks.left(track).last(static_cast<std::size_t>(half));
+            return Sound(end.begin(), end.end());
+        };
+        return std::array{endOf(0), endOf(1)};
+    };
+    auto expected = endsWith(false);
+    REQUIRE(loudest(expected[1]) > 0);
+    for (float& sample : expected[0])
+        sample *= quieter;
+    CHECK(endsWith(true) == expected);
+
+    CrusherEffect effect(usualRate);
+    Tracks tracks(480);
+    tracks.fillWithNoise(0.3f);
+    effect.turnDown({});
+    run(effect, tracks, Settings{}, allTracks(all));
+    CHECK(loudest(tracks.everything()) == 0.0f);
 }
 
 TEST_CASE("a broken sample or setting leaves nothing behind in the crusher")
