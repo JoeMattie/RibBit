@@ -76,12 +76,16 @@ public:
     struct ArpNoteAt {
         Identity column;
         SlotPosition slot;
+        bool isOfHeldKeys;
 
         bool operator==(const ArpNoteAt&) const = default;
     };
     std::optional<ArpNoteAt> arpNoteHere() const;
     juce::String arpNoteName() const; // Such as G-2. Empty while there is none.
     bool showsArpNote(const ControlInfo&) const;
+    // An arp note that held keys make goes before the one at the cursor, here and in what is above. Nothing changes its
+    // chord but the keys. See Workspace::heldArpNote().
+    bool showsHeldKeys(const ControlInfo&) const;
 
     // What an input on one control began on.
     struct ControlAt {

@@ -51,9 +51,9 @@ Status renderWhole(const Song& song,
         return player.render(playable, block);
     };
 
-    // The limiter looks ahead, and a Maximizer on Master too, so everything comes out late. That silence at the start
-    // is left out here, and what is still on its way at the end is waited for.
-    render(StereoBlock{left, right}.part(0, player.delayFrames(song.masterEffects)));
+    // The limiter looks ahead, and each Maximizer in a group or on Master too, so everything comes out late. That
+    // silence at the start is left out here, and what is still on its way at the end is waited for.
+    render(StereoBlock{left, right}.part(0, player.delayFrames(song)));
     const int delay = player.delayFrames(); // Of the limiter alone. The player is not silent before a Maximizer is.
     int framesOnTheWay = player.isSilent() ? 0 : delay;
 
