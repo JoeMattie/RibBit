@@ -94,6 +94,9 @@ EffectCard::EffectCard(int place)
         each->onChooseBand = [this](int band) { onChooseBand(band); };
         addChildComponent(each);
     }
+    for (const auto* each : controls)
+        if (auto* parts = each->partsOfPedal())
+            parts->switchWith(on, [this] { return showsLessMovement(); });
     on.setTitle(getName() + " " + onButton().name);
     addChildComponent(on);
     takeOut.setTitle("Remove " + getName());
@@ -410,6 +413,9 @@ void EffectCard::paint(juce::Graphics& g)
 void EffectCard::paintPedal(juce::Graphics& g)
 {
     pedal->body.draw(g, {});
+    for (const auto* each : controls)
+        if (const auto* parts = each->partsOfPedal(); parts != nullptr && each->isVisible())
+            parts->paintBelowScreen(g);
     if (pedal->neon && isSwitchedOn(shown) && g.clipRegionIntersects(pedal->neon->place))
         pedal->neon->lit.draw(g, pedal->neon->place.getPosition().toFloat(), sound.neon);
     if (g.clipRegionIntersects(pedal->screen)) {

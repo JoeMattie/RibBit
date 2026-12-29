@@ -65,6 +65,7 @@ public:
     std::vector<SliderBox*> allSliders() const; // Also those that choose a band.
     std::vector<ButtonOfSetting> rackButtons();
 
+    std::function<bool()> showsLessMovement = [] { return false; };
     std::function<void(const Effect&)> onReplace; // Something was put in or taken out.
     std::function<void()> onEdit;                 // Edit or the glass was pressed, to open or close the large view.
     std::function<bool()> onRightClickEdit;       // Only while Edit has the edge. Says whether there was something.

@@ -67,7 +67,7 @@ struct PedalDesign {
 
     PedalPicture body;
     std::optional<PedalPicture> cap = {}; // For a pedal that has such a thing, as further down.
-    PedalPicture switchUp, switchPressed, lampOn, lampOff;
+    std::optional<PedalPicture> switchUp = {}, switchPressed = {}, lampOn = {}, lampOff = {}; // Or the body has them.
     std::optional<PedalPicture> lyingCap = {}, buttonOn = {}, buttonOff = {};
 
     PedalLetters letters = {};
