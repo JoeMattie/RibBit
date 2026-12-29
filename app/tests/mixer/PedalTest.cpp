@@ -1916,7 +1916,7 @@ TEST_CASE("the cap of Hold is at its end when the hand is at the end of the slot
             before = hold.amount();
         }
         hand.moveTo(end);
-        CHECK(hold.getTextFromValue(hold.getValue()) == (goesDown ? "10 ms" : "2 s"));
+        CHECK(hold.getTextFromValue(hold.getValue()) == (goesDown ? "10 ms" : "1000 ms"));
         hand.release();
         CHECK(hold.capOnPedal().y == doctest::Approx(end));
     }
