@@ -124,6 +124,8 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardCompressor::gain, 2>,
     write<&HeardCompressor::mix>,
     write<&HeardCompressor::sidechain>,
+    write<&HeardCompressor::bassCut>,
+    write<&HeardCompressor::autoGain>,
     write<&HeardTubeDrive::isOn>,
     write<&HeardTubeDrive::drive>,
     write<&HeardTubeDrive::tone>,
@@ -276,6 +278,8 @@ HeardCompressor asHeard(const Compressor& compressor)
         .gain = halvesOf(compressor.gain),
         .mix = valueOf(compressor.mix),
         .sidechain = compressor.sidechain,
+        .bassCut = compressor.bassCut ? valueOf(*compressor.bassCut) : HeardValue{0},
+        .autoGain = compressor.autoGain,
         .isOn = compressor.isOn};
 }
 

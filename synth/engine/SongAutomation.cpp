@@ -286,8 +286,15 @@ float Slide::valueAt(double tick) const
     }
     const bool goesInOctaves = control >= automated::firstOfEffects
         && effectControls()[automated::EffectSetting::from(control).control].slides == SlideBy::octaves;
-    if (goesInOctaves)
-        return static_cast<float>(from * std::pow(double{to} / from, share));
+    if (goesInOctaves) {
+        if (share >= 1 || from == to)
+            return share >= 1 ? to : from;
+        const EffectControl& info = effectControls()[automated::EffectSetting::from(control).control];
+        const double floor = std::max(info.lowest, info.lowestActive);
+        const double start = from > 0 ? double{from} : floor;
+        const double end = to > 0 ? double{to} : floor;
+        return static_cast<float>(start * std::pow(end / start, share));
+    }
     return static_cast<float>(std::lerp(double{from}, double{to}, share));
 }
 

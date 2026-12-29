@@ -141,12 +141,15 @@ void FilterEffect::letThrough(const TrackBlocks& tracks,
 {
     wobble.beginBlock(place);
     const std::size_t frames = tracks.front().left.size();
-    std::span<const float> sidechain;
+    SidechainSound sidechain;
     if (hasSidechain())
-        sidechain = sidechains.levelsOf(static_cast<std::size_t>(settings.sidechain.value() - 1), frames);
+        sidechain = sidechains.soundOf(static_cast<std::size_t>(settings.sidechain.value() - 1), frames);
     for (std::size_t done = 0; done < frames; done += mostAtOnce) {
         const std::size_t count = std::min(mostAtOnce, frames - done);
-        letThrough(tracks, place, done, count, screen, sidechain.empty() ? sidechain : sidechain.subspan(done, count));
+        const SidechainSound part = sidechain.empty()
+            ? sidechain
+            : SidechainSound{sidechain.left.subspan(done, count), sidechain.right.subspan(done, count)};
+        letThrough(tracks, place, done, count, screen, part);
     }
 }
 
@@ -156,7 +159,7 @@ void FilterEffect::letThrough(const TrackBlocks& tracks,
     std::size_t start,
     std::size_t frames,
     SoundToScreen screen,
-    std::span<const float> sidechain)
+    SidechainSound sidechain)
 {
     std::array<std::size_t, trackCount> used{};
     std::size_t usedCount = 0;
@@ -182,8 +185,9 @@ void FilterEffect::letThrough(const TrackBlocks& tracks,
         screen.add(std::span(shownLeft).first(frames), std::span(shownRight).first(frames));
     };
     Frames levels{}; // What Follow goes by.
-    for (std::size_t frame = 0; follows && frame < sidechain.size(); ++frame)
-        levels[frame] = follower.levelOfZero() * sidechain[frame];
+    for (std::size_t frame = 0; follows && frame < sidechain.left.size(); ++frame)
+        levels[frame] =
+            follower.levelOfZero() * std::max(std::abs(sidechain.left[frame]), std::abs(sidechain.right[frame]));
     const auto moveCutoff = [&](std::size_t frame) {
         const auto hasSound = [&](std::size_t track) {
             return tracks[track].left[start + frame] != 0 || tracks[track].right[start + frame] != 0;

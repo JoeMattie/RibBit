@@ -317,9 +317,11 @@ void EffectRack::addTo(StereoBlock out,
         Sidechains partSidechains = sidechains;
         std::array<StepAhead, SidechainNotes::mostAhead> shiftedAhead;
         if (const int trailing = out.frames() - done - count; trailing > 0)
-            for (std::span<const float>& track : partSidechains.levels)
-                if (!track.empty())
-                    track = track.first(track.size() - static_cast<std::size_t>(trailing));
+            for (SidechainSound& track : partSidechains.sounds)
+                if (!track.empty()) {
+                    const std::size_t keep = track.left.size() - static_cast<std::size_t>(trailing);
+                    track = {track.left.first(keep), track.right.first(keep)};
+                }
         if (done > 0) {
             partSidechains.notes.begin.reset();
             const std::size_t aheadCount = std::min(sidechains.notes.ahead.size(), shiftedAhead.size());
