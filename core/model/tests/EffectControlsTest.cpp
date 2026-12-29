@@ -26,7 +26,7 @@ TEST_CASE("each setting is read from its own kind of effect and written there, a
         int found = 0;
         for (const Effect& usual : kinds) {
             const auto before = control.valueIn(usual);
-            const int another = before == control.lowest + 1 ? control.lowest : control.lowest + 1;
+            const int another = before == control.highest ? control.lowest : control.highest;
             Effect changed = usual;
             control.write(changed, another);
             CHECK((changed == usual) == !before);
@@ -77,7 +77,8 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
         CHECK(control.from(band).has_value() == (control.setting == "type"));
         for (const int value : {control.lowest - 1, control.highest + 1})
             CHECK(control.from(static_cast<double>(value) / control.partsInOne) == std::nullopt);
-        CHECK(control.from(static_cast<double>(control.highest) / control.partsInOne).has_value() == isNumber);
+        const double highest = control.isStepLength ? 16.0 : static_cast<double>(control.highest) / control.partsInOne;
+        CHECK(control.from(highest).has_value() == isNumber);
         CHECK((isNumber || control.slides == SlideBy::jump));
     }
     const auto called = [](std::string_view kind, std::string_view setting) -> const EffectControl& {
@@ -86,6 +87,11 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("filter", "cutoff").from(400.4) == 400);
     CHECK(called("filter", "cutoff").stored(400) == ControlValue(400.0));
     CHECK(called("reverb", "gap_steps").stored(15) == ControlValue(1.5));
+    CHECK(called("delay", "left").from(1.0 / 3) == EchoSteps{1, 3}.place());
+    CHECK(called("delay", "right").stored(EchoSteps{8, 3}.place()) == ControlValue(8.0 / 3));
+    CHECK(called("delay", "right").stored(EchoSteps{5}.place()) == ControlValue(5.0));
+    CHECK(called("delay", "left").from(0.2) == std::nullopt);
+    CHECK(called("delay", "left").from(16.1) == std::nullopt);
     CHECK(called("compressor", "ratio").stored(8) == ControlValue(4.0));
     CHECK(called("compressor", "gain").stored(7) == ControlValue(3.5));
     CHECK(called("eq", "band.1.frequency").stored(400) == ControlValue(400.0));
@@ -99,6 +105,7 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("fuzz", "volume").stored(7) == ControlValue(3.5));
     CHECK(called("crusher", "rate_hz").stored(8000) == ControlValue(8000.0));
     CHECK(called("crusher", "volume").stored(-7) == ControlValue(-3.5));
+    CHECK(called("crusher", "clean_bass").stored(200) == ControlValue(200.0)); // In hertz. 0 is Off.
     CHECK(called("maximizer", "loudness").stored(13) == ControlValue(6.5));
     CHECK(called("maximizer", "ceiling").stored(-3) == ControlValue(-1.5));
 }
@@ -180,12 +187,28 @@ TEST_CASE("a bell and the shelves have a gain, and no other type has one")
         CHECK_FALSE(hasGain(type));
 }
 
-TEST_CASE("times of echoes and whole steps change on the step, and frequencies, speeds and a Q slide in octaves")
+TEST_CASE("a note switches Clean bass of a crusher off with 0, and no frequency is too low or too high")
+{
+    const EffectControl& bass = effectControls()[findEffectControl("crusher", "clean_bass").value()];
+    Effect effect = Crusher{};
+    const auto after = [&](int hertz) {
+        bass.write(effect, hertz);
+        return std::get<Crusher>(effect).cleanBass;
+    };
+    CHECK(after(200) == CrusherBass{200});
+    CHECK(bass.valueIn(effect) == 200);
+    CHECK(after(0) == std::nullopt);
+    CHECK(bass.valueIn(effect) == 0);
+    CHECK(after(1) == CrusherBass{CrusherBass::lowest});
+    CHECK(after(501) == CrusherBass{CrusherBass::highest});
+}
+
+TEST_CASE("echo times, whole steps and Clean bass change on the step, and frequencies, speeds and a Q in octaves")
 {
     for (const EffectControl& control : effectControls()) {
         CAPTURE(control.setting);
-        const bool isTime = std::set<std::string_view>{"left", "right", "gap_ms", "gap_steps", "speed_steps"}.contains(
-            control.setting);
+        const bool isTime = std::set<std::string_view>{"left", "right", "gap_ms", "gap_steps", "speed_steps",
+            "clean_bass"}.contains(control.setting);
         const bool isFrequency = control.setting == "cutoff" || control.setting.ends_with("_cut")
             || control.setting.ends_with(".frequency") || control.setting == "rate_hz";
         const bool isSpeed = std::set<std::string_view>{"speed_hz", "attack_ms", "hold_ms", "release_ms"}.contains(

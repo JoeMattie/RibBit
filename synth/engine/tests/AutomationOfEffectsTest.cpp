@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -165,5 +166,18 @@ TEST_CASE("a note gives a shelf of an EQ another shift, and that sounds as if a 
         song.tracks[1].sends[0] = Volume{100};
         const std::string control = "effect.1.eq.band." + std::to_string(band + 1) + ".shift";
         CHECK(heardWhenChanged(song, {{control, 80.0}, {"master." + control, -100.0}}) == 2);
+    }
+}
+
+TEST_CASE("a note turns Clean bass of a crusher on, off or to another frequency, and that sounds as if a hand had")
+{
+    for (const std::optional<CrusherBass> before : {std::optional<CrusherBass>(), std::optional(CrusherBass{200})}) {
+        CAPTURE(before.has_value());
+        Song song = ringingSong();
+        song.effects[0] = song.masterEffects[0] = Crusher{.cleanBass = before};
+        song.tracks[1].sends[0] = Volume{100};
+        const ControlValue after = before ? 0.0 : 200.0;
+        const std::string control = "effect.1.crusher.clean_bass";
+        CHECK(heardWhenChanged(song, {{control, after}, {"master." + control, after}, {control, 500.0}}) == 3);
     }
 }

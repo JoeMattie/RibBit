@@ -44,6 +44,7 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"group.4.solo", on}}) == "Tracks 13-16, SOLO = on");
     CHECK(linesOf({{"master.volume", 100.0}}) == "Master, Volume = 100%");
     CHECK(linesOf({{"effect.1.delay.left", 1.0}}) == "FX 1 Delay, Left = 1 step");
+    CHECK(linesOf({{"effect.1.delay.left", 1.0 / 3}}) == juce::String::fromUTF8("FX 1 Delay, Left = ⅓ step"));
     CHECK(linesOf({{"effect.1.delay.high_cut", 2500.0}}) == "FX 1 Delay, High cut = 2.5 kHz");
     CHECK(linesOf({{"effect.8.reverb.length_ms", 1500.0}}) == "FX 8 Reverb, Length = 1.5 s");
     CHECK(linesOf({{"effect.8.reverb.gap_ms", 25.0}}) == "FX 8 Reverb, Gap = 25 ms");

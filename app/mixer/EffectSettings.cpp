@@ -84,6 +84,21 @@ EffectSetting setting(const char* id, const char* name, const char* explanation,
             text};
 }
 
+// Each length has the same part of the slider.
+template <auto member>
+EffectSetting stepLength(const char* id, const char* name, const char* explanation)
+{
+    using Kind = decltype(kindWith(member));
+    return {id,
+            name,
+            explanation,
+            0,
+            StepLength::count - 1,
+            [](const Effect& effect) { return (std::get<Kind>(effect).*member).place(); },
+            [](Effect& effect, int place) { std::get<Kind>(effect).*member = StepLength::at(place); },
+            [](int place) { return stepsText(StepLength::at(place)); }};
+}
+
 // A frequency goes from its lowest to its highest in notches that sound equally large.
 template <typename Frequency>
 struct Notches {
@@ -215,11 +230,10 @@ EffectKind delay()
         "Delay",
         Delay{},
         {
-            {{setting<&Delay::left>(
-                "left", "Left", "The time from a sound to its echo on the left side. Four steps are one beat", steps)}},
-            {{setting<&Delay::right>("right", "Right",
-                                     "The time from a sound to its echo on the right side. Four steps are one beat",
-                                     steps)}},
+            {{stepLength<&Delay::left>(
+                "left", "Left", "The time from a sound to its echo on the left side. Four steps are one beat")}},
+            {{stepLength<&Delay::right>(
+                "right", "Right", "The time from a sound to its echo on the right side. Four steps are one beat")}},
             {{setting<&Delay::repeats>("repeats", "Repeats",
                                        "How loud each echo is compared with the one before it. At 0% there is only one",
                                        percent)}},
@@ -731,6 +745,23 @@ juce::String signedPercent(int amount)
 {
     const auto sign = amount > 0 ? juce::String{"+"} : amount < 0 ? juce::String::charToString(0x2212) : juce::String{};
     return sign + percent(std::abs(amount));
+}
+
+juce::String stepsText(StepLength length)
+{
+    const int whole = length.twelfths() / StepLength::twelfthsInStep;
+    const auto* rest = [&length] {
+        switch (length.twelfths() % StepLength::twelfthsInStep) {
+        case 3: return "¼";
+        case 4: return "⅓";
+        case 6: return "½";
+        case 8: return "⅔";
+        case 9: return "¾";
+        default: return "";
+        }
+    }();
+    return (whole > 0 ? juce::String{whole} : juce::String{}) + juce::String::fromUTF8(rest) +
+           (length <= StepLength{1} ? " step" : " steps");
 }
 
 juce::String gainText(int halfDecibels)

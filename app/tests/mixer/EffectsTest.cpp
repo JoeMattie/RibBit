@@ -122,10 +122,10 @@ TEST_CASE("each setting changes only what it is called")
         return rig.delay();
     };
     Delay expected;
-    expected.left = EchoSteps{EchoSteps::highest};
+    expected.left = EchoSteps::longest();
     CHECK(dragUp("Left") == expected);
     expected = {};
-    expected.right = EchoSteps{EchoSteps::highest};
+    expected.right = EchoSteps::longest();
     CHECK(dragUp("Right") == expected);
     expected = {};
     expected.repeats = Repeats{Repeats::highest};
@@ -138,10 +138,37 @@ TEST_CASE("each setting changes only what it is called")
     CHECK(dragUp("Volume") == expected);
 }
 
+TEST_CASE("the times of a delay go from a quarter of a step to 16 steps, each with the same part of the slider")
+{
+    EffectsRig rig;
+    const auto expected = juce::StringArray::fromTokens(
+        juce::String::fromUTF8("¼ step,⅓ step,½ step,⅔ step,¾ step,1 step,1⅓ steps,1½ steps,2 steps,2⅔ steps,3 steps,"
+                               "4 steps,5 steps,6 steps,7 steps,8 steps,9 steps,10 steps,11 steps,12 steps,13 steps,"
+                               "14 steps,15 steps,16 steps"),
+        ",", "");
+    for (const juce::String side : {"Left", "Right"}) {
+        CAPTURE(side);
+        auto& box = rig.setting(1, side);
+        box.setValue(box.getMinimum(), juce::sendNotificationSync);
+        juce::StringArray texts;
+        for (int notch = 0; notch < expected.size(); ++notch) {
+            texts.add(box.getTextFromValue(box.getValue()));
+            CHECK(box.valueToProportionOfLength(box.getValue()) == doctest::Approx(notch / (expected.size() - 1.0)));
+            FaderMouse{box}.turnWheel(1);
+            rig.deliverChanges();
+        }
+        CHECK(texts == expected);
+    }
+    CHECK(rig.delay() == Delay{.left = EchoSteps{16}, .right = EchoSteps{16}});
+    rig.setting(1, "Left").setValue(EchoSteps{1, 2}.place(), juce::sendNotificationSync);
+    rig.setting(1, "Right").setValue(EchoSteps{2, 3}.place(), juce::sendNotificationSync);
+    CHECK(rig.delay() == Delay{.left = EchoSteps{1, 2}, .right = EchoSteps{2, 3}});
+}
+
 TEST_CASE("two settings that change before the window has caught up both count")
 {
     EffectsRig rig;
-    rig.setting(1, "Left").setValue(5, juce::sendNotificationSync); // As a screen reader does it.
+    rig.setting(1, "Left").setValue(EchoSteps{5}.place(), juce::sendNotificationSync); // As a screen reader does it.
     rig.setting(1, "Repeats").setValue(50, juce::sendNotificationSync);
     CHECK(rig.delay() == Delay{.left = EchoSteps{5}, .repeats = Repeats{50}});
 }
@@ -169,7 +196,7 @@ TEST_CASE("High cut goes through even numbers from 200 Hz to 20 kHz, and shows a
     CHECK(texts[texts.size() - 1] == "20 kHz");
 }
 
-TEST_CASE("one notch of the wheel changes a send and each percent and number of steps of a delay by exactly 1")
+TEST_CASE("one notch of the wheel changes a send and each percent of a delay by 1, and brings its next time")
 {
     EffectsRig rig;
     REQUIRE(rig.app.workspace.change(setSend(2, 0, Volume{50})));
@@ -192,8 +219,8 @@ TEST_CASE("one notch of the wheel changes a send and each percent and number of 
         turn(0, now);
     };
     check(rig.send(3, 1), "51%", "50%", "49%");
-    check(rig.setting(1, "Left"), "3 steps", "2 steps", "1 step");
-    check(rig.setting(1, "Right"), "4 steps", "3 steps", "2 steps");
+    check(rig.setting(1, "Left"), juce::String::fromUTF8("2⅔ steps"), "2 steps", juce::String::fromUTF8("1½ steps"));
+    check(rig.setting(1, "Right"), "4 steps", "3 steps", juce::String::fromUTF8("2⅔ steps"));
     check(rig.setting(1, "Repeats"), "31%", "30%", "29%");
     check(rig.setting(1, "Volume"), "71%", "70%", "69%");
     check(rig.setting(1, "High cut"), "4.5 kHz", "4 kHz", "3.6 kHz"); // A frequency keeps its larger steps.
@@ -279,7 +306,7 @@ TEST_CASE("turns of the wheel over a box are one step to undo until another one 
     repeats.turnWheel(1);
     CHECK(rig.delay().repeats == Repeats{31});
     left.turnWheel(1);
-    CHECK(rig.delay().left == EchoSteps{3});
+    CHECK(rig.delay().left == EchoSteps{8, 3});
 
     rig.app.workspace.undo();
     CHECK(rig.delay() == Delay{.repeats = Repeats{31}});
@@ -318,7 +345,7 @@ TEST_CASE("arrow keys change a box by the smallest amount, and a double-click re
     CHECK(send.keyPressed(juce::KeyPress{juce::KeyPress::upKey}));
     CHECK(rig.sent(2, 1) == 1);
     CHECK(left.keyPressed(juce::KeyPress{juce::KeyPress::rightKey}));
-    CHECK(rig.delay().left == EchoSteps{3});
+    CHECK(rig.delay().left == EchoSteps{8, 3});
     FaderMouse{send}.doubleClick();
     CHECK(rig.sent(2, 1) == 0);
     FaderMouse{left}.doubleClick();

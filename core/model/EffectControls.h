@@ -43,12 +43,15 @@ inline constexpr TubeDriveVolume oldTopOfTubeDrive{24};
 inline constexpr int eqTypesVersion = 26;
 /// Of a song with a compressor that has a Mix below 100% or a Sidechain.
 inline constexpr int sidechainVersion = 27;
-/// Of a song with a crusher.
-inline constexpr int crusherVersion = 28;
+/// The same for a song in which something of an effect takes a part of a step, such as 1/3 or 1 1/2, or gets that from
+/// a note. Until then, there were only whole steps. See StepLength.
+inline constexpr int partsOfStepVersion = 28;
 /// The same for a pumper with a Sidechain.
 inline constexpr int pumperSidechainVersion = 28;
 /// The same for Bass only.
 inline constexpr int pumperBassVersion = 28;
+/// The same for a crusher.
+inline constexpr int crusherVersion = 29;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
@@ -75,6 +78,7 @@ struct EffectControl {
     void (*write)(Effect&, int);                  ///< Does nothing then.
     int partsInOne = 1; ///< More for a value in halves or tenths. The song file and a note have the number itself.
     std::span<const std::string_view> words{}; ///< What a note holds instead of a number, such as "off" and "on".
+    bool isStepLength = false; ///< The value is a place in the list of StepLength, and a note has the number of steps.
 
     /// What a note holds for this value, such as 1.5 for 15 tenths.
     ControlValue stored(int value) const;
@@ -82,7 +86,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 103;
+inline constexpr std::size_t effectControlCount = 104;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();
