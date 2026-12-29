@@ -212,6 +212,13 @@ juce::Rectangle<int> MixerBoard::headingOf(Rack rack)
     return {0, topOfOutlines() + lineOfOutline, columnBesideSends, TrackStrip::aboveSends - 1};
 }
 
+juce::Rectangle<int> MixerBoard::nameBesidePicture() const
+{
+    if (picture == nullptr || rackOf(placeOfPicture) == Rack::tracks)
+        return {};
+    return besideSends.getBounds().removeFromBottom(TrackStrip::sendStep);
+}
+
 std::optional<Rack> MixerBoard::rackAt(juce::Point<int> point)
 {
     const auto found = std::ranges::find_if(allRacks, [&](Rack rack) { return columnOf(rack).contains(point); });
@@ -222,8 +229,14 @@ std::optional<Rack> MixerBoard::rackAt(juce::Point<int> point)
 void MixerBoard::mouseUp(const juce::MouseEvent& event)
 {
     const auto here = event.getEventRelativeTo(this);
-    const auto rack = rackAt(here.getMouseDownPosition());
-    if (rack && rack == rackAt(here.getPosition()))
+    const auto pressed = here.getMouseDownPosition(), released = here.getPosition();
+    if (const auto name = nameBesidePicture(); name.contains(pressed)) {
+        if (name.contains(released))
+            onShowEffect(placeOfPicture);
+        return;
+    }
+    const auto rack = rackAt(pressed);
+    if (rack && rack == rackAt(released))
         onChooseRack(*rack);
 }
 
@@ -268,10 +281,9 @@ void MixerBoard::paint(juce::Graphics& g)
     g.setColour(look::colour::text);
     g.setFont(look::font::heading());
     g.drawText(nameOf(Rack::tracks), headingOf(Rack::tracks), juce::Justification::centred, false);
-    if (picture != nullptr && rackOf(placeOfPicture) != Rack::tracks) {
+    if (const auto name = nameBesidePicture(); !name.isEmpty()) {
         g.setFont(look::font::label().boldened());
-        g.drawText(shortNameOfPlace(placeOfPicture), besideSends.getBounds().removeFromBottom(TrackStrip::sendStep),
-                   juce::Justification::centred, false);
+        g.drawText(shortNameOfPlace(placeOfPicture), name, juce::Justification::centred, false);
     }
     for (int row = 0; row < groups.size(); ++row)
         drawOutline(g, row);
