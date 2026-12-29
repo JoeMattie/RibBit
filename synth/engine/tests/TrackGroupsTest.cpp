@@ -112,7 +112,8 @@ TEST_CASE("the volume of four tracks turns them and all that they send down alik
         float furthest = 0;
         for (std::size_t frame = 0; frame < sound.left.size(); ++frame)
             furthest = std::max(furthest, std::abs(sound.left[frame] - share * upper.left[frame] - lower.left[frame]));
-        CHECK(furthest < 1e-5f);
+        // Echoes and a reverb begin only once their input is louder than 1e-5, and what else plays can start them earlier.
+        CHECK(furthest < 4e-5f);
         CHECK(sound.tracks[0] == doctest::Approx(share * upper.tracks[0]));
         CHECK(sound.tracks[4] == lower.tracks[4]);
     }

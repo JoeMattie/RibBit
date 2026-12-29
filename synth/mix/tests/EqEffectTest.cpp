@@ -239,7 +239,7 @@ TEST_CASE("the screen gets all tracks together, each by its amount, and that cha
     EqEffect first(sampleRate), second(sampleRate), third(sampleRate);
     run(first, all, eq);
     run(second, unwatched, eq, amounts);
-    WatchedEq screen;
+    WatchedSound screen;
     for (int done = 0; done < frames; done += 250) {
         third.follow(eq, amounts);
         third.letThrough(watched.part(done, 250), &screen);
@@ -264,7 +264,7 @@ TEST_CASE("the screen gets nothing from an EQ that no track goes through")
     EqEffect effect(sampleRate);
     Tracks tracks(0.1);
     fillWithNoise(tracks);
-    WatchedEq screen;
+    WatchedSound screen;
     effect.follow(withBand(2, band(Type::bell, 1000, 12, 1)), {});
     effect.letThrough(tracks.blocks(), &screen);
     CHECK(screen.framesHeard() == 0);
