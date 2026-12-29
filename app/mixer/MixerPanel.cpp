@@ -1,8 +1,8 @@
 #include "MixerPanel.h"
-#include "EffectNames.h"
 #include "../synth/ToText.h"
 #include "core/edit/MoveEffect.h"
 
+#include "EffectNames.h"
 #include "StepOfSong.h"
 
 namespace iconsequence {
