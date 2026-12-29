@@ -475,6 +475,94 @@ TEST_CASE("a setting that a file lacks is as in a new pumper, and the report nam
     check("\"on\": false,", {}, [](Pumper& pumper) { pumper.isOn = true; });
 }
 
+TEST_CASE("a song with a tremolo opens, and is written back as it is")
+{
+    const std::string text = test::songWithTremolo();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    CHECK(song.song.effects[7]
+        == Effect{Tremolo{false, TremoloSteps{3}, TremoloSpeed{47}, TremoloDepth{85}, TremoloShape{23},
+            TremoloStereo{45}, false}});
+}
+
+TEST_CASE("only a song with a tremolo gets the number of that, also on Master")
+{
+    CHECK(tremoloVersion > gateVersion);
+    CHECK(songFile.version >= tremoloVersion);
+    Song song = opened(test::songWithGate()).song;
+    CHECK(has(textOfSong(song), numbered(gateVersion) + ","));
+    song.effects[3] = Tremolo{.isOn = false};
+    CHECK(has(textOfSong(song), numbered(tremoloVersion) + ","));
+    CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
+    song.effects[3] = NoEffect{};
+    song.masterEffects[1] = Tremolo{.sync = false, .shape = TremoloShape{70}};
+    const std::string text = textOfSong(song);
+    CHECK(has(text, numbered(tremoloVersion) + ","));
+    CHECK(opened(text).song == song);
+}
+
+TEST_CASE("each tenth of a hertz of a tremolo comes back from the file as it was")
+{
+    Song song = opened(test::songWithTremolo()).song;
+    for (int tenths = TremoloSpeed::lowest; tenths <= TremoloSpeed::highest; ++tenths) {
+        song.effects[7] = Tremolo{.sync = tenths % 2 == 0, .speed = TremoloSpeed{tenths}};
+        const OpenedSong again = opened(textOfSong(song));
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("the settings of a tremolo that another program has written wrong are repaired")
+{
+    const Tremolo good = std::get<Tremolo>(opened(test::songWithTremolo()).song.effects[7]);
+    const auto check = [&](const std::string& right, const std::string& wrong, const std::string& name,
+                           const std::function<void(Tremolo&)>& change) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithTremolo(), right, wrong));
+        Tremolo expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == Lines{"FX 8: " + name});
+    };
+    check("\"sync\": false", "\"sync\": 1", "sync", [](Tremolo& tremolo) { tremolo.sync = true; });
+    check("\"speed_steps\": 3", "\"speed_steps\": 17", "speed_steps",
+        [](Tremolo& tremolo) { tremolo.steps = TremoloSteps{16}; });
+    check("\"speed_hz\": 4.7", "\"speed_hz\": 0.1", "speed_hz",
+        [](Tremolo& tremolo) { tremolo.speed = TremoloSpeed{5}; });
+    check("\"speed_hz\": 4.7", "\"speed_hz\": \"fast\"", "speed_hz",
+        [](Tremolo& tremolo) { tremolo.speed = Tremolo{}.speed; });
+    check("\"depth\": 85", "\"depth\": 101", "depth", [](Tremolo& tremolo) { tremolo.depth = TremoloDepth{100}; });
+    check("\"shape\": 23", "\"shape\": -1", "shape", [](Tremolo& tremolo) { tremolo.shape = TremoloShape{0}; });
+    check("\"stereo\": 45", "\"stereo\": null", "stereo",
+        [](Tremolo& tremolo) { tremolo.stereo = Tremolo{}.stereo; });
+    check("\"on\": false", "\"on\": \"no\"", "on", [](Tremolo& tremolo) { tremolo.isOn = true; });
+}
+
+TEST_CASE("a setting that a file lacks is as in a new tremolo, and the report names it")
+{
+    const Tremolo good = std::get<Tremolo>(opened(test::songWithTremolo()).song.effects[7]);
+    const auto check = [&](const std::string& leftOut, const Lines& repairs,
+                           const std::function<void(Tremolo&)>& change) {
+        CAPTURE(leftOut);
+        const OpenedSong song = opened(with(test::songWithTremolo(), leftOut, ""));
+        Tremolo expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == repairs);
+    };
+    const Tremolo usual;
+    check("\"sync\": false,", {"FX 8: sync missing"}, [&](Tremolo& tremolo) { tremolo.sync = usual.sync; });
+    check("\"speed_steps\": 3,", {"FX 8: speed_steps missing"},
+        [&](Tremolo& tremolo) { tremolo.steps = usual.steps; });
+    check("\"speed_hz\": 4.7,", {"FX 8: speed_hz missing"}, [&](Tremolo& tremolo) { tremolo.speed = usual.speed; });
+    check("\"depth\": 85,", {"FX 8: depth missing"}, [&](Tremolo& tremolo) { tremolo.depth = usual.depth; });
+    check("\"shape\": 23,", {"FX 8: shape missing"}, [&](Tremolo& tremolo) { tremolo.shape = usual.shape; });
+    check(",\n        \"stereo\": 45", {"FX 8: stereo missing"},
+        [&](Tremolo& tremolo) { tremolo.stereo = usual.stereo; });
+    check("\"on\": false,", {}, [](Tremolo& tremolo) { tremolo.isOn = true; });
+}
+
 TEST_CASE("a song with a gate opens, and is written back as it is")
 {
     const std::string text = test::songWithGate();
