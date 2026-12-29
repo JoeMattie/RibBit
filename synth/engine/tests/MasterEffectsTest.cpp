@@ -321,6 +321,24 @@ TEST_CASE("two songs stay together, however late the maximizers of each one make
     CHECK(both.engine.delayFrames() == firstAlone.engine.delayFrames() + frames);
 }
 
+TEST_CASE("a song sounds the same up to its end after Stop with a tube drive before or after a maximizer, only later")
+{
+    const TubeDrive drive{.drive = TubeDriveAmount{80}};
+    const auto withStop = [](const ChainPlaces& effects) {
+        Rig rig(withMaster(quietBeforeMaster(50), effects));
+        Sound sound = played(rig.engine);
+        rig.engine.stop();
+        sound.hear(rig.engine, 100 * blocksInStep);
+        return sound;
+    };
+    const Sound plain = withStop({}), driven = withStop({drive});
+    REQUIRE(driven != plain);
+    REQUIRE(std::all_of(
+        driven.left.end() - 100 * blockFrames, driven.left.end(), [](float sample) { return sample == 0; }));
+    CHECK((withStop({drive, calm}).left == comingLate(driven.left, late)));
+    CHECK((withStop({calm, drive}).left == comingLate(driven.left, late)));
+}
+
 TEST_CASE("nothing clicks when a maximizer comes or goes in one song while both sound, and then both are together")
 {
     const Song first = quietBeforeMaster(40), second = quietBeforeMaster(60);

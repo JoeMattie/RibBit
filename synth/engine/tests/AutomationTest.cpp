@@ -134,12 +134,17 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
         band.gain = EqGain{12};
     const std::vector<Effect> effects{Delay{}, Reverb{}, eq, Compressor{.threshold = CompressorThreshold{-30}},
         Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}}, TrackFilter{},
-        Maximizer{.loudness = MaximizerLoudness{40}}};
+        Maximizer{.loudness = MaximizerLoudness{40}},
+        TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}}, Gate{}};
     int count = 0;
     int heard = 0;
     for (std::size_t number = 0; number < effects.size(); ++number) {
         const std::size_t place = number % chainPlaceCount;
         Song song = ringingSong();
+        for (Instrument& instrument : song.instruments) { // So a gate opens and shuts for every note.
+            instrument.controls["decay"] = 300.0;
+            instrument.controls["sustain"] = 0.0;
+        }
         song.masterEffects[place] = effects[number];
         song.effects[place] = effects[number]; // Nothing goes through it, so a change of this one is not heard.
         std::vector<std::pair<std::string, ControlValue>> all;
