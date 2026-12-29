@@ -23,6 +23,12 @@ juce::Rectangle<int> fieldOfKey(size_t place)
     return {keyEdges[place], 79, keyEdges[place + 1] - keyEdges[place], 18};
 }
 
+// The number that the dial and the pad change, and the keys with the one that is lit.
+juce::Rectangle<int> allOnGlass()
+{
+    return valueField.getUnion(fieldOfKey(0)).getUnion(fieldOfKey(keyEdges.size() - 2));
+}
+
 juce::Rectangle<float> roundOnPedal(juce::Point<float> middle, float radius)
 {
     return juce::Rectangle{2 * radius, 2 * radius * stereoLean}.withCentre(middle);
@@ -175,6 +181,11 @@ StereoDial::StereoDial(const StereoArt& artToUse, std::function<StereoKey&()> ch
     setBounds(dialField);
 }
 
+juce::Rectangle<int> StereoDial::placeBeside() const
+{
+    return allOnGlass() - getPosition();
+}
+
 void StereoDial::setLit(bool isNowLit)
 {
     if (std::exchange(isLit, isNowLit) != isNowLit)
@@ -283,7 +294,7 @@ void StereoDial::mouseWheelMove(const juce::MouseEvent& event, const juce::Mouse
 
 // The pad
 
-class StereoPad::Side final : public juce::Button {
+class StereoPad::Side final : public juce::Button, public ShowsBeside {
 public:
     Side(int numberToUse, StereoPad& padToUse)
         : Button(juce::String{}), number(numberToUse), pad(padToUse), art(padToUse.art)
@@ -302,6 +313,8 @@ public:
         const int nearest = isUpright ? (inCircle.y > 0 ? 1 : 3) : (inCircle.x > 0 ? 0 : 2);
         return nearest == number && inCircle.getDistanceFromOrigin() <= 1;
     }
+
+    juce::Rectangle<int> placeBeside() const override { return allOnGlass() - padField.getPosition(); }
 
     bool counts() const { return press != Press::isOver; }
     void forgetPress()
@@ -366,8 +379,8 @@ StereoPad::StereoPad(const StereoArt& artToUse) : art(artToUse)
     setInterceptsMouseClicks(false, true);
     setBounds(padField);
     int number = 0;
-    for (const char* tooltip : {"Goes to the next value.", "Lowers the value by one small step. Hold to go on.",
-                                "Goes to the value before.", "Raises the value by one small step. Hold to go on."}) {
+    for (const char* tooltip : {"Goes to the next setting.", "Lowers the value by one small step. Hold to go on.",
+                                "Goes to the setting before.", "Raises the value by one small step. Hold to go on."}) {
         auto* added = sides.add(new Side(number++, *this));
         added->setTooltip(tooltip);
         addAndMakeVisible(added);

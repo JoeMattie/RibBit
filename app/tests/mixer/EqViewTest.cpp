@@ -111,6 +111,10 @@ TEST_CASE("the first and the last band can be a shelf, a pass or a bell, and a p
             rig.press("Band " + juce::String(band) + " " + name);
             CHECK(rig.eq().bands[static_cast<std::size_t>(band - 1)].type == type);
             CHECK(rig.box(band, "Gain").isEnabled() == (type != Type::pass));
+            const auto tooltip = rig.box(band, "Gain").getTooltip();
+            CHECK(tooltip.contains(band == 1 ? "80 Hz" : "10 kHz"));
+            CHECK(tooltip.contains("Drag") == (type != Type::pass));
+            CHECK(tooltip.endsWith("A band on Pass has no Gain. Shelf and Bell have one.") == (type == Type::pass));
             CHECK(rig.box(band, "Q").isEnabled());
         }
     }
@@ -520,7 +524,7 @@ TEST_CASE("the tones that go through the EQ move behind its curve, and only whil
         const auto image = rig.curve()->createComponentSnapshot(rig.curve()->getLocalBounds());
         return image.getPixelAt(place.x, place.y) == look::colour::page;
     };
-    const auto& watched = rig.app.engine.watchedEq();
+    const auto& watched = rig.app.engine.watchedSound();
     constexpr double ofTheNote = 262, low = -14; // Near the bottom, between the lines of the scale.
 
     rig.app.workspace.togglePlay();
@@ -565,7 +569,7 @@ TEST_CASE("the tones that go through the EQ move behind its curve, and only whil
     SUBCASE("they begin anew with the sound device")
     {
         const auto isSilent = [&] {
-            std::vector<float> left(WatchedEq::mostFrames), right(left);
+            std::vector<float> left(WatchedSound::mostFrames), right(left);
             watched.copyNewest({left, right});
             return std::ranges::all_of(left, [](float sample) { return juce::exactlyEqual(sample, 0.0f); });
         };

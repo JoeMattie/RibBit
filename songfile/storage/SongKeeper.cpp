@@ -369,7 +369,7 @@ public:
     void songOpened(SongState song, SongOrigin origin) override;
     void read(const fs::path& file, std::function<void(Result<ReadSong>)> then) override;
     void save(const fs::path& file, Agreed agreed, std::function<void(const SaveEnd&)> then) override;
-    SongToExport songToExport() const override { return {current, original, originalUnknown}; }
+    SongToExport songToExport() const override { return {songToWrite(), original, originalUnknown}; }
     void saveCopy(const SongToExport& song, const fs::path& file, Agreed agreed,
                   std::function<void(const SaveEnd&)> then) override;
     void renameFile(const fs::path& newFile, std::function<void(const RenameEnd&)> then) override;
@@ -439,6 +439,7 @@ private:
     void startCopy();
     void copyEnded(const Folder& from, std::uint64_t number, const Status& written);
     void forgetCopy();
+    SongState songToWrite() const { return asWritten && current ? asWritten(current) : current; }
 
     void tell(const KeeperTrouble& trouble);
     void tellFilesLeft(const Folder& from, const SaveEnd& end);
@@ -657,7 +658,7 @@ void FileSongKeeper::save(const fs::path& file, Agreed agreed, std::function<voi
     dot = true;
     startSave({++newestSave, current},
               {.folder = folder,
-               .song = current,
+               .song = songToWrite(),
                .file = file,
                .agreed = agreed,
                .original = original,
@@ -1102,7 +1103,7 @@ void FileSongKeeper::startCopy()
                           .openAs = parts.openAs,
                           .songBegan = songBegan,
                           .secondsSince1970 = parts.secondsSince1970()};
-    parts.copies([this, to = folder, song = current, number = copiedNumber, facts, canWrite] {
+    parts.copies([this, to = folder, song = songToWrite(), number = copiedNumber, facts, canWrite] {
         Status written = cannotStart(DiskResult::failed);
         if (canWrite) {
             const auto text = songToText(*song, *rules);

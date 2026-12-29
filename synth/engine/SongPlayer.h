@@ -159,14 +159,16 @@ public:
     /// Only this oscillator of its sound is heard from the next render() on, or all of them again.
     void setSolo(const std::optional<OscillatorSolo>& solo) { synth.setSolo(solo); }
 
-    /// What comes out of the EQ on screen goes there too. It has to last as long as the player.
-    void showEqTo(WatchedEq& watched) { watchedEq = &watched; }
+    /// What comes out of the EQ or the filter on screen goes there too. It has to last as long as the player.
+    void showSoundTo(WatchedSound& watched) { watchedSound = &watched; }
     /// The same for how much each compressor squashes.
     void showCompressorsTo(WatchedPlaces& watched) { watchedCompressors = &watched; }
     /// And for what goes through the one that is on screen.
     void showCompressorTo(WatchedCompressor& watched) { watchedCompressor = &watched; }
     /// And for how loud each reverb is.
     void showReverbsTo(WatchedPlaces& watched) { watchedReverbs = &watched; }
+    /// And for what the tracks send to the delay or the reverb that is on screen.
+    void showSendsTo(WatchedSends& watched) { watchedSends = &watched; }
 
     /// Replaces what is in `out`, which may be of any length.
     /// `times` learns when each step plays. `lastCommand` is the number of the last command from add().
@@ -250,10 +252,11 @@ private:
     Mixer mixer;
     TrackBuffers buffers;
     TrackBuffers earlierBuffers; ///< For what still sounds of a song that was open before.
-    WatchedEq* watchedEq = nullptr;
+    WatchedSound* watchedSound = nullptr;
     WatchedPlaces* watchedCompressors = nullptr;
     WatchedCompressor* watchedCompressor = nullptr;
     WatchedPlaces* watchedReverbs = nullptr;
+    WatchedSends* watchedSends = nullptr;
     HeardSettings heard; ///< Only for a song with automation.
     std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.
     int framesSinceSlide = 0; ///< Since what slides was moved last, or could have been. It begins anew with each step.
