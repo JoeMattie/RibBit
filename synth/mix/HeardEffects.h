@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Crusher.h"
 #include "core/model/Eq.h"
 #include "core/model/Gate.h"
 #include "core/model/Maximizer.h"
@@ -101,6 +102,16 @@ struct HeardPumper {
     friend bool operator==(const HeardPumper&, const HeardPumper&) = default;
 };
 
+struct HeardCrusher {
+    HeardValue bits; ///< It is rounded to whole ones, and so is the place of the rate in crusherHertz.
+    HeardValue rate;
+    HeardValue tone;   ///< In percent.
+    HeardValue volume; ///< In decibels.
+    bool isOn = true;
+
+    friend bool operator==(const HeardCrusher&, const HeardCrusher&) = default;
+};
+
 struct HeardMaximizer {
     HeardValue loudness; ///< In decibels, no longer in halves. The ceiling too.
     HeardValue ceiling;
@@ -167,6 +178,7 @@ HeardEq asHeard(const Eq& eq);
 HeardCompressor asHeard(const Compressor& compressor);
 HeardTubeDrive asHeard(const TubeDrive& drive);
 HeardPumper asHeard(const Pumper& pumper);
+HeardCrusher asHeard(const Crusher& crusher);
 HeardMaximizer asHeard(const Maximizer& maximizer);
 HeardGate asHeard(const Gate& gate);
 HeardTremolo asHeard(const Tremolo& tremolo);

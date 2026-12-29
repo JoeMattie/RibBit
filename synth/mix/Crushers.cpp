@@ -1,0 +1,188 @@
+#include "synth/mix/Crushers.h"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+namespace iconsequence {
+
+namespace {
+
+constexpr int allBits = 16;
+
+/// Of the sound. Then it still has one step up and one down, and a gap between. With two thirds, a square wave would be
+/// right between one step and two.
+constexpr float largestStep = 0.7f;
+
+constexpr float faintest = 0.00025f;    // -72 dB. Nothing quieter gets a step.
+constexpr double secondsUntilQuieter = 0.04;
+
+// In hertz.
+constexpr double darkestTone = 1000;
+constexpr double brightestTone = 25000;
+constexpr double letOutAbove = 10; // Every note, but no direct current.
+
+constexpr double restSeconds = 0.2;
+
+/// How much of a jump has come so many samples after it begins to show. It is a sinc that a cosine lets run out.
+template <std::size_t count>
+std::array<double, count + 1> shapeOfJump(double samples)
+{
+    constexpr double highest = 0.42; // Of the sample rate.
+    constexpr int parts = 16;
+    const double length = samples / static_cast<double>(count);
+    std::array<double, count + 1> shape{};
+    for (std::size_t place = 0; place < count; ++place) {
+        double sum = 0;
+        for (int part = 0; part < parts; ++part) {
+            const double fromMiddle = length * (static_cast<double>(place) + (part + 0.5) / parts) - samples / 2;
+            const double turn = 2 * std::numbers::pi * highest * fromMiddle; // Never 0, because the middle has no part.
+            sum += std::sin(turn) / turn * std::cos(std::numbers::pi * fromMiddle / samples);
+        }
+        shape[place + 1] = shape[place] + sum;
+    }
+    for (double& value : shape)
+        value /= shape.back();
+    return shape;
+}
+
+/// The sound between `second` and `third`, on a curve that also goes by their neighbours.
+float between(float first, float second, float third, float fourth, float way)
+{
+    const float bend = 2 * first - 5 * second + 4 * third - fourth;
+    const float turn = 3 * (second - third) + fourth - first;
+    return second + 0.5f * way * (third - first + way * (bend + way * turn));
+}
+
+float inSteps(float sound, float loudest, float steps)
+{
+    if (loudest < faintest)
+        return 0;
+    const float step = std::min(std::max(loudest, 1.0f) / steps, largestStep * loudest);
+    return step * std::min(std::max(-steps, std::round(sound / step)), steps);
+}
+
+} // namespace
+
+CrusherRates::CrusherRates(double sampleRateToUse)
+    : sampleRate(sampleRateToUse)
+    , framesOfRest(static_cast<int>(restSeconds * sampleRateToUse))
+    , louderLasts(static_cast<float>(std::exp(-1 / (secondsUntilQuieter * sampleRateToUse))))
+    , stillStep(static_cast<float>(1 - std::exp(-2 * std::numbers::pi * letOutAbove / sampleRateToUse)))
+{
+    const auto shape = shapeOfJump<samplesOfJump * placesInSample>(samplesOfJump);
+    for (std::size_t place = 0; place <= placesInSample; ++place)
+        for (std::size_t sample = 0; sample < samplesOfJump; ++sample) {
+            const double plain = sample >= samplesOfJump / 2 ? 1 : 0;
+            jumps[place][sample] = static_cast<float>(shape[sample * placesInSample + place] - plain);
+        }
+}
+
+CrusherRates::Jump CrusherRates::jumpAt(float early) const
+{
+    const float place = early * static_cast<float>(placesInSample);
+    const std::size_t before = std::min(static_cast<std::size_t>(place), placesInSample - 1);
+    const float way = place - static_cast<float>(before);
+    Jump jump;
+    for (std::size_t sample = 0; sample < samplesOfJump; ++sample)
+        jump[sample] = jumps[before][sample] + way * (jumps[before + 1][sample] - jumps[before][sample]);
+    return jump;
+}
+
+CrusherKnobs CrusherRates::knobsFor(int bits, int hertz, float tone, float volume) const
+{
+    const double brightness = darkestTone * std::pow(brightestTone / darkestTone, static_cast<double>(tone) / 100);
+    return {.framesPerHold = static_cast<float>(std::max(1.0, sampleRate / hertz)),
+        .steps = bits < allBits ? static_cast<float>(1 << (bits - 1)) : 0.0f,
+        .dull = tone < 100 ? static_cast<float>(std::exp(-2 * std::numbers::pi * brightness / sampleRate)) : 0.0f,
+        .gain = std::pow(10.0f, volume / 20)};
+}
+
+/// The two sides of a track take their samples at the same moments, or a sound in the middle would get wide.
+void Crushers::startAnew(std::size_t lane, const CrusherRates& rates)
+{
+    for (Ring* ring : {&past, &heldLater, &jumpsLater})
+        for (Lanes& frame : *ring)
+            frame[lane] = 0;
+    for (Lanes* each : {&held, &loudest, &dulled, &still})
+        (*each)[lane] = 0;
+    if (rests.awake(rates.framesOfRest)[lane ^ 1] == 0)
+        untilNext[lane / trackSides] = 2; // The first one is the first sample of the sound.
+}
+
+/// Takes the next sample of a track, if its time has come.
+void Crushers::hold(std::size_t track, const CrusherKnobs& knobs, const CrusherRates& rates)
+{
+    float& next = untilNext[track];
+    next -= 1;
+    if (next > 0)
+        return;
+    const bool isEveryOne = knobs.framesPerHold == 1;
+    const float early = isEveryOne ? 0.0f : std::min(-next, 1.0f);
+    const std::size_t left = trackSides * track;
+    const float loudestSide = std::max(loudest[left], loudest[left + 1]);
+    CrusherRates::Jump jump{};
+    if (!isEveryOne)
+        jump = rates.jumpAt(early);
+    for (std::size_t lane = left; lane < left + trackSides; ++lane) {
+        const auto before = [&](std::size_t frames) { return past[at(now - frames)][lane]; };
+        const float sound = early == 0 ? before(1) : between(before(3), before(2), before(1), before(0), 1 - early);
+        const float taken = knobs.steps == 0 ? sound : inSteps(sound, loudestSide, knobs.steps);
+        const float height = taken - held[lane];
+        held[lane] = taken;
+        for (std::size_t sample = 0; sample < jump.size(); ++sample)
+            jumpsLater[at(now + sample)][lane] += height * jump[sample];
+    }
+    next = isEveryOne ? 1 : next + knobs.framesPerHold;
+}
+
+// Where all lanes do the same, it works with copies, as in Tubes. So the compiler takes several of them at once.
+
+void Crushers::letThrough(Stretch& stretch, std::span<const CrusherKnobs> knobs, const CrusherRates& rates)
+{
+    for (std::size_t start = 0; start < knobs.size();) {
+        const std::size_t most = knobs.size() - start;
+        std::array<Lanes, mostFrames> heard;
+        const std::size_t frames = rests.listen(std::span(stretch.sounds).subspan(start, most),
+            std::span(stretch.inside).subspan(start, most), heard, rates.framesOfRest,
+            [&](std::size_t lane) { startAnew(lane, rates); });
+        const Lanes awake = rests.awake(rates.framesOfRest);
+        for (std::size_t frame = 0; frame < frames; ++frame, ++now) {
+            const CrusherKnobs knob = knobs[start + frame];
+            const Lanes sound = heard[frame];
+            past[at(now)] = sound;
+            for (std::size_t lane = 0; lane < laneCount; ++lane)
+                loudest[lane] = std::max(std::abs(sound[lane]), rates.louderLasts * loudest[lane]);
+            for (std::size_t track = 0; track < untilNext.size(); ++track)
+                hold(track, knob, rates);
+            heldLater[at(now + framesLate - 1)] = held;
+
+            const Lanes before = stretch.sounds[start + frame];
+            const Lanes inside = stretch.inside[start + frame];
+            const Lanes amount = stretch.amounts[start + frame];
+            const Lanes clean = past[at(now - framesLate)];
+            const Lanes plain = heldLater[at(now)];
+            const Lanes jumps = jumpsLater[at(now)];
+            jumpsLater[at(now)] = {};
+            Lanes result;
+            for (std::size_t lane = 0; lane < laneCount; ++lane) {
+                const float crushed = plain[lane] + jumps[lane];
+                dulled[lane] = crushed + knob.dull * (dulled[lane] - crushed);
+                still[lane] += rates.stillStep * (dulled[lane] - still[lane]);
+                const float through = knob.gain * (dulled[lane] - still[lane]);
+                const float late = clean[lane] + amount[lane] * (through - clean[lane]);
+                const float mixed = sound[lane] + inside[lane] * (awake[lane] * late - sound[lane]);
+                result[lane] = inside[lane] != 0 ? mixed : before[lane];
+            }
+            stretch.sounds[start + frame] = result;
+        }
+        start += frames;
+    }
+}
+
+bool Crushers::isSilent(const CrusherRates& rates) const
+{
+    return rests.isAllAtRest(rates.framesOfRest);
+}
+
+} // namespace iconsequence

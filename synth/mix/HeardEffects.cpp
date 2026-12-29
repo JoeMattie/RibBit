@@ -212,6 +212,15 @@ HeardPumper asHeard(const Pumper& pumper)
         .isOn = pumper.isOn};
 }
 
+HeardCrusher asHeard(const Crusher& crusher)
+{
+    return {.bits = valueOf(crusher.bits),
+        .rate = valueOf(crusher.rate),
+        .tone = valueOf(crusher.tone),
+        .volume = halvesOf(crusher.volume),
+        .isOn = crusher.isOn};
+}
+
 HeardMaximizer asHeard(const Maximizer& maximizer)
 {
     return {.loudness = halvesOf(maximizer.loudness),

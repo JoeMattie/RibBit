@@ -1,0 +1,97 @@
+#pragma once
+
+#include "synth/mix/HalfBand.h"
+#include "synth/mix/LaneRests.h"
+
+#include <array>
+#include <cstddef>
+#include <span>
+
+namespace iconsequence {
+
+/// What Bits, Rate, Tone and Volume make of the sound at one moment.
+struct CrusherKnobs {
+    float framesPerHold = 1; ///< So long each held sample stays. At 1, every sample counts.
+    float steps = 0;         ///< So many steps of loudness there are up to 0 dB. 0 for as many as the sound has.
+    float dull = 0;          ///< How much of the top goes away. At 0, nothing at all.
+    float gain = 1;
+};
+
+/// What the crushers need to know about the sample rate.
+struct CrusherRates {
+    explicit CrusherRates(double sampleRate);
+
+    /// `hertz` says how many samples are held each second. Tone is in percent, and Volume in decibels.
+    CrusherKnobs knobsFor(int bits, int hertz, float tone, float volume) const;
+
+    /// A sound that jumps between two samples cannot be written down as a jump, or it would have tones that belong to
+    /// the sample rate. So this many samples around it differ a little from a plain jump.
+    static constexpr std::size_t samplesOfJump = 6;
+    using Jump = std::array<float, samplesOfJump>;
+
+    /// What to add to each of them for a jump of 1. The jump is `early` before the fourth of them, from 0 to 1.
+    Jump jumpAt(float early) const;
+
+    double sampleRate;
+    int framesOfRest; ///< So long after the last sound, nothing is left that anybody could hear.
+    float louderLasts; ///< What is left of the loudest point after one frame.
+    float stillStep;   ///< The share of the way that direct current goes in one frame.
+
+private:
+    static constexpr std::size_t placesInSample = 64;
+    std::array<Jump, placesInSample + 1> jumps;
+};
+
+/// Holds samples of each side of four tracks and counts their loudness in steps, as an old console did. The false tones
+/// that this makes are what a person wants to hear, so only Tone takes any of them away. But they belong to the rate of
+/// the console alone. Each sample is taken and each jump is written down at its exact time, so that a song sounds the
+/// same at another sample rate.
+///
+/// The steps of loudness are as far apart as on a real console, but never farther than seven tenths of the sound itself.
+/// So a quiet sound gets rough and does not just go away, and a tail fades until there is silence.
+class Crushers {
+public:
+    static constexpr std::size_t mostFrames = 32;
+    using Knobs = CrusherKnobs;
+    using Rates = CrusherRates;
+
+    /// A few frames, each with all lanes. A sound of 1 is as loud as 0 dB. `inside` fades from the sound as it comes in
+    /// to what goes through here. Of that, `amounts` is the share that gets crushed, and the rest goes past.
+    struct Stretch {
+        std::array<Lanes, mostFrames> sounds{};
+        std::array<Lanes, mostFrames> inside{};
+        std::array<Lanes, mostFrames> amounts{};
+    };
+
+    /// Changes the sounds where they are. There is one of the knobs for each frame.
+    void letThrough(Stretch& stretch, std::span<const CrusherKnobs> knobs, const CrusherRates& rates);
+
+    /// Whether nothing would come any more without a new sound.
+    bool isSilent(const CrusherRates& rates) const;
+
+private:
+    /// Everything comes out so many frames late, because a jump begins to show before it is there.
+    static constexpr std::size_t framesLate = 4;
+    static constexpr std::size_t framesKept = 8; ///< A power of 2, so that places in the rings are quick to work out.
+    static constexpr std::size_t trackSides = 2;
+    using Ring = std::array<Lanes, framesKept>;
+
+    void startAnew(std::size_t lane, const CrusherRates& rates);
+    void hold(std::size_t track, const CrusherKnobs& knobs, const CrusherRates& rates);
+    static std::size_t at(std::size_t place) { return place % framesKept; }
+
+    LaneRests rests;
+    std::size_t now = 0; ///< Counts the frames, for the places in the rings.
+    Ring past{};
+    Ring heldLater{};  ///< What is held when each of the next frames comes out.
+    Ring jumpsLater{}; ///< What the jumps add to it.
+    Lanes held{};
+    Lanes loudest{}; ///< How far the sound has gone up or down lately.
+    Lanes dulled{};
+    Lanes still{}; ///< Direct current. A thin pulse gets some, because its low side is less than one step.
+
+    /// When each track takes its next sample, in frames from the one before last.
+    std::array<float, laneCount / trackSides> untilNext{};
+};
+
+} // namespace iconsequence
