@@ -326,6 +326,24 @@ TEST_CASE("the screen gets how far a gate is open, which changes no sound, and n
     CHECK(gates.take() == OpeningOfPlaces{});
 }
 
+TEST_CASE("the screen gets how loud the sound is that goes into a Tube drive, which changes no sound")
+{
+    WatchedPlaces loudness;
+    loudness.watch(true);
+    Chain unseen({strong, dirty}), seen(unseen.effects);
+    seen.onScreen.loudnessIn = &loudness;
+    const Sound loud = steady(longestBlock, zeroDecibels / 2);
+    CHECK((seen.play(loud) == unseen.play(loud)));
+    const Sound goingIn = Chain({strong}).play(loud);
+    LoudnessIntoPlaces expected{};
+    expected[effectPlaceCount + 1] = *std::ranges::max_element(goingIn) / zeroDecibels;
+    CHECK(loudness.take() == expected);
+
+    std::get<TubeDrive>(seen.effects[1]).isOn = false;
+    seen.play(loud);
+    CHECK(loudness.take() == LoudnessIntoPlaces{});
+}
+
 TEST_CASE("the screen gets what comes out of a filter, too, and only while that one is watched")
 {
     const ChainPlaces effects{strong, onlyHigh};

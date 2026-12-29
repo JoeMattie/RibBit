@@ -676,6 +676,59 @@ TEST_CASE("the screen gets how far each of two gates is open, and nothing from a
     }
 }
 
+TEST_CASE("the screen gets how loud the sound is that goes into each Tube drive: the loudest track, with its amount")
+{
+    constexpr int frames = 100;
+    Song song;
+    song.effects = {Compressor{}, TubeDrive{}, Eq{}, TubeDrive{}, Reverb{}, Pumper{}, NoEffect{}, TubeDrive{}};
+    for (const std::size_t place : {0u, 1u, 2u, 4u, 5u})
+        song.tracks[4].sends[place] = Volume{100};
+    song.tracks[0].sends[3] = Volume{50};
+    song.tracks[2].sends[3] = Volume{100};
+    EffectRack rack(sampleRate, frames);
+    TrackBuffers buffers(frames), earlierBuffers(frames);
+    WatchedPlaces screen;
+    screen.watch(true);
+    const auto now = [&](float level) {
+        const TrackBlocks tracks = buffers.blocks(frames);
+        const TrackBlocks earlier = earlierBuffers.blocks(frames);
+        for (std::size_t track = 0; track < tracks.size(); ++track) {
+            tracks[track].clear();
+            earlier[track].clear();
+        }
+        std::ranges::fill(tracks[0].left, level);
+        tracks[2].right[frames / 2] = -0.75f * level; // One sample is enough, on either side.
+        std::ranges::fill(tracks[6].left, 2 * level); // It goes nowhere.
+        screen.take();
+        const HeardRack wanted = rackOf(song);
+        rack.filter(tracks, earlier, wanted, std::nullopt, step, nullptr, nullptr, nullptr, nullptr, nullptr, &screen);
+        return screen.take();
+    };
+    song.tracks[4].sends[1] = Volume{0};
+    LoudnessIntoPlaces expected{};
+    expected[3] = 0.75f; // And not the half of track 1.
+    CHECK(now(fullLevel) == expected);
+    CHECK(now(0) == LoudnessIntoPlaces{});
+    song.tracks[0].sends[1] = Volume{100};
+    expected[1] = 1;
+    CHECK(now(fullLevel) == expected);
+
+    const auto checkThatOnlyTheOtherIsLeft = [&] {
+        expected[1] = 0;
+        CHECK(now(fullLevel) == expected);
+    };
+    SUBCASE("one is switched off")
+    {
+        std::get<TubeDrive>(song.effects[1]).isOn = false;
+        checkThatOnlyTheOtherIsLeft();
+    }
+    SUBCASE("another effect takes the place of one")
+    {
+        song.effects[1] = Compressor{};
+        checkThatOnlyTheOtherIsLeft();
+    }
+}
+
 TEST_CASE("the screen gets how loud each of two reverbs is by itself, until its tail has ended")
 {
     WatchedPlaces screen;

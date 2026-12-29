@@ -162,6 +162,7 @@ MixerPanel::~MixerPanel()
     context.engine.watchCompressors(false);
     context.engine.watchReverbs(false);
     context.engine.watchGates(false);
+    context.engine.watchLoudnessIn(false);
     context.sound.removeChangeListener(this);
     context.workspace.removeListener(this);
     context.songChanges.removeChangeListener(this);
@@ -952,6 +953,8 @@ void MixerPanel::showSong()
         showOpenings();
         maximizerNeedles.rest();
         showHeldBack();
+        loudnessIn.clear();
+        hits.forget();
         tones.rest();
     }
     stopDragOfAnother();
@@ -979,6 +982,7 @@ void MixerPanel::moveWithSound()
     followReverbs(now);
     followPlace(now);
     followGates(now);
+    followHits(now);
     tones.update(now, showsLessMovement());
     if (open)
         open->view.moveWithSound();
@@ -1039,10 +1043,8 @@ void MixerPanel::followPlace(LiveEngine::Clock::time_point now)
     const PlayPosition playhead = context.workspace.playhead();
     const int step = playhead.step;
     const PlayDirection direction = context.workspace.direction();
-    // From Stop on, although the end of the sound can take a moment to the ears.
-    const bool isHeard = context.workspace.isPlaying() && heard.state == PlayState::playing;
     std::optional<LineMotion::Step> stepNow;
-    if (isHeard && isMakingSound(context.engine, now))
+    if (isPlayingNow(now))
         stepNow = motion.stepNow(heard);
     if (stepNow)
         pumperPictures.play(step, mixer::halfStepsAt(*stepNow, direction), direction);
@@ -1069,6 +1071,13 @@ void MixerPanel::followPlace(LiveEngine::Clock::time_point now)
     }
 }
 
+// Not any more from Stop on, although the end of the sound can take a moment to the ears.
+bool MixerPanel::isPlayingNow(LiveEngine::Clock::time_point now) const
+{
+    return context.workspace.isPlaying() && context.heard.heard().state == PlayState::playing &&
+           isMakingSound(context.engine, now);
+}
+
 void MixerPanel::showNeedles()
 {
     for (int place = 0; place < cards.size(); ++place) {
@@ -1092,6 +1101,22 @@ void MixerPanel::showOpenings()
 {
     for (int place = 0; place < cards.size(); ++place)
         cards[place]->showOpening(openings.decibels()[static_cast<size_t>(place)]);
+}
+
+// While the song plays, the flaps of a tube drive move with what goes into it. They show what it does to the sound, so
+// they go on with less movement. At rest they show Drive.
+void MixerPanel::followHits(LiveEngine::Clock::time_point now)
+{
+    const auto isOneInView = [this](const auto* card) { return card->hasFlaps() && shelf.isInView(*card); };
+    context.engine.watchLoudnessIn(std::any_of(cards.begin(), cards.end(), isOneInView));
+    loudnessIn.update(context.engine.takeLoudnessIn(), now, context.heard.delaySeconds());
+    const bool isPlaying = isPlayingNow(now);
+    if (isPlaying)
+        hits.follow(loudnessIn.decibels(), now);
+    else
+        hits.forget();
+    for (int place = 0; place < cards.size(); ++place)
+        cards[place]->showHit(isPlaying ? std::optional{hits.shares()[static_cast<size_t>(place)]} : std::nullopt);
 }
 
 /// What Undo changes in another rack comes into view as well, unless the large view shows it already.

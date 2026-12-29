@@ -3,6 +3,7 @@
 #include "RackRig.h"
 #include "WantsDrawing.h"
 #include "mixer/pedals/BoardEq.h"
+#include "mixer/pedals/ToadFilter.h"
 
 using namespace iconsequence;
 using mixer::HeardTones;
@@ -254,4 +255,86 @@ TEST_CASE("the sound and the frog draw only their own part of the pedal again, a
     CHECK(drawnBy([&] { card.openMouth(true); }) == rig.design->frog);
     CHECK(drawnBy([&] { card.openMouth(true); }).isEmpty());
     card.setCachedComponentImage(nullptr);
+}
+
+namespace {
+// This filter lets all through.
+struct ToadRig : TonesRig {
+    ToadRig() : TonesRig(TrackFilter{.cutoff = Cutoff{Cutoff::highest}}, mixer::toadFilter()) {}
+
+    // What is another one than at rest while only this column of HeardTones is loud.
+    juce::Rectangle<int> changedBy(size_t loudColumn)
+    {
+        auto levels = allAt(HeardTones::bottom);
+        levels[loudColumn] = -6;
+        card("FX 1").showTones(levels, true);
+        const auto now = screen();
+        juce::Rectangle<int> changed;
+        for (int y = 0; y < now.getHeight(); ++y)
+            for (int x = 0; x < now.getWidth(); ++x)
+                if (now.getPixelAt(x, y) != atRest.getPixelAt(x, y))
+                    changed = changed.getUnion({x, y, 1, 1});
+        return changed;
+    }
+    int pixelsOfSound()
+    {
+        const auto now = screen();
+        int count = 0;
+        for (int y = 0; y < now.getHeight(); ++y)
+            for (int x = 0; x < now.getWidth(); ++x)
+                count += now.getPixelAt(x, y) != atRest.getPixelAt(x, y) ? 1 : 0;
+        return count;
+    }
+};
+} // namespace
+
+TEST_CASE("the sound moves behind the curve of the filter's pedal, also with less movement, and rests after Stop")
+{
+    for (const bool isLess : {false, true}) {
+        CAPTURE(isLess);
+        ToadRig rig;
+        rig.panel->showsLessMovement = [isLess] { return isLess; };
+        rig.hearAWhile();
+        CHECK(rig.isAtRest());
+        rig.play();
+        CHECK_FALSE(rig.isAtRest());
+        rig.stop();
+        CHECK(rig.isAtRest());
+    }
+}
+
+TEST_CASE("low tones stand at the left of the filter's screen, and high ones at the right")
+{
+    ToadRig rig;
+    const auto low = rig.changedBy(100), high = rig.changedBy(300);
+    REQUIRE_FALSE(low.isEmpty());
+    REQUIRE_FALSE(high.isEmpty());
+    CHECK(low.getRight() < high.getX());
+    CHECK(low.getWidth() < 12); // A few of 244 pixels.
+    CHECK(low.getY() < 12);     // Nearly at full scale.
+}
+
+TEST_CASE("the sound on the filter's screen grows with Gain, and the curve stays where it is")
+{
+    ToadRig rig;
+    rig.play();
+    const int before = rig.pixelsOfSound();
+    rig.change(setEffect(0, TrackFilter{.cutoff = Cutoff{Cutoff::highest}, .gain = FilterGain{FilterGain::highest}}));
+    rig.hearAWhile();
+    CHECK(rig.pixelsOfSound() > before * 5 / 4);
+    rig.stop();
+    CHECK(rig.isAtRest());
+}
+
+TEST_CASE("the screen of a filter that is off stays dark")
+{
+    ToadRig rig;
+    rig.play();
+    rig.change(switchEffect(0, false));
+    rig.hearAWhile(); // It fades out.
+    const auto dark = rig.screen();
+    const auto before = rig.framesFor(0);
+    rig.hearAWhile();
+    CHECK(rig.framesFor(0) == before);
+    CHECK(areAlike(rig.screen(), dark));
 }
