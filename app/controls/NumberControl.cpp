@@ -8,13 +8,14 @@ constexpr int pauseAfterWheel = 500; // In milliseconds, as for the volumes.
 } // namespace
 
 NumberControl::NumberControl(const juce::String& name, const juce::String& explanation, Range rangeToUse)
-    : range(rangeToUse), current(rangeToUse.usual)
+    : range(rangeToUse),
+      current(rangeToUse.usual),
+      tooltip(explanation + ", from " + juce::String(range.lowest) + " to " + juce::String(range.highest))
 {
     setName(name);
-    const auto tooltip = explanation + ", from " + juce::String(range.lowest) + " to " + juce::String(range.highest);
+    setNeededFirst({});
 
     number.setTitle(name + " number");
-    number.setTooltip(tooltip + ". Click to type");
     number.setFont(look::font::readout());
     number.setJustificationType(juce::Justification::centred);
     look::setColour(number, juce::Label::backgroundColourId, &look::Skin::page);
@@ -38,7 +39,6 @@ NumberControl::NumberControl(const juce::String& name, const juce::String& expla
     addAndMakeVisible(number);
 
     slider.setTitle(name);
-    slider.setTooltip(tooltip);
     slider.setRange(range.lowest, range.highest, 1);
     slider.setDoubleClickReturnValue(true, range.usual);
     slider.setMouseClickGrabsKeyboardFocus(false);
@@ -63,6 +63,12 @@ NumberControl::NumberControl(const juce::String& name, const juce::String& expla
     addAndMakeVisible(slider);
 
     show(current);
+}
+
+void NumberControl::setNeededFirst(const juce::String& what)
+{
+    number.setTooltip(tooltip + ". " + (what.isEmpty() ? "Click to type" : what));
+    slider.setTooltip(what.isEmpty() ? tooltip : tooltip + ". " + what);
 }
 
 void NumberControl::show(int value)

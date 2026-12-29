@@ -1,6 +1,8 @@
 #include "PageWithButtons.h"
 #include "controls/ControlsArea.h"
 
+#include <map>
+
 using namespace iconsequence;
 using namespace iconsequence::test;
 
@@ -136,6 +138,54 @@ TEST_CASE("Arm stands exactly where the velocity is on the front")
     rig.workspace.showSide(PatternSide::automation);
     CHECK(find(rig.page, "Arm automation note").isShowing());
     CHECK(rig.placeOfButton("Arm automation note") == velocity);
+}
+
+TEST_CASE("what is grey only because the mixer covers the notes says that it has to be closed first")
+{
+    RowsPage rig;
+    rig.put(2, 4, noteWith(60));
+    rig.workspace.select(SlotRect::single({2, 4}));
+    rig.workspace.copy();
+    rig.deliverChanges();
+    const auto saysIt = [](ToolButton& button) { return button.getTooltip().contains("Close the Mixer first"); };
+    const auto buttons = rig.all<ToolButton>();
+    std::map<const ToolButton*, bool> wasEnabled;
+    for (auto* button : buttons) {
+        wasEnabled[button] = button->isEnabled();
+        CHECK_FALSE(saysIt(*button));
+    }
+    auto& velocity = find<juce::Slider>(rig.controls, "Velocity");
+    auto& number = find<juce::Label>(rig.controls, "Velocity number");
+    const auto ofVelocity = velocity.getTooltip(), ofNumber = number.getTooltip();
+
+    rig.clickButton("Mixer");
+    REQUIRE(rig.isPanelOpen());
+    juce::StringArray waiting;
+    for (auto* button : buttons) {
+        CAPTURE(button->getTitle());
+        const bool isGreyForMixer = wasEnabled[button] && !button->isEnabled();
+        if (isGreyForMixer)
+            waiting.add(button->getTitle());
+        CHECK((saysIt(*button) || !isGreyForMixer));
+        CHECK_FALSE((saysIt(*button) && button->isEnabled()));
+    }
+    for (const char* title : {"Automation", "Glide", "Select track", "Select all", "Cut", "Copy", "Paste", "Clear",
+                              "Clone notes", "Clone notes to the right", "Step back", "Step forward"}) {
+        CAPTURE(juce::String{title});
+        CHECK(waiting.contains(title));
+    }
+    CHECK(find(rig.page, "Automation").getTooltip().endsWith("the sound of the song. Close the Mixer first"));
+    CHECK_FALSE(find(rig.page, "Redo").isEnabled());
+    CHECK_FALSE(find(rig.page, "Redo").getTooltip().contains("Mixer")); // There is nothing to redo, also without it.
+    CHECK(velocity.getTooltip() == ofVelocity + ". Close the Mixer first");
+    CHECK(number.getTooltip().endsWith(". Close the Mixer first"));
+
+    rig.clickButton("Mixer");
+    REQUIRE_FALSE(rig.isPanelOpen());
+    for (auto* button : buttons)
+        CHECK_FALSE(saysIt(*button));
+    CHECK(velocity.getTooltip() == ofVelocity);
+    CHECK(number.getTooltip() == ofNumber);
 }
 
 TEST_CASE("while the mixer covers the notes, an armed note stays armed, Arm works, and Automation waits")

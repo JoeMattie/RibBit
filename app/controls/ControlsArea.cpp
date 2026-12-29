@@ -249,6 +249,11 @@ void ControlsArea::refresh()
     glide.setEnabled(isGliding.has_value());
     glide.setOn(isGliding.value_or(false));
 
+    const auto neededFirst = neededToReachNotes(workspace);
+    velocity.setNeededFirst(neededFirst);
+    for (auto* button : {&automation, &glide, &cut, &copy, &paste, &selectTrack, &selectAll})
+        button->setNeededFirst(neededFirst);
+
     paste.setEnabled(canEdit && workspace.canPaste());
     for (auto* button : {&cut, &copy, &selectTrack, &selectAll})
         button->setEnabled(canSelect);
