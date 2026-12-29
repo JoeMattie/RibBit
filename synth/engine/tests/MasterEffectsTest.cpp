@@ -161,6 +161,7 @@ TEST_CASE("the last note of a song that is left keeps the effects of its Master"
     {
         song.masterEffects = {Amp{.gain = AmpGain{80}, .volume = AmpVolume{AmpVolume::lowest}}};
     }
+    SUBCASE("a crusher") { song.masterEffects = {Crusher{.volume = CrusherVolume{CrusherVolume::lowest}}}; }
     const auto lastNote = [](const Song& leaving, bool isLeft) {
         Rig rig(leaving);
         rig.engine.play({0, 0});
@@ -255,6 +256,7 @@ TEST_CASE("each Play out of silence sounds the same with effects on Master")
     SUBCASE("a gate") { effects[3] = Gate{.threshold = GateThreshold{-40}, .attack = GateAttack{100}}; }
     SUBCASE("a tremolo") { effects[3] = Tremolo{.steps = TremoloSteps{3}}; }
     SUBCASE("a fuzz") { effects[3] = Fuzz{.drive = FuzzDrive{80}}; }
+    SUBCASE("a crusher") { effects[3] = Crusher{}; }
     Rig rig(withMaster(songWithNotes(50), effects));
     const Sound first = played(rig.engine);
     rig.engine.stop();

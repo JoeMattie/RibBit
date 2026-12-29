@@ -397,6 +397,10 @@ TEST_CASE("an effect that is turned down or off adds no silence at the end")
     CHECK(exported(song).left.size() == dry.left.size());
     song.effects[0] = Tremolo{.isOn = false};
     CHECK(exported(song).left == dry.left);
+    song.effects[0] = Crusher{.volume = CrusherVolume{CrusherVolume::lowest}};
+    CHECK(exported(song).left != dry.left);
+    song.effects[0] = Crusher{.isOn = false};
+    CHECK(exported(song).left == dry.left);
     song.effects[0] = TubeDrive{}; // Its Volume of 0 dB silences nothing, and neither does a lower one.
     const Sound dirty = exported(song);
     CHECK(dirty.left != dry.left);

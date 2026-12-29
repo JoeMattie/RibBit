@@ -10,6 +10,7 @@
 #include "pedals/BoardEq.h"
 #include "pedals/ConsoleFuzz.h"
 #include "pedals/DinerTremolo.h"
+#include "pedals/EightBitHero.h"
 #include "pedals/GlassDelay.h"
 #include "pedals/GrandTouringAmp.h"
 #include "pedals/HotRodDrive.h"
@@ -152,6 +153,37 @@ EffectSetting frequency(const char* id, const char* name, const char* explanatio
         [](int notch) { return hertzText(frequencyAt<member>(notch)); }};
     // The point in the large view of a filter goes to every frequency.
     result.exactText = [](const Effect& effect) { return hertzText((std::get<Kind>(effect).*member).value()); };
+    return result;
+}
+
+// A frequency with Off below its lowest, for a member that is empty when it is off.
+template <auto member>
+EffectSetting frequencyOrOff(const char* id, const char* name, const char* explanation)
+{
+    using Kind = decltype(kindWith(member));
+    using Frequency = typename decltype(valueIn(member))::value_type;
+    using Scale = Notches<Frequency>;
+    EffectSetting result{
+        id,
+        name,
+        explanation,
+        0,
+        Scale::highest() + 1,
+        [](const Effect& effect) {
+            const auto& chosen = std::get<Kind>(effect).*member;
+            return chosen ? Scale::of(*chosen) + 1 : 0;
+        },
+        [](Effect& effect, int place) {
+            auto& chosen = std::get<Kind>(effect).*member;
+            chosen.reset();
+            if (place > 0)
+                chosen = Frequency{Scale::frequencyAt(place - 1)};
+        },
+        [](int place) { return place == 0 ? juce::String{"Off"} : hertzText(Scale::frequencyAt(place - 1)); }};
+    result.exactText = [](const Effect& effect) {
+        const auto& chosen = std::get<Kind>(effect).*member;
+        return chosen ? hertzText(chosen->value()) : juce::String{"Off"};
+    };
     return result;
 }
 
@@ -462,6 +494,76 @@ EffectKind fuzz()
     return kind;
 }
 
+// The slider goes from one of crusherHertz to the next. A song from elsewhere can have a rate between two of them. Then
+// the nearest one sounds, and the pedal shows that one.
+EffectSetting crusherRate()
+{
+    return {"rate_hz",
+            "Rate",
+            "How many samples the sound has in a second. With fewer it gets duller and has more false tones, as in an "
+            "old game console",
+            0,
+            static_cast<int>(crusherHertz.size()) - 1,
+            [](const Effect& effect) {
+                const int hertz = nearestCrusherHertz(std::get<Crusher>(effect).rate.value());
+                return static_cast<int>(std::ranges::find(crusherHertz, hertz) - crusherHertz.begin());
+            },
+            [](Effect& effect, int place) {
+                std::get<Crusher>(effect).rate = CrusherRate{crusherHertz[static_cast<size_t>(place)]};
+            },
+            [](int place) { return hertzText(crusherHertz[static_cast<size_t>(place)]); }};
+}
+
+bool hasFewerSamples(const Effect& effect)
+{
+    return nearestCrusherHertz(std::get<Crusher>(effect).rate.value()) < CrusherRate::highest;
+}
+
+bool isCrushing(const Effect& effect)
+{
+    return std::get<Crusher>(effect).bits.value() < CrusherBits::highest || hasFewerSamples(effect);
+}
+
+EffectSetting onlyWhile(bool (*counts)(const Effect&), EffectSetting setting)
+{
+    setting.counts = counts;
+    return setting;
+}
+
+EffectKind crusher()
+{
+    EffectKind result{
+        "Crusher",
+        Crusher{},
+        {
+            {{setting<&Crusher::bits>("bits", "Bits",
+                                      "How many bits each sample has. With fewer the sound gets rougher. With 16 and a "
+                                      "Rate of 48 kHz it stays as it was",
+                                      [](int count) { return juce::String{count}; })}},
+            {{crusherRate()}},
+            {{onlyWhile(hasFewerSamples,
+                        setting<&Crusher::jitter>("jitter", "Jitter",
+                                                  "Shakes the samples, so the false tones of a low Rate turn into a "
+                                                  "soft noise. With a Rate of 48 kHz it changes nothing",
+                                                  percent))}},
+            {{onlyWhile(isCrushing,
+                        setting<&Crusher::tone>(
+                            "tone", "Tone", "How bright the crushed sound is. At 100% it keeps all of its sharp edges",
+                            percent))}},
+            {{onlyWhile(isCrushing,
+                        frequencyOrOff<&Crusher::cleanBass>(
+                            "clean_bass", "Clean bass",
+                            "Everything below this stays as it was, so a bass or a kick keeps its weight. Off, the "
+                            "whole sound gets crushed"))}},
+            {{setting<&Crusher::volume>(
+                "volume", "Volume", "How loud it comes out. Bits alone hardly makes it louder or quieter", gainText)}},
+        },
+        "Tracks go through this effect"};
+    result.width = eightBitHeroWidth;
+    result.pedal = eightBitHero;
+    return result;
+}
+
 // It is in steps, or in hertz without Sync. Each has an amount of its own, as the gap of a reverb.
 EffectRow pumperSpeed()
 {
@@ -698,9 +800,9 @@ std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
 
 const std::vector<EffectKind>& effectKinds()
 {
-    static const std::vector<EffectKind> kinds{delay(),     reverb(), filter(), eq(),     compressor(),
-                                               tubeDrive(), amp(),    fuzz(),   pumper(), gate(),
-                                               tremolo(),   maximizer()};
+    static const std::vector<EffectKind> kinds{delay(),     reverb(),  filter(), eq(),      compressor(),
+                                               tubeDrive(), amp(),     fuzz(),   crusher(), pumper(),
+                                               gate(),      tremolo(), maximizer()};
     return kinds;
 }
 

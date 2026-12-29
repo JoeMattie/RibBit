@@ -166,6 +166,13 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardFuzz::fuzz>,
     write<&HeardFuzz::tone>,
     write<&HeardFuzz::volume, 2>,
+    write<&HeardCrusher::isOn>,
+    write<&HeardCrusher::bits>,
+    write<&HeardCrusher::rate>,
+    write<&HeardCrusher::jitter>,
+    write<&HeardCrusher::tone>,
+    write<&HeardCrusher::cleanBass>,
+    write<&HeardCrusher::volume, 2>,
     write<&HeardMaximizer::isOn>,
     write<&HeardMaximizer::loudness, 2>,
     write<&HeardMaximizer::ceiling, 2>,
@@ -321,6 +328,17 @@ HeardFuzz asHeard(const Fuzz& fuzz)
         .tone = valueOf(fuzz.tone),
         .volume = halvesOf(fuzz.volume),
         .isOn = fuzz.isOn};
+}
+
+HeardCrusher asHeard(const Crusher& crusher)
+{
+    return {.bits = valueOf(crusher.bits),
+        .rate = valueOf(crusher.rate),
+        .jitter = valueOf(crusher.jitter),
+        .tone = valueOf(crusher.tone),
+        .cleanBass = crusher.cleanBass ? valueOf(*crusher.cleanBass) : HeardValue{0},
+        .volume = halvesOf(crusher.volume),
+        .isOn = crusher.isOn};
 }
 
 HeardMaximizer asHeard(const Maximizer& maximizer)

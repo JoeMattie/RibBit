@@ -1055,6 +1055,76 @@ TEST_CASE("nothing that happens to a tremolo clicks, and it does not click by it
     }
 }
 
+/// Fewer bits and a lower rate are heard above 8 kHz all the time. With these, hardly anything is, so a click stands
+/// out.
+TEST_CASE("nothing that happens to a crusher clicks")
+{
+    constexpr Crusher nearlyClean{.bits = CrusherBits{12}, .rate = CrusherRate{32000}};
+    bool isOnMaster = false;
+    SUBCASE("in the rack") {}
+    SUBCASE("on Master") { isOnMaster = true; }
+    const auto placeIn = [=](Song& song) -> Effect& { return isOnMaster ? song.masterEffects[1] : song.effects[1]; };
+    Song song = songWithEchoes();
+    placeIn(song) = nearlyClean;
+    song.tracks[0].sends[1] = Volume{100};
+    const auto put = [&](const Effect& effect) { return edit([=](Song& edited) { placeIn(edited) = effect; }); };
+    const auto turn = [&](const std::function<void(Crusher&)>& change) {
+        Crusher crusher = nearlyClean;
+        change(crusher);
+        return put(crusher);
+    };
+    const auto inTurn = [](const Change& first, double seconds, const Change& second) -> Change {
+        return [=](Tape& tape) {
+            first(tape);
+            tape.recordSeconds(seconds);
+            second(tape);
+        };
+    };
+    const Change off = turn([](Crusher& crusher) { crusher.isOn = false; });
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"amount to 0", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{0}; })},
+        {"amount to 50", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{50}; })},
+        {"another one put in", edit([&](Song& edited) {
+             edited.effects[2] = nearlyClean;
+             edited.masterEffects[2] = nearlyClean;
+             edited.tracks[0].sends[2] = Volume{100};
+         })},
+        {"bits", turn([](Crusher& crusher) { crusher.bits = CrusherBits{11}; })},
+        {"rate", turn([](Crusher& crusher) { crusher.rate = CrusherRate{40000}; })},
+        {"nothing to crush any more", turn([](Crusher& crusher) {
+             crusher.bits = CrusherBits{CrusherBits::highest};
+             crusher.rate = CrusherRate{CrusherRate::highest};
+         })},
+        {"dark", turn([](Crusher& crusher) { crusher.tone = CrusherTone{0}; })},
+        {"bright", turn([](Crusher& crusher) { crusher.tone = CrusherTone{100}; })},
+        {"clean bass", turn([](Crusher& crusher) { crusher.cleanBass = CrusherBass{200}; })},
+        {"loud", turn([](Crusher& crusher) { crusher.volume = CrusherVolume{12}; })}, // The limiter leaves this alone.
+        {"quiet", turn([](Crusher& crusher) { crusher.volume = CrusherVolume{CrusherVolume::lowest}; })},
+        {"taken out", put(NoEffect{})},
+        {"off", off},
+        {"off and on", inTurn(off, 0.002, put(nearlyClean))},
+        {"off and on again later", inTurn(off, 0.05, put(nearlyClean))},
+        {"a filter instead", put(TrackFilter{.cutoff = Cutoff{400}})},
+        {"a delay instead", put(usual)},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"Stop", [](Tape& tape) { tape.player.stop(); }},
+        {"another song without a crusher", [](Tape& tape) {
+             Song other = songWithEchoes();
+             other.identity = Identity();
+             tape.change(other);
+         }},
+    };
+    for (const int pitch : {48, 60}) {
+        CAPTURE(pitch);
+        for (const Named& each : all) {
+            CAPTURE(each.name);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
+        CHECK(worstClick(songWithEchoes(), put(nearlyClean), pitch) < limit);
+    }
+}
+
 TEST_CASE("nothing that happens to a gate clicks, and it does not click by itself")
 {
     constexpr Gate quick{.threshold = GateThreshold{-12},

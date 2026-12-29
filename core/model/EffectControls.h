@@ -74,6 +74,8 @@ inline constexpr int filterSlopeVersion = 29;
 inline constexpr int filterWobbleVersion = 29;
 /// The same for one with Follow or a Sidechain.
 inline constexpr int filterFollowVersion = 29;
+/// Of a song with a crusher.
+inline constexpr int crusherVersion = 29;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
@@ -108,7 +110,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 108;
+inline constexpr std::size_t effectControlCount = 115;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

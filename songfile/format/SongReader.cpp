@@ -153,6 +153,7 @@ private:
     Tremolo readTremolo(const std::string& part, JsonValue source);
     Amp readAmp(const std::string& part, JsonValue source);
     Fuzz readFuzz(const std::string& part, JsonValue source);
+    Crusher readCrusher(const std::string& part, JsonValue source);
     Maximizer readMaximizer(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
@@ -476,6 +477,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readAmp(part, fields.object("settings")));
     if (kind.text() == "fuzz")
         return withSwitch(readFuzz(part, fields.object("settings")));
+    if (kind.text() == "crusher")
+        return withSwitch(readCrusher(part, fields.object("settings")));
     if (kind.text() == "maximizer")
         return withSwitch(readMaximizer(part, fields.object("settings")));
     if (const auto laterKind = kind.text())
@@ -735,6 +738,25 @@ Fuzz SongReader::readFuzz(const std::string& part, JsonValue source)
     fuzz.volume = readParts(fields, "volume", fuzz.volume, 2);
     notes.add(part, fields);
     return fuzz;
+}
+
+Crusher SongReader::readCrusher(const std::string& part, JsonValue source)
+{
+    Crusher crusher;
+    if (!source.exists())
+        return crusher;
+    FieldReader fields(source, {"bits", "rate_hz", "jitter", "tone", "clean_bass", "volume"});
+    crusher.bits = fields.bounded("bits", crusher.bits);
+    crusher.rate = fields.bounded("rate_hz", crusher.rate);
+    crusher.jitter = fields.bounded("jitter", crusher.jitter);
+    crusher.tone = fields.bounded("tone", crusher.tone);
+    if (const auto hertz = fields.has("clean_bass") // A file leaves it out when it is off.
+            ? fields.nearest("clean_bass", CrusherBass::lowest, CrusherBass::highest)
+            : std::nullopt)
+        crusher.cleanBass = CrusherBass{*hertz};
+    crusher.volume = readParts(fields, "volume", crusher.volume, 2);
+    notes.add(part, fields);
+    return crusher;
 }
 
 Maximizer SongReader::readMaximizer(const std::string& part, JsonValue source)

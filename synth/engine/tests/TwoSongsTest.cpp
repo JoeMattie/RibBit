@@ -485,6 +485,8 @@ TEST_CASE("after any silence a song sounds just as if it had been worked out all
     SUBCASE("with such a gate on Master") { song.masterEffects[2] = slow; }
     SUBCASE("with a tremolo") { song.effects[0] = Tremolo{.steps = TremoloSteps{5}}; }
     SUBCASE("with a tremolo on Master") { song.masterEffects[2] = Tremolo{.sync = false}; }
+    SUBCASE("with a crusher") { song.effects[0] = Crusher{}; }
+    SUBCASE("with a crusher on Master") { song.masterEffects[2] = Crusher{}; }
     SUBCASE("with a reverb") { song.effects[0] = Reverb{.length = ReverbLength{600}}; }
     SUBCASE("with a filter in the rack that rings for long")
     {

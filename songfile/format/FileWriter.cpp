@@ -138,6 +138,8 @@ int versionFor(const Effect& effect)
         return amp->sweetSpot == Amp{}.sweetSpot ? ampVersion : sweetSpotVersion;
     if (std::holds_alternative<Fuzz>(effect))
         return fuzzVersion;
+    if (std::holds_alternative<Crusher>(effect))
+        return crusherVersion;
     if (std::holds_alternative<Maximizer>(effect))
         return maximizerVersion;
     return effectsVersion;
@@ -191,6 +193,7 @@ private:
     void writeEffect(const Tremolo& tremolo);
     void writeEffect(const Amp& amp);
     void writeEffect(const Fuzz& fuzz);
+    void writeEffect(const Crusher& crusher);
     void writeEffect(const Maximizer& maximizer);
     void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed, const SoundOrigin& origin);
     void writeOrigin(const SoundOrigin& origin);
@@ -624,6 +627,22 @@ void FileWriter::writeEffect(const Fuzz& fuzz)
     whole("tone", fuzz.tone.value());
     json.name("volume");
     json.number(fuzz.volume.value() / 2.0);
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Crusher& crusher)
+{
+    writeKind("crusher", crusher.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("bits", crusher.bits.value());
+    whole("rate_hz", crusher.rate.value());
+    whole("jitter", crusher.jitter.value());
+    whole("tone", crusher.tone.value());
+    if (crusher.cleanBass)
+        whole("clean_bass", crusher.cleanBass->value());
+    json.name("volume");
+    json.number(crusher.volume.value() / 2.0);
     json.endObject();
 }
 

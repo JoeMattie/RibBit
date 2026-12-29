@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/Amp.h"
+#include "core/model/Crusher.h"
 #include "core/model/Eq.h"
 #include "core/model/Fuzz.h"
 #include "core/model/Gate.h"
@@ -147,6 +148,18 @@ struct HeardFuzz {
     friend bool operator==(const HeardFuzz&, const HeardFuzz&) = default;
 };
 
+struct HeardCrusher {
+    HeardValue bits;   ///< It is rounded to whole ones.
+    HeardValue rate;   ///< In hertz. The nearest of crusherHertz counts.
+    HeardValue jitter; ///< In percent, as the next one.
+    HeardValue tone;
+    HeardValue cleanBass{0}; ///< In hertz. 0 is off.
+    HeardValue volume; ///< In decibels.
+    bool isOn = true;
+
+    friend bool operator==(const HeardCrusher&, const HeardCrusher&) = default;
+};
+
 struct HeardMaximizer {
     HeardValue loudness; ///< In decibels, no longer in halves. The ceiling too.
     HeardValue ceiling;
@@ -181,7 +194,7 @@ struct HeardTremolo {
 };
 
 using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor,
-    HeardTubeDrive, HeardPumper, HeardGate, HeardTremolo, HeardAmp, HeardFuzz, HeardMaximizer>;
+    HeardTubeDrive, HeardPumper, HeardGate, HeardTremolo, HeardAmp, HeardFuzz, HeardCrusher, HeardMaximizer>;
 
 /// Not for an effect that is off, and not for an empty place.
 inline bool isSwitchedOn(const HeardEffect& effect)
@@ -282,6 +295,7 @@ HeardTubeDrive asHeard(const TubeDrive& drive);
 HeardPumper asHeard(const Pumper& pumper);
 HeardAmp asHeard(const Amp& amp);
 HeardFuzz asHeard(const Fuzz& fuzz);
+HeardCrusher asHeard(const Crusher& crusher);
 HeardMaximizer asHeard(const Maximizer& maximizer);
 HeardGate asHeard(const Gate& gate);
 HeardTremolo asHeard(const Tremolo& tremolo);
