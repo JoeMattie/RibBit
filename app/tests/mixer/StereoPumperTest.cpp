@@ -5,6 +5,7 @@
 #include "MixerRig.h"
 #include "PurpleEdge.h"
 #include "mixer/MixerButton.h"
+#include "mixer/pedals/StepPictures.h"
 #include "mixer/pedals/StereoControls.h"
 #include "mixer/pedals/StereoPumper.h"
 
@@ -1000,8 +1001,19 @@ struct DancingRig : StereoRig {
         card.danceTo(halfSteps);
         return card.createComponentSnapshot(noBars, true, 2.0f);
     }
+    // Which of its 64 pictures the pedal shows.
+    int number()
+    {
+        while (all.size() < 64)
+            all.push_back(dolphinsAt(static_cast<int>(all.size())));
+        const auto isShown = [now = dolphins()](const juce::Image& each) { return areAlike(each, now); };
+        const auto found = std::ranges::find_if(all, isShown);
+        REQUIRE(found != all.end());
+        return static_cast<int>(found - all.begin());
+    }
 
     static inline const juce::Rectangle<int> noBars{145, 32, 160, 42}; // Nor their light.
+    std::vector<juce::Image> all;
     int time = 0; // Since Play, in milliseconds.
     int firstLook = 5;
     bool hasDevice = true;
@@ -1039,7 +1051,7 @@ TEST_CASE("the bars of the stereo go down on the beat of a song that plays, and 
     CHECK(litSteps(rig.picture(screen)) == 10);
 }
 
-TEST_CASE("the dolphins jump with the song, and rest while it stands still")
+TEST_CASE("the dolphins jump with the song, and stay where they are while nothing is heard")
 {
     const auto resting = DancingRig::dolphinsAt({});
     CHECK(areAlike(DancingRig::dolphinsAt(21), resting));
@@ -1052,29 +1064,134 @@ TEST_CASE("the dolphins jump with the song, and rest while it stands still")
     CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(4)));
     rig.app.engine.jumpTo({0, 20});
     rig.hear(250);
-    CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(40)));
+    CHECK(rig.number() == 40);
 
-    SUBCASE("after Stop")
-    {
-        rig.app.workspace.togglePlay();
-    }
-    SUBCASE("with less movement")
+    SUBCASE("with less movement, they rest")
     {
         rig.panel->showsLessMovement = [] { return true; };
+        rig.hear(100);
+        CHECK(areAlike(rig.dolphins(), resting));
     }
     SUBCASE("without a sound device, until there is one again")
     {
         rig.hasDevice = false;
+        rig.hear(150); // The mixer takes the sound as going on for the first 100 ms of it.
+        CHECK(rig.number() == 41);
         rig.hear(1000);
-        CHECK(areAlike(rig.dolphins(), resting));
+        CHECK(rig.number() == 41);
         CHECK(litSteps(rig.picture(mixer::stereoPumper()->screen)) == 10);
         rig.hasDevice = true;
         rig.hear(500); // Two steps later.
-        CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(44)));
-        return;
+        CHECK(rig.number() == 44);
     }
+}
+
+TEST_CASE("after Stop the pumper keeps the picture that was seen last, and Play goes on from it without a jump")
+{
+    DancingRig rig{Tempo{60}, {.depth = PumperDepth{100}, .release = PumperRelease{50}}}; // A step has 250 ms.
+    rig.app.toggles.set(Toggle::playFromPatternStart, false);
+    const auto screen = mixer::stereoPumper()->screen;
+    rig.hear(1055); // In the middle of a dip.
+    CHECK(litSteps(rig.picture(screen)) < 10);
+    for (int stop = 0; stop < 6; ++stop) { // Early and late in a step.
+        CAPTURE(rig.time);
+        const int last = rig.number();
+        rig.app.workspace.togglePlay();
+        rig.hear(400);
+        CHECK(rig.number() == last);
+        CHECK(litSteps(rig.picture(screen)) == 10);
+
+        rig.app.workspace.togglePlay();
+        int before = last;
+        for (int look = 0; look < 12; ++look) {
+            rig.hear(50);
+            const int now = rig.number();
+            CHECK(now >= before);
+            CHECK(now <= before + 1);
+            before = now;
+        }
+        CHECK(before >= last + 3);
+        rig.hear(35);
+    }
+}
+
+TEST_CASE("while the song stands still, the picture of a pumper moves only with the playhead")
+{
+    DancingRig rig;
+    rig.hear(680); // The second half of the third step.
+    rig.app.workspace.togglePlay();
     rig.hear(100);
-    CHECK(areAlike(rig.dolphins(), resting));
+    CHECK(rig.number() == 5);
+
+    SUBCASE("To start")
+    {
+        rig.app.workspace.backToStart();
+        rig.hear(50);
+        CHECK(rig.number() == 0);
+    }
+    SUBCASE("Play from the start of the pattern")
+    {
+        REQUIRE(rig.app.toggles.isOn(Toggle::playFromPatternStart));
+        rig.app.workspace.togglePlay();
+        rig.hear(50);
+        CHECK(rig.number() == 0);
+    }
+    SUBCASE("the other song, which takes over the step, and this one again")
+    {
+        SongAside other;
+        for (int change = 0; change < 2; ++change) {
+            rig.app.workspace.swapSong(other);
+            rig.settle();
+            if (change == 0)
+                rig.set(Pumper{});
+            rig.hear(100);
+            CHECK(rig.number() == 5);
+        }
+    }
+    SUBCASE("a song that is opened begins at its start")
+    {
+        Song song = songWithFourPatterns();
+        song.effects[0] = Pumper{};
+        REQUIRE(rig.app.workspace.openSong(song).ok());
+        rig.hear(50);
+        CHECK(rig.number() == 0);
+    }
+    SUBCASE("less movement, and then as much as before")
+    {
+        rig.panel->showsLessMovement = [] { return true; };
+        rig.hear(50);
+        CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt({})));
+        rig.panel->showsLessMovement = [] { return false; };
+        rig.hear(50);
+        CHECK(rig.number() == 5);
+    }
+}
+
+TEST_CASE("a picture waits for the step that Play begins anew, but not for a jump back while the song plays")
+{
+    mixer::StepPictures pictures;
+    pictures.stand(0);
+    CHECK_FALSE(pictures.seen());
+    const auto play = [&](int step, int halfSteps) {
+        pictures.play(step, halfSteps);
+        return pictures.seen();
+    };
+    CHECK(play(5, 11) == 11);
+    pictures.stand(6); // The song has gone on a little before Stop.
+    CHECK(pictures.seen() == 11);
+    pictures.stand(6);
+    CHECK(pictures.seen() == 11);
+    CHECK(play(6, 12) == 12);
+    CHECK(play(6, 13) == 13);
+    pictures.stand(6);
+    CHECK(play(6, 12) == 13);
+    CHECK(play(6, 13) == 13);
+    CHECK(play(7, 14) == 14);
+    CHECK(play(6, 13) == 13);
+    pictures.stand(6);
+    pictures.stand(20);
+    CHECK(pictures.seen() == 40);
+    CHECK(play(3, 6) == 6);
 }
 
 TEST_CASE("each step has two pictures of the same length whenever the mixer looks, and a very short step has one")
