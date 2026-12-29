@@ -5,8 +5,8 @@
 
 namespace iconsequence {
 
-/// Play, which turns into Stop while the song plays. Both show it when half speed is on, and the triangle of Play points
-/// to the left when Reverse is.
+/// Play, which turns into Stop while the song plays. Both show it when half speed is on, and the triangle of Play
+/// points to the left when Reverse is.
 class PlayButton final : public ToolButton, private Workspace::Listener {
 public:
     explicit PlayButton(Workspace&);

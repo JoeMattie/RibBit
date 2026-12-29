@@ -11,8 +11,8 @@ namespace iconsequence {
 // How far across its step the playhead is, for a line that glides exactly with the sound.
 //
 // The engine says when each step starts and ends in its sound, and this works out from the clock which moment of
-// the sound is heard now. That never goes back or more than twice as fast as the sound. The line itself goes to the left
-// while the song plays backwards.
+// the sound is heard now. That never goes back or more than twice as fast as the sound. The line itself goes to the
+// left while the song plays backwards.
 //
 // With two songs, it knows the steps of both, as LiveEngine does. Both are played by the same clock, so the line goes
 // on without a break when one of them takes over from the other.

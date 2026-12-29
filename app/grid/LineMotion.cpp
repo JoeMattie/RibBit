@@ -47,8 +47,8 @@ void LineMotion::update(LiveEngine& engine, Clock::time_point now, double delayS
 
 void LineMotion::add(Crossings& crossings, StepCrossing crossing, Clock::time_point onGrid) const
 {
-    // When a block is late, the line may have passed the place where the tempo or the direction changed. It goes on from
-    // where it is.
+    // When a block is late, the line may have passed the place where the tempo or the direction changed. It goes on
+    // from where it is.
     const auto isRestOfStep =
         !crossings.empty() && crossings.back().run == crossing.run && crossing.start < crossings.back().end;
     if (isRestOfStep && crossing.start < heardUntil) {

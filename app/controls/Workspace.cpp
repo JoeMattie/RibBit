@@ -1786,7 +1786,7 @@ void Workspace::beginOrEndTake()
         return beginTake();
     letGoOfAllRecorded(keyClock());
     take->setWiping(false);
-    // What is done on the back is no part of the take, nor of its Undo step. And backwards, the next step does not come.
+    // What is done on the back is no part of the take, nor of its Undo step. Backwards, the next step does not come.
     if (!playing || showsBack() || reversed)
         take->finishInSilence();
     if (!take->isWaiting())
