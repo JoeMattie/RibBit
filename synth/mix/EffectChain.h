@@ -71,6 +71,10 @@ public:
     /// nothing jumps that something rings into. `ringsBefore` says whether the sound that goes in still rings.
     void startAfresh(bool ringsBefore);
 
+    /// The sound has not gone through here for some time, and does from now on. `isInMidSound` says whether it goes on
+    /// from there. Then a Maximizer comes as smoothly as if all of it had gone through here. The others always do.
+    void beginAgain(bool isInMidSound);
+
     /// See EffectRack::goesBySteps().
     bool goesBySteps() const;
 

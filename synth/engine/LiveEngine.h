@@ -279,7 +279,7 @@ private:
         void takePress(OpenSong* other) noexcept;
         void followScreen(const std::optional<OscillatorSolo>& solo) noexcept;
         /// How many samples late its player is by itself.
-        int delayFrames() const noexcept { return player->delayFrames(playable->song().masterEffects); }
+        int delayFrames() const noexcept { return player->delayFrames(playable->song()); }
         /// From now on, it is as late as the later one of both songs, which can be itself.
         void waitForOther(int delayOfBoth) noexcept { untilOther->waitFor(delayOfBoth - delayFrames()); }
         /// Begins to play now, with the next step of the other song if that one plays.

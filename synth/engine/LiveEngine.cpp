@@ -90,7 +90,7 @@ void LiveEngine::OpenSong::prepare(double sampleRate)
     next->showSendsTo(sendsOnScreen);
     next->showHeardOn(&heard);
     player = std::move(next);
-    untilOther.emplace(sampleRate, EffectChain::mostDelayFrames(sampleRate));
+    untilOther.emplace(sampleRate, Mixer::mostDelayFrames(sampleRate));
     framesUntilSleep = static_cast<int>(sampleRate * secondsUntilSleep);
     framesAtRest = 0;
     stepTimes.prepare(sampleRate);

@@ -226,7 +226,8 @@ bool CompressorEffect::isAtRest() const
 
 void CompressorEffect::turnDown(float by)
 {
-    zeroDecibels *= by;
+    if (by > 0) // Else only the sound of another song still comes, and any sound is endlessly far above a level of 0.
+        zeroDecibels *= by;
     peak.turnDown(by);
     measured = 0;
 }

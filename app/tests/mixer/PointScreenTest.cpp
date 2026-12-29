@@ -131,3 +131,37 @@ TEST_CASE("wherever a screen of points begins inside a pixel, all of its lines a
                     Darkness::around(first.y + static_cast<float>(row) * point.y, darkness.brightestOfRows)));
         }
 }
+
+TEST_CASE("a screen of points shows exactly the same picture after a move by whole pixels")
+{
+    juce::Image points{juce::Image::RGB, PointScreen::columns, PointScreen::rows, true};
+    juce::Random dice{62};
+    for (int y = 0; y < points.getHeight(); ++y)
+        for (int x = 0; x < points.getWidth(); ++x)
+            points.setPixelAt(x, y, juce::Colour::greyLevel(static_cast<float>(dice.nextInt(4)) / 3.0f));
+    juce::MemoryOutputStream png;
+    REQUIRE(juce::PNGImageFormat{}.writeImageToStream(points, png));
+    const PointScreen screen{{static_cast<const char*>(png.getData()), static_cast<int>(png.getDataSize())},
+                             areaOfPoints};
+    for (const float perUnit : {1.0f, 1.5f, 2.0f}) {
+        CAPTURE(perUnit);
+        const auto drawnAt = [&](juce::Point<float> origin) {
+            const auto size = (areaOfPoints.getBottomRight() * perUnit).roundToInt() + juce::Point{2, 2};
+            juce::Image image{juce::Image::ARGB, size.x, size.y, true};
+            juce::Graphics g{image};
+            g.addTransform(juce::AffineTransform::scale(perUnit));
+            screen.drawPoints(g, 0, juce::Colours::white, {perUnit, origin});
+            return image;
+        };
+        const auto countOther = [](const juce::Image& one, const juce::Image& other) {
+            int count = 0;
+            for (int y = 0; y < one.getHeight(); ++y)
+                for (int x = 0; x < one.getWidth(); ++x)
+                    count += one.getPixelAt(x, y) != other.getPixelAt(x, y) ? 1 : 0;
+            return count;
+        };
+        const auto atCorner = drawnAt({});
+        CHECK(countOther(atCorner, drawnAt({104, 0})) == 0);
+        CHECK(countOther(atCorner, drawnAt({1717, 640})) == 0);
+    }
+}
