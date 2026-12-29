@@ -786,12 +786,15 @@ TEST_CASE("both songs can paste what was copied in one of them")
     CHECK(pasted->pitch == Pitch{61});
 }
 
-TEST_CASE("a note that moves a band of an EQ goes into the other song as it is, and Undo takes it out there")
+TEST_CASE("a note that moves effects, also of Master, goes into the other song as it is, and Undo takes it out there")
 {
     TwoSongs rig;
     Workspace& workspace = rig.workspace;
     const SlotPosition slot{1, 2};
-    const AutomationNote note{.changes = {{"effect.4.eq.band.2.frequency", 300.0}, {"effect.4.eq.band.2.q", 2.5}},
+    const AutomationNote note{.changes = {{"effect.4.eq.band.2.frequency", 300.0},
+                                          {"effect.4.eq.band.2.q", 2.5},
+                                          {"master.effect.4.eq.band.2.q", 1.5},
+                                          {"master.effect.1.maximizer.on", std::string{"off"}}},
                               .glide = true};
     workspace.showSide(PatternSide::automation);
     REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), slot, note)));

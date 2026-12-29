@@ -589,7 +589,8 @@ TEST_CASE("a design that does not say how its screen and its name are drawn fits
                                        .footSwitch = whole.footSwitch,
                                        .lamp = whole.lamp,
                                        .sliders = whole.sliders,
-                                       .buttons = whole.buttons};
+                                       .buttons = whole.buttons,
+                                       .glass = whole.glass};
     const auto& filter = *mixer::kindOf(TrackFilter{});
     auto withoutScreen = forgetful, withoutName = forgetful;
     withoutScreen.paintName = whole.paintName;
