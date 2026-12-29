@@ -209,7 +209,8 @@ HeardReverb asHeard(const Reverb& reverb)
         .highCut = valueOf(reverb.highCut),
         .volume = valueOf(reverb.volume),
         .duck = valueOf(reverb.duck),
-        .isOn = reverb.isOn};
+        .isOn = reverb.isOn,
+        .isFrozen = reverb.isFrozen};
 }
 
 HeardFilter asHeard(const TrackFilter& filter)

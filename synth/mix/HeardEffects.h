@@ -42,6 +42,7 @@ struct HeardReverb {
     HeardValue volume;
     HeardValue duck;
     bool isOn = true;
+    bool isFrozen = false;
 
     friend bool operator==(const HeardReverb&, const HeardReverb&) = default;
 };

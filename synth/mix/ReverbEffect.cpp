@@ -1,5 +1,7 @@
 #include "synth/mix/ReverbEffect.h"
 
+#include "synth/mix/ShortFade.h"
+
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -18,6 +20,11 @@ constexpr float nearlyNothing = 1e-15f; // Even smaller numbers would take some 
 
 constexpr double swaySeconds = 0.0005;
 constexpr double swayHertz = 0.7; // With that depth a tone moves by 2 cents at most.
+
+constexpr double turnRadians = 0.15;
+constexpr std::array turnHertz{0.1, 0.127};
+constexpr double turnFadeSeconds = 1;
+constexpr int framesPerStretch = 64; // The way in between is so short that a straight line is as good as the round one.
 
 // For the longest reverb, in milliseconds. A shorter one has the same pattern in less time. No time is a multiple of
 // another one, because echoes that meet again and again would ring like metal.
@@ -150,16 +157,89 @@ void Sway::restart()
     cosine = 1;
 }
 
+void Sway::hold(int fadeFrames)
+{
+    stands = true;
+    shareOfWhole.moveTo(1, fadeFrames);
+}
+
+void Sway::goOn(int fadeFrames)
+{
+    stands = false;
+    shareOfWhole.moveTo(0, fadeFrames);
+}
+
 void Sway::next(Block& more, int frames)
 {
     for (std::size_t frame = 0; frame < static_cast<std::size_t>(frames); ++frame) {
         // When one goes up another one goes down, so that all together stay in tune.
         const std::array now{1 + sine, 1 + cosine, 1 - sine, 1 - cosine};
-        for (std::size_t n = 0; n < now.size(); ++n)
-            more[frame][n] = static_cast<float>(depth * now[n]);
+        const double share = shareOfWhole.next();
+        for (std::size_t n = 0; n < now.size(); ++n) {
+            double place = depth * now[n];
+            if (share > 0)
+                place += share * (std::round(place) - place);
+            more[frame][n] = static_cast<float>(place);
+        }
+        if (stands)
+            continue;
         const double before = sine;
         sine = before * turnCosine + cosine * turnSine;
         cosine = cosine * turnCosine - before * turnSine;
+    }
+}
+
+SlowTurns::SlowTurns(double sampleRate) : fadeFrames(static_cast<int>(turnFadeSeconds * sampleRate))
+{
+    for (std::size_t n = 0; n < angles.size(); ++n)
+        angles[n].swayPerStretch = 2 * std::numbers::pi * turnHertz[n] * framesPerStretch / sampleRate;
+}
+
+void SlowTurns::restart()
+{
+    for (Angle& angle : angles)
+        angle = {.swayPerStretch = angle.swayPerStretch};
+    framesLeft = 0;
+    depth.jumpTo(0);
+}
+
+bool SlowTurns::isOff() const
+{
+    const auto isBack = [](const Angle& angle) { return angle.radians == 0; };
+    return depth.isStill() && depth.now() == 0 && framesLeft == 0 && std::ranges::all_of(angles, isBack);
+}
+
+void SlowTurns::setOut()
+{
+    for (Angle& angle : angles) {
+        // From exactly there, so that what is rounded on the way never adds up.
+        angle.sine = static_cast<float>(std::sin(angle.radians));
+        angle.cosine = static_cast<float>(std::cos(angle.radians));
+        angle.sway = std::remainder(angle.sway + angle.swayPerStretch, 2 * std::numbers::pi);
+        angle.radians = turnRadians * static_cast<double>(depth.now()) * std::sin(angle.sway);
+        angle.sineStep = (static_cast<float>(std::sin(angle.radians)) - angle.sine) / framesPerStretch;
+        angle.cosineStep = (static_cast<float>(std::cos(angle.radians)) - angle.cosine) / framesPerStretch;
+    }
+    framesLeft = framesPerStretch;
+}
+
+void SlowTurns::turn(Sixteen& sounds)
+{
+    depth.next();
+    if (framesLeft == 0)
+        setOut();
+    --framesLeft;
+    for (std::size_t n = 0; n < 8; ++n) {
+        const Angle& angle = angles[n % 2];
+        const float sine = n % 4 < 2 ? angle.sine : -angle.sine;
+        const float one = sounds[n];
+        const float other = sounds[n + 8];
+        sounds[n] = angle.cosine * one - sine * other;
+        sounds[n + 8] = sine * one + angle.cosine * other;
+    }
+    for (Angle& angle : angles) {
+        angle.sine += angle.sineStep;
+        angle.cosine += angle.cosineStep;
     }
 }
 
@@ -262,13 +342,16 @@ void ReadLines::write(const Block& newest, int frames)
 ReverbEffect::ReverbEffect(double sampleRateToUse)
     : sampleRate(sampleRateToUse)
     , fadeFrames(static_cast<int>(fadeSeconds * sampleRateToUse))
+    , gateFrames(shortFadeFrames(sampleRateToUse))
     , entrance(2,
           framesFor(shortestGap + longestGap + longestOf(entranceTimes), sampleRateToUse),
           fadeFrames)
     , rounds(16, framesFor(longestOf(roundTimes), sampleRateToUse) + Sway::mostFrames(sampleRateToUse), fadeFrames)
     , sway(sampleRateToUse)
+    , turns(sampleRateToUse)
     , duck(sampleRateToUse)
 {
+    gate.jumpTo(1);
     set(settings, 0);
     arrive();
 }
@@ -278,9 +361,12 @@ void ReverbEffect::follow(const HeardReverb& reverb, double stepFrames)
     const double newGap = gapOf(reverb, stepFrames);
     if (reverb != settings || newGap != gap)
         set(reverb, newGap);
-    if (isSilent())
-        arrive();
     duck.follow(reverb.duck, isSilent());
+    if (!isSilent())
+        return;
+    arrive();
+    if (isHeld || !keepsSoundOut) // It must not jump open in the middle of a tone, or that would click.
+        gate.arrive();
 }
 
 double ReverbEffect::gapOf(const HeardReverb& reverb, double stepFrames) const
@@ -293,27 +379,52 @@ double ReverbEffect::gapOf(const HeardReverb& reverb, double stepFrames) const
 void ReverbEffect::set(const HeardReverb& reverb, double newGap)
 {
     const HeardReverb before = std::exchange(settings, reverb);
+    const bool wasHeld = std::exchange(isHeld, reverb.isFrozen && reverb.isOn);
     gap = newGap;
+    if (isHeld && !wasHeld)
+        hold();
+    else if (wasHeld && !isHeld)
+        letGo();
     const double seconds = reverb.length.now / 1000.0;
     const double scale = scaleFor(reverb.length.now);
     const Times times = timesFor(roundTimes, scale, 0, sampleRate);
-    rounds.moveTo(times);
     // The first sound takes the shortest way in and the shortest round. Both are part of the gap, and with a shorter
     // gap than that the sound comes as soon as it can.
     const double firstWay = scale * std::ranges::min(entranceTimes) / 1000 + std::ranges::min(times) / sampleRate;
-    entrance.moveTo(timesFor(entranceTimes, scale, std::max(shortestGap, gap - firstWay), sampleRate));
-
     const Damping damping = dampingFor(times, reverb.highCut.now, sampleRate * seconds, sampleRate);
     // It goes by both of them. A slide of one must not hurry a person who moves the other.
     const auto isAtMostASlide = [](HeardValue from, HeardValue to) { return to.slides || to.now == from.now; };
-    const bool dampingSlides =
-        isAtMostASlide(before.length, reverb.length) && isAtMostASlide(before.highCut, reverb.highCut);
-    fresh.follow(damping.shareOfNew, dampingSlides, fadeFrames);
-    held.follow(damping.shareOfOld, dampingSlides, fadeFrames);
+    const bool dampingSlides = isHeld == wasHeld && isAtMostASlide(before.length, reverb.length)
+        && isAtMostASlide(before.highCut, reverb.highCut);
+    if (!isHeld) { // Any other time or damping would take something away from what is held.
+        rounds.moveTo(times);
+        entrance.moveTo(timesFor(entranceTimes, scale, std::max(shortestGap, gap - firstWay), sampleRate));
+        fresh.follow(damping.shareOfNew, dampingSlides, fadeFrames);
+        held.follow(damping.shareOfOld, dampingSlides, fadeFrames);
+    }
     loudness.follow({static_cast<float>(std::sqrt(1 - damping.energyKept)), dampingSlides}, fadeFrames);
     lowShare.follow({shareFor(reverb.lowCut.now, sampleRate), reverb.lowCut.slides}, fadeFrames);
     highShare.follow({shareFor(reverb.highCut.now, sampleRate), reverb.highCut.slides}, fadeFrames);
     volume.follow(shareOf(reverb.volume), fadeFrames);
+}
+
+/// From now on each round gives back all that went into it, and nothing new comes in. What is still in the Gap does.
+void ReverbEffect::hold()
+{
+    gate.moveTo(0, gateFrames);
+    sway.hold(fadeFrames);
+    turns.begin();
+    Sixteen everything;
+    everything.fill(1);
+    fresh.follow(everything, false, fadeFrames);
+    held.follow({}, false, fadeFrames);
+}
+
+void ReverbEffect::letGo()
+{
+    gate.moveTo(1, gateFrames);
+    sway.goOn(fadeFrames);
+    turns.end();
 }
 
 void ReverbEffect::addTo(StereoBlock out, StereoBlock in, std::span<const float> played, float* loudest)
@@ -324,7 +435,9 @@ void ReverbEffect::addTo(StereoBlock out, StereoBlock in, std::span<const float>
         return std::abs(in.left[at]) < silence && std::abs(in.right[at]) < silence;
     };
     for (int done = 0; done < frames;) {
-        if (isSilent() && isQuiet(done)) {
+        if (isSilent() && (isClosed() || isQuiet(done))) {
+            keepsSoundOut = !isQuiet(done);
+            gate.next();
             if (!duck.isOff())
                 duck.next(played, static_cast<std::size_t>(done));
             ++done;
@@ -349,6 +462,7 @@ int ReverbEffect::framesAtOnce()
 void ReverbEffect::clear()
 {
     forgetSound();
+    keepsSoundOut = false;
     duck = Duck(sampleRate);
 }
 
@@ -357,6 +471,7 @@ void ReverbEffect::forgetSound()
     entrance.forget();
     rounds.forget();
     sway.restart();
+    turns.restart();
     cuts = {};
     dampened = {};
     quietFrames = 0;
@@ -367,6 +482,7 @@ void ReverbEffect::arrive()
 {
     entrance.arrive();
     rounds.arrive();
+    sway.arrive();
     fresh.arrive();
     held.arrive();
     loudness.arrive();
@@ -400,7 +516,7 @@ void ReverbEffect::render(StereoBlock out, StereoBlock in, std::span<const float
     for (std::size_t frame = 0; frame < frames; ++frame) {
         const float low = lowShare.next();
         const float high = highShare.next();
-        const float loud = loudness.next();
+        const float loud = loudness.next() * gate.next();
         newest[frame][0] = loud * cuts[0].next(in.left[frame], low, high);
         newest[frame][1] = loud * cuts[1].next(in.right[frame], low, high);
     }
@@ -423,8 +539,11 @@ void ReverbEffect::render(StereoBlock out, StereoBlock in, std::span<const float
         *loudest = std::max(*loudest, most);
 
     ReadLines::Block& again = heard;
+    const bool isTurning = !turns.isOff();
     for (std::size_t frame = 0; frame < frames; ++frame) {
         goRound(again[frame], comingIn[frame]);
+        if (isTurning)
+            turns.turn(again[frame]);
         int loudOnes = (std::abs(newest[frame][0]) >= silence) + (std::abs(newest[frame][1]) >= silence);
         for (const float value : again[frame])
             loudOnes += std::abs(value) >= silence;

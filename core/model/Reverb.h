@@ -27,6 +27,9 @@ struct Reverb {
     Volume volume{70};
     DuckAmount duck{0};
     bool isOn = true;
+    /// Holds what sounds in it at this moment, and takes nothing new in. Only a hand or an automation note does that,
+    /// while the song plays. The song itself always has it off, and no file holds it. See LiveEngine::setFreeze().
+    bool isFrozen = false;
 
     friend bool operator==(const Reverb&, const Reverb&) = default;
 };

@@ -127,6 +127,21 @@ double level(std::span<const float> sound)
     return 10 * std::log10(sum / static_cast<double>(sound.size()));
 }
 
+/// The same with high tones much louder than low ones: 12 dB for each octave.
+double brightness(std::span<const float> sound)
+{
+    std::vector<float> steps;
+    for (std::size_t frame = 2; frame < sound.size(); ++frame)
+        steps.push_back(sound[frame] - 2 * sound[frame - 1] + sound[frame - 2]);
+    return level(steps);
+}
+
+Reverb frozen(Reverb reverb)
+{
+    reverb.isFrozen = true;
+    return reverb;
+}
+
 /// Where the first sample is that is not 0, in seconds.
 double startOf(const std::vector<float>& sound)
 {
@@ -389,6 +404,11 @@ TEST_CASE("nothing that changes while it sounds makes a jump")
         change(reverb);
         return reverb;
     };
+    const auto held = [](const Reverb& last, int turns) {
+        std::vector<Reverb> settings(static_cast<std::size_t>(turns), frozen(last));
+        settings.push_back(last);
+        return settings;
+    };
     std::vector<Reverb> dragged;
     for (int turn = 0; turn < 60; ++turn)
         dragged.push_back(with([&](Reverb& reverb) {
@@ -403,22 +423,26 @@ TEST_CASE("nothing that changes while it sounds makes a jump")
         {"low cut", {with([](Reverb& reverb) { reverb.lowCut = LowCut{1000}; })}},
         {"high cut", {with([](Reverb& reverb) { reverb.highCut = HighCut{200}; })}},
         {"volume", {with([](Reverb& reverb) { reverb.volume = Volume{0}; })}},
+        {"held", {frozen(start)}},
+        {"let go", {frozen(start), start}},
+        {"let go after a while", held(start, 60)},
+        {"let go with another Length", held(with([](Reverb& reverb) { reverb.length = ReverbLength{5000}; }), 60)},
         {"dragged", dragged},
         {"dragged back", {dragged.rbegin(), dragged.rend()}},
     };
     for (const double rate : {44100.0, 48000.0, 96000.0}) {
         CAPTURE(rate);
-        const auto held = [&](double seconds) { return tone(100, seconds, 0.5f, rate); };
+        const auto steady = [&](double seconds) { return tone(100, seconds, 0.5f, rate); };
         ReverbEffect still(rate);
-        const float usual = steepest(reverbOf(still, start, held(1)).left);
+        const float usual = steepest(reverbOf(still, start, steady(1)).left);
         REQUIRE(usual > 0.001f);
         for (const Change& each : all) {
             CAPTURE(each.name);
             ReverbEffect effect(rate);
-            Sound heard = reverbOf(effect, start, held(0.5));
+            Sound heard = reverbOf(effect, start, steady(0.5));
             for (const Reverb& reverb : each.settings)
-                heard.append(reverbOf(effect, reverb, held(0.01)));
-            heard.append(reverbOf(effect, each.settings.back(), held(0.5)));
+                heard.append(reverbOf(effect, reverb, steady(0.01)));
+            heard.append(reverbOf(effect, each.settings.back(), steady(0.5)));
             CHECK(steepest(heard.left) < 2 * usual);
             CHECK(steepest(heard.right) < 2 * usual);
         }
@@ -609,7 +633,8 @@ TEST_CASE("blocks of any size give the same samples, however sounds, pauses and 
                               .gapSteps = ReverbGapSteps{roll(1, 20)},
                               .lowCut = LowCut{roll(20, 1000)},
                               .highCut = HighCut{roll(200, 9000)},
-                              .volume = Volume{roll(0, 100)}},
+                              .volume = Volume{roll(0, 100)},
+                              .isFrozen = number % 7 == 3},
             roll(2000, 7000) * 1.0, isPause && number % 10 == 0 ? 1.2 : seconds, isPause});
     }
     const auto inBlocksOf = [&](int block, double rate) {
@@ -636,7 +661,13 @@ TEST_CASE("blocks of any size give the same samples, however sounds, pauses and 
 TEST_CASE("after an end it is like a new one, so that Play and an export give the same")
 {
     ReverbEffect used(sampleRate);
-    reverbOf(used, plain, noise(0.3));
+    SUBCASE("of a sound") { reverbOf(used, plain, noise(0.3)); }
+    SUBCASE("of one that is held")
+    {
+        reverbOf(used, plain, noise(0.3));
+        reverbOf(used, frozen(plain), noise(0.3));
+    }
+    SUBCASE("while Freeze keeps a sound out") { reverbOf(used, frozen(plain), noise(0.3)); }
     used.clear();
     CHECK(used.isSilent());
     CHECK(loudest(reverbOf(used, plain, silent(0.3))) == 0.0f);
@@ -644,6 +675,65 @@ TEST_CASE("after an end it is like a new one, so that Play and an export give th
     const Sound first = reverbOf(plain, noise(0.3));
     CHECK(again.left == first.left);
     CHECK(again.right == first.right);
+}
+
+TEST_CASE("a held reverb is as loud and as bright after 30 seconds as after one")
+{
+    Reverb reverb{.highCut = HighCut{HighCut::highest}};
+    SUBCASE("with a middle Length") {}
+    SUBCASE("in the smallest room") { reverb.length = ReverbLength{ReverbLength::lowest}; }
+    ReverbEffect effect(sampleRate);
+    reverbOf(effect, reverb, noise(1));
+    const Sound sound = reverbOf(effect, frozen(reverb), silent(31));
+    for (const auto* side : {&sound.left, &sound.right}) {
+        const auto early = between(*side, 1, 2), late = between(*side, 30, 31);
+        CHECK(level(early) > -40);
+        CHECK(std::abs(level(late) - level(early)) < 1);
+        CHECK(std::abs(brightness(late) - brightness(early)) < 1);
+    }
+}
+
+TEST_CASE("while a reverb is held, nothing new gets one, but what came before still does after its Gap")
+{
+    Reverb reverb = plain;
+    reverb.gap = ReverbGap{ReverbGap::highest};
+    ReverbEffect one(sampleRate), other(sampleRate);
+    for (ReverbEffect* effect : {&one, &other}) {
+        CHECK(loudest(reverbOf(*effect, reverb, noise(0.1))) == 0.0f);
+        CHECK(loudest(reverbOf(*effect, frozen(reverb), silent(0.1))) == 0.0f);
+    }
+    const Sound held = reverbOf(one, frozen(reverb), silent(1));
+    const Sound withMore = reverbOf(other, frozen(reverb), noise(1));
+    CHECK(level(between(held.left, 0.5, 1)) > -40);
+    CHECK(withMore.left == held.left);
+    CHECK(withMore.right == held.right);
+}
+
+TEST_CASE("a held reverb takes no notice of Length, Gap and the cuts, and rings out with them when it is let go")
+{
+    const Reverb start{.length = ReverbLength{3000}};
+    const Reverb wanted{.length = ReverbLength{500}, .gap = ReverbGap{100}, .lowCut = LowCut{900}, .highCut = HighCut{900}};
+    ReverbEffect one(sampleRate), other(sampleRate);
+    for (ReverbEffect* effect : {&one, &other}) {
+        reverbOf(*effect, start, noise(1));
+        reverbOf(*effect, frozen(start), silent(0.1));
+    }
+    const Sound held = reverbOf(one, frozen(start), silent(1));
+    CHECK(reverbOf(other, frozen(wanted), silent(1)).left == held.left);
+    const Sound tail = reverbOf(other, wanted, silent(0.6));
+    CHECK(level(between(tail.left, 0, 0.05)) - level(between(tail.left, 0.25, 0.3)) > 25);
+    CHECK(level(between(tail.left, 0.5, 0.6)) < level(held.left) - 50);
+}
+
+TEST_CASE("a reverb that is held while it is empty stays silent, and has its reverb again when it is let go")
+{
+    ReverbEffect effect(sampleRate);
+    CHECK(loudest(reverbOf(effect, frozen(plain), tone(100, 0.5))) == 0.0f);
+    CHECK(effect.isSilent());
+    const Sound sound = reverbOf(effect, plain, tone(100, 0.5)); // It goes on in the middle of the tone.
+    CHECK(level(between(sound.left, 0.2, 0.5)) > -10);
+    ReverbEffect usual(sampleRate);
+    CHECK(steepest(sound.left) < 2 * steepest(reverbOf(usual, plain, tone(100, 0.5)).left));
 }
 
 TEST_CASE("the longest settings fit at every sample rate")
