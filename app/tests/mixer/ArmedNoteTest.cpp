@@ -217,7 +217,19 @@ TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it
                 CHECK_FALSE(box.isInNote());
             }
     }
-    CHECK(notYet.joinIntoString(", ") == "Mix, Sidechain, Clean bass");
+    CHECK(notYet.joinIntoString(", ") == "Mix, Sidechain");
+}
+
+TEST_CASE("an armed note can switch Clean bass of a crusher off")
+{
+    ArmedMixer rig{Crusher{.cleanBass = CrusherBass{CrusherBass::lowest}}};
+    auto& cleanBass = shownOf(rig, 1, "Clean bass", "Crusher");
+    FaderMouse{cleanBass}.turnWheel(-1);
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.crusher.clean_bass", 0.0}});
+    CHECK(cleanBass.getTextFromValue(cleanBass.getValue()) == "Off");
+    CHECK(cleanBass.isInNote());
+    rig.checkSettingsStay();
 }
 
 TEST_CASE("an armed note refuses Mix and Sidechain of a compressor, on the pedal and in the large view")

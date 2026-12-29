@@ -85,6 +85,8 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.1.crusher.bits", 1.0}}) == "FX 1 Crusher, Bits = 1");
     CHECK(linesOf({{"effect.1.crusher.rate_hz", 11000.0}}) == "FX 1 Crusher, Rate = 11 kHz");
     CHECK(linesOf({{"effect.1.crusher.jitter", 40.0}}) == "FX 1 Crusher, Jitter = 40%");
+    CHECK(linesOf({{"effect.1.crusher.clean_bass", 123.0}}) == "FX 1 Crusher, Clean bass = 123 Hz");
+    CHECK(linesOf({{"effect.1.crusher.clean_bass", 0.0}}) == "FX 1 Crusher, Clean bass = Off");
     CHECK(linesOf({{"master.effect.4.crusher.volume", 3.5}}) == "Master 4 Crusher, Volume = +3.5 dB");
     CHECK(linesOf({{"effect.8.fuzz.fuzz", 75.0}}) == "FX 8 Fuzz, Fuzz = 75%");
 
