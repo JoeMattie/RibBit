@@ -108,31 +108,39 @@ TEST_CASE("a delay on Master has its memory, whatever comes first")
     CHECK(played(engine) == expected);
 }
 
-TEST_CASE("notes for Master change their own song and nothing of the other one, whichever of them is in view")
+TEST_CASE("notes for Master change their own song and nothing of the other one, whichever of them plays")
 {
-    const auto withNotes = [](int pitch, std::initializer_list<std::pair<const std::string, ControlValue>> changes) {
-        Song song = withMaster(songWithNotes(pitch), filterAndDelay);
-        song.patterns[0].automation[{3, 1}].changes = changes;
-        return song;
+    const auto song = [](int pitch, int step, const ControlChanges& changes, Volume volume = Volume{10}) {
+        Song made = withMaster(songWithNotes(pitch, volume), filterAndDelay);
+        made.patterns[0].automation[{3, step}].changes = changes;
+        return made;
     };
-    const Song first =
-        withNotes(40, {{"master.effect.1.filter.cutoff", 400.0}, {"master.effect.3.delay.volume", 20.0}});
-    const Song second = withNotes(60, {{"master.effect.1.filter.on", std::string("off")}});
-    Rig firstAlone(first), firstPlain(withMaster(songWithNotes(40), filterAndDelay)), secondAlone(second), both(first);
-    for (Rig* rig : {&firstAlone, &firstPlain, &both})
-        rig->engine.play({0, 0});
-    both.openSecond(second);
-    for (Rig* rig : {&secondAlone, &both})
-        rig->engine.keyDown(3, Note{});
-    const auto goOn = [&] {
-        for (Rig* rig : {&firstAlone, &firstPlain, &secondAlone, &both})
-            rig->sound.hear(rig->engine, 3 * blocksInStep);
+    // Only one of them plays at a time. So they take turns, and a key of the other one sounds beside it.
+    const auto takingTurns = [](const Song& first, const Song& second) {
+        Rig rig(first);
+        const auto hear = [&](int steps) { rig.sound.hear(rig.engine, steps * blocksInStep); };
+        rig.engine.play({0, 0});
+        hear(2);
+        rig.openSecond(second);
+        rig.engine.keyDown(3, Note{});
+        hear(3);
+        rig.engine.play({0, 0});
+        hear(5);
+        rig.engine.changeSongs();
+        rig.engine.keyDown(3, Note{});
+        hear(3);
+        rig.engine.play({0, 0});
+        hear(6);
+        return rig.sound;
     };
-    goOn();
-    both.engine.changeSongs();
-    goOn();
-    REQUIRE(firstAlone.sound != firstPlain.sound);
-    CHECK(both.sound == sumOf(firstAlone.sound, secondAlone.sound));
+    const ControlChanges lower{{"master.effect.1.filter.cutoff", 400.0}, {"master.effect.3.delay.volume", 20.0}};
+    const ControlChanges off{{"master.effect.1.filter.on", std::string("off")}};
+    const Song first = song(40, 1, lower), second = song(60, 8, off);
+    const Song firstUnheard = song(40, 1, {}, Volume{0}), secondUnheard = song(60, 8, {}, Volume{0});
+    const Sound onlyFirst = takingTurns(first, secondUnheard), onlySecond = takingTurns(firstUnheard, second);
+    REQUIRE(onlyFirst != takingTurns(song(40, 1, {}), secondUnheard));
+    REQUIRE(onlySecond != takingTurns(firstUnheard, song(60, 8, {})));
+    CHECK(takingTurns(first, second) == sumOf(onlyFirst, onlySecond));
 }
 
 TEST_CASE("the last note of a song that is left keeps the effects of its Master")
