@@ -282,7 +282,7 @@ void MixerBoard::drawName(juce::Graphics& g, int place) const
     const bool canTake = role == Role::canTake || role == Role::below;
     auto area = areaOfName(place);
     if (canTake) {
-        const auto box = area.withTrimmedRight(aroundName).toFloat().reduced(look::size::outline / 2);
+        const auto box = area.withTrimmedRight(1).toFloat().reduced(look::size::outline / 2);
         g.setColour(role == Role::below ? look::colour::boxFill : look::colour::panel);
         g.fillRoundedRectangle(box, look::size::corner / 2);
         g.setColour(look::colour::active);
