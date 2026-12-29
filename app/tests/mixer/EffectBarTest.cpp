@@ -50,9 +50,10 @@ TEST_CASE("the row names the effect that somebody touched last")
         rig.clickButton("FX 1 on");
         rig.settle();
         REQUIRE(rig.shown() == "FX 1 Delay");
-        rig.workspace.undo();
-        rig.workspace.undo();
-        rig.settle();
+        for (int step = 0; step < 2; ++step) {
+            rig.workspace.undo();
+            rig.settle();
+        }
         CHECK(rig.shown() == "FX 3 Filter");
     }
 }
