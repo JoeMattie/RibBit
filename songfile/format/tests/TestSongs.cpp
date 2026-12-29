@@ -278,6 +278,7 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .mid = AmpMid(dice.from(AmpMid::lowest, AmpMid::highest)),
                 .treble = AmpTreble(dice.from(AmpTreble::lowest, AmpTreble::highest)),
                 .volume = AmpVolume(dice.from(AmpVolume::lowest, AmpVolume::highest)),
+                .sweetSpot = AmpSweetSpot(dice.from(AmpSweetSpot::lowest, AmpSweetSpot::highest)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Fuzz{.drive = FuzzDrive(dice.from(FuzzDrive::lowest, FuzzDrive::highest)),
