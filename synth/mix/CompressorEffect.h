@@ -2,7 +2,7 @@
 
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/RecentPeak.h"
-#include "synth/mix/SidechainLevels.h"
+#include "synth/mix/Sidechains.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/mix/WatchedCompressor.h"
@@ -40,7 +40,7 @@ public:
     void letThrough(const TrackBlocks& tracks,
         Squash* shown = nullptr,
         WatchedCompressor* watched = nullptr,
-        const SidechainLevels& sidechains = {});
+        const Sidechains& sidechains = {});
 
     /// All tracks are this much quieter from now on, and it squashes them as much as before.
     void turnDown(float gain);
@@ -67,7 +67,7 @@ private:
         std::size_t frames,
         Squash* shown,
         WatchedCompressor* watched,
-        const SidechainLevels& sidechains);
+        const Sidechains& sidechains);
     bool hasSidechain() const { return settings.sidechain.value() > 0; }
     float changeFor(float level);
     float squash(float level);

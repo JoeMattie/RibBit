@@ -156,10 +156,10 @@ Sound afterwards(const Sound& sound, const Settings& settings, float amount = al
 
 constexpr CompressorSidechain toKick{10};
 
-SidechainLevels withKick(std::span<const float> levels)
+Sidechains withKick(std::span<const float> levels)
 {
-    SidechainLevels sidechains;
-    sidechains[9] = levels;
+    Sidechains sidechains;
+    sidechains.levels[9] = levels;
     return sidechains;
 }
 

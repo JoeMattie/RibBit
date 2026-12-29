@@ -27,6 +27,22 @@ StereoBlock twoSides(std::span<float> samples)
     return {samples.first(samples.size() / 2), samples.last(samples.size() / 2)};
 }
 
+/// By the compressors in all racks.
+RecentLevels::Wanted tracksListenedTo(const MixSettings& settings)
+{
+    RecentLevels::Wanted wanted{};
+    const auto look = [&wanted](const HeardEffect& effect) {
+        const auto* compressor = std::get_if<HeardCompressor>(&effect);
+        if (compressor != nullptr && compressor->isOn && compressor->sidechain.value() > 0)
+            wanted[static_cast<std::size_t>(compressor->sidechain.value() - 1)] = true;
+    };
+    std::ranges::for_each(settings.rack.effects, look);
+    for (const HeardGroup& group : settings.groupEffects)
+        std::ranges::for_each(group, look);
+    std::ranges::for_each(settings.masterEffects, look);
+    return wanted;
+}
+
 } // namespace
 
 FaderPlaces fadersOf(const Song& song)
@@ -54,7 +70,7 @@ MeterPlaces metersOf(const Levels& levels)
 Mixer::Mixer(double sampleRate, int mostFrames, Limiting limiting)
     : gainFrames(static_cast<int>(gainSeconds * sampleRate))
     , quickFrames(shortFadeFrames(sampleRate))
-    , sidechains(trackCount * static_cast<std::size_t>(mostFrames))
+    , levelsOfTracks(mostFrames, mostDelayFrames(sampleRate))
     , effects(sampleRate, mostFrames)
     , groups(sampleRate, mostFrames)
     , masterEffects(sampleRate, mostFrames, Limiter::ceiling)
@@ -102,6 +118,7 @@ void Mixer::leaveSong()
 void Mixer::startAfresh()
 {
     isFirstMix = true;
+    levelsOfTracks.forget();
     const bool ringsInTracks = effects.isRingingInTracks();
     for (std::size_t group = 0; group < groupsJump.size(); ++group)
         groupsJump[group] = !ringsInTracks && !groups.isRinging(group);
@@ -125,30 +142,6 @@ std::array<float, trackCount> Mixer::faders() const
     for (std::size_t track = 0; track < now.size(); ++track)
         now[track] = gains[track].now() * groupGains[track / tracksInPattern].now() * masterGain.now();
     return now;
-}
-
-SidechainLevels Mixer::listenTo(const TrackBlocks& tracks, const MixSettings& settings)
-{
-    SidechainLevels levels;
-    const auto listen = [&](const HeardEffect& effect) {
-        const auto* compressor = std::get_if<HeardCompressor>(&effect);
-        if (compressor == nullptr || !compressor->isOn || compressor->sidechain.value() == 0)
-            return;
-        const auto track = static_cast<std::size_t>(compressor->sidechain.value() - 1);
-        if (!levels[track].empty())
-            return;
-        const auto& [left, right] = tracks[track];
-        const std::size_t mostFrames = sidechains.size() / trackCount;
-        const std::span<float> loudness = std::span(sidechains).subspan(track * mostFrames, left.size());
-        for (std::size_t frame = 0; frame < loudness.size(); ++frame)
-            loudness[frame] = headroom / fullLevel * std::max(std::abs(left[frame]), std::abs(right[frame]));
-        levels[track] = loudness;
-    };
-    std::ranges::for_each(settings.rack.effects, listen);
-    for (const HeardGroup& group : settings.groupEffects)
-        std::ranges::for_each(group, listen);
-    std::ranges::for_each(settings.masterEffects, listen);
-    return levels;
 }
 
 void Mixer::turnDownGroups(const TrackBlocks& tracks)
@@ -219,7 +212,7 @@ Levels Mixer::mix(const MixSettings& settings,
             gain.moveTo(target, framesOfFaders);
     };
 
-    const SidechainLevels listenedTo = listenTo(tracks, settings);
+    const Sidechains sidechains{levelsOfTracks.listenTo(tracks, tracksListenedTo(settings))};
     const FaderPlaces& faders = settings.faders;
     for (std::size_t track = 0; track < tracks.size(); ++track) {
         SmoothGain& gain = gains[track];
@@ -241,9 +234,9 @@ Levels Mixer::mix(const MixSettings& settings,
         settings.onScreen.gates,
         settings.onScreen.reverbs,
         settings.onScreen.loudnessIn,
-        listenedTo);
+        sidechains);
     groups.letThrough(
-        tracks, settings.groupEffects, settings.stepFrames, settings.place, settings.onScreen, listenedTo);
+        tracks, settings.groupEffects, settings.stepFrames, settings.place, settings.onScreen, sidechains);
     for (std::size_t group = 0; group < groupGains.size(); ++group)
         follow(groupGains[group], faders.groups[group], isFirstMix && groupsJump[group]);
     turnDownGroups(tracks);
@@ -269,8 +262,12 @@ Levels Mixer::mix(const MixSettings& settings,
         settings.onScreen.sends,
         settings.onScreen.delays);
     groups.addTo(out);
-    masterEffects.letThrough(
-        out, settings.masterEffects, settings.stepFrames, settings.place, settings.onScreen, listenedTo);
+    masterEffects.letThrough(out,
+        settings.masterEffects,
+        settings.stepFrames,
+        settings.place,
+        settings.onScreen,
+        sidechains.later(groups.delayFrames(settings.groupEffects)));
     follow(masterGain, faders.master, isFirstMix && masterJumps);
     for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
         const float now = masterGain.next();
