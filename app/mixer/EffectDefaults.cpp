@@ -165,6 +165,25 @@ Presets presetsOf(const TubeDrive& usual)
     };
 }
 
+Presets presetsOf(const Gate& usual)
+{
+    const auto door = [](int threshold, int attack, int hold, int release) {
+        return Gate{.threshold = GateThreshold{threshold},
+                    .attack = GateAttack{attack},
+                    .hold = GateHold{hold},
+                    .release = GateRelease{release}};
+    };
+    return {
+        {"Short ends", "A sound that dies away is over earlier", usual},
+        {"Quiet ends", "Only what one hardly hears any more goes away", door(-45, 1, 200, 300)},
+        {"Tight", "Only the loud start of each sound is left", door(-12, 1, 10, 20)},
+        {"Soft ends", "Each sound fades out softly", door(-24, 1, 100, 600)},
+        {"Shut at once", "It stays open for a moment and is silent right after that, for large drums",
+         door(-20, 1, 250, 10)},
+        {"Soft start", "Takes the click from the start of each sound", door(-30, 100, 100, 200)},
+    };
+}
+
 Presets presetsOf(const Maximizer& usual)
 {
     const auto push = [](int decibels, int ceiling, int release) {
