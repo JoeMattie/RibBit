@@ -268,7 +268,8 @@ TEST_CASE("automation notes in all patterns go on changing the effect that has m
 TEST_CASE("with Instrument Track Lock Mode, the note of a pattern in one row follows an effect of its own four tracks")
 {
     Song before = songWithout({onStrip(2, 1), onStrip(2, 3), onMaster(2)});
-    before.instruments.resize(trackCount, before.instruments.front());
+    while (before.instruments.size() < trackCount)
+        before.instruments.emplace_back(before.instruments.front()).sound = Identity();
     before.trackLock = true;
     effectAt(before, onStrip(2, 1)) = TrackFilter{};
     const auto noteWith = [](const std::string& name) { return Automation{{{1, 8}, changing({name})}}; };
