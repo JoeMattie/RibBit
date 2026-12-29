@@ -72,14 +72,16 @@ public:
     }
 
     /// Changes the tracks where they are. One that does not go through needs no samples. `knobsOfNextFrame` is asked
-    /// once for each frame, unless there is nothing to do.
+    /// once for each frame, unless there is nothing to do. `loudest` rises to the loudest sample that comes out of a
+    /// row, without what goes past it. Only a row with a `loudest` in its Stretch says that.
     template <typename KnobsOfNextFrame>
-    void letThrough(const TrackBlocks& tracks, KnobsOfNextFrame knobsOfNextFrame)
+    void letThrough(const TrackBlocks& tracks, KnobsOfNextFrame knobsOfNextFrame, float* loudest = nullptr)
     {
         const int frames = tracks.front().frames();
         for (int done = 0; done < frames; done += mostAtOnce) {
             Stretch stretch;
             stretch.frames = static_cast<std::size_t>(std::min(mostAtOnce, frames - done));
+            stretch.loudest = loudest;
             for (std::size_t track = 0; track < trackCount; ++track)
                 if (isUsed(track))
                     stretch.tracks[track] = tracks[track].part(done, static_cast<int>(stretch.frames));
@@ -110,6 +112,7 @@ private:
     static constexpr std::size_t tracksInRow = laneCount / 2;
     static constexpr std::size_t rowCount = trackCount / tracksInRow;
     static constexpr bool comesLate = requires(typename Row::Stretch lanes) { lanes.inside; };
+    static constexpr bool saysHowLoud = requires(typename Row::Stretch lanes) { lanes.loudest; };
 
     /// How a track goes through, for each frame of a short stretch.
     struct Way {
@@ -124,6 +127,7 @@ private:
         std::size_t frames;
         std::array<Way, trackCount> ways;
         std::array<Knobs, Row::mostFrames> knobs;
+        float* loudest; ///< Null when nobody wants to know.
     };
 
     bool isUsed(std::size_t track) const
@@ -198,8 +202,15 @@ private:
                 lanes.amounts[frame][2 * n] = lanes.amounts[frame][2 * n + 1] = way.amount[frame];
             }
         }
+        [[maybe_unused]] Lanes loudest{};
+        if constexpr (saysHowLoud)
+            lanes.loudest = stretch.loudest != nullptr ? &loudest : nullptr;
         rows[row].letThrough(lanes, std::span(stretch.knobs).first(stretch.frames), allRates);
         for (std::size_t n = 0; n < tracksInRow; ++n) {
+            if constexpr (saysHowLoud)
+                if (stretch.loudest != nullptr)
+                    *stretch.loudest = std::max(
+                        *stretch.loudest, full[firstTrack + n] * std::max(loudest[2 * n], loudest[2 * n + 1]));
             const Way& way = stretch.ways[firstTrack + n];
             const StereoBlock& track = stretch.tracks[firstTrack + n];
             for (std::size_t frame = 0; way.isUsed && frame < stretch.frames; ++frame) {

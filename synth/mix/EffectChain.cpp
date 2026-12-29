@@ -95,21 +95,23 @@ void EffectChain::letThrough(StereoBlock sound,
             const float loudest = showsLoudnessIn(wanted[number]) ? sound.loudest() / zeroDecibels : 0;
             onScreen.loudnessIn->show(onScreenNumber, loudest, loudest);
         }
+        // One that is switched off rings out, but its picture shows that it is off.
+        const bool showsLoudness = onScreen.reverbs != nullptr && isSwitchedOn(wanted[number]);
+        const bool isAmp = std::holds_alternative<HeardAmp>(wanted[number]);
         Squash squash;
         Opening opening;
+        float loudest = 0;
         letThroughPassage(place,
             onScreenNumber,
             sound,
             songPlace,
             onScreen,
             showsSquash ? &squash : nullptr,
-            showsDoors ? &opening : nullptr);
+            showsDoors ? &opening : nullptr,
+            showsLoudness && isAmp ? &loudest : nullptr);
         if (onScreen.gates != nullptr)
             onScreen.gates->show(onScreenNumber, opening.most, opening.last);
         follow(place, wanted[number]);
-        // One that is switched off rings out, but its picture shows that it is off.
-        const bool showsLoudness = onScreen.reverbs != nullptr && isSwitchedOn(wanted[number]);
-        float loudest = 0;
         addEchoes(place,
             onScreenNumber,
             wanted[number],
@@ -135,7 +137,8 @@ void EffectChain::letThroughPassage(Place& place,
     const std::optional<PlaceInPattern>& songPlace,
     const EffectsOnScreen& onScreen,
     Squash* shown,
-    Opening* shownDoors)
+    Opening* shownDoors,
+    float* loudestOfAmp)
 {
     const bool isSoundOnScreen = onScreen.sound != nullptr && onScreen.sound->isWatched(onScreenNumber);
     const bool isCompressorOnScreen =
@@ -145,7 +148,8 @@ void EffectChain::letThroughPassage(Place& place,
         isSoundOnScreen ? onScreen.sound : nullptr,
         shown,
         isCompressorOnScreen ? onScreen.compressor : nullptr,
-        shownDoors);
+        shownDoors,
+        loudestOfAmp);
 }
 
 void EffectChain::follow(Place& place, const HeardEffect& wanted)

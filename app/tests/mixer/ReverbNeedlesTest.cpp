@@ -21,7 +21,7 @@ struct MovingNeedles {
         return needles.decibels()[1];
     }
 
-    ReverbNeedles needles;
+    ReverbNeedles needles{mixer::oceanDial};
     ReverbNeedles::Clock::time_point now = start;
     bool hasMoved = false;
 };

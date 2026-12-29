@@ -268,8 +268,8 @@ public:
     /// After Stop, nothing more comes as soon as the last note is over.
     WatchedCompressor& watchedCompressor() { return inView->compressorOnScreen; }
 
-    /// The same for how loud the reverb in each place is by itself, as in LoudnessOfPlaces. After Stop it goes on until
-    /// the reverb has ended. One that is switched off is 0 at once, although it still rings out.
+    /// The same for how loud the reverb or the amp in each place is by itself, as in LoudnessOfPlaces. After Stop it
+    /// goes on until that has ended. One that is switched off is 0 at once, although it still rings out.
     void watchReverbs(bool areOnScreen) { inView->reverbsOnScreen.watch(areOnScreen); }
     LoudnessOfPlaces takeReverbLoudness() { return inView->reverbsOnScreen.take(); }
 

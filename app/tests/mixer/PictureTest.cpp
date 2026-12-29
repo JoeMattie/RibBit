@@ -9,6 +9,7 @@
 #include "look/Skins.h"
 #include "mixer/EffectCard.h"
 #include "mixer/TrackStrip.h"
+#include "mixer/pedals/GrandTouringAmp.h"
 #include "synth/instruments/Presets.h"
 #include "tests/support/Songs.h"
 
@@ -315,6 +316,41 @@ TEST_CASE("pictures of a tube drive while a song plays, at a kick and before the
     for (int x = 0; x < loud.getWidth(); ++x)
         differs += loud.getPixelAt(x, 18) != quiet.getPixelAt(x, 18) ? 1 : 0;
     CHECK(differs > 20);
+}
+
+TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    const Amp dirty{.gain = AmpGain{70}, .bass = AmpBass{55}, .mid = AmpMid{35}, .treble = AmpTreble{60}};
+    Amp quiet = dirty;
+    quiet.volume = AmpVolume{-24}; // In half decibels.
+    for (const auto& command :
+         {setEffect(0, dirty), setEffect(1, Reverb{}), setEffect(2, Amp{.isOn = false}), setSend(0, 0, Volume{100}),
+          setSend(4, 0, Volume{60}), setMasterEffect(3, quiet)})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    page.setSize(1280, 800);
+    test::deliverMessages();
+    const auto keepAlone = [&page](const juce::String& place, const juce::String& name, float loudness) {
+        auto& card = test::find<mixer::EffectCard>(page, place);
+        card.showNeedle(loudness);
+        keepToLookAt(card, name, 4.0f);
+    };
+    keepAlone("FX 1", "amp-alone", 0);
+    keepAlone("FX 3", "amp-alone-off", mixer::ampDial.getStart());
+    for (const auto& size : windowSizes) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "mixer-amp-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+    page.setSize(1280, 800);
+    keepToLookAt(page, "mixer-amp-sharp-screen", 2.0f);
+    test::find<juce::Button>(page, "Show Master 4 Amp").onClick(); // Until then, the effects of Master have no size.
+    test::letTimeGoBy(300);
+    keepAlone("Master 4", "amp-on-master", -27); // About in the middle of its dial.
+    keepToLookAt(page, "mixer-amp-on-master-1280x800");
 }
 
 TEST_CASE("the faint 0% beside an effect that no track uses can be read in every skin, and is paler than an amount")

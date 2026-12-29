@@ -56,17 +56,22 @@ Presets presetsOf(const Reverb& usual)
 Presets presetsOf(const TrackFilter& usual)
 {
     using Type = TrackFilter::Type;
-    const auto filter = [](Type type, int cutoff, int resonance) {
-        return TrackFilter{.type = type, .cutoff = Cutoff{cutoff}, .resonance = Resonance{resonance}};
+    // The gain is in halves of a decibel. It brings back about as much loudness as the filter takes away from the
+    // built-in sounds that somebody would use the preset for.
+    const auto filter = [](Type type, int cutoff, int resonance, int gain) {
+        return TrackFilter{.type = type,
+                           .cutoff = Cutoff{cutoff},
+                           .resonance = Resonance{resonance},
+                           .gain = FilterGain{gain}};
     };
     return {
         {"Darker", "Takes the high tones away", usual},
-        {"Under water", "Only the low tones get through", filter(Type::low, 360, 30)},
-        {"Only bass", "For a second track that plays the lowest tones", filter(Type::low, 130, 10)},
-        {"Thinner", "Takes the low tones away, so there is room for a bass", filter(Type::high, 320, 10)},
-        {"Only treble", "Only the highest tones are left", filter(Type::high, 3200, 15)},
-        {"Telephone", "Only the tones in the middle", filter(Type::band, 1600, 40)},
-        {"Whistle", "One tone stands out", filter(Type::band, 2000, 90)},
+        {"Under water", "Only the low tones get through", filter(Type::low, 360, 30, 7)},
+        {"Only bass", "For a second track that plays the lowest tones", filter(Type::low, 130, 10, 4)},
+        {"Thinner", "Takes the low tones away, so there is room for a bass", filter(Type::high, 320, 10, 3)},
+        {"Only treble", "Only the highest tones are left", filter(Type::high, 3200, 15, 15)},
+        {"Telephone", "Only the tones in the middle", filter(Type::band, 1600, 40, 16)},
+        {"Whistle", "One tone stands out", filter(Type::band, 2000, 90, 14)},
     };
 }
 
@@ -165,6 +170,28 @@ Presets presetsOf(const TubeDrive& usual)
     };
 }
 
+Presets presetsOf(const Amp& usual)
+{
+    const auto amp = [](int gain, int bass, int mid, int treble, int decibels) {
+        return Amp{.gain = AmpGain{gain},
+                   .bass = AmpBass{bass},
+                   .mid = AmpMid{mid},
+                   .treble = AmpTreble{treble},
+                   .volume = AmpVolume{2 * decibels}};
+    };
+    // Volume makes up for what the others do, so that most sounds stay about as loud.
+    return {
+        {"Crunch", "Loud notes get dirty, and quiet ones stay nearly clean", usual},
+        {"Clean", "The sound of the amp, with hardly any dirt", amp(10, 50, 50, 60, 0)},
+        {"Dirty", "Plain to hear on every note", amp(75, 50, 60, 60, -1)},
+        {"Hollow", "Dirty lows and highs, and little in the middle", amp(85, 80, 10, 80, -1)},
+        {"Melody", "Dirty and full in the middle, to stand in front of the song", amp(70, 30, 90, 60, -3)},
+        {"Deep", "Round and nearly clean, for a bass", amp(35, 85, 40, 15, -6)},
+        {"Small", "Without much bass, as from a very small amp", amp(60, 0, 85, 30, -3)},
+        {"All the way", "As dirty as it gets", amp(100, 50, 60, 60, -1)},
+    };
+}
+
 Presets presetsOf(const Gate& usual)
 {
     const auto door = [](int threshold, int attack, int hold, int release) {
@@ -235,10 +262,18 @@ Presets presetsOf(const Kind& usual)
     return {{"Usual", "As the effect comes into the rack", usual}};
 }
 
+// As it comes into the rack. A new kind that is not in the list yet has the settings that the song gives it.
+template <typename Kind>
+Kind usualOf()
+{
+    const auto* kind = kindOf(Kind{});
+    return kind == nullptr ? Kind{} : std::get<Kind>(kind->usual);
+}
+
 template <size_t... kinds>
 std::array<Presets, sizeof...(kinds)> presetsOfAll(std::index_sequence<kinds...>)
 {
-    return {presetsOf(std::variant_alternative_t<kinds, Effect>{})...};
+    return {presetsOf(usualOf<std::variant_alternative_t<kinds, Effect>>())...};
 }
 } // namespace
 

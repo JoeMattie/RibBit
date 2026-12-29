@@ -31,6 +31,7 @@ const juce::StringArray settingNames{"Left", "Right", "Repeats", "High cut", "Vo
 const juce::StringArray reverbSettingNames{"Length", "Gap", "Low cut", "High cut", "Volume"};
 const juce::StringArray compressorSettingNames{"Threshold", "Ratio", "Attack", "Release", "Gain"};
 const juce::StringArray tubeDriveSettingNames{"Drive", "Tone", "Volume"};
+const juce::StringArray ampSettingNames{"Gain", "Bass", "Mid", "Treble", "Volume"};
 const juce::StringArray pumperSettingNames{"Depth", "Attack", "Hold", "Release", "Shape", "Shift"}; // Beside Speed.
 const juce::StringArray gateSettingNames{"Threshold", "Attack", "Hold", "Release"};
 const juce::StringArray tremoloSettingNames{"Speed", "Depth", "Shape", "Stereo"};
@@ -205,6 +206,7 @@ TEST_CASE("one notch of the wheel changes Gap in milliseconds by 5, and all else
     rig.add("Compressor", 4);
     rig.add("Tube drive", 5);
     rig.add("Gate", 6);
+    rig.add("Amp", 7);
     const auto check = [&](mixer::SliderBox& box, int step) {
         CAPTURE(box.getTitle());
         FaderMouse mouse{box};
@@ -229,6 +231,8 @@ TEST_CASE("one notch of the wheel changes Gap in milliseconds by 5, and all else
         check(rig.setting(5, name, "Tube drive"), 1);
     for (const auto& name : gateSettingNames)
         check(rig.setting(6, name, "Gate"), 1);
+    for (const auto& name : ampSettingNames)
+        check(rig.setting(7, name, "Amp"), 1);
     for (const bool sync : {true, false}) {
         REQUIRE(rig.app.workspace.change(setEffect(6, Tremolo{.sync = sync})));
         rig.deliverChanges();
@@ -414,12 +418,12 @@ TEST_CASE("Sync changes Gap between milliseconds and steps, and each keeps its a
 TEST_CASE("a filter has a type, Cutoff and Resonance, and says what the amounts of the tracks mean")
 {
     EffectsRig rig;
-    const TrackFilter usual;
+    const TrackFilter fresh{.gain = FilterGain{5}};
     rig.add("Filter", 5);
-    CHECK(rig.effect(5) == Effect{usual});
+    CHECK(rig.effect(5) == Effect{fresh});
     CHECK(textOf(rig.setting(5, "Cutoff", "Filter")) == "1 kHz");
     CHECK(textOf(rig.setting(5, "Resonance", "Filter")) == "20%");
-    CHECK(textOf(rig.setting(5, "Gain", "Filter")) == "0.0 dB");
+    CHECK(textOf(rig.setting(5, "Gain", "Filter")) == "+2.5 dB");
     const auto button = [&](const juce::String& type) -> juce::Button& {
         return test::find(*rig.panel, "FX 5 Filter " + type);
     };
@@ -435,7 +439,7 @@ TEST_CASE("a filter has a type, Cutoff and Resonance, and says what the amounts 
     for (const auto& [name, type] : {std::pair{"High", Type::high}, {"Band", Type::band}, {"Low", Type::low}}) {
         rig.press(button(name));
         CHECK(lit() == name);
-        CHECK(rig.effect(5) == Effect{TrackFilter{.type = type}});
+        CHECK(rig.effect(5) == Effect{TrackFilter{.type = type, .gain = fresh.gain}});
     }
     rig.app.workspace.undo();
     rig.deliverChanges();
@@ -578,6 +582,64 @@ TEST_CASE("each setting of a tube drive changes only what it is called, and one 
     check("Tone", "100%", expected);
     expected = before;
     expected.volume = TubeDriveVolume{48};
+    check("Volume", "+24.0 dB", expected);
+}
+
+TEST_CASE("an amp from the list of the plus has its usual settings, and Undo takes it out again")
+{
+    EffectsRig rig;
+    const juce::String note{"Tracks go through this effect"};
+    rig.add("Amp", 6);
+    CHECK(rig.effect(6) == Effect{Amp{}});
+    CHECK(rig.remove(6).isVisible());
+    CHECK(rig.onButton(6).getToggleState());
+    CHECK(rig.send(1, 6).isEnabled());
+    CHECK(rig.send(1, 6).getTooltip().contains(note));
+    juce::StringArray texts;
+    for (const auto& name : ampSettingNames) {
+        CHECK(rig.isShown(rig.setting(6, name, "Amp")));
+        texts.add(textOf(rig.setting(6, name, "Amp")));
+    }
+    CHECK(texts.joinIntoString(", ") == "50%, 50%, 50%, 50%, 0.0 dB");
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.effect(6) == Effect{NoEffect{}});
+    CHECK(rig.plus(6).isVisible());
+    CHECK_FALSE(rig.isShown(rig.setting(6, "Gain", "Amp")));
+}
+
+TEST_CASE("each setting of an amp changes only what it is called, and one drag is one step to undo")
+{
+    EffectsRig rig;
+    const Amp before{AmpGain{20}, AmpBass{30}, AmpMid{40}, AmpTreble{50}, AmpVolume{-5}};
+    REQUIRE(rig.app.workspace.change(setEffect(0, before)));
+    rig.deliverChanges();
+    const auto check = [&](const juce::String& name, const juce::String& text, const Amp& expected) {
+        CAPTURE(name);
+        auto& box = rig.setting(1, name, "Amp");
+        FaderMouse{box}.drag(-500.0f);
+        rig.deliverChanges();
+        CHECK(rig.effect(1) == Effect{expected});
+        CHECK(textOf(box) == text);
+        rig.app.workspace.undo();
+        rig.deliverChanges();
+        CHECK(rig.effect(1) == Effect{before});
+    };
+    Amp expected = before;
+    expected.gain = AmpGain{100};
+    check("Gain", "100%", expected);
+    expected = before;
+    expected.bass = AmpBass{100};
+    check("Bass", "100%", expected);
+    expected = before;
+    expected.mid = AmpMid{100};
+    check("Mid", "100%", expected);
+    expected = before;
+    expected.treble = AmpTreble{100};
+    check("Treble", "100%", expected);
+    expected = before;
+    expected.volume = AmpVolume{48};
     check("Volume", "+24.0 dB", expected);
 }
 
@@ -897,8 +959,9 @@ TEST_CASE("an effect that comes back while the list is open is not written over"
 TEST_CASE("every setting shows again what it has set")
 {
     const std::vector<Effect> effects{Delay{},      Reverb{},    Reverb{.gapSync = true}, TrackFilter{},
-                                      Compressor{}, TubeDrive{}, Pumper{},                Pumper{.sync = false},
-                                      Gate{},       Tremolo{},   Tremolo{.sync = false},  Maximizer{}};
+                                      Compressor{}, TubeDrive{}, Amp{},                   Pumper{},
+                                      Pumper{.sync = false}, Gate{}, Tremolo{}, Tremolo{.sync = false},
+                                      Maximizer{}};
     for (const auto& effect : effects) {
         const auto* kind = mixer::kindOf(effect);
         REQUIRE(kind != nullptr);
