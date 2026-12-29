@@ -317,6 +317,19 @@ TEST_CASE("it says how loud the loudest of the amps is, without what goes past i
     both[9] = {0.5f};
     CHECK(loudestWith(both) == doctest::Approx(0.5f * alone));
     CHECK(loudestWith({}) == 0);
+
+    // The track beside it was turned down to nothing, and does not count for this one.
+    AmpEffect effect(usualRate);
+    Tracks tracks(static_cast<int>(sound.size()));
+    tracks.put(9, sound);
+    std::array<float, trackCount> gains;
+    gains.fill(1);
+    gains[8] = 0;
+    effect.turnDown(gains);
+    effect.follow(Settings{}, onlyTrack(9));
+    float most = 0;
+    effect.letThrough(tracks.part(0, tracks.frames), &most);
+    CHECK(most == doctest::Approx(alone));
 }
 
 TEST_CASE("nothing comes out of silence, and it is silent again soon after the last sound")
