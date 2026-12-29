@@ -316,7 +316,7 @@ void MixerPanel::openLargeView(int place)
 {
     showSong(); // The news of a change from elsewhere may still be on its way.
     const auto* kind = mixer::kindOf(effectIn(context.workspace.songOnControls(), place));
-    if (kind == nullptr || !mixer::opensLarge(*kind, rackOf(place)))
+    if (kind == nullptr || kind->makeLargeView == nullptr)
         return;
     auto& view = largeViews[{kind, place}];
     if (view == nullptr) {
