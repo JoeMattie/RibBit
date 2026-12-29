@@ -338,6 +338,25 @@ TEST_CASE("blocks of any size give the same sound with effects of four tracks")
     CHECK(inBlocks({4096}) == expected);
 }
 
+TEST_CASE("a tremolo that comes to four tracks while they play is on time at the next step, in blocks of any size")
+{
+    Song song = drySong();
+    song.tempo = Tempo{Tempo::highest};
+    song.shuffle = Shuffle{Shuffle::highest}; // So no two steps that follow each other take the same time.
+    const Song changed = withGroup(song, 1, {Tremolo{.steps = TremoloSteps{1}, .depth = TremoloDepth{100}}});
+    for (int before = 1000; before < 6000; before += 300) { // One of them is just before a step.
+        CAPTURE(before);
+        const auto soundIn = [&](int framesInBlock) {
+            Playing playing(song);
+            playing.play();
+            playing.record(before);
+            playing.change(changed);
+            return playing.record(1500, framesInBlock);
+        };
+        CHECK(soundIn(4096) == soundIn(37));
+    }
+}
+
 TEST_CASE("a new Play ends the echoes of four tracks with a fade, also while they wait for a maximizer")
 {
     Song song = withGroup(drySong(), 0, {Delay{.volume = Volume{100}}});
