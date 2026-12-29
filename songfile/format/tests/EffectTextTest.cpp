@@ -27,7 +27,7 @@ std::vector<Effect> oneOfEach()
     return {
         Delay{.left = EchoSteps{5}},
         Reverb{.gapSync = true, .gapSteps = ReverbGapSteps{15}},
-        TrackFilter{.type = TrackFilter::Type::band},
+        TrackFilter{.type = TrackFilter::Type::band, .gain = FilterGain{15}},
         eq,
         Compressor{.ratio = CompressorRatio{11}},
         TubeDrive{.volume = TubeDriveVolume{-3}},
@@ -123,6 +123,21 @@ TEST_CASE("whether an effect is on is not in its preset")
         const std::string byHand = with(on, "\"settings\"", "\"on\": false, \"settings\"");
         CHECK(isSwitchedOn(opened(byHand).preset.settings));
     }
+}
+
+TEST_CASE("the preset of a filter has the new number only with a Gain, and an older one without it has 0 dB")
+{
+    const auto numberIn = [](const std::string& text) {
+        const std::string field = "\"formatVersion\": ";
+        return std::stoi(text.substr(text.find(field) + field.size()));
+    };
+    const std::string without = textOf({"Deep", TrackFilter{}});
+    CHECK(numberIn(without) == filterVersion);
+    CHECK(without.find("\"gain\"") == std::string::npos);
+    const OpenedEffect back = opened(without);
+    CHECK(back.preset == NamedEffect{"Deep", TrackFilter{.gain = FilterGain{0}}});
+    CHECK_FALSE(back.report.keepOriginal());
+    CHECK(numberIn(textOf({"Deep", TrackFilter{.gain = FilterGain{1}}})) == filterGainVersion);
 }
 
 TEST_CASE("a preset of a newer version opens with what this one knows, and its file stays as it is")

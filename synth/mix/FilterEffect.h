@@ -60,6 +60,7 @@ private:
     float settledTuning = 0; ///< Where it goes, no longer in octaves.
     SmoothGain damping;
     SmoothGain inputGain;
+    SmoothGain outputGain; ///< The Gain of the filter, no longer in decibels.
     std::array<SmoothGain, 3> typeShares; ///< How much of each Type is heard, because a switch would click.
 
     // What the two halves of the filter remember of the sound so far.

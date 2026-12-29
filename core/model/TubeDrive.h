@@ -9,7 +9,7 @@ using TubeDriveAmount = Bounded<struct TubeDriveAmountTag, 0, 100>;
 using TubeDriveTone = Bounded<struct TubeDriveToneTag, 0, 100>;
 
 /// In halves of a decibel.
-using TubeDriveVolume = Bounded<struct TubeDriveVolumeTag, -24, 24>;
+using TubeDriveVolume = Bounded<struct TubeDriveVolumeTag, -24, 48>;
 
 /// Makes whole tracks warm or dirty, like a tube amplifier that is turned up too far. Each track goes through by
 /// itself.

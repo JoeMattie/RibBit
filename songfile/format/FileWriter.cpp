@@ -47,14 +47,14 @@ int versionFor(const Effect& effect)
 {
     if (std::holds_alternative<Reverb>(effect))
         return reverbVersion;
-    if (std::holds_alternative<TrackFilter>(effect))
-        return filterVersion;
+    if (const auto* filter = std::get_if<TrackFilter>(&effect))
+        return filter->gain == TrackFilter{}.gain ? filterVersion : filterGainVersion;
     if (std::holds_alternative<Compressor>(effect))
         return compressorVersion;
     if (std::holds_alternative<Eq>(effect))
         return eqVersion;
-    if (std::holds_alternative<TubeDrive>(effect))
-        return tubeDriveVersion;
+    if (const auto* drive = std::get_if<TubeDrive>(&effect))
+        return drive->volume > oldTopOfTubeDrive ? louderTubeDriveVersion : tubeDriveVersion;
     if (std::holds_alternative<Pumper>(effect))
         return pumperVersion;
     if (std::holds_alternative<Gate>(effect))
@@ -360,6 +360,10 @@ void FileWriter::writeEffect(const TrackFilter& filter)
     text("type", nameInFile(filter.type));
     whole("cutoff", filter.cutoff.value());
     whole("resonance", filter.resonance.value());
+    if (filter.gain != TrackFilter{}.gain) { // Older apps do not know the field.
+        json.name("gain");
+        json.number(filter.gain.value() / 2.0);
+    }
     json.endObject();
 }
 
@@ -811,7 +815,7 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
         for (const auto& [position, note] : pattern.automation) {
             version = std::max(version, automationVersion);
             for (const auto& [control, value] : note.changes)
-                version = std::max(version, versionOfControl(control));
+                version = std::max(version, versionOfChange(control, value));
         }
     if (std::ranges::any_of(song.patterns, hasArpNote))
         version = std::max(version, songFile.arpeggiatorVersion);

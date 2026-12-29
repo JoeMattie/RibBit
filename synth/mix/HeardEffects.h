@@ -46,6 +46,7 @@ struct HeardFilter {
     TrackFilter::Type type = TrackFilter::Type::low;
     HeardValue cutoff;
     HeardValue resonance;
+    HeardValue gain; ///< In decibels.
     bool isOn = true;
 
     friend bool operator==(const HeardFilter&, const HeardFilter&) = default;

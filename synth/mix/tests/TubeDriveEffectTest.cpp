@@ -717,7 +717,7 @@ TEST_CASE("a setting outside of its range counts as the end of the range")
         CAPTURE(high);
         CHECK(isTheSame({.drive{high}}, {.drive{100}}));
         CHECK(isTheSame({.tone{high}}, {.tone{100}}));
-        CHECK(isTheSame({.volume{high}}, {.volume{12}}));
+        CHECK(isTheSame({.volume{high}}, {.volume{24}}));
     }
 }
 

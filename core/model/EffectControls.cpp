@@ -126,6 +126,7 @@ constexpr std::array<EffectControl, effectControlCount> all{
     choice<&TrackFilter::type, filterTypes>("filter", "type"),
     control<&TrackFilter::cutoff>("filter", "cutoff", SlideBy::octaves),
     control<&TrackFilter::resonance>("filter", "resonance", SlideBy::even),
+    control<&TrackFilter::gain>("filter", "gain", SlideBy::even, 2, filterGainVersion),
     choice<&Eq::isOn, offAndOn>("eq", "on"),
     typeOfBand<0>("band.1.type"),
     ofBand<0, &EqBand::frequency>("band.1.frequency", SlideBy::octaves),

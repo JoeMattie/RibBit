@@ -245,7 +245,7 @@ TEST_CASE("a song with a filter opens, and is written back as it is, with each t
         const OpenedSong song = opened(text);
         CHECK_FALSE(song.report.keepOriginal());
         CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
-        CHECK(song.song.effects[7] == Effect{TrackFilter{type, Cutoff{2345}, Resonance{67}, false}});
+        CHECK(song.song.effects[7] == Effect{TrackFilter{type, Cutoff{2345}, Resonance{67}, FilterGain{0}, false}});
     }
 }
 
@@ -270,7 +270,7 @@ TEST_CASE("the settings of a filter that another program has written wrong are r
         CHECK(song.song.effects[7] == Effect{expected});
         CHECK(song.report.repairs.kept() == Lines{"FX 8: " + name});
     };
-    const TrackFilter good{TrackFilter::Type::band, Cutoff{2345}, Resonance{67}, false};
+    const TrackFilter good{TrackFilter::Type::band, Cutoff{2345}, Resonance{67}, FilterGain{0}, false};
     TrackFilter usualType = good;
     usualType.type = TrackFilter::Type::low;
     check("\"type\": \"band\"", "\"type\": \"comb\"", "type", usualType);
@@ -281,6 +281,49 @@ TEST_CASE("the settings of a filter that another program has written wrong are r
     TrackFilter highest = good;
     highest.resonance = Resonance{100};
     check("\"resonance\": 67", "\"resonance\": 101", "resonance", highest);
+    TrackFilter loudest = good;
+    loudest.gain = FilterGain{FilterGain::highest};
+    check("\"resonance\": 67", "\"resonance\": 67, \"gain\": 30", "gain", loudest);
+    check("\"resonance\": 67", "\"resonance\": 67, \"gain\": \"loud\"", "gain", good);
+}
+
+TEST_CASE("only a filter with a Gain and a tube drive above +12 dB get the new number, wherever they stand")
+{
+    CHECK(filterGainVersion > groupEffectsVersion); // Releases without them read up to this one.
+    CHECK(louderTubeDriveVersion > groupEffectsVersion);
+    CHECK(songFile.version >= std::max(filterGainVersion, louderTubeDriveVersion));
+    const auto check = [](const Effect& effect, int number, bool isNew) {
+        const Song plain = opened(test::sampleSong()).song;
+        for (int rack = 0; rack < 3; ++rack) {
+            CAPTURE(rack);
+            Song song = plain;
+            (rack == 0       ? song.effects[3]
+                : rack == 1 ? song.trackGroups[2].effects[1]
+                            : song.masterEffects[0]) = effect;
+            const std::string text = textOfSong(song);
+            CHECK(has(text, numbered(number) + ",") == isNew);
+            const OpenedSong again = opened(text);
+            CHECK_FALSE(again.report.keepOriginal());
+            CHECK(again.song == song);
+        }
+    };
+    check(TrackFilter{.gain = FilterGain{1}}, filterGainVersion, true);
+    check(TrackFilter{}, filterGainVersion, false);
+    check(TubeDrive{.volume = TubeDriveVolume{25}}, louderTubeDriveVersion, true);
+    check(TubeDrive{.volume = TubeDriveVolume{24}}, louderTubeDriveVersion, false);
+}
+
+TEST_CASE("each half decibel of the Gain of a filter comes back from the file as it was")
+{
+    Song song = opened(test::songWithFilter()).song;
+    for (int half = 0; half <= FilterGain::highest; ++half) {
+        song.effects[7] = TrackFilter{.gain = FilterGain{half}};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, "\"gain\"") == (half > 0)); // An older RibBit does not know the field.
+        const OpenedSong again = opened(text);
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
 }
 
 TEST_CASE("a song with a compressor opens, and is written back as it is")
@@ -918,7 +961,7 @@ TEST_CASE("the settings of a tube drive that another program has written wrong a
     check("\"tone\": 34", "\"tone\": \"dark\"", "tone", [](TubeDrive& drive) { drive.tone = TubeDrive{}.tone; });
     check("\"volume\": -4.5", "\"volume\": -4.4", "volume", [](TubeDrive&) {});
     check("\"volume\": -4.5", "\"volume\": 1e300", "volume",
-        [](TubeDrive& drive) { drive.volume = TubeDriveVolume{24}; });
+        [](TubeDrive& drive) { drive.volume = TubeDriveVolume{48}; });
     check("\"on\": false", "\"on\": \"no\"", "on", [](TubeDrive& drive) { drive.isOn = true; });
 }
 
