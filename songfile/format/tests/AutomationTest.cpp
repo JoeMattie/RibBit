@@ -201,6 +201,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = pumperVersion;
         if (control.kind == "filter" && control.setting == "gain")
             wanted = filterGainVersion;
+        if (control.kind == "filter" && control.setting == "slope")
+            wanted = filterSlopeVersion;
         if (control.kind == "tube_drive")
             wanted = control.setting == "volume" ? louderTubeDriveVersion : tubeDriveVersion;
         if (control.kind == "amp")

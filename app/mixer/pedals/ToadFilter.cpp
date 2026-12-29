@@ -1,4 +1,5 @@
 #include "ToadFilter.h"
+#include "synth/mix/FilterEffect.h"
 
 #include <PedalData.h>
 
@@ -98,7 +99,14 @@ double loudnessAt(const TrackFilter& filter, double hertz, double sampleRate)
     const double through = filter.type == TrackFilter::Type::low    ? 1
                            : filter.type == TrackFilter::Type::band ? tone
                                                                     : tone * tone;
-    return 20 * std::log10(through / std::sqrt(boost) / std::hypot(1 - tone * tone, damping * tone));
+    const auto throughOneWith = [&](double itsDamping) {
+        return through / std::hypot(1 - tone * tone, itsDamping * tone);
+    };
+    const DampingOfTwo both{static_cast<float>(damping)};
+    const double comesThrough = filter.slope == TrackFilter::Slope::of24
+                                    ? throughOneWith(both.first) * throughOneWith(both.second)
+                                    : throughOneWith(damping);
+    return 20 * std::log10(comesThrough / std::sqrt(boost));
 }
 
 double loudnessAtCutoff(Resonance resonance)

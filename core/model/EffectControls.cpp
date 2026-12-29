@@ -72,6 +72,7 @@ constexpr EffectControl stepLength(std::string_view kind, std::string_view setti
 
 constexpr std::array<std::string_view, 2> offAndOn{"off", "on"};
 constexpr std::array<std::string_view, 3> filterTypes{"low", "band", "high"}; // As in TrackFilter::Type.
+constexpr std::array<std::string_view, 2> filterSlopes{"12", "24"};           // As in TrackFilter::Slope.
 /// As in EqBand::Type.
 constexpr std::array<std::string_view, 7> bandTypes{
     "off", "bell", "low_pass", "high_pass", "band_pass", "low_shelf", "high_shelf"};
@@ -158,6 +159,7 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&Reverb::volume>("reverb", "volume", SlideBy::even),
     choice<&TrackFilter::isOn, offAndOn>("filter", "on"),
     choice<&TrackFilter::type, filterTypes>("filter", "type"),
+    choice<&TrackFilter::slope, filterSlopes>("filter", "slope", filterSlopeVersion),
     control<&TrackFilter::cutoff>("filter", "cutoff", SlideBy::octaves),
     control<&TrackFilter::resonance>("filter", "resonance", SlideBy::even),
     control<&TrackFilter::gain>("filter", "gain", SlideBy::even, 2, filterGainVersion),

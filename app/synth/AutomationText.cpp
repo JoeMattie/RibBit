@@ -74,6 +74,7 @@ struct SettingInRack {
         return control.setting == "on"         ? ""
                : control.setting == "gap_sync" ? "Gap sync"
                : control.setting == "sync"     ? "Speed sync"
+               : control.setting == "slope"    ? "24 dB"
                                                : "Type";
     }
 
@@ -83,6 +84,8 @@ struct SettingInRack {
         const auto value = control.from(stored);
         if (!value)
             return std::nullopt;
+        if (slider == nullptr && control.setting == "slope") // A key with 24 dB on it.
+            return *value == static_cast<int>(TrackFilter::Slope::of24) ? "On" : "Off";
         if (slider == nullptr) {
             const auto* word = std::get_if<std::string>(&stored);
             return word ? std::optional(toText(*word).substring(0, 1).toUpperCase() + toText(*word).substring(1))
