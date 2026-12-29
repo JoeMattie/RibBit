@@ -1,5 +1,7 @@
 #include "EffectCard.h"
 #include "LargeView.h"
+#include "ListOfKinds.h"
+#include "PlaceOfEffect.h"
 #include "pedals/OceanReverb.h"
 #include "pedals/StereoPumper.h"
 
@@ -16,6 +18,27 @@ constexpr int removeWidth = 22;
 constexpr int besideName = 6;
 constexpr int placeNameWidth = 34;
 constexpr int editHeight = 36;
+constexpr auto noteOnMaster = "The whole song goes through this effect";
+
+int widthOfName(const juce::String& name)
+{
+    constexpr int spaceBehind = 4;
+    return juce::GlyphArrangement::getStringWidthInt(look::font::heading(), name) + spaceBehind;
+}
+
+// A pedal has room for FX 1 and the kind. When the name is longer, the kind beside it moves on. Where the kind stands
+// below the name, both begin further to the left.
+struct Title {
+    juce::Rectangle<int> name, kind;
+};
+
+Title titleOn(const PedalDesign& pedal, const juce::String& name)
+{
+    const int more = std::max(0, widthOfName(name) - pedal.place.getWidth());
+    if (pedal.kind.getX() >= pedal.place.getRight())
+        return {pedal.place.withTrimmedRight(-more), pedal.kind.withTrimmedLeft(more)};
+    return {pedal.place.withTrimmedLeft(-more), pedal.kind.withTrimmedLeft(-more)};
+}
 } // namespace
 
 EffectCard::PlusButton::PlusButton(const juce::String& placeName) : Button(placeName)
@@ -53,23 +76,30 @@ void EffectCard::RemoveButton::paintButton(juce::Graphics& g, bool isHovered, bo
         drawFocusOnPedal(g, getLocalBounds());
 }
 
-EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
+EffectCard::EffectCard(int place)
+    : isMaster(isOnMaster(place)),
+      on(onButton().text,
+         isMaster ? "Off, you hear the song without the effect. Its settings stay." : onButton().explanation),
+      plus(nameOfPlace(place))
 {
     constexpr double secondsApart = 3.7;
-    sound.swum = secondsApart * number; // Two seas side by side do not look the same.
-    setName("FX " + juce::String(number));
+    sound.swum = secondsApart * (place + 1); // Two seas side by side do not look the same.
+    setName(nameOfPlace(place));
     setTitle(getName());
     setFocusContainerType(FocusContainerType::focusContainer);
 
     addChildComponent(takeOut); // Where a control of a pedal reaches over it, that has the press.
     for (const auto& kind : effectKinds()) {
         auto* each = controls.add(new EffectControls(kind, getName() + " " + kind.name));
+        if (isMaster)
+            each->setNote(noteOnMaster);
         addChildComponent(each);
     }
     on.setTitle(getName() + " " + onButton().name);
     addChildComponent(on);
     takeOut.setTitle("Remove " + getName());
-    takeOut.setTooltip("Takes the effect out. What the tracks send here stays as it is.");
+    takeOut.setTooltip(isMaster ? "Takes the effect out."
+                                : "Takes the effect out. What the tracks send here stays as it is.");
     takeOut.onClick = [this] { onReplace(NoEffect{}); };
     edit.onClick = glass.onClick = [this] { onEdit(); };
     edit.rightClick.action = [this] { return edit.isInNote() && onRightClickEdit(); };
@@ -83,7 +113,13 @@ EffectCard::EffectCard(int number) : plus("FX " + juce::String(number))
     }
     for (auto* button : std::initializer_list<juce::Component*>{&on, &edit, &takeOut})
         button->setViewportIgnoreDragFlag(true); // Only the empty parts of the card slide the shelf.
-    plus.onClick = [this] { openListOfKinds(); };
+    plus.onClick = [this, place] {
+        openListOfKinds(plus, place, [this](const EffectKind& kind) {
+            beforePress();
+            if (isEmpty()) // Undo may have brought an effect back while the list was open.
+                onReplace(kind.usual);
+        });
+    };
     addAndMakeVisible(plus);
 }
 
@@ -103,23 +139,6 @@ std::vector<ButtonOfSetting> EffectCard::rackButtons()
         for (const auto& button : each->rackButtons())
             all.push_back(button);
     return all;
-}
-
-void EffectCard::openListOfKinds()
-{
-    juce::PopupMenu menu;
-    int item = 0;
-    for (const auto& kind : effectKinds())
-        menu.addItem(++item, kind.name);
-    const auto options =
-        juce::PopupMenu::Options{}.withTargetComponent(plus).withStandardItemHeight(look::size::touchTarget);
-    menu.showMenuAsync(options, [card = SafePointer<EffectCard>{this}](int chosen) {
-        if (card == nullptr || chosen == 0)
-            return;
-        card->beforePress();
-        if (card->isEmpty()) // Undo may have brought an effect back while the list was open.
-            card->onReplace(effectKinds()[static_cast<size_t>(chosen - 1)].usual);
-    });
 }
 
 void EffectCard::show(const Effect& effect)
@@ -165,7 +184,7 @@ void EffectCard::changeKind()
     glass.setWantsKeyboardFocus(!hasHatch); // Or the keyboard and a screen reader would find the same thing twice.
     glass.setAccessible(!hasHatch);
     nameEdit();
-    setTooltip(pedal != nullptr ? kindOf(shown)->note : ""); // A box shows this itself.
+    setTooltip(pedal == nullptr ? "" : isMaster ? noteOnMaster : kindOf(shown)->note); // A box shows this itself.
     resized();
     repaint();
 }
@@ -215,6 +234,13 @@ void EffectCard::showLargeViewOpen(bool isOpen, const juce::String& hint)
     nameEdit();
 }
 
+void EffectCard::standAsBox(bool isBox)
+{
+    for (auto* each : controls)
+        each->standAsBox(isBox);
+    changeKind();
+}
+
 void EffectCard::showEditInNote(bool isInNote)
 {
     if (std::exchange(isEditInNote, isInNote) != isInNote)
@@ -230,16 +256,19 @@ void EffectCard::nameEdit()
     edit.setTitle(leadsBack ? "Back to all effects"
                             : "Edit " + getName() + (edit.isInNote() ? ", changed by the note" : ""));
     glass.setTitle(isOnPedal && pedal->hatch ? "Glass of " + getName() : "Edit " + getName());
-    const juce::String opens = isOnPedal ? "Shows the sound in " + getName() + " large, over the sends."
-                                         : "Shows all settings of " + getName() + ".";
+    const juce::String opens = isOnPedal && controlsBehindEdit(shown).empty()
+                                   ? "Shows the sound in " + getName() + " large, over the sends."
+                                   : "Shows all settings of " + getName() + ".";
     const juce::String closes = isOnPedal ? "Shows the sends again." : "Shows the sends and all effects again.";
     for (auto* button : std::initializer_list<juce::Button*>{&edit, &glass}) {
         button->setTooltip(isLargeViewOpen ? closes : opens);
         button->setToggleable(isOnPedal);
         button->setToggleState(isLargeViewOpen && isOnPedal, juce::dontSendNotification);
     }
-    if (edit.isInNote())
-        edit.setTooltip(edit.getTooltip() + howToTakeAllOutOfNote);
+    // Another effect or none can stand here already, and what the note changes of it comes a moment later.
+    const auto* kind = kindOf(shown);
+    if (edit.isInNote() && kind != nullptr && kind->behindEdit != nullptr)
+        edit.setTooltip(edit.getTooltip() + "\nA right click takes " + kind->behindEdit + " out of the note.");
 }
 
 void EffectCard::focusEdit()
@@ -265,7 +294,8 @@ void EffectCard::paint(juce::Graphics& g)
     g.setColour(look::colour::text);
     g.setFont(look::font::heading());
     auto words = on.getBounds().withLeft(on.getRight() + besideName).withRight(takeOut.getX());
-    g.drawText(getName(), words.removeFromLeft(placeNameWidth), juce::Justification::centredLeft, false);
+    g.drawText(getName(), words.removeFromLeft(std::max(placeNameWidth, widthOfName(getName()))),
+               juce::Justification::centredLeft, false);
     g.setFont(look::font::label());
     g.drawText(shortNameOf(shown), words, juce::Justification::centredLeft, false);
 }
@@ -275,10 +305,14 @@ void EffectCard::paintPedal(juce::Graphics& g)
     pedal->body.draw(g, {});
     if (g.clipRegionIntersects(pedal->screen))
         pedal->paintScreen(g, shown, sound);
-    g.setFont(look::font::heading());
-    drawOnPedal(g, pedal->lettersOfTitle(), getName(), pedal->place, juce::Justification::centredLeft);
-    g.setFont(look::font::label());
-    drawOnPedal(g, pedal->lettersOfTitle(), shortNameOf(shown), pedal->kind, juce::Justification::centredLeft);
+    if (!pedal->place.isEmpty()) {
+        const auto title = titleOn(*pedal, getName());
+        g.setFont(look::font::heading());
+        drawOnPedal(g, pedal->lettersOfTitle(), getName(), title.name, juce::Justification::centredLeft);
+        g.setFont(look::font::label());
+        const auto kind = pedal->saysWholeName ? juce::String(kindOf(shown)->name) : shortNameOf(shown);
+        drawOnPedal(g, pedal->lettersOfTitle(), kind, title.kind, juce::Justification::centredLeft);
+    }
     pedal->paintName(g);
 }
 

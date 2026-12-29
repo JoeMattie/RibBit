@@ -12,7 +12,7 @@ public:
                 std::shared_ptr<const PedalDesign>, size_t place);
 
     void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
-    void paintOverChildren(juce::Graphics&) override;
+    void paintOverChildren(juce::Graphics&) override {} // The edge of a note comes with that of the keyboard.
 
 private:
     const std::shared_ptr<const PedalDesign> design;

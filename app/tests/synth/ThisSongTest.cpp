@@ -195,7 +195,7 @@ TEST_CASE("a sound under Saved is copied into the instrument, and stays as it wa
     CHECK(tuneOf(rig.sound()) == 5);
 }
 
-TEST_CASE("Save as goes into This song each time, with the next number, and is one Undo step")
+TEST_CASE("Save as goes into This song unless an own folder is open, with the next number, and is one Undo step")
 {
     SongRig rig;
     const auto before = rig.app.editor.song();
@@ -219,8 +219,9 @@ TEST_CASE("Save as goes into This song each time, with the next number, and is o
     REQUIRE(rig.own.all().size() == 1);
     CHECK(rig.savedSounds().size() == 1);
 
-    rig.pressInTitle("Save as"); // The one in Custom 1 is on the page now.
-    CHECK(rig.folders() == "This song*, Defaults, Custom 1");
+    rig.pressInTitle("Save as"); // The one in Custom 1 is on the page now, and so is its folder.
+    CHECK(rig.folders() == "This song, Defaults, Custom 1*");
+    rig.pressHere("This song");
     CHECK(rig.nameField().getText() == "Plain 2");
     rig.pressInTitle("Save");
     CHECK(rig.saved() == "Plain 1, Plain 2*");
@@ -473,6 +474,7 @@ TEST_CASE("Undo after saving under the name of an own sound brings back that own
     rig.settle();
     REQUIRE(rig.instrument.preset()->folder.name == "Drums");
     rig.pressInTitle("Save as");
+    rig.pressHere("This song");
     CHECK(rig.nameField().getText() == "Zap"); // That name is free in the song.
     rig.pressInTitle("Save");
     REQUIRE(rig.instrument.preset()->folder.kind == SoundFolder::Kind::song);
@@ -524,6 +526,8 @@ TEST_CASE("an own folder that is called This song is told apart from the one of 
     CHECK(rig.saved() == "Deep");
     CHECK(rig.inUse() == "no list");
     rig.pressInTitle("Save as");
+    CHECK(rig.folders() == "This song, Defaults, Custom 1, This Song (yours)*");
+    rig.pressHere("This song");
     CHECK(rig.folders() == "This song*, Defaults, Custom 1, This Song (yours)");
     rig.pressHere("This Song (yours)");
     CHECK(rig.said().isNotEmpty());

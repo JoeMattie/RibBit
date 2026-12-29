@@ -15,8 +15,8 @@ inline juce::String wordsOfWayBack()
 // hold something in it.
 //
 // Most have only the picture. The rack stays below it, and the button on the glass of the pedal closes the view, as the
-// one above Master does. For an effect that has no pedal, the view can bring settings of its own instead. They take the
-// place of the rack.
+// one above Master does. A view can also bring settings of its own. They take the place of the rack, and the effect
+// stands beside them as a small box instead of its pedal.
 class LargeView {
 public:
     virtual ~LargeView() = default;
@@ -29,7 +29,8 @@ public:
     virtual std::vector<BoxOfSetting> boxes() { return {}; }
     virtual void showWhatIsInNote() {} // The boxes know by now which of them the note on the controls changes.
 
-    virtual void open(int place) = 0; // Of the rack. Each place has a view of its own, and only one is open at a time.
+    // Each place of the rack and of Master has a view of its own, and only one is open at a time.
+    virtual void open(int place) = 0;
     virtual void close() = 0;
     virtual void show(const Effect&) = 0; // Always of the kind that the view belongs to.
     virtual void forgetInput() = 0;       // Forgets a drag. For another song, or when the view closes.

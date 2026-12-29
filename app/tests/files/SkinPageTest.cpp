@@ -55,14 +55,18 @@ TEST_CASE("the picker brings back the colour of the first skin, and Escape the o
     rig.click(rig.placeOf(rig.button("Words")));
     CHECK_FALSE(rig.button("Reset to default").isEnabled());
     rig.click(rig.placeOf(rig.button("Randomize")));
-    const auto random = rig.chosen().words;
-    REQUIRE(random);
+    REQUIRE(rig.chosen().words);
+    // It takes any colour, also a grey or one that already has the hue of the drag.
+    for (const auto& [name, value] : {std::pair{"Hue", 100}, {"Saturation", 80}, {"Brightness", 80}})
+        rig.slider(name).setValue(value, juce::sendNotificationSync);
+    rig.settle();
+    const auto picked = rig.chosen().words;
 
     rig.drag("Hue", 100, 300);
-    CHECK(rig.chosen().words != random);
+    CHECK(rig.chosen().words != picked);
     rig.type(juce::KeyPress{juce::KeyPress::escapeKey});
     rig.release("Hue", 200);
-    CHECK(rig.chosen().words == random);
+    CHECK(rig.chosen().words == picked);
     REQUIRE(test::partOf<Drawer>(rig.page) != nullptr);
 
     rig.click(rig.placeOf(rig.button("Reset to default")));

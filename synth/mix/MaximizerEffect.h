@@ -5,6 +5,7 @@
 #include "synth/mix/RecentPeak.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/StereoBlock.h"
+#include "synth/mix/WatchedPlaces.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -12,23 +13,18 @@
 
 namespace iconsequence {
 
-/// How many decibels a Maximizer holds back. Its Loudness does not count.
-struct HeldBack {
-    float most = 0; ///< While a block went through.
-    float last = 0; ///< At its end.
-};
-
 /// The sound of a Maximizer. It turns the sound up by Loudness, and looks a little ahead, so that it can turn it down
-/// smoothly before a peak gets above Ceiling. Then it holds the sound there for 12 ms before it lets go, or it would
-/// follow each swing of a bass and make it rough.
+/// smoothly before a peak gets above Ceiling. Then it holds the sound there for 20 ms before it lets go, or it would
+/// follow each swing of a bass and make it rough. That is enough for a bass of 25 Hz.
 ///
-/// Peaks between two samples count too. No sample is ever above Ceiling, and a peak between two is so by hardly 0.2 dB.
+/// Peaks between two samples count too. No sample is ever above Ceiling, and a peak between two is so by hardly 0.2 dB,
+/// or by up to 0.6 dB in a noise of very high tones.
 ///
 /// All sound comes out delayFrames() late, also what goes past it. Where Loudness is 0 dB and no peak gets above
 /// Ceiling, it gives back the exact samples. Safe on the sound thread, apart from the constructor.
 class MaximizerEffect {
 public:
-    /// 3 ms in whole samples.
+    /// 3 ms in whole samples. At a very low rate it is longer, because the peaks between samples need so many.
     static int delayFrames(double sampleRate);
 
     explicit MaximizerEffect(double sampleRateToUse);
@@ -39,15 +35,26 @@ public:
     /// The sound goes past it from now on, also without a click. On the way there, it can get above Ceiling.
     void leave();
 
-    /// Changes the sound where it is. `shown` is for the screen, and gets how much is held back.
-    void letThrough(StereoBlock sound, HeldBack* shown = nullptr);
+    /// Changes the sound where it is. `shown` is for the screen, and gets how much is held back. Loudness does not
+    /// count there.
+    void letThrough(StereoBlock sound, Squash* shown = nullptr);
 
     /// Forgets how much it holds back, and has its settings at once, as a new one does. Only while it is silent, or it
     /// would click.
     void startAfresh();
 
-    /// Whether nothing would come any more without a new sound.
-    bool isSilent() const { return peak.isNothing(); }
+    /// Forgets all sound too, and sound goes past it until the next follow().
+    void clear();
+
+    /// All that waits here is this much quieter from now on, and Ceiling as much lower, for what comes will be quieter
+    /// too.
+    void turnDown(float gain);
+
+    /// Whether nothing would come any more without a new sound. True as soon as the last sample is out, so that an
+    /// export does not get longer.
+    bool isSilent() const { return silentFrames == waiting.size(); }
+    /// The same, and it has forgotten that sound, and holds nothing back any more.
+    bool isAtRest() const { return isSilent() && peak.isNothing() && sum == 0; }
 
 private:
     /// The part of the sound that is held back. These are whole numbers, so that adding them up for hours loses
@@ -64,7 +71,8 @@ private:
 
     void set(const HeardMaximizer& wanted);
     void moveInside(float target);
-    void letThroughAtOnce(StereoBlock sound, HeldBack* shown);
+    void turnDownSound(float gain);
+    void letThroughAtOnce(StereoBlock sound, Squash* shown);
     void holdBack(float level);
     double gain() const;
 
@@ -80,6 +88,7 @@ private:
     PeaksBetween betweenRight;
     std::vector<Waiting> waiting; ///< Used in a circle, as `recent` is.
     std::size_t oldestWaiting = 0;
+    std::size_t silentFrames; ///< Since the last sample that was not 0, up to all that wait.
 
     RecentPeak peak;    ///< Against Ceiling, which is 1.
     float measured = 0; ///< The peak that `needed` belongs to.

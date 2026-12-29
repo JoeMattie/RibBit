@@ -21,6 +21,9 @@ public:
     /// Raises each level to the peak that comes with the sample, if that is higher. No more than mostAtOnce.
     void raise(std::span<float> levels, std::span<const float> sound);
 
+    /// All that it remembers is this much quieter from now on.
+    void turnDown(float gain);
+
 private:
     static constexpr std::size_t reach = 2 * lateBy; ///< So many samples have a say in what lies in their middle.
 

@@ -2,7 +2,9 @@
 #include "CompressorView.h"
 #include "EqSettings.h"
 #include "EqView.h"
+#include "pedals/BoardEq.h"
 #include "pedals/GlassDelay.h"
+#include "pedals/HotRodDrive.h"
 #include "pedals/OceanReverb.h"
 #include "pedals/SharkCompressor.h"
 #include "pedals/StereoPumper.h"
@@ -131,6 +133,11 @@ struct Releases {
     static constexpr std::array all{20,  22,  25,  30,  35,  40,  45,   50,   55,   60,   70,   80,   90,  100,
                                     110, 120, 130, 140, 150, 160, 180,  200,  220,  250,  300,  350,  400, 450,
                                     500, 550, 600, 700, 800, 900, 1000, 1100, 1200, 1400, 1600, 1800, 2000};
+};
+struct MaximizerReleases {
+    static constexpr std::array all{10,  12,  14,  16,  18,  20,  22,  25,  30,  35,  40,  45,  50,  55,  60,
+                                    70,  80,  90,  100, 110, 120, 130, 140, 150, 160, 180, 200, 220, 250, 300,
+                                    350, 400, 450, 500, 550, 600, 700, 800, 900, 1000};
 };
 
 template <typename Times>
@@ -281,7 +288,7 @@ EffectKind compressor()
         {
             {{setting<&Compressor::threshold>(
                 "threshold", "Threshold",
-                "Sounds that are louder than this get quieter. At 0 dB, a track fills its level meter",
+                "Sounds that are louder than this get quieter. At 0 dB, a track or the song fills its level meter",
                 wholeDecibels)}},
             {{setting<&Compressor::ratio>("ratio", "Ratio",
                                           "How much quieter they get. At 4:1, 4 dB over Threshold become 1 dB. At "
@@ -301,6 +308,25 @@ EffectKind compressor()
     kind.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
         return std::make_unique<CompressorView>(context);
     };
+    return kind;
+}
+
+EffectKind tubeDrive()
+{
+    EffectKind kind{
+        "Tube drive",
+        TubeDrive{},
+        {
+            {{setting<&TubeDrive::drive>(
+                "drive", "Drive", "From warm to really dirty. At 0%, the sound stays as it was", percent)}},
+            {{setting<&TubeDrive::tone>("tone", "Tone", "How bright the dirt is", percent)}},
+            {{setting<&TubeDrive::volume>(
+                "volume", "Volume", "How loud it comes out. More Drive alone hardly makes it louder", gainText)}},
+        },
+        "Tracks go through this effect"};
+    kind.width = hotRodDriveWidth;
+    kind.shortName = "Drive";
+    kind.pedal = hotRodDrive;
     return kind;
 }
 
@@ -361,11 +387,35 @@ EffectKind pumper()
     return result;
 }
 
+EffectKind maximizer()
+{
+    EffectKind result{
+        "Maximizer",
+        Maximizer{},
+        {
+            {{setting<&Maximizer::loudness>(
+                "loudness", "Loudness",
+                "How much louder the song gets. Only the peaks that would get above Ceiling are held back", gainText)}},
+            {{setting<&Maximizer::ceiling>(
+                "ceiling", "Ceiling", "How loud the highest peaks can get, as they are in an export", gainText)}},
+            {{timeAmong<&Maximizer::release, MaximizerReleases>(
+                "release_ms", "Release",
+                "How long it takes to let go after a peak. A short one is louder and rougher, a long one is calmer")}},
+        }};
+    result.shortName = "Max";
+    return result;
+}
+
 EffectKind eq()
 {
-    return {"EQ", Eq{}, {}, "Tracks go through this effect", [](AppContext& context) -> std::unique_ptr<LargeView> {
-                return std::make_unique<EqView>(context);
-            }};
+    EffectKind kind{"EQ", Eq{}, eqGainRows(), "Tracks go through this effect"};
+    kind.width = boardEqWidth;
+    kind.pedal = boardEq;
+    kind.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
+        return std::make_unique<EqView>(context);
+    };
+    kind.behindEdit = "Frequency and Q of all bands"; // Each Gain has a slider on the pedal.
+    return kind;
 }
 
 const EffectSetting* sliderIn(const EffectKind& kind, const EffectControl& control)
@@ -410,7 +460,8 @@ std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
 
 const std::vector<EffectKind>& effectKinds()
 {
-    static const std::vector<EffectKind> kinds{delay(), reverb(), filter(), eq(), compressor(), pumper()};
+    static const std::vector<EffectKind> kinds{delay(),      reverb(),    filter(), eq(),
+                                               compressor(), tubeDrive(), pumper(), maximizer()};
     return kinds;
 }
 
@@ -447,11 +498,11 @@ juce::String gainText(int halfDecibels)
 
 const EffectSetting* sliderFor(const EffectControl& control)
 {
+    for (const auto& band : eqBandSettings()) // First, because on the pedal a gain has only the name of its band.
+        if (const auto* found = sliderIn(band.amounts, control))
+            return found;
     for (const auto& kind : effectKinds())
         if (const auto* found = sliderIn(kind, control))
-            return found;
-    for (const auto& band : eqBandSettings())
-        if (const auto* found = sliderIn(band.amounts, control))
             return found;
     return nullptr;
 }
@@ -474,9 +525,12 @@ bool isLit(const EffectButton& button, const Effect& effect)
 
 std::vector<const EffectControl*> controlsBehindEdit(const Effect& effect)
 {
+    const auto* kind = kindOf(effect);
+    if (kind == nullptr)
+        return {};
     std::vector<const EffectControl*> behind;
     for (const auto& control : effectControls())
-        if (control.valueIn(effect) && !isInRack(*kindOf(effect), control))
+        if (control.valueIn(effect) && !isInRack(*kind, control))
             behind.push_back(&control);
     return behind;
 }

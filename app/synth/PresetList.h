@@ -71,8 +71,9 @@ public:
                                                       const std::optional<std::string>& old = {}) const;
 
     // The name to begin with when this sound is saved in this folder. One of Defaults always gets a number, such as
-    // "Kick 1", so that people know their own version from it. Any other keeps its name, and gets a number only when
-    // that name belongs to another sound there. In the song, a version of a sound that is there gets the next number.
+    // "Kick 1", so that people know their own version from it. Any other keeps its name, and gets the next number when
+    // that folder has the name already, also when it is this very sound. So one is replaced only when somebody types
+    // its name.
     juce::String suggestName(const Entry&, const SoundFolder&) const;
     juce::String suggestFolderName() const; // Such as "Custom 2".
 
