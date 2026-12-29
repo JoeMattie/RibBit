@@ -94,6 +94,7 @@ Sound playWithChanges(unsigned seed, int blockFrames)
         song.tracks[static_cast<std::size_t>(part % trackCount)].sends = other.tracks[0].sends;
         song.effects = other.effects;
         song.effectGoals = other.effectGoals;
+        song.effectsTurnedAround = other.effectsTurnedAround;
         song.masterEffects = other.masterEffects;
         song.trackGroups = other.trackGroups;
         engine.setSong(std::make_shared<const Song>(song));

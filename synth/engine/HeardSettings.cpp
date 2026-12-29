@@ -580,6 +580,7 @@ void HeardSettings::MixWithSwitches::write(std::size_t control, HeardValue value
         return;
     }
     mix.faders.isSilent = silentTracks(switches, switchesOfGroups);
+    std::ranges::transform(switchesOfGroups, mix.rack.mutedGroups.begin(), &TrackGroupSettings::mute);
 }
 
 HeardEffect& HeardSettings::MixWithSwitches::effectAt(int place)
