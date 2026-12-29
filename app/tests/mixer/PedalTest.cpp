@@ -39,7 +39,7 @@ struct PedalRig : test::MixerRig {
 
     void set(const Effect& effect)
     {
-        const bool goesOnMaster = isOnlyForMaster(effect);
+        const bool goesOnMaster = !canStandIn(effect, Rack::tracks);
         place = goesOnMaster ? "Master 1" : "FX 1";
         REQUIRE(app.workspace.change(goesOnMaster ? setMasterEffect(0, effect) : setEffect(0, effect)));
         deliverChanges();
@@ -202,7 +202,7 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
             for (size_t other = one + 1; other < fields.size(); ++other)
                 CHECK_FALSE(fields[one].intersects(fields[other]));
         }
-        CHECK(fits(look::font::heading(), isOnlyForMaster(effect) ? "Master 4" : "FX 8", design->place));
+        CHECK(fits(look::font::heading(), canStandIn(effect, Rack::tracks) ? "FX 8" : "Master 4", design->place));
         const auto title = design->saysWholeName ? juce::String(kind.name) : mixer::shortNameOf(effect);
         CHECK(fits(look::font::label(), title, design->kind));
         CHECK(fits(look::font::label(), "Off", design->onWord));
