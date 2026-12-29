@@ -29,7 +29,7 @@ class EffectControls final : public juce::Component {
 public:
     // Screen readers say the title before the name of each setting.
     EffectControls(const EffectKind&, const juce::String& title);
-    void setNote(const juce::String&); // Instead of the one that the kind has.
+    void setNote(const juce::String&); // Stands under the rows, and a screen reader says it.
     ~EffectControls() override;
 
     void show(const Effect&); // Whatever stands in the place now.

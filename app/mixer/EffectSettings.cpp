@@ -6,6 +6,7 @@
 #include "FilterView.h"
 #include "SentView.h"
 #include "WavePicture.h"
+#include "core/model/EffectGoals.h"
 #include "pedals/BoardEq.h"
 #include "pedals/ConsoleFuzz.h"
 #include "pedals/DinerTremolo.h"
@@ -709,6 +710,18 @@ const EffectKind* kindOf(const Effect& effect)
     const auto kind = std::find_if(kinds.begin(), kinds.end(),
                                    [&effect](const EffectKind& each) { return each.usual.index() == effect.index(); });
     return kind == kinds.end() ? nullptr : &*kind;
+}
+
+const char* whatTracksDoIn(const Song& song, int place)
+{
+    const auto& effect = song.effects.at(static_cast<size_t>(place));
+    const auto* kind = kindOf(effect);
+    if (kind == nullptr)
+        return "";
+    const bool isSent = isOnSend(song, place);
+    if (isSent == isUsuallyOnSend(effect))
+        return kind->note;
+    return isSent ? "A copy of the tracks goes through this effect" : "Tracks go through this effect";
 }
 
 juce::String shortNameOf(const Effect& effect)
