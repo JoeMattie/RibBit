@@ -79,7 +79,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     board.onShowEffect = [this](int place) { shelf.glideTo(static_cast<size_t>(place)); };
     board.onWayBack = [this] { goBack(); };
     board.masterStrip().beforePutIn = [this] { showSong(); }; // The news of a change may still be on its way.
-    board.masterStrip().onPutIn = [this](int place, const Effect& effect) { putInto(place, effect); };
+    board.masterStrip().onPutIn = [this](int place, const Effect& effect) { putIntoMaster(place, effect); };
 
     context.songChanges.addChangeListener(this);
     context.workspace.addListener(this);
@@ -425,6 +425,15 @@ void MixerPanel::putInto(int place, const Effect& effect)
     closeLargeViewUnlessItFits(context.editor.song()); // The keyboard may have to go to a place that the view hides.
     showOnShelf(mixer::EffectShelf::ChangedBy::hand);
     showSong();
+}
+
+/// On the shelf, JUCE hands the keyboard from a plus to the new pedal in its place. This plus stands far from it.
+void MixerPanel::putIntoMaster(int place, const Effect& effect)
+{
+    const bool hadKeyboard = board.masterStrip().hasFocusAt(place);
+    putInto(place, effect);
+    if (hadKeyboard && cards[place]->isShowing()) // Not when an armed note or a held grid has refused it.
+        cards[place]->grabKeyboardFocus();
 }
 
 /// Moves that follow each other quickly are one step to undo, as long as they are of the same slider.

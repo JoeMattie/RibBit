@@ -159,6 +159,84 @@ TEST_CASE("a list of effects that was open when another song came puts nothing i
     }
 }
 
+TEST_CASE("the keyboard goes to the first control of an effect that it has put on Master, as in FX 1 to 8")
+{
+    MasterRig rig;
+    // What has the keyboard then, without the name of the place.
+    const auto focusedAfterChoice = [&](const juce::String& kind, const juce::String& place) {
+        auto& plus = test::find(rig.content, "Add an effect to " + place);
+        plus.grabKeyboardFocus();
+        REQUIRE(plus.hasKeyboardFocus(false));
+        test::ListsInside lists{rig.content};
+        plus.onClick();
+        lists.choose(kind);
+        rig.settle();
+        test::letTimeGoBy(1000);
+        CHECK(rig.card(place).hasKeyboardFocus(true));
+        CHECK(rig.isWhole(place));
+        const auto* focused = juce::Component::getCurrentlyFocusedComponent();
+        return focused != nullptr ? focused->getTitle().replace(place, "") : juce::String{};
+    };
+    int number = 0;
+    for (const auto* kind : {"Reverb", "Compressor", "EQ", "Tube drive"}) {
+        CAPTURE(kind);
+        const juce::String place{++number};
+        const auto expected = focusedAfterChoice(kind, "FX " + place);
+        REQUIRE(expected.isNotEmpty());
+        CHECK(focusedAfterChoice(kind, "Master " + place) == expected);
+    }
+}
+
+TEST_CASE("the keyboard stays where it is after a choice for Master with the mouse, or one that is refused")
+{
+    MasterRig rig;
+    auto& plus = placeInStrip(rig, "Add an effect to Master 1");
+    plus.grabKeyboardFocus();
+    rig.choose("Delay", 2); // A press with the mouse does not bring the keyboard to a place of Master.
+    CHECK(rig.effect(2) == Effect{Delay{}});
+    CHECK(plus.hasKeyboardFocus(false));
+
+    rig.putArmedNote();
+    plus.grabKeyboardFocus();
+    rig.choose("Delay", 1);
+    CHECK(rig.effect(1) == Effect{NoEffect{}});
+    CHECK(plus.hasKeyboardFocus(false));
+}
+
+TEST_CASE("the name of each place and of its effect has room on the pedal or box, and stands beside its controls")
+{
+    MasterRig rig;
+    const auto check = [&](const juce::String& place) {
+        CAPTURE(place);
+        auto& card = rig.card(place);
+        const auto title = card.titleNow();
+        if (title.place.isEmpty()) // Dolphins do not say where they swim.
+            return;
+        const auto widthOf = juce::GlyphArrangement::getStringWidthInt;
+        CHECK(widthOf(look::font::heading(), place) <= title.place.getWidth());
+        const int width = widthOf(look::font::label(), title.nameOfKind);
+        CHECK(width > 0);
+        CHECK(width <= title.kind.getWidth());
+        const auto words = title.place.getUnion(title.kind.withWidth(width));
+        CHECK(card.getLocalBounds().contains(words));
+        for (const auto& each : card.rackButtons())
+            if (each.button.isShowing())
+                CHECK_FALSE(card.getLocalArea(&each.button, each.button.getLocalBounds()).intersects(words));
+        for (const auto& each : card.boxes())
+            if (each.box.isShowing())
+                CHECK_FALSE(card.getLocalArea(&each.box, each.box.getLocalBounds()).intersects(words));
+    };
+    for (const auto& kind : mixer::effectKinds()) {
+        CAPTURE(kind.name);
+        rig.put(4, kind.usual); // It has the widest number.
+        check("Master 4");
+        if (isOnlyForMaster(kind.usual))
+            continue;
+        rig.change(setEffect(3, kind.usual));
+        check("FX 4");
+    }
+}
+
 TEST_CASE("only the places of Master in use stand on the shelf, in their order behind FX 8 and the word Master")
 {
     MasterRig rig;

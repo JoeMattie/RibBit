@@ -98,6 +98,11 @@ void MasterStrip::focusPlace(int place)
     places[numberOf(place) - 1]->grabKeyboardFocus();
 }
 
+bool MasterStrip::hasFocusAt(int place) const
+{
+    return places[numberOf(place) - 1]->hasKeyboardFocus(false);
+}
+
 void MasterStrip::resized()
 {
     for (int number = 0; number < places.size(); ++number)
