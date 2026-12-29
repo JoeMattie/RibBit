@@ -308,7 +308,7 @@ void takeWaysIn(HeardRack& rack, const HeardRack& from)
     }
 }
 
-void takeWaysIn(HeardChain& chain, const HeardChain& from)
+void takeWaysIn(std::span<HeardEffect> chain, HeardChain from)
 {
     for (std::size_t place = 0; place < chain.size(); ++place)
         takeWayIn(chain[place], from[place]);
@@ -329,9 +329,16 @@ HeardRack rackOf(const Song& song)
     return rack;
 }
 
-HeardChain chainOf(const ChainPlaces& effects)
+HeardMaster chainOf(const MasterPlaces& effects)
 {
-    HeardChain chain;
+    HeardMaster chain;
+    std::ranges::transform(effects, chain.begin(), heardKind);
+    return chain;
+}
+
+HeardGroup chainOf(const GroupPlaces& effects)
+{
+    HeardGroup chain;
     std::ranges::transform(effects, chain.begin(), heardKind);
     return chain;
 }

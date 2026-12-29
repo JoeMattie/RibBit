@@ -45,7 +45,7 @@ struct TrackGroupSettings {
     bool mute = false;  ///< All four are silent.
     bool solo = false;  ///< As if each of the four had it on.
     /// For the four tracks together, after the effects that each goes through and before the volume.
-    ChainPlaces effects{};
+    GroupPlaces effects{};
 
     friend bool operator==(const TrackGroupSettings&, const TrackGroupSettings&) = default;
 };
@@ -71,7 +71,7 @@ struct SoundOrigin {
 };
 
 /// In all racks together. Racks.h says which place is where.
-inline constexpr int allEffectPlaceCount = effectPlaceCount + (1 + rowCount) * chainPlaceCount;
+inline constexpr int allEffectPlaceCount = effectPlaceCount + masterPlaceCount + rowCount * groupPlaceCount;
 
 /// Everything that is saved in a project file and covered by undo.
 ///
@@ -85,7 +85,7 @@ struct Song {
     std::array<TrackSettings, trackCount> tracks{};
     std::array<TrackGroupSettings, rowCount> trackGroups{}; ///< That of a track is at rowOf(track).
     EffectPlaces effects = usualEffects();
-    ChainPlaces masterEffects{}; ///< For all tracks and effects together, before the master volume.
+    MasterPlaces masterEffects{}; ///< For all tracks and effects together, before the master volume.
     Volume masterVolume{100};
 
     /// Instrument number 1 is the first. A note may name a number that has no instrument yet: it is silent.

@@ -35,14 +35,18 @@ void PlacesOfChain::PlaceButton::paintButton(juce::Graphics& g, bool isHovered, 
     const auto edge = isEmpty() ? look::colour::divider : look::colour::outline;
     look::drawButtonBody(g, *this, getLocalBounds(), fill, edge, isHovered, isPressed);
     g.setColour(isOn ? look::colour::text : look::colour::textQuiet);
+    const bool hasOneLine = rackOf(place) == Rack::master; // Each of its places is only as high as a send.
     if (isEmpty()) {
-        g.setFont(look::font::readout());
+        g.setFont(hasOneLine ? look::font::label() : look::font::readout());
         g.drawText("+", getLocalBounds(), juce::Justification::centred, false);
         return;
     }
     g.setFont(look::font::label());
     const juce::String name = kind->shortName != nullptr ? kind->shortName : kind->name;
-    g.drawFittedText(isOn ? name : name + "\noff", getLocalBounds().reduced(3), juce::Justification::centred, 2);
+    if (hasOneLine)
+        g.drawText(name, getLocalBounds().reduced(3), juce::Justification::centred, false);
+    else
+        g.drawFittedText(isOn ? name : name + "\noff", getLocalBounds().reduced(3), juce::Justification::centred, 2);
 }
 
 PlacesOfChain::PlacesOfChain(Rack rack)
@@ -72,7 +76,7 @@ void PlacesOfChain::closeList()
     list.close();
 }
 
-void PlacesOfChain::show(const ChainPlaces& effects)
+void PlacesOfChain::show(std::span<const Effect> effects)
 {
     for (int number = 0; number < buttons.size(); ++number)
         buttons[number]->show(effects[static_cast<size_t>(number)]);

@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <functional>
@@ -62,7 +63,7 @@ Sound tone(int frames, float level = 0.5f)
 }
 
 struct Chain {
-    explicit Chain(const ChainPlaces& wanted) : effects(wanted) { ends.prepare(shortFadeFrames(sampleRate)); }
+    explicit Chain(const MasterPlaces& wanted) : effects(wanted) { ends.prepare(shortFadeFrames(sampleRate)); }
 
     /// What comes out on the left side. The right one gets half as much. No new sound comes from the song before.
     Sound play(Sound left, int blockFrames = longestBlock)
@@ -98,7 +99,7 @@ struct Chain {
         finish(soundThatEnds, [this, gain](auto... last) { return chain.leaveSong(last..., gain); });
     }
 
-    ChainPlaces effects;
+    MasterPlaces effects;
     EffectsOnScreen onScreen;
     EffectChain chain{sampleRate, longestBlock, zeroDecibels};
     Leftovers ends;
@@ -191,6 +192,27 @@ TEST_CASE("the sound goes through all places, from the first to the last")
     CHECK((Chain({NoEffect{}, NoEffect{}, strong, onlyHigh}).play(sound) == filterLast));
 }
 
+TEST_CASE("the sound goes through eight effects on Master, one after the other")
+{
+    using Sides = std::array<Sound, 2>;
+    const auto playedThrough = [](const MasterPlaces& effects, Sides sides) {
+        EffectChain chain(sampleRate, 2 * step, zeroDecibels);
+        chain.makeRoomFor(effects);
+        chain.letThrough({sides[0], sides[1]}, chainOf(effects), step);
+        return sides;
+    };
+    Eq louder;
+    louder.bands[1].gain = EqGain{12};
+    const MasterPlaces eight{strong, dirty, onlyHigh, Reverb{}, torn, oneStep, louder, raised};
+    const Sides sound{tone(2 * step), tone(2 * step, 0.2f)};
+    Sides oneByOne = sound;
+    for (const Effect& effect : eight) {
+        const Sides before = std::exchange(oneByOne, playedThrough({effect}, oneByOne));
+        REQUIRE((oneByOne != before));
+    }
+    CHECK((playedThrough(eight, sound) == oneByOne));
+}
+
 TEST_CASE("a tube drive and a fuzz make the whole sound dirty, by the level that the chain has for 0 dB")
 {
     const Sound sound = tone(step);
@@ -250,10 +272,10 @@ TEST_CASE("a delay and a reverb leave the sound as it is and add to it, and the 
 TEST_CASE("both sides go through")
 {
     EffectChain chain(sampleRate, longestBlock, zeroDecibels);
-    const HeardChain wanted = chainOf({TrackFilter{.type = TrackFilter::Type::low, .cutoff = Cutoff{100}}});
+    const MasterPlaces onlyLow{TrackFilter{.type = TrackFilter::Type::low, .cutoff = Cutoff{100}}};
     Sound left = steady(longestBlock, 0);
     Sound right = tone(longestBlock);
-    chain.letThrough({left, right}, wanted, step);
+    chain.letThrough({left, right}, chainOf(onlyLow), step);
     CHECK((left == steady(longestBlock, 0)));
     CHECK((right != tone(longestBlock)));
 }
@@ -272,7 +294,7 @@ TEST_CASE("0 dB of a compressor is the level that the chain has for it")
 
 TEST_CASE("the screen gets what the effects do, in the places after those of the rack, and changes nothing")
 {
-    const ChainPlaces effects{strong, Eq{}, Reverb{}, Compressor{.threshold = CompressorThreshold{-12}}};
+    const MasterPlaces effects{strong, Eq{}, Reverb{}, Compressor{.threshold = CompressorThreshold{-12}}};
     const Sound loud = steady(2 * step, zeroDecibels);
     Chain unseen(effects), seen(effects);
     WatchedPlaces compressors, reverbs;
@@ -366,7 +388,7 @@ TEST_CASE("the screen gets how loud each side of the sound is that goes into a d
 
 TEST_CASE("the screen gets what comes out of a filter, too, and only while that one is watched")
 {
-    const ChainPlaces effects{strong, onlyHigh};
+    const MasterPlaces effects{strong, onlyHigh};
     Chain unseen(effects), seen(effects);
     WatchedSounds sounds;
     WatchedSound& sound = sounds.inLargeView;
@@ -422,7 +444,7 @@ TEST_CASE("the screen gets how loud it is what goes into one delay or reverb of 
     const Sound goingIn = squashed(loud);
     for (const Effect& effect : {Effect{oneStep}, Effect{Reverb{}}}) {
         CAPTURE(effect.index());
-        const ChainPlaces effects{strong, effect, oneStep};
+        const MasterPlaces effects{strong, effect, oneStep};
         Chain unseen(effects), seen(effects);
         WatchedSends watched;
         watched.prepare(sampleRate);
@@ -471,7 +493,7 @@ TEST_CASE("nothing goes to the screen from a place of Master that no delay and n
     WatchedSends watched;
     watched.prepare(sampleRate);
     chain.onScreen.sends = &watched;
-    for (int place = 0; place < chainPlaceCount; ++place) {
+    for (int place = 0; place < masterPlaceCount; ++place) {
         CAPTURE(place);
         watched.watch(effectPlaceCount + place);
         chain.play(steady(step));
@@ -607,7 +629,7 @@ TEST_CASE("what begins after an end or with another song sounds the same each ti
         chain.chain.startAfresh(false);
         Sound left = tone(2 * step);
         Sound right = left;
-        HeardChain wanted = chainOf(chain.effects);
+        HeardMaster wanted = chainOf(chain.effects);
         for (int start = 0; start + framesPerSlide <= 2 * step; start += framesPerSlide) {
             std::get<HeardEq>(wanted[0]).bands[1].gain = {static_cast<float>(start) / 1000, start > 0};
             chain.chain.letThrough(StereoBlock{left, right}.part(start, framesPerSlide), wanted, step);
@@ -791,7 +813,7 @@ TEST_CASE("a chain is silent once its echoes have rung out, and at rest once its
 TEST_CASE("a delay or a reverb without memory lets the sound go past, and gets its memory only once")
 {
     EffectChain chain(sampleRate, longestBlock, zeroDecibels);
-    const ChainPlaces effects{oneStep, NoEffect{}, NoEffect{}, Reverb{}};
+    const MasterPlaces effects{oneStep, NoEffect{}, NoEffect{}, Reverb{}};
     const auto play = [&] {
         Sound left = tone(longestBlock);
         Sound right = left;
@@ -803,7 +825,7 @@ TEST_CASE("a delay or a reverb without memory lets the sound go past, and gets i
     CHECK(chain.isSilent());
 
     std::size_t before = allocationsOnThisThread();
-    chain.makeRoomFor({strong, onlyHigh, Eq{}, NoEffect{}});
+    chain.makeRoomFor(MasterPlaces{strong, onlyHigh, Eq{}});
     CHECK(allocationsOnThisThread() == before);
     chain.makeRoomFor(effects);
     CHECK(allocationsOnThisThread() > before);
@@ -815,8 +837,8 @@ TEST_CASE("a delay or a reverb without memory lets the sound go past, and gets i
 
 TEST_CASE("each maximizer brings the sound 3 ms later, also while it is off")
 {
-    CHECK(EffectChain::mostDelayFrames(sampleRate) == chainPlaceCount * late);
-    const std::vector<std::pair<ChainPlaces, int>> all{{{onlyHigh, oneStep}, 0},
+    CHECK(EffectChain::mostDelayFrames(sampleRate, Rack::master) == masterPlaceCount * late);
+    const std::vector<std::pair<MasterPlaces, int>> all{{{onlyHigh, oneStep}, 0},
         {{calm}, late},
         {{NoEffect{}, NoEffect{}, NoEffect{}, switchedOff(raised)}, late},
         {{switchedOff(raised), NoEffect{}, calm}, 2 * late},

@@ -1,6 +1,7 @@
 // The automation notes on the back of a pattern, in the song file.
 
 #include "core/model/EffectControls.h"
+#include "core/model/Racks.h"
 #include "songfile/format/FileKind.h"
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/FilterNames.h"
@@ -99,7 +100,8 @@ std::pair<std::string, ControlValue> randomChange(std::mt19937& random)
         const std::array<std::string, 5> racks{
             "", "", "master.", "group." + std::to_string(1 + below(4)) + ".", "own_group."};
         const std::string& rack = racks[below(racks.size())];
-        const std::string place = rack + "effect." + std::to_string(1 + below(rack.empty() ? 8 : 4));
+        const int places = rack.empty() || rack == "master." ? 8 : 4;
+        const std::string place = rack + "effect." + std::to_string(1 + below(static_cast<std::size_t>(places)));
         if (below(3) == 0)
             return {place + ".chorus.depth", UnknownValue{"\"a \\\" b\""}};
         const EffectControl& control = effectControls()[below(effectControlCount)];
@@ -215,6 +217,10 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         name.replace(name.find('8'), 1, "4");
         CHECK(numberOf("master." + name, control.stored(control.highest))
             == std::max(automatedMasterEffectsVersion, wanted));
+        const std::string setting = name.substr(name.find("4.") + 1);
+        for (const std::string place : {"5", "8"})
+            CHECK(numberOf("master.effect." + place + setting, control.stored(control.highest))
+                == std::max(moreMasterPlacesVersion, wanted));
         const int wantedInGroup = std::max(groupEffectsVersion, wanted);
         CHECK(numberOf("group.4." + name, control.stored(control.highest)) == wantedInGroup);
         CHECK(numberOf("own_group." + name, control.stored(control.highest)) == wantedInGroup);
@@ -233,6 +239,42 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     // What this app does not know has the number of a newer one, which is not known here.
     CHECK(numberOf("track.16.send_9", UnknownValue{"5"}) == automationVersion);
     CHECK(numberOf("master.send_1", UnknownValue{"5"}) == automationVersion);
+}
+
+TEST_CASE("the notes of a song from before Master had eight places are still for the same effects")
+{
+    // A filter in the first and in the last place of each rack. Each has its own Cutoff, which is in its note, too.
+    const auto filters = [](int cutoffOfFirst, int cutoffOfLast) {
+        const auto filterIn = [](int place, int cutoff) {
+            return R"({"place": )" + std::to_string(place) + R"(, "kind": "filter", "settings": {"type": "low", )"
+                + R"("cutoff": )" + std::to_string(cutoff) + R"(, "resonance": 0}})";
+        };
+        return R"("effects": [)" + filterIn(1, cutoffOfFirst) + ", " + filterIn(4, cutoffOfLast) + "]";
+    };
+    std::string groups;
+    std::string changes = R"("master.effect.1.filter.cutoff": 901, "master.effect.4.filter.cutoff": 904)";
+    for (int row = 1; row <= 4; ++row) {
+        groups += (row == 1 ? "" : ", ") + (R"({"volume": 100, "mute": false, "solo": false, )"
+                + filters(100 * row + 1, 100 * row + 4) + "}");
+        for (const int place : {1, 4})
+            changes += R"(, "group.)" + std::to_string(row) + ".effect." + std::to_string(place)
+                + R"(.filter.cutoff": )" + std::to_string(100 * row + place);
+    }
+    const std::string old = with(with(songWithChanges(changes), "\"formatVersion\": 2", "\"formatVersion\": 24"),
+        "\"master\": {", "\"trackGroups\": [" + groups + "], \"master\": {" + filters(901, 904) + ",");
+
+    const OpenedSong opening = opened(old);
+    CHECK_FALSE(opening.report.keepOriginal());
+    const ControlChanges found = changesOf(opening.song);
+    REQUIRE(found.size() == 10);
+    for (const auto& [text, value] : found) {
+        CAPTURE(text);
+        const int place = ControlName::from(text).value().placeOfEffect().value();
+        const auto* filter = std::get_if<TrackFilter>(&effectAt(opening.song, place));
+        REQUIRE(filter != nullptr);
+        CHECK(ControlValue(static_cast<double>(filter->cutoff.value())) == value);
+    }
+    CHECK(has(textOf(opening.song), "\"formatVersion\": 24,")); // An older app still reads all of it.
 }
 
 TEST_CASE("a note calls the types of a filter as the list of effects does")

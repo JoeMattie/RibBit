@@ -28,18 +28,20 @@ constexpr std::optional<int> rowOfGroup(Rack rack)
     return isOfGroup ? std::optional(static_cast<int>(rack) - static_cast<int>(Rack::group1)) : std::nullopt;
 }
 
-// The places of all racks count in one row from 0. FX 1 to 8 are 0 to 7, those of Master are 8 to 11, and then come
-// those of each four tracks. That never changes, so another rack comes after them.
+// The places of all racks count in one row from 0: first FX 1 to 8, then those of Master, and then those of each four
+// tracks. Nothing that is saved holds these numbers.
 
 constexpr int placesIn(Rack rack)
 {
-    return rack == Rack::tracks ? effectPlaceCount : chainPlaceCount;
+    if (rack == Rack::tracks)
+        return effectPlaceCount;
+    return rack == Rack::master ? masterPlaceCount : groupPlaceCount;
 }
 
 constexpr int firstPlaceOf(Rack rack)
 {
     if (const auto row = rowOfGroup(rack))
-        return effectPlaceCount + (1 + *row) * chainPlaceCount;
+        return effectPlaceCount + masterPlaceCount + *row * groupPlaceCount;
     return rack == Rack::tracks ? 0 : effectPlaceCount;
 }
 
@@ -47,8 +49,8 @@ constexpr Rack rackOf(int place)
 {
     if (place < effectPlaceCount)
         return Rack::tracks;
-    const int chain = (place - effectPlaceCount) / chainPlaceCount;
-    return chain == 0 ? Rack::master : rackOfGroup(chain - 1);
+    const int behindMaster = place - firstPlaceOf(Rack::group1);
+    return behindMaster < 0 ? Rack::master : rackOfGroup(behindMaster / groupPlaceCount);
 }
 
 /// From 1, as on screen and in ControlName.

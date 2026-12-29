@@ -27,9 +27,16 @@ constexpr float rounding = 2e-7f; // The same tracks, added in another order.
 constexpr Maximizer calm{.loudness = MaximizerLoudness{0}}; // It only brings a quiet song later.
 const TrackFilter onlyHigh{.type = TrackFilter::Type::high, .cutoff = Cutoff{3000}};
 
-Song withGroup(Song song, std::size_t group, const ChainPlaces& effects)
+Song withGroup(Song song, std::size_t group, const GroupPlaces& effects)
 {
     song.trackGroups[group].effects = effects;
+    return song;
+}
+
+/// In the first places there.
+Song withMaster(Song song, const GroupPlaces& effects)
+{
+    std::ranges::copy(effects, song.masterEffects.begin());
     return song;
 }
 
@@ -144,7 +151,7 @@ Eq louderAt(int frequency)
 
 TEST_CASE("effects of four tracks sound exactly as on Master when nothing else plays")
 {
-    ChainPlaces effects{};
+    GroupPlaces effects{};
     SUBCASE("a delay and a filter") { effects = {Delay{.left = EchoSteps{1}, .right = EchoSteps{2}}, onlyHigh}; }
     SUBCASE("a reverb and an EQ") { effects = {Reverb{}, NoEffect{}, louderAt(400)}; }
     SUBCASE("a compressor and tubes")
@@ -155,9 +162,7 @@ TEST_CASE("effects of four tracks sound exactly as on Master when nothing else p
     SUBCASE("a tremolo") { effects = {Tremolo{.steps = TremoloSteps{3}}}; }
     SUBCASE("two maximizers") { effects = {Maximizer{}, NoEffect{}, NoEffect{}, calm}; }
     const Song dry = onlyRow(drySong(), 2);
-    Song onMaster = dry;
-    onMaster.masterEffects = effects;
-    const std::vector<float> expected = soundOf(onMaster);
+    const std::vector<float> expected = soundOf(withMaster(dry, effects));
     REQUIRE(difference(expected, soundOf(dry)) > 0.001f);
     CHECK(soundOf(withGroup(dry, 2, effects)) == expected);
 }
@@ -193,7 +198,7 @@ TEST_CASE("a tremolo or a pumper on four tracks goes by the song exactly as one 
 TEST_CASE("the effects of four tracks leave all other tracks as they are, and what these four send")
 {
     const Song song = quietSong();
-    const ChainPlaces effects{Compressor{.threshold = CompressorThreshold{-36}}, onlyHigh};
+    const GroupPlaces effects{Compressor{.threshold = CompressorThreshold{-36}}, onlyHigh};
     const std::size_t row = 1;
     const std::vector<float> plain = soundOf(song);
     const std::vector<float> dry = soundOf(onlyRow(drySong(), row));
@@ -482,7 +487,7 @@ TEST_CASE("a note rings on when two songs are opened, also when the first of the
     ringing.instruments[0].controls = {{"release", 2000.0}};
     slotIn(ringing, 0, {0, 0}) = Note{};
     Song silent = songWithFourPatterns();
-    const ChainPlaces effects{Compressor{.threshold = CompressorThreshold{-36}}, onlyHigh};
+    const GroupPlaces effects{Compressor{.threshold = CompressorThreshold{-36}}, onlyHigh};
     SUBCASE("four tracks")
     {
         silent.trackGroups[0].volume = Volume{0};
@@ -490,8 +495,8 @@ TEST_CASE("a note rings on when two songs are opened, also when the first of the
     }
     SUBCASE("Master")
     {
+        silent = withMaster(silent, effects);
         silent.masterVolume = Volume{0};
-        silent.masterEffects = effects;
     }
     Playing playing(ringing);
     playing.play();
