@@ -33,6 +33,11 @@ struct BarPage : PageWithButtons {
         REQUIRE(workspace.change(setEffect(place - 1, effect)));
         settle();
     }
+    void putOnMaster(int place, const Effect& effect)
+    {
+        REQUIRE(workspace.change(setMasterEffect(place - 1, effect)));
+        settle();
+    }
     void settle()
     {
         deliverMessages();
@@ -164,6 +169,11 @@ TEST_CASE("the row has the plain name of each kind, and says when a place is emp
 {
     BarPage rig;
     for (const auto& kind : mixer::effectKinds()) {
+        if (isOnlyForMaster(kind.usual)) {
+            rig.putOnMaster(1, kind.usual);
+            CHECK(rig.shown() == juce::String{"Master 1 "} + kind.name);
+            continue;
+        }
         rig.putEffect(8, kind.usual);
         CHECK(rig.shown() == juce::String{"FX 8 "} + kind.name);
     }
@@ -201,14 +211,10 @@ TEST_CASE("the arrows go to each place in turn, also an empty one, and the shelf
 TEST_CASE("behind FX 8, the arrows go on to the effects of Master and pass by its empty places")
 {
     BarPage rig;
-    const auto putOnMaster = [&](int place, const Effect& effect) {
-        REQUIRE(rig.workspace.change(setMasterEffect(place - 1, effect)));
-        rig.settle();
-    };
-    putOnMaster(4, Reverb{});
+    rig.putOnMaster(4, Reverb{});
     CHECK(rig.shown() == "Master 4 Reverb");
     CHECK_FALSE(find(rig.page, next).isEnabled());
-    putOnMaster(2, TrackFilter{});
+    rig.putOnMaster(2, TrackFilter{});
     CHECK(rig.shown() == "Master 2 Filter");
     const auto card = [&](const char* name) -> mixer::EffectCard& { return find<mixer::EffectCard>(rig.page, name); };
 
