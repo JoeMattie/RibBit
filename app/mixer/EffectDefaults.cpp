@@ -25,7 +25,7 @@ Presets presetsOf(const Delay& usual)
         {"Doubling", "The sound once more, right after it", echoes(1, 1, 0, 8000, 60)},
         {"On the beat", "An echo on every beat, for some beats", echoes(4, 4, 35, 4000, 60)},
         {"Wide", "Echoes that go from side to side", echoes(3, 4, 45, 5000, 65)},
-        {"Long and dark", "Slow echoes that lie behind the song", echoes(6, 8, 60, 1200, 65)},
+        {"Long and dark", "Slow echoes that lie behind the song", echoes(6, 8, 60, 1300, 65)},
         {"Endless", "Echoes that hardly die away", echoes(4, 6, 85, 2500, 55)},
     };
 }
@@ -48,7 +48,7 @@ Presets presetsOf(const Reverb& usual)
         {"Hall", "A large room", room(3000, 200, 6300)},
         {"Cathedral", "A huge one, for slow sounds", room(5000, 200, 6300)},
         {"Dark", "Without the high tones, so it stays behind the song", room(2500, 200, 1800)},
-        {"Thin and bright", "Without the low tones, so bass and kick stay clear", room(1800, 800, 12000)},
+        {"Thin and bright", "Without the low tones, so bass and kick stay clear", room(1800, 790, 13000)},
         {"Late", "It begins a whole step after the sound", late},
     };
 }
@@ -61,11 +61,11 @@ Presets presetsOf(const TrackFilter& usual)
     };
     return {
         {"Darker", "Takes the high tones away", usual},
-        {"Under water", "Only the low tones get through", filter(Type::low, 350, 30)},
-        {"Only bass", "For a second track that plays the lowest tones", filter(Type::low, 120, 10)},
-        {"Thinner", "Takes the low tones away, so there is room for a bass", filter(Type::high, 300, 10)},
-        {"Only treble", "Only the highest tones are left", filter(Type::high, 3000, 15)},
-        {"Telephone", "Only the tones in the middle", filter(Type::band, 1500, 40)},
+        {"Under water", "Only the low tones get through", filter(Type::low, 360, 30)},
+        {"Only bass", "For a second track that plays the lowest tones", filter(Type::low, 130, 10)},
+        {"Thinner", "Takes the low tones away, so there is room for a bass", filter(Type::high, 320, 10)},
+        {"Only treble", "Only the highest tones are left", filter(Type::high, 3200, 15)},
+        {"Telephone", "Only the tones in the middle", filter(Type::band, 1600, 40)},
         {"Whistle", "One tone stands out", filter(Type::band, 2000, 90)},
     };
 }
