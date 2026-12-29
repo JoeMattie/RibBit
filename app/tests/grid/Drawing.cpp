@@ -73,6 +73,16 @@ int largestDifference(const juce::Image& a, const juce::Image& b)
     return largest;
 }
 
+juce::Image atHalfStrength(const juce::Image& image)
+{
+    auto half = image.createCopy();
+    const juce::Image::BitmapData pixels{half, juce::Image::BitmapData::readWrite};
+    for (int y = 0; y < half.getHeight(); ++y)
+        for (int x = 0; x < half.getWidth(); ++x)
+            pixels.setPixelColour(x, y, pixels.getPixelColour(x, y).interpolatedWith(look::colour::panel, 0.5f));
+    return half;
+}
+
 bool isTinted(juce::Colour before, juce::Colour after, juce::Colour tint)
 {
     constexpr int fromRounding = 2;

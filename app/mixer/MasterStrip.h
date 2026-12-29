@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EffectSettings.h"
+#include "ListOfKinds.h"
 #include "PlaceOfEffect.h"
 #include "VolumeControl.h"
 
@@ -16,7 +17,9 @@ public:
     void showEffects(const ChainPlaces&);
     // Not while a picture stands there. The name of the strip is right above the fader then.
     void showPlaces(bool);
+    bool showsPlaces() const { return places.getFirst()->isVisible(); }
     void focusPlace(int place); // They count as in PlaceOfEffect.h, here and below.
+    void forgetInput();         // The list that a plus has opened as well.
 
     std::function<void(int place)> onShowEffect = [](int) {};
     std::function<void(int place, const Effect&)> onPutIn;
@@ -42,6 +45,7 @@ private:
     void press(PlaceButton&, int place);
 
     juce::OwnedArray<PlaceButton> places;
+    ListOfKinds list;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MasterStrip)
 };

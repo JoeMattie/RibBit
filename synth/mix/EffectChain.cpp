@@ -197,7 +197,7 @@ void EffectChain::letThroughOfSongBefore(StereoBlock sound)
 
 bool EffectChain::Place::takeEnd(StereoBlock last)
 {
-    if (!passage.bends())
+    if (!passage.needsWholeSound())
         return false;
     add(endsGoingIn.roomForAnother(), last);
     last.clear();
