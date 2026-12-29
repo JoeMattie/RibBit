@@ -3,6 +3,7 @@
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/StereoBlock.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <vector>
 
@@ -21,7 +22,23 @@ public:
     /// Changes the sound where it is.
     void letThrough(StereoBlock sound);
 
-    /// Whether nothing would come any more without a new sound.
+    /// The next sound goes on from one that went past this so far. So it does not wait at first, and moves to another
+    /// time only when there is enough of it in here. What was here before is forgotten.
+    void beginInMidSound();
+
+    /// All that is in here is this much quieter from now on.
+    void turnDown(float gain);
+
+    /// Nothing is in here any more, and it waits as long as it has to at once.
+    void clear();
+
+    /// Whether anything waits in here now, or comes out of it together with sound that does not.
+    bool isInUse() const { return std::max(leaving, coming) > 0; }
+
+    /// Whether anything still comes without a new sound.
+    bool hasMore() const { return silentFrames < std::max(leaving, coming); }
+
+    /// The same, and it would also be silent after waitFor().
     bool isSilent() const { return silentFrames == static_cast<int>(samples.size()); }
 
 private:
@@ -42,6 +59,7 @@ private:
     int wanted = 0;
     int leaving = 0; ///< The time that it had before. The same as `coming` when it is not on its way.
     int coming = 0;
+    int framesIn; ///< Since beginInMidSound(), as far as `samples` goes back.
     SmoothGain share; ///< Of the sound with the time that is coming.
 };
 

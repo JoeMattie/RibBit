@@ -25,16 +25,17 @@ public:
     void resized() override;
 
 private:
-    // The number stands out from the name.
+    // The number stands out from the name. There is room for the short name of a place, as on the pedals.
     class NameButton final : public juce::Button {
     public:
         NameButton();
-        void show(const juce::String& number, const Effect&);
+        void show(int place, const Effect&);
 
     private:
         void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
 
         juce::String place, kind, shortKind; // No kind for an empty place.
+        bool isLongPlace = false;            // Such as "13-16 FX 4", which gets smaller letters.
     };
 
     void step(int place);
