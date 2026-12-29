@@ -1,15 +1,18 @@
 set(sources
     CompressorEffect.cpp
     DelayEffect.cpp
+    EffectChain.cpp
     EffectRack.cpp
     EqBandFilter.cpp
     EqDesign.cpp
     EqEffect.cpp
+    ExtraDelay.cpp
     FilterEffect.cpp
     GateEffect.cpp
     HeardEffects.cpp
     Limiter.cpp
     MaximizerEffect.cpp
+    MaximizerPlace.cpp
     Mixer.cpp
     PeaksBetween.cpp
     PumperEffect.cpp
@@ -26,9 +29,11 @@ set(sources
 set(tests
     tests/CompressorEffectTest.cpp
     tests/DelayEffectTest.cpp
+    tests/EffectChainTest.cpp
     tests/EffectRackTest.cpp
     tests/EqDesignTest.cpp
     tests/EqEffectTest.cpp
+    tests/ExtraDelayTest.cpp
     tests/FilterEffectTest.cpp
     tests/GateEffectTest.cpp
     tests/HeardEffectsTest.cpp

@@ -13,6 +13,7 @@ namespace iconsequence {
 namespace {
 
 constexpr double lookAheadSeconds = 0.003;
+constexpr std::size_t holdMilliseconds = 20;
 constexpr double moveSeconds = 0.02;  // As for a fader.
 constexpr float loudestSound = 1e12f; // No sound gets there.
 constexpr double nothing = 1e5;       // Of all that can be held back. It is less than 0.001 dB.
@@ -34,7 +35,7 @@ void clean(std::span<float> sound)
 
 int MaximizerEffect::delayFrames(double sampleRate)
 {
-    return static_cast<int>(std::lround(lookAheadSeconds * sampleRate));
+    return std::max(PeaksBetween::lateBy, static_cast<int>(std::lround(lookAheadSeconds * sampleRate)));
 }
 
 // The peak on the way to the next sample is known only lateBy frames after a sample. So the average begins there.
@@ -42,7 +43,8 @@ MaximizerEffect::MaximizerEffect(double sampleRateToUse)
     : sampleRate(sampleRateToUse)
     , moveFrames(static_cast<int>(moveSeconds * sampleRateToUse))
     , waiting(static_cast<std::size_t>(delayFrames(sampleRateToUse)))
-    , peak(sampleRateToUse)
+    , silentFrames(waiting.size())
+    , peak(sampleRateToUse, holdMilliseconds)
     , recent(waiting.size() - PeaksBetween::lateBy + 1)
 {
     set(settings);
@@ -65,7 +67,7 @@ void MaximizerEffect::moveInside(float target)
     if (target == inside.target())
         return;
     inside.moveTo(target, moveFrames);
-    if (isSilent()) // Nobody can hear a jump.
+    if (peak.isNothing()) // Nobody can hear a jump.
         inside.arrive();
 }
 
@@ -76,7 +78,7 @@ void MaximizerEffect::set(const HeardMaximizer& wanted)
     highest.now = std::min(highest.now, Limiter::ceiling); // Not a hair above it, or the limiter would begin.
     ceiling.follow(highest, moveFrames);
     loudness.follow(gainOf(withinRange<MaximizerLoudness>(wanted.loudness, 2)), moveFrames);
-    if (isSilent()) {
+    if (peak.isNothing()) {
         loudness.arrive();
         ceiling.arrive();
     }
@@ -85,14 +87,14 @@ void MaximizerEffect::set(const HeardMaximizer& wanted)
     releaseRest = std::exp(-1000 / (milliseconds * sampleRate));
 }
 
-void MaximizerEffect::letThrough(StereoBlock sound, HeldBack* shown)
+void MaximizerEffect::letThrough(StereoBlock sound, Squash* shown)
 {
     constexpr int most = static_cast<int>(PeaksBetween::mostAtOnce);
     for (int done = 0; done < sound.frames(); done += most)
         letThroughAtOnce(sound.part(done, std::min(most, sound.frames() - done)), shown);
 }
 
-void MaximizerEffect::letThroughAtOnce(StereoBlock sound, HeldBack* shown)
+void MaximizerEffect::letThroughAtOnce(StereoBlock sound, Squash* shown)
 {
     clean(sound.left);
     clean(sound.right);
@@ -106,6 +108,7 @@ void MaximizerEffect::letThroughAtOnce(StereoBlock sound, HeldBack* shown)
         float& left = sound.left[frame];
         float& right = sound.right[frame];
         const Waiting newest{left, right, loudness.next(), ceiling.next()};
+        silentFrames = left == 0 && right == 0 ? std::min(silentFrames + 1, waiting.size()) : 0;
         holdBack(std::max({used[frame], std::abs(left), std::abs(right)}) * newest.loudness / newest.ceiling);
 
         const Waiting now = std::exchange(waiting[oldestWaiting], newest);
@@ -156,9 +159,41 @@ double MaximizerEffect::gain() const
 
 void MaximizerEffect::startAfresh()
 {
+    peak = RecentPeak(sampleRate, holdMilliseconds);
     held = 0;
+    sum = 0;
+    std::ranges::fill(recent, Share{0});
     for (SmoothGain* value : {&inside, &loudness, &ceiling})
         value->arrive();
+}
+
+void MaximizerEffect::clear()
+{
+    turnDownSound(0);
+    silentFrames = waiting.size();
+    inside.jumpTo(0);
+    set(settings); // Also after turnDown().
+    startAfresh();
+}
+
+void MaximizerEffect::turnDown(float gain)
+{
+    if (gain == 0) // Nothing is above a Ceiling of 0.
+        return clear();
+    turnDownSound(gain);
+    for (Waiting& each : waiting)
+        each.ceiling *= gain;
+    ceiling.turnDown(gain);
+}
+
+void MaximizerEffect::turnDownSound(float gain)
+{
+    for (Waiting& each : waiting) {
+        each.left *= gain;
+        each.right *= gain;
+    }
+    betweenLeft.turnDown(gain);
+    betweenRight.turnDown(gain);
 }
 
 } // namespace iconsequence

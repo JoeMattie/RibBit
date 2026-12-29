@@ -4,10 +4,13 @@
 #include "../OtherSkin.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
+#include "PurpleEdge.h"
 #include "WantsDrawing.h"
+#include "core/edit/AutomationCommands.h"
 #include "look/Skins.h"
 #include "mixer/pedals/BoardEq.h"
 #include "mixer/pedals/GlassDelay.h"
+#include "mixer/pedals/HotRodDrive.h"
 #include "mixer/pedals/OceanLife.h"
 #include "mixer/pedals/OceanReverb.h"
 #include "mixer/pedals/PedalSlider.h"
@@ -52,7 +55,8 @@ std::shared_ptr<const mixer::PedalDesign> changedFilter(void (*change)(mixer::Pe
 
 // All pedals with sliders. With Sync, another Gap stands in the same place.
 const std::vector<Effect> withSliders{Delay{},       Reverb{},     Reverb{.gapSync = true},
-                                      TrackFilter{}, Compressor{}, Eq{}};
+                                      TrackFilter{}, Compressor{}, TubeDrive{},
+                                      Eq{}};
 const std::vector<Effect> onPedals = [] {
     auto all = withSliders;
     all.push_back(Pumper{});
@@ -167,6 +171,10 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
                 CHECK(fits(look::font::label(), each.text, place.face.toNearestInt()));
             }
         }
+        for (const auto& field : fields) {
+            CAPTURE(field.toString());
+            CHECK_FALSE(field.intersects(design->place)); // There is the title.
+        }
         auto toLookAt = design->screen; // No control may stand in front of it.
         if (std::holds_alternative<Reverb>(effect))
             toLookAt = mixer::oceanGauge; // The sea reaches behind the sliders.
@@ -186,7 +194,8 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
                 CHECK_FALSE(fields[one].intersects(fields[other]));
         }
         CHECK(fits(look::font::heading(), "FX 8", design->place));
-        CHECK(fits(look::font::label(), mixer::shortNameOf(effect), design->kind));
+        const auto title = design->saysWholeName ? juce::String(kind.name) : mixer::shortNameOf(effect);
+        CHECK(fits(look::font::label(), title, design->kind));
         CHECK(fits(look::font::label(), "Off", design->onWord));
     }
 }
@@ -464,6 +473,48 @@ TEST_CASE("the ring of the keyboard can be seen on dark and on light pedals, in 
                                                            pedal.getPerceivedBrightness()));
             CHECK(difference > 0.4f);
         }
+    }
+}
+
+TEST_CASE("with the edge of a note around it, the ring of the keyboard can still be seen on any pedal, in every skin")
+{
+    const PedalRig rig;
+    const juce::Colour darkGlass{0xff0c3b33}, lightEnamel{0xffe8e0cc};
+    constexpr int pixelsForUnit = 2, width = 60, height = 40; // Pixels on a sharp screen.
+    constexpr int middle = height * pixelsForUnit / 2, endOfRing = 7;
+    const auto draw = [](juce::Colour pedal, mixer::EdgesOnPedal edges) {
+        juce::Image picture{juce::Image::RGB, width * pixelsForUnit, height * pixelsForUnit, true};
+        juce::Graphics g{picture};
+        g.fillAll(pedal);
+        g.addTransform(juce::AffineTransform::scale(pixelsForUnit));
+        mixer::drawEdgesOnPedal(g, {width, height}, edges);
+        return picture;
+    };
+    for (const auto& [name, skin] : look::readyMadeSkins()) {
+        CAPTURE(name.toStdString());
+        const test::SkinForATest inThisSkin{skin};
+        for (const auto& pedal : {darkGlass, lightEnamel}) {
+            CAPTURE(pedal.toString().toStdString());
+            const auto both = draw(pedal, {.hasKeyboard = true, .isInNote = true});
+            const auto alone = draw(pedal, {.hasKeyboard = true});
+            CHECK(test::isNearPurple(both.getPixelAt(1, middle)));
+            float difference = 0;
+            for (int x = 0; x < endOfRing; ++x)
+                if (!test::isNearPurple(both.getPixelAt(x, middle)))
+                    difference = std::max(difference, std::abs(both.getPixelAt(x, middle).getPerceivedBrightness() -
+                                                               pedal.getPerceivedBrightness()));
+            CHECK(difference > 0.4f);
+            for (const auto& picture : {both, alone}) // Words stand right beside it.
+                CHECK(picture.getPixelAt(endOfRing, middle) == pedal);
+        }
+    }
+}
+
+TEST_CASE("every effect with something behind Edit says what a right click there takes out of a note")
+{
+    for (const auto& kind : mixer::effectKinds()) {
+        CAPTURE(std::string{kind.name});
+        CHECK((kind.behindEdit == nullptr) == mixer::controlsBehindEdit(kind.usual).empty());
     }
 }
 
@@ -1362,4 +1413,90 @@ TEST_CASE("nobody works out how loud a reverb is while its pedal is out of view"
     CHECK(loudnessAfterAPicture() == 0);
     shelf.slideTo(0);
     CHECK(loudnessAfterAPicture() > 0);
+}
+
+// The tube drive
+
+namespace {
+struct HotRodRig : PedalRig {
+    juce::Image flapsWith(const TubeDrive& drive)
+    {
+        set(drive);
+        return flaps();
+    }
+    juce::Image flaps() { return picture(design->screen); }
+
+    const std::shared_ptr<const mixer::PedalDesign> design = mixer::hotRodDrive();
+};
+
+TubeDrive driveOf(int percent)
+{
+    return {.drive = TubeDriveAmount{percent}};
+}
+} // namespace
+
+TEST_CASE("there is a picture of the flaps for each 5% of Drive, and the nearest one counts")
+{
+    for (const auto& [percent, flap] :
+         {std::pair{0, 0}, {2, 0}, {3, 1}, {5, 1}, {7, 1}, {8, 2}, {50, 10}, {97, 19}, {98, 20}, {100, 20}}) {
+        CAPTURE(percent);
+        CHECK(mixer::flapFor(driveOf(percent)) == flap);
+    }
+    HotRodRig rig;
+    auto before = rig.flapsWith(driveOf(0));
+    for (int flap = 1; flap <= mixer::lastFlap; ++flap) {
+        CAPTURE(flap);
+        const auto next = rig.flapsWith(driveOf(5 * flap));
+        CHECK(between(next, before).pixels > 300);
+        before = next;
+    }
+}
+
+TEST_CASE("the three flaps of the engine look the same")
+{
+    HotRodRig rig;
+    for (const int percent : {0, 35, 100}) {
+        CAPTURE(percent);
+        rig.set(driveOf(percent));
+        const auto opening = [&](int middle) { return rig.picture({middle - 10, 28, 20, 20}); };
+        CHECK(between(opening(36), opening(74)).greatest <= unseen);
+        CHECK(between(opening(36), opening(112)).greatest <= unseen);
+    }
+}
+
+TEST_CASE("the flaps are shut while the tube drive is off, whatever its Drive is")
+{
+    HotRodRig rig;
+    const auto shut = rig.flapsWith(driveOf(0)), open = rig.flapsWith(driveOf(100));
+    CHECK_FALSE(areAlike(open, shut));
+    rig.on().onClick();
+    rig.deliverChanges();
+    REQUIRE_FALSE(isSwitchedOn(rig.app.editor.song().effects[0]));
+    CHECK(areAlike(rig.flaps(), shut));
+    rig.on().onClick();
+    rig.deliverChanges();
+    CHECK(areAlike(rig.flaps(), open));
+}
+
+TEST_CASE("the flaps open with the Drive that is heard, and after Stop they show that of the song")
+{
+    HotRodRig rig;
+    const auto open = rig.flapsWith(driveOf(100)), shut = rig.flapsWith(driveOf(0));
+    auto& workspace = rig.app.workspace;
+    const AutomationNote note{.changes = {{"effect.1.tube_drive.drive", 100.0}}};
+    REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), SlotPosition{0, 2}, note)));
+    rig.deliverChanges();
+    workspace.togglePlay();
+    const auto playSteps = [&](int steps) {
+        rig.playStepByStep(steps);
+        rig.deliverChanges();
+    };
+    playSteps(1);
+    CHECK(areAlike(rig.flaps(), shut));
+    playSteps(3);
+    CHECK(areAlike(rig.flaps(), open));
+    CHECK(rig.app.editor.song().effects[0] == Effect{driveOf(0)});
+    workspace.togglePlay();
+    playSteps(1);
+    CHECK(areAlike(rig.flaps(), shut));
 }

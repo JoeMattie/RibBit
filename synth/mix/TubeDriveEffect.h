@@ -18,7 +18,9 @@ public:
     /// The share of each track that goes through, from 0 to 1.
     using Amounts = std::array<HeardValue, trackCount>;
 
+    /// For tracks, where a person sees fullLevel as 0 dB.
     explicit TubeDriveEffect(double sampleRateToUse);
+    TubeDriveEffect(double sampleRateToUse, float levelOfZero);
 
     /// Counts for what comes next. It moves there without a click. A new TubeDriveEffect starts there at once.
     void follow(const HeardTubeDrive& drive, const Amounts& amounts);
@@ -29,11 +31,14 @@ public:
     /// Is at once where it was going. That clicks while anything sounds in it.
     void arrive();
 
-    /// Changes the tracks where they are.
+    /// Changes the tracks where they are. One that does not go through needs no samples.
     void letThrough(const TrackBlocks& tracks);
 
     /// All tracks are this much quieter from now on, and it makes them as dirty as before.
     void turnDown(float gain);
+
+    /// If not, nobody can hear what changes in it.
+    bool isAnyUsed() const;
 
     /// Whether nothing would come any more without a new sound.
     bool isSilent() const;
