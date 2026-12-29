@@ -149,8 +149,10 @@ void EffectChain::letThrough(StereoBlock sound,
             showsDelay ? &intoDelay : nullptr);
         if (onScreen.reverbs != nullptr)
             onScreen.reverbs->show(onScreenNumber, loudest / zeroDecibels, loudest / zeroDecibels);
-        if (onScreen.delays != nullptr)
-            onScreen.delays->show(onScreenNumber, intoDelay / zeroDecibels);
+        if (onScreen.delays != nullptr) {
+            const DelayEffect* delay = place.delay.get();
+            onScreen.delays->show(onScreenNumber, intoDelay / zeroDecibels, delay != nullptr ? delay->heldBack() : 0);
+        }
         place.leftovers.addTo(sound);
         place.maximizer.letThrough(
             sound, twoSides(incoming, sound.frames()), showsSquash && maximizer != nullptr ? &squash : nullptr);
