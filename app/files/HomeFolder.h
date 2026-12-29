@@ -23,12 +23,13 @@ enum class WhyDocuments {
     cannotWrite
 };
 
-// The folder that has the person's Songs, Exports and Sounds in it: the one of RibBit.exe, or RibBit in Documents.
+// The folder that has the person's Songs, Exports, Sounds and Effects in it: the one of RibBit.exe, or RibBit in
+// Documents.
 struct HomeFolder {
     std::filesystem::path folder;             // Need not be there yet.
     std::optional<WhyDocuments> whyDocuments; // Empty when it is the folder of the app.
     bool canWrite = true;                     // Else songs are beside the app, but it takes no new files.
-    bool leavesSongs = false;       // Songs or sounds lie beside an app inside a zip, and it does not show them.
+    bool leavesSongs = false; // Songs, sounds or presets lie beside an app inside a zip, and it does not show them.
     bool isOfOtherPerson = false;   // The Documents that take new files are those of another account, the one of an
                                     // administrator. Usual starts do not find what is saved there.
     bool isOnOtherAccount = false;  // The same account, also when the songs are beside the app and it can save there.

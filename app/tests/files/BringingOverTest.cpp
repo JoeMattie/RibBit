@@ -434,6 +434,13 @@ TEST_CASE("bringing over: the words name the songs and where they are or were")
     CHECK(two.text.startsWith("They were in " + old + "."));
     CHECK(two.lines == juce::StringArray{"Bus", "Bass (sound)"});
 
+    const auto preset = questions::songsWereNeverRead({from, {from.at("Effects/Delay/Deep.pedal")}});
+    CHECK(preset.title == "The preset " + questions::quoted("Delay/Deep") + " could not be brought over.");
+    const auto three = questions::songsWereNeverRead(
+        {from, {from.at("Effects/Delay/Deep.pedal"), from.at("Songs/Bus.rib"), from.at("Sounds/Bass.bit")}});
+    CHECK(three.title == "1 song, 1 sound and 1 preset could not be brought over.");
+    CHECK(three.lines == juce::StringArray{"Delay/Deep (preset)", "Bus", "Bass (sound)"});
+
     const auto folder = questions::songsNotOver(from, {{from.at("Songs/Tour 1.2"), DiskResult::notAllowed, {}}}, {});
     CHECK(folder.title == "Some songs could not be brought over.");
     CHECK(folder.text.endsWith("They stay in " + old + ", and the app tries again next time."));

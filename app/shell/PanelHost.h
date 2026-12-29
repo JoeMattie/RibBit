@@ -55,11 +55,6 @@ public:
     // do. It goes by itself when something opens or closes over the page.
     virtual void showHotkeys(bool /*areShown*/) {}
 
-    // Whether a panel lies over the lower row of controls, as one with a title does.
-    virtual bool coversLowerRow() const { return false; }
-    // What a PanelOverLowerRow has put there, for something that has to be seen in that place. Null without one.
-    virtual juce::Component* rowOverControls() const { return nullptr; }
-
     // Whether a key can still play the piano: not while a window, a question or progress is in front of it.
     virtual bool isPageInReach() const { return true; }
 };

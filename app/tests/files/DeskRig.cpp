@@ -179,7 +179,7 @@ void DeskRig::askToDelete(const juce::File& song)
 Checksum DeskRig::putOnDisk(const juce::File& file, const juce::String& text)
 {
     REQUIRE(file.getParentDirectory().createDirectory().wasOk());
-    REQUIRE(file.replaceWithText(text));
+    REQUIRE(file.replaceWithText(text, false, false, nullptr)); // With its line endings.
     return checksumOf(text.toStdString());
 }
 
