@@ -106,6 +106,17 @@ std::span<const Column> columnsOf(const Fading& tone, std::span<const Column> wa
     return water.first(static_cast<size_t>(std::ranges::partition_point(water, isHeard) - water.begin()));
 }
 
+void fillWaves(juce::Graphics& g, const Fading& tone, const juce::Path& waves)
+{
+    g.setColour(tone.colour.interpolatedWith(juce::Colours::white, 0.08f));
+    g.fillPath(waves);
+}
+
+float secondsBetween(SentHistory::Clock::time_point one, SentHistory::Clock::time_point other)
+{
+    return std::chrono::duration<float>(other - one).count();
+}
+
 // The slider of this setting. The picture goes by its steps and its words.
 const EffectSetting& sliderOfReverb(std::string_view id)
 {
@@ -161,12 +172,30 @@ float WavePicture::secondsOfGap(const Reverb& reverb) const
 void WavePicture::followSound(bool hasMoved, double secondsOfStepNow)
 {
     const bool isSameStep = juce::exactlyEqual(std::exchange(secondsOfStep, secondsOfStepNow), secondsOfStepNow);
+    followFreeze();
     constexpr float mostAtOnce = 0.15f;
-    const float aim = history.isSilent() || !effect().isOn ? 1.0f : 0.0f;
+    const bool hasWaves = !history.isSilent() || (held && !held->history.isSilent());
+    const float aim = hasWaves && effect().isOn ? 0.0f : 1.0f;
     const auto next = calm + juce::jlimit(-mostAtOnce, mostAtOnce, aim - calm);
     const bool isAsCalm = juce::exactlyEqual(std::exchange(calm, next), next);
-    if (hasMoved || !isAsCalm || (!isSameStep && effect().gapSync))
+    if (hasMoved || held || !isAsCalm || (!isSameStep && effect().gapSync))
         repaint(plot().area().getSmallestIntegerContainer());
+}
+
+void WavePicture::followFreeze()
+{
+    const auto now = clock();
+    const bool isFrozen = effect().isOn && effect().isFrozen;
+    if (isFrozen && (!held || held->letGo))
+        held.emplace(Held{history, effect(), now});
+    if (!held)
+        return;
+    if (!isFrozen && !held->letGo)
+        held->letGo = now;
+    held->rolled = secondsBetween(held->began, now);
+    held->ringing = held->letGo ? secondsBetween(*held->letGo, now) : 0;
+    if (held->ringing > WavePlot::longest) // Nothing that came during Freeze is in the picture any more.
+        held.reset();
 }
 
 juce::Point<float> WavePicture::placeOf(Point point) const
@@ -268,17 +297,54 @@ void WavePicture::paintSound(juce::Graphics& g, const WavePlot& ground)
     g.fillPath(shapeOf(ground, beforeWater, [](const Column& column) { return column.heard; }));
 
     paintStill(g, ground);
-    if (!history.isSilent() && effect().isOn) {
-        const auto columns = columnsBetween(ground, history, ground.xOf(gap), ground.area().getRight());
-        for (const auto& tone : fadingsOf(effect())) {
-            g.setColour(tone.colour.interpolatedWith(juce::Colours::white, 0.08f));
-            g.fillPath(shapeOf(ground, columnsOf(tone, columns), [&](const Column& column) {
-                const auto left = tone.after(column.time - gap);
-                return SentHistory::Loudness{left * column.heard.left, left * column.heard.right};
-            }));
-        }
-    }
+    if (!history.isSilent() && effect().isOn)
+        paintWaves(g, ground);
+    if (held && !held->history.isSilent() && effect().isOn)
+        paintHeldWaves(g, ground);
     ground.paintMiddle(g);
+}
+
+void WavePicture::paintWaves(juce::Graphics& g, const WavePlot& ground) const
+{
+    const auto gap = secondsOfGap(effect());
+    auto columns = columnsBetween(ground, history, ground.xOf(gap), ground.area().getRight());
+    if (held) // What came before that is held, and what came during Freeze has got no reverb.
+        std::erase_if(columns, [&](const Column& column) { return column.time - gap >= held->ringing; });
+    if (columns.empty())
+        return;
+    for (const auto& tone : fadingsOf(effect()))
+        fillWaves(g, tone, shapeOf(ground, columnsOf(tone, columns), [&](const Column& column) {
+            const auto left = tone.after(column.time - gap);
+            return SentHistory::Loudness{left * column.heard.left, left * column.heard.right};
+        }));
+}
+
+// They come again from where the reverb begins. By then, those that went before them are almost flat.
+void WavePicture::paintHeldWaves(juce::Graphics& g, const WavePlot& ground) const
+{
+    const auto atThatTime = secondsOfGap(held->reverb), gapNow = secondsOfGap(effect());
+    const auto secondsUntilNext = std::max(0.6f, 0.45f * static_cast<float>(held->reverb.length.value()) / 1000);
+    auto columns = columnsBetween(ground, held->history, ground.xOf(gapNow), ground.area().getRight());
+    for (auto& [x, time, heard] : columns) {
+        auto place = time - gapNow - held->rolled;
+        if (place < 0)
+            place += secondsUntilNext * std::ceil(-place / secondsUntilNext);
+        const float halfOfColumn = (ground.timeAt(x + 1) - ground.timeAt(x - 1)) / 2;
+        const auto entered = atThatTime + place;
+        heard = held->history.loudestBetween(std::max(0.0f, entered - halfOfColumn), entered + halfOfColumn);
+        time = place;
+    }
+    auto reverb = held->reverb;
+    reverb.volume = effect().volume;
+    const auto now = fadingsOf(effect());
+    auto tone = now.begin(); // They ring out with the Length of this moment.
+    for (const auto& heldTone : fadingsOf(reverb)) {
+        const auto ringing = std::exp(-(tone++)->lostPerSecond * held->ringing);
+        fillWaves(g, heldTone, shapeOf(ground, std::span<const Column>{columns}, [&](const Column& column) {
+            const auto left = ringing * heldTone.after(column.time);
+            return SentHistory::Loudness{left * column.heard.left, left * column.heard.right};
+        }));
+    }
 }
 
 // The water without waves, from a picture that is drawn only when something is new.

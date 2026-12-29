@@ -236,7 +236,10 @@ EffectRow reverbGap()
     inSteps.isShown = [](const Effect& effect) { return std::get<Reverb>(effect).gapSync; };
     const EffectButton sync{"gap_sync", "Sync", "Gap sync",
                             "On, Gap is in steps and follows the tempo. Off, it is in milliseconds."};
-    return {{inTime, inSteps}, {sync}};
+    const EffectButton freeze{"freeze", "Freeze", "Freeze",
+                              "On, the reverb holds what sounds in it now and takes nothing new in. It goes off at "
+                              "Stop, and the song does not keep it. An automation note can switch it, too."};
+    return {{inTime, inSteps}, {sync, freeze}}; // Freeze only stands there, because it has no slider.
 }
 
 EffectKind reverb()
@@ -250,6 +253,13 @@ EffectKind reverb()
             {{frequency<&Reverb::lowCut>("low_cut", "Low cut", "Makes everything below this quieter in the reverb")}},
             {{frequency<&Reverb::highCut>("high_cut", "High cut",
                                           "Makes everything above this quieter in the reverb")}},
+            {{setting<&Reverb::shimmer>("shimmer", "Shimmer",
+                                        "How much of the reverb comes back an octave higher, again and again. A little "
+                                        "adds light above the sound, and 100% is a cloud that rises",
+                                        percent)}},
+            {{setting<&Reverb::duck>("duck", "Duck",
+                                     "How much the reverb steps back while somebody plays. It comes up in the gaps",
+                                     percent)}},
             {{setting<&Reverb::volume>("volume", "Volume", "How loud the reverb is", percent)}},
         }};
     result.width = oceanReverbWidth;

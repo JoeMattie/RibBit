@@ -5,7 +5,7 @@
 namespace iconsequence::mixer {
 
 // "Deep Ocean": a window into the ocean in a frame of brass, with a gauge for how loud the reverb is at this moment.
-inline constexpr int oceanReverbWidth = 494;
+inline constexpr int oceanReverbWidth = 614;
 std::shared_ptr<const PedalDesign> oceanReverb();
 
 inline const juce::Rectangle<int> oceanGauge{64, 10, 63, 53}; // On the pedal, with all that its needle can reach.
