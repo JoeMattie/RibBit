@@ -2,6 +2,7 @@
 #include "LastFolders.h"
 #include "Paths.h"
 #include "SynthRules.h"
+#include "songfile/format/EffectText.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
 #include "songfile/storage/FileNames.h"
@@ -19,7 +20,7 @@ AppFolders thoseForNewFiles(AppFolders folders)
 {
     if (folders.homeTakesFiles)
         return folders;
-    for (auto* folder : {&folders.songs, &folders.sounds})
+    for (auto* folder : {&folders.songs, &folders.sounds, &folders.effects})
         *folder = folders.homeInDocuments.getChildFile(folder->getRelativePathFrom(folders.home));
     folders.home = folders.homeInDocuments;
     return folders;
@@ -32,8 +33,11 @@ bool isWhole(const std::string& name, const std::string& contents, const SoundRu
         return !opened &&
                (opened.error().kind == ErrorKind::damagedFile || opened.error().kind == ErrorKind::notASongFile);
     };
-    return isNamedLike(soundFile, name) ? !isDamaged(soundFromText(contents, rules))
-                                        : !isDamaged(songFromText(contents, rules));
+    if (isNamedLike(soundFile, name))
+        return !isDamaged(soundFromText(contents, rules));
+    if (isNamedLike(effectFile, name))
+        return !isDamaged(effectFromText(contents));
+    return !isDamaged(songFromText(contents, rules));
 }
 
 // The date here, and not in Greenwich.

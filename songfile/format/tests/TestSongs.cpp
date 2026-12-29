@@ -779,6 +779,13 @@ std::string with(std::string text, std::string_view old, std::string_view replac
     return text.replace(position, old.size(), replacement);
 }
 
+Song songWithoutMasterEffects()
+{
+    Song song = makeNewSong();
+    song.masterEffects = {};
+    return song;
+}
+
 Song randomSong(std::mt19937& random)
 {
     Dice dice(random);

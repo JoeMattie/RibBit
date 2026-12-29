@@ -3,6 +3,7 @@
 #include "../OtherSkin.h"
 #include "../TimeGoesBy.h"
 #include "../controls/Rig.h"
+#include "EqRig.h"
 #include "core/model/Racks.h"
 #include "look/Skins.h"
 #include "mixer/EffectCard.h"
@@ -525,7 +526,7 @@ TEST_CASE("pictures of the pedal of the pumper, alone and on the page")
     keepToLookAt(pedal, "pumper-off", 4.0f);
 }
 
-TEST_CASE("pictures of an EQ on the shelf, and of its large view with the small box beside the bands")
+TEST_CASE("pictures of an EQ on the shelf, and of its large view with a band that a press on its point has chosen")
 {
     AppLook look;
     test::Rig rig;
@@ -548,6 +549,13 @@ TEST_CASE("pictures of an EQ on the shelf, and of its large view with the small 
         const juce::String name{isLarge ? "eq-large-" : "eq-shelf-"};
         for (const auto& size : windowSizes) {
             page.setSize(size.x, size.y);
+            if (isLarge) {
+                auto& curve = test::find<mixer::EqCurve>(page, "Curve of the EQ");
+                test::Hand hand{curve};
+                hand.press(curve.placeOf(3200, 4));
+                hand.release();
+                test::deliverMessages();
+            }
             keepToLookAt(page, name + juce::String(size.x) + "x" + juce::String(size.y));
         }
     }

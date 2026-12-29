@@ -52,22 +52,29 @@ bool mayHold(Disk& disk, const fs::path& folder, const FileKind& kind)
             disk.listLinksToMissingDrives(folder, away) != DiskResult::done || std::ranges::any_of(away, isOne));
 }
 
-bool mayHoldInside(Disk& disk, const fs::path& folder, const FileKind& kind)
+// Also in the folders inside it, as many steps down as `deep` says.
+bool mayHoldInside(Disk& disk, const fs::path& folder, const FileKind& kind, int deep)
 {
+    if (deep == 0)
+        return mayHold(disk, folder, kind);
     std::vector<std::string> inside;
     std::vector<std::string> away; // Each of them may lead to a folder with songs, whatever its name is.
-    const auto holdsOne = [&](const std::string& name) { return mayHold(disk, folder / pathOf(name), kind); };
+    const auto holdsOne = [&](const std::string& name) {
+        return mayHoldInside(disk, folder / pathOf(name), kind, deep - 1);
+    };
     return !isNoFolder(disk, folder) &&
            (mayHold(disk, folder, kind) || disk.listFolders(folder, inside) != DiskResult::done ||
             std::ranges::any_of(inside, holdsOne) || disk.listLinksToMissingDrives(folder, away) != DiskResult::done ||
             !away.empty());
 }
 
-bool mayHoldSongsOrSounds(Disk& disk, const fs::path& home)
+bool mayHoldWorkOfPerson(Disk& disk, const fs::path& home)
 {
     const auto folders = AppFolders::in(home);
-    return mayHoldInside(disk, pathTo(folders.songs), songFile) ||
-           mayHoldInside(disk, pathTo(folders.sounds), soundFile);
+    constexpr int inFolders = 1, inFoldersOfKinds = 2; // Each kind of effect has its own folder around those.
+    return mayHoldInside(disk, pathTo(folders.songs), songFile, inFolders) ||
+           mayHoldInside(disk, pathTo(folders.sounds), soundFile, inFolders) ||
+           mayHoldInside(disk, pathTo(folders.effects), effectFile, inFoldersOfKinds);
 }
 
 bool hasAllLicences(Disk& disk, const fs::path& app)
@@ -97,13 +104,18 @@ std::vector<fs::path> triesIn(const fs::path& folder)
     return tries;
 }
 
-// Those that will take songs, exports and sounds. The home folder itself takes the note about them, and it gets the
-// three if they are still missing.
+// Those that take what a person makes.
+std::array<fs::path, 4> foldersOfPerson(const fs::path& home)
+{
+    const auto folders = AppFolders::in(home);
+    return {pathTo(folders.songs), pathTo(folders.exports), pathTo(folders.sounds), pathTo(folders.effects)};
+}
+
+// The home folder itself takes the note about the others, and it gets them if they are still missing.
 std::set<fs::path> foldersToWriteIn(Disk& disk, const fs::path& home)
 {
     std::set<fs::path> all{home};
-    const auto folders = AppFolders::in(home);
-    for (const auto& each : {pathTo(folders.songs), pathTo(folders.exports), pathTo(folders.sounds)})
+    for (const auto& each : foldersOfPerson(home))
         if (disk.look(each) != Found::nothing)
             all.insert(each);
     return all;
@@ -142,7 +154,7 @@ HomeFolder homeFolderFor(Disk& disk, const PlaceOfApp& place, const Clock& clock
                           .app = place.app};
     };
     const auto isInsideZip = isInside(disk, place.app, place.temporary);
-    const auto isNewCopy = !mayHoldSongsOrSounds(disk, place.app);
+    const auto isNewCopy = !mayHoldWorkOfPerson(disk, place.app);
     if (isInsideZip == true) {
         auto home = inDocuments(WhyDocuments::insideZip);
         home.leavesSongs = !isNewCopy;
@@ -197,10 +209,12 @@ void removeLeftTries(Disk& disk, const PlaceOfApp& place)
 {
     if (!place.isOnWindows || !place.app.is_absolute()) // Nobody has tried it there, and it could be any folder.
         return;
-    const auto folders = AppFolders::in(place.app);
-    for (const auto& each : {place.app, pathTo(folders.songs), pathTo(folders.exports), pathTo(folders.sounds)})
-        for (const auto& attempt : triesIn(each))
+    const auto removeIn = [&](const fs::path& folder) {
+        for (const auto& attempt : triesIn(folder))
             static_cast<void>(disk.removeOurs(attempt, checksumOf({}))); // The next start tries again.
+    };
+    removeIn(place.app);
+    std::ranges::for_each(foldersOfPerson(place.app), removeIn);
 }
 
 fs::path HomeFolder::inDocuments()
