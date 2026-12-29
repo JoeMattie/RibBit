@@ -468,6 +468,17 @@ TEST_CASE("the effects of four tracks can change while automation notes play")
     CHECK(soundOf(changed, step) == soundOf(byHand, step));
 }
 
+TEST_CASE("a song sounds the same with automation notes that change nothing, up to each of their steps")
+{
+    Song song = withGroup(quietSong(), 1, {onlyHigh, Compressor{.threshold = CompressorThreshold{-30}}});
+    song.masterEffects = {TubeDrive{}};
+    REQUIRE(soundOf(song) != soundOf(withGroup(song, 1, {})));
+    Song automated = song;
+    for (const int at : {0, 1, 3, 4})
+        automated.patterns[0].automation[{1, at}].changes = {{"master.volume", double(song.masterVolume.value())}};
+    CHECK(soundOf(automated) == soundOf(song));
+}
+
 TEST_CASE("a delay of four tracks has its memory, whatever comes first")
 {
     const Song dry = drySong(), song = withGroup(dry, 2, {Delay{.volume = Volume{100}}});
