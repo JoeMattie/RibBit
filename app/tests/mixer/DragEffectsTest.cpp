@@ -525,8 +525,8 @@ TEST_CASE("the green place on the shelf has both names of the effect, as far as 
 {
     const mixer::DraggedEffect delay{.name = "Delay", .bothNames = "Lily Echo (Delay)"};
     CHECK(delay.namesInRoom(600) == "Lily Echo (Delay)");
-    CHECK(delay.namesInRoom(120) == "Lily Echo\n(Delay)");
+    CHECK(delay.namesInRoom(90) == "Lily Echo\n(Delay)");
     CHECK(delay.namesInRoom(40) == "Delay");
     const mixer::DraggedEffect withoutPedal{.name = "Fuzz", .bothNames = "Fuzz"};
-    CHECK(withoutPedal.namesInRoom(120) == "Fuzz");
+    CHECK(withoutPedal.namesInRoom(90) == "Fuzz");
 }
