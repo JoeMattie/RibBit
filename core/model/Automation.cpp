@@ -2,6 +2,7 @@
 
 #include "core/model/Effects.h"
 #include "core/model/Pattern.h"
+#include "core/model/Racks.h"
 
 #include <algorithm>
 #include <array>
@@ -108,6 +109,21 @@ std::string ControlName::text() const
     if (isOfEffect())
         start += kind + '.';
     return start + setting;
+}
+
+ControlName ControlName::ofEffect(int place, std::string_view kind, std::string_view setting)
+{
+    return {.owner = rackOf(place) == Rack::master ? Owner::masterEffect : Owner::effect,
+        .number = numberInRack(place),
+        .setting = std::string(setting),
+        .kind = std::string(kind)};
+}
+
+std::optional<int> ControlName::placeOfEffect() const
+{
+    if (!isOfEffect())
+        return std::nullopt;
+    return firstPlaceOf(owner == Owner::masterEffect ? Rack::master : Rack::tracks) + number - 1;
 }
 
 ControlName ControlName::inRow(int row) const

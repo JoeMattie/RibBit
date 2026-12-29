@@ -185,3 +185,25 @@ TEST_CASE("a song says when it has too much automation, or some that is not righ
         CHECK(findProblem(song) == "The change of \"master.volume\" in an automation note is not a number.");
     }
 }
+
+TEST_CASE("a setting of an effect has the name of its place, whichever rack that is in")
+{
+    const auto cutoffIn = [](int place) { return ControlName::ofEffect(place, "filter", "cutoff"); };
+    CHECK(cutoffIn(0).text() == "effect.1.filter.cutoff");
+    CHECK(cutoffIn(7).text() == "effect.8.filter.cutoff");
+    CHECK(cutoffIn(8).text() == "master.effect.1.filter.cutoff");
+    CHECK(cutoffIn(11).text() == "master.effect.4.filter.cutoff");
+    for (int place = 0; place < allEffectPlaceCount; ++place) {
+        CAPTURE(place);
+        const auto name = ControlName::from(cutoffIn(place).text());
+        REQUIRE(name);
+        CHECK(*name == cutoffIn(place));
+        CHECK(name->placeOfEffect() == place);
+    }
+    for (const auto* other : {"master.volume", "track.3.volume", "track.3.send_5", "instrument.6.cutoff"}) {
+        const std::string text{other};
+        CAPTURE(text);
+        REQUIRE(ControlName::from(text));
+        CHECK_FALSE(ControlName::from(text)->placeOfEffect());
+    }
+}
