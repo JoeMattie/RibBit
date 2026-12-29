@@ -76,6 +76,8 @@ struct SettingInRack {
                : control.setting == "sync"      ? "Speed sync"
                : control.setting == "ping_pong" ? "Ping-pong"
                : control.setting == "freeze"    ? "Freeze"
+               : control.setting == "bass_cut"  ? "Bass cut"
+               : control.setting == "auto_gain" ? "Auto Gain"
                                                 : "Type";
     }
 
@@ -86,6 +88,12 @@ struct SettingInRack {
         if (!value)
             return std::nullopt;
         if (slider == nullptr) {
+            if (control.setting == "bass_cut") {
+                Effect effect = kind.usual;
+                control.write(effect, *value);
+                const auto hertz = std::get<Compressor>(effect).bassCut;
+                return hertz ? juce::String{hertz->value()} + " Hz" : juce::String{"Off"};
+            }
             const auto* word = std::get_if<std::string>(&stored);
             return word ? std::optional(toText(*word).substring(0, 1).toUpperCase() + toText(*word).substring(1))
                         : std::nullopt;
@@ -271,8 +279,10 @@ juce::String shortNameOf(const SettingInRack& inRack)
         return "Sweet";
     if (name == "Sidechain")
         return "Side";
-    if (name == "Bass only")
+    if (name == "Bass only" || name == "Bass cut")
         return "Bass";
+    if (name == "Auto Gain")
+        return "Auto";
     if (name == "Ping-pong")
         return "Ping";
     return name.replace("High ", "Hi ")

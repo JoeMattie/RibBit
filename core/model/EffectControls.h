@@ -74,6 +74,10 @@ inline constexpr int filterSlopeVersion = 29;
 inline constexpr int filterWobbleVersion = 29;
 /// The same for one with Follow or a Sidechain.
 inline constexpr int filterFollowVersion = 29;
+/// Of a song with a compressor that has a Bass cut, or with a note that changes it.
+inline constexpr int bassCutVersion = 29;
+/// The same for Auto Gain.
+inline constexpr int autoGainVersion = 29;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
@@ -101,6 +105,7 @@ struct EffectControl {
     int partsInOne = 1; ///< More for a value in halves or tenths. The song file and a note have the number itself.
     std::span<const std::string_view> words{}; ///< What a note holds instead of a number, such as "off" and "on".
     bool isStepLength = false; ///< The value is a place in the list of StepLength, and a note has the number of steps.
+    int lowestActive = 0;      ///< Above 0 when 0 means Off and octaves slide from this floor instead.
 
     /// What a note holds for this value, such as 1.5 for 15 tenths.
     ControlValue stored(int value) const;
@@ -108,7 +113,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 108;
+inline constexpr std::size_t effectControlCount = 110;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

@@ -122,6 +122,28 @@ constexpr EffectControl bassOnlyOfPumper{"pumper",
             pumper->bassOnly = hertz > 0 ? std::optional(PumperBass::clamped(hertz)) : std::nullopt;
     }};
 
+/// In hertz. 0 is Off.
+constexpr EffectControl bassCutOfCompressor{"compressor",
+    "bass_cut",
+    0,
+    CompressorBassCut::highest,
+    SlideBy::octaves,
+    bassCutVersion,
+    [](const Effect& effect) -> std::optional<int> {
+        const auto* compressor = std::get_if<Compressor>(&effect);
+        if (compressor == nullptr)
+            return std::nullopt;
+        return compressor->bassCut ? compressor->bassCut->value() : 0;
+    },
+    [](Effect& effect, int hertz) {
+        if (auto* compressor = std::get_if<Compressor>(&effect))
+            compressor->bassCut = hertz > 0 ? std::optional(CompressorBassCut::clamped(hertz)) : std::nullopt;
+    },
+    1,
+    {},
+    false,
+    CompressorBassCut::lowest};
+
 template <std::size_t band, auto member, const auto& words>
 constexpr EffectControl choiceOfBand(std::string_view setting, int songVersion)
 {
@@ -222,6 +244,8 @@ constexpr std::array all{
     control<&Compressor::gain>("compressor", "gain", SlideBy::even, 2),
     control<&Compressor::mix>("compressor", "mix", SlideBy::even, 1, automatedSidechainVersion),
     control<&Compressor::sidechain>("compressor", "sidechain", SlideBy::jump, 1, automatedSidechainVersion),
+    bassCutOfCompressor,
+    choice<&Compressor::autoGain, offAndOn>("compressor", "auto_gain", autoGainVersion),
     choice<&TubeDrive::isOn, offAndOn>("tube_drive", "on", tubeDriveVersion),
     control<&TubeDrive::drive>("tube_drive", "drive", SlideBy::even, 1, tubeDriveVersion),
     control<&TubeDrive::tone>("tube_drive", "tone", SlideBy::even, 1, tubeDriveVersion),
