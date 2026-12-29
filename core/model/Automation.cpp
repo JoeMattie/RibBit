@@ -22,7 +22,7 @@ struct OwnerWord {
 };
 
 /// "master." comes after "master.effect.", which starts with it.
-constexpr std::array<OwnerWord, 7> ownerWords{{
+constexpr std::array<OwnerWord, 8> ownerWords{{
     {Owner::instrument, "instrument.", InstrumentNumber::highest},
     {Owner::track, "track.", trackCount},
     {Owner::masterEffect, "master.effect.", chainPlaceCount},
@@ -30,6 +30,7 @@ constexpr std::array<OwnerWord, 7> ownerWords{{
     {Owner::ownInstrument, "own_instrument.", tracksInPattern},
     {Owner::ownTrack, "own_track.", tracksInPattern},
     {Owner::effect, "effect.", effectPlaceCount},
+    {Owner::trackGroup, "group.", rowCount},
 }};
 
 /// The first two make other notes, and the last one only keeps older chords as they were.
@@ -59,7 +60,10 @@ bool hasEmptyPart(std::string_view text)
 
 std::optional<ControlName> ControlName::from(std::string_view text)
 {
-    const auto word = std::ranges::find_if(ownerWords, [&](const auto& each) { return text.starts_with(each.start); });
+    const auto starts = [&](const OwnerWord& word) {
+        return word.owner != Owner::trackGroup && text.starts_with(word.start); // Notes cannot change that one yet.
+    };
+    const auto word = std::ranges::find_if(ownerWords, starts);
     if (word == ownerWords.end())
         return std::nullopt;
     std::string_view rest = text.substr(word->start.size());
