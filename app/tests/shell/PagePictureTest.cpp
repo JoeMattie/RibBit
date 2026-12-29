@@ -294,6 +294,28 @@ TEST_CASE("pictures of the row above the effects: a Pumper, an EQ, an empty plac
     rig.keepInEverySize("effect-row-message");
 }
 
+TEST_CASE("pictures of the presets for effects: the name in the row, the list, and the list below an open EQ")
+{
+    PageWithNotes rig;
+    REQUIRE(rig.app.workspace.change(setEffect(1, Pumper{})));
+    REQUIRE(rig.app.workspace.change(setEffect(2, Eq{})));
+    pressText(*rig.page, "Mixer");
+    click(*rig.page, "Next effect");
+    rig.keepInEverySize("presets-row");
+    click(*rig.page, "Preset: On every beat");
+    rig.keepInEverySize("presets-list");
+    pressText(*rig.page, "Deep");
+    REQUIRE(rig.app.workspace.change(setEffect(1, Pumper{.depth = PumperDepth{90}})));
+    rig.deliverChanges();
+    rig.keepInEverySize("presets-list-changed");
+    click(*rig.page, "Next effect");
+    pressText(*rig.page, "Back to the pedals");
+    click(*rig.page, "Edit FX 3");
+    click(*rig.page, "Preset: Flat");
+    pressText(*rig.page, "More bass");
+    rig.keepInEverySize("presets-list-eq");
+}
+
 TEST_CASE("pictures of the page at half speed")
 {
     PageWithNotes rig;
