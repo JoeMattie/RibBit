@@ -815,13 +815,13 @@ TEST_CASE("the screen gets how loud the loudest of the amps in a place is, and n
     song.effects[6] = Reverb{};
     song.tracks[0].sends[1] = song.tracks[0].sends[6] = Volume{100};
     song.tracks[4].sends[1] = Volume{25};
-    EffectRack rack(sampleRate, Rack::blockFrames);
-    TrackBuffers buffers{Rack::blockFrames}, earlierBuffers{Rack::blockFrames};
+    EffectRack rack(sampleRate, RackRig::blockFrames);
+    TrackBuffers buffers{RackRig::blockFrames}, earlierBuffers{RackRig::blockFrames};
     const auto loudestAfter = [&](int blocks) {
         float most = 0;
         for (int block = 0; block < blocks; ++block) {
-            const TrackBlocks tracks = buffers.blocks(Rack::blockFrames);
-            const TrackBlocks earlier = earlierBuffers.blocks(Rack::blockFrames);
+            const TrackBlocks tracks = buffers.blocks(RackRig::blockFrames);
+            const TrackBlocks earlier = earlierBuffers.blocks(RackRig::blockFrames);
             for (std::size_t track = 0; track < tracks.size(); ++track) {
                 earlier[track].clear();
                 for (const auto side : {tracks[track].left, tracks[track].right})
@@ -832,7 +832,7 @@ TEST_CASE("the screen gets how loud the loudest of the amps in a place is, and n
             rack.filter(tracks, earlier, wanted, std::nullopt, step, nullptr, nullptr, nullptr, nullptr, &screen);
             for (const float sample : tracks[0].left)
                 most = std::max(most, std::abs(sample));
-            std::vector<float> left(Rack::blockFrames), right(Rack::blockFrames);
+            std::vector<float> left(RackRig::blockFrames), right(RackRig::blockFrames);
             rack.addTo({left, right}, tracks, wanted, step, &screen);
         }
         return most;
