@@ -39,7 +39,7 @@ public:
     /// Lets the tracks go through everything but the delays and reverbs, one after the other. Comes before addTo(), so
     /// that those get what is left. `earlier` is what each track still plays of the song before, and goes through the
     /// effects of that song. `place` is that of the first frame, for the pumpers and tremolos. No step may begin after
-    /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The next seven are for
+    /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The next eight are for
     /// the screen, if there is one. `watchedReverbs` gets how loud the amps are, and addTo() leaves their places alone.
     /// `sidechains` is for the compressors and the pumpers. A track that has gone through a tube drive or a fuzz comes
     /// to them a few samples late, but not all tracks do, so nothing waits for that.
@@ -54,6 +54,7 @@ public:
         WatchedPlaces* watchedGates = nullptr,
         WatchedPlaces* watchedReverbs = nullptr,
         WatchedPlaces* watchedLoudnessIn = nullptr,
+        WatchedPlaces* watchedCutoffs = nullptr,
         WatchedRounds* watchedRounds = nullptr,
         const Sidechains& sidechains = {});
 
@@ -158,7 +159,8 @@ public:
         }
         bool isAtRest() const
         {
-            return isSilent() && compressor.isAtRest() && pumper.isAtRest() && gate.isAtRest() && tremolo.isAtRest();
+            return isSilent() && filter.isAtRest() && compressor.isAtRest() && pumper.isAtRest() && gate.isAtRest()
+                && tremolo.isAtRest();
         }
 
         FilterEffect filter;

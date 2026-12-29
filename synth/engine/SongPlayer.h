@@ -177,6 +177,8 @@ public:
     void showGatesTo(WatchedPlaces& watched) { watchedGates = &watched; }
     /// And for how loud the sound is that goes into each effect with a picture of it.
     void showLoudnessInTo(WatchedPlaces& watched) { watchedLoudnessIn = &watched; }
+    /// And for where the cutoff of each filter stands.
+    void showCutoffsTo(WatchedPlaces& watched) { watchedCutoffs = &watched; }
     /// And for how loud the sound is that goes into each delay.
     void showDelaysTo(WatchedDelays& watched) { watchedDelays = &watched; }
     /// And for what the tracks send to the delay or the reverb that is on screen.
@@ -293,6 +295,7 @@ private:
     WatchedPlaces* watchedReverbs = nullptr;
     WatchedPlaces* watchedGates = nullptr;
     WatchedPlaces* watchedLoudnessIn = nullptr;
+    WatchedPlaces* watchedCutoffs = nullptr;
     WatchedDelays* watchedDelays = nullptr;
     WatchedSends* watchedSends = nullptr;
     WatchedRounds* watchedRounds = nullptr;

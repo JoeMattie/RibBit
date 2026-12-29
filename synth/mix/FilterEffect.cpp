@@ -17,6 +17,7 @@ constexpr std::size_t mostAtOnce = 32;
 constexpr double flatQ = 0.7071; ///< No boost at the cutoff.
 constexpr double mostBoost = 28.28;
 constexpr double highestCutoff = 0.45; ///< In cycles per sample.
+constexpr float pi = std::numbers::pi_v<float>;
 
 /// Whether any of a track goes through.
 bool isUsed(const SmoothGain& amount)
@@ -130,6 +131,7 @@ void FilterEffect::letThrough(const TrackBlocks& tracks,
     const bool wobbles = usedCount != 0 && wobble.isUsed();
     if (!wobbles)
         wobble.rest();
+    octavesUp = 0;
     if (usedCount == 0)
         return;
     const auto hasNoSound = [&](std::size_t track) {
@@ -141,18 +143,19 @@ void FilterEffect::letThrough(const TrackBlocks& tracks,
     const auto show = [&] {
         screen.add(std::span(shownLeft).first(frames), std::span(shownRight).first(frames));
     };
-    const auto nextOctaves = [&](std::size_t frame) {
+    const auto moveCutoff = [&](std::size_t frame) {
         const auto hasSound = [&](std::size_t track) {
             return tracks[track].left[start + frame] != 0 || tracks[track].right[start + frame] != 0;
         };
         const auto isHeard = [&] { // Only without the song. What still rings counts too.
             return !place && (std::ranges::any_of(std::span(used).first(usedCount), hasSound) || !isSilent());
         };
-        return wobbles ? wobble.next(place, static_cast<int>(start + frame), isHeard()) : 0.0f;
+        if (wobbles)
+            octavesUp = wobble.next(place, static_cast<int>(start + frame), isHeard());
     };
     if (isSilent() && !isMoving() && std::ranges::all_of(std::span(used).first(usedCount), hasNoSound)) {
         for (std::size_t frame = 0; wobbles && frame < frames; ++frame)
-            nextOctaves(frame); // The wave goes on in a pause.
+            moveCutoff(frame); // The wave goes on in a pause.
         return show(); // Silence would come out.
     }
 
@@ -166,8 +169,10 @@ void FilterEffect::letThrough(const TrackBlocks& tracks,
             shares[frame][2 * track] = shares[frame][2 * track + 1] = amountOf[track].next();
         }
     }
-    for (std::size_t frame = 0; frame < frames; ++frame)
-        filter(sounds[frame], shares[frame], nextTuning(nextOctaves(frame)));
+    for (std::size_t frame = 0; frame < frames; ++frame) {
+        moveCutoff(frame);
+        filter(sounds[frame], shares[frame], nextTuning());
+    }
     for (std::size_t n = 0; n < usedCount; ++n) {
         const std::size_t track = used[n];
         const std::span<float> left = tracks[track].left.subspan(start, frames);
@@ -185,17 +190,26 @@ void FilterEffect::letThrough(const TrackBlocks& tracks,
     show();
 }
 
-/// For the next frame, with the cutoff so many octaves higher.
-float FilterEffect::nextTuning(float octavesUp)
+float FilterEffect::nextTuning()
 {
     const float g = tuning.isStill() ? settledTuning : std::exp2(tuning.next());
-    if (octavesUp == 0)
-        return g;
-    constexpr float pi = std::numbers::pi_v<float>;
+    return octavesUp == 0 ? g : std::tan(pi * movedCutoff(g));
+}
+
+/// Where Wobble brings the cutoff from this tuning, in cycles per sample.
+float FilterEffect::movedCutoff(float g) const
+{
     const auto rate = static_cast<float>(sampleRate);
     const float highest = std::min(static_cast<float>(Cutoff::highest) / rate, static_cast<float>(highestCutoff));
-    const float cutoff = std::atan(g) / pi * std::exp2(octavesUp);
-    return std::tan(pi * std::clamp(cutoff, static_cast<float>(Cutoff::lowest) / rate, highest));
+    return std::clamp(std::atan(g) / pi * std::exp2(octavesUp), static_cast<float>(Cutoff::lowest) / rate, highest);
+}
+
+float FilterEffect::cutoffNow() const
+{
+    if (hasLeft())
+        return 0;
+    const float g = tuning.isStill() ? settledTuning : std::exp2(tuning.now());
+    return static_cast<float>(sampleRate) * movedCutoff(g);
 }
 
 /// One frame. `g` is the tuning.

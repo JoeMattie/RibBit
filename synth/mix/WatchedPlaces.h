@@ -38,6 +38,10 @@ struct Opening {
 /// The same for each place, as they count in Racks.h. 0 where no gate is at work.
 using OpeningOfPlaces = std::array<float, allEffectPlaceCount>;
 
+/// For the same places, where the cutoff of a filter stands, in hertz and with all that moves it. 0 where no filter is at
+/// work.
+using CutoffOfPlaces = std::array<float, allEffectPlaceCount>;
+
 /// One number for each place of an effect that changes all the time. It is for a picture, so the sound thread writes on
 /// without a look at who reads.
 class WatchedPlaces {
@@ -50,6 +54,8 @@ public:
     /// The most in each place since the last call. When no new sound was worked out since then, the last one still
     /// counts, because what is heard goes on. Screen's thread.
     std::array<float, allEffectPlaceCount> take();
+    /// What it was in each place at the end of the last block. Screen's thread.
+    std::array<float, allEffectPlaceCount> look() const;
 
     /// The most in one place while a block was worked out, and what it was at the end. Sound thread, like clear().
     void show(std::size_t place, float mostOfBlock, float lastOfBlock);

@@ -287,6 +287,11 @@ public:
     void watchLoudnessIn(bool isOnScreen) { inView->loudnessInOnScreen.watch(isOnScreen); }
     LoudnessIntoPlaces takeLoudnessIn() { return inView->loudnessInOnScreen.take(); }
 
+    /// The same for where the cutoff of the filter in each place stands, as in CutoffOfPlaces, but always the last one.
+    /// After Stop, it goes back to where the settings say as soon as nothing has sounded for 0.2 s.
+    void watchCutoffs(bool areOnScreen) { inView->cutoffsOnScreen.watch(areOnScreen); }
+    CutoffOfPlaces cutoffsNow() const { return inView->cutoffsOnScreen.look(); }
+
     /// The same for each side of what goes into each delay, as in LoudnessIntoDelays. Its echoes come later, and this
     /// does not say when.
     void watchIntoDelays(bool areOnScreen) { inView->delaysOnScreen.watch(areOnScreen); }
@@ -379,6 +384,7 @@ private:
         WatchedPlaces reverbsOnScreen; ///< The same.
         WatchedPlaces gatesOnScreen; ///< The same.
         WatchedPlaces loudnessInOnScreen; ///< The same.
+        WatchedPlaces cutoffsOnScreen; ///< The same.
         WatchedDelays delaysOnScreen; ///< The same.
         WatchedSends sendsOnScreen; ///< The same.
         WatchedRounds roundsOnScreen; ///< The same.

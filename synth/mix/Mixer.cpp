@@ -232,6 +232,7 @@ Levels Mixer::mix(const MixSettings& settings,
         settings.onScreen.gates,
         settings.onScreen.reverbs,
         settings.onScreen.loudnessIn,
+        settings.onScreen.cutoffs,
         settings.onScreen.rounds,
         sidechains);
     groups.letThrough(

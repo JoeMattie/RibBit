@@ -57,11 +57,17 @@ public:
     /// Whether it needs the place in the song.
     bool goesByPlace() const;
 
+    /// Where the cutoff stands after the last frame, in hertz and with all that moves it. 0 when it has left. While
+    /// nothing sounds and the song stands still, it is where the settings say.
+    float cutoffNow() const;
+
     /// Turns down what still rings in it, because each track is this much quieter from now on.
     void turnDown(const std::array<float, trackCount>& gains);
 
     /// Whether nothing would come any more without a new sound.
     bool isSilent() const;
+    /// The same, and Wobble waits for a new sound, too.
+    bool isAtRest() const { return isSilent() && (!goesByPlace() || wobble.isAtRest()); }
 
 private:
     /// One value for each side of each track.
@@ -85,7 +91,8 @@ private:
         std::size_t frames,
         SoundToScreen screen);
     bool isMoving() const;
-    float nextTuning(float octavesUp);
+    float nextTuning();
+    float movedCutoff(float g) const;
     void filter(Lanes& sounds, const Lanes& shares, float g);
     void filterTwice(Lanes& sounds, const Lanes& shares, float g, float k, const Outputs& outputs, float steep);
 
@@ -104,6 +111,7 @@ private:
     std::array<SmoothGain, 3> typeShares; ///< How much of each Type is heard, because a switch would click.
     SmoothGain steepness;                 ///< From 0 with 12 dB per octave to 1 with 24 dB.
     FilterWobble wobble;
+    float octavesUp = 0; ///< So far the cutoff is moved in this frame.
 
     Memory memory;
     Memory memoryOfSecond; ///< It rests with 12 dB, and holds nothing then.
