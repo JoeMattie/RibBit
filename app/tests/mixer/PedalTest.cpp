@@ -405,9 +405,9 @@ TEST_CASE("Tape, Duck and Volume stand in the last three slots of the delay, and
     stands("Duck", {458, above});
     stands("Volume", {518, above});
 
-    const auto& face = mixer::glassDelay()->buttons.front().face;
-    const auto besideWord = face.withWidth(4).translated(2, 0).toNearestInt().reduced(0, 4);
-    const auto colour = [&] { return rig.picture(besideWord).getPixelAt(3, 3); };
+    // The word fills the button from side to side, so look above its hyphen.
+    const auto middle = mixer::glassDelay()->buttons.front().face.getCentre().toInt();
+    const auto colour = [&] { return rig.picture({middle.x - 1, middle.y - 5, 2, 1}).getPixelAt(1, 1); };
     CHECK(colour().getBrightness() < 0.4f);
     rig.set(Delay{.pingPong = true});
     CHECK(colour().getRed() > 220);
