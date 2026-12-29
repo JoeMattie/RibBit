@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EffectPresets.h"
+#include "../controls/KeysField.h"
 #include "../synth/SmallButtons.h"
 
 namespace iconsequence::mixer {
@@ -8,10 +9,10 @@ namespace iconsequence::mixer {
 // The row right above the effects while the mixer is open: number and name of the effect that was touched last, with
 // arrows to the one before it in its rack and the one after. An empty place has a number, too. Beside that stands the
 // preset that this effect has, with arrows as well. All of it is where the editor of an instrument has the same for its
-// sound.
+// sound. Between the two is the field with the hotkeys, because the row lies over the one beside Cut.
 class EffectBar final : public juce::Component {
 public:
-    EffectBar();
+    explicit EffectBar(PanelHost&);
 
     void show(const Song&, int place, const PresetInUse&, bool isListOpen); // As in PlaceOfEffect.h.
     void focusPreset() { preset.grabKeyboardFocus(); }
@@ -36,6 +37,8 @@ private:
         juce::String place, kind, shortKind; // No kind for an empty place.
     };
 
+    void step(int place);
+    void stepPreset(int direction);
     void allow(juce::Button&, bool isThereOne);
 
     int shown = 0;
@@ -43,6 +46,7 @@ private:
     ArrowButton previous{"Previous effect", ArrowButton::Points::left};
     NameButton name;
     ArrowButton next{"Next effect", ArrowButton::Points::right};
+    KeysField hotkeys;
     ArrowButton previousPreset{"Previous preset", ArrowButton::Points::left};
     SoundNameButton preset{"Preset"};
     ArrowButton nextPreset{"Next preset", ArrowButton::Points::right};

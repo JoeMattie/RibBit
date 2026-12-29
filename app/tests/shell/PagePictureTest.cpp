@@ -430,19 +430,22 @@ TEST_CASE("pictures of Play and Clear: greyed out, and with the ring that shows 
     rig.keepInEverySize("clear-greyed-out");
 }
 
-TEST_CASE("pictures of all hotkeys, with the pointer on the field beside Cut")
+TEST_CASE("pictures of all hotkeys, with the pointer on the field beside Cut or on the one of the open mixer")
 {
     for (const bool playsNotes : {false, true}) {
         PageWithNotes rig;
         rig.app.toggles.setComputerKeysPlayNotes(playsNotes);
-        const auto keep = [&rig](const juce::String& name) {
+        const auto keep = [&rig](const char* fieldIsBefore, float x, const juce::String& name) {
             HiddenWindow window{*rig.page};
-            for (const float x : {600.0f, -14.0f}) // It comes from somewhere else, or JUCE does not say that it enters.
-                window.releaseAt(find(*rig.page, "Cut"), {x, 22.0f}, juce::Time::currentTimeMillis());
+            for (const float from : {600.0f, x}) // It comes from somewhere else, or JUCE does not say that it enters.
+                window.releaseAt(find(*rig.page, fieldIsBefore), {from, 22.0f}, juce::Time::currentTimeMillis());
             deliverMessages();
             rig.keepInEverySize(name);
         };
-        keep(playsNotes ? "hotkeys-beside-piano" : "hotkeys");
+        const juce::String name = playsNotes ? "hotkeys-beside-piano" : "hotkeys";
+        keep("Cut", -14.0f, name);
+        pressText(*rig.page, "Mixer");
+        keep("Next effect", 123.0f, name + "-mixer-open");
     }
 }
 

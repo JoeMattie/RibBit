@@ -9,6 +9,13 @@ std::optional<int> nextInRack(int place, int direction)
     const int next = place + direction;
     return isPlaceOfEffect(next) && rackOf(next) == rackOf(place) ? std::optional{next} : std::nullopt;
 }
+
+// The keyboard stays on an arrow, so a screen reader would not say where it led.
+void sayNameOf(const juce::Button& button)
+{
+    juce::AccessibilityHandler::postAnnouncement(button.getTitle(),
+                                                 juce::AccessibilityHandler::AnnouncementPriority::medium);
+}
 } // namespace
 
 EffectBar::NameButton::NameButton() : Button({}) {}
@@ -48,19 +55,32 @@ void EffectBar::NameButton::paintButton(juce::Graphics& g, bool isHovered, bool 
     g.drawText(word, words.withTrimmedLeft(between), juce::Justification::centredLeft, false);
 }
 
-EffectBar::EffectBar()
+EffectBar::EffectBar(PanelHost& panels) : hotkeys(panels)
 {
     setTitle("Effect");
     setFocusContainerType(FocusContainerType::focusContainer);
-    previous.onClick = [this] { onGoTo(*before); };
+    previous.onClick = [this] { step(*before); };
     name.onClick = [this] { onGoTo(shown); };
-    next.onClick = [this] { onGoTo(*after); };
-    previousPreset.onClick = [this] { onStepPreset(-1); };
+    next.onClick = [this] { step(*after); };
+    previousPreset.onClick = [this] { stepPreset(-1); };
     preset.onClick = [this] { onPreset(); };
-    nextPreset.onClick = [this] { onStepPreset(1); };
+    nextPreset.onClick = [this] { stepPreset(1); };
     for (auto* button :
          std::initializer_list<juce::Button*>{&previous, &name, &next, &previousPreset, &preset, &nextPreset})
         addAndMakeVisible(button);
+    addAndMakeVisible(hotkeys);
+}
+
+void EffectBar::step(int place)
+{
+    onGoTo(place);
+    sayNameOf(name);
+}
+
+void EffectBar::stepPreset(int direction)
+{
+    onStepPreset(direction);
+    sayNameOf(preset);
 }
 
 void EffectBar::show(const Song& song, int place, const PresetInUse& inUse, bool isListOpen)
@@ -97,6 +117,7 @@ void EffectBar::resized()
     place(previous, look::size::touchTarget);
     place(name, nameWidth);
     place(next, look::size::touchTarget);
+    hotkeys.setBounds(getLocalBounds().withX(leftOfPreset - KeysField::width).withWidth(KeysField::width));
     area = getLocalBounds().withTrimmedLeft(leftOfPreset);
     place(previousPreset, look::size::touchTarget);
     place(preset, presetWidth);

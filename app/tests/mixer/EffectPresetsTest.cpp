@@ -305,6 +305,16 @@ TEST_CASE("the list stands in the place of the effects, has only the presets for
     }
 }
 
+TEST_CASE("a click on the preset that a new effect comes with leaves nothing for Undo")
+{
+    PresetPage rig;
+    rig.openList();
+    REQUIRE(rig.lit() == "On every beat"); // By its settings, because nobody has chosen it.
+    rig.choose("On every beat");
+    rig.undo();
+    CHECK(rig.shown() == "FX 5 empty");
+}
+
 TEST_CASE("four ways lead from the list back to the effects")
 {
     PresetPage rig;
@@ -326,7 +336,7 @@ TEST_CASE("four ways lead from the list back to the effects")
         rig.press("Effect: FX 5 Pumper");
     }
     rig.settle();
-    CHECK(rig.isPanelOpen());
+    REQUIRE(rig.isPanelOpen());
     CHECK_FALSE(rig.isListOpen());
     CHECK(rig.shelf().isVisible());
     CHECK(rig.shown() == "FX 5 Pumper");

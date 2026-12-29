@@ -148,6 +148,8 @@ void EffectShelf::showRack(Rack rack, const AllEffects& effects, int position)
     shownRack = rack;
     arrange();
     slideTo(position);
+    // With the effects of another song, the keyboard can have gone to another control. Nobody has moved it.
+    followed = juce::Component::getCurrentlyFocusedComponent();
 }
 
 void EffectShelf::arrange()
@@ -321,7 +323,8 @@ void EffectShelf::mouseUp(const juce::MouseEvent& event)
 {
     if (row.getViewportIgnoreDragFlag())
         stopFlickOfDrag();
-    if (event.mouseWasClicked() && !isForControl(*event.eventComponent))
+    // Not mouseWasClicked(), which knows no slow clicks.
+    if (!event.source.hasMovedSignificantlySincePressed() && !isForControl(*event.eventComponent))
         touch(*event.eventComponent);
 }
 
