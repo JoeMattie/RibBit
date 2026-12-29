@@ -948,6 +948,89 @@ TEST_CASE("each send and each effect is set by itself, and each is one undo step
     }
 }
 
+TEST_CASE("a preset gives an effect its settings, leaves On as it is, and the song knows which one it was until Undo")
+{
+    Editor editor;
+    const Delay slow{.left = EchoSteps{8}, .repeats = Repeats{60}}, fast{.left = EchoSteps{1}, .repeats = Repeats{20}};
+    const Identity slowPreset, fastPreset;
+    const auto chosen = [&](int place) { return editor.song().effectPresets.value.at(place); };
+    CHECK(chosen(0) == std::nullopt);
+
+    REQUIRE(editor.apply(chooseEffectPreset(0, slow, slowPreset)).ok());
+    CHECK(editor.song().effects[0] == Effect{slow});
+    CHECK(chosen(0) == slowPreset);
+    CHECK(chosen(1) == std::nullopt);
+    REQUIRE(editor.apply(switchEffect(0, false)).ok());
+    REQUIRE(editor.apply(chooseEffectPreset(0, fast, fastPreset)).ok());
+    Delay fastButOff = fast;
+    fastButOff.isOn = false;
+    CHECK(editor.song().effects[0] == Effect{fastButOff});
+    CHECK(chosen(0) == fastPreset);
+
+    CHECK(editor.undo()->label == "Preset");
+    CHECK(chosen(0) == slowPreset);
+    editor.undo();
+    editor.undo();
+    CHECK(chosen(0) == std::nullopt);
+    CHECK(editor.song().effects[0] == Effect{Delay{}});
+}
+
+TEST_CASE("the same settings from another preset are a step of their own")
+{
+    Editor editor;
+    const Identity one, other;
+    REQUIRE(editor.apply(chooseEffectPreset(0, Delay{}, one)).ok());
+    REQUIRE(editor.apply(chooseEffectPreset(0, Delay{}, other)).ok());
+    CHECK(editor.song().effectPresets.value[0] == other);
+    editor.undo();
+    CHECK(editor.song().effectPresets.value[0] == one);
+}
+
+TEST_CASE("settings that change keep the chosen preset, and another kind of effect in its place does not")
+{
+    Editor editor;
+    const Identity preset;
+    REQUIRE(editor.apply(chooseEffectPreset(0, Delay{}, preset)).ok());
+    REQUIRE(editor.apply(setEffect(0, Delay{.repeats = Repeats{70}})).ok());
+    CHECK(editor.song().effectPresets.value[0] == preset);
+    REQUIRE(editor.apply(setEffect(0, Reverb{})).ok());
+    CHECK(editor.song().effectPresets.value[0] == std::nullopt);
+    editor.undo();
+    CHECK(editor.song().effectPresets.value[0] == preset);
+}
+
+TEST_CASE("the places of Master have presets of their own, counted behind those of the rack")
+{
+    Editor editor;
+    const Identity ofRack, ofMaster;
+    const Delay slow{.left = EchoSteps{8}};
+    REQUIRE(editor.apply(setMasterEffect(1, Delay{.isOn = false})).ok());
+    REQUIRE(editor.apply(setEffect(1, Delay{})).ok());
+    REQUIRE(editor.apply(chooseEffectPreset(1, Delay{}, ofRack)).ok());
+    REQUIRE(editor.apply(chooseEffectPreset(effectPlaceCount + 1, slow, ofMaster)).ok());
+    Delay slowButOff = slow;
+    slowButOff.isOn = false;
+    CHECK(editor.song().masterEffects[1] == Effect{slowButOff});
+    CHECK(editor.song().effects[1] == Effect{Delay{}});
+    CHECK(editor.song().effectPresets.value[1] == ofRack);
+    CHECK(editor.song().effectPresets.value[effectPlaceCount + 1] == ofMaster);
+
+    REQUIRE(editor.apply(setMasterEffect(1, Reverb{})).ok());
+    CHECK(editor.song().effectPresets.value[1] == ofRack);
+    CHECK(editor.song().effectPresets.value[effectPlaceCount + 1] == std::nullopt);
+}
+
+TEST_CASE("a preset for another kind of effect, for an empty place or for no place is refused")
+{
+    Editor editor;
+    CHECK_FALSE(editor.check(chooseEffectPreset(0, Reverb{}, Identity{})).ok());
+    CHECK_FALSE(editor.check(chooseEffectPreset(1, Delay{}, Identity{})).ok());
+    CHECK_FALSE(editor.check(chooseEffectPreset(1, NoEffect{}, Identity{})).ok());
+    CHECK_FALSE(editor.check(chooseEffectPreset(effectPlaceCount, Delay{}, Identity{})).ok()); // Master has none yet.
+    for (const int noPlace : {-1, allEffectPlaceCount})
+        CHECK_FALSE(editor.check(chooseEffectPreset(noPlace, Delay{}, Identity{})).ok());
+}
+
 TEST_CASE("an effect that is switched off keeps its settings, and an empty place has nothing to switch")
 {
     Editor editor;
