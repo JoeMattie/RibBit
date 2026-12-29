@@ -13,9 +13,17 @@ namespace iconsequence::mixer {
 using PlacesOnShelf = std::vector<juce::Range<int>>;
 PlacesOnShelf placesOnShelf(const std::vector<std::optional<int>>& widths, int room);
 
-// How far the shelf was slid for each rack of each song. It outlives the mixer, which is made anew each time that it
-// opens.
-using ShelfPositions = std::map<std::pair<Identity, Rack>, int>;
+// What the shelf knows about a rack that is not on it now.
+struct RackOnShelf {
+    int position = 0;    // How far it was slid.
+    int lastTouched = 0; // Which of its effects somebody touched last. From 0 in this rack.
+};
+
+// It outlives the mixer, which is made anew each time that it opens.
+struct SongOnShelf {
+    std::map<Rack, RackOnShelf> racks;
+};
+using ShelfPositions = std::map<Identity, SongOnShelf>;
 
 // The places of one rack side by side. When they need more room than there is, they slide sideways: with the bar below
 // them, with a drag beside the controls, and with the wheel. The keyboard takes them along.
@@ -58,6 +66,10 @@ public:
     void glideTo(size_t place); // Takes a moment, so that the eye can follow. It ends with all of it in view.
     std::function<void()> onSlide = [] {};
 
+    // The keyboard has come to an effect or changes it, a control of it was pressed or turned, or something beside its
+    // controls was clicked. A drag there is for the shelf and touches none.
+    std::function<void(size_t place)> onTouch = [](size_t) {};
+
     void resized() override;
     void mouseDown(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
@@ -74,6 +86,9 @@ private:
     bool keyPressed(const juce::KeyPress&, juce::Component* control) override;
     void arrange();
     int positionToShow(size_t place) const;
+    std::optional<size_t> placeWith(const juce::Component&) const;
+    bool isForControl(const juce::Component& pressed) const;
+    void touch(const juce::Component&);
     void slideToEffectWith(const juce::Component& control);
     void glide();
     void stopSliding();

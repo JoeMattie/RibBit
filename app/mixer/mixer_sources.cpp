@@ -3,6 +3,7 @@
 #include "CompressorView.cpp"
 #include "EchoPicture.cpp"
 #include "EchoPlot.cpp"
+#include "EffectBar.cpp"
 #include "EffectCard.cpp"
 #include "EffectControls.cpp"
 #include "EffectSettings.cpp"

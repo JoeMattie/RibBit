@@ -1,5 +1,6 @@
 #pragma once
 
+#include "EffectBar.h"
 #include "EffectShelf.h"
 #include "HeardSquash.h"
 #include "LargeView.h"
@@ -22,11 +23,14 @@ namespace iconsequence {
 // Only one rack of effects stands under the controls: FX 1 to 8, or the effects of Master. The mixer opens with the
 // first. From then on, each song that comes into view has the rack that somebody chose for it.
 //
+// The row above the settings names the effect that somebody touched last.
+//
 // An effect can have a large view. It takes the place of the sends to all others, and one with settings of its own also
 // the place of all other effects and of the choice between the racks. Only one is open at a time.
 class MixerPanel final : public juce::Component,
                          public PanelWithoutTitle,
                          public PanelOverGrid,
+                         public PanelOverLowerRow,
                          public PanelWithStepBack,
                          private juce::ChangeListener,
                          private Workspace::Listener,
@@ -36,6 +40,7 @@ public:
     ~MixerPanel() override;
 
     juce::Component& partOverGrid() override { return board; }
+    juce::Component& rowOverControls() override { return effectBar; }
     bool goBack() override; // From a large view.
 
     std::function<bool()> showsLessMovement = systemShowsLessMovement; // Tests do not go by the settings of a computer.
@@ -55,6 +60,9 @@ private:
     void connectButton(int place, const mixer::ButtonOfSetting&);
     mixer::SwitchPlace placeOf(const ControlName&, bool isOn) const;
     void addCard(int place);
+    void touch(int place);
+    int touchedPlace() const;
+    mixer::RackOnShelf& onShelf(Rack) const; // Of the song in view.
     void openLargeView(int place);
     void openOrClose(int place);
     void connect(mixer::LargeView&, int place);
@@ -83,6 +91,7 @@ private:
     void showSong();
     void showEffects(const Song&);
     void showOnShelf(mixer::EffectShelf::ChangedBy);
+    bool hidesShelf() const; // The large view.
     void moveWithSound();
     void followSquash(LiveEngine::Clock::time_point now);
     void showSquash();
@@ -123,6 +132,7 @@ private:
 
     // Last, because a slider that is held when the panel closes still says that it was let go.
     mixer::MixerBoard board;
+    mixer::EffectBar effectBar;
     juce::OwnedArray<mixer::EffectCard> cards; // As in mixer::AllEffects. Each `place` here counts like that.
     std::vector<std::pair<mixer::SliderBox*, ControlName>> boxes; // In both parts, and what each of them moves.
     mixer::EffectShelf shelf;

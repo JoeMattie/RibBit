@@ -75,7 +75,8 @@ bool isSwitchOn(const Song& song, const ControlName& name)
 MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& positionsToUse)
     : context(contextToUse),
       positions(positionsToUse),
-      shownSong(context.editor.song().identity.value)
+      shownSong(context.editor.song().identity.value),
+      effectBar(contextToUse.panels)
 {
     setTitle("Effects");
     setFocusContainerType(FocusContainerType::focusContainer);
@@ -90,9 +91,10 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     addAndMakeVisible(racks);
     addAndMakeVisible(shelf);
     showRack(Rack::tracks);
-    shelf.onSlide = [this] { positions[{shownSong, shelf.rack()}] = shelf.position(); };
+    shelf.onSlide = [this] { onShelf(shelf.rack()).position = shelf.position(); };
+    shelf.onTouch = [this](size_t place) { touch(static_cast<int>(place)); };
     racks.onChoose = [this](Rack rack) { showRack(rack); };
-    board.onShowEffect = [this](int place) { showEffect(place); };
+    board.onShowEffect = effectBar.onGoTo = [this](int place) { showEffect(place); };
     board.onWayBack = [this] { goBack(); };
     for (const auto rack : allRacks)
         if (auto* places = board.placesOf(rack)) {
@@ -208,6 +210,25 @@ void MixerPanel::addCard(int place)
     shelf.add(*card);
 }
 
+/// Beside a large view with settings of its own, there is no other effect to touch.
+void MixerPanel::touch(int place)
+{
+    const int touched = hidesShelf() ? open->place : place;
+    onShelf(rackOf(touched)).lastTouched = touched - firstPlaceOf(rackOf(touched));
+    effectBar.show(context.editor.song(), touchedPlace());
+}
+
+/// In the rack on the shelf. Each one keeps its own.
+int MixerPanel::touchedPlace() const
+{
+    return firstPlaceOf(shelf.rack()) + onShelf(shelf.rack()).lastTouched;
+}
+
+mixer::RackOnShelf& MixerPanel::onShelf(Rack rack) const
+{
+    return positions[shownSong].racks[rack];
+}
+
 /// From the view of another effect, this goes straight there.
 void MixerPanel::openOrClose(int place)
 {
@@ -231,6 +252,7 @@ void MixerPanel::openLargeView(int place)
     if (board.nameWithFocus())
         cards[place]->focusEdit(); // The names of all other effects make room for the picture.
     open.emplace(OpenView{*view, *kind, place});
+    touch(place);
     view->open(place);
     cards[place]->showLargeViewOpen(true, view->hint());
     std::string_view withKeyboard;
@@ -311,6 +333,7 @@ void MixerPanel::grabPoint(int place, const mixer::LargeView::Settings& ofPoint)
     heldAtPoint.clear();
     if (!open)
         return;
+    touch(place);
     auto& workspace = context.workspace;
     const auto& effect = effectIn(workspace.songWithNote(), place);
     const Effect shown = effectIn(workspace.songOnControls(), place);
@@ -334,6 +357,7 @@ void MixerPanel::movePoint(mixer::LargeView& view, int place, const mixer::Large
 {
     if (!open)
         return;
+    touch(place); // The wheel has not grabbed it.
     beginOrGoOn(view.picture());
     const Effect shown = effectIn(context.workspace.songOnControls(), place);
     std::vector<HeardControls::Token> still;
@@ -684,6 +708,12 @@ void MixerPanel::showOpenings()
         cards[place]->showOpening(openings.decibels()[static_cast<size_t>(place)]);
 }
 
+/// Then the settings of its effect stand there.
+bool MixerPanel::hidesShelf() const
+{
+    return open && open->view.settings() != nullptr;
+}
+
 /// What Undo changes in another rack comes into view as well. While a large view is open, it does not take that away.
 void MixerPanel::showOnShelf(mixer::EffectShelf::ChangedBy by)
 {
@@ -694,6 +724,7 @@ void MixerPanel::showOnShelf(mixer::EffectShelf::ChangedBy by)
         return showEffect(static_cast<int>(*changed));
     shelf.show(effects, by);
     linkNames();
+    touch(changed ? static_cast<int>(*changed) : touchedPlace()); // It can be of another kind now.
 }
 
 /// Also for another song that has come into view. The keyboard never stays on something that nobody sees, or JUCE would
@@ -705,16 +736,21 @@ void MixerPanel::showRack(Rack rack)
     if (rack != shelf.rack() && shelf.hasKeyboardFocus(true))
         racks.focusChosen();
     chosenRacks[shownSong] = rack;
-    shelf.showRack(rack, mixer::allEffectsOf(context.editor.song()), positions[{shownSong, rack}]);
+    shelf.showRack(rack, mixer::allEffectsOf(context.editor.song()), onShelf(rack).position);
     board.showRack(rack);
     linkNames();
+    touch(touchedPlace());
 }
 
+/// A large view of another effect stays open, unless it hides this one.
 void MixerPanel::showEffect(int place)
 {
     const bool hadKeyboard = board.nameWithFocus() == place;
+    if (hidesShelf() && open->place != place)
+        goBack();
     if (rackOf(place) != shelf.rack())
         showRack(rackOf(place));
+    touch(place);
     shelf.glideTo(static_cast<size_t>(place));
     if (hadKeyboard && !board.nameWithFocus()) // Its rack fits, so the names are no links any more.
         cards[place]->focusNearby();
