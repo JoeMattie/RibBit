@@ -443,9 +443,9 @@ struct ClickedMixer : SelectedMixer {
         auto* shelf = target.findParentComponentOfClass<mixer::EffectShelf>();
         if (shelf == nullptr)
             return;
-        const auto place = shelf->getLocalArea(&target, target.getLocalBounds());
-        if (!shelf->getLocalBounds().contains(place))
-            shelf->slideTo(shelf->position() + place.getCentreX() - shelf->getWidth() / 2);
+        const auto area = shelf->getLocalArea(&target, target.getLocalBounds());
+        if (!shelf->getLocalBounds().contains(area))
+            shelf->slideTo(shelf->position() + area.getCentreX() - shelf->getWidth() / 2);
     }
 
     void rightClick(const juce::Component& target, int clicks = 1)
