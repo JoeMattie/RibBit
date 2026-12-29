@@ -11,7 +11,7 @@
 namespace iconsequence {
 
 // An export keeps a player on the stack of its thread. A Mac gives that 512 KB, and Windows gives a program 1 MB.
-static_assert(sizeof(SongPlayer) <= 32 * 1024);
+static_assert(sizeof(SongPlayer) <= 24 * 1024);
 
 namespace {
 
@@ -322,7 +322,8 @@ MixSettings SongPlayer::mixToHear(const PlayableSong& song, int frameCount, bool
         takeWaysIn(settings.groupEffects, now.groupEffects);
         return settings;
     }
-    settings.rack.sendsAreQuick = next.rack.sends != now.rack.sends;
+    settings.rack.sendsAreQuick =
+        next.rack.sends != now.rack.sends || next.rack.mutedGroups != now.rack.mutedGroups;
     settings.fadersAreQuick = next.faders != now.faders;
     settings.faders = next.faders;
     return settings;

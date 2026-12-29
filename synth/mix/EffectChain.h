@@ -4,36 +4,23 @@
 #include "core/playback/PlaceInPattern.h"
 #include "synth/mix/DelayEffect.h"
 #include "synth/mix/EffectRack.h"
+#include "synth/mix/EffectsOnScreen.h"
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/MaximizerPlace.h"
 #include "synth/mix/ReverbEffect.h"
 #include "synth/mix/Sidechains.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/StereoBlock.h"
+#include "synth/mix/WhenNeeded.h"
 #include "synth/voices/Leftovers.h"
 
-#include <atomic>
 #include <cstddef>
 #include <deque>
-#include <memory>
 #include <optional>
 #include <span>
 #include <vector>
 
 namespace iconsequence {
-
-/// What the pictures of effects want to know. Null for each that nobody looks at.
-struct EffectsOnScreen {
-    WatchedSounds* sounds = nullptr;
-    WatchedPlaces* compressors = nullptr;
-    WatchedCompressor* compressor = nullptr;
-    WatchedPlaces* reverbs = nullptr; ///< And amps.
-    WatchedPlaces* gates = nullptr;
-    WatchedPlaces* loudnessIn = nullptr;
-    WatchedDelays* delays = nullptr;
-    WatchedSends* sends = nullptr;
-    WatchedRounds* rounds = nullptr; ///< Also while nobody looks, see roundToShow().
-};
 
 /// The sound of the effects of Master or of four tracks. One whole sound goes through all of them, from the first to
 /// the last. A delay and a reverb add to it, and leave it as it is otherwise. A Maximizer brings it later. Safe on the
@@ -93,45 +80,6 @@ public:
     bool isAtRest() const;
 
 private:
-    /// Something that needs much memory, and that most songs never use.
-    template <typename Sound>
-    class WhenNeeded {
-    public:
-        void make(double rate)
-        {
-            if (made)
-                return;
-            made = std::make_unique<Sound>(rate);
-            ready.store(made.get(), std::memory_order_release);
-        }
-        /// Null until it is made.
-        Sound* get() const { return ready.load(std::memory_order_acquire); }
-        bool isSilent() const
-        {
-            const Sound* sound = get();
-            return sound == nullptr || sound->isSilent();
-        }
-        bool isAtRest() const
-        {
-            const Sound* sound = get();
-            return sound == nullptr || sound->isAtRest();
-        }
-        bool needsPlayed() const
-        {
-            const Sound* sound = get();
-            return sound != nullptr && sound->needsPlayed();
-        }
-        void clear()
-        {
-            if (Sound* sound = get())
-                sound->clear();
-        }
-
-    private:
-        std::unique_ptr<Sound> made; ///< Not for the sound thread.
-        std::atomic<Sound*> ready{nullptr};
-    };
-
     struct Place {
         Place(double rate, float levelOfZero, int longestEnd)
             : passage(rate, levelOfZero)
