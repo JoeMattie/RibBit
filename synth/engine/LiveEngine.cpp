@@ -641,6 +641,11 @@ bool LiveEngine::keepByHand(const ControlName& control)
     return !number || inView->inbox.send(KeepByHand{*number});
 }
 
+bool LiveEngine::setFreeze(int place, bool isOn)
+{
+    return inView->inbox.send(SetFreeze{place, isOn});
+}
+
 bool LiveEngine::slotDown(int place, SlotPosition position)
 {
     return sound(place, position, {Touch::Kind::slot, position.step});

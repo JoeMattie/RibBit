@@ -223,6 +223,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = control.setting == "range" ? gateRangeVersion
                 : control.setting == "sidechain" ? gateSidechainVersion
                                                  : gateVersion;
+        if (control.setting == "freeze")
+            wanted = freezeVersion;
         if (control.kind == "tremolo")
             wanted = tremoloVersion;
         if (control.kind == "crusher")
