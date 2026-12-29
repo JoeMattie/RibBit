@@ -141,7 +141,7 @@ The features are decided. The exact ranges, defaults and responses are ours.
 | **Length sync** `length_sync` | Makes Length follow the tempo of the song. | Off, On | Off | List | |
 | **LFO shape** `lfo_shape` | How the LFO moves something by itself: smoothly, falling then jumping back, switching, or in random steps. | Sine, Ramp, Square, Random | Sine | List | |
 | **LFO speed**, sync off `lfo_hz` | How fast it moves. | 0.05 to 20 Hz | 5 Hz | Log | |
-| **LFO speed**, sync on `lfo_steps` | Length of one cycle. The same knob, with its own remembered value. | 32, 16, 12, 8, 6, 4, 3, 2⅔, 2, 1⅓, 1 or ½ steps | 4 steps (one beat) | List | |
+| **LFO speed**, sync on `lfo_steps` | Length of one cycle. The same knob, with its own remembered value. | 32, 16, 12, 8, 6, 4, 3, 2⅔, 2, 1⅓, 1, ½, ⅓ or ¼ steps | 4 steps (one beat) | List | |
 | **LFO sync** `lfo_sync` | Makes the speed follow the tempo of the song. | Off, On | Off | List | |
 | **LFO target** `lfo_target` | What it moves. | Pitch, Cutoff, Volume, Pan | Pitch | List | |
 | **LFO amount** `lfo_amount` | How far it moves it. Negative turns the shape upside down. | −100 to +100% | 0% | Linear | |

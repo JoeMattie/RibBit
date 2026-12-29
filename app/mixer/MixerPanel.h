@@ -109,7 +109,7 @@ private:
     void move(const juce::Component& slider, const ControlName&, const ControlValue&);
     void putInto(int place, const Effect&);
     void putIntoColumn(int place, const Effect&);
-    void send(int place, const EffectGoal&);
+    void chooseWay(int place, const std::optional<EffectGoal>&); // Empty for Insert.
     std::optional<mixer::EffectDrag::Grip> gripOf(const juce::MouseEvent& press);
     std::optional<int> placeAt(juce::Point<float> onScreen);
     std::optional<mixer::DraggedEffect> pickUp(int place);

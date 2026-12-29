@@ -144,6 +144,8 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardGate::attack>,
     write<&HeardGate::hold>,
     write<&HeardGate::release>,
+    write<&HeardGate::range>,
+    write<&HeardGate::sidechain>,
     write<&HeardTremolo::isOn>,
     write<&HeardTremolo::steps>,
     write<&HeardTremolo::speed, 10>,
@@ -175,6 +177,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardMaximizer::ceiling, 2>,
     write<&HeardMaximizer::release>,
 };
+static_assert(writers.back() != nullptr, "There is not one for each setting.");
 
 void switchAs(const HeardEffect& from, HeardEffect& effect)
 {
@@ -337,6 +340,8 @@ HeardGate asHeard(const Gate& gate)
         .attack = valueOf(gate.attack),
         .hold = valueOf(gate.hold),
         .release = valueOf(gate.release),
+        .range = valueOf(gate.range),
+        .sidechain = gate.sidechain,
         .isOn = gate.isOn};
 }
 

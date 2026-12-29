@@ -220,7 +220,9 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         if (control.kind == "fuzz")
             wanted = fuzzVersion;
         if (control.kind == "gate")
-            wanted = gateVersion;
+            wanted = control.setting == "range" ? gateRangeVersion
+                : control.setting == "sidechain" ? gateSidechainVersion
+                                                 : gateVersion;
         if (control.kind == "tremolo")
             wanted = tremoloVersion;
         if (control.kind == "crusher")

@@ -97,8 +97,7 @@ EffectCard::EffectCard(int place)
     addChildComponent(takeOut); // Where a control of a pedal reaches over it, that has the press.
     for (const auto& kind : effectKinds()) {
         auto* each = controls.add(new EffectControls(kind, getName() + " " + kind.name));
-        if (whatGoesThrough.isNotEmpty())
-            each->setNote(whatGoesThrough);
+        each->setNote(whatGoesThrough);
         each->onChooseBand = [this](int band) { onChooseBand(band); };
         addChildComponent(each);
     }
@@ -198,6 +197,16 @@ void EffectCard::show(const Effect& effect)
     plus.setVisible(isEmpty());
 }
 
+void EffectCard::explainWith(const char* whatTracksDo)
+{
+    if (whatGoesThrough == whatTracksDo)
+        return;
+    whatGoesThrough = whatTracksDo;
+    for (auto* each : controls)
+        each->setNote(whatGoesThrough);
+    explain();
+}
+
 void EffectCard::changeKind()
 {
     pedal = nullptr;
@@ -240,8 +249,8 @@ void EffectCard::explain()
                                           : "Takes the effect out."));
     if (pedal == nullptr) // A box shows all of this itself.
         return setTooltip({});
-    const auto note = isSentTo ? juce::String{kind->note} : whatGoesThrough;
-    setTooltip(pedal->place.isEmpty() ? withNames(note) : note); // Most pedals have their names on them.
+    // Most pedals have their names on them.
+    setTooltip(pedal->place.isEmpty() ? withNames(whatGoesThrough) : whatGoesThrough);
 }
 
 void EffectCard::showSquashed(float decibels)

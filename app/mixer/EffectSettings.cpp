@@ -6,6 +6,7 @@
 #include "FilterView.h"
 #include "SentView.h"
 #include "WavePicture.h"
+#include "core/model/EffectGoals.h"
 #include "pedals/BoardEq.h"
 #include "pedals/ConsoleFuzz.h"
 #include "pedals/DinerTremolo.h"
@@ -652,6 +653,11 @@ EffectKind pumper()
     return result;
 }
 
+juce::String rangeText(int range)
+{
+    return range == GateRange::highest ? juce::String{"Full"} : wholeDecibels(-range);
+}
+
 EffectKind gate()
 {
     EffectKind result{
@@ -674,6 +680,15 @@ EffectKind gate()
         "Tracks go through this effect"};
     result.width = theBlackWidth;
     result.pedal = theBlack;
+    result.withoutPlace = {
+        setting<&Gate::range>("range", "Range",
+                              "How much quieter the sound gets while the gate is closed. At Full, nothing is left",
+                              rangeText),
+        setting<&Gate::sidechain>(
+            "sidechain", "Sidechain",
+            "The track that opens the gate for all that goes through, also while it is muted. So a hi-hat can chop a "
+            "long note. Off, each track opens the gate only for itself",
+            trackOrOff)};
     return result;
 }
 
@@ -759,6 +774,9 @@ const EffectSetting* sliderIn(const EffectKind& kind, const EffectControl& contr
         for (const auto& setting : row.settings)
             if (control.valueIn(kind.usual) && control.setting == setting.id)
                 return &setting;
+    for (const auto& setting : kind.withoutPlace)
+        if (control.valueIn(kind.usual) && control.setting == setting.id)
+            return &setting;
     return nullptr;
 }
 } // namespace
@@ -811,6 +829,18 @@ const EffectKind* kindOf(const Effect& effect)
     const auto kind = std::find_if(kinds.begin(), kinds.end(),
                                    [&effect](const EffectKind& each) { return each.usual.index() == effect.index(); });
     return kind == kinds.end() ? nullptr : &*kind;
+}
+
+const char* whatTracksDoIn(const Song& song, int place)
+{
+    const auto& effect = song.effects.at(static_cast<size_t>(place));
+    const auto* kind = kindOf(effect);
+    if (kind == nullptr)
+        return "";
+    const bool isSent = isOnSend(song, place);
+    if (isSent == isUsuallyOnSend(effect))
+        return kind->note;
+    return isSent ? "A copy of the tracks goes through this effect" : "Tracks go through this effect";
 }
 
 juce::String shortNameOf(const Effect& effect)

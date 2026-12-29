@@ -931,8 +931,9 @@ TEST_CASE("pictures of the row that says where an effect goes, beside the longes
         const auto saved = std::ranges::find(own.all(), name, [](const auto& each) { return each.sound.name; });
         choose(name, rig.app.ownEffects.pick(saved->number, longest->settings));
     }
-    for (const auto& goal : {EffectGoal{ToMaster{}}, EffectGoal{ToEffect{0}}}) {
-        const juce::String name = placeOf(goal) ? "into-another" : "to-master";
+    for (const auto& [name, goal] : {std::pair<juce::String, EffectGoal>{"to-master", ToMaster{}},
+                                     {"to-four-tracks", ToGroup{3}},
+                                     {"into-another", ToEffect{0}}}) {
         REQUIRE(rig.app.workspace.change(setEffectGoal(1, goal)));
         for (const auto& size : sizes) {
             test::letTimeGoBy(300);
@@ -945,13 +946,20 @@ TEST_CASE("pictures of the row that says where an effect goes, beside the longes
             tooltips.hideTip();
             test::ListsInside lists{scaled};
             button.onClick();
-            CHECK(lists.has("Send to Master")); // Without waiting, or JUCE closes the list of a test.
+            CHECK(lists.has("Insert")); // Without waiting, or JUCE closes the list of a test.
             keep(name + "-list");
             juce::PopupMenu::dismissAllActiveMenus();
         }
     }
     test::find<juce::Button>(page, "Next effect").onClick();
     keepInBothSizes("compressor");
+    {
+        test::ListsInside lists{*page.getChildComponent(1)};
+        bar.goalButton().onClick();
+        CHECK(lists.has("Insert"));
+        keep("compressor-list");
+        juce::PopupMenu::dismissAllActiveMenus();
+    }
     test::find<juce::Button>(page, "Tracks 13-16 rack").onClick();
     test::find<juce::Button>(page, "Show Tracks 13-16 FX 4 Dolphin Jumper (Pumper)").onClick();
     keepInBothSizes("pumper-of-four-tracks");
