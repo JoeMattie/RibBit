@@ -71,7 +71,8 @@ RoundsInSong::Place RoundsInSong::at(const PlaceInPattern& place, int frame) con
     Place result{.now = now, .next = std::nullopt, .over = sCurve((tick - begins) / (ends - begins))};
     if (place.nextStep) {
         const auto entry = static_cast<double>(tickOfEntry(*place.nextStep, place.shuffle, place.direction));
-        const double onItsWay = entry + tick - ends;
+        // A short jump goes straight to where the next step begins, not through a turn just before it.
+        const double onItsWay = length.framesOfJump > 0 ? entry : entry + tick - ends;
         result.next = momentIn(roundOf(place, place.nextStart, *place.nextStep, onItsWay, 0), onItsWay);
     }
     return result;

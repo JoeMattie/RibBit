@@ -67,13 +67,16 @@ void FilterWobble::rest()
 
 float FilterWobble::next(const std::optional<PlaceInPattern>& place, int frame, bool isHeard)
 {
+    if (!place && !isHeard && quietFrames + 1 >= framesUntilRest) {
+        quietFrames = framesUntilRest;
+        amount.next();
+        rest();
+        return 0;
+    }
     const double aim = place ? nextInSong(*place, frame) : nextWithoutSong(isHeard);
     value = jumps ? aim : value + std::clamp(aim - value, -mostPerFrame, mostPerFrame);
     jumps = false;
-    const float octaves = amount.next() * static_cast<float>(value);
-    if (!place && isAtRest())
-        rest();
-    return octaves;
+    return amount.next() * static_cast<float>(value);
 }
 
 double FilterWobble::nextInSong(const PlaceInPattern& place, int frame)
