@@ -13,6 +13,7 @@
 #include "synth/mix/TrackBuffers.h"
 #include "synth/mix/TubeDriveEffect.h"
 #include "synth/mix/WatchedPlaces.h"
+#include "synth/mix/WatchedSends.h"
 #include "synth/voices/Leftovers.h"
 
 #include <array>
@@ -39,17 +40,18 @@ public:
         const TrackBlocks& earlier,
         const HeardRack& wanted,
         const std::optional<PlaceInPattern>& place,
-        WatchedEq* watchedEq = nullptr,
+        WatchedSound* watchedSound = nullptr,
         WatchedPlaces* watchedCompressors = nullptr,
         WatchedCompressor* watchedCompressor = nullptr);
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
-    /// the length of a step now, also while the song is stopped. The last one is for the screen, if there is one.
+    /// the length of a step now, also while the song is stopped. The last two are for the screen, if there is one.
     void addTo(StereoBlock out,
         const TrackBlocks& heard,
         const HeardRack& wanted,
         double stepFrames,
-        WatchedPlaces* watchedReverbs = nullptr);
+        WatchedPlaces* watchedReverbs = nullptr,
+        WatchedSends* watchedSends = nullptr);
 
     /// Ends what still sounds in here with a short fade, and adds that end to `last`, which is shortFadeFrames() long.
     /// False when there is none. What begins now sounds the same each time, also in an export.
@@ -103,7 +105,7 @@ public:
         bool arriveInSilence(bool isQuiet);
         void letThrough(const TrackBlocks& tracks,
             const std::optional<PlaceInPattern>& place,
-            WatchedEq* watchedEq = nullptr,
+            WatchedSound* watchedSound = nullptr,
             Squash* shown = nullptr,
             WatchedCompressor* watchedCompressor = nullptr);
         void turnDown(float gain);

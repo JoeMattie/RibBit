@@ -287,7 +287,7 @@ TEST_CASE("the glass is darker around the number, also when this moves aside for
         juce::Graphics g{bare};
         g.addTransform(juce::AffineTransform::scale(sharpness));
         auto tools = songs::ChipTools::with<juce::SoftwareImageType>(songs::digitShapes());
-        const auto behind = patterns::behindGlass(look::colour::divider, look::colour::pattern);
+        const auto behind = patterns::behindGlass(look::colour::slotBright, look::colour::pattern);
         songs::paintChip(g, songs::SlotBox::chip(), {face.fill, {}, face.glass, behind}, tools);
     }
 

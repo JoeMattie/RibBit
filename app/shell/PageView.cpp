@@ -1,6 +1,7 @@
 #include "../about/Logo.h"
 #include "../controls/ControlsArea.h"
 #include "../controls/LeftShelf.h"
+#include "../controls/Tooltips.h"
 #include "../controls/WindowKeys.h"
 #include "../files/FilesArea.h"
 #include "../files/OwnSkins.h"
@@ -395,7 +396,7 @@ private:
     LastInput lastInput{*this, [this] { return question.get(); }};
     juce::uint32 clicksPausedAt = 0; // In JUCE's milliseconds.
     juce::VBlankAttachment everyRefresh;
-    juce::TooltipWindow tooltips{this};
+    Tooltips tooltips{this};
 };
 
 PageView::PageView(AppModel& model) : desk(model.songDesk()), page(std::make_unique<Page>(model))

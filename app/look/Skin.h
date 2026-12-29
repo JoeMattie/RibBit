@@ -64,6 +64,11 @@ struct Skin {
     juce::Colour mixerWord{0xffffffff};
     juce::Colour boxFill{0xff1e5e3c}; // The filled part of a box, behind its words
 
+    // The empty slots of the Note Grid and of the Pattern Grid, in turn for each beat and for every four columns. In an
+    // own skin they follow the panels and the buttons, and never the words.
+    juce::Colour slotBright = divider;
+    juce::Colour slotDark = control.interpolatedWith(panel, 0.4f);
+
     // The grid. The name and every sign on a note have the same colour.
     juce::Colour textOnNote{0xffffffff};
     juce::Colour stopFill{0xff626a76};

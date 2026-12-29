@@ -4,6 +4,8 @@
 #include "EqRig.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
+#include "core/edit/AutomationCommands.h"
+#include "mixer/FilterCurve.h"
 #include "mixer/pedals/HotRodDrive.h"
 
 using namespace iconsequence;
@@ -49,10 +51,21 @@ struct MasterRig : test::MixerRig {
     void choose(const juce::String& kind, int place)
     {
         test::ListsInside lists{content};
-        test::find(content, "Add an effect to Master " + juce::String(place)).onClick();
+        test::find(board(), "Add an effect to Master " + juce::String(place)).onClick(); // The shelf has a hidden one.
         lists.choose(kind);
         settle();
     }
+
+    static constexpr SlotPosition slotOfNote{0, 8};
+    void putArmedNote()
+    {
+        app.workspace.showSide(PatternSide::automation);
+        app.workspace.putAutomationNote(slotOfNote);
+        app.workspace.setArmed(true);
+        settle();
+        REQUIRE(app.workspace.isArmed());
+    }
+    ControlChanges changes() const { return app.workspace.shownAutomation().at(slotOfNote).changes; }
 
     const Song& song() const { return app.editor.song(); }
     const Effect& effect(int place) const { return song().masterEffects[static_cast<size_t>(place - 1)]; }
@@ -109,7 +122,7 @@ TEST_CASE("the list of effects does not take the place of what Undo has brought 
 {
     MasterRig rig;
     test::ListsInside lists{rig.content};
-    test::find(rig.content, "Add an effect to Master 3").onClick();
+    test::find(rig.board(), "Add an effect to Master 3").onClick();
     REQUIRE(rig.app.workspace.change(setMasterEffect(2, Reverb{}))); // The mixer has not heard of it yet.
     lists.choose("Delay");
     rig.settle();
@@ -121,10 +134,12 @@ TEST_CASE("a list of effects that was open when another song came puts nothing i
     MasterRig rig;
     const Song untouched = songWithFourPatterns();
     test::ListsInside lists{rig.content};
-    for (const auto* plus : {"Add an effect to Master 3", "Add an effect to FX 2"}) {
-        CAPTURE(plus);
+    for (const bool isOfMaster : {true, false}) {
+        CAPTURE(isOfMaster);
+        const auto& plus = isOfMaster ? test::find(rig.board(), "Add an effect to Master 3")
+                                      : test::find(*rig.panel, "Add an effect to FX 2");
         const auto openList = [&] {
-            test::find(rig.content, plus).onClick();
+            plus.onClick();
             REQUIRE(lists.has("Delay"));
             REQUIRE(rig.app.workspace.openSong(songWithFourPatterns()).ok());
         };
@@ -135,15 +150,92 @@ TEST_CASE("a list of effects that was open when another song came puts nothing i
         CHECK(rig.song() == untouched);
 
         openList();
+        rig.settle(); // Without a wait, or JUCE closes the list by itself, because the tests run in the background.
         rig.settle();
-        test::letTimeGoBy(300);
         CHECK_FALSE(lists.has("Delay"));
         CHECK(rig.song() == untouched);
 
-        test::find(rig.content, plus).onClick(); // The next one works as ever.
+        plus.onClick(); // The next one works as ever.
         lists.choose("Delay");
         rig.settle();
         CHECK(rig.song() != untouched);
+    }
+}
+
+TEST_CASE("the keyboard goes to the first control of an effect that it has put on Master")
+{
+    MasterRig rig;
+    struct Choice {
+        juce::String kind, firstControl;
+    };
+    int number = 0;
+    for (const auto& [kind, firstControl] :
+         {Choice{"Reverb", "Length"}, {"Compressor", "Threshold"}, {"EQ", "Band 1"}, {"Tube drive", "Drive"}}) {
+        CAPTURE(kind);
+        const juce::String place = "Master " + juce::String(++number);
+        auto& plus = placeInStrip(rig, "Add an effect to " + place);
+        plus.grabKeyboardFocus();
+        REQUIRE(plus.hasKeyboardFocus(false));
+        rig.choose(kind, number);
+        test::letTimeGoBy(1000);
+        const auto* focused = juce::Component::getCurrentlyFocusedComponent();
+        REQUIRE(focused != nullptr);
+        CHECK(focused->getTitle() == place + " " + kind + " " + firstControl);
+        CHECK(rig.isWhole(place));
+    }
+}
+
+TEST_CASE("the keyboard stays where it is after a choice for Master with the mouse, or one that is refused")
+{
+    MasterRig rig;
+    auto& plus = placeInStrip(rig, "Add an effect to Master 1");
+    plus.grabKeyboardFocus();
+    rig.choose("Delay", 2); // A press with the mouse does not bring the keyboard to a place of Master.
+    CHECK(rig.effect(2) == Effect{Delay{}});
+    CHECK(plus.hasKeyboardFocus(false));
+
+    rig.putArmedNote();
+    plus.grabKeyboardFocus();
+    rig.choose("Delay", 1);
+    CHECK(rig.effect(1) == Effect{NoEffect{}});
+    CHECK(plus.hasKeyboardFocus(false));
+}
+
+TEST_CASE("the name of each place and of its effect has room on the pedal or box, and stands beside its controls")
+{
+    MasterRig rig;
+    const auto check = [&](const juce::String& place) {
+        CAPTURE(place);
+        auto& card = rig.card(place);
+        const auto title = card.titleNow();
+        if (title.place.isEmpty()) // Dolphins do not say where they swim.
+            return;
+        const auto widthOf = juce::GlyphArrangement::getStringWidthInt;
+        CHECK(widthOf(look::font::heading(), place) <= title.place.getWidth());
+        const int width = widthOf(look::font::label(), title.nameOfKind);
+        CHECK(width > 0);
+        CHECK(width <= title.kind.getWidth());
+        const auto words = title.place.getUnion(title.kind.withWidth(width));
+        CHECK(card.getLocalBounds().contains(words));
+        const auto letters = words.reduced(0, 2); // They do not fill the height of their line.
+        const auto& remove = test::find(card, "Remove " + place);
+        CHECK_FALSE(card.getLocalArea(&remove, remove.getLocalBounds()).intersects(letters));
+        for (const auto& each : card.rackButtons())
+            if (each.button.isShowing())
+                CHECK_FALSE(card.getLocalArea(&each.button, each.button.getLocalBounds()).intersects(letters));
+        for (const auto& each : card.boxes())
+            if (each.box.isShowing())
+                CHECK_FALSE(card.getLocalArea(&each.box, each.box.getLocalBounds()).intersects(letters));
+    };
+    for (const auto& kind : mixer::effectKinds()) {
+        const juce::String name{kind.name};
+        CAPTURE(name);
+        rig.put(4, kind.usual); // It has the widest number.
+        check("Master 4");
+        if (isOnlyForMaster(kind.usual))
+            continue;
+        rig.change(setEffect(3, kind.usual));
+        check("FX 4");
     }
 }
 
@@ -197,6 +289,7 @@ TEST_CASE("a place of Master says what stands there, and whether that is off")
     CHECK(place.getTooltip().endsWith("which is off."));
     rig.put(1, Pumper{});
     CHECK(place.getTitle() == "Show Master 1 Pumper");
+    CHECK(rig.card("Master 1").getTooltip() == "Master 1 Pumper. The whole song goes through this effect");
     rig.put(1, NoEffect{});
     CHECK(place.getTitle() == "Add an effect to Master 1");
 }
@@ -346,6 +439,34 @@ TEST_CASE("after Remove, the keyboard is at the empty place above Master, and th
     CHECK(rig.isWhole("Master 3")); // The last one. Without the keyboard there, the shelf would slide to FX 1.
 }
 
+TEST_CASE("the settings and On of a pedal of Master go into an armed note, and nowhere else")
+{
+    MasterRig rig;
+    rig.change(setEffect(0, Delay{}));
+    rig.put(1, Delay{});
+    rig.putArmedNote();
+    const Song before = rig.song();
+    auto& repeats = rig.setting(1, "Delay Repeats");
+    const double shown = repeats.getValue();
+    repeats.setValue(shown + 9, juce::sendNotificationSync);
+    rig.settle();
+    CHECK(rig.changes() == ControlChanges{{"master.effect.1.delay.repeats", shown + 9}});
+    CHECK(repeats.getValue() == shown + 9);
+    CHECK(repeats.isInNote());
+    CHECK_FALSE(test::find<mixer::SliderBox>(*rig.panel, "FX 1 Delay Repeats").isInNote());
+
+    rig.press("Master 1 on");
+    CHECK(rig.changes().at("master.effect.1.delay.on") == ControlValue{std::string{"off"}});
+    CHECK(rig.changes().size() == 2);
+    CHECK(rig.song().masterEffects == before.masterEffects);
+    CHECK(rig.song().effects == before.effects);
+    rig.app.workspace.undo();
+    rig.app.workspace.undo();
+    rig.settle();
+    CHECK(rig.song() == before);
+    CHECK(repeats.getValue() == shown);
+}
+
 TEST_CASE("after Remove beside a large view, the keyboard stays near, although the places above Master are hidden")
 {
     MasterRig rig;
@@ -376,15 +497,11 @@ TEST_CASE("after Remove beside a large view, the keyboard stays near, although t
     CHECK(rig.isWhole("FX 8"));
 }
 
-TEST_CASE("an armed note takes no setting of Master, and RibBit says why")
+TEST_CASE("an armed note cannot take out an effect of Master or put another there, and RibBit says why")
 {
     MasterRig rig;
     rig.put(1, Delay{});
-    rig.app.workspace.showSide(PatternSide::automation);
-    rig.app.workspace.putAutomationNote({0, 8});
-    rig.app.workspace.setArmed(true);
-    rig.settle();
-    REQUIRE(rig.app.workspace.isArmed());
+    rig.putArmedNote();
     const Song before = rig.song();
     test::Ear ear{rig.app.workspace};
     const auto checkRefusal = [&](const char* what, const std::function<void()>& change) {
@@ -395,13 +512,45 @@ TEST_CASE("an armed note takes no setting of Master, and RibBit says why")
         CHECK(ear.message.contains("Armed"));
         CHECK(rig.song() == before);
     };
-    auto& repeats = rig.setting(1, "Delay Repeats");
-    const double shown = repeats.getValue();
-    checkRefusal("a setting", [&] { repeats.setValue(shown + 9, juce::sendNotificationSync); });
-    CHECK(repeats.getValue() == shown);
-    checkRefusal("On", [&] { rig.press("Master 1 on"); });
     checkRefusal("Remove", [&] { rig.press("Remove Master 1"); });
     checkRefusal("another effect", [&] { rig.choose("Reverb", 2); });
+}
+
+TEST_CASE("a band in the large view of Master goes into an armed note under the name of its own EQ")
+{
+    MasterRig rig;
+    rig.change(setEffect(0, Eq{}));
+    rig.put(1, Eq{});
+    rig.putArmedNote();
+    const Song before = rig.song();
+    rig.press("Edit Master 1");
+    FaderMouse{test::find<mixer::SliderBox>(*rig.panel, "Band 2 Gain")}.turnWheel(2);
+    rig.settle();
+    CHECK(rig.changes() == ControlChanges{{"master.effect.1.eq.band.2.gain", 1.0}});
+    CHECK(rig.song().masterEffects == before.masterEffects);
+    CHECK(rig.song().effects == before.effects);
+}
+
+TEST_CASE("while the song plays, a pedal of Master moves with the notes that change it, and the song stays as it is")
+{
+    MasterRig rig;
+    rig.change(setEffect(0, Delay{}));
+    rig.put(1, Delay{});
+    const auto shown = [&](const juce::String& name) {
+        rig.settle();
+        return test::find<mixer::SliderBox>(*rig.panel, name).getValue();
+    };
+    const double inSong = shown("Master 1 Delay Repeats");
+    rig.change(setAutomationNote(rig.app.workspace.shownPlace(), {0, 2},
+                                 {.changes = {{"master.effect.1.delay.repeats", inSong + 20}}}));
+    const Song before = rig.song();
+    rig.app.workspace.togglePlay();
+    rig.run(test::Rig::framesPerStep);
+    CHECK(shown("Master 1 Delay Repeats") == inSong);
+    rig.run(2 * test::Rig::framesPerStep);
+    CHECK(shown("Master 1 Delay Repeats") == inSong + 20);
+    CHECK(shown("FX 1 Delay Repeats") == inSong);
+    CHECK(rig.song() == before);
 }
 
 TEST_CASE("the large view of an effect of Master has no sends, and hides the places until all come back")
@@ -456,6 +605,43 @@ TEST_CASE("a band of the EQ of Master changes in its large view, and not the EQ 
     CHECK(rig.song() != expected);
     expected.masterEffects = rig.song().masterEffects;
     CHECK(rig.song() == expected);
+}
+
+TEST_CASE("the point of the filter of Master changes it and not the one in the rack, also in an armed note")
+{
+    MasterRig rig;
+    rig.change(setEffect(0, TrackFilter{}));
+    rig.put(1, TrackFilter{});
+    rig.press("Edit Master 1");
+    CHECK(rig.app.engine.watchedSound().place() == effectPlaceCount); // Its sound stands behind the curve.
+    mixer::FilterCurve* curve = nullptr;
+    for (auto* child : rig.board().getChildren())
+        if (auto* found = dynamic_cast<mixer::FilterCurve*>(child))
+            curve = found;
+    REQUIRE(curve != nullptr);
+    const auto drag = [&] {
+        test::Hand hand{*curve};
+        hand.press(curve->placeOfPoint());
+        hand.moveBy(60.0f, -30.0f);
+        hand.release();
+        rig.settle();
+    };
+    Song expected = rig.song();
+    drag();
+    const auto changed = std::get<TrackFilter>(rig.effect(1));
+    CHECK(changed.cutoff > TrackFilter{}.cutoff);
+    CHECK(changed.resonance > TrackFilter{}.resonance);
+    expected.masterEffects = rig.song().masterEffects;
+    CHECK(rig.song() == expected);
+
+    rig.putArmedNote();
+    const Song before = rig.song();
+    drag();
+    CHECK(rig.changes().size() == 2);
+    CHECK(rig.changes().contains("master.effect.1.filter.cutoff"));
+    CHECK(rig.changes().contains("master.effect.1.filter.resonance"));
+    CHECK(rig.song().masterEffects == before.masterEffects);
+    CHECK(rig.song().effects == before.effects);
 }
 
 TEST_CASE("Undo closes the large view of an effect of Master that it takes out")

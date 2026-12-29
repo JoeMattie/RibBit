@@ -244,7 +244,7 @@ TEST_CASE("the list shows the sound that is in use")
     ListRig rig{60};
     SUBCASE("when it opens")
     {
-        rig.instrument.load(rig.own.all()[45].sound);
+        rig.instrument.load(rig.own.all()[45].sound, rig.own.all()[45].number);
         rig.settle();
         rig.openList();
     }

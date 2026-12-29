@@ -9,6 +9,7 @@
 
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <set>
 
 namespace iconsequence {
@@ -116,10 +117,13 @@ private:
     std::map<std::filesystem::path, LateRename> lateRenames; // By the note of a save that can still end well.
     std::vector<OwnPreset> agreedToLose;                     // Since the last finish().
     std::multiset<OwnPresetNumber> changesRunning;           // Of these sounds.
+    std::set<OwnPresetNumber> firstSaveWaiting;              // Until the look before their first save has answered.
+    std::map<OwnPresetNumber, std::vector<std::function<void()>>> heldChanges; // Later ones for such a sound.
     std::multimap<OwnPresetNumber, OwnPresetId> oldNames;    // That these sounds have until their changes have ended.
     bool isFinishing = false;
     bool isRead = false;
     std::unique_ptr<Files> files; // Used on the thread of `background` only.
+    const std::shared_ptr<bool> alive = std::make_shared<bool>(true);
     BackgroundWork background;    // Goes first, after it has finished everything.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OwnPresetsOnDisk)

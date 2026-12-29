@@ -14,6 +14,13 @@ constexpr float endOfGlassWidth = 18;
 
 constexpr float cutoffBegin = 53, cutoffEnd = 161, cutoffY = 95.54f; // Where its cap can stand.
 constexpr float unchangedY = 44, unitsPerDecibel = 0.6f;
+constexpr double flatQ = 0.7071; // Without any Resonance.
+
+double boostOf(Resonance resonance)
+{
+    constexpr double most = 28.28;
+    return std::pow(most, static_cast<double>(resonance.value()) / Resonance::highest);
+}
 
 float placeOf(double hertz)
 {
@@ -64,18 +71,22 @@ void drawCurve(juce::Graphics& g, const TrackFilter& filter, double sampleRate)
 // As FilterEffect does it in synth/mix, for a tone that goes on. A test compares them.
 double loudnessAt(const TrackFilter& filter, double hertz, double sampleRate)
 {
-    constexpr double flatQ = 0.7071, mostBoost = 28.28;
     constexpr double highestCutoff = 0.45, highestTone = 0.4999; // In cycles per sample. No tone goes up to a half.
     const auto tuning = [sampleRate](double cycles, double highest) {
         return std::tan(std::numbers::pi * std::min(cycles / sampleRate, highest));
     };
-    const double boost = std::pow(mostBoost, static_cast<double>(filter.resonance.value()) / Resonance::highest);
+    const double boost = boostOf(filter.resonance);
     const double damping = 1 / (flatQ * boost);
     const double tone = tuning(hertz, highestTone) / tuning(filter.cutoff.value(), highestCutoff);
     const double through = filter.type == TrackFilter::Type::low    ? 1
                            : filter.type == TrackFilter::Type::band ? tone
                                                                     : tone * tone;
     return 20 * std::log10(through / std::sqrt(boost) / std::hypot(1 - tone * tone, damping * tone));
+}
+
+double loudnessAtCutoff(Resonance resonance)
+{
+    return 20 * std::log10(flatQ * std::sqrt(boostOf(resonance)));
 }
 
 std::vector<juce::Point<float>> filterCurve(const TrackFilter& filter, double sampleRate)

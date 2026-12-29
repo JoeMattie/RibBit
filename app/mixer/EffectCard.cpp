@@ -25,31 +25,16 @@ int widthOfName(const juce::String& name)
     return juce::GlyphArrangement::getStringWidthInt(look::font::heading(), name) + spaceBehind;
 }
 
-// A pedal has room for FX 1 and the kind. When the name is longer, the kind beside it moves on. Where the kind stands
-// below the name, both begin further to the left.
-struct Title {
-    juce::Rectangle<int> name, kind;
-};
-
-Title titleInMiddle(const PedalDesign& pedal, const juce::String& name, const juce::String& kind)
+// The name and the kind side by side, in the middle of the room for both.
+std::pair<juce::Rectangle<int>, juce::Rectangle<int>> placesInMiddle(juce::Rectangle<int> room,
+                                                                     const juce::String& name, const juce::String& kind)
 {
     constexpr int between = 6;
     const int nameWidth = juce::GlyphArrangement::getStringWidthInt(look::font::heading(), name) + between;
     const int kindWidth = juce::GlyphArrangement::getStringWidthInt(look::font::label(), kind);
-    const auto room = pedal.place.getUnion(pedal.kind);
     auto words = room.withSizeKeepingCentre(std::min(room.getWidth(), nameWidth + kindWidth), room.getHeight());
     const auto place = words.removeFromLeft(nameWidth);
     return {place, words};
-}
-
-Title titleOn(const PedalDesign& pedal, const juce::String& name, const juce::String& kind)
-{
-    if (pedal.hasTitleInMiddle)
-        return titleInMiddle(pedal, name, kind);
-    const int more = std::max(0, widthOfName(name) - pedal.place.getWidth());
-    if (pedal.kind.getX() >= pedal.place.getRight())
-        return {pedal.place.withTrimmedRight(-more), pedal.kind.withTrimmedLeft(more)};
-    return {pedal.place.withTrimmedLeft(-more), pedal.kind.withTrimmedLeft(-more)};
 }
 } // namespace
 
@@ -196,7 +181,12 @@ void EffectCard::changeKind()
     glass.setWantsKeyboardFocus(!hasHatch); // Or the keyboard and a screen reader would find the same thing twice.
     glass.setAccessible(!hasHatch);
     nameEdit();
-    setTooltip(pedal == nullptr ? "" : isMaster ? noteOnMaster : kindOf(shown)->note); // A box shows this itself.
+    juce::String tooltip; // A box shows all of this itself, and most pedals have the place and the kind on them.
+    if (pedal != nullptr && pedal->place.isEmpty())
+        tooltip << getName() << " " << kindOf(shown)->name << ". ";
+    if (pedal != nullptr)
+        tooltip << (isMaster ? noteOnMaster : kindOf(shown)->note);
+    setTooltip(tooltip);
     resized();
     repaint();
 }
@@ -312,6 +302,28 @@ void EffectCard::forgetInput()
         each->forgetInput();
 }
 
+EffectCard::Title EffectCard::titleNow() const
+{
+    const int widthOfPlace = widthOfName(getName());
+    if (pedal == nullptr) {
+        auto words = on.getBounds().withLeft(on.getRight() + besideName).withRight(takeOut.getX());
+        const auto place = words.removeFromLeft(std::max(placeNameWidth, widthOfPlace));
+        return {place, words, shortNameOf(shown)};
+    }
+    if (pedal->place.isEmpty())
+        return {};
+    const auto kind = pedal->saysWholeName ? juce::String(kindOf(shown)->name) : shortNameOf(shown);
+    if (pedal->hasTitleInMiddle) {
+        const auto [place, besidePlace] = placesInMiddle(pedal->place.getUnion(pedal->kind), getName(), kind);
+        return {place, besidePlace, kind};
+    }
+    // There is room for FX 1. For a longer name, a kind beside it moves on. Above a kind, the name begins further left.
+    const int more = std::max(0, widthOfPlace - pedal->place.getWidth());
+    if (pedal->kind.getX() >= pedal->place.getRight())
+        return {pedal->place.withTrimmedRight(-more), pedal->kind.withTrimmedLeft(more), kind};
+    return {pedal->place.withTrimmedLeft(-more), pedal->kind, kind};
+}
+
 void EffectCard::paint(juce::Graphics& g)
 {
     if (plus.isVisible())
@@ -322,11 +334,10 @@ void EffectCard::paint(juce::Graphics& g)
     g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), look::size::corner, 1.0f);
     g.setColour(look::colour::text);
     g.setFont(look::font::heading());
-    auto words = on.getBounds().withLeft(on.getRight() + besideName).withRight(takeOut.getX());
-    g.drawText(getName(), words.removeFromLeft(std::max(placeNameWidth, widthOfName(getName()))),
-               juce::Justification::centredLeft, false);
+    const auto title = titleNow();
+    g.drawText(getName(), title.place, juce::Justification::centredLeft, false);
     g.setFont(look::font::label());
-    g.drawText(shortNameOf(shown), words, juce::Justification::centredLeft, false);
+    g.drawText(title.nameOfKind, title.kind, juce::Justification::centredLeft, false);
 }
 
 void EffectCard::paintPedal(juce::Graphics& g)
@@ -335,12 +346,11 @@ void EffectCard::paintPedal(juce::Graphics& g)
     if (g.clipRegionIntersects(pedal->screen))
         pedal->paintScreen(g, shown, sound);
     if (!pedal->place.isEmpty()) {
-        const auto kind = pedal->saysWholeName ? juce::String(kindOf(shown)->name) : shortNameOf(shown);
-        const auto title = titleOn(*pedal, getName(), kind);
+        const auto title = titleNow();
         g.setFont(look::font::heading());
-        drawOnPedal(g, pedal->lettersOfTitle(), getName(), title.name, juce::Justification::centredLeft);
+        drawOnPedal(g, pedal->lettersOfTitle(), getName(), title.place, juce::Justification::centredLeft);
         g.setFont(look::font::label());
-        drawOnPedal(g, pedal->lettersOfTitle(), kind, title.kind, juce::Justification::centredLeft);
+        drawOnPedal(g, pedal->lettersOfTitle(), title.nameOfKind, title.kind, juce::Justification::centredLeft);
     }
     pedal->paintName(g);
 }
