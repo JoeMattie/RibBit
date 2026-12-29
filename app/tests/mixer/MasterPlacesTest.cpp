@@ -379,7 +379,7 @@ TEST_CASE("each rack of each song comes back where it was slid to, also when the
     check(200, 700);
 }
 
-TEST_CASE("the buttons of the racks stay as long as the shelf does, and each of them closes a large view")
+TEST_CASE("the buttons of the racks stay as long as the shelf does, also with a large view")
 {
     MasterRig rig;
     rig.put(1, TrackFilter{});
@@ -396,8 +396,10 @@ TEST_CASE("the buttons of the racks stay as long as the shelf does, and each of 
         CHECK(master.isShowing());
         CHECK(placeOfButton() == before);
         rig.showRack(rack);
-        CHECK_FALSE(isViewOpen());
+        CHECK(placeOfButton() == before);
         CHECK(rig.namesOnShelf() == (juce::String{rack} == "Master" ? ofMaster : ofTracks));
+        rig.press("Back to all effects");
+        CHECK_FALSE(isViewOpen());
     }
 
     rig.showRack("Master");
@@ -411,7 +413,7 @@ TEST_CASE("the buttons of the racks stay as long as the shelf does, and each of 
     CHECK(rig.namesOnShelf() == ofMaster);
 }
 
-TEST_CASE("Undo in the other rack does not take a large view away")
+TEST_CASE("Undo in the other rack brings that rack, and does not take a large view away")
 {
     MasterRig rig;
     rig.put(1, Delay{});
@@ -420,7 +422,7 @@ TEST_CASE("Undo in the other rack does not take a large view away")
     REQUIRE(test::find(rig.board(), "Back to all effects").isVisible());
     rig.put(1, NoEffect{}); // Like Undo, this comes from outside of the mixer.
     CHECK(test::find(rig.board(), "Back to all effects").isVisible());
-    CHECK(rig.namesOnShelf() == ofTracks);
+    CHECK(rig.namesOnShelf() == ofMaster);
 }
 
 TEST_CASE("a finger can hit each button of the racks, and the shelf begins beside them")
