@@ -679,12 +679,14 @@ Amp SongReader::readAmp(const std::string& part, JsonValue source)
     Amp amp;
     if (!source.exists())
         return amp;
-    FieldReader fields(source, {"gain", "bass", "mid", "treble", "volume"});
+    FieldReader fields(source, {"gain", "bass", "mid", "treble", "volume", "sweet_spot"});
     amp.gain = fields.bounded("gain", amp.gain);
     amp.bass = fields.bounded("bass", amp.bass);
     amp.mid = fields.bounded("mid", amp.mid);
     amp.treble = fields.bounded("treble", amp.treble);
     amp.volume = readParts(fields, "volume", amp.volume, 2);
+    if (fields.has("sweet_spot")) // A file leaves it out where it is at the start.
+        amp.sweetSpot = fields.bounded("sweet_spot", amp.sweetSpot);
     notes.add(part, fields);
     return amp;
 }

@@ -84,8 +84,8 @@ int versionFor(const Effect& effect)
         return gateVersion;
     if (std::holds_alternative<Tremolo>(effect))
         return tremoloVersion;
-    if (std::holds_alternative<Amp>(effect))
-        return ampVersion;
+    if (const auto* amp = std::get_if<Amp>(&effect))
+        return amp->sweetSpot == Amp{}.sweetSpot ? ampVersion : sweetSpotVersion;
     if (std::holds_alternative<Fuzz>(effect))
         return fuzzVersion;
     if (std::holds_alternative<Maximizer>(effect))
@@ -526,6 +526,8 @@ void FileWriter::writeEffect(const Amp& amp)
     whole("treble", amp.treble.value());
     json.name("volume");
     json.number(amp.volume.value() / 2.0);
+    if (amp.sweetSpot != Amp{}.sweetSpot) // Older apps do not know the field.
+        whole("sweet_spot", amp.sweetSpot.value());
     json.endObject();
 }
 
