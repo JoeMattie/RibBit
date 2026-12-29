@@ -934,10 +934,13 @@ TEST_CASE("a song with a fuzz opens, and is written back as it is")
 TEST_CASE("only a song with a fuzz gets its number, also beside a tube drive")
 {
     CHECK(songFile.version >= fuzzVersion);
+    CHECK(fuzzVersion > 23); // Test 62 knows songs up to that one, so it says that a song with a fuzz is newer.
     Song song = opened(test::songWithTubeDrive()).song;
     song.effects[3] = Fuzz{.isOn = false};
     CHECK(has(textOfSong(song), numbered(fuzzVersion) + ","));
     CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
+    song.effects[3] = Tremolo{};
+    CHECK(has(textOfSong(song), numbered(tremoloVersion) + ","));
     song.effects[3] = NoEffect{};
     CHECK(has(textOfSong(song), numbered(tubeDriveVersion) + ","));
 }

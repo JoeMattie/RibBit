@@ -42,9 +42,6 @@ public:
     // A pedal can make room for the large view of its effect. Then only its note or the hint stays.
     void standAsBox(bool);
 
-    std::function<void()> beforePress; // For a last call of show().
-    std::function<void(const EffectButton&)> onPress;
-
     void paint(juce::Graphics&) override;
     void resized() override;
 
@@ -52,7 +49,6 @@ private:
     std::unique_ptr<SliderBox> boxFor(const EffectSetting&, size_t placeOnPedal) const;
     void add(const EffectSetting&, size_t placeOnPedal);
     void add(const EffectButton&);
-    void press(const EffectButton&);
     void handOverKeyboard(const EffectRow&, int firstBox);
     bool isHere() const { return shown.index() == kind.usual.index(); }
     int rowHeight() const;

@@ -595,9 +595,10 @@ TEST_CASE("a send that has left its slide takes 20 ms to the note where that end
     };
     const std::vector<float> dry = withSend(0), filtered = withSend(100), sound = heard(song, later);
     const auto shareAt = [&](int frame) { return shareOfFilter(sound, dry, filtered, frame); };
-    double last = shareAt(12 * step - 64);
+    constexpr int setsOut = 12 * step - 1056; // 22 ms before the note, to be there on its step.
+    double last = shareAt(setsOut - 64);
     CHECK(last == doctest::Approx(before).epsilon(0.02));
-    for (int frame = 12 * step; frame < 12 * step + 1200; frame += 64) {
+    for (int frame = setsOut; frame < setsOut + 1200; frame += 64) {
         CAPTURE(frame);
         const double share = shareAt(frame);
         CHECK(std::abs(share - last) < 0.15 * before); // An even way of 20 ms goes about 0.07 of it in this time.

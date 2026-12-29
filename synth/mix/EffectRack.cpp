@@ -20,12 +20,6 @@ StereoBlock twoSides(std::vector<float>& samples, int frames)
     return StereoBlock{all.first(half), all.last(half)}.part(0, frames);
 }
 
-/// Whether the tracks send to it, and do not go through it themselves.
-bool takesSends(const HeardEffect& effect)
-{
-    return std::holds_alternative<HeardDelay>(effect) || std::holds_alternative<HeardReverb>(effect);
-}
-
 void showWhatGoesIn(WatchedSends& watched, StereoBlock in, double stepSeconds)
 {
     for (std::size_t frame = 0; frame < in.left.size(); ++frame)
@@ -243,7 +237,7 @@ void EffectRack::followSends(Place& place, std::size_t number, const HeardRack& 
         if (isFirstBlock || startsAfresh || place.isClosed())
             place.sends[track].jumpTo(amount.now);
         else
-            place.sends[track].follow(amount, moveFrames);
+            place.sends[track].follow(amount, wanted.sendsAreQuick ? fadeFrames : moveFrames);
     }
 }
 

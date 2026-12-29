@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <initializer_list>
 #include <string>
 #include <variant>
 #include <vector>
@@ -46,6 +47,16 @@ Song twoRows()
     song.patterns[1].at({0, 0}) = Note{.pitch = Pitch{64}};
     song.patterns[1].at({0, 4}) = Note{.pitch = Pitch{67}};
     song.order.back().at(1) = song.patterns[1].id;
+    return song;
+}
+
+/// The breaks stay, because they still end the pattern.
+Song withoutNotesOfFirstPattern(Song song)
+{
+    for (auto& track : song.patterns[0].slots)
+        for (Slot& slot : track)
+            if (!std::holds_alternative<PatternBreak>(slot))
+                slot = Empty{};
     return song;
 }
 
@@ -127,12 +138,7 @@ TEST_CASE("four tracks that are silent together are left out and named, and the 
     REQUIRE(file.left.size() >= played.left.size());
     CHECK(std::equal(played.left.begin(), played.left.end(), file.left.begin()));
 
-    Song without = song;
-    for (auto& track : without.patterns[0].slots)
-        for (Slot& slot : track)
-            if (!std::holds_alternative<PatternBreak>(slot))
-                slot = Empty{};
-    CHECK(file.left == exported(without).left);
+    CHECK(file.left == exported(withoutNotesOfFirstPattern(song)).left);
 }
 
 TEST_CASE("four tracks that are turned down to 0 still work a compressor in the file, as in playback")
@@ -149,6 +155,57 @@ TEST_CASE("four tracks that are turned down to 0 still work a compressor in the 
     CHECK(std::equal(played.left.begin(), played.left.end(), file.left.begin()));
     song.trackGroups[0].mute = true;
     CHECK(exported(song).left != file.left);
+}
+
+TEST_CASE("four tracks that are turned down to 0 make a file longer only where they squash a track that is heard")
+{
+    Song song = twoRows();
+    const auto send = [&song](std::initializer_list<std::size_t> tracks) {
+        for (const std::size_t track : tracks)
+            song.tracks[track].sends[2] = Volume{100};
+    };
+    const Compressor strong{.threshold = CompressorThreshold{-36}, .ratio = CompressorRatio{40}};
+    song.effects[2] = strong;
+    song.trackGroups[0].volume = Volume{0};
+    bool isNeeded = false;
+    SUBCASE("through no compressor") {}
+    SUBCASE("only they go through one") { send({0, 1}); }
+    SUBCASE("only the others do") { send({4}); }
+    SUBCASE("the compressor is off")
+    {
+        send({0, 1, 4});
+        song.effects[2] = Compressor{.isOn = false};
+    }
+    SUBCASE("it is another effect")
+    {
+        send({0, 1, 4});
+        song.effects[2] = TubeDrive{};
+    }
+    SUBCASE("the other track is muted, and a third one goes past the compressor")
+    {
+        send({0, 1, 4});
+        song.patterns[1].at({1, 0}) = Note{.pitch = Pitch{64}};
+        song.tracks[4].mute = true;
+    }
+    SUBCASE("together with a track that is heard")
+    {
+        send({0, 1, 4});
+        isNeeded = true;
+    }
+    SUBCASE("the same, but an automation note sends the other track there")
+    {
+        send({0, 1});
+        song.patterns[1].automation[{0, 0}] = {.changes = {{"track.5.send_3", 100.0}}};
+        isNeeded = true;
+    }
+    const Sound file = exported(song), played = playback(song, 0);
+    REQUIRE(*std::ranges::max_element(played.left) > 0.01f);
+    REQUIRE(file.left.size() >= played.left.size());
+    CHECK(std::equal(played.left.begin(), played.left.end(), file.left.begin()));
+
+    const Sound without = exported(withoutNotesOfFirstPattern(song));
+    CHECK((file.left == without.left) == !isNeeded);
+    CHECK((file.left.size() > without.left.size() + 44100) == isNeeded); // Track 2 rings on for more than a second.
 }
 
 TEST_CASE("a silent track adds no silence at the end")
@@ -307,6 +364,15 @@ TEST_CASE("a song in which nothing can be heard says why")
             CHECK(reason(song) ==
                   "All tracks with notes have their volume at 0, or are silent because of MUTE or SOLO.");
         }
+        SUBCASE("of one track, and of the others together")
+        {
+            song = twoRows();
+            song.tracks[4].volume = Volume{0};
+            CHECK(reason(song).empty());
+            song.trackGroups[0].volume = Volume{0};
+            CHECK(reason(song) ==
+                  "All tracks with notes have their volume at 0, or are silent because of MUTE or SOLO.");
+        }
         SUBCASE("of the whole song")
         {
             song.masterVolume = Volume{0};
@@ -318,6 +384,18 @@ TEST_CASE("a song in which nothing can be heard says why")
     // A file with only the notes needs all but a volume.
     const auto why = whyNoNotesToExport(song);
     CHECK((why ? why->message : "") == reason(song));
+}
+
+TEST_CASE("positions in which only four tracks at 0 play have nothing to export")
+{
+    Song song = twoRows();
+    song.order.front() = Column::with(song.patterns[0].id);
+    song.trackGroups[0].volume = Volume{0};
+    CHECK(reason(song).empty());
+    CHECK_FALSE(whyNothingToExport(song, PositionRange{1, 1}));
+    const auto why = whyNothingToExport(song, PositionRange{0, 0});
+    REQUIRE(why);
+    CHECK(why->message == "All tracks with notes have their volume at 0, or are silent because of MUTE or SOLO.");
 }
 
 TEST_CASE("a song that turns out to be silent makes no file")

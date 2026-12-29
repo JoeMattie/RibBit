@@ -81,10 +81,6 @@ void EffectControls::add(const EffectButton& button)
         pedal != nullptr ? new PedalButton(button.text, button.explanation, isOneOfSeveral, pedal, placeOnPedal)
                          : new RackButton(button.text, button.explanation, isOneOfSeveral));
     added->setTitle(getTitle() + " " + button.name);
-    if (button.id == nullptr) {
-        added->placeNow = [] { return SwitchPlace{}; };
-        added->onClick = [this, &button] { press(button); };
-    }
     added->setExplicitFocusOrder(getNumChildComponents() + 1);
     addAndMakeVisible(added);
 }
@@ -105,13 +101,6 @@ std::vector<ButtonOfSetting> EffectControls::rackButtons() const
         for (const auto& button : row.buttons)
             all.push_back({*buttons[static_cast<int>(all.size())], button});
     return all;
-}
-
-void EffectControls::press(const EffectButton& button)
-{
-    beforePress();
-    if (isHere())
-        onPress(button);
 }
 
 void EffectControls::show(const Effect& effect)

@@ -112,7 +112,7 @@ TEST_CASE("the volume of four tracks turns them and all that they send down alik
         float furthest = 0;
         for (std::size_t frame = 0; frame < sound.left.size(); ++frame)
             furthest = std::max(furthest, std::abs(sound.left[frame] - share * upper.left[frame] - lower.left[frame]));
-        // Echoes and a reverb begin only once their input is louder than 1e-5, and what else plays can start them earlier.
+        // Echoes and a reverb begin only once their input is louder than 1e-5. What else plays can start them earlier.
         CHECK(furthest < 4e-5f);
         CHECK(sound.tracks[0] == doctest::Approx(share * upper.tracks[0]));
         CHECK(sound.tracks[4] == lower.tracks[4]);
@@ -225,6 +225,57 @@ TEST_CASE("what rings on of a song that is left keeps the volume of its four tra
     for (std::size_t frame = 0; frame < stays.size(); ++frame)
         difference = std::max(difference, std::abs(stays[frame] - isLeft[frame]));
     CHECK(difference < 0.01f * loudest(stays));
+}
+
+TEST_CASE("a compressor that lets go of what rings on makes it no louder than without the four tracks at 0")
+{
+    Song song = songOnTwoRows();
+    song.instruments[0].controls = {{"sustain", 100.0}, {"release", 2000.0}};
+    song.instruments.push_back({.name = "Silent", .controls = {{"volume", 0.0}}});
+    slotIn(song, 0, {0, 0}) = Note{.pitch = Pitch{36}}; // The loud one.
+    song.effects[0] = Compressor{.threshold = CompressorThreshold{-36}};
+    song.tracks[0].sends[0] = song.tracks[4].sends[0] = Volume{100};
+    song.masterVolume = Volume{60};
+    song.trackGroups[0].volume = Volume{0};
+    song.patterns[0].automation[{0, 0}] = {.changes = {{"track.9.volume", 10.0}}}; // It holds after Stop.
+    Song withoutLoudOne = song;
+    slotIn(withoutLoudOne, 0, {0, 0}) = Empty{};
+
+    enum class Then { nothing, noteByHand, otherSong };
+    Then then{};
+    SUBCASE("a note is tapped") { then = Then::noteByHand; }
+    SUBCASE("another song is opened") { then = Then::otherSong; }
+    const auto lastNote = [](const Song& played, Then what) {
+        Playing playing(played);
+        playing.player.play(startOfSong(played));
+        playing.record(2 * step);
+        playing.player.stop();
+        playing.record(480);
+        if (what == Then::noteByHand)
+            playing.player.sound(8, Note{.instrument = InstrumentNumber{2}});
+        else if (what == Then::otherSong)
+            playing.change(songWithFourPatterns());
+        return playing.record(4 * step).left;
+    };
+    const std::vector<float> stays = lastNote(song, Then::nothing), afterwards = lastNote(song, then),
+                             alone = lastNote(withoutLoudOne, Then::nothing);
+    REQUIRE(loudest(stays) > 0.0001f);
+    REQUIRE(loudest(alone) > 1.5f * loudest(stays));
+
+    constexpr std::size_t window = 480, soon = 240;
+    const auto loudestIn = [](const std::vector<float>& sound, std::size_t from) {
+        return loudest({sound.begin() + static_cast<std::ptrdiff_t>(from),
+            sound.begin() + static_cast<std::ptrdiff_t>(from + window)});
+    };
+    for (std::size_t from = 0; from < stays.size(); from += window) {
+        CAPTURE(from);
+        CHECK(loudestIn(afterwards, from) > 0.98f * loudestIn(stays, from));
+        CHECK(loudestIn(afterwards, from) < 1.02f * loudestIn(alone, from));
+    }
+    float jump = 0;
+    for (std::size_t frame = 0; frame < soon; ++frame)
+        jump = std::max(jump, std::abs(afterwards[frame] - stays[frame]));
+    CHECK(jump < 0.05f * loudest(stays));
 }
 
 TEST_CASE("Play out of silence has the volume of four tracks at once, as an export does")
