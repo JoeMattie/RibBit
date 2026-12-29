@@ -562,7 +562,9 @@ TEST_CASE("all that automation can move in the mixer moves, also after an edit, 
 {
     PlayingMixer rig;
     REQUIRE(rig.workspace.change(setEffect(0, Delay{})));
-    REQUIRE(rig.workspace.change(setEffect(1, Gate{})));
+    // All kinds together are more than the rack has places.
+    SUBCASE("with a gate") { REQUIRE(rig.workspace.change(setEffect(1, Gate{}))); }
+    SUBCASE("with an amp") { REQUIRE(rig.workspace.change(setEffect(1, Amp{}))); }
     REQUIRE(rig.workspace.change(setEffect(3, Reverb{})));
     REQUIRE(rig.workspace.change(setEffect(4, Compressor{})));
     REQUIRE(rig.workspace.change(setEffect(5, Eq{})));

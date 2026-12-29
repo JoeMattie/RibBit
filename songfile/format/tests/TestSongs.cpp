@@ -270,6 +270,13 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .volume = TubeDriveVolume(dice.from(TubeDriveVolume::lowest, TubeDriveVolume::highest)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
+            effect = Amp{.gain = AmpGain(dice.from(AmpGain::lowest, AmpGain::highest)),
+                .bass = AmpBass(dice.from(AmpBass::lowest, AmpBass::highest)),
+                .mid = AmpMid(dice.from(AmpMid::lowest, AmpMid::highest)),
+                .treble = AmpTreble(dice.from(AmpTreble::lowest, AmpTreble::highest)),
+                .volume = AmpVolume(dice.from(AmpVolume::lowest, AmpVolume::highest)),
+                .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
             effect = Pumper{.sync = dice.oneIn(2),
                 .steps = PumperSteps(dice.from(PumperSteps::lowest, PumperSteps::highest)),
                 .speed = PumperSpeed(dice.from(PumperSpeed::lowest, PumperSpeed::highest)),
@@ -546,6 +553,19 @@ std::string songWithTubeDrive()
         "drive": 78,
         "tone": 34,
         "volume": -4.5
+      })");
+}
+
+std::string songWithAmp()
+{
+    return songWithEffect(ampVersion, R"("kind": "amp",
+      "on": false,
+      "settings": {
+        "gain": 78,
+        "bass": 34,
+        "mid": 12,
+        "treble": 91,
+        "volume": 3.5
       })");
 }
 
