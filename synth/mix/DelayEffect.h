@@ -36,7 +36,8 @@ public:
     float echo(float later = 0);
     /// `before` is the echo that the next one is made from. `wear` is as in roundedByTape().
     void take(float sound, float before, float wear = 0);
-    float heard(float sound) { return volume.next() * sound; }
+    /// What is heard of that echo. Only after take().
+    float nextVolume() { return volume.next(); }
 
     /// Forgets everything that would still come.
     void clear();
