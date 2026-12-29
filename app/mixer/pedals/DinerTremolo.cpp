@@ -65,8 +65,8 @@ std::shared_ptr<const PedalDesign> dinerTremolo()
         .sliderLetters = PedalLetters{.colour = juce::Colour{0xff10302a}, .edge = lightEdge},
         .litLetters = PedalLetters{.colour = juce::Colour{0xff3a0a2c}, .edge = juce::Colours::transparentBlack},
         .litWordHigher = 2.3f,
-        .place = {68, 127, 34, 16}, // Not at the round end of its plate.
-        .kind = {102, 127, 72, 16},
+        .place = {66, 127, 34, 16}, // Not at the round end of its plate.
+        .kind = {100, 127, 76, 16}, // Up to the other end. It moves on when the name of the place is longer.
         .remove = {430, 31, 24, 24},
         .onField = {20, 65, 106, 50},
         .onWord = {95, 83, 24, 16},
