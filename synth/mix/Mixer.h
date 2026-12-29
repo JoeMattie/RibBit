@@ -79,7 +79,7 @@ struct MixSettings {
     FaderPlaces faders;
     HeardRack rack;
     double stepFrames; ///< The length of a step now, for the effects.
-    HeardChain masterEffects{};
+    HeardMaster masterEffects{};
     HeardGroups groupEffects{};
     std::optional<PlaceInPattern> place = std::nullopt; ///< See EffectRack::filter(). Also for Master.
     bool fadersAreQuick = false; ///< To get there just before a step. See Mixer::framesOfQuickMoves().
@@ -149,18 +149,18 @@ public:
 
     /// How many samples late everything comes out with these effects, also the click. The limiter looks ahead, and so
     /// does each Maximizer. Of the groups, the latest one counts, because the others wait for it.
-    int delayFrames(const HeardGroups& ofGroups, const HeardChain& ofMaster) const
+    int delayFrames(const HeardGroups& ofGroups, HeardChain ofMaster) const
     {
         return delayOfEffects(ofGroups, ofMaster) + (limiter ? limiter->delayFrames() : 0);
     }
     /// Without the limiter.
     static int mostDelayFrames(double sampleRate)
     {
-        return GroupEffects::mostDelayFrames(sampleRate) + EffectChain::mostDelayFrames(sampleRate);
+        return GroupEffects::mostDelayFrames(sampleRate) + EffectChain::mostDelayFrames(sampleRate, Rack::master);
     }
 
 private:
-    int delayOfEffects(const HeardGroups& ofGroups, const HeardChain& ofMaster) const
+    int delayOfEffects(const HeardGroups& ofGroups, HeardChain ofMaster) const
     {
         return groups.delayFrames(ofGroups) + masterEffects.delayFrames(ofMaster);
     }

@@ -59,7 +59,7 @@ public:
         FaderPlaces faders;
         HeardRack rack;
         HeardGroups groupEffects;
-        HeardChain masterEffects;
+        HeardMaster masterEffects;
     };
     const Mix& mix() const { return heardMix.mix; }
 

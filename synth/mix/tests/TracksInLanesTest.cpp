@@ -36,7 +36,13 @@ struct UpsideDown {
                 stretch.sounds[frame][lane] *= 1 - 2 * stretch.amounts[frame][lane];
     }
 
-    bool isSilent(const Rates&) const { return true; }
+    bool isSilent(const Rates&) const
+    {
+        ++timesAsked;
+        return true;
+    }
+
+    static inline int timesAsked = 0; ///< All of them together.
 };
 
 struct Turner {
@@ -108,6 +114,20 @@ TEST_CASE("an effect that is not late comes in and goes out without a click")
         CHECK(std::ranges::equal(
             end, endBefore, [&](float now, float then) { return std::abs(now - wanted * then) < 1e-6f; }));
     }
+}
+
+TEST_CASE("an effect that no track goes through looks only once at a block, however long it is")
+{
+    // Every place holds each kind of effect, and nearly all of them wait there unused.
+    const auto timesAskedIn = [](int frames) {
+        Tracks tracks(frames);
+        Turner turner;
+        turner.way.leave();
+        const int before = UpsideDown::timesAsked;
+        turner.letThrough(tracks.blocks());
+        return UpsideDown::timesAsked - before;
+    };
+    CHECK(timesAskedIn(1024) == timesAskedIn(1));
 }
 
 TEST_CASE("an effect that is not late makes the same samples in blocks of any size")

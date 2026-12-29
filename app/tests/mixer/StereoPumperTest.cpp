@@ -401,15 +401,176 @@ TEST_CASE("the mark of the dial goes back with the value, whatever brings it bac
         }
 }
 
-TEST_CASE("a double-click on the dial brings back the start value of the setting that is chosen")
+TEST_CASE("a double-click on a key or on its amount brings back its start value, and on the dial it changes nothing")
 {
-    StereoRig rig{{.depth = PumperDepth{30}, .hold = PumperHold{25}}};
-    rig.click(rig.key("Hold"));
+    const Pumper before{.depth = PumperDepth{30}, .hold = PumperHold{25}};
+    StereoRig rig{before};
+    const auto hold = rig.key("Hold").getBounds().getCentre().toFloat();
+    const juce::Point<float> amount{320, 23};
+    rig.click(hold);
+    rig.click(rig.key("Shape")); // Ends whatever a hand could do to Hold until its next press.
+    for (const auto place : {hold, amount}) {
+        CAPTURE(place.toString());
+        rig.click(hold);
+        rig.click(place);
+        rig.click(place, 100);
+        CHECK(rig.pumper() == Pumper{.depth = PumperDepth{30}});
+        rig.undo();
+        CHECK(rig.pumper() == before);
+    }
     rig.click(onDial(0));
     rig.click(onDial(0), 100);
-    CHECK(rig.pumper() == Pumper{.depth = PumperDepth{30}});
+    CHECK(rig.pumper() == before);
+}
+
+TEST_CASE("a click on the dial switches the effect off and on again, and each is one step to undo")
+{
+    StereoRig rig;
+    for (const auto place : {onDial(0), onDial(90), onDial(180), onDial(270)}) {
+        CAPTURE(place.toString());
+        rig.click(place);
+        CHECK(rig.pumper() == Pumper{.isOn = false});
+        CHECK_FALSE(rig.effectButton("FX 1 on").getToggleState());
+        rig.click(place);
+        CHECK(rig.pumper() == Pumper{});
+    }
     rig.undo();
-    CHECK(rig.pumper().hold.value() == 25);
+    CHECK_FALSE(rig.pumper().isOn);
+    rig.undo();
+    CHECK(rig.pumper().isOn);
+
+    rig.pressDial();
+    rig.dragTo({3, 3}); // A hand is never quite still.
+    CHECK(rig.pumper().isOn);
+    rig.release();
+    CHECK(rig.pumper() == Pumper{.isOn = false});
+}
+
+TEST_CASE("a turn of the dial switches nothing, and while the effect is off it does nothing at all")
+{
+    StereoRig rig;
+    rig.pressDial();
+    rig.dragUp(45);
+    rig.dragUp(5); // Back to where the turn began, which is so near to the press that it could be a tap.
+    rig.release();
+    CHECK(rig.pumper() == Pumper{});
+
+    const Pumper off{.isOn = false};
+    rig.set(off);
+    const auto mark = rig.stereo().dial.mark();
+    rig.pressDial(onDial(180));
+    rig.dragUp(45);
+    CHECK(rig.pumper() == off);
+    CHECK(rig.stereo().dial.mark() == mark);
+    rig.release();
+    CHECK(rig.pumper() == off);
+    rig.turnWheel(onDial(180), 1);
+    CHECK(rig.pumper() == Pumper{.depth = PumperDepth{71}, .isOn = false});
+    rig.click(padDown);
+    CHECK(rig.pumper() == off);
+}
+
+TEST_CASE("the dial stands out while the effect is on, goes in under a finger, and stays in while the effect is off")
+{
+    using enum mixer::DialHeight;
+    constexpr int wholeWay = 160; // From one end to the other, with a little more.
+    StereoRig rig;
+    rig.panel->showsLessMovement = [] { return false; };
+    const auto& dial = rig.stereo().dial;
+    CHECK(dial.height() == out); // At once, because the pedal has just come.
+    const auto pressed = [&] {
+        rig.pressDial(onDial(180));
+        CHECK(dial.height() != deep); // It takes a moment.
+        test::letTimeGoBy(wholeWay);
+        CHECK(dial.height() == deep);
+    };
+    pressed();
+    rig.release();
+    test::letTimeGoBy(wholeWay);
+    CHECK_FALSE(rig.pumper().isOn);
+    CHECK(dial.height() == in);
+    rig.pressDial(onDial(180));
+    test::letTimeGoBy(wholeWay);
+    CHECK(dial.height() == deep);
+    rig.release();
+    CHECK(dial.height() == in);
+    test::letTimeGoBy(wholeWay);
+    CHECK(rig.pumper().isOn);
+    CHECK(dial.height() == out);
+
+    SUBCASE("a turn brings it out again below the finger")
+    {
+        pressed();
+        rig.dragUp(20);
+        test::letTimeGoBy(wholeWay);
+        CHECK(dial.height() == out);
+        rig.release();
+    }
+    SUBCASE("it goes with whatever else switches the effect")
+    {
+        rig.undo();
+        CHECK(dial.height() == halfOut);
+        test::letTimeGoBy(wholeWay);
+        CHECK(dial.height() == in);
+    }
+    SUBCASE("with less movement, it is there at once")
+    {
+        rig.panel->showsLessMovement = [] { return true; };
+        rig.pressDial(onDial(180));
+        CHECK(dial.height() == deep);
+        rig.release();
+        CHECK(dial.height() == in);
+        rig.click(onDial(180));
+        CHECK(dial.height() == out);
+    }
+    SUBCASE("in another song, it is there at once")
+    {
+        Song song = makeNewSong();
+        song.effects[0] = Pumper{.isOn = false};
+        REQUIRE(rig.app.workspace.openSong(song).ok());
+        rig.settle();
+        CHECK(dial.height() == in);
+    }
+}
+
+TEST_CASE("the dial has the press where one sees it, and its ring is lit only while it stands out")
+{
+    StereoRig rig;
+    const auto isOnDial = [&](float y) { return rig.card().getComponentAt(juce::Point{68.5f, y}) == &rig.stereo().dial; };
+    const juce::Rectangle ring{60, 62, 16, 6}; // Below the top while the dial is out.
+    const auto lit = rig.picture(ring);
+    CHECK(isOnDial(8));
+    CHECK(isOnDial(82));
+    rig.set(Pumper{.isOn = false});
+    test::letTimeGoBy(160);
+    CHECK_FALSE(isOnDial(14));
+    CHECK(isOnDial(20));
+    CHECK(isOnDial(82));
+    CHECK_FALSE(isOnDial(87)); // There is the key On.
+    CHECK_FALSE(areAlike(rig.picture(ring), lit));
+    rig.set(Pumper{});
+    test::letTimeGoBy(160);
+    CHECK(areAlike(rig.picture(ring), lit));
+}
+
+TEST_CASE("a press on the dial that was meant for something else switches nothing")
+{
+    StereoRig rig;
+    rig.pressDial();
+    SUBCASE("another song has come")
+    {
+        Song song = makeNewSong();
+        song.effects[0] = Pumper{.depth = PumperDepth{20}};
+        REQUIRE(rig.app.workspace.openSong(song).ok());
+        rig.release();
+        CHECK(rig.pumper() == Pumper{.depth = PumperDepth{20}});
+    }
+    SUBCASE("something else has switched the effect")
+    {
+        rig.set(Pumper{.isOn = false});
+        rig.release();
+        CHECK(rig.pumper() == Pumper{.isOn = false});
+    }
 }
 
 TEST_CASE("the wheel over the dial and over the value goes by one small step, and over a key by none")
@@ -644,8 +805,9 @@ TEST_CASE("each control of the stereo is where one sees it, and the pad has the 
     CHECK(at(225, 50) == &card); // The screen is no control, and has the hint of the effect.
     // The pedal does not show the first part.
     CHECK(card.getTooltip() == look::withHeader("FX 1 - Dolphin Jumper (Pumper)", "Tracks go through this effect"));
-    CHECK(rig.key("Hold").getTooltip().contains("Drag the dial up or right for more. Double-click the dial to return "
+    CHECK(rig.key("Hold").getTooltip().contains("Drag the dial up or right for more. Double-click this key to return "
                                                 "to 0%."));
+    CHECK(rig.stereo().dial.getTooltip().startsWith("Switches the effect on or off."));
 }
 
 TEST_CASE("the tooltips of the stereo speak of dips, Depth says what a dip is, and the pad speaks of settings")
@@ -764,7 +926,7 @@ TEST_CASE("the lights of the stereo go out while it is off, and its values can s
 {
     StereoRig rig;
     const juce::Rectangle ring{27, 10, 70, 60}, pad{350, 25, 60, 50}, onButton{38, 87, 40, 10};
-    const juce::Rectangle key{108, 82, 31, 15};
+    const juce::Rectangle key{125, 82, 14, 15}; // Of Depth, as much as is not in the shadow of the dial.
     const auto screen = mixer::stereoPumper()->screen;
     const std::vector lights{ring, pad, onButton, screen};
     std::vector<juce::Image> lit;
@@ -778,10 +940,8 @@ TEST_CASE("the lights of the stereo go out while it is off, and its values can s
         CHECK_FALSE(areAlike(rig.picture(lights[light]), lit[light]));
     CHECK(areAlike(rig.picture(key), chosenKey));
     CHECK(rig.value() == "Depth 70%");
-    rig.pressDial();
-    rig.dragUp(45);
-    rig.release();
-    CHECK(rig.depth() > 80);
+    rig.click(padUp);
+    CHECK(rig.depth() == 71);
 }
 
 TEST_CASE("the name of the stereo shines on the glass in place of the number, and is darker while it is off")
@@ -898,6 +1058,19 @@ TEST_CASE("a turn of the dial goes into an armed note for each setting, and Undo
             CHECK(key.amount() == usual);
             CHECK_FALSE(key.isInNote());
         }
+}
+
+TEST_CASE("a click on the dial goes into an armed note, as one on the key On does")
+{
+    NoteRig rig;
+    rig.workspace.putAutomationNote(slotOfNote);
+    rig.workspace.setArmed(true);
+    REQUIRE(rig.workspace.isArmed());
+    rig.settle();
+    rig.click(onDial(0));
+    CHECK(rig.changes() == ControlChanges{{"effect.1.pumper.on", std::string{"off"}}});
+    CHECK(rig.pumper() == Pumper{});
+    CHECK(dynamic_cast<mixer::RackButton&>(rig.effectButton("FX 1 on")).isInNote());
 }
 
 TEST_CASE("a key of the stereo has the purple edge while a selected note changes it, and a right click takes it out")

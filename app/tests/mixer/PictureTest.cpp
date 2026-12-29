@@ -853,8 +853,29 @@ TEST_CASE("pictures of the pedal of the pumper, alone and on the page")
     change(setEffect(0, Pumper{.sync = false}));
     test::find<mixer::SliderBox>(page, "FX 1 Pumper Release").setValue(45, juce::sendNotificationSync); // Chooses it.
     keepToLookAt(pedal, "pumper-release", 4.0f);
-    change(switchEffect(0, false));
+    change(setEffect(0, Pumper{}));
+    test::HiddenWindow window{page};
+    const auto press = [&] { window.pressAt(pedal, {68.5f, 60}, 1000); };
+    const auto letGo = [&] { window.releaseAt(pedal, {68.5f, 60}, 1100); };
+    constexpr int onePicture = 40;
+    const auto keepWay = [&](const juce::String& way) { // Of the dial, from one end to the other.
+        for (int picture = 0; picture < 4; ++picture) {
+            keepToLookAt(pedal, "pumper-dial-" + way + "-" + juce::String(picture), 2.0f);
+            test::letTimeGoBy(onePicture);
+        }
+    };
+    press();
+    keepWay("goes-in");
+    letGo();
+    test::letTimeGoBy(4 * onePicture);
     keepToLookAt(pedal, "pumper-off", 4.0f);
+    for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "pumper-off-on-page-" + juce::String(size.x) + "x" + juce::String(size.y), 2.0f);
+    }
+    press();
+    letGo();
+    keepWay("comes-out");
 }
 
 TEST_CASE("pictures of an EQ on the shelf, and of its large view with a band that a press on its point has chosen")

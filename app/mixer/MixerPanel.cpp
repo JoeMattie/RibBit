@@ -257,6 +257,7 @@ void MixerPanel::addCard(int place)
     card->onReplace = [this, place](const Effect& effect) { putInto(place, effect); };
     card->beforePress = [this] { showSong(); }; // The news of a change from elsewhere may still be on its way.
     card->onEdit = [this, place] { openOrClose(place); };
+    card->showsLessMovement = [this] { return showsLessMovement(); };
     card->onRightClickEdit = [this, place] {
         const auto& effect = effectIn(context.editor.song(), place);
         return context.workspace.takeOutOfNote(ofOtherBands(place, effect, bandShownAt(place)));

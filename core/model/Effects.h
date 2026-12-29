@@ -59,12 +59,13 @@ inline EffectPlaces usualEffects()
     return places;
 }
 
-/// The places of a ChainPlaces.
-inline constexpr int chainPlaceCount = 4;
+inline constexpr int masterPlaceCount = 8;
+inline constexpr int groupPlaceCount = 4; ///< Of four tracks together.
 
 /// Effects that a sound goes through as a whole, from the first place to the last. Nobody sends anything to them. A
 /// Delay and a Reverb leave the sound as it is and add what they make of it, and every other effect changes it.
-using ChainPlaces = std::array<Effect, chainPlaceCount>;
+using MasterPlaces = std::array<Effect, masterPlaceCount>;
+using GroupPlaces = std::array<Effect, groupPlaceCount>;
 
 /// How much of a track goes to each place. For everything but a Delay and a Reverb, it is how much goes through.
 using Sends = std::array<Volume, effectPlaceCount>;
