@@ -13,7 +13,7 @@ void ReachOfDrag::pointAt(juce::Point<float> onScreen)
     const auto now = goalAt(onScreen);
     if (std::exchange(goal, now) == now)
         return;
-    since = juce::Time::getMillisecondCounter();
+    since = millisecondsNow();
     if (goal == Goal{})
         stopTimer();
     else
@@ -42,9 +42,9 @@ ReachOfDrag::Goal ReachOfDrag::goalAt(juce::Point<float> onScreen) const
 
 void ReachOfDrag::timerCallback()
 {
-    constexpr juce::uint32 untilRackComes = 500, untilShelfSlides = 250; // Not for a hand that only passes.
+    constexpr double untilRackComes = 500, untilShelfSlides = 250; // Not for a hand that only passes.
     constexpr int pixelsOfStep = 12;
-    const auto passed = juce::Time::getMillisecondCounter() - since;
+    const auto passed = millisecondsNow() - since;
     if (goal.rack && passed >= untilRackComes) {
         stopTimer();
         onShowRack(*goal.rack);

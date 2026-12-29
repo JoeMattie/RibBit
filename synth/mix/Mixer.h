@@ -6,7 +6,7 @@
 #include "synth/mix/ExtraDelay.h"
 #include "synth/mix/GroupEffects.h"
 #include "synth/mix/Limiter.h"
-#include "synth/mix/SidechainLevels.h"
+#include "synth/mix/RecentLevels.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/voices/Leftovers.h"
@@ -165,8 +165,6 @@ private:
     {
         return groups.delayFrames(ofGroups) + masterEffects.delayFrames(ofMaster);
     }
-    /// `tracks` have no faders yet.
-    SidechainLevels listenTo(const TrackBlocks& tracks, const MixSettings& settings);
     GroupEffects::Gains volumesOfGroups() const;
     void turnDownGroups(const TrackBlocks& tracks);
     std::array<float, rowCount> levelsOfGroups(const TrackBlocks& tracks, const TrackBlocks& earlier);
@@ -181,7 +179,7 @@ private:
     bool masterJumps = true; ///< The same.
     std::array<SmoothGain, trackCount> gains;
     std::array<SmoothGain, rowCount> groupGains;
-    std::vector<float> sidechains; ///< Room for the levels of each track.
+    RecentLevels levelsOfTracks; ///< Before their faders.
     EffectRack effects;
     GroupEffects groups;
     EffectChain masterEffects;

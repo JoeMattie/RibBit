@@ -135,7 +135,7 @@ void GroupEffects::letThrough(const TrackBlocks& tracks,
     double stepFrames,
     const std::optional<PlaceInPattern>& place,
     const EffectsOnScreen& onScreen,
-    const SidechainLevels& sidechains)
+    const Sidechains& sidechains)
 {
     blockFrames = tracks.front().frames();
     isWanted = std::ranges::any_of(wanted, hasEffect);

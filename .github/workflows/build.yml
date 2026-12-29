@@ -33,7 +33,7 @@ jobs:
     name: Build
     # GitHub has no Windows 10 machine. This is the closest: Windows 11 and Server 2025 are newer.
     runs-on: windows-2022
-    timeout-minutes: 45
+    timeout-minutes: 90
     outputs:
       commit: ${{ steps.commit.outputs.commit }}
       tree: ${{ steps.commit.outputs.tree }}

@@ -67,7 +67,7 @@ void EffectRack::filter(const TrackBlocks& tracks,
     WatchedPlaces* watchedGates,
     WatchedPlaces* watchedReverbs,
     WatchedPlaces* watchedLoudnessIn,
-    const SidechainLevels& sidechains)
+    const Sidechains& sidechains)
 {
     bool isQuiet = true; // Nothing rings yet up to here. What rings in one place goes into all after it.
     for (std::size_t number = 0; number < places.size(); ++number) {
@@ -158,7 +158,7 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     WatchedCompressor* watchedCompressor,
     Opening* shownDoors,
     float* loudestOfAmp,
-    const SidechainLevels& sidechains)
+    const Sidechains& sidechains)
 {
     // While one of the two takes the place of the other, both sound for a moment. The picture gets only the new one.
     filter.letThrough(tracks, eq.hasLeft() ? soundToScreen : SoundToScreen{});
