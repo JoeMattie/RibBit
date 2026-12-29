@@ -340,6 +340,13 @@ TEST_CASE("nothing that happens to a compressor clicks")
         {"ratio up", turn([](Compressor& compressor) { compressor.ratio = CompressorRatio{40}; })},
         {"gain", turn([](Compressor& compressor) { compressor.gain = CompressorGain{0}; })},
         {"release", turn([](Compressor& compressor) { compressor.release = CompressorRelease{20}; })},
+        {"mix", turn([](Compressor& compressor) { compressor.mix = CompressorMix{0}; })},
+        {"sidechain", turn([](Compressor& compressor) { compressor.sidechain = CompressorSidechain{16}; })},
+        {"sidechain and back", [&](Tape& tape) {
+             turn([](Compressor& compressor) { compressor.sidechain = CompressorSidechain{16}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turn([](Compressor&) {})(tape);
+         }},
         {"taken out", edit([](Song& edited) { edited.effects[1] = NoEffect{}; })},
         {"off and on", [&](Tape& tape) {
              turn([](Compressor& compressor) { compressor.isOn = false; })(tape);

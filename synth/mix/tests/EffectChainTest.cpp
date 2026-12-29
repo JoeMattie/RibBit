@@ -852,6 +852,41 @@ TEST_CASE("each maximizer brings the sound 3 ms later, also while it is off")
     }
 }
 
+TEST_CASE("a compressor hears its Sidechain as late as the sound comes to it from the places before")
+{
+    // How many frames after the kick the compressor in the last place begins to take anything away.
+    const auto framesUntilDip = [](MasterPlaces effects) {
+        constexpr int longestWait = 1000;
+        constexpr int kick = 100;
+        Compressor listening = strong;
+        listening.sidechain = CompressorSidechain{1};
+        effects.back() = listening;
+        EffectChain chain{sampleRate, longestBlock, zeroDecibels};
+        chain.makeRoomFor(effects);
+        Sound levels = steady(longestWait + kick, 0);
+        levels.resize(2 * levels.size(), 1);
+        WatchedPlaces shown;
+        shown.watch(true);
+        for (int frame = 0; frame < kick + longestWait; ++frame) {
+            float left = 0;
+            float right = 0;
+            Sidechains sidechains;
+            sidechains.levels.front() = std::span(levels).first(static_cast<std::size_t>(longestWait + frame + 1));
+            chain.letThrough(
+                {{&left, 1}, {&right, 1}}, chainOf(effects), step, std::nullopt, {.compressors = &shown}, sidechains);
+            if (shown.take().at(static_cast<std::size_t>(firstPlaceOf(Rack::master)) + effects.size() - 1) > 0)
+                return frame - kick;
+        }
+        return -1;
+    };
+    CHECK(framesUntilDip({}) == 0);
+    CHECK(framesUntilDip({calm}) == late);
+    CHECK(framesUntilDip({switchedOff(calm), NoEffect{}, raised}) == 2 * late);
+    CHECK(framesUntilDip({dirty}) == 3);
+    CHECK(framesUntilDip({calm, torn}) == late + 3);
+    CHECK(framesUntilDip({switchedOff(dirty), switchedOff(torn), onlyHigh}) == 0);
+}
+
 TEST_CASE("a maximizer makes the sound louder up to its Ceiling, and Off lets it through as it is")
 {
     Chain quiet({raised}); // 12 dB.

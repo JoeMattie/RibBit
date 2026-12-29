@@ -226,6 +226,8 @@ HeardCompressor asHeard(const Compressor& compressor)
         .attack = valueOf(compressor.attack),
         .release = valueOf(compressor.release),
         .gain = halvesOf(compressor.gain),
+        .mix = valueOf(compressor.mix),
+        .sidechain = compressor.sidechain,
         .isOn = compressor.isOn};
 }
 

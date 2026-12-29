@@ -123,8 +123,8 @@ bool moves(const Song& song, const std::string& control)
     });
 }
 
-/// The tracks that MUTE, SOLO or their own volume of 0 silences from the first step to the last. Nothing of them comes
-/// anywhere.
+/// The tracks that MUTE, SOLO or their own volume of 0 silences from the first step to the last. Nothing of them goes
+/// through any effect.
 std::array<bool, trackCount> silentOnTheirOwn(const Faders& faders)
 {
     auto silent = faders.silent();
@@ -142,13 +142,26 @@ std::array<bool, trackCount> neverHeardTracks(const Faders& faders)
     return unheard;
 }
 
-/// Whether the track and one that is heard go through the same compressor. Then it squashes the other one.
+/// Whether a compressor listens to this track, which is never heard itself, and squashes one that is. With a Sidechain,
+/// it hears that track also when it is silent. Without one, it hears what goes through, also from a group at 0.
 bool squashesOthers(std::size_t track, const Song& song, const Faders& faders)
 {
+    const bool isSilent = silentOnTheirOwn(faders)[track];
     const auto unheard = neverHeardTracks(faders);
-    for (std::size_t place = 0; place < song.effects.size(); ++place) {
-        const auto goesThrough = [&](std::size_t each) { return faders.tracks[each].sends[place].value() > 0; };
-        if (!std::holds_alternative<Compressor>(song.effects[place]) || !goesThrough(track))
+    for (int place = 0; place < allEffectPlaceCount; ++place) {
+        const auto* compressor = std::get_if<Compressor>(&effectAt(song, place));
+        if (compressor == nullptr)
+            continue;
+        const Rack rack = rackOf(place);
+        const auto goesThrough = [&](std::size_t each) {
+            if (rack == Rack::tracks)
+                return faders.tracks[each].sends[static_cast<std::size_t>(place)].value() > 0;
+            if (rack == Rack::master)
+                return !unheard[each];
+            return rack == rackOfGroup(static_cast<int>(each) / tracksInPattern);
+        };
+        const int sidechain = compressor->sidechain.value();
+        if (sidechain > 0 ? track != static_cast<std::size_t>(sidechain - 1) : isSilent || !goesThrough(track))
             continue;
         for (std::size_t other = 0; other < unheard.size(); ++other)
             if (!unheard[other] && goesThrough(other))
@@ -157,14 +170,13 @@ bool squashesOthers(std::size_t track, const Song& song, const Faders& faders)
     return false;
 }
 
-/// The tracks whose notes change nothing in the sound. Those of a group at 0 may still squash others.
+/// The tracks whose notes change nothing in the sound.
 std::array<bool, trackCount> idleTracks(const Song& song)
 {
     const Faders faders = mostOpenFaders(song);
-    const auto silent = silentOnTheirOwn(faders);
     auto idle = neverHeardTracks(faders);
     for (std::size_t track = 0; track < idle.size(); ++track)
-        idle[track] = silent[track] || (idle[track] && !squashesOthers(track, song, faders));
+        idle[track] = idle[track] && !squashesOthers(track, song, faders);
     return idle;
 }
 

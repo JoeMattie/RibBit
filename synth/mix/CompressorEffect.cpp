@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 #include <utility>
 
 namespace iconsequence {
@@ -46,6 +47,7 @@ HeardCompressor withinRanges(HeardCompressor compressor)
     holdInRange<CompressorAttack>(compressor.attack);
     holdInRange<CompressorRelease>(compressor.release);
     holdInRange<CompressorGain>(compressor.gain, 2);
+    holdInRange<CompressorMix>(compressor.mix);
     return compressor;
 }
 
@@ -66,7 +68,7 @@ void CompressorEffect::follow(const HeardCompressor& compressor, const Amounts& 
 {
     if (compressor != settings)
         set(compressor);
-    if (isAtRest() && std::ranges::none_of(amountOf, isUsed)) // Nobody can hear a jump.
+    if (hasLetGo() && std::ranges::none_of(amountOf, isUsed)) // Nobody can hear a jump.
         arrive();
     moveTo(amounts);
     isIn = true;
@@ -93,7 +95,7 @@ void CompressorEffect::moveTo(const Amounts& amounts)
 
 void CompressorEffect::arriveAtSettings()
 {
-    for (SmoothGain* value : {&threshold, &strength, &gain})
+    for (SmoothGain* value : {&threshold, &strength, &gain, &mix, &shareBefore})
         value->arrive();
 }
 
@@ -106,11 +108,17 @@ void CompressorEffect::arrive()
 
 void CompressorEffect::set(const HeardCompressor& wanted)
 {
+    if (wanted.sidechain != settings.sidechain) {
+        squashedBefore = squashNow(shareBefore.now());
+        shareBefore.jumpTo(1);
+        shareBefore.moveTo(0, moveFrames);
+    }
     settings = wanted;
     const HeardCompressor compressor = withinRanges(wanted);
     threshold.follow(compressor.threshold, moveFrames);
     strength.follow({1 - 1 / compressor.ratio.now, compressor.ratio.slides}, moveFrames);
     gain.follow({gainOf(compressor.gain.now), compressor.gain.slides}, moveFrames);
+    mix.follow({compressor.mix.now / 100, compressor.mix.slides}, moveFrames);
     // A new Attack or Release counts at once. What is squashed goes on from where it is, so nothing jumps.
     const auto restAfterFrame = [&](HeardValue milliseconds) {
         return static_cast<float>(std::exp(-1000 / (static_cast<double>(milliseconds.now) * sampleRate)));
@@ -119,18 +127,20 @@ void CompressorEffect::set(const HeardCompressor& wanted)
     releaseRest = restAfterFrame(compressor.release);
 }
 
-void CompressorEffect::letThrough(const TrackBlocks& tracks, Squash* shown, WatchedCompressor* watched)
+void CompressorEffect::letThrough(
+    const TrackBlocks& tracks, Squash* shown, WatchedCompressor* watched, const Sidechains& sidechains)
 {
     const std::size_t frames = tracks.front().left.size();
     for (std::size_t done = 0; done < frames; done += mostAtOnce)
-        letThrough(tracks, done, std::min(mostAtOnce, frames - done), shown, watched);
+        letThrough(tracks, done, std::min(mostAtOnce, frames - done), shown, watched, sidechains);
 }
 
 void CompressorEffect::letThrough(const TrackBlocks& tracks,
     std::size_t start,
     std::size_t frames,
     Squash* shown,
-    WatchedCompressor* watched)
+    WatchedCompressor* watched,
+    const Sidechains& sidechains)
 {
     std::array<std::size_t, trackCount> used{};
     std::size_t usedCount = 0;
@@ -157,10 +167,21 @@ void CompressorEffect::letThrough(const TrackBlocks& tracks,
         }
     }
 
+    std::span<const float> sidechain;
+    if (hasSidechain())
+        sidechain = sidechains.levelsOf(
+            static_cast<std::size_t>(settings.sidechain.value() - 1), tracks.front().left.size());
+    // When nothing goes through, it lets go as without a Sidechain. That can begin in the middle of these frames.
+    const auto ofSidechain = [&](std::size_t frame) {
+        const auto goesThrough = [frame](const Frames& share) { return share[frame] > 0; };
+        const bool isAnyIn = std::ranges::any_of(std::span(shares).first(usedCount), goesThrough);
+        return isAnyIn && !sidechain.empty() ? zeroDecibels * sidechain[start + frame] : 0.0f;
+    };
+
     Frames changes{};
     for (std::size_t frame = 0; frame < frames; ++frame) {
         const float level = std::max(std::abs(left[frame]), std::abs(right[frame]));
-        changes[frame] = changeFor(level);
+        changes[frame] = mix.next() * changeFor(hasSidechain() ? ofSidechain(frame) : level);
         if (shown != nullptr)
             *shown = {.most = std::max(shown->most, squashed), .last = squashed};
         if (watched != nullptr)
@@ -209,7 +230,7 @@ float CompressorEffect::squash(float level)
     squashed = aim > squashed ? squashed + attackStep * (aim - squashed) : aim + releaseRest * (squashed - aim);
     if (aim == 0 && squashed < nothing)
         squashed = 0;
-    return squashed;
+    return squashNow(shareBefore.next());
 }
 
 void CompressorEffect::startAfresh()
@@ -221,7 +242,7 @@ void CompressorEffect::startAfresh()
 
 bool CompressorEffect::isAtRest() const
 {
-    return squashed == 0 && hearsNothing();
+    return hasLetGo() && shareBefore.isStill();
 }
 
 void CompressorEffect::turnDown(float by)

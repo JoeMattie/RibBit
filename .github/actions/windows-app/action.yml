@@ -1,8 +1,8 @@
 name: Windows app
 description: >
-  Builds the Windows app and its tests from the commit that is checked out, with its submodules. Leaves the
-  folder for people in out/RibBit, a picture of the app in out/RibBit-on-Windows.png, and the tests, which have
-  not run yet, in build/app-release.
+  Builds the Windows app from the commit that is checked out, with its submodules. Leaves the folder for people in
+  out/RibBit, a picture of the app in out/RibBit-on-Windows.png, and the libraries for the test programs in
+  build/app-release. The test programs themselves are not built here.
 
 inputs:
   version:
@@ -38,11 +38,13 @@ runs:
         path: build/app-release
         key: ${{ steps.folder.outputs.cache-key }}
 
+    # Everything but the test programs: the app with its libraries, and the check of our public headers. A new target
+    # that is neither part of the app nor started by a test needs its name here.
     # The presets have 3 jobs for the shared Mac. This machine has 4 processors and nothing else to do.
-    # -k 0 carries on after an error, so one paid run reports every problem.
+    # -k 0 carries on after an error, so one run reports every problem.
     - name: Build
       shell: pwsh
-      run: cmake --build --preset app-release --parallel 4 -- -k 0
+      run: cmake --build --preset app-release --parallel 4 --target iConsequence iconsequence_header_check -- -k 0
 
     - name: Pack
       shell: pwsh

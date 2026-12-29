@@ -1,5 +1,6 @@
 #include "synth/mix/EffectChain.h"
 
+#include "synth/mix/HigherRate.h"
 #include "synth/mix/ShortFade.h"
 
 #include <algorithm>
@@ -70,13 +71,25 @@ int EffectChain::mostDelayFrames(double sampleRate, Rack rack)
     return placesIn(rack) * MaximizerEffect::delayFrames(sampleRate);
 }
 
+/// How much later the sound comes out of this effect. A tube drive and a fuzz do not count for delayFrames(), because
+/// nobody can hear so little.
+int EffectChain::framesLateAfter(const HeardEffect& effect) const
+{
+    if (std::holds_alternative<HeardMaximizer>(effect))
+        return MaximizerEffect::delayFrames(sampleRate);
+    const bool goesHigher = std::holds_alternative<HeardTubeDrive>(effect) || std::holds_alternative<HeardFuzz>(effect);
+    return goesHigher && isSwitchedOn(effect) ? HigherRate::framesLate : 0;
+}
+
 void EffectChain::letThrough(StereoBlock sound,
     HeardChain wanted,
     double stepFrames,
     const std::optional<PlaceInPattern>& songPlace,
-    const EffectsOnScreen& onScreen)
+    const EffectsOnScreen& onScreen,
+    const Sidechains& sidechains)
 {
     bool isQuiet = !soundRingsBefore; // Nothing rings yet up to here. What rings in one place goes into all after it.
+    int framesLate = 0; // The same for how late the sound is.
     for (std::size_t number = 0; number < places.size(); ++number) {
         Place& place = places[number];
         isQuiet = isQuiet && place.endsGoingIn.isEmpty();
@@ -109,7 +122,9 @@ void EffectChain::letThrough(StereoBlock sound,
             showsSquash ? &squash : nullptr,
             showsDoors ? &opening : nullptr,
             showsLoudness && isAmp ? &loudest : nullptr,
-            roundToShow(onScreen.rounds, onScreenNumber, wanted[number]));
+            roundToShow(onScreen.rounds, onScreenNumber, wanted[number]),
+            sidechains.later(framesLate));
+        framesLate += framesLateAfter(wanted[number]);
         if (onScreen.gates != nullptr)
             onScreen.gates->show(onScreenNumber, opening.most, opening.last);
         follow(place, wanted[number]);
@@ -145,7 +160,8 @@ void EffectChain::letThroughPassage(Place& place,
     Squash* shown,
     Opening* shownDoors,
     float* loudestOfAmp,
-    WatchedRound* shownRound)
+    WatchedRound* shownRound,
+    const Sidechains& sidechains)
 {
     const bool isCompressorOnScreen =
         onScreen.compressor != nullptr && onScreen.compressor->isWatched(onScreenNumber);
@@ -156,7 +172,8 @@ void EffectChain::letThroughPassage(Place& place,
         isCompressorOnScreen ? onScreen.compressor : nullptr,
         shownDoors,
         loudestOfAmp,
-        shownRound);
+        shownRound,
+        sidechains);
 }
 
 void EffectChain::follow(Place& place, const HeardEffect& wanted)

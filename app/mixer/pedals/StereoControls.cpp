@@ -221,6 +221,12 @@ void StereoDial::show(bool isNowOn)
         beginToMove();
 }
 
+void StereoDial::glow(float strength)
+{
+    if (!juce::exactlyEqual(std::exchange(strengthOfRing, strength), strength) && isRingLit())
+        repaint();
+}
+
 juce::Point<float> StereoDial::middle() const
 {
     return {dialAcross, dialMiddles[static_cast<size_t>(heightNow)]};
@@ -290,8 +296,8 @@ void StereoDial::follow(const StereoKey& lit)
 void StereoDial::paint(juce::Graphics& g)
 {
     g.setOrigin(-getPosition());
-    if (isOn && heightNow == DialHeight::out)
-        art.ringOfDial.draw(g, {27, 10});
+    if (isRingLit())
+        art.ringOfDial.draw(g, {27, 10}, strengthOfRing);
     if (isMouseOverOrDragging()) {
         constexpr float faceRadius = 28;
         g.setColour(art.letters.colour.withAlpha(isMouseButtonDown() ? 0.16f : 0.08f));
@@ -527,11 +533,17 @@ void StereoPad::setLit(bool isNowLit)
         repaint();
 }
 
+void StereoPad::glow(float strength)
+{
+    if (!juce::exactlyEqual(std::exchange(strengthOfRing, strength), strength) && isLit)
+        repaint();
+}
+
 void StereoPad::paint(juce::Graphics& g)
 {
     g.setOrigin(-getPosition());
     if (isLit)
-        art.ringOfPad.draw(g, {347, 22});
+        art.ringOfPad.draw(g, {347, 22}, strengthOfRing);
 }
 
 // The value
@@ -694,6 +706,12 @@ void StereoControls::show(const Effect& effect)
     pad.setLit(isOn);
     view.show(showsPump, isOn);
     showValue();
+}
+
+void StereoControls::glow(float strength)
+{
+    dial.glow(strength);
+    pad.glow(strength);
 }
 
 void StereoControls::showView(bool isPump)

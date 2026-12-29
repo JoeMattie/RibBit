@@ -78,6 +78,8 @@ struct HeardCompressor {
     HeardValue attack;    ///< In milliseconds. After this time, it has gone about two thirds of the way.
     HeardValue release;   ///< The same for the way back.
     HeardValue gain;      ///< In decibels.
+    HeardValue mix{100};  ///< In percent.
+    CompressorSidechain sidechain{0}; ///< As in Compressor.
     bool isOn = true;
 
     friend bool operator==(const HeardCompressor&, const HeardCompressor&) = default;

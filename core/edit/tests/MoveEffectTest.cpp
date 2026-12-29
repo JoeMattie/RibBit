@@ -32,7 +32,11 @@ constexpr int onStrip(int row, int number)
     return firstPlaceOf(rackOfGroup(row - 1)) + number - 1;
 }
 
-constexpr Compressor squeezed{.threshold = CompressorThreshold{-30}, .isOn = false};
+constexpr Compressor listening{.sidechain = CompressorSidechain{13}, .isOn = false};
+constexpr Compressor squeezed{.threshold = CompressorThreshold{-30},
+    .mix = CompressorMix{60},
+    .sidechain = listening.sidechain, // A preset does not change it.
+    .isOn = false};
 constexpr Reverb hall{.length = ReverbLength{4000}};
 
 Song songWithout(std::vector<int> places)
@@ -93,7 +97,7 @@ TEST_CASE("an effect moves from any rack to an empty place in any other with all
             CAPTURE(to);
             Editor editor{songWithout({from, to})};
             const Identity preset;
-            REQUIRE(editor.apply(setEffectAt(from, Compressor{.isOn = false})).ok());
+            REQUIRE(editor.apply(setEffectAt(from, listening)).ok());
             REQUIRE(editor.apply(chooseEffectPreset(from, squeezed, preset)).ok());
             const Song before = editor.song();
 
@@ -118,7 +122,7 @@ TEST_CASE("an effect that is dropped on another one changes places with it")
         CAPTURE(to);
         Editor editor{songWithout({from, to})};
         const Identity ofOne, ofOther;
-        REQUIRE(editor.apply(setEffectAt(from, Compressor{.isOn = false})).ok());
+        REQUIRE(editor.apply(setEffectAt(from, listening)).ok());
         REQUIRE(editor.apply(chooseEffectPreset(from, squeezed, ofOne)).ok());
         REQUIRE(editor.apply(setEffectAt(to, Reverb{})).ok());
         REQUIRE(editor.apply(chooseEffectPreset(to, hall, ofOther)).ok());

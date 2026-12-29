@@ -767,6 +767,36 @@ TEST_CASE("pictures of the pedal of the maximizer, alone and on the page")
     keepToLookAt(pedal("Master 4"), "maximizer-alone-off", 4.0f);
 }
 
+TEST_CASE("pictures of a bass that ducks with each kick, on the pedal and in the large view")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songForLargeViews()).ok());
+    const Compressor ducking{.threshold = CompressorThreshold{-24}, .sidechain = CompressorSidechain{1}};
+    for (const auto& command : {setEffect(2, NoEffect{}), setEffect(3, ducking), setSend(0, 3, Volume{0})})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    test::find<juce::Button>(page, "Show FX 4").onClick();
+    test::letTimeGoBy(300);
+    const auto keepSizes = [&](const juce::String& name) {
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, name + "-" + juce::String(size.x) + "x" + juce::String(size.y));
+            keepToLookAt(page, name + "-" + juce::String(size.x) + "x" + juce::String(size.y) + "-sharp", 2.0f);
+        }
+    };
+    keepSizes("sidechain-pedal");
+    test::find<juce::Button>(page, "Edit FX 4").onClick();
+    rig.app.workspace.togglePlay();
+    for (int step = 0; step < 44; ++step) {
+        rig.run(test::Rig::framesPerStep);
+        if (step % 4 == 3)
+            test::letTimeGoBy(60);
+    }
+    keepSizes("sidechain-large");
+}
+
 TEST_CASE("pictures of the large views of a compressor and of a filter while a song plays")
 {
     for (const auto& [kind, place, bothNames] : {std::tuple{"compressor", "FX 4", "Shark Bite (Compressor)"},
@@ -959,6 +989,56 @@ TEST_CASE("pictures of the pump view while a song plays, then with Shift turned,
     REQUIRE(rig.app.workspace.change(setEffect(0, Pumper{.isOn = false})));
     playOn(6);
     CHECK(isOther(keep("off"), shifted));
+}
+
+TEST_CASE("pictures of the rings of a pumper on a beat and between two beats")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    Song song = songForLargeViews();
+    song.effects = {Pumper{}, Compressor{}, Reverb{}};
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    page.setSize(1280, 800);
+    buttonWithText(page, "Mixer").onClick();
+    auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
+    const auto blueOf = [](mixer::EffectCard& card) {
+        const auto ring = card.createComponentSnapshot({350, 32, 45, 45});
+        int all = 0;
+        for (int x = 0; x < ring.getWidth(); ++x)
+            for (int y = 0; y < ring.getHeight(); ++y)
+                all += ring.getPixelAt(x, y).getBlue();
+        return all;
+    };
+    const auto blueWith = [&](float strength) {
+        mixer::EffectCard alone{1};
+        alone.setSize(pedal.getWidth(), pedal.getHeight());
+        alone.show(Pumper{});
+        alone.glow(strength);
+        return blueOf(alone);
+    };
+    const int bright = blueWith(0.95f), soft = blueWith(0.45f);
+    REQUIRE(soft < bright);
+    rig.app.workspace.togglePlay();
+    const auto playUntil = [&](const std::function<bool()>& isThere) {
+        for (int look = 0; look < 60 && !isThere(); ++look) {
+            rig.run(2400);
+            test::letTimeGoBy(50);
+        }
+        CHECK(isThere());
+    };
+    const auto keep = [&](const juce::String& moment) {
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, "pumper-rings-" + moment + "-" + juce::String(size.x) + "x" + juce::String(size.y),
+                         2.0f);
+        }
+        keepToLookAt(pedal, "pumper-rings-" + moment, 4.0f);
+    };
+    playUntil([&] { return blueOf(pedal) <= soft; });
+    keep("between-beats");
+    playUntil([&] { return blueOf(pedal) >= bright; });
+    keep("on-a-beat");
 }
 
 TEST_CASE("pictures of an EQ on the shelf, and of its large view with a band that a press on its point has chosen")

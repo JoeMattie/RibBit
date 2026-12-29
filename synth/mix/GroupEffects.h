@@ -4,6 +4,7 @@
 #include "synth/mix/EffectChain.h"
 #include "synth/mix/ExtraDelay.h"
 #include "synth/mix/HeardEffects.h"
+#include "synth/mix/Sidechains.h"
 #include "synth/mix/StereoBlock.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/voices/Leftovers.h"
@@ -36,13 +37,14 @@ public:
     int delayFrames(const HeardGroups& wanted) const;
     static int mostDelayFrames(double sampleRate) { return EffectChain::mostDelayFrames(sampleRate, Rack::group1); }
 
-    /// First in each block. `tracks` are as they come out of the effects of the rack, and stay like that. `place` is as
-    /// in EffectRack::filter().
+    /// First in each block. `tracks` are as they come out of the effects of the rack, and stay like that. `place` and
+    /// `sidechains` are as in EffectRack::filter().
     void letThrough(const TrackBlocks& tracks,
         const HeardGroups& wanted,
         double stepFrames,
         const std::optional<PlaceInPattern>& place,
-        const EffectsOnScreen& onScreen = {});
+        const EffectsOnScreen& onScreen = {},
+        const Sidechains& sidechains = {});
 
     /// Whether the groups have gone through their effects in this block. If so, no track goes into the mix by itself.
     bool isInUse() const { return isUsed; }
