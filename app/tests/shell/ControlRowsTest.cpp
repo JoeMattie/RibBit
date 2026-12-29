@@ -54,7 +54,7 @@ struct RowsPage : PageWithButtons {
     }
 
     ControlsArea& controls = *all<ControlsArea>().front();
-    juce::Component& message = find<juce::Component>(controls, "Message");
+    juce::Component& message = find<juce::Component>(page, "Message");
 };
 
 bool isInOrder(const std::vector<juce::Rectangle<float>>& row)
@@ -255,28 +255,63 @@ TEST_CASE("over the open mixer, a message leaves Arm free, and the first click t
     }
 }
 
-TEST_CASE("on the back, a message goes to the upper row while a panel covers the lower one")
+TEST_CASE("a message covers no control, and nothing moves because of it, whatever is open")
 {
-    RowsPage rig;
-    rig.workspace.showSide(PatternSide::automation);
-    for (const char* text : {"The tempo stays.", "An automation note cannot change this. Switch Armed off first."}) {
-        CAPTURE(text);
-        rig.workspace.say(text);
-        const auto isBeside = [&rig](const char* button) {
-            return juce::approximatelyEqual(rig.placeOf(rig.message).getY(), rig.placeOfButton(button).getY());
-        };
-        REQUIRE(isBeside("Faster"));
-        rig.openPanel("Edit");
-        CHECK(isBeside("Record"));
-        CHECK(rig.page.getComponentAt(rig.placeOf(rig.message).getCentre()) == &rig.message);
-        rig.type(juce::KeyPress::escapeKey);
-        REQUIRE_FALSE(rig.isPanelOpen());
-        CHECK(isBeside("Faster"));
+    // The name of the song and the logo above it, which are only there to look at.
+    const auto mayBeBehind = [](const juce::Component& part) {
+        const auto& title = part.getTitle();
+        return title == "Files" || title == "RibBit" || title.startsWith("Song title");
+    };
+    for (const auto size : sizes)
+        for (const auto side : {PatternSide::notes, PatternSide::automation})
+            for (const juce::String open : {"", "Mixer", "Edit", "Song", "Settings"}) {
+                CAPTURE(size.x);
+                CAPTURE((side == PatternSide::automation));
+                CAPTURE(open);
+                RowsPage rig;
+                rig.setPageSize(size);
+                rig.workspace.showSide(side);
+                if (open == "Settings")
+                    rig.clickButton("Options"); // Which has the button for them.
+                if (open.isNotEmpty())
+                    rig.openPanel(open);
+                const auto before = rig.places();
+                rig.workspace.say("An automation note cannot change this. Switch Armed off first.");
+                REQUIRE(rig.message.isVisible());
+                CHECK(rig.places() == before);
+                const auto place = rig.placeOf(rig.message).reduced(0.01f);
+                const auto inside = place.reduced(2);
+                for (const auto point : {inside.getTopLeft(), inside.getCentre(), inside.getBottomRight()})
+                    CHECK(rig.page.getComponentAt(point) == &rig.message);
+                const auto& areas = *rig.message.getParentComponent();
+                for (const auto* part : rig.all<juce::Component>())
+                    if (part != &rig.message && areas.isParentOf(part) && part->isShowing() &&
+                        rig.placeOf(*part).intersects(place))
+                        CHECK_MESSAGE(mayBeBehind(*part), part->getTitle() << " " << part->getName());
+            }
+}
+
+TEST_CASE("the wheel changes Velocity at once after a song or a sound is saved, while the message says so")
+{
+    for (const auto size : sizes) {
+        CAPTURE(size.x);
+        RowsPage rig;
+        rig.setPageSize(size);
+        auto& velocity = find<juce::Slider>(rig.controls, "Velocity");
+        const auto before = velocity.getValue();
+        rig.workspace.say("Saved Night bus.rib.");
+        REQUIRE(rig.message.isVisible());
+        constexpr float oneNotch = 60.0f / 256.0f;
+        rig.window.turnWheelAt(velocity, velocity.getLocalBounds().toFloat().getCentre(),
+                               {0.0f, -oneNotch, false, false, false}, rig.time += 1000);
+        deliverMessages();
+        rig.deliverChanges();
+        CHECK(velocity.getValue() == before - 1);
         CHECK(rig.message.isVisible());
     }
 }
 
-TEST_CASE("on the back, the row of the mixer holds a message, and the page has it again when the mixer closes")
+TEST_CASE("on the back, a message leaves the row of the mixer free and stays while the mixer closes and opens")
 {
     for (const auto size : sizes)
         for (const char* text : {"The tempo stays.", "An automation note cannot change this. Switch Armed off first.",
@@ -302,9 +337,7 @@ TEST_CASE("on the back, the row of the mixer holds a message, and the page has i
             rig.type(juce::KeyPress::escapeKey);
             REQUIRE_FALSE(rig.isPanelOpen());
             CHECK(isInFront());
-            CHECK(rig.message.getParentComponent() == &rig.controls);
             rig.clickButton("Mixer");
             CHECK(isInFront());
-            CHECK(rig.message.getParentComponent() != &rig.controls);
         }
 }

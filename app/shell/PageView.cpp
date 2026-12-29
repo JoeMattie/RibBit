@@ -1,6 +1,7 @@
 #include "../about/Logo.h"
 #include "../controls/ControlsArea.h"
 #include "../controls/LeftShelf.h"
+#include "../controls/ShortMessage.h"
 #include "../controls/Tooltips.h"
 #include "../controls/WindowKeys.h"
 #include "../files/FilesArea.h"
@@ -74,6 +75,8 @@ public:
             juce::AccessibilityHandler::postAnnouncement(text,
                                                          juce::AccessibilityHandler::AnnouncementPriority::medium);
         };
+        message.setBounds(bounds.message);
+        addChildComponent(message);
         // Right after the start the window itself has the focus, and when a button goes grey, JUCE takes the focus from
         // it and gives it to nobody. Tab would do nothing then.
         keys.onDown = [this](const juce::KeyPress& key) {
@@ -113,7 +116,6 @@ public:
             focusedBeforeQuestion = focusedBeforePanel; // The question that is in front stays.
         panel.reset();
         context.workspace.setGridCovered(false);
-        controls.placeMessage();
         const bool wasWindow = std::exchange(isWindowOpen, false);
         if (wasWindow)
             pauseClicks();
@@ -182,13 +184,6 @@ public:
         keyGuide = std::make_unique<KeyGuide>(*this, [](char place) { return systemLetterAt(place); });
         addAndMakeVisible(*keyGuide);
     }
-
-    bool coversLowerRow() const override
-    {
-        return panel != nullptr && panel->covers(controls.getBounds());
-    }
-
-    juce::Component* rowOverControls() const override { return panel != nullptr ? panel->rowOverControls() : nullptr; }
 
     void takeSkin(const juce::File& file)
     {
@@ -276,7 +271,6 @@ private:
         panel->place(titlePart, contentPart, layout::areaBounds().grid, layout::areaBounds().panelRow);
         context.workspace.setGridCovered(panel->coversGrid());
         addAndMakeVisible(*panel);
-        controls.placeMessage();
         guardKeys();
         if (question == nullptr)
             return focusPanel();
@@ -376,6 +370,7 @@ private:
     }
 
     AppContext context;
+    ShortMessage message{context.workspace}; // Before the areas, so that it hears what they say when they begin.
     FilesArea files{context};
     SongsArea songs{context};
     GridArea grid{context};
