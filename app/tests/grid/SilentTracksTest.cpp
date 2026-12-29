@@ -169,6 +169,38 @@ TEST_CASE("the grid marks every track that mute or solo silences, and says why")
                             " are silent because another track is on solo.");
 }
 
+TEST_CASE("the grid also marks tracks that are silent together with others, and says so")
+{
+    GridWithTracks t;
+    t.change(setTrackGroupMuted(1, true));
+    CHECK(t.marked() == allBut({0, 1, 2, 3, 8, 9, 10, 11, 12, 13, 14, 15}));
+    CHECK(t.spoken() == "Tracks 5, 6, 7 and 8 are muted.");
+    CHECK(t.tooltip(4) == "Track 5 is muted together with tracks 5-8.");
+    CHECK(t.tooltip(3).isEmpty());
+
+    t.mute(6);
+    CHECK(t.tooltip(6) == "Track 7 is muted, also together with tracks 5-8.");
+    t.solo(5); // Mute wins, also over a solo of its own.
+    CHECK(t.marked() == all());
+    CHECK(t.tooltip(5) == "Track 6 is muted together with tracks 5-8.");
+    CHECK(t.tooltip(6) == "Track 7 is muted, also together with tracks 5-8, and another track is on solo.");
+    CHECK(t.tooltip(0) == "Track 1 is silent because another track is on solo.");
+
+    t.change(setTrackGroupMuted(1, false));
+    CHECK(t.marked() == allBut({5}));
+    CHECK(t.tooltip(6) == "Track 7 is muted, and another track is on solo.");
+    t.change(setTrackGroupSolo(3, true));
+    CHECK(t.marked() == allBut({5, 12, 13, 14, 15}));
+    t.goBack();
+    CHECK(t.marked() == allBut({5}));
+
+    t.solo(5, false);
+    t.mute(6, false);
+    t.change(setTrackGroupVolume(1, Volume{0}));
+    CHECK(t.marked() == Silent{});
+    CHECK(t.spoken().isEmpty());
+}
+
 TEST_CASE("the signs follow Undo, Redo and another song")
 {
     GridWithTracks t;
