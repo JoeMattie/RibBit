@@ -136,7 +136,7 @@ std::shared_ptr<const PedalDesign> stereoPumper()
         if (!isSwitchedOn(effect))
             return name.draw(g, placeOfName, withoutLight);
         const auto* pumper = std::get_if<Pumper>(&effect);
-        const auto points = sound.showsPump && pumper != nullptr
+        const auto points = sound.view == ViewOfPumper::pump && pumper != nullptr
                                 ? pumpView(*pumper, sound.round)
                                 : frogs.picture(sound.halfSteps.value_or(restingFrogs) % frogs.count());
         drawGlow(g, {left, top, width, height}, frogs, points, sound.stereoLevel);
