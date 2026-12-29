@@ -289,6 +289,13 @@ void EffectCard::openMouth(bool isOpen)
         repaint(pedal->frog);
 }
 
+void EffectCard::showEchoes(std::optional<EchoLights> lights)
+{
+    const auto before = std::exchange(sound.echoes, std::move(lights));
+    if (before != sound.echoes && delay() != nullptr && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
 void EffectCard::setSampleRate(double rate)
 {
     if (!juce::exactlyEqual(std::exchange(sound.sampleRate, rate), rate) && pedal != nullptr)

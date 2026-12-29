@@ -196,7 +196,8 @@ void EffectRack::addTo(StereoBlock out,
     const HeardRack& wanted,
     double stepFrames,
     WatchedPlaces* watchedReverbs,
-    WatchedSends* watchedSends)
+    WatchedSends* watchedSends,
+    WatchedDelays* watchedDelays)
 {
     for (std::size_t number = 0; number < places.size(); ++number) {
         Place& place = places[number];
@@ -207,16 +208,21 @@ void EffectRack::addTo(StereoBlock out,
             && isSwitchedOn(place.effect);
         float loudest = 0;
         const bool isOnScreen = watchedSends != nullptr && watchedSends->isWatched(number);
+        LoudnessOfSides intoDelay;
         if (takesSends(place.effect)) {
             const StereoBlock in = twoSides(incoming, out.frames());
             const bool isUsed = collect(place, heard, in);
             if (isOnScreen)
                 showWhatGoesIn(*watchedSends, in, fullLevel, stepFrames / sampleRate);
+            if (watchedDelays != nullptr && std::holds_alternative<HeardDelay>(place.effect))
+                intoDelay = in.loudestOfSides();
             if (isUsed || !place.isSilent())
                 place.addTo(out, in, stepFrames, showsLoudness ? &loudest : nullptr);
         }
         if (watchedReverbs != nullptr && !std::holds_alternative<HeardAmp>(place.effect))
             watchedReverbs->show(number, loudest / fullLevel, loudest / fullLevel);
+        if (watchedDelays != nullptr)
+            watchedDelays->show(number, intoDelay / fullLevel);
     }
     leftovers.addTo(out);
     isFirstBlock = false;

@@ -232,7 +232,13 @@ Levels Mixer::mix(const MixSettings& settings,
                 std::abs(right + earlier[track].right[frame])});
         }
     }
-    effects.addTo(out, tracks, settings.rack, settings.stepFrames, settings.onScreen.reverbs, settings.onScreen.sends);
+    effects.addTo(out,
+        tracks,
+        settings.rack,
+        settings.stepFrames,
+        settings.onScreen.reverbs,
+        settings.onScreen.sends,
+        settings.onScreen.delays);
     groups.addTo(out);
     masterEffects.letThrough(
         out, settings.masterEffects, settings.stepFrames, settings.place, settings.onScreen);

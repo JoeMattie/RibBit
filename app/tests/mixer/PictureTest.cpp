@@ -8,7 +8,9 @@
 #include "core/model/Racks.h"
 #include "look/Skins.h"
 #include "mixer/EffectCard.h"
+#include "mixer/MixerPanel.h"
 #include "mixer/TrackStrip.h"
+#include "mixer/pedals/GlassDelay.h"
 #include "mixer/pedals/GrandTouringAmp.h"
 #include "synth/instruments/Presets.h"
 #include "tests/support/Songs.h"
@@ -48,6 +50,23 @@ juce::Button& buttonWithText(juce::Component& parent, const juce::String& text)
     };
     search(parent);
     REQUIRE_MESSAGE(found, "No button says ", text);
+    return *found;
+}
+
+// The only one of its kind on the page.
+template <typename Kind>
+Kind& partOf(juce::Component& parent)
+{
+    Kind* found = nullptr;
+    const std::function<void(juce::Component&)> search = [&](juce::Component& component) {
+        for (auto* child : component.getChildren()) {
+            if (auto* part = dynamic_cast<Kind*>(child))
+                found = part;
+            search(*child);
+        }
+    };
+    search(parent);
+    REQUIRE(found != nullptr);
     return *found;
 }
 
@@ -316,6 +335,61 @@ TEST_CASE("pictures of a tube drive while a song plays, at a kick and before the
     for (int x = 0; x < loud.getWidth(); ++x)
         differs += loud.getPixelAt(x, 18) != quiet.getPixelAt(x, 18) ? 1 : 0;
     CHECK(differs > 20);
+}
+
+TEST_CASE("pictures of a delay while a song plays, when two echoes are heard and when none is")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    Song song = songForLargeViews();
+    song.tempo = Tempo{60};
+    for (int number = 0; number < 2; ++number)
+        for (int step = 1; step < stepCount; ++step) // One kick and then nothing, so that one can follow it.
+            song.patterns[static_cast<size_t>(number)].at({0, step}) = Slot{};
+    song.effects = {Delay{.left = EchoSteps{4}, .right = EchoSteps{6}, .repeats = Repeats{70}}, Reverb{}, Compressor{},
+                    TubeDrive{}};
+    song.tracks[0].sends[0] = Volume{100};
+    song.tracks[1].sends[0] = Volume{0};
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    page.setSize(1280, 800);
+    buttonWithText(page, "Mixer").onClick();
+    auto now = LiveEngine::Clock::now();
+    partOf<MixerPanel>(page).clock = [&now] { return now; };
+    const auto playOn = [&](int pictures) {
+        std::vector<float> left(2400), right(left.size());
+        for (int each = 0; each < pictures; ++each) {
+            rig.app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), now);
+            rig.model.refreshHeardPlayhead();
+            now += std::chrono::milliseconds{50};
+            test::letTimeGoBy(60);
+        }
+        rig.deliverChanges();
+    };
+    const auto keep = [&](const juce::String& moment) {
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, "delay-" + moment + "-" + juce::String(size.x) + "x" + juce::String(size.y));
+        }
+        auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
+        keepToLookAt(pedal, "delay-" + moment, 4.0f);
+        return pedal.createComponentSnapshot(mixer::glassDelay()->screen);
+    };
+    const auto atRest = keep("at-rest");
+    rig.app.workspace.togglePlay();
+    playOn(64); // A step has 5 of these pictures. After 12 steps, one hears the third echo left and the second right.
+    const auto loud = keep("loud");
+    playOn(13); // The next one comes after 16 steps.
+    const auto quiet = keep("quiet");
+    const auto brightPixelsOf = [](const juce::Image& picture) {
+        int bright = 0;
+        for (int y = 0; y < picture.getHeight(); ++y)
+            for (int x = 0; x < picture.getWidth(); ++x)
+                bright += picture.getPixelAt(x, y).getBrightness() > 0.85f ? 1 : 0;
+        return bright;
+    };
+    CHECK(brightPixelsOf(atRest) > brightPixelsOf(loud));
+    CHECK(brightPixelsOf(loud) > brightPixelsOf(quiet) + 10);
 }
 
 TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")

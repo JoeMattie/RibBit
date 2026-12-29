@@ -1,6 +1,8 @@
 #include "MixerPanel.h"
 #include "../synth/ToText.h"
 
+#include "StepOfSong.h"
+
 namespace iconsequence {
 
 using mixer::effectIn;
@@ -154,6 +156,7 @@ MixerPanel::~MixerPanel()
     context.engine.watchReverbs(false);
     context.engine.watchGates(false);
     context.engine.watchLoudnessIn(false);
+    context.engine.watchIntoDelays(false);
     context.sound.removeChangeListener(this);
     context.workspace.removeListener(this);
     context.songChanges.removeChangeListener(this);
@@ -845,6 +848,7 @@ void MixerPanel::showSong()
         showHeldBack();
         loudnessIn.clear();
         hits.forget();
+        echoes.forget();
         tones.rest();
     }
     closeLargeViewUnlessItFits(context.editor.song());
@@ -869,6 +873,7 @@ void MixerPanel::moveWithSound()
     followPlace(now);
     followGates(now);
     followHits(now);
+    followEchoes(now);
     tones.update(now, showsLessMovement());
     if (open)
         open->view.moveWithSound();
@@ -989,20 +994,47 @@ void MixerPanel::showOpenings()
         cards[place]->showOpening(openings.decibels()[static_cast<size_t>(place)]);
 }
 
-// While the song plays, the flaps of a tube drive move with what goes into it. They show what it does to the sound, so
-// they go on with less movement. At rest they show Drive.
+// The flaps of a tube drive move with what goes into it while the song plays, and after Stop until that has ended. They
+// show what it does to the sound, so they go on with less movement. At rest they show Drive.
 void MixerPanel::followHits(LiveEngine::Clock::time_point now)
 {
     const auto isOneInView = [this](const auto* card) { return card->hasFlaps() && shelf.isInView(*card); };
     context.engine.watchLoudnessIn(std::any_of(cards.begin(), cards.end(), isOneInView));
     loudnessIn.update(context.engine.takeLoudnessIn(), now, context.heard.delaySeconds());
-    const bool isPlaying = isPlayingNow(now);
-    if (isPlaying)
+    if (isMakingSound(context.engine, now))
         hits.follow(loudnessIn.decibels(), now);
     else
         hits.forget();
+    const bool isPlaying = isPlayingNow(now);
+    for (int place = 0; place < cards.size(); ++place) {
+        const auto index = static_cast<size_t>(place);
+        const bool isMoving = isPlaying || hits.isSounding(index);
+        cards[place]->showHit(isMoving ? std::optional{hits.shares()[index]} : std::nullopt);
+    }
+}
+
+// They go on with less movement as well. When the last echo has died away after Stop, the tube shows all echoes of its
+// delay again.
+void MixerPanel::followEchoes(LiveEngine::Clock::time_point now)
+{
+    const auto isOneInView = [this](const auto* card) { return card->delay() != nullptr && shelf.isInView(*card); };
+    context.engine.watchIntoDelays(std::any_of(cards.begin(), cards.end(), isOneInView));
+    const auto workedOut = context.engine.takeIntoDelays();
+    const bool hasBegun = !std::exchange(wasPlaying, context.workspace.isPlaying()) && wasPlaying;
+    const bool isSounding = isMakingSound(context.engine, now);
+    if (hasBegun || !isSounding)
+        echoes.forget(); // Play ends all that still rings.
+    if (isSounding)
+        echoes.follow(workedOut, now, context.heard.delaySeconds());
+    const bool isPlaying = isPlayingNow(now);
+    const auto step = mixer::secondsOfStep(context);
     for (int place = 0; place < cards.size(); ++place)
-        cards[place]->showHit(isPlaying ? std::optional{hits.shares()[static_cast<size_t>(place)]} : std::nullopt);
+        if (const auto* delay = cards[place]->delay()) {
+            const bool isRinging = echoes.letRing(static_cast<size_t>(place), *delay, step);
+            const bool isMoving = delay->isOn && (isPlaying || isRinging);
+            cards[place]->showEchoes(isMoving ? std::optional{echoes.lightsOf(static_cast<size_t>(place), *delay, step)}
+                                              : std::nullopt);
+        }
 }
 
 /// What Undo changes in another rack comes into view as well, unless the large view shows it already.

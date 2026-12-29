@@ -344,6 +344,26 @@ TEST_CASE("the screen gets how loud the sound is that goes into a Tube drive, wh
     CHECK(loudness.take() == LoudnessIntoPlaces{});
 }
 
+TEST_CASE("the screen gets how loud each side of the sound is that goes into a delay, which changes no sound")
+{
+    WatchedDelays delays;
+    delays.watch(true);
+    Chain unseen({Reverb{}, NoEffect{}, oneStep}), seen(unseen.effects);
+    seen.onScreen.delays = &delays;
+    const Sound loud = steady(longestBlock, zeroDecibels / 2); // It is over before the reverb begins.
+    CHECK((seen.play(loud) == unseen.play(loud)));
+    LoudnessIntoDelays expected{};
+    expected.left[effectPlaceCount + 2] = 0.5f;
+    expected.right[effectPlaceCount + 2] = 0.25f;
+    CHECK(delays.take() == expected);
+
+    std::get<Delay>(seen.effects[2]).isOn = false;
+    seen.play(steady(step));
+    delays.take();
+    seen.play(steady(longestBlock));
+    CHECK(delays.take() == LoudnessIntoDelays{});
+}
+
 TEST_CASE("the screen gets what comes out of a filter, too, and only while that one is watched")
 {
     const ChainPlaces effects{strong, onlyHigh};
