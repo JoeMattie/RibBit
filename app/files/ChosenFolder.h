@@ -3,7 +3,13 @@
 #include "DriveWait.h"
 #include "LatestAnswer.h"
 
+#include <filesystem>
+
 namespace iconsequence {
+
+// Whether `inner` is in `outer`, at any depth, in another upper or lower case. It also reads Windows paths on a Mac,
+// so that a test there can check another drive.
+bool isFolderInside(const std::filesystem::path& inner, const std::filesystem::path& outer);
 
 // Where new files of one kind go: into the usual folder, or into another one that the person has chosen in Settings.
 //

@@ -12,8 +12,10 @@
 #include "synth/mix/ReverbEffect.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
+#include "synth/mix/TremoloEffect.h"
 #include "synth/mix/TubeDriveEffect.h"
 #include "synth/mix/WatchedPlaces.h"
+#include "synth/mix/WatchedSends.h"
 #include "synth/voices/Leftovers.h"
 
 #include <array>
@@ -24,33 +26,35 @@
 namespace iconsequence {
 
 /// The rack of effects that all tracks share. Each place gets a share of every track, and only what its effect makes
-/// of that comes back. Through a filter, an EQ, a compressor, a tube drive, a fuzz, a pumper and a gate, the tracks go
-/// themselves. Safe on the sound thread, apart from the constructor.
+/// of that comes back. Through everything but a delay and a reverb, the tracks go themselves. Safe on the sound thread,
+/// apart from the constructor.
 class EffectRack {
 public:
     /// Allocates the memory for every kind of effect in every place. No block may be longer than `mostFrames`.
     EffectRack(double sampleRateToUse, int mostFrames);
 
-    /// Lets the tracks go through the filters, EQs, compressors, tube drives, fuzzes, pumpers and gates, one after the
-    /// other. Comes before addTo(), so that the other effects get what is left. `earlier` is what each track still
-    /// plays of the song before, and goes through those of that song. `place` is that of the first frame, for the
-    /// pumpers. No step may begin after that frame. It is empty while the song stands still. The last three are for the
+    /// Lets the tracks go through everything but the delays and reverbs, one after the other. Comes before addTo(), so
+    /// that those get what is left. `earlier` is what each track still plays of the song before, and goes through the
+    /// effects of that song. `place` is that of the first frame, for the pumpers and tremolos. No step may begin after
+    /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The last three are for the
     /// screen, if there is one.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         const HeardRack& wanted,
         const std::optional<PlaceInPattern>& place,
-        WatchedEq* watchedEq = nullptr,
+        double stepFrames,
+        WatchedSound* watchedSound = nullptr,
         WatchedPlaces* watchedCompressors = nullptr,
         WatchedCompressor* watchedCompressor = nullptr);
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
-    /// the length of a step now, also while the song is stopped. The last one is for the screen, if there is one.
+    /// the length of a step now, also while the song is stopped. The last two are for the screen, if there is one.
     void addTo(StereoBlock out,
         const TrackBlocks& heard,
         const HeardRack& wanted,
         double stepFrames,
-        WatchedPlaces* watchedReverbs = nullptr);
+        WatchedPlaces* watchedReverbs = nullptr,
+        WatchedSends* watchedSends = nullptr);
 
     /// Ends what still sounds in here with a short fade, and adds that end to `last`, which is shortFadeFrames() long.
     /// False when there is none. What begins now sounds the same each time, also in an export.
@@ -65,14 +69,15 @@ public:
     /// through, or that would click.
     void startAfresh() { startsAfresh = true; }
 
-    /// Whether a pumper has tracks, also one that is on its way out. It needs each step to begin with a block.
+    /// Whether a pumper or a tremolo has tracks, also one that is on its way out. They need each step to begin with a
+    /// block.
     bool goesBySteps() const;
 
     /// Whether anything can still come from addTo() without new sound.
     bool isRinging() const;
     bool isSilent() const;
-    /// The same, and each compressor and pumper has let go completely, and each gate is shut. That can take longer
-    /// than the last sound.
+    /// The same, and each compressor and pumper has let go completely, each gate is shut, and the next sound begins a
+    /// new wave of each tremolo. That can take longer than the last sound.
     bool isAtRest() const;
 
     /// What the tracks go through in one place. When another kind of effect comes there, they still take a moment to
@@ -83,9 +88,10 @@ public:
             , eq(sampleRate)
             , compressor(sampleRate)
             , tubeDrive(sampleRate)
-            , fuzz(sampleRate)
             , pumper(sampleRate)
             , gate(sampleRate)
+            , tremolo(sampleRate)
+            , fuzz(sampleRate)
         {
         }
         /// `zeroDecibels` is the level that a person sees as 0 dB. For tracks, it is fullLevel.
@@ -94,19 +100,21 @@ public:
             , eq(sampleRate)
             , compressor(sampleRate, zeroDecibels)
             , tubeDrive(sampleRate, zeroDecibels)
-            , fuzz(sampleRate, zeroDecibels)
             , pumper(sampleRate)
             , gate(sampleRate, zeroDecibels)
+            , tremolo(sampleRate)
+            , fuzz(sampleRate, zeroDecibels)
         {
         }
 
-        void follow(const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts);
+        void follow(
+            const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts, double stepFrames);
         /// Whatever holds no sound stands where it goes at once, unless something rings into it. `isQuiet` says whether
         /// nothing rings in the places before, and the answer says the same for the next place.
         bool arriveInSilence(bool isQuiet);
         void letThrough(const TrackBlocks& tracks,
             const std::optional<PlaceInPattern>& place,
-            WatchedEq* watchedEq = nullptr,
+            WatchedSound* watchedSound = nullptr,
             Squash* shown = nullptr,
             WatchedCompressor* watchedCompressor = nullptr);
         void turnDown(float gain);
@@ -115,18 +123,24 @@ public:
         void beginSteps() { eq.beginSteps(); }
         /// Whether it bends what goes through, or goes by how loud all of that is. Two sounds that go through one by
         /// one then do not add up to what both together would give.
-        bool needsWholeSound() const { return tubeDrive.isAnyUsed() || fuzz.isAnyUsed() || gate.isAnyUsed(); }
-        /// A compressor, a pumper and a gate hold no sound.
+        bool needsWholeSound() const { return tubeDrive.isAnyUsed() || gate.isAnyUsed() || fuzz.isAnyUsed(); }
+        /// See EffectRack::goesBySteps().
+        bool goesBySteps() const { return pumper.hasTracks() || tremolo.hasTracks(); }
+        /// The other ones hold no sound.
         bool isSilent() const { return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent() && fuzz.isSilent(); }
-        bool isAtRest() const { return isSilent() && compressor.isAtRest() && pumper.isAtRest() && gate.isAtRest(); }
+        bool isAtRest() const
+        {
+            return isSilent() && compressor.isAtRest() && pumper.isAtRest() && gate.isAtRest() && tremolo.isAtRest();
+        }
 
         FilterEffect filter;
         EqEffect eq;
         CompressorEffect compressor;
         TubeDriveEffect tubeDrive;
-        FuzzEffect fuzz;
         PumperEffect pumper;
         GateEffect gate;
+        TremoloEffect tremolo;
+        FuzzEffect fuzz;
     };
 
 private:

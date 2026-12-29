@@ -264,14 +264,14 @@ TEST_CASE("the screen gets what the effects do, in the places after those of the
     const Sound loud = steady(2 * step, zeroDecibels);
     Chain unseen(effects), seen(effects);
     WatchedPlaces compressors, reverbs;
-    WatchedEq eq;
+    WatchedSound sound;
     WatchedCompressor compressor;
     compressor.prepare(sampleRate);
     compressors.watch(true);
     reverbs.watch(true);
-    eq.watch(effectPlaceCount + 1);
+    sound.watch(effectPlaceCount + 1);
     compressor.watch(effectPlaceCount);
-    seen.onScreen = {.eq = &eq, .compressors = &compressors, .compressor = &compressor, .reverbs = &reverbs};
+    seen.onScreen = {.sound = &sound, .compressors = &compressors, .compressor = &compressor, .reverbs = &reverbs};
     CHECK((seen.play(loud) == unseen.play(loud)));
 
     const SquashOfPlaces squash = compressors.take();
@@ -284,9 +284,9 @@ TEST_CASE("the screen gets what the effects do, in the places after those of the
     const auto pieces = compressor.takeNew();
     REQUIRE_FALSE(pieces.empty());
     CHECK(pieces.back().before == doctest::Approx(1).epsilon(0.01));
-    REQUIRE(eq.framesHeard() == loud.size());
+    REQUIRE(sound.framesHeard() == loud.size());
     Sound left(256), right(256);
-    eq.copyNewest({left, right});
+    sound.copyNewest({left, right});
     CHECK(left.back() == squashed(loud).back());
 
     std::get<Compressor>(seen.effects[0]).isOn = false;
@@ -294,6 +294,26 @@ TEST_CASE("the screen gets what the effects do, in the places after those of the
     seen.play(steady(longestBlock, zeroDecibels));
     CHECK(compressors.take()[effectPlaceCount] == 0);
     CHECK(reverbs.take() == LoudnessOfPlaces{}); // Although it still rings out.
+}
+
+TEST_CASE("the screen gets what comes out of a filter, too, and only while that one is watched")
+{
+    const ChainPlaces effects{strong, onlyHigh};
+    Chain unseen(effects), seen(effects);
+    WatchedSound sound;
+    seen.onScreen.sound = &sound;
+    sound.watch(effectPlaceCount + 1);
+    const Sound heard = seen.play(tone(step));
+    CHECK((heard == unseen.play(tone(step))));
+    CHECK(loudest(heard) > 0.0001f);
+    REQUIRE(sound.framesHeard() == heard.size());
+    Sound left(heard.size()), right(left);
+    sound.copyNewest({left, right});
+    CHECK((left == heard));
+
+    sound.watch(1); // One in the rack.
+    seen.play(tone(step));
+    CHECK(sound.framesHeard() == heard.size());
 }
 
 TEST_CASE("the screen gets how loud a reverb is as a part of 0 dB")

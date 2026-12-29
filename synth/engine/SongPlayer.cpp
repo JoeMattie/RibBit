@@ -41,10 +41,10 @@ bool isGlide(const NoteEvent& event)
     return start && start->note.glide;
 }
 
-bool isPumperOn(const Effect& effect)
+/// Whether it follows the place in the song.
+bool goesByPlace(const Effect& effect)
 {
-    const auto* pumper = std::get_if<Pumper>(&effect);
-    return pumper && pumper->isOn;
+    return isSwitchedOn(effect) && (std::holds_alternative<Pumper>(effect) || std::holds_alternative<Tremolo>(effect));
 }
 
 Layer layerOf(const Touch& touch)
@@ -134,13 +134,13 @@ void SongPlayer::beginSlice(const Song& song)
     carryOutWaiting(song);
 }
 
-/// With automation or a pumper, every step begins with a slice, so that everything comes exactly on time. A pumper that
-/// has just been switched off or taken out needs that until it has let go.
+/// With automation, a pumper or a tremolo, every step begins with a slice, so that everything comes exactly on time. An
+/// effect that has just been switched off or taken out needs that until no track goes through it any more.
 int SongPlayer::framesOfSlice(const PlayableSong& song, int framesLeft) const
 {
     const int most = std::min(sliceFrames, framesLeft);
-    const bool goesBySteps = !song.automation().isEmpty() || std::ranges::any_of(song.song().effects, isPumperOn)
-        || std::ranges::any_of(song.song().masterEffects, isPumperOn) || mixer.goesBySteps();
+    const bool goesBySteps = !song.automation().isEmpty() || std::ranges::any_of(song.song().effects, goesByPlace)
+        || std::ranges::any_of(song.song().masterEffects, goesByPlace) || mixer.goesBySteps();
     if (!goesBySteps || sequencer.state() != PlayState::playing)
         return most;
     const std::int64_t untilNextStep = sequencer.framesLeftInStep(song.song());
@@ -176,12 +176,13 @@ Levels SongPlayer::renderSlice(
     const MixSettings settings{.faders = isAutomated ? heard.faders() : fadersOf(saved.tracks, saved.masterVolume),
         .rack = isAutomated ? heard.rack() : rackOf(saved),
         .stepFrames = stepFrames,
-        .masterEffects = chainOf(saved.masterEffects),
+        .masterEffects = isAutomated ? heard.masterEffects() : chainOf(saved.masterEffects),
         .place = placeSince(saved, out.frames()),
-        .onScreen = {.eq = watchedEq,
+        .onScreen = {.sound = watchedSound,
             .compressors = compressorsToShow(),
             .compressor = hasNotes() ? watchedCompressor : nullptr,
-            .reverbs = ifOnScreen(watchedReverbs)}};
+            .reverbs = ifOnScreen(watchedReverbs),
+            .sends = watchedSends}};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, saved.masterVolume}); // So that automation never hides the click.
 }

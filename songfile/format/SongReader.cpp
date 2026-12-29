@@ -7,6 +7,7 @@
 #include "songfile/format/FileWriter.h"
 #include "songfile/format/FilterNames.h"
 #include "songfile/format/OldSongs.h"
+#include "songfile/format/OriginNames.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundReader.h"
 #include "songfile/format/SoundText.h"
@@ -114,13 +115,15 @@ private:
     Eq readEq(const std::string& part, JsonValue source);
     void readEqBand(EqBand& band, const std::string& part, JsonValue source);
     TubeDrive readTubeDrive(const std::string& part, JsonValue source);
-    Fuzz readFuzz(const std::string& part, JsonValue source);
     Pumper readPumper(const std::string& part, JsonValue source);
     Gate readGate(const std::string& part, JsonValue source);
+    Tremolo readTremolo(const std::string& part, JsonValue source);
+    Fuzz readFuzz(const std::string& part, JsonValue source);
     Maximizer readMaximizer(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
     void fillInstruments(std::map<int, Instrument> found, bool listMissing);
+    SoundOrigin readOrigin(const std::string& part, FieldReader& fields);
     bool readSavedSounds();
     bool readPatterns(JsonValue list);
     ReadTracks readPattern(int number, FieldReader& fields);
@@ -375,12 +378,14 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readEq(part, fields.object("settings")));
     if (kind.text() == "tube_drive")
         return withSwitch(readTubeDrive(part, fields.object("settings")));
-    if (kind.text() == "fuzz")
-        return withSwitch(readFuzz(part, fields.object("settings")));
     if (kind.text() == "pumper")
         return withSwitch(readPumper(part, fields.object("settings")));
     if (kind.text() == "gate")
         return withSwitch(readGate(part, fields.object("settings")));
+    if (kind.text() == "tremolo")
+        return withSwitch(readTremolo(part, fields.object("settings")));
+    if (kind.text() == "fuzz")
+        return withSwitch(readFuzz(part, fields.object("settings")));
     if (kind.text() == "maximizer")
         return withSwitch(readMaximizer(part, fields.object("settings")));
     if (const auto laterKind = kind.text())
@@ -505,20 +510,6 @@ TubeDrive SongReader::readTubeDrive(const std::string& part, JsonValue source)
     return drive;
 }
 
-Fuzz SongReader::readFuzz(const std::string& part, JsonValue source)
-{
-    Fuzz fuzz;
-    if (!source.exists())
-        return fuzz;
-    FieldReader fields(source, {"drive", "fuzz", "tone", "volume"});
-    fuzz.drive = fields.bounded("drive", fuzz.drive);
-    fuzz.fuzz = fields.bounded("fuzz", fuzz.fuzz);
-    fuzz.tone = fields.bounded("tone", fuzz.tone);
-    fuzz.volume = readParts(fields, "volume", fuzz.volume, 2);
-    notes.add(part, fields);
-    return fuzz;
-}
-
 Pumper SongReader::readPumper(const std::string& part, JsonValue source)
 {
     Pumper pumper;
@@ -553,6 +544,36 @@ Gate SongReader::readGate(const std::string& part, JsonValue source)
     return gate;
 }
 
+Tremolo SongReader::readTremolo(const std::string& part, JsonValue source)
+{
+    Tremolo tremolo;
+    if (!source.exists())
+        return tremolo;
+    FieldReader fields(source, {"sync", "speed_steps", "speed_hz", "depth", "shape", "stereo"});
+    tremolo.sync = fields.flag("sync", tremolo.sync);
+    tremolo.steps = fields.bounded("speed_steps", tremolo.steps);
+    tremolo.speed = readParts(fields, "speed_hz", tremolo.speed, 10);
+    tremolo.depth = fields.bounded("depth", tremolo.depth);
+    tremolo.shape = fields.bounded("shape", tremolo.shape);
+    tremolo.stereo = fields.bounded("stereo", tremolo.stereo);
+    notes.add(part, fields);
+    return tremolo;
+}
+
+Fuzz SongReader::readFuzz(const std::string& part, JsonValue source)
+{
+    Fuzz fuzz;
+    if (!source.exists())
+        return fuzz;
+    FieldReader fields(source, {"drive", "fuzz", "tone", "volume"});
+    fuzz.drive = fields.bounded("drive", fuzz.drive);
+    fuzz.fuzz = fields.bounded("fuzz", fuzz.fuzz);
+    fuzz.tone = fields.bounded("tone", fuzz.tone);
+    fuzz.volume = readParts(fields, "volume", fuzz.volume, 2);
+    notes.add(part, fields);
+    return fuzz;
+}
+
 Maximizer SongReader::readMaximizer(const std::string& part, JsonValue source)
 {
     Maximizer maximizer;
@@ -585,7 +606,7 @@ bool SongReader::readInstruments()
     std::map<int, Instrument> found;
     int leftOut = 0;
     for (const JsonMember& member : list.members()) {
-        FieldReader fields(member.value, {"number", "colour", "name", "drum", "synthVersion", "settings"});
+        FieldReader fields(member.value, {"number", "colour", "from", "name", "drum", "synthVersion", "settings"});
         const auto number = fields.exact("number", InstrumentNumber::lowest, InstrumentNumber::highest);
         if (!number || found.contains(*number)) {
             ++leftOut;
@@ -596,13 +617,44 @@ bool SongReader::readInstruments()
         if (!sound)
             return false;
         sound->colour = fields.colour("colour");
+        auto& origin = song.origins.value.emplace_back(readOrigin(part, fields));
+        origin.sound = sound->sound;
+        origin.origin = sound->origin;
         found.emplace(*number, std::move(*sound));
         notes.add(part, fields);
     }
     notes.addLeftOut(leftOut, "instrument without a valid number of its own",
                      "instruments without a valid number of their own");
     fillInstruments(std::move(found), !list.exists());
+    // The app writes the field for one instrument or more, or for none at all.
+    if (std::ranges::all_of(song.origins.value,
+                            [](const SoundOrigin& origin) { return origin.place == SoundOrigin::Place::none; }))
+        song.origins.value.clear();
     return true;
+}
+
+/// A wrong one is unknown, so that nothing is ever written over a sound because of it.
+SoundOrigin SongReader::readOrigin(const std::string& part, FieldReader& fields)
+{
+    SoundOrigin origin{.place = SoundOrigin::Place::none};
+    if (!fields.has("from"))
+        return origin;
+    origin.place = SoundOrigin::Place::unknown;
+    const JsonValue source = fields.object("from");
+    if (!source.exists())
+        return origin;
+    FieldReader from(source, {"place", "name"});
+    if (from.has("place") || from.has("name")) {
+        const auto place = from.any("place").text();
+        const std::string name = from.text("name", longestInstrumentName, "");
+        for (const auto kept : {SoundOrigin::Place::own, SoundOrigin::Place::song})
+            if (place == nameInFile(kept) && !name.empty())
+                origin = {.place = kept, .name = name};
+        if (!origin.isKept())
+            from.markRepaired("place");
+    }
+    notes.add(part + ", its kept sound", from);
+    return origin;
 }
 
 /// Puts the instruments in a row. A gap gets the starting sound, and so does a song without any instrument. In

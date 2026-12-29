@@ -83,6 +83,12 @@ constexpr EffectControl ofPumper(std::string_view setting, SlideBy slides, int p
     return control<member>("pumper", setting, slides, partsInOne, pumperVersion);
 }
 
+template <auto member>
+constexpr EffectControl ofTremolo(std::string_view setting, SlideBy slides, int partsInOne = 1)
+{
+    return control<member>("tremolo", setting, slides, partsInOne, tremoloVersion);
+}
+
 constexpr std::array<EffectControl, effectControlCount> all{
     choice<&Delay::isOn, offAndOn>("delay", "on"),
     control<&Delay::left>("delay", "left", SlideBy::jump),
@@ -128,11 +134,6 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&TubeDrive::drive>("tube_drive", "drive", SlideBy::even, 1, tubeDriveVersion),
     control<&TubeDrive::tone>("tube_drive", "tone", SlideBy::even, 1, tubeDriveVersion),
     control<&TubeDrive::volume>("tube_drive", "volume", SlideBy::even, 2, tubeDriveVersion),
-    choice<&Fuzz::isOn, offAndOn>("fuzz", "on", fuzzVersion),
-    control<&Fuzz::drive>("fuzz", "drive", SlideBy::even, 1, fuzzVersion),
-    control<&Fuzz::fuzz>("fuzz", "fuzz", SlideBy::even, 1, fuzzVersion),
-    control<&Fuzz::tone>("fuzz", "tone", SlideBy::even, 1, fuzzVersion),
-    control<&Fuzz::volume>("fuzz", "volume", SlideBy::even, 2, fuzzVersion),
     choice<&Pumper::isOn, offAndOn>("pumper", "on", pumperVersion),
     ofPumper<&Pumper::depth>("depth", SlideBy::even),
     ofPumper<&Pumper::steps>("speed_steps", SlideBy::jump),
@@ -148,6 +149,18 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&Gate::attack>("gate", "attack_ms", SlideBy::octaves, 1, gateVersion),
     control<&Gate::hold>("gate", "hold_ms", SlideBy::octaves, 1, gateVersion),
     control<&Gate::release>("gate", "release_ms", SlideBy::octaves, 1, gateVersion),
+    choice<&Tremolo::isOn, offAndOn>("tremolo", "on", tremoloVersion),
+    ofTremolo<&Tremolo::steps>("speed_steps", SlideBy::jump),
+    ofTremolo<&Tremolo::speed>("speed_hz", SlideBy::octaves, 10),
+    choice<&Tremolo::sync, offAndOn>("tremolo", "sync", tremoloVersion),
+    ofTremolo<&Tremolo::depth>("depth", SlideBy::even),
+    ofTremolo<&Tremolo::shape>("shape", SlideBy::even),
+    ofTremolo<&Tremolo::stereo>("stereo", SlideBy::even),
+    choice<&Fuzz::isOn, offAndOn>("fuzz", "on", fuzzVersion),
+    control<&Fuzz::drive>("fuzz", "drive", SlideBy::even, 1, fuzzVersion),
+    control<&Fuzz::fuzz>("fuzz", "fuzz", SlideBy::even, 1, fuzzVersion),
+    control<&Fuzz::tone>("fuzz", "tone", SlideBy::even, 1, fuzzVersion),
+    control<&Fuzz::volume>("fuzz", "volume", SlideBy::even, 2, fuzzVersion),
     choice<&Maximizer::isOn, offAndOn>("maximizer", "on", maximizerVersion),
     control<&Maximizer::loudness>("maximizer", "loudness", SlideBy::even, 2, maximizerVersion),
     control<&Maximizer::ceiling>("maximizer", "ceiling", SlideBy::even, 2, maximizerVersion),

@@ -973,6 +973,22 @@ TEST_CASE("the panel may close while a box is held, and that ends the step to un
     CHECK_FALSE(rig.app.editor.canUndo());
 }
 
+namespace {
+// Where a press goes to it. The glass of a pedal is smaller than its bounds, which have room for the rings around it.
+juce::Rectangle<int> pressable(juce::Component& component)
+{
+    auto* glass = dynamic_cast<mixer::GlassButton*>(&component);
+    if (glass == nullptr)
+        return component.getLocalBounds();
+    juce::Rectangle<int> all;
+    for (int y = 0; y < glass->getHeight(); ++y)
+        for (int x = 0; x < glass->getWidth(); ++x)
+            if (glass->hitTest(x, y))
+                all = all.getUnion({x, y, 1, 1});
+    return all;
+}
+} // namespace
+
 TEST_CASE("every box lies in its part of the mixer, and none covers another")
 {
     EffectsRig rig;
@@ -992,7 +1008,7 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
                 if (dynamic_cast<juce::Slider*>(child) != nullptr || dynamic_cast<juce::Button*>(child) != nullptr ||
                     dynamic_cast<juce::Label*>(child) != nullptr) {
                     if (child->isVisible())
-                        places.push_back(part.getLocalArea(child, child->getLocalBounds()));
+                        places.push_back(part.getLocalArea(child, pressable(*child)));
                 } else if (child->isVisible()) {
                     collect(*child);
                 }
@@ -1011,8 +1027,8 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
     // Each track has a fader, a number, MUTE and SOLO beside its sends, and Master the first two and its places. The
     // name of each place leads to its effect, because not all of them are in view.
     CHECK(check(rig.board()) == trackCount * (effectPlaceCount + 4) + 2 + chainPlaceCount + effectPlaceCount);
-    // Two delays, a reverb with Sync, a fuzz, a filter with three types, a tube drive, a gate, and a compressor with
-    // its glass and Edit. Each has On and Remove.
+    // Two delays, a reverb with Sync, a fuzz, a filter with three types and a glass, a tube drive, a gate, and a
+    // compressor with its glass and Edit. Each has On and Remove.
     auto& allOnShelf = *test::find<mixer::EffectCard>(*rig.panel, "FX 1").getParentComponent();
-    CHECK(check(allOnShelf) == 2 * 7 + 8 + 6 + 7 + 5 + 6 + 9);
+    CHECK(check(allOnShelf) == 2 * 7 + 8 + 6 + 8 + 5 + 6 + 9);
 }
