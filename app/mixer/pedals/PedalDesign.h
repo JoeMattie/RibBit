@@ -98,7 +98,11 @@ void drawFocusOnPedal(juce::Graphics&, juce::Rectangle<int> field, float corner 
 // A ring like that along any line, such as the edge of a glass.
 void drawEdgeOnPedal(juce::Graphics&, const juce::Path& line, juce::Colour);
 
-// The same as for the keyboard, for the mark of an automation note.
-void drawInNoteOnPedal(juce::Graphics&, juce::Rectangle<int> field, float corner = look::size::corner);
+// What stands around a control: that ring, the edge of what an automation note changes, or both, with the ring inside.
+struct EdgesOnPedal {
+    bool hasKeyboard = false;
+    bool isInNote = false;
+};
+void drawEdgesOnPedal(juce::Graphics&, juce::Rectangle<int> field, EdgesOnPedal, float corner = look::size::corner);
 
 } // namespace iconsequence::mixer

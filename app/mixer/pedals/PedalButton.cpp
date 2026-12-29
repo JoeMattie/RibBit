@@ -23,14 +23,7 @@ void PedalButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
         g.setFont(design->fontOfButtons());
         drawOnPedal(g, letters, getButtonText(), inside, juce::Justification::centred);
     }
-    if (hasKeyboardFocus(false))
-        drawFocusOnPedal(g, getLocalBounds());
-}
-
-void PedalButton::paintOverChildren(juce::Graphics& g)
-{
-    if (hasPurpleEdge())
-        drawInNoteOnPedal(g, getLocalBounds());
+    drawEdgesOnPedal(g, getLocalBounds(), {.hasKeyboard = hasKeyboardFocus(false), .isInNote = hasPurpleEdge()});
 }
 
 } // namespace iconsequence::mixer
