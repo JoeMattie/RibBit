@@ -735,7 +735,10 @@ TEST_CASE("while a reverb is held, nothing new gets one, but what came before st
 TEST_CASE("a held reverb takes no notice of Length, Gap and the cuts, and rings out with them when it is let go")
 {
     const Reverb start{.length = ReverbLength{3000}};
-    const Reverb wanted{.length = ReverbLength{500}, .gap = ReverbGap{100}, .lowCut = LowCut{900}, .highCut = HighCut{900}};
+    const Reverb wanted{.length = ReverbLength{500},
+        .gap = ReverbGap{100},
+        .lowCut = LowCut{900},
+        .highCut = HighCut{900}};
     ReverbEffect one(sampleRate), other(sampleRate);
     for (ReverbEffect* effect : {&one, &other}) {
         reverbOf(*effect, start, noise(1));
