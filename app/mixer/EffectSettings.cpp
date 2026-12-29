@@ -282,7 +282,7 @@ EffectKind compressor()
         {
             {{setting<&Compressor::threshold>(
                 "threshold", "Threshold",
-                "Sounds that are louder than this get quieter. At 0 dB, a track fills its level meter",
+                "Sounds that are louder than this get quieter. At 0 dB, a track or the song fills its level meter",
                 wholeDecibels)}},
             {{setting<&Compressor::ratio>("ratio", "Ratio",
                                           "How much quieter they get. At 4:1, 4 dB over Threshold become 1 dB. At "
@@ -370,6 +370,7 @@ EffectKind eq()
     kind.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
         return std::make_unique<EqView>(context);
     };
+    kind.behindEdit = "Frequency and Q of all bands"; // Each Gain has a slider on the pedal.
     return kind;
 }
 

@@ -28,6 +28,11 @@ bool usesEffects(const Song& song)
         || std::ranges::any_of(song.tracks, [](const TrackSettings& track) { return track.sends != noSends; });
 }
 
+bool hasMasterEffect(const Song& song)
+{
+    return song.masterEffects != ChainPlaces{};
+}
+
 int versionFor(const Effect& effect)
 {
     if (std::holds_alternative<Reverb>(effect))
@@ -65,7 +70,7 @@ private:
     void writeSongFields(const Song& song);
     void writeShape();
     void writeTrack(const TrackSettings& track);
-    void writeEffects(const EffectPlaces& effects);
+    void writeEffects(std::span<const Effect> effects);
     void writeKind(std::string_view kind, bool isOn);
     void writeEffect(const NoEffect&) {}
     void writeEffect(const Delay& delay);
@@ -149,6 +154,8 @@ void FileWriter::writeSong(const Song& song)
     json.name("master");
     json.beginObject();
     whole("volume", song.masterVolume.value());
+    if (hasMasterEffect(song))
+        writeEffects(song.masterEffects);
     json.endObject();
 
     json.name("instruments");
@@ -234,7 +241,7 @@ void FileWriter::writeTrack(const TrackSettings& track)
 }
 
 /// Only the places that hold something.
-void FileWriter::writeEffects(const EffectPlaces& effects)
+void FileWriter::writeEffects(std::span<const Effect> effects)
 {
     json.name("effects");
     json.beginList();
@@ -691,6 +698,9 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
     if (usesEffects(song))
         for (const Effect& effect : song.effects)
             version = std::max(version, versionFor(effect));
+    if (hasMasterEffect(song))
+        for (const Effect& effect : song.masterEffects)
+            version = std::max({version, masterEffectsVersion, versionFor(effect)});
     if (knowsKeptSounds(song))
         version = std::max(version, soundOriginVersion);
     FileWriter writer(rules);

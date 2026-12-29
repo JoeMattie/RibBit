@@ -1,0 +1,195 @@
+#include "synth/mix/GateEffect.h"
+
+#include "synth/mix/Headroom.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <span>
+
+namespace iconsequence {
+
+namespace {
+
+constexpr double moveSeconds = 0.02;  // As for a fader.
+constexpr float quietShare = 0.5f;    // 6 dB lower, so that a sound close to the threshold does not make it chatter.
+constexpr float loudestSound = 1e12f; // As for a compressor.
+
+/// Whether any of a track goes through.
+bool isUsed(const SmoothGain& amount)
+{
+    return !amount.isStill() || amount.now() != 0;
+}
+
+float gainOf(float decibels)
+{
+    constexpr float octavesPerDecibel = 0.16609640f;
+    return std::exp2(octavesPerDecibel * decibels);
+}
+
+/// The louder side. A broken sample, also one that is not a number, must not open a door.
+float levelOf(float left, float right)
+{
+    const float level = std::max(std::abs(left), std::abs(right));
+    return level < loudestSound ? level : 0.0f;
+}
+
+/// From 0 to 1 without a corner at either end.
+float curve(float way)
+{
+    return way * way * (3 - 2 * way);
+}
+
+/// The lowest, for something that is not a number.
+template <typename Setting>
+void holdInRange(HeardValue& value)
+{
+    constexpr auto lowest = static_cast<float>(Setting::lowest);
+    constexpr auto highest = static_cast<float>(Setting::highest);
+    value.now = std::min(std::max(lowest, value.now), highest);
+}
+
+/// Wherever a setting comes from, a wrong one must not make a door jump or stand still for good.
+HeardGate withinRanges(HeardGate gate)
+{
+    holdInRange<GateThreshold>(gate.threshold);
+    holdInRange<GateAttack>(gate.attack);
+    holdInRange<GateHold>(gate.hold);
+    holdInRange<GateRelease>(gate.release);
+    return gate;
+}
+
+} // namespace
+
+GateEffect::GateEffect(double sampleRateToUse)
+    : sampleRate(sampleRateToUse)
+    , moveFrames(static_cast<int>(moveSeconds * sampleRateToUse))
+    , zeroDecibels(fullLevel)
+{
+    set(settings);
+}
+
+void GateEffect::follow(const HeardGate& gate, const Amounts& amounts)
+{
+    if (gate != settings)
+        set(gate);
+    if (std::ranges::none_of(amountOf, isUsed)) // Nobody can hear a jump.
+        arrive();
+    moveTo(amounts);
+    isIn = true;
+}
+
+void GateEffect::leave()
+{
+    isIn = false;
+    moveTo({});
+}
+
+void GateEffect::moveTo(const Amounts& amounts)
+{
+    for (std::size_t track = 0; track < amounts.size(); ++track) {
+        const bool comesIn = !isUsed(amountOf[track]) && amounts[track].now != 0;
+        if (comesIn && !isNew)
+            doors[track] = {.way = 1, .opens = true}; // What sounds already must not dip while the door opens.
+        if (isNew)
+            amountOf[track].jumpTo(amounts[track].now);
+        else if (isIn)
+            amountOf[track].follow(amounts[track], moveFrames);
+        else // Also when the amount slides, because the whole way there is more than one piece of a slide.
+            amountOf[track].moveTo(amounts[track].now, moveFrames);
+    }
+    isNew = false;
+}
+
+void GateEffect::arrive()
+{
+    threshold.arrive();
+    for (SmoothGain& amount : amountOf)
+        amount.arrive();
+}
+
+void GateEffect::set(const HeardGate& wanted)
+{
+    settings = wanted;
+    const HeardGate gate = withinRanges(wanted);
+    threshold.follow(gate.threshold, moveFrames);
+    // The others count at once. Each door goes on from where it is, so nothing jumps.
+    const auto framesOf = [&](HeardValue milliseconds) {
+        return static_cast<double>(milliseconds.now) * sampleRate / 1000;
+    };
+    attackStep = static_cast<float>(1 / framesOf(gate.attack));
+    holdFrames = static_cast<int>(framesOf(gate.hold));
+    releaseStep = static_cast<float>(1 / framesOf(gate.release));
+}
+
+void GateEffect::letThrough(const TrackBlocks& tracks)
+{
+    const int frames = tracks.front().frames();
+    for (int done = 0; done < frames && std::ranges::any_of(amountOf, isUsed); done += mostAtOnce) {
+        const int count = std::min(mostAtOnce, frames - done);
+        const Frames lines = nextLines(count);
+        for (std::size_t track = 0; track < tracks.size(); ++track)
+            if (isUsed(amountOf[track]))
+                letThrough(tracks[track].part(done, count), amountOf[track], doors[track], lines);
+    }
+}
+
+/// What a track has to be louder than in each frame, or its door does not open.
+GateEffect::Frames GateEffect::nextLines(int count)
+{
+    Frames lines{};
+    if (threshold.isStill())
+        lines.fill(zeroDecibels * gainOf(threshold.now()));
+    else
+        for (float& line : std::span(lines).first(static_cast<std::size_t>(count)))
+            line = zeroDecibels * gainOf(threshold.next());
+    return lines;
+}
+
+void GateEffect::letThrough(StereoBlock track, SmoothGain& amount, Door& door, const Frames& lines) const
+{
+    Frames changes{}; // What each frame gets on top, as a share of itself.
+    for (std::size_t frame = 0; frame < track.left.size(); ++frame) {
+        move(door, levelOf(track.left[frame], track.right[frame]), lines[frame]);
+        changes[frame] = amount.next() * (curve(door.way) - 1);
+    }
+    for (std::size_t frame = 0; frame < track.left.size(); ++frame) {
+        if (changes[frame] == 0) // An infinite sample would not stay as it is, because 0 times that is no number.
+            continue;
+        track.left[frame] += changes[frame] * track.left[frame];
+        track.right[frame] += changes[frame] * track.right[frame];
+    }
+}
+
+/// By one frame. After turnDown(0) the line is 0, and silence must not count as louder than that.
+void GateEffect::move(Door& door, float level, float line) const
+{
+    if (level > line)
+        door.opens = true;
+    if (level > quietShare * line)
+        door.quietFrames = 0;
+    else if (door.opens && ++door.quietFrames > holdFrames)
+        door.opens = false;
+    door.way = door.opens ? std::min(1.0f, door.way + attackStep) : std::max(0.0f, door.way - releaseStep);
+}
+
+void GateEffect::startAfresh()
+{
+    doors = {};
+    threshold.arrive();
+}
+
+bool GateEffect::isAtRest() const
+{
+    for (std::size_t track = 0; track < doors.size(); ++track)
+        if (isUsed(amountOf[track]) && doors[track].way != 0)
+            return false;
+    return true;
+}
+
+void GateEffect::turnDown(float gain)
+{
+    zeroDecibels *= gain;
+}
+
+} // namespace iconsequence

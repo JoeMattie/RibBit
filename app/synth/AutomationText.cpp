@@ -127,6 +127,8 @@ juce::String ownerText(const ControlName& name)
         const auto inRack = settingInRack(name);
         return "FX " + number + (inRack ? juce::String{" "} + inRack->kind.name : "");
     }
+    case Owner::masterEffect:
+        return "Master " + number;
     case Owner::ownInstrument:
     case Owner::ownTrack:
         break; // automationOf() has made numbers of the song from these.

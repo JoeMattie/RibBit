@@ -23,16 +23,13 @@ void FootSwitch::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
         g.setFont(design->fontOfButtons());
         drawOnPedal(g, design->letters, isOn ? "On" : "Off", design->onWord, juce::Justification::centredLeft);
     }
-    if (hasKeyboardFocus(false))
-        drawFocusOnPedal(g, getLocalBounds());
+    drawEdgesOnPedal(g, getLocalBounds(), {.hasKeyboard = hasKeyboardFocus(false), .isInNote = hasPurpleEdge()});
 }
 
 void FootSwitch::paintOverChildren(juce::Graphics& g)
 {
     if (design == nullptr)
         RackButton::paintOverChildren(g);
-    else if (hasPurpleEdge())
-        drawInNoteOnPedal(g, getLocalBounds());
 }
 
 } // namespace iconsequence::mixer

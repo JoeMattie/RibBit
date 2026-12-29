@@ -52,6 +52,16 @@ inline EffectPlaces usualEffects()
     return places;
 }
 
+/// The places of a ChainPlaces.
+inline constexpr int chainPlaceCount = 4;
+
+/// Of the rack and of Master together, for what counts them in one row: first FX 1 to 8, then those of Master.
+inline constexpr int allEffectPlaceCount = effectPlaceCount + chainPlaceCount;
+
+/// Effects that a sound goes through as a whole, from the first place to the last. Nobody sends anything to them. A
+/// Delay and a Reverb leave the sound as it is and add what they make of it, and every other effect changes it.
+using ChainPlaces = std::array<Effect, chainPlaceCount>;
+
 /// How much of a track goes to each place. For a TrackFilter, an Eq, a Compressor and a Pumper, it is how much goes
 /// through them.
 using Sends = std::array<Volume, effectPlaceCount>;

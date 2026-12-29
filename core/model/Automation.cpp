@@ -20,13 +20,14 @@ struct OwnerWord {
     int highest; ///< 0 when there is only one, without a number.
 };
 
-constexpr std::array<OwnerWord, 6> ownerWords{{
+constexpr std::array<OwnerWord, 7> ownerWords{{
     {Owner::instrument, "instrument.", InstrumentNumber::highest},
     {Owner::track, "track.", trackCount},
     {Owner::master, "master.", 0},
     {Owner::ownInstrument, "own_instrument.", tracksInPattern},
     {Owner::ownTrack, "own_track.", tracksInPattern},
     {Owner::effect, "effect.", effectPlaceCount},
+    {Owner::masterEffect, "master.effect.", chainPlaceCount},
 }};
 
 /// The first two make other notes, and the last one only keeps older chords as they were.
@@ -56,7 +57,9 @@ bool hasEmptyPart(std::string_view text)
 
 std::optional<ControlName> ControlName::from(std::string_view text)
 {
-    const auto starts = [&](const OwnerWord& word) { return text.starts_with(word.start); };
+    const auto starts = [&](const OwnerWord& word) {
+        return word.owner != Owner::masterEffect && text.starts_with(word.start);
+    };
     const auto word = std::ranges::find_if(ownerWords, starts);
     if (word == ownerWords.end())
         return std::nullopt;
@@ -100,7 +103,7 @@ std::string ControlName::text() const
         start += std::to_string(number) + '.';
     if (oscillator > 1)
         start += std::string(oscillatorStart) + std::to_string(oscillator) + '.';
-    if (owner == Owner::effect)
+    if (owner == Owner::effect || owner == Owner::masterEffect)
         start += kind + '.';
     return start + setting;
 }

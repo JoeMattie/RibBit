@@ -121,6 +121,10 @@ public:
     /// See HeardSettings. Call it while nothing is rendered.
     void showHeardOn(HeardValues* screen) { heard.showOn(screen); }
 
+    /// Allocates what the effects of Master in this song need. Without it, a delay or a reverb there is not heard. Call
+    /// it before render() gets the song. The sound thread may go on meanwhile. See EffectChain::makeRoomFor().
+    void makeRoomFor(const Song& song) { mixer.makeRoomFor(song.masterEffects); }
+
     /// Goes on with the song where another player is, for a change of sample rate. See
     /// Sequencer::carryOnFrom(). Notes that sound now are not taken over.
     void carryOnFrom(const SongPlayer& old);

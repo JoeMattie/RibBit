@@ -55,10 +55,12 @@ inline constexpr int eqVersion = 16;
 // The numbers after it are in EffectControls.h, because automation notes can change the effects.
 /// Of a song that says which kept sound an instrument belongs to.
 inline constexpr int soundOriginVersion = 22;
+/// Of a song with an effect on Master.
+inline constexpr int masterEffectsVersion = 22;
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.
-inline constexpr FileKind songFile{".rib", "pattern-song", "song", soundOriginVersion, 2, 3, 4, 7, 8, 10, 13, 2};
+inline constexpr FileKind songFile{".rib", "pattern-song", "song", masterEffectsVersion, 2, 3, 4, 7, 8, 10, 13, 2};
 inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 7, 1, 2, 3, 4, 5, 6, 7, 1};
 
 } // namespace iconsequence
