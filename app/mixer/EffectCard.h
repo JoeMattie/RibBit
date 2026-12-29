@@ -12,8 +12,8 @@ namespace iconsequence::mixer {
 //
 // An effect that has a large view has the button Edit. On a pedal, Edit is a hatch and the glass does the same. Both
 // open and close the view, and show that it is open. When an automation note changes a band that the pedal does not
-// show, Edit has the edge for that. On an EQ, the frog takes the part of the glass, because the mouse can take the point
-// of each band on the screen.
+// show, Edit has the edge for that. On an EQ, the frog takes the part of the glass, because the mouse can take the
+// point of each band on the screen.
 class EffectCard final : public juce::Component, public juce::SettableTooltipClient {
 public:
     explicit EffectCard(int place); // As in PlaceOfEffect.h.
