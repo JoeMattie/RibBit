@@ -97,6 +97,10 @@ TEST_CASE("every setting of an effect that a note can change has words, in the s
             const auto name = place + std::string{control.kind} + "." + std::string{control.setting};
             CAPTURE(name);
             const ControlChanges changes{{name, control.stored(control.highest)}};
+            if (control.kind == "amp") { // The app has no box for it yet. This goes away when it gets one.
+                CHECK(linesOf(changes).contains("newer"));
+                continue;
+            }
             CHECK_FALSE(linesOf(changes).contains("newer"));
             CHECK(linesOf(changes).contains("Gap sync") == (control.setting == "gap_sync"));
             CHECK(shortTextOf(changes) != "?");
@@ -115,6 +119,13 @@ TEST_CASE("a note says when the effect that it changes is not there")
     CHECK(lineOf(song) == "FX 3 Filter, Cutoff: 800 Hz (no Filter in FX 3 now)");
     song.effects[2] = TrackFilter{.isOn = false};
     CHECK(lineOf(song) == "FX 3 Filter, Cutoff: 800 Hz");
+}
+
+TEST_CASE("a note gives the Gain of a filter in decibels")
+{
+    Song song;
+    song.effects[2] = TrackFilter{};
+    CHECK(inOneLine(textOf({{"effect.3.filter.gain", 8.0}}, song).front()) == "FX 3 Filter, Gain: +8.0 dB");
 }
 
 TEST_CASE("a note says when the effect that it changes is not on Master, whatever stands in the rack")
@@ -286,6 +297,29 @@ TEST_CASE("a note says the same of the two Speeds of a pumper")
     switched["effect.3.pumper.sync"] = std::string{"off"};
     CHECK(lines(true, switched) ==
           juce::StringArray{inSteps + " (only with Sync on)", inHertz, "FX 3 Pumper, Speed sync: Off"});
+}
+
+TEST_CASE("a note says the same of the two Speeds of a tremolo, also on Master")
+{
+    const ControlChanges both{{"effect.3.tremolo.speed_steps", 3.0}, {"effect.3.tremolo.speed_hz", 6.5}};
+    const ControlChanges bothOnMaster{{"master.effect.2.tremolo.speed_steps", 3.0},
+                                      {"master.effect.2.tremolo.speed_hz", 6.5}};
+    for (const bool isSynced : {true, false}) {
+        CAPTURE(isSynced);
+        Song song;
+        song.effects[2] = Tremolo{.sync = isSynced};
+        song.masterEffects[1] = Tremolo{.sync = isSynced};
+        const juce::String steps = isSynced ? "3 steps" : "3 steps (only with Sync on)";
+        const juce::String hertz = isSynced ? "6.5 Hz (only with Sync off)" : "6.5 Hz";
+        const auto check = [&](const ControlChanges& changes, const juce::String& place) {
+            juce::StringArray lines;
+            for (const auto& change : textOf(changes, song))
+                lines.add(inOneLine(change));
+            CHECK(lines == juce::StringArray{place + " Tremolo, Speed: " + steps, place + " Tremolo, Speed: " + hertz});
+        };
+        check(both, "FX 3");
+        check(bothOnMaster, "Master 2");
+    }
 }
 
 TEST_CASE("a note that chooses a drawn wave has the name of that wave in its list")

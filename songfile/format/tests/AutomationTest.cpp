@@ -173,6 +173,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(automatedBandTypesVersion > automatedBandsVersion);
     CHECK(songFile.version >= automatedBandTypesVersion);
     CHECK(automatedBandTypesVersion == trackGroupsVersion); // They came with the same release.
+    CHECK(ampVersion > groupEffectsVersion); // A release that reads up to this one does not know the amp.
+    CHECK(songFile.version >= ampVersion);
     const auto numberOf = [](const std::string& control, const ControlValue& value) {
         const std::string text = textOf(songWith({.changes = {{"track.1.volume", 5.0}, {control, value}}}));
         const std::string field = "\"formatVersion\": ";
@@ -193,8 +195,12 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         int wanted = control.words.empty() ? numberOfAmount : numberOfWord;
         if (control.kind == "pumper")
             wanted = pumperVersion;
+        if (control.kind == "filter" && control.setting == "gain")
+            wanted = filterGainVersion;
         if (control.kind == "tube_drive")
-            wanted = tubeDriveVersion;
+            wanted = control.setting == "volume" ? louderTubeDriveVersion : tubeDriveVersion;
+        if (control.kind == "amp")
+            wanted = ampVersion;
         if (control.kind == "gate")
             wanted = gateVersion;
         if (control.kind == "tremolo")
@@ -205,9 +211,12 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         name.replace(name.find('8'), 1, "4");
         CHECK(numberOf("master." + name, control.stored(control.highest))
             == std::max(automatedMasterEffectsVersion, wanted));
-        CHECK(numberOf("group.4." + name, control.stored(control.highest)) == groupEffectsVersion);
-        CHECK(numberOf("own_group." + name, control.stored(control.highest)) == groupEffectsVersion);
+        const int wantedInGroup = std::max(groupEffectsVersion, wanted);
+        CHECK(numberOf("group.4." + name, control.stored(control.highest)) == wantedInGroup);
+        CHECK(numberOf("own_group." + name, control.stored(control.highest)) == wantedInGroup);
     }
+    CHECK(numberOf("effect.8.tube_drive.volume", 12.0) == tubeDriveVersion); // Here it ended before.
+    CHECK(numberOf("effect.8.tube_drive.volume", 12.5) == louderTubeDriveVersion);
     CHECK(groupEffectsVersion > trackGroupsVersion);
     CHECK(groupEffectsVersion > automatedMasterEffectsVersion);
     CHECK(automatedMasterEffectsVersion >= masterEffectsVersion);

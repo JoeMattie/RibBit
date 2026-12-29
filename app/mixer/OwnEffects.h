@@ -5,11 +5,16 @@
 
 #include <array>
 #include <functional>
+#include <map>
 #include <memory>
+#include <optional>
 
 namespace iconsequence {
 
 // The presets that the person has saved for effects. Each kind of effect has a list of its own.
+//
+// It also remembers which of them an effect got, because the song has only an Identity for that. See
+// Song::effectPresets.
 class OwnEffects {
 public:
     using List = OwnPresetsOf<NamedEffect>;
@@ -27,8 +32,21 @@ public:
     List& of(const Effect& kind) const { return *lists.at(kind.index()); }
     const auto& all() const { return lists; }
 
+    struct Pick {
+        OwnPresetNumber preset;
+        // What was in it when the person picked it, and what they have saved in it from this effect since then. While
+        // it has something else, somebody has put that there from elsewhere.
+        std::vector<Effect> versions;
+
+        bool knows(const Effect& settings) const;
+    };
+    Identity pick(OwnPresetNumber, const Effect& settings); // Each time another one.
+    const Pick* find(const std::optional<Identity>&) const;
+    void addVersion(const Identity&, const Effect& settings);
+
 private:
     std::array<std::unique_ptr<List>, std::variant_size_v<Effect>> lists; // As in Effect.
+    std::map<Identity, Pick> picks;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OwnEffects)
 };

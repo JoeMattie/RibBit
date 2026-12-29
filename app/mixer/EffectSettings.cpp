@@ -7,6 +7,7 @@
 #include "SentView.h"
 #include "WavePicture.h"
 #include "pedals/BoardEq.h"
+#include "pedals/DinerTremolo.h"
 #include "pedals/GlassDelay.h"
 #include "pedals/HotRodDrive.h"
 #include "pedals/OceanReverb.h"
@@ -277,6 +278,10 @@ EffectKind filter()
             {{frequency<&TrackFilter::cutoff>("cutoff", "Cutoff", "Where the filter begins to make sounds quieter")}},
             {{setting<&TrackFilter::resonance>("resonance", "Resonance",
                                                "Makes what is near Cutoff louder, up to a whistle", percent)}},
+            {{setting<&TrackFilter::gain>("gain", "Gain",
+                                          "Makes what comes out of the filter louder again. For a track at 50%, only "
+                                          "the half that goes through",
+                                          gainText)}},
         },
         "Tracks go through this effect"};
     result.width = toadFilterWidth;
@@ -445,7 +450,7 @@ EffectRow tremoloSpeed()
 
 EffectKind tremolo()
 {
-    return {
+    EffectKind result{
         "Tremolo",
         Tremolo{},
         {
@@ -465,6 +470,9 @@ EffectKind tremolo()
                                         percent)}},
         },
         "Tracks go through this effect"};
+    result.width = dinerTremoloWidth;
+    result.pedal = dinerTremolo;
+    return result;
 }
 
 EffectKind maximizer()

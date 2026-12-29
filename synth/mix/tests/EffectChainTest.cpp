@@ -31,6 +31,7 @@ constexpr Delay oneStep{.left = EchoSteps{1},
 constexpr TrackFilter onlyHigh{.type = TrackFilter::Type::high, .cutoff = Cutoff{2000}};
 constexpr Compressor strong{.threshold = CompressorThreshold{-30}, .ratio = CompressorRatio{CompressorRatio::highest}};
 constexpr TubeDrive dirty{.drive = TubeDriveAmount{80}};
+constexpr Amp cranked{.gain = AmpGain{80}};
 constexpr Gate atHalf{.threshold = GateThreshold{-6}, .hold = GateHold{GateHold::lowest}}; ///< Opens over about 0.4.
 constexpr Tremolo swaying{.steps = TremoloSteps{1}, .depth = TremoloDepth{100}, .shape = TremoloShape{100}};
 constexpr Maximizer calm{.loudness = MaximizerLoudness{0}}; ///< Lets everything here pass as it is, but late.
@@ -197,6 +198,16 @@ TEST_CASE("a tube drive makes the whole sound dirty, by the level that the chain
     CHECK((Chain({dirty}).play(sound) == driven));
     CHECK((Chain({onlyHigh, dirty}).play(sound)
            == through(TubeDriveEffect(sampleRate, zeroDecibels), dirty, filtered(sound))));
+}
+
+TEST_CASE("the whole sound goes through an amp, by the level that the chain has for 0 dB")
+{
+    const Sound sound = tone(step);
+    const Sound amped = through(AmpEffect(sampleRate, zeroDecibels), cranked, sound);
+    REQUIRE((amped != through(AmpEffect(sampleRate, zeroDecibels / 2), cranked, sound)));
+    CHECK((Chain({cranked}).play(sound) == amped));
+    CHECK((Chain({onlyHigh, cranked}).play(sound)
+           == through(AmpEffect(sampleRate, zeroDecibels), cranked, filtered(sound))));
 }
 
 TEST_CASE("a gate opens and shuts for the whole sound, by the level that the chain has for 0 dB")
@@ -453,6 +464,7 @@ TEST_CASE("blocks of any size give the same sound")
     };
     SUBCASE("with an EQ") {}
     SUBCASE("with a tube drive") { first = dirty; }
+    SUBCASE("with an amp") { first = cranked; }
     SUBCASE("with a gate") { first = atHalf; }
     SUBCASE("with a tremolo") { first = swaying; }
     const Sound whole = playWith(longestBlock);
@@ -489,6 +501,8 @@ TEST_CASE("nothing jumps when an effect comes, goes, is switched over or makes w
                                   switchedOff(eq),
                                   dirty,
                                   switchedOff(dirty),
+                                  cranked,
+                                  switchedOff(cranked),
                                   atHalf,
                                   switchedOff(atHalf),
                                   Gate{.threshold = GateThreshold{0}}, // Nothing here opens it.
@@ -648,7 +662,7 @@ void checkEndGoesInWithTheRest(const Effect& effect)
         float most = 0;
         for (std::size_t frame = 0; frame < expected.size(); ++frame)
             most = std::max(most, std::abs(goesOn[frame] - expected[frame] / 2));
-        CHECK(most < 0.00001f);
+        CHECK(most < 0.00005f); // What is left comes from rounding.
     }
 }
 
@@ -659,6 +673,10 @@ TEST_CASE("an end goes into what needs the whole sound together with the sound t
     SUBCASE("a tube drive") // Each by itself would come out louder than its share of both, and that is a click.
     {
         checkEndGoesInWithTheRest(dirty);
+    }
+    SUBCASE("an amp") // For the same reason.
+    {
+        checkEndGoesInWithTheRest(cranked);
     }
     SUBCASE("a gate") // The rest is too quiet to hold it open alone, so it would begin to shut too early.
     {

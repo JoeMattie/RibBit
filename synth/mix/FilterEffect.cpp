@@ -57,7 +57,8 @@ void FilterEffect::follow(const HeardFilter& wanted, const Amounts& amounts)
 
 void FilterEffect::arrive()
 {
-    for (SmoothGain* value : {&tuning, &damping, &inputGain, &typeShares[0], &typeShares[1], &typeShares[2]})
+    for (SmoothGain* value :
+        {&tuning, &damping, &inputGain, &outputGain, &typeShares[0], &typeShares[1], &typeShares[2]})
         value->arrive();
     for (SmoothGain& amount : amountOf)
         amount.arrive();
@@ -90,6 +91,8 @@ void FilterEffect::set(const HeardFilter& wanted)
     settledTuning = std::exp2(octaves);
     damping.follow({static_cast<float>(1 / q), wanted.resonance.slides}, moveFrames);
     inputGain.follow({static_cast<float>(std::sqrt(flatQ / q)), wanted.resonance.slides}, moveFrames);
+    const HeardValue decibels = withinRange<FilterGain>(wanted.gain, 2);
+    outputGain.follow({std::pow(10.0f, decibels.now / 20), decibels.slides}, moveFrames);
     for (std::size_t type = 0; type < typeShares.size(); ++type)
         typeShares[type].moveTo(type == static_cast<std::size_t>(wanted.type) ? 1.0f : 0.0f, moveFrames);
 }
@@ -160,6 +163,7 @@ void FilterEffect::filter(Lanes& sounds, const Lanes& shares)
     const float g = tuning.isStill() ? settledTuning : std::exp2(tuning.next());
     const float k = damping.next();
     const float gain = inputGain.next();
+    const float louder = outputGain.next();
     const float open = 1 / (1 + g * (g + k));
     const float lowShare = typeShares[0].next();
     const float bandShare = typeShares[1].next();
@@ -170,14 +174,14 @@ void FilterEffect::filter(Lanes& sounds, const Lanes& shares)
         const float band = open * (first[lane] + g * (driven - second[lane]));
         const float low = second[lane] + g * band;
         const float high = driven - k * band - low;
-        const float filtered = low * lowShare + band * bandShare + high * highShare;
+        const float filtered = louder * (low * lowShare + band * bandShare + high * highShare);
         sounds[lane] += shares[lane] * (filtered - sounds[lane]);
 
         // The rest of a sound that has ended is too quiet to hear, and a track that goes past leaves nothing behind.
         const float nextFirst = 2 * band - first[lane];
         const float nextSecond = 2 * low - second[lane];
         const float loudest = std::max(std::max(std::abs(driven), std::abs(nextFirst)), std::abs(nextSecond));
-        const bool goesOn = shares[lane] != 0 && loudest >= silence;
+        const bool goesOn = shares[lane] != 0 && louder * loudest >= silence;
         first[lane] = goesOn ? nextFirst : 0.0f;
         second[lane] = goesOn ? nextSecond : 0.0f;
     }
@@ -186,8 +190,8 @@ void FilterEffect::filter(Lanes& sounds, const Lanes& shares)
 bool FilterEffect::isMoving() const
 {
     const auto isStill = [](const SmoothGain& value) { return value.isStill(); };
-    return !(tuning.isStill() && damping.isStill() && inputGain.isStill() && std::ranges::all_of(typeShares, isStill)
-        && std::ranges::all_of(amountOf, isStill));
+    return !(tuning.isStill() && damping.isStill() && inputGain.isStill() && outputGain.isStill()
+        && std::ranges::all_of(typeShares, isStill) && std::ranges::all_of(amountOf, isStill));
 }
 
 void FilterEffect::turnDown(const std::array<float, trackCount>& gains)

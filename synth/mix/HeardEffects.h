@@ -2,6 +2,7 @@
 
 #include "core/model/Amp.h"
 #include "core/model/Eq.h"
+#include "core/model/Fuzz.h"
 #include "core/model/Gate.h"
 #include "core/model/Maximizer.h"
 #include "core/model/Pumper.h"
@@ -46,6 +47,7 @@ struct HeardFilter {
     TrackFilter::Type type = TrackFilter::Type::low;
     HeardValue cutoff;
     HeardValue resonance;
+    HeardValue gain; ///< In decibels.
     bool isOn = true;
 
     friend bool operator==(const HeardFilter&, const HeardFilter&) = default;
@@ -113,6 +115,16 @@ struct HeardAmp {
     friend bool operator==(const HeardAmp&, const HeardAmp&) = default;
 };
 
+struct HeardFuzz {
+    HeardValue drive; ///< In percent, and the next two too.
+    HeardValue fuzz;
+    HeardValue tone;
+    HeardValue volume; ///< In decibels.
+    bool isOn = true;
+
+    friend bool operator==(const HeardFuzz&, const HeardFuzz&) = default;
+};
+
 struct HeardMaximizer {
     HeardValue loudness; ///< In decibels, no longer in halves. The ceiling too.
     HeardValue ceiling;
@@ -145,7 +157,7 @@ struct HeardTremolo {
 };
 
 using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor,
-    HeardTubeDrive, HeardPumper, HeardGate, HeardTremolo, HeardMaximizer>;
+    HeardTubeDrive, HeardPumper, HeardGate, HeardTremolo, HeardAmp, HeardMaximizer>;
 
 /// Not for an effect that is off, and not for an empty place.
 inline bool isSwitchedOn(const HeardEffect& effect)
@@ -208,6 +220,7 @@ HeardCompressor asHeard(const Compressor& compressor);
 HeardTubeDrive asHeard(const TubeDrive& drive);
 HeardPumper asHeard(const Pumper& pumper);
 HeardAmp asHeard(const Amp& amp);
+HeardFuzz asHeard(const Fuzz& fuzz);
 HeardMaximizer asHeard(const Maximizer& maximizer);
 HeardGate asHeard(const Gate& gate);
 HeardTremolo asHeard(const Tremolo& tremolo);

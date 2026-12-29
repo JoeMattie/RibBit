@@ -78,6 +78,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardFilter::type>,
     write<&HeardFilter::cutoff>,
     write<&HeardFilter::resonance>,
+    write<&HeardFilter::gain, 2>,
     write<&HeardEq::isOn>,
     writeToBand<0, &HeardEqBand::type>,
     writeToBand<0, &HeardEqBand::frequency>,
@@ -128,6 +129,12 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardTremolo::depth>,
     write<&HeardTremolo::shape>,
     write<&HeardTremolo::stereo>,
+    write<&HeardAmp::isOn>,
+    write<&HeardAmp::gain>,
+    write<&HeardAmp::bass>,
+    write<&HeardAmp::mid>,
+    write<&HeardAmp::treble>,
+    write<&HeardAmp::volume, 2>,
     write<&HeardMaximizer::isOn>,
     write<&HeardMaximizer::loudness, 2>,
     write<&HeardMaximizer::ceiling, 2>,
@@ -176,6 +183,7 @@ HeardFilter asHeard(const TrackFilter& filter)
     return {.type = filter.type,
         .cutoff = valueOf(filter.cutoff),
         .resonance = valueOf(filter.resonance),
+        .gain = halvesOf(filter.gain),
         .isOn = filter.isOn};
 }
 
@@ -231,6 +239,15 @@ HeardAmp asHeard(const Amp& amp)
         .treble = valueOf(amp.treble),
         .volume = halvesOf(amp.volume),
         .isOn = amp.isOn};
+}
+
+HeardFuzz asHeard(const Fuzz& fuzz)
+{
+    return {.drive = valueOf(fuzz.drive),
+        .fuzz = valueOf(fuzz.fuzz),
+        .tone = valueOf(fuzz.tone),
+        .volume = halvesOf(fuzz.volume),
+        .isOn = fuzz.isOn};
 }
 
 HeardMaximizer asHeard(const Maximizer& maximizer)

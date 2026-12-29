@@ -248,8 +248,9 @@ Levels Mixer::mix(const MixSettings& settings,
     ends.addTo(out);
     levels.song = out.loudest();
     follow(clickGain, placeOf(click.volume), isFirstMix);
-    clickDelay.waitFor(delayOfEffects(settings.groupEffects, settings.masterEffects));
-    addClick(out, click.samples);
+    const ClicksApart place = click.apart.value_or(ClicksApart{out});
+    clickDelay.waitFor(delayOfEffects(settings.groupEffects, settings.masterEffects) + place.framesLater);
+    addClick(place.block, click.samples);
     isFirstMix = false;
 
     if (!limiter)

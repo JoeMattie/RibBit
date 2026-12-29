@@ -33,6 +33,7 @@ juce::TextLayout questionIn(juce::Rectangle<float> room, const juce::String& que
 
 ListSide::ListSide(Texts itsTexts) : texts(std::move(itsTexts)), done(texts.done, texts.whereDoneLeads)
 {
+    setMouseClickGrabsKeyboardFocus(false); // Or a click between the buttons leads it to the way back.
     heading.setFont(look::font::label());
     look::setColour(heading, juce::Label::textColourId, &look::Skin::textQuiet);
     heading.setMinimumHorizontalScale(1.0f);

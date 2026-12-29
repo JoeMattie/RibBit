@@ -292,7 +292,7 @@ TEST_CASE("with Reverse on, each kind of keys writes a note where it is heard, a
             CAPTURE(static_cast<int>(keys));
             CAPTURE(example.pressed);
             RecordingRig rig(8);
-            rig.app.workspace.setReversed(true);
+            rig.app.workspace.setReverse(Reverse::notes);
             rig.play();
             rig.goTo(example.pressed);
             rig.press(keys);
@@ -314,7 +314,7 @@ TEST_CASE("Reverse during a recording turns it around, and all of it is one Undo
     rig.goTo(260);
     rig.touch(1, 48);
     rig.goTo(400); // On step 4 for 25 ms.
-    rig.app.workspace.setReversed(true);
+    rig.app.workspace.setReverse(Reverse::notes);
     CHECK(rig.app.workspace.isRecording());
     rig.goTo(430);
     rig.lift(1);
@@ -323,7 +323,7 @@ TEST_CASE("Reverse during a recording turns it around, and all of it is one Undo
     rig.goTo(700);
     rig.lift(1);
     rig.goTo(710); // On step 1 for 35 ms.
-    rig.app.workspace.setReversed(false);
+    rig.app.workspace.setReverse(Reverse::off);
     rig.goTo(1500);
     REQUIRE(rig.steps() == ".nn.....");
     CHECK(rig.noteAt(0, 1)->pitch == Pitch{52});
@@ -332,13 +332,69 @@ TEST_CASE("Reverse during a recording turns it around, and all of it is one Undo
     CHECK(rig.app.editor.song() == rig.before);
 }
 
+TEST_CASE("while the kept sound plays, nothing is recorded, and the app says so once")
+{
+    const juce::String why = "Record writes nothing while Reverse is red.";
+    RecordingRig rig(8);
+    Ear ear{rig.app.workspace};
+    rig.app.workspace.setReverse(Reverse::sound);
+    CHECK(ear.message.isEmpty());
+    rig.play();
+    CHECK(ear.message == why);
+    ear.message = {};
+    rig.goTo(300);
+    rig.touch(1, 48);
+    rig.wait(10);
+    CHECK(rig.levelOf(1) > silent); // Keys sound over it.
+    rig.goTo(600);
+    CHECK(rig.app.engine.playhead().state == PlayState::playing);
+    rig.lift(1);
+    rig.goTo(3000);
+    CHECK(rig.app.editor.song() == rig.before);
+    CHECK_FALSE(rig.app.workspace.isRecording());
+    CHECK(rig.app.workspace.isRecordOn());
+    CHECK(ear.message.isEmpty());
+
+    rig.app.workspace.setReverse(Reverse::notes); // Now it goes on by itself.
+    CHECK(rig.app.workspace.isRecording());
+    rig.touch(1, 48);
+    rig.goTo(3300);
+    rig.lift(1);
+    rig.goTo(4000);
+    CHECK(rig.app.editor.song() != rig.before);
+}
+
+TEST_CASE("the kept sound ends a recording, and what is written so far is one Undo step")
+{
+    for (const auto mode : {Reverse::off, Reverse::notes}) {
+        CAPTURE(static_cast<int>(mode));
+        RecordingRig rig(8);
+        Ear ear{rig.app.workspace};
+        rig.app.workspace.setReverse(mode);
+        rig.play();
+        rig.goTo(260);
+        rig.touch(1, 48);
+        rig.goTo(400);
+        rig.app.workspace.setReverse(Reverse::sound);
+        CHECK(ear.message == "Record writes nothing while Reverse is red.");
+        CHECK_FALSE(rig.app.workspace.hasOpenTake());
+        const Song written = rig.app.editor.song();
+        CHECK(rig.noteAt(0, mode == Reverse::off ? 2 : 5)->pitch == Pitch{48});
+        rig.lift(1);
+        rig.goTo(3000);
+        CHECK(rig.app.editor.song() == written);
+        rig.app.workspace.undo();
+        CHECK(rig.app.editor.song() == rig.before);
+    }
+}
+
 TEST_CASE("with Reverse on and Rec. wipes, old notes go from the first key on, and are not heard")
 {
     RecordingRig rig(8);
     for (const int step : {0, 1, 4, 6})
         rig.put(0, step, oldNote);
     rig.app.toggles.set(Toggle::recordingWipes, true);
-    rig.app.workspace.setReversed(true);
+    rig.app.workspace.setReverse(Reverse::notes);
     rig.play();
     rig.goTo(260); // On step 6. The old note on step 7 has been heard.
     rig.touch(1, 48);

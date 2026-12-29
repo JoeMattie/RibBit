@@ -121,6 +121,7 @@ private:
     Pumper readPumper(const std::string& part, JsonValue source);
     Gate readGate(const std::string& part, JsonValue source);
     Tremolo readTremolo(const std::string& part, JsonValue source);
+    Amp readAmp(const std::string& part, JsonValue source);
     Maximizer readMaximizer(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
@@ -415,6 +416,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readGate(part, fields.object("settings")));
     if (kind.text() == "tremolo")
         return withSwitch(readTremolo(part, fields.object("settings")));
+    if (kind.text() == "amp")
+        return withSwitch(readAmp(part, fields.object("settings")));
     if (kind.text() == "maximizer")
         return withSwitch(readMaximizer(part, fields.object("settings")));
     if (const auto laterKind = kind.text())
@@ -470,10 +473,12 @@ TrackFilter SongReader::readFilter(const std::string& part, JsonValue source)
     TrackFilter filter;
     if (!source.exists())
         return filter;
-    FieldReader fields(source, {"type", "cutoff", "resonance"});
+    FieldReader fields(source, {"type", "cutoff", "resonance", "gain"});
     filter.type = readType(fields, {Type::low, Type::band, Type::high}, filter.type);
     filter.cutoff = fields.bounded("cutoff", filter.cutoff);
     filter.resonance = fields.bounded("resonance", filter.resonance);
+    if (fields.has("gain")) // A file leaves out 0 dB.
+        filter.gain = readParts(fields, "gain", filter.gain, 2);
     notes.add(part, fields);
     return filter;
 }
@@ -587,6 +592,21 @@ Tremolo SongReader::readTremolo(const std::string& part, JsonValue source)
     tremolo.stereo = fields.bounded("stereo", tremolo.stereo);
     notes.add(part, fields);
     return tremolo;
+}
+
+Amp SongReader::readAmp(const std::string& part, JsonValue source)
+{
+    Amp amp;
+    if (!source.exists())
+        return amp;
+    FieldReader fields(source, {"gain", "bass", "mid", "treble", "volume"});
+    amp.gain = fields.bounded("gain", amp.gain);
+    amp.bass = fields.bounded("bass", amp.bass);
+    amp.mid = fields.bounded("mid", amp.mid);
+    amp.treble = fields.bounded("treble", amp.treble);
+    amp.volume = readParts(fields, "volume", amp.volume, 2);
+    notes.add(part, fields);
+    return amp;
 }
 
 Maximizer SongReader::readMaximizer(const std::string& part, JsonValue source)

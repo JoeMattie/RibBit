@@ -187,6 +187,7 @@ public:
         : disk(usedDisk),
           usual(placesOf(folders, place)),
           levelsBelowHome(place.levelsBelowHome),
+          inChosen(iconsequence::pathOf(place.inChosen.toStdString())),
           places(usual),
           hasHome(folders.home != juce::File{}),
           rules(std::move(soundRules)),
@@ -228,7 +229,7 @@ public:
     NewOnDisk useFolder(const std::filesystem::path& folder)
     {
         NewOnDisk found;
-        chosen = folder;
+        chosen = folder.empty() || inChosen.empty() ? folder : folder / inChosen;
         if (chosen.empty())
             return found;
         if (std::ranges::find(places, chosen) == places.end())
@@ -751,11 +752,16 @@ private:
     // a stick in a drawer.
     std::filesystem::path placeForNew()
     {
-        if (!chosen.empty() && disk.look(chosen) != iconsequence::Found::folder) {
+        if (!chosen.empty() && !isChosenThere(chosen)) {
             chosen.clear();
             missedChosen = true;
         }
         return chosen.empty() ? usual.back() : chosen;
+    }
+    // `place` can be a folder of the app in the chosen one. That one is made when something goes there.
+    bool isChosenThere(const std::filesystem::path& place)
+    {
+        return disk.look(inChosen.empty() ? place : place.parent_path()) == iconsequence::Found::folder;
     }
     // The one that was chosen, now or earlier, and that holds this sound. Empty for a sound in the usual folder.
     std::filesystem::path chosenPlaceOf(const OwnSound& sound)
@@ -784,8 +790,7 @@ private:
     }
     std::filesystem::path homeAbove(std::filesystem::path place) const
     {
-        const auto isUsual = std::ranges::find(usual, place) != usual.end();
-        for (int levels = isUsual ? levelsBelowHome : 1; levels > 0; --levels)
+        for (int levels = levelsBelowHome; levels > 0; --levels)
             place = place.parent_path();
         return place;
     }
@@ -816,8 +821,7 @@ private:
     // Then nothing may be done with this file. The next try can also be about the one that is there now.
     std::optional<Error> whyNotInItsHome(KnownSound& own, Error whenItIsAnother)
     {
-        if (const auto place = chosenPlaceOf(own.sound);
-            !place.empty() && disk.look(place) != iconsequence::Found::folder)
+        if (const auto place = chosenPlaceOf(own.sound); !place.empty() && !isChosenThere(place))
             return cannotSave(DiskResult::unreachable);
         if (isInSameHome(own))
             return std::nullopt;
@@ -1028,7 +1032,8 @@ private:
 
     Disk& disk;
     const std::vector<std::filesystem::path> usual;
-    const int levelsBelowHome;                 // Of the usual ones.
+    const int levelsBelowHome;                 // As many as below the folder around the chosen one.
+    const std::filesystem::path inChosen;      // See OwnPlace.
     std::vector<std::filesystem::path> places; // The usual ones, and then every folder that was chosen in this run.
     std::filesystem::path chosen;              // Empty while new sounds go to the usual folder.
     bool missedChosen = false;
@@ -1054,8 +1059,8 @@ OwnPlace placeOf(const AppFolders& folders, const RulesFor<NamedEffect>& rules)
     const auto name = toText(rules.folder);
     const auto inDocuments = folders.homeInDocuments.getChildFile(folders.effects.getFileName());
     const auto saves = folders.saves.getSiblingFile("Saves of presets");
-    return {folders.effects.getChildFile(name), inDocuments.getChildFile(name), saves.getChildFile(name), 2,
-            "." + name};
+    return {folders.effects.getChildFile(name), inDocuments.getChildFile(name), saves.getChildFile(name), 2, "." + name,
+            name};
 }
 
 template <typename Content>

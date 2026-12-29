@@ -6,6 +6,7 @@
 #include "files/Paths.h"
 #include "grid/GridPicture.h"
 #include "keyboard/Piano.h"
+#include "mixer/OwnEffects.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -331,6 +332,30 @@ TEST_CASE("pictures of the presets for effects: the name in the row, the list, t
     rig.keepInEverySize("presets-row-of-four-tracks");
     click(*rig.page, "Preset: Gentle");
     rig.keepInEverySize("presets-list-of-four-tracks");
+}
+
+TEST_CASE("pictures of the own presets for effects: their folder in the list, saving one, and the question of Delete")
+{
+    PageWithNotes rig;
+    REQUIRE(rig.app.workspace.change(setEffect(1, Pumper{})));
+    auto& own = rig.app.ownEffects.of(Pumper{});
+    int depth = 10;
+    for (const auto* name : {"Soft under the voice", "Hard", "Tour 2026"})
+        REQUIRE(own.save({{name, Pumper{.depth = PumperDepth{depth += 20}}}}));
+    REQUIRE(own.save({{"Encore", Pumper{.depth = PumperDepth{95}}}, "Live"}));
+    pressText(*rig.page, "Mixer");
+    click(*rig.page, "Next effect");
+    click(*rig.page, "Preset: On every beat");
+    pressText(*rig.page, "My presets");
+    pressText(*rig.page, "Hard");
+    rig.deliverChanges();
+    rig.keepInEverySize("presets-own");
+    pressText(*rig.page, "Delete");
+    rig.keepInEverySize("presets-delete");
+    REQUIRE(rig.app.workspace.change(setEffect(1, Pumper{.depth = PumperDepth{55}})));
+    rig.deliverChanges();
+    click(*rig.page, "Save preset as");
+    rig.keepInEverySize("presets-save-as");
 }
 
 TEST_CASE("pictures of the page at half speed")
