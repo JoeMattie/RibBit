@@ -216,7 +216,7 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         if (control.kind == "tube_drive")
             wanted = control.setting == "volume" ? louderTubeDriveVersion : tubeDriveVersion;
         if (control.kind == "amp")
-            wanted = ampVersion;
+            wanted = control.setting == "sweet_spot" ? sweetSpotVersion : ampVersion;
         if (control.kind == "fuzz")
             wanted = fuzzVersion;
         if (control.kind == "gate")
@@ -243,8 +243,10 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(numberOf("effect.8.tube_drive.volume", 12.5) == louderTubeDriveVersion);
     CHECK(numberOf("effect.8.delay.left", 1.0) == automatedSettingsVersion);
     for (const std::string rack : {"effect.8.", "master.effect.8.", "own_group.effect.4."})
-        for (const std::string side : {"left", "right"})
-            CHECK(numberOf(rack + "delay." + side, 1.0 / 3) == partsOfStepVersion);
+        for (const std::string time : {"delay.left", "delay.right", "pumper.speed_steps", "tremolo.speed_steps"})
+            CHECK(numberOf(rack + time, 1.0 / 3) == partsOfStepVersion);
+    CHECK(numberOf("effect.8.pumper.speed_steps", 1.0) == pumperVersion);
+    CHECK(numberOf("effect.8.tremolo.speed_steps", 1.0) == tremoloVersion);
     CHECK(groupEffectsVersion > trackGroupsVersion);
     CHECK(groupEffectsVersion > automatedMasterEffectsVersion);
     CHECK(automatedMasterEffectsVersion >= masterEffectsVersion);

@@ -6,7 +6,9 @@
 #include "FilterView.h"
 #include "SentView.h"
 #include "WavePicture.h"
+#include "core/model/EffectGoals.h"
 #include "pedals/BoardEq.h"
+#include "pedals/ConsoleFuzz.h"
 #include "pedals/DinerTremolo.h"
 #include "pedals/GlassDelay.h"
 #include "pedals/GrandTouringAmp.h"
@@ -124,6 +126,15 @@ struct Notches {
     static constexpr double range = static_cast<double>(Frequency::highest) / Frequency::lowest;
 };
 
+// The one with which the effect comes is a notch too, so that a hand finds back to it.
+template <auto member>
+int frequencyAt(int notch)
+{
+    constexpr auto usual = decltype(kindWith(member)){}.*member;
+    using Scale = Notches<decltype(valueIn(member))>;
+    return notch == Scale::of(usual) ? usual.value() : Scale::frequencyAt(notch);
+}
+
 template <auto member>
 EffectSetting frequency(const char* id, const char* name, const char* explanation)
 {
@@ -137,8 +148,8 @@ EffectSetting frequency(const char* id, const char* name, const char* explanatio
         0,
         Scale::highest(),
         [](const Effect& effect) { return Scale::of(std::get<Kind>(effect).*member); },
-        [](Effect& effect, int notch) { std::get<Kind>(effect).*member = Value{Scale::frequencyAt(notch)}; },
-        [](int notch) { return hertzText(Scale::frequencyAt(notch)); }};
+        [](Effect& effect, int notch) { std::get<Kind>(effect).*member = Value{frequencyAt<member>(notch)}; },
+        [](int notch) { return hertzText(frequencyAt<member>(notch)); }};
     // The point in the large view of a filter goes to every frequency.
     result.exactText = [](const Effect& effect) { return hertzText((std::get<Kind>(effect).*member).value()); };
     return result;
@@ -414,6 +425,9 @@ EffectKind amp()
                 "bass", "Bass", "How much of the low tones there is. More of it also growls more", percent)}},
             {{setting<&Amp::mid>(
                 "mid", "Mid", "How much of the middle tones there is. Less of it sounds hollow", percent)}},
+            {{frequency<&Amp::sweetSpot>(
+                "sweet_spot", "Sweet spot",
+                "Which middle tones Mid makes louder or quieter. With Mid at 50%, it changes nothing")}},
             {{setting<&Amp::treble>("treble", "Treble",
                                     "How much of the high tones there is. More of it takes a little from Bass and Mid",
                                     percent)}},
@@ -422,33 +436,37 @@ EffectKind amp()
         },
         "Tracks go through this effect"};
     kind.width = grandTouringAmpWidth;
+    kind.onlyModel = "British crunch";
     kind.pedal = grandTouringAmp;
     return kind;
 }
 
 EffectKind fuzz()
 {
-    return {
+    EffectKind kind{
         "Fuzz",
         Fuzz{},
         {
-            {{setting<&Fuzz::drive>(
-                "drive", "Drive", "How hard the sound is cut off. At 0%, it stays as it was", percent)}},
-            {{setting<&Fuzz::fuzz>(
-                "fuzz", "Fuzz", "From tight to torn. With more of it, a fading note spits and breaks off", percent)}},
-            {{setting<&Fuzz::tone>("tone", "Tone", "How bright the buzz is", percent)}},
+            {{setting<&Fuzz::drive>("drive", "Drive",
+                                    "How thick the sound is, and how long it holds a note. At 0%, it stays as it was",
+                                    percent)}},
+            {{setting<&Fuzz::fuzz>("fuzz", "Fuzz", "From smooth to torn", percent)}},
+            {{setting<&Fuzz::tone>(
+                "tone", "Tone", "From dark to bright. Halfway, the tones in the middle are quieter", percent)}},
             {{setting<&Fuzz::volume>("volume", "Volume",
                                      "How loud it comes out. More Drive alone hardly makes it louder", gainText)}},
         },
         "Tracks go through this effect"};
+    kind.width = consoleFuzzWidth;
+    kind.pedal = consoleFuzz;
+    return kind;
 }
 
 // It is in steps, or in hertz without Sync. Each has an amount of its own, as the gap of a reverb.
 EffectRow pumperSpeed()
 {
-    auto inSteps = setting<&Pumper::steps>(
-        "speed_steps", "Speed", "The time from one dip to the next. It follows the tempo. Four steps are one beat",
-        steps);
+    auto inSteps = stepLength<&Pumper::steps>(
+        "speed_steps", "Speed", "The time from one dip to the next. It follows the tempo. Four steps are one beat");
     inSteps.isShown = [](const Effect& effect) { return std::get<Pumper>(effect).sync; };
     auto inHertz = setting<&Pumper::speed>(
         "speed_hz", "Speed", "How many dips there are in a second, whatever the tempo is", tenthsOfHertz);
@@ -569,11 +587,10 @@ EffectKind gate()
 // It is in steps, or in hertz without Sync. Each has an amount of its own, as the speed of a pumper.
 EffectRow tremoloSpeed()
 {
-    auto inSteps = setting<&Tremolo::steps>(
+    auto inSteps = stepLength<&Tremolo::steps>(
         "speed_steps", "Speed",
         "The time from one wave to the next. It follows the tempo. Four steps are one beat. In each wave the sound "
-        "gets quieter and comes back",
-        steps);
+        "gets quieter and comes back");
     inSteps.isShown = [](const Effect& effect) { return std::get<Tremolo>(effect).sync; };
     auto inHertz = setting<&Tremolo::speed>(
         "speed_hz", "Speed", "How many waves there are in a second, whatever the tempo is", tenthsOfHertz);
@@ -665,9 +682,12 @@ bool fits(const PedalDesign& design, const EffectKind& kind)
             return (slider.isUpright() ? design.cap : design.lyingCap).has_value();
         });
     const bool hasButtonPictures = buttons == 0 || (design.buttonOn.has_value() && design.buttonOff.has_value());
-    const bool canBeDrawn = design.paintScreen != nullptr && design.paintName != nullptr;
+    const bool hasWholeLever = !design.lever || (design.lever->pictures.size() > 1 && design.lever->way > 0);
+    const bool hasNameForList = !design.list || (kind.onlyModel != nullptr && design.list->paintName != nullptr);
+    const bool canBeDrawn =
+        design.paintScreen != nullptr && design.paintName != nullptr && hasWholeLever && hasNameForList;
     return (design.makeParts != nullptr || hasEachSlider) && design.buttons.size() == buttons && hasButtonPictures &&
-           canBeDrawn && (kind.makeLargeView == nullptr || !design.glass.isEmpty());
+           canBeDrawn && design.hasSwitch() && (kind.makeLargeView == nullptr || !design.glass.isEmpty());
 }
 
 std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
@@ -698,6 +718,18 @@ const EffectKind* kindOf(const Effect& effect)
     const auto kind = std::find_if(kinds.begin(), kinds.end(),
                                    [&effect](const EffectKind& each) { return each.usual.index() == effect.index(); });
     return kind == kinds.end() ? nullptr : &*kind;
+}
+
+const char* whatTracksDoIn(const Song& song, int place)
+{
+    const auto& effect = song.effects.at(static_cast<size_t>(place));
+    const auto* kind = kindOf(effect);
+    if (kind == nullptr)
+        return "";
+    const bool isSent = isOnSend(song, place);
+    if (isSent == isUsuallyOnSend(effect))
+        return kind->note;
+    return isSent ? "A copy of the tracks goes through this effect" : "Tracks go through this effect";
 }
 
 juce::String shortNameOf(const Effect& effect)

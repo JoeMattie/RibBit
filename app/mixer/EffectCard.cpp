@@ -97,8 +97,7 @@ EffectCard::EffectCard(int place)
     addChildComponent(takeOut); // Where a control of a pedal reaches over it, that has the press.
     for (const auto& kind : effectKinds()) {
         auto* each = controls.add(new EffectControls(kind, getName() + " " + kind.name));
-        if (whatGoesThrough.isNotEmpty())
-            each->setNote(whatGoesThrough);
+        each->setNote(whatGoesThrough);
         each->onChooseBand = [this](int band) { onChooseBand(band); };
         addChildComponent(each);
     }
@@ -109,6 +108,7 @@ EffectCard::EffectCard(int place)
             parts->nameWith(getName());
         }
     on.setTitle(getName() + " " + onButton().name);
+    on.showsLessMovement = [this] { return showsLessMovement(); };
     addChildComponent(on);
     takeOut.setTitle("Remove " + getName());
     takeOut.onClick = [this] { onReplace(NoEffect{}); };
@@ -167,25 +167,43 @@ void EffectCard::show(const Effect& effect)
     if (isEmpty())
         plus.setVisible(true);
     on.setVisible(!isEmpty());
-    on.setToggleState(isLit(onButton(), effect), juce::dontSendNotification);
+    on.show(isLit(onButton(), effect));
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
-    const bool showsFrogs = hasStereo() && sound.view == ViewOfPumper::frogs;
+    const bool showsNoPump = hasStereo() && sound.view != ViewOfPumper::pump;
     const bool hasSameDoors = hasDoors() && juce::exactlyEqual(leastOpening(before), leastOpening(effect));
-    const bool showsNoSettings = hasNeedle() || showsFrogs || hasSameDoors || hasRacer();
+    const bool showsNoSettings =
+        hasNeedle() || showsNoPump || hasSameDoors || hasRacer() || std::holds_alternative<Fuzz>(shown);
     const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
     if (before.index() != effect.index())
         changeKind();
-    else if (pedal != nullptr && before != effect && !isSamePicture)
+    else if (pedal != nullptr && before != effect && !isSamePicture) {
         repaint(pedal->screen);
-    if (pedal != nullptr && pedal->neon && isSwitchedOn(before) != isSwitchedOn(effect))
-        repaint(pedal->neon->place);
+        if (pedal->slideSwitch)
+            repaint(pedal->slideSwitch->lampField);
+    }
+    if (pedal != nullptr && isSwitchedOn(before) != isSwitchedOn(effect)) {
+        if (pedal->neon)
+            repaint(pedal->neon->place);
+        if (!pedal->light.isEmpty())
+            repaint(pedal->light);
+    }
     pointsOfBands.show(effect);
     showOrTakeAway(pointsOfBands.picture(), hasFrog() && isSwitchedOn(effect)); // Else the screen is dark.
     // Last, when the controls of a new effect are there. JUCE gives the keyboard from the plus to the first of them, or
     // else to one in another place, and the shelf would slide there.
     plus.setVisible(isEmpty());
+}
+
+void EffectCard::explainWith(const char* whatTracksDo)
+{
+    if (whatGoesThrough == whatTracksDo)
+        return;
+    whatGoesThrough = whatTracksDo;
+    for (auto* each : controls)
+        each->setNote(whatGoesThrough);
+    explain();
 }
 
 void EffectCard::changeKind()
@@ -230,8 +248,8 @@ void EffectCard::explain()
                                           : "Takes the effect out."));
     if (pedal == nullptr) // A box shows all of this itself.
         return setTooltip({});
-    const auto note = isSentTo ? juce::String{kind->note} : whatGoesThrough;
-    setTooltip(pedal->place.isEmpty() ? withNames(note) : note); // Most pedals have their names on them.
+    // Most pedals have their names on them.
+    setTooltip(pedal->place.isEmpty() ? withNames(whatGoesThrough) : whatGoesThrough);
 }
 
 void EffectCard::showSquashed(float decibels)
@@ -279,6 +297,12 @@ void EffectCard::showRound(const HeardRound::Picture& round)
 {
     const bool isNew = std::exchange(sound.round, round) != round;
     if (isNew && hasStereo() && sound.view == ViewOfPumper::pump && isSwitchedOn(shown) && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::showBars(const FallingBars::Picture& bars)
+{
+    if (std::exchange(sound.bars, bars) != bars && showsSpectrum() && pedal != nullptr)
         repaint(pedal->screen);
 }
 
@@ -516,6 +540,10 @@ void EffectCard::paintPedal(juce::Graphics& g)
         sound.pixels = grid::Pixels::under(*this, g);
         pedal->paintScreen(g, shown, sound);
     }
+    if (g.clipRegionIntersects(pedal->light))
+        drawLamp(g, *pedal, isSwitchedOn(shown));
+    if (pedal->slideSwitch)
+        drawLampApart(g, *pedal, isSwitchedOn(shown));
     if (!pedal->place.isEmpty()) {
         const auto title = titleNow();
         g.setFont(look::font::heading());

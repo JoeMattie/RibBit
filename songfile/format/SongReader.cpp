@@ -403,13 +403,15 @@ void SongReader::readEffects()
 /// Comes after all effects. What only a later version can play goes to Master, and so does what closes a circle.
 void SongReader::readGoals(const GoalNames& names)
 {
+    for (std::size_t place = 0; place < names.size(); ++place) // First, because an effect only goes into one on Send.
+        song.effectsTurnedAround[place] = names[place] && !std::holds_alternative<NoEffect>(song.effects[place])
+            && (*names[place] == insertName) == isUsuallyOnSend(song.effects[place]);
     for (std::size_t place = 0; place < names.size(); ++place) {
-        if (!names[place])
-            continue;
         const int number = static_cast<int>(place);
+        if (!names[place] || (*names[place] == insertName && !isOnSend(song, number)))
+            continue;
         const auto goal = goalNamed(*names[place]);
-        const auto other = goal ? placeOf(*goal) : std::nullopt;
-        if (goal && (!other || canGoInto(song.effects, song.effectGoals, number, *other)))
+        if (goal && canGoTo(song, number, *goal))
             song.effectGoals[place] = *goal;
         else
             leaveOut("FX " + std::to_string(number + 1), goesToField);
@@ -626,7 +628,7 @@ Pumper SongReader::readPumper(const std::string& part, JsonValue source)
         {"sync", "speed_steps", "speed_hz", "depth", "attack", "hold", "release", "shape", "shift", "sidechain",
             "bass_only"});
     pumper.sync = fields.flag("sync", pumper.sync);
-    pumper.steps = fields.bounded("speed_steps", pumper.steps);
+    pumper.steps = readSteps(fields, "speed_steps", pumper.steps);
     pumper.speed = readParts(fields, "speed_hz", pumper.speed, 10);
     pumper.depth = fields.bounded("depth", pumper.depth);
     pumper.attack = fields.bounded("attack", pumper.attack);
@@ -669,7 +671,7 @@ Tremolo SongReader::readTremolo(const std::string& part, JsonValue source)
         return tremolo;
     FieldReader fields(source, {"sync", "speed_steps", "speed_hz", "depth", "shape", "stereo"});
     tremolo.sync = fields.flag("sync", tremolo.sync);
-    tremolo.steps = fields.bounded("speed_steps", tremolo.steps);
+    tremolo.steps = readSteps(fields, "speed_steps", tremolo.steps);
     tremolo.speed = readParts(fields, "speed_hz", tremolo.speed, 10);
     tremolo.depth = fields.bounded("depth", tremolo.depth);
     tremolo.shape = fields.bounded("shape", tremolo.shape);
@@ -683,12 +685,14 @@ Amp SongReader::readAmp(const std::string& part, JsonValue source)
     Amp amp;
     if (!source.exists())
         return amp;
-    FieldReader fields(source, {"gain", "bass", "mid", "treble", "volume"});
+    FieldReader fields(source, {"gain", "bass", "mid", "treble", "volume", "sweet_spot"});
     amp.gain = fields.bounded("gain", amp.gain);
     amp.bass = fields.bounded("bass", amp.bass);
     amp.mid = fields.bounded("mid", amp.mid);
     amp.treble = fields.bounded("treble", amp.treble);
     amp.volume = readParts(fields, "volume", amp.volume, 2);
+    if (fields.has("sweet_spot")) // A file leaves it out where it is at the start.
+        amp.sweetSpot = fields.bounded("sweet_spot", amp.sweetSpot);
     notes.add(part, fields);
     return amp;
 }

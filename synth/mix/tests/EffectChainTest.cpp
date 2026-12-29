@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <numbers>
 #include <utility>
@@ -409,6 +410,26 @@ TEST_CASE("the screen gets what comes out of a filter, too, and only while that 
     sound.watch(1); // One in the rack.
     seen.play(tone(step));
     CHECK(sound.framesHeard() == heard.size());
+}
+
+TEST_CASE("the screen gets what comes out of a pumper as well, and of it alone once it has taken the place of an EQ")
+{
+    WatchedSounds sounds;
+    WatchedSound& sound = sounds.inLargeView;
+    sound.watch(effectPlaceCount);
+    Chain chain({Eq{}});
+    chain.onScreen.sounds = &sounds;
+    std::uint64_t played = 0;
+    for (const Effect& next : {Effect{Eq{}}, Effect{Pumper{}}, Effect{onlyHigh}, Effect{Pumper{}}, Effect{Eq{}}}) {
+        chain.effects[0] = next;
+        const Sound heard = chain.play(tone(step));
+        played += heard.size();
+        CHECK(sound.framesHeard() == played); // For a moment, both sound.
+        Sound left(256);
+        Sound right(256);
+        sound.copyNewest({left, right});
+        CHECK((left == Sound(heard.end() - 256, heard.end())));
+    }
 }
 
 TEST_CASE("the screen gets how loud a reverb is as a part of 0 dB")

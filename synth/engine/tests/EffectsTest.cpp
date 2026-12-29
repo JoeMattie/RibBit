@@ -282,7 +282,7 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
                                       {"effect.4.compressor.attack_ms", 40.0}, {"effect.4.compressor.gain", 9.5},
                                       {"effect.4.compressor.release_ms", 900.0}, {"effect.5.pumper.speed_hz", 9.5},
                                       {"effect.5.pumper.depth", 100.0}, {"effect.5.pumper.attack", 40.0},
-                                      {"effect.5.pumper.shape", 90.0}, {"effect.6.pumper.speed_steps", 3.0},
+                                      {"effect.5.pumper.shape", 90.0}, {"effect.6.pumper.speed_steps", 1.0 / 3},
                                       {"effect.6.pumper.hold", 30.0}, {"effect.6.pumper.release", 20.0},
                                       {"effect.6.pumper.shift", -40.0}, {"effect.7.tube_drive.drive", 90.0},
                                       {"effect.7.tube_drive.tone", 20.0}, {"effect.7.tube_drive.volume", -4.5},
@@ -293,7 +293,7 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
                                       {"master.effect.2.tremolo.speed_hz", 13.5},
                                       {"master.effect.2.tremolo.depth", 100.0},
                                       {"master.effect.2.tremolo.shape", 90.0},
-                                      {"master.effect.3.tremolo.speed_steps", 3.0},
+                                      {"master.effect.3.tremolo.speed_steps", 0.75},
                                       {"master.effect.3.tremolo.stereo", 100.0}},
                           .glide = true};
     SUBCASE("with a tube drive") {}
@@ -304,7 +304,7 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
         for (const auto* setting : {"drive", "tone", "volume"})
             slid.erase(std::string("effect.7.tube_drive.") + setting);
         slid.insert({{"effect.7.amp.gain", 90.0}, {"effect.7.amp.bass", 10.0}, {"effect.7.amp.mid", 90.0},
-            {"effect.7.amp.treble", 70.0}, {"effect.7.amp.volume", -3.5}});
+            {"effect.7.amp.sweet_spot", 3000.0}, {"effect.7.amp.treble", 70.0}, {"effect.7.amp.volume", -3.5}});
     }
     const std::vector<float> whole = soundOf(song, 12 * step);
     CHECK(whole != soundOf(shortNoteWithEchoes(), 12 * step));
@@ -1065,7 +1065,7 @@ TEST_CASE("a fuzz changes the tracks that go through it, before all echoes, and 
     const Effect echoes = song.effects[0];
     song.effects.fill(NoEffect{});
     const std::vector<float> dry = soundOf(song, 2 * step);
-    Fuzz fuzz{.drive = FuzzDrive{100}, .volume = FuzzVolume{FuzzVolume::lowest}};
+    Fuzz fuzz{.drive = FuzzDrive{100}, .volume = FuzzVolume{FuzzVolume::highest}};
     song.effects[4] = fuzz;
     song.tracks[1].sends[4] = Volume{100};
     CHECK(soundOf(song, 2 * step) == dry);
@@ -1083,7 +1083,7 @@ TEST_CASE("a fuzz changes the tracks that go through it, before all echoes, and 
     const float before = firstEcho();
     fuzz.isOn = true;
     song.effects[4] = fuzz;
-    CHECK(firstEcho() < 0.7f * before);
+    CHECK(firstEcho() > 2 * before);
 }
 
 TEST_CASE("each Play out of silence sounds the same through a fuzz")

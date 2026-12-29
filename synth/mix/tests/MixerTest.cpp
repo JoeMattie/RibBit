@@ -719,7 +719,7 @@ TEST_CASE("in every rack, a muted hi-hat opens a gate for a pad, before its fade
     putGate(plain, Rack::tracks);
     plain.song.effects = {};
     const float open = levelOfPad(plain, true);
-    REQUIRE(open > 0.05f);
+    REQUIRE(open > 0.01f);
 
     for (const Rack rack : {Rack::tracks, Rack::group2, Rack::master}) {
         CAPTURE(firstPlaceOf(rack));

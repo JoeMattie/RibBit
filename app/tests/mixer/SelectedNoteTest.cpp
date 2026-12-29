@@ -174,6 +174,7 @@ TEST_CASE("a slider of every pedal has the purple edge while a selected note cha
     REQUIRE(rig.workspace.change(setEffect(4, Reverb{.gapSync = true})));
     REQUIRE(rig.workspace.change(setEffect(5, TubeDrive{})));
     REQUIRE(rig.workspace.change(setEffect(6, Gate{})));
+    REQUIRE(rig.workspace.change(setEffect(7, Fuzz{})));
     rig.deliverChanges();
     rig.before = rig.app.editor.song();
     struct Case {
@@ -194,7 +195,8 @@ TEST_CASE("a slider of every pedal has the purple edge while a selected note cha
                                   {7, "Gate", "Threshold", "Hold", "effect.7.gate.threshold", -30.0, -29.0},
                                   {7, "Gate", "Hold", "Release", "effect.7.gate.hold_ms", 100.0, 110.0},
                                   {7, "Gate", "Range", "Sidechain", "effect.7.gate.range", 12.0, 13.0},
-                                  {7, "Gate", "Sidechain", "Range", "effect.7.gate.sidechain", 0.0, 1.0}};
+                                  {7, "Gate", "Sidechain", "Range", "effect.7.gate.sidechain", 0.0, 1.0},
+                                  {8, "Fuzz", "Fuzz", "Volume", "effect.8.fuzz.fuzz", 20.0, 21.0}};
     for (const auto& each : cases) {
         CAPTURE(each.control);
         auto& slider =
@@ -251,6 +253,7 @@ TEST_CASE("the foot switch of every pedal and Sync have the purple edge while a 
     REQUIRE(rig.workspace.change(setEffect(3, Reverb{.gapSync = true})));
     REQUIRE(rig.workspace.change(setEffect(4, TubeDrive{})));
     REQUIRE(rig.workspace.change(setEffect(5, Gate{})));
+    REQUIRE(rig.workspace.change(setEffect(6, Fuzz{})));
     rig.deliverChanges();
     for (const auto& [name, title] : std::vector<std::pair<std::string, juce::String>>{
              {"effect.1.delay.on", "FX 1 on"},
@@ -260,6 +263,7 @@ TEST_CASE("the foot switch of every pedal and Sync have the purple edge while a 
              {"effect.4.reverb.gap_sync", "FX 4 Reverb Gap sync"},
              {"effect.5.tube_drive.on", "FX 5 on"},
              {"effect.6.gate.on", "FX 6 on"},
+             {"effect.7.fuzz.on", "FX 7 on"},
          }) {
         CAPTURE(name);
         auto& button = rig.effectButton(title);
