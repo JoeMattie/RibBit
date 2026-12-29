@@ -83,6 +83,35 @@ TEST_CASE("a click on a place with an effect opens its rack, and the shelf goes 
     CHECK(rig.song() == before);
 }
 
+TEST_CASE("the edge of a pedal lights up for a moment when a click leads to it and it is in view already, in each rack")
+{
+    ColumnRig rig;
+    const auto isLit = [&rig](const juce::String& name) {
+        auto& card = rig.card(name);
+        const auto picture = card.createComponentSnapshot(card.getLocalBounds());
+        return test::isNear(picture.getPixelAt(picture.getWidth() / 2, 1), look::colour::active);
+    };
+    for (const auto rack : allRacks) {
+        const auto first = mixer::nameOfPlace(firstPlaceOf(rack)), empty = mixer::nameOfPlace(firstPlaceOf(rack) + 1);
+        CAPTURE(first);
+        rig.change(setEffectAt(firstPlaceOf(rack), TrackFilter{}));
+        const auto click = [&](const juce::String& name) {
+            rig.window->click(rig.inColumn(name), rig.time += 1000);
+            rig.settle();
+        };
+        rig.beginWith(rack, false);
+        click(first);
+        CHECK_FALSE(isLit(first)); // The rack that has come says enough.
+        click(first);
+        CHECK(isLit(first));
+        test::letTimeGoBy(1500);
+        CHECK_FALSE(isLit(first));
+        test::ListsInside lists{rig.content};
+        click(empty);
+        CHECK_FALSE(isLit(empty)); // And so does the list.
+    }
+}
+
 TEST_CASE("a click on the free area of a column opens its rack, in each rack, and never a list")
 {
     ColumnRig rig;
