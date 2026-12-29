@@ -27,7 +27,7 @@ struct EffectsOnScreen {
     WatchedCompressor* compressor = nullptr;
     WatchedPlaces* reverbs = nullptr;
     WatchedPlaces* gates = nullptr;
-    WatchedSends* sends = nullptr; ///< Only of the rack.
+    WatchedSends* sends = nullptr;
 };
 
 /// The sound of a ChainPlaces. One whole sound goes through all of its effects, from the first to the last. A delay and
@@ -161,8 +161,13 @@ private:
         Squash* shown,
         Opening* shownDoors);
     /// `loudestOfReverb` rises to its loudest sample, if there is one.
-    void addEchoes(
-        Place& place, const HeardEffect& wanted, StereoBlock sound, double stepFrames, float* loudestOfReverb);
+    void addEchoes(Place& place,
+        std::size_t onScreenNumber,
+        const HeardEffect& wanted,
+        StereoBlock sound,
+        double stepFrames,
+        WatchedSends* watched,
+        float* loudestOfReverb);
     StereoBlock goingInto(Place& place, StereoBlock sound);
     void endEchoes(Place& place);
 
