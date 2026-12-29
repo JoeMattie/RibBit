@@ -142,7 +142,7 @@ const std::array<Change, controlCount> changes{{
     {Control::lfoShape, 0, 2, {{Control::lfoTarget, 2}, {Control::lfoAmount, 60}}},
     {Control::lfoSync, 0, 1, {{Control::lfoTarget, 2}, {Control::lfoAmount, 60}}},
     {Control::lfoHz, 3, 18, {{Control::lfoTarget, 3}, {Control::lfoAmount, -70}}},
-    {Control::lfoSteps, 1, 11, {{Control::lfoSync, 1}, {Control::lfoTarget, 1}, {Control::lfoAmount, 50}, {Control::cutoff, 600}}},
+    {Control::lfoSteps, 1, 13, {{Control::lfoSync, 1}, {Control::lfoTarget, 1}, {Control::lfoAmount, 50}, {Control::cutoff, 600}}},
     {Control::lfoTarget, 0, 3, {{Control::lfoAmount, 45}, {Control::lfoHz, 12}}},
     {Control::lfoAmount, -40, 60, {{Control::lfoShape, 1}, {Control::lfoHz, 15}}},
     {Control::roll, 0, 6}, // Only a word in old files.

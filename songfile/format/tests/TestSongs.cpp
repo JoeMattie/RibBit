@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iterator>
 #include <numeric>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -69,6 +70,16 @@ SettingRule arpeggioSpeed()
         "3_per_8_steps", "1_per_2_steps", "2_per_3_steps", "3_per_4_steps", "5_per_4_steps", "4_per_3_steps",
         "3_per_2_steps", "5_per_2_steps", "5_per_step"};
     rule.choices.insert(rule.choices.end(), rule.laterChoices.begin(), rule.laterChoices.end());
+    return rule;
+}
+
+SettingRule lfoSteps()
+{
+    SettingRule rule = choice("lfo_steps",
+        {"32_steps", "16_steps", "12_steps", "8_steps", "6_steps", "4_steps", "3_steps", "2.67_steps", "2_steps",
+            "1.33_steps", "1_steps", "0.5_steps", "0.33_steps", "0.25_steps"},
+        "4_steps");
+    rule.laterChoices = {"0.33_steps", "0.25_steps"};
     return rule;
 }
 
@@ -250,6 +261,7 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .lowCut = LowCut(dice.from(LowCut::lowest, LowCut::highest)),
                 .highCut = HighCut(dice.from(HighCut::lowest, HighCut::highest)),
                 .volume = Volume(dice.from(0, 100)),
+                .duck = DuckAmount(dice.oneIn(2) ? 0 : dice.from(0, 100)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = TrackFilter{.type = static_cast<TrackFilter::Type>(dice.from(0, 2)),
@@ -280,6 +292,7 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .mid = AmpMid(dice.from(AmpMid::lowest, AmpMid::highest)),
                 .treble = AmpTreble(dice.from(AmpTreble::lowest, AmpTreble::highest)),
                 .volume = AmpVolume(dice.from(AmpVolume::lowest, AmpVolume::highest)),
+                .sweetSpot = AmpSweetSpot(dice.from(AmpSweetSpot::lowest, AmpSweetSpot::highest)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Fuzz{.drive = FuzzDrive(dice.from(FuzzDrive::lowest, FuzzDrive::highest)),
@@ -289,7 +302,7 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Pumper{.sync = dice.oneIn(2),
-                .steps = PumperSteps(dice.from(PumperSteps::lowest, PumperSteps::highest)),
+                .steps = PumperSteps::at(dice.from(0, PumperSteps::count - 1)),
                 .speed = PumperSpeed(dice.from(PumperSpeed::lowest, PumperSpeed::highest)),
                 .depth = PumperDepth(dice.from(PumperDepth::lowest, PumperDepth::highest)),
                 .attack = PumperAttack(dice.from(PumperAttack::lowest, PumperAttack::highest)),
@@ -297,6 +310,8 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .release = PumperRelease(dice.from(PumperRelease::lowest, PumperRelease::highest)),
                 .shape = PumperShape(dice.from(PumperShape::lowest, PumperShape::highest)),
                 .shift = PumperShift(dice.from(PumperShift::lowest, PumperShift::highest)),
+                .sidechain = Sidechain(dice.from(0, trackCount)),
+                .bassOnly = dice.oneIn(2) ? std::optional(PumperBass(dice.from(60, 500))) : std::nullopt,
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Gate{.threshold = GateThreshold(dice.from(GateThreshold::lowest, GateThreshold::highest)),
@@ -306,7 +321,7 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Tremolo{.sync = dice.oneIn(2),
-                .steps = TremoloSteps(dice.from(TremoloSteps::lowest, TremoloSteps::highest)),
+                .steps = TremoloSteps::at(dice.from(0, TremoloSteps::count - 1)),
                 .speed = TremoloSpeed(dice.from(TremoloSpeed::lowest, TremoloSpeed::highest)),
                 .depth = TremoloDepth(dice.from(TremoloDepth::lowest, TremoloDepth::highest)),
                 .shape = TremoloShape(dice.from(TremoloShape::lowest, TremoloShape::highest)),
@@ -318,6 +333,9 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .repeats = Repeats(dice.from(Repeats::lowest, Repeats::highest)),
                 .highCut = HighCut(dice.from(HighCut::lowest, HighCut::highest)),
                 .volume = Volume(dice.from(0, 100)),
+                .duck = DuckAmount(dice.oneIn(2) ? 0 : dice.from(0, 100)),
+                .pingPong = dice.oneIn(2),
+                .tape = TapeAmount(dice.oneIn(2) ? 0 : dice.from(0, 100)),
                 .isOn = dice.oneIn(2)};
     }
 }
@@ -387,10 +405,7 @@ const SoundRules& synthRules()
                    "off"),
             choice("lfo_shape", {"sine", "ramp", "square", "random"}, "sine"),
             number("lfo_hz", 0.05, 20, 5),
-            choice("lfo_steps",
-                   {"32_steps", "16_steps", "12_steps", "8_steps", "6_steps", "4_steps", "3_steps", "2.67_steps",
-                    "2_steps", "1.33_steps", "1_steps", "0.5_steps"},
-                   "4_steps"),
+            lfoSteps(),
             choice("lfo_sync", {"off", "on"}, "off"),
             choice("lfo_target", {"pitch", "cutoff", "volume", "pan"}, "pitch"),
             number("lfo_amount", -100, 100, 0),

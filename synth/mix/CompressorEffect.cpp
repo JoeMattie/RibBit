@@ -13,8 +13,7 @@ namespace {
 
 constexpr double moveSeconds = 0.02; // As for a fader.
 constexpr std::size_t mostAtOnce = 32;
-constexpr float nothing = 1e-3f;      // In decibels.
-constexpr float loudestSound = 1e12f; // No sound gets there, also not through several compressors with all their Gain.
+constexpr float nothing = 1e-3f; // In decibels.
 
 using Frames = std::array<float, mostAtOnce>;
 
@@ -58,8 +57,7 @@ CompressorEffect::CompressorEffect(double sampleRateToUse) : CompressorEffect(sa
 CompressorEffect::CompressorEffect(double sampleRateToUse, float levelOfZero)
     : sampleRate(sampleRateToUse)
     , moveFrames(static_cast<int>(moveSeconds * sampleRateToUse))
-    , zeroDecibels(levelOfZero)
-    , peak(sampleRateToUse)
+    , loudness(sampleRateToUse, levelOfZero)
 {
     set(settings);
 }
@@ -175,7 +173,7 @@ void CompressorEffect::letThrough(const TrackBlocks& tracks,
     const auto ofSidechain = [&](std::size_t frame) {
         const auto goesThrough = [frame](const Frames& share) { return share[frame] > 0; };
         const bool isAnyIn = std::ranges::any_of(std::span(shares).first(usedCount), goesThrough);
-        return isAnyIn && !sidechain.empty() ? zeroDecibels * sidechain[start + frame] : 0.0f;
+        return isAnyIn && !sidechain.empty() ? loudness.levelOfZero() * sidechain[start + frame] : 0.0f;
     };
 
     Frames changes{};
@@ -185,9 +183,9 @@ void CompressorEffect::letThrough(const TrackBlocks& tracks,
         if (shown != nullptr)
             *shown = {.most = std::max(shown->most, squashed), .last = squashed};
         if (watched != nullptr)
-            watched->add({.before = measured / zeroDecibels,
+            watched->add({.before = loudness.share(),
                 .squashed = squashed,
-                .after = level * (1 + changes[frame]) / zeroDecibels});
+                .after = level * (1 + changes[frame]) / loudness.levelOfZero()});
     }
     if (std::ranges::all_of(changes, [](float change) { return change == 0; }))
         return;
@@ -213,19 +211,13 @@ float CompressorEffect::changeFor(float level)
 /// How many decibels go away now.
 float CompressorEffect::squash(float level)
 {
-    if (!(level < loudestSound)) // A broken sample, also one that is not a number, would turn everything down for good.
-        level = 0;
     const float line = threshold.next();
     const float share = strength.next();
     if (level == 0 && isAtRest())
         return 0;
 
-    const float loudest = peak.next(level);
-    if (loudest != measured) { // It stays the same for many frames.
-        measured = loudest;
-        decibels = 20 * std::log10(loudest / zeroDecibels);
-    }
-    const float over = loudest == 0 ? 0.0f : std::max(0.0f, decibels - line);
+    loudness.add(level);
+    const float over = std::max(0.0f, loudness.decibels() - line);
     const float aim = share * over;
     squashed = aim > squashed ? squashed + attackStep * (aim - squashed) : aim + releaseRest * (squashed - aim);
     if (aim == 0 && squashed < nothing)
@@ -235,8 +227,8 @@ float CompressorEffect::squash(float level)
 
 void CompressorEffect::startAfresh()
 {
-    peak = RecentPeak(sampleRate);
-    measured = squashed = 0;
+    loudness.forget();
+    squashed = 0;
     arriveAtSettings();
 }
 
@@ -247,10 +239,7 @@ bool CompressorEffect::isAtRest() const
 
 void CompressorEffect::turnDown(float by)
 {
-    if (by > 0) // Else only the sound of another song still comes, and any sound is endlessly far above a level of 0.
-        zeroDecibels *= by;
-    peak.turnDown(by);
-    measured = 0;
+    loudness.turnDown(by);
 }
 
 } // namespace iconsequence

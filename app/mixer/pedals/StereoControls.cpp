@@ -10,17 +10,34 @@ namespace {
 constexpr float stereoLean = 0.848f; // The height of a circle beside its width, because the pedal leans back.
 constexpr float dialAcross = 68.5f;            // The middle of the dial. It goes up and down with DialHeight.
 constexpr std::array dialMiddles{38.11f, 41.82f, 46.06f, 50.19f, 51.36f};
-const juce::Point<float> padMiddle{381.5f, 48.33f};
+const juce::Point<float> padMiddle{461.5f, 48.33f};
 constexpr float dialReach = 39, padReach = 38; // For a hand, from the middle to the side.
 constexpr float endOfGrip = 84;                // Below its top, the dial is as wide as there, down to here.
 // The field of the dial ends where the letters on the glass begin, because its light would lie on them.
-const juce::Rectangle<int> dialField{27, 5, 81, 80}, padField{343, 16, 77, 65}, valueField{232, 15, 110, 17};
+const juce::Rectangle<int> dialField{27, 5, 81, 80}, padField{423, 16, 77, 65}, valueField{282, 15, 140, 17};
 const juce::Rectangle<int> dialPicture{18, 0, 107, 99}; // With its shadow on the body.
 const juce::Rectangle<int> viewField{34, 85, 50, 14};
-constexpr std::array keyEdges{104, 139, 173, 208, 242, 277, 312, 346};
 constexpr int besideKey = 5, aboveKey = 3; // Room for the frame.
 constexpr int topOfWords = 78, heightOfWords = 11;
-constexpr size_t speedPlace = 1;
+
+struct PlaceOfKey {
+    int left, right;
+    float leftOfLight;
+    bool isInPercent = true;
+    const char* shortWord = nullptr; // Where the name has no room.
+};
+constexpr std::array<PlaceOfKey, 9> placesOfKeys{{
+    {104, 139, 104},
+    {139, 173, 138, false}, // Speed, in steps or in hertz.
+    {173, 208, 173},
+    {208, 242, 208},
+    {242, 277, 242},
+    {277, 312, 277},
+    {312, 346, 311},
+    {346, 392, 346, false}, // Sidechain, a track.
+    {392, 426, 391, false, "Bass"},
+}};
+constexpr size_t placeOfSidechain = 7, placeOfBass = 8;
 
 // How far a hand has gone towards more. Up or right is more, as on the other sliders.
 float wayToMore(juce::Point<float> moved)
@@ -31,13 +48,13 @@ constexpr float degreesOfMark = 3; // For each page unit of that.
 
 juce::Rectangle<int> fieldOfKey(size_t place)
 {
-    return {keyEdges[place], 79, keyEdges[place + 1] - keyEdges[place], 18};
+    return juce::Rectangle<int>::leftTopRightBottom(placesOfKeys[place].left, 79, placesOfKeys[place].right, 97);
 }
 
 // The number that the dial and the pad change, and the keys with the one that is lit.
 juce::Rectangle<int> allOnGlass()
 {
-    return valueField.getUnion(fieldOfKey(0)).getUnion(fieldOfKey(keyEdges.size() - 2));
+    return valueField.getUnion(fieldOfKey(0)).getUnion(fieldOfKey(placesOfKeys.size() - 1));
 }
 
 juce::Rectangle<float> roundOnPedal(juce::Point<float> middle, float radius)
@@ -46,22 +63,33 @@ juce::Rectangle<float> roundOnPedal(juce::Point<float> middle, float radius)
 }
 } // namespace
 
+juce::Font fontOfKeys()
+{
+    return look::font::label().withHeight(heightOfWords);
+}
+
 // A key
 
 StereoKey::StereoKey(const juce::String& nameToShow, const Range& range, std::function<juce::String(int)> textOf,
                      size_t placeToUse, const StereoArt& artToUse)
-    : SliderBox(nameToShow, range, std::move(textOf)), name(nameToShow), place(placeToUse), art(artToUse)
+    : SliderBox(nameToShow, range, std::move(textOf)),
+      name(nameToShow),
+      place(placeToUse),
+      art(artToUse),
+      word(placesOfKeys[place].shortWord != nullptr ? juce::String{placesOfKeys[place].shortWord} : name)
 {
     setMouseDragSensitivity(juce::roundToInt(wayForOne() * static_cast<float>(range.highest - range.lowest)));
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
     setBounds(fieldOfKey(place).expanded(besideKey, aboveKey));
 }
 
-// One percent is the same everywhere. All of Speed takes as long a way as 0 to 100%.
+// One percent is the same everywhere. All of a setting that is not in percent takes as long a way as 0 to 100%.
 float StereoKey::wayForOne() const
 {
     constexpr float forOnePercent = 2;
-    return place == speedPlace ? 100 * forOnePercent / static_cast<float>(getMaximum() - getMinimum()) : forOnePercent;
+    if (placesOfKeys[place].isInPercent)
+        return forOnePercent;
+    return 100 * forOnePercent / static_cast<float>(getMaximum() - getMinimum());
 }
 
 juce::Range<float> StereoKey::wayLeft()
@@ -155,37 +183,36 @@ bool StereoKey::hitTest(int x, int y)
 
 juce::Font StereoKey::fontOfWord() const
 {
-    return look::font::label().withHeight(heightOfWords).withStyle(isChosen ? juce::Font::bold : juce::Font::plain);
+    return isChosen ? fontOfKeys().boldened() : fontOfKeys();
 }
 
 // Close around the word and the light, because the words beside them leave little room.
 juce::Rectangle<int> StereoKey::frame() const
 {
     constexpr int line = 4;
-    const auto word = juce::GlyphArrangement::getStringWidth(fontOfWord(), name);
-    const int beside = juce::roundToInt((word - static_cast<float>(field().getWidth())) / 2) + line;
+    const auto width = juce::GlyphArrangement::getStringWidth(fontOfWord(), word);
+    const int beside = juce::roundToInt((width - static_cast<float>(field().getWidth())) / 2) + line;
     return field().expanded(std::clamp(beside, 1, besideKey), 0).withTop(0).withBottom(field().getBottom() + 2);
 }
 
 void StereoKey::paint(juce::Graphics& g)
 {
     constexpr float lightTop = 87, cornerOfFrame = 2; // A round one would lie on the first letter.
-    constexpr std::array lightLefts{104.0f, 138.0f, 173.0f, 208.0f, 242.0f, 277.0f, 311.0f};
     if (isMouseOverOrDragging())
         drawTouched(g, art.letters, field(), isMouseButtonDown());
     {
         const juce::Graphics::ScopedSaveState inField{g};
         g.setOrigin(-getPosition());
         if (isChosen)
-            art.keys[place].draw(g, {lightLefts[place], lightTop});
+            art.keys[place].draw(g, {placesOfKeys[place].leftOfLight, lightTop});
     }
     const EdgesOnPedal edges{.hasKeyboard = hasKeyboardFocus(false), .isInNote = isInNote()};
     drawEdgesOnPedal(g, frame(), edges, cornerOfFrame);
     auto letters = art.letters;
     letters.colour = isChosen ? juce::Colours::white : juce::Colour{0xffc4ced2};
     g.setFont(fontOfWord());
-    const juce::Rectangle word{0, topOfWords - getY(), getWidth(), heightOfWords};
-    drawOnPedal(g, letters, name, word, juce::Justification::centred);
+    const juce::Rectangle line{0, topOfWords - getY(), getWidth(), heightOfWords};
+    drawOnPedal(g, letters, word, line, juce::Justification::centred);
 }
 
 // The dial
@@ -467,7 +494,7 @@ public:
 
     void paintButton(juce::Graphics& g, bool isHovered, bool isHeld) override
     {
-        static const std::array<juce::Point<float>, 4> corners{{{388, 36}, {368, 52}, {349, 36}, {368, 19}}};
+        static const std::array<juce::Point<float>, 4> corners{{{467, 36}, {448, 52}, {428, 36}, {448, 19}}};
         const auto place = static_cast<size_t>(number);
         const juce::Graphics::ScopedSaveState inField{g};
         g.setOrigin(-padField.getPosition());
@@ -543,7 +570,7 @@ void StereoPad::paint(juce::Graphics& g)
 {
     g.setOrigin(-getPosition());
     if (isLit)
-        art.ringOfPad.draw(g, {347, 22}, strengthOfRing);
+        art.ringOfPad.draw(g, {426, 22}, strengthOfRing);
 }
 
 // The value
@@ -619,7 +646,7 @@ void StereoView::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
 
 StereoControls::StereoControls(std::shared_ptr<const StereoArt> artToUse) : art(std::move(artToUse))
 {
-    for (auto* part : std::initializer_list<juce::Component*>{&dial, &pad, &value}) {
+    for (auto* part : std::initializer_list<juce::Component*>{&dial, &drum, &curve, &pad, &value}) {
         part->setAccessible(false); // Screen readers have a slider for each setting, and a button for the switch.
         addAndMakeVisible(part);
     }
@@ -637,12 +664,16 @@ std::unique_ptr<SliderBox> StereoControls::boxFor(const juce::String& name, cons
     key->onChoose = [this, row] { choose(row); };
     key->onKeyboardByPress = [this] { chosen().grabKeyboardFocus(); };
     keys.push_back(key.get());
+    if (row == placeOfSidechain)
+        drum.belongTo(*key);
+    if (row == placeOfBass)
+        curve.belongTo(*key);
     return key;
 }
 
 juce::String StereoControls::howToChange(const juce::String& usual) const
 {
-    return "Drag the dial up or right for more. Double-click this key to return to " + usual + ".";
+    return "Drag the dial to change. Double-click to return to " + usual + ".";
 }
 
 void StereoControls::switchWith(RackButton& on, std::function<bool()> showsLessMovement)
@@ -694,6 +725,8 @@ void StereoControls::showValue()
     auto& key = chosen();
     value.show(key.name, key.getTextFromValue(key.getValue()));
     dial.follow(key);
+    drum.show(isOn);
+    curve.show(isOn);
 }
 
 void StereoControls::show(const Effect& effect)
@@ -715,6 +748,13 @@ void StereoControls::showView(ViewOfPumper wanted)
 {
     shownView = wanted;
     view.show(shownView, isOn);
+}
+
+// The line between the screen and the two values beside it.
+void StereoControls::paint(juce::Graphics& g)
+{
+    g.setColour(juce::Colour{0xff284a52});
+    g.fillRect(juce::Rectangle{344.525f, 33.0f, 0.75f, 41.0f});
 }
 
 } // namespace iconsequence::mixer

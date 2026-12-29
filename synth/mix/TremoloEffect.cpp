@@ -93,7 +93,7 @@ void TremoloEffect::set(const HeardTremolo& wanted)
     settings = wanted;
     // The length counts at once, and the gains take their way from where they are.
     length = {.sync = wanted.sync,
-        .steps = static_cast<int>(std::lround(withinRange<TremoloSteps>(wanted.steps).now)),
+        .twelfths = wanted.steps.twelfths(),
         .frames = sampleRate / static_cast<double>(withinRange<TremoloSpeed>(wanted.speed, 10).now)};
     waves.follow(length);
     depth.follow(shareOf(withinRange<TremoloDepth>(wanted.depth)), moveFrames);
@@ -194,7 +194,7 @@ TremoloGains TremoloEffect::next(const PlaceInPattern& place, int frame)
 /// The same while the song stands still.
 TremoloGains TremoloEffect::nextWithoutSong(bool isHeard)
 {
-    const Moment now{.share = shareNext, .frames = length.sync ? length.steps * stepFrames : length.frames};
+    const Moment now{.share = shareNext, .frames = settings.sync ? settings.steps.of(stepFrames) : length.frames};
     moveGains(gainsAt(now, nextWave()));
     shareNext = withoutWholes(now.share + 1 / now.frames);
     quietFrames = isHeard ? 0 : std::min(quietFrames + 1, framesUntilRest);

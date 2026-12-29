@@ -53,6 +53,8 @@ public:
     StereoBlock soundOf(std::size_t place, StereoBlock out);
     void sendOn(std::size_t place, StereoBlock out, const GroupBlocks& groups);
     void addEndsTo(StereoBlock out, const GroupBlocks& groups);
+    /// Whether anything of one place goes into another one now. Only before sendOn(), which can end the way.
+    bool goesTo(std::size_t from, std::size_t to) const { return isOpen(ways[from][to]); }
 
     /// For an effect that is gone. This short end of its sound still goes where the effect went.
     void end(std::size_t place, StereoBlock last);
@@ -71,7 +73,6 @@ private:
     static std::size_t indexOf(const EffectGoal& goal);
     static std::array<float, goalCount> openWays(const EffectGoal& goal, const Groups& mutedGroups);
     static bool isOpen(const SmoothGain& way) { return !way.isStill() || way.now() > 0; }
-    bool goesTo(std::size_t from, std::size_t to) const { return isOpen(ways[from][to]); }
     bool leadsTo(std::size_t from, std::size_t to) const;
     bool isQuiet(std::size_t place, const Places& silentEffects) const;
     int framesToNextChange() const;

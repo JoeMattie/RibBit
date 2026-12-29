@@ -45,10 +45,7 @@ RecentLevels::Wanted tracksListenedTo(const MixSettings& settings)
         if (compressor != nullptr && compressor->isOn && compressor->sidechain.value() > 0)
             wanted[static_cast<std::size_t>(compressor->sidechain.value() - 1)] = true;
     };
-    std::ranges::for_each(settings.rack.effects, look);
-    for (const HeardGroup& group : settings.groupEffects)
-        std::ranges::for_each(group, look);
-    std::ranges::for_each(settings.masterEffects, look);
+    forEachEffect(settings, look);
     return wanted;
 }
 
@@ -220,7 +217,8 @@ Levels Mixer::mix(const MixSettings& settings,
             gain.moveTo(target, framesOfFaders);
     };
 
-    const Sidechains sidechains{levelsOfTracks.listenTo(tracks, tracksListenedTo(settings))};
+    const Sidechains sidechains{
+        .levels = levelsOfTracks.listenTo(tracks, tracksListenedTo(settings)), .notes = settings.notes};
     const FaderPlaces& faders = settings.faders;
     for (std::size_t track = 0; track < tracks.size(); ++track) {
         SmoothGain& gain = gains[track];
