@@ -394,7 +394,7 @@ TEST_CASE("a broken sample or setting leaves nothing behind in the crusher")
     for (const float low : {-100.0f, -infinite, notANumber})
         CHECK(isTheSame(
             {.bits{low}, .rate{low}, .tone{low}, .volume{low}}, {.bits{1}, .rate{1000}, .tone{0}, .volume{-12}}));
-    for (const float high : {500.0f, infinite})
+    for (const float high : {100'000.0f, infinite})
         CHECK(isTheSame({.bits{high}, .rate{high}, .tone{high}, .volume{high}},
             {.bits{allBits}, .rate{fullRate}, .tone{100}, .volume{12}}));
 }
