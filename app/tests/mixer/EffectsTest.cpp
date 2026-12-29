@@ -643,7 +643,7 @@ TEST_CASE("an effect that comes back while the list is open is not written over"
 TEST_CASE("every setting shows again what it has set")
 {
     const std::vector<Effect> effects{Delay{},      Reverb{}, Reverb{.gapSync = true}, TrackFilter{},
-                                      Compressor{}, Pumper{}, Pumper{.sync = false}};
+                                      Compressor{}, Pumper{}, Pumper{.sync = false}, Maximizer{}};
     for (const auto& effect : effects) {
         const auto* kind = mixer::kindOf(effect);
         REQUIRE(kind != nullptr);

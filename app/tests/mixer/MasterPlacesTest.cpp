@@ -182,6 +182,40 @@ TEST_CASE("the name of each kind of effect has room in a place of Master, also w
     CHECK(2 * font.getHeight() <= static_cast<float>(room.getHeight()));
 }
 
+TEST_CASE("a Maximizer is in the list of Master, and not in that of FX 1 to 8, where it would come too late")
+{
+    MasterRig rig;
+    {
+        test::ListsInside lists{rig.content};
+        test::find(rig.content, "Add an effect to FX 5").onClick();
+        CHECK(lists.has("Compressor"));
+        CHECK_FALSE(lists.has("Maximizer"));
+        lists.choose("Pumper");
+        rig.settle();
+        CHECK(rig.song().effects[4] == Effect{Pumper{}});
+    }
+    rig.choose("Maximizer", 2);
+    CHECK(rig.effect(2) == Effect{Maximizer{}});
+    CHECK(placeInStrip(rig, "Show Master 2 Maximizer").isVisible());
+
+    const auto text = [&](const juce::String& name) {
+        auto& box = rig.setting(2, "Maximizer " + name);
+        CHECK((box.isVisible() && box.getParentComponent()->isVisible()));
+        return box.getTextFromValue(box.getValue());
+    };
+    const auto minus = juce::String::charToString(0x2212);
+    CHECK(text("Loudness") == "+6.0 dB");
+    CHECK(text("Ceiling") == minus + "1.0 dB");
+    CHECK(text("Release") == "150 ms");
+    rig.setting(2, "Maximizer Loudness").setValue(19, juce::sendNotificationSync);
+    rig.setting(2, "Maximizer Ceiling").setValue(-6, juce::sendNotificationSync);
+    rig.setting(2, "Maximizer Release").setValue(0, juce::sendNotificationSync);
+    rig.settle();
+    CHECK(rig.effect(2) == Effect{Maximizer{MaximizerLoudness{19}, MaximizerCeiling{-6}, MaximizerRelease{10}}});
+    CHECK(text("Loudness") == "+9.5 dB");
+    CHECK(text("Release") == "10 ms");
+}
+
 TEST_CASE("the settings, On and Remove of a pedal of Master change that place and nothing else")
 {
     MasterRig rig;

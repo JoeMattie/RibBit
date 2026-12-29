@@ -172,7 +172,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         const std::string name = "effect.8." + std::string(control.kind) + "." + std::string(control.setting);
         const int numberOfAmount = control.kind == "eq" ? automatedBandsVersion : automatedSettingsVersion;
         const int numberOfChange = control.words.empty() ? numberOfAmount : automatedSwitchesVersion;
-        const int wanted = control.kind == "pumper" ? pumperVersion : numberOfChange;
+        const int numberOfPumper = control.kind == "pumper" ? pumperVersion : numberOfChange;
+        const int wanted = control.kind == "maximizer" ? maximizerVersion : numberOfPumper;
         CHECK(numberOf(name, control.stored(control.highest)) == wanted);
     }
     CHECK(numberOf("effect.8.eq.band.6.gain", UnknownValue{"5"}) == automationVersion);

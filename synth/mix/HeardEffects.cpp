@@ -109,6 +109,10 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardPumper::release>,
     write<&HeardPumper::shape>,
     write<&HeardPumper::shift>,
+    write<&HeardMaximizer::isOn>,
+    write<&HeardMaximizer::loudness, 2>,
+    write<&HeardMaximizer::ceiling, 2>,
+    write<&HeardMaximizer::release>,
 };
 
 } // namespace

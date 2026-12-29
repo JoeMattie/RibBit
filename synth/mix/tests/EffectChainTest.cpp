@@ -1,5 +1,6 @@
 #include "synth/mix/EffectChain.h"
 
+#include "synth/mix/Limiter.h"
 #include "synth/mix/ShortFade.h"
 #include "tests/support/AllocationCount.h"
 
@@ -28,6 +29,9 @@ constexpr Delay oneStep{.left = EchoSteps{1},
                         .volume = Volume{100}};
 constexpr TrackFilter onlyHigh{.type = TrackFilter::Type::high, .cutoff = Cutoff{2000}};
 constexpr Compressor strong{.threshold = CompressorThreshold{-30}, .ratio = CompressorRatio{CompressorRatio::highest}};
+constexpr Maximizer calm{.loudness = MaximizerLoudness{0}}; ///< Lets everything here pass as it is, but late.
+constexpr Maximizer raised{.loudness = MaximizerLoudness{24}};
+constexpr int late = 144; ///< Each Maximizer, and 3 ms.
 
 template <typename Kind>
 Effect switchedOff(Kind effect)
@@ -122,6 +126,13 @@ float loudest(const Sound& sound)
     for (const float sample : sound)
         most = std::max(most, std::abs(sample));
     return most;
+}
+
+Sound comingLate(Sound sound, int frames = late)
+{
+    sound.insert(sound.begin(), static_cast<std::size_t>(frames), 0);
+    sound.resize(sound.size() - static_cast<std::size_t>(frames));
+    return sound;
 }
 
 /// What an effect by itself makes of the sound, as loud as 0 dB is here.
@@ -275,13 +286,16 @@ TEST_CASE("blocks of any size give the same sound")
     Eq eq;
     eq.bands[1].gain = EqGain{20};
     const auto playWith = [&](int blockFrames) {
-        Chain chain({eq, oneStep, Reverb{}, strong});
+        Chain chain({eq, oneStep, raised, strong});
         Sound sound = chain.play(tone(step), blockFrames);
         const auto goOn = [&] {
             const Sound more = chain.play(tone(3000), blockFrames);
             sound.insert(sound.end(), more.begin(), more.end());
         };
         chain.effects[1] = onlyHigh;
+        chain.effects[2] = Reverb{};
+        goOn();
+        chain.effects[2] = raised;
         goOn();
         chain.end(0.2f);
         chain.effects[3] = switchedOff(strong);
@@ -322,7 +336,10 @@ TEST_CASE("nothing jumps when an effect comes, goes, is switched over or makes w
                                   strong,
                                   switchedOff(strong),
                                   eq,
-                                  switchedOff(eq)};
+                                  switchedOff(eq),
+                                  calm,
+                                  raised,
+                                  switchedOff(raised)};
     for (std::size_t before = 0; before < all.size(); ++before)
         for (std::size_t after = 0; after < all.size(); ++after) {
             CAPTURE(before);
@@ -513,4 +530,197 @@ TEST_CASE("a delay or a reverb without memory lets the sound go past, and gets i
     before = allocationsOnThisThread();
     chain.makeRoomFor(effects);
     CHECK(allocationsOnThisThread() == before);
+}
+
+TEST_CASE("each maximizer brings the sound 3 ms later, also while it is off")
+{
+    CHECK(EffectChain::mostDelayFrames(sampleRate) == chainPlaceCount * late);
+    const std::vector<std::pair<ChainPlaces, int>> all{{{onlyHigh, oneStep}, 0},
+        {{calm}, late},
+        {{NoEffect{}, NoEffect{}, NoEffect{}, switchedOff(raised)}, late},
+        {{switchedOff(raised), NoEffect{}, calm}, 2 * late},
+        {{calm, calm, calm, calm}, 4 * late}};
+    for (const auto& [effects, frames] : all) {
+        CAPTURE(frames);
+        Chain chain(effects);
+        CHECK(chain.chain.delayFrames(chainOf(effects)) == frames);
+        if (frames > 0)
+            CHECK((chain.play(tone(step)) == comingLate(tone(step), frames)));
+    }
+}
+
+TEST_CASE("a maximizer makes the sound louder up to its Ceiling, and Off lets it through as it is")
+{
+    Chain quiet({raised}); // 12 dB.
+    CHECK(quiet.play(steady(step, 0.01f)).back() == doctest::Approx(0.0398).epsilon(0.001));
+    Chain chain({raised});
+    const Sound held = chain.play(tone(2 * step));
+    CHECK(loudest(held) > 0.85f);
+    CHECK(loudest(held) <= Limiter::ceiling);
+    chain.effects[0] = switchedOff(raised);
+    chain.play(tone(4 * step));
+    CHECK(loudest(chain.play(tone(step))) == doctest::Approx(0.5).epsilon(0.001));
+}
+
+TEST_CASE("a maximizer changes what comes from the places before it, and the places after it change what it lets out")
+{
+    Chain before({oneStep, calm}), after({calm, onlyHigh});
+    const Sound echoes = Chain({oneStep}).play(tone(3 * step, 0.2f));
+    CHECK((before.play(tone(3 * step, 0.2f)) == comingLate(echoes)));
+    CHECK((after.play(tone(step)) == filtered(comingLate(tone(step)))));
+}
+
+TEST_CASE("what waits in a maximizer comes out whole at an end and with another song, with the end behind it")
+{
+    for (const float gain : {1.0f, 0.25f}) {
+        CAPTURE(gain);
+        Chain without({oneStep}), with({oneStep, calm});
+        Sound expected = without.play(tone(2 * step + 700, 0.2f));
+        Sound heard = with.play(tone(2 * step + 700, 0.2f));
+        const auto leave = [&](Chain& chain) {
+            if (gain == 1.0f)
+                chain.end(0.1f);
+            else
+                chain.leaveSong(0.1f, gain);
+        };
+        leave(without);
+        leave(with);
+        CHECK(with.ends.isEmpty()); // It waits behind the sound, not beside it.
+        CHECK(with.chain.isRinging() == (gain == 1.0f));
+        CHECK_FALSE(with.chain.isSilent());
+        const Sound end = without.play(steady(step, 0)), lateEnd = with.play(steady(step, 0));
+        expected.insert(expected.end(), end.begin(), end.end());
+        heard.insert(heard.end(), lateEnd.begin(), lateEnd.end());
+        expected = comingLate(expected);
+        for (std::size_t frame = 0; frame < heard.size(); ++frame) {
+            const bool hasLeft = frame >= heard.size() - step;
+            REQUIRE(heard[frame] == doctest::Approx(hasLeft ? gain * expected[frame] : expected[frame]).epsilon(1e-5));
+        }
+        CHECK(with.chain.isSilent());
+    }
+}
+
+TEST_CASE("an end waits for each maximizer after it")
+{
+    Chain chain({calm, calm});
+    chain.play(steady(step));
+    chain.end(0.5f);
+    const Sound after = chain.play(steady(step, 0));
+    CHECK(after[2 * late - 1] == 0.5f);
+    CHECK(after[2 * late] == doctest::Approx(0.5).epsilon(0.01));
+    CHECK(steepest(after) < 0.01f);
+    CHECK(loudest({after.begin() + 2 * late + shortFadeFrames(sampleRate), after.end()}) == 0);
+    CHECK(chain.chain.isSilent());
+}
+
+TEST_CASE("the next song has its own maximizer from its first sample on, and the one before keeps the last of its own")
+{
+    Chain chain({raised}), sameSong({raised});
+    chain.play(tone(4 * step));
+    sameSong.play(tone(4 * step));
+    chain.effects[0] = Maximizer{.loudness = MaximizerLoudness{12}}; // 6 dB.
+    chain.leaveSong();
+    chain.chain.startAfresh(false);
+    const Sound both = chain.play(tone(step, 0.05f));
+    Chain fresh({Maximizer{.loudness = MaximizerLoudness{12}}});
+    const Sound next = fresh.play(tone(step, 0.05f));
+    const Sound last = sameSong.play(steady(step, 0));
+    REQUIRE(loudest(last) > 0.5f);
+    CHECK(std::equal(both.begin(), both.begin() + late, last.begin()));
+    CHECK(std::equal(both.begin() + late, both.end(), next.begin() + late));
+    CHECK(loudest(next) == doctest::Approx(0.0998).epsilon(0.001));
+}
+
+TEST_CASE("a song that comes right after two others hears nothing of the first one's maximizer")
+{
+    Chain chain({raised});
+    chain.play(steady(4 * step));
+    chain.leaveSong();
+    chain.play(steady(late / 2, 0));
+    chain.leaveSong();
+    chain.chain.startAfresh(false);
+    chain.effects[0] = calm;
+    CHECK((chain.play(tone(step)) == comingLate(tone(step))));
+}
+
+TEST_CASE("blocks of any size give the same sound, also after a silence while a maximizer comes or goes")
+{
+    const std::vector<std::pair<Effect, Effect>> all{{NoEffect{}, calm}, {calm, NoEffect{}}, {onlyHigh, raised}};
+    for (std::size_t each = 0; each < all.size(); ++each)
+        for (const int silence : {100, late - 1, late, late + 20, 400}) {
+            CAPTURE(each);
+            CAPTURE(silence);
+            Sound broken = tone(step);
+            std::fill_n(broken.begin() + 300, silence, 0.0f);
+            const auto playWith = [&](int blockFrames) {
+                Chain chain({all[each].first});
+                chain.play(tone(step), blockFrames);
+                chain.effects[0] = all[each].second;
+                return chain.play(broken, blockFrames);
+            };
+            const Sound whole = playWith(longestBlock);
+            for (const int blockFrames : {1, 37, 100})
+                CHECK((playWith(blockFrames) == whole));
+        }
+}
+
+TEST_CASE("an end is whole when a maximizer that was taken out is gone before it")
+{
+    Chain chain({calm});
+    chain.play(steady(step));
+    chain.effects[0] = NoEffect{};
+    chain.play(steady(860)); // Of the 960 that it takes to go.
+    chain.end(0.5f);
+    const Sound after = chain.play(steady(step, 0));
+    CHECK(after[0] == doctest::Approx(0.5).epsilon(0.01));
+    CHECK(steepest(after) < 0.01f);
+    CHECK(after[110] > 0.2f);
+    CHECK(chain.chain.isSilent());
+}
+
+TEST_CASE("a maximizer that comes back right after the last one has gone does not click")
+{
+    Chain chain({calm});
+    chain.play(steady(step));
+    chain.effects[0] = NoEffect{};
+    const Sound first = chain.play(steady(960));
+    chain.effects[0] = calm;
+    Sound second = chain.play(steady(step));
+    second.insert(second.begin(), first.back());
+    CHECK(steepest(second) < 0.001f);
+}
+
+TEST_CASE("the screen gets how much a maximizer holds back, and nothing while it is off")
+{
+    WatchedPlaces places;
+    places.watch(true);
+    const Maximizer low{.loudness = MaximizerLoudness{0}, .ceiling = MaximizerCeiling{-24}};
+    Chain chain({NoEffect{}, NoEffect{}, low});
+    chain.onScreen.compressors = &places;
+    chain.play(steady(4 * step));
+    places.take(); // From silence, a steady sound begins with a higher peak between two samples.
+    chain.play(steady(longestBlock));
+    // From half of full scale, -6 dB, to -12 dB.
+    CHECK(places.take()[effectPlaceCount + 2] == doctest::Approx(5.98).epsilon(0.01));
+    std::get<Maximizer>(chain.effects[2]).isOn = false;
+    places.take();
+    chain.play(steady(longestBlock));
+    CHECK(places.take() == SquashOfPlaces{});
+}
+
+TEST_CASE("a chain with a maximizer is silent soon after its last sound, and at rest once that has let go")
+{
+    Chain chain({Maximizer{.loudness = MaximizerLoudness{48}, .release = MaximizerRelease{1000}}});
+    CHECK(chain.chain.isAtRest());
+    chain.play(steady(step));
+    CHECK(chain.play(steady(late - 1, 0)).back() != 0);
+    CHECK(chain.chain.isRinging());
+    const Sound after = chain.play(steady(800, 0));
+    CHECK(after[0] != 0);
+    CHECK(loudest({after.begin() + 1, after.end()}) == 0);
+    CHECK(chain.chain.isSilent());
+    CHECK_FALSE(chain.chain.isAtRest());
+    for (int second = 0; second < 40 && !chain.chain.isAtRest(); ++second)
+        chain.play(steady(8 * step, 0));
+    CHECK(chain.chain.isAtRest());
 }

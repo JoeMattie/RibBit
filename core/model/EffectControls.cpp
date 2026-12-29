@@ -134,6 +134,10 @@ constexpr std::array<EffectControl, effectControlCount> all{
     ofPumper<&Pumper::release>("release", SlideBy::even),
     ofPumper<&Pumper::shape>("shape", SlideBy::even),
     ofPumper<&Pumper::shift>("shift", SlideBy::even),
+    choice<&Maximizer::isOn, offAndOn>("maximizer", "on", maximizerVersion),
+    control<&Maximizer::loudness>("maximizer", "loudness", SlideBy::even, 2, maximizerVersion),
+    control<&Maximizer::ceiling>("maximizer", "ceiling", SlideBy::even, 2, maximizerVersion),
+    control<&Maximizer::release>("maximizer", "release_ms", SlideBy::octaves, 1, maximizerVersion),
 };
 
 } // namespace

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <span>
+#include <utility>
 #include <variant>
 
 namespace iconsequence {
@@ -57,6 +58,17 @@ void EffectChain::makeRoomFor(const ChainPlaces& effects)
     }
 }
 
+int EffectChain::delayFrames(const HeardChain& wanted) const
+{
+    const auto isLate = [](const HeardEffect& effect) { return std::holds_alternative<HeardMaximizer>(effect); };
+    return static_cast<int>(std::ranges::count_if(wanted, isLate)) * MaximizerEffect::delayFrames(sampleRate);
+}
+
+int EffectChain::mostDelayFrames(double sampleRate)
+{
+    return chainPlaceCount * MaximizerEffect::delayFrames(sampleRate);
+}
+
 void EffectChain::letThrough(StereoBlock sound,
     const HeardChain& wanted,
     double stepFrames,
@@ -69,9 +81,14 @@ void EffectChain::letThrough(StereoBlock sound,
         place.passage.follow(wanted[number], allOfFirstTrack());
         if (startsAfresh)
             isQuiet = place.passage.arriveInSilence(isQuiet) && !place.isRinging();
-        const std::size_t onScreenNumber = effectPlaceCount + number;
-        letThroughPassage(place, onScreenNumber, wanted[number], sound, songPlace, onScreen);
+        const auto* maximizer = std::get_if<HeardMaximizer>(&wanted[number]);
+        place.maximizer.follow(maximizer, isFirstBlock || (startsAfresh && isQuiet));
 
+        const std::size_t onScreenNumber = effectPlaceCount + number;
+        const bool showsSquash =
+            onScreen.compressors != nullptr && squashes(wanted[number]) && isSwitchedOn(wanted[number]);
+        Squash squash;
+        letThroughPassage(place, onScreenNumber, sound, songPlace, onScreen, showsSquash ? &squash : nullptr);
         follow(place, wanted[number]);
         // One that is switched off rings out, but its picture shows that it is off.
         const bool showsLoudness = onScreen.reverbs != nullptr && isSwitchedOn(wanted[number]);
@@ -80,6 +97,10 @@ void EffectChain::letThrough(StereoBlock sound,
         if (onScreen.reverbs != nullptr)
             onScreen.reverbs->show(onScreenNumber, loudest / zeroDecibels, loudest / zeroDecibels);
         place.leftovers.addTo(sound);
+        place.maximizer.letThrough(
+            sound, twoSides(incoming, sound.frames()), showsSquash && maximizer != nullptr ? &squash : nullptr);
+        if (onScreen.compressors != nullptr)
+            onScreen.compressors->show(onScreenNumber, squash.most, squash.last);
     }
     isFirstBlock = false;
     startsAfresh = false;
@@ -87,23 +108,19 @@ void EffectChain::letThrough(StereoBlock sound,
 
 void EffectChain::letThroughPassage(Place& place,
     std::size_t onScreenNumber,
-    const HeardEffect& wanted,
     StereoBlock sound,
     const std::optional<PlaceInPattern>& songPlace,
-    const EffectsOnScreen& onScreen)
+    const EffectsOnScreen& onScreen,
+    Squash* shown)
 {
     const bool isEqOnScreen = onScreen.eq != nullptr && onScreen.eq->isWatched(onScreenNumber);
     const bool isCompressorOnScreen =
         onScreen.compressor != nullptr && onScreen.compressor->isWatched(onScreenNumber);
-    const bool showsSquash = onScreen.compressors != nullptr && squashes(wanted) && isSwitchedOn(wanted);
-    Squash squash;
     place.passage.letThrough(onFirstTrack(sound),
         songPlace,
         isEqOnScreen ? onScreen.eq : nullptr,
-        showsSquash ? &squash : nullptr,
+        shown,
         isCompressorOnScreen ? onScreen.compressor : nullptr);
-    if (onScreen.compressors != nullptr)
-        onScreen.compressors->show(onScreenNumber, squash.most, squash.last);
 }
 
 void EffectChain::follow(Place& place, const HeardEffect& wanted)
@@ -169,8 +186,10 @@ void EffectChain::endEchoes(Place& place)
 
 void EffectChain::letThroughOfSongBefore(StereoBlock sound)
 {
-    for (Place& place : places)
+    for (Place& place : places) {
         place.passageOfSongBefore.letThrough(onFirstTrack(sound), std::nullopt); // That song stands still.
+        place.maximizerOfSongBefore.letThrough(sound, twoSides(incoming, sound.frames()));
+    }
 }
 
 bool EffectChain::end(StereoBlock last, bool isAnything)
@@ -185,6 +204,8 @@ bool EffectChain::end(StereoBlock last, bool isAnything)
         endEchoes(place);
         isAnything = isAnything || !place.leftovers.isEmpty();
         place.leftovers.addTo(last);
+        if (isAnything && place.maximizer.takeEnd(last))
+            isAnything = false; // It goes through the places after this one with the sound that still waits here.
         place.passage.beginSteps();
     }
     return isAnything;
@@ -197,6 +218,9 @@ bool EffectChain::leaveSong(StereoBlock last, bool isAnything, float gain)
         place.passageOfSongBefore = place.passage;
         place.passageOfSongBefore.turnDown(gain); // It is already in the notes that ring on.
         place.passage = EffectRack::Passage(sampleRate, zeroDecibels);
+        std::swap(place.maximizer, place.maximizerOfSongBefore);
+        place.maximizerOfSongBefore.turnDown(gain);
+        place.maximizer.clear();
     }
     isFirstBlock = true;
     return isAnything;
@@ -220,13 +244,16 @@ bool EffectChain::isRinging() const
 
 bool EffectChain::isSilent() const
 {
-    return !isRinging()
-           && std::ranges::all_of(places, [](const Place& place) { return place.passageOfSongBefore.isSilent(); });
+    return !isRinging() && std::ranges::all_of(places, [](const Place& place) {
+        return place.passageOfSongBefore.isSilent() && place.maximizerOfSongBefore.isSilent();
+    });
 }
 
 bool EffectChain::isAtRest() const
 {
-    return isSilent() && std::ranges::all_of(places, [](const Place& place) { return place.passage.isAtRest(); });
+    return isSilent() && std::ranges::all_of(places, [](const Place& place) {
+        return place.passage.isAtRest() && place.maximizer.isAtRest();
+    });
 }
 
 } // namespace iconsequence
