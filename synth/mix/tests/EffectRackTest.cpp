@@ -157,7 +157,8 @@ std::vector<Effect> allThatTracksGoThrough()
             .hold = GateHold{GateHold::lowest},
             .release = GateRelease{GateRelease::lowest}},
         Tremolo{.sync = false, .speed = TremoloSpeed{TremoloSpeed::highest}, .depth = TremoloDepth{100}},
-        TubeDrive{.drive = TubeDriveAmount{100}}, Amp{.gain = AmpGain{100}}};
+        TubeDrive{.drive = TubeDriveAmount{100}}, Amp{.gain = AmpGain{100}},
+        Fuzz{.drive = FuzzDrive{100}}};
 }
 
 } // namespace

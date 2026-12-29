@@ -77,6 +77,7 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.8.tremolo.speed_steps", 3.0}}) == "FX 8 Tremolo, Speed = 3 steps");
     CHECK(linesOf({{"effect.8.tremolo.speed_hz", 6.5}}) == "FX 8 Tremolo, Speed = 6.5 Hz");
     CHECK(linesOf({{"master.effect.3.tremolo.stereo", 80.0}}) == "Master 3 Tremolo, Stereo = 80%");
+    CHECK(linesOf({{"effect.8.fuzz.fuzz", 75.0}}) == "FX 8 Fuzz, Fuzz = 75%");
 
     // A song of a newer version can have these. They are kept, so they are shown.
     CHECK(linesOf({{"instrument.2.wobble", 3.0}}) == "Instrument 2, a control of a newer version = 3");

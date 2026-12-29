@@ -183,7 +183,7 @@ TEST_CASE("the rest of a drag of a send goes nowhere when its note is not armed 
 TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it out again")
 {
     for (const Effect& effect : std::vector<Effect>{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{},
-                                                    Compressor{}, TubeDrive{}, Amp{}, Gate{}, Tremolo{},
+                                                    Compressor{}, TubeDrive{}, Amp{}, Fuzz{}, Gate{}, Tremolo{},
                                                     Tremolo{.sync = false}}) {
         const auto& kind = *mixer::kindOf(effect);
         for (const auto& row : kind.rows)
