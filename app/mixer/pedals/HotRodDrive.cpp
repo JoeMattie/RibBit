@@ -15,10 +15,11 @@ PedalPicture flapPicture(int number)
 }
 } // namespace
 
-int flapFor(const TubeDrive& drive)
+int flapFor(const TubeDrive& drive, std::optional<float> hit)
 {
     constexpr int percentForEach = TubeDriveAmount::highest / lastFlap;
-    return drive.isOn ? (drive.drive.value() + percentForEach / 2) / percentForEach : 0;
+    const int forDrive = drive.isOn ? (drive.drive.value() + percentForEach / 2) / percentForEach : 0;
+    return juce::roundToInt(hit.value_or(1.0f) * static_cast<float>(forDrive));
 }
 
 std::shared_ptr<const PedalDesign> hotRodDrive()
@@ -61,9 +62,9 @@ std::shared_ptr<const PedalDesign> hotRodDrive()
     std::vector<PedalPicture> flaps;
     for (int number = 0; number <= lastFlap; ++number)
         flaps.push_back(flapPicture(number));
-    design.paintScreen = [flaps](juce::Graphics& g, const Effect& effect, const SoundNow&) {
+    design.paintScreen = [flaps](juce::Graphics& g, const Effect& effect, const SoundNow& sound) {
         const auto* drive = std::get_if<TubeDrive>(&effect);
-        const auto& flap = flaps[static_cast<size_t>(drive == nullptr ? 0 : flapFor(*drive))];
+        const auto& flap = flaps[static_cast<size_t>(drive == nullptr ? 0 : flapFor(*drive, sound.hit))];
         for (const float x : {18.0f, 56.0f, 94.0f})
             flap.draw(g, {x, 20});
     };

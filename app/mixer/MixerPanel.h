@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EffectShelf.h"
+#include "FlapsWithHits.h"
 #include "HeardSquash.h"
 #include "LargeView.h"
 #include "LevelMeters.h"
@@ -91,6 +92,8 @@ private:
     void showNeedles();
     void followGates(LiveEngine::Clock::time_point now);
     void showOpenings();
+    void followHits(LiveEngine::Clock::time_point now);
+    bool isPlayingNow(LiveEngine::Clock::time_point now) const; // As the ears have it.
     void useSampleRate();
     const EffectControl* controlOf(int place, const mixer::EffectButton&) const; // Null when nothing here has it now.
 
@@ -142,6 +145,8 @@ private:
     mixer::HeardSquash squash;
     mixer::ReverbNeedles needles;
     mixer::HeardSquash openings;                 // Of the gates. It holds back any number until it is heard.
+    mixer::HeardSquash loudnessIn;               // The same, of what goes into the tube drives.
+    mixer::FlapsWithHits flaps;
     LiveEngine::Clock::time_point lastPicture{}; // Of the fish.
     LineMotion motion{StepReader::mixer};        // For the pumpers.
     mixer::StepPictures pumperPictures;

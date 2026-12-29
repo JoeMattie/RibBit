@@ -21,6 +21,7 @@ struct SoundNow {
     int stereoLevel = 10;      // How much of the sound a pumper lets through, in tenths.
     std::optional<int> halfSteps = {}; // How far the song has come in its pattern. Empty for a picture that rests.
     float opened = 0;                  // How far a gate is open, from 0 for shut to 1.
+    std::optional<float> hit = {};     // How far a hit opens the flaps, as a share of Drive. Empty at rest.
     grid::Pixels pixels = {};          // How the pedal lies on those of the monitor.
 };
 

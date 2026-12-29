@@ -1,6 +1,7 @@
 #include "EffectCard.h"
 #include "LargeView.h"
 #include "PlaceOfEffect.h"
+#include "pedals/HotRodDrive.h"
 #include "pedals/OceanReverb.h"
 #include "pedals/StereoPumper.h"
 
@@ -216,6 +217,14 @@ void EffectCard::showOpening(float share)
     constexpr float placesOfDoor = 92; // Half a page unit from one to the next, so a pixel on a sharp screen.
     const auto seen = std::round(share * placesOfDoor) / placesOfDoor;
     if (!juce::exactlyEqual(std::exchange(sound.opened, seen), seen) && hasDoors() && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::showHit(std::optional<float> share)
+{
+    const auto before = std::exchange(sound.hit, share);
+    const auto* drive = std::get_if<TubeDrive>(&shown);
+    if (drive != nullptr && pedal != nullptr && flapFor(*drive, share) != flapFor(*drive, before))
         repaint(pedal->screen);
 }
 

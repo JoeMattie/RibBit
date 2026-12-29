@@ -18,6 +18,7 @@
 #include "mixer/pedals/StereoPumper.h"
 #include "mixer/pedals/TheBlack.h"
 #include "mixer/pedals/ToadFilter.h"
+#include "synth/instruments/Presets.h"
 #include "synth/mix/EqDesign.h"
 #include "synth/mix/FilterEffect.h"
 
@@ -1459,6 +1460,39 @@ struct HotRodRig : PedalRig {
     }
     juce::Image flaps() { return picture(design->screen); }
 
+    // A kick after each so many steps goes into the tube. Eight steps are a second.
+    void putKicks(int stepsApart)
+    {
+        Song song = app.editor.song();
+        const auto& presets = builtInPresets();
+        const auto kick = std::ranges::find(presets, "Kick", [](const Preset& each) { return each.sound.name; });
+        REQUIRE(kick != presets.end());
+        song.instruments[0] = kick->sound;
+        for (int step = 0; step < stepCount; step += stepsApart)
+            slotIn(song, 0, {2, step}) = Note{.instrument = InstrumentNumber{1}};
+        song.tracks[2].sends[0] = Volume{100};
+        REQUIRE(app.workspace.openSong(song).ok());
+        deliverChanges();
+    }
+    void playOn(int pictures = 1)
+    {
+        for (int each = 0; each < pictures; ++each) {
+            run(2400);
+            test::letTimeGoBy(50);
+        }
+        deliverChanges();
+    }
+    // How many of the next pictures look like this one. There are 20 in a second.
+    int countAlike(const juce::Image& wanted, int pictures = 40)
+    {
+        int alike = 0;
+        for (int each = 0; each < pictures; ++each) {
+            playOn();
+            alike += areAlike(flaps(), wanted) ? 1 : 0;
+        }
+        return alike;
+    }
+
     const std::shared_ptr<const mixer::PedalDesign> design = mixer::hotRodDrive();
 };
 
@@ -1515,23 +1549,104 @@ TEST_CASE("the flaps open with the Drive that is heard, and after Stop they show
 {
     HotRodRig rig;
     const auto open = rig.flapsWith(driveOf(100)), shut = rig.flapsWith(driveOf(0));
+    rig.putKicks(1); // So many hold the flaps open.
     auto& workspace = rig.app.workspace;
     const AutomationNote note{.changes = {{"effect.1.tube_drive.drive", 100.0}}};
     REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), SlotPosition{0, 2}, note)));
     rig.deliverChanges();
     workspace.togglePlay();
-    const auto playSteps = [&](int steps) {
-        rig.playStepByStep(steps);
-        rig.deliverChanges();
-    };
-    playSteps(1);
+    rig.playOn(3); // The note begins with the sixth picture.
     CHECK(areAlike(rig.flaps(), shut));
-    playSteps(3);
+    rig.playOn(7);
     CHECK(areAlike(rig.flaps(), open));
     CHECK(rig.app.editor.song().effects[0] == Effect{driveOf(0)});
     workspace.togglePlay();
-    playSteps(1);
+    rig.playOn(3);
     CHECK(areAlike(rig.flaps(), shut));
+}
+
+TEST_CASE("while a song plays, the flaps open as far as Drive with each hit and shut in between, also with less movement")
+{
+    for (const bool isLess : {false, true}) {
+        CAPTURE(isLess);
+        HotRodRig rig;
+        rig.panel->showsLessMovement = [isLess] { return isLess; };
+        const auto shut = rig.flapsWith(driveOf(0)), forDrive = rig.flapsWith(driveOf(60));
+        rig.putKicks(8);
+        CHECK(rig.countAlike(forDrive, 5) == 5); // Nothing plays yet.
+        rig.app.workspace.togglePlay();
+        rig.playOn(2);
+        CHECK(rig.countAlike(forDrive) >= 6); // Of 40, with two kicks.
+        CHECK(rig.countAlike(shut) >= 12);
+        rig.app.workspace.togglePlay();
+        rig.playOn(2);
+        CHECK(rig.countAlike(forDrive, 5) == 5);
+    }
+}
+
+TEST_CASE("the flaps stay open while hits come so fast that they would flash")
+{
+    HotRodRig rig;
+    const auto open = rig.flapsWith(driveOf(100));
+    rig.putKicks(1);
+    rig.app.workspace.togglePlay();
+    rig.playOn(4);
+    CHECK(rig.countAlike(open) == 40);
+}
+
+TEST_CASE("the flaps show Drive again when the sound device stops while the song plays")
+{
+    HotRodRig rig;
+    const auto shut = rig.flapsWith(driveOf(0)), open = rig.flapsWith(driveOf(100));
+    rig.app.workspace.togglePlay();
+    rig.playOn(4);
+    REQUIRE(areAlike(rig.flaps(), shut)); // The song is empty.
+    rig.loseSoundDevice();
+    test::letTimeGoBy(500);
+    REQUIRE(rig.app.workspace.isPlaying());
+    CHECK(areAlike(rig.flaps(), open));
+}
+
+TEST_CASE("the flaps are drawn again only when they show another picture, and nothing else of the pedal is")
+{
+    HotRodRig rig;
+    rig.set(driveOf(10));
+    juce::Rectangle<int> drawn;
+    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it.
+    const auto drawnBy = [&](std::optional<float> hit) {
+        drawn = {};
+        rig.card().showHit(hit);
+        return drawn;
+    };
+    CHECK(drawnBy(1.0f).isEmpty()); // As wide as at rest.
+    CHECK(drawnBy(0.0f) == rig.design->screen);
+    CHECK(drawnBy(0.1f).isEmpty()); // There are only two pictures for so little Drive.
+    CHECK(drawnBy(0.5f) == rig.design->screen);
+    CHECK(drawnBy(std::nullopt) == rig.design->screen);
+    rig.card().setCachedComponentImage(nullptr);
+}
+
+TEST_CASE("nobody works out how loud the sound is that goes into a tube drive while its pedal is out of view")
+{
+    HotRodRig rig;
+    rig.set(driveOf(50));
+    rig.putKicks(1);
+    for (int place = 1; place < 4; ++place)
+        REQUIRE(rig.app.workspace.change(setEffect(place, Delay{})));
+    rig.deliverChanges();
+    rig.app.workspace.togglePlay();
+    auto& shelf = *rig.card().findParentComponentOfClass<mixer::EffectShelf>();
+    const auto loudnessAfterAPicture = [&] {
+        test::letTimeGoBy(100);
+        rig.run(4800);
+        return rig.app.engine.takeLoudnessIn()[0];
+    };
+    shelf.slideTo(0); // The new effects have come into view.
+    CHECK(loudnessAfterAPicture() > 0);
+    shelf.slideTo(shelf.getViewedComponent()->getWidth());
+    CHECK(loudnessAfterAPicture() == 0);
+    shelf.slideTo(0);
+    CHECK(loudnessAfterAPicture() > 0);
 }
 
 // The gate

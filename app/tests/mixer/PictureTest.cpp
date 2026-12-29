@@ -272,6 +272,47 @@ TEST_CASE("pictures of the mixer with a tube drive beside other effects")
     keepToLookAt(test::find<mixer::EffectCard>(page, "FX 4"), "tube-drive-alone-off", 4.0f);
 }
 
+TEST_CASE("pictures of a tube drive while a song plays, at a kick and before the next one")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    Song song = songForLargeViews();
+    song.tempo = Tempo{90};
+    song.effects = {TubeDrive{.drive = TubeDriveAmount{80}}, Delay{}, Compressor{}, Gate{}};
+    song.tracks[0].sends[0] = Volume{100};
+    song.tracks[1].sends[0] = Volume{};
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    page.setSize(1280, 800);
+    buttonWithText(page, "Mixer").onClick();
+    rig.app.workspace.togglePlay();
+    constexpr int picture = 2400;
+    const auto playOn = [&](int pictures) {
+        for (int each = 0; each < pictures; ++each) {
+            rig.run(picture);
+            test::letTimeGoBy(50);
+        }
+        rig.deliverChanges();
+    };
+    const auto keep = [&](const juce::String& moment) {
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, "tube-drive-" + moment + "-" + juce::String(size.x) + "x" + juce::String(size.y));
+        }
+        auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
+        keepToLookAt(pedal, "tube-drive-" + moment, 4.0f);
+        return pedal.createComponentSnapshot({18, 20, 112, 36});
+    };
+    playOn(41); // A beat has 13.3 of these pictures, so the fourth kick was a moment ago.
+    const auto loud = keep("at-a-kick");
+    playOn(12);
+    const auto quiet = keep("before-the-next");
+    int differs = 0;
+    for (int x = 0; x < loud.getWidth(); ++x)
+        differs += loud.getPixelAt(x, 18) != quiet.getPixelAt(x, 18) ? 1 : 0;
+    CHECK(differs > 20);
+}
+
 TEST_CASE("the faint 0% beside an effect that no track uses can be read in every skin, and is paler than an amount")
 {
     AppLook look;

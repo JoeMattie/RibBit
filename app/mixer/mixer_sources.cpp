@@ -13,6 +13,7 @@
 #include "EqView.cpp"
 #include "FilterCurve.cpp"
 #include "FilterView.cpp"
+#include "FlapsWithHits.cpp"
 #include "GroupStrip.cpp"
 #include "HeardSquash.cpp"
 #include "HeardTones.cpp"
