@@ -96,8 +96,8 @@ public:
     bool removesByItself = false;
 
     /// Looks which songs are gone from their home folders, and puts their copies aside, where no other song can take
-    /// their names. If at least half of the songs or sounds of a folder are gone at once, the app asks about them. If
-    /// fewer are gone, somebody has probably deleted them, and the copies are only put aside.
+    /// their names. If at least half of the songs, sounds or presets of a folder are gone at once, the app asks about
+    /// them. If fewer are gone, somebody has probably deleted them, and the copies are only put aside.
     ///
     /// Every other function does this too if it comes first, but call this one before somebody can save something.
     /// False while another running copy of the app is at work here: try again.
@@ -171,7 +171,8 @@ private:
         bool isEmpty() const { return lost.empty() && missing.empty(); }
     };
     struct Copy {
-        enum class Kind { sound, song, missing, lost }; ///< The last ones are the last to go.
+        /// The last ones are the last to go. A preset counts as a sound.
+        enum class Kind { sound, song, missing, lost };
         Kind kind;
         std::filesystem::path file;
         std::uint64_t size = 0;

@@ -14,15 +14,19 @@ namespace iconsequence {
 // screen's. Nothing here writes into a sound or replaces a file.
 
 /// How it ended when a sound was to go into another folder.
-struct MovedSound {
+template <typename Content>
+struct MovedFileOf {
     RenameEnd end;
-    std::optional<OwnSound> sound; ///< Once it is there: the same one, with its new place.
+    std::optional<OwnFileOf<Content>> sound; ///< Once it is there: the same one, with its new place.
 };
+using MovedSound = MovedFileOf<Instrument>;
 
 /// The folder has to be there, on the same drive. This is one step of the disk, so the file is complete in one of the
 /// two folders whenever the app stops. When another file has its name there, it gets a free number, and the sound in it
 /// keeps its name. The app need not understand all of the file. A link stays where it is.
-MovedSound moveOwnSound(Disk& disk, FileSaver& saver, const std::filesystem::path& folder, const OwnSound& sound);
+template <typename Content>
+MovedFileOf<Content> moveOwnSound(Disk& disk, FileSaver& saver, const std::filesystem::path& folder,
+                                  const OwnFileOf<Content>& sound);
 
 /// Gives a folder another name, in one step with everything in it. Never the name of something else.
 Status renameSoundFolder(Disk& disk, const std::filesystem::path& folder, const std::filesystem::path& newFolder);

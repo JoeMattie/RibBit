@@ -70,6 +70,7 @@ ControlChanges changesOf(const Song& song)
 Song songWith(const AutomationNote& note)
 {
     Song song = songWithFourPatterns();
+    song.masterEffects = {}; // The EQ of a new song has a version of its own.
     song.patterns.at(0).automation[{0, 0}] = note;
     return song;
 }

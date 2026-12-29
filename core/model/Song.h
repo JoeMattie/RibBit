@@ -158,7 +158,8 @@ const Slot& slotAt(const Song& song, const Column& column, SlotPosition position
 /// How many steps of a column play before the first pattern break in any of its rows, from 0 to 32.
 int playedStepCount(const Song& song, const Column& column);
 
-/// One empty pattern, which stands alone in the first row, and one instrument with default settings.
+/// One empty pattern, which stands alone in the first row, and one instrument with default settings. The first place
+/// of Master has an EQ, so that its screen shows the whole song. It changes no sample until somebody moves a band.
 Song makeNewSong();
 
 /// Says in plain English what is wrong with a song, or nothing when it is sound.

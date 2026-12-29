@@ -23,13 +23,7 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
 
-    /// Again when a panel opens or closes, because it can cover the lower row.
-    void placeMessage();
-
 private:
-    /// Says for a few seconds why something did not happen.
-    class Message;
-
     void connect(ToolButton&, std::function<void()> action);
     void connectEdit(ToolButton&, std::function<void()> action);
     void connectNumbers();
@@ -46,8 +40,6 @@ private:
     void shownPlaceChanged() override { showOtherNote(); }
     void letGoOfSong() override;
     void showOtherNote();
-    void messageToShow(const juce::String&) override;
-    void messageToTakeBack(const juce::String&) override;
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
 
     AppContext& context;
@@ -79,7 +71,6 @@ private:
     MixerButton mixer;
 
     KeysField keysField;
-    std::unique_ptr<Message> message;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlsArea)
 };

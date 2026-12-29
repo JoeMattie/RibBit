@@ -1,4 +1,4 @@
-// The bands of an EQ in automation notes: what a hand does on its page, and what the page shows.
+// The bands of an EQ in automation notes: what a hand does on its pedal and in its large view, and what both show.
 
 #include "../HiddenWindow.h"
 #include "EqRig.h"
@@ -74,13 +74,17 @@ std::vector<std::string> namesIn(const ControlChanges& changes)
 
 TEST_CASE("each setting of each band goes into an armed note, and Undo takes it out again")
 {
+    using Setting = mixer::EffectSetting mixer::EqBandSettings::*;
+    const std::vector<std::pair<const char*, Setting>> sliders{{"Freq", &mixer::EqBandSettings::frequency},
+                                                               {"Gain", &mixer::EqBandSettings::gain},
+                                                               {"Q", &mixer::EqBandSettings::q}};
     for (int band = 1; band <= Eq::bandCount; ++band)
-        for (const auto& row : mixer::eqBandSettings()[static_cast<std::size_t>(band - 1)].amounts.rows) {
-            const auto& setting = row.settings.front();
+        for (const auto& [title, member] : sliders) {
+            const auto& setting = mixer::eqBandSettings()[static_cast<std::size_t>(band - 1)].*member;
             CAPTURE(setting.id);
             constexpr bool isArmed = true;
             EqWithNote rig{{}, isArmed};
-            auto& box = rig.box(band, setting.name);
+            auto& box = rig.inHand(band, title);
             const int usual = box.amount();
             CHECK_FALSE(isPurple(box));
             FaderMouse{box}.turnWheel(1);
@@ -128,7 +132,7 @@ TEST_CASE("a point puts into an armed note only what the hand changes, and one d
         hand.release();
         CHECK(namesIn(rig.changes()) == names);
         CHECK(rig.eq() == Eq{});
-        CHECK(rig.box(3, "Frequency").isInNote() == rig.changes().contains("effect.4.eq.band.3.frequency"));
+        CHECK(rig.box(3, "Freq").isInNote() == rig.changes().contains("effect.4.eq.band.3.frequency"));
         rig.undo();
         CHECK(rig.changes().empty());
         CHECK(rig.eq() == Eq{});
@@ -254,7 +258,7 @@ TEST_CASE("what a selected note shows of one band does not get into the song wit
     }
     SUBCASE("by a slider")
     {
-        FaderMouse{rig.box(4, "Gain")}.turnWheel(2);
+        FaderMouse{rig.inHand(4, "Gain")}.turnWheel(2);
     }
     rig.deliverChanges();
     Eq expected;
@@ -324,8 +328,10 @@ TEST_CASE("a point has the purple edge while the note changes anything of its ba
         CAPTURE(band);
         const bool isInNote = band == 2 || band == 4;
         CHECK(hasEdge(band) == isInNote);
-        CHECK(tooltip(band) ==
-              (isInNote ? "Band " + juce::String(band) + "\nA right click takes it out of the note." : juce::String{}));
+        CHECK(tooltip(band) == "Band " + juce::String(band) +
+                                   ". Drag to change Frequency and Gain. The wheel, or a "
+                                   "drag with the right button, changes Q." +
+                                   (isInNote ? "\nA right click takes it out of the note." : ""));
     }
     CHECK(curve.getDescription().contains("Band 2 Bell 250 Hz 0.0 dB changed by the note, Band 3 Bell 1 kHz"));
 
@@ -333,7 +339,15 @@ TEST_CASE("a point has the purple edge while the note changes anything of its ba
     rig.deliverChanges();
     CHECK_FALSE(hasEdge(2));
     CHECK_FALSE(hasEdge(4));
-    CHECK(tooltip(2).isEmpty());
+    CHECK_FALSE(tooltip(2).contains("out of the note"));
+
+    Eq withPass;
+    withPass.bands[4].type = EqBand::Type::pass;
+    rig.change(withPass);
+    Hand{curve}.hover(curve.placeOf(10000, -3));
+    CHECK(curve.getTooltip() == "Band 5. Drag to change Frequency and Q.");
+    Hand{curve}.hover({2, 2});
+    CHECK(curve.getTooltip().isEmpty());
 }
 
 TEST_CASE("a right click on a purple point takes its whole band out of the note, and one Undo brings that back")
@@ -356,7 +370,7 @@ TEST_CASE("a right click on a purple point takes its whole band out of the note,
         CHECK(rig.changes() == others);
         CHECK(rig.eq() == Eq{});
         rig.deliverChanges();
-        CHECK(rig.box(3, "Frequency").getTextFromValue(rig.box(3, "Frequency").getValue()) == "1 kHz");
+        CHECK(rig.wordsOf(3, "Freq") == "1 kHz");
 
         hand.press(place); // Nothing stands there any more.
         hand.release();
@@ -439,24 +453,22 @@ TEST_CASE("a point stands still when the note has no room for what the hand chan
 TEST_CASE("the same band of two EQs has a value of its own in the note")
 {
     EqWithNote rig{{}, true};
-    FaderMouse{rig.box(1, "Gain")}.turnWheel(2);
-    rig.press("Back to all effects");
+    FaderMouse{rig.inHand(1, "Gain")}.turnWheel(2);
     rig.workspace.setArmed(false);
     rig.deliverChanges();
     rig.add("EQ", 5);
     rig.workspace.setArmed(true);
     rig.deliverChanges();
-    rig.press("Edit FX 5");
-    CHECK(rig.box(1, "Gain").amount() == 0);
-    FaderMouse{rig.box(1, "Gain")}.turnWheel(-3);
+    auto& other = rig.setting(5, "Band 1 Gain", "EQ");
+    CHECK(other.amount() == 0);
+    FaderMouse{other}.turnWheel(-3);
     CHECK(rig.changes() == ControlChanges{{"effect.4.eq.band.1.gain", 1.0}, {"effect.5.eq.band.1.gain", -1.5}});
 }
 
-TEST_CASE("a band on the pedal goes into an armed note as in the large view, and a right click takes it out again")
+TEST_CASE("a right click on a purple slider of a band takes only that one out of the note")
 {
     EqWithNote rig{{}, true};
-    rig.press("Back to all effects");
-    auto& slider = rig.setting(4, "Band 2", "EQ");
+    auto& slider = rig.inHand(2, "Gain");
     FaderMouse{slider}.turnWheel(3);
     rig.deliverChanges();
     CHECK(rig.changes() == ControlChanges{{"effect.4.eq.band.2.gain", 1.5}});
@@ -474,63 +486,57 @@ TEST_CASE("a band on the pedal goes into an armed note as in the large view, and
     CHECK_FALSE(isPurple(slider));
 }
 
-namespace {
-
-juce::TextButton& typeButton(EqRig& rig, int band, const juce::String& type)
-{
-    return find<juce::TextButton>(*rig.panel, "Band " + juce::String(band) + " " + type);
-}
-
-ControlValue word(const char* type)
+static ControlValue word(const char* type)
 {
     return std::string{type};
 }
 
-} // namespace
-
-TEST_CASE("Pass, Shelf and Bell go into an armed note, and Undo takes each out again")
+TEST_CASE("each type goes into an armed note, and Undo takes each out again")
 {
-    for (const int band : {1, 5}) {
+    const std::vector<std::pair<int, std::vector<std::pair<const char*, const char*>>>> bands{
+        {1, {{"High pass", "pass"}, {"Low shelf", "shelf"}, {"Bell", "bell"}}},
+        {5, {{"Low pass", "pass"}, {"High shelf", "shelf"}, {"Bell", "bell"}}}};
+    for (const auto& [band, types] : bands) {
         CAPTURE(band);
         EqWithNote rig{{}, true};
         const auto name = "effect.4.eq.band." + std::to_string(band) + ".type";
-        const std::vector<std::pair<const char*, const char*>> types{
-            {"Pass", "pass"}, {"Shelf", "shelf"}, {"Bell", "bell"}};
-        for (const auto& [button, type] : types) {
-            CAPTURE(button);
-            rig.press("Band " + juce::String(band) + " " + button);
+        const juce::String usual{types[1].first};
+        for (const auto& [shown, type] : types) {
+            CAPTURE(shown);
+            rig.chooseType(band, shown);
+            letTimeGoBy(600); // Or the next one belongs to the same step.
             CHECK(rig.changes() == ControlChanges{{name, word(type)}});
-            for (const auto& [other, itsType] : types) {
-                CHECK(typeButton(rig, band, other).getToggleState() == (type == itsType));
-                CHECK(isPurple(typeButton(rig, band, other)) == (type == itsType));
-            }
-            CHECK(rig.box(band, "Gain").isEnabled() == (juce::String{button} != "Pass"));
+            CHECK(isPurple(rig.box(band, "Type")));
+            CHECK(rig.box(band, "Gain").isEnabled() == (type != std::string{"pass"}));
             CHECK(rig.eq() == Eq{});
         }
         rig.undo();
         CHECK(rig.changes() == ControlChanges{{name, word("shelf")}});
+        CHECK(rig.wordsOf(band, "Type") == usual);
         rig.undo();
+        CHECK(rig.wordsOf(band, "Type") == types[0].first);
         rig.undo();
         CHECK(rig.changes().empty());
-        CHECK(typeButton(rig, band, "Shelf").getToggleState());
-        CHECK_FALSE(isPurple(typeButton(rig, band, "Shelf")));
+        CHECK(rig.wordsOf(band, "Type") == usual);
+        CHECK_FALSE(isPurple(rig.box(band, "Type")));
     }
 }
 
 TEST_CASE("a type that a selected note holds goes into the note, and that of the other band into the song")
 {
     EqWithNote rig{{{"effect.4.eq.band.1.type", word("pass")}}};
-    CHECK(isPurple(typeButton(rig, 1, "Pass")));
-    CHECK_FALSE(isPurple(typeButton(rig, 5, "Shelf")));
-    rig.press("Band 1 Bell");
-    rig.press("Band 5 Pass");
+    CHECK(rig.wordsOf(1, "Type") == "High pass");
+    CHECK(rig.box(1, "Type").isInNote());
+    CHECK_FALSE(rig.box(5, "Type").isInNote());
+    rig.chooseType(1, "Bell");
+    rig.chooseType(5, "Low pass");
     CHECK(rig.changes() == ControlChanges{{"effect.4.eq.band.1.type", word("bell")}});
     Eq expected;
     expected.bands[4].type = EqBand::Type::pass;
     CHECK(rig.eq() == expected);
 }
 
-TEST_CASE("a type alone gives the point of its band and Edit the purple edge, and a right click takes it out")
+TEST_CASE("a type alone gives the point of its band the purple edge, and a right click there takes it out")
 {
     const ControlChanges other{{"effect.4.eq.band.1.type", word("bell")}};
     auto both = other;
@@ -550,81 +556,119 @@ TEST_CASE("a type alone gives the point of its band and Edit the purple edge, an
     CHECK_FALSE(hasEdge(5));
     rig.undo();
     CHECK(rig.app.editor.song() == rig.before);
-
-    rig.press("Back to all effects");
-    auto& edit = find<juce::TextButton>(*rig.panel, "Edit FX 4, changed by the note");
-    CHECK(isPurple(edit));
-    HiddenWindow window{*rig.panel};
-    window.button = juce::ModifierKeys::rightButtonModifier;
-    window.click(edit, 1'000'000);
-    rig.deliverChanges();
-    CHECK(rig.changes().empty());
-    CHECK_FALSE(isPurple(edit));
 }
 
-TEST_CASE("a right click on Pass, Shelf or Bell takes only the type out of the note")
+TEST_CASE("a right click on Type takes only the type out of the note")
 {
     const ControlChanges gain{{"effect.4.eq.band.1.gain", 6.0}};
     auto both = gain;
     both["effect.4.eq.band.1.type"] = word("bell");
-    for (const auto* type : {"Shelf", "Bell"}) { // It does so on each of the three, not only on the one that is lit.
-        CAPTURE(type);
-        EqWithNote rig{both};
-        CHECK(typeButton(rig, 1, type).getTooltip().endsWith("A right click takes it out of the note."));
-        HiddenWindow window{*rig.panel};
-        window.button = juce::ModifierKeys::rightButtonModifier;
-        window.click(typeButton(rig, 1, type), 1'000'000);
-        rig.deliverChanges();
-        CHECK(rig.changes() == gain);
-        CHECK(rig.eq() == Eq{});
-        CHECK(typeButton(rig, 1, "Shelf").getToggleState());
-    }
+    EqWithNote rig{both};
+    auto& type = rig.inHand(1, "Type");
+    CHECK(type.getTooltip().endsWith("A right click takes it out of the note."));
+    HiddenWindow window{*rig.panel};
+    window.button = juce::ModifierKeys::rightButtonModifier;
+    window.click(type, 1'000'000);
+    rig.deliverChanges();
+    CHECK(rig.changes() == gain);
+    CHECK(rig.eq() == Eq{});
+    CHECK(rig.wordsOf(1, "Type") == "Low shelf");
 }
 
-static constexpr auto howToTakeAllOut = "A right click takes Frequency, Q and the type of all bands out of the note.";
+static constexpr auto howToTakeOthersOut =
+    "The note changes bands that the pedal does not show. A right click takes them out of the note.";
+static constexpr auto titleWithOthers = "Edit FX 4, another band changed by the note";
 
-TEST_CASE("Edit is purple while a note changes what only the large view shows, and a right click takes that out")
+TEST_CASE("Edit is purple while a note changes a band that the pedal does not show, and a right click takes that out")
 {
-    const ControlChanges others{
-        {"effect.5.eq.band.1.gain", 3.0}, {"effect.4.delay.repeats", 60.0}, {"track.3.volume", 40.0},
-        {"effect.4.eq.on", std::string{"off"}}, {"effect.4.eq.band.1.gain", 6.0}}; // These two stand on the pedal.
+    const ControlChanges others{{"effect.5.eq.band.3.gain", 3.0},
+                                {"effect.4.delay.repeats", 60.0},
+                                {"track.3.volume", 40.0},
+                                {"effect.4.eq.on", std::string{"off"}},
+                                {"effect.4.eq.band.1.gain", 6.0}}; // The pedal shows these two.
     auto all = others;
     all["effect.4.eq.band.3.frequency"] = 1500.0;
     all["effect.4.eq.band.5.q"] = 3.0;
     all["effect.4.eq.band.5.type"] = std::string{"bell"};
-    for (const bool isArmed : {false, true}) {
-        CAPTURE(isArmed);
-        EqWithNote rig{all, isArmed};
-        auto& button = find<juce::TextButton>(*rig.panel, "Back to all effects");
-        CHECK_FALSE(isPurple(button)); // The sliders beside it are purple themselves.
-        CHECK_FALSE(button.getTooltip().contains(howToTakeAllOut));
-        rig.press("Back to all effects");
-        CHECK(isPurple(button));
-        CHECK(isPurple(rig.setting(4, "Band 1", "EQ")));
-        CHECK_FALSE(isPurple(rig.setting(4, "Band 3", "EQ")));
-        CHECK(button.getTitle() == "Edit FX 4, changed by the note");
-        CHECK(button.getTooltip().endsWith(howToTakeAllOut));
+    for (const bool isArmed : {false, true})
+        for (const bool isOpen : {false, true}) {
+            CAPTURE(isArmed);
+            CAPTURE(isOpen);
+            EqWithNote rig{all, isArmed};
+            if (!isOpen)
+                rig.close();
+            auto& button = find<juce::TextButton>(*rig.panel, titleWithOthers);
+            CHECK(isPurple(button));
+            CHECK(button.getTooltip().endsWith(howToTakeOthersOut));
+            CHECK(isPurple(rig.box(1, "Gain")));
 
-        HiddenWindow window{*rig.panel};
-        window.button = juce::ModifierKeys::rightButtonModifier;
-        window.click(button, 1'000'000);
-        rig.deliverChanges();
-        CHECK_FALSE(rig.isOpen());
-        CHECK(rig.changes() == others);
-        CHECK(rig.eq() == Eq{});
-        CHECK_FALSE(isPurple(button));
-        CHECK(button.getTitle() == "Edit FX 4");
-        CHECK_FALSE(button.getTooltip().contains(howToTakeAllOut));
-        rig.undo();
-        CHECK(rig.app.editor.song() == rig.before);
-        CHECK(isPurple(button));
+            HiddenWindow window{*rig.panel};
+            window.button = juce::ModifierKeys::rightButtonModifier;
+            window.click(button, 1'000'000);
+            rig.deliverChanges();
+            CHECK(rig.isOpen() == isOpen);
+            CHECK(rig.changes() == others);
+            CHECK(rig.eq() == Eq{});
+            CHECK_FALSE(isPurple(button));
+            CHECK(button.getTitle() == "Edit FX 4");
+            CHECK_FALSE(button.getTooltip().contains("out of the note"));
+            rig.undo();
+            CHECK(rig.app.editor.song() == rig.before);
+            CHECK(isPurple(button));
 
-        window.button = juce::ModifierKeys::leftButtonModifier;
-        window.click(button, 2'000'000);
-        rig.deliverChanges();
-        CHECK(rig.isOpen());
-        CHECK(rig.app.editor.song() == rig.before);
+            window.button = juce::ModifierKeys::leftButtonModifier;
+            window.click(button, 2'000'000);
+            rig.deliverChanges();
+            CHECK(rig.isOpen() != isOpen);
+            CHECK(rig.app.editor.song() == rig.before);
+        }
+}
+
+TEST_CASE("the purple edge goes from Edit to the sliders when the pedal shows the band of the note, and back")
+{
+    EqWithNote rig{{{"effect.4.eq.band.3.frequency", 1500.0}}};
+    auto& edit = find<juce::TextButton>(*rig.panel, titleWithOthers);
+    auto& frequency = rig.box(3, "Freq");
+    REQUIRE(isPurple(edit));
+    for (const bool isByPoint : {false, true}) {
+        CAPTURE(isByPoint);
+        if (isByPoint) {
+            Hand hand{*rig.curve()};
+            hand.press(rig.point(3));
+            hand.release();
+            rig.deliverChanges();
+        } else {
+            rig.choose(3);
+        }
+        CHECK(rig.isShown(frequency));
+        CHECK(isPurple(frequency));
+        CHECK(rig.wordsOf(3, "Freq") == "1.5 kHz");
+        CHECK_FALSE(isPurple(rig.box(3, "Gain")));
+        CHECK_FALSE(isPurple(edit));
+        CHECK_FALSE(isPurple(rig.choiceOfBand())); // No note holds it.
+        rig.choose(4);
+        CHECK_FALSE(isPurple(rig.box(4, "Freq")));
+        CHECK(rig.wordsOf(4, "Freq") == "4 kHz");
+        CHECK(isPurple(edit));
     }
+    CHECK(rig.app.editor.song() == rig.before);
+}
+
+TEST_CASE("another band on the pedal leaves an armed note armed, and what comes next goes into the note for that band")
+{
+    EqWithNote rig{{}, true};
+    FaderMouse{rig.choiceOfBand()}.turnWheel(2);
+    rig.deliverChanges();
+    CHECK(rig.choiceOfBand().amount() == 3);
+    CHECK(rig.workspace.isArmed());
+    CHECK(rig.app.editor.song() == rig.before);
+    FaderMouse{rig.box(3, "Gain")}.turnWheel(4);
+    FaderMouse{rig.choiceOfBand()}.turnWheel(1);
+    FaderMouse{rig.box(4, "Gain")}.turnWheel(-2);
+    rig.deliverChanges();
+    CHECK(rig.workspace.isArmed());
+    CHECK(rig.changes() == ControlChanges{{"effect.4.eq.band.3.gain", 2.0}, {"effect.4.eq.band.4.gain", -1.0}});
+    CHECK(rig.eq() == Eq{});
 }
 
 TEST_CASE("an EQ whose Edit is purple can be taken out or replaced, and Undo brings both back")
@@ -634,9 +678,9 @@ TEST_CASE("an EQ whose Edit is purple can be taken out or replaced, and Undo bri
             CAPTURE(next.index());
             CAPTURE(isLargeViewOpen);
             EqWithNote rig{{{"effect.4.eq.band.3.frequency", 1500.0}}};
-            auto& button = find<juce::TextButton>(*rig.panel, "Back to all effects");
+            auto& button = find<juce::TextButton>(*rig.panel, titleWithOthers);
             if (!isLargeViewOpen)
-                rig.press("Back to all effects");
+                rig.close();
             rig.change(next);
             CHECK_FALSE(rig.isOpen());
             const bool hasEdit = button.getParentComponent() != nullptr;
@@ -645,7 +689,7 @@ TEST_CASE("an EQ whose Edit is purple can be taken out or replaced, and Undo bri
             rig.undo();
             CHECK(rig.app.editor.song() == rig.before);
             CHECK(isPurple(button));
-            CHECK(button.getTooltip().endsWith(howToTakeAllOut));
+            CHECK(button.getTooltip().endsWith(howToTakeOthersOut));
         }
 }
 
@@ -707,20 +751,20 @@ TEST_CASE("while a song plays, the curve and the sliders of the bands move with 
     CHECK(rig.box(1, "Gain").amount() == 0);
     rig.playTo(2.5);
     CHECK(rig.box(1, "Gain").amount() == 18);
-    int frequency = rig.box(2, "Frequency").amount(), gain = rig.box(3, "Gain").amount();
+    int frequency = rig.box(2, "Freq").amount(), gain = rig.box(3, "Gain").amount();
     auto words = rig.curve()->getDescription();
     CHECK(words != usual);
     for (const double step : {4.5, 6.5, 8.5}) {
         CAPTURE(step);
         rig.playTo(step);
-        CHECK(rig.box(2, "Frequency").amount() > frequency);
+        CHECK(rig.box(2, "Freq").amount() > frequency);
         CHECK(rig.box(3, "Gain").amount() < gain);
         CHECK(rig.curve()->getDescription() != words);
-        frequency = rig.box(2, "Frequency").amount();
+        frequency = rig.box(2, "Freq").amount();
         gain = rig.box(3, "Gain").amount();
         words = rig.curve()->getDescription();
     }
-    CHECK_FALSE(rig.box(2, "Frequency").isInNote()); // The purple edge belongs to a note that is selected.
+    CHECK_FALSE(rig.box(2, "Freq").isInNote()); // The purple edge belongs to a note that is selected.
     rig.app.workspace.togglePlay();
     rig.run(480);
     rig.deliverChanges();
@@ -731,12 +775,12 @@ TEST_CASE("while a song plays, the curve and the sliders of the bands move with 
 TEST_CASE("while a song plays, the sliders and the screen of the pedal move with it")
 {
     PlayingEq rig;
-    rig.press("Back to all effects");
+    rig.close();
     auto& card = find<mixer::EffectCard>(*rig.panel, "FX 4");
     juce::Rectangle<int> drawn;
     card.setCachedComponentImage(new WantsDrawing{drawn}); // The card owns it.
-    auto& louder = rig.setting(4, "Band 1", "EQ");
-    auto& falling = rig.setting(4, "Band 3", "EQ");
+    auto& falling = rig.inHand(3, "Gain");
+    auto& louder = rig.box(1, "Gain");
     rig.playTo(2.5);
     CHECK(louder.amount() == 18);
     int gain = falling.amount();
@@ -761,13 +805,13 @@ TEST_CASE("a point that is held stays with the hand while automation moves its n
 {
     PlayingEq rig;
     rig.playTo(4.5);
-    const int gain = rig.box(3, "Gain").amount(), neighbour = rig.box(2, "Frequency").amount();
+    const int gain = rig.box(3, "Gain").amount(), neighbour = rig.box(2, "Freq").amount();
     REQUIRE(gain != 0);
     Hand hand{*rig.curve()};
     hand.press(rig.point(3));
     rig.playTo(6.5);
     CHECK(rig.box(3, "Gain").amount() == gain);
-    CHECK(rig.box(2, "Frequency").amount() > neighbour);
+    CHECK(rig.box(2, "Freq").amount() > neighbour);
     CHECK(rig.app.editor.song() == rig.before);
 
     hand.moveBy(80, 0);
@@ -805,7 +849,7 @@ TEST_CASE("while a song plays, what a hand brings back to where the drag began d
         hand.moveBy(0, -aside);
         rig.playTo(5.5);
         CHECK(rig.eq().bands[2].gain == EqGain{0});
-        CHECK(rig.box(3, "Gain").amount() == heard); // The hand still has it there.
+        CHECK(rig.box(3, "Gain").amount() == (isSlip ? heard : 0)); // What the song has now.
         CHECK(rig.app.workspace.isChangedInPlay(gain) == isSlip);
 
         const auto before = rig.eq().bands[2].frequency;
@@ -831,14 +875,17 @@ TEST_CASE(
     hand.press(rig.point(3));
     hand.moveBy(0, -40);
     hand.moveBy(0, 40);
-    REQUIRE(rig.box(3, "Gain").amount() != 0); // Where the hand has it.
+    const auto isGainOfSong = [&] {
+        const auto words = rig.curve()->getDescription().fromFirstOccurrenceOf("Band 3 ", false, false);
+        return words.upToFirstOccurrenceOf(", Band 4", false, false).endsWith(mixer::gainText(EqGain{0}));
+    };
+    REQUIRE_FALSE(isGainOfSong()); // The point is where the hand has it.
     Eq other = rig.eq();
     other.bands[2].q = EqQ{30};
     rig.change(other);
     CHECK(rig.box(3, "Gain").amount() == 0);
-    CHECK(rig.box(3, "Q").getTextFromValue(rig.box(3, "Q").getValue()) == "3.0");
-    const auto inWords = rig.curve()->getDescription().fromFirstOccurrenceOf("Band 3 ", false, false);
-    CHECK(inWords.upToFirstOccurrenceOf(", Band 4", false, false).endsWith(mixer::gainText(EqGain{0})));
+    CHECK(rig.wordsOf(3, "Q") == "3.0");
+    CHECK(isGainOfSong());
     hand.moveBy(0, -60);
     hand.release();
     CHECK(rig.eq() == other);
@@ -869,11 +916,11 @@ TEST_CASE("the wheel keeps the point of a band that automation moves until it ha
     PlayingEq rig;
     rig.playTo(4.5);
     const auto place = rig.point(2);
-    const int frequency = rig.box(2, "Frequency").amount();
+    const int frequency = rig.box(2, "Freq").amount();
     Hand hand{*rig.curve()};
     hand.turnWheel(place, 1);
     rig.playTo(5.5);
-    CHECK(rig.box(2, "Frequency").amount() == frequency);
+    CHECK(rig.box(2, "Freq").amount() == frequency);
     hand.turnWheel(place, 1);
     rig.deliverChanges();
     Eq expected;
@@ -881,17 +928,33 @@ TEST_CASE("the wheel keeps the point of a band that automation moves until it ha
     CHECK(rig.eq() == expected);
     letTimeGoBy(600);
     rig.playTo(6.5);
-    CHECK(rig.box(2, "Frequency").amount() > frequency);
+    CHECK(rig.box(2, "Freq").amount() > frequency);
     rig.app.workspace.undo();
     CHECK(rig.app.editor.song() == rig.before);
 }
 
-TEST_CASE("Pass, Shelf and Bell change only the type while automation moves the band")
+TEST_CASE("while a song plays, another band on the pedal shows at once what is heard of it, and notes choose none")
+{
+    PlayingEq rig;
+    rig.playTo(6.5);
+    CHECK(rig.choiceOfBand().amount() == 1); // The notes change the bands 2 and 3 all the time.
+    const auto heard = std::get<Eq>(rig.app.workspace.songOnControls().effects[3]);
+    REQUIRE(heard.bands[1].frequency > EqFrequency{250});
+    CHECK(rig.wordsOf(2, "Freq") == mixer::hertzText(heard.bands[1].frequency.value()));
+    CHECK(rig.isShown(rig.inHand(2, "Freq")));
+    CHECK(rig.wordsOf(2, "Freq") == mixer::hertzText(heard.bands[1].frequency.value()));
+    CHECK(rig.app.editor.song() == rig.before);
+    rig.playTo(8.5);
+    CHECK(rig.choiceOfBand().amount() == 2);
+    CHECK(rig.wordsOf(2, "Freq") != mixer::hertzText(heard.bands[1].frequency.value()));
+}
+
+TEST_CASE("another type changes only the type while automation moves the band")
 {
     PlayingEq rig;
     rig.playTo(4.5);
     REQUIRE(rig.box(1, "Gain").amount() == 18);
-    rig.press("Band 1 Pass");
+    rig.chooseType(1, "High pass");
     Eq expected;
     expected.bands[0].type = EqBand::Type::pass;
     CHECK(rig.eq() == expected);
@@ -907,29 +970,27 @@ TEST_CASE("a note that switches the type of a band leaves the band alone while a
     hand.moveBy(-40, 0);
     const auto halfway = rig.eq().bands[4].frequency;
     rig.playTo(5.5);
-    CHECK(typeButton(rig, 5, "Shelf").getToggleState());
+    CHECK(rig.wordsOf(5, "Type") == "High shelf");
     hand.moveBy(-40, 0);
     hand.release();
     CHECK(rig.eq().bands[4].frequency < halfway);
     CHECK(rig.eq().bands[4].type == EqBand::Type::shelf);
 }
 
-TEST_CASE("while a song plays, Pass, Shelf and Bell light up with it, and a hand changes only the type of the song")
+TEST_CASE("while a song plays, Type goes with it, and a hand changes only the type of the song")
 {
     PlayingEq rig;
     rig.putNote(4, {{"effect.4.eq.band.1.type", word("pass")}});
     rig.before = rig.app.editor.song();
     rig.playTo(3.5);
-    CHECK(typeButton(rig, 1, "Shelf").getToggleState());
+    CHECK(rig.wordsOf(1, "Type") == "Low shelf");
     CHECK(rig.box(1, "Gain").isEnabled());
     rig.playTo(4.5);
-    CHECK(typeButton(rig, 1, "Pass").getToggleState());
-    CHECK_FALSE(typeButton(rig, 1, "Shelf").getToggleState());
+    CHECK(rig.wordsOf(1, "Type") == "High pass");
     CHECK_FALSE(rig.box(1, "Gain").isEnabled());
     CHECK(rig.app.editor.song() == rig.before);
 
-    rig.press("Band 1 Bell");
-    CHECK(typeButton(rig, 1, "Bell").getToggleState());
+    rig.chooseType(1, "Bell");
     Eq expected;
     expected.bands[0].type = EqBand::Type::bell;
     CHECK(rig.eq() == expected);

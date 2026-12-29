@@ -14,12 +14,10 @@ namespace {
 
 namespace fs = std::filesystem;
 
-constexpr std::string_view parts[]{songsInHome, soundsInHome};
-
-bool isOfKind(const FileKind& kind, const std::string& name)
+std::string_view withoutFolder(std::string_view name)
 {
     const std::string folder = folderOfName(name);
-    return isNamedLike(kind, std::string_view(name).substr(folder.empty() ? 0 : folder.size() + 1));
+    return name.substr(folder.empty() ? 0 : folder.size() + 1);
 }
 
 /// A link leads to songs that belong to another place. But what nobody can look at just now counts as a link, too, and
@@ -33,20 +31,20 @@ bool isCertainlyLink(Disk& disk, const fs::path& path)
 
 bool isSong(const FileInFolder& file)
 {
-    return isOfKind(songFile, file.name);
+    return isNamedLike(songFile, withoutFolder(file.name));
 }
 
-bool isSongOrSound(const FileInFolder& file)
+bool isOfPerson(const FileInFolder& file)
 {
-    return isSong(file) || isOfKind(soundFile, file.name);
+    return isNamedLikeOurs(withoutFolder(file.name));
 }
 
 std::string_view partOf(const FileInFolder& file)
 {
     const std::string name = withSmallLetters(file.name);
     const auto isInside = [&](std::string_view part) { return name.starts_with(withSmallLetters(part) + "/"); };
-    const auto* const part = std::ranges::find_if(parts, isInside);
-    return part == std::end(parts) ? std::string_view() : *part;
+    const auto* const part = std::ranges::find_if(partsOfHome, isInside);
+    return part == std::end(partsOfHome) ? std::string_view() : *part;
 }
 
 bool isNewer(const FileInFolder& one, const FileInFolder& other)
@@ -86,7 +84,7 @@ FilesInHome filesIn(Disk& disk, const HomeOfSongs& home, const std::string& fold
 FilesInHome songsBelow(Disk& disk, const HomeOfSongs& home)
 {
     FilesInHome all = filesIn(disk, home, "", true);
-    std::erase_if(all.files, std::not_fn(isSongOrSound));
+    std::erase_if(all.files, std::not_fn(isOfPerson));
     return all;
 }
 
@@ -103,7 +101,7 @@ FilesInHome allSongsAt(Disk& disk, const HomeOfSongs& home)
         std::ranges::move(found.files, std::back_inserter(all.files));
         all.isComplete = all.isComplete && found.isComplete;
     };
-    for (const std::string_view part : parts)
+    for (const std::string_view part : partsOfHome)
         if (!disk.isLink(home.at(part)))
             add(std::string(part), true);
         else
@@ -113,7 +111,7 @@ FilesInHome allSongsAt(Disk& disk, const HomeOfSongs& home)
     all.isComplete = all.isComplete && (read == DiskResult::done || read == DiskResult::missing);
     for (const std::string& each : note.otherFolders)
         add(each, false);
-    std::erase_if(all.files, std::not_fn(isSongOrSound));
+    std::erase_if(all.files, std::not_fn(isOfPerson));
     std::ranges::sort(all.files, isNewer);
     return all;
 }

@@ -293,15 +293,22 @@ TEST_CASE("a control of a pedal that a note changes and that has the keyboard sh
                         {"effect.4.reverb.length_ms", 2000.0},
                         {"effect.4.reverb.gap_sync", std::string{"off"}},
                         {"effect.5.eq.band.1.gain", 3.0},
-                        {"effect.5.eq.band.1.q", 3.0},
+                        {"effect.5.eq.band.2.q", 3.0},
                         {"effect.6.pumper.hold", 30.0},
                         {"effect.6.pumper.release", 30.0}});
     rig.deliverChanges();
     const HiddenWindow window{*rig.panel};
-    const std::vector<std::string> names{
-        "FX 1 Delay Repeats", "FX 1 on", "FX 2 Filter Cutoff", "FX 2 Filter High", "FX 3 Compressor Threshold",
-        "FX 4 Reverb Length", "FX 4 Reverb Gap sync", "FX 5 EQ Band 1", "Edit FX 5, changed by the note",
-        "FX 6 Pumper Hold", "FX 6 Pumper Release"};
+    const std::vector<std::string> names{"FX 1 Delay Repeats",
+                                         "FX 1 on",
+                                         "FX 2 Filter Cutoff",
+                                         "FX 2 Filter High",
+                                         "FX 3 Compressor Threshold",
+                                         "FX 4 Reverb Length",
+                                         "FX 4 Reverb Gap sync",
+                                         "FX 5 EQ Band 1 Gain",
+                                         "Edit FX 5, another band changed by the note",
+                                         "FX 6 Pumper Hold",
+                                         "FX 6 Pumper Release"};
     for (const auto& name : names) {
         CAPTURE(name);
         auto& control = find<juce::Component>(*rig.panel, name);
@@ -314,18 +321,17 @@ TEST_CASE("a control of a pedal that a note changes and that has the keyboard sh
     }
 }
 
-TEST_CASE("On of an EQ that a selected note changes stays out of the song when the large view changes the EQ")
+TEST_CASE("On of an EQ that a selected note changes stays out of the song when a hand changes the bands")
 {
     SelectedMixer rig;
     rig.add("EQ", 2);
     rig.putNote(place, {{"effect.2.eq.on", std::string{"off"}}});
     rig.deliverChanges();
-    click(*rig.panel, "Edit FX 2");
-    rig.deliverChanges();
     CHECK_FALSE(rig.effectButton("FX 2 on").getToggleState());
 
-    FaderMouse{find<mixer::SliderBox>(*rig.panel, "Band 2 Gain")}.turnWheel(1);
-    click(*rig.panel, "Band 1 Pass");
+    FaderMouse{rig.setting(2, "Band 1 Type", "EQ")}.turnWheel(-1); // From a shelf to a pass.
+    FaderMouse{rig.setting(2, "Band", "EQ")}.turnWheel(1);
+    FaderMouse{rig.setting(2, "Band 2 Gain", "EQ")}.turnWheel(1);
     Eq wanted;
     wanted.bands[1].gain = EqGain{wanted.bands[1].gain.value() + 1};
     wanted.bands[0].type = EqBand::Type::pass;

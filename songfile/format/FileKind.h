@@ -74,5 +74,9 @@ inline constexpr FileKind songFile{".rib", "pattern-song", "song",
     std::max({groupEffectsVersion, tremoloVersion, automatedBandTypesVersion, soundStateVersion, fuzzVersion}),
     2, 3, 4, 7, 8, 10, 13, 2};
 inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 7, 1, 2, 3, 4, 5, 6, 7, 1};
+/// Of an effect preset. Its numbers are those of a song with this effect, so a new effect needs none of its own here.
+inline constexpr FileKind effectFile{".pedal",        "pattern-effect", "preset",       songFile.version,
+                                     effectsVersion, effectsVersion,   effectsVersion, effectsVersion,
+                                     effectsVersion, effectsVersion,   effectsVersion, effectsVersion};
 
 } // namespace iconsequence

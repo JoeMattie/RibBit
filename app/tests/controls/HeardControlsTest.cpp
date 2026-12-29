@@ -172,6 +172,44 @@ TEST_CASE("only what is in view moves, and it shows at once what is heard when i
     CHECK(rig.heard.over(rig.song) == nullptr);
 }
 
+TEST_CASE("for the grid, MUTE and SOLO follow what is heard, also beside an armed note, and nothing else does")
+{
+    HeardRig rig;
+    const ControlValue on{std::string{"on"}};
+    Song song = *rig.song;
+    const AutomationNote silences{.changes = {{"track.3.mute", on}, {"group.2.solo", on}}};
+    REQUIRE(setAutomationNote(0, {1, 1}, silences).change(song).ok());
+    rig.send(song);
+    const auto view = rig.heard.show(HeardControls::Part::muteAndSolo);
+    const auto shown = [&] {
+        const Song* asHeard = rig.heard.over(rig.song);
+        return asHeard ? *asHeard : *rig.song;
+    };
+    rig.play();
+    rig.run(0.5);
+    CHECK(shown() == *rig.song);
+    rig.run(1);
+    Song expected = *rig.song;
+    expected.tracks[2].mute = expected.trackGroups[1].solo = true;
+    CHECK(shown() == expected);
+    rig.run(1);
+    REQUIRE(rig.engine.heardValues().at(automated::numberOf(trackVolume).value()) == 40.0f);
+    CHECK(shown() == expected);
+    {
+        const auto mixer = rig.heard.show(HeardControls::Part::mixer);
+        rig.isCovered = true; // An armed note has the Mixer.
+        rig.refresh();
+        CHECK(shown() == expected);
+        rig.isCovered = false;
+        rig.refresh();
+        CHECK(shown().tracks[2].mute);
+        CHECK(rig.shownVolume() == 40);
+    }
+    rig.isPlaying = false;
+    CHECK(rig.refresh());
+    CHECK(shown() == *rig.song);
+}
+
 TEST_CASE("a control stays still while any hand is on it, and only the song moves it")
 {
     HeardRig rig;

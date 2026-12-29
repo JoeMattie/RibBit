@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/Song.h"
+#include "core/playback/Timing.h"
 
 #include <optional>
 
@@ -38,22 +39,31 @@ PlayPosition startOfSong(const Song& song);
 /// True when the place is in the song and the step comes before the first pattern break in any of its rows.
 bool canPlay(const Song& song, const PlayPosition& position);
 
-/// Step 1 of the first place that can play, looking from this place on and through the playing order
-/// once. The playing order is the whole song, or with loopPattern the group or this one place. A place
-/// outside it, such as the one after the last, stands for the first place in it.
+// Backwards, a place begins with its last step before a break, and the place before it comes next.
+
+/// The step with which the first place begins that can play, looking from this place on and through the playing order
+/// once. The playing order is the whole song, or with loopPattern the group or this one place. A place outside it, such
+/// as the one after the last, stands for the first place in it, or backwards for the last one.
 /// Empty when nothing can play, and at the end of a song that does not repeat.
-std::optional<PlayPosition> nextPlayable(const Song& song, int place, const PlayOptions& options);
+std::optional<PlayPosition> nextPlayable(
+    const Song& song, int place, const PlayOptions& options, PlayDirection direction = PlayDirection::forwards);
 
 /// The same, for when the pattern at this place has ended.
-std::optional<PlayPosition> nextPlayableAfter(const Song& song, int place, const PlayOptions& options);
+std::optional<PlayPosition> nextPlayableAfter(
+    const Song& song, int place, const PlayOptions& options, PlayDirection direction = PlayDirection::forwards);
 
-/// The step that plays after this one, in the same column or a later one. The position must be in the song.
-std::optional<PlayPosition> nextStep(const Song& song, const PlayPosition& position, const PlayOptions& options);
+/// The step that plays after this one in a column with so many steps. Empty at the end of the column.
+std::optional<int> nextStepInColumn(int step, int playedSteps, PlayDirection direction);
+
+/// The step that plays after this one, in the same column or another one. The position must be in the song.
+std::optional<PlayPosition> nextStep(const Song& song, const PlayPosition& position, const PlayOptions& options,
+    PlayDirection direction = PlayDirection::forwards);
 
 /// The first step that really plays when playback is asked to start at `wanted`.
-/// A step on or after a pattern break becomes step 1 of the same place. A place with no steps is
+/// On or after a pattern break, it is the one with which the same place begins. A place with no steps is
 /// skipped, and so is one outside the group that loops. Empty when nothing can play.
-std::optional<PlayPosition> firstPlayable(const Song& song, const PlayPosition& wanted, const PlayOptions& options);
+std::optional<PlayPosition> firstPlayable(const Song& song, const PlayPosition& wanted, const PlayOptions& options,
+    PlayDirection direction = PlayDirection::forwards);
 
 /// What the "play from the start of the pattern" toggle chooses.
 enum class PlayFrom { patternStart, whereItStopped };

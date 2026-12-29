@@ -22,13 +22,13 @@ juce::String inWords(const Eq& eq, const EqCurve::Bands& inNote)
     for (const auto& band : eq.bands) {
         const auto gain = band.type == EqBand::Type::pass ? juce::String{} : " " + gainText(band.gain);
         const bool isInNote = inNote[static_cast<size_t>(bands.size())];
-        bands.add(titleOf(bands.size()) + " " + nameOf(band.type) + " " + hertzText(band.frequency.value()) + gain +
-                  (isInNote ? " changed by the note" : ""));
+        bands.add(titleOf(bands.size()) + " " + typeOf(eq, bands.size()) + " " + hertzText(band.frequency.value()) +
+                  gain + (isInNote ? " changed by the note" : ""));
     }
     return bands.joinIntoString(", ");
 }
-} // namespace
 
+// The number of a band in a circle.
 void drawBandNumber(juce::Graphics& g, int band, juce::Point<float> middle, bool isChosen)
 {
     point::drawCircle(g, middle, isChosen ? look::colour::active : look::colour::panel);
@@ -37,6 +37,7 @@ void drawBandNumber(juce::Graphics& g, int band, juce::Point<float> middle, bool
     const auto circle = juce::Rectangle<float>{2 * point::radius, 2 * point::radius}.withCentre(middle);
     g.drawText(juce::String(band + 1), circle, juce::Justification::centred, false);
 }
+} // namespace
 
 EqCurve::EqCurve()
 {
@@ -124,7 +125,13 @@ void EqCurve::mouseMove(const juce::MouseEvent& event)
         underWheel.reset(); // A turn of the wheel alone moves a mouse by a pixel or so.
     const auto band = bandAt(event.position);
     setMouseCursor(band ? juce::MouseCursor::UpDownLeftRightResizeCursor : juce::MouseCursor::NormalCursor);
-    setTooltip(band && inNote[static_cast<size_t>(*band)] ? titleOf(*band) + howToTakeOutOfNote : juce::String{});
+    if (!band)
+        return setTooltip({});
+    const auto index = static_cast<size_t>(*band);
+    const bool hasGain = shown.bands[index].type != EqBand::Type::pass;
+    setTooltip(titleOf(*band) + ". Drag to change Frequency and " + (hasGain ? "Gain" : "Q") + "." +
+               (hasGain ? " The wheel, or a drag with the right button, changes Q." : "") +
+               (inNote[index] ? howToTakeOutOfNote : ""));
 }
 
 void EqCurve::mouseDown(const juce::MouseEvent& event)
@@ -184,10 +191,9 @@ void EqCurve::stepBy(juce::Point<int> way)
     if (getParentComponent() == nullptr) // The EQ may be gone.
         return;
     const auto band = static_cast<size_t>(chosen);
-    const auto& rows = eqBandSettings()[band].amounts.rows;
-    const auto& frequency = rows[0].settings.front();
-    const auto& gainOrQ = rows[shown.bands[band].type == EqBand::Type::pass ? 2 : 1].settings.front();
-    const auto moved = point::stepped(point::stepped(shown, frequency, way.x), gainOrQ, way.y);
+    const auto& settings = eqBandSettings()[band];
+    const auto& gainOrQ = shown.bands[band].type == EqBand::Type::pass ? settings.q : settings.gain;
+    const auto moved = point::stepped(point::stepped(shown, settings.frequency, way.x), gainOrQ, way.y);
     changeByStep(chosen, std::get<Eq>(moved).bands[band]);
 }
 

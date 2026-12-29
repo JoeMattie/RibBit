@@ -44,7 +44,7 @@ Instrument sound(const std::string& wave, double width)
 
 Song songOf(const std::string& wave, double width)
 {
-    Song song = makeNewSong();
+    Song song = test::songWithoutMasterEffects();
     song.instruments[0] = finishedSound(sound(wave, width), rules);
     return song;
 }
@@ -113,9 +113,9 @@ TEST_CASE("only a width of another wave makes a file newer than one with a pulse
 {
     const auto check = [](const Instrument& instrument, int soundVersion, int songVersion) {
         CHECK(has(soundToText(instrument, rules).value(), version(soundVersion)));
-        Song asInstrument = makeNewSong();
+        Song asInstrument = test::songWithoutMasterEffects();
         asInstrument.instruments.push_back(instrument);
-        Song asSaved = makeNewSong();
+        Song asSaved = test::songWithoutMasterEffects();
         asSaved.savedSounds = {instrument};
         for (const Song& song : {asInstrument, asSaved})
             CHECK(has(songToText(song, rules).value(), version(songVersion)));
@@ -128,7 +128,7 @@ TEST_CASE("only a width of another wave makes a file newer than one with a pulse
         check(sound(wave, 30), 3, 4);
     }
 
-    Song both = makeNewSong();
+    Song both = test::songWithoutMasterEffects();
     both.instruments = {sound("organ", 20), sound("pulse", 30)};
     CHECK(has(songToText(both, rules).value(), version(4)));
 }

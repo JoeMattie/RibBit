@@ -2,7 +2,9 @@
 
 namespace iconsequence {
 
-class OwnPresets;
+template <typename Content>
+class OwnPresetsOf;
+using OwnPresets = OwnPresetsOf<Instrument>;
 class OwnSkins;
 class PanelHost;
 class SongDesk;

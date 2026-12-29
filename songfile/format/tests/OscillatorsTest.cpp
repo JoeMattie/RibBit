@@ -52,7 +52,7 @@ Instrument soundWith(const ControlValues& second, const ControlValues& third = {
 
 Song songWith(const Instrument& sound)
 {
-    Song song = makeNewSong();
+    Song song = test::songWithoutMasterEffects();
     song.instruments[0] = sound;
     return song;
 }
@@ -116,7 +116,7 @@ TEST_CASE("only a sound that uses them makes a file newer, so older releases ope
         const std::string file = textOf(sound);
         CHECK(has(file, version(soundVersion)));
         CHECK(has(file, "\"oldestReader\": 1,"));
-        Song asSaved = makeNewSong();
+        Song asSaved = test::songWithoutMasterEffects();
         asSaved.savedSounds = {sound};
         for (const Song& song : {songWith(sound), asSaved}) {
             const std::string text = songToText(song, rules).value();
