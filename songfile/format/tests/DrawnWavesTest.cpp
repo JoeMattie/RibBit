@@ -97,7 +97,7 @@ TEST_CASE("only a sound that has a drawn wave makes a file newer")
 {
     const auto check = [](const Instrument& sound, int soundVersion, int songVersion) {
         CHECK(has(textOf(sound), version(soundVersion)));
-        Song song = makeNewSong();
+        Song song = test::songWithoutMasterEffects();
         song.savedSounds = {sound};
         CHECK(has(songToText(song, rules).value(), version(songVersion)));
         song.savedSounds.clear();

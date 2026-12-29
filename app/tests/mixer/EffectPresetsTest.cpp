@@ -376,7 +376,7 @@ TEST_CASE("the buttons of the racks stand beside the list, and each of them lead
     SUBCASE("another rack")
     {
         rig.press("Master rack");
-        CHECK(rig.shown() == "Master 1 empty");
+        CHECK(rig.shown() == "Master 1 EQ");
     }
     SUBCASE("the same rack")
     {
@@ -405,14 +405,14 @@ TEST_CASE("another song that comes into view leaves the presets of the one befor
     CHECK(rig.preset() == "On every beat (changed)");
 }
 
-TEST_CASE("beside the large picture of an EQ, the list takes only the place of its settings")
+TEST_CASE("below the large picture of an EQ, the list takes only the place of the pedals")
 {
     PresetPage rig;
     find(rig.page, "Edit FX 4").onClick();
     rig.settle();
     REQUIRE(rig.shown() == "FX 4 EQ");
     REQUIRE(rig.all<mixer::EqCurve>().size() == 1);
-    auto& gain = rig.slider("Band 1 Gain");
+    auto& gain = rig.slider("FX 4 EQ Band 1 Gain");
     REQUIRE(gain.isShowing());
 
     rig.openList();

@@ -17,6 +17,9 @@ struct AreaBounds {
     // Where the page says that something is wrong with the sound: in place of the song's name.
     juce::Rectangle<int> soundWarning;
 
+    // Where the page says something for a few seconds: over the logo and the song's name, where no control is.
+    juce::Rectangle<int> message;
+
     // Where a large panel opens: over everything below the controls.
     juce::Rectangle<int> largePanel;
 

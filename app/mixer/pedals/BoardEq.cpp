@@ -126,6 +126,8 @@ std::shared_ptr<const PedalDesign> boardEq()
                                   .name = field.withY(75).withHeight(14),
                                   .value = field.withY(88).withHeight(17)});
     }
+    auto& type = design.sliders[1].value; // Its longest words need a little more than the field.
+    type = type.expanded(4, 0);
 
     design.screen = orangeGlass.toNearestInt();
     const PedalPicture shine{{eqscreenshine_png, eqscreenshine_pngSize}};
