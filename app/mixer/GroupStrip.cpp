@@ -5,20 +5,36 @@ namespace iconsequence::mixer {
 
 GroupStrip::GroupStrip(int row)
     : SwitchedStrip(look::tracksInRow(row), "Tracks " + look::tracksInRow(row), TrackGroupSettings{}.volume,
-                    "these four tracks", "these four tracks and others on solo")
+                    "these four tracks", "these four tracks and others on solo"),
+      places(rackOfGroup(row))
 {
+    addAndMakeVisible(places);
     explain("Volume of tracks " + look::tracksInRow(row) + " together", "Their own faders stay as they are.");
 }
 
 void GroupStrip::show(const TrackGroupSettings& settings)
 {
     VolumeControl::show(settings.volume);
+    places.show(settings.effects);
     showSwitches(settings.mute, settings.solo);
 }
 
-void GroupStrip::showLabelAtFader(bool isAtFader)
+void GroupStrip::showPlaces(bool areShown)
 {
-    placeLabel(isAtFader ? aboveOnlySend : 0);
+    places.setVisible(areShown);
+    placeLabel(areShown ? 0 : aboveOnlySend);
+}
+
+void GroupStrip::forgetInput()
+{
+    SwitchedStrip::forgetInput();
+    places.closeList();
+}
+
+void GroupStrip::resized()
+{
+    SwitchedStrip::resized();
+    places.setBounds(areaOfSends(getWidth()));
 }
 
 } // namespace iconsequence::mixer

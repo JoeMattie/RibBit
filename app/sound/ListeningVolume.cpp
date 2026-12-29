@@ -57,6 +57,16 @@ void ListeningVolume::prepare(double sampleRate)
 
 void ListeningVolume::process(float* left, float* right, int frameCount) noexcept
 {
+    turnDown(left, right, frameCount);
+    const auto length = static_cast<std::size_t>(frameCount);
+    const float level = std::max(loudestSample({left, length}), loudestSample({right, length}));
+    float before = loudest.load(std::memory_order_relaxed);
+    while (before < level && !loudest.compare_exchange_weak(before, level, std::memory_order_relaxed)) {
+    }
+}
+
+void ListeningVolume::turnDown(float* left, float* right, int frameCount) noexcept
+{
     gain.setTargetValue(wantedGain);
     if (!gain.isSmoothing() && juce::exactlyEqual(gain.getTargetValue(), 1.0f))
         return;

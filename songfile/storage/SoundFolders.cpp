@@ -29,13 +29,16 @@ fs::path withNumber(const fs::path& name, int number)
 
 } // namespace
 
-MovedSound moveOwnSound(Disk& disk, FileSaver& saver, const fs::path& folder, const OwnSound& sound)
+template <typename Content>
+MovedFileOf<Content> moveOwnSound(Disk& disk, FileSaver& saver, const fs::path& folder,
+                                  const OwnFileOf<Content>& sound)
 {
-    MovedSound moved{.end = {.before = sound.file, .file = sound.file}, .sound = {}};
+    MovedFileOf<Content> moved{.end = {.before = sound.file, .file = sound.file}, .sound = {}};
     if (disk.isLink(sound.file)) { // One that says where to go from here would lead to nothing.
         moved.end.trouble = SaveTrouble::other;
         moved.end.error = {ErrorKind::refused,
-                           "This sound is a link to a file in another place. It can be used, but not moved."};
+                           "This " + nounOf<Content>()
+                               + " is a link to a file in another place. It can be used, but not moved."};
         return moved;
     }
     if (disk.isSameFile(folder, sound.file.parent_path()) == true) {
@@ -59,6 +62,9 @@ MovedSound moveOwnSound(Disk& disk, FileSaver& saver, const fs::path& folder, co
     }
     return moved;
 }
+
+template MovedFileOf<Instrument> moveOwnSound(Disk&, FileSaver&, const fs::path&, const OwnFileOf<Instrument>&);
+template MovedFileOf<NamedEffect> moveOwnSound(Disk&, FileSaver&, const fs::path&, const OwnFileOf<NamedEffect>&);
 
 Status renameSoundFolder(Disk& disk, const fs::path& folder, const fs::path& newFolder)
 {

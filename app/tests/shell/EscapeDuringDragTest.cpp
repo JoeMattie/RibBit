@@ -16,7 +16,7 @@ struct Control {
     const char* panel; // The button that opens it, or nothing.
 };
 
-// Volume is not here, because it is not in the song.
+// Playback Volume is not here, because it is not in the song.
 constexpr std::array controls{
     Control{"Tempo", ""},
     Control{"Shuffle %", ""},
@@ -87,6 +87,9 @@ struct EffectPage : DragPage {
             find(page, "Edit FX 4").onClick();
         deliverMessages();
     }
+
+    // Which band the sliders of the pedal are for, counted from 1.
+    void choose(int band) { find<juce::Slider>(page, "FX 4 EQ Band").setValue(band, juce::sendNotificationSync); }
 
     Eq eq() const { return std::get<Eq>(now().effects[3]); }
     mixer::EqCurve& curve() { return find<mixer::EqCurve>(page, "Curve of the EQ"); }
@@ -202,7 +205,7 @@ TEST_CASE(
     CHECK_FALSE(rig.isPanelOpen());
 }
 
-TEST_CASE("Escape brings back a setting of an effect exactly, also from between two steps of its box")
+TEST_CASE("Escape brings back a setting of an effect exactly, also from between two steps of its slider")
 {
     Eq eq;
     eq.bands[1] = {.frequency = EqFrequency{441}, .gain = EqGain{-1}, .q = EqQ{17}};
@@ -217,9 +220,9 @@ TEST_CASE("Escape brings back a setting of an effect exactly, also from between 
                           .shape = TremoloShape{34},
                           .stereo = TremoloStereo{45}};
     const std::vector<std::pair<const char*, Effect>> boxes{
-        {"Band 2 Frequency", eq},
-        {"Band 2 Gain", eq},
-        {"Band 2 Q", eq},
+        {"FX 4 EQ Band 2 Freq", eq},
+        {"FX 4 EQ Band 2 Gain", eq},
+        {"FX 4 EQ Band 2 Q", eq},
         {"FX 4 Reverb Length", reverb},
         {"FX 4 Reverb Low cut", reverb},
         {"FX 4 Reverb High cut", reverb},
@@ -245,6 +248,8 @@ TEST_CASE("Escape brings back a setting of an effect exactly, also from between 
             CAPTURE(juce::String{name});
             CAPTURE(comesBack);
             EffectPage rig{effect};
+            if (std::holds_alternative<Eq>(effect))
+                rig.choose(2);
             const auto before = rig.now();
             const auto undoStep = rig.app.editor.undoStepNumber();
             rig.drag(name);
@@ -269,7 +274,8 @@ TEST_CASE("Escape writes nothing into a song that came during the drag of an EQ,
             rig.window.pressAt(rig.curve(), point, rig.time += 5000);
             rig.window.dragTo(rig.curve(), point.translated(30.0f, -30.0f), rig.time += 20);
         } else {
-            rig.drag("Band 3 Frequency");
+            rig.choose(3);
+            rig.drag("FX 4 EQ Band 3 Freq");
         }
         REQUIRE(rig.eq() != Eq{});
         Song other = makeNewSong();
@@ -288,9 +294,8 @@ TEST_CASE("Escape writes nothing into a song that came during the drag of an EQ,
 TEST_CASE("after Escape has closed the large view of an EQ, the keyboard is at Edit")
 {
     EffectPage rig{Eq{}};
-    auto& box = find<juce::Component>(rig.page, "Band 3 Frequency");
-    rig.clickAt(box, box.getLocalBounds().toFloat().getCentre());
-    REQUIRE(box.hasKeyboardFocus(false));
+    rig.clickAt(rig.curve(), rig.curve().placeOf(1000, 0));
+    REQUIRE(rig.curve().hasKeyboardFocus(false));
     rig.escape();
     REQUIRE_FALSE(rig.isOpen());
     rig.type(juce::KeyPress::returnKey);
@@ -317,7 +322,8 @@ TEST_CASE("Escape ends no Clone and closes no panel during a drag, however long 
     static bool isDown = false;
     const juce::ScopedValueSetter key{EscapeWhileHeld::isEscapeDown, +[] { return isDown; }};
     // Clone is off while the mixer covers the notes, and the Synth panel covers Tempo.
-    for (const auto& [title, panel] : {std::pair{"Volume", "Edit"}, {"Tempo", "Mixer"}, {"Master volume", "Mixer"}}) {
+    for (const auto& [title, panel] :
+         {std::pair{"Playback Volume", "Edit"}, {"Tempo", "Mixer"}, {"Master volume", "Mixer"}}) {
         CAPTURE(juce::String{title});
         DragPage rig{panel};
         const bool isCloning = juce::String{panel} == "Edit";

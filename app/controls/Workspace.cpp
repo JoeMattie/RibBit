@@ -88,6 +88,7 @@ bool wouldChange(const Song& song, const Command& command)
 /// that a song has, now or later, ends the chord.
 bool haveSameNotes(const Song& before, Song after)
 {
+    after.effectPresets = before.effectPresets;
     if (!haveSameIdentities(before, after)) // Another sound can stand under the same number.
         return false;
     after.name = before.name;
@@ -836,8 +837,13 @@ const Song& Workspace::songWithNote() const
 
 const Song& Workspace::songOnControls() const
 {
-    const Song* asHeard = noteOnControls() ? nullptr : heardControls.over(editor.snapshot());
-    return asHeard ? *asHeard : songWithNote();
+    return noteOnControls() ? songWithNote() : songAsHeard();
+}
+
+const Song& Workspace::songAsHeard() const
+{
+    const Song* asHeard = heardControls.over(editor.snapshot());
+    return asHeard ? *asHeard : editor.song();
 }
 
 void Workspace::refreshHeardControls(HeardPlayhead::Clock::time_point now)

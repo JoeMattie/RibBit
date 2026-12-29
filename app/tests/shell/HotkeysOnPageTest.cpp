@@ -136,8 +136,7 @@ TEST_CASE("while a number is typed, no key of the shelf counts, and then the dig
 TEST_CASE("the digits rest while a slider is chosen with the keyboard, but not after the mouse has dragged it")
 {
     HotkeyPage rig;
-    auto& slider = find<mixer::VolumeSlider>(rig.page, "Volume");
-    slider.setWantsKeyboardFocus(true); // Tab does not stop here, but a screen reader can.
+    auto& slider = find<mixer::VolumeSlider>(rig.page, "Playback Volume");
     slider.grabKeyboardFocus();
     deliverMessages();
     REQUIRE(slider.hasKeyboardFocus(false));

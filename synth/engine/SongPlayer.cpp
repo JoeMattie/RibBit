@@ -444,6 +444,11 @@ void SongPlayer::carryOut(const SetHalfSpeed& command, const Song&)
     sequencer.setHalfSpeed(command.isOn);
 }
 
+void SongPlayer::carryOut(const SetDirection& command, const Song&)
+{
+    sequencer.setDirection(command.direction);
+}
+
 void SongPlayer::carryOut(const LeaveOutStep& command, const Song&)
 {
     sequencer.leaveOut(command.track, command.visit);

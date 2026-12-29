@@ -12,7 +12,7 @@
 
 namespace iconsequence {
 
-/// What the app does with songs and sounds that have been here before and are not here now.
+/// What the app does with songs, sounds and presets that have been here before and are not here now.
 enum class Known {
     staysAway, ///< Somebody has deleted or changed them.
     comesBack  ///< They were lost. What somebody has deleted is not in the other folder any more.
@@ -29,7 +29,7 @@ struct NotBrought {
     std::optional<Checksum> content = {}; ///< Of the song, if somebody could read it.
 };
 
-/// What the app should do about the songs and sounds in another home folder.
+/// What the app should do about the songs, sounds and presets in another home folder.
 struct SongsElsewhere {
     enum class Next {
         nothing,

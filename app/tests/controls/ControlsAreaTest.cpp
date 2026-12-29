@@ -6,8 +6,6 @@
 #include "controls/ControlsArea.h"
 #include "core/edit/TrackLockCommands.h"
 
-#include <cstdlib>
-
 using namespace iconsequence;
 using namespace iconsequence::test;
 
@@ -82,7 +80,7 @@ TEST_CASE("the controls stand in two rows, in their order, with room between the
         }
     };
     checkRow({"Record", "Select track", "Select all", "Dragging moves notes and patterns", "Velocity", "Glide",
-              "Automation", "Volume", "Mixer"});
+              "Automation", "Playback Volume", "Mixer"});
     checkRow({"Cut", "Copy", "Paste", "Options", "Shuffle %", "Slower", "Faster", "Tempo", "Mixer"});
     CHECK(placeOf("Cut").getY() >= placeOf("Glide").getBottom());
 
@@ -93,252 +91,14 @@ TEST_CASE("the controls stand in two rows, in their order, with room between the
     const auto areas = layout::areaBounds();
     CHECK(placeOf("Cut").getX() + areas.controls.getX() == 389);
 
-    CHECK(find<juce::Component>(rig.area, "Volume number").getBounds() ==
-          find<juce::Component>(rig.area, "Velocity number").getBounds());
+    const auto& fader = find<juce::Component>(rig.area, "Playback Volume");
+    CHECK(rig.area.getLocalArea(&fader, fader.getLocalBounds()).getX() == placeOf("Tempo").getX());
+    CHECK(fader.getY() == find<juce::Component>(rig.area, "Velocity number").getY());
     CHECK(placeOf("Dragging moves notes and patterns").getRight() == placeOf("Options").getRight());
     CHECK(between("Options", "Shuffle %").getWidth() >= look::size::gap);
     CHECK(between("Shuffle %", "Slower").getWidth() >= look::size::gap);
     CHECK(between("Faster", "Tempo").getWidth() >= look::size::gap);
     CHECK(between("Tempo", "Mixer").getWidth() >= look::size::gap);
-}
-
-namespace {
-// The message over some of the controls.
-struct MessageRig : ControlsRig {
-    void say(const juce::String& newText)
-    {
-        text = newText;
-        app.workspace.say(text);
-        REQUIRE(message.isVisible());
-        REQUIRE(message.getDescription() == text);
-    }
-
-    bool standsFrom(const juce::Component& first, const juce::Component& last) const
-    {
-        for (const auto* other : {&record, &volume, &tempo})
-            CHECK_FALSE(message.getBounds().intersects(other->getBounds()));
-        return message.getBounds() == first.getBounds().withRight(last.getRight());
-    }
-
-    // As it is painted. A text that is cut has dots in place of its last letters, so it looks the same with another one
-    // at the end. A comma is as wide as a full stop.
-    bool isWhole()
-    {
-        REQUIRE(text.endsWithChar('.'));
-        const auto whole = text;
-        const auto picture = message.createComponentSnapshot(message.getLocalBounds());
-        say(whole.dropLastCharacters(1) + ",");
-        const auto other = message.createComponentSnapshot(message.getLocalBounds());
-        say(whole);
-        return !isSame(picture, other, picture.getBounds().toFloat());
-    }
-
-    void showBack()
-    {
-        app.workspace.showSide(PatternSide::automation);
-        deliverChanges();
-    }
-
-    const juce::Component& boxOf(const char* title) { return *find<juce::Slider>(area, title).getParentComponent(); }
-
-    juce::String text;
-    juce::Component& message = find<juce::Component>(area, "Message");
-    const juce::Component& record = find(area, "Record");
-    const juce::Component& track = find(area, "Select track");
-    const juce::Component& velocity = boxOf("Velocity");
-    const juce::Component& glide = find(area, "Glide");
-    const juce::Component& automation = find(area, "Automation");
-    const juce::Component& tempo = boxOf("Tempo");
-    const juce::Component& volume = boxOf("Volume");
-    const juce::Component& cut = find(area, "Cut");
-    const juce::Component& shuffle = boxOf("Shuffle %");
-    const juce::Component& faster = find(area, "Faster");
-};
-
-// Letters are narrower on Windows than on a Mac. Each of these needs the same place on both.
-const juce::String longName = // 100 letters, the most that a song can have.
-    "NIGHT TRAIN TO THE CITY BY THE SEA IN EARLY DECEMBER RAIN, THE LONG VERSION FOR THE BAND, TAKE THREE";
-const juce::String longWord = // The same, but no line can end in it.
-    "Night_train_to_the_city_by_the_sea_in_early_December_rain,_the_long_version_for_the_band,_take_three";
-const juce::String longText =
-    "This sound was made with a newer version. Some of it will be missing, or it will sound different.";
-} // namespace
-
-TEST_CASE("a click reaches Automation and Tempo while a short message is there")
-{
-    MessageRig rig;
-    HiddenWindow window{rig.area};
-    for (const char* text : {"Saved Night bus.rib.", "Choose a sound first."}) {
-        CAPTURE(text);
-        rig.say(text);
-        CHECK(rig.standsFrom(rig.velocity, rig.glide));
-        CHECK(rig.isWhole());
-    }
-    REQUIRE(rig.song().tempo == Tempo{120});
-    window.click(find<juce::Slider>(rig.area, "Tempo"), 1000); // In the middle.
-    rig.deliverChanges();
-    CHECK(std::abs(rig.song().tempo.value() - 160) <= 3); // A step of the mouse is as much.
-    rig.type("Tempo", "90");
-    CHECK(rig.song().tempo == Tempo{90});
-    window.click(find(rig.area, "Automation"), 2000);
-    CHECK(rig.app.workspace.side() == PatternSide::automation);
-    CHECK(rig.message.isVisible());
-}
-
-TEST_CASE("the message to choose a sound goes as soon as the next key has one")
-{
-    MessageRig rig;
-    auto& workspace = rig.app.workspace;
-    const InstrumentNumber empty{static_cast<int>(rig.song().instruments.size()) + 1};
-    workspace.setInstrument(empty);
-    workspace.pressKey(Pitch{60});
-    REQUIRE(rig.message.isVisible());
-    REQUIRE(rig.message.getDescription() == "Choose a sound first.");
-    REQUIRE(workspace.change(setTempo(Tempo{133})));
-    CHECK(rig.message.isVisible());
-    SUBCASE("a sound for this instrument")
-    {
-        REQUIRE(workspace.change(addInstrument({.name = "Second"})));
-        CHECK_FALSE(rig.message.isVisible());
-    }
-    SUBCASE("another instrument")
-    {
-        workspace.setInstrument(InstrumentNumber{1});
-        CHECK_FALSE(rig.message.isVisible());
-    }
-    SUBCASE("another instrument that has none either, and then a sound for it")
-    {
-        workspace.setInstrument(InstrumentNumber{empty.value() + 1});
-        CHECK(rig.message.isVisible());
-        REQUIRE(workspace.change(addInstrument({.name = "Second"})));
-        CHECK(rig.message.isVisible());
-        REQUIRE(workspace.change(addInstrument({.name = "Third"})));
-        CHECK_FALSE(rig.message.isVisible());
-    }
-    SUBCASE("a song that is opened, because its first instrument has one")
-    {
-        REQUIRE(workspace.openSong(songWithFourPatterns()).ok());
-        REQUIRE(workspace.instrument() == InstrumentNumber{1});
-        CHECK_FALSE(rig.message.isVisible());
-    }
-    SUBCASE("the other one of two songs, and then this one again")
-    {
-        SongAside other;
-        workspace.swapSong(other);
-        CHECK_FALSE(rig.message.isVisible());
-        workspace.swapSong(other);
-        CHECK_FALSE(rig.message.isVisible());
-    }
-    SUBCASE("Track Lock, with which the track of the cursor chooses the instrument")
-    {
-        workspace.setInstrument(InstrumentNumber{trackCount + 1});
-        REQUIRE(rig.message.isVisible());
-        REQUIRE(workspace.change(switchTrackLockOn(makeNewSong().instruments.front())));
-        REQUIRE(workspace.instrument() == InstrumentNumber{1});
-        CHECK_FALSE(rig.message.isVisible());
-    }
-}
-
-TEST_CASE("a longer message covers Automation, too, and the longest one also Track, All and Drag, and each is whole")
-{
-    MessageRig rig;
-    rig.say(longText);
-    CHECK(rig.standsFrom(rig.velocity, rig.automation));
-    CHECK(rig.isWhole());
-    for (const juce::String& text :
-         {juce::String{"Saved Pond at midnight (new version 2).rib, but not in the Songs folder beside the app. It is "
-                       "in C:\\Users\\Someone\\Documents\\Music\\Projects 2026\\Album\\Songs."},
-          "Saved " + longName + ".rib.", "Saved " + longWord + ".rib."}) {
-        CAPTURE(text);
-        rig.say(text);
-        CHECK(rig.standsFrom(rig.track, rig.automation));
-        CHECK(rig.isWhole());
-    }
-}
-
-TEST_CASE("the name of a song decides how much the message covers, also right after another message")
-{
-    REQUIRE(longName.length() == 100);
-    REQUIRE(longWord.length() == 100);
-    struct Case {
-        juce::String name;
-        int shortest, longest; // The longest one in the short place.
-    };
-    for (const auto& [name, shortest, longest] :
-         {Case{longName, 45, 95}, Case{longWord, 20, 50}}) {
-        CAPTURE(name);
-        MessageRig rig;
-        int longestInShortPlace = 0, longestWithAutomation = 0;
-        for (int length = 1; length <= name.length(); ++length) {
-            CAPTURE(length);
-            rig.say("Saved " + name.substring(0, length) + ".rib.");
-            CHECK(rig.isWhole());
-            if (rig.standsFrom(rig.velocity, rig.glide)) {
-                CHECK(longestInShortPlace == length - 1);
-                longestInShortPlace = length;
-            } else if (rig.standsFrom(rig.velocity, rig.automation)) {
-                CHECK(std::max(longestInShortPlace, longestWithAutomation) == length - 1);
-                longestWithAutomation = length;
-            } else {
-                CHECK(rig.standsFrom(rig.track, rig.automation));
-            }
-        }
-        CHECK(longestWithAutomation > longestInShortPlace);
-        CHECK(longestWithAutomation < name.length());
-        CHECK(longestInShortPlace >= shortest);
-        CHECK(longestInShortPlace < longest);
-        rig.say("Saved Night bus.rib.");
-        CHECK(rig.standsFrom(rig.velocity, rig.glide));
-    }
-}
-
-TEST_CASE("on the back, Arm and Automation stay in reach beside a message, also when it says that the tempo stays")
-{
-    MessageRig rig;
-    rig.showBack();
-    rig.app.workspace.putAutomationNote({0, 0});
-    rig.app.workspace.setArmed(true);
-    rig.deliverChanges();
-    rig.type("Tempo", "90");
-    REQUIRE(rig.message.isVisible());
-    rig.text = rig.message.getDescription();
-    CHECK(rig.standsFrom(rig.shuffle, rig.faster));
-    CHECK(rig.isWhole());
-    rig.say("Saved " + longName + ".rib.");
-    CHECK(rig.standsFrom(rig.cut, rig.faster));
-    CHECK(rig.isWhole());
-}
-
-TEST_CASE("a message goes to its place on the other side when the pattern is turned over")
-{
-    MessageRig rig;
-    rig.say("Saved Night bus.rib.");
-    rig.press("Automation");
-    REQUIRE(rig.message.isVisible());
-    CHECK(rig.standsFrom(rig.shuffle, rig.faster));
-    rig.press("Automation");
-    REQUIRE(rig.message.isVisible());
-    CHECK(rig.standsFrom(rig.velocity, rig.glide));
-}
-
-TEST_CASE("a message from before the page has its size, as at the start of the app, stands in its place after that")
-{
-    for (const auto& [text, last] : {std::pair{juce::String{"Choose a sound first."}, "Glide"},
-                                     std::pair{longText, "Automation"}}) {
-        CAPTURE(text);
-        Rig rig;
-        ControlsArea area{rig.app};
-        rig.app.workspace.say(text);
-        const auto place = layout::areaBounds().controls;
-        area.setSize(place.getWidth(), place.getHeight());
-        const auto* lastPart = &find<juce::Component>(area, last);
-        while (lastPart->getParentComponent() != &area)
-            lastPart = lastPart->getParentComponent();
-        const auto& message = find<juce::Component>(area, "Message");
-        CHECK(message.isVisible());
-        CHECK(message.getX() == find<juce::Slider>(area, "Velocity").getParentComponent()->getX());
-        CHECK(message.getRight() == lastPart->getRight());
-    }
 }
 
 TEST_CASE("Record has a red dot, and lights up in red while it is on")

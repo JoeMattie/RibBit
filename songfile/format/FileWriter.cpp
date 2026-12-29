@@ -73,6 +73,14 @@ bool knowsKeptSounds(const Song& song)
                                [&](const Instrument& instrument) { return song.originOf(instrument).isKept(); });
 }
 
+bool knowsStatesOfKeptSounds(const Song& song)
+{
+    return std::ranges::any_of(song.instruments, [&](const Instrument& instrument) {
+        const SoundOrigin origin = song.originOf(instrument);
+        return origin.isKept() && !origin.state.empty();
+    });
+}
+
 /// Remembers whether everything it wrote kept to the limits, and writes no more once it did not.
 class FileWriter {
 public:
@@ -81,6 +89,7 @@ public:
     void beginFile(const FileKind& kind, int version);
     void writeSong(const Song& song);
     void writeSound(const Instrument& sound);
+    void writePreset(const NamedEffect& preset);
 
     std::optional<std::string> finish();
 
@@ -263,6 +272,12 @@ void FileWriter::writeTrack(const TrackSettings& track)
         json.endList();
     }
     json.endObject();
+}
+
+void FileWriter::writePreset(const NamedEffect& preset)
+{
+    text("name", preset.name);
+    std::visit([this](const auto& effect) { writeEffect(effect); }, preset.settings);
 }
 
 /// From the top row of patterns down.
@@ -471,6 +486,8 @@ void FileWriter::writeOrigin(const SoundOrigin& origin)
     if (origin.isKept()) {
         text("place", nameInFile(origin.place));
         text("name", origin.name);
+        if (!origin.state.empty())
+            text("state", origin.state);
     }
     json.endObject();
 }
@@ -802,7 +819,7 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
         for (const Effect& effect : song.masterEffects)
             version = std::max({version, masterEffectsVersion, versionFor(effect)});
     if (knowsKeptSounds(song))
-        version = std::max(version, soundOriginVersion);
+        version = std::max(version, knowsStatesOfKeptSounds(song) ? soundStateVersion : soundOriginVersion);
     FileWriter writer(rules);
     writer.beginFile(songFile, version);
     writer.writeSong(song);
@@ -816,6 +833,15 @@ std::optional<std::string> writeFinishedSound(const Instrument& sound, const Sou
     FileWriter writer(rules);
     writer.beginFile(soundFile, versionFor(sound, soundFile, rules, false));
     writer.writeSound(sound);
+    return writer.finish();
+}
+
+std::optional<std::string> writeFinishedPreset(const NamedEffect& preset)
+{
+    const SoundRules none;
+    FileWriter writer(none);
+    writer.beginFile(effectFile, versionFor(preset.settings));
+    writer.writePreset(preset);
     return writer.finish();
 }
 

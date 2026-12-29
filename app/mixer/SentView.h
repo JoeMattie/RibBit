@@ -6,7 +6,7 @@
 
 namespace iconsequence::mixer {
 
-// The large view of an effect that tracks send to: a picture with points, and the sound that runs through it. The rack
+// The large view of a delay or a reverb: a picture with points, and the sound that runs through it. The rack
 // stays below it, with all settings.
 template <typename Picture>
 class SentView final : public LargeView {

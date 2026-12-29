@@ -22,7 +22,7 @@ public:
     // that is already open. The content is given 1248 x 169 units and is deleted when the panel closes. When it is
     // also a PanelTitleRow, its row stands in place of the title. When it is a PanelWithoutTitle, there is neither a
     // title nor a Close button, and the whole lower row of controls and the second row of the left shelf stay usable
-    // too. When it is a PanelOverGrid, a second part of it covers the grid.
+    // too, unless it is a PanelOverLowerRow. When it is a PanelOverGrid, a second part of it covers the grid.
     virtual void openPanel(const juce::String& title, std::unique_ptr<juce::Component> content) = 0;
 
     // The Close button and the Escape key do the same.
@@ -55,9 +55,6 @@ public:
     // do. It goes by itself when something opens or closes over the page.
     virtual void showHotkeys(bool /*areShown*/) {}
 
-    // Whether a panel lies over the lower row of controls, as one with a title does.
-    virtual bool coversLowerRow() const { return false; }
-
     // Whether a key can still play the piano: not while a window, a question or progress is in front of it.
     virtual bool isPageInReach() const { return true; }
 };
@@ -79,14 +76,25 @@ public:
 };
 
 // For panel content that needs more room and leaves the notes to do so. This part lies over the grid, and the content
-// itself under the controls as ever, so both rows of controls stay in reach between the two. Meanwhile the buttons and
-// keys that change or select notes are off, because nobody would see what they do.
+// itself under the controls as ever, so the controls stay in reach between the two. Meanwhile the buttons and keys that
+// change or select notes are off, because nobody would see what they do.
 class PanelOverGrid {
 public:
     virtual ~PanelOverGrid() = default;
 
     // Belongs to the content. It is given 1248 x 377 units.
     virtual juce::Component& partOverGrid() = 0;
+};
+
+// For panel content without a title that has a row of buttons of its own. They take the place of those that have no use
+// beside it: the second row of the left shelf and the lower row of controls up to Shuffle. Slower, Faster and Tempo
+// stay in reach.
+class PanelOverLowerRow {
+public:
+    virtual ~PanelOverLowerRow() = default;
+
+    // Belongs to the content. It is given 799 x 44 units, and begins where a title row does.
+    virtual juce::Component& rowOverControls() = 0;
 };
 
 // For panel content in which Escape first goes back a step of its own. The next one closes the panel.
