@@ -152,12 +152,12 @@ struct Rig {
         return std::ranges::any_of(disk.filesIn(spareFolder),
                                    [&](const fs::path& file) { return disk.at(file) == contents; });
     }
-    /// Every song and sound in this home folder, with its content.
+    /// Every song, sound and preset in this home folder, with its content.
     Files in(const HomeOfSongs& home) const
     {
         Files files;
         for (const fs::path& file : disk.filesIn(home.folder))
-            if (file.extension() == ".rib" || file.extension() == ".bit")
+            if (file.extension() == ".rib" || file.extension() == ".bit" || file.extension() == ".pedal")
                 files[nameIn(file, home.folder)] = *disk.at(file);
         return files;
     }
@@ -878,7 +878,7 @@ void checkRulesFor(const std::string& name, const std::string& inSubfolder)
 
 } // namespace
 
-TEST_CASE("at the start: own sounds follow the same rules as songs")
+TEST_CASE("at the start: own sounds and presets follow the same rules as songs")
 {
     SUBCASE("songs")
     {
@@ -887,6 +887,10 @@ TEST_CASE("at the start: own sounds follow the same rules as songs")
     SUBCASE("own sounds")
     {
         checkRulesFor(bass, "Sounds/Soft/Air.bit");
+    }
+    SUBCASE("presets for effects")
+    {
+        checkRulesFor("Effects/Delay/Deep.pedal", "Effects/Delay/Soft/Air.pedal");
     }
 }
 
