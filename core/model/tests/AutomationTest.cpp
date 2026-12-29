@@ -40,6 +40,8 @@ TEST_CASE("the name of a control says whose it is, and is written back as it was
     check("effect.1.later_kind.depth", {Owner::effect, 1, "depth", 1, "later_kind"});
     check("effect.4.eq.band.2.gain", {Owner::effect, 4, "band.2.gain", 1, "eq"});
     check("effect.1.delay.a.b", {Owner::effect, 1, "a.b", 1, "delay"});
+    check("master.effect.4.maximizer.loudness", {Owner::masterEffect, 4, "loudness", 1, "maximizer"});
+    check("master.effect.1.eq.band.2.gain", {Owner::masterEffect, 1, "band.2.gain", 1, "eq"});
     check("instrument.6.oscillator.2.cutoff", {Owner::instrument, 6, "cutoff", 2});
     check("own_instrument.4.oscillator.4.pan", {Owner::ownInstrument, 4, "pan", 4});
 }
@@ -52,21 +54,16 @@ TEST_CASE("a name of another form is not one that this app knows")
              "Instrument.6.cutoff", "track.0.volume", "track.17.volume", "track.3.send.1", "master.", "master.1.volume",
              "own_track.5.volume", "own_instrument.0.cutoff", "effect.9.delay.repeats", "effect.0.delay.repeats",
              "effect.1.repeats", "effect.1..repeats", "effect.1.delay.", "effect.1.eq.band.", "effect.1.eq..gain",
-             "effect.1.eq.band..gain", "own_effect.1.eq.band.2.gain", "instrument.6.oscillator.1.cutoff",
-             "instrument.6.oscillator.5.cutoff", "instrument.6.oscillator.02.cutoff", "instrument.6.oscillator.2",
-             "instrument.6.oscillator.2.", "instrument.6.oscillator.2.a.b", "instrument.6.oscillator.2.roll",
+             "effect.1.eq.band..gain", "own_effect.1.eq.band.2.gain", "master.effect.0.eq.on", "master.effect.5.eq.on",
+             "master.effect.01.eq.on", "master.effect.1.on", "master.effect.eq.on", "master.effect.",
+             "instrument.6.oscillator.1.cutoff", "instrument.6.oscillator.5.cutoff",
+             "instrument.6.oscillator.02.cutoff", "instrument.6.oscillator.2", "instrument.6.oscillator.2.",
+             "instrument.6.oscillator.2.a.b", "instrument.6.oscillator.2.roll",
              "track.3.oscillator.2.volume", "master.oscillator.2.volume",
              "instrument.6.chord", "own_instrument.2.roll", "instrument.6.wave_start"}) {
         CAPTURE(text);
         CHECK(ControlName::from(text) == std::nullopt);
     }
-}
-
-TEST_CASE("an effect on Master has names that no automation note knows yet")
-{
-    const ControlName name{.owner = Owner::masterEffect, .number = 2, .setting = "band.2.gain", .kind = "eq"};
-    CHECK(name.text() == "master.effect.2.eq.band.2.gain");
-    CHECK(ControlName::from(name.text()) == std::nullopt);
 }
 
 TEST_CASE("a send is called by the number of its place on screen, and by nothing else")
@@ -95,7 +92,8 @@ TEST_CASE("an own name means the track of the row that the pattern plays in, and
         CHECK(volume.inRow(row).ownOf(row) == volume);
     }
     // What belongs to another row, or to none, stays.
-    for (const char* text : {"instrument.5.cutoff", "instrument.99.cutoff", "track.9.mute", "master.volume"}) {
+    for (const char* text : {"instrument.5.cutoff", "instrument.99.cutoff", "track.9.mute", "master.volume",
+             "effect.2.delay.volume", "master.effect.2.delay.volume"}) {
         CAPTURE(text);
         const ControlName name = ControlName::from(text).value();
         CHECK(name.ownOf(0) == name);

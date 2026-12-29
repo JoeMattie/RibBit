@@ -608,7 +608,7 @@ namespace {
 struct UsesNameAgain : TakenRig {
     UsesNameAgain()
     {
-        instrument.load(own->all().front().sound);
+        instrument.load(own->all().front().sound, own->all().front().number);
         REQUIRE(instrument.sound()->name == "A");
     }
 
@@ -909,7 +909,7 @@ TEST_CASE("in a song that is opened after a restart, the name decides, and the i
         test::Rig app;
         PresetList presets{builtInPresets(), *rig.own, app.app};
         OpenInstrument instrument{app.app, controlTable(), presets};
-        instrument.load(rig.own->all().front().sound);
+        instrument.load(rig.own->all().front().sound, rig.own->all().front().number);
         REQUIRE(instrument.renamePreset("B"));
         rig.settle();
         instrument.set(controlTable().front(), controlTable().front().highest);
