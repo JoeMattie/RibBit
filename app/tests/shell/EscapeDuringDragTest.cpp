@@ -212,6 +212,11 @@ TEST_CASE("Escape brings back a setting of an effect exactly, also from between 
     const TubeDrive drive{TubeDriveAmount{23}, TubeDriveTone{34}, TubeDriveVolume{-5}};
     const Amp amp{AmpGain{23}, AmpBass{34}, AmpMid{45}, AmpTreble{56}, AmpVolume{-5}};
     const Gate gate{GateThreshold{-23}, GateAttack{43}, GateHold{123}, GateRelease{678}};
+    const Tremolo tremolo{.sync = false, // Two boxes are called Speed, and the rig finds the one in hertz.
+                          .speed = TremoloSpeed{65},
+                          .depth = TremoloDepth{23},
+                          .shape = TremoloShape{34},
+                          .stereo = TremoloStereo{45}};
     const std::vector<std::pair<const char*, Effect>> boxes{
         {"Band 2 Frequency", eq},
         {"Band 2 Gain", eq},
@@ -236,6 +241,10 @@ TEST_CASE("Escape brings back a setting of an effect exactly, also from between 
         {"FX 4 Gate Attack", gate},
         {"FX 4 Gate Hold", gate},
         {"FX 4 Gate Release", gate},
+        {"FX 4 Tremolo Speed", tremolo},
+        {"FX 4 Tremolo Depth", tremolo},
+        {"FX 4 Tremolo Shape", tremolo},
+        {"FX 4 Tremolo Stereo", tremolo},
     };
     for (const auto& [name, effect] : boxes)
         for (const bool comesBack : {false, true}) {

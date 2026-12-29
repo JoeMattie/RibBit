@@ -3,7 +3,7 @@
 #include "../controls/EscapeWhileHeld.h"
 #include "../controls/RightClick.h"
 #include "../controls/WheelNotches.h"
-#include "TonePlot.h"
+#include "PointInPlot.h"
 #include "core/model/Eq.h"
 
 namespace iconsequence::mixer {
@@ -13,9 +13,9 @@ namespace iconsequence::mixer {
 //
 // A point can be dragged for Frequency and Gain. A pass has no gain, so its Q changes instead. The right button and the
 // wheel change the Q of every band. A point moves by as much as the hand does, but the first bit in each direction does
-// not count. So a tap moves nothing, and a drag to the side leaves the height alone. A click with the right button is
-// for a point whose band an automation note changes.
-class EqCurve final : public juce::Component, public juce::SettableTooltipClient {
+// not count. So a tap moves nothing, and a drag to the side leaves the height alone. The arrow keys move the chosen one
+// by the steps of its sliders. A click with the right button is for a point whose band an automation note changes.
+class EqCurve final : public PictureWithPoints {
 public:
     using Bands = std::array<bool, Eq::bandCount>;
 
@@ -70,6 +70,8 @@ private:
     bool isHeldBy(const juce::MouseEvent&) const;
     std::optional<int> bandAt(juce::Point<float>) const;
     EqBand movedBy(EqBand, juce::Point<float> distance) const;
+    void stepBy(juce::Point<int> way) override;
+    void changeByStep(int band, const EqBand&);
     void change(int band, const EqBand&);
     void takeBack();
 
@@ -92,7 +94,7 @@ private:
     };
     // It stays while the pointer stays near, because the wheel moves the point of a pass away.
     std::optional<UnderWheel> underWheel;
-    std::optional<int> lastTurned; // By the wheel. Each point is a step to undo of its own.
+    std::optional<int> lastStepped; // By the wheel or a key. Each point is a step to undo of its own.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EqCurve)
 };

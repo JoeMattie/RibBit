@@ -13,7 +13,6 @@ ThresholdLine::ThresholdLine(const EffectSetting& setting) : SliderBox(setting.n
 {
     setSliderStyle(RotaryVerticalDrag);
     setMouseCursor(juce::MouseCursor::UpDownResizeCursor);
-    setWantsKeyboardFocus(false);
     setAccessible(false);
     setTitle(setting.name);
     explain(juce::String(setting.explanation) + ".\nDrag up or down to change. Double-click to return to " +
@@ -58,6 +57,11 @@ void ThresholdLine::paint(juce::Graphics& g)
 
     const auto label = labelArea();
     g.fillRoundedRectangle(label.toFloat(), look::size::corner / 2);
+    if (hasKeyboardFocus(false)) {
+        constexpr float ring = look::size::focusRing;
+        g.setColour(look::colour::focus);
+        g.drawRoundedRectangle(label.toFloat().reduced(ring / 2), look::size::corner / 2, ring);
+    }
     const auto words = label.reduced(8, 0);
     g.setColour(look::fixed::meterGround);
     g.setFont(look::font::label());

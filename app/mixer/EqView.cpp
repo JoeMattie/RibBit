@@ -6,8 +6,11 @@ namespace iconsequence::mixer {
 // What the point of a band stands for.
 static LargeView::Settings settingsOf(int band)
 {
+    const auto& ofBand = eqBandSettings()[static_cast<size_t>(band)];
     LargeView::Settings all;
-    for (const auto& row : eqBandSettings()[static_cast<size_t>(band)].amounts.rows)
+    for (const auto& row : ofBand.types.rows)
+        all.push_back(row.buttons.front().id); // The others are choices of the same setting.
+    for (const auto& row : ofBand.amounts.rows)
         for (const auto& setting : row.settings)
             all.push_back(setting.id);
     return all;
@@ -16,8 +19,6 @@ static LargeView::Settings settingsOf(int band)
 EqView::EqView(AppContext& context) : tones(context)
 {
     bands.onTouch = [this](int band) { choose(band); };
-    bands.onPress = [this](const EffectButton& button) { onPress(button); };
-    bands.beforePress = [this] { beforePress(); };
     curve.onTouch = [this](int band) { choose(band); };
     curve.onGrab = [this](int band) { onGrab(settingsOf(band)); };
     curve.onMove = [this](int band, const Eq& eq) { onMove(settingsOf(band), eq); };
@@ -53,8 +54,8 @@ void EqView::moveWithSound()
 
 void EqView::show(const Effect& effect)
 {
-    curve.show(std::get<Eq>(effect));
     bands.show(effect);
+    curve.show(std::get<Eq>(effect)); // Last, because it can end a drag, which shows both again.
 }
 
 // A point has the edge when the note changes anything of its band.
@@ -62,7 +63,7 @@ void EqView::showWhatIsInNote()
 {
     EqCurve::Bands inNote{};
     for (int band = 0; band < Eq::bandCount; ++band)
-        inNote[static_cast<size_t>(band)] = bands.isInNote(band);
+        inNote[static_cast<size_t>(band)] = std::ranges::any_of(settingsOf(band), isInNote);
     curve.showInNote(inNote);
 }
 

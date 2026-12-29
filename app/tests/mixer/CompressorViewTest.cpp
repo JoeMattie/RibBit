@@ -518,6 +518,28 @@ TEST_CASE("the sound runs by while the song plays, and only while the large view
     }
 }
 
+TEST_CASE("after a press on the line or beside it, the arrow keys move the threshold, and nothing else")
+{
+    for (const bool isOnLine : {true, false}) {
+        CAPTURE(isOnLine);
+        CompressorRig rig;
+        rig.open();
+        test::HiddenWindow window{rig.board()};
+        auto expected = rig.app.editor.song();
+        const int before = rig.threshold();
+        const juce::Component& pressed = isOnLine ? static_cast<juce::Component&>(rig.line()) : *rig.picture();
+        const auto place =
+            isOnLine ? juce::Point{300.0f, rig.line().lineAt()} : rig.picture()->bar().getCentre().toFloat();
+        window.clickAt(pressed, place, 1000);
+        for (const int key : {juce::KeyPress::upKey, juce::KeyPress::upKey, juce::KeyPress::downKey})
+            CHECK(window.getPeer()->handleKeyPress(juce::KeyPress{key}));
+        rig.deliverChanges();
+        CHECK(rig.threshold() == before + 1);
+        std::get<Compressor>(expected.effects[3]).threshold = CompressorThreshold{before + 1};
+        CHECK(rig.app.editor.song() == expected);
+    }
+}
+
 TEST_CASE("the keyboard comes back to Edit when All FX closes the large view")
 {
     CompressorRig rig;

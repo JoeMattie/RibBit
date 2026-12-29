@@ -7,8 +7,7 @@
 
 namespace iconsequence::mixer {
 
-// One place of the rack: what stands there with its settings, or a large plus to put an effect there. Or one of Master,
-// which stands on the shelf only while there is an effect in it.
+// One place of a rack: what stands there with its settings, or a large plus to put an effect there.
 //
 // An effect that has a large view has the button Edit. A box stands alone beside that view, and the button leads back.
 // When an automation note changes what only the large view shows, Edit has the edge for that.
@@ -21,7 +20,8 @@ public:
     bool hasRadar() const { return std::holds_alternative<Compressor>(shown); }
     bool hasStereo() const { return std::holds_alternative<Pumper>(shown); }
     void showSquashed(float decibels);          // How much quieter either of them makes the sound at this moment.
-    void danceTo(std::optional<int> halfSteps); // How far the song is in its pattern, for the dolphins of a pumper.
+    // How far the song is in its pattern, for the picture of a pumper. Empty for the one that rests.
+    void danceTo(std::optional<int> halfSteps);
     bool hasOcean() const { return std::holds_alternative<Reverb>(shown); }
     bool hasNeedle() const { return pedal != nullptr && !pedal->gauge.isEmpty(); }
     void showNeedle(float decibels); // How loud a reverb or an amp is at this moment, on its gauge.
@@ -56,7 +56,7 @@ public:
 private:
     class PlusButton final : public juce::Button {
     public:
-        explicit PlusButton(const juce::String& placeName);
+        PlusButton(const juce::String& placeName, bool isMaster);
         void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
     };
 
@@ -72,7 +72,7 @@ private:
     };
 
     bool isEmpty() const { return kindOf(shown) == nullptr; }
-    bool hasLargeView() const { return !isEmpty() && kindOf(shown)->makeLargeView != nullptr; }
+    bool hasLargeView() const { return !isEmpty() && opensLarge(*kindOf(shown), isMaster); }
     void changeKind();
     void nameEdit();
     void paintPedal(juce::Graphics&);

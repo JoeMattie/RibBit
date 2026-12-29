@@ -34,6 +34,24 @@ struct OpenMeters {
 };
 } // namespace
 
+TEST_CASE("the meter of four tracks moves as that of a track does, on the scale of the master")
+{
+    LevelMeters meters;
+    meters.update(silence, start, 0);
+    Levels levels;
+    levels.groups[2] = levels.song = 0.3f;
+    REQUIRE(meters.update(levels, start + 10ms, 0));
+    const auto full = meters.places();
+    CHECK(full.groups[2] > 0.3f);
+    CHECK(full.groups[2] == full.master);
+    CHECK(full.groups[1] == 0.0f);
+    REQUIRE(meters.update(silence, start + 100ms, 0));
+    CHECK(meters.places().groups[2] < 0.9f * full.groups[2]);
+    CHECK(meters.places().groups[2] == meters.places().master);
+    meters.update(silence, start + 3s, 0);
+    CHECK(meters.places() == MeterPlaces{});
+}
+
 TEST_CASE("a meter rises at once, falls smoothly and ends at the bottom")
 {
     OpenMeters open;

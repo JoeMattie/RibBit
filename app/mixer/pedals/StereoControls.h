@@ -5,7 +5,6 @@
 #include "PedalDesign.h"
 
 #include <array>
-#include <optional>
 #include <vector>
 
 namespace iconsequence::mixer {
@@ -35,7 +34,7 @@ public:
 
     // A hand turns the dial. Each of these also takes what comes with every other slider, such as Escape.
     void hold(const juce::MouseEvent&);
-    void turn(const juce::MouseEvent&, float degreesSinceHold);
+    void turn(const juce::MouseEvent&, float waySinceHold);
     void letGo(const juce::MouseEvent&);
     void bringBackUsual(const juce::MouseEvent&);
     bool isHeldBy(const juce::MouseEvent& event) const { return !isFromOther(event); }
@@ -44,8 +43,8 @@ public:
     void turnWheel(const juce::MouseEvent&, const juce::MouseWheelDetails&);
     void step(int way); // 1 or -1.
 
-    float degreesForOne() const;
-    juce::Range<float> degreesLeft(); // To the lowest and to the highest amount.
+    float wayForOne() const;      // Of a hand, in page units.
+    juce::Range<float> wayLeft(); // To the lowest and to the highest amount.
     using SliderBox::tapSlip;
 
     void paint(juce::Graphics&) override;
@@ -70,12 +69,14 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StereoKey)
 };
 
-// It has no end, because it serves all settings. The hand goes around its middle, and the mark goes with it.
+// A hand drags it in a straight line, wherever that begins, and the mark turns with the value. The mark has no fixed
+// place for a value, because the dial serves all settings.
 class StereoDial final : public juce::Component, public juce::SettableTooltipClient, public ShowsBeside {
 public:
     StereoDial(const StereoArt&, std::function<StereoKey&()> chosen);
 
     void setLit(bool);
+    void follow(const StereoKey& lit);    // Whatever has changed its value. Another key does not move the mark.
     float mark() const { return markAt; } // In degrees from straight up, clockwise.
     juce::Rectangle<int> placeBeside() const override;
 
@@ -88,18 +89,19 @@ public:
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
 private:
-    std::optional<float> angleOf(juce::Point<float> hand) const;
-    void moveMark(float degrees);
+    void moveMark(float way);
 
     const StereoArt& art;
     const std::function<StereoKey&()> chosen;
     bool isLit = false;
     float markAt = -120;
+    const StereoKey* followed = nullptr;
+    float wayOfMark = 0; // From zero of that key, as a hand would drag it.
 
     SafePointer<StereoKey> held; // While a hand is on the dial, also after another key was pressed.
     bool isTurning = false;      // The hand has moved so far that it was no tap.
-    std::optional<float> hand;   // Where it was last, as an angle. Nothing in the very middle.
-    float turned = 0;            // Since the press, as far as there was something to change.
+    juce::Point<float> hand;     // Where it was last.
+    float turned = 0;            // The way since the press, as far as there was something to change.
     juce::Range<float> leeway;   // How far that can go.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StereoDial)
