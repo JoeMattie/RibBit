@@ -64,10 +64,15 @@ bool hasWobble(const TrackFilter& filter)
 
 int versionFor(const Effect& effect)
 {
-    if (const auto* delay = std::get_if<Delay>(&effect))
-        return delay->left.isWhole() && delay->right.isWhole() ? effectsVersion : partsOfStepVersion;
-    if (std::holds_alternative<Reverb>(effect))
-        return reverbVersion;
+    if (const auto* delay = std::get_if<Delay>(&effect)) {
+        const int ofDuck = delay->duck == Delay{}.duck ? effectsVersion : duckVersion;
+        const int ofPingPong = delay->pingPong ? pingPongVersion : effectsVersion;
+        const int ofTape = delay->tape == Delay{}.tape ? effectsVersion : tapeVersion;
+        const int ofTimes = delay->left.isWhole() && delay->right.isWhole() ? effectsVersion : partsOfStepVersion;
+        return std::max({ofDuck, ofPingPong, ofTape, ofTimes});
+    }
+    if (const auto* reverb = std::get_if<Reverb>(&effect))
+        return reverb->duck == Reverb{}.duck ? reverbVersion : duckVersion;
     if (const auto* filter = std::get_if<TrackFilter>(&effect)) {
         if (hasWobble(*filter))
             return filterWobbleVersion;
@@ -85,7 +90,10 @@ int versionFor(const Effect& effect)
     if (const auto* drive = std::get_if<TubeDrive>(&effect))
         return drive->volume > oldTopOfTubeDrive ? louderTubeDriveVersion : tubeDriveVersion;
     if (const auto* pumper = std::get_if<Pumper>(&effect))
-        return pumper->steps.isWhole() ? pumperVersion : partsOfStepVersion;
+        return std::max({pumperVersion,
+            pumper->steps.isWhole() ? 0 : partsOfStepVersion,
+            pumper->sidechain == Pumper{}.sidechain ? 0 : pumperSidechainVersion,
+            pumper->bassOnly ? pumperBassVersion : 0});
     if (std::holds_alternative<Gate>(effect))
         return gateVersion;
     if (const auto* tremolo = std::get_if<Tremolo>(&effect))
@@ -133,6 +141,7 @@ private:
     void writeTrackGroups(const Song& song);
     void writeEffects(std::span<const Effect> effects, const EffectGoals& goals = {});
     void writeKind(std::string_view kind, bool isOn);
+    void writeDuck(DuckAmount duck);
     void writeEffect(const NoEffect&) {}
     void writeEffect(const Delay& delay);
     void writeEffect(const Reverb& reverb);
@@ -360,6 +369,12 @@ void FileWriter::writeKind(std::string_view kind, bool isOn)
         flag("on", false);
 }
 
+void FileWriter::writeDuck(DuckAmount duck)
+{
+    if (duck != Delay{}.duck) // Older apps do not know the field.
+        whole("duck", duck.value());
+}
+
 void FileWriter::writeEffect(const Delay& delay)
 {
     writeKind("delay", delay.isOn);
@@ -370,6 +385,11 @@ void FileWriter::writeEffect(const Delay& delay)
     whole("repeats", delay.repeats.value());
     whole("high_cut", delay.highCut.value());
     whole("volume", delay.volume.value());
+    writeDuck(delay.duck);
+    if (delay.pingPong)
+        flag("ping_pong", true);
+    if (delay.tape != Delay{}.tape)
+        whole("tape", delay.tape.value());
     json.endObject();
 }
 
@@ -386,6 +406,7 @@ void FileWriter::writeEffect(const Reverb& reverb)
     whole("low_cut", reverb.lowCut.value());
     whole("high_cut", reverb.highCut.value());
     whole("volume", reverb.volume.value());
+    writeDuck(reverb.duck);
     json.endObject();
 }
 
@@ -497,6 +518,10 @@ void FileWriter::writeEffect(const Pumper& pumper)
     whole("release", pumper.release.value());
     whole("shape", pumper.shape.value());
     whole("shift", pumper.shift.value());
+    if (pumper.sidechain != Pumper{}.sidechain) // Older apps do not know this field.
+        whole("sidechain", pumper.sidechain.value());
+    if (pumper.bassOnly)
+        whole("bass_only", pumper.bassOnly->value());
     json.endObject();
 }
 

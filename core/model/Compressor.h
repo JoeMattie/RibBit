@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/model/Pattern.h"
+#include "core/model/Sidechain.h"
 #include "core/support/Bounded.h"
 
 namespace iconsequence {
@@ -21,8 +21,7 @@ using CompressorGain = Bounded<struct CompressorGainTag, 0, 48>;
 /// In percent. The rest is the sound as it came in.
 using CompressorMix = Bounded<struct CompressorMixTag, 0, 100>;
 
-/// The number of a track, from 1. 0 is Off.
-using CompressorSidechain = Bounded<struct CompressorSidechainTag, 0, trackCount>;
+using CompressorSidechain = Sidechain;
 
 /// Makes the loud parts of whole tracks quieter. All tracks that go through it are squashed together, so that a bass
 /// makes room for a kick. With a Sidechain, it goes by that track alone, which need not go through or be heard.

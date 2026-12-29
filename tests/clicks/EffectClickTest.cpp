@@ -106,6 +106,23 @@ TEST_CASE("nothing that happens to a delay clicks, at once or in its echoes")
              turnDelay([](Delay&) {})(tape);
          }},
         {"volume", turnDelay([](Delay& delay) { delay.volume = Volume{0}; })},
+        {"duck", turnDelay([](Delay& delay) { delay.duck = DuckAmount{100}; })},
+        {"duck and back", [](Tape& tape) {
+             turnDelay([](Delay& delay) { delay.duck = DuckAmount{100}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turnDelay([](Delay&) {})(tape);
+         }},
+        {"duck and taken out", [](Tape& tape) {
+             turnDelay([](Delay& delay) { delay.duck = DuckAmount{50}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             edit([](Song& song) { song.effects[0] = NoEffect{}; })(tape);
+         }},
+        {"ping-pong", turnDelay([](Delay& delay) { delay.pingPong = true; })},
+        {"ping-pong and back", [](Tape& tape) {
+             turnDelay([](Delay& delay) { delay.pingPong = true; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turnDelay([](Delay&) {})(tape);
+         }},
         {"off", turnDelay([](Delay& delay) { delay.isOn = false; })},
         {"off and on", [](Tape& tape) {
              turnDelay([](Delay& delay) { delay.isOn = false; })(tape);
@@ -146,6 +163,28 @@ TEST_CASE("nothing that happens to a delay clicks, at once or in its echoes")
         }
 }
 
+TEST_CASE("Tape that comes on or goes off does not click, at once or in the echoes")
+{
+    // For as long as it is on, it rounds loud peaks. That gives a loud and very high note overtones above 8 kHz, which
+    // are no click. So that note is soft here, and the limit for it as much lower.
+    Song soft = songWithEchoes();
+    soft.tracks[0].volume = Volume{8};
+    const double softer = decibels(8.0 / TrackSettings{}.volume.value());
+    const std::vector<Named> all{
+        {"on", turnDelay([](Delay& delay) { delay.tape = TapeAmount{100}; })},
+        {"on and off", [](Tape& tape) {
+             turnDelay([](Delay& delay) { delay.tape = TapeAmount{100}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turnDelay([](Delay&) {})(tape);
+         }},
+    };
+    for (const Named& each : all) {
+        CAPTURE(each.name);
+        CHECK(worstClick(songWithEchoes(), each.change, 60) < limit);
+        CHECK(worstClick(soft, each.change, 108) < limit + softer);
+    }
+}
+
 TEST_CASE("nothing that happens to a reverb clicks, at once or while it rings")
 {
     constexpr Reverb room{.length = ReverbLength{1500}, .highCut = HighCut{HighCut::highest}};
@@ -178,6 +217,12 @@ TEST_CASE("nothing that happens to a reverb clicks, at once or while it rings")
         {"low cut", turn([](Reverb& reverb) { reverb.lowCut = LowCut{LowCut::highest}; })},
         {"high cut", turn([](Reverb& reverb) { reverb.highCut = HighCut{HighCut::lowest}; })},
         {"volume", turn([](Reverb& reverb) { reverb.volume = Volume{0}; })},
+        {"duck", turn([](Reverb& reverb) { reverb.duck = DuckAmount{100}; })},
+        {"duck and back", [&](Tape& tape) {
+             turn([](Reverb& reverb) { reverb.duck = DuckAmount{100}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turn([](Reverb&) {})(tape);
+         }},
         {"taken out", edit([](Song& edited) { edited.effects[0] = NoEffect{}; })},
         {"off", turn([](Reverb& reverb) { reverb.isOn = false; })},
         {"off and on", [&](Tape& tape) {
@@ -678,6 +723,20 @@ TEST_CASE("nothing that happens to a pumper clicks, and it does not click by its
         {"speed", turn([](Pumper& pumper) { pumper.steps = PumperSteps{16}; })},
         {"a quarter of a step", turn([](Pumper& pumper) { pumper.steps = PumperSteps{1, 4}; })},
         {"without Sync", turn([](Pumper& pumper) { pumper.sync = false; })},
+        {"bass only", turn([](Pumper& pumper) { pumper.bassOnly = PumperBass{500}; })},
+        {"bass only at another frequency, and back", [&](Tape& tape) {
+             for (const int hertz : {60, 500}) {
+                 turn([=](Pumper& pumper) { pumper.bassOnly = PumperBass{hertz}; })(tape);
+                 tape.recordSeconds(0.13);
+             }
+             turn([](Pumper&) {})(tape);
+         }},
+        {"sidechain", turn([](Pumper& pumper) { pumper.sidechain = Sidechain{1}; })},
+        {"sidechain and back", [&](Tape& tape) {
+             turn([](Pumper& pumper) { pumper.sidechain = Sidechain{1}; })(tape);
+             tape.recordSeconds(0.13); // A duck of its note is on its way.
+             turn([](Pumper&) {})(tape);
+         }},
         {"taken out", edit([](Song& edited) { edited.effects[1] = NoEffect{}; })},
         {"off and on", [&](Tape& tape) {
              turn([](Pumper& pumper) { pumper.isOn = false; })(tape);

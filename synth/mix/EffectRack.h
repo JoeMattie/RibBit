@@ -23,6 +23,7 @@
 #include <array>
 #include <cstddef>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace iconsequence {
@@ -40,8 +41,8 @@ public:
     /// effects of that song. `place` is that of the first frame, for the pumpers and tremolos. No step may begin after
     /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The next eight are for
     /// the screen, if there is one. `watchedReverbs` gets how loud the amps are, and addTo() leaves their places alone.
-    /// `sidechains` is for the compressors. A track that has gone through a tube drive or a fuzz comes to them a few
-    /// samples late, but not all tracks do, so nothing waits for that.
+    /// `sidechains` is for the compressors and the pumpers. A track that has gone through a tube drive or a fuzz comes
+    /// to them a few samples late, but not all tracks do, so nothing waits for that.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         const HeardRack& wanted,
@@ -154,7 +155,8 @@ public:
         /// The other ones hold no sound.
         bool isSilent() const
         {
-            return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent() && amp.isSilent() && fuzz.isSilent();
+            return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent() && pumper.isSilent() && amp.isSilent()
+                && fuzz.isSilent();
         }
         bool isAtRest() const
         {
@@ -180,8 +182,14 @@ private:
         {
         }
 
-        /// `loudestOfReverb` rises to its loudest sample, if there is one.
-        void addTo(StereoBlock out, StereoBlock in, double stepFrames, float* loudestOfReverb = nullptr);
+        /// `playedHere` is for Duck::next(). `loudestOfReverb` rises to its loudest sample, if there is one.
+        void addTo(StereoBlock out,
+            StereoBlock in,
+            std::span<const float> playedHere,
+            double stepFrames,
+            float* loudestOfReverb);
+        /// Whether a Duck listens, also while nothing goes in and nothing sounds.
+        bool needsPlayed() const;
         /// Goes on without any new sound for as long as `out` is, and then ends.
         void addLastTo(StereoBlock out, StereoBlock nothing);
         bool isSilent() const { return delay.isSilent() && reverb.isSilent(); }
@@ -209,7 +217,13 @@ private:
         WatchedPlaces* watchedReverbs,
         WatchedSends* watchedSends,
         WatchedDelays* watchedDelays);
-    bool collect(Place& place, const TrackBlocks& heard, std::optional<StereoBlock> others, StereoBlock in);
+    bool collect(Place& place,
+        const TrackBlocks& heard,
+        std::optional<StereoBlock> others,
+        StereoBlock in,
+        std::span<float> playedHere);
+    std::span<float> playedInto(std::size_t place, int frames);
+    void passPlayedOn(std::size_t from, int frames);
     void end(std::size_t number);
 
     double sampleRate;
@@ -219,6 +233,8 @@ private:
     bool startsAfresh = false;
     std::vector<Place> places;
     std::vector<float> incoming; ///< For one place, first the left side and then the right one.
+    std::vector<float> sent;     ///< The same, only from the tracks, for a Duck.
+    std::vector<float> played;   ///< For the Duck of each place: how loud each frame is that somebody plays into it.
     std::vector<float> ending;
     std::vector<float> silence;
     EffectWays ways;

@@ -26,6 +26,9 @@ struct HeardDelay {
     HeardValue repeats;
     HeardValue highCut;
     HeardValue volume;
+    HeardValue duck;
+    bool pingPong = false;
+    HeardValue tape;
     bool isOn = true;
 
     friend bool operator==(const HeardDelay&, const HeardDelay&) = default;
@@ -39,6 +42,7 @@ struct HeardReverb {
     HeardValue lowCut;
     HeardValue highCut;
     HeardValue volume;
+    HeardValue duck;
     bool isOn = true;
 
     friend bool operator==(const HeardReverb&, const HeardReverb&) = default;
@@ -110,6 +114,8 @@ struct HeardPumper {
     HeardValue release;
     HeardValue shape;
     HeardValue shift;
+    Sidechain sidechain{0}; ///< As in Pumper.
+    HeardValue bassOnly{0}; ///< In hertz. 0 is off.
     bool isOn = true;
 
     friend bool operator==(const HeardPumper&, const HeardPumper&) = default;
@@ -187,6 +193,12 @@ inline bool takesSends(const HeardEffect& effect)
 {
     return std::holds_alternative<HeardDelay>(effect) || std::holds_alternative<HeardReverb>(effect);
 }
+
+/// Whether it is a delay or a reverb that anything new is heard of: it is on, and its Volume is not 0.
+bool addsSound(const HeardEffect& effect);
+
+/// The Duck of a delay or a reverb. 0 for everything else.
+HeardValue duckOf(const HeardEffect& effect);
 
 /// Whether it turns down what goes through it, and has a picture of that.
 inline bool squashes(const HeardEffect& effect)

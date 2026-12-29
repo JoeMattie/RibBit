@@ -1,8 +1,11 @@
 set(sources
     AmpEffect.cpp
     Amps.cpp
+    BassSplit.cpp
     CompressorEffect.cpp
     DelayEffect.cpp
+    Duck.cpp
+    DucksByNotes.cpp
     EffectChain.cpp
     EffectRack.cpp
     EffectWays.cpp
@@ -18,6 +21,7 @@ set(sources
     GroupEffects.cpp
     HeardEffects.cpp
     Limiter.cpp
+    Loudness.cpp
     Loudspeaker.cpp
     MaximizerEffect.cpp
     MaximizerPlace.cpp
@@ -29,6 +33,7 @@ set(sources
     ReverbEffect.cpp
     RoundsInSong.cpp
     TremoloEffect.cpp
+    TapeWobble.cpp
     TubeDriveEffect.cpp
     Tubes.cpp
     WatchedPieces.cpp
@@ -39,8 +44,10 @@ set(sources
 
 set(tests
     tests/AmpEffectTest.cpp
+    tests/BassSplitTest.cpp
     tests/CompressorEffectTest.cpp
     tests/DelayEffectTest.cpp
+    tests/DuckTest.cpp
     tests/EffectChainTest.cpp
     tests/EffectGoalsTest.cpp
     tests/EffectRackTest.cpp
@@ -53,6 +60,7 @@ set(tests
     tests/GateEffectTest.cpp
     tests/GroupEffectsTest.cpp
     tests/HeardEffectsTest.cpp
+    tests/LoudnessTest.cpp
     tests/MaximizerEffectTest.cpp
     tests/MixerTest.cpp
     tests/PeaksBetweenTest.cpp
