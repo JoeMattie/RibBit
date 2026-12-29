@@ -54,7 +54,7 @@ juce::MouseEvent eventOn(juce::Component& component)
 // A box of Master has a longer name, such as Master 4 instead of FX 4. A pedal has room for both.
 int widthIn(Rack rack, const EffectKind& kind)
 {
-    constexpr int more = 12;
+    constexpr int more = 22;
     return rack == Rack::master && kind.width == boxWidth ? boxWidth + more : kind.width;
 }
 } // namespace

@@ -570,18 +570,17 @@ TEST_CASE("all that automation can move in the mixer moves, also after an edit, 
     REQUIRE(rig.workspace.change(setEffect(2, TubeDrive{})));
     REQUIRE(rig.workspace.change(setEffect(6, Pumper{})));
     REQUIRE(rig.workspace.change(setEffect(7, TrackFilter{})));
-    const ChainPlaces onMaster{Eq{}, Compressor{}, Reverb{}, Maximizer{}};
+    const ChainPlaces onMaster{Eq{}, Tremolo{}, Reverb{}, Maximizer{}};
     for (int place = 0; place < chainPlaceCount; ++place)
         REQUIRE(rig.workspace.change(setMasterEffect(place, onMaster.at(static_cast<std::size_t>(place)))));
     const auto all = changesOfAll(rig.app.editor.song());
-    // One effect of each kind that can stand in the rack, and those on Master.
-    const auto ofRack = std::ranges::count_if(
-        effectControls(), [](const EffectControl& control) { return !control.valueIn(Maximizer{}); });
     const auto settingsOf = [](const Effect& effect) {
         return std::ranges::count_if(effectControls(),
                                      [&](const EffectControl& control) { return control.valueIn(effect).has_value(); });
     };
-    auto expected = (trackCount + rowCount) * 3 + trackCount * effectPlaceCount + 1 + ofRack;
+    auto expected = (trackCount + rowCount) * 3 + trackCount * effectPlaceCount + 1;
+    for (const auto& effect : rig.app.editor.song().effects)
+        expected += settingsOf(effect);
     for (const auto& effect : onMaster)
         expected += settingsOf(effect);
     REQUIRE(std::ssize(all) == expected);
