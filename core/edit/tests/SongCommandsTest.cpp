@@ -1052,7 +1052,7 @@ TEST_CASE("an effect that is switched off keeps its settings, and an empty place
 TEST_CASE("a new song has an EQ on the first place of Master, which is on and flat, and nothing to undo or to save")
 {
     const Editor editor;
-    CHECK(editor.song().masterEffects == ChainPlaces{Eq{}, NoEffect{}, NoEffect{}, NoEffect{}});
+    CHECK(editor.song().masterEffects == MasterPlaces{Eq{}, NoEffect{}, NoEffect{}, NoEffect{}});
     CHECK(Eq{}.isOn);
     for (const EqBand& band : Eq{}.bands) {
         CHECK(band.gain == EqGain{0});
@@ -1060,7 +1060,7 @@ TEST_CASE("a new song has an EQ on the first place of Master, which is on and fl
     }
     CHECK_FALSE(editor.canUndo());
     CHECK_FALSE(editor.hasUnsavedChanges());
-    CHECK(Song{}.masterEffects == ChainPlaces{}); // As in the file of a song that says nothing about Master.
+    CHECK(Song{}.masterEffects == MasterPlaces{}); // As in the file of a song that says nothing about Master.
 }
 
 TEST_CASE("each effect on Master is set and switched by itself, and Undo brings back the one before")
@@ -1069,7 +1069,7 @@ TEST_CASE("each effect on Master is set and switched by itself, and Undo brings 
     const Song before = editor.song();
     const Compressor strong{.threshold = CompressorThreshold{-30}};
     REQUIRE(editor.apply(setMasterEffect(3, strong)).ok());
-    CHECK(editor.song().masterEffects == ChainPlaces{Eq{}, NoEffect{}, NoEffect{}, strong});
+    CHECK(editor.song().masterEffects == MasterPlaces{Eq{}, NoEffect{}, NoEffect{}, strong});
     CHECK(editor.song().effects == before.effects);
 
     Compressor off = strong;
@@ -1088,7 +1088,7 @@ TEST_CASE("each effect on Master is set and switched by itself, and Undo brings 
     CHECK(editor.undo()->label == "Effect");
 
     CHECK_FALSE(editor.check(switchMasterEffect(1, true)).ok()); // The place is empty.
-    for (const int noPlace : {-1, chainPlaceCount}) {
+    for (const int noPlace : {-1, masterPlaceCount}) {
         CHECK_FALSE(editor.check(setMasterEffect(noPlace, NoEffect{})).ok());
         CHECK_FALSE(editor.check(switchMasterEffect(noPlace, true)).ok());
     }
@@ -1105,7 +1105,7 @@ TEST_CASE("one command sets the effect in a place of any rack, and one switches 
     for (int place = 0; place < effectPlaceCount; ++place)
         CHECK(afterBoth(setEffectAt(place, Eq{}), switchEffectAt(place, false))
               == afterBoth(setEffect(place, Eq{}), switchEffect(place, false)));
-    for (int place = 0; place < chainPlaceCount; ++place)
+    for (int place = 0; place < masterPlaceCount; ++place)
         CHECK(afterBoth(setEffectAt(effectPlaceCount + place, Eq{}), switchEffectAt(effectPlaceCount + place, false))
               == afterBoth(setMasterEffect(place, Eq{}), switchMasterEffect(place, false)));
 

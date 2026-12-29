@@ -40,6 +40,16 @@ void MaximizerPlace::countSilence(float left, float right)
     silentFrames = left == 0 && right == 0 ? std::min(silentFrames + 1, delayFrames) : 0;
 }
 
+/// The same for a whole block, from its end back to the last sample that is not 0.
+void MaximizerPlace::countSilence(StereoBlock sound)
+{
+    const std::size_t frames = sound.left.size();
+    std::size_t silent = 0;
+    while (silent < frames && sound.left[frames - 1 - silent] == 0 && sound.right[frames - 1 - silent] == 0)
+        ++silent;
+    silentFrames = std::min(static_cast<int>(silent) + (silent == frames ? silentFrames : 0), delayFrames);
+}
+
 void MaximizerPlace::arrive()
 {
     share.arrive();
@@ -50,8 +60,7 @@ void MaximizerPlace::letThrough(StereoBlock sound, StereoBlock room, Squash* sho
 {
     ends.addTo(sound, gainOfEnds); // Also when the Maximizer is gone before they are.
     if (!isUsed()) {
-        for (std::size_t frame = 0; frame < sound.left.size(); ++frame)
-            countSilence(sound.left[frame], sound.right[frame]);
+        countSilence(sound);
         return;
     }
     std::ranges::copy(sound.left, room.left.begin());

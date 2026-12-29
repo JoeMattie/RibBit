@@ -30,7 +30,7 @@ bool usesEffects(const Song& song)
 
 bool hasMasterEffect(const Song& song)
 {
-    return song.masterEffects != ChainPlaces{};
+    return song.masterEffects != MasterPlaces{};
 }
 
 bool isAnyEffect(const Effect& effect)

@@ -143,7 +143,7 @@ Song randomSong(std::mt19937& dice)
             effect = randomMasterEffect(dice);
     for (TrackGroupSettings& group : song.trackGroups)
         if (pick(dice, 0, 3) == 0)
-            group.effects[static_cast<std::size_t>(pick(dice, 0, chainPlaceCount - 1))] = randomMasterEffect(dice);
+            group.effects[static_cast<std::size_t>(pick(dice, 0, groupPlaceCount - 1))] = randomMasterEffect(dice);
     for (TrackSettings& track : song.tracks)
         track.sends.at(static_cast<std::size_t>(pick(dice, 0, effectPlaceCount - 1))) = Volume{pick(dice, 0, 100)};
     return song;
@@ -173,11 +173,11 @@ void Performer::editSong()
     case 4: std::reverse(current.order.begin(), current.order.end()); break;
     case 5: track.sends[effectPlace] = Volume{between(0, 100)}; break;
     case 6: current.effects[effectPlace] = randomEffect(dice); break;
-    case 7: current.masterEffects[effectPlace % chainPlaceCount] = randomMasterEffect(dice); break;
+    case 7: current.masterEffects[effectPlace] = randomMasterEffect(dice); break;
     case 8: {
         TrackGroupSettings& group = current.trackGroups[effectPlace % rowCount];
         group.volume = Volume{between(0, 100)};
-        group.effects[effectPlace % chainPlaceCount] = between(0, 1) == 0 ? randomMasterEffect(dice) : NoEffect{};
+        group.effects[effectPlace % groupPlaceCount] = between(0, 1) == 0 ? randomMasterEffect(dice) : NoEffect{};
         break;
     }
     default: {

@@ -77,6 +77,8 @@ public:
     template <typename KnobsOfNextFrame>
     void letThrough(const TrackBlocks& tracks, KnobsOfNextFrame knobsOfNextFrame, float* loudest = nullptr)
     {
+        if (!isAnyUsed() && isSilent())
+            return; // It stays so for the whole block. Most places hold another effect, or none.
         const int frames = tracks.front().frames();
         for (int done = 0; done < frames; done += mostAtOnce) {
             Stretch stretch;

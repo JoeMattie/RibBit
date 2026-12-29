@@ -20,10 +20,10 @@ using namespace iconsequence::twosongs;
 
 namespace {
 
-const ChainPlaces filterAndDelay{TrackFilter{.type = TrackFilter::Type::high, .cutoff = Cutoff{3000}}, NoEffect{},
+const MasterPlaces filterAndDelay{TrackFilter{.type = TrackFilter::Type::high, .cutoff = Cutoff{3000}}, NoEffect{},
                                  Delay{.left = EchoSteps{1}, .right = EchoSteps{2}, .volume = Volume{100}}};
 
-Song withMaster(Song song, const ChainPlaces& effects)
+Song withMaster(Song song, const MasterPlaces& effects)
 {
     song.masterEffects = effects;
     return song;
@@ -231,7 +231,7 @@ TEST_CASE("a pumper or a tremolo on Master goes by the song exactly as one that 
 
 TEST_CASE("the effects of Master leave the metronome alone")
 {
-    const auto clicks = [](const ChainPlaces& effects) {
+    const auto clicks = [](const MasterPlaces& effects) {
         Rig rig(withMaster(songWithFourPatterns(), effects));
         rig.engine.setMetronome(true);
         return played(rig.engine);
@@ -243,7 +243,7 @@ TEST_CASE("the effects of Master leave the metronome alone")
 
 TEST_CASE("each Play out of silence sounds the same with effects on Master")
 {
-    ChainPlaces effects = filterAndDelay;
+    MasterPlaces effects = filterAndDelay;
     SUBCASE("a compressor")
     {
         effects[3] = Compressor{.threshold = CompressorThreshold{-36}, .release = CompressorRelease{2000}};
@@ -276,7 +276,7 @@ TEST_CASE("effects can come to Master and go while another thread plays")
         hasAllocated = allocationsOnThisThread() != before;
     });
     for (std::size_t round = 0; round < 12; ++round) {
-        ChainPlaces effects;
+        MasterPlaces effects;
         effects[round % 4] = Delay{};
         effects[(round + 1) % 4] = Reverb{};
         rig.engine.setSong(shared(withMaster(dry, effects)));
@@ -315,7 +315,7 @@ TEST_CASE("two songs stay together, however late the maximizers of each one make
 {
     const Song first = quietBeforeMaster(40), second = quietBeforeMaster(60);
     Rig firstAlone(first), secondAlone(second);
-    ChainPlaces ofFirst{}, ofSecond{};
+    MasterPlaces ofFirst{}, ofSecond{};
     int frames = late;
     SUBCASE("one in the song that plays") { ofFirst[0] = calm; }
     SUBCASE("one in the other song") { ofSecond[3] = calm; }
@@ -343,7 +343,7 @@ TEST_CASE("two songs stay together, however late the maximizers of each one make
 TEST_CASE("the click comes with the song that plays while its sound is kept, however late the other open song is")
 {
     const Song playing = quietBeforeMaster(40);
-    ChainPlaces ofPlaying{}, ofOther{};
+    MasterPlaces ofPlaying{}, ofOther{};
     int frames = late;
     SUBCASE("a maximizer in the song that plays") { ofPlaying[0] = calm; }
     SUBCASE("one in the other song") { ofOther[3] = calm; }
@@ -369,7 +369,7 @@ TEST_CASE("the click comes with the song that plays while its sound is kept, how
 TEST_CASE("a song sounds the same up to its end after Stop with a tube drive before or after a maximizer, only later")
 {
     const TubeDrive drive{.drive = TubeDriveAmount{80}};
-    const auto withStop = [](const ChainPlaces& effects) {
+    const auto withStop = [](const MasterPlaces& effects) {
         Rig rig(withMaster(quietBeforeMaster(50), effects));
         Sound sound = played(rig.engine);
         rig.engine.stop();

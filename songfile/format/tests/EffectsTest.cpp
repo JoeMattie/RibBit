@@ -828,7 +828,7 @@ TEST_CASE("effects on Master that another program has written wrong are repaired
     CHECK(repairsOf(setting) == Lines{"Master FX 2: cutoff"});
 
     const OpenedSong noList = opened(with(test::sampleSong(), "\"master\": {", "\"master\": {\n    \"effects\": 5,"));
-    CHECK(noList.song.masterEffects == ChainPlaces{});
+    CHECK(noList.song.masterEffects == MasterPlaces{});
     CHECK(repairsOf(noList) == Lines{"The master: effects"});
 }
 

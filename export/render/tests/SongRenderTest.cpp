@@ -392,7 +392,7 @@ TEST_CASE("a render with effects of four tracks begins and ends in time, and has
 {
     const Song dry = shortNoteInLastBlock();
     Song song = dry;
-    ChainPlaces& effects = song.trackGroups[0].effects;
+    GroupPlaces& effects = song.trackGroups[0].effects;
     SUBCASE("a delay")
     {
         effects[1] = Delay{.left = EchoSteps{4}, .repeats = Repeats{50}};

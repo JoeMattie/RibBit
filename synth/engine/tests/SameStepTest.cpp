@@ -224,9 +224,9 @@ TEST_CASE("a note also has what an automation note on its step changes in the ef
     int count = 0;
     int heard = 0;
     for (std::size_t number = 0; number < effects.size(); ++number) {
-        const std::size_t place = number % chainPlaceCount;
+        const std::size_t place = number % (isOnMaster ? masterPlaceCount : groupPlaceCount);
         Song song = emptySong();
-        (isOnMaster ? song.masterEffects : song.trackGroups[0].effects)[place] = effects[number];
+        (isOnMaster ? song.masterEffects[place] : song.trackGroups[0].effects[place]) = effects[number];
         Changes all;
         const std::string row = isOnMaster ? "master" : "group.1";
         addOtherValues(all, row + ".effect." + std::to_string(place + 1) + ".", effects[number]);

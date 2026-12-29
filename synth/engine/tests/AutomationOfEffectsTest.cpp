@@ -78,7 +78,7 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
     int count = 0;
     int heard = 0;
     for (std::size_t number = 0; number < effects.size(); ++number) {
-        const std::size_t place = number % chainPlaceCount;
+        const std::size_t place = number % masterPlaceCount;
         Song song = ringingSong();
         for (Instrument& instrument : song.instruments) { // So a gate opens and shuts for every note.
             instrument.controls["decay"] = 300.0;

@@ -13,7 +13,7 @@ class PlacesOfChain final : public juce::Component {
 public:
     explicit PlacesOfChain(Rack);
 
-    void show(const ChainPlaces&);
+    void show(std::span<const Effect>);
     bool hasFocusAt(int place) const; // They count as in PlaceOfEffect.h, here and below.
     void closeList();                 // That a plus has opened.
 

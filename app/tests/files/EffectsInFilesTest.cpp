@@ -169,7 +169,7 @@ TEST_CASE("only a new song has the EQ on Master, and neither New nor closing ask
     REQUIRE(text.ok());
     REQUIRE(older.replaceWithText(juce::String{text.value()}, false, false, nullptr));
 
-    const ChainPlaces ofNewSong{Eq{}, NoEffect{}, NoEffect{}, NoEffect{}}, none{};
+    const MasterPlaces ofNewSong{Eq{}, NoEffect{}, NoEffect{}, NoEffect{}}, none{};
     const auto onMaster = [](const RealRig& rig) { return rig.app.editor.song().masterEffects; };
     const auto closeWithoutQuestion = [](RealRig& rig) {
         // At first, it still looks for songs that a crash left behind.

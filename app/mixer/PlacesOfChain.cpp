@@ -74,7 +74,7 @@ void PlacesOfChain::closeList()
     list.close();
 }
 
-void PlacesOfChain::show(const ChainPlaces& effects)
+void PlacesOfChain::show(std::span<const Effect> effects)
 {
     for (int number = 0; number < buttons.size(); ++number)
         buttons[number]->show(effects[static_cast<size_t>(number)]);

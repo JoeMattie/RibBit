@@ -19,11 +19,11 @@ Song songWithAllPlacesFull()
     Song song;
     for (int place = 0; place < effectPlaceCount; ++place)
         song.effects.at(place) = echoOf(place);
-    for (int place = 0; place < chainPlaceCount; ++place)
+    for (int place = 0; place < masterPlaceCount; ++place)
         song.masterEffects.at(place) = echoOf(8 + place);
     for (int row = 0; row < rowCount; ++row)
-        for (int place = 0; place < chainPlaceCount; ++place)
-            song.trackGroups.at(row).effects.at(place) = echoOf(12 + 4 * row + place);
+        for (int place = 0; place < groupPlaceCount; ++place)
+            song.trackGroups.at(row).effects.at(place) = echoOf(16 + 4 * row + place);
     return song;
 }
 
@@ -48,8 +48,8 @@ TEST_CASE("the places of all racks count in one row, and each belongs to one rac
 
     CHECK(firstPlaceOf(Rack::tracks) == 0);
     CHECK(firstPlaceOf(Rack::master) == 8);
-    CHECK(firstPlaceOf(Rack::group1) == 12);
-    CHECK(firstPlaceOf(Rack::group4) == 24);
+    CHECK(firstPlaceOf(Rack::group1) == 16);
+    CHECK(firstPlaceOf(Rack::group4) == 28);
     CHECK(allRacks.front() == Rack::tracks);
     CHECK(allRacks.back() == Rack::master);
 }
