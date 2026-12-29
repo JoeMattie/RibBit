@@ -363,6 +363,28 @@ TEST_CASE("a file has the same samples as playback when a reverb goes into a del
     CHECK(file.left != without.left);
 }
 
+TEST_CASE("a file has the same samples as playback with Duck, also when what is played goes into a reverb nobody hears")
+{
+    Song song = shortSong();
+    song.patterns[0].at({1, 1}) = Note{.pitch = Pitch{64}};
+    song.patterns[0].at({1, 2}) = Stop{};
+    Delay delay{.left = EchoSteps{1}, .right = EchoSteps{1}, .repeats = Repeats{0}};
+    song.effects = {Reverb{}, delay};
+    song.effectGoals[0] = ToEffect{1};
+    song.tracks[0].sends[0] = song.tracks[1].sends[1] = Volume{70};
+    SUBCASE("a reverb that is heard") {}
+    SUBCASE("one that is off") { std::get<Reverb>(song.effects[0]).isOn = false; }
+    SUBCASE("one that is turned down") { std::get<Reverb>(song.effects[0]).volume = Volume{0}; }
+    const Sound without = exported(song);
+    delay.duck = DuckAmount{100};
+    song.effects[1] = delay;
+    const Sound file = exported(song);
+    const Sound live = playback(song, 30);
+    REQUIRE(file.left.size() <= live.left.size());
+    CHECK(std::ranges::equal(file.left, std::span(live.left).first(file.left.size())));
+    CHECK(file.left != without.left);
+}
+
 TEST_CASE("a delay that is turned down adds no silence at the end, also when a reverb goes into it")
 {
     Song song = shortSong();

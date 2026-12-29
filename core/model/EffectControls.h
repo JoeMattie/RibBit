@@ -43,6 +43,8 @@ inline constexpr TubeDriveVolume oldTopOfTubeDrive{24};
 inline constexpr int eqTypesVersion = 26;
 /// Of a song with a compressor that has a Mix below 100% or a Sidechain.
 inline constexpr int sidechainVersion = 27;
+/// Of a song with a delay or a reverb that has a Duck.
+inline constexpr int duckVersion = 28;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {

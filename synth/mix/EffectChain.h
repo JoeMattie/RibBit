@@ -3,6 +3,7 @@
 #include "core/model/Racks.h"
 #include "core/playback/PlaceInPattern.h"
 #include "synth/mix/DelayEffect.h"
+#include "synth/mix/Duck.h"
 #include "synth/mix/EffectRack.h"
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/MaximizerPlace.h"
@@ -121,6 +122,7 @@ private:
         Place(double rate, float levelOfZero, int longestEnd)
             : passage(rate, levelOfZero)
             , passageOfSongBefore(rate, levelOfZero)
+            , duck(rate)
             , maximizer(rate, longestEnd)
             , maximizerOfSongBefore(rate, longestEnd)
         {
@@ -152,6 +154,7 @@ private:
         // No more than one of them sounds, because another kind of effect ends the one before.
         WhenNeeded<DelayEffect> delay;
         WhenNeeded<ReverbEffect> reverb;
+        Duck duck; ///< For the one of the two that sounds.
         SmoothGain entrance; ///< Of what goes into them. As in EffectRack.
         Leftovers leftovers; ///< Of echoes that another kind of effect has ended.
         MaximizerPlace maximizer; ///< After everything else.
@@ -159,6 +162,7 @@ private:
     };
 
     int framesLateAfter(const HeardEffect& effect) const;
+    bool isAnyDucking(HeardChain wanted) const;
     void follow(Place& place, const HeardEffect& wanted);
     /// `shown` is for how much a compressor or a pumper takes away, and `shownDoors` for how far a gate is open.
     /// `loudestOfAmp` is as in AmpEffect, and `shownRound` as in PumperEffect.
@@ -172,12 +176,13 @@ private:
         float* loudestOfAmp,
         WatchedRound* shownRound,
         const Sidechains& sidechains);
-    /// `loudestOfReverb` rises to its loudest sample, if there is one, and `intoDelay` gets how loud the sound is that
-    /// goes into a delay.
+    /// `playedHere` is as in Duck. `loudestOfReverb` rises to its loudest sample, if there is one, and `intoDelay` gets
+    /// how loud the sound is that goes into a delay.
     void addEchoes(Place& place,
         std::size_t onScreenNumber,
         const HeardEffect& wanted,
         StereoBlock sound,
+        std::span<const float> playedHere,
         double stepFrames,
         WatchedSends* watched,
         float* loudestOfReverb,
@@ -194,6 +199,8 @@ private:
     bool soundRingsBefore = false; ///< Only counts together with startsAfresh.
     std::deque<Place> places;      ///< As many as the rack has. None ever moves to other memory.
     std::vector<float> incoming;   ///< Room for one place, first the left side and then the right one.
+    std::vector<float> ducked;     ///< The same.
+    std::vector<float> played;     ///< How loud each frame of the sound is, before any echoes that are made in here.
     std::vector<float> ending;
     std::vector<float> silence;
 };

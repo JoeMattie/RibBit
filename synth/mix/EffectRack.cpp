@@ -47,6 +47,8 @@ EffectRack::EffectRack(double sampleRateToUse, int mostFrames)
     , fadeFrames(shortFadeFrames(sampleRate))
     , moveFrames(static_cast<int>(moveSeconds * sampleRate))
     , incoming(2 * static_cast<std::size_t>(mostFrames))
+    , ducked(incoming.size())
+    , played(static_cast<std::size_t>(effectPlaceCount) * static_cast<std::size_t>(mostFrames))
     , ending(2 * static_cast<std::size_t>(fadeFrames))
     , silence(static_cast<std::size_t>(fadeFrames))
     , ways(mostFrames, moveFrames, fadeFrames)
@@ -228,8 +230,16 @@ void EffectRack::addPartTo(StereoBlock out,
     WatchedDelays* watchedDelays)
 {
     ways.begin(out.frames());
+    const bool isAnyDucking = !std::ranges::all_of(places, [](const Place& place) { return place.duck.isOff(); });
+    for (std::size_t number = 0; isAnyDucking && number < places.size(); ++number)
+        std::ranges::fill(playedInto(number, out.frames()), 0.0f);
     for (const std::size_t number : ways.order()) {
         Place& place = places[number];
+        const std::span<float> playedHere = isAnyDucking ? playedInto(number, out.frames()) : std::span<float>{};
+        // What is played into an effect that adds nothing is not heard in the next one either.
+        const bool isPlayedHeard = addsSound(place.effect);
+        if (isAnyDucking && !isPlayedHeard)
+            passPlayedOn(number, out.frames());
         // One that is switched off rings out, but its picture shows that it is off.
         const bool showsLoudness = watchedReverbs != nullptr && std::holds_alternative<HeardReverb>(place.effect)
             && isSwitchedOn(place.effect);
@@ -238,14 +248,20 @@ void EffectRack::addPartTo(StereoBlock out,
         LoudnessOfSides intoDelay;
         if (takesSends(place.effect)) {
             const StereoBlock in = twoSides(incoming, out.frames());
-            const bool isUsed = collect(place, heard, ways.others(number), in);
+            const bool isUsed = collect(place, heard, ways.others(number), in, playedHere);
             if (isOnScreen)
                 showWhatGoesIn(*watchedSends, in, fullLevel, stepFrames / sampleRate);
             if (watchedDelays != nullptr && std::holds_alternative<HeardDelay>(place.effect))
                 intoDelay = in.loudestOfSides();
-            if (isUsed || !place.isSilent())
-                place.addTo(ways.soundOf(number, out), in, stepFrames, showsLoudness ? &loudest : nullptr);
+            const bool isSounding = isUsed || !place.isSilent();
+            float* const shown = showsLoudness ? &loudest : nullptr;
+            if (!place.duck.isOff())
+                addDucked(place, isSounding, ways.soundOf(number, out), in, playedHere, stepFrames, shown);
+            else if (isSounding)
+                place.addTo(ways.soundOf(number, out), in, stepFrames, shown);
         }
+        if (isAnyDucking && isPlayedHeard)
+            passPlayedOn(number, out.frames());
         ways.sendOn(number, out);
         if (watchedReverbs != nullptr && !std::holds_alternative<HeardAmp>(place.effect))
             watchedReverbs->show(number, loudest / fullLevel, loudest / fullLevel);
@@ -253,6 +269,42 @@ void EffectRack::addPartTo(StereoBlock out,
             watchedDelays->show(number, intoDelay / fullLevel);
     }
     ways.addEndsTo(out);
+}
+
+/// How loud each frame is that somebody plays into this place, also through others. A reverb that rings into a delay is
+/// not played, or the echoes would never come up over it.
+std::span<float> EffectRack::playedInto(std::size_t place, int frames)
+{
+    const std::size_t most = played.size() / places.size();
+    return std::span(played).subspan(place * most, static_cast<std::size_t>(frames));
+}
+
+void EffectRack::passPlayedOn(std::size_t from, int frames)
+{
+    for (std::size_t to = 0; to < places.size(); ++to)
+        if (ways.goesTo(from, to))
+            keepLouder(playedInto(to, frames), playedInto(from, frames));
+}
+
+/// The Duck listens also while nothing sounds.
+void EffectRack::addDucked(Place& place,
+    bool isSounding,
+    StereoBlock out,
+    StereoBlock in,
+    std::span<const float> playedHere,
+    double stepFrames,
+    float* loudestOfReverb)
+{
+    const StereoBlock sound = twoSides(ducked, out.frames());
+    sound.clear();
+    if (isSounding)
+        place.addTo(sound, in, stepFrames);
+    place.duck.holdBack(sound, playedHere);
+    if (!isSounding)
+        return;
+    add(out, sound);
+    if (loudestOfReverb != nullptr)
+        *loudestOfReverb = sound.loudest();
 }
 
 void EffectRack::Place::addTo(StereoBlock out, StereoBlock in, double stepFrames, float* loudestOfReverb)
@@ -286,6 +338,9 @@ void EffectRack::follow(std::size_t number, const HeardEffect& wanted)
     }
     place.effect = wanted;
     place.entrance.moveTo(opening, fadeFrames);
+    if (startsAfresh)
+        place.duck.startAfresh(place.isSilent());
+    place.duck.follow(duckOf(wanted), place.isSilent());
 }
 
 void EffectRack::followSends(Place& place, std::size_t number, const HeardRack& wanted)
@@ -311,14 +366,18 @@ int EffectRack::followGoals(const EffectGoals& goals)
 }
 
 /// Adds up what the tracks send to this place and what comes from other effects. False when nobody sends anything.
-bool EffectRack::collect(Place& place, const TrackBlocks& heard, std::optional<StereoBlock> others, StereoBlock in)
+/// `playedHere` is empty when no Duck wants it. It gets what the tracks send also while the place is closed, so that
+/// echoes that ring out do not come up.
+bool EffectRack::collect(Place& place,
+    const TrackBlocks& heard,
+    std::optional<StereoBlock> others,
+    StereoBlock in,
+    std::span<float> playedHere)
 {
     in.clear();
-    if (place.isClosed())
+    if (place.isClosed() && playedHere.empty())
         return false;
-    bool isUsed = others.has_value();
-    if (others)
-        add(in, *others);
+    bool isUsed = false;
     for (std::size_t track = 0; track < heard.size(); ++track) {
         SmoothGain& send = place.sends[track];
         if (send.isStill() && send.now() == 0)
@@ -329,6 +388,16 @@ bool EffectRack::collect(Place& place, const TrackBlocks& heard, std::optional<S
             in.left[frame] += now * heard[track].left[frame];
             in.right[frame] += now * heard[track].right[frame];
         }
+    }
+    if (!playedHere.empty())
+        keepLouder(playedHere, in);
+    if (place.isClosed()) {
+        in.clear();
+        return false;
+    }
+    if (others) {
+        add(in, *others);
+        isUsed = true;
     }
     if (place.entrance.isStill())
         return isUsed;
@@ -367,13 +436,15 @@ bool EffectRack::leaveSong(StereoBlock last, float masterGain, const std::array<
 void EffectRack::end(std::size_t number)
 {
     Place& place = places[number];
+    const float gain = place.duck.gain();
+    place.duck.startAfresh(true);
     if (place.isSilent())
         return;
     const StereoBlock last = twoSides(ending, fadeFrames);
     last.clear();
     place.addLastTo(last, {silence, silence});
     place.entrance.jumpTo(0);
-    fadeOut(last);
+    fadeOut(last, gain);
     ways.end(number, last);
 }
 
@@ -401,7 +472,9 @@ bool EffectRack::isSilent() const
 
 bool EffectRack::isAtRest() const
 {
-    return isSilent() && std::ranges::all_of(places, [](const Place& place) { return place.passage.isAtRest(); });
+    return isSilent() && std::ranges::all_of(places, [](const Place& place) {
+        return place.passage.isAtRest() && place.duck.isAtRest();
+    });
 }
 
 } // namespace iconsequence
