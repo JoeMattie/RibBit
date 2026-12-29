@@ -106,7 +106,8 @@ void Take::follow(int track, const StepVisit& visit)
     if (!key)
         return;
     if (!key->writtenAt) {
-        if (visit.number != key->from || !canTakeNote(track, visit) || !writeNote(track, visit))
+        const bool isWritten = visit.number == key->from && canTakeNote(track, visit) && writeNote(track, visit);
+        if (!isWritten || (key->until && key->getsNoStop))
             key.reset();
         return;
     }
@@ -140,7 +141,8 @@ bool Take::press(int track, const Note& note, std::uint32_t visit)
         return false;
 
     auto& key = keyOn(track);
-    const auto before = std::exchange(key, Key{.note = note, .from = visit});
+    const auto before = std::exchange(
+        key, Key{.note = note, .from = visit, .getsNoStop = direction == PlayDirection::backwards});
     key->note.glide = false;
     if (!now)
         return true;
@@ -162,7 +164,8 @@ std::uint32_t Take::release(int track, std::uint32_t visit)
     if (!key || key->until)
         return visit;
     const std::uint32_t end = std::max(visit, key->from + 1);
-    if (key->endedBy && *key->endedBy <= end) {
+    const bool hasEnded = key->endedBy && *key->endedBy <= end;
+    if (hasEnded || (key->getsNoStop && key->writtenAt)) {
         key.reset();
         return end;
     }
@@ -179,6 +182,24 @@ void Take::jump()
     for (auto& key : keys)
         if (key)
             key->glides.clear();
+}
+
+void Take::turn(PlayDirection wanted)
+{
+    if (direction == wanted)
+        return;
+    const auto next = visits.empty() ? std::nullopt : nextAfter(visits.back());
+    direction = wanted;
+    for (int track = 0; track < trackCount; ++track) {
+        auto& key = keyOn(track);
+        const auto waitsForStop = [&key] { return key && key->writtenAt && key->until; };
+        if (waitsForStop() && next)
+            follow(track, *next);
+        if (waitsForStop())
+            key.reset();
+        if (key)
+            key->getsNoStop = true;
+    }
 }
 
 bool Take::isWaiting() const
@@ -202,7 +223,7 @@ std::optional<StepVisit> Take::nextAfter(const StepVisit& visit) const
 {
     const Song& song = editor.song();
     const auto now = positionOf(visit);
-    const auto next = now ? nextStep(song, *now, options()) : std::nullopt;
+    const auto next = now ? nextStep(song, *now, options(), direction) : std::nullopt;
     return next ? std::optional(StepVisit{visit.number + 1, namePlace(song, *next->place), next->step}) : std::nullopt;
 }
 

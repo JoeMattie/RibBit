@@ -5,6 +5,7 @@ namespace iconsequence {
 namespace {
 constexpr int closeButtonWidth = 72;
 constexpr int spaceAroundContent = 6;
+constexpr int spaceAroundPartOverGrid = 4; // Above and below it
 constexpr int spaceUnderTitle = 2;
 
 juce::Rectangle<int> buttonsIn(juce::Rectangle<int> part)
@@ -80,7 +81,7 @@ void LargePanel::place(juce::Rectangle<int> titlePart, juce::Rectangle<int> cont
     }
     content->setBounds(inside);
     if (coversGrid())
-        overGrid->setBounds(gridBounds.reduced(gap, spaceAroundContent));
+        overGrid->setBounds(gridBounds.reduced(gap, spaceAroundPartOverGrid));
     if (overControls != nullptr)
         overControls->setBounds(buttonsIn(rowBounds));
 }

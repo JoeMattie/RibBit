@@ -533,6 +533,11 @@ public:
     /// first, also in the next run of the app. It is no part of the song.
     bool isAtHalfSpeed() const { return halfSpeed; }
     void setHalfSpeed(bool);
+    /// Whether the playhead goes from right to left. Each note has its normal sound. Off at first, also in the next run
+    /// of the app. It is no part of the song.
+    bool isReversed() const { return reversed; }
+    void setReversed(bool);
+    PlayDirection direction() const { return reversed ? PlayDirection::backwards : PlayDirection::forwards; }
     /// What Loop repeats: the group or the place on screen. A right click copy leaves the loop in place during playback.
     std::optional<PlaceRange> loopedPlaces() const;
     bool keepsPlayingSectionInView() const { return loopBeforeCopy.has_value(); }
@@ -859,6 +864,7 @@ private:
 
     bool metronomeOn = false;
     bool halfSpeed = false;
+    bool reversed = false;
     PlaybackOfSong background; // Of the song that is not in view. The engine has one there, also when we do not.
     std::optional<Identity> followedInHistory; // Plays on while Undo and Redo keep showing it.
     bool gridIsHeld = false;

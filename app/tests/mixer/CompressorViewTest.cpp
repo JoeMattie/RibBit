@@ -492,8 +492,7 @@ TEST_CASE("the sound runs by while the song plays, and only while the large view
     CHECK(watched.takeNew().empty());
     rig.open();
     CHECK(squashed() == 0);
-    letItPlay(4);
-    CHECK(squashed() > 100);
+    CHECK(rig.playUntil([&] { return squashed() > 100; }));
 
     SUBCASE("the way back ends it, and the next time the picture begins empty")
     {

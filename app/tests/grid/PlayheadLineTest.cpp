@@ -157,6 +157,20 @@ TEST_CASE("the line is a thin white one over all tracks, at the left edge of the
     CHECK(white.getLength() == 2);
 }
 
+TEST_CASE("while Reverse is on, the line waits at the right edge of its step and goes to the left")
+{
+    Playing t;
+    t.context.toggles.set(Toggle::tapMovesPlayhead, true);
+    t.context.toggles.set(Toggle::playFromPatternStart, false);
+    t.context.workspace.tapSlot({0, 5});
+    CHECK(*t.lineX() == doctest::Approx(t.leftEdgeOf(5)));
+    t.context.workspace.setReversed(true);
+    CHECK(*t.lineX() == doctest::Approx(t.leftEdgeOf(6)));
+    t.play();
+    t.hear(2 * stepSeconds);
+    CHECK(*t.lineX() == doctest::Approx(t.leftEdgeOf(4)).epsilon(0.001));
+}
+
 TEST_CASE("the line glides from step to step")
 {
     Playing t;
