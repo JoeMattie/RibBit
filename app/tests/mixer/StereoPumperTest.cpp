@@ -785,7 +785,7 @@ TEST_CASE("the lights of the stereo go out while it is off, and its values can s
 TEST_CASE("the name of the stereo shines on the glass in place of the number, and is darker while it is off")
 {
     StereoRig rig;
-    const juce::Rectangle glass{105, 18, 115, 11}; // Above the dolphins, from the dial to the value.
+    const juce::Rectangle glass{105, 18, 115, 11}; // Above the frogs, from the dial to the value.
     const auto lit = brightPart(rig.picture(glass), 180);
     CAPTURE(lit.toString());
     CHECK(lit.getWidth() > 2 * 98);
@@ -825,22 +825,22 @@ TEST_CASE("the name of the stereo ends well before the words at its right, also 
     }
 }
 
-TEST_CASE("the screen of the stereo shows the dolphins and two full bars, and is dark while it is off")
+TEST_CASE("the screen of the stereo shows the frogs and two full bars, and is dark while it is off")
 {
     StereoRig rig;
     const auto screen = mixer::stereoPumper()->screen;
-    const juce::Point<float> backOfDolphin{210, 47.1f}, skyAbove{135, 32};
+    const juce::Point<float> backOfFrog{166.4f, 49.4f}, skyAbove{135, 32};
 
     const auto on = rig.picture(screen);
     CHECK(litSteps(on) == 10);
-    CHECK(brightnessAt(on, backOfDolphin) > 120);
+    CHECK(brightnessAt(on, backOfFrog) > 120);
     CHECK(brightnessAt(on, skyAbove) < 60);
 
     rig.set(Pumper{.isOn = false});
     const auto off = rig.picture(screen);
     CHECK(litSteps(off) == 0);
     CHECK(brightnessAt(off, {121.2f, 73.6f}) < 40);
-    CHECK(brightnessAt(off, backOfDolphin) < 40);
+    CHECK(brightnessAt(off, backOfFrog) < 40);
 }
 
 namespace {
@@ -1050,10 +1050,10 @@ struct DancingRig : StereoRig {
     {
         return LiveEngine::Clock::time_point{std::chrono::seconds{1000} + std::chrono::milliseconds{time}};
     }
-    juce::Image dolphins() { return picture(noBars); }
+    juce::Image frogs() { return picture(noBars); }
 
     // As the pedal draws this picture by itself.
-    static juce::Image dolphinsAt(std::optional<int> halfSteps)
+    static juce::Image frogsAt(std::optional<int> halfSteps)
     {
         mixer::EffectCard card{1};
         card.setSize(mixer::stereoPumperWidth, 150);
@@ -1065,8 +1065,8 @@ struct DancingRig : StereoRig {
     int number()
     {
         while (all.size() < 64)
-            all.push_back(dolphinsAt(static_cast<int>(all.size())));
-        const auto isShown = [now = dolphins()](const juce::Image& each) { return areAlike(each, now); };
+            all.push_back(frogsAt(static_cast<int>(all.size())));
+        const auto isShown = [now = frogs()](const juce::Image& each) { return areAlike(each, now); };
         const auto found = std::ranges::find_if(all, isShown);
         REQUIRE(found != all.end());
         return static_cast<int>(found - all.begin());
@@ -1111,17 +1111,17 @@ TEST_CASE("the bars of the stereo go down on the beat of a song that plays, and 
     CHECK(litSteps(rig.picture(screen)) == 10);
 }
 
-TEST_CASE("the dolphins jump with the song, and stay where they are while nothing is heard")
+TEST_CASE("the frogs jump with the song, and stay where they are while nothing is heard")
 {
-    const auto resting = DancingRig::dolphinsAt({});
-    CHECK(areAlike(DancingRig::dolphinsAt(21), resting));
-    CHECK_FALSE(areAlike(DancingRig::dolphinsAt(20), resting));
-    CHECK(areAlike(DancingRig::dolphinsAt(64), DancingRig::dolphinsAt(0))); // They begin again.
+    const auto resting = DancingRig::frogsAt({});
+    CHECK(areAlike(DancingRig::frogsAt(11), resting));
+    CHECK_FALSE(areAlike(DancingRig::frogsAt(10), resting));
+    CHECK(areAlike(DancingRig::frogsAt(64), DancingRig::frogsAt(0))); // They begin again.
     CHECK(areAlike(StereoRig{}.picture(DancingRig::noBars), resting));
 
     DancingRig rig; // A step has 250 ms.
     rig.hear(555);
-    CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(4)));
+    CHECK(areAlike(rig.frogs(), DancingRig::frogsAt(4)));
     rig.app.engine.jumpTo({0, 20});
     rig.hear(250);
     CHECK(rig.number() == 40);
@@ -1130,7 +1130,7 @@ TEST_CASE("the dolphins jump with the song, and stay where they are while nothin
     {
         rig.panel->showsLessMovement = [] { return true; };
         rig.hear(100);
-        CHECK(areAlike(rig.dolphins(), resting));
+        CHECK(areAlike(rig.frogs(), resting));
     }
     SUBCASE("without a sound device, until there is one again")
     {
@@ -1220,7 +1220,7 @@ TEST_CASE("while the song stands still, the picture of a pumper moves only with 
     {
         rig.panel->showsLessMovement = [] { return true; };
         rig.hear(50);
-        CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt({})));
+        CHECK(areAlike(rig.frogs(), DancingRig::frogsAt({})));
         rig.panel->showsLessMovement = [] { return false; };
         rig.hear(50);
         CHECK(rig.number() == 5);
@@ -1293,13 +1293,13 @@ TEST_CASE("each step has two pictures of the same length whenever the mixer look
                 CAPTURE(number);
                 auto& image = drawn[number];
                 if (image.isNull())
-                    image = DancingRig::dolphinsAt(number);
-                CHECK(areAlike(rig.dolphins(), image));
+                    image = DancingRig::frogsAt(number);
+                CHECK(areAlike(rig.frogs(), image));
             }
         }
 }
 
-TEST_CASE("in a pattern of one step, the dolphins go back to its first picture each time")
+TEST_CASE("in a pattern of one step, the frogs go back to its first picture each time")
 {
     Song song = songWithFourPatterns();
     song.patterns.at(0).at({0, 1}) = PatternBreak{};
@@ -1308,11 +1308,11 @@ TEST_CASE("in a pattern of one step, the dolphins go back to its first picture e
         rig.hear(look == 0 ? 5 : 50);
         CAPTURE(rig.time);
         const bool isSecond = 2 * (rig.time % 125) >= 125;
-        CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(isSecond ? 1 : 0)));
+        CHECK(areAlike(rig.frogs(), DancingRig::frogsAt(isSecond ? 1 : 0)));
     }
 }
 
-TEST_CASE("the dolphins keep the time of their song while the other one is in view")
+TEST_CASE("the frogs keep the time of their song while the other one is in view")
 {
     DancingRig rig;
     SongAside other;
@@ -1323,7 +1323,7 @@ TEST_CASE("the dolphins keep the time of their song while the other one is in vi
     rig.app.workspace.swapSong(other);
     rig.settle();
     rig.hear(50); // To 1305 ms, which is early in the sixth step.
-    CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(10)));
+    CHECK(areAlike(rig.frogs(), DancingRig::frogsAt(10)));
     rig.hear(100);
-    CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(11)));
+    CHECK(areAlike(rig.frogs(), DancingRig::frogsAt(11)));
 }
