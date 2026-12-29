@@ -116,6 +116,37 @@ TEST_CASE("the list of effects does not take the place of what Undo has brought 
     CHECK(rig.effect(3) == Effect{Reverb{}});
 }
 
+TEST_CASE("a list of effects that was open when another song came puts nothing into that song")
+{
+    MasterRig rig;
+    const Song untouched = songWithFourPatterns();
+    test::ListsInside lists{rig.content};
+    for (const auto* plus : {"Add an effect to Master 3", "Add an effect to FX 2"}) {
+        CAPTURE(plus);
+        const auto openList = [&] {
+            test::find(rig.content, plus).onClick();
+            REQUIRE(lists.has("Delay"));
+            REQUIRE(rig.app.workspace.openSong(songWithFourPatterns()).ok());
+        };
+        openList(); // The mixer hears of the other song only when an effect is chosen.
+        lists.choose("Delay");
+        rig.settle();
+        test::letTimeGoBy(300);
+        CHECK(rig.song() == untouched);
+
+        openList();
+        rig.settle();
+        test::letTimeGoBy(300);
+        CHECK_FALSE(lists.has("Delay"));
+        CHECK(rig.song() == untouched);
+
+        test::find(rig.content, plus).onClick(); // The next one works as ever.
+        lists.choose("Delay");
+        rig.settle();
+        CHECK(rig.song() != untouched);
+    }
+}
+
 TEST_CASE("only the places of Master in use stand on the shelf, in their order behind FX 8 and the word Master")
 {
     MasterRig rig;
@@ -313,6 +344,36 @@ TEST_CASE("after Remove, the keyboard is at the empty place above Master, and th
     test::letTimeGoBy(1000);
     CHECK(placeInStrip(rig, "Add an effect to Master 2").hasKeyboardFocus(false));
     CHECK(rig.isWhole("Master 3")); // The last one. Without the keyboard there, the shelf would slide to FX 1.
+}
+
+TEST_CASE("after Remove beside a large view, the keyboard stays near, although the places above Master are hidden")
+{
+    MasterRig rig;
+    rig.fillRack();
+    rig.put(1, Compressor{});
+    rig.put(2, TrackFilter{});
+    rig.press("Show Master 2 Filter");
+    test::letTimeGoBy(1000);
+    rig.press("Edit Master 1");
+    REQUIRE_FALSE(placeInStrip(rig, "Show Master 2 Filter").isVisible());
+    const auto removeWithKeyboard = [&](const char* name) {
+        auto& remove = test::find(*rig.panel, name);
+        remove.grabKeyboardFocus();
+        rig.settle();
+        REQUIRE(remove.hasKeyboardFocus(false));
+        remove.onClick();
+        rig.settle();
+        test::letTimeGoBy(1000);
+    };
+    removeWithKeyboard("Remove Master 2"); // Of the pedal beside the one whose view is open.
+    CHECK(rig.effect(2) == Effect{NoEffect{}});
+    CHECK(rig.card("Master 1").hasKeyboardFocus(true));
+    CHECK_FALSE(test::find(*rig.panel, "Master 1 on").hasKeyboardFocus(false)); // Return would switch it off.
+    CHECK(rig.isWhole("Master 1"));
+
+    removeWithKeyboard("Remove Master 1"); // Now of that one. The view closes, and its place can be seen again.
+    CHECK(placeInStrip(rig, "Add an effect to Master 1").hasKeyboardFocus(false));
+    CHECK(rig.isWhole("FX 8"));
 }
 
 TEST_CASE("an armed note takes no setting of Master, and RibBit says why")
