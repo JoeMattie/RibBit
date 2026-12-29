@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/Song.h"
+#include "songfile/format/EffectText.h"
 #include "songfile/format/SoundRules.h"
 
 #include <cstddef>
@@ -19,5 +20,7 @@ std::size_t leastBytesInSong(std::string_view id, const ControlValue& value);
 
 std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules& rules);
 std::optional<std::string> writeFinishedSound(const Instrument& sound, const SoundRules& rules);
+/// The same for what finishedEffect() returned.
+std::optional<std::string> writeFinishedPreset(const NamedEffect& preset);
 
 } // namespace iconsequence

@@ -2,14 +2,47 @@
 
 #include "core/model/Instrument.h"
 #include "core/support/Result.h"
+#include "songfile/format/EffectText.h"
 #include "songfile/format/ReadReport.h"
 
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace iconsequence {
+
+// What the texts for the person call the things in a list of own files.
+struct OwnWords {
+    const char* noun;
+    const char* mainFolder;   // The folder of the list whose files lie in no folder of their own.
+    const char* folderOfSong; // The list has one that is not on the disk, or this is empty.
+    const char* folderOnDisk; // Where all of them lie.
+    const char* user;         // Has the settings of one of them.
+    const char* inSongs;      // Why a song does not need its file.
+};
+
+// The folder that each song has, in the list of sounds.
+constexpr auto thisSong = "This song";
+
+inline constexpr OwnWords wordsForSounds{.noun = "sound",
+                                         .mainFolder = "Custom 1",
+                                         .folderOfSong = thisSong,
+                                         .folderOnDisk = "Sounds",
+                                         .user = "instrument",
+                                         .inSongs = "A sound that a song uses is saved with the song."};
+inline constexpr OwnWords wordsForPresets{.noun = "preset",
+                                          .mainFolder = "My presets",
+                                          .folderOfSong = "",
+                                          .folderOnDisk = "Effects",
+                                          .user = "effect",
+                                          .inSongs = "The settings of an effect are saved with the song."};
+
+// The lists here are for sounds and for presets for effects. `Content` is an Instrument or a NamedEffect. Where the
+// comments and names say sound, they mean either.
+template <typename Content>
+inline constexpr OwnWords ownWords = std::is_same_v<Content, Instrument> ? wordsForSounds : wordsForPresets;
 
 // Which of the person's own sounds. Two folders may each have a sound with the same name.
 struct OwnPresetId {
@@ -17,18 +50,15 @@ struct OwnPresetId {
     std::string folder = {}; // What it is called on the disk. Empty for Custom 1.
 };
 
-// The folder that each song has, in the list of sounds.
-constexpr auto thisSong = "This song";
-
 // What the person reads. Custom 1 has no name on the disk, because its sounds lie in the Sounds folder itself. One that
 // somebody has called This song on the disk says that it is not the one of the song.
-juce::String shownFolderName(const std::string& folder);
+juce::String shownFolderName(const std::string& folder, const OwnWords& = wordsForSounds);
 // The other way round. Somebody can have made a folder called Custom 1 by hand. The list shows its sounds with those
 // that lie in no folder.
-std::string folderNamed(const std::string& shownName);
+std::string folderNamed(const std::string& shownName, const OwnWords& = wordsForSounds);
 // Such as “Kick” in Drums, because another folder can have a sound with this name, and that one can be on the screen.
 juce::String nameWithFolder(const juce::String& name, const juce::String& shownFolder);
-juce::String nameWithFolder(const OwnPresetId&);
+juce::String nameWithFolder(const OwnPresetId&, const OwnWords& = wordsForSounds);
 
 // As on most disks: capitals do not count, and neither do other ways to write the same letter.
 bool isSameName(const std::string&, const std::string&);
@@ -37,14 +67,16 @@ bool isSamePreset(const OwnPresetId&, const OwnPresetId&);
 // Which one it is, whatever it is called by now. Only good until the app closes, so it is in no file.
 using OwnPresetNumber = std::uint64_t;
 
-struct OwnPreset {
-    Instrument sound;
+template <typename Content>
+struct OwnPresetOf {
+    Content sound;
     std::string folder = {};
     ReadReport report = {};     // What opening its file says.
     OwnPresetNumber number = 0; // From the list, which gives them from 1.
 
     OwnPresetId id() const { return {sound.name, folder}; }
 };
+using OwnPreset = OwnPresetOf<Instrument>;
 
 // How it ended when a sound should go over the one that is there, without a question.
 struct SavedOver {
@@ -57,9 +89,12 @@ struct SavedOver {
 // The sounds a person saved with SAVE AS. The screen's thread is the only one that uses it.
 //
 // The callers have already checked a name with PresetList::problemWithName().
-class OwnPresets {
+template <typename Content>
+class OwnPresetsOf {
 public:
-    virtual ~OwnPresets() = default;
+    using OwnPreset = OwnPresetOf<Content>;
+
+    virtual ~OwnPresetsOf() = default;
 
     // In the order to show them. Do not keep the reference: the list can change with each message.
     virtual const std::vector<OwnPreset>& all() const = 0;
@@ -101,13 +136,17 @@ public:
     // Tells its listeners, a moment later, when the list has changed without one of the calls above.
     juce::ChangeBroadcaster changes;
 };
+using OwnPresets = OwnPresetsOf<Instrument>;
 
 // The first name that is free when this one is taken, such as "Kick 2". It counts on from a number at the end.
 juce::String nextFreeName(const juce::String& name, const std::function<bool(const juce::String&)>& isTaken);
 
 // Forgets everything when the app closes. For tests and checks, which leave the person's files alone.
-class OwnPresetsInMemory final : public OwnPresets {
+template <typename Content>
+class OwnPresetsInMemoryOf final : public OwnPresetsOf<Content> {
 public:
+    using OwnPreset = OwnPresetOf<Content>;
+
     const std::vector<OwnPreset>& all() const override { return presets; }
     std::vector<std::string> folders() const override;
     Status makeFolder(const std::string& name) override;
@@ -142,5 +181,8 @@ private:
     std::vector<std::string> folderNames{std::string{}};
     OwnPresetNumber newestNumber = 0;
 };
+using OwnPresetsInMemory = OwnPresetsInMemoryOf<Instrument>;
+extern template class OwnPresetsInMemoryOf<Instrument>;
+extern template class OwnPresetsInMemoryOf<NamedEffect>;
 
 } // namespace iconsequence

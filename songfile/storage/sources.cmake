@@ -10,6 +10,7 @@ set(sources
     GivenUp.cpp
     HomeFiles.cpp
     KeyedHash.cpp
+    KindOfOwnFile.cpp
     LeftCopies.cpp
     NoteLines.cpp
     NumberedName.cpp
@@ -56,6 +57,7 @@ set(tests
     tests/OldSongCopyTest.cpp
     tests/OtherProgramsTest.cpp
     tests/OtherVersionsTest.cpp
+    tests/OwnEffectsTest.cpp
     tests/PatienceTest.cpp
     tests/PlacesTest.cpp
     tests/RealFilesTest.cpp

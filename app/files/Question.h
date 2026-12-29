@@ -188,23 +188,25 @@ Question keptOldSong(const SaveEnd&); // Where the song as it was is now, and wh
 // OK. For a save that was not finished when the person heard about it.
 Question saveEndedLater(const SaveEnd&);
 
-// The person's own sounds. All of them have only OK, except for the last one.
-Question soundsNotRead(const Error&);
-Question soundsNotOpened(const juce::StringArray& filesAndReasons);
-Question soundNotSaved(const juce::String& name, const Error&);
-Question soundNotSavedOver(const juce::String& name, const Error&); // The instrument still has the change.
-Question soundGotOtherName(const juce::String& name, const juce::String& newName);
-Question soundNotRenamed(const OwnPresetId&, const Error&);
-Question soundNotMoved(const OwnPresetId&, const std::string& folder, const Error&);
+// The person's own sounds, or presets for effects. All of them have only OK, except for the last one.
+Question soundsNotRead(const Error&, const OwnWords& = wordsForSounds);
+Question soundsNotOpened(const juce::StringArray& filesAndReasons, const OwnWords& = wordsForSounds);
+Question soundNotSaved(const juce::String& name, const Error&, const OwnWords& = wordsForSounds);
+Question soundNotSavedOver(const juce::String& name, const Error&,
+                           const OwnWords& = wordsForSounds); // The instrument still has the change.
+Question soundGotOtherName(const juce::String& name, const juce::String& newName, const OwnWords& = wordsForSounds);
+Question soundNotRenamed(const OwnPresetId&, const Error&, const OwnWords& = wordsForSounds);
+Question soundNotMoved(const OwnPresetId&, const std::string& folder, const Error&, const OwnWords& = wordsForSounds);
 Question folderNotMade(const juce::String& name, const Error&);
 Question folderNotRenamed(const juce::String& name, const Error&);
-Question folderNotDeleted(const juce::String& name, const Error&);
+Question folderNotDeleted(const juce::String& name, const Error&, const OwnWords& = wordsForSounds);
 // Of a folder that somebody has renamed or deleted, and the first reason.
-Question soundsStay(const juce::String& folder, const juce::StringArray& names, const Error&);
-Question soundNotDeleted(const OwnPresetId&, const Error&);
-Question oldSoundStays(const juce::String& oldName, const juce::String& newName);
+Question soundsStay(const juce::String& folder, const juce::StringArray& names, const Error&,
+                    const OwnWords& = wordsForSounds);
+Question soundNotDeleted(const OwnPresetId&, const Error&, const OwnWords& = wordsForSounds);
+Question oldSoundStays(const juce::String& oldName, const juce::String& newName, const OwnWords& = wordsForSounds);
 // Try again, Cancel, Close anyway
-Question soundsWouldBeLost(const juce::StringArray& names, const Error& why);
+Question soundsWouldBeLost(const juce::StringArray& names, const Error& why, const OwnWords& = wordsForSounds);
 
 // The person's own skins. All of them have only OK.
 Question skinNotSaved(const juce::String& name, const Error&);

@@ -23,7 +23,7 @@ iconsequence_app_test(files SOURCES
     RenamedAgainTest.cpp RenameSongTest.cpp SaveNewTest.cpp SaveThatWaitsTest.cpp RecoveryTest.cpp SongPreviewTest.cpp
     SelectedPictureTest.cpp SavePictureTest.cpp SettingsPageTest.cpp SongCoverTest.cpp
     TrackLockTest.cpp DragSongTest.cpp ChosenFolderTest.cpp ChosenSongFolderTest.cpp ChosenSoundFolderTest.cpp
-    SeveralSongsTest.cpp VersionModeTest.cpp SongWindowWithBothTest.cpp ChangedSkinTest.cpp OwnSkinsTest.cpp
+    SeveralSongsTest.cpp VersionModeTest.cpp SongWindowWithBothTest.cpp ChangedSkinTest.cpp OwnSkinsTest.cpp OwnEffectPresetsTest.cpp
     SkinPageTest.cpp SkinSettingsTest.cpp
     SkinWithFileTest.cpp SkinsInDocumentsTest.cpp UnsafeDriveTest.cpp
     ${windows_only})

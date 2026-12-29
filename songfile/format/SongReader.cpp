@@ -1,6 +1,7 @@
 #include "songfile/format/ArpeggiatorUse.h"
 #include "songfile/format/AutomationRules.h"
 #include "songfile/format/CleanText.h"
+#include "songfile/format/EffectText.h"
 #include "songfile/format/FieldReader.h"
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/FileNotes.h"
@@ -90,6 +91,7 @@ public:
     SongReader(FieldReader& source, const SoundRules& soundRules) : file(source), rules(soundRules) {}
 
     std::optional<Error> read();
+    Effect readEffect(const std::string& part, FieldReader& fields);
 
     Song song;
     FileNotes notes;
@@ -105,7 +107,6 @@ private:
     void readSends(Sends& sends, FieldReader& fields);
     void readEffects();
     void readEffects(std::span<Effect> effects, JsonValue list, const std::string& rack);
-    Effect readEffect(const std::string& part, FieldReader& fields);
     void leaveOutEffect(const std::string& part, std::string_view kind);
     Delay readDelay(const std::string& part, JsonValue source);
     Reverb readReverb(const std::string& part, JsonValue source);
@@ -913,6 +914,51 @@ Status checkSongFits(const Song& song, const SoundRules& rules)
 {
     const auto text = songToText(song, rules);
     return text ? Status(Done{}) : Status(text.error());
+}
+
+NamedEffect finishedEffect(NamedEffect preset)
+{
+    preset.name = std::string(firstCharacters(validText(preset.name), longestInstrumentName));
+    std::visit(
+        [](auto& effect) {
+            if constexpr (!std::is_same_v<decltype(effect), NoEffect&>)
+                effect.isOn = true;
+        },
+        preset.settings);
+    return preset;
+}
+
+Result<std::string> effectToText(const NamedEffect& preset)
+{
+    if (std::holds_alternative<NoEffect>(preset.settings))
+        return Error{ErrorKind::refused, "There is no effect to save."};
+    auto text = writeFinishedPreset(finishedEffect(preset));
+    if (!text)
+        return tooBigToSave(effectFile);
+    return std::move(*text);
+}
+
+Result<OpenedEffect> effectFromText(std::string_view text)
+{
+    std::optional<Error> error;
+    const auto tree = readTree(text, effectFile, error);
+    if (!tree)
+        return *error;
+    FieldReader file(
+        tree->root(), {"format", "formatVersion", "oldestReader", "savedBy", "name", "kind", "on", "settings"});
+    const SoundRules none;
+    SongReader reader(file, none);
+    if (const auto refused = readHead(file, effectFile, reader.notes))
+        return *refused;
+    if (!file.any("kind").text())
+        return damagedFile(effectFile);
+    const std::string name = file.text("name", longestInstrumentName, "Preset");
+    const Effect effect = reader.readEffect("The preset", file);
+    if (std::holds_alternative<NoEffect>(effect))
+        return Error{ErrorKind::newerVersion, "This preset is for an effect that needs a newer version of "
+                                              ICONSEQUENCE_PRODUCT_NAME "."};
+    reader.notes.add("The preset", file);
+    return OpenedEffect{finishedEffect({name, effect}), std::move(reader.notes.report)};
 }
 
 } // namespace iconsequence

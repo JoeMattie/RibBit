@@ -1,0 +1,163 @@
+// The file of an effect preset.
+
+#include "songfile/format/EffectText.h"
+#include "songfile/format/FileKind.h"
+#include "songfile/format/SongText.h"
+#include "songfile/format/SoundText.h"
+#include "songfile/format/tests/TestSongs.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+using namespace iconsequence;
+using test::with;
+
+namespace {
+
+/// Each kind of effect, with a setting that a new one does not have.
+std::vector<Effect> oneOfEach()
+{
+    Eq eq;
+    eq.bands[1].gain = EqGain{-7};
+    return {
+        Delay{.left = EchoSteps{5}},
+        Reverb{.gapSync = true, .gapSteps = ReverbGapSteps{15}},
+        TrackFilter{.type = TrackFilter::Type::band},
+        eq,
+        Compressor{.ratio = CompressorRatio{11}},
+        TubeDrive{.volume = TubeDriveVolume{-3}},
+        Pumper{.steps = PumperSteps{2}},
+        Maximizer{.loudness = MaximizerLoudness{17}},
+    };
+}
+
+std::string textOf(const NamedEffect& preset)
+{
+    const auto text = effectToText(preset);
+    REQUIRE(text.ok());
+    return text.value();
+}
+
+OpenedEffect opened(const std::string& text)
+{
+    auto preset = effectFromText(text);
+    REQUIRE(preset.ok());
+    return std::move(preset).value();
+}
+
+Error whyNot(const std::string& text)
+{
+    const auto preset = effectFromText(text);
+    REQUIRE_FALSE(preset.ok());
+    return preset.error();
+}
+
+/// From "settings" to the end of that object, without the spaces in front of the lines.
+std::string settingsIn(const std::string& text)
+{
+    const auto start = text.find("\"settings\"", text.find("\"kind\""));
+    REQUIRE(start != std::string::npos);
+    std::size_t end = text.find('{', start);
+    for (int open = 1; open > 0;) {
+        end = text.find_first_of("{}", end + 1);
+        open += text.at(end) == '{' ? 1 : -1;
+    }
+    std::string settings = text.substr(start, end + 1 - start);
+    for (std::size_t line = settings.find('\n'); line != std::string::npos; line = settings.find('\n', line + 1))
+        settings.erase(line + 1, settings.find_first_not_of(' ', line + 1) - line - 1);
+    return settings;
+}
+
+std::string songWith(const Effect& effect)
+{
+    Song song = makeNewSong();
+    song.effects.fill(NoEffect{});
+    song.masterEffects[0] = effect;
+    return songToText(song, test::synthRules()).value();
+}
+
+} // namespace
+
+TEST_CASE("a preset for each kind of effect comes back from its file as it was")
+{
+    const auto effects = oneOfEach();
+    REQUIRE(effects.size() == std::variant_size_v<Effect> - 1); // All but the empty place.
+    for (const Effect& effect : effects) {
+        CAPTURE(effect.index());
+        const NamedEffect preset{"D\xc3\xa4mmerung", effect};
+        const OpenedEffect back = opened(textOf(preset));
+        CHECK(back.preset == preset);
+        CHECK_FALSE(back.report.keepOriginal());
+        CHECK(textOf(back.preset) == textOf(preset));
+    }
+}
+
+TEST_CASE("the settings in the file of a preset are written as in a song")
+{
+    for (const Effect& effect : oneOfEach()) {
+        CAPTURE(effect.index());
+        CHECK(settingsIn(textOf({"Deep", effect})) == settingsIn(songWith(effect)));
+    }
+}
+
+TEST_CASE("whether an effect is on is not in its preset")
+{
+    for (Effect effect : oneOfEach()) {
+        const std::string on = textOf({"Deep", effect});
+        std::visit(
+            [](auto& kind) {
+                if constexpr (!std::is_same_v<decltype(kind), NoEffect&>)
+                    kind.isOn = false;
+            },
+            effect);
+        CHECK(textOf({"Deep", effect}) == on);
+        CHECK(on.find("\"on\"") == std::string::npos);
+        const std::string byHand = with(on, "\"settings\"", "\"on\": false, \"settings\"");
+        CHECK(isSwitchedOn(opened(byHand).preset.settings));
+    }
+}
+
+TEST_CASE("a preset of a newer version opens with what this one knows, and its file stays as it is")
+{
+    const std::string text = textOf({"Deep", Pumper{}});
+    const std::string version = "\"formatVersion\": " + std::to_string(pumperVersion);
+    CHECK(opened(with(text, version, "\"formatVersion\": 999")).report.newer);
+    const OpenedEffect later = opened(with(text, "\"settings\": {", "\"settings\": {\"wobble\": 3,"));
+    CHECK(later.preset == NamedEffect{"Deep", Pumper{}});
+    CHECK(later.report.keepOriginal());
+    CHECK(whyNot(with(text, "\"pumper\"", "\"wobbler\"")).kind == ErrorKind::newerVersion);
+    const std::string oldest = "\"oldestReader\": " + std::to_string(effectFile.oldestReader);
+    const std::string fromLater = with(text, version, "\"formatVersion\": 999");
+    const std::string onlyForLater = with(fromLater, oldest, "\"oldestReader\": 999");
+    CHECK(whyNot(onlyForLater).kind == ErrorKind::newerVersion);
+}
+
+TEST_CASE("a preset that another program has written wrong is repaired")
+{
+    const std::string text = textOf({"Deep", Delay{.volume = Volume{40}}});
+    const OpenedEffect tooLoud = opened(with(text, "\"volume\": 40", "\"volume\": 4000"));
+    CHECK(tooLoud.preset == NamedEffect{"Deep", Delay{.volume = Volume{100}}});
+    CHECK(tooLoud.report.repairs.count() == 1);
+    CHECK(opened(with(text, "\"Deep\"", "7")).preset.name == "Preset");
+    const std::string longName(200, 'x');
+    CHECK(opened(with(text, "\"Deep\"", '"' + longName + '"')).preset.name.size() == longestInstrumentName);
+    CHECK(textOf({longName, Delay{}}).find(longName) == std::string::npos);
+    CHECK(whyNot(with(text, "\"delay\"", "7")).kind == ErrorKind::damagedFile);
+    CHECK(whyNot(text.substr(0, text.size() / 2)).kind == ErrorKind::damagedFile);
+}
+
+TEST_CASE("a preset, a sound and a song are never taken for each other")
+{
+    const std::string preset = textOf({"Deep", Pumper{}});
+    const Instrument sound = makeNewSong().instruments[0];
+    CHECK(whyNot(soundToText(sound, test::synthRules()).value()).kind == ErrorKind::notASongFile);
+    CHECK(whyNot(songWith(Pumper{})).kind == ErrorKind::notASongFile);
+    CHECK_FALSE(soundFromText(preset, test::synthRules()).ok());
+    CHECK_FALSE(songFromText(preset, test::synthRules()).ok());
+    CHECK_FALSE(effectToText({"Nothing", NoEffect{}}).ok());
+}
