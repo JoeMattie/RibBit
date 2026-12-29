@@ -14,8 +14,15 @@ using namespace iconsequence;
 using test::FaderMouse;
 
 namespace {
-// All places count from 1, as on screen.
+// All places count from 1, as on screen. Those of Master are empty at first, unlike in a new song.
 struct MasterRig : test::RackRig {
+    MasterRig()
+    {
+        Song song = songWithFourPatterns();
+        song.masterEffects = {};
+        openSong(song);
+    }
+
     void put(int place, const Effect& effect) { change(setMasterEffect(place - 1, effect)); }
     void choose(const juce::String& kind, int place) { chooseAbove("Master " + juce::String(place), kind); }
     const Effect& effect(int place) const { return song().masterEffects[static_cast<size_t>(place - 1)]; }
@@ -33,6 +40,28 @@ juce::Component& placeInStrip(MasterRig& rig, const juce::String& title)
     return test::find<juce::Button>(rig.board(), title);
 }
 } // namespace
+
+TEST_CASE("in a new song, the EQ of Master shows the tones of the whole song, and it can go like any other effect")
+{
+    MasterRig rig;
+    rig.openSong(songWithFourPatterns());
+    const Song before = rig.song();
+    CHECK(rig.namesOnShelf() == ofTracks);
+    rig.press("Show Master 1 EQ");
+    test::letTimeGoBy(1000);
+    CHECK(rig.namesOnShelf() == ofMaster);
+    CHECK(rig.isWhole("Master 1"));
+    rig.press("Edit Master 1");
+    CHECK(rig.app.engine.watchedSound().place() == effectPlaceCount);
+    CHECK(rig.song() == before);
+    CHECK_FALSE(rig.app.editor.canUndo());
+
+    rig.press("Back to all effects");
+    rig.press("Remove Master 1");
+    CHECK(rig.effect(1) == Effect{NoEffect{}});
+    rig.app.workspace.undo();
+    CHECK(rig.song() == before);
+}
 
 TEST_CASE("an effect chosen above Master is an effect of the song, and Undo takes it out again")
 {
