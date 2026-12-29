@@ -1835,6 +1835,7 @@ TEST_CASE("each cap of the fuzz goes to the right with the hand, also when that 
 {
     ConsoleRig rig;
     test::HiddenWindow window{*rig.panel};
+    constexpr float lostToTap = 5, way = 20;
     const Fuzz quarter{FuzzDrive{25}, FuzzAmount{25}, FuzzTone{25}, FuzzVolume{-12}};
     juce::int64 now = 1'000'000;
     for (const char* name : {"Drive", "Fuzz", "Tone", "Volume"})
@@ -1846,10 +1847,10 @@ TEST_CASE("each cap of the fuzz goes to the right with the hand, also when that 
             const auto before = slider.capOnPedal();
             window.pressAt(slider, {begin, 10}, now += 5000);
             CHECK(slider.capOnPedal() == before);
-            window.dragTo(slider, {begin + 9, 10}, now += 50);
-            window.dragTo(slider, {begin + 18, 10}, now += 50);
-            CHECK(std::abs(slider.capOnPedal().x - before.x - 18) < 2.1f); // One step of Volume is 2 units.
+            for (const float gone : {5.0f, 10.0f, 15.0f, way + lostToTap})
+                window.dragTo(slider, {begin + gone, 10}, now += 50);
+            CHECK(std::abs(slider.capOnPedal().x - before.x - way) < 2.1f); // One step of Volume is 2 units.
             CHECK(juce::approximatelyEqual(slider.capOnPedal().y, before.y));
-            window.releaseAt(slider, {begin + 18, 10}, now += 50);
+            window.releaseAt(slider, {begin + way + lostToTap, 10}, now += 50);
         }
 }
