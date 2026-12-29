@@ -39,7 +39,13 @@ struct CrusherRates {
 
 private:
     static constexpr std::size_t placesInSample = 64;
-    std::array<Jump, placesInSample + 1> jumps;
+    using Jumps = std::array<Jump, placesInSample + 1>;
+
+    /// They are the same at every sample rate. They are made only once, because that takes long, and the sound thread
+    /// makes a new crusher when another song comes.
+    static const Jumps& allJumps();
+
+    const Jumps* jumps;
 };
 
 /// Holds samples of each side of four tracks and counts their loudness in steps, as an old console did. The false tones
