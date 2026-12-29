@@ -167,7 +167,7 @@ TEST_CASE("effects of four tracks sound exactly as on Master when nothing else p
     CHECK(soundOf(withGroup(dry, 2, effects)) == expected);
 }
 
-TEST_CASE("a tremolo or a pumper on four tracks goes by the song exactly as one that each of the four goes through")
+TEST_CASE("an effect on four tracks goes by the song exactly as one that each of the four goes through")
 {
     Tremolo tremolo{.steps = TremoloSteps{3}, .depth = TremoloDepth{100}};
     Effect effect;
@@ -178,6 +178,7 @@ TEST_CASE("a tremolo or a pumper on four tracks goes by the song exactly as one 
         effect = tremolo;
     }
     SUBCASE("a pumper") { effect = Pumper{.steps = PumperSteps{3}, .depth = PumperDepth{100}}; }
+    SUBCASE("a filter with Wobble") { effect = TrackFilter{.wobble = Wobble{60}, .steps = WobbleSteps{3}}; }
     Song dry = drySong();
     dry.tempo = Tempo{Tempo::highest}; // Many steps begin within a block.
     dry.shuffle = Shuffle{Shuffle::highest};

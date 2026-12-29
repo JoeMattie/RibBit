@@ -284,21 +284,21 @@ TEST_CASE("the metronome's click gets its own volume and the limiter, but no fad
 
 TEST_CASE("the meter of a sound at full level stands as high as its fader, and an empty one at the bottom")
 {
-    const auto fullLevel = [](int) { return 1.0; };
+    const auto full = [](int) { return 1.0; };
     for (const int volume : {1, 25, 60, 100}) {
         CAPTURE(volume);
         Desk desk(2000);
         desk.settings.fill({.volume = Volume{0}});
         desk.settings[3] = {.volume = Volume{volume}};
         desk.settings[4] = {.volume = Volume{100}, .mute = true};
-        const MeterPlaces places = metersOf(desk.mix(fullLevel));
+        const MeterPlaces places = metersOf(desk.mix(full));
         CHECK(places.tracks[3] == doctest::Approx(volume / 100.0));
         CHECK(places.tracks[2] == 0.0f);
         CHECK(places.tracks[4] == 0.0f);
 
         desk.settings[4].solo = true; // Now neither of them is heard.
-        desk.mix(fullLevel);          // The faders are still on their way.
-        CHECK(metersOf(desk.mix(fullLevel)) == MeterPlaces{});
+        desk.mix(full);               // The faders are still on their way.
+        CHECK(metersOf(desk.mix(full)) == MeterPlaces{});
     }
 }
 

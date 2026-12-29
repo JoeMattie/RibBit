@@ -63,15 +63,15 @@ std::optional<ControlValue> valueOfChange(JsonValue source, const SettingRule* r
     return text->size() <= mostBytes ? std::optional<ControlValue>(std::string(*text)) : std::nullopt;
 }
 
-template <typename Type>
-Type readType(FieldReader& fields, std::initializer_list<Type> all, Type fallback)
+template <typename Choice>
+Choice readChoice(FieldReader& fields, std::string_view name, std::initializer_list<Choice> all, Choice fallback)
 {
-    const JsonValue source = fields.any("type");
-    for (const Type type : all)
-        if (source.text() == nameInFile(type))
-            return type;
+    const JsonValue source = fields.any(name);
+    for (const Choice choice : all)
+        if (source.text() == nameInFile(choice))
+            return choice;
     if (source.exists())
-        fields.markRepaired("type");
+        fields.markRepaired(name);
     return fallback;
 }
 
@@ -88,26 +88,30 @@ Number readParts(FieldReader& fields, std::string_view name, Number fallback, do
     return Number(static_cast<int>(parts));
 }
 
-StepLength readSteps(FieldReader& fields, std::string_view name, StepLength fallback)
+template <typename Length>
+Length readSteps(FieldReader& fields, std::string_view name, Length fallback)
 {
     const JsonValue value = fields.any(name);
     const auto number = value.number();
-    const StepLength length = number ? StepLength::nearest(*number) : fallback;
+    const Length length = number ? Length::nearest(*number) : fallback;
     if (value.exists() && number != length.inSteps())
         fields.markRepaired(name);
     return length;
 }
 
-/// One that this app does not have counts as a new band's.
-EqBand::Slope readSlope(FieldReader& fields)
+/// One that this app does not have counts as the first of `known`, which is that of a new effect. A file leaves that
+/// one out.
+template <typename Slope>
+Slope readSlope(FieldReader& fields, std::initializer_list<Slope> known)
 {
-    using Slope = EqBand::Slope;
+    if (!fields.has("slope"))
+        return *known.begin();
     const auto number = fields.any("slope").number();
-    for (const Slope slope : {Slope::of12, Slope::of24, Slope::of36, Slope::of48})
+    for (const Slope slope : known)
         if (number == decibelsPerOctave(slope))
             return slope;
     fields.markRepaired("slope");
-    return EqBand{}.slope;
+    return *known.begin();
 }
 
 /// Reads the parts of a song file one after the other. It keeps the song within limits while it reads, so
@@ -149,6 +153,7 @@ private:
     Tremolo readTremolo(const std::string& part, JsonValue source);
     Amp readAmp(const std::string& part, JsonValue source);
     Fuzz readFuzz(const std::string& part, JsonValue source);
+    Crusher readCrusher(const std::string& part, JsonValue source);
     Maximizer readMaximizer(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
@@ -472,6 +477,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readAmp(part, fields.object("settings")));
     if (kind.text() == "fuzz")
         return withSwitch(readFuzz(part, fields.object("settings")));
+    if (kind.text() == "crusher")
+        return withSwitch(readCrusher(part, fields.object("settings")));
     if (kind.text() == "maximizer")
         return withSwitch(readMaximizer(part, fields.object("settings")));
     if (const auto laterKind = kind.text())
@@ -535,15 +542,35 @@ Reverb SongReader::readReverb(const std::string& part, JsonValue source)
 TrackFilter SongReader::readFilter(const std::string& part, JsonValue source)
 {
     using Type = TrackFilter::Type;
+    using Shape = TrackFilter::Shape;
     TrackFilter filter;
     if (!source.exists())
         return filter;
-    FieldReader fields(source, {"type", "cutoff", "resonance", "gain"});
-    filter.type = readType(fields, {Type::low, Type::band, Type::high}, filter.type);
+    FieldReader fields(source,
+        {"type", "cutoff", "resonance", "gain", "slope", "wobble", "shape", "sync", "speed_steps", "speed_hz", "follow",
+            "sidechain"});
+    filter.type = readChoice(fields, "type", {Type::low, Type::band, Type::high}, filter.type);
     filter.cutoff = fields.bounded("cutoff", filter.cutoff);
     filter.resonance = fields.bounded("resonance", filter.resonance);
     if (fields.has("gain")) // A file leaves out 0 dB.
         filter.gain = readParts(fields, "gain", filter.gain, 2);
+    filter.slope = readSlope(fields, {TrackFilter::Slope::of12, TrackFilter::Slope::of24});
+    // And all that follows, where it is as in a new filter.
+    if (fields.has("wobble"))
+        filter.wobble = fields.bounded("wobble", filter.wobble);
+    if (fields.has("shape"))
+        filter.shape = readChoice(
+            fields, "shape", {Shape::sine, Shape::ramp, Shape::square, Shape::random}, filter.shape);
+    if (fields.has("sync"))
+        filter.sync = fields.flag("sync", filter.sync);
+    if (fields.has("speed_steps"))
+        filter.steps = readSteps(fields, "speed_steps", filter.steps);
+    if (fields.has("speed_hz"))
+        filter.speed = readParts(fields, "speed_hz", filter.speed, 100);
+    if (fields.has("follow"))
+        filter.follow = fields.bounded("follow", filter.follow);
+    if (fields.has("sidechain"))
+        filter.sidechain = fields.bounded("sidechain", filter.sidechain);
     notes.add(part, fields);
     return filter;
 }
@@ -592,6 +619,7 @@ Eq SongReader::readEq(const std::string& part, JsonValue source)
 /// `number` counts from 0.
 void SongReader::readEqBand(EqBand& band, std::size_t number, const std::string& part, JsonValue source)
 {
+    using Slope = EqBand::Slope;
     FieldReader fields(source, {"type", "frequency", "gain", "q", "slope", "shift"});
     const JsonValue name = fields.any("type");
     const auto type = typeFromFile(name.text().value_or(""), number);
@@ -601,8 +629,7 @@ void SongReader::readEqBand(EqBand& band, std::size_t number, const std::string&
     band.frequency = fields.bounded("frequency", band.frequency);
     band.gain = readParts(fields, "gain", band.gain, 2);
     band.q = readParts(fields, "q", band.q, 10);
-    if (fields.has("slope"))
-        band.slope = readSlope(fields);
+    band.slope = readSlope(fields, {Slope::of12, Slope::of24, Slope::of36, Slope::of48});
     if (fields.has("shift"))
         band.shift = fields.bounded("shift", band.shift);
     notes.add(part, fields);
@@ -711,6 +738,25 @@ Fuzz SongReader::readFuzz(const std::string& part, JsonValue source)
     fuzz.volume = readParts(fields, "volume", fuzz.volume, 2);
     notes.add(part, fields);
     return fuzz;
+}
+
+Crusher SongReader::readCrusher(const std::string& part, JsonValue source)
+{
+    Crusher crusher;
+    if (!source.exists())
+        return crusher;
+    FieldReader fields(source, {"bits", "rate_hz", "jitter", "tone", "clean_bass", "volume"});
+    crusher.bits = fields.bounded("bits", crusher.bits);
+    crusher.rate = fields.bounded("rate_hz", crusher.rate);
+    crusher.jitter = fields.bounded("jitter", crusher.jitter);
+    crusher.tone = fields.bounded("tone", crusher.tone);
+    if (const auto hertz = fields.has("clean_bass") // A file leaves it out when it is off.
+            ? fields.nearest("clean_bass", CrusherBass::lowest, CrusherBass::highest)
+            : std::nullopt)
+        crusher.cleanBass = CrusherBass{*hertz};
+    crusher.volume = readParts(fields, "volume", crusher.volume, 2);
+    notes.add(part, fields);
+    return crusher;
 }
 
 Maximizer SongReader::readMaximizer(const std::string& part, JsonValue source)

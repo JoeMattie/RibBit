@@ -993,6 +993,14 @@ TEST_CASE("a preset brings its Mix, and the compressor goes on listening to the 
     }
 }
 
+TEST_CASE("a filter goes on listening to the same track with another preset")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setEffectAt(2, TrackFilter{.follow = Follow{20}, .sidechain = Sidechain{5}})).ok());
+    REQUIRE(editor.apply(chooseEffectPreset(2, TrackFilter{.follow = Follow{90}}, Identity{})).ok());
+    CHECK(editor.song().effects[2] == Effect{TrackFilter{.follow = Follow{90}, .sidechain = Sidechain{5}}});
+}
+
 TEST_CASE("a pumper or a gate goes on listening to the same track with another preset, until Undo")
 {
     const auto check = [](const Effect& before, const Effect& ofPreset, const Effect& expected) {

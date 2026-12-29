@@ -11,6 +11,7 @@
 #include "mixer/EffectNames.h"
 #include "mixer/pedals/BoardEq.h"
 #include "mixer/pedals/ConsoleFuzz.h"
+#include "mixer/pedals/EightBitHero.h"
 #include "mixer/pedals/GlassDelay.h"
 #include "mixer/pedals/GrandTouringAmp.h"
 #include "mixer/pedals/HotRodDrive.h"
@@ -126,9 +127,9 @@ std::shared_ptr<const mixer::PedalDesign> changedFilter(void (*change)(mixer::Pe
 // All pedals with sliders. With Sync, another Gap stands in the same place.
 const std::vector<Effect> withSliders{Delay{},       Reverb{},     Reverb{.gapSync = true},
                                       TrackFilter{}, Compressor{}, TubeDrive{},
-                                      Amp{},         Fuzz{},       Gate{},
-                                      Eq{},          Maximizer{},  Tremolo{},
-                                      Tremolo{.sync = false}};
+                                      Amp{},         Fuzz{},       Crusher{},
+                                      Gate{},        Eq{},         Maximizer{},
+                                      Tremolo{},     Tremolo{.sync = false}};
 const std::vector<Effect> onPedals = [] {
     auto all = withSliders;
     all.push_back(Pumper{});
@@ -678,7 +679,8 @@ TEST_CASE("the name of a pedal is whole, stays bright while the pedal is off, an
           Named{Reverb{}, Reverb{.isOn = false}, {407.75f, 121.25f, 122.5f, 17.5f}},
           Named{Maximizer{}, Maximizer{.isOn = false}, {183.5f, 109.5f, 81, 17.5f}},
           Named{Fuzz{}, Fuzz{.isOn = false}, {220.75f, 99, 98.5f, 12}},
-          Named{Gate{}, Gate{.isOn = false}, {229, 109.5f, 129, 17}}}) {
+          Named{Gate{}, Gate{.isOn = false}, {229, 109.5f, 129, 17}},
+          Named{Crusher{}, Crusher{.isOn = false}, {269.75f, 108.5f, 104.5f, 14.5f}}}) {
         const auto& kind = *mixer::kindOf(pedal.on);
         CAPTURE(std::string{kind.name});
         PedalRig rig;
@@ -2668,4 +2670,148 @@ TEST_CASE("each cap of the fuzz goes to the right with the hand, also when that 
             CHECK(juce::approximatelyEqual(slider.capOnPedal().y, before.y));
             window.releaseAt(slider, {begin + way, 10}, now += 50);
         }
+}
+
+// The crusher
+
+namespace {
+struct CrusherRig : PedalRig {
+    static Crusher crusherOf(int bits, int hertz) { return {.bits = CrusherBits{bits}, .rate = CrusherRate{hertz}}; }
+
+    // What the glass shows, with a pixel for each unit, without the light on it and the round corners.
+    std::vector<juce::Colour> squares(const Crusher& crusher)
+    {
+        juce::Image picture{juce::Image::ARGB, design->screen.getWidth(), design->screen.getHeight(), true,
+                            juce::SoftwareImageType{}};
+        {
+            juce::Graphics g{picture};
+            g.setOrigin(-design->screen.getPosition());
+            design->paintScreen(g, crusher, {});
+        }
+        std::vector<juce::Colour> all;
+        for (int y = 0; y < picture.getHeight(); ++y)
+            for (int x = 0; x < picture.getWidth(); ++x)
+                all.push_back(picture.getPixelAt(x, y));
+        return all;
+    }
+
+    const std::shared_ptr<const mixer::PedalDesign> design = mixer::eightBitHero();
+};
+} // namespace
+
+TEST_CASE("Rate makes the squares on the screen of the crusher larger, and Bits takes colours away")
+{
+    using Screen = mixer::CrushedScreen;
+    const auto screenOf = [](int bits, int hertz) {
+        return mixer::crushedScreenOf(CrusherRig::crusherOf(bits, hertz));
+    };
+    CHECK(screenOf(16, 48000) == Screen{.square = 1, .shades = 256});
+    CHECK(screenOf(8, 16000) == Screen{.square = 1, .shades = 256});
+    CHECK(screenOf(7, 15000) == Screen{.square = 2, .shades = 8});
+    CHECK(screenOf(4, 6000) == Screen{.square = 2, .shades = 5});
+    CHECK(screenOf(3, 5600) == Screen{.square = 4, .shades = 4});
+    CHECK(screenOf(2, 2000) == Screen{.square = 4, .shades = 3});
+    CHECK(screenOf(1, 1000) == Screen{.square = 8, .shades = 2});
+    CHECK(screenOf(16, 15900) == screenOf(16, 16000)); // The nearest one in the list is what sounds.
+    CHECK_FALSE(mixer::crushedScreenOf(Crusher{.isOn = false}).has_value());
+    CHECK_FALSE(mixer::crushedScreenOf(Reverb{}).has_value());
+}
+
+TEST_CASE("the picture on the crusher is whole at its best, and has large squares of few colours at its worst")
+{
+    CrusherRig rig;
+    const int width = rig.design->screen.getWidth(), height = rig.design->screen.getHeight();
+    constexpr int square = 8;
+    // How many pixels differ from the one at their left within the same square. The light on the glass is soft.
+    const auto edgesInSquares = [&](const std::vector<juce::Colour>& drawn) {
+        constexpr int light = 12;
+        int edges = 0;
+        for (int y = square; y < height - square; ++y)
+            for (int x = square; x < width - square; ++x) {
+                const auto at = static_cast<size_t>(y * width + x);
+                const auto here = drawn[at], before = drawn[at - 1];
+                const int step =
+                    std::max({std::abs(here.getRed() - before.getRed()), std::abs(here.getGreen() - before.getGreen()),
+                              std::abs(here.getBlue() - before.getBlue())});
+                if (x % square != 0 && step > light)
+                    ++edges;
+            }
+        return edges;
+    };
+    const auto whole = rig.squares(CrusherRig::crusherOf(16, 48000));
+    const auto crushed = rig.squares(CrusherRig::crusherOf(1, 1000));
+    CHECK(edgesInSquares(whole) > 100);
+    CHECK(edgesInSquares(crushed) == 0);
+    CHECK(edgesInSquares(rig.squares(CrusherRig::crusherOf(1, 48000))) > 100); // Only Rate makes the squares larger.
+    CHECK(rig.squares(CrusherRig::crusherOf(2, 48000)) != rig.squares(CrusherRig::crusherOf(8, 48000)));
+    CHECK(rig.squares(CrusherRig::crusherOf(9, 48000)) == whole);
+}
+
+TEST_CASE("the glass of the crusher is dark while it is off, whatever its settings are")
+{
+    CrusherRig rig;
+    const auto brightest = [&](const Crusher& crusher) {
+        float found = 0;
+        for (const auto& pixel : rig.squares(crusher))
+            found = std::max(found, pixel.getFloatAlpha() * pixel.getBrightness());
+        return found;
+    };
+    auto off = CrusherRig::crusherOf(16, 48000);
+    CHECK(brightest(off) > 0.9f);
+    off.isOn = false;
+    CHECK(brightest(off) < 0.25f); // Only the light on the glass.
+}
+
+TEST_CASE("the screen of the crusher is drawn again only when its picture changes")
+{
+    CrusherRig rig;
+    rig.set(CrusherRig::crusherOf(4, 8000));
+    const auto screen = rig.design->screen;
+    juce::Rectangle<int> drawn;
+    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it.
+    const auto isDrawnFor = [&](const Crusher& crusher) {
+        drawn = {};
+        rig.set(crusher);
+        CHECK_FALSE(drawn.isEmpty());
+        return drawn.intersects(screen);
+    };
+    auto crusher = CrusherRig::crusherOf(4, 8500);
+    CHECK_FALSE(isDrawnFor(crusher)); // The squares are as large as they were.
+    crusher.jitter = CrusherJitter{50};
+    CHECK_FALSE(isDrawnFor(crusher));
+    crusher.tone = CrusherTone{20};
+    CHECK_FALSE(isDrawnFor(crusher));
+    crusher.cleanBass = CrusherBass{120};
+    CHECK_FALSE(isDrawnFor(crusher));
+    crusher.volume = CrusherVolume{6};
+    CHECK_FALSE(isDrawnFor(crusher));
+    crusher.bits = CrusherBits{3};
+    CHECK(isDrawnFor(crusher));
+    crusher.rate = CrusherRate{3000};
+    CHECK(isDrawnFor(crusher));
+    crusher.isOn = false;
+    CHECK(isDrawnFor(crusher));
+    crusher.bits = CrusherBits{12};
+    CHECK_FALSE(isDrawnFor(crusher)); // It is dark.
+    rig.card().setCachedComponentImage(nullptr);
+}
+
+TEST_CASE("the screen of the crusher follows an automation note, and goes back when it ends")
+{
+    PlayingRig rig;
+    rig.set(CrusherRig::crusherOf(16, 48000));
+    const auto screen = mixer::eightBitHero()->screen;
+    const auto whole = rig.picture(screen);
+    auto& workspace = rig.app.workspace;
+    const AutomationNote note{.changes = {{"effect.1.crusher.rate_hz", 1000.0}}};
+    REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), SlotPosition{0, 2}, note)));
+    rig.deliverChanges();
+    workspace.togglePlay();
+    rig.playOn(3); // The note begins with the sixth picture.
+    CHECK(areAlike(rig.picture(screen), whole));
+    rig.playOn(7);
+    CHECK_FALSE(areAlike(rig.picture(screen), whole));
+    workspace.togglePlay();
+    rig.playOn(3);
+    CHECK(areAlike(rig.picture(screen), whole));
 }

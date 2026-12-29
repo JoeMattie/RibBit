@@ -143,10 +143,18 @@ TEST_CASE("four tracks that are silent together are left out and named, and the 
     CHECK(file.left == exported(withoutNotesOfFirstPattern(song)).left);
 }
 
-TEST_CASE("four tracks that are turned down to 0 still work a compressor in the file, as in playback")
+TEST_CASE("four tracks that are turned down to 0 still work a compressor or Follow in the file, as in playback")
 {
     Song song = twoRows();
-    song.effects[0] = Compressor{.threshold = CompressorThreshold{-36}, .ratio = CompressorRatio{40}};
+    SUBCASE("a compressor")
+    {
+        song.effects[0] = Compressor{.threshold = CompressorThreshold{-36}, .ratio = CompressorRatio{40}};
+    }
+    SUBCASE("a filter with Follow")
+    {
+        song.effects[0] = TrackFilter{.cutoff = Cutoff{200}, .follow = Follow{100}};
+        song.tracks[4].volume = Volume{40}; // By itself, it does not open the filter all the way.
+    }
     for (const std::size_t track : {0, 1, 4})
         song.tracks[track].sends[0] = Volume{100};
     song.trackGroups[0].volume = Volume{0};
@@ -183,6 +191,11 @@ TEST_CASE("four tracks that are turned down to 0 make a file longer only where t
         send({0, 1, 4});
         song.effects[2] = TubeDrive{};
     }
+    SUBCASE("it is a filter without Follow")
+    {
+        send({0, 1, 4});
+        song.effects[2] = TrackFilter{.wobble = Wobble{50}};
+    }
     SUBCASE("the other track is muted, and a third one goes past the compressor")
     {
         send({0, 1, 4});
@@ -210,7 +223,7 @@ TEST_CASE("four tracks that are turned down to 0 make a file longer only where t
     CHECK((file.left.size() > without.left.size() + 44100) == isNeeded); // Track 2 rings on for more than a second.
 }
 
-TEST_CASE("a silent track that a compressor, a pumper or a gate listens to works it in the file, as in playback")
+TEST_CASE("a silent track that an effect listens to works it in the file, as in playback")
 {
     Song song = twoRows();
     const auto listenIn = [&song](int place, int sidechain = 1) {
@@ -219,6 +232,10 @@ TEST_CASE("a silent track that a compressor, a pumper or a gate listens to works
             .sidechain = CompressorSidechain{sidechain}};
     };
     const auto duckIn = [&song](int place) { effectAt(song, place) = Pumper{.sidechain = Sidechain{1}}; };
+    const auto followIn = [&song](int place, int percent) {
+        effectAt(song, place) =
+            TrackFilter{.cutoff = Cutoff{200}, .follow = Follow{percent}, .sidechain = Sidechain{1}};
+    };
     const auto gateIn = [&song](int place) {
         // Range leaves a quieter sound without the sidechain track, or renderForExport refuses the silent song.
         effectAt(song, place) =
@@ -254,12 +271,18 @@ TEST_CASE("a silent track that a compressor, a pumper or a gate listens to works
         checkSilenced(true);
         duckIn(2);
         checkSilenced(true);
+        followIn(2, 100);
+        checkSilenced(true);
+        followIn(2, 0);
+        checkSilenced(false);
         gateIn(2);
         checkSilenced(true);
     }
     SUBCASE("for four tracks")
     {
         listenIn(firstPlaceOf(Rack::group2));
+        checkSilenced(true);
+        followIn(firstPlaceOf(Rack::group2), 100);
         checkSilenced(true);
         gateIn(firstPlaceOf(Rack::group2));
         checkSilenced(true);
@@ -276,6 +299,8 @@ TEST_CASE("a silent track that a compressor, a pumper or a gate listens to works
         std::get<Compressor>(song.masterEffects[0]).isOn = false;
         checkSilenced(false);
         duckIn(firstPlaceOf(Rack::master));
+        checkSilenced(true);
+        followIn(firstPlaceOf(Rack::master), 100);
         checkSilenced(true);
         gateIn(firstPlaceOf(Rack::master));
         checkSilenced(true);
@@ -371,6 +396,10 @@ TEST_CASE("an effect that is turned down or off adds no silence at the end")
     CHECK(exported(song).left != dry.left);
     CHECK(exported(song).left.size() == dry.left.size());
     song.effects[0] = Tremolo{.isOn = false};
+    CHECK(exported(song).left == dry.left);
+    song.effects[0] = Crusher{.volume = CrusherVolume{CrusherVolume::lowest}};
+    CHECK(exported(song).left != dry.left);
+    song.effects[0] = Crusher{.isOn = false};
     CHECK(exported(song).left == dry.left);
     song.effects[0] = TubeDrive{}; // Its Volume of 0 dB silences nothing, and neither does a lower one.
     const Sound dirty = exported(song);

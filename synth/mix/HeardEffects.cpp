@@ -40,8 +40,8 @@ void writeTo(Value& setting, HeardValue value)
 {
     if constexpr (std::is_same_v<Value, HeardValue>)
         setting = {value.now / partsInOne, value.slides};
-    else if constexpr (std::is_same_v<Value, StepLength>)
-        setting = StepLength::at(static_cast<int>(value.now));
+    else if constexpr (requires { Value::at(0); }) // A time in steps, by its place in the list.
+        setting = Value::at(static_cast<int>(value.now));
     else // A switch, a choice or the number of a track.
         setting = static_cast<Value>(static_cast<int>(value.now));
 }
@@ -168,6 +168,13 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardFuzz::fuzz>,
     write<&HeardFuzz::tone>,
     write<&HeardFuzz::volume, 2>,
+    write<&HeardCrusher::isOn>,
+    write<&HeardCrusher::bits>,
+    write<&HeardCrusher::rate>,
+    write<&HeardCrusher::jitter>,
+    write<&HeardCrusher::tone>,
+    write<&HeardCrusher::cleanBass>,
+    write<&HeardCrusher::volume, 2>,
     write<&HeardMaximizer::isOn>,
     write<&HeardMaximizer::loudness, 2>,
     write<&HeardMaximizer::ceiling, 2>,
@@ -244,6 +251,14 @@ HeardFilter asHeard(const TrackFilter& filter)
         .cutoff = valueOf(filter.cutoff),
         .resonance = valueOf(filter.resonance),
         .gain = halvesOf(filter.gain),
+        .slope = filter.slope,
+        .wobble = valueOf(filter.wobble),
+        .shape = filter.shape,
+        .sync = filter.sync,
+        .steps = filter.steps,
+        .speed = {static_cast<float>(filter.speed.value()) / 100},
+        .follow = valueOf(filter.follow),
+        .sidechain = filter.sidechain,
         .isOn = filter.isOn};
 }
 
@@ -315,6 +330,17 @@ HeardFuzz asHeard(const Fuzz& fuzz)
         .tone = valueOf(fuzz.tone),
         .volume = halvesOf(fuzz.volume),
         .isOn = fuzz.isOn};
+}
+
+HeardCrusher asHeard(const Crusher& crusher)
+{
+    return {.bits = valueOf(crusher.bits),
+        .rate = valueOf(crusher.rate),
+        .jitter = valueOf(crusher.jitter),
+        .tone = valueOf(crusher.tone),
+        .cleanBass = crusher.cleanBass ? valueOf(*crusher.cleanBass) : HeardValue{0},
+        .volume = halvesOf(crusher.volume),
+        .isOn = crusher.isOn};
 }
 
 HeardMaximizer asHeard(const Maximizer& maximizer)

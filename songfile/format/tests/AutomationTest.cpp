@@ -229,6 +229,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = shimmerVersion;
         if (control.kind == "tremolo")
             wanted = tremoloVersion;
+        if (control.kind == "crusher")
+            wanted = crusherVersion;
         if (control.kind == "maximizer")
             wanted = maximizerVersion;
         CHECK(numberOf(name, control.stored(control.highest)) == wanted);
@@ -476,6 +478,11 @@ TEST_CASE("wrong values are moved into range, and a change that makes no sense i
              {R"("effect.3.gate.hold_ms": 5)", {{"effect.3.gate.hold_ms", 10.0}}},
              {R"("effect.3.tremolo.speed_hz": 20.6)", {{"effect.3.tremolo.speed_hz", 20.0}}},
              {R"("effect.3.tremolo.stereo": -1)", {{"effect.3.tremolo.stereo", 0.0}}},
+             {R"("effect.3.crusher.rate_hz": 900)", {{"effect.3.crusher.rate_hz", 1000.0}}},
+             {R"("effect.3.crusher.bits": 17)", {{"effect.3.crusher.bits", 16.0}}},
+             {R"("effect.3.crusher.volume": -3.3)", {{"effect.3.crusher.volume", -3.5}}},
+             {R"("effect.3.crusher.clean_bass": 501)", {{"effect.3.crusher.clean_bass", 500.0}}},
+             {R"("effect.3.crusher.clean_bass": "off")", {}},
              {R"("effect.3.delay.left": "2_steps")", {}},
              {R"("effect.3.filter.on": 1)", {}},
              {R"("instrument.1.cutoff": "loud")", {}},
