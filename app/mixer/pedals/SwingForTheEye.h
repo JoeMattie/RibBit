@@ -22,9 +22,6 @@ inline float staysAfter(double seconds)
     return seconds > 0 ? static_cast<float>(1 - swingFor(1 / seconds)) : 1.0f;
 }
 
-// Whatever is softer counts as silence. It is 60 dB below full scale.
-inline constexpr float inaudible = 0.001f;
-
 // How loud the hits of a sound are at the moment, so that those of a quiet one can be seen as well. It goes by the
 // loudest of the last seconds.
 class UsualLoudness {
