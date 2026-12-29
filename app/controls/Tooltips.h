@@ -15,6 +15,9 @@ public:
     using juce::TooltipWindow::TooltipWindow;
 
     juce::String getTipFor(juce::Component&) override;
+    /// JUCE opens a tooltip once its text has stood still for a while. Automation can move a control all the time, and
+    /// the text with it. So until the tooltip is open, this gives the text from when the pointer came to the control.
+    juce::String steadyTipFor(juce::Component&, const juce::String& textNow);
     void moved() override { goAside(); }
     void resized() override { goAside(); }
 
@@ -22,6 +25,7 @@ private:
     void goAside();
 
     SafePointer<juce::Component> control; // The one under the pointer.
+    juce::String text;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Tooltips)
 };

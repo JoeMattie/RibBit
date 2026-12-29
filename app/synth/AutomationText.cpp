@@ -83,10 +83,11 @@ struct SettingInRack {
         const auto value = control.from(stored);
         if (!value)
             return std::nullopt;
-        if (const auto* word = std::get_if<std::string>(&stored))
-            return toText(*word).substring(0, 1).toUpperCase() + toText(*word).substring(1);
-        if (slider == nullptr)
-            return std::nullopt;
+        if (slider == nullptr) {
+            const auto* word = std::get_if<std::string>(&stored);
+            return word ? std::optional(toText(*word).substring(0, 1).toUpperCase() + toText(*word).substring(1))
+                        : std::nullopt;
+        }
         Effect effect = kind.usual;
         control.write(effect, *value);
         return slider->exactText != nullptr ? slider->exactText(effect) : slider->text(slider->read(effect));

@@ -32,6 +32,7 @@ void Sequencer::carryOnFrom(const Sequencer& old)
     sampleRate = ownSampleRate;
     clock = MusicClock(sampleRate);
     clock.setHalfSpeed(old.clock.isAtHalfSpeed());
+    clock.setDirection(heading);
     releaseRequested = false; // Nothing sounds yet at the new sample rate.
     playedByHand = {};
     restartRequested = playState == PlayState::playing;
@@ -78,6 +79,12 @@ void Sequencer::setOptions(const PlayOptions& newOptions)
     groupIsNew = true;
 }
 
+void Sequencer::setDirection(PlayDirection wanted)
+{
+    heading = wanted;
+    clock.setDirection(wanted);
+}
+
 double Sequencer::stepLength(const Song& song) const
 {
     return framesPerStep(song.tempo, sampleRate) * (clock.isAtHalfSpeed() ? 2 : 1);
@@ -112,7 +119,7 @@ void Sequencer::carryOutRequests(const Song& song, std::vector<NoteEvent>& event
     if (startRequest) {
         begin(song, events);
     } else if (restarts) {
-        startClock(stepStartTick(current.step, song.shuffle));
+        startClock(tickOfEntry(current.step, song.shuffle, heading));
         playStep(song, 0, events);
     }
 }
@@ -136,57 +143,36 @@ void Sequencer::render(const Song& song, int frameCount, std::vector<NoteEvent>&
 
 std::int64_t Sequencer::framesLeftInStep(const Song& song) const
 {
-    return clock.framesUntil(columnStartTick + stepStartTick(current.step + 1, song.shuffle), song.tempo);
+    return clock.framesUntil(
+        columnStartTick + stepStartTick(lineOfExit(current.step, heading), song.shuffle), song.tempo);
 }
 
 Sequencer::NextStep Sequencer::nextStep(const Song& song) const
 {
-    const int next = stepAfterThis(song);
-    return {next, static_cast<int>(stepStartTick(next, song.shuffle) - std::int64_t{next} * ticksPerStep)};
-}
-
-/// As goToNextStep() chooses it, but step 1 wherever another column would begin by itself.
-int Sequencer::stepAfterThis(const Song& song) const
-{
-    const int next = current.step + 1;
-    const auto jump = newestJump(song);
-    if (!jump || !canHappen(*jump, song))
-        return next < playedStepCount(playingSlots) ? next : 0;
-    if (jump->step)
-        return *jump->step;
-    return canPlay(song, {jump->place.index, next}) ? next : 0;
-}
-
-/// Whether neither a jump nor the end of the column comes after the step that plays now.
-bool Sequencer::goesOnAfterThis(const Song& song) const
-{
-    const auto jump = newestJump(song);
-    return !(jump && canHappen(*jump, song)) && current.step + 1 < playedStepCount(playingSlots);
+    const auto next = stepAfter(song);
+    const int beginning = heading == PlayDirection::forwards ? 0 : stepCount - 1;
+    const int step = next && !next->beginsColumn ? next->position.step : beginning;
+    const int line = lineOfEntry(step, heading);
+    return {step, static_cast<int>(stepStartTick(line, song.shuffle) - std::int64_t{line} * ticksPerStep)};
 }
 
 double Sequencer::ticksInColumn(const Song& song, int framesAgo) const
 {
     const double ticks = clock.ticksAgo(framesAgo, song.tempo) - static_cast<double>(columnStartTick);
-    return std::max(ticks, static_cast<double>(stepStartTick(current.step, song.shuffle)));
+    const auto entry = static_cast<double>(tickOfEntry(current.step, song.shuffle, heading));
+    return heading == PlayDirection::forwards ? std::max(ticks, entry) : std::min(ticks, entry);
 }
 
 PlaceInPattern Sequencer::placeSince(const Song& song, int framesAgo) const
 {
+    const auto next = stepAfter(song);
     return {.step = current.step,
-        .nextStep = endsAfterThis(song) ? std::nullopt : std::optional(stepAfterThis(song)),
-        .goesOn = goesOnAfterThis(song),
+        .nextStep = next ? std::optional(next->position.step) : std::nullopt,
+        .goesOn = next && next->isInSameColumn,
         .stretch = startedStretches,
         .shuffle = song.shuffle,
-        .ticks = clock.countFrom(columnStartTick, framesAgo, song.tempo)};
-}
-
-/// Whether nothing comes after the step that plays now, as a song ends that does not repeat.
-bool Sequencer::endsAfterThis(const Song& song) const
-{
-    if (current.step + 1 < playedStepCount(playingSlots))
-        return false;
-    const auto jump = newestJump(song);
-    return !(jump && canHappen(*jump, song)) && !afterColumnEnd(song);
+        .ticks = clock.countFrom(columnStartTick, framesAgo, song.tempo),
+        .direction = heading};
 }
 
 std::size_t Sequencer::mostEvents(int frameCount, double sampleRate)
@@ -350,19 +336,20 @@ void Sequencer::begin(const Song& song, std::vector<NoteEvent>& events)
 {
     const StartRequest start = *std::exchange(startRequest, std::nullopt);
     wasSwitched = false; // A new start is not the end of a column.
-    if (!goTo(firstPlayable(song, start.from, options), song)) {
+    if (!goTo(firstPlayable(song, start.from, options, heading), song)) {
         playState = PlayState::nothingToPlay;
         if (start.ringing == RingingNotes::letGo)
             releaseAllTracks(0, events);
         return;
     }
     isNewStart = true;
-    const std::int64_t inTime = std::int64_t{current.step} * ticksPerStep;
-    startClock(start.ticksLate ? inTime + *start.ticksLate : stepStartTick(current.step, song.shuffle));
+    const int line = lineOfEntry(current.step, heading);
+    startClock(start.ticksLate ? std::int64_t{line} * ticksPerStep + *start.ticksLate
+                               : stepStartTick(line, song.shuffle));
     playStep(song, 0, events);
 }
 
-/// So far the column has come when the clock starts.
+/// The playhead is here when the clock starts.
 void Sequencer::startClock(std::int64_t tickInColumn)
 {
     clock.start();
@@ -371,31 +358,33 @@ void Sequencer::startClock(std::int64_t tickInColumn)
 
 void Sequencer::moveOn(const Song& song, int frame, std::vector<NoteEvent>& events)
 {
-    const int stepBefore = current.step;
-    const std::int64_t dueTick = columnStartTick + stepStartTick(stepBefore + 1, song.shuffle);
+    const std::int64_t dueTick = columnStartTick + stepStartTick(lineOfExit(current.step, heading), song.shuffle);
     if (!goToNextStep(song)) {
         const bool isEndOfSong = !options.loopPattern && nextPlayable(song, 0, {});
         return end(isEndOfSong ? PlayState::songEnded : PlayState::nothingToPlay, frame, events);
     }
-    if (current.step != stepBefore + 1)
-        columnStartTick = dueTick - stepStartTick(current.step, song.shuffle);
+    columnStartTick = dueTick - tickOfEntry(current.step, song.shuffle, heading);
     playStep(song, frame, events);
 }
 
 std::optional<Sequencer::StepAfter> Sequencer::stepAfter(const Song& song) const
 {
-    const auto startingAt = [](const std::optional<PlayPosition>& position, bool startsAnew) {
-        return position ? std::optional(StepAfter{.position = *position, .startsAnew = startsAnew}) : std::nullopt;
+    const auto beginningAt = [](const std::optional<PlayPosition>& position, bool startsAnew) {
+        return position
+            ? std::optional(StepAfter{.position = *position, .startsAnew = startsAnew, .beginsColumn = true})
+            : std::nullopt;
     };
     if (const auto jump = newestJump(song); jump && canHappen(*jump, song)) {
         const int place = jump->place.index;
-        const PlayPosition wanted{place, jump->step.value_or(current.step + 1)};
-        return startingAt(jump->step || canPlay(song, wanted) ? wanted : nextPlayable(song, place, options), true);
+        const int steps = playedStepCount(song, song.order[static_cast<std::size_t>(place)]);
+        if (const auto step = jump->step ? jump->step : nextStepInColumn(current.step, steps, heading))
+            return StepAfter{.position = {place, *step}, .startsAnew = true};
+        return beginningAt(nextPlayable(song, place, options, heading), true);
     }
-    if (current.step + 1 < playedStepCount(playingSlots))
-        return StepAfter{.position = {current.place, current.step + 1}, .isInSameColumn = true};
+    if (const auto step = nextStepInColumn(current.step, playedStepCount(playingSlots), heading))
+        return StepAfter{.position = {current.place, *step}, .isInSameColumn = true};
     const auto next = afterColumnEnd(song);
-    return startingAt(next, next && startsOver(*next));
+    return beginningAt(next, next && startsOver(*next));
 }
 
 /// False when there is nothing left to play.
@@ -407,15 +396,24 @@ bool Sequencer::goToNextStep(const Song& song)
     isNewStart = next && next->startsAnew;
     if (!next || !next->isInSameColumn)
         return next && goTo(next->position, song);
-    ++current.step;
+    current.step = next->position.step;
     return true;
+}
+
+/// Where the column stands that follows the one that plays. It may be one that the song does not have.
+int Sequencer::placeAfterThis() const
+{
+    if (heading == PlayDirection::backwards)
+        return playingPlace->index - 1;
+    return playingPlace->isGone ? playingPlace->index : playingPlace->index + 1;
 }
 
 /// Whether the whole song begins again with this step, after the end of the column that plays.
 bool Sequencer::startsOver(const PlayPosition& next) const
 {
-    const int after = playingPlace->isGone ? playingPlace->index : playingPlace->index + 1;
-    return !options.loopPattern && next.place.value_or(after) < after;
+    const int after = placeAfterThis();
+    const int place = next.place.value_or(after);
+    return !options.loopPattern && (heading == PlayDirection::forwards ? place < after : place > after);
 }
 
 bool Sequencer::canHappen(const Jump& jump, const Song& song)
@@ -445,22 +443,28 @@ std::optional<PlayPosition> Sequencer::afterColumnEnd(const Song& song) const
     if (!playingPlace)
         return std::nullopt;
     if (playingPlace->isGone)
-        return nextPlayable(song, playingPlace->index, options);
-    return nextPlayableAfter(song, playingPlace->index, options);
+        return nextPlayable(song, placeAfterThis(), options, heading);
+    return nextPlayableAfter(song, playingPlace->index, options, heading);
 }
 
 void Sequencer::playStep(const Song& song, int frame, std::vector<NoteEvent>& events)
 {
     ++startedSteps;
-    const std::int64_t tick = columnStartTick + stepStartTick(current.step, song.shuffle);
+    if (isNewStart)
+        lastIsGlide.reset();
+    const std::int64_t tick = columnStartTick + tickOfEntry(current.step, song.shuffle, heading);
     const double stepsLate = clock.ticksMovedByRounding(tick, frame, song.tempo) / ticksPerStep;
     const double framesNow = stepLength(song);
     for (int track = 0; track < trackCount; ++track) {
-        PlayedByHand& byHand = playedByHand[static_cast<std::size_t>(track)];
+        const auto index = static_cast<std::size_t>(track);
+        PlayedByHand& byHand = playedByHand[index];
         const bool isLeftOut = byHand.leftOut == startedSteps;
         const Slot slot = isLeftOut ? Slot{} : playingSlots.at({track, current.step});
         const auto* note = std::get_if<Note>(&slot);
-        const bool isGlide = note && note->glide;
+        const bool hasGlide = note && note->glide;
+        const bool isGlide = heading == PlayDirection::forwards ? hasGlide : note && lastIsGlide.test(index);
+        if (heading == PlayDirection::forwards || !std::holds_alternative<Empty>(slot))
+            lastIsGlide.set(index, hasGlide);
         if (isGlide && byHand.letsGo == startedSteps)
             byHand.letsGo = startedSteps + 1;
         else if (!isGlide && !std::holds_alternative<Empty>(slot))
@@ -470,23 +474,42 @@ void Sequencer::playStep(const Song& song, int frame, std::vector<NoteEvent>& ev
             events.push_back({frame, track, NoteRelease{}});
         if (note) {
             NoteStart start{*note, framesNow, current.step, stepsLate};
-            start.note.instrument = instrumentInColumn(song, track, *note);
+            start.note.glide = isGlide;
+            start.note.instrument = instrumentInColumn(song, {track, stepOfSound(track)});
             events.push_back({frame, track, start});
         }
     }
     endsHeldNotes = false;
 }
 
-/// The instrument that a note of this step plays, by the mode that the column began with. A switch writes other
+/// The step of the note that gives the one of this step its sound. A glide note goes on with the sound of the note that
+/// it glides from. Backwards it comes before that one, and so it begins with that sound.
+int Sequencer::stepOfSound(int track) const
+{
+    int found = current.step;
+    if (heading == PlayDirection::forwards)
+        return found;
+    for (int step = current.step; step >= 0; --step) {
+        const Slot& slot = playingSlots.at({track, step});
+        const auto* note = std::get_if<Note>(&slot);
+        if (note)
+            found = step;
+        if (std::holds_alternative<Stop>(slot) || (note && !note->glide))
+            break;
+    }
+    return found;
+}
+
+/// The instrument that the note in this slot plays, by the mode that the column began with. A switch writes other
 /// instruments into the notes, so after one each slot that had a note keeps the instrument of that one. A note that is
 /// rotated, dragged or pasted onto such a slot plays it too, until the column ends.
-InstrumentNumber Sequencer::instrumentInColumn(const Song& song, int track, const Note& note) const
+InstrumentNumber Sequencer::instrumentInColumn(const Song& song, SlotPosition at) const
 {
     if (playsByTracks)
-        return instrumentOfTrack(track);
-    if (const auto* heard = std::get_if<Note>(&heardSlots.at({track, current.step})); wasSwitched && heard)
+        return instrumentOfTrack(at.track);
+    if (const auto* heard = std::get_if<Note>(&heardSlots.at(at)); wasSwitched && heard)
         return heard->instrument;
-    return instrumentOn(song, track, note);
+    return instrumentOn(song, at.track, std::get<Note>(playingSlots.at(at)));
 }
 
 void Sequencer::end(PlayState reason, int frame, std::vector<NoteEvent>& events)

@@ -1,7 +1,6 @@
 #pragma once
 
 #include "GroupStrip.h"
-#include "LargeView.h"
 #include "MasterStrip.h"
 #include "TrackStrip.h"
 #include "synth/mix/Mixer.h"
@@ -22,9 +21,7 @@ public:
     // come and go while the song plays. Call it before show().
     void findUsedPlaces(const Song&);
     void showMeters(const MeterPlaces&);
-    // Of the effect in this place, which counts as in PlaceOfEffect.h. Without All FX when there is another way back
-    // beside the settings of that effect.
-    void showPicture(juce::Component&, int place, bool hasWayBack);
+    void showPicture(juce::Component&, int place); // Of the effect in this place, which counts as in PlaceOfEffect.h.
     void showAllSends(); // Takes the picture away.
     bool hasFocusAtPicture() const;
     std::function<void()> onWayBack = [] {}; // All FX was pressed.
