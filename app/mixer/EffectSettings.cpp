@@ -300,6 +300,11 @@ juce::String ratioText(int halves)
     return juce::String(halves / 2) + (halves % 2 == 0 ? ":1" : ".5:1");
 }
 
+juce::String trackOrOff(int number)
+{
+    return number == 0 ? juce::String{"Off"} : "Track " + juce::String(number);
+}
+
 EffectKind compressor()
 {
     EffectKind kind{
@@ -320,6 +325,14 @@ EffectKind compressor()
             {{duration<&Compressor::release>("release_ms", "Release",
                                              "How long it takes to come back after a loud sound")}},
             {{setting<&Compressor::gain>("gain", "Gain", "Makes everything that goes through louder again", gainText)}},
+            {{setting<&Compressor::mix>("mix", "Mix",
+                                        "How much of the squashed sound you hear. The rest is the sound as it came in",
+                                        percent)}},
+            {{setting<&Compressor::sidechain>(
+                "sidechain", "Sidechain",
+                "The track that decides how much gets quieter, also while it is muted. So a kick can push a bass down "
+                "with each hit. Off, the sound that goes through decides",
+                trackOrOff)}},
         },
         "Tracks go through this effect together"};
     kind.width = sharkCompressorWidth;

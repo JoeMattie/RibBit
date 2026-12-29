@@ -734,6 +734,36 @@ TEST_CASE("pictures of the pedal of the maximizer, alone and on the page")
     keepToLookAt(pedal("Master 4"), "maximizer-alone-off", 4.0f);
 }
 
+TEST_CASE("pictures of a bass that ducks with each kick, on the pedal and in the large view")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songForLargeViews()).ok());
+    const Compressor ducking{.threshold = CompressorThreshold{-24}, .sidechain = CompressorSidechain{1}};
+    for (const auto& command : {setEffect(2, NoEffect{}), setEffect(3, ducking), setSend(0, 3, Volume{0})})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    test::find<juce::Button>(page, "Show FX 4").onClick();
+    test::letTimeGoBy(300);
+    const auto keepSizes = [&](const juce::String& name) {
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, name + "-" + juce::String(size.x) + "x" + juce::String(size.y));
+            keepToLookAt(page, name + "-" + juce::String(size.x) + "x" + juce::String(size.y) + "-sharp", 2.0f);
+        }
+    };
+    keepSizes("sidechain-pedal");
+    test::find<juce::Button>(page, "Edit FX 4").onClick();
+    rig.app.workspace.togglePlay();
+    for (int step = 0; step < 44; ++step) {
+        rig.run(test::Rig::framesPerStep);
+        if (step % 4 == 3)
+            test::letTimeGoBy(60);
+    }
+    keepSizes("sidechain-large");
+}
+
 TEST_CASE("pictures of the large views of a compressor and of a filter while a song plays")
 {
     for (const auto& [kind, place] : {std::pair{"compressor", "FX 4"}, {"filter", "FX 5"}}) {
