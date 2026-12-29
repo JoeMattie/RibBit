@@ -1,9 +1,12 @@
 #include "core/edit/Editor.h"
+#include "core/edit/EffectGoalCommands.h"
 #include "core/edit/InstrumentCommands.h"
+#include "core/edit/MoveEffect.h"
 #include "core/edit/SavedSoundCommands.h"
 #include "core/edit/SlotCommands.h"
 #include "core/edit/SongCommands.h"
 #include "core/edit/TrackLockCommands.h"
+#include "core/model/Racks.h"
 #include "core/playback/Sequencer.h"
 #include "tests/support/Songs.h"
 
@@ -196,7 +199,7 @@ Command anySongEdit(Dice& dice, const Song& song)
     // Songs that keep growing would make the test slow and find nothing more.
     if (song.patterns.size() > 20)
         return removePattern(pattern);
-    switch (dice.between(0, 34)) {
+    switch (dice.between(0, 36)) {
     case 0: return addColumn(anyPlace());
     case 1: return copyColumn(anyPlace());
     case 2: return removePattern(pattern);
@@ -237,6 +240,9 @@ Command anySongEdit(Dice& dice, const Song& song)
     case 31: return setTrackGroupVolume(dice.between(0, rowCount), Volume{dice.between(0, 100)});
     case 32: return setTrackGroupMuted(dice.between(0, rowCount), dice.oneIn(2));
     case 33: return setTrackGroupSolo(dice.between(0, rowCount), dice.oneIn(2));
+    case 34:
+        return setEffectGoal(dice.between(0, effectPlaceCount), ToEffect{dice.between(0, effectPlaceCount)});
+    case 35: return moveEffect(dice.between(0, allEffectPlaceCount), dice.between(0, allEffectPlaceCount));
     default: return renameSong("Song " + std::to_string(dice.between(0, 999)));
     }
 }

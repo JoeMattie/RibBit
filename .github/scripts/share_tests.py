@@ -1,46 +1,38 @@
 #!/usr/bin/env python3
-"""Shares the tests of a build among three machines, and checks afterwards that each test ran exactly once.
+"""Shares the test programs of a build among five machines, and checks afterwards that each test ran exactly once.
 
-  share_tests.py share <folder>   writes share-1.txt, share-2.txt and share-3.txt, with one test in each line
+  share_tests.py share <folder>   writes programs-1.txt to programs-5.txt, with the programs that each machine compiles,
+                                  and share-1.txt to share-5.txt, with the tests that it then runs, one in each line
   share_tests.py check <folder>   compares the build with what the machines ran, and prints a report in Markdown
 
-The folder has tests.json, which is what "ctest --show-only=json-v1" says about the build. For the check it also has
-ran-1.xml, ran-2.xml and ran-3.xml, which "ctest --output-junit" wrote on the machines.
+The folder has tests.json, which is what "ctest --show-only=json-v1" says about the build. To share, it is the build
+folder itself, and no test program needs to be there yet. For the check it also has ran-1.xml to ran-5.xml, which
+"ctest --output-junit" wrote on the machines.
 """
 
 import json
+import re
 import sys
 import xml.etree.ElementTree as ElementTree
 from collections import Counter, namedtuple
 from pathlib import Path
 
-MACHINES = 3  # The matrix in build.yml has as many. If one of the two changes alone, the check fails.
+# What each machine compiles and runs, so that all end at about the same time. From the runs for test releases 64 to 66,
+# with four compilers and four tests at once. The first machine compiles less, because it has the two longest tests,
+# clicks_tests and synth_tests. A program that is not here goes to the last machine.
+PROGRAMS = [
+    ["synth_tests", "clicks_tests", "live_tests", "sound_tests", "timing_tests"],
+    ["app_files_tests", "app_sound_tests", "editing_tests"],
+    ["app_controls_tests", "app_midi_tests", "songfile_tests", "endtoend_tests"],
+    ["app_mixer_tests", "app_shell_tests", "app_songs_tests", "app_patterns_tests", "app_look_tests"],
+    ["app_synth_tests", "app_grid_tests", "app_about_tests", "core_tests", "export_tests"],
+]
+# The matrix in build.yml has as many. If one of the two changes alone, the check fails.
+MACHINES = range(1, len(PROGRAMS) + 1)
 
-# Seconds on a machine of GitHub with four tests at once, from a run on 2026-12-27. Only so that no machine waits long
-# for another: a test that is missing here or has become slower still runs. The log of a run has the times of all tests.
-SLOW = {
-    "app_songs_tests_MouseTest": 54,
-    "app_songs_tests_SongOnPageTest": 50,
-    "app_midi_tests_MixOnPageTest": 42,
-    "synth_tests": 40,
-    "songfile_tests_RealFilesTest": 35,
-    "app_grid_tests_RaisedNoteTest": 34,
-    "app_controls_tests": 32,
-    "app_controls_tests_MelodyTest": 30,
-    "app_grid_tests": 29,
-    "app_files_tests": 28,
-    "songfile_tests_slow_failing_copies": 28,
-    "app_files_tests_FilesPageTest": 27,
-    "app_files_tests_RecoveredPlaceTest": 27,
-    "songfile_tests_SpareCopiesTest": 25,
-    "app_files_tests_OwnSoundsTest": 24,
-    "songfile_tests": 23,
-    "sound_tests": 22,
-    "songfile_tests_slow_more_people": 21,
-    "app_controls_tests_ChosenSoundTest": 20,
-    "app_files_tests_RealDiskTest": 20,
-}
-OTHERS = 7
+# A line in the files that CMake writes for ctest: add_test([=[windows_mp3]=] "D:/build/export/export_tests.exe" ...
+# ctest itself does not name a program that is not there yet.
+ADD_TEST = re.compile(r'^add_test\((?:\[=*\[|")(.+?)(?:\]=*\]|") "([^"]+)"', re.MULTILINE)
 
 Ran = namedtuple("Ran", "test machine seconds result")
 PASSED, LEFT_OUT = "passed", "left out"
@@ -53,15 +45,28 @@ def tests_of_build(folder):
     return tests
 
 
-def share(tests):
-    """The longest first, each to the machine with the least to do."""
-    shares = [[] for _ in range(MACHINES)]
-    seconds = [0] * MACHINES
-    for test in sorted(tests, key=lambda test: -SLOW.get(test, OTHERS)):
-        machine = seconds.index(min(seconds))
-        shares[machine].append(test)
-        seconds[machine] += SLOW.get(test, OTHERS)
+def programs_of_tests(folder):
+    """Which program of the build a test starts. The other tests are scripts."""
+    lists = [file.read_text(encoding="utf-8") for file in folder.rglob("CTestTestfile.cmake")]
+    commands = {test: Path(command) for text in lists for test, command in ADD_TEST.findall(text)}
+    return {test: command.stem for test, command in commands.items() if command.is_relative_to(folder.resolve())}
+
+
+def share(tests, program_of):
+    """The programs and the tests of each machine. All tests of a program go where it is compiled."""
+    machine_of = {program: machine for machine, own in enumerate(PROGRAMS) for program in own}
+    shares = [(set(), []) for _ in PROGRAMS]
+    for test in tests:
+        program = program_of.get(test)
+        programs, own_tests = shares[machine_of.get(program, -1)]
+        own_tests.append(test)
+        if program:
+            programs.add(program)
     return shares
+
+
+def write_lines(file, lines):
+    file.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8", newline="\n")
 
 
 def result_of(case):
@@ -76,7 +81,7 @@ def result_of(case):
 
 def read_ran(folder):
     return [Ran(case.get("name"), machine, float(case.get("time")), result_of(case))
-            for machine in range(1, MACHINES + 1)
+            for machine in MACHINES
             if (file := folder / f"ran-{machine}.xml").is_file()
             for case in ElementTree.parse(file).getroot().iter("testcase")]
 
@@ -99,7 +104,7 @@ def report(tests, ran):
            f"**All {len(tests)} tests of the build ran exactly once.** "
            f"{results[PASSED]} passed, {results[LEFT_OUT]} left themselves out.")
     yield from ("", *(f"- {problem}" for problem in found), "", "| Machine | Tests | Seconds |", "|---|---|---|")
-    for machine in range(1, MACHINES + 1):
+    for machine in MACHINES:
         own = [each.seconds for each in ran if each.machine == machine]
         yield f"| {machine} | {len(own)} | {sum(own):.0f} |"
     yield from ("", "<details><summary>Every test, the slowest first</summary>", "",
@@ -113,8 +118,9 @@ def main(command, folder):
     folder = Path(folder)
     tests = tests_of_build(folder)
     if command == "share":
-        for number, part in enumerate(share(tests), 1):
-            (folder / f"share-{number}.txt").write_text("\n".join(part) + "\n", encoding="utf-8", newline="\n")
+        for machine, (programs, own_tests) in zip(MACHINES, share(tests, programs_of_tests(folder))):
+            write_lines(folder / f"programs-{machine}.txt", sorted(programs))
+            write_lines(folder / f"share-{machine}.txt", own_tests)
     elif command == "check":
         ran = read_ran(folder)
         print("\n".join(report(tests, ran)))

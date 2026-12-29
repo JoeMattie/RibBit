@@ -27,6 +27,7 @@ public:
     void danceTo(std::optional<int> halfSteps);
     void showPump(bool);                         // What the pumping does to the sound, in place of the frogs.
     void showRound(const HeardRound::Picture&); // For that.
+    void glow(float strength); // The rings of a pumper, which go with the beat of the song, from 0 to 1.
     bool hasOcean() const { return std::holds_alternative<Reverb>(shown); }
     bool hasNeedle() const { return pedal != nullptr && !pedal->gauge.isEmpty(); }
     void showNeedle(float decibels); // How loud a reverb or an amp is at this moment, on its gauge.

@@ -1,6 +1,7 @@
 set(sources
     AutomationCommands.cpp
     Editor.cpp
+    EffectGoalCommands.cpp
     InstrumentCommands.cpp
     MoveEffect.cpp
     NewPattern.cpp
@@ -15,6 +16,7 @@ set(tests
     tests/AutomationCommandsTest.cpp
     tests/EditorTest.cpp
     tests/EditWhilePlayingTest.cpp
+    tests/EffectGoalCommandsTest.cpp
     tests/HistoryTest.cpp
     tests/InstrumentCommandsTest.cpp
     tests/MoveEffectTest.cpp

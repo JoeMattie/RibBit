@@ -359,6 +359,42 @@ TEST_CASE("one notch of the wheel is 1 dB wherever the pointer stands, and only 
     CHECK(rig.threshold() == --expected);
 }
 
+TEST_CASE("Mix and Sidechain stand beside the sound, change the song like the pedal, and one drag is one step to undo")
+{
+    CompressorRig rig;
+    rig.open();
+    const auto compressor = [&] { return std::get<Compressor>(rig.app.editor.song().effects[3]); };
+    for (const char* name : {"Mix", "Sidechain"}) {
+        CAPTURE(name);
+        const Compressor before{.mix = CompressorMix{40}, .sidechain = CompressorSidechain{3}};
+        rig.set(4, before);
+        auto& box = test::find<mixer::SliderBox>(*rig.picture(), name);
+        auto& onPedal = rig.setting(4, name, "Compressor");
+        CHECK(rig.picture()->getLocalBounds().contains(box.getBounds()));
+        CHECK_FALSE(box.getBounds().intersects(rig.picture()->plot()));
+        CHECK_FALSE(box.getBounds().intersects(rig.picture()->bar()));
+        CHECK(box.amount() == onPedal.amount());
+
+        FaderMouse{box}.drag(-300);
+        rig.deliverChanges();
+        Compressor expected = before;
+        if (juce::String{name} == "Mix")
+            expected.mix = CompressorMix{100};
+        else
+            expected.sidechain = CompressorSidechain{16};
+        CHECK(compressor() == expected);
+        CHECK(onPedal.amount() == box.amount());
+        rig.app.workspace.undo();
+        rig.deliverChanges();
+        CHECK(compressor() == before);
+
+        FaderMouse{onPedal}.turnWheel(-1);
+        rig.deliverChanges();
+        CHECK(box.amount() == onPedal.amount());
+        CHECK(compressor() != before);
+    }
+}
+
 TEST_CASE("the line goes into an armed automation note, and its name gets the purple edge")
 {
     CompressorRig rig;
@@ -414,7 +450,7 @@ TEST_CASE("while a song plays, the line stands where automation has the threshol
 TEST_CASE("what a compressor leaves is grey, what it takes away stands over that in orange, and the bar shows both")
 {
     mixer::SquashHistory history;
-    mixer::CompressorPicture picture{history, threshold()};
+    mixer::CompressorPicture picture{history};
     picture.setSize(1248, height);
     const auto plot = picture.plot();
     const auto isAt = [&](const juce::Image& image, float decibels, juce::Colour colour) {
@@ -455,18 +491,23 @@ TEST_CASE("what a compressor leaves is grey, what it takes away stands over that
 TEST_CASE("the words of the picture of a compressor have room beside each other")
 {
     mixer::SquashHistory history;
-    mixer::CompressorPicture picture{history, threshold()};
+    mixer::CompressorPicture picture{history};
     picture.setSize(1248, height);
     const auto label = look::font::label(), number = look::font::heading();
-    CHECK(mixer::loudestInWords(std::nullopt).isEmpty());
+    CHECK(mixer::loudestInWords(std::nullopt, 0).isEmpty());
     const auto minus = juce::String::charToString(0x2212);
-    CHECK(mixer::loudestInWords(mixer::SquashHistory::Loudest{-1.14f, 0.96f}) ==
-          "Loudest before " + minus + "1.1 dB, after +1.0 dB");
-    const auto widest = mixer::loudestInWords(mixer::SquashHistory::Loudest{-35.9f, -35.9f});
+    const mixer::SquashHistory::Loudest some{-1.14f, 0.96f};
+    CHECK(mixer::loudestInWords(some, 0) == "Loudest before " + minus + "1.1 dB, after +1.0 dB");
+    CHECK(mixer::loudestInWords(some, 1) == "Loudest in Track 1 " + minus + "1.1 dB, out +1.0 dB");
     const int threeSecondsAgo = picture.plot().getRight() - picture.plot().getWidth() * 3 / 4;
-    CHECK(picture.plot().getX() + widthOf(label, widest) + 12 <= threeSecondsAgo - widthOf(label, "3 s ago") / 2);
-    CHECK(widthOf(label, "Squashed") + 4 <= picture.getWidth() - picture.plot().getRight());
-    CHECK(widthOf(number, minus + "36.0 dB") <= picture.getWidth() - picture.plot().getRight());
+    for (const int track : {0, trackCount}) {
+        const auto widest = mixer::loudestInWords(mixer::SquashHistory::Loudest{-35.9f, -35.9f}, track);
+        CHECK(picture.plot().getX() + widthOf(label, widest) + 12 <= threeSecondsAgo - widthOf(label, "3 s ago") / 2);
+    }
+    const auto& sidechain = test::find<mixer::SliderBox>(picture, "Sidechain");
+    CHECK(widthOf(label, "Squashed") + 4 <= picture.getWidth() - sidechain.getRight());
+    CHECK(widthOf(number, minus + "36.0 dB") <= picture.getWidth() - sidechain.getRight());
+    CHECK(widthOf(label, "Sidechain") + 6 + widthOf(number, "Track 16") <= sidechain.getWidth() - 12);
     const int insideLabel = picture.threshold().labelArea().getWidth() - 16;
     CHECK(widthOf(label, "Threshold") + 6 + widthOf(number, threshold().text(-36)) <= insideLabel);
 }
@@ -507,6 +548,11 @@ TEST_CASE("the sound runs by while the song plays, and only while the large view
     {
         rig.set(5, Compressor{});
         rig.press("Edit FX 5");
+        CHECK(squashed() == 0);
+    }
+    SUBCASE("another Sidechain begins empty, too, because that is another sound")
+    {
+        rig.set(4, Compressor{.threshold = CompressorThreshold{-36}, .sidechain = CompressorSidechain{9}});
         CHECK(squashed() == 0);
     }
     SUBCASE("so does a Mixer that closes")
