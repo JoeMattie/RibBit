@@ -2,6 +2,7 @@
 #include "core/edit/InstrumentCommands.h"
 #include "core/edit/SlotCommands.h"
 #include "core/edit/SongCommands.h"
+#include "core/model/Racks.h"
 #include "synth/engine/LiveEngine.h"
 #include "tests/support/AllocationCount.h"
 #include "tests/support/Songs.h"
@@ -454,6 +455,26 @@ TEST_CASE("what goes into a delay goes to the screen while that one is watched, 
     CHECK(watched.takeNew().empty());
 }
 
+TEST_CASE("what goes into a delay of Master goes to the screen, also when no track sends anything")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Delay{})).ok());
+    REQUIRE(editor.apply(setMasterEffect(3, Delay{})).ok());
+    Rig rig(editor);
+    WatchedSends& watched = rig.engine.watchedSends();
+    watched.watch(3);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(watched.takeNew() == std::vector<SentPiece>(20, SentPiece{.stepSeconds = 0.125f}));
+
+    watched.watch(effectPlaceCount + 3);
+    rig.loudestOf(4800);
+    const auto pieces = watched.takeNew();
+    REQUIRE(pieces.size() == 20);
+    CHECK(std::ranges::max(pieces, {}, &SentPiece::left).left > 0.1f);
+}
+
 TEST_CASE("with what goes into a delay, the screen gets how long a step is at every speed and sample rate")
 {
     Editor editor;
@@ -528,6 +549,67 @@ TEST_CASE("the screen gets how loud an amp is, in the rack and on Master, and no
     rig.engine.takeReverbLoudness(); // Of the time before.
     rig.loudestOf(4800);
     CHECK(rig.engine.takeReverbLoudness() == LoudnessOfPlaces{});
+}
+
+TEST_CASE("the screen gets what a compressor and a reverb of four tracks do, in the places of these four")
+{
+    Editor editor;
+    const int first = firstPlaceOf(rackOfGroup(1));
+    REQUIRE(editor.apply(setSlot(0, {5, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffectAt(first + 1, Compressor{.threshold = CompressorThreshold{-36}})).ok());
+    REQUIRE(editor.apply(setEffectAt(first + 3, Reverb{})).ok());
+    Rig rig(editor);
+    rig.engine.watchCompressors(true);
+    rig.engine.watchReverbs(true);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    const SquashOfPlaces squash = rig.engine.takeSquash();
+    CHECK(squash[static_cast<std::size_t>(first) + 1] > 1);
+    CHECK(std::ranges::count(squash, 0.0f) == allEffectPlaceCount - 1);
+    const LoudnessOfPlaces loudness = rig.engine.takeReverbLoudness();
+    CHECK(loudness[static_cast<std::size_t>(first) + 3] > 0);
+    CHECK(std::ranges::count(loudness, 0.0f) == allEffectPlaceCount - 1);
+
+    REQUIRE(editor.apply(setEffectAt(first + 1, NoEffect{})).ok()); // The needle goes back, though no other effect...
+    REQUIRE(editor.apply(setEffectAt(first + 3, NoEffect{})).ok()); // ...is there any more.
+    rig.engine.setSong(editor.snapshot());
+    rig.loudestOf(480);
+    rig.engine.takeSquash();
+    rig.engine.takeReverbLoudness();
+    rig.loudestOf(480);
+    CHECK(rig.engine.takeSquash() == SquashOfPlaces{});
+    CHECK(rig.engine.takeReverbLoudness() == LoudnessOfPlaces{});
+}
+
+TEST_CASE("the screen gets how far a gate of four tracks is open, in its own place and in no other")
+{
+    Editor editor;
+    const Gate soonOpen{.threshold = GateThreshold{GateThreshold::lowest}};
+    for (int each = 0; each < rowCount; ++each)
+        REQUIRE(editor.apply(setEffectAt(firstPlaceOf(rackOfGroup(each)) + 2, soonOpen)).ok());
+    int row = 0;
+    SUBCASE("tracks 1 to 4") {}
+    SUBCASE("tracks 5 to 8") { row = 1; }
+    SUBCASE("tracks 13 to 16") { row = 3; }
+    REQUIRE(editor.apply(setSlot(0, {row * tracksInPattern + 1, 0}, Note{})).ok());
+    const int place = firstPlaceOf(rackOfGroup(row)) + 2;
+    Rig rig(editor);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(rig.engine.takeGateOpenings() == OpeningOfPlaces{}); // Nobody looks.
+
+    rig.engine.watchGates(true);
+    rig.loudestOf(480);
+    const OpeningOfPlaces openings = rig.engine.takeGateOpenings();
+    CHECK(openings[static_cast<std::size_t>(place)] == 1);
+    CHECK(std::ranges::count(openings, 0.0f) == allEffectPlaceCount - 1);
+
+    REQUIRE(editor.apply(switchEffectAt(place, false)).ok());
+    rig.engine.setSong(editor.snapshot());
+    rig.loudestOf(480);
+    rig.engine.takeGateOpenings();
+    rig.loudestOf(480);
+    CHECK(rig.engine.takeGateOpenings() == OpeningOfPlaces{});
 }
 
 TEST_CASE("the screen gets how much a pumper on Master ducks the song, and nothing while it is off")

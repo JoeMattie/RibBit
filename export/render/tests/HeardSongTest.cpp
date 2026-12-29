@@ -314,6 +314,25 @@ TEST_CASE("an effect of four tracks that is turned down or off adds no silence a
     CHECK(exported(song).left.size() > dry.left.size() + 44100);
 }
 
+TEST_CASE("an effect of four tracks that is off stays in the export when an automation note switches it on")
+{
+    Song song = twoRows();
+    song.trackGroups[1].effects[2] = TrackFilter{.type = TrackFilter::Type::high, .isOn = false};
+    const auto switchedBy = [&song](std::size_t pattern, const std::string& name) {
+        Song automated = song;
+        automated.patterns.at(pattern).automation[{0, 0}].changes[name] = std::string("on");
+        return withoutSilentTracks(automated).trackGroups[1].effects[2];
+    };
+    CHECK(withoutSilentTracks(song).trackGroups[1].effects[2] == Effect{NoEffect{}});
+    CHECK(switchedBy(0, "group.2.effect.3.filter.on") == song.trackGroups[1].effects[2]);
+    CHECK(switchedBy(1, "own_group.effect.3.filter.on") == song.trackGroups[1].effects[2]);
+    for (const char* other : {"group.1.effect.3.filter.on", "group.2.effect.2.filter.on", "effect.3.filter.on",
+             "master.effect.3.filter.on", "own_group.effect.2.filter.on"}) {
+        CAPTURE(other);
+        CHECK(switchedBy(1, other) == Effect{NoEffect{}});
+    }
+}
+
 TEST_CASE("only tracks with notes that play are named as left out, with the reason")
 {
     Song song = twoTracks();

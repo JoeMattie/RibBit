@@ -1,6 +1,7 @@
 #include "../Messages.h"
 #include "../controls/Rig.h"
 #include "../HiddenWindow.h"
+#include "core/model/Racks.h"
 #include "files/OwnPresetsOnDisk.h"
 #include "files/Paths.h"
 #include "grid/GridPicture.h"
@@ -170,8 +171,6 @@ TEST_CASE("pictures of the page to check by eye")
     rig.keepInEverySize("playing-about-notice");
     pressText(*rig.page, "Mixer");
     rig.keepInEverySize("playing-mixer-open");
-    click(*rig.page, "Options");
-    rig.keepInEverySize("mixer-and-options-open");
 }
 
 TEST_CASE("pictures of the two rows of controls: the mixer closed and open, the back of a pattern, a panel, messages")
@@ -184,6 +183,11 @@ TEST_CASE("pictures of the two rows of controls: the mixer closed and open, the 
     rig.keepInEverySize("rows");
     pressText(*rig.page, "Mixer");
     rig.keepInEverySize("rows-mixer-open");
+    REQUIRE(workspace.change(setMasterEffect(0, Compressor{})));
+    rig.deliverChanges();
+    rig.keepInEverySize("rows-mixer-master");
+    workspace.undo(); // It has a button Edit of its own.
+    rig.deliverChanges();
     pressText(*rig.page, "Edit");
     rig.keepInEverySize("rows-synth-open");
     pressText(*rig.page, "Close");
@@ -273,6 +277,58 @@ TEST_CASE("pictures of the page with Record on, and while it records")
     CHECK(workspace.cursor() == SlotPosition{3, workspace.playhead().step});
     CHECK_FALSE(find(*rig.page, "Cut").isEnabled());
     rig.keepInEverySize("recording");
+}
+
+TEST_CASE("pictures of the row above the effects: a Pumper, an EQ, an empty place, and a message over it")
+{
+    PageWithNotes rig;
+    int place = 0;
+    for (const auto& effect : {Effect{Pumper{}}, Effect{Compressor{}}, Effect{Reverb{}}, Effect{Eq{}}})
+        REQUIRE(rig.app.workspace.change(setEffect(place++, effect)));
+    pressText(*rig.page, "Mixer");
+    deliverMessages();
+    rig.deliverChanges();
+    rig.keepInEverySize("effect-row-pumper");
+    for (const auto& [presses, name] : {std::pair{3, "effect-row-eq"}, {1, "effect-row-empty"}}) {
+        for (int press = 0; press < presses; ++press)
+            find(*rig.page, "Next effect").onClick();
+        letTimeGoBy(300);
+        rig.keepInEverySize(name);
+    }
+    rig.app.workspace.showSide(PatternSide::automation);
+    rig.app.workspace.say("An automation note cannot change this. Switch Armed off first.");
+    rig.keepInEverySize("effect-row-message");
+}
+
+TEST_CASE("pictures of the presets for effects: the name in the row, the list, the list below an open EQ, four tracks")
+{
+    PageWithNotes rig;
+    REQUIRE(rig.app.workspace.change(setEffect(1, Pumper{})));
+    REQUIRE(rig.app.workspace.change(setEffect(2, Eq{})));
+    pressText(*rig.page, "Mixer");
+    click(*rig.page, "Next effect");
+    rig.keepInEverySize("presets-row");
+    click(*rig.page, "Preset: On every beat");
+    rig.keepInEverySize("presets-list");
+    pressText(*rig.page, "Deep");
+    REQUIRE(rig.app.workspace.change(setEffect(1, Pumper{.depth = PumperDepth{90}})));
+    rig.deliverChanges();
+    rig.keepInEverySize("presets-list-changed");
+    click(*rig.page, "Next effect");
+    pressText(*rig.page, "Back to the pedals");
+    click(*rig.page, "Edit FX 3");
+    click(*rig.page, "Preset: Flat");
+    pressText(*rig.page, "More bass");
+    rig.keepInEverySize("presets-list-eq");
+
+    click(*rig.page, "Tracks 13-16 rack");
+    for (int presses = 0; presses < 3; ++presses)
+        click(*rig.page, "Next effect");
+    REQUIRE(rig.app.workspace.change(setEffectAt(firstPlaceOf(Rack::group4) + 3, Tremolo{})));
+    rig.deliverChanges();
+    rig.keepInEverySize("presets-row-of-four-tracks");
+    click(*rig.page, "Preset: Gentle");
+    rig.keepInEverySize("presets-list-of-four-tracks");
 }
 
 TEST_CASE("pictures of the page at half speed")
@@ -384,22 +440,22 @@ TEST_CASE("pictures of Play and Clear: greyed out, and with the ring that shows 
     rig.keepInEverySize("clear-greyed-out");
 }
 
-TEST_CASE("pictures of all hotkeys, with the pointer on the field beside Cut")
+TEST_CASE("pictures of all hotkeys, with the pointer on the field beside Cut or on the one of the open mixer")
 {
     for (const bool playsNotes : {false, true}) {
         PageWithNotes rig;
         rig.app.toggles.setComputerKeysPlayNotes(playsNotes);
-        const auto keep = [&rig](const juce::String& name) {
+        const auto keep = [&rig](const char* fieldIsBefore, float x, const juce::String& name) {
             HiddenWindow window{*rig.page};
-            for (const float x : {600.0f, -14.0f}) // It comes from somewhere else, or JUCE does not say that it enters.
-                window.releaseAt(find(*rig.page, "Cut"), {x, 22.0f}, juce::Time::currentTimeMillis());
+            for (const float from : {600.0f, x}) // It comes from somewhere else, or JUCE does not say that it enters.
+                window.releaseAt(find(*rig.page, fieldIsBefore), {from, 22.0f}, juce::Time::currentTimeMillis());
             deliverMessages();
             rig.keepInEverySize(name);
         };
         const juce::String name = playsNotes ? "hotkeys-beside-piano" : "hotkeys";
-        keep(name);
+        keep("Cut", -14.0f, name);
         pressText(*rig.page, "Mixer");
-        keep(name + "-mixer-open");
+        keep("Next effect", 123.0f, name + "-mixer-open");
     }
 }
 

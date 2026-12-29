@@ -934,7 +934,7 @@ TEST_CASE("a song with an amp opens, and is written back as it is")
 
 TEST_CASE("only a song with an amp gets its number, also beside a tube drive")
 {
-    CHECK(ampVersion > tremoloVersion); // Releases that know no amp read up to this one, and say that a song is newer.
+    CHECK(ampVersion > groupEffectsVersion); // Releases without the amp read up to this one, and call the song newer.
     CHECK(songFile.version >= ampVersion);
     Song song = opened(test::songWithTubeDrive()).song;
     song.effects[3] = Amp{.isOn = false};

@@ -198,7 +198,6 @@ EffectKind delay()
     result.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
         return std::make_unique<SentView<EchoPicture>>(context);
     };
-    result.isLargeOnlyInRack = true;
     return result;
 }
 
@@ -256,7 +255,6 @@ EffectKind reverb()
     result.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
         return std::make_unique<SentView<WavePicture>>(context);
     };
-    result.isLargeOnlyInRack = true;
     return result;
 }
 

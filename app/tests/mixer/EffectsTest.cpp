@@ -1122,10 +1122,10 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
         }
         return static_cast<int>(places.size());
     };
-    // Each track has a fader, a number, MUTE and SOLO beside its sends. Four tracks together have the same without
-    // sends, and Master the first two and its places. The name of each place leads to its effect, because not all of
+    // Each track has a fader, a number, MUTE and SOLO beside its sends. Four tracks together have the same beside their
+    // places, and Master the first two and its places. The name of each place leads to its effect, because not all of
     // them are in view.
-    constexpr int inTracks = trackCount * (effectPlaceCount + 4), inGroups = rowCount * 4;
+    constexpr int inTracks = trackCount * (effectPlaceCount + 4), inGroups = rowCount * (chainPlaceCount + 4);
     CHECK(check(rig.board()) == inTracks + inGroups + 2 + chainPlaceCount + effectPlaceCount);
     // Two delays with a glass, a reverb with Sync and a glass, a tremolo with Sync, a filter with three types and a
     // glass, a tube drive, a gate, and a compressor with its glass and Edit. Each has On and Remove.
