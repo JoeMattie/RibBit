@@ -64,6 +64,7 @@ private:
 
     TonePlot plot() const { return TonePlot{getLocalBounds()}; }
     juce::Point<float> pointOf(int band) const;
+    bool isOff(int band) const { return shown.bands[static_cast<size_t>(band)].type == EqBand::Type::off; }
     juce::Point<float> visiblePointOf(int band) const;
     void workOut();
 

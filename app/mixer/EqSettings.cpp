@@ -170,7 +170,7 @@ EffectSetting slopeOfBand(const char* id)
     EffectSetting setting{
         id,
         "Slope",
-        "How steeply the tones beyond the frequency get quieter",
+        "How much quieter the tones beyond the frequency get with each octave",
         0,
         static_cast<int>(EqBand::Slope::of48),
         [](const Effect& effect) { return static_cast<int>(bandIn<number>(effect).slope); },
@@ -180,7 +180,7 @@ EffectSetting slopeOfBand(const char* id)
     setting.explanationNow = [](const Effect& effect) -> juce::String {
         const auto type = bandIn<number>(effect).type;
         if (hasSlope(type))
-            return "How steeply the tones beyond the frequency get quieter.";
+            return "How much quieter the tones beyond the frequency get with each octave.";
         return isBandOn<number>(effect) ? "A " + textOf(type) + " has no Slope. A Pass has one." : whileOff;
     };
     return setting;
@@ -233,6 +233,33 @@ EffectRow bandsInRow(std::index_sequence<number...>)
     ((row.settings[number].exactText = offOrExact<setting, number>), ...);
     return row;
 }
+
+template <size_t number>
+bool isShelf(const Effect& effect)
+{
+    return hasShift(bandIn<number>(effect).type);
+}
+
+template <size_t number>
+bool isNoShelf(const Effect& effect)
+{
+    return !isShelf<number>(effect);
+}
+
+template <size_t... number>
+EffectRow slopeOrShift(std::index_sequence<number...> bands)
+{
+    auto row = bandsInRow<&EqBandSettings::slope>(bands);
+    ((row.settings[number].isShown = isNoShelf<number>), ...);
+    for (auto& slope : row.settings)
+        slope.text = [](int place) {
+            return juce::String(decibelsPerOctave(static_cast<EqBand::Slope>(place))) + " dB";
+        };
+    auto shifts = bandsInRow<&EqBandSettings::shift>(bands);
+    ((shifts.settings[number].isShown = isShelf<number>), ...);
+    row.settings.insert(row.settings.end(), shifts.settings.begin(), shifts.settings.end());
+    return row;
+}
 } // namespace
 
 const std::array<EqBandSettings, Eq::bandCount>& eqBandSettings()
@@ -258,6 +285,7 @@ std::vector<EffectRow> eqRows()
                                 bandsInRow<&EqBandSettings::gain>(bands), bandsInRow<&EqBandSettings::q>(bands)};
     for (auto& frequency : rows[1].settings)
         frequency.name = "Freq";
+    rows.push_back(slopeOrShift(bands));
     return rows;
 }
 

@@ -117,6 +117,16 @@ TEST_CASE("each setting of a band changes only what it is called")
         rig.inHand(band, "Q").setValue(0, juce::sendNotificationSync);
         changed.q = EqQ{EqQ::lowest};
         CHECK(rig.eq() == expected);
+        changed.type = EqBand::Type::lowPass;
+        rig.change(expected);
+        rig.inHand(band, "Slope").setValue(3, juce::sendNotificationSync);
+        changed.slope = EqBand::Slope::of48;
+        CHECK(rig.eq() == expected);
+        changed.type = EqBand::Type::highShelf;
+        rig.change(expected);
+        rig.inHand(band, "Shift").setValue(-40, juce::sendNotificationSync);
+        changed.shift = EqShift{-40};
+        CHECK(rig.eq() == expected);
     }
 }
 

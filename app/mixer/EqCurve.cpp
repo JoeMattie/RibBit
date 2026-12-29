@@ -9,6 +9,7 @@ namespace iconsequence::mixer {
 namespace {
 constexpr float betweenColumns = 2.0f;
 constexpr float dragForStepOfQ = 6.0f;
+constexpr float faintPoint = 0.45f; // The point of a band that is off, so that a person can find it again.
 
 juce::String titleOf(int band)
 {
@@ -94,10 +95,12 @@ void EqCurve::setSampleRate(double rate)
     repaint();
 }
 
-// At its frequency, a Low pass or a High pass is as loud as its Q says.
+// At its frequency, a Low pass or a High pass is as loud as its Q says. A band that is off changes nothing.
 juce::Point<float> EqCurve::pointOf(int number) const
 {
     const auto& band = shown.bands[static_cast<size_t>(number)];
+    if (isOff(number))
+        return plot().placeOf(band.frequency.value(), 0);
     const double decibels = hasGain(band.type) ? band.gain.value() / 2.0 : 20 * std::log10(band.q.value() / 10.0);
     return plot().placeOf(band.frequency.value(), decibels);
 }
@@ -123,10 +126,14 @@ void EqCurve::mouseMove(const juce::MouseEvent& event)
     if (underWheel && underWheel->pointer.getDistanceFrom(event.position) >= point::slip)
         underWheel.reset(); // A turn of the wheel alone moves a mouse by a pixel or so.
     const auto band = bandAt(event.position);
-    setMouseCursor(band ? juce::MouseCursor::UpDownLeftRightResizeCursor : juce::MouseCursor::NormalCursor);
+    const bool canMove = band && !isOff(*band);
+    setMouseCursor(canMove ? juce::MouseCursor::UpDownLeftRightResizeCursor : juce::MouseCursor::NormalCursor);
     if (!band)
         return setTooltip({});
     const auto index = static_cast<size_t>(*band);
+    if (!canMove)
+        return setTooltip(titleOf(*band) + " is off. Another Type on the pedal switches it on." +
+                          (inNote[index] ? howToTakeOutOfNote : ""));
     const bool isForGain = hasGain(shown.bands[index].type);
     setTooltip(titleOf(*band) + ". Drag to change Frequency and " + (isForGain ? "Gain" : "Q") + "." +
                (isForGain ? " The wheel, or a drag with the right button, changes Q." : "") +
@@ -169,6 +176,8 @@ void EqCurve::mouseDrag(const juce::MouseEvent& event)
 
 EqBand EqCurve::movedBy(EqBand band, juce::Point<float> distance) const
 {
+    if (band.type == EqBand::Type::off)
+        return band; // Its sliders are grey as well.
     if (held->isForWidth) {
         band.q = narrower(band.q, juce::roundToInt((distance.x - distance.y) / dragForStepOfQ)); // Right or up.
         return band;
@@ -188,6 +197,8 @@ void EqCurve::stepBy(juce::Point<int> way)
         return; // By a hand, which goes on from where it began.
     beforeMove();
     if (getParentComponent() == nullptr) // The EQ may be gone.
+        return;
+    if (isOff(chosen))
         return;
     const auto band = static_cast<size_t>(chosen);
     const auto& settings = eqBandSettings()[band];
@@ -279,6 +290,8 @@ void EqCurve::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWhe
         return;
     const int band = underWheel->band;
     onTouch(band);
+    if (isOff(band))
+        return;
     auto changed = shown.bands[static_cast<size_t>(band)];
     changed.q = narrower(changed.q, turned);
     changeByStep(band, changed);
@@ -349,7 +362,11 @@ void EqCurve::paintPoint(juce::Graphics& g, int band) const
     const auto middle = visiblePointOf(band);
     if (band == chosen)
         point::drawRing(g, middle, hasKeyboardFocus(false));
+    if (isOff(band))
+        g.beginTransparencyLayer(faintPoint);
     drawBandNumber(g, band, middle, band == chosen);
+    if (isOff(band))
+        g.endTransparencyLayer();
     if (inNote[static_cast<size_t>(band)])
         point::drawInNote(g, middle);
 }
