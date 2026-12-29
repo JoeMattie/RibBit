@@ -215,6 +215,33 @@ inline Song ringingSong()
     return song;
 }
 
+/// All of these at once would hide a mistake, so each one is a song of its own. Gives back how many can be heard.
+inline int heardWhenChanged(const Song& song, const std::vector<std::pair<std::string, ControlValue>>& all)
+{
+    constexpr int until = 16 * framesInStep;
+    constexpr int after = 10 * framesInStep;
+    const auto unchanged = playable(song);
+    const std::vector<float> asBefore = played(song, until + after);
+    int heard = 0;
+    for (const auto& [name, value] : all) {
+        CAPTURE(name);
+        Song automated = song;
+        automated.patterns[0].automation[{3, 16}].changes = {{name, value}};
+
+        const int moved = until - framesBeforeStep(name);
+        Recorder byHand;
+        byHand.player->play({0, 0});
+        byHand.record(*unchanged, moved);
+        byHand.record(*playable(setByHand(song, {{name, value}})), until + after - moved);
+        const std::vector<float> sound = played(automated, until + after);
+        const std::vector<int> stepsOfFaders(isFader(name) ? 1 : 0, until);
+        CHECK(isSameButBefore(sound, byHand.sound, stepsOfFaders, byHand.player->delayFrames()));
+        heard += sound == asBefore ? 0 : 1;
+    }
+    MESSAGE(heard << " of " << all.size() << " are heard");
+    return heard;
+}
+
 /// Its second sound has the oscillators 1, 2 and 4.
 inline Song songWithOscillators()
 {
