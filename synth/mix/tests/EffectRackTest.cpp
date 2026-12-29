@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstddef>
 #include <optional>
+#include <span>
 #include <variant>
 #include <vector>
 
@@ -148,6 +149,9 @@ std::vector<Effect> allThatTracksGoThrough()
         Compressor{.threshold = CompressorThreshold{-36},
             .release = CompressorRelease{CompressorRelease::lowest},
             .gain = CompressorGain{CompressorGain::highest}},
+        Gate{.threshold = GateThreshold{GateThreshold::highest},
+            .hold = GateHold{GateHold::lowest},
+            .release = GateRelease{GateRelease::lowest}},
         TubeDrive{.drive = TubeDriveAmount{100}}};
 }
 
@@ -318,12 +322,13 @@ TEST_CASE("effects come and go while automation slides them just as they do at r
     const Delay delay{.left = EchoSteps{1}, .right = EchoSteps{1}, .volume = Volume{80}};
     const TrackFilter filter{.type = TrackFilter::Type::high, .cutoff = Cutoff{100}, .resonance = Resonance{30}};
     const Reverb reverb{.length = ReverbLength{500}};
+    const Gate gate{.threshold = GateThreshold{-6}};
     const auto off = [](auto effect) {
         effect.isOn = false;
         return effect;
     };
     const std::vector<Effect> oneAfterTheOther{delay, off(delay), delay, NoEffect{}, filter, off(filter), filter, reverb,
-        off(reverb), reverb, filter, delay, NoEffect{}, reverb, delay};
+        off(reverb), reverb, filter, gate, off(gate), gate, filter, gate, delay, NoEffect{}, reverb, delay};
 
     // The slides stand still. So only their marks make a difference, if anything does.
     const auto wantedFor = [](const Song& song, bool slides) {
@@ -337,6 +342,8 @@ TEST_CASE("effects come and go while automation slides them just as they do at r
             settings = {&room->length, &room->lowCut, &room->highCut, &room->volume};
         else if (auto* tones = std::get_if<HeardFilter>(&wanted.effects[0]))
             settings = {&tones->cutoff, &tones->resonance};
+        else if (auto* doors = std::get_if<HeardGate>(&wanted.effects[0]))
+            settings = {&doors->threshold, &doors->attack, &doors->hold, &doors->release};
         for (HeardValue* setting : settings)
             setting->slides = slides;
         return wanted;
@@ -521,6 +528,52 @@ TEST_CASE("at Play, every amount is there at once while something rings only in 
         one.song.tracks[0].sends[0] = Volume{100};
         one.rack.startAfresh();
         CHECK(one.isLikeNew());
+    }
+}
+
+TEST_CASE("two tracks through one gate have a door each, and an echo rings on after the door is shut")
+{
+    constexpr float loud = 0.3f;
+    constexpr float quiet = 0.01f; // The door opens over 0.04, and shuts under 0.02.
+    constexpr int change = step / 2;
+    const auto isAll = [](const std::vector<float>& sound, int from, int to, float level) {
+        return std::all_of(sound.begin() + from, sound.begin() + to, [=](float sample) { return sample == level; });
+    };
+    for (const std::size_t placeOfGate : {0, 1}) {
+        CAPTURE(placeOfGate);
+        Song song;
+        song.effects.fill(NoEffect{});
+        song.effects[placeOfGate] = Gate{};
+        song.effects[1 - placeOfGate] = oneStep;
+        song.tracks[0].sends[placeOfGate] = song.tracks[1].sends[placeOfGate] = Volume{100};
+        song.tracks[0].sends[1 - placeOfGate] = Volume{100};
+        const HeardRack wanted = rackOf(song);
+
+        EffectRack rack(sampleRate, Rack::blockFrames);
+        TrackBuffers buffers(Rack::blockFrames), nothing(Rack::blockFrames);
+        const TrackBlocks tracks = buffers.blocks(Rack::blockFrames);
+        std::vector<float> first, second, echoes;
+        for (int frame = 0; frame < 3 * step; frame += Rack::blockFrames) {
+            for (const std::span<float> side : {tracks[0].left, tracks[0].right})
+                std::ranges::fill(side, frame < change ? loud : quiet);
+            for (const std::span<float> side : {tracks[1].left, tracks[1].right})
+                std::ranges::fill(side, frame < change ? quiet : loud);
+            rack.filter(tracks, nothing.blocks(Rack::blockFrames), wanted, std::nullopt);
+            first.insert(first.end(), tracks[0].left.begin(), tracks[0].left.end());
+            second.insert(second.end(), tracks[1].left.begin(), tracks[1].left.end());
+            std::vector<float> left(Rack::blockFrames), right(Rack::blockFrames);
+            rack.addTo({left, right}, tracks, wanted, step);
+            echoes.insert(echoes.end(), left.begin(), left.end());
+        }
+        // With the usual settings, a door is open after 1 ms and shut after 70 ms.
+        constexpr int isOpen = 100, isShut = change + 4000;
+        CHECK(isAll(first, isOpen, change, loud));
+        CHECK(isAll(first, isShut, 3 * step, 0));
+        CHECK(isAll(second, 0, change, 0));
+        CHECK(isAll(second, change + isOpen, 3 * step, loud));
+
+        CHECK(echoes[isShut + 1000] == doctest::Approx(loud).epsilon(0.01));
+        CHECK(std::abs(echoes[step + isShut + 100]) < 0.0001f); // Of the quiet rest, there is no echo.
     }
 }
 

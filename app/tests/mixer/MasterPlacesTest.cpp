@@ -264,6 +264,24 @@ TEST_CASE("a Tube drive can stand on Master, and its whole name has room beside 
     CHECK(name + between + kind <= static_cast<float>(design->place.getWidth() + design->kind.getWidth()));
 }
 
+TEST_CASE("a Gate can stand on Master, and no text of it speaks only of a track")
+{
+    MasterRig rig;
+    rig.choose("Gate", 3);
+    rig.setting(3, "Gate Threshold").setValue(-30, juce::sendNotificationSync);
+    rig.settle();
+    CHECK(rig.effect(3) == Effect{Gate{.threshold = GateThreshold{-30}}});
+    CHECK(placeInStrip(rig, "Show Master 3 Gate").isVisible());
+    for (const char* name : {"Threshold", "Attack", "Hold", "Release"}) {
+        const auto tip = rig.setting(3, juce::String{"Gate "} + name).getTooltip();
+        CAPTURE(tip);
+        CHECK(tip.isNotEmpty());
+        for (const auto& sentence : juce::StringArray::fromTokens(tip, ".", ""))
+            if (sentence.contains("track") && !sentence.contains("If you turn a track down"))
+                CHECK(sentence.contains("a track or the song"));
+    }
+}
+
 TEST_CASE("the settings, On and Remove of a pedal of Master change that place and nothing else")
 {
     MasterRig rig;
