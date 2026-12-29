@@ -64,10 +64,13 @@ bool hasWobble(const TrackFilter& filter)
 
 int versionFor(const Effect& effect)
 {
-    if (const auto* delay = std::get_if<Delay>(&effect))
-        return delay->left.isWhole() && delay->right.isWhole() ? effectsVersion : partsOfStepVersion;
-    if (std::holds_alternative<Reverb>(effect))
-        return reverbVersion;
+    if (const auto* delay = std::get_if<Delay>(&effect)) {
+        const int ofDuck = delay->duck == Delay{}.duck ? effectsVersion : duckVersion;
+        const int ofTimes = delay->left.isWhole() && delay->right.isWhole() ? effectsVersion : partsOfStepVersion;
+        return std::max({ofDuck, ofTimes});
+    }
+    if (const auto* reverb = std::get_if<Reverb>(&effect))
+        return reverb->duck == Reverb{}.duck ? reverbVersion : duckVersion;
     if (const auto* filter = std::get_if<TrackFilter>(&effect)) {
         if (hasWobble(*filter))
             return filterWobbleVersion;
@@ -133,6 +136,7 @@ private:
     void writeTrackGroups(const Song& song);
     void writeEffects(std::span<const Effect> effects, const EffectGoals& goals = {});
     void writeKind(std::string_view kind, bool isOn);
+    void writeDuck(DuckAmount duck);
     void writeEffect(const NoEffect&) {}
     void writeEffect(const Delay& delay);
     void writeEffect(const Reverb& reverb);
@@ -360,6 +364,12 @@ void FileWriter::writeKind(std::string_view kind, bool isOn)
         flag("on", false);
 }
 
+void FileWriter::writeDuck(DuckAmount duck)
+{
+    if (duck != Delay{}.duck) // Older apps do not know the field.
+        whole("duck", duck.value());
+}
+
 void FileWriter::writeEffect(const Delay& delay)
 {
     writeKind("delay", delay.isOn);
@@ -370,6 +380,7 @@ void FileWriter::writeEffect(const Delay& delay)
     whole("repeats", delay.repeats.value());
     whole("high_cut", delay.highCut.value());
     whole("volume", delay.volume.value());
+    writeDuck(delay.duck);
     json.endObject();
 }
 
@@ -386,6 +397,7 @@ void FileWriter::writeEffect(const Reverb& reverb)
     whole("low_cut", reverb.lowCut.value());
     whole("high_cut", reverb.highCut.value());
     whole("volume", reverb.volume.value());
+    writeDuck(reverb.duck);
     json.endObject();
 }
 

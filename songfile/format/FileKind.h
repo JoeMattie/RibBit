@@ -79,7 +79,7 @@ inline constexpr int soundStateVersion = 24;
 inline constexpr FileKind songFile{".rib", "pattern-song", "song",
     std::max({groupEffectsVersion, tremoloVersion, soundStateVersion, ampVersion, fuzzVersion, filterGainVersion,
               louderTubeDriveVersion, eqTypesVersion, moreMasterPlacesVersion, sidechainVersion,
-              effectGoalsVersion, filterSlopeVersion, filterWobbleVersion,
+              effectGoalsVersion, filterSlopeVersion, filterWobbleVersion, duckVersion,
               partsOfStepVersion}),
     2, 3, 4, 7, 8, 10, 13, 2};
 inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 7, 1, 2, 3, 4, 5, 6, 7, 1};

@@ -47,6 +47,8 @@ inline constexpr int sidechainVersion = 27;
 inline constexpr int filterSlopeVersion = 28;
 /// And for one with Wobble, or with another start value of what belongs to it.
 inline constexpr int filterWobbleVersion = 28;
+/// Of a song with a delay or a reverb that has a Duck.
+inline constexpr int duckVersion = 28;
 /// The same for a song in which something of an effect takes a part of a step, such as 1/3 or 1 1/2, or gets that from
 /// a note. Until then, there were only whole steps. See StepLength.
 inline constexpr int partsOfStepVersion = 28;
