@@ -504,12 +504,16 @@ Compressor SongReader::readCompressor(const std::string& part, JsonValue source)
     Compressor compressor;
     if (!source.exists())
         return compressor;
-    FieldReader fields(source, {"threshold", "ratio", "attack_ms", "release_ms", "gain"});
+    FieldReader fields(source, {"threshold", "ratio", "attack_ms", "release_ms", "gain", "mix", "sidechain"});
     compressor.threshold = fields.bounded("threshold", compressor.threshold);
     compressor.ratio = readParts(fields, "ratio", compressor.ratio, 2);
     compressor.attack = fields.bounded("attack_ms", compressor.attack);
     compressor.release = fields.bounded("release_ms", compressor.release);
     compressor.gain = readParts(fields, "gain", compressor.gain, 2);
+    if (fields.has("mix")) // A file leaves out 100%, and also a Sidechain that is off.
+        compressor.mix = fields.bounded("mix", compressor.mix);
+    if (fields.has("sidechain"))
+        compressor.sidechain = fields.bounded("sidechain", compressor.sidechain);
     notes.add(part, fields);
     return compressor;
 }
@@ -1082,12 +1086,7 @@ Status checkSongFits(const Song& song, const SoundRules& rules)
 NamedEffect finishedEffect(NamedEffect preset)
 {
     preset.name = std::string(firstCharacters(validText(preset.name), longestInstrumentName));
-    std::visit(
-        [](auto& effect) {
-            if constexpr (!std::is_same_v<decltype(effect), NoEffect&>)
-                effect.isOn = true;
-        },
-        preset.settings);
+    preset.settings = settingsOfPreset(preset.settings);
     return preset;
 }
 

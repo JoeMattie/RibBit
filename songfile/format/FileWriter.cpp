@@ -59,8 +59,11 @@ int versionFor(const Effect& effect)
         return reverbVersion;
     if (const auto* filter = std::get_if<TrackFilter>(&effect))
         return filter->gain == TrackFilter{}.gain ? filterVersion : filterGainVersion;
-    if (std::holds_alternative<Compressor>(effect))
-        return compressorVersion;
+    if (const auto* compressor = std::get_if<Compressor>(&effect)) {
+        const bool isAsBefore =
+            compressor->mix == Compressor{}.mix && compressor->sidechain == Compressor{}.sidechain;
+        return isAsBefore ? compressorVersion : sidechainVersion;
+    }
     if (const auto* eq = std::get_if<Eq>(&effect))
         return hasLaterBand(*eq) ? eqTypesVersion : eqVersion;
     if (const auto* drive = std::get_if<TubeDrive>(&effect))
@@ -392,6 +395,10 @@ void FileWriter::writeEffect(const Compressor& compressor)
     whole("release_ms", compressor.release.value());
     json.name("gain");
     json.number(compressor.gain.value() / 2.0);
+    if (compressor.mix != Compressor{}.mix) // Older apps do not know this field and the next one.
+        whole("mix", compressor.mix.value());
+    if (compressor.sidechain != Compressor{}.sidechain)
+        whole("sidechain", compressor.sidechain.value());
     json.endObject();
 }
 

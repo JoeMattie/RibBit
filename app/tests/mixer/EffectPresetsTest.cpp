@@ -200,6 +200,27 @@ TEST_CASE("after a slider has moved, the name stays and says that it is changed,
     }
 }
 
+TEST_CASE("a preset of a compressor leaves the track that it listens to alone, but Mix belongs to it")
+{
+    PresetPage rig;
+    const auto names = namesFor(Compressor{});
+    auto listening = std::get<Compressor>(defaultPreset(Compressor{}, names[0]).settings);
+    listening.sidechain = CompressorSidechain{3};
+    rig.putEffect(6, listening);
+    CHECK(rig.preset() == names[0]);
+    rig.press(arrowOn);
+    CHECK(rig.preset() == names[1]);
+    auto chosen = std::get<Compressor>(rig.effect(6));
+    CHECK(chosen.sidechain == listening.sidechain);
+
+    chosen.sidechain = CompressorSidechain{4};
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[1]);
+    chosen.mix = CompressorMix{70};
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[1] + " (changed)");
+}
+
 TEST_CASE("another effect in the same place starts without the preset of the one before")
 {
     PresetPage rig;
