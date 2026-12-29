@@ -343,7 +343,7 @@ TEST_CASE("an effect of Master has presets, too, and those in the rack stay as t
     CHECK(rig.app.editor.song().effects == rack);
     CHECK(rig.lit() == "Punch");
 
-    rig.press("Show Master 3 Compressor");
+    rig.press("Show Master 3 Shark Bite (Compressor)");
     CHECK_FALSE(rig.isListOpen());
     CHECK(rig.preset() == "Punch");
 }

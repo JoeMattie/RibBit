@@ -1605,7 +1605,7 @@ TEST_CASE("the tooltip on the dial of an amp begins with its place and kind, whi
     NeedleRig rig{Amp{}};
     const auto dial = mixer::grandTouringAmp()->gauge.getCentre();
     CHECK(rig.card().getComponentAt(dial) == &rig.card()); // So the pointer finds it.
-    CHECK(rig.card().getTooltip() == "FX 1 Amp. Tracks go through this effect");
+    CHECK(rig.card().getTooltip() == look::withHeader("FX 1 - Grand Touring (Amp)", "Tracks go through this effect"));
     CHECK(rig.card().getTitle() == "FX 1");
 }
 

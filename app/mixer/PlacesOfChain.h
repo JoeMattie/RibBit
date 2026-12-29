@@ -32,7 +32,7 @@ private:
         void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
 
     private:
-        void describe();
+        void describe(const Effect&);
 
         const int place;
         const EffectKind* kind = nullptr;

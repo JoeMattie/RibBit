@@ -421,7 +421,7 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
     }
     page.setSize(1280, 800);
     keepToLookAt(page, "mixer-amp-sharp-screen", 2.0f);
-    test::find<juce::Button>(page, "Show Master 4 Amp").onClick(); // Until then, the effects of Master have no size.
+    test::find<juce::Button>(page, "Show Master 4 Grand Touring (Amp)").onClick(); // Until then, the effects of Master have no size.
     test::letTimeGoBy(300);
     keepAlone("Master 4", "amp-on-master", -27); // About in the middle of its dial.
     keepToLookAt(page, "mixer-amp-on-master-1280x800");
@@ -525,7 +525,7 @@ TEST_CASE("pictures of the effects of Master, in its strip and on the shelf")
         }
     };
     keepBoth("effects");
-    test::find<juce::Button>(page, "Show Master 1 EQ").onClick();
+    test::find<juce::Button>(page, "Show Master 1 Voodoo FX 3000 (EQ)").onClick();
     test::letTimeGoBy(1000);
     rig.app.workspace.togglePlay();
     const auto playSixSteps = [&rig] { // A large view hears the song only from the moment that it opens.
@@ -606,6 +606,43 @@ TEST_CASE("pictures of the effects of four tracks, above their faders and on the
     }
 }
 
+TEST_CASE("pictures of both names of an effect, in the list and in a tooltip")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    page.setLookAndFeel(&look.look); // Also while a list is open inside.
+    REQUIRE(rig.app.workspace.openSong(songForLargeViews()).ok());
+    const int last = firstPlaceOf(Rack::group4) + 3;
+    REQUIRE(rig.app.workspace.change(setEffectAt(last, Pumper{}))); // It has the longest name.
+    buttonWithText(page, "Mixer").onClick();
+    test::find<juce::Button>(page, "Tracks 13-16 rack").onClick();
+    test::letTimeGoBy(300);
+    for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+        page.setSize(size.x, size.y);
+        const auto keep = [&](const juce::String& name) {
+            const auto picture = "both-names-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y);
+            keepToLookAt(page, picture + "-sharp", 2.0f);
+        };
+        auto& above = test::find<juce::Button>(page, "Show Tracks 13-16 FX 4 Dolphin Jumper (Pumper)");
+        auto& scaled = *page.getChildComponent(1); // It has the size of the page, whatever that of the window is.
+        juce::TooltipWindow tooltips{&scaled};
+        tooltips.displayTip(above.localPointToGlobal(above.getLocalBounds().getCentre()), above.getTooltip());
+        keep("tooltip");
+        auto& send = test::find<mixer::SliderBox>(page, "Track 1 send to FX 4");
+        tooltips.displayTip(send.localPointToGlobal(send.getLocalBounds().getCentre()), send.getTooltip());
+        keep("tooltip-of-send");
+        tooltips.hideTip();
+        test::ListsInside lists{scaled};
+        test::find<juce::Button>(page, "Add an effect to Tracks 13-16 FX 2").onClick();
+        CHECK(lists.has("Dolphin Jumper (Pumper)")); // Without waiting, or JUCE closes the list of a test.
+        keep("list");
+        juce::PopupMenu::dismissAllActiveMenus();
+        test::letTimeGoBy(300);
+    }
+    page.setLookAndFeel(nullptr);
+}
+
 TEST_CASE("pictures of the pedal of the maximizer, alone and on the page")
 {
     AppLook look;
@@ -619,7 +656,7 @@ TEST_CASE("pictures of the pedal of the maximizer, alone and on the page")
     put(1, Reverb{});
     buttonWithText(page, "Mixer").onClick();
     page.setSize(1280, 800);
-    test::find<juce::Button>(page, "Show Master 1 Maximizer").onClick();
+    test::find<juce::Button>(page, "Show Master 1 Chick (Maximizer)").onClick();
     test::letTimeGoBy(1000);
     const auto pedal = [&](const juce::String& place) -> mixer::EffectCard& {
         return test::find<mixer::EffectCard>(page, place);

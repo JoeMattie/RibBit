@@ -229,7 +229,7 @@ TEST_CASE("the row goes along when a name or Undo brings the other rack")
     rig.clickButton("Show FX 4");
     rig.settle();
     CHECK(rig.shown() == "FX 4 EQ");
-    rig.clickButton("Show Master 2 Filter");
+    rig.clickButton("Show Master 2 Hot Toad (Filter)");
     rig.settle();
     CHECK(rig.shown() == "Master 2 Filter");
 
