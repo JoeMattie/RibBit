@@ -2,14 +2,7 @@
 
 namespace iconsequence::mixer {
 
-namespace {
-const EffectSetting& thresholdSetting()
-{
-    return kindOf(Compressor{})->rows.front().settings.front();
-}
-} // namespace
-
-CompressorView::CompressorView(AppContext& contextToUse) : context(contextToUse), sound(history, thresholdSetting()) {}
+CompressorView::CompressorView(AppContext& contextToUse) : context(contextToUse), sound(history) {}
 
 CompressorView::~CompressorView()
 {
@@ -18,7 +11,7 @@ CompressorView::~CompressorView()
 
 std::vector<BoxOfSetting> CompressorView::boxes()
 {
-    return {{sound.threshold(), *kindOf(Compressor{}), thresholdSetting()}};
+    return sound.boxes();
 }
 
 void CompressorView::open(int place)
@@ -42,12 +35,18 @@ void CompressorView::moveWithSound()
 
 void CompressorView::show(const Effect& effect)
 {
-    sound.show(std::get<Compressor>(effect));
+    const auto& compressor = std::get<Compressor>(effect);
+    if (std::exchange(listensTo, compressor.sidechain) != compressor.sidechain) {
+        history.clear(); // What has run by so far was another sound.
+        sound.soundMoved();
+    }
+    sound.show(compressor);
 }
 
 void CompressorView::forgetInput()
 {
-    sound.threshold().endDrag();
+    for (const auto& each : sound.boxes())
+        each.box.endDrag();
 }
 
 } // namespace iconsequence::mixer

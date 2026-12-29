@@ -9,8 +9,8 @@
 
 namespace iconsequence::mixer {
 
-// How far the dial stands out of a car stereo. It does while the effect is on. A finger pushes it in deeper than it
-// stays while the effect is off.
+// How far the dial stands out of a car stereo. It does while the effect is on. While that is off, a finger pushes it
+// in deeper than it stays.
 enum class DialHeight { out, halfOut, halfIn, in, deep };
 
 // How a car stereo with one dial for all settings looks.
@@ -20,6 +20,7 @@ struct StereoArt {
     PedalPicture ringOfDial, ringOfPad;               // These are lights, and so are the keys.
     std::array<PedalPicture, 4> heldSides; // Of the pad: right, down, left and up.
     std::array<PedalPicture, 7> keys;
+    PedalPicture view;
 };
 
 // One of the seven keys. It is the slider of its setting, but a press only chooses that. The dial, the pad and the
@@ -77,13 +78,15 @@ private:
 // A hand drags it in a straight line, wherever that begins, and the mark turns with the value. The mark has no fixed
 // place for a value, because the dial serves all settings.
 //
-// A press that is let go without a turn switches the effect on or off. While it is off, a drag does nothing.
+// A press that is let go without a turn switches the effect on or off. While it is off, a drag does nothing. The
+// keyboard and screen readers have the button for that, which lies here and shows nothing by itself.
 class StereoDial final : public juce::Component, public juce::SettableTooltipClient, public ShowsBeside {
 public:
     StereoDial(const StereoArt&, std::function<StereoKey&()> chosen);
 
     void switchWith(RackButton&, std::function<bool()> showsLessMovement);
     void show(bool isOn);
+    void glow(float strength); // The ring, while it is lit at all.
     void arriveWithNextShow() { arrives = true; } // It has nothing to do with what it has shown so far.
     DialHeight height() const { return heightNow; }
     void paintBelowScreen(juce::Graphics&) const;
@@ -98,6 +101,7 @@ public:
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    juce::String getTooltip() override;
 
 private:
     void moveMark(float way);
@@ -106,6 +110,8 @@ private:
     void beginToMove();
     void moveOn();
     void setHeight(DialHeight);
+    bool isRingLit() const { return isOn && heightNow == DialHeight::out; }
+    void paintEdges(juce::Graphics&) const;
 
     const StereoArt& art;
     const std::function<StereoKey&()> chosen;
@@ -113,6 +119,7 @@ private:
     std::function<bool()> showsLessMovement = [] { return false; };
     bool isOn = false, arrives = true;
     DialHeight heightNow = DialHeight::in;
+    float strengthOfRing = 1;
     juce::TimedCallback pace{[this] { moveOn(); }};
 
     float markAt = -120;
@@ -140,6 +147,7 @@ public:
     void forgetPress();
 
     void setLit(bool);
+    void glow(float strength); // While it is lit at all.
     juce::Button& side(int number); // Right, down, left and up.
 
     void paint(juce::Graphics&) override;
@@ -149,9 +157,26 @@ private:
 
     const StereoArt& art;
     bool isLit = false;
+    float strengthOfRing = 1;
     juce::OwnedArray<Side> sides;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StereoPad)
+};
+
+// The key under the dial. It asks for the next view on the screen, and is lit while the effect is on.
+class StereoView final : public juce::Button {
+public:
+    explicit StereoView(const StereoArt&);
+
+    void show(ViewOfPumper, bool isEffectOn);
+
+    void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
+
+private:
+    const StereoArt& art;
+    bool isLit = false;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StereoView)
 };
 
 // The name and the amount of the setting that is chosen.
@@ -185,6 +210,9 @@ public:
                                       std::function<juce::String(int)> textOf, size_t row) override;
     void switchWith(RackButton&, std::function<bool()> showsLessMovement) override;
     void show(const Effect&) override;
+    void showView(ViewOfPumper) override;
+    void glow(float strength) override;
+    void nameWith(const juce::String& place) override { view.setTitle(place + " " + view.getName()); }
     void forgetInput() override;
     void paintBelowScreen(juce::Graphics& g) const override { dial.paintBelowScreen(g); }
     juce::String howToChange(const juce::String& usual) const override;
@@ -193,6 +221,7 @@ public:
 
     StereoDial dial{*art, [this]() -> StereoKey& { return chosen(); }};
     StereoPad pad{*art};
+    StereoView view{*art};
     StereoValue value{*art, [this]() -> StereoKey& { return chosen(); }};
 
 private:
@@ -202,6 +231,8 @@ private:
 
     std::vector<StereoKey*> keys;
     size_t chosenPlace = 0;
+    bool isOn = false;
+    ViewOfPumper shownView = viewsOfPumper.front().view;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StereoControls)
 };

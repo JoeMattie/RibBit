@@ -115,7 +115,7 @@ class FindTestedRun(unittest.TestCase):
     def test_a_run_with_one_part_skipped_or_cancelled(self):
         for result in "skipped", "cancelled", "failure", None:
             with self.subTest(result):
-                self.seven["jobs"]["Tests 2 of 3"] = result
+                self.seven["jobs"]["Tests 2 of 5"] = result
                 self.refuses("not every part was a success")
 
     def test_a_run_of_a_fork(self):

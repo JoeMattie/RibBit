@@ -110,7 +110,14 @@ struct ShelfRig : test::MixerRig {
         test::letTimeGoBy(50);
         REQUIRE(shelf().position() > letGoAt);
     }
-    void clickName(int place) { test::find(board(), "Show FX " + juce::String(place)).onClick(); }
+    void clickName(int place) { inColumn("FX " + juce::String(place)).onClick(); }
+    // So that a click on its name only slides the shelf. For an empty place it also opens the list of effects, and that
+    // takes longer than such a slide on a busy computer.
+    void putAtTheEnd()
+    {
+        put(8, TrackFilter{});
+        shelf().slideTo(0);
+    }
     void openSong(const Song& song)
     {
         REQUIRE(app.workspace.openSong(song).ok());
@@ -168,7 +175,6 @@ TEST_CASE("eight empty places fit, and nothing slides")
     rig.deliverChanges();
     const auto& last = test::find<mixer::EffectCard>(*rig.panel, "FX 8");
     CHECK(rig.panel->getLocalArea(&last, last.getLocalBounds()) == juce::Rectangle<int>{room - 136, 0, 136, 150});
-    CHECK_FALSE(test::find(rig.board(), "Show FX 8").isVisible());
 }
 
 TEST_CASE("no control moves up or down when the bar below the effects comes or goes")
@@ -621,9 +627,8 @@ TEST_CASE("the shelf is where it was when the mixer opens again, and at its begi
 TEST_CASE("the name of a place beside the sends leads to its effect")
 {
     ShelfRig rig;
-    auto& name = test::find(rig.board(), "Show FX 8");
-    REQUIRE(name.isVisible());
-    name.onClick();
+    rig.putAtTheEnd();
+    rig.clickName(8);
     test::letTimeGoBy(50); // Far from the end, because a busy computer adds some time of its own.
     const int onTheWay = rig.shelf().position();
     CHECK(onTheWay > 0);
@@ -687,7 +692,7 @@ TEST_CASE("the shelf stays where it is when the large view of an effect opens an
         test::letTimeGoBy(300);
         return rig.shelf().position() == 600 && rig.placeOf(3) == before && rig.card(3).isVisible();
     };
-    auto& link = test::find(rig.board(), "Show FX 8");
+    const auto& link = rig.inColumn("FX 8");
     rig.press("Edit FX 4");
     CHECK(staysThere());
     CHECK_FALSE(link.isVisible());
@@ -722,7 +727,7 @@ TEST_CASE("all effects and the links to them come back when the one with the lar
     for (int place = 1; place <= effectPlaceCount; ++place) {
         CAPTURE(place);
         CHECK(rig.card(place).isVisible());
-        CHECK(test::find(rig.board(), "Show FX " + juce::String(place)).isVisible());
+        CHECK(rig.inColumn("FX " + juce::String(place)).isVisible());
     }
     CHECK(rig.isWhole(4));
     CHECK(rig.placeOf(5).getStart() == rig.placeOf(4).getEnd() + 8);
@@ -1011,6 +1016,7 @@ TEST_CASE("the last effect that is asked for is in view in the end")
 TEST_CASE("the wheel over a slider ends a slide, so the slider stays below the pointer")
 {
     ShelfRig rig;
+    rig.putAtTheEnd();
     rig.clickName(8);
     test::letTimeGoBy(50);
     const int onTheWay = rig.shelf().position();

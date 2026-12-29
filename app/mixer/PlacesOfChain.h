@@ -7,9 +7,9 @@
 
 namespace iconsequence::mixer {
 
-// The places for effects at the top of a strip: of four tracks together, or of Master. All that the strip stands for
-// goes through them, from the top one down. An empty place has a plus, which opens the list of effects. Any other says
-// what stands there. Both lead to the place on the shelf.
+// The places for effects of one rack, at the top of its column in the mixer. An empty place has a plus, which opens the
+// list of effects. Any other says what stands there. Both lead to the place on the shelf. FX 1 to 8 also have their
+// number, because the sends beside them belong to it.
 class PlacesOfChain final : public juce::Component {
 public:
     explicit PlacesOfChain(Rack);
@@ -17,6 +17,8 @@ public:
     void show(std::span<const Effect>);
     bool hasFocusAt(int place) const; // They count as in PlaceOfEffect.h, here and below.
     void closeList();                 // That a plus has opened.
+    // Without a place, all of them. The only one stands in the lowest row, and one of another rack hides them all.
+    void showOnly(std::optional<int> place);
     std::optional<int> placeAt(juce::Point<int>) const; // Empty beside them, and for all while they are hidden.
     void showDrag(const DraggedEffect*);                // Null when it is over.
 
@@ -49,6 +51,7 @@ private:
     void press(PlaceButton&, int place);
 
     juce::OwnedArray<PlaceButton> buttons;
+    std::optional<int> onlyPlace;
     ListOfKinds list;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PlacesOfChain)

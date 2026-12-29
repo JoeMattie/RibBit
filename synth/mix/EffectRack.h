@@ -4,6 +4,7 @@
 #include "synth/mix/AmpEffect.h"
 #include "synth/mix/CompressorEffect.h"
 #include "synth/mix/DelayEffect.h"
+#include "synth/mix/EffectWays.h"
 #include "synth/mix/EqEffect.h"
 #include "synth/mix/FilterEffect.h"
 #include "synth/mix/FuzzEffect.h"
@@ -11,13 +12,13 @@
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/PumperEffect.h"
 #include "synth/mix/ReverbEffect.h"
+#include "synth/mix/Sidechains.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/mix/TremoloEffect.h"
 #include "synth/mix/TubeDriveEffect.h"
 #include "synth/mix/WatchedPlaces.h"
 #include "synth/mix/WatchedSends.h"
-#include "synth/voices/Leftovers.h"
 
 #include <array>
 #include <cstddef>
@@ -37,8 +38,10 @@ public:
     /// Lets the tracks go through everything but the delays and reverbs, one after the other. Comes before addTo(), so
     /// that those get what is left. `earlier` is what each track still plays of the song before, and goes through the
     /// effects of that song. `place` is that of the first frame, for the pumpers and tremolos. No step may begin after
-    /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The last six are for the
-    /// screen, if there is one. `watchedReverbs` gets how loud the amps are, and addTo() leaves their places alone.
+    /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The next seven are for
+    /// the screen, if there is one. `watchedReverbs` gets how loud the amps are, and addTo() leaves their places alone.
+    /// `sidechains` is for the compressors. A track that has gone through a tube drive or a fuzz comes to them a few
+    /// samples late, but not all tracks do, so nothing waits for that.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         const HeardRack& wanted,
@@ -49,9 +52,12 @@ public:
         WatchedCompressor* watchedCompressor = nullptr,
         WatchedPlaces* watchedGates = nullptr,
         WatchedPlaces* watchedReverbs = nullptr,
-        WatchedPlaces* watchedLoudnessIn = nullptr);
+        WatchedPlaces* watchedLoudnessIn = nullptr,
+        WatchedRounds* watchedRounds = nullptr,
+        const Sidechains& sidechains = {});
 
-    /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
+    /// Adds what comes back from all places. What goes into another place first goes through that one, which adds its
+    /// own sound to it. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
     /// the length of a step now, also while the song is stopped. The last three are for the screen, if there is one.
     void addTo(StereoBlock out,
         const TrackBlocks& heard,
@@ -129,7 +135,9 @@ public:
             Squash* shown = nullptr,
             WatchedCompressor* watchedCompressor = nullptr,
             Opening* shownDoors = nullptr,
-            float* loudestOfAmp = nullptr);
+            float* loudestOfAmp = nullptr,
+            WatchedRound* shownRound = nullptr,
+            const Sidechains& sidechains = {});
         void turnDown(float gain, const std::array<float, rowCount>& groupGains = {1, 1, 1, 1});
         /// Nothing of what has gone through rings on. A compressor goes on squashing as it does.
         void forgetSound();
@@ -190,10 +198,17 @@ private:
         Passage passageOfSongBefore;
     };
 
-    void follow(Place& place, const HeardEffect& wanted);
+    void follow(std::size_t number, const HeardEffect& wanted);
     void followSends(Place& place, std::size_t number, const HeardRack& wanted);
-    bool collect(Place& place, const TrackBlocks& heard, StereoBlock in);
-    void end(Place& place);
+    int followGoals(const EffectGoals& goals);
+    void addPartTo(StereoBlock out,
+        const TrackBlocks& heard,
+        double stepFrames,
+        WatchedPlaces* watchedReverbs,
+        WatchedSends* watchedSends,
+        WatchedDelays* watchedDelays);
+    bool collect(Place& place, const TrackBlocks& heard, std::optional<StereoBlock> others, StereoBlock in);
+    void end(std::size_t number);
 
     double sampleRate;
     int fadeFrames;
@@ -204,7 +219,7 @@ private:
     std::vector<float> incoming; ///< For one place, first the left side and then the right one.
     std::vector<float> ending;
     std::vector<float> silence;
-    Leftovers leftovers;
+    EffectWays ways;
 };
 
 } // namespace iconsequence

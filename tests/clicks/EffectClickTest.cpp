@@ -208,6 +208,54 @@ TEST_CASE("nothing that happens to a reverb clicks, at once or while it rings")
         }
 }
 
+TEST_CASE("nothing clicks when a reverb that rings goes somewhere else, at once or in the echoes of it")
+{
+    constexpr Reverb room{.length = ReverbLength{1500}, .highCut = HighCut{HighCut::highest}};
+    Song song = songWithEchoes();
+    song.effects = {room, usual, usual, room};
+    song.effectGoals[0] = ToEffect{1};
+    const auto goes = [](std::size_t place, EffectGoal goal) {
+        return edit([=](Song& edited) { edited.effectGoals[place] = goal; });
+    };
+    const auto takenOut = [](std::size_t place) {
+        return edit([=](Song& edited) {
+            edited.effects[place] = NoEffect{};
+            edited.effectGoals = {};
+        });
+    };
+    const auto turnRound = [](Tape& tape) {
+        edit([](Song& edited) { edited.effectGoals = {ToMaster{}, ToEffect{0}}; })(tape);
+    };
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"to Master", goes(0, ToMaster{})},
+        {"to another delay", goes(0, ToEffect{2})},
+        {"the delay into another one", goes(1, ToEffect{2})},
+        {"the delay into another reverb", goes(1, ToEffect{3})},
+        {"to Master and back", [&](Tape& tape) {
+             goes(0, ToMaster{})(tape);
+             tape.recordSeconds(0.007);
+             goes(0, ToEffect{1})(tape);
+         }},
+        {"the other way round", turnRound},
+        {"the other way round and back", [&](Tape& tape) {
+             turnRound(tape);
+             tape.recordSeconds(0.007);
+             edit([](Song& edited) { edited.effectGoals = {ToEffect{1}}; })(tape);
+         }},
+        {"the delay is off", edit([](Song& edited) { std::get<Delay>(edited.effects[1]).isOn = false; })},
+        {"the delay is taken out", takenOut(1)},
+        {"the reverb is taken out", takenOut(0)},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+    };
+    for (const Named& each : all)
+        for (const int pitch : {60, 108}) {
+            CAPTURE(each.name);
+            CAPTURE(pitch);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
+}
+
 TEST_CASE("nothing that happens to an EQ clicks")
 {
     const auto eqWith = [](EqBand first, EqBand third) {
@@ -340,6 +388,13 @@ TEST_CASE("nothing that happens to a compressor clicks")
         {"ratio up", turn([](Compressor& compressor) { compressor.ratio = CompressorRatio{40}; })},
         {"gain", turn([](Compressor& compressor) { compressor.gain = CompressorGain{0}; })},
         {"release", turn([](Compressor& compressor) { compressor.release = CompressorRelease{20}; })},
+        {"mix", turn([](Compressor& compressor) { compressor.mix = CompressorMix{0}; })},
+        {"sidechain", turn([](Compressor& compressor) { compressor.sidechain = CompressorSidechain{16}; })},
+        {"sidechain and back", [&](Tape& tape) {
+             turn([](Compressor& compressor) { compressor.sidechain = CompressorSidechain{16}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turn([](Compressor&) {})(tape);
+         }},
         {"taken out", edit([](Song& edited) { edited.effects[1] = NoEffect{}; })},
         {"off and on", [&](Tape& tape) {
              turn([](Compressor& compressor) { compressor.isOn = false; })(tape);

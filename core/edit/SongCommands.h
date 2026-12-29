@@ -36,8 +36,8 @@ Command switchEffectAt(int place, bool isOn);
 /// The same for the places of Song::masterEffects, from 0.
 Command setMasterEffect(int place, Effect effect);
 Command switchMasterEffect(int place, bool isOn);
-/// Gives an effect all the settings of a preset. It stays on or off. There must be an effect of this kind in the place,
-/// which counts as in Racks.h.
+/// Gives an effect all the settings of a preset. It stays on or off, and a compressor goes on listening to the same
+/// track. There must be an effect of this kind in the place, which counts as in Racks.h.
 Command chooseEffectPreset(int place, Effect settings, Identity preset);
 
 // In the playing order, places and rows count from 0. A new pattern gets the lowest number that is not played and holds

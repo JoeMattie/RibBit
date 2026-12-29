@@ -43,6 +43,8 @@ inline constexpr TubeDriveVolume oldTopOfTubeDrive{24};
 /// The same for a song in which a band of an EQ has any other type, another slope than 12 or a shift, or gets it from a
 /// note. Until then, the bands in the middle were always a Bell. See BandNames.h.
 inline constexpr int eqTypesVersion = 26;
+/// Of a song with a compressor that has a Mix below 100% or a Sidechain.
+inline constexpr int sidechainVersion = 27;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
