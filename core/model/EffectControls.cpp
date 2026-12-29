@@ -104,6 +104,24 @@ constexpr EffectControl ofPumper(std::string_view setting, SlideBy slides, int p
     return control<member>("pumper", setting, slides, partsInOne, pumperVersion);
 }
 
+/// In hertz. 0 is Off.
+constexpr EffectControl bassOnlyOfPumper{"pumper",
+    "bass_only",
+    0,
+    PumperBass::highest,
+    SlideBy::jump,
+    pumperBassVersion,
+    [](const Effect& effect) -> std::optional<int> {
+        const auto* pumper = std::get_if<Pumper>(&effect);
+        if (pumper == nullptr)
+            return std::nullopt;
+        return pumper->bassOnly ? pumper->bassOnly->value() : 0;
+    },
+    [](Effect& effect, int hertz) {
+        if (auto* pumper = std::get_if<Pumper>(&effect))
+            pumper->bassOnly = hertz > 0 ? std::optional(PumperBass::clamped(hertz)) : std::nullopt;
+    }};
+
 /// In hertz. 0 is Off, as for Bass only of the pumper.
 constexpr EffectControl cleanBassOfCrusher{"crusher",
     "clean_bass",
@@ -159,12 +177,15 @@ constexpr EffectControl slopeOfBand(std::string_view setting)
     return choiceOfBand<band, &EqBand::slope, slopes>(setting, eqTypesVersion);
 }
 
-constexpr std::array<EffectControl, effectControlCount> all{
+constexpr std::array all{
     choice<&Delay::isOn, offAndOn>("delay", "on"),
     stepLength<&Delay::left>("delay", "left", automatedSettingsVersion),
     stepLength<&Delay::right>("delay", "right", automatedSettingsVersion),
+    choice<&Delay::pingPong, offAndOn>("delay", "ping_pong", pingPongVersion),
     control<&Delay::repeats>("delay", "repeats", SlideBy::even),
     control<&Delay::highCut>("delay", "high_cut", SlideBy::octaves),
+    control<&Delay::tape>("delay", "tape", SlideBy::even, 1, tapeVersion),
+    control<&Delay::duck>("delay", "duck", SlideBy::even, 1, duckVersion),
     control<&Delay::volume>("delay", "volume", SlideBy::even),
     choice<&Reverb::isOn, offAndOn>("reverb", "on"),
     control<&Reverb::length>("reverb", "length_ms", SlideBy::even),
@@ -216,13 +237,15 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&Compressor::attack>("compressor", "attack_ms", SlideBy::octaves),
     control<&Compressor::release>("compressor", "release_ms", SlideBy::octaves),
     control<&Compressor::gain>("compressor", "gain", SlideBy::even, 2),
+    control<&Compressor::mix>("compressor", "mix", SlideBy::even, 1, automatedSidechainVersion),
+    control<&Compressor::sidechain>("compressor", "sidechain", SlideBy::jump, 1, automatedSidechainVersion),
     choice<&TubeDrive::isOn, offAndOn>("tube_drive", "on", tubeDriveVersion),
     control<&TubeDrive::drive>("tube_drive", "drive", SlideBy::even, 1, tubeDriveVersion),
     control<&TubeDrive::tone>("tube_drive", "tone", SlideBy::even, 1, tubeDriveVersion),
     control<&TubeDrive::volume>("tube_drive", "volume", SlideBy::even, 2, tubeDriveVersion),
     choice<&Pumper::isOn, offAndOn>("pumper", "on", pumperVersion),
     ofPumper<&Pumper::depth>("depth", SlideBy::even),
-    ofPumper<&Pumper::steps>("speed_steps", SlideBy::jump),
+    stepLength<&Pumper::steps>("pumper", "speed_steps", pumperVersion),
     ofPumper<&Pumper::speed>("speed_hz", SlideBy::octaves, 10),
     choice<&Pumper::sync, offAndOn>("pumper", "sync", pumperVersion),
     ofPumper<&Pumper::attack>("attack", SlideBy::even),
@@ -230,13 +253,15 @@ constexpr std::array<EffectControl, effectControlCount> all{
     ofPumper<&Pumper::release>("release", SlideBy::even),
     ofPumper<&Pumper::shape>("shape", SlideBy::even),
     ofPumper<&Pumper::shift>("shift", SlideBy::even),
+    control<&Pumper::sidechain>("pumper", "sidechain", SlideBy::jump, 1, pumperSidechainVersion),
+    bassOnlyOfPumper,
     choice<&Gate::isOn, offAndOn>("gate", "on", gateVersion),
     control<&Gate::threshold>("gate", "threshold", SlideBy::even, 1, gateVersion),
     control<&Gate::attack>("gate", "attack_ms", SlideBy::octaves, 1, gateVersion),
     control<&Gate::hold>("gate", "hold_ms", SlideBy::octaves, 1, gateVersion),
     control<&Gate::release>("gate", "release_ms", SlideBy::octaves, 1, gateVersion),
     choice<&Tremolo::isOn, offAndOn>("tremolo", "on", tremoloVersion),
-    ofTremolo<&Tremolo::steps>("speed_steps", SlideBy::jump),
+    stepLength<&Tremolo::steps>("tremolo", "speed_steps", tremoloVersion),
     ofTremolo<&Tremolo::speed>("speed_hz", SlideBy::octaves, 10),
     choice<&Tremolo::sync, offAndOn>("tremolo", "sync", tremoloVersion),
     ofTremolo<&Tremolo::depth>("depth", SlideBy::even),
@@ -265,6 +290,7 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&Maximizer::ceiling>("maximizer", "ceiling", SlideBy::even, 2, maximizerVersion),
     control<&Maximizer::release>("maximizer", "release_ms", SlideBy::octaves, 1, maximizerVersion),
 };
+static_assert(all.size() == effectControlCount); // Two branches that each add some need the sum of both.
 
 } // namespace
 

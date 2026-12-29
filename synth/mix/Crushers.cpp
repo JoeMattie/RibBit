@@ -17,8 +17,9 @@ constexpr int allBits = 16;
 /// right between one step and two.
 constexpr float largestStep = 0.7f;
 
-constexpr float faintest = 0.00025f;    // -72 dB. Nothing quieter gets a step.
-constexpr double secondsUntilQuieter = 0.04;
+constexpr float faintest = 0.00025f;       // -72 dB. Nothing quieter gets a step.
+constexpr double secondsOfLoudest = 0.012; // As far as from one side of a low bass wave to the other.
+constexpr double secondsUntilQuieter = 0.003;
 
 // In hertz.
 constexpr double darkestTone = 1000;
@@ -70,6 +71,7 @@ float inSteps(float sound, float loudest, float steps)
 CrusherRates::CrusherRates(double sampleRateToUse)
     : sampleRate(sampleRateToUse)
     , framesOfRest(static_cast<int>(restSeconds * sampleRateToUse))
+    , framesOfPart(std::max(1, static_cast<int>(std::lround(secondsOfLoudest * sampleRateToUse / partsOfLoudness))))
     , louderLasts(static_cast<float>(std::exp(-1 / (secondsUntilQuieter * sampleRateToUse))))
     , stillStep(static_cast<float>(1 - std::exp(-2 * std::numbers::pi * letOutAbove / sampleRateToUse)))
     , jumps(&allJumps())
@@ -120,13 +122,29 @@ void Crushers::startAnew(std::size_t lane, const CrusherRates& rates)
     for (Ring* ring : {&past, &pastBass, &heldLater, &jumpsLater})
         for (Lanes& frame : *ring)
             frame[lane] = 0;
-    for (Lanes* each : {&held, &loudest, &dulled, &still})
+    for (Lanes* each : {&held, &loudest, &loudestInPart, &loudestBefore, &dulled, &still})
         (*each)[lane] = 0;
+    for (Lanes& part : partsBefore)
+        part[lane] = 0;
     split.turnDown(lane, 0);
     if (rests.awake(rates.framesOfRest)[lane ^ 1] == 0) {
         untilNext[lane / trackSides] = 2; // The first one is the first sample of the sound.
+        framesInPart[lane / trackSides] = 0;
+        partsDone[lane / trackSides] = 0;
         lateness[lane / trackSides] = 0;
         samplesTaken[lane / trackSides] = 0; // So a sound after a silence always gets the same jitter.
+    }
+}
+
+void Crushers::beginPartOfLoudness(std::size_t track)
+{
+    Lanes& oldest = partsBefore[partsDone[track]++ % partsBefore.size()];
+    framesInPart[track] = 0;
+    for (std::size_t lane = trackSides * track; lane < trackSides * (track + 1); ++lane) {
+        oldest[lane] = std::exchange(loudestInPart[lane], 0.0f);
+        loudestBefore[lane] = 0;
+        for (const Lanes& part : partsBefore)
+            loudestBefore[lane] = std::max(loudestBefore[lane], part[lane]);
     }
 }
 
@@ -144,14 +162,13 @@ void Crushers::takeNext(std::size_t track, const CrusherKnobs& knobs, const Crus
     const bool isEveryOne = knobs.framesPerHold == 1 && knobs.jitter == 0;
     const float early = isEveryOne ? 0.0f : std::min(-next, 1.0f);
     const std::size_t left = trackSides * track;
-    const float loudestSide = std::max(loudest[left], loudest[left + 1]);
     CrusherRates::Jump jump{};
     if (!isEveryOne)
         jump = rates.jumpAt(early);
     for (std::size_t lane = left; lane < left + trackSides; ++lane) {
         const auto before = [&](std::size_t frames) { return past[at(now - frames)][lane]; };
         const float sound = early == 0 ? before(1) : between(before(3), before(2), before(1), before(0), 1 - early);
-        const float taken = knobs.steps == 0 ? sound : inSteps(sound, loudestSide, knobs.steps);
+        const float taken = knobs.steps == 0 ? sound : inSteps(sound, loudest[lane], knobs.steps);
         const float height = taken - held[lane];
         held[lane] = taken;
         for (std::size_t sample = 0; sample < jump.size(); ++sample)
@@ -197,6 +214,24 @@ void Crushers::divide(std::span<const Lanes> sounds, std::span<const CrusherKnob
     }
 }
 
+void Crushers::followLoudness(const Lanes& sound, const CrusherRates& rates)
+{
+    for (std::size_t track = 0; track < framesInPart.size(); ++track) {
+        if (framesInPart[track] >= rates.framesOfPart)
+            beginPartOfLoudness(track);
+        ++framesInPart[track];
+    }
+    const Lanes before = loudestBefore;
+    Lanes inPart = loudestInPart;
+    Lanes followed = loudest;
+    for (std::size_t lane = 0; lane < laneCount; ++lane) {
+        inPart[lane] = std::max(inPart[lane], std::abs(sound[lane]));
+        followed[lane] = std::max(std::max(inPart[lane], before[lane]), rates.louderLasts * followed[lane]);
+    }
+    loudestInPart = inPart;
+    loudest = followed;
+}
+
 void Crushers::letThrough(Stretch& stretch, std::span<const CrusherKnobs> knobs, const CrusherRates& rates)
 {
     for (std::size_t start = 0; start < knobs.size();) {
@@ -214,8 +249,7 @@ void Crushers::letThrough(Stretch& stretch, std::span<const CrusherKnobs> knobs,
             const Lanes toCrush = divided.crushed[frame];
             past[at(now)] = toCrush;
             pastBass[at(now)] = divided.bass[frame];
-            for (std::size_t lane = 0; lane < laneCount; ++lane)
-                loudest[lane] = std::max(std::abs(toCrush[lane]), rates.louderLasts * loudest[lane]);
+            followLoudness(toCrush, rates);
             for (std::size_t track = 0; track < untilNext.size(); ++track)
                 hold(track, knob, rates);
             heldLater[at(now + framesLate - 1)] = held;

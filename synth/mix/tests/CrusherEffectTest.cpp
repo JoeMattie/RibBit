@@ -291,6 +291,23 @@ TEST_CASE("a note that dies away ends in silence in the crusher, also at 1 bit")
     }
 }
 
+TEST_CASE("a soft note right after a loud one is soon heard in the crusher, also at 1 bit")
+{
+    for (const auto [decibels, wait] : {std::pair{-32.0, std::size_t{720}}, {-42.0, std::size_t{960}}}) {
+        const Sound soft = tone(Wave::sine, 2, 480, decibels, 20);
+        Sound sound = tone(Wave::sine, 2, 480, -12, 10);
+        const std::size_t begins = sound.size();
+        sound.insert(sound.end(), soft.begin(), soft.end());
+        for (const float bits : {1.0f, 2.0f, 4.0f}) {
+            CAPTURE(decibels);
+            CAPTURE(bits);
+            const Sound after = afterwards(sound, {.bits{bits}, .rate{fullRate}, .tone{100}});
+            const auto wave = [&](const Sound& from) { return std::span(from).subspan(begins + wait, 480); };
+            CHECK(std::abs(loudnessOf(wave(after)) - loudnessOf(wave(sound))) < 4);
+        }
+    }
+}
+
 TEST_CASE("the part of a track that goes past the crusher comes out as late as the rest")
 {
     const Sound sound = tone(Wave::sine, 60, 480, -6); // Four samples are half of its wave.
@@ -364,6 +381,25 @@ TEST_CASE("the two sides of a track are held at the same moments in the crusher"
     // The side that is there already goes on as if nothing had begun.
     Tracks together = sidesWhenRightBeginsAt(0);
     CHECK(std::ranges::equal(later.left(0), together.left(0)));
+}
+
+TEST_CASE("a panned track keeps its balance in the crusher, also at 1 bit")
+{
+    const Sound left = tone(Wave::saw, 2, 480, 0, 20);
+    const Sound right = tone(Wave::saw, 2, 480, -12, 20);
+    for (const auto [bits, scale] : {std::pair{1.0f, 1.0f}, {4.0f, 0.0625f}}) {
+        CAPTURE(bits);
+        CAPTURE(scale);
+        CrusherEffect effect(usualRate);
+        Tracks tracks(static_cast<int>(left.size()));
+        for (std::size_t frame = 0; frame < left.size(); ++frame) {
+            tracks.left(0)[frame] = scale * left[frame];
+            tracks.right(0)[frame] = scale * right[frame];
+        }
+        run(effect, tracks, {.bits{bits}, .rate{8000}, .tone{100}}, allTracks(all));
+        const double balance = loudnessOf(tracks.right(0)) - loudnessOf(tracks.left(0));
+        CHECK(std::abs(balance - (-12.0)) < 1.0);
+    }
 }
 
 TEST_CASE("nothing comes out of the crusher in silence, and it is silent again soon after the last sound")

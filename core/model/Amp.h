@@ -10,6 +10,9 @@ using AmpBass = Bounded<struct AmpBassTag, 0, 100>;
 using AmpMid = Bounded<struct AmpMidTag, 0, 100>;
 using AmpTreble = Bounded<struct AmpTrebleTag, 0, 100>;
 
+/// In hertz.
+using AmpSweetSpot = Bounded<struct AmpSweetSpotTag, 150, 4000>;
+
 /// In halves of a decibel.
 using AmpVolume = Bounded<struct AmpVolumeTag, -24, 48>;
 
@@ -23,6 +26,8 @@ struct Amp {
     /// At 0, most sounds stay about as loud as they were, whatever Gain says. The loudspeaker holds back the highest
     /// tones, so a hi-hat gets quieter.
     AmpVolume volume{0};
+    /// The middle of the tones that Mid makes louder or quieter. With Mid at 50%, it changes nothing.
+    AmpSweetSpot sweetSpot{525};
     bool isOn = true;
 
     friend bool operator==(const Amp&, const Amp&) = default;

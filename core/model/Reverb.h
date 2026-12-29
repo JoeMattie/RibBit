@@ -25,6 +25,7 @@ struct Reverb {
     LowCut lowCut{200};
     HighCut highCut{6300};
     Volume volume{70};
+    DuckAmount duck{0};
     bool isOn = true;
 
     friend bool operator==(const Reverb&, const Reverb&) = default;

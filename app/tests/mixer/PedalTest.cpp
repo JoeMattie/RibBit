@@ -10,6 +10,7 @@
 #include "look/Skins.h"
 #include "mixer/EffectNames.h"
 #include "mixer/pedals/BoardEq.h"
+#include "mixer/pedals/ConsoleFuzz.h"
 #include "mixer/pedals/EightBitHero.h"
 #include "mixer/pedals/GlassDelay.h"
 #include "mixer/pedals/GrandTouringAmp.h"
@@ -126,9 +127,9 @@ std::shared_ptr<const mixer::PedalDesign> changedFilter(void (*change)(mixer::Pe
 // All pedals with sliders. With Sync, another Gap stands in the same place.
 const std::vector<Effect> withSliders{Delay{},       Reverb{},     Reverb{.gapSync = true},
                                       TrackFilter{}, Compressor{}, TubeDrive{},
-                                      Amp{},         Gate{},       Eq{},
-                                      Maximizer{},   Tremolo{},    Tremolo{.sync = false},
-                                      Crusher{}};
+                                      Amp{},         Fuzz{},       Crusher{},
+                                      Gate{},        Eq{},         Maximizer{},
+                                      Tremolo{},     Tremolo{.sync = false}};
 const std::vector<Effect> onPedals = [] {
     auto all = withSliders;
     all.push_back(Pumper{});
@@ -238,9 +239,11 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
                 if (band == 0)
                     addFieldOf(*slider);
                 CHECK(place.field.getWidth() >= look::size::touchTarget);
-                CHECK(place.field.getHeight() >= look::size::touchTarget);
-                const auto drawnOfCap = place.isUpright() ? juce::Rectangle{-11.2f, -12.5f, 22.4f, 17.8f}
-                                                          : juce::Rectangle{-7.2f, -14.8f, 14.3f, 22.3f};
+                const bool isFuzz = std::holds_alternative<Fuzz>(effect); // Only its four rows may be lower.
+                CHECK(place.field.getHeight() >= (isFuzz ? 19 : look::size::touchTarget));
+                const auto drawnOfCap = isFuzz                ? juce::Rectangle{-9.7f, -9.9f, 19.3f, 16.3f}
+                                        : place.isUpright() ? juce::Rectangle{-11.2f, -12.5f, 22.4f, 17.8f}
+                                                            : juce::Rectangle{-7.2f, -14.8f, 14.3f, 22.3f};
                 for (const auto& cap : {place.lowest, place.highest})
                     CHECK(place.field.toFloat().contains(drawnOfCap + cap));
                 CHECK(fits(look::font::label(), setting.name, place.name));
@@ -266,7 +269,11 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
             toLookAt = mixer::oceanGauge; // The sea reaches behind the sliders.
         if (std::holds_alternative<Delay>(effect))
             toLookAt = toLookAt.withTrimmedRight(11).withTrimmedBottom(2); // The holder of the tube reaches farther.
+        if (std::holds_alternative<Fuzz>(effect))
+            toLookAt = toLookAt.reduced(3); // Its picture has a little of the pedal around the screen.
         fields.push_back(toLookAt);
+        if (design->slideSwitch)
+            fields.push_back(design->slideSwitch->lampField);
         if (std::holds_alternative<Eq>(effect))
             fields.push_back(mixer::boardEqName);
         if (design->hatch) {
@@ -284,7 +291,13 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
             const auto title = design->saysWholeName ? juce::String(kind.name) : mixer::shortNameOf(effect);
             CHECK(fits(look::font::label(), title, design->kind));
         }
-        CHECK(fits(look::font::label(), "Off", design->onWord));
+        if (const auto& slide = design->slideSwitch) {
+            CHECK(fits(look::font::label(), "On", slide->onWord));
+            CHECK(fits(look::font::label(), "Off", slide->offWord));
+            CHECK(fits(look::font::label(), "On", slide->wordOfLamp));
+        } else {
+            CHECK(fits(look::font::label(), "Off", design->onWord));
+        }
     }
 }
 
@@ -335,7 +348,7 @@ TEST_CASE("the hand goes by small steps through the short gaps of a reverb, and 
 
 TEST_CASE("the filaments of the tube show how often, how loud and how long the echoes come")
 {
-    const auto of = [](const Delay& delay) { return mixer::filaments(delay, delay.left, 20); };
+    const auto of = [](const Delay& delay) { return mixer::filaments(delay, true); };
     const Delay loud{.left = EchoSteps{4}, .repeats = Repeats{50}, .volume = Volume{100}};
     const auto usual = of(loud);
     REQUIRE(usual.size() == 5);
@@ -362,6 +375,58 @@ TEST_CASE("the filaments of the tube show how often, how loud and how long the e
     changed = loud;
     changed.left = EchoSteps{1, 3};
     CHECK(of(changed)[2].steps == 1); // After three of them comes a step.
+}
+
+TEST_CASE("with Ping-pong, the filaments stand up and hang down by turns, and each is lower than the one before it")
+{
+    const Delay delay{
+        .left = EchoSteps{4}, .right = EchoSteps{2}, .repeats = Repeats{50}, .volume = Volume{100}, .pingPong = true};
+    const auto left = mixer::filaments(delay, true), right = mixer::filaments(delay, false);
+    REQUIRE(left.size() == 3);
+    REQUIRE(right.size() == 3);
+    for (size_t each = 0; each < left.size(); ++each) {
+        CHECK(left[each].steps == 4 + 6 * static_cast<int>(each));
+        CHECK(right[each].steps == left[each].steps + 2);
+        CHECK(right[each].x - left[each].x == doctest::Approx(5.75));
+        CHECK(right[each].strength == doctest::Approx(left[each].strength * std::sqrt(0.5)));
+    }
+    CHECK(left[0].height == doctest::Approx(20));
+    CHECK(left[1].height == doctest::Approx(10)); // Two echoes later, so it is a quarter as loud.
+    auto quick = delay;
+    quick.left = EchoSteps{1, 3};
+    quick.right = EchoSteps{2, 3};
+    CHECK(mixer::filaments(quick, true)[1].steps == doctest::Approx(4.0 / 3));
+    CHECK(mixer::filaments(quick, false)[1].steps == 2);
+    auto once = delay;
+    once.repeats = Repeats{0};
+    CHECK(mixer::filaments(once, true).size() == 1);
+    CHECK(mixer::filaments(once, false).empty());
+}
+
+TEST_CASE("Tape, Duck and Volume stand in the last three slots of the delay, and Ping-pong lights up above them")
+{
+    PedalRig rig;
+    rig.set(Delay{});
+    CHECK(rig.card().getWidth() == 568);
+    const auto stands = [&](const char* name, juce::Point<float> place) {
+        CAPTURE(name);
+        CHECK(rig.slider(name, "Delay").capOnPedal().getDistanceFrom(place) < 0.01f);
+    };
+    constexpr float below = 81.28f, above = 33.79f;
+    stands("Tape", {398, below});
+    stands("Duck", {458, below});
+    rig.set(Delay{.volume = Volume{100}, .duck = DuckAmount{100}, .tape = TapeAmount{100}});
+    stands("Tape", {398, above});
+    stands("Duck", {458, above});
+    stands("Volume", {518, above});
+
+    // The word fills the button from side to side, so look above its hyphen.
+    const auto middle = mixer::glassDelay()->buttons.front().face.getCentre().toInt();
+    const auto colour = [&] { return rig.picture({middle.x - 1, middle.y - 5, 2, 1}).getPixelAt(1, 1); };
+    CHECK(colour().getBrightness() < 0.4f);
+    rig.set(Delay{.pingPong = true});
+    CHECK(colour().getRed() > 220);
+    CHECK(colour().getBlue() < 160);
 }
 
 TEST_CASE("the tube of the delay pedal follows its settings, and is dark while the pedal is off")
@@ -394,7 +459,7 @@ TEST_CASE("echoes too close together to be seen apart are one shape, which ends 
     const auto tube = mixer::glassDelay()->screen;
     // The other side has its first echo far behind them.
     Delay delay{.left = EchoSteps{1, 4}, .right = EchoSteps{16}, .repeats = Repeats{80}, .volume = Volume{100}};
-    const auto all = mixer::filaments(delay, delay.left, mixer::tallestLeft);
+    const auto all = mixer::filaments(delay, true);
     rig.set(delay);
     const auto picture = rig.picture(tube);
     delay.volume = Volume{0};
@@ -609,6 +674,7 @@ TEST_CASE("the name of a pedal is whole, stays bright while the pedal is off, an
          {Named{Compressor{}, Compressor{.isOn = false}, {344.75f, 110, 90.5f, 22}},
           Named{Reverb{}, Reverb{.isOn = false}, {287.75f, 121.25f, 122.5f, 17.5f}},
           Named{Maximizer{}, Maximizer{.isOn = false}, {183.5f, 109.5f, 81, 17.5f}},
+          Named{Fuzz{}, Fuzz{.isOn = false}, {220.75f, 99, 98.5f, 12}},
           Named{Gate{}, Gate{.isOn = false}, {208.5f, 109.5f, 129, 17}},
           Named{Crusher{}, Crusher{.isOn = false}, {269.75f, 108.5f, 104.5f, 14.5f}}}) {
         const auto& kind = *mixer::kindOf(pedal.on);
@@ -660,6 +726,8 @@ TEST_CASE("a part of a pedal that is drawn alone looks as it does in the whole")
             std::vector<juce::Rectangle<int>> parts{kind.pedal()->screen, rig.on().getBounds()};
             if (const auto& hatch = kind.pedal()->hatch)
                 parts.push_back(hatch->field);
+            if (const auto& slide = kind.pedal()->slideSwitch)
+                parts.push_back(slide->lampField);
             for (const auto& slider : kind.pedal()->sliders)
                 parts.push_back(slider.field);
             checkThatPartsLookAsInTheWhole(rig, rig.card().getLocalBounds(), parts, 2);
@@ -794,6 +862,19 @@ TEST_CASE("every pedal has a place for each setting and each button of its effec
     }
 }
 
+TEST_CASE("every effect that has a pedal stands on it in the mixer, whatever kind of switch the pedal has")
+{
+    for (const auto& kind : mixer::effectKinds()) {
+        const auto design = kind.pedal();
+        if (design == nullptr)
+            continue;
+        CAPTURE(std::string{kind.name});
+        PedalRig rig;
+        rig.set(kind.usual);
+        CHECK(rig.on().getBounds() == design->onField); // In a box, it is somewhere else.
+    }
+}
+
 TEST_CASE("an effect whose pedal does not fit it stands in a box with all its controls")
 {
     using Make = decltype(mixer::EffectKind::pedal);
@@ -812,13 +893,16 @@ TEST_CASE("an effect whose pedal does not fit it stands in a box with all its co
     const Make withoutScreen = [] {
         return changedFilter([](mixer::PedalDesign& design) { design.paintScreen = nullptr; });
     };
+    const Make withoutSwitch = [] {
+        return changedFilter([](mixer::PedalDesign& design) { design.switchPressed.reset(); });
+    };
     const Make withoutName = [] {
         return changedFilter([](mixer::PedalDesign& design) { design.paintName = nullptr; });
     };
     const PedalRig rig;
     auto kind = *mixer::kindOf(TrackFilter{});
     for (const auto& wrong : {withTooFewSliders, withTooFewButtons, withoutLyingCap, withoutPictureOfButton,
-                              withoutScreen, withoutName}) {
+                              withoutScreen, withoutSwitch, withoutName}) {
         kind.pedal = wrong;
         mixer::EffectControls controls{kind, "Filter"};
         controls.setSize(149, 125);
@@ -2233,10 +2317,130 @@ TEST_CASE("the words Master 1 Maximizer stand in the middle, below the name of t
     CHECK(std::abs(atLeft - atRight) <= 3 * pixels);
 }
 
-// The crusher
+// The fuzz
 
 namespace {
 struct ConsoleRig : PedalRig {
+    ConsoleRig() { set(Fuzz{}); }
+
+    // All that says whether the fuzz is on, as far as no ring of the keyboard lies over it.
+    std::vector<juce::Image> signs()
+    {
+        return {picture({29, 89, 53, 17}), picture(design->slideSwitch->lampField), picture(design->screen.reduced(3))};
+    }
+    bool shows(const std::vector<juce::Image>& expected)
+    {
+        const auto lookTheSame = [](const juce::Image& one, const juce::Image& other) {
+            return between(one, other).greatest <= unseen; // The switch is a little lighter under the pointer.
+        };
+        return std::ranges::equal(signs(), expected, lookTheSame);
+    }
+
+    const std::shared_ptr<const mixer::PedalDesign> design = mixer::consoleFuzz();
+};
+} // namespace
+
+TEST_CASE("the slide switch, the lamp and the screen of the fuzz change with it, however it is switched")
+{
+    ConsoleRig rig;
+    const auto on = rig.signs();
+    rig.set(Fuzz{.isOn = false});
+    const auto off = rig.signs();
+    for (size_t sign = 0; sign < on.size(); ++sign) {
+        CAPTURE(sign);
+        CHECK(between(on[sign], off[sign]).greatest > 2 * unseen);
+    }
+    rig.set(Fuzz{});
+    REQUIRE(rig.shows(on));
+
+    SUBCASE("by a click on the slider or on one of the words, and with Undo")
+    {
+        test::HiddenWindow window{*rig.panel};
+        juce::int64 now = 1'000'000;
+        bool isOn = true;
+        for (const int fromMiddle : {-40, 0, 40, -40, 0, 40}) {
+            CAPTURE(fromMiddle);
+            window.click(rig.on(), now += 5000, {fromMiddle, 0});
+            rig.deliverChanges();
+            isOn = !isOn;
+            CHECK(isSwitchedOn(rig.app.editor.song().effects[0]) == isOn);
+            CHECK(rig.shows(isOn ? on : off));
+        }
+        rig.app.workspace.undo();
+        rig.deliverChanges();
+        CHECK(rig.shows(off));
+        rig.app.workspace.redo();
+        rig.deliverChanges();
+        CHECK(rig.shows(on));
+    }
+    SUBCASE("by Return")
+    {
+        test::HiddenWindow window{*rig.panel};
+        rig.on().grabKeyboardFocus();
+        for (const auto& expected : {off, on}) {
+            window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::returnKey});
+            test::deliverMessages();
+            rig.deliverChanges();
+            CHECK(rig.shows(expected));
+        }
+    }
+    SUBCASE("by an automation note, and after Stop as the song has it")
+    {
+        auto& workspace = rig.app.workspace;
+        const AutomationNote note{.changes = {{"effect.1.fuzz.on", std::string{"off"}}}};
+        REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), SlotPosition{0, 2}, note)));
+        rig.deliverChanges();
+        const auto playSteps = [&](int steps) {
+            rig.playStepByStep(steps);
+            rig.deliverChanges();
+        };
+        workspace.togglePlay();
+        playSteps(1);
+        CHECK(rig.shows(on));
+        playSteps(3);
+        CHECK(rig.shows(off));
+        workspace.togglePlay();
+        playSteps(1);
+        CHECK(rig.shows(on));
+    }
+}
+
+TEST_CASE("the screen of the fuzz stands still while its settings change")
+{
+    ConsoleRig rig;
+    const auto on = rig.signs();
+    rig.set(Fuzz{.drive = FuzzDrive{100}, .fuzz = FuzzAmount{100}, .tone = FuzzTone{0}, .volume = FuzzVolume{-24}});
+    CHECK(rig.shows(on));
+}
+
+TEST_CASE("each cap of the fuzz goes to the right with the hand, also when that begins on the name or the amount")
+{
+    ConsoleRig rig;
+    test::HiddenWindow window{*rig.panel};
+    constexpr float way = 20;
+    const Fuzz quarter{FuzzDrive{25}, FuzzAmount{25}, FuzzTone{25}, FuzzVolume{-6}};
+    juce::int64 now = 1'000'000;
+    for (const char* name : {"Drive", "Fuzz", "Tone", "Volume"})
+        for (const float begin : {10.0f, 90.0f, 200.0f}) {
+            CAPTURE(name);
+            CAPTURE(begin);
+            rig.set(quarter);
+            auto& slider = rig.slider(name, "Fuzz");
+            const auto before = slider.capOnPedal();
+            window.pressAt(slider, {begin, 10}, now += 5000);
+            CHECK(slider.capOnPedal() == before);
+            for (const float gone : {5.0f, 10.0f, 15.0f, way})
+                window.dragTo(slider, {begin + gone, 10}, now += 50);
+            CHECK(std::abs(slider.capOnPedal().x - before.x - way) < 1.4f); // One step of Volume is 1.375 units.
+            CHECK(juce::approximatelyEqual(slider.capOnPedal().y, before.y));
+            window.releaseAt(slider, {begin + way, 10}, now += 50);
+        }
+}
+
+// The crusher
+
+namespace {
+struct CrusherRig : PedalRig {
     static Crusher crusherOf(int bits, int hertz) { return {.bits = CrusherBits{bits}, .rate = CrusherRate{hertz}}; }
 
     // What the glass shows, with a pixel for each unit, without the light on it and the round corners.
@@ -2264,7 +2468,7 @@ TEST_CASE("Rate makes the squares on the screen of the crusher larger, and Bits 
 {
     using Screen = mixer::CrushedScreen;
     const auto screenOf = [](int bits, int hertz) {
-        return mixer::crushedScreenOf(ConsoleRig::crusherOf(bits, hertz));
+        return mixer::crushedScreenOf(CrusherRig::crusherOf(bits, hertz));
     };
     CHECK(screenOf(16, 48000) == Screen{.square = 1, .shades = 256});
     CHECK(screenOf(8, 16000) == Screen{.square = 1, .shades = 256});
@@ -2280,7 +2484,7 @@ TEST_CASE("Rate makes the squares on the screen of the crusher larger, and Bits 
 
 TEST_CASE("the picture on the crusher is whole at its best, and has large squares of few colours at its worst")
 {
-    ConsoleRig rig;
+    CrusherRig rig;
     const int width = rig.design->screen.getWidth(), height = rig.design->screen.getHeight();
     constexpr int square = 8;
     // How many pixels differ from the one at their left within the same square. The light on the glass is soft.
@@ -2299,25 +2503,25 @@ TEST_CASE("the picture on the crusher is whole at its best, and has large square
             }
         return edges;
     };
-    const auto whole = rig.squares(ConsoleRig::crusherOf(16, 48000));
-    const auto crushed = rig.squares(ConsoleRig::crusherOf(1, 1000));
+    const auto whole = rig.squares(CrusherRig::crusherOf(16, 48000));
+    const auto crushed = rig.squares(CrusherRig::crusherOf(1, 1000));
     CHECK(edgesInSquares(whole) > 100);
     CHECK(edgesInSquares(crushed) == 0);
-    CHECK(edgesInSquares(rig.squares(ConsoleRig::crusherOf(1, 48000))) > 100); // Only Rate makes the squares larger.
-    CHECK(rig.squares(ConsoleRig::crusherOf(2, 48000)) != rig.squares(ConsoleRig::crusherOf(8, 48000)));
-    CHECK(rig.squares(ConsoleRig::crusherOf(9, 48000)) == whole);
+    CHECK(edgesInSquares(rig.squares(CrusherRig::crusherOf(1, 48000))) > 100); // Only Rate makes the squares larger.
+    CHECK(rig.squares(CrusherRig::crusherOf(2, 48000)) != rig.squares(CrusherRig::crusherOf(8, 48000)));
+    CHECK(rig.squares(CrusherRig::crusherOf(9, 48000)) == whole);
 }
 
 TEST_CASE("the glass of the crusher is dark while it is off, whatever its settings are")
 {
-    ConsoleRig rig;
+    CrusherRig rig;
     const auto brightest = [&](const Crusher& crusher) {
         float found = 0;
         for (const auto& pixel : rig.squares(crusher))
             found = std::max(found, pixel.getFloatAlpha() * pixel.getBrightness());
         return found;
     };
-    auto off = ConsoleRig::crusherOf(16, 48000);
+    auto off = CrusherRig::crusherOf(16, 48000);
     CHECK(brightest(off) > 0.9f);
     off.isOn = false;
     CHECK(brightest(off) < 0.25f); // Only the light on the glass.
@@ -2325,8 +2529,8 @@ TEST_CASE("the glass of the crusher is dark while it is off, whatever its settin
 
 TEST_CASE("the screen of the crusher is drawn again only when its picture changes")
 {
-    ConsoleRig rig;
-    rig.set(ConsoleRig::crusherOf(4, 8000));
+    CrusherRig rig;
+    rig.set(CrusherRig::crusherOf(4, 8000));
     const auto screen = rig.design->screen;
     juce::Rectangle<int> drawn;
     rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it.
@@ -2336,7 +2540,7 @@ TEST_CASE("the screen of the crusher is drawn again only when its picture change
         CHECK_FALSE(drawn.isEmpty());
         return drawn.intersects(screen);
     };
-    auto crusher = ConsoleRig::crusherOf(4, 8500);
+    auto crusher = CrusherRig::crusherOf(4, 8500);
     CHECK_FALSE(isDrawnFor(crusher)); // The squares are as large as they were.
     crusher.jitter = CrusherJitter{50};
     CHECK_FALSE(isDrawnFor(crusher));
@@ -2360,7 +2564,7 @@ TEST_CASE("the screen of the crusher is drawn again only when its picture change
 TEST_CASE("the screen of the crusher follows an automation note, and goes back when it ends")
 {
     PlayingRig rig;
-    rig.set(ConsoleRig::crusherOf(16, 48000));
+    rig.set(CrusherRig::crusherOf(16, 48000));
     const auto screen = mixer::eightBitHero()->screen;
     const auto whole = rig.picture(screen);
     auto& workspace = rig.app.workspace;

@@ -7,5 +7,6 @@ Two more scripts of our own make reverb-water.svg, the outline of that window, a
 The frogs on the screen of the pumper are our own as well: a script of our own draws them, point by point.
 So is the picture on the screen of the crusher, crusher-scene.png, with the frog of our logo: a script of our own draws it, square by square.
 The shadow over the doors of the gate, gate-window-shade.png, is drawn from numbers by a script of our own.
-The names compressor-name.png, reverb-name.png, pumper-name.png, drive-name.png, gate-name.png, maximizer-name.png, amp-name.png and crusher-name.png are pictures of letters that we drew ourselves, without a font, too.
+The screen of the fuzz is our own, too: a script of our own draws the wave, and the frog of our logo on it.
+The names compressor-name.png, reverb-name.png, pumper-name.png, drive-name.png, gate-name.png, maximizer-name.png, amp-name.png, fuzz-name.png and crusher-name.png are pictures of letters that we drew ourselves, without a font, too.
 So is the name Milkshake on the tremolo. It is part of tremolo-body.jpg, and lit in tremolo-neon.jpg.
