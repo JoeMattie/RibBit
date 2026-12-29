@@ -5,7 +5,7 @@
 #include "../synth/SmallButtons.h"
 #include "PlaceOfEffect.h"
 #include "EffectSettings.h"
-#include "RouteButton.h"
+#include "GoalButton.h"
 
 namespace iconsequence::mixer {
 
@@ -28,6 +28,7 @@ public:
     };
     void show(const Song&, const State&);
     void focusPreset() { preset.grabKeyboardFocus(); }
+    GoalButton& goalButton() { return goal; }
 
     // An arrow or the name was pressed. The name is for an effect that has slid out of view.
     std::function<void(int place)> onGoTo = [](int) {};
@@ -74,7 +75,7 @@ private:
     ArrowButton previous{"Previous effect", ArrowButton::Points::left};
     NameButton name;
     ArrowButton next{"Next effect", ArrowButton::Points::right};
-    RouteButton route;
+    GoalButton goal;
     KeysField hotkeys;
     ArrowButton previousPreset{"Previous preset", ArrowButton::Points::left};
     SoundNameButton preset{"Preset", SoundNameButton::Room::narrow};

@@ -1,11 +1,13 @@
 #include "../Contrast.h"
 #include "../HiddenWindow.h"
+#include "../ListsInside.h"
 #include "../Messages.h"
 #include "../OtherSkin.h"
 #include "../TimeGoesBy.h"
 #include "../controls/Rig.h"
 #include "EqRig.h"
 #include "InMadeUpTime.h"
+#include "core/edit/EffectGoalCommands.h"
 #include "core/model/Racks.h"
 #include "look/Skins.h"
 #include "mixer/EffectCard.h"
@@ -698,48 +700,76 @@ TEST_CASE("pictures of both names of an effect, in the list, in a tooltip and in
     page.setLookAndFeel(nullptr);
 }
 
-TEST_CASE("pictures of the row with the way of an effect, beside the longest names")
+TEST_CASE("pictures of the row that says where an effect goes, beside the longest names, and of the list for it")
 {
     AppLook look;
     test::Rig rig;
     PageView page{rig.model};
+    page.setLookAndFeel(&look.look); // Also while a list is open inside.
     REQUIRE(rig.app.workspace.openSong(songForLargeViews()).ok());
     const int last = firstPlaceOf(Rack::group4) + 3;
-    const auto& own = rig.app.ownEffects.of(Reverb{});
-    const auto longest = std::ranges::find(mixer::defaultPresetsFor(Reverb{}), "Thin and bright",
-                                           [](const mixer::EffectPreset& preset) { return preset.name; });
-    REQUIRE(longest != mixer::defaultPresetsFor(Reverb{}).end());
-    REQUIRE(rig.app.workspace.change(setEffectAt(last, Pumper{}))); // It has the longest name of all effects.
+    for (const auto& command : {setEffectAt(last, Pumper{}), setEffectAt(6, Reverb{}), setEffectGoal(6, ToEffect{1})})
+        REQUIRE(rig.app.workspace.change(command)); // The Pumper has the longest name of all effects.
     buttonWithText(page, "Mixer").onClick();
     auto& bar = partOf<mixer::EffectBar>(page);
+    const std::array sizes{juce::Point{960, 600}, juce::Point{1280, 800}};
     const auto keep = [&](const juce::String& name) {
+        const auto size = juce::String(page.getWidth()) + "x" + juce::String(page.getHeight());
+        const auto picture = "goal-" + name + "-" + size;
+        keepToLookAt(page, picture + "-sharp", 2.0f);
+        keepToLookAt(bar, picture + "-row", 2.0f);
+    };
+    const auto keepInBothSizes = [&](const juce::String& name) {
         test::letTimeGoBy(300);
-        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+        for (const auto& size : sizes) {
             page.setSize(size.x, size.y);
-            const auto picture = "way-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y) + "-sharp";
-            keepToLookAt(page, picture, 2.0f);
-            keepToLookAt(bar, picture + "-row", 2.0f);
+            keep(name);
         }
     };
     test::find<juce::Button>(page, "Next effect").onClick();
-    keep("reverb");
-    for (const auto& name : {"Thin and bright", "Choir in the big hall", "My favourite chorus lead",
-                             "Long tail for the last chorus and ending"}) {
-        auto id = std::get<Identity>(longest->id);
-        if (name != longest->name) {
-            REQUIRE(rig.app.ownEffects.of(Reverb{}).save({{name, longest->settings}}));
-            id = rig.app.ownEffects.pick(own.all().back().number, longest->settings);
+    keepInBothSizes("reverb");
+    const auto& defaults = mixer::defaultPresetsFor(Reverb{});
+    const auto longest = std::ranges::find(defaults, "Thin and bright", &mixer::EffectPreset::name);
+    REQUIRE(longest != defaults.end());
+    auto& own = rig.app.ownEffects.of(Reverb{});
+    const auto choose = [&](const juce::String& name, Identity preset) {
+        REQUIRE(rig.app.workspace.change(chooseEffectPreset(1, longest->settings, preset)));
+        keepInBothSizes(name);
+        REQUIRE(rig.app.workspace.change(chooseEffectPreset(1, Reverb{.volume = Volume{33}}, preset)));
+        keepInBothSizes(name + "-changed");
+    };
+    choose("Thin and bright", std::get<Identity>(longest->id));
+    for (const std::string name :
+         {"My favourite chorus lead", "Long tail for the last chorus and ending"}) { // No name can be longer.
+        REQUIRE(own.save({{name, longest->settings}}));
+        const auto saved = std::ranges::find(own.all(), name, [](const auto& each) { return each.sound.name; });
+        choose(name, rig.app.ownEffects.pick(saved->number, longest->settings));
+    }
+    for (const auto& goal : {EffectGoal{ToMaster{}}, EffectGoal{ToEffect{0}}}) {
+        const juce::String name = placeOf(goal) ? "into-another" : "to-master";
+        REQUIRE(rig.app.workspace.change(setEffectGoal(1, goal)));
+        for (const auto& size : sizes) {
+            test::letTimeGoBy(300);
+            page.setSize(size.x, size.y);
+            auto& scaled = *page.getChildComponent(1); // It has the size of the page, whatever that of the window is.
+            juce::TooltipWindow tooltips{&scaled};
+            auto& button = bar.goalButton();
+            tooltips.displayTip(button.localPointToGlobal(button.getLocalBounds().getCentre()), button.getTooltip());
+            keep(name + "-tooltip");
+            tooltips.hideTip();
+            test::ListsInside lists{scaled};
+            button.onClick();
+            CHECK(lists.has("Send to Master")); // Without waiting, or JUCE closes the list of a test.
+            keep(name + "-list");
+            juce::PopupMenu::dismissAllActiveMenus();
         }
-        REQUIRE(rig.app.workspace.change(chooseEffectPreset(1, longest->settings, id)));
-        keep(name);
-        REQUIRE(rig.app.workspace.change(chooseEffectPreset(1, Reverb{.volume = Volume{33}}, id)));
-        keep(juce::String{name} + "-changed");
     }
     test::find<juce::Button>(page, "Next effect").onClick();
-    keep("compressor");
+    keepInBothSizes("compressor");
     test::find<juce::Button>(page, "Tracks 13-16 rack").onClick();
     test::find<juce::Button>(page, "Show Tracks 13-16 FX 4 Dolphin Jumper (Pumper)").onClick();
-    keep("pumper-of-four-tracks");
+    keepInBothSizes("pumper-of-four-tracks");
+    page.setLookAndFeel(nullptr);
 }
 
 TEST_CASE("pictures of the pedal of the maximizer, alone and on the page")

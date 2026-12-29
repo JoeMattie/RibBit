@@ -64,7 +64,8 @@ void SoundNameButton::fitWords()
     look::setSmallWords(*this, isSmall);
     if (!isSmall)
         return;
-    const auto remark = wholeName.endsWithChar(')') ? wholeName.fromLastOccurrenceOf(" (", true, false) : juce::String{};
+    const bool hasRemark = wholeName.endsWithChar(')') && wholeName.contains(" (");
+    const auto remark = hasRemark ? wholeName.fromLastOccurrenceOf(" (", true, false) : juce::String{};
     auto name = wholeName.dropLastCharacters(remark.length());
     while (!haveRoom(getButtonText(), look::font::label()) && name.isNotEmpty()) {
         name = name.dropLastCharacters(1).trimEnd();

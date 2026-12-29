@@ -13,6 +13,7 @@ iconsequence_app_test(mixer SOURCES
     FilterViewTest.cpp
     FrogMouthTest.cpp
     GaugeNeedlesTest.cpp
+    GoalButtonTest.cpp
     GroupPlacesTest.cpp
     HeardSquashTest.cpp
     HeardTonesTest.cpp

@@ -1,0 +1,180 @@
+// The box between an effect and its preset, which says how the sound goes through that effect.
+
+#include "PresetPage.h"
+
+#include "../ListsInside.h"
+#include "core/edit/EffectGoalCommands.h"
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+const juce::String echo = "Lily Echo (Delay)", ocean = "Deep Ocean (Reverb)";
+
+// BarPage has a Delay in FX 1. With a Reverb in FX 5 there is something to send it into.
+struct GoalPage : BarPage {
+    GoalPage()
+    {
+        putEffect(5, Reverb{});
+        goTo(1);
+    }
+
+    void goTo(int place)
+    {
+        const auto now = [this] { return shown().substring(3).getIntValue(); };
+        while (now() != place)
+            clickButton(now() < place ? next : previous);
+        settle();
+    }
+    juce::Button& box() { return inRow("Routing: "); }
+    juce::String says() { return inRowAfter("Routing: "); }
+    EffectGoal goalOf(int place) const { return app.editor.song().effectGoals.at(static_cast<size_t>(place - 1)); }
+    void send(int from, int to)
+    {
+        REQUIRE(workspace.change(setEffectGoal(from - 1, ToEffect{to - 1})));
+        settle();
+    }
+    void choose(const juce::String& line)
+    {
+        ListsInside lists{page};
+        box().onClick();
+        lists.choose(line);
+        settle();
+    }
+};
+} // namespace
+
+TEST_CASE("the box beside an effect says Send to for a delay and a reverb, and Insert in gray for all others")
+{
+    GoalPage rig;
+    CHECK(rig.says() == "Send to Master");
+    CHECK(rig.box().isEnabled());
+    CHECK(rig.box().getTooltip().startsWith("FX 1 - " + echo));
+
+    rig.goTo(2);
+    CHECK(rig.says() == "Insert");
+    CHECK_FALSE(rig.box().isEnabled());
+    CHECK(rig.box().getTooltip().contains("The tracks go through it, in order."));
+
+    for (const int place : {firstPlaceOf(Rack::master), firstPlaceOf(Rack::group2)}) {
+        CAPTURE(place);
+        rig.putAt(place, Delay{});
+        find(rig.page, "Show " + mixer::nameOfPlace(place) + " " + echo).onClick();
+        rig.settle();
+        CHECK(rig.says() == "Insert");
+        CHECK_FALSE(rig.box().isEnabled());
+        CHECK(rig.box().getTooltip().contains("Everything here goes through one after the other."));
+    }
+}
+
+TEST_CASE("a choice from the list sends a delay into a reverb, and one Undo takes it back")
+{
+    GoalPage rig;
+    {
+        ListsInside lists{rig.page};
+        rig.box().onClick();
+        CHECK(lists.has("Send to Master"));
+        CHECK(lists.has("Send to FX 5 - " + ocean));
+        CHECK_FALSE(lists.has("Send to FX 1 - " + echo)); // Not into itself.
+        CHECK_FALSE(lists.has("Send to FX 2 - Hot Toad (Filter)"));
+        lists.choose("Send to FX 5 - " + ocean);
+        rig.settle();
+    }
+    CHECK(rig.goalOf(1) == EffectGoal{ToEffect{4}});
+    CHECK(rig.says() == "Send to FX 5");
+    CHECK(rig.box().getTooltip().contains("Send to FX 5 - " + ocean));
+
+    rig.workspace.undo();
+    rig.settle();
+    CHECK(rig.goalOf(1) == EffectGoal{ToMaster{}});
+    CHECK(rig.says() == "Send to Master");
+    rig.workspace.redo();
+    rig.settle();
+    CHECK(rig.says() == "Send to FX 5");
+
+    SUBCASE("another preset does not change it")
+    {
+        const auto before = rig.inRowAfter("Preset: ");
+        rig.clickButton(arrowOn);
+        rig.settle();
+        CHECK(rig.inRowAfter("Preset: ") != before);
+        CHECK(rig.says() == "Send to FX 5");
+    }
+    SUBCASE("what it has already is no new step to undo")
+    {
+        rig.choose("Send to FX 5 - " + ocean);
+        rig.workspace.undo();
+        rig.settle();
+        CHECK(rig.says() == "Send to Master");
+    }
+    SUBCASE("back to Master")
+    {
+        rig.choose("Send to Master");
+        CHECK(rig.goalOf(1) == EffectGoal{ToMaster{}});
+    }
+}
+
+TEST_CASE("an effect that goes into this one already is gray in the list, which says why")
+{
+    GoalPage rig;
+    rig.putEffect(6, Delay{});
+    rig.send(5, 6);
+    rig.send(6, 1); // FX 5 goes into FX 1 through FX 6.
+    rig.goTo(1);
+    const auto ways = mixer::waysFor(rig.app.editor.song(), 0);
+    REQUIRE(ways.size() == 3);
+    CHECK(ways[0].canBeChosen);
+    for (const size_t other : {1u, 2u}) {
+        CHECK_FALSE(ways[other].canBeChosen);
+        CHECK(ways[other].note == (other == 1 ? "FX 5" : "FX 6") + juce::String{" goes into this effect already."});
+    }
+    ListsInside lists{rig.page};
+    rig.box().onClick();
+    CHECK(lists.has("Send to Master"));
+    CHECK_FALSE(lists.has("Send to FX 5 - " + ocean));
+}
+
+TEST_CASE("a list that was open for something else sends nothing")
+{
+    GoalPage rig;
+    ListsInside lists{rig.page};
+    rig.box().onClick();
+    REQUIRE(lists.has("Send to FX 5 - " + ocean));
+    SUBCASE("the mixer has heard of it")
+    {
+        rig.putEffect(2, Delay{}); // A click would close any list, and so would a wait in the background.
+        rig.settle();
+        CHECK_FALSE(lists.has("Send to FX 5 - " + ocean));
+    }
+    SUBCASE("the news is still on its way")
+    {
+        REQUIRE(rig.workspace.change(setEffect(1, Delay{})));
+        const auto before = rig.app.editor.song();
+        lists.choose("Send to FX 5 - " + ocean);
+        rig.settle();
+        CHECK(rig.app.editor.song() == before);
+    }
+}
+
+TEST_CASE("a long name of a preset keeps its remark in the narrow box, and the tooltip has all of it")
+{
+    GoalPage rig;
+    rig.goTo(5);
+    const auto show = [&](const std::string& name) {
+        auto& own = rig.app.ownEffects.of(Reverb{});
+        const Reverb saved{.volume = Volume{33}};
+        REQUIRE(own.save({{name, saved}}));
+        const auto found = std::ranges::find(own.all(), name, [](const auto& each) { return each.sound.name; });
+        const auto preset = rig.app.ownEffects.pick(found->number, saved);
+        REQUIRE(rig.workspace.change(chooseEffectPreset(4, Reverb{.volume = Volume{34}}, preset)));
+        rig.settle();
+        return rig.inRow("Preset: ").getButtonText();
+    };
+    CHECK(show("Wide") == "Wide (changed)");
+    CHECK(show("Choir in the big hall") == "Choir in the big hall (changed)");
+    const std::string longest = "Long tail for the last chorus and ending"; // No name can be longer.
+    const auto shown = show(longest);
+    CHECK(shown.startsWith("Long tail for the last"));
+    CHECK(shown.endsWith(juce::String::fromUTF8("\xe2\x80\xa6 (changed)")));
+    CHECK(rig.inRow("Preset: ").getTooltip().startsWith(longest + " (changed)"));
+}

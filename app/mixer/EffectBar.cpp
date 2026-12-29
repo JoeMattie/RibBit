@@ -81,7 +81,7 @@ EffectBar::EffectBar(PanelHost& panels, const NamesInList& namesOfPresets)
     saveAs.onClick = [this] { onSaveAs(); };
     lineForPreset.onClose = [this] { lineHasClosed(namesPreset); };
     lineForFolder.onClose = [this] { lineHasClosed(namesFolder); };
-    for (auto* button : std::initializer_list<juce::Button*>{&previous, &name, &next, &route, &previousPreset,
+    for (auto* button : std::initializer_list<juce::Button*>{&previous, &name, &next, &goal, &previousPreset,
                                                              &preset, &nextPreset, &save, &saveAs})
         addAndMakeVisible(button);
     addAndMakeVisible(hotkeys);
@@ -158,7 +158,7 @@ void EffectBar::showLine()
     lineForFolder.setVisible(namesFolder);
     lineForPreset.setVisible(namesPreset && !namesFolder);
     for (auto* button :
-         std::initializer_list<juce::Button*>{&route, &previousPreset, &preset, &nextPreset, &save, &saveAs})
+         std::initializer_list<juce::Button*>{&goal, &previousPreset, &preset, &nextPreset, &save, &saveAs})
         button->setVisible(!isNaming());
     hotkeys.setVisible(!isNaming());
     resized();
@@ -169,7 +169,8 @@ void EffectBar::show(const Song& song, const State& state)
     const int place = shown = state.place;
     const auto& effect = effectIn(song, place);
     name.show(place, effect);
-    route.show(song, place);
+    goal.show(song, place);
+    allow(goal, goal.hasChoice());
     before = nextInRack(place, -1);
     after = nextInRack(place, 1);
     allow(previous, before.has_value());
@@ -205,9 +206,9 @@ void EffectBar::resized()
     place(next, look::size::touchTarget);
     for (auto* line : {&lineForPreset, &lineForFolder}) // They need that of the hotkeys as well.
         line->setBounds(area.withTrimmedLeft(look::size::gap));
-    route.setBounds(getLocalBounds()
-                        .withX(leftOfPreset - KeysField::width - RouteButton::width)
-                        .withWidth(RouteButton::width));
+    goal.setBounds(getLocalBounds()
+                        .withX(leftOfPreset - KeysField::width - GoalButton::width)
+                        .withWidth(GoalButton::width));
     hotkeys.setBounds(getLocalBounds().withX(leftOfPreset - KeysField::width).withWidth(KeysField::width));
     area = getLocalBounds().withTrimmedLeft(leftOfPreset);
     place(previousPreset, look::size::touchTarget);
