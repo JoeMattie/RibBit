@@ -1,5 +1,6 @@
 #include "StereoPumper.h"
 #include "PumpView.h"
+#include "SpectrumView.h"
 #include "StereoControls.h"
 #include "../LevelMeters.h"
 
@@ -136,9 +137,14 @@ std::shared_ptr<const PedalDesign> stereoPumper()
         if (!isSwitchedOn(effect))
             return name.draw(g, placeOfName, withoutLight);
         const auto* pumper = std::get_if<Pumper>(&effect);
-        const auto points = sound.view == ViewOfPumper::pump && pumper != nullptr
-                                ? pumpView(*pumper, sound.round)
-                                : frogs.picture(sound.halfSteps.value_or(restingFrogs) % frogs.count());
+        const auto pointsNow = [&]() -> PointScreen::Points {
+            if (sound.view == ViewOfPumper::pump && pumper != nullptr)
+                return pumpView(*pumper, sound.round);
+            if (sound.view == ViewOfPumper::spectrum)
+                return spectrumView(sound.bars);
+            return frogs.picture(sound.halfSteps.value_or(restingFrogs) % frogs.count());
+        };
+        const auto points = pointsNow();
         drawGlow(g, {left, top, width, height}, frogs, points, sound.stereoLevel);
         frogs.drawPoints(g, points, stereoCyan, sound.pixels);
         frogs.drawLines(g, sound.pixels);

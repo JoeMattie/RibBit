@@ -1254,12 +1254,19 @@ const juce::Point<float> keyView{59, 92};
 const juce::Rectangle<int> fieldOfView{36, 86, 46, 12};
 
 // As the pedal draws the pump view by itself, before anything has played.
-juce::Image pumpViewOf(const Pumper& pumper)
+juce::Image pumpViewOf(const Pumper& pumper, mixer::ViewOfPumper view = mixer::ViewOfPumper::pump)
 {
     mixer::EffectCard card{1};
     card.setSize(mixer::stereoPumperWidth, 150);
     card.show(pumper);
+    card.showView(view);
     return card.createComponentSnapshot(DancingRig::noBars, true, 2.0f);
+}
+
+// The same for the spectrum, which has no bars then.
+juce::Image emptySpectrum()
+{
+    return pumpViewOf(Pumper{}, mixer::ViewOfPumper::spectrum);
 }
 
 // A note on each step goes through a pumper that is down from the beat on for a fifth of a second. Then the sound comes
@@ -1301,7 +1308,7 @@ struct PumpRig : DancingRig {
 };
 } // namespace
 
-TEST_CASE("each pumper shows the pump first, then View shows the frogs, and that is no part of the song")
+TEST_CASE("View goes from the pump to the spectrum, the frogs and the pump again, and that is no part of the song")
 {
     StereoRig rig;
     REQUIRE(rig.app.workspace.change(setEffect(1, Pumper{})));
@@ -1314,6 +1321,11 @@ TEST_CASE("each pumper shows the pump first, then View shows the frogs, and that
     REQUIRE_FALSE(areAlike(frogs, pump));
     CHECK(areAlike(rig.picture(DancingRig::noBars), pump));
     CHECK(areAlike(ofOther(), pump));
+    CHECK(rig.stereo().view.getTooltip() == "Shows on the screen how loud the low and high tones are.");
+
+    rig.click(keyView);
+    CHECK(areAlike(rig.picture(DancingRig::noBars), emptySpectrum()));
+    CHECK(areAlike(ofOther(), emptySpectrum()));
     CHECK(rig.stereo().view.getTooltip() == "Shows the frogs on the screen.");
 
     rig.click(keyView);
@@ -1345,10 +1357,10 @@ TEST_CASE("a view that somebody has chosen is there again when the mixer opens, 
     CHECK(isShownNext(pump));
     SUBCASE("in this one")
     {
-        rig.click(keyView);
-        CHECK(isShownNext(frogs));
-        rig.click(keyView);
-        CHECK(isShownNext(pump));
+        for (const auto& view : {emptySpectrum(), frogs, pump}) {
+            rig.click(keyView);
+            CHECK(isShownNext(view));
+        }
     }
     SUBCASE("in an older one, where the frogs came first")
     {
@@ -1358,7 +1370,7 @@ TEST_CASE("a view that somebody has chosen is there again when the mixer opens, 
         rig.app.settings.setValue(older, true);
         CHECK(isShownNext(pump));
         rig.click(keyView); // From now on, that one has nothing to say.
-        CHECK(isShownNext(frogs));
+        CHECK(isShownNext(emptySpectrum()));
     }
 }
 
@@ -1374,7 +1386,7 @@ TEST_CASE("while a pumper is off, its screen and View are dark, and a click on V
     CHECK(areAlike(rig.picture(fieldOfView), key));
     rig.set(Pumper{});
     test::letTimeGoBy(160);
-    CHECK(areAlike(rig.picture(DancingRig::noBars), DancingRig::frogsAt({})));
+    CHECK(areAlike(rig.picture(DancingRig::noBars), emptySpectrum()));
     CHECK_FALSE(areAlike(rig.picture(fieldOfView), key));
 }
 

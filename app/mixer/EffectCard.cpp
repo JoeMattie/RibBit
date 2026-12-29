@@ -170,8 +170,8 @@ void EffectCard::show(const Effect& effect)
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
-    const bool showsFrogs = hasStereo() && sound.view == ViewOfPumper::frogs;
-    const bool showsNoSettings = hasNeedle() || showsFrogs || hasDoors() || hasRacer();
+    const bool showsNoPump = hasStereo() && sound.view != ViewOfPumper::pump;
+    const bool showsNoSettings = hasNeedle() || showsNoPump || hasDoors() || hasRacer();
     const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
     if (before.index() != effect.index())
         changeKind();
@@ -270,6 +270,12 @@ void EffectCard::showRound(const HeardRound::Picture& round)
 {
     const bool isNew = std::exchange(sound.round, round) != round;
     if (isNew && hasStereo() && sound.view == ViewOfPumper::pump && isSwitchedOn(shown) && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::showBars(const FallingBars::Picture& bars)
+{
+    if (std::exchange(sound.bars, bars) != bars && showsSpectrum() && pedal != nullptr)
         repaint(pedal->screen);
 }
 

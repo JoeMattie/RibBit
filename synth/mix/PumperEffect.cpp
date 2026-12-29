@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <span>
 #include <utility>
 
 namespace iconsequence {
@@ -156,7 +157,8 @@ void PumperEffect::arrive()
 void PumperEffect::letThrough(const TrackBlocks& tracks,
     const std::optional<PlaceInPattern>& place,
     Squash* shown,
-    WatchedRound* shownRound)
+    WatchedRound* shownRound,
+    SoundToScreen screen)
 {
     const int frames = tracks.front().frames();
     rounds.beginBlock(place);
@@ -167,7 +169,7 @@ void PumperEffect::letThrough(const TrackBlocks& tracks,
         const int count = std::min(mostAtOnce, frames - done);
         if (shownRound != nullptr && isIn)
             showRound(*shownRound, place, done, count, loudestOf(tracks, done, count));
-        letThrough(tracks, place, done, count);
+        letThrough(tracks, place, done, count, screen);
         if (shown == nullptr || !isIn)
             continue;
         last = isHeard ? gain : gainUnheard(place, done + count - 1);
@@ -177,8 +179,11 @@ void PumperEffect::letThrough(const TrackBlocks& tracks,
         *shown = {.most = decibelsBelowWhole(lowest), .last = decibelsBelowWhole(last)};
 }
 
-void PumperEffect::letThrough(
-    const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place, int start, int frames)
+void PumperEffect::letThrough(const TrackBlocks& tracks,
+    const std::optional<PlaceInPattern>& place,
+    int start,
+    int frames,
+    SoundToScreen screen)
 {
     if (std::ranges::none_of(amountOf, isUsed)) {
         gain = 1;
@@ -189,16 +194,27 @@ void PumperEffect::letThrough(
     for (int frame = 0; frame < frames; ++frame)
         changes[static_cast<std::size_t>(frame)] = next(place, start + frame) - 1;
 
+    const bool isWatched = screen.isWatched();
+    std::array<float, mostAtOnce> left{};
+    std::array<float, mostAtOnce> right{};
     for (std::size_t track = 0; track < tracks.size(); ++track) {
         if (!isUsed(amountOf[track]))
             continue;
         const StereoBlock block = tracks[track].part(start, frames);
         for (std::size_t frame = 0; frame < block.left.size(); ++frame) {
-            const float change = amountOf[track].next() * changes[frame];
+            const float amount = amountOf[track].next();
+            if (isWatched) {
+                const float shownShare = amount * (1 + changes[frame]);
+                left[frame] += shownShare * block.left[frame];
+                right[frame] += shownShare * block.right[frame];
+            }
+            const float change = amount * changes[frame];
             block.left[frame] += change * block.left[frame];
             block.right[frame] += change * block.right[frame];
         }
     }
+    const auto count = static_cast<std::size_t>(frames);
+    screen.add(std::span(left).first(count), std::span(right).first(count));
 }
 
 float PumperEffect::next(const std::optional<PlaceInPattern>& place, int frame)

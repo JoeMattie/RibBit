@@ -89,7 +89,7 @@ struct Playing {
             : std::nullopt;
         const std::size_t allocations = allocationsOnThisThread();
         effect.follow(settings, amounts);
-        effect.letThrough(tracks, place, isOnScreen ? &shown : nullptr, isOnScreen ? &round : nullptr);
+        effect.letThrough(tracks, place, isOnScreen ? &shown : nullptr, isOnScreen ? &round : nullptr, screen);
         CHECK(allocationsOnThisThread() == allocations);
         sound.insert(sound.end(), tracks[0].left.begin(), tracks[0].left.end());
     }
@@ -112,6 +112,7 @@ struct Playing {
     bool isOnScreen = false;
     Squash shown;
     WatchedRound round;
+    WatchedSound* screen = nullptr;
 };
 
 /// The frames at which the sound is down.
@@ -691,6 +692,36 @@ TEST_CASE("the screen gets how loud the sound comes in at each place of a round,
         CHECK_FALSE(playing.round.look().share.has_value());
         CHECK(playing.round.look().loudness == seen.loudness);
     }
+}
+
+TEST_CASE("the screen gets what comes out, all tracks together and each by its amount, and that changes no sound")
+{
+    constexpr int frames = 2 * step; // From the first beat on, so through a whole dip.
+    const Pumper pumper{.depth = PumperDepth{80}};
+    WatchedSound screen;
+    Playing unused(pumper);
+    unused.screen = &screen;
+    unused.amounts = {};
+    unused.play(1000);
+    CHECK(screen.framesHeard() == 0); // No track goes through.
+
+    Playing playing(pumper);
+    playing.screen = &screen;
+    playing.amounts = {};
+    playing.amounts[0] = {1};
+    playing.amounts[5] = {0.5f};
+    const Sound heard = playing.play(frames);
+    CHECK(heard == Playing(pumper).play(frames));
+    REQUIRE(screen.framesHeard() == heard.size());
+    Sound left(heard.size());
+    Sound right(heard.size());
+    screen.copyNewest({left, right});
+    float furthest = 0;
+    for (std::size_t frame = 0; frame < heard.size(); ++frame)
+        furthest = std::max(furthest, std::abs(left[frame] - 1.5f * heard[frame]));
+    CHECK(furthest < 0.0001f);
+    CHECK(left == right);
+    CHECK(std::ranges::min(left) < 0.31f);
 }
 
 TEST_CASE("the screen gets a number at every moment while Depth slides to 100% and nothing is heard")

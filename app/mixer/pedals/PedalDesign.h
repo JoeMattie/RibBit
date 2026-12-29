@@ -2,6 +2,7 @@
 
 #include "PedalPicture.h"
 #include "ViewsOfPumper.h"
+#include "../FallingBars.h"
 #include "../HeardRound.h"
 #include "../HeardTones.h"
 #include "../../grid/RaisedKey.h"
@@ -33,6 +34,7 @@ struct SoundNow {
     std::optional<int> halfSteps = {}; // How far the song has come in its pattern. Empty for a picture that rests.
     ViewOfPumper view = viewsOfPumper.front().view;
     HeardRound::Picture round = {};    // Of a pumper.
+    FallingBars::Picture bars = {};    // Of the tones that come out of it.
     float neon = 1;                    // How strongly a neon tube shines while its effect is on. 0 is dark.
     float opened = 0;                  // How far a gate is open, from 0 for shut to 1.
     std::optional<float> hit = {};     // How far a hit opens the flaps, as a share of Drive. Empty at rest.

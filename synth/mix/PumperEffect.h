@@ -7,6 +7,7 @@
 #include "synth/mix/TrackBuffers.h"
 #include "synth/mix/WatchedPlaces.h"
 #include "synth/mix/WatchedRounds.h"
+#include "synth/mix/WatchedSound.h"
 
 #include <array>
 #include <optional>
@@ -47,16 +48,20 @@ public:
 
     /// All tracks go past it from now on, also without a click.
     void leave();
+    /// Whether it has left, or never came. What still goes through it is on its way out.
+    bool hasLeft() const { return !isIn; }
 
     /// Changes the tracks where they are. `place` is that of the first frame, and no step may begin after that. It is
     /// empty while the song stands still. Then the sound comes back and stays whole.
     ///
     /// `shown` is for the screen. It gets the duck also while no track goes through, because the song alone makes it.
-    /// After leave(), it stays as it is. `shownRound` gets how loud the tracks come in, in the same way.
+    /// After leave(), it stays as it is. `shownRound` gets how loud the tracks come in, in the same way. `screen` gets
+    /// what comes out, all tracks together and each by its amount, and nothing while no track goes through.
     void letThrough(const TrackBlocks& tracks,
         const std::optional<PlaceInPattern>& place,
         Squash* shown = nullptr,
-        WatchedRound* shownRound = nullptr);
+        WatchedRound* shownRound = nullptr,
+        SoundToScreen screen = {});
 
     /// Is at once where it was going, also with the amounts. That clicks while anything goes through a track.
     void arrive();
@@ -70,7 +75,11 @@ public:
 private:
     void set(const HeardPumper& wanted);
     void moveTo(const Amounts& amounts);
-    void letThrough(const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place, int start, int frames);
+    void letThrough(const TrackBlocks& tracks,
+        const std::optional<PlaceInPattern>& place,
+        int start,
+        int frames,
+        SoundToScreen screen);
     float next(const std::optional<PlaceInPattern>& place, int frame);
     float gainUnheard(const std::optional<PlaceInPattern>& place, int frame) const;
     double openness(const PlaceInPattern& place, int frame, const PumperDuck& duck) const;
