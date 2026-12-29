@@ -170,7 +170,7 @@ TEST_CASE("the row has the plain name of each kind, and says when a place is emp
 {
     BarPage rig;
     for (const auto& kind : mixer::effectKinds()) {
-        if (isOnlyForMaster(kind.usual)) {
+        if (!canStandIn(kind.usual, Rack::tracks)) {
             rig.putOnMaster(1, kind.usual);
             CHECK(rig.shown() == juce::String{"Master 1 "} + kind.name);
             continue;
