@@ -154,6 +154,7 @@ TEST_CASE("while an effect is dragged, a small picture of it hangs at the pointe
     REQUIRE(rig.around().getNumChildComponents() == partsOfPage + 1);
     const auto* picture = rig.around().getChildComponent(partsOfPage);
     CHECK(picture->getHeight() * 2 == rig.card(1).getHeight());
+    rig.moveTo(rig.besideAllPlaces()); // The places of Master are low, so the pointer is on the next one by now.
     const auto canTake = rig.look(onMaster + 2);
     rig.moveTo(onMaster + 2);
     CHECK_FALSE(isSame(rig.look(onMaster + 2), canTake)); // It says what comes there.
