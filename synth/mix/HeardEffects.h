@@ -22,8 +22,8 @@ namespace iconsequence {
 // setting means stands with the effect of the song.
 
 struct HeardDelay {
-    HeardValue left;
-    HeardValue right;
+    EchoSteps left;
+    EchoSteps right;
     HeardValue repeats;
     HeardValue highCut;
     HeardValue volume;
