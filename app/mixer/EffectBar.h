@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../controls/KeysField.h"
 #include "../synth/NameEntry.h"
 #include "../synth/SmallButtons.h"
 #include "PlaceOfEffect.h"
@@ -11,9 +12,11 @@ namespace iconsequence::mixer {
 // arrows to the one before it in its rack and the one after. An empty place has a number, too. Beside that stands the
 // preset that this effect has, with arrows as well, and Save and Save as. All of it is where the editor of an
 // instrument has the same for its sound. A line to type a name takes the place of the preset and its buttons.
+//
+// Between the two is the field with the hotkeys, because the row lies over the one beside Cut.
 class EffectBar final : public juce::Component {
 public:
-    explicit EffectBar(const NamesInList& namesOfPresets);
+    EffectBar(PanelHost&, const NamesInList& namesOfPresets);
 
     struct State {
         int place; // As in PlaceOfEffect.h.
@@ -57,6 +60,8 @@ private:
         juce::String place, kind, shortKind; // No kind for an empty place.
     };
 
+    void step(int place);
+    void stepPreset(int direction);
     void allow(juce::Button&, bool isThereOne);
     void showLine();
     void lineHasClosed(bool& namesIt);
@@ -66,6 +71,7 @@ private:
     ArrowButton previous{"Previous effect", ArrowButton::Points::left};
     NameButton name;
     ArrowButton next{"Next effect", ArrowButton::Points::right};
+    KeysField hotkeys;
     ArrowButton previousPreset{"Previous preset", ArrowButton::Points::left};
     SoundNameButton preset{"Preset"};
     ArrowButton nextPreset{"Next preset", ArrowButton::Points::right};

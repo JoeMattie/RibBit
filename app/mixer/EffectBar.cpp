@@ -9,6 +9,13 @@ std::optional<int> nextInRack(int place, int direction)
     const int next = place + direction;
     return isPlaceOfEffect(next) && rackOf(next) == rackOf(place) ? std::optional{next} : std::nullopt;
 }
+
+// The keyboard stays on an arrow, so a screen reader would not say where it led.
+void sayNameOf(const juce::Button& button)
+{
+    juce::AccessibilityHandler::postAnnouncement(button.getTitle(),
+                                                 juce::AccessibilityHandler::AnnouncementPriority::medium);
+}
 } // namespace
 
 EffectBar::NameButton::NameButton() : Button({}) {}
@@ -48,17 +55,19 @@ void EffectBar::NameButton::paintButton(juce::Graphics& g, bool isHovered, bool 
     g.drawText(word, words.withTrimmedLeft(between), juce::Justification::centredLeft, false);
 }
 
-EffectBar::EffectBar(const NamesInList& namesOfPresets)
-    : lineForPreset(namesOfPresets, NameEntry::Names::sounds), lineForFolder(namesOfPresets, NameEntry::Names::folders)
+EffectBar::EffectBar(PanelHost& panels, const NamesInList& namesOfPresets)
+    : hotkeys(panels),
+      lineForPreset(namesOfPresets, NameEntry::Names::sounds),
+      lineForFolder(namesOfPresets, NameEntry::Names::folders)
 {
     setTitle("Effect");
     setFocusContainerType(FocusContainerType::focusContainer);
-    previous.onClick = [this] { onGoTo(*before); };
+    previous.onClick = [this] { step(*before); };
     name.onClick = [this] { onGoTo(shown); };
-    next.onClick = [this] { onGoTo(*after); };
-    previousPreset.onClick = [this] { onStepPreset(-1); };
+    next.onClick = [this] { step(*after); };
+    previousPreset.onClick = [this] { stepPreset(-1); };
     preset.onClick = [this] { onPreset(); };
-    nextPreset.onClick = [this] { onStepPreset(1); };
+    nextPreset.onClick = [this] { stepPreset(1); };
     save.setTitle("Save preset"); // The song has a Save too.
     save.setTooltip("Keeps your changes in your own preset. One of Defaults asks for a name first.");
     save.onClick = [this] { onSave(); };
@@ -70,8 +79,21 @@ EffectBar::EffectBar(const NamesInList& namesOfPresets)
     for (auto* button : std::initializer_list<juce::Button*>{&previous, &name, &next, &previousPreset, &preset,
                                                              &nextPreset, &save, &saveAs})
         addAndMakeVisible(button);
+    addAndMakeVisible(hotkeys);
     addChildComponent(lineForPreset);
     addChildComponent(lineForFolder);
+}
+
+void EffectBar::step(int place)
+{
+    onGoTo(place);
+    sayNameOf(name);
+}
+
+void EffectBar::stepPreset(int direction)
+{
+    onStepPreset(direction);
+    sayNameOf(preset);
 }
 
 NameEntry& EffectBar::openLineForPreset()
@@ -172,6 +194,7 @@ void EffectBar::resized()
     place(previous, look::size::touchTarget);
     place(name, nameWidth);
     place(next, look::size::touchTarget);
+    hotkeys.setBounds(getLocalBounds().withX(leftOfPreset - KeysField::width).withWidth(KeysField::width));
     area = getLocalBounds().withTrimmedLeft(leftOfPreset);
     place(previousPreset, look::size::touchTarget);
     place(preset, presetWidth);
