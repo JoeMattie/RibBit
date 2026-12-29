@@ -199,6 +199,7 @@ TEST_CASE("Save asks when nobody has picked the preset, or when something else i
     {
         rig.pickOwn("Hard");
         REQUIRE(rig.kept().replace(rig.numberOf("Hard"), own("Hard", 80)));
+        rig.kept().changes.sendChangeMessage(); // As the list of the files does when somebody else has saved.
         rig.settle();
         REQUIRE(rig.preset() == "Hard (changed)");
         why = " has changed.";
