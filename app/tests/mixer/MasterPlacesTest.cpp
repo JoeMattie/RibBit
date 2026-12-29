@@ -1,121 +1,28 @@
 // The four places for effects of Master: in its strip on the mixer, and on the shelf, where a button chooses between
 // them and FX 1 to 8.
 
-#include "../HiddenWindow.h"
 #include "EqRig.h"
 #include "FaderMouse.h"
-#include "MixerRig.h"
-#include "core/edit/AutomationCommands.h"
-#include "core/model/Racks.h"
+#include "RackRig.h"
+#include "SentViewRig.h"
+#include "mixer/EchoPicture.h"
 #include "mixer/FilterCurve.h"
+#include "mixer/WavePicture.h"
 #include "mixer/pedals/HotRodDrive.h"
-#include "mixer/pedals/TheBlack.h"
 
 using namespace iconsequence;
-using mixer::EffectCard;
-using mixer::EffectShelf;
 using test::FaderMouse;
 
 namespace {
-// Both parts of the mixer in one window, as in the app. All places count from 1, as on screen.
-struct MasterRig : test::MixerRig {
-    MasterRig()
-    {
-        content.setSize(board().getWidth(), board().getHeight() + spaceBetween + panel->getHeight());
-        window = std::make_unique<test::HiddenWindow>(content);
-        putIntoWindow();
-    }
-
-    void putIntoWindow()
-    {
-        content.addAndMakeVisible(board());
-        content.addAndMakeVisible(*panel);
-        panel->setTopLeftPosition(0, board().getHeight() + spaceBetween);
-        settle();
-    }
-    void closeAndOpenMixer()
-    {
-        const auto ofBoard = board().getBounds(), ofPanel = panel->getBounds();
-        panel.reset(); // As in the app, the old one is gone before the next one opens.
-        panel = std::make_unique<MixerPanel>(app, positions);
-        board().setBounds(ofBoard);
-        panel->setBounds(ofPanel);
-        putIntoWindow();
-    }
-
-    void settle()
-    {
-        test::deliverMessages();
-        deliverChanges();
-    }
-    void change(const Command& command)
-    {
-        REQUIRE(app.workspace.change(command));
-        settle();
-    }
+// All places count from 1, as on screen.
+struct MasterRig : test::RackRig {
     void put(int place, const Effect& effect) { change(setMasterEffect(place - 1, effect)); }
-    void fillRack()
-    {
-        for (int place = 0; place < effectPlaceCount; ++place)
-            change(setEffect(place, TrackFilter{}));
-    }
-    void press(const juce::String& name)
-    {
-        test::find(content, name).onClick();
-        settle();
-    }
-    void choose(const juce::String& kind, int place)
-    {
-        test::ListsInside lists{content};
-        test::find(board(), "Add an effect to Master " + juce::String(place)).onClick(); // The shelf has one, too.
-        lists.choose(kind);
-        settle();
-    }
-
-    static constexpr SlotPosition slotOfNote{0, 8};
-    void putArmedNote()
-    {
-        app.workspace.showSide(PatternSide::automation);
-        app.workspace.putAutomationNote(slotOfNote);
-        app.workspace.setArmed(true);
-        settle();
-        REQUIRE(app.workspace.isArmed());
-    }
-    ControlChanges changes() const { return app.workspace.shownAutomation().at(slotOfNote).changes; }
-
-    const Song& song() const { return app.editor.song(); }
+    void choose(const juce::String& kind, int place) { chooseAbove("Master " + juce::String(place), kind); }
     const Effect& effect(int place) const { return song().masterEffects[static_cast<size_t>(place - 1)]; }
-    EffectCard& card(const juce::String& name) { return test::find<EffectCard>(*panel, name); }
-    EffectShelf& shelf() { return *card("FX 1").findParentComponentOfClass<EffectShelf>(); }
-    juce::Range<int> onShelf(const juce::String& name) { return card(name).getBounds().getHorizontalRange(); }
-    bool isWhole(const juce::String& name)
-    {
-        return shelf().getViewArea().getHorizontalRange().contains(onShelf(name));
-    }
-    // From left to right.
-    juce::StringArray namesOnShelf()
-    {
-        juce::StringArray names;
-        for (auto* child : shelf().getViewedComponent()->getChildren())
-            if (child->isVisible())
-                names.add(child->getName());
-        return names;
-    }
-    void showRack(const char* name) { press(juce::String{name} + " rack"); }
-    bool isChosen(const char* name) { return test::find(*panel, juce::String{name} + " rack").getToggleState(); }
-    void openSong(const Song& other)
-    {
-        REQUIRE(app.workspace.openSong(other).ok());
-        settle();
-    }
     mixer::SliderBox& setting(int place, const juce::String& name)
     {
         return test::find<mixer::SliderBox>(*panel, "Master " + juce::String(place) + " " + name);
     }
-
-    static constexpr int spaceBetween = 7;
-    juce::Component content;
-    std::unique_ptr<test::HiddenWindow> window;
 };
 
 const juce::StringArray ofTracks{"FX 1", "FX 2", "FX 3", "FX 4", "FX 5", "FX 6", "FX 7", "FX 8"};
@@ -242,22 +149,27 @@ TEST_CASE("the keyboard stays where it is after a choice for Master with the mou
 TEST_CASE("the name of each place and of its effect has room on the pedal or box, and stands beside its controls")
 {
     MasterRig rig;
-    const auto check = [&](const juce::String& place) {
+    const auto check = [&](const mixer::EffectKind& kind, const juce::String& place, const juce::String& onPedal) {
         CAPTURE(place);
         auto& card = rig.card(place);
         const auto title = card.titleNow();
         if (title.place.isEmpty()) // Dolphins do not say where they swim.
             return;
         const auto widthOf = juce::GlyphArrangement::getStringWidthInt;
-        CHECK(widthOf(look::font::heading(), place) <= title.place.getWidth());
+        CHECK(widthOf(look::font::heading(), onPedal) <= title.place.getWidth());
         const int width = widthOf(look::font::label(), title.nameOfKind);
-        CHECK(width > 0);
         CHECK(width <= title.kind.getWidth());
         const auto words = title.place.getUnion(title.kind.withWidth(width));
         CHECK(card.getLocalBounds().contains(words));
         const auto letters = words.reduced(0, 2); // They do not fill the height of their line.
         const auto& remove = test::find(card, "Remove " + place);
         CHECK_FALSE(card.getLocalArea(&remove, remove.getLocalBounds()).intersects(letters));
+        const auto pedal = mixer::pedalOf(kind);
+        if (pedal != nullptr && pedal->hatch)
+            CHECK_FALSE(pedal->hatch->face.intersects(letters));
+        // Whether the shortest kind fits beside the longest name is up to the font.
+        const bool mayHaveNoRoom = juce::String{kind.name} == "EQ" && onPedal == "13-16 FX 4";
+        CHECK((mayHaveNoRoom || title.nameOfKind.isNotEmpty()));
         for (const auto& each : card.rackButtons())
             if (each.button.isShowing())
                 CHECK_FALSE(card.getLocalArea(&each.button, each.button.getLocalBounds()).intersects(letters));
@@ -269,11 +181,13 @@ TEST_CASE("the name of each place and of its effect has room on the pedal or box
         const juce::String name{kind.name};
         CAPTURE(name);
         rig.put(4, kind.usual); // It has the widest number.
-        check("Master 4");
+        check(kind, "Master 4", "Master 4");
+        rig.change(setEffectAt(firstPlaceOf(Rack::group4) + 3, kind.usual)); // And the longest name of all.
+        check(kind, "Tracks 13-16 FX 4", "13-16 FX 4");
         if (!canStandIn(kind.usual, Rack::tracks))
             continue;
         rig.change(setEffect(3, kind.usual));
-        check("FX 4");
+        check(kind, "FX 4", "FX 4");
     }
 }
 
@@ -354,6 +268,35 @@ TEST_CASE("the names beside the sends are links while Master is on the shelf, al
     CHECK(rig.namesOnShelf() == ofTracks);
     CHECK_FALSE(areLinks());
     CHECK(rig.card("FX 2").hasKeyboardFocus(true)); // The link has gone.
+}
+
+TEST_CASE("the keyboard goes to a place near by when the name that had it is hidden")
+{
+    MasterRig rig;
+    rig.put(1, TrackFilter{});
+    rig.change(setEffect(0, Delay{.isOn = false}));
+    rig.showRack("Master");
+    auto& name = test::find(rig.board(), "Show FX 2");
+    name.grabKeyboardFocus();
+    REQUIRE(name.hasKeyboardFocus(false));
+    SUBCASE("by the button of FX 1 to 8, which all fit")
+    {
+        rig.showRack("FX 1-8");
+        CHECK(rig.buttonOf("FX 1-8").hasKeyboardFocus(false));
+    }
+    SUBCASE("by Undo in another place of FX 1 to 8")
+    {
+        rig.app.workspace.undo();
+        rig.settle();
+        CHECK(rig.namesOnShelf() == ofTracks);
+        CHECK(rig.buttonOf("FX 1-8").hasKeyboardFocus(false));
+    }
+    SUBCASE("by the large view of another effect")
+    {
+        rig.press("Edit Master 1");
+        CHECK(rig.card("Master 1").hasKeyboardFocus(true));
+    }
+    CHECK_FALSE(name.isVisible());
 }
 
 TEST_CASE("Undo of an effect in the other rack brings that rack, and the keyboard is not left on what has gone")
@@ -489,7 +432,7 @@ TEST_CASE("a finger can hit each button of the racks, and the shelf begins besid
     for (const auto rack : allRacks) {
         const auto name = mixer::nameOf(rack);
         CAPTURE(name);
-        auto& button = test::find<juce::TextButton>(*rig.panel, name + " rack");
+        auto& button = rig.buttonOf(rowOfGroup(rack) ? "Tracks " + name : name);
         CHECK(button.getButtonText() == name);
         const auto area = rig.panel->getLocalArea(&button, button.getLocalBounds());
         CHECK(area.getWidth() >= look::size::touchTarget);
@@ -508,7 +451,7 @@ TEST_CASE("the column of Master has a frame while its effects are on the shelf, 
 {
     MasterRig rig;
     rig.put(1, TrackFilter{});
-    const auto strip = placeInStrip(rig, "Show Master 1 Filter").getParentComponent()->getBounds();
+    const auto strip = rig.fader("Master").getParentComponent()->getBounds();
     const auto isGreenAt = [&](int y) { // At both sides of the strip.
         const auto picture = rig.board().createComponentSnapshot(rig.board().getLocalBounds());
         const auto isGreen = [&](int x) { return test::isNear(picture.getPixelAt(x, y), look::colour::active); };
@@ -630,28 +573,17 @@ TEST_CASE("the doors of a gate of Master open with the song, and not those of on
     rig.put(1, Gate{.threshold = GateThreshold{-60}});
     for (int step = 0; step < stepCount; ++step)
         rig.change(setSlot(0, {2, step}, Note{}));
-    const auto isOpen = [&](const juce::String& name) {
-        const auto window = mixer::theBlack()->screen;
-        const auto middle = rig.card(name).createComponentSnapshot(window).getPixelAt(window.getWidth() / 2, 30);
-        return middle.getGreen() > 128;
-    };
-    const auto hearAWhile = [&] {
-        for (int pictures = 0; pictures < 6; ++pictures) {
-            rig.record(2400);
-            test::letTimeGoBy(50);
-        }
-    };
     rig.press("Show Master 1 Gate");
     test::letTimeGoBy(1000);
-    CHECK_FALSE(isOpen("Master 1"));
+    CHECK_FALSE(rig.hasOpenDoors("Master 1"));
     rig.app.engine.play({0, 0});
-    hearAWhile();
-    CHECK(isOpen("Master 1"));
+    rig.hearAWhile();
+    CHECK(rig.hasOpenDoors("Master 1"));
 
     rig.press("Show FX 8");
     test::letTimeGoBy(1000);
-    hearAWhile();
-    CHECK_FALSE(isOpen("FX 8"));
+    rig.hearAWhile();
+    CHECK_FALSE(rig.hasOpenDoors("FX 8"));
 }
 
 TEST_CASE("the settings, On and Remove of a pedal of Master change that place and nothing else")
@@ -855,34 +787,11 @@ TEST_CASE("the large view of an effect of Master has no sends, and hides the pla
         rig.press(view.opens);
         CHECK(countCurves() == view.curves);
         CHECK_FALSE(isASendShown());
-        CHECK_FALSE(secondPlace.isVisible());
+        CHECK_FALSE(secondPlace.isShowing());
         rig.press(view.closes);
         CHECK(countCurves() == 0);
         CHECK(isASendShown());
-        CHECK(secondPlace.isVisible());
-    }
-}
-
-TEST_CASE("a delay and a reverb of Master have no large view yet, also when they have come a moment before a press")
-{
-    for (const Effect& effect : std::vector<Effect>{Delay{}, Reverb{}}) {
-        CAPTURE(mixer::kindOf(effect)->name);
-        MasterRig rig;
-        const auto hasEdit = [&](const juce::String& name) {
-            const auto& all = rig.card(name).getChildren();
-            return std::ranges::any_of(all, [&](const auto* child) { return child->getTitle() == "Edit " + name; });
-        };
-        rig.change(setEffect(0, effect));
-        rig.put(1, effect);
-        CHECK(hasEdit("FX 1"));
-        CHECK_FALSE(hasEdit("Master 1"));
-
-        rig.put(1, Compressor{});
-        CHECK(hasEdit("Master 1"));
-        REQUIRE(rig.app.workspace.change(setMasterEffect(0, effect))); // The mixer has not heard of it yet.
-        rig.press("Edit Master 1");
-        CHECK(rig.send(1, 1).isVisible());
-        CHECK_FALSE(rig.app.engine.watchedSends().place().has_value());
+        CHECK(secondPlace.isShowing());
     }
 }
 
@@ -938,6 +847,66 @@ TEST_CASE("the point of the filter of Master changes it and not the one in the r
     CHECK(rig.song().effects == before.effects);
 }
 
+TEST_CASE_TEMPLATE("a point in the large view of a delay or a reverb of Master changes it and not the one in the rack",
+                   Picture, mixer::EchoPicture, mixer::WavePicture)
+{
+    using Kind = typename Picture::Kind;
+    MasterRig rig;
+    rig.change(setEffect(0, Kind{}));
+    rig.put(1, Kind{});
+    rig.press("Edit Master 1");
+    auto& picture = test::pictureIn<Picture>(rig);
+    const auto drag = [&](float x, float y) {
+        constexpr auto point = typename Picture::Point{}; // The first one, for the time and for Volume.
+        test::Hand hand{picture};
+        hand.press(picture.placeOf(point));
+        hand.moveBy(x, y);
+        hand.release();
+        rig.settle();
+    };
+    Song expected = rig.song();
+    drag(90.0f, -30.0f);
+    CHECK(std::get<Kind>(rig.effect(1)).volume > Kind{}.volume);
+    expected.masterEffects = rig.song().masterEffects;
+    CHECK(rig.song() == expected);
+
+    rig.putArmedNote();
+    const Song before = rig.song();
+    drag(-60.0f, 40.0f); // Back, because one of them can stand at its highest.
+    const auto isOfMaster = [](const auto& change) { return change.first.starts_with("master.effect.1."); };
+    CHECK(rig.changes().size() == 2);
+    CHECK(std::ranges::all_of(rig.changes(), isOfMaster));
+    CHECK(rig.song().masterEffects == before.masterEffects);
+    CHECK(rig.song().effects == before.effects);
+}
+
+TEST_CASE_TEMPLATE("the whole song runs through the large view of a delay or a reverb of Master, but not of the rack",
+                   Picture, mixer::EchoPicture, mixer::WavePicture)
+{
+    MasterRig rig;
+    rig.change(setEffect(0, typename Picture::Kind{})); // No track sends anything there.
+    rig.put(1, typename Picture::Kind{});
+    for (int step = 0; step < stepCount; ++step)
+        rig.change(setSlot(0, {2, step}, Note{}));
+    for (const bool isOnMaster : {false, true}) {
+        CAPTURE(isOnMaster);
+        const auto* name = isOnMaster ? "Edit Master 1" : "Edit FX 1";
+        rig.press(name);
+        auto& picture = test::pictureIn<Picture>(rig);
+        const auto quiet = test::drawn(picture);
+        rig.app.engine.play({0, 0});
+        bool hasMoved = false;
+        for (int tries = 0; tries < 40 && !hasMoved; ++tries) {
+            rig.record(2400);
+            test::letTimeGoBy(50);
+            hasMoved = !test::isSameIn(quiet.getBounds(), test::drawn(picture), quiet);
+        }
+        CHECK(hasMoved == isOnMaster);
+        rig.app.engine.stop();
+        rig.press(name); // Back to all effects.
+    }
+}
+
 TEST_CASE("Undo closes the large view of an effect of Master that it takes out")
 {
     MasterRig rig;
@@ -964,13 +933,6 @@ TEST_CASE("the pedals of a compressor and a reverb of Master show what the song 
         auto& card = rig.card(name);
         return card.createComponentSnapshot(card.getLocalBounds());
     };
-    const auto isAsBefore = [](const juce::Image& one, const juce::Image& other) {
-        for (int y = 0; y < one.getHeight(); ++y)
-            for (int x = 0; x < one.getWidth(); ++x)
-                if (one.getPixelAt(x, y) != other.getPixelAt(x, y))
-                    return false;
-        return true;
-    };
     for (const auto* name : {"Master 1", "Master 2"}) {
         CAPTURE(name);
         const auto quiet = pictureOf(name);
@@ -979,7 +941,7 @@ TEST_CASE("the pedals of a compressor and a reverb of Master show what the song 
         for (int tries = 0; tries < 100 && !hasMoved; ++tries) {
             rig.record(480);
             test::letTimeGoBy(50);
-            hasMoved = !isAsBefore(pictureOf(name), quiet);
+            hasMoved = !test::isSameIn(quiet.getBounds(), pictureOf(name), quiet);
         }
         CHECK(hasMoved);
     }

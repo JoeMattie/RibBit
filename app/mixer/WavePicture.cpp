@@ -31,7 +31,7 @@ const juce::Colour underWaves{0xff1e6ea0};
 // How one tone of a reverb fades.
 struct Fading {
     juce::Colour colour;
-    float level;         // Where the reverb begins. 1 is 0 dB on a track.
+    float level;         // Where the reverb begins. 1 is 0 dB on a track or on Master.
     float lostPerSecond; // e to the power of this is what it gets quieter by.
 
     float after(float seconds) const { return level * std::exp(-lostPerSecond * std::max(0.0f, seconds)); }
