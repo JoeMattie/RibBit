@@ -926,6 +926,8 @@ TEST_CASE("with a Sidechain, Speed says how long a duck is, in steps or in time"
     CHECK(lengthOf(pumper) == doctest::Approx(0.7 * step).epsilon(0.01));
     pumper.steps = PumperSteps{8};
     CHECK(lengthOf(pumper) == doctest::Approx(0.7 * 8 * step).epsilon(0.01));
+    pumper.steps = PumperSteps{2, 3};
+    CHECK(lengthOf(pumper) == doctest::Approx(0.7 * 2 * step / 3).epsilon(0.01));
     pumper.sync = false;
     pumper.speed = PumperSpeed{25};
     CHECK(lengthOf(pumper) == doctest::Approx(0.7 * 19200).epsilon(0.01));
