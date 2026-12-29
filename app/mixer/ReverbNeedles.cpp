@@ -1,6 +1,6 @@
 #include "ReverbNeedles.h"
 
-#include "pedals/OceanReverb.h"
+#include "pedals/PedalNeedle.h"
 
 namespace iconsequence::mixer {
 
@@ -15,9 +15,9 @@ bool ReverbNeedles::update(const LoudnessOfPlaces& workedOut, Clock::time_point 
     const auto seconds = before ? std::chrono::duration<float>(now - *before).count() : 0.0f;
     const auto old = shown;
     for (size_t place = 0; place < shown.size(); ++place) {
-        const auto loudness = juce::Decibels::gainToDecibels(heard.decibels()[place], oceanDial.getStart());
+        const auto loudness = juce::Decibels::gainToDecibels(heard.decibels()[place], needleReach.getStart());
         shown[place] = juce::jlimit(old[place] - needleFallsBy * seconds, old[place] + needleRisesBy * seconds,
-                                    oceanDial.clipValue(loudness));
+                                    needleReach.clipValue(loudness));
     }
     return shown != old;
 }
@@ -25,7 +25,7 @@ bool ReverbNeedles::update(const LoudnessOfPlaces& workedOut, Clock::time_point 
 void ReverbNeedles::clear()
 {
     heard.clear();
-    shown.fill(oceanDial.getStart());
+    shown.fill(needleReach.getStart());
 }
 
 } // namespace iconsequence::mixer

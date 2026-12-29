@@ -23,7 +23,8 @@ public:
     void showSquashed(float decibels);          // How much quieter either of them makes the sound at this moment.
     void danceTo(std::optional<int> halfSteps); // How far the song is in its pattern, for the dolphins of a pumper.
     bool hasOcean() const { return std::holds_alternative<Reverb>(shown); }
-    void showNeedle(float decibels); // How loud a reverb is at this moment, on its gauge.
+    bool hasNeedle() const { return pedal != nullptr && !pedal->gauge.isEmpty(); }
+    void showNeedle(float decibels); // How loud a reverb or an amp is at this moment, on its gauge.
     void swimOn(double seconds);     // The fish in its window. They rest while it is switched off.
     void setSampleRate(double);      // Of the sound device.
     void showLargeViewOpen(bool, const juce::String& hint = {}); // The hint stands in the card meanwhile.

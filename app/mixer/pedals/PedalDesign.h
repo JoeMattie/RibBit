@@ -1,5 +1,6 @@
 #pragma once
 
+#include "PedalNeedle.h"
 #include "PedalPicture.h"
 #include "core/model/Effects.h"
 
@@ -15,7 +16,7 @@ struct PedalLetters {
 struct SoundNow {
     float squashed = 0;        // By how many dB a compressor makes the sound quieter at this moment.
     double sampleRate = 48000; // Of the sound device, because very high tones sound a little different with each.
-    float needle = -48;        // How loud a reverb is, in dB. 0 is the full level of a track.
+    float needle = needleReach.getStart(); // How loud a reverb or an amp is, in dB.
     double swum = 0;           // For how many seconds the fish have swum.
     int stereoLevel = 10;      // How much of the sound a pumper lets through, in tenths.
     std::optional<int> halfSteps = {}; // How far the song has come in its pattern. Empty while nothing dances to it.
@@ -50,6 +51,7 @@ struct PedalDesign {
     std::optional<PedalLetters> titleLetters = {}; // If the title and the cross stand on another material.
     std::optional<PedalLetters> crossLetters = {}; // If the cross stands on another one than the title.
     std::optional<PedalLetters> litLetters = {};   // If a button that is on needs others, because it is so light.
+    std::optional<PedalLetters> panelLetters = {}; // If the sliders stand on a panel of another material.
     bool hasBoldButtons = false;                   // On and Sync, for example.
 
     juce::Rectangle<int> place = {}, kind = {}; // The title, such as FX 1 and Delay, if a pedal has one.
@@ -66,6 +68,7 @@ struct PedalDesign {
     // A design has to say how both are drawn, also when there is nothing to draw. Without that it fits no effect.
     std::function<void(juce::Graphics&, const Effect&, const SoundNow&)> paintScreen = {};
     std::function<void(juce::Graphics&)> paintName = {};
+    juce::Rectangle<int> gauge = {}; // What is drawn again when the needle moves, if there is one.
 
     // For the large view of its effect, if there is one. A press on the glass opens and closes it, and this is the edge
     // of the glass. A hatch with the word Edit does the same. Without a hatch, the keyboard has the glass.
@@ -75,6 +78,7 @@ struct PedalDesign {
     const PedalLetters& lettersOfTitle() const { return titleLetters ? *titleLetters : letters; }
     const PedalLetters& lettersOfCross() const { return crossLetters ? *crossLetters : lettersOfTitle(); }
     const PedalLetters& lettersOfButton(bool isOn) const { return isOn && litLetters ? *litLetters : letters; }
+    const PedalLetters& lettersOfSlider() const { return panelLetters ? *panelLetters : letters; }
     juce::Font fontOfButtons() const;
 };
 

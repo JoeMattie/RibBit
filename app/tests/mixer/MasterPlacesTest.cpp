@@ -6,6 +6,7 @@
 #include "MixerRig.h"
 #include "core/edit/AutomationCommands.h"
 #include "mixer/FilterCurve.h"
+#include "mixer/pedals/GrandTouringAmp.h"
 #include "mixer/pedals/HotRodDrive.h"
 
 using namespace iconsequence;
@@ -355,6 +356,17 @@ TEST_CASE("a Tube drive can stand on Master, and its whole name has room beside 
     const auto name = widthOf(look::font::heading(), "Master 4"), kind = widthOf(look::font::label(), "Tube drive");
     constexpr float between = 6;
     CHECK(name + between + kind <= static_cast<float>(design->place.getWidth() + design->kind.getWidth()));
+}
+
+TEST_CASE("an Amp can stand on Master, and the strip says so, because its pedal shows no place")
+{
+    MasterRig rig;
+    rig.choose("Amp", 4);
+    rig.setting(4, "Amp Gain").setValue(75, juce::sendNotificationSync);
+    rig.settle();
+    CHECK(rig.effect(4) == Effect{Amp{.gain = AmpGain{75}}});
+    CHECK(placeInStrip(rig, "Show Master 4 Amp").isVisible());
+    CHECK(mixer::grandTouringAmp()->place.isEmpty());
 }
 
 TEST_CASE("a Gate can stand on Master, and no text of it speaks only of a track")

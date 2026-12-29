@@ -4,8 +4,8 @@
 
 namespace iconsequence::mixer {
 
-// Where the needle of each reverb stands, in decibels. A needle never jumps: it rises fast and falls slowly, also when
-// its reverb is switched off or taken out in the middle of a sound.
+// Where the needle of each reverb and each amp stands, in decibels. A needle never jumps: it rises fast and falls
+// slowly, also when its effect is switched off or taken out in the middle of a sound.
 class ReverbNeedles {
 public:
     using Clock = LiveEngine::Clock;

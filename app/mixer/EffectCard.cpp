@@ -1,7 +1,6 @@
 #include "EffectCard.h"
 #include "LargeView.h"
 #include "PlaceOfEffect.h"
-#include "pedals/OceanReverb.h"
 #include "pedals/StereoPumper.h"
 
 #include <cmath>
@@ -136,7 +135,7 @@ void EffectCard::show(const Effect& effect)
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
-    const bool showsNoSettings = hasOcean() || hasStereo();
+    const bool showsNoSettings = hasNeedle() || hasStereo();
     const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
     if (before.index() != effect.index())
         changeKind();
@@ -198,8 +197,8 @@ void EffectCard::danceTo(std::optional<int> halfSteps)
 
 void EffectCard::showNeedle(float decibels)
 {
-    if (!juce::exactlyEqual(std::exchange(sound.needle, decibels), decibels) && hasOcean() && pedal != nullptr)
-        repaint(oceanGauge);
+    if (!juce::exactlyEqual(std::exchange(sound.needle, decibels), decibels) && hasNeedle())
+        repaint(pedal->gauge);
 }
 
 void EffectCard::swimOn(double seconds)

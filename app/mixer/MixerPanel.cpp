@@ -594,9 +594,8 @@ void MixerPanel::showSquash()
 
 void MixerPanel::followReverbs(LiveEngine::Clock::time_point now)
 {
-    const auto isOceanInView = [this](const auto* card) { return card->hasOcean() && shelf.isInView(*card); };
-    const bool isOneInView = std::any_of(cards.begin(), cards.end(), isOceanInView);
-    context.engine.watchReverbs(isOneInView);
+    const auto isNeedleInView = [this](const auto* card) { return card->hasNeedle() && shelf.isInView(*card); };
+    context.engine.watchReverbs(std::any_of(cards.begin(), cards.end(), isNeedleInView));
     const bool isSounding = isMakingSound(context.engine, now); // Not when the sound device went away during a song.
     const auto workedOut = isSounding ? context.engine.takeReverbLoudness() : LoudnessOfPlaces{};
     if (needles.update(workedOut, now, context.heard.delaySeconds()))
@@ -604,10 +603,10 @@ void MixerPanel::followReverbs(LiveEngine::Clock::time_point now)
 
     // After a while without pictures, the fish go on from where they were.
     const auto seconds = std::min(0.1, std::chrono::duration<double>(now - std::exchange(lastPicture, now)).count());
-    if (!isOneInView || !isSounding || !context.workspace.isPlaying() || showsLessMovement())
+    if (!isSounding || !context.workspace.isPlaying() || showsLessMovement())
         return;
     for (auto* card : cards)
-        if (isOceanInView(card))
+        if (card->hasOcean() && shelf.isInView(*card))
             card->swimOn(seconds);
 }
 
