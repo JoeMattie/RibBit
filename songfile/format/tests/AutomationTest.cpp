@@ -201,8 +201,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = pumperVersion;
         if (control.kind == "filter" && control.setting == "gain")
             wanted = filterGainVersion;
-        if (control.setting == "mix" || control.setting == "sidechain") // Of a compressor, and the second of a pumper.
-            wanted = sidechainVersion;
+        if (control.setting == "mix" || control.setting == "sidechain")
+            wanted = control.kind == "pumper" ? pumperSidechainVersion : sidechainVersion;
         if (control.setting == "bass_only")
             wanted = pumperBassVersion;
         if (control.kind == "tube_drive")
