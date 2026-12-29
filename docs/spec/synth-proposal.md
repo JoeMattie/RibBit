@@ -2,14 +2,14 @@
 
 **Approved, and ready to build.** The project owner has approved the whole design, and [the six choices](#the-six-choices) are answered. **Decided** marks what is settled. These may still change, so cross things out or write in the empty cells at any time.
 
-- **[Part 1](#part-1-for-louie)** is for Louie and takes a few minutes.
+- **[Part 1](#part-1-questions)** is a short set of questions and takes a few minutes.
 - **[Part 2](#part-2-for-builders)** has the exact details: controls, waveforms, presets, behaviour and tests.
 
 Two presets changed: a louder clap and a bit more white noise in the snare. Nobody has checked anything else in this design by ear.
 
 ---
 
-# Part 1: for Louie
+# Part 1: questions
 
 ## The short version
 
@@ -17,7 +17,7 @@ One small synth makes every sound, chiptune first, on one page. The grid stays v
 
 **Decided, from your answers:**
 
-- An envelope, a filter, about 18 waveforms including noise, and a sub octave. Four of them are [one wave with a slider](#the-width-of-a-wave) since 2026-12-26, so there are 15 now.
+- An envelope, a filter, about 18 waveforms including noise, and a sub octave. Four of them are [one wave with a slider](#the-width-of-a-wave) now, so there are 15.
 - A **Fine** knob beside Tune, for pitches between two semitones.
 - An LFO that moves one thing at a time, with a switch that syncs it to the tempo.
 - Up to four oscillators in a sound, so one note can play a chord, and your own drawn waves.
@@ -78,7 +78,7 @@ These answers are settled, and may still change.
 | 1 | Should chords from one note, with the fast Roll, be in the first version? | **Decided:** yes. In test 53 the chord maker became oscillators 2 to 4; a chord is oscillators 2 and 3 at Tune +4 and +7. Roll remains only as a legacy file setting, and an old Roll becomes the arpeggiator. | |
 | 2 | Is one simple sweep for pitch and filter enough? miniBit has a full pitch envelope with more knobs. | **Decided:** yes. | |
 | 3 | The LFO moves one thing at a time: pitch, filter, volume or left-right. Is that enough? | **Decided:** yes. | |
-| 4 | Are these the right [18 waveforms](#the-waveforms)? Drop or swap any you like. | **Decided:** keep all 18. All of their sounds are still there. The four pulses are [one wave with a slider](#the-width-of-a-wave) since 2026-12-26, as the first tester asked. | |
+| 4 | Are these the right [18 waveforms](#the-waveforms)? Drop or swap any you like. | **Decided:** keep all 18. All of their sounds are still there. The four pulses are [one wave with a slider](#the-width-of-a-wave), as the first tester asked. | |
 | 5 | Which [presets](#the-presets) are missing? | **Decided:** none. | |
 | 6 | Should MIDI export write all the notes of a chord, or only the one you typed? | **Decided:** only the one you typed. There is no switch. | |
 
@@ -148,7 +148,7 @@ The features are decided. The exact ranges, defaults and responses are ours.
 | **Volume** `volume` | Loudness of the open oscillator, under **OUTPUT**. | Silent to +6 dB. Saved as a multiplier from 0 to 2. | 0 dB (1.0) | Squared | |
 | **Pan** `pan` | Left or right. | 100% left to 100% right | Centre | Linear | |
 | **Glide** `glide_time` | How long a glide note takes to slide. Belongs to the whole sound, under **ALL FOUR**. | ¼ to 16 steps | 1 step | Log | |
-| **Arp** `arpeggio` | Switch beside **Drum** in the title row. While a note sounds, it plays the note itself first and then the pitches of the arpeggiator, over and over. Belongs to the whole sound. | Off, On | Off | List | |
+| **Arp** `arpeggio` | Switch beside **Drum** in the title row. While a note sounds, it plays the note itself first and then the pitches of the arpeggiator, over and over. Belongs to the whole sound. While Arp is on and Pitch 1 to Pitch 4 are all Off, it changes nothing to hear, and the block says "Set Pitch 1 to hear Arp". | Off, On | Off | List | |
 | **Pitch 1** to **Pitch 4** `arpeggio_2` to `arpeggio_5` | Where each pitch lies, counted from the note. The note itself is `arpeggio_1`: it is always 0 in a new file, always plays first, and has no box. An older file with another value there has it made 0 and says that sounds may differ. **Off** leaves a pitch out. Belong to the whole sound. | Off, −24 to +24 semitones | Off | List | |
 | **Speed** `arpeggio_speed` | How long each pitch lasts as a note value, where a step is 1/16, or all of them together. Belongs to the whole sound. | 21 note values from 1/1 to 1/128, or All at once | 1/16 | List | |
 
@@ -202,7 +202,7 @@ A song or preset saves each choice as one of these fixed ids, as text. They are 
 
 ## The waveforms
 
-**Decided:** a choice of about 18, including noise, which we generate ourselves. The list and recipes are our own. It had 18 waves until 2026-12-26. Then Square, Pulse 25, Pulse 12 and Pulse 6 became Pulse, so there are 15.
+**Decided:** a choice of about 18, including noise, which we generate ourselves. The list and recipes are our own. It had 18 waves before Square, Pulse 25, Pulse 12 and Pulse 6 became Pulse, so there are 15.
 
 | Name | Sounds like | One cycle, from `t` = 0 to 1 | Keep / change / skip |
 |---|---|---|---|
@@ -684,13 +684,13 @@ This is what the trial covered. Every row was run at 44,100 and 48,000.
 
 We tried 20 to 23 spacings up to 1 ms at each rate. Only the one nearest to 0.1 ms went over −50 dBFS, and at 192,000 none did.
 
-These checks cannot say whether a sound is good. Louie should hear the presets as soon as the synth makes sound, the snare, clap and cymbal first.
+These checks cannot say whether a sound is good. The presets should be heard as soon as the synth makes sound, the snare, clap and cymbal first.
 
 ## Where the ideas come from
 
 We used other synths for ideas about features only. We copied no code, presets, sounds, text or looks. All links were checked on 2026-12-23.
 
-**miniBit 1.8,** Louie's reference for the first version. All of this is **Read**, from its [product page][mb] and [user guide][mb-m]:
+**miniBit 1.8,** the reference for the first version. All of this is **Read**, from its [product page][mb] and [user guide][mb-m]:
 
 - One oscillator with 18 waveforms, plus a square sub oscillator an octave below ([product page][mb]).
 - A 12 dB ("2-poles") filter, low-pass or high-pass ([product page][mb]).

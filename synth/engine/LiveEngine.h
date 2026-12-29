@@ -247,6 +247,11 @@ public:
     void watchReverbs(bool areOnScreen) { inView->reverbsOnScreen.watch(areOnScreen); }
     LoudnessOfPlaces takeReverbLoudness() { return inView->reverbsOnScreen.take(); }
 
+    /// What the tracks send to one delay or reverb of the song in view, for a picture of it, with the length of a step.
+    /// The same as with watchedCompressor(), but after Stop it goes on until nothing comes back any more. Pieces of
+    /// silence can come even longer, while a compressor with a long Release still lets go.
+    WatchedSends& watchedSends() { return inView->sendsOnScreen; }
+
     /// How many samples late everything comes out, because the limiter looks ahead, and each Maximizer on Master too.
     /// Both songs are equally late. Add it to the delay that the sound card reports. It is 0 before prepare(), and can
     /// change with the sample rate and with every song that process() gets.
@@ -320,6 +325,7 @@ private:
         WatchedPlaces compressorsOnScreen; ///< The same.
         WatchedCompressor compressorOnScreen; ///< The same.
         WatchedPlaces reverbsOnScreen; ///< The same.
+        WatchedSends sendsOnScreen; ///< The same.
 
     private:
         void take(const PlayFromStep& play, OpenSong* other) noexcept;

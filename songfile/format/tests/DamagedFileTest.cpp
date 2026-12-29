@@ -159,6 +159,8 @@ TEST_CASE("a song with effects and any damage gives a reason or a song that can 
     damageForAWhile(test::songWithMaximizer(), withWrongValue);
     damageForAWhile(test::songWithPumper(), damaged);
     damageForAWhile(test::songWithPumper(), withWrongValue);
+    damageForAWhile(test::songWithGate(), damaged);
+    damageForAWhile(test::songWithGate(), withWrongValue);
 }
 
 TEST_CASE("a song with volumes of four tracks and any damage gives a reason or a song that can be saved")

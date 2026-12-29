@@ -80,9 +80,9 @@ Song withEffects(Song song)
     louder.bands[2] = {.frequency = EqFrequency{400}, .gain = EqGain{12}, .q = EqQ{EqQ::lowest}};
     song.effects = {Delay{.left = EchoSteps{1}, .right = EchoSteps{2}}, Reverb{},
         TrackFilter{.cutoff = Cutoff{900}, .resonance = Resonance{60}}, louder, Pumper{}, TubeDrive{},
-        NoEffect{}, NoEffect{}};
+        Gate{.threshold = GateThreshold{-40}}, NoEffect{}};
     for (const std::size_t track : {0, 1, 4})
-        for (std::size_t place = 0; place < 6; ++place)
+        for (std::size_t place = 0; place < 7; ++place)
             song.tracks[track].sends[place] = Volume{70};
     return song;
 }
@@ -185,13 +185,22 @@ TEST_CASE("a compressor still hears four tracks that are turned down together, b
 TEST_CASE("what rings on of a song that is left keeps the volume of its four tracks, also in effects")
 {
     Song song = songOnTwoRows();
-    song.instruments[0].controls = {{"release", 2000.0}};
     song.masterVolume = Volume{60};
     song.trackGroups[0].volume = Volume{30};
-    Eq louder;
-    louder.bands[2] = {.frequency = EqFrequency{130}, .gain = EqGain{30}, .q = EqQ{EqQ::highest}};
-    song.effects = {TrackFilter{.cutoff = Cutoff{130}, .resonance = Resonance{90}}, louder,
-        TubeDrive{.drive = TubeDriveAmount{90}}, NoEffect{}, NoEffect{}, NoEffect{}, NoEffect{}, NoEffect{}};
+    SUBCASE("a filter, an EQ and tubes")
+    {
+        song.instruments[0].controls = {{"release", 2000.0}};
+        Eq louder;
+        louder.bands[2] = {.frequency = EqFrequency{130}, .gain = EqGain{30}, .q = EqQ{EqQ::highest}};
+        song.effects = {TrackFilter{.cutoff = Cutoff{130}, .resonance = Resonance{90}}, louder,
+            TubeDrive{.drive = TubeDriveAmount{90}}, NoEffect{}, NoEffect{}, NoEffect{}, NoEffect{}, NoEffect{}};
+    }
+    SUBCASE("a gate, which ends them")
+    {
+        song.instruments[0].controls = {{"release", 1000.0}};
+        slotIn(song, 0, {0, 0}) = slotIn(song, 0, {1, 1}) = Note{}; // Loud enough to open it.
+        song.effects[0] = Gate{};
+    }
     for (const std::size_t track : {0, 1, 4})
         for (std::size_t place = 0; place < 3; ++place)
             song.tracks[track].sends[place] = Volume{100};
