@@ -882,6 +882,9 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
             version = std::max(version, versionFor(effect));
     if (song.effectGoals != EffectGoals{})
         version = std::max(version, effectGoalsVersion);
+    if (std::ranges::any_of(
+            song.effectGoals, [](const EffectGoal& goal) { return std::holds_alternative<ToGroup>(goal); }))
+        version = std::max(version, effectWaysVersion);
     if (hasMasterEffect(song))
         for (const Effect& effect : song.masterEffects)
             version = std::max({version, masterEffectsVersion, versionFor(effect)});

@@ -340,10 +340,13 @@ void addRandomEffects(Dice& dice, Song& song)
         if (dice.oneIn(3))
             for (Volume& amount : track.sends)
                 amount = Volume(dice.from(0, 100));
-    for (int place = 0; place < effectPlaceCount; ++place)
-        if (const int other = dice.from(0, effectPlaceCount - 1);
-            canGoInto(song.effects, song.effectGoals, place, other))
-            song.effectGoals[static_cast<std::size_t>(place)] = ToEffect{other};
+    for (int place = 0; place < effectPlaceCount; ++place) {
+        const int number = dice.from(0, effectPlaceCount + rowCount - 1);
+        const EffectGoal goal =
+            number < effectPlaceCount ? EffectGoal{ToEffect{number}} : ToGroup{number - effectPlaceCount};
+        if (canGoTo(song.effects, song.effectGoals, place, goal))
+            song.effectGoals[static_cast<std::size_t>(place)] = goal;
+    }
 }
 
 std::string testFile(const std::string& name)

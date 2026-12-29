@@ -66,6 +66,20 @@ TEST_CASE("where the effects go comes back from the file as it was")
     CHECK(again.song == song);
 }
 
+TEST_CASE("an effect that goes to four tracks comes back, and only then the file has the number of a later version")
+{
+    Song song = songWithGoals();
+    song.effectGoals[1] = ToGroup{3};
+    const std::string text = textOfSong(song);
+    CHECK(has(text, "\"goes_to\": \"group.4\""));
+    CHECK(has(text, numbered(effectWaysVersion)));
+    CHECK(effectWaysVersion > effectGoalsVersion);
+    CHECK(effectWaysVersion <= songFile.version);
+    const OpenedSong again = opened(text);
+    CHECK_FALSE(again.report.keepOriginal());
+    CHECK(again.song == song);
+}
+
 TEST_CASE("a song whose effects all go to Master is written as before")
 {
     Song song = songWithGoals();
@@ -80,7 +94,7 @@ TEST_CASE("a goal that only a later version can play becomes Master, and the fil
 {
     const std::string text = with(textOfSong(songWithGoals()), numbered(effectGoalsVersion), numbered(99));
     for (const std::string later :
-        {"\"insert\"", "\"track_group.2\"", "\"effect.3\"", "\"effect.4\"", "\"effect.9\"", "5"}) {
+        {"\"insert\"", "\"group.5\"", "\"effect.3\"", "\"effect.4\"", "\"effect.9\"", "5"}) {
         CAPTURE(later);
         const OpenedSong song = opened(with(text, "\"effect.8\"", later));
         CHECK(song.song.effectGoals[0] == EffectGoal{ToMaster{}});

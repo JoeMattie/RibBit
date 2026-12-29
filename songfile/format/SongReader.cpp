@@ -398,8 +398,7 @@ void SongReader::readGoals(const GoalNames& names)
             continue;
         const int number = static_cast<int>(place);
         const auto goal = goalNamed(*names[place]);
-        const auto other = goal ? placeOf(*goal) : std::nullopt;
-        if (goal && (!other || canGoInto(song.effects, song.effectGoals, number, *other)))
+        if (goal && canGoTo(song.effects, song.effectGoals, number, *goal))
             song.effectGoals[place] = *goal;
         else
             leaveOut("FX " + std::to_string(number + 1), goesToField);
