@@ -18,6 +18,7 @@ constexpr double midBelow = 1100;
 constexpr double trebleAbove = 1500;
 
 constexpr float thinning = 0.6f;
+constexpr float usualMid = 50; // Of the slider, in percent. Sweet spot changes nothing there.
 // The bias of the first tube grows with its gain, or a loud sound would clip on both sides alike. With more of it, a
 // quiet sound would no longer get out of the cold part of the tube, and all Gain would make it quieter.
 constexpr float leastBias = 0.12f;
@@ -42,6 +43,12 @@ float opened(float percent)
     return 0.02f + 0.98f * way * way;
 }
 
+/// The share of the way that a filter goes in one moment.
+float stepAt(double hertz, double momentsInSecond)
+{
+    return static_cast<float>(1 - std::exp(-2 * std::numbers::pi * hertz / momentsInSecond));
+}
+
 /// `awake` is 0 for a lane that rests, and 1 for the others.
 void raise(Lanes& loudest, std::span<const Lanes> amped, std::span<const Lanes> amounts, const Lanes& awake)
 {
@@ -64,7 +71,7 @@ float makeupFor(float gain)
     return std::lerp(makeup[before], makeup[before + 1], place - static_cast<float>(before));
 }
 
-AmpKnobs::AmpKnobs(const AmpSliders& sliders)
+AmpKnobs::AmpKnobs(const AmpSliders& sliders, const AmpRates& rates)
 {
     const float gain = sliders.gain / 100;
     firstGain = 0.4f * std::pow(75.0f, gain);
@@ -77,9 +84,14 @@ AmpKnobs::AmpKnobs(const AmpSliders& sliders)
     bass = 1.6f * opened(sliders.bass);
     mid = opened(sliders.mid);
     treble = 1.2f * opened(sliders.treble);
+    midChange = mid - opened(usualMid);
     const float pull = bass + mid + treble + 1;
-    for (float* branch : {&bass, &mid, &treble})
+    for (float* branch : {&bass, &mid, &treble, &midChange})
         *branch /= pull;
+
+    const double higher = std::exp2(static_cast<double>(sliders.sweetSpot));
+    aboveSweetSpot = stepAt(midBelow * higher, rates.momentsInSecond);
+    belowSweetSpot = stepAt(midAbove * higher, rates.momentsInSecond);
 
     thirdGain = 2.2f + 2 * gain;
     loudness = gainOf(sliders.volume + sliders.makeup);
@@ -87,19 +99,18 @@ AmpKnobs::AmpKnobs(const AmpSliders& sliders)
 
 AmpRates::AmpRates(double sampleRate)
     : momentsInFrame(HigherRate::momentsInFrame(sampleRate))
+    , momentsInSecond(static_cast<double>(momentsInFrame) * sampleRate)
     , framesOfRest(static_cast<int>(restSeconds * sampleRate))
     , speaker(Loudspeaker::filtersFor(sampleRate))
 {
-    const auto stepAt = [momentsInSecond = static_cast<double>(momentsInFrame) * sampleRate](double hertz) {
-        return static_cast<float>(1 - std::exp(-2 * std::numbers::pi * hertz / momentsInSecond));
-    };
-    steps = {.thinned = stepAt(thinnedBelow),
-        .rounded = stepAt(roundedAbove),
-        .coupled = stepAt(coupledAbove),
-        .bass = stepAt(bassBelow),
-        .aboveMid = stepAt(midBelow),
-        .belowMid = stepAt(midAbove),
-        .treble = stepAt(trebleAbove)};
+    const auto step = [this](double hertz) { return stepAt(hertz, momentsInSecond); };
+    steps = {.thinned = step(thinnedBelow),
+        .rounded = step(roundedAbove),
+        .coupled = step(coupledAbove),
+        .bass = step(bassBelow),
+        .aboveMid = step(midBelow),
+        .belowMid = step(midAbove),
+        .treble = step(trebleAbove)};
 }
 
 // Each filter takes a whole part of the stretch before the next one begins, and all of them work with copies. So the
@@ -150,7 +161,7 @@ void Amps::startAnew(std::size_t lane, const AmpKnobs& knobs)
     higherRate.forget(lane);
     speaker.forget(lane);
     for (Lanes* each : {&state.low, &state.first.rounded, &state.coupled, &state.second.rounded, &state.bass,
-             &state.belowTreble, &state.midAndLower, &state.belowMid})
+             &state.belowTreble, &state.midAndLower, &state.belowMid, &state.sweetAndLower, &state.belowSweet})
         (*each)[lane] = 0;
     state.first.bend.startAt(lane, knobs.firstBias);
     state.second.bend.startAt(lane, secondBias);
@@ -184,8 +195,13 @@ void Amps::glow(std::span<Lanes> moments, std::span<const AmpKnobs> knobs, const
                 now.belowTreble[lane] += steps.treble * (dirty - now.belowTreble[lane]);
                 now.midAndLower[lane] += steps.aboveMid * (dirty - now.midAndLower[lane]);
                 now.belowMid[lane] += steps.belowMid * (now.midAndLower[lane] - now.belowMid[lane]);
-                const float push = all.bass * now.bass[lane] + all.mid * (now.midAndLower[lane] - now.belowMid[lane])
-                    + all.treble * (dirty - now.belowTreble[lane]);
+                now.sweetAndLower[lane] += all.aboveSweetSpot * (dirty - now.sweetAndLower[lane]);
+                now.belowSweet[lane] += all.belowSweetSpot * (now.sweetAndLower[lane] - now.belowSweet[lane]);
+                const float usual = now.midAndLower[lane] - now.belowMid[lane];
+                const float sweet = now.sweetAndLower[lane] - now.belowSweet[lane];
+                // The last part is exactly 0 while Sweet spot is at the start. Then all of Mid is in the second one.
+                const float push = all.bass * now.bass[lane] + all.mid * usual
+                    + all.treble * (dirty - now.belowTreble[lane]) + all.midChange * (sweet - usual);
                 result[lane] = now.third.next(lane, all.thirdGain * push);
             }
             moment = result;
