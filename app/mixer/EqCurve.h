@@ -99,7 +99,4 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EqCurve)
 };
 
-// The number of a band in a circle, the same on the curve and on the settings of the band.
-void drawBandNumber(juce::Graphics&, int band, juce::Point<float> middle, bool isChosen);
-
 } // namespace iconsequence::mixer

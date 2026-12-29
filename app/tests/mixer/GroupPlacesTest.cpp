@@ -136,9 +136,8 @@ TEST_CASE("the large view of an EQ of four tracks changes its bands, hides all p
     rig.press("Edit Tracks 13-16 FX 4");
     CHECK_FALSE(above.isShowing());
     CHECK_FALSE(ofMaster.isShowing());
-    const auto title = rig.card("Tracks 13-16 FX 4").titleNow(); // In the narrow box beside the bands.
-    CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::label(), title.nameOfKind) <= title.kind.getWidth());
-    test::FaderMouse{test::find<mixer::SliderBox>(*rig.panel, "Band 2 Gain")}.turnWheel(2);
+    CHECK(rig.namesOnShelf() == placesOf("Tracks 13-16"));
+    test::FaderMouse{test::find<mixer::SliderBox>(*rig.panel, "Tracks 13-16 FX 4 EQ Band 1 Gain")}.turnWheel(2);
     rig.settle();
     CHECK(effectOf(rig, 3, 4) != Effect{Eq{}});
     rig.press("Back to all effects");

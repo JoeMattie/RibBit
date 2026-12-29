@@ -274,21 +274,16 @@ TEST_CASE("a large view stays open while the arrows and the name go to other eff
     CHECK(rig.isLargeViewOpen());
 }
 
-TEST_CASE("the row belongs to the effect whose settings stand alone, and the arrows lead back to all")
+TEST_CASE("the large view of an EQ stays open as well, and the row names the effect that the arrows choose")
 {
     BarPage rig;
     find(rig.page, "Edit FX 4").onClick();
     rig.settle();
-    REQUIRE_FALSE(rig.card(1).isVisible());
+    REQUIRE(rig.isLargeViewOpen());
     CHECK(rig.shown() == "FX 4 EQ");
-    rig.putEffect(1, Delay{.isOn = false});
-    CHECK(rig.shown() == "FX 4 EQ");
-
-    rig.clickButton("Effect: FX 4 EQ"); // It is in view.
-    CHECK_FALSE(rig.card(1).isVisible());
     rig.clickButton(previous);
     CHECK(rig.shown() == "FX 3 Filter");
-    CHECK(rig.card(1).isVisible());
+    CHECK(rig.isLargeViewOpen());
     letTimeGoBy(300);
     CHECK(rig.isWhole(3));
 }
