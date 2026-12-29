@@ -88,6 +88,7 @@ void LiveEngine::OpenSong::prepare(double sampleRate)
     next->showReverbsTo(reverbsOnScreen);
     next->showGatesTo(gatesOnScreen);
     next->showLoudnessInTo(loudnessInOnScreen);
+    next->showDelaysTo(delaysOnScreen);
     sendsOnScreen.prepare(sampleRate);
     next->showSendsTo(sendsOnScreen);
     next->showHeardOn(&heard);
@@ -291,12 +292,14 @@ void LiveEngine::changeSongs()
     const bool areReverbsWatched = inView->reverbsOnScreen.areWatched();
     const bool areGatesWatched = inView->gatesOnScreen.areWatched();
     const bool isLoudnessInWatched = inView->loudnessInOnScreen.areWatched();
+    const bool areDelaysWatched = inView->delaysOnScreen.areWatched();
     inView->compressorOnScreen.watch(std::nullopt);
     inView->sendsOnScreen.watch(std::nullopt);
     inView->compressorsOnScreen.watch(false);
     inView->reverbsOnScreen.watch(false);
     inView->gatesOnScreen.watch(false);
     inView->loudnessInOnScreen.watch(false);
+    inView->delaysOnScreen.watch(false);
     OpenSong* const before = std::exchange(inView, inBackground());
     before->soundsOnScreen.handOverTo(inView->soundsOnScreen);
     inView->compressorOnScreen.watch(placeOfCompressor);
@@ -305,6 +308,7 @@ void LiveEngine::changeSongs()
     inView->reverbsOnScreen.watch(areReverbsWatched);
     inView->gatesOnScreen.watch(areGatesWatched);
     inView->loudnessInOnScreen.watch(isLoudnessInWatched);
+    inView->delaysOnScreen.watch(areDelaysWatched);
     // What was refused and how loud it was while nobody looked says nothing.
     inView->jumpWasRefused.store(false, std::memory_order_relaxed);
     for (std::atomic<float>& level : inView->trackLevels)

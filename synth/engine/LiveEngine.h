@@ -287,6 +287,11 @@ public:
     void watchLoudnessIn(bool isOnScreen) { inView->loudnessInOnScreen.watch(isOnScreen); }
     LoudnessIntoPlaces takeLoudnessIn() { return inView->loudnessInOnScreen.take(); }
 
+    /// The same for each side of what goes into each delay, as in LoudnessIntoDelays. Its echoes come later, and this
+    /// does not say when.
+    void watchIntoDelays(bool areOnScreen) { inView->delaysOnScreen.watch(areOnScreen); }
+    LoudnessIntoDelays takeIntoDelays() { return inView->delaysOnScreen.take(); }
+
     /// What the tracks send to one delay or reverb of the song in view, for a picture of it, with the length of a step.
     /// The same as with watchedCompressor(), but after Stop it goes on until nothing comes back any more. Pieces of
     /// silence can come even longer, while a compressor with a long Release still lets go.
@@ -369,6 +374,7 @@ private:
         WatchedPlaces reverbsOnScreen; ///< The same.
         WatchedPlaces gatesOnScreen; ///< The same.
         WatchedPlaces loudnessInOnScreen; ///< The same.
+        WatchedDelays delaysOnScreen; ///< The same.
         WatchedSends sendsOnScreen; ///< The same.
 
     private:

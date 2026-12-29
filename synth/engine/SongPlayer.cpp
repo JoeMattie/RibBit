@@ -65,7 +65,8 @@ Layer layerOf(const Touch& touch)
 }
 
 /// Null while nobody looks.
-WatchedPlaces* ifOnScreen(WatchedPlaces* watched)
+template <typename Watched>
+Watched* ifOnScreen(Watched* watched)
 {
     return watched != nullptr && watched->areWatched() ? watched : nullptr;
 }
@@ -218,6 +219,7 @@ Levels SongPlayer::renderSlice(const PlayableSong& song,
         .reverbs = ifOnScreen(watchedReverbs),
         .gates = ifOnScreen(watchedGates),
         .loudnessIn = ifOnScreen(watchedLoudnessIn),
+        .delays = ifOnScreen(watchedDelays),
         .sends = watchedSends};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, song.song().masterVolume, clicks}); // So that automation never hides the click.
@@ -308,6 +310,8 @@ void SongPlayer::noticeOtherSong(const Song& song)
         for (WatchedPlaces* watched : {watchedCompressors, watchedReverbs, watchedGates, watchedLoudnessIn})
             if (watched != nullptr)
                 watched->clear(); // Or the next picture would still show the song before.
+        if (watchedDelays != nullptr)
+            watchedDelays->clear();
     }
     playedSong = song.identity.value;
 }

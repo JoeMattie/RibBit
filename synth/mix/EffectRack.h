@@ -52,13 +52,14 @@ public:
         WatchedPlaces* watchedLoudnessIn = nullptr);
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
-    /// the length of a step now, also while the song is stopped. The last two are for the screen, if there is one.
+    /// the length of a step now, also while the song is stopped. The last three are for the screen, if there is one.
     void addTo(StereoBlock out,
         const TrackBlocks& heard,
         const HeardRack& wanted,
         double stepFrames,
         WatchedPlaces* watchedReverbs = nullptr,
-        WatchedSends* watchedSends = nullptr);
+        WatchedSends* watchedSends = nullptr,
+        WatchedDelays* watchedDelays = nullptr);
 
     /// Ends what still sounds in here with a short fade, and adds that end to `last`, which is shortFadeFrames() long.
     /// False when there is none. What begins now sounds the same each time, also in an export.

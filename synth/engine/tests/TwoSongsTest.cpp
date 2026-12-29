@@ -367,6 +367,7 @@ TEST_CASE("what the effects do on screen is always that of the song in view")
         for (TrackSettings& track : song.tracks)
             track.sends[place] = track.sends[place + 1] = track.sends[place + 2] = Volume{100};
         song.masterEffects[place / 2] = TubeDrive{};
+        song.masterEffects[place / 2 + 1] = Delay{};
         return song;
     };
     const Song song = withAll(songWithNotes(40), 2);
@@ -375,11 +376,14 @@ TEST_CASE("what the effects do on screen is always that of the song in view")
     rig.engine.watchReverbs(true);
     rig.engine.watchGates(true);
     rig.engine.watchLoudnessIn(true);
+    rig.engine.watchIntoDelays(true);
     const auto isNothing = [&] {
         const bool isSquashed = rig.engine.takeSquash() != SquashOfPlaces{};
         const bool isOpen = rig.engine.takeGateOpenings() != OpeningOfPlaces{};
         const bool isAnythingGoingIn = rig.engine.takeLoudnessIn() != LoudnessIntoPlaces{};
-        return rig.engine.takeReverbLoudness() == LoudnessOfPlaces{} && !isSquashed && !isOpen && !isAnythingGoingIn;
+        const bool isAnythingEchoed = rig.engine.takeIntoDelays() != LoudnessIntoDelays{};
+        return rig.engine.takeReverbLoudness() == LoudnessOfPlaces{} && !isSquashed && !isOpen && !isAnythingGoingIn &&
+               !isAnythingEchoed;
     };
     rig.engine.play(startOfSong(song));
     rig.sound.hear(rig.engine, blocksInStep);
@@ -387,6 +391,7 @@ TEST_CASE("what the effects do on screen is always that of the song in view")
     CHECK(rig.engine.takeReverbLoudness()[3] > 0);
     CHECK(rig.engine.takeGateOpenings()[4] == 1);
     CHECK(rig.engine.takeLoudnessIn()[effectPlaceCount + 1] > 0);
+    CHECK(rig.engine.takeIntoDelays().left[effectPlaceCount + 2] > 0);
 
     rig.openSecond(withAll(songWithNotes(60), 5));
     CHECK(isNothing());
@@ -406,6 +411,9 @@ TEST_CASE("what the effects do on screen is always that of the song in view")
     const LoudnessIntoPlaces drivesOfSecond = rig.engine.takeLoudnessIn();
     CHECK(drivesOfSecond[effectPlaceCount + 1] == 0);
     CHECK(drivesOfSecond[effectPlaceCount + 2] > 0);
+    const LoudnessIntoDelays delaysOfSecond = rig.engine.takeIntoDelays();
+    CHECK(delaysOfSecond.left[effectPlaceCount + 2] == 0);
+    CHECK(delaysOfSecond.left[effectPlaceCount + 3] > 0);
 
     rig.engine.changeSongs();
     CHECK(isNothing()); // Nothing from before.
@@ -422,6 +430,9 @@ TEST_CASE("what the effects do on screen is always that of the song in view")
     const LoudnessIntoPlaces drivesOfFirst = rig.engine.takeLoudnessIn();
     CHECK(drivesOfFirst[effectPlaceCount + 1] > 0);
     CHECK(drivesOfFirst[effectPlaceCount + 2] == 0);
+    const LoudnessIntoDelays delaysOfFirst = rig.engine.takeIntoDelays();
+    CHECK(delaysOfFirst.left[effectPlaceCount + 2] > 0);
+    CHECK(delaysOfFirst.left[effectPlaceCount + 3] == 0);
 }
 
 TEST_CASE("a solo counts for the sound that it names, whichever song is in view")
