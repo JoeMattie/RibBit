@@ -168,6 +168,8 @@ public:
     void showCompressorTo(WatchedCompressor& watched) { watchedCompressor = &watched; }
     /// And for how loud each reverb is.
     void showReverbsTo(WatchedPlaces& watched) { watchedReverbs = &watched; }
+    /// And for how far each gate is open.
+    void showGatesTo(WatchedPlaces& watched) { watchedGates = &watched; }
     /// And for what the tracks send to the delay or the reverb that is on screen.
     void showSendsTo(WatchedSends& watched) { watchedSends = &watched; }
 
@@ -262,6 +264,7 @@ private:
     WatchedPlaces* watchedCompressors = nullptr;
     WatchedCompressor* watchedCompressor = nullptr;
     WatchedPlaces* watchedReverbs = nullptr;
+    WatchedPlaces* watchedGates = nullptr;
     WatchedSends* watchedSends = nullptr;
     HeardSettings heard; ///< Only for a song with automation.
     std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.
