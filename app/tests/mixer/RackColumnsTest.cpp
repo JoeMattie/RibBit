@@ -43,7 +43,10 @@ TEST_CASE("a click on an empty place opens its rack and the list of effects, in 
             rig.beginWith(rack, isOpen);
             Song expected = rig.song();
             test::ListsInside lists{rig.content};
-            rig.window->click(rig.inColumn(name), rig.time += 1000); // Without a wait, or JUCE closes the list.
+            const auto& button = rig.inColumn(name);
+            REQUIRE(button.isShowing());
+            // Not with the pointer: JUCE closes a list at its next event while the tests run in the background.
+            button.onClick();
             CHECK(rig.shelf().rack() == rack);
             lists.choose("Reverb");
             rig.settle();
