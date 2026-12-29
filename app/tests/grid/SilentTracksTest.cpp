@@ -252,20 +252,78 @@ TEST_CASE("the sign can be read at every size, also when the cursor is on the tr
         }
 }
 
-TEST_CASE("the row of a silent track looks as always, in its gaps and on its notes and stops")
+TEST_CASE("a silent track fades to half its strength for MUTE and for SOLO of another track, and comes back")
 {
-    const auto picture = busyPicture({0, 0});
-    const auto marked = drawGrid(picture), plain = drawGrid(withoutSigns(picture));
-    for (const auto track : {2, 4})
-        for (int step = 0; step < playedStepCount(picture.slots); ++step) {
+    GridWithTracks t;
+    for (int track = 0; track < trackCount; track += 2) {
+        t.put({track, 3}, Note{});
+        t.put({track, 9}, Stop{});
+    }
+    t.context.workspace.select(SlotRect::single(test::lastSlot));
+    t.settle();
+    const auto draw = [&] { return t.grid.createComponentSnapshot(t.grid.getLocalBounds()); };
+    const auto atFirst = draw(), half = test::atHalfStrength(atFirst);
+    const auto checkRows = [&](const Silent& silent) {
+        const auto now = draw();
+        for (int track = 0; track < trackCount - 2; ++track) { // The frame of the cursor is around the last one.
             CAPTURE(track);
-            CAPTURE(step);
-            const auto& slot = picture.slots.at({track, step});
-            const auto bounds = places.slot({track, step});
-            const auto inside = // Without the round corners of a note, where the slot behind it shows.
-                std::holds_alternative<Note>(slot) ? bounds.reduced(4.0f) : bounds.withSizeKeepingCentre(12.0f, 12.0f);
-            CHECK(areSame(part(marked, inside, 1.0f), part(plain, inside, 1.0f)));
+            const auto behindPlayhead = SlotRect::spanning({track, 2}, {track, stepCount - 1}); // It waits at 0.
+            const auto row = places.slots(behindPlayhead).reduced(0, 1.0f);
+            const auto& expected = silent[static_cast<size_t>(track)] ? half : atFirst;
+            CHECK(test::largestDifference(part(now, row, 1.0f), part(expected, row, 1.0f)) <= 2); // From rounding.
         }
+    };
+    t.mute(2);
+    checkRows(only(2));
+    t.mute(2, false);
+    checkRows({});
+    t.solo(4);
+    checkRows(allBut({4}));
+    t.context.workspace.togglePlay();
+    t.solo(6);
+    t.mute(4);
+    checkRows(allBut({6}));
+    t.context.workspace.togglePlay();
+    t.settle();
+    t.mute(4, false);
+    t.solo(4, false);
+    t.solo(6, false);
+    checkRows({});
+}
+
+TEST_CASE("on a silent track, the selection, the cursor and the playhead keep their strength")
+{
+    const SlotRect selection{.track = 1, .step = 5, .tracks = 3, .steps = 6};
+    grid::GridPicture picture{.slots = {}, .cursor = {2, 5}, .selection = selection};
+    picture.playheadStep = 20;
+    picture.playheadStyle = PlayheadStyle::box;
+    const auto plain = drawGrid(picture);
+    picture.isSilent = all();
+    const auto silent = drawGrid(picture);
+
+    int ofFrames = 0, ofPlayhead = 0;
+    const auto area = places.allSlots().toNearestInt(); // The sign is beside it, on the number of the cursor's track.
+    for (int y = area.getY(); y < area.getBottom(); ++y)
+        for (int x = area.getX(); x < area.getRight(); ++x)
+            if (const auto colour = plain.getPixelAt(x, y);
+                colour == look::colour::active || colour == look::colour::playhead) {
+                ++(colour == look::colour::active ? ofFrames : ofPlayhead);
+                if (silent.getPixelAt(x, y) != colour)
+                    FAIL_CHECK("at ", x, ", ", y);
+            }
+    CHECK(ofFrames > 500);
+    CHECK(ofPlayhead > 500);
+
+    for (const auto step : {6, 9}) { // In a bright beat and in a dark one.
+        const auto middle = places.slot({2, step}).getCentre().toInt();
+        const auto cell = step == 9 ? look::colour::slotBright : look::colour::slotDark;
+        const auto tint = look::colour::active.withAlpha(0.3f);
+        const auto expected = cell.interpolatedWith(look::colour::panel, 0.5f).overlaidWith(tint);
+        const auto shown = silent.getPixelAt(middle.x, middle.y);
+        CHECK(std::abs(shown.getRed() - expected.getRed()) <= 2);
+        CHECK(std::abs(shown.getGreen() - expected.getGreen()) <= 2);
+        CHECK(std::abs(shown.getBlue() - expected.getBlue()) <= 2);
+    }
 }
 
 TEST_CASE("pictures of silent tracks, in the smallest window, the usual one and on a sharp screen")

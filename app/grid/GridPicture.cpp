@@ -119,8 +119,10 @@ juce::RectangleList<int> changedAreas(const GridLayout& layout, const GridPictur
     addChangedEnd(areas, layout, before.slots, after.slots);
 
     for (int track = 0; track < trackCount; ++track)
-        if (const auto index = static_cast<size_t>(track); before.isSilent[index] != after.isSilent[index])
+        if (const auto index = static_cast<size_t>(track); before.isSilent[index] != after.isSilent[index]) {
             addArea(areas, layout.trackLabel(track));
+            addArea(areas, layout.slots(SlotRect::wholeTrack(track)));
+        }
 
     if (before.cursor != after.cursor)
         for (const auto& cursor : {before.cursor, after.cursor}) {

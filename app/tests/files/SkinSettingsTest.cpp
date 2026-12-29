@@ -338,11 +338,22 @@ TEST_CASE("pictures of the empty cells of both grids in every skin and in an own
     rig.app.workspace.select({.track = 7, .step = 10, .tracks = 4, .steps = 9});
     rig.settle();
     save("selection");
-    for (const int track : {5, 10}) // One with notes and one without, each beside others that can be heard.
-        REQUIRE(rig.app.workspace.change(setMuted(track, true)));
+    const auto saveInTwoSkins = [&](const juce::String& name) {
+        rig.settle();
+        for (const auto* skin : {"RibBit", "Daylight"}) {
+            look::changeSkin(look::readyMadeSkin(skin)->skin, rig.window);
+            save(name + "-" + skin);
+        }
+    };
     rig.app.workspace.select(SlotRect::single({15, 0}));
-    rig.settle();
-    save("silent-track");
+    REQUIRE(rig.app.workspace.change(setSolo(4, true)));
+    saveInTwoSkins("solo");
+    REQUIRE(rig.app.workspace.change(setSolo(4, false)));
+    for (const int track : {5, 8})
+        REQUIRE(rig.app.workspace.change(setMuted(track, true)));
+    saveInTwoSkins("mute");
+    rig.app.workspace.select({.track = 5, .step = 6, .tracks = 1, .steps = 8});
+    saveInTwoSkins("selection-on-silent");
 }
 
 // ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures of the app in every skin"

@@ -35,6 +35,15 @@ struct BothGrids : PageWithButtons {
         return across == down ? across : std::nullopt;
     }
 
+    static bool isNear(std::optional<juce::Colour> one, juce::Colour other)
+    {
+        constexpr int fromRounding = 1;
+        return one && std::abs(one->getRed() - other.getRed()) <= fromRounding &&
+               std::abs(one->getGreen() - other.getGreen()) <= fromRounding &&
+               std::abs(one->getBlue() - other.getBlue()) <= fromRounding;
+    }
+
+    // Those of the silent tracks are at half strength over the panel.
     void checkEmptyCells()
     {
         const auto picture = page.createComponentSnapshot(page.getLocalBounds());
@@ -53,7 +62,9 @@ struct BothGrids : PageWithButtons {
                 CAPTURE(track);
                 CAPTURE(step);
                 const auto shade = static_cast<size_t>(step / stepsPerBeat % 2);
-                CHECK(colourOfCell(pixels, grid, grid.slotPlaces().slot({track, step})) == shades.at(shade));
+                const auto isSilent = app.editor.song().tracks.at(static_cast<size_t>(track)).mute;
+                const auto expected = shades.at(shade).interpolatedWith(look::colour::panel, isSilent ? 0.5f : 0.0f);
+                CHECK(isNear(colourOfCell(pixels, grid, grid.slotPlaces().slot({track, step})), expected));
                 ++inNoteGrid.at(shade);
             }
         CHECK(std::ranges::min(inPatternGrid) >= rowCount);
@@ -64,7 +75,7 @@ struct BothGrids : PageWithButtons {
 };
 } // namespace
 
-TEST_CASE("the empty cells of both grids have the same two shades, in every skin and on silent tracks too")
+TEST_CASE("the empty cells of both grids have the same two shades, in every skin, also where a silent track fades")
 {
     BothGrids rig;
     REQUIRE(rig.workspace.change(setMuted(7, true)));
