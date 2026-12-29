@@ -113,8 +113,12 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
         showRack(rack);
     };
     board.onShowEffect = [this](int place) {
+        auto& card = *cards[place];
+        const bool isThere = shelf.isWhole(card) && mixer::kindOf(effectIn(context.editor.song(), place)) != nullptr;
         showPresets(false);
         showEffect(place);
+        if (isThere) // Or nothing would tell that the click has arrived.
+            card.lightUp();
     };
     board.onWayBack = [this] { closeLargeView(); };
     for (const auto rack : allRacks) {

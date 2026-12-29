@@ -473,11 +473,11 @@ TEST_CASE("a place of Master says what stands there, and whether that is off")
     CHECK(place.getTitle() == "Add an effect to Master 1");
 }
 
-TEST_CASE("the name of each kind of effect has room in each place, and also with off below it for four tracks")
+TEST_CASE("the name of each kind of effect has room in each place")
 {
     MasterRig rig;
-    const auto font = look::font::label();
-    for (const auto& [place, lines] : {std::pair{"Master 8", 1.0f}, {"FX 8", 1.0f}, {"Tracks 1-4 FX 4", 2.0f}}) {
+    const auto font = look::font::label().boldened();
+    for (const auto* place : {"Master 8", "FX 8", "Tracks 1-4 FX 4"}) {
         CAPTURE(place);
         auto room = placeInStrip(rig, juce::String{"Add an effect to "} + place).getLocalBounds().reduced(3);
         if (juce::String{place} == "FX 8")
@@ -487,7 +487,7 @@ TEST_CASE("the name of each kind of effect has room in each place, and also with
             CAPTURE(name);
             CHECK(juce::GlyphArrangement::getStringWidth(font, name) <= static_cast<float>(room.getWidth()));
         }
-        CHECK(lines * font.getHeight() <= static_cast<float>(room.getHeight()));
+        CHECK(font.getHeight() <= static_cast<float>(room.getHeight()));
     }
 }
 

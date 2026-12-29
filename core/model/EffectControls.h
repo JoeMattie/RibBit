@@ -45,7 +45,10 @@ inline constexpr int eqTypesVersion = 26;
 inline constexpr int sidechainVersion = 27;
 /// Of a song with a delay or a reverb that has a Duck.
 inline constexpr int duckVersion = 28;
-/// The same for a note that switches the Freeze of a reverb.
+/// The same for a song in which something of an effect takes a part of a step, such as 1/3 or 1 1/2, or gets that from
+/// a note. Until then, there were only whole steps. See StepLength.
+inline constexpr int partsOfStepVersion = 28;
+/// Of a song with a note that switches the Freeze of a reverb.
 inline constexpr int freezeVersion = duckVersion;
 /// Of a song with a reverb that has a Shimmer.
 inline constexpr int shimmerVersion = duckVersion;
@@ -75,6 +78,7 @@ struct EffectControl {
     void (*write)(Effect&, int);                  ///< Does nothing then.
     int partsInOne = 1; ///< More for a value in halves or tenths. The song file and a note have the number itself.
     std::span<const std::string_view> words{}; ///< What a note holds instead of a number, such as "off" and "on".
+    bool isStepLength = false; ///< The value is a place in the list of StepLength, and a note has the number of steps.
 
     /// What a note holds for this value, such as 1.5 for 15 tenths.
     ControlValue stored(int value) const;

@@ -315,8 +315,8 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .stereo = TremoloStereo(dice.from(TremoloStereo::lowest, TremoloStereo::highest)),
                 .isOn = dice.oneIn(2)};
         else
-            effect = Delay{.left = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
-                .right = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
+            effect = Delay{.left = EchoSteps::at(dice.from(0, EchoSteps::count - 1)),
+                .right = EchoSteps::at(dice.from(0, EchoSteps::count - 1)),
                 .repeats = Repeats(dice.from(Repeats::lowest, Repeats::highest)),
                 .highCut = HighCut(dice.from(HighCut::lowest, HighCut::highest)),
                 .volume = Volume(dice.from(0, 100)),
