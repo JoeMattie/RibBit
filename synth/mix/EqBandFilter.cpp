@@ -168,7 +168,8 @@ void EqBandFilter::cutStep(std::size_t frames)
     wasCut = true;
 }
 
-void EqBandFilter::beginStep(const Lanes& isUsed, const Lanes& loudestBefore, float liftAfter)
+void EqBandFilter::beginStep(
+    const Lanes& isUsed, const Lanes& loudestBefore, float liftAfter, std::size_t laneCount)
 {
     for (Filter& filter : filters)
         filter.begin = filter.end;
@@ -182,12 +183,13 @@ void EqBandFilter::beginStep(const Lanes& isUsed, const Lanes& loudestBefore, fl
     for (std::size_t number = countNow; number < filters.size(); ++number)
         filters[number].forget();
     for (std::size_t number = countNow; number-- > 0;) {
-        filters[number].forgetSilence(isUsed, loudestBefore, liftAfter);
+        filters[number].forgetSilence(isUsed, loudestBefore, liftAfter, laneCount);
         liftAfter *= filters[number].end.mostLift();
     }
 }
 
-void EqBandFilter::letThrough(std::span<Lanes> frames, std::size_t firstFrame)
+template <typename Frame>
+void EqBandFilter::letThrough(std::span<Frame> frames, std::size_t firstFrame)
 {
     for (std::size_t number = 0; number < countNow; ++number)
         filters[number].letThrough(frames, firstFrame, moves);
@@ -195,11 +197,12 @@ void EqBandFilter::letThrough(std::span<Lanes> frames, std::size_t firstFrame)
 
 /// The rest of a sound that has ended would never end by itself. What a track that goes past it still remembers would be
 /// heard much later, when it goes through again. One broken sample must not stay either.
-void EqBandFilter::Filter::forgetSilence(const Lanes& isUsed, const Lanes& loudestBefore, float liftAfter)
+void EqBandFilter::Filter::forgetSilence(
+    const Lanes& isUsed, const Lanes& loudestBefore, float liftAfter, std::size_t laneCount)
 {
     const float ownLift = std::max(1.0f, std::abs(end.bandShare) + std::abs(end.lowShare));
     const float limit = silence / (ownLift * liftAfter);
-    for (std::size_t lane = 0; lane < first.size(); ++lane) {
+    for (std::size_t lane = 0; lane < laneCount; ++lane) {
         const float rest = std::abs(first[lane]) + std::abs(second[lane]);
         const bool isHeard = loudestBefore[lane] >= limit || rest >= limit;
         const bool goesOn = isUsed[lane] != 0 && isHeard && rest <= mostKept; // Not for NaN.
@@ -208,7 +211,8 @@ void EqBandFilter::Filter::forgetSilence(const Lanes& isUsed, const Lanes& loude
     }
 }
 
-void EqBandFilter::Filter::letThrough(std::span<Lanes> frames, std::size_t firstFrame, bool isMoving)
+template <typename Frame>
+void EqBandFilter::Filter::letThrough(std::span<Frame> frames, std::size_t firstFrame, bool isMoving)
 {
     isEmpty = false;
     for (std::size_t frame = 0; frame < frames.size(); ++frame) {
@@ -218,7 +222,7 @@ void EqBandFilter::Filter::letThrough(std::span<Lanes> frames, std::size_t first
         const float opened = now.tuning * open;
         const float openedTwice = now.tuning * opened;
 
-        Lanes& sounds = frames[frame];
+        Frame& sounds = frames[frame];
         for (std::size_t lane = 0; lane < sounds.size(); ++lane) {
             const float driven = sounds[lane] - second[lane];
             const float band = open * first[lane] + opened * driven;
@@ -256,5 +260,8 @@ bool EqBandFilter::isSilent() const
 {
     return std::ranges::all_of(filters, &Filter::isSilent);
 }
+
+template void EqBandFilter::letThrough(std::span<Lanes>, std::size_t);
+template void EqBandFilter::letThrough(std::span<FewLanes>, std::size_t);
 
 } // namespace iconsequence

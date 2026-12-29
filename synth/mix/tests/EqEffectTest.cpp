@@ -857,6 +857,30 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
         == soundIn([dice = std::mt19937(5)]() mutable { return 1 + static_cast<int>(dice() % 700); })));
 }
 
+TEST_CASE("a track sounds the same whichever others go through as well, also those that come and go")
+{
+    constexpr std::size_t alwaysIn = 0, comesAndGoes = 5, other = 15;
+    HeardEq eq = withBand(0, band(Type::bandPass, 800, 0, 0.5f, Slope::of24));
+    eq = withBand(3, band(Type::bell, 200, 12, 5), eq);
+    const auto soundWith = [&](bool isOtherIn) {
+        EqEffect effect(sampleRate);
+        Tracks tracks(1);
+        fillWithNoise(tracks);
+        run(effect, tracks, [&](int frame) {
+            Amounts amounts{};
+            amounts[alwaysIn] = {full};
+            amounts[comesAndGoes] = {frame / 9000 % 2 == 0 ? 0.0f : full};
+            amounts[other] = {isOtherIn ? full : 0.0f};
+            effect.follow(eq, amounts);
+        }, 100);
+        std::vector<float> both;
+        for (const std::size_t track : {alwaysIn, comesAndGoes})
+            both.insert(both.end(), tracks.left(track).begin(), tracks.left(track).end());
+        return both;
+    };
+    CHECK((soundWith(true) == soundWith(false)));
+}
+
 TEST_CASE("the EQ takes no memory on the sound thread")
 {
     EqEffect effect(sampleRate);
