@@ -194,7 +194,7 @@ TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it
                 CAPTURE(setting.id);
                 ArmedMixer rig{effect};
                 auto& box = shownOf(rig, 1, setting.name, kind.name);
-                FaderMouse{box}.turnWheel(1);
+                FaderMouse{box}.turnWheel(setting.read(effect) < setting.highest ? 1 : -1); // Mix is at its top.
                 rig.deliverChanges();
                 Effect moved = effect;
                 setting.write(moved, box.amount());
