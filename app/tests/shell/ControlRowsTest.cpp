@@ -72,7 +72,7 @@ const std::vector<juce::Point<int>> sizes{{1280, 800}, {960, 600}};
 
 } // namespace
 
-TEST_CASE("the two rows of controls have their order, four sliders of one length and a block of four equal buttons")
+TEST_CASE("the two rows of controls have their order, three sliders of one length and a block of four equal buttons")
 {
     RowsPage rig;
     for (const auto size : sizes) {
@@ -82,16 +82,16 @@ TEST_CASE("the two rows of controls have their order, four sliders of one length
         const auto number = [&rig](const char* name) { return rig.placeOfNumber(name); };
         CHECK(isInOrder({button("Record"), button("Select track"), button("Select all"),
                          button("Dragging moves notes and patterns"), number("Velocity"), button("Glide"),
-                         button("Automation"), number("Volume"), button("Mixer")}));
+                         button("Automation"), number("Playback Volume"), button("Mixer")}));
         CHECK(isInOrder({button("Cut"), button("Copy"), button("Paste"), button("Options"), number("Shuffle %"),
                          button("Slower"), button("Faster"), number("Tempo"), button("Mixer")}));
 
         CHECK(isSameColumn(number("Velocity"), number("Shuffle %")));
         CHECK(isSameColumn(button("Glide"), button("Slower")));
         CHECK(isSameColumn(button("Automation"), button("Faster")));
-        CHECK(isSameColumn(number("Volume"), number("Tempo")));
+        CHECK(isSameColumn(number("Playback Volume"), number("Tempo")));
         const auto exact = [](float value) { return doctest::Approx(value).epsilon(0.001); };
-        for (const char* name : {"Shuffle %", "Volume", "Tempo"}) {
+        for (const char* name : {"Shuffle %", "Tempo"}) {
             CAPTURE(name);
             CHECK(rig.placeOfSlider(name).getWidth() == exact(rig.placeOfSlider("Velocity").getWidth()));
         }
@@ -181,7 +181,7 @@ TEST_CASE("a message can be seen beside every panel, on both sides of a pattern"
             for (const auto point : {inside.getTopLeft(), inside.getCentre(), inside.getBottomRight()})
                 CHECK(rig.page.getComponentAt(point) == &rig.message);
             CHECK_FALSE(place.intersects(rig.placeOfButton("Record")));
-            CHECK_FALSE(place.intersects(rig.placeOfNumber("Volume")));
+            CHECK_FALSE(place.intersects(rig.placeOfNumber("Playback Volume")));
         }
 }
 
