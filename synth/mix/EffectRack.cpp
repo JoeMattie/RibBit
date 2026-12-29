@@ -150,21 +150,25 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     fuzz.letThrough(tracks);
 }
 
-/// A pumper and a tremolo go by the song and not by the sound, so they stay as they are.
-void EffectRack::Passage::turnDown(float gain)
+/// A pumper and a tremolo go by the song and not by the sound, so they stay as they are. A compressor goes by all
+/// tracks together. So where a group is quieter, it lets go a little, with its Release.
+void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>& groupGains)
 {
-    filter.turnDown(gain);
-    eq.turnDown(gain);
+    std::array<float, trackCount> gains{};
+    for (std::size_t track = 0; track < gains.size(); ++track)
+        gains[track] = gain * groupGains[track / tracksInPattern];
+    filter.turnDown(gains);
+    eq.turnDown(gains);
     compressor.turnDown(gain);
-    tubeDrive.turnDown(gain);
-    gate.turnDown(gain);
-    fuzz.turnDown(gain);
+    tubeDrive.turnDown(gains);
+    gate.turnDown(gains);
+    fuzz.turnDown(gains);
 }
 
 void EffectRack::Passage::forgetSound()
 {
-    filter.turnDown(0);
-    eq.turnDown(0);
+    filter.turnDown({});
+    eq.turnDown({});
 }
 
 void EffectRack::addTo(StereoBlock out,
@@ -282,12 +286,12 @@ bool EffectRack::end(StereoBlock last)
     return isAnything;
 }
 
-bool EffectRack::leaveSong(StereoBlock last, float masterGain)
+bool EffectRack::leaveSong(StereoBlock last, float masterGain, const std::array<float, rowCount>& groupGains)
 {
     const bool isAnything = end(last);
     for (Place& place : places) {
         place.passageOfSongBefore = place.passage;
-        place.passageOfSongBefore.turnDown(masterGain); // The faders are already in the notes that ring on.
+        place.passageOfSongBefore.turnDown(masterGain, groupGains); // They are already in the notes that ring on.
         place.passage = Passage(sampleRate);
     }
     isFirstBlock = true;
@@ -312,11 +316,15 @@ bool EffectRack::goesBySteps() const
     return std::ranges::any_of(places, [](const Place& place) { return place.passage.goesBySteps(); });
 }
 
+bool EffectRack::isRingingInTracks() const
+{
+    return std::ranges::any_of(places, [](const Place& place) { return !place.passage.isSilent(); });
+}
+
 bool EffectRack::isRinging() const
 {
-    return !leftovers.isEmpty()
-        || std::ranges::any_of(places,
-            [](const Place& place) { return !place.isSilent() || !place.passage.isSilent(); });
+    return !leftovers.isEmpty() || isRingingInTracks()
+        || std::ranges::any_of(places, [](const Place& place) { return !place.isSilent(); });
 }
 
 bool EffectRack::isSilent() const

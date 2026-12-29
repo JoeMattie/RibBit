@@ -8,8 +8,8 @@ namespace iconsequence {
 namespace {
 
 constexpr int buttonsInRow = 5;
-constexpr int rowCount = 5;
-static_assert(buttonsInRow * rowCount == ShelfHotkeys::count);
+constexpr int shelfRowCount = 5;
+static_assert(buttonsInRow * shelfRowCount == ShelfHotkeys::count);
 
 // What is drawn: every button equally large, and the same gaps everywhere. The gaps belong to the buttons, so that a
 // finger always hits one.
@@ -20,7 +20,7 @@ static_assert(buttonWidth >= look::size::touchTarget && buttonHeight >= look::si
 
 // Where a finger goes from one row to the next. A large panel opens right under the first row, and the mixer right
 // under the second, so neither of them cuts a button in two.
-constexpr std::array<int, rowCount + 1> rowEdges{0, 51, 109, 166, 223, 280};
+constexpr std::array<int, shelfRowCount + 1> rowEdges{0, 51, 109, 166, 223, 280};
 
 // In semitones. The upper row goes up by these, the lower one down.
 constexpr std::array<int, buttonsInRow> intervals{1, 2, 3, 5, 12};

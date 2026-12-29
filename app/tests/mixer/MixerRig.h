@@ -93,7 +93,7 @@ struct MixerRig : Rig {
             CHECK(button(index + 1, "mute").getToggleState() == settings(index).mute);
             CHECK(button(index + 1, "solo").getToggleState() == settings(index).solo);
             CHECK(sign(index + 1).isVisible() ==
-                  silentTracks(app.editor.song().tracks)[static_cast<std::size_t>(index)]);
+                  silentTracks(app.editor.song())[static_cast<std::size_t>(index)]);
         }
         CHECK(fader("Master").volume().value() == master());
         CHECK(number("Master").getText() == juce::String(master()) + "%");

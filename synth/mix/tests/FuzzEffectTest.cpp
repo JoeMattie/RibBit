@@ -9,6 +9,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <functional>
@@ -430,6 +431,49 @@ TEST_CASE("blocks of any size give the same sound in the Fuzz, also while everyt
     CHECK(inLargeBlocks == soundIn([dice = std::mt19937(5)]() mutable { return 1 + static_cast<int>(dice() % 700); }));
 }
 
+TEST_CASE("when a track gets quieter, the Fuzz tears it as before, and the track beside it does not change")
+{
+    constexpr float quieter = 0.25f; // A power of two, so that not even the last digit is another one.
+    const Sound sound = tone(Wave::saw, 2, 480, -3, 20);
+    const auto soundWith = [&](bool isQuieter) {
+        FuzzEffect effect(usualRate);
+        Tracks tracks(static_cast<int>(sound.size()));
+        tracks.put(0, sound);
+        tracks.put(1, sound);
+        const int half = tracks.frames / 2;
+        effect.follow(Settings{.drive{90}, .fuzz{60}}, allTracks(all));
+        effect.letThrough(tracks.part(0, half));
+        if (isQuieter) {
+            std::array<float, trackCount> gains;
+            gains.fill(1);
+            gains[0] = quieter;
+            effect.turnDown(gains);
+            const StereoBlock second = tracks.part(half, half)[0];
+            for (const std::span<float> side : {second.left, second.right})
+                for (float& sample : side)
+                    sample *= quieter;
+        }
+        effect.letThrough(tracks.part(half, half));
+        const auto endOf = [&](std::size_t track) {
+            const std::span<const float> end = tracks.left(track).last(static_cast<std::size_t>(half));
+            return Sound(end.begin(), end.end());
+        };
+        return std::array{endOf(0), endOf(1)};
+    };
+    auto expected = soundWith(false);
+    REQUIRE(loudest(expected[1]) > 0);
+    for (float& sample : expected[0])
+        sample *= quieter;
+    CHECK(soundWith(true) == expected);
+
+    FuzzEffect effect(usualRate);
+    Tracks tracks(480);
+    tracks.fillWithNoise(0.3f);
+    effect.turnDown({});
+    run(effect, tracks, Settings{}, allTracks(all));
+    CHECK(loudest(tracks.everything()) == 0.0f);
+}
+
 TEST_CASE("the Fuzz takes no memory on the sound thread")
 {
     FuzzEffect effect(usualRate);
@@ -441,6 +485,7 @@ TEST_CASE("the Fuzz takes no memory on the sound thread")
     effect.letThrough(blocks);
     effect.follow(Settings{.drive{100}, .fuzz{100}, .tone{0}}, allTracks(all));
     effect.letThrough(blocks);
+    effect.turnDown({0.5f});
     effect.leave();
     effect.letThrough(blocks);
     CHECK(effect.isSilent());

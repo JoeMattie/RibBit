@@ -61,8 +61,9 @@ public:
     bool end(StereoBlock last);
 
     /// The same, because another song is opened. The next block starts with its settings instead of moving there. The
-    /// tracks of the song before are as much quieter from now on as `masterGain` says.
-    bool leaveSong(StereoBlock last, float masterGain);
+    /// tracks of the song before are quieter from now on by `masterGain` and by `groupGains`, which is what they were
+    /// multiplied by after filter().
+    bool leaveSong(StereoBlock last, float masterGain, const std::array<float, rowCount>& groupGains = {1, 1, 1, 1});
 
     /// The next block has its sends and amounts at once, because the song starts again and no track sounds. The
     /// compressors begin anew with it, and the gates shut. What rings goes on, and no amount jumps in what it goes
@@ -73,7 +74,9 @@ public:
     /// block.
     bool goesBySteps() const;
 
-    /// Whether anything can still come from addTo() without new sound.
+    /// Whether anything can still come from filter() without new sound.
+    bool isRingingInTracks() const;
+    /// The same, or from addTo().
     bool isRinging() const;
     bool isSilent() const;
     /// The same, and each compressor and pumper has let go completely, each gate is shut, and the next sound begins a
@@ -117,7 +120,7 @@ public:
             WatchedSound* watchedSound = nullptr,
             Squash* shown = nullptr,
             WatchedCompressor* watchedCompressor = nullptr);
-        void turnDown(float gain);
+        void turnDown(float gain, const std::array<float, rowCount>& groupGains = {1, 1, 1, 1});
         /// Nothing of what has gone through rings on. A compressor goes on squashing as it does.
         void forgetSound();
         void beginSteps() { eq.beginSteps(); }

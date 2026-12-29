@@ -65,9 +65,9 @@ void FuzzEffect::letThrough(const TrackBlocks& tracks)
     });
 }
 
-void FuzzEffect::turnDown(float gain)
+void FuzzEffect::turnDown(const std::array<float, trackCount>& gains)
 {
-    way.turnDown(gain);
+    way.turnDown(gains);
 }
 
 bool FuzzEffect::isAnyUsed() const
