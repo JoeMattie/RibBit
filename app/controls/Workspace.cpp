@@ -1785,16 +1785,25 @@ void Workspace::setRecordOn(bool shouldRecord)
 /// something of that still waits for its step, the take goes on.
 void Workspace::beginOrEndTake()
 {
+    tellWhyNothingIsRecorded();
     if (isRecording() == take.has_value())
         return;
     if (!take)
         return beginTake();
     letGoOfAllRecorded(keyClock());
     take->setWiping(false);
-    if (!playing || showsBack()) // What is done on the back is no part of the take, nor of its Undo step.
+    // What is done on the back is no part of the take, nor of its Undo step. Backwards, the next step does not come.
+    if (!playing || showsBack() || reversed)
         take->finishInSilence();
     if (!take->isWaiting())
         endTake();
+}
+
+void Workspace::tellWhyNothingIsRecorded()
+{
+    const bool isHeldBack = wantsToRecord() && reversed;
+    if (!std::exchange(isRecordingHeldBack, isHeldBack) && isHeldBack)
+        say("Record writes nothing while Reverse is on.");
 }
 
 void Workspace::finishRecording()
@@ -2587,6 +2596,17 @@ void Workspace::setHalfSpeed(bool shouldBeHalf)
     tellModeChanged();
 }
 
+void Workspace::setReversed(bool shouldBeReversed)
+{
+    if (reversed == shouldBeReversed)
+        return;
+    if (!engine.setDirection(shouldBeReversed ? PlayDirection::backwards : PlayDirection::forwards))
+        return sayEngineIsBehind();
+    reversed = shouldBeReversed;
+    beginOrEndTake();
+    tellModeChanged();
+}
+
 std::optional<PlaceRange> Workspace::loopedPlaces() const
 {
     if (!looping)
@@ -3098,11 +3118,17 @@ void Workspace::movePlayheadTo(int step)
 
 void Workspace::startPlaying()
 {
-    const auto from = toggles.isOn(Toggle::playFromPatternStart) ? PlayFrom::patternStart : PlayFrom::whereItStopped;
+    const Song& song = editor.song();
+    const PlayOptions options = playOptions();
+    // With Reverse, Play goes from the very first step to the end of the song, whatever the toggle says.
+    const bool startsWithPattern =
+        toggles.isOn(Toggle::playFromPatternStart) && !isVeryFirst(song, waitingPlayhead, options);
+    const auto from = startsWithPattern ? PlayFrom::patternStart : PlayFrom::whereItStopped;
+    const PlayPosition start = choosePlayStart(from, shownPosition(), waitingPlayhead, direction());
     // While the other song plays, the engine goes on with its next step, whatever this says.
-    const PlayPosition start = isPlayingInBackground() ? PlayPosition{shownPlace(), waitingPlayhead.step}
-                                                       : choosePlayStart(from, shownPosition(), waitingPlayhead);
-    const auto firstStep = firstPlayable(editor.song(), start, playOptions());
+    const PlayPosition withOtherSong{shownPlace(), waitingPlayhead.step};
+    const auto firstStep = isPlayingInBackground() ? firstPlayable(song, withOtherSong, options, direction())
+                                                   : firstOfPlay(song, start, options, direction());
     if (!firstStep)
         return sayNothingToPlay();
     if (armed || soundInNote)
