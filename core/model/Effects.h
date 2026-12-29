@@ -30,6 +30,9 @@ struct Delay {
     HighCut highCut{4000};
     Volume volume{70};
     DuckAmount duck{0};
+    /// Each echo jumps to the other side. The first one is on the left after `left`, the next one on the right, `right`
+    /// after that, and so on.
+    bool pingPong = false;
     bool isOn = true;
 
     friend bool operator==(const Delay&, const Delay&) = default;

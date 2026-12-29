@@ -10,7 +10,7 @@
 
 namespace iconsequence {
 
-/// The echoes of one side.
+/// The echoes of one side. With Ping-pong, what it repeats comes from the other side.
 class EchoLine {
 public:
     /// Allocates the memory for the longest time between two echoes.
@@ -30,6 +30,13 @@ public:
     /// `gains` is what is heard of each frame. It can be empty, and then all of it is.
     void addTo(std::span<float> out, std::span<const float> in, std::span<const float> gains = {});
 
+    // The same in pieces, for each frame first echo() and then take().
+    /// The echo that is due now, before Volume.
+    float echo();
+    /// `before` is the echo that the next one is made from.
+    void take(float sound, float before);
+    float heard(float sound) { return volume.next() * sound; }
+
     /// Forgets everything that would still come.
     void clear();
 
@@ -37,8 +44,8 @@ public:
     bool isSilent() const { return framesKept == 0; }
 
 private:
-    float next(float sound);
     float soundBefore(int frames) const;
+    bool staysSilent(float sound) const; ///< When nothing sounds and this comes in.
     void arrive(); ///< Ends all moves to new settings, which nobody can hear while nothing sounds.
 
     int length;
@@ -53,6 +60,7 @@ private:
     int time = 1;
     int timeBefore = 1;
     int fadeLeft = 0;
+    int reach = 1; ///< Of the last echo(): how far back it looked at most.
 
     SmoothGain repeats;
     SmoothGain volume;
@@ -85,9 +93,14 @@ public:
     bool isAtRest() const { return isSilent() && duck.isAtRest(); }
 
 private:
+    void addPart(StereoBlock out, StereoBlock in, std::span<const float> gains);
+    void addCrossing(StereoBlock out, StereoBlock in, std::span<const float> gains);
+
     double sampleRate;
+    int fadeFrames;
     EchoLine left;
     EchoLine right;
+    SmoothGain crossing; ///< How much of each echo goes over to the other side. All of it with Ping-pong.
     Duck duck;
 };
 

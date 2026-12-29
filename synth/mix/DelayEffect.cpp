@@ -44,11 +44,12 @@ void EchoLine::follow(const Settings& settings)
 void EchoLine::addTo(std::span<float> out, std::span<const float> in, std::span<const float> gains)
 {
     for (std::size_t frame = 0; frame < out.size(); ++frame) {
-        if (isSilent() && std::abs(brightness.now() * in[frame]) < silence)
+        if (staysSilent(in[frame]))
             continue;
-        const float echo = next(in[frame]);
-        const float heard = volume.next() * echo;
-        out[frame] += gains.empty() ? heard : gains[frame] * heard;
+        const float before = echo();
+        take(in[frame], before);
+        const float now = heard(before);
+        out[frame] += gains.empty() ? now : gains[frame] * now;
     }
 }
 
@@ -69,22 +70,33 @@ void EchoLine::arrive()
     brightness.arrive();
 }
 
-float EchoLine::next(float sound)
+bool EchoLine::staysSilent(float sound) const
+{
+    return isSilent() && std::abs(brightness.now() * sound) < silence;
+}
+
+float EchoLine::echo()
 {
     if (fadeLeft == 0 && time != wantedTime) {
         timeBefore = time;
         time = wantedTime;
         fadeLeft = fadeFrames;
     }
-    float echo = soundBefore(time);
-    int reach = time;
+    float due = soundBefore(time);
+    reach = time;
     if (fadeLeft > 0) {
         const float shareOfBefore = static_cast<float>(fadeLeft--) / static_cast<float>(fadeFrames);
-        echo += shareOfBefore * (soundBefore(timeBefore) - echo);
+        due += shareOfBefore * (soundBefore(timeBefore) - due);
         reach = std::max(time, timeBefore);
     }
+    return due;
+}
 
-    dampened += brightness.next() * (sound + repeats.next() * echo - dampened);
+void EchoLine::take(float sound, float before)
+{
+    if (staysSilent(sound + repeats.now() * before))
+        return;
+    dampened += brightness.next() * (sound + repeats.next() * before - dampened);
     if (std::abs(dampened) < nearlyNothing)
         dampened = 0;
     line[static_cast<std::size_t>(writeAt)] = dampened;
@@ -94,7 +106,6 @@ float EchoLine::next(float sound)
     quietFrames = std::abs(dampened) < silence ? quietFrames + 1 : 0;
     if (quietFrames >= reach)
         clear();
-    return echo;
 }
 
 /// The sample that was written this many samples ago.
@@ -107,7 +118,11 @@ float EchoLine::soundBefore(int frames) const
 }
 
 DelayEffect::DelayEffect(double sampleRateToUse)
-    : sampleRate(sampleRateToUse), left(sampleRateToUse), right(sampleRateToUse), duck(sampleRateToUse)
+    : sampleRate(sampleRateToUse)
+    , fadeFrames(static_cast<int>(fadeSeconds * sampleRateToUse))
+    , left(sampleRateToUse)
+    , right(sampleRateToUse)
+    , duck(sampleRateToUse)
 {
 }
 
@@ -122,6 +137,9 @@ void DelayEffect::follow(const HeardDelay& delay, double stepFrames)
     };
     left.follow(settingsOf(delay.left));
     right.follow(settingsOf(delay.right));
+    crossing.moveTo(delay.pingPong ? 1.0f : 0.0f, fadeFrames);
+    if (isSilent())
+        crossing.arrive();
     duck.follow(delay.duck, isSilent());
 }
 
@@ -139,8 +157,35 @@ void DelayEffect::addTo(StereoBlock out, StereoBlock in, std::span<const float> 
             for (std::size_t frame = 0; frame < gains.size(); ++frame)
                 gains[frame] = duck.next(played, static_cast<std::size_t>(done) + frame);
         }
-        left.addTo(to.left, from.left, gains);
-        right.addTo(to.right, from.right, gains);
+        addPart(to, from, gains);
+    }
+}
+
+void DelayEffect::addPart(StereoBlock out, StereoBlock in, std::span<const float> gains)
+{
+    if (!crossing.isStill() || crossing.now() > 0) {
+        addCrossing(out, in, gains);
+        return;
+    }
+    left.addTo(out.left, in.left, gains);
+    right.addTo(out.right, in.right, gains);
+}
+
+/// Both sides of the sound go in on the left, half of each, so that a sound in the middle is as loud as without
+/// Ping-pong. What was on its way before goes on from where it is.
+void DelayEffect::addCrossing(StereoBlock out, StereoBlock in, std::span<const float> gains)
+{
+    for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
+        const float over = crossing.next();
+        const float stays = 1 - over;
+        const float ofLeft = left.echo();
+        const float ofRight = right.echo();
+        const float both = (in.left[frame] + in.right[frame]) / 2;
+        left.take(stays * in.left[frame] + over * both, stays * ofLeft + over * ofRight);
+        right.take(stays * in.right[frame], stays * ofRight + over * ofLeft);
+        const float gain = gains.empty() ? 1.0f : gains[frame];
+        out.left[frame] += gain * left.heard(ofLeft);
+        out.right[frame] += gain * right.heard(ofRight);
     }
 }
 
@@ -148,6 +193,7 @@ void DelayEffect::clear()
 {
     left.clear();
     right.clear();
+    crossing.arrive();
     duck = Duck(sampleRate);
 }
 

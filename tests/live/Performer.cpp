@@ -104,7 +104,7 @@ Effect randomEffect(std::mt19937& dice)
             Volume{pick(dice, 0, 100)}, DuckAmount{std::max(0, pick(dice, -100, 100))}};
     return Delay{EchoSteps{pick(dice, 1, 3)}, EchoSteps{pick(dice, 1, 3)}, Repeats{pick(dice, 0, 40)},
         HighCut{pick(dice, HighCut::lowest, HighCut::highest)}, Volume{pick(dice, 0, 100)},
-        DuckAmount{std::max(0, pick(dice, -100, 100))}};
+        DuckAmount{std::max(0, pick(dice, -100, 100))}, pick(dice, 0, 1) == 1};
 }
 
 /// A place of Master can also have a Maximizer, which lets all the rest wait a little.

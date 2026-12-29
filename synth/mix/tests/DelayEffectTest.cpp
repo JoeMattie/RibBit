@@ -135,13 +135,60 @@ TEST_CASE("High cut takes more of the high tones away with every echo, and hardl
     CHECK(leftOf(2000).first == doctest::Approx(0.71).epsilon(0.01)); // 3 dB less, as with every such filter.
 }
 
+TEST_CASE("with Ping-pong each echo is on the other side, and as loud as Repeats makes it")
+{
+    const Delay delay{.left = EchoSteps{3},
+        .right = EchoSteps{5},
+        .repeats = Repeats{50},
+        .highCut = wideOpen,
+        .volume = Volume{80},
+        .pingPong = true};
+    DelayEffect effect(sampleRate);
+    const Echoes echoes = echoesOf(effect, delay, tone(200, 22 * step, step / 2));
+    CHECK(stepsWithSound(echoes.left) == std::vector{3, 11, 19});
+    CHECK(stepsWithSound(echoes.right) == std::vector{8, 16});
+    CHECK(loudestInStep(echoes.left, 3) == doctest::Approx(0.8).epsilon(0.01));
+    CHECK(loudestInStep(echoes.right, 8) == doctest::Approx(0.4).epsilon(0.01));
+    CHECK(loudestInStep(echoes.left, 11) == doctest::Approx(0.2).epsilon(0.01));
+    CHECK(loudestInStep(echoes.right, 16) == doctest::Approx(0.1).epsilon(0.02));
+}
+
+TEST_CASE("Ping-pong takes in both sides of the sound")
+{
+    const Delay delay{.left = EchoSteps{1}, .right = EchoSteps{1}, .highCut = wideOpen, .pingPong = true};
+    const auto firstEcho = [&](std::vector<float> left, std::vector<float> right) {
+        DelayEffect effect(sampleRate);
+        Echoes echoes{std::vector<float>(left.size()), std::vector<float>(left.size())};
+        effect.follow(asHeard(delay), step);
+        effect.addTo({echoes.left, echoes.right}, {left, right});
+        return loudestInStep(echoes.left, 1);
+    };
+    const std::vector<float> sound = tone(200, 2 * step, step / 2);
+    const std::vector<float> nothing(sound.size());
+    CHECK(firstEcho(sound, nothing) == doctest::Approx(firstEcho(sound, sound) / 2));
+    CHECK(firstEcho(nothing, sound) == doctest::Approx(firstEcho(sound, sound) / 2));
+}
+
+TEST_CASE("echoes on their way when Ping-pong comes on go on from their side")
+{
+    Delay delay{.left = EchoSteps{2}, .right = EchoSteps{3}, .highCut = wideOpen};
+    DelayEffect effect(sampleRate);
+    echoesOf(effect, delay, click(step));
+    delay.pingPong = true;
+    const Echoes echoes = echoesOf(effect, delay, std::vector<float>(8 * step));
+    CHECK(stepsWithSound(echoes.left) == std::vector{1, 4, 6}); // From left to right after 3, and back after 2.
+    CHECK(stepsWithSound(echoes.right) == std::vector{2, 4, 7});
+}
+
 TEST_CASE("the highest Repeats with a loud sound that never ends stays within bounds, and dies away after it")
 {
-    const Delay delay{.left = EchoSteps{1},
+    Delay delay{.left = EchoSteps{1},
         .right = EchoSteps{1},
         .repeats = Repeats{Repeats::highest},
         .highCut = wideOpen,
         .volume = Volume{100}};
+    SUBCASE("each side by itself") {}
+    SUBCASE("with Ping-pong") { delay.pingPong = true; }
     DelayEffect effect(sampleRate);
     float most = 0;
     for (int second = 0; second < 60; ++second)
@@ -238,10 +285,12 @@ TEST_CASE("blocks of any size give the same echoes, also when the settings chang
         .repeats = Repeats{20},
         .highCut = HighCut{900},
         .volume = Volume{30}};
+    Delay crossing = first;
+    crossing.pingPong = true;
     const auto inBlocksOf = [&](int block) {
         DelayEffect effect(sampleRate);
         std::vector<float> all;
-        for (const Delay& delay : {first, second, first}) {
+        for (const Delay& delay : {first, second, first, crossing, second}) {
             const Echoes echoes = echoesOf(effect, delay, sound, step, block);
             all.insert(all.end(), echoes.left.begin(), echoes.left.end());
             all.insert(all.end(), echoes.right.begin(), echoes.right.end());

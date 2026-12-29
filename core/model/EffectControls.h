@@ -45,6 +45,8 @@ inline constexpr int eqTypesVersion = 26;
 inline constexpr int sidechainVersion = 27;
 /// Of a song with a delay or a reverb that has a Duck.
 inline constexpr int duckVersion = 28;
+/// Of a song with a delay that has Ping-pong.
+inline constexpr int pingPongVersion = 29;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {

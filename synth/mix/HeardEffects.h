@@ -27,6 +27,7 @@ struct HeardDelay {
     HeardValue highCut;
     HeardValue volume;
     HeardValue duck;
+    bool pingPong = false;
     bool isOn = true;
 
     friend bool operator==(const HeardDelay&, const HeardDelay&) = default;
