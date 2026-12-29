@@ -26,7 +26,6 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
-    void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
 
 private:
@@ -44,8 +43,6 @@ private:
 
     float shownLevel = 0;
     std::optional<LevelBlocks> blocks; // As they were drawn last.
-    float slipped = 0;                 // The part of the movement that could still have been a tap.
-    bool isMoving = false;             // Since the last press.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VolumeFader)
 };

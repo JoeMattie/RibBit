@@ -3,6 +3,7 @@
 #include "WaveShape.h"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace iconsequence {
@@ -36,6 +37,7 @@ ControlsView::ControlsView(OpenInstrument& openInstrument, NotePreview& notePrev
     shown = shownControls();
     oscillators.onLeave = [this] { letGo(); };
     oscillators.onOpen = [this] { refresh(); };
+    oscillators.beforeTakeOut = [this] { letGoOfControls(); };
     newWave.onClick = [this] { drawing.begin(); };
     display.onDraw = [this] {
         onDraw();
@@ -161,11 +163,15 @@ ChoiceButtons* ControlsView::waves() const
     return nullptr;
 }
 
+// In pictures as small as these, less than a percent of Width is less than half a pixel. While automation moves it,
+// they would all be drawn again at each screen refresh for that.
 std::vector<WaveLook> ControlsView::looksNow() const
 {
     std::vector<WaveLook> now;
-    for (int place = 0; place < instrument.choicesNow(controlInfo(Control::waveform)); ++place)
+    for (int place = 0; place < instrument.choicesNow(controlInfo(Control::waveform)); ++place) {
         now.push_back(instrument.lookOfWave(place));
+        now.back().width = std::round(now.back().width);
+    }
     return now;
 }
 
@@ -213,6 +219,11 @@ ChoiceButtons::DrawPicture ControlsView::pictureFor(const ControlInfo& info) con
 void ControlsView::letGo()
 {
     drawing.cancel();
+    letGoOfControls();
+}
+
+void ControlsView::letGoOfControls()
+{
     for (const auto& tile : tiles)
         tile->letGo();
     for (const auto& choices : buttons)

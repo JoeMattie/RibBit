@@ -17,6 +17,9 @@ public:
     void pointAt(juce::Point<float> onScreen);
     void stop();
 
+    // The clock for how long the hand rests. Tests replace it, as DeliberatePress::millisecondsNow.
+    static inline double (*millisecondsNow)() = juce::Time::getMillisecondCounterHiRes;
+
 private:
     struct Goal {
         std::optional<Rack> rack;
@@ -29,7 +32,7 @@ private:
     EffectShelf& shelf;
     const RackChoice& racks;
     Goal goal;
-    juce::uint32 since = 0; // When the hand came there.
+    double since = 0; // When the hand came there.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ReachOfDrag)
 };

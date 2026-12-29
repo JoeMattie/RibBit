@@ -6,6 +6,7 @@
 #include "controls/DragOnto.h"
 #include "core/edit/MoveEffect.h"
 #include "mixer/MixerBoard.h"
+#include "mixer/ReachOfDrag.h"
 
 using namespace iconsequence;
 
@@ -89,6 +90,20 @@ struct DragPage : test::PresetPage {
     }
     juce::Image look(int place) { return board.createComponentSnapshot(areaOf(place)); }
     juce::Point<int> besideAllPlaces() { return {board.getWidth() / 2, board.getHeight() - 20}; }
+};
+
+// How long the hand rests over a button or at an edge. It goes on only when a test says so, as PressClock does.
+class HandClock {
+public:
+    static void rest(int milliseconds)
+    {
+        now += milliseconds;
+        test::letTimeGoBy(40); // For the timer to look at this clock.
+    }
+
+private:
+    static inline double now = 0;
+    const juce::ScopedValueSetter<double (*)()> replaced{mixer::ReachOfDrag::millisecondsNow, +[] { return now; }};
 };
 
 bool isSame(const juce::Image& one, const juce::Image& other)
@@ -252,6 +267,24 @@ TEST_CASE("the name of its preset and the keyboard go along with an effect, and 
     CHECK(rig.preset() == name);
 }
 
+TEST_CASE("the name of its preset is there again when a move is undone while the mixer is closed")
+{
+    DragPage rig;
+    rig.moveSlider("FX 5 Pumper Shape");
+    const auto name = rig.preset();
+    REQUIRE(name.endsWith("(changed)"));
+    rig.drag(4, 0);
+    REQUIRE(rig.shown() == "FX 1 Pumper");
+    rig.openOrCloseMixer();
+    rig.undo();
+    rig.openOrCloseMixer();
+    REQUIRE(rig.shown() == "FX 1 Delay");
+    for (int presses = 0; presses < 4; ++presses)
+        rig.press(test::next);
+    REQUIRE(rig.shown() == "FX 5 Pumper");
+    CHECK(rig.preset() == name);
+}
+
 TEST_CASE("the band on the pedal of an EQ and its large view go along when the EQ moves, also by Undo")
 {
     DragPage rig;
@@ -334,26 +367,27 @@ TEST_CASE("a pedal is dragged from the shelf to any other place, and any effect 
 TEST_CASE("a rack comes into view when an effect is held over its button for half a second")
 {
     DragPage rig;
+    const HandClock hand;
     rig.pickUpFromShelf(1);
     auto& button = rig.buttonOf("Master");
     rig.moveTo(button, button.getLocalBounds().getCentre());
-    test::letTimeGoBy(100); // Far less, because this can take longer on a slow machine.
+    hand.rest(499);
     CHECK(rig.shelf().rack() == Rack::tracks);
     SUBCASE("held on")
     {
-        test::letTimeGoBy(600);
+        hand.rest(1);
         CHECK(rig.shelf().rack() == Rack::master);
     }
     SUBCASE("on the way to somewhere else")
     {
         rig.moveTo(rig.besideAllPlaces());
-        test::letTimeGoBy(600);
+        hand.rest(600);
         CHECK(rig.shelf().rack() == Rack::tracks);
     }
     SUBCASE("after Escape")
     {
         rig.type(juce::KeyPress::escapeKey);
-        test::letTimeGoBy(600);
+        hand.rest(600);
         CHECK(rig.shelf().rack() == Rack::tracks);
     }
 }
@@ -380,20 +414,24 @@ TEST_CASE("with a large view over the places, an effect reaches another rack by 
 TEST_CASE("the shelf slides on while an effect is held at its left or right edge")
 {
     DragPage rig;
+    const HandClock hand;
     auto& shelf = rig.shelf();
     REQUIRE(shelf.canSlide());
     const Song before = rig.now();
     rig.pickUpFromShelf(1);
     const int height = shelf.getHeight() / 2;
     rig.moveTo(shelf, {shelf.getWidth() - 5, height});
+    hand.rest(249);
     CHECK(shelf.position() == 0);
+    hand.rest(1);
     test::letTimeGoBy(4000);
     const int end = shelf.position();
     CHECK(end + shelf.getWidth() == rig.cardAt(7).getRight());
     rig.moveTo(shelf, {5, height});
-    test::letTimeGoBy(600);
+    hand.rest(300);
     CHECK(shelf.position() < end);
     rig.moveTo(shelf, {shelf.getWidth() - 5, height});
+    hand.rest(300);
     test::letTimeGoBy(4000);
     REQUIRE(shelf.position() == end);
     rig.window.releaseAt(shelf, juce::Point{shelf.getWidth() - 5, height}.toFloat(), rig.time += 20);
@@ -481,4 +519,14 @@ TEST_CASE("on the shelf, the old place is dim, and each other one says whether t
     CHECK(rig.cardAt(1).getAlpha() == 1.0f);
     CHECK(isSame(look(0), pedal));
     CHECK(isSame(look(6), empty));
+}
+
+TEST_CASE("the green place on the shelf has both names of the effect, as far as there is room for them")
+{
+    const mixer::DraggedEffect delay{.name = "Delay", .bothNames = "Lily Echo (Delay)"};
+    CHECK(delay.namesInRoom(600) == "Lily Echo (Delay)");
+    CHECK(delay.namesInRoom(90) == "Lily Echo\n(Delay)");
+    CHECK(delay.namesInRoom(40) == "Delay");
+    const mixer::DraggedEffect withoutPedal{.name = "Fuzz", .bothNames = "Fuzz"};
+    CHECK(withoutPedal.namesInRoom(90) == "Fuzz");
 }
