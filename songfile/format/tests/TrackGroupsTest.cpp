@@ -9,6 +9,7 @@
 #include <array>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 using namespace iconsequence;
@@ -115,6 +116,109 @@ TEST_CASE("volumes of four tracks that another program has written wrong are rep
         {inTheFile[0], inTheFile[2], inTheFile[3], {}}, {"The file: trackGroups"});
     check(with(test::sampleSong(), "  \"master\": {", "  \"trackGroups\": 5,\n  \"master\": {"), {},
         {"The file: trackGroups"});
+}
+
+namespace {
+
+/// As in the file, and the second four tracks have two effects.
+const std::string filterAndMaximizer = R"("volume": 37,
+      "mute": true,
+      "solo": false,
+      "effects": [
+        {
+          "place": 1,
+          "kind": "filter",
+          "on": false,
+          "settings": {
+            "type": "low",
+            "cutoff": 1234,
+            "resonance": 56
+          }
+        },
+        {
+          "place": 4,
+          "kind": "maximizer",
+          "settings": {
+            "loudness": 9.5,
+            "ceiling": -3.0,
+            "release_ms": 234
+          }
+        }
+      ])";
+
+std::string numbered(int version)
+{
+    return "\"formatVersion\": " + std::to_string(version) + ",";
+}
+
+std::string songWithGroupEffects()
+{
+    const std::string text =
+        with(test::songWithTrackGroups(), numbered(trackGroupsVersion), numbered(groupEffectsVersion));
+    return with(text, R"("volume": 37,
+      "mute": true,
+      "solo": false)",
+        filterAndMaximizer);
+}
+
+} // namespace
+
+TEST_CASE("a song with effects for four tracks together opens, and is written back as it is")
+{
+    const std::string text = songWithGroupEffects();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    Groups expected = inTheFile;
+    expected[1].effects = {
+        TrackFilter{TrackFilter::Type::low, Cutoff{1234}, Resonance{56}, false}, NoEffect{}, NoEffect{},
+        Maximizer{MaximizerLoudness{19}, MaximizerCeiling{-6}, MaximizerRelease{234}}};
+    CHECK(song.song.trackGroups == expected);
+}
+
+TEST_CASE("only a song with an effect for four tracks gets the number for it, and without it the file is as before")
+{
+    CHECK(groupEffectsVersion > trackGroupsVersion);
+    CHECK(songFile.version >= groupEffectsVersion);
+    const Song before = opened(test::sampleSong()).song;
+    for (std::size_t row = 0; row < rowCount; ++row) {
+        CAPTURE(row);
+        Song song = before;
+        song.trackGroups[row].effects[2] = Compressor{.isOn = false};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, numbered(groupEffectsVersion)));
+        CHECK(has(text, "\"oldestReader\": 2,"));
+        const OpenedSong again = opened(text);
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+        song.trackGroups[row].effects[2] = NoEffect{};
+        CHECK(textOfSong(song) == textOfSong(before));
+    }
+}
+
+TEST_CASE("an effect of a later version leaves its place for four tracks empty, and the file stays as it is")
+{
+    const std::string later =
+        with(songWithGroupEffects(), numbered(groupEffectsVersion), numbered(songFile.version + 1));
+    const OpenedSong song = opened(with(later, "\"kind\": \"filter\"", "\"kind\": \"shimmer\""));
+    ChainPlaces expected = opened(later).song.trackGroups[1].effects;
+    expected[0] = NoEffect{};
+    CHECK(song.song.trackGroups[1].effects == expected);
+    CHECK(song.report.losesParts);
+    CHECK(song.report.keepOriginal());
+    CHECK(song.report.newerParts.kept() == Lines{"Tracks 5 to 8 FX 1: shimmer"});
+}
+
+TEST_CASE("effects for four tracks that another program has written wrong are repaired")
+{
+    const std::string text = songWithGroupEffects();
+    const ChainPlaces good = opened(text).song.trackGroups[1].effects;
+    const OpenedSong place = opened(with(text, "\"place\": 4", "\"place\": 5"));
+    CHECK(place.song.trackGroups[1].effects == ChainPlaces{good[0]});
+    CHECK(place.report.keepOriginal());
+    const OpenedSong setting = opened(with(text, "\"cutoff\": 1234", "\"cutoff\": 0"));
+    CHECK(std::get<TrackFilter>(setting.song.trackGroups[1].effects[0]).cutoff == Cutoff{Cutoff::lowest});
+    CHECK(setting.report.repairs.kept() == Lines{"Tracks 5 to 8 FX 1: cutoff"});
 }
 
 TEST_CASE("a file with the number of the volumes of four tracks need not have any")
