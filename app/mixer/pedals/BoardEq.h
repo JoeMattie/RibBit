@@ -13,4 +13,19 @@ std::shared_ptr<const PedalDesign> boardEq();
 // The low tones are at the left, as in the large view. It ends early where a sound device cannot play higher ones.
 std::vector<float> litOnBoard(const Eq&, double sampleRate, int columns);
 
+// The dots of that screen, from its top left corner. They cover whole pixels, or some of the thin lines between them
+// would be darker than others. So it depends on the pixels how many there are.
+struct DotsOnBoard {
+    explicit DotsOnBoard(float unitsOfPixel);
+    explicit DotsOnBoard(juce::Graphics&);
+
+    float pixel, size; // In page units.
+    int columns, rows;
+
+    juce::Rectangle<float> area() const;
+    int rowOf(float share) const; // For one of litOnBoard(), where the line has its dot. The top row is 0.
+    void drawRound(juce::Graphics&, juce::Point<int> middle, int across, juce::Colour) const;
+};
+inline const juce::Colour darkDot{0xff331603}, lineDot{0xffffe48c};
+
 } // namespace iconsequence::mixer

@@ -2,6 +2,7 @@
 #include "../synth/ToText.h"
 #include "core/edit/MoveEffect.h"
 
+#include "EffectNames.h"
 #include "StepOfSong.h"
 
 namespace iconsequence {
@@ -99,6 +100,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
         addCard(place);
     addAndMakeVisible(racks);
     addAndMakeVisible(shelf);
+    followMovedEffects(); // Undo can have moved some while the mixer was closed. The row below remembers presets.
     showRack(Rack::tracks);
     shelf.onSlide = [this] { onShelf(shelf.rack()).position = shelf.position(); };
     shelf.onTouch = [this](size_t place) { touch(static_cast<int>(place)); };
@@ -264,6 +266,7 @@ void MixerPanel::addCard(int place)
     };
     card->onChooseBand = [this, place](int band) { chooseBand(place, band); };
     card->chooseBand(bandShownAt(place));
+    connect(card->points(), place);
     shelf.add(*card);
 }
 
@@ -494,6 +497,8 @@ void MixerPanel::openLargeView(int place)
     auto& view = largeViews[{kind, place}];
     if (view == nullptr) {
         view = kind->makeLargeView(context);
+        for (const auto& each : view->boxes())
+            connectSetting(place, each);
         connect(*view, place);
     }
     if (board.nameWithFocus())
@@ -540,30 +545,28 @@ bool MixerPanel::closeLargeView()
     return true;
 }
 
-void MixerPanel::connect(mixer::LargeView& view, int place)
+void MixerPanel::connect(mixer::PointsOfEffect& points, int place)
 {
-    using Settings = mixer::LargeView::Settings;
-    for (const auto& each : view.boxes())
-        connectSetting(place, each);
-    view.beforePress = [this] { showSong(); };
-    view.onChooseBand = [this, place](int band) { chooseBand(place, band); };
-    view.isInNote = [this, place](std::string_view id) {
+    using Settings = mixer::PointsOfEffect::Settings;
+    points.beforePress = [this] { showSong(); };
+    points.onChooseBand = [this, place](int band) { chooseBand(place, band); };
+    points.isInNote = [this, place](std::string_view id) {
         const auto* control = mixer::controlOf(effectIn(context.editor.song(), place), id);
         return control != nullptr && context.workspace.valueInNote(ofEffect(place, *control)).has_value();
     };
-    view.onGrab = [this, place](const Settings& ofPoint) { grabPoint(place, ofPoint); };
-    view.onMove = [this, &view, place](const Settings& ofPoint, const Effect& effect) {
-        movePoint(view, place, ofPoint, effect);
+    points.onGrab = [this, &points, place](const Settings& ofPoint) { grabPoint(points, place, ofPoint); };
+    points.onMove = [this, &points, place](const Settings& ofPoint, const Effect& effect) {
+        movePoint(points, place, ofPoint, effect);
     };
-    view.onTakeBack = [this] { takePointBack(); };
-    view.onLetGo = [this] {
+    points.onTakeBack = [this] { takePointBack(); };
+    points.onLetGo = [this] {
         const bool hidesTheSong = std::ranges::any_of(heldAtPoint, &Held::isBack);
         heldAtPoint.clear();
         letGo();
         if (hidesTheSong)
             showEffects(context.workspace.songOnControls());
     };
-    view.onTakeOutOfNote = [this, place](const Settings& ofPoint) {
+    points.onTakeOutOfNote = [this, place](const Settings& ofPoint) {
         std::vector<ControlName> names;
         for (const auto& id : ofPoint)
             names.push_back(ofEffect(place, *mixer::controlOf(effectIn(context.editor.song(), place), id)));
@@ -571,12 +574,13 @@ void MixerPanel::connect(mixer::LargeView& view, int place)
     };
 }
 
-void MixerPanel::grabPoint(int place, const mixer::LargeView::Settings& ofPoint)
+void MixerPanel::grabPoint(mixer::PointsOfEffect& points, int place, const mixer::PointsOfEffect::Settings& ofPoint)
 {
     grab();
     heldAtPoint.clear();
-    if (!open)
+    if (points.picture().getParentComponent() == nullptr)
         return;
+    pointsInHand = &points;
     touch(place);
     auto& workspace = context.workspace;
     const auto& effect = effectIn(workspace.songWithNote(), place);
@@ -596,13 +600,13 @@ void MixerPanel::grabPoint(int place, const mixer::LargeView::Settings& ofPoint)
 
 /// What the hand has left alone goes nowhere, nor what it has brought back to where the drag began. The point can show
 /// what automation has made of it.
-void MixerPanel::movePoint(mixer::LargeView& view, int place, const mixer::LargeView::Settings& ofPoint,
+void MixerPanel::movePoint(mixer::PointsOfEffect& points, int place, const mixer::PointsOfEffect::Settings& ofPoint,
                            const Effect& moved)
 {
-    if (!open)
+    if (points.picture().getParentComponent() == nullptr)
         return;
     touch(place); // The wheel has not grabbed it.
-    beginOrGoOn(view.picture());
+    beginOrGoOn(points.picture());
     const Effect shown = effectIn(context.workspace.songOnControls(), place);
     std::vector<HeardControls::Token> still;
     for (const auto& id : ofPoint) {
@@ -625,7 +629,7 @@ void MixerPanel::movePoint(mixer::LargeView& view, int place, const mixer::Large
         }
         context.workspace.moveControl(name, *value, this);
     }
-    if (turned == &view.picture()) // Until the wheel has rested, as in move().
+    if (turned == &points.picture()) // Until the wheel has rested, as in move().
         handOnTurned = std::move(still);
     showOnShelf(mixer::EffectShelf::ChangedBy::hand);
     showEffects(context.workspace.songOnControls()); // Also ends the drag when the note has no room for it.
@@ -762,7 +766,8 @@ std::optional<mixer::DraggedEffect> MixerPanel::pickUp(int place)
         return {};
     draggedIdentity = song.effectIdentities.value.at(static_cast<size_t>(place));
     shelf.takeFromHand(); // It stays where it is, also below a finger.
-    mixer::DraggedEffect effect{.from = place, .name = mixer::shortNameOf(effectIn(song, place))};
+    mixer::DraggedEffect effect{.from = place, .name = mixer::shortNameOf(effectIn(song, place)),
+                                .bothNames = mixer::bothNamesOf(*mixer::kindOf(effectIn(song, place)))};
     for (int to = 0; to < allEffectPlaceCount; ++to)
         effect.takes.at(static_cast<size_t>(to)) = to != place && checkEffectMove(song, place, to).ok();
     return effect;
@@ -770,13 +775,11 @@ std::optional<mixer::DraggedEffect> MixerPanel::pickUp(int place)
 
 void MixerPanel::showDrag(const mixer::DraggedEffect* effect)
 {
-    using Role = mixer::DraggedEffect::Role;
     if (effect == nullptr)
         reach.stop();
     board.showDrag(effect);
-    for (int place = 0; place < cards.size(); ++place)
-        cards[place]->showDrag(effect != nullptr ? effect->roleOf(place) : Role::none,
-                               effect != nullptr ? effect->name : juce::String{});
+    for (auto* card : cards)
+        card->showDrag(effect);
 }
 
 /// The shelf keeps the rack that it shows, so that a person can go on with the next effect of it.
@@ -916,14 +919,20 @@ void MixerPanel::heardControlsMoved()
 void MixerPanel::showEffects(const Song& song)
 {
     for (int place = 0; place < cards.size(); ++place)
-        cards[place]->show(effectIn(song, place));
-    if (!open || mixer::kindOf(effectIn(song, open->place)) != &open->kind)
-        return;
-    Effect effect = effectIn(song, open->place);
-    for (const auto& held : heldAtPoint) // The song can have got another value back than automation had made of it.
+        cards[place]->show(asInHand(cards[place]->points(), effectIn(song, place)));
+    if (open && mixer::kindOf(effectIn(song, open->place)) == &open->kind)
+        open->view.show(asInHand(open->view, effectIn(song, open->place)));
+}
+
+/// The song can have got another value back than automation had made of it.
+Effect MixerPanel::asInHand(const mixer::PointsOfEffect& points, Effect effect) const
+{
+    if (&points != pointsInHand)
+        return effect;
+    for (const auto& held : heldAtPoint)
         if (const auto start = held.isBack ? held.control.from(*held.atStart) : std::nullopt)
             held.control.write(effect, *start);
-    open->view.show(effect);
+    return effect;
 }
 
 void MixerPanel::showSong()
@@ -1226,15 +1235,16 @@ void MixerPanel::showWhatIsInNote()
         showButtons(place, cards[place]->rackButtons());
         const auto others = ofOtherBands(place, effectIn(context.editor.song(), place), bandShownAt(place));
         cards[place]->showEditInNote(std::ranges::any_of(others, isInNote));
+        if (cards[place]->hasFrog())
+            cards[place]->points().showWhatIsInNote();
     }
-    if (!open)
-        return;
     const auto goesElsewhere = [this](const Held& held) {
         return context.workspace.noteFor(held.name) != held.goesInto;
     };
     if (std::ranges::any_of(heldAtPoint, goesElsewhere))
-        open->view.forgetInput();
-    open->view.showWhatIsInNote();
+        pointsInHand->forgetInput();
+    if (open)
+        open->view.showWhatIsInNote();
 }
 
 void MixerPanel::resized()

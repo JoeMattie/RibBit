@@ -130,6 +130,15 @@ void ControlTile::showNow(juce::AccessibilityHandler* handler)
     repaint();
 }
 
+// See OpenInstrument::takeOutOfNote().
+juce::String ControlTile::howToTakeOut() const
+{
+    const auto switched = instrument.switchedBy(info);
+    if (switched.empty())
+        return howToTakeOutOfNote;
+    return howToTakeOutOfNote + (" A " + toText(switched.front()->name)) + " that only counts with it goes too.";
+}
+
 void ControlTile::describe(const Shown& now)
 {
     const auto name = toText(info.group) + " " + toText(info.name);
@@ -137,7 +146,7 @@ void ControlTile::describe(const Shown& now)
     if (now.arpNote.isEmpty()) {
         setTitle(name);
         setTooltip(toText(info.explanation) + "\n" + toSet + " Double-tap for the preset's " +
-                   valueText(info, now.fromPreset) + "." + (now.isInNote ? howToTakeOutOfNote : ""));
+                   valueText(info, now.fromPreset) + "." + (now.isInNote ? howToTakeOut() : juce::String{}));
     } else {
         setTitle(name + " of " + now.arpNote);
         if (now.isOfHeldKeys)
