@@ -250,6 +250,8 @@ WatchedPlaces* SongPlayer::compressorsToShow() const
 bool SongPlayer::followAutomation(const PlayableSong& song, int frameCount, bool stepHasBegun)
 {
     const bool isPlaying = sequencer.state() == PlayState::playing;
+    if (std::exchange(wasPlaying, isPlaying) && !isPlaying)
+        heard.endFreezes(); // Or a song that has ended would sound on for ever.
     const int framesBefore = stepHasBegun ? 0 : framesInStep;
     framesInStep = isPlaying ? framesBefore + frameCount : 0;
     if (song.automation().isEmpty() && !heard.hasChanges())
@@ -375,6 +377,7 @@ void SongPlayer::carryOut(const PlayFromStep& command, const Song& song)
     }
     endPreviews(NoteCut{});
     mixer.endEffects();
+    heard.endFreezes();
     sequencer.play(*from, RingingNotes::leaveAlone, command.ticksLate);
     letSequencerAct(song);
 }
@@ -384,6 +387,7 @@ void SongPlayer::carryOut(const StopPlaying&, const Song& song)
     sequencer.stop();
     letSequencerAct(song);
     endPreviews(NoteRelease{});
+    heard.endFreezes();
 }
 
 // A jump to something that is gone still waits for its time, and is refused then.
@@ -415,7 +419,7 @@ void SongPlayer::carryOut(const SoundNote& command, const Song& song)
     if (isForStoppedSong && sequencer.state() == PlayState::playing)
         return;
 
-    if (sequencer.state() != PlayState::playing && heard.hasChanges())
+    if (sequencer.state() != PlayState::playing && heard.hasChangesOfNotes())
         beginWithSavedSettings();
     const Layer layer = layerOf(command.by);
     SoundedNote& note = soundedOn(layer, command.track);
@@ -520,6 +524,14 @@ void SongPlayer::carryOut(const LeaveOutStep& command, const Song&)
 void SongPlayer::carryOut(const KeepByHand& command, const Song&)
 {
     heard.keepByHand(command.control);
+}
+
+void SongPlayer::carryOut(const SetFreeze& command, const Song& song)
+{
+    if (command.isOn)
+        heard.freezeByHand(command.place, song);
+    else
+        heard.keepByHand(automated::freezeOf(command.place));
 }
 
 SongPlayer::SoundedNote& SongPlayer::soundedOn(Layer layer, int track)

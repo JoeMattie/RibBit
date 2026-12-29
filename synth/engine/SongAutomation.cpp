@@ -20,6 +20,8 @@ static_assert(automated::count <= std::numeric_limits<std::uint16_t>::max());
 
 constexpr float asInSong = std::numeric_limits<float>::quiet_NaN();
 
+const std::size_t freeze = findEffectControl("reverb", "freeze").value();
+
 /// Every width but 50% takes a table of its own, of almost half a megabyte. So a wave with more widths than this in one
 /// song gets whole percents, which are 46.
 constexpr std::size_t mostExactWidths = 64;
@@ -227,6 +229,11 @@ ControlName automated::nameOf(std::size_t number)
         .number = static_cast<int>(instrument) + 1,
         .setting = std::string(controlInfo(control).id),
         .oscillator = static_cast<int>(oscillator) + 1};
+}
+
+std::size_t automated::freezeOf(int place)
+{
+    return EffectSetting{static_cast<std::size_t>(place), freeze}.number();
 }
 
 TrackSettings automated::StripSetting::allIn(const Song& song) const

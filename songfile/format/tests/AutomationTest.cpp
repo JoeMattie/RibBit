@@ -209,6 +209,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = fuzzVersion;
         if (control.kind == "gate")
             wanted = gateVersion;
+        if (control.setting == "freeze")
+            wanted = freezeVersion;
         if (control.kind == "tremolo")
             wanted = tremoloVersion;
         if (control.kind == "maximizer")

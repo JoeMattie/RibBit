@@ -74,6 +74,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardReverb::lowCut>,
     write<&HeardReverb::highCut>,
     write<&HeardReverb::volume>,
+    write<&HeardReverb::isFrozen>,
     write<&HeardFilter::isOn>,
     write<&HeardFilter::type>,
     write<&HeardFilter::cutoff>,
@@ -163,8 +164,11 @@ void takeWayIn(HeardEffect& effect, const HeardEffect& from)
 {
     if (auto* delay = std::get_if<HeardDelay>(&effect))
         delay->isOn = isSwitchedOn(from);
-    else if (auto* reverb = std::get_if<HeardReverb>(&effect))
+    else if (auto* reverb = std::get_if<HeardReverb>(&effect)) {
+        const auto* before = std::get_if<HeardReverb>(&from);
         reverb->isOn = isSwitchedOn(from);
+        reverb->isFrozen = before != nullptr && before->isFrozen;
+    }
 }
 
 } // namespace

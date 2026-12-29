@@ -88,6 +88,8 @@ void HeardSettings::follow(const PlayableSong& song)
             continue;
         if (isChangedByHand(control))
             endByHand(control);
+        else if (change.isFreezeByHand() && !valueInSong(control, song))
+            end(control); // The reverb is gone, and another one there later has nothing to hold.
         else if (!change.inSong)
             change.inSong = valueInSong(control, song);
     }
@@ -125,6 +127,42 @@ void HeardSettings::keepByHand(std::size_t control)
         return;
     endByHand(control);
     followed.reset(); // The next follow() brings back what the song has.
+}
+
+void HeardSettings::freezeByHand(int place, const Song& song)
+{
+    const std::size_t control = automated::freezeOf(place);
+    if (!std::holds_alternative<Reverb>(effectAt(song, place)))
+        return;
+    if (!changes[control].holds)
+        ++changesThatHold;
+    changes[control] = {.holds = true, .value = {1}, .inSong = 0.0f, .isByHand = true};
+    show(control);
+    followed.reset(); // The next follow() lets it be heard.
+}
+
+void HeardSettings::endFreezes()
+{
+    for (int place = 0; hasChanges() && place < allEffectPlaceCount; ++place)
+        if (const std::size_t control = automated::freezeOf(place); changes[control].holds) {
+            end(control);
+            heardMix.write(control, {0});
+        }
+}
+
+bool HeardSettings::hasChangesOfNotes() const
+{
+    const auto byHand = std::ranges::count_if(changes, &Change::isFreezeByHand);
+    return changesThatHold > static_cast<std::size_t>(byHand);
+}
+
+/// What the control had is still in the mix.
+void HeardSettings::end(std::size_t control)
+{
+    changes[control] = {};
+    --changesThatHold;
+    setWay(control, std::nullopt);
+    show(control);
 }
 
 void HeardSettings::endByHand(std::size_t control)
@@ -179,13 +217,21 @@ void HeardSettings::takeOver(const PlayableSong& song)
 
 void HeardSettings::forgetChanges()
 {
+    endFreezes();
+    forgetChangesOfNotes();
+}
+
+void HeardSettings::forgetChangesOfNotes()
+{
     if (!hasChanges() && !isAnyByHand)
         return;
+    changesThatHold = 0;
     for (std::size_t control = 0; control < changes.size(); ++control)
-        if (std::exchange(changes[control], Change{}).holds)
+        if (changes[control].isFreezeByHand())
+            ++changesThatHold;
+        else if (std::exchange(changes[control], Change{}).holds)
             show(control);
     std::ranges::fill(ways, std::nullopt);
-    changesThatHold = 0;
     isAnyByHand = false;
     followed.reset();
 }
@@ -216,7 +262,7 @@ void HeardSettings::beginStep(const PlayableSong& song, const Sequencer& sequenc
     if (sequencer.direction() == PlayDirection::backwards && !sequencer.startedAnew())
         return goBack(song, sequencer);
     if (sequencer.startedAnew()) {
-        forgetChanges();
+        forgetChangesOfNotes();
         follow(song);
         if (position.place) {
             const auto controls = song.automation().controls();
@@ -383,6 +429,9 @@ const HeardSettings::Mix& HeardSettings::mixOfNextStep(const PlayableSong& song,
 void HeardSettings::startComingMixAnew(const PlayableSong& song, const PlayPosition& position)
 {
     comingMix.front().takeOver(song.song());
+    for (int place = 0; place < allEffectPlaceCount; ++place)
+        if (const std::size_t control = automated::freezeOf(place); changes[control].isFreezeByHand())
+            comingMix.front().write(control, {1});
     const auto controls = song.automation().controls();
     const auto values = song.automation().valuesBefore(*position.place);
     for (std::size_t index = 0; index < controls.size(); ++index)
@@ -466,10 +515,7 @@ void HeardSettings::endChange(std::size_t control, const PlayableSong& song)
 {
     if (!changes[control].holds)
         return;
-    changes[control] = {};
-    --changesThatHold;
-    setWay(control, std::nullopt);
-    show(control);
+    end(control);
     if (const auto [instrument, oscillator, setting] = Setting::from(control); isOfWave(control))
         writeWave(instrument, oscillator, song);
     else if (const auto inSong = valueInSong(control, song))

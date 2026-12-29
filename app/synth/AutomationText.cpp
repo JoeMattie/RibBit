@@ -74,6 +74,7 @@ struct SettingInRack {
         return control.setting == "on"         ? ""
                : control.setting == "gap_sync" ? "Gap sync"
                : control.setting == "sync"     ? "Speed sync"
+               : control.setting == "freeze"   ? "Freeze"
                                                : "Type";
     }
 

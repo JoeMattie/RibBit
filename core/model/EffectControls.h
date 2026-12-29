@@ -45,6 +45,8 @@ inline constexpr int eqTypesVersion = 26;
 inline constexpr int sidechainVersion = 27;
 /// Of a song with a delay or a reverb that has a Duck.
 inline constexpr int duckVersion = 28;
+/// The same for a note that switches the Freeze of a reverb.
+inline constexpr int freezeVersion = duckVersion;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
@@ -78,7 +80,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 97;
+inline constexpr std::size_t effectControlCount = 98;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

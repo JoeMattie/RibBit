@@ -35,6 +35,8 @@ public:
 
     /// Whether any change holds. If not, everything is as the song has it.
     bool hasChanges() const { return changesThatHold > 0; }
+    /// The same, but for a Freeze by hand.
+    bool hasChangesOfNotes() const;
 
     /// Takes in the song that plays now, whenever it is another one than before.
     void follow(const PlayableSong& song);
@@ -48,6 +50,12 @@ public:
 
     /// A person has set this control to what the song has already. So that is heard again, until the next automation note.
     void keepByHand(std::size_t control);
+
+    /// A person holds what sounds in the reverb there, until endFreezes() or the next automation note about it. Unlike
+    /// all other changes, it outlasts a jump. Does nothing when no reverb stands there.
+    void freezeByHand(int place, const Song& song);
+    /// All reverbs ring out, whoever has frozen them.
+    void endFreezes();
 
     /// Ends all changes. Call follow() before anything is played.
     void forgetChanges();
@@ -74,6 +82,9 @@ private:
         HeardValue value;
         std::optional<float> inSong; ///< To notice when a person changes it. Empty while the oscillator is off.
         bool isByHand = false; ///< A person has changed it, so it does not slide until the next automation note.
+
+        /// Nothing else that a person does is a change here, because the song has it then.
+        bool isFreezeByHand() const { return holds && isByHand; }
     };
 
     /// What plays in each row, or null.
@@ -96,6 +107,8 @@ private:
     static Patterns patternsAfter(
         const PlayableSong& song, const Sequencer& sequencer, const Sequencer::StepAfter& after);
     void show(std::size_t control);
+    void forgetChangesOfNotes();
+    void end(std::size_t control);
     void endByHand(std::size_t control);
     void takeOver(const PlayableSong& song);
     void exchangeEffects(int one, int other);

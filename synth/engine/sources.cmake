@@ -19,6 +19,7 @@ set(tests
     tests/AutomationTest.cpp
     tests/CommandOrderTest.cpp
     tests/EffectsTest.cpp
+    tests/FreezeTest.cpp
     tests/GateTest.cpp
     tests/GroupEffectsInSongTest.cpp
     tests/HalfSpeedTest.cpp

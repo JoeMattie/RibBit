@@ -93,6 +93,11 @@ struct LeaveOutStep {
 struct KeepByHand {
     std::size_t control; ///< By the numbers in SongAutomation.h.
 };
+/// A person holds what sounds in the reverb in this place, or lets it go. See Racks.h for the places.
+struct SetFreeze {
+    int place;
+    bool isOn;
+};
 using PlayerCommand = std::variant<PlayFromStep,
     JumpToStep,
     JumpToPlace,
@@ -105,11 +110,13 @@ using PlayerCommand = std::variant<PlayFromStep,
     SetMetronome,
     SetHalfSpeed,
     SetDirection,
-    KeepByHand>;
+    KeepByHand,
+    SetFreeze>;
 
 /// Plays a song into memory: sequencer, synth and mixer together. The live engine and the exporters
 /// both use it, so an exported song sounds like the one in the app. Only the live engine turns on the click of
-/// the metronome, half speed, another direction and the solo of an oscillator, so an export never has them.
+/// the metronome, half speed, another direction, the solo of an oscillator and a Freeze by hand, so an export never has
+/// them.
 ///
 /// It uses no threads or locks. After the constructor, every function is safe on the sound thread, as
 /// long as no more than mostWaiting commands are given between two blocks.
@@ -256,6 +263,7 @@ private:
     void carryOut(const SetHalfSpeed& command, const Song& song);
     void carryOut(const SetDirection& command, const Song& song);
     void carryOut(const KeepByHand& command, const Song& song);
+    void carryOut(const SetFreeze& command, const Song& song);
     void letSequencerAct(const Song& song);
     void leaveNotes();
     void returnToNotes(const Song& song);
@@ -298,6 +306,7 @@ private:
     HeardSettings heard; ///< Only for a song with automation.
     std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.
     int framesInStep = 0; ///< Since the step began that plays now. 0 while nothing plays.
+    bool wasPlaying = false; ///< In the last slice.
     int framesAhead; ///< So long before a step, effects set out for what it changes. Faders and sends are quicker.
     Metronome metronome;
     std::optional<Identity> playedSong;
