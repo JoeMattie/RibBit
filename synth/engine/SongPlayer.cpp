@@ -194,6 +194,7 @@ Levels SongPlayer::renderSlice(
         .compressors = compressorsToShow(),
         .compressor = hasNotes() ? watchedCompressor : nullptr,
         .reverbs = ifOnScreen(watchedReverbs),
+        .gates = ifOnScreen(watchedGates),
         .sends = watchedSends};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, song.song().masterVolume}); // So that automation never hides the click.
@@ -281,7 +282,7 @@ void SongPlayer::noticeOtherSong(const Song& song)
 {
     if (playedSong && *playedSong != song.identity.value) {
         beginWithSavedSettings();
-        for (WatchedPlaces* watched : {watchedCompressors, watchedReverbs})
+        for (WatchedPlaces* watched : {watchedCompressors, watchedReverbs, watchedGates})
             if (watched != nullptr)
                 watched->clear(); // Or the next picture would still show the song before.
     }
