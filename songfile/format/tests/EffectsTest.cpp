@@ -353,9 +353,11 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     CHECK(sidechainVersion > eqTypesVersion);
     CHECK(std::min({duckVersion, pingPongVersion, tapeVersion, pumperSidechainVersion, pumperBassVersion})
         > sidechainVersion);
+    CHECK(std::min(gateRangeVersion, gateSidechainVersion)
+        > std::max({automatedSidechainVersion, pumperBassVersion, tapeVersion, partsOfStepVersion}));
     CHECK(songFile.version
         >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion, duckVersion, pingPongVersion,
-            tapeVersion, pumperSidechainVersion, pumperBassVersion}));
+            tapeVersion, pumperSidechainVersion, pumperBassVersion, gateRangeVersion, gateSidechainVersion}));
     const auto check = [](const Effect& effect, int number, bool isNew) {
         const Song plain = opened(test::sampleSong()).song;
         for (int rack = 0; rack < 3; ++rack) {
@@ -390,6 +392,9 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     check(Delay{.volume = Volume{100}}, tapeVersion, false);
     check(Reverb{.duck = DuckAmount{100}, .isOn = false}, duckVersion, true);
     check(Reverb{.length = ReverbLength{1000}}, duckVersion, false);
+    check(Gate{.range = GateRange{60}}, gateRangeVersion, true);
+    check(Gate{.sidechain = Sidechain{1}}, gateSidechainVersion, true);
+    check(Gate{.release = GateRelease{51}}, std::min(gateRangeVersion, gateSidechainVersion), false);
     CHECK(sweetSpotVersion > 27); // Test 67 reads up to this one, and would lose the Sweet spot.
     for (const int hertz : {AmpSweetSpot::lowest, 524, 526, AmpSweetSpot::highest})
         check(Amp{.sweetSpot = AmpSweetSpot{hertz}}, sweetSpotVersion, true);
@@ -777,7 +782,11 @@ TEST_CASE("a song with a gate opens, and is written back as it is")
     CHECK_FALSE(song.report.keepOriginal());
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
     CHECK(song.song.effects[7]
-        == Effect{Gate{GateThreshold{-23}, GateAttack{45}, GateHold{123}, GateRelease{678}, false}});
+        == Effect{Gate{.threshold = GateThreshold{-23},
+            .attack = GateAttack{45},
+            .hold = GateHold{123},
+            .release = GateRelease{678},
+            .isOn = false}});
 }
 
 TEST_CASE("only a song with a gate gets the number of that, also beside a pumper")
@@ -795,12 +804,32 @@ TEST_CASE("only a song with a gate gets the number of that, also beside a pumper
 TEST_CASE("a gate on Master comes back from the file as it was, with the number of the effects there")
 {
     Song song = opened(test::sampleSong()).song;
-    song.masterEffects[1] = Gate{GateThreshold{-23}, GateAttack{45}, GateHold{123}, GateRelease{678}, false};
+    song.masterEffects[1] = Gate{.threshold = GateThreshold{-23}, .hold = GateHold{123}, .isOn = false};
     const std::string text = textOfSong(song);
     CHECK(has(text, numbered(masterEffectsVersion) + ","));
     const OpenedSong again = opened(text);
     CHECK_FALSE(again.report.keepOriginal());
     CHECK(again.song == song);
+}
+
+TEST_CASE("the Range and the Sidechain of a gate come back from the file, which has them only when they do something")
+{
+    Song song = opened(test::songWithGate()).song;
+    const auto check = [&](int range, int track) {
+        CAPTURE(range);
+        CAPTURE(track);
+        song.effects[7] = Gate{.range = GateRange{range}, .sidechain = Sidechain{track}};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, "\"range\"") == (range < GateRange::highest));
+        CHECK(has(text, "\"sidechain\"") == (track > 0));
+        const OpenedSong again = opened(text);
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    };
+    for (int range = GateRange::lowest; range <= GateRange::highest; ++range)
+        check(range, range % 2);
+    for (int track = 0; track <= trackCount; ++track)
+        check(GateRange::highest, track);
 }
 
 TEST_CASE("the settings of a gate that another program has written wrong are repaired")
@@ -826,6 +855,11 @@ TEST_CASE("the settings of a gate that another program has written wrong are rep
         [](Gate& gate) { gate.release = GateRelease{10}; });
     check("\"release_ms\": 678", "\"release_ms\": null", "release_ms",
         [](Gate& gate) { gate.release = Gate{}.release; });
+    check("\"release_ms\": 678", "\"release_ms\": 678, \"range\": 0", "range",
+        [](Gate& gate) { gate.range = GateRange{1}; });
+    check("\"release_ms\": 678", "\"release_ms\": 678, \"range\": \"half\"", "range", [](Gate&) {});
+    check("\"release_ms\": 678", "\"release_ms\": 678, \"sidechain\": 17", "sidechain",
+        [](Gate& gate) { gate.sidechain = Sidechain{16}; });
     check("\"on\": false", "\"on\": \"no\"", "on", [](Gate& gate) { gate.isOn = true; });
 }
 

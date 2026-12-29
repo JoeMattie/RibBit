@@ -14,8 +14,8 @@ namespace iconsequence {
 /// and the ones before them are for a sound that is late. Empty for a track that nothing listens to.
 using SidechainLevels = std::array<std::span<const float>, trackCount>;
 
-/// What the effects with a Sidechain go by in one place: a compressor by how loud its track is, and a pumper by the
-/// notes of it.
+/// What the effects with a Sidechain go by in one place: a compressor and a gate by how loud their track is, and
+/// a pumper by the notes of it.
 struct Sidechains {
     SidechainLevels levels;
     SidechainNotes notes{};
