@@ -49,11 +49,11 @@ EffectRack::EffectRack(double sampleRateToUse, int mostFrames)
     , incoming(2 * static_cast<std::size_t>(mostFrames))
     , ending(2 * static_cast<std::size_t>(fadeFrames))
     , silence(static_cast<std::size_t>(fadeFrames))
+    , ways(mostFrames, moveFrames, fadeFrames)
 {
     places.reserve(effectPlaceCount);
     for (int number = 0; number < effectPlaceCount; ++number)
         places.emplace_back(sampleRate);
-    leftovers.prepare(fadeFrames);
 }
 
 void EffectRack::filter(const TrackBlocks& tracks,
@@ -203,9 +203,30 @@ void EffectRack::addTo(StereoBlock out,
     WatchedDelays* watchedDelays)
 {
     for (std::size_t number = 0; number < places.size(); ++number) {
+        follow(number, wanted.effects[number]);
+        followSends(places[number], number, wanted);
+    }
+    for (int done = 0; done < out.frames();) {
+        const int count = std::min(out.frames() - done, followGoals(wanted.goals));
+        TrackBlocks part;
+        std::ranges::transform(heard, part.begin(), [&](StereoBlock track) { return track.part(done, count); });
+        addPartTo(out.part(done, count), part, stepFrames, watchedReverbs, watchedSends, watchedDelays);
+        done += count;
+        isFirstBlock = false;
+    }
+    startsAfresh = false;
+}
+
+void EffectRack::addPartTo(StereoBlock out,
+    const TrackBlocks& heard,
+    double stepFrames,
+    WatchedPlaces* watchedReverbs,
+    WatchedSends* watchedSends,
+    WatchedDelays* watchedDelays)
+{
+    ways.begin(out.frames());
+    for (const std::size_t number : ways.order()) {
         Place& place = places[number];
-        follow(place, wanted.effects[number]);
-        followSends(place, number, wanted);
         // One that is switched off rings out, but its picture shows that it is off.
         const bool showsLoudness = watchedReverbs != nullptr && std::holds_alternative<HeardReverb>(place.effect)
             && isSwitchedOn(place.effect);
@@ -214,22 +235,21 @@ void EffectRack::addTo(StereoBlock out,
         LoudnessOfSides intoDelay;
         if (takesSends(place.effect)) {
             const StereoBlock in = twoSides(incoming, out.frames());
-            const bool isUsed = collect(place, heard, in);
+            const bool isUsed = collect(place, heard, ways.others(number), in);
             if (isOnScreen)
                 showWhatGoesIn(*watchedSends, in, fullLevel, stepFrames / sampleRate);
             if (watchedDelays != nullptr && std::holds_alternative<HeardDelay>(place.effect))
                 intoDelay = in.loudestOfSides();
             if (isUsed || !place.isSilent())
-                place.addTo(out, in, stepFrames, showsLoudness ? &loudest : nullptr);
+                place.addTo(ways.soundOf(number, out), in, stepFrames, showsLoudness ? &loudest : nullptr);
         }
+        ways.sendOn(number, out);
         if (watchedReverbs != nullptr && !std::holds_alternative<HeardAmp>(place.effect))
             watchedReverbs->show(number, loudest / fullLevel, loudest / fullLevel);
         if (watchedDelays != nullptr)
             watchedDelays->show(number, intoDelay / fullLevel);
     }
-    leftovers.addTo(out);
-    isFirstBlock = false;
-    startsAfresh = false;
+    ways.addEndsTo(out);
 }
 
 void EffectRack::Place::addTo(StereoBlock out, StereoBlock in, double stepFrames, float* loudestOfReverb)
@@ -251,13 +271,14 @@ void EffectRack::Place::addLastTo(StereoBlock out, StereoBlock nothing)
     reverb.clear();
 }
 
-void EffectRack::follow(Place& place, const HeardEffect& wanted)
+void EffectRack::follow(std::size_t number, const HeardEffect& wanted)
 {
+    Place& place = places[number];
     const float opening = isSwitchedOn(wanted) ? 1.0f : 0.0f;
     if (isFirstBlock) {
         place.entrance.jumpTo(opening);
     } else if (wanted.index() != place.effect.index()) {
-        end(place);
+        end(number);
         place.entrance.jumpTo(0);
     }
     place.effect = wanted;
@@ -276,13 +297,25 @@ void EffectRack::followSends(Place& place, std::size_t number, const HeardRack& 
     }
 }
 
-/// Adds up what the tracks send to this place. False when none of them sends anything.
-bool EffectRack::collect(Place& place, const TrackBlocks& heard, StereoBlock in)
+/// The answer is as for EffectWays::follow().
+int EffectRack::followGoals(const EffectGoals& goals)
+{
+    if (isFirstBlock)
+        ways.jumpTo(goals);
+    EffectWays::Places silent{};
+    std::ranges::transform(places, silent.begin(), &Place::isSilent);
+    return ways.follow(goals, silent);
+}
+
+/// Adds up what the tracks send to this place and what comes from other effects. False when nobody sends anything.
+bool EffectRack::collect(Place& place, const TrackBlocks& heard, std::optional<StereoBlock> others, StereoBlock in)
 {
     in.clear();
     if (place.isClosed())
         return false;
-    bool isUsed = false;
+    bool isUsed = others.has_value();
+    if (others)
+        add(in, *others);
     for (std::size_t track = 0; track < heard.size(); ++track) {
         SmoothGain& send = place.sends[track];
         if (send.isStill() && send.now() == 0)
@@ -306,12 +339,12 @@ bool EffectRack::collect(Place& place, const TrackBlocks& heard, StereoBlock in)
 
 bool EffectRack::end(StereoBlock last)
 {
-    for (Place& place : places) {
-        end(place);
-        place.passage.beginSteps();
+    for (std::size_t number = 0; number < places.size(); ++number) {
+        end(number);
+        places[number].passage.beginSteps();
     }
-    const bool isAnything = !leftovers.isEmpty();
-    leftovers.addTo(last);
+    const bool isAnything = ways.hasEnds();
+    ways.takeEnds(last);
     return isAnything;
 }
 
@@ -328,8 +361,9 @@ bool EffectRack::leaveSong(StereoBlock last, float masterGain, const std::array<
 }
 
 /// Works out at once how the place goes on without any new sound, and fades that.
-void EffectRack::end(Place& place)
+void EffectRack::end(std::size_t number)
 {
+    Place& place = places[number];
     if (place.isSilent())
         return;
     const StereoBlock last = twoSides(ending, fadeFrames);
@@ -337,7 +371,7 @@ void EffectRack::end(Place& place)
     place.addLastTo(last, {silence, silence});
     place.entrance.jumpTo(0);
     fadeOut(last);
-    add(leftovers.roomForAnother(), last);
+    ways.end(number, last);
 }
 
 bool EffectRack::goesBySteps() const
@@ -352,7 +386,7 @@ bool EffectRack::isRingingInTracks() const
 
 bool EffectRack::isRinging() const
 {
-    return !leftovers.isEmpty() || isRingingInTracks()
+    return ways.hasEnds() || isRingingInTracks()
         || std::ranges::any_of(places, [](const Place& place) { return !place.isSilent(); });
 }
 

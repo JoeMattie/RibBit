@@ -4,6 +4,7 @@
 #include "synth/mix/AmpEffect.h"
 #include "synth/mix/CompressorEffect.h"
 #include "synth/mix/DelayEffect.h"
+#include "synth/mix/EffectWays.h"
 #include "synth/mix/EqEffect.h"
 #include "synth/mix/FilterEffect.h"
 #include "synth/mix/FuzzEffect.h"
@@ -18,7 +19,6 @@
 #include "synth/mix/TubeDriveEffect.h"
 #include "synth/mix/WatchedPlaces.h"
 #include "synth/mix/WatchedSends.h"
-#include "synth/voices/Leftovers.h"
 
 #include <array>
 #include <cstddef>
@@ -54,7 +54,8 @@ public:
         WatchedPlaces* watchedLoudnessIn = nullptr,
         const SidechainLevels& sidechains = {});
 
-    /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
+    /// Adds what comes back from all places. What goes into another place first goes through that one, which adds its
+    /// own sound to it. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
     /// the length of a step now, also while the song is stopped. The last three are for the screen, if there is one.
     void addTo(StereoBlock out,
         const TrackBlocks& heard,
@@ -194,10 +195,17 @@ private:
         Passage passageOfSongBefore;
     };
 
-    void follow(Place& place, const HeardEffect& wanted);
+    void follow(std::size_t number, const HeardEffect& wanted);
     void followSends(Place& place, std::size_t number, const HeardRack& wanted);
-    bool collect(Place& place, const TrackBlocks& heard, StereoBlock in);
-    void end(Place& place);
+    int followGoals(const EffectGoals& goals);
+    void addPartTo(StereoBlock out,
+        const TrackBlocks& heard,
+        double stepFrames,
+        WatchedPlaces* watchedReverbs,
+        WatchedSends* watchedSends,
+        WatchedDelays* watchedDelays);
+    bool collect(Place& place, const TrackBlocks& heard, std::optional<StereoBlock> others, StereoBlock in);
+    void end(std::size_t number);
 
     double sampleRate;
     int fadeFrames;
@@ -208,7 +216,7 @@ private:
     std::vector<float> incoming; ///< For one place, first the left side and then the right one.
     std::vector<float> ending;
     std::vector<float> silence;
-    Leftovers leftovers;
+    EffectWays ways;
 };
 
 } // namespace iconsequence
