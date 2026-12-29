@@ -1453,6 +1453,11 @@ TEST_CASE("nobody works out how loud a reverb is while its pedal is out of view"
 
 namespace {
 struct HotRodRig : PedalRig {
+    HotRodRig()
+    {
+        panel->clock = [this] { return now; };
+    }
+
     juce::Image flapsWith(const TubeDrive& drive)
     {
         set(drive);
@@ -1474,13 +1479,21 @@ struct HotRodRig : PedalRig {
         REQUIRE(app.workspace.openSong(song).ok());
         deliverChanges();
     }
+    // In made-up time, or the pictures would come later after each other on a slow computer.
     void playOn(int pictures = 1)
     {
+        std::vector<float> left(2400), right(left.size());
         for (int each = 0; each < pictures; ++each) {
-            run(2400);
-            test::letTimeGoBy(50);
+            app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), now);
+            model.refreshHeardPlayhead();
+            look();
         }
         deliverChanges();
+    }
+    void look()
+    {
+        now += std::chrono::milliseconds{50};
+        test::letTimeGoBy(60);
     }
     // How many of the next pictures look like this one. There are 20 in a second.
     int countAlike(const juce::Image& wanted, int pictures = 40)
@@ -1494,6 +1507,7 @@ struct HotRodRig : PedalRig {
     }
 
     const std::shared_ptr<const mixer::PedalDesign> design = mixer::hotRodDrive();
+    LiveEngine::Clock::time_point now{std::chrono::seconds{1000}};
 };
 
 TubeDrive driveOf(int percent)
@@ -1601,8 +1615,8 @@ TEST_CASE("the flaps show Drive again when the sound device stops while the song
     rig.app.workspace.togglePlay();
     rig.playOn(4);
     REQUIRE(areAlike(rig.flaps(), shut)); // The song is empty.
-    rig.loseSoundDevice();
-    test::letTimeGoBy(500);
+    for (int picture = 0; picture < 10; ++picture)
+        rig.look();
     REQUIRE(rig.app.workspace.isPlaying());
     CHECK(areAlike(rig.flaps(), open));
 }
