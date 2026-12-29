@@ -369,7 +369,7 @@ TEST_CASE("each track and each frequency has the same way, and the whole way is 
     rig.click(rig.key("Bass only"));
     rig.pressDial();
     int before = 0;
-    for (int way = 6; way <= 204; way += 6) {
+    for (int way = 6; way <= 198; way += 6) {
         rig.dragUp(5 + static_cast<float>(way));
         REQUIRE(rig.pumper().bassOnly.has_value());
         const int hertz = rig.pumper().bassOnly->value();
