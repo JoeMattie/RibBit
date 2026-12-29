@@ -33,6 +33,11 @@ bool hasMasterEffect(const Song& song)
     return song.masterEffects != ChainPlaces{};
 }
 
+bool usesTrackGroups(const Song& song)
+{
+    return song.trackGroups != Song{}.trackGroups;
+}
+
 int versionFor(const Effect& effect)
 {
     if (std::holds_alternative<Reverb>(effect))
@@ -80,6 +85,7 @@ private:
     void writeSongFields(const Song& song);
     void writeShape();
     void writeTrack(const TrackSettings& track);
+    void writeTrackGroups(const Song& song);
     void writeEffects(std::span<const Effect> effects);
     void writeKind(std::string_view kind, bool isOn);
     void writeEffect(const NoEffect&) {}
@@ -163,6 +169,8 @@ void FileWriter::writeSong(const Song& song)
         writeTrack(track);
     json.endList();
 
+    if (usesTrackGroups(song))
+        writeTrackGroups(song);
     if (usesEffects(song))
         writeEffects(song.effects);
 
@@ -253,6 +261,21 @@ void FileWriter::writeTrack(const TrackSettings& track)
         json.endList();
     }
     json.endObject();
+}
+
+/// From the top row of patterns down.
+void FileWriter::writeTrackGroups(const Song& song)
+{
+    json.name("trackGroups");
+    json.beginList();
+    for (const TrackGroupSettings& group : song.trackGroups) {
+        json.beginObject();
+        whole("volume", group.volume.value());
+        flag("mute", group.mute);
+        flag("solo", group.solo);
+        json.endObject();
+    }
+    json.endList();
 }
 
 /// Only the places that hold something.
@@ -776,6 +799,8 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
         version = std::max(version, versionFor(sound, songFile, rules, use.has(++number)));
     for (const Instrument& sound : song.savedSounds)
         version = std::max(version, versionFor(sound, songFile, rules, false));
+    if (usesTrackGroups(song))
+        version = std::max(version, trackGroupsVersion);
     if (usesEffects(song))
         for (const Effect& effect : song.effects)
             version = std::max(version, versionFor(effect));
