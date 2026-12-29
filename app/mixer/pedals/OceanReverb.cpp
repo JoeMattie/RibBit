@@ -89,6 +89,7 @@ std::shared_ptr<const PedalDesign> oceanReverb()
         drawNeedle(g, needleAngle(sound.needle));
         hub.draw(g, middleOfDial);
     };
+    design.glass.addEllipse(65.0f, 8.0f, 62.0f, 52.6f); // The dial.
     const PedalPicture name{{reverbname_png, reverbname_pngSize}};
     design.paintName = [name](juce::Graphics& g) { name.draw(g, {286, 120}); };
 

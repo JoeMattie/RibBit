@@ -1,9 +1,11 @@
 #include "EffectSettings.h"
 #include "CompressorView.h"
-#include "DelayView.h"
+#include "EchoPicture.h"
 #include "EqSettings.h"
 #include "EqView.h"
 #include "FilterView.h"
+#include "SentView.h"
+#include "WavePicture.h"
 #include "pedals/BoardEq.h"
 #include "pedals/GlassDelay.h"
 #include "pedals/HotRodDrive.h"
@@ -100,14 +102,6 @@ struct Notches {
         return juce::roundToInt(highest() * std::log(timesLowest) / std::log(range));
     }
 
-    static juce::String text(int notch)
-    {
-        const int hertz = frequencyAt(notch);
-        if (hertz < 1000)
-            return juce::String(hertz) + " Hz";
-        return (hertz % 1000 == 0 ? juce::String(hertz / 1000) : juce::String(hertz / 1000.0, 1)) + " kHz";
-    }
-
     static constexpr double range = static_cast<double>(Frequency::highest) / Frequency::lowest;
 };
 
@@ -117,14 +111,18 @@ EffectSetting frequency(const char* id, const char* name, const char* explanatio
     using Kind = decltype(kindWith(member));
     using Value = decltype(valueIn(member));
     using Scale = Notches<Value>;
-    return {id,
-            name,
-            explanation,
-            0,
-            Scale::highest(),
-            [](const Effect& effect) { return Scale::of(std::get<Kind>(effect).*member); },
-            [](Effect& effect, int notch) { std::get<Kind>(effect).*member = Value{Scale::frequencyAt(notch)}; },
-            Scale::text};
+    EffectSetting result{
+        id,
+        name,
+        explanation,
+        0,
+        Scale::highest(),
+        [](const Effect& effect) { return Scale::of(std::get<Kind>(effect).*member); },
+        [](Effect& effect, int notch) { std::get<Kind>(effect).*member = Value{Scale::frequencyAt(notch)}; },
+        [](int notch) { return hertzText(Scale::frequencyAt(notch)); }};
+    // The point in the large view of a filter goes to every frequency.
+    result.exactText = [](const Effect& effect) { return hertzText((std::get<Kind>(effect).*member).value()); };
+    return result;
 }
 
 // In milliseconds, about equally far apart for the ear. Each slider has those between its own ends. A song from
@@ -196,7 +194,7 @@ EffectKind delay()
     result.width = glassDelayWidth;
     result.pedal = glassDelay;
     result.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
-        return std::make_unique<DelayView>(context);
+        return std::make_unique<SentView<EchoPicture>>(context);
     };
     result.isLargeOnlyInRack = true;
     return result;
@@ -253,6 +251,10 @@ EffectKind reverb()
         }};
     result.width = oceanReverbWidth;
     result.pedal = oceanReverb;
+    result.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
+        return std::make_unique<SentView<WavePicture>>(context);
+    };
+    result.isLargeOnlyInRack = true;
     return result;
 }
 
@@ -421,6 +423,47 @@ EffectKind gate()
         "Tracks go through this effect"};
 }
 
+// It is in steps, or in hertz without Sync. Each has an amount of its own, as the speed of a pumper.
+EffectRow tremoloSpeed()
+{
+    auto inSteps = setting<&Tremolo::steps>(
+        "speed_steps", "Speed",
+        "The time from one wave to the next. It follows the tempo. Four steps are one beat. In each wave the sound "
+        "gets quieter and comes back",
+        steps);
+    inSteps.isShown = [](const Effect& effect) { return std::get<Tremolo>(effect).sync; };
+    auto inHertz = setting<&Tremolo::speed>(
+        "speed_hz", "Speed", "How many waves there are in a second, whatever the tempo is", tenthsOfHertz);
+    inHertz.isShown = [](const Effect& effect) { return !std::get<Tremolo>(effect).sync; };
+    const EffectButton sync{
+        "sync", "Sync", "Speed sync", "On, Speed is in steps and follows the tempo. Off, it is in hertz."};
+    return {{inSteps, inHertz}, {sync}};
+}
+
+EffectKind tremolo()
+{
+    return {
+        "Tremolo",
+        Tremolo{},
+        {
+            tremoloSpeed(),
+            {{setting<&Tremolo::depth>(
+                "depth", "Depth",
+                "How far the sound goes down between the waves. At 0% nothing changes, at 100% there is silence",
+                percent)}},
+            {{setting<&Tremolo::shape>("shape", "Shape",
+                                       "How the sound moves. At 0% it swings softly, at 100% it is chopped into loud "
+                                       "and quiet",
+                                       percent)}},
+            {{setting<&Tremolo::stereo>("stereo", "Stereo",
+                                        "How much later the right side comes. At 0% both sides move together, at 100% "
+                                        "one side is loud when the other is quiet. Above 50%, a hard Shape cuts off "
+                                        "the beginning of a note on the right",
+                                        percent)}},
+        },
+        "Tracks go through this effect"};
+}
+
 EffectKind maximizer()
 {
     EffectKind result{
@@ -448,7 +491,7 @@ EffectKind eq()
     kind.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
         return std::make_unique<EqView>(context);
     };
-    kind.behindEdit = "Frequency and Q of all bands"; // Each Gain has a slider on the pedal.
+    kind.behindEdit = "Frequency, Q and the type of all bands"; // Each Gain has a slider on the pedal.
     return kind;
 }
 
@@ -463,7 +506,7 @@ const EffectSetting* sliderIn(const EffectKind& kind, const EffectControl& contr
 
 bool isInRack(const EffectKind& kind, const EffectControl& control)
 {
-    const auto isIt = [&](const EffectButton& button) { return button.id != nullptr && control.setting == button.id; };
+    const auto isIt = [&](const EffectButton& button) { return control.setting == button.id; };
     return isIt(onButton()) || sliderIn(kind, control) != nullptr ||
            std::ranges::any_of(kind.rows, [&](const EffectRow& row) { return std::ranges::any_of(row.buttons, isIt); });
 }
@@ -494,8 +537,8 @@ std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
 
 const std::vector<EffectKind>& effectKinds()
 {
-    static const std::vector<EffectKind> kinds{delay(),     reverb(), filter(), eq(),       compressor(),
-                                               tubeDrive(), pumper(), gate(),   maximizer()};
+    static const std::vector<EffectKind> kinds{delay(),     reverb(), filter(), eq(),      compressor(),
+                                               tubeDrive(), pumper(), gate(),   tremolo(), maximizer()};
     return kinds;
 }
 
@@ -551,8 +594,6 @@ const EffectControl* controlOf(const Effect& effect, std::string_view id)
 
 bool isLit(const EffectButton& button, const Effect& effect)
 {
-    if (button.id == nullptr)
-        return button.isOn(effect);
     const auto* control = controlOf(effect, button.id);
     return control != nullptr && control->valueIn(effect) == button.choice.value_or(1);
 }

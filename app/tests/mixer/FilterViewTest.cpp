@@ -230,6 +230,73 @@ TEST_CASE("the point of a filter goes with the hand, and one drag is one step to
     }
 }
 
+TEST_CASE("after a drag of the point of a filter, the arrow keys move it by the steps of the pedal, and nothing else")
+{
+    FilterRig rig{with(731, 20)};
+    HiddenWindow window{rig.board()};
+    auto expected = rig.app.editor.song();
+    const auto isNow = [&](const TrackFilter& filter) {
+        rig.deliverChanges();
+        expected.effects[3] = filter;
+        return rig.app.editor.song() == expected;
+    };
+    const auto press = [&](int key) { return window.getPeer()->handleKeyPress(juce::KeyPress{key}); };
+    const auto from = rig.point(), to = from.translated(0.0f, -30.0f);
+    window.pressAt(rig.curve(), from, 1000);
+    window.dragTo(rig.curve(), to, 1010);
+    CHECK(press(juce::KeyPress::rightKey)); // The hand still holds it.
+    window.releaseAt(rig.curve(), to, 1020);
+    const int resonance = rig.filter().resonance.value();
+    REQUIRE((resonance > 25 && resonance < Resonance::highest));
+    CHECK(isNow(with(731, resonance)));
+    const auto ring = (rig.point() + juce::Point{14.0f, 0.0f}).toInt();
+    CHECK(isNear(rig.drawn().getPixelAt(ring.x, ring.y), look::colour::focus));
+
+    CHECK(press(juce::KeyPress::upKey));
+    CHECK(isNow(with(731, resonance + 1)));
+    for (const int key : {juce::KeyPress::downKey, juce::KeyPress::downKey, juce::KeyPress::rightKey})
+        CHECK(press(key));
+    CHECK(isNow(with(800, resonance - 1)));
+    CHECK(press(juce::KeyPress::leftKey));
+    CHECK(isNow(with(710, resonance - 1)));
+    CHECK_FALSE(window.getPeer()->handleKeyPress({juce::KeyPress::leftKey, juce::ModifierKeys::shiftModifier, 0}));
+    CHECK(isNow(with(710, resonance - 1)));
+    rig.undo(); // All of these keys, which followed each other quickly.
+    CHECK(isNow(with(731, resonance)));
+    rig.undo();
+    CHECK(isNow(with(731, 20)));
+}
+
+TEST_CASE("the pedal says the very Cutoff that a drag of the point has put into the song")
+{
+    const auto hertzIn = [](const juce::String& text) {
+        return juce::roundToInt(text.getDoubleValue() * (text.endsWith(" kHz") ? 1000 : 1));
+    };
+    for (const float way : {-311.0f, -128.0f, -47.0f, 53.0f, 139.0f, 263.0f, 389.0f}) {
+        CAPTURE(way);
+        FilterRig rig{with(1000, 20)};
+        Hand hand{rig.curve()};
+        hand.press(rig.point());
+        hand.moveBy(way, 0.0f);
+        hand.release();
+        rig.deliverChanges();
+        auto& onPedal = rig.setting(4, "Cutoff", "Filter");
+        CHECK(rig.filter().cutoff != Cutoff{1000});
+        CHECK(hertzIn(onPedal.getTextFromValue(onPedal.getValue())) == rig.filter().cutoff.value());
+    }
+}
+
+TEST_CASE("a drag up or down leaves a Cutoff that has more digits than the pedal shows")
+{
+    FilterRig rig{with(2345, 20)};
+    Hand hand{rig.curve()};
+    hand.press(rig.point());
+    hand.moveBy(2.0f, -60.0f);
+    hand.release();
+    CHECK(rig.filter() == with(2345, rig.filter().resonance.value()));
+    CHECK(rig.filter().resonance > Resonance{25});
+}
+
 TEST_CASE("only a press near the point takes hold of it, and a tap changes nothing")
 {
     FilterRig rig{with(1000, 20)};

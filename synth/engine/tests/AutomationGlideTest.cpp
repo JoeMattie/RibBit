@@ -251,7 +251,9 @@ TEST_CASE("a fader slides evenly, also near silence, and right after a jump")
     const std::vector<Way> ways{{"track.1.volume", 8, 2, 4, 28},
                                 {"master.volume", 8, 2, 4, 28},
                                 {"track.1.volume", 90, 10, 4, 11},
-                                {"master.volume", 20, 95, 4, 11}};
+                                {"master.volume", 20, 95, 4, 11},
+                                {"group.1.volume", 8, 2, 4, 28},
+                                {"group.1.volume", 90, 10, 4, 11}};
     for (const Way& way : ways) {
         CAPTURE(way.name);
         CAPTURE(way.from);
@@ -262,18 +264,19 @@ TEST_CASE("a fader slides evenly, also near silence, and right after a jump")
         Song sliding = still;
         sliding.patterns[0].automation[{0, 4}].changes[way.name] = way.from;
         sliding.patterns[0].automation[{0, static_cast<int>(way.endStep)}] = gliding(way.name, way.to);
-        const std::vector<float> constant = played(still, 30 * framesInStep);
-        const std::vector<float> sound = played(sliding, 30 * framesInStep);
+        const std::vector<float> constant = played(still, 31 * framesInStep);
+        const std::vector<float> sound = played(sliding, 31 * framesInStep);
 
         // Both play the same note. So their loudness tells where the fader stands.
         constexpr int partsOfStep = 4;
         constexpr std::ptrdiff_t samples = 2 * framesInStep / partsOfStep;
-        const auto loudness = [](const std::vector<float>& of, int part) {
-            const auto first = of.begin() + part * samples;
+        const std::ptrdiff_t late = 2 * SongPlayer(sampleRate).delayFrames(); // All sound is.
+        const auto loudness = [late](const std::vector<float>& of, int part) {
+            const auto first = of.begin() + late + part * samples;
             return std::accumulate(first, first + samples, 0.0,
                 [](double sum, float sample) { return sum + std::abs(double{sample}); });
         };
-        for (int part = 4 * partsOfStep + 1; part < 30 * partsOfStep; ++part) { // The jump takes most of the first one.
+        for (int part = 4 * partsOfStep; part < 30 * partsOfStep; ++part) {
             CAPTURE(part);
             REQUIRE(loudness(constant, part) > 0);
             const double share = std::clamp(((part + 0.5) / partsOfStep - 4) / (way.endStep - 4), 0.0, 1.0);
@@ -294,7 +297,8 @@ TEST_CASE("when the whole song starts over, everything begins as the song says, 
     constexpr int frames = 2 * stepCount * framesInStep;
     const auto loudness = [&](const std::vector<float>& sound, int round, int step) {
         const auto first = sound.begin() + 2 * (round * frames + step * framesInStep);
-        return std::sqrt(std::accumulate(first, first + 2 * framesInStep, 0.0,
+        constexpr int untilMixerSetsOut = framesInStep - framesAhead; // For the next step.
+        return std::sqrt(std::accumulate(first, first + 2 * untilMixerSetsOut, 0.0,
             [](double sum, float sample) { return sum + double{sample} * sample; }));
     };
     const std::vector<float> sound = played(song, 2 * frames);
@@ -314,7 +318,8 @@ TEST_CASE("when the whole song starts over, everything begins as the song says, 
 TEST_CASE("a choice and a switch change on the step, also with Glide, and every other control of the note slides")
 {
     Song song = ringingSong();
-    AutomationNote note{.changes = {{"instrument.2.waveform", "pulse"}, {"track.1.mute", "on"}}, .glide = true};
+    AutomationNote note{.changes = {{"instrument.2.waveform", "pulse"}, {"track.1.mute", "on"}, {"group.2.mute", "on"}},
+                        .glide = true};
     song.patterns[0].automation[{0, 14}] = note;
     Song jumping = song;
     jumping.patterns[0].automation[{0, 14}].glide = false;
@@ -545,6 +550,7 @@ TEST_CASE("a setting of an effect on Master slides as in the rack")
     check(TrackFilter{}, "filter.cutoff", 200, 9000);
     check(Eq{}, "eq.band.3.gain", -18, 18);
     check(Pumper{}, "pumper.depth", 0, 100);
+    check(Tremolo{}, "tremolo.depth", 0, 100);
 }
 
 TEST_CASE("with Glide and shuffle, blocks of any size give the same samples")

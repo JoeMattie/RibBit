@@ -83,6 +83,33 @@ TEST_CASE("while the song plays, the mixer shows what is heard, and after Stop w
     CHECK(rig.app.editor.song() == rig.before);
 }
 
+TEST_CASE("while the song plays, the strip of four tracks shows what is heard of it, and so do the signs of its tracks")
+{
+    PlayingMixer rig;
+    rig.putNote(0, {{"track.9.volume", 50.0}});
+    rig.putNote(4, {{"group.2.volume", 30.0}, {"group.2.mute", std::string{"on"}}});
+    rig.deliverChanges();
+    rig.before = rig.app.editor.song();
+    rig.playTo(3.5);
+    CHECK(rig.shown("Tracks 5-8") == 100);
+    CHECK_FALSE(rig.sign(5).isVisible());
+    rig.playTo(4.5);
+    CHECK(rig.shown("Tracks 5-8") == 30);
+    CHECK(rig.shown("Tracks 1-4") == 100);
+    CHECK(rig.button("Tracks 5-8", "mute").getToggleState());
+    CHECK_FALSE(rig.button(5, "mute").getToggleState());
+    CHECK(rig.sign(5).getTooltip() == "Track 5 is muted together with tracks 5-8.");
+    rig.playTo(stepCount + 0.5); // The song begins again.
+    CHECK(rig.shown("Track 9") == 50);
+    CHECK(rig.shown("Tracks 5-8") == 100);
+    CHECK_FALSE(rig.button("Tracks 5-8", "mute").getToggleState());
+    CHECK_FALSE(rig.sign(5).isVisible());
+    CHECK(rig.app.editor.song() == rig.before);
+    rig.workspace.togglePlay();
+    rig.run(480);
+    rig.checkThatThePanelShowsTheSong();
+}
+
 TEST_CASE("with Glide, a fader moves along with the slide")
 {
     PlayingMixer rig;
@@ -543,18 +570,17 @@ TEST_CASE("all that automation can move in the mixer moves, also after an edit, 
     REQUIRE(rig.workspace.change(setEffect(2, TubeDrive{})));
     REQUIRE(rig.workspace.change(setEffect(6, Pumper{})));
     REQUIRE(rig.workspace.change(setEffect(7, TrackFilter{})));
-    const ChainPlaces onMaster{Eq{}, Compressor{}, Reverb{}, Maximizer{}};
+    const ChainPlaces onMaster{Eq{}, Tremolo{}, Reverb{}, Maximizer{}};
     for (int place = 0; place < chainPlaceCount; ++place)
         REQUIRE(rig.workspace.change(setMasterEffect(place, onMaster.at(static_cast<std::size_t>(place)))));
     const auto all = changesOfAll(rig.app.editor.song());
-    // One effect of each kind that can stand in the rack, and those on Master.
-    const auto ofRack = std::ranges::count_if(
-        effectControls(), [](const EffectControl& control) { return !control.valueIn(Maximizer{}); });
     const auto settingsOf = [](const Effect& effect) {
         return std::ranges::count_if(effectControls(),
                                      [&](const EffectControl& control) { return control.valueIn(effect).has_value(); });
     };
-    auto expected = trackCount * (3 + effectPlaceCount) + 1 + ofRack;
+    auto expected = (trackCount + rowCount) * 3 + trackCount * effectPlaceCount + 1;
+    for (const auto& effect : rig.app.editor.song().effects)
+        expected += settingsOf(effect);
     for (const auto& effect : onMaster)
         expected += settingsOf(effect);
     REQUIRE(std::ssize(all) == expected);

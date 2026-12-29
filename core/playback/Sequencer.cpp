@@ -382,24 +382,33 @@ void Sequencer::moveOn(const Song& song, int frame, std::vector<NoteEvent>& even
     playStep(song, frame, events);
 }
 
+std::optional<Sequencer::StepAfter> Sequencer::stepAfter(const Song& song) const
+{
+    const auto startingAt = [](const std::optional<PlayPosition>& position, bool startsAnew) {
+        return position ? std::optional(StepAfter{.position = *position, .startsAnew = startsAnew}) : std::nullopt;
+    };
+    if (const auto jump = newestJump(song); jump && canHappen(*jump, song)) {
+        const int place = jump->place.index;
+        const PlayPosition wanted{place, jump->step.value_or(current.step + 1)};
+        return startingAt(jump->step || canPlay(song, wanted) ? wanted : nextPlayable(song, place, options), true);
+    }
+    if (current.step + 1 < playedStepCount(playingSlots))
+        return StepAfter{.position = {current.place, current.step + 1}, .isInSameColumn = true};
+    const auto next = afterColumnEnd(song);
+    return startingAt(next, next && startsOver(*next));
+}
+
 /// False when there is nothing left to play.
 bool Sequencer::goToNextStep(const Song& song)
 {
-    if (const auto jump = std::exchange(waitingJump, std::nullopt)) {
-        if (canHappen(*jump, song)) {
-            isNewStart = true;
-            return jump->step ? goTo(PlayPosition{jump->place.index, *jump->step}, song) : goToPlace(jump->place.index, song);
-        }
+    const auto next = stepAfter(song);
+    if (const auto jump = std::exchange(waitingJump, std::nullopt); jump && !canHappen(*jump, song))
         jumpWasRefused = true;
-    }
-    isNewStart = false;
-    if (current.step + 1 < playedStepCount(playingSlots)) {
-        ++current.step;
-        return true;
-    }
-    const auto next = afterColumnEnd(song);
-    isNewStart = next && startsOver(*next);
-    return goTo(next, song);
+    isNewStart = next && next->startsAnew;
+    if (!next || !next->isInSameColumn)
+        return next && goTo(next->position, song);
+    ++current.step;
+    return true;
 }
 
 /// Whether the whole song begins again with this step, after the end of the column that plays.
@@ -412,12 +421,6 @@ bool Sequencer::startsOver(const PlayPosition& next) const
 bool Sequencer::canHappen(const Jump& jump, const Song& song)
 {
     return !jump.place.isGone && (!jump.step || canPlay(song, {jump.place.index, *jump.step}));
-}
-
-bool Sequencer::goToPlace(int place, const Song& song)
-{
-    const PlayPosition sameStep{place, current.step + 1};
-    return goTo(canPlay(song, sameStep) ? sameStep : nextPlayable(song, place, options), song);
 }
 
 bool Sequencer::goTo(const std::optional<PlayPosition>& position, const Song& song)

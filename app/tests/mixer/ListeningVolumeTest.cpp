@@ -152,7 +152,7 @@ const std::vector<Way> allWays{
     {"a drag", [](VolumePage& rig) { rig.drag(atFirst, 20); }, 20},
     {"a drag to the end", [](VolumePage& rig) { rig.drag(atFirst, 100); }, 100},
     {"the wheel", [](VolumePage& rig) { rig.turnWheel(-1); }, atFirst - 1},
-    {"a double-click", [](VolumePage& rig) { rig.doubleClick(40); }, 100},
+    {"a double-click", [](VolumePage& rig) { rig.doubleClick(40); }, 0},
     {"a typed number", [](VolumePage& rig) { rig.type("41"); }, 41},
     {"an arrow key", [](VolumePage& rig) { rig.pressDown(); }, atFirst - 1},
 };
@@ -283,6 +283,88 @@ TEST_CASE("a turn of Volume is heard, at 0 percent nothing is left, and the song
     rig.hear(960); // It gets there over 20 ms.
     CHECK(loudestOf(rig.hear(500)) == 0.0f);
     CHECK(rig.app.workspace.isPlaying());
+}
+
+TEST_CASE("a double click mutes, and another one brings back the volume from before the first click")
+{
+    constexpr int before = 64;
+    for (const int place : {before, 100, 0, 9}) { // On the handle and far away from it.
+        CAPTURE(place);
+        VolumePage rig{false, before};
+        rig.app.workspace.togglePlay();
+        for (int time = 0; time < 2; ++time) {
+            rig.doubleClick(place);
+            rig.checkThatItIs(0);
+            rig.hear(960); // It gets there over 20 ms.
+            CHECK(loudestOf(rig.hear(4000)) == 0.0f);
+            rig.doubleClick(place);
+            rig.checkThatItIs(before);
+            CHECK(loudestOf(rig.hear(4000)) > 0.01f);
+        }
+    }
+}
+
+TEST_CASE("any other change while Volume is muted forgets what was there before")
+{
+    for (const auto& [name, move, volume] :
+         {Way{"a drag", [](VolumePage& rig) { rig.drag(0, 30); }, 30},
+          {"a drag up and down again", [](VolumePage& rig) { rig.drag(0, 30), rig.drag(30, 12); }, 12},
+          {"a click", [](VolumePage& rig) { rig.click(40); }, 40},
+          {"the wheel", [](VolumePage& rig) { rig.turnWheel(1); }, 1},
+          {"a typed number", [](VolumePage& rig) { rig.type("41"); }, 41},
+          {"an arrow key", [](VolumePage& rig) { rig.slider().keyPressed(juce::KeyPress{juce::KeyPress::upKey}); }, 1}}) {
+        CAPTURE(name);
+        VolumePage rig;
+        rig.doubleClick(atFirst);
+        rig.checkThatItIs(0);
+        move(rig);
+        rig.checkThatItIs(volume);
+        rig.doubleClick(70);
+        rig.checkThatItIs(0);
+        rig.doubleClick(70);
+        rig.checkThatItIs(volume);
+    }
+}
+
+TEST_CASE("a hand that goes down to 0 keeps nothing, so a double click there gives 100 percent")
+{
+    VolumePage rig;
+    rig.drag(atFirst, 0);
+    rig.checkThatItIs(0);
+    rig.doubleClick(0);
+    rig.checkThatItIs(100);
+
+    rig.doubleClick(100);
+    rig.drag(0, 30);
+    rig.drag(30, 0);
+    rig.doubleClick(0);
+    rig.checkThatItIs(100);
+}
+
+TEST_CASE("Escape during a drag from the mute goes back to the mute, with the volume that it keeps")
+{
+    VolumePage rig;
+    rig.doubleClick(atFirst);
+    rig.press(0);
+    rig.dragTo(20);
+    rig.checkThatItIs(20);
+    rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
+    rig.window.getPeer()->handleKeyUpOrDown(false);
+    rig.release(20);
+    rig.checkThatItIs(0);
+    rig.doubleClick(0);
+    rig.checkThatItIs(atFirst);
+}
+
+TEST_CASE("closed while it is muted, RibBit starts with the volume from before")
+{
+    VolumePage closed;
+    closed.app.workspace.togglePlay();
+    closed.doubleClick(20);
+    closed.checkThatItIs(0);
+
+    Rig next{std::make_unique<juce::PropertySet>(closed.app.settings)};
+    CHECK(next.app.listeningVolume.now() == Volume{atFirst});
 }
 
 TEST_CASE("a song from before opens with Volume at 100 percent and its own Master")
