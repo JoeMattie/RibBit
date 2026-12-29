@@ -694,7 +694,8 @@ std::string songWithSavedSound()
 
 std::string songWithTrackGroups()
 {
-    return with(with(sampleSong(), "\"formatVersion\": 2", "\"formatVersion\": 22"), "  \"master\": {",
+    const std::string number = "\"formatVersion\": ";
+    return with(with(sampleSong(), number + "2", number + std::to_string(trackGroupsVersion)), "  \"master\": {",
         R"(  "trackGroups": [
     {
       "volume": 100,
