@@ -26,8 +26,8 @@ public:
     // Rounds shorter than a third of a second have no place, because nobody could follow it.
     Picture picture(bool showsPlace) const;
 
-    // How much light is left of the last note of the track that the pumper listens to, from 0 to 1. Notes that come
-    // faster than 3 times a second keep all of it, or it would flash.
+    // How much light is left of the last note of the track that the pumper listens to, from 0 to 1. It stays whole for
+    // a third of a second and sinks then, so notes that come faster keep it lit.
     float lightOfHit(Clock::time_point now) const;
 
 private:
@@ -41,8 +41,7 @@ private:
     std::optional<Clock::time_point> lastShortRounds;
 
     std::optional<std::uint32_t> hitsBefore; // Empty until the first look, which cannot know when they came.
-    std::optional<Clock::time_point> lastHit;
-    Clock::time_point litUntil{};
+    std::optional<Clock::time_point> litUntil;
 };
 
 } // namespace iconsequence::mixer

@@ -60,14 +60,17 @@ TEST_CASE("the sample song with effects opens, and is written back as it is")
     expected.tracks[11].sends[0] = Volume{7};
     expected.effects.fill(NoEffect{});
     expected.effects[0] = Delay{EchoSteps{1}, EchoSteps{16}, Repeats{90}, HighCut{200}, Volume{100}};
-    expected.effects[7] = Delay{EchoSteps{6}, EchoSteps{4}, Repeats{45}, HighCut{12345}, Volume{61}, false};
+    expected.effects[7] =
+        Delay{EchoSteps{6}, EchoSteps{4}, Repeats{45}, HighCut{12345}, Volume{61}, DuckAmount{0}, false,
+            TapeAmount{0}, false};
     CHECK(song.song == expected);
 }
 
 TEST_CASE("the usual effects have the values that all songs without a word about them were saved with")
 {
     EffectPlaces always; // Never to be changed, or old songs would sound different.
-    always[0] = Delay{EchoSteps{2}, EchoSteps{3}, Repeats{30}, HighCut{4000}, Volume{70}, true};
+    always[0] = Delay{EchoSteps{2}, EchoSteps{3}, Repeats{30}, HighCut{4000}, Volume{70}, DuckAmount{0}, false,
+        TapeAmount{0}, true};
     CHECK(usualEffects() == always);
     CHECK(opened(test::sampleSong()).song.effects == always);
     CHECK(TrackSettings{}.sends == noSends);
@@ -194,7 +197,7 @@ TEST_CASE("a song with a reverb opens, and is written back as it is")
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
     CHECK(song.song.effects[7]
         == Effect{Reverb{ReverbLength{3210}, true, ReverbGap{123}, ReverbGapSteps{7}, LowCut{345}, HighCut{6789},
-            Volume{61}, false}});
+            Volume{61}, DuckAmount{0}, false}});
 }
 
 TEST_CASE("only a song with a reverb gets the number of the reverb")
@@ -237,6 +240,58 @@ TEST_CASE("the settings of a reverb that another program has written wrong are r
     check("\"gap_sync\": true", "\"gap_sync\": 1", "gap_sync", [](const Reverb& reverb) { return !reverb.gapSync; });
     check("\"length_ms\": 3210", "\"length_ms\": 100", "length_ms",
         [](const Reverb& reverb) { return reverb.length == ReverbLength{ReverbLength::lowest}; });
+}
+
+TEST_CASE("each Duck comes back from the file, which has it only when it does something, and a wrong one is repaired")
+{
+    const std::string plain = textOfSong(opened(test::songWithReverb()).song);
+    const auto withDuck = [](const Effect& effect, DuckAmount duck) {
+        Effect changed = effect;
+        if (auto* delay = std::get_if<Delay>(&changed))
+            delay->duck = duck;
+        else
+            std::get<Reverb>(changed).duck = duck;
+        return changed;
+    };
+    for (const Effect& effect : {Effect{Delay{}}, Effect{Reverb{}}}) {
+        Song song = opened(plain).song;
+        for (const int amount : {0, 1, 50, 100}) {
+            CAPTURE(amount);
+            song.effects[7] = withDuck(effect, DuckAmount{amount});
+            const std::string text = textOfSong(song);
+            CHECK(has(text, "\"duck\"") == (amount > 0));
+            const OpenedSong again = opened(text);
+            CHECK_FALSE(again.report.keepOriginal());
+            CHECK(again.song == song);
+        }
+        const std::string right = "\"duck\": 100";
+        for (const auto& [wrong, repaired] : {std::pair{"101", 100}, {"-1", 0}, {"\"much\"", 0}}) {
+            CAPTURE(wrong);
+            const OpenedSong again = opened(with(textOfSong(song), right, "\"duck\": " + std::string(wrong)));
+            CHECK(again.song.effects[7] == withDuck(effect, DuckAmount{repaired}));
+            CHECK(again.report.repairs.kept() == Lines{"FX 8: duck"});
+        }
+    }
+}
+
+TEST_CASE("the file has Ping-pong only when it is on, and a wrong one is off")
+{
+    Song song = opened(test::songWithEffects()).song;
+    CHECK_FALSE(has(textOfSong(song), "ping_pong"));
+    song.effects[7] = Delay{.pingPong = true};
+    const OpenedSong again = opened(with(textOfSong(song), "\"ping_pong\": true", "\"ping_pong\": \"yes\""));
+    CHECK(again.song.effects[7] == Effect{Delay{}});
+    CHECK(again.report.repairs.kept() == Lines{"FX 8: ping_pong"});
+}
+
+TEST_CASE("the file has Tape only when it does something, and a wrong one is repaired")
+{
+    Song song = opened(test::songWithEffects()).song;
+    CHECK_FALSE(has(textOfSong(song), "\"tape\""));
+    song.effects[7] = Delay{.tape = TapeAmount{40}};
+    const OpenedSong again = opened(with(textOfSong(song), "\"tape\": 40", "\"tape\": 101"));
+    CHECK(again.song.effects[7] == Effect{Delay{.tape = TapeAmount{100}}});
+    CHECK(again.report.repairs.kept() == Lines{"FX 8: tape"});
 }
 
 TEST_CASE("a song with a filter opens, and is written back as it is, with each type")
@@ -295,11 +350,14 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
 {
     CHECK(filterGainVersion > groupEffectsVersion); // Releases without them read up to this one.
     CHECK(louderTubeDriveVersion > groupEffectsVersion);
-    CHECK(std::min({sidechainVersion, pumperSidechainVersion, pumperBassVersion}) > eqTypesVersion);
-    CHECK(std::min(gateRangeVersion, gateSidechainVersion) > automatedSidechainVersion);
+    CHECK(sidechainVersion > eqTypesVersion);
+    CHECK(std::min({duckVersion, pingPongVersion, tapeVersion, pumperSidechainVersion, pumperBassVersion})
+        > sidechainVersion);
+    CHECK(std::min(gateRangeVersion, gateSidechainVersion)
+        > std::max({automatedSidechainVersion, pumperBassVersion, tapeVersion, partsOfStepVersion}));
     CHECK(songFile.version
-        >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion, pumperSidechainVersion,
-            pumperBassVersion, gateRangeVersion, gateSidechainVersion}));
+        >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion, duckVersion, pingPongVersion,
+            tapeVersion, pumperSidechainVersion, pumperBassVersion, gateRangeVersion, gateSidechainVersion}));
     const auto check = [](const Effect& effect, int number, bool isNew) {
         const Song plain = opened(test::sampleSong()).song;
         for (int rack = 0; rack < 3; ++rack) {
@@ -325,6 +383,15 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     check(Pumper{.sidechain = Sidechain{1}}, pumperSidechainVersion, true);
     check(Pumper{.bassOnly = PumperBass{60}}, pumperBassVersion, true);
     check(Pumper{.shift = PumperShift{1}}, std::min(pumperSidechainVersion, pumperBassVersion), false);
+    check(Delay{.duck = DuckAmount{1}}, duckVersion, true);
+    check(Delay{.repeats = Repeats{1}}, duckVersion, false);
+    check(Delay{.pingPong = true, .isOn = false}, pingPongVersion, true);
+    check(Delay{.left = EchoSteps{7}}, pingPongVersion, false);
+    check(Delay{.tape = TapeAmount{1}}, tapeVersion, true);
+    check(Delay{.duck = DuckAmount{1}, .pingPong = true, .tape = TapeAmount{100}}, tapeVersion, true);
+    check(Delay{.volume = Volume{100}}, tapeVersion, false);
+    check(Reverb{.duck = DuckAmount{100}, .isOn = false}, duckVersion, true);
+    check(Reverb{.length = ReverbLength{1000}}, duckVersion, false);
     check(Gate{.range = GateRange{60}}, gateRangeVersion, true);
     check(Gate{.sidechain = Sidechain{1}}, gateSidechainVersion, true);
     check(Gate{.release = GateRelease{51}}, std::min(gateRangeVersion, gateSidechainVersion), false);
@@ -1013,7 +1080,8 @@ TEST_CASE("a song with effects on Master opens, and is written back as it is")
     Song expected = opened(test::songWithEffects()).song;
     expected.masterEffects[1] = TrackFilter{TrackFilter::Type::high, Cutoff{45}, Resonance{12}};
     expected.masterEffects[3] =
-        Delay{EchoSteps{3}, EchoSteps{5}, Repeats{25}, HighCut{4321}, Volume{19}, false};
+        Delay{EchoSteps{3}, EchoSteps{5}, Repeats{25}, HighCut{4321}, Volume{19}, DuckAmount{0}, false,
+            TapeAmount{0}, false};
     CHECK(song.song == expected);
 }
 

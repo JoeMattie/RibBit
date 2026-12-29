@@ -22,6 +22,7 @@
 #include "FilterView.cpp"
 #include "FrogMouth.cpp"
 #include "GaugeNeedles.cpp"
+#include "GlassSign.cpp"
 #include "GoalButton.cpp"
 #include "GroupStrip.cpp"
 #include "HeardRound.cpp"

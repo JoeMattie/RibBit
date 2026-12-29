@@ -673,7 +673,7 @@ std::unique_ptr<SliderBox> StereoControls::boxFor(const juce::String& name, cons
 
 juce::String StereoControls::howToChange(const juce::String& usual) const
 {
-    return "Drag the dial up or right for more. Double-click this key to return to " + usual + ".";
+    return "Drag the dial to change. Double-click to return to " + usual + ".";
 }
 
 void StereoControls::switchWith(RackButton& on, std::function<bool()> showsLessMovement)

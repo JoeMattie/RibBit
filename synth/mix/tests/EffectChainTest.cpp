@@ -384,6 +384,10 @@ TEST_CASE("the screen gets how loud each side of the sound is that goes into a d
     delays.take();
     seen.play(steady(longestBlock));
     CHECK(delays.take() == LoudnessIntoDelays{});
+
+    std::get<Delay>(seen.effects[2]) = Delay{.duck = DuckAmount{60}};
+    seen.play(steady(step));
+    CHECK(delays.take().heldBack[effectPlaceCount + 2] == doctest::Approx(0.6).epsilon(0.01));
 }
 
 TEST_CASE("the screen gets what comes out of a filter, too, and only while that one is watched")
@@ -1083,4 +1087,31 @@ TEST_CASE("a chain with a maximizer is silent soon after its last sound, and at 
     for (int second = 0; second < 40 && !chain.chain.isAtRest(); ++second)
         chain.play(steady(8 * step, 0));
     CHECK(chain.chain.isAtRest());
+}
+
+TEST_CASE("on Master, Duck goes by the sound before all echoes, so they come up also while a reverb rings")
+{
+    constexpr int soundEnds = 4 * step;
+    Delay ducked = oneStep;
+    ducked.duck = DuckAmount{100};
+    MasterPlaces without{};
+    MasterPlaces with{ducked};
+    SUBCASE("the delay is alone") {}
+    SUBCASE("a reverb stands before it")
+    {
+        without = {Reverb{.length = ReverbLength{3000}}};
+        with = {Reverb{.length = ReverbLength{3000}}, ducked};
+    }
+    Sound sound = tone(soundEnds);
+    sound.resize(static_cast<std::size_t>(6 * step));
+    const Sound expected = Chain(without).play(sound);
+    const Sound heard = Chain(with).play(sound);
+    const auto apart = [&](int from, int until) {
+        float most = 0;
+        for (auto frame = static_cast<std::size_t>(from); frame < static_cast<std::size_t>(until); ++frame)
+            most = std::max(most, std::abs(heard[frame] - expected[frame]));
+        return most;
+    };
+    CHECK(apart(step / 2, soundEnds) < 0.001f);
+    CHECK(apart(soundEnds, soundEnds + step) > 0.1f);
 }

@@ -65,8 +65,11 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardDelay::isOn>,
     write<&HeardDelay::left>,
     write<&HeardDelay::right>,
+    write<&HeardDelay::pingPong>,
     write<&HeardDelay::repeats>,
     write<&HeardDelay::highCut>,
+    write<&HeardDelay::tape>,
+    write<&HeardDelay::duck>,
     write<&HeardDelay::volume>,
     write<&HeardReverb::isOn>,
     write<&HeardReverb::length>,
@@ -178,6 +181,20 @@ void takeWayIn(HeardEffect& effect, const HeardEffect& from)
 
 } // namespace
 
+bool addsSound(const HeardEffect& effect)
+{
+    const auto isHeard = [](const auto* kind) { return kind != nullptr && kind->isOn && kind->volume.now > 0; };
+    return isHeard(std::get_if<HeardDelay>(&effect)) || isHeard(std::get_if<HeardReverb>(&effect));
+}
+
+HeardValue duckOf(const HeardEffect& effect)
+{
+    if (const auto* delay = std::get_if<HeardDelay>(&effect))
+        return delay->duck;
+    const auto* reverb = std::get_if<HeardReverb>(&effect);
+    return reverb != nullptr ? reverb->duck : HeardValue{};
+}
+
 void writeToEffect(HeardEffect& effect, std::size_t control, HeardValue value)
 {
     writers[control](effect, value);
@@ -190,6 +207,9 @@ HeardDelay asHeard(const Delay& delay)
         .repeats = valueOf(delay.repeats),
         .highCut = valueOf(delay.highCut),
         .volume = valueOf(delay.volume),
+        .duck = valueOf(delay.duck),
+        .pingPong = delay.pingPong,
+        .tape = valueOf(delay.tape),
         .isOn = delay.isOn};
 }
 
@@ -202,6 +222,7 @@ HeardReverb asHeard(const Reverb& reverb)
         .lowCut = valueOf(reverb.lowCut),
         .highCut = valueOf(reverb.highCut),
         .volume = valueOf(reverb.volume),
+        .duck = valueOf(reverb.duck),
         .isOn = reverb.isOn};
 }
 

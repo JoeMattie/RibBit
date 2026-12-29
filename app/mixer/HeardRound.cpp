@@ -38,22 +38,18 @@ void HeardRound::take(const WatchedRound::Seen& next, Clock::time_point now)
 
 void HeardRound::followHits(std::uint32_t count, Clock::time_point now)
 {
-    constexpr auto fastHitsAreWithin = 333ms;
-    const bool isHit = count > hitsBefore.value_or(count);
+    constexpr auto shortestLight = 334ms; // So it cannot light up more than 3 times in any second.
+    if (count > hitsBefore.value_or(count))
+        litUntil = now + shortestLight;
     hitsBefore = count;
-    if (!isHit)
-        return;
-    const bool isFast = lastHit && now - *lastHit < fastHitsAreWithin;
-    litUntil = isFast ? now + fastHitsAreWithin : now;
-    lastHit = now;
 }
 
 float HeardRound::lightOfHit(Clock::time_point now) const
 {
-    constexpr std::chrono::duration<float> sinksWithin = 250ms;
-    if (!lastHit)
+    constexpr std::chrono::duration<float> sinksWithin = 150ms;
+    if (!litUntil)
         return 0;
-    return std::clamp(1 - (now - litUntil) / sinksWithin, 0.0f, 1.0f);
+    return std::clamp(1 - (now - *litUntil) / sinksWithin, 0.0f, 1.0f);
 }
 
 void HeardRound::beginRound()

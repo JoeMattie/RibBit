@@ -251,6 +251,7 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .lowCut = LowCut(dice.from(LowCut::lowest, LowCut::highest)),
                 .highCut = HighCut(dice.from(HighCut::lowest, HighCut::highest)),
                 .volume = Volume(dice.from(0, 100)),
+                .duck = DuckAmount(dice.oneIn(2) ? 0 : dice.from(0, 100)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = TrackFilter{.type = static_cast<TrackFilter::Type>(dice.from(0, 2)),
@@ -323,6 +324,9 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .repeats = Repeats(dice.from(Repeats::lowest, Repeats::highest)),
                 .highCut = HighCut(dice.from(HighCut::lowest, HighCut::highest)),
                 .volume = Volume(dice.from(0, 100)),
+                .duck = DuckAmount(dice.oneIn(2) ? 0 : dice.from(0, 100)),
+                .pingPong = dice.oneIn(2),
+                .tape = TapeAmount(dice.oneIn(2) ? 0 : dice.from(0, 100)),
                 .isOn = dice.oneIn(2)};
     }
 }

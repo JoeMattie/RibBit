@@ -106,6 +106,29 @@ TEST_CASE("nothing that happens to a delay clicks, at once or in its echoes")
              turnDelay([](Delay&) {})(tape);
          }},
         {"volume", turnDelay([](Delay& delay) { delay.volume = Volume{0}; })},
+        {"duck", turnDelay([](Delay& delay) { delay.duck = DuckAmount{100}; })},
+        {"duck and back", [](Tape& tape) {
+             turnDelay([](Delay& delay) { delay.duck = DuckAmount{100}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turnDelay([](Delay&) {})(tape);
+         }},
+        {"duck and taken out", [](Tape& tape) {
+             turnDelay([](Delay& delay) { delay.duck = DuckAmount{50}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             edit([](Song& song) { song.effects[0] = NoEffect{}; })(tape);
+         }},
+        {"ping-pong", turnDelay([](Delay& delay) { delay.pingPong = true; })},
+        {"ping-pong and back", [](Tape& tape) {
+             turnDelay([](Delay& delay) { delay.pingPong = true; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turnDelay([](Delay&) {})(tape);
+         }},
+        {"tape", turnDelay([](Delay& delay) { delay.tape = TapeAmount{100}; })},
+        {"tape and back", [](Tape& tape) {
+             turnDelay([](Delay& delay) { delay.tape = TapeAmount{100}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turnDelay([](Delay&) {})(tape);
+         }},
         {"off", turnDelay([](Delay& delay) { delay.isOn = false; })},
         {"off and on", [](Tape& tape) {
              turnDelay([](Delay& delay) { delay.isOn = false; })(tape);
@@ -178,6 +201,12 @@ TEST_CASE("nothing that happens to a reverb clicks, at once or while it rings")
         {"low cut", turn([](Reverb& reverb) { reverb.lowCut = LowCut{LowCut::highest}; })},
         {"high cut", turn([](Reverb& reverb) { reverb.highCut = HighCut{HighCut::lowest}; })},
         {"volume", turn([](Reverb& reverb) { reverb.volume = Volume{0}; })},
+        {"duck", turn([](Reverb& reverb) { reverb.duck = DuckAmount{100}; })},
+        {"duck and back", [&](Tape& tape) {
+             turn([](Reverb& reverb) { reverb.duck = DuckAmount{100}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turn([](Reverb&) {})(tape);
+         }},
         {"taken out", edit([](Song& edited) { edited.effects[0] = NoEffect{}; })},
         {"off", turn([](Reverb& reverb) { reverb.isOn = false; })},
         {"off and on", [&](Tape& tape) {

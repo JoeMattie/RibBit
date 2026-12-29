@@ -159,12 +159,15 @@ constexpr EffectControl slopeOfBand(std::string_view setting)
     return choiceOfBand<band, &EqBand::slope, slopes>(setting, eqTypesVersion);
 }
 
-constexpr std::array<EffectControl, effectControlCount> all{
+constexpr std::array all{
     choice<&Delay::isOn, offAndOn>("delay", "on"),
     stepLength<&Delay::left>("delay", "left", automatedSettingsVersion),
     stepLength<&Delay::right>("delay", "right", automatedSettingsVersion),
+    choice<&Delay::pingPong, offAndOn>("delay", "ping_pong", pingPongVersion),
     control<&Delay::repeats>("delay", "repeats", SlideBy::even),
     control<&Delay::highCut>("delay", "high_cut", SlideBy::octaves),
+    control<&Delay::tape>("delay", "tape", SlideBy::even, 1, tapeVersion),
+    control<&Delay::duck>("delay", "duck", SlideBy::even, 1, duckVersion),
     control<&Delay::volume>("delay", "volume", SlideBy::even),
     choice<&Reverb::isOn, offAndOn>("reverb", "on"),
     control<&Reverb::length>("reverb", "length_ms", SlideBy::even),
@@ -264,7 +267,7 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&Maximizer::ceiling>("maximizer", "ceiling", SlideBy::even, 2, maximizerVersion),
     control<&Maximizer::release>("maximizer", "release_ms", SlideBy::octaves, 1, maximizerVersion),
 };
-static_assert(all.back().valueIn != nullptr, "effectControlCount is higher than the number of settings.");
+static_assert(all.size() == effectControlCount); // Two branches that each add some need the sum of both.
 
 } // namespace
 

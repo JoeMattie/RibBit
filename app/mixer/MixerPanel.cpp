@@ -113,8 +113,12 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
         showRack(rack);
     };
     board.onShowEffect = [this](int place) {
+        auto& card = *cards[place];
+        const bool isThere = shelf.isWhole(card) && mixer::kindOf(effectIn(context.editor.song(), place)) != nullptr;
         showPresets(false);
         showEffect(place);
+        if (isThere) // Or nothing would tell that the click has arrived.
+            card.lightUp();
     };
     board.onWayBack = [this] { closeLargeView(); };
     for (const auto rack : allRacks) {
@@ -1161,7 +1165,10 @@ void MixerPanel::followHits(LiveEngine::Clock::time_point now)
 // delay again.
 void MixerPanel::followEchoes(LiveEngine::Clock::time_point now)
 {
-    const auto isOneInView = [this](const auto* card) { return card->delay() != nullptr && shelf.isInView(*card); };
+    const auto isOneInView = [this](const auto* card) {
+        const bool isInLargeView = open && card == cards[open->place];
+        return card->delay() != nullptr && (isInLargeView || shelf.isInView(*card));
+    };
     context.engine.watchIntoDelays(std::any_of(cards.begin(), cards.end(), isOneInView));
     const auto workedOut = context.engine.takeIntoDelays();
     const bool hasBegun = !std::exchange(wasPlaying, context.workspace.isPlaying()) && wasPlaying;
@@ -1170,6 +1177,8 @@ void MixerPanel::followEchoes(LiveEngine::Clock::time_point now)
         echoes.forget(); // Play ends all that still rings.
     if (isSounding)
         echoes.follow(workedOut, now, context.heard.delaySeconds());
+    if (open)
+        open->view.showHeldBack(echoes.heldBackIn(static_cast<size_t>(open->place)), now);
     const bool isPlaying = isPlayingNow(now);
     const auto step = mixer::secondsOfStep(context);
     for (int place = 0; place < cards.size(); ++place)

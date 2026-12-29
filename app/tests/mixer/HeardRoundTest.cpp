@@ -2,6 +2,9 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <vector>
+
 using namespace iconsequence;
 using namespace std::chrono_literals;
 using mixer::HeardRound;
@@ -68,8 +71,9 @@ TEST_CASE("each note of the track that a pumper listens to flashes when it is he
     CHECK(round.lightOfHit(beginning + 1s) == 0);
     round.update({.hits = 8}, hit, 0.1);
     CHECK(round.lightOfHit(hit) == 1);
-    CHECK(round.lightOfHit(hit + 125ms) == doctest::Approx(0.5));
-    CHECK(round.lightOfHit(hit + 250ms) == 0);
+    CHECK(round.lightOfHit(hit + 334ms) == 1);
+    CHECK(round.lightOfHit(hit + 409ms) == doctest::Approx(0.5));
+    CHECK(round.lightOfHit(hit + 484ms) == 0);
 
     round.update({.hits = 0}, beginning + 5s, 0); // Another song.
     CHECK(round.lightOfHit(beginning + 5s) == 0);
@@ -92,6 +96,27 @@ TEST_CASE("a flash is there also in a short round, and notes faster than three t
             CHECK(round.lightOfHit(beginning + look * 50ms) == 1);
     }
     CHECK(round.lightOfHit(beginning + 3s) == 0);
+}
+
+TEST_CASE("however uneven the notes come, the light of the drum goes up at most three times in any second")
+{
+    HeardRound round;
+    round.update({}, beginning, 0);
+    const std::vector<std::chrono::milliseconds> notes{100ms, 225ms, 725ms, 850ms};
+    std::vector<std::chrono::milliseconds> timesOfRise;
+    float before = 0;
+    bool wentUp = false;
+    for (auto time = 10ms; time <= 2s; time += 5ms) {
+        const auto count = std::ranges::count_if(notes, [&](auto note) { return note <= time; });
+        round.update({.hits = static_cast<std::uint32_t>(count)}, beginning + time, 0);
+        const float light = round.lightOfHit(beginning + time);
+        if (light > before && !wentUp)
+            timesOfRise.push_back(time);
+        wentUp = light > before;
+        before = light;
+    }
+    CHECK(timesOfRise == std::vector{notes[0], notes[2]});
+    CHECK(before == 0);
 }
 
 TEST_CASE("rounds shorter than a third of a second have no place, and are drawn anew three times a second at most")
