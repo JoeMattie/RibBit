@@ -61,6 +61,9 @@ public:
     using Knobs = CrusherKnobs;
     using Rates = CrusherRates;
 
+    /// Everything comes out so many frames late, because a jump begins to show before it is there.
+    static constexpr std::size_t framesLate = 4;
+
     /// A few frames, each with all lanes. A sound of 1 is as loud as 0 dB. `inside` fades from the sound as it comes in
     /// to what goes through here. Of that, `amounts` is the share that gets crushed, and the rest goes past.
     struct Stretch {
@@ -76,8 +79,6 @@ public:
     bool isSilent(const CrusherRates& rates) const;
 
 private:
-    /// Everything comes out so many frames late, because a jump begins to show before it is there.
-    static constexpr std::size_t framesLate = 4;
     static constexpr std::size_t framesKept = 8; ///< A power of 2, so that places in the rings are quick to work out.
     static constexpr std::size_t trackSides = 2;
     using Ring = std::array<Lanes, framesKept>;

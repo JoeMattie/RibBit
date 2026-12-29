@@ -36,6 +36,7 @@ std::vector<Effect> oneOfEach()
         Tremolo{.depth = TremoloDepth{85}},
         Amp{.gain = AmpGain{80}},
         Fuzz{.tone = FuzzTone{15}},
+        Crusher{.rate = CrusherRate{11000}},
         Maximizer{.loudness = MaximizerLoudness{17}},
     };
 }

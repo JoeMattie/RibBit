@@ -18,6 +18,7 @@ set(tests
     tests/AutomationOfEffectsTest.cpp
     tests/AutomationTest.cpp
     tests/CommandOrderTest.cpp
+    tests/CrusherTest.cpp
     tests/EffectsTest.cpp
     tests/GateTest.cpp
     tests/GroupEffectsInSongTest.cpp
@@ -43,6 +44,5 @@ set(tests
     tests/TrackLockEditsTest.cpp
     tests/TrackLockTest.cpp
     tests/TremoloTest.cpp
-    tests/CrusherTest.cpp
     tests/TwoSongsTest.cpp
     tests/UndoInstrumentTest.cpp)

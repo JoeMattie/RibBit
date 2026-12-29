@@ -71,12 +71,14 @@ int EffectChain::mostDelayFrames(double sampleRate, Rack rack)
     return placesIn(rack) * MaximizerEffect::delayFrames(sampleRate);
 }
 
-/// How much later the sound comes out of this effect. A tube drive and a fuzz do not count for delayFrames(), because
-/// nobody can hear so little.
+/// How much later the sound comes out of this effect. A tube drive, a fuzz and a crusher do not count for
+/// delayFrames(), because nobody can hear so little.
 int EffectChain::framesLateAfter(const HeardEffect& effect) const
 {
     if (std::holds_alternative<HeardMaximizer>(effect))
         return MaximizerEffect::delayFrames(sampleRate);
+    if (std::holds_alternative<HeardCrusher>(effect))
+        return isSwitchedOn(effect) ? static_cast<int>(Crushers::framesLate) : 0;
     const bool goesHigher = std::holds_alternative<HeardTubeDrive>(effect) || std::holds_alternative<HeardFuzz>(effect);
     return goesHigher && isSwitchedOn(effect) ? HigherRate::framesLate : 0;
 }

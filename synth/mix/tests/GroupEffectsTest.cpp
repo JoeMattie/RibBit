@@ -96,7 +96,8 @@ TEST_CASE("an effect that comes to four tracks while they sound fades in as on M
 {
     const std::vector<Effect> kinds{Delay{.left = EchoSteps{1}, .right = EchoSteps{1}}, Reverb{},
         TrackFilter{.cutoff = Cutoff{300}}, Eq{}, Compressor{.threshold = CompressorThreshold{-36}},
-        TubeDrive{.drive = TubeDriveAmount{70}}, Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Maximizer{}};
+        TubeDrive{.drive = TubeDriveAmount{70}}, Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{},
+        Maximizer{}};
     REQUIRE(kinds.size() == std::variant_size_v<Effect> - 1);
     for (const Effect& kind : kinds) {
         CAPTURE(kind.index());

@@ -645,8 +645,7 @@ TEST_CASE("a song with a crusher opens, and is written back as it is")
 
 TEST_CASE("only a song with a crusher gets the number of that, also on Master")
 {
-    constexpr int newestOfTest62 = 23; // With a higher number, it says that a newer version has made the song.
-    CHECK(crusherVersion > newestOfTest62);
+    CHECK(crusherVersion > sidechainVersion); // A release that reads up to this one does not know the crusher.
     CHECK(songFile.version >= crusherVersion);
     Song song = opened(test::songWithTremolo()).song;
     const std::string before = textOfSong(song);
@@ -660,6 +659,10 @@ TEST_CASE("only a song with a crusher gets the number of that, also on Master")
     CHECK(has(text, numbered(crusherVersion) + ","));
     CHECK(opened(text).song == song);
     song.masterEffects[1] = NoEffect{};
+    song.trackGroups[2].effects[1] = Crusher{};
+    CHECK(has(textOfSong(song), numbered(crusherVersion) + ","));
+    CHECK(opened(textOfSong(song)).song == song);
+    song.trackGroups[2].effects[1] = NoEffect{};
     CHECK(textOfSong(song) == before);
 }
 
@@ -668,13 +671,20 @@ TEST_CASE("each rate of a crusher comes back from the file as it was, also one t
     Song song = opened(test::songWithCrusher()).song;
     std::vector<int> rates(crusherHertz.begin(), crusherHertz.end());
     rates.push_back(7777);
-    int halves = CrusherVolume::lowest;
     for (const int hertz : rates) {
-        song.effects[7] = Crusher{.rate = CrusherRate{hertz}, .volume = CrusherVolume{halves}};
-        halves = halves == CrusherVolume::highest ? CrusherVolume::lowest : halves + 1;
+        song.effects[7] = Crusher{.rate = CrusherRate{hertz}};
         const OpenedSong again = opened(textOfSong(song));
         CHECK_FALSE(again.report.keepOriginal());
         CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("each volume of a crusher comes back from the file as it was")
+{
+    Song song = opened(test::songWithCrusher()).song;
+    for (int halves = CrusherVolume::lowest; halves <= CrusherVolume::highest; ++halves) {
+        song.effects[7] = Crusher{.volume = CrusherVolume{halves}};
+        CHECK(opened(textOfSong(song)).song == song);
     }
 }
 

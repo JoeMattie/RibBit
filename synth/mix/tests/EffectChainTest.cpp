@@ -37,6 +37,7 @@ constexpr Fuzz torn{.drive = FuzzDrive{80}, .fuzz = FuzzAmount{60}};
 constexpr Gate atHalf{.threshold = GateThreshold{-6}, .hold = GateHold{GateHold::lowest}}; ///< Opens over about 0.4.
 constexpr Tremolo swaying{.steps = TremoloSteps{1}, .depth = TremoloDepth{100}, .shape = TremoloShape{100}};
 constexpr Crusher rough{.bits = CrusherBits{2}, .rate = CrusherRate{3000}};
+constexpr Crusher smallSteps{.bits = CrusherBits{8}, .rate = CrusherRate{8000}}; ///< With large ones, each is an edge.
 constexpr Maximizer calm{.loudness = MaximizerLoudness{0}}; ///< Lets everything here pass as it is, but late.
 constexpr Maximizer raised{.loudness = MaximizerLoudness{24}};
 constexpr int late = 144; ///< Each Maximizer, and 3 ms.
@@ -586,8 +587,8 @@ TEST_CASE("nothing jumps when an effect comes, goes, is switched over or makes w
                                   Gate{.threshold = GateThreshold{0}}, // Nothing here opens it.
                                   swaying,
                                   switchedOff(swaying),
-                                  rough,
-                                  switchedOff(rough),
+                                  smallSteps,
+                                  switchedOff(smallSteps),
                                   calm,
                                   raised,
                                   switchedOff(raised)};
@@ -764,6 +765,10 @@ TEST_CASE("an end goes into what needs the whole sound together with the sound t
     {
         checkEndGoesInWithTheRest(torn);
     }
+    SUBCASE("a crusher") // Its steps depend on the whole sound.
+    {
+        checkEndGoesInWithTheRest(rough);
+    }
     SUBCASE("a gate") // The rest is too quiet to hold it open alone, so it would begin to shut too early.
     {
         checkEndGoesInWithTheRest(atHalf);
@@ -897,7 +902,8 @@ TEST_CASE("a compressor hears its Sidechain as late as the sound comes to it fro
     CHECK(framesUntilDip({switchedOff(calm), NoEffect{}, raised}) == 2 * late);
     CHECK(framesUntilDip({dirty}) == 3);
     CHECK(framesUntilDip({calm, torn}) == late + 3);
-    CHECK(framesUntilDip({switchedOff(dirty), switchedOff(torn), onlyHigh}) == 0);
+    CHECK(framesUntilDip({calm, rough}) == late + 4);
+    CHECK(framesUntilDip({switchedOff(dirty), switchedOff(torn), switchedOff(rough), onlyHigh}) == 0);
 }
 
 TEST_CASE("a maximizer makes the sound louder up to its Ceiling, and Off lets it through as it is")
