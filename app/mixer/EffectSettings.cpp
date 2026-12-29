@@ -99,14 +99,6 @@ struct Notches {
         return juce::roundToInt(highest() * std::log(timesLowest) / std::log(range));
     }
 
-    static juce::String text(int notch)
-    {
-        const int hertz = frequencyAt(notch);
-        if (hertz < 1000)
-            return juce::String(hertz) + " Hz";
-        return (hertz % 1000 == 0 ? juce::String(hertz / 1000) : juce::String(hertz / 1000.0, 1)) + " kHz";
-    }
-
     static constexpr double range = static_cast<double>(Frequency::highest) / Frequency::lowest;
 };
 
@@ -116,14 +108,18 @@ EffectSetting frequency(const char* id, const char* name, const char* explanatio
     using Kind = decltype(kindWith(member));
     using Value = decltype(valueIn(member));
     using Scale = Notches<Value>;
-    return {id,
-            name,
-            explanation,
-            0,
-            Scale::highest(),
-            [](const Effect& effect) { return Scale::of(std::get<Kind>(effect).*member); },
-            [](Effect& effect, int notch) { std::get<Kind>(effect).*member = Value{Scale::frequencyAt(notch)}; },
-            Scale::text};
+    EffectSetting result{
+        id,
+        name,
+        explanation,
+        0,
+        Scale::highest(),
+        [](const Effect& effect) { return Scale::of(std::get<Kind>(effect).*member); },
+        [](Effect& effect, int notch) { std::get<Kind>(effect).*member = Value{Scale::frequencyAt(notch)}; },
+        [](int notch) { return hertzText(Scale::frequencyAt(notch)); }};
+    // The point in the large view of a filter goes to every frequency.
+    result.exactText = [](const Effect& effect) { return hertzText((std::get<Kind>(effect).*member).value()); };
+    return result;
 }
 
 // In milliseconds, about equally far apart for the ear. Each slider has those between its own ends. A song from

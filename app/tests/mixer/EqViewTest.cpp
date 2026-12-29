@@ -269,6 +269,51 @@ TEST_CASE("a point goes with the hand to another frequency and gain, and one dra
     CHECK(rig.eq() == Eq{});
 }
 
+TEST_CASE("after a press on a point of an EQ, the arrow keys move it by the steps of its sliders, and nothing else")
+{
+    EqRig rig;
+    Eq eq;
+    eq.bands[4].type = EqBand::Type::pass;
+    rig.change(eq);
+    rig.open();
+    test::HiddenWindow window{rig.board()};
+    auto& curve = *rig.curve();
+    auto expected = rig.app.editor.song();
+    const auto isNow = [&](const Eq& wanted) {
+        rig.deliverChanges();
+        expected.effects[3] = wanted;
+        return rig.app.editor.song() == expected;
+    };
+    const auto press = [&](std::initializer_list<int> keys) {
+        for (const int key : keys)
+            CHECK(window.getPeer()->handleKeyPress(juce::KeyPress{key}));
+    };
+    using Key = juce::KeyPress;
+
+    window.clickAt(curve, curve.placeOf(1000, 0), 1000);
+    CHECK(isNow(eq));
+    press({Key::rightKey, Key::upKey, Key::upKey});
+    auto withThird = eq;
+    withThird.bands[2].frequency = EqFrequency{1060};
+    withThird.bands[2].gain = EqGain{2};
+    CHECK(isNow(withThird));
+
+    window.clickAt(curve, curve.placeOf(10000, -3), 2000); // A Pass has no gain, so its Q goes up and down.
+    press({Key::leftKey, Key::upKey});
+    auto withBoth = withThird;
+    withBoth.bands[4].frequency = EqFrequency{9500};
+    withBoth.bands[4].q = mixer::narrower(eq.bands[4].q, 1);
+    CHECK(isNow(withBoth));
+    press({Key::downKey});
+    withBoth.bands[4].q = eq.bands[4].q;
+    CHECK(isNow(withBoth));
+
+    rig.app.workspace.undo(); // Each point is a step of its own.
+    CHECK(isNow(withThird));
+    rig.app.workspace.undo();
+    CHECK(isNow(eq));
+}
+
 TEST_CASE("a drag with the right button changes Q, up is narrower, and a click with it changes nothing")
 {
     EqRig rig;
