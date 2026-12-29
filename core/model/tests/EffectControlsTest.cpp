@@ -106,6 +106,7 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("pumper", "speed_hz").stored(25) == ControlValue(2.5));
     CHECK(called("tremolo", "speed_hz").stored(47) == ControlValue(4.7));
     CHECK(called("amp", "volume").stored(5) == ControlValue(2.5));
+    CHECK(called("amp", "sweet_spot").stored(525) == ControlValue(525.0));
     CHECK(called("fuzz", "volume").stored(7) == ControlValue(3.5));
     CHECK(called("crusher", "rate_hz").stored(8000) == ControlValue(8000.0));
     CHECK(called("crusher", "volume").stored(-7) == ControlValue(-3.5));
@@ -232,7 +233,8 @@ TEST_CASE(
             "left", "right", "gap_ms", "gap_steps", "speed_steps", "sidechain", "bass_only", "clean_bass"};
         const bool isOnTheStep = onTheStep.contains(control.setting);
         const bool isFrequency = control.setting == "cutoff" || control.setting.ends_with("_cut")
-            || control.setting.ends_with(".frequency") || control.setting == "rate_hz";
+            || control.setting.ends_with(".frequency") || control.setting == "rate_hz"
+            || control.setting == "sweet_spot";
         const bool isSpeed = std::set<std::string_view>{"speed_hz", "attack_ms", "hold_ms", "release_ms"}.contains(
             control.setting);
         const bool isWidth = control.setting.ends_with(".q");

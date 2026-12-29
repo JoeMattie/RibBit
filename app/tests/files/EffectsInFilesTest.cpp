@@ -397,6 +397,7 @@ TEST_CASE("a track that goes through an amp sounds other in the exported file, a
     rig.set("FX 2 Amp Gain", 90);
     rig.set("FX 2 Amp Bass", 70);
     rig.set("FX 2 Amp Mid", 20);
+    rig.set("FX 2 Amp Sweet spot", 20);
     rig.set("FX 2 Amp Treble", 80);
     rig.set("FX 2 Amp Volume", -12);
     rig.press(rig.page(), "Mixer");

@@ -65,6 +65,24 @@ struct PedalDesign {
         juce::Rectangle<int> place;
         juce::Rectangle<int> glow; // Is drawn again while the light changes. Outside of it, nobody sees a change.
     };
+    // A small switch that a finger flicks, in place of the one for a foot. On is up.
+    struct Lever {
+        std::vector<PedalPicture> pictures; // From down to up, evenly apart. They stay in the field of On.
+        juce::Point<float> corner;          // Of each picture.
+        juce::Rectangle<int> plate;         // All that counts for a hand.
+        float way = 0;                      // Of its tip between both ends. A hand that drags it goes as far.
+    };
+    // A screen with the one that is chosen of at least two names. At each side of its glass is a button in the frame.
+    struct ListScreen {
+        struct Button {
+            PedalPicture up, pressed;
+            juce::Point<float> corner; // Of both pictures.
+            juce::Rectangle<int> field;
+        };
+        juce::Rectangle<int> field, glass; // A hand opens the list anywhere between the buttons.
+        Button back, next;
+        std::function<void(juce::Graphics&, const juce::String& name, bool isOn)> paintName; // Only on the glass.
+    };
     struct Hatch {
         PedalPicture up, pressed;
         juce::Point<float> corner;        // Of both pictures.
@@ -97,7 +115,9 @@ struct PedalDesign {
     juce::Rectangle<int> place = {}, kind = {}; // The title, such as FX 1 and Delay, if a pedal has one.
     juce::Rectangle<int> remove;      // The cross.
     juce::Rectangle<int> onField, onWord = {};
+    juce::Justification onWordAt = juce::Justification::centredLeft;
     juce::Point<float> footSwitch = {}, lamp = {};
+    juce::Rectangle<int> light = {}; // The lamp and its word, if they do not stand in the field of On.
     bool hasSwitchInParts = false; // At the field of On. Screen readers call it by both names of the effect.
     // Instead of the switch for the foot. It slides to the word On or to the word Off, and both words stay. The lamp is
     // somewhere else on the pedal, also with a word that stays.
@@ -126,13 +146,15 @@ struct PedalDesign {
     std::optional<Hatch> hatch = {};
 
     std::optional<Neon> neon = {};
+    std::optional<Lever> lever = {}; // At the field of On.
+    std::optional<ListScreen> list = {};
 
     const PedalLetters& lettersOfTitle() const { return titleLetters ? *titleLetters : letters; }
     const PedalLetters& lettersOfCross() const { return crossLetters ? *crossLetters : lettersOfTitle(); }
     const PedalLetters& lettersOfSliders() const { return sliderLetters ? *sliderLetters : letters; }
     const PedalLetters& lettersOfNames() const { return nameLetters ? *nameLetters : lettersOfSliders(); }
     const PedalLetters& lettersOfSwitch() const { return switchLetters ? *switchLetters : letters; }
-    bool hasSwitch() const { return hasSwitchInParts || slideSwitch || (switchUp && switchPressed); }
+    bool hasSwitch() const { return hasSwitchInParts || slideSwitch || lever || (switchUp && switchPressed); }
     const PedalLetters& lettersOfButton(bool isOn) const { return isOn && litLetters ? *litLetters : letters; }
     juce::Font fontOfButtons(bool isLit = false) const;
 };

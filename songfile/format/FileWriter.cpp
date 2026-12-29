@@ -26,7 +26,8 @@ namespace {
 
 bool usesEffects(const Song& song)
 {
-    return song.effects != usualEffects()
+    return song.effects != usualEffects() || song.effectGoals != EffectGoals{}
+        || song.effectsTurnedAround != EffectSwitches{}
         || std::ranges::any_of(song.tracks, [](const TrackSettings& track) { return track.sends != noSends; });
 }
 
@@ -52,6 +53,27 @@ bool hasLaterBand(const Eq& eq)
             || eq.bands[band].shift != EqBand{}.shift)
             return true;
     return false;
+}
+
+/// What the file says about each of FX 1 to 8. Empty for one that stands there as usual.
+using GoalsInFile = std::array<std::string, effectPlaceCount>;
+
+GoalsInFile goalsInFile(const Song& song)
+{
+    GoalsInFile goals;
+    for (std::size_t place = 0; place < goals.size(); ++place)
+        if (song.effectsTurnedAround[place] || song.effectGoals[place] != EffectGoal{})
+            goals[place] =
+                isOnSend(song, static_cast<int>(place)) ? nameOf(song.effectGoals[place]) : std::string(insertName);
+    return goals;
+}
+
+/// Whether any effect goes somewhere where only effectWaysVersion can bring it.
+bool usesEffectWays(const Song& song)
+{
+    return song.effectsTurnedAround != EffectSwitches{}
+        || std::ranges::any_of(
+            song.effectGoals, [](const EffectGoal& goal) { return std::holds_alternative<ToGroup>(goal); });
 }
 
 int versionFor(const Effect& effect)
@@ -128,7 +150,7 @@ private:
     void writeShape();
     void writeTrack(const TrackSettings& track);
     void writeTrackGroups(const Song& song);
-    void writeEffects(std::span<const Effect> effects, const EffectGoals& goals = {});
+    void writeEffects(std::span<const Effect> effects, const GoalsInFile& goals = {});
     void writeKind(std::string_view kind, bool isOn);
     void writeDuck(DuckAmount duck);
     void writeEffect(const NoEffect&) {}
@@ -218,7 +240,7 @@ void FileWriter::writeSong(const Song& song)
     if (usesTrackGroups(song))
         writeTrackGroups(song);
     if (usesEffects(song))
-        writeEffects(song.effects, song.effectGoals);
+        writeEffects(song.effects, goalsInFile(song));
 
     json.name("master");
     json.beginObject();
@@ -332,8 +354,8 @@ void FileWriter::writeTrackGroups(const Song& song)
     json.endList();
 }
 
-/// Only the places that hold something. Only FX 1 to 8 can have other goals than the usual ones.
-void FileWriter::writeEffects(std::span<const Effect> effects, const EffectGoals& goals)
+/// Only the places that hold something. Only FX 1 to 8 can have goals.
+void FileWriter::writeEffects(std::span<const Effect> effects, const GoalsInFile& goals)
 {
     json.name("effects");
     json.beginList();
@@ -343,8 +365,8 @@ void FileWriter::writeEffects(std::span<const Effect> effects, const EffectGoals
         json.beginObject();
         whole("place", static_cast<int>(place) + 1);
         std::visit([this](const auto& effect) { writeEffect(effect); }, effects[place]);
-        if (goals.at(place) != EffectGoal{})
-            text(goesToField, nameOf(goals.at(place)));
+        if (!goals.at(place).empty())
+            text(goesToField, goals.at(place));
         json.endObject();
     }
     json.endList();
@@ -947,6 +969,8 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
             version = std::max(version, versionFor(effect));
     if (song.effectGoals != EffectGoals{})
         version = std::max(version, effectGoalsVersion);
+    if (usesEffectWays(song))
+        version = std::max(version, effectWaysVersion);
     if (hasMasterEffect(song))
         for (const Effect& effect : song.masterEffects)
             version = std::max({version, masterEffectsVersion, versionFor(effect)});

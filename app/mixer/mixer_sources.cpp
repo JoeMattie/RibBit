@@ -72,6 +72,7 @@
 #include "pedals/GlassDelay.cpp"
 #include "pedals/GrandTouringAmp.cpp"
 #include "pedals/HotRodDrive.cpp"
+#include "pedals/ListScreen.cpp"
 #include "pedals/NeonLight.cpp"
 #include "pedals/OceanLife.cpp"
 #include "pedals/OceanReverb.cpp"
