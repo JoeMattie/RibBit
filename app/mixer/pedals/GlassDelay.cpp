@@ -1,4 +1,5 @@
 #include "GlassDelay.h"
+#include "../EchoesOfDelay.h"
 
 #include <PedalData.h>
 
@@ -88,27 +89,27 @@ void drawFilaments(juce::Graphics& g, const std::vector<Filament>& all, bool sta
 
 void drawEchoes(juce::Graphics& g, const Delay& delay, const std::optional<EchoLights>& lights)
 {
-    const auto left = filaments(delay, delay.left, tallestLeft), right = filaments(delay, delay.right, tallestRight);
-    drawFilaments(
-        g, left, true, {juce::Colour{0xffffff6e}, juce::Colour{0xffffad41}, lights ? &lights->left : nullptr});
-    drawFilaments(
-        g, right, false, {juce::Colour{0xffffffde}, juce::Colour{0xffffd682}, lights ? &lights->right : nullptr});
+    drawFilaments(g, filaments(delay, true), true,
+                  {juce::Colour{0xffffff6e}, juce::Colour{0xffffad41}, lights ? &lights->left : nullptr});
+    drawFilaments(g, filaments(delay, false), false,
+                  {juce::Colour{0xffffffde}, juce::Colour{0xffffd682}, lights ? &lights->right : nullptr});
 }
 } // namespace
 
-std::vector<Filament> filaments(const Delay& delay, EchoSteps side, float tallest)
+std::vector<Filament> filaments(const Delay& delay, bool isLeft)
 {
-    const float lower = std::sqrt(static_cast<float>(delay.repeats.value()) / 100);
-    const float first = tallest * std::sqrt(static_cast<float>(delay.volume.value()) / 100);
+    constexpr float tallestLeft = 20, tallestRight = 18;
+    const float first = (isLeft ? tallestLeft : tallestRight) *
+                        std::sqrt(static_cast<float>(delay.volume.value()) / 100);
     std::vector<Filament> all;
-    float strength = 1;
-    for (int echo = 1;; ++echo) {
-        const double steps = side.of(echo);
-        const Filament next{steps, tubeBegin + static_cast<float>(steps) * perStep, first * strength, strength};
+    for (int count = 1;; ++count) {
+        const auto echo = echoOf(delay, isLeft, count);
+        const float strength = std::sqrt(shareOfFirst(delay, echo.number));
+        const Filament next{echo.steps, tubeBegin + static_cast<float>(echo.steps) * perStep, first * strength,
+                            strength};
         if (next.x > tubeEnd || next.height < shortest)
             return all;
         all.push_back(next);
-        strength *= lower;
     }
 }
 
@@ -120,7 +121,7 @@ std::shared_ptr<const PedalDesign> glassDelay()
         return design;
 
     using namespace PedalData;
-    const juce::Point middleOfSwitch{26.0f, 25.99f}, middleOfLamp{7.0f, 7.99f};
+    const juce::Point middleOfSwitch{26.0f, 25.99f}, middleOfLamp{7.0f, 7.99f}, cornerOfFace{6.0f, 4.4f};
     PedalDesign design{
         .body = PedalPicture{{delaybody_jpg, delaybody_jpgSize}, {delaybodymask_png, delaybodymask_pngSize}},
         .cap = PedalPicture{{delaycapupright_png, delaycapupright_pngSize}, juce::Point{18.0f, 17.91f}},
@@ -128,16 +129,21 @@ std::shared_ptr<const PedalDesign> glassDelay()
         .switchPressed = PedalPicture{{delayswitchpressed_png, delayswitchpressed_pngSize}, middleOfSwitch},
         .lampOn = PedalPicture{{delaylampon_png, delaylampon_pngSize}, middleOfLamp},
         .lampOff = PedalPicture{{delaylampoff_png, delaylampoff_pngSize}, middleOfLamp},
+        .buttonOn = PedalPicture{{delaypingon_png, delaypingon_pngSize}, cornerOfFace},
+        .buttonOff = PedalPicture{{delaypingoff_png, delaypingoff_pngSize}, cornerOfFace},
+        .litLetters = PedalLetters{.colour = juce::Colour{0xff281404}, .edge = juce::Colours::transparentBlack},
+        .hasBoldLitButtons = true,
         .place = {66, 6, 34, 16},
         .kind = {100, 6, 74, 16}, // It moves on when the name of the place is longer.
-        .remove = {350, 1, 36, 20},
+        .remove = {470, 1, 36, 20},
         .onField = {46, 82, 82, 46},
         .onWord = {110, 94, 18, 16},
         .footSwitch = {72, 102.49f},
         .lamp = {101, 102.49f},
+        .buttons = {{{395, 1, 66, 20}, {399, 7.4f, 58, 14}}}, // Ping-pong. The body has the chrome around it.
     };
     constexpr int fieldWidth = 60;
-    for (int x = 128; x < 428; x += fieldWidth) {
+    for (int x = 128; x < 548; x += fieldWidth) {
         const juce::Rectangle field{x, 21, fieldWidth, 99};
         const auto middle = static_cast<float>(field.getCentreX());
         design.sliders.push_back({.field = field,
