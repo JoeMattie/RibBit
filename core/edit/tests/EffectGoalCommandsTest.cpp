@@ -1,4 +1,4 @@
-// Where a Delay or a Reverb of FX 1 to 8 goes: to Master, or into another one of them.
+// Where a Delay or a Reverb of FX 1 to 8 goes: to Master, to four tracks, or into another one of them.
 
 #include "core/edit/Editor.h"
 #include "core/edit/EffectGoalCommands.h"
@@ -83,6 +83,40 @@ TEST_CASE("a reverb goes into a delay and back to Master, each in one step")
     checkUndoneAtOnce(editor, before);
 }
 
+TEST_CASE("a reverb goes to four tracks, takes that along when it is dragged, and forgets it when it leaves FX 1 to 8")
+{
+    Song before = songWithReverbIntoDelay();
+    before.effectGoals.at(fx(2)) = ToGroup{2};
+    CHECK(findProblem(before) == std::nullopt);
+    CHECK(groupAtTheEnd(before.effectGoals, fx(1)) == 2);
+    CHECK(groupAtTheEnd(before.effectGoals, fx(3)) == std::nullopt);
+    Editor editor{before};
+    SUBCASE("set")
+    {
+        for (int group = 0; group < rowCount; ++group)
+            CHECK(checkEffectGoal(before, fx(3), ToGroup{group}).ok());
+        REQUIRE(editor.apply(setEffectGoal(fx(3), ToGroup{3})).ok());
+        CHECK(editor.song().effectGoals.at(fx(3)) == EffectGoal{ToGroup{3}});
+    }
+    SUBCASE("dragged to another place")
+    {
+        REQUIRE(editor.apply(moveEffect(fx(2), fx(7))).ok());
+        CHECK(editor.song().effectGoals.at(fx(1)) == EffectGoal{intoFx(7)});
+        CHECK(editor.song().effectGoals.at(fx(7)) == EffectGoal{ToGroup{2}});
+    }
+    SUBCASE("dragged to Master")
+    {
+        REQUIRE(editor.apply(moveEffect(fx(2), firstPlaceOf(Rack::master))).ok());
+        CHECK(editor.song().effectGoals == EffectGoals{});
+    }
+    SUBCASE("changed into another kind")
+    {
+        REQUIRE(editor.apply(setEffect(fx(2), Compressor{})).ok());
+        CHECK(editor.song().effectGoals == EffectGoals{});
+    }
+    checkUndoneAtOnce(editor, before);
+}
+
 TEST_CASE("only a delay and a reverb among FX 1 to 8 go into each other")
 {
     const Song song = songWithReverbIntoDelay();
@@ -94,6 +128,9 @@ TEST_CASE("only a delay and a reverb among FX 1 to 8 go into each other")
     const std::string onlyInto = "It can only go into a Delay or a Reverb in FX 1 to FX 8.";
     for (const int other : {fx(4), fx(6), firstPlaceOf(Rack::master), -1})
         checkRefused(song, fx(3), ToEffect{other}, onlyInto);
+    checkRefused(song, fx(4), ToGroup{0}, onlyThese);
+    for (const int group : {-1, rowCount})
+        checkRefused(song, fx(3), ToGroup{group}, "There are only four times four tracks.");
 }
 
 TEST_CASE("effects never go in a circle, but many may go into the same one")

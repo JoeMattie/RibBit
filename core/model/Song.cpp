@@ -110,8 +110,7 @@ std::optional<std::string> findProblemInAutomation(const std::vector<Pattern>& p
 std::optional<std::string> findProblemInGoals(const Song& song)
 {
     for (int place = 0; place < effectPlaceCount; ++place) {
-        const auto other = placeOf(song.effectGoals.at(static_cast<std::size_t>(place)));
-        if (other && !canGoInto(song.effects, song.effectGoals, place, *other))
+        if (!canGoTo(song.effects, song.effectGoals, place, song.effectGoals.at(static_cast<std::size_t>(place))))
             return "FX " + std::to_string(place + 1) + " goes where it cannot go.";
     }
     return std::nullopt;

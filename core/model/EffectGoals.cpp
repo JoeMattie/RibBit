@@ -15,12 +15,33 @@ bool goesInto(const EffectGoals& goals, int from, int to)
     return false;
 }
 
-bool canGoInto(const EffectPlaces& effects, const EffectGoals& goals, int place, int other)
+std::optional<int> groupAtTheEnd(const EffectGoals& goals, int place)
+{
+    for (int steps = 0; steps < effectPlaceCount; ++steps) {
+        const EffectGoal& goal = goals.at(static_cast<std::size_t>(place));
+        if (const auto* group = std::get_if<ToGroup>(&goal))
+            return group->group;
+        const auto next = placeOf(goal);
+        if (!next)
+            break;
+        place = *next;
+    }
+    return std::nullopt;
+}
+
+bool canGoTo(const EffectPlaces& effects, const EffectGoals& goals, int place, const EffectGoal& goal)
 {
     const auto isOnSendAt = [&](int which) {
         return which >= 0 && which < effectPlaceCount && isOnSend(effects.at(static_cast<std::size_t>(which)));
     };
-    return isOnSendAt(place) && isOnSendAt(other) && !goesInto(goals, other, place);
+    if (std::holds_alternative<ToMaster>(goal))
+        return true;
+    if (!isOnSendAt(place))
+        return false;
+    if (const auto* group = std::get_if<ToGroup>(&goal))
+        return group->group >= 0 && group->group < rowCount;
+    const int other = std::get<ToEffect>(goal).place;
+    return isOnSendAt(other) && !goesInto(goals, other, place);
 }
 
 } // namespace iconsequence

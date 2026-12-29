@@ -4,6 +4,7 @@
 
 #include <optional>
 #include <string>
+#include <variant>
 
 namespace iconsequence {
 
@@ -20,6 +21,8 @@ Status checkEffectGoal(const Song& song, int place, const EffectGoal& goal)
 {
     if (!isOnSendAt(song, place))
         return refused("Only a Delay and a Reverb in FX 1 to FX 8 can go somewhere else.");
+    if (std::holds_alternative<ToGroup>(goal) && !canGoTo(song.effects, song.effectGoals, place, goal))
+        return refused("There are only four times four tracks.");
     const std::optional<int> other = placeOf(goal);
     if (!other)
         return Done{};
