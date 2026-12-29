@@ -30,6 +30,31 @@ juce::Point<float> keptInside(const TonePlot&, juce::Point<float>);
 void drawCircle(juce::Graphics&, juce::Point<float> middle, juce::Colour);
 void drawRing(juce::Graphics&, juce::Point<float> middle);   // Around the chosen one.
 void drawInNote(juce::Graphics&, juce::Point<float> middle); // The edge of what an automation note changes.
+// Dark inside, with a letter or without one.
+void drawEmpty(juce::Graphics&, juce::Point<float> middle, float radiusOfThis, const juce::String& letter);
+
+// Words beside the points of a picture, in one row. Each begins beside its point, because a tall one reaches into the
+// row, and never on the words before it. To measure them costs far more than to draw them, so a picture keeps them.
+class WordsBeside {
+public:
+    explicit WordsBeside(juce::Rectangle<float> rowToUse) : row(rowToUse), end(rowToUse.getX()) {}
+
+    struct Word {
+        juce::String text;
+        bool isBold = false;
+    };
+    void add(std::initializer_list<Word>, float rightOfPoint);
+    void paint(juce::Graphics&) const;
+
+private:
+    struct Placed {
+        Word word;
+        juce::Rectangle<float> area;
+    };
+    juce::Rectangle<float> row;
+    float end;
+    std::vector<Placed> all;
+};
 
 } // namespace point
 } // namespace iconsequence::mixer

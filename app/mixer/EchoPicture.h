@@ -1,74 +1,38 @@
 #pragma once
 
-#include "../controls/EscapeWhileHeld.h"
-#include "../controls/RightClick.h"
-#include "../controls/WheelNotches.h"
 #include "EchoPlot.h"
-#include "LargeView.h"
+#include "PointPicture.h"
 
 namespace iconsequence::mixer {
+
+enum class EchoPoint { left, right, repeatsOfLeft, repeatsOfRight };
 
 // The echoes of a delay on a line of steps, and the sound that runs towards them. An echo lights up while one hears it.
 //
 // It has four points. The first echo of a side stands at its time, and as tall as Volume, which both sides have in
-// common. The second one is as tall as Repeats leaves it. A point moves by as much as the hand does, but the first bit
-// in each direction does not count. So a tap moves nothing, and a drag to the side leaves Volume alone. A click with
-// the right button is for a point that an automation note changes.
-class EchoPicture final : public juce::Component, public juce::SettableTooltipClient {
+// common. The second one is as tall as Repeats leaves it.
+class EchoPicture final : public PointPicture<Delay, EchoPoint, EchoPoint::left, EchoPoint::right,
+                                              EchoPoint::repeatsOfLeft, EchoPoint::repeatsOfRight> {
 public:
-    enum class Point { left, right, repeatsOfLeft, repeatsOfRight };
-    static constexpr std::array allPoints{Point::left, Point::right, Point::repeatsOfLeft, Point::repeatsOfRight};
-    static const LargeView::Settings& settingsOf(Point);
+    static constexpr auto unitOfHistory = SentHistory::Unit::step;
 
     explicit EchoPicture(const SentHistory&); // It has to outlive the picture.
 
-    void show(const Delay&); // When the point that a hand holds has gone elsewhere, this ends the drag.
-    void showInNote(const std::function<bool(Point)>&); // These get the edge of what an automation note changes.
-    void soundMoved();                                  // The history has something new.
-    void forgetInput();
+    void followSound(bool hasMoved, double secondsOfStep); // For each picture, when the history is up to date.
 
-    std::function<void(Point)> onGrab;
-    std::function<void(Point, const Delay&)> onMove; // This is the delay with it.
-    std::function<void()> onTakeBack;                // Escape. All should be as it was at onGrab.
-    std::function<void()> onLetGo;                   // All since onGrab is one step to undo.
-    std::function<void(Point)> onRightClick;
-    std::function<void()> beforeMove; // For a last call of show().
-
-    juce::Point<float> placeOf(Point) const;
+    juce::Point<float> placeOf(Point) const override;
+    LargeView::Settings settingsOf(Point) const override;
 
     void paint(juce::Graphics&) override;
-    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
-
-    void mouseMove(const juce::MouseEvent&) override;
-    void mouseDown(const juce::MouseEvent&) override;
-    void mouseDrag(const juce::MouseEvent&) override;
-    void mouseUp(const juce::MouseEvent&) override;
-    void mouseDoubleClick(const juce::MouseEvent&) override;
-    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
 private:
-    struct Held {
-        int finger;
-        bool isRightButton;
-        Point point;
-        Delay before;
-        bool isMoving = false;
-    };
-    // Where the wheel began. It stays while the pointer stays near, because the wheel moves the point away.
-    struct Turned {
-        juce::Point<float> pointer;
-        Point point;
-    };
-
     EchoPlot plot() const { return EchoPlot{getLocalBounds()}; }
-    std::optional<Point> pointAt(juce::Point<float>) const;
-    std::optional<Point> pointToMove(juce::Point<float>); // After a last look at whether the delay is still there.
-    bool isHeldBy(const juce::MouseEvent&) const;
-    bool isInNote(Point point) const { return inNote[static_cast<size_t>(point)]; }
-    Delay movedBy(juce::Point<float> distance) const;
-    void change(Point, const Delay&);
-    void takeBack();
-    void nameIt();
+
+    juce::String describe() const override;
+    Hint hintOf(Point) const override;
+    Delay movedBy(Point, const Delay& before, juce::Point<float> distance) const override;
+    Delay turnedBy(Point, int notches) const override;
+    Delay withPointOf(Point, Delay, const Delay& other) const override;
 
     // What is the same in many pictures. To work it out for each one would cost far more than all the rest.
     struct Kept {
@@ -87,31 +51,18 @@ private:
             juce::Colour colour;
             juce::Image inFullLight; // With what shines around it.
         };
-        struct Word {
-            juce::String text;
-            juce::Rectangle<float> area;
-            bool isBold;
-        };
 
         Source source;
         std::vector<Echo> echoes;
-        std::vector<Word> words;
+        std::vector<point::WordsBeside> words;
     };
     void keepUp(const EchoPlot&, float scale);
     std::vector<Kept::Echo> echoesOf(const EchoPlot&, bool isLeft, float scale) const;
-    std::vector<Kept::Word> wordsOf(const EchoPlot&, bool isLeft) const;
+    point::WordsBeside wordsOf(const EchoPlot&, bool isLeft, bool saysVolume) const;
     void paintEcho(juce::Graphics&, const Kept::Echo&) const;
-    void paintPoint(juce::Graphics&, Point) const;
 
     const SentHistory& history;
-    Delay shown;
     Kept kept;
-    std::array<bool, allPoints.size()> inNote{};
-
-    std::optional<Held> held;
-    EscapeWhileHeld escape{*this, [this] { takeBack(); }};
-    WheelNotches notches;
-    std::optional<Turned> turned;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EchoPicture)
 };
