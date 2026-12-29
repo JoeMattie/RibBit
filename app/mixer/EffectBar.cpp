@@ -157,6 +157,7 @@ void EffectBar::showLine()
     lineForPreset.setVisible(namesPreset && !namesFolder);
     for (auto* button : std::initializer_list<juce::Button*>{&previousPreset, &preset, &nextPreset, &save, &saveAs})
         button->setVisible(!isNaming());
+    hotkeys.setVisible(!isNaming());
 }
 
 void EffectBar::show(const Song& song, const State& state)
@@ -197,6 +198,8 @@ void EffectBar::resized()
     place(previous, look::size::touchTarget);
     place(name, nameWidth);
     place(next, look::size::touchTarget);
+    for (auto* line : {&lineForPreset, &lineForFolder}) // Its messages need the room of the hotkeys as well.
+        line->setBounds(area.withTrimmedLeft(look::size::gap));
     hotkeys.setBounds(getLocalBounds().withX(leftOfPreset - KeysField::width).withWidth(KeysField::width));
     area = getLocalBounds().withTrimmedLeft(leftOfPreset);
     place(previousPreset, look::size::touchTarget);
@@ -205,8 +208,6 @@ void EffectBar::resized()
     area.removeFromLeft(gapBeforeSave - gapInGroup);
     place(save, saveWidth);
     place(saveAs, saveAsWidth);
-    for (auto* line : {&lineForPreset, &lineForFolder})
-        line->setBounds(getLocalBounds().withTrimmedLeft(leftOfPreset));
 }
 
 } // namespace iconsequence::mixer
