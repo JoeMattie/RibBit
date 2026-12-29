@@ -24,6 +24,31 @@ const Effect& effectOf(const RackRig& rig, int row, int number)
 {
     return rig.group(row).effects[static_cast<size_t>(number - 1)];
 }
+
+juce::StringArray namesOfStrips()
+{
+    auto names = groupNames;
+    names.add("Master");
+    return names;
+}
+
+mixer::VolumeControl& stripOf(RackRig& rig, const juce::String& name)
+{
+    return *rig.fader(name).findParentComponentOfClass<mixer::VolumeControl>();
+}
+
+// Those with a frame, which should be one at most.
+juce::StringArray stripsWithFrame(RackRig& rig)
+{
+    constexpr int aboveCorner = 60;
+    const auto picture = rig.board().createComponentSnapshot(rig.board().getLocalBounds());
+    juce::StringArray found;
+    for (const auto& name : namesOfStrips())
+        if (test::isNear(picture.getPixelAt(stripOf(rig, name).getX() + 1, picture.getHeight() - aboveCorner),
+                         look::colour::active))
+            found.add(name);
+    return found;
+}
 } // namespace
 
 TEST_CASE("each four tracks have a button that shows their own four places, and no other rack changes with them")
@@ -238,19 +263,42 @@ TEST_CASE_TEMPLATE("the large view of a delay or a reverb of four tracks moves w
 TEST_CASE("only the strip whose effects are on the shelf has a frame")
 {
     RackRig rig;
-    auto strips = groupNames;
-    strips.add("Master");
-    for (const auto& shown : strips) {
+    CHECK(stripsWithFrame(rig).isEmpty());
+    for (const auto& shown : namesOfStrips()) {
         CAPTURE(shown);
         rig.showRack(shown);
-        const auto picture = rig.board().createComponentSnapshot(rig.board().getLocalBounds());
-        for (const auto& each : strips) {
-            CAPTURE(each);
-            const auto strip = rig.fader(each).getParentComponent()->getBounds();
-            constexpr int besideCorner = 60;
-            CHECK(test::isNear(picture.getPixelAt(strip.getX() + 1, besideCorner), look::colour::active) ==
-                  (each == shown));
+        CHECK(stripsWithFrame(rig) == juce::StringArray{shown});
+    }
+}
+
+TEST_CASE("a click on the name of a strip shows its rack as the button does, also while a large view is open")
+{
+    RackRig rig;
+    rig.change(setEffect(0, Compressor{}));
+    juce::int64 when = 1000;
+    for (const bool isViewOpen : {false, true}) {
+        CAPTURE(isViewOpen);
+        rig.showRack("FX 1-8");
+        if (isViewOpen)
+            rig.press("Edit FX 1");
+        const Song before = rig.song();
+        for (const auto& name : namesOfStrips()) {
+            CAPTURE(name);
+            auto& strip = stripOf(rig, name);
+            const auto row = strip.labelRow().toFloat();
+            // All of the width counts. The second click changes nothing.
+            for (const float x : {row.getX() + 1, row.getRight() - 1}) {
+                rig.window->clickAt(strip, {x, row.getCentreY()}, when += 1000);
+                rig.settle();
+                CHECK(rig.isChosen(name));
+                CHECK(stripsWithFrame(rig) == juce::StringArray{name});
+                CHECK(rig.namesOnShelf()[0].startsWith(name));
+                CHECK(rig.app.engine.watchedCompressor().place().has_value() == isViewOpen);
+            }
+            CHECK(test::find<juce::Button>(rig.board(), "Show " + name + " rack").getTooltip() ==
+                  rig.buttonOf(name).getTooltip());
         }
+        CHECK(rig.song() == before);
     }
 }
 
