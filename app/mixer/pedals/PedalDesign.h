@@ -21,6 +21,7 @@ struct SoundNow {
     double swum = 0;           // For how many seconds the fish have swum.
     int stereoLevel = 10;      // How much of the sound a pumper lets through, in tenths.
     std::optional<int> halfSteps = {}; // How far the song has come in its pattern. Empty for a picture that rests.
+    float opened = 0;                  // How far a gate is open, from 0 for shut to 1.
     grid::Pixels pixels = {};          // How the pedal lies on those of the monitor.
 };
 
