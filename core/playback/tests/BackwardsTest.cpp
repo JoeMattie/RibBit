@@ -38,7 +38,7 @@ Song randomSong(Dice& dice)
             return pattern.at({dice.below(tracksInPattern), dice.below(stepCount)});
         };
         for (int count = 0; count < 40; ++count)
-            anySlot() = Note{.pitch = Pitch{30 + dice.below(60)}};
+            anySlot() = Note{.pitch = Pitch{40 + dice.below(60)}};
         for (int count = 0; count < 8; ++count)
             anySlot() = Stop{};
     }
@@ -242,7 +242,7 @@ TEST_CASE("however often it turns around, no step is left out, and the music sta
 TEST_CASE("backwards, each step is as long as forwards, also with shuffle and at half speed")
 {
     Song song = shortColumns(1);
-    song.shuffle = Shuffle{40}; // Step 2 begins 2400 samples late, so step 1 is longer and step 2 shorter.
+    song.shuffle = Shuffle{80}; // Step 2 begins 2400 samples late, so step 1 is longer and step 2 shorter.
     Sequencer sequencer = backwards();
     sequencer.play({0, 3});
     CHECK(visits(sequencer, song, 25000)

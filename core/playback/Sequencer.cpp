@@ -463,7 +463,7 @@ void Sequencer::playStep(const Song& song, int frame, std::vector<NoteEvent>& ev
         const auto* note = std::get_if<Note>(&slot);
         const bool hasGlide = note && note->glide;
         const bool isGlide = heading == PlayDirection::forwards ? hasGlide : note && lastIsGlide.test(index);
-        if (note || heading == PlayDirection::forwards)
+        if (heading == PlayDirection::forwards || !std::holds_alternative<Empty>(slot))
             lastIsGlide.set(index, hasGlide);
         if (isGlide && byHand.letsGo == startedSteps)
             byHand.letsGo = startedSteps + 1;

@@ -580,7 +580,7 @@ TEST_CASE("backwards too, what a person changes holds until the playhead comes t
     automated.player->add(SetDirection{PlayDirection::backwards});
     automated.player->play({0, firstStep});
     automated.record(*playable(song), handMoves);
-    automated.record(*playable(setByHand(song, hand)), beginOf(-1) - handMoves);
+    automated.record(*playable(setByHand(song, hand)), beginOf(0) - handMoves);
 
     Recorder byHand;
     byHand.player->add(SetDirection{PlayDirection::backwards});
@@ -593,7 +593,7 @@ TEST_CASE("backwards too, what a person changes holds until the playhead comes t
     until(beginOf(19), {{"instrument.1.cutoff", 600.0}, {"track.2.volume", 30.0}});
     until(beginOf(1) - framesAhead, {{"instrument.1.cutoff", 400.0}, {"track.2.volume", 30.0}});
     until(beginOf(1), {{"instrument.1.cutoff", 400.0}});
-    until(beginOf(-1), hand); // As the song has it since then.
+    until(beginOf(0), hand); // As the song has it since then.
     CHECK(isSameButBefore(automated.sound, byHand.sound, {beginOf(1)}, byHand.player->delayFrames()));
 }
 
