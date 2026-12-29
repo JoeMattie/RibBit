@@ -4,7 +4,7 @@ RibBit can keep two songs open, one in **A** and one in **B**. Use the buttons *
 
 ## Switch between the two songs
 
-Click **A** or **B** at the top left, or press the `\` key. The song in view is outlined in green. A small triangle on **A** or **B** shows which song plays, and a dot shows changes that are not saved.
+Click **A** or **B** at the top left, or press the `\` key. The song in view is lit green. A small triangle on **A** or **B** shows which song plays, and a dot shows changes that are not saved.
 
 ![The RibBit main window from 0.1.0-test.67 with two songs open. At the top left, Song and Save are narrower, with A and B beside them; the triangle on A shows that A is playing in the background, and B is in view on the page. The Note Grid shows the invented song Night bus in B, and Play in the left shelf is stopped for B.](../images/two-songs.png)
 
