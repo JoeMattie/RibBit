@@ -3,8 +3,10 @@ set(sources
     EffectControls.cpp
     Identity.cpp
     Pattern.cpp
+    Racks.cpp
     Song.cpp)
 set(tests
     tests/AutomationTest.cpp
     tests/EffectControlsTest.cpp
+    tests/RacksTest.cpp
     tests/SongTest.cpp)

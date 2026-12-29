@@ -32,15 +32,11 @@ struct EffectSetting {
 
 // A button of an effect. It switches something on and off, or it is one of several of which only one is lit.
 struct EffectButton {
-    const char* id; // As automation notes call it, in core/model/EffectControls.h. Null when they cannot change it.
+    const char* id; // As automation notes call it, in core/model/EffectControls.h.
     const char* text;
     const char* name; // For screen readers.
     const char* explanation;
     std::optional<int> choice = {}; // Which of several, from 0.
-
-    // Only for a button without an id.
-    bool (*isOn)(const Effect&) = nullptr;
-    void (*press)(Effect&) = nullptr;
 };
 
 struct EffectRow {
