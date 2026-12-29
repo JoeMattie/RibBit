@@ -33,8 +33,8 @@ const SettingRule* ruleOfEffect(const ControlName& name)
         for (const EffectControl& control : effectControls())
             if (control.isStepLength)
                 made.push_back({.id = std::string(control.setting),
-                                .lowest = StepLength::shortest().inSteps(),
-                                .highest = StepLength::longest().inSteps(), .isStepLength = true});
+                                .lowest = std::get<double>(control.stored(control.lowest)),
+                                .highest = std::get<double>(control.stored(control.highest)), .isStepLength = true});
             else
                 made.push_back({.id = std::string(control.setting),
                                 .lowest = static_cast<double>(control.lowest) / control.partsInOne,

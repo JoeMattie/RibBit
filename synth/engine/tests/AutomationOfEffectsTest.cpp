@@ -28,7 +28,7 @@ TEST_CASE("every setting of the effects and how much goes through them is change
     song.effects[5] = Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}};
     song.effects[1] = Gate{};
     song.effects[6] = TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}};
-    song.effects[7] = TrackFilter{};
+    song.effects[7] = TrackFilter{.wobble = Wobble{50}};
     song.instruments[2].controls["decay"] = 300.0; // So the gate opens and shuts for every note of track 6.
     song.instruments[2].controls["sustain"] = 0.0;
     song.tracks[0].sends[0] = Volume{60};
@@ -54,8 +54,9 @@ TEST_CASE("every setting of the effects and how much goes through them is change
         all.emplace_back("effect." + place + "." + std::string(control.kind) + "." + std::string(control.setting),
             control.stored(control.words.size() == 2 ? 1 - now : middle));
     }
-    // Gap in steps counts only with Sync, and Speed in hertz only without. A Bell has no slope and no shift.
-    CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()) - 2 - 2 * Eq::bandCount);
+    // Gap in steps counts only with Sync, and both kinds of Speed in hertz only without. A Bell has no slope and no
+    // shift.
+    CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()) - 3 - 2 * Eq::bandCount);
 }
 
 TEST_CASE("every setting of the effects of Master changes on the first sample of its step in the same way")
@@ -65,7 +66,8 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
         band.gain = EqGain{12};
     eq.bands.front().type = eq.bands.back().type = EqBand::Type::bell; // The notes make a pass of each.
     const std::vector<Effect> effects{Delay{}, Reverb{}, eq, Compressor{.threshold = CompressorThreshold{-30}},
-        Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}}, TrackFilter{},
+        Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}},
+        TrackFilter{.wobble = Wobble{50}},
         Maximizer{.loudness = MaximizerLoudness{40}},
         TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}}, Gate{},
         Tremolo{.speed = TremoloSpeed{35}, .shape = TremoloShape{60}},
@@ -98,7 +100,7 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
         count += static_cast<int>(all.size());
     }
     CHECK(count == static_cast<int>(effectControlCount));
-    CHECK(heard == count - 3 - 2 * Eq::bandCount); // As in the rack. A tremolo has two kinds of Speed, too.
+    CHECK(heard == count - 4 - 2 * Eq::bandCount); // As in the rack. A tremolo has two kinds of Speed, too.
 }
 
 TEST_CASE("every setting of an amp changes on the first sample of its step in the same way")

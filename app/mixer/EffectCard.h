@@ -46,6 +46,8 @@ public:
         return (std::holds_alternative<TrackFilter>(shown) || std::holds_alternative<Eq>(shown)) && isSwitchedOn(shown);
     }
     void showTones(const HeardTones::Levels&, bool isHeard);
+    // Where the cutoff of a filter is while it swings. Empty while it stands still, and the curve is at its own Cutoff.
+    void showCutoff(std::optional<Cutoff>);
     bool hasFrog() const { return std::holds_alternative<Eq>(shown); }
     void openMouth(bool);
     const Delay* delay() const { return std::get_if<Delay>(&shown); }

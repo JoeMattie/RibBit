@@ -17,6 +17,7 @@ iconsequence_app_test(mixer SOURCES
     GaugeNeedlesTest.cpp
     GoalButtonTest.cpp
     GroupPlacesTest.cpp
+    HeardCutoffsTest.cpp
     HeardRoundTest.cpp
     HeardSquashTest.cpp
     HeardTonesTest.cpp

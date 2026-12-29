@@ -38,6 +38,7 @@ struct SoundNow {
     std::optional<float> hit = {};     // How far a hit opens the flaps, as a share of Drive. Empty at rest.
     TonesOnPedal tones = {};           // How loud each tone is that comes out of a filter or an EQ.
     bool isHeard = false;              // Whether anything has come out of it in the last moment.
+    std::optional<Cutoff> cutoff = {}; // Where that of a filter is while it swings. Empty while it stands still.
     bool hasOpenMouth = false;         // The frog of an EQ.
     std::optional<EchoLights> echoes = {}; // Of a delay. Empty at rest, when all of them shine.
     grid::Pixels pixels = {};          // How the pedal lies on those of the monitor.

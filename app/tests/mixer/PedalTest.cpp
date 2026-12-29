@@ -1133,6 +1133,19 @@ TEST_CASE("the curve on the screen of the filter follows the sample rate of the 
     CHECK(areAlike(rig.picture(screen), usual));
 }
 
+TEST_CASE("the curve on the screen of the filter goes to where its cutoff swings, and back to the slider")
+{
+    ToadRig rig, there;
+    there.set(TrackFilter{.cutoff = Cutoff{4000}});
+    const auto screen = mixer::toadFilter()->screen;
+    const auto still = rig.picture(screen);
+    rig.card().showCutoff(Cutoff{4000});
+    CHECK(areAlike(rig.picture(screen), there.picture(screen)));
+    CHECK_FALSE(areAlike(rig.picture(screen), still));
+    rig.card().showCutoff({});
+    CHECK(areAlike(rig.picture(screen), still));
+}
+
 TEST_CASE("the top of the curve stands right above the cap of Cutoff")
 {
     ToadRig rig;

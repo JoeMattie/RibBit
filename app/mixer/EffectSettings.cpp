@@ -57,6 +57,11 @@ juce::String tenthsOfHertz(int count)
     return (count % 10 == 0 ? juce::String(count / 10) : juce::String(count / 10.0, 1)) + " Hz";
 }
 
+juce::String hundredthsOfHertz(int count)
+{
+    return count % 10 == 0 ? tenthsOfHertz(count / 10) : juce::String(count / 100.0, 2) + " Hz";
+}
+
 juce::String tenthsOfSecond(int count)
 {
     return juce::String(count / 10.0, 1) + " s";
@@ -88,14 +93,15 @@ template <auto member>
 EffectSetting stepLength(const char* id, const char* name, const char* explanation)
 {
     using Kind = decltype(kindWith(member));
+    using Value = decltype(valueIn(member));
     return {id,
             name,
             explanation,
             0,
-            StepLength::count - 1,
+            Value::count - 1,
             [](const Effect& effect) { return (std::get<Kind>(effect).*member).place(); },
-            [](Effect& effect, int place) { std::get<Kind>(effect).*member = StepLength::at(place); },
-            [](int place) { return stepsText(StepLength::at(place)); }};
+            [](Effect& effect, int place) { std::get<Kind>(effect).*member = Value::at(place); },
+            [](int place) { return stepsText(Value::at(place)); }};
 }
 
 // A frequency goes from its lowest to its highest in notches that sound equally large.
@@ -279,6 +285,20 @@ EffectButton filterType(TrackFilter::Type type, const char* name, const char* ex
     return {"type", name, name, explanation, static_cast<int>(type)};
 }
 
+// It is in steps, or in hertz without Sync. Each has an amount of its own, as the speed of a pumper.
+EffectRow wobbleSpeed()
+{
+    auto inSteps = stepLength<&TrackFilter::steps>(
+        "speed_steps", "Speed",
+        "The time from one wave of Wobble to the next. It follows the tempo. Four steps are one beat");
+    inSteps.isShown = [](const Effect& effect) { return std::get<TrackFilter>(effect).sync; };
+    auto inHertz = setting<&TrackFilter::speed>("speed_hz", "Speed",
+                                                "How many waves of Wobble there are in a second, whatever the tempo is",
+                                                hundredthsOfHertz);
+    inHertz.isShown = [](const Effect& effect) { return !std::get<TrackFilter>(effect).sync; };
+    return {{inSteps, inHertz}};
+}
+
 EffectKind filter()
 {
     using Type = TrackFilter::Type;
@@ -301,6 +321,13 @@ EffectKind filter()
             {{gain}},
         },
         "Tracks go through this effect"};
+    result.notOnPedalYet = {
+        {{setting<&TrackFilter::wobble>("wobble", "Wobble",
+                                        "How far Cutoff swings up and down by itself. At 100% it goes 4 octaves each "
+                                        "way. Below 0% the wave is upside down",
+                                        signedPercent)}},
+        wobbleSpeed(),
+    };
     result.width = toadFilterWidth;
     result.pedal = toadFilter;
     result.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
@@ -574,10 +601,11 @@ EffectKind eq()
 
 const EffectSetting* sliderIn(const EffectKind& kind, const EffectControl& control)
 {
-    for (const auto& row : kind.rows)
-        for (const auto& setting : row.settings)
-            if (control.valueIn(kind.usual) && control.setting == setting.id)
-                return &setting;
+    for (const auto* rows : {&kind.rows, &kind.notOnPedalYet})
+        for (const auto& row : *rows)
+            for (const auto& setting : row.settings)
+                if (control.valueIn(kind.usual) && control.setting == setting.id)
+                    return &setting;
     return nullptr;
 }
 } // namespace
@@ -643,11 +671,11 @@ juce::String signedPercent(int amount)
     return sign + percent(std::abs(amount));
 }
 
-juce::String stepsText(StepLength length)
+juce::String stepsText(int twelfths)
 {
-    const int whole = length.twelfths() / StepLength::twelfthsInStep;
-    const auto* rest = [&length] {
-        switch (length.twelfths() % StepLength::twelfthsInStep) {
+    const int whole = twelfths / StepLength::twelfthsInStep;
+    const auto* rest = [twelfths] {
+        switch (twelfths % StepLength::twelfthsInStep) {
         case 3: return "¼";
         case 4: return "⅓";
         case 6: return "½";
@@ -657,7 +685,7 @@ juce::String stepsText(StepLength length)
         }
     }();
     return (whole > 0 ? juce::String{whole} : juce::String{}) + juce::String::fromUTF8(rest) +
-           (length <= StepLength{1} ? " step" : " steps");
+           (twelfths <= StepLength::twelfthsInStep ? " step" : " steps");
 }
 
 juce::String gainText(int halfDecibels)

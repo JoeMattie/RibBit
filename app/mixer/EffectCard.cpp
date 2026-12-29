@@ -326,6 +326,13 @@ void EffectCard::showTones(const HeardTones::Levels& levels, bool isHeard)
         repaint(pedal->screen);
 }
 
+void EffectCard::showCutoff(std::optional<Cutoff> cutoff)
+{
+    const bool isNew = std::exchange(sound.cutoff, cutoff) != cutoff;
+    if (isNew && std::holds_alternative<TrackFilter>(shown) && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
 void EffectCard::openMouth(bool isOpen)
 {
     if (std::exchange(sound.hasOpenMouth, isOpen) != isOpen && hasFrog() && pedal != nullptr)

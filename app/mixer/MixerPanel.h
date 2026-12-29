@@ -6,6 +6,7 @@
 #include "EffectPresetList.h"
 #include "EffectShelf.h"
 #include "GaugeNeedles.h"
+#include "HeardCutoffs.h"
 #include "HeardSquash.h"
 #include "HitsForTheEye.h"
 #include "LargeView.h"
@@ -151,6 +152,7 @@ private:
     void followHits(LiveEngine::Clock::time_point now);
     void followEchoes(LiveEngine::Clock::time_point now);
     void followRounds(LiveEngine::Clock::time_point now);
+    void followCutoffs(LiveEngine::Clock::time_point now);
     mixer::ViewOfPumper viewOfPumpers() const;
     void changeViewOfPumpers();
     bool isPlayingNow(LiveEngine::Clock::time_point now) const; // As the ears have it.
@@ -236,6 +238,7 @@ private:
     std::array<mixer::NeonLight, allEffectPlaceCount> neons;
     // Of the pumpers. They would take much of a small stack.
     std::vector<mixer::HeardRound> rounds = std::vector<mixer::HeardRound>(allEffectPlaceCount);
+    mixer::HeardCutoffs cutoffs;
     juce::TimedCallback meterPace{[this] { moveWithSound(); }};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanel)

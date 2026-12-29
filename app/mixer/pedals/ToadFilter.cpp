@@ -188,7 +188,9 @@ std::shared_ptr<const PedalDesign> toadFilter()
             const juce::Graphics::ScopedSaveState withoutClip{g};
             g.reduceClipRegion(edgeOfGlass());
             drawTones(g, sound.tones);
-            drawCurve(g, *filter, sound.sampleRate);
+            auto heard = *filter;
+            heard.cutoff = sound.cutoff.value_or(filter->cutoff);
+            drawCurve(g, heard, sound.sampleRate);
         }
         shine.draw(g, {46, 33});
     };

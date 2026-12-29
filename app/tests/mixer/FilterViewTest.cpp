@@ -4,6 +4,7 @@
 #include "../HiddenWindow.h"
 #include "EqRig.h"
 #include "FaderMouse.h"
+#include "InMadeUpTime.h"
 #include "PurpleEdge.h"
 #include "core/edit/AutomationCommands.h"
 #include "mixer/FilterCurve.h"
@@ -488,6 +489,89 @@ TEST_CASE("the curve of the filter ends where the sound device has no more tones
     rig.curve().setSampleRate(16000); // As with a headset that also has its microphone on.
     CHECK(hasCurveAt(7000));
     CHECK_FALSE(hasCurveAt(12000));
+}
+
+namespace {
+// A song plays, and its filter in FX 4 swings by two octaves to each side. It is as high for the first half of a wave.
+struct SwingingRig : test::InMadeUpTime<FilterRig> {
+    explicit SwingingRig(WobbleSteps steps, bool isLess = false)
+    {
+        panel->showsLessMovement = [isLess] { return isLess; };
+        auto song = app.editor.song();
+        song.identity = Identity{};
+        song.effects[3] = TrackFilter{.wobble = Wobble{50}, .shape = TrackFilter::Shape::square, .steps = steps};
+        song.tracks[0].sends[3] = Volume{100};
+        play(song);
+        open();
+        standing = pictures();
+    }
+
+    bool hasCurveOf(int cutoff)
+    {
+        const int hertz = cutoff * 3 / 2;
+        const auto place = plot().placeOf(hertz, mixer::loudnessAt(with(cutoff, 20), hertz, 48000)).toInt();
+        return isNear(drawn().getPixelAt(place.x, place.y), look::colour::active);
+    }
+    // Of the large view, and of the screen of the pedal.
+    std::vector<juce::Image> pictures()
+    {
+        auto& card = find<mixer::EffectCard>(*panel, "FX 4");
+        return {drawn(), card.createComponentSnapshot(mixer::toadFilter()->screen)};
+    }
+    static bool areAlike(const juce::Image& one, const juce::Image& other)
+    {
+        for (int y = 0; y < one.getHeight(); ++y)
+            for (int x = 0; x < one.getWidth(); ++x)
+                if (one.getPixelAt(x, y) != other.getPixelAt(x, y))
+                    return false;
+        return true;
+    }
+
+    std::vector<juce::Image> standing;
+};
+} // namespace
+
+TEST_CASE("the curve of a filter swings around its point with Wobble, on the pedal too, and stands still after Stop")
+{
+    SwingingRig rig{WobbleSteps{16}}; // Two seconds for a wave.
+    const auto song = rig.app.editor.song();
+    const auto point = rig.point();
+    REQUIRE(rig.hasCurveOf(1000));
+    rig.hear(500);
+    CHECK(rig.hasCurveOf(4000));
+    CHECK_FALSE(rig.hasCurveOf(1000));
+    const auto high = rig.pictures();
+    rig.hear(1000);
+    CHECK(rig.hasCurveOf(250));
+    const auto low = rig.pictures();
+    CHECK(rig.point() == point);
+    CHECK(rig.app.editor.song() == song);
+    CHECK_FALSE(SwingingRig::areAlike(high[1], low[1]));
+    CHECK_FALSE(SwingingRig::areAlike(high[1], rig.standing[1]));
+
+    rig.app.workspace.togglePlay();
+    rig.hear(1000);
+    CHECK(rig.hasCurveOf(1000));
+    CHECK(SwingingRig::areAlike(rig.pictures()[1], rig.standing[1]));
+}
+
+TEST_CASE("the curve of a filter stands still with less movement, and while its waves are too fast to follow")
+{
+    std::optional<SwingingRig> rig;
+    SUBCASE("with less movement")
+    {
+        rig.emplace(WobbleSteps{16}, true);
+    }
+    SUBCASE("with four waves in a second")
+    {
+        rig.emplace(WobbleSteps{2});
+    }
+    for (int look = 0; look < 8; ++look) {
+        rig->hear(150);
+        const auto now = rig->pictures();
+        CHECK(SwingingRig::areAlike(now[0], rig->standing[0]));
+        CHECK(SwingingRig::areAlike(now[1], rig->standing[1]));
+    }
 }
 
 TEST_CASE("the tones that the filter lets through move behind its curve, and only while the large view is open")

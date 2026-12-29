@@ -58,14 +58,15 @@ template <auto member>
 constexpr EffectControl stepLength(std::string_view kind, std::string_view setting, int songVersion)
 {
     using Kind = decltype(kindWith(member));
-    return {kind, setting, 0, StepLength::count - 1, SlideBy::jump, songVersion,
+    using Value = decltype(valueWith(member));
+    return {kind, setting, 0, Value::count - 1, SlideBy::jump, songVersion,
         [](const Effect& effect) {
             const auto* found = std::get_if<Kind>(&effect);
             return found ? std::optional((found->*member).place()) : std::nullopt;
         },
         [](Effect& effect, int value) {
             if (auto* found = std::get_if<Kind>(&effect))
-                found->*member = StepLength::at(value);
+                found->*member = Value::at(value);
         },
         1, {}, true};
 }
@@ -73,6 +74,7 @@ constexpr EffectControl stepLength(std::string_view kind, std::string_view setti
 constexpr std::array<std::string_view, 2> offAndOn{"off", "on"};
 constexpr std::array<std::string_view, 3> filterTypes{"low", "band", "high"}; // As in TrackFilter::Type.
 constexpr std::array<std::string_view, 2> filterSlopes{"12", "24"};           // As in TrackFilter::Slope.
+constexpr std::array<std::string_view, 4> wobbleShapes{"sine", "ramp", "square", "random"}; // As in TrackFilter::Shape.
 /// As in EqBand::Type.
 constexpr std::array<std::string_view, 7> bandTypes{
     "off", "bell", "low_pass", "high_pass", "band_pass", "low_shelf", "high_shelf"};
@@ -163,6 +165,11 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&TrackFilter::cutoff>("filter", "cutoff", SlideBy::octaves),
     control<&TrackFilter::resonance>("filter", "resonance", SlideBy::even),
     control<&TrackFilter::gain>("filter", "gain", SlideBy::even, 2, filterGainVersion),
+    control<&TrackFilter::wobble>("filter", "wobble", SlideBy::even, 1, filterWobbleVersion),
+    choice<&TrackFilter::shape, wobbleShapes>("filter", "shape", filterWobbleVersion),
+    stepLength<&TrackFilter::steps>("filter", "speed_steps", filterWobbleVersion),
+    control<&TrackFilter::speed>("filter", "speed_hz", SlideBy::octaves, 100, filterWobbleVersion),
+    choice<&TrackFilter::sync, offAndOn>("filter", "sync", filterWobbleVersion),
     choice<&Eq::isOn, offAndOn>("eq", "on"),
     typeOfBand<0>("band.1.type"),
     ofBand<0, &EqBand::frequency>("band.1.frequency", SlideBy::octaves),
@@ -248,7 +255,7 @@ constexpr std::array<EffectControl, effectControlCount> all{
 ControlValue EffectControl::stored(int value) const
 {
     if (isStepLength)
-        return StepLength::at(value).inSteps();
+        return WobbleSteps::at(value).inSteps();
     if (words.empty())
         return static_cast<double>(value) / partsInOne;
     return std::string(words[static_cast<std::size_t>(value)]);
@@ -262,9 +269,9 @@ std::optional<int> EffectControl::from(const ControlValue& stored) const
     }
     const auto* number = std::get_if<double>(&stored);
     if (isStepLength) {
-        const bool isInList =
-            number && *number >= StepLength::shortest().inSteps() && *number <= StepLength::longest().inSteps();
-        return isInList ? std::optional(StepLength::nearest(*number).place()) : std::nullopt;
+        const bool isInList = number && *number >= WobbleSteps::at(lowest).inSteps()
+            && *number <= WobbleSteps::at(highest).inSteps();
+        return isInList ? std::optional(WobbleSteps::nearest(*number).place()) : std::nullopt;
     }
     const double parts = number ? *number * partsInOne : 0.0;
     const bool fits = number && words.empty() && parts >= lowest && parts <= highest;

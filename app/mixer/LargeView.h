@@ -22,6 +22,9 @@ public:
     virtual void show(const Effect&) = 0; // Always of the kind that the view belongs to.
     virtual void moveWithSound() = 0;     // Called for each picture while it is open.
 
+    // For a filter: where its cutoff is while it swings, as on its pedal. Empty while it stands still.
+    virtual void showCutoff(std::optional<Cutoff>) {}
+
     // For an effect with several bands. The pedal and the picture always show the same one.
     virtual void chooseBand(int) {}
 };

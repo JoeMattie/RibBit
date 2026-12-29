@@ -368,6 +368,27 @@ TEST_CASE("a note says the same of the two Speeds of a pumper")
           juce::StringArray{inSteps + " (only with Sync on)", inHertz, "FX 3 Pumper, Speed sync: Off"});
 }
 
+TEST_CASE("a note gives Wobble of a filter with its sign and Shape as a word, and says which Speed counts")
+{
+    const ControlChanges all{{"effect.3.filter.wobble", -40.0},
+                             {"effect.3.filter.shape", std::string{"random"}},
+                             {"effect.3.filter.speed_steps", 64.0},
+                             {"effect.3.filter.speed_hz", 0.25}};
+    const auto lines = [&all](bool isSynced) {
+        Song song;
+        song.effects[2] = TrackFilter{.sync = isSynced};
+        juce::StringArray found;
+        for (const auto& change : textOf(all, song))
+            found.add(inOneLine(change));
+        return found;
+    };
+    const auto wobble = "FX 3 Filter, Wobble: " + juce::String::charToString(0x2212) + "40%";
+    const juce::String shape{"FX 3 Filter, Shape: Random"};
+    const juce::String inSteps{"FX 3 Filter, Speed: 64 steps"}, inHertz{"FX 3 Filter, Speed: 0.25 Hz"};
+    CHECK(lines(true) == juce::StringArray{wobble, shape, inSteps, inHertz + " (only with Sync off)"});
+    CHECK(lines(false) == juce::StringArray{wobble, shape, inSteps + " (only with Sync on)", inHertz});
+}
+
 TEST_CASE("a note says the same of the two Speeds of a tremolo, also on Master")
 {
     const ControlChanges both{{"effect.3.tremolo.speed_steps", 3.0}, {"effect.3.tremolo.speed_hz", 6.5}};
@@ -477,6 +498,9 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"track.6.send_3", 1.0}}) == "FX 3");
     CHECK(shortTextOf({{"effect.6.filter.resonance", 1.0}}) == "Reso");
     CHECK(shortTextOf({{"effect.6.filter.slope", std::string("24")}}) == "24 dB");
+    CHECK(shortTextOf({{"effect.6.filter.wobble", 1.0}}) == "Wobble");
+    CHECK(shortTextOf({{"effect.6.filter.shape", std::string("ramp")}}) == "Shape");
+    CHECK(shortTextOf({{"effect.6.filter.sync", std::string("off")}}) == "Sync");
     CHECK(shortTextOf({{"effect.6.reverb.low_cut", 100.0}}) == "Lo cut");
     CHECK(shortTextOf({{"effect.6.eq.band.2.frequency", 100.0}}) == "Freq");
     CHECK(shortTextOf({{"effect.6.eq.band.2.gain", 1.0}}) == "Gain");

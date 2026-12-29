@@ -64,6 +64,12 @@ void FilterCurve::showTones(const HeardTones::Levels& levels)
     repaint(plot().area().getSmallestIntegerContainer());
 }
 
+void FilterCurve::showCutoff(std::optional<Cutoff> cutoff)
+{
+    if (std::exchange(swinging, cutoff) != cutoff)
+        repaint(plot().area().getSmallestIntegerContainer());
+}
+
 void FilterCurve::setSampleRate(double rate)
 {
     if (!juce::exactlyEqual(std::exchange(sampleRate, rate), rate))
@@ -228,8 +234,10 @@ juce::Path FilterCurve::curveIn(const TonePlot& ground) const
     constexpr float step = 2;
     const auto area = ground.area();
     const double highest = 0.499 * sampleRate; // Nothing above half of it can sound, so the curve ends there.
+    auto heard = shown;
+    heard.cutoff = swinging.value_or(shown.cutoff);
     const auto pointAt = [&](float x) {
-        const auto y = ground.yOf(loudnessAt(shown, ground.hertzAt(x), sampleRate));
+        const auto y = ground.yOf(loudnessAt(heard, ground.hertzAt(x), sampleRate));
         return juce::Point{x, juce::jlimit(area.getY() - 4, area.getBottom() + 4, y)};
     };
     juce::Path curve;

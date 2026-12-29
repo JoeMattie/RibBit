@@ -103,7 +103,7 @@ std::vector<Effect> oneOfEach()
         band.gain = EqGain{12};
     }
     return {Delay{}, Reverb{}, eq, Compressor{.threshold = CompressorThreshold{-30}},
-        TrackFilter{.cutoff = Cutoff{2000}}, // The pumper goes down in the middle of the note.
+        TrackFilter{.cutoff = Cutoff{2000}, .wobble = Wobble{50}}, // The pumper goes down in the middle of the note.
         Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{30}},
         TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}},
         Amp{.gain = AmpGain{80},
@@ -154,9 +154,9 @@ TEST_CASE("whatever an automation note changes in the mixer, a note on its step 
         count += static_cast<int>(all.size());
         heard += heardOnStepOfNote(song, all);
     }
-    // Gap in steps counts only with Sync, and the Speeds of a pumper and a tremolo in hertz only without.
+    // Gap in steps counts only with Sync, and the Speeds of a filter, a pumper and a tremolo in hertz only without.
     // A Bell has no slope and no shift.
-    CHECK(heard >= count - 3 - 2 * Eq::bandCount);
+    CHECK(heard >= count - 4 - 2 * Eq::bandCount);
 }
 
 TEST_CASE("a note on the step of a change also begins with the volume, MUTE and SOLO of its four tracks")
@@ -235,7 +235,7 @@ TEST_CASE("a note also has what an automation note on its step changes in the ef
         heard += heardOnStepOfNote(song, all);
     }
     CHECK(count == static_cast<int>(effectControlCount));
-    CHECK(heard >= count - 3 - 2 * Eq::bandCount); // As in the rack.
+    CHECK(heard >= count - 4 - 2 * Eq::bandCount); // As in the rack.
 }
 
 TEST_CASE("an echo that opens on a step gets only the last 5 ms of the note before, and it shuts as late")
