@@ -61,7 +61,7 @@ void EffectRack::filter(const TrackBlocks& tracks,
     const HeardRack& wanted,
     const std::optional<PlaceInPattern>& place,
     double stepFrames,
-    WatchedSound* watchedSound,
+    WatchedSounds* watchedSounds,
     WatchedPlaces* watchedCompressors,
     WatchedCompressor* watchedCompressor,
     WatchedPlaces* watchedGates,
@@ -77,7 +77,6 @@ void EffectRack::filter(const TrackBlocks& tracks,
         passage.follow(wanted.effects[number], amounts, stepFrames);
         if (startsAfresh)
             isQuiet = passage.arriveInSilence(isQuiet);
-        const bool isSoundOnScreen = watchedSound != nullptr && watchedSound->isWatched(number);
         const bool isCompressorOnScreen = watchedCompressor != nullptr && watchedCompressor->isWatched(number);
         // One that is switched off or taken out still lets go, but does nothing any more to what is heard.
         const bool showsSquash =
@@ -94,7 +93,7 @@ void EffectRack::filter(const TrackBlocks& tracks,
         float loudestOfAmp = 0;
         passage.letThrough(tracks,
             place,
-            isSoundOnScreen ? watchedSound : nullptr,
+            watchedSounds != nullptr ? watchedSounds->watchersOf(number) : SoundToScreen{},
             showsSquash ? &squash : nullptr,
             isCompressorOnScreen ? watchedCompressor : nullptr,
             showsDoors ? &opening : nullptr,
@@ -149,15 +148,15 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
 
 void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     const std::optional<PlaceInPattern>& place,
-    WatchedSound* watchedSound,
+    SoundToScreen soundToScreen,
     Squash* shown,
     WatchedCompressor* watchedCompressor,
     Opening* shownDoors,
     float* loudestOfAmp)
 {
     // While one of the two takes the place of the other, both sound for a moment. The picture gets only the new one.
-    filter.letThrough(tracks, eq.hasLeft() ? watchedSound : nullptr);
-    eq.letThrough(tracks, filter.hasLeft() ? watchedSound : nullptr);
+    filter.letThrough(tracks, eq.hasLeft() ? soundToScreen : SoundToScreen{});
+    eq.letThrough(tracks, filter.hasLeft() ? soundToScreen : SoundToScreen{});
     compressor.letThrough(tracks, shown, watchedCompressor);
     tubeDrive.letThrough(tracks);
     pumper.letThrough(tracks, place, shown);

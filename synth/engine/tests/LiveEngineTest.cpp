@@ -173,6 +173,39 @@ TEST_CASE("what comes out of an EQ or a filter goes to the screen only while tha
     CHECK(watched.framesHeard() == 960);
 }
 
+TEST_CASE("the pedals of several EQs and filters show their sound beside a large view, which goes on")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(0, TrackFilter{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Eq{})).ok());
+    REQUIRE(editor.apply(setMasterEffect(1, TrackFilter{})).ok());
+    for (const int place : {0, 3})
+        REQUIRE(editor.apply(setSend(2, place, Volume{100})).ok());
+    Rig rig(editor);
+    rig.engine.play({0, 0});
+    rig.engine.watchedSound().watch(3);
+    for (const int number : {0, 3})
+        rig.engine.watchedSoundOnPedal(number).watch(number);
+    rig.engine.watchedSoundOnPedal(1).watch(effectPlaceCount + 1);
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    CHECK(allocationsOnThisThread() == before);
+    CHECK(rig.engine.watchedSound().framesHeard() == 480);
+    for (const int number : {0, 1, 3}) {
+        CAPTURE(number);
+        CHECK(rig.engine.watchedSoundOnPedal(number).framesHeard() == 480);
+        std::vector<float> left(480), right(480);
+        rig.engine.watchedSoundOnPedal(number).copyNewest({left, right});
+        CHECK(std::ranges::any_of(left, [](float sample) { return std::abs(sample) > 0.01f; }));
+    }
+
+    rig.engine.watchedSoundOnPedal(3).watch(std::nullopt);
+    rig.loudestOf(480);
+    CHECK(rig.engine.watchedSoundOnPedal(3).framesHeard() == 480);
+    CHECK(rig.engine.watchedSound().framesHeard() == 960);
+}
+
 TEST_CASE("nothing more goes to the screen once the watched EQ or filter is off, replaced or without a track")
 {
     const std::array ends{switchEffect(3, false), setEffect(3, Delay{}), setSend(2, 3, Volume{0})};

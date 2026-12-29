@@ -265,6 +265,7 @@ TEST_CASE("the EQ or the filter on screen is always one of the song in view")
     const Song song = with(ofFirst, songWithNotes(40));
     Rig rig(song);
     rig.engine.watchedSound().watch(3);
+    rig.engine.watchedSoundOnPedal(3).watch(3);
     rig.engine.play(startOfSong(song));
     rig.sound.hear(rig.engine);
     const std::uint64_t framesOfFirst = rig.engine.watchedSound().framesHeard();
@@ -279,13 +280,16 @@ TEST_CASE("the EQ or the filter on screen is always one of the song in view")
     rig.engine.keyDown(0, Note{});
     rig.sound.hear(rig.engine);
     CHECK(rig.engine.watchedSound().framesHeard() == whileSilent + blockFrames);
+    CHECK(rig.engine.watchedSoundOnPedal(3).framesHeard() == whileSilent + blockFrames);
 
     rig.engine.changeSongs();
     CHECK(rig.engine.watchedSound().place() == 3);
     CHECK(rig.engine.watchedSound().framesHeard() == framesOfFirst);
+    CHECK(rig.engine.watchedSoundOnPedal(3).framesHeard() == framesOfFirst);
     rig.engine.watchedSound().watch(std::nullopt);
     rig.engine.changeSongs();
     CHECK_FALSE(rig.engine.watchedSound().place().has_value());
+    CHECK(rig.engine.watchedSoundOnPedal(3).place() == 3);
 }
 
 TEST_CASE("the compressor on screen is always one of the song in view")

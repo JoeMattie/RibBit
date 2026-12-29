@@ -43,7 +43,7 @@ public:
         const HeardRack& wanted,
         const std::optional<PlaceInPattern>& place,
         double stepFrames,
-        WatchedSound* watchedSound = nullptr,
+        WatchedSounds* watchedSounds = nullptr,
         WatchedPlaces* watchedCompressors = nullptr,
         WatchedCompressor* watchedCompressor = nullptr,
         WatchedPlaces* watchedGates = nullptr,
@@ -121,7 +121,7 @@ public:
         /// `loudestOfAmp` is as in AmpEffect.
         void letThrough(const TrackBlocks& tracks,
             const std::optional<PlaceInPattern>& place,
-            WatchedSound* watchedSound = nullptr,
+            SoundToScreen soundToScreen = {},
             Squash* shown = nullptr,
             WatchedCompressor* watchedCompressor = nullptr,
             Opening* shownDoors = nullptr,
