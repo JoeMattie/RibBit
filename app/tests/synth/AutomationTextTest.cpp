@@ -207,6 +207,34 @@ TEST_CASE("a note says that its Gain needs a Shelf or a Bell when another note m
     CHECK(lineOf(gain) == withRemark);
 }
 
+TEST_CASE("for the Gain in an EQ of four tracks, a note counts whose own names mean these four")
+{
+    Song song;
+    song.trackGroups[1].effects[0] = Eq{};
+    song.patterns = {Pattern{.id = patternWithNumber(0)}, Pattern{.id = patternWithNumber(1)}};
+    auto& other = song.patterns[1].automation[{2, 5}].changes;
+    const auto hasRemark = [&song] {
+        const auto line = inOneLine(textOf({{"group.2.effect.1.eq.band.1.gain", 3.0}}, song).front());
+        REQUIRE(line.startsWith("Tracks 5-8 FX 1 EQ, band 1 Gain: +3.0 dB"));
+        return line.endsWith("(only with Shelf or Bell)");
+    };
+    const std::string pass = "pass";
+    other = {{"group.2.effect.1.eq.band.1.type", pass}};
+    CHECK(hasRemark());
+    other = {{"group.3.effect.1.eq.band.1.type", pass}};
+    CHECK_FALSE(hasRemark());
+
+    other = {{"own_group.effect.1.eq.band.1.type", pass}};
+    song.order = {Column::with(patternWithNumber(0), 1)};
+    CHECK_FALSE(hasRemark()); // It plays nowhere.
+    song.order.push_back(Column::with(patternWithNumber(1), 2));
+    CHECK_FALSE(hasRemark());
+    song.order.push_back(Column::with(patternWithNumber(1), 1));
+    CHECK(hasRemark());
+    other = {{"own_group.effect.2.eq.band.1.type", pass}};
+    CHECK_FALSE(hasRemark());
+}
+
 TEST_CASE("a note says which of its Gaps counts only with Sync, and which only without")
 {
     const auto lines = [](bool isSynced, const ControlChanges& changes) {

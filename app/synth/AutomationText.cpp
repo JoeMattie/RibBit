@@ -317,18 +317,29 @@ bool canBePass(const ControlName& gain, const mixer::EffectSetting& slider, cons
     if (!type || ofThisNote.contains(type->text()))
         return false;
     const auto& control = effectControls()[*findEffectControl(type->kind, type->setting)];
-    const auto makesPass = [&, name = type->text()](const auto& placed) {
-        const auto& changes = placed.second.changes;
-        const auto change = changes.find(name);
-        const auto number = change != changes.end() ? control.from(change->second) : std::nullopt;
-        if (!number)
-            return false;
-        auto after = effect;
-        control.write(after, *number);
-        return !slider.counts(after);
+    const auto makesPass = [&](const Pattern& pattern, const ControlName& typeInNote) {
+        return std::ranges::any_of(pattern.automation, [&, name = typeInNote.text()](const auto& placed) {
+            const auto& changes = placed.second.changes;
+            const auto change = changes.find(name);
+            const auto number = change != changes.end() ? control.from(change->second) : std::nullopt;
+            if (!number)
+                return false;
+            auto after = effect;
+            control.write(after, *number);
+            return !slider.counts(after);
+        });
     };
-    return std::ranges::any_of(
-        song.patterns, [&](const Pattern& pattern) { return std::ranges::any_of(pattern.automation, makesPass); });
+    if (std::ranges::any_of(song.patterns, [&](const Pattern& pattern) { return makesPass(pattern, *type); }))
+        return true;
+    if (type->group == 0)
+        return false;
+    // The own name of an effect of four tracks means these four only where the pattern plays on them.
+    const int row = type->group - 1;
+    return std::ranges::any_of(song.order, [&](const Column& column) {
+        const auto id = column.at(row);
+        const auto* pattern = id ? song.findPattern(*id) : nullptr;
+        return pattern != nullptr && makesPass(*pattern, type->ownOf(row));
+    });
 }
 
 // Another effect can stand in the place now, or none. A reverb has two Gaps and a pumper has two Speeds, of which Sync
