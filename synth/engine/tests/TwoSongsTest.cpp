@@ -395,7 +395,8 @@ TEST_CASE("what the effects do on screen is always that of the song in view")
     CHECK(rig.engine.takeGateOpenings()[4] == 1);
     CHECK(rig.engine.takeLoudnessIn()[effectPlaceCount + 1] > 0);
     CHECK(rig.engine.takeIntoDelays().left[effectPlaceCount + 2] > 0);
-    CHECK(placeInRound().has_value());
+    const auto placeBefore = placeInRound();
+    CHECK(placeBefore.has_value());
 
     rig.openSecond(withAll(songWithNotes(60), 5));
     CHECK(isNothing());
@@ -433,6 +434,7 @@ TEST_CASE("what the effects do on screen is always that of the song in view")
     CHECK(gatesOfFirst[4] == 1);
     CHECK(gatesOfFirst[7] == 0);
     CHECK(placeInRound().has_value());
+    CHECK(placeInRound() != placeBefore); // It has gone on with the song.
     const LoudnessIntoPlaces drivesOfFirst = rig.engine.takeLoudnessIn();
     CHECK(drivesOfFirst[effectPlaceCount + 1] > 0);
     CHECK(drivesOfFirst[effectPlaceCount + 2] == 0);

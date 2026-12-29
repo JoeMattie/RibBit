@@ -667,15 +667,15 @@ TEST_CASE("the screen gets how loud the sound comes in at each place of a round,
         Playing playing({.depth = PumperDepth{100}}, songWithFourPatterns(), direction);
         playing.isOnScreen = true;
         playing.amounts = allTracks(0.5f);
-        Sound sound;
+        const bool isForwards = direction == PlayDirection::forwards;
+        playing.level = 0;
+        playing.play(isForwards ? 0 : 3 * step); // To the first beat.
         for (int quarter = 0; quarter < 8; ++quarter) { // Loud in the first one after a beat.
             playing.level = quarter % 4 == 0 ? 1.0f : 0.25f;
-            for (int slice = 0; slice < step / 480; ++slice)
-                playing.playSlice(sound, 480);
+            playing.play(step);
         }
         const WatchedRound::Seen seen = playing.round.look();
         CHECK(seen.seconds == doctest::Approx(0.5));
-        const bool isForwards = direction == PlayDirection::forwards;
         CHECK(seen.share.value() == doctest::Approx(isForwards ? 1 : 0).epsilon(0.01));
         const auto loudnessAfter = [&](int points) { // As the song goes.
             return seen.loudness[static_cast<std::size_t>(isForwards ? points : WatchedRound::pointCount - 1 - points)];

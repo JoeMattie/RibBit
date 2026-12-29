@@ -54,13 +54,13 @@ TEST_CASE("the line of the pump view goes down at both marks of the beat, and th
         CHECK(seen.at(mark, 1) == 3);
         CHECK(seen.at(mark, 7) == 1); // The faint points below.
         CHECK(seen.at(mark, 8) == 0);
-        CHECK(seen.line(mark) == 19);
+        CHECK(seen.at(mark, 19) == 3);
         CHECK(seen.line(mark + 8) == 19);
     }
     CHECK(seen.line(beat + 26) == 3);
     CHECK(seen.line(beat - 3) == 3);
     CHECK(seen.count(2) == 0);
-    CHECK(seen.count(1) == 2 * 8);
+    CHECK(seen.count(1) == 2 * 5); // On its way down, the line covers the others.
     for (int column = 0; column < PointScreen::columns; ++column)
         CHECK(seen.line(column) >= 3);
     CHECK(Seen{{.depth = PumperDepth{0}}}.line(beat) == 3);
@@ -98,14 +98,14 @@ TEST_CASE("the sound in the pump view is faint where the pumping takes it away, 
     CHECK(after.at(beat + 5, 5) == 2); // What was buried can be heard.
     CHECK(after.at(beat + 30, 5) == 1);
     CHECK(after.at(beat, 0) == 3); // The marks stay.
-    CHECK(after.line(beat + 24) == 19);
+    CHECK(after.at(beat + 24, 19) == 3);
 
     round.loudness.fill(0);
-    round.loudness[30] = 0.5f; // One point is one bar, and half as loud is half as high.
+    round.loudness[30] = 0.4f; // One point is one bar.
     const Seen one = withSound(wide);
-    CHECK(one.count(2) == 9);
-    CHECK(one.at(beat + 30, 11) == 2);
-    CHECK(one.at(beat + 30, 10) == 0);
+    CHECK(one.count(2) == 7);
+    CHECK(one.at(beat + 30, 13) == 2);
+    CHECK(one.at(beat + 30, 12) == 0);
     round.loudness[30] = 0;
     round.loudness[40] = 1; // A piece of the round before is at the left.
     CHECK(withSound(wide).count(2) == 2 * 16); // One point of each bar is on the line.

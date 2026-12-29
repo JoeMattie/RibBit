@@ -44,10 +44,10 @@ TEST_CASE("the loudest point of the last three rounds fills the height, and next
 {
     HeardRound round;
     auto now = beginning;
-    const auto play = [&](float loudness) { // One round, in two looks.
-        round.update(at(0, loudness), now += 250ms, 0);
-        round.update(at(30, loudness), now += 250ms, 0);
-        return round.picture(showsPlace).loudness[30];
+    const auto play = [&](float loudness) { // One round.
+        for (const int point : {0, 20, 40})
+            round.update(at(point, loudness), now += 150ms, 0);
+        return round.picture(showsPlace).loudness[40];
     };
     CHECK(play(0.8f) == 1);
     CHECK(play(0.2f) == doctest::Approx(0.25));

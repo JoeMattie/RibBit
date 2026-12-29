@@ -78,6 +78,11 @@ struct StereoRig : test::MixerRig {
         window.click(control, time += 1000);
         settle();
     }
+    void takeHandAway() // From what is lit below it.
+    {
+        window.releaseAt(card(), {225, 135}, time += 10);
+        settle();
+    }
     void pressDial(juce::Point<float> place = onDial(0))
     {
         pressed = hand = place;
@@ -515,10 +520,12 @@ TEST_CASE("the dial stands out while the effect is on, and a click on it brings 
     }
     SUBCASE("it goes with whatever else switches the effect")
     {
-        rig.set(Pumper{.isOn = false});
-        CHECK(dial.height() != in);
+        rig.click(onDial(180));
         test::letTimeGoBy(wholeWay);
-        CHECK(dial.height() == in);
+        rig.undo();
+        CHECK(dial.height() != out);
+        test::letTimeGoBy(wholeWay);
+        CHECK(dial.height() == out);
     }
     SUBCASE("with less movement, it is there at once")
     {
@@ -732,9 +739,10 @@ TEST_CASE("the keyboard and screen readers reach all seven settings, each with i
     auto& parent = *rig.stereo().getParentComponent();
     juce::StringArray order;
     for (auto* control : parent.createKeyboardFocusTraverser()->getAllComponents(&parent))
-        order.add(control->getTitle().fromFirstOccurrenceOf("FX 1 Pumper ", false, false));
-    CHECK(order.joinIntoString(", ") == "Depth, Speed, Speed sync, Attack, Hold, Release, Shape, Shift");
-    CHECK_FALSE(rig.stereo().isAccessible()); // Dial, pad and value would only say all of it once more.
+        order.add(control->getTitle().replace("FX 1 Pumper ", "").replace("FX 1 ", ""));
+    CHECK(order.joinIntoString(", ") == "Depth, Speed, Speed sync, Attack, Hold, Release, Shape, Shift, View");
+    for (const auto* part : std::initializer_list<juce::Component*>{&rig.stereo().dial, &rig.stereo().pad})
+        CHECK_FALSE(part->isAccessible()); // They would only say all of it once more.
     for (const auto& name : keyNames) {
         CAPTURE(name);
         auto& key = rig.key(name);
@@ -1304,6 +1312,7 @@ TEST_CASE("View changes the picture on the screen of each pumper, and that is no
     rig.click(keyView);
     CHECK(areAlike(rig.picture(DancingRig::noBars), pump));
     CHECK(areAlike(ofOther(), pump));
+    rig.takeHandAway();
     CHECK_FALSE(areAlike(rig.picture(fieldOfView), darkKey));
     CHECK(rig.stereo().view.getToggleState());
     CHECK(rig.app.editor.song() == song);
@@ -1318,6 +1327,7 @@ TEST_CASE("View changes the picture on the screen of each pumper, and that is no
 
     rig.click(keyView);
     CHECK(areAlike(rig.picture(DancingRig::noBars), frogs));
+    rig.takeHandAway();
     CHECK(areAlike(rig.picture(fieldOfView), darkKey));
 }
 
@@ -1327,6 +1337,7 @@ TEST_CASE("while a pumper is off, its screen and View are dark, and a click on V
     test::letTimeGoBy(160); // The dial goes in.
     const auto screen = rig.picture(mixer::stereoPumper()->screen), key = rig.picture(fieldOfView);
     rig.click(keyView);
+    rig.takeHandAway();
     CHECK(rig.pumper() == Pumper{.isOn = false});
     CHECK(rig.stereo().view.getToggleState());
     CHECK(areAlike(rig.picture(mixer::stereoPumper()->screen), screen));
