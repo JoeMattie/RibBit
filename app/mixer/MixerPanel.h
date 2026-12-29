@@ -125,6 +125,10 @@ private:
     void showEffect(int place);
     void press(const ControlName&, const ControlValue&);
     void press(int place, const mixer::EffectButton&);
+    void pressFreeze(int place, bool isOn);
+    void followFreezes();
+    bool isFrozen(int place) const;
+    Effect shownAt(int place) const;
     void beginOrGoOn(const juce::Component& slider);
     void showWhatIsInNote();
     void grab();
@@ -136,7 +140,7 @@ private:
     void heardControlsMoved() override;
     void otherSongInView() override { motion.changeSongs(); }
     void showSong();
-    void showEffects(const Song&);
+    void showEffects();
     void showOnShelf(mixer::EffectShelf::ChangedBy);
     void moveWithSound();
     void followSquash(LiveEngine::Clock::time_point now);

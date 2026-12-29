@@ -78,6 +78,8 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardReverb::gapSync>,
     write<&HeardReverb::lowCut>,
     write<&HeardReverb::highCut>,
+    write<&HeardReverb::shimmer>,
+    write<&HeardReverb::duck>,
     write<&HeardReverb::volume>,
     write<&HeardReverb::isFrozen>,
     write<&HeardFilter::isOn>,

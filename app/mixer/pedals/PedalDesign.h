@@ -58,6 +58,7 @@ struct PedalDesign {
     struct Button {
         juce::Rectangle<int> field;
         juce::Rectangle<float> face;
+        std::optional<PedalPicture> on = {}, off = {}; // For one that does not look like the others.
     };
     // A tube with light in it, and all that this light falls on. It lies over the dark body while the effect is on.
     struct Neon {

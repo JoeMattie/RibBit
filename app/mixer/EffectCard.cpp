@@ -321,9 +321,15 @@ void EffectCard::showHeldBack(float decibels)
         repaint(pedal->screen);
 }
 
+bool EffectCard::isFrozen() const
+{
+    const auto* reverb = std::get_if<Reverb>(&shown);
+    return reverb != nullptr && reverb->isFrozen;
+}
+
 void EffectCard::swimOn(double seconds)
 {
-    if (!hasOcean() || !isSwitchedOn(shown) || pedal == nullptr)
+    if (!hasOcean() || !isSwitchedOn(shown) || isFrozen() || pedal == nullptr)
         return;
     sound.swum += seconds;
     repaint(pedal->screen);

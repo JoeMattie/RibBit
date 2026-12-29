@@ -377,6 +377,22 @@ TEST_CASE("On, the types of a filter and Sync go into an armed note, also what i
     tremolo.checkSettingsStay();
 }
 
+TEST_CASE("Freeze goes into an armed note as on or off, and its key shows what the note has")
+{
+    ArmedMixer rig{Reverb{}};
+    auto& freeze = rig.effectButton("FX 1 Reverb Freeze");
+    for (const std::string value : {"on", "off"}) {
+        click(*rig.panel, "FX 1 Reverb Freeze");
+        rig.deliverChanges();
+        CHECK(rig.changes() == ControlChanges{{"effect.1.reverb.freeze", value}});
+        CHECK(freeze.getToggleState() == (value == "on"));
+    }
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(freeze.getToggleState());
+    rig.checkSettingsStay();
+}
+
 TEST_CASE("Ping-pong of a delay goes into an armed note")
 {
     ArmedMixer rig{Delay{}};

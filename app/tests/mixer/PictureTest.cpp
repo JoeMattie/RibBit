@@ -524,6 +524,57 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
     window.releaseAt(lever, {12, 21}, 1020);
 }
 
+TEST_CASE("pictures of a reverb while a song plays, before Freeze and with it")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    Song song = songForLargeViews();
+    song.effects = {Delay{}, Reverb{.length = ReverbLength{2600}, .duck = DuckAmount{40}, .shimmer = ShimmerAmount{30}},
+                    Compressor{}, TubeDrive{}};
+    song.tracks[0].sends[1] = Volume{100};
+    song.tracks[1].sends[1] = Volume{60};
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    page.setSize(1280, 800);
+    buttonWithText(page, "Mixer").onClick();
+    const auto playOn = [&] {
+        for (int picture = 0; picture < 20; ++picture) {
+            rig.run(2400);
+            test::letTimeGoBy(50);
+        }
+        rig.deliverChanges();
+    };
+    const auto keep = [&](const juce::String& moment) {
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            const auto name = "ocean-" + moment + "-" + juce::String(size.x) + "x" + juce::String(size.y);
+            keepToLookAt(page, name);
+            keepToLookAt(page, name + "-sharp", 2.0f);
+        }
+        keepToLookAt(test::find<mixer::EffectCard>(page, "FX 2"), "ocean-" + moment, 4.0f);
+    };
+    keep("at-rest");
+    rig.app.workspace.togglePlay();
+    playOn();
+    keep("playing");
+    auto& freeze = test::find<juce::Button>(page, "FX 2 Reverb Freeze");
+    freeze.onClick();
+    playOn();
+    CHECK(freeze.getToggleState());
+    keep("frozen");
+    freeze.onClick();
+    test::find<juce::Button>(page, "Edit FX 2").onClick(); // Its picture begins with the sound that it sees.
+    playOn();
+    keep("large-view");
+    freeze.onClick();
+    playOn();
+    keep("large-view-frozen");
+    freeze.onClick();
+    playOn();
+    CHECK_FALSE(freeze.getToggleState());
+    keep("large-view-after-freeze");
+}
+
 TEST_CASE("pictures of the places of effects in all columns, with effects that are on and off")
 {
     AppLook look;
