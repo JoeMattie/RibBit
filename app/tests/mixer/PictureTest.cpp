@@ -883,6 +883,22 @@ TEST_CASE("pictures of the pedal of the pumper, alone and on the page")
     change(setEffect(0, Pumper{.sync = false}));
     test::find<mixer::SliderBox>(page, "FX 1 Pumper Release").setValue(45, juce::sendNotificationSync); // Chooses it.
     keepToLookAt(pedal, "pumper-release", 4.0f);
+    const auto keepSizes = [&](const juce::String& name) {
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, name + "-on-page-" + juce::String(size.x) + "x" + juce::String(size.y), 2.0f);
+        }
+        keepToLookAt(pedal, name, 4.0f);
+        keepToLookAt(pedal, name + "-in-its-own-size");
+    };
+    change(setEffect(0, Pumper{}));
+    test::find<mixer::SliderBox>(page, "FX 1 Pumper Sidechain").setValue(1, juce::sendNotificationSync);
+    pedal.flash(1);
+    keepSizes("pumper-sidechain");
+    change(setEffect(0, Pumper{.sidechain = Sidechain{16}, .bassOnly = PumperBass{480}}));
+    pedal.flash(0);
+    test::find<mixer::SliderBox>(page, "FX 1 Pumper Bass only").setValue(34, juce::sendNotificationSync); // The widest.
+    keepSizes("pumper-bass-only");
     change(setEffect(0, Pumper{}));
     test::HiddenWindow window{page};
     const auto press = [&] { window.pressAt(pedal, {68.5f, 60}, 1000); };
@@ -969,7 +985,7 @@ TEST_CASE("pictures of the rings of a pumper on a beat and between two beats")
     buttonWithText(page, "Mixer").onClick();
     auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
     const auto blueOf = [](mixer::EffectCard& card) {
-        const auto ring = card.createComponentSnapshot({350, 32, 45, 45});
+        const auto ring = card.createComponentSnapshot({430, 32, 45, 45});
         int all = 0;
         for (int x = 0; x < ring.getWidth(); ++x)
             for (int y = 0; y < ring.getHeight(); ++y)

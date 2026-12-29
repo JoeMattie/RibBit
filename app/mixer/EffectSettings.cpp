@@ -419,6 +419,45 @@ EffectRow pumperSpeed()
     return {{inSteps, inHertz}, {sync}};
 }
 
+// Off, or below one of these, which are about equally far apart for the ear. A song from elsewhere can have any other
+// one.
+constexpr std::array topsOfBass{60,  65,  70,  75,  80,  85,  90,  95,  100, 110, 120, 130, 140, 150, 160, 170, 180,
+                                190, 200, 220, 240, 260, 280, 300, 320, 340, 360, 380, 400, 420, 440, 460, 480, 500};
+
+std::optional<PumperBass> bassAt(int place)
+{
+    if (place == 0)
+        return std::nullopt;
+    return PumperBass{topsOfBass[static_cast<size_t>(place - 1)]};
+}
+
+juce::String belowOrOff(std::optional<PumperBass> bass)
+{
+    return bass ? "below " + hertzText(bass->value()) : juce::String{"Off"};
+}
+
+EffectSetting pumperBass()
+{
+    EffectSetting result{
+        "bass_only",
+        "Bass only",
+        "Only the tones below this go down in each dip. So a bass makes room for a kick, and still keeps its bright "
+        "tones. Off, all of the sound goes down",
+        0,
+        static_cast<int>(topsOfBass.size()),
+        [](const Effect& effect) {
+            const auto bass = std::get<Pumper>(effect).bassOnly;
+            if (!bass)
+                return 0;
+            const auto distance = [bass](int top) { return std::abs(top - bass->value()); };
+            return 1 + static_cast<int>(std::ranges::min_element(topsOfBass, {}, distance) - topsOfBass.begin());
+        },
+        [](Effect& effect, int place) { std::get<Pumper>(effect).bassOnly = bassAt(place); },
+        [](int place) { return belowOrOff(bassAt(place)); }};
+    result.exactText = [](const Effect& effect) { return belowOrOff(std::get<Pumper>(effect).bassOnly); };
+    return result;
+}
+
 EffectKind pumper()
 {
     EffectKind result{
@@ -433,7 +472,8 @@ EffectKind pumper()
             pumperSpeed(),
             {{setting<&Pumper::attack>("attack", "Attack",
                                        "How long the sound takes to go down, in percent of the time from one dip to "
-                                       "the next. Without Shift, it is down exactly on the beat",
+                                       "the next. Without Shift, it is down exactly on the beat. With a Sidechain, "
+                                       "it begins to go down with the note",
                                        percent)}},
             {{setting<&Pumper::hold>(
                 "hold", "Hold", "How long the sound stays down, in percent of the time from one dip to the next",
@@ -447,9 +487,15 @@ EffectKind pumper()
                                       "comes late",
                                       percent)}},
             {{setting<&Pumper::shift>("shift", "Shift",
-                                      "Moves each dip against the beat, in percent of the time from one dip to the "
-                                      "next. Below 0% it comes earlier",
+                                      "Moves each dip against the beat, or against the note of a Sidechain, in "
+                                      "percent of the time from one dip to the next. Below 0% it comes earlier",
                                       signedPercent)}},
+            {{setting<&Pumper::sidechain>(
+                "sidechain", "Sidechain",
+                "The track that starts the dips, also while it is muted. So a bass can make room for each kick. Each "
+                "note of that track starts one dip, and Speed says how long it takes. Off, the beat starts them",
+                trackOrOff)}},
+            {{pumperBass()}},
         },
         "Tracks go through this effect"};
     result.width = stereoPumperWidth;

@@ -83,5 +83,6 @@
 #include "pedals/StepPictures.cpp"
 #include "pedals/StereoControls.cpp"
 #include "pedals/StereoPumper.cpp"
+#include "pedals/StereoReadout.cpp"
 #include "pedals/TheBlack.cpp"
 #include "pedals/ToadFilter.cpp"

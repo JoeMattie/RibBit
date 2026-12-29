@@ -58,6 +58,42 @@ TEST_CASE("the loudest point of the last three rounds fills the height, and next
     CHECK(play(0.00001f) < 0.2f);
 }
 
+TEST_CASE("each note of the track that a pumper listens to flashes when it is heard, and what came before is none")
+{
+    HeardRound round;
+    round.update({.hits = 7}, beginning, 0);
+    CHECK(round.lightOfHit(beginning) == 0);
+    const auto hit = beginning + 1100ms;
+    round.update({.hits = 8}, beginning + 1s, 0.1);
+    CHECK(round.lightOfHit(beginning + 1s) == 0);
+    round.update({.hits = 8}, hit, 0.1);
+    CHECK(round.lightOfHit(hit) == 1);
+    CHECK(round.lightOfHit(hit + 125ms) == doctest::Approx(0.5));
+    CHECK(round.lightOfHit(hit + 250ms) == 0);
+
+    round.update({.hits = 0}, beginning + 5s, 0); // Another song.
+    CHECK(round.lightOfHit(beginning + 5s) == 0);
+    round.update({.hits = 2}, beginning + 6s, 0); // Two since the last look are one flash.
+    CHECK(round.lightOfHit(beginning + 6s) == 1);
+    round.clear();
+    CHECK(round.lightOfHit(beginning + 6s) == 0);
+}
+
+TEST_CASE("a flash is there also in a short round, and notes faster than three times a second make one long light")
+{
+    HeardRound round;
+    round.update(at(0, 0.5f, 0.2f), beginning, 0);
+    for (std::uint32_t look = 1; look <= 40; ++look) {
+        auto next = at(static_cast<int>(look % 48), 0.5f, 0.2f);
+        next.hits = 1 + look / 5; // Each quarter of a second.
+        round.update(next, beginning + look * 50ms, 0);
+        CAPTURE(look);
+        if (look > 5)
+            CHECK(round.lightOfHit(beginning + look * 50ms) == 1);
+    }
+    CHECK(round.lightOfHit(beginning + 3s) == 0);
+}
+
 TEST_CASE("rounds shorter than a third of a second have no place, and are drawn anew three times a second at most")
 {
     HeardRound round;

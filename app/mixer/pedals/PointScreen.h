@@ -8,6 +8,15 @@
 
 namespace iconsequence::mixer {
 
+// Points that touch each other, row after row, each with its own light from 0 to 1. Where a pixel of the monitor lies on
+// more than one of them, it has their mean, so no seam can be seen between two that are alike.
+void drawTouchingPoints(juce::Graphics&, juce::Rectangle<float> area, int columns, const std::vector<float>& lights,
+                        juce::Colour, const grid::Pixels&);
+
+// The light on the glass around what this draws, a tight one and a wide one. All of it has to be in the area.
+void drawGlowOf(juce::Graphics&, juce::Rectangle<int> area,
+                const std::function<void(juce::Graphics&, const grid::Pixels&)>& draw);
+
 // A small screen of points, such as the one of a car stereo, with the pictures for it. What they show makes no
 // difference here.
 class PointScreen {
@@ -22,8 +31,6 @@ public:
     int count() const { return static_cast<int>(pictures.size()); }
     const Points& picture(int number) const { return pictures[static_cast<size_t>(number)]; }
 
-    // The points touch each other. Where a pixel of the monitor lies on more than one of them, it has their mean, so
-    // no seam can be seen between two that are alike.
     void drawPoints(juce::Graphics&, const Points&, juce::Colour, const grid::Pixels&) const;
 
     // Very fine lines between the points, as the last step. Where a pixel is too large for them there are none,

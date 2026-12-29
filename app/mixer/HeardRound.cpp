@@ -6,6 +6,7 @@
 namespace iconsequence::mixer {
 
 namespace {
+using namespace std::chrono_literals;
 constexpr float shortestToFollow = 1.0f / 3; // In seconds. Shorter rounds are drawn anew no more often than that.
 
 float loudestIn(const WatchedRound::Seen& round)
@@ -23,6 +24,7 @@ void HeardRound::update(const WatchedRound::Seen& workedOut, Clock::time_point n
 
 void HeardRound::take(const WatchedRound::Seen& next, Clock::time_point now)
 {
+    followHits(next.hits, now);
     if (next.share && next.seconds < shortestToFollow) {
         if (lastShortRounds && std::chrono::duration<float>(now - *lastShortRounds).count() < shortestToFollow)
             return;
@@ -32,6 +34,26 @@ void HeardRound::take(const WatchedRound::Seen& next, Clock::time_point now)
         beginRound();
     }
     heard = next;
+}
+
+void HeardRound::followHits(std::uint32_t count, Clock::time_point now)
+{
+    constexpr auto fastHitsAreWithin = 333ms;
+    const bool isHit = count > hitsBefore.value_or(count);
+    hitsBefore = count;
+    if (!isHit)
+        return;
+    const bool isFast = lastHit && now - *lastHit < fastHitsAreWithin;
+    litUntil = isFast ? now + fastHitsAreWithin : now;
+    lastHit = now;
+}
+
+float HeardRound::lightOfHit(Clock::time_point now) const
+{
+    constexpr std::chrono::duration<float> sinksWithin = 250ms;
+    if (!lastHit)
+        return 0;
+    return std::clamp(1 - (now - litUntil) / sinksWithin, 0.0f, 1.0f);
 }
 
 void HeardRound::beginRound()

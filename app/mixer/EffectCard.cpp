@@ -265,6 +265,13 @@ void EffectCard::glow(float strength)
             parts->glow(roundedLight(strength));
 }
 
+void EffectCard::flash(float strength)
+{
+    for (const auto* each : controls)
+        if (auto* parts = each->partsOfPedal())
+            parts->flash(roundedLight(strength));
+}
+
 void EffectCard::showRound(const HeardRound::Picture& round)
 {
     const bool isNew = std::exchange(sound.round, round) != round;

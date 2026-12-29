@@ -221,6 +221,27 @@ TEST_CASE("a preset of a compressor leaves the track that it listens to alone, b
     CHECK(rig.preset() == names[1] + " (changed)");
 }
 
+TEST_CASE("a preset of a pumper leaves the track that it listens to alone, but Bass only belongs to it")
+{
+    PresetPage rig;
+    const auto names = namesFor(Pumper{});
+    auto listening = std::get<Pumper>(defaultPreset(Pumper{}, names[0]).settings);
+    listening.sidechain = Sidechain{3};
+    rig.putEffect(6, listening);
+    CHECK(rig.preset() == names[0]);
+    rig.press(arrowOn);
+    CHECK(rig.preset() == names[1]);
+    auto chosen = std::get<Pumper>(rig.effect(6));
+    CHECK(chosen.sidechain == listening.sidechain);
+
+    chosen.sidechain = Sidechain{4};
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[1]);
+    chosen.bassOnly = PumperBass{200};
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[1] + " (changed)");
+}
+
 TEST_CASE("another effect in the same place starts without the preset of the one before")
 {
     PresetPage rig;

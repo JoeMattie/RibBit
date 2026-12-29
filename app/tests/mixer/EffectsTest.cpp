@@ -34,7 +34,8 @@ const juce::StringArray compressorSettingNames{"Threshold", "Ratio", "Attack", "
 const juce::StringArray tubeDriveSettingNames{"Drive", "Tone", "Volume"};
 const juce::StringArray ampSettingNames{"Gain", "Bass", "Mid", "Treble", "Volume"};
 const juce::StringArray fuzzSettingNames{"Drive", "Fuzz", "Tone", "Volume"};
-const juce::StringArray pumperSettingNames{"Depth", "Attack", "Hold", "Release", "Shape", "Shift"}; // Beside Speed.
+const juce::StringArray pumperSettingNames{"Depth", "Attack", "Hold",      "Release",
+                                           "Shape", "Shift",  "Sidechain", "Bass only"}; // Beside Speed.
 const juce::StringArray gateSettingNames{"Threshold", "Attack", "Hold", "Release"};
 const juce::StringArray tremoloSettingNames{"Speed", "Depth", "Shape", "Stereo"};
 
@@ -857,7 +858,7 @@ TEST_CASE("a pumper from the list of the plus has its usual settings, and Undo t
         CHECK(rig.isShown(rig.setting(6, name, "Pumper")));
         texts.add(textOf(rig.setting(6, name, "Pumper")));
     }
-    CHECK(texts.joinIntoString(", ") == "4 steps, 70%, 2%, 0%, 60%, 50%, 0%");
+    CHECK(texts.joinIntoString(", ") == "4 steps, 70%, 2%, 0%, 60%, 50%, 0%, Off, Off");
     CHECK(speedOf(rig, 6).getParentComponent()->getDescription() == note);
 
     rig.app.workspace.undo();
