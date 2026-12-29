@@ -20,6 +20,9 @@ void redraw(juce::Image&, const grid::GridPicture&, const juce::RectangleList<in
 // The largest difference in any colour channel of any pixel, from 0 to 255.
 int largestDifference(const juce::Image&, const juce::Image&);
 
+// The image when only half of it is left over the panel behind the grid, as on a silent track.
+juce::Image atHalfStrength(const juce::Image&);
+
 // Whether a colour became another one because some of the tint lies over it, and nothing else.
 bool isTinted(juce::Colour before, juce::Colour after, juce::Colour tint);
 

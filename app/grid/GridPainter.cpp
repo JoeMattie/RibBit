@@ -96,23 +96,13 @@ void paintTrackNumbers(juce::Graphics& g, const GridLayout& layout, const GridPi
     }
 }
 
-// The empty ones are hollow on a silent track, so that the whole row shows it. Notes and stops look as always.
 void paintSlots(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
 {
-    constexpr float edge = 1.5f;
-    const auto bright = picture.back ? look::colour::backBright : look::colour::divider;
-    const auto dark = picture.back ? look::colour::backDark
-                                   : look::colour::control.interpolatedWith(look::colour::panel, 0.4f);
+    const auto bright = picture.back ? look::colour::backBright : look::colour::slotBright;
+    const auto dark = picture.back ? look::colour::backDark : look::colour::slotDark;
     forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
-        const auto isOdd = isOddBeat(position.step);
-        const auto isEmpty = std::holds_alternative<Empty>(picture.slots.at(position));
-        if (isEmpty && picture.isSilent[static_cast<size_t>(position.track)]) {
-            g.setColour(isOdd ? look::colour::divider : look::colour::outline.withAlpha(0.7f));
-            drawRoundedEdge(g, bounds.reduced(1.0f + edge / 2), 4.0f, edge);
-        } else {
-            g.setColour(isOdd ? dark : bright);
-            g.fillRoundedRectangle(bounds.reduced(1.0f), 4.0f);
-        }
+        g.setColour(isOddBeat(position.step) ? dark : bright);
+        g.fillRoundedRectangle(bounds.reduced(1.0f), 4.0f);
     });
 }
 
@@ -218,14 +208,52 @@ void drawBrightPart(juce::Graphics& g, const GridLayout& layout, const Frame& fr
     drawRoundedEdge(g, line, corner, bright);
 }
 
-// Lies under the notes, so that they stay easy to read. The cursor is enough to mark a single slot, except
-// while a box is being drawn, because then every slot that it selects lights up.
-void paintSelectionTint(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
+// The cursor is enough to mark a single slot, except while a box is being drawn, because then every slot that it
+// selects lights up.
+std::optional<juce::Colour> selectionTintIn(const GridPicture& picture)
 {
     if (picture.selection == SlotRect::single(picture.cursor) && !picture.isBoxBeingDrawn)
-        return;
-    g.setColour(selectionColourIn(picture).withAlpha(0.3f));
-    g.fillRoundedRectangle(layout.slots(picture.selection).reduced(1.0f), 5.0f);
+        return std::nullopt;
+    return selectionColourIn(picture).withAlpha(0.3f);
+}
+
+// Lies under the notes, so that they stay easy to read.
+void paintSelectionTint(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
+{
+    if (const auto tint = selectionTintIn(picture)) {
+        g.setColour(*tint);
+        g.fillRoundedRectangle(layout.slots(picture.selection).reduced(1.0f), 5.0f);
+    }
+}
+
+// Half of the panel over a row leaves half of the row. That costs a few rectangles, where a layer for each row would
+// cost a picture. The tint keeps its strength, because the panel has it too where it lies over the selection.
+void paintFadeOfSilentTracks(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
+{
+    constexpr float strength = 0.5f;
+    constexpr float besideGroupLine = 0.5f; // Which can come this far into the rows, on whole pixels.
+    const auto tint = selectionTintIn(picture);
+    const auto tinted = tint ? layout.slots(picture.selection).reduced(1.0f) : juce::Rectangle<float>{};
+    const auto panel = look::colour::panel;
+    for (int track = 0; track < trackCount; ++track) {
+        auto row = layout.slots(SlotRect::wholeTrack(track));
+        const auto isSilent = picture.isSilent[static_cast<size_t>(track)];
+        if (!isSilent || !g.clipRegionIntersects(row.getSmallestIntegerContainer()))
+            continue;
+        if (track % tracksInPattern == 0)
+            row.removeFromTop(besideGroupLine);
+        if (track % tracksInPattern == tracksInPattern - 1)
+            row.removeFromBottom(besideGroupLine);
+        const auto selected = row.getIntersection(tinted);
+        juce::RectangleList<float> others{row};
+        others.subtract(selected);
+        g.setColour(panel.withAlpha(strength));
+        g.fillRectList(others);
+        if (!selected.isEmpty()) {
+            g.setColour(panel.overlaidWith(*tint).withAlpha(strength));
+            g.fillRect(selected);
+        }
+    }
 }
 
 // Around the selected slots, and around the cursor on top of them. During a drag, around the place that the block
@@ -276,6 +304,7 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
         paintTails(g, layout, picture, pixels);
         paintNotesAndStops(g, layout, picture, pixels);
     }
+    paintFadeOfSilentTracks(g, layout, picture);
 
     const auto playedSteps = playedStepCount(picture.slots);
     paintStepsThatNeverPlay(g, layout, playedSteps);

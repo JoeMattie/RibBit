@@ -6,7 +6,7 @@ RibBit can keep two songs open, one in **A** and one in **B**. Use the buttons *
 
 Click **A** or **B** at the top left, or press the `\` key. The song in view is outlined in green. A small triangle on **A** or **B** shows which song plays, and a dot shows changes that are not saved.
 
-![The RibBit main window from 0.1.0-test.59 with two songs open. At the top left, Song and Save are narrower, with A and B beside them; the triangle on A shows that A is playing in the background, and B is in view on the page. The Note Grid shows the invented song Night bus in B, and Play in the left shelf is stopped for B.](../images/two-songs.png)
+![The RibBit main window from 0.1.0-test.60 with two songs open. At the top left, Song and Save are narrower, with A and B beside them; the triangle on A shows that A is playing in the background, and B is in view on the page. The Note Grid shows the invented song Night bus in B, and Play in the left shelf is stopped for B.](../images/two-songs.png)
 
 The `\` key works wherever the **A** and **B** buttons can be pressed, including with the **Mixer**, the **Edit** panel, or the **SONG** window open, and while **Computer** is on. While you type in a field, it types `\`. It also does nothing while a drag is in progress, with Ctrl, Alt, or Cmd held, or when it is the second `\` key left of `Z`. A held key switches once. The key guide shows the sign of this key once, on the letter that is not in view, and covers neither the triangle nor the dot.
 
@@ -30,7 +30,7 @@ When RibBit closes, it asks about both songs. After a crash, recovery covers bot
 
 ## Copy notes between the songs
 
-**All**, **Copy**, and **Paste** carry the notes and automation notes of all 16 tracks of a column from one song to the other. Select a column or work with **All** in one song, press **Copy**, switch songs, and press **Paste**. The first paste lands where the copy was taken until you move the cursor or the selection. **Paste** makes any patterns that are missing in the other song. A group of columns stays in its own song, so its copy is forgotten as soon as you switch; both group paste buttons are grey then.
+**All**, **Copy**, and **Paste** carry the notes and automation notes of all 16 tracks of a column from one song to the other. Select a column or work with **All** in one song, press **Copy**, switch songs, and press **Paste**. The first paste lands where the copy was taken until you move the cursor or the selection. **Paste** makes any patterns that are missing in the other song. A group of columns stays in its own song, so its copy is forgotten as soon as you switch; both group paste buttons are grey then. If another song opens in **A** after you have copied columns there, **Paste** in **B** now says that nothing is copied yet. Before, it still said that they wait in **A**. It is the same the other way round.
 
 If the notes use an instrument number that has no sound in the other song, the notes are pasted but remain silent. A short message names the instrument numbers. They become audible when that song has a sound with those numbers.
 
