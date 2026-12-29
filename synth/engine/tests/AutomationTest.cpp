@@ -423,6 +423,8 @@ void checkAgainstHands(const Song& song, const PlayPosition& from, const PlayOpt
     }
     recordUntil(frames);
     CHECK(steps > 5);
+    for (Recorder* each : {&automated, &byHand}) // Automation may have set out for a step right after the end.
+        each->sound.resize(each->sound.size() - 2 * static_cast<std::size_t>(framesAhead));
     CHECK_FALSE(isSilence(automated.sound));
     CHECK(isSameButBefore(automated.sound, byHand.sound, stepsOfFaders, byHand.player->delayFrames()));
 }
