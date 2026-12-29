@@ -230,6 +230,17 @@ HeardGate asHeard(const Gate& gate)
         .isOn = gate.isOn};
 }
 
+HeardTremolo asHeard(const Tremolo& tremolo)
+{
+    return {.sync = tremolo.sync,
+        .steps = valueOf(tremolo.steps),
+        .speed = {static_cast<float>(tremolo.speed.value()) / 10},
+        .depth = valueOf(tremolo.depth),
+        .shape = valueOf(tremolo.shape),
+        .stereo = valueOf(tremolo.stereo),
+        .isOn = tremolo.isOn};
+}
+
 void takeWaysIn(HeardRack& rack, const HeardRack& from)
 {
     for (std::size_t place = 0; place < rack.effects.size(); ++place) {
