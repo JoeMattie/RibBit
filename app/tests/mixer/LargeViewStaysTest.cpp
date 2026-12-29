@@ -37,11 +37,12 @@ struct ViewRig : test::RackRig {
         return places;
     }
     juce::Button& wayBack() { return test::find(board(), "Back to all effects"); }
-    // Such as "FX 4 Compressor", under the view.
+    // Such as "4 Comp" and "Master 2", under the view, without the frame that comes and goes around it.
     juce::Image nameInView()
     {
         constexpr int top = mixer::TrackStrip::aboveOnlySend + mixer::TrackStrip::aboveSends;
-        return board().createComponentSnapshot({0, top, 72, mixer::TrackStrip::sendStep - 3});
+        constexpr int besideFrame = 3, width = 64;
+        return board().createComponentSnapshot({besideFrame, top, width, mixer::TrackStrip::sendStep - 3});
     }
 };
 

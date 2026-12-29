@@ -769,13 +769,14 @@ TEST_CASE("pictures of the pedal of the maximizer, alone and on the page")
 
 TEST_CASE("pictures of the large views of a compressor and of a filter while a song plays")
 {
-    for (const auto& [kind, place] : {std::pair{"compressor", "FX 4"}, {"filter", "FX 5"}}) {
+    for (const auto& [kind, place, bothNames] : {std::tuple{"compressor", "FX 4", "Shark Bite (Compressor)"},
+                                                {"filter", "FX 5", "Hot Toad (Filter)"}}) {
         AppLook look;
         test::Rig rig;
         PageView page{rig.model};
         REQUIRE(rig.app.workspace.openSong(songForLargeViews()).ok());
         buttonWithText(page, "Mixer").onClick();
-        test::find<juce::Button>(page, "Show " + juce::String(place)).onClick();
+        test::find<juce::Button>(page, "Show " + juce::String(place) + " " + bothNames).onClick();
         test::letTimeGoBy(300);
         auto& edit = test::find<juce::Button>(page, "Edit " + juce::String(place));
         edit.onClick();
