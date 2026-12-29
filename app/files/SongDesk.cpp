@@ -166,6 +166,7 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
         for (auto* own : allSongs())
             findFile(*own);
     };
+    spare.otherFilesHaveCome = [this] { std::ranges::for_each(otherFiles, &OtherFiles::lookForNew); };
     songA.keeper->songOpened(editor.snapshot(), {}); // The new song that the app starts with.
     workspace.addListener(this);
 }
@@ -233,16 +234,22 @@ void SongDesk::listenTo(OpenSong& own)
 
 void SongDesk::finishBeforeClosing(OtherFiles& files)
 {
-    otherFiles = &files;
+    otherFiles.push_back(&files);
     files.fileWasSaved = [this](const SaveEnd& end) { spare.saved(end); };
     files.fileIsGone = [this](const DeletedFile& file) { spare.deleted(file); };
+    files.fileWasRenamed = [this](const RenameEnd& end) { spare.renamed(end); };
+}
+
+void SongDesk::finishSoundsBeforeClosing(OtherFiles& files)
+{
+    finishBeforeClosing(files);
+    soundFiles = &files;
     files.chosenFolderIsGone = [this] {
         forSounds.look([this] {
             if (forSounds.places().isGone)
                 tellWhichAreGone();
         });
     };
-    files.fileWasRenamed = [this](const RenameEnd& end) { spare.renamed(end); };
     files.lookBeforeNewFile = [this](std::function<void()> then) {
         const auto wasGone = forSounds.places().isGone;
         forSounds.lookBeforeUse([this, wasGone, then = std::move(then)] {
@@ -251,14 +258,13 @@ void SongDesk::finishBeforeClosing(OtherFiles& files)
             then();
         });
     };
-    spare.soundsHaveCome = [&files] { files.lookForNew(); };
 }
 
 void SongDesk::tellWhereSoundsGo()
 {
     const auto& places = forSounds.places();
-    if (otherFiles != nullptr)
-        otherFiles->newFilesGoTo(places.isGone ? juce::File{} : places.chosen);
+    if (soundFiles != nullptr)
+        soundFiles->newFilesGoTo(places.isGone ? juce::File{} : places.chosen);
 }
 
 void SongDesk::start()
@@ -860,11 +866,13 @@ void SongDesk::leaveExport(const Then& close)
     ask(questions::exportStillRuns(sound->fileName()), {[this] { finish(); }, cancelIt});
 }
 
-void SongDesk::finishOtherFiles(const Then& close)
+// One after the other, because each of them can ask something.
+void SongDesk::finishOtherFiles(const Then& close, std::size_t first)
 {
-    if (otherFiles == nullptr)
+    if (first == otherFiles.size())
         return closeSong(close);
-    otherFiles->finish([this, close](bool mayClose) { mayClose ? closeSong(close) : finish(); });
+    otherFiles[first]->finish(
+        [this, close, first](bool mayClose) { mayClose ? finishOtherFiles(close, first + 1) : finish(); });
 }
 
 void SongDesk::closeSong(const Then& close)
@@ -925,7 +933,7 @@ void SongDesk::closeAtLast(const std::vector<Leaving>& all, const Then& close)
     }
     if (!areStillAgreed(all))
         return closeSong(close);
-    if (otherFiles != nullptr && !otherFiles->areFinished()) {
+    if (!std::ranges::all_of(otherFiles, &OtherFiles::areFinished)) {
         stayWith(all);
         return finishOtherFiles(close);
     }
