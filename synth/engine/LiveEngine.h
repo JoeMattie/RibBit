@@ -252,6 +252,11 @@ public:
     void watchReverbs(bool areOnScreen) { inView->reverbsOnScreen.watch(areOnScreen); }
     LoudnessOfPlaces takeReverbLoudness() { return inView->reverbsOnScreen.take(); }
 
+    /// The same for how far the gate in each place is open, as in OpeningOfPlaces. After Stop it goes on until the door
+    /// is shut. One that is switched off is 0 at once.
+    void watchGates(bool areOnScreen) { inView->gatesOnScreen.watch(areOnScreen); }
+    OpeningOfPlaces takeGateOpenings() { return inView->gatesOnScreen.take(); }
+
     /// What the tracks send to one delay or reverb of the song in view, for a picture of it, with the length of a step.
     /// The same as with watchedCompressor(), but after Stop it goes on until nothing comes back any more. Pieces of
     /// silence can come even longer, while a compressor with a long Release still lets go.
@@ -278,7 +283,7 @@ private:
         void takePress(OpenSong* other) noexcept;
         void followScreen(const std::optional<OscillatorSolo>& solo) noexcept;
         /// How many samples late its player is by itself.
-        int delayFrames() const noexcept { return player->delayFrames(playable->song().masterEffects); }
+        int delayFrames() const noexcept { return player->delayFrames(playable->song()); }
         /// From now on, it is as late as the later one of both songs, which can be itself.
         void waitForOther(int delayOfBoth) noexcept { untilOther->waitFor(delayOfBoth - delayFrames()); }
         /// Begins to play now, with the next step of the other song if that one plays.
@@ -330,6 +335,7 @@ private:
         WatchedPlaces compressorsOnScreen; ///< The same.
         WatchedCompressor compressorOnScreen; ///< The same.
         WatchedPlaces reverbsOnScreen; ///< The same.
+        WatchedPlaces gatesOnScreen; ///< The same.
         WatchedSends sendsOnScreen; ///< The same.
 
     private:

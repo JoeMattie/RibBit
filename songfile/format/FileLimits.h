@@ -24,4 +24,7 @@ inline constexpr std::size_t mostUnknownBytes = 256 * 1024;
 /// other controls in all of the changes that a song can hold, so this is much more than one name for each of them.
 inline constexpr std::size_t mostUnknownAutomationBytes = 6 * 1024 * 1024;
 
+/// Of the text for the state of a kept sound, in characters. The one that this app writes has less than 40.
+inline constexpr int longestSoundState = 64;
+
 } // namespace iconsequence

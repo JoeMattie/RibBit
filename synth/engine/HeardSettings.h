@@ -56,6 +56,7 @@ public:
     struct Mix {
         FaderPlaces faders;
         HeardRack rack;
+        HeardGroups groupEffects;
         HeardChain masterEffects;
     };
     const Mix& mix() const { return heardMix.mix; }
