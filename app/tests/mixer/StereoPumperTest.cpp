@@ -2049,11 +2049,11 @@ TEST_CASE("the drum flashes with each note of the track that the pumper listens 
     juce::Rectangle<int> drawn;
     rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it, and wants all drawn at once.
     drawn = {};
-    rig.hear(400);
+    rig.hear(500);
     CHECK(drawn.contains(drumOnGlass));
     rig.card().setCachedComponentImage(nullptr);
     CHECK(rig.isDim());
-    rig.hear(500);
+    rig.hear(400);
     CHECK(rig.isDim());
     rig.hear(100); // The next beat.
     CHECK(rig.isLit());
