@@ -38,9 +38,9 @@ inline Song withoutAutomation(Song song)
 inline Song setByHand(Song song, const Settings& settings)
 {
     for (const auto& [whole, value] : settings) {
-        const std::string ofMaster = "master.";
-        const bool isOnMaster = whole.starts_with(ofMaster + "effect.");
-        const std::string name = isOnMaster ? whole.substr(ofMaster.size()) : whole;
+        const std::size_t ofPlaceBegins = whole.find("effect."); // After "master." or "group.2.", or at once.
+        const std::string rack = ofPlaceBegins == std::string::npos ? "" : whole.substr(0, ofPlaceBegins);
+        const std::string name = whole.substr(rack.size());
         const std::size_t dot = name.find_last_of('.');
         const std::string setting = name.substr(dot + 1);
         const std::string owner = name.substr(0, dot);
@@ -60,7 +60,9 @@ inline Song setByHand(Song song, const Settings& settings)
             const std::size_t kindEnd = ofPlace.find('.');
             const auto found = findEffectControl(ofPlace.substr(0, kindEnd), ofPlace.substr(kindEnd + 1));
             const EffectControl& control = effectControls()[found.value()];
-            Effect& effect = isOnMaster ? song.masterEffects.at(number) : song.effects.at(number);
+            Effect& effect = rack.empty() ? song.effects.at(number)
+                : rack == "master."       ? song.masterEffects.at(number)
+                                          : song.trackGroups.at(std::stoul(rack.substr(6)) - 1).effects.at(number);
             control.write(effect, control.from(value).value());
             continue;
         }

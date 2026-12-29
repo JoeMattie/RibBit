@@ -1,6 +1,7 @@
 // What automation notes do to the sound. Most tests compare with a person who changes the same control by hand at the
 // very sample at which the step begins. Then the step is right, nothing else changes, and it clicks no more than that.
 
+#include "core/model/Racks.h"
 #include "core/playback/Timing.h"
 #include "synth/engine/LiveEngine.h"
 #include "synth/engine/tests/AutomationRig.h"
@@ -397,6 +398,8 @@ Song randomAutomatedSong(std::mt19937& random)
     song.shuffle = Shuffle{below(60)};
     song.tracks[0].volume = Volume{70};
     song.masterEffects = {TrackFilter{}, Eq{}, Delay{}, Maximizer{.loudness = MaximizerLoudness{12}}};
+    song.trackGroups[0].effects = {TubeDrive{}, Maximizer{.loudness = MaximizerLoudness{6}}, NoEffect{}, NoEffect{}};
+    song.trackGroups[2].effects = {NoEffect{}, Eq{}, NoEffect{}, Reverb{}};
     song.patterns.resize(4);
     for (int number = 0; number < 4; ++number) {
         Pattern& pattern = song.patterns[static_cast<std::size_t>(number)];
@@ -421,7 +424,10 @@ Song randomAutomatedSong(std::mt19937& random)
             {"master.effect.1.filter.on", below(3) ? "on" : "off"},
             {"master.effect.2.eq.band.3.gain", below(12) * 1.0}, {"master.effect.3.delay.volume", below(101) * 1.0},
             {"master.effect.4.maximizer.loudness", below(24) * 1.0},
-            {"master.effect.4.maximizer.on", below(3) ? "on" : "off"}};
+            {"master.effect.4.maximizer.on", below(3) ? "on" : "off"},
+            {"group.1.effect.1.tube_drive.drive", below(30) * 1.0},
+            {"group.1.effect.2.maximizer.on", below(3) ? "on" : "off"},
+            {"group.3.effect.2.eq.band.3.gain", below(12) * 1.0}, {"group.3.effect.4.reverb.volume", below(101) * 1.0}};
         const int kinds = static_cast<int>(changes.size());
         for (int count = 0; count < 10; ++count)
             for (int each = 0; each < 1 + below(3); ++each)
@@ -530,10 +536,14 @@ TEST_CASE("when a note names a control by its number and as its own, the own nam
     Song song = ringingSong();
     song.patterns[0].automation[{2, 4}].changes = {{"instrument.1.cutoff", 500.0}, {"own_instrument.1.cutoff", 900.0},
                                                    {"track.2.volume", 5.0}, {"own_track.2.volume", 80.0},
-                                                   {"group.1.volume", 5.0}, {"own_group.volume", 60.0}};
-    Song expected = ringingSong();
+                                                   {"group.1.volume", 5.0}, {"own_group.volume", 60.0},
+                                                   {"group.1.effect.1.filter.cutoff", 5000.0},
+                                                   {"own_group.effect.1.filter.cutoff", 500.0}};
+    song.trackGroups[0].effects[0] = TrackFilter{};
+    Song expected = withoutAutomation(song);
     expected.patterns[0].automation[{2, 4}].changes = {{"instrument.1.cutoff", 900.0}, {"track.2.volume", 80.0},
-                                                       {"group.1.volume", 60.0}};
+                                                       {"group.1.volume", 60.0},
+                                                       {"group.1.effect.1.filter.cutoff", 500.0}};
     CHECK(isSame(played(song, 10 * framesInStep), played(expected, 10 * framesInStep)));
 }
 
@@ -546,19 +556,27 @@ TEST_CASE("own names mean the tracks of the row, so one pattern in two rows chan
         instrument.sound = Identity();
     storeTrackInstruments(song);
     song.order[0].at(1) = song.order[0].at(0); // Tracks 1 and 2, and again on tracks 5 and 6.
+    for (TrackGroupSettings& group : song.trackGroups)
+        group.effects[2] = TrackFilter{};
     REQUIRE(findProblem(song) == std::nullopt);
     Song named = song;
     song.patterns[0].automation[{0, 3}].changes = {{"own_instrument.2.cutoff", 300.0}, {"own_track.1.volume", 20.0},
-                                                   {"own_group.volume", 50.0}};
+                                                   {"own_group.volume", 50.0},
+                                                   {"own_group.effect.3.filter.cutoff", 400.0}};
     named.patterns[0].automation[{0, 3}].changes = {{"instrument.2.cutoff", 300.0}, {"instrument.6.cutoff", 300.0},
                                                     {"track.1.volume", 20.0}, {"track.5.volume", 20.0},
-                                                    {"group.1.volume", 50.0}, {"group.2.volume", 50.0}};
-    Song onlyFirst = named;
-    onlyFirst.patterns[0].automation[{0, 3}].changes.erase("group.2.volume");
+                                                    {"group.1.volume", 50.0}, {"group.2.volume", 50.0},
+                                                    {"group.1.effect.3.filter.cutoff", 400.0},
+                                                    {"group.2.effect.3.filter.cutoff", 400.0}};
     const std::vector<float> sound = played(song, 10 * framesInStep);
     CHECK(isSame(sound, played(named, 10 * framesInStep)));
     CHECK(sound != played(withoutAutomation(song), 10 * framesInStep));
-    CHECK(sound != played(onlyFirst, 10 * framesInStep));
+    for (const char* ofSecond : {"group.2.volume", "group.2.effect.3.filter.cutoff"}) {
+        CAPTURE(ofSecond);
+        Song without = named;
+        without.patterns[0].automation[{0, 3}].changes.erase(ofSecond);
+        CHECK(sound != played(without, 10 * framesInStep));
+    }
 }
 
 TEST_CASE("what a person changes while the song plays is heard at once, and holds until the next automation note")
@@ -621,17 +639,18 @@ TEST_CASE("an oscillator that is switched on while the song plays has the automa
 
 TEST_CASE("an effect that is put in while the song plays has the automation notes that have passed, until it is moved")
 {
-    bool isOnMaster = false;
-    SUBCASE("in the rack") { isOnMaster = false; }
-    SUBCASE("on Master") { isOnMaster = true; }
-    const std::string place = isOnMaster ? "master.effect.3." : "effect.3.";
+    Rack rack = Rack::tracks;
+    std::string place;
+    SUBCASE("in the rack") { rack = Rack::tracks, place = "effect.3."; }
+    SUBCASE("on Master") { rack = Rack::master, place = "master.effect.3."; }
+    SUBCASE("on four tracks") { rack = Rack::group1, place = "group.1.effect.3."; }
     const Settings changes{{place + "filter.cutoff", 300.0}, {place + "filter.resonance", 80.0},
                            {place + "reverb.volume", 100.0}};
     Song song = ringingSong();
     song.tracks[0].sends[2] = Volume{100};
     song.patterns[0].automation[{3, 2}].changes = changes;
-    const auto with = [isOnMaster](Song changed, const Effect& effect) {
-        (isOnMaster ? changed.masterEffects[2] : changed.effects[2]) = effect;
+    const auto with = [rack](Song changed, const Effect& effect) {
+        effectAt(changed, firstPlaceOf(rack) + 2) = effect;
         return changed;
     };
     const Effect moved = TrackFilter{.cutoff = Cutoff{5000}};

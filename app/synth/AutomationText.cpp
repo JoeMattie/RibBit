@@ -118,7 +118,8 @@ std::optional<std::size_t> placeInStrip(const ControlName& name)
 // Of an effect, as beside the sends and above Master.
 juce::String placeText(const ControlName& name)
 {
-    return (name.owner == Owner::masterEffect ? "Master " : "FX ") + juce::String{name.number};
+    const auto group = name.group > 0 ? "Tracks " + look::tracksInRow(name.group - 1) + " " : juce::String{};
+    return group + (name.owner == Owner::masterEffect ? "Master " : "FX ") + juce::String{name.number};
 }
 
 juce::String ownerText(const ControlName& name)
@@ -132,7 +133,8 @@ juce::String ownerText(const ControlName& name)
     case Owner::master:
         return "Master";
     case Owner::effect:
-    case Owner::masterEffect: {
+    case Owner::masterEffect:
+    case Owner::groupEffect: {
         const auto inRack = settingInRack(name);
         return placeText(name) + (inRack ? juce::String{" "} + inRack->kind.name : "");
     }
@@ -142,6 +144,7 @@ juce::String ownerText(const ControlName& name)
     case Owner::ownTrack:
         break; // automationOf() has made numbers of the song from these.
     case Owner::ownTrackGroup:
+    case Owner::ownGroupEffect:
         return "All tracks of the pattern"; // The same.
     }
     return "Track " + number + " of the pattern";
@@ -201,7 +204,7 @@ juce::String valueOf(const std::optional<ControlName>& name, const ControlValue&
     return "?";
 }
 
-// The places of Master stand above its volume.
+// The places of Master stand above its volume, and so do those of four tracks.
 int kindOfOwner(Owner owner)
 {
     switch (owner) {
@@ -212,6 +215,8 @@ int kindOfOwner(Owner owner)
     case Owner::ownTrack:
     case Owner::trackGroup:
     case Owner::ownTrackGroup:
+    case Owner::groupEffect:
+    case Owner::ownGroupEffect:
         return 1;
     case Owner::effect:
         return 2;
@@ -232,8 +237,11 @@ std::tuple<int, int, int, int, std::size_t> placeOf(const std::optional<ControlN
     const auto* info = infoOf(*name);
     const auto inMixer = name->isOfEffect() ? findEffectControl(name->kind, name->setting) : placeInStrip(*name);
     const auto inOwner = info ? static_cast<std::size_t>(info->control) : inMixer.value_or(controlCount);
-    if (name->owner == Owner::trackGroup) // Right behind the last of its tracks, as in the Mixer.
-        return {kindOfOwner(name->owner), name->number * tracksInPattern, name->oscillator + 1, last, inOwner};
+    // Four tracks together come right behind the last of them, as in the Mixer.
+    if (name->owner == Owner::groupEffect)
+        return {kindOfOwner(name->owner), name->group * tracksInPattern, 1 + name->number, last, inOwner};
+    if (name->owner == Owner::trackGroup)
+        return {kindOfOwner(name->owner), name->number * tracksInPattern, 2 + chainPlaceCount, last, inOwner};
     const auto section = info ? synthpage::sectionFromLeft(*info) : last;
     const auto oscillator = info && info->ofWholeSound ? 0 : name->oscillator;
     return {kindOfOwner(name->owner), name->number, oscillator, section, inOwner};
@@ -286,9 +294,10 @@ std::optional<bool> isSynced(const Effect& effect)
 juce::String whyItDoesNothing(const std::optional<ControlName>& name, const AllEffects& effects)
 {
     const auto inRack = name ? settingInRack(*name) : std::nullopt;
-    if (!inRack)
+    const auto place = name ? name->placeOfEffect() : std::nullopt;
+    if (!inRack || !place)
         return {};
-    const auto& effect = effects.at(static_cast<std::size_t>(name->placeOfEffect().value()));
+    const auto& effect = effects.at(static_cast<std::size_t>(*place));
     if (!inRack->control.valueIn(effect))
         return juce::String{"no "} + inRack->kind.name + " in " + placeText(*name) + " now";
     const auto* slider = inRack->slider;
@@ -312,8 +321,8 @@ std::vector<ChangeText> textOf(const ControlChanges& changes, const Song& song)
     auto effects = allEffectsOf(song);
     for (const auto& [name, value] : all)
         if (const auto inRack = name ? settingInRack(*name) : std::nullopt)
-            if (const auto number = inRack->control.from(*value))
-                inRack->control.write(effects.at(static_cast<std::size_t>(name->placeOfEffect().value())), *number);
+            if (const auto number = inRack->control.from(*value), place = name->placeOfEffect(); number && place)
+                inRack->control.write(effects.at(static_cast<std::size_t>(*place)), *number);
 
     std::vector<ChangeText> texts;
     for (const auto& [name, value] : all) {

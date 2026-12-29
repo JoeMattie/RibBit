@@ -72,6 +72,8 @@ private:
     void change(std::size_t control, HeardValue value, const PlayableSong& song);
     void write(std::size_t control, HeardValue value);
     void writeToStrip(const automated::StripSetting& setting, HeardValue value);
+    /// `place` counts as in Racks.h.
+    HeardEffect& heardEffectAt(int place);
     void writeSetting(const automated::Setting& setting, float value);
     bool hasOtherWave(std::size_t instrument, std::size_t oscillator) const;
     void writeWave(std::size_t instrument, std::size_t oscillator, const PlayableSong& song);

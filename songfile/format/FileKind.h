@@ -61,7 +61,7 @@ inline constexpr int masterEffectsVersion = 22;
 inline constexpr int automatedMasterEffectsVersion = 22;
 /// Of a song in which the volume, MUTE or SOLO of four tracks together is not as in a new one.
 inline constexpr int trackGroupsVersion = 23;
-/// Of a song with an effect for four tracks together.
+/// Of a song with an effect for four tracks together, or with an automation note that changes one.
 inline constexpr int groupEffectsVersion = 24;
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there

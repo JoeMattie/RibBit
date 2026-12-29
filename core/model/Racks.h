@@ -3,17 +3,35 @@
 #include "core/model/Song.h"
 
 #include <array>
+#include <optional>
 
 namespace iconsequence {
 
-/// A row of places for effects that a person sees together: FX 1 to 8, which all tracks share, or those of Master.
-enum class Rack { tracks, master };
+/// A row of places for effects that a person sees together: FX 1 to 8, which all tracks share, those of four tracks
+/// together, or those of Master.
+enum class Rack { tracks, group1, group2, group3, group4, master };
 
 /// In the order in which a person chooses between them. That is not the order in which their places count.
-inline constexpr std::array allRacks{Rack::tracks, Rack::master};
+inline constexpr std::array allRacks{
+    Rack::tracks, Rack::group1, Rack::group2, Rack::group3, Rack::group4, Rack::master};
 
-// The places of all racks count in one row from 0. FX 1 to 8 are 0 to 7, and those of Master are 8 to 11. That never
-// changes, so another rack comes after them.
+/// Of the four tracks in this row, which counts from 0.
+constexpr Rack rackOfGroup(int row)
+{
+    return static_cast<Rack>(static_cast<int>(Rack::group1) + row);
+}
+
+/// The way back. Empty for the other racks.
+constexpr std::optional<int> rowOfGroup(Rack rack)
+{
+    const bool isOfGroup = rack != Rack::tracks && rack != Rack::master;
+    return isOfGroup ? std::optional(static_cast<int>(rack) - static_cast<int>(Rack::group1)) : std::nullopt;
+}
+
+// The places of all racks count in one row from 0. FX 1 to 8 are 0 to 7, those of Master are 8 to 11, and then come
+// those of each four tracks. That never changes, so another rack comes after them.
+
+inline constexpr int allEffectPlaceCount = effectPlaceCount + (1 + rowCount) * chainPlaceCount;
 
 constexpr int placesIn(Rack rack)
 {
@@ -22,12 +40,17 @@ constexpr int placesIn(Rack rack)
 
 constexpr int firstPlaceOf(Rack rack)
 {
+    if (const auto row = rowOfGroup(rack))
+        return effectPlaceCount + (1 + *row) * chainPlaceCount;
     return rack == Rack::tracks ? 0 : effectPlaceCount;
 }
 
 constexpr Rack rackOf(int place)
 {
-    return place < effectPlaceCount ? Rack::tracks : Rack::master;
+    if (place < effectPlaceCount)
+        return Rack::tracks;
+    const int chain = (place - effectPlaceCount) / chainPlaceCount;
+    return chain == 0 ? Rack::master : rackOfGroup(chain - 1);
 }
 
 /// From 1, as on screen and in ControlName.

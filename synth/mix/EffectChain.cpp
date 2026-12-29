@@ -36,9 +36,10 @@ std::array<HeardValue, trackCount> allOfFirstTrack()
 
 } // namespace
 
-EffectChain::EffectChain(double sampleRateToUse, int mostFrames, float zeroDecibelsToUse)
+EffectChain::EffectChain(double sampleRateToUse, int mostFrames, float zeroDecibelsToUse, Rack rack)
     : sampleRate(sampleRateToUse)
     , zeroDecibels(zeroDecibelsToUse)
+    , firstOnScreen(static_cast<std::size_t>(firstPlaceOf(rack)))
     , fadeFrames(shortFadeFrames(sampleRateToUse))
     , incoming(2 * static_cast<std::size_t>(mostFrames))
     , ending(2 * static_cast<std::size_t>(fadeFrames))
@@ -86,7 +87,7 @@ void EffectChain::letThrough(StereoBlock sound,
         const auto* maximizer = std::get_if<HeardMaximizer>(&wanted[number]);
         place.maximizer.follow(maximizer, isFirstBlock || (startsAfresh && isQuiet));
 
-        const std::size_t onScreenNumber = effectPlaceCount + number;
+        const std::size_t onScreenNumber = firstOnScreen + number;
         const bool showsSquash =
             onScreen.compressors != nullptr && squashes(wanted[number]) && isSwitchedOn(wanted[number]);
         Squash squash;

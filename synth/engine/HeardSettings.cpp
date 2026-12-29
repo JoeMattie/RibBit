@@ -278,9 +278,7 @@ void HeardSettings::write(std::size_t control, HeardValue value)
         writeSetting(Setting::from(control), value.now);
     } else if (control >= automated::firstOfEffects) {
         const auto setting = automated::EffectSetting::from(control);
-        HeardEffect& effect = setting.isOnMaster() ? heardMasterEffects[setting.inItsRow()]
-                                                   : heardRack.effects[setting.inItsRow()];
-        writeToEffect(effect, setting.control, value);
+        writeToEffect(heardEffectAt(static_cast<int>(setting.place)), setting.control, value);
     } else {
         writeToStrip(automated::StripSetting::from(control), value);
     }
@@ -294,6 +292,15 @@ void HeardSettings::writeSetting(const Setting& setting, float value)
     for (std::size_t index = 0; index < mostOscillators; ++index)
         if (OscillatorSound* oscillator = sound.oscillator(index); oscillator && (isOfAll || index == setting.oscillator))
             oscillator->set(setting.control, value);
+}
+
+HeardEffect& HeardSettings::heardEffectAt(int place)
+{
+    const auto index = static_cast<std::size_t>(numberInRack(place) - 1);
+    const Rack rack = rackOf(place);
+    if (const auto row = rowOfGroup(rack))
+        return heardGroupEffects[static_cast<std::size_t>(*row)][index];
+    return rack == Rack::master ? heardMasterEffects[index] : heardRack.effects[index];
 }
 
 void HeardSettings::writeToStrip(const automated::StripSetting& setting, HeardValue value)

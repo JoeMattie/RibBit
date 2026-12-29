@@ -1,6 +1,7 @@
 #include "export/render/HeardSong.h"
 
 #include "core/model/EffectControls.h"
+#include "core/model/Racks.h"
 #include "core/playback/SilentTracks.h"
 
 #include <algorithm>
@@ -110,7 +111,7 @@ Faders mostOpenFaders(const Song& song)
     return faders;
 }
 
-/// Whether automation notes change this control, which belongs to no track.
+/// Whether automation notes change this control, which belongs to no track. An own name counts in every row.
 bool moves(const Song& song, const std::string& control)
 {
     return std::ranges::any_of(song.patterns, [&](const Pattern& pattern) {
@@ -153,24 +154,20 @@ auto playsSound(const Song& song, const std::array<bool, trackCount>& silent)
     };
 }
 
-/// Whether this effect does anything at some time in the song. `place` is the start of the names of its settings.
-bool isHeard(const Song& song, const Effect& effect, const std::string& place)
+/// Whether this effect does anything at some time in the song. A pattern can switch one of four tracks on by its own
+/// name for it, in whichever row that is. Then the effect stays, and does what the song says.
+bool isHeard(const Song& song, int place)
 {
+    const Effect& effect = effectAt(song, place);
     // A switch that is off has the value 0, too. A volume in decibels goes below 0 and silences nothing.
     return std::ranges::all_of(effectControls(), [&](const EffectControl& control) {
         const bool silencesAt0 = control.setting == "on" || (control.setting == "volume" && control.lowest == 0);
         const auto value = control.valueIn(effect);
-        const std::string start = place + "." + std::string(control.kind) + ".";
-        return !silencesAt0 || !value || *value > 0 || moves(song, start + std::string(control.setting));
+        if (!silencesAt0 || !value || *value > 0)
+            return true;
+        const ControlName name = ControlName::ofEffect(place, control.kind, control.setting);
+        return moves(song, name.text()) || (name.group > 0 && moves(song, name.ownOf(name.group - 1).text()));
     });
-}
-
-template <std::size_t count>
-void takeOutUnheard(std::array<Effect, count>& effects, const Song& song, const std::string& rack)
-{
-    for (std::size_t place = 0; place < effects.size(); ++place)
-        if (!isHeard(song, effects[place], rack + std::to_string(place + 1)))
-            effects[place] = NoEffect{};
 }
 
 Error because(std::string why)
@@ -201,10 +198,9 @@ LeftOutTracks leftOutTracks(const Song& song)
 
 Song withoutSilentTracks(Song song)
 {
-    takeOutUnheard(song.effects, song, "effect.");
-    for (std::size_t group = 0; group < song.trackGroups.size(); ++group)
-        takeOutUnheard(song.trackGroups[group].effects, song, "group." + std::to_string(group + 1) + ".effect.");
-    takeOutUnheard(song.masterEffects, song, "master.effect.");
+    for (int place = 0; place < allEffectPlaceCount; ++place)
+        if (!isHeard(song, place))
+            effectAt(song, place) = NoEffect{};
 
     // A pattern that stands in two rows can be silent in only one of them. So there is one of it for each way in which
     // its tracks are left out.
