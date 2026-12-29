@@ -130,7 +130,7 @@ TEST_CASE("the large view of an EQ of four tracks changes its bands, hides all p
     RackRig rig;
     rig.change(setEffectAt(firstPlaceOf(Rack::group4) + 3, Eq{}));
     const auto& above = test::find(rig.board(), "Show Tracks 13-16 FX 4 EQ");
-    const auto& ofMaster = test::find(rig.board(), "Add an effect to Master 1");
+    const auto& ofMaster = test::find(rig.board(), "Add an effect to Master 2");
     REQUIRE(above.isShowing());
     rig.showRack("Tracks 13-16");
     rig.press("Edit Tracks 13-16 FX 4");

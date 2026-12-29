@@ -167,7 +167,7 @@ TEST_CASE("the row belongs to the rack on the shelf, which keeps the effect that
     rig.clickButton(next);
     CHECK(rig.shown() == "Master 4 empty");
     CHECK_FALSE(find(rig.page, next).isEnabled());
-    for (const auto* place : {"Master 3 Reverb", "Master 2 empty", "Master 1 empty"}) {
+    for (const auto* place : {"Master 3 Reverb", "Master 2 empty", "Master 1 EQ"}) {
         rig.clickButton(previous);
         CHECK(rig.shown() == place);
     }
@@ -176,7 +176,7 @@ TEST_CASE("the row belongs to the rack on the shelf, which keeps the effect that
     rig.clickButton("FX 1-8 rack");
     CHECK(rig.shown() == "FX 2 Filter");
     rig.clickButton("Master rack");
-    CHECK(rig.shown() == "Master 1 empty");
+    CHECK(rig.shown() == "Master 1 EQ");
 }
 
 TEST_CASE("the arrows stay within the four places of four tracks, and each four tracks keep their own")

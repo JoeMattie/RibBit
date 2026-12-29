@@ -465,7 +465,7 @@ TEST_CASE("the buttons of the racks stand beside the list, and each of them lead
     SUBCASE("another rack")
     {
         rig.press("Master rack");
-        CHECK(rig.shown() == "Master 1 empty");
+        CHECK(rig.shown() == "Master 1 EQ");
     }
     SUBCASE("the same rack")
     {
