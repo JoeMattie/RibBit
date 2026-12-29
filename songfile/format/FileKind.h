@@ -63,7 +63,7 @@ inline constexpr int automatedMasterEffectsVersion = 22;
 /// Of a song in which the volume, MUTE or SOLO of four tracks together is not as in a new one.
 /// tremoloVersion and automatedBandTypesVersion came with it.
 inline constexpr int trackGroupsVersion = 23;
-/// Of a song with an effect for four tracks together.
+/// Of a song with an effect for four tracks together, or with an automation note that changes one.
 inline constexpr int groupEffectsVersion = 24;
 /// Of a song that also says which state a kept sound had, because the instrument has other settings by now.
 inline constexpr int soundStateVersion = 24;
