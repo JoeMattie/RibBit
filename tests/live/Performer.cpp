@@ -81,7 +81,8 @@ Effect randomEffect(std::mt19937& dice)
     if (pick(dice, 0, 3) == 0)
         return Gate{GateThreshold{pick(dice, GateThreshold::lowest, GateThreshold::highest)},
             GateAttack{pick(dice, GateAttack::lowest, GateAttack::highest)},
-            GateHold{pick(dice, GateHold::lowest, 300)}, GateRelease{pick(dice, GateRelease::lowest, 300)}};
+            GateHold{pick(dice, GateHold::lowest, 300)}, GateRelease{pick(dice, GateRelease::lowest, 300)},
+            GateRange{pick(dice, GateRange::lowest, GateRange::highest)}, Sidechain{pick(dice, 0, trackCount)}};
     if (pick(dice, 0, 3) == 0)
         return Tremolo{pick(dice, 0, 1) == 1, TremoloSteps::at(pick(dice, 0, TremoloSteps::count - 1)),
             TremoloSpeed{pick(dice, TremoloSpeed::lowest, TremoloSpeed::highest)},

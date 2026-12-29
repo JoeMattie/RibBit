@@ -27,6 +27,8 @@ using Sound = std::vector<float>;
 
 constexpr double sampleRate = 48000;
 constexpr float all = 1;
+constexpr float full = GateRange::highest;
+constexpr Sidechain toHat{10};
 
 /// A test names only the settings that it is about.
 struct Settings {
@@ -34,10 +36,17 @@ struct Settings {
     HeardValue attack{1};
     HeardValue hold{20};
     HeardValue release{50};
+    HeardValue range{full};
+    Sidechain sidechain{0};
 
     operator HeardGate() const
     {
-        return {.threshold = threshold, .attack = attack, .hold = hold, .release = release};
+        return {.threshold = threshold,
+            .attack = attack,
+            .hold = hold,
+            .release = release,
+            .range = range,
+            .sidechain = sidechain};
     }
 };
 constexpr Settings fastest{.attack{1}, .hold{10}, .release{10}};
@@ -185,6 +194,20 @@ Sound tone(double hertz, double seconds, double decibels)
     return tone(hertz, seconds, [=](double) { return decibels; });
 }
 
+/// The levels of track 10, frame by frame.
+Sidechains withHat(std::span<const float> levels)
+{
+    Sidechains sidechains;
+    sidechains.levels[static_cast<std::size_t>(toHat.value() - 1)] = levels;
+    return sidechains;
+}
+
+/// How loud a track is, as a Sidechain has it.
+Sound levelsAt(double decibels, double seconds)
+{
+    return Sound(static_cast<std::size_t>(framesIn(seconds)), static_cast<float>(std::pow(10, decibels / 20)));
+}
+
 /// Every sample is the same, so one sample tells how far the door is open there.
 Sound steady(double decibels, double seconds)
 {
@@ -238,8 +261,17 @@ TEST_CASE("the gate hears each setting of the song")
         .attack = GateAttack{2},
         .hold = GateHold{300},
         .release = GateRelease{400},
+        .range = GateRange{12},
+        .sidechain = toHat,
         .isOn = false};
-    CHECK((asHeard(gate) == HeardGate{.threshold{-30}, .attack{2}, .hold{300}, .release{400}, .isOn = false}));
+    CHECK((asHeard(gate)
+        == HeardGate{.threshold{-30},
+            .attack{2},
+            .hold{300},
+            .release{400},
+            .range{12},
+            .sidechain = toHat,
+            .isOn = false}));
     const HeardGate usual = Settings{};
     CHECK((asHeard(Gate{}) == usual));
 }
@@ -321,6 +353,101 @@ TEST_CASE("the amount says how much is cut, and not when")
     CHECK(afterwards(quiet, Settings{}, 0.5f) == half);
     const Sound loud = tone(440, 0.1, -17.9);
     CHECK(isWhole(afterwards(loud, Settings{}, 0.1f), loud, 100, 4800));
+}
+
+TEST_CASE("with a Range, a shut door leaves the sound that much quieter, and an open one leaves it as it was")
+{
+    const Sound sound = oneAfterTheOther(steady(-40, 0.1), oneAfterTheOther(steady(-6, 0.1), steady(-40, 0.2)));
+    for (const float range : {1.0f, 12.0f, 60.0f}) {
+        CAPTURE(range);
+        const Sound after = afterwards(sound, {.range{range}});
+        CHECK(isWhole(after, sound, framesIn(0.1) + 50, framesIn(0.22)));
+        CHECK(inDecibels(after.front()) == doctest::Approx(-40 - range).epsilon(0.0001));
+        CHECK(inDecibels(after.back()) == doctest::Approx(-40 - range).epsilon(0.0001));
+    }
+    CHECK(afterwards(sound, {.range{full}}).back() == 0);
+    // Half of the track goes through, and a quarter of that is left.
+    CHECK(afterwards(sound, {.range{12.0412f}}, 0.5f).back() == doctest::Approx(sound.back() * 0.625));
+}
+
+TEST_CASE("Attack, Hold and Release take as long with a Range")
+{
+    const Sound sound = oneAfterTheOther(steady(-6, 0.1), steady(-40, 0.2));
+    const Settings settings{.attack{50}, .release{100}};
+    Settings withRange = settings;
+    withRange.range = {12.0412f};
+    const Sound whole = afterwards(sound, settings);
+    const Sound after = afterwards(sound, withRange);
+    float furthest = 0;
+    for (std::size_t frame = 0; frame < sound.size(); ++frame) // Three quarters of what else would be gone.
+        furthest = std::max(furthest, std::abs(after[frame] - std::lerp(whole[frame], sound[frame], 0.25f)));
+    CHECK(furthest < 1e-6f);
+}
+
+TEST_CASE("with a Sidechain, only that track opens the door, and it is one for all that goes through")
+{
+    // The hat is as loud as Threshold wants for 0.1 s of each 0.2 s. All tracks are louder than that all the time.
+    Sound hat = oneAfterTheOther(levelsAt(-17.9, 0.1), levelsAt(-24.1, 0.1));
+    hat = oneAfterTheOther(hat, hat);
+    const Sound pad = steady(0, 0.4);
+    Tracks tracks(framesIn(0.4));
+    for (std::size_t track = 0; track < trackCount; ++track)
+        tracks.put(track, pad);
+    GateEffect effect(sampleRate);
+    Amounts amounts = allTracks(all);
+    amounts[3] = {};
+    const int block = 480;
+    for (int done = 0; done < tracks.frames; done += block) {
+        effect.follow(Settings{.sidechain = toHat}, amounts);
+        effect.letThrough(tracks.part(done, block), nullptr, withHat(part(hat, done, done + block)));
+    }
+    const std::span<const float> first = tracks.left(0);
+    for (const double hit : {0.0, 0.2}) {
+        CAPTURE(hit);
+        CHECK(isWhole(first, pad, framesIn(hit) + 50, framesIn(hit + 0.12)));
+        CHECK(loudest(part(first, framesIn(hit + 0.17) + 1, framesIn(hit + 0.2))) == 0);
+    }
+    for (std::size_t track = 0; track < trackCount; ++track) {
+        CAPTURE(track);
+        CHECK(std::ranges::equal(tracks.left(track), track == 3 ? std::span<const float>(pad) : first));
+        CHECK(std::ranges::equal(tracks.right(track), tracks.left(track)));
+    }
+}
+
+TEST_CASE("a Sidechain that nobody has played yet, or that is broken, leaves the door shut")
+{
+    const auto soundWith = [](const Sound& levels) {
+        GateEffect effect(sampleRate);
+        Tracks tracks(4800);
+        tracks.put(0, steady(0, 0.1));
+        effect.follow(Settings{.sidechain = toHat}, onlyFirst(all));
+        effect.letThrough(tracks.blocks(), nullptr, levels.empty() ? Sidechains{} : withHat(levels));
+        return loudest(tracks.left(0));
+    };
+    CHECK(soundWith({}) == 0);
+    CHECK(soundWith(Sound(4800, 0.0f)) == 0);
+    CHECK(soundWith(Sound(4800, std::numeric_limits<float>::infinity())) == 0);
+    CHECK(soundWith(Sound(4800, std::numeric_limits<float>::quiet_NaN())) == 0);
+    CHECK(soundWith(levelsAt(0, 0.1)) > 0);
+}
+
+TEST_CASE("with a Sidechain, a track that comes in later finds the one door as it stands")
+{
+    const Sound pad = steady(0, 0.1);
+    Tracks tracks(4800);
+    tracks.put(0, pad);
+    tracks.put(1, pad);
+    const Sound silent(480, 0.0f);
+    GateEffect effect(sampleRate);
+    for (int done = 0; done < tracks.frames; done += 480) {
+        Amounts amounts = onlyFirst(all);
+        amounts[1] = {done < 2400 ? 0.0f : all};
+        effect.follow(Settings{.sidechain = toHat}, amounts);
+        effect.letThrough(tracks.part(done, 480), nullptr, withHat(silent));
+    }
+    CHECK(loudest(tracks.left(0)) == 0);
+    CHECK(isWhole(tracks.left(1), pad, 0, 2400));
+    CHECK(loudest(part(tracks.left(1), 2400 + framesIn(0.02), 4800)) == 0); // As soon as its amount is there.
 }
 
 TEST_CASE("Attack, Hold and Release take the time that they say")
@@ -442,6 +569,8 @@ TEST_CASE("a hand that throws a setting about does not click")
     SUBCASE("Hold") { high.hold = {1000}; }
     SUBCASE("Release") { high.release = {2000}; }
     SUBCASE("the amount") { least = 0; }
+    SUBCASE("Range") { high.range = {3}; }
+    SUBCASE("Sidechain, to a silent track and back") { high.sidechain = toHat; }
 
     std::mt19937 dice(1);
     const Sound after = afterwards(tone(110, 2, -23), [&](GateEffect& effect, int frame) {
@@ -518,6 +647,7 @@ TEST_CASE("a setting outside of its range counts as the end of the range")
         CHECK(isTheSame({.attack{low}}, {.attack{1}}));
         CHECK(isTheSame({.hold{low}}, {.hold{10}}));
         CHECK(isTheSame({.release{low}}, {.release{10}}));
+        CHECK(isTheSame({.range{low}}, {.range{1}}));
     }
     for (const float high : {5000.0f, infinite}) {
         CAPTURE(high);
@@ -525,6 +655,7 @@ TEST_CASE("a setting outside of its range counts as the end of the range")
         CHECK(isTheSame({.attack{high}}, {.attack{100}}));
         CHECK(isTheSame({.hold{high}}, {.hold{1000}}));
         CHECK(isTheSame({.release{high}}, {.release{2000}}));
+        CHECK(isTheSame({.range{high}}, {.range{full}}));
     }
 }
 
@@ -545,6 +676,26 @@ TEST_CASE("Threshold takes 20 ms, and one that slides is there before its next v
     });
     CHECK(loudest(part(after, 0, 4800 + way * 9 / 10)) == 0);
     CHECK(isWhole(after, before, 4800 + way + 48, 9600));
+}
+
+TEST_CASE("Range takes 20 ms, and one that slides is there before its next value comes")
+{
+    const Settings first{.range{full}};
+    Settings second{.range{12}};
+    int way = framesIn(0.02);
+    SUBCASE("a jump") {}
+    SUBCASE("a slide")
+    {
+        second.range.slides = true;
+        way = framesPerSlide;
+    }
+    const Sound after = afterwards(steady(-40, 0.2), [&](GateEffect& effect, int frame) {
+        effect.follow(frame < 4800 ? first : second, onlyFirst(all));
+    });
+    CHECK(loudest(part(after, 0, 4800)) == 0);
+    CHECK(after[static_cast<std::size_t>(4800 + way / 2 - 1)] == doctest::Approx(after.back() / 2).epsilon(0.001));
+    CHECK(isWhole(after, Sound(after.size(), after.back()), 4800 + way, 9600));
+    CHECK(inDecibels(after.back()) == doctest::Approx(-52).epsilon(0.0001));
 }
 
 TEST_CASE("when it is put in while the amounts slide, they still take 20 ms to get there")
@@ -732,6 +883,9 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
         GateEffect effect(sampleRate);
         Tracks tracks(framesIn(2));
         tracks.fillWithNoise(0.3f);
+        Sound hat;
+        while (std::ssize(hat) < tracks.frames)
+            hat.resize(hat.size() + 1500, static_cast<float>(std::pow(0.3, upTo(4))));
         for (int start = 0; start < tracks.frames; start += 1500) // Each track gets louder and softer on its own.
             for (const StereoBlock& block : tracks.part(start, 1500)) {
                 const auto loudness = static_cast<float>(std::pow(0.3, upTo(4)));
@@ -744,7 +898,9 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
             const Settings settings{.threshold = between(-60, 0),
                 .attack = between(1, 100),
                 .hold = between(10, 60),
-                .release = between(10, 200)};
+                .release = between(10, 200),
+                .range = upTo(1) == 0 ? HeardValue{full} : between(1, GateRange::highest),
+                .sidechain = upTo(1) == 0 ? toHat : Sidechain{0}};
             Amounts amounts{};
             const bool isUsed = upTo(2) != 0;
             for (HeardValue& amount : amounts)
@@ -761,7 +917,7 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
                     effect.leave();
                 else
                     effect.follow(settings, amounts);
-                effect.letThrough(tracks.part(done, frames));
+                effect.letThrough(tracks.part(done, frames), nullptr, withHat(part(hat, done, done + frames)));
                 done += frames;
             }
         }
@@ -779,8 +935,16 @@ TEST_CASE("it says how far it is open, which is the share of the sound that goes
     tracks.put(0, sound);
     GateEffect effect(sampleRate);
     std::vector<float> openings;
+    Settings settings{.attack{30}};
+    float leastOpen = 0;
+    SUBCASE("at a Range of Full") {}
+    SUBCASE("at another one, where some always goes through")
+    {
+        settings.range = {12};
+        leastOpen = std::pow(10.0f, -12.0f / 20);
+    }
     for (int done = 0; done < tracks.frames; done += 96) {
-        effect.follow(Settings{.attack{30}}, onlyFirst(all));
+        effect.follow(settings, onlyFirst(all));
         Opening shown;
         effect.letThrough(tracks.part(done, 96), &shown);
         const auto shareAt = [&](int frame) {
@@ -792,10 +956,10 @@ TEST_CASE("it says how far it is open, which is the share of the sound that goes
         CHECK(shown.most == doctest::Approx(std::max({shareAt(31), shareAt(63), shareAt(95)})).epsilon(0.001));
         openings.push_back(shown.last);
     }
-    CHECK(openings.front() > 0);
-    CHECK(openings.front() < 0.1f);
+    CHECK(openings.front() > leastOpen);
+    CHECK(openings.front() < leastOpen + 0.1f);
     CHECK(std::ranges::count(openings, 1.0f) > 30);
-    CHECK(openings.back() == 0);
+    CHECK(openings.back() == doctest::Approx(leastOpen));
 }
 
 TEST_CASE("of several tracks, the one that is open furthest counts, however little of it goes through")

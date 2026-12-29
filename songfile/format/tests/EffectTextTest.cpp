@@ -32,7 +32,7 @@ std::vector<Effect> oneOfEach()
         Compressor{.ratio = CompressorRatio{11}, .mix = CompressorMix{35}},
         TubeDrive{.volume = TubeDriveVolume{-3}},
         Pumper{.steps = PumperSteps{2}},
-        Gate{.hold = GateHold{140}},
+        Gate{.hold = GateHold{140}, .range = GateRange{12}},
         Tremolo{.depth = TremoloDepth{85}},
         Amp{.gain = AmpGain{80}, .sweetSpot = AmpSweetSpot{2000}},
         Fuzz{.tone = FuzzTone{15}},
@@ -197,9 +197,10 @@ TEST_CASE("the preset of a compressor has its Mix but not its Sidechain, and an 
     CHECK(opened(byHand).preset == NamedEffect{"Tight", Compressor{.mix = CompressorMix{50}}});
 }
 
-TEST_CASE("the preset of a pumper has no Sidechain, so older apps open it too")
+TEST_CASE("the preset of a pumper or a gate has no Sidechain, so older apps open it too")
 {
     CHECK(textOf({"Deep", Pumper{.sidechain = Sidechain{1}}}) == textOf({"Deep", Pumper{}}));
+    CHECK(textOf({"Tight", Gate{.sidechain = Sidechain{1}}}) == textOf({"Tight", Gate{}}));
 }
 
 TEST_CASE("a preset of a newer version opens with what this one knows, and its file stays as it is")

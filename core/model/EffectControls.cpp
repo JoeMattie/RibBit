@@ -242,6 +242,8 @@ constexpr std::array all{
     control<&Gate::attack>("gate", "attack_ms", SlideBy::octaves, 1, gateVersion),
     control<&Gate::hold>("gate", "hold_ms", SlideBy::octaves, 1, gateVersion),
     control<&Gate::release>("gate", "release_ms", SlideBy::octaves, 1, gateVersion),
+    control<&Gate::range>("gate", "range", SlideBy::even, 1, gateRangeVersion),
+    control<&Gate::sidechain>("gate", "sidechain", SlideBy::jump, 1, gateSidechainVersion),
     choice<&Tremolo::isOn, offAndOn>("tremolo", "on", tremoloVersion),
     stepLength<&Tremolo::steps>("tremolo", "speed_steps", tremoloVersion),
     ofTremolo<&Tremolo::speed>("speed_hz", SlideBy::octaves, 10),

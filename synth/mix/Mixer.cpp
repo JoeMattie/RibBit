@@ -27,7 +27,7 @@ StereoBlock twoSides(std::span<float> samples)
     return {samples.first(samples.size() / 2), samples.last(samples.size() / 2)};
 }
 
-/// By the compressors and the filters in all racks.
+/// By the compressors, gates and filters in all racks.
 RecentLevels::Wanted tracksListenedTo(const MixSettings& settings)
 {
     RecentLevels::Wanted wanted{};
@@ -35,6 +35,8 @@ RecentLevels::Wanted tracksListenedTo(const MixSettings& settings)
         Sidechain sidechain{0};
         if (const auto* compressor = std::get_if<HeardCompressor>(&effect))
             sidechain = compressor->sidechain;
+        else if (const auto* gate = std::get_if<HeardGate>(&effect))
+            sidechain = gate->sidechain;
         else if (const auto* filter = std::get_if<HeardFilter>(&effect))
             sidechain = filter->sidechain;
         if (sidechain.value() > 0 && isSwitchedOn(effect))
