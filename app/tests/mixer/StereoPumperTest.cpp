@@ -134,6 +134,17 @@ bool areAlike(const juce::Image& one, const juce::Image& other)
     return true;
 }
 
+// Around all that is brighter, in pixels.
+juce::Rectangle<int> brightPart(const juce::Image& picture, int brightness)
+{
+    juce::Rectangle<int> seen;
+    for (int y = 0; y < picture.getHeight(); ++y)
+        for (int x = 0; x < picture.getWidth(); ++x)
+            if (picture.getPixelAt(x, y).getGreen() > brightness)
+                seen = seen.getUnion({x, y, 1, 1});
+    return seen;
+}
+
 // For FX 1 and FX 3, wherever the pointer is on a control.
 void checkThatTooltipsLieBesideTheGlass(juce::Component& page, Tooltips& tooltips)
 {
@@ -714,18 +725,10 @@ TEST_CASE("the name of the stereo shines on the glass in place of the number, an
 {
     StereoRig rig;
     const juce::Rectangle glass{105, 18, 115, 11}; // Above the dolphins, from the dial to the value.
-    const auto placeOf = [](const juce::Image& picture, int brightness) {
-        juce::Rectangle<int> seen;
-        for (int y = 0; y < picture.getHeight(); ++y)
-            for (int x = 0; x < picture.getWidth(); ++x)
-                if (picture.getPixelAt(x, y).getGreen() > brightness)
-                    seen = seen.getUnion({x, y, 1, 1});
-        return seen;
-    };
-    const auto lit = placeOf(rig.picture(glass), 180);
+    const auto lit = brightPart(rig.picture(glass), 180);
     CAPTURE(lit.toString());
-    CHECK(lit.getWidth() > 2 * 92);
-    CHECK(lit.getWidth() < 2 * 99);
+    CHECK(lit.getWidth() > 2 * 98);
+    CHECK(lit.getWidth() < 2 * 105);
     CHECK(lit.getHeight() > 2 * 7);
     const auto& dial = rig.stereo().dial;
     const auto dialField = rig.card().getLocalArea(&dial, dial.getLocalBounds());
@@ -734,11 +737,31 @@ TEST_CASE("the name of the stereo shines on the glass in place of the number, an
 
     rig.set(Pumper{.isOn = false});
     const auto off = rig.picture(glass);
-    CHECK(placeOf(off, 100).expanded(1).contains(lit)); // It can still be read.
-    CHECK(placeOf(off, 180).isEmpty());                 // The number and the kind would be white here.
+    CHECK(brightPart(off, 100).expanded(1).contains(lit)); // It can still be read.
+    CHECK(brightPart(off, 180).isEmpty());                 // The number and the kind would be white here.
     CHECK(rig.value() == "Depth 70%");
     rig.set(Pumper{});
-    CHECK(placeOf(rig.picture(glass), 180) == lit);
+    CHECK(brightPart(rig.picture(glass), 180) == lit);
+}
+
+TEST_CASE("the name of the stereo ends well before the words at its right, also when each setting is at its highest")
+{
+    StereoRig rig{{.steps = PumperSteps{PumperSteps::highest},
+                   .depth = PumperDepth{PumperDepth::highest},
+                   .attack = PumperAttack{PumperAttack::highest},
+                   .hold = PumperHold{PumperHold::highest},
+                   .release = PumperRelease{PumperRelease::highest},
+                   .shape = PumperShape{PumperShape::highest},
+                   .shift = PumperShift{PumperShift::highest}}};
+    const juce::Rectangle beforeWords{105, 18, 127, 11}, ofWords{232, 18, 110, 11};
+    constexpr int leastBetween = 12;
+    for (const auto& name : keyNames) {
+        rig.click(rig.key(name));
+        CAPTURE(rig.value());
+        const auto shining = brightPart(rig.picture(beforeWords), 180), words = brightPart(rig.picture(ofWords), 180);
+        CHECK(words.getWidth() > 2 * 40);
+        CHECK(2 * beforeWords.getWidth() - shining.getRight() + words.getX() > 2 * leastBetween);
+    }
 }
 
 TEST_CASE("the screen of the stereo shows the dolphins and two full bars, and is dark while it is off")
