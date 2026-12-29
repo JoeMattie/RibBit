@@ -47,6 +47,8 @@ int versionFor(const Effect& effect)
         return tubeDriveVersion;
     if (std::holds_alternative<Pumper>(effect))
         return pumperVersion;
+    if (std::holds_alternative<Gate>(effect))
+        return gateVersion;
     if (std::holds_alternative<Maximizer>(effect))
         return maximizerVersion;
     return effectsVersion;
@@ -84,6 +86,7 @@ private:
     void writeEffect(const Eq& eq);
     void writeEffect(const TubeDrive& drive);
     void writeEffect(const Pumper& pumper);
+    void writeEffect(const Gate& gate);
     void writeEffect(const Maximizer& maximizer);
     void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed, const SoundOrigin& origin);
     void writeOrigin(const SoundOrigin& origin);
@@ -372,6 +375,18 @@ void FileWriter::writeEffect(const Pumper& pumper)
     whole("release", pumper.release.value());
     whole("shape", pumper.shape.value());
     whole("shift", pumper.shift.value());
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Gate& gate)
+{
+    writeKind("gate", gate.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("threshold", gate.threshold.value());
+    whole("attack_ms", gate.attack.value());
+    whole("hold_ms", gate.hold.value());
+    whole("release_ms", gate.release.value());
     json.endObject();
 }
 

@@ -60,6 +60,8 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.6.pumper.speed_hz", 2.5}}) == "FX 6 Pumper, Speed = 2.5 Hz");
     CHECK(linesOf({{"effect.6.pumper.sync", off}}) == "FX 6 Pumper, Speed sync = Off");
     CHECK(linesOf({{"effect.6.pumper.on", off}}) == "FX 6 Pumper = Off");
+    CHECK(linesOf({{"effect.6.gate.hold_ms", 120.0}}) == "FX 6 Gate, Hold = 120 ms");
+    CHECK(linesOf({{"effect.7.tube_drive.drive", 75.0}}) == "FX 7 Tube drive, Drive = 75%");
 
     // A song of a newer version can have these. They are kept, so they are shown.
     CHECK(linesOf({{"instrument.2.wobble", 3.0}}) == "Instrument 2, a control of a newer version = 3");
@@ -73,8 +75,6 @@ TEST_CASE("the changes of an automation note in words")
 TEST_CASE("every setting of an effect that a note can change has words, in the slot too")
 {
     for (const auto& control : effectControls()) {
-        if (control.kind == "tube_drive")
-            continue; // The next change brings its box, and the words come from there.
         const auto name = "effect.2." + std::string{control.kind} + "." + std::string{control.setting};
         CAPTURE(name);
         const ControlChanges changes{{name, control.stored(control.highest)}};
