@@ -5,12 +5,16 @@
 #include "EffectShelf.h"
 #include "GaugeNeedles.h"
 #include "HeardSquash.h"
+#include "HitsForTheEye.h"
 #include "LargeView.h"
 #include "LevelMeters.h"
 #include "MixerBoard.h"
 #include "RackChoice.h"
 #include "ReverbNeedles.h"
+#include "TonesOnShelf.h"
+#include "pedals/GrandTouringAmp.h"
 #include "pedals/NeonLight.h"
+#include "pedals/OceanReverb.h"
 #include "pedals/StepPictures.h"
 #include "../grid/LineMotion.h"
 #include "../shell/LessMovement.h"
@@ -128,6 +132,8 @@ private:
     void showNeedles();
     void followGates(LiveEngine::Clock::time_point now);
     void showOpenings();
+    void followHits(LiveEngine::Clock::time_point now);
+    bool isPlayingNow(LiveEngine::Clock::time_point now) const; // As the ears have it.
     void useSampleRate();
     const EffectControl* controlOf(int place, const mixer::EffectButton&) const; // Null when nothing here has it now.
 
@@ -186,9 +192,12 @@ private:
 
     mixer::LevelMeters meters;
     mixer::HeardSquash squash;
-    mixer::ReverbNeedles needles;
+    mixer::ReverbNeedles needles{mixer::oceanDial}, ampNeedles{mixer::ampDial};
     mixer::HeardSquash openings;                 // Of the gates. It holds back any number until it is heard.
+    mixer::HeardSquash loudnessIn;               // The same, of what goes into the tube drives.
+    mixer::HitsForTheEye hits;
     mixer::GaugeNeedles maximizerNeedles{mixer::racerDial};
+    mixer::TonesOnShelf tones{context, shelf, cards};
     LiveEngine::Clock::time_point lastPicture{}; // Of the fish.
     LineMotion motion{StepReader::mixer};        // For the pumpers and the tremolos.
     mixer::StepPictures pumperPictures;

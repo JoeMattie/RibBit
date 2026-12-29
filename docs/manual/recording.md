@@ -11,7 +11,11 @@ Use **Record** to write the notes and chords you play on the steps where you hea
 5. Play a note or hold several keys together, and let them go where the stops should be. Each note goes on the step where you hear it, and each gets its own stop where you let it go. With **Arp** on, keys held together are one arp note and its stop, with the whole chord in it. The lowest key is the note itself and comes first.
 6. Press **Stop** to end both the song and the take. The last note is kept, with its stop, even when you press **Stop** right after it. Turning **Record** or **Write** off ends the take first, and the song plays on.
 
-The song loops or plays through its columns as usual while you record. After a recording, the grid can show the next column; the new notes are in the one before. **Metro** can click time for you, and it is never written into the song or an export. To record a hard part slowly, click **½ Speed**. The song plays at half the tempo until you click it again. **Play ½** says that half speed is on. Exported files are always at full speed.
+The song loops or plays through its columns as usual while you record. After a recording, the grid can show the next column; the new notes are in the one before. **Metro** can click time for you, and it is never written into the song or an export. To record a hard part slowly, click **½ Speed**. The song plays at half the tempo until you click it again. **Play ½** says that half speed is on. Exported files are always at full speed. You can also record with **Reverse** on; see [Record backwards with Reverse](#record-backwards-with-reverse).
+
+## Record backwards with Reverse
+
+With **Reverse** on, **Record** works too. It writes each note on the step that you hear, and writes no **Stop note** when you let go of a key. This holds for the piano, the **Keytar** rows, the computer keys and a MIDI keyboard. Turning **Reverse** on or off during a take turns it around, and the whole take is still one **Undo** step. With **Rec. wipes** on, old notes on the rows you play are deleted from your first key on, and are not heard. See [Play backwards](playback.md#play-backwards).
 
 ## While you record
 

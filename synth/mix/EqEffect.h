@@ -30,8 +30,8 @@ public:
     /// Is at once where it was going. That clicks while anything sounds in it.
     void arrive();
 
-    /// Changes the tracks where they are. `watched` gets what comes out, and changes nothing of it.
-    void letThrough(const TrackBlocks& tracks, WatchedSound* watched = nullptr);
+    /// Changes the tracks where they are. `screen` gets what comes out, and changes nothing of it.
+    void letThrough(const TrackBlocks& tracks, SoundToScreen screen = {});
 
     /// Its steps of a few frames begin anew with the next frame. A song that starts here sounds the same each time.
     void beginSteps();
@@ -48,7 +48,7 @@ private:
     void moveTo(const Amounts& amounts);
     void beginStep();
     template <typename Frame>
-    void letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames, WatchedSound* watched);
+    void letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames, SoundToScreen screen);
     bool isInUse() const;
     std::size_t laneCount() const;
     bool wouldChangeNothing(const TrackBlocks& tracks, std::size_t start, std::size_t frames) const;

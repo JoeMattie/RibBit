@@ -30,8 +30,8 @@ public:
     /// Is at once where it was going. That clicks while anything sounds in it.
     void arrive();
 
-    /// Changes the tracks where they are. `watched` gets what comes out of it, if it is on screen.
-    void letThrough(const TrackBlocks& tracks, WatchedSound* watched = nullptr);
+    /// Changes the tracks where they are. `screen` gets what comes out of it, if it is on screen.
+    void letThrough(const TrackBlocks& tracks, SoundToScreen screen = {});
 
     /// Turns down what still rings in it, because each track is this much quieter from now on.
     void turnDown(const std::array<float, trackCount>& gains);
@@ -45,7 +45,7 @@ private:
 
     void moveTo(const Amounts& amounts);
     void set(const HeardFilter& filter);
-    void letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames, WatchedSound* watched);
+    void letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames, SoundToScreen screen);
     bool isMoving() const;
     void filter(Lanes& sounds, const Lanes& shares);
 

@@ -9,6 +9,7 @@
 #include "look/Skins.h"
 #include "mixer/EffectCard.h"
 #include "mixer/TrackStrip.h"
+#include "mixer/pedals/GrandTouringAmp.h"
 #include "synth/instruments/Presets.h"
 #include "tests/support/Songs.h"
 
@@ -274,6 +275,98 @@ TEST_CASE("pictures of the mixer with a tube drive beside other effects")
     keepToLookAt(page, "mixer-tube-drive-sharp-screen", 2.0f);
     keepToLookAt(test::find<mixer::EffectCard>(page, "FX 1"), "tube-drive-alone", 4.0f);
     keepToLookAt(test::find<mixer::EffectCard>(page, "FX 4"), "tube-drive-alone-off", 4.0f);
+}
+
+TEST_CASE("pictures of a tube drive while a song plays, at a kick and before the next one")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    Song song = songForLargeViews();
+    song.tempo = Tempo{90};
+    song.effects = {TubeDrive{.drive = TubeDriveAmount{80}}, Delay{}, Compressor{}, Gate{}};
+    song.tracks[0].sends[0] = Volume{100};
+    song.tracks[1].sends[0] = Volume{0};
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    page.setSize(1280, 800);
+    buttonWithText(page, "Mixer").onClick();
+    rig.app.workspace.togglePlay();
+    constexpr int picture = 2400;
+    const auto playOn = [&](int pictures) {
+        for (int each = 0; each < pictures; ++each) {
+            rig.run(picture);
+            test::letTimeGoBy(50);
+        }
+        rig.deliverChanges();
+    };
+    const auto keep = [&](const juce::String& moment) {
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, "tube-drive-" + moment + "-" + juce::String(size.x) + "x" + juce::String(size.y));
+        }
+        auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
+        keepToLookAt(pedal, "tube-drive-" + moment, 4.0f);
+        return pedal.createComponentSnapshot({18, 20, 112, 36});
+    };
+    playOn(41); // A beat has 13.3 of these pictures, so the fourth kick was a moment ago.
+    const auto loud = keep("at-a-kick");
+    playOn(12);
+    const auto quiet = keep("before-the-next");
+    int differs = 0;
+    for (int x = 0; x < loud.getWidth(); ++x)
+        differs += loud.getPixelAt(x, 18) != quiet.getPixelAt(x, 18) ? 1 : 0;
+    CHECK(differs > 20);
+}
+
+TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    const Amp dirty{.gain = AmpGain{70}, .bass = AmpBass{55}, .mid = AmpMid{35}, .treble = AmpTreble{60}};
+    Amp quiet = dirty;
+    quiet.volume = AmpVolume{-24}; // In half decibels.
+    for (const auto& command :
+         {setEffect(0, dirty), setEffect(1, Reverb{}), setEffect(2, Amp{.isOn = false}), setSend(0, 0, Volume{100}),
+          setSend(4, 0, Volume{60}), setMasterEffect(3, quiet)})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    page.setSize(1280, 800);
+    test::deliverMessages();
+    const auto keepAlone = [&page](const juce::String& place, const juce::String& name, float loudness) {
+        auto& card = test::find<mixer::EffectCard>(page, place);
+        card.showNeedle(loudness);
+        keepToLookAt(card, name, 4.0f);
+    };
+    keepAlone("FX 1", "amp-alone", 0);
+    keepAlone("FX 3", "amp-alone-off", mixer::ampDial.getStart());
+    for (const auto& size : windowSizes) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "mixer-amp-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+    page.setSize(1280, 800);
+    keepToLookAt(page, "mixer-amp-sharp-screen", 2.0f);
+    test::find<juce::Button>(page, "Show Master 4 Amp").onClick(); // Until then, the effects of Master have no size.
+    test::letTimeGoBy(300);
+    keepAlone("Master 4", "amp-on-master", -27); // About in the middle of its dial.
+    keepToLookAt(page, "mixer-amp-on-master-1280x800");
+}
+
+TEST_CASE("pictures of the mixer with a fuzz beside other effects")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    for (const auto& command : {setEffect(0, Fuzz{}), setEffect(1, TubeDrive{}), setEffect(2, Fuzz{.isOn = false}),
+                                setSend(0, 0, Volume{100}), setSend(4, 1, Volume{35})})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    for (const auto& size : windowSizes) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "mixer-fuzz-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
 }
 
 TEST_CASE("the faint 0% beside an effect that no track uses can be read in every skin, and is paler than an amount")

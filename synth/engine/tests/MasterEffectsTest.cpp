@@ -252,6 +252,7 @@ TEST_CASE("each Play out of silence sounds the same with effects on Master")
     SUBCASE("an amp") { effects[3] = Amp{.gain = AmpGain{80}}; }
     SUBCASE("a gate") { effects[3] = Gate{.threshold = GateThreshold{-40}, .attack = GateAttack{100}}; }
     SUBCASE("a tremolo") { effects[3] = Tremolo{.steps = TremoloSteps{3}}; }
+    SUBCASE("a fuzz") { effects[3] = Fuzz{.drive = FuzzDrive{80}}; }
     Rig rig(withMaster(songWithNotes(50), effects));
     const Sound first = played(rig.engine);
     rig.engine.stop();
@@ -337,6 +338,32 @@ TEST_CASE("two songs stay together, however late the maximizers of each one make
     REQUIRE(secondAlone.sound.loudest() > 0.001f);
     CHECK((both.sound.left == comingLate(sumOf(firstAlone.sound, secondAlone.sound).left, frames)));
     CHECK(both.engine.delayFrames() == firstAlone.engine.delayFrames() + frames);
+}
+
+TEST_CASE("the click comes with the song that plays while its sound is kept, however late the other open song is")
+{
+    const Song playing = quietBeforeMaster(40);
+    ChainPlaces ofPlaying{}, ofOther{};
+    int frames = late;
+    SUBCASE("a maximizer in the song that plays") { ofPlaying[0] = calm; }
+    SUBCASE("one in the other song") { ofOther[3] = calm; }
+    SUBCASE("one and two")
+    {
+        ofPlaying[0] = ofOther[0] = ofOther[1] = calm;
+        frames = 2 * late;
+    }
+    Rig alone(playing), kept(withMaster(playing, ofPlaying));
+    kept.engine.keepSound(static_cast<std::size_t>(sampleRate));
+    kept.engine.prepare(sampleRate, blockFrames);
+    for (Rig* rig : {&alone, &kept}) {
+        rig->engine.setMetronome(true);
+        rig->engine.play({0, 0});
+    }
+    kept.openSecond(withMaster(quietBeforeMaster(60), ofOther));
+    for (Rig* rig : {&alone, &kept})
+        rig->sound.hear(rig->engine, 4 * blocksInStep);
+    REQUIRE(alone.sound.loudest() > 0.1f);
+    CHECK((kept.sound.left == comingLate(alone.sound.left, frames)));
 }
 
 TEST_CASE("a song sounds the same up to its end after Stop with a tube drive before or after a maximizer, only later")

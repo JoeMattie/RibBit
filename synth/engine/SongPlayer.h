@@ -82,6 +82,7 @@ struct SetHalfSpeed {
 };
 struct SetDirection {
     PlayDirection direction;
+    bool hasKeptSound = false; ///< Backwards, the sound comes from a KeptSound and not from the notes.
 };
 /// In this visit, the song leaves the track alone.
 struct LeaveOutStep {
@@ -164,23 +165,29 @@ public:
     /// Only this oscillator of its sound is heard from the next render() on, or all of them again.
     void setSolo(const std::optional<OscillatorSolo>& solo) { synth.setSolo(solo); }
 
-    /// What comes out of the EQ or the filter on screen goes there too. It has to last as long as the player.
-    void showSoundTo(WatchedSound& watched) { watchedSound = &watched; }
+    /// What comes out of each EQ and filter on screen goes there too. It has to last as long as the player.
+    void showSoundsTo(WatchedSounds& watched) { watchedSounds = &watched; }
     /// The same for how much each compressor squashes.
     void showCompressorsTo(WatchedPlaces& watched) { watchedCompressors = &watched; }
     /// And for what goes through the one that is on screen.
     void showCompressorTo(WatchedCompressor& watched) { watchedCompressor = &watched; }
-    /// And for how loud each reverb is.
+    /// And for how loud each reverb and each amp is.
     void showReverbsTo(WatchedPlaces& watched) { watchedReverbs = &watched; }
     /// And for how far each gate is open.
     void showGatesTo(WatchedPlaces& watched) { watchedGates = &watched; }
+    /// And for how loud the sound is that goes into each effect with a picture of it.
+    void showLoudnessInTo(WatchedPlaces& watched) { watchedLoudnessIn = &watched; }
     /// And for what the tracks send to the delay or the reverb that is on screen.
     void showSendsTo(WatchedSends& watched) { watchedSends = &watched; }
 
     /// Replaces what is in `out`, which may be of any length.
     /// `times` learns when each step plays. `lastCommand` is the number of the last command from add().
-    Levels render(
-        const PlayableSong& song, StereoBlock out, StepTimes* times = nullptr, std::uint64_t lastCommand = 0);
+    /// The click of the metronome is added to the block of `clicks` if there is one, which is as long as `out`.
+    Levels render(const PlayableSong& song,
+        StereoBlock out,
+        StepTimes* times = nullptr,
+        std::uint64_t lastCommand = 0,
+        const std::optional<ClicksApart>& clicks = std::nullopt);
 
     /// Carries out the commands that wait, and says in how many frames the next step begins. Empty while nothing plays.
     /// What is added after this still counts from the beginning of the next render(), which has to be for this song.
@@ -245,15 +252,24 @@ private:
     void carryOut(const SetDirection& command, const Song& song);
     void carryOut(const KeepByHand& command, const Song& song);
     void letSequencerAct(const Song& song);
+    void leaveNotes();
+    void returnToNotes(const Song& song);
     void noticeOtherSong(const Song& song);
     void beginWithSavedSettings();
     int framesOfSlice(const PlayableSong& song, int framesLeft) const;
-    Levels renderSlice(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand);
+    Levels renderSlice(const PlayableSong& song,
+        StereoBlock out,
+        StepTimes* times,
+        std::uint64_t lastCommand,
+        const std::optional<ClicksApart>& clicks);
     bool followAutomation(const PlayableSong& song, int frameCount, bool stepHasBegun);
     std::optional<PlaceInPattern> placeSince(const Song& song, int framesAgo) const;
     MixSettings mixToHear(const PlayableSong& song, int frameCount, bool isAutomated);
     WatchedPlaces* compressorsToShow() const;
-    bool hasNotes() const { return sequencer.state() == PlayState::playing || !synth.isSilent(); }
+    bool hasNotes() const
+    {
+        return (sequencer.state() == PlayState::playing && !hasKeptSound) || !synth.isSilent();
+    }
     void releaseSounded(std::size_t firstSongEvent, int frameCount);
     void releaseSounded(Layer layer, int track, std::size_t firstSongEvent, int frameCount);
     SoundedNote& soundedOn(Layer layer, int track);
@@ -265,11 +281,12 @@ private:
     Mixer mixer;
     TrackBuffers buffers;
     TrackBuffers earlierBuffers; ///< For what still sounds of a song that was open before.
-    WatchedSound* watchedSound = nullptr;
+    WatchedSounds* watchedSounds = nullptr;
     WatchedPlaces* watchedCompressors = nullptr;
     WatchedCompressor* watchedCompressor = nullptr;
     WatchedPlaces* watchedReverbs = nullptr;
     WatchedPlaces* watchedGates = nullptr;
+    WatchedPlaces* watchedLoudnessIn = nullptr;
     WatchedSends* watchedSends = nullptr;
     HeardSettings heard; ///< Only for a song with automation.
     std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.
@@ -277,11 +294,14 @@ private:
     int framesAhead; ///< So long before a step, effects set out for what it changes. Faders and sends are quicker.
     Metronome metronome;
     std::optional<Identity> playedSong;
+    int framesOfCut = 0; ///< So long the notes that leaveNotes() has cut still go into the effects, which end then.
     int sliceFrames; ///< So few that no more than one step starts in a slice, as StepTimes needs it.
     std::vector<PlayerCommand> waiting;
     bool sliceHasBegun = false; ///< Then `events` already has some for the next one.
     bool startOrStopFollows = false; ///< Later in the same list.
     bool playWasRefused = false;
+    bool hasKeptSound = false; ///< Then the notes of the song are not heard here.
+    std::optional<PlayDirection> returnsTo; ///< The notes come back at the left edge of the step that plays.
     std::vector<NoteEvent> events;
     std::array<SoundedNote, trackCount> sounded;
     std::array<SoundedNote, trackCount> previews;

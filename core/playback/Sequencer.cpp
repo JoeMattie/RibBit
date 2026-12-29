@@ -85,6 +85,14 @@ void Sequencer::setDirection(PlayDirection wanted)
     clock.setDirection(wanted);
 }
 
+void Sequencer::beginStepAgain()
+{
+    if (playState != PlayState::playing)
+        return;
+    restartRequested = true;
+    isNewStart = true;
+}
+
 double Sequencer::stepLength(const Song& song) const
 {
     return framesPerStep(song.tempo, sampleRate) * (clock.isAtHalfSpeed() ? 2 : 1);

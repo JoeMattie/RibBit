@@ -1,6 +1,6 @@
 #include "EffectCard.h"
 #include "PlaceOfEffect.h"
-#include "pedals/OceanReverb.h"
+#include "pedals/HotRodDrive.h"
 #include "pedals/StereoPumper.h"
 
 #include <cmath>
@@ -160,7 +160,7 @@ void EffectCard::show(const Effect& effect)
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
-    const bool showsNoSettings = hasOcean() || hasStereo() || hasDoors() || hasRacer();
+    const bool showsNoSettings = hasNeedle() || hasStereo() || hasDoors() || hasRacer();
     const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
     if (before.index() != effect.index())
         changeKind();
@@ -224,8 +224,8 @@ void EffectCard::danceTo(std::optional<int> halfSteps)
 
 void EffectCard::showNeedle(float decibels)
 {
-    if (!juce::exactlyEqual(std::exchange(sound.needle, decibels), decibels) && hasOcean() && pedal != nullptr)
-        repaint(oceanGauge);
+    if (!juce::exactlyEqual(std::exchange(sound.needle, decibels), decibels) && hasNeedle())
+        repaint(pedal->gauge);
 }
 
 void EffectCard::showHeldBack(float decibels)
@@ -257,6 +257,29 @@ void EffectCard::showOpening(float share)
     const auto seen = std::round(share * placesOfDoor) / placesOfDoor;
     if (!juce::exactlyEqual(std::exchange(sound.opened, seen), seen) && hasDoors() && pedal != nullptr)
         repaint(pedal->screen);
+}
+
+void EffectCard::showHit(std::optional<float> share)
+{
+    const auto before = std::exchange(sound.hit, share);
+    const auto* drive = std::get_if<TubeDrive>(&shown);
+    if (drive != nullptr && pedal != nullptr && flapFor(*drive, share) != flapFor(*drive, before))
+        repaint(pedal->screen);
+}
+
+void EffectCard::showTones(const HeardTones::Levels& levels, bool isHeard)
+{
+    const auto seen = tonesOnPedal(levels);
+    const bool hasOtherTones = std::exchange(sound.tones, seen) != seen;
+    const bool hasBegunOrEnded = std::exchange(sound.isHeard, isHeard) != isHeard;
+    if ((hasOtherTones || hasBegunOrEnded) && showsTones() && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::openMouth(bool isOpen)
+{
+    if (std::exchange(sound.hasOpenMouth, isOpen) != isOpen && hasFrog() && pedal != nullptr)
+        repaint(pedal->frog);
 }
 
 void EffectCard::setSampleRate(double rate)
@@ -387,6 +410,8 @@ void EffectCard::paintPedal(juce::Graphics& g)
         drawOnPedal(g, pedal->lettersOfTitle(), title.nameOfKind, title.kind, juce::Justification::centredLeft);
     }
     pedal->paintName(g);
+    if (pedal->paintFrog != nullptr)
+        pedal->paintFrog(g, sound);
 }
 
 void EffectCard::resized()

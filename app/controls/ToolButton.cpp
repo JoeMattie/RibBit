@@ -49,6 +49,8 @@ void ToolButton::setLampColour(look::ColourName colour)
 
 void ToolButton::setLitColours(look::ColourName fill, look::ColourName inkOnIt)
 {
+    if (litFill == fill && litInk == inkOnIt)
+        return;
     litFill = fill;
     litInk = inkOnIt;
     repaint();

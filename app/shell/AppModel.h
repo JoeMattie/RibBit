@@ -48,6 +48,7 @@ private:
     std::unique_ptr<OwnPresets> ownPresets;
     std::unique_ptr<OwnEffects> ownEffects;
     const std::unique_ptr<OwnSkins> ownSkins;
+    std::unique_ptr<SoundAheadThread> soundAhead;
     SoundOutput sound{engineSource}; // Goes first. The files above can take a while, and nothing must sound then.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AppModel)
