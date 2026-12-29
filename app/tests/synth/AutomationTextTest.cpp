@@ -25,6 +25,8 @@ TEST_CASE("the changes of an automation note in words")
     const std::string on = "on", off = "off", steps = "8_steps", low = "low", never = "never", together = "all_at_once",
                       highPass = "high_pass", bandPass = "band_pass", steep = "48";
     CHECK(linesOf({{"instrument.6.lfo_steps", steps}}) == "Instrument 6, LFO speed = 8 steps");
+    CHECK(linesOf({{"instrument.6.lfo_steps", std::string{"0.33_steps"}}}) ==
+          juce::String::fromUTF8("Instrument 6, LFO speed = ⅓ step"));
     CHECK(linesOf({{"instrument.6.length_steps", steps}}) == "Instrument 6, Length = 8 steps (1/2)");
     CHECK(linesOf({{"instrument.2.cutoff", 400.0}}) == "Instrument 2, Cutoff = 400 Hz");
     CHECK(linesOf({{"instrument.2.filter_type", low}}) == "Instrument 2, Filter type = Low");
