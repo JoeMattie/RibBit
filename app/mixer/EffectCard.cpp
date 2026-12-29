@@ -169,7 +169,12 @@ void EffectCard::changeKind()
     glass.setWantsKeyboardFocus(!hasHatch); // Or the keyboard and a screen reader would find the same thing twice.
     glass.setAccessible(!hasHatch);
     nameEdit();
-    setTooltip(pedal == nullptr ? "" : isMaster ? noteOnMaster : kindOf(shown)->note); // A box shows this itself.
+    juce::String tooltip; // A box shows all of this itself, and most pedals have the place and the kind on them.
+    if (pedal != nullptr && pedal->place.isEmpty())
+        tooltip << getName() << " " << kindOf(shown)->name << ". ";
+    if (pedal != nullptr)
+        tooltip << (isMaster ? noteOnMaster : kindOf(shown)->note);
+    setTooltip(tooltip);
     resized();
     repaint();
 }

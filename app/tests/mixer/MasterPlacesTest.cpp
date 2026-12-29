@@ -51,7 +51,7 @@ struct MasterRig : test::MixerRig {
     void choose(const juce::String& kind, int place)
     {
         test::ListsInside lists{content};
-        test::find(content, "Add an effect to Master " + juce::String(place)).onClick();
+        test::find(board(), "Add an effect to Master " + juce::String(place)).onClick(); // The shelf has a hidden one.
         lists.choose(kind);
         settle();
     }
@@ -122,7 +122,7 @@ TEST_CASE("the list of effects does not take the place of what Undo has brought 
 {
     MasterRig rig;
     test::ListsInside lists{rig.content};
-    test::find(rig.content, "Add an effect to Master 3").onClick();
+    test::find(rig.board(), "Add an effect to Master 3").onClick();
     REQUIRE(rig.app.workspace.change(setMasterEffect(2, Reverb{}))); // The mixer has not heard of it yet.
     lists.choose("Delay");
     rig.settle();
@@ -134,10 +134,12 @@ TEST_CASE("a list of effects that was open when another song came puts nothing i
     MasterRig rig;
     const Song untouched = songWithFourPatterns();
     test::ListsInside lists{rig.content};
-    for (const auto* plus : {"Add an effect to Master 3", "Add an effect to FX 2"}) {
-        CAPTURE(plus);
+    for (const bool isOfMaster : {true, false}) {
+        CAPTURE(isOfMaster);
+        const auto& plus = isOfMaster ? test::find(rig.board(), "Add an effect to Master 3")
+                                      : test::find(*rig.panel, "Add an effect to FX 2");
         const auto openList = [&] {
-            test::find(rig.content, plus).onClick();
+            plus.onClick();
             REQUIRE(lists.has("Delay"));
             REQUIRE(rig.app.workspace.openSong(songWithFourPatterns()).ok());
         };
@@ -153,41 +155,33 @@ TEST_CASE("a list of effects that was open when another song came puts nothing i
         CHECK_FALSE(lists.has("Delay"));
         CHECK(rig.song() == untouched);
 
-        test::find(rig.content, plus).onClick(); // The next one works as ever.
+        plus.onClick(); // The next one works as ever.
         lists.choose("Delay");
         rig.settle();
         CHECK(rig.song() != untouched);
     }
 }
 
-TEST_CASE("the keyboard goes to the first control of an effect that it has put on Master, as in FX 1 to 8")
+TEST_CASE("the keyboard goes to the first control of an effect that it has put on Master")
 {
     MasterRig rig;
-    // What has the keyboard then, without the name of the place. The hidden pedals of Master have a plus of their own.
-    const auto focusedAfterChoice = [&](juce::Component& placesAreIn, const juce::String& kind,
-                                        const juce::String& place) {
-        auto& plus = test::find<juce::Button>(placesAreIn, "Add an effect to " + place);
-        plus.grabKeyboardFocus();
-        rig.settle(); // The shelf slides to it, and that would close a list.
-        REQUIRE(plus.hasKeyboardFocus(false));
-        test::ListsInside lists{rig.content};
-        plus.onClick();
-        lists.choose(kind);
-        rig.settle();
-        test::letTimeGoBy(1000);
-        CHECK(rig.card(place).hasKeyboardFocus(true));
-        CHECK(rig.isWhole(place));
-        const auto* focused = juce::Component::getCurrentlyFocusedComponent();
-        return focused != nullptr ? focused->getTitle().replace(place, "") : juce::String{};
+    struct Choice {
+        juce::String kind, firstControl;
     };
-    rig.change(setEffect(0, NoEffect{})); // A new song has a delay there.
     int number = 0;
-    for (const auto* name : {"Reverb", "Compressor", "EQ", "Tube drive"}) {
-        const juce::String kind{name}, place{++number};
+    for (const auto& [kind, firstControl] :
+         {Choice{"Reverb", "Length"}, {"Compressor", "Threshold"}, {"EQ", "Band 1"}, {"Tube drive", "Drive"}}) {
         CAPTURE(kind);
-        const auto expected = focusedAfterChoice(*rig.panel, kind, "FX " + place);
-        REQUIRE(expected.isNotEmpty());
-        CHECK(focusedAfterChoice(rig.board(), kind, "Master " + place) == expected);
+        const juce::String place = "Master " + juce::String(++number);
+        auto& plus = placeInStrip(rig, "Add an effect to " + place);
+        plus.grabKeyboardFocus();
+        REQUIRE(plus.hasKeyboardFocus(false));
+        rig.choose(kind, number);
+        test::letTimeGoBy(1000);
+        const auto* focused = juce::Component::getCurrentlyFocusedComponent();
+        REQUIRE(focused != nullptr);
+        CHECK(focused->getTitle() == place + " " + kind + " " + firstControl);
+        CHECK(rig.isWhole(place));
     }
 }
 
@@ -295,6 +289,7 @@ TEST_CASE("a place of Master says what stands there, and whether that is off")
     CHECK(place.getTooltip().endsWith("which is off."));
     rig.put(1, Pumper{});
     CHECK(place.getTitle() == "Show Master 1 Pumper");
+    CHECK(rig.card("Master 1").getTooltip() == "Master 1 Pumper. The whole song goes through this effect");
     rig.put(1, NoEffect{});
     CHECK(place.getTitle() == "Add an effect to Master 1");
 }
