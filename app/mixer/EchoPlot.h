@@ -7,7 +7,8 @@ namespace iconsequence::mixer {
 // The ground under the echoes of a delay: a line of steps.
 class EchoPlot final : public TwoSidedPlot {
 public:
-    static constexpr int steps = 32; // Twice the longest time, so without Ping-pong two echoes of a side always have a place.
+    // Twice the longest time, so without Ping-pong, the first two echoes of a side always have a place.
+    static constexpr int steps = 32;
 
     using TwoSidedPlot::TwoSidedPlot;
 
