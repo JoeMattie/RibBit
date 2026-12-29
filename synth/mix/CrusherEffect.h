@@ -16,7 +16,9 @@ public:
     /// The share of each track that goes through, from 0 to 1.
     using Amounts = TracksInLanes<Crushers>::Amounts;
 
+    /// For tracks, where a person sees fullLevel as 0 dB.
     explicit CrusherEffect(double sampleRateToUse);
+    CrusherEffect(double sampleRateToUse, float levelOfZero);
 
     /// Counts for what comes next. Tone, Volume and the amounts move there without a click. Bits and Rate go in steps,
     /// because that is how an old console sounds. A new CrusherEffect starts there at once.
@@ -28,11 +30,14 @@ public:
     /// Is at once where it was going. That clicks while anything sounds in it.
     void arrive();
 
-    /// Changes the tracks where they are.
+    /// Changes the tracks where they are. One that does not go through needs no samples.
     void letThrough(const TrackBlocks& tracks);
 
     /// All tracks are this much quieter from now on, and it makes them as rough as before.
     void turnDown(float gain);
+
+    /// If not, nobody can hear what changes in it.
+    bool isAnyUsed() const;
 
     /// Whether nothing would come any more without a new sound.
     bool isSilent() const;

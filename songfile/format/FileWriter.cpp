@@ -51,6 +51,8 @@ int versionFor(const Effect& effect)
         return gateVersion;
     if (std::holds_alternative<Tremolo>(effect))
         return tremoloVersion;
+    if (std::holds_alternative<Crusher>(effect))
+        return crusherVersion;
     if (std::holds_alternative<Maximizer>(effect))
         return maximizerVersion;
     return effectsVersion;
@@ -90,6 +92,7 @@ private:
     void writeEffect(const Pumper& pumper);
     void writeEffect(const Gate& gate);
     void writeEffect(const Tremolo& tremolo);
+    void writeEffect(const Crusher& crusher);
     void writeEffect(const Maximizer& maximizer);
     void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed, const SoundOrigin& origin);
     void writeOrigin(const SoundOrigin& origin);
@@ -405,6 +408,19 @@ void FileWriter::writeEffect(const Tremolo& tremolo)
     whole("depth", tremolo.depth.value());
     whole("shape", tremolo.shape.value());
     whole("stereo", tremolo.stereo.value());
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Crusher& crusher)
+{
+    writeKind("crusher", crusher.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("bits", crusher.bits.value());
+    whole("rate_hz", crusher.rate.value());
+    whole("tone", crusher.tone.value());
+    json.name("volume");
+    json.number(crusher.volume.value() / 2.0);
     json.endObject();
 }
 

@@ -118,6 +118,7 @@ private:
     Pumper readPumper(const std::string& part, JsonValue source);
     Gate readGate(const std::string& part, JsonValue source);
     Tremolo readTremolo(const std::string& part, JsonValue source);
+    Crusher readCrusher(const std::string& part, JsonValue source);
     Maximizer readMaximizer(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
@@ -383,6 +384,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readGate(part, fields.object("settings")));
     if (kind.text() == "tremolo")
         return withSwitch(readTremolo(part, fields.object("settings")));
+    if (kind.text() == "crusher")
+        return withSwitch(readCrusher(part, fields.object("settings")));
     if (kind.text() == "maximizer")
         return withSwitch(readMaximizer(part, fields.object("settings")));
     if (const auto laterKind = kind.text())
@@ -555,6 +558,20 @@ Tremolo SongReader::readTremolo(const std::string& part, JsonValue source)
     tremolo.stereo = fields.bounded("stereo", tremolo.stereo);
     notes.add(part, fields);
     return tremolo;
+}
+
+Crusher SongReader::readCrusher(const std::string& part, JsonValue source)
+{
+    Crusher crusher;
+    if (!source.exists())
+        return crusher;
+    FieldReader fields(source, {"bits", "rate_hz", "tone", "volume"});
+    crusher.bits = fields.bounded("bits", crusher.bits);
+    crusher.rate = fields.bounded("rate_hz", crusher.rate);
+    crusher.tone = fields.bounded("tone", crusher.tone);
+    crusher.volume = readParts(fields, "volume", crusher.volume, 2);
+    notes.add(part, fields);
+    return crusher;
 }
 
 Maximizer SongReader::readMaximizer(const std::string& part, JsonValue source)

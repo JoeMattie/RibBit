@@ -27,6 +27,8 @@ inline constexpr int gateVersion = 22;
 inline constexpr int maximizerVersion = 22;
 /// The same for a tremolo.
 inline constexpr int tremoloVersion = 23;
+/// The same for a crusher.
+inline constexpr int crusherVersion = 23;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
@@ -60,7 +62,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 70;
+inline constexpr std::size_t effectControlCount = 75;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

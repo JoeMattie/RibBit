@@ -7,7 +7,9 @@
 
 namespace iconsequence {
 
-CrusherEffect::CrusherEffect(double sampleRateToUse) : way(sampleRateToUse, fullLevel)
+CrusherEffect::CrusherEffect(double sampleRateToUse) : CrusherEffect(sampleRateToUse, fullLevel) {}
+
+CrusherEffect::CrusherEffect(double sampleRateToUse, float levelOfZero) : way(sampleRateToUse, levelOfZero)
 {
     set(asHeard(Crusher{}));
     arrive();
@@ -32,7 +34,7 @@ void CrusherEffect::follow(const HeardCrusher& wanted, const Amounts& amounts)
 {
     if (wanted != settings)
         set(wanted);
-    if (!way.isAnyUsed()) // Nobody can hear a jump.
+    if (!isAnyUsed()) // Nobody can hear a jump.
         arrive();
     if (isPlain && volume.target() == 0)
         way.leave(); // So the samples stay exactly as they are.
@@ -76,6 +78,11 @@ void CrusherEffect::letThrough(const TrackBlocks& tracks)
 void CrusherEffect::turnDown(float gain)
 {
     way.turnDown(gain);
+}
+
+bool CrusherEffect::isAnyUsed() const
+{
+    return way.isAnyUsed();
 }
 
 bool CrusherEffect::isSilent() const
