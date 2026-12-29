@@ -88,6 +88,16 @@ Number readParts(FieldReader& fields, std::string_view name, Number fallback, do
     return Number(static_cast<int>(parts));
 }
 
+StepLength readSteps(FieldReader& fields, std::string_view name, StepLength fallback)
+{
+    const JsonValue value = fields.any(name);
+    const auto number = value.number();
+    const StepLength length = number ? StepLength::nearest(*number) : fallback;
+    if (value.exists() && number != length.inSteps())
+        fields.markRepaired(name);
+    return length;
+}
+
 /// One that this app does not have counts as a new band's.
 EqBand::Slope readSlope(FieldReader& fields)
 {
@@ -483,8 +493,8 @@ Delay SongReader::readDelay(const std::string& part, JsonValue source)
     if (!source.exists())
         return delay;
     FieldReader fields(source, {"left", "right", "repeats", "high_cut", "volume", "duck"});
-    delay.left = fields.bounded("left", delay.left);
-    delay.right = fields.bounded("right", delay.right);
+    delay.left = readSteps(fields, "left", delay.left);
+    delay.right = readSteps(fields, "right", delay.right);
     delay.repeats = fields.bounded("repeats", delay.repeats);
     delay.highCut = fields.bounded("high_cut", delay.highCut);
     delay.volume = fields.bounded("volume", delay.volume);

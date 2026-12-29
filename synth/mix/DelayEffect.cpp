@@ -19,7 +19,7 @@ constexpr float nearlyNothing = 1e-15f;  // Even smaller numbers would take some
 int longestTime(double sampleRate)
 {
     const double longestStep = 2 * framesPerStep(Tempo{Tempo::lowest}, sampleRate); // At half speed.
-    return static_cast<int>(std::ceil(EchoSteps::highest * longestStep));
+    return static_cast<int>(std::ceil(EchoSteps::longest().of(longestStep)));
 }
 
 } // namespace
@@ -114,8 +114,8 @@ DelayEffect::DelayEffect(double sampleRateToUse)
 void DelayEffect::follow(const HeardDelay& delay, double stepFrames)
 {
     const double turn = 2 * std::numbers::pi * delay.highCut.now / sampleRate;
-    const auto settingsOf = [&](HeardValue steps) {
-        return EchoLine::Settings{.frames = static_cast<int>(std::lround(steps.now * stepFrames)),
+    const auto settingsOf = [&](EchoSteps time) {
+        return EchoLine::Settings{.frames = static_cast<int>(std::lround(time.of(stepFrames))),
             .repeats = shareOf(delay.repeats),
             .brightness = {static_cast<float>(1 - std::exp(-turn)), delay.highCut.slides},
             .volume = shareOf(delay.volume)};
