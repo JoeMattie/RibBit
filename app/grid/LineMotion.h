@@ -11,7 +11,8 @@ namespace iconsequence {
 // How far across its step the playhead is, for a line that glides exactly with the sound.
 //
 // The engine says when each step starts and ends in its sound, and this works out from the clock which moment of
-// the sound is heard now. It never goes back or more than twice as fast as the sound.
+// the sound is heard now. That never goes back or more than twice as fast as the sound. The line itself goes to the
+// left while the song plays backwards.
 //
 // With two songs, it knows the steps of both, as LiveEngine does. Both are played by the same clock, so the line goes
 // on without a break when one of them takes over from the other.
@@ -25,17 +26,24 @@ public:
     // Call this once per screen refresh, from one place only, because it takes the steps out of the engine.
     void update(LiveEngine&, Clock::time_point now, double delaySeconds);
 
-    // How many steps the playhead has come from the start of its pattern: 5.25 is a quarter of the way across
+    // How many steps lie between the playhead and the left edge of its pattern: 5.25 is a quarter of the way across
     // step 6. While playing, `heard` says which pattern that is. HeardPlayhead looks only at whole blocks, so it
     // enters a pattern a moment sooner or later than the sound does. Until they agree, this waits at the edge.
-    double stepsFromStart(const Playhead& heard) const { return stepsFromStart(inView, heard); }
+    // The direction counts only until the engine has told of a step.
+    double stepsFromStart(const Playhead& heard, PlayDirection direction = PlayDirection::forwards) const
+    {
+        return stepsFromStart(inView, heard, direction);
+    }
     // The same for the song that is not in view, with HeardPlayhead::heardInBackground().
-    double stepsInBackground(const Playhead& heard) const { return stepsFromStart(inBackground, heard); }
+    double stepsInBackground(const Playhead& heard, PlayDirection direction = PlayDirection::forwards) const
+    {
+        return stepsFromStart(inBackground, heard, direction);
+    }
 
     // The step of the song in view that is heard now, for pictures that change with the steps.
     struct Step {
         int number = 0;     // In its pattern, from 0.
-        double over = 0;    // How much of it is over, from 0 to 1.
+        double over = 0;    // How far over it the playhead is: 0 at its left edge, 1 at its right one.
         double seconds = 0; // How long all of it takes at the speed of now. 0 while that is not known.
     };
     Step stepNow(const Playhead& heard) const;
@@ -52,7 +60,7 @@ private:
     void add(Crossings&, StepCrossing, Clock::time_point onGrid) const;
     void followClock(const SoundClock&, Clock::time_point now, double delaySeconds);
     const Visit* newestVisit() const;
-    double stepsFromStart(const Crossings&, const Playhead& heard) const;
+    double stepsFromStart(const Crossings&, const Playhead& heard, PlayDirection) const;
     Crossings::const_iterator crossingNow(const Crossings&, const Playhead& heard) const;
     const Visit* visitNow(const Crossings&, const Playhead& heard) const; // Null while it is not known.
 

@@ -6,6 +6,7 @@ namespace iconsequence {
 enum class Icon {
     // Playing
     play,
+    playBackwards,
     stop,
     toStart,
     loop,

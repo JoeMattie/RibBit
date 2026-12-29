@@ -5,10 +5,10 @@ namespace iconsequence {
 double StepCrossing::placeAt(double time) const
 {
     if (time >= end)
-        return 1;
+        return to();
     if (time <= start)
         return from;
-    return from + (1 - from) * (time - start) / (end - start);
+    return from + (to() - from) * (time - start) / (end - start);
 }
 
 void StepTimes::prepare(double newSampleRate)
@@ -36,7 +36,8 @@ void StepTimes::beforePart(const Sequencer& sequencer, const Song& song, std::ui
     if (!isInStep || sequencer.stepsStarted() != current.visit) {
         current.run = lastCommand;
         noteStep(sequencer, framesMade, end);
-    } else if (end != stepEnd || sequencer.position() != current.position || !wasSent) {
+    } else if (end != stepEnd || sequencer.position() != current.position ||
+               sequencer.direction() != current.direction || !wasSent) {
         noteChange(sequencer, end);
     }
 }
@@ -58,17 +59,19 @@ void StepTimes::noteStep(const Sequencer& sequencer, std::int64_t startFrame, st
     current.position = sequencer.position();
     const auto column = sequencer.playingColumn();
     current.column = column ? column->tag() : 0;
-    current.from = 0;
+    current.direction = sequencer.direction();
+    current.from = 1 - current.to();
     current.start = secondsAt(startFrame);
     send();
 }
 
-/// The step goes on from where it is now. It ends at another time, has moved in the playing order, or the screen
-/// has not heard of it.
+/// The step goes on from where it is now. It ends at another time or at its other edge, has moved in the playing order,
+/// or the screen has not heard of it.
 void StepTimes::noteChange(const Sequencer& sequencer, std::int64_t endFrame) noexcept
 {
     const double now = secondsMade();
     current.from = current.placeAt(now);
+    current.direction = sequencer.direction();
     current.start = now;
     current.position = sequencer.position();
     stepEnd = endFrame;
