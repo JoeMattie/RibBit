@@ -5,9 +5,10 @@
 
 namespace iconsequence {
 
-/// What went into a delay or a reverb in a short piece of time, from all tracks together, or on Master.
+/// What went into a delay or a reverb in a short piece of time: what all tracks sent there, or all of the sound of the
+/// four tracks or of Master that it stands on.
 struct SentPiece {
-    float left = 0;        ///< The loudest sample that went in. 1 is 0 dB on a track or on Master.
+    float left = 0;        ///< The loudest sample that went in. 1 is 0 dB on the meters there.
     float right = 0;
     float stepSeconds = 0; ///< How long a step was, with half speed, also while the song is stopped.
 

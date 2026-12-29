@@ -17,7 +17,6 @@ constexpr int removeWidth = 22;
 constexpr int besideName = 6;
 constexpr int placeNameWidth = 34;
 constexpr int editHeight = 36;
-constexpr auto noteOnMaster = "The whole song goes through this effect";
 
 int widthOfName(const juce::String& name)
 {
@@ -26,11 +25,10 @@ int widthOfName(const juce::String& name)
 }
 } // namespace
 
-EffectCard::PlusButton::PlusButton(const juce::String& placeName, bool isMaster) : Button(placeName)
+EffectCard::PlusButton::PlusButton(int place) : Button(shortNameOfPlace(place))
 {
-    setTitle("Add an effect to " + placeName);
-    setTooltip("Adds an effect to " + placeName + ". " +
-               (isMaster ? "The whole song goes through it." : "Turn up " + placeName + " on a track to hear it."));
+    setTitle("Add an effect to " + nameOfPlace(place));
+    setTooltip("Adds an effect to " + nameOfPlace(place) + ". " + howToHear(place, "it"));
 }
 
 void EffectCard::PlusButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
@@ -63,10 +61,13 @@ void EffectCard::RemoveButton::paintButton(juce::Graphics& g, bool isHovered, bo
 }
 
 EffectCard::EffectCard(int place)
-    : isMaster(isOnMaster(place)),
-      on(onButton().text,
-         isMaster ? "Off, you hear the song without the effect. Its settings stay." : onButton().explanation),
-      plus(nameOfPlace(place), isMaster)
+    : rack(rackOf(place)),
+      shortName(shortNameOfPlace(place)),
+      whatGoesThrough(rack == Rack::tracks ? juce::String{} : howToHear(place, "this effect").trimCharactersAtEnd(".")),
+      on(onButton().text, whatGoesThrough.isEmpty()
+                              ? onButton().explanation
+                              : "Off, the sound stays as it is without the effect. Its settings stay."),
+      plus(place)
 {
     constexpr double secondsApart = 3.7;
     sound.swum = secondsApart * (place + 1); // Two seas side by side do not look the same.
@@ -77,15 +78,16 @@ EffectCard::EffectCard(int place)
     addChildComponent(takeOut); // Where a control of a pedal reaches over it, that has the press.
     for (const auto& kind : effectKinds()) {
         auto* each = controls.add(new EffectControls(kind, getName() + " " + kind.name));
-        if (isMaster)
-            each->setNote(noteOnMaster);
+        if (whatGoesThrough.isNotEmpty())
+            each->setNote(whatGoesThrough);
         addChildComponent(each);
     }
     on.setTitle(getName() + " " + onButton().name);
     addChildComponent(on);
     takeOut.setTitle("Remove " + getName());
-    takeOut.setTooltip(isMaster ? "Takes the effect out."
-                                : "Takes the effect out. What the tracks send here stays as it is.");
+    takeOut.setTooltip(whatGoesThrough.isNotEmpty()
+                           ? "Takes the effect out."
+                           : "Takes the effect out. What the tracks send here stays as it is.");
     takeOut.onClick = [this] { onReplace(NoEffect{}); };
     edit.onClick = glass.onClick = [this] { onEdit(); };
     edit.rightClick.action = [this] { return edit.isInNote() && onRightClickEdit(); };
@@ -174,7 +176,7 @@ void EffectCard::changeKind()
     if (pedal != nullptr && pedal->place.isEmpty())
         tooltip << getName() << " " << kindOf(shown)->name << ". ";
     if (pedal != nullptr)
-        tooltip << (isMaster ? noteOnMaster : kindOf(shown)->note);
+        tooltip << (whatGoesThrough.isNotEmpty() ? whatGoesThrough : juce::String{kindOf(shown)->note});
     setTooltip(tooltip);
     resized();
     repaint();
@@ -295,7 +297,16 @@ void EffectCard::forgetInput()
 
 EffectCard::Title EffectCard::titleNow() const
 {
-    const int widthOfPlace = widthOfName(getName());
+    auto title = wholeTitle();
+    // Half a word says less than none, and the place above the fader names the kind as well.
+    if (juce::GlyphArrangement::getStringWidthInt(look::font::label(), title.nameOfKind) > title.kind.getWidth())
+        title.nameOfKind.clear();
+    return title;
+}
+
+EffectCard::Title EffectCard::wholeTitle() const
+{
+    const int widthOfPlace = widthOfName(shortName);
     if (pedal == nullptr) {
         auto words = on.getBounds().withLeft(on.getRight() + besideName).withRight(takeOut.getX());
         const auto place = words.removeFromLeft(std::max(placeNameWidth, widthOfPlace));
@@ -322,7 +333,7 @@ void EffectCard::paint(juce::Graphics& g)
     g.setColour(look::colour::text);
     g.setFont(look::font::heading());
     const auto title = titleNow();
-    g.drawText(getName(), title.place, juce::Justification::centredLeft, false);
+    g.drawText(shortName, title.place, juce::Justification::centredLeft, false);
     g.setFont(look::font::label());
     g.drawText(title.nameOfKind, title.kind, juce::Justification::centredLeft, false);
 }
@@ -337,7 +348,7 @@ void EffectCard::paintPedal(juce::Graphics& g)
     if (!pedal->place.isEmpty()) {
         const auto title = titleNow();
         g.setFont(look::font::heading());
-        drawOnPedal(g, pedal->lettersOfTitle(), getName(), title.place, juce::Justification::centredLeft);
+        drawOnPedal(g, pedal->lettersOfTitle(), shortName, title.place, juce::Justification::centredLeft);
         g.setFont(look::font::label());
         drawOnPedal(g, pedal->lettersOfTitle(), title.nameOfKind, title.kind, juce::Justification::centredLeft);
     }

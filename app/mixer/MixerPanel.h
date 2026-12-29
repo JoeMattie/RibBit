@@ -64,7 +64,7 @@ private:
     void closeLargeViewUnlessItFits(const Song&);
     void move(const juce::Component& slider, const ControlName&, const ControlValue&);
     void putInto(int place, const Effect&);
-    void putIntoMaster(int place, const Effect&);
+    void putIntoStrip(int place, const Effect&);
     void showRack(Rack);
     void showEffect(int place);
     void linkNames();

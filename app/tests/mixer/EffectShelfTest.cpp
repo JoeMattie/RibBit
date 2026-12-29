@@ -24,6 +24,7 @@ struct ShelfRig : test::MixerRig {
         put(2, TrackFilter{});
         put(3, TrackFilter{});
         open();
+        shelf().slideTo(0); // The third came into view as a whole, and that is not quite the beginning.
     }
 
     void open()
@@ -159,7 +160,7 @@ TEST_CASE("eight empty places fit, and nothing slides")
     REQUIRE(rig.app.workspace.change(setEffect(0, NoEffect{}))); // A new song has a delay there.
     rig.deliverChanges();
     const auto& last = test::find<mixer::EffectCard>(*rig.panel, "FX 8");
-    CHECK(rig.panel->getLocalArea(&last, last.getLocalBounds()) == juce::Rectangle<int>{room - 143, 0, 143, 150});
+    CHECK(rig.panel->getLocalArea(&last, last.getLocalBounds()) == juce::Rectangle<int>{room - 136, 0, 136, 150});
     CHECK_FALSE(test::find(rig.board(), "Show FX 8").isVisible());
 }
 
@@ -402,6 +403,35 @@ TEST_CASE("a press on the bar or beside the controls leaves the shelf where it i
     CHECK(rig.shelf().position() > 200); // The hand still has it.
 }
 
+TEST_CASE("after a press beside the controls that leaves the keyboard where it was, the shelf follows the next Tab")
+{
+    ShelfRig rig;
+    rig.left().grabKeyboardFocus();
+    rig.settle();
+    rig.shelf().slideTo(200);
+    REQUIRE_FALSE(rig.isWhole(1));
+    juce::Point<float> start;
+    SUBCASE("on the pedal itself")
+    {
+        start = rig.shelf().getLocalPoint(&rig.card(1), juce::Point{430.0f, 140.0f});
+    }
+    SUBCASE("or in the gap between two pedals")
+    {
+        const juce::Range gap{rig.placeOf(1).getEnd(), rig.placeOf(2).getStart()};
+        REQUIRE(gap.getLength() > 2);
+        start = juce::Point{(gap.getStart() + gap.getEnd()) / 2, 80}.toFloat();
+    }
+    rig.window->pressAt(rig.shelf(), start, rig.time += 1000);
+    rig.window->releaseAt(rig.shelf(), start, rig.time += 10);
+    rig.settle();
+    REQUIRE(rig.left().hasKeyboardFocus(true));
+    REQUIRE(rig.shelf().position() == 200);
+    rig.press(juce::KeyPress{juce::KeyPress::tabKey});
+    CHECK_FALSE(rig.left().hasKeyboardFocus(true));
+    CHECK(rig.card(1).hasKeyboardFocus(true));
+    CHECK(rig.isWhole(1));
+}
+
 TEST_CASE("the shelf stays when Sync puts another Gap below the keyboard")
 {
     ShelfRig rig;
@@ -625,10 +655,10 @@ TEST_CASE("a flick ends when the large view of an effect opens")
 {
     ShelfRig rig;
     rig.put(4, Eq{});
-    rig.shelf().slideTo(510); // All of FX 4 is in view.
+    rig.shelf().slideTo(600); // All of FX 4 is in view.
     rig.flick(rig.card(4), belowSliders);
     const int position = rig.shelf().position();
-    REQUIRE(position > 510);
+    REQUIRE(position > 600);
     rig.press("Edit FX 4");
     rig.press("Back to all effects");
     test::letTimeGoBy(300);
@@ -639,7 +669,7 @@ TEST_CASE("while the large view of an effect is open nothing slides, and afterwa
 {
     ShelfRig rig;
     rig.put(4, Eq{});
-    constexpr int position = 510; // All of FX 4 is in view.
+    constexpr int position = 600; // All of FX 4 is in view.
     rig.shelf().slideTo(position);
     const auto before = rig.placeOf(3);
     rig.press("Edit FX 4");
@@ -676,18 +706,18 @@ TEST_CASE("a hand that drags on while a large view closes does not take the shel
 {
     ShelfRig rig;
     rig.put(4, Eq{});
-    rig.shelf().slideTo(510);
+    rig.shelf().slideTo(600);
     rig.press("Edit FX 4");
     rig.window->pressAt(rig.shelf(), besideControls, rig.time += 1000);
     rig.window->dragTo(rig.shelf(), besideControls.translated(-20.0f, 0), rig.time += 10);
     rig.press("Back to all effects");
     rig.window->dragTo(rig.shelf(), besideControls.translated(-40.0f, 0), rig.time += 10);
-    CHECK(rig.shelf().position() == 510);
+    CHECK(rig.shelf().position() == 600);
     rig.window->releaseAt(rig.shelf(), besideControls.translated(-40.0f, 0), rig.time += 10);
 
     rig.window->pressAt(rig.shelf(), belowSliders, rig.time += 1000);
     rig.window->dragTo(rig.shelf(), belowSliders.translated(-40.0f, 0), rig.time += 10);
-    CHECK(rig.shelf().position() == 550);
+    CHECK(rig.shelf().position() == 640);
     rig.window->releaseAt(rig.shelf(), belowSliders.translated(-40.0f, 0), rig.time += 10);
 }
 
@@ -766,7 +796,7 @@ TEST_CASE("each song keeps the position of its shelf, also when the mixer or the
 {
     ShelfRig rig;
     rig.put(4, Eq{});
-    rig.shelf().slideTo(510);
+    rig.shelf().slideTo(600);
     rig.press("Edit FX 4");
     SUBCASE("the mixer")
     {
@@ -783,7 +813,7 @@ TEST_CASE("each song keeps the position of its shelf, also when the mixer or the
         REQUIRE(rig.app.workspace.openSong(song).ok());
         rig.settle();
     }
-    CHECK(rig.shelf().position() == 510);
+    CHECK(rig.shelf().position() == 600);
 }
 
 TEST_CASE("while automation moves a fader, the shelf slides away and back like any other time")
