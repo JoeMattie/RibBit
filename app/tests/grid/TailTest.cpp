@@ -435,7 +435,6 @@ TEST_CASE("on a silent track a tail looks as always, and after the end of the pa
     CHECK(notPlayed > 0.1f);
     CHECK(notPlayed < 0.5f * played);
     picture.isSilent[track] = true;
-    // On the edge of a hollow slot, because its middle has another colour.
     CHECK(std::abs(Drawn{picture, 2.0f}.opacityAt(6.5, fill) - played) <= fromRounding);
 }
 

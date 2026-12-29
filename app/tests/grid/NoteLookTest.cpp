@@ -330,7 +330,7 @@ TEST_CASE("a frame that leaves the edge of the grid leaves nothing behind")
     CHECK(test::largestDifference(before, t.draw()) <= 8); // Clipping can round a soft edge differently.
 }
 
-TEST_CASE("on a silent track, only empty slots are hollow, so a stop looks as always in its whole slot")
+TEST_CASE("on a silent track, a stop and an empty slot look as always in their whole slot")
 {
     GridPicture picture{.slots = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
     picture.slots.at({2, 1}) = Stop{};
@@ -342,10 +342,8 @@ TEST_CASE("on a silent track, only empty slots are hollow, so a stop looks as al
         const auto slot = places.slot({2, step}).toNearestInt();
         return test::largestDifference(plain.getClippedImage(slot), silent.getClippedImage(slot)) == 0;
     };
-    for (const auto step : {1, 5})
+    for (const auto step : {0, 1, 2, 4, 5, 6})
         CHECK(looksTheSame(step));
-    for (const auto step : {0, 2, 4, 6})
-        CHECK_FALSE(looksTheSame(step));
 }
 
 TEST_CASE("the sign of a silent track leaves room for the playhead on the first step")

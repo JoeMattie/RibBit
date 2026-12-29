@@ -252,7 +252,7 @@ TEST_CASE("the sign can be read at every size, also when the cursor is on the tr
         }
 }
 
-TEST_CASE("the row of a silent track is hollow in every gap, and its notes and stops look as always")
+TEST_CASE("the row of a silent track looks as always, in its gaps and on its notes and stops")
 {
     const auto picture = busyPicture({0, 0});
     const auto marked = drawGrid(picture), plain = drawGrid(withoutSigns(picture));
@@ -264,8 +264,7 @@ TEST_CASE("the row of a silent track is hollow in every gap, and its notes and s
             const auto bounds = places.slot({track, step});
             const auto inside = // Without the round corners of a note, where the slot behind it shows.
                 std::holds_alternative<Note>(slot) ? bounds.reduced(4.0f) : bounds.withSizeKeepingCentre(12.0f, 12.0f);
-            const auto looksTheSame = areSame(part(marked, inside, 1.0f), part(plain, inside, 1.0f));
-            CHECK(looksTheSame != std::holds_alternative<Empty>(slot));
+            CHECK(areSame(part(marked, inside, 1.0f), part(plain, inside, 1.0f)));
         }
 }
 

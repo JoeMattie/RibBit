@@ -96,23 +96,14 @@ void paintTrackNumbers(juce::Graphics& g, const GridLayout& layout, const GridPi
     }
 }
 
-// The empty ones are hollow on a silent track, so that the whole row shows it. Notes and stops look as always.
+// They look the same on a silent track, which has the sign beside its row.
 void paintSlots(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
 {
-    constexpr float edge = 1.5f;
-    const auto bright = picture.back ? look::colour::backBright : look::colour::divider;
-    const auto dark = picture.back ? look::colour::backDark
-                                   : look::colour::control.interpolatedWith(look::colour::panel, 0.4f);
+    const auto bright = picture.back ? look::colour::backBright : look::colour::slotBright;
+    const auto dark = picture.back ? look::colour::backDark : look::colour::slotDark;
     forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
-        const auto isOdd = isOddBeat(position.step);
-        const auto isEmpty = std::holds_alternative<Empty>(picture.slots.at(position));
-        if (isEmpty && picture.isSilent[static_cast<size_t>(position.track)]) {
-            g.setColour(isOdd ? look::colour::divider : look::colour::outline.withAlpha(0.7f));
-            drawRoundedEdge(g, bounds.reduced(1.0f + edge / 2), 4.0f, edge);
-        } else {
-            g.setColour(isOdd ? dark : bright);
-            g.fillRoundedRectangle(bounds.reduced(1.0f), 4.0f);
-        }
+        g.setColour(isOddBeat(position.step) ? dark : bright);
+        g.fillRoundedRectangle(bounds.reduced(1.0f), 4.0f);
     });
 }
 

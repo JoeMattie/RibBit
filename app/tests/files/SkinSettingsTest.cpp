@@ -301,6 +301,50 @@ TEST_CASE("pictures of the notes without and with the colour of their instrument
     }
 }
 
+// ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures of the empty cells*"
+TEST_CASE("pictures of the empty cells of both grids in every skin and in an own one")
+{
+    const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
+    if (folder.isEmpty())
+        return;
+    look::AppLookAndFeel style;
+    juce::LookAndFeel::setDefaultLookAndFeel(&style);
+    const juce::ScopeGuard usualStyle{[] { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }};
+    SkinRig rig;
+    auto song = songWithFiveInstruments();
+    for (const int row : {0, 1, 3, 0, 2, 1}) // Columns with one pattern, so that the others are empty.
+        song.order.push_back(Column::with(song.patterns.at(static_cast<size_t>(row)).id));
+    for (int track = 9; track < 12; ++track) // Room for the tails of the notes above.
+        for (int step = 0; step < stepCount; ++step)
+            slotIn(song, 0, {track, step}) = Empty{};
+    REQUIRE(rig.app.workspace.openSong(song));
+    rig.button("Close").onClick();
+    rig.settle();
+    const auto save = [&](const juce::String& name) {
+        const auto file = juce::File{folder}.getChildFile("empty-cells-" + name + ".png");
+        CHECK(savePicture(rig.page, file).wasOk());
+    };
+    for (const auto& skin : look::readyMadeSkins()) {
+        look::changeSkin(skin.skin, rig.window);
+        save(skin.name);
+    }
+    look::changeSkin(skinOf(look::OwnSkin{.madeFrom = "RibBit",
+                                          .panels = juce::Colour{0xff10241c},
+                                          .buttons = juce::Colour{0xff2c5a48},
+                                          .words = juce::Colour{0xffffd27a}}),
+                     rig.window);
+    save("own");
+    look::changeSkin({}, rig.window);
+    rig.app.workspace.select({.track = 7, .step = 10, .tracks = 4, .steps = 9});
+    rig.settle();
+    save("selection");
+    for (const int track : {5, 10}) // One with notes and one without, each beside others that can be heard.
+        REQUIRE(rig.app.workspace.change(setMuted(track, true)));
+    rig.app.workspace.select(SlotRect::single({15, 0}));
+    rig.settle();
+    save("silent-track");
+}
+
 // ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures of the app in every skin"
 TEST_CASE("pictures of the app in every skin")
 {
