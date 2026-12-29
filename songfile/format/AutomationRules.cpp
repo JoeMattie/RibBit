@@ -1,6 +1,7 @@
 #include "songfile/format/AutomationRules.h"
 
 #include "core/model/EffectControls.h"
+#include "songfile/format/BandNames.h"
 #include "songfile/format/FileKind.h"
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/FileNotes.h"
@@ -118,8 +119,11 @@ bool isLouderTubeDrive(std::string_view text, const ControlValue& value)
 
 int versionOfChange(std::string_view name, const ControlValue& value)
 {
-    const int version = versionOfControl(name);
-    return isLouderTubeDrive(name, value) ? std::max(version, louderTubeDriveVersion) : version;
+    int version = versionOfControl(name);
+    if (isLouderTubeDrive(name, value))
+        version = std::max(version, louderTubeDriveVersion);
+    const auto* word = std::get_if<std::string>(&value);
+    return word && isLaterWord(name, *word) ? std::max(version, eqTypesVersion) : version;
 }
 
 bool isOfRightKind(const SettingRule& rule, const ControlValue& value)

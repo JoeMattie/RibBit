@@ -765,7 +765,7 @@ TEST_CASE("pictures of an EQ on the shelf, and of its large view with a band tha
     test::Rig rig;
     PageView page{rig.model};
     Eq eq;
-    eq.bands[0] = {.type = EqBand::Type::pass, .frequency = EqFrequency{45}, .q = EqQ{7}};
+    eq.bands[0] = {.type = EqBand::Type::highPass, .frequency = EqFrequency{45}, .q = EqQ{7}};
     eq.bands[1] = {.frequency = EqFrequency{180}, .gain = EqGain{11}, .q = EqQ{12}};
     eq.bands[2] = {.frequency = EqFrequency{700}, .gain = EqGain{-15}, .q = EqQ{14}};
     eq.bands[3] = {.frequency = EqFrequency{3200}, .gain = EqGain{8}, .q = EqQ{10}};
@@ -776,6 +776,15 @@ TEST_CASE("pictures of an EQ on the shelf, and of its large view with a band tha
     test::deliverMessages();
     auto& on = test::find<juce::Button>(page, "FX 1 on");
     keepToLookAt(*on.getParentComponent(), "eq-alone", 4.0f);
+    auto& band = test::find<mixer::SliderBox>(page, "FX 1 EQ Band");
+    const auto keepBand = [&](int number, const char* type) {
+        band.setValue(number, juce::sendNotificationSync);
+        test::deliverMessages();
+        keepToLookAt(*on.getParentComponent(), "eq-alone-" + juce::String(type), 4.0f);
+    };
+    keepBand(2, "bell");
+    keepBand(5, "shelf");
+    band.setValue(1, juce::sendNotificationSync);
     for (const bool isLarge : {false, true}) {
         if (isLarge)
             test::find<juce::Button>(page, "Edit FX 1").onClick();

@@ -47,8 +47,10 @@ private:
 
     void moveTo(const Amounts& amounts);
     void beginStep();
+    template <typename Frame>
     void letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames, SoundToScreen screen);
     bool isInUse() const;
+    std::size_t laneCount() const;
     bool wouldChangeNothing(const TrackBlocks& tracks, std::size_t start, std::size_t frames) const;
 
     int moveFrames;

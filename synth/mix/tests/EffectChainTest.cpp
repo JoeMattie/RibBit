@@ -552,7 +552,7 @@ TEST_CASE("an effect that is switched off takes no echoes in any more, and the l
 TEST_CASE("nothing jumps when an effect comes, goes, is switched over or makes way for another one")
 {
     Eq eq;
-    eq.bands[0] = {.type = EqBand::Type::shelf, .frequency = EqFrequency{200}, .gain = EqGain{EqGain::lowest}};
+    eq.bands[0] = {.type = EqBand::Type::lowShelf, .frequency = EqFrequency{200}, .gain = EqGain{EqGain::lowest}};
     const std::vector<Effect> all{NoEffect{},
                                   oneStep,
                                   switchedOff(oneStep),

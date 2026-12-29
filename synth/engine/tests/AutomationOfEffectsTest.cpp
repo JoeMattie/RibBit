@@ -22,7 +22,7 @@ TEST_CASE("every setting of the effects and how much goes through them is change
     Eq eq; // As it comes into the rack, it changes nothing.
     for (EqBand& band : eq.bands)
         band.gain = EqGain{12};
-    eq.bands.front().type = eq.bands.back().type = EqBand::Type::bell; // The notes make a shelf of each.
+    eq.bands.front().type = eq.bands.back().type = EqBand::Type::bell; // The notes make a pass of each.
     song.effects[3] = eq;
     song.effects[4] = Compressor{.threshold = CompressorThreshold{-30}};
     song.effects[5] = Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}};
@@ -54,8 +54,8 @@ TEST_CASE("every setting of the effects and how much goes through them is change
         all.emplace_back("effect." + place + "." + std::string(control.kind) + "." + std::string(control.setting),
             control.stored(control.words.size() == 2 ? 1 - now : middle));
     }
-    // Gap in steps counts only with Sync, and Speed in hertz only without.
-    CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()) - 2);
+    // Gap in steps counts only with Sync, and Speed in hertz only without. A Bell has no slope and no shift.
+    CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()) - 2 - 2 * Eq::bandCount);
 }
 
 TEST_CASE("every setting of the effects of Master changes on the first sample of its step in the same way")
@@ -63,7 +63,7 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
     Eq eq;
     for (EqBand& band : eq.bands)
         band.gain = EqGain{12};
-    eq.bands.front().type = eq.bands.back().type = EqBand::Type::bell; // The notes make a shelf of each.
+    eq.bands.front().type = eq.bands.back().type = EqBand::Type::bell; // The notes make a pass of each.
     const std::vector<Effect> effects{Delay{}, Reverb{}, eq, Compressor{.threshold = CompressorThreshold{-30}},
         Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}}, TrackFilter{},
         Maximizer{.loudness = MaximizerLoudness{40}},
@@ -98,7 +98,7 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
         count += static_cast<int>(all.size());
     }
     CHECK(count == static_cast<int>(effectControlCount));
-    CHECK(heard == count - 3); // As in the rack. A tremolo has two kinds of Speed, too.
+    CHECK(heard == count - 3 - 2 * Eq::bandCount); // As in the rack. A tremolo has two kinds of Speed, too.
 }
 
 TEST_CASE("every setting of an amp changes on the first sample of its step in the same way")
@@ -116,21 +116,54 @@ TEST_CASE("every setting of an amp changes on the first sample of its step in th
     CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()));
 }
 
-TEST_CASE("a note makes a band of an EQ a Pass, a Shelf or a Bell, and each sounds as if a hand had done it")
+TEST_CASE("a note gives a band of an EQ any type, and each sounds as if a hand had done it")
 {
-    for (const std::string type : {"pass", "shelf", "bell"}) {
+    std::size_t count = 0;
+    for (const std::string type : {"off", "bell", "low_pass", "high_pass", "band_pass", "low_shelf", "high_shelf"}) {
         CAPTURE(type);
+        const std::size_t band = count++ % Eq::bandCount; // All types on all bands take too long.
         Eq eq;
-        for (EqBand* band : {&eq.bands.front(), &eq.bands.back()}) {
-            band->type = type == "pass" ? EqBand::Type::bell : EqBand::Type::pass;
-            band->gain = EqGain{12};
-        }
+        eq.bands.fill({.type = EqBand::Type::off, .frequency = EqFrequency{800}, .gain = EqGain{12}});
+        eq.bands[band].type = type == "bell" ? EqBand::Type::highPass : EqBand::Type::bell;
         Song song = ringingSong();
         song.effects[0] = song.masterEffects[0] = eq;
         song.tracks[1].sends[0] = Volume{100};
-        const std::vector<std::pair<std::string, ControlValue>> all{
-            {"effect.1.eq.band.1.type", type}, {"effect.1.eq.band.5.type", type},
-            {"master.effect.1.eq.band.1.type", type}, {"master.effect.1.eq.band.5.type", type}};
-        CHECK(heardWhenChanged(song, all) == 4);
+        const std::string control = "effect.1.eq.band." + std::to_string(band + 1) + ".type";
+        CHECK(heardWhenChanged(song, {{control, type}, {"master." + control, type}}) == 2);
+    }
+}
+
+TEST_CASE("a note gives a pass of an EQ another slope, and that sounds as if a hand had done it")
+{
+    using Type = EqBand::Type;
+    const std::vector<std::pair<Type, std::string>> all{
+        {Type::lowPass, "24"}, {Type::highPass, "36"}, {Type::bandPass, "48"}, {Type::bandPass, "12"}};
+    for (std::size_t band = 0; band < all.size(); ++band) {
+        const auto& [type, slope] = all[band];
+        CAPTURE(slope);
+        Eq eq;
+        eq.bands[band] = {.type = type, .frequency = EqFrequency{800}};
+        eq.bands[band].slope = slope == "12" ? EqBand::Slope::of36 : EqBand::Slope::of12;
+        Song song = ringingSong();
+        song.effects[0] = song.masterEffects[0] = eq;
+        song.tracks[1].sends[0] = Volume{100};
+        const std::string control = "effect.1.eq.band." + std::to_string(band + 1) + ".slope";
+        CHECK(heardWhenChanged(song, {{control, slope}, {"master." + control, slope}}) == 2);
+    }
+}
+
+TEST_CASE("a note gives a shelf of an EQ another shift, and that sounds as if a hand had done it")
+{
+    for (std::size_t band = 0; band < Eq::bandCount; ++band) {
+        CAPTURE(band);
+        Eq eq;
+        eq.bands[band] = {.type = band % 2 == 0 ? EqBand::Type::lowShelf : EqBand::Type::highShelf,
+            .frequency = EqFrequency{800},
+            .gain = EqGain{18}};
+        Song song = ringingSong();
+        song.effects[0] = song.masterEffects[0] = eq;
+        song.tracks[1].sends[0] = Volume{100};
+        const std::string control = "effect.1.eq.band." + std::to_string(band + 1) + ".shift";
+        CHECK(heardWhenChanged(song, {{control, 80.0}, {"master." + control, -100.0}}) == 2);
     }
 }

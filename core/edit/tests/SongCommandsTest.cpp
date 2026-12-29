@@ -1056,7 +1056,7 @@ TEST_CASE("a new song has an EQ on the first place of Master, which is on and fl
     CHECK(Eq{}.isOn);
     for (const EqBand& band : Eq{}.bands) {
         CHECK(band.gain == EqGain{0});
-        CHECK(band.type != EqBand::Type::pass);
+        CHECK(hasGain(band.type)); // At 0 dB, it changes nothing then.
     }
     CHECK_FALSE(editor.canUndo());
     CHECK_FALSE(editor.hasUnsavedChanges());

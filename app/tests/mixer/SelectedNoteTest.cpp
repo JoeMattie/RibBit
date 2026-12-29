@@ -325,12 +325,12 @@ TEST_CASE("On of an EQ that a selected note changes stays out of the song when a
     rig.deliverChanges();
     CHECK_FALSE(rig.effectButton("FX 2 on").getToggleState());
 
-    FaderMouse{rig.setting(2, "Band 1 Type", "EQ")}.turnWheel(-1); // From a shelf to a pass.
+    FaderMouse{rig.setting(2, "Band 1 Type", "EQ")}.turnWheel(-1); // From Low shelf to Band pass.
     FaderMouse{rig.setting(2, "Band", "EQ")}.turnWheel(1);
     FaderMouse{rig.setting(2, "Band 2 Gain", "EQ")}.turnWheel(1);
     Eq wanted;
     wanted.bands[1].gain = EqGain{wanted.bands[1].gain.value() + 1};
-    wanted.bands[0].type = EqBand::Type::pass;
+    wanted.bands[0].type = EqBand::Type::bandPass;
     CHECK(rig.app.editor.song().effects[1] == Effect{wanted});
     CHECK(rig.changeAt(place, "effect.2.eq.on") == ControlValue{std::string{"off"}});
 }

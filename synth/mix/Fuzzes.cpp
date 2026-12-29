@@ -72,8 +72,8 @@ FuzzRates::FuzzRates(double sampleRate)
     : momentsInFrame(HigherRate::momentsInFrame(sampleRate))
     , momentsInSecond(static_cast<double>(momentsInFrame) * sampleRate)
     , framesOfRest(static_cast<int>(restSeconds * sampleRate))
-    , buzz(designEqBand(EqShape::bell, 2800, 10, 0.9, momentsInSecond))
-    , hollow(designEqBand(EqShape::bell, 500, -8, 0.7, momentsInSecond))
+    , buzz(designFilter(EqBand::Type::bell, 2800, 10, 0.9, momentsInSecond))
+    , hollow(designFilter(EqBand::Type::bell, 500, -8, 0.7, momentsInSecond))
 {
     const auto shareOfWay = [](double part) { return static_cast<float>(1 - std::exp(-part)); };
     const double turn = 2 * std::numbers::pi;
