@@ -96,8 +96,8 @@ enum class Limiting { byMixer, byCaller };
 /// and makeRoomFor().
 ///
 /// What a track sends to an effect has the volume of its group in it, but has not gone through the effects of the
-/// group. When it comes back to the same group, that volume counts only there. A compressor that listens to a track gets
-/// it as it comes in here, before all of that.
+/// group. When it comes back to the same group, that volume counts only there. A compressor that listens to a track
+/// gets it as it comes in here, before all of that.
 class Mixer {
 public:
     Mixer(double sampleRate, int mostFrames, Limiting limiting = Limiting::byMixer);

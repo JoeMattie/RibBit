@@ -240,10 +240,9 @@ Levels Mixer::mix(const MixSettings& settings,
         settings.onScreen.loudnessIn,
         settings.onScreen.rounds,
         sidechains);
-    const bool getMore = effects.goesToGroups(settings.rack.goals);
-    groups.begin(tracks, settings.groupEffects, getMore);
+    groups.begin(tracks, settings.groupEffects, effects.goesToGroups(settings.rack.goals));
     GroupsInMix groupsInMix;
-    if (getMore) {
+    if (groups.isInUse()) { // Also a little longer than anything goes there, for the sends that still turn down.
         groupsInMix.tracks = copyOf(tracks);
         for (std::size_t group = 0; group < groupsInMix.into.size(); ++group)
             groupsInMix.into[group] = groups.soundOf(group);

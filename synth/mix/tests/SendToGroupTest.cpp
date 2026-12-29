@@ -175,7 +175,9 @@ TEST_CASE("the volume of four tracks counts once for what they send to themselve
         toMaster.song.effectGoals[1] = ofDelayToMaster;
         if (placeOf(ofReverb))
             toMaster.goes(ofReverb);
-        const auto only = [&](Rig& rig, std::size_t track) { rig.song.tracks[track == 0 ? 4 : 0].sends[0] = Volume{0}; };
+        const auto only = [](Rig& rig, std::size_t track) {
+            rig.song.tracks[track == 0 ? 4 : 0].sends[0] = Volume{0};
+        };
         SUBCASE("track 1, which is one of them")
         {
             only(toMaster, 0);
@@ -217,6 +219,19 @@ TEST_CASE("MUTE of four tracks closes what goes to them, and SOLO of others does
     CHECK(loudest(echoesNow()) > 0.02f);
     rig.group(1).solo = dry.group(1).solo = true; // Track 5 is silent now, but not what rings and what track 1 sends.
     CHECK(loudest(echoesNow()) > 0.02f);
+}
+
+TEST_CASE("a goal changes at once while nothing sounds, and the next sound is that of a new song")
+{
+    Rig rig, fresh;
+    rig.played = 60000; // Later than both tones.
+    rig.goes(ToGroup{0}).play(1000);
+    rig.goes(ToMaster{}).play(1000);
+    rig.goes(ToGroup{1}).play(1000);
+    rig.left.clear();
+    rig.played = 0;
+    fresh.goes(ToGroup{1});
+    CHECK(loudest(difference(rig.play(9600).left, fresh.play(9600).left)) < nothing);
 }
 
 TEST_CASE("the meter of four tracks shows what goes to them")
