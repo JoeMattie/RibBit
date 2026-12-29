@@ -222,7 +222,8 @@ TEST_CASE("Escape brings back a setting of an effect exactly, also from between 
                           .tone = CrusherTone{34},
                           .cleanBass = CrusherBass{123},
                           .volume = CrusherVolume{-5}};
-    const Gate gate{GateThreshold{-23}, GateAttack{43}, GateHold{123}, GateRelease{678}};
+    const Gate gate{
+        GateThreshold{-23}, GateAttack{43}, GateHold{123}, GateRelease{678}, GateRange{34}, Sidechain{5}};
     const Tremolo tremolo{.sync = false, // Two boxes are called Speed, and the rig finds the one in hertz.
                           .speed = TremoloSpeed{65},
                           .depth = TremoloDepth{23},
@@ -265,6 +266,8 @@ TEST_CASE("Escape brings back a setting of an effect exactly, also from between 
         {"FX 4 Gate Attack", gate},
         {"FX 4 Gate Hold", gate},
         {"FX 4 Gate Release", gate},
+        {"FX 4 Gate Range", gate},
+        {"FX 4 Gate Sidechain", gate},
         {"FX 4 Tremolo Speed", tremolo},
         {"FX 4 Tremolo Depth", tremolo},
         {"FX 4 Tremolo Shape", tremolo},
