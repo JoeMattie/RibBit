@@ -173,7 +173,8 @@ TEST_CASE("a slider of every pedal has the purple edge while a selected note cha
     rig.add("Reverb", 4);
     REQUIRE(rig.workspace.change(setEffect(4, Reverb{.gapSync = true})));
     REQUIRE(rig.workspace.change(setEffect(5, TubeDrive{})));
-    REQUIRE(rig.workspace.change(setEffect(6, Fuzz{})));
+    REQUIRE(rig.workspace.change(setEffect(6, Gate{})));
+    REQUIRE(rig.workspace.change(setEffect(7, Fuzz{})));
     rig.deliverChanges();
     rig.before = rig.app.editor.song();
     struct Case {
@@ -191,7 +192,9 @@ TEST_CASE("a slider of every pedal has the purple edge while a selected note cha
                                   {5, "Reverb", "Gap", "Volume", "effect.5.reverb.gap_steps", 1.5, 1.6},
                                   {6, "Tube drive", "Drive", "Volume", "effect.6.tube_drive.drive", 20.0, 21.0},
                                   {6, "Tube drive", "Volume", "Tone", "effect.6.tube_drive.volume", -3.0, -2.5},
-                                  {7, "Fuzz", "Fuzz", "Volume", "effect.7.fuzz.fuzz", 20.0, 21.0}};
+                                  {7, "Gate", "Threshold", "Hold", "effect.7.gate.threshold", -30.0, -29.0},
+                                  {7, "Gate", "Hold", "Release", "effect.7.gate.hold_ms", 100.0, 110.0},
+                                  {8, "Fuzz", "Fuzz", "Volume", "effect.8.fuzz.fuzz", 20.0, 21.0}};
     for (const auto& each : cases) {
         CAPTURE(each.control);
         auto& slider =
@@ -247,7 +250,8 @@ TEST_CASE("the foot switch of every pedal and Sync have the purple edge while a 
     rig.add("Compressor", 3);
     REQUIRE(rig.workspace.change(setEffect(3, Reverb{.gapSync = true})));
     REQUIRE(rig.workspace.change(setEffect(4, TubeDrive{})));
-    REQUIRE(rig.workspace.change(setEffect(5, Fuzz{})));
+    REQUIRE(rig.workspace.change(setEffect(5, Gate{})));
+    REQUIRE(rig.workspace.change(setEffect(6, Fuzz{})));
     rig.deliverChanges();
     for (const auto& [name, title] : std::vector<std::pair<std::string, juce::String>>{
              {"effect.1.delay.on", "FX 1 on"},
@@ -256,7 +260,8 @@ TEST_CASE("the foot switch of every pedal and Sync have the purple edge while a 
              {"effect.4.reverb.on", "FX 4 on"},
              {"effect.4.reverb.gap_sync", "FX 4 Reverb Gap sync"},
              {"effect.5.tube_drive.on", "FX 5 on"},
-             {"effect.6.fuzz.on", "FX 6 on"},
+             {"effect.6.gate.on", "FX 6 on"},
+             {"effect.7.fuzz.on", "FX 7 on"},
          }) {
         CAPTURE(name);
         auto& button = rig.effectButton(title);

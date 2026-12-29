@@ -61,7 +61,8 @@ void EffectRack::filter(const TrackBlocks& tracks,
     double stepFrames,
     WatchedSound* watchedSound,
     WatchedPlaces* watchedCompressors,
-    WatchedCompressor* watchedCompressor)
+    WatchedCompressor* watchedCompressor,
+    WatchedPlaces* watchedGates)
 {
     bool isQuiet = true; // Nothing rings yet up to here. What rings in one place goes into all after it.
     for (std::size_t number = 0; number < places.size(); ++number) {
@@ -77,14 +78,19 @@ void EffectRack::filter(const TrackBlocks& tracks,
         // One that is switched off or taken out still lets go, but does nothing any more to what is heard.
         const bool showsSquash =
             watchedCompressors != nullptr && squashes(wanted.effects[number]) && isSwitchedOn(wanted.effects[number]);
+        const bool showsDoors = watchedGates != nullptr && isGateOn(wanted.effects[number]);
         Squash squash;
+        Opening opening;
         passage.letThrough(tracks,
             place,
             isSoundOnScreen ? watchedSound : nullptr,
             showsSquash ? &squash : nullptr,
-            isCompressorOnScreen ? watchedCompressor : nullptr);
+            isCompressorOnScreen ? watchedCompressor : nullptr,
+            showsDoors ? &opening : nullptr);
         if (watchedCompressors != nullptr)
             watchedCompressors->show(number, squash.most, squash.last);
+        if (watchedGates != nullptr)
+            watchedGates->show(number, opening.most, opening.last);
         places[number].passageOfSongBefore.letThrough(earlier, std::nullopt); // That song stands still.
     }
 }
@@ -131,7 +137,8 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     const std::optional<PlaceInPattern>& place,
     WatchedSound* watchedSound,
     Squash* shown,
-    WatchedCompressor* watchedCompressor)
+    WatchedCompressor* watchedCompressor,
+    Opening* shownDoors)
 {
     // While one of the two takes the place of the other, both sound for a moment. The picture gets only the new one.
     filter.letThrough(tracks, eq.hasLeft() ? watchedSound : nullptr);
@@ -139,7 +146,7 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     compressor.letThrough(tracks, shown, watchedCompressor);
     tubeDrive.letThrough(tracks);
     pumper.letThrough(tracks, place, shown);
-    gate.letThrough(tracks);
+    gate.letThrough(tracks, shownDoors);
     tremolo.letThrough(tracks, place);
     fuzz.letThrough(tracks);
 }

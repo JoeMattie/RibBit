@@ -92,6 +92,8 @@ private:
     void followReverbs(LiveEngine::Clock::time_point now);
     void followPumpers(LiveEngine::Clock::time_point now);
     void showNeedles();
+    void followGates(LiveEngine::Clock::time_point now);
+    void showOpenings();
     void useSampleRate();
     const EffectControl* controlOf(int place, const mixer::EffectButton&) const; // Null when nothing here has it now.
 
@@ -142,6 +144,7 @@ private:
     mixer::LevelMeters meters;
     mixer::HeardSquash squash;
     mixer::ReverbNeedles needles;
+    mixer::HeardSquash openings;                 // Of the gates. It holds back any number until it is heard.
     mixer::GaugeNeedles maximizerNeedles{mixer::racerDial};
     LiveEngine::Clock::time_point lastPicture{}; // Of the fish.
     LineMotion motion{StepReader::mixer};        // For the pumpers.

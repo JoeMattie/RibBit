@@ -113,6 +113,7 @@ MixerPanel::~MixerPanel()
 {
     context.engine.watchCompressors(false);
     context.engine.watchReverbs(false);
+    context.engine.watchGates(false);
     context.sound.removeChangeListener(this);
     context.workspace.removeListener(this);
     context.songChanges.removeChangeListener(this);
@@ -576,6 +577,8 @@ void MixerPanel::showSong()
         showSquash();
         needles.clear();
         showNeedles();
+        openings.clear();
+        showOpenings();
         maximizerNeedles.rest();
         showHeldBack();
     }
@@ -599,6 +602,7 @@ void MixerPanel::moveWithSound()
     followSquash(now);
     followReverbs(now);
     followPumpers(now);
+    followGates(now);
     if (open)
         open->view.moveWithSound();
 }
@@ -672,6 +676,23 @@ void MixerPanel::showNeedles()
 {
     for (int place = 0; place < cards.size(); ++place)
         cards[place]->showNeedle(needles.decibels()[static_cast<size_t>(place)]);
+}
+
+// The doors show something, as the radar does, and do not only look nice. So they go on with less movement, too.
+void MixerPanel::followGates(LiveEngine::Clock::time_point now)
+{
+    const auto isOneInView = [this](const auto* card) { return card->hasDoors() && shelf.isInView(*card); };
+    context.engine.watchGates(std::any_of(cards.begin(), cards.end(), isOneInView));
+    // Without a sound device, the doors would stand open for ever.
+    const auto workedOut = isMakingSound(context.engine, now) ? context.engine.takeGateOpenings() : OpeningOfPlaces{};
+    if (openings.update(workedOut, now, context.heard.delaySeconds()))
+        showOpenings();
+}
+
+void MixerPanel::showOpenings()
+{
+    for (int place = 0; place < cards.size(); ++place)
+        cards[place]->showOpening(openings.decibels()[static_cast<size_t>(place)]);
 }
 
 /// What Undo changes in another rack comes into view as well. While a large view is open, it does not take that away.

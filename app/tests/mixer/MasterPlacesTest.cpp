@@ -10,6 +10,7 @@
 #include "mixer/FilterCurve.h"
 #include "mixer/pedals/ConsoleFuzz.h"
 #include "mixer/pedals/HotRodDrive.h"
+#include "mixer/pedals/TheBlack.h"
 
 using namespace iconsequence;
 using mixer::EffectCard;
@@ -637,6 +638,37 @@ TEST_CASE("a Gate can stand on Master, and no text of it speaks only of a track"
             if (sentence.contains("track") && !sentence.contains("If you turn a track down"))
                 CHECK(sentence.contains("a track or the song"));
     }
+}
+
+TEST_CASE("the doors of a gate of Master open with the song, and not those of one that no track goes through")
+{
+    MasterRig rig;
+    rig.change(setEffect(7, Gate{.threshold = GateThreshold{-60}}));
+    rig.put(1, Gate{.threshold = GateThreshold{-60}});
+    for (int step = 0; step < stepCount; ++step)
+        rig.change(setSlot(0, {2, step}, Note{}));
+    const auto isOpen = [&](const juce::String& name) {
+        const auto window = mixer::theBlack()->screen;
+        const auto middle = rig.card(name).createComponentSnapshot(window).getPixelAt(window.getWidth() / 2, 30);
+        return middle.getGreen() > 128;
+    };
+    const auto hearAWhile = [&] {
+        for (int pictures = 0; pictures < 6; ++pictures) {
+            rig.record(2400);
+            test::letTimeGoBy(50);
+        }
+    };
+    rig.press("Show Master 1 Gate");
+    test::letTimeGoBy(1000);
+    CHECK_FALSE(isOpen("Master 1"));
+    rig.app.engine.play({0, 0});
+    hearAWhile();
+    CHECK(isOpen("Master 1"));
+
+    rig.press("Show FX 8");
+    test::letTimeGoBy(1000);
+    hearAWhile();
+    CHECK_FALSE(isOpen("FX 8"));
 }
 
 TEST_CASE("the settings, On and Remove of a pedal of Master change that place and nothing else")
