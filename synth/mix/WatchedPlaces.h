@@ -38,8 +38,8 @@ struct Opening {
 /// The same for each place, as they count in Racks.h. 0 where no gate is at work.
 using OpeningOfPlaces = std::array<float, allEffectPlaceCount>;
 
-/// For the same places, where the cutoff of a filter stands, in hertz and with all that moves it. 0 where no filter is at
-/// work.
+/// For the same places, where the cutoff of a filter stands, in hertz and with all that moves it. 0 where no filter is
+/// at work.
 using CutoffOfPlaces = std::array<float, allEffectPlaceCount>;
 
 /// One number for each place of an effect that changes all the time. It is for a picture, so the sound thread writes on

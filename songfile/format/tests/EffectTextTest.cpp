@@ -168,8 +168,16 @@ TEST_CASE("the preset of a filter keeps Wobble and all that belongs to it, and s
     CHECK(text.find("\"formatVersion\": " + std::to_string(filterWobbleVersion) + ",") != std::string::npos);
     CHECK(opened(text).preset == wobbling);
     const std::string usual = textOf({"Wob", TrackFilter{}});
-    for (const char* name : {"wobble", "shape", "sync", "speed"})
+    for (const char* name : {"wobble", "shape", "sync", "speed", "follow", "sidechain"})
         CHECK(usual.find(name) == std::string::npos);
+}
+
+TEST_CASE("the preset of a filter keeps Follow but not its Sidechain")
+{
+    const std::string text = textOf({"Wah", TrackFilter{.follow = Follow{70}, .sidechain = Sidechain{1}}});
+    CHECK(text.find("\"follow\": 70") != std::string::npos);
+    CHECK(text.find("sidechain") == std::string::npos);
+    CHECK(opened(text).preset == NamedEffect{"Wah", TrackFilter{.follow = Follow{70}}});
 }
 
 TEST_CASE("the preset of a compressor has its Mix but not its Sidechain, and an older one without Mix has 100%")

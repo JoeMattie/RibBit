@@ -11,6 +11,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -142,10 +143,18 @@ std::array<bool, trackCount> neverHeardTracks(const Faders& faders)
     return unheard;
 }
 
-/// Whether an effect listens to this track, which is never heard itself, and turns down one that is. With a Sidechain,
-/// it hears that track also when it is silent. Without one, only a compressor hears anything: what goes through, also
-/// from a group at 0.
-bool squashesOthers(std::size_t track, const Song& song, const Faders& faders)
+/// Whether automation notes change this setting of the effect in this place. A pattern of one of four tracks can have
+/// its own name for it, in whichever row that is.
+bool movesSetting(const Song& song, int place, std::string_view kind, std::string_view setting)
+{
+    const ControlName name = ControlName::ofEffect(place, kind, setting);
+    return moves(song, name.text()) || (name.group > 0 && moves(song, name.ownOf(name.group - 1).text()));
+}
+
+/// Whether an effect listens to this track, which is never heard itself, and changes how one that is heard sounds. With
+/// a Sidechain, it hears that track also when it is silent. Without one, a compressor and Follow of a filter hear what
+/// goes through, also from a group at 0.
+bool changesOthers(std::size_t track, const Song& song, const Faders& faders)
 {
     const bool isSilent = silentOnTheirOwn(faders)[track];
     const auto unheard = neverHeardTracks(faders);
@@ -153,6 +162,9 @@ bool squashesOthers(std::size_t track, const Song& song, const Faders& faders)
         const Effect& effect = effectAt(song, place);
         const Sidechain* listensTo = sidechainOf(effect);
         if (listensTo == nullptr)
+            continue;
+        const auto* filter = std::get_if<TrackFilter>(&effect);
+        if (filter != nullptr && filter->follow.value() == 0 && !movesSetting(song, place, "filter", "follow"))
             continue;
         const Rack rack = rackOf(place);
         const auto goesThrough = [&](std::size_t each) {
@@ -163,7 +175,7 @@ bool squashesOthers(std::size_t track, const Song& song, const Faders& faders)
             return rack == rackOfGroup(static_cast<int>(each) / tracksInPattern);
         };
         const int sidechain = listensTo->value();
-        const bool hearsWhatGoesThrough = std::holds_alternative<Compressor>(effect) && !isSilent && goesThrough(track);
+        const bool hearsWhatGoesThrough = !std::holds_alternative<Pumper>(effect) && !isSilent && goesThrough(track);
         if (sidechain > 0 ? track != static_cast<std::size_t>(sidechain - 1) : !hearsWhatGoesThrough)
             continue;
         for (std::size_t other = 0; other < unheard.size(); ++other)
@@ -179,7 +191,7 @@ std::array<bool, trackCount> idleTracks(const Song& song)
     const Faders faders = mostOpenFaders(song);
     auto idle = neverHeardTracks(faders);
     for (std::size_t track = 0; track < idle.size(); ++track)
-        idle[track] = idle[track] && !squashesOthers(track, song, faders);
+        idle[track] = idle[track] && !changesOthers(track, song, faders);
     return idle;
 }
 
@@ -196,8 +208,8 @@ auto playsSound(const Song& song, const std::array<bool, trackCount>& silent)
     };
 }
 
-/// Whether this effect does anything at some time in the song. A pattern can switch one of four tracks on by its own
-/// name for it, in whichever row that is. Then the effect stays, and does what the song says.
+/// Whether this effect does anything at some time in the song. When only a pattern of one of four tracks switches it
+/// on, the effect stays, and does what the song says.
 bool isHeard(const Song& song, int place)
 {
     const Effect& effect = effectAt(song, place);
@@ -207,8 +219,7 @@ bool isHeard(const Song& song, int place)
         const auto value = control.valueIn(effect);
         if (!silencesAt0 || !value || *value > 0)
             return true;
-        const ControlName name = ControlName::ofEffect(place, control.kind, control.setting);
-        return moves(song, name.text()) || (name.group > 0 && moves(song, name.ownOf(name.group - 1).text()));
+        return movesSetting(song, place, control.kind, control.setting);
     });
 }
 

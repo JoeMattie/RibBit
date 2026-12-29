@@ -536,14 +536,15 @@ TrackFilter SongReader::readFilter(const std::string& part, JsonValue source)
     if (!source.exists())
         return filter;
     FieldReader fields(source,
-        {"type", "cutoff", "resonance", "gain", "slope", "wobble", "shape", "sync", "speed_steps", "speed_hz"});
+        {"type", "cutoff", "resonance", "gain", "slope", "wobble", "shape", "sync", "speed_steps", "speed_hz", "follow",
+            "sidechain"});
     filter.type = readChoice(fields, "type", {Type::low, Type::band, Type::high}, filter.type);
     filter.cutoff = fields.bounded("cutoff", filter.cutoff);
     filter.resonance = fields.bounded("resonance", filter.resonance);
     if (fields.has("gain")) // A file leaves out 0 dB.
         filter.gain = readParts(fields, "gain", filter.gain, 2);
     filter.slope = readSlope(fields, {TrackFilter::Slope::of12, TrackFilter::Slope::of24});
-    // And everything about Wobble that is as in a new filter.
+    // And all that follows, where it is as in a new filter.
     if (fields.has("wobble"))
         filter.wobble = fields.bounded("wobble", filter.wobble);
     if (fields.has("shape"))
@@ -555,6 +556,10 @@ TrackFilter SongReader::readFilter(const std::string& part, JsonValue source)
         filter.steps = readSteps(fields, "speed_steps", filter.steps);
     if (fields.has("speed_hz"))
         filter.speed = readParts(fields, "speed_hz", filter.speed, 100);
+    if (fields.has("follow"))
+        filter.follow = fields.bounded("follow", filter.follow);
+    if (fields.has("sidechain"))
+        filter.sidechain = fields.bounded("sidechain", filter.sidechain);
     notes.add(part, fields);
     return filter;
 }

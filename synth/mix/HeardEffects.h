@@ -57,6 +57,8 @@ struct HeardFilter {
     bool sync = true;
     WobbleSteps steps = TrackFilter{}.steps;
     HeardValue speed; ///< In hertz, so no longer in hundredths.
+    HeardValue follow; ///< In percent.
+    Sidechain sidechain{0}; ///< As in TrackFilter.
     bool isOn = true;
 
     friend bool operator==(const HeardFilter&, const HeardFilter&) = default;

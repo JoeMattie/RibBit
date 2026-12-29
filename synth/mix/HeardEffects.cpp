@@ -226,6 +226,8 @@ HeardFilter asHeard(const TrackFilter& filter)
         .sync = filter.sync,
         .steps = filter.steps,
         .speed = {static_cast<float>(filter.speed.value()) / 100},
+        .follow = valueOf(filter.follow),
+        .sidechain = filter.sidechain,
         .isOn = filter.isOn};
 }
 

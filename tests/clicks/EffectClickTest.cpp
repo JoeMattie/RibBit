@@ -1186,6 +1186,40 @@ TEST_CASE("nothing that happens to a filter clicks")
         }
 }
 
+TEST_CASE("nothing that happens to a filter with Follow clicks, and it does not click by itself")
+{
+    constexpr TrackFilter wah{.cutoff = Cutoff{400}, .resonance = Resonance{50}, .follow = Follow{100}};
+    Song song = songWithEchoes();
+    song.effects[1] = wah;
+    song.tracks[0].sends[1] = Volume{100};
+    const auto turn = [&](const std::function<void(TrackFilter&)>& change) {
+        return edit([=](Song& edited) {
+            TrackFilter filter = wah;
+            change(filter);
+            edited.effects[1] = filter;
+        });
+    };
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"it closes instead", turn([](TrackFilter& filter) { filter.follow = Follow{-100}; })},
+        {"no Follow", turn([](TrackFilter& filter) { filter.follow = Follow{0}; })},
+        {"a silent Sidechain", turn([](TrackFilter& filter) { filter.sidechain = Sidechain{9}; })},
+        {"Wobble", turn([](TrackFilter& filter) { filter.wobble = Wobble{100}; })},
+        {"24 dB", turn([](TrackFilter& filter) { filter.slope = TrackFilter::Slope::of24; })},
+        {"off", turn([](TrackFilter& filter) { filter.isOn = false; })},
+        {"Play again", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"Stop", [](Tape& tape) { tape.player.stop(); }},
+    };
+    for (const int pitch : {60, 108}) {
+        CAPTURE(pitch);
+        for (const Named& each : all) {
+            CAPTURE(each.name);
+            CHECK(worstClick(song, each.change, pitch, true) < limit);
+            CHECK(worstClick(song, each.change, pitch) < limit); // While the song stands still.
+        }
+    }
+}
+
 TEST_CASE("nothing that happens to a filter with Wobble clicks, and it does not click by itself")
 {
     using Shape = TrackFilter::Shape;

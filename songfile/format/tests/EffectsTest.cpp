@@ -336,6 +336,12 @@ TEST_CASE("the settings of a filter that another program has written wrong are r
     TrackFilter slowest = good;
     slowest.speed = WobbleSpeed{WobbleSpeed::lowest};
     check("\"resonance\": 67", "\"resonance\": 67, \"speed_hz\": 0", "speed_hz", slowest);
+    TrackFilter following = good;
+    following.follow = Follow{100};
+    check("\"resonance\": 67", "\"resonance\": 67, \"follow\": 200", "follow", following);
+    TrackFilter listening = good;
+    listening.sidechain = Sidechain{trackCount};
+    check("\"resonance\": 67", "\"resonance\": 67, \"sidechain\": 17", "sidechain", listening);
 }
 
 TEST_CASE("an effect gets a newer number only for what older apps do not know of it, wherever it stands")
@@ -345,9 +351,10 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     CHECK(std::min(sidechainVersion, pumperSidechainVersion) > eqTypesVersion);
     CHECK(filterSlopeVersion > sidechainVersion);
     CHECK(filterWobbleVersion > sidechainVersion);
+    CHECK(filterFollowVersion > sidechainVersion);
     CHECK(duckVersion > sidechainVersion);
     CHECK(songFile.version >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion,
-              pumperSidechainVersion, filterSlopeVersion, filterWobbleVersion, duckVersion}));
+              pumperSidechainVersion, filterSlopeVersion, filterWobbleVersion, filterFollowVersion, duckVersion}));
     const auto check = [](const Effect& effect, int number, bool isNew) {
         const Song plain = opened(test::sampleSong()).song;
         for (int rack = 0; rack < 3; ++rack) {
@@ -376,6 +383,8 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
         const WobbleSteps steps = WobbleSteps::at(place);
         check(TrackFilter{.steps = steps}, filterWobbleVersion, steps != WobbleSteps{4});
     }
+    check(TrackFilter{.follow = Follow{-1}}, filterFollowVersion, true);
+    check(TrackFilter{.sidechain = Sidechain{1}}, filterFollowVersion, true);
     check(TubeDrive{.volume = TubeDriveVolume{25}}, louderTubeDriveVersion, true);
     check(TubeDrive{.volume = TubeDriveVolume{24}}, louderTubeDriveVersion, false);
     check(Compressor{.mix = CompressorMix{99}}, sidechainVersion, true);
@@ -582,6 +591,22 @@ TEST_CASE("each tenth of a hertz of a pumper comes back from the file as it was"
     for (int tenths = PumperSpeed::lowest; tenths <= PumperSpeed::highest; ++tenths) {
         song.effects[7] = Pumper{.sync = tenths % 2 == 0, .speed = PumperSpeed{tenths}};
         const OpenedSong again = opened(textOfSong(song));
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("each Follow and each Sidechain of a filter comes back from the file, which has them only when they are set")
+{
+    Song song = opened(test::songWithFilter()).song;
+    for (int percent = Follow::lowest; percent <= Follow::highest; ++percent) {
+        CAPTURE(percent);
+        const int track = (percent + 100) % (trackCount + 1);
+        song.effects[7] = TrackFilter{.follow = Follow{percent}, .sidechain = Sidechain{track}};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, "\"follow\"") == (percent != 0));
+        CHECK(has(text, "\"sidechain\"") == (track > 0));
+        const OpenedSong again = opened(text);
         CHECK_FALSE(again.report.keepOriginal());
         CHECK(again.song == song);
     }

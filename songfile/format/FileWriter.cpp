@@ -72,6 +72,8 @@ int versionFor(const Effect& effect)
     if (const auto* reverb = std::get_if<Reverb>(&effect))
         return reverb->duck == Reverb{}.duck ? reverbVersion : duckVersion;
     if (const auto* filter = std::get_if<TrackFilter>(&effect)) {
+        if (filter->follow != TrackFilter{}.follow || filter->sidechain != TrackFilter{}.sidechain)
+            return filterFollowVersion;
         if (hasWobble(*filter))
             return filterWobbleVersion;
         if (filter->slope != TrackFilter{}.slope)
@@ -418,6 +420,10 @@ void FileWriter::writeEffect(const TrackFilter& filter)
     if (filter.slope != TrackFilter{}.slope) // The same.
         whole("slope", decibelsPerOctave(filter.slope));
     writeWobble(filter);
+    if (filter.follow != TrackFilter{}.follow)
+        whole("follow", filter.follow.value());
+    if (filter.sidechain != TrackFilter{}.sidechain)
+        whole("sidechain", filter.sidechain.value());
     json.endObject();
 }
 

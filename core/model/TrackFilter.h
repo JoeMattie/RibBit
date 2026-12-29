@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Sidechain.h"
 #include "core/model/StepLength.h"
 #include "core/model/Values.h"
 
@@ -22,6 +23,9 @@ using WobbleSteps = StepLengthOf<stepLengthsWithSweeps>;
 
 /// Waves in a hundred seconds, so 500 is 5 Hz.
 using WobbleSpeed = Bounded<struct WobbleSpeedTag, 5, 2000>;
+
+/// How far the loudness opens the filter, in percent of 5 octaves. Below 0 it closes it.
+using Follow = Bounded<struct FollowTag, -100, 100>;
 
 /// Makes whole tracks darker or thinner. The filter of an instrument works on each note instead.
 struct TrackFilter {
@@ -52,6 +56,8 @@ struct TrackFilter {
     bool sync = true; ///< Which of the next two counts. The other one is kept for later.
     WobbleSteps steps{4};
     WobbleSpeed speed{500};
+    Follow follow{0};       ///< The louder the sound, the further the cutoff goes. It adds up with Wobble.
+    Sidechain sidechain{0}; ///< What Follow listens to. When it is off, that is all that goes in, together.
     bool isOn = true;
 
     friend bool operator==(const TrackFilter&, const TrackFilter&) = default;

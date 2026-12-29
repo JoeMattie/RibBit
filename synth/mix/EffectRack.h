@@ -41,7 +41,7 @@ public:
     /// effects of that song. `place` is that of the first frame, for the pumpers and tremolos. No step may begin after
     /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The next eight are for
     /// the screen, if there is one. `watchedReverbs` gets how loud the amps are, and addTo() leaves their places alone.
-    /// `sidechains` is for the compressors and the pumpers. A track that has gone through a tube drive or a fuzz comes
+    /// `sidechains` is for the compressors, pumpers and filters. A track that has gone through a tube drive or a fuzz comes
     /// to them a few samples late, but not all tracks do, so nothing waits for that.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
@@ -113,7 +113,7 @@ public:
         }
         /// `zeroDecibels` is the level that a person sees as 0 dB. For tracks, it is fullLevel.
         Passage(double sampleRate, float zeroDecibels)
-            : filter(sampleRate)
+            : filter(sampleRate, zeroDecibels)
             , eq(sampleRate)
             , compressor(sampleRate, zeroDecibels)
             , tubeDrive(sampleRate, zeroDecibels)

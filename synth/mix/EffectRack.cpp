@@ -172,7 +172,7 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     const Sidechains& sidechains)
 {
     // While one of the two takes the place of the other, both sound for a moment. The picture gets only the new one.
-    filter.letThrough(tracks, eq.hasLeft() ? soundToScreen : SoundToScreen{}, place);
+    filter.letThrough(tracks, eq.hasLeft() ? soundToScreen : SoundToScreen{}, place, sidechains);
     eq.letThrough(tracks, filter.hasLeft() ? soundToScreen : SoundToScreen{});
     compressor.letThrough(tracks, shown, watchedCompressor, sidechains);
     tubeDrive.letThrough(tracks);
@@ -184,13 +184,14 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
 }
 
 /// A pumper and a tremolo go by the song or its notes and not by the sound, so they stay as they are. A compressor goes
-/// by all tracks together. So where a group is quieter, it lets go a little, with its Release.
+/// by all tracks together. So where a group is quieter, it lets go a little, with its Release. A filter with Follow does
+/// the same.
 void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>& groupGains)
 {
     std::array<float, trackCount> gains{};
     for (std::size_t track = 0; track < gains.size(); ++track)
         gains[track] = gain * groupGains[track / tracksInPattern];
-    filter.turnDown(gains);
+    filter.turnDown(gains, gain);
     eq.turnDown(gains);
     compressor.turnDown(gain);
     tubeDrive.turnDown(gains);
@@ -201,7 +202,7 @@ void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>
 
 void EffectRack::Passage::forgetSound()
 {
-    filter.turnDown({});
+    filter.turnDown({}, 1);
     eq.turnDown({});
 }
 
