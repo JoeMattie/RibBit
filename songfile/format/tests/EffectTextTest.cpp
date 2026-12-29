@@ -32,6 +32,8 @@ std::vector<Effect> oneOfEach()
         Compressor{.ratio = CompressorRatio{11}},
         TubeDrive{.volume = TubeDriveVolume{-3}},
         Pumper{.steps = PumperSteps{2}},
+        Gate{.hold = GateHold{140}},
+        Tremolo{.depth = TremoloDepth{85}},
         Maximizer{.loudness = MaximizerLoudness{17}},
     };
 }
