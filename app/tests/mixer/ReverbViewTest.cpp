@@ -225,6 +225,23 @@ TEST_CASE("the last point changes only Length, in tenths of a second")
     CHECK(rig.effect() == with(100, 2200));
 }
 
+TEST_CASE("a tap on the last point leaves a Length between two tenths of a second alone")
+{
+    ReverbRig rig{with(100, 1850)};
+    Hand hand{rig.picture()};
+    const auto step = rig.app.editor.undoStepNumber();
+    const auto place = rig.at(WavePoint::end);
+    hand.press(place);
+    hand.release();
+    CHECK(rig.effect() == with(100, 1850));
+    CHECK(rig.app.editor.undoStepNumber() == step);
+    hand.press(place);
+    hand.moveBy(rig.way(1.95f, 2.45f), 0);
+    REQUIRE(rig.effect().length > ReverbLength{2200});
+    hand.moveBy(-rig.way(1.95f, 2.45f), 60); // Back to where it began, but lower.
+    CHECK(rig.effect() == with(100, 1850));
+}
+
 TEST_CASE("whoever holds the first point of a reverb reads its Volume beside its Gap")
 {
     ReverbRig rig{with(200, 2000)};

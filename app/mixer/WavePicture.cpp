@@ -217,6 +217,8 @@ Reverb WavePicture::movedBy(Point point, const Reverb& before, juce::Point<float
     const auto ground = plot();
     const auto gap = secondsOfGap(before);
     if (point == Point::end) {
+        if (juce::exactlyEqual(distance.x, 0.0f)) // Or a Length between two tenths would go to the nearer one.
+            return withPointOf(point, effect(), before);
         const auto end = ground.xOf(gap + static_cast<float>(before.length.value()) / 1000);
         return withAmount(effect(), "length_ms", 10 * static_cast<double>(ground.timeAt(end + distance.x) - gap));
     }
