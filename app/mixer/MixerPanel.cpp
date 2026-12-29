@@ -26,11 +26,7 @@ ControlName ofTrack(int track, std::string setting)
 
 ControlName ofEffect(int place, const EffectControl& control)
 {
-    using Owner = ControlName::Owner;
-    return {.owner = mixer::isOnMaster(place) ? Owner::masterEffect : Owner::effect,
-            .number = mixer::numberOf(place),
-            .setting = std::string{control.setting},
-            .kind = std::string{control.kind}};
+    return ControlName::ofEffect(place, control.kind, control.setting);
 }
 
 ControlValue switched(bool isOn)
@@ -98,8 +94,11 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     racks.onChoose = [this](Rack rack) { showRack(rack); };
     board.onShowEffect = [this](int place) { showEffect(place); };
     board.onWayBack = [this] { goBack(); };
-    board.masterStrip().beforePutIn = [this] { showSong(); }; // The news of a change may still be on its way.
-    board.masterStrip().onPutIn = [this](int place, const Effect& effect) { putIntoMaster(place, effect); };
+    for (const auto rack : allRacks)
+        if (auto* places = board.placesOf(rack)) {
+            places->beforePutIn = [this] { showSong(); }; // The news of a change may still be on its way.
+            places->onPutIn = [this](int place, const Effect& effect) { putIntoStrip(place, effect); };
+        }
 
     context.songChanges.addChangeListener(this);
     context.workspace.addListener(this);
@@ -222,13 +221,15 @@ void MixerPanel::openLargeView(int place)
 {
     showSong(); // The news of a change from elsewhere may still be on its way.
     const auto* kind = mixer::kindOf(effectIn(context.workspace.songOnControls(), place));
-    if (kind == nullptr || !mixer::opensLarge(*kind, mixer::isOnMaster(place)))
+    if (kind == nullptr || !mixer::opensLarge(*kind, rackOf(place)))
         return;
     auto& view = largeViews[{kind, place}];
     if (view == nullptr) {
         view = kind->makeLargeView(context);
         connect(*view, place);
     }
+    if (board.nameWithFocus())
+        cards[place]->focusEdit(); // The names of all other effects make room for the picture.
     open.emplace(OpenView{*view, *kind, place});
     view->open(place);
     cards[place]->showLargeViewOpen(true, view->hint());
@@ -451,20 +452,18 @@ void MixerPanel::move(const juce::Component& slider, const ControlName& name, co
 /// For which effects there are.
 void MixerPanel::putInto(int place, const Effect& effect)
 {
-    const int inItsRow = mixer::numberOf(place) - 1;
     // While a finger holds the grid, a second one must not change the song.
     if (!context.workspace.isGridHeld() && !context.workspace.refusesWhileArmed())
-        context.workspace.change(mixer::isOnMaster(place) ? setMasterEffect(inItsRow, effect)
-                                                          : setEffect(inItsRow, effect));
+        context.workspace.change(setEffectAt(place, effect));
     closeLargeViewUnlessItFits(context.editor.song()); // The keyboard may have to go to a place that the view hides.
     showOnShelf(mixer::EffectShelf::ChangedBy::hand);
     showSong();
 }
 
 /// On the shelf, JUCE hands the keyboard from a plus to the new pedal in its place. This plus stands far from it.
-void MixerPanel::putIntoMaster(int place, const Effect& effect)
+void MixerPanel::putIntoStrip(int place, const Effect& effect)
 {
-    const bool hadKeyboard = board.masterStrip().hasFocusAt(place);
+    const bool hadKeyboard = board.placesOf(rackOf(place))->hasFocusAt(place);
     putInto(place, effect);
     const bool isThere = effectIn(context.editor.song(), place) == effect;
     if (hadKeyboard && isThere && cards[place]->isShowing()) // An armed note or a held grid can have refused it.
@@ -714,17 +713,20 @@ void MixerPanel::showRack(Rack rack)
 
 void MixerPanel::showEffect(int place)
 {
-    const bool hadKeyboard = !mixer::isOnMaster(place) && board.hasFocusAtName(place);
+    const bool hadKeyboard = board.nameWithFocus() == place;
     if (rackOf(place) != shelf.rack())
         showRack(rackOf(place));
     shelf.glideTo(static_cast<size_t>(place));
-    if (hadKeyboard && !board.hasFocusAtName(place)) // Its rack fits, so the names are no links any more.
+    if (hadKeyboard && !board.nameWithFocus()) // Its rack fits, so the names are no links any more.
         cards[place]->focusNearby();
 }
 
 void MixerPanel::linkNames()
 {
-    board.linkNames(shelf.rack() != Rack::tracks || shelf.canSlide());
+    const bool areLinks = shelf.rack() != Rack::tracks || shelf.canSlide();
+    if (!areLinks && board.nameWithFocus())
+        racks.focusChosen(); // Before the name goes, or JUCE would give the keyboard to a send.
+    board.linkNames(areLinks);
 }
 
 void MixerPanel::showWhatIsInNote()
@@ -769,7 +771,7 @@ void MixerPanel::showWhatIsInNote()
 void MixerPanel::resized()
 {
     constexpr int spaceBetween = 7;
-    constexpr int besideRacks = 4; // So there is still room for a delay and two filters.
+    constexpr int besideRacks = 4; // The pedals need the room more.
     auto* settings = open ? open->view.settings() : nullptr;
     racks.setVisible(settings == nullptr);
     racks.setBounds(getLocalBounds().withWidth(mixer::RackChoice::width()));

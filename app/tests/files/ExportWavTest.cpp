@@ -89,21 +89,21 @@ TEST_CASE("an exported song sounds as the app plays it, with its title and autho
     CHECK(furthest <= roundingAndDither);
 }
 
-TEST_CASE("an exported file follows Master and is the same whatever Volume says")
+TEST_CASE("an exported file follows Master and is the same whatever Playback Volume says")
 {
-    const auto exportedWith = [](const char* number, const char* percent) {
+    const auto exportedWith = [](const char* fader, int percent) {
         ExportPageRig rig;
         rig.press(rig.page(), "Mixer");
-        test::find<juce::Label>(rig.page(), number).setText(percent, juce::sendNotificationSync);
+        test::find<juce::Slider>(rig.page(), fader).setValue(percent, juce::sendNotificationSync);
         rig.settle();
-        CHECK(test::find<juce::Label>(rig.page(), number).getText() == juce::String{percent} + "%");
+        CHECK(test::find<juce::Slider>(rig.page(), fader).getValue() == percent);
         rig.exportTo(rig.wav);
         return test::bytesOf(rig.wav);
     };
-    const auto atFull = exportedWith("Volume number", "100");
-    CHECK(exportedWith("Volume number", "20") == atFull);
-    CHECK(exportedWith("Volume number", "0") == atFull);
-    CHECK(exportedWith("Master volume number", "20") != atFull);
+    const auto atFull = exportedWith("Playback Volume", 100);
+    CHECK(exportedWith("Playback Volume", 20) == atFull);
+    CHECK(exportedWith("Playback Volume", 0) == atFull);
+    CHECK(exportedWith("Master volume", 20) != atFull);
 }
 
 TEST_CASE("the end says where the file is and shows it there")

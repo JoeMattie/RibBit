@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/EffectControls.h"
+#include "core/model/Racks.h"
 #include "core/model/Song.h"
 #include "core/playback/Timing.h"
 #include "synth/instruments/ControlTable.h"
@@ -17,7 +18,7 @@ namespace iconsequence {
 
 /// The controls of a song that automation notes can change have numbers here, so that the sound thread needs no names.
 /// First come the settings of all instruments that a song can have, then the tracks, each four of them together, the
-/// master volume and the effects, with those of Master at the end.
+/// master volume and the effects of all racks.
 namespace automated {
 
 /// Four tracks together have only those before the sends.
@@ -86,12 +87,8 @@ struct StripSetting {
 
 /// A setting of an effect. Each place has all settings of all kinds, though only one kind can stand there.
 struct EffectSetting {
-    std::size_t place;   ///< From 0, first those of the rack and then those of Master.
+    std::size_t place;   ///< As in Racks.h.
     std::size_t control; ///< In effectControls().
-
-    constexpr bool isOnMaster() const { return place >= effectPlaceCount; }
-    /// In the rack or on Master, from 0.
-    constexpr std::size_t inItsRow() const { return isOnMaster() ? place - effectPlaceCount : place; }
 
     constexpr std::size_t number() const { return firstOfEffects + place * effectControlCount + control; }
 

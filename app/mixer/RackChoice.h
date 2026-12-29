@@ -4,8 +4,8 @@
 
 namespace iconsequence::mixer {
 
-// The buttons at the left end of the shelf that choose which rack stands on it. FX 1 to 8 and Master are at the top. A
-// finger can hit each of them, also in the smallest window.
+// The buttons at the left end of the shelf that choose which rack stands on it. FX 1 to 8 and Master are at the top,
+// and below them each four tracks. A finger can hit each of them, also in the smallest window.
 class RackChoice final : public juce::Component {
 public:
     RackChoice();
