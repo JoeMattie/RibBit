@@ -18,15 +18,6 @@ constexpr double moveSeconds = 0.02;  // As for a fader.
 constexpr float loudestSound = 1e12f; // No sound gets there.
 constexpr double nothing = 1e5;       // Of all that can be held back. It is less than 0.001 dB.
 
-/// The lowest, for something that is not a number. `partsInOne` is how the song counts this setting.
-template <typename Setting>
-HeardValue withinRange(HeardValue value, float partsInOne = 1)
-{
-    const float lowest = static_cast<float>(Setting::lowest) / partsInOne;
-    const float highest = static_cast<float>(Setting::highest) / partsInOne;
-    return {std::min(std::max(lowest, value.now), highest), value.slides};
-}
-
 HeardValue gainOf(HeardValue decibels)
 {
     return {std::pow(10.0f, decibels.now / 20), decibels.slides};
