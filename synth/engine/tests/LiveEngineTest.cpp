@@ -763,6 +763,40 @@ TEST_CASE("how loud the sound is that goes into a Tube drive goes to the screen 
     CHECK(rig.engine.takeLoudnessIn() == LoudnessIntoPlaces{});
 }
 
+TEST_CASE("the round of each pumper goes to the screen while it is watched, and ends with the song")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Pumper{})).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    REQUIRE(editor.apply(setMasterEffect(1, Pumper{})).ok());
+    const int ofFirstFour = firstPlaceOf(rackOfGroup(0)) + 2;
+    REQUIRE(editor.apply(setEffectAt(ofFirstFour, Pumper{})).ok());
+    Rig rig(editor);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(rig.engine.roundIn(3) == WatchedRound::Seen{});
+
+    rig.engine.watchRounds(true);
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    rig.engine.roundIn(3);
+    CHECK(allocationsOnThisThread() == before);
+    for (const std::size_t place : {std::size_t{3}, std::size_t{effectPlaceCount + 1},
+             static_cast<std::size_t>(ofFirstFour)}) {
+        CAPTURE(place);
+        const WatchedRound::Seen round = rig.engine.roundIn(place);
+        CHECK(round.share.value() == doctest::Approx(5280.0 / 24000).epsilon(0.01));
+        CHECK(round.seconds == doctest::Approx(0.5));
+        CHECK(std::ranges::max(round.loudness) > 0.01f);
+    }
+    CHECK(rig.engine.roundIn(4) == WatchedRound::Seen{});
+
+    rig.engine.setSong(Editor{}.snapshot());
+    rig.loudestOf(480);
+    CHECK(rig.engine.roundIn(3) == WatchedRound::Seen{});
+}
+
 TEST_CASE("the first picture after another song has opened shows nothing of the one before")
 {
     Editor editor;

@@ -325,7 +325,7 @@ TEST_CASE("On, the types of a filter and Sync go into an armed note, also what i
     reverb.checkSettingsStay();
 
     ArmedMixer pumper{Pumper{}};
-    click(*pumper.panel, "FX 1 on");
+    click(*pumper.panel, "FX 1 Dolphin Jumper (Pumper)");
     click(*pumper.panel, "FX 1 Pumper Speed sync");
     pumper.deliverChanges();
     CHECK(pumper.changes() == ControlChanges{{"effect.1.pumper.on", off}, {"effect.1.pumper.sync", off}});

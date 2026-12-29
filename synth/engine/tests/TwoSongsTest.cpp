@@ -368,6 +368,7 @@ TEST_CASE("what the effects do on screen is always that of the song in view")
             track.sends[place] = track.sends[place + 1] = track.sends[place + 2] = Volume{100};
         song.masterEffects[place / 2] = TubeDrive{};
         song.masterEffects[place / 2 + 1] = Delay{};
+        song.masterEffects[0] = Pumper{};
         return song;
     };
     const Song song = withAll(songWithNotes(40), 2);
@@ -377,6 +378,8 @@ TEST_CASE("what the effects do on screen is always that of the song in view")
     rig.engine.watchGates(true);
     rig.engine.watchLoudnessIn(true);
     rig.engine.watchIntoDelays(true);
+    rig.engine.watchRounds(true);
+    const auto placeInRound = [&] { return rig.engine.roundIn(effectPlaceCount).share; };
     const auto isNothing = [&] {
         const bool isSquashed = rig.engine.takeSquash() != SquashOfPlaces{};
         const bool isOpen = rig.engine.takeGateOpenings() != OpeningOfPlaces{};
@@ -392,9 +395,11 @@ TEST_CASE("what the effects do on screen is always that of the song in view")
     CHECK(rig.engine.takeGateOpenings()[4] == 1);
     CHECK(rig.engine.takeLoudnessIn()[effectPlaceCount + 1] > 0);
     CHECK(rig.engine.takeIntoDelays().left[effectPlaceCount + 2] > 0);
+    CHECK(placeInRound().has_value());
 
     rig.openSecond(withAll(songWithNotes(60), 5));
     CHECK(isNothing());
+    CHECK_FALSE(placeInRound().has_value());
     rig.sound.hear(rig.engine, blocksInStep);
     CHECK(isNothing()); // Only the other one plays.
     rig.engine.keyDown(0, Note{});
@@ -427,6 +432,7 @@ TEST_CASE("what the effects do on screen is always that of the song in view")
     const OpeningOfPlaces gatesOfFirst = rig.engine.takeGateOpenings();
     CHECK(gatesOfFirst[4] == 1);
     CHECK(gatesOfFirst[7] == 0);
+    CHECK(placeInRound().has_value());
     const LoudnessIntoPlaces drivesOfFirst = rig.engine.takeLoudnessIn();
     CHECK(drivesOfFirst[effectPlaceCount + 1] > 0);
     CHECK(drivesOfFirst[effectPlaceCount + 2] == 0);

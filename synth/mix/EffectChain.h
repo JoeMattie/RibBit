@@ -30,6 +30,7 @@ struct EffectsOnScreen {
     WatchedPlaces* loudnessIn = nullptr;
     WatchedDelays* delays = nullptr;
     WatchedSends* sends = nullptr;
+    WatchedRounds* rounds = nullptr; ///< Also while nobody looks, see roundToShow().
 };
 
 /// The sound of a ChainPlaces. One whole sound goes through all of its effects, from the first to the last. A delay and
@@ -155,7 +156,7 @@ private:
 
     void follow(Place& place, const HeardEffect& wanted);
     /// `shown` is for how much a compressor or a pumper takes away, and `shownDoors` for how far a gate is open.
-    /// `loudestOfAmp` is as in AmpEffect.
+    /// `loudestOfAmp` is as in AmpEffect, and `shownRound` as in PumperEffect.
     void letThroughPassage(Place& place,
         std::size_t onScreenNumber,
         StereoBlock sound,
@@ -163,7 +164,8 @@ private:
         const EffectsOnScreen& onScreen,
         Squash* shown,
         Opening* shownDoors,
-        float* loudestOfAmp);
+        float* loudestOfAmp,
+        WatchedRound* shownRound);
     /// `loudestOfReverb` rises to its loudest sample, if there is one, and `intoDelay` gets how loud the sound is that
     /// goes into a delay.
     void addEchoes(Place& place,

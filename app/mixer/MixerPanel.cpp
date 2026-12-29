@@ -9,6 +9,7 @@ using mixer::effectIn;
 
 namespace {
 constexpr double longestWithoutSound = 0.3; // In seconds. Even large blocks come far sooner after each other.
+const juce::String pumpViewSetting = "mixer.pumpersShowTheSound"; // Without it, they show the frogs.
 
 bool isMakingSound(const LiveEngine& engine, LiveEngine::Clock::time_point now)
 {
@@ -157,6 +158,7 @@ MixerPanel::~MixerPanel()
     context.engine.watchGates(false);
     context.engine.watchLoudnessIn(false);
     context.engine.watchIntoDelays(false);
+    context.engine.watchRounds(false);
     context.sound.removeChangeListener(this);
     context.workspace.removeListener(this);
     context.songChanges.removeChangeListener(this);
@@ -249,6 +251,8 @@ void MixerPanel::addCard(int place)
     card->beforePress = [this] { showSong(); }; // The news of a change from elsewhere may still be on its way.
     card->onEdit = [this, place] { openOrClose(place); };
     card->showsLessMovement = [this] { return showsLessMovement(); };
+    card->onView = [this] { changeViewOfPumpers(); };
+    card->showPump(context.settings.getBoolValue(pumpViewSetting));
     card->onRightClickEdit = [this, place] {
         const auto& effect = effectIn(context.editor.song(), place);
         return context.workspace.takeOutOfNote(ofOtherBands(place, effect, bandShownAt(place)));
@@ -847,6 +851,8 @@ void MixerPanel::showSong()
         loudnessIn.clear();
         hits.forget();
         echoes.forget();
+        for (auto& round : rounds)
+            round.clear();
         tones.rest();
     }
     closeLargeViewUnlessItFits(context.editor.song());
@@ -872,6 +878,7 @@ void MixerPanel::moveWithSound()
     followGates(now);
     followHits(now);
     followEchoes(now);
+    followRounds(now);
     tones.update(now, showsLessMovement());
     if (open)
         open->view.moveWithSound();
@@ -1033,6 +1040,30 @@ void MixerPanel::followEchoes(LiveEngine::Clock::time_point now)
             cards[place]->showEchoes(isMoving ? std::optional{echoes.lightsOf(static_cast<size_t>(place), *delay, step)}
                                               : std::nullopt);
         }
+}
+
+// While the frogs are on the screen, too, so that View shows the sound at once.
+void MixerPanel::followRounds(LiveEngine::Clock::time_point now)
+{
+    const auto isOneInView = [this](const auto* card) { return card->hasStereo() && shelf.isInView(*card); };
+    context.engine.watchRounds(std::any_of(cards.begin(), cards.end(), isOneInView));
+    const bool showsPlace = isPlayingNow(now) && !showsLessMovement();
+    for (int place = 0; place < cards.size(); ++place) {
+        if (!isOneInView(cards[place]))
+            continue;
+        const auto number = static_cast<size_t>(place);
+        rounds[number].update(context.engine.roundIn(number), now, context.heard.delaySeconds());
+        cards[place]->showRound(rounds[number].picture(showsPlace));
+    }
+}
+
+// One choice for all of them, and only on this computer.
+void MixerPanel::changeViewOfPumpers()
+{
+    const bool showsPump = !context.settings.getBoolValue(pumpViewSetting);
+    context.settings.setValue(pumpViewSetting, showsPump);
+    for (auto* card : cards)
+        card->showPump(showsPump);
 }
 
 /// What Undo changes in another rack comes into view as well, unless the large view shows it already.

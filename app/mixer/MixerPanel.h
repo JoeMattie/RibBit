@@ -135,6 +135,8 @@ private:
     void showOpenings();
     void followHits(LiveEngine::Clock::time_point now);
     void followEchoes(LiveEngine::Clock::time_point now);
+    void followRounds(LiveEngine::Clock::time_point now);
+    void changeViewOfPumpers();
     bool isPlayingNow(LiveEngine::Clock::time_point now) const; // As the ears have it.
     void useSampleRate();
     const EffectControl* controlOf(int place, const mixer::EffectButton&) const; // Null when nothing here has it now.
@@ -206,6 +208,8 @@ private:
     LineMotion motion{StepReader::mixer};        // For the pumpers and the tremolos.
     mixer::StepPictures pumperPictures;
     std::array<mixer::NeonLight, allEffectPlaceCount> neons;
+    // Of the pumpers. They would take much of a small stack.
+    std::vector<mixer::HeardRound> rounds = std::vector<mixer::HeardRound>(allEffectPlaceCount);
     juce::TimedCallback meterPace{[this] { moveWithSound(); }};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanel)

@@ -30,6 +30,7 @@ set(sources
     Tubes.cpp
     WatchedPieces.cpp
     WatchedPlaces.cpp
+    WatchedRounds.cpp
     WatchedSends.cpp
     WatchedSound.cpp)
 
@@ -57,4 +58,5 @@ set(tests
     tests/TubeDriveEffectTest.cpp
     tests/WatchedCompressorTest.cpp
     tests/WatchedPlacesTest.cpp
+    tests/WatchedRoundsTest.cpp
     tests/WatchedSoundTest.cpp)
