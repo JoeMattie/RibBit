@@ -108,7 +108,22 @@ TEST_CASE("the row names the effect that somebody touched last")
     }
     SUBCASE("the wheel over a slider")
     {
-        rig.turnWheelOver(rig.slider("FX 2 Filter Cutoff"));
+        auto& cutoff = rig.slider("FX 2 Filter Cutoff");
+        rig.turnWheelOver(cutoff);
+        CHECK(rig.shown() == "FX 2 Filter");
+
+        // At its end, too, where nothing changes any more.
+        const auto turnsIt = [&] {
+            const auto before = rig.workspace.songOnControls().effects;
+            rig.turnWheelOver(cutoff);
+            return rig.workspace.songOnControls().effects != before;
+        };
+        int turns = 0;
+        while (turnsIt())
+            REQUIRE(++turns < 1000);
+        rig.clickAt(rig.card(3), besideControls);
+        REQUIRE(rig.shown() == "FX 3 Filter");
+        CHECK_FALSE(turnsIt());
         CHECK(rig.shown() == "FX 2 Filter");
     }
     SUBCASE("the keyboard")

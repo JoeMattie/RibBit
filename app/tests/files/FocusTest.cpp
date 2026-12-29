@@ -88,7 +88,7 @@ const auto windows = {"Song", "Mixer", "Edit", "Settings", "About"};
 
 TEST_CASE("Tab goes round inside a window or a panel, and never to the page behind")
 {
-    constexpr std::size_t moreThanItHas = 120;
+    constexpr std::size_t moreThanItHas = 160;
     for (const auto* name : windows)
         for (const auto& key : {tab, tabBack}) {
             CAPTURE(std::string{name});
