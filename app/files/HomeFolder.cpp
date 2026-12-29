@@ -63,11 +63,12 @@ bool mayHoldInside(Disk& disk, const fs::path& folder, const FileKind& kind)
             !away.empty());
 }
 
-bool mayHoldSongsOrSounds(Disk& disk, const fs::path& home)
+bool mayHoldWorkOfPerson(Disk& disk, const fs::path& home)
 {
     const auto folders = AppFolders::in(home);
     return mayHoldInside(disk, pathTo(folders.songs), songFile) ||
-           mayHoldInside(disk, pathTo(folders.sounds), soundFile);
+           mayHoldInside(disk, pathTo(folders.sounds), soundFile) ||
+           mayHoldInside(disk, pathTo(folders.effects), effectFile);
 }
 
 bool hasAllLicences(Disk& disk, const fs::path& app)
@@ -97,13 +98,18 @@ std::vector<fs::path> triesIn(const fs::path& folder)
     return tries;
 }
 
-// Those that will take songs, exports and sounds. The home folder itself takes the note about them, and it gets the
-// three if they are still missing.
+// Those that take what a person makes.
+std::array<fs::path, 4> foldersOfPerson(const fs::path& home)
+{
+    const auto folders = AppFolders::in(home);
+    return {pathTo(folders.songs), pathTo(folders.exports), pathTo(folders.sounds), pathTo(folders.effects)};
+}
+
+// The home folder itself takes the note about the others, and it gets them if they are still missing.
 std::set<fs::path> foldersToWriteIn(Disk& disk, const fs::path& home)
 {
     std::set<fs::path> all{home};
-    const auto folders = AppFolders::in(home);
-    for (const auto& each : {pathTo(folders.songs), pathTo(folders.exports), pathTo(folders.sounds)})
+    for (const auto& each : foldersOfPerson(home))
         if (disk.look(each) != Found::nothing)
             all.insert(each);
     return all;
@@ -142,7 +148,7 @@ HomeFolder homeFolderFor(Disk& disk, const PlaceOfApp& place, const Clock& clock
                           .app = place.app};
     };
     const auto isInsideZip = isInside(disk, place.app, place.temporary);
-    const auto isNewCopy = !mayHoldSongsOrSounds(disk, place.app);
+    const auto isNewCopy = !mayHoldWorkOfPerson(disk, place.app);
     if (isInsideZip == true) {
         auto home = inDocuments(WhyDocuments::insideZip);
         home.leavesSongs = !isNewCopy;
@@ -197,10 +203,12 @@ void removeLeftTries(Disk& disk, const PlaceOfApp& place)
 {
     if (!place.isOnWindows || !place.app.is_absolute()) // Nobody has tried it there, and it could be any folder.
         return;
-    const auto folders = AppFolders::in(place.app);
-    for (const auto& each : {place.app, pathTo(folders.songs), pathTo(folders.exports), pathTo(folders.sounds)})
-        for (const auto& attempt : triesIn(each))
+    const auto removeIn = [&](const fs::path& folder) {
+        for (const auto& attempt : triesIn(folder))
             static_cast<void>(disk.removeOurs(attempt, checksumOf({}))); // The next start tries again.
+    };
+    removeIn(place.app);
+    std::ranges::for_each(foldersOfPerson(place.app), removeIn);
 }
 
 fs::path HomeFolder::inDocuments()
