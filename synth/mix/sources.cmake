@@ -7,6 +7,7 @@ set(sources
     DelayEffect.cpp
     EffectChain.cpp
     EffectRack.cpp
+    EffectWays.cpp
     EqBandFilter.cpp
     EqDesign.cpp
     EqEffect.cpp
@@ -43,6 +44,7 @@ set(tests
     tests/CrusherEffectTest.cpp
     tests/DelayEffectTest.cpp
     tests/EffectChainTest.cpp
+    tests/EffectGoalsTest.cpp
     tests/EffectRackTest.cpp
     tests/EqDesignTest.cpp
     tests/EqEffectTest.cpp
