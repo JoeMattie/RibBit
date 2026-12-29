@@ -9,7 +9,10 @@
 #include <atomic>
 #include <cmath>
 #include <cstddef>
+#include <initializer_list>
+#include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using namespace iconsequence;
@@ -103,6 +106,41 @@ TEST_CASE("a delay on Master has its memory, whatever comes first")
         engine.prepare(sampleRate, blockFrames);
     }
     CHECK(played(engine) == expected);
+}
+
+TEST_CASE("notes for Master change their own song and nothing of the other one, whichever of them plays")
+{
+    const auto song = [](int pitch, int step, const ControlChanges& changes, Volume volume = Volume{10}) {
+        Song made = withMaster(songWithNotes(pitch, volume), filterAndDelay);
+        made.patterns[0].automation[{3, step}].changes = changes;
+        return made;
+    };
+    // Only one of them plays at a time. So they take turns, and a key of the other one sounds beside it.
+    const auto takingTurns = [](const Song& first, const Song& second) {
+        Rig rig(first);
+        const auto hear = [&](int steps) { rig.sound.hear(rig.engine, steps * blocksInStep); };
+        rig.engine.play({0, 0});
+        hear(2);
+        rig.openSecond(second);
+        rig.engine.keyDown(3, Note{});
+        hear(3);
+        rig.engine.play({0, 0});
+        hear(5);
+        rig.engine.changeSongs();
+        rig.engine.keyDown(3, Note{});
+        hear(3);
+        rig.engine.play({0, 0});
+        hear(6);
+        return rig.sound;
+    };
+    const ControlChanges lower{{"master.effect.1.filter.cutoff", 400.0}, {"master.effect.3.delay.volume", 20.0}};
+    const ControlChanges off{{"master.effect.1.filter.on", std::string("off")}};
+    const Song first = song(40, 1, lower), second = song(60, 8, off);
+    const Song firstUnheard = song(40, 1, {}, Volume{0}), secondUnheard = song(60, 8, {}, Volume{0});
+    const Sound onlyFirst = takingTurns(first, secondUnheard), onlySecond = takingTurns(firstUnheard, second);
+    REQUIRE(onlyFirst != takingTurns(song(40, 1, {}), secondUnheard));
+    REQUIRE(onlySecond != takingTurns(firstUnheard, song(60, 8, {})));
+    CHECK(takingTurns(first, second) == sumOf(onlyFirst, onlySecond));
 }
 
 TEST_CASE("the last note of a song that is left keeps the effects of its Master")
@@ -281,6 +319,24 @@ TEST_CASE("two songs stay together, however late the maximizers of each one make
     REQUIRE(secondAlone.sound.loudest() > 0.001f);
     CHECK((both.sound.left == comingLate(sumOf(firstAlone.sound, secondAlone.sound).left, frames)));
     CHECK(both.engine.delayFrames() == firstAlone.engine.delayFrames() + frames);
+}
+
+TEST_CASE("a song sounds the same up to its end after Stop with a tube drive before or after a maximizer, only later")
+{
+    const TubeDrive drive{.drive = TubeDriveAmount{80}};
+    const auto withStop = [](const ChainPlaces& effects) {
+        Rig rig(withMaster(quietBeforeMaster(50), effects));
+        Sound sound = played(rig.engine);
+        rig.engine.stop();
+        sound.hear(rig.engine, 100 * blocksInStep);
+        return sound;
+    };
+    const Sound plain = withStop({}), driven = withStop({drive});
+    REQUIRE(driven != plain);
+    REQUIRE(std::all_of(
+        driven.left.end() - 100 * blockFrames, driven.left.end(), [](float sample) { return sample == 0; }));
+    CHECK((withStop({drive, calm}).left == comingLate(driven.left, late)));
+    CHECK((withStop({calm, drive}).left == comingLate(driven.left, late)));
 }
 
 TEST_CASE("nothing clicks when a maximizer comes or goes in one song while both sound, and then both are together")

@@ -516,6 +516,37 @@ TEST_CASE("in a loop too, a person who moves the control keeps it until the auto
     CHECK(isSame(recorder.sound, expected.sound));
 }
 
+TEST_CASE("a setting of an effect on Master slides as in the rack")
+{
+    Song song = oneRow();
+    for (int track = 1; track < tracksInPattern; ++track)
+        song.patterns[0].slots[static_cast<std::size_t>(track)].fill(Empty{});
+    song.tracks[0].volume = song.masterVolume = Volume{100};
+    const auto soundWith = [&](const std::string& place, const std::string& setting, double from, double to,
+                               bool glide) {
+        song.patterns[0].automation[{0, 3}].changes = {{place + setting, from}};
+        song.patterns[0].automation[{0, 11}] = {.changes = {{place + setting, to}}, .glide = glide};
+        return played(song, 15 * framesInStep);
+    };
+    const auto check = [&](const Effect& effect, const std::string& setting, double from, double to) {
+        CAPTURE(setting);
+        song.effects[2] = effect;
+        song.masterEffects = {};
+        song.tracks[0].sends[2] = Volume{100};
+        const std::vector<float> inRack = soundWith("effect.3.", setting, from, to, true);
+        song.effects[2] = NoEffect{};
+        song.masterEffects[1] = effect;
+        song.tracks[0].sends[2] = Volume{0};
+        const std::vector<float> onMaster = soundWith("master.effect.2.", setting, from, to, true);
+        CHECK_FALSE(loudestIn(onMaster) == 0);
+        CHECK(isSame(onMaster, inRack));
+        CHECK((onMaster != soundWith("master.effect.2.", setting, from, to, false)));
+    };
+    check(TrackFilter{}, "filter.cutoff", 200, 9000);
+    check(Eq{}, "eq.band.3.gain", -18, 18);
+    check(Pumper{}, "pumper.depth", 0, 100);
+}
+
 TEST_CASE("with Glide and shuffle, blocks of any size give the same samples")
 {
     Song song = ringingSong();
@@ -525,6 +556,9 @@ TEST_CASE("with Glide and shuffle, blocks of any size give the same samples")
     song.patterns[0].automation[{0, 9}] = gliding("instrument.1.cutoff", 15000.0);
     song.patterns[1].automation[{3, 12}] = gliding("instrument.2.width", 10.0);
     song.patterns[0].automation[{2, 15}] = gliding("own_track.2.volume", 5.0);
+    song.masterEffects = {TrackFilter{}, Maximizer{}, NoEffect{}, NoEffect{}};
+    song.patterns[1].automation[{1, 14}] = gliding("master.effect.1.filter.cutoff", 900.0);
+    song.patterns[1].automation[{2, 13}] = gliding("master.effect.2.maximizer.loudness", 20.0);
     constexpr int frames = 100'000;
     const std::vector<float> whole = played(song, frames);
     CHECK((whole != played(withoutAutomation(song), frames)));
