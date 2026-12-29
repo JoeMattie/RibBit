@@ -1,4 +1,5 @@
 #include "ListeningVolumeControl.h"
+#include "../controls/MousePress.h"
 #include "../controls/NumberControl.h"
 
 namespace iconsequence {
@@ -9,8 +10,9 @@ constexpr auto nameOfVolume = "Playback Volume";
 
 // A double click mutes, and another one brings the volume back.
 //
-// The hand can slip during the first click and move the fader, so what counts is the setting from before it. JUCE calls
-// every quick click after the first one a double click, also the third, so the clicks are paired here.
+// The hand can slip during the first click and move the fader, so what counts is the setting from before it. The clicks
+// are paired here, because for JUCE a third quick click is a double click too, and so is one after a click beside the
+// fader.
 class FaderThatMutes final : public mixer::VolumeFader {
 public:
     explicit FaderThatMutes(ListeningVolume& volumeToMute)
@@ -20,6 +22,7 @@ public:
             moveBack(valueBefore);
             listeningVolume.put(beforePress);
         };
+        setDoubleClickReturnValue(false, Volume::highest); // Or Option-click, or Alt-click on Windows, would go there.
     }
 
     juce::String getTooltip() override
@@ -32,10 +35,21 @@ public:
         if (isPressFromOther(event))
             return;
         beforePress = listeningVolume.setting();
-        isSecondClick = event.getNumberOfClicks() > 1 && !isSecondClick;
-        if (!isSecondClick)
+        const auto press = PressTime::of(event);
+        const bool isAfterFirst = lastPress && !isSecondClick && press.isSecondAfter(*lastPress);
+        isSecondClick = isAfterFirst && event.getNumberOfClicks() > 1;
+        lastPress = press;
+        const bool hasOtherVolume = beforePress != afterClick; // The wheel or a key has changed it since the first click.
+        if (!isSecondClick || hasOtherVolume)
             beforeClicks = beforePress;
         VolumeFader::mouseDown(event);
+    }
+
+    void mouseUp(const juce::MouseEvent& event) override
+    {
+        VolumeFader::mouseUp(event);
+        if (!isFromOther(event))
+            afterClick = listeningVolume.setting();
     }
 
     void mouseDoubleClick(const juce::MouseEvent& event) override
@@ -50,6 +64,8 @@ public:
 private:
     ListeningVolume& listeningVolume;
     ListeningVolume::Setting beforePress = listeningVolume.setting(), beforeClicks = beforePress;
+    ListeningVolume::Setting afterClick = beforePress;
+    std::optional<PressTime> lastPress;
     bool isSecondClick = false;
 };
 } // namespace

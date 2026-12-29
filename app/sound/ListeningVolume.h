@@ -18,6 +18,8 @@ public:
         /// What a double click makes of it. Nothing is kept for a hand that went down to 0, so that one gets the
         /// highest amount.
         Setting mutedOrBack() const;
+
+        friend bool operator==(const Setting&, const Setting&) = default;
     };
 
     explicit ListeningVolume(juce::PropertySet& storage);

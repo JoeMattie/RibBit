@@ -327,7 +327,7 @@ TEST_CASE("a double click mutes, and another one brings back the volume from bef
     }
 }
 
-TEST_CASE("any other change while Volume is muted forgets what was there before")
+TEST_CASE("another volume while Volume is muted forgets what was there before")
 {
     for (const auto& [name, move, volume] :
          {Way{"a drag", [](VolumePage& rig) { rig.drag(0, 30); }, 30},
@@ -373,6 +373,54 @@ TEST_CASE("the first click of two may slip and move the fader, and the volume fr
     rig.release();
     REQUIRE(rig.volume() < atFirst);
     rig.click(50, VolumePage::soon);
+    rig.checkThatItIs(0);
+    rig.doubleClick(50);
+    rig.checkThatItIs(atFirst);
+}
+
+TEST_CASE("a click beside the fader and one on it are no double click")
+{
+    VolumePage rig;
+    rig.drag(atFirst, 20);
+    auto& control = *rig.fader().getParentComponent();
+    const auto onFader = rig.placeOf(0).withY(1);
+    const auto above = control.getLocalPoint(&rig.fader(), onFader).translated(0, -3);
+    REQUIRE(control.getComponentAt(above) == &control);
+    rig.window.clickAt(control, above, rig.time += VolumePage::muchLater);
+    rig.window.clickAt(rig.fader(), onFader, rig.time += VolumePage::soon);
+    rig.checkThatItIs(20);
+    rig.window.clickAt(rig.fader(), onFader, rig.time += VolumePage::soon);
+    rig.checkThatItIs(0);
+    rig.doubleClick(0);
+    rig.checkThatItIs(20);
+}
+
+TEST_CASE("what the wheel or a key does between two clicks counts")
+{
+    for (const auto& [name, move, volume] : allWays) {
+        const bool isBetween = juce::String{name} == "the wheel" || juce::String{name} == "an arrow key";
+        if (!isBetween)
+            continue;
+        CAPTURE(name);
+        VolumePage rig;
+        rig.click(50);
+        move(rig);
+        rig.click(50, VolumePage::soon);
+        rig.checkThatItIs(0);
+        rig.doubleClick(50);
+        rig.checkThatItIs(volume);
+    }
+}
+
+TEST_CASE("a click with Option or Alt is like any other")
+{
+    VolumePage rig;
+    rig.window.changeKeys(juce::ModifierKeys::altModifier);
+    rig.click(50);
+    rig.checkThatItIs(atFirst);
+    rig.doubleClick(50);
+    rig.checkThatItIs(0);
+    rig.click(50);
     rig.checkThatItIs(0);
     rig.doubleClick(50);
     rig.checkThatItIs(atFirst);
