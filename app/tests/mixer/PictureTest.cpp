@@ -293,14 +293,22 @@ TEST_CASE("pictures of the effects of Master, in its strip and on the shelf")
     test::find<juce::Button>(page, "Show Master 1 EQ").onClick();
     test::letTimeGoBy(1000);
     rig.app.workspace.togglePlay();
-    for (int step = 0; step < 6; ++step) {
-        rig.run(test::Rig::framesPerStep);
-        test::letTimeGoBy(50);
-    }
+    const auto playSixSteps = [&rig] { // A large view hears the song only from the moment that it opens.
+        for (int step = 0; step < 6; ++step) {
+            rig.run(test::Rig::framesPerStep);
+            test::letTimeGoBy(50);
+        }
+    };
+    playSixSteps();
     keepBoth("pedals");
     test::find<juce::Button>(page, "Edit Master 1").onClick();
+    playSixSteps();
     keepBoth("eq-large");
     test::find<juce::Button>(page, "Back to all effects").onClick();
+    test::find<juce::Button>(page, "Edit Master 2").onClick();
+    playSixSteps();
+    keepBoth("compressor-large");
+    test::find<juce::Button>(page, "Edit Master 2").onClick();
     page.setSize(1280, 800);
     for (const auto& kind : mixer::effectKinds()) {
         REQUIRE(rig.app.workspace.change(setMasterEffect(3, kind.usual))); // With the widest number.

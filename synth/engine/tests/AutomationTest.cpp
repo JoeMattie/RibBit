@@ -108,7 +108,7 @@ TEST_CASE("every setting of the effects and every send changes on the first samp
     const std::map<std::string_view, std::string> places{
         {"delay", "1"}, {"reverb", "3"}, {"eq", "4"}, {"compressor", "5"}, {"pumper", "6"}, {"filter", "8"}};
     for (const EffectControl& control : effectControls()) {
-        if (control.kind == "maximizer") // Only Master can have one, and no note changes its effects yet.
+        if (control.kind == "maximizer") // Only Master can have one.
             continue;
         const std::string place = places.at(control.kind);
         const int now = control.valueIn(song.effects[std::stoul(place) - 1]).value();
@@ -118,6 +118,36 @@ TEST_CASE("every setting of the effects and every send changes on the first samp
     }
     // Gap in steps counts only with Sync, and Speed in hertz only without.
     CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()) - 2);
+}
+
+TEST_CASE("every setting of the effects of Master changes on the first sample of its step in the same way")
+{
+    Eq eq;
+    for (EqBand& band : eq.bands)
+        band.gain = EqGain{12};
+    const std::vector<Effect> effects{Delay{}, Reverb{}, eq, Compressor{.threshold = CompressorThreshold{-30}},
+        Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}}, TrackFilter{},
+        Maximizer{.loudness = MaximizerLoudness{40}}};
+    int count = 0;
+    int heard = 0;
+    for (std::size_t number = 0; number < effects.size(); ++number) {
+        const std::size_t place = number % chainPlaceCount;
+        Song song = ringingSong();
+        song.masterEffects[place] = effects[number];
+        song.effects[place] = effects[number]; // Nothing goes through it, so a change of this one is not heard.
+        std::vector<std::pair<std::string, ControlValue>> all;
+        for (const EffectControl& control : effectControls())
+            if (const auto now = control.valueIn(effects[number])) {
+                const int middle = (control.lowest + control.highest + 1) / 2;
+                all.emplace_back("master.effect." + std::to_string(place + 1) + "." + std::string(control.kind) + "."
+                        + std::string(control.setting),
+                    control.stored(control.words.size() == 2 ? 1 - *now : middle));
+            }
+        heard += heardWhenChanged(song, all);
+        count += static_cast<int>(all.size());
+    }
+    CHECK(count == static_cast<int>(effectControlCount));
+    CHECK(heard == count - 2); // As in the rack.
 }
 
 TEST_CASE("every control of another oscillator changes in the same way, and a control of the whole sound changes for all")

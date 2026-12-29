@@ -60,6 +60,9 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.6.pumper.speed_hz", 2.5}}) == "FX 6 Pumper, Speed = 2.5 Hz");
     CHECK(linesOf({{"effect.6.pumper.sync", off}}) == "FX 6 Pumper, Speed sync = Off");
     CHECK(linesOf({{"effect.6.pumper.on", off}}) == "FX 6 Pumper = Off");
+    CHECK(linesOf({{"master.effect.2.eq.band.2.gain", 3.5}}) == "Master 2 EQ, band 2 Gain = +3.5 dB");
+    CHECK(linesOf({{"master.effect.4.maximizer.loudness", 6.0}}) == "Master 4 Maximizer, Loudness = +6.0 dB");
+    CHECK(linesOf({{"master.effect.1.delay.on", off}}) == "Master 1 Delay = Off");
 
     // A song of a newer version can have these. They are kept, so they are shown.
     CHECK(linesOf({{"instrument.2.wobble", 3.0}}) == "Instrument 2, a control of a newer version = 3");
@@ -67,20 +70,23 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"track.2.send_9", 40.0}}) == "Track 2, a control of a newer version = 40");
     CHECK(linesOf({{"effect.2.chorus.volume", 40.0}}) == "FX 2, a control of a newer version = 40");
     CHECK(linesOf({{"effect.2.eq.band.6.gain", 4.0}}) == "FX 2, a control of a newer version = 4");
+    CHECK(linesOf({{"master.effect.2.chorus.volume", 40.0}}) == "Master 2, a control of a newer version = 40");
+    CHECK(linesOf({{"master.effect.5.delay.volume", 40.0}}) == "Something of a newer version = 40");
     CHECK(linesOf({{"effect 1", never}}) == "Something of a newer version = never");
 }
 
 TEST_CASE("every setting of an effect that a note can change has words, in the slot too")
 {
-    for (const auto& control : effectControls()) {
-        const auto name = "effect.2." + std::string{control.kind} + "." + std::string{control.setting};
-        CAPTURE(name);
-        const ControlChanges changes{{name, control.stored(control.highest)}};
-        CHECK_FALSE(linesOf(changes).contains("newer"));
-        CHECK(linesOf(changes).contains("Gap sync") == (control.setting == "gap_sync"));
-        CHECK(shortTextOf(changes) != "?");
-        CHECK(shortTextOf(changes).length() <= 7);
-    }
+    for (const std::string place : {"effect.2.", "master.effect.2."})
+        for (const auto& control : effectControls()) {
+            const auto name = place + std::string{control.kind} + "." + std::string{control.setting};
+            CAPTURE(name);
+            const ControlChanges changes{{name, control.stored(control.highest)}};
+            CHECK_FALSE(linesOf(changes).contains("newer"));
+            CHECK(linesOf(changes).contains("Gap sync") == (control.setting == "gap_sync"));
+            CHECK(shortTextOf(changes) != "?");
+            CHECK(shortTextOf(changes).length() <= 7);
+        }
 }
 
 TEST_CASE("a note says when the effect that it changes is not there")
@@ -94,6 +100,19 @@ TEST_CASE("a note says when the effect that it changes is not there")
     CHECK(lineOf(song) == "FX 3 Filter, Cutoff: 800 Hz (no Filter in FX 3 now)");
     song.effects[2] = TrackFilter{.isOn = false};
     CHECK(lineOf(song) == "FX 3 Filter, Cutoff: 800 Hz");
+}
+
+TEST_CASE("a note says when the effect that it changes is not on Master, whatever stands in the rack")
+{
+    const auto lineOf = [](const Song& song) {
+        return inOneLine(textOf({{"master.effect.3.filter.cutoff", 800.0}}, song).front());
+    };
+    Song song;
+    song.effects[2] = TrackFilter{};
+    CHECK(lineOf(song) == "Master 3 Filter, Cutoff: 800 Hz (no Filter in Master 3 now)");
+    song.masterEffects[2] = TrackFilter{};
+    song.effects[2] = NoEffect{};
+    CHECK(lineOf(song) == "Master 3 Filter, Cutoff: 800 Hz");
 }
 
 TEST_CASE("a note says when it changes the Gain of a band that has none")
@@ -180,6 +199,8 @@ TEST_CASE("a note that chooses a drawn wave has the name of that wave in its lis
 TEST_CASE("the changes stand in the order of the screen, not of the alphabet")
 {
     const ControlChanges changes{{"master.volume", 50.0},
+                                 {"master.effect.2.delay.volume", 10.0},
+                                 {"master.effect.1.reverb.volume", 1.0},
                                  {"track.2.volume", 10.0},
                                  {"track.10.volume", 20.0},
                                  {"instrument.10.cutoff", 400.0},
@@ -201,7 +222,8 @@ TEST_CASE("the changes stand in the order of the screen, not of the alphabet")
           "Instrument 2, Glide; Instrument 2, Volume; Instrument 2, Attack; Instrument 2, Cutoff; "
           "Instrument 2, oscillator 3, Cutoff; Instrument 10, Cutoff; Track 2, Send to FX 1; "
           "Track 2, Send to FX 2; Track 2, Volume; Track 2, MUTE; Track 10, Volume; "
-          "FX 2 Reverb, Gap; FX 2 Reverb, Volume; Master, Volume; Something of a newer version");
+          "FX 2 Reverb, Gap; FX 2 Reverb, Volume; Master 1 Reverb, Volume; Master 2 Delay, Volume; Master, Volume; "
+          "Something of a newer version");
 }
 
 TEST_CASE("the controls of a sound stand in the list as they do on the Synth panel from left to right")
@@ -241,6 +263,7 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"effect.6.eq.band.2.gain", 1.0}}) == "Gain");
     CHECK(shortTextOf({{"effect.6.delay.on", std::string("off")}}) == "On/Off");
     CHECK(shortTextOf({{"effect.6.pumper.sync", std::string("off")}}) == "Sync");
+    CHECK(shortTextOf({{"master.effect.4.maximizer.loudness", 6.0}}) == "Loud");
     CHECK(shortTextOf({{"effect.6.chorus.volume", 1.0}}) == "?");
     CHECK(shortTextOf({{"nobody knows", 1.0}}) == "?");
     CHECK(shortTextOf({{"instrument.6.cutoff", 1.0}, {"track.6.volume", 1.0}, {"master.volume", 1.0}}) == "3");

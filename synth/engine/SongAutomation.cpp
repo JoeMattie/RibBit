@@ -99,9 +99,8 @@ std::optional<PreparedChange> prepared(const std::string& control, const Control
     case Owner::ownTrack:
         return changeOfTrack(*name, stored);
     case Owner::effect:
+    case Owner::masterEffect:
         return changeOfEffect(*name, stored);
-    case Owner::masterEffect: // No note has this name.
-        return std::nullopt;
     case Owner::master:
         break;
     }
@@ -169,11 +168,10 @@ std::optional<std::size_t> automated::numberOf(const ControlName& name)
     const std::size_t owner = static_cast<std::size_t>(name.number) - 1;
     if (name.owner == Owner::master)
         return name.setting == "volume" ? std::optional(masterVolume) : std::nullopt;
-    if (name.owner == Owner::masterEffect)
-        return std::nullopt; // Automation does not change these yet.
-    if (name.owner == Owner::effect) {
+    if (name.isOfEffect()) {
         const auto control = findEffectControl(name.kind, name.setting);
-        return control ? std::optional(EffectSetting{owner, *control}.number()) : std::nullopt;
+        const std::size_t place = name.owner == Owner::masterEffect ? effectPlaceCount + owner : owner;
+        return control ? std::optional(EffectSetting{place, *control}.number()) : std::nullopt;
     }
     if (name.owner == Owner::instrument || name.owner == Owner::ownInstrument) {
         const auto control = findControl(name.setting);
@@ -195,10 +193,10 @@ ControlName automated::nameOf(std::size_t number)
     if (number == masterVolume)
         return {.owner = Owner::master, .setting = "volume"};
     if (number >= firstOfEffects) {
-        const auto [place, control] = EffectSetting::from(number);
-        const EffectControl& info = effectControls()[control];
-        return {.owner = Owner::effect,
-            .number = static_cast<int>(place) + 1,
+        const auto setting = EffectSetting::from(number);
+        const EffectControl& info = effectControls()[setting.control];
+        return {.owner = setting.isOnMaster() ? Owner::masterEffect : Owner::effect,
+            .number = static_cast<int>(setting.inItsRow()) + 1,
             .setting = std::string(info.setting),
             .kind = std::string(info.kind)};
     }
@@ -234,8 +232,10 @@ std::optional<float> valueInSong(std::size_t control, const Song& song, std::spa
     if (control == automated::masterVolume)
         return static_cast<float>(song.masterVolume.value());
     if (control >= automated::firstOfEffects) {
-        const auto [place, setting] = automated::EffectSetting::from(control);
-        const auto value = effectControls()[setting].valueIn(song.effects[place]);
+        const auto setting = automated::EffectSetting::from(control);
+        const Effect& effect =
+            setting.isOnMaster() ? song.masterEffects[setting.inItsRow()] : song.effects[setting.inItsRow()];
+        const auto value = effectControls()[setting.control].valueIn(effect);
         return value ? std::optional(static_cast<float>(*value)) : std::nullopt;
     }
     if (control >= automated::firstOfTracks) {

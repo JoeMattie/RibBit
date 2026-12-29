@@ -4,6 +4,7 @@
 #include "EqRig.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
+#include "core/edit/AutomationCommands.h"
 
 using namespace iconsequence;
 using mixer::EffectCard;
@@ -52,6 +53,17 @@ struct MasterRig : test::MixerRig {
         lists.choose(kind);
         settle();
     }
+
+    static constexpr SlotPosition slotOfNote{0, 8};
+    void putArmedNote()
+    {
+        app.workspace.showSide(PatternSide::automation);
+        app.workspace.putAutomationNote(slotOfNote);
+        app.workspace.setArmed(true);
+        settle();
+        REQUIRE(app.workspace.isArmed());
+    }
+    ControlChanges changes() const { return app.workspace.shownAutomation().at(slotOfNote).changes; }
 
     const Song& song() const { return app.editor.song(); }
     const Effect& effect(int place) const { return song().masterEffects[static_cast<size_t>(place - 1)]; }
@@ -280,15 +292,39 @@ TEST_CASE("after Remove, the keyboard is at the empty place above Master, and th
     CHECK(rig.isWhole("Master 3")); // The last one. Without the keyboard there, the shelf would slide to FX 1.
 }
 
-TEST_CASE("an armed note takes no setting of Master, and RibBit says why")
+TEST_CASE("the settings and On of a pedal of Master go into an armed note, and nowhere else")
+{
+    MasterRig rig;
+    rig.change(setEffect(0, Delay{}));
+    rig.put(1, Delay{});
+    rig.putArmedNote();
+    const Song before = rig.song();
+    auto& repeats = rig.setting(1, "Delay Repeats");
+    const double shown = repeats.getValue();
+    repeats.setValue(shown + 9, juce::sendNotificationSync);
+    rig.settle();
+    CHECK(rig.changes() == ControlChanges{{"master.effect.1.delay.repeats", shown + 9}});
+    CHECK(repeats.getValue() == shown + 9);
+    CHECK(repeats.isInNote());
+    CHECK_FALSE(test::find<mixer::SliderBox>(*rig.panel, "FX 1 Delay Repeats").isInNote());
+
+    rig.press("Master 1 on");
+    CHECK(rig.changes().at("master.effect.1.delay.on") == ControlValue{std::string{"off"}});
+    CHECK(rig.changes().size() == 2);
+    CHECK(rig.song().masterEffects == before.masterEffects);
+    CHECK(rig.song().effects == before.effects);
+    rig.app.workspace.undo();
+    rig.app.workspace.undo();
+    rig.settle();
+    CHECK(rig.song() == before);
+    CHECK(repeats.getValue() == shown);
+}
+
+TEST_CASE("an armed note cannot take out an effect of Master or put another there, and RibBit says why")
 {
     MasterRig rig;
     rig.put(1, Delay{});
-    rig.app.workspace.showSide(PatternSide::automation);
-    rig.app.workspace.putAutomationNote({0, 8});
-    rig.app.workspace.setArmed(true);
-    rig.settle();
-    REQUIRE(rig.app.workspace.isArmed());
+    rig.putArmedNote();
     const Song before = rig.song();
     test::Ear ear{rig.app.workspace};
     const auto checkRefusal = [&](const char* what, const std::function<void()>& change) {
@@ -299,13 +335,45 @@ TEST_CASE("an armed note takes no setting of Master, and RibBit says why")
         CHECK(ear.message.contains("Armed"));
         CHECK(rig.song() == before);
     };
-    auto& repeats = rig.setting(1, "Delay Repeats");
-    const double shown = repeats.getValue();
-    checkRefusal("a setting", [&] { repeats.setValue(shown + 9, juce::sendNotificationSync); });
-    CHECK(repeats.getValue() == shown);
-    checkRefusal("On", [&] { rig.press("Master 1 on"); });
     checkRefusal("Remove", [&] { rig.press("Remove Master 1"); });
     checkRefusal("another effect", [&] { rig.choose("Reverb", 2); });
+}
+
+TEST_CASE("a band in the large view of Master goes into an armed note under the name of its own EQ")
+{
+    MasterRig rig;
+    rig.change(setEffect(0, Eq{}));
+    rig.put(1, Eq{});
+    rig.putArmedNote();
+    const Song before = rig.song();
+    rig.press("Edit Master 1");
+    FaderMouse{test::find<mixer::SliderBox>(*rig.panel, "Band 2 Gain")}.turnWheel(2);
+    rig.settle();
+    CHECK(rig.changes() == ControlChanges{{"master.effect.1.eq.band.2.gain", 1.0}});
+    CHECK(rig.song().masterEffects == before.masterEffects);
+    CHECK(rig.song().effects == before.effects);
+}
+
+TEST_CASE("while the song plays, a pedal of Master moves with the notes that change it, and the song stays as it is")
+{
+    MasterRig rig;
+    rig.change(setEffect(0, Delay{}));
+    rig.put(1, Delay{});
+    const auto shown = [&](const juce::String& name) {
+        rig.settle();
+        return test::find<mixer::SliderBox>(*rig.panel, name).getValue();
+    };
+    const double inSong = shown("Master 1 Delay Repeats");
+    rig.change(setAutomationNote(rig.app.workspace.shownPlace(), {0, 2},
+                                 {.changes = {{"master.effect.1.delay.repeats", inSong + 20}}}));
+    const Song before = rig.song();
+    rig.app.workspace.togglePlay();
+    rig.run(test::Rig::framesPerStep);
+    CHECK(shown("Master 1 Delay Repeats") == inSong);
+    rig.run(2 * test::Rig::framesPerStep);
+    CHECK(shown("Master 1 Delay Repeats") == inSong + 20);
+    CHECK(shown("FX 1 Delay Repeats") == inSong);
+    CHECK(rig.song() == before);
 }
 
 TEST_CASE("the large view of an effect of Master has no sends, and hides the places until all come back")

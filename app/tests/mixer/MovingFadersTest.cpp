@@ -521,9 +521,10 @@ ControlChanges changesOfAll(const Song& song)
     for (std::size_t control = automated::firstOfTracks; control < automated::firstOfEffects; ++control)
         change(control, 35);
     for (std::size_t control = automated::firstOfEffects; control < automated::count; ++control) {
-        const auto [place, number] = automated::EffectSetting::from(control);
-        const auto& setting = effectControls()[number];
-        if (const auto inSong = setting.valueIn(song.effects.at(place)))
+        const auto which = automated::EffectSetting::from(control);
+        const auto& setting = effectControls()[which.control];
+        const auto row = which.inItsRow();
+        if (const auto inSong = setting.valueIn(which.isOnMaster() ? song.masterEffects.at(row) : song.effects.at(row)))
             change(control, static_cast<float>(*inSong == setting.lowest ? setting.highest : setting.lowest));
     }
     return changes;
@@ -540,11 +541,21 @@ TEST_CASE("all that automation can move in the mixer moves, also after an edit, 
     REQUIRE(rig.workspace.change(setEffect(5, Eq{})));
     REQUIRE(rig.workspace.change(setEffect(6, Pumper{})));
     REQUIRE(rig.workspace.change(setEffect(7, TrackFilter{})));
+    const ChainPlaces onMaster{Eq{}, Compressor{}, Reverb{}, Maximizer{}};
+    for (int place = 0; place < chainPlaceCount; ++place)
+        REQUIRE(rig.workspace.change(setMasterEffect(place, onMaster.at(static_cast<std::size_t>(place)))));
     const auto all = changesOfAll(rig.app.editor.song());
-    // One effect of each kind that can stand in the rack.
+    // One effect of each kind that can stand in the rack, and those on Master.
     const auto ofRack = std::ranges::count_if(
         effectControls(), [](const EffectControl& control) { return !control.valueIn(Maximizer{}); });
-    REQUIRE(static_cast<int>(all.size()) == trackCount * (3 + effectPlaceCount) + 1 + static_cast<int>(ofRack));
+    const auto settingsOf = [](const Effect& effect) {
+        return std::ranges::count_if(effectControls(),
+                                     [&](const EffectControl& control) { return control.valueIn(effect).has_value(); });
+    };
+    auto expected = trackCount * (3 + effectPlaceCount) + 1 + ofRack;
+    for (const auto& effect : onMaster)
+        expected += settingsOf(effect);
+    REQUIRE(std::ssize(all) == expected);
     // They are too many for one note.
     const auto middle = std::next(all.begin(), std::ssize(all) / 2);
     rig.putNote(2, ControlChanges(all.begin(), middle));

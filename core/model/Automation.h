@@ -26,6 +26,7 @@ namespace iconsequence {
 ///   effect.5.filter.cutoff    a setting of the filter in FX 5, by its names in EffectControls.h. While something else
 ///                             stands there, it does nothing.
 ///   effect.4.eq.band.2.gain   the same for a band of the EQ in FX 4, 1 to 5
+///   master.effect.2.eq.on     the same for an effect of Master, in its places 1 to 4
 ///   own_instrument.2.cutoff   the same for the second of the four tracks that the pattern stands on, and for the
 ///   own_track.2.volume        instrument with the number of that track. These go along to another row.
 ///
@@ -47,8 +48,6 @@ struct AutomationNote {
 
 /// What a name in ControlChanges says.
 struct ControlName {
-    /// Automation notes cannot change the effects of Master yet, so from() does not know a masterEffect. As a name for
-    /// setControl(), it says the same as an effect.
     enum class Owner { instrument, track, master, ownInstrument, ownTrack, effect, masterEffect };
 
     Owner owner = Owner::master;
@@ -64,6 +63,9 @@ struct ControlName {
     /// name, such as Chord and Roll, because automation notes cannot change them.
     static std::optional<ControlName> from(std::string_view text);
     std::string text() const;
+
+    /// Of FX 1 to 8 or of Master.
+    bool isOfEffect() const { return owner == Owner::effect || owner == Owner::masterEffect; }
 
     /// What an own name means while the pattern plays in this row, which counts from 0. Other names stay as they are.
     ControlName inRow(int row) const;

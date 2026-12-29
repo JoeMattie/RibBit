@@ -55,6 +55,8 @@ inline constexpr int eqVersion = 16;
 // The numbers after it are in EffectControls.h, because automation notes can change the effects.
 /// Of a song with an effect on Master.
 inline constexpr int masterEffectsVersion = 22;
+/// Of a song in which an automation note changes one of these. They came together.
+inline constexpr int automatedMasterEffectsVersion = 22;
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.

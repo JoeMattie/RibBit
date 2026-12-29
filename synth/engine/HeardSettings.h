@@ -52,6 +52,7 @@ public:
     std::span<const InstrumentSound> instruments() const { return sounds; }
     const FaderPlaces& faders() const { return faderPlaces; }
     const HeardRack& rack() const { return heardRack; }
+    const HeardChain& masterEffects() const { return heardMasterEffects; }
 
 private:
     struct Change {
@@ -112,6 +113,7 @@ private:
     std::array<TrackSettings, trackCount> switches{}; ///< Only MUTE and SOLO count here.
     FaderPlaces faderPlaces;
     HeardRack heardRack;
+    HeardChain heardMasterEffects;
 };
 
 } // namespace iconsequence

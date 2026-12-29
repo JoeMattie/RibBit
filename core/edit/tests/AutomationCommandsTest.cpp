@@ -265,9 +265,10 @@ TEST_CASE("an automation note has whole volumes and sends, as the sound and the 
     Editor editor(songWithNotes());
     const SlotPosition there{0, 0};
     REQUIRE(editor.apply(setAutomationNote(0, there, {})).ok());
-    for (const char* text : {"master.volume", "track.3.volume", "track.3.send_8", "effect.7.reverb.length_ms"}) {
+    for (const char* text : {"master.volume", "track.3.volume", "track.3.send_8", "effect.7.reverb.length_ms",
+             "master.effect.2.reverb.length_ms"}) {
         const ControlName volume = ControlName::from(text).value();
-        const double around = volume.owner == ControlName::Owner::effect ? 1000 : 50;
+        const double around = volume.isOfEffect() ? 1000 : 50;
         REQUIRE(editor.apply(setInAutomationNote(0, there, volume, around + 0.4)).ok());
         CHECK(backOf(editor).at(there).changes.at(text) == ControlValue(around));
     }
@@ -303,7 +304,8 @@ TEST_CASE("no control gets a value that it cannot have, neither in an automation
         {"effect.1.delay.left", 17.0}, {"effect.1.delay.left", on}, {"effect.1.delay.volume", -1.0},
         {"effect.1.delay.cutoff", 500.0}, {"effect.1.chorus.volume", 5.0}, {"effect.1.filter.type", on},
         {"effect.1.filter.on", 1.0}, {"effect.1.eq.band.2.gain", 18.5}, {"effect.1.eq.band.2.q", 0.2},
-        {"effect.1.eq.band.6.gain", 5.0}};
+        {"effect.1.eq.band.6.gain", 5.0}, {"master.effect.1.delay.volume", 101.0},
+        {"master.effect.1.maximizer.loudness", 24.5}, {"master.effect.1.maximizer.on", 1.0}};
     for (const auto& [text, value] : wrong) {
         CAPTURE(text);
         const ControlName name = ControlName::from(text).value();
@@ -346,30 +348,26 @@ TEST_CASE("by hand, a control changes the settings of the song")
     CHECK(editor.song().effects[3] == Effect{eq});
 }
 
-TEST_CASE("by hand, a control of an effect on Master changes that one only, and no note can hold it")
+TEST_CASE("by hand, a control of an effect on Master changes that one only")
 {
     Editor editor(songWithNotes());
     REQUIRE(editor.apply(setMasterEffect(0, Delay{})).ok());
     REQUIRE(editor.apply(setMasterEffect(1, Delay{})).ok());
-    const auto named = [](int number, const char* kind, const char* setting) {
-        return ControlName{
-            .owner = ControlName::Owner::masterEffect, .number = number, .setting = setting, .kind = kind};
+    const auto set = [](const char* text, const ControlValue& value) {
+        return setControl(ControlName::from(text).value(), value);
     };
     Song expected = editor.song();
-    REQUIRE(editor.apply(setControl(named(2, "delay", "volume"), 12.0)).ok());
+    REQUIRE(editor.apply(set("master.effect.2.delay.volume", 12.0)).ok());
     std::get<Delay>(expected.masterEffects[1]).volume = Volume{12};
-    REQUIRE(editor.apply(setControl(named(1, "delay", "on"), std::string("off"))).ok());
+    REQUIRE(editor.apply(set("master.effect.1.delay.on", std::string("off"))).ok());
     std::get<Delay>(expected.masterEffects[0]).isOn = false;
     CHECK(editor.song() == expected);
     REQUIRE(editor.undo());
     std::get<Delay>(expected.masterEffects[0]).isOn = true;
     CHECK(editor.song() == expected);
 
-    checkRefused(editor, setControl(named(2, "filter", "cutoff"), 910.0)); // Something else stands there.
-    checkRefused(editor, setControl(named(3, "delay", "volume"), 12.0));   // Nothing stands there.
-    checkRefused(editor, setControl(named(2, "delay", "volume"), 101.0));
-    REQUIRE(editor.apply(setAutomationNote(0, {0, 0}, {})).ok());
-    checkRefused(editor, setInAutomationNote(0, {0, 0}, named(2, "delay", "volume"), 12.0));
+    checkRefused(editor, set("master.effect.2.filter.cutoff", 910.0)); // Something else stands there.
+    checkRefused(editor, set("master.effect.3.delay.volume", 12.0));   // Nothing stands there.
 }
 
 TEST_CASE("by hand, a control of another oscillator changes that one only, and needs one that has been on")

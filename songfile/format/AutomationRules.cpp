@@ -6,6 +6,7 @@
 #include "songfile/format/FileNotes.h"
 #include "songfile/format/JsonTree.h"
 
+#include <algorithm>
 #include <string>
 #include <utility>
 #include <vector>
@@ -41,7 +42,7 @@ const SettingRule* ruleOfEffect(const ControlName& name)
 
 const SettingRule* ruleOfMixer(const ControlName& name)
 {
-    if (name.owner == ControlName::Owner::effect)
+    if (name.isOfEffect())
         return ruleOfEffect(name);
     static const SettingRule volume = faderRule();
     static const SettingRule mute = switchRule("mute");
@@ -75,9 +76,10 @@ int versionOfControl(std::string_view text)
 {
     const auto name = ControlName::from(text);
     using Owner = ControlName::Owner;
-    if (name && name->owner == Owner::effect) {
+    if (name && name->isOfEffect()) {
         const auto control = findEffectControl(name->kind, name->setting);
-        return control ? effectControls()[*control].songVersion : automationVersion;
+        const int onMaster = name->owner == Owner::masterEffect ? automatedMasterEffectsVersion : automationVersion;
+        return control ? std::max(effectControls()[*control].songVersion, onMaster) : automationVersion;
     }
     const bool isOfTrack = name && (name->owner == Owner::track || name->owner == Owner::ownTrack);
     return isOfTrack && placeOfSend(name->setting) ? automatedSendsVersion : automationVersion;

@@ -29,9 +29,11 @@ Stored storedIn(const Song& song, std::size_t control)
     if (control == automated::masterVolume)
         return {{}, numberOf(song.masterVolume)};
     if (control >= automated::firstOfEffects) {
-        const auto [place, setting] = automated::EffectSetting::from(control);
-        const auto value = effectControls()[setting].valueIn(song.effects.at(place));
-        return {{}, value ? std::optional{effectControls()[setting].stored(*value)} : std::nullopt};
+        const auto setting = automated::EffectSetting::from(control);
+        const auto& info = effectControls()[setting.control];
+        const auto value = info.valueIn(setting.isOnMaster() ? song.masterEffects.at(setting.inItsRow())
+                                                             : song.effects.at(setting.inItsRow()));
+        return {{}, value ? std::optional{info.stored(*value)} : std::nullopt};
     }
     if (control >= automated::firstOfTracks) {
         const auto place = control - automated::firstOfTracks;
@@ -238,6 +240,7 @@ const Song* HeardControls::over(const std::shared_ptr<const Song>& original) con
     copy.song->tracks = original->tracks;
     copy.song->masterVolume = original->masterVolume;
     copy.song->effects = original->effects;
+    copy.song->masterEffects = original->masterEffects;
     std::optional<std::size_t> restored;
     for (const auto& [control, value] : copy.values) {
         if (control >= automated::firstOfTracks || !isIn(*original, control))

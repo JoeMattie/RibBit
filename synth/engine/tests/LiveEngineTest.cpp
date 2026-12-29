@@ -309,6 +309,36 @@ TEST_CASE("what goes through a compressor goes to the screen while that one is w
     CHECK(watched.takeNew().empty());
 }
 
+TEST_CASE("what goes through an EQ and a compressor on Master goes to the screen as well, in the places after the rack")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setMasterEffect(0, Eq{})).ok());
+    REQUIRE(editor.apply(setMasterEffect(1, Compressor{.threshold = CompressorThreshold{-36}})).ok());
+    Rig rig(editor);
+    WatchedEq& tones = rig.engine.watchedEq();
+    WatchedCompressor& pieces = rig.engine.watchedCompressor();
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(tones.framesHeard() == 0);
+    CHECK(pieces.takeNew().empty());
+
+    tones.watch(effectPlaceCount);
+    pieces.watch(effectPlaceCount + 1);
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    CHECK(allocationsOnThisThread() == before);
+    CHECK(tones.framesHeard() == 480);
+    std::vector<float> left(480), right(480);
+    tones.copyNewest({left, right});
+    CHECK(std::ranges::any_of(left, [](float sample) { return std::abs(sample) > 0.01f; }));
+    const auto heard = pieces.takeNew();
+    REQUIRE(heard.size() == 2);
+    CHECK(heard[1].before > 0.1f);
+    CHECK(heard[1].squashed > 1);
+    CHECK(heard[1].after < heard[1].before);
+}
+
 TEST_CASE("how loud a reverb is goes to the screen only while it is watched, and follows its tail after a stop")
 {
     Editor editor;
