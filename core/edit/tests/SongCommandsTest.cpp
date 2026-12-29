@@ -2,6 +2,7 @@
 #include "core/edit/Editor.h"
 #include "core/edit/SlotCommands.h"
 #include "core/edit/tests/PatternText.h"
+#include "core/model/Racks.h"
 #include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>

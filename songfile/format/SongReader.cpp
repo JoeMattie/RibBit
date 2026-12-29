@@ -658,13 +658,15 @@ SoundOrigin SongReader::readOrigin(const std::string& part, FieldReader& fields)
     const JsonValue source = fields.object("from");
     if (!source.exists())
         return origin;
-    FieldReader from(source, {"place", "name"});
+    FieldReader from(source, {"place", "name", "state"});
     if (from.has("place") || from.has("name")) {
         const auto place = from.any("place").text();
         const std::string name = from.text("name", longestInstrumentName, "");
         for (const auto kept : {SoundOrigin::Place::own, SoundOrigin::Place::song})
             if (place == nameInFile(kept) && !name.empty())
                 origin = {.place = kept, .name = name};
+        if (origin.isKept() && from.has("state")) // Most songs have none, and that is nothing to repair.
+            origin.state = from.text("state", longestSoundState, "");
         if (!origin.isKept())
             from.markRepaired("place");
     }

@@ -1,6 +1,7 @@
 #include "../Messages.h"
 #include "../controls/Rig.h"
 #include "../HiddenWindow.h"
+#include "core/model/Racks.h"
 #include "files/OwnPresetsOnDisk.h"
 #include "files/Paths.h"
 #include "grid/GridPicture.h"
@@ -300,7 +301,7 @@ TEST_CASE("pictures of the row above the effects: a Pumper, an EQ, an empty plac
     rig.keepInEverySize("effect-row-message");
 }
 
-TEST_CASE("pictures of the presets for effects: the name in the row, the list, and the list below an open EQ")
+TEST_CASE("pictures of the presets for effects: the name in the row, the list, the list below an open EQ, four tracks")
 {
     PageWithNotes rig;
     REQUIRE(rig.app.workspace.change(setEffect(1, Pumper{})));
@@ -320,6 +321,15 @@ TEST_CASE("pictures of the presets for effects: the name in the row, the list, a
     click(*rig.page, "Preset: Flat");
     pressText(*rig.page, "More bass");
     rig.keepInEverySize("presets-list-eq");
+
+    click(*rig.page, "Tracks 13-16 rack");
+    for (int presses = 0; presses < 3; ++presses)
+        click(*rig.page, "Next effect");
+    REQUIRE(rig.app.workspace.change(setEffectAt(firstPlaceOf(Rack::group4) + 3, Tremolo{})));
+    rig.deliverChanges();
+    rig.keepInEverySize("presets-row-of-four-tracks");
+    click(*rig.page, "Preset: Gentle");
+    rig.keepInEverySize("presets-list-of-four-tracks");
 }
 
 TEST_CASE("pictures of the own presets for effects: their folder in the list, saving one, and the question of Delete")

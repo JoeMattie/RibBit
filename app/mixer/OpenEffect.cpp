@@ -32,6 +32,8 @@ PresetInUse OpenEffect::inUse() const
 
 void OpenEffect::rememberInUse()
 {
+    if (editor.song().effectPresets.value.at(static_cast<size_t>(place())))
+        return; // Or Undo would leave the name of what somebody chose.
     if (const auto now = inUse(); now.preset)
         positions[editor.song().identity.value].lastPresets.at(static_cast<size_t>(place())) =
             LastPreset{effect().index(), now.preset->id};

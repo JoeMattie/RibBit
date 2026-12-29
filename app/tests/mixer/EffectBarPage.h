@@ -7,7 +7,7 @@
 namespace iconsequence::test {
 
 inline const juce::Point<float> besideControls{120.0f, 10.0f}; // On a Filter.
-inline const juce::String previous = "Previous effect", next = "Next effect";
+inline const juce::String previous = "Previous effect", next = "Next effect", beforeName = "Effect: ";
 
 // The open mixer with a Delay, two Filters and an EQ, and four empty places after them.
 struct BarPage : PageWithButtons {
@@ -36,24 +36,45 @@ struct BarPage : PageWithButtons {
         REQUIRE(workspace.change(setMasterEffect(place - 1, effect)));
         settle();
     }
+    void putAt(int place, const Effect& effect) // As in Racks.h.
+    {
+        REQUIRE(workspace.change(setEffectAt(place, effect)));
+        settle();
+    }
     void settle()
     {
         deliverMessages();
         deliverChanges();
     }
 
-    // What the row says, such as "FX 2 Filter".
-    juce::String shown() { return inRowAfter("Effect: "); }
-    juce::String inRowAfter(const juce::String& before)
+    juce::Button& inRow(const juce::String& before)
     {
         const auto bars = all<mixer::EffectBar>();
         REQUIRE(bars.size() == 1);
-        for (const auto* child : bars.front()->getChildren())
+        for (auto* child : bars.front()->getChildren())
             if (child->getTitle().startsWith(before))
-                return child->getTitle().substring(before.length());
-        FAIL("The row has no ", before);
-        return {};
+                return dynamic_cast<juce::Button&>(*child);
+        throw std::runtime_error("The row has no " + before.toStdString());
     }
+    juce::String inRowAfter(const juce::String& before) { return inRow(before).getTitle().substring(before.length()); }
+    // What the row says, such as "FX 2 Filter".
+    juce::String shown() { return inRowAfter(beforeName); }
+    juce::Button& nameButton() { return inRow(beforeName); }
+    // The columns of the button that have something of the name in them.
+    juce::Range<int> drawn()
+    {
+        auto& button = nameButton();
+        const auto image = button.createComponentSnapshot(button.getLocalBounds(), false);
+        const float ground = look::colour::control.getBrightness();
+        constexpr int edge = 3;
+        juce::Range<int> columns;
+        for (int x = edge; x < image.getWidth() - edge; ++x)
+            for (int y = image.getHeight() / 4; y < image.getHeight() * 3 / 4; ++y)
+                if (std::abs(image.getPixelAt(x, y).getBrightness() - ground) > 0.3f)
+                    columns = columns.isEmpty() ? juce::Range{x, x + 1} : columns.getUnionWith({x, x + 1});
+        return columns;
+    }
+    bool isLargeViewOpen() { return find(*all<mixer::MixerBoard>().front(), "Back to all effects").isShowing(); }
 
     mixer::EffectShelf& shelf() { return *all<mixer::EffectShelf>().front(); }
     mixer::EffectCard& card(int place) { return find<mixer::EffectCard>(page, "FX " + juce::String(place)); }

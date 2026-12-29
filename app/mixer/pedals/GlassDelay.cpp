@@ -83,7 +83,7 @@ std::shared_ptr<const PedalDesign> glassDelay()
         .lampOn = PedalPicture{{delaylampon_png, delaylampon_pngSize}, middleOfLamp},
         .lampOff = PedalPicture{{delaylampoff_png, delaylampoff_pngSize}, middleOfLamp},
         .place = {66, 6, 34, 16},
-        .kind = {100, 6, 56, 16},
+        .kind = {100, 6, 74, 16}, // It moves on when the name of the place is longer.
         .remove = {350, 1, 36, 20},
         .onField = {46, 82, 82, 46},
         .onWord = {110, 94, 18, 16},
