@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/EffectControls.h"
+#include "core/model/Song.h"
 #include "pedals/PedalDesign.h"
 
 #include <vector>
@@ -71,6 +72,8 @@ struct EffectKind {
     const char* onlyModel = nullptr; // Stands on the screen for its models, as long as there is one alone.
     // Null as long as it is only a box with rows.
     std::shared_ptr<const PedalDesign> (*pedal)() = [] { return std::shared_ptr<const PedalDesign>{}; };
+    // What an automation note can change, but the pedal has no place for yet. Only the text of a note names it.
+    std::vector<EffectSetting> withoutPlace = {};
 };
 
 // Whether a design has one place for each row of settings and for each button, one for the choice of a band if there
@@ -83,6 +86,8 @@ const std::vector<EffectKind>& effectKinds();
 const EffectButton& onButton(); // Every kind has it.
 
 const EffectKind* kindOf(const Effect&); // Null for an empty place.
+// In FX 1 to 8: the note of the kind, or what is so instead because somebody has chosen Insert or Send.
+const char* whatTracksDoIn(const Song&, int place);
 juce::String shortNameOf(const Effect&); // Empty for an empty place.
 
 juce::String stepsText(StepLength);      // Such as "1⅓ steps"

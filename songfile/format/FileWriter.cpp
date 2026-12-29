@@ -113,8 +113,10 @@ int versionFor(const Effect& effect)
             pumper->steps.isWhole() ? 0 : partsOfStepVersion,
             pumper->sidechain == Pumper{}.sidechain ? 0 : pumperSidechainVersion,
             pumper->bassOnly ? pumperBassVersion : 0});
-    if (std::holds_alternative<Gate>(effect))
-        return gateVersion;
+    if (const auto* gate = std::get_if<Gate>(&effect))
+        return std::max({gateVersion,
+            gate->range == Gate{}.range ? 0 : gateRangeVersion,
+            gate->sidechain == Gate{}.sidechain ? 0 : gateSidechainVersion});
     if (const auto* tremolo = std::get_if<Tremolo>(&effect))
         return tremolo->steps.isWhole() ? tremoloVersion : partsOfStepVersion;
     if (const auto* amp = std::get_if<Amp>(&effect))
@@ -532,6 +534,10 @@ void FileWriter::writeEffect(const Gate& gate)
     whole("attack_ms", gate.attack.value());
     whole("hold_ms", gate.hold.value());
     whole("release_ms", gate.release.value());
+    if (gate.range != Gate{}.range) // Older apps do not know these two.
+        whole("range", gate.range.value());
+    if (gate.sidechain != Gate{}.sidechain)
+        whole("sidechain", gate.sidechain.value());
     json.endObject();
 }
 
