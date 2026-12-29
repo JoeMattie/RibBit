@@ -374,6 +374,8 @@ TEST_CASE("nothing that happens to an EQ clicks")
                                               .slope = EqBand::Slope::of48},
                                 louder))},
         {"steep band pass", turnTo(eqWith({.type = EqBand::Type::bandPass, .slope = EqBand::Slope::of36}, louder))},
+        {"middle", turnTo(eqWith(noLows, {.frequency = EqFrequency{800}, .gain = EqGain{12}, .q = EqQ{20}, .part = EqBand::Part::middle}))},
+        {"sides", turnTo(eqWith(noLows, {.frequency = EqFrequency{800}, .gain = EqGain{12}, .q = EqQ{20}, .part = EqBand::Part::sides}))},
         {"one band off", turnTo(eqWith({.type = EqBand::Type::off}, louder))},
         {"every band another", turnTo(eqWith({.type = EqBand::Type::off}, {.type = EqBand::Type::bandPass}))},
         {"bell", turnTo(eqWith({.frequency = EqFrequency{200}, .gain = EqGain{EqGain::lowest}}, louder))},

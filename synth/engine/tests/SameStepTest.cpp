@@ -142,6 +142,7 @@ TEST_CASE("whatever an automation note changes in the mixer, a note on its step 
     int heard = 0;
     for (std::size_t first = 0; first < effects.size(); first += effectPlaceCount) { // They are too many for one rack.
         Song song = emptySong();
+        song.instruments[0].controls["pan"] = 40.0; // Stereo, so Middle and Sides of an EQ are heard too.
         Changes all{{"track.1.volume", 20.0}, {"track.1.mute", "on"}, {"track.2.solo", "on"}, {"master.volume", 20.0},
             {"group.1.volume", 20.0}, {"group.1.mute", "on"}, {"group.2.solo", "on"}};
         for (std::size_t place = 0; place < song.effects.size() && first + place < effects.size(); ++place) {
@@ -227,6 +228,7 @@ TEST_CASE("a note also has what an automation note on its step changes in the ef
     for (std::size_t number = 0; number < effects.size(); ++number) {
         const std::size_t place = number % (isOnMaster ? masterPlaceCount : groupPlaceCount);
         Song song = emptySong();
+        song.instruments[0].controls["pan"] = 40.0; // Stereo, so Middle and Sides of an EQ are heard too.
         (isOnMaster ? song.masterEffects[place] : song.trackGroups[0].effects[place]) = effects[number];
         Changes all;
         const std::string row = isOnMaster ? "master" : "group.1";

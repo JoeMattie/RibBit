@@ -34,12 +34,20 @@ struct EqBand {
     /// sides.
     enum class Slope { of12, of24, of36, of48 };
 
+    /// Which part of the stereo sound this band changes.
+    enum class Part {
+        stereo, ///< Both sides together, as before.
+        middle, ///< What both sides share.
+        sides   ///< What makes the sound wide.
+    };
+
     Type type = Type::bell;
     EqFrequency frequency{1000};
     EqGain gain{0};
     EqQ q{10};
     Slope slope = Slope::of12;
     EqShift shift{0};
+    Part part = Part::stereo;
 
     friend bool operator==(const EqBand&, const EqBand&) = default;
 };

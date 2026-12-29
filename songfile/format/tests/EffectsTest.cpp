@@ -977,6 +977,52 @@ TEST_CASE("an EQ on Master with a new type gives the song the new number too")
     CHECK(has(textOfSong(song), numbered(eqTypesVersion) + ","));
 }
 
+TEST_CASE("Middle and Sides of a band come back, and Stereo is left out so old songs keep their number")
+{
+    CHECK(eqPartVersion == 29);
+    CHECK(songFile.version >= eqPartVersion);
+    using Part = EqBand::Part;
+    const std::vector<std::pair<Part, std::string>> all{
+        {Part::stereo, ""}, {Part::middle, "middle"}, {Part::sides, "sides"}};
+    for (const auto& [part, word] : all)
+        for (std::size_t band = 0; band < Eq::bandCount; ++band) {
+            CAPTURE(word);
+            CAPTURE(band);
+            Song song = opened(test::songWithEq()).song;
+            std::get<Eq>(song.effects[7]).bands[band].part = part;
+            const std::string text = textOfSong(song);
+            const OpenedSong again = opened(text);
+            CHECK_FALSE(again.report.keepOriginal());
+            CHECK(again.song == song);
+            CHECK(has(text, "\"part\"") == !word.empty());
+            CHECK(has(text, "\"part\": \"" + word + "\"\n") == !word.empty());
+            CHECK(has(text, numbered(word.empty() ? eqVersion : eqPartVersion) + ","));
+        }
+}
+
+TEST_CASE("a part that no band has counts as Stereo, and Stereo written in a file opens cleanly")
+{
+    const OpenedSong good = opened(test::songWithEq());
+    const OpenedSong explicitStereo = opened(with(test::songWithEq(), "\"q\": 1.3", "\"q\": 1.3, \"part\": \"stereo\""));
+    CHECK_FALSE(explicitStereo.report.keepOriginal());
+    CHECK(explicitStereo.song == good.song);
+    for (const std::string wrong : {"\"left\"", "\"mono\"", "1", "null", "[]"}) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithEq(), "\"q\": 1.3", "\"q\": 1.3, \"part\": " + wrong));
+        CHECK(song.report.repairs.kept() == Lines{"FX 8, band 2: part"});
+        CHECK(song.song == good.song);
+    }
+}
+
+TEST_CASE("an EQ on Master with Middle or Sides gives the song version 29")
+{
+    Song song = opened(test::songWithMasterEffects()).song;
+    Eq eq;
+    eq.bands[0].part = EqBand::Part::sides;
+    song.masterEffects[0] = eq;
+    CHECK(has(textOfSong(song), numbered(eqPartVersion) + ","));
+}
+
 TEST_CASE("a file may use the new name of a type on every band, and an old one in the middle is a Bell, as it sounded")
 {
     const std::string old = with(test::songWithEq(), "\"type\": \"pass\"", "\"type\": \"high_pass\"");

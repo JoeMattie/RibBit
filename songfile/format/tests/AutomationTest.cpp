@@ -197,8 +197,10 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             : control.kind == "eq"                                     ? automatedBandsVersion
                                                                        : automatedSettingsVersion;
         int wanted = control.words.empty() ? numberOfAmount : automatedSwitchesVersion;
-        if (control.setting.starts_with("band.") && !control.words.empty()) // Its highest is a High shelf.
-            wanted = control.setting == "band.5.type" ? automatedBandTypesVersion : eqTypesVersion;
+        if (control.setting.starts_with("band.") && !control.words.empty()) // Its highest is a High shelf, 48 or Sides.
+            wanted = control.setting.ends_with(".part") ? eqPartVersion
+                : control.setting == "band.5.type"      ? automatedBandTypesVersion
+                                                        : eqTypesVersion;
         if (control.kind == "pumper")
             wanted = pumperVersion;
         if (control.kind == "filter" && control.setting == "gain")

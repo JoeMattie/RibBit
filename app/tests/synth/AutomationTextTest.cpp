@@ -64,6 +64,8 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.4.eq.band.5.slope", steep}}) == "FX 4 EQ, band 5 Slope = 48 dB/oct");
     CHECK(linesOf({{"effect.4.eq.band.5.shift", 40.0}}) == "FX 4 EQ, band 5 Shift = +40%");
     CHECK(linesOf({{"effect.4.eq.band.5.shift", 0.0}}) == "FX 4 EQ, band 5 Shift = 0%");
+    CHECK(linesOf({{"effect.4.eq.band.1.part", std::string("sides")}}) == "FX 4 EQ, band 1 Part = Sides");
+    CHECK(linesOf({{"effect.4.eq.band.2.part", std::string("middle")}}) == "FX 4 EQ, band 2 Part = Middle");
     CHECK(linesOf({{"effect.3.filter.type", low}}) == "FX 3 Filter, Type = Low");
     CHECK(linesOf({{"effect.3.filter.on", off}}) == "FX 3 Filter = Off");
     CHECK(linesOf({{"effect.8.reverb.gap_sync", on}}) == "FX 8 Reverb, Gap sync = On");
@@ -483,6 +485,7 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"effect.6.eq.band.2.frequency", 100.0}}) == "Freq");
     CHECK(shortTextOf({{"effect.6.eq.band.2.gain", 1.0}}) == "Gain");
     CHECK(shortTextOf({{"effect.6.eq.band.5.type", std::string("bell")}}) == "Type");
+    CHECK(shortTextOf({{"effect.6.eq.band.5.part", std::string("sides")}}) == "Part");
     CHECK(shortTextOf({{"effect.6.delay.on", std::string("off")}}) == "On/Off");
     CHECK(shortTextOf({{"effect.6.delay.ping_pong", std::string("on")}}) == "Ping");
     CHECK(shortTextOf({{"effect.6.delay.duck", 50.0}}) == "Duck");

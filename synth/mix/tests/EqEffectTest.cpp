@@ -20,6 +20,7 @@ namespace {
 
 using Type = EqBand::Type;
 using Slope = EqBand::Slope;
+using Part = EqBand::Part;
 using Amounts = EqEffect::Amounts;
 
 constexpr double sampleRate = 48000;
@@ -28,6 +29,7 @@ constexpr float full = 1;
 constexpr std::array allTypes{Type::off, Type::bell, Type::lowPass, Type::highPass, Type::bandPass, Type::lowShelf,
     Type::highShelf};
 constexpr std::array allSlopes{Slope::of12, Slope::of24, Slope::of36, Slope::of48};
+constexpr std::array allParts{Part::stereo, Part::middle, Part::sides};
 
 Amounts allTracks(float amount)
 {
@@ -829,6 +831,7 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
                 one = band(type, hertz, decibels, 0.3f + static_cast<float>(dice() % 90) / 10, slope);
                 one.frequency.slides = dice() % 2 == 0;
                 one.shift = {static_cast<float>(dice() % 201) / 100 - 1};
+                one.part = allParts[dice() % allParts.size()];
             }
             Amounts amounts{};
             const bool isUsed = dice() % 3 != 0;
@@ -901,4 +904,122 @@ TEST_CASE("the EQ takes no memory on the sound thread")
     effect.letThrough(blocks);
     CHECK(effect.isSilent());
     CHECK(allocationsOnThisThread() == before);
+}
+
+TEST_CASE("Sides leaves a mono sound untouched to the last bit, and Middle leaves a pure side sound untouched")
+{
+    Tracks mono(0.2);
+    fillWithTone(mono.blocks()[0], 220, sampleRate, 0.5); // Left equals right.
+    const std::vector<float> monoBefore = mono.all();
+    HeardEqBand onSides = band(Type::highPass, 1000, 0, 1, Slope::of48);
+    onSides.part = Part::sides;
+    HeardEqBand bellSides = band(Type::bell, 220, 18, 2);
+    bellSides.part = Part::sides;
+    EqEffect sidesEffect(sampleRate);
+    run(sidesEffect, mono, withBand(1, bellSides, withBand(0, onSides)));
+    CHECK(mono.all() == monoBefore);
+
+    Tracks pureSide(0.2);
+    fillWithTone(pureSide.blocks()[0], 220, sampleRate, 0.5);
+    for (float& sample : pureSide.blocks()[0].right)
+        sample = -sample; // Left + right is 0.
+    const std::vector<float> sideBefore = pureSide.all();
+    HeardEqBand onMiddle = band(Type::bell, 220, 18, 2);
+    onMiddle.part = Part::middle;
+    EqEffect middleEffect(sampleRate);
+    run(middleEffect, pureSide, withBand(2, onMiddle));
+    CHECK(pureSide.all() == sideBefore);
+}
+
+TEST_CASE("a High pass on Sides at 120 Hz makes the bass narrow and leaves the rest wide")
+{
+    HeardEqBand cutBassSides = band(Type::highPass, 120, 0, 0.7f, Slope::of24);
+    cutBassSides.part = Part::sides;
+    const HeardEq eq = withBand(0, cutBassSides);
+
+    Tracks tracks(0.5);
+    const StereoBlock bass = tracks.blocks()[0];
+    const StereoBlock highs = tracks.blocks()[1];
+    for (std::size_t frame = 0; frame < bass.left.size(); ++frame) {
+        const double t = static_cast<double>(frame) / sampleRate;
+        // Both have equal Middle and Sides (pure left channel: M = 0.5*x, S = 0.5*x).
+        bass.left[frame] = static_cast<float>(0.5 * std::sin(2 * std::numbers::pi * 60 * t));
+        bass.right[frame] = 0;
+        highs.left[frame] = static_cast<float>(0.5 * std::sin(2 * std::numbers::pi * 2000 * t));
+        highs.right[frame] = 0;
+    }
+    EqEffect effect(sampleRate);
+    run(effect, tracks, eq);
+
+    const auto sideAndMid = [](const StereoBlock& block) {
+        std::vector<float> mid, side;
+        for (std::size_t frame = 12000; frame < block.left.size(); ++frame) {
+            mid.push_back(0.5f * (block.left[frame] + block.right[frame]));
+            side.push_back(0.5f * (block.left[frame] - block.right[frame]));
+        }
+        return std::pair{level(mid), level(side)};
+    };
+    const auto [bassMid, bassSide] = sideAndMid(bass);
+    const auto [highsMid, highsSide] = sideAndMid(highs);
+    CHECK(bassSide < bassMid - 20);      // Bass sides are cut away: bass is narrow.
+    CHECK(std::abs(bassMid - (-12)) < 0.2); // Bass middle stays untouched (-6 dB * 0.5 = -12 dB).
+    CHECK(std::abs(highsSide - highsMid) < 0.2); // Highs stay wide.
+}
+
+TEST_CASE("Middle and Sides each change only their own part, and together match Stereo")
+{
+    Tracks middleOnly(0.3), sidesOnly(0.3), bothParts(0.3), stereo(0.3);
+    for (Tracks* tracks : {&middleOnly, &sidesOnly, &bothParts, &stereo})
+        fillWithNoise(*tracks);
+    HeardEqBand bell = band(Type::bell, 800, 12, 1.5f);
+    HeardEqBand midBell = bell;
+    midBell.part = Part::middle;
+    HeardEqBand sideBell = bell;
+    sideBell.part = Part::sides;
+
+    EqEffect eMid(sampleRate), eSide(sampleRate), eBoth(sampleRate), eStereo(sampleRate);
+    run(eMid, middleOnly, withBand(2, midBell));
+    run(eSide, sidesOnly, withBand(2, sideBell));
+    run(eBoth, bothParts, withBand(3, sideBell, withBand(2, midBell)));
+    run(eStereo, stereo, withBand(2, bell));
+
+    float furthest = 0;
+    for (std::size_t track = 0; track < trackCount; ++track)
+        for (std::size_t frame = 0; frame < static_cast<std::size_t>(stereo.frames); ++frame) {
+            furthest = std::max(furthest, std::abs(bothParts.blocks()[track].left[frame] - stereo.blocks()[track].left[frame]));
+            furthest = std::max(furthest, std::abs(bothParts.blocks()[track].right[frame] - stereo.blocks()[track].right[frame]));
+        }
+    CHECK(furthest < 0.0001f);
+}
+
+TEST_CASE("switching between Stereo, Middle and Sides does not click and settles on the new part")
+{
+    constexpr int start = 12000;
+    for (const Part first : allParts)
+        for (const Part last : allParts) {
+            CAPTURE(static_cast<int>(first));
+            CAPTURE(static_cast<int>(last));
+            const auto withPart = [](Part part) {
+                HeardEqBand b = band(Type::bell, 110, 12, 1);
+                b.part = part;
+                return withBand(2, b);
+            };
+            EqEffect usual(sampleRate), changed(sampleRate);
+            Tracks other(0.6), one(0.6);
+            for (Tracks* tracks : {&other, &one})
+                for (std::size_t frame = 0; frame < tracks->left(0).size(); ++frame) {
+                    const double t = static_cast<double>(frame) / sampleRate;
+                    tracks->blocks()[0].left[frame] = static_cast<float>(0.25 * std::sin(2 * std::numbers::pi * 110 * t));
+                    tracks->blocks()[0].right[frame] = static_cast<float>(0.10 * std::cos(2 * std::numbers::pi * 110 * t));
+                }
+            run(usual, other, withPart(last));
+            run(changed, one, [&](int frame) { changed.follow(withPart(frame < start ? first : last), allTracks(full)); }, 120);
+            float furthest = 0;
+            for (std::size_t frame = 24000; frame < 28800; ++frame) {
+                furthest = std::max(furthest, std::abs(one.blocks()[0].left[frame] - other.blocks()[0].left[frame]));
+                furthest = std::max(furthest, std::abs(one.blocks()[0].right[frame] - other.blocks()[0].right[frame]));
+            }
+            CHECK(furthest < 0.0001f);
+            CHECK(levelOfHighs(one) < -75);
+        }
 }

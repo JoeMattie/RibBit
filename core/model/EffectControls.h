@@ -60,6 +60,8 @@ inline constexpr int tapeVersion = 28;
 /// The same for a song in which something of an effect takes a part of a step, such as 1/3 or 1 1/2, or gets that from
 /// a note. Until then, there were only whole steps. See StepLength.
 inline constexpr int partsOfStepVersion = 28;
+/// Of a song with an EQ band on Middle or Sides, or with a note that changes that.
+inline constexpr int eqPartVersion = 29;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
@@ -94,7 +96,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 104;
+inline constexpr std::size_t effectControlCount = 109;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

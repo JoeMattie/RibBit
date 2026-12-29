@@ -65,6 +65,7 @@ struct HeardEqBand {
     HeardValue q;    ///< No longer in tenths.
     EqBand::Slope slope = EqBand::Slope::of12;
     HeardValue shift; ///< From -1 to 1.
+    EqBand::Part part = EqBand::Part::stereo;
 
     friend bool operator==(const HeardEqBand&, const HeardEqBand&) = default;
 };

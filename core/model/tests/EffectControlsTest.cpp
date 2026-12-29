@@ -161,6 +161,29 @@ TEST_CASE("a note can give each slope to each band of an EQ, whatever type it ha
     }
 }
 
+TEST_CASE("a note can give Stereo, Middle or Sides to each band of an EQ, and the other bands stay as they are")
+{
+    using Part = EqBand::Part;
+    const std::vector<std::pair<Part, std::string>> all{
+        {Part::stereo, "stereo"}, {Part::middle, "middle"}, {Part::sides, "sides"}};
+    for (std::size_t band = 0; band < Eq::bandCount; ++band) {
+        CAPTURE(band);
+        const std::string setting = "band." + std::to_string(band + 1) + ".part";
+        const EffectControl& control = effectControls()[findEffectControl("eq", setting).value()];
+        CHECK(control.words.size() == all.size());
+        CHECK(control.slides == SlideBy::jump);
+        for (const auto& [part, word] : all) {
+            CAPTURE(word);
+            Eq expected;
+            expected.bands[band].part = part;
+            Effect changed = Eq{};
+            control.write(changed, control.from(ControlValue(word)).value());
+            CHECK(changed == Effect{expected});
+            CHECK(control.stored(control.valueIn(changed).value()) == ControlValue(word));
+        }
+    }
+}
+
 TEST_CASE("only the shelves have a shift")
 {
     using Type = EqBand::Type;

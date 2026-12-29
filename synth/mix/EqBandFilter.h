@@ -59,13 +59,14 @@ private:
     EqFilters design(double octaves, double decibels, double octavesOfQ, double shiftNow) const;
     void tuneThoseThatComeIn();
     void goTo(const EqFilters& wanted, float shareOfChange);
+    void setMidSide(bool want);
 
     /// One of those that the sound goes through.
     struct Filter {
         template <typename Frame>
         void letThrough(std::span<Frame> frames, std::size_t firstFrame, bool isMoving);
         void forgetSilence(
-            const Lanes& isUsed, const Lanes& loudestBefore, float liftAfter, std::size_t laneCount);
+            const Lanes& isUsed, const Lanes& loudestBefore, float liftAfter, std::size_t laneCount, bool isMidSide);
         void forget();
         bool isSilent() const;
 
@@ -89,6 +90,13 @@ private:
     SmoothGain width;  ///< Q in octaves.
     SmoothGain shift;
     SmoothGain change; ///< From 0 to 1 after another type or slope was chosen.
+    SmoothGain middleShare; ///< From 0 to 1: how much of the filter's change goes into the middle.
+    SmoothGain sidesShare;  ///< The same for the sides.
+    float beginMiddle = 1;
+    float endMiddle = 1;
+    float beginSides = 1;
+    float endSides = 1;
+    bool inMidSide = false; ///< Then the filters hold Middle and Sides instead of Left and Right.
     std::size_t countBeforeChange = 0;
 
     std::array<Filter, EqFilters::most> filters;

@@ -71,11 +71,12 @@ struct SettingInRack {
     {
         if (slider != nullptr)
             return slider->name;
-        return control.setting == "on"          ? ""
-               : control.setting == "gap_sync"  ? "Gap sync"
-               : control.setting == "sync"      ? "Speed sync"
-               : control.setting == "ping_pong" ? "Ping-pong"
-                                                : "Type";
+        return control.setting == "on"             ? ""
+               : control.setting == "gap_sync"     ? "Gap sync"
+               : control.setting == "sync"         ? "Speed sync"
+               : control.setting == "ping_pong"    ? "Ping-pong"
+               : control.setting.ends_with(".part") ? "Part"
+                                                   : "Type";
     }
 
     // Empty for something that only a newer version has.

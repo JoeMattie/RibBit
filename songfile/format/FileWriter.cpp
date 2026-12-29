@@ -54,6 +54,24 @@ bool hasLaterBand(const Eq& eq)
     return false;
 }
 
+bool hasNonStereoBand(const Eq& eq)
+{
+    return std::ranges::any_of(eq.bands, [](const EqBand& band) { return band.part != EqBand{}.part; });
+}
+
+std::string_view nameOfPart(EqBand::Part part)
+{
+    switch (part) {
+    case EqBand::Part::stereo:
+        return "stereo";
+    case EqBand::Part::middle:
+        return "middle";
+    case EqBand::Part::sides:
+        return "sides";
+    }
+    return "stereo";
+}
+
 int versionFor(const Effect& effect)
 {
     if (const auto* delay = std::get_if<Delay>(&effect)) {
@@ -73,7 +91,7 @@ int versionFor(const Effect& effect)
         return isAsBefore ? compressorVersion : sidechainVersion;
     }
     if (const auto* eq = std::get_if<Eq>(&effect))
-        return hasLaterBand(*eq) ? eqTypesVersion : eqVersion;
+        return std::max({eqVersion, hasLaterBand(*eq) ? eqTypesVersion : 0, hasNonStereoBand(*eq) ? eqPartVersion : 0});
     if (const auto* drive = std::get_if<TubeDrive>(&effect))
         return drive->volume > oldTopOfTubeDrive ? louderTubeDriveVersion : tubeDriveVersion;
     if (const auto* pumper = std::get_if<Pumper>(&effect))
@@ -445,10 +463,12 @@ void FileWriter::writeEffect(const Eq& eq)
         json.number(band.gain.value() / 2.0);
         json.name("q");
         json.number(band.q.value() / 10.0);
-        if (band.slope != EqBand{}.slope) // Older apps do not know this field and the next one.
+        if (band.slope != EqBand{}.slope) // Older apps do not know these fields.
             whole("slope", decibelsPerOctave(band.slope));
         if (band.shift != EqBand{}.shift)
             whole("shift", band.shift.value());
+        if (band.part != EqBand{}.part)
+            text("part", nameOfPart(band.part));
         json.endObject();
     }
     json.endList();

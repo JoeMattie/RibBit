@@ -76,6 +76,7 @@ constexpr std::array<std::string_view, 3> filterTypes{"low", "band", "high"}; //
 constexpr std::array<std::string_view, 7> bandTypes{
     "off", "bell", "low_pass", "high_pass", "band_pass", "low_shelf", "high_shelf"};
 constexpr std::array<std::string_view, 4> slopes{"12", "24", "36", "48"}; // As in EqBand::Slope.
+constexpr std::array<std::string_view, 3> bandParts{"stereo", "middle", "sides"}; // As in EqBand::Part.
 
 template <const auto& words>
 constexpr int lastOf = static_cast<int>(words.size()) - 1;
@@ -159,6 +160,12 @@ constexpr EffectControl slopeOfBand(std::string_view setting)
     return choiceOfBand<band, &EqBand::slope, slopes>(setting, eqTypesVersion);
 }
 
+template <std::size_t band>
+constexpr EffectControl partOfBand(std::string_view setting)
+{
+    return choiceOfBand<band, &EqBand::part, bandParts>(setting, eqPartVersion);
+}
+
 constexpr std::array all{
     choice<&Delay::isOn, offAndOn>("delay", "on"),
     stepLength<&Delay::left>("delay", "left", automatedSettingsVersion),
@@ -189,30 +196,35 @@ constexpr std::array all{
     ofBand<0, &EqBand::q>("band.1.q", SlideBy::octaves, 10),
     slopeOfBand<0>("band.1.slope"),
     ofBand<0, &EqBand::shift>("band.1.shift", SlideBy::even, 1, eqTypesVersion),
+    partOfBand<0>("band.1.part"),
     typeOfBand<1>("band.2.type"),
     ofBand<1, &EqBand::frequency>("band.2.frequency", SlideBy::octaves),
     ofBand<1, &EqBand::gain>("band.2.gain", SlideBy::even, 2),
     ofBand<1, &EqBand::q>("band.2.q", SlideBy::octaves, 10),
     slopeOfBand<1>("band.2.slope"),
     ofBand<1, &EqBand::shift>("band.2.shift", SlideBy::even, 1, eqTypesVersion),
+    partOfBand<1>("band.2.part"),
     typeOfBand<2>("band.3.type"),
     ofBand<2, &EqBand::frequency>("band.3.frequency", SlideBy::octaves),
     ofBand<2, &EqBand::gain>("band.3.gain", SlideBy::even, 2),
     ofBand<2, &EqBand::q>("band.3.q", SlideBy::octaves, 10),
     slopeOfBand<2>("band.3.slope"),
     ofBand<2, &EqBand::shift>("band.3.shift", SlideBy::even, 1, eqTypesVersion),
+    partOfBand<2>("band.3.part"),
     typeOfBand<3>("band.4.type"),
     ofBand<3, &EqBand::frequency>("band.4.frequency", SlideBy::octaves),
     ofBand<3, &EqBand::gain>("band.4.gain", SlideBy::even, 2),
     ofBand<3, &EqBand::q>("band.4.q", SlideBy::octaves, 10),
     slopeOfBand<3>("band.4.slope"),
     ofBand<3, &EqBand::shift>("band.4.shift", SlideBy::even, 1, eqTypesVersion),
+    partOfBand<3>("band.4.part"),
     typeOfBand<4>("band.5.type"),
     ofBand<4, &EqBand::frequency>("band.5.frequency", SlideBy::octaves),
     ofBand<4, &EqBand::gain>("band.5.gain", SlideBy::even, 2),
     ofBand<4, &EqBand::q>("band.5.q", SlideBy::octaves, 10),
     slopeOfBand<4>("band.5.slope"),
     ofBand<4, &EqBand::shift>("band.5.shift", SlideBy::even, 1, eqTypesVersion),
+    partOfBand<4>("band.5.part"),
     choice<&Compressor::isOn, offAndOn>("compressor", "on"),
     control<&Compressor::threshold>("compressor", "threshold", SlideBy::even),
     control<&Compressor::ratio>("compressor", "ratio", SlideBy::even, 2),
