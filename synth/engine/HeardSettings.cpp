@@ -118,6 +118,7 @@ void HeardSettings::takeOver(const PlayableSong& song)
     switches = song.song().tracks;
     faderPlaces = fadersOf(switches, song.song().masterVolume);
     heardRack = rackOf(song.song());
+    heardMasterEffects = chainOf(song.song().masterEffects);
 
     for (std::size_t control = 0; changesThatHold > 0 && control < changes.size(); ++control)
         if (changes[control].holds) {
@@ -274,8 +275,10 @@ void HeardSettings::write(std::size_t control, HeardValue value)
     } else if (isOfInstrument(control)) {
         writeSetting(Setting::from(control), value.now);
     } else if (control >= automated::firstOfEffects) {
-        const auto [place, setting] = automated::EffectSetting::from(control);
-        writeToEffect(heardRack.effects[place], setting, value);
+        const auto setting = automated::EffectSetting::from(control);
+        HeardEffect& effect = setting.isOnMaster() ? heardMasterEffects[setting.inItsRow()]
+                                                   : heardRack.effects[setting.inItsRow()];
+        writeToEffect(effect, setting.control, value);
     } else {
         writeToTrack(control - automated::firstOfTracks, value);
     }

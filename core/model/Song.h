@@ -39,6 +39,23 @@ struct TrackSettings {
     friend bool operator==(const TrackSettings&, const TrackSettings&) = default;
 };
 
+/// Which kept sound an instrument belongs to, as the file of its song says it.
+struct SoundOrigin {
+    enum class Place {
+        unknown, ///< Nobody has said it, as in a song from before the files had this.
+        none,    ///< To none that anybody has kept. It can be a built-in one.
+        own,     ///< To one of the person's own sounds.
+        song     ///< To one of the savedSounds.
+    };
+
+    Identity sound{}; ///< Both are those of the instrument. When somebody gives it another sound, this is not about it.
+    Identity origin{};
+    Place place = Place::unknown;
+    std::string name{}; ///< Of the kept sound, for the last two places.
+
+    bool isKept() const { return place == Place::own || place == Place::song; }
+};
+
 /// Everything that is saved in a project file and covered by undo.
 ///
 /// Change a song through Editor in core/edit, never directly, or undo will miss the change.
@@ -80,6 +97,11 @@ struct Song {
     /// that is there. Not saved, and left out of ==, but Undo brings it back.
     Uncompared<std::array<std::optional<Identity>, allEffectPlaceCount>> effectPresets;
 
+    /// Only right in a song that has just been read or goes to be written. In between, kept sounds get other names, and
+    /// only the app knows them. One that is missing here is unknown.
+    Uncompared<std::vector<SoundOrigin>> origins;
+    SoundOrigin originOf(const Instrument&) const;
+
     /// Tells an edit of this song from another song that is opened. Every edit and undo keeps it.
     UncomparedIdentity identity{};
 
@@ -92,7 +114,8 @@ struct Song {
 };
 
 /// True when the two have the same patterns, places, sounds and chosen presets in the same order, and not only equal
-/// ones. When two equal patterns change places, only this shows it.
+/// ones. When two equal patterns change places, only this shows it. So it does when an instrument belongs to another
+/// kept sound.
 bool haveSameIdentities(const Song& one, const Song& other);
 
 /// The instrument that belongs to a track, which counts from 0, while Song::trackLock is on.
