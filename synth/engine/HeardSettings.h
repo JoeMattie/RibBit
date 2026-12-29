@@ -128,7 +128,9 @@ private:
         void write(std::size_t control, HeardValue value);
 
         Mix mix;
-        std::array<TrackSettings, trackCount> switches{}; ///< Only MUTE and SOLO count here.
+        // Of these two, only MUTE and SOLO count here.
+        std::array<TrackSettings, trackCount> switches{};
+        std::array<TrackGroupSettings, rowCount> switchesOfGroups{};
     };
     MixWithSwitches heardMix;
     std::vector<MixWithSwitches> comingMix; ///< The one from mixOfNextStep(). Not in here, or a player gets too large.

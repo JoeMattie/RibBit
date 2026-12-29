@@ -236,7 +236,7 @@ MixSettings SongPlayer::mixToHear(const PlayableSong& song, int frameCount, bool
     const Song& saved = song.song();
     const double stepFrames = sequencer.stepLength(saved);
     if (!isAutomated)
-        return {.faders = fadersOf(saved.tracks, saved.masterVolume),
+        return {.faders = fadersOf(saved),
             .rack = rackOf(saved),
             .stepFrames = stepFrames,
             .masterEffects = chainOf(saved.masterEffects)};

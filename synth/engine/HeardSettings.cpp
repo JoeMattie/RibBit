@@ -347,7 +347,8 @@ void HeardSettings::writeSetting(const Setting& setting, float value)
 void HeardSettings::MixWithSwitches::takeOver(const Song& song)
 {
     switches = song.tracks;
-    mix = {.faders = fadersOf(switches, song.masterVolume),
+    switchesOfGroups = song.trackGroups;
+    mix = {.faders = fadersOf(song),
         .rack = rackOf(song),
         .masterEffects = chainOf(song.masterEffects)};
 }
@@ -383,7 +384,7 @@ void HeardSettings::MixWithSwitches::write(std::size_t control, HeardValue value
         mix.rack.sends[track][automated::placeOf(ofTrack)] = value;
         return;
     }
-    mix.faders.isSilent = silentTracks(switches);
+    mix.faders.isSilent = silentTracks(switches, switchesOfGroups);
 }
 
 bool HeardSettings::hasOtherWave(std::size_t instrument, std::size_t oscillator) const
