@@ -36,6 +36,7 @@ set(tests
     tests/SavedSoundsTest.cpp
     tests/SoundOriginTest.cpp
     tests/TestSongs.cpp
+    tests/TrackGroupsTest.cpp
     tests/TrackLockTest.cpp
     tests/VersionOneTest.cpp
     tests/WaveWidthTest.cpp)

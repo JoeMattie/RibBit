@@ -80,7 +80,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     board.onShowEffect = effectBar.onGoTo = [this](int place) { goTo(place); };
     board.onWayBack = [this] { goBack(); };
     board.masterStrip().beforePutIn = [this] { showSong(); }; // The news of a change may still be on its way.
-    board.masterStrip().onPutIn = [this](int place, const Effect& effect) { putInto(place, effect); };
+    board.masterStrip().onPutIn = [this](int place, const Effect& effect) { putIntoMaster(place, effect); };
 
     context.songChanges.addChangeListener(this);
     context.workspace.addListener(this);
@@ -217,7 +217,7 @@ void MixerPanel::openLargeView(int place)
 {
     showSong(); // The news of a change from elsewhere may still be on its way.
     const auto* kind = mixer::kindOf(effectIn(context.workspace.songOnControls(), place));
-    if (kind == nullptr || kind->makeLargeView == nullptr)
+    if (kind == nullptr || !mixer::opensLarge(*kind, mixer::isOnMaster(place)))
         return;
     auto& view = largeViews[{kind, place}];
     if (view == nullptr) {
@@ -453,6 +453,15 @@ void MixerPanel::putInto(int place, const Effect& effect)
     showSong();
 }
 
+/// On the shelf, JUCE hands the keyboard from a plus to the new pedal in its place. This plus stands far from it.
+void MixerPanel::putIntoMaster(int place, const Effect& effect)
+{
+    const bool hadKeyboard = board.masterStrip().hasFocusAt(place);
+    putInto(place, effect);
+    if (hadKeyboard && cards[place]->isShowing()) // Not when an armed note or a held grid has refused it.
+        cards[place]->grabKeyboardFocus();
+}
+
 /// Moves that follow each other quickly are one step to undo, as long as they are of the same slider.
 void MixerPanel::beginOrGoOn(const juce::Component& slider)
 {
@@ -626,15 +635,21 @@ void MixerPanel::followReverbs(LiveEngine::Clock::time_point now)
             card->swimOn(seconds);
 }
 
-// The dolphins go by the place in the song that is heard, and not by when the mixer looks. So they jump with the song.
+// Their pictures go by the place in the song that is heard, and not by when the mixer looks. So they jump with the
+// song, and stay when it stops.
 void MixerPanel::followPumpers(LiveEngine::Clock::time_point now)
 {
     // Also while none is in view, so that it is right at once when one comes.
     motion.update(context.engine, now, context.heard.delaySeconds());
     const auto& heard = context.heard.heard();
-    const bool dances =
-        heard.state == PlayState::playing && isMakingSound(context.engine, now) && !showsLessMovement();
-    const auto halfSteps = dances ? std::optional{mixer::halfStepsAt(motion.stepNow(heard))} : std::nullopt;
+    const int step = context.workspace.playhead().step;
+    // From Stop on, although the end of the sound can take a moment to the ears.
+    const bool isHeard = context.workspace.isPlaying() && heard.state == PlayState::playing;
+    if (isHeard && isMakingSound(context.engine, now))
+        pumperPictures.play(step, mixer::halfStepsAt(motion.stepNow(heard)));
+    else
+        pumperPictures.stand(step);
+    const auto halfSteps = showsLessMovement() ? std::nullopt : pumperPictures.seen();
     for (auto* card : cards)
         if (card->hasStereo() && shelf.isInView(*card))
             card->danceTo(halfSteps);
