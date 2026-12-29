@@ -228,6 +228,16 @@ HeardPumper asHeard(const Pumper& pumper)
         .isOn = pumper.isOn};
 }
 
+HeardAmp asHeard(const Amp& amp)
+{
+    return {.gain = valueOf(amp.gain),
+        .bass = valueOf(amp.bass),
+        .mid = valueOf(amp.mid),
+        .treble = valueOf(amp.treble),
+        .volume = halvesOf(amp.volume),
+        .isOn = amp.isOn};
+}
+
 HeardFuzz asHeard(const Fuzz& fuzz)
 {
     return {.drive = valueOf(fuzz.drive),

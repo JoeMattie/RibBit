@@ -5,6 +5,7 @@ namespace iconsequence {
 template <typename Content>
 class OwnPresetsOf;
 using OwnPresets = OwnPresetsOf<Instrument>;
+class OwnEffects;
 class OwnSkins;
 class PanelHost;
 class SongDesk;
@@ -56,6 +57,9 @@ struct AppContext {
 
     // The sounds that the person has saved.
     OwnPresets& ownPresets;
+
+    // The presets that the person has saved for the effects.
+    OwnEffects& ownEffects;
 
     // The skins that the person has made.
     OwnSkins& ownSkins;

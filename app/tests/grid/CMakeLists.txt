@@ -48,3 +48,5 @@ iconsequence_app_test(grid SOURCES
     TailEditsTest.cpp
     WheelTest.cpp
     ALONE PlayheadLineTest.cpp RedrawTest.cpp TailTest.cpp)
+# More than the others have: a slow machine at GitHub needed 96 seconds.
+set_tests_properties(app_grid_tests PROPERTIES TIMEOUT 300)

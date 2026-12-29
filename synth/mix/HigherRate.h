@@ -3,6 +3,7 @@
 #include "synth/mix/HalfBand.h"
 
 #include <array>
+#include <cassert>
 #include <cstddef>
 #include <span>
 
@@ -17,10 +18,11 @@ public:
     /// At a rate that is high by itself, two moments for each frame are enough.
     static constexpr std::size_t momentsInFrame(double sampleRate) { return sampleRate < 80000 ? 4 : 2; }
 
-    /// `bend` gets the moments in which it works, to change them where they are.
+    /// `bend` gets the moments in which it works, to change them where they are. There is room for `mostFrames`.
     template <typename Bend>
     void letThrough(std::span<const Lanes> sounds, std::span<Lanes> through, std::size_t moments, Bend bend)
     {
+        assert(sounds.size() <= mostFrames && through.size() >= sounds.size());
         std::array<Lanes, 2 * mostFrames> twice;
         std::array<Lanes, 4 * mostFrames> fourTimes;
         const std::span<Lanes> atTwo = std::span(twice).first(2 * sounds.size());

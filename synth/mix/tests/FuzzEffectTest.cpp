@@ -317,6 +317,7 @@ TEST_CASE("nothing jumps when a setting of the Fuzz changes, or when it is put i
     Settings changed;
     float amountBefore = all;
     float amountAfterwards = all;
+    float mostSharper = 1.5f;
     float cornerOfSlide = 0.004f; // A straight slide of 20 ms has a small one where it begins and where it ends.
     SUBCASE("Drive up") { usual.drive = {0}, changed.drive = {100}; }
     SUBCASE("Drive down") { usual.drive = {100}, changed.drive = {0}; }
@@ -329,6 +330,7 @@ TEST_CASE("nothing jumps when a setting of the Fuzz changes, or when it is put i
     {
         usual = {.drive{10}, .fuzz{100}, .tone{0}, .volume{-12}};
         changed = {.drive{90}, .fuzz{0}, .tone{100}, .volume{12}};
+        mostSharper = 2.2f; // Twice as loud for a moment, until it has measured how loud the new sound is.
     }
     SUBCASE("put in") { amountBefore = 0; }
     SUBCASE("taken out") { amountAfterwards = 0; }
@@ -349,7 +351,7 @@ TEST_CASE("nothing jumps when a setting of the Fuzz changes, or when it is put i
         const float usualCorner = std::max(sharpest(after.subspan(3000, 1000)), sharpest(after.last(4800)));
         const float cornerWithin = sharpest(after.subspan(4000, 4800));
         MESSAGE("values: corner ", cornerWithin / fullLevel, ", usually ", usualCorner / fullLevel);
-        CHECK(cornerWithin < 1.5f * usualCorner + cornerOfSlide * fullLevel);
+        CHECK(cornerWithin < mostSharper * usualCorner + cornerOfSlide * fullLevel);
     }
 }
 
