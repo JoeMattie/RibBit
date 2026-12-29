@@ -352,6 +352,19 @@ TEST_CASE("On, the types of a filter and Sync go into an armed note, also what i
     CHECK(gapOf(reverb, 1).getTextFromValue(gapOf(reverb, 1).getValue()) == "0.5 steps");
     reverb.checkSettingsStay();
 
+    ArmedMixer frozen{Reverb{}};
+    auto& freeze = frozen.effectButton("FX 1 Reverb Freeze");
+    for (const auto& value : {on, off}) {
+        click(*frozen.panel, "FX 1 Reverb Freeze");
+        frozen.deliverChanges();
+        CHECK(frozen.changes() == ControlChanges{{"effect.1.reverb.freeze", value}});
+        CHECK(freeze.getToggleState() == (value == on));
+    }
+    frozen.app.workspace.undo();
+    frozen.deliverChanges();
+    CHECK(freeze.getToggleState());
+    frozen.checkSettingsStay();
+
     ArmedMixer pumper{Pumper{}};
     click(*pumper.panel, "FX 1 Dolphin Jumper (Pumper)");
     click(*pumper.panel, "FX 1 Pumper Speed sync");

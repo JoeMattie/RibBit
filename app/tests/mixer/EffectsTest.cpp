@@ -28,7 +28,7 @@ struct EffectsRig : MixerRig {
 };
 
 const juce::StringArray settingNames{"Left", "Right", "Repeats", "High cut", "Volume"};
-const juce::StringArray reverbSettingNames{"Length", "Gap", "Low cut", "High cut", "Volume"};
+const juce::StringArray reverbSettingNames{"Length", "Gap", "Low cut", "High cut", "Shimmer", "Duck", "Volume"};
 const juce::StringArray compressorSettingNames{"Threshold", "Ratio", "Attack", "Release",
                                                "Gain",      "Mix",   "Sidechain"};
 const juce::StringArray tubeDriveSettingNames{"Drive", "Tone", "Volume"};
@@ -370,7 +370,7 @@ TEST_CASE("a reverb from the list of the plus has its usual settings, and Undo t
     juce::StringArray texts;
     for (const auto& name : reverbSettingNames)
         texts.add(textOf(name == "Gap" ? gapOf(rig, 3) : rig.setting(3, name, "Reverb")));
-    CHECK(texts.joinIntoString(", ") == "1.8 s, 10 ms, 200 Hz, 6.3 kHz, 70%");
+    CHECK(texts.joinIntoString(", ") == "1.8 s, 10 ms, 200 Hz, 6.3 kHz, 0%, 0%, 70%");
 
     rig.app.workspace.undo();
     rig.deliverChanges();
@@ -394,6 +394,8 @@ TEST_CASE("each setting of a reverb changes only what it is called")
           Reverb{.gapSync = true, .gapSteps = ReverbGapSteps{ReverbGapSteps::highest}});
     CHECK(dragUp("Low cut") == Reverb{.lowCut = LowCut{LowCut::highest}});
     CHECK(dragUp("High cut") == Reverb{.highCut = HighCut{HighCut::highest}});
+    CHECK(dragUp("Shimmer") == Reverb{.shimmer = ShimmerAmount{ShimmerAmount::highest}});
+    CHECK(dragUp("Duck") == Reverb{.duck = DuckAmount{DuckAmount::highest}});
     CHECK(dragUp("Volume") == Reverb{.volume = Volume{Volume::highest}});
 }
 
@@ -1203,8 +1205,8 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
     // columns lead to their racks.
     constexpr int inTracks = trackCount * (effectPlaceCount + 4), inGroups = rowCount * (groupPlaceCount + 4);
     CHECK(check(rig.board()) == inTracks + inGroups + 2 + masterPlaceCount + effectPlaceCount + rowCount + 2);
-    // A delay with a glass, a reverb with Sync and a glass, a fuzz, a tremolo with Sync, a filter with three types and
+    // A delay with a glass, a reverb with Sync, Freeze and a glass, a fuzz, a tremolo with Sync, a filter with three types and
     // a glass, a tube drive, a gate, and a compressor with its glass and Edit. Each has On and Remove.
     auto& allOnShelf = *test::find<mixer::EffectCard>(*rig.panel, "FX 1").getParentComponent();
-    CHECK(check(allOnShelf) == 8 + 9 + 6 + 7 + 9 + 5 + 6 + 11);
+    CHECK(check(allOnShelf) == 8 + 12 + 6 + 7 + 9 + 5 + 6 + 11);
 }
