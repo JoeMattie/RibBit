@@ -31,6 +31,8 @@ public:
 
     const juce::OwnedArray<SliderBox>& sendBoxes() const { return sends; } // One for each place.
 
+    static constexpr int widthOfTrack = width - 1; // Four of them leave room for the outline around them.
+
     void resized() override;
 
 private:

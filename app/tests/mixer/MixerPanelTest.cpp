@@ -623,7 +623,7 @@ TEST_CASE("every control has a name of its own and a tooltip, and as much room f
     for (const char* tracks : {"1-4", "5-8", "9-12", "13-16"})
         strips.add("Tracks " + juce::String(tracks));
     for (const auto& strip : strips) {
-        check(rig.fader(strip), rig.fader(strip).getTooltip(), 18);
+        check(rig.fader(strip), rig.fader(strip).getTooltip(), strip.startsWith("Track ") ? 17 : 18);
         check(rig.number(strip), rig.number(strip).getTooltip(), 36);
         if (strip == "Master")
             continue;
