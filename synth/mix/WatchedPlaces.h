@@ -70,23 +70,27 @@ private:
 struct LoudnessIntoDelays {
     std::array<float, allEffectPlaceCount> left{};
     std::array<float, allEffectPlaceCount> right{};
+    /// The share of the echoes that Duck takes away at this moment, from 0 to 1. The echoes heard now are that much
+    /// quieter, not those of the sound that goes in now.
+    std::array<float, allEffectPlaceCount> heldBack{};
 
     friend bool operator==(const LoudnessIntoDelays&, const LoudnessIntoDelays&) = default;
 };
 
-/// The same as WatchedPlaces, with a number for each side.
+/// The same as WatchedPlaces, with several numbers for each place.
 class WatchedDelays {
 public:
     void watch(bool areOnScreen);
     bool areWatched() const { return left.areWatched(); }
-    LoudnessIntoDelays take() { return {left.take(), right.take()}; }
+    LoudnessIntoDelays take() { return {left.take(), right.take(), heldBack.take()}; }
 
-    void show(std::size_t place, LoudnessOfSides loudestOfBlock);
+    void show(std::size_t place, LoudnessOfSides loudestOfBlock, float heldBackNow);
     void clear();
 
 private:
     WatchedPlaces left;
     WatchedPlaces right;
+    WatchedPlaces heldBack;
 };
 
 } // namespace iconsequence

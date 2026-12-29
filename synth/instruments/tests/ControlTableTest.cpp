@@ -255,6 +255,23 @@ TEST_CASE("the speeds of the arpeggiator go from slow to fast, and those that ca
                        "5_per_2_steps 5_per_step ");
 }
 
+TEST_CASE("the speeds of the LFO go from 32 steps to a quarter of one, and those that came later are marked")
+{
+    std::string laterOnes;
+    double before = 33;
+    const auto lengths = controlInfo(Control::lfoSteps).choices;
+    for (const ControlChoice& length : lengths) {
+        CAPTURE(length.id);
+        laterOnes += length.cameLater ? std::string(length.id) + ' ' : "";
+        CHECK(length.amount < before);
+        before = length.amount;
+    }
+    CHECK(laterOnes == "0.33_steps 0.25_steps ");
+    CHECK(lengths[lengths.size() - 3].amount == 0.5);
+    CHECK(lengths[lengths.size() - 2].amount == 1.0 / 3); // Not rounded, whatever its id says.
+    CHECK(lengths.back().amount == 0.25);
+}
+
 TEST_CASE("Speed starts with one pitch in a step, and a sound from a file that lacks it has four")
 {
     const ControlInfo& speed = controlInfo(Control::arpeggioSpeed);
