@@ -1,5 +1,6 @@
 #include "core/edit/SongCommands.h"
 
+#include "core/edit/EffectGoalCommands.h"
 #include "core/edit/NewPattern.h"
 #include "core/edit/Refused.h"
 #include "core/model/Racks.h"
@@ -337,8 +338,10 @@ Command setEffectAt(int place, Effect effect)
                 if (!canStandIn(effect, rackOf(place)))
                     return refused("This effect is only for Master.");
                 Effect& there = effectAt(song, place);
-                if (there.index() != effect.index())
+                if (there.index() != effect.index()) {
                     song.effectPresets.value.at(place).reset(); // It was for the other kind.
+                    forgetGoalsOf(song, place);
+                }
                 there = effect;
                 return Done{};
             }};

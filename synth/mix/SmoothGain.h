@@ -53,6 +53,7 @@ public:
     float now() const { return current; }
     float target() const { return aim; }
     bool isStill() const { return framesLeft == 0; }
+    int framesToGo() const { return framesLeft; }
 
     float next()
     {
