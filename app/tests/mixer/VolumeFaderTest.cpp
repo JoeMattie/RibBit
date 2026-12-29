@@ -310,7 +310,11 @@ struct TwoWays {
             fader->setVisible(true);
     }
 
-    static juce::Image pictureOf(VolumeFader& fader) { return fader.createComponentSnapshot(fader.getLocalBounds()); }
+    // JUCE itself draws it, so it is the same on every system.
+    static juce::Image pictureOf(VolumeFader& fader, float scale = 1)
+    {
+        return fader.createComponentSnapshot(fader.getLocalBounds(), true, scale, juce::SoftwareImageType{});
+    }
 
     // Without the free space beside the bar.
     static juce::Rectangle<int> drawnIn(const juce::Image& picture)
@@ -353,8 +357,8 @@ TEST_CASE("a fader on its side looks like the upright one, turned so that silenc
                                      std::abs(before.getGreen() - turned.getGreen()),
                                      std::abs(before.getBlue() - turned.getBlue())});
             }
-        constexpr int unlikeInDirect2D = 64; // It rounds a slanted edge coarsely, and not alike in both.
-        CHECK(furthest <= unlikeInDirect2D);
+        constexpr int atSlantedEdges = 64; // They are rounded coarsely, and not alike in both.
+        CHECK(furthest <= atSlantedEdges);
     }
 }
 
@@ -365,7 +369,7 @@ TEST_CASE("at 100% the handle covers the end of the outline, upright and on its 
         CAPTURE(scale);
         const auto pictureOf = [scale](VolumeFader& fader) {
             fader.show(Volume{100});
-            return fader.createComponentSnapshot(fader.getLocalBounds(), true, scale);
+            return TwoWays::pictureOf(fader, scale);
         };
         const auto upright = pictureOf(both.upright), lying = pictureOf(both.lying);
         CHECK(upright.getPixelAt(upright.getWidth() / 2, 0) == look::fixed::meterGround);
