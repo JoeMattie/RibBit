@@ -837,8 +837,13 @@ const Song& Workspace::songWithNote() const
 
 const Song& Workspace::songOnControls() const
 {
-    const Song* asHeard = noteOnControls() ? nullptr : heardControls.over(editor.snapshot());
-    return asHeard ? *asHeard : songWithNote();
+    return noteOnControls() ? songWithNote() : songAsHeard();
+}
+
+const Song& Workspace::songAsHeard() const
+{
+    const Song* asHeard = heardControls.over(editor.snapshot());
+    return asHeard ? *asHeard : editor.song();
 }
 
 void Workspace::refreshHeardControls(HeardPlayhead::Clock::time_point now)

@@ -10,8 +10,8 @@
 
 namespace iconsequence {
 
-/// The songs and sounds that somebody has deleted, by what is in them. So the app does not offer their spare copies,
-/// also not those from an older home folder. This is one small file in the app's private folder.
+/// The songs, sounds and presets that somebody has deleted, by what is in them. So the app does not offer their spare
+/// copies, also not those from an older home folder. This is one small file in the app's private folder.
 ///
 /// It only counts for home folders that nobody has used since then. Turns say this, as in UsedFolder: when somebody
 /// goes back to an older folder that still has the song, it is not given up there.

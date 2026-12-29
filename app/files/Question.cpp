@@ -73,22 +73,39 @@ juce::String dayAndTime(juce::Time time)
     return time.toString(true, true, false);
 }
 
-bool isOwnSound(const std::string& name)
+// What a person makes with the app, in the order in which a text names it.
+struct KindInTexts {
+    const FileKind& file;
+    std::string_view folder; // In the home folder.
+};
+constexpr std::array<KindInTexts, 3> kindsInTexts{
+    {{songFile, songsInHome}, {soundFile, soundsInHome}, {effectFile, effectsInHome}}};
+
+// What has none of the endings counts as a song.
+std::size_t kindOf(const std::string& name)
 {
-    return toText(name).endsWithIgnoreCase(toText(soundFile.ending));
+    for (std::size_t kind = 1; kind < kindsInTexts.size(); ++kind)
+        if (toText(name).endsWithIgnoreCase(toText(kindsInTexts[kind].file.ending)))
+            return kind;
+    return 0;
+}
+
+juce::String nounFor(const std::string& name)
+{
+    return toText(kindsInTexts[kindOf(name)].file.noun);
 }
 
 // "Band/Tour" for "Songs/Band/Tour.rib".
 juce::String shortNameOf(const std::string& nameInHome)
 {
     const auto name = toText(nameInHome).upToLastOccurrenceOf(".", false, false);
-    const auto isInside = name.startsWithIgnoreCase("Songs/") || name.startsWithIgnoreCase("Sounds/");
-    return isInside ? name.fromFirstOccurrenceOf("/", false, false) : name;
+    const auto isIn = [&](const KindInTexts& kind) { return name.startsWithIgnoreCase(toText(kind.folder) + "/"); };
+    return std::ranges::any_of(kindsInTexts, isIn) ? name.fromFirstOccurrenceOf("/", false, false) : name;
 }
 
 juce::String lineFor(const std::string& nameInHome)
 {
-    return shortNameOf(nameInHome) + (isOwnSound(nameInHome) ? " (sound)" : "");
+    return shortNameOf(nameInHome) + (kindOf(nameInHome) == 0 ? "" : " (" + nounFor(nameInHome) + ")");
 }
 
 // The folder inside the home folder that all of these are in, such as "Gigs". Empty when there is no such folder.
@@ -104,34 +121,45 @@ std::string commonFolderOf(const std::vector<std::string>& namesInHome)
     return common;
 }
 
-// What a text calls songs, own sounds, or both, and the folders that they are in or go into.
+// "songs, sounds and presets", with `last` as " and ".
+juce::String listed(juce::StringArray words, const juce::String& last)
+{
+    const auto lastWord = words[words.size() - 1];
+    words.remove(words.size() - 1);
+    return words.isEmpty() ? lastWord : words.joinIntoString(", ") + last + lastWord;
+}
+
+// What a text calls songs, own sounds, presets or several of these, and the folders that they are in or go into.
 class Kinds {
 public:
     explicit Kinds(const std::vector<std::string>& names)
-        : sounds(static_cast<size_t>(std::ranges::count_if(names, isOwnSound))),
-          songs(names.size() - sounds),
-          common(toText(commonFolderOf(names))),
+        : common(toText(commonFolderOf(names))),
           areInUsualFolders(std::ranges::all_of(names, [](const std::string& name) {
-              return name.starts_with(std::string{isOwnSound(name) ? soundsInHome : songsInHome} + "/");
+              return name.starts_with(std::string{kindsInTexts[kindOf(name)].folder} + "/");
           }))
     {
+        for (const auto& name : names)
+            ++numbers[kindOf(name)];
     }
 
-    juce::String one() const { return pick("song", "sound", "song or sound"); }
-    juce::String all() const { return pick("songs", "sounds", "songs and sounds"); }
+    juce::String one() const { return listed(nouns(""), " or "); }
+    juce::String all() const { return listed(nouns("s"), " and "); }
     juce::String count() const
     {
-        const auto countOf = [](size_t number, const char* what) {
-            return juce::String{number} + " " + what + (number == 1 ? "" : "s");
-        };
-        const auto both = countOf(songs, "song") + " and " + countOf(sounds, "sound");
-        return pick(countOf(songs, "song"), countOf(sounds, "sound"), both);
+        return listed(wordsFor([this](std::size_t kind) {
+                          const auto number = numbers[kind];
+                          return juce::String{number} + " " + toText(kindsInTexts[kind].file.noun) +
+                                 (number == 1 ? "" : "s");
+                      }),
+                      " and ");
     }
     juce::String pathIn(const AppFolders& folders) const
     {
-        if (areInUsualFolders)
-            return pick(folders.songs.getFullPathName(), folders.sounds.getFullPathName(),
-                        folders.home.getFullPathName());
+        if (areInUsualFolders) {
+            const std::array<juce::File, kindsInTexts.size()> usual{folders.songs, folders.sounds, folders.effects};
+            const auto here = kindsHere();
+            return (here.size() == 1 ? usual[here.front()] : folders.home).getFullPathName();
+        }
         return (common.isEmpty() ? folders.home : folders.home.getChildFile(common)).getFullPathName();
     }
     // The folder that all of them were in.
@@ -145,7 +173,7 @@ public:
         if (folders.home == folders.homeInDocuments)
             return "the folder " + pathIn(folders);
         if (areInUsualFolders)
-            return "the " + pick("folder Songs", "folder Sounds", "folders Songs and Sounds") + " beside the app";
+            return "the folder" + end() + " " + folderNames() + " beside the app";
         return common.isEmpty() ? "the folder of the app" : "the folder " + quoted(common) + " beside the app";
     }
 
@@ -155,18 +183,39 @@ public:
         if (folders.home == folders.homeInDocuments)
             return pathIn(folders);
         if (areInUsualFolders)
-            return "the " + pick("Songs folder", "Sounds folder", "Songs and Sounds folders") + " beside the app";
+            return "the " + folderNames() + " folder" + end() + " beside the app";
         return target(folders);
     }
 
 private:
-    juce::String pick(const juce::String& forSongs, const juce::String& forSounds, const juce::String& forBoth) const
+    // Without any name it is about songs.
+    std::vector<std::size_t> kindsHere() const
     {
-        return sounds == 0 ? forSongs : songs == 0 ? forSounds : forBoth;
+        std::vector<std::size_t> here;
+        for (std::size_t kind = 0; kind < numbers.size(); ++kind)
+            if (numbers[kind] > 0)
+                here.push_back(kind);
+        return here.empty() ? std::vector<std::size_t>{0} : here;
     }
+    template <typename WordFor>
+    juce::StringArray wordsFor(WordFor wordFor) const
+    {
+        juce::StringArray words;
+        for (const auto kind : kindsHere())
+            words.add(wordFor(kind));
+        return words;
+    }
+    juce::StringArray nouns(const char* ending) const
+    {
+        return wordsFor([&](std::size_t kind) { return toText(kindsInTexts[kind].file.noun) + ending; });
+    }
+    juce::String folderNames() const
+    {
+        return listed(wordsFor([](std::size_t kind) { return toText(kindsInTexts[kind].folder); }), " and ");
+    }
+    juce::String end() const { return kindsHere().size() == 1 ? "" : "s"; }
 
-    size_t sounds;
-    size_t songs;
+    std::array<std::size_t, kindsInTexts.size()> numbers{};
     juce::String common;
     bool areInUsualFolders;
 };
@@ -176,7 +225,8 @@ juce::String oneOrCount(const std::vector<std::string>& names)
 {
     if (names.size() != 1)
         return Kinds{names}.count();
-    return juce::String{isOwnSound(names.front()) ? "the sound " : ""} + quoted(shortNameOf(names.front()));
+    const auto& name = names.front();
+    return (kindOf(name) == 0 ? "" : "the " + nounFor(name) + " ") + quoted(shortNameOf(name));
 }
 
 void addLines(juce::StringArray& all, const ReportLines& some)
@@ -225,19 +275,16 @@ juce::String nameIn(const HomeOfSongs& home, const std::filesystem::path& file)
     return name.isEmpty() || name.startsWith("..") ? placeOf(file) : name.replaceCharacter('\\', '/');
 }
 
-// What a text calls songs and sounds that did not come. Nobody knows what is in a folder that cannot be read.
+// What a text calls songs, sounds and presets that did not come. Nobody knows what is in a folder that cannot be read.
 struct NotOver {
     NotOver(const HomeOfSongs& from, const std::vector<std::filesystem::path>& files)
     {
-        const auto isFile = [](const std::string& name) {
-            return isNamedLike(songFile, name) || isNamedLike(soundFile, name);
-        };
         std::vector<std::string> names;
         for (const auto& file : files) {
             names.push_back(nameIn(from, file).toStdString());
-            lines.add(isFile(names.back()) ? lineFor(names.back()) : toText(names.back()));
+            lines.add(isNamedLikeOurs(names.back()) ? lineFor(names.back()) : toText(names.back()));
         }
-        const auto areFiles = std::ranges::all_of(names, isFile);
+        const auto areFiles = std::ranges::all_of(names, isNamedLikeOurs);
         isOne = areFiles && names.size() == 1;
         const Kinds kinds{names};
         const auto what = isOne      ? "The " + kinds.one() + " " + quoted(shortNameOf(names.front()))
