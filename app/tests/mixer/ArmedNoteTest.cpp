@@ -327,20 +327,6 @@ TEST_CASE("On, the types of a filter and Sync go into an armed note, also what i
             CHECK(filter.effectButton("FX 1 Filter " + each).getToggleState() == (each == name));
     }
     filter.checkSettingsStay();
-    for (const auto& [name, setting, word] : {std::tuple{"24 dB", "slope", "24"},
-                                              {"Sine wave", "shape", "sine"},
-                                              {"Ramp wave", "shape", "ramp"},
-                                              {"Square wave", "shape", "square"},
-                                              {"Random wave", "shape", "random"},
-                                              {"Speed sync", "sync", "off"}}) {
-        CAPTURE(name);
-        ArmedMixer other{TrackFilter{}};
-        click(*other.panel, juce::String{"FX 1 Filter "} + name);
-        other.deliverChanges();
-        CHECK(other.changes() == ControlChanges{{std::string{"effect.1.filter."} + setting, std::string{word}}});
-        CHECK(other.effectButton(juce::String{"FX 1 Filter "} + name).getToggleState() == (std::string{word} != "off"));
-        other.checkSettingsStay();
-    }
 
     ArmedMixer eq{Eq{}};
     click(*eq.panel, "FX 1 on");
@@ -377,6 +363,24 @@ TEST_CASE("On, the types of a filter and Sync go into an armed note, also what i
     auto& waves = shownOf(tremolo, 1, "Speed", "Tremolo");
     CHECK(waves.getTextFromValue(waves.getValue()) == "5 Hz");
     tremolo.checkSettingsStay();
+}
+
+TEST_CASE("24 dB, the waves of Wobble and Sync of a filter go into an armed note")
+{
+    for (const auto& [name, setting, word] : {std::tuple{"24 dB", "slope", "24"},
+                                              {"Sine wave", "shape", "sine"},
+                                              {"Ramp wave", "shape", "ramp"},
+                                              {"Square wave", "shape", "square"},
+                                              {"Random wave", "shape", "random"},
+                                              {"Speed sync", "sync", "off"}}) {
+        CAPTURE(name);
+        ArmedMixer other{TrackFilter{}};
+        click(*other.panel, juce::String{"FX 1 Filter "} + name);
+        other.deliverChanges();
+        CHECK(other.changes() == ControlChanges{{std::string{"effect.1.filter."} + setting, std::string{word}}});
+        CHECK(other.effectButton(juce::String{"FX 1 Filter "} + name).getToggleState() == (std::string{word} != "off"));
+        other.checkSettingsStay();
+    }
 }
 
 TEST_CASE("Ping-pong of a delay goes into an armed note")
