@@ -172,7 +172,7 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     compressor.letThrough(tracks, shown, watchedCompressor, sidechains);
     tubeDrive.letThrough(tracks);
     pumper.letThrough(tracks, place, shown, shownRound, sidechains);
-    gate.letThrough(tracks, shownDoors);
+    gate.letThrough(tracks, shownDoors, sidechains);
     tremolo.letThrough(tracks, place);
     amp.letThrough(tracks, loudestOfAmp);
     fuzz.letThrough(tracks);

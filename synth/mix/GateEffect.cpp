@@ -35,6 +35,13 @@ float levelOf(float left, float right)
     return level < loudestSound ? level : 0.0f;
 }
 
+/// The share of the sound that a shut door takes away.
+float cutOf(float range)
+{
+    constexpr auto full = static_cast<float>(GateRange::highest);
+    return range < full ? 1 - gainOf(-range) : 1.0f;
+}
+
 /// From 0 to 1 without a corner at either end.
 float curve(float way)
 {
@@ -57,6 +64,7 @@ HeardGate withinRanges(HeardGate gate)
     holdInRange<GateAttack>(gate.attack);
     holdInRange<GateHold>(gate.hold);
     holdInRange<GateRelease>(gate.release);
+    holdInRange<GateRange>(gate.range);
     return gate;
 }
 
@@ -93,7 +101,7 @@ void GateEffect::moveTo(const Amounts& amounts)
     for (std::size_t track = 0; track < amounts.size(); ++track) {
         const bool comesIn = !isUsed(amountOf[track]) && amounts[track].now != 0;
         if (comesIn && !isNew)
-            doors[track] = {.way = 1, .opens = true}; // What sounds already must not dip while the door opens.
+            doors[track] = doorOfNewcomer();
         if (isNew)
             amountOf[track].jumpTo(amounts[track].now);
         else if (isIn)
@@ -104,9 +112,19 @@ void GateEffect::moveTo(const Amounts& amounts)
     isNew = false;
 }
 
+GateEffect::Door GateEffect::doorOfNewcomer() const
+{
+    if (hasSidechain())
+        for (std::size_t track = 0; track < doors.size(); ++track)
+            if (isUsed(amountOf[track]))
+                return doors[track];
+    return {.way = 1, .opens = true}; // What sounds already must not dip while the door opens.
+}
+
 void GateEffect::arrive()
 {
     threshold.arrive();
+    cut.arrive();
     for (SmoothGain& amount : amountOf)
         amount.arrive();
 }
@@ -116,6 +134,7 @@ void GateEffect::set(const HeardGate& wanted)
     settings = wanted;
     const HeardGate gate = withinRanges(wanted);
     threshold.follow(gate.threshold, moveFrames);
+    cut.follow({cutOf(gate.range.now), gate.range.slides}, moveFrames);
     // The others count at once. Each door goes on from where it is, so nothing jumps.
     const auto framesOf = [&](HeardValue milliseconds) {
         return static_cast<double>(milliseconds.now) * sampleRate / 1000;
@@ -125,15 +144,22 @@ void GateEffect::set(const HeardGate& wanted)
     releaseStep = static_cast<float>(1 / framesOf(gate.release));
 }
 
-void GateEffect::letThrough(const TrackBlocks& tracks, Opening* shown)
+void GateEffect::letThrough(const TrackBlocks& tracks, Opening* shown, const Sidechains& sidechains)
 {
     const int frames = tracks.front().frames();
+    std::span<const float> sidechain;
+    if (hasSidechain())
+        sidechain = sidechains.levelsOf(
+            static_cast<std::size_t>(settings.sidechain.value() - 1), tracks.front().left.size());
     for (int done = 0; done < frames && isAnyUsed(); done += mostAtOnce) {
         const int count = std::min(mostAtOnce, frames - done);
-        const Frames thresholds = nextThresholds(count);
+        Line line = nextLine(count);
+        if (!sidechain.empty())
+            std::ranges::copy(sidechain.subspan(static_cast<std::size_t>(done), static_cast<std::size_t>(count)),
+                line.levels.begin());
         for (std::size_t track = 0; track < tracks.size(); ++track)
             if (isUsed(amountOf[track]))
-                letThrough(tracks[track].part(done, count), track, thresholds);
+                letThrough(tracks[track].part(done, count), track, line);
         if (shown != nullptr) {
             shown->last = opening();
             shown->most = std::max(shown->most, shown->last);
@@ -147,29 +173,35 @@ float GateEffect::opening() const
     for (std::size_t track = 0; track < doors.size(); ++track)
         if (isUsed(amountOf[track]))
             furthest = std::max(furthest, doors[track].way);
-    return curve(furthest);
+    return 1 - cut.now() * (1 - curve(furthest));
 }
 
-/// What a track has to be louder than in each frame, or its door does not open. As a share of its 0 dB.
-GateEffect::Frames GateEffect::nextThresholds(int count)
+GateEffect::Line GateEffect::nextLine(int count)
 {
-    Frames shares{};
+    Line line;
+    const auto frames = static_cast<std::size_t>(count);
     if (threshold.isStill())
-        shares.fill(gainOf(threshold.now()));
+        line.thresholds.fill(gainOf(threshold.now()));
     else
-        for (float& share : std::span(shares).first(static_cast<std::size_t>(count)))
+        for (float& share : std::span(line.thresholds).first(frames))
             share = gainOf(threshold.next());
-    return shares;
+    for (float& share : std::span(line.cuts).first(frames))
+        share = cut.next();
+    return line;
 }
 
-void GateEffect::letThrough(StereoBlock track, std::size_t number, const Frames& thresholds)
+void GateEffect::letThrough(StereoBlock track, std::size_t number, const Line& line)
 {
+    const bool listensToAnother = hasSidechain();
+    const float zero = listensToAnother ? 1.0f : zeroDecibels[number];
     SmoothGain& amount = amountOf[number];
     Door& door = doors[number];
     Frames changes{}; // What each frame gets on top, as a share of itself.
     for (std::size_t frame = 0; frame < track.left.size(); ++frame) {
-        move(door, levelOf(track.left[frame], track.right[frame]), zeroDecibels[number] * thresholds[frame]);
-        changes[frame] = amount.next() * (curve(door.way) - 1);
+        const float level =
+            listensToAnother ? levelOf(line.levels[frame], 0) : levelOf(track.left[frame], track.right[frame]);
+        move(door, level, zero * line.thresholds[frame]);
+        changes[frame] = line.cuts[frame] * (amount.next() * (curve(door.way) - 1));
     }
     for (std::size_t frame = 0; frame < track.left.size(); ++frame) {
         if (changes[frame] == 0) // An infinite sample would not stay as it is, because 0 times that is no number.
@@ -195,6 +227,7 @@ void GateEffect::startAfresh()
 {
     doors = {};
     threshold.arrive();
+    cut.arrive();
 }
 
 bool GateEffect::isAnyUsed() const

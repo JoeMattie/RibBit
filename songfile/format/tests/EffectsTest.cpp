@@ -296,9 +296,10 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     CHECK(filterGainVersion > groupEffectsVersion); // Releases without them read up to this one.
     CHECK(louderTubeDriveVersion > groupEffectsVersion);
     CHECK(std::min({sidechainVersion, pumperSidechainVersion, pumperBassVersion}) > eqTypesVersion);
+    CHECK(std::min(gateRangeVersion, gateSidechainVersion) > automatedSidechainVersion);
     CHECK(songFile.version
         >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion, pumperSidechainVersion,
-            pumperBassVersion}));
+            pumperBassVersion, gateRangeVersion, gateSidechainVersion}));
     const auto check = [](const Effect& effect, int number, bool isNew) {
         const Song plain = opened(test::sampleSong()).song;
         for (int rack = 0; rack < 3; ++rack) {
@@ -324,6 +325,9 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     check(Pumper{.sidechain = Sidechain{1}}, pumperSidechainVersion, true);
     check(Pumper{.bassOnly = PumperBass{60}}, pumperBassVersion, true);
     check(Pumper{.shift = PumperShift{1}}, std::min(pumperSidechainVersion, pumperBassVersion), false);
+    check(Gate{.range = GateRange{60}}, gateRangeVersion, true);
+    check(Gate{.sidechain = Sidechain{1}}, gateSidechainVersion, true);
+    check(Gate{.release = GateRelease{51}}, std::min(gateRangeVersion, gateSidechainVersion), false);
     CHECK(partsOfStepVersion > sidechainVersion);
     CHECK(songFile.version >= partsOfStepVersion);
     for (int place = 0; place < EchoSteps::count; ++place) {
@@ -699,7 +703,11 @@ TEST_CASE("a song with a gate opens, and is written back as it is")
     CHECK_FALSE(song.report.keepOriginal());
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
     CHECK(song.song.effects[7]
-        == Effect{Gate{GateThreshold{-23}, GateAttack{45}, GateHold{123}, GateRelease{678}, false}});
+        == Effect{Gate{.threshold = GateThreshold{-23},
+            .attack = GateAttack{45},
+            .hold = GateHold{123},
+            .release = GateRelease{678},
+            .isOn = false}});
 }
 
 TEST_CASE("only a song with a gate gets the number of that, also beside a pumper")
@@ -717,12 +725,32 @@ TEST_CASE("only a song with a gate gets the number of that, also beside a pumper
 TEST_CASE("a gate on Master comes back from the file as it was, with the number of the effects there")
 {
     Song song = opened(test::sampleSong()).song;
-    song.masterEffects[1] = Gate{GateThreshold{-23}, GateAttack{45}, GateHold{123}, GateRelease{678}, false};
+    song.masterEffects[1] = Gate{.threshold = GateThreshold{-23}, .hold = GateHold{123}, .isOn = false};
     const std::string text = textOfSong(song);
     CHECK(has(text, numbered(masterEffectsVersion) + ","));
     const OpenedSong again = opened(text);
     CHECK_FALSE(again.report.keepOriginal());
     CHECK(again.song == song);
+}
+
+TEST_CASE("each Range and each Sidechain of a gate comes back from the file, which has them only when they do something")
+{
+    Song song = opened(test::songWithGate()).song;
+    const auto check = [&](int range, int track) {
+        CAPTURE(range);
+        CAPTURE(track);
+        song.effects[7] = Gate{.range = GateRange{range}, .sidechain = Sidechain{track}};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, "\"range\"") == (range < GateRange::highest));
+        CHECK(has(text, "\"sidechain\"") == (track > 0));
+        const OpenedSong again = opened(text);
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    };
+    for (int range = GateRange::lowest; range <= GateRange::highest; ++range)
+        check(range, range % 2);
+    for (int track = 0; track <= trackCount; ++track)
+        check(GateRange::highest, track);
 }
 
 TEST_CASE("the settings of a gate that another program has written wrong are repaired")
@@ -748,6 +776,11 @@ TEST_CASE("the settings of a gate that another program has written wrong are rep
         [](Gate& gate) { gate.release = GateRelease{10}; });
     check("\"release_ms\": 678", "\"release_ms\": null", "release_ms",
         [](Gate& gate) { gate.release = Gate{}.release; });
+    check("\"release_ms\": 678", "\"release_ms\": 678, \"range\": 0", "range",
+        [](Gate& gate) { gate.range = GateRange{1}; });
+    check("\"release_ms\": 678", "\"release_ms\": 678, \"range\": \"half\"", "range", [](Gate&) {});
+    check("\"release_ms\": 678", "\"release_ms\": 678, \"sidechain\": 17", "sidechain",
+        [](Gate& gate) { gate.sidechain = Sidechain{16}; });
     check("\"on\": false", "\"on\": \"no\"", "on", [](Gate& gate) { gate.isOn = true; });
 }
 

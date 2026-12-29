@@ -239,6 +239,8 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&Gate::attack>("gate", "attack_ms", SlideBy::octaves, 1, gateVersion),
     control<&Gate::hold>("gate", "hold_ms", SlideBy::octaves, 1, gateVersion),
     control<&Gate::release>("gate", "release_ms", SlideBy::octaves, 1, gateVersion),
+    control<&Gate::range>("gate", "range", SlideBy::even, 1, gateRangeVersion),
+    control<&Gate::sidechain>("gate", "sidechain", SlideBy::jump, 1, gateSidechainVersion),
     choice<&Tremolo::isOn, offAndOn>("tremolo", "on", tremoloVersion),
     ofTremolo<&Tremolo::steps>("speed_steps", SlideBy::jump),
     ofTremolo<&Tremolo::speed>("speed_hz", SlideBy::octaves, 10),
@@ -262,6 +264,7 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&Maximizer::ceiling>("maximizer", "ceiling", SlideBy::even, 2, maximizerVersion),
     control<&Maximizer::release>("maximizer", "release_ms", SlideBy::octaves, 1, maximizerVersion),
 };
+static_assert(all.back().valueIn != nullptr, "effectControlCount is higher than the number of settings.");
 
 } // namespace
 

@@ -145,7 +145,9 @@ struct HeardGate {
     HeardValue threshold; ///< In decibels. At 0, a sound reaches fullLevel.
     HeardValue attack;    ///< In milliseconds, as all that follow. For the whole way.
     HeardValue hold;
-    HeardValue release; ///< For the whole way back.
+    HeardValue release;                    ///< For the whole way back.
+    HeardValue range{GateRange::highest}; ///< In decibels. The highest is Full.
+    Sidechain sidechain{0};               ///< As in Gate.
     bool isOn = true;
 
     friend bool operator==(const HeardGate&, const HeardGate&) = default;
