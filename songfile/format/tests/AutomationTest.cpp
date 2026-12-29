@@ -216,7 +216,7 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         if (control.kind == "tube_drive")
             wanted = control.setting == "volume" ? louderTubeDriveVersion : tubeDriveVersion;
         if (control.kind == "amp")
-            wanted = ampVersion;
+            wanted = control.setting == "sweet_spot" ? sweetSpotVersion : ampVersion;
         if (control.kind == "fuzz")
             wanted = fuzzVersion;
         if (control.kind == "gate")
