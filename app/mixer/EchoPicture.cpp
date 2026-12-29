@@ -1,5 +1,7 @@
 #include "EchoPicture.h"
+#include "EchoesOfDelay.h"
 #include "EffectSettings.h"
+#include "pedals/SwingForTheEye.h"
 
 #include <cmath>
 
@@ -20,6 +22,12 @@ bool isRepeats(Point point)
     return point == Point::repeatsOfLeft || point == Point::repeatsOfRight;
 }
 
+// The first or the second one on its side.
+EchoOfDelay echoAt(Point point, const Delay& delay)
+{
+    return echoOf(delay, isOfLeft(point), isRepeats(point) ? 2 : 1);
+}
+
 float radiusOf(Point point)
 {
     return isRepeats(point) ? radiusOfRepeats : radiusOfTime;
@@ -30,12 +38,17 @@ EchoSteps timeOf(const Delay& delay, bool isLeft)
     return isLeft ? delay.left : delay.right;
 }
 
+double secondsBetween(LiveEngine::Clock::time_point from, LiveEngine::Clock::time_point to)
+{
+    return std::chrono::duration<double>(to - from).count();
+}
+
 float share(int percent)
 {
     return static_cast<float>(percent) / 100;
 }
 
-// Of the second echo beside the first one. Without any Volume, nobody could move it.
+// Without any Volume, nobody could move the second echo.
 float volumeForRepeats(const Delay& delay)
 {
     constexpr int least = 5;
@@ -95,7 +108,19 @@ LargeView::Settings EchoPicture::settingsOf(Point point) const
 {
     if (isRepeats(point))
         return {"repeats"};
+    if (!changesVolume(point))
+        return {"right"};
     return {isOfLeft(point) ? "left" : "right", "volume"};
+}
+
+bool EchoPicture::changesVolume(Point point) const
+{
+    return point == Point::left || (point == Point::right && !effect().pingPong);
+}
+
+bool EchoPicture::isThere(Point point) const
+{
+    return echoAt(point, effect()).steps <= EchoPlot::steps;
 }
 
 EchoPicture::EchoPicture(const SentHistory& historyToShow) : history(historyToShow)
@@ -108,11 +133,20 @@ juce::String EchoPicture::describe() const
 {
     const auto& now = effect();
     return "Left " + stepsText(now.left) + ", Right " + stepsText(now.right) + ", Repeats " +
-           percentText(now.repeats.value()) + ", Volume " + percentText(now.volume.value());
+           percentText(now.repeats.value()) + ", Volume " + percentText(now.volume.value()) +
+           (now.pingPong ? ", Ping-pong" : "");
 }
 
-void EchoPicture::followSound(bool hasMoved, double)
+void EchoPicture::showHeldBack(float heldBack, LiveEngine::Clock::time_point now)
 {
+    looks.push_front({now, heldBack});
+    while (staysAfter(secondsBetween(looks.back().at, now)) <= 0)
+        looks.pop_back();
+}
+
+void EchoPicture::followSound(bool hasMoved, double secondsOfStepNow)
+{
+    secondsOfStep = secondsOfStepNow;
     if (hasMoved)
         repaint(plot().area().getSmallestIntegerContainer());
 }
@@ -123,12 +157,15 @@ juce::Point<float> EchoPicture::placeOf(Point point) const
 {
     const auto ground = plot();
     const auto& now = effect();
-    const auto volume = share(now.volume.value());
-    const auto level = isRepeats(point) ? volume * share(now.repeats.value()) : volume;
+    const auto echo = echoAt(point, now);
+    const auto level = share(now.volume.value()) * shareOfFirst(now, echo.number);
     const auto height = std::max(ground.heightOf(level), radiusOf(point));
-    const auto widthOfTime = static_cast<float>(timeOf(now, isOfLeft(point)).of(ground.stepWidth()));
-    const auto toSecond = isRepeats(point) ? std::max(widthOfTime, radiusOfTime + radiusOfRepeats) : 0.0f;
-    return {ground.xOf(0) + widthOfTime + toSecond, ground.middle() + (isOfLeft(point) ? -height : height)};
+    float x = ground.xOf(static_cast<float>(echo.steps));
+    if (isRepeats(point)) {
+        const auto first = echoOf(now, isOfLeft(point), 1);
+        x = std::max(x, ground.xOf(static_cast<float>(first.steps)) + radiusOfTime + radiusOfRepeats);
+    }
+    return {x, ground.middle() + (isOfLeft(point) ? -height : height)};
 }
 
 EchoPicture::Hint EchoPicture::hintOf(Point point) const
@@ -139,6 +176,11 @@ EchoPicture::Hint EchoPicture::hintOf(Point point) const
                 "Drag away from the middle for more Repeats. The wheel changes them by 1%.\n"
                 "Double-click to return to " +
                     percentText(fresh.repeats.value()) + "."};
+    if (!changesVolume(point))
+        return {juce::MouseCursor::LeftRightResizeCursor,
+                "Drag to the side to change Right, the time from the echo on the left to this one.\n"
+                "The wheel changes it, too. Double-click to return to " +
+                    stepsText(fresh.right) + "."};
     const juce::String name = isOfLeft(point) ? "Left" : "Right";
     return {juce::MouseCursor::UpDownLeftRightResizeCursor,
             "Drag to the side to change " + name + ", away from the middle for more Volume.\nThe wheel changes only " +
@@ -153,7 +195,8 @@ Delay EchoPicture::withPointOf(Point point, Delay delay, const Delay& other) con
         return delay;
     }
     (isOfLeft(point) ? delay.left : delay.right) = timeOf(other, isOfLeft(point));
-    delay.volume = other.volume;
+    if (changesVolume(point))
+        delay.volume = other.volume;
     return delay;
 }
 
@@ -165,13 +208,16 @@ Delay EchoPicture::movedBy(Point point, const Delay& before, juce::Point<float> 
     auto delay = effect();
     if (isRepeats(point)) {
         const auto volume = volumeForRepeats(before);
-        const auto percent = ground.percentAfter(volume * share(before.repeats.value()), away);
-        delay.repeats = point::nearest<Repeats>(percent / static_cast<double>(volume));
+        const int number = echoAt(point, before).number;
+        const auto percent = ground.percentAfter(volume * shareOfFirst(before, number), away);
+        const auto ofFirst = std::max(0.0, percent / 100 / static_cast<double>(volume));
+        delay.repeats = point::nearest<Repeats>(100 * std::pow(ofFirst, 1.0 / (number - 1)));
         return delay;
     }
     const auto stepsFurther = static_cast<double>(distance.x / ground.stepWidth());
     (isLeft ? delay.left : delay.right) = EchoSteps::nearest(timeOf(before, isLeft).inSteps() + stepsFurther);
-    delay.volume = point::nearest<Volume>(ground.percentAfter(share(before.volume.value()), away));
+    if (changesVolume(point))
+        delay.volume = point::nearest<Volume>(ground.percentAfter(share(before.volume.value()), away));
     return delay;
 }
 
@@ -194,7 +240,8 @@ Delay EchoPicture::steppedBy(Point point, juce::Point<int> way) const
     if (isRepeats(point))
         return turnedBy(point, longer);
     auto delay = turnedBy(point, way.x);
-    delay.volume = point::nearest<Volume>(delay.volume.value() + longer);
+    if (changesVolume(point))
+        delay.volume = point::nearest<Volume>(delay.volume.value() + longer);
     return delay;
 }
 
@@ -215,7 +262,7 @@ void EchoPicture::paint(juce::Graphics& g)
 void EchoPicture::keepUp(const EchoPlot& ground, float scale)
 {
     const auto inHand = pointInHand();
-    const Kept::Source now{effect(), inHand && !isRepeats(*inHand), getLocalBounds(), scale};
+    const Kept::Source now{effect(), inHand && changesVolume(*inHand), getLocalBounds(), scale};
     if (kept.source == now)
         return;
     kept = {now, {}, {}};
@@ -230,19 +277,20 @@ std::vector<EchoPicture::Kept::Echo> EchoPicture::echoesOf(const EchoPlot& groun
     constexpr float lowest = 1.5f; // A lower one could not be seen.
     const auto& delay = effect();
     std::vector<Kept::Echo> all;
-    float level = share(delay.volume.value());
-    const auto time = timeOf(delay, isLeft);
     // Where echoes follow each other quickly, thinner ones still stand apart.
-    const auto width = std::min(EchoPlot::widthOfBar, 0.7f * static_cast<float>(time.of(ground.stepWidth())));
-    for (int number = 1; time.of(number) <= EchoPlot::steps && ground.heightOf(level) >= lowest; ++number) {
-        const auto height = ground.heightOf(level), after = static_cast<float>(time.of(number));
+    const auto gap = echoOf(delay, isLeft, 2).steps - echoOf(delay, isLeft, 1).steps;
+    const auto width = std::min(EchoPlot::widthOfBar, 0.7f * static_cast<float>(gap) * ground.stepWidth());
+    for (int count = 1;; ++count) {
+        const auto echo = echoOf(delay, isLeft, count);
+        const auto height = ground.heightOf(share(delay.volume.value()) * shareOfFirst(delay, echo.number));
+        if (echo.steps > EchoPlot::steps || height < lowest)
+            return all;
+        const auto after = static_cast<float>(echo.steps);
         const juce::Rectangle<float> bar{ground.xOf(after) - width / 2, ground.middle() - (isLeft ? height : 0), width,
                                          height};
-        const auto colour = delay.isOn ? colourOfEcho(number, delay.highCut) : look::fixed::meterMark.darker();
+        const auto colour = delay.isOn ? colourOfEcho(echo.number, delay.highCut) : look::fixed::meterMark.darker();
         all.push_back({isLeft, after, bar, colour, delay.isOn ? inFullLight(bar, colour, scale) : juce::Image{}});
-        level *= share(delay.repeats.value());
     }
-    return all;
 }
 
 void EchoPicture::paintEcho(juce::Graphics& g, const Kept::Echo& echo) const
@@ -250,12 +298,26 @@ void EchoPicture::paintEcho(juce::Graphics& g, const Kept::Echo& echo) const
     constexpr float inTheDark = 0.7f, leastLight = 0.01f;
     g.setColour(onGround(echo.colour, inTheDark));
     g.fillRoundedRectangle(echo.bar, cornerOf(echo.bar));
-    const auto heard = history.at(echo.after);
-    const auto light = lightOf(echo.isLeft ? heard.left : heard.right);
+    const auto light = lightNow(echo);
     if (echo.inFullLight.isNull() || light < leastLight)
         return;
     g.setOpacity(light);
     g.drawImage(echo.inFullLight, echo.bar.expanded(farthestLight));
+}
+
+// As in the tube, what is too fast for the eye shines on: short notes, and Duck between them.
+float EchoPicture::lightNow(const Kept::Echo& echo) const
+{
+    float light = 0;
+    for (const auto& look : looks) {
+        const auto ago = secondsBetween(look.at, looks.front().at);
+        const auto heard = history.at(echo.after + static_cast<float>(ago / secondsOfStep));
+        const auto ofSide = echo.isLeft ? heard.left : heard.right;
+        // With Ping-pong, both sides go in together, half of each.
+        const auto level = effect().pingPong ? (heard.left + heard.right) / 2 : ofSide;
+        light = std::max(light, staysAfter(ago) * lightOf(level * (1 - look.heldBack)));
+    }
+    return light;
 }
 
 // Whoever holds the first point also sees the Volume.
@@ -265,13 +327,14 @@ point::WordsBeside EchoPicture::wordsOf(const EchoPlot& ground, bool isLeft, boo
     const auto first = isLeft ? Point::left : Point::right;
     const auto second = isLeft ? Point::repeatsOfLeft : Point::repeatsOfRight;
     const auto rightOf = [this](Point point) { return placeOf(point).x + radiusOf(point); };
-    const auto time = stepsText(timeOf(now, isLeft));
+    const auto time = stepsText(timeOf(now, isLeft)) + (isLeft || !now.pingPong ? "" : " after L");
     point::WordsBeside words{ground.rowOfWords(isLeft)};
-    if (saysVolume)
+    if (saysVolume && changesVolume(first))
         words.add({{time + "  ", true}, {"Volume "}, {percentText(now.volume.value()), true}}, rightOf(first));
     else
         words.add({{time, true}}, rightOf(first));
-    words.add({{"Repeats "}, {percentText(now.repeats.value()), true}}, rightOf(second));
+    if (isThere(second))
+        words.add({{"Repeats "}, {percentText(now.repeats.value()), true}}, rightOf(second));
     return words;
 }
 

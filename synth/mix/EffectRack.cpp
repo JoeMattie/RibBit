@@ -47,6 +47,7 @@ EffectRack::EffectRack(double sampleRateToUse, int mostFrames)
     , fadeFrames(shortFadeFrames(sampleRate))
     , moveFrames(static_cast<int>(moveSeconds * sampleRate))
     , incoming(2 * static_cast<std::size_t>(mostFrames))
+    , sent(2 * static_cast<std::size_t>(mostFrames))
     , played(static_cast<std::size_t>(effectPlaceCount) * static_cast<std::size_t>(mostFrames))
     , ending(2 * static_cast<std::size_t>(fadeFrames))
     , silence(static_cast<std::size_t>(fadeFrames))
@@ -147,6 +148,7 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     arriveIfQuiet(compressor);
     isQuiet = isQuiet && tubeDrive.isSilent();
     arriveIfQuiet(tubeDrive);
+    isQuiet = isQuiet && pumper.isSilent();
     if (isQuiet)
         pumper.startAfresh();
     arriveIfQuiet(pumper);
@@ -183,9 +185,9 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     fuzz.letThrough(tracks);
 }
 
-/// A pumper and a tremolo go by the song or its notes and not by the sound, so they stay as they are. A compressor goes
-/// by all tracks together. So where a group is quieter, it lets go a little, with its Release. So does a filter with
-/// Follow.
+/// A pumper and a tremolo go by the song or its notes and not by the sound, so their gain stays as it is. A compressor
+/// goes by all tracks together. So where a group is quieter, it lets go a little, with its Release. A filter with Follow
+/// does the same.
 void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>& groupGains)
 {
     std::array<float, trackCount> gains{};
@@ -195,6 +197,7 @@ void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>
     eq.turnDown(gains);
     compressor.turnDown(gain);
     tubeDrive.turnDown(gains);
+    pumper.turnDown(gains);
     gate.turnDown(gains);
     amp.turnDown(gains);
     fuzz.turnDown(gains);
@@ -204,6 +207,7 @@ void EffectRack::Passage::forgetSound()
 {
     filter.turnDown({}, 1);
     eq.turnDown({});
+    pumper.turnDown({});
 }
 
 void EffectRack::addTo(StereoBlock out,
@@ -369,9 +373,15 @@ bool EffectRack::collect(Place& place,
     std::span<float> playedHere)
 {
     in.clear();
-    if (place.isClosed() && playedHere.empty())
+    const bool isListening = !playedHere.empty();
+    if (place.isClosed() && !isListening)
         return false;
-    bool isUsed = false;
+    const StereoBlock ofTracks = twoSides(sent, in.frames());
+    if (isListening)
+        ofTracks.clear();
+    bool isUsed = others.has_value();
+    if (others)
+        add(in, *others);
     for (std::size_t track = 0; track < heard.size(); ++track) {
         SmoothGain& send = place.sends[track];
         if (send.isStill() && send.now() == 0)
@@ -381,17 +391,17 @@ bool EffectRack::collect(Place& place,
             const float now = send.next();
             in.left[frame] += now * heard[track].left[frame];
             in.right[frame] += now * heard[track].right[frame];
+            if (isListening) {
+                ofTracks.left[frame] += now * heard[track].left[frame];
+                ofTracks.right[frame] += now * heard[track].right[frame];
+            }
         }
     }
-    if (!playedHere.empty())
-        keepLouder(playedHere, in);
+    if (isListening)
+        keepLouder(playedHere, ofTracks);
     if (place.isClosed()) {
         in.clear();
         return false;
-    }
-    if (others) {
-        add(in, *others);
-        isUsed = true;
     }
     if (place.entrance.isStill())
         return isUsed;

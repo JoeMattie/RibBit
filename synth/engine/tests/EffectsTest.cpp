@@ -1127,6 +1127,7 @@ TEST_CASE("each Play out of silence sounds the same, although Duck has not let g
         song.masterEffects[0] = ducked;
     }
     Playing playing(song);
+    playing.player.makeRoomFor(song); // Or there would be no delay on Master.
     playing.player.play(startOfSong(song));
     const std::vector<float> first = playing.record(2 * step);
     playing.player.stop();

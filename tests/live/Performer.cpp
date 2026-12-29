@@ -75,7 +75,9 @@ Effect randomEffect(std::mt19937& dice)
             PumperRelease{pick(dice, PumperRelease::lowest, PumperRelease::highest)},
             PumperShape{pick(dice, PumperShape::lowest, PumperShape::highest)},
             PumperShift{pick(dice, PumperShift::lowest, PumperShift::highest)},
-            Sidechain{pick(dice, 0, trackCount)}};
+            Sidechain{pick(dice, 0, trackCount)},
+            pick(dice, 0, 1) == 0 ? std::nullopt
+                                  : std::optional(PumperBass{pick(dice, PumperBass::lowest, PumperBass::highest)})};
     if (pick(dice, 0, 3) == 0)
         return Gate{GateThreshold{pick(dice, GateThreshold::lowest, GateThreshold::highest)},
             GateAttack{pick(dice, GateAttack::lowest, GateAttack::highest)},
@@ -110,7 +112,8 @@ Effect randomEffect(std::mt19937& dice)
             Volume{pick(dice, 0, 100)}, DuckAmount{std::max(0, pick(dice, -100, 100))}};
     return Delay{EchoSteps{pick(dice, 1, 3)}, EchoSteps{pick(dice, 1, 3)}, Repeats{pick(dice, 0, 40)},
         HighCut{pick(dice, HighCut::lowest, HighCut::highest)}, Volume{pick(dice, 0, 100)},
-        DuckAmount{std::max(0, pick(dice, -100, 100))}};
+        DuckAmount{std::max(0, pick(dice, -100, 100))}, pick(dice, 0, 1) == 1,
+        TapeAmount{std::max(0, pick(dice, -100, 100))}};
 }
 
 /// A place of Master can also have a Maximizer, which lets all the rest wait a little.

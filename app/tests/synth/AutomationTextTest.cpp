@@ -46,6 +46,9 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.1.delay.left", 1.0}}) == "FX 1 Delay, Left = 1 step");
     CHECK(linesOf({{"effect.1.delay.left", 1.0 / 3}}) == juce::String::fromUTF8("FX 1 Delay, Left = ⅓ step"));
     CHECK(linesOf({{"effect.1.delay.high_cut", 2500.0}}) == "FX 1 Delay, High cut = 2.5 kHz");
+    CHECK(linesOf({{"effect.1.delay.duck", 40.0}}) == "FX 1 Delay, Duck = 40%");
+    CHECK(linesOf({{"effect.1.delay.tape", 100.0}}) == "FX 1 Delay, Tape = 100%");
+    CHECK(linesOf({{"effect.1.delay.ping_pong", on}}) == "FX 1 Delay, Ping-pong = On");
     CHECK(linesOf({{"effect.8.reverb.length_ms", 1500.0}}) == "FX 8 Reverb, Length = 1.5 s");
     CHECK(linesOf({{"effect.8.reverb.gap_ms", 25.0}}) == "FX 8 Reverb, Gap = 25 ms");
     CHECK(linesOf({{"effect.8.reverb.gap_steps", 1.5}}) == "FX 8 Reverb, Gap = 1.5 steps");
@@ -74,6 +77,10 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.6.pumper.speed_steps", 0.25}}) == juce::String::fromUTF8("FX 6 Pumper, Speed = ¼ step"));
     CHECK(linesOf({{"effect.6.pumper.speed_hz", 2.5}}) == "FX 6 Pumper, Speed = 2.5 Hz");
     CHECK(linesOf({{"effect.6.pumper.sync", off}}) == "FX 6 Pumper, Speed sync = Off");
+    CHECK(linesOf({{"effect.6.pumper.sidechain", 12.0}}) == "FX 6 Pumper, Sidechain = Track 12");
+    CHECK(linesOf({{"effect.6.pumper.sidechain", 0.0}}) == "FX 6 Pumper, Sidechain = Off");
+    CHECK(linesOf({{"effect.6.pumper.bass_only", 123.0}}) == "FX 6 Pumper, Bass only = below 123 Hz");
+    CHECK(linesOf({{"effect.6.pumper.bass_only", 0.0}}) == "FX 6 Pumper, Bass only = Off");
     CHECK(linesOf({{"effect.6.pumper.on", off}}) == "FX 6 Pumper = Off");
     CHECK(linesOf({{"master.effect.2.eq.band.2.gain", 3.5}}) == "Master 2 EQ, band 2 Gain = +3.5 dB");
     CHECK(linesOf({{"master.effect.4.maximizer.loudness", 6.0}}) == "Master 4 Maximizer, Loudness = +6.0 dB");
@@ -475,6 +482,8 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"effect.6.eq.band.2.gain", 1.0}}) == "Gain");
     CHECK(shortTextOf({{"effect.6.eq.band.5.type", std::string("bell")}}) == "Type");
     CHECK(shortTextOf({{"effect.6.delay.on", std::string("off")}}) == "On/Off");
+    CHECK(shortTextOf({{"effect.6.delay.ping_pong", std::string("on")}}) == "Ping");
+    CHECK(shortTextOf({{"effect.6.delay.duck", 50.0}}) == "Duck");
     CHECK(shortTextOf({{"effect.6.pumper.sync", std::string("off")}}) == "Sync");
     CHECK(shortTextOf({{"master.effect.4.maximizer.loudness", 6.0}}) == "Loud");
     CHECK(shortTextOf({{"effect.6.chorus.volume", 1.0}}) == "?");

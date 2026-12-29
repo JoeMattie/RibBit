@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/playback/PlaceInPattern.h"
+#include "synth/mix/BassSplit.h"
 #include "synth/mix/DucksByNotes.h"
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/RoundsInSong.h"
@@ -11,7 +12,9 @@
 #include "synth/mix/WatchedRounds.h"
 
 #include <array>
+#include <cstddef>
 #include <optional>
+#include <span>
 
 namespace iconsequence {
 
@@ -28,8 +31,11 @@ float gainInRound(const Pumper& pumper, double share, double shortest);
 ///
 /// With a Sidechain, it goes by the notes of that track instead, as they are heard, also while the song stands still.
 ///
-/// Where it does nothing, it gives back the exact samples. It holds no sound, and nothing comes later than before. Safe
-/// on the sound thread.
+/// With Bass only, just the bass ducks, and the rest of the sound stays as loud as it is. Then all of a track goes
+/// through a BassSplit as soon as anything of it goes through the pumper. That turns its phase, also between two ducks.
+///
+/// Nothing comes later than before. Without Bass only, it holds no sound and gives back the exact samples where it does
+/// nothing. Safe on the sound thread.
 class PumperEffect {
 public:
     /// The share of each track that goes through, from 0 to 1.
@@ -66,13 +72,31 @@ public:
     /// Whether anything of a track goes through. After leave(), that goes on for a moment.
     bool hasTracks() const;
 
+    /// What still rings in it is this much quieter from now on.
+    void turnDown(const std::array<float, trackCount>& gains);
+
+    /// Whether nothing would come any more without a new sound.
+    bool isSilent() const { return !isRinging; }
+
     /// Whether the sound is whole, so that whatever comes next is not still on its way back.
     bool isAtRest() const { return gain == 1 && ducks.isAtRest(); }
 
 private:
+    static constexpr int mostAtOnce = 32;
+    static constexpr std::size_t tracksInRow = laneCount / 2; ///< They go through a BassSplit side by side.
+
+    /// How the tracks go through their split, for each frame of a short stretch.
+    struct SplitWay {
+        std::span<const float> changes; ///< Of the bass, by the duck.
+        std::array<BassSplit::Point, mostAtOnce> points;
+        std::array<float, mostAtOnce> shares; ///< Of the split, in what is heard.
+    };
+
     void set(const HeardPumper& wanted);
     void moveTo(const Amounts& amounts);
     void letThrough(const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place, int start, int frames);
+    void letThroughSplit(const TrackBlocks& tracks, int start, std::span<const float> changes);
+    void letRowThrough(std::size_t row, const TrackBlocks& tracks, int start, const SplitWay& way);
     float next(const std::optional<PlaceInPattern>& place, int frame);
     float gainUnheard(const std::optional<PlaceInPattern>& place, int frame) const;
     double openness(const PlaceInPattern& place, int frame, const PumperDuck& duck) const;
@@ -83,6 +107,9 @@ private:
     bool hasSidechain() const { return settings.sidechain.value() > 0; }
     double roundFrames() const;
     void passUnheard(int frames);
+    bool isUsed(std::size_t track) const;
+    bool isSplitUsed() const { return !split.isStill() || split.now() != 0; }
+    void followBass(HeardValue hertz);
 
     double sampleRate;
     int moveFrames;
@@ -90,6 +117,7 @@ private:
     bool isIn = false; ///< Until leave().
     HeardPumper settings = asHeard(Pumper{});
     std::array<SmoothGain, trackCount> amountOf;
+    std::array<SmoothGain, trackCount> insideOf; ///< 1 as soon as anything of a track goes through, for the split.
 
     RoundsInSong rounds; ///< Each begins on its beat, whatever the shift is.
     DucksByNotes ducks;  ///< Instead, with a Sidechain.
@@ -101,6 +129,11 @@ private:
     SmoothGain release;
     SmoothGain shape;
     SmoothGain shift;
+
+    SmoothGain split;        ///< 1 with Bass only.
+    SmoothGain splitOctaves; ///< Its frequency, as in BassSplit::Point::at().
+    std::array<BassSplit, trackCount / tracksInRow> splitOfRow;
+    bool isRinging = false; ///< Whether any of them holds something.
 
     float gain = 1;
     bool jumps = true; ///< Nobody hears it now, so the next frame has its gain at once.

@@ -66,8 +66,10 @@ int versionFor(const Effect& effect)
 {
     if (const auto* delay = std::get_if<Delay>(&effect)) {
         const int ofDuck = delay->duck == Delay{}.duck ? effectsVersion : duckVersion;
+        const int ofPingPong = delay->pingPong ? pingPongVersion : effectsVersion;
+        const int ofTape = delay->tape == Delay{}.tape ? effectsVersion : tapeVersion;
         const int ofTimes = delay->left.isWhole() && delay->right.isWhole() ? effectsVersion : partsOfStepVersion;
-        return std::max({ofDuck, ofTimes});
+        return std::max({ofDuck, ofPingPong, ofTape, ofTimes});
     }
     if (const auto* reverb = std::get_if<Reverb>(&effect))
         return reverb->duck == Reverb{}.duck ? reverbVersion : duckVersion;
@@ -89,10 +91,11 @@ int versionFor(const Effect& effect)
         return hasLaterBand(*eq) ? eqTypesVersion : eqVersion;
     if (const auto* drive = std::get_if<TubeDrive>(&effect))
         return drive->volume > oldTopOfTubeDrive ? louderTubeDriveVersion : tubeDriveVersion;
-    if (const auto* pumper = std::get_if<Pumper>(&effect)) {
-        const int ofSidechain = pumper->sidechain == Pumper{}.sidechain ? pumperVersion : pumperSidechainVersion;
-        return std::max(ofSidechain, pumper->steps.isWhole() ? pumperVersion : partsOfStepVersion);
-    }
+    if (const auto* pumper = std::get_if<Pumper>(&effect))
+        return std::max({pumperVersion,
+            pumper->steps.isWhole() ? 0 : partsOfStepVersion,
+            pumper->sidechain == Pumper{}.sidechain ? 0 : pumperSidechainVersion,
+            pumper->bassOnly ? pumperBassVersion : 0});
     if (std::holds_alternative<Gate>(effect))
         return gateVersion;
     if (const auto* tremolo = std::get_if<Tremolo>(&effect))
@@ -385,6 +388,10 @@ void FileWriter::writeEffect(const Delay& delay)
     whole("high_cut", delay.highCut.value());
     whole("volume", delay.volume.value());
     writeDuck(delay.duck);
+    if (delay.pingPong)
+        flag("ping_pong", true);
+    if (delay.tape != Delay{}.tape)
+        whole("tape", delay.tape.value());
     json.endObject();
 }
 
@@ -519,6 +526,8 @@ void FileWriter::writeEffect(const Pumper& pumper)
     whole("shift", pumper.shift.value());
     if (pumper.sidechain != Pumper{}.sidechain) // Older apps do not know this field.
         whole("sidechain", pumper.sidechain.value());
+    if (pumper.bassOnly)
+        whole("bass_only", pumper.bassOnly->value());
     json.endObject();
 }
 

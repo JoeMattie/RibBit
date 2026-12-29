@@ -27,6 +27,8 @@ struct HeardDelay {
     HeardValue highCut;
     HeardValue volume;
     HeardValue duck;
+    bool pingPong = false;
+    HeardValue tape;
     bool isOn = true;
 
     friend bool operator==(const HeardDelay&, const HeardDelay&) = default;
@@ -115,6 +117,7 @@ struct HeardPumper {
     HeardValue shape;
     HeardValue shift;
     Sidechain sidechain{0}; ///< As in Pumper.
+    HeardValue bassOnly{0}; ///< In hertz. 0 is off.
     bool isOn = true;
 
     friend bool operator==(const HeardPumper&, const HeardPumper&) = default;

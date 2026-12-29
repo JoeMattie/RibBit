@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <numbers>
 #include <optional>
 #include <random>
 #include <utility>
@@ -51,7 +52,8 @@ Song songOfSteps(int count)
     return song;
 }
 
-/// Plays a song without any notes, and lets a steady level of 1 go through a pumper. So what comes out is its gain.
+/// Plays a song without any notes, and lets a steady level of 1 go through a pumper. So what comes out is its gain, if
+/// nobody gives it another sound.
 struct Playing {
     explicit Playing(const Pumper& pumper, Song songToPlay = songWithFourPatterns(),
         PlayDirection direction = PlayDirection::forwards)
@@ -81,12 +83,12 @@ struct Playing {
         sequencer.render(song, frames, events);
         if (sequencer.stepsStarted() != stepsBefore)
             stepStarts.push_back({framesPlayed, sequencer.position().step});
-        framesPlayed += frames;
-
         const TrackBlocks tracks = buffers.blocks(frames);
         for (const StereoBlock& track : tracks)
             for (const auto side : {track.left, track.right})
-                std::ranges::fill(side, level);
+                for (std::size_t frame = 0; frame < side.size(); ++frame)
+                    side[frame] = level * goingIn(framesPlayed + static_cast<int>(frame));
+        framesPlayed += frames;
         const auto place = sequencer.state() == PlayState::playing
             ? std::optional(sequencer.placeSince(song, frames))
             : std::nullopt;
@@ -148,7 +150,20 @@ struct Playing {
     bool isOnScreen = false;
     Squash shown;
     WatchedRound round;
+    std::function<float(int)> goingIn = [](int) { return 1.0f; };
 };
+
+/// How loud a tone comes out during a long duck.
+float loudnessInDuck(double hertz, const Pumper& pumper, float amount)
+{
+    Playing playing(pumper);
+    playing.amounts = allTracks(amount);
+    playing.goingIn = [=](int frame) {
+        return static_cast<float>(std::sin(2 * std::numbers::pi * hertz * frame / sampleRate));
+    };
+    playing.play(12000);
+    return std::ranges::max(playing.play(24000));
+}
 
 /// The frames at which the sound is down.
 std::vector<int> ducksIn(const Sound& sound, float down)
@@ -1042,4 +1057,88 @@ TEST_CASE("the screen gets each note of the chosen track, and the place in a rou
     playing.keys.set(kick);
     playing.play(32);
     CHECK(playing.round.look().hits == 3);
+}
+
+TEST_CASE("with Bass only, the bass ducks and the rest stays as loud as it is, for each amount of a track")
+{
+    // The sound is down for a second.
+    Pumper pumper{.sync = false, .speed = PumperSpeed{5}, .depth = PumperDepth{100}, .hold = PumperHold{50}};
+    pumper.bassOnly = PumperBass{150};
+    for (const float amount : {0.25f, 0.5f, 1.0f}) {
+        CAPTURE(amount);
+        const auto isAbout = [](float loudness) { return doctest::Approx(loudness).epsilon(0.01); };
+        CHECK(loudnessInDuck(37.5, pumper, amount) + 1 == isAbout(1 - amount + 1));
+        CHECK(loudnessInDuck(150, pumper, amount) == isAbout(1 - amount / 2));
+        CHECK(loudnessInDuck(600, pumper, amount) == isAbout(1));
+    }
+    pumper.depth = PumperDepth{0};
+    for (const double hertz : {37.5, 150.0, 600.0})
+        CHECK(loudnessInDuck(hertz, pumper, 0.5f) == doctest::Approx(1).epsilon(0.01));
+}
+
+TEST_CASE("20 ms after Bass only is taken away, the pumper gives the exact samples of one that never had it")
+{
+    Playing playing(Pumper{.bassOnly = PumperBass{100}}), other(Pumper{});
+    playing.play(step + 77);
+    other.play(step + 77);
+    playing.settings.bassOnly = {0};
+    CHECK(playing.play(960) != other.play(960));
+    CHECK(playing.play(beat) == other.play(beat));
+    CHECK(playing.effect.isSilent());
+}
+
+TEST_CASE("with Bass only, a sound rings on for a moment when it ends, unless somebody ends that too")
+{
+    Playing playing(Pumper{.bassOnly = PumperBass{60}});
+    playing.goingIn = [](int frame) { return frame < step ? 1.0f : 0.0f; };
+    playing.play(step + 10);
+    CHECK_FALSE(playing.effect.isSilent());
+    SUBCASE("by itself") { playing.play(4800); }
+    SUBCASE("at once") { playing.effect.turnDown({}); }
+    CHECK(playing.effect.isSilent());
+}
+
+TEST_CASE("with Bass only, the tracks leave the pumper in 20 ms without a jump, whatever the size of the blocks is")
+{
+    const auto leaving = [](int mostFrames) {
+        Playing playing(Pumper{.depth = PumperDepth{100}, .release = PumperRelease{98}, .bassOnly = PumperBass{500}});
+        playing.play(step);
+        playing.amounts = allTracks(0);
+        return playing.play(step, mostFrames);
+    };
+    const Sound sound = leaving(512);
+    CHECK(sound[900] != 1);
+    CHECK(sound[960] == 1);
+    CHECK(steepest(sound) < 1.0f / 500);
+    CHECK(leaving(1) == sound);
+    CHECK(leaving(333) == sound);
+}
+
+TEST_CASE("Bass only gives the same samples in blocks of any size, also after a sound that ends")
+{
+    const auto play = [](int mostFrames) {
+        Playing playing(Pumper{.bassOnly = PumperBass{60}});
+        playing.goingIn = [](int frame) { return frame % 3001 < 100 ? 0.001f : 0.0f; };
+        return playing.play(beat, mostFrames);
+    };
+    const Sound sound = play(512);
+    CHECK(std::ranges::count(sound, 0.0f) > beat / 4); // The rest of each sound is forgotten before the next one.
+    CHECK(play(1) == sound);
+    CHECK(play(333) == sound);
+}
+
+TEST_CASE("Bass only gives the same samples in blocks of any size, also while its frequency moves")
+{
+    const auto play = [](int mostFrames) {
+        Playing playing(Pumper{.bassOnly = PumperBass{200}});
+        playing.goingIn = [](int frame) { return static_cast<float>(frame % 97) / 97; };
+        Sound sound = playing.play(step + 100, mostFrames);
+        playing.settings.bassOnly = {400};
+        const Sound more = playing.play(beat, mostFrames);
+        sound.insert(sound.end(), more.begin(), more.end());
+        return sound;
+    };
+    const Sound sound = play(512);
+    CHECK(play(64) == sound);
+    CHECK(play(333) == sound);
 }

@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
+#include <span>
 #include <utility>
 
 namespace iconsequence {
@@ -13,13 +15,18 @@ constexpr double moveSeconds = 0.02;      // As for a fader.
 constexpr double shortestJump = 0.004;    // From whole to silent, after whatever makes it jump.
 constexpr double shortestWay = 0.006;     // Down or back. The S-curve is then as steep as such a jump.
 constexpr double secondsAfterStop = 0.15; // A quicker return would sound like a bump in the last notes.
-constexpr int mostAtOnce = 32;
 constexpr double secondsShown = 0.02; // Or a picture of a low note would show each of its waves.
 
-/// Whether any of a track goes through.
-bool isUsed(const SmoothGain& amount)
+bool isOpen(const SmoothGain& gain)
 {
-    return !amount.isStill() || amount.now() != 0;
+    return !gain.isStill() || gain.now() != 0;
+}
+
+/// Begins and ends slowly. The filters of the split take a few samples until a sound that comes in out of nothing is
+/// there, and a straight way would let some of that be heard.
+float softly(float way)
+{
+    return way * way * (3 - 2 * way);
 }
 
 /// Silence has no number of decibels, so it counts as 100. A gain can be a hair below 0 while Depth slides to 100%.
@@ -102,9 +109,17 @@ void PumperEffect::leave()
     moveTo({});
 }
 
+bool PumperEffect::isUsed(std::size_t track) const
+{
+    return isOpen(amountOf[track]) || (isSplitUsed() && isOpen(insideOf[track]));
+}
+
 bool PumperEffect::hasTracks() const
 {
-    return std::ranges::any_of(amountOf, isUsed);
+    for (std::size_t track = 0; track < trackCount; ++track)
+        if (isUsed(track))
+            return true;
+    return false;
 }
 
 void PumperEffect::set(const HeardPumper& wanted)
@@ -123,6 +138,19 @@ void PumperEffect::set(const HeardPumper& wanted)
     shift.follow(shares.shift, moveFrames);
     if (!hasSidechain())
         ducks.startAfresh();
+    followBass(wanted.bassOnly);
+}
+
+void PumperEffect::followBass(HeardValue hertz)
+{
+    if (hertz.now > 0) {
+        const HeardValue octaves{std::log2(withinRange<PumperBass>(hertz).now), hertz.slides};
+        if (isSplitUsed())
+            splitOctaves.follow(octaves, moveFrames);
+        else
+            splitOctaves.jumpTo(octaves.now);
+    }
+    split.moveTo(hertz.now > 0 ? 1.0f : 0.0f, moveFrames);
 }
 
 double PumperEffect::roundFrames() const
@@ -135,6 +163,11 @@ double PumperEffect::roundFrames() const
 void PumperEffect::moveTo(const Amounts& amounts)
 {
     for (std::size_t track = 0; track < amounts.size(); ++track) {
+        const float isInside = amounts[track].now != 0 ? 1.0f : 0.0f;
+        if (isNew || !isSplitUsed())
+            insideOf[track].jumpTo(isInside);
+        else
+            insideOf[track].moveTo(isInside, moveFrames);
         if (isNew)
             amountOf[track].jumpTo(amounts[track].now);
         else if (isIn)
@@ -147,10 +180,11 @@ void PumperEffect::moveTo(const Amounts& amounts)
 
 void PumperEffect::arrive()
 {
-    for (SmoothGain* setting : {&depth, &attack, &hold, &release, &shape, &shift})
+    for (SmoothGain* setting : {&depth, &attack, &hold, &release, &shape, &shift, &split, &splitOctaves})
         setting->arrive();
-    for (SmoothGain& amount : amountOf)
-        amount.arrive();
+    for (auto* tracks : {&amountOf, &insideOf})
+        for (SmoothGain& track : *tracks)
+            track.arrive();
     jumps = true;
     rounds.startAfresh();
 }
@@ -191,9 +225,10 @@ void PumperEffect::letThrough(const TrackBlocks& tracks,
 void PumperEffect::letThrough(
     const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place, int start, int frames)
 {
-    if (std::ranges::none_of(amountOf, isUsed)) {
+    if (!hasTracks()) {
         gain = 1;
         jumps = true;
+        turnDown({}); // What it still holds would be heard much later.
         if (hasSidechain())
             passUnheard(frames);
         return;
@@ -202,8 +237,11 @@ void PumperEffect::letThrough(
     for (int frame = 0; frame < frames; ++frame)
         changes[static_cast<std::size_t>(frame)] = next(place, start + frame) - 1;
 
+    if (isSplitUsed())
+        return letThroughSplit(tracks, start, std::span(changes).first(static_cast<std::size_t>(frames)));
+    turnDown({});
     for (std::size_t track = 0; track < tracks.size(); ++track) {
-        if (!isUsed(amountOf[track]))
+        if (!isUsed(track))
             continue;
         const StereoBlock block = tracks[track].part(start, frames);
         for (std::size_t frame = 0; frame < block.left.size(); ++frame) {
@@ -211,6 +249,82 @@ void PumperEffect::letThrough(
             block.left[frame] += change * block.left[frame];
             block.right[frame] += change * block.right[frame];
         }
+    }
+}
+
+/// The same with Bass only, or on the way to it or back. `changes` is what happens to the bass in each frame.
+void PumperEffect::letThroughSplit(const TrackBlocks& tracks, int start, std::span<const float> changes)
+{
+    SplitWay way{.changes = changes};
+    for (std::size_t frame = 0; frame < changes.size(); ++frame) {
+        const bool isSame = frame > 0 && splitOctaves.isStill();
+        way.points[frame] = isSame ? way.points[frame - 1] : BassSplit::Point::at(splitOctaves.next(), sampleRate);
+        way.shares[frame] = softly(split.next());
+    }
+    isRinging = false;
+    for (std::size_t row = 0; row < splitOfRow.size(); ++row) {
+        letRowThrough(row, tracks, start, way);
+        isRinging = isRinging || !splitOfRow[row].isSilent();
+    }
+}
+
+void PumperEffect::letRowThrough(std::size_t row, const TrackBlocks& tracks, int start, const SplitWay& way)
+{
+    BassSplit& splitNow = splitOfRow[row];
+    const std::size_t frames = way.changes.size();
+    std::array<Lanes, mostAtOnce> sounds{}, changes{}, insides{};
+    std::array<bool, laneCount> isLaneUsed{}; // From here on. A track can have left at the end.
+    for (std::size_t lane = 0; lane < laneCount; lane += 2) {
+        const std::size_t track = row * tracksInRow + lane / 2;
+        if (!isUsed(track))
+            continue; // Without a share, the split forgets what these lanes still hold.
+        isLaneUsed[lane] = isLaneUsed[lane + 1] = true;
+        const StereoBlock block = tracks[track].part(start, static_cast<int>(frames));
+        for (std::size_t frame = 0; frame < frames; ++frame) {
+            sounds[frame][lane] = block.left[frame];
+            sounds[frame][lane + 1] = block.right[frame];
+            changes[frame][lane] = changes[frame][lane + 1] = amountOf[track].next() * way.changes[frame];
+            insides[frame][lane] = insides[frame][lane + 1] = way.shares[frame] * softly(insideOf[track].next());
+        }
+    }
+    if (std::ranges::none_of(isLaneUsed, std::identity{})) {
+        splitNow = {};
+        return;
+    }
+    std::array<BassSplit::Parts, mostAtOnce> parts;
+    splitNow.letThrough(std::span(sounds).first(frames), std::span(insides).first(frames),
+        std::span(way.points).first(frames), std::span(parts).first(frames));
+    for (std::size_t frame = 0; frame < frames; ++frame) {
+        const Lanes before = sounds[frame];
+        const float share = way.shares[frame];
+        Lanes after;
+        for (std::size_t lane = 0; lane < laneCount; ++lane) {
+            const float ducking = before[lane] + share * (parts[frame].bass[lane] - before[lane]);
+            after[lane] = before[lane] + insides[frame][lane] * (parts[frame].both[lane] - before[lane])
+                + changes[frame][lane] * ducking;
+        }
+        sounds[frame] = after;
+    }
+    for (std::size_t lane = 0; lane < laneCount; ++lane) {
+        if (!isLaneUsed[lane])
+            continue;
+        const std::size_t track = row * tracksInRow + lane / 2;
+        const StereoBlock block = tracks[track].part(start, static_cast<int>(frames));
+        const std::span<float> side = lane % 2 == 0 ? block.left : block.right;
+        for (std::size_t frame = 0; frame < frames; ++frame)
+            side[frame] = sounds[frame][lane];
+    }
+}
+
+void PumperEffect::turnDown(const std::array<float, trackCount>& gains)
+{
+    if (!isRinging)
+        return;
+    isRinging = false;
+    for (std::size_t row = 0; row < splitOfRow.size(); ++row) {
+        for (std::size_t lane = 0; lane < laneCount; ++lane)
+            splitOfRow[row].turnDown(lane, gains[row * tracksInRow + lane / 2]);
+        isRinging = isRinging || !splitOfRow[row].isSilent();
     }
 }
 
@@ -272,7 +386,7 @@ float PumperEffect::loudestOf(const TrackBlocks& tracks, int start, int frames) 
 {
     float loudest = 0;
     for (std::size_t track = 0; track < tracks.size(); ++track)
-        if (isUsed(amountOf[track]))
+        if (isOpen(amountOf[track]))
             loudest = std::max(loudest, amountOf[track].now() * tracks[track].part(start, frames).loudest());
     return loudest;
 }

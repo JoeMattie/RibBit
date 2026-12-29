@@ -104,6 +104,24 @@ constexpr EffectControl ofPumper(std::string_view setting, SlideBy slides, int p
     return control<member>("pumper", setting, slides, partsInOne, pumperVersion);
 }
 
+/// In hertz. 0 is Off.
+constexpr EffectControl bassOnlyOfPumper{"pumper",
+    "bass_only",
+    0,
+    PumperBass::highest,
+    SlideBy::jump,
+    pumperBassVersion,
+    [](const Effect& effect) -> std::optional<int> {
+        const auto* pumper = std::get_if<Pumper>(&effect);
+        if (pumper == nullptr)
+            return std::nullopt;
+        return pumper->bassOnly ? pumper->bassOnly->value() : 0;
+    },
+    [](Effect& effect, int hertz) {
+        if (auto* pumper = std::get_if<Pumper>(&effect))
+            pumper->bassOnly = hertz > 0 ? std::optional(PumperBass::clamped(hertz)) : std::nullopt;
+    }};
+
 template <std::size_t band, auto member, const auto& words>
 constexpr EffectControl choiceOfBand(std::string_view setting, int songVersion)
 {
@@ -141,12 +159,15 @@ constexpr EffectControl slopeOfBand(std::string_view setting)
     return choiceOfBand<band, &EqBand::slope, slopes>(setting, eqTypesVersion);
 }
 
-constexpr std::array<EffectControl, effectControlCount> all{
+constexpr std::array all{
     choice<&Delay::isOn, offAndOn>("delay", "on"),
     stepLength<&Delay::left>("delay", "left", automatedSettingsVersion),
     stepLength<&Delay::right>("delay", "right", automatedSettingsVersion),
+    choice<&Delay::pingPong, offAndOn>("delay", "ping_pong", pingPongVersion),
     control<&Delay::repeats>("delay", "repeats", SlideBy::even),
     control<&Delay::highCut>("delay", "high_cut", SlideBy::octaves),
+    control<&Delay::tape>("delay", "tape", SlideBy::even, 1, tapeVersion),
+    control<&Delay::duck>("delay", "duck", SlideBy::even, 1, duckVersion),
     control<&Delay::volume>("delay", "volume", SlideBy::even),
     choice<&Reverb::isOn, offAndOn>("reverb", "on"),
     control<&Reverb::length>("reverb", "length_ms", SlideBy::even),
@@ -214,6 +235,8 @@ constexpr std::array<EffectControl, effectControlCount> all{
     ofPumper<&Pumper::release>("release", SlideBy::even),
     ofPumper<&Pumper::shape>("shape", SlideBy::even),
     ofPumper<&Pumper::shift>("shift", SlideBy::even),
+    control<&Pumper::sidechain>("pumper", "sidechain", SlideBy::jump, 1, pumperSidechainVersion),
+    bassOnlyOfPumper,
     choice<&Gate::isOn, offAndOn>("gate", "on", gateVersion),
     control<&Gate::threshold>("gate", "threshold", SlideBy::even, 1, gateVersion),
     control<&Gate::attack>("gate", "attack_ms", SlideBy::octaves, 1, gateVersion),
@@ -242,6 +265,7 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&Maximizer::ceiling>("maximizer", "ceiling", SlideBy::even, 2, maximizerVersion),
     control<&Maximizer::release>("maximizer", "release_ms", SlideBy::octaves, 1, maximizerVersion),
 };
+static_assert(all.size() == effectControlCount); // Two branches that each add some need the sum of both.
 
 } // namespace
 

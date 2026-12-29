@@ -65,8 +65,11 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardDelay::isOn>,
     write<&HeardDelay::left>,
     write<&HeardDelay::right>,
+    write<&HeardDelay::pingPong>,
     write<&HeardDelay::repeats>,
     write<&HeardDelay::highCut>,
+    write<&HeardDelay::tape>,
+    write<&HeardDelay::duck>,
     write<&HeardDelay::volume>,
     write<&HeardReverb::isOn>,
     write<&HeardReverb::length>,
@@ -134,6 +137,8 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardPumper::release>,
     write<&HeardPumper::shape>,
     write<&HeardPumper::shift>,
+    write<&HeardPumper::sidechain>,
+    write<&HeardPumper::bassOnly>,
     write<&HeardGate::isOn>,
     write<&HeardGate::threshold>,
     write<&HeardGate::attack>,
@@ -200,6 +205,8 @@ HeardDelay asHeard(const Delay& delay)
         .highCut = valueOf(delay.highCut),
         .volume = valueOf(delay.volume),
         .duck = valueOf(delay.duck),
+        .pingPong = delay.pingPong,
+        .tape = valueOf(delay.tape),
         .isOn = delay.isOn};
 }
 
@@ -279,6 +286,7 @@ HeardPumper asHeard(const Pumper& pumper)
         .shape = valueOf(pumper.shape),
         .shift = valueOf(pumper.shift),
         .sidechain = pumper.sidechain,
+        .bassOnly = pumper.bassOnly ? valueOf(*pumper.bassOnly) : HeardValue{0},
         .isOn = pumper.isOn};
 }
 
