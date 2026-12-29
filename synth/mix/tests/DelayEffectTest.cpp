@@ -189,14 +189,19 @@ TEST_CASE("the highest Repeats with a loud sound that never ends stays within bo
         .repeats = Repeats{Repeats::highest},
         .highCut = wideOpen,
         .volume = Volume{100}};
+    float highest = 10; // 1 + 0.9 + 0.81 and so on.
     SUBCASE("each side by itself") {}
-    SUBCASE("with Ping-pong") { delay.pingPong = true; }
+    SUBCASE("with Ping-pong")
+    {
+        delay.pingPong = true;
+        highest = 5.263f; // Every other one of them.
+    }
     DelayEffect effect(sampleRate);
     float most = 0;
     for (int second = 0; second < 60; ++second)
         most = std::max(most, loudest(echoesOf(effect, delay, std::vector<float>(48000, 1.0f)).left));
-    CHECK(most > 9.9f);
-    CHECK(most <= 10.01f); // 1 + 0.9 + 0.81 and so on.
+    CHECK(most > 0.99f * highest);
+    CHECK(most <= 1.001f * highest);
 
     int secondsToSilence = 0;
     while (!effect.isSilent() && secondsToSilence < 60) {
