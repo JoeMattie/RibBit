@@ -606,7 +606,7 @@ TEST_CASE("pictures of the effects of four tracks, above their faders and on the
     }
 }
 
-TEST_CASE("pictures of both names of an effect, in the list and in a tooltip")
+TEST_CASE("pictures of both names of an effect, in the list, in a tooltip and in the row")
 {
     AppLook look;
     test::Rig rig;
@@ -618,16 +618,24 @@ TEST_CASE("pictures of both names of an effect, in the list and in a tooltip")
     buttonWithText(page, "Mixer").onClick();
     test::find<juce::Button>(page, "Tracks 13-16 rack").onClick();
     test::letTimeGoBy(300);
-    for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+    const std::array sizes{juce::Point{960, 600}, juce::Point{1280, 800}};
+    const auto keep = [&page](const juce::String& name) {
+        const auto size = juce::String(page.getWidth()) + "x" + juce::String(page.getHeight());
+        keepToLookAt(page, "both-names-" + name + "-" + size + "-sharp", 2.0f);
+    };
+    const auto above = [&page]() -> juce::Button& {
+        return test::find<juce::Button>(page, "Show Tracks 13-16 FX 4 Dolphin Jumper (Pumper)");
+    };
+    const auto showIt = [&above] {
+        above().onClick();
+        test::letTimeGoBy(300);
+    };
+    for (const auto& size : sizes) {
         page.setSize(size.x, size.y);
-        const auto keep = [&](const juce::String& name) {
-            const auto picture = "both-names-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y);
-            keepToLookAt(page, picture + "-sharp", 2.0f);
-        };
-        auto& above = test::find<juce::Button>(page, "Show Tracks 13-16 FX 4 Dolphin Jumper (Pumper)");
+        showIt();
         auto& scaled = *page.getChildComponent(1); // It has the size of the page, whatever that of the window is.
         juce::TooltipWindow tooltips{&scaled};
-        tooltips.displayTip(above.localPointToGlobal(above.getLocalBounds().getCentre()), above.getTooltip());
+        tooltips.displayTip(above().localPointToGlobal(above().getLocalBounds().getCentre()), above().getTooltip());
         keep("tooltip");
         auto& send = test::find<mixer::SliderBox>(page, "Track 1 send to FX 4");
         tooltips.displayTip(send.localPointToGlobal(send.getLocalBounds().getCentre()), send.getTooltip());
@@ -639,6 +647,14 @@ TEST_CASE("pictures of both names of an effect, in the list and in a tooltip")
         keep("list");
         juce::PopupMenu::dismissAllActiveMenus();
         test::letTimeGoBy(300);
+    }
+    showIt();
+    for (const auto& [button, name] : {std::pair{"Preset: On every beat", "presets"}, {"Save preset as", "line"}}) {
+        test::find<juce::Button>(page, button).onClick();
+        for (const auto& size : sizes) {
+            page.setSize(size.x, size.y);
+            keep(name);
+        }
     }
     page.setLookAndFeel(nullptr);
 }

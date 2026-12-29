@@ -2,6 +2,7 @@
 
 #include "../shell/PageWithButtons.h"
 #include "FaderMouse.h"
+#include "mixer/EffectNames.h"
 #include "mixer/MixerPanel.h"
 
 namespace iconsequence::test {
@@ -57,8 +58,14 @@ struct BarPage : PageWithButtons {
         throw std::runtime_error("The row has no " + before.toStdString());
     }
     juce::String inRowAfter(const juce::String& before) { return inRow(before).getTitle().substring(before.length()); }
-    // What the row says, such as "FX 2 Filter".
-    juce::String shown() { return inRowAfter(beforeName); }
+    // Which effect the row shows, such as "FX 2 Filter". It says "FX 2 Hot Toad (Filter)".
+    juce::String shown()
+    {
+        auto words = inRowAfter(beforeName);
+        for (const auto& kind : mixer::effectKinds())
+            words = words.replace(mixer::bothNamesOf(kind), kind.name);
+        return words;
+    }
     juce::Button& nameButton() { return inRow(beforeName); }
     // The columns of the button that have something of the name in them.
     juce::Range<int> drawn()

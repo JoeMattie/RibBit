@@ -109,18 +109,21 @@ TEST_CASE("what is no touch of an effect leaves the row as it is")
     CHECK(rig.shown() == "FX 2 Filter");
 }
 
-TEST_CASE("the row has the plain name of each kind, and says when a place is empty")
+TEST_CASE("the row has both names of each effect, and says when a place is empty")
 {
     BarPage rig;
     for (const auto& kind : mixer::effectKinds()) {
         if (!canStandIn(kind.usual, Rack::tracks)) {
             rig.putOnMaster(1, kind.usual);
-            CHECK(rig.shown() == juce::String{"Master 1 "} + kind.name);
+            CHECK(rig.inRowAfter(beforeName) == "Master 1 " + mixer::bothNamesOf(kind));
             continue;
         }
         rig.putEffect(8, kind.usual);
-        CHECK(rig.shown() == juce::String{"FX 8 "} + kind.name);
+        CHECK(rig.inRowAfter(beforeName) == "FX 8 " + mixer::bothNamesOf(kind));
     }
+    rig.putEffect(8, Compressor{});
+    CHECK(rig.inRowAfter(beforeName) == "FX 8 Shark Bite (Compressor)");
+    CHECK(rig.nameButton().getTooltip().startsWith("FX 8 - Shark Bite (Compressor)"));
     rig.putEffect(8, NoEffect{});
     CHECK(rig.shown() == "FX 8 empty");
 }
@@ -205,7 +208,7 @@ TEST_CASE("the arrows stay within the four places of four tracks, and each four 
     CHECK_FALSE(find(rig.page, previous).isEnabled());
 }
 
-TEST_CASE("each kind has room beside the longest name of a place, which the tooltip has in full")
+TEST_CASE("both names of each effect have room below the longest name of a place, which the tooltip has in full")
 {
     BarPage rig;
     const int place = firstPlaceOf(Rack::group4) + 3;
@@ -215,7 +218,7 @@ TEST_CASE("each kind has room beside the longest name of a place, which the tool
         CHECK(rig.shown() == "Tracks 13-16 FX 4 " + juce::String(kind.name));
         CHECK(rig.nameButton().getTooltip().contains("Tracks 13-16 FX 4"));
         const auto columns = rig.drawn();
-        CHECK(columns.getLength() > rig.nameButton().getWidth() / 3); // How wide the letters are is up to the font.
+        CHECK(columns.getLength() > rig.nameButton().getWidth() / 5); // How wide the letters are is up to the font.
         CHECK(columns.getStart() >= 4);
         CHECK(columns.getEnd() <= rig.nameButton().getWidth() - 4);
     }
@@ -245,7 +248,7 @@ TEST_CASE("the name leads back to an effect that has slid out of view, and a nam
     BarPage rig;
     rig.shelf().slideTo(10'000);
     REQUIRE_FALSE(rig.isWhole(1));
-    rig.clickButton("Effect: FX 1 Delay");
+    rig.clickButton("Effect: FX 1 Lily Echo (Delay)");
     letTimeGoBy(300);
     CHECK(rig.isWhole(1));
     rig.clickButton("Show FX 4");
@@ -355,5 +358,5 @@ TEST_CASE("the keyboard goes to the name when the arrow that has it turns gray")
     REQUIRE(rig.shown() == "FX 2 Filter");
     rig.pressWithReturn(previous);
     CHECK(rig.shown() == "FX 1 Delay");
-    CHECK(find(rig.page, "Effect: FX 1 Delay").hasKeyboardFocus(false));
+    CHECK(find(rig.page, "Effect: FX 1 Lily Echo (Delay)").hasKeyboardFocus(false));
 }

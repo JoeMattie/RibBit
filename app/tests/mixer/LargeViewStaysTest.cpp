@@ -118,7 +118,7 @@ TEST_CASE("a large view stays while presets are chosen for an effect of another 
         test::find(rig.panel->rowOverControls(), button).onClick();
         rig.settle();
     };
-    pressInRow("Effect: Master 2 Compressor");
+    pressInRow("Effect: Master 2 Shark Bite (Compressor)");
     for (const juce::String arrow : {"Next preset", "Next preset", "Previous preset"}) {
         CAPTURE(arrow);
         const Effect before = effectAt(rig.song(), ofMaster);
