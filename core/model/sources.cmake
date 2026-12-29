@@ -5,10 +5,12 @@ set(sources
     Identity.cpp
     Pattern.cpp
     Racks.cpp
+    SendsInUse.cpp
     Song.cpp)
 set(tests
     tests/AutomationTest.cpp
     tests/EffectControlsTest.cpp
     tests/RacksTest.cpp
+    tests/SendsInUseTest.cpp
     tests/SongTest.cpp
     tests/StepLengthTest.cpp)

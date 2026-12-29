@@ -86,7 +86,10 @@ struct Song {
     std::array<TrackSettings, trackCount> tracks{};
     std::array<TrackGroupSettings, rowCount> trackGroups{}; ///< That of a track is at rowOf(track).
     EffectPlaces effects = usualEffects();
-    EffectGoals effectGoals{}; ///< Of the effects above. The commands are in core/edit/EffectGoalCommands.h.
+    // Of the effects above. The commands are in core/edit/EffectGoalCommands.h.
+    EffectGoals effectGoals{};
+    /// Which stand on Send and usually do not, or the other way round. See isOnSend(). False for an empty place.
+    EffectSwitches effectsTurnedAround{};
     MasterPlaces masterEffects{}; ///< For all tracks and effects together, before the master volume.
     Volume masterVolume{100};
 

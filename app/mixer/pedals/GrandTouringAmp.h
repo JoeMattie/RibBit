@@ -4,9 +4,9 @@
 
 namespace iconsequence::mixer {
 
-// "Grand Touring": the inside of an old car for long journeys, with leather, wood and steel. The gear stick switches
-// the amp on and off, and a dial shows how loud it is at this moment.
-inline constexpr int grandTouringAmpWidth = 452;
+// "Grand Touring": the inside of an old car for long journeys, with leather, wood and steel. A lever switches the amp
+// on and off, a dial shows how loud it is at this moment, and a screen says which amplifier it sounds like.
+inline constexpr int grandTouringAmpWidth = 542;
 std::shared_ptr<const PedalDesign> grandTouringAmp();
 
 inline constexpr juce::Range<float> ampDial{-54, 6}; // From the lowest line to the highest, in dB. Red begins at 0.

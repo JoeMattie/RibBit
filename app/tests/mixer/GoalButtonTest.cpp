@@ -28,7 +28,14 @@ struct GoalPage : BarPage {
     }
     juce::Button& box() { return inRow("Routing: "); }
     juce::String says() { return inRowAfter("Routing: "); }
-    EffectGoal goalOf(int place) const { return app.editor.song().effectGoals.at(static_cast<size_t>(place - 1)); }
+    std::optional<EffectGoal> goalOf(int place) const { return iconsequence::goalOf(app.editor.song(), place - 1); }
+    juce::StringArray waysOf(int place) const
+    {
+        juce::StringArray names;
+        for (const auto& way : mixer::waysFor(app.editor.song(), place - 1))
+            names.add(way.name);
+        return names;
+    }
     void send(int from, int to)
     {
         REQUIRE(workspace.change(setEffectGoal(from - 1, ToEffect{to - 1})));
@@ -44,7 +51,7 @@ struct GoalPage : BarPage {
 };
 } // namespace
 
-TEST_CASE("the box beside an effect says Send to for a delay and a reverb, and Insert in gray for all others")
+TEST_CASE("the box beside an effect says Send to for a new delay or reverb, and Insert for all others")
 {
     GoalPage rig;
     CHECK(rig.says() == "Send to Master");
@@ -53,8 +60,8 @@ TEST_CASE("the box beside an effect says Send to for a delay and a reverb, and I
 
     rig.goTo(2);
     CHECK(rig.says() == "Insert");
-    CHECK_FALSE(rig.box().isEnabled());
-    CHECK(rig.box().getTooltip().contains("The tracks go through it, in order."));
+    CHECK(rig.box().isEnabled());
+    CHECK(rig.box().getTooltip().contains("The tracks go through it, in order. Click to choose"));
 
     for (const int place : {firstPlaceOf(Rack::master), firstPlaceOf(Rack::group2)}) {
         CAPTURE(place);
@@ -114,6 +121,119 @@ TEST_CASE("a choice from the list sends a delay into a reverb, and one Undo take
     }
 }
 
+TEST_CASE("an effect on Insert can go on Send and back, and one Undo takes each of it back")
+{
+    GoalPage rig;
+    const juce::String toad = "Hot Toad (Filter)";
+    const juce::String always = "Insert, Send to Master, Send to 1-4, Send to 5-8, Send to 9-12, Send to 13-16, ";
+    CHECK(rig.waysOf(2).joinIntoString(", ") == always + "Send to FX 1, Send to FX 5");
+    CHECK(rig.waysOf(5).joinIntoString(", ") == always + "Send to FX 1");
+    rig.goTo(2);
+    rig.choose("Send to FX 1 - " + echo);
+    CHECK(rig.goalOf(2) == EffectGoal{ToEffect{0}});
+    CHECK(rig.says() == "Send to FX 1");
+    CHECK(rig.waysOf(5).joinIntoString(", ") == always + "Send to FX 1, Send to FX 2");
+    rig.workspace.undo();
+    rig.settle();
+    CHECK_FALSE(rig.goalOf(2).has_value());
+    CHECK(rig.says() == "Insert");
+
+    rig.choose("Send to Master");
+    CHECK(rig.goalOf(2) == EffectGoal{ToMaster{}});
+    CHECK(rig.says() == "Send to Master");
+    rig.goTo(5);
+    rig.choose("Send to FX 2 - " + toad);
+    CHECK(rig.goalOf(5) == EffectGoal{ToEffect{1}});
+    rig.goTo(2);
+    rig.choose("Insert");
+    CHECK(rig.says() == "Insert");
+    CHECK_FALSE(rig.goalOf(2).has_value());
+    CHECK(rig.goalOf(5) == EffectGoal{ToMaster{}}); // Nothing can go into an effect on Insert.
+    rig.workspace.undo();
+    rig.settle();
+    CHECK(rig.says() == "Send to Master");
+    CHECK(rig.goalOf(5) == EffectGoal{ToEffect{1}});
+}
+
+TEST_CASE("a delay and a reverb can go on Insert, and what went into them goes to Master then")
+{
+    GoalPage rig;
+    for (const int place : {1, 5}) {
+        CAPTURE(place);
+        const int other = place == 1 ? 5 : 1;
+        rig.send(other, place);
+        rig.goTo(place);
+        rig.choose("Insert");
+        CHECK(rig.says() == "Insert");
+        CHECK_FALSE(rig.goalOf(place).has_value());
+        CHECK(rig.goalOf(other) == EffectGoal{ToMaster{}});
+        CHECK_FALSE(rig.waysOf(other).contains("Send to FX " + juce::String{place}));
+        rig.workspace.undo();
+        rig.settle();
+        CHECK(rig.says() == "Send to Master");
+        CHECK(rig.goalOf(other) == EffectGoal{ToEffect{place - 1}});
+        rig.workspace.undo(); // Or they would go in a circle.
+        rig.settle();
+    }
+}
+
+TEST_CASE("a pedal and the amounts of the tracks beside it say whether the tracks or a copy of them go through it")
+{
+    GoalPage rig;
+    auto& pedal = find<mixer::EffectCard>(rig.page, "FX 2");
+    auto& send = find<mixer::SliderBox>(rig.page, "Track 3 send to FX 2");
+    const auto isSaidOnBoth = [&](const juce::String& words) {
+        CAPTURE(words);
+        CHECK(pedal.getTooltip().contains(words));
+        CHECK(send.getTooltip().contains(words));
+    };
+    const juce::String through{"Tracks go through this effect"}, copy{"A copy of the tracks goes through this effect"};
+    isSaidOnBoth(through);
+    rig.goTo(2);
+    rig.choose("Send to 5-8");
+    isSaidOnBoth(copy);
+    rig.putEffect(2, Compressor{}); // It stands there as a new one does.
+    isSaidOnBoth(through + " together");
+    rig.choose("Send to Master");
+    isSaidOnBoth(copy);
+    rig.workspace.undo();
+    rig.settle();
+    isSaidOnBoth(through + " together");
+    rig.putEffect(2, Delay{});
+    CHECK_FALSE(send.getTooltip().contains("go through")); // As people expect it.
+    rig.choose("Insert");
+    isSaidOnBoth(through);
+}
+
+TEST_CASE("a delay and a reverb can go to each four tracks, which stand below Master in the list")
+{
+    GoalPage rig;
+    for (const int place : {1, 5}) {
+        CAPTURE(place);
+        rig.goTo(place);
+        for (const auto& way : mixer::waysFor(rig.app.editor.song(), place - 1))
+            CHECK(way.canBeChosen);
+        const auto names = rig.waysOf(place);
+        CHECK(names.joinIntoString(", ") ==
+              "Insert, Send to Master, Send to 1-4, Send to 5-8, Send to 9-12, Send to 13-16, " +
+                  juce::String{place == 1 ? "Send to FX 5" : "Send to FX 1"});
+        for (int group = 0; group < rowCount; ++group) {
+            CAPTURE(group);
+            const auto& name = names[group + 2];
+            rig.choose(name);
+            CHECK(rig.goalOf(place) == EffectGoal{ToGroup{group}});
+            CHECK(rig.says() == name);
+            CHECK(rig.box().getTooltip().contains(name + ", through the effects and the fader of these four tracks."));
+        }
+        rig.workspace.undo();
+        rig.settle();
+        CHECK(rig.goalOf(place) == EffectGoal{ToGroup{2}});
+        CHECK(rig.says() == "Send to 9-12");
+        rig.choose("Send to Master");
+        CHECK(rig.goalOf(place) == EffectGoal{ToMaster{}});
+    }
+}
+
 TEST_CASE("an effect that goes into this one already is gray in the list, which says why")
 {
     GoalPage rig;
@@ -122,11 +242,12 @@ TEST_CASE("an effect that goes into this one already is gray in the list, which 
     rig.send(6, 1); // FX 5 goes into FX 1 through FX 6.
     rig.goTo(1);
     const auto ways = mixer::waysFor(rig.app.editor.song(), 0);
-    REQUIRE(ways.size() == 3);
-    CHECK(ways[0].canBeChosen);
-    for (const size_t other : {1u, 2u}) {
+    REQUIRE(ways.size() == 8);
+    for (size_t each = 0; each < 6; ++each) // Insert, Master and four times four tracks.
+        CHECK(ways[each].canBeChosen);
+    for (const size_t other : {6u, 7u}) {
         CHECK_FALSE(ways[other].canBeChosen);
-        CHECK(ways[other].note == (other == 1 ? "FX 5" : "FX 6") + juce::String{" goes into this effect already."});
+        CHECK(ways[other].note == (other == 6 ? "FX 5" : "FX 6") + juce::String{" goes into this effect already."});
     }
     ListsInside lists{rig.page};
     rig.box().onClick();
