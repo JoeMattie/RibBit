@@ -176,6 +176,7 @@ private:
     void selectionChanged() override;
     void erased() override;
     void playheadMoved() override { refresh(); }
+    void heardControlsMoved() override;
     void modeChanged() override;
     void togglesChanged() override { refresh(); }
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
@@ -186,6 +187,7 @@ private:
     Workspace& workspace;
     Toggles& toggles;
     juce::ChangeBroadcaster& songChanges;
+    const HeardControls::Token showsSilentTracks = workspace.showInPlay(HeardControls::Part::muteAndSolo);
 
     grid::GridLayout places;
     std::optional<GridPress> press;

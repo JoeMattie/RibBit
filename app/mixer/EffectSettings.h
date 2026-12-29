@@ -46,8 +46,7 @@ struct EffectRow {
 
 class LargeView;
 
-// Of an effect that is no pedal, or that makes room for its large view. Eight of these stand on the shelf side by side
-// without sliding.
+// Of an effect that is no pedal. Eight of these stand on the shelf side by side without sliding.
 inline constexpr int boxWidth = 149;
 
 struct EffectKind {
@@ -59,16 +58,17 @@ struct EffectKind {
     // For an effect that has more to show than its place in the rack has room for. A box has the button Edit then, and
     // on a pedal its glass opens the view.
     std::unique_ptr<LargeView> (*makeLargeView)(AppContext&) = nullptr;
-    // All of controlsBehindEdit() in words, for "A right click takes ... out of the note". Null when there is nothing.
-    const char* behindEdit = nullptr;
+    // For an effect with several bands. Its pedal shows one at a time, and has a slider before the others that chooses
+    // it. Each row then has one setting for each band, in their order.
+    int bandCount = 0;
     int width = boxWidth;            // On the shelf.
     const char* shortName = nullptr; // For the head of its box and beside the sends, if the name is too long for these.
     // Null as long as it is only a box with rows.
     std::shared_ptr<const PedalDesign> (*pedal)() = [] { return std::shared_ptr<const PedalDesign>{}; };
 };
 
-// Whether a design has one place for each row of settings and for each button, all that is needed to draw them, and a
-// glass to open the large view of the effect, if there is one.
+// Whether a design has one place for each row of settings and for each button, one for the choice of a band if there
+// are several, all that is needed to draw them, and a glass to open the large view of the effect, if there is one.
 bool fits(const PedalDesign&, const EffectKind&);
 // Null for a kind that stands in a box, also because its design does not fit.
 std::shared_ptr<const PedalDesign> pedalOf(const EffectKind&);
@@ -89,7 +89,8 @@ const EffectSetting* sliderFor(const EffectControl&);
 const EffectControl* controlOf(const Effect&, std::string_view id);
 bool isLit(const EffectButton&, const Effect&);
 
-// What automation notes change about this effect and only its large view shows. In the rack, Edit stands for all of it.
-std::vector<const EffectControl*> controlsBehindEdit(const Effect&);
+// What automation notes change about the bands that the pedal does not show, for an effect with several of them. The
+// band that it shows counts from 0.
+std::vector<const EffectControl*> controlsOfOtherBands(const Effect&, int shownBand);
 
 } // namespace iconsequence::mixer
