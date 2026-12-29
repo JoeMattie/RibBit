@@ -172,3 +172,56 @@ TEST_CASE("chosen folder for presets: one in the usual folder is refused, and so
     rig.answer("Cancel");
     CHECK(rig.presets().places().chosen == juce::File{});
 }
+
+TEST_CASE("chosen folder for presets: the usual one for sounds is refused, and so is the one for presets for sounds")
+{
+    PresetFolderRig rig;
+    rig.start();
+    auto& sounds = *rig.desk.chosenFolders()[2];
+    ChosenFolder* wanted = nullptr;
+    juce::File chosen;
+    juce::String why;
+    SUBCASE("the one for sounds, for presets")
+    {
+        wanted = &rig.presets();
+        chosen = rig.folders.sounds;
+        why = "It is the usual folder for your sounds, so it cannot be used for your presets.";
+    }
+    SUBCASE("a folder of the list of sounds, for presets")
+    {
+        wanted = &rig.presets();
+        chosen = rig.folders.sounds.getChildFile("Drums");
+        why = "It is in the usual folder for your sounds, so it cannot be used for your presets.";
+    }
+    SUBCASE("the one for presets, for sounds")
+    {
+        wanted = &sounds;
+        chosen = rig.folders.effects;
+        why = "It is the usual folder for your presets, so it cannot be used for your sounds.";
+    }
+    SUBCASE("the folder of a kind of effect, for sounds")
+    {
+        wanted = &sounds;
+        chosen = rig.folders.effects.getChildFile("Pumper");
+        why = "It is in the usual folder for your presets, so it cannot be used for your sounds.";
+    }
+    REQUIRE(chosen.createDirectory().wasOk());
+    rig.ChosenFolderRig::choose(*wanted, chosen);
+    CHECK(rig.asked() == "This folder cannot be used.");
+    CHECK(rig.askedText().contains(why));
+    rig.answer("Cancel");
+    CHECK(wanted->places().chosen == juce::File{});
+}
+
+TEST_CASE("chosen folder: sounds and presets can share one that is none of the usual ones")
+{
+    PresetFolderRig rig;
+    rig.start();
+    const auto band = rig.make("Band");
+    rig.ChosenFolderRig::choose(*rig.desk.chosenFolders()[2], band);
+    rig.choose(band);
+    CHECK(rig.asked().isEmpty());
+    CHECK(rig.presets().places().chosen == band);
+    rig.save("Air", Pumper{});
+    CHECK(presetIn(band.getChildFile("Pumper"), "Air").existsAsFile());
+}

@@ -269,6 +269,24 @@ TEST_CASE("everything that the line for a name says can be read, above all that 
     }
 }
 
+TEST_CASE("a new name for a folder in between does not lead the name of a preset to another one")
+{
+    SavingPage rig;
+    rig.pickOwn("Hard");
+    rig.pressWord("Rename");
+    rig.pressWord("Live");
+    rig.pressWord("Rename folder");
+    REQUIRE(rig.typed() == "Live");
+    rig.typeName("Stage");
+    rig.acceptLine();
+    REQUIRE(rig.typed() == "Hard"); // The line for the preset is back.
+
+    rig.choose("Tour");
+    CHECK(rig.preset() == "Tour");
+    CHECK(rig.typed() == "no line");
+    CHECK(rig.shownKept() == "Soft 20, Hard 90, Stage/Tour 60");
+}
+
 TEST_CASE("the arrows step through the open folder")
 {
     SavingPage rig;
