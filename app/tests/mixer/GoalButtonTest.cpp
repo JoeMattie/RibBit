@@ -170,14 +170,17 @@ TEST_CASE("a long name of a preset keeps its remark in the narrow box, and the t
         rig.settle();
         return rig.inRow("Preset: ").getButtonText();
     };
+    const auto dots = juce::String::fromUTF8("\xe2\x80\xa6 (changed)");
     CHECK(show("Wide") == "Wide (changed)");
     CHECK(show("Choir in the big hall") == "Choir in the big hall (changed)");
     const std::string longest = "Long tail for the last chorus and ending"; // No name can be longer.
     const auto shown = show(longest);
     CHECK(shown.startsWith("Long tail for the last"));
-    CHECK(shown.endsWith(juce::String::fromUTF8("\xe2\x80\xa6 (changed)")));
+    CHECK(shown.endsWith(dots));
     CHECK(rig.inRow("Preset: ").getTooltip().startsWith(longest + " (changed)"));
-    const auto oneWord = show("Electroacoustically");
-    CHECK(oneWord.startsWith("Electro"));
-    CHECK(oneWord.endsWith(juce::String::fromUTF8("\xe2\x80\xa6 (changed)")));
+    const auto smaller = show("Electroacoustically"); // Whether it fits depends on the letters of the computer.
+    CHECK((smaller == "Electroacoustically (changed)" || smaller.endsWith(dots)));
+    const auto tooWide = show("Electroencephalographically");
+    CHECK(tooWide.startsWith("Electro"));
+    CHECK(tooWide.endsWith(dots));
 }
