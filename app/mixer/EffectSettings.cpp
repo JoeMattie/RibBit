@@ -100,14 +100,6 @@ struct Notches {
         return juce::roundToInt(highest() * std::log(timesLowest) / std::log(range));
     }
 
-    static juce::String text(int notch)
-    {
-        const int hertz = frequencyAt(notch);
-        if (hertz < 1000)
-            return juce::String(hertz) + " Hz";
-        return (hertz % 1000 == 0 ? juce::String(hertz / 1000) : juce::String(hertz / 1000.0, 1)) + " kHz";
-    }
-
     static constexpr double range = static_cast<double>(Frequency::highest) / Frequency::lowest;
 };
 
@@ -117,14 +109,18 @@ EffectSetting frequency(const char* id, const char* name, const char* explanatio
     using Kind = decltype(kindWith(member));
     using Value = decltype(valueIn(member));
     using Scale = Notches<Value>;
-    return {id,
-            name,
-            explanation,
-            0,
-            Scale::highest(),
-            [](const Effect& effect) { return Scale::of(std::get<Kind>(effect).*member); },
-            [](Effect& effect, int notch) { std::get<Kind>(effect).*member = Value{Scale::frequencyAt(notch)}; },
-            Scale::text};
+    EffectSetting result{
+        id,
+        name,
+        explanation,
+        0,
+        Scale::highest(),
+        [](const Effect& effect) { return Scale::of(std::get<Kind>(effect).*member); },
+        [](Effect& effect, int notch) { std::get<Kind>(effect).*member = Value{Scale::frequencyAt(notch)}; },
+        [](int notch) { return hertzText(Scale::frequencyAt(notch)); }};
+    // The point in the large view of a filter goes to every frequency.
+    result.exactText = [](const Effect& effect) { return hertzText((std::get<Kind>(effect).*member).value()); };
+    return result;
 }
 
 // In milliseconds, about equally far apart for the ear. Each slider has those between its own ends. A song from
@@ -421,6 +417,47 @@ EffectKind gate()
         "Tracks go through this effect"};
 }
 
+// It is in steps, or in hertz without Sync. Each has an amount of its own, as the speed of a pumper.
+EffectRow tremoloSpeed()
+{
+    auto inSteps = setting<&Tremolo::steps>(
+        "speed_steps", "Speed",
+        "The time from one wave to the next. It follows the tempo. Four steps are one beat. In each wave the sound "
+        "gets quieter and comes back",
+        steps);
+    inSteps.isShown = [](const Effect& effect) { return std::get<Tremolo>(effect).sync; };
+    auto inHertz = setting<&Tremolo::speed>(
+        "speed_hz", "Speed", "How many waves there are in a second, whatever the tempo is", tenthsOfHertz);
+    inHertz.isShown = [](const Effect& effect) { return !std::get<Tremolo>(effect).sync; };
+    const EffectButton sync{
+        "sync", "Sync", "Speed sync", "On, Speed is in steps and follows the tempo. Off, it is in hertz."};
+    return {{inSteps, inHertz}, {sync}};
+}
+
+EffectKind tremolo()
+{
+    return {
+        "Tremolo",
+        Tremolo{},
+        {
+            tremoloSpeed(),
+            {{setting<&Tremolo::depth>(
+                "depth", "Depth",
+                "How far the sound goes down between the waves. At 0% nothing changes, at 100% there is silence",
+                percent)}},
+            {{setting<&Tremolo::shape>("shape", "Shape",
+                                       "How the sound moves. At 0% it swings softly, at 100% it is chopped into loud "
+                                       "and quiet",
+                                       percent)}},
+            {{setting<&Tremolo::stereo>("stereo", "Stereo",
+                                        "How much later the right side comes. At 0% both sides move together, at 100% "
+                                        "one side is loud when the other is quiet. Above 50%, a hard Shape cuts off "
+                                        "the beginning of a note on the right",
+                                        percent)}},
+        },
+        "Tracks go through this effect"};
+}
+
 EffectKind maximizer()
 {
     EffectKind result{
@@ -494,8 +531,8 @@ std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
 
 const std::vector<EffectKind>& effectKinds()
 {
-    static const std::vector<EffectKind> kinds{delay(),     reverb(), filter(), eq(),       compressor(),
-                                               tubeDrive(), pumper(), gate(),   maximizer()};
+    static const std::vector<EffectKind> kinds{delay(),     reverb(), filter(), eq(),      compressor(),
+                                               tubeDrive(), pumper(), gate(),   tremolo(), maximizer()};
     return kinds;
 }
 

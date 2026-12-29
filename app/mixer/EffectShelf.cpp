@@ -62,7 +62,7 @@ std::optional<size_t> onlyChange(const AllEffects& before, const AllEffects& now
 // A box has a longer name there, such as Master 4 instead of FX 4. A pedal has room for both.
 int widthOnMaster(const EffectKind& kind)
 {
-    constexpr int more = 12;
+    constexpr int more = 22;
     return kind.width == boxWidth ? boxWidth + more : kind.width;
 }
 } // namespace

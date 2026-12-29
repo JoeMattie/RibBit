@@ -211,6 +211,12 @@ juce::String hertzText(int hertz)
     return thousands.trimCharactersAtEnd("0").trimCharactersAtEnd(".") + " kHz";
 }
 
+int asInText(int hertz)
+{
+    const int step = hertz < 1000 ? 1 : hertz < 10000 ? 10 : 100;
+    return (hertz + step / 2) / step * step;
+}
+
 juce::String gainText(EqGain gain)
 {
     return gainText(gain.value());

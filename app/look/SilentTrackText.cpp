@@ -27,13 +27,13 @@ std::array<bool, trackCount> tracksSilentThroughSolo(const Song& song)
     return silentTracks(tracks, groups);
 }
 
-// Such as "tracks 5-8".
-juce::String nameOfGroup(size_t group)
-{
-    const auto first = static_cast<int>(group) * tracksInPattern + 1;
-    return "tracks " + juce::String{first} + "-" + juce::String{first + tracksInPattern - 1};
-}
 } // namespace
+
+juce::String tracksInRow(int row)
+{
+    const auto first = row * tracksInPattern + 1;
+    return juce::String{first} + "-" + juce::String{first + tracksInPattern - 1};
+}
 
 juce::String whySilent(const Song& song, int track)
 {
@@ -48,7 +48,7 @@ juce::String whySilent(const Song& song, int track)
 
     auto why = trackIs + " muted";
     if (isGroupMuted)
-        why << (isMuted ? ", also together with " : " together with ") << nameOfGroup(group);
+        why << (isMuted ? ", also together with " : " together with ") << "tracks " + tracksInRow(rowOf(track));
     return why + (isThroughSolo ? ", and another track is on solo." : ".");
 }
 
@@ -60,14 +60,19 @@ juce::String describeSilentTracks(const Song& song)
     for (size_t track = 0; track < isSilent.size(); ++track) {
         if (!isSilent[track])
             continue;
-        const auto isMuted = song.tracks[track].mute || song.trackGroups[track / tracksInPattern].mute;
-        auto& alike = !isMuted ? others : isThroughSolo[track] ? mutedWithSolo : muted;
-        alike.add(juce::String{static_cast<int>(track) + 1});
+        const auto number = juce::String{static_cast<int>(track) + 1};
+        if (song.tracks[track].mute)
+            (isThroughSolo[track] ? mutedWithSolo : muted).add(number);
+        else if (isThroughSolo[track])
+            others.add(number);
     }
     if (!muted.isEmpty())
         sentences.add(tracksAre(muted) + " muted.");
     if (!mutedWithSolo.isEmpty())
         sentences.add(tracksAre(mutedWithSolo) + " muted, and another track is on solo.");
+    for (int row = 0; row < rowCount; ++row)
+        if (song.trackGroups.at(static_cast<size_t>(row)).mute) // Whatever the buttons of the tracks do besides.
+            sentences.add("Tracks " + tracksInRow(row) + " are muted together.");
     if (!others.isEmpty())
         sentences.add(tracksAre(others) + silentThroughSolo);
     return sentences.joinIntoString(" ");
