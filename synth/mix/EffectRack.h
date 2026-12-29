@@ -27,6 +27,12 @@
 
 namespace iconsequence {
 
+/// The four tracks of each group, for what goes to them.
+struct GroupsInMix {
+    GroupBlocks into{};   ///< Where it is added to them, before their effects and their volume.
+    TrackBlocks tracks{}; ///< As they are before the volume of their group.
+};
+
 /// The rack of effects that all tracks share. Each place gets a share of every track, and only what its effect makes
 /// of that comes back. Through everything but a delay and a reverb, the tracks go themselves. Safe on the sound thread,
 /// apart from the constructor.
@@ -57,24 +63,36 @@ public:
         const Sidechains& sidechains = {});
 
     /// Adds what comes back from all places. What goes into another place first goes through that one, which adds its
-    /// own sound to it. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
-    /// the length of a step now, also while the song is stopped. The last three are for the screen, if there is one.
+    /// own sound to it. `heard` is each track after its volume, MUTE and SOLO, and after the volume of its group. What
+    /// comes back to its own group takes it from `groups` instead, or that volume would count twice. `stepFrames` is
+    /// the length of a step now, also while the song is stopped. The next three are for the screen, if there is one.
+    /// `groups` may be empty while goesToGroups() says so.
     void addTo(StereoBlock out,
         const TrackBlocks& heard,
         const HeardRack& wanted,
         double stepFrames,
         WatchedPlaces* watchedReverbs = nullptr,
         WatchedSends* watchedSends = nullptr,
-        WatchedDelays* watchedDelays = nullptr);
+        WatchedDelays* watchedDelays = nullptr,
+        const GroupsInMix& groups = {});
 
-    /// Ends what still sounds in here with a short fade, and adds that end to `last`, which is shortFadeFrames() long.
-    /// False when there is none. What begins now sounds the same each time, also in an export.
-    bool end(StereoBlock last);
+    /// Whether anything goes to four tracks with these goals, or is still on its way there.
+    bool goesToGroups(const EffectGoals& goals) const;
+    /// Whether anything still comes to these four tracks without new sound.
+    bool ringsIntoGroup(std::size_t group) const { return ways.ringsIntoGroup(group, silentPlaces()); }
+
+    /// Ends what still sounds in here with a short fade, and adds that end to `last`, or to `lastOfGroups` where it goes
+    /// to four tracks. Each is shortFadeFrames() long. False when there is none. What begins now sounds the same each
+    /// time, also in an export.
+    bool end(StereoBlock last, const GroupBlocks& lastOfGroups = {});
 
     /// The same, because another song is opened. The next block starts with its settings instead of moving there. The
     /// tracks of the song before are quieter from now on by `masterGain` and by `groupGains`, which is what they were
     /// multiplied by after filter().
-    bool leaveSong(StereoBlock last, float masterGain, const std::array<float, rowCount>& groupGains = {1, 1, 1, 1});
+    bool leaveSong(StereoBlock last,
+        float masterGain,
+        const std::array<float, rowCount>& groupGains = {1, 1, 1, 1},
+        const GroupBlocks& lastOfGroups = {});
 
     /// The next block has its sends and amounts at once, because the song starts again and no track sounds. The
     /// compressors begin anew with it, and the gates shut. What rings goes on, and no amount jumps in what it goes
@@ -185,6 +203,8 @@ private:
         bool isSilent() const { return delay.isSilent() && reverb.isSilent(); }
 
         std::array<SmoothGain, trackCount> sends;
+        /// The same for GroupsInMix::tracks. Each track has only one of the two, apart from the way to the other one.
+        std::array<SmoothGain, trackCount> sendsToOwnGroup;
         /// For all that comes in. It is closed while the effect is off, so what the effect still holds rings out. After
         /// an end, what sounds at that moment must not come in with a jump.
         SmoothGain entrance;
@@ -200,14 +220,20 @@ private:
 
     void follow(std::size_t number, const HeardEffect& wanted);
     void followSends(Place& place, std::size_t number, const HeardRack& wanted);
-    int followGoals(const EffectGoals& goals);
+    int followGoals(const HeardRack& wanted);
+    EffectWays::Places silentPlaces() const;
     void addPartTo(StereoBlock out,
         const TrackBlocks& heard,
         double stepFrames,
         WatchedPlaces* watchedReverbs,
         WatchedSends* watchedSends,
-        WatchedDelays* watchedDelays);
-    bool collect(Place& place, const TrackBlocks& heard, std::optional<StereoBlock> others, StereoBlock in);
+        WatchedDelays* watchedDelays,
+        const GroupsInMix& groups);
+    bool collect(Place& place,
+        const TrackBlocks& heard,
+        const TrackBlocks& beforeGroups,
+        std::optional<StereoBlock> others,
+        StereoBlock in);
     void end(std::size_t number);
 
     double sampleRate;

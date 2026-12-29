@@ -17,9 +17,9 @@
 
 namespace iconsequence {
 
-/// The effects of each four tracks together. In a song with any of them, each group goes through its effects as one
-/// sound, and joins the mix after its volume. Without any, the tracks go into the mix one by one, as if this were not
-/// there. So such a song sounds the same as before, sample by sample.
+/// The effects of each four tracks together. In a song with any of them, or where something of the rack goes to four
+/// tracks, each group goes through its effects as one sound, and joins the mix after its volume. Without any, the tracks
+/// go into the mix one by one, as if this were not there. So such a song sounds the same as before, sample by sample.
 ///
 /// A Maximizer makes its group late. Then everything else waits, so that all comes together. Safe on the sound thread,
 /// apart from the constructor and makeRoomFor().
@@ -37,10 +37,12 @@ public:
     int delayFrames(const HeardGroups& wanted) const;
     static int mostDelayFrames(double sampleRate) { return EffectChain::mostDelayFrames(sampleRate, Rack::group1); }
 
-    /// First in each block. `tracks` are as they come out of the effects of the rack, and stay like that. `place` and
-    /// `sidechains` are as in EffectRack::filter().
-    void letThrough(const TrackBlocks& tracks,
-        const HeardGroups& wanted,
+    /// First in each block. `tracks` are as they come out of the effects of the rack, and stay like that. `getsMore` says
+    /// whether anything else goes to a group. That is added to soundOf() next.
+    void begin(const TrackBlocks& tracks, const HeardGroups& wanted, bool getsMore);
+
+    /// Then each group goes through its effects. `place` and `sidechains` are as in EffectRack::filter().
+    void letThrough(const HeardGroups& wanted,
         double stepFrames,
         const std::optional<PlaceInPattern>& place,
         const EffectsOnScreen& onScreen = {},
@@ -48,7 +50,7 @@ public:
 
     /// Whether the groups have gone through their effects in this block. If so, no track goes into the mix by itself.
     bool isInUse() const { return isUsed; }
-    /// What has come out of the effects of this group, for its volume.
+    /// What goes into the effects of this group, and after letThrough() what has come out of them, for its volume.
     StereoBlock soundOf(std::size_t group) { return roomFor(group, blockFrames); }
 
     /// `mix` has what comes back from the effects of the rack, and all tracks when this is not in use. The groups join
@@ -60,15 +62,17 @@ public:
     void addUpSongBefore(const TrackBlocks& earlier);
 
     /// Ends all echoes with a short fade, as EffectChain::end(). `last` is how the mix ends that has gone in so far,
-    /// and it becomes the end of what comes out. `volumes` are those of the groups now.
-    bool end(StereoBlock last, bool isAnything, const Gains& volumes);
+    /// and it becomes the end of what comes out. `lastOfGroups` is the same for what else goes to each group, and is of
+    /// no use afterwards. `volumes` are those of the groups now.
+    bool end(StereoBlock last, bool isAnything, const GroupBlocks& lastOfGroups, const Gains& volumes);
 
     /// The same, because another song is opened. See EffectChain::leaveSong(). `gain` is that of everything after the
     /// groups.
-    bool leaveSong(StereoBlock last, bool isAnything, const Gains& volumes, float gain);
+    bool leaveSong(
+        StereoBlock last, bool isAnything, const GroupBlocks& lastOfGroups, const Gains& volumes, float gain);
 
-    /// See EffectChain::startAfresh(). It is for the tracks as they come in here.
-    void startAfresh(bool ringsBefore);
+    /// See EffectChain::startAfresh(). It is for what comes in here for each group.
+    void startAfresh(const std::array<bool, rowCount>& ringBefore);
 
     /// See EffectRack::goesBySteps().
     bool goesBySteps() const;
@@ -113,15 +117,18 @@ private:
     void beginUse();
     StereoBlock roomFor(std::size_t group, int frames);
     template <typename EndOfGroup>
-    bool addEnds(StereoBlock last, bool isAnything, const Gains& volumes, EndOfGroup endOfGroup);
+    bool addEnds(StereoBlock last,
+        bool isAnything,
+        const GroupBlocks& lastOfGroups,
+        const Gains& volumes,
+        EndOfGroup endOfGroup);
 
     bool isUsed = false;
-    bool isWanted = false; ///< Whether the last block had any effect.
+    bool isWanted = false; ///< Whether the last block had any effect, or more than the tracks.
     bool isUsedBySongBefore = false;
     int blockFrames = 0;      ///< Of the last block.
     std::deque<Group> groups; ///< Always rowCount.
     std::vector<float> sums;  ///< Room for each group, first its left side and then the right one.
-    std::vector<float> ending;
     Waiting others; ///< What goes into the mix without going through a group.
     Waiting othersOfSongBefore;
 };

@@ -57,6 +57,7 @@ set(tests
     tests/PumperEffectTest.cpp
     tests/RecentLevelsTest.cpp
     tests/ReverbEffectTest.cpp
+    tests/SendToGroupTest.cpp
     tests/TracksInLanesTest.cpp
     tests/TremoloEffectTest.cpp
     tests/TubeDriveEffectTest.cpp

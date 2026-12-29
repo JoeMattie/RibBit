@@ -200,7 +200,8 @@ struct HeardRack {
     std::array<HeardEffect, effectPlaceCount> effects;
     std::array<std::array<HeardValue, effectPlaceCount>, trackCount> sends; ///< What each track sends to each place.
     EffectGoals goals{};
-    /// Those to a delay or a reverb take 5 ms instead of 20, to get there just before a step.
+    std::array<bool, rowCount> mutedGroups{}; ///< Nothing comes to these four tracks. See TrackGroupSettings::mute.
+    /// Those to a delay or a reverb, and MUTE of four tracks, take 5 ms instead of 20, to get there just before a step.
     bool sendsAreQuick = false;
 };
 
