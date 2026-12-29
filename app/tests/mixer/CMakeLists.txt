@@ -8,9 +8,9 @@ iconsequence_app_test(mixer SOURCES
     EqViewTest.cpp
     FaintZeroTest.cpp
     FilterViewTest.cpp
-    FlapsWithHitsTest.cpp
     HeardSquashTest.cpp
     HeardTonesTest.cpp
+    HitsForTheEyeTest.cpp
     LevelBlocksTest.cpp
     LevelMetersTest.cpp
     ListeningVolumeTest.cpp

@@ -1,8 +1,8 @@
 #pragma once
 
 #include "EffectShelf.h"
-#include "FlapsWithHits.h"
 #include "HeardSquash.h"
+#include "HitsForTheEye.h"
 #include "LargeView.h"
 #include "LevelMeters.h"
 #include "MixerBoard.h"
@@ -146,7 +146,7 @@ private:
     mixer::ReverbNeedles needles;
     mixer::HeardSquash openings;                 // Of the gates. It holds back any number until it is heard.
     mixer::HeardSquash loudnessIn;               // The same, of what goes into the tube drives.
-    mixer::FlapsWithHits flaps;
+    mixer::HitsForTheEye hits;
     LiveEngine::Clock::time_point lastPicture{}; // Of the fish.
     LineMotion motion{StepReader::mixer};        // For the pumpers.
     mixer::StepPictures pumperPictures;

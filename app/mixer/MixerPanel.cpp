@@ -580,7 +580,7 @@ void MixerPanel::showSong()
         openings.clear();
         showOpenings();
         loudnessIn.clear();
-        flaps.forget();
+        hits.forget();
     }
     closeLargeViewUnlessItFits(context.editor.song());
     board.findUsedPlaces(context.editor.song());
@@ -702,11 +702,11 @@ void MixerPanel::followHits(LiveEngine::Clock::time_point now)
     loudnessIn.update(context.engine.takeLoudnessIn(), now, context.heard.delaySeconds());
     const bool isPlaying = isPlayingNow(now);
     if (isPlaying)
-        flaps.follow(loudnessIn.decibels(), now);
+        hits.follow(loudnessIn.decibels(), now);
     else
-        flaps.forget();
+        hits.forget();
     for (int place = 0; place < cards.size(); ++place)
-        cards[place]->showHit(isPlaying ? std::optional{flaps.shares()[static_cast<size_t>(place)]} : std::nullopt);
+        cards[place]->showHit(isPlaying ? std::optional{hits.shares()[static_cast<size_t>(place)]} : std::nullopt);
 }
 
 /// What Undo changes in another rack comes into view as well. While a large view is open, it does not take that away.

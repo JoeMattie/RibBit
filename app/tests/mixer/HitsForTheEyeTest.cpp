@@ -1,6 +1,6 @@
-// How the flaps of a tube drive move with the hits of a song, and that nothing on them flashes.
+// How the hits of a song look on a pedal, such as on the flaps of a tube drive, and that nothing flashes.
 
-#include "mixer/FlapsWithHits.h"
+#include "mixer/HitsForTheEye.h"
 #include "mixer/pedals/SwingForTheEye.h"
 
 #include <doctest/doctest.h>
@@ -9,7 +9,7 @@
 #include <chrono>
 
 using namespace iconsequence;
-using mixer::FlapsWithHits;
+using mixer::HitsForTheEye;
 using mixer::swingFor;
 
 namespace {
@@ -42,8 +42,8 @@ struct FlapsRig {
         return narrowest;
     }
 
-    FlapsWithHits flaps;
-    FlapsWithHits::Clock::time_point now{};
+    HitsForTheEye flaps;
+    HitsForTheEye::Clock::time_point now{};
     float widest = 0, narrowest = 1;
 };
 } // namespace
