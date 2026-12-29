@@ -189,7 +189,7 @@ TEST_CASE("the wheel ignores the inertial tail after the fingers leave the track
 namespace {
 // A fader as large as in the mixer, and what it shows. One unit is one pixel here.
 struct Picture {
-    Picture() { fader.setBounds(0, 0, 21, 148); }
+    Picture() { fader.setBounds(0, 0, 18, 148); }
 
     juce::Colour at(juce::Point<float> place, int under = 0)
     {
@@ -207,7 +207,7 @@ struct Picture {
     }
 
     VolumeFader fader{Volume{0}};
-    const LevelBlocks blocks{{2.0f, 2.0f, 13.0f, 144.0f}, {}};
+    const LevelBlocks blocks{{4.0f, 2.0f, 10.0f, 144.0f}, {}};
 };
 } // namespace
 
@@ -249,9 +249,9 @@ TEST_CASE("two small marks point at each other at -6, -12 and -24 dB, and nowher
         return rows;
     };
     REQUIRE(picture.blocks.count() == 48);
-    CHECK(rowsWithMark(0.5f) == std::vector{12, 24, 34});
-    CHECK(rowsWithMark(16.5f) == std::vector{12, 24, 34});
-    CHECK(rowsWithMark(8.5f).empty());
+    CHECK(rowsWithMark(2.5f) == std::vector{12, 24, 34});
+    CHECK(rowsWithMark(15.5f) == std::vector{12, 24, 34});
+    CHECK(rowsWithMark(9.5f).empty());
 }
 
 TEST_CASE("the line has an edge in the colour of the automation while an automation note changes it")

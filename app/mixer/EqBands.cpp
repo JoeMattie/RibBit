@@ -17,11 +17,8 @@ public:
     {
         setTitle(title);
         setFocusContainerType(FocusContainerType::focusContainer);
-        for (auto* part : {&types, &amounts}) {
-            part->onPress = [this](const EffectButton& button) { owner.onPress(button); };
-            part->beforePress = [this] { owner.beforePress(); };
-            addChildComponent(part);
-        }
+        addChildComponent(types);
+        addChildComponent(amounts);
         for (const auto& each : boxes())
             each.box.addListener(this);
         addMouseListener(this, true);
@@ -42,6 +39,7 @@ public:
     void forgetInput() { amounts.forgetInput(); }
 
     std::vector<BoxOfSetting> boxes() const { return amounts.boxes(); }
+    std::vector<ButtonOfSetting> buttons() const { return types.rackButtons(); }
 
     // Also for all parts of it.
     void mouseDown(const juce::MouseEvent&) override { owner.onTouch(number); }
@@ -123,9 +121,13 @@ std::vector<BoxOfSetting> EqBands::boxes() const
     return all;
 }
 
-bool EqBands::isInNote(int band) const
+std::vector<ButtonOfSetting> EqBands::buttons() const
 {
-    return std::ranges::any_of(bands[band]->boxes(), [](const auto& each) { return each.box.isInNote(); });
+    std::vector<ButtonOfSetting> all;
+    for (const auto* band : bands)
+        for (const auto& each : band->buttons())
+            all.push_back(each);
+    return all;
 }
 
 void EqBands::resized()

@@ -22,7 +22,8 @@ juce::String linesOf(const ControlChanges& changes, const Song& song = {})
 
 TEST_CASE("the changes of an automation note in words")
 {
-    const std::string on = "on", off = "off", steps = "8_steps", low = "low", never = "never", together = "all_at_once";
+    const std::string on = "on", off = "off", steps = "8_steps", low = "low", never = "never", together = "all_at_once",
+                      pass = "pass";
     CHECK(linesOf({{"instrument.6.lfo_steps", steps}}) == "Instrument 6, LFO speed = 8 steps");
     CHECK(linesOf({{"instrument.6.length_steps", steps}}) == "Instrument 6, Length = 8 steps (1/2)");
     CHECK(linesOf({{"instrument.2.cutoff", 400.0}}) == "Instrument 2, Cutoff = 400 Hz");
@@ -39,6 +40,8 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"track.16.volume", 80.0}}) == "Track 16, Volume = 80%");
     CHECK(linesOf({{"track.3.mute", on}}) == "Track 3, MUTE = on");
     CHECK(linesOf({{"track.3.send_8", 40.0}}) == "Track 3, Send to FX 8 = 40%");
+    CHECK(linesOf({{"group.2.volume", 70.0}}) == "Tracks 5-8, Volume = 70%");
+    CHECK(linesOf({{"group.4.solo", on}}) == "Tracks 13-16, SOLO = on");
     CHECK(linesOf({{"master.volume", 100.0}}) == "Master, Volume = 100%");
     CHECK(linesOf({{"effect.1.delay.left", 1.0}}) == "FX 1 Delay, Left = 1 step");
     CHECK(linesOf({{"effect.1.delay.high_cut", 2500.0}}) == "FX 1 Delay, High cut = 2.5 kHz");
@@ -49,6 +52,7 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.4.eq.band.2.gain", 3.5}}) == "FX 4 EQ, band 2 Gain = +3.5 dB");
     CHECK(linesOf({{"effect.4.eq.band.1.frequency", 82.0}}) == "FX 4 EQ, band 1 Frequency = 82 Hz");
     CHECK(linesOf({{"effect.4.eq.band.5.q", 1.7}}) == "FX 4 EQ, band 5 Q = 1.7");
+    CHECK(linesOf({{"effect.4.eq.band.1.type", pass}}) == "FX 4 EQ, band 1 Type = Pass");
     CHECK(linesOf({{"effect.3.filter.type", low}}) == "FX 3 Filter, Type = Low");
     CHECK(linesOf({{"effect.3.filter.on", off}}) == "FX 3 Filter = Off");
     CHECK(linesOf({{"effect.8.reverb.gap_sync", on}}) == "FX 8 Reverb, Gap sync = On");
@@ -69,8 +73,10 @@ TEST_CASE("the changes of an automation note in words")
     // A song of a newer version can have these. They are kept, so they are shown.
     CHECK(linesOf({{"instrument.2.wobble", 3.0}}) == "Instrument 2, a control of a newer version = 3");
     CHECK(linesOf({{"track.2.pan", -0.25}}) == "Track 2, a control of a newer version = -0.25");
+    CHECK(linesOf({{"group.1.send_1", 40.0}}) == "Tracks 1-4, a control of a newer version = 40");
     CHECK(linesOf({{"track.2.send_9", 40.0}}) == "Track 2, a control of a newer version = 40");
     CHECK(linesOf({{"effect.2.chorus.volume", 40.0}}) == "FX 2, a control of a newer version = 40");
+    CHECK(linesOf({{"effect.2.eq.band.2.type", pass}}) == "FX 2, a control of a newer version = pass");
     CHECK(linesOf({{"effect.2.eq.band.6.gain", 4.0}}) == "FX 2, a control of a newer version = 4");
     CHECK(linesOf({{"master.effect.2.chorus.volume", 40.0}}) == "Master 2, a control of a newer version = 40");
     CHECK(linesOf({{"master.effect.5.delay.volume", 40.0}}) == "Something of a newer version = 40");
@@ -119,18 +125,30 @@ TEST_CASE("a note says when the effect that it changes is not on Master, whateve
 
 TEST_CASE("a note says when it changes the Gain of a band that has none")
 {
-    const auto linesFor = [](EqBand::Type type) {
+    const auto linesFor = [](EqBand::Type type, ControlChanges changes = {}) {
         Song song;
         Eq eq;
         eq.bands[0].type = type;
         song.effects[3] = eq;
+        changes["effect.4.eq.band.1.gain"] = 3.0;
+        changes["effect.4.eq.band.1.q"] = 1.0;
         juce::StringArray lines;
-        for (const auto& change : textOf({{"effect.4.eq.band.1.gain", 3.0}, {"effect.4.eq.band.1.q", 1.0}}, song))
+        for (const auto& change : textOf(changes, song))
             lines.add(inOneLine(change));
         return lines.joinIntoString("; ");
     };
     CHECK(linesFor(EqBand::Type::shelf) == "FX 4 EQ, band 1 Gain: +3.0 dB; FX 4 EQ, band 1 Q: 1.0");
     CHECK(linesFor(EqBand::Type::pass) == "FX 4 EQ, band 1 Gain: +3.0 dB (a Pass has no Gain); FX 4 EQ, band 1 Q: 1.0");
+
+    // A note that changes the type itself has the last word.
+    const std::string pass = "pass", bell = "bell";
+    CHECK(linesFor(EqBand::Type::shelf, {{"effect.4.eq.band.1.type", pass}}) ==
+          "FX 4 EQ, band 1 Type: Pass; FX 4 EQ, band 1 Gain: +3.0 dB (a Pass has no Gain); FX 4 EQ, band 1 Q: 1.0");
+    CHECK(linesFor(EqBand::Type::pass, {{"effect.4.eq.band.1.type", bell}}) ==
+          "FX 4 EQ, band 1 Type: Bell; FX 4 EQ, band 1 Gain: +3.0 dB; FX 4 EQ, band 1 Q: 1.0");
+    // The type of another band is no reason.
+    CHECK(linesFor(EqBand::Type::shelf, {{"effect.4.eq.band.5.type", pass}}) ==
+          "FX 4 EQ, band 1 Gain: +3.0 dB; FX 4 EQ, band 1 Q: 1.0; FX 4 EQ, band 5 Type: Pass");
 }
 
 TEST_CASE("a note says which of its Gaps counts only with Sync, and which only without")
@@ -205,6 +223,10 @@ TEST_CASE("the changes stand in the order of the screen, not of the alphabet")
                                  {"master.effect.1.reverb.volume", 1.0},
                                  {"track.2.volume", 10.0},
                                  {"track.10.volume", 20.0},
+                                 {"track.4.volume", 20.0},
+                                 {"track.5.send_1", 20.0},
+                                 {"group.1.volume", 20.0},
+                                 {"group.1.solo", std::string("on")},
                                  {"instrument.10.cutoff", 400.0},
                                  {"instrument.2.volume", 1.0},
                                  {"instrument.2.cutoff", 400.0},
@@ -223,7 +245,8 @@ TEST_CASE("the changes stand in the order of the screen, not of the alphabet")
     CHECK(controls.joinIntoString("; ") ==
           "Instrument 2, Glide; Instrument 2, Volume; Instrument 2, Attack; Instrument 2, Cutoff; "
           "Instrument 2, oscillator 3, Cutoff; Instrument 10, Cutoff; Track 2, Send to FX 1; "
-          "Track 2, Send to FX 2; Track 2, Volume; Track 2, MUTE; Track 10, Volume; "
+          "Track 2, Send to FX 2; Track 2, Volume; Track 2, MUTE; Track 4, Volume; "
+          "Tracks 1-4, Volume; Tracks 1-4, SOLO; Track 5, Send to FX 1; Track 10, Volume; "
           "FX 2 Reverb, Gap; FX 2 Reverb, Volume; Master 1 Reverb, Volume; Master 2 Delay, Volume; Master, Volume; "
           "Something of a newer version");
 }
@@ -258,11 +281,13 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"instrument.6.oscillator.2.cutoff", 1.0}}) == "Cutoff");
     CHECK(shortTextOf({{"instrument.6.sound_volume", 1.0}}) == "Volume");
     CHECK(shortTextOf({{"track.6.solo", std::string("on")}}) == "SOLO");
+    CHECK(shortTextOf({{"group.2.mute", std::string("on")}}) == "MUTE");
     CHECK(shortTextOf({{"track.6.send_3", 1.0}}) == "FX 3");
     CHECK(shortTextOf({{"effect.6.filter.resonance", 1.0}}) == "Reso");
     CHECK(shortTextOf({{"effect.6.reverb.low_cut", 100.0}}) == "Lo cut");
     CHECK(shortTextOf({{"effect.6.eq.band.2.frequency", 100.0}}) == "Freq");
     CHECK(shortTextOf({{"effect.6.eq.band.2.gain", 1.0}}) == "Gain");
+    CHECK(shortTextOf({{"effect.6.eq.band.5.type", std::string("bell")}}) == "Type");
     CHECK(shortTextOf({{"effect.6.delay.on", std::string("off")}}) == "On/Off");
     CHECK(shortTextOf({{"effect.6.pumper.sync", std::string("off")}}) == "Sync");
     CHECK(shortTextOf({{"master.effect.4.maximizer.loudness", 6.0}}) == "Loud");

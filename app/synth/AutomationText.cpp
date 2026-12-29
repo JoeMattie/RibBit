@@ -3,8 +3,10 @@
 #include "ToText.h"
 #include "ValueText.h"
 
+#include "../look/SilentTrackText.h"
 #include "../mixer/EffectSettings.h"
 #include "core/model/EffectControls.h"
+#include "core/model/Racks.h"
 
 #include <algorithm>
 #include <array>
@@ -60,13 +62,18 @@ struct SettingInRack {
     // each band of an EQ has one.
     juce::String name() const
     {
-        if (slider == nullptr)
-            return control.setting == "on"         ? ""
-                   : control.setting == "type"     ? "Type"
-                   : control.setting == "gap_sync" ? "Gap sync"
-                                                   : "Speed sync";
         const auto parts = juce::StringArray::fromTokens(toText(control.setting), ".", "");
-        return parts[0] == "band" ? "band " + parts[1] + " " + slider->name : juce::String{slider->name};
+        return (parts[0] == "band" ? "band " + parts[1] + " " : juce::String{}) + nameInBand();
+    }
+
+    juce::String nameInBand() const
+    {
+        if (slider != nullptr)
+            return slider->name;
+        return control.setting == "on"         ? ""
+               : control.setting == "gap_sync" ? "Gap sync"
+               : control.setting == "sync"     ? "Speed sync"
+                                               : "Type";
     }
 
     // Empty for something that only a newer version has.
@@ -134,9 +141,13 @@ juce::String ownerText(const ControlName& name)
         const auto inRack = settingInRack(name);
         return placeText(name) + (inRack ? juce::String{" "} + inRack->kind.name : "");
     }
+    case Owner::trackGroup:
+        return "Tracks " + look::tracksInRow(name.number - 1);
     case Owner::ownInstrument:
     case Owner::ownTrack:
         break; // automationOf() has made numbers of the song from these.
+    case Owner::ownTrackGroup:
+        return "All tracks of the pattern"; // The same.
     }
     return "Track " + number + " of the pattern";
 }
@@ -204,6 +215,8 @@ int kindOfOwner(Owner owner)
         return 0;
     case Owner::track:
     case Owner::ownTrack:
+    case Owner::trackGroup:
+    case Owner::ownTrackGroup:
         return 1;
     case Owner::effect:
         return 2;
@@ -224,6 +237,8 @@ std::tuple<int, int, int, int, std::size_t> placeOf(const std::optional<ControlN
     const auto* info = infoOf(*name);
     const auto inMixer = name->isOfEffect() ? findEffectControl(name->kind, name->setting) : placeInStrip(*name);
     const auto inOwner = info ? static_cast<std::size_t>(info->control) : inMixer.value_or(controlCount);
+    if (name->owner == Owner::trackGroup) // Right behind the last of its tracks, as in the Mixer.
+        return {kindOfOwner(name->owner), name->number * tracksInPattern, name->oscillator + 1, last, inOwner};
     const auto section = info ? synthpage::sectionFromLeft(*info) : last;
     const auto oscillator = info && info->ofWholeSound ? 0 : name->oscillator;
     return {kindOfOwner(name->owner), name->number, oscillator, section, inOwner};
@@ -231,7 +246,7 @@ std::tuple<int, int, int, int, std::size_t> placeOf(const std::optional<ControlN
 
 juce::String shortNameOf(const SettingInRack& inRack)
 {
-    const auto name = inRack.slider != nullptr ? juce::String{inRack.slider->name} : inRack.name();
+    const auto name = inRack.nameInBand();
     if (name.isEmpty())
         return "On/Off";
     if (name == "Resonance")
@@ -261,17 +276,6 @@ juce::String shortNameOf(const std::optional<ControlName>& name)
     return nameOf(*info).upToFirstOccurrenceOf(" ", false, false);
 }
 
-struct AllPlaces {
-    EffectPlaces rack;
-    ChainPlaces ofMaster;
-
-    Effect& at(const ControlName& name)
-    {
-        const auto place = static_cast<std::size_t>(name.number - 1);
-        return name.owner == Owner::masterEffect ? ofMaster.at(place) : rack.at(place);
-    }
-};
-
 // Empty for an effect without Sync.
 std::optional<bool> isSynced(const Effect& effect)
 {
@@ -284,12 +288,12 @@ std::optional<bool> isSynced(const Effect& effect)
 
 // Another effect can stand in the place now, or none. A reverb has two Gaps and a pumper has two Speeds, of which Sync
 // chooses one. And a band of an EQ can be a Pass.
-juce::String whyItDoesNothing(const std::optional<ControlName>& name, AllPlaces& effects)
+juce::String whyItDoesNothing(const std::optional<ControlName>& name, const AllEffects& effects)
 {
     const auto inRack = name ? settingInRack(*name) : std::nullopt;
     if (!inRack)
         return {};
-    const auto& effect = effects.at(*name);
+    const auto& effect = effects.at(static_cast<std::size_t>(name->placeOfEffect().value()));
     if (!inRack->control.valueIn(effect))
         return juce::String{"no "} + inRack->kind.name + " in " + placeText(*name) + " now";
     const auto* slider = inRack->slider;
@@ -310,11 +314,11 @@ std::vector<ChangeText> textOf(const ControlChanges& changes, const Song& song)
     std::ranges::stable_sort(all, {}, [](const auto& each) { return placeOf(each.first); });
 
     // As this note leaves them, because it can switch Sync over itself.
-    AllPlaces effects{song.effects, song.masterEffects};
+    auto effects = allEffectsOf(song);
     for (const auto& [name, value] : all)
         if (const auto inRack = name ? settingInRack(*name) : std::nullopt)
             if (const auto number = inRack->control.from(*value))
-                inRack->control.write(effects.at(*name), *number);
+                inRack->control.write(effects.at(static_cast<std::size_t>(name->placeOfEffect().value())), *number);
 
     std::vector<ChangeText> texts;
     for (const auto& [name, value] : all) {

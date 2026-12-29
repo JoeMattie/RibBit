@@ -5,7 +5,7 @@
 namespace iconsequence::mixer {
 
 namespace {
-constexpr float spaceBesideBar = 4.0f; // Between it and the number. A press there moves the fader as well.
+constexpr float spaceBesideBar = 2.0f; // On both sides. A press there moves the fader as well.
 constexpr float thicknessOfLyingBar = 17.0f;
 constexpr float barCorner = 3.0f;
 constexpr float barEdge = 1.0f;
@@ -72,7 +72,7 @@ juce::Rectangle<float> VolumeFader::bar() const
 {
     const auto area = upright();
     return isHorizontal() ? area.withSizeKeepingCentre(thicknessOfLyingBar, area.getHeight())
-                          : area.withTrimmedRight(spaceBesideBar);
+                          : area.reduced(spaceBesideBar, 0);
 }
 
 // Draws only the blocks that go on or off, over the whole thickness: beside the blocks, a place would end within the

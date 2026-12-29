@@ -36,6 +36,21 @@ float loudestSample(std::span<const float> samples)
     return loudest;
 }
 
+std::array<float, rowCount> levelsOfGroups(const TrackBlocks& tracks, const TrackBlocks& earlier)
+{
+    std::array<float, rowCount> levels{};
+    for (std::size_t group = 0; group < levels.size(); ++group)
+        for (int frame = 0; frame < tracks[0].frames(); ++frame) {
+            float left = 0, right = 0;
+            for (std::size_t track = group * tracksInPattern; track < (group + 1) * tracksInPattern; ++track) {
+                left += tracks[track].left[frame] + earlier[track].left[frame];
+                right += tracks[track].right[frame] + earlier[track].right[frame];
+            }
+            levels[group] = std::max({levels[group], std::abs(left), std::abs(right)});
+        }
+    return levels;
+}
+
 FaderPlaces fadersOf(const Song& song)
 {
     FaderPlaces places{.isSilent = silentTracks(song), .master = placeOf(song.masterVolume)};
@@ -53,11 +68,14 @@ MeterPlaces metersOf(const Levels& levels)
     MeterPlaces places{.master = placeOfLevel(levels.song, Limiter::ceiling)};
     std::ranges::transform(levels.tracks, places.tracks.begin(),
                            [&](float level) { return placeOfLevel(level, fullLevel); });
+    std::ranges::transform(levels.groups, places.groups.begin(),
+                           [&](float level) { return placeOfLevel(level, Limiter::ceiling); });
     return places;
 }
 
 Mixer::Mixer(double sampleRate, int mostFrames, Limiting limiting)
     : gainFrames(static_cast<int>(gainSeconds * sampleRate))
+    , quickFrames(shortFadeFrames(sampleRate))
     , effects(sampleRate, mostFrames)
     , masterEffects(sampleRate, mostFrames, Limiter::ceiling)
     , ending(2 * static_cast<std::size_t>(shortFadeFrames(sampleRate)))
@@ -144,13 +162,14 @@ Levels Mixer::mix(const MixSettings& settings,
     StereoBlock out,
     const MetronomeClick& click)
 {
-    const auto follow = [this](SmoothGain& gain, float target, bool jumps, float open = 1) {
+    const int framesOfFaders = settings.fadersAreQuick ? quickFrames : gainFrames;
+    const auto follow = [framesOfFaders](SmoothGain& gain, float target, bool jumps, float open = 1) {
         if (jumps)
             gain.jumpTo(target);
         else if (std::abs(target - gain.target()) < open * smallMove)
             gain.followTo(target, framesPerSlide);
         else
-            gain.moveTo(target, gainFrames);
+            gain.moveTo(target, framesOfFaders);
     };
 
     const FaderPlaces& faders = settings.faders;
@@ -175,7 +194,7 @@ Levels Mixer::mix(const MixSettings& settings,
     turnDownGroups(tracks);
 
     out.clear();
-    Levels levels;
+    Levels levels{.groups = levelsOfGroups(tracks, earlier)};
     for (std::size_t track = 0; track < tracks.size(); ++track) {
         for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
             const float left = tracks[track].left[frame];

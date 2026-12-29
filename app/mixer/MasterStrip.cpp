@@ -106,8 +106,8 @@ bool MasterStrip::hasFocusAt(int place) const
 void MasterStrip::resized()
 {
     for (int number = 0; number < places.size(); ++number)
-        places[number]->setBounds(0, TrackStrip::aboveSends + number * placeStep, getWidth(),
-                                  placeStep - spaceUnderPlace);
+        places[number]->setBounds(besideStrip, TrackStrip::aboveSends + number * placeStep,
+                                  getWidth() - 2 * besideStrip, placeStep - spaceUnderPlace);
     placeFader(TrackStrip::spaceForSends);
 }
 

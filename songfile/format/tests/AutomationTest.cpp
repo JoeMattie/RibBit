@@ -82,10 +82,13 @@ std::pair<std::string, ControlValue> randomChange(std::mt19937& random)
     static const std::vector<std::pair<std::string, ControlValue>> mixer{
         {"volume", 0.0}, {"volume", 100.0}, {"mute", "on"}, {"solo", "off"}, {"later", UnknownValue{"true"}},
         {"send_1", 100.0}, {"send_8", 1.0}, {"send_9", UnknownValue{"3"}}};
+    static const std::vector<std::pair<std::string, ControlValue>> fourTracks{
+        {"volume", 0.0}, {"volume", 100.0}, {"mute", "off"}, {"solo", "on"}, {"send_1", UnknownValue{"3"}}};
     const auto below = [&](std::size_t limit) { return std::uniform_int_distribution<std::size_t>(0, limit - 1)(random); };
     const auto& setting = all[below(all.size())];
     const auto& strip = mixer[below(mixer.size())];
-    switch (below(7)) {
+    const auto& together = fourTracks[below(fourTracks.size())];
+    switch (below(9)) {
     case 0: return {"own_instrument." + std::to_string(1 + below(4)) + "." + setting.first, setting.second};
     case 1: return {"own_track." + std::to_string(1 + below(4)) + "." + strip.first, strip.second};
     case 2: return {"track." + std::to_string(1 + below(16)) + "." + strip.first, strip.second};
@@ -103,6 +106,8 @@ std::pair<std::string, ControlValue> randomChange(std::mt19937& random)
         return {"instrument." + std::to_string(1 + below(99)) + ".oscillator." + std::to_string(2 + below(3)) + "."
                     + setting.first,
                 setting.second};
+    case 6: return {"group." + std::to_string(1 + below(4)) + "." + together.first, together.second};
+    case 7: return {"own_group." + together.first, together.second};
     default: return {"instrument." + std::to_string(1 + below(99)) + "." + setting.first, setting.second};
     }
 }
@@ -161,6 +166,9 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(automatedBandsVersion > automatedSwitchesVersion);
     CHECK(tubeDriveVersion > automatedBandsVersion);
     CHECK(songFile.version >= tubeDriveVersion);
+    CHECK(automatedBandTypesVersion > automatedBandsVersion);
+    CHECK(songFile.version >= automatedBandTypesVersion);
+    CHECK(automatedBandTypesVersion == trackGroupsVersion); // They came with the same release.
     const auto numberOf = [](const std::string& control, const ControlValue& value) {
         const std::string text = textOf(songWith({.changes = {{"track.1.volume", 5.0}, {control, value}}}));
         const std::string field = "\"formatVersion\": ";
@@ -169,11 +177,16 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(numberOf("track.16.send_1", 0.0) == automatedSendsVersion);
     CHECK(numberOf("own_track.4.send_8", 100.0) == automatedSendsVersion);
     CHECK(numberOf("track.16.mute", std::string("on")) == automationVersion);
+    CHECK(numberOf("group.4.volume", 100.0) == trackGroupsVersion);
+    CHECK(numberOf("own_group.solo", std::string("off")) == trackGroupsVersion);
+    CHECK(numberOf("group.4.send_1", UnknownValue{"5"}) == automationVersion);
     for (const EffectControl& control : effectControls()) {
         CAPTURE(control.setting);
         std::string name = "effect.8." + std::string(control.kind) + "." + std::string(control.setting);
         const int numberOfAmount = control.kind == "eq" ? automatedBandsVersion : automatedSettingsVersion;
-        int wanted = control.words.empty() ? numberOfAmount : automatedSwitchesVersion;
+        const int numberOfWord = control.kind == "eq" && control.setting != "on" ? automatedBandTypesVersion
+                                                                                 : automatedSwitchesVersion;
+        int wanted = control.words.empty() ? numberOfAmount : numberOfWord;
         if (control.kind == "pumper")
             wanted = pumperVersion;
         if (control.kind == "tube_drive")
@@ -184,11 +197,12 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = maximizerVersion;
         CHECK(numberOf(name, control.stored(control.highest)) == wanted);
         CHECK(numberOf("master." + name.replace(name.find('8'), 1, "4"), control.stored(control.highest))
-            == automatedMasterEffectsVersion);
+            == std::max(automatedMasterEffectsVersion, wanted));
     }
     CHECK(automatedMasterEffectsVersion >= masterEffectsVersion);
     CHECK(automatedMasterEffectsVersion >= maximizerVersion);
     CHECK(numberOf("effect.8.eq.band.6.gain", UnknownValue{"5"}) == automationVersion);
+    CHECK(numberOf("effect.8.eq.band.2.type", std::string("pass")) == automationVersion);
     CHECK(numberOf("effect.8.chorus.depth", UnknownValue{"5"}) == automationVersion);
     CHECK(numberOf("master.effect.4.chorus.depth", UnknownValue{"5"}) == automationVersion);
     // What this app does not know has the number of a newer one, which is not known here.
@@ -196,11 +210,15 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(numberOf("master.send_1", UnknownValue{"5"}) == automationVersion);
 }
 
-TEST_CASE("a note calls the types of the filter as the list of effects does")
+TEST_CASE("a note calls the types of a filter and of a band as the list of effects does")
 {
     const EffectControl& type = effectControls()[findEffectControl("filter", "type").value()];
     for (const auto each : {TrackFilter::Type::low, TrackFilter::Type::band, TrackFilter::Type::high})
         CHECK(type.stored(static_cast<int>(each)) == ControlValue(std::string(nameInFile(each))));
+    for (const auto* setting : {"band.1.type", "band.5.type"})
+        for (const auto each : {EqBand::Type::bell, EqBand::Type::shelf, EqBand::Type::pass})
+            CHECK(effectControls()[findEffectControl("eq", setting).value()].stored(static_cast<int>(each))
+                == ControlValue(std::string(nameInFile(each))));
 }
 
 TEST_CASE("songs with random automation come back with every value the same")
@@ -288,6 +306,9 @@ TEST_CASE("wrong values are moved into range, and a change that makes no sense i
              {R"("track.1.volume": 50.4)", {{"track.1.volume", 50.0}}},
              {R"("own_track.2.send_8": 100.6)", {{"own_track.2.send_8", 100.0}}},
              {R"("track.1.send_1": "on")", {}},
+             {R"("group.3.volume": 100.6)", {{"group.3.volume", 100.0}}},
+             {R"("own_group.volume": "on")", {}},
+             {R"("group.3.mute": true)", {}},
              {R"("effect.3.filter.cutoff": 5)", {{"effect.3.filter.cutoff", 20.0}}},
              {R"("effect.3.reverb.gap_steps": 20.6)", {{"effect.3.reverb.gap_steps", 2.0}}},
              {R"("effect.3.reverb.gap_steps": 0.72)", {{"effect.3.reverb.gap_steps", 0.7}}},
