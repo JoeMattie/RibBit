@@ -142,16 +142,50 @@ std::array<bool, trackCount> neverHeardTracks(const Faders& faders)
     return unheard;
 }
 
+/// What automation notes make of this setting of an effect. A pattern can have its own name for one of four tracks, in
+/// whichever row that is.
+std::vector<ControlValue> valuesInNotes(const Song& song, int place, const EffectControl& control)
+{
+    const ControlName name = ControlName::ofEffect(place, control.kind, control.setting);
+    std::vector<std::string> names{name.text()};
+    if (name.group > 0)
+        names.push_back(name.ownOf(name.group - 1).text());
+    std::vector<ControlValue> values;
+    for (const Pattern& pattern : song.patterns)
+        for (const auto& [position, note] : pattern.automation)
+            for (const std::string& each : names)
+                if (const auto change = note.changes.find(each); change != note.changes.end())
+                    values.push_back(change->second);
+    return values;
+}
+
+/// For each place, what the compressor there has as its Sidechain at some time in the song. Empty for another effect.
+using Sidechains = std::array<std::set<int>, allEffectPlaceCount>;
+
+Sidechains sidechainsIn(const Song& song)
+{
+    const EffectControl& control = effectControls()[findEffectControl("compressor", "sidechain").value()];
+    Sidechains all;
+    for (int place = 0; place < allEffectPlaceCount; ++place) {
+        const auto inSong = control.valueIn(effectAt(song, place));
+        if (!inSong)
+            continue;
+        auto& found = all[static_cast<std::size_t>(place)];
+        found.insert(*inSong);
+        for (const ControlValue& stored : valuesInNotes(song, place, control))
+            if (const auto value = control.from(stored))
+                found.insert(*value);
+    }
+    return all;
+}
+
 /// Whether a compressor listens to this track, which is never heard itself, and squashes one that is. With a Sidechain,
 /// it hears that track also when it is silent. Without one, it hears what goes through, also from a group at 0.
-bool squashesOthers(std::size_t track, const Song& song, const Faders& faders)
+bool squashesOthers(std::size_t track, const Sidechains& sidechains, const Faders& faders)
 {
     const bool isSilent = silentOnTheirOwn(faders)[track];
     const auto unheard = neverHeardTracks(faders);
     for (int place = 0; place < allEffectPlaceCount; ++place) {
-        const auto* compressor = std::get_if<Compressor>(&effectAt(song, place));
-        if (compressor == nullptr)
-            continue;
         const Rack rack = rackOf(place);
         const auto goesThrough = [&](std::size_t each) {
             if (rack == Rack::tracks)
@@ -160,8 +194,10 @@ bool squashesOthers(std::size_t track, const Song& song, const Faders& faders)
                 return !unheard[each];
             return rack == rackOfGroup(static_cast<int>(each) / tracksInPattern);
         };
-        const int sidechain = compressor->sidechain.value();
-        if (sidechain > 0 ? track != static_cast<std::size_t>(sidechain - 1) : isSilent || !goesThrough(track))
+        const auto hearsIt = [&](int sidechain) {
+            return sidechain > 0 ? track == static_cast<std::size_t>(sidechain - 1) : !isSilent && goesThrough(track);
+        };
+        if (std::ranges::none_of(sidechains[static_cast<std::size_t>(place)], hearsIt))
             continue;
         for (std::size_t other = 0; other < unheard.size(); ++other)
             if (!unheard[other] && goesThrough(other))
@@ -174,9 +210,10 @@ bool squashesOthers(std::size_t track, const Song& song, const Faders& faders)
 std::array<bool, trackCount> idleTracks(const Song& song)
 {
     const Faders faders = mostOpenFaders(song);
+    const Sidechains sidechains = sidechainsIn(song);
     auto idle = neverHeardTracks(faders);
     for (std::size_t track = 0; track < idle.size(); ++track)
-        idle[track] = idle[track] && !squashesOthers(track, song, faders);
+        idle[track] = idle[track] && !squashesOthers(track, sidechains, faders);
     return idle;
 }
 
@@ -193,8 +230,7 @@ auto playsSound(const Song& song, const std::array<bool, trackCount>& silent)
     };
 }
 
-/// Whether this effect does anything at some time in the song. A pattern can switch one of four tracks on by its own
-/// name for it, in whichever row that is. Then the effect stays, and does what the song says.
+/// Whether this effect does anything at some time in the song.
 bool isHeard(const Song& song, int place)
 {
     const Effect& effect = effectAt(song, place);
@@ -204,8 +240,7 @@ bool isHeard(const Song& song, int place)
         const auto value = control.valueIn(effect);
         if (!silencesAt0 || !value || *value > 0)
             return true;
-        const ControlName name = ControlName::ofEffect(place, control.kind, control.setting);
-        return moves(song, name.text()) || (name.group > 0 && moves(song, name.ownOf(name.group - 1).text()));
+        return !valuesInNotes(song, place, control).empty();
     });
 }
 
