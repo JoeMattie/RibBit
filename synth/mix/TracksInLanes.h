@@ -202,14 +202,15 @@ private:
                 lanes.amounts[frame][2 * n] = lanes.amounts[frame][2 * n + 1] = way.amount[frame];
             }
         }
-        Lanes loudest{};
+        [[maybe_unused]] Lanes loudest{};
         if constexpr (saysHowLoud)
             lanes.loudest = stretch.loudest != nullptr ? &loudest : nullptr;
         rows[row].letThrough(lanes, std::span(stretch.knobs).first(stretch.frames), allRates);
         for (std::size_t n = 0; n < tracksInRow; ++n) {
-            if (saysHowLoud && stretch.loudest != nullptr)
-                *stretch.loudest = std::max(
-                    *stretch.loudest, full[firstTrack + n] * std::max(loudest[2 * n], loudest[2 * n + 1]));
+            if constexpr (saysHowLoud)
+                if (stretch.loudest != nullptr)
+                    *stretch.loudest = std::max(
+                        *stretch.loudest, full[firstTrack + n] * std::max(loudest[2 * n], loudest[2 * n + 1]));
             const Way& way = stretch.ways[firstTrack + n];
             const StereoBlock& track = stretch.tracks[firstTrack + n];
             for (std::size_t frame = 0; way.isUsed && frame < stretch.frames; ++frame) {
