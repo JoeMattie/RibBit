@@ -84,6 +84,10 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.6.pumper.bass_only", 123.0}}) == "FX 6 Pumper, Bass only = below 123 Hz");
     CHECK(linesOf({{"effect.6.pumper.bass_only", 0.0}}) == "FX 6 Pumper, Bass only = Off");
     CHECK(linesOf({{"effect.6.pumper.on", off}}) == "FX 6 Pumper = Off");
+    CHECK(linesOf({{"effect.6.gate.range", 12.0}}) == juce::String::fromUTF8("FX 6 Gate, Range = −12 dB"));
+    CHECK(linesOf({{"effect.6.gate.range", 61.0}}) == "FX 6 Gate, Range = Full");
+    CHECK(linesOf({{"effect.6.gate.sidechain", 2.0}}) == "FX 6 Gate, Sidechain = Track 2");
+    CHECK(linesOf({{"effect.6.gate.sidechain", 0.0}}) == "FX 6 Gate, Sidechain = Off");
     CHECK(linesOf({{"master.effect.2.eq.band.2.gain", 3.5}}) == "Master 2 EQ, band 2 Gain = +3.5 dB");
     CHECK(linesOf({{"master.effect.4.maximizer.loudness", 6.0}}) == "Master 4 Maximizer, Loudness = +6.0 dB");
     CHECK(linesOf({{"master.effect.1.delay.on", off}}) == "Master 1 Delay = Off");

@@ -179,7 +179,10 @@ Effect anyEffect(Dice& dice)
     if (dice.oneIn(3)) // Only Master takes it.
         return Maximizer{.loudness = MaximizerLoudness{dice.between(0, 48)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
-        return Gate{.threshold = GateThreshold{dice.between(-60, 0)}, .isOn = dice.oneIn(2)};
+        return Gate{.threshold = GateThreshold{dice.between(-60, 0)},
+            .range = GateRange{dice.between(GateRange::lowest, GateRange::highest)},
+            .sidechain = Sidechain{dice.between(0, trackCount)},
+            .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
         return Tremolo{.sync = dice.oneIn(2), .depth = TremoloDepth{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))

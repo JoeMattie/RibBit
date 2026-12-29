@@ -319,6 +319,8 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .attack = GateAttack(dice.from(GateAttack::lowest, GateAttack::highest)),
                 .hold = GateHold(dice.from(GateHold::lowest, GateHold::highest)),
                 .release = GateRelease(dice.from(GateRelease::lowest, GateRelease::highest)),
+                .range = GateRange(dice.from(GateRange::lowest, GateRange::highest)),
+                .sidechain = Sidechain(dice.from(0, trackCount)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Tremolo{.sync = dice.oneIn(2),
