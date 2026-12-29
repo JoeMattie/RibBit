@@ -4,10 +4,10 @@
 namespace iconsequence {
 
 namespace {
-constexpr int spaceAboveFolders = 4, gapBetweenRows = 6, gapBetweenColumns = 24;
+constexpr int spaceAboveFolders = 4, gapBetweenFolders = 6, gapBetweenFolderColumns = 24;
 constexpr int foldersInRow = 2; // The panel has no room for all of them below each other.
 constexpr int nameIndent = 5;   // As in a label, so that all texts begin at the same place.
-constexpr int nameHeight = 20, nameWidth = 86, chooseWidth = 110, usualWidth = 138;
+constexpr int folderNameHeight = 20, nameWidth = 86, chooseWidth = 110, usualWidth = 138;
 constexpr int explanationHeight = 19;
 
 juce::String titleOf(const ChosenFolder& folder)
@@ -75,7 +75,7 @@ public:
 
     void paint(juce::Graphics& g) override
     {
-        auto line = getLocalBounds().removeFromTop(nameHeight);
+        auto line = getLocalBounds().removeFromTop(folderNameHeight);
         g.setColour(look::colour::text);
         g.setFont(look::font::body());
         g.drawText(titleOf(folder), line.removeFromLeft(nameWidth).withTrimmedLeft(nameIndent),
@@ -92,7 +92,7 @@ public:
 
     void resized() override
     {
-        auto area = getLocalBounds().withTrimmedTop(nameHeight);
+        auto area = getLocalBounds().withTrimmedTop(folderNameHeight);
         usual.setBounds(area.removeFromRight(usualWidth));
         area.removeFromRight(look::size::gap);
         choose.setBounds(area.removeFromRight(chooseWidth));
@@ -132,14 +132,14 @@ FolderSettings::~FolderSettings() = default;
 void FolderSettings::resized()
 {
     auto area = getLocalBounds().reduced(look::size::gap, 0).withTrimmedTop(spaceAboveFolders);
-    const auto rowWidth = (area.getWidth() - (foldersInRow - 1) * gapBetweenColumns) / foldersInRow;
+    const auto rowWidth = (area.getWidth() - (foldersInRow - 1) * gapBetweenFolderColumns) / foldersInRow;
     for (int first = 0; first < rows.size(); first += foldersInRow) {
-        auto line = area.removeFromTop(nameHeight + look::size::touchTarget);
+        auto line = area.removeFromTop(folderNameHeight + look::size::touchTarget);
         for (int at = first; at < std::min(first + foldersInRow, rows.size()); ++at) {
             rows[at]->setBounds(line.removeFromLeft(rowWidth));
-            line.removeFromLeft(gapBetweenColumns);
+            line.removeFromLeft(gapBetweenFolderColumns);
         }
-        area.removeFromTop(gapBetweenRows);
+        area.removeFromTop(gapBetweenFolders);
     }
     explanation.setBounds(area.removeFromTop(explanationHeight));
 }
