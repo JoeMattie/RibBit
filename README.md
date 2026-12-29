@@ -9,11 +9,11 @@ RibBit is a free, open-source pattern sequencer with a built-in synthesizer for 
 
 **RibBit is early and may have bugs.** Test builds save songs and sounds.
 
-**Download:** [RibBit 0.1.0-test.61 for 64-bit Windows](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.61), for Windows 10 version 1607 or later or Windows 11. No installer. The Mac zip is not for testers yet: it is signed and checked by Apple, but nobody has opened a downloaded copy yet.
+**Download:** [RibBit 0.1.0-test.65 for 64-bit Windows](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.65), for Windows 10 version 1607 or later or Windows 11. No installer. The Mac zip is not for testers yet: it is signed and checked by Apple, but nobody has opened a downloaded copy yet.
 
-![RibBit main window showing the grids and controls.](docs/images/main-window.png)
+![RibBit main window.](docs/images/main-window.png)
 
-![Dolphin Jumper and Voodoo FX 3000 on the effect shelf.](docs/images/shelf.png)
+![RibBit Mixer with Amp, Tremolo, Fuzz and Maximizer.](docs/images/mixer.png)
 
 **Start here:** [First song](docs/manual/first-song.md) · [RibBit manual](docs/manual.md) · [Windows setup](#test-it-on-windows) · [Recover songs](docs/manual/recovery.md)
 
@@ -21,7 +21,7 @@ RibBit is a free, open-source pattern sequencer with a built-in synthesizer for 
 
 - **Patterns and songs:** Write 4-track, 32-step patterns and play four at once, 16 tracks in all. Copy, clone, and move patterns in the [Pattern Grid](docs/manual/patterns.md).
 - **Notes and keyboards:** Enter and edit notes with the piano, Keytar, computer, or MIDI keyboard. See [Write and edit notes](docs/manual/write-notes.md), [Move, copy, and change notes](docs/manual/copy-notes.md), and [Set up sound and MIDI keyboards](docs/manual/sound-and-midi.md).
-- **Sounds and mixing:** Choose from 21 sounds and edit the synth in [Choose and shape a sound](docs/manual/sounds.md). Mix 16 tracks and Master effects, with Tube drive, Gate and Maximizer, in [Mix tracks](docs/manual/mixing.md).
+- **Sounds and mixing:** Choose from 21 sounds and edit the synth in [Choose and shape a sound](docs/manual/sounds.md). Mix 16 tracks, four together, with effects for each four tracks, presets, an EQ pedal and Master, in [Mix tracks](docs/manual/mixing.md).
 - **Playback, files, and recovery:** Play and loop in [Play and loop a song](docs/manual/playback.md). Save and export songs in [Save, open, and export songs](docs/manual/saving.md) and recover work in [Recover unsaved or missing songs](docs/manual/recovery.md).
 
 ## Test it on Windows
@@ -29,7 +29,7 @@ RibBit is a free, open-source pattern sequencer with a built-in synthesizer for 
 Test builds are pre-releases on the [Releases](https://github.com/JoeMattie/RibBit/releases) page. They need 64-bit Windows 10 version 1607 or later, or Windows 11.
 
 1. Read the release notes on what is new, missing, and wrong.
-2. Under **Assets**, download **RibBit-0.1.0-test.61-Windows.zip**.
+2. Under **Assets**, download **RibBit-0.1.0-test.65-Windows.zip**.
 3. Close RibBit.
 4. Right-click the zip, choose **Extract All**, and keep it in a folder such as `Music`, not inside the zip.
 5. Open the RibBit folder and start RibBit.

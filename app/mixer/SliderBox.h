@@ -30,17 +30,16 @@ public:
 
     void paint(juce::Graphics&) override;
     void paintOverChildren(juce::Graphics&) override;
-    void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
     void enablementChanged() override;
 
 private:
+    virtual AfterTap afterTap() const { return AfterTap::staysBehind; }
+
     const juce::String label;
     juce::String exactText; // Of exactAmount. Empty when there is none.
     int exactAmount = 0;
     bool saysZero = false;
-    juce::Point<float> slipped; // The part of the movement that could still have been a tap.
-    bool isMoving = false;      // Since the last press.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SliderBox)
 };

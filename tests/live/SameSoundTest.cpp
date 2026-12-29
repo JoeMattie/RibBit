@@ -1,5 +1,7 @@
 // The same song always gives the same samples: in blocks of any size, played live or exported.
 
+#include "core/model/Racks.h"
+#include "export/render/NoTinyNumbers.h"
 #include "export/render/SongRender.h"
 #include "synth/mix/Mixer.h"
 #include "tests/live/Performer.h"
@@ -10,6 +12,7 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <random>
 #include <vector>
 
@@ -24,11 +27,17 @@ struct Sound {
 };
 
 /// Plays the song once in a fresh engine, in blocks of these sizes. The silence at the start, which comes from
-/// the delay of the limiter and of a Maximizer, is left out.
-Sound playLive(const Song& song, int frames, const std::function<int()>& nextBlockFrames)
+/// the delay of the limiter and of a Maximizer, is left out. `watched` is the place of an effect that a person looks
+/// at.
+Sound playLive(const Song& song,
+    int frames,
+    const std::function<int()>& nextBlockFrames,
+    std::optional<int> watched = std::nullopt)
 {
+    const NoTinyNumbers asInTheApp; // Its sound thread calculates like this, and so does an export.
     LiveEngine engine;
     engine.prepare(44100, 512);
+    engine.watchedSound().watch(watched);
     engine.setSong(std::make_shared<const Song>(song));
     engine.setOptions({.repeatSong = false});
     engine.play(startOfSong(song));
@@ -85,6 +94,7 @@ Sound playWithChanges(unsigned seed, int blockFrames)
         song.tracks[static_cast<std::size_t>(part % trackCount)].sends = other.tracks[0].sends;
         song.effects = other.effects;
         song.masterEffects = other.masterEffects;
+        song.trackGroups = other.trackGroups;
         engine.setSong(std::make_shared<const Song>(song));
         engine.keyDown(part % trackCount, Note{.pitch = Pitch{50 + part}, .glide = part % 2 == 0});
         engine.keyUp((part + 1) % trackCount);
@@ -165,4 +175,63 @@ TEST_CASE("an exported song is the sound that plays live, byte for byte")
         CHECK(isHeard(exported));
         CHECK(playLive(song, static_cast<int>(exported.left.size()), [] { return 512; }) == exported);
     }
+}
+
+TEST_CASE("the flat EQ of a new song changes no sample, in blocks of any size, in a file and while somebody looks")
+{
+    const Effect eq = makeNewSong().masterEffects.front();
+    REQUIRE(eq == Effect{Eq{}});
+    for (unsigned seed = 31; seed <= 32; ++seed) {
+        CAPTURE(seed);
+        std::mt19937 dice(seed);
+        Song plain = randomSong(dice);
+        plain.masterEffects = {};
+        Song withEq = plain;
+        withEq.masterEffects.front() = eq;
+        const Sound file = exportSong(plain);
+        CHECK(isHeard(file));
+        CHECK(exportSong(withEq) == file);
+
+        constexpr int frames = 60000;
+        const Sound expected = playLive(plain, frames, [] { return 512; });
+        for (const int blockFrames : {1, 37, 441, 512, 4096}) {
+            CAPTURE(blockFrames);
+            for (const std::optional<int> watched : {std::optional<int>{}, std::optional{firstPlaceOf(Rack::master)}})
+                CHECK(playLive(withEq, frames, [=] { return blockFrames; }, watched) == expected);
+        }
+    }
+}
+
+TEST_CASE("an EQ on Master changes no sample any more, soon after its last band has gone back to 0 dB")
+{
+    constexpr int rate = 44100, blockFrames = 441;
+    Song flat = makeNewSong();
+    flat.patterns[0].at({0, 0}) = Note{};
+    flat.masterVolume = Volume{10}; // So the limiter has nothing to do.
+    Song plain = flat, lifted = flat;
+    plain.masterEffects = {};
+    std::get<Eq>(lifted.masterEffects.front()).bands[2].gain = EqGain{12};
+    const auto play = [&](const Song& before, const Song& between) {
+        LiveEngine engine;
+        engine.prepare(rate, blockFrames);
+        engine.setSong(std::make_shared<const Song>(before));
+        engine.play(startOfSong(before));
+        std::vector<float> left(rate), right(rate);
+        for (int start = 0; start < rate; start += blockFrames) {
+            if (start == rate / 10)
+                engine.setSong(std::make_shared<const Song>(between));
+            if (start == rate / 5)
+                engine.setSong(std::make_shared<const Song>(before));
+            engine.process(left.data() + start, right.data() + start, blockFrames);
+        }
+        return left;
+    };
+    const auto expected = play(plain, plain), moved = play(flat, lifted);
+    CHECK(moved != expected);
+    const auto from = [](const std::vector<float>& sound, int frame) {
+        return std::vector(sound.begin() + frame, sound.end());
+    };
+    constexpr int soonAfter = rate / 5 + rate / 20;
+    CHECK(loudestSample(from(expected, soonAfter)) > 0);
+    CHECK(from(moved, soonAfter) == from(expected, soonAfter));
 }

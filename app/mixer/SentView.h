@@ -2,11 +2,11 @@
 
 #include "LargeView.h"
 #include "SentHistory.h"
-#include "core/playback/Timing.h"
+#include "StepOfSong.h"
 
 namespace iconsequence::mixer {
 
-// The large view of an effect that tracks send to: a picture with points, and the sound that runs through it. The rack
+// The large view of a delay or a reverb: a picture with points, and the sound that runs through it. The rack
 // stays below it, with all settings.
 template <typename Picture>
 class SentView final : public LargeView {
@@ -48,20 +48,13 @@ public:
 
     void moveWithSound() override
     {
-        const auto step = stepOfSong();
+        const auto step = secondsOfStep(context);
         const bool hasMoved = history.update(context.engine.watchedSends().takeNew(), SentHistory::Clock::now(),
                                              context.heard.delaySeconds(), step);
         points.followSound(hasMoved, step);
     }
 
 private:
-    // In seconds, as it is now.
-    double stepOfSong() const
-    {
-        constexpr double inSeconds = 1; // Instead of the frames of a sample rate.
-        return framesPerStep(context.editor.song().tempo, inSeconds) * (context.workspace.isAtHalfSpeed() ? 2 : 1);
-    }
-
     AppContext& context;
     SentHistory history{Picture::unitOfHistory};
     Picture points{history};

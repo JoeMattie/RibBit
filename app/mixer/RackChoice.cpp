@@ -3,12 +3,11 @@
 namespace iconsequence::mixer {
 
 namespace {
-// Row by row, two in each. As long as there are no others, these two stand one above the other.
-constexpr std::array racksInRows{Rack::tracks, Rack::master};
+// Row by row, two in each.
+constexpr std::array racksInRows{Rack::tracks, Rack::master, Rack::group1, Rack::group2, Rack::group3, Rack::group4};
 constexpr int rackCount = static_cast<int>(racksInRows.size());
 static_assert(racksInRows.size() == allRacks.size());
-constexpr int buttonsInRow = rackCount > 2 ? 2 : 1;
-constexpr int rowsOfButtons = (rackCount + buttonsInRow - 1) / buttonsInRow;
+constexpr int buttonsInRow = 2, rowsOfButtons = rackCount / buttonsInRow;
 constexpr int widthOfButton = 48, betweenButtons = 4;
 constexpr int groupOfRacks = 1; // Only tells screen readers that one of the buttons is on at a time.
 } // namespace
@@ -19,9 +18,8 @@ RackChoice::RackChoice()
     setFocusContainerType(FocusContainerType::focusContainer);
     for (const auto rack : racksInRows) {
         auto* button = buttons.add(new juce::TextButton(nameOf(rack)));
-        button->setTitle(nameOf(rack) + " rack");
-        button->setTooltip(rack == Rack::master ? "Shows the effects of Master. The whole song goes through them."
-                                                : "Shows " + nameOf(rack) + ", which tracks send to.");
+        button->setTitle(titleOf(rack));
+        button->setTooltip(tooltipOf(rack));
         button->setRadioGroupId(groupOfRacks, juce::dontSendNotification);
         button->setMouseClickGrabsKeyboardFocus(false);
         look::setSmallWords(*button);
@@ -29,6 +27,20 @@ RackChoice::RackChoice()
         addAndMakeVisible(button);
     }
     show(chosen);
+}
+
+juce::String RackChoice::titleOf(Rack rack)
+{
+    return (rowOfGroup(rack) ? "Tracks " : "") + nameOf(rack) + " rack";
+}
+
+juce::String RackChoice::tooltipOf(Rack rack)
+{
+    if (rack == Rack::tracks)
+        return "Shows " + nameOf(rack) + ", which tracks send to.";
+    if (rack == Rack::master)
+        return "Shows the effects of Master. The whole song goes through them.";
+    return "Shows the effects of tracks " + nameOf(rack) + ". These four go through them together.";
 }
 
 void RackChoice::show(Rack rack)
@@ -43,6 +55,14 @@ void RackChoice::focusChosen()
     for (auto* button : buttons)
         if (button->getToggleState())
             button->grabKeyboardFocus();
+}
+
+std::optional<Rack> RackChoice::rackAt(juce::Point<int> point) const
+{
+    for (int number = 0; number < rackCount; ++number)
+        if (buttons[number]->getBounds().contains(point))
+            return racksInRows[static_cast<size_t>(number)];
+    return {};
 }
 
 int RackChoice::width()

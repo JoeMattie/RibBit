@@ -11,6 +11,8 @@ constexpr float readoutHeight = 18.0f;
 constexpr int mostLabelLines = 2;
 constexpr float neverSquashed = 1.0f;
 
+constexpr juce::juce_wchar endOfHeader = 0x2029; // The end of a paragraph, which a screen reader does not say.
+
 const juce::Identifier warningProperty{"warning"};
 const juce::Identifier smallWordsProperty{"smallWords"};
 const juce::Identifier freeAtRightProperty{"freeAtRight"};
@@ -217,6 +219,31 @@ juce::Rectangle<int> drawnPart(const juce::Button& button)
     return juce::BorderSize<int>{margin(0), margin(1), margin(2), margin(3)}.subtractedFrom(button.getLocalBounds());
 }
 
+juce::AttributedString strongBeforeBracket(const juce::String& words, const juce::Font& font, juce::Colour colour)
+{
+    const int bracket = words.endsWithChar(')') ? words.lastIndexOf(" (") : -1;
+    juce::AttributedString both;
+    both.setWordWrap(juce::AttributedString::none);
+    both.setJustification(juce::Justification::centredLeft);
+    both.append(bracket < 0 ? words : words.substring(0, bracket), font.boldened(), colour);
+    if (bracket >= 0)
+        both.append(words.substring(bracket), font, colour);
+    return both;
+}
+
+int widthOf(const juce::AttributedString& words)
+{
+    constexpr float anyWidth = 10000.0f;
+    juce::TextLayout layout;
+    layout.createLayout(words, anyWidth);
+    return static_cast<int>(std::ceil(layout.getWidth()));
+}
+
+juce::String withHeader(const juce::String& header, const juce::String& text)
+{
+    return header + juce::String::charToString(endOfHeader) + text;
+}
+
 void drawPlaceholder(juce::Graphics& g, juce::Rectangle<int> bounds, const juce::String& title,
                      const juce::String& whatGoesHere)
 {
@@ -373,6 +400,47 @@ void AppLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& but
     g.setFont(font::body());
     g.drawFittedText(button.getButtonText(), area.toNearestInt().withTrimmedLeft(size::gap),
                      juce::Justification::centredLeft, mostLabelLines, neverSquashed);
+}
+
+namespace {
+constexpr int besideTooltip = 10, aboveTooltip = 7;
+
+juce::TextLayout layoutWithHeader(const juce::String& tooltip)
+{
+    constexpr float widest = 400.0f, betweenLines = 2.0f; // As wide as JUCE makes the others.
+    const auto end = juce::String::charToString(endOfHeader);
+    auto words = strongBeforeBracket(tooltip.upToFirstOccurrenceOf(end, false, false), font::body(), colour::text);
+    words.setWordWrap(juce::AttributedString::byWord);
+    words.setJustification(juce::Justification::topLeft);
+    words.setLineSpacing(betweenLines);
+    words.append("\n" + tooltip.fromFirstOccurrenceOf(end, false, false), font::label(), colour::textQuiet);
+    juce::TextLayout layout;
+    layout.createLayout(words, widest);
+    return layout;
+}
+} // namespace
+
+juce::Rectangle<int> AppLookAndFeel::getTooltipBounds(const juce::String& tooltip, juce::Point<int> pointer,
+                                                      juce::Rectangle<int> room)
+{
+    if (!tooltip.containsChar(endOfHeader))
+        return LookAndFeel_V4::getTooltipBounds(tooltip, pointer, room);
+    const auto layout = layoutWithHeader(tooltip);
+    const int width = static_cast<int>(std::ceil(layout.getWidth())) + 2 * besideTooltip;
+    const int height = static_cast<int>(std::ceil(layout.getHeight())) + 2 * aboveTooltip;
+    // On the side with more room, as far from the pointer as JUCE puts the others.
+    return juce::Rectangle<int>{pointer.x > room.getCentreX() ? pointer.x - width - 12 : pointer.x + 24,
+                                pointer.y > room.getCentreY() ? pointer.y - height - 6 : pointer.y + 6, width, height}
+        .constrainedWithin(room);
+}
+
+void AppLookAndFeel::drawTooltip(juce::Graphics& g, const juce::String& tooltip, int width, int height)
+{
+    if (!tooltip.containsChar(endOfHeader))
+        return LookAndFeel_V4::drawTooltip(g, tooltip, width, height);
+    LookAndFeel_V4::drawTooltip(g, {}, width, height);
+    const juce::Rectangle<int> area{width, height};
+    layoutWithHeader(tooltip).draw(g, area.reduced(besideTooltip, aboveTooltip).toFloat());
 }
 
 } // namespace iconsequence::look

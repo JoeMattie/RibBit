@@ -49,20 +49,23 @@ juce::StringArray namesOf(const std::vector<std::filesystem::path>& paths)
 }
 
 // For a song, the storage offers another folder. Nobody can choose one for an own sound, so this says what helps there.
-juce::String reasonForSound(const Error& error)
+juce::String reasonForSound(const Error& error, const OwnWords& words = wordsForSounds)
 {
     const auto reason = toText(error.message);
+    const auto folder = "your " + juce::String{words.folderOnDisk} + " folder. ";
     if (reason.startsWith("Files cannot be saved safely on this drive."))
-        return "Files cannot be saved safely on the drive with your Sounds folder. A sound that a song uses is saved "
-               "with the song.";
+        return "Files cannot be saved safely on the drive with " + folder + words.inSongs;
     return reason.replace(toText(cannotSave(DiskResult::notAllowed).message), // It can come after other words.
-                          "The app may not write in your Sounds folder. Make the folder writable again first.");
+                          "The app may not write in " + folder + "Make the folder writable again first.");
 }
 
 juce::String reasonFor(const std::filesystem::path& file, const Error& error)
 {
-    const auto isSound = fileOf(file).hasFileExtension(toText(soundFile.ending));
-    return isSound ? reasonForSound(error) : toText(error.message);
+    if (fileOf(file).hasFileExtension(toText(soundFile.ending)))
+        return reasonForSound(error);
+    if (fileOf(file).hasFileExtension(toText(effectFile.ending)))
+        return reasonForSound(error, wordsForPresets);
+    return toText(error.message);
 }
 
 juce::String dayAndTime(juce::Time time)
@@ -70,22 +73,39 @@ juce::String dayAndTime(juce::Time time)
     return time.toString(true, true, false);
 }
 
-bool isOwnSound(const std::string& name)
+// What a person makes with the app, in the order in which a text names it.
+struct KindInTexts {
+    const FileKind& file;
+    std::string_view folder; // In the home folder.
+};
+constexpr std::array<KindInTexts, 3> kindsInTexts{
+    {{songFile, songsInHome}, {soundFile, soundsInHome}, {effectFile, effectsInHome}}};
+
+// What has none of the endings counts as a song.
+std::size_t kindOf(const std::string& name)
 {
-    return toText(name).endsWithIgnoreCase(toText(soundFile.ending));
+    for (std::size_t kind = 1; kind < kindsInTexts.size(); ++kind)
+        if (toText(name).endsWithIgnoreCase(toText(kindsInTexts[kind].file.ending)))
+            return kind;
+    return 0;
+}
+
+juce::String nounFor(const std::string& name)
+{
+    return toText(kindsInTexts[kindOf(name)].file.noun);
 }
 
 // "Band/Tour" for "Songs/Band/Tour.rib".
 juce::String shortNameOf(const std::string& nameInHome)
 {
     const auto name = toText(nameInHome).upToLastOccurrenceOf(".", false, false);
-    const auto isInside = name.startsWithIgnoreCase("Songs/") || name.startsWithIgnoreCase("Sounds/");
-    return isInside ? name.fromFirstOccurrenceOf("/", false, false) : name;
+    const auto isIn = [&](const KindInTexts& kind) { return name.startsWithIgnoreCase(toText(kind.folder) + "/"); };
+    return std::ranges::any_of(kindsInTexts, isIn) ? name.fromFirstOccurrenceOf("/", false, false) : name;
 }
 
 juce::String lineFor(const std::string& nameInHome)
 {
-    return shortNameOf(nameInHome) + (isOwnSound(nameInHome) ? " (sound)" : "");
+    return shortNameOf(nameInHome) + (kindOf(nameInHome) == 0 ? "" : " (" + nounFor(nameInHome) + ")");
 }
 
 // The folder inside the home folder that all of these are in, such as "Gigs". Empty when there is no such folder.
@@ -101,34 +121,45 @@ std::string commonFolderOf(const std::vector<std::string>& namesInHome)
     return common;
 }
 
-// What a text calls songs, own sounds, or both, and the folders that they are in or go into.
+// "songs, sounds and presets", with `last` as " and ".
+juce::String listed(juce::StringArray words, const juce::String& last)
+{
+    const auto lastWord = words[words.size() - 1];
+    words.remove(words.size() - 1);
+    return words.isEmpty() ? lastWord : words.joinIntoString(", ") + last + lastWord;
+}
+
+// What a text calls songs, own sounds, presets or several of these, and the folders that they are in or go into.
 class Kinds {
 public:
     explicit Kinds(const std::vector<std::string>& names)
-        : sounds(static_cast<size_t>(std::ranges::count_if(names, isOwnSound))),
-          songs(names.size() - sounds),
-          common(toText(commonFolderOf(names))),
+        : common(toText(commonFolderOf(names))),
           areInUsualFolders(std::ranges::all_of(names, [](const std::string& name) {
-              return name.starts_with(std::string{isOwnSound(name) ? soundsInHome : songsInHome} + "/");
+              return name.starts_with(std::string{kindsInTexts[kindOf(name)].folder} + "/");
           }))
     {
+        for (const auto& name : names)
+            ++numbers[kindOf(name)];
     }
 
-    juce::String one() const { return pick("song", "sound", "song or sound"); }
-    juce::String all() const { return pick("songs", "sounds", "songs and sounds"); }
+    juce::String one() const { return listed(nouns(""), " or "); }
+    juce::String all() const { return listed(nouns("s"), " and "); }
     juce::String count() const
     {
-        const auto countOf = [](size_t number, const char* what) {
-            return juce::String{number} + " " + what + (number == 1 ? "" : "s");
-        };
-        const auto both = countOf(songs, "song") + " and " + countOf(sounds, "sound");
-        return pick(countOf(songs, "song"), countOf(sounds, "sound"), both);
+        return listed(wordsFor([this](std::size_t kind) {
+                          const auto number = numbers[kind];
+                          return juce::String{number} + " " + toText(kindsInTexts[kind].file.noun) +
+                                 (number == 1 ? "" : "s");
+                      }),
+                      " and ");
     }
     juce::String pathIn(const AppFolders& folders) const
     {
-        if (areInUsualFolders)
-            return pick(folders.songs.getFullPathName(), folders.sounds.getFullPathName(),
-                        folders.home.getFullPathName());
+        if (areInUsualFolders) {
+            const std::array<juce::File, kindsInTexts.size()> usual{folders.songs, folders.sounds, folders.effects};
+            const auto here = kindsHere();
+            return (here.size() == 1 ? usual[here.front()] : folders.home).getFullPathName();
+        }
         return (common.isEmpty() ? folders.home : folders.home.getChildFile(common)).getFullPathName();
     }
     // The folder that all of them were in.
@@ -142,7 +173,7 @@ public:
         if (folders.home == folders.homeInDocuments)
             return "the folder " + pathIn(folders);
         if (areInUsualFolders)
-            return "the " + pick("folder Songs", "folder Sounds", "folders Songs and Sounds") + " beside the app";
+            return "the folder" + end() + " " + folderNames() + " beside the app";
         return common.isEmpty() ? "the folder of the app" : "the folder " + quoted(common) + " beside the app";
     }
 
@@ -152,18 +183,39 @@ public:
         if (folders.home == folders.homeInDocuments)
             return pathIn(folders);
         if (areInUsualFolders)
-            return "the " + pick("Songs folder", "Sounds folder", "Songs and Sounds folders") + " beside the app";
+            return "the " + folderNames() + " folder" + end() + " beside the app";
         return target(folders);
     }
 
 private:
-    juce::String pick(const juce::String& forSongs, const juce::String& forSounds, const juce::String& forBoth) const
+    // Without any name it is about songs.
+    std::vector<std::size_t> kindsHere() const
     {
-        return sounds == 0 ? forSongs : songs == 0 ? forSounds : forBoth;
+        std::vector<std::size_t> here;
+        for (std::size_t kind = 0; kind < numbers.size(); ++kind)
+            if (numbers[kind] > 0)
+                here.push_back(kind);
+        return here.empty() ? std::vector<std::size_t>{0} : here;
     }
+    template <typename WordFor>
+    juce::StringArray wordsFor(WordFor wordFor) const
+    {
+        juce::StringArray words;
+        for (const auto kind : kindsHere())
+            words.add(wordFor(kind));
+        return words;
+    }
+    juce::StringArray nouns(const char* ending) const
+    {
+        return wordsFor([&](std::size_t kind) { return toText(kindsInTexts[kind].file.noun) + ending; });
+    }
+    juce::String folderNames() const
+    {
+        return listed(wordsFor([](std::size_t kind) { return toText(kindsInTexts[kind].folder); }), " and ");
+    }
+    juce::String end() const { return kindsHere().size() == 1 ? "" : "s"; }
 
-    size_t sounds;
-    size_t songs;
+    std::array<std::size_t, kindsInTexts.size()> numbers{};
     juce::String common;
     bool areInUsualFolders;
 };
@@ -173,7 +225,8 @@ juce::String oneOrCount(const std::vector<std::string>& names)
 {
     if (names.size() != 1)
         return Kinds{names}.count();
-    return juce::String{isOwnSound(names.front()) ? "the sound " : ""} + quoted(shortNameOf(names.front()));
+    const auto& name = names.front();
+    return (kindOf(name) == 0 ? "" : "the " + nounFor(name) + " ") + quoted(shortNameOf(name));
 }
 
 void addLines(juce::StringArray& all, const ReportLines& some)
@@ -222,19 +275,16 @@ juce::String nameIn(const HomeOfSongs& home, const std::filesystem::path& file)
     return name.isEmpty() || name.startsWith("..") ? placeOf(file) : name.replaceCharacter('\\', '/');
 }
 
-// What a text calls songs and sounds that did not come. Nobody knows what is in a folder that cannot be read.
+// What a text calls songs, sounds and presets that did not come. Nobody knows what is in a folder that cannot be read.
 struct NotOver {
     NotOver(const HomeOfSongs& from, const std::vector<std::filesystem::path>& files)
     {
-        const auto isFile = [](const std::string& name) {
-            return isNamedLike(songFile, name) || isNamedLike(soundFile, name);
-        };
         std::vector<std::string> names;
         for (const auto& file : files) {
             names.push_back(nameIn(from, file).toStdString());
-            lines.add(isFile(names.back()) ? lineFor(names.back()) : toText(names.back()));
+            lines.add(isNamedLikeOurs(names.back()) ? lineFor(names.back()) : toText(names.back()));
         }
-        const auto areFiles = std::ranges::all_of(names, isFile);
+        const auto areFiles = std::ranges::all_of(names, isNamedLikeOurs);
         isOne = areFiles && names.size() == 1;
         const Kinds kinds{names};
         const auto what = isOne      ? "The " + kinds.one() + " " + quoted(shortNameOf(names.front()))
@@ -1025,35 +1075,41 @@ Question saveEndedLater(const SaveEnd& end)
                      : message(fileName + " was not saved in the end.", reasonFor(end.file, end.error));
 }
 
-Question soundsNotRead(const Error& error)
+Question soundsNotRead(const Error& error, const OwnWords& words)
 {
-    return message("Your own sounds are not in the list.", toText(error.message));
+    const juce::String noun{words.noun};
+    return message("Your own " + noun + "s are not in the list.", toText(error.message));
 }
 
-Question soundsNotOpened(const juce::StringArray& filesAndReasons)
+Question soundsNotOpened(const juce::StringArray& filesAndReasons, const OwnWords& words)
 {
-    return message("Some of your own sounds could not be opened.",
+    const juce::String noun{words.noun};
+    return message("Some of your own " + noun + "s could not be opened.",
                    "The files stay as they are. The app mentions them again only if they work in between.",
                    filesAndReasons);
 }
 
-Question soundNotSaved(const juce::String& name, const Error& error)
+Question soundNotSaved(const juce::String& name, const Error& error, const OwnWords& words)
 {
-    return message("The sound " + quoted(name) + " was not saved as a file.",
-                   reasonForSound(error) +
-                       "\nThe sound stays in the list until the app closes. Save it once more to try again.");
+    const juce::String noun{words.noun};
+    return message("The " + noun + " " + quoted(name) + " was not saved as a file.",
+                   reasonForSound(error, words) + "\nThe " + noun +
+                       " stays in the list until the app closes. Save it once more to try again.");
 }
 
-Question soundNotSavedOver(const juce::String& name, const Error& error)
+Question soundNotSavedOver(const juce::String& name, const Error& error, const OwnWords& words)
 {
-    return message("The sound " + quoted(name) + " was not saved as a file.",
-                   reasonForSound(error) + "\nThe instrument keeps your change. Press Save to try again.");
+    const juce::String noun{words.noun};
+    return message("The " + noun + " " + quoted(name) + " was not saved as a file.",
+                   reasonForSound(error, words) + "\nThe " + juce::String{words.user} +
+                       " keeps your change. Press Save to try again.");
 }
 
-Question soundGotOtherName(const juce::String& name, const juce::String& newName)
+Question soundGotOtherName(const juce::String& name, const juce::String& newName, const OwnWords& words)
 {
-    return message("The new sound is called " + quoted(newName) + ".",
-                   "You already have a sound called " + quoted(name) + ", and it was not replaced.");
+    const juce::String noun{words.noun};
+    return message("The new " + noun + " is called " + quoted(newName) + ".",
+                   "You already have a " + noun + " called " + quoted(name) + ", and it was not replaced.");
 }
 
 Question overwriteSong(const juce::String& other, const juce::String& openSong, const juce::String& remark)
@@ -1071,9 +1127,10 @@ Question songNotRenamed(const juce::String& title, const Error& error)
     return message(quoted(title) + " was not renamed.", "Your song is saved under its old name. " + toText(error.message));
 }
 
-Question soundNotRenamed(const OwnPresetId& id, const Error& error)
+Question soundNotRenamed(const OwnPresetId& id, const Error& error, const OwnWords& words)
 {
-    return message("The sound " + nameWithFolder(id) + " was not renamed.", reasonForSound(error));
+    const juce::String noun{words.noun};
+    return message("The " + noun + " " + nameWithFolder(id, words) + " was not renamed.", reasonForSound(error, words));
 }
 
 Question folderNotMade(const juce::String& name, const Error& error)
@@ -1081,10 +1138,12 @@ Question folderNotMade(const juce::String& name, const Error& error)
     return message("The folder " + quoted(name) + " was not made.", toText(error.message));
 }
 
-Question soundNotMoved(const OwnPresetId& id, const std::string& folder, const Error& error)
+Question soundNotMoved(const OwnPresetId& id, const std::string& folder, const Error& error, const OwnWords& words)
 {
-    return message("The sound " + nameWithFolder(id) + " was not moved to " + shownFolderName(folder) + ".",
-                   reasonForSound(error));
+    const juce::String noun{words.noun};
+    return message("The " + noun + " " + nameWithFolder(id, words) + " was not moved to " +
+                       shownFolderName(folder, words) + ".",
+                   reasonForSound(error, words));
 }
 
 Question folderNotRenamed(const juce::String& name, const Error& error)
@@ -1092,29 +1151,34 @@ Question folderNotRenamed(const juce::String& name, const Error& error)
     return message("The folder " + quoted(name) + " was not renamed.", toText(error.message));
 }
 
-Question folderNotDeleted(const juce::String& name, const Error& error)
+Question folderNotDeleted(const juce::String& name, const Error& error, const OwnWords& words)
 {
+    const juce::String noun{words.noun};
     return message("The folder " + quoted(name) + " was not deleted.",
-                   toText(error.message) + "\nThe sounds in it that RibBit can read are deleted.");
+                   toText(error.message) + "\nThe " + noun + "s in it that RibBit can read are deleted.");
 }
 
-Question soundsStay(const juce::String& folder, const juce::StringArray& names, const Error& error)
+Question soundsStay(const juce::String& folder, const juce::StringArray& names, const Error& error,
+                    const OwnWords& words)
 {
-    const auto count = names.size() == 1 ? juce::String{"One sound"} : juce::String{names.size()} + " sounds";
+    const juce::String noun{words.noun};
+    const auto count = names.size() == 1 ? "One " + noun : juce::String{names.size()} + " " + noun + "s";
     return message(count + " of " + quoted(folder) + (names.size() == 1 ? " stays" : " stay") + " in there.",
-                   reasonForSound(error), names);
+                   reasonForSound(error, words), names);
 }
 
-Question soundNotDeleted(const OwnPresetId& id, const Error& error)
+Question soundNotDeleted(const OwnPresetId& id, const Error& error, const OwnWords& words)
 {
-    return message("The sound " + nameWithFolder(id) + " was not deleted.", toText(error.message));
+    const juce::String noun{words.noun};
+    return message("The " + noun + " " + nameWithFolder(id, words) + " was not deleted.", toText(error.message));
 }
 
-Question oldSoundStays(const juce::String& oldName, const juce::String& newName)
+Question oldSoundStays(const juce::String& oldName, const juce::String& newName, const OwnWords& words)
 {
+    const juce::String noun{words.noun};
     return message(
         "The file of " + quoted(oldName) + " stays.",
-        "The sound is saved as " + quoted(newName) +
+        "The " + noun + " is saved as " + quoted(newName) +
             ". The old file comes from a newer version, was damaged, or was changed by something else, so the "
             "app did not delete it.");
 }
@@ -1175,13 +1239,14 @@ Question oldFileOfSkinStays(const juce::String& name, const juce::String& newNam
                        "is.");
 }
 
-Question soundsWouldBeLost(const juce::StringArray& names, const Error& why)
+Question soundsWouldBeLost(const juce::StringArray& names, const Error& why, const OwnWords& words)
 {
+    const juce::String noun{words.noun};
     const auto isOne = names.size() == 1;
-    return {.title = isOne ? "The sound " + quoted(names[0]) + " is not saved as a file."
-                           : juce::String{"Some of your own sounds are not saved as files."},
-            .text = reasonForSound(why) + "\nIf you close the app now, " + (isOne ? "it is" : "they are") +
-                    " lost. Songs keep the sounds they use.",
+    return {.title = isOne ? "The " + noun + " " + quoted(names[0]) + " is not saved as a file."
+                           : "Some of your own " + noun + "s are not saved as files.",
+            .text = reasonForSound(why, words) + "\nIf you close the app now, " + (isOne ? "it is" : "they are") +
+                    " lost. Songs keep the " + noun + "s they use.",
             .lines = isOne ? juce::StringArray{} : names,
             .answers = {{"Try again"}, {"Cancel"}, {"Close anyway", true}},
             .escape = 1};

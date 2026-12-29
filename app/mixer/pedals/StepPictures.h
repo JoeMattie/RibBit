@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/playback/Timing.h"
+
 #include <optional>
 
 namespace iconsequence::mixer {
@@ -12,8 +14,8 @@ namespace iconsequence::mixer {
 class StepPictures {
 public:
     // For each look at the song, with the step of the playhead.
-    void play(int step, int halfSteps);
-    void stand(int step);
+    void play(int step, int halfSteps, PlayDirection = PlayDirection::forwards);
+    void stand(int step, PlayDirection = PlayDirection::forwards);
 
     // Empty as long as the song has not left its start.
     std::optional<int> seen() const { return picture; }

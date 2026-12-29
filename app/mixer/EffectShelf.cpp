@@ -51,11 +51,12 @@ juce::MouseEvent eventOn(juce::Component& component)
             &component, &component, now, {}, now, 1, false};
 }
 
-// A box of Master has a longer name, such as Master 4 instead of FX 4. A pedal has room for both.
+// Outside of FX 1 to 8, a box has a longer name, such as Master 4 or 13-16 FX 4 instead of FX 4. A pedal has room for
+// all of them.
 int widthIn(Rack rack, const EffectKind& kind)
 {
-    constexpr int more = 22;
-    return rack == Rack::master && kind.width == boxWidth ? boxWidth + more : kind.width;
+    const int more = rack == Rack::tracks ? 0 : rack == Rack::master ? 22 : 42;
+    return kind.width == boxWidth ? boxWidth + more : kind.width;
 }
 } // namespace
 
@@ -110,11 +111,13 @@ void EffectShelf::add(EffectCard& card)
         control.setViewportIgnoreDragFlag(true); // A press there is not for the shelf.
         control.addKeyListener(this);
     });
-    for (const auto& each : card.boxes())
-        each.box.isWheelTaken = [this](const auto& event, const auto& wheel) {
-            constexpr bool isOverSlider = true;
-            return takeWheel(event, wheel, isOverSlider);
-        };
+    const auto takeWheelOverControl = [this](const auto& event, const auto& wheel) {
+        constexpr bool isOverSlider = true;
+        return takeWheel(event, wheel, isOverSlider);
+    };
+    for (auto* slider : card.allSliders())
+        slider->isWheelTaken = takeWheelOverControl;
+    card.points().picture().isWheelTaken = takeWheelOverControl;
 }
 
 std::optional<size_t> EffectShelf::onlyChange(const AllEffects& now) const
@@ -148,6 +151,8 @@ void EffectShelf::showRack(Rack rack, const AllEffects& effects, int position)
     shownRack = rack;
     arrange();
     slideTo(position);
+    // With the effects of another song, the keyboard can have gone to another control. Nobody has moved it.
+    followed = juce::Component::getCurrentlyFocusedComponent();
 }
 
 void EffectShelf::arrange()
@@ -155,12 +160,7 @@ void EffectShelf::arrange()
     if (getWidth() == 0)
         return;
     for (size_t place = 0; place < cards.size(); ++place)
-        cards[place]->setVisible(only ? place == only->place : isInRack(place)); // The keyboard reaches no others.
-    if (only) {
-        row.setSize(getWidth(), getHeight());
-        cards[only->place]->setBounds(row.getLocalBounds().withWidth(only->width));
-        return;
-    }
+        cards[place]->setVisible(isInRack(place)); // The keyboard reaches no others.
     if (const auto before = std::exchange(places, placesNow()); before != places)
         letGoOfSliders();
     // The room for the bar stays free, so nothing moves up or down when it comes or goes.
@@ -180,21 +180,29 @@ PlacesOnShelf EffectShelf::placesNow() const
     return placesOnShelf(widths, getWidth());
 }
 
-void EffectShelf::showOnly(size_t place, int width)
+juce::Image EffectShelf::pictureOf(size_t place)
 {
-    takeFromHand();
-    letGoOfSliders();
-    only = Only{place, width, position()};
-    arrange();
+    auto& card = *cards[place];
+    if (const auto* kind = kindOf(shown[place]); kind != nullptr && !isInRack(place))
+        card.setSize(widthIn(rackOf(static_cast<int>(place)), *kind), row.getHeight());
+    return card.createComponentSnapshot(card.getLocalBounds());
 }
 
-void EffectShelf::showAll()
+std::optional<int> EffectShelf::placeAt(juce::Point<int> point) const
 {
-    takeFromHand();
-    const auto alone = std::exchange(only, std::nullopt);
-    arrange();
-    slideTo(alone->position);
-    slideTo(positionToShow(alone->place)); // Undo may have put something before it.
+    if (!isVisible() || !getLocalBounds().contains(point))
+        return {};
+    const auto onRow = row.getLocalPoint(this, point);
+    for (size_t place = 0; place < cards.size(); ++place)
+        if (isInRack(place) && cards[place]->getBounds().contains(onRow))
+            return static_cast<int>(place);
+    return {};
+}
+
+std::optional<int> EffectShelf::pressedBesideControls(const juce::MouseEvent& press) const
+{
+    const auto place = placeWith(*press.eventComponent);
+    return place && !isForControl(*press.eventComponent) ? std::optional{static_cast<int>(*place)} : std::nullopt;
 }
 
 void EffectShelf::resized()
@@ -216,7 +224,7 @@ void EffectShelf::slideTo(int newPosition)
 
 int EffectShelf::positionToShow(size_t place) const
 {
-    if (only || !isInRack(place))
+    if (!isInRack(place))
         return position();
     const auto wanted = places[place - firstPlace()];
     const auto inView = juce::Range<int>::withStartAndLength(position(), getWidth());
@@ -225,11 +233,23 @@ int EffectShelf::positionToShow(size_t place) const
     return wanted.getEnd() > inView.getEnd() ? wanted.getEnd() - getWidth() : position();
 }
 
+std::optional<size_t> EffectShelf::placeWith(const juce::Component& part) const
+{
+    const auto card =
+        std::ranges::find_if(cards, [&](const auto* each) { return each == &part || each->isParentOf(&part); });
+    return card != cards.end() ? std::optional{static_cast<size_t>(card - cards.begin())} : std::nullopt;
+}
+
+void EffectShelf::touch(const juce::Component& part)
+{
+    if (const auto place = placeWith(part))
+        onTouch(*place);
+}
+
 void EffectShelf::slideToEffectWith(const juce::Component& control)
 {
-    const auto card = std::ranges::find_if(cards, [&](const EffectCard* each) { return each->isParentOf(&control); });
-    if (card != cards.end() && !places.empty())
-        slideTo(positionToShow(static_cast<size_t>(card - cards.begin())));
+    if (const auto place = placeWith(control); place && !places.empty())
+        slideTo(positionToShow(*place));
 }
 
 void EffectShelf::glideTo(size_t place)
@@ -297,16 +317,32 @@ void EffectShelf::mouseDown(const juce::MouseEvent& event)
 {
     stopSliding();
     if (!isCurrentlyScrollingOnDrag()) // A second finger does not give the shelf back to the first.
-        row.setViewportIgnoreDragFlag(false);
+        row.setViewportIgnoreDragFlag(!isFinger(event) && pressedBesideControls(event));
     Viewport::mouseDown(event);
-    pressed = event.eventComponent->getMouseClickGrabsKeyboardFocus() ? event.eventComponent : nullptr;
+    // JUCE moves the keyboard before this. When it has stayed, its next step is not from this press.
+    const bool hasTakenKeyboard = event.eventComponent->getMouseClickGrabsKeyboardFocus() &&
+                                  followed != Component::getCurrentlyFocusedComponent();
+    pressed = hasTakenKeyboard ? event.eventComponent : nullptr;
+    if (isForControl(*event.eventComponent))
+        touch(*event.eventComponent);
 }
 
 // Also after a drag that has lost the shelf, JUCE goes on from where the hand had it.
-void EffectShelf::mouseUp(const juce::MouseEvent&)
+void EffectShelf::mouseUp(const juce::MouseEvent& event)
 {
     if (row.getViewportIgnoreDragFlag())
         stopFlickOfDrag();
+    // Not mouseWasClicked(), which knows no slow clicks.
+    if (!event.source.hasMovedSignificantlySincePressed() && !isForControl(*event.eventComponent))
+        touch(*event.eventComponent);
+}
+
+bool EffectShelf::isForControl(const juce::Component& pressedPart) const
+{
+    for (const auto* part = &pressedPart; part != nullptr && part != &row; part = part->getParentComponent())
+        if (part->getViewportIgnoreDragFlag())
+            return true;
+    return false;
 }
 
 // This comes a moment after the change. A press does not slide the shelf, or its control would leave the pointer. After
@@ -321,16 +357,21 @@ void EffectShelf::globalFocusChanged(juce::Component* focused)
     const bool isHandedOver = isInPlaceOf(followed, *focused);
     followed = focused;
     pressed = nullptr;
-    if (hasMoved && !isByPress && !isHandedOver)
-        slideToEffectWith(*focused);
+    if (!hasMoved || isByPress || isHandedOver)
+        return;
+    slideToEffectWith(*focused);
+    touch(*focused);
 }
 
 // The control gets the key after this, so nothing changes out of view.
 bool EffectShelf::keyPressed(const juce::KeyPress& key, juce::Component* control)
 {
+    if (!changesControl(key, *control))
+        return false;
     const auto inShelf = getLocalArea(control, control->getLocalBounds()).getHorizontalRange();
-    if (changesControl(key, *control) && !juce::Range<int>{0, getWidth()}.contains(inShelf))
+    if (!juce::Range<int>{0, getWidth()}.contains(inShelf))
         slideToEffectWith(*control);
+    touch(*control);
     return false;
 }
 
@@ -362,7 +403,10 @@ bool EffectShelf::takeWheel(const juce::MouseEvent& event, const juce::MouseWhee
         along.deltaY = 0;
         useMouseWheelMoveIfNeeded(event, along);
     }
-    return slides.value_or(true);
+    const bool isForSlider = !slides.value_or(true);
+    if (isForSlider)
+        touch(*event.eventComponent);
+    return !isForSlider;
 }
 
 // A turn goes on with what it has begun. Otherwise the next slider that comes under the pointer would change. When

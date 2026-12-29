@@ -1,6 +1,7 @@
 #include "export/render/HeardSong.h"
 
 #include "core/model/EffectControls.h"
+#include "core/model/Racks.h"
 #include "core/playback/SilentTracks.h"
 
 #include <algorithm>
@@ -113,7 +114,7 @@ Faders mostOpenFaders(const Song& song)
     return faders;
 }
 
-/// Whether automation notes change this control, which belongs to no track.
+/// Whether automation notes change this control, which belongs to no track. An own name counts in every row.
 bool moves(const Song& song, const std::string& control)
 {
     return std::ranges::any_of(song.patterns, [&](const Pattern& pattern) {
@@ -122,8 +123,8 @@ bool moves(const Song& song, const std::string& control)
     });
 }
 
-/// The tracks that MUTE, SOLO or their own volume of 0 silences from the first step to the last. Nothing of them comes
-/// anywhere.
+/// The tracks that MUTE, SOLO or their own volume of 0 silences from the first step to the last. Nothing of them goes
+/// through any effect.
 std::array<bool, trackCount> silentOnTheirOwn(const Faders& faders)
 {
     auto silent = faders.silent();
@@ -141,13 +142,26 @@ std::array<bool, trackCount> neverHeardTracks(const Faders& faders)
     return unheard;
 }
 
-/// Whether the track and one that is heard go through the same compressor. Then it squashes the other one.
+/// Whether a compressor listens to this track, which is never heard itself, and squashes one that is. With a Sidechain,
+/// it hears that track also when it is silent. Without one, it hears what goes through, also from a group at 0.
 bool squashesOthers(std::size_t track, const Song& song, const Faders& faders)
 {
+    const bool isSilent = silentOnTheirOwn(faders)[track];
     const auto unheard = neverHeardTracks(faders);
-    for (std::size_t place = 0; place < song.effects.size(); ++place) {
-        const auto goesThrough = [&](std::size_t each) { return faders.tracks[each].sends[place].value() > 0; };
-        if (!std::holds_alternative<Compressor>(song.effects[place]) || !goesThrough(track))
+    for (int place = 0; place < allEffectPlaceCount; ++place) {
+        const auto* compressor = std::get_if<Compressor>(&effectAt(song, place));
+        if (compressor == nullptr)
+            continue;
+        const Rack rack = rackOf(place);
+        const auto goesThrough = [&](std::size_t each) {
+            if (rack == Rack::tracks)
+                return faders.tracks[each].sends[static_cast<std::size_t>(place)].value() > 0;
+            if (rack == Rack::master)
+                return !unheard[each];
+            return rack == rackOfGroup(static_cast<int>(each) / tracksInPattern);
+        };
+        const int sidechain = compressor->sidechain.value();
+        if (sidechain > 0 ? track != static_cast<std::size_t>(sidechain - 1) : isSilent || !goesThrough(track))
             continue;
         for (std::size_t other = 0; other < unheard.size(); ++other)
             if (!unheard[other] && goesThrough(other))
@@ -156,14 +170,13 @@ bool squashesOthers(std::size_t track, const Song& song, const Faders& faders)
     return false;
 }
 
-/// The tracks whose notes change nothing in the sound. Those of a group at 0 may still squash others.
+/// The tracks whose notes change nothing in the sound.
 std::array<bool, trackCount> idleTracks(const Song& song)
 {
     const Faders faders = mostOpenFaders(song);
-    const auto silent = silentOnTheirOwn(faders);
     auto idle = neverHeardTracks(faders);
     for (std::size_t track = 0; track < idle.size(); ++track)
-        idle[track] = silent[track] || (idle[track] && !squashesOthers(track, song, faders));
+        idle[track] = idle[track] && !squashesOthers(track, song, faders);
     return idle;
 }
 
@@ -180,24 +193,20 @@ auto playsSound(const Song& song, const std::array<bool, trackCount>& silent)
     };
 }
 
-/// Whether this effect does anything at some time in the song. `place` is the start of the names of its settings.
-bool isHeard(const Song& song, const Effect& effect, const std::string& place)
+/// Whether this effect does anything at some time in the song. A pattern can switch one of four tracks on by its own
+/// name for it, in whichever row that is. Then the effect stays, and does what the song says.
+bool isHeard(const Song& song, int place)
 {
+    const Effect& effect = effectAt(song, place);
     // A switch that is off has the value 0, too. A volume in decibels goes below 0 and silences nothing.
     return std::ranges::all_of(effectControls(), [&](const EffectControl& control) {
         const bool silencesAt0 = control.setting == "on" || (control.setting == "volume" && control.lowest == 0);
         const auto value = control.valueIn(effect);
-        const std::string start = place + "." + std::string(control.kind) + ".";
-        return !silencesAt0 || !value || *value > 0 || moves(song, start + std::string(control.setting));
+        if (!silencesAt0 || !value || *value > 0)
+            return true;
+        const ControlName name = ControlName::ofEffect(place, control.kind, control.setting);
+        return moves(song, name.text()) || (name.group > 0 && moves(song, name.ownOf(name.group - 1).text()));
     });
-}
-
-template <std::size_t count>
-void takeOutUnheard(std::array<Effect, count>& effects, const Song& song, const std::string& rack)
-{
-    for (std::size_t place = 0; place < effects.size(); ++place)
-        if (!isHeard(song, effects[place], rack + std::to_string(place + 1)))
-            effects[place] = NoEffect{};
 }
 
 Error because(std::string why)
@@ -228,8 +237,9 @@ LeftOutTracks leftOutTracks(const Song& song)
 
 Song withoutSilentTracks(Song song)
 {
-    takeOutUnheard(song.effects, song, "effect.");
-    takeOutUnheard(song.masterEffects, song, "master.effect.");
+    for (int place = 0; place < allEffectPlaceCount; ++place)
+        if (!isHeard(song, place))
+            effectAt(song, place) = NoEffect{};
 
     // A pattern that stands in two rows can be silent in only one of them. So there is one of it for each way in which
     // its tracks are left out.

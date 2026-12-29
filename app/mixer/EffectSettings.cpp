@@ -7,11 +7,15 @@
 #include "SentView.h"
 #include "WavePicture.h"
 #include "pedals/BoardEq.h"
+#include "pedals/DinerTremolo.h"
 #include "pedals/GlassDelay.h"
+#include "pedals/GrandTouringAmp.h"
 #include "pedals/HotRodDrive.h"
 #include "pedals/OceanReverb.h"
+#include "pedals/RacerMaximizer.h"
 #include "pedals/SharkCompressor.h"
 #include "pedals/StereoPumper.h"
+#include "pedals/TheBlack.h"
 #include "pedals/ToadFilter.h"
 
 #include <algorithm>
@@ -196,7 +200,6 @@ EffectKind delay()
     result.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
         return std::make_unique<SentView<EchoPicture>>(context);
     };
-    result.isLargeOnlyInRack = true;
     return result;
 }
 
@@ -254,7 +257,6 @@ EffectKind reverb()
     result.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
         return std::make_unique<SentView<WavePicture>>(context);
     };
-    result.isLargeOnlyInRack = true;
     return result;
 }
 
@@ -266,9 +268,14 @@ EffectButton filterType(TrackFilter::Type type, const char* name, const char* ex
 EffectKind filter()
 {
     using Type = TrackFilter::Type;
+    auto gain = setting<&TrackFilter::gain>("gain", "Gain",
+                                            "Makes what comes out of the filter louder again. For a track at 50%, only "
+                                            "the half that goes through",
+                                            gainText);
+    gain.afterDoubleClick = 0;
     EffectKind result{
         "Filter",
-        TrackFilter{},
+        TrackFilter{.gain = FilterGain{5}}, // As much as it takes away from most sounds at its usual Cutoff.
         {
             {{},
              {filterType(Type::low, "Low", "Lets everything below Cutoff through."),
@@ -277,6 +284,7 @@ EffectKind filter()
             {{frequency<&TrackFilter::cutoff>("cutoff", "Cutoff", "Where the filter begins to make sounds quieter")}},
             {{setting<&TrackFilter::resonance>("resonance", "Resonance",
                                                "Makes what is near Cutoff louder, up to a whistle", percent)}},
+            {{gain}},
         },
         "Tracks go through this effect"};
     result.width = toadFilterWidth;
@@ -342,10 +350,45 @@ EffectKind tubeDrive()
     return kind;
 }
 
-juce::String signedPercent(int amount)
+EffectKind amp()
 {
-    const auto sign = amount > 0 ? juce::String{"+"} : amount < 0 ? juce::String::charToString(0x2212) : juce::String{};
-    return sign + percent(std::abs(amount));
+    EffectKind kind{
+        "Amp",
+        Amp{},
+        {
+            {{setting<&Amp::gain>(
+                "gain", "Gain", "From clean to a lot of dirt. A soft note stays cleaner than a loud one", percent)}},
+            {{setting<&Amp::bass>(
+                "bass", "Bass", "How much of the low tones there is. More of it also growls more", percent)}},
+            {{setting<&Amp::mid>(
+                "mid", "Mid", "How much of the middle tones there is. Less of it sounds hollow", percent)}},
+            {{setting<&Amp::treble>("treble", "Treble",
+                                    "How much of the high tones there is. More of it takes a little from Bass and Mid",
+                                    percent)}},
+            {{setting<&Amp::volume>(
+                "volume", "Volume", "How loud it comes out. More Gain alone hardly makes it louder", gainText)}},
+        },
+        "Tracks go through this effect"};
+    kind.width = grandTouringAmpWidth;
+    kind.pedal = grandTouringAmp;
+    return kind;
+}
+
+EffectKind fuzz()
+{
+    return {
+        "Fuzz",
+        Fuzz{},
+        {
+            {{setting<&Fuzz::drive>(
+                "drive", "Drive", "How hard the sound is cut off. At 0%, it stays as it was", percent)}},
+            {{setting<&Fuzz::fuzz>(
+                "fuzz", "Fuzz", "From tight to torn. With more of it, a fading note spits and breaks off", percent)}},
+            {{setting<&Fuzz::tone>("tone", "Tone", "How bright the buzz is", percent)}},
+            {{setting<&Fuzz::volume>("volume", "Volume",
+                                     "How loud it comes out. More Drive alone hardly makes it louder", gainText)}},
+        },
+        "Tracks go through this effect"};
 }
 
 // It is in steps, or in hertz without Sync. Each has an amount of its own, as the gap of a reverb.
@@ -403,7 +446,7 @@ EffectKind pumper()
 
 EffectKind gate()
 {
-    return {
+    EffectKind result{
         "Gate",
         Gate{},
         {
@@ -421,6 +464,9 @@ EffectKind gate()
                                        "How long the gate takes to close, until nothing is left")}},
         },
         "Tracks go through this effect"};
+    result.width = theBlackWidth;
+    result.pedal = theBlack;
+    return result;
 }
 
 // It is in steps, or in hertz without Sync. Each has an amount of its own, as the speed of a pumper.
@@ -442,7 +488,7 @@ EffectRow tremoloSpeed()
 
 EffectKind tremolo()
 {
-    return {
+    EffectKind result{
         "Tremolo",
         Tremolo{},
         {
@@ -462,6 +508,9 @@ EffectKind tremolo()
                                         percent)}},
         },
         "Tracks go through this effect"};
+    result.width = dinerTremoloWidth;
+    result.pedal = dinerTremolo;
+    return result;
 }
 
 EffectKind maximizer()
@@ -479,19 +528,21 @@ EffectKind maximizer()
                 "release_ms", "Release",
                 "How long it takes to let go after a peak. A short one is louder and rougher, a long one is calmer")}},
         }};
+    result.width = racerMaximizerWidth;
     result.shortName = "Max";
+    result.pedal = racerMaximizer;
     return result;
 }
 
 EffectKind eq()
 {
-    EffectKind kind{"EQ", Eq{}, eqGainRows(), "Tracks go through this effect"};
+    EffectKind kind{"EQ", Eq{}, eqRows(), "Tracks go through this effect"};
+    kind.bandCount = Eq::bandCount;
     kind.width = boardEqWidth;
     kind.pedal = boardEq;
     kind.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
         return std::make_unique<EqView>(context);
     };
-    kind.behindEdit = "Frequency, Q and the type of all bands"; // Each Gain has a slider on the pedal.
     return kind;
 }
 
@@ -503,18 +554,11 @@ const EffectSetting* sliderIn(const EffectKind& kind, const EffectControl& contr
                 return &setting;
     return nullptr;
 }
-
-bool isInRack(const EffectKind& kind, const EffectControl& control)
-{
-    const auto isIt = [&](const EffectButton& button) { return control.setting == button.id; };
-    return isIt(onButton()) || sliderIn(kind, control) != nullptr ||
-           std::ranges::any_of(kind.rows, [&](const EffectRow& row) { return std::ranges::any_of(row.buttons, isIt); });
-}
 } // namespace
 
 bool fits(const PedalDesign& design, const EffectKind& kind)
 {
-    size_t rowsWithSlider = 0, buttons = 0;
+    size_t rowsWithSlider = kind.bandCount > 0 ? 1 : 0, buttons = 0;
     for (const auto& row : kind.rows) {
         rowsWithSlider += row.settings.empty() ? 0 : 1;
         buttons += row.buttons.size();
@@ -537,8 +581,9 @@ std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
 
 const std::vector<EffectKind>& effectKinds()
 {
-    static const std::vector<EffectKind> kinds{delay(),     reverb(), filter(), eq(),      compressor(),
-                                               tubeDrive(), pumper(), gate(),   tremolo(), maximizer()};
+    static const std::vector<EffectKind> kinds{delay(),     reverb(), filter(), eq(),     compressor(),
+                                               tubeDrive(), amp(),    fuzz(),   pumper(), gate(),
+                                               tremolo(),   maximizer()};
     return kinds;
 }
 
@@ -566,6 +611,12 @@ juce::String shortNameOf(const Effect& effect)
     return kind->shortName != nullptr ? kind->shortName : kind->name;
 }
 
+juce::String signedPercent(int amount)
+{
+    const auto sign = amount > 0 ? juce::String{"+"} : amount < 0 ? juce::String::charToString(0x2212) : juce::String{};
+    return sign + percent(std::abs(amount));
+}
+
 juce::String gainText(int halfDecibels)
 {
     const auto minus = juce::String::charToString(0x2212);
@@ -575,9 +626,10 @@ juce::String gainText(int halfDecibels)
 
 const EffectSetting* sliderFor(const EffectControl& control)
 {
-    for (const auto& band : eqBandSettings()) // First, because on the pedal a gain has only the name of its band.
-        if (const auto* found = sliderIn(band.amounts, control))
-            return found;
+    for (const auto& band : eqBandSettings()) // First, because the names are shorter on the pedal.
+        for (const auto* setting : {&band.type, &band.frequency, &band.gain, &band.q, &band.slope, &band.shift})
+            if (control.valueIn(Eq{}) && control.setting == setting->id)
+                return setting;
     for (const auto& kind : effectKinds())
         if (const auto* found = sliderIn(kind, control))
             return found;
@@ -598,18 +650,18 @@ bool isLit(const EffectButton& button, const Effect& effect)
     return control != nullptr && control->valueIn(effect) == button.choice.value_or(1);
 }
 
-std::vector<const EffectControl*> controlsBehindEdit(const Effect& effect)
+std::vector<const EffectControl*> controlsOfOtherBands(const Effect& effect, int shownBand)
 {
     const auto* kind = kindOf(effect);
-    if (kind == nullptr)
-        return {};
-    std::vector<const EffectControl*> behind;
+    std::vector<const EffectControl*> found;
     if (kind == nullptr) // A song can already have it, although there is no box for it yet.
-        return behind;
-    for (const auto& control : effectControls())
-        if (control.valueIn(effect) && !isInRack(*kind, control))
-            behind.push_back(&control);
-    return behind;
+        return found;
+    for (const auto& row : kind->rows)
+        for (size_t place = 0; kind->bandCount > 0 && place < row.settings.size(); ++place)
+            if (const auto* control = controlOf(effect, row.settings[place].id))
+                if (kind->bandOf(place) != shownBand)
+                    found.push_back(control);
+    return found;
 }
 
 } // namespace iconsequence::mixer

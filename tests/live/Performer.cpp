@@ -54,12 +54,13 @@ Effect randomEffect(std::mt19937& dice)
         return NoEffect{};
     if (pick(dice, 0, 3) == 0)
         return TrackFilter{static_cast<TrackFilter::Type>(pick(dice, 0, 2)),
-            Cutoff{pick(dice, 300, Cutoff::highest)}, Resonance{pick(dice, 0, 100)}};
+            Cutoff{pick(dice, 300, Cutoff::highest)}, Resonance{pick(dice, 0, 100)}, FilterGain{pick(dice, 0, 12)}};
     if (pick(dice, 0, 3) == 0)
         return Compressor{CompressorThreshold{pick(dice, CompressorThreshold::lowest, CompressorThreshold::highest)},
             CompressorRatio{pick(dice, CompressorRatio::lowest, CompressorRatio::highest)},
             CompressorAttack{pick(dice, CompressorAttack::lowest, CompressorAttack::highest)},
-            CompressorRelease{pick(dice, CompressorRelease::lowest, 300)}, CompressorGain{pick(dice, 0, 12)}};
+            CompressorRelease{pick(dice, CompressorRelease::lowest, 300)}, CompressorGain{pick(dice, 0, 12)},
+            CompressorMix{pick(dice, 0, 100)}, CompressorSidechain{pick(dice, 0, trackCount)}};
     if (pick(dice, 0, 3) == 0)
         return Pumper{pick(dice, 0, 1) == 1, PumperSteps{pick(dice, PumperSteps::lowest, PumperSteps::highest)},
             PumperSpeed{pick(dice, PumperSpeed::lowest, PumperSpeed::highest)},
@@ -86,13 +87,20 @@ Effect randomEffect(std::mt19937& dice)
     if (pick(dice, 0, 3) == 0) {
         Eq eq;
         for (EqBand& band : eq.bands)
-            band = {static_cast<EqBand::Type>(pick(dice, 0, 2)), EqFrequency{pick(dice, 300, EqFrequency::highest)},
-                EqGain{pick(dice, EqGain::lowest, 12)}, EqQ{pick(dice, EqQ::lowest, 40)}};
+            band = {static_cast<EqBand::Type>(pick(dice, 0, 6)), EqFrequency{pick(dice, 300, EqFrequency::highest)},
+                EqGain{pick(dice, EqGain::lowest, 12)}, EqQ{pick(dice, EqQ::lowest, 40)},
+                static_cast<EqBand::Slope>(pick(dice, 0, 3)), EqShift{pick(dice, -100, 100)}};
         return eq;
     }
     if (pick(dice, 0, 3) == 0)
         return TubeDrive{TubeDriveAmount{pick(dice, 0, 100)}, TubeDriveTone{pick(dice, 0, 100)},
             TubeDriveVolume{pick(dice, TubeDriveVolume::lowest, TubeDriveVolume::highest)}};
+    if (pick(dice, 0, 3) == 0)
+        return Amp{AmpGain{pick(dice, 0, 100)}, AmpBass{pick(dice, 0, 100)}, AmpMid{pick(dice, 0, 100)},
+            AmpTreble{pick(dice, 0, 100)}, AmpVolume{pick(dice, AmpVolume::lowest, AmpVolume::highest)}};
+    if (pick(dice, 0, 3) == 0)
+        return Fuzz{FuzzDrive{pick(dice, 0, 100)}, FuzzAmount{pick(dice, 0, 100)}, FuzzTone{pick(dice, 0, 100)},
+            FuzzVolume{pick(dice, FuzzVolume::lowest, FuzzVolume::highest)}};
     if (pick(dice, 0, 2) == 0)
         return Reverb{ReverbLength{pick(dice, ReverbLength::lowest, 600)}, pick(dice, 0, 1) == 1,
             ReverbGap{pick(dice, ReverbGap::lowest, ReverbGap::highest)}, ReverbGapSteps{pick(dice, 1, 5)},
@@ -139,6 +147,9 @@ Song randomSong(std::mt19937& dice)
     for (Effect& effect : song.masterEffects)
         if (pick(dice, 0, 1) == 0)
             effect = randomMasterEffect(dice);
+    for (TrackGroupSettings& group : song.trackGroups)
+        if (pick(dice, 0, 3) == 0)
+            group.effects[static_cast<std::size_t>(pick(dice, 0, groupPlaceCount - 1))] = randomMasterEffect(dice);
     for (TrackSettings& track : song.tracks)
         track.sends.at(static_cast<std::size_t>(pick(dice, 0, effectPlaceCount - 1))) = Volume{pick(dice, 0, 100)};
     return song;
@@ -160,7 +171,7 @@ void Performer::editSong()
     Pattern& pattern = current.patterns[static_cast<std::size_t>(between(0, 4))];
     TrackSettings& track = current.tracks[static_cast<std::size_t>(between(0, trackCount - 1))];
     const auto effectPlace = static_cast<std::size_t>(between(0, effectPlaceCount - 1));
-    switch (between(0, 9)) {
+    switch (between(0, 10)) {
     case 0: current.tempo = Tempo{between(Tempo::lowest, Tempo::highest)}; break;
     case 1: current.shuffle = Shuffle{between(Shuffle::lowest, Shuffle::highest)}; break;
     case 2: track.volume = Volume{between(0, 100)}; break;
@@ -168,7 +179,13 @@ void Performer::editSong()
     case 4: std::reverse(current.order.begin(), current.order.end()); break;
     case 5: track.sends[effectPlace] = Volume{between(0, 100)}; break;
     case 6: current.effects[effectPlace] = randomEffect(dice); break;
-    case 7: current.masterEffects[effectPlace % chainPlaceCount] = randomMasterEffect(dice); break;
+    case 7: current.masterEffects[effectPlace] = randomMasterEffect(dice); break;
+    case 8: {
+        TrackGroupSettings& group = current.trackGroups[effectPlace % rowCount];
+        group.volume = Volume{between(0, 100)};
+        group.effects[effectPlace % groupPlaceCount] = between(0, 1) == 0 ? randomMasterEffect(dice) : NoEffect{};
+        break;
+    }
     default: {
         const int step = between(0, stepCount - 1);
         pattern.at({between(0, tracksInPattern - 1), step}) = randomSlot(dice, step);

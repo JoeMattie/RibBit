@@ -60,13 +60,16 @@ public:
     // note than before, or into none, this forgets a drag that was meant for that one.
     void showInNote(bool isInNote, const std::optional<AutomationNoteAt>& goesInto);
 
+    juce::Rectangle<int> labelRow() const; // As wide as the strip.
+
     void paint(juce::Graphics&) override;
     void paintOverChildren(juce::Graphics&) override;
     void resized() override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
-    // So that all tracks, each four of them together and the master stand side by side. A finger can hit something
-    // everywhere, but the first and the last units stay free for the eye.
+    // So that all tracks, each four of them together and the master stand side by side. The strip of a track is a little
+    // narrower, and then the fader is too. A finger can hit something everywhere, but the first and the last units stay
+    // free for the eye.
     static constexpr int width = 56;
     static constexpr int besideStrip = 2;
 
@@ -76,7 +79,6 @@ public:
 protected:
     VolumeControl(const juce::String& label, const juce::String& name, std::unique_ptr<VolumeSlider>);
 
-    juce::Rectangle<int> labelRow() const;
     void placeLabel(int top);
     juce::Rectangle<int> spaceUnderNumber() const;
     void placeFader(int spaceUnderLabel);

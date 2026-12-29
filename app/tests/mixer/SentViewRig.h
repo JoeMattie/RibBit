@@ -12,6 +12,23 @@ inline juce::Image drawn(juce::Component& picture)
     return picture.createComponentSnapshot(picture.getLocalBounds());
 }
 
+// Null while no large view with such a picture is open.
+template <typename Picture>
+Picture* pictureIfOpenIn(MixerRig& rig)
+{
+    for (auto* child : rig.board().getChildren())
+        if (auto* found = dynamic_cast<Picture*>(child))
+            return found;
+    return nullptr;
+}
+
+template <typename Picture>
+Picture& pictureIn(MixerRig& rig)
+{
+    REQUIRE(pictureIfOpenIn<Picture>(rig) != nullptr);
+    return *pictureIfOpenIn<Picture>(rig);
+}
+
 // The mixer with one effect in FX 4 that tracks send to. Its large view shows a picture of this kind.
 template <typename Picture>
 struct SentViewRig : MixerRig {
@@ -56,18 +73,8 @@ struct SentViewRig : MixerRig {
         deliverChanges();
     }
 
-    Picture* pictureIfOpen()
-    {
-        for (auto* child : board().getChildren())
-            if (auto* found = dynamic_cast<Picture*>(child))
-                return found;
-        return nullptr;
-    }
-    Picture& picture()
-    {
-        REQUIRE(pictureIfOpen() != nullptr);
-        return *pictureIfOpen();
-    }
+    Picture* pictureIfOpen() { return pictureIfOpenIn<Picture>(*this); }
+    Picture& picture() { return pictureIn<Picture>(*this); }
     juce::Point<float> at(typename Picture::Point point) { return picture().placeOf(point); }
     bool isRingAt(typename Picture::Point point) // That of the keyboard.
     {

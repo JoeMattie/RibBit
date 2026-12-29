@@ -2,6 +2,7 @@
 
 #include "songfile/format/ArpeggiatorUse.h"
 #include "songfile/format/AutomationRules.h"
+#include "songfile/format/BandNames.h"
 #include "songfile/format/ColourText.h"
 #include "songfile/format/DrawnWaveText.h"
 #include "songfile/format/FileKind.h"
@@ -30,7 +31,12 @@ bool usesEffects(const Song& song)
 
 bool hasMasterEffect(const Song& song)
 {
-    return song.masterEffects != ChainPlaces{};
+    return song.masterEffects != MasterPlaces{};
+}
+
+bool isAnyEffect(const Effect& effect)
+{
+    return !std::holds_alternative<NoEffect>(effect);
 }
 
 bool usesTrackGroups(const Song& song)
@@ -38,24 +44,40 @@ bool usesTrackGroups(const Song& song)
     return song.trackGroups != Song{}.trackGroups;
 }
 
+bool hasLaterBand(const Eq& eq)
+{
+    for (std::size_t band = 0; band < eq.bands.size(); ++band)
+        if (isLaterType(eq.bands[band].type, band) || eq.bands[band].slope != EqBand{}.slope
+            || eq.bands[band].shift != EqBand{}.shift)
+            return true;
+    return false;
+}
+
 int versionFor(const Effect& effect)
 {
     if (std::holds_alternative<Reverb>(effect))
         return reverbVersion;
-    if (std::holds_alternative<TrackFilter>(effect))
-        return filterVersion;
-    if (std::holds_alternative<Compressor>(effect))
-        return compressorVersion;
-    if (std::holds_alternative<Eq>(effect))
-        return eqVersion;
-    if (std::holds_alternative<TubeDrive>(effect))
-        return tubeDriveVersion;
+    if (const auto* filter = std::get_if<TrackFilter>(&effect))
+        return filter->gain == TrackFilter{}.gain ? filterVersion : filterGainVersion;
+    if (const auto* compressor = std::get_if<Compressor>(&effect)) {
+        const bool isAsBefore =
+            compressor->mix == Compressor{}.mix && compressor->sidechain == Compressor{}.sidechain;
+        return isAsBefore ? compressorVersion : sidechainVersion;
+    }
+    if (const auto* eq = std::get_if<Eq>(&effect))
+        return hasLaterBand(*eq) ? eqTypesVersion : eqVersion;
+    if (const auto* drive = std::get_if<TubeDrive>(&effect))
+        return drive->volume > oldTopOfTubeDrive ? louderTubeDriveVersion : tubeDriveVersion;
     if (std::holds_alternative<Pumper>(effect))
         return pumperVersion;
     if (std::holds_alternative<Gate>(effect))
         return gateVersion;
     if (std::holds_alternative<Tremolo>(effect))
         return tremoloVersion;
+    if (std::holds_alternative<Amp>(effect))
+        return ampVersion;
+    if (std::holds_alternative<Fuzz>(effect))
+        return fuzzVersion;
     if (std::holds_alternative<Crusher>(effect))
         return crusherVersion;
     if (std::holds_alternative<Maximizer>(effect))
@@ -70,6 +92,14 @@ bool knowsKeptSounds(const Song& song)
                                [&](const Instrument& instrument) { return song.originOf(instrument).isKept(); });
 }
 
+bool knowsStatesOfKeptSounds(const Song& song)
+{
+    return std::ranges::any_of(song.instruments, [&](const Instrument& instrument) {
+        const SoundOrigin origin = song.originOf(instrument);
+        return origin.isKept() && !origin.state.empty();
+    });
+}
+
 /// Remembers whether everything it wrote kept to the limits, and writes no more once it did not.
 class FileWriter {
 public:
@@ -78,6 +108,7 @@ public:
     void beginFile(const FileKind& kind, int version);
     void writeSong(const Song& song);
     void writeSound(const Instrument& sound);
+    void writePreset(const NamedEffect& preset);
 
     std::optional<std::string> finish();
 
@@ -98,6 +129,8 @@ private:
     void writeEffect(const Pumper& pumper);
     void writeEffect(const Gate& gate);
     void writeEffect(const Tremolo& tremolo);
+    void writeEffect(const Amp& amp);
+    void writeEffect(const Fuzz& fuzz);
     void writeEffect(const Crusher& crusher);
     void writeEffect(const Maximizer& maximizer);
     void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed, const SoundOrigin& origin);
@@ -263,6 +296,12 @@ void FileWriter::writeTrack(const TrackSettings& track)
     json.endObject();
 }
 
+void FileWriter::writePreset(const NamedEffect& preset)
+{
+    text("name", preset.name);
+    std::visit([this](const auto& effect) { writeEffect(effect); }, preset.settings);
+}
+
 /// From the top row of patterns down.
 void FileWriter::writeTrackGroups(const Song& song)
 {
@@ -273,6 +312,8 @@ void FileWriter::writeTrackGroups(const Song& song)
         whole("volume", group.volume.value());
         flag("mute", group.mute);
         flag("solo", group.solo);
+        if (std::ranges::any_of(group.effects, isAnyEffect))
+            writeEffects(group.effects);
         json.endObject();
     }
     json.endList();
@@ -338,6 +379,10 @@ void FileWriter::writeEffect(const TrackFilter& filter)
     text("type", nameInFile(filter.type));
     whole("cutoff", filter.cutoff.value());
     whole("resonance", filter.resonance.value());
+    if (filter.gain != TrackFilter{}.gain) { // Older apps do not know the field.
+        json.name("gain");
+        json.number(filter.gain.value() / 2.0);
+    }
     json.endObject();
 }
 
@@ -353,6 +398,10 @@ void FileWriter::writeEffect(const Compressor& compressor)
     whole("release_ms", compressor.release.value());
     json.name("gain");
     json.number(compressor.gain.value() / 2.0);
+    if (compressor.mix != Compressor{}.mix) // Older apps do not know this field and the next one.
+        whole("mix", compressor.mix.value());
+    if (compressor.sidechain != Compressor{}.sidechain)
+        whole("sidechain", compressor.sidechain.value());
     json.endObject();
 }
 
@@ -363,14 +412,19 @@ void FileWriter::writeEffect(const Eq& eq)
     json.beginObject();
     json.name("bands");
     json.beginList();
-    for (const EqBand& band : eq.bands) {
+    for (std::size_t number = 0; number < eq.bands.size(); ++number) {
+        const EqBand& band = eq.bands[number];
         json.beginObject();
-        text("type", nameInFile(band.type));
+        text("type", nameInFile(band.type, number));
         whole("frequency", band.frequency.value());
         json.name("gain");
         json.number(band.gain.value() / 2.0);
         json.name("q");
         json.number(band.q.value() / 10.0);
+        if (band.slope != EqBand{}.slope) // Older apps do not know this field and the next one.
+            whole("slope", decibelsPerOctave(band.slope));
+        if (band.shift != EqBand{}.shift)
+            whole("shift", band.shift.value());
         json.endObject();
     }
     json.endList();
@@ -434,6 +488,33 @@ void FileWriter::writeEffect(const Tremolo& tremolo)
     json.endObject();
 }
 
+void FileWriter::writeEffect(const Amp& amp)
+{
+    writeKind("amp", amp.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("gain", amp.gain.value());
+    whole("bass", amp.bass.value());
+    whole("mid", amp.mid.value());
+    whole("treble", amp.treble.value());
+    json.name("volume");
+    json.number(amp.volume.value() / 2.0);
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Fuzz& fuzz)
+{
+    writeKind("fuzz", fuzz.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("drive", fuzz.drive.value());
+    whole("fuzz", fuzz.fuzz.value());
+    whole("tone", fuzz.tone.value());
+    json.name("volume");
+    json.number(fuzz.volume.value() / 2.0);
+    json.endObject();
+}
+
 void FileWriter::writeEffect(const Crusher& crusher)
 {
     writeKind("crusher", crusher.isOn);
@@ -480,6 +561,8 @@ void FileWriter::writeOrigin(const SoundOrigin& origin)
     if (origin.isKept()) {
         text("place", nameInFile(origin.place));
         text("name", origin.name);
+        if (!origin.state.empty())
+            text("state", origin.state);
     }
     json.endObject();
 }
@@ -626,7 +709,10 @@ void FileWriter::writeChanges(const ControlChanges& changes)
             break;
         const std::size_t before = json.size();
         json.name(control);
-        writeSetting(rule, value, before + mostUnknownAutomationBytes);
+        if (const auto* word = std::get_if<std::string>(&value))
+            json.text(wordInFile(control, *word));
+        else
+            writeSetting(rule, value, before + mostUnknownAutomationBytes);
         if (counts)
             unknownAutomationBytes += json.size() - before;
     }
@@ -786,7 +872,7 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
         for (const auto& [position, note] : pattern.automation) {
             version = std::max(version, automationVersion);
             for (const auto& [control, value] : note.changes)
-                version = std::max(version, versionOfControl(control));
+                version = std::max(version, versionOfChange(control, value));
         }
     if (std::ranges::any_of(song.patterns, hasArpNote))
         version = std::max(version, songFile.arpeggiatorVersion);
@@ -800,14 +886,20 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
         version = std::max(version, versionFor(sound, songFile, rules, false));
     if (usesTrackGroups(song))
         version = std::max(version, trackGroupsVersion);
+    for (const TrackGroupSettings& group : song.trackGroups)
+        for (const Effect& effect : group.effects)
+            if (isAnyEffect(effect))
+                version = std::max({version, groupEffectsVersion, versionFor(effect)});
     if (usesEffects(song))
         for (const Effect& effect : song.effects)
             version = std::max(version, versionFor(effect));
     if (hasMasterEffect(song))
         for (const Effect& effect : song.masterEffects)
             version = std::max({version, masterEffectsVersion, versionFor(effect)});
+    if (std::ranges::any_of(std::span(song.masterEffects).subspan(oldMasterPlaceCount), isAnyEffect))
+        version = std::max(version, moreMasterPlacesVersion);
     if (knowsKeptSounds(song))
-        version = std::max(version, soundOriginVersion);
+        version = std::max(version, knowsStatesOfKeptSounds(song) ? soundStateVersion : soundOriginVersion);
     FileWriter writer(rules);
     writer.beginFile(songFile, version);
     writer.writeSong(song);
@@ -821,6 +913,15 @@ std::optional<std::string> writeFinishedSound(const Instrument& sound, const Sou
     FileWriter writer(rules);
     writer.beginFile(soundFile, versionFor(sound, soundFile, rules, false));
     writer.writeSound(sound);
+    return writer.finish();
+}
+
+std::optional<std::string> writeFinishedPreset(const NamedEffect& preset)
+{
+    const SoundRules none;
+    FileWriter writer(none);
+    writer.beginFile(effectFile, versionFor(preset.settings));
+    writer.writePreset(preset);
     return writer.finish();
 }
 

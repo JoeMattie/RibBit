@@ -185,7 +185,7 @@ TEST_CASE("the Mixer button is at the right end of the controls, as tall as both
     CHECK(place.getBottom() == bottom.getBottom());
     CHECK(controls.getWidth() - place.getRight() == look::size::gap);
     for (auto* other : controls.getChildren())
-        if (other != &button && other->getTitle() != "Message")
+        if (other != &button)
             CHECK_MESSAGE(other->getRight() < place.getX(), other->getTitle());
 
     rig.press(button);

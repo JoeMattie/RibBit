@@ -105,7 +105,13 @@ std::vector<Effect> oneOfEach()
     return {Delay{}, Reverb{}, eq, Compressor{.threshold = CompressorThreshold{-30}},
         TrackFilter{.cutoff = Cutoff{2000}}, // The pumper goes down in the middle of the note.
         Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{30}},
-        TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}}, Gate{}, Tremolo{}};
+        TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}},
+        Amp{.gain = AmpGain{80},
+            .bass = AmpBass{20},
+            .mid = AmpMid{80},
+            .treble = AmpTreble{20},
+            .volume = AmpVolume{6}},
+        Gate{}, Tremolo{}, Fuzz{.volume = FuzzVolume{6}}};
 }
 
 /// Changes one after the other on the step of a note, and says how many are heard. Each has to sound as if the song had
@@ -149,7 +155,8 @@ TEST_CASE("whatever an automation note changes in the mixer, a note on its step 
         heard += heardOnStepOfNote(song, all);
     }
     // Gap in steps counts only with Sync, and the Speeds of a pumper and a tremolo in hertz only without.
-    CHECK(heard >= count - 3);
+    // A Bell has no slope and no shift.
+    CHECK(heard >= count - 3 - 2 * Eq::bandCount);
 }
 
 TEST_CASE("a note on the step of a change also begins with the volume, MUTE and SOLO of its four tracks")
@@ -208,23 +215,27 @@ TEST_CASE("a note also has what an automation note on its step changes for four 
     }
 }
 
-TEST_CASE("a note also has what an automation note on its step changes in the effects of Master")
+TEST_CASE("a note also has what an automation note on its step changes in the effects of Master or of its four tracks")
 {
+    bool isOnMaster = false;
+    SUBCASE("of Master") { isOnMaster = true; }
+    SUBCASE("of its four tracks") {}
     std::vector<Effect> effects = oneOfEach();
     effects.push_back(Maximizer{.loudness = MaximizerLoudness{40}});
     int count = 0;
     int heard = 0;
     for (std::size_t number = 0; number < effects.size(); ++number) {
-        const std::size_t place = number % chainPlaceCount;
+        const std::size_t place = number % (isOnMaster ? masterPlaceCount : groupPlaceCount);
         Song song = emptySong();
-        song.masterEffects[place] = effects[number];
+        (isOnMaster ? song.masterEffects[place] : song.trackGroups[0].effects[place]) = effects[number];
         Changes all;
-        addOtherValues(all, "master.effect." + std::to_string(place + 1) + ".", effects[number]);
+        const std::string row = isOnMaster ? "master" : "group.1";
+        addOtherValues(all, row + ".effect." + std::to_string(place + 1) + ".", effects[number]);
         count += static_cast<int>(all.size());
         heard += heardOnStepOfNote(song, all);
     }
     CHECK(count == static_cast<int>(effectControlCount));
-    CHECK(heard >= count - 3); // As in the rack.
+    CHECK(heard >= count - 3 - 2 * Eq::bandCount); // As in the rack.
 }
 
 TEST_CASE("an echo that opens on a step gets only the last 5 ms of the note before, and it shuts as late")
@@ -256,6 +267,11 @@ TEST_CASE("an echo that opens on a step gets only the last 5 ms of the note befo
     {
         song.masterEffects[0] = delay;
         control = "master.effect.1.delay.on";
+    }
+    SUBCASE("by the switch of a delay on four tracks")
+    {
+        song.trackGroups[0].effects[0] = delay;
+        control = "group.1.effect.1.delay.on";
     }
     if (control.ends_with(".on")) {
         open = "on";

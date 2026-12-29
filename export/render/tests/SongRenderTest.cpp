@@ -88,7 +88,7 @@ std::vector<float> playedLeft(const Song& song, double sampleRate, int frames)
     std::vector<float> left(static_cast<std::size_t>(frames));
     std::vector<float> right(static_cast<std::size_t>(frames));
     player.render(PlayableSong(std::make_shared<const Song>(song)), {left, right});
-    left.erase(left.begin(), left.begin() + player.delayFrames(song.masterEffects));
+    left.erase(left.begin(), left.begin() + player.delayFrames(song));
     return left;
 }
 
@@ -312,6 +312,12 @@ TEST_CASE("a render waits for the last echo and the reverb of Master, and has ev
     Song song = dry;
     SUBCASE("a delay") { song.masterEffects[0] = Delay{.left = EchoSteps{4}, .repeats = Repeats{50}}; }
     SUBCASE("a reverb") { song.masterEffects[3] = Reverb{.length = ReverbLength{1500}}; }
+    SUBCASE("eight effects")
+    {
+        song.masterEffects = {Eq{}, Compressor{.threshold = CompressorThreshold{-30}}, TubeDrive{}, Tremolo{},
+            Pumper{}, TrackFilter{.cutoff = Cutoff{3000}}, Maximizer{},
+            Delay{.left = EchoSteps{4}, .repeats = Repeats{50}}};
+    }
     CHECK(renderedLeft(song, 48000).size() > renderedLeft(dry, 48000).size() + 24000);
     checkEndMatchesPlayback(song, 48000);
 }
@@ -384,7 +390,7 @@ TEST_CASE("a render does not begin later or get longer with a maximizer on Maste
     {
         constexpr Maximizer calm{.loudness = MaximizerLoudness{0}};
         SUBCASE("one") { song.masterEffects[0] = calm; }
-        SUBCASE("four") { song.masterEffects.fill(calm); }
+        SUBCASE("eight") { song.masterEffects.fill(calm); }
         SUBCASE("one that is off")
         {
             song.masterEffects[3] = Maximizer{.loudness = MaximizerLoudness{48}, .isOn = false};
@@ -401,6 +407,37 @@ TEST_CASE("a render does not begin later or get longer with a maximizer on Maste
         };
         CHECK(beginning(louder) == beginning(dry));
         CHECK(loudestSample(louder) > 1.5f * loudestSample(dry));
+    }
+    checkEndMatchesPlayback(song, 48000);
+}
+
+TEST_CASE("a render with effects of four tracks begins and ends in time, and has every sample of playback")
+{
+    const Song dry = shortNoteInLastBlock();
+    Song song = dry;
+    GroupPlaces& effects = song.trackGroups[0].effects;
+    SUBCASE("a delay")
+    {
+        effects[1] = Delay{.left = EchoSteps{4}, .repeats = Repeats{50}};
+        CHECK(renderedLeft(song, 48000).size() > renderedLeft(dry, 48000).size() + 24000);
+    }
+    SUBCASE("maximizers that have nothing to do")
+    {
+        song.masterVolume = Volume{20};
+        const auto expected = renderedLeft(song, 48000);
+        constexpr Maximizer calm{.loudness = MaximizerLoudness{0}};
+        effects[0] = calm;
+        song.trackGroups[2].effects = {calm, calm};
+        song.masterEffects[3] = calm;
+        CHECK((renderedLeft(song, 48000) == expected));
+    }
+    SUBCASE("a pumper")
+    {
+        song.shuffle = Shuffle{40}; // So the steps begin somewhere in a block.
+        const auto plain = renderedLeft(song, 48000);
+        effects[0] = Pumper{.steps = PumperSteps{2}, .depth = PumperDepth{100}};
+        CHECK(renderedLeft(song, 48000).size() == plain.size());
+        CHECK(renderedLeft(song, 48000) != plain);
     }
     checkEndMatchesPlayback(song, 48000);
 }
@@ -428,6 +465,35 @@ TEST_CASE("a render waits a moment for the tubes of a tube drive, and has every 
         song.tracks[0].sends[0] = Volume{100};
     }
     SUBCASE("on Master") { song.masterEffects[0] = dirty; }
+    checkEndMatchesPlayback(song, 48000);
+    const auto sound = renderedLeft(song, 48000);
+    CHECK(sound != renderedLeft(dry, 48000));
+    CHECK(sound.size() < renderedLeft(dry, 48000).size() + 24000);
+}
+
+TEST_CASE("a render waits a moment for an amp, and has every sample of playback")
+{
+    const Song dry = shortNoteInLastBlock();
+    Song song = dry;
+    song.effects[0] = Amp{.gain = AmpGain{100}};
+    song.tracks[0].sends[0] = Volume{100};
+    checkEndMatchesPlayback(song, 48000);
+    const auto sound = renderedLeft(song, 48000);
+    CHECK(sound != renderedLeft(dry, 48000));
+    CHECK(sound.size() < renderedLeft(dry, 48000).size() + 24000);
+}
+
+TEST_CASE("a render waits a moment for a fuzz, and has every sample of playback")
+{
+    const Song dry = shortNoteInLastBlock();
+    Song song = dry;
+    constexpr Fuzz torn{.drive = FuzzDrive{100}, .fuzz = FuzzAmount{100}};
+    SUBCASE("in the rack")
+    {
+        song.effects[0] = torn;
+        song.tracks[0].sends[0] = Volume{100};
+    }
+    SUBCASE("on Master") { song.masterEffects[0] = torn; }
     checkEndMatchesPlayback(song, 48000);
     const auto sound = renderedLeft(song, 48000);
     CHECK(sound != renderedLeft(dry, 48000));

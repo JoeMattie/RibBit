@@ -42,4 +42,22 @@ void WatchedPlaces::clear()
     }
 }
 
+void WatchedDelays::watch(bool areOnScreen)
+{
+    left.watch(areOnScreen);
+    right.watch(areOnScreen);
+}
+
+void WatchedDelays::show(std::size_t place, LoudnessOfSides loudestOfBlock)
+{
+    left.show(place, loudestOfBlock.left, loudestOfBlock.left);
+    right.show(place, loudestOfBlock.right, loudestOfBlock.right);
+}
+
+void WatchedDelays::clear()
+{
+    left.clear();
+    right.clear();
+}
+
 } // namespace iconsequence

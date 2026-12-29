@@ -8,11 +8,15 @@ namespace iconsequence::mixer {
 // All places are in page units from the top left corner of the pedal.
 namespace {
 constexpr float stereoLean = 0.848f; // The height of a circle beside its width, because the pedal leans back.
-const juce::Point<float> dialMiddle{68.5f, 38.11f}, padMiddle{381.5f, 48.33f};
+constexpr float dialAcross = 68.5f;            // The middle of the dial. It goes up and down with DialHeight.
+constexpr std::array dialMiddles{38.11f, 41.82f, 46.06f, 50.19f, 51.36f};
+const juce::Point<float> padMiddle{381.5f, 48.33f};
 constexpr float dialReach = 39, padReach = 38; // For a hand, from the middle to the side.
-constexpr float dialGrip = 12.8f;              // So much below its top, the dial is as wide as there.
+constexpr float endOfGrip = 84;                // Below its top, the dial is as wide as there, down to here.
 // The field of the dial ends where the letters on the glass begin, because its light would lie on them.
 const juce::Rectangle<int> dialField{27, 5, 81, 80}, padField{343, 16, 77, 65}, valueField{232, 15, 110, 17};
+const juce::Rectangle<int> dialPicture{18, 0, 107, 99}; // With its shadow on the body.
+const juce::Rectangle<int> viewField{34, 85, 50, 14};
 constexpr std::array keyEdges{104, 139, 173, 208, 242, 277, 312, 346};
 constexpr int besideKey = 5, aboveKey = 3; // Room for the frame.
 constexpr int topOfWords = 78, heightOfWords = 11;
@@ -87,9 +91,13 @@ void StereoKey::letGo(const juce::MouseEvent& event)
     MixerSlider::mouseUp(event);
 }
 
-void StereoKey::bringBackUsual(const juce::MouseEvent& event)
+void StereoKey::bringBackUsual()
 {
-    MixerSlider::mouseDoubleClick(event);
+    beforeMove();
+    if (amount() == juce::roundToInt(getDoubleClickReturnValue()))
+        return onSetAgain();
+    const ScopedDragNotification asOneStep{*this};
+    setValue(getDoubleClickReturnValue(), juce::sendNotificationSync);
 }
 
 void StereoKey::turnWheel(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
@@ -106,6 +114,12 @@ void StereoKey::mouseDown(const juce::MouseEvent& event)
 {
     rightClick.uses(event);
     onChoose();
+}
+
+void StereoKey::mouseDoubleClick(const juce::MouseEvent&)
+{
+    if (!rightClick.hasUsedPress())
+        bringBackUsual();
 }
 
 // It is no slider for the eye, so the wheel slides the shelf, as over a button.
@@ -179,8 +193,7 @@ void StereoKey::paint(juce::Graphics& g)
 StereoDial::StereoDial(const StereoArt& artToUse, std::function<StereoKey&()> chosenKey)
     : art(artToUse), chosen(std::move(chosenKey))
 {
-    setTooltip("Changes the value of the lit key. Drag up or right for more. Double-click to return to its usual "
-               "amount.");
+    setTooltip("Switches the effect on or off. Drag it up or right for more of what the lit key sets.");
     setMouseCursor(juce::MouseCursor::DraggingHandCursor);
     setMouseClickGrabsKeyboardFocus(false); // The shelf would slide to the keyboard, and the dial leave the hand.
     setRepaintsOnMouseActivity(true);
@@ -193,10 +206,73 @@ juce::Rectangle<int> StereoDial::placeBeside() const
     return allOnGlass() - getPosition();
 }
 
-void StereoDial::setLit(bool isNowLit)
+void StereoDial::switchWith(RackButton& button, std::function<bool()> isMovementUnwanted)
 {
-    if (std::exchange(isLit, isNowLit) != isNowLit)
+    on = &button;
+    showsLessMovement = std::move(isMovementUnwanted);
+}
+
+void StereoDial::show(bool isNowOn)
+{
+    isOn = isNowOn;
+    if (std::exchange(arrives, false))
+        setHeight(wantedHeight());
+    else
+        beginToMove();
+}
+
+void StereoDial::glow(float strength)
+{
+    if (!juce::exactlyEqual(std::exchange(strengthOfRing, strength), strength) && isRingLit())
         repaint();
+}
+
+juce::Point<float> StereoDial::middle() const
+{
+    return {dialAcross, dialMiddles[static_cast<size_t>(heightNow)]};
+}
+
+DialHeight StereoDial::wantedHeight() const
+{
+    if (isOn) // Also during a press. That can still become a turn, for which the ring should not go dark.
+        return DialHeight::out;
+    const bool isPressed = held != nullptr && !isTurning && !held->hasDragEnded();
+    return isPressed ? DialHeight::deep : DialHeight::in;
+}
+
+void StereoDial::beginToMove()
+{
+    constexpr int millisecondsPerPicture = 40; // From one end to the other, that is 0.12 seconds.
+    if (showsLessMovement())
+        return setHeight(wantedHeight());
+    if (pace.isTimerRunning() || heightNow == wantedHeight())
+        return;
+    moveOn();
+    pace.startTimer(millisecondsPerPicture);
+}
+
+void StereoDial::moveOn()
+{
+    const auto wanted = wantedHeight();
+    if (heightNow == wanted)
+        return pace.stopTimer();
+    setHeight(static_cast<DialHeight>(static_cast<int>(heightNow) + (wanted > heightNow ? 1 : -1)));
+}
+
+void StereoDial::setHeight(DialHeight height)
+{
+    if (std::exchange(heightNow, height) == height)
+        return;
+    repaint();
+    if (auto* pedal = getParentComponent())
+        pedal->repaint(dialPicture);
+}
+
+void StereoDial::paintBelowScreen(juce::Graphics& g) const
+{
+    const auto& picture = art.dials[static_cast<size_t>(heightNow)];
+    if (picture && g.clipRegionIntersects(dialPicture))
+        picture->draw(g, dialPicture.getPosition().toFloat());
 }
 
 void StereoDial::moveMark(float way)
@@ -220,29 +296,55 @@ void StereoDial::follow(const StereoKey& lit)
 void StereoDial::paint(juce::Graphics& g)
 {
     g.setOrigin(-getPosition());
-    if (isLit)
-        art.dial.draw(g, {27, 10});
+    if (isRingLit())
+        art.ringOfDial.draw(g, {27, 10}, strengthOfRing);
     if (isMouseOverOrDragging()) {
         constexpr float faceRadius = 28;
         g.setColour(art.letters.colour.withAlpha(isMouseButtonDown() ? 0.16f : 0.08f));
-        g.fillEllipse(roundOnPedal(dialMiddle.translated(0, -1.7f), faceRadius));
+        g.fillEllipse(roundOnPedal(middle().translated(0, -1.7f), faceRadius));
     }
-    const auto at = [angle = juce::degreesToRadians(markAt)](float radius) {
-        return dialMiddle + juce::Point{std::sin(angle), -std::cos(angle) * stereoLean} * radius;
+    const auto at = [angle = juce::degreesToRadians(markAt), centre = middle()](float radius) {
+        return centre + juce::Point{std::sin(angle), -std::cos(angle) * stereoLean} * radius;
     };
+    paintEdges(g);
     g.setColour(juce::Colour{0xff10141a});
     g.drawLine({at(33.4f), at(37)}, 2.25f);
 }
 
-// The round top, and the grip below it.
+// Of the button that lies here. The ring for the keyboard is inside the edge of an automation note, as everywhere.
+void StereoDial::paintEdges(juce::Graphics& g) const
+{
+    if (on == nullptr)
+        return;
+    const auto drawEdge = [&](float radius, juce::Colour colour) {
+        juce::Path line;
+        line.addEllipse(roundOnPedal(middle(), radius));
+        drawEdgeOnPedal(g, line, colour);
+    };
+    constexpr float outside = 36, inside = 32;
+    if (on->isInNote())
+        drawEdge(outside, look::colour::automation);
+    if (on->hasKeyboardFocus(false))
+        drawEdge(on->isInNote() ? inside : outside, look::colour::focus);
+}
+
+juce::String StereoDial::getTooltip()
+{
+    return SettableTooltipClient::getTooltip() + (on != nullptr && on->isInNote() ? howToTakeOutOfNote : "");
+}
+
+// The round top, and the grip below it. While the dial is in, a press also counts where its top is when it is out, so
+// that a second click in the same place switches back.
 bool StereoDial::hitTest(int x, int y)
 {
-    const auto place = (juce::Point{x, y} + getPosition()).toFloat() + juce::Point{0.5f, 0.5f} - dialMiddle;
-    const auto across = place.x / dialReach;
+    const auto place = (juce::Point{x, y} + getPosition()).toFloat() + juce::Point{0.5f, 0.5f};
+    const auto across = (place.x - dialAcross) / dialReach;
     if (std::abs(across) > 1)
         return false;
-    const auto halfHeight = dialReach * stereoLean * std::sqrt(1 - across * across);
-    return place.y >= -halfHeight && place.y <= halfHeight + dialGrip;
+    constexpr float highestOfTop = dialReach * stereoLean;
+    const auto halfHeight = highestOfTop * std::sqrt(1 - across * across);
+    const auto endOfTop = std::max(endOfGrip, middle().y + highestOfTop) - highestOfTop;
+    return place.y >= dialMiddles.front() - halfHeight && place.y <= endOfTop + halfHeight;
 }
 
 void StereoDial::mouseDown(const juce::MouseEvent& event)
@@ -252,11 +354,17 @@ void StereoDial::mouseDown(const juce::MouseEvent& event)
             return;
         held->letGo(event); // Its release never arrived.
     }
+    if (on != nullptr && on->rightClick.uses(event))
+        return;
+    if (on != nullptr)
+        on->beginPress(); // Before the hand holds the setting, as for a press on that button.
     held = &chosen();
     held->hold(event);
+    canTurn = isOn;
     isTurning = false;
     turned = 0;
     leeway = held->wayLeft();
+    beginToMove();
 }
 
 void StereoDial::mouseDrag(const juce::MouseEvent& event)
@@ -270,7 +378,12 @@ void StereoDial::mouseDrag(const juce::MouseEvent& event)
             return;
         isTurning = true;
         hand = event.mouseDownPosition + moved * (StereoKey::tapSlip / distance);
+        if (on != nullptr)
+            on->endPress(); // It is no press for that any more, so automation can go on with it.
+        beginToMove();
     }
+    if (!canTurn)
+        return;
     const auto by = wayToMore(event.position - std::exchange(hand, event.position));
     const auto before = std::exchange(turned, leeway.clipValue(turned + by)); // At an end, a way back counts at once.
     moveMark(turned - before);
@@ -282,14 +395,16 @@ void StereoDial::mouseUp(const juce::MouseEvent& event)
     mouseDrag(event); // The last movement can arrive with the release alone.
     if (held == nullptr || !held->isHeldBy(event))
         return;
+    const bool isClick = !isTurning && !held->hasDragEnded();
     held->letGo(event);
     held = nullptr;
     follow(chosen());
-}
-
-void StereoDial::mouseDoubleClick(const juce::MouseEvent& event)
-{
-    chosen().bringBackUsual(event);
+    if (on != nullptr) {
+        if (isClick && on->onClick != nullptr)
+            on->onClick();
+        on->endPress();
+    }
+    beginToMove();
 }
 
 void StereoDial::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
@@ -418,11 +533,17 @@ void StereoPad::setLit(bool isNowLit)
         repaint();
 }
 
+void StereoPad::glow(float strength)
+{
+    if (!juce::exactlyEqual(std::exchange(strengthOfRing, strength), strength) && isLit)
+        repaint();
+}
+
 void StereoPad::paint(juce::Graphics& g)
 {
     g.setOrigin(-getPosition());
     if (isLit)
-        art.pad.draw(g, {347, 22});
+        art.ringOfPad.draw(g, {347, 22}, strengthOfRing);
 }
 
 // The value
@@ -454,19 +575,60 @@ void StereoValue::paint(juce::Graphics& g)
     drawOnPedal(g, art.letters, name, area, juce::Justification::centredRight);
 }
 
+void StereoValue::mouseDoubleClick(const juce::MouseEvent&)
+{
+    chosen().bringBackUsual();
+}
+
 void StereoValue::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
 {
     chosen().turnWheel(event, wheel);
+}
+
+// View
+
+StereoView::StereoView(const StereoArt& artToUse) : Button("View"), art(artToUse)
+{
+    setBounds(viewField);
+    setToggleable(true); // Screen readers say whether it is on.
+    setMouseClickGrabsKeyboardFocus(false);
+    setViewportIgnoreDragFlag(true);
+}
+
+void StereoView::show(bool isPumpShown, bool isEffectOn)
+{
+    setToggleState(isPumpShown, juce::dontSendNotification);
+    setTooltip(isPumpShown ? "Shows the frogs on the screen again."
+                           : "Shows on the screen what the pumping does to the sound, in place of the frogs.");
+    if (std::exchange(isLit, isPumpShown && isEffectOn) != (isPumpShown && isEffectOn))
+        repaint();
+}
+
+void StereoView::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
+{
+    if (isHovered)
+        drawTouched(g, art.letters, getLocalBounds(), isPressed);
+    if (isLit)
+        art.view.draw(g, {});
+    auto letters = art.letters;
+    letters.edge = juce::Colours::transparentBlack;
+    g.setFont(look::font::label().boldened());
+    drawOnPedal(g, letters, "View", getLocalBounds().translated(0, -1), juce::Justification::centred);
+    if (hasKeyboardFocus(false))
+        drawFocusOnPedal(g, getLocalBounds());
 }
 
 // All together
 
 StereoControls::StereoControls(std::shared_ptr<const StereoArt> artToUse) : art(std::move(artToUse))
 {
-    setAccessible(false); // Screen readers have a slider for each setting, and need no dial.
-    for (auto* part : std::initializer_list<juce::Component*>{&dial, &pad, &value})
+    for (auto* part : std::initializer_list<juce::Component*>{&dial, &pad, &value}) {
+        part->setAccessible(false); // Screen readers have a slider for each setting, and a button for the switch.
         addAndMakeVisible(part);
+    }
+    addAndMakeVisible(view);
     pad.onPress = [this](int side) { pressPad(side); };
+    view.onClick = [this] { onView(); };
 }
 
 std::unique_ptr<SliderBox> StereoControls::boxFor(const juce::String& name, const SliderBox::Range& range,
@@ -474,6 +636,7 @@ std::unique_ptr<SliderBox> StereoControls::boxFor(const juce::String& name, cons
 {
     auto key = std::make_unique<StereoKey>(name, range, std::move(textOf), row, *art);
     key->showChosen(row == chosenPlace);
+    key->setExplicitFocusOrder(static_cast<int>(row) + 1); // The first of them has the keyboard first, before View.
     key->onChoose = [this, row] { choose(row); };
     key->onKeyboardByPress = [this] { chosen().grabKeyboardFocus(); };
     keys.push_back(key.get());
@@ -482,7 +645,18 @@ std::unique_ptr<SliderBox> StereoControls::boxFor(const juce::String& name, cons
 
 juce::String StereoControls::howToChange(const juce::String& usual) const
 {
-    return "Drag the dial up or right for more. Double-click the dial to return to " + usual + ".";
+    return "Drag the dial up or right for more. Double-click this key to return to " + usual + ".";
+}
+
+void StereoControls::switchWith(RackButton& on, std::function<bool()> showsLessMovement)
+{
+    dial.switchWith(on, std::move(showsLessMovement));
+}
+
+void StereoControls::forgetInput()
+{
+    pad.forgetPress();
+    dial.arriveWithNextShow();
 }
 
 StereoKey& StereoControls::chosen() const
@@ -527,10 +701,23 @@ void StereoControls::showValue()
 
 void StereoControls::show(const Effect& effect)
 {
-    const bool isOn = isSwitchedOn(effect);
-    dial.setLit(isOn);
+    isOn = isSwitchedOn(effect);
+    dial.show(isOn);
     pad.setLit(isOn);
+    view.show(showsPump, isOn);
     showValue();
+}
+
+void StereoControls::glow(float strength)
+{
+    dial.glow(strength);
+    pad.glow(strength);
+}
+
+void StereoControls::showView(bool isPump)
+{
+    showsPump = isPump;
+    view.show(showsPump, isOn);
 }
 
 } // namespace iconsequence::mixer

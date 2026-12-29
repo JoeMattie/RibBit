@@ -1,15 +1,18 @@
 #pragma once
 
 #include "core/playback/PlaceInPattern.h"
+#include "synth/mix/AmpEffect.h"
 #include "synth/mix/CompressorEffect.h"
 #include "synth/mix/CrusherEffect.h"
 #include "synth/mix/DelayEffect.h"
 #include "synth/mix/EqEffect.h"
 #include "synth/mix/FilterEffect.h"
+#include "synth/mix/FuzzEffect.h"
 #include "synth/mix/GateEffect.h"
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/PumperEffect.h"
 #include "synth/mix/ReverbEffect.h"
+#include "synth/mix/Sidechains.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/mix/TremoloEffect.h"
@@ -36,25 +39,33 @@ public:
     /// Lets the tracks go through everything but the delays and reverbs, one after the other. Comes before addTo(), so
     /// that those get what is left. `earlier` is what each track still plays of the song before, and goes through the
     /// effects of that song. `place` is that of the first frame, for the pumpers and tremolos. No step may begin after
-    /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The last three are for the
-    /// screen, if there is one.
+    /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The next seven are for
+    /// the screen, if there is one. `watchedReverbs` gets how loud the amps are, and addTo() leaves their places alone.
+    /// `sidechains` is for the compressors. A track that has gone through a tube drive or a fuzz comes to them a few
+    /// samples late, but not all tracks do, so nothing waits for that.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         const HeardRack& wanted,
         const std::optional<PlaceInPattern>& place,
         double stepFrames,
-        WatchedSound* watchedSound = nullptr,
+        WatchedSounds* watchedSounds = nullptr,
         WatchedPlaces* watchedCompressors = nullptr,
-        WatchedCompressor* watchedCompressor = nullptr);
+        WatchedCompressor* watchedCompressor = nullptr,
+        WatchedPlaces* watchedGates = nullptr,
+        WatchedPlaces* watchedReverbs = nullptr,
+        WatchedPlaces* watchedLoudnessIn = nullptr,
+        WatchedRounds* watchedRounds = nullptr,
+        const Sidechains& sidechains = {});
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
-    /// the length of a step now, also while the song is stopped. The last two are for the screen, if there is one.
+    /// the length of a step now, also while the song is stopped. The last three are for the screen, if there is one.
     void addTo(StereoBlock out,
         const TrackBlocks& heard,
         const HeardRack& wanted,
         double stepFrames,
         WatchedPlaces* watchedReverbs = nullptr,
-        WatchedSends* watchedSends = nullptr);
+        WatchedSends* watchedSends = nullptr,
+        WatchedDelays* watchedDelays = nullptr);
 
     /// Ends what still sounds in here with a short fade, and adds that end to `last`, which is shortFadeFrames() long.
     /// False when there is none. What begins now sounds the same each time, also in an export.
@@ -94,6 +105,8 @@ public:
             , pumper(sampleRate)
             , gate(sampleRate)
             , tremolo(sampleRate)
+            , amp(sampleRate)
+            , fuzz(sampleRate)
             , crusher(sampleRate)
         {
         }
@@ -106,6 +119,8 @@ public:
             , pumper(sampleRate)
             , gate(sampleRate, zeroDecibels)
             , tremolo(sampleRate)
+            , amp(sampleRate, zeroDecibels)
+            , fuzz(sampleRate, zeroDecibels)
             , crusher(sampleRate, zeroDecibels)
         {
         }
@@ -115,24 +130,34 @@ public:
         /// Whatever holds no sound stands where it goes at once, unless something rings into it. `isQuiet` says whether
         /// nothing rings in the places before, and the answer says the same for the next place.
         bool arriveInSilence(bool isQuiet);
+        /// `loudestOfAmp` is as in AmpEffect.
         void letThrough(const TrackBlocks& tracks,
             const std::optional<PlaceInPattern>& place,
-            WatchedSound* watchedSound = nullptr,
+            SoundToScreen soundToScreen = {},
             Squash* shown = nullptr,
-            WatchedCompressor* watchedCompressor = nullptr);
+            WatchedCompressor* watchedCompressor = nullptr,
+            Opening* shownDoors = nullptr,
+            float* loudestOfAmp = nullptr,
+            WatchedRound* shownRound = nullptr,
+            const Sidechains& sidechains = {});
         void turnDown(float gain, const std::array<float, rowCount>& groupGains = {1, 1, 1, 1});
         /// Nothing of what has gone through rings on. A compressor goes on squashing as it does.
         void forgetSound();
         void beginSteps() { eq.beginSteps(); }
         /// Whether it bends what goes through, or goes by how loud all of that is. Two sounds that go through one by
         /// one then do not add up to what both together would give.
-        bool needsWholeSound() const { return tubeDrive.isAnyUsed() || gate.isAnyUsed() || crusher.isAnyUsed(); }
+        bool needsWholeSound() const
+        {
+            return tubeDrive.isAnyUsed() || gate.isAnyUsed() || amp.isAnyUsed() || fuzz.isAnyUsed()
+                || crusher.isAnyUsed();
+        }
         /// See EffectRack::goesBySteps().
         bool goesBySteps() const { return pumper.hasTracks() || tremolo.hasTracks(); }
         /// The other ones hold no sound.
         bool isSilent() const
         {
-            return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent() && crusher.isSilent();
+            return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent() && amp.isSilent() && fuzz.isSilent()
+                && crusher.isSilent();
         }
         bool isAtRest() const
         {
@@ -146,6 +171,8 @@ public:
         PumperEffect pumper;
         GateEffect gate;
         TremoloEffect tremolo;
+        AmpEffect amp;
+        FuzzEffect fuzz;
         CrusherEffect crusher;
     };
 

@@ -201,6 +201,19 @@ Error noSuchEffectPlace()
     return refused("There is no such place for an effect.");
 }
 
+Status switchTo(bool isOn, Effect& effect)
+{
+    const auto change = [isOn](auto& kind) -> Status {
+        if constexpr (std::is_same_v<decltype(kind), NoEffect&>) {
+            return refused("There is no effect in this place.");
+        } else {
+            kind.isOn = isOn;
+            return Done{};
+        }
+    };
+    return std::visit(change, effect);
+}
+
 constexpr int noPlace = -1;
 
 /// Such as 9 for the second one of Master. `index` counts from 0.
@@ -323,7 +336,10 @@ Command setEffectAt(int place, Effect effect)
                     return noSuchEffectPlace();
                 if (!canStandIn(effect, rackOf(place)))
                     return refused("This effect is only for Master.");
-                effectAt(song, place) = effect;
+                Effect& there = effectAt(song, place);
+                if (there.index() != effect.index())
+                    song.effectPresets.value.at(place).reset(); // It was for the other kind.
+                there = effect;
                 return Done{};
             }};
 }
@@ -333,15 +349,23 @@ Command switchEffectAt(int place, bool isOn)
     return {isOn ? "Effect on" : "Effect off", std::nullopt, [place, isOn](Song& song) -> Status {
                 if (!isPlaceOfEffect(place))
                     return noSuchEffectPlace();
-                const auto change = [isOn](auto& kind) -> Status {
-                    if constexpr (std::is_same_v<decltype(kind), NoEffect&>) {
-                        return refused("There is no effect in this place.");
-                    } else {
-                        kind.isOn = isOn;
-                        return Done{};
-                    }
-                };
-                return std::visit(change, effectAt(song, place));
+                return switchTo(isOn, effectAt(song, place));
+            }};
+}
+
+Command chooseEffectPreset(int place, Effect settings, Identity preset)
+{
+    return {"Preset", std::nullopt, [place, settings, preset](Song& song) -> Status {
+                if (!isPlaceOfEffect(place))
+                    return noSuchEffectPlace();
+                Effect& effect = effectAt(song, place);
+                if (effect.index() != settings.index())
+                    return refused("This preset is for another effect.");
+                const Effect before = std::exchange(effect, settings);
+                if (auto* compressor = std::get_if<Compressor>(&effect))
+                    compressor->sidechain = std::get<Compressor>(before).sidechain;
+                song.effectPresets.value.at(place) = preset;
+                return switchTo(isSwitchedOn(before), effect);
             }};
 }
 

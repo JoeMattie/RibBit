@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Racks.h"
 #include "core/playback/Sequencer.h"
 #include "synth/engine/HeardValues.h"
 #include "synth/engine/PlayableSong.h"
@@ -17,10 +18,12 @@ namespace iconsequence {
 /// The sounds, faders and effects that are heard: those of the song, and over them what automation notes have changed.
 /// The song itself never changes through this.
 ///
-/// A change holds until another automation note changes the same control, or until a person does, also by putting another
-/// sound into the slot. It also holds for an oscillator that is off, until it is switched on, and for an effect that is
-/// gone, until it is back. A step that does not simply follow the one before it begins with everything as if the song
-/// had played from its beginning up to there.
+/// A change holds until another automation note changes the same control, or until a person does, also by putting
+/// another sound into the slot. It also holds for an oscillator that is off, until it is switched on, and for an effect
+/// that is gone, until it is back. When an effect moves to another place, its changes go along. A step that does not
+/// simply follow the one before it begins with everything as if the song had played from its beginning up to there.
+/// Backwards, every step does. Only what a person has changed holds there too, until the playhead comes to another
+/// automation note for the same control.
 ///
 /// After the constructor, every function is safe on the sound thread.
 class HeardSettings {
@@ -55,7 +58,8 @@ public:
     struct Mix {
         FaderPlaces faders;
         HeardRack rack;
-        HeardChain masterEffects;
+        HeardGroups groupEffects;
+        HeardMaster masterEffects;
     };
     const Mix& mix() const { return heardMix.mix; }
 
@@ -72,15 +76,41 @@ private:
         bool isByHand = false; ///< A person has changed it, so it does not slide until the next automation note.
     };
 
+    /// What plays in each row, or null.
+    using Patterns = std::array<const Pattern*, rowCount>;
+
+    /// What automation makes of a control on one step, when the song plays from its beginning up to there.
+    struct Standing {
+        float value = 0;      ///< Not a number for one that is as the song has it.
+        bool hasNote = false; ///< Whether an automation note on this very step says so.
+    };
+    struct WhereItStands {
+        Identity song;
+        PlayPosition position;
+        Patterns patterns;
+
+        friend bool operator==(const WhereItStands&, const WhereItStands&) = default;
+    };
+
+    static Patterns playingPatterns(const PlayableSong& song, const Sequencer& sequencer);
+    static Patterns patternsAfter(
+        const PlayableSong& song, const Sequencer& sequencer, const Sequencer::StepAfter& after);
     void show(std::size_t control);
     void endByHand(std::size_t control);
     void takeOver(const PlayableSong& song);
+    void exchangeEffects(int one, int other);
     void beginColumn(const PlayableSong& song, const Sequencer& sequencer);
     void changeOnStep(const PlayableSong& song, const Sequencer& sequencer, int step);
+    void goBack(const PlayableSong& song, const Sequencer& sequencer);
+    void workOutStanding(const PlayableSong& song, const Patterns& patterns, const PlayPosition& position);
+    bool staysByHand(std::size_t control) const { return changes[control].isByHand && !standing[control].hasNote; }
     bool hasSlidTo(std::size_t control, float value, std::int64_t tick) const;
+    bool hasSlidBackTo(std::size_t control, float value, const std::optional<std::int64_t>& tick) const;
     void startComingMixAnew(const PlayableSong& song, const PlayPosition& position);
-    void slideComingMix(const PlayableSong& song, const PlayPosition& position);
+    void slideComingMix(const PlayableSong& song, const PlayPosition& position, PlayDirection direction);
+    void takeComingMixBack(const PlayableSong& song, const Patterns& patterns, const PlayPosition& position);
     void change(std::size_t control, HeardValue value, const PlayableSong& song);
+    void endChange(std::size_t control, const PlayableSong& song);
     void write(std::size_t control, HeardValue value);
     void writeSetting(const automated::Setting& setting, float value);
     bool hasOtherWave(std::size_t instrument, std::size_t oscillator) const;
@@ -91,6 +121,7 @@ private:
     std::size_t changesThatHold = 0;
     bool isAnyByHand = false;
     std::optional<Identity> followed;
+    EffectIdentities effects; ///< In the last song.
 
     /// In a loop, changes stay. So a slide that is under way when a loop goes back, or that begins with a column, begins
     /// from what is heard there, whatever the song had when it came there first.
@@ -117,7 +148,12 @@ private:
     std::optional<Way> wayOf(std::size_t control) const;
     void setWay(std::size_t control, const std::optional<Way>& way);
 
-    int columnsBegun = 0;                 ///< Since the song started anew.
+    // Only for going backwards. It is the same on every visit to a step, so it is worked out once for the mix that sets
+    // out for the step and for the step itself.
+    std::vector<Standing> standing; ///< By control. Only those of SongAutomation::controls() count.
+    std::optional<WhereItStands> whereItStands;
+
+    int columnsBegun = 0;                 ///< Since the song started anew, or has gone backwards.
     std::optional<int> lastPlace;
 
     std::vector<InstrumentSound> sounds;
@@ -126,6 +162,8 @@ private:
         void takeOver(const Song& song);
         /// Does nothing for a control of an instrument.
         void write(std::size_t control, HeardValue value);
+        /// `place` counts as in Racks.h.
+        HeardEffect& effectAt(int place);
 
         Mix mix;
         // Of these two, only MUTE and SOLO count here.

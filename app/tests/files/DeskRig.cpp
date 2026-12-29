@@ -1,5 +1,6 @@
 #include "DeskRig.h"
 #include "files/OwnPresetsOnDisk.h"
+#include "mixer/OwnEffects.h"
 #include "files/OwnSkins.h"
 #include "files/Paths.h"
 #include "files/SongWindow.h"
@@ -52,6 +53,7 @@ AppFolders TemporaryFolder::appFolders() const
     return {.songs = folder.getChildFile("Songs"),
             .exports = folder.getChildFile("Exports"),
             .sounds = folder.getChildFile("Sounds"),
+            .effects = folder.getChildFile("Effects"),
             .skins = folder.getChildFile("Skins"),
             .recovery = folder.getChildFile("Recovery"),
             .saves = folder.getChildFile("Saves")};
@@ -114,9 +116,14 @@ void DeskRig::settle()
     constexpr int longestWait = 5000;
     const auto start = juce::Time::getMillisecondCounter();
     const auto* ownSounds = dynamic_cast<OwnPresetsOnDisk*>(&app.ownPresets);
+    const auto isPresetWorking = [](const auto& list) {
+        const auto* onDisk = dynamic_cast<const OwnPresetsOnDiskOf<NamedEffect>*>(list.get());
+        return onDisk != nullptr && onDisk->isWorking();
+    };
     const auto isLookingAtDisk = [&] {
         return desk.isLookingAtDisk() || isWindowWorking() || app.ownSkins.isWorking() ||
-               (ownSounds != nullptr && ownSounds->isWorking());
+               (ownSounds != nullptr && ownSounds->isWorking()) ||
+               std::ranges::any_of(app.ownEffects.all(), isPresetWorking);
     };
     const auto isKeeperWaiting = [&] { return keeper->isWaiting() || (keeperB != nullptr && keeperB->isWaiting()); };
     do {
@@ -179,7 +186,7 @@ void DeskRig::askToDelete(const juce::File& song)
 Checksum DeskRig::putOnDisk(const juce::File& file, const juce::String& text)
 {
     REQUIRE(file.getParentDirectory().createDirectory().wasOk());
-    REQUIRE(file.replaceWithText(text));
+    REQUIRE(file.replaceWithText(text, false, false, nullptr)); // With its line endings.
     return checksumOf(text.toStdString());
 }
 

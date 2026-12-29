@@ -10,6 +10,7 @@ set(sources
     GivenUp.cpp
     HomeFiles.cpp
     KeyedHash.cpp
+    KindOfOwnFile.cpp
     LeftCopies.cpp
     NoteLines.cpp
     NumberedName.cpp
@@ -27,6 +28,7 @@ set(sources
     SongPlace.cpp
     SongsAtStart.cpp
     SoundFolders.cpp
+    SoundState.cpp
     SpareCopies.cpp
     UsedFolders.cpp
     VersionName.cpp
@@ -56,6 +58,7 @@ set(tests
     tests/OldSongCopyTest.cpp
     tests/OtherProgramsTest.cpp
     tests/OtherVersionsTest.cpp
+    tests/OwnEffectsTest.cpp
     tests/PatienceTest.cpp
     tests/PlacesTest.cpp
     tests/RealFilesTest.cpp
@@ -68,6 +71,7 @@ set(tests
     tests/SongPlaceTest.cpp
     tests/SongsAtStartTest.cpp
     tests/SoundFoldersTest.cpp
+    tests/SoundStateTest.cpp
     tests/SongsWithVersionsTest.cpp
     tests/SpareCopiesTest.cpp
     tests/TrackLockCopyTest.cpp

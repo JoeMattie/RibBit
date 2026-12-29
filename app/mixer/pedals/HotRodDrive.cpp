@@ -15,10 +15,11 @@ PedalPicture flapPicture(int number)
 }
 } // namespace
 
-int flapFor(const TubeDrive& drive)
+int flapFor(const TubeDrive& drive, std::optional<float> hit)
 {
     constexpr int percentForEach = TubeDriveAmount::highest / lastFlap;
-    return drive.isOn ? (drive.drive.value() + percentForEach / 2) / percentForEach : 0;
+    const int forDrive = drive.isOn ? (drive.drive.value() + percentForEach / 2) / percentForEach : 0;
+    return juce::roundToInt(hit.value_or(1.0f) * static_cast<float>(forDrive));
 }
 
 std::shared_ptr<const PedalDesign> hotRodDrive()
@@ -39,7 +40,7 @@ std::shared_ptr<const PedalDesign> hotRodDrive()
         .lampOff = PedalPicture{{drivelampoff_png, drivelampoff_pngSize}, middleOfLamp},
         .letters = {.colour = juce::Colour{0xfffff1d6}, .edge = juce::Colour{0xb3200304}},
         .place = {62, 111, 34, 12},
-        .kind = {96, 111, 108, 12}, // Up to the picture of the name. It moves on when the place is one of Master.
+        .kind = {96, 111, 108, 12}, // Up to the picture of the name. It moves on when the name of the place is longer.
         .remove = {317, 28, 24, 24},
         .onField = {14, 74, 94, 37}, // The shadow of the switch ends there, and the title begins.
         .onWord = {80, 76, 24, 16},
@@ -54,16 +55,16 @@ std::shared_ptr<const PedalDesign> hotRodDrive()
                                   .lowest = {middle, 65.43f},
                                   .highest = {middle, 17.94f},
                                   .name = {slot - 27, 75, 54, 14},
-                                  .value = {slot - 27, 88, 54, 17}});
+                                  .value = {slot - 27, 87, 54, 17}}); // Just above the ring of the keyboard.
     }
 
     design.screen = {18, 20, 112, 36}; // The three openings of the engine.
     std::vector<PedalPicture> flaps;
     for (int number = 0; number <= lastFlap; ++number)
         flaps.push_back(flapPicture(number));
-    design.paintScreen = [flaps](juce::Graphics& g, const Effect& effect, const SoundNow&) {
+    design.paintScreen = [flaps](juce::Graphics& g, const Effect& effect, const SoundNow& sound) {
         const auto* drive = std::get_if<TubeDrive>(&effect);
-        const auto& flap = flaps[static_cast<size_t>(drive == nullptr ? 0 : flapFor(*drive))];
+        const auto& flap = flaps[static_cast<size_t>(drive == nullptr ? 0 : flapFor(*drive, sound.hit))];
         for (const float x : {18.0f, 56.0f, 94.0f})
             flap.draw(g, {x, 20});
     };

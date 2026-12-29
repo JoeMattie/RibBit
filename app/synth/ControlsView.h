@@ -37,6 +37,7 @@ private:
     // Whether a hand is on a box that this one takes the place of, or gives it to.
     bool waitsForHand(const ControlInfo&) const;
     void handleAsyncUpdate() override;
+    void letGoOfControls(); // A drawing goes on.
     void showAll();
     void makeControls();
     juce::Component& componentFor(const synthpage::ControlPlace&);

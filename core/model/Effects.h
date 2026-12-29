@@ -1,8 +1,10 @@
 #pragma once
 
+#include "core/model/Amp.h"
 #include "core/model/Compressor.h"
 #include "core/model/Crusher.h"
 #include "core/model/Eq.h"
+#include "core/model/Fuzz.h"
 #include "core/model/Gate.h"
 #include "core/model/Maximizer.h"
 #include "core/model/Pumper.h"
@@ -13,6 +15,7 @@
 #include "core/model/Values.h"
 
 #include <array>
+#include <type_traits>
 #include <variant>
 
 namespace iconsequence {
@@ -39,8 +42,8 @@ struct NoEffect {
 };
 
 /// What stands in one place, of the rack or of Master.
-using Effect = std::variant<NoEffect, Delay, Reverb, TrackFilter, Eq, Compressor, TubeDrive, Pumper, Gate, Tremolo,
-    Crusher, Maximizer>;
+using Effect = std::variant<NoEffect, Delay, Reverb, TrackFilter, Eq, Compressor, TubeDrive, Pumper, Gate, Tremolo, Amp,
+    Fuzz, Crusher, Maximizer>;
 using EffectPlaces = std::array<Effect, effectPlaceCount>;
 
 /// An effect that is off keeps its settings and what the tracks send to it. It takes nothing in, so it is heard like an
@@ -48,6 +51,21 @@ using EffectPlaces = std::array<Effect, effectPlaceCount>;
 inline bool isSwitchedOn(const Effect& effect)
 {
     return std::visit([]([[maybe_unused]] const auto& kind) { return kind.isOn; }, effect); // NoEffect needs no object.
+}
+
+/// The settings that a preset of it has. A preset is always on. It does not say which track a compressor listens to,
+/// because the same track plays something else in the next song.
+inline Effect settingsOfPreset(Effect effect)
+{
+    std::visit(
+        [](auto& kind) {
+            if constexpr (!std::is_same_v<decltype(kind), NoEffect&>)
+                kind.isOn = true;
+        },
+        effect);
+    if (auto* compressor = std::get_if<Compressor>(&effect))
+        compressor->sidechain = Compressor{}.sidechain;
+    return effect;
 }
 
 /// FX 1 is a delay. Nothing is heard of it until a track sends to it.
@@ -58,15 +76,13 @@ inline EffectPlaces usualEffects()
     return places;
 }
 
-/// The places of a ChainPlaces.
-inline constexpr int chainPlaceCount = 4;
-
-/// Of all racks together. See Racks.h for how they count in one row.
-inline constexpr int allEffectPlaceCount = effectPlaceCount + chainPlaceCount;
+inline constexpr int masterPlaceCount = 8;
+inline constexpr int groupPlaceCount = 4; ///< Of four tracks together.
 
 /// Effects that a sound goes through as a whole, from the first place to the last. Nobody sends anything to them. A
 /// Delay and a Reverb leave the sound as it is and add what they make of it, and every other effect changes it.
-using ChainPlaces = std::array<Effect, chainPlaceCount>;
+using MasterPlaces = std::array<Effect, masterPlaceCount>;
+using GroupPlaces = std::array<Effect, groupPlaceCount>;
 
 /// How much of a track goes to each place. For everything but a Delay and a Reverb, it is how much goes through.
 using Sends = std::array<Volume, effectPlaceCount>;

@@ -3,19 +3,30 @@
 namespace iconsequence::mixer {
 
 RackButton::RackButton(const juce::String& text, const juce::String& whatItDoes, bool isOneOfSeveral)
-    : MeantSwitch(text), explanation(whatItDoes), isChoice(isOneOfSeveral)
+    : MeantSwitch(text), isChoice(isOneOfSeveral)
 {
-    setTooltip(explanation);
+    explain(whatItDoes);
     setToggleable(true); // Screen readers say whether it is on.
     setMouseClickGrabsKeyboardFocus(false);
     look::setSmallWords(*this);
+}
+
+void RackButton::explain(const juce::String& whatItDoes)
+{
+    explanation = whatItDoes;
+    describe();
+}
+
+void RackButton::describe()
+{
+    setTooltip(explanation + (isInNote() ? howToTakeOutOfNote : ""));
 }
 
 void RackButton::showInNote(bool isNowInNote)
 {
     if (std::exchange(isChangedByNote, isNowInNote) == isNowInNote)
         return;
-    setTooltip(explanation + (isInNote() ? howToTakeOutOfNote : ""));
+    describe();
     repaint();
 }
 

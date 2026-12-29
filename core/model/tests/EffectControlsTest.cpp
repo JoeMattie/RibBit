@@ -13,8 +13,8 @@ using namespace iconsequence;
 
 namespace {
 
-const std::array<Effect, 12> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
-    Pumper{}, Gate{}, Tremolo{}, Crusher{}, Maximizer{}};
+const std::array<Effect, 14> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
+    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Maximizer{}};
 
 } // namespace
 
@@ -58,7 +58,7 @@ TEST_CASE("each setting has a name of its own that an automation note can hold")
     CHECK(names.size() == effectControlCount);
     CHECK(findEffectControl("filter", "volume") == std::nullopt);
     CHECK(findEffectControl("chorus", "volume") == std::nullopt);
-    CHECK(findEffectControl("eq", "band.2.type") == std::nullopt); // It has no choice.
+    CHECK(findEffectControl("eq", "band.6.type") == std::nullopt);
 }
 
 TEST_CASE("a note holds the number itself, as the song file does, and a word for a button")
@@ -91,15 +91,93 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("eq", "band.1.frequency").stored(400) == ControlValue(400.0));
     CHECK(called("eq", "band.2.gain").stored(-7) == ControlValue(-3.5));
     CHECK(called("eq", "band.5.q").stored(14) == ControlValue(1.4));
+    CHECK(called("eq", "band.3.shift").stored(-35) == ControlValue(-35.0));
     CHECK(called("tube_drive", "volume").stored(-9) == ControlValue(-4.5));
     CHECK(called("pumper", "speed_hz").stored(25) == ControlValue(2.5));
     CHECK(called("tremolo", "speed_hz").stored(47) == ControlValue(4.7));
+    CHECK(called("amp", "volume").stored(5) == ControlValue(2.5));
+    CHECK(called("fuzz", "volume").stored(7) == ControlValue(3.5));
     CHECK(called("crusher", "rate_hz").stored(8000) == ControlValue(8000.0));
     CHECK(called("crusher", "volume").stored(-7) == ControlValue(-3.5));
     CHECK(called("maximizer", "loudness").stored(13) == ControlValue(6.5));
     CHECK(called("maximizer", "ceiling").stored(-3) == ControlValue(-1.5));
-    const int pass = static_cast<int>(EqBand::Type::pass);
-    CHECK(called("eq", "band.5.type").stored(pass) == ControlValue(std::string("pass")));
+}
+
+TEST_CASE("a note can give each type to each band of an EQ, and the other bands stay as they are")
+{
+    using Type = EqBand::Type;
+    const std::vector<std::pair<Type, std::string>> all{{Type::off, "off"}, {Type::bell, "bell"},
+        {Type::lowPass, "low_pass"}, {Type::highPass, "high_pass"}, {Type::bandPass, "band_pass"},
+        {Type::lowShelf, "low_shelf"}, {Type::highShelf, "high_shelf"}};
+    for (std::size_t band = 0; band < Eq::bandCount; ++band) {
+        CAPTURE(band);
+        const std::string setting = "band." + std::to_string(band + 1) + ".type";
+        const EffectControl& control = effectControls()[findEffectControl("eq", setting).value()];
+        CHECK(control.lowest == 0);
+        CHECK(control.highest == static_cast<int>(all.size()) - 1);
+        for (const auto& [type, word] : all) {
+            CAPTURE(word);
+            const auto value = control.from(ControlValue(word));
+            REQUIRE(value);
+            CHECK(control.stored(*value) == ControlValue(word));
+            Eq expected;
+            expected.bands[band].type = type;
+            Effect changed = Eq{};
+            control.write(changed, *value);
+            CHECK(changed == Effect{expected});
+            CHECK(control.valueIn(changed) == *value);
+        }
+    }
+}
+
+TEST_CASE("a note can give each slope to each band of an EQ, whatever type it has")
+{
+    using Slope = EqBand::Slope;
+    const std::vector<std::pair<Slope, std::string>> all{
+        {Slope::of12, "12"}, {Slope::of24, "24"}, {Slope::of36, "36"}, {Slope::of48, "48"}};
+    for (std::size_t band = 0; band < Eq::bandCount; ++band) {
+        CAPTURE(band);
+        const std::string setting = "band." + std::to_string(band + 1) + ".slope";
+        const EffectControl& control = effectControls()[findEffectControl("eq", setting).value()];
+        CHECK(control.words.size() == all.size());
+        for (const auto& [slope, word] : all) {
+            CAPTURE(word);
+            CHECK(std::to_string(decibelsPerOctave(slope)) == word);
+            Eq expected;
+            expected.bands[band].slope = slope;
+            Effect changed = Eq{};
+            control.write(changed, control.from(ControlValue(word)).value());
+            CHECK(changed == Effect{expected});
+            CHECK(control.stored(control.valueIn(changed).value()) == ControlValue(word));
+        }
+    }
+}
+
+TEST_CASE("only the shelves have a shift")
+{
+    using Type = EqBand::Type;
+    for (const Type type : {Type::lowShelf, Type::highShelf})
+        CHECK(hasShift(type));
+    for (const Type type : {Type::off, Type::bell, Type::lowPass, Type::highPass, Type::bandPass})
+        CHECK_FALSE(hasShift(type));
+}
+
+TEST_CASE("only the passes have a slope")
+{
+    using Type = EqBand::Type;
+    for (const Type type : {Type::lowPass, Type::highPass, Type::bandPass})
+        CHECK(hasSlope(type));
+    for (const Type type : {Type::off, Type::bell, Type::lowShelf, Type::highShelf})
+        CHECK_FALSE(hasSlope(type));
+}
+
+TEST_CASE("a bell and the shelves have a gain, and no other type has one")
+{
+    using Type = EqBand::Type;
+    for (const Type type : {Type::bell, Type::lowShelf, Type::highShelf})
+        CHECK(hasGain(type));
+    for (const Type type : {Type::off, Type::lowPass, Type::highPass, Type::bandPass})
+        CHECK_FALSE(hasGain(type));
 }
 
 TEST_CASE("times of echoes and whole steps change on the step, and frequencies, speeds and a Q slide in octaves")

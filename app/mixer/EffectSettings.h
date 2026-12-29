@@ -28,6 +28,9 @@ struct EffectSetting {
 
     // For a setting whose tooltip depends on the effect: what it says now instead of the explanation, in sentences.
     juce::String (*explanationNow)(const Effect&) = nullptr;
+
+    // For a setting that does not go back to the amount with which the effect comes into the rack.
+    std::optional<int> afterDoubleClick = {};
 };
 
 // A button of an effect. It switches something on and off, or it is one of several of which only one is lit.
@@ -46,8 +49,7 @@ struct EffectRow {
 
 class LargeView;
 
-// Of an effect that is no pedal, or that makes room for its large view. Eight of these stand on the shelf side by side
-// without sliding.
+// Of an effect that is no pedal. Eight of these stand on the shelf side by side without sliding.
 inline constexpr int boxWidth = 149;
 
 struct EffectKind {
@@ -59,23 +61,19 @@ struct EffectKind {
     // For an effect that has more to show than its place in the rack has room for. A box has the button Edit then, and
     // on a pedal its glass opens the view.
     std::unique_ptr<LargeView> (*makeLargeView)(AppContext&) = nullptr;
-    // The engine does not say yet what goes into one on Master, so its large view would stay empty.
-    bool isLargeOnlyInRack = false;
-    // All of controlsBehindEdit() in words, for "A right click takes ... out of the note". Null when there is nothing.
-    const char* behindEdit = nullptr;
+    // For an effect with several bands. Its pedal shows one at a time, and has a slider before the others that chooses
+    // it. Each row then has one setting for each band, in their order. It can have a second one for each after these,
+    // if two take turns, as isShown() says.
+    int bandCount = 0;
+    int bandOf(size_t placeInRow) const { return static_cast<int>(placeInRow) % bandCount; } // Both count from 0.
     int width = boxWidth;            // On the shelf.
     const char* shortName = nullptr; // For the head of its box and beside the sends, if the name is too long for these.
     // Null as long as it is only a box with rows.
     std::shared_ptr<const PedalDesign> (*pedal)() = [] { return std::shared_ptr<const PedalDesign>{}; };
 };
 
-inline bool opensLarge(const EffectKind& kind, bool isMaster)
-{
-    return kind.makeLargeView != nullptr && !(isMaster && kind.isLargeOnlyInRack);
-}
-
-// Whether a design has one place for each row of settings and for each button, all that is needed to draw them, and a
-// glass to open the large view of the effect, if there is one.
+// Whether a design has one place for each row of settings and for each button, one for the choice of a band if there
+// are several, all that is needed to draw them, and a glass to open the large view of the effect, if there is one.
 bool fits(const PedalDesign&, const EffectKind&);
 // Null for a kind that stands in a box, also because its design does not fit.
 std::shared_ptr<const PedalDesign> pedalOf(const EffectKind&);
@@ -87,6 +85,7 @@ const EffectKind* kindOf(const Effect&); // Null for an empty place.
 juce::String shortNameOf(const Effect&); // Empty for an empty place.
 
 juce::String gainText(int halfDecibels); // Such as "+3.5 dB"
+juce::String signedPercent(int amount);  // Such as "+40%"
 
 // The slider for what an automation note changes, also one that stands only in a large view. Null for something without
 // a slider.
@@ -96,7 +95,8 @@ const EffectSetting* sliderFor(const EffectControl&);
 const EffectControl* controlOf(const Effect&, std::string_view id);
 bool isLit(const EffectButton&, const Effect&);
 
-// What automation notes change about this effect and only its large view shows. In the rack, Edit stands for all of it.
-std::vector<const EffectControl*> controlsBehindEdit(const Effect&);
+// What automation notes change about the bands that the pedal does not show, for an effect with several of them. The
+// band that it shows counts from 0.
+std::vector<const EffectControl*> controlsOfOtherBands(const Effect&, int shownBand);
 
 } // namespace iconsequence::mixer

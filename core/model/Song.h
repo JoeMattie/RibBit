@@ -44,6 +44,8 @@ struct TrackGroupSettings {
     Volume volume{100}; ///< After the effects that the tracks go through, and before what they send and Master.
     bool mute = false;  ///< All four are silent.
     bool solo = false;  ///< As if each of the four had it on.
+    /// For the four tracks together, after the effects that each goes through and before the volume.
+    GroupPlaces effects{};
 
     friend bool operator==(const TrackGroupSettings&, const TrackGroupSettings&) = default;
 };
@@ -61,9 +63,15 @@ struct SoundOrigin {
     Identity origin{};
     Place place = Place::unknown;
     std::string name{}; ///< Of the kept sound, for the last two places.
+    /// Tells which state the kept sound had when somebody chose it or saved into it. Empty when the instrument has the
+    /// settings of that state itself, or when nobody knows it. See songfile/storage/SoundState.h.
+    std::string state{};
 
     bool isKept() const { return place == Place::own || place == Place::song; }
 };
+
+/// In all racks together. Racks.h says which place is where.
+inline constexpr int allEffectPlaceCount = effectPlaceCount + masterPlaceCount + rowCount * groupPlaceCount;
 
 /// Everything that is saved in a project file and covered by undo.
 ///
@@ -77,7 +85,7 @@ struct Song {
     std::array<TrackSettings, trackCount> tracks{};
     std::array<TrackGroupSettings, rowCount> trackGroups{}; ///< That of a track is at rowOf(track).
     EffectPlaces effects = usualEffects();
-    ChainPlaces masterEffects{}; ///< For all tracks and effects together, before the master volume.
+    MasterPlaces masterEffects{}; ///< For all tracks and effects together, before the master volume.
     Volume masterVolume{100};
 
     /// Instrument number 1 is the first. A note may name a number that has no instrument yet: it is silent.
@@ -102,6 +110,15 @@ struct Song {
     /// Not saved, and left out of ==.
     Uncompared<std::optional<Identity>> trackLockSwitch;
 
+    /// Which preset somebody chose last for each effect, so that its name stays after a slider has moved. The
+    /// places count as in Racks.h. Empty as long as nobody has chosen one for the effect that is there. Not saved, and
+    /// left out of ==, but Undo brings it back.
+    Uncompared<std::array<std::optional<Identity>, allEffectPlaceCount>> effectPresets;
+
+    /// Tells where an effect has gone: this goes along when it moves to another place, and Undo brings it back. An
+    /// effect that is put into a place takes over what stands there. Not saved, and left out of ==.
+    Uncompared<std::array<Identity, allEffectPlaceCount>> effectIdentities;
+
     /// Only right in a song that has just been read or goes to be written. In between, kept sounds get other names, and
     /// only the app knows them. One that is missing here is unknown.
     Uncompared<std::vector<SoundOrigin>> origins;
@@ -118,8 +135,9 @@ struct Song {
     friend bool operator==(const Song&, const Song&) = default;
 };
 
-/// True when the two have the same patterns, places and sounds in the same order, and not only equal ones.
-/// When two equal patterns change places, only this shows it. So it does when an instrument belongs to another kept sound.
+/// True when the two have the same patterns, places, sounds and chosen presets in the same order, and not only equal
+/// ones. When two equal patterns change places, only this shows it. So it does when an instrument belongs to another
+/// kept sound.
 bool haveSameIdentities(const Song& one, const Song& other);
 
 /// The instrument that belongs to a track, which counts from 0, while Song::trackLock is on.
@@ -144,7 +162,8 @@ const Slot& slotAt(const Song& song, const Column& column, SlotPosition position
 /// How many steps of a column play before the first pattern break in any of its rows, from 0 to 32.
 int playedStepCount(const Song& song, const Column& column);
 
-/// One empty pattern, which stands alone in the first row, and one instrument with default settings.
+/// One empty pattern, which stands alone in the first row, and one instrument with default settings. The first place
+/// of Master has an EQ, so that its screen shows the whole song. It changes no sample until somebody moves a band.
 Song makeNewSong();
 
 /// Says in plain English what is wrong with a song, or nothing when it is sound.

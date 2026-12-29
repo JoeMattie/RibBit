@@ -1,6 +1,7 @@
 #include "DiskWithOthers.h"
 #include "RealRig.h"
 #include "TwoCopies.h"
+#include "songfile/format/EffectText.h"
 #include "songfile/storage/FolderNote.h"
 
 namespace iconsequence::test {
@@ -473,6 +474,72 @@ TEST_CASE("spare songs: own sounds come back into the list")
         CHECK(rig.sounds() == "Bass, Bass 2");
         CHECK(valueOf(rig.app.ownPresets.all()[0].sound) == valueOf(soundCalled("", 0.75)));
         CHECK(valueOf(rig.app.ownPresets.all()[1].sound) == valueOf(soundCalled("")));
+    }
+}
+
+TEST_CASE("spare songs: own presets for effects come back into their folders")
+{
+    const auto text = [](const char* name) { return toText(effectToText({name, Delay{}}).value()); };
+    const auto deep = text("Deep");
+    TwoCopies copies;
+    copies.saveAs(copies.older, "Effects/Delay/Deep.pedal", deep);
+    const auto isBack = [&] {
+        return copies.newer.getChildFile("Effects/Delay/Deep.pedal").loadFileAsString() == deep;
+    };
+
+    SUBCASE("one preset")
+    {
+        copies.deleteOlder();
+        Started rig{copies};
+        CHECK(rig.asked() == "Bring back the preset " + questions::quoted("Delay/Deep") + "?");
+        CHECK(rig.askedText().contains("This preset is no longer in " +
+                                       copies.older.getChildFile("Effects").getFullPathName() + "."));
+        CHECK(rig.askedText().contains("into the Effects folder beside the app and replaces no other preset."));
+        rig.answer("Bring back");
+        CHECK(rig.asked().isEmpty());
+        CHECK(isBack());
+    }
+    SUBCASE("with a song and a sound")
+    {
+        {
+            Started rig{copies, copies.older};
+            rig.saveSound("Bass");
+        }
+        copies.saveInOlder("Bus", "bus");
+        copies.deleteOlder();
+        DeskRig::putOnDisk(copies.newer.getChildFile("Effects/Delay/Deep.pedal"), text("Another"));
+        Started rig{copies};
+        CHECK(rig.asked() == "Bring back 1 song, 1 sound and 1 preset?");
+        CHECK(rig.askedText().contains("the copies into the Songs, Sounds and Effects folders beside the app and "
+                                       "replaces no other song, sound or preset."));
+        rig.answer("Bring back");
+        CHECK(rig.asked() == "The songs, sounds and presets are back, and some have new names.");
+        CHECK(rig.desk.question()->lines == juce::StringArray{"Delay/Deep (preset) is now Delay/Deep 2"});
+        CHECK(copies.newer.getChildFile("Effects/Delay/Deep 2.pedal").loadFileAsString() == deep);
+    }
+    SUBCASE("a file that was cut short does not replace the good copy")
+    {
+        DeskRig::putOnDisk(copies.older.getChildFile("Effects/Delay/Deep.pedal"), deep.substring(0, deep.length() / 2));
+        {
+            const Started rig{copies, copies.older};
+        }
+        copies.deleteOlder();
+        Started rig{copies};
+        rig.answer("Bring back");
+        CHECK(isBack());
+    }
+    SUBCASE("into Documents, when the app cannot write beside itself")
+    {
+        copies.deleteOlder();
+        AppFolders folders = copies.in(copies.newer);
+        folders.homeTakesFiles = false;
+        const auto effects = folders.homeInDocuments.getChildFile("Effects");
+        DeskRig rig{std::make_unique<juce::PropertySet>(), folders};
+        rig.desk.start();
+        rig.settle();
+        CHECK(rig.askedText().contains("Bring back puts the copy into " + effects.getFullPathName() + " and"));
+        rig.answer("Bring back");
+        CHECK(effects.getChildFile("Delay/Deep.pedal").loadFileAsString() == deep);
     }
 }
 

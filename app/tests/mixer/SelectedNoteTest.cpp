@@ -151,13 +151,13 @@ TEST_CASE("a setting of an effect that a selected note changes goes into the not
     CHECK(rig.changeAt(place, "effect.3.filter.cutoff") == ControlValue{500.0});
 
     // What the note shows does not get into the song along with something else.
-    const TrackFilter usual;
+    auto expected = std::get<TrackFilter>(mixer::kindOf(TrackFilter{})->usual); // As it came from the list.
     FaderMouse{resonance}.turnWheel(1);
-    const Resonance higher{usual.resonance.value() + 1};
-    CHECK(rig.app.editor.song().effects[1] == Effect{TrackFilter{.resonance = higher}});
+    expected.resonance = Resonance{expected.resonance.value() + 1};
+    CHECK(rig.app.editor.song().effects[1] == Effect{expected});
     click(*rig.panel, "FX 2 Filter High");
-    CHECK(rig.app.editor.song().effects[1] ==
-          Effect{TrackFilter{.type = TrackFilter::Type::high, .resonance = higher}});
+    expected.type = TrackFilter::Type::high;
+    CHECK(rig.app.editor.song().effects[1] == Effect{expected});
 
     rig.workspace.tapSlot(empty);
     rig.deliverChanges();
@@ -173,6 +173,7 @@ TEST_CASE("a slider of every pedal has the purple edge while a selected note cha
     rig.add("Reverb", 4);
     REQUIRE(rig.workspace.change(setEffect(4, Reverb{.gapSync = true})));
     REQUIRE(rig.workspace.change(setEffect(5, TubeDrive{})));
+    REQUIRE(rig.workspace.change(setEffect(6, Gate{})));
     rig.deliverChanges();
     rig.before = rig.app.editor.song();
     struct Case {
@@ -189,7 +190,9 @@ TEST_CASE("a slider of every pedal has the purple edge while a selected note cha
                                   {4, "Reverb", "Gap", "Volume", "effect.4.reverb.gap_ms", 40.0, 45.0},
                                   {5, "Reverb", "Gap", "Volume", "effect.5.reverb.gap_steps", 1.5, 1.6},
                                   {6, "Tube drive", "Drive", "Volume", "effect.6.tube_drive.drive", 20.0, 21.0},
-                                  {6, "Tube drive", "Volume", "Tone", "effect.6.tube_drive.volume", -3.0, -2.5}};
+                                  {6, "Tube drive", "Volume", "Tone", "effect.6.tube_drive.volume", -3.0, -2.5},
+                                  {7, "Gate", "Threshold", "Hold", "effect.7.gate.threshold", -30.0, -29.0},
+                                  {7, "Gate", "Hold", "Release", "effect.7.gate.hold_ms", 100.0, 110.0}};
     for (const auto& each : cases) {
         CAPTURE(each.control);
         auto& slider =
@@ -245,6 +248,7 @@ TEST_CASE("the foot switch of every pedal and Sync have the purple edge while a 
     rig.add("Compressor", 3);
     REQUIRE(rig.workspace.change(setEffect(3, Reverb{.gapSync = true})));
     REQUIRE(rig.workspace.change(setEffect(4, TubeDrive{})));
+    REQUIRE(rig.workspace.change(setEffect(5, Gate{})));
     rig.deliverChanges();
     for (const auto& [name, title] : std::vector<std::pair<std::string, juce::String>>{
              {"effect.1.delay.on", "FX 1 on"},
@@ -253,6 +257,7 @@ TEST_CASE("the foot switch of every pedal and Sync have the purple edge while a 
              {"effect.4.reverb.on", "FX 4 on"},
              {"effect.4.reverb.gap_sync", "FX 4 Reverb Gap sync"},
              {"effect.5.tube_drive.on", "FX 5 on"},
+             {"effect.6.gate.on", "FX 6 on"},
          }) {
         CAPTURE(name);
         auto& button = rig.effectButton(title);
@@ -284,15 +289,22 @@ TEST_CASE("a control of a pedal that a note changes and that has the keyboard sh
                         {"effect.4.reverb.length_ms", 2000.0},
                         {"effect.4.reverb.gap_sync", std::string{"off"}},
                         {"effect.5.eq.band.1.gain", 3.0},
-                        {"effect.5.eq.band.1.q", 3.0},
+                        {"effect.5.eq.band.2.q", 3.0},
                         {"effect.6.pumper.hold", 30.0},
                         {"effect.6.pumper.release", 30.0}});
     rig.deliverChanges();
     const HiddenWindow window{*rig.panel};
-    const std::vector<std::string> names{
-        "FX 1 Delay Repeats", "FX 1 on", "FX 2 Filter Cutoff", "FX 2 Filter High", "FX 3 Compressor Threshold",
-        "FX 4 Reverb Length", "FX 4 Reverb Gap sync", "FX 5 EQ Band 1", "Edit FX 5, changed by the note",
-        "FX 6 Pumper Hold", "FX 6 Pumper Release"};
+    const std::vector<std::string> names{"FX 1 Delay Repeats",
+                                         "FX 1 on",
+                                         "FX 2 Filter Cutoff",
+                                         "FX 2 Filter High",
+                                         "FX 3 Compressor Threshold",
+                                         "FX 4 Reverb Length",
+                                         "FX 4 Reverb Gap sync",
+                                         "FX 5 EQ Band 1 Gain",
+                                         "Edit FX 5, another band changed by the note",
+                                         "FX 6 Pumper Hold",
+                                         "FX 6 Pumper Release"};
     for (const auto& name : names) {
         CAPTURE(name);
         auto& control = find<juce::Component>(*rig.panel, name);
@@ -305,21 +317,20 @@ TEST_CASE("a control of a pedal that a note changes and that has the keyboard sh
     }
 }
 
-TEST_CASE("On of an EQ that a selected note changes stays out of the song when the large view changes the EQ")
+TEST_CASE("On of an EQ that a selected note changes stays out of the song when a hand changes the bands")
 {
     SelectedMixer rig;
     rig.add("EQ", 2);
     rig.putNote(place, {{"effect.2.eq.on", std::string{"off"}}});
     rig.deliverChanges();
-    click(*rig.panel, "Edit FX 2");
-    rig.deliverChanges();
     CHECK_FALSE(rig.effectButton("FX 2 on").getToggleState());
 
-    FaderMouse{find<mixer::SliderBox>(*rig.panel, "Band 2 Gain")}.turnWheel(1);
-    click(*rig.panel, "Band 1 Pass");
+    FaderMouse{rig.setting(2, "Band 1 Type", "EQ")}.turnWheel(-1); // From Low shelf to Band pass.
+    FaderMouse{rig.setting(2, "Band", "EQ")}.turnWheel(1);
+    FaderMouse{rig.setting(2, "Band 2 Gain", "EQ")}.turnWheel(1);
     Eq wanted;
     wanted.bands[1].gain = EqGain{wanted.bands[1].gain.value() + 1};
-    wanted.bands[0].type = EqBand::Type::pass;
+    wanted.bands[0].type = EqBand::Type::bandPass;
     CHECK(rig.app.editor.song().effects[1] == Effect{wanted});
     CHECK(rig.changeAt(place, "effect.2.eq.on") == ControlValue{std::string{"off"}});
 }

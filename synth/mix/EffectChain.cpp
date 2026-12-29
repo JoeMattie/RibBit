@@ -1,5 +1,6 @@
 #include "synth/mix/EffectChain.h"
 
+#include "synth/mix/HigherRate.h"
 #include "synth/mix/ShortFade.h"
 
 #include <algorithm>
@@ -36,19 +37,20 @@ std::array<HeardValue, trackCount> allOfFirstTrack()
 
 } // namespace
 
-EffectChain::EffectChain(double sampleRateToUse, int mostFrames, float zeroDecibelsToUse)
+EffectChain::EffectChain(double sampleRateToUse, int mostFrames, float zeroDecibelsToUse, Rack rack)
     : sampleRate(sampleRateToUse)
     , zeroDecibels(zeroDecibelsToUse)
+    , firstOnScreen(static_cast<std::size_t>(firstPlaceOf(rack)))
     , fadeFrames(shortFadeFrames(sampleRateToUse))
     , incoming(2 * static_cast<std::size_t>(mostFrames))
     , ending(2 * static_cast<std::size_t>(fadeFrames))
     , silence(static_cast<std::size_t>(fadeFrames))
 {
-    for (int number = 0; number < chainPlaceCount; ++number)
+    for (int number = 0; number < placesIn(rack); ++number)
         places.emplace_back(sampleRate, zeroDecibels, fadeFrames);
 }
 
-void EffectChain::makeRoomFor(const ChainPlaces& effects)
+void EffectChain::makeRoomFor(std::span<const Effect> effects)
 {
     for (std::size_t number = 0; number < effects.size(); ++number) {
         if (std::holds_alternative<Delay>(effects[number]))
@@ -58,24 +60,36 @@ void EffectChain::makeRoomFor(const ChainPlaces& effects)
     }
 }
 
-int EffectChain::delayFrames(const HeardChain& wanted) const
+int EffectChain::delayFrames(HeardChain wanted) const
 {
     const auto isLate = [](const HeardEffect& effect) { return std::holds_alternative<HeardMaximizer>(effect); };
     return static_cast<int>(std::ranges::count_if(wanted, isLate)) * MaximizerEffect::delayFrames(sampleRate);
 }
 
-int EffectChain::mostDelayFrames(double sampleRate)
+int EffectChain::mostDelayFrames(double sampleRate, Rack rack)
 {
-    return chainPlaceCount * MaximizerEffect::delayFrames(sampleRate);
+    return placesIn(rack) * MaximizerEffect::delayFrames(sampleRate);
+}
+
+/// How much later the sound comes out of this effect. A tube drive and a fuzz do not count for delayFrames(), because
+/// nobody can hear so little.
+int EffectChain::framesLateAfter(const HeardEffect& effect) const
+{
+    if (std::holds_alternative<HeardMaximizer>(effect))
+        return MaximizerEffect::delayFrames(sampleRate);
+    const bool goesHigher = std::holds_alternative<HeardTubeDrive>(effect) || std::holds_alternative<HeardFuzz>(effect);
+    return goesHigher && isSwitchedOn(effect) ? HigherRate::framesLate : 0;
 }
 
 void EffectChain::letThrough(StereoBlock sound,
-    const HeardChain& wanted,
+    HeardChain wanted,
     double stepFrames,
     const std::optional<PlaceInPattern>& songPlace,
-    const EffectsOnScreen& onScreen)
+    const EffectsOnScreen& onScreen,
+    const Sidechains& sidechains)
 {
     bool isQuiet = !soundRingsBefore; // Nothing rings yet up to here. What rings in one place goes into all after it.
+    int framesLate = 0; // The same for how late the sound is.
     for (std::size_t number = 0; number < places.size(); ++number) {
         Place& place = places[number];
         isQuiet = isQuiet && place.endsGoingIn.isEmpty();
@@ -86,18 +100,48 @@ void EffectChain::letThrough(StereoBlock sound,
         const auto* maximizer = std::get_if<HeardMaximizer>(&wanted[number]);
         place.maximizer.follow(maximizer, isFirstBlock || (startsAfresh && isQuiet));
 
-        const std::size_t onScreenNumber = effectPlaceCount + number;
+        const std::size_t onScreenNumber = firstOnScreen + number;
         const bool showsSquash =
             onScreen.compressors != nullptr && squashes(wanted[number]) && isSwitchedOn(wanted[number]);
-        Squash squash;
-        letThroughPassage(place, onScreenNumber, sound, songPlace, onScreen, showsSquash ? &squash : nullptr);
-        follow(place, wanted[number]);
+        const bool showsDoors = onScreen.gates != nullptr && isGateOn(wanted[number]);
+        if (onScreen.loudnessIn != nullptr) {
+            const float loudest = showsLoudnessIn(wanted[number]) ? sound.loudest() / zeroDecibels : 0;
+            onScreen.loudnessIn->show(onScreenNumber, loudest, loudest);
+        }
         // One that is switched off rings out, but its picture shows that it is off.
         const bool showsLoudness = onScreen.reverbs != nullptr && isSwitchedOn(wanted[number]);
+        const bool isAmp = std::holds_alternative<HeardAmp>(wanted[number]);
+        Squash squash;
+        Opening opening;
         float loudest = 0;
-        addEchoes(place, wanted[number], sound, stepFrames, showsLoudness ? &loudest : nullptr);
+        letThroughPassage(place,
+            onScreenNumber,
+            sound,
+            songPlace,
+            onScreen,
+            showsSquash ? &squash : nullptr,
+            showsDoors ? &opening : nullptr,
+            showsLoudness && isAmp ? &loudest : nullptr,
+            roundToShow(onScreen.rounds, onScreenNumber, wanted[number]),
+            sidechains.later(framesLate));
+        framesLate += framesLateAfter(wanted[number]);
+        if (onScreen.gates != nullptr)
+            onScreen.gates->show(onScreenNumber, opening.most, opening.last);
+        follow(place, wanted[number]);
+        const bool showsDelay = onScreen.delays != nullptr && std::holds_alternative<HeardDelay>(wanted[number]);
+        LoudnessOfSides intoDelay;
+        addEchoes(place,
+            onScreenNumber,
+            wanted[number],
+            sound,
+            stepFrames,
+            onScreen.sends,
+            showsLoudness ? &loudest : nullptr,
+            showsDelay ? &intoDelay : nullptr);
         if (onScreen.reverbs != nullptr)
             onScreen.reverbs->show(onScreenNumber, loudest / zeroDecibels, loudest / zeroDecibels);
+        if (onScreen.delays != nullptr)
+            onScreen.delays->show(onScreenNumber, intoDelay / zeroDecibels);
         place.leftovers.addTo(sound);
         place.maximizer.letThrough(
             sound, twoSides(incoming, sound.frames()), showsSquash && maximizer != nullptr ? &squash : nullptr);
@@ -113,16 +157,23 @@ void EffectChain::letThroughPassage(Place& place,
     StereoBlock sound,
     const std::optional<PlaceInPattern>& songPlace,
     const EffectsOnScreen& onScreen,
-    Squash* shown)
+    Squash* shown,
+    Opening* shownDoors,
+    float* loudestOfAmp,
+    WatchedRound* shownRound,
+    const Sidechains& sidechains)
 {
-    const bool isSoundOnScreen = onScreen.sound != nullptr && onScreen.sound->isWatched(onScreenNumber);
     const bool isCompressorOnScreen =
         onScreen.compressor != nullptr && onScreen.compressor->isWatched(onScreenNumber);
     place.passage.letThrough(onFirstTrack(sound),
         songPlace,
-        isSoundOnScreen ? onScreen.sound : nullptr,
+        onScreen.sounds != nullptr ? onScreen.sounds->watchersOf(onScreenNumber) : SoundToScreen{},
         shown,
-        isCompressorOnScreen ? onScreen.compressor : nullptr);
+        isCompressorOnScreen ? onScreen.compressor : nullptr,
+        shownDoors,
+        loudestOfAmp,
+        shownRound,
+        sidechains);
 }
 
 void EffectChain::follow(Place& place, const HeardEffect& wanted)
@@ -138,21 +189,35 @@ void EffectChain::follow(Place& place, const HeardEffect& wanted)
     place.entrance.moveTo(opening, fadeFrames);
 }
 
-void EffectChain::addEchoes(
-    Place& place, const HeardEffect& wanted, StereoBlock sound, double stepFrames, float* loudestOfReverb)
+void EffectChain::addEchoes(Place& place,
+    std::size_t onScreenNumber,
+    const HeardEffect& wanted,
+    StereoBlock sound,
+    double stepFrames,
+    WatchedSends* watched,
+    float* loudestOfReverb,
+    LoudnessOfSides* intoDelay)
 {
-    const auto isAsleep = [&place](const auto& echoes) { return place.isClosed() && echoes.isSilent(); };
+    const bool isOnScreen = watched != nullptr && watched->isWatched(onScreenNumber);
+    const auto addOf = [&](auto& echoes, const auto& settings, auto... loudest) {
+        echoes.follow(settings, stepFrames);
+        const bool isAsleep = place.isClosed() && echoes.isSilent();
+        if (isAsleep && !isOnScreen)
+            return;
+        const StereoBlock in = goingInto(place, sound); // Silence while the place is closed.
+        if (isOnScreen)
+            showWhatGoesIn(*watched, in, zeroDecibels, stepFrames / sampleRate);
+        if (intoDelay != nullptr)
+            *intoDelay = in.loudestOfSides();
+        if (!isAsleep)
+            echoes.addTo(sound, in, loudest...);
+    };
     DelayEffect* delay = place.delay.get();
     ReverbEffect* reverb = place.reverb.get();
-    if (const auto* settings = std::get_if<HeardDelay>(&wanted); settings && delay) {
-        delay->follow(*settings, stepFrames);
-        if (!isAsleep(*delay))
-            delay->addTo(sound, goingInto(place, sound));
-    } else if (const auto* room = std::get_if<HeardReverb>(&wanted); room && reverb) {
-        reverb->follow(*room, stepFrames);
-        if (!isAsleep(*reverb))
-            reverb->addTo(sound, goingInto(place, sound), loudestOfReverb);
-    }
+    if (const auto* settings = std::get_if<HeardDelay>(&wanted); settings && delay)
+        addOf(*delay, *settings);
+    else if (const auto* room = std::get_if<HeardReverb>(&wanted); room && reverb)
+        addOf(*reverb, *room, loudestOfReverb);
 }
 
 StereoBlock EffectChain::goingInto(Place& place, StereoBlock sound)
@@ -231,11 +296,13 @@ bool EffectChain::leaveSong(StereoBlock last, bool isAnything, float gain)
     for (Place& place : places) {
         place.passageOfSongBefore = place.passage;
         place.passageOfSongBefore.turnDown(gain); // It is already in the notes that ring on.
-        const StereoBlock goingIn = twoSides(ending, fadeFrames);
-        goingIn.clear();
-        place.endsGoingIn.addTo(goingIn, gain);
         place.endsGoingInOfSongBefore.clear();
-        add(place.endsGoingInOfSongBefore.roomForAnother(), goingIn);
+        if (!place.endsGoingIn.isEmpty()) { // Or it would ring until somebody lets something through.
+            const StereoBlock goingIn = twoSides(ending, fadeFrames);
+            goingIn.clear();
+            place.endsGoingIn.addTo(goingIn, gain);
+            add(place.endsGoingInOfSongBefore.roomForAnother(), goingIn);
+        }
         place.passage = EffectRack::Passage(sampleRate, zeroDecibels);
         std::swap(place.maximizer, place.maximizerOfSongBefore);
         place.maximizerOfSongBefore.turnDown(gain);
@@ -249,6 +316,12 @@ void EffectChain::startAfresh(bool ringsBefore)
 {
     startsAfresh = true;
     soundRingsBefore = ringsBefore;
+}
+
+void EffectChain::beginAgain(bool isInMidSound)
+{
+    for (Place& place : places)
+        place.maximizer.beginAgain(isInMidSound);
 }
 
 bool EffectChain::goesBySteps() const

@@ -47,6 +47,10 @@ enum class RingingNotes {
 /// 3. When the column ends, every held note ends, on all tracks. The pattern that would have stopped it may be gone.
 ///    A new play() is not such an end. What it does to held notes is up to its RingingNotes, as always.
 ///
+/// It can also go backwards, through the steps and the columns. The grid is mirrored then: a note begins when the
+/// playhead comes to the right edge of its step, and sounds until the next note or stop on its track that the playhead
+/// comes to. Each step lasts as long as it does forwards.
+///
 /// After the constructor, every function is safe on the sound thread.
 class Sequencer {
 public:
@@ -73,7 +77,7 @@ public:
     void jumpTo(const PlayPosition& to);
 
     /// The same for a whole column: goes on in this place of the playing order, with the step after the
-    /// one that plays now. If that step cannot play, it goes to step 1 of the next place that can,
+    /// one that plays now. If that step cannot play, it goes to the beginning of the next place that can,
     /// looking from this one on.
     void jumpToPlace(int place);
 
@@ -85,6 +89,14 @@ public:
     /// At half speed every step lasts twice as long, from the next block on, also what is left of the step that plays.
     /// The song keeps its tempo. Off at first.
     void setHalfSpeed(bool isOn) { clock.setHalfSpeed(isOn); }
+
+    /// From the next block on. The playhead turns around where it is, and the step that plays does not start again.
+    /// Forwards at first.
+    void setDirection(PlayDirection wanted);
+    PlayDirection direction() const { return heading; }
+
+    /// The step that plays begins again with the next block, like one that something has jumped to.
+    void beginStepAgain();
 
     /// How long a step of this song is now, in frames with their fraction. The shuffle does not count.
     double stepLength(const Song& song) const;
@@ -134,7 +146,8 @@ public:
 
     /// What another song has to play to take over at the end of the step that plays now.
     struct NextStep {
-        int step = 0;      ///< The one after it, or where a jump that waits goes. Step 1 at the end of the column.
+        /// The one after it, or where a jump that waits goes. At the end of the column, step 1, or backwards step 32.
+        int step = 0;
         int ticksLate = 0; ///< See play().
     };
     NextStep nextStep(const Song& song) const;
@@ -144,12 +157,14 @@ public:
         PlayPosition position;
         bool isInSameColumn = false; ///< Then the patterns that play now go on. Or else those of the order begin.
         bool startsAnew = false;     ///< What startedAnew() will say.
+        bool beginsColumn = false;   ///< Because the column before is over, or because a jump found no such step there.
     };
     /// Only while playing. Empty when nothing comes any more.
     std::optional<StepAfter> stepAfter(const Song& song) const;
 
-    /// While playing, how far the column had come so many frames ago, in ticks. The step that plays now must have begun by
-    /// then. It is never less than the start of that step, which is moved to a whole sample.
+    /// While playing, where in the column the playhead was so many frames ago, in ticks from its left edge. The step
+    /// that plays now must have begun by then. It is never before the beginning of that step, which is moved to a whole
+    /// sample.
     double ticksInColumn(const Song& song, int framesAgo) const;
 
     /// The same as something that counts on by itself, and with what comes next.
@@ -212,18 +227,18 @@ private:
     void moveOn(const Song& song, int frame, std::vector<NoteEvent>& events);
     bool goToNextStep(const Song& song);
     static bool canHappen(const Jump& jump, const Song& song);
-    int stepAfterThis(const Song& song) const;
-    bool goesOnAfterThis(const Song& song) const;
-    bool endsAfterThis(const Song& song) const;
     bool goTo(const std::optional<PlayPosition>& position, const Song& song);
+    int placeAfterThis() const;
     std::optional<PlayPosition> afterColumnEnd(const Song& song) const;
     bool startsOver(const PlayPosition& next) const;
     void playStep(const Song& song, int frame, std::vector<NoteEvent>& events);
-    InstrumentNumber instrumentInColumn(const Song& song, int track, const Note& note) const;
+    int stepOfSound(int track) const;
+    InstrumentNumber instrumentInColumn(const Song& song, SlotPosition at) const;
     void end(PlayState reason, int frame, std::vector<NoteEvent>& events);
 
     double sampleRate;
     PlayOptions options;
+    PlayDirection heading = PlayDirection::forwards;
     bool groupIsNew = false;
     PlayState playState = PlayState::stopped;
     PlayPosition current;
@@ -249,12 +264,14 @@ private:
     std::optional<JumpRequest> jumpRequest;
     std::optional<Jump> waitingJump;
     std::array<PlayedByHand, trackCount> playedByHand;
+    /// Where the last note is a glide note. Backwards it comes before the note that it glides from, so that one glides.
+    std::bitset<trackCount> lastIsGlide;
     bool restartRequested = false;
     bool releaseRequested = false;
     bool jumpWasRefused = false;
 
     MusicClock clock;
-    std::int64_t columnStartTick = 0;
+    std::int64_t columnStartTick = 0; ///< Where the left edge of the column is.
 };
 
 } // namespace iconsequence

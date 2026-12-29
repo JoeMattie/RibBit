@@ -162,6 +162,10 @@ Effect anyEffect(Dice& dice)
     if (dice.oneIn(3))
         return TubeDrive{.drive = TubeDriveAmount{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
+        return Amp{.gain = AmpGain{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
+    if (dice.oneIn(3))
+        return Fuzz{.fuzz = FuzzAmount{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
+    if (dice.oneIn(3))
         return Pumper{.sync = dice.oneIn(2), .depth = PumperDepth{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3)) // Only Master takes it.
         return Maximizer{.loudness = MaximizerLoudness{dice.between(0, 48)}, .isOn = dice.oneIn(2)};
@@ -227,8 +231,8 @@ Command anySongEdit(Dice& dice, const Song& song)
             dice.between(0, trackCount), dice.between(0, effectPlaceCount), Volume{dice.between(0, 100)});
     case 27: return setEffect(dice.between(0, effectPlaceCount), anyEffect(dice));
     case 28: return switchEffect(dice.between(0, effectPlaceCount), dice.oneIn(2));
-    case 29: return setMasterEffect(dice.between(0, chainPlaceCount), anyEffect(dice));
-    case 30: return switchMasterEffect(dice.between(0, chainPlaceCount), dice.oneIn(2));
+    case 29: return setMasterEffect(dice.between(0, masterPlaceCount), anyEffect(dice));
+    case 30: return switchMasterEffect(dice.between(0, masterPlaceCount), dice.oneIn(2));
     case 31: return setTrackGroupVolume(dice.between(0, rowCount), Volume{dice.between(0, 100)});
     case 32: return setTrackGroupMuted(dice.between(0, rowCount), dice.oneIn(2));
     case 33: return setTrackGroupSolo(dice.between(0, rowCount), dice.oneIn(2));

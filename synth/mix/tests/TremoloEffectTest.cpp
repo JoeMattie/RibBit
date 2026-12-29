@@ -61,11 +61,13 @@ struct Stereo {
 /// Lets a steady level of 1 go through a tremolo while a song without notes plays or stands still. So what comes out is
 /// the gain of each side.
 struct Playing {
-    explicit Playing(const Tremolo& tremolo, Song songToPlay = songWithFourPatterns(), bool plays = true)
+    explicit Playing(const Tremolo& tremolo, Song songToPlay = songWithFourPatterns(), bool plays = true,
+        PlayDirection direction = PlayDirection::forwards)
         : song(std::move(songToPlay)), settings(asHeard(tremolo))
     {
+        sequencer.setDirection(direction);
         if (plays)
-            sequencer.play(startOfSong(song));
+            sequencer.play({0, direction == PlayDirection::forwards ? 0 : stepCount - 1});
     }
 
     Stereo play(int frames, int mostFrames = 512)
@@ -277,6 +279,24 @@ TEST_CASE("a sound on the beat has its beginning on both sides at every Shape, w
     }
 }
 
+TEST_CASE("backwards, each wave has the same form as forwards, from the beginning of its first step on")
+{
+    for (const int shape : {0, 40, 100})
+        for (const int stereo : {0, 30, 100}) {
+            CAPTURE(shape);
+            CAPTURE(stereo);
+            Tremolo tremolo = soft;
+            tremolo.shape = TremoloShape{shape};
+            tremolo.stereo = TremoloStereo{stereo};
+            const Stereo forwards = Playing(tremolo).play(4 * wave);
+            const Stereo backwards =
+                Playing(tremolo, songWithFourPatterns(), true, PlayDirection::backwards).play(4 * wave);
+            const int start = wave + step; // Step 32 comes first, and a wave has begun two steps after step 31.
+            CHECK(furthestApart(part(backwards.left, start, 2 * wave), part(forwards.left, wave, 2 * wave)) < 0.001f);
+            CHECK(furthestApart(part(backwards.right, start, 2 * wave), part(forwards.right, wave, 2 * wave)) < 0.001f);
+        }
+}
+
 TEST_CASE("Speed counts the steps, and each pattern begins a wave")
 {
     const auto tops = [](int steps) {
@@ -332,18 +352,21 @@ TEST_CASE("it is loud at the moment in which a step is heard, with shuffle, at h
 {
     Tremolo tremolo = soft;
     tremolo.steps = TremoloSteps{1};
-    Playing playing(tremolo);
-    playing.song.shuffle = Shuffle{100};
-    Stereo sound = playing.play(2 * step);
-    playing.sequencer.setHalfSpeed(true);
-    add(sound, playing.play(5 * step));
-    playing.song.tempo = Tempo{97};
-    playing.song.shuffle = Shuffle{30};
-    add(sound, playing.play(5 * step));
-    REQUIRE(playing.stepStarts.size() > 5);
-    CHECK(playing.stepStarts[1] == step + step / 2); // Late by the shuffle.
-    for (const int start : playing.stepStarts)
-        CHECK(sound.left[start] == doctest::Approx(1).epsilon(0.001));
+    for (const PlayDirection direction : {PlayDirection::forwards, PlayDirection::backwards}) {
+        Playing playing(tremolo, songWithFourPatterns(), true, direction);
+        playing.song.shuffle = Shuffle{100};
+        Stereo sound = playing.play(2 * step);
+        playing.sequencer.setHalfSpeed(true);
+        add(sound, playing.play(5 * step));
+        playing.song.tempo = Tempo{97};
+        playing.song.shuffle = Shuffle{30};
+        add(sound, playing.play(5 * step));
+        REQUIRE(playing.stepStarts.size() > 5);
+        const bool isForwards = direction == PlayDirection::forwards;
+        CHECK(playing.stepStarts[1] == (isForwards ? step + step / 2 : step / 2)); // Late by the shuffle.
+        for (const int start : playing.stepStarts)
+            CHECK(sound.left[start] == doctest::Approx(1).epsilon(0.001));
+    }
 }
 
 TEST_CASE("a place in the song sounds the same in the next round, after a jump and after a new Play")
@@ -406,17 +429,18 @@ TEST_CASE("blocks of any size give exactly the same samples, also after Stop and
 
 TEST_CASE("after Stop, the wave goes on from where it is")
 {
-    for (const int percent : {0, 100}) {
-        CAPTURE(percent);
-        Tremolo tremolo = soft;
-        tremolo.shape = TremoloShape{percent};
-        const Stereo whole = Playing(tremolo).play(5 * wave);
-        Playing playing(tremolo);
-        Stereo sound = playing.play(wave + 1000);
-        playing.sequencer.stop();
-        add(sound, playing.play(4 * wave - 1000));
-        CHECK(furthestApart(sound.left, whole.left) < 0.001f);
-    }
+    for (const PlayDirection direction : {PlayDirection::forwards, PlayDirection::backwards})
+        for (const int percent : {0, 100}) {
+            CAPTURE(percent);
+            Tremolo tremolo = soft;
+            tremolo.shape = TremoloShape{percent};
+            const Stereo whole = Playing(tremolo, songWithFourPatterns(), true, direction).play(5 * wave);
+            Playing playing(tremolo, songWithFourPatterns(), true, direction);
+            Stereo sound = playing.play(wave + 1000);
+            playing.sequencer.stop();
+            add(sound, playing.play(4 * wave - 1000));
+            CHECK(furthestApart(sound.left, whole.left) < 0.001f);
+        }
 }
 
 TEST_CASE("the wave goes on when the song ends, also in the export")

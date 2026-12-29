@@ -277,6 +277,7 @@ TEST_CASE("after giving up an own sound that cannot be finished yet, Quit closes
 
     rig.desk.finishBeforeClosing(*own);
     rig.close();
+    rig.settle(); // The lists of the app itself come first.
     settleOwn();
     rig.settle();
     CHECK(rig.hasClosed);

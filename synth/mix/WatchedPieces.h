@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/model/Racks.h"
+
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -41,7 +43,8 @@ private:
 
     static constexpr std::size_t piecesKept = 512;
     static constexpr std::size_t mostToTake = piecesKept / 2; ///< The others may be written over at this moment.
-    static constexpr unsigned places = 16;
+    static constexpr unsigned places = 64;
+    static_assert(allEffectPlaceCount < places); // Besides them, there is a number for none.
 
     std::vector<std::array<std::atomic<float>, sizeof(Piece) / sizeof(float)>> pieces;
     std::atomic<std::uint64_t> written{0};

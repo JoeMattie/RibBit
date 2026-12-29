@@ -1,4 +1,6 @@
 set(sources
+    AmpEffect.cpp
+    Amps.cpp
     CompressorEffect.cpp
     CrusherEffect.cpp
     Crushers.cpp
@@ -10,14 +12,19 @@ set(sources
     EqEffect.cpp
     ExtraDelay.cpp
     FilterEffect.cpp
+    FuzzEffect.cpp
+    Fuzzes.cpp
     GateEffect.cpp
+    GroupEffects.cpp
     HeardEffects.cpp
     Limiter.cpp
+    Loudspeaker.cpp
     MaximizerEffect.cpp
     MaximizerPlace.cpp
     Mixer.cpp
     PeaksBetween.cpp
     PumperEffect.cpp
+    RecentLevels.cpp
     RecentPeak.cpp
     ReverbEffect.cpp
     RoundsInSong.cpp
@@ -26,9 +33,12 @@ set(sources
     Tubes.cpp
     WatchedPieces.cpp
     WatchedPlaces.cpp
+    WatchedRounds.cpp
+    WatchedSends.cpp
     WatchedSound.cpp)
 
 set(tests
+    tests/AmpEffectTest.cpp
     tests/CompressorEffectTest.cpp
     tests/CrusherEffectTest.cpp
     tests/DelayEffectTest.cpp
@@ -38,16 +48,20 @@ set(tests
     tests/EqEffectTest.cpp
     tests/ExtraDelayTest.cpp
     tests/FilterEffectTest.cpp
+    tests/FuzzEffectTest.cpp
     tests/GateEffectTest.cpp
+    tests/GroupEffectsTest.cpp
     tests/HeardEffectsTest.cpp
     tests/MaximizerEffectTest.cpp
     tests/MixerTest.cpp
     tests/PeaksBetweenTest.cpp
     tests/PumperEffectTest.cpp
+    tests/RecentLevelsTest.cpp
     tests/ReverbEffectTest.cpp
     tests/TracksInLanesTest.cpp
     tests/TremoloEffectTest.cpp
     tests/TubeDriveEffectTest.cpp
     tests/WatchedCompressorTest.cpp
     tests/WatchedPlacesTest.cpp
+    tests/WatchedRoundsTest.cpp
     tests/WatchedSoundTest.cpp)

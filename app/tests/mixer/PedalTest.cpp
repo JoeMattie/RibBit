@@ -8,15 +8,21 @@
 #include "WantsDrawing.h"
 #include "core/edit/AutomationCommands.h"
 #include "look/Skins.h"
+#include "mixer/EffectNames.h"
 #include "mixer/pedals/BoardEq.h"
 #include "mixer/pedals/GlassDelay.h"
+#include "mixer/pedals/GrandTouringAmp.h"
 #include "mixer/pedals/HotRodDrive.h"
 #include "mixer/pedals/OceanLife.h"
 #include "mixer/pedals/OceanReverb.h"
+#include "mixer/pedals/PedalGauge.h"
 #include "mixer/pedals/PedalSlider.h"
+#include "mixer/pedals/RacerMaximizer.h"
 #include "mixer/pedals/SharkCompressor.h"
 #include "mixer/pedals/StereoPumper.h"
+#include "mixer/pedals/TheBlack.h"
 #include "mixer/pedals/ToadFilter.h"
+#include "synth/instruments/Presets.h"
 #include "synth/mix/EqDesign.h"
 #include "synth/mix/FilterEffect.h"
 
@@ -28,22 +34,85 @@ using test::FaderMouse;
 
 namespace {
 struct PedalRig : test::MixerRig {
-    mixer::EffectCard& card() { return test::find<mixer::EffectCard>(*panel, "FX 1"); }
+    mixer::EffectCard& card() { return test::find<mixer::EffectCard>(*panel, place); }
     PedalSlider& slider(const juce::String& name, const juce::String& kind = "Delay")
     {
-        return dynamic_cast<PedalSlider&>(setting(1, name, kind));
+        return test::find<PedalSlider>(*panel, place + " " + kind + " " + name);
     }
-    juce::Button& on() { return test::find(*panel, "FX 1 on"); }
+    juce::Button& on() { return test::find(*panel, place + " " + nameOfSwitch); }
 
     void set(const Effect& effect)
     {
-        REQUIRE(app.workspace.change(setEffect(0, effect)));
+        const bool goesOnMaster = !canStandIn(effect, Rack::tracks);
+        place = goesOnMaster ? "Master 1" : "FX 1";
+        const auto design = mixer::pedalOf(*mixer::kindOf(effect));
+        nameOfSwitch = design != nullptr && design->hasSwitchInParts ? mixer::bothNamesOf(*mixer::kindOf(effect)) : "on";
+        REQUIRE(app.workspace.change(goesOnMaster ? setMasterEffect(0, effect) : setEffect(0, effect)));
         deliverChanges();
     }
     juce::Image picture(juce::Rectangle<int> part, float pixelsForUnit = 2)
     {
         return card().createComponentSnapshot(part, true, pixelsForUnit);
     }
+
+    // As when the song goes on for so long, with pictures in between.
+    void goOn(int pictures = 6)
+    {
+        for (int each = 0; each < pictures; ++each) {
+            record(2400);
+            test::letTimeGoBy(50);
+        }
+    }
+
+    void loseSoundDevice()
+    {
+        std::array<float, 480> left{}, right{};
+        const auto aSecondAgo = LiveEngine::Clock::now() - std::chrono::seconds{1};
+        app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), aSecondAgo);
+    }
+
+    juce::String place = "FX 1", nameOfSwitch = "on"; // Of the effect that was set last.
+};
+
+// A song that plays through the pedal, with a picture after each 50 ms of made-up time.
+struct PlayingRig : PedalRig {
+    PlayingRig()
+    {
+        panel->clock = [this] { return now; };
+    }
+
+    // A kick after each so many steps goes into the pedal. Eight steps are a second.
+    void putKicks(int stepsApart)
+    {
+        Song song = app.editor.song();
+        const auto& presets = builtInPresets();
+        const auto kick = std::ranges::find(presets, "Kick", [](const Preset& each) { return each.sound.name; });
+        REQUIRE(kick != presets.end());
+        song.instruments[0] = kick->sound;
+        for (int step = 0; step < stepCount; step += stepsApart)
+            slotIn(song, 0, {2, step}) = Note{.instrument = InstrumentNumber{1}};
+        song.tracks[2].sends[0] = Volume{100};
+        REQUIRE(app.workspace.openSong(song).ok());
+        deliverChanges();
+    }
+    // In made-up time, or the pictures would come later after each other on a slow computer.
+    void playOn(int pictures = 1)
+    {
+        std::vector<float> left(2400), right(left.size());
+        for (int each = 0; each < pictures; ++each) {
+            app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), now);
+            model.refreshHeardPlayhead();
+            look();
+        }
+        deliverChanges();
+    }
+    void look()
+    {
+        now += std::chrono::milliseconds{50};
+        test::letTimeGoBy(60);
+    }
+
+    LiveEngine::Clock::time_point now{std::chrono::seconds{1000}};
 };
 
 std::shared_ptr<const mixer::PedalDesign> changedFilter(void (*change)(mixer::PedalDesign&))
@@ -56,7 +125,8 @@ std::shared_ptr<const mixer::PedalDesign> changedFilter(void (*change)(mixer::Pe
 // All pedals with sliders. With Sync, another Gap stands in the same place.
 const std::vector<Effect> withSliders{Delay{},       Reverb{},     Reverb{.gapSync = true},
                                       TrackFilter{}, Compressor{}, TubeDrive{},
-                                      Eq{}};
+                                      Amp{},         Gate{},       Eq{},
+                                      Maximizer{},   Tremolo{},    Tremolo{.sync = false}};
 const std::vector<Effect> onPedals = [] {
     auto all = withSliders;
     all.push_back(Pumper{});
@@ -76,7 +146,9 @@ Difference between(const juce::Image& one, const juce::Image& other, int whatCou
     Difference found;
     for (int y = 0; y < one.getHeight(); ++y)
         for (int x = 0; x < one.getWidth(); ++x) {
-            const auto first = one.getPixelAt(x, y), second = other.getPixelAt(x, y);
+            // The colours as far as they are seen, so multiplied with the opacity. In a pixel that is nearly
+            // transparent, a rounding by one would otherwise be the difference between black and white.
+            const auto first = one.getPixelAt(x, y).getPixelARGB(), second = other.getPixelAt(x, y).getPixelARGB();
             const int difference = std::max({std::abs(first.getAlpha() - second.getAlpha()),
                                              std::abs(first.getRed() - second.getRed()),
                                              std::abs(first.getGreen() - second.getGreen()),
@@ -140,19 +212,29 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
             CHECK(card.getComponentAt(fields.back().getCentre()) == &control);
         };
         addFieldOf(rig.on());
-        addFieldOf(test::find(*rig.panel, "Remove FX 1"));
+        addFieldOf(test::find(*rig.panel, "Remove " + rig.place));
 
         size_t row = 0, button = 0;
+        if (kind.bandCount > 0) {
+            addFieldOf(rig.slider("Band", kind.name));
+            CHECK(fits(look::font::label(), "Band", design->sliders.at(row++).name));
+        }
         for (const auto& [settings, buttons] : kind.rows) {
-            for (const auto& setting : settings) {
+            const auto& place = design->sliders.at(settings.empty() ? 0 : row++);
+            for (size_t number = 0; number < settings.size(); ++number) {
+                const auto& setting = settings[number];
+                const int band = kind.bandCount > 0 ? kind.bandOf(number) : 0;
+                card.chooseBand(band);
                 if (!setting.isShown(effect))
                     continue;
                 CAPTURE(std::string{setting.name});
-                const auto& place = design->sliders.at(row++);
+                CAPTURE(band);
                 auto* slider = dynamic_cast<PedalSlider*>(card.getComponentAt(place.field.getCentre()));
                 REQUIRE(slider != nullptr);
-                CHECK(slider->getTitle() == "FX 1 " + juce::String(kind.name) + " " + setting.name);
-                addFieldOf(*slider);
+                const auto ofBand = kind.bandCount > 0 ? " Band " + juce::String(band + 1) : juce::String{};
+                CHECK(slider->getTitle() == rig.place + " " + kind.name + ofBand + " " + setting.name);
+                if (band == 0)
+                    addFieldOf(*slider);
                 CHECK(place.field.getWidth() >= look::size::touchTarget);
                 CHECK(place.field.getHeight() >= look::size::touchTarget);
                 const auto drawnOfCap = place.isUpright() ? juce::Rectangle{-11.2f, -12.5f, 22.4f, 17.8f}
@@ -169,9 +251,8 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
                         CHECK(fits(look::font::heading(), text, place.value));
             }
             for (const auto& each : buttons) {
-                addFieldOf(test::find(*rig.panel, "FX 1 " + juce::String(kind.name) + " " + each.name));
-                const auto& place = design->buttons.at(button++);
-                CHECK(fits(look::font::label(), each.text, place.face.toNearestInt()));
+                addFieldOf(test::find(*rig.panel, rig.place + " " + kind.name + " " + each.name));
+                CHECK(fits(look::font::label(), each.text, design->buttons.at(button++).face.toNearestInt()));
             }
         }
         for (const auto& field : fields) {
@@ -187,7 +268,7 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
         if (std::holds_alternative<Eq>(effect))
             fields.push_back(mixer::boardEqName);
         if (design->hatch) {
-            addFieldOf(test::find(*rig.panel, "Edit FX 1"));
+            addFieldOf(test::find(*rig.panel, "Edit " + rig.place));
             CHECK(fits(look::font::label(), "Edit", design->hatch->face));
         }
         for (size_t one = 0; one < fields.size(); ++one) {
@@ -196,9 +277,11 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
             for (size_t other = one + 1; other < fields.size(); ++other)
                 CHECK_FALSE(fields[one].intersects(fields[other]));
         }
-        CHECK(fits(look::font::heading(), "FX 8", design->place));
-        const auto title = design->saysWholeName ? juce::String(kind.name) : mixer::shortNameOf(effect);
-        CHECK(fits(look::font::label(), title, design->kind));
+        if (!std::holds_alternative<Amp>(effect)) { // It shows only the name of the pedal.
+            CHECK(fits(look::font::heading(), canStandIn(effect, Rack::tracks) ? "FX 8" : "Master 4", design->place));
+            const auto title = design->saysWholeName ? juce::String(kind.name) : mixer::shortNameOf(effect);
+            CHECK(fits(look::font::label(), title, design->kind));
+        }
         CHECK(fits(look::font::label(), "Off", design->onWord));
     }
 }
@@ -209,8 +292,8 @@ TEST_CASE("the cap goes exactly with the hand, wherever on its field that began"
     auto& volume = rig.slider("Volume");
     volume.setValue(50, juce::sendNotificationSync);
     const auto before = volume.capOnPedal();
-    constexpr float lostToTap = 5, way = 15;
-    FaderMouse{volume}.drag(-(way + lostToTap));
+    constexpr float way = 20;
+    FaderMouse{volume}.drag(-way);
     const auto after = volume.capOnPedal();
     CHECK(before.y - after.y == doctest::Approx(way).epsilon(0.04)); // Whole percents are half a unit apart.
     CHECK(after.x == doctest::Approx(before.x));
@@ -231,17 +314,18 @@ TEST_CASE("the hand goes by small steps through the short gaps of a reverb, and 
     const auto lowest = gap.capOnPedal();
     FaderMouse mouse{gap};
     mouse.press(80);
-    constexpr int lostToTap = 5;
-    mouse.moveTo(80.0f - lostToTap);
+    constexpr int couldBeTap = 5, caughtUp = 10;
+    mouse.moveTo(80.0f - couldBeTap);
     int before = gap.amount();
     CHECK(before == 0);
-    for (int units = 1; units <= 47; ++units) {
+    for (int units = couldBeTap + 1; units <= 47; ++units) {
         CAPTURE(units);
-        mouse.moveTo(static_cast<float>(80 - lostToTap - units));
+        mouse.moveTo(static_cast<float>(80 - units));
         if (before < 20)
-            CHECK(gap.amount() - before <= 3);
+            CHECK(gap.amount() - before <= (units <= caughtUp ? 6 : 3)); // It goes twice as far while it catches up.
         before = gap.amount();
-        CHECK(std::abs(lowest.y - gap.capOnPedal().y - static_cast<float>(units)) < 1.2f); // It has whole milliseconds.
+        const auto way = static_cast<float>(units < caughtUp ? 2 * (units - couldBeTap) : units);
+        CHECK(std::abs(lowest.y - gap.capOnPedal().y - way) < 1.2f); // It has whole milliseconds.
     }
     mouse.release();
     CHECK(gap.amount() == ReverbGap::highest);
@@ -297,6 +381,114 @@ TEST_CASE("the tube of the delay pedal follows its settings, and is dark while t
     other.isOn = false;
     rig.set(other);
     CHECK(areAlike(rig.picture(tube), dark)); // Nothing glows, whatever the settings are.
+}
+
+namespace {
+// In a picture of the tube in double size, in the middle of the left echo that comes so many steps after the sound.
+float brightnessOfEcho(const juce::Image& tube, int steps)
+{
+    const juce::Point<float> middleOfEcho{57.75f + 2.875f * static_cast<float>(steps), 44};
+    const auto place = ((middleOfEcho - mixer::glassDelay()->screen.getPosition().toFloat()) * 2).roundToInt();
+    return tube.getPixelAt(place.x, place.y).getBrightness();
+}
+} // namespace
+
+TEST_CASE("while a song plays, the echoes in the tube light up one after the other")
+{
+    PlayingRig rig;
+    rig.panel->showsLessMovement = [] { return true; }; // They go on, because they show what the delay does.
+    rig.set(Delay{.left = EchoSteps{4}, .right = EchoSteps{6}, .repeats = Repeats{80}});
+    rig.putKicks(16); // One every two seconds.
+    const auto tube = mixer::glassDelay()->screen;
+    const auto atRest = rig.picture(tube);
+    rig.app.workspace.togglePlay();
+    std::vector<juce::Image> pictures;
+    for (int each = 0; each < 40; ++each) {
+        rig.playOn();
+        pictures.push_back(rig.picture(tube));
+    }
+    const auto firstLitAt = [&](int steps) {
+        const auto isLit = [&](const juce::Image& picture) {
+            return juce::approximatelyEqual(brightnessOfEcho(picture, steps), brightnessOfEcho(atRest, steps));
+        };
+        return static_cast<int>(std::ranges::find_if(pictures, isLit) - pictures.begin());
+    };
+    const int first = firstLitAt(4);
+    CHECK(first >= 10); // After half a second, and not at the kick itself.
+    CHECK(first <= 13);
+    CHECK(firstLitAt(8) == first + 10);
+    CHECK(firstLitAt(12) == first + 20);
+    CHECK(brightnessOfEcho(pictures[static_cast<size_t>(first) + 16], 4) < brightnessOfEcho(atRest, 4) - 0.2f);
+}
+
+TEST_CASE("after Stop, the echoes in the tube light up until the last light has gone out, and then all of them shine")
+{
+    PlayingRig rig;
+    rig.set(Delay{.left = EchoSteps{4}, .right = EchoSteps{4}, .repeats = Repeats{90}});
+    rig.putKicks(16);
+    const auto tube = mixer::glassDelay()->screen;
+    const auto atRest = rig.picture(tube);
+    rig.app.workspace.togglePlay();
+    rig.playOn(4);
+    rig.app.workspace.togglePlay(); // Before the first echo of the only kick.
+    int pictures = 0, withThirdEcho = 0;
+    for (; pictures < 200; ++pictures) {
+        rig.playOn();
+        const auto now = rig.picture(tube);
+        if (areAlike(now, atRest))
+            break;
+        withThirdEcho += juce::approximatelyEqual(brightnessOfEcho(now, 12), brightnessOfEcho(atRest, 12)) ? 1 : 0;
+    }
+    CHECK(withThirdEcho > 4);
+    CHECK(pictures > 50); // The tube has room for 20 steps, and that takes 2.5 seconds.
+    CHECK(pictures < 90); // One can hear the echoes for much longer.
+    rig.playOn(20);
+    CHECK(areAlike(rig.picture(tube), atRest));
+}
+
+TEST_CASE("the tube is drawn again only when a light in it changes, and nothing else of the pedal is")
+{
+    PedalRig rig;
+    rig.set(Delay{});
+    juce::Rectangle<int> drawn;
+    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it.
+    const auto drawnBy = [&](std::optional<mixer::EchoLights> lights) {
+        drawn = {};
+        rig.card().showEchoes(std::move(lights));
+        return drawn;
+    };
+    const auto tube = mixer::glassDelay()->screen;
+    CHECK(drawnBy(std::nullopt).isEmpty());
+    CHECK(drawnBy(mixer::EchoLights{{0.0f, 1.0f}, {0.0f}}) == tube);
+    CHECK(drawnBy(mixer::EchoLights{{0.0f, 1.0f}, {0.0f}}).isEmpty());
+    CHECK(drawnBy(mixer::EchoLights{{1.0f, 1.0f}, {0.0f}}) == tube);
+    CHECK(drawnBy(std::nullopt) == tube);
+    rig.card().setCachedComponentImage(nullptr);
+}
+
+TEST_CASE("nobody works out how loud the sound is that goes into a delay while its pedal is out of view")
+{
+    PlayingRig rig;
+    rig.set(Delay{});
+    rig.putKicks(1);
+    for (int place = 1; place < 4; ++place)
+        REQUIRE(rig.app.workspace.change(setEffect(place, TubeDrive{})));
+    rig.deliverChanges();
+    rig.app.workspace.togglePlay();
+    auto& shelf = *rig.card().findParentComponentOfClass<mixer::EffectShelf>();
+    const auto loudnessAfterAPicture = [&] {
+        rig.playOn();
+        rig.run(4800);
+        return rig.app.engine.takeIntoDelays().left[0];
+    };
+    shelf.slideTo(0); // The new effects have come into view.
+    CHECK(loudnessAfterAPicture() > 0);
+    shelf.slideTo(shelf.getViewedComponent()->getWidth());
+    CHECK(loudnessAfterAPicture() == 0);
+    shelf.slideTo(0);
+    CHECK(loudnessAfterAPicture() > 0);
+    rig.panel.reset();
+    CHECK(loudnessAfterAPicture() == 0); // Nor after the Mixer has closed.
 }
 
 TEST_CASE("the first echo glows in full colour however quiet the delay is, and later ones are more orange")
@@ -384,7 +576,9 @@ TEST_CASE("the name of a pedal is whole, stays bright while the pedal is off, an
     };
     for (const auto& pedal :
          {Named{Compressor{}, Compressor{.isOn = false}, {344.75f, 110, 90.5f, 22}},
-          Named{Reverb{}, Reverb{.isOn = false}, {287.75f, 121.25f, 122.5f, 17.5f}}}) {
+          Named{Reverb{}, Reverb{.isOn = false}, {287.75f, 121.25f, 122.5f, 17.5f}},
+          Named{Maximizer{}, Maximizer{.isOn = false}, {183.5f, 109.5f, 81, 17.5f}},
+          Named{Gate{}, Gate{.isOn = false}, {208.5f, 109.5f, 129, 17}}}) {
         const auto& kind = *mixer::kindOf(pedal.on);
         CAPTURE(std::string{kind.name});
         PedalRig rig;
@@ -513,11 +707,49 @@ TEST_CASE("with the edge of a note around it, the ring of the keyboard can still
     }
 }
 
-TEST_CASE("every effect with something behind Edit says what a right click there takes out of a note")
+TEST_CASE("the ring of the keyboard does not cut off the lower edge of an amount")
 {
-    for (const auto& kind : mixer::effectKinds()) {
+    const PedalRig rig;
+    constexpr int pixelsForUnit = 2, seen = 100;
+    // Only where the ring is straight. A wide amount may touch it at the sides and in the corners.
+    const int besideWords = juce::roundToInt(look::size::corner + 3) * pixelsForUnit;
+    for (const auto& effect : withSliders) {
+        const auto& kind = *mixer::kindOf(effect);
         CAPTURE(std::string{kind.name});
-        CHECK((kind.behindEdit == nullptr) == mixer::controlsBehindEdit(kind.usual).empty());
+        const auto design = kind.pedal();
+        size_t row = kind.bandCount > 0 ? 1 : 0; // The first one chooses the band then.
+        for (const auto& [settings, buttons] : kind.rows) {
+            const auto& place = design->sliders.at(settings.empty() ? 0 : row++);
+            for (const auto& setting : settings) {
+                if (!setting.isShown(effect))
+                    continue;
+                CAPTURE(std::string{setting.name});
+                const auto drawn = [&](const std::function<void(juce::Graphics&)>& draw) {
+                    juce::Image picture{juce::Image::ARGB, place.field.getWidth() * pixelsForUnit,
+                                        place.field.getHeight() * pixelsForUnit, true};
+                    juce::Graphics g{picture};
+                    g.addTransform(juce::AffineTransform::scale(pixelsForUnit));
+                    g.setOrigin(-place.field.getPosition());
+                    draw(g);
+                    return picture;
+                };
+                const auto ring = drawn([&](juce::Graphics& g) { mixer::drawFocusOnPedal(g, place.field); });
+                for (const int amount : {setting.lowest, setting.read(effect), setting.highest}) {
+                    CAPTURE(amount);
+                    const auto words = drawn([&](juce::Graphics& g) {
+                        g.setFont(look::font::heading());
+                        const auto text = setting.text(amount).removeCharacters("gp"); // Their feet may touch it.
+                        mixer::drawOnPedal(g, design->letters, text, place.value, place.valueAt);
+                    });
+                    int covered = 0;
+                    for (int y = 0; y < words.getHeight(); ++y)
+                        for (int x = besideWords; x < words.getWidth() - besideWords; ++x)
+                            if (words.getPixelAt(x, y).getAlpha() > seen && ring.getPixelAt(x, y).getAlpha() > seen)
+                                ++covered;
+                    CHECK(covered == 0);
+                }
+            }
+        }
     }
 }
 
@@ -560,7 +792,7 @@ TEST_CASE("an effect whose pedal does not fit it stands in a box with all its co
         controls.setSize(149, 125);
         controls.show(kind.usual);
         CHECK(controls.design() == nullptr);
-        CHECK(controls.getNumChildComponents() == 5);
+        CHECK(controls.getNumChildComponents() == 6);
         for (const auto* control : controls.getChildren()) {
             CAPTURE(control->getTitle().toStdString());
             CHECK(control->isVisible());
@@ -633,7 +865,7 @@ TEST_CASE("only the glass itself takes a press, and not its rim")
     }
 }
 
-TEST_CASE("the foot switch shows whether the pedal is on, and a box takes its place beside the bands of an EQ")
+TEST_CASE("the foot switch shows whether the pedal is on")
 {
     PedalRig rig;
     const auto field = rig.on().getBounds();
@@ -641,75 +873,12 @@ TEST_CASE("the foot switch shows whether the pedal is on, and a box takes its pl
     rig.on().onClick();
     rig.deliverChanges();
     CHECK_FALSE(areAlike(rig.picture(field), on));
-
-    rig.set(Eq{});
-    CHECK_FALSE(rig.isShown(rig.setting(1, "Left")));
-    const auto all = rig.card().getLocalBounds();
-    const auto pedal = rig.picture(all);
-    CHECK(all.getWidth() == mixer::boardEqWidth);
-    test::find(*rig.panel, "Edit FX 1").onClick();
-    CHECK(rig.on().getHeight() == 24);
-    CHECK(rig.card().getWidth() == mixer::boxWidth);
-    for (int band = 1; band <= Eq::bandCount; ++band)
-        CHECK_FALSE(rig.isShown(rig.setting(1, "Band " + juce::String(band), "EQ")));
-    test::find(*rig.panel, "Back to all effects").onClick();
-    CHECK(rig.card().getLocalBounds() == all);
-    CHECK(areAlike(rig.picture(all), pedal));
+    rig.on().onClick();
+    rig.deliverChanges();
+    CHECK(areAlike(rig.picture(field), on));
 }
 
 // The EQ
-
-TEST_CASE("each slider of the EQ changes the gain of its band, and one that is a Pass has none")
-{
-    PedalRig rig;
-    Eq eq;
-    eq.bands[4].type = EqBand::Type::pass;
-    rig.set(eq);
-    for (size_t band = 0; band < 4; ++band) {
-        CAPTURE(band);
-        auto& slider = rig.slider("Band " + juce::String(static_cast<int>(band) + 1), "EQ");
-        FaderMouse{slider}.turnWheel(3);
-        rig.deliverChanges();
-        eq.bands[band].gain = EqGain{3};
-        CHECK(rig.app.editor.song().effects[0] == Effect{eq});
-        CHECK(slider.getTextFromValue(slider.getValue()) == "+1.5 dB");
-    }
-    auto& pass = rig.slider("Band 5", "EQ");
-    CHECK_FALSE(pass.isEnabled());
-    CHECK(pass.getAlpha() < 1);
-    CHECK(pass.getTextFromValue(pass.getValue()) == "Pass");
-    eq.bands[4].type = EqBand::Type::shelf;
-    rig.set(eq);
-    CHECK(pass.isEnabled());
-    CHECK(pass.getTextFromValue(pass.getValue()) == "0.0 dB");
-}
-
-TEST_CASE("the tooltip of each slider of the EQ says which tones the band changes now, and why a Pass has no gain")
-{
-    PedalRig rig;
-    Eq eq;
-    rig.set(eq);
-    const auto tooltip = [&](int band) { return rig.slider("Band " + juce::String(band), "EQ").getTooltip(); };
-    const juce::String how = "\nDrag up or down to change. Double-click to return to 0.0 dB.";
-    CHECK(tooltip(1) == "Makes the tones below 80 Hz louder or quieter." + how);
-    CHECK(tooltip(2) == "Makes the tones around 250 Hz louder or quieter." + how);
-    CHECK(tooltip(3) == "Makes the tones around 1 kHz louder or quieter." + how);
-    CHECK(tooltip(4) == "Makes the tones around 4 kHz louder or quieter." + how);
-    CHECK(tooltip(5) == "Makes the tones above 10 kHz louder or quieter." + how);
-
-    eq.bands[0] = {.type = EqBand::Type::bell, .frequency = EqFrequency{100}};
-    eq.bands[1].frequency = EqFrequency{3150};
-    eq.bands[4].type = EqBand::Type::pass;
-    rig.set(eq);
-    CHECK(tooltip(1) == "Makes the tones around 100 Hz louder or quieter." + how);
-    CHECK(tooltip(2) == "Makes the tones around 3.15 kHz louder or quieter." + how);
-    CHECK(tooltip(5) == "Takes away the tones above 10 kHz. A band on Pass has no Gain. Edit changes the kind of the "
-                        "band.");
-
-    eq.bands[4].type = EqBand::Type::shelf;
-    rig.set(eq);
-    CHECK(tooltip(5) == "Makes the tones above 10 kHz louder or quieter." + how);
-}
 
 TEST_CASE("the screen of the EQ shows how loud it makes each tone, up to what the sound device can play")
 {
@@ -724,7 +893,7 @@ TEST_CASE("the screen of the EQ shows how loud it makes each tone, up to what th
             return 20 * std::pow(1000, (static_cast<double>(column) + 0.5) / columns);
         };
         for (size_t column = 0; column < lit.size(); ++column) {
-            const double decibels = eqGainAt(asHeard(eq), hertzOf(column), rate);
+            const double decibels = EqResponse(asHeard(eq), rate).gainAt(hertzOf(column));
             CHECK(lit[column] == doctest::Approx(std::clamp(0.5 + decibels / 36, 0.0, 1.0)).epsilon(0.001));
         }
         CHECK((lit.size() == columns) == (rate > 40000));
@@ -749,7 +918,7 @@ TEST_CASE("the screen of the EQ is orange below its curve and dark above, and bl
         return red / (part.getWidth() * part.getHeight());
     };
     const auto middle = screen.getCentre();
-    const auto above = middle.translated(0, -21), inHill = middle.translated(0, -9), atSide = inHill.translated(-52, 0);
+    const auto above = middle.translated(12, -21), inHill = middle.translated(0, -9), atSide = inHill.translated(-52, 0);
     CHECK(redAt(inHill) > 110);
     CHECK(redAt(middle.translated(0, 18)) > 110);
     CHECK(redAt(above) < 60);
@@ -836,20 +1005,23 @@ TEST_CASE("the word on Sync is dark while the button is lit, and light while it 
     CHECK(lightestWith(true) < litFace + softEdge);
 }
 
-TEST_CASE("the needle of the reverb rests at the lowest line of its dial")
+TEST_CASE("the needles of the reverb and the amp rest at the lowest line of their dials")
 {
     PedalRig rig;
-    rig.set(Reverb{});
-    const auto dial = mixer::oceanReverb()->screen;
-    const auto picture = rig.picture(dial);
-    const auto isRed = [&](juce::Point<float> place) {
-        const auto inDial = (place - dial.getPosition().toFloat()) * 2;
-        const auto colour = picture.getPixelAt(juce::roundToInt(inDial.x), juce::roundToInt(inDial.y));
+    const auto isRed = [&rig](juce::Point<float> place) {
+        const juce::Rectangle dials{30, 5, 100, 60}; // Both lie in it.
+        const auto spot = ((place - dials.getPosition().toFloat()) * 2).roundToInt();
+        const auto colour = rig.picture(dials).getPixelAt(spot.x, spot.y);
         return colour.getRed() > 150 && colour.getGreen() < 80;
     };
+    rig.set(Reverb{});
     CHECK(isRed({83, 40.7f}));
     CHECK_FALSE(isRed({109, 40.7f}));
     CHECK_FALSE(isRed({96, 19}));
+    rig.set(Amp{});
+    CHECK(isRed({47, 35.1f}));
+    CHECK_FALSE(isRed({69, 35.1f}));
+    CHECK_FALSE(isRed({58, 16}));
 }
 
 // The filter
@@ -862,6 +1034,7 @@ struct ToadRig : PedalRig {
     ToadRig() { set(TrackFilter{}); }
     PedalSlider& cutoff() { return slider("Cutoff", "Filter"); }
     PedalSlider& resonance() { return slider("Resonance", "Filter"); }
+    PedalSlider& gain() { return slider("Gain", "Filter"); }
     juce::Button& type(const juce::String& name) { return test::find(*panel, "FX 1 Filter " + name); }
     juce::Rectangle<int> placeOf(const juce::Component& control)
     {
@@ -971,8 +1144,8 @@ TEST_CASE("the cap of Cutoff goes exactly with the hand to the side, and does no
     ToadRig rig;
     auto& cutoff = rig.cutoff();
     const auto before = cutoff.capOnPedal();
-    constexpr float lostToTap = 5, way = 20;
-    FaderMouse{cutoff}.dragBy({way + lostToTap, 0});
+    constexpr float way = 20;
+    FaderMouse{cutoff}.dragBy({way, 0});
     const auto after = cutoff.capOnPedal();
     CHECK(std::abs(after.x - before.x - way) <= 1); // One step is almost 2 units.
     CHECK(after.y == doctest::Approx(before.y));
@@ -1014,7 +1187,7 @@ TEST_CASE("the keyboard goes through the filter pedal in the order of its settin
     for (auto* control : parent.createKeyboardFocusTraverser()->getAllComponents(&parent))
         order.push_back(control);
     const std::vector<juce::Component*> expected{&rig.type("Low"), &rig.type("Band"), &rig.type("High"),
-                                                 &rig.cutoff(), &rig.resonance()};
+                                                 &rig.cutoff(), &rig.resonance(), &rig.gain()};
     CHECK(order == expected);
 }
 
@@ -1168,39 +1341,34 @@ TEST_CASE("the radar and the hatch of the compressor are the buttons of its larg
     }
 }
 
-// The window of the reverb
+// The dials that show how loud a reverb or an amp is, and the window of the reverb
 
 namespace {
-struct OceanRig : PedalRig {
-    OceanRig()
+// Each step has a note that goes into the effect.
+struct NeedleRig : PedalRig {
+    explicit NeedleRig(const Effect& effect)
     {
         for (int step = 0; step < stepCount; ++step)
             REQUIRE(app.workspace.change(setSlot(0, {2, step}, Note{})));
         REQUIRE(app.workspace.change(setSend(2, 0, Volume{100})));
-        set(Reverb{});
+        set(effect);
     }
 
-    juce::Image dial() { return picture({78, 17, 36, 34}); } // No water is in its corners.
-    juce::Image sea(int place = 1)                           // Without the dial.
+    // Where the needle of its effect is drawn. No water is in the corners of that of the reverb.
+    juce::Image dial()
+    {
+        const bool isAmp = std::holds_alternative<Amp>(app.editor.song().effects[0]);
+        return picture(isAmp ? mixer::grandTouringAmp()->gauge : juce::Rectangle{78, 17, 36, 34});
+    }
+};
+
+struct OceanRig : NeedleRig {
+    OceanRig() : NeedleRig(Reverb{}) {}
+
+    juce::Image sea(int place = 1) // Without the dial.
     {
         auto& pedal = test::find<mixer::EffectCard>(*panel, "FX " + juce::String(place));
         return pedal.createComponentSnapshot({140, 14, 290, 48}, true, 2.0f);
-    }
-
-    // As when the song goes on for so long, with pictures in between.
-    void goOn(int pictures = 6)
-    {
-        for (int each = 0; each < pictures; ++each) {
-            record(2400);
-            test::letTimeGoBy(50);
-        }
-    }
-
-    void loseSoundDevice()
-    {
-        std::array<float, 480> left{}, right{};
-        const auto aSecondAgo = LiveEngine::Clock::now() - std::chrono::seconds{1};
-        app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), aSecondAgo);
     }
 
     // Whether the fish are somewhere else after a moment.
@@ -1213,13 +1381,18 @@ struct OceanRig : PedalRig {
 };
 } // namespace
 
-TEST_CASE("red begins on the dial of the reverb at the full level of a track")
+TEST_CASE("red begins on the dials of the reverb and the amp at the full level of a track")
 {
     CHECK(mixer::needleAngle(-100) == -120);
     CHECK(mixer::needleAngle(-48) == -120);
     CHECK(mixer::needleAngle(0) == doctest::Approx(72));
     CHECK(mixer::needleAngle(12) == 120);
     CHECK(mixer::needleAngle(30) == 120);
+    const mixer::PedalGauge onAmp{.middle = {}, .height = 1, .toTip = 1, .dial = mixer::ampDial};
+    CHECK(onAmp.angleAt(-54) == -120);
+    CHECK(onAmp.angleAt(-24) == doctest::Approx(0).epsilon(0.001));
+    CHECK(onAmp.angleAt(0) == doctest::Approx(96)); // Its last three marks are red, and they are 12 degrees apart.
+    CHECK(onAmp.angleAt(6) == 120);
 }
 
 TEST_CASE("fish, manta and bubbles are drawn only in the water, wherever they are")
@@ -1373,6 +1546,27 @@ TEST_CASE("the needle rises when a song plays into the reverb, and rests again w
     }
 }
 
+TEST_CASE("the needle of the amp rises while a song plays into it, and rests again when it is switched off")
+{
+    NeedleRig rig{Amp{}};
+    SUBCASE("with all movement") {}
+    SUBCASE("with less movement, because it shows what the effect does")
+    {
+        rig.panel->showsLessMovement = [] { return true; };
+    }
+    const auto resting = rig.dial();
+    rig.goOn();
+    CHECK(areAlike(rig.dial(), resting));
+    rig.app.workspace.togglePlay();
+    rig.goOn(20);
+    CHECK_FALSE(areAlike(rig.dial(), resting));
+
+    rig.set(Amp{.isOn = false});
+    rig.goOn(40);
+    REQUIRE(rig.app.workspace.isPlaying());
+    CHECK(areAlike(rig.dial(), resting));
+}
+
 TEST_CASE("the needle falls and comes to rest when the sound device stops in the middle of a sound")
 {
     OceanRig rig;
@@ -1410,24 +1604,55 @@ TEST_CASE("the needle and the settings of a reverb do not draw all of its sea ag
     rig.card().setCachedComponentImage(nullptr);
 }
 
+TEST_CASE("the tooltip on the dial of an amp begins with its place and kind, which the pedal does not show")
+{
+    NeedleRig rig{Amp{}};
+    const auto dial = mixer::grandTouringAmp()->gauge.getCentre();
+    CHECK(rig.card().getComponentAt(dial) == &rig.card()); // So the pointer finds it.
+    CHECK(rig.card().getTooltip() == look::withHeader("FX 1 - Grand Touring (Amp)", "Tracks go through this effect"));
+    CHECK(rig.card().getTitle() == "FX 1");
+}
+
+TEST_CASE("the needle and the settings of an amp draw only their own part of the pedal again")
+{
+    NeedleRig rig{Amp{}};
+    juce::Rectangle<int> drawn;
+    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it, and all of it is drawn once.
+    drawn = {};
+    rig.card().showNeedle(-20);
+    CHECK(drawn == mixer::grandTouringAmp()->gauge);
+    drawn = {};
+    rig.set(Amp{.treble = AmpTreble{20}});
+    CHECK_FALSE(drawn.isEmpty());
+    CHECK(mixer::grandTouringAmp()->sliders[3].field.contains(drawn));
+    rig.card().setCachedComponentImage(nullptr);
+}
+
 TEST_CASE("the needle stays inside the part of the pedal that is drawn again for it")
 {
-    OceanRig rig;
-    const auto around = mixer::oceanGauge.expanded(10);
-    const auto gauge = (mixer::oceanGauge - around.getPosition()) * 2;
-    const auto resting = rig.picture(around);
-    for (int decibels = -46; decibels <= 12; decibels += 2) {
-        CAPTURE(decibels);
-        rig.card().showNeedle(static_cast<float>(decibels));
-        const auto changed = between(rig.picture(around), resting, 0).where;
-        CHECK_FALSE(changed.isEmpty());
-        CHECK(gauge.contains(changed));
+    for (const Effect& effect : std::vector<Effect>{Reverb{}, Amp{}}) {
+        CAPTURE(std::string{mixer::kindOf(effect)->name});
+        NeedleRig rig{effect};
+        const auto drawnAgain = mixer::kindOf(effect)->pedal()->gauge;
+        const auto around = drawnAgain.expanded(10);
+        const auto gauge = (drawnAgain - around.getPosition()) * 2;
+        const auto resting = rig.picture(around);
+        for (int decibels = -46; decibels <= 12; decibels += 2) {
+            CAPTURE(decibels);
+            rig.card().showNeedle(static_cast<float>(decibels));
+            const auto changed = between(rig.picture(around), resting, 0).where;
+            CHECK_FALSE(changed.isEmpty());
+            CHECK(gauge.contains(changed));
+        }
     }
 }
 
-TEST_CASE("nobody works out how loud a reverb is while its pedal is out of view")
+TEST_CASE("nobody works out how loud a reverb or an amp is while its pedal is out of view")
 {
-    OceanRig rig;
+    Effect effect = Reverb{};
+    SUBCASE("a reverb") {}
+    SUBCASE("an amp") { effect = Amp{}; }
+    NeedleRig rig{effect};
     rig.app.workspace.togglePlay();
     for (int place = 1; place < 4; ++place)
         REQUIRE(rig.app.workspace.change(setEffect(place, Delay{})));
@@ -1449,13 +1674,24 @@ TEST_CASE("nobody works out how loud a reverb is while its pedal is out of view"
 // The tube drive
 
 namespace {
-struct HotRodRig : PedalRig {
+struct HotRodRig : PlayingRig {
     juce::Image flapsWith(const TubeDrive& drive)
     {
         set(drive);
         return flaps();
     }
     juce::Image flaps() { return picture(design->screen); }
+
+    // How many of the next pictures look like this one. There are 20 in a second.
+    int countAlike(const juce::Image& wanted, int pictures = 40)
+    {
+        int alike = 0;
+        for (int each = 0; each < pictures; ++each) {
+            playOn();
+            alike += areAlike(flaps(), wanted) ? 1 : 0;
+        }
+        return alike;
+    }
 
     const std::shared_ptr<const mixer::PedalDesign> design = mixer::hotRodDrive();
 };
@@ -1513,21 +1749,435 @@ TEST_CASE("the flaps open with the Drive that is heard, and after Stop they show
 {
     HotRodRig rig;
     const auto open = rig.flapsWith(driveOf(100)), shut = rig.flapsWith(driveOf(0));
+    rig.putKicks(1); // So many hold the flaps open.
     auto& workspace = rig.app.workspace;
     const AutomationNote note{.changes = {{"effect.1.tube_drive.drive", 100.0}}};
     REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), SlotPosition{0, 2}, note)));
     rig.deliverChanges();
     workspace.togglePlay();
-    const auto playSteps = [&](int steps) {
-        rig.playStepByStep(steps);
-        rig.deliverChanges();
-    };
-    playSteps(1);
+    rig.playOn(3); // The note begins with the sixth picture.
     CHECK(areAlike(rig.flaps(), shut));
-    playSteps(3);
+    rig.playOn(7);
     CHECK(areAlike(rig.flaps(), open));
     CHECK(rig.app.editor.song().effects[0] == Effect{driveOf(0)});
     workspace.togglePlay();
-    playSteps(1);
+    rig.playOn(3);
     CHECK(areAlike(rig.flaps(), shut));
+}
+
+TEST_CASE("while a song plays, the flaps open as far as Drive with each hit and shut in between, also with less movement")
+{
+    for (const bool isLess : {false, true}) {
+        CAPTURE(isLess);
+        HotRodRig rig;
+        rig.panel->showsLessMovement = [isLess] { return isLess; };
+        const auto shut = rig.flapsWith(driveOf(0)), forDrive = rig.flapsWith(driveOf(60));
+        rig.putKicks(4); // On each beat, at 120 beats per minute.
+        CHECK(rig.countAlike(forDrive, 5) == 5); // Nothing plays yet.
+        rig.app.workspace.togglePlay();
+        rig.playOn(2);
+        CHECK(rig.countAlike(forDrive) >= 8); // Of 40, with four kicks.
+        CHECK(rig.countAlike(shut) >= 10);
+    }
+}
+
+TEST_CASE("after Stop, the flaps go with the sound until it has ended, and then they show Drive again")
+{
+    HotRodRig rig;
+    const auto shut = rig.flapsWith(driveOf(0)), forDrive = rig.flapsWith(driveOf(60));
+    rig.putKicks(4);
+    rig.app.workspace.togglePlay();
+    rig.playOn(12);
+    rig.app.workspace.togglePlay();
+    CHECK(rig.countAlike(shut, 20) > 5); // They shut behind the last kick.
+    rig.playOn(40);
+    CHECK(rig.countAlike(forDrive, 5) == 5);
+}
+
+TEST_CASE("the flaps stay open while hits come so fast that they would flash")
+{
+    HotRodRig rig;
+    const auto open = rig.flapsWith(driveOf(100));
+    rig.putKicks(1);
+    rig.app.workspace.togglePlay();
+    rig.playOn(8);
+    CHECK(rig.countAlike(open) == 40);
+}
+
+TEST_CASE("the flaps show Drive again when the sound device stops while the song plays")
+{
+    HotRodRig rig;
+    const auto shut = rig.flapsWith(driveOf(0)), open = rig.flapsWith(driveOf(100));
+    rig.app.workspace.togglePlay();
+    rig.playOn(4);
+    REQUIRE(areAlike(rig.flaps(), shut)); // The song is empty.
+    for (int picture = 0; picture < 10; ++picture)
+        rig.look();
+    REQUIRE(rig.app.workspace.isPlaying());
+    CHECK(areAlike(rig.flaps(), open));
+}
+
+TEST_CASE("the flaps are drawn again only when they show another picture, and nothing else of the pedal is")
+{
+    HotRodRig rig;
+    rig.set(driveOf(10));
+    juce::Rectangle<int> drawn;
+    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it.
+    const auto drawnBy = [&](std::optional<float> hit) {
+        drawn = {};
+        rig.card().showHit(hit);
+        return drawn;
+    };
+    CHECK(drawnBy(1.0f).isEmpty()); // As wide as at rest.
+    CHECK(drawnBy(0.0f) == rig.design->screen);
+    CHECK(drawnBy(0.1f).isEmpty()); // There are only two pictures for so little Drive.
+    CHECK(drawnBy(0.5f) == rig.design->screen);
+    CHECK(drawnBy(std::nullopt) == rig.design->screen);
+    rig.card().setCachedComponentImage(nullptr);
+}
+
+TEST_CASE("nobody works out how loud the sound is that goes into a tube drive while its pedal is out of view")
+{
+    HotRodRig rig;
+    rig.set(driveOf(50));
+    rig.putKicks(1);
+    for (int place = 1; place < 4; ++place)
+        REQUIRE(rig.app.workspace.change(setEffect(place, Delay{})));
+    rig.deliverChanges();
+    rig.app.workspace.togglePlay();
+    auto& shelf = *rig.card().findParentComponentOfClass<mixer::EffectShelf>();
+    const auto loudnessAfterAPicture = [&] {
+        test::letTimeGoBy(100);
+        rig.run(4800);
+        return rig.app.engine.takeLoudnessIn()[0];
+    };
+    shelf.slideTo(0); // The new effects have come into view.
+    CHECK(loudnessAfterAPicture() > 0);
+    shelf.slideTo(shelf.getViewedComponent()->getWidth());
+    CHECK(loudnessAfterAPicture() == 0);
+    shelf.slideTo(0);
+    CHECK(loudnessAfterAPicture() > 0);
+    rig.panel.reset();
+    CHECK(loudnessAfterAPicture() == 0); // Nor after the Mixer has closed.
+}
+
+// The gate
+
+namespace {
+struct BlackRig : PedalRig {
+    BlackRig() { set(Gate{}); }
+
+    static bool isGreen(juce::Colour drawn) { return drawn.getGreen() > drawn.getRed() + 20; }
+
+    // Where the light comes through between the doors, in halves of a page unit from the left edge of the window.
+    juce::Range<int> light()
+    {
+        const auto line = picture(design->screen.withY(40).withHeight(1));
+        juce::Range<int> found;
+        for (int x = 0; x < line.getWidth(); ++x)
+            if (isGreen(line.getPixelAt(x, 0)))
+                found = found.isEmpty() ? juce::Range{x, x + 1} : found.withEnd(x + 1);
+        return found;
+    }
+    bool isWideOpen() { return light().getLength() >= widest - 2; }
+
+    void playIntoGate(const Gate& gate = {.threshold = GateThreshold{-60}})
+    {
+        set(gate);
+        for (int step = 0; step < stepCount; ++step)
+            REQUIRE(app.workspace.change(setSlot(0, {2, step}, Note{})));
+        REQUIRE(app.workspace.change(setSend(2, 0, Volume{100})));
+        deliverChanges();
+        app.engine.play({0, 0});
+        goOn();
+    }
+
+    static constexpr int widest = 184; // Then 20 of each door can still be seen.
+    const std::shared_ptr<const mixer::PedalDesign> design = mixer::theBlack();
+};
+} // namespace
+
+TEST_CASE("the cap of Hold is at its end when the hand is at the end of the slot, and gets there without a jump")
+{
+    BlackRig rig;
+    auto& hold = rig.slider("Hold", "Gate");
+    for (const bool goesDown : {true, false}) {
+        CAPTURE(goesDown);
+        hold.setValue((hold.getMinimum() + hold.getMaximum()) / 2, juce::sendNotificationSync);
+        const int middle = hold.amount();
+        const auto from = hold.capOnPedal().y;
+        const auto end = (goesDown ? hold.place().lowest : hold.place().highest).y;
+        FaderMouse hand{hold};
+        hand.press(from);
+        int before = middle;
+        for (float gone = 1; gone < std::abs(end - from); ++gone) {
+            CAPTURE(gone);
+            hand.moveTo(goesDown ? from + gone : from - gone);
+            if (gone < 5)
+                CHECK(hold.amount() == middle); // It could still be a tap.
+            CHECK(std::abs(hold.amount() - before) <= 2);
+            before = hold.amount();
+        }
+        hand.moveTo(end);
+        CHECK(hold.getTextFromValue(hold.getValue()) == (goesDown ? "10 ms" : "1000 ms"));
+        hand.release();
+        CHECK(hold.capOnPedal().y == doctest::Approx(end));
+    }
+}
+
+TEST_CASE("the doors stand as far apart as the gate is open, with green light between them")
+{
+    BlackRig rig;
+    CHECK(rig.light().isEmpty());
+    for (const auto& [share, aside] : {std::pair{0.1f, 9}, {0.5f, 46}, {1.0f, 92}, {0.25f, 23}}) {
+        CAPTURE(share);
+        rig.card().showOpening(share);
+        const auto light = rig.light();
+        CHECK(std::abs(light.getStart() - (112 - aside)) <= 1); // Edges are drawn a little differently on each system.
+        CHECK(std::abs(light.getEnd() - (112 + aside)) <= 1);
+    }
+    rig.card().showOpening(0);
+    CHECK(rig.light().isEmpty());
+}
+
+TEST_CASE("no light shines through where the doors meet, wherever the pedal is and however sharp the screen")
+{
+    BlackRig rig;
+    for (const float pixelsForUnit : {1.0f, 1.25f, 1.5f, 1.75f, 2.0f})
+        for (int left = 0; left < 4; ++left) {
+            CAPTURE(pixelsForUnit);
+            CAPTURE(left);
+            const auto image = rig.picture(rig.design->screen.withTrimmedLeft(left), pixelsForUnit);
+            int green = 0;
+            for (int y = 0; y < image.getHeight(); ++y)
+                for (int x = 0; x < image.getWidth(); ++x)
+                    green += BlackRig::isGreen(image.getPixelAt(x, y)) ? 1 : 0;
+            CHECK(green == 0);
+        }
+}
+
+TEST_CASE("the doors are shut while the gate is off, however far it was open")
+{
+    BlackRig rig;
+    rig.card().showOpening(0.5f);
+    REQUIRE_FALSE(rig.light().isEmpty());
+    rig.on().onClick();
+    rig.deliverChanges();
+    REQUIRE_FALSE(isSwitchedOn(rig.app.editor.song().effects[0]));
+    CHECK(rig.light().isEmpty());
+    rig.card().showOpening(1);
+    CHECK(rig.light().isEmpty());
+    rig.on().onClick();
+    rig.deliverChanges();
+    CHECK(rig.isWideOpen());
+}
+
+TEST_CASE("the doors open when a song plays into the gate, also with less movement, and are shut in another song")
+{
+    for (const bool isLess : {false, true}) {
+        CAPTURE(isLess);
+        BlackRig rig;
+        rig.panel->showsLessMovement = [isLess] { return isLess; }; // They show something, as the radar does.
+        rig.playIntoGate();
+        CHECK(rig.isWideOpen());
+
+        auto another = rig.app.editor.song();
+        another.identity = Identity{};
+        REQUIRE(rig.app.workspace.openSong(another).ok());
+        rig.deliverChanges();
+        CHECK(rig.light().isEmpty());
+    }
+}
+
+TEST_CASE("after Stop, the doors slide shut as slowly as Release says")
+{
+    BlackRig rig;
+    rig.playIntoGate({.threshold = GateThreshold{-40}, .release = GateRelease{2000}});
+    REQUIRE(rig.isWideOpen());
+    rig.app.engine.stop();
+    int picturesInBetween = 0;
+    for (int tries = 0; tries < 200 && !rig.light().isEmpty(); ++tries) {
+        rig.goOn(1);
+        const auto light = rig.light();
+        picturesInBetween += !light.isEmpty() && !rig.isWideOpen() ? 1 : 0;
+    }
+    CHECK(rig.light().isEmpty());
+    CHECK(picturesInBetween > 20); // Of 40 in two seconds.
+}
+
+TEST_CASE("the doors are shut when the sound device stops in the middle of a sound")
+{
+    BlackRig rig;
+    rig.playIntoGate();
+    REQUIRE(rig.isWideOpen());
+    rig.loseSoundDevice();
+    test::letTimeGoBy(500);
+    CHECK(rig.light().isEmpty());
+}
+
+TEST_CASE("the doors draw only their window again, and the settings of the gate do not draw it")
+{
+    BlackRig rig;
+    const auto window = rig.design->screen;
+    juce::Rectangle<int> drawn;
+    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it.
+    const auto drawnBy = [&](const std::function<void()>& change) {
+        drawn = {};
+        change();
+        return drawn;
+    };
+    CHECK(drawnBy([&] { rig.card().showOpening(0.5f); }) == window);
+    CHECK(drawnBy([&] { rig.card().showOpening(0.502f); }).isEmpty()); // Nobody could see it.
+    const auto drawnForHold = drawnBy([&] { rig.set(Gate{.hold = GateHold{500}}); });
+    CHECK_FALSE(drawnForHold.isEmpty());
+    CHECK_FALSE(drawnForHold.intersects(window));
+    CHECK(drawnBy([&] { rig.set(Gate{.isOn = false}); }).contains(window));
+    rig.card().setCachedComponentImage(nullptr);
+}
+
+TEST_CASE("nobody works out how far a gate is open while its pedal is out of view")
+{
+    BlackRig rig;
+    rig.playIntoGate();
+    for (int place = 1; place < 4; ++place)
+        REQUIRE(rig.app.workspace.change(setEffect(place, Delay{})));
+    rig.deliverChanges();
+    auto& shelf = *rig.card().findParentComponentOfClass<mixer::EffectShelf>();
+    const auto openingAfterAPicture = [&] {
+        test::letTimeGoBy(100);
+        rig.record(4800);
+        return rig.app.engine.takeGateOpenings()[0];
+    };
+    shelf.slideTo(0); // The new effects have come into view.
+    CHECK(openingAfterAPicture() == 1);
+    shelf.slideTo(shelf.getViewedComponent()->getWidth());
+    CHECK(openingAfterAPicture() == 0);
+    shelf.slideTo(0);
+    CHECK(openingAfterAPicture() == 1);
+}
+
+// The maximizer
+
+namespace {
+struct RacerRig : PedalRig {
+    RacerRig() { set(strong); }
+
+    juce::Image gauge() { return picture(design->screen); }
+    juce::Image gaugeWith(float decibels)
+    {
+        card().showHeldBack(decibels);
+        return gauge();
+    }
+
+    // Loud notes on several tracks, with pictures in between.
+    void play()
+    {
+        for (int step = 0; step < stepCount; ++step)
+            for (int track = 0; track < 4; ++track)
+                REQUIRE(app.workspace.change(setSlot(0, {track, step}, Note{})));
+        app.workspace.togglePlay();
+        goOn(20);
+    }
+
+    static constexpr Maximizer strong{.loudness = MaximizerLoudness{MaximizerLoudness::highest}};
+    const std::shared_ptr<const mixer::PedalDesign> design = mixer::racerMaximizer();
+};
+} // namespace
+
+TEST_CASE("the needle of the maximizer points to the line for the decibels that are held back")
+{
+    RacerRig rig;
+    // On the yellow of the dial, on the way to these lines. They go from the lower left over the top.
+    const std::vector<std::pair<float, juce::Point<float>>> lines{{0.0f, {103.6f, 32.6f}},
+                                                                  {6.0f, {103.6f, 22.4f}},
+                                                                  {12.0f, {114, 17.3f}},
+                                                                  {18.0f, {124.4f, 22.4f}},
+                                                                  {24.0f, {124.4f, 32.6f}}};
+    const auto isRed = [&](const juce::Image& dial, juce::Point<float> place) {
+        const auto inDial = (place - rig.design->screen.getPosition().toFloat()) * 4;
+        const auto colour = dial.getPixelAt(juce::roundToInt(inDial.x), juce::roundToInt(inDial.y));
+        return colour.getRed() > 150 && colour.getGreen() < 80;
+    };
+    for (const auto& [decibels, own] : lines) {
+        CAPTURE(decibels);
+        rig.card().showHeldBack(decibels);
+        const auto dial = rig.picture(rig.design->screen, 4);
+        for (const auto& [other, place] : lines) {
+            CAPTURE(other);
+            CHECK(isRed(dial, place) == (place == own));
+        }
+    }
+    CHECK(areAlike(rig.gaugeWith(40), rig.gaugeWith(24))); // It stops there.
+}
+
+TEST_CASE("the needle of the maximizer stays inside the part of the pedal that is drawn again for it")
+{
+    RacerRig rig;
+    const auto around = rig.design->screen.expanded(10).getIntersection(rig.card().getLocalBounds());
+    const auto gauge = (rig.design->screen - around.getPosition()) * 2;
+    const auto resting = rig.picture(around);
+    for (int decibels = 1; decibels <= 24; ++decibels) {
+        CAPTURE(decibels);
+        rig.card().showHeldBack(static_cast<float>(decibels));
+        const auto changed = between(rig.picture(around), resting, 0).where;
+        CHECK_FALSE(changed.isEmpty());
+        CHECK(gauge.contains(changed));
+    }
+}
+
+TEST_CASE("the needle of the maximizer moves with a loud song, and rests when it is off or another song comes")
+{
+    RacerRig rig;
+    const auto resting = rig.gauge();
+    rig.goOn(2);
+    CHECK(areAlike(rig.gauge(), resting));
+    rig.play();
+    CHECK_FALSE(areAlike(rig.gauge(), resting));
+
+    SUBCASE("off")
+    {
+        auto off = RacerRig::strong;
+        off.isOn = false;
+        rig.set(off);
+        CHECK_FALSE(areAlike(rig.gauge(), resting)); // It does not jump.
+        rig.goOn(40);
+        CHECK(areAlike(rig.gauge(), resting));
+    }
+    SUBCASE("another song")
+    {
+        auto another = rig.app.editor.song();
+        another.identity = Identity{};
+        REQUIRE(rig.app.workspace.openSong(another).ok());
+        rig.deliverChanges();
+        CHECK(areAlike(rig.gauge(), resting));
+    }
+}
+
+TEST_CASE("nobody works out how much a maximizer holds back while another rack is on the shelf")
+{
+    RacerRig rig;
+    rig.play();
+    const auto heldBackAfterAPicture = [&] {
+        rig.goOn(2);
+        rig.record(4800);
+        return rig.app.engine.takeSquash()[effectPlaceCount];
+    };
+    CHECK(heldBackAfterAPicture() > 0);
+    test::find(*rig.panel, "FX 1-8 rack").onClick();
+    CHECK(heldBackAfterAPicture() == 0);
+    test::find(*rig.panel, "Master rack").onClick();
+    CHECK(heldBackAfterAPicture() > 0);
+}
+
+TEST_CASE("the words Master 1 Maximizer stand in the middle, below the name of the pedal")
+{
+    RacerRig rig;
+    const auto title = rig.design->place.getUnion(rig.design->kind);
+    constexpr int pixels = mixer::PedalPicture::pixelsPerUnit;
+    const auto words = between(rig.picture(title, pixels), bodyOf(*rig.design, title)).where;
+    const int atLeft = words.getX(), atRight = title.getWidth() * pixels - words.getRight();
+    CHECK(words.getWidth() > 90 * pixels);
+    CHECK(atLeft > 0); // Nothing is cut off.
+    CHECK(atRight > 0);
+    CHECK(std::abs(atLeft - atRight) <= 3 * pixels);
 }

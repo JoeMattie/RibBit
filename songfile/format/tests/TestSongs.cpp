@@ -228,10 +228,12 @@ Eq randomEq(Dice& dice)
 {
     Eq eq{.isOn = dice.oneIn(2)};
     for (EqBand& band : eq.bands)
-        band = {.type = static_cast<EqBand::Type>(dice.from(0, 2)),
+        band = {.type = static_cast<EqBand::Type>(dice.from(0, 6)),
             .frequency = EqFrequency(dice.from(EqFrequency::lowest, EqFrequency::highest)),
             .gain = EqGain(dice.from(EqGain::lowest, EqGain::highest)),
-            .q = EqQ(dice.from(EqQ::lowest, EqQ::highest))};
+            .q = EqQ(dice.from(EqQ::lowest, EqQ::highest)),
+            .slope = static_cast<EqBand::Slope>(dice.from(0, 3)),
+            .shift = EqShift(dice.from(EqShift::lowest, EqShift::highest))};
     return eq;
 }
 
@@ -253,6 +255,7 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
             effect = TrackFilter{.type = static_cast<TrackFilter::Type>(dice.from(0, 2)),
                 .cutoff = Cutoff(dice.from(Cutoff::lowest, Cutoff::highest)),
                 .resonance = Resonance(dice.from(Resonance::lowest, Resonance::highest)),
+                .gain = FilterGain(dice.from(FilterGain::lowest, FilterGain::highest)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Compressor{
@@ -261,6 +264,8 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .attack = CompressorAttack(dice.from(CompressorAttack::lowest, CompressorAttack::highest)),
                 .release = CompressorRelease(dice.from(CompressorRelease::lowest, CompressorRelease::highest)),
                 .gain = CompressorGain(dice.from(CompressorGain::lowest, CompressorGain::highest)),
+                .mix = CompressorMix(dice.from(CompressorMix::lowest, CompressorMix::highest)),
+                .sidechain = CompressorSidechain(dice.from(0, trackCount)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = randomEq(dice);
@@ -268,6 +273,19 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
             effect = TubeDrive{.drive = TubeDriveAmount(dice.from(TubeDriveAmount::lowest, TubeDriveAmount::highest)),
                 .tone = TubeDriveTone(dice.from(TubeDriveTone::lowest, TubeDriveTone::highest)),
                 .volume = TubeDriveVolume(dice.from(TubeDriveVolume::lowest, TubeDriveVolume::highest)),
+                .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
+            effect = Amp{.gain = AmpGain(dice.from(AmpGain::lowest, AmpGain::highest)),
+                .bass = AmpBass(dice.from(AmpBass::lowest, AmpBass::highest)),
+                .mid = AmpMid(dice.from(AmpMid::lowest, AmpMid::highest)),
+                .treble = AmpTreble(dice.from(AmpTreble::lowest, AmpTreble::highest)),
+                .volume = AmpVolume(dice.from(AmpVolume::lowest, AmpVolume::highest)),
+                .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
+            effect = Fuzz{.drive = FuzzDrive(dice.from(FuzzDrive::lowest, FuzzDrive::highest)),
+                .fuzz = FuzzAmount(dice.from(FuzzAmount::lowest, FuzzAmount::highest)),
+                .tone = FuzzTone(dice.from(FuzzTone::lowest, FuzzTone::highest)),
+                .volume = FuzzVolume(dice.from(FuzzVolume::lowest, FuzzVolume::highest)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Pumper{.sync = dice.oneIn(2),
@@ -315,6 +333,9 @@ void addRandomEffects(Dice& dice, Song& song)
     fillAtRandom(dice, song.effects);
     if (dice.oneIn(2))
         fillAtRandom(dice, song.masterEffects);
+    for (TrackGroupSettings& group : song.trackGroups)
+        if (dice.oneIn(8))
+            fillAtRandom(dice, group.effects);
     if (dice.oneIn(3))
         song.masterEffects[2] = Maximizer{
             .loudness = MaximizerLoudness(dice.from(MaximizerLoudness::lowest, MaximizerLoudness::highest)),
@@ -552,6 +573,31 @@ std::string songWithTubeDrive()
       })");
 }
 
+std::string songWithAmp()
+{
+    return songWithEffect(ampVersion, R"("kind": "amp",
+      "on": false,
+      "settings": {
+        "gain": 78,
+        "bass": 34,
+        "mid": 12,
+        "treble": 91,
+        "volume": 3.5
+      })");
+}
+
+std::string songWithFuzz()
+{
+    return songWithEffect(fuzzVersion, R"("kind": "fuzz",
+      "on": false,
+      "settings": {
+        "drive": 82,
+        "fuzz": 45,
+        "tone": 37,
+        "volume": 3.5
+      })");
+}
+
 std::string songWithMasterEffects()
 {
     const auto numbered = [](int number) { return "\"formatVersion\": " + std::to_string(number); };
@@ -776,6 +822,13 @@ std::string with(std::string text, std::string_view old, std::string_view replac
     return text.replace(position, old.size(), replacement);
 }
 
+Song songWithoutMasterEffects()
+{
+    Song song = makeNewSong();
+    song.masterEffects = {};
+    return song;
+}
+
 Song randomSong(std::mt19937& random)
 {
     Dice dice(random);
@@ -809,8 +862,11 @@ Song randomSong(std::mt19937& random)
     if (dice.oneIn(2))
         addRandomEffects(dice, song);
     if (dice.oneIn(2))
-        for (TrackGroupSettings& group : song.trackGroups)
-            group = {.volume = Volume(dice.from(0, 100)), .mute = dice.oneIn(4), .solo = dice.oneIn(4)};
+        for (TrackGroupSettings& group : song.trackGroups) {
+            group.volume = Volume(dice.from(0, 100));
+            group.mute = dice.oneIn(4);
+            group.solo = dice.oneIn(4);
+        }
     return song;
 }
 

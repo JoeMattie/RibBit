@@ -17,11 +17,17 @@ struct AreaBounds {
     // Where the page says that something is wrong with the sound: in place of the song's name.
     juce::Rectangle<int> soundWarning;
 
+    // Where the page says something for a few seconds: over the logo and the song's name, where no control is.
+    juce::Rectangle<int> message;
+
     // Where a large panel opens: over everything below the controls.
     juce::Rectangle<int> largePanel;
 
     // Where a large panel has its title: over the lower row of the controls, up to the Mixer button.
     juce::Rectangle<int> panelTitle;
+
+    // Where a panel without a title has a row of its own instead. Slower, Faster and Tempo stand right of it.
+    juce::Rectangle<int> panelRow;
 
     // Where a window opens: over everything below the top row, with its title at the top of that.
     juce::Rectangle<int> window, windowTitle;
