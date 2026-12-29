@@ -690,8 +690,9 @@ Amp SongReader::readAmp(const std::string& part, JsonValue source)
     amp.volume = readParts(fields, "volume", amp.volume, 2);
     if (fields.has("sweet_spot")) // A file leaves it out where it is at the start.
         amp.sweetSpot = fields.bounded("sweet_spot", amp.sweetSpot);
-    amp.model = readType(fields, {Model::britishCrunch, Model::acoustic, Model::metal, Model::bass, Model::tinyRadio},
-        amp.model, "model");
+    if (fields.has("model"))
+        amp.model = readType(fields,
+            {Model::britishCrunch, Model::acoustic, Model::metal, Model::bass, Model::tinyRadio}, amp.model, "model");
     notes.add(part, fields);
     return amp;
 }
