@@ -27,14 +27,14 @@ struct PlaceOfKey {
     const char* shortWord = nullptr; // Where the name has no room.
 };
 constexpr std::array<PlaceOfKey, 9> placesOfKeys{{
-    {104, 139, 104}, // Depth
-    {139, 173, 138, false}, // Speed
+    {104, 139, 104},
+    {139, 173, 138, false}, // Speed, in steps or in hertz.
     {173, 208, 173},
     {208, 242, 208},
     {242, 277, 242},
     {277, 312, 277},
     {312, 346, 311},
-    {346, 392, 346, false}, // Sidechain
+    {346, 392, 346, false}, // Sidechain, a track.
     {392, 426, 391, false, "Bass"},
 }};
 constexpr size_t placeOfSidechain = 7, placeOfBass = 8;
