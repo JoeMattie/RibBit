@@ -500,3 +500,13 @@ TEST_CASE("on the shelf, the old place is dim, and each other one says whether t
     CHECK(isSame(look(0), pedal));
     CHECK(isSame(look(6), empty));
 }
+
+TEST_CASE("the green place on the shelf has both names of the effect, as far as there is room for them")
+{
+    const mixer::DraggedEffect delay{.name = "Delay", .bothNames = "Lily Echo (Delay)"};
+    CHECK(delay.namesInRoom(600) == "Lily Echo (Delay)");
+    CHECK(delay.namesInRoom(120) == "Lily Echo\n(Delay)");
+    CHECK(delay.namesInRoom(40) == "Delay");
+    const mixer::DraggedEffect withoutPedal{.name = "Fuzz", .bothNames = "Fuzz"};
+    CHECK(withoutPedal.namesInRoom(120) == "Fuzz");
+}

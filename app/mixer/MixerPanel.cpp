@@ -1,4 +1,5 @@
 #include "MixerPanel.h"
+#include "EffectNames.h"
 #include "../synth/ToText.h"
 #include "core/edit/MoveEffect.h"
 
@@ -763,7 +764,8 @@ std::optional<mixer::DraggedEffect> MixerPanel::pickUp(int place)
         return {};
     draggedIdentity = song.effectIdentities.value.at(static_cast<size_t>(place));
     shelf.takeFromHand(); // It stays where it is, also below a finger.
-    mixer::DraggedEffect effect{.from = place, .name = mixer::shortNameOf(effectIn(song, place))};
+    mixer::DraggedEffect effect{.from = place, .name = mixer::shortNameOf(effectIn(song, place)),
+                                .bothNames = mixer::bothNamesOf(*mixer::kindOf(effectIn(song, place)))};
     for (int to = 0; to < allEffectPlaceCount; ++to)
         effect.takes.at(static_cast<size_t>(to)) = to != place && checkEffectMove(song, place, to).ok();
     return effect;
@@ -771,13 +773,11 @@ std::optional<mixer::DraggedEffect> MixerPanel::pickUp(int place)
 
 void MixerPanel::showDrag(const mixer::DraggedEffect* effect)
 {
-    using Role = mixer::DraggedEffect::Role;
     if (effect == nullptr)
         reach.stop();
     board.showDrag(effect);
-    for (int place = 0; place < cards.size(); ++place)
-        cards[place]->showDrag(effect != nullptr ? effect->roleOf(place) : Role::none,
-                               effect != nullptr ? effect->name : juce::String{});
+    for (auto* card : cards)
+        card->showDrag(effect);
 }
 
 /// The shelf keeps the rack that it shows, so that a person can go on with the next effect of it.
