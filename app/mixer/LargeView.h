@@ -29,7 +29,8 @@ public:
     virtual std::vector<BoxOfSetting> boxes() { return {}; }
     virtual void showWhatIsInNote() {} // The boxes know by now which of them the note on the controls changes.
 
-    virtual void open(int place) = 0; // Of the rack. Each place has a view of its own, and only one is open at a time.
+    // Each place of the rack and of Master has a view of its own, and only one is open at a time.
+    virtual void open(int place) = 0;
     virtual void close() = 0;
     virtual void show(const Effect&) = 0; // Always of the kind that the view belongs to.
     virtual void forgetInput() = 0;       // Forgets a drag. For another song, or when the view closes.

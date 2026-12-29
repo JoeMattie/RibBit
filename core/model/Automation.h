@@ -47,10 +47,12 @@ struct AutomationNote {
 
 /// What a name in ControlChanges says.
 struct ControlName {
-    enum class Owner { instrument, track, master, ownInstrument, ownTrack, effect, trackGroup };
+    /// Automation notes cannot change four tracks together or the effects of Master yet, so from() does not know a
+    /// trackGroup or a masterEffect. As a name for setControl(), the latter says the same as an effect.
+    enum class Owner { instrument, track, master, ownInstrument, ownTrack, effect, trackGroup, masterEffect };
 
     Owner owner = Owner::master;
-    /// Of the instrument, the track, the row of four tracks or the place in the rack, from 1. For the own ones, it
+    /// Of the instrument, the track, the row of four tracks or the place of the effect, from 1. For the own ones, it
     /// counts in the pattern. 0 for the master.
     int number = 0;
     std::string setting; ///< Only that of an effect can have dots, as in "band.2.gain".

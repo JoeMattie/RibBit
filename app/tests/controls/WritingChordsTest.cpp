@@ -491,6 +491,7 @@ TEST_CASE("Undo and Redo of a change that touches no note leave Velocity as it i
         {"Master", setMasterVolume(Volume(50)), setMasterVolume(Volume(51))},
         {"a send", setSend(1, 0, Volume(50)), setSend(1, 0, Volume(51))},
         {"an effect", setEffect(0, Delay{.left = EchoSteps{5}}), setEffect(0, Delay{.left = EchoSteps{6}})},
+        {"an effect on Master", setMasterEffect(0, Delay{}), switchMasterEffect(0, false)},
         {"MUTE", setMuted(1, true), setMuted(1, false)},
         {"SOLO", setSolo(1, true), setSolo(1, false)},
         {"the volume of four tracks", setTrackGroupVolume(0, Volume(50)), setTrackGroupVolume(0, Volume(51))},

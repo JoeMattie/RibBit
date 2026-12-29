@@ -130,6 +130,8 @@ juce::String ownerText(const ControlName& name)
     }
     case Owner::trackGroup:
         return "Tracks " + look::tracksInRow(name.number - 1);
+    case Owner::masterEffect:
+        return "Master " + number;
     case Owner::ownInstrument:
     case Owner::ownTrack:
         break; // automationOf() has made numbers of the song from these.
@@ -217,6 +219,8 @@ juce::String shortNameOf(const SettingInRack& inRack)
         return "Reso";
     if (name == "Frequency")
         return "Freq";
+    if (name == "Loudness")
+        return "Loud";
     return name.replace("High ", "Hi ")
         .replace("Low ", "Lo ")
         .replace("Gap sync", "Sync")

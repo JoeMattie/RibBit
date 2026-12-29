@@ -369,6 +369,32 @@ TEST_CASE("by hand, a control of four tracks together changes the song, and has 
     checkRefused(editor, setControl(ofGroup(5, "mute"), on));
 }
 
+TEST_CASE("by hand, a control of an effect on Master changes that one only, and no note can hold it")
+{
+    Editor editor(songWithNotes());
+    REQUIRE(editor.apply(setMasterEffect(0, Delay{})).ok());
+    REQUIRE(editor.apply(setMasterEffect(1, Delay{})).ok());
+    const auto named = [](int number, const char* kind, const char* setting) {
+        return ControlName{
+            .owner = ControlName::Owner::masterEffect, .number = number, .setting = setting, .kind = kind};
+    };
+    Song expected = editor.song();
+    REQUIRE(editor.apply(setControl(named(2, "delay", "volume"), 12.0)).ok());
+    std::get<Delay>(expected.masterEffects[1]).volume = Volume{12};
+    REQUIRE(editor.apply(setControl(named(1, "delay", "on"), std::string("off"))).ok());
+    std::get<Delay>(expected.masterEffects[0]).isOn = false;
+    CHECK(editor.song() == expected);
+    REQUIRE(editor.undo());
+    std::get<Delay>(expected.masterEffects[0]).isOn = true;
+    CHECK(editor.song() == expected);
+
+    checkRefused(editor, setControl(named(2, "filter", "cutoff"), 910.0)); // Something else stands there.
+    checkRefused(editor, setControl(named(3, "delay", "volume"), 12.0));   // Nothing stands there.
+    checkRefused(editor, setControl(named(2, "delay", "volume"), 101.0));
+    REQUIRE(editor.apply(setAutomationNote(0, {0, 0}, {})).ok());
+    checkRefused(editor, setInAutomationNote(0, {0, 0}, named(2, "delay", "volume"), 12.0));
+}
+
 TEST_CASE("by hand, a control of another oscillator changes that one only, and needs one that has been on")
 {
     Song song = songWithNotes();

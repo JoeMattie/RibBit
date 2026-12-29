@@ -27,7 +27,7 @@ std::optional<int> placeSentTo(const std::string& control)
 }
 } // namespace
 
-MixerBoard::NameLink::NameLink(int number) : Button("FX " + juce::String(number))
+MixerBoard::NameLink::NameLink(int place) : Button(nameOfPlace(place))
 {
     setTitle("Show " + getName());
     setTooltip("Slides to the settings of " + getName() + ".");
@@ -48,7 +48,7 @@ void MixerBoard::NameLink::paintButton(juce::Graphics& g, bool isHovered, bool i
     }
 }
 
-MixerBoard::MixerBoard() : master("Master", "Master volume", Song{}.masterVolume)
+MixerBoard::MixerBoard()
 {
     setTitle("Mixer");
     setFocusContainerType(FocusContainerType::focusContainer);
@@ -57,11 +57,12 @@ MixerBoard::MixerBoard() : master("Master", "Master volume", Song{}.masterVolume
     for (int row = 0; row < rowCount; ++row)
         addAndMakeVisible(groups.add(new GroupStrip(row)));
     for (int place = 0; place < effectPlaceCount; ++place) {
-        auto* link = links.add(new NameLink(place + 1));
+        auto* link = links.add(new NameLink(place));
         link->onClick = [this, place] { onShowEffect(place); };
         addChildComponent(link);
     }
     master.explain("Volume of the song, also in exports");
+    master.onShowEffect = [this](int place) { onShowEffect(place); };
     addAndMakeVisible(master);
     wayBack.setButtonText(wordsOfWayBack());
     wayBack.setTitle("Back to all effects");
@@ -81,6 +82,7 @@ void MixerBoard::show(const Song& song)
     for (int row = 0; row < groups.size(); ++row)
         groups[row]->show(song.trackGroups[static_cast<size_t>(row)]);
     master.show(song.masterVolume);
+    master.showEffects(song.masterEffects);
     const auto effectsBefore = std::exchange(shownEffects, song.effects);
     if (!std::ranges::equal(effectsBefore, shownEffects, haveSameName))
         repaint(getLocalBounds().removeFromLeft(spaceForNames));
@@ -132,6 +134,7 @@ void MixerBoard::showPicture(juce::Component& pictureToShow, int place, bool has
         track->showOnlySendTo(place);
     for (auto* group : groups)
         group->showLabelAtFader(true);
+    master.showPlaces(false);
     resized();
     repaint();
 }
@@ -144,6 +147,7 @@ void MixerBoard::showAllSends()
         track->showOnlySendTo({});
     for (auto* group : groups)
         group->showLabelAtFader(false);
+    master.showPlaces(true);
     placeLinks();
     repaint();
 }
@@ -202,9 +206,14 @@ void MixerBoard::paint(juce::Graphics& g)
         const auto name = shortNameOf(effect);
         g.setColour(isSwitchedOn(effect) ? look::colour::text : look::colour::outline);
         g.setFont(look::font::label().boldened());
-        drawName("FX " + juce::String(place + 1), y);
+        drawName(nameOfPlace(place), y);
         g.setFont(look::font::label());
         drawName(name.isEmpty() ? "empty" : isSwitchedOn(effect) ? name : "off", y, widthOfNumber);
+    }
+    if (picture != nullptr && isOnMaster(placeOfPicture)) {
+        g.setColour(look::colour::text);
+        g.setFont(look::font::label().boldened());
+        drawName(nameOfPlace(placeOfPicture), topOfName(placeOfPicture));
     }
 
     // Each number stands between two faders. The lines show which one it belongs to. After each four tracks comes their
@@ -236,9 +245,8 @@ void MixerBoard::resized()
         if (track % tracksInPattern == tracksInPattern - 1)
             place(*groups[rowOf(track)]);
     }
-    // Beside the other faders, so that the same height means the same volume on all of them.
-    auto aboveMaster = area.removeFromTop(TrackStrip::spaceForSends).withTrimmedTop(TrackStrip::aboveOnlySend);
-    wayBack.setBounds(aboveMaster.withWidth(VolumeControl::width).reduced(VolumeControl::besideStrip, 2));
+    const auto aboveFader = area.withHeight(TrackStrip::spaceForSends).withTrimmedTop(TrackStrip::aboveOnlySend);
+    wayBack.setBounds(aboveFader.withWidth(VolumeControl::width).reduced(VolumeControl::besideStrip, 2));
     place(master);
 }
 

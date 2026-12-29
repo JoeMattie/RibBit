@@ -61,9 +61,9 @@ juce::Font font::fixedWidth()
     return juce::FontOptions{juce::Font::getDefaultMonospacedFontName(), labelHeight, juce::Font::plain};
 }
 
-void drawInNote(juce::Graphics& g, juce::Rectangle<int> bounds, float corner)
+void drawInNote(juce::Graphics& g, juce::Rectangle<int> bounds, float corner, float thickness)
 {
-    constexpr float thickness = 2.0f, sizeOfFilled = 9.0f;
+    constexpr float sizeOfFilled = 9.0f;
     const auto edge = bounds.toFloat().reduced(thickness / 2);
     juce::Path shape;
     shape.addRoundedRectangle(edge, corner);
