@@ -72,23 +72,25 @@ struct StereoRig : test::MixerRig {
         window.click(control, time += 1000);
         settle();
     }
-    void pressDial(float degrees)
+    void pressDial(juce::Point<float> place = onDial(0))
     {
-        hand = degrees;
-        window.pressAt(card(), onDial(hand), time += 1000);
+        pressed = hand = place;
+        window.pressAt(card(), hand, time += 1000);
         settle();
     }
-    void turnTo(float degrees) // In small moves, as a hand does.
+    // So far from the press in all, in small moves, as a hand does. The first five units of it could be a tap.
+    void dragTo(juce::Point<float> way)
     {
-        const int moves = juce::roundToInt(std::ceil(std::abs(degrees - hand) / 5));
-        const auto each = (degrees - hand) / static_cast<float>(moves);
+        const auto left = pressed + way - hand;
+        const int moves = juce::roundToInt(std::ceil(left.getDistanceFromOrigin() / 5));
         for (int move = 0; move < moves; ++move)
-            window.dragTo(card(), onDial(hand += each), time += 10);
+            window.dragTo(card(), hand += left / static_cast<float>(moves), time += 10);
         settle();
     }
+    void dragUp(float way) { dragTo({0, -way}); }
     void release()
     {
-        window.releaseAt(card(), onDial(hand), time += 10);
+        window.releaseAt(card(), hand, time += 10);
         settle();
     }
     void turnWheel(juce::Point<float> place, int notches)
@@ -101,7 +103,7 @@ struct StereoRig : test::MixerRig {
     juce::Image picture(juce::Rectangle<int> part) { return card().createComponentSnapshot(part, true, 2.0f); }
 
     juce::int64 time = 1000;
-    float hand = 0;
+    juce::Point<float> pressed, hand; // On the pedal.
     test::HiddenWindow window{*panel};
 };
 
@@ -197,25 +199,38 @@ TEST_CASE("each key of the stereo chooses its setting, and nothing in the song c
     CHECK(std::holds_alternative<Delay>(rig.app.editor.song().effects[0])); // From before the pumper came.
 }
 
-TEST_CASE("six degrees of the dial are one percent, and the mark goes with the hand")
+TEST_CASE("two units of a straight drag are one percent, up or right for more, wherever on the dial it begins")
 {
-    StereoRig rig{{.depth = PumperDepth{50}}};
-    rig.pressDial(0);
-    rig.turnTo(20); // Some of that could have been a tap.
-    const auto mark = rig.stereo().dial.mark();
-    const int depth = rig.depth();
-    rig.turnTo(80);
-    CHECK(rig.stereo().dial.mark() - mark == doctest::Approx(60).epsilon(0.01));
-    CHECK(rig.depth() == depth + 10);
-    CHECK(rig.value() == "Depth " + juce::String(depth + 10) + "%");
-    rig.turnTo(-40);
-    CHECK(rig.depth() == depth - 10);
-    rig.release();
-    CHECK(rig.depth() == depth - 10);
-
-    rig.click(rig.key("Shift"));
-    const auto afterwards = rig.stereo().dial.mark();
-    CHECK(afterwards - mark == doctest::Approx(-60).epsilon(0.01)); // Another key does not move it.
+    constexpr float couldBeTap = 5;
+    const juce::Point<float> middle{68.5f, 38.11f};
+    for (const auto place : {onDial(0), onDial(90), onDial(180), onDial(270), middle})
+        for (const auto& [way, percent] :
+             {std::pair{juce::Point<float>{0, -1}, 1}, {{1, 0}, 1}, {{0, 1}, -1}, {{-1, 0}, -1}}) {
+            CAPTURE(place.toString());
+            CAPTURE(way.toString());
+            StereoRig rig{{.depth = PumperDepth{50}}};
+            const auto mark = rig.stereo().dial.mark();
+            const auto isMarkTurnedBy = [&](int degrees) { // After half a turn, its number is a negative one.
+                const auto by = rig.stereo().dial.mark() - mark - static_cast<float>(degrees);
+                return std::abs(std::remainder(by, 360.0f)) < 0.5f;
+            };
+            rig.pressDial(place);
+            rig.dragTo(way * (couldBeTap + 20));
+            CHECK(rig.depth() == 50 + 10 * percent);
+            CHECK(isMarkTurnedBy(60 * percent));
+            rig.dragTo(way * (couldBeTap + 50));
+            CHECK(rig.depth() == 50 + 25 * percent);
+            CHECK(rig.value() == "Depth " + juce::String(rig.depth()) + "%");
+            rig.dragTo(way * couldBeTap); // Back again.
+            CHECK(rig.depth() == 50);
+            CHECK(isMarkTurnedBy(0));
+            rig.dragTo(way * (couldBeTap + 20));
+            rig.release();
+            CHECK(rig.depth() == 50 + 10 * percent);
+            const auto afterwards = rig.stereo().dial.mark();
+            rig.click(rig.key("Shift"));
+            CHECK(rig.stereo().dial.mark() == afterwards); // Another key does not move it.
+        }
 }
 
 TEST_CASE("a press beside the keys never chooses another setting, wherever the keyboard is")
@@ -234,9 +249,9 @@ TEST_CASE("a press beside the keys never chooses another setting, wherever the k
 
     SUBCASE("on the dial")
     {
-        rig.pressDial(0);
+        rig.pressDial();
         CHECK(rig.value() == "Shape 50%");
-        rig.turnTo(100);
+        rig.dragUp(45);
         rig.release();
         CHECK(rig.pumper().shape.value() > 60);
         CHECK(rig.pumper() == Pumper{.shape = rig.pumper().shape});
@@ -273,32 +288,38 @@ TEST_CASE("a press beside the keys never chooses another setting, wherever the k
     CHECK(rig.stereo().chosen().name == "Shape");
 }
 
-TEST_CASE("the value stops at an end of its range, and turning back counts at once")
+TEST_CASE("the value and the mark stop at an end of the range, and a way back counts at once")
 {
     StereoRig rig{{.depth = PumperDepth{95}}};
-    rig.pressDial(0);
-    rig.turnTo(400);
+    const auto mark = [&] { return rig.stereo().dial.mark(); };
+    rig.pressDial();
+    rig.dragUp(15);
     CHECK(rig.depth() == 100);
-    rig.turnTo(388);
+    const auto atHighest = mark();
+    rig.dragUp(100);
+    CHECK(rig.depth() == 100);
+    CHECK(mark() == doctest::Approx(atHighest));
+    rig.dragUp(96);
     CHECK(rig.depth() == 98);
-    rig.turnTo(-500);
+    CHECK(mark() - atHighest == doctest::Approx(-12).epsilon(0.01));
+    rig.dragUp(-300);
     CHECK(rig.depth() == 0);
-    rig.turnTo(-482);
+    rig.dragUp(-294);
     CHECK(rig.depth() == 3);
     rig.release();
 }
 
-TEST_CASE("all of Speed takes as much turning as 0 to 100%")
+TEST_CASE("all of Speed takes as long a drag as 0 to 100%")
 {
     for (const bool sync : {true, false}) {
         CAPTURE(sync);
         StereoRig rig{{.sync = sync, .steps = PumperSteps{1}, .speed = PumperSpeed{5}}};
         rig.click(rig.key("Speed"));
-        rig.pressDial(0);
-        rig.turnTo(560);
+        rig.pressDial();
+        rig.dragUp(5 + 187);
         CHECK(rig.pumper().steps.value() < 16);
         CHECK(rig.pumper().speed.value() < 100);
-        rig.turnTo(615);
+        rig.dragUp(5 + 201);
         CHECK(rig.value() == (sync ? "Speed 16 steps" : "Speed 10 Hz"));
         CHECK(rig.pumper().steps.value() == (sync ? 16 : 1)); // The other one keeps its number.
         CHECK(rig.pumper().speed.value() == (sync ? 5 : 100));
@@ -306,7 +327,7 @@ TEST_CASE("all of Speed takes as much turning as 0 to 100%")
     }
 }
 
-TEST_CASE("each key and the dial change only one setting, and one turn is one step to undo")
+TEST_CASE("each key and the dial change only one setting, and one drag is one step to undo")
 {
     const std::vector<std::pair<juce::String, Pumper>> changed{
         {"Depth", {.depth = PumperDepth{100}}},       {"Speed", {.steps = PumperSteps{16}}},
@@ -317,8 +338,8 @@ TEST_CASE("each key and the dial change only one setting, and one turn is one st
         CAPTURE(name);
         StereoRig rig;
         rig.click(rig.key(name));
-        rig.pressDial(0);
-        rig.turnTo(700);
+        rig.pressDial();
+        rig.dragUp(250);
         rig.release();
         CHECK(rig.pumper() == expected);
         rig.undo();
@@ -329,13 +350,13 @@ TEST_CASE("each key and the dial change only one setting, and one turn is one st
 TEST_CASE("Escape brings back the value from before the turn, and the rest of the turn counts for nothing")
 {
     StereoRig rig;
-    rig.pressDial(0);
-    rig.turnTo(-90);
+    rig.pressDial();
+    rig.dragUp(-45);
     REQUIRE(rig.depth() < 65);
     rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
     rig.settle();
     CHECK(rig.depth() == 70);
-    rig.turnTo(-200);
+    rig.dragUp(-100);
     rig.release();
     CHECK(rig.depth() == 70);
     CHECK(rig.value() == "Depth 70%");
@@ -542,18 +563,18 @@ TEST_CASE("the mixer can go away while a key of the stereo has the keyboard")
 TEST_CASE("another key ends the turn of a hand that still holds the dial")
 {
     StereoRig rig;
-    rig.pressDial(0);
-    rig.turnTo(60);
+    rig.pressDial();
+    rig.dragUp(45);
     const int depth = rig.depth();
     REQUIRE(depth > 70);
     rig.key("Hold").grabKeyboardFocus(); // As a second finger would do.
-    rig.turnTo(200);
+    rig.dragUp(100);
     rig.release();
     CHECK(rig.pumper() == Pumper{.depth = PumperDepth{depth}});
     CHECK(rig.value() == "Hold 0%");
 
-    rig.pressDial(0);
-    rig.turnTo(100);
+    rig.pressDial();
+    rig.dragUp(45);
     rig.release();
     CHECK(rig.pumper().hold.value() > 0);
     rig.undo();
@@ -583,7 +604,8 @@ TEST_CASE("each control of the stereo is where one sees it, and the pad has the 
     CHECK(at(411, 18) == &test::find(card, "Remove FX 1"));
     CHECK(at(225, 50) == &card); // The screen is no control, and has the hint of the effect.
     CHECK(card.getTooltip() == "FX 1 Pumper. Tracks go through this effect"); // The pedal does not show the first part.
-    CHECK(rig.key("Hold").getTooltip().contains("Double-click the dial to return to 0%."));
+    CHECK(rig.key("Hold").getTooltip().contains("Drag the dial up or right for more. Double-click the dial to return "
+                                                "to 0%."));
 }
 
 TEST_CASE("the tooltips of the stereo speak of dips, Depth says what a dip is, and the pad speaks of settings")
@@ -716,8 +738,8 @@ TEST_CASE("the lights of the stereo go out while it is off, and its values can s
         CHECK_FALSE(areAlike(rig.picture(lights[light]), lit[light]));
     CHECK(areAlike(rig.picture(key), chosenKey));
     CHECK(rig.value() == "Depth 70%");
-    rig.pressDial(0);
-    rig.turnTo(100);
+    rig.pressDial();
+    rig.dragUp(45);
     rig.release();
     CHECK(rig.depth() > 80);
 }
@@ -820,8 +842,8 @@ TEST_CASE("a turn of the dial goes into an armed note for each setting, and Undo
             auto& key = rig.key(name);
             rig.click(key);
             const int usual = key.amount();
-            rig.pressDial(0);
-            rig.turnTo(60);
+            rig.pressDial();
+            rig.dragUp(45);
             rig.release();
             CHECK(key.amount() > usual);
             CHECK(key.isInNote());
