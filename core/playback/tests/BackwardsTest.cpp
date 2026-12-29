@@ -161,6 +161,14 @@ Song shortColumns(int count)
     return song;
 }
 
+/// One pattern in each.
+Song fourColumns()
+{
+    Song song = songWithFourPatterns();
+    song.order = inFirstRow({song.patterns[0].id, song.patterns[1].id, song.patterns[2].id, song.patterns[3].id});
+    return song;
+}
+
 } // namespace
 
 TEST_CASE("backwards, a song sounds like the same one written the other way round")
@@ -416,7 +424,7 @@ TEST_CASE("a new sample rate keeps the direction")
 TEST_CASE("backwards, Play begins at the end of a pattern, or where the playhead waits")
 {
     constexpr auto backwards = PlayDirection::backwards;
-    Song song = songWithFourPatterns();
+    Song song = fourColumns();
     song.patterns[1].at({0, 12}) = PatternBreak{};
     const PlayPosition shown{1, 0}, waiting{1, 7}, elsewhere{2, 7};
     CHECK(choosePlayStart(PlayFrom::patternStart, shown, waiting, backwards) == PlayPosition{1, stepCount - 1});
@@ -431,7 +439,7 @@ TEST_CASE("backwards, Play begins at the end of a pattern, or where the playhead
 TEST_CASE("backwards from the very first step, Play begins at the end of what plays")
 {
     constexpr auto backwards = PlayDirection::backwards;
-    Song song = songWithFourPatterns();
+    Song song = fourColumns();
     const int last = static_cast<int>(song.order.size()) - 1;
     const PlayPosition veryFirst{0, 0};
     CHECK(firstOfPlay(song, veryFirst, {}, PlayDirection::forwards) == veryFirst);

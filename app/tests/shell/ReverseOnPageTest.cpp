@@ -12,6 +12,8 @@ constexpr int lastStep = stepCount - 1;
 struct Page : PageWithButtons {
     Page()
     {
+        openTwoColumns();
+        song = app.editor.song();
         app.toggles.set(Toggle::tapMovesPlayhead, true);
         app.toggles.set(Toggle::playFromPatternStart, false);
     }
