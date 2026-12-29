@@ -325,7 +325,7 @@ TEST_CASE("during a drag the key does nothing, and after it, it counts again")
     }
     SUBCASE("a slider")
     {
-        auto& slider = find<mixer::VolumeSlider>(rig.page, "Volume");
+        auto& slider = find<mixer::VolumeSlider>(rig.page, "Playback Volume");
         const auto middle = slider.getLocalBounds().toFloat().getCentre();
         rig.window.pressAt(slider, middle, rig.time += 1000);
         rig.window.dragTo(slider, middle.translated(20, 0), rig.time += 50);

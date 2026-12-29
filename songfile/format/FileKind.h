@@ -63,11 +63,16 @@ inline constexpr int automatedMasterEffectsVersion = 22;
 /// Of a song in which the volume, MUTE or SOLO of four tracks together is not as in a new one.
 /// tremoloVersion and automatedBandTypesVersion came with it.
 inline constexpr int trackGroupsVersion = 23;
+/// Of a song with an effect for four tracks together, or with an automation note that changes one.
+inline constexpr int groupEffectsVersion = 24;
+/// Of a song that also says which state a kept sound had, because the instrument has other settings by now.
+inline constexpr int soundStateVersion = 24;
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.
 inline constexpr FileKind songFile{".rib", "pattern-song", "song",
-    std::max({trackGroupsVersion, tremoloVersion, automatedBandTypesVersion}), 2, 3, 4, 7, 8, 10, 13, 2};
+    std::max({groupEffectsVersion, tremoloVersion, automatedBandTypesVersion, soundStateVersion}),
+    2, 3, 4, 7, 8, 10, 13, 2};
 inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 7, 1, 2, 3, 4, 5, 6, 7, 1};
 /// Of an effect preset. Its numbers are those of a song with this effect, so a new effect needs none of its own here.
 inline constexpr FileKind effectFile{".pedal",        "pattern-effect", "preset",       songFile.version,

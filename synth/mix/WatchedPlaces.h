@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/model/Effects.h"
+#include "core/model/Racks.h"
 
 #include <array>
 #include <atomic>
@@ -15,12 +15,23 @@ struct Squash {
     float last = 0; ///< At its end.
 };
 
-/// The same for each place of the rack and then of Master. Never below 0, and 0 where neither is at work.
+/// The same for each place, as they count in Racks.h. Never below 0, and 0 where neither is at work.
 using SquashOfPlaces = std::array<float, allEffectPlaceCount>;
 
 /// For the same places, how loud the reverb there is by itself, after its Volume and before the volume of Master. 1 is
-/// 0 dB, as for the meters: of the tracks in the rack, and of Master in its places. 0 where none is at work.
+/// 0 dB, as for the meters: of the tracks in the rack, and otherwise of Master or of four tracks. 0 where none is at
+/// work.
 using LoudnessOfPlaces = std::array<float, allEffectPlaceCount>;
+
+/// How far a gate is open, from 0 for shut to 1. It is the share of the sound that its door lets through. When several
+/// tracks go through, the one that is open furthest counts.
+struct Opening {
+    float most = 0; ///< While a block went through.
+    float last = 0; ///< At its end.
+};
+
+/// The same for each place, as they count in Racks.h. 0 where no gate is at work.
+using OpeningOfPlaces = std::array<float, allEffectPlaceCount>;
 
 /// One number for each place of an effect that changes all the time. It is for a picture, so the sound thread writes on
 /// without a look at who reads.

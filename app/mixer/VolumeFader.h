@@ -7,17 +7,17 @@
 
 namespace iconsequence::mixer {
 
-// An upright fader for a volume, so halfway up is 25%. It is a white line across a level meter, which shows how loud it
-// is at the moment, on the scale of the fader.
+// A fader for a volume, so its middle is 25%. It is a white line across a level meter, which shows how loud it is at
+// the moment, on the scale of the fader. It stands upright, or lies on its side with silence at the left.
 //
 // It moves by as much as the finger or the mouse does, wherever that began. A tap alone changes nothing, so the
 // volume never jumps by accident.
-class VolumeFader final : public VolumeSlider {
+class VolumeFader : public VolumeSlider {
 public:
-    explicit VolumeFader(Volume usual);
+    explicit VolumeFader(Volume usual, SliderStyle = LinearVertical); // Or LinearHorizontal.
 
     // The distance between the lowest and the highest position.
-    float travel() const { return static_cast<float>(getHeight()) - spaceForLine; }
+    float travel() const { return upright().getHeight() - spaceForLine; }
 
     void showLevel(float) override;
     float level() const { return shownLevel; }
@@ -32,6 +32,11 @@ public:
 private:
     static constexpr float lineThickness = 3.0f;
     static constexpr float spaceForLine = lineThickness + 2 * look::size::focusRing;
+
+    // All of it is drawn upright. For a fader that lies on its side, the drawing is turned as a whole.
+    juce::Rectangle<float> upright() const;
+    juce::AffineTransform turn() const;
+    grid::Pixels pixelsUnder(const juce::Graphics&) const;
 
     juce::Rectangle<float> bar() const;
     void drawMarks(juce::Graphics&) const;
