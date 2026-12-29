@@ -34,6 +34,7 @@ std::vector<Effect> oneOfEach()
         Pumper{.steps = PumperSteps{2}},
         Gate{.hold = GateHold{140}},
         Tremolo{.depth = TremoloDepth{85}},
+        Amp{.gain = AmpGain{80}},
         Maximizer{.loudness = MaximizerLoudness{17}},
     };
 }

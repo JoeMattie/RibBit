@@ -71,7 +71,7 @@ inline constexpr int soundStateVersion = 24;
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.
 inline constexpr FileKind songFile{".rib", "pattern-song", "song",
-    std::max({groupEffectsVersion, tremoloVersion, automatedBandTypesVersion, soundStateVersion}),
+    std::max({groupEffectsVersion, tremoloVersion, automatedBandTypesVersion, soundStateVersion, ampVersion}),
     2, 3, 4, 7, 8, 10, 13, 2};
 inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 7, 1, 2, 3, 4, 5, 6, 7, 1};
 /// Of an effect preset. Its numbers are those of a song with this effect, so a new effect needs none of its own here.
