@@ -55,6 +55,7 @@ constexpr EffectControl ofBand(std::string_view setting, SlideBy slides, int par
 
 constexpr std::array<std::string_view, 2> offAndOn{"off", "on"};
 constexpr std::array<std::string_view, 3> filterTypes{"low", "band", "high"}; // As in TrackFilter::Type.
+constexpr std::array<std::string_view, 3> bandTypes{"bell", "shelf", "pass"}; // As in EqBand::Type.
 
 template <const auto& words>
 constexpr int lastOf = static_cast<int>(words.size()) - 1;
@@ -89,6 +90,23 @@ constexpr EffectControl ofTremolo(std::string_view setting, SlideBy slides, int 
     return control<member>("tremolo", setting, slides, partsInOne, tremoloVersion);
 }
 
+/// Only the first and the last band of an EQ have a choice.
+template <std::size_t band>
+constexpr EffectControl typeOfBand(std::string_view setting)
+{
+    static_assert(band == 0 || band + 1 == Eq::bandCount);
+    return {"eq", setting, 0, lastOf<bandTypes>, SlideBy::jump, automatedBandTypesVersion,
+        [](const Effect& effect) {
+            const auto* found = std::get_if<Eq>(&effect);
+            return found ? std::optional(static_cast<int>(found->bands[band].type)) : std::nullopt;
+        },
+        [](Effect& effect, int value) {
+            if (auto* found = std::get_if<Eq>(&effect))
+                found->bands[band].type = static_cast<EqBand::Type>(std::clamp(value, 0, lastOf<bandTypes>));
+        },
+        1, bandTypes};
+}
+
 constexpr std::array<EffectControl, effectControlCount> all{
     choice<&Delay::isOn, offAndOn>("delay", "on"),
     control<&Delay::left>("delay", "left", SlideBy::jump),
@@ -109,6 +127,7 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&TrackFilter::cutoff>("filter", "cutoff", SlideBy::octaves),
     control<&TrackFilter::resonance>("filter", "resonance", SlideBy::even),
     choice<&Eq::isOn, offAndOn>("eq", "on"),
+    typeOfBand<0>("band.1.type"),
     ofBand<0, &EqBand::frequency>("band.1.frequency", SlideBy::octaves),
     ofBand<0, &EqBand::gain>("band.1.gain", SlideBy::even, 2),
     ofBand<0, &EqBand::q>("band.1.q", SlideBy::octaves, 10),
@@ -121,6 +140,7 @@ constexpr std::array<EffectControl, effectControlCount> all{
     ofBand<3, &EqBand::frequency>("band.4.frequency", SlideBy::octaves),
     ofBand<3, &EqBand::gain>("band.4.gain", SlideBy::even, 2),
     ofBand<3, &EqBand::q>("band.4.q", SlideBy::octaves, 10),
+    typeOfBand<4>("band.5.type"),
     ofBand<4, &EqBand::frequency>("band.5.frequency", SlideBy::octaves),
     ofBand<4, &EqBand::gain>("band.5.gain", SlideBy::even, 2),
     ofBand<4, &EqBand::q>("band.5.q", SlideBy::octaves, 10),
