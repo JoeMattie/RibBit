@@ -26,6 +26,22 @@ struct MixerRig : Rig {
     mixer::VolumeFader& fader(const juce::String& name) { return find<mixer::VolumeFader>(board(), name + " volume"); }
     juce::Label& number(const juce::String& name) { return find<juce::Label>(board(), name + " volume number"); }
 
+    // The button of a place in the column of its rack, such as "FX 2" and "Master 1", whatever stands there.
+    juce::Button& inColumn(const juce::String& place)
+    {
+        juce::Button* found = nullptr;
+        const std::function<void(juce::Component&)> search = [&](juce::Component& part) {
+            for (auto* child : part.getChildren()) {
+                if (auto* button = dynamic_cast<juce::Button*>(child); button && button->getName() == place)
+                    found = button;
+                search(*child);
+            }
+        };
+        search(board());
+        REQUIRE_MESSAGE(found, "No column has ", place);
+        return *found;
+    }
+
     // The track counts from 1, as on screen. The name is "mute" or "solo".
     juce::TextButton& button(int number, const juce::String& name)
     {
