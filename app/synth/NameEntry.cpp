@@ -160,7 +160,7 @@ void NameEntry::showWhatNameMeans()
         say((purpose == Purpose::newWave ? "You already have a " : "This folder already has a ") + list.noun() +
             " with this name. This replaces it.");
     else if (purpose != Purpose::movedSound && !isKept)
-        say("For now, your own " + list.noun() + "s are gone when the app closes. The song keeps the ones it uses.");
+        say(list.whatIsLost());
     else
         say(whatHappens(), &look::Skin::textQuiet);
 }

@@ -58,6 +58,7 @@ public:
 
     const OwnWords& words() const override { return wordsForPresets; }
     bool areKeptForNextTime() const override { return list().areKeptForNextTime(); }
+    juce::String whatIsLost() const override { return "No folder for presets. They are gone when RibBit closes."; }
     std::vector<SoundFolder> folders() const override { return presets().folders(); }
     std::optional<SoundId> soundNamed(const juce::String& name, const SoundFolder&) const override;
 

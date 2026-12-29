@@ -1,5 +1,6 @@
 // The person's own presets for effects: Save and Save as in the row, and their folders in the list.
 
+#include "../ReadInFull.h"
 #include "../TimeGoesBy.h"
 #include "PresetPage.h"
 
@@ -238,6 +239,33 @@ TEST_CASE("Save asks when nobody has picked the preset, or when something else i
         rig.settle();
         REQUIRE(rig.preset() == "Hard (changed)");
         saveAndAnswer(" has changed.");
+    }
+}
+
+TEST_CASE("everything that the line for a name says can be read, above all that a preset would be replaced")
+{
+    SavingPage rig;
+    rig.saveAs();
+    rig.typeName("Hard");
+    juce::Label* message = nullptr;
+    for (auto* child : rig.line()->getParentComponent()->getChildren())
+        if (auto* label = dynamic_cast<juce::Label*>(child))
+            message = label;
+    REQUIRE(message != nullptr);
+    CHECK(message->getText() == "This folder already has a preset with this name. This replaces it.");
+    CHECK(isReadInFull(*message));
+    for (const auto* text :
+         {"No folder for presets. They are gone when RibBit closes.",
+          "Your presets have changed just now. Look at the name again.",
+          "Renames \xe2\x80\x9c"
+          "A long name that a pers\xe2\x80\xa6\xe2\x80\x9d in Everything from the sum\xe2\x80\xa6.",
+          "The last save of this preset is not finished yet. The app tells you when it is. Then you can try again.",
+          "This name is still in use while an earlier change is being saved. Try again in a moment, or choose another "
+          "name."}) {
+        CAPTURE(text);
+        CAPTURE(message->getWidth());
+        message->setText(juce::String::fromUTF8(text), juce::dontSendNotification);
+        CHECK(isReadInFull(*message));
     }
 }
 

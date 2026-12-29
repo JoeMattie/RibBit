@@ -13,7 +13,8 @@ namespace iconsequence::mixer {
 // preset that this effect has, with arrows as well, and Save and Save as. All of it is where the editor of an
 // instrument has the same for its sound. A line to type a name takes the place of the preset and its buttons.
 //
-// Between the two is the field with the hotkeys, because the row lies over the one beside Cut.
+// Between the two is the field with the hotkeys, because the row lies over the one beside Cut. While somebody types a
+// name, the line for it takes that place too.
 class EffectBar final : public juce::Component {
 public:
     EffectBar(PanelHost&, const NamesInList& namesOfPresets);
