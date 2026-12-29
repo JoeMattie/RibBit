@@ -240,10 +240,18 @@ Presets presetsOf(const Kind& usual)
     return {{"Usual", "As the effect comes into the rack", usual}};
 }
 
+// As it comes into the rack. A new kind that is not in the list yet has the settings that the song gives it.
+template <typename Kind>
+Kind usualOf()
+{
+    const auto* kind = kindOf(Kind{});
+    return kind == nullptr ? Kind{} : std::get<Kind>(kind->usual);
+}
+
 template <size_t... kinds>
 std::array<Presets, sizeof...(kinds)> presetsOfAll(std::index_sequence<kinds...>)
 {
-    return {presetsOf(std::variant_alternative_t<kinds, Effect>{})...};
+    return {presetsOf(usualOf<std::variant_alternative_t<kinds, Effect>>())...};
 }
 } // namespace
 
