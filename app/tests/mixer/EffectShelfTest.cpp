@@ -111,6 +111,13 @@ struct ShelfRig : test::MixerRig {
         REQUIRE(shelf().position() > letGoAt);
     }
     void clickName(int place) { inColumn("FX " + juce::String(place)).onClick(); }
+    // So that a click on its name only slides the shelf. For an empty place it also opens the list of effects, and that
+    // takes longer than such a slide on a busy computer.
+    void putAtTheEnd()
+    {
+        put(8, TrackFilter{});
+        shelf().slideTo(0);
+    }
     void openSong(const Song& song)
     {
         REQUIRE(app.workspace.openSong(song).ok());
@@ -620,6 +627,7 @@ TEST_CASE("the shelf is where it was when the mixer opens again, and at its begi
 TEST_CASE("the name of a place beside the sends leads to its effect")
 {
     ShelfRig rig;
+    rig.putAtTheEnd();
     rig.clickName(8);
     test::letTimeGoBy(50); // Far from the end, because a busy computer adds some time of its own.
     const int onTheWay = rig.shelf().position();
@@ -1008,6 +1016,7 @@ TEST_CASE("the last effect that is asked for is in view in the end")
 TEST_CASE("the wheel over a slider ends a slide, so the slider stays below the pointer")
 {
     ShelfRig rig;
+    rig.putAtTheEnd();
     rig.clickName(8);
     test::letTimeGoBy(50);
     const int onTheWay = rig.shelf().position();
