@@ -36,7 +36,7 @@ struct InMadeUpTime : Rig {
     static void look() { letTimeGoBy(60); }
     LiveEngine::Clock::time_point now() const
     {
-        return LiveEngine::Clock::time_point{std::chrono::seconds{1000} + std::chrono::milliseconds{time}};
+        return begin + std::chrono::milliseconds{time};
     }
 
     int time = 0; // Since Play, in milliseconds.
@@ -44,6 +44,9 @@ struct InMadeUpTime : Rig {
     bool hasDevice = true;
 
 private:
+    // Not before the real time at which the mixer may have looked already. Its clock never goes back in the app.
+    const LiveEngine::Clock::time_point begin = LiveEngine::Clock::now() + std::chrono::seconds{1000};
+
     void settleDown()
     {
         deliverMessages();
