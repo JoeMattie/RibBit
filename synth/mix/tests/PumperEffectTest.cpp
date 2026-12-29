@@ -1036,11 +1036,11 @@ TEST_CASE("Bass only gives the same samples in blocks of any size, also after a 
 {
     const auto play = [](int mostFrames) {
         Playing playing(Pumper{.bassOnly = PumperBass{60}});
-        // The next sound begins while the rest of the last one is about to be forgotten.
-        playing.goingIn = [](int frame) { return frame % 997 < 100 ? 0.001f : 0.0f; };
+        playing.goingIn = [](int frame) { return frame % 3001 < 100 ? 0.001f : 0.0f; };
         return playing.play(beat, mostFrames);
     };
     const Sound sound = play(512);
+    CHECK(std::ranges::count(sound, 0.0f) > beat / 4); // The rest of each sound is forgotten before the next one.
     CHECK(play(1) == sound);
     CHECK(play(333) == sound);
 }
