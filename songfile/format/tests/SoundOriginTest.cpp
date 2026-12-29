@@ -148,3 +148,70 @@ TEST_CASE("the name of a kept sound in a file is never longer than that of a sou
     CHECK(originIn(cut.song, 1) == "song " + longest);
     CHECK_FALSE(cut.report.repairs.empty());
 }
+
+TEST_CASE("the file says which state a kept sound had, and only such a song has the newer number")
+{
+    const std::string before = textOf(songWithAllPlaces());
+    Song song = songWithAllPlaces();
+    song.origins.value[0].state = "51-00ff";
+    const std::string text = textOf(song);
+    CHECK(has(text, numbered(soundStateVersion)));
+    CHECK(soundStateVersion == 24);
+    CHECK(has(text, "\"oldestReader\": 2,"));
+    const OpenedSong again = opened(text);
+    CHECK_FALSE(again.report.keepOriginal());
+    CHECK(again.song.originOf(again.song.instruments[0]).state == "51-00ff");
+    CHECK(again.song.originOf(again.song.instruments[1]).state.empty());
+    CHECK(originIn(again.song, 0) == "own Snare \"9\"");
+    CHECK(withoutAppVersion(textOf(again.song)) == withoutAppVersion(text));
+
+    song.origins.value[0].state.clear();
+    song.origins.value[2].state = "51-00ff"; // It belongs to no kept sound.
+    CHECK(withoutAppVersion(textOf(song)) == withoutAppVersion(before));
+}
+
+TEST_CASE("a song keeps the number of the other things in it as long as it notes no state")
+{
+    Song song = songWithAllPlaces();
+    song.trackGroups[0].mute = true;
+    CHECK(has(textOf(song), numbered(trackGroupsVersion)));
+    song.origins.value[0].state = "51-00ff";
+    CHECK(has(textOf(song), numbered(soundStateVersion)));
+}
+
+TEST_CASE("a version that does not know the states says that a song with one comes from a newer version")
+{
+    // It reads up to the number of the volumes of four tracks, which came out before.
+    REQUIRE(soundStateVersion > trackGroupsVersion);
+    Song song = songWithAllPlaces();
+    song.origins.value[0].state = "51-00ff";
+    const std::string text = textOf(song);
+    CHECK_FALSE(opened(text).report.newer);
+    const OpenedSong later = opened(with(text, numbered(soundStateVersion), numbered(songFile.version + 1)));
+    CHECK(later.report.newer);
+    CHECK(later.report.keepOriginal());
+}
+
+TEST_CASE("a wrong state in a file is none, one that is too long is cut, and the kept sound is still known")
+{
+    Song song = songWithAllPlaces();
+    song.origins.value[0].state = "51-00ff";
+    const std::string text = textOf(song);
+    const std::string longest(longestSoundState, 'x');
+    struct Wrong {
+        std::string after;
+        std::string state;
+    };
+    for (const auto& [after, state] :
+         {Wrong{"5", ""}, Wrong{"[\"51-00ff\"]", ""}, Wrong{'"' + longest + "y\"", longest}}) {
+        CAPTURE(after);
+        const OpenedSong wrong = opened(with(text, R"("state": "51-00ff")", "\"state\": " + after));
+        CHECK(originIn(wrong.song, 0) == "own Snare \"9\"");
+        CHECK(wrong.song.originOf(wrong.song.instruments[0]).state == state);
+        CHECK_FALSE(wrong.report.repairs.empty());
+    }
+    song.origins.value[0].state = longest + "y";
+    const OpenedSong again = opened(textOf(song));
+    CHECK_FALSE(again.report.keepOriginal());
+    CHECK(again.song.originOf(again.song.instruments[0]).state == longest);
+}

@@ -1,6 +1,7 @@
 #include "HeardControls.h"
 #include "core/edit/AutomationCommands.h"
 #include "core/model/EffectControls.h"
+#include "core/model/Racks.h"
 #include "synth/engine/SongAutomation.h"
 
 #include <tuple>
@@ -31,8 +32,7 @@ Stored storedIn(const Song& song, std::size_t control)
     if (control >= automated::firstOfEffects) {
         const auto setting = automated::EffectSetting::from(control);
         const auto& info = effectControls()[setting.control];
-        const auto value = info.valueIn(setting.isOnMaster() ? song.masterEffects.at(setting.inItsRow())
-                                                             : song.effects.at(setting.inItsRow()));
+        const auto value = info.valueIn(effectAt(song, static_cast<int>(setting.place)));
         return {{}, value ? std::optional{info.stored(*value)} : std::nullopt};
     }
     if (control >= automated::firstOfTracks) {

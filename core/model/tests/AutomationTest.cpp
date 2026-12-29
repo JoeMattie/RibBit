@@ -1,3 +1,4 @@
+#include "core/model/Racks.h"
 #include "core/model/Song.h"
 #include "tests/support/Songs.h"
 
@@ -44,6 +45,10 @@ TEST_CASE("the name of a control says whose it is, and is written back as it was
     check("effect.1.delay.a.b", {Owner::effect, 1, "a.b", 1, "delay"});
     check("master.effect.4.maximizer.loudness", {Owner::masterEffect, 4, "loudness", 1, "maximizer"});
     check("master.effect.1.eq.band.2.gain", {Owner::masterEffect, 1, "band.2.gain", 1, "eq"});
+    check("group.3.effect.4.maximizer.loudness", {Owner::groupEffect, 4, "loudness", 1, "maximizer", 3});
+    check("group.1.effect.2.eq.band.2.gain", {Owner::groupEffect, 2, "band.2.gain", 1, "eq", 1});
+    check("own_group.effect.2.eq.band.2.gain", {Owner::ownGroupEffect, 2, "band.2.gain", 1, "eq"});
+    check("own_group.effect.1.later_kind.depth", {Owner::ownGroupEffect, 1, "depth", 1, "later_kind"});
     check("instrument.6.oscillator.2.cutoff", {Owner::instrument, 6, "cutoff", 2});
     check("own_instrument.4.oscillator.4.pan", {Owner::ownInstrument, 4, "pan", 4});
 }
@@ -62,6 +67,10 @@ TEST_CASE("a name of another form is not one that this app knows")
              "instrument.6.oscillator.02.cutoff", "instrument.6.oscillator.2", "instrument.6.oscillator.2.",
              "instrument.6.oscillator.2.a.b", "instrument.6.oscillator.2.roll",
              "track.3.oscillator.2.volume", "master.oscillator.2.volume",
+             "group.0.effect.1.eq.on", "group.5.effect.1.eq.on", "group.1.effect.0.eq.on", "group.1.effect.5.eq.on",
+             "group.1.effect.01.eq.on", "group.01.effect.1.eq.on", "group.1.effect.1.on", "group.1.effect.eq.on",
+             "group.1.effect.", "group.effect.1.eq.on", "own_group.effect.0.eq.on",
+             "own_group.effect.5.eq.on", "own_group.effect.1.on", "own_group.effect.", "own_group.1.effect.1.eq.on",
              "group.0.volume", "group.5.volume", "group.volume", "own_group.1.volume", "own_group.", "own_group.send.1",
              "instrument.6.chord", "own_instrument.2.roll", "instrument.6.wave_start"}) {
         CAPTURE(text);
@@ -77,6 +86,25 @@ TEST_CASE("the own name of four tracks together means those of the row that the 
         CAPTURE(row);
         const ControlName inRow{Owner::trackGroup, row + 1, "mute"};
         CHECK(own.inRow(row) == inRow);
+        CHECK_FALSE(inRow.isOwn());
+        for (int other = 0; other < rowCount; ++other) {
+            CHECK(inRow.inRow(other) == inRow);
+            CHECK(inRow.ownOf(other) == (other == row ? own : inRow));
+        }
+    }
+}
+
+TEST_CASE("the own name of an effect of four tracks means that of the row that the pattern plays in")
+{
+    const ControlName own{Owner::ownGroupEffect, 3, "band.2.gain", 1, "eq"};
+    CHECK(own.isOwn());
+    CHECK(own.isOfEffect());
+    CHECK(own.placeOfEffect() == std::nullopt);
+    for (int row = 0; row < rowCount; ++row) {
+        CAPTURE(row);
+        const ControlName inRow = own.inRow(row);
+        CHECK(inRow.text() == "group." + std::to_string(row + 1) + ".effect.3.eq.band.2.gain");
+        CHECK(inRow.placeOfEffect() == firstPlaceOf(rackOfGroup(row)) + 2);
         CHECK_FALSE(inRow.isOwn());
         for (int other = 0; other < rowCount; ++other) {
             CHECK(inRow.inRow(other) == inRow);
@@ -203,6 +231,8 @@ TEST_CASE("a setting of an effect has the name of its place, whichever rack that
     CHECK(cutoffIn(7).text() == "effect.8.filter.cutoff");
     CHECK(cutoffIn(8).text() == "master.effect.1.filter.cutoff");
     CHECK(cutoffIn(11).text() == "master.effect.4.filter.cutoff");
+    CHECK(cutoffIn(12).text() == "group.1.effect.1.filter.cutoff");
+    CHECK(cutoffIn(27).text() == "group.4.effect.4.filter.cutoff");
     for (int place = 0; place < allEffectPlaceCount; ++place) {
         CAPTURE(place);
         const auto name = ControlName::from(cutoffIn(place).text());
