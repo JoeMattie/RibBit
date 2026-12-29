@@ -800,7 +800,7 @@ TEST_CASE("a gate on Master comes back from the file as it was, with the number 
     CHECK(again.song == song);
 }
 
-TEST_CASE("each Range and each Sidechain of a gate comes back from the file, which has them only when they do something")
+TEST_CASE("the Range and the Sidechain of a gate come back from the file, which has them only when they do something")
 {
     Song song = opened(test::songWithGate()).song;
     const auto check = [&](int range, int track) {
