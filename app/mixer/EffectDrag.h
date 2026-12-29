@@ -39,12 +39,12 @@ public:
     EffectDrag(std::vector<juce::Component*> partsWithPlaces, Places);
     ~EffectDrag() override;
 
-    std::function<void(const DraggedEffect*)> onMove; // Null when it is over.
+    std::function<void(const DraggedEffect*)> onMove;           // Null when it is over.
     std::function<void(juce::Point<float> onScreen)> onPointer; // After onMove, for each movement of the hand.
-    std::function<void(int from, int to)> onDrop;     // On any place but its own.
+    std::function<void(int from, int to)> onDrop;               // On any place but its own.
 
     const std::optional<DraggedEffect>& dragged() const { return effect; }
-    void stop(); // What the hand still does after this counts for nothing.
+    void stop();            // What the hand still does after this counts for nothing.
     void placesHaveMoved(); // Below a hand that rests.
 
 private:

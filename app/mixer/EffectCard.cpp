@@ -111,7 +111,7 @@ EffectCard::EffectCard(int place)
         button->setMouseClickGrabsKeyboardFocus(false);
     }
     for (auto* button : std::initializer_list<juce::Component*>{&on, &edit, &takeOut})
-        button->setViewportIgnoreDragFlag(true); // Only the empty parts of the card slide the shelf.
+        button->setViewportIgnoreDragFlag(true); // Only the empty parts of the card are for the shelf.
     plus.onClick = [this, place] {
         const auto isStillEmpty = [this] {
             beforePress();
