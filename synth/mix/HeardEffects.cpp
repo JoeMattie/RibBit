@@ -200,6 +200,15 @@ HeardPumper asHeard(const Pumper& pumper)
         .isOn = pumper.isOn};
 }
 
+HeardFuzz asHeard(const Fuzz& fuzz)
+{
+    return {.drive = valueOf(fuzz.drive),
+        .fuzz = valueOf(fuzz.fuzz),
+        .tone = valueOf(fuzz.tone),
+        .volume = halvesOf(fuzz.volume),
+        .isOn = fuzz.isOn};
+}
+
 HeardMaximizer asHeard(const Maximizer& maximizer)
 {
     return {.loudness = halvesOf(maximizer.loudness),
