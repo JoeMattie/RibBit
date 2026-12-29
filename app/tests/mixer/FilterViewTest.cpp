@@ -241,13 +241,13 @@ TEST_CASE("after a drag of the point of a filter, the arrow keys move it by the 
         return rig.app.editor.song() == expected;
     };
     const auto press = [&](int key) { return window.getPeer()->handleKeyPress(juce::KeyPress{key}); };
-    const auto from = rig.point();
+    const auto from = rig.point(), to = from.translated(0.0f, -30.0f);
     window.pressAt(rig.curve(), from, 1000);
-    window.dragTo(rig.curve(), from.translated(0.0f, -60.0f), 1010);
+    window.dragTo(rig.curve(), to, 1010);
     CHECK(press(juce::KeyPress::rightKey)); // The hand still holds it.
-    window.releaseAt(rig.curve(), from.translated(0.0f, -60.0f), 1020);
+    window.releaseAt(rig.curve(), to, 1020);
     const int resonance = rig.filter().resonance.value();
-    REQUIRE(resonance > 25);
+    REQUIRE((resonance > 25 && resonance < Resonance::highest));
     CHECK(isNow(with(731, resonance)));
     const auto ring = (rig.point() + juce::Point{14.0f, 0.0f}).toInt();
     CHECK(isNear(rig.drawn().getPixelAt(ring.x, ring.y), look::colour::focus));
