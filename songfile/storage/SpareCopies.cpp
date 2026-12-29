@@ -572,7 +572,7 @@ bool SpareCopies::divide(const Songs& songs, const Songs& away, const Songs& unk
             return false;
         std::ranges::copy(inside.files, std::back_inserter(before));
     }
-    for (const std::string_view part : {songsInHome, soundsInHome, std::string_view()}) {
+    for (const std::string_view part : {songsInHome, soundsInHome, effectsInHome, std::string_view()}) {
         const auto isInPart = [part](const FileInFolder& song) { return partOf(song) == part; };
         const auto countOf = [&](const Songs& all) { return std::ranges::count_if(all, isInPart); };
         const auto areMany = [&](auto number) {
@@ -869,7 +869,7 @@ bool SpareCopies::areOnlySongs(const HomeOfSongs& copies, const std::vector<NotB
 {
     return !all.empty() && std::ranges::all_of(all, [&](const NotBrought& each) {
         const auto name = nameInHome(disk, copies.folder, each.file);
-        return name && isSongOrSound({*name, {}});
+        return name && isOfPerson({*name, {}});
     });
 }
 
@@ -1393,7 +1393,7 @@ bool SpareCopies::keep(const fs::path& song, const std::optional<Checksum>& repl
                        const std::optional<Checksum>& content, const HomeThen& then)
 {
     const auto name = nameInHome(disk, home.folder, song);
-    if (!name || !isSongOrSound({*name, {}}))
+    if (!name || !isOfPerson({*name, {}}))
         return true;
     renaming.erase(*name);
     if (isStillIn(disk, home.folder, song, then) == IsSame::no)

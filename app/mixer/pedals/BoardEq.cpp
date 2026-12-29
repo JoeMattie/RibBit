@@ -109,7 +109,7 @@ std::shared_ptr<const PedalDesign> boardEq()
         .lampOn = PedalPicture{{eqlampon_png, eqlampon_pngSize}, middleOfLamp},
         .lampOff = PedalPicture{{eqlampoff_png, eqlampoff_pngSize}, middleOfLamp},
         .place = {28, 113, 34, 16},
-        .kind = {62, 113, 42, 16},
+        .kind = {62, 113, 46, 16}, // Up to Edit. It moves on when the name of the place is longer.
         .remove = {466, 28, 24, 24},
         .onField = {34, 70, 76, 37},
         .onWord = {84, 87, 24, 16},
@@ -126,6 +126,8 @@ std::shared_ptr<const PedalDesign> boardEq()
                                   .name = field.withY(75).withHeight(14),
                                   .value = field.withY(88).withHeight(17)});
     }
+    auto& type = design.sliders[1].value; // Its longest words need a little more than the field.
+    type = type.expanded(4, 0);
 
     design.screen = orangeGlass.toNearestInt();
     const PedalPicture shine{{eqscreenshine_png, eqscreenshine_pngSize}};

@@ -62,9 +62,11 @@ MixerBoard::MixerBoard()
         addChildComponent(link);
     }
     master.explain("Volume of the song, also in exports");
-    master.onShowEffect = [this](int place) { onShowEffect(place); };
     addAndMakeVisible(master);
-    wayBack.setButtonText(wordsOfWayBack());
+    for (const auto rack : allRacks)
+        if (auto* places = placesOf(rack))
+            places->onShowEffect = [this](int place) { onShowEffect(place); };
+    wayBack.setButtonText(juce::String::charToString(0x2039) + "  All FX"); // As on the page of a skin.
     wayBack.setTitle("Back to all effects");
     wayBack.setTooltip("Shows the sends to all effects again.");
     wayBack.setMouseClickGrabsKeyboardFocus(false);
@@ -82,7 +84,7 @@ void MixerBoard::show(const Song& song)
     for (int row = 0; row < groups.size(); ++row)
         groups[row]->show(song.trackGroups[static_cast<size_t>(row)]);
     master.show(song.masterVolume);
-    master.showEffects(song.masterEffects);
+    master.effects().show(song.masterEffects);
     const auto effectsBefore = std::exchange(shownEffects, song.effects);
     if (!std::ranges::equal(effectsBefore, shownEffects, haveSameName))
         repaint(getLocalBounds().removeFromLeft(spaceForNames));
@@ -124,16 +126,16 @@ void MixerBoard::showMeters(const MeterPlaces& places)
     master.showLevel(places.master);
 }
 
-void MixerBoard::showPicture(juce::Component& pictureToShow, int place, bool hasWayBack)
+void MixerBoard::showPicture(juce::Component& pictureToShow, int place)
 {
     picture = &pictureToShow;
     placeOfPicture = place;
     addAndMakeVisible(picture);
-    wayBack.setVisible(hasWayBack);
+    wayBack.setVisible(true);
     for (auto* track : tracks)
         track->showOnlySendTo(place);
     for (auto* group : groups)
-        group->showLabelAtFader(true);
+        group->showPlaces(false);
     master.showPlaces(false);
     resized();
     repaint();
@@ -146,7 +148,7 @@ void MixerBoard::showAllSends()
     for (auto* track : tracks)
         track->showOnlySendTo({});
     for (auto* group : groups)
-        group->showLabelAtFader(false);
+        group->showPlaces(true);
     master.showPlaces(true);
     placeLinks();
     repaint();
@@ -157,6 +159,14 @@ bool MixerBoard::hasFocusAtPicture() const
     return wayBack.hasKeyboardFocus(false) || (picture != nullptr && picture->hasKeyboardFocus(true));
 }
 
+std::optional<int> MixerBoard::nameWithFocus() const
+{
+    for (int place = 0; place < links.size(); ++place)
+        if (links[place]->hasKeyboardFocus(false))
+            return place;
+    return {};
+}
+
 void MixerBoard::linkNames(bool areLinks)
 {
     areNamesLinks = areLinks;
@@ -165,15 +175,28 @@ void MixerBoard::linkNames(bool areLinks)
 
 void MixerBoard::showRack(Rack rack)
 {
-    if (std::exchange(shownRack, rack) != rack)
-        repaint(frame());
+    if (rack == shownRack)
+        return;
+    repaint(frame());
+    shownRack = rack;
+    repaint(frame());
 }
 
-/// In the units that the strip of Master leaves free on both sides. Under a picture, around what is left of the strip.
+/// In the units that a strip leaves free on both sides. Under a picture, around what is left of the strip.
 juce::Rectangle<int> MixerBoard::frame() const
 {
+    if (shownRack == Rack::tracks)
+        return {};
     const int top = picture != nullptr ? TrackStrip::aboveOnlySend : 0;
-    return master.getBounds().withTop(top);
+    const auto row = rowOfGroup(shownRack);
+    return (row ? groups[*row]->getBounds() : master.getBounds()).withTop(top);
+}
+
+PlacesOfChain* MixerBoard::placesOf(Rack rack)
+{
+    if (const auto row = rowOfGroup(rack))
+        return &groups[*row]->effects();
+    return rack == Rack::master ? &master.effects() : nullptr;
 }
 
 // Beside a picture stands only the name of its effect.
@@ -223,10 +246,10 @@ void MixerBoard::paint(juce::Graphics& g)
         g.setFont(look::font::label());
         drawName(name.isEmpty() ? "empty" : isSwitchedOn(effect) ? name : "off", y, widthOfNumber);
     }
-    if (picture != nullptr && isOnMaster(placeOfPicture)) {
+    if (picture != nullptr && rackOf(placeOfPicture) != Rack::tracks) {
         g.setColour(look::colour::text);
         g.setFont(look::font::label().boldened());
-        drawName(nameOfPlace(placeOfPicture), topOfName(placeOfPicture));
+        drawName(shortNameOfPlace(placeOfPicture), topOfName(placeOfPicture));
     }
 
     // Each number stands between two faders. The lines show which one it belongs to. After each four tracks comes their
@@ -246,7 +269,7 @@ void MixerBoard::paint(juce::Graphics& g)
 
 void MixerBoard::paintOverChildren(juce::Graphics& g)
 {
-    if (shownRack != Rack::master || !g.clipRegionIntersects(frame()))
+    if (frame().isEmpty() || !g.clipRegionIntersects(frame()))
         return;
     constexpr float thickness = VolumeControl::besideStrip;
     g.setColour(look::colour::active);

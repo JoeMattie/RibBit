@@ -3,19 +3,19 @@
 namespace iconsequence {
 
 namespace {
-constexpr int captionHeight = 16;
 constexpr int mostDigits = 3;
 constexpr int pauseAfterWheel = 500; // In milliseconds, as for the volumes.
 } // namespace
 
 NumberControl::NumberControl(const juce::String& name, const juce::String& explanation, Range rangeToUse)
-    : range(rangeToUse), current(rangeToUse.usual)
+    : range(rangeToUse),
+      current(rangeToUse.usual),
+      tooltip(explanation + ", from " + juce::String(range.lowest) + " to " + juce::String(range.highest))
 {
     setName(name);
-    const auto tooltip = explanation + ", from " + juce::String(range.lowest) + " to " + juce::String(range.highest);
+    setNeededFirst({});
 
     number.setTitle(name + " number");
-    number.setTooltip(tooltip + ". Click to type");
     number.setFont(look::font::readout());
     number.setJustificationType(juce::Justification::centred);
     look::setColour(number, juce::Label::backgroundColourId, &look::Skin::page);
@@ -39,7 +39,6 @@ NumberControl::NumberControl(const juce::String& name, const juce::String& expla
     addAndMakeVisible(number);
 
     slider.setTitle(name);
-    slider.setTooltip(tooltip);
     slider.setRange(range.lowest, range.highest, 1);
     slider.setDoubleClickReturnValue(true, range.usual);
     slider.setMouseClickGrabsKeyboardFocus(false);
@@ -64,6 +63,12 @@ NumberControl::NumberControl(const juce::String& name, const juce::String& expla
     addAndMakeVisible(slider);
 
     show(current);
+}
+
+void NumberControl::setNeededFirst(const juce::String& what)
+{
+    number.setTooltip(tooltip + ". " + (what.isEmpty() ? "Click to type" : what));
+    slider.setTooltip(what.isEmpty() ? tooltip : tooltip + ". " + what);
 }
 
 void NumberControl::show(int value)
@@ -155,7 +160,9 @@ void NumberControl::paint(juce::Graphics& g)
 
 void NumberControl::resized()
 {
-    place(getLocalBounds(), number, slider);
+    auto area = getLocalBounds();
+    number.setBounds(area.removeFromLeft(numberWidth).withTrimmedTop(captionHeight));
+    slider.setBounds(area);
 }
 
 void NumberControl::paintName(juce::Graphics& g, const juce::String& name, juce::Rectangle<int> placeOfNumber,
@@ -164,12 +171,6 @@ void NumberControl::paintName(juce::Graphics& g, const juce::String& name, juce:
     g.setColour(look::colour::textQuiet.withMultipliedAlpha(canBeUsed ? 1.0f : 0.5f)); // As JUCE does with the number.
     g.setFont(look::font::label());
     g.drawText(name, placeOfNumber.withY(0).withHeight(captionHeight), juce::Justification::centred, false);
-}
-
-void NumberControl::place(juce::Rectangle<int> area, juce::Component& numberToPlace, juce::Component& sliderToPlace)
-{
-    numberToPlace.setBounds(area.removeFromLeft(numberWidth).withTrimmedTop(captionHeight));
-    sliderToPlace.setBounds(area);
 }
 
 } // namespace iconsequence

@@ -140,11 +140,46 @@ TEST_CASE("everything that sounds goes through Volume")
         const auto heardAt = [&](int percent) {
             Listener listener{percent, song};
             way.begin(listener.engine);
-            return listener.hear(9600).loudest();
+            const float loudest = listener.hear(9600).loudest();
+            CHECK(listener.volume.takeLevel() == loudest);
+            return loudest;
         };
         CHECK(heardAt(100) > 0.01f);
         CHECK(heardAt(0) == 0.0f);
     }
+}
+
+TEST_CASE("the level is the loudest sample of either side since it was asked last, after Volume")
+{
+    juce::PropertySet settings;
+    ListeningVolume volume{settings};
+    volume.set(Volume{50});
+    volume.prepare(sampleRate);
+    CHECK(volume.takeLevel() == 0.0f);
+    const auto play = [&volume](float left, float right) { volume.process(&left, &right, 1); };
+    play(0.2f, -0.8f);
+    play(0.4f, 0.1f);
+    CHECK(volume.takeLevel() == 0.4f);
+    CHECK(volume.takeLevel() == 0.0f);
+    play(0.6f, 0.0f);
+    CHECK(volume.takeLevel() == 0.3f);
+}
+
+TEST_CASE("the level is of both songs while both sound, and of the one in the background")
+{
+    Listener listener;
+    REQUIRE(listener.engine.previewDown(0, Note{}));
+    REQUIRE(listener.hear(4800).loudest() > 0.01f);
+    listener.volume.takeLevel();
+    listener.engine.changeSongs();
+    listener.engine.setSong(std::make_shared<const Song>(songWithFourPatterns()));
+    const float inBackground = listener.hear(4800).loudest();
+    CHECK(inBackground > 0.01f);
+    CHECK(listener.volume.takeLevel() == inBackground);
+    REQUIRE(listener.engine.previewDown(1, Note{.pitch = Pitch{67}}));
+    const float both = listener.hear(4800).loudest();
+    CHECK(both > 0.01f);
+    CHECK(listener.volume.takeLevel() == both);
 }
 
 TEST_CASE("a turn of Volume glides, so it makes no click, and then stays exactly there")

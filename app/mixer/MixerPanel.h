@@ -1,5 +1,7 @@
 #pragma once
 
+#include "EffectBar.h"
+#include "EffectPresetList.h"
 #include "EffectShelf.h"
 #include "HeardSquash.h"
 #include "LargeView.h"
@@ -22,11 +24,19 @@ namespace iconsequence {
 // Only one rack of effects stands under the controls: FX 1 to 8, or the effects of Master. The mixer opens with the
 // first. From then on, each song that comes into view has the rack that somebody chose for it.
 //
-// An effect can have a large view. It takes the place of the sends to all others, and one with settings of its own also
-// the place of all other effects and of the choice between the racks. Only one is open at a time.
+// The row above the settings names the effect that somebody touched last, and the preset that it has. The list of all
+// presets for it takes the place of the settings.
+//
+// An effect can have a large view. It takes the place of the sends to all others. Only one is open at a time. It stays
+// while a person uses other effects, also those of another rack, so that one can watch it meanwhile.
+//
+// The pedal of an effect with several bands shows one of them, and so does its large view. That band is no part of the
+// song: it is no step to undo, and no automation note holds it. A hand chooses it, or Undo when it changes another one.
+// While a hand holds a slider of the pedal, another band ends that drag. What it has changed stays, in its own band.
 class MixerPanel final : public juce::Component,
                          public PanelWithoutTitle,
                          public PanelOverGrid,
+                         public PanelOverLowerRow,
                          public PanelWithStepBack,
                          private juce::ChangeListener,
                          private Workspace::Listener,
@@ -36,7 +46,8 @@ public:
     ~MixerPanel() override;
 
     juce::Component& partOverGrid() override { return board; }
-    bool goBack() override; // From a large view.
+    juce::Component& rowOverControls() override { return effectBar; }
+    bool goBack() override; // From the list of presets, or else from a large view.
 
     std::function<bool()> showsLessMovement = systemShowsLessMovement; // Tests do not go by the settings of a computer.
     std::function<LiveEngine::Clock::time_point()> clock = LiveEngine::Clock::now; // Nor all of them by its clock.
@@ -55,7 +66,16 @@ private:
     void connectButton(int place, const mixer::ButtonOfSetting&);
     mixer::SwitchPlace placeOf(const ControlName&, bool isOn) const;
     void addCard(int place);
+    void touch(int place);
+    int touchedPlace() const;
+    mixer::RackOnShelf& onShelf(Rack) const; // Of the song in view.
+    void showPresets(bool areShown);
+    void showPreset();
+    mixer::PresetInUse presetNow() const;
+    void stepPreset(int direction);
+    void choose(const mixer::EffectPreset&);
     void openLargeView(int place);
+    bool closeLargeView();
     void openOrClose(int place);
     void connect(mixer::LargeView&, int place);
     void grabPoint(int place, const mixer::LargeView::Settings&);
@@ -64,7 +84,10 @@ private:
     void closeLargeViewUnlessItFits(const Song&);
     void move(const juce::Component& slider, const ControlName&, const ControlValue&);
     void putInto(int place, const Effect&);
-    void putIntoMaster(int place, const Effect&);
+    void putIntoStrip(int place, const Effect&);
+    int bandShownAt(int place) const;
+    void chooseBand(int place, int band);
+    void chooseBandChangedBy(const AllEffects& now);
     void showRack(Rack);
     void showEffect(int place);
     void linkNames();
@@ -123,9 +146,11 @@ private:
 
     // Last, because a slider that is held when the panel closes still says that it was let go.
     mixer::MixerBoard board;
+    mixer::EffectBar effectBar;
     juce::OwnedArray<mixer::EffectCard> cards; // As in mixer::AllEffects. Each `place` here counts like that.
     std::vector<std::pair<mixer::SliderBox*, ControlName>> boxes; // In both parts, and what each of them moves.
     mixer::EffectShelf shelf;
+    mixer::EffectPresetList presets;
     mixer::RackChoice racks;
     std::map<Identity, Rack> chosenRacks; // Of each song that was in view since the mixer opened.
 

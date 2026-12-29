@@ -3,6 +3,8 @@
 #include "../OtherSkin.h"
 #include "../TimeGoesBy.h"
 #include "../controls/Rig.h"
+#include "EqRig.h"
+#include "core/model/Racks.h"
 #include "look/Skins.h"
 #include "mixer/EffectCard.h"
 #include "mixer/TrackStrip.h"
@@ -381,6 +383,35 @@ TEST_CASE("pictures of the effects of Master, in its strip and on the shelf")
     }
 }
 
+TEST_CASE("pictures of the effects of four tracks, above their faders and on the shelf")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songForLargeViews()).ok());
+    const int first = firstPlaceOf(Rack::group4); // They have the longest names.
+    for (const auto& command :
+         {setEffectAt(firstPlaceOf(Rack::group1), Compressor{}), setEffectAt(firstPlaceOf(Rack::group1) + 1, Eq{}),
+          setEffectAt(first, Eq{}), setEffectAt(first + 1, Delay{}), setEffectAt(first + 2, Maximizer{}),
+          switchEffectAt(first + 1, false), setMasterEffect(3, Maximizer{})})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    const auto keep = [&](const juce::String& name) {
+        test::letTimeGoBy(300);
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            const auto picture = "four-tracks-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y);
+            keepToLookAt(page, picture);
+            keepToLookAt(page, picture + "-sharp", 2.0f);
+        }
+    };
+    keep("beside-fx-1-8");
+    test::find<juce::Button>(page, "Tracks 13-16 rack").onClick();
+    keep("effects");
+    test::find<juce::Button>(page, "Edit Tracks 13-16 FX 1").onClick();
+    keep("eq-large");
+}
+
 TEST_CASE("pictures of the large views of a compressor and of a filter while a song plays")
 {
     for (const auto& [kind, place] : {std::pair{"compressor", "FX 4"}, {"filter", "FX 5"}}) {
@@ -479,7 +510,7 @@ TEST_CASE("pictures of the pedal of the pumper, alone and on the page")
     keepToLookAt(pedal, "pumper-off", 4.0f);
 }
 
-TEST_CASE("pictures of an EQ on the shelf, and of its large view with the small box beside the bands")
+TEST_CASE("pictures of an EQ on the shelf, and of its large view with a band that a press on its point has chosen")
 {
     AppLook look;
     test::Rig rig;
@@ -502,6 +533,13 @@ TEST_CASE("pictures of an EQ on the shelf, and of its large view with the small 
         const juce::String name{isLarge ? "eq-large-" : "eq-shelf-"};
         for (const auto& size : windowSizes) {
             page.setSize(size.x, size.y);
+            if (isLarge) {
+                auto& curve = test::find<mixer::EqCurve>(page, "Curve of the EQ");
+                test::Hand hand{curve};
+                hand.press(curve.placeOf(3200, 4));
+                hand.release();
+                test::deliverMessages();
+            }
             keepToLookAt(page, name + juce::String(size.x) + "x" + juce::String(size.y));
         }
     }

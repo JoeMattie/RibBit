@@ -20,14 +20,6 @@ StereoBlock twoSides(std::vector<float>& samples, int frames)
     return StereoBlock{all.first(half), all.last(half)}.part(0, frames);
 }
 
-void showWhatGoesIn(WatchedSends& watched, StereoBlock in, double stepSeconds)
-{
-    for (std::size_t frame = 0; frame < in.left.size(); ++frame)
-        watched.add({.left = std::abs(in.left[frame]) / fullLevel,
-            .right = std::abs(in.right[frame]) / fullLevel,
-            .stepSeconds = static_cast<float>(stepSeconds)});
-}
-
 /// The loudest sample that any track lets into a place with these amounts.
 float loudestOf(const TrackBlocks& tracks, const std::array<HeardValue, trackCount>& amounts)
 {
@@ -202,7 +194,7 @@ void EffectRack::addTo(StereoBlock out,
             const StereoBlock in = twoSides(incoming, out.frames());
             const bool isUsed = collect(place, heard, in);
             if (isOnScreen)
-                showWhatGoesIn(*watchedSends, in, stepFrames / sampleRate);
+                showWhatGoesIn(*watchedSends, in, fullLevel, stepFrames / sampleRate);
             if (isUsed || !place.isSilent())
                 place.addTo(out, in, stepFrames, showsLoudness ? &loudest : nullptr);
         }

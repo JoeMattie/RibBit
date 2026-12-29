@@ -3,6 +3,7 @@
 #include "../mixer/ListeningVolumeControl.h"
 #include "../mixer/MixerButton.h"
 #include "ArmButton.h"
+#include "KeysField.h"
 #include "NumberControl.h"
 #include "ToolButton.h"
 #include "Workspace.h"
@@ -22,15 +23,7 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
 
-    /// Again when a panel opens or closes, because it can cover the lower row.
-    void placeMessage();
-
 private:
-    /// Says for a few seconds why something did not happen.
-    class Message;
-    /// The small field beside Cut that shows all hotkeys.
-    class KeysField;
-
     void connect(ToolButton&, std::function<void()> action);
     void connectEdit(ToolButton&, std::function<void()> action);
     void connectNumbers();
@@ -47,8 +40,6 @@ private:
     void shownPlaceChanged() override { showOtherNote(); }
     void letGoOfSong() override;
     void showOtherNote();
-    void messageToShow(const juce::String&) override;
-    void messageToTakeBack(const juce::String&) override;
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
 
     AppContext& context;
@@ -79,8 +70,7 @@ private:
     ListeningVolumeControl volume;
     MixerButton mixer;
 
-    std::unique_ptr<KeysField> keysField;
-    std::unique_ptr<Message> message;
+    KeysField keysField;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlsArea)
 };

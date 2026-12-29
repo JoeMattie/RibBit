@@ -129,7 +129,8 @@ bool haveSameIdentities(const Song& one, const Song& other)
     return std::ranges::equal(one.order, other.order, {}, &Column::identity, &Column::identity)
         && std::ranges::equal(one.patterns, other.patterns, {}, &Pattern::identity, &Pattern::identity)
         && std::ranges::equal(one.instruments, other.instruments, {}, &Instrument::sound, &Instrument::sound)
-        && std::ranges::equal(one.instruments, other.instruments, {}, &Instrument::origin, &Instrument::origin);
+        && std::ranges::equal(one.instruments, other.instruments, {}, &Instrument::origin, &Instrument::origin)
+        && one.effectPresets.value == other.effectPresets.value;
 }
 
 SlotGrid slotsOf(const Song& song, const Column& column)
@@ -169,6 +170,7 @@ Song makeNewSong()
     song.instruments.push_back({.name = "Instrument 1", .isDrum = false, .controls = {}});
     song.patterns.push_back({.id = patternWithNumber(0)});
     song.order.push_back(Column::with(patternWithNumber(0)));
+    song.masterEffects.front() = Eq{};
     return song;
 }
 

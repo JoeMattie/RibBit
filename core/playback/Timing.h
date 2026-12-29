@@ -17,6 +17,27 @@ constexpr std::int64_t stepStartTick(int step, Shuffle shuffle)
     return std::int64_t{step} * ticksPerStep + (step % 2 == 0 ? 0 : shuffle.value());
 }
 
+/// Which way the playhead goes. Backwards, the grid is mirrored: a step begins at its right edge and ends at its left
+/// one.
+enum class PlayDirection { forwards, backwards };
+
+/// The line of the grid where the playhead comes into a step, and the one where it leaves it. Line 0 is the left edge
+/// of the pattern.
+constexpr int lineOfEntry(int step, PlayDirection direction)
+{
+    return direction == PlayDirection::forwards ? step : step + 1;
+}
+constexpr int lineOfExit(int step, PlayDirection direction)
+{
+    return direction == PlayDirection::forwards ? step + 1 : step;
+}
+
+/// The same line in ticks from the start of the pattern.
+constexpr std::int64_t tickOfEntry(int step, Shuffle shuffle, PlayDirection direction)
+{
+    return stepStartTick(lineOfEntry(step, direction), shuffle);
+}
+
 /// The exact place of a tick, in audio frames. Round it only when it is used.
 /// It multiplies before it divides, so a tick that falls halfway between two frames is exact.
 constexpr double exactFrame(double ticks, Tempo tempo, double sampleRate)
