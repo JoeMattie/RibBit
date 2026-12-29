@@ -19,7 +19,7 @@ import sys
 import zipfile
 
 WORKFLOW = ".github/workflows/build.yml"
-PARTS = {"Build", "Tests 1 of 3", "Tests 2 of 3", "Tests 3 of 3", "Windows"}
+PARTS = {"Build", *(f"Tests {machine} of 5" for machine in range(1, 6)), "Windows"}
 
 
 class Unclear(Exception):
