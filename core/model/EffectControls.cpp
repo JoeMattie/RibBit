@@ -177,6 +177,7 @@ constexpr std::array all{
     control<&Reverb::lowCut>("reverb", "low_cut", SlideBy::octaves),
     control<&Reverb::highCut>("reverb", "high_cut", SlideBy::octaves),
     control<&Reverb::volume>("reverb", "volume", SlideBy::even),
+    choice<&Reverb::isFrozen, offAndOn>("reverb", "freeze", freezeVersion),
     choice<&TrackFilter::isOn, offAndOn>("filter", "on"),
     choice<&TrackFilter::type, filterTypes>("filter", "type"),
     control<&TrackFilter::cutoff>("filter", "cutoff", SlideBy::octaves),

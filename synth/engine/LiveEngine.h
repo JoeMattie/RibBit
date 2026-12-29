@@ -173,6 +173,11 @@ public:
     /// goes back to that value, until the next automation note. setSong() notices any other value by itself.
     bool keepByHand(const ControlName& control);
 
+    /// A person holds what sounds in a reverb, or lets it go. It is not in the song, so no export has it. It lasts until
+    /// the next automation note about it, and at the longest until Stop, the end of the song or a new Play.
+    /// heardValues() says whether it is on. `place` is as in Racks.h.
+    bool setFreeze(int place, bool isOn);
+
     /// A slot, or the button of a step, is pressed down or let go. Its notes sound until then, or until
     /// the song needs their tracks. A press while the song plays does nothing, so that it does not disturb
     /// the song. Letting go ends only what the same slot or button started. A slot without a note is silent.

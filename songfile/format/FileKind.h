@@ -84,7 +84,7 @@ inline constexpr FileKind songFile{".rib", "pattern-song", "song",
               louderTubeDriveVersion, eqTypesVersion, moreMasterPlacesVersion, sidechainVersion,
               effectGoalsVersion, automatedSidechainVersion, pumperSidechainVersion, pumperBassVersion, duckVersion,
               pingPongVersion, tapeVersion, partsOfStepVersion, sweetSpotVersion, effectWaysVersion,
-              gateRangeVersion, gateSidechainVersion}),
+              gateRangeVersion, gateSidechainVersion, freezeVersion, shimmerVersion}),
     2, 3, 4, 7, 8, 10, 13, partsOfStepVersion, 2};
 inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 8, 1, 2, 3, 4, 5, 6, 7, 8, 1};
 /// Of an effect preset. Its numbers are those of a song with this effect, so a new effect needs none of its own here.

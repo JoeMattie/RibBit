@@ -45,7 +45,10 @@ inline int framesBeforeStep(const std::string& control)
 {
     if (!isOfMixer(control))
         return 0;
-    return control.ends_with("delay.on") || control.ends_with("reverb.on") ? shortlyAhead : framesAhead;
+    for (const char* wayIn : {"delay.on", "reverb.on", "reverb.freeze"})
+        if (control.ends_with(wayIn))
+            return shortlyAhead;
+    return framesAhead;
 }
 
 inline Settings fadersIn(Settings settings)

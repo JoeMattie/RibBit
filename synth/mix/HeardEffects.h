@@ -43,7 +43,9 @@ struct HeardReverb {
     HeardValue highCut;
     HeardValue volume;
     HeardValue duck;
+    HeardValue shimmer;
     bool isOn = true;
+    bool isFrozen = false;
 
     friend bool operator==(const HeardReverb&, const HeardReverb&) = default;
 };
