@@ -193,3 +193,30 @@ TEST_CASE("beside a large view, only the place of its effect is left in the colu
     CHECK(rig.inColumn("FX 8").isShowing());
     CHECK(rowOf(rig.inColumn("FX 3")) == rowOf(rig.send(1, 3)));
 }
+
+TEST_CASE("a click on the name beside the large view of an effect of another rack leads to its pedal")
+{
+    ColumnRig rig;
+    const juce::Point onName{35, mixer::TrackStrip::aboveOnlySend + mixer::TrackStrip::aboveSends + 12};
+    for (const auto rack : allRacks)
+        for (const bool isOpen : openOrNot) {
+            if (rack == Rack::tracks)
+                continue;
+            const int place = firstPlaceOf(rack) + placesIn(rack) - 1;
+            const auto name = mixer::nameOfPlace(place);
+            CAPTURE(name);
+            CAPTURE(isOpen);
+            rig.change(setEffectAt(place, Compressor{}));
+            rig.beginWith(rack, true);
+            rig.press("Edit " + name);
+            rig.beginWith(rack, isOpen);
+            rig.click(onName);
+            test::letTimeGoBy(300);
+            CHECK(rig.shelf().rack() == rack);
+            CHECK(rig.isWhole(name));
+            CHECK(rig.app.engine.watchedCompressor().place() == place);
+            rig.click(onName.translated(0, 100)); // The rest of the column belongs to FX 1 to 8.
+            CHECK(rig.shelf().rack() == Rack::tracks);
+            rig.press("Back to all effects");
+        }
+}
