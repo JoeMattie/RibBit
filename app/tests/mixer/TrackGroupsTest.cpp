@@ -19,6 +19,20 @@ juce::Component& stripOf(MixerRig& rig, const juce::String& name)
     return *rig.fader(name).getParentComponent();
 }
 
+struct AppLook {
+    AppLook() { juce::LookAndFeel::setDefaultLookAndFeel(&look); }
+    ~AppLook() { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }
+    look::AppLookAndFeel look;
+};
+
+juce::Image drawn(juce::Component& component)
+{
+    juce::Image image{juce::Image::ARGB, component.getWidth(), component.getHeight(), true, juce::SoftwareImageType{}};
+    juce::Graphics g{image};
+    component.paintEntireComponent(g, true);
+    return image;
+}
+
 // All that somebody can read or hear about a component and what is in it.
 juce::String wordsOf(const juce::Component& component)
 {
@@ -179,6 +193,7 @@ TEST_CASE("when an armed note has no room for another change, nothing of four tr
 TEST_CASE("each four tracks have their strip right behind them, and all strips and names have room")
 {
     MixerRig rig;
+    const auto master = stripOf(rig, "Master").getBounds();
     int right = 0;
     for (int track = 1; track <= trackCount; ++track) {
         CAPTURE(track);
@@ -188,14 +203,15 @@ TEST_CASE("each four tracks have their strip right behind them, and all strips a
         for (const auto& name : strips) {
             const auto place = stripOf(rig, name).getBounds();
             CHECK(place.getX() >= right);
-            CHECK(place.getWidth() == mixer::VolumeControl::width);
-            CHECK(place.getY() == 0);
-            CHECK(place.getBottom() == rig.board().getHeight());
+            CHECK(place.getWidth() ==
+                  (name.startsWith("Tracks") ? mixer::VolumeControl::width : mixer::TrackStrip::widthOfTrack));
+            CHECK(place.getY() == master.getY());
+            CHECK(place.getBottom() == master.getBottom());
             right = place.getRight();
         }
     }
-    CHECK(stripOf(rig, "Master").getX() >= right);
-    CHECK(stripOf(rig, "Master").getRight() <= rig.board().getWidth());
+    CHECK(master.getX() >= right);
+    CHECK(rig.board().getLocalBounds().contains(master));
 
     const auto widthOf = [](const juce::Font& font, const juce::String& text) {
         return juce::GlyphArrangement::getStringWidthInt(font, text);
@@ -204,12 +220,85 @@ TEST_CASE("each four tracks have their strip right behind them, and all strips a
         CHECK(stripOf(rig, name).getName() == name.fromFirstOccurrenceOf(" ", false, false));
         CHECK(widthOf(look::font::heading(), stripOf(rig, name).getName()) <= mixer::VolumeControl::width);
     }
-    auto& digits = rig.number("Tracks 1-4");
-    const auto room = digits.getBorderSize().subtractedFrom(digits.getLocalBounds()).getWidth();
-    CHECK(widthOf(digits.getFont(), "100%") <= room);
-    const int besideNumbers = rig.send(1, 1).getX() + stripOf(rig, "Track 1").getX() - 31;
+    for (const juce::String name : {"Track 1", "Tracks 1-4"}) {
+        CAPTURE(name);
+        auto& digits = rig.number(name);
+        const auto room = digits.getBorderSize().subtractedFrom(digits.getLocalBounds()).getWidth();
+        CHECK(widthOf(digits.getFont(), "100%") <= room);
+        for (const juce::String word : {"mute", "solo"}) {
+            constexpr int besideWord = 4;
+            const auto button = look::drawnPart(rig.button(name, word));
+            CHECK(widthOf(look::font::label(), word.toUpperCase()) <= button.getWidth() - besideWord);
+        }
+    }
+    constexpr int lineOfOutline = 2, widthOfNumber = 29;
+    const int besideNumbers = stripOf(rig, "Track 1").getX() - lineOfOutline - widthOfNumber;
     for (const auto& kind : mixer::effectKinds())
         CHECK(widthOf(look::font::label(), mixer::shortNameOf(kind.usual)) <= besideNumbers);
+}
+
+TEST_CASE("an outline runs around each four tracks, and behind their strip it is as wide as that")
+{
+    AppLook look;
+    MixerRig rig;
+    REQUIRE(rig.app.workspace.change(setEffectAt(0, Eq{})));
+    rig.deliverChanges();
+    const auto check = [&](int top) {
+        CAPTURE(top);
+        const auto picture = drawn(rig.board());
+        const int bottom = picture.getHeight(), halfway = (top + bottom) / 2;
+        const auto isOutline = [&](int x, int y) { return picture.getPixelAt(x, y) == look::colour::groupOutline; };
+        for (int row = 0; row < rowCount; ++row) {
+            CAPTURE(row);
+            const auto trackAt = [&](int place) {
+                return stripOf(rig, "Track " + juce::String(row * tracksInPattern + place)).getBounds();
+            };
+            const auto group = stripOf(rig, groupNames[row]).getBounds();
+            const int left = trackAt(1).getX();
+            CHECK_FALSE(isOutline(left - 3, halfway));
+            CHECK(isOutline(left - 1, halfway));
+            for (int place = 1; place <= tracksInPattern; ++place) {
+                CAPTURE(place);
+                const auto track = trackAt(place);
+                CHECK_FALSE(isOutline(track.getX(), halfway));
+                CHECK_FALSE(isOutline(track.getRight() - 1, halfway));
+                for (const int y : {top, bottom - 1})
+                    CHECK(isOutline(track.getCentreX(), y));
+                for (const int y : {top + 2, bottom - 3})
+                    CHECK_FALSE(isOutline(track.getX() + 10, y));
+            }
+            for (const int x : {group.getX(), group.getRight() - 1})
+                CHECK(isOutline(x, halfway));
+            for (const int y : {top, top + 2, bottom - 3, bottom - 1})
+                CHECK(isOutline(group.getX() + 10, y));
+            CHECK_FALSE(isOutline(group.getRight(), halfway));
+        }
+        const auto master = stripOf(rig, "Master").getBounds();
+        for (const int x : {master.getX(), master.getRight() - 1})
+            CHECK_FALSE(isOutline(x, halfway));
+    };
+    check(0);
+    click(*rig.panel, "Edit FX 1");
+    check(mixer::TrackStrip::aboveOnlySend);
+}
+
+TEST_CASE("a lit MUTE of four tracks is lighter than one of a track, because the outline is behind it")
+{
+    AppLook look;
+    MixerRig rig;
+    const juce::StringArray muted{"Track 2", "Tracks 5-8"};
+    for (const auto& strip : muted)
+        click(rig.board(), strip + " mute");
+    rig.deliverChanges();
+    const auto picture = drawn(rig.board());
+    const auto fillOf = [&](const juce::String& strip) {
+        auto& mute = rig.button(strip, "mute");
+        const auto insideEdge = look::drawnPart(mute).getTopLeft().translated(6, 6);
+        const auto place = rig.board().getLocalPoint(&mute, insideEdge);
+        return picture.getPixelAt(place.x, place.y);
+    };
+    CHECK(fillOf(muted[0]) == look::colour::muteOn);
+    CHECK(fillOf(muted[1]) == look::colour::muteOnGroup);
 }
 
 TEST_CASE("a finger hits MUTE and SOLO also in the gaps around them")

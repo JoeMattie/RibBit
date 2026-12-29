@@ -3,13 +3,13 @@
 namespace iconsequence::mixer {
 
 SwitchedStrip::SwitchedStrip(const juce::String& label, const juce::String& name, Volume usual,
-                             const juce::String& muted, const juce::String& soloed)
+                             const juce::String& muted, const juce::String& soloed, const LitMute& litMute)
     : VolumeControl(label, name + " volume", usual),
       whatMuteDoes("Silences " + muted + "."),
       whatSoloDoes("Only " + soloed + " are heard, and of those only the ones that are not muted.")
 {
     setTitle(name);
-    add(mute, &look::Skin::muteOn, &look::Skin::textOnMute, name + " mute");
+    add(mute, litMute.fill, litMute.word, name + " mute");
     add(solo, &look::Skin::soloOn, &look::Skin::textOnSolo, name + " solo");
     describeSwitches();
     mute.placeNow = [this] { return placeOfMute(); };

@@ -24,6 +24,7 @@ iconsequence_app_test(files SOURCES
     SelectedPictureTest.cpp SavePictureTest.cpp SettingsPageTest.cpp SongCoverTest.cpp
     TrackLockTest.cpp DragSongTest.cpp ChosenFolderTest.cpp ChosenSongFolderTest.cpp ChosenSoundFolderTest.cpp
     SeveralSongsTest.cpp VersionModeTest.cpp SongWindowWithBothTest.cpp ChangedSkinTest.cpp OwnSkinsTest.cpp OwnEffectPresetsTest.cpp
+    PresetsInFilesTest.cpp
     SkinPageTest.cpp SkinSettingsTest.cpp
     SkinWithFileTest.cpp SkinsInDocumentsTest.cpp UnsafeDriveTest.cpp
     ${windows_only})
