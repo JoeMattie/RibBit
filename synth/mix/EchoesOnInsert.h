@@ -35,13 +35,15 @@ public:
     // For each place in each block: first follow(), after a new start arriveInSilence(), and then letThrough().
 
     /// `wanted` is NoEffect where nothing like that stands on Insert. A track without its memory gets no echoes. A new
-    /// amount takes `moveFrames`, but `isFirstBlock` has everything at once.
+    /// amount takes `moveFrames`, but `isFirstBlock` has everything at once. When `startsInSilence` is true, silent
+    /// echoes clear their Duck before following `wanted`.
     void follow(std::size_t number,
         const HeardEffect& wanted,
         const Amounts& amounts,
         double stepFrames,
         int moveFrames,
-        bool isFirstBlock);
+        bool isFirstBlock,
+        bool startsInSilence = false);
     /// As EffectRack::Passage::arriveInSilence().
     bool arriveInSilence(std::size_t number, bool isQuiet);
     /// Also tells the pictures of this place, if one of these stands there. `stepFrames` is the length of a step now.

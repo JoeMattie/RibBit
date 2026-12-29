@@ -258,6 +258,57 @@ TEST_CASE("effects on Send give the same samples in blocks of any size")
         CHECK(furthestApart(heard(song, frames, size), expected) == 0);
 }
 
+TEST_CASE("a compressor or gate with a sidechain on Send gives the same samples when a goal change splits a block")
+{
+    constexpr int switchAt = 512, total = 3000;
+    const auto render = [&](const Song& first, const Song& second, int mostInBlock) {
+        Mixer mixer{sampleRate, mostFrames, Limiting::byCaller};
+        mixer.makeRoomFor(first);
+        mixer.makeRoomFor(second);
+        TrackBuffers buffers{mostFrames}, silence{mostFrames};
+        TwoSides out{total};
+        for (int done = 0; done < total;) {
+            const Song& song = done < switchAt ? first : second;
+            const int limit = done < switchAt ? switchAt : total;
+            const int count = std::min(mostInBlock, limit - done);
+            const TrackBlocks tracks = buffers.blocks(count);
+            for (std::size_t track = 0; track < tracks.size(); ++track)
+                for (int frame = 0; frame < count; ++frame) {
+                    const float gain = track == 4 && ((done + frame) / 100) % 2 == 0 ? 5.0f : 1.0f;
+                    tracks[track].left[static_cast<std::size_t>(frame)] =
+                        tracks[track].right[static_cast<std::size_t>(frame)] = gain * toneOf(track, done + frame);
+                }
+            const MixSettings settings{.faders = fadersOf(song),
+                .rack = rackOf(song),
+                .stepFrames = step,
+                .masterEffects = chainOf(song.masterEffects),
+                .groupEffects = groupEffectsOf(song)};
+            mixer.mix(settings, tracks, silence.blocks(count), out.all().part(done, count));
+            done += count;
+        }
+        return out.left;
+    };
+    const std::vector<Effect> effects{
+        Compressor{.threshold = CompressorThreshold{-30},
+            .ratio = CompressorRatio{20},
+            .sidechain = CompressorSidechain{5}},
+        Gate{.threshold = GateThreshold{-20}, .range = GateRange{40}, .sidechain = Sidechain{5}},
+    };
+    for (const Effect& effect : effects) {
+        CAPTURE(effect.index());
+        Song first = songWith(effect, hall, {100, 0});
+        first.effectGoals[0] = ToEffect{1};
+        Song second = first;
+        second.effectGoals[0] = ToMaster{};
+        const Sound expected = render(first, second, 512);
+        CHECK(loudest(expected) > 0.01f);
+        for (const int size : {1, 37, 441}) {
+            CAPTURE(size);
+            CHECK(furthestApart(render(first, second, size), expected) == 0);
+        }
+    }
+}
+
 TEST_CASE("the end of an effect on Send is short, and the next song has nothing of it")
 {
     EffectRack rack{sampleRate, mostFrames};

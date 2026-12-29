@@ -188,7 +188,8 @@ void EffectRack::filter(const TrackBlocks& tracks,
             amounts,
             stepFrames,
             wanted.sendsAreQuick ? fadeFrames : moveFrames,
-            isFirstBlock);
+            isFirstBlock,
+            startsAfresh && isQuiet);
         if (startsAfresh)
             isQuiet = echoes.arriveInSilence(number, isQuiet);
         echoes.letThrough(number, tracks, stepFrames, onScreen);

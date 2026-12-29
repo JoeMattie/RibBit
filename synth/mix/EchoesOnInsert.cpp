@@ -79,7 +79,8 @@ void EchoesOnInsert::follow(std::size_t number,
     const Amounts& amounts,
     double stepFrames,
     int moveFrames,
-    bool isFirstBlock)
+    bool isFirstBlock,
+    bool startsInSilence)
 {
     Place& place = places[number];
     const Kind kind = kindOf(wanted);
@@ -96,6 +97,10 @@ void EchoesOnInsert::follow(std::size_t number,
     place.isInUse = true;
     for (std::size_t each = 0; each < amounts.size(); ++each) {
         Track& track = place.tracks[each];
+        if (startsInSilence && !track.hasEchoes()) {
+            track.delay.clear();
+            track.reverb.clear();
+        }
         const bool hasRoom = track.hasRoomFor(kind);
         const HeardValue amount = hasRoom ? amounts[each] : HeardValue{};
         if (isFirstBlock || place.isClosed()) // Nobody hears a jump then.
@@ -118,13 +123,8 @@ bool EchoesOnInsert::arriveInSilence(std::size_t number, bool isQuiet)
     if (!isQuiet || !place.isInUse)
         return isQuiet;
     place.entrance.arrive();
-    for (Track& track : place.tracks) {
+    for (Track& track : place.tracks)
         track.amount.arrive();
-        if (!track.hasEchoes()) {
-            track.delay.clear();
-            track.reverb.clear();
-        }
-    }
     return std::ranges::none_of(place.tracks, &Track::isRinging);
 }
 
