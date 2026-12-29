@@ -33,7 +33,7 @@ struct Settings {
     HeardValue rate{8000};
     HeardValue jitter{0};
     HeardValue tone{70};
-    HeardValue cleanBass{0};
+    HeardValue cleanBass{HeardCrusher::noCleanBass};
     HeardValue volume{0};
 
     operator HeardCrusher() const
