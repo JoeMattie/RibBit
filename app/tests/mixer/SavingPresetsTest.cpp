@@ -25,11 +25,20 @@ struct SavingPage : PresetPage {
     }
 
     OwnEffects::List& kept(const Effect& kind = Pumper{}) { return app.ownEffects.of(kind); }
-    // Such as "Soft 20, Live/Tour 60".
+    OwnPresetNumber numberOf(const std::string& name, const Effect& kind = Pumper{})
+    {
+        const auto& all = kept(kind).all();
+        const auto found = std::ranges::find_if(all, [&](const Own& preset) { return preset.sound.name == name; });
+        REQUIRE(found != all.end());
+        return found->number;
+    }
+    // In the order in which they were saved, such as "Soft 20, Live/Tour 60".
     juce::String shownKept()
     {
+        auto presets = kept().all();
+        std::ranges::sort(presets, {}, &Own::number);
         juce::StringArray all;
-        for (const auto& preset : kept().all())
+        for (const auto& preset : presets)
             all.add((preset.folder.empty() ? "" : toText(preset.folder) + "/") + toText(preset.sound.name) + " " +
                     juce::String{std::get<Pumper>(preset.sound.settings).depth.value()});
         return all.joinIntoString(", ");
@@ -189,8 +198,7 @@ TEST_CASE("Save asks when nobody has picked the preset, or when something else i
     SUBCASE("somebody has saved something else in it")
     {
         rig.pickOwn("Hard");
-        const auto number = rig.kept().all()[1].number;
-        REQUIRE(rig.kept().replace(number, own("Hard", 80)));
+        REQUIRE(rig.kept().replace(rig.numberOf("Hard"), own("Hard", 80)));
         rig.settle();
         REQUIRE(rig.preset() == "Hard (changed)");
         why = " has changed.";
@@ -338,6 +346,29 @@ TEST_CASE("Delete takes an own preset out of the list after a question, and the 
     CHECK(rig.preset() == "No preset");
 }
 
+TEST_CASE("the question of Delete is not about a preset with the same name and number for another effect")
+{
+    SavingPage rig;
+    const Delay delay{.repeats = Repeats{83}};
+    rig.putEffect(4, delay);
+    REQUIRE(rig.kept(delay).save({{"Soft", delay}}));
+    REQUIRE(rig.numberOf("Soft", delay) == rig.numberOf("Soft"));
+    rig.pickOwn("Soft");
+    rig.pressWord("Delete");
+    REQUIRE(rig.wordButton("Really delete?") != nullptr);
+
+    rig.press(previous);
+    REQUIRE(rig.shown() == "FX 4 Delay");
+    REQUIRE(rig.preset() == "Soft");
+    CHECK(rig.wordButton("Really delete?") == nullptr);
+    rig.pressWord("Delete");
+    CHECK(rig.kept(delay).all().size() == 1);
+    letTimeGoBy(1100);
+    rig.pressWord("Really delete?");
+    CHECK(rig.kept(delay).all().empty());
+    CHECK(rig.shownKept() == asIs);
+}
+
 TEST_CASE("folders for presets can be made, renamed and deleted in the list")
 {
     SavingPage rig;
@@ -415,15 +446,4 @@ TEST_CASE("an armed note cannot be kept as a preset, so Save as says why")
     rig.acceptLine();
     CHECK(rig.typed() == "On every beat 1");
     CHECK(rig.shownKept() == asIs);
-}
-
-TEST_CASE("the folders of the files keep their names for ever, or nobody would find their presets")
-{
-    const std::vector<std::pair<Effect, std::string>> names{
-        {Delay{}, "Delay"},           {Reverb{}, "Reverb"},        {TrackFilter{}, "Filter"}, {Eq{}, "EQ"},
-        {Compressor{}, "Compressor"}, {TubeDrive{}, "Tube drive"}, {Pumper{}, "Pumper"},      {Gate{}, "Gate"},
-        {Maximizer{}, "Maximizer"}};
-    CHECK(names.size() == std::variant_size_v<Effect> - 1); // All but the empty place.
-    for (const auto& [kind, name] : names)
-        CHECK(OwnEffects::folderOf(kind) == name);
 }

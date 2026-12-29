@@ -44,6 +44,8 @@ struct TrackGroupSettings {
     Volume volume{100}; ///< After the effects that the tracks go through, and before what they send and Master.
     bool mute = false;  ///< All four are silent.
     bool solo = false;  ///< As if each of the four had it on.
+    /// For the four tracks together, after the effects that each goes through and before the volume.
+    ChainPlaces effects{};
 
     friend bool operator==(const TrackGroupSettings&, const TrackGroupSettings&) = default;
 };

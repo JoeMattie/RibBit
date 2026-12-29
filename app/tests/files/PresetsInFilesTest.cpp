@@ -66,6 +66,17 @@ TEST_CASE("own presets for effects are files, with a folder for each kind, and t
     CHECK(rig.app.ownEffects.of(Eq{}).all().empty());
 }
 
+TEST_CASE("the folders of the files keep their names for ever, or nobody would find their presets")
+{
+    const std::vector<std::pair<Effect, std::string>> names{
+        {Delay{}, "Delay"},           {Reverb{}, "Reverb"},        {TrackFilter{}, "Filter"}, {Eq{}, "EQ"},
+        {Compressor{}, "Compressor"}, {TubeDrive{}, "Tube drive"}, {Pumper{}, "Pumper"},      {Gate{}, "Gate"},
+        {Tremolo{}, "Tremolo"},       {Maximizer{}, "Maximizer"}};
+    CHECK(names.size() == std::variant_size_v<Effect> - 1); // All but the empty place.
+    for (const auto& [kind, name] : names)
+        CHECK(OwnEffects::folderOf(kind) == name);
+}
+
 TEST_CASE("closing asks about own presets that could not be written, whatever their kind")
 {
     const TwoCopies copies;

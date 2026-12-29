@@ -18,6 +18,9 @@ namespace iconsequence {
 struct OwnPlace {
     juce::File folder;
     juce::File inDocuments; // The same folder in AppFolders::homeInDocuments.
+    // For FileSaver, and for this list alone. The first one that looks there at the start goes on with the saves that a
+    // crash has cut short, and a list has to know which of its files still wait for that.
+    juce::File saves;
     int levelsBelowHome = 1;
     juce::String settings = {}; // Ends the names of the settings that are only about these files.
 };
