@@ -39,7 +39,7 @@ public:
     virtual void moveWithSound() = 0;     // Called for each picture while it is open.
 
     std::function<bool(std::string_view)> isInNote; // Whether that note changes what has this EffectSetting::id.
-    std::function<void()> beforeMove;               // For a last call of show().
+    std::function<void()> beforePress;              // For a last call of show().
 
     // For a point in the picture, which has no slider of its own and sets several things at once. They are called as in
     // EffectSetting::id. Automation leaves them alone while a hand holds the point.

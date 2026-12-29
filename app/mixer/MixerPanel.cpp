@@ -253,7 +253,7 @@ void MixerPanel::connect(mixer::LargeView& view, int place)
         connectSetting(place, each);
     for (const auto& each : view.buttons())
         connectButton(place, each);
-    view.beforeMove = [this] { showSong(); };
+    view.beforePress = [this] { showSong(); };
     view.isInNote = [this, place](std::string_view id) {
         const auto* control = mixer::controlOf(effectIn(context.editor.song(), place), id);
         return control != nullptr && context.workspace.valueInNote(ofEffect(place, *control)).has_value();

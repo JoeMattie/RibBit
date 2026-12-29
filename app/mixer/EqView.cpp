@@ -25,7 +25,7 @@ EqView::EqView(AppContext& context) : tones(context)
     curve.onTakeBack = [this] { onTakeBack(); };
     curve.onLetGo = [this] { onLetGo(); };
     curve.onRightClick = [this](int band) { onTakeOutOfNote(settingsOf(band)); };
-    curve.beforeMove = [this] { beforeMove(); };
+    curve.beforeMove = [this] { beforePress(); };
     choose(0);
     curve.setSampleRate(tones.sampleRate());
     tones.onNewDevice = [this] {
