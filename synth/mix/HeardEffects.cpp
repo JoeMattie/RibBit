@@ -127,6 +127,14 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardMaximizer::release>,
 };
 
+void takeWayIn(HeardEffect& effect, const HeardEffect& from)
+{
+    if (auto* delay = std::get_if<HeardDelay>(&effect))
+        delay->isOn = isSwitchedOn(from);
+    else if (auto* reverb = std::get_if<HeardReverb>(&effect))
+        reverb->isOn = isSwitchedOn(from);
+}
+
 } // namespace
 
 void writeToEffect(HeardEffect& effect, std::size_t control, HeardValue value)
@@ -234,6 +242,22 @@ HeardTremolo asHeard(const Tremolo& tremolo)
         .shape = valueOf(tremolo.shape),
         .stereo = valueOf(tremolo.stereo),
         .isOn = tremolo.isOn};
+}
+
+void takeWaysIn(HeardRack& rack, const HeardRack& from)
+{
+    for (std::size_t place = 0; place < rack.effects.size(); ++place) {
+        takeWayIn(rack.effects[place], from.effects[place]);
+        if (takesSends(rack.effects[place]))
+            for (std::size_t track = 0; track < rack.sends.size(); ++track)
+                rack.sends[track][place] = from.sends[track][place];
+    }
+}
+
+void takeWaysIn(HeardChain& chain, const HeardChain& from)
+{
+    for (std::size_t place = 0; place < chain.size(); ++place)
+        takeWayIn(chain[place], from[place]);
 }
 
 HeardRack rackOf(const Song& song)
