@@ -48,10 +48,14 @@ void SoundNameButton::showName(const juce::String& name, const juce::String& wha
 bool SoundNameButton::haveRoom(const juce::String& words, const juce::Font& font) const
 {
     constexpr int atTheLeft = 6;
+    const int room = getWidth() - atTheLeft - ArrowOfList::room;
+    for (const auto& word : juce::StringArray::fromTokens(words, " ", {})) // One that is too wide is a line as well.
+        if (juce::GlyphArrangement::getStringWidthInt(font, word) > room)
+            return false;
     juce::AttributedString text{words};
     text.setFont(font);
     juce::TextLayout layout;
-    layout.createLayout(text, static_cast<float>(getWidth() - atTheLeft - ArrowOfList::room));
+    layout.createLayout(text, static_cast<float>(room));
     return layout.getNumLines() <= 2;
 }
 

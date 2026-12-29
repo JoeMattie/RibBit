@@ -740,7 +740,8 @@ TEST_CASE("pictures of the row that says where an effect goes, beside the longes
     };
     choose("Thin and bright", std::get<Identity>(longest->id));
     for (const std::string name :
-         {"My favourite chorus lead", "Long tail for the last chorus and ending"}) { // No name can be longer.
+         {"My favourite chorus lead", "Countermelodies", "Electroacoustically", // One word goes into one line.
+          "Long tail for the last chorus and ending"}) {                         // No name can be longer.
         REQUIRE(own.save({{name, longest->settings}}));
         const auto saved = std::ranges::find(own.all(), name, [](const auto& each) { return each.sound.name; });
         choose(name, rig.app.ownEffects.pick(saved->number, longest->settings));

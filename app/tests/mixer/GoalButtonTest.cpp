@@ -177,4 +177,7 @@ TEST_CASE("a long name of a preset keeps its remark in the narrow box, and the t
     CHECK(shown.startsWith("Long tail for the last"));
     CHECK(shown.endsWith(juce::String::fromUTF8("\xe2\x80\xa6 (changed)")));
     CHECK(rig.inRow("Preset: ").getTooltip().startsWith(longest + " (changed)"));
+    const auto oneWord = show("Electroacoustically");
+    CHECK(oneWord.startsWith("Electro"));
+    CHECK(oneWord.endsWith(juce::String::fromUTF8("\xe2\x80\xa6 (changed)")));
 }
