@@ -422,6 +422,7 @@ void MixerPanel::putInto(int place, const Effect& effect)
     if (!context.workspace.isGridHeld() && !context.workspace.refusesWhileArmed())
         context.workspace.change(mixer::isOnMaster(place) ? setMasterEffect(inItsRow, effect)
                                                           : setEffect(inItsRow, effect));
+    closeLargeViewUnlessItFits(context.editor.song()); // The keyboard may have to go to a place that the view hides.
     showOnShelf(mixer::EffectShelf::ChangedBy::hand);
     showSong();
 }
@@ -635,12 +636,34 @@ void MixerPanel::showOnShelf(mixer::EffectShelf::ChangedBy by)
 }
 
 /// An effect of Master that is taken out leaves the shelf. JUCE would give the keyboard to the first one there, and the
-/// shelf would slide to it. The plus in the strip of Master is what stands for the place then.
+/// shelf would slide to it. The plus in the strip of Master is what stands for the place then. While a large view hides
+/// that, the pedal beside the empty place is what is left near it.
 void MixerPanel::keepKeyboardAtMaster()
 {
-    for (int place = effectPlaceCount; place < allEffectPlaceCount; ++place)
-        if (mixer::kindOf(effectIn(context.editor.song(), place)) == nullptr && cards[place]->hasKeyboardFocus(true))
+    for (int place = effectPlaceCount; place < allEffectPlaceCount; ++place) {
+        if (isOnShelf(place) || !cards[place]->hasKeyboardFocus(true))
+            continue;
+        if (board.masterStrip().showsPlaces())
             board.masterStrip().focusPlace(place);
+        else
+            cards[nearestOnShelf(place)]->focusNearby();
+    }
+}
+
+/// The rack is always there, and of Master only the places with an effect.
+bool MixerPanel::isOnShelf(int place) const
+{
+    return !mixer::isOnMaster(place) || mixer::kindOf(effectIn(context.editor.song(), place)) != nullptr;
+}
+
+int MixerPanel::nearestOnShelf(int placeOnMaster) const
+{
+    for (int distance = 1;; ++distance) { // It comes to FX 8 at the latest.
+        if (const int after = placeOnMaster + distance; after < allEffectPlaceCount && isOnShelf(after))
+            return after;
+        if (isOnShelf(placeOnMaster - distance))
+            return placeOnMaster - distance;
+    }
 }
 
 void MixerPanel::showWhatIsInNote()

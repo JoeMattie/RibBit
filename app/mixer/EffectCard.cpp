@@ -1,6 +1,5 @@
 #include "EffectCard.h"
 #include "LargeView.h"
-#include "ListOfKinds.h"
 #include "PlaceOfEffect.h"
 #include "pedals/OceanReverb.h"
 #include "pedals/StereoPumper.h"
@@ -127,11 +126,11 @@ EffectCard::EffectCard(int place)
     for (auto* button : std::initializer_list<juce::Component*>{&on, &edit, &takeOut})
         button->setViewportIgnoreDragFlag(true); // Only the empty parts of the card slide the shelf.
     plus.onClick = [this, place] {
-        openListOfKinds(plus, place, [this](const EffectKind& kind) {
+        const auto isStillEmpty = [this] {
             beforePress();
-            if (isEmpty()) // Undo may have brought an effect back while the list was open.
-                onReplace(kind.usual);
-        });
+            return isEmpty();
+        };
+        list.open(plus, place, isStillEmpty, [this](const EffectKind& kind) { onReplace(kind.usual); });
     };
     addAndMakeVisible(plus);
 }
@@ -296,8 +295,19 @@ void EffectCard::focusEdit()
     button.grabKeyboardFocus();
 }
 
+void EffectCard::focusNearby()
+{
+    if (plus.isVisible())
+        return plus.grabKeyboardFocus();
+    for (const auto& each : boxes())
+        if (each.box.isShowing())
+            return each.box.grabKeyboardFocus();
+    focusEdit();
+}
+
 void EffectCard::forgetInput()
 {
+    list.close();
     for (auto* each : controls)
         each->forgetInput();
 }
