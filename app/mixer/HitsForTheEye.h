@@ -1,5 +1,6 @@
 #pragma once
 
+#include "pedals/SwingForTheEye.h"
 #include "synth/engine/LiveEngine.h"
 
 #include <array>
@@ -30,7 +31,7 @@ private:
         void follow(float share, Clock::time_point now);
         float widthAt(Clock::time_point) const;
 
-        float usual = 0;  // How loud the hits are at the moment, in decibels.
+        UsualLoudness usual;
         float before = 0; // How loud it was at the last look beside that, from 0 to 1.
         float width = 0;  // While it is open.
         std::optional<Clock::time_point> lastHit;
