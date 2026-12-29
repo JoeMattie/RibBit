@@ -573,7 +573,8 @@ TEST_CASE("all that automation can move in the mixer moves, also after an edit, 
     REQUIRE(rig.workspace.change(setEffect(2, TubeDrive{})));
     REQUIRE(rig.workspace.change(setEffect(6, Pumper{})));
     REQUIRE(rig.workspace.change(setEffect(7, TrackFilter{})));
-    const MasterPlaces onMaster{Eq{}, Tremolo{}, Reverb{}, Maximizer{}};
+    const MasterPlaces onMaster{
+        Eq{}, Tremolo{}, Reverb{}, Maximizer{}, Compressor{}, TrackFilter{}, TubeDrive{}, Delay{}};
     for (int place = 0; place < masterPlaceCount; ++place)
         REQUIRE(rig.workspace.change(setMasterEffect(place, onMaster.at(static_cast<std::size_t>(place)))));
     const auto all = changesOfAll(rig.app.editor.song());

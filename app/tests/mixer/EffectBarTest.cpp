@@ -155,19 +155,20 @@ TEST_CASE("the arrows go to each place in turn, also an empty one, and the shelf
 TEST_CASE("the row belongs to the rack on the shelf, which keeps the effect that was touched last in it")
 {
     BarPage rig;
-    rig.putOnMaster(3, Reverb{});
-    REQUIRE(rig.shown() == "Master 3 Reverb");
+    rig.putOnMaster(7, Reverb{});
+    REQUIRE(rig.shown() == "Master 7 Reverb");
     rig.clickButton("FX 1-8 rack");
     CHECK(rig.shown() == "FX 1 Delay");
     rig.clickButton(next);
     REQUIRE(rig.shown() == "FX 2 Filter");
 
     rig.clickButton("Master rack");
-    CHECK(rig.shown() == "Master 3 Reverb");
+    CHECK(rig.shown() == "Master 7 Reverb");
     rig.clickButton(next);
-    CHECK(rig.shown() == "Master 4 empty");
+    CHECK(rig.shown() == "Master 8 empty");
     CHECK_FALSE(find(rig.page, next).isEnabled());
-    for (const auto* place : {"Master 3 Reverb", "Master 2 empty", "Master 1 EQ"}) {
+    for (const auto* place : {"Master 7 Reverb", "Master 6 empty", "Master 5 empty", "Master 4 empty",
+             "Master 3 empty", "Master 2 empty", "Master 1 EQ"}) {
         rig.clickButton(previous);
         CHECK(rig.shown() == place);
     }

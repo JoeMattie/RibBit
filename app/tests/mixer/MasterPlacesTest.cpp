@@ -1,4 +1,4 @@
-// The four places for effects of Master: in its strip on the mixer, and on the shelf, where a button chooses between
+// The eight places for effects of Master: in its strip on the mixer, and on the shelf, where a button chooses between
 // them and FX 1 to 8.
 
 #include "EqRig.h"
@@ -34,7 +34,8 @@ struct MasterRig : test::RackRig {
 };
 
 const juce::StringArray ofTracks{"FX 1", "FX 2", "FX 3", "FX 4", "FX 5", "FX 6", "FX 7", "FX 8"};
-const juce::StringArray ofMaster{"Master 1", "Master 2", "Master 3", "Master 4"};
+const juce::StringArray ofMaster{"Master 1", "Master 2", "Master 3", "Master 4",
+                                 "Master 5", "Master 6", "Master 7", "Master 8"};
 
 juce::Component& placeInStrip(MasterRig& rig, const juce::String& title)
 {
@@ -224,7 +225,8 @@ TEST_CASE("the name of each place and of its effect has room on the pedal or box
 TEST_CASE("the mixer opens with FX 1 to 8, and a button shows all places of Master instead, the empty ones with a plus")
 {
     MasterRig rig;
-    rig.put(4, Reverb{});
+    for (const int place : {8, 6, 4})
+        rig.put(place, Reverb{});
     rig.put(2, Compressor{});
     rig.closeAndOpenMixer();
     CHECK(rig.namesOnShelf() == ofTracks);
@@ -236,7 +238,7 @@ TEST_CASE("the mixer opens with FX 1 to 8, and a button shows all places of Mast
     CHECK(rig.namesOnShelf() == ofMaster);
     CHECK(rig.isChosen("Master"));
     CHECK_FALSE(rig.isChosen("FX 1-8"));
-    for (const int place : {1, 2, 3, 4}) {
+    for (int place = 1; place <= masterPlaceCount; ++place) {
         CAPTURE(place);
         const auto name = "Master " + juce::String(place);
         const auto& plus = test::find(rig.card(name), "Add an effect to " + name);
@@ -511,17 +513,57 @@ TEST_CASE("a place of Master says what stands there, and whether that is off")
     CHECK(place.getTitle() == "Add an effect to Master 1");
 }
 
-TEST_CASE("the name of each kind of effect has room in a place of Master, also with the word off below it")
+TEST_CASE("the name of each kind of effect has room in a place of Master, and also with off below it for four tracks")
 {
     MasterRig rig;
-    const auto room = placeInStrip(rig, "Add an effect to Master 1").getLocalBounds().reduced(3);
     const auto font = look::font::label();
-    for (const auto& kind : mixer::effectKinds()) {
-        const juce::String name = kind.shortName != nullptr ? kind.shortName : kind.name;
-        CAPTURE(name);
-        CHECK(juce::GlyphArrangement::getStringWidth(font, name) <= static_cast<float>(room.getWidth()));
+    for (const auto& [place, lines] : {std::pair{"Master 8", 1.0f}, {"Tracks 1-4 FX 4", 2.0f}}) {
+        CAPTURE(place);
+        const auto room = placeInStrip(rig, juce::String{"Add an effect to "} + place).getLocalBounds().reduced(3);
+        for (const auto& kind : mixer::effectKinds()) {
+            const juce::String name = kind.shortName != nullptr ? kind.shortName : kind.name;
+            CAPTURE(name);
+            CHECK(juce::GlyphArrangement::getStringWidth(font, name) <= static_cast<float>(room.getWidth()));
+        }
+        CHECK(lines * font.getHeight() <= static_cast<float>(room.getHeight()));
     }
-    CHECK(2 * font.getHeight() <= static_cast<float>(room.getHeight()));
+}
+
+TEST_CASE("each place of Master stands beside the sends to the FX with its number, and is as high as they are")
+{
+    MasterRig rig;
+    const auto rowOf = [&](const juce::Component& box) {
+        return rig.board().getLocalArea(&box, box.getLocalBounds()).getVerticalRange();
+    };
+    for (int place = 1; place <= masterPlaceCount; ++place) {
+        CAPTURE(place);
+        const juce::String number{place};
+        CHECK(rowOf(placeInStrip(rig, "Add an effect to Master " + number)) == rowOf(rig.send(1, place)));
+    }
+}
+
+TEST_CASE("all eight places of Master can be filled from the strip, and the last effect works like the first")
+{
+    MasterRig rig;
+    const juce::StringArray kinds{"EQ",      "Compressor", "Filter", "Tube drive",
+                                  "Tremolo", "Reverb",     "Delay",  "Maximizer"};
+    for (int place = 1; place <= masterPlaceCount; ++place)
+        rig.choose(kinds[place - 1], place);
+    test::letTimeGoBy(1000);
+    CHECK(rig.isWhole("Master 8"));
+    rig.setting(8, "Maximizer Loudness").setValue(19, juce::sendNotificationSync);
+    rig.settle();
+    CHECK(rig.effect(8) == Effect{Maximizer{.loudness = MaximizerLoudness{19}}});
+    CHECK(rig.effect(7) == Effect{Delay{}});
+
+    const Song before = rig.song();
+    test::find(*rig.panel, "Remove Master 8").onClick();
+    rig.settle();
+    CHECK(rig.effect(8) == Effect{NoEffect{}});
+    CHECK(placeInStrip(rig, "Add an effect to Master 8").isVisible());
+    rig.app.workspace.undo();
+    rig.settle();
+    CHECK(rig.song() == before);
 }
 
 TEST_CASE("a Maximizer is in the list of Master, and not in that of FX 1 to 8, where it would come too late")

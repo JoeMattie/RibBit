@@ -69,6 +69,7 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"master.effect.2.eq.band.2.gain", 3.5}}) == "Master 2 EQ, band 2 Gain = +3.5 dB");
     CHECK(linesOf({{"master.effect.4.maximizer.loudness", 6.0}}) == "Master 4 Maximizer, Loudness = +6.0 dB");
     CHECK(linesOf({{"master.effect.1.delay.on", off}}) == "Master 1 Delay = Off");
+    CHECK(linesOf({{"master.effect.8.delay.volume", 40.0}}) == "Master 8 Delay, Volume = 40%");
     CHECK(linesOf({{"group.2.effect.1.eq.band.2.gain", 3.5}}) == "Tracks 5-8 FX 1 EQ, band 2 Gain = +3.5 dB");
     CHECK(linesOf({{"group.4.effect.4.gate.on", off}}) == "Tracks 13-16 FX 4 Gate = Off");
     CHECK(linesOf({{"effect.6.gate.hold_ms", 120.0}}) == "FX 6 Gate, Hold = 120 ms");
@@ -88,7 +89,7 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.2.eq.band.2.type", pass}}) == "FX 2, a control of a newer version = pass");
     CHECK(linesOf({{"effect.2.eq.band.6.gain", 4.0}}) == "FX 2, a control of a newer version = 4");
     CHECK(linesOf({{"master.effect.2.chorus.volume", 40.0}}) == "Master 2, a control of a newer version = 40");
-    CHECK(linesOf({{"master.effect.5.delay.volume", 40.0}}) == "Something of a newer version = 40");
+    CHECK(linesOf({{"master.effect.9.delay.volume", 40.0}}) == "Something of a newer version = 40");
     CHECK(linesOf({{"effect 1", never}}) == "Something of a newer version = never");
 }
 
