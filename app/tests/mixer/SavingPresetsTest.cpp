@@ -353,6 +353,8 @@ TEST_CASE("the question of Delete is not about a preset with the same name and n
     rig.putEffect(4, delay);
     REQUIRE(rig.kept(delay).save({{"Soft", delay}}));
     REQUIRE(rig.numberOf("Soft", delay) == rig.numberOf("Soft"));
+    rig.press(next); // The Delay has come into view.
+    REQUIRE(rig.shown() == "FX 5 Pumper");
     rig.pickOwn("Soft");
     rig.pressWord("Delete");
     REQUIRE(rig.wordButton("Really delete?") != nullptr);
