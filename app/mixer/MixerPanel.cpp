@@ -1,5 +1,6 @@
 #include "MixerPanel.h"
 #include "../synth/ToText.h"
+#include "core/edit/EffectGoalCommands.h"
 #include "core/edit/MoveEffect.h"
 #include "synth/engine/SongAutomation.h"
 
@@ -13,7 +14,8 @@ using mixer::effectIn;
 
 namespace {
 constexpr double longestWithoutSound = 0.3; // In seconds. Even large blocks come far sooner after each other.
-const juce::String pumpViewSetting = "mixer.pumpersShowTheSound"; // Without it, they show the frogs.
+const juce::String viewSetting = "mixer.viewOfPumpers";
+const juce::String olderViewSetting = "mixer.pumpersShowTheSound"; // Or the frogs. There were only two.
 
 bool isMakingSound(const LiveEngine& engine, LiveEngine::Clock::time_point now)
 {
@@ -122,11 +124,11 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
         showEffect(place);
     };
     board.onWayBack = [this] { closeLargeView(); };
-    for (const auto rack : allRacks)
-        if (auto* places = board.placesOf(rack)) {
-            places->beforePutIn = [this] { showSong(); }; // The news of a change may still be on its way.
-            places->onPutIn = [this](int place, const Effect& effect) { putIntoStrip(place, effect); };
-        }
+    for (const auto rack : allRacks) {
+        auto& places = board.placesOf(rack);
+        places.beforePutIn = [this] { showSong(); }; // The news of a change may still be on its way.
+        places.onPutIn = [this](int place, const Effect& effect) { putIntoColumn(place, effect); };
+    }
     drag.onMove = [this](const mixer::DraggedEffect* effect) { showDrag(effect); };
     drag.onDrop = [this](int from, int to) { drop(from, to); };
     drag.onPointer = [this](juce::Point<float> onScreen) { reach.pointAt(onScreen); };
@@ -141,6 +143,8 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
         showEffect(place);
     };
     effectBar.onPreset = [this] { showPresets(!presets.isVisible()); };
+    effectBar.goalButton().beforeChoice = [this] { showSong(); };
+    effectBar.goalButton().onChoose = [this](int place, const EffectGoal& goal) { send(place, goal); };
     effectBar.onStepPreset = [this](int direction) { stepPreset(direction); };
     addChildComponent(presets);
     presets.onChange = [this] { presetHasChanged(); };
@@ -295,7 +299,7 @@ void MixerPanel::addCard(int place)
     card->onEdit = [this, place] { openOrClose(place); };
     card->showsLessMovement = [this] { return showsLessMovement(); };
     card->onView = [this] { changeViewOfPumpers(); };
-    card->showPump(context.settings.getBoolValue(pumpViewSetting));
+    card->showView(viewOfPumpers());
     card->onRightClickEdit = [this, place] {
         const auto& effect = effectIn(context.editor.song(), place);
         return context.workspace.takeOutOfNote(ofOtherBands(place, effect, bandShownAt(place)));
@@ -537,8 +541,8 @@ void MixerPanel::openLargeView(int place)
             connectSetting(place, each);
         connect(*view, place);
     }
-    if (board.nameWithFocus())
-        cards[place]->focusEdit(); // The names of all other effects make room for the picture.
+    if (board.hasFocusAtPlaces())
+        cards[place]->focusEdit(); // They make room for the picture.
     open.emplace(OpenView{*view, *kind, place});
     touch(place);
     view->open(place);
@@ -770,13 +774,21 @@ void MixerPanel::putInto(int place, const Effect& effect)
 }
 
 /// On the shelf, JUCE hands the keyboard from a plus to the new pedal in its place. This plus stands far from it.
-void MixerPanel::putIntoStrip(int place, const Effect& effect)
+void MixerPanel::putIntoColumn(int place, const Effect& effect)
 {
-    const bool hadKeyboard = board.placesOf(rackOf(place))->hasFocusAt(place);
+    const bool hadKeyboard = board.placesOf(rackOf(place)).hasFocusAt(place);
     putInto(place, effect);
     const bool isThere = effectIn(context.editor.song(), place) == effect;
     if (hadKeyboard && isThere && cards[place]->isShowing()) // An armed note or a held grid can have refused it.
         cards[place]->grabKeyboardFocus();
+}
+
+void MixerPanel::send(int place, const EffectGoal& goal)
+{
+    // While a finger holds the grid, a second one must not change the song.
+    if (!context.workspace.isGridHeld() && !context.workspace.refusesWhileArmed())
+        context.workspace.change(setEffectGoal(place, goal));
+    showSong();
 }
 
 std::optional<mixer::EffectDrag::Grip> MixerPanel::gripOf(const juce::MouseEvent& press)
@@ -1255,12 +1267,24 @@ void MixerPanel::followRounds(LiveEngine::Clock::time_point now)
 }
 
 // One choice for all of them, and only on this computer.
+mixer::ViewOfPumper MixerPanel::viewOfPumpers() const
+{
+    const auto& settings = context.settings;
+    const auto chosen = settings.getValue(viewSetting);
+    for (const auto& each : mixer::viewsOfPumper)
+        if (chosen == each.id)
+            return each.view;
+    if (settings.containsKey(olderViewSetting) && !settings.getBoolValue(olderViewSetting))
+        return mixer::ViewOfPumper::frogs;
+    return mixer::viewsOfPumper.front().view;
+}
+
 void MixerPanel::changeViewOfPumpers()
 {
-    const bool showsPump = !context.settings.getBoolValue(pumpViewSetting);
-    context.settings.setValue(pumpViewSetting, showsPump);
+    const auto& next = mixer::viewAfter(viewOfPumpers());
+    context.settings.setValue(viewSetting, next.id);
     for (auto* card : cards)
-        card->showPump(showsPump);
+        card->showView(next.view);
 }
 
 /// What Undo changes in another rack comes into view as well, unless the large view shows it already.
@@ -1275,7 +1299,6 @@ void MixerPanel::showOnShelf(mixer::EffectShelf::ChangedBy by)
             return showEffect(static_cast<int>(*changed));
     }
     shelf.show(effects, by);
-    linkNames();
     touch(changed ? static_cast<int>(*changed) : openEffect.place()); // It can be of another kind now.
 }
 
@@ -1290,28 +1313,16 @@ void MixerPanel::showRack(Rack rack)
     shelf.showRack(rack, mixer::allEffectsOf(context.editor.song()), onShelf(rack).position);
     openEffect.showRack(rack);
     board.showRack(rack);
-    linkNames();
     touch(openEffect.place());
 }
 
 /// A large view of another effect stays open.
 void MixerPanel::showEffect(int place)
 {
-    const bool hadKeyboard = board.nameWithFocus() == place;
     if (rackOf(place) != shelf.rack())
         showRack(rackOf(place));
     touch(place);
     shelf.glideTo(static_cast<size_t>(place));
-    if (hadKeyboard && !board.nameWithFocus()) // Its rack fits, so the names are no links any more.
-        cards[place]->focusNearby();
-}
-
-void MixerPanel::linkNames()
-{
-    const bool areLinks = shelf.rack() != Rack::tracks || shelf.canSlide();
-    if (!areLinks && board.nameWithFocus())
-        racks.focusChosen(); // Before the name goes, or JUCE would give the keyboard to a send.
-    board.linkNames(areLinks);
 }
 
 void MixerPanel::showWhatIsInNote()
@@ -1359,7 +1370,6 @@ void MixerPanel::resized()
     racks.setBounds(getLocalBounds().withWidth(mixer::RackChoice::width()));
     shelf.setBounds(getLocalBounds().withTrimmedLeft(racks.getWidth() + besideRacks));
     presets.setBounds(shelf.getBounds());
-    linkNames();
 }
 
 } // namespace iconsequence

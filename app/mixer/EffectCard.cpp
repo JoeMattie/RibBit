@@ -170,7 +170,8 @@ void EffectCard::show(const Effect& effect)
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
-    const bool showsNoSettings = hasNeedle() || (hasStereo() && !sound.showsPump) || hasDoors() || hasRacer();
+    const bool showsFrogs = hasStereo() && sound.view == ViewOfPumper::frogs;
+    const bool showsNoSettings = hasNeedle() || showsFrogs || hasDoors() || hasRacer();
     const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
     if (before.index() != effect.index())
         changeKind();
@@ -244,16 +245,16 @@ void EffectCard::showSquashed(float decibels)
 void EffectCard::danceTo(std::optional<int> halfSteps)
 {
     const bool isNew = std::exchange(sound.halfSteps, halfSteps) != halfSteps;
-    if (isNew && hasStereo() && !sound.showsPump && isSwitchedOn(shown) && pedal != nullptr)
+    if (isNew && hasStereo() && sound.view == ViewOfPumper::frogs && isSwitchedOn(shown) && pedal != nullptr)
         repaint(pedal->screen);
 }
 
-void EffectCard::showPump(bool isPump)
+void EffectCard::showView(ViewOfPumper view)
 {
-    sound.showsPump = isPump;
+    sound.view = view;
     for (const auto* each : controls)
         if (auto* parts = each->partsOfPedal())
-            parts->showView(isPump);
+            parts->showView(view);
     if (hasStereo() && pedal != nullptr)
         repaint(pedal->screen);
 }
@@ -268,7 +269,7 @@ void EffectCard::glow(float strength)
 void EffectCard::showRound(const HeardRound::Picture& round)
 {
     const bool isNew = std::exchange(sound.round, round) != round;
-    if (isNew && hasStereo() && sound.showsPump && isSwitchedOn(shown) && pedal != nullptr)
+    if (isNew && hasStereo() && sound.view == ViewOfPumper::pump && isSwitchedOn(shown) && pedal != nullptr)
         repaint(pedal->screen);
 }
 
