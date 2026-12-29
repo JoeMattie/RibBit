@@ -180,12 +180,12 @@ public:
 
     /// Replaces what is in `out`, which may be of any length.
     /// `times` learns when each step plays. `lastCommand` is the number of the last command from add().
-    /// The click of the metronome is added to `clicks` if there is such a block, which is as long as `out`.
+    /// The click of the metronome is added to the block of `clicks` if there is one, which is as long as `out`.
     Levels render(const PlayableSong& song,
         StereoBlock out,
         StepTimes* times = nullptr,
         std::uint64_t lastCommand = 0,
-        std::optional<StereoBlock> clicks = std::nullopt);
+        const std::optional<ClicksApart>& clicks = std::nullopt);
 
     /// Carries out the commands that wait, and says in how many frames the next step begins. Empty while nothing plays.
     /// What is added after this still counts from the beginning of the next render(), which has to be for this song.
@@ -259,7 +259,7 @@ private:
         StereoBlock out,
         StepTimes* times,
         std::uint64_t lastCommand,
-        const std::optional<StereoBlock>& clicks);
+        const std::optional<ClicksApart>& clicks);
     bool followAutomation(const PlayableSong& song, int frameCount, bool stepHasBegun);
     std::optional<PlaceInPattern> placeSince(const Song& song, int framesAgo) const;
     MixSettings mixToHear(const PlayableSong& song, int frameCount, bool isAutomated);
