@@ -6,12 +6,12 @@ namespace iconsequence::mixer {
 
 // What a person can set about one band of an EQ.
 struct EqBandSettings {
-    EffectSetting type, frequency, gain, q, slope;
+    EffectSetting type, frequency, gain, q, slope, shift;
 };
 
 const std::array<EqBandSettings, Eq::bandCount>& eqBandSettings();
 
-// The same for the pedal, with all bands in each row. The names are shorter there. Slope is not on it yet.
+// The same for the pedal, with all bands in each row. The names are shorter there. Slope and Shift are not on it yet.
 std::vector<EffectRow> eqRows();
 
 // So many steps of the box for Q further up, or down below 0.

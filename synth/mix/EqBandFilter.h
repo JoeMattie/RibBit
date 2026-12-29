@@ -51,7 +51,7 @@ private:
     bool isStill() const;
     bool changesSound() const;
     std::size_t filtersInUse() const;
-    EqFilters design(double octaves, double decibels, double octavesOfQ) const;
+    EqFilters design(double octaves, double decibels, double octavesOfQ, double shiftNow) const;
     void tuneThoseThatComeIn();
     void goTo(const EqFilters& wanted, float shareOfChange);
 
@@ -80,6 +80,7 @@ private:
     SmoothGain tuning; ///< In octaves, as one hears it.
     SmoothGain gain;   ///< In decibels.
     SmoothGain width;  ///< Q in octaves.
+    SmoothGain shift;
     SmoothGain change; ///< From 0 to 1 after another type or slope was chosen.
     std::size_t countBeforeChange = 0;
 

@@ -19,6 +19,11 @@ struct Analogue {
     double hertz;
     double decibels;
     double q;
+    double shift = 0;
+
+    /// By how much the poles of a shelf are sharper than its Q says, and its zeros less sharp. The poles make the hill
+    /// beside its edge and the zeros the valley. More gain makes both larger, and so the shift.
+    double sharperPoles() const { return std::pow(10, std::abs(decibels) / 40 * shift); }
 
     /// How much louder this tone gets, as the square of its amplitude.
     double powerAt(double tone) const
@@ -26,13 +31,14 @@ struct Analogue {
         const std::complex<double> s(0, tone / hertz);
         const double a = std::pow(10, decibels / 40);
         const double width = std::sqrt(a) / q;
+        const double sharper = sharperPoles();
         switch (type) {
         case Type::bell:
             return std::norm((s * s + s * (a / q) + 1.0) / (s * s + s / (a * q) + 1.0));
         case Type::lowShelf:
-            return std::norm(a * (s * s + s * width + a) / (a * s * s + s * width + 1.0));
+            return std::norm(a * (s * s + s * width * sharper + a) / (a * s * s + s * width / sharper + 1.0));
         case Type::highShelf:
-            return std::norm(a * (a * s * s + s * width + 1.0) / (s * s + s * width + a));
+            return std::norm(a * (a * s * s + s * width * sharper + 1.0) / (s * s + s * width / sharper + a));
         case Type::highPass:
             return std::norm(s * s / (s * s + s / q + 1.0));
         case Type::lowPass:
@@ -69,7 +75,7 @@ Biquad withPoles(double hertz, double q, double sampleRate)
 // and the rest is chosen so that the gain is right at 0 Hz, at the frequency of the band and at half the sample rate.
 // Between these, a high band still sounds a little different at 44.1 and at 96 kHz: by 0.4 dB for a high shelf as in a
 // new EQ, by 3.1 dB for a bell of 18 dB at 20 kHz with a Q of 0.7, and by 4.4 dB for a shelf of 18 dB at 8 kHz with a
-// Q of 10.
+// Q of 10. All of the shift makes it 1.4 dB for a shelf of 12 dB at 8 kHz with a Q of 1.
 Biquad matched(const Analogue& wanted, double sampleRate)
 {
     // The formulas fit a bell and a low shelf that lift, and a high shelf that lowers. The opposite is the same filter
@@ -78,8 +84,10 @@ Biquad matched(const Analogue& wanted, double sampleRate)
     const bool isUndone = (isBellOrLow && wanted.decibels < 0)
         || (wanted.type == Type::highShelf && wanted.decibels > 0);
     Analogue filter = wanted;
-    if (isUndone)
+    if (isUndone) { // Then the poles become the zeros.
         filter.decibels = -wanted.decibels;
+        filter.shift = -wanted.shift;
+    }
 
     const double a = std::pow(10, filter.decibels / 40);
     double poleHertz = filter.hertz;
@@ -90,6 +98,8 @@ Biquad matched(const Analogue& wanted, double sampleRate)
         poleHertz /= std::sqrt(a);
     else if (filter.type == Type::highShelf)
         poleHertz *= std::sqrt(a);
+    if (hasShift(filter.type))
+        poleQ *= filter.sharperPoles();
     Biquad result = withPoles(poleHertz, poleQ, sampleRate);
 
     const double high = std::pow(std::sin(std::numbers::pi * filter.hertz / sampleRate), 2);
@@ -245,7 +255,8 @@ EqFilters designEqBand(const EqShape& wanted, double sampleRate)
     case Type::highShelf:
         break;
     }
-    return {.all = {stable(matched({shape.type, shape.hertz, shape.decibels, shape.q}, sampleRate))}, .count = 1};
+    const Analogue single{shape.type, shape.hertz, shape.decibels, shape.q, shape.shift};
+    return {.all = {stable(matched(single, sampleRate))}, .count = 1};
 }
 
 EqCoefficients designFilter(EqBand::Type type, double hertz, double decibels, double q, double sampleRate)
@@ -266,7 +277,8 @@ EqResponse::EqResponse(const HeardEq& eq, double sampleRateToUse)
                                 .hertz = band.frequency.now,
                                 .decibels = band.gain.now,
                                 .q = band.q.now,
-                                .slope = band.slope},
+                                .slope = band.slope,
+                                .shift = band.shift.now},
             sampleRate);
     });
 }

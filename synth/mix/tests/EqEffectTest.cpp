@@ -41,6 +41,13 @@ HeardEqBand band(Type type, float hertz, float decibels, float q, Slope slope = 
     return {.type = type, .frequency = {hertz}, .gain = {decibels}, .q = {q}, .slope = slope};
 }
 
+HeardEqBand shelf(Type type, float hertz, float decibels, float q, float shift)
+{
+    HeardEqBand result = band(type, hertz, decibels, q);
+    result.shift = {shift};
+    return result;
+}
+
 HeardEq withBand(std::size_t number, const HeardEqBand& wanted, HeardEq eq = asHeard(Eq{}))
 {
     eq.bands[number] = wanted;
@@ -203,7 +210,9 @@ TEST_CASE("every tone gets exactly as loud as the curve says")
         withBand(2, band(Type::highPass, 100, 0, 0.7f, Slope::of48)),
         withBand(1, band(Type::lowPass, 9000, 0, 2, Slope::of36)),
         withBand(4, band(Type::bandPass, 900, 0, 0.4f, Slope::of24)),
-        withBand(0, band(Type::bandPass, 1100, 0, 0.3f, Slope::of48))};
+        withBand(0, band(Type::bandPass, 1100, 0, 0.3f, Slope::of48)),
+        withBand(3, shelf(Type::lowShelf, 700, 12, 0.7f, 1)), withBand(0, shelf(Type::highShelf, 1100, 9, 2, -0.6f)),
+        withBand(4, shelf(Type::highShelf, 5000, -18, 1, 1))};
     const std::array tones{40.0, 60.0, 110.0, 250.0, 700.0, 1100.0, 1300.0, 3000.0, 5000.0, 9000.0, 14000.0, 17000.0};
     for (const double rate : {44100.0, 48000.0, 96000.0})
         for (std::size_t number = 0; number < eqs.size(); ++number) {
@@ -314,6 +323,13 @@ TEST_CASE("nothing clicks while a hand throws a band about")
             return withBand(1, band(Type::bell, 110, decibels, q));
         };
     }
+    SUBCASE("in shift")
+    {
+        somewhere = [&] {
+            const float shift = static_cast<float>(dice() % 201) / 100 - 1;
+            return withBand(1, shelf(Type::lowShelf, 150, 12, 1, shift));
+        };
+    }
     SUBCASE("in type and slope")
     {
         somewhere = [&] {
@@ -393,6 +409,30 @@ TEST_CASE("a band that automation slides is there in time, and one that a hand m
     };
     CHECK(levelSoonAfter(true) > 11);
     CHECK(levelSoonAfter(false) < 5);
+}
+
+TEST_CASE("a shift that automation slides is there in time")
+{
+    // Another gain on the tone. It is there within a few milliseconds, and a hand would take 20.
+    const HeardEqBand hill = shelf(Type::lowShelf, 1000, 12, 0.7f, 1);
+    const double there = EqResponse(withBand(2, hill), sampleRate).gainAt(700);
+    const double before
+        = EqResponse(withBand(2, shelf(Type::lowShelf, 1000, 12, 0.7f, -1)), sampleRate).gainAt(700);
+    REQUIRE(there > before + 6);
+    for (const bool slides : {true, false}) {
+        CAPTURE(slides);
+        EqEffect effect(sampleRate);
+        Tracks tracks(0.15);
+        fillWithTone(tracks.blocks()[0], 700, sampleRate, 0.1);
+        run(effect, tracks, [&](int frame) {
+            HeardEqBand wanted = hill;
+            wanted.shift = {frame < 4800 ? -1.0f : 1.0f, slides};
+            effect.follow(withBand(2, wanted), allTracks(full));
+        });
+        const double soonAfter = level(tracks.left(0).subspan(4800 + 144, 206)) + 20; // From 3 to 7 ms later.
+        CHECK((soonAfter > there - 1) == slides);
+        CHECK(std::abs(level(tracks.left(0).last(480)) + 20 - there) < 0.3);
+    }
 }
 
 TEST_CASE("settings that change while no track goes through count at once")
@@ -476,6 +516,16 @@ TEST_CASE("a setting outside its range counts as the nearest one in it")
     CHECK(soundOf(1000, 12, 0) == soundOf(1000, 12, 0.3f));
     CHECK(soundOf(1000, 12, 1000) == soundOf(1000, 12, 10));
     CHECK(soundOf(nan, nan, nan) == soundOf(20, -18, 0.3f));
+    const auto soundOfShelf = [](float shift) {
+        EqEffect effect(sampleRate);
+        Tracks tracks(0.1);
+        fillWithNoise(tracks);
+        run(effect, tracks, withBand(1, shelf(Type::highShelf, 1000, 12, 1, shift)));
+        return tracks.all();
+    };
+    CHECK(soundOfShelf(infinite) == soundOfShelf(1));
+    CHECK(soundOfShelf(-3) == soundOfShelf(-1));
+    CHECK(soundOfShelf(nan) == soundOfShelf(-1));
 }
 
 TEST_CASE("what starts anew sounds the same, whatever came before")
@@ -494,7 +544,7 @@ TEST_CASE("what starts anew sounds the same, whatever came before")
     CHECK(soundAfter(7) == soundAfter(0));
 }
 
-TEST_CASE("after a change of type and slope, an EQ sounds exactly like one that always had it")
+TEST_CASE("after a change of type, slope and shift, an EQ sounds exactly like one that always had it")
 {
     std::mt19937 dice(5);
     for (const Type first : allTypes)
@@ -505,8 +555,10 @@ TEST_CASE("after a change of type and slope, an EQ sounds exactly like one that 
             const float decibels = static_cast<float>(dice() % 37) - 18;
             const std::size_t number = dice() % 5;
             const Slope firstSlope = allSlopes[dice() % 4], secondSlope = allSlopes[dice() % 4];
-            const HeardEq before = withBand(number, band(first, hertz, decibels, 1, firstSlope));
-            const HeardEq after = withBand(number, band(second, hertz, decibels, 1, secondSlope));
+            HeardEq before = withBand(number, band(first, hertz, decibels, 1, firstSlope));
+            HeardEq after = withBand(number, band(second, hertz, decibels, 1, secondSlope));
+            before.bands[number].shift = {static_cast<float>(dice() % 3) - 1};
+            after.bands[number].shift = {static_cast<float>(dice() % 3) - 1};
             EqEffect changed(sampleRate), usual(sampleRate);
             Tracks nothing(0.05), one(0.02), other(0.02);
             changed.follow(before, allTracks(full));
@@ -744,8 +796,9 @@ TEST_CASE("the narrowest and loudest bands never grow by themselves, however fas
             const float hertz = dice() % 2 == 0 ? 20.0f : 20000.0f;
             const std::size_t number = dice() % 5;
             const Type type = dice() % 2 == 0 ? Type::bell : allTypes[dice() % allTypes.size()];
-            effect.follow(
-                withBand(number, band(type, hertz, 18, 10, allSlopes[dice() % 4])), allTracks(full));
+            HeardEqBand wanted = band(type, hertz, 18, 10, allSlopes[dice() % 4]);
+            wanted.shift = {static_cast<float>(dice() % 3) - 1};
+            effect.follow(withBand(number, wanted), allTracks(full));
         };
         run(effect, tracks, somewhere, static_cast<int>(rate / 200));
         const std::span<const float> sound = tracks.left(0);
@@ -775,6 +828,7 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
                 const Slope slope = allSlopes[dice() % 4];
                 one = band(type, hertz, decibels, 0.3f + static_cast<float>(dice() % 90) / 10, slope);
                 one.frequency.slides = dice() % 2 == 0;
+                one.shift = {static_cast<float>(dice() % 201) / 100 - 1};
             }
             Amounts amounts{};
             const bool isUsed = dice() % 3 != 0;

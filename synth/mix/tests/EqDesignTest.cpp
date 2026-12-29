@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <random>
+#include <vector>
 
 using namespace iconsequence;
 
@@ -21,6 +22,13 @@ HeardEq onlyBand(
     HeardEq eq = asHeard(Eq{});
     eq.bands[number] = {
         .type = type, .frequency = {hertz}, .gain = {decibels}, .q = {q}, .slope = slope};
+    return eq;
+}
+
+HeardEq onlyShelf(Type type, float hertz, float decibels, float q, float shift)
+{
+    HeardEq eq = onlyBand(2, type, hertz, decibels, q);
+    eq.bands[2].shift = {shift};
     return eq;
 }
 
@@ -40,6 +48,7 @@ TEST_CASE("the settings of a song are heard in decibels and with their decimals"
     Eq eq;
     eq.bands[2] = {.type = Type::bell, .frequency = EqFrequency{440}, .gain = EqGain{-13}, .q = EqQ{25}};
     eq.bands[3].slope = Slope::of36;
+    eq.bands[3].shift = EqShift{-50};
     eq.isOn = false;
     const HeardEq heard = asHeard(eq);
     CHECK(heard.bands[2].frequency.now == 440);
@@ -48,6 +57,8 @@ TEST_CASE("the settings of a song are heard in decibels and with their decimals"
     CHECK(heard.bands[4].type == Type::highShelf);
     CHECK(heard.bands[3].slope == Slope::of36);
     CHECK(heard.bands[4].slope == Slope::of12);
+    CHECK(heard.bands[3].shift.now == -0.5f);
+    CHECK(heard.bands[4].shift.now == 0);
     CHECK_FALSE(heard.isOn);
 }
 
@@ -145,6 +156,72 @@ TEST_CASE("without resonance, a pass is even up to its frequency, and more so th
     }
 }
 
+TEST_CASE("the shift of a shelf gives it a hill above its louder side or a valley below its softer one")
+{
+    struct Case {
+        float decibels, shift;
+        double highest, lowest;
+    };
+    const std::vector<Case> all{{12, 0, 12, 0}, {12, 1, 19, 0}, {12, -1, 12, -7}, {-12, 0, 0, -12}, {-12, 1, 7, -12},
+        {-12, -1, 0, -19}};
+    for (const Type type : {Type::lowShelf, Type::highShelf})
+        for (const Case& each : all) {
+            CAPTURE(static_cast<int>(type));
+            CAPTURE(each.decibels);
+            CAPTURE(each.shift);
+            const HeardEq eq = onlyShelf(type, 700, each.decibels, 0.7f, each.shift);
+            double highest = -100, lowest = 100;
+            for (double hertz = 20; hertz < 20000; hertz *= 1.02) {
+                highest = std::max(highest, gainOf(eq, hertz));
+                lowest = std::min(lowest, gainOf(eq, hertz));
+            }
+            CHECK(std::abs(highest - each.highest) < 0.3);
+            CHECK(std::abs(lowest - each.lowest) < 0.3);
+            // Far from the edge, nothing has changed.
+            const double shelf = type == Type::lowShelf ? 20 : 20000;
+            CHECK(std::abs(gainOf(eq, shelf) - each.decibels) < 0.1);
+            CHECK(std::abs(gainOf(eq, 400000 / shelf)) < 0.1);
+        }
+}
+
+TEST_CASE("a shelf with half of the shift lies between, and one with 0 dB changes nothing")
+{
+    for (const Type type : {Type::lowShelf, Type::highShelf}) {
+        CAPTURE(static_cast<int>(type));
+        double before = -100;
+        for (const float shift : {-1.0f, -0.5f, 0.0f, 0.5f, 1.0f}) {
+            CAPTURE(shift);
+            const double onTheHill = gainOf(onlyShelf(type, 700, 9, 1, shift), type == Type::lowShelf ? 541 : 906);
+            CHECK(onTheHill > before + 1);
+            before = onTheHill;
+            for (const double hertz : {30.0, 541.0, 700.0, 906.0, 12000.0})
+                CHECK(std::abs(gainOf(onlyShelf(type, 700, 0, 1, shift), hertz)) < 0.001);
+        }
+    }
+}
+
+TEST_CASE("a shelf with a shift undoes the opposite one")
+{
+    for (const Type type : {Type::lowShelf, Type::highShelf})
+        for (const float shift : {-1.0f, 0.3f, 1.0f})
+            for (const double hertz : {30.0, 541.0, 700.0, 906.0, 12000.0}) {
+                CAPTURE(static_cast<int>(type));
+                CAPTURE(shift);
+                CAPTURE(hertz);
+                const double lifted = gainOf(onlyShelf(type, 700, 9, 1, shift), hertz);
+                CHECK(std::abs(lifted + gainOf(onlyShelf(type, 700, -9, 1, -shift), hertz)) < 0.001);
+            }
+}
+
+TEST_CASE("a shift counts for nothing in a band that is no shelf")
+{
+    for (const Type type : {Type::off, Type::bell, Type::lowPass, Type::highPass, Type::bandPass}) {
+        CAPTURE(static_cast<int>(type));
+        for (const double hertz : {30.0, 350.0, 700.0, 1400.0, 12000.0})
+            CHECK(gainOf(onlyShelf(type, 700, 9, 1.5f, 1), hertz) == gainOf(onlyShelf(type, 700, 9, 1.5f, 0), hertz));
+    }
+}
+
 TEST_CASE("a slope counts for nothing in a bell, a shelf and a band that is off")
 {
     for (const Type type : {Type::off, Type::bell, Type::lowShelf, Type::highShelf}) {
@@ -226,6 +303,24 @@ TEST_CASE("a steep pass sounds alike at 44.1 and at 96 kHz as far as one hears w
             }
 }
 
+TEST_CASE("a high shelf with a shift sounds alike at 44.1 and at 96 kHz")
+{
+    for (const Type type : {Type::lowShelf, Type::highShelf})
+        for (const float hertzOfBand : {8000.0f, 12000.0f, 16000.0f})
+            for (const float decibels : {-12.0f, 12.0f})
+                for (const float shift : {-1.0f, 1.0f}) {
+                    CAPTURE(static_cast<int>(type));
+                    CAPTURE(hertzOfBand);
+                    CAPTURE(decibels);
+                    CAPTURE(shift);
+                    const HeardEq eq = onlyShelf(type, hertzOfBand, decibels, 1, shift);
+                    double furthest = 0;
+                    for (double hertz = 20; hertz < 16000; hertz *= 1.05)
+                        furthest = std::max(furthest, std::abs(gainOf(eq, hertz, 44100) - gainOf(eq, hertz, 96000)));
+                    CHECK(furthest < 1.5);
+                }
+}
+
 TEST_CASE("every setting gives a stable filter, at any sample rate")
 {
     std::mt19937 dice(1);
@@ -240,8 +335,9 @@ TEST_CASE("every setting gives a stable filter, at any sample rate")
                 const double hertz = from(20, 20000); // Not in the call, where each compiler has an order of its own.
                 const double q = from(0.3, 10);
                 const Slope slope = allSlopes[dice() % allSlopes.size()];
+                const double shift = static_cast<double>(dice() % 201) / 100 - 1;
                 const EqFilters filters = designEqBand(
-                    {.type = type, .hertz = hertz, .decibels = decibels, .q = q, .slope = slope}, rate);
+                    {.type = type, .hertz = hertz, .decibels = decibels, .q = q, .slope = slope, .shift = shift}, rate);
                 unstable += filters.count == filterCountOf(type, slope) ? 0 : 1;
                 for (std::size_t number = 0; number < filters.count; ++number) {
                     const EqCoefficients& filter = filters.all[number];

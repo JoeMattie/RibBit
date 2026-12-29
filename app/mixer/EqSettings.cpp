@@ -186,13 +186,34 @@ EffectSetting slopeOfBand(const char* id)
     return setting;
 }
 
+template <size_t number>
+EffectSetting shiftOfBand(const char* id)
+{
+    EffectSetting setting{id,
+                          "Shift",
+                          "Plus makes a hill beside the frequency, minus a valley",
+                          EqShift::lowest,
+                          EqShift::highest,
+                          [](const Effect& effect) { return bandIn<number>(effect).shift.value(); },
+                          [](Effect& effect, int amount) { bandIn<number>(effect).shift = EqShift{amount}; },
+                          signedPercent};
+    setting.counts = [](const Effect& effect) { return hasShift(bandIn<number>(effect).type); };
+    setting.explanationNow = [](const Effect& effect) -> juce::String {
+        const auto type = bandIn<number>(effect).type;
+        if (hasShift(type))
+            return "Plus makes a hill beside the frequency, minus a valley. More Gain makes both larger.";
+        return isBandOn<number>(effect) ? "A " + textOf(type) + " has no Shift. A Shelf has one." : whileOff;
+    };
+    return setting;
+}
+
 // The names are those of the settings in automation notes.
 template <size_t number>
 EqBandSettings settingsOf(const char* type, const char* frequency, const char* gain, const char* width,
-                          const char* slope)
+                          const char* slope, const char* shift)
 {
     return {typeOfBand<number>(type), frequencyOfBand<number>(frequency), gainOfBand<number>(gain),
-            widthOfBand<number>(width), slopeOfBand<number>(slope)};
+            widthOfBand<number>(width), slopeOfBand<number>(slope), shiftOfBand<number>(shift)};
 }
 
 // On the pedal, a slider that does nothing says "off".
@@ -217,11 +238,16 @@ EffectRow bandsInRow(std::index_sequence<number...>)
 const std::array<EqBandSettings, Eq::bandCount>& eqBandSettings()
 {
     static const std::array all{
-        settingsOf<0>("band.1.type", "band.1.frequency", "band.1.gain", "band.1.q", "band.1.slope"),
-        settingsOf<1>("band.2.type", "band.2.frequency", "band.2.gain", "band.2.q", "band.2.slope"),
-        settingsOf<2>("band.3.type", "band.3.frequency", "band.3.gain", "band.3.q", "band.3.slope"),
-        settingsOf<3>("band.4.type", "band.4.frequency", "band.4.gain", "band.4.q", "band.4.slope"),
-        settingsOf<4>("band.5.type", "band.5.frequency", "band.5.gain", "band.5.q", "band.5.slope")};
+        settingsOf<0>("band.1.type", "band.1.frequency", "band.1.gain", "band.1.q", "band.1.slope",
+                      "band.1.shift"),
+        settingsOf<1>("band.2.type", "band.2.frequency", "band.2.gain", "band.2.q", "band.2.slope",
+                      "band.2.shift"),
+        settingsOf<2>("band.3.type", "band.3.frequency", "band.3.gain", "band.3.q", "band.3.slope",
+                      "band.3.shift"),
+        settingsOf<3>("band.4.type", "band.4.frequency", "band.4.gain", "band.4.q", "band.4.slope",
+                      "band.4.shift"),
+        settingsOf<4>("band.5.type", "band.5.frequency", "band.5.gain", "band.5.q", "band.5.slope",
+                      "band.5.shift")};
     return all;
 }
 

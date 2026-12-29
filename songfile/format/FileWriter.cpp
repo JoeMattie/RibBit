@@ -47,7 +47,8 @@ bool usesTrackGroups(const Song& song)
 bool hasLaterBand(const Eq& eq)
 {
     for (std::size_t band = 0; band < eq.bands.size(); ++band)
-        if (isLaterType(eq.bands[band].type, band) || eq.bands[band].slope != EqBand{}.slope)
+        if (isLaterType(eq.bands[band].type, band) || eq.bands[band].slope != EqBand{}.slope
+            || eq.bands[band].shift != EqBand{}.shift)
             return true;
     return false;
 }
@@ -410,8 +411,10 @@ void FileWriter::writeEffect(const Eq& eq)
         json.number(band.gain.value() / 2.0);
         json.name("q");
         json.number(band.q.value() / 10.0);
-        if (band.slope != EqBand{}.slope) // Older apps do not know the field.
+        if (band.slope != EqBand{}.slope) // Older apps do not know this field and the next one.
             whole("slope", decibelsPerOctave(band.slope));
+        if (band.shift != EqBand{}.shift)
+            whole("shift", band.shift.value());
         json.endObject();
     }
     json.endList();
