@@ -12,6 +12,7 @@
 #include "pedals/OceanReverb.h"
 #include "pedals/SharkCompressor.h"
 #include "pedals/StereoPumper.h"
+#include "pedals/TheBlack.h"
 #include "pedals/ToadFilter.h"
 
 #include <algorithm>
@@ -403,7 +404,7 @@ EffectKind pumper()
 
 EffectKind gate()
 {
-    return {
+    EffectKind result{
         "Gate",
         Gate{},
         {
@@ -421,6 +422,9 @@ EffectKind gate()
                                        "How long the gate takes to close, until nothing is left")}},
         },
         "Tracks go through this effect"};
+    result.width = theBlackWidth;
+    result.pedal = theBlack;
+    return result;
 }
 
 // It is in steps, or in hertz without Sync. Each has an amount of its own, as the speed of a pumper.
