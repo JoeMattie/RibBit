@@ -900,8 +900,10 @@ TEST_CASE("a flick ends when anything slides the shelf on purpose")
     {
         rig.flickToTheLeft();
         rig.add("Delay", 4);
+        CHECK(rig.isWhole(4)); // On a busy computer, the flick may have brought the place into view by itself.
+        const int position = rig.shelf().position();
         test::letTimeGoBy(1000);
-        CHECK(rig.placeOf(4).getEnd() == rig.widthOfShelf());
+        CHECK(rig.shelf().position() == position);
         return;
     }
     test::letTimeGoBy(1000);
