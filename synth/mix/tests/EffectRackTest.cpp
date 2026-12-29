@@ -119,7 +119,7 @@ struct SlowCompressor {
         std::ranges::fill(tracks[0].left, level);
         std::ranges::fill(tracks[other].left, level);
         const HeardRack wanted = rackOf(song);
-        played.filter(tracks, earlier, wanted, std::nullopt, nullptr, screen);
+        played.filter(tracks, earlier, wanted, std::nullopt, step, nullptr, screen);
         std::vector<float> left(tracks[0].left.begin(), tracks[0].left.end());
         std::vector<float> outLeft(left.size());
         std::vector<float> outRight(left.size());
@@ -156,6 +156,7 @@ std::vector<Effect> allThatTracksGoThrough()
         Gate{.threshold = GateThreshold{GateThreshold::highest},
             .hold = GateHold{GateHold::lowest},
             .release = GateRelease{GateRelease::lowest}},
+        Tremolo{.sync = false, .speed = TremoloSpeed{TremoloSpeed::highest}, .depth = TremoloDepth{100}},
         TubeDrive{.drive = TubeDriveAmount{100}}};
 }
 
@@ -327,12 +328,14 @@ TEST_CASE("effects come and go while automation slides them just as they do at r
     const TrackFilter filter{.type = TrackFilter::Type::high, .cutoff = Cutoff{100}, .resonance = Resonance{30}};
     const Reverb reverb{.length = ReverbLength{500}};
     const Gate gate{.threshold = GateThreshold{-6}};
+    const Tremolo tremolo{.sync = false, .speed = TremoloSpeed{70}, .shape = TremoloShape{40}};
     const auto off = [](auto effect) {
         effect.isOn = false;
         return effect;
     };
-    const std::vector<Effect> oneAfterTheOther{delay, off(delay), delay, NoEffect{}, filter, off(filter), filter, reverb,
-        off(reverb), reverb, filter, gate, off(gate), gate, filter, gate, delay, NoEffect{}, reverb, delay};
+    const std::vector<Effect> oneAfterTheOther{delay, off(delay), delay, NoEffect{}, filter, off(filter), filter,
+        reverb, off(reverb), reverb, filter, gate, off(gate), gate, filter, gate, tremolo, off(tremolo), tremolo,
+        filter, tremolo, delay, NoEffect{}, reverb, delay};
 
     // The slides stand still. So only their marks make a difference, if anything does.
     const auto wantedFor = [](const Song& song, bool slides) {
@@ -348,6 +351,8 @@ TEST_CASE("effects come and go while automation slides them just as they do at r
             settings = {&tones->cutoff, &tones->resonance};
         else if (auto* doors = std::get_if<HeardGate>(&wanted.effects[0]))
             settings = {&doors->threshold, &doors->attack, &doors->hold, &doors->release};
+        else if (auto* waves = std::get_if<HeardTremolo>(&wanted.effects[0]))
+            settings = {&waves->speed, &waves->depth, &waves->shape, &waves->stereo};
         for (HeardValue* setting : settings)
             setting->slides = slides;
         return wanted;
@@ -365,7 +370,7 @@ TEST_CASE("effects come and go while automation slides them just as they do at r
             for (const StereoBlock& track : tracks)
                 for (const auto side : {track.left, track.right})
                     std::ranges::fill(side, 1.0f);
-            rack.rack.filter(tracks, nothing.blocks(Rack::blockFrames), wanted, std::nullopt);
+            rack.rack.filter(tracks, nothing.blocks(Rack::blockFrames), wanted, std::nullopt, 700);
             for (const StereoBlock& track : tracks)
                 heard.insert(heard.end(), track.left.begin(), track.left.end());
             std::vector<float> left(Rack::blockFrames);
@@ -562,7 +567,7 @@ TEST_CASE("two tracks through one gate have a door each, and an echo rings on af
                 std::ranges::fill(side, frame < change ? loud : quiet);
             for (const std::span<float> side : {tracks[1].left, tracks[1].right})
                 std::ranges::fill(side, frame < change ? quiet : loud);
-            rack.filter(tracks, nothing.blocks(Rack::blockFrames), wanted, std::nullopt);
+            rack.filter(tracks, nothing.blocks(Rack::blockFrames), wanted, std::nullopt, step);
             first.insert(first.end(), tracks[0].left.begin(), tracks[0].left.end());
             second.insert(second.end(), tracks[1].left.begin(), tracks[1].left.end());
             std::vector<float> left(Rack::blockFrames), right(Rack::blockFrames);
