@@ -23,6 +23,16 @@ using SquashOfPlaces = std::array<float, allEffectPlaceCount>;
 /// work.
 using LoudnessOfPlaces = std::array<float, allEffectPlaceCount>;
 
+/// How far a gate is open, from 0 for shut to 1. It is the share of the sound that its door lets through. When several
+/// tracks go through, the one that is open furthest counts.
+struct Opening {
+    float most = 0; ///< While a block went through.
+    float last = 0; ///< At its end.
+};
+
+/// The same for each place, as they count in Racks.h. 0 where no gate is at work.
+using OpeningOfPlaces = std::array<float, allEffectPlaceCount>;
+
 /// One number for each place of an effect that changes all the time. It is for a picture, so the sound thread writes on
 /// without a look at who reads.
 class WatchedPlaces {
