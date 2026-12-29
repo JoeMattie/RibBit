@@ -705,7 +705,7 @@ TEST_CASE("a song with a crusher opens, and is written back as it is")
 
 TEST_CASE("only a song with a crusher gets the number of that, also on Master")
 {
-    CHECK(crusherVersion > sidechainVersion); // A release that reads up to this one does not know the crusher.
+    CHECK(crusherVersion > partsOfStepVersion); // A release that reads up to this one does not know the crusher.
     CHECK(songFile.version >= crusherVersion);
     Song song = opened(test::songWithTremolo()).song;
     const std::string before = textOfSong(song);
