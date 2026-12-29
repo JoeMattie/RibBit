@@ -1,6 +1,8 @@
 #include "PlacesOfChain.h"
 #include "EffectNames.h"
 
+#include <cmath>
+
 namespace iconsequence::mixer {
 
 PlacesOfChain::PlaceButton::PlaceButton(int placeToShow, GlassSign& glassToUse)
@@ -14,12 +16,53 @@ bool PlacesOfChain::PlaceButton::show(const Effect& effect)
 {
     const auto* kindNow = kindOf(effect);
     const bool isOnNow = isSwitchedOn(effect);
-    if (std::exchange(kind, kindNow) == kindNow && isOn == isOnNow)
-        return false;
+    const auto now = PlacesOfChain::millisecondsNow();
+    const bool kindChanged = std::exchange(kind, kindNow) != kindNow;
+    const bool onChanged = isOn != isOnNow;
+    const bool wasLit = lit;
     isOn = isOnNow;
-    describe(effect);
+    if (kind == nullptr) {
+        stopTimer();
+        lit = false;
+    } else if (isOn) {
+        if (onChanged || !lit) {
+            lit = true;
+            lastLitAt = now;
+        }
+        stopTimer();
+    } else if (lit && now - lastLitAt >= litForMilliseconds) {
+        lit = false;
+        stopTimer();
+    } else if (lit) {
+        const auto left = lastLitAt + litForMilliseconds - now;
+        startTimer(std::max(1, static_cast<int>(std::ceil(left))));
+    } else {
+        stopTimer();
+    }
+    if (!(kindChanged || onChanged || wasLit != lit))
+        return false;
+    if (kindChanged || onChanged)
+        describe(effect);
     repaint();
     return true;
+}
+
+void PlacesOfChain::PlaceButton::timerCallback()
+{
+    const auto now = PlacesOfChain::millisecondsNow();
+    if (!lit || isOn) {
+        stopTimer();
+        return;
+    }
+    const auto left = lastLitAt + litForMilliseconds - now;
+    if (left > 0) {
+        startTimer(std::max(1, static_cast<int>(std::ceil(left))));
+        return;
+    }
+    lit = false;
+    stopTimer();
+    repaint();
+    lightChanged();
 }
 
 void PlacesOfChain::PlaceButton::describe(const Effect& effect)
@@ -37,7 +80,7 @@ void PlacesOfChain::PlaceButton::paintButton(juce::Graphics& g, bool isHovered, 
     const bool isBelow = role == Role::below;
     if (isSign()) {
         paintSign(g, isHovered, isPressed);
-        g.setColour(GlassSign::ofWords(isOn));
+        g.setColour(GlassSign::ofWords(isLit()));
     } else {
         look::drawButtonBody(g, *this, getLocalBounds(), isBelow ? look::colour::boxFill : look::colour::panel,
                              isBelow || role == Role::canTake ? look::colour::active : look::colour::divider,
@@ -68,7 +111,7 @@ void PlacesOfChain::PlaceButton::paintButton(juce::Graphics& g, bool isHovered, 
 void PlacesOfChain::PlaceButton::paintSign(juce::Graphics& g, bool isHovered, bool isPressed)
 {
     const auto bounds = getLocalBounds();
-    glass.paint(g, bounds, isOn);
+    glass.paint(g, bounds, isLit());
     if (isHovered || isPressed) {
         g.setColour(juce::Colours::white.withAlpha(isPressed ? 0.25f : 0.12f));
         g.fillRoundedRectangle(bounds.toFloat(), look::size::corner);
@@ -100,6 +143,7 @@ PlacesOfChain::PlacesOfChain(Rack rack)
     for (int place = firstPlaceOf(rack); place < firstPlaceOf(rack) + placesIn(rack); ++place) {
         auto* button = buttons.add(new PlaceButton(place, glass));
         button->onClick = [this, button, place] { press(*button, place); };
+        button->lightChanged = [this] { onNewLight(); };
         addAndMakeVisible(button);
     }
 }

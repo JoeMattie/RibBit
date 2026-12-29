@@ -2,6 +2,7 @@
 
 #include "../Contrast.h"
 #include "../OtherSkin.h"
+#include "../TimeGoesBy.h"
 #include "RackRig.h"
 #include "WantsDrawing.h"
 #include "mixer/GlassSign.h"
@@ -10,6 +11,22 @@ using namespace iconsequence;
 using mixer::GlassSign;
 
 namespace {
+struct GlassClock {
+    static inline double now = 0;
+    double (*const before)() = mixer::PlacesOfChain::millisecondsNow;
+    GlassClock()
+    {
+        now = 0;
+        mixer::PlacesOfChain::millisecondsNow = [] { return now; };
+    }
+    ~GlassClock() { mixer::PlacesOfChain::millisecondsNow = before; }
+    void advance(double milliseconds)
+    {
+        now += milliseconds;
+        test::letTimeGoBy(static_cast<int>(milliseconds));
+    }
+};
+
 struct GlassRig : test::RackRig {
     juce::Rectangle<int> areaOf(int place)
     {
@@ -19,6 +36,13 @@ struct GlassRig : test::RackRig {
     // Beside the name, and in the gap below the sign.
     juce::Colour ofGlass(int place) { return colourAt(areaOf(place).getBottomRight().translated(-6, -7)); }
     juce::Colour below(int place) { return colourAt({areaOf(place).getCentreX(), areaOf(place).getBottom() + 1}); }
+    bool isLit(int place) { return ofGlass(place).getRed() > 100; }
+    // The left edge, halfway down, where the focus ring and the drag edge are drawn.
+    juce::Colour edgeOf(int place)
+    {
+        const auto picture = board().createComponentSnapshot(areaOf(place));
+        return picture.getPixelAt(1, picture.getHeight() / 2);
+    }
 
 private:
     juce::Colour colourAt(juce::Point<int> onBoard)
@@ -30,6 +54,7 @@ private:
 
 TEST_CASE("in each rack, the place of an effect lights up red, and goes dark when the effect is switched off")
 {
+    GlassClock clock;
     GlassRig rig;
     for (const auto rack : allRacks) {
         const int place = firstPlaceOf(rack) + 1;
@@ -44,6 +69,7 @@ TEST_CASE("in each rack, the place of an effect lights up red, and goes dark whe
         CHECK(lit.getBlue() < 80);
         CHECK(withLight.getRed() > withoutLight.getRed() + 20);
 
+        clock.advance(400);
         rig.change(switchEffectAt(place, false));
         const auto dark = rig.ofGlass(place);
         CAPTURE(dark.toString());
@@ -103,3 +129,70 @@ TEST_CASE("the name on a sign can be read wherever it stands on the glass, in ev
                 CHECK(least >= (isLit ? canBeRead : canBeReadFaintly));
             }
 }
+
+
+TEST_CASE("a sign that goes dark soon after it lit stays lit until a third of a second is over")
+{
+    GlassClock clock;
+    SUBCASE("on, then off after 100 ms")
+    {
+        GlassRig rig;
+        const int place = firstPlaceOf(Rack::tracks);
+        const auto name = mixer::nameOfPlace(place);
+        rig.change(setEffectAt(place, TrackFilter{}));
+        CHECK(rig.isLit(place));
+        CHECK_FALSE(rig.inColumn(name).getTitle().contains(", off"));
+        clock.advance(100);
+        rig.change(switchEffectAt(place, false));
+        CHECK(rig.inColumn(name).getTitle().contains(", off"));
+        clock.advance(200);
+        rig.settle();
+        CHECK(rig.isLit(place));
+        clock.advance(40);
+        rig.settle();
+        CHECK_FALSE(rig.isLit(place));
+    }
+    SUBCASE("on, then off after 500 ms")
+    {
+        GlassRig rig;
+        const int place = firstPlaceOf(Rack::tracks);
+        const auto name = mixer::nameOfPlace(place);
+        rig.change(setEffectAt(place, TrackFilter{}));
+        clock.advance(500);
+        rig.change(switchEffectAt(place, false));
+        CHECK(rig.inColumn(name).getTitle().contains(", off"));
+        CHECK_FALSE(rig.isLit(place));
+    }
+    SUBCASE("on and off every 125 ms for 3 seconds")
+    {
+        GlassRig rig;
+        const int place = firstPlaceOf(Rack::tracks);
+        const auto name = mixer::nameOfPlace(place);
+        rig.change(setEffectAt(place, TrackFilter{.isOn = false}));
+        bool isOn = false;
+        bool wasLit = rig.isLit(place);
+        std::vector<double> litAt;
+        for (int time = 0; time < 3000; time += 25) {
+            const bool wanted = (time / 125) % 2 == 0;
+            if (wanted != isOn) {
+                rig.change(switchEffectAt(place, wanted));
+                isOn = wanted;
+                CHECK(rig.inColumn(name).getTitle().contains(", off") == !wanted);
+            }
+            const bool isLitNow = rig.isLit(place);
+            if (isLitNow && !wasLit)
+                litAt.push_back(time);
+            wasLit = isLitNow;
+            clock.advance(25);
+            rig.settle();
+        }
+        CHECK_FALSE(litAt.empty());
+        for (std::size_t first = 0; first < litAt.size(); ++first) {
+            int inOneSecond = 0;
+            for (std::size_t each = first; each < litAt.size() && litAt[each] - litAt[first] < 1000; ++each)
+                ++inOneSecond;
+            CHECK(inOneSecond <= 3);
+        }
+    }
+}
+
