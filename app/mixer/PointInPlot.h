@@ -6,7 +6,7 @@
 
 namespace iconsequence::mixer {
 
-// What the points on the curves of an EQ and of a filter have in common. A hand can take one and drag it.
+// What the points in the large views of effects have in common. A hand can take one and drag it.
 namespace point {
 
 inline constexpr float radius = 10.0f;

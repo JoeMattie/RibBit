@@ -1,5 +1,6 @@
 #include "EffectSettings.h"
 #include "CompressorView.h"
+#include "DelayView.h"
 #include "EqSettings.h"
 #include "EqView.h"
 #include "FilterView.h"
@@ -190,6 +191,10 @@ EffectKind delay()
         }};
     result.width = glassDelayWidth;
     result.pedal = glassDelay;
+    result.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
+        return std::make_unique<DelayView>(context);
+    };
+    result.isLargeOnlyInRack = true;
     return result;
 }
 
