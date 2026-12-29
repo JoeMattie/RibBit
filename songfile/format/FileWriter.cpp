@@ -78,16 +78,17 @@ int versionFor(const Effect& effect)
         return drive->volume > oldTopOfTubeDrive ? louderTubeDriveVersion : tubeDriveVersion;
     if (const auto* pumper = std::get_if<Pumper>(&effect))
         return std::max({pumperVersion,
+            pumper->steps.isWhole() ? 0 : partsOfStepVersion,
             pumper->sidechain == Pumper{}.sidechain ? 0 : pumperSidechainVersion,
             pumper->bassOnly ? pumperBassVersion : 0});
     if (const auto* gate = std::get_if<Gate>(&effect))
         return std::max({gateVersion,
             gate->range == Gate{}.range ? 0 : gateRangeVersion,
             gate->sidechain == Gate{}.sidechain ? 0 : gateSidechainVersion});
-    if (std::holds_alternative<Tremolo>(effect))
-        return tremoloVersion;
-    if (std::holds_alternative<Amp>(effect))
-        return ampVersion;
+    if (const auto* tremolo = std::get_if<Tremolo>(&effect))
+        return tremolo->steps.isWhole() ? tremoloVersion : partsOfStepVersion;
+    if (const auto* amp = std::get_if<Amp>(&effect))
+        return amp->sweetSpot == Amp{}.sweetSpot ? ampVersion : sweetSpotVersion;
     if (std::holds_alternative<Fuzz>(effect))
         return fuzzVersion;
     if (std::holds_alternative<Maximizer>(effect))
@@ -474,7 +475,7 @@ void FileWriter::writeEffect(const Pumper& pumper)
     json.name("settings");
     json.beginObject();
     flag("sync", pumper.sync);
-    whole("speed_steps", pumper.steps.value());
+    steps("speed_steps", pumper.steps);
     json.name("speed_hz");
     json.number(pumper.speed.value() / 10.0);
     whole("depth", pumper.depth.value());
@@ -512,7 +513,7 @@ void FileWriter::writeEffect(const Tremolo& tremolo)
     json.name("settings");
     json.beginObject();
     flag("sync", tremolo.sync);
-    whole("speed_steps", tremolo.steps.value());
+    steps("speed_steps", tremolo.steps);
     json.name("speed_hz");
     json.number(tremolo.speed.value() / 10.0);
     whole("depth", tremolo.depth.value());
@@ -532,6 +533,8 @@ void FileWriter::writeEffect(const Amp& amp)
     whole("treble", amp.treble.value());
     json.name("volume");
     json.number(amp.volume.value() / 2.0);
+    if (amp.sweetSpot != Amp{}.sweetSpot) // Older apps do not know the field.
+        whole("sweet_spot", amp.sweetSpot.value());
     json.endObject();
 }
 
@@ -819,29 +822,33 @@ bool hasLateSetting(const SoundSettings& settings, const SoundRules& rules)
     });
 }
 
-bool hasLaterChoice(const SoundSettings& settings, const SoundRules& rules)
+/// The number of a choice that came later, and 0 for any other value.
+int versionOfChoice(const SettingRule& rule, const ControlValue& value, const FileKind& kind)
 {
-    return std::ranges::any_of(rules.settings, [&](const SettingRule& rule) {
-        const auto setting = settings.find(rule.id);
-        return setting != settings.end() && isLaterChoice(rule, setting->second);
-    });
+    if (!isLaterChoice(rule, value))
+        return 0;
+    return rule.ofArpeggiator ? kind.laterSpeedVersion : kind.quickLfoVersion;
 }
 
-bool givesLaterChoice(const Pattern& pattern, const SoundRules& rules)
+/// The highest one, also of the other oscillators.
+int versionOfChoices(const Instrument& sound, const FileKind& kind, const SoundRules& rules)
 {
-    const auto isLater = [&](const auto& change) {
-        const SettingRule* rule = ruleForControl(change.first, rules);
-        return rule && isLaterChoice(*rule, change.second);
+    int version = 0;
+    const auto lookAt = [&](const SoundSettings& settings) {
+        for (const SettingRule& rule : rules.settings)
+            if (const auto setting = settings.find(rule.id); setting != settings.end())
+                version = std::max(version, versionOfChoice(rule, setting->second, kind));
     };
-    return std::ranges::any_of(
-        pattern.automation, [&](const auto& entry) { return std::ranges::any_of(entry.second.changes, isLater); });
+    lookAt(sound.controls);
+    std::ranges::for_each(sound.otherOscillators, lookAt);
+    return version;
 }
 
 /// The number of the newest thing in the sound, so that older releases open all other files without a message.
 int versionFor(const Instrument& sound, const FileKind& kind, const SoundRules& rules, bool arpIsPlayed)
 {
-    if (hasLaterChoice(sound.controls, rules))
-        return kind.laterSpeedVersion;
+    if (const int version = versionOfChoices(sound, kind, rules); version != 0)
+        return version;
     if (needsArpeggiatorInFile(sound.controls, rules, arpIsPlayed))
         return kind.arpeggiatorVersion;
     const auto hasDrawnWave = [](const SoundSettings& settings) {
@@ -902,13 +909,14 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
     for (const Pattern& pattern : song.patterns)
         for (const auto& [position, note] : pattern.automation) {
             version = std::max(version, automationVersion);
-            for (const auto& [control, value] : note.changes)
+            for (const auto& [control, value] : note.changes) {
                 version = std::max(version, versionOfChange(control, value));
+                if (const SettingRule* rule = ruleForControl(control, rules))
+                    version = std::max(version, versionOfChoice(*rule, value, songFile));
+            }
         }
     if (std::ranges::any_of(song.patterns, hasArpNote))
         version = std::max(version, songFile.arpeggiatorVersion);
-    if (std::ranges::any_of(song.patterns, [&](const Pattern& pattern) { return givesLaterChoice(pattern, rules); }))
-        version = std::max(version, songFile.laterSpeedVersion);
     const ArpeggiatorUse use(song);
     int number = 0;
     for (const Instrument& sound : song.instruments)

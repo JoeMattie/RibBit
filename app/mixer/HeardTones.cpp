@@ -2,6 +2,7 @@
 #include "LevelMeters.h"
 #include "synth/instruments/WaveTable.h"
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <complex>
@@ -40,7 +41,9 @@ public:
         for (size_t tone = 0; tone < decibels.size(); ++tone) {
             const double power = std::norm(values[tone]) + std::norm(values[(size - tone) % size]);
             const double ofFullScale = 4 * power / (static_cast<double>(size) * static_cast<double>(size));
-            decibels[tone] = static_cast<float>(10 * std::log10(ofFullScale + 1e-12));
+            constexpr double leastPower = 1e-12;
+            static_assert(HeardTones::silence == -120); // As much as that is in decibels.
+            decibels[tone] = static_cast<float>(10 * std::log10(ofFullScale + leastPower));
         }
     }
 
@@ -60,7 +63,7 @@ private:
     {
         const auto below = static_cast<size_t>(place);
         if (below + 1 >= decibels.size())
-            return HeardTones::bottom; // Such high tones do not exist at this sample rate.
+            return HeardTones::silence; // Such high tones do not exist at this sample rate.
         return std::lerp(decibels[below], decibels[below + 1], static_cast<float>(place - std::floor(place)));
     }
 
@@ -99,14 +102,20 @@ bool HeardTones::update(const WatchedSound& sound, double sampleRate, Clock::tim
     if (std::exchange(framesSeen, frames) != frames) // Without new sound, the old one must not stay.
         waiting.add(levelsOfNewest(sound, sampleRate), now, delaySeconds);
 
+    const auto keepLouder = [](Levels& levels, const Levels& others) {
+        std::ranges::transform(levels, others, levels.begin(),
+                               [](float one, float other) { return std::max(one, other); });
+    };
+    fresh.fill(silence);
+    while (const auto next = waiting.next(now))
+        keepLouder(fresh, *next);
+
     const auto before = std::exchange(lastUpdate, now).value_or(now);
     const auto fall = fallPerSecond * std::chrono::duration<float>(now - before).count();
     auto levels = shown;
     for (auto& level : levels)
         level = std::max(bottom, level - fall);
-    while (const auto next = waiting.next(now))
-        std::transform(levels.begin(), levels.end(), next->begin(), levels.begin(),
-                       [](float falling, float heard) { return std::max(falling, heard); });
+    keepLouder(levels, fresh);
     return std::exchange(shown, levels) != levels;
 }
 

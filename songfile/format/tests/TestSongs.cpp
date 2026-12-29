@@ -73,6 +73,16 @@ SettingRule arpeggioSpeed()
     return rule;
 }
 
+SettingRule lfoSteps()
+{
+    SettingRule rule = choice("lfo_steps",
+        {"32_steps", "16_steps", "12_steps", "8_steps", "6_steps", "4_steps", "3_steps", "2.67_steps", "2_steps",
+            "1.33_steps", "1_steps", "0.5_steps", "0.33_steps", "0.25_steps"},
+        "4_steps");
+    rule.laterChoices = {"0.33_steps", "0.25_steps"};
+    return rule;
+}
+
 SettingRule arpeggioPitch(std::string id, ControlValue normal)
 {
     SettingRule rule = ofArpeggiator(numberOrOff(std::move(id), -24, 24));
@@ -282,6 +292,7 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .mid = AmpMid(dice.from(AmpMid::lowest, AmpMid::highest)),
                 .treble = AmpTreble(dice.from(AmpTreble::lowest, AmpTreble::highest)),
                 .volume = AmpVolume(dice.from(AmpVolume::lowest, AmpVolume::highest)),
+                .sweetSpot = AmpSweetSpot(dice.from(AmpSweetSpot::lowest, AmpSweetSpot::highest)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Fuzz{.drive = FuzzDrive(dice.from(FuzzDrive::lowest, FuzzDrive::highest)),
@@ -291,7 +302,7 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Pumper{.sync = dice.oneIn(2),
-                .steps = PumperSteps(dice.from(PumperSteps::lowest, PumperSteps::highest)),
+                .steps = PumperSteps::at(dice.from(0, PumperSteps::count - 1)),
                 .speed = PumperSpeed(dice.from(PumperSpeed::lowest, PumperSpeed::highest)),
                 .depth = PumperDepth(dice.from(PumperDepth::lowest, PumperDepth::highest)),
                 .attack = PumperAttack(dice.from(PumperAttack::lowest, PumperAttack::highest)),
@@ -312,7 +323,7 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Tremolo{.sync = dice.oneIn(2),
-                .steps = TremoloSteps(dice.from(TremoloSteps::lowest, TremoloSteps::highest)),
+                .steps = TremoloSteps::at(dice.from(0, TremoloSteps::count - 1)),
                 .speed = TremoloSpeed(dice.from(TremoloSpeed::lowest, TremoloSpeed::highest)),
                 .depth = TremoloDepth(dice.from(TremoloDepth::lowest, TremoloDepth::highest)),
                 .shape = TremoloShape(dice.from(TremoloShape::lowest, TremoloShape::highest)),
@@ -393,10 +404,7 @@ const SoundRules& synthRules()
                    "off"),
             choice("lfo_shape", {"sine", "ramp", "square", "random"}, "sine"),
             number("lfo_hz", 0.05, 20, 5),
-            choice("lfo_steps",
-                   {"32_steps", "16_steps", "12_steps", "8_steps", "6_steps", "4_steps", "3_steps", "2.67_steps",
-                    "2_steps", "1.33_steps", "1_steps", "0.5_steps"},
-                   "4_steps"),
+            lfoSteps(),
             choice("lfo_sync", {"off", "on"}, "off"),
             choice("lfo_target", {"pitch", "cutoff", "volume", "pan"}, "pitch"),
             number("lfo_amount", -100, 100, 0),

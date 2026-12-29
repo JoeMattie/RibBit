@@ -65,6 +65,14 @@ void drawOnPedal(juce::Graphics& g, const PedalLetters& letters, const juce::Str
     g.drawText(text, area, where, endsWithDots);
 }
 
+void drawLampApart(juce::Graphics& g, const PedalDesign& pedal, bool isOn)
+{
+    if (const auto& picture = isOn ? pedal.lampOn : pedal.lampOff)
+        picture->draw(g, pedal.lamp);
+    g.setFont(pedal.fontOfButtons());
+    drawOnPedal(g, pedal.lettersOfSwitch(), "On", pedal.slideSwitch->wordOfLamp, juce::Justification::centred);
+}
+
 void drawTouched(juce::Graphics& g, const PedalLetters& letters, juce::Rectangle<int> field, bool isHeld)
 {
     g.setColour(letters.colour.withAlpha(isHeld ? 0.16f : 0.08f));

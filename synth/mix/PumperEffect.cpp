@@ -127,7 +127,7 @@ void PumperEffect::set(const HeardPumper& wanted)
     settings = wanted;
     // These count at once, and the gain takes its way from where it is.
     rounds.follow({.sync = wanted.sync,
-        .steps = static_cast<int>(std::lround(withinRange<PumperSteps>(wanted.steps).now)),
+        .twelfths = wanted.steps.twelfths(),
         .frames = sampleRate / static_cast<double>(withinRange<PumperSpeed>(wanted.speed, 10).now)});
     const Shares shares = sharesOf(wanted);
     depth.follow(shares.depth, moveFrames);
@@ -157,7 +157,7 @@ double PumperEffect::roundFrames() const
 {
     if (!settings.sync)
         return sampleRate / static_cast<double>(withinRange<PumperSpeed>(settings.speed, 10).now);
-    return static_cast<double>(std::lround(withinRange<PumperSteps>(settings.steps).now)) * stepFrames;
+    return settings.steps.of(stepFrames);
 }
 
 void PumperEffect::moveTo(const Amounts& amounts)
@@ -193,7 +193,8 @@ void PumperEffect::letThrough(const TrackBlocks& tracks,
     const std::optional<PlaceInPattern>& place,
     Squash* shown,
     WatchedRound* shownRound,
-    const Sidechains& sidechains)
+    const Sidechains& sidechains,
+    SoundToScreen screen)
 {
     const int frames = tracks.front().frames();
     rounds.beginBlock(place);
@@ -210,7 +211,7 @@ void PumperEffect::letThrough(const TrackBlocks& tracks,
         const int count = std::min(mostAtOnce, frames - done);
         if (shownRound != nullptr && isIn)
             showRound(*shownRound, place, done, count, loudestOf(tracks, done, count));
-        letThrough(tracks, place, done, count);
+        letThrough(tracks, place, done, count, screen);
         if (shown == nullptr || !isIn)
             continue;
         last = isHeard ? gain : gainUnheard(place, done + count - 1);
@@ -222,8 +223,11 @@ void PumperEffect::letThrough(const TrackBlocks& tracks,
         *shown = {.most = decibelsBelowWhole(lowest), .last = decibelsBelowWhole(last)};
 }
 
-void PumperEffect::letThrough(
-    const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place, int start, int frames)
+void PumperEffect::letThrough(const TrackBlocks& tracks,
+    const std::optional<PlaceInPattern>& place,
+    int start,
+    int frames,
+    SoundToScreen screen)
 {
     if (!hasTracks()) {
         gain = 1;
@@ -233,19 +237,37 @@ void PumperEffect::letThrough(
             passUnheard(frames);
         return;
     }
-    std::array<float, mostAtOnce> changes{};
+    std::array<float, mostAtOnce> gainChanges{};
     for (int frame = 0; frame < frames; ++frame)
-        changes[static_cast<std::size_t>(frame)] = next(place, start + frame) - 1;
+        gainChanges[static_cast<std::size_t>(frame)] = next(place, start + frame) - 1;
+    const auto changes = std::span<const float>(gainChanges).first(static_cast<std::size_t>(frames));
 
-    if (isSplitUsed())
-        return letThroughSplit(tracks, start, std::span(changes).first(static_cast<std::size_t>(frames)));
-    turnDown({});
+    ComingOut out{.isWatched = screen.isWatched()};
+    if (isSplitUsed()) {
+        letThroughSplit(tracks, start, changes, out);
+    } else {
+        turnDown({});
+        letThroughWhole(tracks, start, changes, out);
+    }
+    screen.add(std::span(out.left).first(changes.size()), std::span(out.right).first(changes.size()));
+}
+
+/// `changes` is what happens to the sound in each frame.
+void PumperEffect::letThroughWhole(
+    const TrackBlocks& tracks, int start, std::span<const float> changes, ComingOut& out)
+{
     for (std::size_t track = 0; track < tracks.size(); ++track) {
         if (!isUsed(track))
             continue;
-        const StereoBlock block = tracks[track].part(start, frames);
-        for (std::size_t frame = 0; frame < block.left.size(); ++frame) {
-            const float change = amountOf[track].next() * changes[frame];
+        const StereoBlock block = tracks[track].part(start, static_cast<int>(changes.size()));
+        for (std::size_t frame = 0; frame < changes.size(); ++frame) {
+            const float amount = amountOf[track].next();
+            if (out.isWatched) {
+                const float share = amount * (1 + changes[frame]);
+                out.left[frame] += share * block.left[frame];
+                out.right[frame] += share * block.right[frame];
+            }
+            const float change = amount * changes[frame];
             block.left[frame] += change * block.left[frame];
             block.right[frame] += change * block.right[frame];
         }
@@ -253,7 +275,8 @@ void PumperEffect::letThrough(
 }
 
 /// The same with Bass only, or on the way to it or back. `changes` is what happens to the bass in each frame.
-void PumperEffect::letThroughSplit(const TrackBlocks& tracks, int start, std::span<const float> changes)
+void PumperEffect::letThroughSplit(
+    const TrackBlocks& tracks, int start, std::span<const float> changes, ComingOut& out)
 {
     SplitWay way{.changes = changes};
     for (std::size_t frame = 0; frame < changes.size(); ++frame) {
@@ -263,16 +286,17 @@ void PumperEffect::letThroughSplit(const TrackBlocks& tracks, int start, std::sp
     }
     isRinging = false;
     for (std::size_t row = 0; row < splitOfRow.size(); ++row) {
-        letRowThrough(row, tracks, start, way);
+        letRowThrough(row, tracks, start, way, out);
         isRinging = isRinging || !splitOfRow[row].isSilent();
     }
 }
 
-void PumperEffect::letRowThrough(std::size_t row, const TrackBlocks& tracks, int start, const SplitWay& way)
+void PumperEffect::letRowThrough(
+    std::size_t row, const TrackBlocks& tracks, int start, const SplitWay& way, ComingOut& out)
 {
     BassSplit& splitNow = splitOfRow[row];
     const std::size_t frames = way.changes.size();
-    std::array<Lanes, mostAtOnce> sounds{}, changes{}, insides{};
+    std::array<Lanes, mostAtOnce> sounds{}, amounts{}, insides{};
     std::array<bool, laneCount> isLaneUsed{}; // From here on. A track can have left at the end.
     for (std::size_t lane = 0; lane < laneCount; lane += 2) {
         const std::size_t track = row * tracksInRow + lane / 2;
@@ -283,7 +307,7 @@ void PumperEffect::letRowThrough(std::size_t row, const TrackBlocks& tracks, int
         for (std::size_t frame = 0; frame < frames; ++frame) {
             sounds[frame][lane] = block.left[frame];
             sounds[frame][lane + 1] = block.right[frame];
-            changes[frame][lane] = changes[frame][lane + 1] = amountOf[track].next() * way.changes[frame];
+            amounts[frame][lane] = amounts[frame][lane + 1] = amountOf[track].next();
             insides[frame][lane] = insides[frame][lane + 1] = way.shares[frame] * softly(insideOf[track].next());
         }
     }
@@ -297,13 +321,21 @@ void PumperEffect::letRowThrough(std::size_t row, const TrackBlocks& tracks, int
     for (std::size_t frame = 0; frame < frames; ++frame) {
         const Lanes before = sounds[frame];
         const float share = way.shares[frame];
+        Lanes notDucked;
         Lanes after;
         for (std::size_t lane = 0; lane < laneCount; ++lane) {
             const float ducking = before[lane] + share * (parts[frame].bass[lane] - before[lane]);
-            after[lane] = before[lane] + insides[frame][lane] * (parts[frame].both[lane] - before[lane])
-                + changes[frame][lane] * ducking;
+            notDucked[lane] = before[lane] + insides[frame][lane] * (parts[frame].both[lane] - before[lane]);
+            after[lane] = notDucked[lane] + amounts[frame][lane] * way.changes[frame] * ducking;
         }
         sounds[frame] = after;
+        if (!out.isWatched)
+            continue;
+        for (std::size_t lane = 0; lane < laneCount; ++lane) {
+            // Without the share that goes past the pumper.
+            const float comesOut = after[lane] - (1 - amounts[frame][lane]) * notDucked[lane];
+            (lane % 2 == 0 ? out.left : out.right)[frame] += comesOut;
+        }
     }
     for (std::size_t lane = 0; lane < laneCount; ++lane) {
         if (!isLaneUsed[lane])
