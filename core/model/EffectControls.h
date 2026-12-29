@@ -79,7 +79,6 @@ struct EffectControl {
     int partsInOne = 1; ///< More for a value in halves or tenths. The song file and a note have the number itself.
     std::span<const std::string_view> words{}; ///< What a note holds instead of a number, such as "off" and "on".
     bool isStepLength = false; ///< The value is a place in the list of StepLength, and a note has the number of steps.
-    bool isOffAtLowest = false; ///< The lowest value is no number but Off, and a note has the word "off" for it.
 
     /// What a note holds for this value, such as 1.5 for 15 tenths.
     ControlValue stored(int value) const;

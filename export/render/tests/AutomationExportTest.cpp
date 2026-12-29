@@ -151,7 +151,7 @@ TEST_CASE("a file has the same samples as playback when automation notes change 
         change(song, {2, 6}, {{"effect.3.crusher.rate_hz", 40000.0}, {"effect.3.crusher.bits", 9.0},
                               {"effect.3.crusher.jitter", 90.0}, {"effect.3.crusher.clean_bass", 300.0},
                               {"master.effect.2.crusher.bits", 5.0}, {"master.effect.2.crusher.tone", 100.0},
-                              {"master.effect.2.crusher.clean_bass", std::string("off")}});
+                              {"master.effect.2.crusher.clean_bass", 0.0}});
         song.patterns[0].automation[{2, 6}].glide = true;
     }
     SUBCASE("and settings of effects on Master")

@@ -35,11 +35,6 @@ const SettingRule* ruleOfEffect(const ControlName& name)
                 made.push_back({.id = std::string(control.setting),
                                 .lowest = StepLength::shortest().inSteps(),
                                 .highest = StepLength::longest().inSteps(), .isStepLength = true});
-            else if (control.isOffAtLowest)
-                made.push_back({.id = std::string(control.setting),
-                                .lowest = static_cast<double>(control.lowest + 1) / control.partsInOne,
-                                .highest = static_cast<double>(control.highest) / control.partsInOne, .whole = true,
-                                .partsInOne = control.partsInOne, .canBeOff = true});
             else
                 made.push_back({.id = std::string(control.setting),
                                 .lowest = static_cast<double>(control.lowest) / control.partsInOne,

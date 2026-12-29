@@ -134,13 +134,11 @@ struct HeardFuzz {
 };
 
 struct HeardCrusher {
-    static constexpr float noCleanBass{CrusherBass::lowest - 1};
-
     HeardValue bits;   ///< It is rounded to whole ones.
     HeardValue rate;   ///< In hertz. The nearest of crusherHertz counts.
     HeardValue jitter; ///< In percent, as the next one.
     HeardValue tone;
-    HeardValue cleanBass{noCleanBass}; ///< In hertz. Below the lowest frequency, it is off.
+    HeardValue cleanBass{0}; ///< In hertz. 0 is off.
     HeardValue volume; ///< In decibels.
     bool isOn = true;
 

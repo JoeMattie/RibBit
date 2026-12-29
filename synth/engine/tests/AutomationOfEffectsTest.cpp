@@ -176,7 +176,7 @@ TEST_CASE("a note turns Clean bass of a crusher on, off or to another frequency,
         Song song = ringingSong();
         song.effects[0] = song.masterEffects[0] = Crusher{.cleanBass = before};
         song.tracks[1].sends[0] = Volume{100};
-        const ControlValue after = before ? ControlValue(std::string("off")) : ControlValue(200.0);
+        const ControlValue after = before ? 0.0 : 200.0;
         const std::string control = "effect.1.crusher.clean_bass";
         CHECK(heardWhenChanged(song, {{control, after}, {"master." + control, after}, {control, 500.0}}) == 3);
     }
