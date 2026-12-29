@@ -208,6 +208,57 @@ TEST_CASE("half speed in the middle of a step changes only the speed of the rest
     check(6, 4, 0, 5, 6);
 }
 
+TEST_CASE("backwards, the playhead crosses each step from its right edge to its left one")
+{
+    for (const int blockFrames : {64, 441, 8192, 60000})
+        for (const int shuffle : {0, 33, 100}) {
+            CAPTURE(blockFrames);
+            CAPTURE(shuffle);
+            Rig rig(blockFrames);
+            rig.change(setShuffle(Shuffle{shuffle}));
+            CHECK(rig.engine.setDirection(PlayDirection::backwards));
+            rig.engine.play({0, stepCount - 1});
+            rig.hear(4.5);
+            REQUIRE(rig.crossings.size() >= 35);
+            for (int index = 0; index < 35; ++index) {
+                CAPTURE(index);
+                const StepCrossing& crossing = rig.crossings[static_cast<std::size_t>(index)];
+                const int step = stepCount - 1 - index % stepCount;
+                const double endOfRound = startOf(stepCount, shuffle) * (1 + index / stepCount);
+                CHECK(crossing.position == PlayPosition{0, step});
+                CHECK(crossing.from == 1);
+                CHECK(crossing.to() == 0);
+                CHECK(std::abs(crossing.start - (endOfRound - startOf(step + 1, shuffle))) < halfASample);
+                CHECK(std::abs(crossing.end - (endOfRound - startOf(step, shuffle))) < halfASample);
+                CHECK(crossing.placeAt((crossing.start + 3 * crossing.end) / 4) == doctest::Approx(0.25));
+            }
+        }
+}
+
+TEST_CASE("a turn in the middle of a step goes back the way that it came, as a part of the same visit")
+{
+    Rig rig;
+    rig.engine.play({0, 3});
+    rig.hear(0.05);
+    rig.engine.setDirection(PlayDirection::backwards);
+    rig.hear(0.2);
+    REQUIRE(rig.crossings.size() == 4);
+    const StepCrossing& there = rig.crossings[0];
+    const StepCrossing& back = rig.crossings[1];
+    const StepCrossing& before = rig.crossings[2];
+    CHECK(there.direction == PlayDirection::forwards);
+    CHECK(back.direction == PlayDirection::backwards);
+    CHECK(back.position == there.position);
+    CHECK(back.visit == there.visit);
+    CHECK(back.from == doctest::Approx(0.4));
+    CHECK(std::abs(back.start - 0.05) < halfASample);
+    CHECK(std::abs(back.end - 0.1) < halfASample);
+    CHECK(before.position == PlayPosition{0, 2});
+    CHECK(before.visit == there.visit + 1);
+    CHECK(before.from == 1);
+    CHECK(std::abs(before.end - 0.225) < halfASample);
+}
+
 TEST_CASE("a new shuffle in the middle of a step moves its end, and the playhead goes on from where it is")
 {
     Rig rig;

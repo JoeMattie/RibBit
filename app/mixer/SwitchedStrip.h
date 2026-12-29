@@ -6,6 +6,10 @@
 
 namespace iconsequence::mixer {
 
+struct LitMute {
+    look::ColourName fill = &look::Skin::muteOn, word = &look::Skin::textOnMute;
+};
+
 // A strip of the mixer with MUTE and SOLO under the number: that of a track, or of four tracks together.
 class SwitchedStrip : public VolumeControl {
 public:
@@ -44,7 +48,7 @@ protected:
     // The label is what the eye sees, such as "3". The name is for screen readers and tooltips, such as "Track 3".
     // `soloed` are those that SOLO leaves to be heard.
     SwitchedStrip(const juce::String& label, const juce::String& name, Volume usual, const juce::String& muted,
-                  const juce::String& soloed);
+                  const juce::String& soloed, const LitMute& = {});
 
     void showSwitches(bool isMuted, bool isSolo);
 

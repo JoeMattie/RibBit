@@ -16,18 +16,18 @@ inline double sCurve(double share)
 }
 
 /// Rounds that follow the song, such as from one duck of a Pumper to the next, or from one wave of a Tremolo to the
-/// next. They go by the place in the song alone, so each place is the same whenever it is played. Safe on the sound
-/// thread.
+/// next. They go by the place in the song alone, so each place is the same whenever it is played. Backwards, they run
+/// back, and the beat lies at the right edge of its step, where the note begins then. Safe on the sound thread.
 class RoundsInSong {
 public:
     struct Length {
         bool sync = true;  ///< Which of the next two counts.
-        int steps = 1;     ///< The round begins when its first step is heard, so also late by the shuffle.
+        int steps = 1;     ///< Its beat falls on the beginning of its first step, so also late by the shuffle.
         double frames = 1; ///< A time of its own, whatever the tempo is.
     };
 
     struct Moment {
-        double share; ///< Of the round, since it began. Any whole number more or less means the same moment.
+        double share; ///< Of the round, to the right of its beat. A whole number more or less means the same moment.
         double ticks; ///< How long the round is.
     };
 

@@ -14,11 +14,9 @@
 #include <array>
 #include <cmath>
 #include <functional>
-#include <map>
 #include <memory>
 #include <random>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -45,33 +43,6 @@ void startArpeggiator(Instrument& instrument)
     instrument.controls["arpeggio_2"] = 4.0;
 }
 
-/// All of these at once would hide a mistake, so each one is a song of its own. Gives back how many can be heard.
-int heardWhenChanged(const Song& song, const std::vector<std::pair<std::string, ControlValue>>& all)
-{
-    constexpr int until = 16 * framesInStep;
-    constexpr int after = 10 * framesInStep;
-    const auto unchanged = playable(song);
-    const std::vector<float> asBefore = played(song, until + after);
-    int heard = 0;
-    for (const auto& [name, value] : all) {
-        CAPTURE(name);
-        Song automated = song;
-        automated.patterns[0].automation[{3, 16}].changes = {{name, value}};
-
-        const int moved = until - framesBeforeStep(name);
-        Recorder byHand;
-        byHand.player->play({0, 0});
-        byHand.record(*unchanged, moved);
-        byHand.record(*playable(setByHand(song, {{name, value}})), until + after - moved);
-        const std::vector<float> sound = played(automated, until + after);
-        const std::vector<int> stepsOfFaders(isFader(name) ? 1 : 0, until);
-        CHECK(isSameButBefore(sound, byHand.sound, stepsOfFaders, byHand.player->delayFrames()));
-        heard += sound == asBefore ? 0 : 1;
-    }
-    MESSAGE(heard << " of " << all.size() << " are heard");
-    return heard;
-}
-
 } // namespace
 
 TEST_CASE("every control is changed on the first sample of its step, exactly as if a person had moved it in time")
@@ -90,105 +61,6 @@ TEST_CASE("every control is changed on the first sample of its step, exactly as 
 
     // All but the ones that do nothing here, such as the length in steps while Length is in ms.
     CHECK(heardWhenChanged(song, all) >= static_cast<int>(all.size()) - 8);
-}
-
-TEST_CASE("every setting of the effects and how much goes through them is changed on its step in the same way")
-{
-    Song song = ringingSong();
-    song.effects[2] = Reverb{};
-    Eq eq; // As it comes into the rack, it changes nothing.
-    for (EqBand& band : eq.bands)
-        band.gain = EqGain{12};
-    eq.bands.front().type = eq.bands.back().type = EqBand::Type::bell; // The notes make a shelf of each.
-    song.effects[3] = eq;
-    song.effects[4] = Compressor{.threshold = CompressorThreshold{-30}};
-    song.effects[5] = Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}};
-    song.effects[1] = Gate{};
-    song.effects[6] = TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}};
-    song.effects[7] = TrackFilter{};
-    song.instruments[2].controls["decay"] = 300.0; // So the gate opens and shuts for every note of track 6.
-    song.instruments[2].controls["sustain"] = 0.0;
-    song.tracks[0].sends[0] = Volume{60};
-    song.tracks[0].sends[3] = Volume{50};
-    song.tracks[0].sends[4] = Volume{100};
-    song.tracks[1].sends[3] = Volume{100};
-    song.tracks[5].sends[2] = Volume{30};
-    song.tracks[1].sends[5] = Volume{100};
-    song.tracks[5].sends[1] = Volume{100};
-    song.tracks[0].sends[6] = Volume{100};
-    song.tracks[1].sends[7] = Volume{40};
-    // Not what goes into the delay and the reverb. SameStepTest.cpp has that, because a person takes longer.
-    std::vector<std::pair<std::string, ControlValue>> all{{"track.2.send_7", 50.0}, {"track.2.send_8", 100.0}};
-    const std::map<std::string_view, std::string> places{
-        {"delay", "1"}, {"gate", "2"}, {"reverb", "3"}, {"eq", "4"}, {"compressor", "5"}, {"pumper", "6"},
-        {"tube_drive", "7"}, {"filter", "8"}};
-    for (const EffectControl& control : effectControls()) {
-        if (!places.contains(control.kind)) // The next test has it on Master.
-            continue;
-        const std::string place = places.at(control.kind);
-        const int now = control.valueIn(song.effects[std::stoul(place) - 1]).value();
-        const int middle = (control.lowest + control.highest + 1) / 2;
-        all.emplace_back("effect." + place + "." + std::string(control.kind) + "." + std::string(control.setting),
-            control.stored(control.words.size() == 2 ? 1 - now : middle));
-    }
-    // Gap in steps counts only with Sync, and Speed in hertz only without.
-    CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()) - 2);
-}
-
-TEST_CASE("every setting of the effects of Master changes on the first sample of its step in the same way")
-{
-    Eq eq;
-    for (EqBand& band : eq.bands)
-        band.gain = EqGain{12};
-    eq.bands.front().type = eq.bands.back().type = EqBand::Type::bell; // The notes make a shelf of each.
-    const std::vector<Effect> effects{Delay{}, Reverb{}, eq, Compressor{.threshold = CompressorThreshold{-30}},
-        Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}}, TrackFilter{},
-        Maximizer{.loudness = MaximizerLoudness{40}},
-        TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}}, Gate{},
-        Tremolo{.speed = TremoloSpeed{35}, .shape = TremoloShape{60}}, Fuzz{.volume = FuzzVolume{6}}};
-    int count = 0;
-    int heard = 0;
-    for (std::size_t number = 0; number < effects.size(); ++number) {
-        const std::size_t place = number % chainPlaceCount;
-        Song song = ringingSong();
-        for (Instrument& instrument : song.instruments) { // So a gate opens and shuts for every note.
-            instrument.controls["decay"] = 300.0;
-            instrument.controls["sustain"] = 0.0;
-        }
-        song.masterEffects[place] = effects[number];
-        song.effects[place] = effects[number]; // Nothing goes through it, so a change of this one is not heard.
-        std::vector<std::pair<std::string, ControlValue>> all;
-        for (const EffectControl& control : effectControls())
-            if (const auto now = control.valueIn(effects[number])) {
-                const int middle = (control.lowest + control.highest + 1) / 2;
-                all.emplace_back("master.effect." + std::to_string(place + 1) + "." + std::string(control.kind) + "."
-                        + std::string(control.setting),
-                    control.stored(control.words.size() == 2 ? 1 - *now : middle));
-            }
-        heard += heardWhenChanged(song, all);
-        count += static_cast<int>(all.size());
-    }
-    CHECK(count == static_cast<int>(effectControlCount));
-    CHECK(heard == count - 3); // As in the rack. A tremolo has two kinds of Speed, too.
-}
-
-TEST_CASE("a note makes a band of an EQ a Pass, a Shelf or a Bell, and each sounds as if a hand had done it")
-{
-    for (const std::string type : {"pass", "shelf", "bell"}) {
-        CAPTURE(type);
-        Eq eq;
-        for (EqBand* band : {&eq.bands.front(), &eq.bands.back()}) {
-            band->type = type == "pass" ? EqBand::Type::bell : EqBand::Type::pass;
-            band->gain = EqGain{12};
-        }
-        Song song = ringingSong();
-        song.effects[0] = song.masterEffects[0] = eq;
-        song.tracks[1].sends[0] = Volume{100};
-        const std::vector<std::pair<std::string, ControlValue>> all{
-            {"effect.1.eq.band.1.type", type}, {"effect.1.eq.band.5.type", type},
-            {"master.effect.1.eq.band.1.type", type}, {"master.effect.1.eq.band.5.type", type}};
-        CHECK(heardWhenChanged(song, all) == 4);
-    }
 }
 
 TEST_CASE("every control of another oscillator changes in the same way, and a control of the whole sound changes for all")

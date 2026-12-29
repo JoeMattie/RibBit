@@ -59,7 +59,8 @@ const std::vector<int> none;
 
 TEST_CASE("a large view stays while a hand turns another effect of any rack and switches it off")
 {
-    for (const Effect& inView : {Effect{Compressor{}}, Effect{TrackFilter{}}, Effect{Delay{}}, Effect{Reverb{}}}) {
+    for (const Effect& inView :
+         {Effect{Eq{}}, Effect{Compressor{}}, Effect{TrackFilter{}}, Effect{Delay{}}, Effect{Reverb{}}}) {
         CAPTURE(mixer::kindOf(inView)->name);
         ViewRig rig{inView};
         const auto name = rig.nameInView();

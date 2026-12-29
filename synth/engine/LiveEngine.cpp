@@ -253,6 +253,7 @@ void LiveEngine::changeSongs()
         auto made = std::make_unique<OpenSong>();
         made->inbox.send(SetMetronome{hasMetronome});
         made->inbox.send(SetHalfSpeed{hasHalfSpeed});
+        made->inbox.send(SetDirection{heading});
         const std::scoped_lock lock(preparing);
         if (preparedRate)
             made->prepare(*preparedRate);
@@ -527,6 +528,13 @@ bool LiveEngine::setHalfSpeed(bool isOn)
 {
     const bool isSent = sendToAll(SetHalfSpeed{isOn});
     hasHalfSpeed = isSent ? isOn : hasHalfSpeed;
+    return isSent;
+}
+
+bool LiveEngine::setDirection(PlayDirection direction)
+{
+    const bool isSent = sendToAll(SetDirection{direction});
+    heading = isSent ? direction : heading;
     return isSent;
 }
 
