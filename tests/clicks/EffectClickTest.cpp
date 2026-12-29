@@ -243,11 +243,58 @@ TEST_CASE("nothing clicks when a reverb that rings goes somewhere else, at once 
              tape.recordSeconds(0.007);
              edit([](Song& edited) { edited.effectGoals = {ToEffect{1}}; })(tape);
          }},
+        {"to its own four tracks", goes(0, ToGroup{0})},
+        {"to four other tracks", goes(0, ToGroup{2})},
+        {"the delay to its own four tracks", goes(1, ToGroup{0})},
+        {"to four tracks and back", [&](Tape& tape) {
+             goes(0, ToGroup{0})(tape);
+             tape.recordSeconds(0.007);
+             goes(0, ToEffect{1})(tape);
+         }},
+        {"to four tracks that are muted", edit([](Song& edited) {
+             edited.effectGoals[0] = ToGroup{2};
+             edited.trackGroups[2].mute = true;
+         })},
         {"the delay is off", edit([](Song& edited) { std::get<Delay>(edited.effects[1]).isOn = false; })},
         {"the delay is taken out", takenOut(1)},
         {"the reverb is taken out", takenOut(0)},
         {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
     };
+    for (const Named& each : all)
+        for (const int pitch : {60, 108}) {
+            CAPTURE(each.name);
+            CAPTURE(pitch);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
+}
+
+TEST_CASE("nothing clicks when a reverb rings in four tracks and it goes away, or they change")
+{
+    constexpr Reverb room{.length = ReverbLength{1500}, .highCut = HighCut{HighCut::highest}};
+    Song song = songWithEchoes();
+    song.effects = {room, usual, usual, room};
+    song.trackGroups[0].volume = Volume{70};
+    const auto toMaster = edit([](Song& edited) { edited.effectGoals = {}; });
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"to Master", toMaster},
+        {"to Master and back", [&](Tape& tape) {
+             toMaster(tape);
+             tape.recordSeconds(0.007);
+             edit([](Song& edited) { edited.effectGoals = {ToGroup{0}, ToGroup{0}}; })(tape);
+         }},
+        {"to four others", edit([](Song& edited) { edited.effectGoals = {ToGroup{1}, ToGroup{2}}; })},
+        {"MUTE", edit([](Song& edited) { edited.trackGroups[0].mute = true; })},
+        {"their volume", edit([](Song& edited) { edited.trackGroups[0].volume = Volume{20}; })},
+        {"a filter there", edit([](Song& edited) { edited.trackGroups[0].effects[0] = TrackFilter{}; })},
+        {"the reverb is taken out", edit([](Song& edited) {
+             edited.effects[0] = NoEffect{};
+             edited.effectGoals[0] = ToMaster{};
+         })},
+        {"Stop", [](Tape& tape) { tape.player.stop(); }},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+    };
+    song.effectGoals = {ToGroup{0}, ToGroup{0}};
     for (const Named& each : all)
         for (const int pitch : {60, 108}) {
             CAPTURE(each.name);
