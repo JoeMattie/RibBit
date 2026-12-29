@@ -157,6 +157,22 @@ TEST_CASE("an effect that is turned down or off adds no silence at the end")
     CHECK(exported(song).left.size() > dry.left.size() + 44100);
 }
 
+TEST_CASE("an effect on Master that is turned down or off adds no silence at the end")
+{
+    Song song = shortSong();
+    const Sound dry = exported(song);
+    for (const Effect& unheard : {Effect{Delay{.repeats = Repeats{80}, .volume = Volume{0}}},
+             Effect{Delay{.repeats = Repeats{80}, .isOn = false}}, Effect{Reverb{.volume = Volume{0}}},
+             Effect{Reverb{.isOn = false}}, Effect{TrackFilter{.type = TrackFilter::Type::high, .isOn = false}}}) {
+        song.masterEffects[2] = unheard;
+        CHECK(exported(song).left == dry.left);
+    }
+    song.masterEffects[2] = Delay{.repeats = Repeats{80}, .volume = Volume{1}};
+    CHECK(exported(song).left.size() > dry.left.size() + 44100);
+    song.masterEffects[2] = TrackFilter{.type = TrackFilter::Type::high};
+    CHECK(exported(song).left != dry.left);
+}
+
 TEST_CASE("only tracks with notes that play are named as left out, with the reason")
 {
     Song song = twoTracks();

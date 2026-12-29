@@ -41,6 +41,7 @@ Status renderWhole(const Song& song,
 
     const PlayableSong playable(std::make_shared<const Song>(song), surroundings);
     SongPlayer player(options.sampleRate, {.loopPattern = false, .repeatSong = false});
+    player.makeRoomFor(song);
     player.play(startOfSong(song));
 
     std::vector<float> left(blockFrames);
@@ -50,10 +51,10 @@ Status renderWhole(const Song& song,
         return player.render(playable, block);
     };
 
-    // The limiter looks ahead, so everything comes out late. That silence at the start is left out here, and
-    // what is still on its way at the end is waited for.
-    const int delay = player.delayFrames();
-    render(StereoBlock{left, right}.part(0, delay));
+    // The limiter looks ahead, and a Maximizer on Master too, so everything comes out late. That silence at the start
+    // is left out here, and what is still on its way at the end is waited for.
+    render(StereoBlock{left, right}.part(0, player.delayFrames(song.masterEffects)));
+    const int delay = player.delayFrames(); // Of the limiter alone. The player is not silent before a Maximizer is.
     int framesOnTheWay = player.isSilent() ? 0 : delay;
 
     for (std::int64_t done = 0; done < mostFrames;) {

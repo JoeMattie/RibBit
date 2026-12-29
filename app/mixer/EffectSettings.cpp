@@ -134,6 +134,11 @@ struct Releases {
                                     110, 120, 130, 140, 150, 160, 180,  200,  220,  250,  300,  350,  400, 450,
                                     500, 550, 600, 700, 800, 900, 1000, 1100, 1200, 1400, 1600, 1800, 2000};
 };
+struct MaximizerReleases {
+    static constexpr std::array all{10,  12,  14,  16,  18,  20,  22,  25,  30,  35,  40,  45,  50,  55,  60,
+                                    70,  80,  90,  100, 110, 120, 130, 140, 150, 160, 180, 200, 220, 250, 300,
+                                    350, 400, 450, 500, 550, 600, 700, 800, 900, 1000};
+};
 
 template <typename Times>
 int placeNearest(int wanted)
@@ -283,7 +288,7 @@ EffectKind compressor()
         {
             {{setting<&Compressor::threshold>(
                 "threshold", "Threshold",
-                "Sounds that are louder than this get quieter. At 0 dB, a track fills its level meter",
+                "Sounds that are louder than this get quieter. At 0 dB, a track or the song fills its level meter",
                 wholeDecibels)}},
             {{setting<&Compressor::ratio>("ratio", "Ratio",
                                           "How much quieter they get. At 4:1, 4 dB over Threshold become 1 dB. At "
@@ -382,6 +387,25 @@ EffectKind pumper()
     return result;
 }
 
+EffectKind maximizer()
+{
+    EffectKind result{
+        "Maximizer",
+        Maximizer{},
+        {
+            {{setting<&Maximizer::loudness>(
+                "loudness", "Loudness",
+                "How much louder the song gets. Only the peaks that would get above Ceiling are held back", gainText)}},
+            {{setting<&Maximizer::ceiling>(
+                "ceiling", "Ceiling", "How loud the highest peaks can get, as they are in an export", gainText)}},
+            {{timeAmong<&Maximizer::release, MaximizerReleases>(
+                "release_ms", "Release",
+                "How long it takes to let go after a peak. A short one is louder and rougher, a long one is calmer")}},
+        }};
+    result.shortName = "Max";
+    return result;
+}
+
 EffectKind eq()
 {
     EffectKind kind{"EQ", Eq{}, eqGainRows(), "Tracks go through this effect"};
@@ -435,7 +459,8 @@ std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
 
 const std::vector<EffectKind>& effectKinds()
 {
-    static const std::vector<EffectKind> kinds{delay(), reverb(), filter(), eq(), compressor(), tubeDrive(), pumper()};
+    static const std::vector<EffectKind> kinds{delay(),      reverb(),    filter(), eq(),
+                                               compressor(), tubeDrive(), pumper(), maximizer()};
     return kinds;
 }
 

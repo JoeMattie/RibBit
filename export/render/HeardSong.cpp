@@ -127,16 +127,24 @@ auto playsSound(const Song& song, const std::array<bool, trackCount>& silent)
     };
 }
 
-/// Whether anything can come from this place of the rack at some time in the song.
-bool isHeard(const Song& song, std::size_t place)
+/// Whether this effect does anything at some time in the song. `place` is the start of the names of its settings.
+bool isHeard(const Song& song, const Effect& effect, const std::string& place)
 {
     // A switch that is off has the value 0, too. A volume in decibels goes below 0 and silences nothing.
     return std::ranges::all_of(effectControls(), [&](const EffectControl& control) {
         const bool silencesAt0 = control.setting == "on" || (control.setting == "volume" && control.lowest == 0);
-        const auto value = control.valueIn(song.effects[place]);
-        const std::string start = "effect." + std::to_string(place + 1) + "." + std::string(control.kind) + ".";
+        const auto value = control.valueIn(effect);
+        const std::string start = place + "." + std::string(control.kind) + ".";
         return !silencesAt0 || !value || *value > 0 || moves(song, start + std::string(control.setting));
     });
+}
+
+template <std::size_t count>
+void takeOutUnheard(std::array<Effect, count>& effects, const Song& song, const std::string& rack)
+{
+    for (std::size_t place = 0; place < effects.size(); ++place)
+        if (!isHeard(song, effects[place], rack + std::to_string(place + 1)))
+            effects[place] = NoEffect{};
 }
 
 Error because(std::string why)
@@ -166,9 +174,8 @@ LeftOutTracks leftOutTracks(const Song& song)
 
 Song withoutSilentTracks(Song song)
 {
-    for (std::size_t place = 0; place < song.effects.size(); ++place)
-        if (!isHeard(song, place))
-            song.effects[place] = NoEffect{};
+    takeOutUnheard(song.effects, song, "effect.");
+    takeOutUnheard(song.masterEffects, song, "master.effect.");
 
     // A pattern that stands in two rows can be silent in only one of them. So there is one of it for each way in which
     // its tracks are left out.

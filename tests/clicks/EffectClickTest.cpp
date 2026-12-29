@@ -480,6 +480,109 @@ TEST_CASE("nothing that happens to a pumper clicks, and it does not click by its
     }
 }
 
+TEST_CASE("nothing that happens to a Maximizer of Master clicks")
+{
+    constexpr Maximizer strong{.loudness = MaximizerLoudness{40}, .release = MaximizerRelease{50}};
+    Song song = songWithEchoes();
+    song.masterEffects[1] = strong;
+    const auto turn = [&](const std::function<void(Maximizer&)>& change) {
+        return edit([=](Song& edited) {
+            Maximizer maximizer = strong;
+            change(maximizer);
+            edited.masterEffects[1] = maximizer;
+        });
+    };
+    const Change takeOut = edit([](Song& edited) { edited.masterEffects[1] = NoEffect{}; });
+    const Change putIn = turn([](Maximizer&) {});
+    const Change play = [](Tape& tape) { tape.player.play(startOfSong(tape.song)); };
+    const auto goOver = [](const Song& next) {
+        return [=](Tape& tape) {
+            Song other = next;
+            other.identity = Identity();
+            tape.change(other);
+        };
+    };
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"loudness down", turn([](Maximizer& maximizer) { maximizer.loudness = MaximizerLoudness{0}; })},
+        {"loudness up", turn([](Maximizer& maximizer) { maximizer.loudness = MaximizerLoudness{48}; })},
+        {"ceiling", turn([](Maximizer& maximizer) { maximizer.ceiling = MaximizerCeiling{-24}; })},
+        {"release", turn([](Maximizer& maximizer) { maximizer.release = MaximizerRelease{10}; })},
+        {"off", turn([](Maximizer& maximizer) { maximizer.isOn = false; })},
+        {"off and on", [&](Tape& tape) {
+             turn([](Maximizer& maximizer) { maximizer.isOn = false; })(tape);
+             tape.recordSeconds(0.002);
+             putIn(tape);
+         }},
+        {"taken out", takeOut},
+        {"taken out and back", [&](Tape& tape) {
+             takeOut(tape);
+             tape.recordSeconds(0.002);
+             putIn(tape);
+         }},
+        {"another one put in", edit([&](Song& edited) { edited.masterEffects[3] = strong; })},
+        {"a filter instead", edit([](Song& edited) {
+             edited.masterEffects[1] = TrackFilter{.cutoff = Cutoff{400}};
+         })},
+        {"a delay behind it", edit([](Song& edited) { edited.masterEffects[2] = usual; })},
+        {"Play", play},
+        {"Stop", [](Tape& tape) { tape.player.stop(); }},
+        {"another song with one", goOver(song)},
+        {"another song without one", goOver(songWithEchoes())},
+    };
+    for (const int pitch : {60, 108}) {
+        CAPTURE(pitch);
+        for (const Named& each : all) {
+            CAPTURE(each.name);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
+        CHECK(worstClick(songWithEchoes(), putIn, pitch) < limit);
+    }
+}
+
+/// Here the echoes go through it too, together with the notes.
+TEST_CASE("nothing that happens to a tube drive of Master clicks")
+{
+    constexpr TubeDrive dirty{.drive = TubeDriveAmount{60}, .tone = TubeDriveTone{40}};
+    Song song = songWithEchoes();
+    song.masterEffects[1] = dirty;
+    const auto turn = [&](const std::function<void(TubeDrive&)>& change) {
+        return edit([=](Song& edited) {
+            TubeDrive drive = dirty;
+            change(drive);
+            edited.masterEffects[1] = drive;
+        });
+    };
+    const auto goOver = [](const Song& next) {
+        return [=](Tape& tape) {
+            Song other = next;
+            other.identity = Identity();
+            tape.change(other);
+        };
+    };
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"drive to 100", turn([](TubeDrive& drive) { drive.drive = TubeDriveAmount{100}; })},
+        {"quiet", turn([](TubeDrive& drive) { drive.volume = TubeDriveVolume{TubeDriveVolume::lowest}; })},
+        {"off", turn([](TubeDrive& drive) { drive.isOn = false; })},
+        {"taken out", edit([](Song& edited) { edited.masterEffects[1] = NoEffect{}; })},
+        {"another one put in", edit([&](Song& edited) { edited.masterEffects[3] = dirty; })},
+        {"a delay instead", edit([](Song& edited) { edited.masterEffects[1] = usual; })},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"Stop", [](Tape& tape) { tape.player.stop(); }},
+        {"another song with one", goOver(song)},
+        {"another song without one", goOver(songWithEchoes())},
+    };
+    for (const int pitch : {36, 48}) {
+        CAPTURE(pitch);
+        for (const Named& each : all) {
+            CAPTURE(each.name);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
+        CHECK(worstClick(songWithEchoes(), turn([](TubeDrive&) {}), pitch) < limit);
+    }
+}
+
 TEST_CASE("nothing that happens to a filter clicks")
 {
     constexpr TrackFilter dark{.cutoff = Cutoff{400}, .resonance = Resonance{50}};

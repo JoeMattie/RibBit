@@ -60,6 +60,11 @@ std::string songWithCompressor(); ///< The same with a compressor.
 std::string songWithEq();         ///< The same with an EQ.
 std::string songWithTubeDrive();  ///< The same with a tube drive.
 std::string songWithPumper();     ///< The same with a pumper.
+std::string songWithMaximizer();  ///< With one on Master, in place 1.
+
+/// songWithEffects() with a filter in the second place of Master and a delay in the fourth that is off. Not written by
+/// our own code.
+std::string songWithMasterEffects();
 
 /// A file in songfile/format/tests/version7, made with a small script, not by our own code: a song or a sound with four
 /// oscillators.
