@@ -51,7 +51,7 @@ struct MasterRig : test::MixerRig {
     void choose(const juce::String& kind, int place)
     {
         test::ListsInside lists{content};
-        test::find(content, "Add an effect to Master " + juce::String(place)).onClick();
+        test::find(board(), "Add an effect to Master " + juce::String(place)).onClick(); // The shelf has a hidden one.
         lists.choose(kind);
         settle();
     }
@@ -122,7 +122,7 @@ TEST_CASE("the list of effects does not take the place of what Undo has brought 
 {
     MasterRig rig;
     test::ListsInside lists{rig.content};
-    test::find(rig.content, "Add an effect to Master 3").onClick();
+    test::find(rig.board(), "Add an effect to Master 3").onClick();
     REQUIRE(rig.app.workspace.change(setMasterEffect(2, Reverb{}))); // The mixer has not heard of it yet.
     lists.choose("Delay");
     rig.settle();
@@ -134,10 +134,12 @@ TEST_CASE("a list of effects that was open when another song came puts nothing i
     MasterRig rig;
     const Song untouched = songWithFourPatterns();
     test::ListsInside lists{rig.content};
-    for (const auto* plus : {"Add an effect to Master 3", "Add an effect to FX 2"}) {
-        CAPTURE(plus);
+    for (const bool isOfMaster : {true, false}) {
+        CAPTURE(isOfMaster);
+        const auto& plus = isOfMaster ? test::find(rig.board(), "Add an effect to Master 3")
+                                      : test::find(*rig.panel, "Add an effect to FX 2");
         const auto openList = [&] {
-            test::find(rig.content, plus).onClick();
+            plus.onClick();
             REQUIRE(lists.has("Delay"));
             REQUIRE(rig.app.workspace.openSong(songWithFourPatterns()).ok());
         };
@@ -153,10 +155,87 @@ TEST_CASE("a list of effects that was open when another song came puts nothing i
         CHECK_FALSE(lists.has("Delay"));
         CHECK(rig.song() == untouched);
 
-        test::find(rig.content, plus).onClick(); // The next one works as ever.
+        plus.onClick(); // The next one works as ever.
         lists.choose("Delay");
         rig.settle();
         CHECK(rig.song() != untouched);
+    }
+}
+
+TEST_CASE("the keyboard goes to the first control of an effect that it has put on Master")
+{
+    MasterRig rig;
+    struct Choice {
+        juce::String kind, firstControl;
+    };
+    int number = 0;
+    for (const auto& [kind, firstControl] :
+         {Choice{"Reverb", "Length"}, {"Compressor", "Threshold"}, {"EQ", "Band 1"}, {"Tube drive", "Drive"}}) {
+        CAPTURE(kind);
+        const juce::String place = "Master " + juce::String(++number);
+        auto& plus = placeInStrip(rig, "Add an effect to " + place);
+        plus.grabKeyboardFocus();
+        REQUIRE(plus.hasKeyboardFocus(false));
+        rig.choose(kind, number);
+        test::letTimeGoBy(1000);
+        const auto* focused = juce::Component::getCurrentlyFocusedComponent();
+        REQUIRE(focused != nullptr);
+        CHECK(focused->getTitle() == place + " " + kind + " " + firstControl);
+        CHECK(rig.isWhole(place));
+    }
+}
+
+TEST_CASE("the keyboard stays where it is after a choice for Master with the mouse, or one that is refused")
+{
+    MasterRig rig;
+    auto& plus = placeInStrip(rig, "Add an effect to Master 1");
+    plus.grabKeyboardFocus();
+    rig.choose("Delay", 2); // A press with the mouse does not bring the keyboard to a place of Master.
+    CHECK(rig.effect(2) == Effect{Delay{}});
+    CHECK(plus.hasKeyboardFocus(false));
+
+    rig.putArmedNote();
+    plus.grabKeyboardFocus();
+    rig.choose("Delay", 1);
+    CHECK(rig.effect(1) == Effect{NoEffect{}});
+    CHECK(plus.hasKeyboardFocus(false));
+}
+
+TEST_CASE("the name of each place and of its effect has room on the pedal or box, and stands beside its controls")
+{
+    MasterRig rig;
+    const auto check = [&](const juce::String& place) {
+        CAPTURE(place);
+        auto& card = rig.card(place);
+        const auto title = card.titleNow();
+        if (title.place.isEmpty()) // Dolphins do not say where they swim.
+            return;
+        const auto widthOf = juce::GlyphArrangement::getStringWidthInt;
+        CHECK(widthOf(look::font::heading(), place) <= title.place.getWidth());
+        const int width = widthOf(look::font::label(), title.nameOfKind);
+        CHECK(width > 0);
+        CHECK(width <= title.kind.getWidth());
+        const auto words = title.place.getUnion(title.kind.withWidth(width));
+        CHECK(card.getLocalBounds().contains(words));
+        const auto letters = words.reduced(0, 2); // They do not fill the height of their line.
+        const auto& remove = test::find(card, "Remove " + place);
+        CHECK_FALSE(card.getLocalArea(&remove, remove.getLocalBounds()).intersects(letters));
+        for (const auto& each : card.rackButtons())
+            if (each.button.isShowing())
+                CHECK_FALSE(card.getLocalArea(&each.button, each.button.getLocalBounds()).intersects(letters));
+        for (const auto& each : card.boxes())
+            if (each.box.isShowing())
+                CHECK_FALSE(card.getLocalArea(&each.box, each.box.getLocalBounds()).intersects(letters));
+    };
+    for (const auto& kind : mixer::effectKinds()) {
+        const juce::String name{kind.name};
+        CAPTURE(name);
+        rig.put(4, kind.usual); // It has the widest number.
+        check("Master 4");
+        if (isOnlyForMaster(kind.usual))
+            continue;
+        rig.change(setEffect(3, kind.usual));
+        check("FX 4");
     }
 }
 
@@ -511,6 +590,26 @@ TEST_CASE("the large view of an effect of Master has no sends, and hides the pla
         CHECK(isASendShown());
         CHECK(secondPlace.isVisible());
     }
+}
+
+TEST_CASE("the tube of a delay of Master is no button yet, and opens nothing when the delay has come a moment before")
+{
+    MasterRig rig;
+    const auto hasEdit = [&](const juce::String& name) {
+        const auto& all = rig.card(name).getChildren();
+        return std::ranges::any_of(all, [&](const auto* child) { return child->getTitle() == "Edit " + name; });
+    };
+    rig.change(setEffect(0, Delay{}));
+    rig.put(1, Delay{});
+    CHECK(hasEdit("FX 1"));
+    CHECK_FALSE(hasEdit("Master 1"));
+
+    rig.put(1, Compressor{});
+    CHECK(hasEdit("Master 1"));
+    REQUIRE(rig.app.workspace.change(setMasterEffect(0, Delay{}))); // The mixer has not heard of it yet.
+    rig.press("Edit Master 1");
+    CHECK(rig.send(1, 1).isVisible());
+    CHECK_FALSE(rig.app.engine.watchedSends().place().has_value());
 }
 
 TEST_CASE("a band of the EQ of Master changes in its large view, and not the EQ in the rack")

@@ -8,6 +8,7 @@
 #include "LevelMeters.h"
 #include "MixerBoard.h"
 #include "ReverbNeedles.h"
+#include "pedals/StepPictures.h"
 #include "../grid/LineMotion.h"
 #include "../shell/LessMovement.h"
 
@@ -73,6 +74,7 @@ private:
     void closeLargeViewUnlessItFits(const Song&);
     void move(const juce::Component& slider, const ControlName&, const ControlValue&);
     void putInto(int place, const Effect&);
+    void putIntoMaster(int place, const Effect&);
     void keepKeyboardAtMaster();
     bool isOnShelf(int place) const;
     int nearestOnShelf(int placeOnMaster) const;
@@ -148,7 +150,8 @@ private:
     mixer::HeardSquash squash;
     mixer::ReverbNeedles needles;
     LiveEngine::Clock::time_point lastPicture{}; // Of the fish.
-    LineMotion motion{StepReader::mixer};        // For the dolphins.
+    LineMotion motion{StepReader::mixer};        // For the pumpers.
+    mixer::StepPictures pumperPictures;
     juce::TimedCallback meterPace{[this] { moveWithSound(); }};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanel)
