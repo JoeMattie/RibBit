@@ -403,13 +403,15 @@ void SongReader::readEffects()
 /// Comes after all effects. What only a later version can play goes to Master, and so does what closes a circle.
 void SongReader::readGoals(const GoalNames& names)
 {
+    for (std::size_t place = 0; place < names.size(); ++place) // First, because an effect only goes into one on Send.
+        song.effectsTurnedAround[place] = names[place] && !std::holds_alternative<NoEffect>(song.effects[place])
+            && (*names[place] == insertName) == isUsuallyOnSend(song.effects[place]);
     for (std::size_t place = 0; place < names.size(); ++place) {
-        if (!names[place])
-            continue;
         const int number = static_cast<int>(place);
+        if (!names[place] || (*names[place] == insertName && !isOnSend(song, number)))
+            continue;
         const auto goal = goalNamed(*names[place]);
-        const auto other = goal ? placeOf(*goal) : std::nullopt;
-        if (goal && (!other || canGoInto(song.effects, song.effectGoals, number, *other)))
+        if (goal && canGoTo(song, number, *goal))
             song.effectGoals[place] = *goal;
         else
             leaveOut("FX " + std::to_string(number + 1), goesToField);

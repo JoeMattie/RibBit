@@ -28,6 +28,14 @@ struct PlaceInPattern {
         const auto entry = static_cast<double>(tickOfEntry(step, shuffle, direction));
         return direction == PlayDirection::forwards ? std::max(tick, entry) : std::min(tick, entry);
     }
+
+    /// From a later frame on, in the same step.
+    PlaceInPattern later(int frames) const
+    {
+        PlaceInPattern there = *this;
+        there.ticks.units += frames * ticks.unitsPerFrame;
+        return there;
+    }
 };
 
 } // namespace iconsequence
