@@ -182,6 +182,27 @@ TEST_CASE("echoes on their way when Ping-pong comes on go on from their side")
     CHECK(stepsWithSound(echoes.right) == std::vector{2, 4, 7});
 }
 
+TEST_CASE("with Ping-pong, Repeats that jumps up from 0% comes to the silent side without a step in its sound")
+{
+    Delay delay{.left = EchoSteps{1},
+        .right = EchoSteps{1},
+        .repeats = Repeats{0},
+        .highCut = wideOpen,
+        .volume = Volume{100},
+        .pingPong = true};
+    DelayEffect effect(sampleRate);
+    const std::vector<float> steady(2 * step, 0.5f);
+    CHECK(loudest(echoesOf(effect, delay, steady).right) == 0);
+    delay.repeats = Repeats{60};
+    const std::vector<float> right = echoesOf(effect, delay, steady).right;
+    CHECK(right[step - 1] == 0);
+    CHECK(right.back() == doctest::Approx(0.3));
+    float steepest = 0;
+    for (std::size_t frame = 1; frame < right.size(); ++frame)
+        steepest = std::max(steepest, std::abs(right[frame] - right[frame - 1]));
+    CHECK(steepest < 0.001f); // In 20 ms, each frame gets 0.0003 louder.
+}
+
 constexpr Delay onOldTape{.left = EchoSteps{1},
     .right = EchoSteps{1},
     .repeats = Repeats{0},
