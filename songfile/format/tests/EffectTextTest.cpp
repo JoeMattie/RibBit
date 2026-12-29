@@ -154,6 +154,24 @@ TEST_CASE("the preset of a filter keeps its 24 dB, and says nothing of 12 dB")
     CHECK(textOf({"Steep", TrackFilter{}}).find("\"slope\"") == std::string::npos);
 }
 
+TEST_CASE("the preset of a filter keeps Wobble and all that belongs to it, and says nothing of it at the start values")
+{
+    const NamedEffect wobbling{"Wob", TrackFilter{.wobble = Wobble{-60},
+                                          .shape = TrackFilter::Shape::random,
+                                          .sync = false,
+                                          .steps = WobbleSteps{128},
+                                          .speed = WobbleSpeed{5}}};
+    const std::string text = textOf(wobbling);
+    for (const char* field : {"\"wobble\": -60", "\"shape\": \"random\"", "\"sync\": false",
+             "\"speed_steps\": 128", "\"speed_hz\": 0.05"})
+        CHECK(text.find(field) != std::string::npos);
+    CHECK(text.find("\"formatVersion\": " + std::to_string(filterWobbleVersion) + ",") != std::string::npos);
+    CHECK(opened(text).preset == wobbling);
+    const std::string usual = textOf({"Wob", TrackFilter{}});
+    for (const char* name : {"wobble", "shape", "sync", "speed"})
+        CHECK(usual.find(name) == std::string::npos);
+}
+
 TEST_CASE("the preset of a compressor has its Mix but not its Sidechain, and an older one without Mix has 100%")
 {
     constexpr CompressorSidechain kick{1};

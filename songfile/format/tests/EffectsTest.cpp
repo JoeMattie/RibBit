@@ -292,6 +292,17 @@ TEST_CASE("the settings of a filter that another program has written wrong are r
     check("\"resonance\": 67", "\"resonance\": 67, \"gain\": \"loud\"", "gain", good);
     check("\"resonance\": 67", "\"resonance\": 67, \"slope\": 36", "slope", good);
     check("\"resonance\": 67", "\"resonance\": 67, \"slope\": \"steep\"", "slope", good);
+    TrackFilter wobbling = good;
+    wobbling.wobble = Wobble{Wobble::lowest};
+    check("\"resonance\": 67", "\"resonance\": 67, \"wobble\": -101", "wobble", wobbling);
+    check("\"resonance\": 67", "\"resonance\": 67, \"shape\": \"saw\"", "shape", good);
+    check("\"resonance\": 67", "\"resonance\": 67, \"sync\": 1", "sync", good);
+    TrackFilter slow = good;
+    slow.steps = WobbleSteps{128};
+    check("\"resonance\": 67", "\"resonance\": 67, \"speed_steps\": 200", "speed_steps", slow);
+    TrackFilter slowest = good;
+    slowest.speed = WobbleSpeed{WobbleSpeed::lowest};
+    check("\"resonance\": 67", "\"resonance\": 67, \"speed_hz\": 0", "speed_hz", slowest);
 }
 
 TEST_CASE("an effect gets a newer number only for what older apps do not know of it, wherever it stands")
@@ -300,8 +311,9 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     CHECK(louderTubeDriveVersion > groupEffectsVersion);
     CHECK(sidechainVersion > eqTypesVersion);
     CHECK(filterSlopeVersion > sidechainVersion);
-    CHECK(songFile.version
-        >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion, filterSlopeVersion}));
+    CHECK(filterWobbleVersion > sidechainVersion);
+    CHECK(songFile.version >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion,
+              filterSlopeVersion, filterWobbleVersion}));
     const auto check = [](const Effect& effect, int number, bool isNew) {
         const Song plain = opened(test::sampleSong()).song;
         for (int rack = 0; rack < 3; ++rack) {
@@ -321,6 +333,15 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     check(TrackFilter{}, filterGainVersion, false);
     check(TrackFilter{.slope = TrackFilter::Slope::of24}, filterSlopeVersion, true);
     check(TrackFilter{.gain = FilterGain{1}}, filterSlopeVersion, false);
+    check(TrackFilter{.wobble = Wobble{-1}}, filterWobbleVersion, true);
+    for (const auto shape : {TrackFilter::Shape::ramp, TrackFilter::Shape::square, TrackFilter::Shape::random})
+        check(TrackFilter{.shape = shape}, filterWobbleVersion, true);
+    check(TrackFilter{.sync = false}, filterWobbleVersion, true);
+    check(TrackFilter{.speed = WobbleSpeed{777}}, filterWobbleVersion, true);
+    for (int place = 0; place < WobbleSteps::count; ++place) {
+        const WobbleSteps steps = WobbleSteps::at(place);
+        check(TrackFilter{.steps = steps}, filterWobbleVersion, steps != WobbleSteps{4});
+    }
     check(TubeDrive{.volume = TubeDriveVolume{25}}, louderTubeDriveVersion, true);
     check(TubeDrive{.volume = TubeDriveVolume{24}}, louderTubeDriveVersion, false);
     check(Compressor{.mix = CompressorMix{99}}, sidechainVersion, true);

@@ -1163,6 +1163,52 @@ TEST_CASE("nothing that happens to a filter clicks")
         }
 }
 
+TEST_CASE("nothing that happens to a filter with Wobble clicks, and it does not click by itself")
+{
+    using Shape = TrackFilter::Shape;
+    constexpr TrackFilter strong{.wobble = Wobble{100}, .shape = Shape::square, .steps = WobbleSteps{1}};
+    Song song = songWithEchoes();
+    song.effects[1] = strong;
+    song.tracks[0].sends[1] = Volume{100};
+    const auto turn = [&](const std::function<void(TrackFilter&)>& change) {
+        return edit([=](Song& edited) {
+            TrackFilter filter = strong;
+            change(filter);
+            edited.effects[1] = filter;
+        });
+    };
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"ramp", turn([](TrackFilter& filter) { filter.shape = Shape::ramp; })},
+        {"random", turn([](TrackFilter& filter) { filter.shape = Shape::random; })},
+        {"upside down", turn([](TrackFilter& filter) { filter.wobble = Wobble{-100}; })},
+        {"no Wobble", turn([](TrackFilter& filter) { filter.wobble = Wobble{0}; })},
+        {"a third of a step", turn([](TrackFilter& filter) { filter.steps = WobbleSteps{1, 3}; })},
+        {"without Sync", turn([](TrackFilter& filter) { filter.sync = false; })},
+        {"24 dB", turn([](TrackFilter& filter) { filter.slope = TrackFilter::Slope::of24; })},
+        {"cutoff up", turn([](TrackFilter& filter) { filter.cutoff = Cutoff{Cutoff::highest}; })},
+        {"tempo", edit([](Song& edited) { edited.tempo = Tempo{93}; })},
+        {"a jump in a long sweep, and the start of the song", [&](Tape& tape) {
+             turn([](TrackFilter& filter) {
+                 filter.shape = Shape::ramp;
+                 filter.steps = WobbleSteps{64};
+             })(tape);
+             tape.recordSeconds(stepSeconds);
+             tape.player.jumpTo({0, stepCount - 2});
+         }},
+        {"Play again", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"Stop", [](Tape& tape) { tape.player.stop(); }},
+    };
+    for (const int pitch : {60, 108}) {
+        CAPTURE(pitch);
+        for (const Named& each : all) {
+            CAPTURE(each.name);
+            CHECK(worstClick(song, each.change, pitch, true) < limit);
+            CHECK(worstClick(song, each.change, pitch) < limit); // While the song stands still.
+        }
+    }
+}
+
 TEST_CASE("nothing that happens to four tracks together clicks, whatever they go through")
 {
     Eq ringing;

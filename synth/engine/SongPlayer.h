@@ -268,7 +268,7 @@ private:
         std::uint64_t lastCommand,
         const std::optional<ClicksApart>& clicks);
     bool followAutomation(const PlayableSong& song, int frameCount, bool stepHasBegun);
-    std::optional<PlaceInPattern> placeSince(const Song& song, int framesAgo) const;
+    std::optional<PlaceInPattern> placeSince(const PlayableSong& song, int framesAgo) const;
     MixSettings mixToHear(const PlayableSong& song, int frameCount, bool isAutomated);
     WatchedPlaces* compressorsToShow() const;
     bool hasNotes() const

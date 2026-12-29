@@ -115,7 +115,7 @@ void EffectRack::filter(const TrackBlocks& tracks,
 void EffectRack::Passage::follow(
     const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts, double stepFrames)
 {
-    followIfWanted<HeardFilter>(filter, wanted, amounts);
+    followIfWanted<HeardFilter>(filter, wanted, amounts, stepFrames);
     followIfWanted<HeardEq>(eq, wanted, amounts);
     followIfWanted<HeardCompressor>(compressor, wanted, amounts);
     followIfWanted<HeardTubeDrive>(tubeDrive, wanted, amounts);
@@ -164,7 +164,7 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     const Sidechains& sidechains)
 {
     // While one of the two takes the place of the other, both sound for a moment. The picture gets only the new one.
-    filter.letThrough(tracks, eq.hasLeft() ? soundToScreen : SoundToScreen{});
+    filter.letThrough(tracks, eq.hasLeft() ? soundToScreen : SoundToScreen{}, place);
     eq.letThrough(tracks, filter.hasLeft() ? soundToScreen : SoundToScreen{});
     compressor.letThrough(tracks, shown, watchedCompressor, sidechains);
     tubeDrive.letThrough(tracks);

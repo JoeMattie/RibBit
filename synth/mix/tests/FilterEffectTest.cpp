@@ -274,6 +274,49 @@ TEST_CASE("it sounds like the filter of an instrument with the same settings")
     }
 }
 
+TEST_CASE("Wobble opens and closes the filter around its cutoff, and below 0% the other way round")
+{
+    constexpr double stepFrames = 6000; // So a wave of two steps is high for one of them.
+    const auto levels = [&](int percent) {
+        FilterEffect effect(sampleRate);
+        Tracks tracks(0.25);
+        fillWithTone(tracks.blocks()[0], 1000);
+        const TrackFilter filter{.cutoff = Cutoff{1000},
+            .resonance = Resonance{0},
+            .wobble = Wobble{percent},
+            .shape = TrackFilter::Shape::square,
+            .steps = WobbleSteps{2}};
+        run(effect, tracks, [&](int) { effect.follow(asHeard(filter), onlyTrack(0), stepFrames); });
+        const std::span<const float> sound = tracks.left(0);
+        return std::pair{levelAtTheEnd(sound.first(5700)), levelAtTheEnd(sound.first(11700))};
+    };
+    const auto [high, low] = levels(50); // By two octaves.
+    CHECK(high == doctest::Approx(0).epsilon(0.1));
+    CHECK(low == doctest::Approx(-24).epsilon(0.05));
+    const auto [lowFirst, highThen] = levels(-50);
+    CHECK(lowFirst == doctest::Approx(low).epsilon(0.02));
+    CHECK(highThen == doctest::Approx(high).epsilon(0.1));
+}
+
+TEST_CASE("Wobble takes the cutoff no further than 20 Hz and 18 kHz")
+{
+    for (const auto [cutoff, percent] : {std::pair{Cutoff::highest, 100}, {Cutoff::lowest, -100}}) {
+        CAPTURE(cutoff);
+        const auto sound = [&](int wobble) {
+            FilterEffect effect(sampleRate);
+            Tracks tracks(0.1);
+            fillWithNoise(tracks);
+            const TrackFilter filter{
+                .cutoff = Cutoff{cutoff}, .wobble = Wobble{wobble}, .shape = TrackFilter::Shape::square};
+            run(effect, tracks, [&](int) { effect.follow(asHeard(filter), onlyTrack(0), 6000); });
+            return copyOf(tracks.left(0));
+        };
+        const std::vector<float> still = sound(0), wobbling = sound(percent);
+        for (std::size_t frame = 0; frame < still.size(); ++frame)
+            REQUIRE(wobbling[frame] == doctest::Approx(still[frame]).epsilon(0.001));
+    }
+}
+
 TEST_CASE("each track goes through by its own amount, and that part is no longer heard as it was")
 {
     Tracks dry(0.2);
@@ -734,7 +777,10 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
         while (done < tracks.frames) {
             const TrackFilter filter{.type = types[dice() % types.size()],
                 .cutoff = Cutoff{20 + static_cast<int>(dice() % 17000)},
-                .resonance = Resonance{static_cast<int>(dice() % 101)}};
+                .resonance = Resonance{static_cast<int>(dice() % 101)},
+                .wobble = Wobble{static_cast<int>(dice() % 3) * 40},
+                .shape = static_cast<TrackFilter::Shape>(dice() % 4),
+                .steps = WobbleSteps::at(static_cast<int>(dice() % WobbleSteps::count))};
             Amounts amounts{};
             const bool isUsed = dice() % 3 != 0;
             for (HeardValue& amount : amounts)
@@ -746,7 +792,7 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
                 if (leaves)
                     effect.leave();
                 else
-                    effect.follow(asHeard(filter), amounts);
+                    effect.follow(asHeard(filter), amounts, 1500);
                 effect.letThrough(tracks.part(done, frames));
                 done += frames;
             }

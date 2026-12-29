@@ -63,15 +63,15 @@ std::optional<ControlValue> valueOfChange(JsonValue source, const SettingRule* r
     return text->size() <= mostBytes ? std::optional<ControlValue>(std::string(*text)) : std::nullopt;
 }
 
-template <typename Type>
-Type readType(FieldReader& fields, std::initializer_list<Type> all, Type fallback)
+template <typename Choice>
+Choice readChoice(FieldReader& fields, std::string_view name, std::initializer_list<Choice> all, Choice fallback)
 {
-    const JsonValue source = fields.any("type");
-    for (const Type type : all)
-        if (source.text() == nameInFile(type))
-            return type;
+    const JsonValue source = fields.any(name);
+    for (const Choice choice : all)
+        if (source.text() == nameInFile(choice))
+            return choice;
     if (source.exists())
-        fields.markRepaired("type");
+        fields.markRepaired(name);
     return fallback;
 }
 
@@ -88,11 +88,12 @@ Number readParts(FieldReader& fields, std::string_view name, Number fallback, do
     return Number(static_cast<int>(parts));
 }
 
-StepLength readSteps(FieldReader& fields, std::string_view name, StepLength fallback)
+template <typename Length>
+Length readSteps(FieldReader& fields, std::string_view name, Length fallback)
 {
     const JsonValue value = fields.any(name);
     const auto number = value.number();
-    const StepLength length = number ? StepLength::nearest(*number) : fallback;
+    const Length length = number ? Length::nearest(*number) : fallback;
     if (value.exists() && number != length.inSteps())
         fields.markRepaired(name);
     return length;
@@ -525,16 +526,30 @@ Reverb SongReader::readReverb(const std::string& part, JsonValue source)
 TrackFilter SongReader::readFilter(const std::string& part, JsonValue source)
 {
     using Type = TrackFilter::Type;
+    using Shape = TrackFilter::Shape;
     TrackFilter filter;
     if (!source.exists())
         return filter;
-    FieldReader fields(source, {"type", "cutoff", "resonance", "gain", "slope"});
-    filter.type = readType(fields, {Type::low, Type::band, Type::high}, filter.type);
+    FieldReader fields(source,
+        {"type", "cutoff", "resonance", "gain", "slope", "wobble", "shape", "sync", "speed_steps", "speed_hz"});
+    filter.type = readChoice(fields, "type", {Type::low, Type::band, Type::high}, filter.type);
     filter.cutoff = fields.bounded("cutoff", filter.cutoff);
     filter.resonance = fields.bounded("resonance", filter.resonance);
     if (fields.has("gain")) // A file leaves out 0 dB.
         filter.gain = readParts(fields, "gain", filter.gain, 2);
     filter.slope = readSlope(fields, {TrackFilter::Slope::of12, TrackFilter::Slope::of24});
+    // And everything about Wobble that is as in a new filter.
+    if (fields.has("wobble"))
+        filter.wobble = fields.bounded("wobble", filter.wobble);
+    if (fields.has("shape"))
+        filter.shape = readChoice(
+            fields, "shape", {Shape::sine, Shape::ramp, Shape::square, Shape::random}, filter.shape);
+    if (fields.has("sync"))
+        filter.sync = fields.flag("sync", filter.sync);
+    if (fields.has("speed_steps"))
+        filter.steps = readSteps(fields, "speed_steps", filter.steps);
+    if (fields.has("speed_hz"))
+        filter.speed = readParts(fields, "speed_hz", filter.speed, 100);
     notes.add(part, fields);
     return filter;
 }

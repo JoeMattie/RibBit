@@ -205,6 +205,11 @@ HeardFilter asHeard(const TrackFilter& filter)
         .resonance = valueOf(filter.resonance),
         .gain = halvesOf(filter.gain),
         .slope = filter.slope,
+        .wobble = valueOf(filter.wobble),
+        .shape = filter.shape,
+        .sync = filter.sync,
+        .steps = filter.steps,
+        .speed = {static_cast<float>(filter.speed.value()) / 100},
         .isOn = filter.isOn};
 }
 

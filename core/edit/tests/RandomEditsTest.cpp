@@ -156,6 +156,7 @@ Effect anyEffect(Dice& dice)
     if (dice.oneIn(3))
         return TrackFilter{.cutoff = Cutoff{dice.between(20, 18000)},
             .slope = dice.oneIn(2) ? TrackFilter::Slope::of24 : TrackFilter::Slope::of12,
+            .wobble = Wobble{dice.between(-100, 100)},
             .isOn = dice.oneIn(2)};
     if (dice.oneIn(3)) {
         Eq eq{.isOn = dice.oneIn(2)};

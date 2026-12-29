@@ -171,16 +171,24 @@ double Sequencer::ticksInColumn(const Song& song, int framesAgo) const
     return heading == PlayDirection::forwards ? std::max(ticks, entry) : std::min(ticks, entry);
 }
 
-PlaceInPattern Sequencer::placeSince(const Song& song, int framesAgo) const
+PlaceInPattern Sequencer::placeSince(const Song& song, int framesAgo, std::span<const PatternStart> starts) const
 {
+    const auto startOf = [&](int place) {
+        const auto index = static_cast<std::size_t>(std::max(0, place));
+        return starts.empty() ? PatternStart{} : starts[std::min(index, starts.size() - 1)];
+    };
     const auto next = stepAfter(song);
+    // Where a pattern was that is gone now, the one stands that took its place, and begins at the same moment.
+    const PatternStart start = playingPlace ? startOf(playingPlace->index) : PatternStart{};
     return {.step = current.step,
         .nextStep = next ? std::optional(next->position.step) : std::nullopt,
         .goesOn = next && next->isInSameColumn,
         .stretch = startedStretches,
         .shuffle = song.shuffle,
         .ticks = clock.countFrom(columnStartTick, framesAgo, song.tempo),
-        .direction = heading};
+        .direction = heading,
+        .start = start,
+        .nextStart = next && !next->isInSameColumn ? startOf(next->position.place.value_or(0)) : start};
 }
 
 std::size_t Sequencer::mostEvents(int frameCount, double sampleRate)

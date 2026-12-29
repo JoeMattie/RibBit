@@ -149,7 +149,7 @@ public:
             return tubeDrive.isAnyUsed() || gate.isAnyUsed() || amp.isAnyUsed() || fuzz.isAnyUsed();
         }
         /// See EffectRack::goesBySteps().
-        bool goesBySteps() const { return pumper.hasTracks() || tremolo.hasTracks(); }
+        bool goesBySteps() const { return pumper.hasTracks() || tremolo.hasTracks() || filter.goesByPlace(); }
         /// The other ones hold no sound.
         bool isSilent() const
         {

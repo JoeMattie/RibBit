@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/playback/PlaceInPattern.h"
+#include "synth/mix/FilterWobble.h"
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
@@ -7,6 +9,7 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 
 namespace iconsequence {
 
@@ -34,7 +37,8 @@ public:
     explicit FilterEffect(double sampleRateToUse);
 
     /// Counts for what comes next. It moves there without a click. A new FilterEffect starts there at once.
-    void follow(const HeardFilter& filter, const Amounts& amounts);
+    /// `stepFrames` is the length of a step, with half speed, for Wobble while the song stands still.
+    void follow(const HeardFilter& filter, const Amounts& amounts, double stepFrames = 1);
 
     /// All tracks go past it from now on, also without a click.
     void leave();
@@ -44,8 +48,14 @@ public:
     /// Is at once where it was going. That clicks while anything sounds in it.
     void arrive();
 
-    /// Changes the tracks where they are. `screen` gets what comes out of it, if it is on screen.
-    void letThrough(const TrackBlocks& tracks, SoundToScreen screen = {});
+    /// Changes the tracks where they are. `screen` gets what comes out of it, if it is on screen. `place` is that of
+    /// the first frame, and no step may begin after that. It is empty while the song stands still.
+    void letThrough(const TrackBlocks& tracks,
+        SoundToScreen screen = {},
+        const std::optional<PlaceInPattern>& place = std::nullopt);
+
+    /// Whether it needs the place in the song.
+    bool goesByPlace() const;
 
     /// Turns down what still rings in it, because each track is this much quieter from now on.
     void turnDown(const std::array<float, trackCount>& gains);
@@ -69,9 +79,14 @@ private:
 
     void moveTo(const Amounts& amounts);
     void set(const HeardFilter& filter);
-    void letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames, SoundToScreen screen);
+    void letThrough(const TrackBlocks& tracks,
+        const std::optional<PlaceInPattern>& place,
+        std::size_t start,
+        std::size_t frames,
+        SoundToScreen screen);
     bool isMoving() const;
-    void filter(Lanes& sounds, const Lanes& shares);
+    float nextTuning(float octavesUp);
+    void filter(Lanes& sounds, const Lanes& shares, float g);
     void filterTwice(Lanes& sounds, const Lanes& shares, float g, float k, const Outputs& outputs, float steep);
 
     double sampleRate;
@@ -88,6 +103,7 @@ private:
     SmoothGain outputGain; ///< The Gain of the filter, no longer in decibels.
     std::array<SmoothGain, 3> typeShares; ///< How much of each Type is heard, because a switch would click.
     SmoothGain steepness;                 ///< From 0 with 12 dB per octave to 1 with 24 dB.
+    FilterWobble wobble;
 
     Memory memory;
     Memory memoryOfSecond; ///< It rests with 12 dB, and holds nothing then.
