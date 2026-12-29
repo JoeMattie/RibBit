@@ -24,7 +24,8 @@ struct SoundNow {
     std::optional<int> halfSteps = {}; // How far the song has come in its pattern. Empty for a picture that rests.
     float neon = 1;                    // How strongly a neon tube shines while its effect is on. 0 is dark.
     float opened = 0;                  // How far a gate is open, from 0 for shut to 1.
-    TonesOnPedal tones = {};           // How loud each tone is that comes out of an EQ.
+    std::optional<float> hit = {};     // How far a hit opens the flaps, as a share of Drive. Empty at rest.
+    TonesOnPedal tones = {};           // How loud each tone is that comes out of a filter or an EQ.
     bool isHeard = false;              // Whether anything has come out of it in the last moment.
     bool hasOpenMouth = false;         // The frog of an EQ.
     grid::Pixels pixels = {};          // How the pedal lies on those of the monitor.

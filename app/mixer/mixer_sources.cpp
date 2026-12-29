@@ -22,6 +22,7 @@
 #include "GroupStrip.cpp"
 #include "HeardSquash.cpp"
 #include "HeardTones.cpp"
+#include "HitsForTheEye.cpp"
 #include "LevelBlocks.cpp"
 #include "LevelMeters.cpp"
 #include "ListOfKinds.cpp"
