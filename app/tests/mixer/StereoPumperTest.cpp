@@ -1570,7 +1570,9 @@ TEST_CASE("the frogs jump with the song, and stay where they are while nothing i
     CHECK(areAlike(DancingRig::frogsAt(11), resting));
     CHECK_FALSE(areAlike(DancingRig::frogsAt(10), resting));
     CHECK(areAlike(DancingRig::frogsAt(64), DancingRig::frogsAt(0))); // They begin again.
-    CHECK(areAlike(StereoRig{}.picture(DancingRig::noBars), resting));
+    StereoRig beforePlay;
+    beforePlay.card().showView(mixer::ViewOfPumper::frogs);
+    CHECK(areAlike(beforePlay.picture(DancingRig::noBars), resting));
 
     DancingRig rig; // A step has 250 ms.
     rig.hear(555);
