@@ -281,7 +281,7 @@ TEST_CASE("pictures of a tube drive while a song plays, at a kick and before the
     song.tempo = Tempo{90};
     song.effects = {TubeDrive{.drive = TubeDriveAmount{80}}, Delay{}, Compressor{}, Gate{}};
     song.tracks[0].sends[0] = Volume{100};
-    song.tracks[1].sends[0] = Volume{};
+    song.tracks[1].sends[0] = Volume{0};
     REQUIRE(rig.app.workspace.openSong(song).ok());
     page.setSize(1280, 800);
     buttonWithText(page, "Mixer").onClick();
