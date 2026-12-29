@@ -53,7 +53,7 @@ struct NotReadable {
     std::optional<std::uint64_t> size; ///< Nothing for a folder.
 };
 
-/// The songs and sounds in a home folder.
+/// The songs, sounds and presets in a home folder.
 struct FoundFiles {
     bool isThere = false;    ///< The home folder itself.
     bool wasStopped = false; ///< Then this says nothing about what is there.
@@ -69,11 +69,6 @@ struct FoundFiles {
         return all;
     }
 };
-
-bool isOurs(std::string_view fileName)
-{
-    return isNamedLike(songFile, fileName) || isNamedLike(soundFile, fileName);
-}
 
 /// Up to macOS 13, "Bus.rib" is called ".Bus.rib.icloud" while it is only in iCloud. Empty for every other name.
 std::string nameInCloud(std::string_view fileName)
@@ -98,7 +93,7 @@ bool leadsToSomethingDeleted(Disk& disk, const fs::path& link, const std::functi
            std::ranges::find(away, textOf(link.filename())) == away.end() && isNothing(look());
 }
 
-/// Walks through the folders that can hold songs of ours, and reads the songs and sounds in them.
+/// Walks through the folders that can hold songs of ours, and reads what a person has made in them.
 class Walk {
 public:
     /// The other home folder can be inside this one, or the other way round. What is in there does not count here.
@@ -115,8 +110,8 @@ public:
             return std::move(found);
         if (home.isOnlyOurs)
             look("", Depth::allButExports);
-        look(std::string(songsInHome), Depth::all);
-        look(std::string(soundsInHome), Depth::all);
+        for (const std::string_view part : partsOfHome)
+            look(std::string(part), Depth::all);
         for (const std::string& folder : otherFolders)
             look(folder, Depth::onlyThis);
         // It can have gone meanwhile. Then what was found is not all.
@@ -175,23 +170,23 @@ private:
             if (listed == DiskResult::done && isFirst) {
                 listed = disk.listLinksToMissingDrives(folder, some);
                 if (depth == Depth::onlyThis) // Then folders do not count, and only the name of a link says what it is.
-                    std::erase_if(some, [](const std::string& link) { return !isOurs(link); });
+                    std::erase_if(some, [](const std::string& link) { return !isNamedLikeOurs(link); });
                 further.insert(some.begin(), some.end());
             }
             if (listed != DiskResult::done)
                 break;
         }
         // What nobody may look into is in both. Without the name of a song it must be a folder.
-        std::erase_if(further, [&](const std::string& each) { return files.contains(each) && isOurs(each); });
+        std::erase_if(further, [&](const std::string& each) { return files.contains(each) && isNamedLikeOurs(each); });
         return listed;
     }
 
     void lookAtFile(const std::string& folder, const std::string& file, std::optional<fs::file_time_type> changed)
     {
         const std::string name = joined(folder, file);
-        if (isOurs(file))
+        if (isNamedLikeOurs(file))
             read(name, changed);
-        else if (const std::string itsName = nameInCloud(file); isOurs(itsName))
+        else if (const std::string itsName = nameInCloud(file); isNamedLikeOurs(itsName))
             found.notReadable.push_back({joined(folder, itsName), DiskResult::failed, {}});
         else if (file.ends_with(unfinishedEnding))
             found.unfinished.push_back(name);
@@ -619,7 +614,7 @@ private:
         std::erase_if(hidden, [&](const auto& each) {
             const auto& [name, content] = each;
             const bool isThis = closed.contains(name); // It is told already, but perhaps not what was in it.
-            return isThis ? !content : !isInsideAny(closed, name) && !(isNoteClosed && !isInSongsOrSounds(name));
+            return isThis ? !content : !isInsideAny(closed, name) && !(isNoteClosed && !isInPartOfHome(name));
         });
         return hidden;
     }
@@ -628,7 +623,7 @@ private:
     static bool hides(const std::string& closed, const std::string& name)
     {
         return closed == name || isInsideAny(std::set{closed}, name) ||
-               (closed == nameOfNote() && !isInSongsOrSounds(name));
+               (closed == nameOfNote() && !isInPartOfHome(name));
     }
 
     /// Whether this is the folder from which songs are to come. With a mark, only a folder with the same one is. While
@@ -997,11 +992,11 @@ private:
     }
 
     /// A file or a link to something deleted can have the name of a folder here. Then its songs come into "Band 2".
-    /// Songs and Sounds keep their names, because nobody would see what is in "Songs 2".
+    /// Songs, Sounds and Effects keep their names, because nobody would see what is in "Songs 2".
     std::string freeFolder(const std::string& folder) const
     {
         const auto isIt = [&](std::string_view name) { return withSmallLetters(folder) == withSmallLetters(name); };
-        if (folder.empty() || isIt(songsInHome) || isIt(soundsInHome))
+        if (folder.empty() || std::ranges::any_of(partsOfHome, isIt))
             return folder;
         const std::string around = folderOfName(folder);
         const std::string wanted = joined(freeFolder(around), folder.substr(around.empty() ? 0 : around.size() + 1));

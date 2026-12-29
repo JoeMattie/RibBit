@@ -4,6 +4,7 @@ iconsequence_app_test(mixer SOURCES
     DelayViewTest.cpp
     EffectsTest.cpp
     EqInNoteTest.cpp
+    EqOnPedalTest.cpp
     EqViewTest.cpp
     FaintZeroTest.cpp
     FilterViewTest.cpp
@@ -11,6 +12,7 @@ iconsequence_app_test(mixer SOURCES
     GroupPlacesTest.cpp
     HeardSquashTest.cpp
     HeardTonesTest.cpp
+    LargeViewStaysTest.cpp
     LevelBlocksTest.cpp
     LevelMetersTest.cpp
     ListeningVolumeTest.cpp

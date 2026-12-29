@@ -166,16 +166,26 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
         addFieldOf(test::find(*rig.panel, "Remove " + rig.place));
 
         size_t row = 0, button = 0;
+        if (kind.bandCount > 0) {
+            addFieldOf(rig.slider("Band", kind.name));
+            CHECK(fits(look::font::label(), "Band", design->sliders.at(row++).name));
+        }
         for (const auto& [settings, buttons] : kind.rows) {
-            for (const auto& setting : settings) {
+            const auto& place = design->sliders.at(settings.empty() ? 0 : row++);
+            for (size_t number = 0; number < settings.size(); ++number) {
+                const auto& setting = settings[number];
+                const int band = kind.bandCount > 0 ? static_cast<int>(number) : 0;
+                card.chooseBand(band);
                 if (!setting.isShown(effect))
                     continue;
                 CAPTURE(std::string{setting.name});
-                const auto& place = design->sliders.at(row++);
+                CAPTURE(band);
                 auto* slider = dynamic_cast<PedalSlider*>(card.getComponentAt(place.field.getCentre()));
                 REQUIRE(slider != nullptr);
-                CHECK(slider->getTitle() == rig.place + " " + kind.name + " " + setting.name);
-                addFieldOf(*slider);
+                const auto ofBand = kind.bandCount > 0 ? " Band " + juce::String(band + 1) : juce::String{};
+                CHECK(slider->getTitle() == rig.place + " " + kind.name + ofBand + " " + setting.name);
+                if (band == 0)
+                    addFieldOf(*slider);
                 CHECK(place.field.getWidth() >= look::size::touchTarget);
                 CHECK(place.field.getHeight() >= look::size::touchTarget);
                 const auto drawnOfCap = place.isUpright() ? juce::Rectangle{-11.2f, -12.5f, 22.4f, 17.8f}
@@ -193,8 +203,7 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
             }
             for (const auto& each : buttons) {
                 addFieldOf(test::find(*rig.panel, rig.place + " " + kind.name + " " + each.name));
-                const auto& place = design->buttons.at(button++);
-                CHECK(fits(look::font::label(), each.text, place.face.toNearestInt()));
+                CHECK(fits(look::font::label(), each.text, design->buttons.at(button++).face.toNearestInt()));
             }
         }
         for (const auto& field : fields) {
@@ -548,13 +557,13 @@ TEST_CASE("the ring of the keyboard does not cut off the lower edge of an amount
         const auto& kind = *mixer::kindOf(effect);
         CAPTURE(std::string{kind.name});
         const auto design = kind.pedal();
-        size_t row = 0;
-        for (const auto& [settings, buttons] : kind.rows)
+        size_t row = kind.bandCount > 0 ? 1 : 0; // The first one chooses the band then.
+        for (const auto& [settings, buttons] : kind.rows) {
+            const auto& place = design->sliders.at(settings.empty() ? 0 : row++);
             for (const auto& setting : settings) {
                 if (!setting.isShown(effect))
                     continue;
                 CAPTURE(std::string{setting.name});
-                const auto& place = design->sliders.at(row++);
                 const auto drawn = [&](const std::function<void(juce::Graphics&)>& draw) {
                     juce::Image picture{juce::Image::ARGB, place.field.getWidth() * pixelsForUnit,
                                         place.field.getHeight() * pixelsForUnit, true};
@@ -580,14 +589,7 @@ TEST_CASE("the ring of the keyboard does not cut off the lower edge of an amount
                     CHECK(covered == 0);
                 }
             }
-    }
-}
-
-TEST_CASE("every effect with something behind Edit says what a right click there takes out of a note")
-{
-    for (const auto& kind : mixer::effectKinds()) {
-        CAPTURE(std::string{kind.name});
-        CHECK((kind.behindEdit == nullptr) == mixer::controlsBehindEdit(kind.usual).empty());
+        }
     }
 }
 
@@ -703,7 +705,7 @@ TEST_CASE("only the glass itself takes a press, and not its rim")
     }
 }
 
-TEST_CASE("the foot switch shows whether the pedal is on, and a box takes its place beside the bands of an EQ")
+TEST_CASE("the foot switch shows whether the pedal is on")
 {
     PedalRig rig;
     const auto field = rig.on().getBounds();
@@ -711,75 +713,12 @@ TEST_CASE("the foot switch shows whether the pedal is on, and a box takes its pl
     rig.on().onClick();
     rig.deliverChanges();
     CHECK_FALSE(areAlike(rig.picture(field), on));
-
-    rig.set(Eq{});
-    CHECK_FALSE(rig.isShown(rig.setting(1, "Left")));
-    const auto all = rig.card().getLocalBounds();
-    const auto pedal = rig.picture(all);
-    CHECK(all.getWidth() == mixer::boardEqWidth);
-    test::find(*rig.panel, "Edit FX 1").onClick();
-    CHECK(rig.on().getHeight() == 24);
-    CHECK(rig.card().getWidth() == mixer::boxWidth);
-    for (int band = 1; band <= Eq::bandCount; ++band)
-        CHECK_FALSE(rig.isShown(rig.setting(1, "Band " + juce::String(band), "EQ")));
-    test::find(*rig.panel, "Back to all effects").onClick();
-    CHECK(rig.card().getLocalBounds() == all);
-    CHECK(areAlike(rig.picture(all), pedal));
+    rig.on().onClick();
+    rig.deliverChanges();
+    CHECK(areAlike(rig.picture(field), on));
 }
 
 // The EQ
-
-TEST_CASE("each slider of the EQ changes the gain of its band, and one that is a Pass has none")
-{
-    PedalRig rig;
-    Eq eq;
-    eq.bands[4].type = EqBand::Type::pass;
-    rig.set(eq);
-    for (size_t band = 0; band < 4; ++band) {
-        CAPTURE(band);
-        auto& slider = rig.slider("Band " + juce::String(static_cast<int>(band) + 1), "EQ");
-        FaderMouse{slider}.turnWheel(3);
-        rig.deliverChanges();
-        eq.bands[band].gain = EqGain{3};
-        CHECK(rig.app.editor.song().effects[0] == Effect{eq});
-        CHECK(slider.getTextFromValue(slider.getValue()) == "+1.5 dB");
-    }
-    auto& pass = rig.slider("Band 5", "EQ");
-    CHECK_FALSE(pass.isEnabled());
-    CHECK(pass.getAlpha() < 1);
-    CHECK(pass.getTextFromValue(pass.getValue()) == "Pass");
-    eq.bands[4].type = EqBand::Type::shelf;
-    rig.set(eq);
-    CHECK(pass.isEnabled());
-    CHECK(pass.getTextFromValue(pass.getValue()) == "0.0 dB");
-}
-
-TEST_CASE("the tooltip of each slider of the EQ says which tones the band changes now, and why a Pass has no gain")
-{
-    PedalRig rig;
-    Eq eq;
-    rig.set(eq);
-    const auto tooltip = [&](int band) { return rig.slider("Band " + juce::String(band), "EQ").getTooltip(); };
-    const juce::String how = "\nDrag up or down to change. Double-click to return to 0.0 dB.";
-    CHECK(tooltip(1) == "Makes the tones below 80 Hz louder or quieter." + how);
-    CHECK(tooltip(2) == "Makes the tones around 250 Hz louder or quieter." + how);
-    CHECK(tooltip(3) == "Makes the tones around 1 kHz louder or quieter." + how);
-    CHECK(tooltip(4) == "Makes the tones around 4 kHz louder or quieter." + how);
-    CHECK(tooltip(5) == "Makes the tones above 10 kHz louder or quieter." + how);
-
-    eq.bands[0] = {.type = EqBand::Type::bell, .frequency = EqFrequency{100}};
-    eq.bands[1].frequency = EqFrequency{3150};
-    eq.bands[4].type = EqBand::Type::pass;
-    rig.set(eq);
-    CHECK(tooltip(1) == "Makes the tones around 100 Hz louder or quieter." + how);
-    CHECK(tooltip(2) == "Makes the tones around 3.15 kHz louder or quieter." + how);
-    CHECK(tooltip(5) == "Takes away the tones above 10 kHz. A band on Pass has no Gain. Edit changes the kind of the "
-                        "band.");
-
-    eq.bands[4].type = EqBand::Type::shelf;
-    rig.set(eq);
-    CHECK(tooltip(5) == "Makes the tones above 10 kHz louder or quieter." + how);
-}
 
 TEST_CASE("the screen of the EQ shows how loud it makes each tone, up to what the sound device can play")
 {
