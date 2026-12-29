@@ -106,13 +106,16 @@ private:
     void readEffects();
     void readEffects(std::span<Effect> effects, JsonValue list, const std::string& rack);
     Effect readEffect(const std::string& part, FieldReader& fields);
+    void leaveOutEffect(const std::string& part, std::string_view kind);
     Delay readDelay(const std::string& part, JsonValue source);
     Reverb readReverb(const std::string& part, JsonValue source);
     TrackFilter readFilter(const std::string& part, JsonValue source);
     Compressor readCompressor(const std::string& part, JsonValue source);
     Eq readEq(const std::string& part, JsonValue source);
     void readEqBand(EqBand& band, const std::string& part, JsonValue source);
+    TubeDrive readTubeDrive(const std::string& part, JsonValue source);
     Pumper readPumper(const std::string& part, JsonValue source);
+    Maximizer readMaximizer(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
     void fillInstruments(std::map<int, Instrument> found, bool listMissing);
@@ -322,6 +325,13 @@ void SongReader::readEffects()
         return;
     song.effects.fill(NoEffect{});
     readEffects(song.effects, list, "FX ");
+    for (int number = 1; Effect& effect : song.effects) {
+        if (isOnlyForMaster(effect)) {
+            leaveOutEffect("FX " + std::to_string(number), "maximizer");
+            effect = NoEffect{};
+        }
+        ++number;
+    }
 }
 
 /// `rack` stands before the number of the place in a message.
@@ -361,16 +371,25 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readCompressor(part, fields.object("settings")));
     if (kind.text() == "eq")
         return withSwitch(readEq(part, fields.object("settings")));
+    if (kind.text() == "tube_drive")
+        return withSwitch(readTubeDrive(part, fields.object("settings")));
     if (kind.text() == "pumper")
         return withSwitch(readPumper(part, fields.object("settings")));
-    if (const auto laterKind = kind.text()) {
-        NameList unknown;
-        unknown.add(*laterKind);
-        notes.addUnknown(part, unknown);
-    } else if (kind.exists()) {
+    if (kind.text() == "maximizer")
+        return withSwitch(readMaximizer(part, fields.object("settings")));
+    if (const auto laterKind = kind.text())
+        leaveOutEffect(part, *laterKind);
+    else if (kind.exists())
         fields.markRepaired("kind");
-    }
     return NoEffect{};
+}
+
+/// It is one of a later version, or it stands where only a later version can have it.
+void SongReader::leaveOutEffect(const std::string& part, std::string_view kind)
+{
+    NameList unknown;
+    unknown.add(kind);
+    notes.addUnknown(part, unknown);
 }
 
 Delay SongReader::readDelay(const std::string& part, JsonValue source)
@@ -467,6 +486,19 @@ void SongReader::readEqBand(EqBand& band, const std::string& part, JsonValue sou
     notes.add(part, fields);
 }
 
+TubeDrive SongReader::readTubeDrive(const std::string& part, JsonValue source)
+{
+    TubeDrive drive;
+    if (!source.exists())
+        return drive;
+    FieldReader fields(source, {"drive", "tone", "volume"});
+    drive.drive = fields.bounded("drive", drive.drive);
+    drive.tone = fields.bounded("tone", drive.tone);
+    drive.volume = readParts(fields, "volume", drive.volume, 2);
+    notes.add(part, fields);
+    return drive;
+}
+
 Pumper SongReader::readPumper(const std::string& part, JsonValue source)
 {
     Pumper pumper;
@@ -485,6 +517,19 @@ Pumper SongReader::readPumper(const std::string& part, JsonValue source)
     pumper.shift = fields.bounded("shift", pumper.shift);
     notes.add(part, fields);
     return pumper;
+}
+
+Maximizer SongReader::readMaximizer(const std::string& part, JsonValue source)
+{
+    Maximizer maximizer;
+    if (!source.exists())
+        return maximizer;
+    FieldReader fields(source, {"loudness", "ceiling", "release_ms"});
+    maximizer.loudness = readParts(fields, "loudness", maximizer.loudness, 2);
+    maximizer.ceiling = readParts(fields, "ceiling", maximizer.ceiling, 2);
+    maximizer.release = fields.bounded("release_ms", maximizer.release);
+    notes.add(part, fields);
+    return maximizer;
 }
 
 void SongReader::readMaster()
