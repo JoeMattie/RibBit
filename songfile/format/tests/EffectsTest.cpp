@@ -1026,6 +1026,7 @@ TEST_CASE("the settings of an amp that another program has written wrong are rep
         [](Amp& amp) { amp.volume = AmpVolume{AmpVolume::lowest}; });
     check("\"on\": false", "\"on\": \"no\"", "on", [](Amp& amp) { amp.isOn = true; });
 }
+
 TEST_CASE("the settings of a fuzz that another program has written wrong are repaired")
 {
     const Fuzz good = std::get<Fuzz>(opened(test::songWithFuzz()).song.effects[7]);
@@ -1046,4 +1047,3 @@ TEST_CASE("the settings of a fuzz that another program has written wrong are rep
     check("\"volume\": 3.5", "\"volume\": -1e300", "volume", [](Fuzz& fuzz) { fuzz.volume = FuzzVolume{-24}; });
     check("\"on\": false", "\"on\": \"no\"", "on", [](Fuzz& fuzz) { fuzz.isOn = true; });
 }
-
