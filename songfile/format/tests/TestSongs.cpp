@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iterator>
 #include <numeric>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -234,9 +235,9 @@ Eq randomEq(Dice& dice)
     return eq;
 }
 
-void addRandomEffects(Dice& dice, Song& song)
+void fillAtRandom(Dice& dice, std::span<Effect> effects)
 {
-    for (Effect& effect : song.effects) {
+    for (Effect& effect : effects) {
         if (dice.oneIn(2))
             effect = NoEffect{};
         else if (dice.oneIn(2))
@@ -282,6 +283,13 @@ void addRandomEffects(Dice& dice, Song& song)
                 .volume = Volume(dice.from(0, 100)),
                 .isOn = dice.oneIn(2)};
     }
+}
+
+void addRandomEffects(Dice& dice, Song& song)
+{
+    fillAtRandom(dice, song.effects);
+    if (dice.oneIn(2))
+        fillAtRandom(dice, song.masterEffects);
     for (TrackSettings& track : song.tracks)
         if (dice.oneIn(3))
             for (Volume& amount : track.sends)
@@ -500,6 +508,38 @@ std::string songWithCompressor()
         "release_ms": 678,
         "gain": 7.5
       })");
+}
+
+std::string songWithMasterEffects()
+{
+    const auto numbered = [](int number) { return "\"formatVersion\": " + std::to_string(number); };
+    return with(with(songWithEffects(), numbered(effectsVersion), numbered(masterEffectsVersion)), R"("volume": 90
+  })",
+        R"("volume": 90,
+    "effects": [
+      {
+        "place": 2,
+        "kind": "filter",
+        "settings": {
+          "type": "high",
+          "cutoff": 45,
+          "resonance": 12
+        }
+      },
+      {
+        "place": 4,
+        "kind": "delay",
+        "on": false,
+        "settings": {
+          "left": 3,
+          "right": 5,
+          "repeats": 25,
+          "high_cut": 4321,
+          "volume": 19
+        }
+      }
+    ]
+  })");
 }
 
 std::string songWithPumper()

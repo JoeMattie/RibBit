@@ -182,6 +182,9 @@ TEST_CASE("pictures of the two rows of controls: the mixer closed and open, the 
     rig.keepInEverySize("rows");
     pressText(*rig.page, "Mixer");
     rig.keepInEverySize("rows-mixer-open");
+    REQUIRE(workspace.change(setMasterEffect(0, Compressor{})));
+    rig.deliverChanges();
+    rig.keepInEverySize("rows-mixer-master");
     pressText(*rig.page, "Edit");
     rig.keepInEverySize("rows-synth-open");
     pressText(*rig.page, "Close");

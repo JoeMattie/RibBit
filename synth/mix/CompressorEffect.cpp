@@ -51,10 +51,12 @@ HeardCompressor withinRanges(HeardCompressor compressor)
 
 } // namespace
 
-CompressorEffect::CompressorEffect(double sampleRateToUse)
+CompressorEffect::CompressorEffect(double sampleRateToUse) : CompressorEffect(sampleRateToUse, fullLevel) {}
+
+CompressorEffect::CompressorEffect(double sampleRateToUse, float levelOfZero)
     : sampleRate(sampleRateToUse)
     , moveFrames(static_cast<int>(moveSeconds * sampleRateToUse))
-    , zeroDecibels(fullLevel)
+    , zeroDecibels(levelOfZero)
     , peak(sampleRateToUse)
 {
     set(settings);
