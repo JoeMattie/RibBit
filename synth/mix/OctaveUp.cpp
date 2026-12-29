@@ -52,7 +52,7 @@ OctaveUp::OctaveUp(double sampleRateToUse)
 
 void OctaveUp::follow(HeardValue share, int frames)
 {
-    sine.follow({std::sqrt(share.now), share.slides}, frames);
+    sine.follow({std::sqrt(std::clamp(share.now, 0.0f, 1.0f)), share.slides}, frames);
 }
 
 void OctaveUp::ringFor(double framesOfLength, double highCut, bool slides, int frames)
@@ -122,8 +122,8 @@ float OctaveUp::read(Side& side, const float* line) const
 
 void OctaveUp::addTo(std::array<float, 16>& next, const std::array<float, 16>& now)
 {
-    const float turned = sine.next();
-    const float left = std::sqrt(1 - turned * turned);
+    const float turned = std::clamp(sine.next(), 0.0f, 1.0f);
+    const float left = std::sqrt(std::max(0.0f, 1.0f - turned * turned));
     const float shareOfNew = fresh.next();
     const float shareOfOld = held.next();
     for (std::size_t n = 0; n < sides.size(); ++n) {

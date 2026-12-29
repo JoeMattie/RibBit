@@ -836,6 +836,31 @@ TEST_CASE("Shimmer comes and goes without a jump")
     CHECK(steepest(heard.right) < 1.5f * steepest(usual.right));
 }
 
+TEST_CASE("turning Shimmer up to 100% on a short reverb never makes numbers that are not numbers")
+{
+    const auto allFinite = [](const Sound& sound) {
+        const auto isFinite = [](float sample) { return std::isfinite(sample); };
+        return std::ranges::all_of(sound.left, isFinite) && std::ranges::all_of(sound.right, isFinite);
+    };
+    for (const int start : {95, 96, 97, 98, 99}) {
+        CAPTURE(start);
+        Reverb reverb = plain;
+        reverb.length = ReverbLength{500};
+        reverb.shimmer = ShimmerAmount{start};
+        ReverbEffect effect(sampleRate);
+        reverbOf(effect, reverb, noise(0.1));
+        reverb.shimmer = ShimmerAmount{100};
+        CHECK(allFinite(reverbOf(effect, reverb, noise(0.1))));
+    }
+    Reverb reverb = plain;
+    reverb.length = ReverbLength{2000};
+    reverb.shimmer = ShimmerAmount{100};
+    ReverbEffect effect(sampleRate);
+    reverbOf(effect, reverb, noise(0.1));
+    reverb.length = ReverbLength{500};
+    CHECK(allFinite(reverbOf(effect, reverb, noise(0.1))));
+}
+
 TEST_CASE("the longest settings fit at every sample rate")
 {
     const Reverb longest{.length = ReverbLength{ReverbLength::highest},
