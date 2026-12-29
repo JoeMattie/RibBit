@@ -293,6 +293,23 @@ TEST_CASE("the screen gets what the effects do, in the places after those of the
     CHECK(reverbs.take() == LoudnessOfPlaces{}); // Although it still rings out.
 }
 
+TEST_CASE("the screen gets how far a gate is open, which changes no sound, and nothing while it is off")
+{
+    WatchedPlaces gates;
+    gates.watch(true);
+    Chain unseen({NoEffect{}, Gate{.threshold = GateThreshold{-6}, .attack = GateAttack{100}}}), seen(unseen.effects);
+    seen.onScreen.gates = &gates;
+    const Sound loud = steady(2400); // 50 ms.
+    CHECK((seen.play(loud) == unseen.play(loud)));
+    const OpeningOfPlaces openings = gates.take();
+    CHECK(openings[effectPlaceCount + 1] == doctest::Approx(0.5).epsilon(0.01));
+    CHECK(std::ranges::count(openings, 0.0f) == allEffectPlaceCount - 1);
+
+    std::get<Gate>(seen.effects[1]).isOn = false;
+    seen.play(steady(longestBlock));
+    CHECK(gates.take() == OpeningOfPlaces{});
+}
+
 TEST_CASE("the screen gets what comes out of a filter, too, and only while that one is watched")
 {
     const ChainPlaces effects{strong, onlyHigh};
@@ -326,6 +343,69 @@ TEST_CASE("the screen gets how loud a reverb is as a part of 0 dB")
     REQUIRE(echoes > 0);
     // It is that of the louder side, and this is the left one.
     CHECK(reverbs.take()[effectPlaceCount] == doctest::Approx(echoes / zeroDecibels).epsilon(0.05));
+}
+
+TEST_CASE("the screen gets how loud it is what goes into one delay or reverb of Master, behind the places before it")
+{
+    const Sound loud = steady(step, zeroDecibels);
+    const Sound goingIn = squashed(loud);
+    for (const Effect& effect : {Effect{oneStep}, Effect{Reverb{}}}) {
+        CAPTURE(effect.index());
+        const ChainPlaces effects{strong, effect, oneStep};
+        Chain unseen(effects), seen(effects);
+        WatchedSends watched;
+        watched.prepare(sampleRate);
+        watched.watch(effectPlaceCount + 1);
+        seen.onScreen.sends = &watched;
+        CHECK((seen.play(loud) == unseen.play(loud)));
+        const auto pieces = watched.takeNew();
+        REQUIRE(pieces.size() == 25);
+        constexpr int framesInPiece = step / 25;
+        for (int piece = 0; piece < 25; ++piece) {
+            CAPTURE(piece);
+            const auto first = goingIn.begin() + piece * framesInPiece;
+            const float loudestIn = loudest(Sound(first, first + framesInPiece));
+            const SentPiece& shown = pieces[static_cast<std::size_t>(piece)];
+            CHECK(shown.left == doctest::Approx(loudestIn / zeroDecibels));
+            CHECK(shown.right == doctest::Approx(loudestIn / zeroDecibels / 2));
+            CHECK(shown.stepSeconds == doctest::Approx(step / sampleRate));
+        }
+
+        watched.watch(1); // One in the rack.
+        seen.play(loud);
+        CHECK(watched.takeNew().empty());
+    }
+}
+
+TEST_CASE("while a delay or a reverb of Master is off, silence goes to the screen, also when it has rung out")
+{
+    for (const Effect& effect : {Effect{switchedOff(oneStep)}, Effect{switchedOff(Reverb{})}}) {
+        CAPTURE(effect.index());
+        Chain unseen({effect}), seen({effect});
+        WatchedSends watched;
+        watched.prepare(sampleRate);
+        watched.watch(effectPlaceCount);
+        seen.onScreen.sends = &watched;
+        const Sound loud = steady(step, zeroDecibels);
+        CHECK((seen.play(loud) == unseen.play(loud)));
+        CHECK(seen.chain.isSilent());
+        constexpr SentPiece silence{.stepSeconds = static_cast<float>(step / sampleRate)};
+        CHECK(watched.takeNew() == std::vector<SentPiece>(25, silence));
+    }
+}
+
+TEST_CASE("nothing goes to the screen from a place of Master that no delay and no reverb is in")
+{
+    Chain chain({strong, onlyHigh, NoEffect{}, calm});
+    WatchedSends watched;
+    watched.prepare(sampleRate);
+    chain.onScreen.sends = &watched;
+    for (int place = 0; place < chainPlaceCount; ++place) {
+        CAPTURE(place);
+        watched.watch(effectPlaceCount + place);
+        chain.play(steady(step));
+        CHECK(watched.takeNew().empty());
+    }
 }
 
 TEST_CASE("blocks of any size give the same sound")

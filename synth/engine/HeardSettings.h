@@ -55,6 +55,7 @@ public:
     struct Mix {
         FaderPlaces faders;
         HeardRack rack;
+        HeardGroups groupEffects;
         HeardChain masterEffects;
     };
     const Mix& mix() const { return heardMix.mix; }
@@ -126,6 +127,8 @@ private:
         void takeOver(const Song& song);
         /// Does nothing for a control of an instrument.
         void write(std::size_t control, HeardValue value);
+        /// `place` counts as in Racks.h.
+        HeardEffect& effectAt(int place);
 
         Mix mix;
         // Of these two, only MUTE and SOLO count here.

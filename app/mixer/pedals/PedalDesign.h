@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PedalPicture.h"
+#include "../../grid/RaisedKey.h"
 #include "core/model/Effects.h"
 
 namespace iconsequence::mixer {
@@ -11,7 +12,7 @@ struct PedalLetters {
     juce::Colour colour{0xffffffff}, edge{0xb30b0e12}; // The edge is a soft one, below them.
 };
 
-// What a screen can show besides the settings of its effect.
+// What the picture on a screen goes by, besides the settings of its effect.
 struct SoundNow {
     float squashed = 0;        // By how many dB a compressor makes the sound quieter at this moment.
     double sampleRate = 48000; // Of the sound device, because very high tones sound a little different with each.
@@ -19,6 +20,8 @@ struct SoundNow {
     double swum = 0;           // For how many seconds the fish have swum.
     int stereoLevel = 10;      // How much of the sound a pumper lets through, in tenths.
     std::optional<int> halfSteps = {}; // How far the song has come in its pattern. Empty for a picture that rests.
+    float opened = 0;                  // How far a gate is open, from 0 for shut to 1.
+    grid::Pixels pixels = {};          // How the pedal lies on those of the monitor.
 };
 
 // How one kind of effect looks as a pedal. All places are in page units from the top left corner of its picture.

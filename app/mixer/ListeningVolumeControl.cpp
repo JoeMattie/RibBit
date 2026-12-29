@@ -1,29 +1,106 @@
 #include "ListeningVolumeControl.h"
+#include "../controls/MousePress.h"
 #include "../controls/NumberControl.h"
 
 namespace iconsequence {
 
-ListeningVolumeControl::ListeningVolumeControl(ListeningVolume& listeningVolume)
-    : VolumeControl("Volume", "Volume",
-                    std::make_unique<mixer::VolumeSlider>(juce::Slider::LinearHorizontal, Volume{Volume::highest}))
-{
-    explain("How loud you hear RibBit", "Not saved in the song.");
-    slider->setMouseClickGrabsKeyboardFocus(false);
-    number.setFont(look::font::readout());
+namespace {
+// Not only "Volume", or people would take it for Master.
+constexpr auto nameOfVolume = "Playback Volume";
 
-    onChange = onType = [&listeningVolume](Volume volume) { listeningVolume.set(volume); };
-    onGrab = beforeMove = onLetGo = [] {};
-    show(listeningVolume.now());
+// A double click mutes, and another one brings the volume back.
+//
+// The hand can slip during the first click and move the fader, so what counts is the setting from before it. The clicks
+// are paired here, because for JUCE a third quick click is a double click too, and so is one after a click beside the
+// fader.
+class FaderThatMutes final : public mixer::VolumeFader {
+public:
+    explicit FaderThatMutes(ListeningVolume& volumeToMute)
+        : VolumeFader(Volume{Volume::highest}, LinearHorizontal), listeningVolume(volumeToMute)
+    {
+        onTakeBack = [this, moveBack = onTakeBack](double valueBefore) {
+            moveBack(valueBefore);
+            listeningVolume.put(beforePress);
+        };
+        setDoubleClickReturnValue(false, Volume::highest); // Or Option-click, or Alt-click on Windows, would go there.
+    }
+
+    juce::String getTooltip() override
+    {
+        return juce::String{nameOfVolume} + ": " + getTextFromValue(getValue()) + ". " + VolumeFader::getTooltip();
+    }
+
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        if (isPressFromOther(event))
+            return;
+        beforePress = listeningVolume.setting();
+        const auto press = PressTime::of(event);
+        const bool isAfterFirst = lastPress && !isSecondClick && press.isSecondAfter(*lastPress);
+        isSecondClick = isAfterFirst && event.getNumberOfClicks() > 1;
+        lastPress = press;
+        const bool hasOtherVolume = beforePress != afterClick; // By the wheel or a key since the first click.
+        if (!isSecondClick || hasOtherVolume)
+            beforeClicks = beforePress;
+        VolumeFader::mouseDown(event);
+    }
+
+    void mouseUp(const juce::MouseEvent& event) override
+    {
+        VolumeFader::mouseUp(event);
+        if (!isFromOther(event))
+            afterClick = listeningVolume.setting();
+    }
+
+    void mouseDoubleClick(const juce::MouseEvent& event) override
+    {
+        if (!isSecondClick || hasDragEnded() || isFromOther(event))
+            return;
+        const auto wanted = beforeClicks.mutedOrBack();
+        setValue(wanted.heard().value(), juce::sendNotificationSync);
+        listeningVolume.put(wanted); // After the slider, for which 0 is an amount like any other.
+    }
+
+private:
+    ListeningVolume& listeningVolume;
+    ListeningVolume::Setting beforePress = listeningVolume.setting(), beforeClicks = beforePress;
+    ListeningVolume::Setting afterClick = beforePress;
+    std::optional<PressTime> lastPress;
+    bool isSecondClick = false;
+};
+} // namespace
+
+ListeningVolumeControl::ListeningVolumeControl(ListeningVolume& volumeToSet, const HeardPlayhead& heardPlayhead)
+    : listeningVolume(volumeToSet), heard(heardPlayhead), fader(std::make_unique<FaderThatMutes>(volumeToSet))
+{
+    setName(nameOfVolume);
+    fader->setTitle(nameOfVolume);
+    fader->explain("How loud you hear RibBit. Not saved in the song. Double-click to mute, and again to unmute.");
+    fader->setMouseClickGrabsKeyboardFocus(false);
+    fader->show(listeningVolume.now());
+    fader->onValueChange = [this] { listeningVolume.set(fader->volume()); };
+    addAndMakeVisible(*fader);
+    meterPace.startTimerHz(mixer::meterPicturesPerSecond);
+}
+
+void ListeningVolumeControl::moveWithSound()
+{
+    const Levels levels{.song = listeningVolume.takeLevel()}; // So it moves as the meter of Master does.
+    if (meters.update(levels, LiveEngine::Clock::now(), heard.delaySeconds()))
+        fader->showLevel(meters.places().master);
 }
 
 void ListeningVolumeControl::paint(juce::Graphics& g)
 {
-    NumberControl::paintName(g, getName(), number.getBounds());
+    NumberControl::paintName(g, getName(), fader->getBounds());
 }
 
 void ListeningVolumeControl::resized()
 {
-    NumberControl::place(getLocalBounds(), number, *slider);
+    constexpr int height = 27;     // Odd, as the thickness of the bar in its middle, which is on whole pixels then.
+    constexpr int besideTrack = 9; // It ends where the track of the slider below ends, and not the room for its knob.
+    const auto underName = getLocalBounds().withTrimmedTop(NumberControl::captionHeight);
+    fader->setBounds(underName.withHeight(height).withTrimmedRight(besideTrack));
 }
 
 } // namespace iconsequence

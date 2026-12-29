@@ -44,6 +44,8 @@ struct TrackGroupSettings {
     Volume volume{100}; ///< After the effects that the tracks go through, and before what they send and Master.
     bool mute = false;  ///< All four are silent.
     bool solo = false;  ///< As if each of the four had it on.
+    /// For the four tracks together, after the effects that each goes through and before the volume.
+    ChainPlaces effects{};
 
     friend bool operator==(const TrackGroupSettings&, const TrackGroupSettings&) = default;
 };
@@ -61,9 +63,15 @@ struct SoundOrigin {
     Identity origin{};
     Place place = Place::unknown;
     std::string name{}; ///< Of the kept sound, for the last two places.
+    /// Tells which state the kept sound had when somebody chose it or saved into it. Empty when the instrument has the
+    /// settings of that state itself, or when nobody knows it. See songfile/storage/SoundState.h.
+    std::string state{};
 
     bool isKept() const { return place == Place::own || place == Place::song; }
 };
+
+/// In all racks together. Racks.h says which place is where.
+inline constexpr int allEffectPlaceCount = effectPlaceCount + (1 + rowCount) * chainPlaceCount;
 
 /// Everything that is saved in a project file and covered by undo.
 ///
@@ -102,6 +110,11 @@ struct Song {
     /// Not saved, and left out of ==.
     Uncompared<std::optional<Identity>> trackLockSwitch;
 
+    /// Which preset somebody chose last for each effect, so that its name stays after a slider has moved. The
+    /// places count as in Racks.h. Empty as long as nobody has chosen one for the effect that is there. Not saved, and
+    /// left out of ==, but Undo brings it back.
+    Uncompared<std::array<std::optional<Identity>, allEffectPlaceCount>> effectPresets;
+
     /// Only right in a song that has just been read or goes to be written. In between, kept sounds get other names, and
     /// only the app knows them. One that is missing here is unknown.
     Uncompared<std::vector<SoundOrigin>> origins;
@@ -118,8 +131,9 @@ struct Song {
     friend bool operator==(const Song&, const Song&) = default;
 };
 
-/// True when the two have the same patterns, places and sounds in the same order, and not only equal ones.
-/// When two equal patterns change places, only this shows it. So it does when an instrument belongs to another kept sound.
+/// True when the two have the same patterns, places, sounds and chosen presets in the same order, and not only equal
+/// ones. When two equal patterns change places, only this shows it. So it does when an instrument belongs to another
+/// kept sound.
 bool haveSameIdentities(const Song& one, const Song& other);
 
 /// The instrument that belongs to a track, which counts from 0, while Song::trackLock is on.

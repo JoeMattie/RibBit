@@ -208,8 +208,11 @@ TEST_CASE("a note also has what an automation note on its step changes for four 
     }
 }
 
-TEST_CASE("a note also has what an automation note on its step changes in the effects of Master")
+TEST_CASE("a note also has what an automation note on its step changes in the effects of Master or of its four tracks")
 {
+    bool isOnMaster = false;
+    SUBCASE("of Master") { isOnMaster = true; }
+    SUBCASE("of its four tracks") {}
     std::vector<Effect> effects = oneOfEach();
     effects.push_back(Maximizer{.loudness = MaximizerLoudness{40}});
     int count = 0;
@@ -217,9 +220,10 @@ TEST_CASE("a note also has what an automation note on its step changes in the ef
     for (std::size_t number = 0; number < effects.size(); ++number) {
         const std::size_t place = number % chainPlaceCount;
         Song song = emptySong();
-        song.masterEffects[place] = effects[number];
+        (isOnMaster ? song.masterEffects : song.trackGroups[0].effects)[place] = effects[number];
         Changes all;
-        addOtherValues(all, "master.effect." + std::to_string(place + 1) + ".", effects[number]);
+        const std::string row = isOnMaster ? "master" : "group.1";
+        addOtherValues(all, row + ".effect." + std::to_string(place + 1) + ".", effects[number]);
         count += static_cast<int>(all.size());
         heard += heardOnStepOfNote(song, all);
     }
@@ -256,6 +260,11 @@ TEST_CASE("an echo that opens on a step gets only the last 5 ms of the note befo
     {
         song.masterEffects[0] = delay;
         control = "master.effect.1.delay.on";
+    }
+    SUBCASE("by the switch of a delay on four tracks")
+    {
+        song.trackGroups[0].effects[0] = delay;
+        control = "group.1.effect.1.delay.on";
     }
     if (control.ends_with(".on")) {
         open = "on";

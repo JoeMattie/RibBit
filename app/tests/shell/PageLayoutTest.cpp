@@ -125,6 +125,14 @@ TEST_CASE("the title of a large panel lies right above it, over the lower row of
     CHECK(a.panelTitle.contains(a.shelf.withTop(a.panelTitle.getY()).withBottom(a.largePanel.getY())));
 }
 
+TEST_CASE("the row of a panel without a title begins where the title of another one does")
+{
+    const auto a = layout::areaBounds();
+    CHECK(a.panelRow.getPosition() == a.panelTitle.getPosition());
+    CHECK(a.panelRow.getBottom() == a.largePanel.getY());
+    CHECK(a.panelTitle.contains(a.panelRow));
+}
+
 TEST_CASE("a large panel leaves the grid and controls in view")
 {
     const auto a = layout::areaBounds();

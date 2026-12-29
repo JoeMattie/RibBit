@@ -3,30 +3,33 @@ iconsequence_app_test(mixer SOURCES
     CompressorViewTest.cpp
     DelayViewTest.cpp
     DinerTremoloTest.cpp
-    EffectShelfTest.cpp
     EffectsTest.cpp
     EqInNoteTest.cpp
     EqViewTest.cpp
     FaintZeroTest.cpp
     FilterViewTest.cpp
+    GroupPlacesTest.cpp
     HeardSquashTest.cpp
     HeardTonesTest.cpp
     LevelBlocksTest.cpp
     LevelMetersTest.cpp
     ListeningVolumeTest.cpp
-    MasterPlacesTest.cpp
     MixerButtonTest.cpp
     MovedByHandTest.cpp
     MovingFadersTest.cpp
     MuteSoloTest.cpp
-    PedalTest.cpp
     PictureTest.cpp
+    PointScreenTest.cpp
     ReverbNeedlesTest.cpp
     ReverbViewTest.cpp
     SelectedNoteTest.cpp
     SentHistoryTest.cpp
     SquashHistoryTest.cpp
-    StereoPumperTest.cpp
     TrackGroupsTest.cpp
     VolumeFaderTest.cpp
+    SLOW EffectBarTest.cpp EffectPresetsTest.cpp EffectShelfTest.cpp MasterPlacesTest.cpp PedalTest.cpp
+         StereoPumperTest.cpp
     ALONE MixerPanelTest.cpp)
+
+# More than the others have: a slow machine at GitHub needed 109 seconds.
+set_tests_properties(app_mixer_tests PROPERTIES TIMEOUT 300)

@@ -79,6 +79,8 @@ ControlTile::~ControlTile()
 
 void ControlTile::refresh()
 {
+    if (instrument.showsHeldKeys(info))
+        stopTyping(false); // The number would be for something that the box does not show any more.
     const auto wasEnabled = isEnabled();
     const auto canChange = instrument.canChange(info);
     setEnabled(canChange || (wasEnabled && isHeld()));
@@ -112,9 +114,13 @@ bool ControlTile::isGone() const
 
 void ControlTile::showNow(juce::AccessibilityHandler* handler)
 {
-    const Shown now{instrument.text(info), instrument.value(info), instrument.presetValue(info),
-                    instrument.isInNote(info),
-                    instrument.showsArpNote(info) ? instrument.arpNoteName() : juce::String{}};
+    const auto isOfHeldKeys = instrument.showsHeldKeys(info);
+    const Shown now{instrument.text(info),
+                    instrument.value(info),
+                    instrument.presetValue(info),
+                    instrument.isInNote(info) && !isOfHeldKeys,
+                    instrument.showsArpNote(info) ? instrument.arpNoteName() : juce::String{},
+                    isOfHeldKeys};
     if (shown == now)
         return;
     shown = now;
@@ -134,6 +140,8 @@ void ControlTile::describe(const Shown& now)
                    valueText(info, now.fromPreset) + "." + (now.isInNote ? howToTakeOutOfNote : ""));
     } else {
         setTitle(name + " of " + now.arpNote);
+        if (now.isOfHeldKeys)
+            return setTooltip("One of the keys that you hold, in semitones from the lowest.");
         setTooltip("A pitch of the selected note, in semitones from its key.\n" + juce::String{toSet} +
                    " The sound stays as it is.");
     }
@@ -235,10 +243,11 @@ void ControlTile::takeBackDrag()
     repaint();
 }
 
-// Also while the control has no effect, such as Width for Hiss. The note changes it all the same.
+// Also while the control has no effect, such as Width for Hiss. The note changes it all the same. But not while the box
+// shows a chord that somebody holds.
 bool ControlTile::takeOutOfNote()
 {
-    if (!instrument.isInNote(info))
+    if (!instrument.isInNote(info) || instrument.showsHeldKeys(info))
         return false;
     letGo();
     instrument.takeOutOfNote(info);
@@ -321,7 +330,7 @@ double ControlTile::unitsForWholeRange() const
 
 void ControlTile::startTyping(const juce::String& firstLetters)
 {
-    if (!info.choices.empty())
+    if (!info.choices.empty() || instrument.showsHeldKeys(info))
         return;
     const auto sound = instrument.controlHere(info);
     if (!sound)
@@ -481,7 +490,10 @@ std::unique_ptr<juce::AccessibilityHandler> ControlTile::createAccessibilityHand
     public:
         explicit Value(ControlTile& owner) : tile(owner) {}
 
-        bool isReadOnly() const override { return !tile.isEnabled(); }
+        bool isReadOnly() const override
+        {
+            return !tile.isEnabled() || tile.instrument.showsHeldKeys(tile.info);
+        }
         double getCurrentValue() const override { return tile.instrument.value(tile.info); }
         juce::String getCurrentValueAsString() const override { return tile.instrument.text(tile.info); }
         void setValue(double value) override

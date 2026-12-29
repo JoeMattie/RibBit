@@ -31,7 +31,7 @@ const juce::Colour underWaves{0xff1e6ea0};
 // How one tone of a reverb fades.
 struct Fading {
     juce::Colour colour;
-    float level;         // Where the reverb begins. 1 is 0 dB on a track.
+    float level;         // Where the reverb begins. 1 is 0 dB on a track or on Master.
     float lostPerSecond; // e to the power of this is what it gets quieter by.
 
     float after(float seconds) const { return level * std::exp(-lostPerSecond * std::max(0.0f, seconds)); }
@@ -162,7 +162,7 @@ void WavePicture::followSound(bool hasMoved, double secondsOfStepNow)
 {
     const bool isSameStep = juce::exactlyEqual(std::exchange(secondsOfStep, secondsOfStepNow), secondsOfStepNow);
     constexpr float mostAtOnce = 0.15f;
-    const float aim = history.isSilent() || !effect().isOn ? 1 : 0;
+    const float aim = history.isSilent() || !effect().isOn ? 1.0f : 0.0f;
     const auto next = calm + juce::jlimit(-mostAtOnce, mostAtOnce, aim - calm);
     const bool isAsCalm = juce::exactlyEqual(std::exchange(calm, next), next);
     if (hasMoved || !isAsCalm || (!isSameStep && effect().gapSync))

@@ -3,6 +3,7 @@
 #include "../OtherSkin.h"
 #include "../TimeGoesBy.h"
 #include "../controls/Rig.h"
+#include "core/model/Racks.h"
 #include "look/Skins.h"
 #include "mixer/EffectCard.h"
 #include "mixer/TrackStrip.h"
@@ -311,17 +312,22 @@ TEST_CASE("pictures of the mixer with a gate beside other effects")
     REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
     const Gate slow{GateThreshold{-30}, GateAttack{5}, GateHold{120}, GateRelease{700}};
     for (const auto& command :
-         {setEffect(0, Compressor{}), setEffect(1, slow), setEffect(2, Gate{.isOn = false}), setEffect(3, Delay{}),
-          setEffect(4, Reverb{}), setSend(0, 1, Volume{100}), setSend(4, 1, Volume{60}), setSend(4, 3, Volume{35})})
+         {setEffect(0, slow), setEffect(1, Gate{.isOn = false}), setEffect(2, Compressor{}), setEffect(3, Delay{}),
+          setEffect(4, Reverb{}), setSend(0, 0, Volume{100}), setSend(4, 0, Volume{60}), setSend(4, 3, Volume{35})})
         REQUIRE(rig.app.workspace.change(command));
     buttonWithText(page, "Mixer").onClick();
-    auto& threshold = test::find<juce::Slider>(page, "FX 2 Gate Threshold");
+    auto& threshold = test::find<juce::Slider>(page, "FX 1 Gate Threshold");
     CHECK(layout::areaBounds().largePanel.contains(page.getLocalArea(&threshold, threshold.getLocalBounds())));
     for (const auto& size : windowSizes) {
         page.setSize(size.x, size.y);
         keepToLookAt(page, "mixer-gate-" + juce::String(size.x) + "x" + juce::String(size.y));
     }
     page.setSize(1280, 800);
+    auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
+    keepToLookAt(pedal, "gate-alone-shut", 4.0f);
+    pedal.showOpening(0.5f);
+    keepToLookAt(pedal, "gate-alone-half-open", 4.0f);
+    keepToLookAt(test::find<mixer::EffectCard>(page, "FX 2"), "gate-alone-off", 4.0f);
     keepToLookAt(page, "mixer-gate-sharp-screen", 2.0f);
     test::find<juce::Button>(page, "Show FX 5").onClick(); // The reverb is out of view until then.
     test::letTimeGoBy(300);
@@ -374,6 +380,35 @@ TEST_CASE("pictures of the effects of Master, in its strip and on the shelf")
         test::letTimeGoBy(50);
         keepToLookAt(test::find<mixer::EffectCard>(page, "Master 4"), "master-pedal-" + juce::String(kind.name), 3.0f);
     }
+}
+
+TEST_CASE("pictures of the effects of four tracks, above their faders and on the shelf")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songForLargeViews()).ok());
+    const int first = firstPlaceOf(Rack::group4); // They have the longest names.
+    for (const auto& command :
+         {setEffectAt(firstPlaceOf(Rack::group1), Compressor{}), setEffectAt(firstPlaceOf(Rack::group1) + 1, Eq{}),
+          setEffectAt(first, Eq{}), setEffectAt(first + 1, Delay{}), setEffectAt(first + 2, Maximizer{}),
+          switchEffectAt(first + 1, false), setMasterEffect(3, Maximizer{})})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    const auto keep = [&](const juce::String& name) {
+        test::letTimeGoBy(300);
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            const auto picture = "four-tracks-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y);
+            keepToLookAt(page, picture);
+            keepToLookAt(page, picture + "-sharp", 2.0f);
+        }
+    };
+    keep("beside-fx-1-8");
+    test::find<juce::Button>(page, "Tracks 13-16 rack").onClick();
+    keep("effects");
+    test::find<juce::Button>(page, "Edit Tracks 13-16 FX 1").onClick();
+    keep("eq-large");
 }
 
 TEST_CASE("pictures of the large views of a compressor and of a filter while a song plays")
@@ -433,7 +468,6 @@ TEST_CASE("pictures of the pedal of the tremolo, alone and on the page")
     change(setEffect(0, Tremolo{}));
     change(setEffect(1, chopped));
     change(setEffect(2, Gate{}));
-    change(setMasterEffect(3, Tremolo{}));
     for (const int track : {0, 1, 2, 5})
         change(setSend(track, 0, Volume{100}));
     buttonWithText(page, "Mixer").onClick();
@@ -450,7 +484,6 @@ TEST_CASE("pictures of the pedal of the tremolo, alone and on the page")
         keepToLookAt(pedal, "tremolo-" + state, 4.0f);
     }
     keepToLookAt(test::find<mixer::EffectCard>(page, "FX 2"), "tremolo-without-sync", 4.0f);
-    keepToLookAt(test::find<mixer::EffectCard>(page, "Master 4"), "tremolo-on-master", 4.0f);
 }
 
 TEST_CASE("pictures of the pedal of the pumper, alone and on the page")
