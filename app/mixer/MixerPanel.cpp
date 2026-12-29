@@ -772,12 +772,13 @@ void MixerPanel::followPumpers(LiveEngine::Clock::time_point now)
     motion.update(context.engine, now, context.heard.delaySeconds());
     const auto& heard = context.heard.heard();
     const int step = context.workspace.playhead().step;
+    const PlayDirection direction = context.workspace.direction();
     // From Stop on, although the end of the sound can take a moment to the ears.
     const bool isHeard = context.workspace.isPlaying() && heard.state == PlayState::playing;
     if (isHeard && isMakingSound(context.engine, now))
-        pumperPictures.play(step, mixer::halfStepsAt(motion.stepNow(heard)));
+        pumperPictures.play(step, mixer::halfStepsAt(motion.stepNow(heard), direction), direction);
     else
-        pumperPictures.stand(step);
+        pumperPictures.stand(step, direction);
     const auto halfSteps = showsLessMovement() ? std::nullopt : pumperPictures.seen();
     for (auto* card : cards)
         if (card->hasStereo() && shelf.isInView(*card))
