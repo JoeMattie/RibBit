@@ -9,6 +9,7 @@
 #include "songfile/format/FileNotes.h"
 #include "songfile/format/FileWriter.h"
 #include "songfile/format/FilterNames.h"
+#include "songfile/format/GoalNames.h"
 #include "songfile/format/OldSongs.h"
 #include "songfile/format/OriginNames.h"
 #include "songfile/format/SongText.h"
@@ -122,8 +123,10 @@ private:
     void readSends(Sends& sends, FieldReader& fields);
     void readTrackGroups();
     void readEffects();
-    void readEffects(std::span<Effect> effects, JsonValue list, const std::string& rack);
-    void leaveOutEffect(const std::string& part, std::string_view kind);
+    using GoalNames = std::array<std::optional<std::string>, effectPlaceCount>;
+    void readEffects(std::span<Effect> effects, JsonValue list, const std::string& rack, GoalNames* goals = nullptr);
+    void readGoals(const GoalNames& names);
+    void leaveOut(const std::string& part, std::string_view kind);
     Delay readDelay(const std::string& part, JsonValue source);
     Reverb readReverb(const std::string& part, JsonValue source);
     TrackFilter readFilter(const std::string& part, JsonValue source);
@@ -376,23 +379,42 @@ void SongReader::readEffects()
     if (!list.exists())
         return;
     song.effects.fill(NoEffect{});
-    readEffects(song.effects, list, "FX ");
+    GoalNames goals;
+    readEffects(song.effects, list, "FX ", &goals);
     for (int number = 1; Effect& effect : song.effects) {
         if (!canStandIn(effect, Rack::tracks)) {
-            leaveOutEffect("FX " + std::to_string(number), "maximizer");
+            leaveOut("FX " + std::to_string(number), "maximizer");
             effect = NoEffect{};
         }
         ++number;
     }
+    readGoals(goals);
 }
 
-/// `rack` stands before the number of the place in a message.
-void SongReader::readEffects(std::span<Effect> effects, JsonValue list, const std::string& rack)
+/// Comes after all effects. What only a later version can play goes to Master, and so does what closes a circle.
+void SongReader::readGoals(const GoalNames& names)
+{
+    for (std::size_t place = 0; place < names.size(); ++place) {
+        if (!names[place])
+            continue;
+        const int number = static_cast<int>(place);
+        const auto goal = goalNamed(*names[place]);
+        const auto other = goal ? placeOf(*goal) : std::nullopt;
+        if (goal && (!other || canGoInto(song.effects, song.effectGoals, number, *other)))
+            song.effectGoals[place] = *goal;
+        else
+            leaveOut("FX " + std::to_string(number + 1), goesToField);
+    }
+}
+
+/// `rack` stands before the number of the place in a message. `goals` gets the names that stand there. Without it, the
+/// rack has no goals.
+void SongReader::readEffects(std::span<Effect> effects, JsonValue list, const std::string& rack, GoalNames* goals)
 {
     std::set<int> found;
     int leftOut = 0;
     for (const JsonMember& member : list.members()) {
-        FieldReader fields(member.value, {"place", "kind", "on", "settings"});
+        FieldReader fields(member.value, {"place", "kind", "on", "settings", goesToField});
         const auto place = fields.exact("place", 1, static_cast<int>(effects.size()));
         if (!place || !found.insert(*place).second) {
             ++leftOut;
@@ -400,6 +422,10 @@ void SongReader::readEffects(std::span<Effect> effects, JsonValue list, const st
         }
         const std::string part = rack + std::to_string(*place);
         effects[static_cast<std::size_t>(*place - 1)] = readEffect(part, fields);
+        if (fields.has(goesToField) && goals)
+            goals->at(static_cast<std::size_t>(*place - 1)) = fields.any(goesToField).text().value_or("");
+        else if (fields.has(goesToField))
+            leaveOut(part, goesToField);
         notes.add(part, fields);
     }
     notes.addLeftOut(leftOut, "effect without a valid place of its own", "effects without a valid place of their own");
@@ -440,14 +466,14 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
     if (kind.text() == "maximizer")
         return withSwitch(readMaximizer(part, fields.object("settings")));
     if (const auto laterKind = kind.text())
-        leaveOutEffect(part, *laterKind);
+        leaveOut(part, *laterKind);
     else if (kind.exists())
         fields.markRepaired("kind");
     return NoEffect{};
 }
 
 /// It is one of a later version, or it stands where only a later version can have it.
-void SongReader::leaveOutEffect(const std::string& part, std::string_view kind)
+void SongReader::leaveOut(const std::string& part, std::string_view kind)
 {
     NameList unknown;
     unknown.add(kind);

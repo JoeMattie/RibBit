@@ -25,6 +25,7 @@ set(tests
     tests/EffectTextTest.cpp
     tests/EffectsTest.cpp
     tests/Environment.cpp
+    tests/GoalsTest.cpp
     tests/JsonTest.cpp
     tests/LaterSoundsTest.cpp
     tests/LimitsTest.cpp

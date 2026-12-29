@@ -1,5 +1,6 @@
 #include "WritingRig.h"
 
+#include "core/edit/EffectGoalCommands.h"
 #include "core/edit/InstrumentCommands.h"
 #include "core/edit/SongCommands.h"
 #include "songfile/format/SongText.h"
@@ -493,6 +494,7 @@ TEST_CASE("Undo and Redo of a change that touches no note leave Velocity as it i
         {"an effect", setEffect(0, Delay{.left = EchoSteps{5}}), setEffect(0, Delay{.left = EchoSteps{6}})},
         {"a preset", chooseEffectPreset(0, Delay{.left = EchoSteps{5}}, Identity{}),
          chooseEffectPreset(0, Delay{.left = EchoSteps{6}}, Identity{})},
+        {"where an effect goes", setEffectGoal(0, ToEffect{1}), setEffectGoal(0, ToMaster{})},
         {"an effect on Master", setMasterEffect(0, Delay{}), switchMasterEffect(0, false)},
         {"MUTE", setMuted(1, true), setMuted(1, false)},
         {"SOLO", setSolo(1, true), setSolo(1, false)},
@@ -506,6 +508,7 @@ TEST_CASE("Undo and Redo of a change that touches no note leave Velocity as it i
             CAPTURE(actions);
             WritingRig rig;
             auto& workspace = rig.app.workspace;
+            REQUIRE(workspace.change(setEffect(1, Reverb{}))); // The delay in FX 1 can go into it.
             workspace.setVelocity(Velocity(96));
             const Press held = workspace.pressKey(Pitch(48), Press::none, KeyTouch{.velocity = Velocity(40)});
             REQUIRE(workspace.change(first));
