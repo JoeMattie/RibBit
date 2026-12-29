@@ -74,7 +74,8 @@ void EffectChain::letThrough(StereoBlock sound,
     HeardChain wanted,
     double stepFrames,
     const std::optional<PlaceInPattern>& songPlace,
-    const EffectsOnScreen& onScreen)
+    const EffectsOnScreen& onScreen,
+    const SidechainLevels& sidechains)
 {
     bool isQuiet = !soundRingsBefore; // Nothing rings yet up to here. What rings in one place goes into all after it.
     for (std::size_t number = 0; number < places.size(); ++number) {
@@ -108,7 +109,8 @@ void EffectChain::letThrough(StereoBlock sound,
             onScreen,
             showsSquash ? &squash : nullptr,
             showsDoors ? &opening : nullptr,
-            showsLoudness && isAmp ? &loudest : nullptr);
+            showsLoudness && isAmp ? &loudest : nullptr,
+            sidechains);
         if (onScreen.gates != nullptr)
             onScreen.gates->show(onScreenNumber, opening.most, opening.last);
         follow(place, wanted[number]);
@@ -143,7 +145,8 @@ void EffectChain::letThroughPassage(Place& place,
     const EffectsOnScreen& onScreen,
     Squash* shown,
     Opening* shownDoors,
-    float* loudestOfAmp)
+    float* loudestOfAmp,
+    const SidechainLevels& sidechains)
 {
     const bool isCompressorOnScreen =
         onScreen.compressor != nullptr && onScreen.compressor->isWatched(onScreenNumber);
@@ -153,7 +156,8 @@ void EffectChain::letThroughPassage(Place& place,
         shown,
         isCompressorOnScreen ? onScreen.compressor : nullptr,
         shownDoors,
-        loudestOfAmp);
+        loudestOfAmp,
+        sidechains);
 }
 
 void EffectChain::follow(Place& place, const HeardEffect& wanted)

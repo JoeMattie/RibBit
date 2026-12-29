@@ -6,6 +6,7 @@
 #include "synth/mix/ExtraDelay.h"
 #include "synth/mix/GroupEffects.h"
 #include "synth/mix/Limiter.h"
+#include "synth/mix/SidechainLevels.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/voices/Leftovers.h"
@@ -95,7 +96,7 @@ enum class Limiting { byMixer, byCaller };
 /// the constructor and makeRoomFor().
 ///
 /// What a track sends to an effect has the volume of its group in it, but has not gone through the effects of the
-/// group.
+/// group. A compressor that listens to a track gets it as it comes in here, before all of that.
 class Mixer {
 public:
     Mixer(double sampleRate, int mostFrames, Limiting limiting = Limiting::byMixer);
@@ -164,6 +165,8 @@ private:
     {
         return groups.delayFrames(ofGroups) + masterEffects.delayFrames(ofMaster);
     }
+    /// `tracks` have no faders yet.
+    SidechainLevels listenTo(const TrackBlocks& tracks, const MixSettings& settings);
     GroupEffects::Gains volumesOfGroups() const;
     void turnDownGroups(const TrackBlocks& tracks);
     std::array<float, rowCount> levelsOfGroups(const TrackBlocks& tracks, const TrackBlocks& earlier);
@@ -178,6 +181,7 @@ private:
     bool masterJumps = true; ///< The same.
     std::array<SmoothGain, trackCount> gains;
     std::array<SmoothGain, rowCount> groupGains;
+    std::vector<float> sidechains; ///< Room for the levels of each track.
     EffectRack effects;
     GroupEffects groups;
     EffectChain masterEffects;

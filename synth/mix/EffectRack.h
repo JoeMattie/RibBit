@@ -11,6 +11,7 @@
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/PumperEffect.h"
 #include "synth/mix/ReverbEffect.h"
+#include "synth/mix/SidechainLevels.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/mix/TremoloEffect.h"
@@ -37,8 +38,9 @@ public:
     /// Lets the tracks go through everything but the delays and reverbs, one after the other. Comes before addTo(), so
     /// that those get what is left. `earlier` is what each track still plays of the song before, and goes through the
     /// effects of that song. `place` is that of the first frame, for the pumpers and tremolos. No step may begin after
-    /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The last six are for the
+    /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The next six are for the
     /// screen, if there is one. `watchedReverbs` gets how loud the amps are, and addTo() leaves their places alone.
+    /// `sidechains` is for the compressors.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         const HeardRack& wanted,
@@ -49,7 +51,8 @@ public:
         WatchedCompressor* watchedCompressor = nullptr,
         WatchedPlaces* watchedGates = nullptr,
         WatchedPlaces* watchedReverbs = nullptr,
-        WatchedPlaces* watchedLoudnessIn = nullptr);
+        WatchedPlaces* watchedLoudnessIn = nullptr,
+        const SidechainLevels& sidechains = {});
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
     /// the length of a step now, also while the song is stopped. The last three are for the screen, if there is one.
@@ -129,7 +132,8 @@ public:
             Squash* shown = nullptr,
             WatchedCompressor* watchedCompressor = nullptr,
             Opening* shownDoors = nullptr,
-            float* loudestOfAmp = nullptr);
+            float* loudestOfAmp = nullptr,
+            const SidechainLevels& sidechains = {});
         void turnDown(float gain, const std::array<float, rowCount>& groupGains = {1, 1, 1, 1});
         /// Nothing of what has gone through rings on. A compressor goes on squashing as it does.
         void forgetSound();

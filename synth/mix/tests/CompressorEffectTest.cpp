@@ -35,10 +35,13 @@ struct Settings {
     HeardValue attack{10};
     HeardValue release{150};
     HeardValue gain{0};
+    HeardValue mix{100};
+    CompressorSidechain sidechain{0};
 
     operator HeardCompressor() const
     {
-        return {.threshold = threshold, .ratio = ratio, .attack = attack, .release = release, .gain = gain};
+        return {.threshold = threshold, .ratio = ratio, .attack = attack, .release = release, .gain = gain,
+            .mix = mix, .sidechain = sidechain};
     }
 };
 constexpr Settings fastest{.threshold{-36}, .ratio{20}, .attack{1}, .release{20}};
@@ -149,6 +152,29 @@ Sound afterwards(const Sound& sound, const std::function<void(CompressorEffect&,
 Sound afterwards(const Sound& sound, const Settings& settings, float amount = all)
 {
     return afterwards(sound, [&](CompressorEffect& effect, int) { effect.follow(settings, allTracks(amount)); });
+}
+
+constexpr CompressorSidechain toKick{10};
+
+SidechainLevels withKick(std::span<const float> levels)
+{
+    SidechainLevels sidechains;
+    sidechains[9] = levels;
+    return sidechains;
+}
+
+/// What is left of a sound that goes through while the compressor listens to a kick.
+Sound duckedBy(Sound kick, const Sound& sound, Settings settings)
+{
+    for (float& sample : kick)
+        sample = std::abs(sample) / fullLevel;
+    settings.sidechain = toKick;
+    CompressorEffect effect(sampleRate);
+    Tracks tracks(static_cast<int>(sound.size()));
+    tracks.put(0, sound);
+    effect.follow(settings, allTracks(all));
+    effect.letThrough(tracks.blocks(), nullptr, nullptr, withKick(kick));
+    return {tracks.left(0).begin(), tracks.left(0).end()};
 }
 
 /// `levelOf` gets the seconds since the start, and says how loud the tone is there, in decibels.
@@ -305,6 +331,48 @@ TEST_CASE("Gain makes louder what goes through")
     CHECK(std::abs(squashedAt(0.05, before, afterwards(before, {.gain{6}}, 0.5f)) + 3.51) < 0.01);
 }
 
+TEST_CASE("Mix blends the sound as it came in with the squashed one, sample by sample")
+{
+    const Sound before = tone(440, 0.5, 0);
+    const Settings settings{.gain{6}};
+    const Sound squashed = afterwards(before, settings);
+    const auto mixedAt = [&](float percent) {
+        Settings mixed = settings;
+        mixed.mix = {percent};
+        return afterwards(before, mixed);
+    };
+    CHECK(mixedAt(0) == before);
+    CHECK(mixedAt(100) == squashed);
+    for (const float percent : {25.0f, 50.0f, 90.0f}) {
+        CAPTURE(percent);
+        const Sound mixed = mixedAt(percent);
+        float furthest = 0;
+        for (std::size_t frame = 0; frame < before.size(); ++frame)
+            furthest = std::max(furthest,
+                std::abs(mixed[frame] - std::lerp(before[frame], squashed[frame], percent / 100)));
+        CHECK(furthest < 1e-6f);
+    }
+}
+
+TEST_CASE("with a Sidechain, only that track decides how much is squashed")
+{
+    const Sound kick = oneAfterTheOther(steady(0, 0.2), steady(-40, 0.3));
+    const Sound kickAfter = afterwards(kick, Settings{});
+    const Sound bass = steady(-20, 0.5); // Under the threshold.
+    REQUIRE(afterwards(bass, Settings{}) == bass);
+    const Sound ducked = duckedBy(kick, bass, Settings{});
+    double furthest = 0;
+    for (std::size_t frame = 0; frame < bass.size(); ++frame)
+        furthest = std::max(furthest,
+            std::abs(inDecibels(ducked[frame]) + 20 - (inDecibels(kickAfter[frame]) - inDecibels(kick[frame]))));
+    CHECK(furthest < 0.001);
+
+    const Sound loud = steady(0, 0.5);
+    REQUIRE(afterwards(loud, Settings{}) != loud);
+    CHECK(duckedBy(steady(-40, 0.5), loud, Settings{}) == loud);
+    CHECK(duckedBy(Sound(loud.size()), loud, Settings{}) == loud);
+}
+
 TEST_CASE("Attack and Release take the time that they say, whatever the other one is")
 {
     double rate = 0;
@@ -382,6 +450,7 @@ TEST_CASE("a setting outside of its range counts as the end of the range")
         CHECK(isTheSame({.attack{low}}, {.attack{1}}));
         CHECK(isTheSame({.release{low}}, {.release{20}}));
         CHECK(isTheSame({.gain{low}}, {.gain{0}}));
+        CHECK(isTheSame({.mix{low}}, {.mix{0}}));
         CHECK(isTheSame({.threshold{low - 40}}, {.threshold{-36}}));
     }
     for (const float high : {5000.0f, infinite}) {
@@ -390,6 +459,7 @@ TEST_CASE("a setting outside of its range counts as the end of the range")
         CHECK(isTheSame({.attack{high}}, {.attack{100}}));
         CHECK(isTheSame({.release{high}}, {.release{2000}}));
         CHECK(isTheSame({.gain{high}}, {.gain{24}}));
+        CHECK(isTheSame({.mix{high}}, {.mix{100}}));
         CHECK(isTheSame({.threshold{high}}, {.threshold{0}}));
     }
 }
@@ -440,6 +510,8 @@ TEST_CASE("a hand that throws a setting about does not click")
     SUBCASE("Threshold") { high.threshold = {0}; }
     SUBCASE("Ratio") { low.ratio = {1}; }
     SUBCASE("Gain") { high.gain = {24}; }
+    SUBCASE("Mix") { low.mix = {0}; }
+    SUBCASE("Sidechain, to a silent track and back") { low.sidechain = toKick; }
     SUBCASE("the amount") { least = 0; }
 
     std::mt19937 dice(1);
@@ -497,6 +569,11 @@ TEST_CASE("a setting that slides is there before its next value comes")
         after.gain = {12, true};
         expected = 3;
     }
+    SUBCASE("Mix")
+    {
+        after.mix = {50, true};
+        expected = -3.38;
+    }
     const Sound sound = afterwards(steady(0, 0.2), [&](CompressorEffect& effect, int frame) {
         effect.follow(frame < 4800 ? before : after, allTracks(all));
     });
@@ -506,8 +583,10 @@ TEST_CASE("a setting that slides is there before its next value comes")
 TEST_CASE("a new compressor starts with its settings and does not move there")
 {
     const Sound before = steady(-40, 0.01);
-    const Sound after = afterwards(before, {.gain{6}});
-    CHECK(std::abs(inDecibels(after.front()) + 34) < 0.001);
+    for (const CompressorSidechain sidechain : {CompressorSidechain{0}, toKick}) {
+        const Sound after = afterwards(before, {.gain{12}, .mix{50}, .sidechain = sidechain});
+        CHECK(std::abs(inDecibels(after.front()) - (-40 + 7.93)) < 0.01);
+    }
 }
 
 TEST_CASE("settings that change while no track goes through count at once")
@@ -517,7 +596,8 @@ TEST_CASE("settings that change while no track goes through count at once")
             effect.follow(frame < 480 ? start : Settings{.gain{3}}, allTracks(frame < 960 ? 0 : all));
         });
     };
-    CHECK(soundAfter({.threshold{-36}, .ratio{20}, .gain{24}}) == soundAfter({.gain{3}}));
+    CHECK(soundAfter({.threshold{-36}, .ratio{20}, .gain{24}, .mix{10}, .sidechain = toKick})
+        == soundAfter({.gain{3}}));
 }
 
 TEST_CASE("after a loud part it comes back to exactly nothing")
@@ -620,6 +700,28 @@ TEST_CASE("the screen gets how loud it was before and after, and the sound is th
     CHECK(pieces[3].squashed < pieces[10].squashed);
 }
 
+TEST_CASE("with a Sidechain, the screen gets how loud that is before, and what goes through after")
+{
+    WatchedCompressor watched;
+    watched.prepare(sampleRate);
+    watched.watch(0);
+    REQUIRE(watched.isWatched(0));
+    CompressorEffect effect(sampleRate);
+    Tracks tracks(framesIn(0.5));
+    tracks.put(0, steady(-20, 0.5));
+    effect.follow(Settings{.sidechain = toKick}, allTracks(all));
+    const Sound kick(static_cast<std::size_t>(tracks.frames), 0.5f);
+    Squash shown;
+    effect.letThrough(tracks.blocks(), &shown, &watched, withKick(kick));
+    const auto pieces = watched.takeNew();
+    REQUIRE_FALSE(pieces.empty());
+    const double squashed = (12 + 20 * std::log10(0.5)) * 3 / 4;
+    CHECK(pieces.back().before == doctest::Approx(0.5));
+    CHECK(pieces.back().squashed == doctest::Approx(squashed).epsilon(0.001));
+    CHECK(20 * std::log10(pieces.back().after) == doctest::Approx(-20 - squashed).epsilon(0.001));
+    CHECK(shown.last == doctest::Approx(squashed).epsilon(0.001));
+}
+
 TEST_CASE("without any track, silence goes to the screen")
 {
     WatchedCompressor watched;
@@ -673,13 +775,17 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
         CompressorEffect effect(sampleRate);
         Tracks tracks(framesIn(2));
         tracks.fillWithNoise(0.2f);
+        Sound kick = tracks.everything();
+        for (float& sample : kick)
+            sample = std::abs(sample) / fullLevel;
         for (int start = 9000; start < tracks.frames; start += 24000) // With pauses, so that it comes to rest.
             for (const StereoBlock& block : tracks.part(start, 12000))
                 block.clear();
         int done = 0;
         while (done < tracks.frames) {
             const Settings settings{.threshold = between(-36, 0), .ratio = between(1, 20),
-                .attack = between(1, 100), .release = between(20, 200), .gain = between(0, 24)};
+                .attack = between(1, 100), .release = between(20, 200), .gain = between(0, 24),
+                .mix = between(0, 100), .sidechain = CompressorSidechain{dice() % 2 == 0 ? toKick.value() : 0}};
             Amounts amounts{};
             const bool isUsed = dice() % 3 != 0;
             for (HeardValue& amount : amounts)
@@ -692,7 +798,9 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
                     effect.leave();
                 else
                     effect.follow(settings, amounts);
-                effect.letThrough(tracks.part(done, frames));
+                const auto kickNow = std::span(kick).subspan(static_cast<std::size_t>(done)).first(
+                    static_cast<std::size_t>(frames));
+                effect.letThrough(tracks.part(done, frames), nullptr, nullptr, withKick(kickNow));
                 done += frames;
             }
         }

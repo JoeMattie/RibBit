@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <variant>
 
 namespace iconsequence {
 
@@ -53,6 +54,7 @@ MeterPlaces metersOf(const Levels& levels)
 Mixer::Mixer(double sampleRate, int mostFrames, Limiting limiting)
     : gainFrames(static_cast<int>(gainSeconds * sampleRate))
     , quickFrames(shortFadeFrames(sampleRate))
+    , sidechains(trackCount * static_cast<std::size_t>(mostFrames))
     , effects(sampleRate, mostFrames)
     , groups(sampleRate, mostFrames)
     , masterEffects(sampleRate, mostFrames, Limiter::ceiling)
@@ -125,6 +127,30 @@ std::array<float, trackCount> Mixer::faders() const
     return now;
 }
 
+SidechainLevels Mixer::listenTo(const TrackBlocks& tracks, const MixSettings& settings)
+{
+    SidechainLevels levels;
+    const auto listen = [&](const HeardEffect& effect) {
+        const auto* compressor = std::get_if<HeardCompressor>(&effect);
+        if (compressor == nullptr || !compressor->isOn || compressor->sidechain.value() == 0)
+            return;
+        const auto track = static_cast<std::size_t>(compressor->sidechain.value() - 1);
+        if (!levels[track].empty())
+            return;
+        const auto& [left, right] = tracks[track];
+        const std::size_t mostFrames = sidechains.size() / trackCount;
+        const std::span<float> loudness = std::span(sidechains).subspan(track * mostFrames, left.size());
+        for (std::size_t frame = 0; frame < loudness.size(); ++frame)
+            loudness[frame] = headroom / fullLevel * std::max(std::abs(left[frame]), std::abs(right[frame]));
+        levels[track] = loudness;
+    };
+    std::ranges::for_each(settings.rack.effects, listen);
+    for (const HeardGroup& group : settings.groupEffects)
+        std::ranges::for_each(group, listen);
+    std::ranges::for_each(settings.masterEffects, listen);
+    return levels;
+}
+
 void Mixer::turnDownGroups(const TrackBlocks& tracks)
 {
     for (std::size_t group = 0; group < groupGains.size(); ++group) {
@@ -193,6 +219,7 @@ Levels Mixer::mix(const MixSettings& settings,
             gain.moveTo(target, framesOfFaders);
     };
 
+    const SidechainLevels listenedTo = listenTo(tracks, settings);
     const FaderPlaces& faders = settings.faders;
     for (std::size_t track = 0; track < tracks.size(); ++track) {
         SmoothGain& gain = gains[track];
@@ -213,8 +240,10 @@ Levels Mixer::mix(const MixSettings& settings,
         settings.onScreen.compressor,
         settings.onScreen.gates,
         settings.onScreen.reverbs,
-        settings.onScreen.loudnessIn);
-    groups.letThrough(tracks, settings.groupEffects, settings.stepFrames, settings.place, settings.onScreen);
+        settings.onScreen.loudnessIn,
+        listenedTo);
+    groups.letThrough(
+        tracks, settings.groupEffects, settings.stepFrames, settings.place, settings.onScreen, listenedTo);
     for (std::size_t group = 0; group < groupGains.size(); ++group)
         follow(groupGains[group], faders.groups[group], isFirstMix && groupsJump[group]);
     turnDownGroups(tracks);
@@ -241,7 +270,7 @@ Levels Mixer::mix(const MixSettings& settings,
         settings.onScreen.delays);
     groups.addTo(out);
     masterEffects.letThrough(
-        out, settings.masterEffects, settings.stepFrames, settings.place, settings.onScreen);
+        out, settings.masterEffects, settings.stepFrames, settings.place, settings.onScreen, listenedTo);
     follow(masterGain, faders.master, isFirstMix && masterJumps);
     for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
         const float now = masterGain.next();
