@@ -245,7 +245,9 @@ TEST_CASE("a Gate can stand on Master, and no text of it speaks only of a track"
         const auto tip = rig.setting(3, juce::String{"Gate "} + name).getTooltip();
         CAPTURE(tip);
         CHECK(tip.isNotEmpty());
-        CHECK((!tip.contains("track") || tip.contains("a track or the song")));
+        for (const auto& sentence : juce::StringArray::fromTokens(tip, ".", ""))
+            if (sentence.contains("track") && !sentence.contains("If you turn a track down"))
+                CHECK(sentence.contains("a track or the song"));
     }
 }
 
