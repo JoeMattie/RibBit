@@ -77,3 +77,30 @@ TEST_CASE("one EQ is watched at a time, and none at first")
     watched.watch(std::nullopt);
     CHECK_FALSE(watched.isWatched(1));
 }
+
+TEST_CASE("the large view and the pedal of the same EQ both get its sound, and a pedal beside it gets its own")
+{
+    WatchedSounds sounds;
+    CHECK_FALSE(sounds.watchersOf(3).isWatched());
+    const std::vector<float> two(2), five(5);
+    sounds.inLargeView.watch(3);
+    sounds.onPedal(3).watch(3);
+    sounds.onPedal(4).watch(4);
+    sounds.watchersOf(3).add(two, two);
+    sounds.watchersOf(4).add(five, five);
+    CHECK(sounds.inLargeView.framesHeard() == 2);
+    CHECK(sounds.onPedal(3).framesHeard() == 2);
+    CHECK(sounds.onPedal(4).framesHeard() == 5);
+}
+
+TEST_CASE("the first pedal of each rack gets the sound of its own rack")
+{
+    WatchedSounds sounds;
+    for (const Rack rack : allRacks) {
+        CAPTURE(static_cast<int>(rack));
+        const int first = firstPlaceOf(rack);
+        sounds.onPedal(0).watch(first);
+        for (const Rack other : allRacks)
+            CHECK(sounds.watchersOf(static_cast<std::size_t>(firstPlaceOf(other))).isWatched() == (other == rack));
+    }
+}

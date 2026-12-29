@@ -18,8 +18,11 @@ float pixelOf(juce::Graphics& g)
     return 1 / g.getInternalContext().getPhysicalPixelScaleFactor();
 }
 
+// Below the curve, all dots are lit while nothing is heard. The sound takes their place, a little darker, and the curve
+// is a line of bright dots above it.
+//
 // The dots cover whole pixels, or some of the thin lines between them would be darker than others.
-void drawDots(juce::Graphics& g, const Eq& eq, double sampleRate)
+void drawDots(juce::Graphics& g, const Eq& eq, const SoundNow& sound)
 {
     const float pixel = pixelOf(g);
     const float dot = pixel * std::max(2.0f, std::round(1.5f / pixel));
@@ -30,12 +33,16 @@ void drawDots(juce::Graphics& g, const Eq& eq, double sampleRate)
     g.fillRect(area);
 
     auto column = area.withWidth(dot);
-    for (const float lit : litOnBoard(eq, sampleRate, columns)) {
-        auto light = column.withTop(area.getBottom() - dot * std::round(lit * static_cast<float>(rows)));
-        g.setColour(juce::Colour{0xffff7a14});
-        g.fillRect(light);
+    const auto upTo = [&](float share) {
+        return column.withTop(area.getBottom() - dot * std::round(share * static_cast<float>(rows)));
+    };
+    size_t number = 0;
+    for (const float lit : litOnBoard(eq, sound.sampleRate, columns)) {
+        const auto tone = sound.tones[number++ * sound.tones.size() / static_cast<size_t>(columns)];
+        g.setColour(juce::Colour{sound.isHeard ? 0xffb0500c : 0xffff7a14});
+        g.fillRect(upTo(sound.isHeard ? tone : lit));
         g.setColour(juce::Colour{0xffffe48c});
-        g.fillRect(light.removeFromTop(dot));
+        g.fillRect(upTo(lit).removeFromTop(dot));
         column.translate(dot, 0);
     }
     g.setColour(juce::Colour{0x99140800});
@@ -50,10 +57,10 @@ struct FrogSquare {
     juce::Colour colour;
 };
 
-std::vector<FrogSquare> squaresOfFrog()
+std::vector<FrogSquare> squaresOfFrog(const char* svg)
 {
     std::vector<FrogSquare> squares;
-    const auto drawing = juce::parseXML(LogoData::ribbitfrog_svg);
+    const auto drawing = juce::parseXML(svg);
     for (const auto* square : drawing->getChildWithTagNameIterator("rect"))
         squares.push_back({{static_cast<float>(square->getDoubleAttribute("x")),
                             static_cast<float>(square->getDoubleAttribute("y"))},
@@ -133,7 +140,7 @@ std::shared_ptr<const PedalDesign> boardEq()
     const PedalPicture shine{{eqscreenshine_png, eqscreenshine_pngSize}};
     design.paintScreen = [shine](juce::Graphics& g, const Effect& effect, const SoundNow& sound) {
         if (const auto* eq = std::get_if<Eq>(&effect); eq != nullptr && eq->isOn)
-            drawDots(g, *eq, sound.sampleRate);
+            drawDots(g, *eq, sound);
         shine.draw(g, orangeGlass.getPosition());
     };
     design.glass.addRectangle(orangeGlass);
@@ -143,9 +150,11 @@ std::shared_ptr<const PedalDesign> boardEq()
                                       .field = {105, 107, 56, 32},
                                       .face = {108, 110, 50, 23}};
     const PedalPicture name{{eqname_png, eqname_pngSize}};
-    design.paintName = [name, frog = squaresOfFrog()](juce::Graphics& g) {
-        drawFrog(g, frog);
-        name.draw(g, boardEqName.getPosition().toFloat());
+    design.paintName = [name](juce::Graphics& g) { name.draw(g, boardEqName.getPosition().toFloat()); };
+    design.frog = frogChip.toNearestInt();
+    design.paintFrog = [shut = squaresOfFrog(LogoData::ribbitfrog_svg), open = squaresOfFrog(eqfrogopen_svg)](
+                           juce::Graphics& g, const SoundNow& sound) {
+        drawFrog(g, sound.hasOpenMouth ? open : shut);
     };
 
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));

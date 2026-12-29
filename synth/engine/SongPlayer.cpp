@@ -212,7 +212,7 @@ Levels SongPlayer::renderSlice(const PlayableSong& song,
     synth.render(events, isAutomated ? heard.instruments() : song.instruments(), stepFrames, tracks, earlier);
     MixSettings settings = mixToHear(song, out.frames(), isAutomated);
     settings.place = placeSince(song.song(), out.frames());
-    settings.onScreen = {.sound = watchedSound,
+    settings.onScreen = {.sounds = watchedSounds,
         .compressors = compressorsToShow(),
         .compressor = hasNotes() ? watchedCompressor : nullptr,
         .reverbs = ifOnScreen(watchedReverbs),
