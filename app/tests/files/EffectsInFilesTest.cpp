@@ -156,6 +156,60 @@ TEST_CASE("a pumper from the mixer ducks the exported file on the beat, and just
     CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
 }
 
+TEST_CASE("a tremolo from the mixer goes from side to side in the exported file, also after Save and Open")
+{
+    Song held = oneShortNote();
+    held.instruments.front().controls = {{"attack", 1.0}, {"sustain", 100.0}, {"release", 10.0}};
+    slotIn(held, 0, {0, 4}) = Empty{}; // It lasts for the whole pattern of four seconds.
+    Mixed without{held};
+    without.exportTo(without.wav);
+
+    bool isOnMaster = false;
+    SUBCASE("of a track")
+    {
+        Mixed unused{held};
+        REQUIRE(unused.app.workspace.change(setEffect(1, Tremolo{})));
+        unused.exportTo(unused.wav); // The effect is there, but no track goes through it.
+        CHECK(bytesOf(unused.wav) == bytesOf(without.wav));
+    }
+    SUBCASE("of Master")
+    {
+        isOnMaster = true;
+    }
+    const juce::String tremolo{isOnMaster ? "Master 1 Tremolo " : "FX 2 Tremolo "};
+    Mixed rig{held};
+    REQUIRE(rig.app.workspace.change(isOnMaster ? setMasterEffect(0, Tremolo{}) : setEffect(1, Tremolo{})));
+    rig.settle();
+    rig.press(rig.page(), "Mixer");
+    if (!isOnMaster)
+        rig.set("Track 1 send to FX 2", 100);
+    rig.set(tremolo + "Speed", 4);
+    for (const char* name : {"Depth", "Shape", "Stereo"})
+        rig.set(tremolo + name, 100);
+    rig.press(rig.page(), "Mixer");
+    rig.exportTo(rig.wav);
+
+    const auto wav = readWav(rig.wav);
+    const auto loudest = [&wav](int side, double from, double to) {
+        const auto frameAt = [&wav](double seconds) { return static_cast<int>(seconds * wav.sampleRate); };
+        REQUIRE(frameAt(to) <= wav.sound.getNumSamples());
+        return wav.sound.getMagnitude(side, frameAt(from), frameAt(to) - frameAt(from));
+    };
+    constexpr float dither = 0.001f, clearlyHeard = 0.01f;
+    constexpr int left = 0, right = 1;
+    for (const double beat : {0.0, 0.5, 1.0, 3.5}) { // One wave takes a beat, and each side has half of it.
+        CAPTURE(beat);
+        CHECK(loudest(left, beat + 0.02, beat + 0.23) > clearlyHeard);
+        CHECK(loudest(right, beat + 0.02, beat + 0.23) < dither);
+        CHECK(loudest(left, beat + 0.27, beat + 0.48) < dither);
+        CHECK(loudest(right, beat + 0.27, beat + 0.48) > clearlyHeard);
+    }
+
+    Mixed later{savedAndOpened(rig.app.editor.song())};
+    later.exportTo(later.wav);
+    CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
+}
+
 TEST_CASE("a track that goes through a filter from the mixer is quieter in the exported file, also after Save and Open")
 {
     Mixed without{oneShortNote()};

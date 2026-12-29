@@ -33,6 +33,7 @@ const juce::StringArray compressorSettingNames{"Threshold", "Ratio", "Attack", "
 const juce::StringArray tubeDriveSettingNames{"Drive", "Tone", "Volume"};
 const juce::StringArray pumperSettingNames{"Depth", "Attack", "Hold", "Release", "Shape", "Shift"}; // Beside Speed.
 const juce::StringArray gateSettingNames{"Threshold", "Attack", "Hold", "Release"};
+const juce::StringArray tremoloSettingNames{"Speed", "Depth", "Shape", "Stereo"};
 
 juce::String textOf(mixer::SliderBox& box)
 {
@@ -228,6 +229,12 @@ TEST_CASE("one notch of the wheel changes Gap in milliseconds by 5, and all else
         check(rig.setting(5, name, "Tube drive"), 1);
     for (const auto& name : gateSettingNames)
         check(rig.setting(6, name, "Gate"), 1);
+    for (const bool sync : {true, false}) {
+        REQUIRE(rig.app.workspace.change(setEffect(6, Tremolo{.sync = sync})));
+        rig.deliverChanges();
+        for (const auto& name : tremoloSettingNames)
+            check(shownOf(rig, 7, name, "Tremolo"), 1);
+    }
 }
 
 TEST_CASE("a box with a larger step for the wheel goes to the next multiple of it, and an arrow key still by 1")
@@ -778,6 +785,92 @@ TEST_CASE("Sync changes Speed of a pumper between steps and hertz, and each keep
     CHECK(textOf(speedOf(rig, 2)) == "3.5 Hz");
 }
 
+TEST_CASE("a tremolo from the list of the plus has its usual settings, and Undo takes it out again")
+{
+    EffectsRig rig;
+    const juce::String note{"Tracks go through this effect"};
+    rig.add("Tremolo", 6);
+    CHECK(rig.effect(6) == Effect{Tremolo{}});
+    CHECK_FALSE(rig.plus(6).isVisible());
+    CHECK(rig.onButton(6).getToggleState());
+    CHECK(rig.send(1, 6).isEnabled());
+    CHECK(rig.send(1, 6).getTooltip().contains(note));
+    juce::StringArray texts;
+    for (const auto& name : tremoloSettingNames)
+        texts.add(textOf(shownOf(rig, 6, name, "Tremolo")));
+    CHECK(texts.joinIntoString(", ") == "2 steps, 60%, 0%, 30%");
+    CHECK(rig.setting(6, "Depth", "Tremolo").getParentComponent()->getDescription() == note);
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.effect(6) == Effect{NoEffect{}});
+    CHECK(rig.plus(6).isVisible());
+    CHECK_FALSE(rig.isShown(rig.setting(6, "Depth", "Tremolo")));
+}
+
+TEST_CASE("each setting of a tremolo changes only what it is called, and one drag is one step to undo")
+{
+    EffectsRig rig;
+    Tremolo before{.steps = TremoloSteps{3},
+                   .speed = TremoloSpeed{65},
+                   .depth = TremoloDepth{45},
+                   .shape = TremoloShape{20},
+                   .stereo = TremoloStereo{10}};
+    const auto check = [&](const juce::String& name, const juce::String& text, const Tremolo& expected) {
+        CAPTURE(name);
+        REQUIRE(rig.app.workspace.change(setEffect(0, before)));
+        rig.deliverChanges();
+        auto& box = shownOf(rig, 1, name, "Tremolo");
+        FaderMouse{box}.drag(-500.0f);
+        rig.deliverChanges();
+        CHECK(rig.effect(1) == Effect{expected});
+        CHECK(textOf(box) == text);
+        rig.app.workspace.undo();
+        rig.deliverChanges();
+        CHECK(rig.effect(1) == Effect{before});
+    };
+    Tremolo expected = before;
+    expected.steps = TremoloSteps{16};
+    check("Speed", "16 steps", expected);
+    expected = before;
+    expected.depth = TremoloDepth{100};
+    check("Depth", "100%", expected);
+    expected = before;
+    expected.shape = TremoloShape{100};
+    check("Shape", "100%", expected);
+    expected = before;
+    expected.stereo = TremoloStereo{100};
+    check("Stereo", "100%", expected);
+    before.sync = false;
+    expected = before;
+    expected.speed = TremoloSpeed{200};
+    check("Speed", "20 Hz", expected);
+}
+
+TEST_CASE("Sync changes Speed of a tremolo between steps and hertz, and each keeps its amount")
+{
+    EffectsRig rig;
+    rig.add("Tremolo", 2);
+    const auto speed = [&]() -> mixer::SliderBox& { return shownOf(rig, 2, "Speed", "Tremolo"); };
+    auto& sync = test::find(*rig.panel, "FX 2 Tremolo Speed sync");
+    CHECK(sync.getToggleState());
+    speed().setValue(8, juce::sendNotificationSync);
+    rig.press(sync);
+    CHECK_FALSE(sync.getToggleState());
+    CHECK(rig.effect(2) == Effect{Tremolo{.sync = false, .steps = TremoloSteps{8}}});
+    CHECK(textOf(speed()) == "5 Hz");
+    speed().setValue(65, juce::sendNotificationSync);
+    CHECK(textOf(speed()) == "6.5 Hz");
+    rig.press(sync);
+    CHECK(rig.effect(2) == Effect{Tremolo{.steps = TremoloSteps{8}, .speed = TremoloSpeed{65}}});
+    CHECK(textOf(speed()) == "8 steps");
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK_FALSE(sync.getToggleState());
+    CHECK(textOf(speed()) == "6.5 Hz");
+}
+
 TEST_CASE("an effect that comes back while the list is open is not written over")
 {
     EffectsRig rig;
@@ -794,8 +887,9 @@ TEST_CASE("an effect that comes back while the list is open is not written over"
 
 TEST_CASE("every setting shows again what it has set")
 {
-    const std::vector<Effect> effects{Delay{},     Reverb{}, Reverb{.gapSync = true}, TrackFilter{}, Compressor{},
-                                      TubeDrive{}, Pumper{}, Pumper{.sync = false},   Gate{},        Maximizer{}};
+    const std::vector<Effect> effects{Delay{},      Reverb{},    Reverb{.gapSync = true}, TrackFilter{},
+                                      Compressor{}, TubeDrive{}, Pumper{},                Pumper{.sync = false},
+                                      Gate{},       Tremolo{},   Tremolo{.sync = false},  Maximizer{}};
     for (const auto& effect : effects) {
         const auto* kind = mixer::kindOf(effect);
         REQUIRE(kind != nullptr);
@@ -937,8 +1031,9 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
         rig.add(place == 8       ? "Compressor"
                 : place == 7     ? "Gate"
                 : place == 6     ? "Tube drive"
-                : place > 4      ? "Filter"
-                : place % 2 == 0 ? "Reverb"
+                : place == 5     ? "Filter"
+                : place == 4     ? "Tremolo"
+                : place == 2     ? "Reverb"
                                  : "Delay",
                 place);
     const auto check = [](juce::Component& part) {
@@ -967,8 +1062,8 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
     // Each track has a fader, a number, MUTE and SOLO beside its sends, and Master the first two and its places. The
     // name of each place leads to its effect, because not all of them are in view.
     CHECK(check(rig.board()) == trackCount * (effectPlaceCount + 4) + 2 + chainPlaceCount + effectPlaceCount);
-    // Two delays, two reverbs with Sync, a filter with three types and a glass, a tube drive, a gate, and a compressor
-    // with its glass and Edit. Each has On and Remove.
+    // Two delays, a reverb and a tremolo with Sync, a filter with three types and a glass, a tube drive, a gate, and a
+    // compressor with its glass and Edit. Each has On and Remove.
     auto& allOnShelf = *test::find<mixer::EffectCard>(*rig.panel, "FX 1").getParentComponent();
-    CHECK(check(allOnShelf) == 2 * 7 + 2 * 8 + 8 + 5 + 6 + 9);
+    CHECK(check(allOnShelf) == 2 * 7 + 8 + 7 + 8 + 5 + 6 + 9);
 }
