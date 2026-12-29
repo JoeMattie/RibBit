@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../sound/UntilHeard.h"
+#include "RunningPieces.h"
 #include "synth/mix/WatchedCompressor.h"
 
 #include <vector>
@@ -17,8 +17,7 @@ public:
     static constexpr size_t pieceCount = seconds * WatchedCompressor::piecesPerSecond;
     static constexpr float quietest = -36; // In decibels. Whatever is softer cannot be seen.
 
-    // Call this whenever it can be drawn again. `workedOut` comes from WatchedCompressor::takeNew(), and the delay from
-    // HeardPlayhead. Returns true when something has moved that can be seen.
+    // See RunningPieces::next(). Returns true when something has moved that can be seen.
     bool update(std::vector<CompressedPiece> workedOut, Clock::time_point now, double delaySeconds);
 
     // For when another song or another compressor has come into view.
@@ -40,12 +39,9 @@ public:
 private:
     float mostSquashedIn(double lastSeconds) const;
 
-    UntilHeard<std::vector<CompressedPiece>> waiting;
-    std::deque<CompressedPiece> heard; // It can already be heard, but its place in the picture has not come yet.
+    RunningPieces<CompressedPiece> running{pieceCount};
     std::vector<CompressedPiece> shown = std::vector<CompressedPiece>(pieceCount);
     bool isEmpty = true; // Of all that can be seen.
-    double due = 0;      // So many pieces should run in by now.
-    std::optional<Clock::time_point> lastUpdate, lastHeard;
 };
 
 float inDecibels(float level); // 1 is 0 dB, and nothing is far below all that can be seen.
