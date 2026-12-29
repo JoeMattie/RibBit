@@ -29,6 +29,8 @@ public:
     // Where the logo and the title are when the area has these bounds.
     static juce::Rectangle<int> logoPlace(juce::Rectangle<int> area);
     static juce::Rectangle<int> titlePlace(juce::Rectangle<int> area);
+    // Of both together, inside the edge of the panel.
+    static juce::Rectangle<int> placeAboveButtons(juce::Rectangle<int> area);
 
     // The other song has come into view, or a switch is allowed or not any more.
     std::function<void()> onSongsShown = [] {};

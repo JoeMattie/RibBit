@@ -4,8 +4,15 @@ namespace iconsequence {
 
 juce::String Tooltips::getTipFor(juce::Component& underPointer)
 {
+    return steadyTipFor(underPointer, TooltipWindow::getTipFor(underPointer));
+}
+
+juce::String Tooltips::steadyTipFor(juce::Component& underPointer, const juce::String& textNow)
+{
+    if (control != &underPointer || isVisible() || text.isEmpty() || textNow.isEmpty())
+        text = textNow;
     control = &underPointer;
-    return TooltipWindow::getTipFor(underPointer);
+    return text;
 }
 
 // JUCE has put it beside the pointer.

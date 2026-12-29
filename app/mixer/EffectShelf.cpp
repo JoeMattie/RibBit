@@ -111,8 +111,8 @@ void EffectShelf::add(EffectCard& card)
         control.setViewportIgnoreDragFlag(true); // A press there is not for the shelf.
         control.addKeyListener(this);
     });
-    for (const auto& each : card.boxes())
-        each.box.isWheelTaken = [this](const auto& event, const auto& wheel) {
+    for (auto* slider : card.allSliders())
+        slider->isWheelTaken = [this](const auto& event, const auto& wheel) {
             constexpr bool isOverSlider = true;
             return takeWheel(event, wheel, isOverSlider);
         };
@@ -158,12 +158,7 @@ void EffectShelf::arrange()
     if (getWidth() == 0)
         return;
     for (size_t place = 0; place < cards.size(); ++place)
-        cards[place]->setVisible(only ? place == only->place : isInRack(place)); // The keyboard reaches no others.
-    if (only) {
-        row.setSize(getWidth(), getHeight());
-        cards[only->place]->setBounds(row.getLocalBounds().withWidth(only->width));
-        return;
-    }
+        cards[place]->setVisible(isInRack(place)); // The keyboard reaches no others.
     if (const auto before = std::exchange(places, placesNow()); before != places)
         letGoOfSliders();
     // The room for the bar stays free, so nothing moves up or down when it comes or goes.
@@ -181,23 +176,6 @@ PlacesOnShelf EffectShelf::placesNow() const
         widths.push_back(kind != nullptr ? std::optional{widthIn(shownRack, *kind)} : std::nullopt);
     }
     return placesOnShelf(widths, getWidth());
-}
-
-void EffectShelf::showOnly(size_t place, int width)
-{
-    takeFromHand();
-    letGoOfSliders();
-    only = Only{place, width, position()};
-    arrange();
-}
-
-void EffectShelf::showAll()
-{
-    takeFromHand();
-    const auto alone = std::exchange(only, std::nullopt);
-    arrange();
-    slideTo(alone->position);
-    slideTo(positionToShow(alone->place)); // Undo may have put something before it.
 }
 
 void EffectShelf::resized()
@@ -219,7 +197,7 @@ void EffectShelf::slideTo(int newPosition)
 
 int EffectShelf::positionToShow(size_t place) const
 {
-    if (only || !isInRack(place))
+    if (!isInRack(place))
         return position();
     const auto wanted = places[place - firstPlace()];
     const auto inView = juce::Range<int>::withStartAndLength(position(), getWidth());

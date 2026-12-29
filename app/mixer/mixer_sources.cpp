@@ -11,7 +11,6 @@
 #include "EffectPresets.cpp"
 #include "EffectSettings.cpp"
 #include "EffectShelf.cpp"
-#include "EqBands.cpp"
 #include "EqCurve.cpp"
 #include "EqSettings.cpp"
 #include "EqView.cpp"
