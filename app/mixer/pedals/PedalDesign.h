@@ -127,7 +127,7 @@ struct PedalDesign {
     const PedalLetters& lettersOfCross() const { return crossLetters ? *crossLetters : lettersOfTitle(); }
     const PedalLetters& lettersOfSliders() const { return sliderLetters ? *sliderLetters : letters; }
     const PedalLetters& lettersOfSwitch() const { return switchLetters ? *switchLetters : letters; }
-    bool hasSwitch() const { return slideSwitch || (switchUp && switchPressed); }
+    bool hasSwitch() const { return hasSwitchInParts || slideSwitch || (switchUp && switchPressed); }
     const PedalLetters& lettersOfButton(bool isOn) const { return isOn && litLetters ? *litLetters : letters; }
     juce::Font fontOfButtons() const;
 };

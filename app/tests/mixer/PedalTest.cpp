@@ -808,6 +808,19 @@ TEST_CASE("every pedal has a place for each setting and each button of its effec
     }
 }
 
+TEST_CASE("every effect that has a pedal stands on it in the mixer, whatever kind of switch the pedal has")
+{
+    for (const auto& kind : mixer::effectKinds()) {
+        const auto design = kind.pedal();
+        if (design == nullptr)
+            continue;
+        CAPTURE(std::string{kind.name});
+        PedalRig rig;
+        rig.set(kind.usual);
+        CHECK(rig.on().getBounds() == design->onField); // In a box, it is somewhere else.
+    }
+}
+
 TEST_CASE("an effect whose pedal does not fit it stands in a box with all its controls")
 {
     using Make = decltype(mixer::EffectKind::pedal);
