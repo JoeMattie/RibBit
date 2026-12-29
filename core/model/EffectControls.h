@@ -56,6 +56,8 @@ inline constexpr int duckVersion = 28;
 inline constexpr int partsOfStepVersion = 28;
 /// The same for a pumper with a Sidechain.
 inline constexpr int pumperSidechainVersion = 28;
+/// Of a song with a note that changes one of the two. It came one release later.
+inline constexpr int automatedSidechainVersion = 28;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
@@ -90,7 +92,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 97;
+inline constexpr std::size_t effectControlCount = 99;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

@@ -65,6 +65,10 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.5.compressor.ratio", 3.5}}) == "FX 5 Compressor, Ratio = 3.5:1");
     CHECK(linesOf({{"effect.5.compressor.attack_ms", 33.0}}) == "FX 5 Compressor, Attack = 33 ms");
     CHECK(linesOf({{"effect.5.compressor.gain", 4.5}}) == "FX 5 Compressor, Gain = +4.5 dB");
+    CHECK(linesOf({{"effect.5.compressor.mix", 40.0}}) == "FX 5 Compressor, Mix = 40%");
+    CHECK(linesOf({{"effect.5.compressor.sidechain", 3.0}}) == "FX 5 Compressor, Sidechain = Track 3");
+    CHECK(linesOf({{"group.2.effect.1.compressor.sidechain", 0.0}}) ==
+          "Tracks 5-8 FX 1 Compressor, Sidechain = Off");
     CHECK(linesOf({{"effect.6.pumper.depth", 70.0}}) == "FX 6 Pumper, Depth = 70%");
     CHECK(linesOf({{"effect.6.pumper.speed_steps", 8.0}}) == "FX 6 Pumper, Speed = 8 steps");
     CHECK(linesOf({{"effect.6.pumper.speed_steps", 0.25}}) == juce::String::fromUTF8("FX 6 Pumper, Speed = ¼ step"));
@@ -466,6 +470,7 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"track.6.send_3", 1.0}}) == "FX 3");
     CHECK(shortTextOf({{"effect.6.filter.resonance", 1.0}}) == "Reso");
     CHECK(shortTextOf({{"effect.6.reverb.low_cut", 100.0}}) == "Lo cut");
+    CHECK(shortTextOf({{"effect.6.compressor.sidechain", 3.0}}) == "Side");
     CHECK(shortTextOf({{"effect.6.eq.band.2.frequency", 100.0}}) == "Freq");
     CHECK(shortTextOf({{"effect.6.eq.band.2.gain", 1.0}}) == "Gain");
     CHECK(shortTextOf({{"effect.6.eq.band.5.type", std::string("bell")}}) == "Type");
