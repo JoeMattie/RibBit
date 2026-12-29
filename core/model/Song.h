@@ -63,6 +63,9 @@ struct SoundOrigin {
     Identity origin{};
     Place place = Place::unknown;
     std::string name{}; ///< Of the kept sound, for the last two places.
+    /// Tells which state the kept sound had when somebody chose it or saved into it. Empty when the instrument has the
+    /// settings of that state itself, or when nobody knows it. See songfile/storage/SoundState.h.
+    std::string state{};
 
     bool isKept() const { return place == Place::own || place == Place::song; }
 };

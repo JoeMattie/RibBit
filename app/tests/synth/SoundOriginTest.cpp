@@ -62,11 +62,18 @@ struct OriginRig : SynthRig {
     }
     void saveAndOpen() { open(file()); }
 
-    // Whether it has asked for a name.
-    bool changeAndSave(double tune)
+    // Not in its sound, so only the song will have it.
+    void change(double tune)
     {
         instrument.set(test::smallTableControl("tune"), tune);
         settle();
+    }
+    bool notesState() const { return file().find("\"state\"") != std::string::npos; }
+
+    // Whether it has asked for a name.
+    bool changeAndSave(double tune)
+    {
+        change(tune);
         auto hasAsked = false;
         instrument.save([&hasAsked](const auto& answer) { hasAsked = answer.onlyWhenAsked.has_value(); });
         settle();
@@ -231,8 +238,7 @@ TEST_CASE("of two own sounds with the name in the file, the one with the setting
     }
     SUBCASE("none has them")
     {
-        rig.instrument.set(test::smallTableControl("tune"), 7);
-        rig.settle();
+        rig.change(7);
         const auto changed = rig.file();
         REQUIRE(rig.own.save({tuned("Snare", 2), "Bass"}).ok());
         rig.open(changed);
@@ -282,6 +288,256 @@ TEST_CASE("when the own sound has changed since the song was saved, Save asks")
     rig.open(file);
     CHECK(rig.changeAndSave(5));
     CHECK(rig.kept() == "Snare in Drums 4");
+}
+
+TEST_CASE("a changed instrument, saved only in its song, writes over its sound without a question on another day")
+{
+    OriginRig rig{{tuned("Snare", 1)}};
+    SUBCASE("an own sound")
+    {
+        rig.choose("Snare", drums);
+        rig.change(3);
+        rig.saveAndOpen();
+        rig.saveAndOpen(); // On the next day too, when nothing was saved into the sound.
+        CHECK(rig.notesState());
+        CHECK_FALSE(rig.changeAndSave(5));
+        CHECK(rig.kept() == "Snare in Drums 5");
+        CHECK(rig.keptInSong() == "Snare 1");
+    }
+    SUBCASE("a sound of the song")
+    {
+        rig.choose("Snare", {SoundFolder::Kind::song});
+        rig.change(3);
+        rig.saveAndOpen();
+        CHECK_FALSE(rig.changeAndSave(5));
+        CHECK(rig.kept() == "Snare in Drums 1");
+        CHECK(rig.keptInSong() == "Snare 5");
+    }
+    SUBCASE("after a Save into the sound")
+    {
+        rig.choose("Snare", drums);
+        CHECK_FALSE(rig.changeAndSave(2));
+        rig.change(3);
+        rig.saveAndOpen();
+        CHECK_FALSE(rig.changeAndSave(5));
+        CHECK(rig.kept() == "Snare in Drums 5");
+    }
+    SUBCASE("with a setting that only a newer version knows")
+    {
+        auto newer = tuned("Later", 1);
+        newer.controls.emplace("from_later", UnknownValue{"[1]"});
+        REQUIRE(rig.own.save({newer, "Drums"}).ok());
+        rig.settle();
+        rig.choose("Later", drums);
+        rig.saveAndOpen();
+        CHECK_FALSE(rig.notesState());
+        CHECK_FALSE(rig.changeAndSave(5));
+        CHECK(rig.kept() == "Later in Drums 5, Snare in Drums 1");
+    }
+}
+
+TEST_CASE("Save asks about a changed instrument when its sound has changed since, or when its song has no state")
+{
+    OriginRig rig;
+    rig.choose("Snare", drums);
+    const auto replaceSnare = [&rig](double tune) {
+        REQUIRE(rig.own.replace(rig.presets.ownNumber({"Snare", "Drums"}), {tuned("Snare", tune), "Drums"}).ok());
+        rig.settle();
+    };
+    SUBCASE("changed while the song was closed")
+    {
+        rig.change(3);
+        const auto file = rig.file();
+        replaceSnare(4);
+        rig.open(file);
+        CHECK(rig.changeAndSave(5));
+        CHECK(rig.kept() == "Snare in Drums 4");
+    }
+    SUBCASE("changed by another instrument, before the song was saved")
+    {
+        rig.instrument.addCopy();
+        rig.settle();
+        rig.openSlot(second);
+        CHECK_FALSE(rig.changeAndSave(4));
+        rig.openSlot(first);
+        rig.change(3);
+        CHECK_FALSE(rig.notesState());
+        rig.saveAndOpen();
+        rig.openSlot(first);
+        CHECK(rig.changeAndSave(5));
+        CHECK(rig.kept() == "Snare in Drums 4");
+    }
+    SUBCASE("a song from before")
+    {
+        rig.change(3);
+        auto file = rig.file();
+        const auto name = file.find("\"state\"");
+        REQUIRE(name != std::string::npos);
+        const auto comma = file.rfind(',', name);
+        file.erase(comma, file.find_first_of("\r\n}", name) - comma);
+        rig.open(file);
+        CHECK(rig.changeAndSave(5));
+        CHECK(rig.kept() == "Snare in Drums 1");
+    }
+}
+
+TEST_CASE("the file notes no state while an instrument has the settings of its sound")
+{
+    OriginRig rig;
+    rig.choose("Snare", drums);
+    const auto file = rig.file();
+    CHECK(file.find("\"formatVersion\": 22,") != std::string::npos);
+    CHECK_FALSE(rig.notesState());
+    rig.change(3);
+    CHECK(rig.notesState());
+    CHECK(rig.file().find("\"formatVersion\": 24,") != std::string::npos);
+    rig.app.workspace.undo();
+    rig.settle();
+    CHECK(rig.file() == file);
+    CHECK_FALSE(rig.changeAndSave(5));
+    CHECK_FALSE(rig.notesState());
+}
+
+TEST_CASE("the state goes with the song over a computer that does not have the sound")
+{
+    OriginRig rig;
+    rig.choose("Snare", drums);
+    SUBCASE("changed before")
+    {
+        rig.change(3);
+    }
+    SUBCASE("changed there") {}
+    const auto file = rig.file();
+    REQUIRE(rig.own.remove({"Snare", "Drums"}).ok());
+    rig.open(file);
+    CHECK(rig.file() == file);
+    rig.change(4);
+    const auto fromThere = rig.file();
+    REQUIRE(rig.own.save({tuned("Snare", 1), "Drums"}).ok());
+    rig.settle();
+    rig.open(fromThere);
+    CHECK_FALSE(rig.changeAndSave(5));
+    CHECK(rig.kept() == "Snare in Drums 5");
+}
+
+TEST_CASE("while several own sounds have the noted name, a song keeps its note until somebody chooses")
+{
+    OriginRig rig;
+    rig.choose("Snare", drums);
+    SUBCASE("saved as it was") {}
+    SUBCASE("with a change that was saved only in the song")
+    {
+        rig.change(3);
+    }
+    const auto file = rig.file();
+    REQUIRE(rig.own.save({tuned("Snare", 1), "Pads"}).ok());
+    rig.open(file);
+    rig.change(4);
+    CHECK(rig.changeAndSave(5)); // Nobody answers.
+    const auto after = rig.file();
+    CHECK(after.find("\"own\"") != std::string::npos);
+    CHECK(after.find("\"state\": \"several\"") != std::string::npos);
+    SUBCASE("then there is only one again, and nobody knows whether it is the right one")
+    {
+        REQUIRE(rig.own.remove({"Snare", "Pads"}).ok());
+        rig.settle();
+        rig.open(after);
+        CHECK(rig.changeAndSave(6));
+        CHECK(rig.kept() == "Snare in Drums 1");
+        rig.choose("Snare", drums);
+        CHECK_FALSE(rig.notesState());
+        CHECK_FALSE(rig.changeAndSave(6));
+    }
+    SUBCASE("somebody chooses one of Defaults")
+    {
+        rig.choose("Low", {});
+        CHECK(rig.file().find("\"own\"") == std::string::npos);
+        rig.app.workspace.undo();
+        rig.settle();
+        CHECK(rig.file() == after);
+    }
+}
+
+TEST_CASE("Save asks when the right one of several own sounds with the name went away while the song was closed")
+{
+    OriginRig rig;
+    rig.choose("Snare", drums);
+    auto file = rig.file();
+    REQUIRE(rig.own.save({tuned("Snare", 1), "Pads"}).ok());
+    rig.settle();
+    SUBCASE("saved with a change")
+    {
+        rig.change(3);
+        file = rig.file();
+    }
+    SUBCASE("saved without one")
+    {
+        file = rig.file();
+    }
+    SUBCASE("it had changed before, and nobody chose a sound since")
+    {
+        REQUIRE(rig.own.replace(rig.presets.ownNumber({"Snare", "Drums"}), {tuned("Snare", 4), "Drums"}).ok());
+        rig.open(file);
+        file = rig.file();
+    }
+    REQUIRE(rig.own.remove({"Snare", "Drums"}).ok());
+    rig.settle();
+    rig.open(file);
+    CHECK(rig.changeAndSave(5));
+    CHECK(rig.kept() == "Snare in Pads 1");
+}
+
+TEST_CASE("a song does not keep the noted name when the sound that it seemed to mean has lost it")
+{
+    OriginRig rig;
+    rig.choose("Snare", drums);
+    const auto file = rig.file();
+    REQUIRE(rig.own.save({tuned("Snare", 1), "Pads"}).ok());
+    rig.open(file);
+    REQUIRE(rig.instrument.preset()->folder == drums);
+    SUBCASE("renamed")
+    {
+        REQUIRE(rig.instrument.renamePreset("Crack").ok());
+    }
+    SUBCASE("deleted")
+    {
+        REQUIRE(rig.instrument.deletePreset().ok());
+    }
+    rig.settle();
+    rig.saveAndOpen(); // The other Snare would be the only one now.
+    CHECK(rig.changeAndSave(5));
+    CHECK(rig.kept().ends_with("Snare in Pads 1"));
+}
+
+TEST_CASE("Save asks about the own sound that the title names, also when nobody has said where the instrument belongs")
+{
+    OriginRig rig;
+    const SoundFolder pads{SoundFolder::Kind::own, "Pads"};
+    std::string name = "Low"; // Defaults have one too.
+    REQUIRE(rig.own.save({tuned("Low", 1), "Pads"}).ok());
+    SUBCASE("beside one of Defaults") {}
+    SUBCASE("beside a second own one")
+    {
+        name = "Snare";
+        REQUIRE(rig.own.save({tuned("Snare", 2), "Pads"}).ok());
+    }
+    auto song = rig.app.editor.song(); // From before, with a change that was saved only there.
+    song.instruments.front() = tuned(name, 3);
+    rig.open(songToText(song, rules()).value());
+    REQUIRE_FALSE(rig.instrument.preset());
+    REQUIRE(rig.shownSoundName() == juce::String{name} + " (changed)");
+    const auto before = rig.kept();
+    rig.change(5);
+    std::optional<OpenInstrument::SaveAnswer> answer;
+    rig.instrument.save([&answer](const auto& given) { answer = given; });
+    rig.settle();
+    REQUIRE(answer);
+    REQUIRE(answer->onlyWhenAsked);
+    CHECK(answer->onlyWhenAsked->name == name);
+    CHECK(answer->onlyWhenAsked->folder == (name == "Low" ? pads : drums));
+    CHECK(answer->whyNot.contains(" may be another sound."));
+    CHECK(rig.kept() == before);
+    CHECK(rig.keptInSong().empty());
 }
 
 TEST_CASE("in a song from before, Save asks once for each instrument, and the file then knows it")
