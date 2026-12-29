@@ -109,6 +109,8 @@ std::shared_ptr<const PedalDesign> glassDelay()
         frontOfTube.draw(g, {cornerOfTubeX, cornerOfTubeY});
     };
 
+    design.glass.addRoundedRectangle(57.0f, 28.5f, 62.0f, 40.0f, 3.0f);
+
     const auto wider = [line = lineFrom({delayname_svg, delayname_svgSize})](float by) {
         constexpr float width = 1.3f;
         return outlineOf(line, {width + 2 * by, juce::PathStrokeType::curved, juce::PathStrokeType::rounded});

@@ -41,7 +41,7 @@ struct Desk {
         return mixer.mix(settingsNow(), tracks, silence.blocks(frames), {left, right});
     }
 
-    MixSettings settingsNow() const { return settingsWith(fadersOf(settings, master)); }
+    MixSettings settingsNow() const { return settingsWith(fadersOf(song)); }
 
     MixSettings settingsWith(const FaderPlaces& faders) const
     {
@@ -98,7 +98,7 @@ TEST_CASE("a jump of a fader takes 20 ms, also when a slide goes on from there a
         CAPTURE(isMaster);
         Desk desk(piece);
         const TrackBlocks tracks = desk.buffers.blocks(piece);
-        FaderPlaces places = fadersOf(desk.settings, Volume{Volume::highest});
+        FaderPlaces places = fadersOf(desk.song);
         float& moving = isMaster ? places.master : places.tracks[0];
         moving = 0.9f;
         const auto mix = [&] {
@@ -363,6 +363,66 @@ TEST_CASE("a new start in the same song has its volumes at once, but no jump in 
             CHECK(desk.left[static_cast<std::size_t>(fadeIsOver)] == doctest::Approx(desk.left.back()));
         }
     }
+}
+
+TEST_CASE("the volume of four tracks turns down each of them and its level, smoothly and exactly")
+{
+    Desk desk(2000);
+    const auto steady = [](int) { return 0.2; };
+    const Levels levelsBefore = desk.mix(steady);
+    const float before = desk.left.back();
+    desk.song.trackGroups[1].volume = Volume{0};
+    desk.mix(steady);
+    CHECK(desk.left[88 + 441] == doctest::Approx(0.75 * before).epsilon(0.01)); // Halfway through 20 ms.
+    CHECK(steepest(desk.left) < before / 1600);
+    CHECK(desk.left.back() == doctest::Approx(before / 2));
+    const Levels levels = desk.mix(steady);
+    CHECK(levels.tracks[3] == levelsBefore.tracks[3]);
+    CHECK(levels.tracks[4] == 0.0f);
+    CHECK(desk.mixer.faders()[3] > 0.0f);
+    CHECK(desk.mixer.faders()[4] == 0.0f);
+}
+
+TEST_CASE("a new start in the same song has the volumes of four tracks at once, also while echoes ring")
+{
+    Desk desk(2000);
+    desk.song.effects[0] = Delay{.left = EchoSteps{1}, .right = EchoSteps{1}};
+    desk.settings[7].sends[0] = Volume{100};
+    const auto steady = [](int) { return 0.1; };
+    float before = 0;
+    for (int block = 0; block < 6; ++block)
+        before = desk.mix(steady).tracks[0];
+    desk.song.trackGroups[0].volume = Volume{50};
+    desk.mixer.startAfresh();
+    CHECK(desk.mix(steady).tracks[0] == doctest::Approx(before / 2));
+}
+
+TEST_CASE("a new start does not cut into what rings in a filter when the volume of its four tracks is another one")
+{
+    constexpr int piece = 50;
+    const auto ringing = [](Volume next) {
+        Desk desk(piece);
+        desk.song.effects[0] = TrackFilter{.cutoff = Cutoff{100}, .resonance = Resonance{100}};
+        desk.settings[0].sends[0] = Volume{100};
+        for (int start = 0; start < 8000; start += piece)
+            desk.mix([&](int frame) { return 0.1 * toneOf(start + frame); });
+        const auto nothing = [](int) { return 0.0; };
+        for (int start = 0; start < 200; start += piece)
+            desk.mix(nothing); // Until the limiter has let the tone through.
+        desk.song.trackGroups[0].volume = next;
+        desk.mixer.startAfresh();
+        std::vector<float> after;
+        for (int start = 0; start < 200; start += piece) {
+            desk.mix(nothing);
+            after.insert(after.end(), desk.left.begin(), desk.left.end());
+        }
+        return after;
+    };
+    const auto same = ringing(Volume{100}), quieter = ringing(Volume{0});
+    REQUIRE(loudestSample(same) > 0.001f);
+    CHECK(same != quieter);
+    for (std::size_t frame = 0; frame < same.size(); ++frame) // It goes down in a straight line over 882 samples.
+        REQUIRE(std::abs(quieter[frame] - same[frame]) < 0.2f * std::abs(same[frame]) + 1e-6f);
 }
 
 TEST_CASE("the limiter leaves a loud mix alone that the master volume turns down enough")
