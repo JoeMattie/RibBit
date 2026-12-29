@@ -25,28 +25,33 @@ const Effect& effectOf(const RackRig& rig, int row, int number)
     return rig.group(row).effects[static_cast<size_t>(number - 1)];
 }
 
-juce::StringArray namesOfStrips()
+juce::StringArray allRackNames()
 {
     auto names = groupNames;
     names.add("Master");
+    names.add("FX 1-8");
     return names;
 }
 
-mixer::VolumeControl& stripOf(RackRig& rig, const juce::String& name)
+juce::Button& headingOf(RackRig& rig, const juce::String& rack)
 {
-    return *rig.fader(name).findParentComponentOfClass<mixer::VolumeControl>();
+    return test::find(rig.board(), "Show " + rack + " rack");
 }
 
-// Those with a frame, which should be one at most.
-juce::StringArray stripsWithFrame(RackRig& rig)
+// Those with a frame around their column, which should be one.
+juce::StringArray racksWithFrame(RackRig& rig)
 {
     constexpr int aboveCorner = 60;
     const auto picture = rig.board().createComponentSnapshot(rig.board().getLocalBounds());
     juce::StringArray found;
-    for (const auto& name : namesOfStrips())
-        if (test::isNear(picture.getPixelAt(stripOf(rig, name).getX() + 1, picture.getHeight() - aboveCorner),
-                         look::colour::active))
+    for (const auto& name : allRackNames()) {
+        const auto column = headingOf(rig, name).getBounds().getHorizontalRange();
+        const auto isGreen = [&](int x) {
+            return test::isNear(picture.getPixelAt(x, picture.getHeight() - aboveCorner), look::colour::active);
+        };
+        if (isGreen(column.getStart() + 1) && isGreen(column.getEnd() - 1))
             found.add(name);
+    }
     return found;
 }
 } // namespace
@@ -55,9 +60,7 @@ TEST_CASE("each four tracks have a button that shows their own four places, and 
 {
     RackRig rig;
     const Song before = rig.song();
-    auto racks = groupNames;
-    racks.add("Master");
-    racks.add("FX 1-8");
+    const auto racks = allRackNames();
     for (const auto& name : racks) {
         CAPTURE(name);
         rig.showRack(name);
@@ -257,18 +260,18 @@ TEST_CASE_TEMPLATE("the large view of a delay or a reverb of four tracks moves w
     CHECK(rig.song() == expected);
 }
 
-TEST_CASE("only the strip whose effects are on the shelf has a frame")
+TEST_CASE("only the column whose effects are on the shelf has a frame")
 {
     RackRig rig;
-    CHECK(stripsWithFrame(rig).isEmpty());
-    for (const auto& shown : namesOfStrips()) {
+    CHECK(racksWithFrame(rig) == juce::StringArray{"FX 1-8"});
+    for (const auto& shown : allRackNames()) {
         CAPTURE(shown);
         rig.showRack(shown);
-        CHECK(stripsWithFrame(rig) == juce::StringArray{shown});
+        CHECK(racksWithFrame(rig) == juce::StringArray{shown});
     }
 }
 
-TEST_CASE("a click on the name of a strip shows its rack as the button does, also while a large view is open")
+TEST_CASE("a click on the heading of a column shows its rack as the button does, also while a large view is open")
 {
     RackRig rig;
     rig.change(setEffect(0, Compressor{}));
@@ -279,21 +282,19 @@ TEST_CASE("a click on the name of a strip shows its rack as the button does, als
         if (isViewOpen)
             rig.press("Edit FX 1");
         const Song before = rig.song();
-        for (const auto& name : namesOfStrips()) {
+        for (const auto& name : allRackNames()) {
             CAPTURE(name);
-            auto& strip = stripOf(rig, name);
-            const auto row = strip.labelRow().toFloat();
+            auto& heading = headingOf(rig, name);
+            const auto row = heading.getLocalBounds().toFloat();
             // All of the width counts. The second click changes nothing.
             for (const float x : {row.getX() + 1, row.getRight() - 1}) {
-                rig.window->clickAt(strip, {x, row.getCentreY()}, when += 1000);
+                rig.window->clickAt(heading, {x, row.getCentreY()}, when += 1000);
                 rig.settle();
                 CHECK(rig.isChosen(name));
-                CHECK(stripsWithFrame(rig) == juce::StringArray{name});
-                CHECK(rig.namesOnShelf()[0].startsWith(name));
+                CHECK(racksWithFrame(rig) == juce::StringArray{name});
                 CHECK(rig.app.engine.watchedCompressor().place().has_value() == isViewOpen);
             }
-            CHECK(test::find<juce::Button>(rig.board(), "Show " + name + " rack").getTooltip() ==
-                  rig.buttonOf(name).getTooltip());
+            CHECK(heading.getTooltip() == rig.buttonOf(name).getTooltip());
         }
         CHECK(rig.song() == before);
     }

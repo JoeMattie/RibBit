@@ -76,6 +76,7 @@ TEST_CASE("at each size of the window, all lines between the points of the pumpe
         const auto width = points.getWidth() / PointScreen::columns, height = points.getHeight() / PointScreen::rows;
         const auto seen = points.withTrimmedTop(3 * height).reduced(width / 2, height / 2).toNearestInt();
         Darkness darkness;
+        card.showView(mixer::ViewOfPumper::frogs);
         for (int picture = 0; picture < 64; picture += 4) {
             card.danceTo(picture);
             // As a window draws it. createComponentSnapshot would squeeze the page a little to fit onto whole pixels.
