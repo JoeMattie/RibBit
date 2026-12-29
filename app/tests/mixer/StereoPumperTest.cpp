@@ -2,6 +2,7 @@
 
 #include "../HiddenWindow.h"
 #include "FaderMouse.h"
+#include "InMadeUpTime.h"
 #include "MixerRig.h"
 #include "PurpleEdge.h"
 #include "mixer/MixerButton.h"
@@ -979,39 +980,14 @@ TEST_CASE("while the song plays, the value on the glass follows the notes, and a
 }
 
 namespace {
-// The song plays in made-up time, and the mixer looks at it every 50 ms, as in the app.
-struct DancingRig : StereoRig {
+struct DancingRig : test::InMadeUpTime<StereoRig> {
     explicit DancingRig(Tempo tempo = Tempo{60}, const Pumper& pumper = {}, Song song = songWithFourPatterns())
     {
         song.tempo = tempo;
         song.effects[0] = pumper;
-        REQUIRE(app.workspace.openSong(song).ok());
-        settle();
-        panel->clock = [this] { return now(); };
-        look(); // The sound works nothing out for the bars before that.
-        app.workspace.togglePlay();
+        play(song);
     }
 
-    // In milliseconds, and all of them are multiples of 5.
-    void hear(int milliseconds)
-    {
-        constexpr int block = 5, betweenLooks = 50;
-        std::vector<float> left(240), right(240);
-        for (const int end = time + milliseconds; time < end;) {
-            if (hasDevice)
-                app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), now());
-            time += block;
-            model.refreshHeardPlayhead();
-            if (time % betweenLooks == firstLook)
-                look();
-        }
-        settle();
-    }
-    static void look() { test::letTimeGoBy(60); }
-    LiveEngine::Clock::time_point now() const
-    {
-        return LiveEngine::Clock::time_point{std::chrono::seconds{1000} + std::chrono::milliseconds{time}};
-    }
     juce::Image dolphins() { return picture(noBars); }
 
     // As the pedal draws this picture by itself.
@@ -1036,9 +1012,6 @@ struct DancingRig : StereoRig {
 
     static inline const juce::Rectangle<int> noBars{145, 32, 160, 42}; // Nor their light.
     std::vector<juce::Image> all;
-    int time = 0; // Since Play, in milliseconds.
-    int firstLook = 5;
-    bool hasDevice = true;
 };
 } // namespace
 

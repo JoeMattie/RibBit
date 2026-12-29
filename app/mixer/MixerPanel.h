@@ -7,6 +7,7 @@
 #include "MixerBoard.h"
 #include "RackChoice.h"
 #include "ReverbNeedles.h"
+#include "pedals/NeonLight.h"
 #include "pedals/StepPictures.h"
 #include "../grid/LineMotion.h"
 #include "../shell/LessMovement.h"
@@ -87,7 +88,7 @@ private:
     void followSquash(LiveEngine::Clock::time_point now);
     void showSquash();
     void followReverbs(LiveEngine::Clock::time_point now);
-    void followPumpers(LiveEngine::Clock::time_point now);
+    void followPlace(LiveEngine::Clock::time_point now);
     void showNeedles();
     void useSampleRate();
     const EffectControl* controlOf(int place, const mixer::EffectButton&) const; // Null when nothing here has it now.
@@ -140,8 +141,9 @@ private:
     mixer::HeardSquash squash;
     mixer::ReverbNeedles needles;
     LiveEngine::Clock::time_point lastPicture{}; // Of the fish.
-    LineMotion motion{StepReader::mixer};        // For the pumpers.
+    LineMotion motion{StepReader::mixer};        // For the pumpers and the tremolos.
     mixer::StepPictures pumperPictures;
+    std::array<mixer::NeonLight, allEffectPlaceCount> neons;
     juce::TimedCallback meterPace{[this] { moveWithSound(); }};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanel)

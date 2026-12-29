@@ -1,8 +1,10 @@
-// The pedal of the tremolo: a diner whose neon tube is lit while the effect is on.
+// The pedal of the tremolo: a diner whose neon tube is lit while the effect is on, and glows with a song that plays.
 
+#include "InMadeUpTime.h"
 #include "MixerRig.h"
 #include "WantsDrawing.h"
 #include "mixer/pedals/DinerTremolo.h"
+#include "mixer/pedals/NeonLight.h"
 
 using namespace iconsequence;
 
@@ -145,4 +147,147 @@ TEST_CASE("the word on the Sync of a tremolo goes up with its key when that is l
     REQUIRE_FALSE(std::get<Tremolo>(rig.app.editor.song().effects[0]).sync);
     const float dark = middleOf(rig.picture(word), juce::Colours::white);
     CHECK(dark - lit == doctest::Approx(2.3).epsilon(0.2));
+}
+
+namespace {
+constexpr float darkest = 0.15f; // Of the neon, at a Depth of 100%.
+
+Tremolo waveOf(int steps)
+{
+    return {.steps = TremoloSteps{steps}, .depth = TremoloDepth{100}, .shape = TremoloShape{0}};
+}
+
+// The song plays with 4 steps a second.
+struct ShiningRig : test::InMadeUpTime<DinerRig> {
+    explicit ShiningRig(const Tremolo& tremolo, int count = 1)
+    {
+        Song song;
+        song.tempo = Tempo{60};
+        for (int place = 0; place < count; ++place)
+            song.effects[static_cast<std::size_t>(place)] = tremolo;
+        play(song);
+    }
+
+    // 0 is as dark as while the effect is off.
+    float light()
+    {
+        const auto brightnessOf = [](mixer::EffectCard& from) {
+            const juce::Colour colour = from.createComponentSnapshot({300, 6, 1, 1}, true, 4.0f).getPixelAt(2, 2);
+            return static_cast<float>(colour.getRed() + colour.getGreen() + colour.getBlue());
+        };
+        const auto alone = [&](bool isOn) {
+            mixer::EffectCard other{1};
+            other.setSize(mixer::dinerTremoloWidth, 150);
+            other.show(Tremolo{.isOn = isOn});
+            return brightnessOf(other);
+        };
+        const float dark = alone(false);
+        return (brightnessOf(card()) - dark) / (alone(true) - dark);
+    }
+    bool shines(float wanted) { return std::abs(light() - wanted) < 0.05f; }
+};
+} // namespace
+
+TEST_CASE("the neon goes with the wave up to 3 waves a second, then less and less, and from 6 on it only shines")
+{
+    for (const auto& [wavesPerSecond, quiet] :
+         {std::pair{0.1, 0.15}, {1.0, 0.15}, {3.0, 0.15}, {4.5, 0.575}, {6.0, 1.0}, {20.0, 1.0}}) {
+        CAPTURE(wavesPerSecond);
+        CHECK(mixer::neonAt(waveOf(4), 0, wavesPerSecond) == doctest::Approx(1));
+        CHECK(mixer::neonAt(waveOf(4), 0.5, wavesPerSecond) == doctest::Approx(quiet));
+    }
+    auto shallow = waveOf(4);
+    shallow.depth = TremoloDepth{40};
+    CHECK(mixer::neonAt(shallow, 0.5, 1) == doctest::Approx(0.66));
+}
+
+TEST_CASE("the neon takes 80 ms from bright to dark, also when the sound is cut off at once")
+{
+    auto hard = waveOf(4);
+    hard.shape = TremoloShape{100};
+    for (const double wavesPerSecond : {0.5, 1.0, 3.0}) {
+        CAPTURE(wavesPerSecond);
+        const auto mostWithin = [&](double seconds) {
+            float most = 0;
+            for (double share = 0; share < 1; share += 0.001)
+                most = std::max(most, mixer::neonAt(hard, share, wavesPerSecond) -
+                                          mixer::neonAt(hard, share + seconds * wavesPerSecond, wavesPerSecond));
+            return most;
+        };
+        CHECK(mostWithin(0.08) == doctest::Approx(0.85).epsilon(0.01));
+        CHECK(mostWithin(0.06) < 0.8f);
+    }
+}
+
+TEST_CASE("after a jump in the song and after Stop, the neon takes its time too")
+{
+    using namespace std::chrono_literals;
+    mixer::NeonLight neon;
+    LiveEngine::Clock::time_point now{};
+    const auto lightAt = [&](std::optional<LineMotion::Step> step) {
+        return neon.next(waveOf(4), Shuffle{0}, step, now += 20ms);
+    };
+    CHECK(lightAt(LineMotion::Step{.number = 0, .over = 0, .seconds = 0.25}) == doctest::Approx(1));
+    for (const float expected : {0.75f, 0.5f, 0.25f, darkest, darkest})
+        CHECK(lightAt(LineMotion::Step{.number = 2, .over = 0, .seconds = 0.25}) == doctest::Approx(expected));
+    for (const float expected : {0.4f, 0.65f, 0.9f, 1.0f, 1.0f})
+        CHECK(lightAt({}) == doctest::Approx(expected));
+}
+
+TEST_CASE("without Sync, a turn of Speed takes the neon on from where it is, and each pattern begins bright")
+{
+    using namespace std::chrono_literals;
+    auto free = waveOf(4);
+    free.sync = false;
+    free.speed = TremoloSpeed{10}; // One wave a second.
+    mixer::NeonLight neon;
+    LiveEngine::Clock::time_point now{};
+    const auto lightAt = [&](int step, double over) {
+        return neon.next(free, Shuffle{0}, LineMotion::Step{.number = step, .over = over, .seconds = 0.25}, now += 40ms);
+    };
+    lightAt(16, 0.84);
+    CHECK(lightAt(17, 0) == doctest::Approx(0.575).epsilon(0.01));
+    free.speed = TremoloSpeed{13};
+    CHECK(lightAt(17, 0.16) == doctest::Approx(0.44).epsilon(0.05)); // Not where a wave of this Speed would be by now.
+    for (int look = 0; look < 3; ++look)
+        lightAt(0, 0);
+    CHECK(lightAt(0, 0) == doctest::Approx(1));
+}
+
+TEST_CASE("the neon of a tremolo glows with the song that is heard, and is fully lit when that stands still")
+{
+    ShiningRig rig{waveOf(4)};
+    rig.hear(5);
+    CHECK(rig.shines(1));
+    rig.hear(500);
+    CHECK(rig.shines(darkest));
+    rig.hear(500);
+    CHECK(rig.shines(1));
+    rig.hear(500);
+    CHECK(rig.shines(darkest));
+
+    SUBCASE("after Stop") { rig.app.workspace.togglePlay(); }
+    SUBCASE("with less movement") { rig.panel->showsLessMovement = [] { return true; }; }
+    SUBCASE("without a sound device") { rig.hasDevice = false; }
+    rig.hear(500);
+    CHECK(rig.shines(1));
+    rig.hear(500); // The next dark place of the song.
+    CHECK(rig.shines(1));
+}
+
+TEST_CASE("only the neon is drawn again while it glows, and nothing while it rests or while nobody sees it")
+{
+    ShiningRig rig{waveOf(4), 4};
+    juce::Rectangle<int> inView, outOfView;
+    rig.card().setCachedComponentImage(new test::WantsDrawing{inView}); // The cards own them.
+    test::find<mixer::EffectCard>(*rig.panel, "FX 4").setCachedComponentImage(new test::WantsDrawing{outOfView});
+    rig.hear(500);
+    CHECK(inView == mixer::dinerTremolo()->neon.value().place);
+    CHECK(outOfView.isEmpty());
+
+    rig.app.workspace.togglePlay();
+    rig.hear(500);
+    inView = {};
+    rig.hear(500);
+    CHECK(inView.isEmpty());
 }

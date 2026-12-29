@@ -1,0 +1,33 @@
+#pragma once
+
+#include "../../grid/LineMotion.h"
+#include "core/model/Effects.h"
+#include "synth/mix/RoundsInSong.h"
+
+namespace iconsequence::mixer {
+
+// How strongly the neon of a tremolo shines, from 0 to 1, at one moment of its wave. A wave begins at each whole number
+// of `share`. The light goes with the left side, but a little of it stays, and from dark to bright it takes at least
+// 80 ms. When the waves come too fast for the eye, it swings less, and then not at all.
+float neonAt(const Tremolo&, double share, double wavesPerSecond);
+
+// That light while a song plays. It counts the waves as the sound does.
+class NeonLight {
+public:
+    using Clock = LiveEngine::Clock;
+
+    // For each picture, with the step that is heard. That is empty while the song stands still, or when nothing should
+    // move. Then the light is full.
+    float next(const Tremolo&, Shuffle, const std::optional<LineMotion::Step>&, Clock::time_point now);
+
+private:
+    float lightIn(const Tremolo&, Shuffle, const LineMotion::Step&);
+
+    RoundsInSong waves;
+    std::uint32_t stretch = 0; // Of steps that follow on each other, for the waves.
+    int lastStep = 0;
+    float light = 1;
+    std::optional<Clock::time_point> lastPicture;
+};
+
+} // namespace iconsequence::mixer

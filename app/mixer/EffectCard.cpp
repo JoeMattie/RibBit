@@ -213,6 +213,15 @@ void EffectCard::swimOn(double seconds)
     repaint(pedal->screen);
 }
 
+void EffectCard::shine(float light)
+{
+    constexpr float steps = 64; // Nobody sees less.
+    const auto seen = std::round(light * steps) / steps;
+    const bool isNew = !juce::exactlyEqual(std::exchange(sound.neon, seen), seen);
+    if (isNew && isSwitchedOn(shown) && pedal != nullptr && pedal->neon)
+        repaint(pedal->neon->place);
+}
+
 void EffectCard::setSampleRate(double rate)
 {
     if (!juce::exactlyEqual(std::exchange(sound.sampleRate, rate), rate) && pedal != nullptr)
@@ -325,7 +334,7 @@ void EffectCard::paintPedal(juce::Graphics& g)
 {
     pedal->body.draw(g, {});
     if (pedal->neon && isSwitchedOn(shown) && g.clipRegionIntersects(pedal->neon->place))
-        pedal->neon->lit.draw(g, pedal->neon->place.getPosition().toFloat());
+        pedal->neon->lit.draw(g, pedal->neon->place.getPosition().toFloat(), sound.neon);
     if (g.clipRegionIntersects(pedal->screen))
         pedal->paintScreen(g, shown, sound);
     if (!pedal->place.isEmpty()) {
