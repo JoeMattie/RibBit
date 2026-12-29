@@ -326,7 +326,8 @@ EffectKind compressor()
                                              "How long it takes to come back after a loud sound")}},
             {{setting<&Compressor::gain>("gain", "Gain", "Makes everything that goes through louder again", gainText)}},
             {{setting<&Compressor::mix>("mix", "Mix",
-                                        "How much of the squashed sound you hear. The rest is the sound as it came in",
+                                        "How much of the squashed sound you hear. The rest is the sound as it came "
+                                        "in. The radar shows how much gets quieter as if Mix were at 100%",
                                         percent)}},
             {{setting<&Compressor::sidechain>(
                 "sidechain", "Sidechain",

@@ -2,6 +2,7 @@
 
 #include "../RackButton.h"
 #include "../SliderBox.h"
+#include "ViewsOfPumper.h"
 #include "core/model/Effects.h"
 
 namespace iconsequence::mixer {
@@ -24,9 +25,9 @@ public:
 
     virtual void show(const Effect&) = 0; // All boxes show it already.
 
-    // For a screen with two pictures, and a key that changes them.
+    // For a screen with several views, and a key that goes through them.
     std::function<void()> onView = [] {};
-    virtual void showView(bool /*isSecond*/) {}
+    virtual void showView(ViewOfPumper) {}
 
     // How strongly lights that go with the beat of the song shine while the effect is on, from 0 to 1.
     virtual void glow(float /*strength*/) {}

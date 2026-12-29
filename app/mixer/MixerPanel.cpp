@@ -12,7 +12,8 @@ using mixer::effectIn;
 
 namespace {
 constexpr double longestWithoutSound = 0.3; // In seconds. Even large blocks come far sooner after each other.
-const juce::String pumpViewSetting = "mixer.pumpersShowTheSound"; // Without it, they show the frogs.
+const juce::String viewSetting = "mixer.viewOfPumpers";
+const juce::String olderViewSetting = "mixer.pumpersShowTheSound"; // Or the frogs. There were only two.
 
 bool isMakingSound(const LiveEngine& engine, LiveEngine::Clock::time_point now)
 {
@@ -264,7 +265,7 @@ void MixerPanel::addCard(int place)
     card->onEdit = [this, place] { openOrClose(place); };
     card->showsLessMovement = [this] { return showsLessMovement(); };
     card->onView = [this] { changeViewOfPumpers(); };
-    card->showPump(context.settings.getBoolValue(pumpViewSetting));
+    card->showView(viewOfPumpers());
     card->onRightClickEdit = [this, place] {
         const auto& effect = effectIn(context.editor.song(), place);
         return context.workspace.takeOutOfNote(ofOtherBands(place, effect, bandShownAt(place)));
@@ -1185,12 +1186,24 @@ void MixerPanel::followRounds(LiveEngine::Clock::time_point now)
 }
 
 // One choice for all of them, and only on this computer.
+mixer::ViewOfPumper MixerPanel::viewOfPumpers() const
+{
+    const auto& settings = context.settings;
+    const auto chosen = settings.getValue(viewSetting);
+    for (const auto& each : mixer::viewsOfPumper)
+        if (chosen == each.id)
+            return each.view;
+    if (settings.containsKey(olderViewSetting) && !settings.getBoolValue(olderViewSetting))
+        return mixer::ViewOfPumper::frogs;
+    return mixer::viewsOfPumper.front().view;
+}
+
 void MixerPanel::changeViewOfPumpers()
 {
-    const bool showsPump = !context.settings.getBoolValue(pumpViewSetting);
-    context.settings.setValue(pumpViewSetting, showsPump);
+    const auto& next = mixer::viewAfter(viewOfPumpers());
+    context.settings.setValue(viewSetting, next.id);
     for (auto* card : cards)
-        card->showPump(showsPump);
+        card->showView(next.view);
 }
 
 /// What Undo changes in another rack comes into view as well, unless the large view shows it already.

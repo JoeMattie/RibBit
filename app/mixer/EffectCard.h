@@ -25,8 +25,8 @@ public:
     void showSquashed(float decibels);          // How much quieter either of them makes the sound at this moment.
     // How far the song is in its pattern, for the picture of a pumper. Empty for the one that rests.
     void danceTo(std::optional<int> halfSteps);
-    void showPump(bool);                         // What the pumping does to the sound, in place of the frogs.
-    void showRound(const HeardRound::Picture&); // For that.
+    void showView(ViewOfPumper);                 // On the screen of a pumper.
+    void showRound(const HeardRound::Picture&); // For the one of the pump.
     void glow(float strength); // The rings of a pumper, which go with the beat of the song, from 0 to 1.
     void flash(float strength); // Its drum, which goes with the notes of its Sidechain, from 0 to 1.
     bool hasOcean() const { return std::holds_alternative<Reverb>(shown); }
@@ -75,7 +75,7 @@ public:
     PointsOnBoard& points() { return pointsOfBands; } // They have no parent while no EQ is here, or it is off.
 
     std::function<bool()> showsLessMovement = [] { return false; };
-    std::function<void()> onView;                 // The key for the other picture on the screen was pressed.
+    std::function<void()> onView;                 // The key for the next view on the screen was pressed.
     std::function<void(const Effect&)> onReplace; // Something was put in or taken out.
     std::function<void()> onEdit;                 // Edit, the glass or the frog, to open or close the large view.
     std::function<bool()> onRightClickEdit;       // Only while Edit has the edge. Says whether there was something.

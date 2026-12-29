@@ -168,12 +168,12 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StereoPad)
 };
 
-// The key under the dial. It asks for the other picture on the screen, and is lit while that is what the pumping does.
+// The key under the dial. It asks for the next view on the screen, and is lit while the effect is on.
 class StereoView final : public juce::Button {
 public:
     explicit StereoView(const StereoArt&);
 
-    void show(bool isPumpShown, bool isEffectOn);
+    void show(ViewOfPumper, bool isEffectOn);
 
     void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
 
@@ -215,7 +215,7 @@ public:
                                       std::function<juce::String(int)> textOf, size_t row) override;
     void switchWith(RackButton&, std::function<bool()> showsLessMovement) override;
     void show(const Effect&) override;
-    void showView(bool isPump) override;
+    void showView(ViewOfPumper) override;
     void glow(float strength) override;
     void flash(float strength) override { drum.flash(strength); }
     void nameWith(const juce::String& place) override { view.setTitle(place + " " + view.getName()); }
@@ -240,7 +240,8 @@ private:
 
     std::vector<StereoKey*> keys;
     size_t chosenPlace = 0;
-    bool isOn = false, showsPump = false;
+    bool isOn = false;
+    ViewOfPumper shownView = viewsOfPumper.front().view;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StereoControls)
 };

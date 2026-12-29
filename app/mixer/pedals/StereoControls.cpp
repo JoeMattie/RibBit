@@ -617,17 +617,14 @@ void StereoValue::mouseWheelMove(const juce::MouseEvent& event, const juce::Mous
 StereoView::StereoView(const StereoArt& artToUse) : Button("View"), art(artToUse)
 {
     setBounds(viewField);
-    setToggleable(true); // Screen readers say whether it is on.
     setMouseClickGrabsKeyboardFocus(false);
     setViewportIgnoreDragFlag(true);
 }
 
-void StereoView::show(bool isPumpShown, bool isEffectOn)
+void StereoView::show(ViewOfPumper shown, bool isEffectOn)
 {
-    setToggleState(isPumpShown, juce::dontSendNotification);
-    setTooltip(isPumpShown ? "Shows the frogs on the screen again."
-                           : "Shows on the screen what the pumping does to the sound, in place of the frogs.");
-    if (std::exchange(isLit, isPumpShown && isEffectOn) != (isPumpShown && isEffectOn))
+    setTooltip(viewAfter(shown).tooltip);
+    if (std::exchange(isLit, isEffectOn) != isEffectOn)
         repaint();
 }
 
@@ -737,7 +734,7 @@ void StereoControls::show(const Effect& effect)
     isOn = isSwitchedOn(effect);
     dial.show(isOn);
     pad.setLit(isOn);
-    view.show(showsPump, isOn);
+    view.show(shownView, isOn);
     showValue();
 }
 
@@ -747,10 +744,10 @@ void StereoControls::glow(float strength)
     pad.glow(strength);
 }
 
-void StereoControls::showView(bool isPump)
+void StereoControls::showView(ViewOfPumper wanted)
 {
-    showsPump = isPump;
-    view.show(showsPump, isOn);
+    shownView = wanted;
+    view.show(shownView, isOn);
 }
 
 // The line between the screen and the two values beside it.
