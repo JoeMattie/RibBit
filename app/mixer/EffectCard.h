@@ -57,6 +57,7 @@ public:
     void focusEdit();
     void focusNearby(); // For when the keyboard comes from the card beside it. Return changes nothing there.
     void showDrag(const DraggedEffect*); // Null when it is over.
+    void lightUp(); // A green edge for a moment, for a hand that looks for an effect that is in view already.
     void forgetInput(); // Forgets a drag, and closes the list. For another song, which they were not meant for.
 
     // Its title, such as FX 1 and Delay, and the room for both. Empty on a pedal without one. A kind that has no room
@@ -111,6 +112,7 @@ private:
     void nameEdit();
     Title wholeTitle() const;
     void paintPedal(juce::Graphics&);
+    void putOutLight();
 
     const int number; // Of its place, as in PlaceOfEffect.h.
     const Rack rack;
@@ -132,6 +134,7 @@ private:
     ListOfKinds list;
     DraggedEffect::Role role = DraggedEffect::Role::none;
     juce::String namesOfDragged;
+    juce::TimedCallback greenEdge{[this] { putOutLight(); }}; // It is there as long as this runs.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectCard)
 };
