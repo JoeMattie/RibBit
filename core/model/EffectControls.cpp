@@ -156,7 +156,7 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&Reverb::lowCut>("reverb", "low_cut", SlideBy::octaves),
     control<&Reverb::highCut>("reverb", "high_cut", SlideBy::octaves),
     control<&Reverb::shimmer>("reverb", "shimmer", SlideBy::even, 1, shimmerVersion),
-    control<&Reverb::duck>("reverb", "duck", SlideBy::even, 1, duckVersion),
+    control<&Reverb::duck>("reverb", "duck", SlideBy::even, 1, shimmerVersion), // The notes for both came together.
     control<&Reverb::volume>("reverb", "volume", SlideBy::even),
     choice<&Reverb::isFrozen, offAndOn>("reverb", "freeze", freezeVersion),
     choice<&TrackFilter::isOn, offAndOn>("filter", "on"),

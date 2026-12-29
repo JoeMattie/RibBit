@@ -211,9 +211,7 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = gateVersion;
         if (control.setting == "freeze")
             wanted = freezeVersion;
-        if (control.setting == "duck")
-            wanted = duckVersion;
-        if (control.setting == "shimmer")
+        if (control.kind == "reverb" && (control.setting == "duck" || control.setting == "shimmer"))
             wanted = shimmerVersion;
         if (control.kind == "tremolo")
             wanted = tremoloVersion;
