@@ -127,22 +127,24 @@ TEST_CASE("Freeze by hand lasts over a jump, but not over a new Play")
     Song song = songWithReverb(0);
     song.order.push_back(song.order.front());
     song.order.back().identity = Identity();
-    Rig rig(song);
-    rig.play();
-    rig.run(4.5);
-    rig.freeze(true);
-    rig.run(1);
-    rig.recorder.player->jumpTo({1, 0});
-    rig.run(40);
-    CHECK(rig.recorder.player->position().place == 1);
-    CHECK(rig.isFrozen());
-    rig.play();
-    const int start = rig.recorder.frames();
-    rig.run(10);
-    CHECK_FALSE(rig.isFrozen());
-    const std::vector<float> again(rig.recorder.sound.begin() + 2 * (start + framesInStep), rig.recorder.sound.end());
-    const std::vector<float> first = played(song, 10 * framesInStep);
-    CHECK(isSame(again, {first.begin() + 2 * framesInStep, first.end()})); // The notes before are faded out by then.
+    const auto playWith = [&](bool useFreeze) {
+        Rig rig(song);
+        rig.play();
+        rig.run(4.5);
+        if (useFreeze)
+            rig.freeze(true);
+        rig.run(1);
+        rig.recorder.player->jumpTo({1, 0});
+        rig.run(20);
+        CHECK(rig.recorder.player->position().place == 1);
+        CHECK(rig.isFrozen() == useFreeze);
+        rig.play();
+        const int start = rig.recorder.frames();
+        rig.run(10);
+        CHECK_FALSE(rig.isFrozen());
+        return std::vector<float>(rig.recorder.sound.begin() + 2 * (start + framesInStep), rig.recorder.sound.end());
+    };
+    CHECK(isSame(playWith(true), playWith(false)));
 }
 
 TEST_CASE("of a hand and an automation note, the last one counts")
