@@ -259,7 +259,7 @@ TEST_CASE("a place above Master and a name beside the sends bring their rack and
     CHECK(rig.namesOnShelf() == ofMaster);
     CHECK(rig.isWhole("Master 3"));
 
-    rig.press("Show FX 8");
+    rig.press("Show FX 8 Hot Toad (Filter)");
     test::letTimeGoBy(1000);
     CHECK(rig.namesOnShelf() == ofTracks);
     CHECK(rig.isWhole("FX 8"));
@@ -274,51 +274,21 @@ TEST_CASE("a place above Master and a name beside the sends bring their rack and
     CHECK(rig.song() == before);
 }
 
-TEST_CASE("the names beside the sends are links while Master is on the shelf, also when FX 1 to 8 would fit")
+TEST_CASE("the keyboard goes from a place to the pedal whose large view hides the places")
 {
-    MasterRig rig;
-    const auto areLinks = [&] { return test::find(rig.board(), "Show FX 2").isVisible(); };
-    CHECK_FALSE(areLinks());
-    rig.showRack("Master");
-    CHECK(areLinks());
-
-    auto& name = test::find(rig.board(), "Show FX 2");
-    name.grabKeyboardFocus();
-    REQUIRE(name.hasKeyboardFocus(false));
-    name.onClick();
-    rig.settle();
-    CHECK(rig.namesOnShelf() == ofTracks);
-    CHECK_FALSE(areLinks());
-    CHECK(rig.card("FX 2").hasKeyboardFocus(true)); // The link has gone.
-}
-
-TEST_CASE("the keyboard goes to a place near by when the name that had it is hidden")
-{
-    MasterRig rig;
-    rig.put(1, TrackFilter{});
-    rig.change(setEffect(0, Delay{.isOn = false}));
-    rig.showRack("Master");
-    auto& name = test::find(rig.board(), "Show FX 2");
-    name.grabKeyboardFocus();
-    REQUIRE(name.hasKeyboardFocus(false));
-    SUBCASE("by the button of FX 1 to 8, which all fit")
-    {
-        rig.showRack("FX 1-8");
-        CHECK(rig.buttonOf("FX 1-8").hasKeyboardFocus(false));
-    }
-    SUBCASE("by Undo in another place of FX 1 to 8")
-    {
-        rig.app.workspace.undo();
-        rig.settle();
-        CHECK(rig.namesOnShelf() == ofTracks);
-        CHECK(rig.buttonOf("FX 1-8").hasKeyboardFocus(false));
-    }
-    SUBCASE("by the large view of another effect")
-    {
+    for (const auto* place : {"FX 2", "Tracks 1-4 FX 2", "Master 2"}) {
+        CAPTURE(place);
+        MasterRig rig;
+        rig.put(1, TrackFilter{});
+        auto& button = rig.inColumn(place);
+        button.grabKeyboardFocus();
+        REQUIRE(button.hasKeyboardFocus(false));
+        rig.showRack("Master");
+        CHECK(button.hasKeyboardFocus(false));
         rig.press("Edit Master 1");
         CHECK(rig.card("Master 1").hasKeyboardFocus(true));
+        CHECK_FALSE(button.isShowing());
     }
-    CHECK_FALSE(name.isVisible());
 }
 
 TEST_CASE("Undo of an effect in the other rack brings that rack, and the keyboard is not left on what has gone")
@@ -503,13 +473,15 @@ TEST_CASE("a place of Master says what stands there, and whether that is off")
     CHECK(place.getTitle() == "Add an effect to Master 1");
 }
 
-TEST_CASE("the name of each kind of effect has room in a place of Master, and also with off below it for four tracks")
+TEST_CASE("the name of each kind of effect has room in each place, and also with off below it for four tracks")
 {
     MasterRig rig;
     const auto font = look::font::label();
-    for (const auto& [place, lines] : {std::pair{"Master 8", 1.0f}, {"Tracks 1-4 FX 4", 2.0f}}) {
+    for (const auto& [place, lines] : {std::pair{"Master 8", 1.0f}, {"FX 8", 1.0f}, {"Tracks 1-4 FX 4", 2.0f}}) {
         CAPTURE(place);
-        const auto room = placeInStrip(rig, juce::String{"Add an effect to "} + place).getLocalBounds().reduced(3);
+        auto room = placeInStrip(rig, juce::String{"Add an effect to "} + place).getLocalBounds().reduced(3);
+        if (juce::String{place} == "FX 8")
+            room.removeFromLeft(13); // For the number.
         for (const auto& kind : mixer::effectKinds()) {
             const juce::String name = kind.shortName != nullptr ? kind.shortName : kind.name;
             CAPTURE(name);
@@ -519,7 +491,7 @@ TEST_CASE("the name of each kind of effect has room in a place of Master, and al
     }
 }
 
-TEST_CASE("each place of Master stands beside the sends to the FX with its number, and is as high as they are")
+TEST_CASE("each place of FX 1 to 8 and of Master is as high as the sends to the FX with its number, and beside them")
 {
     MasterRig rig;
     const auto rowOf = [&](const juce::Component& box) {
@@ -528,7 +500,8 @@ TEST_CASE("each place of Master stands beside the sends to the FX with its numbe
     for (int place = 1; place <= masterPlaceCount; ++place) {
         CAPTURE(place);
         const juce::String number{place};
-        CHECK(rowOf(placeInStrip(rig, "Add an effect to Master " + number)) == rowOf(rig.send(1, place)));
+        for (const auto* rack : {"FX ", "Master "})
+            CHECK(rowOf(rig.inColumn(rack + number)) == rowOf(rig.send(1, place)));
     }
 }
 
@@ -651,7 +624,7 @@ TEST_CASE("the doors of a gate of Master open with the song, and not those of on
     rig.hearAWhile();
     CHECK(rig.hasOpenDoors("Master 1"));
 
-    rig.press("Show FX 8");
+    rig.press("Show FX 8 The Black (Gate)");
     test::letTimeGoBy(1000);
     rig.hearAWhile();
     CHECK_FALSE(rig.hasOpenDoors("FX 8"));

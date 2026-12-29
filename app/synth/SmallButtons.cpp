@@ -30,18 +30,60 @@ void ArrowButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
     drawArrow(g, getLocalBounds().toFloat().getCentre(), angle, 1);
 }
 
+void ArrowOfList::draw(juce::Graphics& g, const juce::Button& button)
+{
+    constexpr float fromTheEdge = 12;
+    const auto area = button.getLocalBounds().toFloat();
+    drawArrow(g, {area.getRight() - fromTheEdge, area.getCentreY()}, juce::MathConstants<float>::halfPi, smallArrow);
+}
+
 void SoundNameButton::showName(const juce::String& name, const juce::String& whatItDoes)
 {
-    setButtonText(name);
+    wholeName = name;
+    fitWords();
     setTitle(kind + ": " + name);
     setTooltip(name + ". " + whatItDoes);
+}
+
+bool SoundNameButton::haveRoom(const juce::String& words, const juce::Font& font) const
+{
+    constexpr int atTheLeft = 6;
+    const int room = getWidth() - atTheLeft - ArrowOfList::room;
+    for (const auto& word : juce::StringArray::fromTokens(words, " ", {})) // One that is too wide is a line as well.
+        if (juce::GlyphArrangement::getStringWidthInt(font, word) > room)
+            return false;
+    juce::AttributedString text{words};
+    text.setFont(font);
+    juce::TextLayout layout;
+    layout.createLayout(text, static_cast<float>(room));
+    return layout.getNumLines() <= 2;
+}
+
+void SoundNameButton::fitWords()
+{
+    setButtonText(wholeName);
+    if (size == Room::usual || getWidth() == 0)
+        return;
+    const bool isSmall = !haveRoom(wholeName, look::font::body());
+    look::setSmallWords(*this, isSmall);
+    if (!isSmall)
+        return;
+    const bool hasRemark = wholeName.endsWithChar(')') && wholeName.contains(" (");
+    const auto remark = hasRemark ? wholeName.fromLastOccurrenceOf(" (", true, false) : juce::String{};
+    auto name = wholeName.dropLastCharacters(remark.length());
+    while (!haveRoom(getButtonText(), look::font::label()) && name.isNotEmpty()) {
+        name = name.dropLastCharacters(1).trimEnd();
+        setButtonText(name + juce::String::fromUTF8("\xe2\x80\xa6") + remark);
+    }
 }
 
 void SoundNameButton::resized()
 {
     constexpr int halfAnArrow = 6;
     constexpr int besideTheArrow = 4;
-    look::setFreeAtRight(*this, getHeight() / 2 + halfAnArrow + besideTheArrow);
+    look::setFreeAtRight(*this, size == Room::narrow ? ArrowOfList::room
+                                                     : getHeight() / 2 + halfAnArrow + besideTheArrow);
+    fitWords();
 }
 
 void SoundNameButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
@@ -50,6 +92,8 @@ void SoundNameButton::paintButton(juce::Graphics& g, bool isHovered, bool isPres
     const auto area = getLocalBounds().toFloat();
     g.setColour(
         findColour(getToggleState() ? textColourOnId : textColourOffId).withMultipliedAlpha(isEnabled() ? 1.0f : 0.4f));
+    if (size == Room::narrow)
+        return ArrowOfList::draw(g, *this);
     drawArrow(g, {area.getRight() - area.getHeight() / 2, area.getCentreY()}, juce::MathConstants<float>::halfPi,
               smallArrow);
 }
