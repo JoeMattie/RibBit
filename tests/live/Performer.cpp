@@ -92,6 +92,9 @@ Effect randomEffect(std::mt19937& dice)
     if (pick(dice, 0, 3) == 0)
         return Amp{AmpGain{pick(dice, 0, 100)}, AmpBass{pick(dice, 0, 100)}, AmpMid{pick(dice, 0, 100)},
             AmpTreble{pick(dice, 0, 100)}, AmpVolume{pick(dice, AmpVolume::lowest, AmpVolume::highest)}};
+    if (pick(dice, 0, 3) == 0)
+        return Fuzz{FuzzDrive{pick(dice, 0, 100)}, FuzzAmount{pick(dice, 0, 100)}, FuzzTone{pick(dice, 0, 100)},
+            FuzzVolume{pick(dice, FuzzVolume::lowest, FuzzVolume::highest)}};
     if (pick(dice, 0, 2) == 0)
         return Reverb{ReverbLength{pick(dice, ReverbLength::lowest, 600)}, pick(dice, 0, 1) == 1,
             ReverbGap{pick(dice, ReverbGap::lowest, ReverbGap::highest)}, ReverbGapSteps{pick(dice, 1, 5)},

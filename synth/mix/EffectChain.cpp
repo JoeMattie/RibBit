@@ -91,6 +91,10 @@ void EffectChain::letThrough(StereoBlock sound,
         const bool showsSquash =
             onScreen.compressors != nullptr && squashes(wanted[number]) && isSwitchedOn(wanted[number]);
         const bool showsDoors = onScreen.gates != nullptr && isGateOn(wanted[number]);
+        if (onScreen.loudnessIn != nullptr) {
+            const float loudest = showsLoudnessIn(wanted[number]) ? sound.loudest() / zeroDecibels : 0;
+            onScreen.loudnessIn->show(onScreenNumber, loudest, loudest);
+        }
         // One that is switched off rings out, but its picture shows that it is off.
         const bool showsLoudness = onScreen.reverbs != nullptr && isSwitchedOn(wanted[number]);
         const bool isAmp = std::holds_alternative<HeardAmp>(wanted[number]);
