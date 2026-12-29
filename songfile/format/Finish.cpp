@@ -118,6 +118,8 @@ Song finishedSong(Song song, const SoundRules& rules)
     song.name = finishedText(song.name, longestSongName);
     song.author = finishedText(song.author, longestAuthor);
     song.comment = finishedText(song.comment, longestComment);
+    for (SoundOrigin& origin : song.origins.value)
+        origin.name = finishedText(origin.name, longestInstrumentName);
     for (Instrument& instrument : song.instruments)
         instrument = finishedSound(std::move(instrument), rules);
     for (Instrument& sound : song.savedSounds)

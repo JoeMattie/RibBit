@@ -21,7 +21,7 @@ namespace iconsequence {
 
 /// What the pictures of effects want to know. Null for each that nobody looks at.
 struct EffectsOnScreen {
-    WatchedEq* eq = nullptr;
+    WatchedSound* sound = nullptr;
     WatchedPlaces* compressors = nullptr;
     WatchedCompressor* compressor = nullptr;
     WatchedPlaces* reverbs = nullptr;
