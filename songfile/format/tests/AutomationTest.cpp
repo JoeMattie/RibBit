@@ -188,7 +188,7 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = maximizerVersion;
         CHECK(numberOf(name, control.stored(control.highest)) == wanted);
         CHECK(numberOf("master." + name.replace(name.find('8'), 1, "4"), control.stored(control.highest))
-            == automatedMasterEffectsVersion);
+            == std::max(automatedMasterEffectsVersion, wanted));
     }
     CHECK(automatedMasterEffectsVersion >= masterEffectsVersion);
     CHECK(automatedMasterEffectsVersion >= maximizerVersion);
