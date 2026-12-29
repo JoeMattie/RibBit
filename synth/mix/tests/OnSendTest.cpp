@@ -51,7 +51,8 @@ float toneOf(std::size_t track, int frame)
 /// FX 1 and FX 2 of a song. `amounts` are those of track 1 in both.
 Song songWith(const Effect& first, const Effect& second = NoEffect{}, std::pair<int, int> amounts = {100, 0})
 {
-    Song song;
+    Song song = makeNewSong();
+    song.masterEffects = {};
     song.effects = {first, second};
     for (std::size_t place = 0; place < 2; ++place)
         song.effectsTurnedAround[place] =

@@ -2,13 +2,14 @@
 
 #include "EffectCard.h"
 #include "EffectShelf.h"
+#include "FallingBars.h"
 #include "FrogMouth.h"
 #include "TonesOnScreen.h"
 
 namespace iconsequence::mixer {
 
 // The sound on the small screens of the pedals, and the frog of each EQ. Only those that are switched on and in view
-// cost anything.
+// cost anything, and of the pumpers only those that show their spectrum.
 class TonesOnShelf {
 public:
     // The cards are as in AllEffects. They and the shelf have to outlive this.
@@ -25,6 +26,7 @@ private:
         TonesOnScreen tones;
         std::optional<LiveEngine::Clock::time_point> lastHeard;
         FrogMouth mouth;
+        FallingBars bars;
     };
 
     void watch(Pedal&, std::optional<int> place);

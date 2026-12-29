@@ -24,6 +24,21 @@ public:
         const Sound* sound = get();
         return sound == nullptr || sound->isSilent();
     }
+    bool isAtRest() const
+    {
+        const Sound* sound = get();
+        return sound == nullptr || sound->isAtRest();
+    }
+    bool needsPlayed() const
+    {
+        const Sound* sound = get();
+        return sound != nullptr && sound->needsPlayed();
+    }
+    void clear()
+    {
+        if (Sound* sound = get())
+            sound->clear();
+    }
 
 private:
     std::unique_ptr<Sound> made; ///< Not for the sound thread.

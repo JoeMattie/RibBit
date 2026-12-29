@@ -107,6 +107,7 @@ EffectCard::EffectCard(int place)
             parts->nameWith(getName());
         }
     on.setTitle(getName() + " " + onButton().name);
+    on.showsLessMovement = [this] { return showsLessMovement(); };
     addChildComponent(on);
     takeOut.setTitle("Remove " + getName());
     takeOut.onClick = [this] { onReplace(NoEffect{}); };
@@ -165,19 +166,27 @@ void EffectCard::show(const Effect& effect)
     if (isEmpty())
         plus.setVisible(true);
     on.setVisible(!isEmpty());
-    on.setToggleState(isLit(onButton(), effect), juce::dontSendNotification);
+    on.show(isLit(onButton(), effect));
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
-    const bool showsFrogs = hasStereo() && sound.view == ViewOfPumper::frogs;
-    const bool showsNoSettings = hasNeedle() || showsFrogs || hasDoors() || hasRacer();
+    const bool showsNoPump = hasStereo() && sound.view != ViewOfPumper::pump;
+    const bool showsNoSettings =
+        hasNeedle() || showsNoPump || hasDoors() || hasRacer() || std::holds_alternative<Fuzz>(shown);
     const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
     if (before.index() != effect.index())
         changeKind();
-    else if (pedal != nullptr && before != effect && !isSamePicture)
+    else if (pedal != nullptr && before != effect && !isSamePicture) {
         repaint(pedal->screen);
-    if (pedal != nullptr && pedal->neon && isSwitchedOn(before) != isSwitchedOn(effect))
-        repaint(pedal->neon->place);
+        if (pedal->slideSwitch)
+            repaint(pedal->slideSwitch->lampField);
+    }
+    if (pedal != nullptr && isSwitchedOn(before) != isSwitchedOn(effect)) {
+        if (pedal->neon)
+            repaint(pedal->neon->place);
+        if (!pedal->light.isEmpty())
+            repaint(pedal->light);
+    }
     pointsOfBands.show(effect);
     showOrTakeAway(pointsOfBands.picture(), hasFrog() && isSwitchedOn(effect)); // Else the screen is dark.
     // Last, when the controls of a new effect are there. JUCE gives the keyboard from the plus to the first of them, or
@@ -275,10 +284,23 @@ void EffectCard::glow(float strength)
             parts->glow(roundedLight(strength));
 }
 
+void EffectCard::flash(float strength)
+{
+    for (const auto* each : controls)
+        if (auto* parts = each->partsOfPedal())
+            parts->flash(roundedLight(strength));
+}
+
 void EffectCard::showRound(const HeardRound::Picture& round)
 {
     const bool isNew = std::exchange(sound.round, round) != round;
     if (isNew && hasStereo() && sound.view == ViewOfPumper::pump && isSwitchedOn(shown) && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::showBars(const FallingBars::Picture& bars)
+{
+    if (std::exchange(sound.bars, bars) != bars && showsSpectrum() && pedal != nullptr)
         repaint(pedal->screen);
 }
 
@@ -473,12 +495,26 @@ void EffectCard::showDrag(const DraggedEffect* dragged)
     repaint();
 }
 
+void EffectCard::lightUp()
+{
+    constexpr int milliseconds = 500;
+    greenEdge.startTimer(milliseconds);
+    repaint();
+}
+
+void EffectCard::putOutLight()
+{
+    greenEdge.stopTimer();
+    repaint();
+}
+
 void EffectCard::paintOverChildren(juce::Graphics& g)
 {
     using Role = DraggedEffect::Role;
-    if (role != Role::canTake && role != Role::below)
+    if (role != Role::canTake && role != Role::below && !greenEdge.isTimerRunning())
         return;
-    const auto edge = getLocalBounds().toFloat().reduced(look::size::outline / 2);
+    const float thickness = greenEdge.isTimerRunning() ? 2 * look::size::outline : look::size::outline;
+    const auto edge = getLocalBounds().toFloat().reduced(thickness / 2);
     if (role == Role::below) {
         g.setColour(look::colour::boxFill.withAlpha(0.9f));
         g.fillRoundedRectangle(edge, look::size::corner);
@@ -487,7 +523,7 @@ void EffectCard::paintOverChildren(juce::Graphics& g)
         g.drawFittedText(namesOfDragged, getLocalBounds(), juce::Justification::centred, 2);
     }
     g.setColour(look::colour::active);
-    g.drawRoundedRectangle(edge, look::size::corner, look::size::outline);
+    g.drawRoundedRectangle(edge, look::size::corner, thickness);
 }
 
 void EffectCard::paintPedal(juce::Graphics& g)
@@ -502,6 +538,10 @@ void EffectCard::paintPedal(juce::Graphics& g)
         sound.pixels = grid::Pixels::under(*this, g);
         pedal->paintScreen(g, shown, sound);
     }
+    if (g.clipRegionIntersects(pedal->light))
+        drawLamp(g, *pedal, isSwitchedOn(shown));
+    if (pedal->slideSwitch)
+        drawLampApart(g, *pedal, isSwitchedOn(shown));
     if (!pedal->place.isEmpty()) {
         const auto title = titleNow();
         g.setFont(look::font::heading());

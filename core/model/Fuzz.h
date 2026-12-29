@@ -12,12 +12,12 @@ using FuzzTone = Bounded<struct FuzzToneTag, 0, 100>;
 /// In halves of a decibel.
 using FuzzVolume = Bounded<struct FuzzVolumeTag, -24, 48>;
 
-/// Cuts whole tracks off hard, so that they buzz. TubeDrive is the warm one. Each track goes through by itself.
+/// Makes whole tracks thick, and lets each note sing on. TubeDrive is the warm one. Each track goes through by itself.
 struct Fuzz {
-    FuzzDrive drive{70};  ///< At 0, a sound stays as good as it was.
-    FuzzAmount fuzz{30};  ///< From tight to torn.
-    FuzzTone tone{60};    ///< How much of the buzz comes through.
-    FuzzVolume volume{0}; ///< At 0, a sound stays about as loud as it was, whatever the others say.
+    FuzzDrive drive{60};  ///< Also how long a note holds. At 0, a sound stays as good as it was.
+    FuzzAmount fuzz{0};   ///< From smooth to torn.
+    FuzzTone tone{50};    ///< From dark to bright, with quieter mids halfway.
+    FuzzVolume volume{0}; ///< At 0, a loud note stays about as loud as it was, whatever the others say.
     bool isOn = true;
 
     friend bool operator==(const Fuzz&, const Fuzz&) = default;

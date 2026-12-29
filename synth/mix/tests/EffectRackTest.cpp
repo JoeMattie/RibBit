@@ -873,6 +873,27 @@ TEST_CASE("the screen gets how loud each side of the sound is that goes into eac
     CHECK(watched.take().left[0] == 0);
 }
 
+TEST_CASE("the screen gets how much of the echoes Duck holds back, for the delay that has it")
+{
+    RackRig rack;
+    WatchedDelays watched;
+    watched.watch(true);
+    rack.delays = &watched;
+    Delay ducked = oneStep;
+    ducked.duck = DuckAmount{60};
+    rack.song.effects = {oneStep, ducked};
+    for (const std::size_t place : {0u, 1u})
+        rack.song.tracks[0].sends[place] = Volume{100};
+    rack.play(step);
+    CHECK(watched.take().heldBack[1] == doctest::Approx(0.6).epsilon(0.01));
+    CHECK(watched.take().heldBack[0] == 0);
+    rack.song.tracks[0].sends[1] = Volume{0};
+    rack.play(10 * step);
+    watched.take();
+    rack.play(RackRig::blockFrames);
+    CHECK(watched.take().heldBack[1] < 0.01f);
+}
+
 TEST_CASE("while nothing goes into the delay on screen, silence goes there, also as long as echoes still come")
 {
     RackRig rack;

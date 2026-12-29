@@ -41,7 +41,8 @@ float toneOf(std::size_t track, int frame)
 /// `first` stands in FX 1 on Insert.
 Song songWith(const Effect& first, int amountOfTrack1 = 100)
 {
-    Song song;
+    Song song = makeNewSong();
+    song.masterEffects = {};
     song.effects = {first};
     song.effectsTurnedAround[0] = isUsuallyOnSend(first);
     song.tracks[0].sends[0] = Volume{amountOfTrack1};
@@ -134,6 +135,15 @@ TEST_CASE("with nothing after it, a delay or a reverb sounds the same on Insert 
             CHECK(furthestApart(expected, dry) > 0.001f);
             CHECK(furthestApart(heard(song, frames), expected) < nothing);
         }
+    Delay duckedEcho = echo;
+    duckedEcho.duck = DuckAmount{100};
+    Reverb duckedHall = hall;
+    duckedHall.duck = DuckAmount{100};
+    for (const Effect& effect : {Effect{duckedEcho}, Effect{duckedHall}}) {
+        CAPTURE(effect.index());
+        const Song song = songWith(effect, 100);
+        CHECK(furthestApart(heard(song, frames), heard(onSend(song), frames)) < nothing);
+    }
 }
 
 TEST_CASE("the echoes stay on their own track, and what comes next there changes them too")

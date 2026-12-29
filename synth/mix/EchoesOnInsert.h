@@ -13,6 +13,7 @@
 
 #include <array>
 #include <cstddef>
+#include <span>
 #include <vector>
 
 namespace iconsequence {
@@ -61,6 +62,8 @@ public:
     bool isRinging() const;
     /// Not that either, and nothing is left of the song before.
     bool isSilent() const;
+    /// The same, and every Duck has let go completely.
+    bool isAtRest() const;
 
 private:
     enum class Kind { none, delay, reverb };
@@ -69,7 +72,9 @@ private:
     struct Track {
         bool hasRoomFor(Kind kind) const;
         bool hasEchoes() const { return !delay.isSilent() || !reverb.isSilent(); }
+        bool needsPlayed() const { return delay.needsPlayed() || reverb.needsPlayed(); }
         bool isRinging() const { return hasEchoes() || !ends.isEmpty(); }
+        bool isAtRest() const { return delay.isAtRest() && reverb.isAtRest(); }
 
         // No more than one of them sounds, because another kind of effect ends the one before.
         WhenNeeded<DelayEffect> delay;
@@ -88,13 +93,15 @@ private:
         bool isInUse = false; ///< Otherwise nothing rings here either.
     };
 
-    static bool goInto(Track& track, SmoothGain entrance, StereoBlock sound, StereoBlock in);
+    static bool goInto(
+        Track& track, SmoothGain entrance, StereoBlock sound, StereoBlock in, std::span<float> playedHere);
     void end(Place& place);
 
     double sampleRate;
     int fadeFrames;
     std::vector<Place> places;   ///< Always effectPlaceCount.
     std::vector<float> incoming; ///< For one track, first the left side and then the right one.
+    std::vector<float> played;   ///< How loud each frame of a track is, for its Duck.
     std::vector<float> together; ///< The same of all tracks, for a picture.
     std::vector<float> ending;
     std::vector<float> silence;

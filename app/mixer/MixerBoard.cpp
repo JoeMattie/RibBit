@@ -70,7 +70,9 @@ MixerBoard::MixerBoard()
 
 void MixerBoard::addColumn(Rack rack)
 {
-    placesOf(rack).onShowEffect = [this](int place) { onShowEffect(place); };
+    auto& places = placesOf(rack);
+    places.onShowEffect = [this](int place) { onShowEffect(place); };
+    places.onNewLight = [this, rack] { repaint(columnOf(rack).expanded(GlassSign::reach)); };
     if (auto* strip = stripOf(rack))
         strip->addMouseListener(this, false);
     const juce::BorderSize<int> margins{lineOfOutline, VolumeControl::besideStrip, 0, VolumeControl::besideStrip};
@@ -306,12 +308,24 @@ void MixerBoard::drawOutline(juce::Graphics& g, int row) const
 
 void MixerBoard::paintOverChildren(juce::Graphics& g)
 {
+    for (const auto rack : allRacks)
+        paintLightOf(placesOf(rack), g);
     const auto frame = columnOf(shownRack);
     if (!g.clipRegionIntersects(frame))
         return;
     constexpr float half = VolumeControl::besideStrip / 2.0f;
     g.setColour(look::colour::active);
     g.drawRoundedRectangle(frame.toFloat().reduced(half), cornerOfOutline - half, 2 * half);
+}
+
+void MixerBoard::paintLightOf(PlacesOfChain& places, juce::Graphics& g)
+{
+    const auto area = getLocalArea(&places, places.getLocalBounds());
+    if (!places.isVisible() || !g.clipRegionIntersects(area.expanded(GlassSign::reach)))
+        return;
+    const juce::Graphics::ScopedSaveState atBoard{g};
+    g.setOrigin(area.getPosition());
+    places.paintLight(g);
 }
 
 void MixerBoard::resized()
