@@ -116,6 +116,15 @@ TEST_CASE("pictures to check by eye")
         play(rig, 20);
         keepWholePage(rig, "page-repeats-while-playing");
     }
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+}
+
+// In tests of their own, because all the rigs of one test share the stack in a Debug build.
+TEST_CASE("pictures of an empty slot and of a group, to check by eye")
+{
+    const look::AppLookAndFeel appLook;
+    juce::LookAndFeel::setDefaultLookAndFeel(const_cast<look::AppLookAndFeel*>(&appLook));
+
     SUBCASE("an empty slot that is selected")
     {
         SongRig rig(shortSong);
@@ -140,7 +149,6 @@ TEST_CASE("pictures to check by eye")
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
 }
 
-// In a test of its own, because all the rigs of one test share the stack in a Debug build.
 TEST_CASE("pictures of what is being dragged, to check by eye")
 {
     const look::AppLookAndFeel appLook;

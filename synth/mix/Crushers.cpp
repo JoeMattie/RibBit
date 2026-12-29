@@ -161,14 +161,13 @@ void Crushers::takeNext(std::size_t track, const CrusherKnobs& knobs, const Crus
     const bool isEveryOne = knobs.framesPerHold == 1 && knobs.jitter == 0;
     const float early = isEveryOne ? 0.0f : std::min(-next, 1.0f);
     const std::size_t left = trackSides * track;
-    const float loudestSide = std::max(loudest[left], loudest[left + 1]);
     CrusherRates::Jump jump{};
     if (!isEveryOne)
         jump = rates.jumpAt(early);
     for (std::size_t lane = left; lane < left + trackSides; ++lane) {
         const auto before = [&](std::size_t frames) { return past[at(now - frames)][lane]; };
         const float sound = early == 0 ? before(1) : between(before(3), before(2), before(1), before(0), 1 - early);
-        const float taken = knobs.steps == 0 ? sound : inSteps(sound, loudestSide, knobs.steps);
+        const float taken = knobs.steps == 0 ? sound : inSteps(sound, loudest[lane], knobs.steps);
         const float height = taken - held[lane];
         held[lane] = taken;
         for (std::size_t sample = 0; sample < jump.size(); ++sample)

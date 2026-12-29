@@ -169,7 +169,11 @@ Effect anyEffect(Dice& dice)
     if (dice.oneIn(3))
         return Fuzz{.fuzz = FuzzAmount{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
-        return Pumper{.sync = dice.oneIn(2), .depth = PumperDepth{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
+        return Pumper{.sync = dice.oneIn(2),
+            .depth = PumperDepth{dice.between(0, 100)},
+            .sidechain = Sidechain{dice.between(0, trackCount)},
+            .bassOnly = dice.oneIn(2) ? std::optional(PumperBass{dice.between(60, 500)}) : std::nullopt,
+            .isOn = dice.oneIn(2)};
     if (dice.oneIn(3)) // Only Master takes it.
         return Maximizer{.loudness = MaximizerLoudness{dice.between(0, 48)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
@@ -180,7 +184,8 @@ Effect anyEffect(Dice& dice)
         return Crusher{.bits = CrusherBits{dice.between(1, 16)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
         return Reverb{
-            .length = ReverbLength{dice.between(200, 5000)}, .gapSync = dice.oneIn(2), .isOn = dice.oneIn(2)};
+            .length = ReverbLength{dice.between(200, 5000)}, .gapSync = dice.oneIn(2),
+            .duck = DuckAmount{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
     return Delay{
         .left = EchoSteps{dice.between(1, 16)}, .repeats = Repeats{dice.between(0, 90)}, .isOn = dice.oneIn(2)};
 }

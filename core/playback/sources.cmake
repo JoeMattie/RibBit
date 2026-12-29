@@ -8,4 +8,5 @@ set(tests
     tests/PlaceInPatternTest.cpp
     tests/SequencerTest.cpp
     tests/SilentTracksTest.cpp
-    tests/SongChangesTest.cpp)
+    tests/SongChangesTest.cpp
+    tests/StepsAheadTest.cpp)
