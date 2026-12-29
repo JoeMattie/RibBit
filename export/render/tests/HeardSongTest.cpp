@@ -213,9 +213,10 @@ TEST_CASE("four tracks that are turned down to 0 make a file longer only where t
 TEST_CASE("a silent track that a compressor or a pumper listens to works it in the file, as in playback")
 {
     Song song = twoRows();
-    const auto listenIn = [&song](int place) {
-        effectAt(song, place) = Compressor{
-            .threshold = CompressorThreshold{-36}, .ratio = CompressorRatio{40}, .sidechain = CompressorSidechain{1}};
+    const auto listenIn = [&song](int place, int sidechain = 1) {
+        effectAt(song, place) = Compressor{.threshold = CompressorThreshold{-36},
+            .ratio = CompressorRatio{40},
+            .sidechain = CompressorSidechain{sidechain}};
     };
     const auto duckIn = [&song](int place) { effectAt(song, place) = Pumper{.sidechain = Sidechain{1}}; };
     const auto check = [&song](bool isNeeded) {
@@ -266,6 +267,31 @@ TEST_CASE("a silent track that a compressor or a pumper listens to works it in t
         std::get<Compressor>(song.masterEffects[0]).isOn = false;
         checkSilenced(false);
         duckIn(firstPlaceOf(Rack::master));
+        checkSilenced(true);
+    }
+    const auto listenFromNoteOn = [&song](const std::string& name, int track) {
+        song.patterns[1].automation[{0, 0}].changes[name] = static_cast<double>(track);
+    };
+    SUBCASE("on Master, from an automation note on")
+    {
+        listenIn(firstPlaceOf(Rack::master), 0);
+        listenFromNoteOn("master.effect.1.compressor.sidechain", 2);
+        checkSilenced(true);
+    }
+    SUBCASE("in the rack, from an automation note of a pumper on")
+    {
+        effectAt(song, 2) = Pumper{};
+        song.tracks[4].sends[2] = Volume{100};
+        checkSilenced(false);
+        listenFromNoteOn("effect.3.pumper.sidechain", 1);
+        checkSilenced(true);
+    }
+    SUBCASE("for four tracks, from an automation note on that calls them its own")
+    {
+        listenIn(firstPlaceOf(Rack::group2), 0);
+        listenFromNoteOn("own_group.effect.2.compressor.sidechain", 1); // There is none.
+        checkSilenced(false);
+        listenFromNoteOn("own_group.effect.1.compressor.sidechain", 1);
         checkSilenced(true);
     }
 }
@@ -369,6 +395,28 @@ TEST_CASE("a file has the same samples as playback when a reverb goes into a del
     REQUIRE(file.left.size() <= live.left.size());
     CHECK(std::ranges::equal(file.left, std::span(live.left).first(file.left.size())));
     CHECK(std::ranges::equal(file.right, std::span(live.right).first(file.right.size())));
+    CHECK(file.left != without.left);
+}
+
+TEST_CASE("a file has the same samples as playback with Duck, also when what is played goes into a reverb nobody hears")
+{
+    Song song = shortSong();
+    song.patterns[0].at({1, 1}) = Note{.pitch = Pitch{64}};
+    song.patterns[0].at({1, 2}) = Stop{};
+    Delay delay{.left = EchoSteps{1}, .right = EchoSteps{1}, .repeats = Repeats{0}};
+    song.effects = {Reverb{}, delay};
+    song.effectGoals[0] = ToEffect{1};
+    song.tracks[0].sends[0] = song.tracks[1].sends[1] = Volume{70};
+    SUBCASE("a reverb that is heard") {}
+    SUBCASE("one that is off") { std::get<Reverb>(song.effects[0]).isOn = false; }
+    SUBCASE("one that is turned down") { std::get<Reverb>(song.effects[0]).volume = Volume{0}; }
+    const Sound without = exported(song);
+    delay.duck = DuckAmount{100};
+    song.effects[1] = delay;
+    const Sound file = exported(song);
+    const Sound live = playback(song, 30);
+    REQUIRE(file.left.size() <= live.left.size());
+    CHECK(std::ranges::equal(file.left, std::span(live.left).first(file.left.size())));
     CHECK(file.left != without.left);
 }
 

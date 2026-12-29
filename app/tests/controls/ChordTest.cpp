@@ -402,11 +402,11 @@ TEST_CASE("playing chords changes no song")
 namespace {
 
 /// How loud each track is, from moment to moment.
-using Loudness = std::vector<std::array<float, trackCount>>;
+using HeardLevels = std::vector<std::array<float, trackCount>>;
 
 constexpr int momentsPerStep = 4;
 
-void listen(ChordRig& rig, int steps, Loudness& heard)
+void listen(ChordRig& rig, int steps, HeardLevels& heard)
 {
     for (int moment = 0; moment < steps * momentsPerStep; ++moment) {
         rig.process(Rig::framesPerStep / momentsPerStep);
@@ -416,15 +416,15 @@ void listen(ChordRig& rig, int steps, Loudness& heard)
 
 /// Plays with four keys on the tracks 1 to 4, and then with each of them alone and the cursor on its track. That has to
 /// sound the same on that track. Returns what the four sound like.
-Loudness playLikeSingleKeys(const std::function<Loudness(ChordRig&, const std::vector<int>& fingers)>& play)
+HeardLevels playLikeSingleKeys(const std::function<HeardLevels(ChordRig&, const std::vector<int>& fingers)>& play)
 {
     ChordRig rig;
-    const Loudness together = play(rig, {1, 2, 3, 4});
+    const HeardLevels together = play(rig, {1, 2, 3, 4});
     for (int track = 1; track <= 4; ++track) {
         CAPTURE(track);
         ChordRig single;
         single.cursorOnTrack(track);
-        const Loudness alone = play(single, {track});
+        const HeardLevels alone = play(single, {track});
         REQUIRE(alone.size() == together.size());
         const auto place = static_cast<std::size_t>(track - 1);
         for (std::size_t moment = 0; moment < alone.size(); ++moment) {
@@ -442,7 +442,7 @@ void hold(ChordRig& rig, const std::vector<int>& fingers)
 }
 
 /// The tracks that sound in the last moment of a step, which counts from 0.
-juce::String heardAtEndOf(int step, const Loudness& loudness)
+juce::String heardAtEndOf(int step, const HeardLevels& loudness)
 {
     const auto& tracks = loudness.at(static_cast<std::size_t>((step + 1) * momentsPerStep - 1));
     juce::StringArray heard;
@@ -460,7 +460,7 @@ TEST_CASE("every note of a chord has the velocity that is set")
         return playLikeSingleKeys([velocity](ChordRig& rig, const auto& fingers) {
             rig.app.workspace.setVelocity(Velocity(velocity));
             hold(rig, fingers);
-            Loudness heard;
+            HeardLevels heard;
             listen(rig, 2, heard);
             return heard;
         });
@@ -477,7 +477,7 @@ TEST_CASE("every note of a chord has the velocity that is set")
 TEST_CASE("MUTE, SOLO and the fader of a track count for its note of a chord")
 {
     const auto heard = playLikeSingleKeys([](ChordRig& rig, const auto& fingers) {
-        Loudness all;
+        HeardLevels all;
         const auto change = [&](const Command& command) {
             REQUIRE(rig.app.editor.apply(command).ok());
             rig.deliverChanges();
@@ -513,7 +513,7 @@ TEST_CASE("while the song plays, each key of a chord takes over its track as one
             for (int track = 0; track < 2; ++track)
                 rig.put(track, nextNotes, noteWith(76));
             rig.app.workspace.togglePlay();
-            Loudness all;
+            HeardLevels all;
             listen(rig, start, all);
             hold(rig, fingers);
             listen(rig, steps, all);

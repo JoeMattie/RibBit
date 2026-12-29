@@ -75,7 +75,7 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
             .mid = AmpMid{10},
             .treble = AmpTreble{90},
             .volume = AmpVolume{6}},
-        Fuzz{.volume = FuzzVolume{6}}, Crusher{}};
+        Fuzz{.tone = FuzzTone{90}, .volume = FuzzVolume{6}}, Crusher{}};
     int count = 0;
     int heard = 0;
     for (std::size_t number = 0; number < effects.size(); ++number) {
@@ -131,6 +131,25 @@ TEST_CASE("a note gives a band of an EQ any type, and each sounds as if a hand h
         song.tracks[1].sends[0] = Volume{100};
         const std::string control = "effect.1.eq.band." + std::to_string(band + 1) + ".type";
         CHECK(heardWhenChanged(song, {{control, type}, {"master." + control, type}}) == 2);
+    }
+}
+
+TEST_CASE("a note gives a compressor another track to listen to, or none, and that sounds as if a hand had done it")
+{
+    for (const int before : {0, 2}) {
+        CAPTURE(before);
+        Song song = ringingSong();
+        song.tracks[5].mute = true; // Number 6 is heard only by a compressor.
+        song.tracks[0].sends[0] = song.tracks[1].sends[0] = Volume{100};
+        song.effects[0] = song.masterEffects[0] = song.trackGroups[0].effects[0] =
+            Compressor{.threshold = CompressorThreshold{-30},
+                .ratio = CompressorRatio{40},
+                .sidechain = CompressorSidechain{before}};
+        std::vector<std::pair<std::string, ControlValue>> all;
+        for (const std::string rack : {"", "master.", "group.1."})
+            for (const double after : {6.0, 2.0 - before})
+                all.emplace_back(rack + "effect.1.compressor.sidechain", after);
+        CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()));
     }
 }
 

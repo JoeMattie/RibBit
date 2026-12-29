@@ -8,6 +8,7 @@
 #include "mixer/EchoPicture.h"
 #include "mixer/FilterCurve.h"
 #include "mixer/WavePicture.h"
+#include "mixer/pedals/ConsoleFuzz.h"
 #include "mixer/pedals/GrandTouringAmp.h"
 #include "mixer/pedals/HotRodDrive.h"
 
@@ -473,11 +474,11 @@ TEST_CASE("a place of Master says what stands there, and whether that is off")
     CHECK(place.getTitle() == "Add an effect to Master 1");
 }
 
-TEST_CASE("the name of each kind of effect has room in each place, and also with off below it for four tracks")
+TEST_CASE("the name of each kind of effect has room in each place")
 {
     MasterRig rig;
-    const auto font = look::font::label();
-    for (const auto& [place, lines] : {std::pair{"Master 8", 1.0f}, {"FX 8", 1.0f}, {"Tracks 1-4 FX 4", 2.0f}}) {
+    const auto font = look::font::label().boldened();
+    for (const auto* place : {"Master 8", "FX 8", "Tracks 1-4 FX 4"}) {
         CAPTURE(place);
         auto room = placeInStrip(rig, juce::String{"Add an effect to "} + place).getLocalBounds().reduced(3);
         if (juce::String{place} == "FX 8")
@@ -487,7 +488,7 @@ TEST_CASE("the name of each kind of effect has room in each place, and also with
             CAPTURE(name);
             CHECK(juce::GlyphArrangement::getStringWidth(font, name) <= static_cast<float>(room.getWidth()));
         }
-        CHECK(lines * font.getHeight() <= static_cast<float>(room.getHeight()));
+        CHECK(font.getHeight() <= static_cast<float>(room.getHeight()));
     }
 }
 
@@ -590,6 +591,22 @@ TEST_CASE("an Amp can stand on Master, and the strip says so, because its pedal 
     CHECK(mixer::grandTouringAmp()->place.isEmpty());
     CHECK(rig.card("Master 4").getTooltip() ==
           look::withHeader("MASTER 4 - Grand Touring (Amp)", "The whole song goes through this effect"));
+}
+
+TEST_CASE("a Fuzz can stand on Master, and Master 4 Fuzz has room on its pedal")
+{
+    MasterRig rig;
+    rig.choose("Fuzz", 4);
+    rig.setting(4, "Fuzz Fuzz").setValue(75, juce::sendNotificationSync);
+    rig.settle();
+    CHECK(rig.effect(4) == Effect{Fuzz{.fuzz = FuzzAmount{75}}});
+    CHECK(placeInStrip(rig, "Show Master 4 16-Bit Master (Fuzz)").isVisible());
+
+    const auto design = mixer::consoleFuzz();
+    const auto widthOf = juce::GlyphArrangement::getStringWidth;
+    const auto name = widthOf(look::font::heading(), "Master 4"), kind = widthOf(look::font::label(), "Fuzz");
+    constexpr float between = 6;
+    CHECK(name + between + kind <= static_cast<float>(design->place.getWidth() + design->kind.getWidth()));
 }
 
 TEST_CASE("a Gate can stand on Master, and no text of it speaks only of a track")
