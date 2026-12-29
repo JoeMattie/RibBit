@@ -168,6 +168,46 @@ TEST_CASE("a gate that is switched off or taken out in the middle of a song lets
     CHECK(std::ranges::equal(part(sound, isGone, beat), part(dry, isGone, beat)));
 }
 
+TEST_CASE("a note can let the rest of a drum go past a gate, and another one can send it through again")
+{
+    constexpr int late = 96, change = 3 * step + late; // By then, the drum is quiet enough for the door to be shut.
+    const Song in = drumsThrough(Gate{});
+    Song past = in;
+    std::string control;
+    ControlValue goesIn, goesPast;
+    SUBCASE("by its switch")
+    {
+        past.effects[1] = Gate{.isOn = false};
+        control = "effect.2.gate.on";
+        goesIn = std::string("on");
+        goesPast = std::string("off");
+    }
+    SUBCASE("by the amount of the track")
+    {
+        past.tracks[0].sends[1] = Volume{0};
+        control = "track.1.send_2";
+        goesIn = 100.0;
+        goesPast = 0.0;
+    }
+    const auto withNote = [&](Song song, const ControlValue& value) {
+        song.patterns[0].automation[{0, 3}].changes = {{control, value}};
+        return soundOf(song, beat);
+    };
+    const Sound dry = soundOf(drumsThrough(NoEffect{}), beat), gated = soundOf(in, beat);
+    REQUIRE(loudest(part(dry, change, beat)) > 0.001f);
+    REQUIRE(loudest(part(gated, change, beat)) == 0);
+    const auto isSame = [](const Sound& one, const Sound& other, int from, int to) {
+        return std::ranges::equal(part(one, from, to), part(other, from, to));
+    };
+
+    const Sound rest = withNote(in, goesPast);
+    CHECK(isSame(rest, gated, 0, change));
+    CHECK(isSame(rest, dry, change + 960, beat)); // It lets go within 20 ms.
+    const Sound over = withNote(past, goesIn);
+    CHECK(isSame(over, dry, 0, change + 950)); // The door is open at first, for a Hold of 20 ms.
+    CHECK(loudest(part(over, change + 960 + 2400 + 10, beat)) == 0);
+}
+
 TEST_CASE("another song that opens finds its doors shut, although one of the song before still stands open")
 {
     const Gate slow{.attack = GateAttack{20}, .hold = GateHold{1000}, .release = GateRelease{2000}};

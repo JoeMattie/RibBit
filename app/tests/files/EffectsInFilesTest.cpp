@@ -183,6 +183,34 @@ TEST_CASE("a track that goes through a filter from the mixer is quieter in the e
     CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
 }
 
+TEST_CASE(
+    "a track that goes through a tube drive sounds dirty in the exported file, and just the same after Save and Open")
+{
+    Mixed without{oneShortNote()};
+    without.exportTo(without.wav);
+
+    Mixed unused{oneShortNote()};
+    REQUIRE(unused.app.workspace.change(setEffect(1, TubeDrive{})));
+    unused.exportTo(unused.wav); // The effect is there, but no track goes through it.
+    CHECK(bytesOf(unused.wav) == bytesOf(without.wav));
+
+    Mixed rig{oneShortNote()};
+    REQUIRE(rig.app.workspace.change(setEffect(1, TubeDrive{})));
+    rig.settle();
+    rig.press(rig.page(), "Mixer");
+    rig.set("Track 1 send to FX 2", 100);
+    rig.set("FX 2 Tube drive Drive", 100);
+    rig.set("FX 2 Tube drive Tone", 80);
+    rig.set("FX 2 Tube drive Volume", -12);
+    rig.press(rig.page(), "Mixer");
+    rig.exportTo(rig.wav);
+    CHECK(bytesOf(rig.wav) != bytesOf(without.wav));
+
+    Mixed later{savedAndOpened(rig.app.editor.song())};
+    later.exportTo(later.wav);
+    CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
+}
+
 TEST_CASE("a type of filter that only a newer version knows stays in the note, and the song sounds as without it")
 {
     const std::string cutoff{"effect.2.filter.cutoff"}, type{"effect.2.filter.type"}, notch{"notch"};
@@ -258,22 +286,33 @@ TEST_CASE("a sound through a gate from the mixer is over earlier in the exported
     without.exportTo(without.wav);
     const auto dry = readWav(without.wav);
 
-    Mixed unused{oneLongNote()};
-    REQUIRE(unused.app.workspace.change(setEffect(1, Gate{})));
-    unused.exportTo(unused.wav); // The effect is there, but no track goes through it.
-    CHECK(bytesOf(unused.wav) == bytesOf(without.wav));
-
+    bool isOnMaster = false;
+    SUBCASE("of a track")
+    {
+        Mixed unused{oneLongNote()};
+        REQUIRE(unused.app.workspace.change(setEffect(1, Gate{})));
+        unused.exportTo(unused.wav); // The effect is there, but no track goes through it.
+        CHECK(bytesOf(unused.wav) == bytesOf(without.wav));
+    }
+    SUBCASE("of Master")
+    {
+        isOnMaster = true;
+    }
+    const juce::String gate{isOnMaster ? "Master 1 Gate " : "FX 2 Gate "};
+    const int threshold = isOnMaster ? -23 : -14; // The same loudness, because 0 dB is 9 dB higher on Master.
     Mixed rig{oneLongNote()};
-    REQUIRE(rig.app.workspace.change(setEffect(1, Gate{})));
+    REQUIRE(rig.app.workspace.change(isOnMaster ? setMasterEffect(0, Gate{}) : setEffect(1, Gate{})));
     rig.settle();
     rig.press(rig.page(), "Mixer");
-    rig.set("Track 1 send to FX 2", 100);
-    rig.set("FX 2 Gate Threshold", -14);
-    rig.set("FX 2 Gate Attack", 3);
-    rig.set("FX 2 Gate Hold", 8);
-    rig.set("FX 2 Gate Release", 8);
-    CHECK(rig.app.editor.song().effects[1] ==
-          Effect{Gate{GateThreshold{-14}, GateAttack{4}, GateHold{30}, GateRelease{30}}});
+    if (!isOnMaster)
+        rig.set("Track 1 send to FX 2", 100);
+    rig.set(gate + "Threshold", threshold);
+    rig.set(gate + "Attack", 3);
+    rig.set(gate + "Hold", 8);
+    rig.set(gate + "Release", 8);
+    const Song& song = rig.app.editor.song();
+    CHECK((isOnMaster ? song.masterEffects[0] : song.effects[1]) ==
+          Effect{Gate{GateThreshold{threshold}, GateAttack{4}, GateHold{30}, GateRelease{30}}});
     rig.press(rig.page(), "Mixer");
     rig.exportTo(rig.wav);
 

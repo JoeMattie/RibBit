@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iterator>
 #include <numeric>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -234,9 +235,9 @@ Eq randomEq(Dice& dice)
     return eq;
 }
 
-void addRandomEffects(Dice& dice, Song& song)
+void fillAtRandom(Dice& dice, std::span<Effect> effects)
 {
-    for (Effect& effect : song.effects) {
+    for (Effect& effect : effects) {
         if (dice.oneIn(2))
             effect = NoEffect{};
         else if (dice.oneIn(2))
@@ -264,6 +265,11 @@ void addRandomEffects(Dice& dice, Song& song)
         else if (dice.oneIn(2))
             effect = randomEq(dice);
         else if (dice.oneIn(2))
+            effect = TubeDrive{.drive = TubeDriveAmount(dice.from(TubeDriveAmount::lowest, TubeDriveAmount::highest)),
+                .tone = TubeDriveTone(dice.from(TubeDriveTone::lowest, TubeDriveTone::highest)),
+                .volume = TubeDriveVolume(dice.from(TubeDriveVolume::lowest, TubeDriveVolume::highest)),
+                .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
             effect = Pumper{.sync = dice.oneIn(2),
                 .steps = PumperSteps(dice.from(PumperSteps::lowest, PumperSteps::highest)),
                 .speed = PumperSpeed(dice.from(PumperSpeed::lowest, PumperSpeed::highest)),
@@ -288,6 +294,19 @@ void addRandomEffects(Dice& dice, Song& song)
                 .volume = Volume(dice.from(0, 100)),
                 .isOn = dice.oneIn(2)};
     }
+}
+
+void addRandomEffects(Dice& dice, Song& song)
+{
+    fillAtRandom(dice, song.effects);
+    if (dice.oneIn(2))
+        fillAtRandom(dice, song.masterEffects);
+    if (dice.oneIn(3))
+        song.masterEffects[2] = Maximizer{
+            .loudness = MaximizerLoudness(dice.from(MaximizerLoudness::lowest, MaximizerLoudness::highest)),
+            .ceiling = MaximizerCeiling(dice.from(MaximizerCeiling::lowest, MaximizerCeiling::highest)),
+            .release = MaximizerRelease(dice.from(MaximizerRelease::lowest, MaximizerRelease::highest)),
+            .isOn = dice.oneIn(2)};
     for (TrackSettings& track : song.tracks)
         if (dice.oneIn(3))
             for (Volume& amount : track.sends)
@@ -506,6 +525,68 @@ std::string songWithCompressor()
         "release_ms": 678,
         "gain": 7.5
       })");
+}
+
+std::string songWithTubeDrive()
+{
+    return songWithEffect(tubeDriveVersion, R"("kind": "tube_drive",
+      "on": false,
+      "settings": {
+        "drive": 78,
+        "tone": 34,
+        "volume": -4.5
+      })");
+}
+
+std::string songWithMasterEffects()
+{
+    const auto numbered = [](int number) { return "\"formatVersion\": " + std::to_string(number); };
+    return with(with(songWithEffects(), numbered(effectsVersion), numbered(masterEffectsVersion)), R"("volume": 90
+  })",
+        R"("volume": 90,
+    "effects": [
+      {
+        "place": 2,
+        "kind": "filter",
+        "settings": {
+          "type": "high",
+          "cutoff": 45,
+          "resonance": 12
+        }
+      },
+      {
+        "place": 4,
+        "kind": "delay",
+        "on": false,
+        "settings": {
+          "left": 3,
+          "right": 5,
+          "repeats": 25,
+          "high_cut": 4321,
+          "volume": 19
+        }
+      }
+    ]
+  })");
+}
+
+std::string songWithMaximizer()
+{
+    return with(songWithMasterEffects(), R"("place": 2,
+        "kind": "filter",
+        "settings": {
+          "type": "high",
+          "cutoff": 45,
+          "resonance": 12
+        })",
+        R"("place": 1,
+        "kind": "maximizer",
+        "on": false,
+        "settings": {
+          "loudness": 9.5,
+          "ceiling": -3.0,
+          "release_ms": 234
+        })");
 }
 
 std::string songWithPumper()

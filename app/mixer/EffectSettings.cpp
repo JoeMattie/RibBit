@@ -4,6 +4,7 @@
 #include "EqView.h"
 #include "pedals/BoardEq.h"
 #include "pedals/GlassDelay.h"
+#include "pedals/HotRodDrive.h"
 #include "pedals/OceanReverb.h"
 #include "pedals/SharkCompressor.h"
 #include "pedals/StereoPumper.h"
@@ -288,7 +289,7 @@ EffectKind compressor()
         {
             {{setting<&Compressor::threshold>(
                 "threshold", "Threshold",
-                "Sounds that are louder than this get quieter. At 0 dB, a track fills its level meter",
+                "Sounds that are louder than this get quieter. At 0 dB, a track or the song fills its level meter",
                 wholeDecibels)}},
             {{setting<&Compressor::ratio>("ratio", "Ratio",
                                           "How much quieter they get. At 4:1, 4 dB over Threshold become 1 dB. At "
@@ -308,6 +309,25 @@ EffectKind compressor()
     kind.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
         return std::make_unique<CompressorView>(context);
     };
+    return kind;
+}
+
+EffectKind tubeDrive()
+{
+    EffectKind kind{
+        "Tube drive",
+        TubeDrive{},
+        {
+            {{setting<&TubeDrive::drive>(
+                "drive", "Drive", "From warm to really dirty. At 0%, the sound stays as it was", percent)}},
+            {{setting<&TubeDrive::tone>("tone", "Tone", "How bright the dirt is", percent)}},
+            {{setting<&TubeDrive::volume>(
+                "volume", "Volume", "How loud it comes out. More Drive alone hardly makes it louder", gainText)}},
+        },
+        "Tracks go through this effect"};
+    kind.width = hotRodDriveWidth;
+    kind.shortName = "Drive";
+    kind.pedal = hotRodDrive;
     return kind;
 }
 
@@ -376,17 +396,37 @@ EffectKind gate()
         {
             {{setting<&Gate::threshold>(
                 "threshold", "Threshold",
-                "You hear a track only while it is louder than this. At 0 dB, a track fills its level meter. "
+                "You hear a track or the song only once it is louder than this. The gate then stays open until the sound "
+                "has been 6 dB below this for as long as Hold says. At 0 dB, a track or the song fills its level meter. "
                 "If you turn a track down, turn this down with it",
                 wholeDecibels)}},
             {{duration<&Gate::attack>("attack_ms", "Attack", "How long the gate takes to open when a sound begins")}},
             {{duration<&Gate::hold>(
                 "hold_ms", "Hold",
-                "How long a track has to stay 6 dB below Threshold until the gate begins to close")}},
+                "How long the sound has to stay 6 dB below Threshold until the gate begins to close")}},
             {{duration<&Gate::release>("release_ms", "Release",
                                        "How long the gate takes to close, until nothing is left")}},
         },
         "Tracks go through this effect"};
+}
+
+EffectKind maximizer()
+{
+    EffectKind result{
+        "Maximizer",
+        Maximizer{},
+        {
+            {{setting<&Maximizer::loudness>(
+                "loudness", "Loudness",
+                "How much louder the song gets. Only the peaks that would get above Ceiling are held back", gainText)}},
+            {{setting<&Maximizer::ceiling>(
+                "ceiling", "Ceiling", "How loud the highest peaks can get, as they are in an export", gainText)}},
+            {{duration<&Maximizer::release>(
+                "release_ms", "Release",
+                "How long it takes to let go after a peak. A short one is louder and rougher, a long one is calmer")}},
+        }};
+    result.shortName = "Max";
+    return result;
 }
 
 EffectKind eq()
@@ -442,7 +482,8 @@ std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
 
 const std::vector<EffectKind>& effectKinds()
 {
-    static const std::vector<EffectKind> kinds{delay(), reverb(), filter(), eq(), compressor(), pumper(), gate()};
+    static const std::vector<EffectKind> kinds{delay(),     reverb(), filter(), eq(),       compressor(),
+                                               tubeDrive(), pumper(), gate(),   maximizer()};
     return kinds;
 }
 
@@ -507,6 +548,8 @@ bool isLit(const EffectButton& button, const Effect& effect)
 std::vector<const EffectControl*> controlsBehindEdit(const Effect& effect)
 {
     const auto* kind = kindOf(effect);
+    if (kind == nullptr)
+        return {};
     std::vector<const EffectControl*> behind;
     if (kind == nullptr) // A song can already have it, although there is no box for it yet.
         return behind;

@@ -61,10 +61,12 @@ HeardGate withinRanges(HeardGate gate)
 
 } // namespace
 
-GateEffect::GateEffect(double sampleRateToUse)
+GateEffect::GateEffect(double sampleRateToUse) : GateEffect(sampleRateToUse, fullLevel) {}
+
+GateEffect::GateEffect(double sampleRateToUse, float levelOfZero)
     : sampleRate(sampleRateToUse)
     , moveFrames(static_cast<int>(moveSeconds * sampleRateToUse))
-    , zeroDecibels(fullLevel)
+    , zeroDecibels(levelOfZero)
 {
     set(settings);
 }
@@ -73,7 +75,7 @@ void GateEffect::follow(const HeardGate& gate, const Amounts& amounts)
 {
     if (gate != settings)
         set(gate);
-    if (std::ranges::none_of(amountOf, isUsed)) // Nobody can hear a jump.
+    if (!isAnyUsed()) // Nobody can hear a jump.
         arrive();
     moveTo(amounts);
     isIn = true;
@@ -125,7 +127,7 @@ void GateEffect::set(const HeardGate& wanted)
 void GateEffect::letThrough(const TrackBlocks& tracks)
 {
     const int frames = tracks.front().frames();
-    for (int done = 0; done < frames && std::ranges::any_of(amountOf, isUsed); done += mostAtOnce) {
+    for (int done = 0; done < frames && isAnyUsed(); done += mostAtOnce) {
         const int count = std::min(mostAtOnce, frames - done);
         const Frames lines = nextLines(count);
         for (std::size_t track = 0; track < tracks.size(); ++track)
@@ -177,6 +179,11 @@ void GateEffect::startAfresh()
 {
     doors = {};
     threshold.arrive();
+}
+
+bool GateEffect::isAnyUsed() const
+{
+    return std::ranges::any_of(amountOf, isUsed);
 }
 
 bool GateEffect::isAtRest() const
