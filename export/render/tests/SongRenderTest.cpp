@@ -383,8 +383,13 @@ TEST_CASE("a render waits a moment for the tubes of a tube drive, and has every 
 {
     const Song dry = shortNoteInLastBlock();
     Song song = dry;
-    song.effects[0] = TubeDrive{.drive = TubeDriveAmount{100}};
-    song.tracks[0].sends[0] = Volume{100};
+    constexpr TubeDrive dirty{.drive = TubeDriveAmount{100}};
+    SUBCASE("in the rack")
+    {
+        song.effects[0] = dirty;
+        song.tracks[0].sends[0] = Volume{100};
+    }
+    SUBCASE("on Master") { song.masterEffects[0] = dirty; }
     checkEndMatchesPlayback(song, 48000);
     const auto sound = renderedLeft(song, 48000);
     CHECK(sound != renderedLeft(dry, 48000));

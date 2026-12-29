@@ -710,6 +710,17 @@ TEST_CASE("only a song with a tube drive gets its number, also beside an EQ")
     CHECK(has(textOfSong(song), numbered(eqVersion) + ","));
 }
 
+TEST_CASE("a tube drive on Master comes back from the file as it was, with the number of the effects there")
+{
+    Song song = opened(test::sampleSong()).song;
+    song.masterEffects[1] = TubeDrive{TubeDriveAmount{78}, TubeDriveTone{34}, TubeDriveVolume{-9}, false};
+    const std::string text = textOfSong(song);
+    CHECK(has(text, numbered(masterEffectsVersion) + ","));
+    const OpenedSong again = opened(text);
+    CHECK_FALSE(again.report.keepOriginal());
+    CHECK(again.song == song);
+}
+
 TEST_CASE("each half decibel of a tube drive comes back from the file as it was")
 {
     Song song = opened(test::songWithTubeDrive()).song;

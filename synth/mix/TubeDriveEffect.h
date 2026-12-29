@@ -31,11 +31,14 @@ public:
     /// Is at once where it was going. That clicks while anything sounds in it.
     void arrive();
 
-    /// Changes the tracks where they are.
+    /// Changes the tracks where they are. One that does not go through needs no samples.
     void letThrough(const TrackBlocks& tracks);
 
     /// All tracks are this much quieter from now on, and it makes them as dirty as before.
     void turnDown(float gain);
+
+    /// If not, nobody can hear what changes in it.
+    bool isAnyUsed() const;
 
     /// Whether nothing would come any more without a new sound.
     bool isSilent() const;

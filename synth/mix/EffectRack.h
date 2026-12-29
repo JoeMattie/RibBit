@@ -106,6 +106,9 @@ public:
         /// Nothing of what has gone through rings on. A compressor goes on squashing as it does.
         void forgetSound();
         void beginSteps() { eq.beginSteps(); }
+        /// Whether it bends what goes through. Two sounds that go through one by one then do not add up to what both
+        /// together would give.
+        bool bends() const { return tubeDrive.isAnyUsed(); }
         /// A compressor and a pumper hold no sound.
         bool isSilent() const { return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent(); }
         bool isAtRest() const { return isSilent() && compressor.isAtRest() && pumper.isAtRest(); }

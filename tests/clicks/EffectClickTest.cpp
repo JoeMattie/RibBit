@@ -540,6 +540,49 @@ TEST_CASE("nothing that happens to a Maximizer of Master clicks")
     }
 }
 
+/// Here the echoes go through it too, together with the notes.
+TEST_CASE("nothing that happens to a tube drive of Master clicks")
+{
+    constexpr TubeDrive dirty{.drive = TubeDriveAmount{60}, .tone = TubeDriveTone{40}};
+    Song song = songWithEchoes();
+    song.masterEffects[1] = dirty;
+    const auto turn = [&](const std::function<void(TubeDrive&)>& change) {
+        return edit([=](Song& edited) {
+            TubeDrive drive = dirty;
+            change(drive);
+            edited.masterEffects[1] = drive;
+        });
+    };
+    const auto goOver = [](const Song& next) {
+        return [=](Tape& tape) {
+            Song other = next;
+            other.identity = Identity();
+            tape.change(other);
+        };
+    };
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"drive to 100", turn([](TubeDrive& drive) { drive.drive = TubeDriveAmount{100}; })},
+        {"quiet", turn([](TubeDrive& drive) { drive.volume = TubeDriveVolume{TubeDriveVolume::lowest}; })},
+        {"off", turn([](TubeDrive& drive) { drive.isOn = false; })},
+        {"taken out", edit([](Song& edited) { edited.masterEffects[1] = NoEffect{}; })},
+        {"another one put in", edit([&](Song& edited) { edited.masterEffects[3] = dirty; })},
+        {"a delay instead", edit([](Song& edited) { edited.masterEffects[1] = usual; })},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"Stop", [](Tape& tape) { tape.player.stop(); }},
+        {"another song with one", goOver(song)},
+        {"another song without one", goOver(songWithEchoes())},
+    };
+    for (const int pitch : {36, 48}) {
+        CAPTURE(pitch);
+        for (const Named& each : all) {
+            CAPTURE(each.name);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
+        CHECK(worstClick(songWithEchoes(), turn([](TubeDrive&) {}), pitch) < limit);
+    }
+}
+
 TEST_CASE("nothing that happens to a filter clicks")
 {
     constexpr TrackFilter dark{.cutoff = Cutoff{400}, .resonance = Resonance{50}};

@@ -110,15 +110,27 @@ private:
             , maximizerOfSongBefore(rate, longestEnd)
         {
             leftovers.prepare(longestEnd);
+            endsGoingIn.prepare(longestEnd);
+            endsGoingInOfSongBefore.prepare(longestEnd);
         }
 
         bool isClosed() const { return entrance.isStill() && entrance.now() == 0; }
         bool hasEchoes() const { return !delay.isSilent() || !reverb.isSilent(); }
         bool isRinging() const
         {
-            return !passage.isSilent() || hasEchoes() || !leftovers.isEmpty() || !maximizer.isSilent();
+            return !endsGoingIn.isEmpty() || !passage.isSilent() || hasEchoes() || !leftovers.isEmpty()
+                || !maximizer.isSilent();
         }
+        bool isRingingOfSongBefore() const
+        {
+            return !endsGoingInOfSongBefore.isEmpty() || !passageOfSongBefore.isSilent()
+                || !maximizerOfSongBefore.isSilent();
+        }
+        /// Something that bends the sound gets an end together with what comes next. False when nothing does.
+        bool takeEnd(StereoBlock last);
 
+        Leftovers endsGoingIn; ///< See takeEnd().
+        Leftovers endsGoingInOfSongBefore;
         EffectRack::Passage passage;
         EffectRack::Passage passageOfSongBefore;
         std::size_t kind = 0; ///< Of its HeardEffect, by HeardEffect::index().
