@@ -5,6 +5,7 @@
 #include "../controls/WheelNotches.h"
 #include "EchoPlot.h"
 #include "LargeView.h"
+#include "PointInPlot.h"
 
 namespace iconsequence::mixer {
 
@@ -12,9 +13,10 @@ namespace iconsequence::mixer {
 //
 // It has four points. The first echo of a side stands at its time, and as tall as Volume, which both sides have in
 // common. The second one is as tall as Repeats leaves it. A point moves by as much as the hand does, but the first bit
-// in each direction does not count. So a tap moves nothing, and a drag to the side leaves Volume alone. A click with
-// the right button is for a point that an automation note changes.
-class EchoPicture final : public juce::Component, public juce::SettableTooltipClient {
+// in each direction does not count. So a tap moves nothing, and a drag to the side leaves Volume alone. The arrow keys
+// move the one that was pressed last by one step or 1%. A click with the right button is for a point that an automation
+// note changes.
+class EchoPicture final : public PictureWithPoints {
 public:
     enum class Point { left, right, repeatsOfLeft, repeatsOfRight };
     static constexpr std::array allPoints{Point::left, Point::right, Point::repeatsOfLeft, Point::repeatsOfRight};
@@ -66,6 +68,7 @@ private:
     bool isHeldBy(const juce::MouseEvent&) const;
     bool isInNote(Point point) const { return inNote[static_cast<size_t>(point)]; }
     Delay movedBy(juce::Point<float> distance) const;
+    void stepBy(juce::Point<int> way) override;
     void change(Point, const Delay&);
     void takeBack();
     void nameIt();
@@ -108,6 +111,7 @@ private:
     Kept kept;
     std::array<bool, allPoints.size()> inNote{};
 
+    Point chosen = Point::left; // For the arrow keys.
     std::optional<Held> held;
     EscapeWhileHeld escape{*this, [this] { takeBack(); }};
     WheelNotches notches;
