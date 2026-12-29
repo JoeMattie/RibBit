@@ -493,7 +493,8 @@ TEST_CASE("Escape closes the drawer first and the panel behind it next")
 {
     PageRig rig;
     rig.pressText("Mixer");
-    rig.openDrawer();
+    rig.options().onClick(); // The mixer covers it, so only a screen reader gets there.
+    REQUIRE(rig.isDrawerOpen());
     rig.type(escape);
     CHECK_FALSE(rig.isDrawerOpen());
     REQUIRE(partOf<LargePanel>(rig.page) != nullptr);

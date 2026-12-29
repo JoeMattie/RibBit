@@ -422,21 +422,19 @@ TEST_CASE("the buttons of the racks stand beside the list, and each of them lead
 TEST_CASE("another song that comes into view leaves the presets of the one before as they were")
 {
     PresetPage rig;
-    rig.openList();
-    rig.choose("Deep");
     rig.moveSlider("FX 5 Pumper Depth");
-    REQUIRE(rig.preset() == "Deep (changed)");
+    REQUIRE(rig.preset() == "On every beat (changed)");
     const auto first = rig.app.editor.song();
     auto other = first;
     other.identity = Identity{};
     other.effects[4] = defaultPreset(Pumper{}, "Fast").settings;
-    other.effectPresets.value = {};
     rig.openList();
     REQUIRE(rig.workspace.openSong(other).ok());
     rig.settle();
+    CHECK(rig.shown() == "FX 1 Delay");
     REQUIRE(rig.workspace.openSong(first).ok());
     rig.settle();
-    CHECK(rig.preset() == "Deep (changed)");
+    CHECK(rig.preset() == "On every beat (changed)");
 }
 
 TEST_CASE("beside the large picture of an EQ, the list takes only the place of its settings")
