@@ -115,9 +115,7 @@ TEST_CASE("every setting of the effects and every send changes on the first samp
         {"delay", "1"}, {"gate", "2"}, {"reverb", "3"}, {"eq", "4"}, {"compressor", "5"}, {"pumper", "6"},
         {"tube_drive", "7"}, {"filter", "8"}};
     for (const EffectControl& control : effectControls()) {
-        if (control.kind == "maximizer") // Only Master can have one.
-            continue;
-        if (control.kind == "amp") // No place is left for it here. The next test has one.
+        if (!places.contains(control.kind)) // The next test has it on Master.
             continue;
         const std::string place = places.at(control.kind);
         const int now = control.valueIn(song.effects[std::stoul(place) - 1]).value();
@@ -129,21 +127,6 @@ TEST_CASE("every setting of the effects and every send changes on the first samp
     CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()) - 2);
 }
 
-TEST_CASE("every setting of an amp changes on the first sample of its step in the same way")
-{
-    Song song = ringingSong();
-    song.effects[1] = Amp{.gain = AmpGain{80},
-        .bass = AmpBass{90},
-        .mid = AmpMid{10},
-        .treble = AmpTreble{90},
-        .volume = AmpVolume{6}};
-    song.tracks[0].sends[1] = Volume{100};
-    const std::vector<std::pair<std::string, ControlValue>> all{{"effect.2.amp.on", "off"}, {"effect.2.amp.gain", 30.0},
-        {"effect.2.amp.bass", 40.0}, {"effect.2.amp.mid", 70.0}, {"effect.2.amp.treble", 20.0},
-        {"effect.2.amp.volume", -4.5}};
-    CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()));
-}
-
 TEST_CASE("every setting of the effects of Master changes on the first sample of its step in the same way")
 {
     Eq eq;
@@ -153,6 +136,7 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
         Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}}, TrackFilter{},
         Maximizer{.loudness = MaximizerLoudness{40}},
         TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}}, Gate{},
+        Tremolo{.speed = TremoloSpeed{35}, .shape = TremoloShape{60}},
         Amp{.gain = AmpGain{80},
             .bass = AmpBass{90},
             .mid = AmpMid{10},
@@ -181,7 +165,22 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
         count += static_cast<int>(all.size());
     }
     CHECK(count == static_cast<int>(effectControlCount));
-    CHECK(heard == count - 2); // As in the rack.
+    CHECK(heard == count - 3); // As in the rack. A tremolo has two kinds of Speed, too.
+}
+
+TEST_CASE("every setting of an amp changes on the first sample of its step in the same way")
+{
+    Song song = ringingSong();
+    song.effects[1] = Amp{.gain = AmpGain{80},
+        .bass = AmpBass{90},
+        .mid = AmpMid{10},
+        .treble = AmpTreble{90},
+        .volume = AmpVolume{6}};
+    song.tracks[0].sends[1] = Volume{100};
+    const std::vector<std::pair<std::string, ControlValue>> all{{"effect.2.amp.on", "off"}, {"effect.2.amp.gain", 30.0},
+        {"effect.2.amp.bass", 40.0}, {"effect.2.amp.mid", 70.0}, {"effect.2.amp.treble", 20.0},
+        {"effect.2.amp.volume", -4.5}};
+    CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()));
 }
 
 TEST_CASE("every control of another oscillator changes in the same way, and a control of the whole sound changes for all")
