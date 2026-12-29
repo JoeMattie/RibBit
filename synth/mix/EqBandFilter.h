@@ -62,7 +62,7 @@ private:
         void forget();
         bool isSilent() const;
 
-        EqCoefficients beforeChange; ///< Of the type.
+        EqCoefficients beforeChange; ///< Of the type or the slope.
         EqCoefficients begin;        ///< Of this step
         EqCoefficients end;
 
@@ -80,7 +80,7 @@ private:
     SmoothGain tuning; ///< In octaves, as one hears it.
     SmoothGain gain;   ///< In decibels.
     SmoothGain width;  ///< Q in octaves.
-    SmoothGain change; ///< From 0 to 1 after another type was chosen.
+    SmoothGain change; ///< From 0 to 1 after another type or slope was chosen.
     std::size_t countBeforeChange = 0;
 
     std::array<Filter, EqFilters::most> filters;

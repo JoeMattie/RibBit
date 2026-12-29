@@ -12,12 +12,15 @@ using namespace iconsequence;
 namespace {
 
 using Type = EqBand::Type;
+using Slope = EqBand::Slope;
 
 /// An EQ in which only this band does anything.
-HeardEq onlyBand(std::size_t number, Type type, float hertz, float decibels, float q)
+HeardEq onlyBand(
+    std::size_t number, Type type, float hertz, float decibels, float q, Slope slope = Slope::of12)
 {
     HeardEq eq = asHeard(Eq{});
-    eq.bands[number] = {.type = type, .frequency = {hertz}, .gain = {decibels}, .q = {q}};
+    eq.bands[number] = {
+        .type = type, .frequency = {hertz}, .gain = {decibels}, .q = {q}, .slope = slope};
     return eq;
 }
 
@@ -28,6 +31,7 @@ double gainOf(const HeardEq& eq, double hertz, double sampleRate = 48000)
 
 constexpr std::array allTypes{Type::off, Type::bell, Type::lowPass, Type::highPass, Type::bandPass, Type::lowShelf,
     Type::highShelf};
+constexpr std::array allSlopes{Slope::of12, Slope::of24, Slope::of36, Slope::of48};
 
 } // namespace
 
@@ -35,12 +39,15 @@ TEST_CASE("the settings of a song are heard in decibels and with their decimals"
 {
     Eq eq;
     eq.bands[2] = {.type = Type::bell, .frequency = EqFrequency{440}, .gain = EqGain{-13}, .q = EqQ{25}};
+    eq.bands[3].slope = Slope::of36;
     eq.isOn = false;
     const HeardEq heard = asHeard(eq);
     CHECK(heard.bands[2].frequency.now == 440);
     CHECK(heard.bands[2].gain.now == -6.5f);
     CHECK(heard.bands[2].q.now == 2.5f);
     CHECK(heard.bands[4].type == Type::highShelf);
+    CHECK(heard.bands[3].slope == Slope::of36);
+    CHECK(heard.bands[4].slope == Slope::of12);
     CHECK_FALSE(heard.isOn);
 }
 
@@ -101,26 +108,78 @@ TEST_CASE("a band that is off changes no tone, whatever its settings are")
         CHECK(response.gainAt(2, hertz) == 0);
 }
 
-TEST_CASE("a band pass leaves its own tone as it is, is as wide as its Q says, and falls by 12 dB per octave on each side")
+TEST_CASE("a low pass and a high pass fall by their slope, and Q says at every slope how loud the tone at the frequency is")
+{
+    for (const Slope slope : allSlopes)
+        for (const Type type : {Type::lowPass, Type::highPass})
+            for (const double q : {0.3, 0.7071, 2.0, 10.0}) {
+                CAPTURE(decibelsPerOctave(slope));
+                CAPTURE(static_cast<int>(type));
+                CAPTURE(q);
+                const EqResponse response(onlyBand(1, type, 700, 18, static_cast<float>(q), slope), 48000);
+                const double outwards = type == Type::lowPass ? 2 : 0.5;
+                const auto gainAway = [&](double octaves) {
+                    return response.gainAt(700 * std::pow(outwards, octaves));
+                };
+                CHECK(std::abs(gainAway(0) - 20 * std::log10(q)) < 0.01);
+                CHECK(std::abs(gainAway(2) - gainAway(3) - decibelsPerOctave(slope)) < 1.6);
+                CHECK(std::abs(gainAway(-4)) < 0.6); // What stays is as loud as before.
+            }
+}
+
+TEST_CASE("without resonance, a pass is even up to its frequency, and more so the steeper it is")
+{
+    for (const Type type : {Type::lowPass, Type::highPass}) {
+        CAPTURE(static_cast<int>(type));
+        const double inwards = type == Type::lowPass ? 0.5 : 2;
+        double before = -0.3;
+        for (const Slope slope : allSlopes) {
+            CAPTURE(decibelsPerOctave(slope));
+            const HeardEq eq = onlyBand(3, type, 700, 0, 0.7071f, slope);
+            for (double hertz = 20; hertz < 20000; hertz *= 1.05)
+                CHECK(gainOf(eq, hertz) < 0.001);
+            const double oneOctaveInside = gainOf(eq, 700 * inwards);
+            CHECK(oneOctaveInside > before);
+            before = oneOctaveInside;
+        }
+    }
+}
+
+TEST_CASE("a slope counts for nothing in a bell, a shelf and a band that is off")
+{
+    for (const Type type : {Type::off, Type::bell, Type::lowShelf, Type::highShelf}) {
+        CAPTURE(static_cast<int>(type));
+        const EqResponse usual(onlyBand(2, type, 700, 9, 1.5f), 48000);
+        const EqResponse other(onlyBand(2, type, 700, 9, 1.5f, Slope::of48), 48000);
+        for (const double hertz : {30.0, 350.0, 700.0, 1400.0, 12000.0})
+            CHECK(other.gainAt(hertz) == usual.gainAt(hertz));
+    }
+}
+
+TEST_CASE("a band pass leaves its own tone as it is, is as wide as its Q says, and falls by its slope on each side")
 {
     for (const double rate : {44100.0, 48000.0, 96000.0})
         for (const double middle : {60.0, 1000.0})
-            for (const double q : {0.3, 0.7, 1.0, 4.0, 10.0}) {
-                CAPTURE(rate);
-                CAPTURE(middle);
-                CAPTURE(q);
-                const HeardEq eq = onlyBand(3, Type::bandPass, static_cast<float>(middle), 18, static_cast<float>(q));
-                const auto gainAt = [&](double hertz) { return gainOf(eq, hertz, rate); };
-                CHECK(std::abs(gainAt(middle)) < 0.001); // The gain does not count.
-                const double upper = middle * (1 / q + std::sqrt(1 / (q * q) + 4)) / 2;
-                const double lower = middle * middle / upper;
-                CHECK(upper - lower == doctest::Approx(middle / q));
-                CHECK(gainAt(lower) == doctest::Approx(-3).epsilon(0.05));
-                CHECK(gainAt(upper) == doctest::Approx(-3).epsilon(0.05));
-                CHECK(gainAt(lower / 8) - gainAt(lower / 16) == doctest::Approx(12).epsilon(0.03));
-                if (upper < 1500) // Further up, half of the sample rate is near.
-                    CHECK(gainAt(upper * 4) - gainAt(upper * 8) == doctest::Approx(12).epsilon(0.05));
-            }
+            for (const double q : {0.3, 0.7, 1.0, 4.0, 10.0})
+                for (const Slope slope : allSlopes) {
+                    CAPTURE(rate);
+                    CAPTURE(middle);
+                    CAPTURE(q);
+                    CAPTURE(decibelsPerOctave(slope));
+                    const HeardEq eq
+                        = onlyBand(3, Type::bandPass, static_cast<float>(middle), 18, static_cast<float>(q), slope);
+                    const auto gainAt = [&](double hertz) { return gainOf(eq, hertz, rate); };
+                    CHECK(std::abs(gainAt(middle)) < 0.001); // The gain does not count.
+                    const double upper = middle * (1 / q + std::sqrt(1 / (q * q) + 4)) / 2;
+                    const double lower = middle * middle / upper;
+                    CHECK(upper - lower == doctest::Approx(middle / q));
+                    CHECK(gainAt(lower) == doctest::Approx(-3).epsilon(0.05));
+                    CHECK(gainAt(upper) == doctest::Approx(-3).epsilon(0.05));
+                    const auto itsSlope = doctest::Approx(decibelsPerOctave(slope)).epsilon(0.08);
+                    CHECK(gainAt(lower / 4) - gainAt(lower / 8) == itsSlope);
+                    if (upper < 1500) // Further up, half of the sample rate is near.
+                        CHECK(gainAt(upper * 4) - gainAt(upper * 8) == itsSlope);
+                }
 }
 
 TEST_CASE("the bands add up")
@@ -150,6 +209,23 @@ TEST_CASE("a high band sounds alike at 44.1 and at 96 kHz")
             }
 }
 
+TEST_CASE("a steep pass sounds alike at 44.1 and at 96 kHz as far as one hears what is left")
+{
+    for (const Type type : {Type::lowPass, Type::highPass, Type::bandPass})
+        for (const Slope slope : allSlopes)
+            for (const float hertzOfBand : {8000.0f, 12000.0f}) {
+                CAPTURE(static_cast<int>(type));
+                CAPTURE(decibelsPerOctave(slope));
+                CAPTURE(hertzOfBand);
+                const HeardEq eq = onlyBand(2, type, hertzOfBand, 0, 1, slope);
+                double furthest = 0;
+                for (double hertz = 20; hertz < 16000; hertz *= 1.05)
+                    if (gainOf(eq, hertz, 96000) > -40)
+                        furthest = std::max(furthest, std::abs(gainOf(eq, hertz, 44100) - gainOf(eq, hertz, 96000)));
+                CHECK(furthest < 1.5);
+            }
+}
+
 TEST_CASE("every setting gives a stable filter, at any sample rate")
 {
     std::mt19937 dice(1);
@@ -163,8 +239,10 @@ TEST_CASE("every setting gives a stable filter, at any sample rate")
                 const double decibels = static_cast<double>(dice() % 73) / 2 - 18;
                 const double hertz = from(20, 20000); // Not in the call, where each compiler has an order of its own.
                 const double q = from(0.3, 10);
-                const EqFilters filters = designEqBand(type, hertz, decibels, q, rate);
-                unstable += filters.count == filterCountOf(type) ? 0 : 1;
+                const Slope slope = allSlopes[dice() % allSlopes.size()];
+                const EqFilters filters = designEqBand(
+                    {.type = type, .hertz = hertz, .decibels = decibels, .q = q, .slope = slope}, rate);
+                unstable += filters.count == filterCountOf(type, slope) ? 0 : 1;
                 for (std::size_t number = 0; number < filters.count; ++number) {
                     const EqCoefficients& filter = filters.all[number];
                     const bool isStable = filter.tuning > 0 && filter.damping > 0 && std::isfinite(filter.tuning)

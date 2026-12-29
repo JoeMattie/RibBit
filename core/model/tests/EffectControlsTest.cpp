@@ -126,6 +126,38 @@ TEST_CASE("a note can give each type to each band of an EQ, and the other bands 
     }
 }
 
+TEST_CASE("a note can give each slope to each band of an EQ, whatever type it has")
+{
+    using Slope = EqBand::Slope;
+    const std::vector<std::pair<Slope, std::string>> all{
+        {Slope::of12, "12"}, {Slope::of24, "24"}, {Slope::of36, "36"}, {Slope::of48, "48"}};
+    for (std::size_t band = 0; band < Eq::bandCount; ++band) {
+        CAPTURE(band);
+        const std::string setting = "band." + std::to_string(band + 1) + ".slope";
+        const EffectControl& control = effectControls()[findEffectControl("eq", setting).value()];
+        CHECK(control.words.size() == all.size());
+        for (const auto& [slope, word] : all) {
+            CAPTURE(word);
+            CHECK(std::to_string(decibelsPerOctave(slope)) == word);
+            Eq expected;
+            expected.bands[band].slope = slope;
+            Effect changed = Eq{};
+            control.write(changed, control.from(ControlValue(word)).value());
+            CHECK(changed == Effect{expected});
+            CHECK(control.stored(control.valueIn(changed).value()) == ControlValue(word));
+        }
+    }
+}
+
+TEST_CASE("only the passes have a slope")
+{
+    using Type = EqBand::Type;
+    for (const Type type : {Type::lowPass, Type::highPass, Type::bandPass})
+        CHECK(hasSlope(type));
+    for (const Type type : {Type::off, Type::bell, Type::lowShelf, Type::highShelf})
+        CHECK_FALSE(hasSlope(type));
+}
+
 TEST_CASE("a bell and the shelves have a gain, and no other type has one")
 {
     using Type = EqBand::Type;

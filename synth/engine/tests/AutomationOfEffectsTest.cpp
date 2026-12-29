@@ -54,8 +54,8 @@ TEST_CASE("every setting of the effects and how much goes through them is change
         all.emplace_back("effect." + place + "." + std::string(control.kind) + "." + std::string(control.setting),
             control.stored(control.words.size() == 2 ? 1 - now : middle));
     }
-    // Gap in steps counts only with Sync, and Speed in hertz only without.
-    CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()) - 2);
+    // Gap in steps counts only with Sync, and Speed in hertz only without. A Bell has no slope.
+    CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()) - 2 - Eq::bandCount);
 }
 
 TEST_CASE("every setting of the effects of Master changes on the first sample of its step in the same way")
@@ -97,7 +97,7 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
         count += static_cast<int>(all.size());
     }
     CHECK(count == static_cast<int>(effectControlCount));
-    CHECK(heard == count - 3); // As in the rack. A tremolo has two kinds of Speed, too.
+    CHECK(heard == count - 3 - Eq::bandCount); // As in the rack. A tremolo has two kinds of Speed, too.
 }
 
 TEST_CASE("every setting of an amp changes on the first sample of its step in the same way")
@@ -129,5 +129,24 @@ TEST_CASE("a note gives a band of an EQ any type, and each sounds as if a hand h
         song.tracks[1].sends[0] = Volume{100};
         const std::string control = "effect.1.eq.band." + std::to_string(band + 1) + ".type";
         CHECK(heardWhenChanged(song, {{control, type}, {"master." + control, type}}) == 2);
+    }
+}
+
+TEST_CASE("a note gives a pass of an EQ another slope, and that sounds as if a hand had done it")
+{
+    using Type = EqBand::Type;
+    const std::vector<std::pair<Type, std::string>> all{
+        {Type::lowPass, "24"}, {Type::highPass, "36"}, {Type::bandPass, "48"}, {Type::bandPass, "12"}};
+    for (std::size_t band = 0; band < all.size(); ++band) {
+        const auto& [type, slope] = all[band];
+        CAPTURE(slope);
+        Eq eq;
+        eq.bands[band] = {.type = type, .frequency = EqFrequency{800}};
+        eq.bands[band].slope = slope == "12" ? EqBand::Slope::of36 : EqBand::Slope::of12;
+        Song song = ringingSong();
+        song.effects[0] = song.masterEffects[0] = eq;
+        song.tracks[1].sends[0] = Volume{100};
+        const std::string control = "effect.1.eq.band." + std::to_string(band + 1) + ".slope";
+        CHECK(heardWhenChanged(song, {{control, slope}, {"master." + control, slope}}) == 2);
     }
 }

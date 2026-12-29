@@ -582,7 +582,7 @@ juce::String gainText(int halfDecibels)
 const EffectSetting* sliderFor(const EffectControl& control)
 {
     for (const auto& band : eqBandSettings()) // First, because the names are shorter on the pedal.
-        for (const auto* setting : {&band.type, &band.frequency, &band.gain, &band.q})
+        for (const auto* setting : {&band.type, &band.frequency, &band.gain, &band.q, &band.slope})
             if (control.valueIn(Eq{}) && control.setting == setting->id)
                 return setting;
     for (const auto& kind : effectKinds())

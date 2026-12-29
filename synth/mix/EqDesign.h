@@ -27,16 +27,25 @@ struct EqCoefficients {
 
 /// What a band does to the sound: it goes through these filters, one after another.
 struct EqFilters {
-    static constexpr std::size_t most = 2;
+    static constexpr std::size_t most = 8;
 
     std::array<EqCoefficients, most> all{};
     std::size_t count = 0;
 };
 
-/// How many filters a band of this type has.
-std::size_t filterCountOf(EqBand::Type type);
+/// What a band is set to at one moment. As in HeardEqBand, what its type does not have counts for nothing.
+struct EqShape {
+    EqBand::Type type;
+    double hertz;
+    double decibels;
+    double q;
+    EqBand::Slope slope = EqBand::Slope::of12;
+};
 
-EqFilters designEqBand(EqBand::Type type, double hertz, double decibels, double q, double sampleRate);
+/// How many filters such a band has.
+std::size_t filterCountOf(EqBand::Type type, EqBand::Slope slope);
+
+EqFilters designEqBand(const EqShape& shape, double sampleRate);
 
 /// The same for an effect that needs a single filter. Not for a Band pass, which is two of them.
 EqCoefficients designFilter(EqBand::Type type, double hertz, double decibels, double q, double sampleRate);

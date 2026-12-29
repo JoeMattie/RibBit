@@ -358,6 +358,7 @@ TEST_CASE("a right click on a purple point takes its whole band out of the note,
     all["effect.4.eq.band.3.frequency"] = 1500.0;
     all["effect.4.eq.band.3.gain"] = -6.0;
     all["effect.4.eq.band.3.q"] = 3.0;
+    all["effect.4.eq.band.3.slope"] = std::string{"36"};
     for (const bool isArmed : {false, true}) {
         CAPTURE(isArmed);
         EqWithNote rig{all, isArmed};

@@ -6,8 +6,8 @@ namespace iconsequence::mixer {
 // What the point of a band stands for.
 static LargeView::Settings settingsOf(int band)
 {
-    const auto& [type, frequency, gain, q] = eqBandSettings()[static_cast<size_t>(band)];
-    return {type.id, frequency.id, gain.id, q.id};
+    const auto& [type, frequency, gain, q, slope] = eqBandSettings()[static_cast<size_t>(band)];
+    return {type.id, frequency.id, gain.id, q.id, slope.id};
 }
 
 EqView::EqView(AppContext& context) : tones(context)

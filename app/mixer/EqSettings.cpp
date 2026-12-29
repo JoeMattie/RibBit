@@ -164,12 +164,35 @@ EffectSetting widthOfBand(const char* id)
     return setting;
 }
 
+template <size_t number>
+EffectSetting slopeOfBand(const char* id)
+{
+    EffectSetting setting{
+        id,
+        "Slope",
+        "How steeply the tones beyond the frequency get quieter",
+        0,
+        static_cast<int>(EqBand::Slope::of48),
+        [](const Effect& effect) { return static_cast<int>(bandIn<number>(effect).slope); },
+        [](Effect& effect, int place) { bandIn<number>(effect).slope = static_cast<EqBand::Slope>(place); },
+        [](int place) { return juce::String(decibelsPerOctave(static_cast<EqBand::Slope>(place))) + " dB/oct"; }};
+    setting.counts = [](const Effect& effect) { return hasSlope(bandIn<number>(effect).type); };
+    setting.explanationNow = [](const Effect& effect) -> juce::String {
+        const auto type = bandIn<number>(effect).type;
+        if (hasSlope(type))
+            return "How steeply the tones beyond the frequency get quieter.";
+        return isBandOn<number>(effect) ? "A " + textOf(type) + " has no Slope. A Pass has one." : whileOff;
+    };
+    return setting;
+}
+
 // The names are those of the settings in automation notes.
 template <size_t number>
-EqBandSettings settingsOf(const char* type, const char* frequency, const char* gain, const char* width)
+EqBandSettings settingsOf(const char* type, const char* frequency, const char* gain, const char* width,
+                          const char* slope)
 {
     return {typeOfBand<number>(type), frequencyOfBand<number>(frequency), gainOfBand<number>(gain),
-            widthOfBand<number>(width)};
+            widthOfBand<number>(width), slopeOfBand<number>(slope)};
 }
 
 // On the pedal, a slider that does nothing says "off".
@@ -193,11 +216,12 @@ EffectRow bandsInRow(std::index_sequence<number...>)
 
 const std::array<EqBandSettings, Eq::bandCount>& eqBandSettings()
 {
-    static const std::array all{settingsOf<0>("band.1.type", "band.1.frequency", "band.1.gain", "band.1.q"),
-                                settingsOf<1>("band.2.type", "band.2.frequency", "band.2.gain", "band.2.q"),
-                                settingsOf<2>("band.3.type", "band.3.frequency", "band.3.gain", "band.3.q"),
-                                settingsOf<3>("band.4.type", "band.4.frequency", "band.4.gain", "band.4.q"),
-                                settingsOf<4>("band.5.type", "band.5.frequency", "band.5.gain", "band.5.q")};
+    static const std::array all{
+        settingsOf<0>("band.1.type", "band.1.frequency", "band.1.gain", "band.1.q", "band.1.slope"),
+        settingsOf<1>("band.2.type", "band.2.frequency", "band.2.gain", "band.2.q", "band.2.slope"),
+        settingsOf<2>("band.3.type", "band.3.frequency", "band.3.gain", "band.3.q", "band.3.slope"),
+        settingsOf<3>("band.4.type", "band.4.frequency", "band.4.gain", "band.4.q", "band.4.slope"),
+        settingsOf<4>("band.5.type", "band.5.frequency", "band.5.gain", "band.5.q", "band.5.slope")};
     return all;
 }
 

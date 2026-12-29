@@ -150,12 +150,28 @@ EqCoefficients louderBy(const EqCoefficients& filter, float times)
         times * filter.lowShare};
 }
 
-/// A high pass and a low pass with the same Q, one below the frequency and one just as far above it. They stand so that
-/// the tones between them are as even as can be (Butterworth) and 3 dB softer at two edges. From one edge to the other
-/// it is `hertz` / `q`.
-EqFilters designBandPass(double hertz, double q, double sampleRate)
+/// The more filters, the steeper. Each takes an equal part of the resonance. So the tone at the frequency gets as loud
+/// as Q says at every slope, and with a Q of 0.7 the tones that stay are as even as can be (Butterworth).
+EqFilters designPass(const EqShape& shape, double sampleRate)
 {
-    const std::complex<double> half = std::polar(1.0, 0.75 * std::numbers::pi) / (2 * q);
+    EqFilters filters{.count = filterCountOf(shape.type, shape.slope)};
+    const auto count = static_cast<double>(filters.count);
+    const double resonance = std::pow(std::numbers::sqrt2 * shape.q, 1 / count);
+    for (std::size_t number = 0; number < filters.count; ++number) {
+        const double angle = std::numbers::pi * (2 * static_cast<double>(number) + 1) / (4 * count);
+        // Rounding must not change how the songs from before there were slopes sound.
+        const double q = filters.count == 1 ? shape.q : resonance / (2 * std::sin(angle));
+        filters.all[number]
+            = stable(matched({.type = shape.type, .hertz = shape.hertz, .decibels = 0, .q = q}, sampleRate));
+    }
+    return filters;
+}
+
+/// A high pass and a low pass with the same Q, one below the frequency and one just as far above it. `angle` is where
+/// the low pass that this pair comes from has its pole.
+std::array<EqCoefficients, 2> bothSides(double angle, double hertz, double q, double sampleRate)
+{
+    const std::complex<double> half = std::polar(1.0, angle) / (2 * q);
     const std::complex<double> pole = half + std::sqrt(half * half - 1.0);
     const double away = std::abs(pole);
     const double ownQ = away / (-2 * pole.real());
@@ -170,7 +186,22 @@ EqFilters designBandPass(double hertz, double q, double sampleRate)
     // the two could be very loud.
     const double lift = std::abs(responseAt(below, hertz, sampleRate) * responseAt(above, hertz, sampleRate));
     const auto share = static_cast<float>(1 / std::sqrt(lift));
-    return {.all = {louderBy(below, share), louderBy(above, share)}, .count = 2};
+    return {louderBy(below, share), louderBy(above, share)};
+}
+
+/// The tones in the middle are as even as can be (Butterworth) and 3 dB softer at two edges. From one edge to the other
+/// it is the frequency divided by Q, at every slope.
+EqFilters designBandPass(const EqShape& shape, double sampleRate)
+{
+    EqFilters filters{.count = filterCountOf(shape.type, shape.slope)};
+    const auto count = static_cast<double>(filters.count);
+    for (std::size_t number = 0; number < filters.count; number += 2) {
+        const double angle = std::numbers::pi * (static_cast<double>(number) + count + 1) / (2 * count);
+        const auto [below, above] = bothSides(angle, shape.hertz, shape.q, sampleRate);
+        filters.all[number] = below;
+        filters.all[number + 1] = above;
+    }
+    return filters;
 }
 
 } // namespace
@@ -189,25 +220,37 @@ float EqCoefficients::mostLift() const
     return std::max({1.0f, std::abs(inputShare), std::abs(inputShare + lowShare), atItsFrequency});
 }
 
-std::size_t filterCountOf(EqBand::Type type)
+std::size_t filterCountOf(EqBand::Type type, EqBand::Slope slope)
 {
-    return type == Type::off ? 0 : type == Type::bandPass ? 2 : 1;
+    if (!hasSlope(type))
+        return type == Type::off ? 0 : 1;
+    const auto onOneSide = static_cast<std::size_t>(decibelsPerOctave(slope) / 12); // 12 dB for each filter.
+    return type == Type::bandPass ? 2 * onOneSide : onOneSide;
 }
 
-EqFilters designEqBand(EqBand::Type type, double hertz, double decibels, double q, double sampleRate)
+EqFilters designEqBand(const EqShape& wanted, double sampleRate)
 {
-    if (type == Type::off)
+    EqShape shape = wanted;
+    shape.hertz = std::min(wanted.hertz, highestTuning * sampleRate);
+    switch (shape.type) {
+    case Type::off:
         return {};
-    const double possible = std::min(hertz, highestTuning * sampleRate);
-    if (type == Type::bandPass)
-        return designBandPass(possible, q, sampleRate);
-    return {.all = {stable(matched({.type = type, .hertz = possible, .decibels = decibels, .q = q}, sampleRate))},
-        .count = 1};
+    case Type::lowPass:
+    case Type::highPass:
+        return designPass(shape, sampleRate);
+    case Type::bandPass:
+        return designBandPass(shape, sampleRate);
+    case Type::bell:
+    case Type::lowShelf:
+    case Type::highShelf:
+        break;
+    }
+    return {.all = {stable(matched({shape.type, shape.hertz, shape.decibels, shape.q}, sampleRate))}, .count = 1};
 }
 
 EqCoefficients designFilter(EqBand::Type type, double hertz, double decibels, double q, double sampleRate)
 {
-    return designEqBand(type, hertz, decibels, q, sampleRate).all.front();
+    return designEqBand({.type = type, .hertz = hertz, .decibels = decibels, .q = q}, sampleRate).all.front();
 }
 
 double gainAt(const EqCoefficients& filter, double hertz, double sampleRate)
@@ -219,7 +262,12 @@ EqResponse::EqResponse(const HeardEq& eq, double sampleRateToUse)
     : sampleRate(sampleRateToUse)
 {
     std::ranges::transform(eq.bands, bands.begin(), [&](const HeardEqBand& band) {
-        return designEqBand(band.type, band.frequency.now, band.gain.now, band.q.now, sampleRate);
+        return designEqBand({.type = band.type,
+                                .hertz = band.frequency.now,
+                                .decibels = band.gain.now,
+                                .q = band.q.now,
+                                .slope = band.slope},
+            sampleRate);
     });
 }
 

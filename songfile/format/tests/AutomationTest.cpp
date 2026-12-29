@@ -257,7 +257,8 @@ TEST_CASE("the types of a band that older apps can have in a note keep their nam
         {"master.effect.4.eq.band.5.type", "high_pass", "high_pass", eqTypesVersion},
         {"master.effect.4.eq.band.5.type", "low_shelf", "low_shelf", eqTypesVersion},
         {"effect.8.eq.band.3.type", "bell", "bell", eqTypesVersion}, // No older app has this control.
-        {"effect.8.eq.band.3.type", "low_shelf", "low_shelf", eqTypesVersion}};
+        {"effect.8.eq.band.3.type", "low_shelf", "low_shelf", eqTypesVersion},
+        {"effect.8.eq.band.1.slope", "48", "48", eqTypesVersion}};
     for (const Case& each : all) {
         CAPTURE(each.control);
         CAPTURE(each.word);

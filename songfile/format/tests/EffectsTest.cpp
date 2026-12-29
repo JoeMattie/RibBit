@@ -752,6 +752,38 @@ TEST_CASE("each band of an EQ comes back with each type, and only a type that ol
     CHECK(songFile.version >= eqTypesVersion);
 }
 
+TEST_CASE("each slope of a band comes back, and only another one than 12 is in the file and needs a new number")
+{
+    using Slope = EqBand::Slope;
+    const std::vector<std::pair<Slope, std::string>> all{
+        {Slope::of12, ""}, {Slope::of24, "24"}, {Slope::of36, "36"}, {Slope::of48, "48"}};
+    for (const auto& [slope, number] : all)
+        for (std::size_t band = 0; band < Eq::bandCount; ++band) { // A Bell keeps its slope for later.
+            CAPTURE(number);
+            CAPTURE(band);
+            Song song = opened(test::songWithEq()).song;
+            std::get<Eq>(song.effects[7]).bands[band].slope = slope;
+            const std::string text = textOfSong(song);
+            const OpenedSong again = opened(text);
+            CHECK_FALSE(again.report.keepOriginal());
+            CHECK(again.song == song);
+            CHECK(has(text, "\"slope\"") == !number.empty());
+            CHECK(has(text, "\"slope\": " + number + "\n") == !number.empty());
+            CHECK(has(text, numbered(number.empty() ? eqVersion : eqTypesVersion) + ","));
+        }
+}
+
+TEST_CASE("a slope that no band has counts as 12")
+{
+    const OpenedSong good = opened(test::songWithEq());
+    for (const std::string wrong : {"13", "0", "-24", "24.5", "1e300", "\"24\"", "null", "[]"}) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithEq(), "\"q\": 1.3", "\"q\": 1.3, \"slope\": " + wrong));
+        CHECK(song.report.repairs.kept() == Lines{"FX 8, band 2: slope"});
+        CHECK(song.song == good.song);
+    }
+}
+
 TEST_CASE("an EQ on Master with a new type gives the song the new number too")
 {
     Song song = opened(test::songWithMasterEffects()).song;

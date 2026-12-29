@@ -26,7 +26,8 @@ HeardEqBand heldWithin(const HeardEqBand& band)
     return {.type = band.type,
         .frequency = heldWithin(band.frequency, EqFrequency::lowest, EqFrequency::highest),
         .gain = heldWithin(band.gain, EqGain::lowest / 2.0f, EqGain::highest / 2.0f),
-        .q = heldWithin(band.q, EqQ::lowest / 10.0f, EqQ::highest / 10.0f)};
+        .q = heldWithin(band.q, EqQ::lowest / 10.0f, EqQ::highest / 10.0f),
+        .slope = hasSlope(band.type) ? band.slope : EqBand::Slope::of12}; // What nobody hears sets nothing in motion.
 }
 
 /// A shelf, a low pass and a high pass lift the tones at their edge by about Q.
@@ -57,7 +58,7 @@ void EqBandFilter::follow(const HeardEqBand& asked, bool atOnce)
     const HeardEqBand wanted = heldWithin(asked);
     if (wanted != settings) {
         const bool isUnheard = settings.type == EqBand::Type::off && change.isStill(); // So nobody can hear a jump.
-        const bool areOtherFilters = wanted.type != settings.type;
+        const bool areOtherFilters = wanted.type != settings.type || wanted.slope != settings.slope;
         if (areOtherFilters) {
             countBeforeChange = filtersInUse();
             for (Filter& filter : filters)
@@ -113,16 +114,21 @@ bool EqBandFilter::changesSound() const
     return settings.type != EqBand::Type::off;
 }
 
-/// While the type changes, one of the two may have more filters than the other.
+/// While the type or the slope changes, one of the two may have more filters than the other.
 std::size_t EqBandFilter::filtersInUse() const
 {
-    const std::size_t count = filterCountOf(settings.type);
+    const std::size_t count = filterCountOf(settings.type, settings.slope);
     return change.isStill() ? count : std::max(count, countBeforeChange);
 }
 
 EqFilters EqBandFilter::design(double octaves, double decibels, double octavesOfQ) const
 {
-    return designEqBand(settings.type, std::exp2(octaves), decibels, std::exp2(octavesOfQ), sampleRate);
+    return designEqBand({.type = settings.type,
+                            .hertz = std::exp2(octaves),
+                            .decibels = decibels,
+                            .q = std::exp2(octavesOfQ),
+                            .slope = settings.slope},
+        sampleRate);
 }
 
 /// Or they would slide from wherever they stood when they were last in use.
@@ -133,7 +139,7 @@ void EqBandFilter::tuneThoseThatComeIn()
         filters[number].end = wanted.all[number].unheard();
 }
 
-/// A filter that only one of the two types has comes in or goes out, and stands still meanwhile.
+/// A filter that only one of the two has comes in or goes out, and stands still meanwhile.
 void EqBandFilter::goTo(const EqFilters& wanted, float shareOfChange)
 {
     for (std::size_t number = 0; number < filters.size(); ++number) {

@@ -87,6 +87,18 @@ Number readParts(FieldReader& fields, std::string_view name, Number fallback, do
     return Number(static_cast<int>(parts));
 }
 
+/// One that this app does not have counts as a new band's.
+EqBand::Slope readSlope(FieldReader& fields)
+{
+    using Slope = EqBand::Slope;
+    const auto number = fields.any("slope").number();
+    for (const Slope slope : {Slope::of12, Slope::of24, Slope::of36, Slope::of48})
+        if (number == decibelsPerOctave(slope))
+            return slope;
+    fields.markRepaired("slope");
+    return EqBand{}.slope;
+}
+
 /// Reads the parts of a song file one after the other. It keeps the song within limits while it reads, so
 /// that a small file cannot make a huge song.
 class SongReader {
@@ -524,7 +536,7 @@ Eq SongReader::readEq(const std::string& part, JsonValue source)
 /// `number` counts from 0.
 void SongReader::readEqBand(EqBand& band, std::size_t number, const std::string& part, JsonValue source)
 {
-    FieldReader fields(source, {"type", "frequency", "gain", "q"});
+    FieldReader fields(source, {"type", "frequency", "gain", "q", "slope"});
     const JsonValue name = fields.any("type");
     const auto type = typeFromFile(name.text().value_or(""), number);
     if (name.exists() && !type)
@@ -533,6 +545,8 @@ void SongReader::readEqBand(EqBand& band, std::size_t number, const std::string&
     band.frequency = fields.bounded("frequency", band.frequency);
     band.gain = readParts(fields, "gain", band.gain, 2);
     band.q = readParts(fields, "q", band.q, 10);
+    if (fields.has("slope"))
+        band.slope = readSlope(fields);
     notes.add(part, fields);
 }
 
