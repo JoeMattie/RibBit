@@ -26,9 +26,11 @@ iconsequence_app_test(controls SOURCES
     SelectedNoteTest.cpp
     SelectionAfterChordTest.cpp
     ShelfHotkeysTest.cpp
+    ShortMessageTest.cpp
     SilentNotesTest.cpp
     TimeGoesByTest.cpp
     TogglesTest.cpp
+    TooltipsTest.cpp
     TrackLockTest.cpp
     TwoRowKeyboardTest.cpp
     TwoSongsTest.cpp

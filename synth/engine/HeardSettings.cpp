@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace iconsequence {
@@ -38,9 +39,17 @@ std::size_t indexOf(const Pattern& pattern, const PlayableSong& song)
 }
 
 /// When a step begins, counted from the start of the song. It needs a place.
-std::int64_t tickOf(const PlayableSong& song, const PlayPosition& position)
+std::int64_t tickOf(
+    const PlayableSong& song, const PlayPosition& position, PlayDirection direction = PlayDirection::forwards)
 {
-    return song.automation().startTickOf(*position.place) + stepStartTick(position.step, song.song().shuffle);
+    return song.automation().startTickOf(*position.place)
+        + tickOfEntry(position.step, song.song().shuffle, direction);
+}
+
+/// Where the playhead comes into this step backwards. Empty in a column that the song does not have any more.
+std::optional<std::int64_t> tickOfReturn(const PlayableSong& song, const PlayPosition& position)
+{
+    return position.place ? std::optional(tickOf(song, position, PlayDirection::backwards)) : std::nullopt;
 }
 
 } // namespace
@@ -49,6 +58,7 @@ HeardSettings::HeardSettings()
     : changes(automated::count)
     , slideStarts(automated::count)
     , ways(automated::count - automated::firstOfTracks)
+    , standing(automated::count)
     , comingMix(1)
 {
     sounds.reserve(InstrumentNumber::highest);
@@ -154,9 +164,31 @@ void HeardSettings::forgetChanges()
     followed.reset();
 }
 
+HeardSettings::Patterns HeardSettings::playingPatterns(const PlayableSong& song, const Sequencer& sequencer)
+{
+    Patterns patterns;
+    for (int row = 0; row < rowCount; ++row)
+        patterns[static_cast<std::size_t>(row)] = sequencer.playingPattern(row, song.song());
+    return patterns;
+}
+
+HeardSettings::Patterns HeardSettings::patternsAfter(
+    const PlayableSong& song, const Sequencer& sequencer, const Sequencer::StepAfter& after)
+{
+    if (after.isInSameColumn)
+        return playingPatterns(song, sequencer);
+    Patterns patterns{};
+    for (int row = 0; row < rowCount; ++row)
+        if (const auto& id = song.song().order[static_cast<std::size_t>(*after.position.place)].at(row))
+            patterns[static_cast<std::size_t>(row)] = song.song().findPattern(*id);
+    return patterns;
+}
+
 void HeardSettings::beginStep(const PlayableSong& song, const Sequencer& sequencer)
 {
     const PlayPosition& position = sequencer.position();
+    if (sequencer.direction() == PlayDirection::backwards && !sequencer.startedAnew())
+        return goBack(song, sequencer);
     if (sequencer.startedAnew()) {
         forgetChanges();
         follow(song);
@@ -174,6 +206,58 @@ void HeardSettings::beginStep(const PlayableSong& song, const Sequencer& sequenc
     if (position.step == 0 || sequencer.startedAnew())
         beginColumn(song, sequencer);
     lastPlace = position.place;
+}
+
+/// Everything as it is on this step forwards. A slide goes back along its way from there.
+void HeardSettings::goBack(const PlayableSong& song, const Sequencer& sequencer)
+{
+    const PlayPosition& position = sequencer.position();
+    const auto tick = tickOfReturn(song, position);
+    workOutStanding(song, playingPatterns(song, sequencer), position);
+    for (const std::uint16_t control : song.automation().controls()) {
+        const auto& [value, hasNote] = standing[control];
+        const Change& now = changes[control];
+        if (staysByHand(control) || (now.holds && now.value.now == value))
+            continue;
+        if (std::isnan(value))
+            endChange(control, song);
+        else
+            change(control, {value, hasSlidBackTo(control, value, tick)}, song);
+    }
+    if (columnsBegun > 0) { // Nothing from the last rounds of a loop counts any more.
+        std::ranges::fill(slideStarts, ColumnStart{});
+        columnsBegun = 0;
+    }
+    lastPlace = position.place;
+}
+
+/// In a column that the song does not have any more, nobody knows what came before it. So what is heard stays there.
+void HeardSettings::workOutStanding(
+    const PlayableSong& song, const Patterns& patterns, const PlayPosition& position)
+{
+    const WhereItStands wanted{song.identity(), position, patterns};
+    if (position.place && whereItStands == wanted)
+        return;
+    whereItStands = wanted;
+    const SongAutomation& automation = song.automation();
+    const auto controls = automation.controls();
+    for (std::size_t index = 0; index < controls.size(); ++index) {
+        const Change& now = changes[controls[index]];
+        const float heard = now.holds ? now.value.now : std::numeric_limits<float>::quiet_NaN();
+        standing[controls[index]] = {position.place ? automation.valuesBefore(*position.place)[index] : heard};
+    }
+    for (int step = 0; step <= position.step; ++step)
+        for (int row = 0; row < rowCount; ++row)
+            if (const Pattern* pattern = patterns[static_cast<std::size_t>(row)])
+                for (const PreparedChange& next : automation.changesOn(indexOf(*pattern, song), step))
+                    standing[next.controlIn(row)] = {next.value, step == position.step};
+    const auto tick = tickOfReturn(song, position);
+    if (!tick)
+        return;
+    const auto now = static_cast<double>(*tick);
+    for (const std::uint32_t number : automation.slidesIn(*position.place))
+        if (const Slide& slide = automation.allSlides()[number]; slide.isUnderWay(now, PlayDirection::backwards))
+            standing[slide.control].value = slide.valueAt(now);
 }
 
 void HeardSettings::beginColumn(const PlayableSong& song, const Sequencer& sequencer)
@@ -206,7 +290,7 @@ void HeardSettings::slide(const PlayableSong& song, const Sequencer& sequencer, 
     const double now = static_cast<double>(automation.startTickOf(*place)) + tick;
     for (const std::uint32_t number : automation.slidesIn(*place)) {
         Slide slide = automation.allSlides()[number];
-        if (!slide.isUnderWay(now) || changes[slide.control].isByHand)
+        if (!slide.isUnderWay(now, sequencer.direction()) || changes[slide.control].isByHand)
             continue;
         const bool goesOn = wayOf(slide.control) == wayAlong(slide, slideCalls - 1);
         const Way way = wayAlong(slide, slideCalls);
@@ -247,18 +331,17 @@ const HeardSettings::Mix& HeardSettings::mixOfNextStep(const PlayableSong& song,
     const auto after = sequencer.stepAfter(song.song());
     if (!after)
         return next.mix;
-    if (after->startsAnew)
+    const Patterns patterns = patternsAfter(song, sequencer, *after);
+    if (after->startsAnew) {
         startComingMixAnew(song, after->position);
-    const auto patternIn = [&](int row) {
-        if (after->isInSameColumn)
-            return sequencer.playingPattern(row, song.song());
-        const auto& id = song.song().order[static_cast<std::size_t>(*after->position.place)].at(row);
-        return id ? song.song().findPattern(*id) : nullptr;
-    };
+    } else if (sequencer.direction() == PlayDirection::backwards) {
+        takeComingMixBack(song, patterns, after->position);
+        return next.mix;
+    }
     const std::optional<int> place = after->position.place;
     for (int step = after->startsAnew ? 0 : after->position.step; step <= after->position.step; ++step)
         for (int row = 0; row < rowCount; ++row)
-            if (const Pattern* pattern = patternIn(row))
+            if (const Pattern* pattern = patterns[static_cast<std::size_t>(row)])
                 for (const PreparedChange& coming : song.automation().changesOn(indexOf(*pattern, song), step)) {
                     const std::size_t control = coming.controlIn(row);
                     const bool isOnItsWay = !after->startsAnew && place
@@ -266,7 +349,7 @@ const HeardSettings::Mix& HeardSettings::mixOfNextStep(const PlayableSong& song,
                     next.write(control, isOnItsWay ? changes[control].value : HeardValue{coming.value});
                 }
     if (after->startsAnew)
-        slideComingMix(song, after->position);
+        slideComingMix(song, after->position, sequencer.direction());
     return next.mix;
 }
 
@@ -281,12 +364,29 @@ void HeardSettings::startComingMixAnew(const PlayableSong& song, const PlayPosit
             comingMix.front().write(controls[index], {values[index]});
 }
 
-void HeardSettings::slideComingMix(const PlayableSong& song, const PlayPosition& position)
+void HeardSettings::slideComingMix(const PlayableSong& song, const PlayPosition& position, PlayDirection direction)
 {
-    const auto tick = static_cast<double>(tickOf(song, position));
+    const auto tick = static_cast<double>(tickOf(song, position, direction));
     for (const std::uint32_t number : song.automation().slidesIn(*position.place))
-        if (const Slide& slide = song.automation().allSlides()[number]; slide.isUnderWay(tick))
+        if (const Slide& slide = song.automation().allSlides()[number]; slide.isUnderWay(tick, direction))
             comingMix.front().write(slide.control, {slide.valueAt(tick)});
+}
+
+/// As goBack() will do it.
+void HeardSettings::takeComingMixBack(
+    const PlayableSong& song, const Patterns& patterns, const PlayPosition& position)
+{
+    const auto tick = tickOfReturn(song, position);
+    workOutStanding(song, patterns, position);
+    for (const std::uint16_t control : song.automation().controls()) {
+        const float value = standing[control].value;
+        const Change& now = changes[control];
+        const bool isThere = now.holds ? now.value.now == value : std::isnan(value);
+        if (isOfInstrument(control) || isThere || staysByHand(control) || hasSlidBackTo(control, value, tick))
+            continue;
+        if (const auto coming = std::isnan(value) ? valueInSong(control, song) : value)
+            comingMix.front().write(control, {*coming});
+    }
 }
 
 /// Whether a slide that ends there has moved the control up to now.
@@ -294,6 +394,14 @@ bool HeardSettings::hasSlidTo(std::size_t control, float value, std::int64_t tic
 {
     const auto way = wayOf(control);
     return way && way->call == slideCalls && way->to == value && way->ends == tick;
+}
+
+/// The same for one that ends where it began, because the song goes backwards.
+bool HeardSettings::hasSlidBackTo(
+    std::size_t control, float value, const std::optional<std::int64_t>& tick) const
+{
+    const auto way = wayOf(control);
+    return way && way->call == slideCalls && way->from == value && way->begins == tick;
 }
 
 HeardSettings::Way HeardSettings::wayAlong(const Slide& slide, std::uint64_t call)
@@ -325,6 +433,21 @@ void HeardSettings::change(std::size_t control, HeardValue value, const Playable
         writeWave(instrument, oscillator, song);
     else
         write(control, value);
+}
+
+/// The control is as the song has it again.
+void HeardSettings::endChange(std::size_t control, const PlayableSong& song)
+{
+    if (!changes[control].holds)
+        return;
+    changes[control] = {};
+    --changesThatHold;
+    setWay(control, std::nullopt);
+    show(control);
+    if (const auto [instrument, oscillator, setting] = Setting::from(control); isOfWave(control))
+        writeWave(instrument, oscillator, song);
+    else if (const auto inSong = valueInSong(control, song))
+        write(control, {*inSong});
 }
 
 void HeardSettings::write(std::size_t control, HeardValue value)
@@ -406,6 +529,8 @@ void HeardSettings::writeWave(std::size_t instrument, std::size_t oscillator, co
     OscillatorSound* heard = sounds[instrument].oscillator(oscillator);
     if (!heard)
         return;
+    if (!hasOtherWave(instrument, oscillator))
+        return heard->takeWaveFrom(*song.instruments()[instrument].oscillator(oscillator));
     const auto valueOf = [&](Control control) {
         const Change& change = changes[Setting{instrument, oscillator, control}.number()];
         return change.holds ? change.value.now : (*song.instruments()[instrument].oscillator(oscillator))[control];

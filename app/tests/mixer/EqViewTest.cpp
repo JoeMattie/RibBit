@@ -31,8 +31,7 @@ TEST_CASE("an EQ from the list of the plus changes nothing yet, and Edit opens i
     for (int place = 1; place <= effectPlaceCount; ++place) {
         CAPTURE(place);
         CHECK(rig.send(7, place).isVisible() == (place == 4));
-        const auto& card = *test::find(*rig.panel, "FX " + juce::String(place) + " on").getParentComponent();
-        CHECK(card.isVisible() == (place == 4));
+        CHECK(test::find(*rig.panel, "FX " + juce::String(place) + " on").getParentComponent()->isVisible());
     }
     CHECK(placeIn(rig.board(), rig.send(7, 4)).getY() >= picture.getBottom());
     CHECK(placeIn(rig.board(), rig.send(7, 4)).getBottom() <= faderBefore.getY());
@@ -42,139 +41,164 @@ TEST_CASE("an EQ from the list of the plus changes nothing yet, and Edit opens i
     CHECK(rig.settings(6).sends[3] == Volume{50});
 }
 
-TEST_CASE("the way back from the large view is a button, and also Escape")
+TEST_CASE("another press, All FX and Escape each lead back from the large view, and the pedals never move")
 {
     EqRig rig;
     const auto isAsBefore = [&] {
         for (int place = 1; place <= effectPlaceCount; ++place)
             if (!rig.send(7, place).isVisible())
                 return false;
-        return !rig.isOpen() && test::find(*rig.panel, "FX 1 on").getParentComponent()->isVisible() &&
+        return !rig.isOpen() &&
                placeIn(rig.board(), rig.send(7, 5)).getY() > placeIn(rig.board(), rig.send(7, 4)).getBottom();
     };
+    auto& wayBack = test::find<juce::TextButton>(rig.board(), "Back to all effects");
+    auto& edit = test::find<juce::Button>(*rig.panel, "Edit FX 4");
+    const auto& card = *edit.getParentComponent();
+    const auto pedal = placeIn(*rig.panel, card);
     REQUIRE(isAsBefore());
-    rig.open();
-    CHECK_FALSE(isAsBefore());
-    const auto arrow = juce::String::charToString(0x2039);
-    CHECK(test::find<juce::TextButton>(*rig.panel, "Back to all effects").getButtonText() == arrow + "  All FX");
-    rig.press("Back to all effects");
-    CHECK(isAsBefore());
-    rig.open();
-    CHECK(rig.panel->goBack());
-    CHECK(isAsBefore());
+    const std::vector<std::pair<const char*, std::function<void()>>> ways{
+        {"Edit", [&] { rig.press("Edit FX 4"); }},
+        {"the small screen", [&] { rig.press("Glass of FX 4"); }},
+        {"All FX", [&] { wayBack.onClick(); }},
+        {"Escape", [&] { CHECK(rig.panel->goBack()); }},
+    };
+    for (const auto& [name, goBack] : ways)
+        for (const auto* opens : {"Edit FX 4", "Glass of FX 4"}) {
+            CAPTURE(juce::String{name});
+            CAPTURE(juce::String{opens});
+            rig.press(opens);
+            CHECK_FALSE(isAsBefore());
+            CHECK(rig.isOpen());
+            CHECK(edit.getToggleState());
+            CHECK(wayBack.isVisible());
+            CHECK(wayBack.getButtonText() == juce::String::charToString(0x2039) + "  All FX");
+            CHECK(placeIn(*rig.panel, card) == pedal);
+            goBack();
+            CHECK(isAsBefore());
+            CHECK_FALSE(edit.getToggleState());
+            CHECK_FALSE(wayBack.isVisible());
+            CHECK(placeIn(*rig.panel, card) == pedal);
+        }
     CHECK_FALSE(rig.panel->goBack()); // The next Escape closes the mixer.
 }
 
-TEST_CASE("the keyboard goes from a band on the pedal to the same band in the large view")
+TEST_CASE("the keyboard stays with its slider while the large view opens and closes, and goes from the view to Edit")
 {
     EqRig rig;
-    test::HiddenWindow window{*rig.panel};
-    rig.setting(4, "Band 3", "EQ").grabKeyboardFocus();
+    const test::HiddenWindow window{*rig.panel}, windowOfBoard{rig.board()};
+    auto& gain = rig.inHand(3, "Gain");
+    gain.grabKeyboardFocus();
+    REQUIRE(gain.hasKeyboardFocus(true));
     rig.press("Glass of FX 4");
-    CHECK(rig.box(3, "Gain").hasKeyboardFocus(true));
-    rig.press("Back to all effects");
-    CHECK(test::find(*rig.panel, "Edit FX 4").hasKeyboardFocus(true));
+    CHECK(gain.hasKeyboardFocus(true));
+    rig.press("Glass of FX 4");
+    CHECK(gain.hasKeyboardFocus(true));
 
-    rig.press("Glass of FX 4"); // From Edit, it stays on that button, which is the way back now.
-    CHECK(test::find(*rig.panel, "Back to all effects").hasKeyboardFocus(true));
+    rig.open();
+    rig.curve()->grabKeyboardFocus();
+    REQUIRE(rig.curve()->hasKeyboardFocus(true));
+    CHECK(rig.panel->goBack());
+    CHECK(test::find(*rig.panel, "Edit FX 4").hasKeyboardFocus(true));
 }
 
 TEST_CASE("each setting of a band changes only what it is called")
 {
     EqRig rig;
-    rig.open();
     for (int band = 1; band <= Eq::bandCount; ++band) {
         CAPTURE(band);
         Eq expected = rig.eq();
         auto& changed = expected.bands[static_cast<std::size_t>(band - 1)];
-        rig.box(band, "Frequency").setValue(60, juce::sendNotificationSync);
+        rig.inHand(band, "Freq").setValue(60, juce::sendNotificationSync);
         changed.frequency = EqFrequency{630};
         CHECK(rig.eq() == expected);
-        rig.box(band, "Gain").setValue(-13, juce::sendNotificationSync);
+        rig.inHand(band, "Gain").setValue(-13, juce::sendNotificationSync);
         changed.gain = EqGain{-13};
         CHECK(rig.eq() == expected);
-        rig.box(band, "Q").setValue(0, juce::sendNotificationSync);
+        rig.inHand(band, "Q").setValue(0, juce::sendNotificationSync);
         changed.q = EqQ{EqQ::lowest};
         CHECK(rig.eq() == expected);
     }
 }
 
-TEST_CASE("the first and the last band can be a shelf, a pass or a bell, and a pass has no gain")
+TEST_CASE("the first band can be a low shelf or a high pass, the last a high shelf or a low pass, and each a bell")
 {
     using Type = EqBand::Type;
+    struct Choice {
+        const char* name;
+        Type type;
+        const char* tooltip; // Of Type.
+    };
+    const std::vector<std::pair<int, std::vector<Choice>>> choices{
+        {1,
+         {{"High pass", Type::pass, "Takes away the tones below 80 Hz."},
+          {"Bell", Type::bell, "Changes the tones around 80 Hz."},
+          {"Low shelf", Type::shelf, "Changes the tones below 80 Hz."}}},
+        {5,
+         {{"Low pass", Type::pass, "Takes away the tones above 10 kHz."},
+          {"Bell", Type::bell, "Changes the tones around 10 kHz."},
+          {"High shelf", Type::shelf, "Changes the tones above 10 kHz."}}}};
     EqRig rig;
-    rig.open();
-    for (const int band : {1, 5}) {
+    for (const auto& [band, types] : choices) {
         CAPTURE(band);
-        for (const auto& [name, type] : {std::pair{"Pass", Type::pass}, {"Bell", Type::bell}, {"Shelf", Type::shelf}}) {
+        CHECK(rig.wordsOf(band, "Type") == types.back().name);
+        for (const auto& [name, type, tooltip] : types) {
             CAPTURE(name);
-            rig.press("Band " + juce::String(band) + " " + name);
+            rig.chooseType(band, name);
             CHECK(rig.eq().bands[static_cast<std::size_t>(band - 1)].type == type);
-            CHECK(rig.box(band, "Gain").isEnabled() == (type != Type::pass));
-            const auto tooltip = rig.box(band, "Gain").getTooltip();
-            CHECK(tooltip.contains(band == 1 ? "80 Hz" : "10 kHz"));
-            CHECK(tooltip.contains("Drag") == (type != Type::pass));
-            CHECK(tooltip.endsWith("A band on Pass has no Gain. Shelf and Bell have one.") == (type == Type::pass));
+            CHECK(rig.box(band, "Type").getTooltip().upToFirstOccurrenceOf("\n", false, false) == tooltip);
+            auto& gain = rig.box(band, "Gain");
+            CHECK(gain.isEnabled() == (type != Type::pass));
+            CHECK((gain.getTooltip() == "A " + juce::String{name} + " has no Gain. Another Type has one.") ==
+                  (type == Type::pass));
+            CHECK((rig.wordsOf(band, "Gain") == "off") == (type == Type::pass));
+            CHECK(rig.box(band, "Freq").isEnabled());
             CHECK(rig.box(band, "Q").isEnabled());
         }
     }
     CHECK(rig.eq() == Eq{});
 }
 
-TEST_CASE("every setting of a band has room for its name and any amount, and shows again what it has set")
+TEST_CASE("every setting of a band shows again what it has set")
 {
-    EqRig rig;
-    rig.open();
-    for (int band = 1; band <= Eq::bandCount; ++band)
-        for (const auto& row : mixer::eqBandSettings()[static_cast<std::size_t>(band - 1)].amounts.rows)
-            for (const auto& setting : row.settings) {
-                CAPTURE(band);
-                CAPTURE(setting.name);
-                Effect changed = Eq{};
-                setting.write(changed, setting.read(changed));
-                CHECK(changed == Effect{Eq{}}); // The box shows the usual amount as it is.
-                int widest = 0;
-                for (int amount = setting.lowest; amount <= setting.highest; ++amount) {
-                    setting.write(changed, amount);
-                    CHECK(setting.read(changed) == amount);
-                    widest = std::max(
-                        widest, juce::GlyphArrangement::getStringWidthInt(look::font::heading(), setting.text(amount)));
-                }
-                const int name = juce::GlyphArrangement::getStringWidthInt(look::font::label(), setting.name);
-                constexpr int edges = 12, space = 4;
-                CHECK(name + space + widest + edges <= rig.box(band, setting.name).getWidth());
+    for (const auto& [type, frequency, gain, q] : mixer::eqBandSettings())
+        for (const auto* setting : {&type, &frequency, &gain, &q}) {
+            CAPTURE(setting->id);
+            Effect changed = Eq{};
+            setting->write(changed, setting->read(changed));
+            CHECK(changed == Effect{Eq{}}); // The slider shows the usual amount as it is.
+            for (int amount = setting->lowest; amount <= setting->highest; ++amount) {
+                setting->write(changed, amount);
+                CHECK(setting->read(changed) == amount);
             }
+        }
 }
 
-TEST_CASE("a frequency and a Q between two steps of the box are shown as they are, until somebody turns it")
+TEST_CASE("a frequency and a Q between two steps of the slider are shown as they are, until somebody turns it")
 {
     EqRig rig;
     Eq eq;
     eq.bands[1] = {.frequency = EqFrequency{441}, .gain = EqGain{-1}, .q = EqQ{17}};
     rig.change(eq);
-    rig.open();
-    const auto textOf = [](juce::Slider& box) { return box.getTextFromValue(box.getValue()); };
-    CHECK(textOf(rig.box(2, "Frequency")) == "441 Hz");
-    CHECK(textOf(rig.box(2, "Q")) == "1.7");
-    CHECK(textOf(rig.box(2, "Gain")) == juce::String::charToString(0x2212) + "0.5 dB");
+    auto& frequency = rig.inHand(2, "Freq");
+    CHECK(rig.wordsOf(2, "Freq") == "441 Hz");
+    CHECK(rig.wordsOf(2, "Q") == "1.7");
+    CHECK(rig.wordsOf(2, "Gain") == juce::String::charToString(0x2212) + "0.5 dB");
     CHECK(rig.eq() == eq);
-    auto& frequency = rig.box(2, "Frequency");
     frequency.setValue(frequency.getValue() + 1, juce::sendNotificationSync);
-    CHECK(textOf(frequency) == "475 Hz");
+    CHECK(rig.wordsOf(2, "Freq") == "475 Hz");
     CHECK(rig.eq().bands[1].frequency == EqFrequency{475});
 }
 
-TEST_CASE("a double-click on a box returns to the usual value, also from one that is too near for a step of the box")
+TEST_CASE("a double-click on a slider returns to the usual value, also from one that is too near for a step of it")
 {
     EqRig rig;
     Eq eq;
     eq.bands[1].frequency = EqFrequency{251};
     rig.change(eq);
-    rig.open();
-    FaderMouse{rig.box(2, "Frequency")}.doubleClick();
+    FaderMouse{rig.inHand(2, "Freq")}.doubleClick();
     CHECK(rig.eq() == Eq{});
     rig.deliverChanges();
-    CHECK(rig.box(2, "Frequency").getTextFromValue(rig.box(2, "Frequency").getValue()) == "250 Hz");
+    CHECK(rig.wordsOf(2, "Freq") == "250 Hz");
     rig.app.workspace.undo();
     CHECK(rig.eq() == eq);
 }
@@ -203,7 +227,7 @@ TEST_CASE("the large view closes when its EQ goes away, also while one of its se
     }
     SUBCASE("held")
     {
-        FaderMouse hand{rig.box(2, "Gain")};
+        FaderMouse hand{rig.inHand(2, "Gain")};
         hand.press(100.0f);
         hand.moveTo(60.0f);
         REQUIRE(rig.eq().bands[1].gain != EqGain{0});
@@ -630,7 +654,7 @@ TEST_CASE("the tones that go through the EQ move behind its curve, and only whil
     }
     SUBCASE("the way back ends it")
     {
-        rig.press("Back to all effects");
+        rig.close();
         const auto before = watched.framesHeard();
         letItPlay(2);
         CHECK(watched.framesHeard() == before);

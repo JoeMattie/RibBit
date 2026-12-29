@@ -13,17 +13,20 @@ namespace iconsequence {
 /// by the notes. A frame has the same place in blocks of any size.
 struct PlaceInPattern {
     int step; ///< In its pattern, from 0.
-    /// The one after it, which is step 0 of the next pattern or where a jump goes. Empty when the song ends.
+    /// The one that plays after it, in the next pattern too or where a jump goes. Empty when the song ends.
     std::optional<int> nextStep;
     bool goesOn;           ///< Whether that step simply follows. Not so before a jump, whatever its number is.
     std::uint32_t stretch; ///< Of steps that follow on each other. A pattern, a jump and Play each begin a new one.
     Shuffle shuffle;
     MusicClock::Count ticks; ///< From the start of the pattern.
+    PlayDirection direction = PlayDirection::forwards;
 
-    /// Never less than the start of the step, which is moved to a whole sample.
+    /// Never before the step begins, which is moved to a whole sample.
     double tickAt(int frame) const
     {
-        return std::max(ticks.at(frame), static_cast<double>(stepStartTick(step, shuffle)));
+        const double tick = ticks.at(frame);
+        const auto entry = static_cast<double>(tickOfEntry(step, shuffle, direction));
+        return direction == PlayDirection::forwards ? std::max(tick, entry) : std::min(tick, entry);
     }
 };
 
