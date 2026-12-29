@@ -3,6 +3,7 @@
 #include "PlaceOfEffect.h"
 #include "pedals/HotRodDrive.h"
 #include "pedals/StereoPumper.h"
+#include "pedals/TheBlack.h"
 
 #include <cmath>
 
@@ -171,7 +172,8 @@ void EffectCard::show(const Effect& effect)
     for (auto* each : controls)
         each->show(effect);
     const bool showsFrogs = hasStereo() && sound.view == ViewOfPumper::frogs;
-    const bool showsNoSettings = hasNeedle() || showsFrogs || hasDoors() || hasRacer();
+    const bool hasSameDoors = hasDoors() && juce::exactlyEqual(leastOpening(before), leastOpening(effect));
+    const bool showsNoSettings = hasNeedle() || showsFrogs || hasSameDoors || hasRacer();
     const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
     if (before.index() != effect.index())
         changeKind();
@@ -310,7 +312,7 @@ void EffectCard::shine(float light)
 
 void EffectCard::showOpening(float share)
 {
-    constexpr float placesOfDoor = 92; // Half a page unit from one to the next, so a pixel on a sharp screen.
+    constexpr float placesOfDoor = 68; // Half a page unit from one to the next, so a pixel on a sharp screen.
     const auto seen = std::round(share * placesOfDoor) / placesOfDoor;
     if (!juce::exactlyEqual(std::exchange(sound.opened, seen), seen) && hasDoors() && pedal != nullptr)
         repaint(pedal->screen);

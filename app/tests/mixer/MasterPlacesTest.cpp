@@ -600,7 +600,7 @@ TEST_CASE("a Gate can stand on Master, and no text of it speaks only of a track"
     rig.settle();
     CHECK(rig.effect(3) == Effect{Gate{.threshold = GateThreshold{-30}}});
     CHECK(placeInStrip(rig, "Show Master 3 The Black (Gate)").isVisible());
-    for (const char* name : {"Threshold", "Attack", "Hold", "Release"}) {
+    for (const char* name : {"Threshold", "Attack", "Hold", "Release", "Range"}) { // Sidechain names a track.
         const auto tip = rig.setting(3, juce::String{"Gate "} + name).getTooltip();
         CAPTURE(tip);
         CHECK(tip.isNotEmpty());

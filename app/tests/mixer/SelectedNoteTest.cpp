@@ -192,7 +192,9 @@ TEST_CASE("a slider of every pedal has the purple edge while a selected note cha
                                   {6, "Tube drive", "Drive", "Volume", "effect.6.tube_drive.drive", 20.0, 21.0},
                                   {6, "Tube drive", "Volume", "Tone", "effect.6.tube_drive.volume", -3.0, -2.5},
                                   {7, "Gate", "Threshold", "Hold", "effect.7.gate.threshold", -30.0, -29.0},
-                                  {7, "Gate", "Hold", "Release", "effect.7.gate.hold_ms", 100.0, 110.0}};
+                                  {7, "Gate", "Hold", "Release", "effect.7.gate.hold_ms", 100.0, 110.0},
+                                  {7, "Gate", "Range", "Sidechain", "effect.7.gate.range", 12.0, 13.0},
+                                  {7, "Gate", "Sidechain", "Range", "effect.7.gate.sidechain", 0.0, 1.0}};
     for (const auto& each : cases) {
         CAPTURE(each.control);
         auto& slider =

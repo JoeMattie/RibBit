@@ -2,19 +2,21 @@
 
 #include <PedalData.h>
 
+#include <algorithm>
+
 namespace iconsequence::mixer {
 
 namespace {
-const juce::Rectangle window{24, 9, 112, 48};
+const juce::Rectangle window{24, 9, 84, 48};
+constexpr float wayOfDoor = 34; // Then a little of each door can still be seen.
 
 struct Doors {
     PedalPicture light, left, right, shade;
 
-    // From 0 for shut to 1. Then a little of each door can still be seen.
+    // From 0 for shut to 1.
     void draw(juce::Graphics& g, float opened) const
     {
-        constexpr float widest = 46;
-        const auto aside = widest * opened;
+        const auto aside = wayOfDoor * opened;
         const auto corner = window.getPosition().toFloat();
         const juce::Graphics::ScopedSaveState asBefore{g};
         g.reduceClipRegion(window);
@@ -26,6 +28,15 @@ struct Doors {
     }
 };
 } // namespace
+
+float leastOpening(const Effect& effect)
+{
+    const auto* gate = std::get_if<Gate>(&effect);
+    if (gate == nullptr || !gate->isOn || gate->range.value() == GateRange::highest)
+        return 0;
+    constexpr float narrowest = 1; // In page units, for each door.
+    return std::max(juce::Decibels::decibelsToGain(static_cast<float>(-gate->range.value())), narrowest / wayOfDoor);
+}
 
 std::shared_ptr<const PedalDesign> theBlack()
 {
@@ -45,16 +56,16 @@ std::shared_ptr<const PedalDesign> theBlack()
         .lampOff = PedalPicture{{gatelampoff_png, gatelampoff_pngSize}, middleOfLamp},
         .letters = {.colour = juce::Colour{0xffc9ccd1}},
         .place = {24, 111, 34, 12},
-        .kind = {58, 111, 76, 12},
-        .remove = {401, 28, 24, 24},
-        .onField = {20, 64, 96, 43},
-        .onWord = {89, 76, 24, 16},
-        .footSwitch = {44, 85},
-        .lamp = {80, 84},
+        .kind = {58, 111, 96, 12},
+        .remove = {476, 28, 24, 24},
+        .onField = {20, 64, 84, 40},
+        .onWord = {82, 76, 20, 16},
+        .footSwitch = {42, 85},
+        .lamp = {74.5f, 84},
     };
-    for (const int slot : {184, 244, 304, 364}) {
+    for (const int slot : {151, 208, 265, 322, 379, 436}) {
         const auto middle = static_cast<float>(slot);
-        design.sliders.push_back({.field = {slot - 30, 0, 60, 107},
+        design.sliders.push_back({.field = {slot - 28, 0, 57, 104},
                                   .lowest = {middle, 65.43f},
                                   .highest = {middle, 17.94f},
                                   .name = {slot - 28, 75, 56, 14},
@@ -67,11 +78,10 @@ std::shared_ptr<const PedalDesign> theBlack()
                       PedalPicture{{gatedoorright_png, gatedoorright_pngSize}},
                       PedalPicture{{gatewindowshade_png, gatewindowshade_pngSize}}};
     design.paintScreen = [doors](juce::Graphics& g, const Effect& effect, const SoundNow& sound) {
-        const auto* gate = std::get_if<Gate>(&effect);
-        doors.draw(g, gate != nullptr && gate->isOn ? sound.opened : 0);
+        doors.draw(g, isSwitchedOn(effect) ? std::max(sound.opened, leastOpening(effect)) : 0);
     };
     design.paintName = [name = PedalPicture{{gatename_png, gatename_pngSize}}](juce::Graphics& g) {
-        name.draw(g, {208.5f, 109.5f});
+        name.draw(g, {229, 109.5f});
     };
 
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));
