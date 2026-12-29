@@ -352,11 +352,14 @@ TEST_CASE("the filaments of the tube show how often, how loud and how long the e
     changed = loud;
     changed.volume = Volume{0};
     CHECK(of(changed).empty());
-    for (int steps = EchoSteps::lowest; steps <= EchoSteps::highest; ++steps) {
+    for (int place = 0; place < EchoSteps::count; ++place) {
         changed = loud;
-        changed.left = EchoSteps{steps};
+        changed.left = EchoSteps::at(place);
         CHECK_FALSE(of(changed).empty()); // At least the first echo is in the tube.
     }
+    changed = loud;
+    changed.left = EchoSteps{1, 3};
+    CHECK(of(changed)[2].steps == 1); // After three of them comes a step.
 }
 
 TEST_CASE("the tube of the delay pedal follows its settings, and is dark while the pedal is off")
@@ -381,6 +384,32 @@ TEST_CASE("the tube of the delay pedal follows its settings, and is dark while t
     other.isOn = false;
     rig.set(other);
     CHECK(areAlike(rig.picture(tube), dark)); // Nothing glows, whatever the settings are.
+}
+
+TEST_CASE("echoes too close together to be seen apart are one shape, which ends where the last of them is")
+{
+    PedalRig rig;
+    const auto tube = mixer::glassDelay()->screen;
+    // The other side has its first echo far behind them.
+    Delay delay{.left = EchoSteps{1, 4}, .right = EchoSteps{16}, .repeats = Repeats{80}, .volume = Volume{100}};
+    const auto all = mixer::filaments(delay, delay.left, mixer::tallestLeft);
+    rig.set(delay);
+    const auto picture = rig.picture(tube);
+    delay.volume = Volume{0};
+    rig.set(delay);
+    const auto empty = rig.picture(tube);
+    const auto colourIn = [&](const juce::Image& image, float x) { // Right above the middle of the tube.
+        const auto place = ((juce::Point{x, 47.0f} - tube.getPosition().toFloat()) * 2).roundToInt();
+        return image.getPixelAt(place.x, place.y);
+    };
+    constexpr float endOfMetal = 63; // It covers the beginning of the tube.
+    REQUIRE(all[all.size() / 2].x > endOfMetal + 3);
+    for (float x = endOfMetal; x < all[all.size() / 2].x; x += 0.5f) { // Without a gap.
+        CAPTURE(x);
+        CHECK(colourIn(picture, x).getBrightness() > 0.7f);
+    }
+    const float afterLast = all.back().x + 2;
+    CHECK(colourIn(picture, afterLast) == colourIn(empty, afterLast));
 }
 
 namespace {
