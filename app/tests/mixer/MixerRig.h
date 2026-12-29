@@ -17,7 +17,7 @@ struct MixerRig : Rig {
     MixerRig()
     {
         panel->setSize(1248, 165); // What a large panel gives its content.
-        board().setSize(1248, 377);
+        board().setSize(1248, 381);
         panel->showsLessMovement = [] { return false; }; // Whatever this computer is set to.
     }
 
