@@ -3,6 +3,7 @@
 #include "EffectBar.h"
 #include "EffectPresetList.h"
 #include "EffectShelf.h"
+#include "GaugeNeedles.h"
 #include "HeardSquash.h"
 #include "LargeView.h"
 #include "LevelMeters.h"
@@ -12,6 +13,7 @@
 #include "pedals/StepPictures.h"
 #include "../grid/LineMotion.h"
 #include "../shell/LessMovement.h"
+#include "pedals/RacerMaximizer.h"
 
 namespace iconsequence {
 
@@ -109,6 +111,7 @@ private:
     void moveWithSound();
     void followSquash(LiveEngine::Clock::time_point now);
     void showSquash();
+    void showHeldBack();
     void followReverbs(LiveEngine::Clock::time_point now);
     void followPumpers(LiveEngine::Clock::time_point now);
     void showNeedles();
@@ -167,6 +170,7 @@ private:
     mixer::HeardSquash squash;
     mixer::ReverbNeedles needles;
     mixer::HeardSquash openings;                 // Of the gates. It holds back any number until it is heard.
+    mixer::GaugeNeedles maximizerNeedles{mixer::racerDial};
     LiveEngine::Clock::time_point lastPicture{}; // Of the fish.
     LineMotion motion{StepReader::mixer};        // For the pumpers.
     mixer::StepPictures pumperPictures;
