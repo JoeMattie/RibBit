@@ -38,25 +38,30 @@ void PlacesOfChain::PlaceButton::paintButton(juce::Graphics& g, bool isHovered, 
                                           : look::colour::control;
     const auto edge = canTake ? look::colour::active : isEmpty() ? look::colour::divider : look::colour::outline;
     look::drawButtonBody(g, *this, getLocalBounds(), fill, edge, isHovered, isPressed);
-    if (role == Role::below) {
-        g.setColour(look::colour::text);
-        g.setFont(look::font::label());
-        g.drawFittedText(nameOfDragged, getLocalBounds().reduced(3), juce::Justification::centred, 1);
-        return;
-    }
-    g.setColour(isOn ? look::colour::text : look::colour::textQuiet);
-    const bool hasOneLine = rackOf(place) == Rack::master; // Each of its places is only as high as a send.
-    if (isEmpty()) {
-        g.setFont(hasOneLine ? look::font::label() : look::font::readout());
-        g.drawText("+", getLocalBounds(), juce::Justification::centred, false);
-        return;
+    auto area = getLocalBounds().reduced(3);
+    g.setColour(isOn || role == Role::below ? look::colour::text : look::colour::textQuiet);
+    if (rackOf(place) == Rack::tracks) {
+        constexpr int widthOfNumber = 13;
+        g.setFont(look::font::label().boldened());
+        g.drawText(juce::String(numberOf(place)), area.removeFromLeft(widthOfNumber), juce::Justification::centred,
+                   false);
     }
     g.setFont(look::font::label());
+    if (role == Role::below) {
+        g.drawFittedText(nameOfDragged, area, juce::Justification::centred, 1);
+        return;
+    }
+    const bool hasOneLine = !rowOfGroup(rackOf(place)); // It is only as high as a send.
+    if (isEmpty()) {
+        g.setFont(hasOneLine ? look::font::label() : look::font::readout());
+        g.drawText("+", area, juce::Justification::centred, false);
+        return;
+    }
     const juce::String name = kind->shortName != nullptr ? kind->shortName : kind->name;
     if (hasOneLine)
-        g.drawText(name, getLocalBounds().reduced(3), juce::Justification::centred, false);
+        g.drawText(name, area, juce::Justification::centred, false);
     else
-        g.drawFittedText(isOn ? name : name + "\noff", getLocalBounds().reduced(3), juce::Justification::centred, 2);
+        g.drawFittedText(isOn ? name : name + "\noff", area, juce::Justification::centred, 2);
 }
 
 void PlacesOfChain::PlaceButton::showDrag(const DraggedEffect* dragged)
@@ -96,6 +101,14 @@ void PlacesOfChain::closeList()
     list.close();
 }
 
+void PlacesOfChain::showOnly(std::optional<int> place)
+{
+    onlyPlace = place;
+    for (auto* button : buttons)
+        button->setVisible(!onlyPlace || button->place == *onlyPlace);
+    resized();
+}
+
 void PlacesOfChain::show(std::span<const Effect> effects)
 {
     for (int number = 0; number < buttons.size(); ++number)
@@ -112,7 +125,7 @@ std::optional<int> PlacesOfChain::placeAt(juce::Point<int> point) const
     if (!isVisible())
         return {};
     for (const auto* button : buttons)
-        if (button->getBounds().contains(point))
+        if (button->isVisible() && button->getBounds().contains(point))
             return button->place;
     return {};
 }
@@ -127,8 +140,10 @@ void PlacesOfChain::resized()
 {
     constexpr int spaceUnderPlace = 3;
     const int step = getHeight() / buttons.size();
-    for (int number = 0; number < buttons.size(); ++number)
-        buttons[number]->setBounds(0, number * step, getWidth(), step - spaceUnderPlace);
+    for (int number = 0; number < buttons.size(); ++number) {
+        const int row = buttons[number]->place == onlyPlace ? buttons.size() - 1 : number;
+        buttons[number]->setBounds(0, row * step, getWidth(), step - spaceUnderPlace);
+    }
 }
 
 } // namespace iconsequence::mixer

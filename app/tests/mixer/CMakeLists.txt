@@ -32,6 +32,7 @@ iconsequence_app_test(mixer SOURCES
     PictureTest.cpp
     PointScreenTest.cpp
     PumpViewTest.cpp
+    RackColumnsTest.cpp
     ReverbNeedlesTest.cpp
     ReverbViewTest.cpp
     SelectedNoteTest.cpp
