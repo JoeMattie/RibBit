@@ -166,6 +166,8 @@ void EffectCard::show(const Effect& effect)
         changeKind();
     else if (pedal != nullptr && before != effect && !isSamePicture)
         repaint(pedal->screen);
+    if (pedal != nullptr && pedal->neon && isSwitchedOn(before) != isSwitchedOn(effect))
+        repaint(pedal->neon->place);
     // Last, when the controls of a new effect are there. JUCE gives the keyboard from the plus to the first of them, or
     // else to one in another place, and the shelf would slide there.
     plus.setVisible(isEmpty());
@@ -362,6 +364,8 @@ void EffectCard::paint(juce::Graphics& g)
 void EffectCard::paintPedal(juce::Graphics& g)
 {
     pedal->body.draw(g, {});
+    if (pedal->neon && isSwitchedOn(shown) && g.clipRegionIntersects(pedal->neon->place))
+        pedal->neon->lit.draw(g, pedal->neon->place.getPosition().toFloat());
     if (g.clipRegionIntersects(pedal->screen)) {
         sound.pixels = grid::Pixels::under(*this, g);
         pedal->paintScreen(g, shown, sound);

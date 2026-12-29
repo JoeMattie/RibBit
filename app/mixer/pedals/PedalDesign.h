@@ -39,6 +39,11 @@ struct PedalDesign {
         juce::Rectangle<int> field;
         juce::Rectangle<float> face;
     };
+    // A tube with light in it, and all that this light falls on. It lies over the dark body while the effect is on.
+    struct Neon {
+        PedalPicture lit;
+        juce::Rectangle<int> place;
+    };
     struct Hatch {
         PedalPicture up, pressed;
         juce::Point<float> corner;        // Of both pictures.
@@ -53,8 +58,10 @@ struct PedalDesign {
     PedalLetters letters = {};
     std::optional<PedalLetters> titleLetters = {}; // If the title and the cross stand on another material.
     std::optional<PedalLetters> crossLetters = {}; // If the cross stands on another one than the title.
+    std::optional<PedalLetters> sliderLetters = {}; // If names and amounts stand on another material than the rest.
     std::optional<PedalLetters> switchLetters = {}; // If the word On stands on another material than the sliders.
     std::optional<PedalLetters> litLetters = {};   // If a button that is on needs others, because it is so light.
+    float litWordHigher = 0;                       // By how much the word goes up with a button that is on.
     bool hasBoldButtons = false;                   // On and Sync, for example.
 
     juce::Rectangle<int> place = {}, kind = {}; // The title, such as FX 1 and Delay, if a pedal has one.
@@ -78,8 +85,11 @@ struct PedalDesign {
     juce::Path glass = {};
     std::optional<Hatch> hatch = {};
 
+    std::optional<Neon> neon = {};
+
     const PedalLetters& lettersOfTitle() const { return titleLetters ? *titleLetters : letters; }
     const PedalLetters& lettersOfCross() const { return crossLetters ? *crossLetters : lettersOfTitle(); }
+    const PedalLetters& lettersOfSliders() const { return sliderLetters ? *sliderLetters : letters; }
     const PedalLetters& lettersOfSwitch() const { return switchLetters ? *switchLetters : letters; }
     const PedalLetters& lettersOfButton(bool isOn) const { return isOn && litLetters ? *litLetters : letters; }
     juce::Font fontOfButtons() const;
