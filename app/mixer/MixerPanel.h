@@ -199,6 +199,7 @@ private:
     mixer::HeardSquash loudnessIn;               // The same, of what goes into the tube drives.
     mixer::HitsForTheEye hits;
     mixer::EchoesForTheEye echoes;
+    bool wasPlaying = false; // At the last picture of the echoes.
     mixer::GaugeNeedles maximizerNeedles{mixer::racerDial};
     mixer::TonesOnShelf tones{context, shelf, cards};
     LiveEngine::Clock::time_point lastPicture{}; // Of the fish.

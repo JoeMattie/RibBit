@@ -379,7 +379,17 @@ TEST_CASE("the tube of the delay pedal follows its settings, and is dark while t
     CHECK(areAlike(rig.picture(tube), dark)); // Nothing glows, whatever the settings are.
 }
 
-TEST_CASE("while a song plays, the echoes in the tube light up one after the other, and at rest all of them shine")
+namespace {
+// In a picture of the tube in double size, in the middle of the left echo that comes so many steps after the sound.
+float brightnessOfEcho(const juce::Image& tube, int steps)
+{
+    const juce::Point<float> middleOfEcho{57.75f + 2.875f * static_cast<float>(steps), 44};
+    const auto place = ((middleOfEcho - mixer::glassDelay()->screen.getPosition().toFloat()) * 2).roundToInt();
+    return tube.getPixelAt(place.x, place.y).getBrightness();
+}
+} // namespace
+
+TEST_CASE("while a song plays, the echoes in the tube light up one after the other")
 {
     PlayingRig rig;
     rig.panel->showsLessMovement = [] { return true; }; // They go on, because they show what the delay does.
@@ -387,11 +397,6 @@ TEST_CASE("while a song plays, the echoes in the tube light up one after the oth
     rig.putKicks(16); // One every two seconds.
     const auto tube = mixer::glassDelay()->screen;
     const auto atRest = rig.picture(tube);
-    const auto brightnessAt = [&](const juce::Image& picture, int steps) {
-        const juce::Point<float> middleOfEcho{57.75f + 2.875f * static_cast<float>(steps), 44};
-        const auto place = ((middleOfEcho - tube.getPosition().toFloat()) * 2).roundToInt();
-        return picture.getPixelAt(place.x, place.y).getBrightness();
-    };
     rig.app.workspace.togglePlay();
     std::vector<juce::Image> pictures;
     for (int each = 0; each < 40; ++each) {
@@ -400,7 +405,7 @@ TEST_CASE("while a song plays, the echoes in the tube light up one after the oth
     }
     const auto firstLitAt = [&](int steps) {
         const auto isLit = [&](const juce::Image& picture) {
-            return juce::approximatelyEqual(brightnessAt(picture, steps), brightnessAt(atRest, steps));
+            return juce::approximatelyEqual(brightnessOfEcho(picture, steps), brightnessOfEcho(atRest, steps));
         };
         return static_cast<int>(std::ranges::find_if(pictures, isLit) - pictures.begin());
     };
@@ -409,10 +414,31 @@ TEST_CASE("while a song plays, the echoes in the tube light up one after the oth
     CHECK(first <= 13);
     CHECK(firstLitAt(8) == first + 10);
     CHECK(firstLitAt(12) == first + 20);
-    CHECK(brightnessAt(pictures[static_cast<size_t>(first) + 16], 4) < brightnessAt(atRest, 4) - 0.2f);
+    CHECK(brightnessOfEcho(pictures[static_cast<size_t>(first) + 16], 4) < brightnessOfEcho(atRest, 4) - 0.2f);
+}
 
+TEST_CASE("after Stop, the echoes in the tube light up until the last one has died away, and then all of them shine")
+{
+    PlayingRig rig;
+    rig.set(Delay{.left = EchoSteps{4}, .right = EchoSteps{4}, .repeats = Repeats{30}});
+    rig.putKicks(16);
+    const auto tube = mixer::glassDelay()->screen;
+    const auto atRest = rig.picture(tube);
     rig.app.workspace.togglePlay();
-    rig.playOn(2);
+    rig.playOn(4);
+    rig.app.workspace.togglePlay(); // Before the first echo of the only kick.
+    int pictures = 0, withThirdEcho = 0;
+    for (; pictures < 200; ++pictures) {
+        rig.playOn();
+        const auto now = rig.picture(tube);
+        if (areAlike(now, atRest))
+            break;
+        withThirdEcho += juce::approximatelyEqual(brightnessOfEcho(now, 12), brightnessOfEcho(atRest, 12)) ? 1 : 0;
+    }
+    CHECK(withThirdEcho > 4);
+    CHECK(pictures > 40); // Two seconds. The fourth echo is 30 dB softer than the first one.
+    CHECK(pictures < 100);
+    rig.playOn(20);
     CHECK(areAlike(rig.picture(tube), atRest));
 }
 
@@ -1748,10 +1774,20 @@ TEST_CASE("while a song plays, the flaps open as far as Drive with each hit and 
         rig.playOn(2);
         CHECK(rig.countAlike(forDrive) >= 8); // Of 40, with four kicks.
         CHECK(rig.countAlike(shut) >= 10);
-        rig.app.workspace.togglePlay();
-        rig.playOn(2);
-        CHECK(rig.countAlike(forDrive, 5) == 5);
     }
+}
+
+TEST_CASE("after Stop, the flaps go with the sound until it has ended, and then they show Drive again")
+{
+    HotRodRig rig;
+    const auto shut = rig.flapsWith(driveOf(0)), forDrive = rig.flapsWith(driveOf(60));
+    rig.putKicks(4);
+    rig.app.workspace.togglePlay();
+    rig.playOn(12);
+    rig.app.workspace.togglePlay();
+    CHECK(rig.countAlike(shut, 20) > 5); // They shut behind the last kick.
+    rig.playOn(40);
+    CHECK(rig.countAlike(forDrive, 5) == 5);
 }
 
 TEST_CASE("the flaps stay open while hits come so fast that they would flash")
