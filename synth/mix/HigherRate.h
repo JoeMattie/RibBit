@@ -14,6 +14,7 @@ namespace iconsequence {
 class HigherRate {
 public:
     static constexpr std::size_t mostFrames = 32;
+    static constexpr int framesLate = 3; ///< What comes out, to the nearest sample. At a high rate it is a little less.
 
     /// At a rate that is high by itself, two moments for each frame are enough.
     static constexpr std::size_t momentsInFrame(double sampleRate) { return sampleRate < 80000 ? 4 : 2; }

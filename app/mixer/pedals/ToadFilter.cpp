@@ -42,6 +42,25 @@ juce::Path edgeOfGlass()
     return edge;
 }
 
+// Darker than the curve, which stands in front of it.
+void drawTones(juce::Graphics& g, const TonesOnPedal& tones)
+{
+    if (tones == TonesOnPedal{})
+        return;
+    const auto under = glass.getBottom() + 1; // So that silence leaves no line.
+    const auto left = placeOf(HeardTones::lowestHertz);
+    const auto width = (placeOf(HeardTones::highestHertz) - left) / static_cast<float>(tones.size());
+    juce::Path sound;
+    sound.startNewSubPath(glass.getX(), under);
+    sound.lineTo(glass.getX(), under - glass.getHeight() * tones.front());
+    for (size_t column = 0; column < tones.size(); ++column)
+        sound.lineTo(left + (static_cast<float>(column) + 0.5f) * width, under - glass.getHeight() * tones[column]);
+    sound.lineTo(glass.getRight(), under);
+    sound.closeSubPath();
+    g.setColour(juce::Colour{0xff1fb8a8}.withAlpha(0.75f));
+    g.fillPath(sound);
+}
+
 void drawCurve(juce::Graphics& g, const TrackFilter& filter, double sampleRate)
 {
     const juce::Colour line{0xffe3f25a};
@@ -55,8 +74,6 @@ void drawCurve(juce::Graphics& g, const TrackFilter& filter, double sampleRate)
     below.lineTo(glass.getBottomLeft());
     below.closeSubPath();
 
-    const juce::Graphics::ScopedSaveState withoutClip{g};
-    g.reduceClipRegion(edgeOfGlass());
     g.setColour(line.withAlpha(0.3f));
     g.fillPath(below);
     const auto draw = [&](juce::Colour colour, float width) {
@@ -127,12 +144,12 @@ std::shared_ptr<const PedalDesign> toadFilter()
         .buttonOff = PedalPicture{{filterbuttonoff_png, filterbuttonoff_pngSize}, cornerOfFace},
         .letters = {.colour = juce::Colour{0xff14302a}, .edge = juce::Colour{0x80ffffff}},
         .place = {48, 8, 34, 16},
-        .kind = {82, 8, 60, 16},
-        .remove = {296, 10, 24, 24},
-        .onField = {290, 36, 44, 70},
-        .onWord = {308, 39, 22, 16},
-        .footSwitch = {314, 83.67f},
-        .lamp = {299, 46.36f},
+        .kind = {82, 8, 60, 16}, // Up to the picture of the name. It moves on when the name of the place is longer.
+        .remove = {356, 10, 24, 24},
+        .onField = {350, 36, 44, 70},
+        .onWord = {368, 39, 22, 16},
+        .footSwitch = {374, 83.67f},
+        .lamp = {359, 46.36f},
     };
     design.sliders = {
         {.field = {38, 62, 134, 46}, // Cutoff
@@ -142,12 +159,15 @@ std::shared_ptr<const PedalDesign> toadFilter()
          .value = {92, 63, 76, 17},
          .nameAt = juce::Justification::centredLeft,
          .valueAt = juce::Justification::centredRight},
-        {.field = {229, 8, 60, 98}, // Resonance
-         .lowest = {259, 68.41f},
-         .highest = {259, 20.92f},
-         .name = {229, 76, 60, 14},
-         .value = {229, 89, 60, 17}},
     };
+    for (const int left : {229, 289}) { // Resonance and Gain
+        const auto middle = static_cast<float>(left + 30);
+        design.sliders.push_back({.field = {left, 8, 60, 98},
+                                  .lowest = {middle, 68.41f},
+                                  .highest = {middle, 20.92f},
+                                  .name = {left, 76, 60, 14},
+                                  .value = {left, 88, 60, 17}}); // Just above the ring of the keyboard.
+    }
     const juce::Rectangle<float> firstFace{176, 23.35f, 50, 22.47f};
     design.buttons = {{{174, 22, 54, 25}, firstFace},
                       {{174, 47, 54, 26}, firstFace.withY(48.8f)},
@@ -156,8 +176,12 @@ std::shared_ptr<const PedalDesign> toadFilter()
     design.screen = {46, 33, 122, 26};
     const PedalPicture shine{{filterscreenshine_png, filterscreenshine_pngSize}};
     design.paintScreen = [shine](juce::Graphics& g, const Effect& effect, const SoundNow& sound) {
-        if (const auto* filter = std::get_if<TrackFilter>(&effect); filter != nullptr && filter->isOn)
+        if (const auto* filter = std::get_if<TrackFilter>(&effect); filter != nullptr && filter->isOn) {
+            const juce::Graphics::ScopedSaveState withoutClip{g};
+            g.reduceClipRegion(edgeOfGlass());
+            drawTones(g, sound.tones);
             drawCurve(g, *filter, sound.sampleRate);
+        }
         shine.draw(g, {46, 33});
     };
 

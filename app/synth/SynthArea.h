@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../controls/ToolButton.h"
+#include "../controls/ReverseButton.h"
 #include "InstrumentPicker.h"
 #include "OpenInstrument.h"
 #include "SynthPage.h"
@@ -9,8 +9,8 @@ namespace iconsequence {
 
 struct AppContext;
 
-// The slim strip under the grid: which instrument is open, its sound, the metronome, half speed, and a button for the
-// synth page.
+// The slim strip under the grid: which instrument is open, its sound, the metronome, half speed, Reverse, and a button
+// for the synth page.
 class SynthArea final : public juce::Component, private juce::ChangeListener, private Workspace::Listener {
 public:
     explicit SynthArea(AppContext&);
@@ -35,6 +35,7 @@ private:
     ToolButton halfSpeed{juce::String::fromUTF8("½"), "Speed", "Half speed",
                          "Everything plays at half the tempo, so that you can record a hard part slowly. The song keeps "
                          "its tempo, and exported files are at full speed"};
+    ReverseButton reverse;
     juce::TextButton edit{"Edit"};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthArea)

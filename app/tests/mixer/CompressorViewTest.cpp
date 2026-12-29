@@ -1,5 +1,4 @@
-// The large view of a compressor: how it opens and closes, its line, and the sound that runs by. EqViewTest.cpp has the
-// one with settings of its own.
+// The large view of a compressor: how it opens and closes, its line, and the sound that runs by.
 
 #include "../HiddenWindow.h"
 #include "FaderMouse.h"
@@ -181,10 +180,10 @@ TEST_CASE("from one large view, Edit of another effect goes straight there")
     rig.press("Edit FX 6");
     CHECK(rig.picture() == nullptr);
     CHECK(rig.pictureOf<mixer::EqCurve>() != nullptr);
-    CHECK(rig.cards() == std::vector{6});
+    CHECK(rig.cards() == CompressorRig::all);
     CHECK_FALSE(rig.watchedPlace().has_value());
-    CHECK_FALSE(test::find<juce::Button>(rig.board(), "Back to all effects").isVisible()); // It has its own.
-    rig.press("Back to all effects");
+    test::find<juce::Button>(rig.board(), "Back to all effects").onClick();
+    CHECK(rig.pictureOf<mixer::EqCurve>() == nullptr);
     CHECK(rig.cards() == CompressorRig::all);
     CHECK(rig.sends() == CompressorRig::all);
 
@@ -493,8 +492,7 @@ TEST_CASE("the sound runs by while the song plays, and only while the large view
     CHECK(watched.takeNew().empty());
     rig.open();
     CHECK(squashed() == 0);
-    letItPlay(4);
-    CHECK(squashed() > 100);
+    CHECK(rig.playUntil([&] { return squashed() > 100; }));
 
     SUBCASE("the way back ends it, and the next time the picture begins empty")
     {

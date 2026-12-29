@@ -49,6 +49,8 @@ void ToolButton::setLampColour(look::ColourName colour)
 
 void ToolButton::setLitColours(look::ColourName fill, look::ColourName inkOnIt)
 {
+    if (litFill == fill && litInk == inkOnIt)
+        return;
     litFill = fill;
     litInk = inkOnIt;
     repaint();
@@ -89,7 +91,8 @@ void ToolButton::internalClickCallback(const juce::ModifierKeys& keys)
 juce::String ToolButton::getTooltip()
 {
     const auto key = keyNow();
-    return Button::getTooltip() + (key.isEmpty() ? juce::String{} : " (" + key + ")");
+    const auto text = Button::getTooltip() + (key.isEmpty() ? juce::String{} : " (" + key + ")");
+    return isEnabled() || neededFirst.isEmpty() ? text : text + ". " + neededFirst;
 }
 
 std::optional<look::ColourName> ToolButton::signColourNow() const
@@ -152,6 +155,11 @@ std::function<void()> unlessDragging(const Workspace& workspace, std::function<v
         if (!workspace.isDragging())
             act();
     };
+}
+
+juce::String neededToReachNotes(const Workspace& workspace)
+{
+    return workspace.isGridCovered() ? "Close the Mixer first" : "";
 }
 
 } // namespace iconsequence

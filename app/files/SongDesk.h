@@ -16,6 +16,7 @@
 #include "songfile/storage/SeveralFiles.h"
 
 #include <deque>
+#include <map>
 
 namespace iconsequence {
 
@@ -130,7 +131,7 @@ public:
     // Null while no export as sound runs. `changes` tells when it starts and when it ends.
     SoundExport* runningExport() const { return sound->isRunning() ? sound.get() : nullptr; }
     // Where new files go, for the page with the settings.
-    std::array<ChosenFolder*, 3> chosenFolders() { return {&forSongs, &forExports, &forSounds}; }
+    std::array<ChosenFolder*, 4> chosenFolders() { return {&forSongs, &forExports, &forSounds, &forPresets}; }
     // Asks for another folder in the system's window.
     void chooseFolder(ChosenFolder&);
     void deleteSong(const juce::File&);
@@ -150,8 +151,13 @@ public:
     // is in front goes, and one behind it is shown. For any other question it does nothing, except that
     // isClosingHeldUp() is true from then on.
     void close(std::function<void()> then);
-    // They have to be there for as long as close() can be called. They get spare copies like songs.
+    // They have to be there for as long as close() can be called. They get spare copies like songs. Call it once for
+    // each of them.
     void finishBeforeClosing(OtherFiles&);
+    // The same for the sounds, and for the presets of a kind of effect. New ones go into the folder that the person has
+    // chosen for them.
+    void finishSoundsBeforeClosing(OtherFiles& files) { finishInChosen(files, forSounds); }
+    void finishPresetsBeforeClosing(OtherFiles& files) { finishInChosen(files, forPresets); }
 
     // So long, the first Save of a recovered song waits for songs that are still coming. Then it says that nothing was
     // saved. Their drive can be slow, or not answer at all.
@@ -161,9 +167,9 @@ public:
     bool isLookingAtDisk() const
     {
         return background.isRunning() || noting.isRunning() || forSongs.isWorking() || forExports.isWorking() ||
-               forSounds.isWorking() || sound->isWorking() || smallFiles.isWorking() || spare.isWorking() ||
-               looksForFile > 0 || lookingForLeftCopies || lookToOpen.isWaiting() || songA.lookAtNewFile.isWaiting() ||
-               (songB != nullptr && songB->lookAtNewFile.isWaiting());
+               forSounds.isWorking() || forPresets.isWorking() || sound->isWorking() || smallFiles.isWorking() ||
+               spare.isWorking() || looksForFile > 0 || lookingForLeftCopies || lookToOpen.isWaiting() ||
+               songA.lookAtNewFile.isWaiting() || (songB != nullptr && songB->lookAtNewFile.isWaiting());
     }
     bool isChangingFiles() const { return isChangingFile; } // From the first of several to the last.
 
@@ -346,7 +352,7 @@ private:
     void stayWith(const std::vector<Leaving>&);
     void readMessageInFront();
     void leaveExport(const Then& close);
-    void finishOtherFiles(const Then& close);
+    void finishOtherFiles(const Then& close, std::size_t first = 0);
     void closeSong(const Then& close);
     void noteAtLast(const Then& then);
     void closeAtLast(const std::vector<Leaving>&, const Then& close);
@@ -402,7 +408,8 @@ private:
     void warnAboutLostParts(OpenSong& own, const Then& goOn, const Then& cancel);
     void lookForChosenFolders();
     void tellWhichAreGone();
-    void tellWhereSoundsGo();
+    void finishInChosen(OtherFiles&, ChosenFolder&);
+    void tellWhereNewOnesGo(const ChosenFolder&);
     // Calls it when the app knows whether the chosen folder is there, or when its drive takes too long to say so.
     void lookBeforeUse(ChosenFolder&, const Then&);
     void tellItWaitsForFolder();
@@ -462,7 +469,8 @@ private:
     const std::function<std::unique_ptr<SongKeeper>()> makeKeeperForB;
     const BrowsedDisk browsed;
     Disk& disk;
-    OtherFiles* otherFiles = nullptr;
+    std::vector<OtherFiles*> otherFiles;
+    std::multimap<const ChosenFolder*, OtherFiles*> inChosen; // Some of them, by where their new files go.
 
     std::deque<Asked> questions;
     Then afterAllAnswers;
@@ -502,7 +510,7 @@ private:
 
     // Last, so that they go first. No answer arrives after that.
     std::shared_ptr<bool> alive = std::make_shared<bool>(true);
-    ChosenFolder forSongs, forExports, forSounds;
+    ChosenFolder forSongs, forExports, forSounds, forPresets;
     BackgroundWork noting; // Of its own, so that Open and the rest do not wait for a drive that does not answer.
     BackgroundWork background;
     SpareSongs spare;

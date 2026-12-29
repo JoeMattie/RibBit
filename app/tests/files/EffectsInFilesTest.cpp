@@ -6,6 +6,7 @@
 #include "files/SynthRules.h"
 #include "mixer/MixerPanel.h"
 #include "songfile/format/SongText.h"
+#include "songfile/storage/LeftCopies.h"
 #include "synth/AutomationText.h"
 
 using namespace iconsequence;
@@ -156,6 +157,119 @@ TEST_CASE("a pumper from the mixer ducks the exported file on the beat, and just
     CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
 }
 
+TEST_CASE("a steeper High pass and a Low shelf from the pedal of an EQ are heard, also after Save and Open")
+{
+    Mixed without{oneShortNote()};
+    REQUIRE(without.app.workspace.change(setMasterEffect(0, Eq{})));
+    without.exportTo(without.wav);
+
+    Mixed rig{oneShortNote()};
+    REQUIRE(rig.app.workspace.change(setMasterEffect(0, Eq{})));
+    rig.settle();
+    rig.press(rig.page(), "Mixer");
+    const auto set = [&](const juce::String& setting, int amount) { rig.set("Master 1 EQ " + setting, amount); };
+    const auto soundNow = [&rig] { return heard(rig.app.editor.song()); };
+    const auto asNew = soundNow();
+    set("Band", 3);
+    set("Band 3 Type", static_cast<int>(EqBand::Type::highPass));
+    const auto withPass = soundNow();
+    set("Band 3 Slope", static_cast<int>(EqBand::Slope::of36));
+    const auto steeper = soundNow();
+    set("Band", 2);
+    set("Band 2 Type", static_cast<int>(EqBand::Type::lowShelf));
+    set("Band 2 Gain", 20);
+    const auto withShelf = soundNow();
+    set("Band 2 Shift", 60);
+    const auto withShift = soundNow();
+    CHECK(withPass != asNew);
+    CHECK(steeper != withPass);
+    CHECK(withShelf != steeper);
+    CHECK(withShift != withShelf);
+
+    Eq expected;
+    expected.bands[1].type = EqBand::Type::lowShelf;
+    expected.bands[1].gain = EqGain{20};
+    expected.bands[1].shift = EqShift{60};
+    expected.bands[2].type = EqBand::Type::highPass;
+    expected.bands[2].slope = EqBand::Slope::of36;
+    CHECK(rig.app.editor.song().masterEffects[0] == Effect{expected});
+    rig.press(rig.page(), "Mixer");
+    rig.exportTo(rig.wav);
+    CHECK(bytesOf(rig.wav) != bytesOf(without.wav));
+
+    Mixed later{savedAndOpened(rig.app.editor.song())};
+    CHECK(later.app.editor.song().masterEffects[0] == Effect{expected});
+    later.exportTo(later.wav);
+    CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
+    later.press(later.page(), "Mixer");
+    const auto words = [&](const juce::String& name) {
+        auto& slider = find<mixer::SliderBox>(later.page(), "Master 1 EQ " + name);
+        return slider.getTextFromValue(slider.getValue());
+    };
+    CHECK(words("Band 3 Type") == "High pass");
+    CHECK(words("Band 3 Slope") == "36 dB");
+    CHECK(words("Band 2 Type") == "Low shelf");
+    CHECK(words("Band 2 Shift") == "+60%");
+}
+
+TEST_CASE("only a new song has the EQ on Master, and neither New nor closing asks about it")
+{
+    const TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    REQUIRE(folders.songs.createDirectory().wasOk());
+    const auto older = folders.songs.getChildFile("Older.rib"), newer = folders.songs.getChildFile("Newer.rib");
+    auto known = oneShortNote();
+    known.masterEffects = {};
+    const auto text = songToText(known, soundRulesOf(controlTable()));
+    REQUIRE(text.ok());
+    REQUIRE(older.replaceWithText(juce::String{text.value()}, false, false, nullptr));
+
+    const MasterPlaces ofNewSong{Eq{}, NoEffect{}, NoEffect{}, NoEffect{}}, none{};
+    const auto onMaster = [](const RealRig& rig) { return rig.app.editor.song().masterEffects; };
+    const auto closeWithoutQuestion = [](RealRig& rig) {
+        // At first, it still looks for songs that a crash left behind.
+        REQUIRE(rig.waitUntil([&] { return rig.desk.canChangeSongs() && !rig.desk.isLookingAtDisk(); }));
+        CHECK_FALSE(rig.desk.hasUnsavedChanges());
+        bool hasClosed = false;
+        rig.desk.close([&] { hasClosed = true; });
+        REQUIRE(rig.waitUntil([&] { return hasClosed; })); // A question would keep it open.
+    };
+    {
+        RealRig rig{folders};
+        CHECK(onMaster(rig) == ofNewSong);
+        closeWithoutQuestion(rig);
+    }
+    {
+        RealRig rig{folders};
+        rig.open(older);
+        CHECK(onMaster(rig) == none);
+        CHECK_FALSE(rig.desk.hasUnsavedChanges());
+        rig.desk.newSong();
+        REQUIRE(rig.waitUntil([&] { return rig.desk.file() == juce::File{}; }));
+        CHECK(onMaster(rig) == ofNewSong);
+        rig.saveIn(newer);
+        rig.open(older);
+        CHECK(onMaster(rig) == none);
+        rig.open(newer);
+        CHECK(onMaster(rig) == ofNewSong);
+        closeWithoutQuestion(rig);
+    }
+    CHECK(older.loadFileAsString() == juce::String{text.value()});
+    CHECK(newer.loadFileAsString().contains("\"formatVersion\": " + juce::String{masterEffectsVersion} + ","));
+
+    { // What a crash leaves behind.
+        SongFolder stopped{realDisk(), RunFolder::make(realDisk(), pathTo(folders.recovery)), {}};
+        CopyFacts facts;
+        facts.title = known.name;
+        facts.openAs = WhichSong::a;
+        REQUIRE(stopped.copies.write(1, text.value(), facts));
+    }
+    RealRig rig{folders};
+    rig.answer("Recover");
+    REQUIRE(rig.waitUntil([&] { return rig.app.editor.song().name == known.name; }));
+    CHECK(onMaster(rig) == none);
+}
+
 TEST_CASE("a tremolo from the mixer goes from side to side in the exported file, also after Save and Open")
 {
     Song held = oneShortNote();
@@ -265,11 +379,69 @@ TEST_CASE(
     CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
 }
 
+TEST_CASE("a track that goes through an amp sounds other in the exported file, and just the same after Save and Open")
+{
+    Mixed without{oneShortNote()};
+    without.exportTo(without.wav);
+
+    Mixed unused{oneShortNote()};
+    REQUIRE(unused.app.workspace.change(setEffect(1, Amp{})));
+    unused.exportTo(unused.wav); // The effect is there, but no track goes through it.
+    CHECK(bytesOf(unused.wav) == bytesOf(without.wav));
+
+    Mixed rig{oneShortNote()};
+    REQUIRE(rig.app.workspace.change(setEffect(1, Amp{})));
+    rig.settle();
+    rig.press(rig.page(), "Mixer");
+    rig.set("Track 1 send to FX 2", 100);
+    rig.set("FX 2 Amp Gain", 90);
+    rig.set("FX 2 Amp Bass", 70);
+    rig.set("FX 2 Amp Mid", 20);
+    rig.set("FX 2 Amp Treble", 80);
+    rig.set("FX 2 Amp Volume", -12);
+    rig.press(rig.page(), "Mixer");
+    rig.exportTo(rig.wav);
+    CHECK(bytesOf(rig.wav) != bytesOf(without.wav));
+
+    Mixed later{savedAndOpened(rig.app.editor.song())};
+    later.exportTo(later.wav);
+    CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
+}
+
+TEST_CASE("a track that goes through a fuzz sounds other in the exported file, and just the same after Save and Open")
+{
+    Mixed without{oneShortNote()};
+    without.exportTo(without.wav);
+
+    Mixed unused{oneShortNote()};
+    REQUIRE(unused.app.workspace.change(setEffect(1, Fuzz{})));
+    unused.exportTo(unused.wav); // The effect is there, but no track goes through it.
+    CHECK(bytesOf(unused.wav) == bytesOf(without.wav));
+
+    Mixed rig{oneShortNote()};
+    REQUIRE(rig.app.workspace.change(setEffect(1, Fuzz{})));
+    rig.settle();
+    rig.press(rig.page(), "Mixer");
+    rig.set("Track 1 send to FX 2", 100);
+    rig.set("FX 2 Fuzz Drive", 100);
+    rig.set("FX 2 Fuzz Fuzz", 80);
+    rig.set("FX 2 Fuzz Tone", 90);
+    rig.set("FX 2 Fuzz Volume", -12);
+    rig.press(rig.page(), "Mixer");
+    rig.exportTo(rig.wav);
+    CHECK(bytesOf(rig.wav) != bytesOf(without.wav));
+
+    Mixed later{savedAndOpened(rig.app.editor.song())};
+    later.exportTo(later.wav);
+    CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
+}
+
 TEST_CASE("a type of filter that only a newer version knows stays in the note, and the song sounds as without it")
 {
     const std::string cutoff{"effect.2.filter.cutoff"}, type{"effect.2.filter.type"}, notch{"notch"};
     constexpr SlotPosition place{0, 0};
     auto known = oneShortNote();
+    known.masterEffects = {}; // With the EQ of a new song, the file would have a newer version anyway.
     known.effects[1] = TrackFilter{.type = TrackFilter::Type::high};
     known.tracks[0].sends[1] = Volume{100};
     known.patterns[0].automation[place].changes = {{cutoff, 800.0}};

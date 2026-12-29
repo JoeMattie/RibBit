@@ -1,7 +1,9 @@
 #pragma once
 
+#include "core/model/Amp.h"
 #include "core/model/Crusher.h"
 #include "core/model/Eq.h"
+#include "core/model/Fuzz.h"
 #include "core/model/Gate.h"
 #include "core/model/Maximizer.h"
 #include "core/model/Pumper.h"
@@ -11,6 +13,7 @@
 
 #include <array>
 #include <cstddef>
+#include <span>
 #include <variant>
 
 namespace iconsequence {
@@ -46,6 +49,7 @@ struct HeardFilter {
     TrackFilter::Type type = TrackFilter::Type::low;
     HeardValue cutoff;
     HeardValue resonance;
+    HeardValue gain; ///< In decibels.
     bool isOn = true;
 
     friend bool operator==(const HeardFilter&, const HeardFilter&) = default;
@@ -56,6 +60,8 @@ struct HeardEqBand {
     HeardValue frequency;
     HeardValue gain; ///< In decibels.
     HeardValue q;    ///< No longer in tenths.
+    EqBand::Slope slope = EqBand::Slope::of12;
+    HeardValue shift; ///< From -1 to 1.
 
     friend bool operator==(const HeardEqBand&, const HeardEqBand&) = default;
 };
@@ -73,6 +79,8 @@ struct HeardCompressor {
     HeardValue attack;    ///< In milliseconds. After this time, it has gone about two thirds of the way.
     HeardValue release;   ///< The same for the way back.
     HeardValue gain;      ///< In decibels.
+    HeardValue mix{100};  ///< In percent.
+    CompressorSidechain sidechain{0}; ///< As in Compressor.
     bool isOn = true;
 
     friend bool operator==(const HeardCompressor&, const HeardCompressor&) = default;
@@ -100,6 +108,27 @@ struct HeardPumper {
     bool isOn = true;
 
     friend bool operator==(const HeardPumper&, const HeardPumper&) = default;
+};
+
+struct HeardAmp {
+    HeardValue gain; ///< In percent, and the next three too.
+    HeardValue bass;
+    HeardValue mid;
+    HeardValue treble;
+    HeardValue volume; ///< In decibels.
+    bool isOn = true;
+
+    friend bool operator==(const HeardAmp&, const HeardAmp&) = default;
+};
+
+struct HeardFuzz {
+    HeardValue drive; ///< In percent, and the next two too.
+    HeardValue fuzz;
+    HeardValue tone;
+    HeardValue volume; ///< In decibels.
+    bool isOn = true;
+
+    friend bool operator==(const HeardFuzz&, const HeardFuzz&) = default;
 };
 
 struct HeardCrusher {
@@ -144,12 +173,18 @@ struct HeardTremolo {
 };
 
 using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor,
-    HeardTubeDrive, HeardPumper, HeardGate, HeardTremolo, HeardMaximizer>;
+    HeardTubeDrive, HeardPumper, HeardGate, HeardTremolo, HeardAmp, HeardFuzz, HeardMaximizer>;
 
 /// Not for an effect that is off, and not for an empty place.
 inline bool isSwitchedOn(const HeardEffect& effect)
 {
     return std::visit([]([[maybe_unused]] const auto& kind) { return kind.isOn; }, effect); // NoEffect needs no object.
+}
+
+/// Whether it is a gate that is switched on.
+inline bool isGateOn(const HeardEffect& effect)
+{
+    return std::holds_alternative<HeardGate>(effect) && isSwitchedOn(effect);
 }
 
 /// Whether the tracks send to it, and do not go through it themselves. What goes in comes back later.
@@ -165,6 +200,12 @@ inline bool squashes(const HeardEffect& effect)
         || std::holds_alternative<HeardMaximizer>(effect);
 }
 
+/// Whether it is switched on and has a picture of how loud the sound is that goes into it.
+inline bool showsLoudnessIn(const HeardEffect& effect)
+{
+    return std::holds_alternative<HeardTubeDrive>(effect) && isSwitchedOn(effect);
+}
+
 /// Everything that the rack goes by.
 struct HeardRack {
     std::array<HeardEffect, effectPlaceCount> effects;
@@ -174,11 +215,17 @@ struct HeardRack {
 };
 
 /// Everything that an EffectChain goes by.
-using HeardChain = std::array<HeardEffect, chainPlaceCount>;
+using HeardChain = std::span<const HeardEffect>;
+using HeardMaster = std::array<HeardEffect, masterPlaceCount>;
+using HeardGroup = std::array<HeardEffect, groupPlaceCount>;
+
+/// Everything that a GroupEffects goes by.
+using HeardGroups = std::array<HeardGroup, rowCount>;
 
 /// Takes over what lets sound into a delay or a reverb: its sends and its On. Both have the same effects.
 void takeWaysIn(HeardRack& rack, const HeardRack& from);
-void takeWaysIn(HeardChain& chain, const HeardChain& from);
+void takeWaysIn(std::span<HeardEffect> chain, HeardChain from);
+void takeWaysIn(HeardGroups& groups, const HeardGroups& from);
 
 /// Sets the one with this place in effectControls(). Does nothing when the effect is of another kind.
 void writeToEffect(HeardEffect& effect, std::size_t control, HeardValue value);
@@ -190,6 +237,8 @@ HeardEq asHeard(const Eq& eq);
 HeardCompressor asHeard(const Compressor& compressor);
 HeardTubeDrive asHeard(const TubeDrive& drive);
 HeardPumper asHeard(const Pumper& pumper);
+HeardAmp asHeard(const Amp& amp);
+HeardFuzz asHeard(const Fuzz& fuzz);
 HeardCrusher asHeard(const Crusher& crusher);
 HeardMaximizer asHeard(const Maximizer& maximizer);
 HeardGate asHeard(const Gate& gate);
@@ -197,6 +246,8 @@ HeardTremolo asHeard(const Tremolo& tremolo);
 
 /// As the song has it, without any automation. Safe on the sound thread.
 HeardRack rackOf(const Song& song);
-HeardChain chainOf(const ChainPlaces& effects);
+HeardMaster chainOf(const MasterPlaces& effects);
+HeardGroup chainOf(const GroupPlaces& effects);
+HeardGroups groupEffectsOf(const Song& song);
 
 } // namespace iconsequence

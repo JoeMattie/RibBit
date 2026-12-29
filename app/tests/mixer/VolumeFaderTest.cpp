@@ -57,19 +57,40 @@ TEST_CASE("the fader moves as far as the hand, wherever it was grabbed")
         rig.mouse.press(start);
         rig.mouse.moveTo(start - 5.0f); // Up to here it could still be a tap.
         CHECK(rig.amount() == 25);
-        rig.mouse.moveTo(start - 5.0f - quarter);
+        rig.mouse.moveTo(start - quarter);
         CHECK(rig.amount() == 56); // 0.75 squared.
-        rig.mouse.moveTo(start - 5.0f + quarter);
+        rig.mouse.moveTo(start + quarter);
         CHECK(rig.amount() == 6); // 0.25 squared.
+        rig.mouse.moveTo(start);
+        CHECK(rig.amount() == 25);
         rig.mouse.release();
     }
 }
 
-TEST_CASE("one quick movement counts in full, less the part that could be a tap")
+TEST_CASE("a small movement begins without a jump, and then the fader catches up with the hand")
+{
+    FaderRig rig;
+    rig.fader.show(Volume{25}); // Halfway up.
+    rig.mouse.press(80.0f);
+    for (const auto& [hand, line] : {std::pair{5.0f, 0.0f},
+                                     {6.0f, 2.0f},
+                                     {8.0f, 6.0f},
+                                     {10.0f, 10.0f},
+                                     {11.0f, 11.0f},
+                                     {7.0f, 7.0f},
+                                     {2.0f, 2.0f}}) { // The way back goes with the hand.
+        CAPTURE(hand);
+        rig.mouse.moveTo(80.0f - hand);
+        const float position = 0.5f + line / rig.fader.travel();
+        CHECK(rig.amount() == juce::roundToInt(100.0f * position * position));
+    }
+}
+
+TEST_CASE("one quick movement counts in full")
 {
     FaderRig rig;
     const auto after = [&](float movedUp) {
-        const float position = 0.5f + (movedUp - 5.0f * (movedUp > 0 ? 1.0f : -1.0f)) / rig.fader.travel();
+        const float position = 0.5f + movedUp / rig.fader.travel();
         return juce::roundToInt(100.0f * position * position);
     };
     for (const float end : {40.0f, 110.0f}) {
@@ -297,4 +318,119 @@ TEST_CASE("a meter draws only the blocks that go on or off")
     picture.fader.showLevel(0.23f); // One block less.
     CHECK(drawn.toFloat().contains(picture.blocks.block(23)));
     CHECK(drawn.getHeight() <= 6);
+}
+
+namespace {
+// Two pictures of one volume and one level: a fader that stands upright, and one that lies on its side.
+struct TwoWays {
+    TwoWays()
+    {
+        upright.setBounds(0, 0, 21, 170);
+        lying.setBounds(0, 0, 170, 27);
+        for (auto* fader : {&upright, &lying})
+            fader->setVisible(true);
+    }
+
+    // JUCE itself draws it, so it is the same on every system.
+    static juce::Image pictureOf(VolumeFader& fader, float scale = 1)
+    {
+        return fader.createComponentSnapshot(fader.getLocalBounds(), true, scale, juce::SoftwareImageType{});
+    }
+
+    // Without the free space beside the bar.
+    static juce::Rectangle<int> drawnIn(const juce::Image& picture)
+    {
+        juce::RectangleList<int> drawn;
+        for (int y = 0; y < picture.getHeight(); ++y)
+            for (int x = 0; x < picture.getWidth(); ++x)
+                if (picture.getPixelAt(x, y).getAlpha() > 0)
+                    drawn.add({x, y, 1, 1});
+        return drawn.getBounds();
+    }
+
+    VolumeFader upright{Volume{80}}, lying{Volume{80}, juce::Slider::LinearHorizontal};
+    FaderMouse mouse{lying};
+};
+} // namespace
+
+TEST_CASE("a fader on its side looks like the upright one, turned so that silence is at the left")
+{
+    TwoWays both;
+    for (const auto& [amount, level] : {std::pair{64, 0.4f}, {100, 1.0f}, {0, 0.0f}, {7, 0.02f}}) {
+        CAPTURE(amount);
+        for (auto* fader : {&both.upright, &both.lying}) {
+            fader->show(Volume{amount});
+            fader->showLevel(level);
+        }
+        const auto upright = TwoWays::pictureOf(both.upright), lying = TwoWays::pictureOf(both.lying);
+        const auto from = TwoWays::drawnIn(upright), to = TwoWays::drawnIn(lying);
+        REQUIRE(from.getHeight() == 170);
+        REQUIRE(to.getWidth() == from.getHeight());
+        REQUIRE(to.getHeight() == from.getWidth());
+        int furthest = 0; // Between two colours, of 255.
+        for (int up = 0; up < from.getHeight(); ++up)
+            for (int across = 0; across < from.getWidth(); ++across) {
+                const auto before = upright.getPixelAt(from.getX() + across, from.getBottom() - 1 - up);
+                const auto turned = lying.getPixelAt(to.getX() + up, to.getY() + across);
+                if (!before.isOpaque() || !turned.isOpaque()) // In a round corner.
+                    continue;
+                furthest = std::max({furthest, std::abs(before.getRed() - turned.getRed()),
+                                     std::abs(before.getGreen() - turned.getGreen()),
+                                     std::abs(before.getBlue() - turned.getBlue())});
+            }
+        constexpr int atSlantedEdges = 64; // They are rounded coarsely, and not alike in both.
+        CHECK(furthest <= atSlantedEdges);
+    }
+}
+
+TEST_CASE("at 100% the handle covers the end of the outline, upright and on its side")
+{
+    TwoWays both;
+    for (const float scale : {1.0f, 1.5f, 2.0f}) {
+        CAPTURE(scale);
+        const auto pictureOf = [scale](VolumeFader& fader) {
+            fader.show(Volume{100});
+            return TwoWays::pictureOf(fader, scale);
+        };
+        const auto upright = pictureOf(both.upright), lying = pictureOf(both.lying);
+        CHECK(upright.getPixelAt(upright.getWidth() / 2, 0) == look::fixed::meterGround);
+        CHECK(lying.getPixelAt(lying.getWidth() - 1, lying.getHeight() / 2) == look::fixed::meterGround);
+    }
+}
+
+TEST_CASE("a fader on its side goes as far as the hand to the right or left, and a tap changes nothing")
+{
+    TwoWays both;
+    const float quarter = both.lying.travel() / 4;
+    CHECK(both.lying.travel() == both.upright.travel());
+    const auto dragBy = [&](juce::Point<float> way) {
+        both.lying.show(Volume{25}); // In the middle.
+        both.mouse.dragBy(way);
+        return both.lying.volume().value();
+    };
+    CHECK(dragBy({4.0f, 0.0f}) == 25);
+    CHECK(dragBy({0.0f, -80.0f}) == 25);
+    CHECK(dragBy({quarter, 0.0f}) == 56); // 0.75 squared.
+    CHECK(dragBy({-quarter, 0.0f}) == 6); // 0.25 squared.
+    CHECK(dragBy({500.0f, 0.0f}) == 100);
+    CHECK(dragBy({-500.0f, 0.0f}) == 0);
+}
+
+TEST_CASE("a meter on its side draws only the blocks that go on or off")
+{
+    TwoWays both;
+    TwoWays::pictureOf(both.lying); // So that it has been drawn once.
+    juce::Rectangle<int> drawn;
+    both.lying.setCachedComponentImage(new test::WantsDrawing(drawn)); // The component deletes it.
+    drawn = {};                                                       // That alone wants to draw everything.
+    both.lying.showLevel(0.25f);
+    CHECK(drawn.getX() <= 3);
+    CHECK(drawn.getRight() >= 83);
+    CHECK(drawn.getRight() <= 90);
+    CHECK(drawn.getHeight() == both.lying.getHeight());
+
+    drawn = {};
+    both.lying.showLevel(0.23f);
+    CHECK(drawn.getX() >= 76);
+    CHECK(drawn.getWidth() <= 14);
 }

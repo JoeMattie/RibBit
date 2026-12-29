@@ -35,17 +35,18 @@ public:
     /// changes nothing more until its next press.
     void forgetInput();
 
+    /// What somebody has to do before this can be changed, for the tooltips. Empty for nothing.
+    void setNeededFirst(const juce::String&);
+
     /// What typing this into the number does. Anything that is not a number changes nothing.
     void enterText(const juce::String&);
 
     void resized() override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
-    static constexpr int numberWidth = 64;
+    static constexpr int numberWidth = 64, captionHeight = 16;
 
-    /// The number, its name above it and the slider beside it, also for a control that is not one of these but stands
-    /// in a row with them.
-    static void place(juce::Rectangle<int>, juce::Component& numberToPlace, juce::Component& sliderToPlace);
+    /// The name above the number, also for a control that is not one of these but stands in a row with them.
     static void paintName(juce::Graphics&, const juce::String&, juce::Rectangle<int> placeOfNumber,
                           bool canBeUsed = true);
 
@@ -58,6 +59,7 @@ private:
 
     Range range;
     int current;
+    juce::String tooltip;
     bool isHeld = false;
     WheelNotches notches;
     TypedNumber number;

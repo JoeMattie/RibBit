@@ -2,6 +2,8 @@
 // a sound at the very sample at which the step begins, and one of the mixer 22 ms before, so that it is there on the
 // step. Then the step is right, nothing else changes, and it clicks no more than that.
 
+#include "core/edit/MoveEffect.h"
+#include "core/model/Racks.h"
 #include "core/playback/Timing.h"
 #include "synth/engine/LiveEngine.h"
 #include "synth/engine/tests/AutomationRig.h"
@@ -13,11 +15,9 @@
 #include <array>
 #include <cmath>
 #include <functional>
-#include <map>
 #include <memory>
 #include <random>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -44,33 +44,6 @@ void startArpeggiator(Instrument& instrument)
     instrument.controls["arpeggio_2"] = 4.0;
 }
 
-/// All of these at once would hide a mistake, so each one is a song of its own. Gives back how many can be heard.
-int heardWhenChanged(const Song& song, const std::vector<std::pair<std::string, ControlValue>>& all)
-{
-    constexpr int until = 16 * framesInStep;
-    constexpr int after = 10 * framesInStep;
-    const auto unchanged = playable(song);
-    const std::vector<float> asBefore = played(song, until + after);
-    int heard = 0;
-    for (const auto& [name, value] : all) {
-        CAPTURE(name);
-        Song automated = song;
-        automated.patterns[0].automation[{3, 16}].changes = {{name, value}};
-
-        const int moved = until - framesBeforeStep(name);
-        Recorder byHand;
-        byHand.player->play({0, 0});
-        byHand.record(*unchanged, moved);
-        byHand.record(*playable(setByHand(song, {{name, value}})), until + after - moved);
-        const std::vector<float> sound = played(automated, until + after);
-        const std::vector<int> stepsOfFaders(isFader(name) ? 1 : 0, until);
-        CHECK(isSameButBefore(sound, byHand.sound, stepsOfFaders, byHand.player->delayFrames()));
-        heard += sound == asBefore ? 0 : 1;
-    }
-    MESSAGE(heard << " of " << all.size() << " are heard");
-    return heard;
-}
-
 } // namespace
 
 TEST_CASE("every control is changed on the first sample of its step, exactly as if a person had moved it in time")
@@ -89,105 +62,6 @@ TEST_CASE("every control is changed on the first sample of its step, exactly as 
 
     // All but the ones that do nothing here, such as the length in steps while Length is in ms.
     CHECK(heardWhenChanged(song, all) >= static_cast<int>(all.size()) - 8);
-}
-
-TEST_CASE("every setting of the effects and how much goes through them is changed on its step in the same way")
-{
-    Song song = ringingSong();
-    song.effects[2] = Reverb{};
-    Eq eq; // As it comes into the rack, it changes nothing.
-    for (EqBand& band : eq.bands)
-        band.gain = EqGain{12};
-    eq.bands.front().type = eq.bands.back().type = EqBand::Type::bell; // The notes make a shelf of each.
-    song.effects[3] = eq;
-    song.effects[4] = Compressor{.threshold = CompressorThreshold{-30}};
-    song.effects[5] = Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}};
-    song.effects[1] = Gate{};
-    song.effects[6] = TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}};
-    song.effects[7] = TrackFilter{};
-    song.instruments[2].controls["decay"] = 300.0; // So the gate opens and shuts for every note of track 6.
-    song.instruments[2].controls["sustain"] = 0.0;
-    song.tracks[0].sends[0] = Volume{60};
-    song.tracks[0].sends[3] = Volume{50};
-    song.tracks[0].sends[4] = Volume{100};
-    song.tracks[1].sends[3] = Volume{100};
-    song.tracks[5].sends[2] = Volume{30};
-    song.tracks[1].sends[5] = Volume{100};
-    song.tracks[5].sends[1] = Volume{100};
-    song.tracks[0].sends[6] = Volume{100};
-    song.tracks[1].sends[7] = Volume{40};
-    // Not what goes into the delay and the reverb. SameStepTest.cpp has that, because a person takes longer.
-    std::vector<std::pair<std::string, ControlValue>> all{{"track.2.send_7", 50.0}, {"track.2.send_8", 100.0}};
-    const std::map<std::string_view, std::string> places{
-        {"delay", "1"}, {"gate", "2"}, {"reverb", "3"}, {"eq", "4"}, {"compressor", "5"}, {"pumper", "6"},
-        {"tube_drive", "7"}, {"filter", "8"}};
-    for (const EffectControl& control : effectControls()) {
-        if (!places.contains(control.kind)) // The next test has it on Master.
-            continue;
-        const std::string place = places.at(control.kind);
-        const int now = control.valueIn(song.effects[std::stoul(place) - 1]).value();
-        const int middle = (control.lowest + control.highest + 1) / 2;
-        all.emplace_back("effect." + place + "." + std::string(control.kind) + "." + std::string(control.setting),
-            control.stored(control.words.size() == 2 ? 1 - now : middle));
-    }
-    // Gap in steps counts only with Sync, and Speed in hertz only without.
-    CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()) - 2);
-}
-
-TEST_CASE("every setting of the effects of Master changes on the first sample of its step in the same way")
-{
-    Eq eq;
-    for (EqBand& band : eq.bands)
-        band.gain = EqGain{12};
-    eq.bands.front().type = eq.bands.back().type = EqBand::Type::bell; // The notes make a shelf of each.
-    const std::vector<Effect> effects{Delay{}, Reverb{}, eq, Compressor{.threshold = CompressorThreshold{-30}},
-        Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}}, TrackFilter{},
-        Maximizer{.loudness = MaximizerLoudness{40}},
-        TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}}, Gate{},
-        Tremolo{.speed = TremoloSpeed{35}, .shape = TremoloShape{60}}};
-    int count = 0;
-    int heard = 0;
-    for (std::size_t number = 0; number < effects.size(); ++number) {
-        const std::size_t place = number % chainPlaceCount;
-        Song song = ringingSong();
-        for (Instrument& instrument : song.instruments) { // So a gate opens and shuts for every note.
-            instrument.controls["decay"] = 300.0;
-            instrument.controls["sustain"] = 0.0;
-        }
-        song.masterEffects[place] = effects[number];
-        song.effects[place] = effects[number]; // Nothing goes through it, so a change of this one is not heard.
-        std::vector<std::pair<std::string, ControlValue>> all;
-        for (const EffectControl& control : effectControls())
-            if (const auto now = control.valueIn(effects[number])) {
-                const int middle = (control.lowest + control.highest + 1) / 2;
-                all.emplace_back("master.effect." + std::to_string(place + 1) + "." + std::string(control.kind) + "."
-                        + std::string(control.setting),
-                    control.stored(control.words.size() == 2 ? 1 - *now : middle));
-            }
-        heard += heardWhenChanged(song, all);
-        count += static_cast<int>(all.size());
-    }
-    CHECK(count == static_cast<int>(effectControlCount));
-    CHECK(heard == count - 3); // As in the rack. A tremolo has two kinds of Speed, too.
-}
-
-TEST_CASE("a note makes a band of an EQ a Pass, a Shelf or a Bell, and each sounds as if a hand had done it")
-{
-    for (const std::string type : {"pass", "shelf", "bell"}) {
-        CAPTURE(type);
-        Eq eq;
-        for (EqBand* band : {&eq.bands.front(), &eq.bands.back()}) {
-            band->type = type == "pass" ? EqBand::Type::bell : EqBand::Type::pass;
-            band->gain = EqGain{12};
-        }
-        Song song = ringingSong();
-        song.effects[0] = song.masterEffects[0] = eq;
-        song.tracks[1].sends[0] = Volume{100};
-        const std::vector<std::pair<std::string, ControlValue>> all{
-            {"effect.1.eq.band.1.type", type}, {"effect.1.eq.band.5.type", type},
-            {"master.effect.1.eq.band.1.type", type}, {"master.effect.1.eq.band.5.type", type}};
-        CHECK(heardWhenChanged(song, all) == 4);
-    }
 }
 
 TEST_CASE("every control of another oscillator changes in the same way, and a control of the whole sound changes for all")
@@ -367,10 +241,11 @@ Settings heldBefore(const Song& song, const PlayPosition& until)
 /// Plays the song with its automation, and again without, while a person changes everything by hand at the right time.
 /// The faders of the two differ just before a step, and a limiter would remember that for 100 ms. So there is none.
 void checkAgainstHands(const Song& song, const PlayPosition& from, const PlayOptions& options, int frames,
-                       std::vector<Action> actions)
+                       std::vector<Action> actions, PlayDirection direction = PlayDirection::forwards)
 {
     Recorder automated(options, Limiting::byCaller);
     const auto withNotes = playable(song);
+    automated.player->add(SetDirection{direction});
     automated.player->play(from);
     for (Action& action : actions) {
         automated.record(*withNotes, action.frame - automated.frames());
@@ -384,6 +259,7 @@ void checkAgainstHands(const Song& song, const PlayPosition& from, const PlayOpt
 
     const Song plain = withoutAutomation(song);
     Recorder byHand(options, Limiting::byCaller);
+    byHand.player->add(SetDirection{direction});
     byHand.player->play(from);
     auto action = actions.begin();
     auto playableNow = playable(plain);
@@ -408,7 +284,7 @@ void checkAgainstHands(const Song& song, const PlayPosition& from, const PlayOpt
         const bool isOver = before && !options.loopPattern && *crossing->position.place < *before->position.place;
         const bool isSameAgain = before && !options.loopPattern && song.order.size() == 1 && crossing->position.step == 0;
         const Settings settingsBefore = settings;
-        if (!before || wasJump || isOver || isSameAgain)
+        if (!before || wasJump || isOver || isSameAgain || direction == PlayDirection::backwards)
             settings = heldBefore(song, crossing->position);
         addChangesOn(song, *crossing->position.place, crossing->position.step, settings);
         if (before) {
@@ -430,9 +306,9 @@ void checkAgainstHands(const Song& song, const PlayPosition& from, const PlayOpt
     CHECK(isSameButBefore(automated.sound, byHand.sound, stepsOfFaders, byHand.player->delayFrames()));
 }
 
-/// What changes in the mixer. Effects on Master remember what came just before a step, and there a fader that a person
-/// moves differs from one of automation. So checkAgainstHands() can take only one of them.
-enum class Mixing { faders, effectsOfMaster, both };
+/// What changes in the mixer. Effects on Master or on four tracks remember what came just before a step, and there a
+/// fader that a person moves differs from one of automation. So checkAgainstHands() can take only one of them.
+enum class Mixing { faders, effects, both };
 
 /// A few columns with breaks, shuffle, patterns in two rows, and many changes of a few controls.
 Song randomAutomatedSong(std::mt19937& random, Mixing mixing)
@@ -442,8 +318,12 @@ Song randomAutomatedSong(std::mt19937& random, Mixing mixing)
     song.tempo = Tempo{140 + below(60)};
     song.shuffle = Shuffle{below(60)};
     song.tracks[0].volume = Volume{70};
-    if (mixing != Mixing::faders)
+    if (mixing != Mixing::faders) {
         song.masterEffects = {TrackFilter{}, Eq{}, Delay{}, Maximizer{.loudness = MaximizerLoudness{12}}};
+        song.trackGroups[0].effects = {
+            TubeDrive{}, Maximizer{.loudness = MaximizerLoudness{6}}, NoEffect{}, NoEffect{}};
+        song.trackGroups[2].effects = {NoEffect{}, Eq{}, NoEffect{}, Reverb{}};
+    }
     song.patterns.resize(4);
     for (int number = 0; number < 4; ++number) {
         Pattern& pattern = song.patterns[static_cast<std::size_t>(number)];
@@ -468,10 +348,16 @@ Song randomAutomatedSong(std::mt19937& random, Mixing mixing)
             {"master.effect.1.filter.on", below(3) ? "on" : "off"},
             {"master.effect.2.eq.band.3.gain", below(12) * 1.0}, {"master.effect.3.delay.volume", below(101) * 1.0},
             {"master.effect.4.maximizer.loudness", below(24) * 1.0},
-            {"master.effect.4.maximizer.on", below(3) ? "on" : "off"}};
-        std::erase_if(changes, [mixing](const auto& change) {
-            return (mixing == Mixing::faders && change.first.starts_with("master.effect."))
-                || (mixing == Mixing::effectsOfMaster && isFader(change.first));
+            {"master.effect.4.maximizer.on", below(3) ? "on" : "off"},
+            {"group.1.effect.1.tube_drive.drive", below(30) * 1.0},
+            {"group.1.effect.2.maximizer.on", below(3) ? "on" : "off"},
+            {"group.3.effect.2.eq.band.3.gain", below(12) * 1.0}, {"group.3.effect.4.reverb.volume", below(101) * 1.0}};
+        const auto isInChain = [](const std::string& name) {
+            return !name.starts_with("effect.") && name.find(".effect.") != std::string::npos;
+        };
+        std::erase_if(changes, [&](const auto& change) {
+            return (mixing == Mixing::faders && isInChain(change.first))
+                || (mixing == Mixing::effects && isFader(change.first));
         });
         const int kinds = static_cast<int>(changes.size());
         for (int count = 0; count < 10; ++count)
@@ -498,10 +384,10 @@ TEST_CASE("the whole song, over and over: each time it begins with its own setti
     std::mt19937 random(1);
     for (int round = 0; round < 3; ++round) {
         CAPTURE(round);
-        const Song song = randomAutomatedSong(random, round == 1 ? Mixing::effectsOfMaster : Mixing::faders);
+        const Song song = randomAutomatedSong(random, round == 1 ? Mixing::effects : Mixing::faders);
         checkAgainstHands(song, {0, 0}, {}, 7 * static_cast<int>(sampleRate), {});
     }
-    Song single = randomAutomatedSong(random, Mixing::effectsOfMaster);
+    Song single = randomAutomatedSong(random, Mixing::effects);
     single.order.resize(1);
     checkAgainstHands(single, {0, 0}, {}, 5 * static_cast<int>(sampleRate), {});
 }
@@ -511,7 +397,7 @@ TEST_CASE("a start in the middle sounds as if the song had played up to there")
     std::mt19937 random(2);
     for (const PlayPosition from : {PlayPosition{1, 0}, {2, 3}, {3, 1}}) {
         CAPTURE(*from.place);
-        const Song song = randomAutomatedSong(random, from.place == 2 ? Mixing::effectsOfMaster : Mixing::faders);
+        const Song song = randomAutomatedSong(random, from.place == 2 ? Mixing::effects : Mixing::faders);
         checkAgainstHands(song, from, {.repeatSong = false}, 4 * static_cast<int>(sampleRate), {});
     }
 }
@@ -519,7 +405,7 @@ TEST_CASE("a start in the middle sounds as if the song had played up to there")
 TEST_CASE("in a loop, what an automation note has changed stays")
 {
     std::mt19937 random(3);
-    checkAgainstHands(randomAutomatedSong(random, Mixing::effectsOfMaster), {1, 0}, {.loopPattern = true},
+    checkAgainstHands(randomAutomatedSong(random, Mixing::effects), {1, 0}, {.loopPattern = true},
         5 * static_cast<int>(sampleRate), {});
     const Song song = randomAutomatedSong(random, Mixing::faders);
     checkAgainstHands(song, {1, 2}, {.loopPattern = true, .group = PlaceRange{1, 2}}, 6 * static_cast<int>(sampleRate), {});
@@ -539,7 +425,7 @@ TEST_CASE("after a jump, everything is as if the song had played up to there")
     std::mt19937 random(4);
     for (int round = 0; round < 3; ++round) {
         CAPTURE(round);
-        const Song song = randomAutomatedSong(random, round == 1 ? Mixing::effectsOfMaster : Mixing::faders);
+        const Song song = randomAutomatedSong(random, round == 1 ? Mixing::effects : Mixing::faders);
         const auto second = static_cast<int>(sampleRate);
         checkAgainstHands(song, {0, 0}, {}, 5 * second,
                           {{second, [](SongPlayer& player) { player.jumpTo({3, 2}); }},
@@ -548,20 +434,70 @@ TEST_CASE("after a jump, everything is as if the song had played up to there")
     }
 }
 
+TEST_CASE("backwards, every control stands on each step where it stands there forwards")
+{
+    std::mt19937 random(11);
+    const auto second = static_cast<int>(sampleRate);
+    for (const Mixing mixing : {Mixing::faders, Mixing::effects}) {
+        const Song song = randomAutomatedSong(random, mixing);
+        checkAgainstHands(song, {3, 5}, {}, 6 * second, {}, PlayDirection::backwards);
+        checkAgainstHands(song, {1, 7}, {.loopPattern = true}, 3 * second, {}, PlayDirection::backwards);
+        checkAgainstHands(song, {2, 3}, {.loopPattern = true, .group = PlaceRange{1, 2}}, 5 * second,
+                          {{second, [](SongPlayer& player) { player.jumpTo({1, 6}); }},
+                           {2 * second + 1111, [](SongPlayer& player) { player.jumpToPlace(2); }}},
+                          PlayDirection::backwards);
+    }
+}
+
+TEST_CASE("backwards too, what a person changes holds until the playhead comes to an automation note")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{0, 2}].changes = {{"instrument.1.cutoff", 400.0}, {"track.2.volume", 30.0}};
+    song.patterns[0].automation[{0, 20}].changes = {{"instrument.1.cutoff", 600.0}};
+    const Song plain = withoutAutomation(song);
+    const Settings hand{{"instrument.1.cutoff", 9000.0}};
+    constexpr int firstStep = 26;
+    constexpr int handMoves = 3 * framesInStep + 1234;
+    constexpr auto beginOf = [](int step) { return (firstStep - step) * framesInStep; };
+
+    Recorder automated;
+    automated.player->add(SetDirection{PlayDirection::backwards});
+    automated.player->play({0, firstStep});
+    automated.record(*playable(song), handMoves);
+    automated.record(*playable(setByHand(song, hand)), beginOf(0) - handMoves);
+
+    Recorder byHand;
+    byHand.player->add(SetDirection{PlayDirection::backwards});
+    byHand.player->play({0, firstStep});
+    const auto until = [&](int frame, const Settings& settings) {
+        byHand.record(*playable(setByHand(plain, settings)), frame - byHand.frames());
+    };
+    until(handMoves, {{"instrument.1.cutoff", 600.0}, {"track.2.volume", 30.0}});
+    until(beginOf(20), {{"instrument.1.cutoff", 9000.0}, {"track.2.volume", 30.0}});
+    until(beginOf(19), {{"instrument.1.cutoff", 600.0}, {"track.2.volume", 30.0}});
+    until(beginOf(1) - framesAhead, {{"instrument.1.cutoff", 400.0}, {"track.2.volume", 30.0}});
+    until(beginOf(1), {{"instrument.1.cutoff", 400.0}});
+    until(beginOf(0), hand); // As the song has it since then.
+    CHECK(isSameButBefore(automated.sound, byHand.sound, {beginOf(1)}, byHand.player->delayFrames()));
+}
+
 TEST_CASE("blocks of any size give the same samples")
 {
     std::mt19937 random(5);
     const Song song = randomAutomatedSong(random, Mixing::both);
     constexpr int frames = 100'000;
-    const std::vector<float> whole = played(song, frames);
-    for (const int block : {7, 64, 100, 4096}) {
-        CAPTURE(block);
-        Recorder recorder;
-        const auto same = playable(song);
-        recorder.player->play({0, 0});
-        while (recorder.frames() < frames)
-            recorder.record(*same, std::min(block, frames - recorder.frames()));
-        CHECK(isSame(recorder.sound, whole));
+    for (const PlayDirection direction : {PlayDirection::forwards, PlayDirection::backwards}) {
+        const std::vector<float> whole = played(song, frames, {0, 0}, {}, direction);
+        for (const int block : {7, 64, 100, 4096}) {
+            CAPTURE(block);
+            Recorder recorder;
+            const auto same = playable(song);
+            recorder.player->add(SetDirection{direction});
+            recorder.player->play({0, 0});
+            while (recorder.frames() < frames)
+                recorder.record(*same, std::min(block, frames - recorder.frames()));
+            CHECK(isSame(recorder.sound, whole));
+        }
     }
 }
 
@@ -584,10 +520,14 @@ TEST_CASE("when a note names a control by its number and as its own, the own nam
     Song song = ringingSong();
     song.patterns[0].automation[{2, 4}].changes = {{"instrument.1.cutoff", 500.0}, {"own_instrument.1.cutoff", 900.0},
                                                    {"track.2.volume", 5.0}, {"own_track.2.volume", 80.0},
-                                                   {"group.1.volume", 5.0}, {"own_group.volume", 60.0}};
-    Song expected = ringingSong();
+                                                   {"group.1.volume", 5.0}, {"own_group.volume", 60.0},
+                                                   {"group.1.effect.1.filter.cutoff", 5000.0},
+                                                   {"own_group.effect.1.filter.cutoff", 500.0}};
+    song.trackGroups[0].effects[0] = TrackFilter{};
+    Song expected = withoutAutomation(song);
     expected.patterns[0].automation[{2, 4}].changes = {{"instrument.1.cutoff", 900.0}, {"track.2.volume", 80.0},
-                                                       {"group.1.volume", 60.0}};
+                                                       {"group.1.volume", 60.0},
+                                                       {"group.1.effect.1.filter.cutoff", 500.0}};
     CHECK(isSame(played(song, 10 * framesInStep), played(expected, 10 * framesInStep)));
 }
 
@@ -600,19 +540,27 @@ TEST_CASE("own names mean the tracks of the row, so one pattern in two rows chan
         instrument.sound = Identity();
     storeTrackInstruments(song);
     song.order[0].at(1) = song.order[0].at(0); // Tracks 1 and 2, and again on tracks 5 and 6.
+    for (TrackGroupSettings& group : song.trackGroups)
+        group.effects[2] = TrackFilter{};
     REQUIRE(findProblem(song) == std::nullopt);
     Song named = song;
     song.patterns[0].automation[{0, 3}].changes = {{"own_instrument.2.cutoff", 300.0}, {"own_track.1.volume", 20.0},
-                                                   {"own_group.volume", 50.0}};
+                                                   {"own_group.volume", 50.0},
+                                                   {"own_group.effect.3.filter.cutoff", 400.0}};
     named.patterns[0].automation[{0, 3}].changes = {{"instrument.2.cutoff", 300.0}, {"instrument.6.cutoff", 300.0},
                                                     {"track.1.volume", 20.0}, {"track.5.volume", 20.0},
-                                                    {"group.1.volume", 50.0}, {"group.2.volume", 50.0}};
-    Song onlyFirst = named;
-    onlyFirst.patterns[0].automation[{0, 3}].changes.erase("group.2.volume");
+                                                    {"group.1.volume", 50.0}, {"group.2.volume", 50.0},
+                                                    {"group.1.effect.3.filter.cutoff", 400.0},
+                                                    {"group.2.effect.3.filter.cutoff", 400.0}};
     const std::vector<float> sound = played(song, 10 * framesInStep);
     CHECK(isSame(sound, played(named, 10 * framesInStep)));
     CHECK(sound != played(withoutAutomation(song), 10 * framesInStep));
-    CHECK(sound != played(onlyFirst, 10 * framesInStep));
+    for (const char* ofSecond : {"group.2.volume", "group.2.effect.3.filter.cutoff"}) {
+        CAPTURE(ofSecond);
+        Song without = named;
+        without.patterns[0].automation[{0, 3}].changes.erase(ofSecond);
+        CHECK(sound != played(without, 10 * framesInStep));
+    }
 }
 
 TEST_CASE("notes can hold MUTE of four tracks and of one of them at once, and none of the two ends the other")
@@ -708,19 +656,58 @@ TEST_CASE("an oscillator that is switched on while the song plays has the automa
     CHECK(isSame(automated.sound, byHand.sound));
 }
 
+TEST_CASE("an effect that moves while the song plays keeps what automation notes have made of it and of its amounts")
+{
+    Song song = ringingSong();
+    song.effects[1] = TrackFilter{.cutoff = Cutoff{5000}};
+    song.tracks[1].sends[4] = Volume{100};
+    Settings before{{"effect.2.filter.cutoff", 300.0}, {"track.1.send_2", 80.0}};
+    Settings after{{"effect.5.filter.cutoff", 300.0}, {"track.1.send_5", 80.0}};
+    SUBCASE("to an empty place") {}
+    SUBCASE("in a swap with one of its kind")
+    {
+        song.effects[4] = TrackFilter{.type = TrackFilter::Type::high, .cutoff = Cutoff{200}};
+        before.emplace("effect.5.filter.cutoff", 2000.0);
+        after.emplace("effect.2.filter.cutoff", 2000.0);
+    }
+    song.patterns[0].automation[{3, 2}].changes = before;
+    Song moved = song;
+    REQUIRE(moveEffect(1, 4).change(moved).ok());
+    constexpr int movesAt = 9 * framesInStep + 1000, undoneAt = 13 * framesInStep, end = 18 * framesInStep;
+    const auto until = [](Recorder& recorder, int frame, const Song& now) {
+        recorder.record(*playable(now), frame - recorder.frames());
+    };
+
+    Recorder automated;
+    automated.player->play({0, 0});
+    until(automated, movesAt, song);
+    until(automated, undoneAt, moved);
+    until(automated, end, song);
+
+    Recorder byHand;
+    byHand.player->play({0, 0});
+    const Song plain = withoutAutomation(song), plainMoved = withoutAutomation(moved);
+    until(byHand, 2 * framesInStep - framesAhead, plain);
+    until(byHand, movesAt, setByHand(plain, before));
+    until(byHand, undoneAt, setByHand(plainMoved, after));
+    until(byHand, end, setByHand(plain, before));
+    CHECK(isSame(automated.sound, byHand.sound));
+}
+
 TEST_CASE("an effect that is put in while the song plays has the automation notes that have passed, until it is moved")
 {
-    bool isOnMaster = false;
-    SUBCASE("in the rack") { isOnMaster = false; }
-    SUBCASE("on Master") { isOnMaster = true; }
-    const std::string place = isOnMaster ? "master.effect.3." : "effect.3.";
+    Rack rack = Rack::tracks;
+    std::string place;
+    SUBCASE("in the rack") { rack = Rack::tracks, place = "effect.3."; }
+    SUBCASE("on Master") { rack = Rack::master, place = "master.effect.3."; }
+    SUBCASE("on four tracks") { rack = Rack::group1, place = "group.1.effect.3."; }
     const Settings changes{{place + "filter.cutoff", 300.0}, {place + "filter.resonance", 80.0},
                            {place + "reverb.volume", 100.0}};
     Song song = ringingSong();
     song.tracks[0].sends[2] = Volume{100};
     song.patterns[0].automation[{3, 2}].changes = changes;
-    const auto with = [isOnMaster](Song changed, const Effect& effect) {
-        (isOnMaster ? changed.masterEffects[2] : changed.effects[2]) = effect;
+    const auto with = [rack](Song changed, const Effect& effect) {
+        effectAt(changed, firstPlaceOf(rack) + 2) = effect;
         return changed;
     };
     const Effect moved = TrackFilter{.cutoff = Cutoff{5000}};
@@ -1022,4 +1009,5 @@ TEST_CASE("as many changes on one step as a song can have are made without alloc
     }
     REQUIRE(findProblem(song) == std::nullopt);
     CHECK_FALSE(isSilence(played(song, 3 * framesInStep))); // The recorder checks the allocations.
+    CHECK_FALSE(isSilence(played(song, 3 * framesInStep, {0, 2}, {}, PlayDirection::backwards)));
 }

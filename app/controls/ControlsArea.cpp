@@ -1,7 +1,6 @@
 #include "ControlsArea.h"
 #include "../options/OptionsArea.h"
 
-#include <algorithm>
 #include <vector>
 
 namespace iconsequence {
@@ -31,119 +30,13 @@ void placeRow(juce::Rectangle<int> row, const std::vector<Group>& groups)
 
 } // namespace
 
-class ControlsArea::Message final : public juce::Component, private juce::Timer {
-public:
-    Message()
-    {
-        setTitle("Message");
-        setAlwaysOnTop(true);
-    }
-
-    void say(const juce::String& newText)
-    {
-        constexpr int shortestTime = 5000, timeForEachLetter = 80; // In milliseconds, for slow readers.
-        text = newText;
-        setDescription(text);
-        setVisible(true);
-        repaint();
-        startTimer(juce::jmax(shortestTime, timeForEachLetter * text.length()));
-        juce::AccessibilityHandler::postAnnouncement(text, juce::AccessibilityHandler::AnnouncementPriority::medium);
-    }
-
-    void takeBack(const juce::String& oldText)
-    {
-        if (text == oldText)
-            hide();
-    }
-
-    void paint(juce::Graphics& g) override
-    {
-        const auto area = getLocalBounds().toFloat().reduced(look::size::outline);
-        g.setColour(look::colour::panel);
-        g.fillRect(getLocalBounds());
-        g.setColour(look::colour::warning);
-        g.drawRoundedRectangle(area, look::size::corner, look::size::outline);
-        g.setFont(look::font::body());
-        g.drawFittedText(text, getLocalBounds().reduced(besideText, 2), juce::Justification::centredLeft, lines);
-    }
-
-    /// Whether its lines hold all of the text with the letters as wide as usual. A line ends only between two words.
-    bool fitsIn(int width) const
-    {
-        const auto isTooLong = [room = static_cast<float>(width - 2 * besideText)](const juce::String& words) {
-            return juce::GlyphArrangement::getStringWidth(look::font::body(), words) > room;
-        };
-        int linesNeeded = 1;
-        juce::String line;
-        for (const auto& word : juce::StringArray::fromTokens(text, " ", {})) {
-            if (isTooLong(word))
-                return false;
-            const auto longer = line.isEmpty() ? word : line + " " + word;
-            linesNeeded += isTooLong(longer) ? 1 : 0;
-            line = isTooLong(longer) ? word : longer;
-        }
-        return linesNeeded <= lines;
-    }
-
-private:
-    static constexpr int besideText = 12;
-    static constexpr int lines = 2;
-
-    void mouseDown(const juce::MouseEvent&) override { hide(); }
-    void timerCallback() override { hide(); }
-
-    void hide()
-    {
-        stopTimer();
-        setVisible(false);
-    }
-
-    juce::String text;
-};
-
-/// Only the pointer uses it, or a finger that is held on it. A click does nothing, so nobody leaves the keys on by
-/// accident. Who cannot see them hears each key at its button.
-class ControlsArea::KeysField final : public juce::Component {
-public:
-    explicit KeysField(PanelHost& panelsToUse) : panels(panelsToUse) { setAccessible(false); }
-
-    void paint(juce::Graphics& g) override
-    {
-        const auto drawn = getLocalBounds().withTrimmedLeft(4).withWidth(21).toFloat();
-        if (isMouseOver()) {
-            g.setColour(look::colour::control);
-            g.fillRoundedRectangle(drawn, look::size::corner);
-        }
-        g.setColour(isMouseOver() ? look::colour::active : look::colour::outline);
-        constexpr int keysInRow = 3;
-        constexpr float keySize = 4.6f, step = 5.7f;
-        const auto keys = drawn.withSizeKeepingCentre(2 * step + keySize, 2 * step + keySize);
-        for (int key = 0; key < keysInRow * keysInRow; ++key) {
-            const juce::Point place{static_cast<float>(key % keysInRow), static_cast<float>(key / keysInRow)};
-            g.fillRoundedRectangle(keys.withSize(keySize, keySize) + place * step, 1.1f);
-        }
-    }
-
-private:
-    void mouseEnter(const juce::MouseEvent&) override { showKeys(true); }
-    void mouseExit(const juce::MouseEvent&) override { showKeys(false); }
-    void showKeys(bool areShown)
-    {
-        panels.showHotkeys(areShown);
-        repaint();
-    }
-
-    PanelHost& panels;
-};
-
 ControlsArea::ControlsArea(AppContext& contextToUse)
     : context(contextToUse),
       workspace(contextToUse.workspace),
       arm(contextToUse.workspace),
-      volume(contextToUse.listeningVolume),
+      volume(contextToUse.listeningVolume, contextToUse.heard),
       mixer(contextToUse),
-      keysField(std::make_unique<KeysField>(contextToUse.panels)),
-      message(std::make_unique<Message>())
+      keysField(contextToUse.panels)
 {
     setTitle("Controls");
     setFocusContainerType(FocusContainerType::focusContainer);
@@ -155,8 +48,7 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
     connectOptions();
     addAndMakeVisible(volume);
     addAndMakeVisible(mixer);
-    addAndMakeVisible(*keysField);
-    addChildComponent(*message);
+    addAndMakeVisible(keysField);
 
     workspace.addListener(this);
     context.songChanges.addChangeListener(this);
@@ -284,11 +176,14 @@ void ControlsArea::refresh()
     glide.setEnabled(isGliding.has_value());
     glide.setOn(isGliding.value_or(false));
 
+    const auto neededFirst = neededToReachNotes(workspace);
+    velocity.setNeededFirst(neededFirst);
+    for (auto* button : {&automation, &glide, &cut, &copy, &paste, &selectTrack, &selectAll})
+        button->setNeededFirst(neededFirst);
+
     paste.setEnabled(canEdit && workspace.canPaste());
     for (auto* button : {&cut, &copy, &selectTrack, &selectAll})
         button->setEnabled(canSelect);
-    if (message->isVisible())
-        placeMessage(); // The side can be another one now.
 }
 
 /// What a hand has begun here was meant for the song that was in view before.
@@ -317,33 +212,6 @@ void ControlsArea::refreshDragAction()
                           "Press to make dragging move them");
 }
 
-void ControlsArea::messageToShow(const juce::String& text)
-{
-    message->say(text);
-    placeMessage();
-}
-
-void ControlsArea::messageToTakeBack(const juce::String& text)
-{
-    message->takeBack(text);
-}
-
-/// In the first of these places that holds all of it, and never over Record, Volume or Tempo. On the back it can be
-/// about Arm or Automation, so it leaves the upper row free, unless a panel lies over the lower one.
-void ControlsArea::placeMessage()
-{
-    const auto from = [](const juce::Component& first, const juce::Component& last) {
-        return first.getBounds().withRight(last.getRight());
-    };
-    const bool isInLowerRow = workspace.side() == PatternSide::automation && !context.panels.coversLowerRow();
-    const auto places =
-        isInLowerRow ? std::vector{from(shuffle, faster), from(cut, faster)}
-                     : std::vector{from(velocity, glide), from(velocity, automation), from(selectTrack, automation)};
-    const auto fitting =
-        std::ranges::find_if(places, [this](const auto& place) { return message->fitsIn(place.getWidth()); });
-    message->setBounds(fitting != places.end() ? *fitting : places.back());
-}
-
 void ControlsArea::paint(juce::Graphics& g)
 {
     look::drawPanel(g, getLocalBounds());
@@ -359,19 +227,17 @@ void ControlsArea::resized()
     const auto top = area.removeFromTop(look::size::touchTarget);
     const auto bottom = area.removeFromBottom(look::size::touchTarget);
 
-    constexpr int leftOfCut = 29;
     constexpr int numbers = 281, block = 468, lastNumbers = 624; // Where these begin in both rows.
     placeRow(top, {{area.getX(), {{&record, button}, {&selectTrack, tool}, {&selectAll, tool}, {&dragAction, 77}}},
                    {numbers, {{&velocity, number}}},
                    {block, {{&glide, inBlock}, {&automation, inBlock}}},
                    {lastNumbers, {{&volume, number}}}});
-    placeRow(bottom, {{leftOfCut, {{&cut, tool}, {&copy, tool}, {&paste, tool}, {&options, button}}},
+    placeRow(bottom, {{KeysField::width, {{&cut, tool}, {&copy, tool}, {&paste, tool}, {&options, button}}},
                       {numbers, {{&shuffle, number}}},
                       {block, {{&slower, inBlock}, {&faster, inBlock}}},
                       {lastNumbers, {{&tempo, number}}}});
     arm.setBounds(velocity.getBounds());
-    keysField->setBounds(bottom.withX(0).withWidth(leftOfCut));
-    placeMessage();
+    keysField.setBounds(bottom.withX(0).withWidth(KeysField::width));
 }
 
 } // namespace iconsequence

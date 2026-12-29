@@ -59,6 +59,8 @@ std::string songWithFilter();     ///< The same with a filter.
 std::string songWithCompressor(); ///< The same with a compressor.
 std::string songWithEq();         ///< The same with an EQ.
 std::string songWithTubeDrive();  ///< The same with a tube drive.
+std::string songWithAmp();        ///< The same with an amp.
+std::string songWithFuzz();       ///< The same with a fuzz.
 std::string songWithPumper();     ///< The same with a pumper.
 std::string songWithGate();       ///< The same with a gate.
 std::string songWithTremolo();    ///< The same with a tremolo.
@@ -95,6 +97,9 @@ std::string withoutAppVersion(const std::string& text);
 
 /// The text with one part replaced, which must be there exactly once.
 std::string with(std::string text, std::string_view old, std::string_view replacement);
+
+/// A new song without the EQ on Master, which would give its file a newer version whatever else it holds.
+Song songWithoutMasterEffects();
 
 /// Any song that passes findProblem(), with names, notes and settings of every kind.
 Song randomSong(std::mt19937& random);

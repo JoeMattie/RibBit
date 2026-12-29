@@ -14,16 +14,38 @@
 
 namespace iconsequence {
 
+// Where the files of one list are.
+struct OwnPlace {
+    juce::File folder;
+    juce::File inDocuments; // The same folder in AppFolders::homeInDocuments.
+    // For FileSaver, and for this list alone. The first one that looks there at the start goes on with the saves that a
+    // crash has cut short, and a list has to know which of its files still wait for that.
+    juce::File saves;
+    int levelsBelowHome = 1;
+    juce::String settings = {}; // Ends the names of the settings that are only about these files.
+    juce::String inChosen = {}; // The folder for them in the one that the person chooses. Empty for that one itself.
+};
+OwnPlace placeOf(const AppFolders&, const RulesFor<Instrument>&);
+OwnPlace placeOf(const AppFolders&, const RulesFor<NamedEffect>&);
+
 // The person's own sounds, each in a file of its own in the Sounds folder. A folder in there is a folder of the list.
+//
+// It keeps presets for effects in the same way, see OwnPresetsOf. Each kind of effect has a list and a folder of its
+// own.
 //
 // The person can choose another folder for new sounds in Settings. The list then has the sounds of both.
 //
 // A change shows in the list at once. The files follow, one after the other, on a thread of their own. The person
 // hears about every file that could not be written or deleted, and the list then shows what is really kept.
-class OwnPresetsOnDisk final : public OwnPresets, public OtherFiles, private juce::Timer {
+template <typename Content>
+class OwnPresetsOnDiskOf final : public OwnPresetsOf<Content>, public OtherFiles, private juce::Timer {
 public:
-    OwnPresetsOnDisk(const AppFolders&, SoundRules, juce::PropertySet&, Ask, Disk& = realDisk());
-    ~OwnPresetsOnDisk() override;
+    using OwnPreset = OwnPresetOf<Content>;
+    using Rules = RulesFor<Content>;
+
+    OwnPresetsOnDiskOf(const AppFolders&, Rules, juce::PropertySet&, Ask, Disk& = realDisk());
+    ~OwnPresetsOnDiskOf() override;
+    using OwnPresetsOf<Content>::changes;
 
     const std::vector<OwnPreset>& all() const override { return list.all(); }
     std::vector<std::string> folders() const override { return list.folders(); }
@@ -47,11 +69,20 @@ public:
     void lookForNew() override;
     void newFilesGoTo(const juce::File& chosen) override;
 
+    // Called once at the start, when nobody can read the folder. It asks as for everything else. Lists that are in one
+    // folder can say it only once.
+    std::function<void(const Error&)> isNotReadable = [this](const Error& error) { sayItIsNotReadable(error); };
+    void sayItIsNotReadable(const Error&) const;
+
     // For tests, which have to wait for it, but not for the timer.
     bool isWorking() const { return background.isRunning(); }
     void tryAgainNow() { timerCallback(); }
 
 private:
+    using OwnSound = OwnFileOf<Content>;
+    using SavedSound = SavedFileOf<Content>;
+    static constexpr OwnWords words = ownWords<Content>;
+
     class Files;
     struct Unreadable;
     struct Opened;
@@ -111,8 +142,9 @@ private:
     };
 
     juce::PropertySet& settings;
+    const juce::String endOfSettings; // See OwnPlace.
     const Ask ask;
-    OwnPresetsInMemory list;
+    OwnPresetsInMemoryOf<Content> list;
     std::vector<NotSaved> notSaved;
     std::map<std::filesystem::path, LateRename> lateRenames; // By the note of a save that can still end well.
     std::vector<OwnPreset> agreedToLose;                     // Since the last finish().
@@ -126,7 +158,10 @@ private:
     const std::shared_ptr<bool> alive = std::make_shared<bool>(true);
     BackgroundWork background;    // Goes first, after it has finished everything.
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OwnPresetsOnDisk)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OwnPresetsOnDiskOf)
 };
+using OwnPresetsOnDisk = OwnPresetsOnDiskOf<Instrument>;
+extern template class OwnPresetsOnDiskOf<Instrument>;
+extern template class OwnPresetsOnDiskOf<NamedEffect>;
 
 } // namespace iconsequence

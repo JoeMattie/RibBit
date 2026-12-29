@@ -3,6 +3,7 @@
 #include "../files/Paths.h"
 #include "../files/SynthRules.h"
 #include "../look/Skins.h"
+#include "../mixer/OwnEffects.h"
 
 namespace iconsequence {
 
@@ -13,15 +14,7 @@ AppModel::AppModel(std::unique_ptr<juce::PropertySet> settingsToUse, SongFiles f
       ownSkins(std::make_unique<OwnSkins>(
           folders, *settings, [this](Question question, auto then) { desk.ask(std::move(question), std::move(then)); }))
 {
-    if (folders.sounds == juce::File{}) {
-        ownPresets = std::make_unique<OwnPresetsInMemory>();
-    } else {
-        auto onDisk = std::make_unique<OwnPresetsOnDisk>(
-            folders, soundRulesOf(controlTable()), *settings,
-            [this](Question question, auto then) { desk.ask(std::move(question), std::move(then)); });
-        desk.finishBeforeClosing(*onDisk);
-        ownPresets = std::move(onDisk);
-    }
+    openOwnFiles();
     editor.onChange = [this] {
         engine.setSong(editor.snapshot());
         desk.songChanged();
@@ -35,6 +28,38 @@ AppModel::~AppModel()
     sound.removeChangeListener(this);
 }
 
+void AppModel::openOwnFiles()
+{
+    if (folders.sounds == juce::File{}) {
+        ownPresets = std::make_unique<OwnPresetsInMemory>();
+    } else {
+        auto onDisk = std::make_unique<OwnPresetsOnDisk>(
+            folders, soundRulesOf(controlTable()), *settings,
+            [this](Question question, auto then) { desk.ask(std::move(question), std::move(then)); });
+        desk.finishSoundsBeforeClosing(*onDisk);
+        ownPresets = std::move(onDisk);
+    }
+    ownEffects = folders.effects == juce::File{} ? std::make_unique<OwnEffects>() : openEffects();
+}
+
+std::unique_ptr<OwnEffects> AppModel::openEffects()
+{
+    // Their folders are all in one, and mostly all of them can be read or none.
+    const auto wasTold = std::make_shared<bool>(false);
+    return std::make_unique<OwnEffects>([this, wasTold](const Effect& kind) {
+        using OnDisk = OwnPresetsOnDiskOf<NamedEffect>;
+        auto list = std::make_unique<OnDisk>(
+            folders, OnDisk::Rules{kind.index(), OwnEffects::folderOf(kind)}, *settings,
+            [this](Question question, auto then) { desk.ask(std::move(question), std::move(then)); });
+        list->isNotReadable = [wasTold, all = list.get()](const Error& error) {
+            if (!std::exchange(*wasTold, true))
+                all->sayItIsNotReadable(error);
+        };
+        desk.finishPresetsBeforeClosing(*list);
+        return list;
+    });
+}
+
 void AppModel::useChosenSkin() const
 {
     look::changeSkin(look::chosenSkin(*settings).skin);
@@ -42,6 +67,8 @@ void AppModel::useChosenSkin() const
 
 void AppModel::openSound()
 {
+    engine.keepSound();
+    soundAhead = std::make_unique<SoundAheadThread>(engine);
     sound.open(SoundChoice::load(*settings));
     sound.addChangeListener(this);
 }
@@ -82,6 +109,7 @@ AppContext AppModel::contextWith(PanelHost& panels)
             .panels = panels,
             .desk = desk,
             .ownPresets = *ownPresets,
+            .ownEffects = *ownEffects,
             .ownSkins = *ownSkins};
 }
 

@@ -35,6 +35,9 @@ inline const juce::Colour& muteOn = detail::current.muteOn;
 inline const juce::Colour& textOnMute = detail::current.textOnMute;
 inline const juce::Colour& soloOn = detail::current.soloOn;
 inline const juce::Colour& textOnSolo = detail::current.textOnSolo;
+inline const juce::Colour& groupOutline = detail::current.groupOutline;
+inline const juce::Colour& muteOnGroup = detail::current.muteOnGroup;
+inline const juce::Colour& textOnMuteOnGroup = detail::current.textOnMuteOnGroup;
 inline const juce::Colour& mixerGreen = detail::current.mixerGreen;
 inline const juce::Colour& mixerPink = detail::current.mixerPink;
 inline const juce::Colour& mixerWhite = detail::current.mixerWhite;
@@ -192,6 +195,14 @@ juce::Rectangle<int> drawnPart(const juce::Button&);
 void drawPlaceholder(juce::Graphics&, juce::Rectangle<int> bounds, const juce::String& title,
                      const juce::String& whatGoesHere);
 
+// What stands before a bracket at the end is strong, such as the name in "Shark Bite (Compressor)". Without a bracket, all
+// of it is. In one line.
+juce::AttributedString strongBeforeBracket(const juce::String&, const juce::Font&, juce::Colour);
+int widthOf(const juce::AttributedString&);
+
+// For a tooltip that begins with a small header. It is drawn as strongBeforeBracket() has it, and larger than the rest.
+juce::String withHeader(const juce::String& header, const juce::String& text);
+
 // Makes standard JUCE buttons, menus and sliders match the rest of the app.
 class AppLookAndFeel final : public juce::LookAndFeel_V4 {
 public:
@@ -209,6 +220,10 @@ public:
                               bool isPressed) override;
     void drawButtonText(juce::Graphics&, juce::TextButton&, bool isHovered, bool isPressed) override;
     void drawToggleButton(juce::Graphics&, juce::ToggleButton&, bool isHovered, bool isPressed) override;
+
+    juce::Rectangle<int> getTooltipBounds(const juce::String&, juce::Point<int> pointer,
+                                          juce::Rectangle<int> room) override;
+    void drawTooltip(juce::Graphics&, const juce::String&, int width, int height) override;
 };
 
 } // namespace iconsequence::look

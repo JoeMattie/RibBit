@@ -1,6 +1,7 @@
 #include "songfile/format/AutomationRules.h"
 
 #include "core/model/EffectControls.h"
+#include "songfile/format/BandNames.h"
 #include "songfile/format/FileKind.h"
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/FileNotes.h"
@@ -77,19 +78,52 @@ const SettingRule* ruleForControl(std::string_view text, const SoundRules& rules
     return rule && rule->ofWholeSound && name->oscillator > 1 ? nullptr : rule;
 }
 
+namespace {
+
+/// The version of a song in which a note first could change an effect in this place.
+int versionOfPlace(const ControlName& name)
+{
+    using Owner = ControlName::Owner;
+    if (name.owner == Owner::groupEffect || name.owner == Owner::ownGroupEffect)
+        return groupEffectsVersion;
+    if (name.owner != Owner::masterEffect)
+        return automationVersion;
+    return name.number > oldMasterPlaceCount ? moreMasterPlacesVersion : automatedMasterEffectsVersion;
+}
+
+/// The version of a song in which a note first could change this control.
 int versionOfControl(std::string_view text)
 {
     const auto name = ControlName::from(text);
     using Owner = ControlName::Owner;
     if (name && name->isOfEffect()) {
         const auto control = findEffectControl(name->kind, name->setting);
-        const int onMaster = name->owner == Owner::masterEffect ? automatedMasterEffectsVersion : automationVersion;
-        return control ? std::max(effectControls()[*control].songVersion, onMaster) : automationVersion;
+        return control ? std::max(effectControls()[*control].songVersion, versionOfPlace(*name)) : automationVersion;
     }
     if (name && isOfFourTracks(*name) && ruleOfMixer(*name))
         return trackGroupsVersion;
     const bool isOfTrack = name && (name->owner == Owner::track || name->owner == Owner::ownTrack);
     return isOfTrack && placeOfSend(name->setting) ? automatedSendsVersion : automationVersion;
+}
+
+/// Whether a note turns a tube drive up farther than it could go before.
+bool isLouderTubeDrive(std::string_view text, const ControlValue& value)
+{
+    const auto name = ControlName::from(text);
+    const auto* decibels = std::get_if<double>(&value);
+    return name && name->isOfEffect() && name->kind == "tube_drive" && name->setting == "volume" && decibels
+        && 2 * *decibels > oldTopOfTubeDrive.value();
+}
+
+} // namespace
+
+int versionOfChange(std::string_view name, const ControlValue& value)
+{
+    int version = versionOfControl(name);
+    if (isLouderTubeDrive(name, value))
+        version = std::max(version, louderTubeDriveVersion);
+    const auto* word = std::get_if<std::string>(&value);
+    return word && isLaterWord(name, *word) ? std::max(version, eqTypesVersion) : version;
 }
 
 bool isOfRightKind(const SettingRule& rule, const ControlValue& value)

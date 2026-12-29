@@ -26,40 +26,49 @@ struct ButtonOfSetting {
 // there. They never go away, because a hand may still hold one of them.
 class EffectControls final : public juce::Component {
 public:
-    // Screen readers say the title before the name of each setting. The height has room for that many rows.
-    EffectControls(const EffectKind&, const juce::String& title, int rowsInHeight = 5);
+    // Screen readers say the title before the name of each setting.
+    EffectControls(const EffectKind&, const juce::String& title);
     void setNote(const juce::String&); // Instead of the one that the kind has.
     ~EffectControls() override;
 
-    void show(const Effect&);           // Whatever stands in the place now.
-    void showHint(const juce::String&); // In the place of the note. Empty to show that again.
+    void show(const Effect&); // Whatever stands in the place now.
     void forgetInput();
+    PedalParts* partsOfPedal() const { return parts.get(); } // Null as below.
+
+    // For an effect with several bands. The others hide, and a drag of one of their sliders ends. This does not call
+    // onChooseBand, which is for a hand on the slider that chooses the band.
+    void chooseBand(int band);
+    std::function<void(int band)> onChooseBand = [](int) {};
 
     std::vector<BoxOfSetting> boxes() const;
+    std::vector<SliderBox*> allSliders() const; // Also the one that chooses the band, which is no setting.
     std::vector<ButtonOfSetting> rackButtons() const;
-    // Null for a box with rows.
-    std::shared_ptr<const PedalDesign> design() const { return isBox ? nullptr : pedal; }
-    // A pedal can make room for the large view of its effect. Then only its note or the hint stays.
-    void standAsBox(bool);
+    std::shared_ptr<const PedalDesign> design() const { return pedal; } // Null for a box with rows.
 
     void paint(juce::Graphics&) override;
     void resized() override;
 
 private:
-    std::unique_ptr<SliderBox> boxFor(const EffectSetting&, size_t placeOnPedal) const;
-    void add(const EffectSetting&, size_t placeOnPedal);
+    std::unique_ptr<SliderBox> boxFor(const char* name, const SliderBox::Range&, juce::String (*text)(int),
+                                      size_t placeOnPedal) const;
+    // Returns how a hand changes it, for its tooltip.
+    juce::String add(SliderBox&, const char* explanation, size_t placeOnPedal);
+    void add(const EffectSetting&, const juce::String& title, size_t placeOnPedal);
+    void addChoiceOfBand();
     void add(const EffectButton&);
     void handOverKeyboard(const EffectRow&, int firstBox);
     bool isHere() const { return shown.index() == kind.usual.index(); }
+    // Whether it is the one of its row that is shown.
+    bool isInTurn(const EffectRow&, const EffectSetting&) const;
     int rowHeight() const;
 
     const EffectKind& kind;
-    const int rowsInHeight;
     const std::shared_ptr<const PedalDesign> pedal;
     const std::unique_ptr<PedalParts> parts; // Null for a pedal with sliders, and for no pedal.
     Effect shown;
-    juce::String note, hint;
-    bool isBox = false; // Instead of the pedal.
+    juce::String note;
+    std::unique_ptr<SliderBox> choiceOfBand; // Null for an effect without bands.
+    int band = 0;
     // Both are in the order of the rows.
     juce::OwnedArray<SliderBox> sliders;
     juce::StringArray waysToChange; // For the tooltip of each slider.

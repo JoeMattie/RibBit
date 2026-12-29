@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../controls/DeliberatePress.h"
 #include "../controls/DragOnto.h"
+#include "ListSide.h"
 #include "NotePreview.h"
 #include "OpenInstrument.h"
 
@@ -20,7 +20,7 @@ namespace iconsequence {
 // The mouse drags an own sound onto another own folder. What it drags into the folder of the song or out of it is
 // copied, so nothing in the song hangs on a file. Rename and Delete are for what was pressed last: an own folder,
 // or the sound that is in use.
-class SoundList final : public juce::Component, private juce::Timer {
+class SoundList final : public juce::Component {
 public:
     SoundList(OpenInstrument&, NotePreview&);
 
@@ -42,15 +42,12 @@ public:
     // Above the sounds of a folder. The name of an own one stays as it was typed, because large letters would only come
     // out right from A to Z.
     static juce::String headingOf(const SoundFolder&, size_t count);
-    // In place of the heading, for a few seconds. Many words take the place of New folder too.
-    void say(const juce::String&);
+    void say(const juce::String& text) { side.say(text); }
 
-    void paint(juce::Graphics&) override;
     void resized() override;
-    void mouseUp(const juce::MouseEvent&) override;
 
 private:
-    class Shelf;
+    using Shelf = ButtonShelf;
     class FolderButton;
     class SoundButton;
     class InstrumentButton;
@@ -61,44 +58,17 @@ private:
 
     using SoundDrag = DragOnto<OpenInstrument::AnySound, SoundFolder>;
 
-    // What Rename and Delete are for: a sound of the person's own or of the song, or an own folder.
-    struct Owned {
-        std::optional<SoundId> sound; // Nothing for a folder.
-        std::string folder = {};      // Nothing for a sound.
-        juce::String shownName;       // That of a sound says its folder too.
-        size_t soundsInside = 0;
-
-        bool isFolder() const { return !sound; }
-        bool operator==(const Owned&) const = default;
-        juce::String words() const;
-        juce::String question() const { return "Really delete " + words() + "?"; }
-    };
-
     void showFolders();
     void showInstruments();
     void showSounds(const std::optional<WhichSound>& inUse);
-    juce::String longWords() const;
-    void showHeading();
     std::optional<SoundFolder> targetAt(juce::Point<int> placeInFolders) const;
     void showTarget();
-    std::optional<Owned> inHand() const;
-    void showWhatIsInHand(const std::optional<Owned>&);
-    void deleteOwned(const Owned&);
-    // Asks about this one only. Choosing another one, or waiting, takes the question back.
-    void askBeforeDeleting(std::optional<Owned>);
-    void timerCallback() override;
+    std::optional<ListSide::Owned> inHand() const;
+    Status deleteOwned(const ListSide::Owned&);
 
     OpenInstrument& instrument;
     NotePreview& preview;
-    juce::Label heading;
-    juce::TextButton newFolder{"New folder"};
-    juce::TextButton done{"Edit"};
-    juce::TextButton rename{"Rename"};
-    juce::TextButton remove;
-    DeliberatePress deleting{remove};
-    std::optional<Owned> toDelete; // While the question is open.
-    juce::String said;
-    juce::Rectangle<int> questionArea;
+    ListSide side;
     SoundFolder chosen;
     bool wasFolderPressed = false; // After the last sound.
     bool isSaving = false;

@@ -1500,7 +1500,9 @@ TEST_CASE("to be killed: many saves" * doctest::skip())
 TEST_CASE("crash: a real process is killed after 11 seconds, and the next start offers its change" * doctest::skip())
 {
     const TemporaryFolder folder;
-    test::killTestCase("to be killed: a change that is not saved", folder.path, milliseconds(11'000 / crashSpeed()));
+    // After 10 seconds of the app comes the copy. A computer with much other work gets a whole second more for it.
+    test::killTestCase("to be killed: a change that is not saved", folder.path,
+                       milliseconds(10'000 / crashSpeed() + 1'000));
     RealApp next(folder.path / "private");
     const auto copies = next.leftCopies();
     REQUIRE(copies.size() == 1);

@@ -23,7 +23,9 @@ iconsequence_app_test(files SOURCES
     RenamedAgainTest.cpp RenameSongTest.cpp SaveNewTest.cpp SaveThatWaitsTest.cpp RecoveryTest.cpp SongPreviewTest.cpp
     SelectedPictureTest.cpp SavePictureTest.cpp SettingsPageTest.cpp SongCoverTest.cpp
     TrackLockTest.cpp DragSongTest.cpp ChosenFolderTest.cpp ChosenSongFolderTest.cpp ChosenSoundFolderTest.cpp
-    SeveralSongsTest.cpp VersionModeTest.cpp SongWindowWithBothTest.cpp ChangedSkinTest.cpp OwnSkinsTest.cpp
+    ChosenPresetFolderTest.cpp
+    SeveralSongsTest.cpp VersionModeTest.cpp SongWindowWithBothTest.cpp ChangedSkinTest.cpp OwnSkinsTest.cpp OwnEffectPresetsTest.cpp
+    PresetsInFilesTest.cpp
     SkinPageTest.cpp SkinSettingsTest.cpp
     SkinWithFileTest.cpp SkinsInDocumentsTest.cpp UnsafeDriveTest.cpp
     ${windows_only})
@@ -32,6 +34,9 @@ iconsequence_app_test(files SOURCES
 set_source_files_properties(NewerSoundsTest.cpp OldChordsTest.cpp RealDiskTest.cpp RecoveredPlaceTest.cpp
     SelectedPictureTest.cpp SongPreviewTest.cpp
     PROPERTIES COMPILE_DEFINITIONS SONGFILE_FORMAT_TESTS="${PROJECT_SOURCE_DIR}/songfile/format/tests")
+
+# More than the others have: a slow machine at GitHub needed 76 seconds.
+set_tests_properties(app_files_tests PROPERTIES TIMEOUT 300)
 
 if(WIN32)
     set_tests_properties(app_files_tests_RecycleBinTest app_files_tests_RecycleBinOffTest

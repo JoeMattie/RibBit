@@ -26,6 +26,8 @@ iconsequence_app_test(shell SOURCES
     OverviewOnPageTest.cpp
     PageLayoutTest.cpp
     PagePictureTest.cpp
+    ReverseOnPageTest.cpp
+    KeptSoundOnPageTest.cpp
     SongSwitchOnPageTest.cpp
     WheelByOneTest.cpp
     WindowSizeTest.cpp

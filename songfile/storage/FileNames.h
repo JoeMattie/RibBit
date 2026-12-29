@@ -71,6 +71,8 @@ private:
 
 /// Whether a file with this name should be one of these.
 bool isNamedLike(const FileKind& kind, std::string_view fileName);
+/// A song, a sound or a preset for an effect.
+bool isNamedLikeOurs(std::string_view fileName);
 
 /// The text with small letters for A to Z.
 std::string withSmallLetters(std::string_view text);

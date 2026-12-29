@@ -50,10 +50,12 @@ Song songOfSteps(int count)
 
 /// Plays a song without any notes, and lets a steady level of 1 go through a pumper. So what comes out is its gain.
 struct Playing {
-    explicit Playing(const Pumper& pumper, Song songToPlay = songWithFourPatterns())
+    explicit Playing(const Pumper& pumper, Song songToPlay = songWithFourPatterns(),
+        PlayDirection direction = PlayDirection::forwards)
         : song(std::move(songToPlay)), settings(asHeard(pumper))
     {
-        sequencer.play(startOfSong(song));
+        sequencer.setDirection(direction);
+        sequencer.play({0, direction == PlayDirection::forwards ? 0 : stepCount - 1});
     }
 
     Sound play(int frames, int mostFrames = 512)
@@ -81,13 +83,13 @@ struct Playing {
         const TrackBlocks tracks = buffers.blocks(frames);
         for (const StereoBlock& track : tracks)
             for (const auto side : {track.left, track.right})
-                std::ranges::fill(side, 1.0f);
+                std::ranges::fill(side, level);
         const auto place = sequencer.state() == PlayState::playing
             ? std::optional(sequencer.placeSince(song, frames))
             : std::nullopt;
         const std::size_t allocations = allocationsOnThisThread();
         effect.follow(settings, amounts);
-        effect.letThrough(tracks, place, isOnScreen ? &shown : nullptr);
+        effect.letThrough(tracks, place, isOnScreen ? &shown : nullptr, isOnScreen ? &round : nullptr);
         CHECK(allocationsOnThisThread() == allocations);
         sound.insert(sound.end(), tracks[0].left.begin(), tracks[0].left.end());
     }
@@ -106,8 +108,10 @@ struct Playing {
     std::vector<NoteEvent> events;
     std::vector<StepStart> stepStarts;
     int framesPlayed = 0;
+    float level = 1; ///< Of what goes in.
     bool isOnScreen = false;
     Squash shown;
+    WatchedRound round;
 };
 
 /// The frames at which the sound is down.
@@ -240,6 +244,26 @@ TEST_CASE("Shape says whether the sound comes back early or late, and both ends 
     CHECK(furthestApart(early, late) < 0.001f);
 }
 
+TEST_CASE("backwards, the ducks run backwards, and the sound is down when the step of each beat is heard")
+{
+    for (const int percent : {0, 25}) {
+        CAPTURE(percent);
+        const Pumper pumper{.attack = PumperAttack{5}, .hold = PumperHold{10}, .shift = PumperShift{percent}};
+        const Sound forwards = Playing(pumper).play(32 * step);
+        Playing playing(pumper, songWithFourPatterns(), PlayDirection::backwards);
+        const Sound backwards = playing.play(32 * step);
+        // Forwards a beat is at the left edge of its step, and backwards at the right one.
+        Sound mirrored = part(forwards, 3 * step, 24 * step + 1);
+        std::ranges::reverse(mirrored);
+        CHECK(furthestApart(part(backwards, 4 * step, 24 * step + 1), mirrored) < 0.001f);
+        if (percent != 0)
+            continue;
+        for (const auto& start : playing.stepStarts)
+            if (start.step % 4 == 0)
+                CHECK(backwards[static_cast<std::size_t>(start.frame)] == doctest::Approx(0.3).epsilon(0.001));
+    }
+}
+
 TEST_CASE("Shift moves the whole duck earlier or later and keeps its form")
 {
     const Pumper middle{.attack = PumperAttack{20}, .hold = PumperHold{10}, .release = PumperRelease{50}};
@@ -367,22 +391,25 @@ TEST_CASE("without Sync, a new tempo and half speed in the middle of a pattern l
 
 TEST_CASE("it is down at the moment in which a step is heard, with shuffle, at half speed and after a new tempo")
 {
-    Playing playing(Pumper{.steps = PumperSteps{1}});
-    playing.song.shuffle = Shuffle{100};
-    Sound sound = playing.play(2 * step);
-    const auto add = [&](int frames) {
-        const Sound more = playing.play(frames);
-        sound.insert(sound.end(), more.begin(), more.end());
-    };
-    playing.sequencer.setHalfSpeed(true);
-    add(5 * step);
-    playing.song.tempo = Tempo{97};
-    playing.song.shuffle = Shuffle{30};
-    add(5 * step);
-    REQUIRE(playing.stepStarts.size() > 5);
-    CHECK(playing.stepStarts[1].frame == step + step / 2); // Late by the shuffle.
-    for (const auto& start : playing.stepStarts)
-        CHECK(sound[static_cast<std::size_t>(start.frame)] == doctest::Approx(0.3).epsilon(0.001));
+    for (const PlayDirection direction : {PlayDirection::forwards, PlayDirection::backwards}) {
+        Playing playing(Pumper{.steps = PumperSteps{1}}, songWithFourPatterns(), direction);
+        playing.song.shuffle = Shuffle{100};
+        Sound sound = playing.play(2 * step);
+        const auto add = [&](int frames) {
+            const Sound more = playing.play(frames);
+            sound.insert(sound.end(), more.begin(), more.end());
+        };
+        playing.sequencer.setHalfSpeed(true);
+        add(5 * step);
+        playing.song.tempo = Tempo{97};
+        playing.song.shuffle = Shuffle{30};
+        add(5 * step);
+        REQUIRE(playing.stepStarts.size() > 5);
+        const bool isForwards = direction == PlayDirection::forwards;
+        CHECK(playing.stepStarts[1].frame == (isForwards ? step + step / 2 : step / 2)); // Late by the shuffle.
+        for (const auto& start : playing.stepStarts)
+            CHECK(sound[static_cast<std::size_t>(start.frame)] == doctest::Approx(0.3).epsilon(0.001));
+    }
 }
 
 TEST_CASE("blocks of any size give exactly the same samples")
@@ -398,14 +425,16 @@ TEST_CASE("blocks of any size give exactly the same samples")
     moved.shape = PumperShape{15};
     moved.shift = PumperShift{-35};
     for (Pumper pumper : {quick, moved})
-        for (const bool sync : {true, false}) {
+        for (const auto& [sync, direction] :
+            {std::pair{true, PlayDirection::forwards}, {false, PlayDirection::forwards},
+                {true, PlayDirection::backwards}, {false, PlayDirection::backwards}}) {
             pumper.sync = sync;
             Song song = songOfSteps(7);
             song.tempo = Tempo{97};
             song.shuffle = Shuffle{37};
-            const Sound sound = Playing(pumper, song).play(100000);
-            CHECK(Playing(pumper, song).play(100000, 64) == sound);
-            Playing playing(pumper, song);
+            const Sound sound = Playing(pumper, song, direction).play(100000);
+            CHECK(Playing(pumper, song, direction).play(100000, 64) == sound);
+            Playing playing(pumper, song, direction);
             Sound inPieces;
             while (inPieces.size() < sound.size())
                 playing.playSlice(inPieces, 1 + static_cast<int>(dice() % 500));
@@ -416,22 +445,26 @@ TEST_CASE("blocks of any size give exactly the same samples")
 
 TEST_CASE("at the end of a short pattern and before a jump, the sound goes over to the new place without a jump")
 {
-    for (const int percent : {-40, 0, 30}) {
-        CAPTURE(percent);
-        const Pumper pumper{.depth = PumperDepth{100}, .attack = PumperAttack{20}, .shift = PumperShift{percent}};
-        const Sound shortPattern = Playing(pumper, songOfSteps(6)).play(18 * step);
-        CHECK(steepest(shortPattern) < 8.0f / beat);
-        CHECK(furthestApart(part(shortPattern, 6 * step, 5 * step), part(shortPattern, 0, 5 * step)) < 0.001f);
+    for (const PlayDirection direction : {PlayDirection::forwards, PlayDirection::backwards})
+        for (const int percent : {-40, 0, 30}) {
+            CAPTURE(percent);
+            const Pumper pumper{.depth = PumperDepth{100}, .attack = PumperAttack{20}, .shift = PumperShift{percent}};
+            const Sound shortPattern = Playing(pumper, songOfSteps(6), direction).play(18 * step);
+            CHECK(steepest(shortPattern) < 8.0f / beat);
+            CHECK(furthestApart(part(shortPattern, 6 * step, 5 * step), part(shortPattern, 0, 5 * step)) < 0.001f);
 
-        Playing jumping(pumper);
-        Sound sound = jumping.play(2 * step + 1);
-        jumping.sequencer.jumpTo({0, 7}); // When step 2 is over.
-        const Sound rest = jumping.play(3 * step);
-        sound.insert(sound.end(), rest.begin(), rest.end());
-        CHECK(steepest(sound) < 8.0f / beat);
-        CHECK(furthestApart(part(sound, 3 * step, 2 * step), part(Playing(pumper).play(9 * step), 7 * step, 2 * step))
-            < 0.001f);
-    }
+            const Song song = songWithFourPatterns();
+            Playing jumping(pumper, song, direction);
+            Sound sound = jumping.play(2 * step + 1);
+            const int stepsLater = 7;
+            jumping.sequencer.jumpTo( // When the third step is over.
+                {0, direction == PlayDirection::forwards ? stepsLater : stepCount - 1 - stepsLater});
+            const Sound rest = jumping.play(3 * step);
+            sound.insert(sound.end(), rest.begin(), rest.end());
+            CHECK(steepest(sound) < 8.0f / beat);
+            const Sound whole = Playing(pumper, song, direction).play((stepsLater + 2) * step);
+            CHECK(furthestApart(part(sound, 3 * step, 2 * step), part(whole, stepsLater * step, 2 * step)) < 0.001f);
+        }
 }
 
 TEST_CASE("a place in the song sounds the same in the next round, after a jump and after a new Play")
@@ -477,6 +510,12 @@ TEST_CASE("the sound does not go down for a beat that never comes, because the s
     playing.sequencer.setOptions({.loopPattern = false, .repeatSong = false});
     CHECK(playing.play(8 * step).back() == doctest::Approx(1));
     CHECK(playing.play(step) == Sound(step, 1.0f));
+
+    Playing backwards(Pumper{.steps = PumperSteps{1}}, songOfSteps(8), PlayDirection::backwards);
+    CHECK(backwards.play(8 * step).back() < 0.31f);
+    backwards.sequencer.setOptions({.loopPattern = false, .repeatSong = false});
+    CHECK(backwards.play(8 * step).back() == doctest::Approx(1));
+    CHECK(backwards.play(step) == Sound(step, 1.0f));
 }
 
 TEST_CASE("nothing that happens makes the sound jump")
@@ -601,6 +640,57 @@ TEST_CASE("the screen gets how far the sound is down, also while no track goes t
     heard.effect.leave();
     heard.effect.letThrough(heard.buffers.blocks(64), std::nullopt, &heard.shown);
     CHECK(heard.shown.last == 3); // Whatever comes in its place shows its own.
+}
+
+TEST_CASE("the gain in a picture of a whole round is the one that is heard")
+{
+    for (const Pumper& pumper : {Pumper{},
+             tooLong,
+             Pumper{.depth = PumperDepth{100}, .attack = PumperAttack{20}, .hold = PumperHold{10},
+                 .release = PumperRelease{40}, .shape = PumperShape{20}, .shift = PumperShift{30}},
+             Pumper{.depth = PumperDepth{45}, .attack = PumperAttack{0}, .hold = PumperHold{30},
+                 .release = PumperRelease{0}, .shift = PumperShift{-25}}}) {
+        const Sound heard = part(Playing(pumper).play(2 * beat), beat, beat);
+        for (int frame = 0; frame < beat; frame += 50) {
+            CAPTURE(frame);
+            const double share = static_cast<double>(frame) / beat;
+            const float drawn = gainInRound(pumper, share, static_cast<double>(shortestWay) / beat);
+            CHECK(std::abs(heard[static_cast<std::size_t>(frame)] - drawn) < 0.01f);
+        }
+    }
+}
+
+TEST_CASE("the screen gets how loud the sound comes in at each place of a round, and where the song is")
+{
+    for (const auto direction : {PlayDirection::forwards, PlayDirection::backwards}) {
+        CAPTURE(static_cast<int>(direction));
+        Playing playing({.depth = PumperDepth{100}}, songWithFourPatterns(), direction);
+        playing.isOnScreen = true;
+        playing.amounts = allTracks(0.5f);
+        const bool isForwards = direction == PlayDirection::forwards;
+        playing.level = 0;
+        playing.play(isForwards ? 0 : 3 * step); // To the first beat.
+        for (int quarter = 0; quarter < 8; ++quarter) { // Loud in the first one after a beat.
+            playing.level = quarter % 4 == 0 ? 1.0f : 0.25f;
+            playing.play(step);
+        }
+        const WatchedRound::Seen seen = playing.round.look();
+        CHECK(seen.seconds == doctest::Approx(0.5));
+        CHECK(seen.share.value() == doctest::Approx(isForwards ? 1 : 0).epsilon(0.01));
+        const auto loudnessAfter = [&](int points) { // As the song goes.
+            return seen.loudness[static_cast<std::size_t>(isForwards ? points : WatchedRound::pointCount - 1 - points)];
+        };
+        CHECK(loudnessAfter(1) == 0.5f);
+        CHECK(loudnessAfter(11) == 0.5f);
+        CHECK(loudnessAfter(14) < 0.5f); // It goes down softly.
+        CHECK(loudnessAfter(14) > 0.125f);
+        CHECK(loudnessAfter(40) == 0.125f);
+
+        playing.sequencer.stop();
+        playing.play(1000);
+        CHECK_FALSE(playing.round.look().share.has_value());
+        CHECK(playing.round.look().loudness == seen.loudness);
+    }
 }
 
 TEST_CASE("the screen gets a number at every moment while Depth slides to 100% and nothing is heard")

@@ -134,8 +134,14 @@ struct SongPage : SongRig {
         return isAtStart || isAtEnd || (now.cutLeft == 10 && now.cutRight == 10);
     }
 
+    // A real pointer moves to a place before its button goes down there, and a tooltip in the way closes.
+    void movePointerTo(juce::Point<float> point)
+    {
+        window.releaseAt(onPage, point, time);
+    }
     void click(int button, juce::Point<float> point, int millisecondsLater = 2000)
     {
+        movePointerTo(point);
         window.button = Mods{button};
         window.clickAt(onPage, point, time += millisecondsLater);
         window.button = Mods{left};
@@ -145,6 +151,7 @@ struct SongPage : SongRig {
     static int clicksInARow() { return juce::Desktop::getInstance().getMainMouseSource().getNumberOfMultipleClicks(); }
     void drag(int keysAndButtons, juce::Point<float> from, juce::Point<float> to)
     {
+        movePointerTo(from);
         window.button = Mods{keysAndButtons};
         window.pressAt(onPage, from, time += 2000);
         window.dragTo(onPage, to, time += 50);

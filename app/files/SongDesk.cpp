@@ -140,6 +140,8 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
                  lastFolders.forNewFiles(folders.exports), browsed),
       forSounds("sounds", appSettings, "files.chosenSoundFolder", folders.home, lastFolders.forNewFiles(folders.sounds),
                 browsed),
+      forPresets("presets", appSettings, "files.chosenPresetFolder", folders.home,
+                 lastFolders.forNewFiles(folders.effects), browsed),
       spare(folders, files.disk),
       smallFiles(folders.saves, files.disk,
                  [this](Question question, std::vector<Then> then) { ask(std::move(question), std::move(then)); }),
@@ -152,12 +154,17 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
     // Or the next new file would go where the last one went.
     forSongs.onChoice = [this] { lastFolders.forget(songFolderSetting); };
     forExports.onChoice = [this] { lastFolders.forget(exportFolderSetting); };
-    forSounds.onLook = [this] { tellWhereSoundsGo(); };
+    for (auto* folder : {&forSounds, &forPresets})
+        folder->onLook = [this, folder] { tellWhereNewOnesGo(*folder); };
     forSounds.whyNotInUsual = "It is in the usual folder, so it is a folder of your list of sounds already.";
-    forSongs.takesLong = forExports.takesLong = forSounds.takesLong = [this] {
-        if (waitsForFolder)
-            tellItWaitsForFolder();
-    };
+    forPresets.whyNotInUsual = "It is in the usual folder, which your lists of presets show already.";
+    forSounds.otherList = &forPresets;
+    forPresets.otherList = &forSounds;
+    for (auto* folder : chosenFolders())
+        folder->takesLong = [this] {
+            if (waitsForFolder)
+                tellItWaitsForFolder();
+        };
     sound->ask = [this](Question question, std::vector<Then> then) { ask(std::move(question), std::move(then)); };
     spare.ask = sound->ask;
     spare.say = [this](const juce::String& news) { workspace.say(news); };
@@ -166,6 +173,7 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
         for (auto* own : allSongs())
             findFile(*own);
     };
+    spare.otherFilesHaveCome = [this] { std::ranges::for_each(otherFiles, &OtherFiles::lookForNew); };
     songA.keeper->songOpened(editor.snapshot(), {}); // The new song that the app starts with.
     workspace.addListener(this);
 }
@@ -233,32 +241,38 @@ void SongDesk::listenTo(OpenSong& own)
 
 void SongDesk::finishBeforeClosing(OtherFiles& files)
 {
-    otherFiles = &files;
+    otherFiles.push_back(&files);
     files.fileWasSaved = [this](const SaveEnd& end) { spare.saved(end); };
     files.fileIsGone = [this](const DeletedFile& file) { spare.deleted(file); };
-    files.chosenFolderIsGone = [this] {
-        forSounds.look([this] {
-            if (forSounds.places().isGone)
+    files.fileWasRenamed = [this](const RenameEnd& end) { spare.renamed(end); };
+}
+
+void SongDesk::finishInChosen(OtherFiles& files, ChosenFolder& folder)
+{
+    finishBeforeClosing(files);
+    inChosen.emplace(&folder, &files);
+    files.chosenFolderIsGone = [this, &folder] {
+        folder.look([this, &folder] {
+            if (folder.places().isGone)
                 tellWhichAreGone();
         });
     };
-    files.fileWasRenamed = [this](const RenameEnd& end) { spare.renamed(end); };
-    files.lookBeforeNewFile = [this](std::function<void()> then) {
-        const auto wasGone = forSounds.places().isGone;
-        forSounds.lookBeforeUse([this, wasGone, then = std::move(then)] {
-            if (!wasGone && forSounds.places().isGone)
+    files.lookBeforeNewFile = [this, &folder](std::function<void()> then) {
+        const auto wasGone = folder.places().isGone;
+        folder.lookBeforeUse([this, &folder, wasGone, then = std::move(then)] {
+            if (!wasGone && folder.places().isGone)
                 tellWhichAreGone();
             then();
         });
     };
-    spare.soundsHaveCome = [&files] { files.lookForNew(); };
 }
 
-void SongDesk::tellWhereSoundsGo()
+void SongDesk::tellWhereNewOnesGo(const ChosenFolder& folder)
 {
-    const auto& places = forSounds.places();
-    if (otherFiles != nullptr)
-        otherFiles->newFilesGoTo(places.isGone ? juce::File{} : places.chosen);
+    const auto& places = folder.places();
+    const auto [first, last] = inChosen.equal_range(&folder);
+    for (auto next = first; next != last; ++next)
+        next->second->newFilesGoTo(places.isGone ? juce::File{} : places.chosen);
 }
 
 void SongDesk::start()
@@ -860,11 +874,13 @@ void SongDesk::leaveExport(const Then& close)
     ask(questions::exportStillRuns(sound->fileName()), {[this] { finish(); }, cancelIt});
 }
 
-void SongDesk::finishOtherFiles(const Then& close)
+// One after the other, because each of them can ask something.
+void SongDesk::finishOtherFiles(const Then& close, std::size_t first)
 {
-    if (otherFiles == nullptr)
+    if (first == otherFiles.size())
         return closeSong(close);
-    otherFiles->finish([this, close](bool mayClose) { mayClose ? closeSong(close) : finish(); });
+    otherFiles[first]->finish(
+        [this, close, first](bool mayClose) { mayClose ? finishOtherFiles(close, first + 1) : finish(); });
 }
 
 void SongDesk::closeSong(const Then& close)
@@ -925,7 +941,7 @@ void SongDesk::closeAtLast(const std::vector<Leaving>& all, const Then& close)
     }
     if (!areStillAgreed(all))
         return closeSong(close);
-    if (otherFiles != nullptr && !otherFiles->areFinished()) {
+    if (!std::ranges::all_of(otherFiles, &OtherFiles::areFinished)) {
         stayWith(all);
         return finishOtherFiles(close);
     }

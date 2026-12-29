@@ -38,6 +38,13 @@ namespace iconsequence {
 /// A slider that is being dragged, or the grid while the wheel turns over a note. Null for any other edit.
 using HeldSlider = const juce::Component*;
 
+/// How the song plays from right to left.
+enum class Reverse {
+    off,
+    notes, ///< In the other order, each with its normal sound.
+    sound, ///< The finished sound, as a tape that runs backwards.
+};
+
 /// Tells which patterns are on screen, to notice when others are. Only good for comparing.
 struct ShownPatterns {
     Identity column;
@@ -216,6 +223,9 @@ public:
     /// song, and over them what automation has made of them. This is for the screen alone. Whatever saves or copies
     /// something takes it from the song. Good until the next edit or screen refresh.
     const Song& songOnControls() const;
+    /// The same, but it leaves out what an armed or a selected note changes: what is heard while the song plays, and
+    /// otherwise the song.
+    const Song& songAsHeard() const;
     /// Moves a control by hand, in the song or in the note that noteFor() gives. See change() about the slider.
     bool moveControl(const ControlName&, const ControlValue&, HeldSlider = nullptr);
     /// The same with the value that the song has already. The song stays as it is, but while an automation note lets
@@ -384,10 +394,10 @@ public:
     /// Whether the round record button is on. Off at first.
     bool isRecordOn() const { return recordOn; }
     void setRecordOn(bool);
-    /// Whether keys are written on the steps where they are heard: while the song plays with isWriting() and
+    /// Whether keys are written on the steps where they are heard: while the notes play with isWriting() and
     /// isRecordOn(), and the notes are in view. All that changes the song from then on is one undo step, until the last
     /// note or stop that waits for its step is written.
-    bool isRecording() const { return playing && recordOn && writing && !showsBack(); }
+    bool isRecording() const { return wantsToRecord() && reverseNow != Reverse::sound; }
     /// Whether every change to the song goes into the undo step of a recording now, also while its last note still waits.
     bool hasOpenTake() const { return take.has_value(); }
     /// Turns Record off and writes at once what still waits, where the song would go next. The music goes on.
@@ -518,7 +528,8 @@ public:
     /// Whether the ears have got to the last Play. Until then, what is heard tells nothing about it.
     bool isPlayHeard() const;
     void togglePlay();
-    /// To step 1 of the song. While playing, the step that plays now ends first, and notes sound on.
+    /// To step 1 of the song. While playing, the step that plays now ends first, and notes sound on. While it plays
+    /// backwards, to the end of the song or of what Loop repeats.
     void backToStart();
     bool isLooping() const { return looping; }
     void setLooping(bool);
@@ -530,6 +541,14 @@ public:
     /// first, also in the next run of the app. It is no part of the song.
     bool isAtHalfSpeed() const { return halfSpeed; }
     void setHalfSpeed(bool);
+    /// Off at first, also in the next run of the app. It is no part of the song.
+    Reverse reverse() const { return reverseNow; }
+    void setReverse(Reverse);
+    /// Whether the playhead goes from right to left.
+    bool isReversed() const { return reverseNow != Reverse::off; }
+    PlayDirection direction() const { return isReversed() ? PlayDirection::backwards : PlayDirection::forwards; }
+    /// Whether Reverse::sound may come next, so that it is ready by then.
+    void prepareSoundBackwards(bool isLikely);
     /// What Loop repeats: the group or the place on screen. A right click copy leaves the loop in place during playback.
     std::optional<PlaceRange> loopedPlaces() const;
     bool keepsPlayingSectionInView() const { return loopBeforeCopy.has_value(); }
@@ -644,8 +663,10 @@ private:
     void endTakeAtOnce();
     bool isWritingKeys() const
     {
-        return writing && !gridIsCovered && !showsBack() && !isDragging() && !isCarrying() && !isRecording();
+        return writing && !gridIsCovered && !showsBack() && !isDragging() && !isCarrying() && !wantsToRecord();
     }
+    bool wantsToRecord() const { return playing && recordOn && writing && !showsBack(); }
+    void tellWhyNothingIsRecorded();
     bool isRecordingKeys() const { return isRecording() && !isDragging() && !isCarrying(); }
     bool showsBack() const { return sideInView == PatternSide::automation; }
     Press pressToWrite(const WaitingKeys::Key&, Press slidFrom);
@@ -801,6 +822,7 @@ private:
     void undoOrRedo(bool isUndo);
     std::optional<HistoryStep> goThroughHistory(const std::function<std::optional<HistoryStep>()>& step);
     void movePlayheadTo(int step);
+    PlayPosition whereToStartAgain() const;
     void startPlaying();
     /// False when the engine refuses, and the song plays on. The other song ends too when it is about to take over from
     /// this one, unless it is told to go on.
@@ -856,6 +878,8 @@ private:
 
     bool metronomeOn = false;
     bool halfSpeed = false;
+    Reverse reverseNow = Reverse::off;
+    bool isRecordingHeldBack = false; // By Reverse, and somebody has been told so.
     PlaybackOfSong background; // Of the song that is not in view. The engine has one there, also when we do not.
     std::optional<Identity> followedInHistory; // Plays on while Undo and Redo keep showing it.
     bool gridIsHeld = false;

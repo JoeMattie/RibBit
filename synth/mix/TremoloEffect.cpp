@@ -10,7 +10,7 @@ namespace {
 
 constexpr double moveSeconds = 0.02;     // As for a fader.
 constexpr double shortestJump = 0.004;   // From whole to silent, after whatever makes it jump.
-constexpr double shortestTurn = 0.006;   // Up or down. The S-curve is then as steep as such a jump.
+constexpr double secondsOfTurn = 0.006;  // Up or down. The S-curve is then as steep as such a jump.
 constexpr double secondsUntilRest = 0.2; // Longer than the pauses in a sound, and than those of quick keys.
 
 /// Whether any of a track goes through.
@@ -30,7 +30,31 @@ float changed(float sample, float change)
     return std::isfinite(sample) ? sample + change * sample : 0.0f;
 }
 
+/// From 0 to 1. It is loud when the wave begins, turns quiet until the middle and loud again until the end. `turn` is
+/// the share of the wave that each of the two takes. At its most, a half, the whole wave is round.
+double loudnessAt(double share, double turn)
+{
+    const double inWave = withoutWholes(share);
+    const bool isFirstHalf = inWave < 0.5;
+    const double turned = sCurve(((isFirstHalf ? inWave : inWave - 0.5) - (0.5 - turn)) / turn);
+    return isFirstHalf ? 1 - turned : turned;
+}
+
 } // namespace
+
+/// The right side comes later. A sharp wave would then cut off the beginning of a sound there. So the longer the loud
+/// part of a wave is, the more of it comes before the wave begins, until both sides are loud at that moment.
+TremoloGains gainsInWave(const TremoloWave& wave, double share, double shortestTurn)
+{
+    const double turn = std::min(0.5, std::max((1 - wave.shape) / 2, shortestTurn));
+    const auto gainAt = [&](double moment) {
+        return static_cast<float>(1 - wave.depth * (1 - loudnessAt(moment, turn)));
+    };
+    const double later = wave.stereo / 2;
+    const double early = std::min({later, 0.5 - turn, 0.5 - later}); // At 100% the left one has the beginning alone.
+    const float left = gainAt(share + early);
+    return {left, wave.stereo == 0 ? left : gainAt(share + early - later)};
+}
 
 TremoloEffect::TremoloEffect(double sampleRateToUse)
     : sampleRate(sampleRateToUse)
@@ -116,9 +140,9 @@ void TremoloEffect::letThrough(
         rest();
         return;
     }
-    std::array<Sides, mostAtOnce> changes; // What each frame gets on top, as a share of itself.
+    std::array<TremoloGains, mostAtOnce> changes; // What each frame gets on top, as a share of itself.
     for (int frame = 0; frame < frames; ++frame) {
-        const Sides now = place ? next(*place, start + frame) : nextWithoutSong(hasSound(tracks, start + frame));
+        const TremoloGains now = place ? next(*place, start + frame) : nextWithoutSong(hasSound(tracks, start + frame));
         changes[static_cast<std::size_t>(frame)] = {now.left - 1, now.right - 1};
     }
 
@@ -144,18 +168,20 @@ bool TremoloEffect::hasSound(const TrackBlocks& tracks, int frame) const
 }
 
 /// What each side of a sound that goes through is multiplied by, while the song plays.
-TremoloEffect::Sides TremoloEffect::next(const PlaceInPattern& place, int frame)
+TremoloGains TremoloEffect::next(const PlaceInPattern& place, int frame)
 {
     const double ticksPerFrame = place.ticks.perFrame();
+    // Backwards too, a wave is loud from its beat on. Or a sharp one would cut off the note there.
+    const double way = place.direction == PlayDirection::forwards ? 1 : -1;
     const auto momentOf = [&](const RoundsInSong::Moment& moment) {
-        return Moment{.share = moment.share, .frames = moment.ticks / ticksPerFrame};
+        return Moment{.share = way * moment.share, .frames = moment.ticks / ticksPerFrame};
     };
     const RoundsInSong::Place at = waves.at(place, frame);
     const Moment now = momentOf(at.now);
-    const Wave wave = nextWave();
-    Sides aim = gainsAt(now, wave);
+    const TremoloWave wave = nextWave();
+    TremoloGains aim = gainsAt(now, wave);
     if (at.over != 0 && at.next) { // When the song ends, the wave goes on.
-        const Sides after = gainsAt(momentOf(*at.next), wave);
+        const TremoloGains after = gainsAt(momentOf(*at.next), wave);
         const auto over = static_cast<float>(at.over);
         aim = {std::lerp(aim.left, after.left, over), std::lerp(aim.right, after.right, over)};
     }
@@ -166,7 +192,7 @@ TremoloEffect::Sides TremoloEffect::next(const PlaceInPattern& place, int frame)
 }
 
 /// The same while the song stands still.
-TremoloEffect::Sides TremoloEffect::nextWithoutSong(bool isHeard)
+TremoloGains TremoloEffect::nextWithoutSong(bool isHeard)
 {
     const Moment now{.share = shareNext, .frames = length.sync ? length.steps * stepFrames : length.frames};
     moveGains(gainsAt(now, nextWave()));
@@ -184,38 +210,19 @@ void TremoloEffect::rest()
     jumps = true;
 }
 
-TremoloEffect::Wave TremoloEffect::nextWave()
+TremoloWave TremoloEffect::nextWave()
 {
     return {.depth = static_cast<double>(depth.next()),
         .shape = static_cast<double>(shape.next()),
         .stereo = static_cast<double>(stereo.next())};
 }
 
-/// The right side comes later. A sharp wave would then cut off the beginning of a sound there. So the longer the loud
-/// part of a wave is, the more of it comes before the wave begins, until both sides are loud at that moment.
-TremoloEffect::Sides TremoloEffect::gainsAt(const Moment& moment, const Wave& wave) const
+TremoloGains TremoloEffect::gainsAt(const Moment& moment, const TremoloWave& wave) const
 {
-    const double turn = std::min(0.5, std::max((1 - wave.shape) / 2, shortestTurn * sampleRate / moment.frames));
-    const auto gainAt = [&](double share) {
-        return static_cast<float>(1 - wave.depth * (1 - loudness(share, turn)));
-    };
-    const double later = wave.stereo / 2;
-    const double early = std::min({later, 0.5 - turn, 0.5 - later}); // At 100% the left one has the beginning alone.
-    const float left = gainAt(moment.share + early);
-    return {left, wave.stereo == 0 ? left : gainAt(moment.share + early - later)};
+    return gainsInWave(wave, moment.share, secondsOfTurn * sampleRate / moment.frames);
 }
 
-/// From 0 to 1. It is loud when the wave begins, turns quiet until the middle and loud again until the end. `turn` is
-/// the share of the wave that each of the two takes. At its most, a half, the whole wave is round.
-double TremoloEffect::loudness(double share, double turn) const
-{
-    const double inWave = withoutWholes(share);
-    const bool isFirstHalf = inWave < 0.5;
-    const double turned = sCurve(((isFirstHalf ? inWave : inWave - 0.5) - (0.5 - turn)) / turn);
-    return isFirstHalf ? 1 - turned : turned;
-}
-
-void TremoloEffect::moveGains(const Sides& aim)
+void TremoloEffect::moveGains(const TremoloGains& aim)
 {
     const auto moved = [&](float gain, float to) {
         return jumps || std::abs(to - gain) <= mostPerFrame ? to : gain + std::copysign(mostPerFrame, to - gain);

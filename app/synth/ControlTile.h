@@ -73,8 +73,9 @@ private:
         juce::String text;
         double value;
         double fromPreset;
-        bool isInNote;        // The automation note on the controls changes it.
+        bool isInNote;        // The automation note on the controls changes what it shows.
         juce::String arpNote; // The name of the note that this pitch belongs to. Empty for one of the sound.
+        bool isOfHeldKeys;
 
         bool operator==(const Shown&) const = default;
     };
@@ -90,6 +91,7 @@ private:
     void openChoices();
     void stopTyping(bool keepValue);
     void endDoubleTapInField();
+    juce::String howToTakeOut() const;
     void describe(const Shown&);
     double unitsForWholeRange() const;
     juce::Rectangle<int> valueBounds() const;

@@ -2,6 +2,7 @@
 #include "core/edit/InstrumentCommands.h"
 #include "core/edit/SlotCommands.h"
 #include "core/edit/SongCommands.h"
+#include "core/model/Racks.h"
 #include "synth/engine/LiveEngine.h"
 #include "tests/support/AllocationCount.h"
 #include "tests/support/Songs.h"
@@ -170,6 +171,39 @@ TEST_CASE("what comes out of an EQ or a filter goes to the screen only while tha
     watched.watch(std::nullopt);
     rig.loudestOf(480);
     CHECK(watched.framesHeard() == 960);
+}
+
+TEST_CASE("the pedals of several EQs and filters show their sound beside a large view, which goes on")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(0, TrackFilter{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Eq{})).ok());
+    REQUIRE(editor.apply(setMasterEffect(1, TrackFilter{})).ok());
+    for (const int place : {0, 3})
+        REQUIRE(editor.apply(setSend(2, place, Volume{100})).ok());
+    Rig rig(editor);
+    rig.engine.play({0, 0});
+    rig.engine.watchedSound().watch(3);
+    for (const int number : {0, 3})
+        rig.engine.watchedSoundOnPedal(number).watch(number);
+    rig.engine.watchedSoundOnPedal(1).watch(effectPlaceCount + 1);
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    CHECK(allocationsOnThisThread() == before);
+    CHECK(rig.engine.watchedSound().framesHeard() == 480);
+    for (const int number : {0, 1, 3}) {
+        CAPTURE(number);
+        CHECK(rig.engine.watchedSoundOnPedal(number).framesHeard() == 480);
+        std::vector<float> left(480), right(480);
+        rig.engine.watchedSoundOnPedal(number).copyNewest({left, right});
+        CHECK(std::ranges::any_of(left, [](float sample) { return std::abs(sample) > 0.01f; }));
+    }
+
+    rig.engine.watchedSoundOnPedal(3).watch(std::nullopt);
+    rig.loudestOf(480);
+    CHECK(rig.engine.watchedSoundOnPedal(3).framesHeard() == 480);
+    CHECK(rig.engine.watchedSound().framesHeard() == 960);
 }
 
 TEST_CASE("nothing more goes to the screen once the watched EQ or filter is off, replaced or without a track")
@@ -454,6 +488,26 @@ TEST_CASE("what goes into a delay goes to the screen while that one is watched, 
     CHECK(watched.takeNew().empty());
 }
 
+TEST_CASE("what goes into a delay of Master goes to the screen, also when no track sends anything")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Delay{})).ok());
+    REQUIRE(editor.apply(setMasterEffect(3, Delay{})).ok());
+    Rig rig(editor);
+    WatchedSends& watched = rig.engine.watchedSends();
+    watched.watch(3);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(watched.takeNew() == std::vector<SentPiece>(20, SentPiece{.stepSeconds = 0.125f}));
+
+    watched.watch(effectPlaceCount + 3);
+    rig.loudestOf(4800);
+    const auto pieces = watched.takeNew();
+    REQUIRE(pieces.size() == 20);
+    CHECK(std::ranges::max(pieces, {}, &SentPiece::left).left > 0.1f);
+}
+
 TEST_CASE("with what goes into a delay, the screen gets how long a step is at every speed and sample rate")
 {
     Editor editor;
@@ -502,6 +556,95 @@ TEST_CASE("the screen gets what a compressor and a reverb on Master do, in the p
     CHECK(std::ranges::count(loudness, 0.0f) == allEffectPlaceCount - 1);
 }
 
+TEST_CASE("the screen gets how loud an amp is, in the rack and on Master, and nothing while it is off")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Amp{})).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    REQUIRE(editor.apply(setMasterEffect(1, Amp{})).ok());
+    Rig rig(editor);
+    rig.engine.watchReverbs(true);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    CHECK(allocationsOnThisThread() == before);
+    const LoudnessOfPlaces loudness = rig.engine.takeReverbLoudness();
+    CHECK(loudness[3] > 0);
+    CHECK(loudness[effectPlaceCount + 1] > 0);
+    CHECK(std::ranges::count(loudness, 0.0f) == allEffectPlaceCount - 2);
+
+    REQUIRE(editor.apply(switchEffect(3, false)).ok());
+    REQUIRE(editor.apply(switchMasterEffect(1, false)).ok());
+    rig.engine.setSong(editor.snapshot());
+    rig.loudestOf(4800);
+    rig.engine.takeReverbLoudness(); // Of the time before.
+    rig.loudestOf(4800);
+    CHECK(rig.engine.takeReverbLoudness() == LoudnessOfPlaces{});
+}
+
+TEST_CASE("the screen gets what a compressor and a reverb of four tracks do, in the places of these four")
+{
+    Editor editor;
+    const int first = firstPlaceOf(rackOfGroup(1));
+    REQUIRE(editor.apply(setSlot(0, {5, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffectAt(first + 1, Compressor{.threshold = CompressorThreshold{-36}})).ok());
+    REQUIRE(editor.apply(setEffectAt(first + 3, Reverb{})).ok());
+    Rig rig(editor);
+    rig.engine.watchCompressors(true);
+    rig.engine.watchReverbs(true);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    const SquashOfPlaces squash = rig.engine.takeSquash();
+    CHECK(squash[static_cast<std::size_t>(first) + 1] > 1);
+    CHECK(std::ranges::count(squash, 0.0f) == allEffectPlaceCount - 1);
+    const LoudnessOfPlaces loudness = rig.engine.takeReverbLoudness();
+    CHECK(loudness[static_cast<std::size_t>(first) + 3] > 0);
+    CHECK(std::ranges::count(loudness, 0.0f) == allEffectPlaceCount - 1);
+
+    REQUIRE(editor.apply(setEffectAt(first + 1, NoEffect{})).ok()); // The needle goes back, though no other effect...
+    REQUIRE(editor.apply(setEffectAt(first + 3, NoEffect{})).ok()); // ...is there any more.
+    rig.engine.setSong(editor.snapshot());
+    rig.loudestOf(480);
+    rig.engine.takeSquash();
+    rig.engine.takeReverbLoudness();
+    rig.loudestOf(480);
+    CHECK(rig.engine.takeSquash() == SquashOfPlaces{});
+    CHECK(rig.engine.takeReverbLoudness() == LoudnessOfPlaces{});
+}
+
+TEST_CASE("the screen gets how far a gate of four tracks is open, in its own place and in no other")
+{
+    Editor editor;
+    const Gate soonOpen{.threshold = GateThreshold{GateThreshold::lowest}};
+    for (int each = 0; each < rowCount; ++each)
+        REQUIRE(editor.apply(setEffectAt(firstPlaceOf(rackOfGroup(each)) + 2, soonOpen)).ok());
+    int row = 0;
+    SUBCASE("tracks 1 to 4") {}
+    SUBCASE("tracks 5 to 8") { row = 1; }
+    SUBCASE("tracks 13 to 16") { row = 3; }
+    REQUIRE(editor.apply(setSlot(0, {row * tracksInPattern + 1, 0}, Note{})).ok());
+    const int place = firstPlaceOf(rackOfGroup(row)) + 2;
+    Rig rig(editor);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(rig.engine.takeGateOpenings() == OpeningOfPlaces{}); // Nobody looks.
+
+    rig.engine.watchGates(true);
+    rig.loudestOf(480);
+    const OpeningOfPlaces openings = rig.engine.takeGateOpenings();
+    CHECK(openings[static_cast<std::size_t>(place)] == 1);
+    CHECK(std::ranges::count(openings, 0.0f) == allEffectPlaceCount - 1);
+
+    REQUIRE(editor.apply(switchEffectAt(place, false)).ok());
+    rig.engine.setSong(editor.snapshot());
+    rig.loudestOf(480);
+    rig.engine.takeGateOpenings();
+    rig.loudestOf(480);
+    CHECK(rig.engine.takeGateOpenings() == OpeningOfPlaces{});
+}
+
 TEST_CASE("the screen gets how much a pumper on Master ducks the song, and nothing while it is off")
 {
     Editor editor;
@@ -520,6 +663,144 @@ TEST_CASE("the screen gets how much a pumper on Master ducks the song, and nothi
     CHECK(rig.engine.takeSquash() == SquashOfPlaces{});
 }
 
+TEST_CASE("how far a gate is open goes to the screen only while it is watched, and after a stop until it is shut")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    const Gate slow{.threshold = GateThreshold{-40}, .release = GateRelease{2000}};
+    REQUIRE(editor.apply(setEffect(3, slow)).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    REQUIRE(editor.apply(setMasterEffect(1, slow)).ok());
+    Rig rig(editor);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(rig.engine.takeGateOpenings() == OpeningOfPlaces{});
+
+    rig.engine.watchGates(true);
+    CHECK(rig.engine.takeGateOpenings() == OpeningOfPlaces{});
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    const OpeningOfPlaces first = rig.engine.takeGateOpenings();
+    CHECK(allocationsOnThisThread() == before);
+    CHECK(first[3] == 1);
+    CHECK(first[effectPlaceCount + 1] == 1);
+    CHECK(std::ranges::count(first, 0.0f) == allEffectPlaceCount - 2);
+    CHECK(rig.engine.takeGateOpenings() == first); // Another picture, before any new sound.
+
+    rig.engine.stop();
+    for (int half = 0; half < 3; ++half)
+        rig.loudestOf(24000);
+    rig.engine.takeGateOpenings();
+    rig.loudestOf(480);
+    const float shutting = rig.engine.takeGateOpenings()[3];
+    CHECK(shutting > 0);
+    CHECK(shutting < 1);
+    for (int second = 0; second < 3; ++second)
+        rig.loudestOf(48000);
+    rig.engine.takeGateOpenings();
+    CHECK(rig.engine.takeGateOpenings() == OpeningOfPlaces{});
+}
+
+TEST_CASE("how loud the sound is that goes into a delay goes to the screen while watched, and ends with the notes")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Delay{})).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    REQUIRE(editor.apply(setMasterEffect(1, Delay{})).ok());
+    Rig rig(editor);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(rig.engine.takeIntoDelays() == LoudnessIntoDelays{});
+
+    rig.engine.watchIntoDelays(true);
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    const LoudnessIntoDelays first = rig.engine.takeIntoDelays();
+    CHECK(allocationsOnThisThread() == before);
+    for (const auto& side : {first.left, first.right}) {
+        CHECK(side[3] > 0.01f);
+        CHECK(side[effectPlaceCount + 1] > 0.01f);
+        CHECK(std::ranges::count(side, 0.0f) == allEffectPlaceCount - 2);
+    }
+
+    rig.engine.stop();
+    for (int second = 0; second < 6; ++second)
+        rig.loudestOf(48000);
+    rig.engine.takeIntoDelays();
+    CHECK(rig.engine.takeIntoDelays().left[3] == 0);
+}
+
+TEST_CASE("how loud the sound is that goes into a Tube drive goes to the screen while it is watched, and ends with it")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, TubeDrive{})).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    REQUIRE(editor.apply(setMasterEffect(1, TubeDrive{})).ok());
+    const int ofFirstFour = firstPlaceOf(rackOfGroup(0)) + 2;
+    REQUIRE(editor.apply(setEffectAt(ofFirstFour, TubeDrive{})).ok());
+    Rig rig(editor);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(rig.engine.takeLoudnessIn() == LoudnessIntoPlaces{});
+
+    rig.engine.watchLoudnessIn(true);
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    const LoudnessIntoPlaces first = rig.engine.takeLoudnessIn();
+    CHECK(allocationsOnThisThread() == before);
+    CHECK(first[3] > 0.01f);
+    CHECK(first[effectPlaceCount + 1] > 0.01f);
+    CHECK(first[static_cast<std::size_t>(ofFirstFour)] > 0.01f);
+    CHECK(std::ranges::count(first, 0.0f) == allEffectPlaceCount - 3);
+    CHECK(rig.engine.takeLoudnessIn() == first); // Another picture, before any new sound.
+
+    rig.engine.stop();
+    for (int second = 0; second < 6; ++second)
+        rig.loudestOf(48000);
+    rig.engine.takeLoudnessIn();
+    CHECK(rig.engine.takeLoudnessIn() == LoudnessIntoPlaces{});
+}
+
+TEST_CASE("the round of each pumper goes to the screen while it is watched, and ends with the song")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Pumper{})).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    REQUIRE(editor.apply(setMasterEffect(1, Pumper{})).ok());
+    const int ofFirstFour = firstPlaceOf(rackOfGroup(0)) + 2;
+    REQUIRE(editor.apply(setEffectAt(ofFirstFour, Pumper{})).ok());
+    Rig rig(editor);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(rig.engine.roundIn(3) == WatchedRound::Seen{});
+
+    rig.engine.watchRounds(true);
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    rig.engine.roundIn(3);
+    CHECK(allocationsOnThisThread() == before);
+    for (const std::size_t place : {std::size_t{3}, std::size_t{effectPlaceCount + 1},
+             static_cast<std::size_t>(ofFirstFour)}) {
+        CAPTURE(place);
+        const WatchedRound::Seen round = rig.engine.roundIn(place);
+        CHECK(round.share.value() == doctest::Approx(5280.0 / 24000).epsilon(0.01));
+        CHECK(round.seconds == doctest::Approx(0.5));
+        CHECK(std::ranges::max(round.loudness) > 0.01f);
+    }
+    CHECK(rig.engine.roundIn(4) == WatchedRound::Seen{});
+
+    Editor other;
+    REQUIRE(other.apply(setEffect(3, Pumper{})).ok());
+    rig.engine.setSong(other.snapshot());
+    rig.loudestOf(480);
+    CHECK(rig.engine.roundIn(3).share.has_value());
+    CHECK(std::ranges::max(rig.engine.roundIn(3).loudness) == 0); // Nothing of the song before.
+    CHECK(rig.engine.roundIn(effectPlaceCount + 1) == WatchedRound::Seen{});
+}
+
 TEST_CASE("the first picture after another song has opened shows nothing of the one before")
 {
     Editor editor;
@@ -528,22 +809,32 @@ TEST_CASE("the first picture after another song has opened shows nothing of the 
     REQUIRE(editor.apply(setEffect(4, Compressor{.threshold = CompressorThreshold{-36}})).ok());
     REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
     REQUIRE(editor.apply(setSend(2, 4, Volume{100})).ok());
+    REQUIRE(editor.apply(setMasterEffect(0, Gate{.threshold = GateThreshold{-60}})).ok());
+    REQUIRE(editor.apply(setMasterEffect(1, TubeDrive{})).ok());
     Rig rig(editor);
     rig.engine.watchReverbs(true);
     rig.engine.watchCompressors(true);
+    rig.engine.watchGates(true);
+    rig.engine.watchLoudnessIn(true);
     rig.engine.play({0, 0});
     rig.loudestOf(4800);
     REQUIRE(rig.engine.takeReverbLoudness()[3] > 0);
     REQUIRE(rig.engine.takeSquash()[4] > 0);
+    REQUIRE(rig.engine.takeGateOpenings()[effectPlaceCount] == 1);
+    REQUIRE(rig.engine.takeLoudnessIn()[effectPlaceCount + 1] > 0);
     rig.loudestOf(480);
 
     Editor other;
     REQUIRE(other.apply(setEffect(3, Reverb{})).ok());
     REQUIRE(other.apply(setEffect(4, Compressor{.threshold = CompressorThreshold{-36}})).ok());
+    REQUIRE(other.apply(setMasterEffect(0, Gate{.threshold = GateThreshold{-60}})).ok());
+    REQUIRE(other.apply(setMasterEffect(1, TubeDrive{})).ok());
     rig.engine.setSong(other.snapshot());
     rig.loudestOf(480);
     CHECK(rig.engine.takeReverbLoudness() == LoudnessOfPlaces{});
     CHECK(rig.engine.takeSquash() == SquashOfPlaces{});
+    CHECK(rig.engine.takeGateOpenings() == OpeningOfPlaces{});
+    CHECK(rig.engine.takeLoudnessIn() == LoudnessIntoPlaces{});
 }
 
 TEST_CASE("a slot can be heard while stopped, for one beat")

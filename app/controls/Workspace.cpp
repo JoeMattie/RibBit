@@ -88,6 +88,7 @@ bool wouldChange(const Song& song, const Command& command)
 /// that a song has, now or later, ends the chord.
 bool haveSameNotes(const Song& before, Song after)
 {
+    after.effectPresets = before.effectPresets;
     if (!haveSameIdentities(before, after)) // Another sound can stand under the same number.
         return false;
     after.name = before.name;
@@ -836,8 +837,13 @@ const Song& Workspace::songWithNote() const
 
 const Song& Workspace::songOnControls() const
 {
-    const Song* asHeard = noteOnControls() ? nullptr : heardControls.over(editor.snapshot());
-    return asHeard ? *asHeard : songWithNote();
+    return noteOnControls() ? songWithNote() : songAsHeard();
+}
+
+const Song& Workspace::songAsHeard() const
+{
+    const Song* asHeard = heardControls.over(editor.snapshot());
+    return asHeard ? *asHeard : editor.song();
 }
 
 void Workspace::refreshHeardControls(HeardPlayhead::Clock::time_point now)
@@ -1779,16 +1785,25 @@ void Workspace::setRecordOn(bool shouldRecord)
 /// something of that still waits for its step, the take goes on.
 void Workspace::beginOrEndTake()
 {
+    tellWhyNothingIsRecorded();
     if (isRecording() == take.has_value())
         return;
     if (!take)
         return beginTake();
     letGoOfAllRecorded(keyClock());
     take->setWiping(false);
-    if (!playing || showsBack()) // What is done on the back is no part of the take, nor of its Undo step.
+    // What is done on the back is no part of the take, nor of its Undo step.
+    if (!playing || showsBack() || reverseNow == Reverse::sound)
         take->finishInSilence();
     if (!take->isWaiting())
         endTake();
+}
+
+void Workspace::tellWhyNothingIsRecorded()
+{
+    const bool isHeldBack = wantsToRecord() && reverseNow == Reverse::sound;
+    if (!std::exchange(isRecordingHeldBack, isHeldBack) && isHeldBack)
+        say("Record writes nothing while Reverse is red.");
 }
 
 void Workspace::finishRecording()
@@ -1812,6 +1827,7 @@ void Workspace::beginTake()
         return edit(command);
     };
     take.emplace(editor, write, [this] { return playOptions(); });
+    take->turn(direction());
     hearSteps();
     constexpr int millisecondsBetweenLooks = 10; // Until the step comes round again, what waits must be in the song.
     hearStepsSoon.startTimer(millisecondsBetweenLooks);
@@ -2534,9 +2550,7 @@ void Workspace::togglePlay()
 void Workspace::backToStart()
 {
     closeChord();
-    PlayPosition start = startOfSong(editor.song());
-    if (playing)
-        start = firstPlayable(editor.song(), start, {}).value_or(start);
+    const PlayPosition start = playing ? whereToStartAgain() : startOfSong(editor.song());
     if (shownPlace() != start.place.value_or(0))
         choice = ++latestChoice;
     showPlace(start.place.value_or(0));
@@ -2579,6 +2593,32 @@ void Workspace::setHalfSpeed(bool shouldBeHalf)
         return sayEngineIsBehind();
     halfSpeed = shouldBeHalf;
     tellModeChanged();
+}
+
+void Workspace::setReverse(Reverse wanted)
+{
+    if (reverseNow == wanted)
+        return;
+    const bool isSent = wanted == Reverse::sound
+                            ? engine.playSoundBackwards()
+                            : engine.setDirection(wanted == Reverse::notes ? PlayDirection::backwards
+                                                                           : PlayDirection::forwards);
+    if (!isSent)
+        return sayEngineIsBehind();
+    reverseNow = wanted;
+    beginOrEndTake();
+    if (take) {
+        tellTakeOfSteps();
+        take->turn(direction());
+        goOnWiping();
+    }
+    tellModeChanged();
+}
+
+void Workspace::prepareSoundBackwards(bool isLikely)
+{
+    if (reverseNow != Reverse::sound)
+        engine.prepareSoundBackwards(isLikely);
 }
 
 std::optional<PlaceRange> Workspace::loopedPlaces() const
@@ -3090,13 +3130,31 @@ void Workspace::movePlayheadTo(int step)
     followPlayback();
 }
 
+/// Nothing stands before the first step, so backwards it begins at the end, as Play does from there.
+PlayPosition Workspace::whereToStartAgain() const
+{
+    const Song& song = editor.song();
+    const PlayPosition start = startOfSong(song);
+    if (!isReversed())
+        return firstPlayable(song, start, {}).value_or(start);
+    constexpr int beforeAll = -1; // Backwards, the last place comes after it.
+    const PlayOptions options{.loopPattern = looping, .group = loopedPlaces()};
+    return nextPlayable(song, beforeAll, options, PlayDirection::backwards).value_or(start);
+}
+
 void Workspace::startPlaying()
 {
-    const auto from = toggles.isOn(Toggle::playFromPatternStart) ? PlayFrom::patternStart : PlayFrom::whereItStopped;
+    const Song& song = editor.song();
+    const PlayOptions options = playOptions();
+    // With Reverse, Play goes from the very first step to the end of the song, whatever the toggle says.
+    const bool startsWithPattern =
+        toggles.isOn(Toggle::playFromPatternStart) && !isVeryFirst(song, waitingPlayhead, options);
+    const auto from = startsWithPattern ? PlayFrom::patternStart : PlayFrom::whereItStopped;
+    const PlayPosition start = choosePlayStart(from, shownPosition(), waitingPlayhead, direction());
     // While the other song plays, the engine goes on with its next step, whatever this says.
-    const PlayPosition start = isPlayingInBackground() ? PlayPosition{shownPlace(), waitingPlayhead.step}
-                                                       : choosePlayStart(from, shownPosition(), waitingPlayhead);
-    const auto firstStep = firstPlayable(editor.song(), start, playOptions());
+    const PlayPosition withOtherSong{shownPlace(), waitingPlayhead.step};
+    const auto firstStep = isPlayingInBackground() ? firstPlayable(song, withOtherSong, options, direction())
+                                                   : firstOfPlay(song, start, options, direction());
     if (!firstStep)
         return sayNothingToPlay();
     if (armed || soundInNote)

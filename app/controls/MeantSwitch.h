@@ -22,17 +22,27 @@ public:
     /// Ask this in the click. A key and a screen reader have no press before it, so theirs is always meant.
     bool isStillMeant() const { return !pressedOn || *pressedOn == placeNow(); }
 
-    void mouseDown(const juce::MouseEvent& event) override
+    /// Around a press and its click, also when a hand makes both on something else that switches the same.
+    void beginPress()
     {
         hand = keepStill();
         pressedOn = placeNow();
+    }
+    void endPress()
+    {
+        pressedOn.reset();
+        hand.reset();
+    }
+
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        beginPress();
         WithRightClick<Base>::mouseDown(event);
     }
     void mouseUp(const juce::MouseEvent& event) override
     {
         WithRightClick<Base>::mouseUp(event); // This makes the click.
-        pressedOn.reset();
-        hand.reset();
+        endPress();
     }
 
 private:

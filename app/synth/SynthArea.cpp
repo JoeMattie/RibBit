@@ -10,7 +10,8 @@ SynthArea::SynthArea(AppContext& appContext)
     : context(appContext),
       presets(builtInPresets(), appContext.ownPresets, appContext),
       instrument(appContext, controlTable(), presets),
-      picker(instrument, appContext)
+      picker(instrument, appContext),
+      reverse(appContext.workspace)
 {
     setTitle("Synth");
     sound.onClick = [this] { openPage(SynthPage::Shows::sounds); };
@@ -23,6 +24,7 @@ SynthArea::SynthArea(AppContext& appContext)
     addAndMakeVisible(sound);
     addAndMakeVisible(metronome);
     addAndMakeVisible(halfSpeed);
+    addAndMakeVisible(reverse);
     addAndMakeVisible(edit);
     context.songChanges.addChangeListener(this);
     context.ownPresets.changes.addChangeListener(this);
@@ -49,7 +51,7 @@ void SynthArea::resized()
     area.removeFromLeft(2 * look::size::gap);
     edit.setBounds(area.removeFromRight(editWidth));
     area.removeFromRight(look::size::gap);
-    for (auto* button : {&halfSpeed, &metronome}) {
+    for (juce::Component* button : std::initializer_list<juce::Component*>{&reverse, &halfSpeed, &metronome}) {
         button->setBounds(area.removeFromRight(switchWidth));
         area.removeFromRight(look::size::gap);
     }
@@ -64,6 +66,7 @@ void SynthArea::refresh()
     sound.showName(isOpen ? instrument.shownName() : "Choose a sound", "Shows all sounds to choose from");
     metronome.setOn(context.workspace.isMetronomeOn());
     halfSpeed.setOn(context.workspace.isAtHalfSpeed());
+    reverse.refresh();
     edit.setEnabled(isOpen);
 }
 

@@ -2,6 +2,7 @@
 
 #include "core/edit/SongCommands.h"
 #include "files/OwnSkins.h"
+#include "mixer/OwnEffects.h"
 #include "synth/OwnPresets.h"
 
 #include <doctest/doctest.h>
@@ -144,6 +145,7 @@ private:
     MidiKeyboards midi;
     SongDesk desk{editor, workspace, settings, SongFiles::none()};
     OwnPresetsInMemory ownPresets;
+    OwnEffects ownEffects;
     OwnSkins ownSkins{AppFolders{}, settings, {}};
     AppContext context{.editor = editor,
                        .engine = engine,
@@ -159,6 +161,7 @@ private:
                        .panels = *this,
                        .desk = desk,
                        .ownPresets = ownPresets,
+                       .ownEffects = ownEffects,
                        .ownSkins = ownSkins};
     GridArea grid{context};
 };

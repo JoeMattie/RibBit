@@ -2,6 +2,7 @@
 
 #include "core/edit/Editor.h"
 #include "core/edit/TrackLockCommands.h"
+#include "core/model/Racks.h"
 #include "export/render/RenderForExport.h"
 #include "export/render/tests/TestSound.h"
 #include "tests/support/Songs.h"
@@ -208,6 +209,61 @@ TEST_CASE("four tracks that are turned down to 0 make a file longer only where t
     CHECK((file.left.size() > without.left.size() + 44100) == isNeeded); // Track 2 rings on for more than a second.
 }
 
+TEST_CASE("a silent track that a compressor listens to works it in the file, as in playback")
+{
+    Song song = twoRows();
+    const auto listenIn = [&song](int place) {
+        effectAt(song, place) = Compressor{
+            .threshold = CompressorThreshold{-36}, .ratio = CompressorRatio{40}, .sidechain = CompressorSidechain{1}};
+    };
+    const auto check = [&song](bool isNeeded) {
+        const Sound file = exported(song), played = playback(song, 0);
+        REQUIRE(*std::ranges::max_element(played.left) > 0.001f);
+        REQUIRE(file.left.size() >= played.left.size());
+        CHECK(std::equal(played.left.begin(), played.left.end(), file.left.begin()));
+        CHECK((file.left == exported(withoutNotesOfFirstPattern(song)).left) == !isNeeded);
+    };
+    const auto checkSilenced = [&](bool isNeeded) {
+        const Song heard = song;
+        song.tracks[0].mute = song.tracks[1].mute = true;
+        check(isNeeded);
+        CHECK(leftOutTracks(song).muted == std::vector{0, 1}); // Nobody hears them.
+        song = heard;
+        song.tracks[4].solo = true;
+        check(isNeeded);
+        song = heard;
+        song.tracks[0].volume = song.tracks[1].volume = Volume{0};
+        check(isNeeded);
+        song = heard;
+        song.trackGroups[0].volume = Volume{0};
+        check(isNeeded);
+    };
+    SUBCASE("in FX 1 to 8")
+    {
+        listenIn(2);
+        checkSilenced(false); // Nothing goes through.
+        song.tracks[4].sends[2] = Volume{100};
+        checkSilenced(true);
+    }
+    SUBCASE("for four tracks")
+    {
+        listenIn(firstPlaceOf(Rack::group2));
+        checkSilenced(true);
+    }
+    SUBCASE("for four other tracks, which are silent")
+    {
+        listenIn(firstPlaceOf(Rack::group3));
+        checkSilenced(false);
+    }
+    SUBCASE("on Master")
+    {
+        listenIn(firstPlaceOf(Rack::master));
+        checkSilenced(true);
+        std::get<Compressor>(song.masterEffects[0]).isOn = false;
+        checkSilenced(false);
+    }
+}
+
 TEST_CASE("a silent track adds no silence at the end")
 {
     Song song = twoTracks();
@@ -250,7 +306,7 @@ TEST_CASE("an effect that is turned down or off adds no silence at the end")
     song.effects[0] = Compressor{.threshold = strongest.threshold, .ratio = strongest.ratio, .isOn = false};
     CHECK(exported(song).left == dry.left);
     Eq eq;
-    eq.bands[0].type = EqBand::Type::pass;
+    eq.bands[0].type = EqBand::Type::highPass;
     song.effects[0] = eq;
     CHECK(exported(song).left != dry.left);
     eq.isOn = false;
@@ -274,6 +330,14 @@ TEST_CASE("an effect that is turned down or off adds no silence at the end")
     CHECK(dirtyAndQuiet.left != dirty.left);
     song.effects[0] = TubeDrive{.isOn = false};
     CHECK(exported(song).left == dry.left);
+    song.effects[0] = Amp{.volume = AmpVolume{AmpVolume::lowest}};
+    CHECK(exported(song).left != dry.left);
+    song.effects[0] = Amp{.isOn = false};
+    CHECK(exported(song).left == dry.left);
+    song.effects[0] = Fuzz{.volume = FuzzVolume{FuzzVolume::lowest}};
+    CHECK(exported(song).left != dry.left);
+    song.effects[0] = Fuzz{.isOn = false};
+    CHECK(exported(song).left == dry.left);
     song.effects[0] = Reverb{.volume = Volume{1}};
     CHECK(exported(song).left.size() > dry.left.size() + 44100);
 }
@@ -292,6 +356,41 @@ TEST_CASE("an effect on Master that is turned down or off adds no silence at the
     CHECK(exported(song).left.size() > dry.left.size() + 44100);
     song.masterEffects[2] = TrackFilter{.type = TrackFilter::Type::high};
     CHECK(exported(song).left != dry.left);
+}
+
+TEST_CASE("an effect of four tracks that is turned down or off adds no silence at the end")
+{
+    Song song = twoRows();
+    song.masterVolume = Volume{20};
+    const Sound dry = exported(song);
+    Effect& effect = song.trackGroups[1].effects[2];
+    for (const Effect& unheard : {Effect{Delay{.repeats = Repeats{80}, .volume = Volume{0}}},
+             Effect{Delay{.repeats = Repeats{80}, .isOn = false}}, Effect{Reverb{.isOn = false}},
+             Effect{Maximizer{.isOn = false}}}) {
+        effect = unheard;
+        CHECK(exported(song).left == dry.left);
+    }
+    effect = Delay{.repeats = Repeats{80}, .volume = Volume{1}};
+    CHECK(exported(song).left.size() > dry.left.size() + 44100);
+}
+
+TEST_CASE("an effect of four tracks that is off stays in the export when an automation note switches it on")
+{
+    Song song = twoRows();
+    song.trackGroups[1].effects[2] = TrackFilter{.type = TrackFilter::Type::high, .isOn = false};
+    const auto switchedBy = [&song](std::size_t pattern, const std::string& name) {
+        Song automated = song;
+        automated.patterns.at(pattern).automation[{0, 0}].changes[name] = std::string("on");
+        return withoutSilentTracks(automated).trackGroups[1].effects[2];
+    };
+    CHECK(withoutSilentTracks(song).trackGroups[1].effects[2] == Effect{NoEffect{}});
+    CHECK(switchedBy(0, "group.2.effect.3.filter.on") == song.trackGroups[1].effects[2]);
+    CHECK(switchedBy(1, "own_group.effect.3.filter.on") == song.trackGroups[1].effects[2]);
+    for (const char* other : {"group.1.effect.3.filter.on", "group.2.effect.2.filter.on", "effect.3.filter.on",
+             "master.effect.3.filter.on", "own_group.effect.2.filter.on"}) {
+        CAPTURE(other);
+        CHECK(switchedBy(1, other) == Effect{NoEffect{}});
+    }
 }
 
 TEST_CASE("only tracks with notes that play are named as left out, with the reason")

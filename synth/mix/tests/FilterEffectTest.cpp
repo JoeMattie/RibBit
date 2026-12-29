@@ -264,6 +264,38 @@ TEST_CASE("each track goes through by its own amount, and that part is no longer
     CHECK(furthest < 0.000001f);
 }
 
+TEST_CASE("Gain makes what comes out of the filter louder, by as much as it says, and only the share that goes through")
+{
+    for (const auto& [gain, times] : {std::pair{0, 1.0f}, {12, 1.9953f}, {48, 15.8489f}}) { // 0, 6 and 24 dB.
+        CAPTURE(gain);
+        for (const Type type : types) {
+            Tracks dry(0.2), plain(0.2), louder(0.2);
+            for (Tracks* tracks : {&dry, &plain, &louder})
+                fillWithNoise(*tracks);
+            TrackFilter filter{.type = type, .cutoff = Cutoff{300}, .resonance = Resonance{60}};
+            FilterEffect without(sampleRate), with(sampleRate);
+            run(without, plain, filter, allTracks(1));
+            filter.gain = FilterGain{gain};
+            Amounts amounts{};
+            amounts[1] = {1};
+            amounts[2] = {0.5f};
+            run(with, louder, filter, amounts);
+            float furthest = 0;
+            for (const std::size_t track : {1u, 2u})
+                for (std::size_t frame = 0; frame < dry.left(0).size(); ++frame) {
+                    const float share = amounts[track].now;
+                    const float expected =
+                        (1 - share) * dry.left(track)[frame] + share * times * plain.left(track)[frame];
+                    furthest = std::max(furthest, std::abs(louder.left(track)[frame] - expected));
+                }
+            CHECK(furthest < 0.0001f * times);
+            if (gain == 0)
+                CHECK(copyOf(louder.left(1)) == copyOf(plain.left(1)));
+            CHECK(copyOf(louder.left(0)) == copyOf(dry.left(0)));
+        }
+    }
+}
+
 TEST_CASE("the screen gets what comes out of the filter, each track by its amount, and nothing heard changes")
 {
     constexpr int frames = 4000; // More than one step, and no more than can be copied.
@@ -271,7 +303,8 @@ TEST_CASE("the screen gets what comes out of the filter, each track by its amoun
     Tracks all(seconds), unwatched(seconds), watched(seconds);
     for (Tracks* tracks : {&all, &unwatched, &watched})
         fillWithNoise(*tracks);
-    const TrackFilter filter{.type = Type::high, .cutoff = Cutoff{40}, .resonance = Resonance{60}};
+    const TrackFilter filter{
+        .type = Type::high, .cutoff = Cutoff{40}, .resonance = Resonance{60}, .gain = FilterGain{12}};
     Amounts amounts{};
     amounts[1] = {0.25f};
     amounts[15] = {1};

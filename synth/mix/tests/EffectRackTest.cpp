@@ -22,8 +22,8 @@ constexpr int step = 6000;
 constexpr Delay oneStep{.left = EchoSteps{1}, .right = EchoSteps{1}, .repeats = Repeats{0}, .volume = Volume{100}};
 
 /// A rack that gets a steady sound from every track, as loud as the number of the track.
-struct Rack {
-    Rack()
+struct RackRig {
+    RackRig()
     {
         song.effects.fill(NoEffect{});
         song.effects[0] = oneStep;
@@ -54,7 +54,7 @@ struct Rack {
         }
         std::vector<float> outLeft(tracks[0].left.size());
         std::vector<float> outRight(outLeft.size());
-        rack.addTo({outLeft, outRight}, tracks, wanted, step, screen, sends);
+        rack.addTo({outLeft, outRight}, tracks, wanted, step, screen, sends, delays);
         ends.addTo({outLeft, outRight});
         for (const auto& side : {outLeft, outRight})
             for (const float sample : side)
@@ -74,6 +74,7 @@ struct Rack {
     TrackBuffers buffers{blockFrames};
     WatchedPlaces* screen = nullptr;
     WatchedSends* sends = nullptr;
+    WatchedDelays* delays = nullptr;
     float shareOfRight = 1; ///< Of how loud each track is on the left side.
     float loudest = 0; ///< On both sides, of all that came back.
 };
@@ -110,8 +111,8 @@ struct SlowCompressor {
 
     std::vector<float> playIn(EffectRack& played, float level, WatchedPlaces* screen = nullptr)
     {
-        const TrackBlocks tracks = buffers.blocks(Rack::blockFrames);
-        const TrackBlocks earlier = earlierBuffers.blocks(Rack::blockFrames);
+        const TrackBlocks tracks = buffers.blocks(RackRig::blockFrames);
+        const TrackBlocks earlier = earlierBuffers.blocks(RackRig::blockFrames);
         for (std::size_t track = 0; track < tracks.size(); ++track) {
             tracks[track].clear();
             earlier[track].clear();
@@ -130,7 +131,7 @@ struct SlowCompressor {
     /// Whether it squashes what comes next just as a new one does.
     bool isLikeNew()
     {
-        EffectRack fresh(sampleRate, Rack::blockFrames);
+        EffectRack fresh(sampleRate, RackRig::blockFrames);
         for (int block = 0; block < 3; ++block)
             if (play(0.1f) != playIn(fresh, 0.1f))
                 return false;
@@ -139,9 +140,9 @@ struct SlowCompressor {
 
     std::size_t other;
     Song song;
-    EffectRack rack{sampleRate, Rack::blockFrames};
-    TrackBuffers buffers{Rack::blockFrames};
-    TrackBuffers earlierBuffers{Rack::blockFrames};
+    EffectRack rack{sampleRate, RackRig::blockFrames};
+    TrackBuffers buffers{RackRig::blockFrames};
+    TrackBuffers earlierBuffers{RackRig::blockFrames};
 };
 
 /// One of each kind. All change a low tone a lot.
@@ -157,14 +158,15 @@ std::vector<Effect> allThatTracksGoThrough()
             .hold = GateHold{GateHold::lowest},
             .release = GateRelease{GateRelease::lowest}},
         Tremolo{.sync = false, .speed = TremoloSpeed{TremoloSpeed::highest}, .depth = TremoloDepth{100}},
-        TubeDrive{.drive = TubeDriveAmount{100}}};
+        TubeDrive{.drive = TubeDriveAmount{100}}, Amp{.gain = AmpGain{100}},
+        Fuzz{.drive = FuzzDrive{100}}};
 }
 
 } // namespace
 
 TEST_CASE("nothing comes back until a track sends something")
 {
-    Rack rack;
+    RackRig rack;
     CHECK(isAllZero(rack.play(4 * step)));
     CHECK(rack.rack.isSilent());
     rack.song.tracks[4].sends[3] = Volume{100}; // Nothing stands there.
@@ -174,7 +176,7 @@ TEST_CASE("nothing comes back until a track sends something")
 
 TEST_CASE("each track goes to each place by its own amount")
 {
-    Rack rack;
+    RackRig rack;
     rack.song.tracks[1].sends[0] = Volume{100};
     CHECK(rack.level() == doctest::Approx(2));
     rack.song.tracks[9].sends[0] = Volume{25};
@@ -191,7 +193,7 @@ TEST_CASE("each track goes to each place by its own amount")
 
 TEST_CASE("what came in before a send is turned down still comes back")
 {
-    Rack rack;
+    RackRig rack;
     rack.song.tracks[0].sends[0] = Volume{100};
     rack.level();
     rack.song.tracks[0].sends[0] = Volume{0};
@@ -203,7 +205,7 @@ TEST_CASE("what came in before a send is turned down still comes back")
 
 TEST_CASE("an effect that is taken out or ended fades in 5 ms and leaves nothing behind")
 {
-    Rack rack;
+    RackRig rack;
     rack.song.tracks[0].sends[0] = Volume{100};
     rack.level();
     bool isGone = false;
@@ -227,7 +229,7 @@ TEST_CASE("an effect that is taken out or ended fades in 5 ms and leaves nothing
 
 TEST_CASE("an effect that is switched off takes nothing in any more, and what it holds rings out")
 {
-    Rack rack;
+    RackRig rack;
     rack.song.tracks[0].sends[0] = Volume{100};
     rack.level();
     rack.delay().isOn = false;
@@ -240,7 +242,7 @@ TEST_CASE("an effect that is switched off takes nothing in any more, and what it
 
 TEST_CASE("an effect that is off for a moment leaves a gap in the echoes and nothing else")
 {
-    Rack rack;
+    RackRig rack;
     rack.song.tracks[0].sends[0] = Volume{100};
     rack.level();
     rack.delay().isOn = false;
@@ -255,7 +257,7 @@ TEST_CASE("an effect that is off for a moment leaves a gap in the echoes and not
 
 TEST_CASE("an effect that is switched on again has its new settings and sends at once")
 {
-    Rack rack;
+    RackRig rack;
     rack.song.tracks[0].sends[0] = Volume{100};
     rack.level();
     rack.delay().isOn = false;
@@ -274,7 +276,7 @@ TEST_CASE("an effect that is switched on again has its new settings and sends at
 
 TEST_CASE("a sound that goes on over an end comes back without a jump at its start")
 {
-    Rack rack;
+    RackRig rack;
     rack.song.tracks[0].sends[0] = Volume{100};
     rack.song.effects[0] = Delay{.left = EchoSteps{1},
         .repeats = Repeats{0},
@@ -287,7 +289,7 @@ TEST_CASE("a sound that goes on over an end comes back without a jump at its sta
 
 TEST_CASE("another song starts with its sends in place, and a changed song moves there")
 {
-    Rack rack;
+    RackRig rack;
     rack.song.tracks[0].sends[0] = Volume{100};
     rack.level();
     rack.leaveSong();
@@ -305,7 +307,7 @@ TEST_CASE("another song starts with its sends in place, and a changed song moves
 
 TEST_CASE("a send that automation slides is never later than one of its values")
 {
-    Rack rack;
+    RackRig rack;
     rack.play(step);
     HeardRack wanted = rackOf(rack.song);
     constexpr int pieces = 2 * step / framesPerSlide;
@@ -358,11 +360,11 @@ TEST_CASE("effects come and go while automation slides them just as they do at r
         return wanted;
     };
     const auto soundWith = [&](bool slides, int blocksOfEach) {
-        Rack rack;
+        RackRig rack;
         rack.song.tracks[0].sends[0] = Volume{70};
         rack.song.tracks[3].sends[0] = Volume{20};
-        TrackBuffers nothing(Rack::blockFrames);
-        const TrackBlocks tracks = rack.buffers.blocks(Rack::blockFrames);
+        TrackBuffers nothing(RackRig::blockFrames);
+        const TrackBlocks tracks = rack.buffers.blocks(RackRig::blockFrames);
         std::vector<float> heard;
         for (int block = 0; block < static_cast<int>(oneAfterTheOther.size()) * blocksOfEach; ++block) {
             rack.song.effects[0] = oneAfterTheOther[static_cast<std::size_t>(block / blocksOfEach)];
@@ -370,11 +372,11 @@ TEST_CASE("effects come and go while automation slides them just as they do at r
             for (const StereoBlock& track : tracks)
                 for (const auto side : {track.left, track.right})
                     std::ranges::fill(side, 1.0f);
-            rack.rack.filter(tracks, nothing.blocks(Rack::blockFrames), wanted, std::nullopt, 700);
+            rack.rack.filter(tracks, nothing.blocks(RackRig::blockFrames), wanted, std::nullopt, 700);
             for (const StereoBlock& track : tracks)
                 heard.insert(heard.end(), track.left.begin(), track.left.end());
-            std::vector<float> left(Rack::blockFrames);
-            std::vector<float> right(Rack::blockFrames);
+            std::vector<float> left(RackRig::blockFrames);
+            std::vector<float> right(RackRig::blockFrames);
             rack.rack.addTo({left, right}, tracks, wanted, 700);
             heard.insert(heard.end(), left.begin(), left.end());
         }
@@ -388,7 +390,7 @@ TEST_CASE("effects come and go while automation slides them just as they do at r
 
 TEST_CASE("a reverb sounds for the tracks that send to it, and takes the place of a delay without its echoes")
 {
-    Rack rack;
+    RackRig rack;
     rack.song.effects[2] = Reverb{.length = ReverbLength{400}};
     CHECK(isAllZero(rack.play(2 * step)));
     rack.song.tracks[0].sends[2] = Volume{100};
@@ -410,7 +412,7 @@ TEST_CASE("a reverb sounds for the tracks that send to it, and takes the place o
 
 TEST_CASE("a reverb that is taken out or ended fades in 5 ms and leaves nothing behind")
 {
-    Rack rack;
+    RackRig rack;
     rack.song.effects[0] = Reverb{.lowCut = LowCut{LowCut::lowest}};
     rack.song.tracks[0].sends[0] = Volume{100};
     rack.play(step);
@@ -426,7 +428,7 @@ TEST_CASE("a reverb that is taken out or ended fades in 5 ms and leaves nothing 
 
 TEST_CASE("a reverb that is switched off rings out and takes nothing in any more")
 {
-    Rack rack;
+    RackRig rack;
     rack.song.effects[0] = Reverb{.length = ReverbLength{400}};
     rack.song.tracks[0].sends[0] = Volume{100};
     rack.play(step);
@@ -471,6 +473,22 @@ TEST_CASE("a compressor goes on as before while something rings into it")
     one.rack.startAfresh();
     one.play(0);
     CHECK(one.rack.isAtRest());
+}
+
+TEST_CASE("at Play, a compressor lets go as before of what still rings into it, long after its Sidechain has ended")
+{
+    constexpr TrackFilter ringing{.cutoff = Cutoff{100}, .resonance = Resonance{100}};
+    SlowCompressor told(ringing);
+    SlowCompressor notTold(ringing);
+    for (SlowCompressor* each : {&told, &notTold}) {
+        std::get<Compressor>(each->song.effects[1]).sidechain = CompressorSidechain{7}; // It is silent.
+        for (int block = 0; block < 10; ++block)
+            each->play(0);
+    }
+    REQUIRE(told.rack.isRinging());
+    told.rack.startAfresh();
+    for (int block = 0; block < 3; ++block)
+        CHECK(told.play(0) == notTold.play(0));
 }
 
 TEST_CASE("a compressor starts afresh while something rings on a track that does not go through it")
@@ -558,19 +576,19 @@ TEST_CASE("two tracks through one gate have a door each, and an echo rings on af
         song.tracks[0].sends[1 - placeOfGate] = Volume{100};
         const HeardRack wanted = rackOf(song);
 
-        EffectRack rack(sampleRate, Rack::blockFrames);
-        TrackBuffers buffers(Rack::blockFrames), nothing(Rack::blockFrames);
-        const TrackBlocks tracks = buffers.blocks(Rack::blockFrames);
+        EffectRack rack(sampleRate, RackRig::blockFrames);
+        TrackBuffers buffers(RackRig::blockFrames), nothing(RackRig::blockFrames);
+        const TrackBlocks tracks = buffers.blocks(RackRig::blockFrames);
         std::vector<float> first, second, echoes;
-        for (int frame = 0; frame < 3 * step; frame += Rack::blockFrames) {
+        for (int frame = 0; frame < 3 * step; frame += RackRig::blockFrames) {
             for (const std::span<float> side : {tracks[0].left, tracks[0].right})
                 std::ranges::fill(side, frame < change ? loud : quiet);
             for (const std::span<float> side : {tracks[1].left, tracks[1].right})
                 std::ranges::fill(side, frame < change ? quiet : loud);
-            rack.filter(tracks, nothing.blocks(Rack::blockFrames), wanted, std::nullopt, step);
+            rack.filter(tracks, nothing.blocks(RackRig::blockFrames), wanted, std::nullopt, step);
             first.insert(first.end(), tracks[0].left.begin(), tracks[0].left.end());
             second.insert(second.end(), tracks[1].left.begin(), tracks[1].left.end());
-            std::vector<float> left(Rack::blockFrames), right(Rack::blockFrames);
+            std::vector<float> left(RackRig::blockFrames), right(RackRig::blockFrames);
             rack.addTo({left, right}, tracks, wanted, step);
             echoes.insert(echoes.end(), left.begin(), left.end());
         }
@@ -620,11 +638,119 @@ TEST_CASE("the screen gets how much each of two compressors squashes, and nothin
     CHECK(after[3] == doctest::Approx(loud[3]).epsilon(0.01));
 }
 
+TEST_CASE("the screen gets how far each of two gates is open, and nothing from any other place")
+{
+    Song song;
+    const Gate slow{.threshold = GateThreshold{-40}, .attack = GateAttack{100}};
+    song.effects = {Compressor{}, slow, Eq{}, Gate{}, Reverb{}, Pumper{}, NoEffect{}, Gate{}};
+    for (const std::size_t place : {0u, 1u, 2u, 4u, 5u})
+        song.tracks[0].sends[place] = Volume{100};
+    song.tracks[2].sends[3] = Volume{100};
+    EffectRack rack(sampleRate, RackRig::blockFrames);
+    TrackBuffers buffers(RackRig::blockFrames), earlierBuffers(RackRig::blockFrames);
+    WatchedPlaces screen;
+    screen.watch(true);
+    const auto now = [&](float level, int blocks) {
+        for (int block = 0; block < blocks; ++block) {
+            const TrackBlocks tracks = buffers.blocks(RackRig::blockFrames);
+            const TrackBlocks earlier = earlierBuffers.blocks(RackRig::blockFrames);
+            for (std::size_t track = 0; track < tracks.size(); ++track) {
+                tracks[track].clear();
+                earlier[track].clear();
+            }
+            for (const std::size_t track : {0u, 2u})
+                std::ranges::fill(tracks[track].left, level);
+            screen.take();
+            rack.filter(tracks, earlier, rackOf(song), std::nullopt, step, nullptr, nullptr, nullptr, &screen);
+        }
+        return screen.take();
+    };
+    const OpeningOfPlaces openings = now(fullLevel, 24); // 50 ms, which is half of the longer Attack.
+    CHECK(openings[1] == doctest::Approx(0.5).epsilon(0.01));
+    CHECK(openings[3] == 1);
+    CHECK(std::ranges::count(openings, 0.0f) == allEffectPlaceCount - 2);
+
+    SUBCASE("they shut") { CHECK(now(0, 100) == OpeningOfPlaces{}); }
+    const auto checkThatOnlyTheOtherIsLeft = [&] {
+        const OpeningOfPlaces after = now(fullLevel, 1);
+        CHECK(after[1] == 0);
+        CHECK(after[3] == 1);
+    };
+    SUBCASE("one is switched off")
+    {
+        std::get<Gate>(song.effects[1]).isOn = false;
+        checkThatOnlyTheOtherIsLeft();
+    }
+    SUBCASE("one is taken out")
+    {
+        song.effects[1] = NoEffect{};
+        checkThatOnlyTheOtherIsLeft();
+    }
+    SUBCASE("another effect takes the place of one")
+    {
+        song.effects[1] = Compressor{};
+        checkThatOnlyTheOtherIsLeft();
+    }
+}
+
+TEST_CASE("the screen gets how loud the sound is that goes into each Tube drive: the loudest track, with its amount")
+{
+    constexpr int frames = 100;
+    Song song;
+    song.effects = {Compressor{}, TubeDrive{}, Eq{}, TubeDrive{}, Reverb{}, Pumper{}, NoEffect{}, TubeDrive{}};
+    for (const std::size_t place : {0u, 1u, 2u, 4u, 5u})
+        song.tracks[4].sends[place] = Volume{100};
+    song.tracks[0].sends[3] = Volume{50};
+    song.tracks[2].sends[3] = Volume{100};
+    EffectRack rack(sampleRate, frames);
+    TrackBuffers buffers(frames), earlierBuffers(frames);
+    WatchedPlaces screen;
+    screen.watch(true);
+    const auto now = [&](float level) {
+        const TrackBlocks tracks = buffers.blocks(frames);
+        const TrackBlocks earlier = earlierBuffers.blocks(frames);
+        for (std::size_t track = 0; track < tracks.size(); ++track) {
+            tracks[track].clear();
+            earlier[track].clear();
+        }
+        std::ranges::fill(tracks[0].left, level);
+        tracks[2].right[frames / 2] = -0.75f * level; // One sample is enough, on either side.
+        std::ranges::fill(tracks[6].left, 2 * level); // It goes nowhere.
+        screen.take();
+        const HeardRack wanted = rackOf(song);
+        rack.filter(tracks, earlier, wanted, std::nullopt, step, nullptr, nullptr, nullptr, nullptr, nullptr, &screen);
+        return screen.take();
+    };
+    song.tracks[4].sends[1] = Volume{0};
+    LoudnessIntoPlaces expected{};
+    expected[3] = 0.75f; // And not the half of track 1.
+    CHECK(now(fullLevel) == expected);
+    CHECK(now(0) == LoudnessIntoPlaces{});
+    song.tracks[0].sends[1] = Volume{100};
+    expected[1] = 1;
+    CHECK(now(fullLevel) == expected);
+
+    const auto checkThatOnlyTheOtherIsLeft = [&] {
+        expected[1] = 0;
+        CHECK(now(fullLevel) == expected);
+    };
+    SUBCASE("one is switched off")
+    {
+        std::get<TubeDrive>(song.effects[1]).isOn = false;
+        checkThatOnlyTheOtherIsLeft();
+    }
+    SUBCASE("another effect takes the place of one")
+    {
+        song.effects[1] = Compressor{};
+        checkThatOnlyTheOtherIsLeft();
+    }
+}
+
 TEST_CASE("the screen gets how loud each of two reverbs is by itself, until its tail has ended")
 {
     WatchedPlaces screen;
     screen.watch(true);
-    Rack one;
+    RackRig one;
     one.screen = &screen;
     one.song.effects[0] = NoEffect{};
     one.song.effects[1] = Reverb{};
@@ -633,7 +759,7 @@ TEST_CASE("the screen gets how loud each of two reverbs is by itself, until its 
     CHECK(one.loudest > 0);
     CHECK(screen.take()[1] * fullLevel == doctest::Approx(one.loudest));
 
-    Rack rack;
+    RackRig rack;
     rack.screen = &screen;
     rack.song.effects = {oneStep, Reverb{}, Eq{}, Reverb{.volume = Volume{20}}, NoEffect{}, Compressor{}, TrackFilter{},
         Reverb{}};
@@ -651,14 +777,14 @@ TEST_CASE("the screen gets how loud each of two reverbs is by itself, until its 
     SUBCASE("one is switched off while its tail can be heard")
     {
         std::get<Reverb>(rack.song.effects[1]).isOn = false;
-        CHECK_FALSE(isAllZero(rack.play(Rack::blockFrames, false)));
+        CHECK_FALSE(isAllZero(rack.play(RackRig::blockFrames, false)));
         CHECK(rack.rack.isRinging());
         CHECK(screen.take()[1] == 0);
     }
     SUBCASE("another effect takes the place of one")
     {
         rack.song.effects[1] = oneStep;
-        rack.play(Rack::blockFrames, false);
+        rack.play(RackRig::blockFrames, false);
         CHECK(screen.take()[1] == 0);
     }
     SUBCASE("no sound comes any more")
@@ -668,7 +794,7 @@ TEST_CASE("the screen gets how loud each of two reverbs is by itself, until its 
         CHECK(before > 0);
         rack.play(8 * step, false);
         screen.take();
-        rack.play(Rack::blockFrames, false);
+        rack.play(RackRig::blockFrames, false);
         const float later = screen.take()[1];
         CHECK(later > 0);
         CHECK(later < before / 2);
@@ -686,13 +812,13 @@ TEST_CASE("the screen gets how loud it is what goes into one delay or reverb, an
 {
     for (const Effect& effect : {Effect{oneStep}, Effect{Reverb{}}}) {
         CAPTURE(effect.index());
-        Rack rack;
-        Rack alone;
+        RackRig rack;
+        RackRig alone;
         WatchedSends watched;
         watched.prepare(sampleRate);
         watched.watch(3);
         rack.sends = &watched;
-        for (Rack* each : {&rack, &alone}) {
+        for (RackRig* each : {&rack, &alone}) {
             each->song.effects[3] = effect;
             each->song.tracks[0].sends[3] = Volume{100};
             each->song.tracks[2].sends[3] = Volume{50};
@@ -711,9 +837,41 @@ TEST_CASE("the screen gets how loud it is what goes into one delay or reverb, an
     }
 }
 
+TEST_CASE("the screen gets how loud each side of the sound is that goes into each delay: all that tracks send there")
+{
+    RackRig rack;
+    RackRig alone;
+    WatchedDelays watched;
+    watched.watch(true);
+    rack.delays = &watched;
+    for (RackRig* each : {&rack, &alone}) {
+        each->song.effects = {oneStep, Reverb{}, Compressor{}, oneStep};
+        for (const std::size_t place : {0u, 1u, 2u})
+            each->song.tracks[4].sends[place] = Volume{100};
+        each->song.tracks[0].sends[3] = Volume{100};
+        each->song.tracks[2].sends[3] = Volume{50};
+        each->shareOfRight = -0.5f;
+    }
+    CHECK(rack.play(step) == alone.play(step)); // The sound is the same as when nobody looks.
+    const LoudnessIntoDelays found = watched.take();
+    CHECK(found.left[0] * fullLevel == doctest::Approx(5));
+    CHECK(found.right[0] * fullLevel == doctest::Approx(2.5));
+    CHECK(found.left[3] * fullLevel == doctest::Approx(1 + 3 * 0.5));
+    CHECK(found.right[3] * fullLevel == doctest::Approx(0.5 * (1 + 3 * 0.5)));
+    CHECK(std::ranges::count(found.left, 0.0f) == allEffectPlaceCount - 2);
+    CHECK(std::ranges::count(found.right, 0.0f) == allEffectPlaceCount - 2);
+
+    rack.delay().isOn = false;
+    rack.play(step / 2); // Longer than any fade.
+    REQUIRE(rack.rack.isRinging());
+    watched.take();
+    rack.play(RackRig::blockFrames);
+    CHECK(watched.take().left[0] == 0);
+}
+
 TEST_CASE("while nothing goes into the delay on screen, silence goes there, also as long as echoes still come")
 {
-    Rack rack;
+    RackRig rack;
     WatchedSends watched;
     watched.prepare(sampleRate);
     watched.watch(0);
@@ -736,7 +894,7 @@ TEST_CASE("while nothing goes into the delay on screen, silence goes there, also
 
 TEST_CASE("nothing goes to the screen from a place that no delay and no reverb is in")
 {
-    Rack rack;
+    RackRig rack;
     WatchedSends watched;
     watched.prepare(sampleRate);
     rack.sends = &watched;
@@ -748,6 +906,53 @@ TEST_CASE("nothing goes to the screen from a place that no delay and no reverb i
         rack.play(step);
         CHECK(watched.takeNew().empty());
     }
+}
+
+TEST_CASE("the screen gets how loud the loudest of the amps in a place is, and nothing while the place is off")
+{
+    WatchedPlaces screen;
+    screen.watch(true);
+    Song song;
+    song.effects.fill(NoEffect{});
+    song.effects[1] = Amp{};
+    song.effects[6] = Reverb{};
+    song.tracks[0].sends[1] = song.tracks[0].sends[6] = Volume{100};
+    song.tracks[4].sends[1] = Volume{25};
+    EffectRack rack(sampleRate, RackRig::blockFrames);
+    TrackBuffers buffers{RackRig::blockFrames}, earlierBuffers{RackRig::blockFrames};
+    const auto loudestAfter = [&](int blocks) {
+        float most = 0;
+        for (int block = 0; block < blocks; ++block) {
+            const TrackBlocks tracks = buffers.blocks(RackRig::blockFrames);
+            const TrackBlocks earlier = earlierBuffers.blocks(RackRig::blockFrames);
+            for (std::size_t track = 0; track < tracks.size(); ++track) {
+                earlier[track].clear();
+                for (const auto side : {tracks[track].left, tracks[track].right})
+                    for (std::size_t frame = 0; frame < side.size(); ++frame)
+                        side[frame] = frame % 50 < 25 ? 0.1f : -0.1f;
+            }
+            const HeardRack wanted = rackOf(song);
+            rack.filter(tracks, earlier, wanted, std::nullopt, step, nullptr, nullptr, nullptr, nullptr, &screen);
+            for (const float sample : tracks[0].left)
+                most = std::max(most, std::abs(sample));
+            std::vector<float> left(RackRig::blockFrames), right(RackRig::blockFrames);
+            rack.addTo({left, right}, tracks, wanted, step, &screen);
+        }
+        return most;
+    };
+    const float most = loudestAfter(50);
+    const LoudnessOfPlaces loud = screen.take();
+    CHECK(loud[1] * fullLevel == doctest::Approx(most));
+    CHECK(loud[6] > 0);
+    CHECK(std::ranges::count(loud, 0.0f) == allEffectPlaceCount - 2);
+
+    SUBCASE("it is switched off") { std::get<Amp>(song.effects[1]).isOn = false; }
+    SUBCASE("it is taken out") { song.effects[1] = NoEffect{}; }
+    SUBCASE("another effect takes its place") { song.effects[1] = Eq{}; }
+    loudestAfter(1);
+    const LoudnessOfPlaces after = screen.take();
+    CHECK(after[1] == 0);
+    CHECK(after[6] > 0);
 }
 
 TEST_CASE("another song has new compressors")

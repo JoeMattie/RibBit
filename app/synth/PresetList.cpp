@@ -1,15 +1,9 @@
 #include "PresetList.h"
 #include "ToText.h"
-#include "songfile/storage/FileNames.h"
 
 #include <algorithm>
 
 namespace iconsequence {
-
-juce::String SoundFolder::shownName() const
-{
-    return kind == Kind::song ? thisSong : (kind == Kind::defaults ? "Defaults" : shownFolderName(name));
-}
 
 PresetList::PresetList(const std::vector<Preset>& builtIn, OwnPresets& own) : builtInPresets(builtIn), ownPresets(own)
 {
@@ -57,12 +51,6 @@ std::vector<SoundFolder> PresetList::folders() const
     return all;
 }
 
-bool PresetList::hasOwnFolder(const std::string& name) const
-{
-    const auto all = folders();
-    return std::ranges::find(all, SoundFolder{SoundFolder::Kind::own, name}) != all.end();
-}
-
 std::vector<PresetList::Entry> PresetList::soundsIn(const SoundFolder& folder) const
 {
     auto entries = all();
@@ -103,13 +91,10 @@ std::optional<SoundId> PresetList::soundNamed(const juce::String& name, const So
     return number != 0 ? std::optional{SoundId{number}} : std::nullopt;
 }
 
-std::optional<juce::String> PresetList::problemWithName(const juce::String& name)
+std::optional<juce::String> PresetList::problemWithNameIn(const SoundFolder& folder, const juce::String& name) const
 {
-    if (name.trim().isEmpty())
-        return "Type a name.";
-    if (name.trim().length() > longestName)
-        return "Use " + juce::String(longestName) + " letters at most.";
-    return std::nullopt;
+    return folder.kind == SoundFolder::Kind::song ? problemWithName(name)
+                                                  : problemWith({name.toStdString(), folder.name});
 }
 
 std::optional<juce::String> PresetList::problemWith(const OwnPresetId& id) const
@@ -126,45 +111,11 @@ std::optional<juce::String> PresetList::problemWith(const OwnPresetId& id) const
     return std::nullopt;
 }
 
-std::optional<juce::String> PresetList::problemWithFolderName(const juce::String& name,
-                                                              const std::optional<std::string>& old) const
+std::optional<juce::String> PresetList::whyNoFolderCalled(const std::string& name) const
 {
-    if (const auto problem = problemWithName(name))
-        return problem;
-    const auto wanted = name.trim();
-    if (old && isSameName(wanted.toStdString(), shownFolderName(*old).toStdString()))
-        return std::nullopt; // Only the capitals can differ.
-    if (hasFolder(wanted))
-        return "There is already a folder with this name.";
-    if (isFolderOfWaves(wanted.toStdString()))
-        return "RibBit keeps your drawn waves in a folder with this name. Choose another name.";
-    if (wanted.startsWithChar('.'))
-        return "A name cannot begin with a dot."; // Such folders are hidden, on the disk and in this list.
-    const auto problem = iconsequence::problemWithName(wanted.toStdString());
-    if (!problem)
+    if (!isFolderOfWaves(name))
         return std::nullopt;
-    switch (*problem) {
-    case NameProblem::forbiddenSign:
-        return "A name cannot have \\ / : * ? \" < > |";
-    case NameProblem::badEnd:
-        return "A name cannot end with a dot.";
-    case NameProblem::reserved:
-        return "Windows keeps this name for itself.";
-    default:
-        return "Choose another name.";
-    }
-}
-
-bool PresetList::hasFolder(const juce::String& shownName) const
-{
-    return std::ranges::any_of(folders(), [name = shownName.toStdString()](const SoundFolder& folder) {
-        return isSameName(folder.shownName().toStdString(), name);
-    });
-}
-
-juce::String PresetList::suggestFolderName() const
-{
-    return nextFreeName(shownFolderName({}), [this](const juce::String& name) { return hasFolder(name); });
+    return "RibBit keeps your drawn waves in a folder with this name. Choose another name.";
 }
 
 juce::String PresetList::suggestName(const Entry& entry, const SoundFolder& folder) const

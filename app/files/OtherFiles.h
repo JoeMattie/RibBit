@@ -16,7 +16,8 @@ struct DeletedFile {
     HomeThen home;                   // Where that was. Another stick can have the same letter a moment later.
 };
 
-// Files that have to be on the disk before the app closes, besides the song: the person's own sounds.
+// Files that have to be on the disk before the app closes, besides the song: the person's own sounds, and their presets
+// for effects.
 //
 // SongDesk also keeps spare copies of them, as it does for songs.
 class OtherFiles {

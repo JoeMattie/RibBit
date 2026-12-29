@@ -356,6 +356,15 @@ const std::vector<Purple> purpleOnes{
     {Control::arpeggio, std::string{"on"}, [](ClickedSynth& rig) -> juce::Component& { return rig.inTitle("Arp"); }},
 };
 
+bool isSame(const juce::Image& one, const juce::Image& other)
+{
+    for (int y = 0; y < one.getHeight(); ++y)
+        for (int x = 0; x < one.getWidth(); ++x)
+            if (one.getPixelAt(x, y) != other.getPixelAt(x, y))
+                return false;
+    return one.getBounds() == other.getBounds();
+}
+
 bool saysHowToTakeOut(juce::Component& control)
 {
     return dynamic_cast<juce::TooltipClient&>(control).getTooltip().contains("A right click takes it out of the note.");
@@ -398,6 +407,47 @@ TEST_CASE("a right click also takes a control out of the note that has no effect
     REQUIRE_FALSE(rig.tile("width")->isEnabled());
     rig.rightClick(*rig.tile("width"));
     CHECK(rig.changesAt(place) == ControlChanges{{"instrument.1.waveform", std::string{"hiss"}}});
+}
+
+TEST_CASE("while a box shows a chord that is held, it has no purple of the note, and a right click changes nothing")
+{
+    ClickedSynth rig{{{"instrument.1.arpeggio_2", 5.0}}};
+    rig.instrument.setArpeggiator(true);
+    rig.workspace.keyClock = [] { return LiveEngine::Clock::time_point{std::chrono::seconds{1}}; };
+    rig.settle();
+    auto& box = *rig.tile("arpeggio_2");
+    REQUIRE(saysHowToTakeOut(box));
+    const Song before = rig.app.editor.song();
+
+    std::vector<Press> keys;
+    const auto pressChord = [&] {
+        for (const int pitch : {55, 59}) {
+            keys.push_back(rig.workspace.pressKey(Pitch{pitch}));
+            rig.settle();
+        }
+        REQUIRE(rig.instrument.showsHeldKeys(box.control()));
+    };
+    const auto letGo = [&] {
+        for (const auto key : std::exchange(keys, {}))
+            rig.workspace.letGo(key);
+        rig.settle();
+    };
+    const auto picture = [&] { return box.createComponentSnapshot(box.getLocalBounds()); };
+    rig.workspace.tapSlot(empty);
+    pressChord();
+    const auto withoutNote = picture();
+    letGo();
+    rig.workspace.tapSlot(place);
+    pressChord();
+    CHECK(isSame(picture(), withoutNote));
+    rig.rightClick(box);
+    CHECK(rig.app.editor.song() == before);
+
+    letGo();
+    CHECK(saysHowToTakeOut(box));
+    CHECK_FALSE(isSame(picture(), withoutNote));
+    rig.rightClick(box);
+    CHECK(rig.changesAt(place).empty());
 }
 
 TEST_CASE("a right click on a control that the note does not change does what it always did")
@@ -578,6 +628,20 @@ TEST_CASE("a right click on Sync takes the Length or Speed along that does not c
             rig.settle();
             CHECK(rig.app.editor.song() == rig.before);
         }
+}
+
+TEST_CASE("the tooltip of a purple Sync says that a right click takes the Length or Speed along")
+{
+    ClickedSynth rig{{changeOf(Control::lengthSync, 1), changeOf(Control::lfoSync, 1), changeOf(Control::cutoff, 400)}};
+    const auto saysThatItTakes = [&](const char* id, const char* other) {
+        const auto wanted = " A " + juce::String{other} + " that only counts with it goes too.";
+        return rig.tile(id)->getTooltip().endsWith("A right click takes it out of the note." + wanted);
+    };
+    CHECK(saysThatItTakes("length_sync", "Length"));
+    CHECK(saysThatItTakes("lfo_sync", "Speed"));
+    CHECK(rig.tile("cutoff")->getTooltip().endsWith("A right click takes it out of the note."));
+    rig.rightClick(*rig.tile("length_sync"));
+    CHECK_FALSE(rig.tile("length_sync")->getTooltip().contains("goes too"));
 }
 
 TEST_CASE("a right click on Sync leaves the Length or Speed in the note that counts without it")

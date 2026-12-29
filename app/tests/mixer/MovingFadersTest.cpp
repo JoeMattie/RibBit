@@ -550,8 +550,7 @@ ControlChanges changesOfAll(const Song& song)
     for (std::size_t control = automated::firstOfEffects; control < automated::count; ++control) {
         const auto which = automated::EffectSetting::from(control);
         const auto& setting = effectControls()[which.control];
-        const auto row = which.inItsRow();
-        if (const auto inSong = setting.valueIn(which.isOnMaster() ? song.masterEffects.at(row) : song.effects.at(row)))
+        if (const auto inSong = setting.valueIn(effectAt(song, static_cast<int>(which.place))))
             change(control, static_cast<float>(*inSong == setting.lowest ? setting.highest : setting.lowest));
     }
     return changes;
@@ -561,22 +560,27 @@ ControlChanges changesOfAll(const Song& song)
 
 TEST_CASE("all that automation can move in the mixer moves, also after an edit, and stays as it is without the mixer")
 {
+    Effect second; // The rack has fewer places than there are kinds.
+    SUBCASE("with a gate") { second = Gate{}; }
+    SUBCASE("with an amp") { second = Amp{}; }
+    SUBCASE("with a fuzz") { second = Fuzz{}; }
     PlayingMixer rig;
     REQUIRE(rig.workspace.change(setEffect(0, Delay{})));
-    REQUIRE(rig.workspace.change(setEffect(1, Gate{})));
+    REQUIRE(rig.workspace.change(setEffect(1, second)));
     REQUIRE(rig.workspace.change(setEffect(3, Reverb{})));
     REQUIRE(rig.workspace.change(setEffect(4, Compressor{})));
     REQUIRE(rig.workspace.change(setEffect(5, Eq{})));
     REQUIRE(rig.workspace.change(setEffect(2, TubeDrive{})));
     REQUIRE(rig.workspace.change(setEffect(6, Pumper{})));
     REQUIRE(rig.workspace.change(setEffect(7, TrackFilter{})));
-    const ChainPlaces onMaster{Eq{}, Tremolo{}, Reverb{}, Maximizer{}};
-    for (int place = 0; place < chainPlaceCount; ++place)
+    const MasterPlaces onMaster{
+        Eq{}, Tremolo{}, Reverb{}, Maximizer{}, Compressor{}, TrackFilter{}, TubeDrive{}, Delay{}};
+    for (int place = 0; place < masterPlaceCount; ++place)
         REQUIRE(rig.workspace.change(setMasterEffect(place, onMaster.at(static_cast<std::size_t>(place)))));
     const auto all = changesOfAll(rig.app.editor.song());
     const auto settingsOf = [](const Effect& effect) {
-        return std::ranges::count_if(effectControls(),
-                                     [&](const EffectControl& control) { return control.valueIn(effect).has_value(); });
+        return static_cast<int>(std::ranges::count_if(
+            effectControls(), [&](const EffectControl& control) { return control.valueIn(effect).has_value(); }));
     };
     auto expected = (trackCount + rowCount) * 3 + trackCount * effectPlaceCount + 1;
     for (const auto& effect : rig.app.editor.song().effects)

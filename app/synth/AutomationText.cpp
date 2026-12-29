@@ -83,10 +83,11 @@ struct SettingInRack {
         const auto value = control.from(stored);
         if (!value)
             return std::nullopt;
-        if (const auto* word = std::get_if<std::string>(&stored))
-            return toText(*word).substring(0, 1).toUpperCase() + toText(*word).substring(1);
-        if (slider == nullptr)
-            return std::nullopt;
+        if (slider == nullptr) {
+            const auto* word = std::get_if<std::string>(&stored);
+            return word ? std::optional(toText(*word).substring(0, 1).toUpperCase() + toText(*word).substring(1))
+                        : std::nullopt;
+        }
         Effect effect = kind.usual;
         control.write(effect, *value);
         return slider->exactText != nullptr ? slider->exactText(effect) : slider->text(slider->read(effect));
@@ -124,7 +125,8 @@ std::optional<std::size_t> placeInStrip(const ControlName& name)
 // Of an effect, as beside the sends and above Master.
 juce::String placeText(const ControlName& name)
 {
-    return (name.owner == Owner::masterEffect ? "Master " : "FX ") + juce::String{name.number};
+    const auto group = name.group > 0 ? "Tracks " + look::tracksInRow(name.group - 1) + " " : juce::String{};
+    return group + (name.owner == Owner::masterEffect ? "Master " : "FX ") + juce::String{name.number};
 }
 
 juce::String ownerText(const ControlName& name)
@@ -138,7 +140,8 @@ juce::String ownerText(const ControlName& name)
     case Owner::master:
         return "Master";
     case Owner::effect:
-    case Owner::masterEffect: {
+    case Owner::masterEffect:
+    case Owner::groupEffect: {
         const auto inRack = settingInRack(name);
         return placeText(name) + (inRack ? juce::String{" "} + inRack->kind.name : "");
     }
@@ -148,6 +151,7 @@ juce::String ownerText(const ControlName& name)
     case Owner::ownTrack:
         break; // automationOf() has made numbers of the song from these.
     case Owner::ownTrackGroup:
+    case Owner::ownGroupEffect:
         return "All tracks of the pattern"; // The same.
     }
     return "Track " + number + " of the pattern";
@@ -207,7 +211,7 @@ juce::String valueOf(const std::optional<ControlName>& name, const ControlValue&
     return "?";
 }
 
-// The places of Master stand above its volume.
+// The places of Master stand above its volume, and so do those of four tracks.
 int kindOfOwner(Owner owner)
 {
     switch (owner) {
@@ -218,6 +222,8 @@ int kindOfOwner(Owner owner)
     case Owner::ownTrack:
     case Owner::trackGroup:
     case Owner::ownTrackGroup:
+    case Owner::groupEffect:
+    case Owner::ownGroupEffect:
         return 1;
     case Owner::effect:
         return 2;
@@ -238,8 +244,11 @@ std::tuple<int, int, int, int, std::size_t> placeOf(const std::optional<ControlN
     const auto* info = infoOf(*name);
     const auto inMixer = name->isOfEffect() ? findEffectControl(name->kind, name->setting) : placeInStrip(*name);
     const auto inOwner = info ? static_cast<std::size_t>(info->control) : inMixer.value_or(controlCount);
-    if (name->owner == Owner::trackGroup) // Right behind the last of its tracks, as in the Mixer.
-        return {kindOfOwner(name->owner), name->number * tracksInPattern, name->oscillator + 1, last, inOwner};
+    // Four tracks together come right behind the last of them, as in the Mixer.
+    if (name->owner == Owner::groupEffect)
+        return {kindOfOwner(name->owner), name->group * tracksInPattern, 1 + name->number, last, inOwner};
+    if (name->owner == Owner::trackGroup)
+        return {kindOfOwner(name->owner), name->number * tracksInPattern, 2 + groupPlaceCount, last, inOwner};
     const auto section = info ? synthpage::sectionFromLeft(*info) : last;
     const auto oscillator = info && info->ofWholeSound ? 0 : name->oscillator;
     return {kindOfOwner(name->owner), name->number, oscillator, section, inOwner};
@@ -284,55 +293,70 @@ std::optional<bool> isSynced(const Effect& effect)
         return reverb->gapSync;
     if (const auto* pumper = std::get_if<Pumper>(&effect))
         return pumper->sync;
+    if (const auto* tremolo = std::get_if<Tremolo>(&effect))
+        return tremolo->sync;
     return std::nullopt;
 }
 
-// The type of the band whose Gain this is. Empty for all else, and for a band that is always a Bell.
-std::optional<ControlName> typeOfBandWith(const ControlName& gain)
+// The type of the band of an EQ that this setting belongs to. Empty for all else.
+std::optional<ControlName> typeOfBandWith(const ControlName& name)
 {
-    constexpr std::string_view ending = ".gain";
-    if (!gain.setting.ends_with(ending))
+    const auto dot = name.setting.rfind('.');
+    if (name.kind != "eq" || dot == std::string::npos)
         return std::nullopt;
-    auto type = gain;
-    type.setting.replace(type.setting.size() - ending.size(), ending.size(), ".type");
-    return findEffectControl(type.kind, type.setting) ? std::optional(type) : std::nullopt;
+    auto type = name;
+    type.setting.replace(dot + 1, std::string::npos, "type");
+    return type;
 }
 
-// A Pass has no Gain. What a note makes of a band still holds when a later one changes the Gain, but which notes play
-// before that one depends on where a person starts. So any note of the song that makes a Pass counts here.
-bool canBePass(const ControlName& gain, const mixer::EffectSetting& slider, const Effect& effect,
-               const ControlChanges& ofThisNote, const Song& song)
+// A Pass has no Gain, only a Pass has a Slope, only a Shelf has a Shift, and a band that is Off has nothing. What a
+// note makes of a band still holds when a later one changes the setting, but which notes play before that one depends
+// on where a person starts. So any note of the song that makes such a type counts here.
+bool canDoNothing(const ControlName& name, const mixer::EffectSetting& slider, const Effect& effect,
+                  const ControlChanges& ofThisNote, const Song& song)
 {
     if (!slider.counts(effect))
         return true;
-    const auto type = typeOfBandWith(gain);
+    const auto type = typeOfBandWith(name);
     if (!type || ofThisNote.contains(type->text()))
         return false;
     const auto& control = effectControls()[*findEffectControl(type->kind, type->setting)];
-    const auto makesPass = [&, name = type->text()](const auto& placed) {
-        const auto& changes = placed.second.changes;
-        const auto change = changes.find(name);
-        const auto number = change != changes.end() ? control.from(change->second) : std::nullopt;
-        if (!number)
-            return false;
-        auto after = effect;
-        control.write(after, *number);
-        return !slider.counts(after);
+    const auto endsIt = [&](const Pattern& pattern, const ControlName& typeInNote) {
+        return std::ranges::any_of(pattern.automation, [&, name = typeInNote.text()](const auto& placed) {
+            const auto& changes = placed.second.changes;
+            const auto change = changes.find(name);
+            const auto number = change != changes.end() ? control.from(change->second) : std::nullopt;
+            if (!number)
+                return false;
+            auto after = effect;
+            control.write(after, *number);
+            return !slider.counts(after);
+        });
     };
-    return std::ranges::any_of(
-        song.patterns, [&](const Pattern& pattern) { return std::ranges::any_of(pattern.automation, makesPass); });
+    if (std::ranges::any_of(song.patterns, [&](const Pattern& pattern) { return endsIt(pattern, *type); }))
+        return true;
+    if (type->group == 0)
+        return false;
+    // The own name of an effect of four tracks means these four only where the pattern plays on them.
+    const int row = type->group - 1;
+    return std::ranges::any_of(song.order, [&](const Column& column) {
+        const auto id = column.at(row);
+        const auto* pattern = id ? song.findPattern(*id) : nullptr;
+        return pattern != nullptr && endsIt(*pattern, type->ownOf(row));
+    });
 }
 
-// Another effect can stand in the place now, or none. A reverb has two Gaps and a pumper has two Speeds, of which Sync
-// chooses one. And a band of an EQ can be a Pass, which has no Gain. Other notes can switch both over, so the words are
-// right in any case.
+// Another effect can stand in the place now, or none. A reverb has two Gaps, and a pumper and a tremolo have two
+// Speeds. Sync chooses one of the two. And the type of a band of an EQ decides what counts. Other notes can switch both
+// over, so the words are right in any case.
 juce::String whyItDoesNothing(const std::optional<ControlName>& name, const AllEffects& effects,
                               const ControlChanges& changes, const Song& song)
 {
     const auto inRack = name ? settingInRack(*name) : std::nullopt;
-    if (!inRack)
+    const auto place = name ? name->placeOfEffect() : std::nullopt;
+    if (!inRack || !place)
         return {};
-    const auto& effect = effects.at(static_cast<std::size_t>(name->placeOfEffect().value()));
+    const auto& effect = effects.at(static_cast<std::size_t>(*place));
     if (!inRack->control.valueIn(effect))
         return juce::String{"no "} + inRack->kind.name + " in " + placeText(*name) + " now";
     const auto* slider = inRack->slider;
@@ -340,7 +364,12 @@ juce::String whyItDoesNothing(const std::optional<ControlName>& name, const AllE
         return {};
     if (const auto synced = isSynced(effect); synced && !slider->isShown(effect))
         return *synced ? "only with Sync off" : "only with Sync on";
-    return canBePass(*name, *slider, effect, changes, song) ? "only with Shelf or Bell" : juce::String{};
+    if (!canDoNothing(*name, *slider, effect, changes, song))
+        return {};
+    return name->setting.ends_with(".gain")    ? "only with Shelf or Bell"
+           : name->setting.ends_with(".slope") ? "only with a Pass"
+           : name->setting.ends_with(".shift") ? "only with a Shelf"
+                                               : "not while Type is Off";
 }
 
 } // namespace
@@ -356,8 +385,8 @@ std::vector<ChangeText> textOf(const ControlChanges& changes, const Song& song)
     auto effects = allEffectsOf(song);
     for (const auto& [name, value] : all)
         if (const auto inRack = name ? settingInRack(*name) : std::nullopt)
-            if (const auto number = inRack->control.from(*value))
-                inRack->control.write(effects.at(static_cast<std::size_t>(name->placeOfEffect().value())), *number);
+            if (const auto number = inRack->control.from(*value), place = name->placeOfEffect(); number && place)
+                inRack->control.write(effects.at(static_cast<std::size_t>(*place)), *number);
 
     std::vector<ChangeText> texts;
     for (const auto& [name, value] : all) {

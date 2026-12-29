@@ -5,11 +5,11 @@ namespace iconsequence::mixer {
 namespace {
 constexpr int spaceBetweenRows = 3;
 constexpr int buttonWidth = 36;
+constexpr int rowsInHeight = 5;
 } // namespace
 
-EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String& title, int rowsInHeightToUse)
+EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String& title)
     : kind(kindToShow),
-      rowsInHeight(rowsInHeightToUse),
       pedal(pedalOf(kind)),
       parts(pedal != nullptr && pedal->makeParts != nullptr ? pedal->makeParts() : nullptr)
 {
@@ -18,10 +18,14 @@ EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String&
     setInterceptsMouseClicks(pedal == nullptr, true); // They cover all of a pedal, and its card has the hint.
     if (parts != nullptr)
         addAndMakeVisible(*parts);
-    size_t placeOnPedal = 0;
+    if (kind.bandCount > 0)
+        addChoiceOfBand();
+    size_t placeOnPedal = kind.bandCount > 0 ? 1 : 0;
     for (const auto& row : kind.rows) {
-        for (const auto& setting : row.settings)
-            add(setting, placeOnPedal);
+        for (size_t place = 0; place < row.settings.size(); ++place) {
+            const auto ofBand = kind.bandCount > 0 ? " Band " + juce::String(kind.bandOf(place) + 1) : juce::String{};
+            add(row.settings[place], getTitle() + ofBand + " " + row.settings[place].name, placeOnPedal);
+        }
         placeOnPedal += row.settings.empty() ? 0 : 1;
         for (const auto& button : row.buttons)
             add(button);
@@ -42,22 +46,37 @@ EffectControls::~EffectControls()
     setVisible(false);
 }
 
-std::unique_ptr<SliderBox> EffectControls::boxFor(const EffectSetting& setting, size_t placeOnPedal) const
+std::unique_ptr<SliderBox> EffectControls::boxFor(const char* name, const SliderBox::Range& range,
+                                                  juce::String (*text)(int), size_t placeOnPedal) const
 {
-    const SliderBox::Range range{setting.lowest, setting.highest, setting.read(kind.usual), setting.perNotch,
-                                 setting.skew};
     if (parts != nullptr)
-        return parts->boxFor(setting.name, range, setting.text, placeOnPedal);
+        return parts->boxFor(name, range, text, placeOnPedal);
     if (pedal != nullptr)
-        return std::make_unique<PedalSlider>(setting.name, range, setting.text, pedal, placeOnPedal);
-    return std::make_unique<SliderBox>(setting.name, range, setting.text);
+        return std::make_unique<PedalSlider>(name, range, text, pedal, placeOnPedal);
+    return std::make_unique<SliderBox>(name, range, text);
 }
 
-void EffectControls::add(const EffectSetting& setting, size_t placeOnPedal)
+void EffectControls::add(const EffectSetting& setting, const juce::String& title, size_t placeOnPedal)
 {
-    auto* box = sliders.add(boxFor(setting, placeOnPedal));
-    const auto usual = box->getTextFromValue(box->getDoubleClickReturnValue());
-    box->setTitle(getTitle() + " " + setting.name);
+    const auto usual = setting.afterDoubleClick.value_or(setting.read(kind.usual));
+    const SliderBox::Range range{setting.lowest, setting.highest, usual, setting.perNotch, setting.skew};
+    auto* box = sliders.add(boxFor(setting.name, range, setting.text, placeOnPedal));
+    box->setTitle(title);
+    waysToChange.add(add(*box, setting.explanation, placeOnPedal));
+}
+
+void EffectControls::addChoiceOfBand()
+{
+    const SliderBox::Range range{1, kind.bandCount, 1};
+    choiceOfBand = boxFor("Band", range, [](int number) { return juce::String(number); }, 0);
+    choiceOfBand->setTitle(getTitle() + " Band");
+    choiceOfBand->onValueChange = [this] { onChooseBand(choiceOfBand->amount() - 1); };
+    add(*choiceOfBand, "Which band the sliders beside it show and change", 0);
+}
+
+juce::String EffectControls::add(SliderBox& box, const char* explanation, size_t placeOnPedal)
+{
+    const auto usual = box.getTextFromValue(box.getDoubleClickReturnValue());
     juce::String how;
     if (parts != nullptr) {
         how = parts->howToChange(usual);
@@ -67,10 +86,10 @@ void EffectControls::add(const EffectSetting& setting, size_t placeOnPedal)
             way = pedal->sliders[placeOnPedal].isUpright() ? " up or down" : " left or right";
         how = juce::String("Drag") + way + " to change. Double-click to return to " + usual + ".";
     }
-    box->explain(juce::String(setting.explanation) + ".\n" + how);
-    waysToChange.add(how);
-    box->setExplicitFocusOrder(getNumChildComponents() + 1); // As in the rows, wherever it stands on a pedal.
+    box.explain(juce::String(explanation) + ".\n" + how);
+    box.setExplicitFocusOrder(getNumChildComponents() + 1); // As in the rows, wherever it stands on a pedal.
     addChildComponent(box);
+    return how;
 }
 
 void EffectControls::add(const EffectButton& button)
@@ -94,6 +113,15 @@ std::vector<BoxOfSetting> EffectControls::boxes() const
     return all;
 }
 
+std::vector<SliderBox*> EffectControls::allSliders() const
+{
+    std::vector<SliderBox*> all;
+    if (choiceOfBand != nullptr)
+        all.push_back(choiceOfBand.get());
+    all.insert(all.end(), sliders.begin(), sliders.end());
+    return all;
+}
+
 std::vector<ButtonOfSetting> EffectControls::rackButtons() const
 {
     std::vector<ButtonOfSetting> all;
@@ -101,6 +129,21 @@ std::vector<ButtonOfSetting> EffectControls::rackButtons() const
         for (const auto& button : row.buttons)
             all.push_back({*buttons[static_cast<int>(all.size())], button});
     return all;
+}
+
+bool EffectControls::isInTurn(const EffectRow& row, const EffectSetting& setting) const
+{
+    const auto place = static_cast<size_t>(&setting - row.settings.data());
+    return (kind.bandCount == 0 || kind.bandOf(place) == band) && setting.isShown(shown);
+}
+
+void EffectControls::chooseBand(int chosen)
+{
+    if (choiceOfBand == nullptr || std::exchange(band, chosen) == chosen)
+        return;
+    choiceOfBand->showAmount(band + 1);
+    if (isHere())
+        show(Effect{shown});
 }
 
 void EffectControls::show(const Effect& effect)
@@ -111,13 +154,15 @@ void EffectControls::show(const Effect& effect)
         forgetInput();
         return;
     }
+    if (choiceOfBand != nullptr)
+        choiceOfBand->setVisible(true);
     int nextBox = 0, nextButton = 0;
     for (const auto& row : kind.rows) {
         handOverKeyboard(row, nextBox);
         for (const auto& setting : row.settings) {
             const auto& way = waysToChange.getReference(nextBox);
             auto* box = sliders[nextBox++];
-            box->setVisible(!isBox && setting.isShown(effect));
+            box->setVisible(isInTurn(row, setting));
             if (!box->isVisible())
                 box->endDrag();
             box->setEnabled(setting.counts(effect));
@@ -143,8 +188,9 @@ void EffectControls::handOverKeyboard(const EffectRow& row, int firstBox)
     int next = firstBox;
     for (const auto& setting : row.settings) {
         auto* box = sliders[next++];
-        if (setting.isShown(shown)) {
+        if (isInTurn(row, setting)) {
             box->showAmount(setting.read(shown)); // Before the keyboard comes, because a screen reader says it then.
+            box->setEnabled(setting.counts(shown)); // It takes no keyboard while it is grey.
             comes = box;
         } else if (box->hasKeyboardFocus(true)) {
             leaves = box;
@@ -156,24 +202,9 @@ void EffectControls::handOverKeyboard(const EffectRow& row, int firstBox)
     comes->grabKeyboardFocus();
 }
 
-void EffectControls::showHint(const juce::String& hintToShow)
-{
-    hint = hintToShow;
-    repaint();
-}
-
-void EffectControls::standAsBox(bool isBoxNow)
-{
-    isBox = isBoxNow;
-    for (auto* button : buttons)
-        button->setVisible(!isBox);
-    show(shown);
-    repaint();
-}
-
 void EffectControls::forgetInput()
 {
-    for (auto* box : sliders)
+    for (auto* box : allSliders())
         box->endDrag();
     if (parts != nullptr)
         parts->forgetInput();
@@ -186,16 +217,13 @@ int EffectControls::rowHeight() const
 
 void EffectControls::paint(juce::Graphics& g)
 {
-    if (design() != nullptr)
+    if (pedal != nullptr)
         return;
     g.setColour(look::colour::textQuiet);
     g.setFont(look::font::label());
-    const int rows = isBox ? 0 : static_cast<int>(kind.rows.size());
-    const auto underRows = getLocalBounds().withTrimmedTop(rows * rowHeight());
-    const auto& text = hint.isNotEmpty() ? hint : note;
-    const int lines = hint.isNotEmpty() ? 5 : 2;
+    const auto underRows = getLocalBounds().withTrimmedTop(static_cast<int>(kind.rows.size()) * rowHeight());
     // Under four rows, two lines need all the height that is left, or their letters get tiny.
-    g.drawFittedText(text, underRows.reduced(2, 0), juce::Justification::centredLeft, lines, 1.0f);
+    g.drawFittedText(note, underRows.reduced(2, 0), juce::Justification::centredLeft, 2, 1.0f);
 }
 
 void EffectControls::resized()
@@ -204,13 +232,15 @@ void EffectControls::resized()
         if (parts != nullptr)
             parts->setBounds(getLocalBounds()); // The boxes have their places already.
         else
-            for (auto* each : sliders)
+            for (auto* each : allSliders())
                 each->setBounds(static_cast<PedalSlider*>(each)->place().field);
         for (int button = 0; button < buttons.size(); ++button)
             buttons[button]->setBounds(pedal->buttons[static_cast<size_t>(button)].field);
         return;
     }
     auto area = getLocalBounds();
+    if (choiceOfBand != nullptr)
+        choiceOfBand->setBounds(area.removeFromTop(rowHeight()).withTrimmedTop(spaceBetweenRows));
     int nextBox = 0, nextButton = 0;
     for (const auto& row : kind.rows) {
         auto place = area.removeFromTop(rowHeight()).withTrimmedTop(spaceBetweenRows);

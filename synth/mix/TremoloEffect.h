@@ -11,9 +11,27 @@
 
 namespace iconsequence {
 
+/// The form of the waves of a Tremolo, which can be on its way to other settings. All from 0 to 1.
+struct TremoloWave {
+    double depth;
+    double shape;
+    double stereo;
+};
+
+/// How much of a sound goes through on each side, from 0 to 1.
+struct TremoloGains {
+    float left = 1;
+    float right = 1;
+};
+
+/// A wave begins at each whole number of `share`, and is loud there. `shortestTurn` is the least share of a wave in which
+/// it gets quiet or loud again. The pedal draws its waves with this too.
+TremoloGains gainsInWave(const TremoloWave& wave, double share, double shortestTurn);
+
 /// The sound of a Tremolo. While the song plays, its wave goes by the place in the song, so each place sounds the same
-/// whenever it is played. Without Sync, a new Speed or tempo within a pattern counts too, until the next pattern. While
-/// the song stands still, the wave goes on by itself, and the first sound after a short silence begins a new one.
+/// whenever it is played. Each wave begins to be loud on its beat, also when the song goes backwards. Without Sync, a
+/// new Speed or tempo within a pattern counts too, until the next pattern. While the song stands still, the wave goes
+/// on by itself, and the first sound after a short silence begins a new one.
 ///
 /// Where it does nothing, it gives back the exact samples. It holds no sound, and nothing comes later than before. Safe
 /// on the sound thread.
@@ -47,18 +65,6 @@ public:
 private:
     static constexpr int mostAtOnce = 32;
 
-    struct Sides {
-        float left = 1;
-        float right = 1;
-    };
-
-    /// The form of a wave, which can be on its way to other settings. All from 0 to 1.
-    struct Wave {
-        double depth;
-        double shape;
-        double stereo;
-    };
-
     /// A moment in a wave.
     struct Moment {
         double share;  ///< Of the wave, since it began to be loud.
@@ -69,12 +75,11 @@ private:
     void moveTo(const Amounts& amounts);
     void letThrough(const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place, int start, int frames);
     bool hasSound(const TrackBlocks& tracks, int frame) const;
-    Sides next(const PlaceInPattern& place, int frame);
-    Sides nextWithoutSong(bool isHeard);
-    Wave nextWave();
-    Sides gainsAt(const Moment& moment, const Wave& wave) const;
-    double loudness(double share, double turn) const;
-    void moveGains(const Sides& aim);
+    TremoloGains next(const PlaceInPattern& place, int frame);
+    TremoloGains nextWithoutSong(bool isHeard);
+    TremoloWave nextWave();
+    TremoloGains gainsAt(const Moment& moment, const TremoloWave& wave) const;
+    void moveGains(const TremoloGains& aim);
     void rest();
 
     double sampleRate;
@@ -96,7 +101,7 @@ private:
     double shareNext = 0; ///< Where the wave is in the next frame, if the song stands still then.
     int quietFrames;      ///< In a row, while the song stands still.
 
-    Sides gains;
+    TremoloGains gains;
     bool jumps = true; ///< Nobody hears it now, so the next frame has its gains at once.
 };
 

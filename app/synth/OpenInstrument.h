@@ -2,6 +2,7 @@
 
 #include "PresetList.h"
 #include "WaveShape.h"
+#include "songfile/format/SoundRules.h"
 
 #include <functional>
 #include <map>
@@ -76,12 +77,16 @@ public:
     struct ArpNoteAt {
         Identity column;
         SlotPosition slot;
+        bool isOfHeldKeys;
 
         bool operator==(const ArpNoteAt&) const = default;
     };
     std::optional<ArpNoteAt> arpNoteHere() const;
     juce::String arpNoteName() const; // Such as G-2. Empty while there is none.
     bool showsArpNote(const ControlInfo&) const;
+    // An arp note that held keys make goes before the one at the cursor, here and in what is above. Nothing changes its
+    // chord but the keys. See Workspace::heldArpNote().
+    bool showsHeldKeys(const ControlInfo&) const;
 
     // What an input on one control began on.
     struct ControlAt {
@@ -188,6 +193,8 @@ public:
     void setColour(std::optional<juce::Colour>, const Turn* = nullptr);
 
     bool isShown(const ControlInfo&) const;
+    // The controls that this one shows and hides, such as the two for Length.
+    std::vector<const ControlInfo*> switchedBy(const ControlInfo&) const;
     // The choices of a list count from 0, and the place of one is also its value. Only the list of waves goes on after
     // the built-in ones: with the person's own by name, and then with the drawn one of the open oscillator when it is
     // none of them.
@@ -327,6 +334,9 @@ private:
     void followSolo();
     std::optional<PresetList::Entry> presetOf(const Instrument&) const;
     std::vector<PresetList::Entry> allNamedLike(const Instrument&) const;
+    // Of an instrument that preset() finds nothing for, while nobody has said where it belongs. The title says that it
+    // is this one, "(changed)".
+    std::optional<PresetList::Entry> keptWithItsName() const;
     bool haveSameSettings(const Instrument&, const Instrument&) const;
     bool putSound(const Instrument&);
     Status checkCanBeSaved() const;
@@ -347,8 +357,10 @@ private:
     struct Origin {
         SoundId sound; // SoundId{} is one of Defaults, or none.
         bool isSure;
-        // What the file of the song says, while no such sound is there. The instrument belongs to none then.
-        std::optional<SoundOrigin> missing{};
+        // What the file of the song says, while no sound is there that it can mean, or nobody can tell which one it
+        // means. In the first case the instrument belongs to none. The file keeps it until somebody chooses something
+        // for the instrument.
+        std::optional<SoundOrigin> asRead{};
         bool canStillCome = false; // Until somebody changes the sounds here. One that comes after that is another one.
     };
     // By Instrument::sound and Instrument::origin. Undo brings back the second one, and a copy has another first one.
@@ -363,11 +375,21 @@ private:
     void takeOver(const Instrument& copied); // Where it belongs, and its versions.
     void lookAtInstruments();
     void lookAtOriginsIn(const Song&); // As its file gave them.
+    std::vector<PresetList::Entry> ownNamed(const std::string&) const;
     Origin originFrom(const SoundOrigin& inFile, const Instrument&, const Song&) const;
     SoundOrigin originForFile(const Instrument&, const Song&) const;
+    // Empty when the instrument has the settings of that state itself.
+    std::string stateForFile(const Instrument&, const Instrument& kept) const;
+    std::string stateForFile(const Instrument&, const std::string& state) const;
+    std::string stateAsRead(const Instrument&, const std::string& state) const;
     SongState withOrigins(const SongState&) const; // For its file, with the names that the sounds have now.
     bool isSameVersion(const Instrument&, const Instrument&) const;
-    bool isVersionOfOpen(const Instrument& kept) const;
+    bool isVersionOf(const Instrument&, const Instrument& kept) const;
+    bool isVersionOfOpen(const Instrument& kept) const { return isVersionOf(*sound(), kept); }
+    void knowAsVersion(const Instrument&, const Instrument& kept);
+    // The sound that its file names, while it is still in the state in which the instrument knew it.
+    void lookAtStateOf(const Instrument&, const SoundOrigin& inFile, const Song&);
+    const Instrument* keptSound(const SoundId&, const Song&) const; // Null when nobody keeps it any more.
     bool mayWriteOver(const SoundId& kept) const; // Without a question.
     void addVersion(const Instrument&);
     // Gives the open instrument this name, and lets it belong to this sound of the list. Nothing stands for one that is
@@ -379,7 +401,6 @@ private:
     ControlName nameOf(const ControlInfo& info) const { return nameOf(info, oscillator()); }
     ControlName nameOf(const ControlInfo&, int oscillator) const;
     bool goesIntoNote(const ControlInfo& info) const { return workspace.noteFor(nameOf(info)).has_value(); }
-    std::vector<const ControlInfo*> switchedBy(const ControlInfo&) const;
     void putIntoNote(const ControlInfo&, const Setting& wanted, HeldSlider);
     bool canCountAgain(const ControlInfo&, const ControlInfo& itsSwitch) const;
     bool countsWithoutNote(const ControlInfo&, const ControlInfo& itsSwitch) const;
@@ -390,6 +411,7 @@ private:
     Workspace& workspace;
     LiveEngine& engine;
     std::span<const ControlInfo> allControls;
+    const SoundRules soundRules;
     PresetList& allPresets;
     const PresetList allWaves;
     std::vector<DrawnWave> deletedWaves; // Since the app started.

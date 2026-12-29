@@ -82,9 +82,9 @@ inline Song withoutAutomation(Song song)
 inline Song setByHand(Song song, const Settings& settings)
 {
     for (const auto& [whole, value] : settings) {
-        const std::string ofMaster = "master.";
-        const bool isOnMaster = whole.starts_with(ofMaster + "effect.");
-        const std::string name = isOnMaster ? whole.substr(ofMaster.size()) : whole;
+        const std::size_t ofPlaceBegins = whole.find("effect."); // After "master." or "group.2.", or at once.
+        const std::string rack = ofPlaceBegins == std::string::npos ? "" : whole.substr(0, ofPlaceBegins);
+        const std::string name = whole.substr(rack.size());
         const std::size_t dot = name.find_last_of('.');
         const std::string setting = name.substr(dot + 1);
         const std::string owner = name.substr(0, dot);
@@ -104,7 +104,9 @@ inline Song setByHand(Song song, const Settings& settings)
             const std::size_t kindEnd = ofPlace.find('.');
             const auto found = findEffectControl(ofPlace.substr(0, kindEnd), ofPlace.substr(kindEnd + 1));
             const EffectControl& control = effectControls()[found.value()];
-            Effect& effect = isOnMaster ? song.masterEffects.at(number) : song.effects.at(number);
+            Effect& effect = rack.empty() ? song.effects.at(number)
+                : rack == "master."       ? song.masterEffects.at(number)
+                                          : song.trackGroups.at(std::stoul(rack.substr(6)) - 1).effects.at(number);
             control.write(effect, control.from(value).value());
             continue;
         }
@@ -186,9 +188,11 @@ inline bool isSilence(const std::vector<float>& sound)
     return std::ranges::all_of(sound, [](float sample) { return sample == 0.0f; });
 }
 
-inline std::vector<float> played(const Song& song, int frames, const PlayPosition& from = {0, 0}, PlayOptions options = {})
+inline std::vector<float> played(const Song& song, int frames, const PlayPosition& from = {0, 0},
+                                 PlayOptions options = {}, PlayDirection direction = PlayDirection::forwards)
 {
     Recorder recorder(options);
+    recorder.player->add(SetDirection{direction});
     recorder.player->play(from);
     recorder.record(*playable(song), frames);
     return recorder.sound;
@@ -213,6 +217,33 @@ inline Song ringingSong()
         ++instrument;
     }
     return song;
+}
+
+/// All of these at once would hide a mistake, so each one is a song of its own. Gives back how many can be heard.
+inline int heardWhenChanged(const Song& song, const std::vector<std::pair<std::string, ControlValue>>& all)
+{
+    constexpr int until = 16 * framesInStep;
+    constexpr int after = 10 * framesInStep;
+    const auto unchanged = playable(song);
+    const std::vector<float> asBefore = played(song, until + after);
+    int heard = 0;
+    for (const auto& [name, value] : all) {
+        CAPTURE(name);
+        Song automated = song;
+        automated.patterns[0].automation[{3, 16}].changes = {{name, value}};
+
+        const int moved = until - framesBeforeStep(name);
+        Recorder byHand;
+        byHand.player->play({0, 0});
+        byHand.record(*unchanged, moved);
+        byHand.record(*playable(setByHand(song, {{name, value}})), until + after - moved);
+        const std::vector<float> sound = played(automated, until + after);
+        const std::vector<int> stepsOfFaders(isFader(name) ? 1 : 0, until);
+        CHECK(isSameButBefore(sound, byHand.sound, stepsOfFaders, byHand.player->delayFrames()));
+        heard += sound == asBefore ? 0 : 1;
+    }
+    MESSAGE(heard << " of " << all.size() << " are heard");
+    return heard;
 }
 
 /// Its second sound has the oscillators 1, 2 and 4.

@@ -28,15 +28,16 @@ RoundsInSong::Place RoundsInSong::at(const PlaceInPattern& place, int frame) con
     };
     const double tick = place.tickAt(frame);
     const Moment now = momentIn(roundOf(place, place.step, ahead), tick);
-    const bool isInSameRound = place.goesOn || (place.nextStep == place.step + 1 && ahead == 0);
-    if (isInSameRound)
+    const int exit = lineOfExit(place.step, place.direction);
+    const bool isNextToIt = place.nextStep && lineOfEntry(*place.nextStep, place.direction) == exit;
+    if (place.goesOn || (isNextToIt && ahead == 0))
         return {.now = now, .next = now};
-    const auto begins = static_cast<double>(stepStartTick(place.step, place.shuffle));
-    const auto ends = static_cast<double>(stepStartTick(place.step + 1, place.shuffle));
+    const auto begins = static_cast<double>(tickOfEntry(place.step, place.shuffle, place.direction));
+    const auto ends = static_cast<double>(stepStartTick(exit, place.shuffle));
     Place result{.now = now, .next = std::nullopt, .over = sCurve((tick - begins) / (ends - begins))};
     if (place.nextStep)
         result.next = momentIn(roundOf(place, *place.nextStep, 0),
-            static_cast<double>(stepStartTick(*place.nextStep, place.shuffle)) + tick - ends);
+            static_cast<double>(tickOfEntry(*place.nextStep, place.shuffle, place.direction)) + tick - ends);
     return result;
 }
 
@@ -46,9 +47,12 @@ RoundsInSong::Round RoundsInSong::roundOf(const PlaceInPattern& place, int step,
         const double ticks = length.frames * place.ticks.perFrame();
         return {-roundsAhead * ticks, ticks}; // They are all alike, so the first one will do.
     }
-    const int first = step / length.steps * length.steps;
-    const auto begins = static_cast<double>(stepStartTick(first, place.shuffle));
-    return {begins, static_cast<double>(stepStartTick(first + length.steps, place.shuffle)) - begins};
+    const int ofFirstBeat = lineOfEntry(0, place.direction);
+    const int sinceFirstBeat = step - ofFirstBeat; // Backwards, step 1 lies before it.
+    const int number = sinceFirstBeat < 0 ? -1 : sinceFirstBeat / length.steps;
+    const int beat = number * length.steps + ofFirstBeat;
+    const auto begins = static_cast<double>(stepStartTick(beat, place.shuffle));
+    return {begins, static_cast<double>(stepStartTick(beat + length.steps, place.shuffle)) - begins};
 }
 
 } // namespace iconsequence

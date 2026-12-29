@@ -1,17 +1,20 @@
 #pragma once
 
 #include "EffectControls.h"
+#include "EffectDrag.h"
 #include "ListOfKinds.h"
 #include "pedals/EditButton.h"
 #include "pedals/FootSwitch.h"
+#include "pedals/PointsOnBoard.h"
 
 namespace iconsequence::mixer {
 
 // One place of a rack: what stands there with its settings, or a large plus to put an effect there.
 //
-// An effect that has a large view has the button Edit. A box stands alone beside that view, and the button leads back.
-// When an automation note changes what only the large view shows, Edit has the edge for that.
-// On a pedal, Edit is a hatch and the glass does the same, and both show that the view is open.
+// An effect that has a large view has the button Edit. On a pedal, Edit is a hatch and the glass does the same. Both
+// open and close the view, and show that it is open. When an automation note changes a band that the pedal does not
+// show, Edit has the edge for that. On an EQ, the frog takes the part of the glass, because the mouse can take the
+// point of each band on the screen.
 class EffectCard final : public juce::Component, public juce::SettableTooltipClient {
 public:
     explicit EffectCard(int place); // As in PlaceOfEffect.h.
@@ -22,18 +25,42 @@ public:
     void showSquashed(float decibels);          // How much quieter either of them makes the sound at this moment.
     // How far the song is in its pattern, for the picture of a pumper. Empty for the one that rests.
     void danceTo(std::optional<int> halfSteps);
+    void showPump(bool);                         // What the pumping does to the sound, in place of the frogs.
+    void showRound(const HeardRound::Picture&); // For that.
+    void glow(float strength); // The rings of a pumper, which go with the beat of the song, from 0 to 1.
     bool hasOcean() const { return std::holds_alternative<Reverb>(shown); }
-    void showNeedle(float decibels); // How loud a reverb is at this moment, on its gauge.
+    bool hasNeedle() const { return pedal != nullptr && !pedal->gauge.isEmpty(); }
+    void showNeedle(float decibels); // How loud a reverb or an amp is at this moment, on its gauge.
+    bool hasRacer() const { return std::holds_alternative<Maximizer>(shown); }
+    void showHeldBack(float decibels); // How much a maximizer takes away from the peaks at this moment, on its gauge.
     void swimOn(double seconds);     // The fish in its window. They rest while it is switched off.
-    void setSampleRate(double);      // Of the sound device.
-    void showLargeViewOpen(bool, const juce::String& hint = {}); // The hint stands in the card meanwhile.
-    void standAsBox(bool); // Instead of the pedal, while the settings of the large view stand beside it.
-    void showEditInNote(bool); // An automation note changes something that only the large view shows.
+    void shine(float light);         // How strongly the neon tube of a tremolo shines at this moment, from 0 to 1.
+    bool hasDoors() const { return std::holds_alternative<Gate>(shown); }
+    void showOpening(float share); // How far a gate is open at this moment, from 0 for shut to 1.
+    bool hasFlaps() const { return std::holds_alternative<TubeDrive>(shown); }
+    void showHit(std::optional<float> share); // How far a hit opens the flaps of a tube drive. Empty at rest.
+    // Whether its small screen shows the sound that comes out, and how loud each tone of it is at this moment.
+    // `isHeard` says whether there was anything in the last moment.
+    bool showsTones() const
+    {
+        return (std::holds_alternative<TrackFilter>(shown) || std::holds_alternative<Eq>(shown)) && isSwitchedOn(shown);
+    }
+    void showTones(const HeardTones::Levels&, bool isHeard);
+    bool hasFrog() const { return std::holds_alternative<Eq>(shown); }
+    void openMouth(bool);
+    const Delay* delay() const { return std::get_if<Delay>(&shown); }
+    void showEchoes(std::optional<EchoLights>); // In the tube of a delay. Empty at rest.
+    void setSampleRate(double); // Of the sound device.
+    void showLargeViewOpen(bool);
+    void chooseBand(int band); // For an effect with several. Its pedal shows this one from now on.
+    void showEditInNote(bool); // An automation note changes a band that the pedal does not show.
     void focusEdit();
     void focusNearby(); // For when the keyboard comes from the card beside it. Return changes nothing there.
+    void showDrag(const DraggedEffect*); // Null when it is over.
     void forgetInput(); // Forgets a drag, and closes the list. For another song, which they were not meant for.
 
-    // Its title, such as FX 1 and Delay, and the room for both. Empty on a pedal without one.
+    // Its title, such as FX 1 and Delay, and the room for both. Empty on a pedal without one. A kind that has no room
+    // beside a long name is left out.
     struct Title {
         juce::Rectangle<int> place, kind;
         juce::String nameOfKind;
@@ -42,20 +69,26 @@ public:
 
     // Of all kinds of effects.
     std::vector<BoxOfSetting> boxes() const;
+    std::vector<SliderBox*> allSliders() const; // Also those that choose a band.
     std::vector<ButtonOfSetting> rackButtons();
+    PointsOnBoard& points() { return pointsOfBands; } // They have no parent while no EQ is here, or it is off.
 
+    std::function<bool()> showsLessMovement = [] { return false; };
+    std::function<void()> onView;                 // The key for the other picture on the screen was pressed.
     std::function<void(const Effect&)> onReplace; // Something was put in or taken out.
-    std::function<void()> onEdit;                 // Edit or the glass was pressed, to open or close the large view.
+    std::function<void()> onEdit;                 // Edit, the glass or the frog, to open or close the large view.
     std::function<bool()> onRightClickEdit;       // Only while Edit has the edge. Says whether there was something.
     std::function<void()> beforePress;            // For a last call of show().
+    std::function<void(int band)> onChooseBand;   // By a hand on the slider for it.
 
     void paint(juce::Graphics&) override;
+    void paintOverChildren(juce::Graphics&) override;
     void resized() override;
 
 private:
     class PlusButton final : public juce::Button {
     public:
-        PlusButton(const juce::String& placeName, bool isMaster);
+        explicit PlusButton(int place);
         void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
     };
 
@@ -71,12 +104,19 @@ private:
     };
 
     bool isEmpty() const { return kindOf(shown) == nullptr; }
-    bool hasLargeView() const { return !isEmpty() && opensLarge(*kindOf(shown), isMaster); }
+    bool hasLargeView() const { return !isEmpty() && kindOf(shown)->makeLargeView != nullptr; }
     void changeKind();
+    void showOrTakeAway(juce::Component&, bool isHere);
+    void explain();
     void nameEdit();
+    Title wholeTitle() const;
     void paintPedal(juce::Graphics&);
 
-    const bool isMaster;
+    const int number; // Of its place, as in PlaceOfEffect.h.
+    const Rack rack;
+    const juce::String shortName; // Of the place, for the pedal.
+    // Where no track sends anything, and all of the sound goes through it instead. Empty in FX 1 to 8.
+    const juce::String whatGoesThrough;
     Effect shown;
     SoundNow sound;
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().
@@ -86,9 +126,12 @@ private:
     bool isEditInNote = false;
     EditButton edit;
     GlassButton glass;
+    PointsOnBoard pointsOfBands;
     RemoveButton takeOut;
     PlusButton plus;
     ListOfKinds list;
+    DraggedEffect::Role role = DraggedEffect::Role::none;
+    juce::String namesOfDragged;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectCard)
 };
