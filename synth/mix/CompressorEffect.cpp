@@ -168,14 +168,19 @@ void CompressorEffect::letThrough(const TrackBlocks& tracks,
     }
 
     std::span<const float> sidechain;
-    if (hasSidechain() && usedCount > 0) // When nothing goes through, it lets go as without one.
+    if (hasSidechain())
         sidechain = sidechains[static_cast<std::size_t>(settings.sidechain.value() - 1)];
+    // When nothing goes through, it lets go as without a Sidechain. That can begin in the middle of these frames.
+    const auto ofSidechain = [&](std::size_t frame) {
+        const auto goesThrough = [frame](const Frames& share) { return share[frame] > 0; };
+        const bool isAnyIn = std::ranges::any_of(std::span(shares).first(usedCount), goesThrough);
+        return isAnyIn && !sidechain.empty() ? zeroDecibels * sidechain[start + frame] : 0.0f;
+    };
 
     Frames changes{};
     for (std::size_t frame = 0; frame < frames; ++frame) {
         const float level = std::max(std::abs(left[frame]), std::abs(right[frame]));
-        const float ofSidechain = sidechain.empty() ? 0.0f : zeroDecibels * sidechain[start + frame];
-        changes[frame] = mix.next() * changeFor(hasSidechain() ? ofSidechain : level);
+        changes[frame] = mix.next() * changeFor(hasSidechain() ? ofSidechain(frame) : level);
         if (shown != nullptr)
             *shown = {.most = std::max(shown->most, squashed), .last = squashed};
         if (watched != nullptr)
