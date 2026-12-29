@@ -121,9 +121,9 @@ void PlacesOfChain::PlaceButton::paintSign(juce::Graphics& g, bool isHovered, bo
         g.drawRoundedRectangle(bounds.toFloat().reduced(width / 2), look::size::corner, width);
     };
     if (hasKeyboardFocus(false))
-        drawEdge(look::colour::focus, look::size::focusRing);
+        drawEdge(juce::Colours::white, look::size::focusRing);
     else if (role == DraggedEffect::Role::canTake)
-        drawEdge(look::colour::active, look::size::focusRing);
+        drawEdge(look::Skin{}.ribbitGreen, look::size::focusRing);
 }
 
 bool PlacesOfChain::PlaceButton::showDrag(const DraggedEffect* dragged)

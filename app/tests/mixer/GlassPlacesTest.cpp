@@ -5,6 +5,7 @@
 #include "../TimeGoesBy.h"
 #include "RackRig.h"
 #include "WantsDrawing.h"
+#include "look/Skins.h"
 #include "mixer/GlassSign.h"
 
 using namespace iconsequence;
@@ -196,3 +197,36 @@ TEST_CASE("a sign that goes dark soon after it lit stays lit until a third of a 
     }
 }
 
+TEST_CASE("in every skin, the focus ring and the drag edge stand out on lit and dark glass")
+{
+    for (const auto& [name, skin] : look::readyMadeSkins()) {
+        CAPTURE(name.toStdString());
+        const test::SkinForATest inThisSkin{skin};
+        GlassRig rig;
+        const int litPlace = firstPlaceOf(Rack::group2), darkPlace = litPlace + 1;
+        rig.change(setEffectAt(litPlace, TrackFilter{}));
+        rig.change(setEffectAt(darkPlace, TrackFilter{.isOn = false}));
+        auto& board = static_cast<mixer::MixerBoard&>(rig.board());
+        const auto litGlass = rig.edgeOf(litPlace), darkGlass = rig.edgeOf(darkPlace);
+        auto& litButton = rig.inColumn(mixer::nameOfPlace(litPlace));
+        auto& darkButton = rig.inColumn(mixer::nameOfPlace(darkPlace));
+        litButton.grabKeyboardFocus();
+        rig.settle();
+        REQUIRE(litButton.hasKeyboardFocus(false));
+        CHECK(test::contrast(rig.edgeOf(litPlace), litGlass) >= 3);
+        darkButton.grabKeyboardFocus();
+        rig.settle();
+        REQUIRE(darkButton.hasKeyboardFocus(false));
+        CHECK(test::contrast(rig.edgeOf(darkPlace), darkGlass) >= 3);
+        juce::Component::unfocusAllComponents();
+        rig.settle();
+        mixer::DraggedEffect dragged{.from = firstPlaceOf(Rack::master), .name = "Reverb", .bothNames = "Reverb"};
+        dragged.takes.fill(true);
+        board.showDrag(&dragged);
+        rig.settle();
+        CHECK(test::contrast(rig.edgeOf(litPlace), litGlass) >= 3);
+        CHECK(test::contrast(rig.edgeOf(darkPlace), darkGlass) >= 3);
+        board.showDrag(nullptr);
+        rig.settle();
+    }
+}
