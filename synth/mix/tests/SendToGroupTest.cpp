@@ -175,7 +175,9 @@ TEST_CASE("the volume of four tracks counts once for what they send to themselve
         toMaster.song.effectGoals[1] = ofDelayToMaster;
         if (placeOf(ofReverb))
             toMaster.goes(ofReverb);
-        const auto only = [&](Rig& rig, std::size_t track) { rig.song.tracks[track == 0 ? 4 : 0].sends[0] = Volume{0}; };
+        const auto only = [](Rig& rig, std::size_t track) {
+            rig.song.tracks[track == 0 ? 4 : 0].sends[0] = Volume{0};
+        };
         SUBCASE("track 1, which is one of them")
         {
             only(toMaster, 0);

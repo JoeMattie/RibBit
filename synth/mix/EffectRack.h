@@ -81,9 +81,9 @@ public:
     /// Whether anything still comes to these four tracks without new sound.
     bool ringsIntoGroup(std::size_t group) const { return ways.ringsIntoGroup(group, silentPlaces()); }
 
-    /// Ends what still sounds in here with a short fade, and adds that end to `last`, or to `lastOfGroups` where it goes
-    /// to four tracks. Each is shortFadeFrames() long. False when there is none. What begins now sounds the same each
-    /// time, also in an export.
+    /// Ends what still sounds in here with a short fade, and adds that end to `last`, or to `lastOfGroups` where it
+    /// goes to four tracks. Each is shortFadeFrames() long. False when there is none. What begins now sounds the same
+    /// each time, also in an export.
     bool end(StereoBlock last, const GroupBlocks& lastOfGroups = {});
 
     /// The same, because another song is opened. The next block starts with its settings instead of moving there. The
