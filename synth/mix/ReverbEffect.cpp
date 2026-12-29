@@ -6,6 +6,7 @@
 #include <bit>
 #include <cmath>
 #include <numbers>
+#include <numeric>
 #include <utility>
 
 namespace iconsequence {
@@ -25,6 +26,8 @@ constexpr double turnRadians = 0.15;
 constexpr std::array turnHertz{0.1, 0.127};
 constexpr double turnFadeSeconds = 1;
 constexpr int framesPerStretch = 64; // The way in between is so short that a straight line is as good as the round one.
+
+constexpr double octavesInLength = 6; // How far a sound rises at 100% while it rings, if nothing took its tones away.
 
 // For the longest reverb, in milliseconds. A shorter one has the same pattern in less time. No time is a multiple of
 // another one, because echoes that meet again and again would ring like metal.
@@ -349,6 +352,7 @@ ReverbEffect::ReverbEffect(double sampleRateToUse)
     , rounds(16, framesFor(longestOf(roundTimes), sampleRateToUse) + Sway::mostFrames(sampleRateToUse), fadeFrames)
     , sway(sampleRateToUse)
     , turns(sampleRateToUse)
+    , octave(sampleRateToUse)
     , duck(sampleRateToUse)
 {
     gate.jumpTo(1);
@@ -406,6 +410,14 @@ void ReverbEffect::set(const HeardReverb& reverb, double newGap)
     lowShare.follow({shareFor(reverb.lowCut.now, sampleRate), reverb.lowCut.slides}, fadeFrames);
     highShare.follow({shareFor(reverb.highCut.now, sampleRate), reverb.highCut.slides}, fadeFrames);
     volume.follow(shareOf(reverb.volume), fadeFrames);
+    const double meanTime = std::reduce(times.begin(), times.end(), 0.0) / static_cast<double>(times.size());
+    const double roundsInLength = sampleRate * seconds / meanTime;
+    // An eighth of the sound can rise in each round. What is held keeps all of its tones.
+    const double most = isHeld ? 0 : std::min(1.0, 8 * octavesInLength / roundsInLength);
+    const bool shimmerSlides = isHeld == wasHeld && isAtMostASlide(before.length, reverb.length)
+        && isAtMostASlide(before.shimmer, reverb.shimmer);
+    octave.follow({static_cast<float>(most) * shareOf(reverb.shimmer).now, shimmerSlides}, fadeFrames);
+    octave.ringFor(sampleRate * seconds, dampingSlides, fadeFrames);
 }
 
 /// From now on each round gives back all that went into it, and nothing new comes in. What is still in the Gap does.
@@ -455,7 +467,7 @@ void ReverbEffect::addTo(StereoBlock out, StereoBlock in, std::span<const float>
 int ReverbEffect::framesAtOnce()
 {
     const int most = std::min(entrance.prepare(), rounds.prepare());
-    framesToTheEnd = entrance.reach() + rounds.reach() + Sway::mostFrames(sampleRate);
+    framesToTheEnd = entrance.reach() + rounds.reach() + Sway::mostFrames(sampleRate) + octave.reach();
     return std::clamp(framesToTheEnd - quietFrames, 1, most);
 }
 
@@ -472,6 +484,7 @@ void ReverbEffect::forgetSound()
     rounds.forget();
     sway.restart();
     turns.restart();
+    octave.forget();
     cuts = {};
     dampened = {};
     quietFrames = 0;
@@ -485,6 +498,7 @@ void ReverbEffect::arrive()
     sway.arrive();
     fresh.arrive();
     held.arrive();
+    octave.arrive();
     loudness.arrive();
     lowShare.arrive();
     highShare.arrive();
@@ -565,6 +579,8 @@ void ReverbEffect::goRound(Sixteen& sounds, const Sixteen& comingIn)
     }
     for (std::size_t n = 0; n < sounds.size(); ++n)
         sounds[n] = dampened[n] + signs[n] * comingIn[n];
+    if (!octave.isOff())
+        octave.addTo(sounds, dampened);
     mix(sounds);
 }
 

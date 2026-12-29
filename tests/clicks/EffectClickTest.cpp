@@ -225,6 +225,20 @@ TEST_CASE("nothing that happens to a reverb clicks, at once or while it rings")
         }
 }
 
+TEST_CASE("Shimmer does not click when it comes or goes")
+{
+    constexpr Reverb without{.length = ReverbLength{1500}, .highCut = HighCut{HighCut::highest}};
+    Reverb bright = without;
+    bright.shimmer = ShimmerAmount{100};
+    for (const auto& [before, after] : {std::pair{without, bright}, std::pair{bright, without}}) {
+        CAPTURE(after.shimmer.value());
+        Song song = songWithEchoes();
+        song.effects[0] = before;
+        const Change change = edit([reverb = after](Song& edited) { edited.effects[0] = reverb; });
+        CHECK(worstClick(song, change, 60) < limit); // The octave of a high note would count as a click itself.
+    }
+}
+
 TEST_CASE("nothing clicks when a reverb that rings goes somewhere else, at once or in the echoes of it")
 {
     constexpr Reverb room{.length = ReverbLength{1500}, .highCut = HighCut{HighCut::highest}};
