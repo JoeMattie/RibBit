@@ -54,8 +54,8 @@ public:
     static int mostDelayFrames(double sampleRate, Rack rack);
 
     /// Changes `sound` where it is. `stepFrames` is the length of a step now, also while the song is stopped. `place`
-    /// is for the pumpers and tremolos, as in EffectRack::filter(), and `sidechains` for the compressors, as they are
-    /// for the sound that comes in. Behind an effect that brings it later, they wait as long.
+    /// is for the pumpers and tremolos, as in EffectRack::filter(), and `sidechains` for the compressors and the
+    /// pumpers, as they are for the sound that comes in. Behind an effect that brings it later, they wait as long.
     void letThrough(StereoBlock sound,
         HeardChain wanted,
         double stepFrames,

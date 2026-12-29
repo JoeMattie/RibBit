@@ -105,6 +105,8 @@ struct HeardPumper {
     HeardValue release;
     HeardValue shape;
     HeardValue shift;
+    Sidechain sidechain{0}; ///< As in Pumper.
+    HeardValue bassOnly{0}; ///< In hertz. 0 is off.
     bool isOn = true;
 
     friend bool operator==(const HeardPumper&, const HeardPumper&) = default;

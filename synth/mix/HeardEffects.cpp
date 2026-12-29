@@ -256,6 +256,8 @@ HeardPumper asHeard(const Pumper& pumper)
         .release = valueOf(pumper.release),
         .shape = valueOf(pumper.shape),
         .shift = valueOf(pumper.shift),
+        .sidechain = pumper.sidechain,
+        .bassOnly = pumper.bassOnly ? valueOf(*pumper.bassOnly) : HeardValue{0},
         .isOn = pumper.isOn};
 }
 

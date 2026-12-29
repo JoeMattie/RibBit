@@ -1,10 +1,12 @@
 set(sources
     AmpEffect.cpp
     Amps.cpp
+    BassSplit.cpp
     CompressorEffect.cpp
     CrusherEffect.cpp
     Crushers.cpp
     DelayEffect.cpp
+    DucksByNotes.cpp
     EffectChain.cpp
     EffectRack.cpp
     EffectWays.cpp
@@ -40,6 +42,7 @@ set(sources
 
 set(tests
     tests/AmpEffectTest.cpp
+    tests/BassSplitTest.cpp
     tests/CompressorEffectTest.cpp
     tests/CrusherEffectTest.cpp
     tests/DelayEffectTest.cpp
