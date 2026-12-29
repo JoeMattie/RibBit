@@ -105,7 +105,13 @@ std::vector<Effect> oneOfEach()
     return {Delay{}, Reverb{}, eq, Compressor{.threshold = CompressorThreshold{-30}},
         TrackFilter{.cutoff = Cutoff{2000}}, // The pumper goes down in the middle of the note.
         Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{30}},
-        TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}}, Gate{}, Tremolo{}};
+        TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}},
+        Amp{.gain = AmpGain{80},
+            .bass = AmpBass{20},
+            .mid = AmpMid{80},
+            .treble = AmpTreble{20},
+            .volume = AmpVolume{6}},
+        Gate{}, Tremolo{}};
 }
 
 /// Changes one after the other on the step of a note, and says how many are heard. Each has to sound as if the song had

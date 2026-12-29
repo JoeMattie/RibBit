@@ -447,6 +447,43 @@ TEST_CASE("nothing jumps when an amount or a setting changes, or when the effect
     }
 }
 
+TEST_CASE("a loud low note does not thump when Gain falls far in one step, and the new loudness is there soon")
+{
+    Settings usual{.gain{100}};
+    Sound sound = tone(Wave::sine, 1, 480, -6, 40); // 100 Hz.
+    SUBCASE("from all Gain") {}
+    SUBCASE("from half of it")
+    {
+        usual.gain = {50};
+    }
+    SUBCASE("with a lot of Bass, and an even lower note")
+    {
+        usual = {.gain{100}, .bass{85}, .mid{40}, .treble{15}};
+        sound = tone(Wave::sine, 1, 960, 0, 20);
+    }
+    Settings changed = usual;
+    changed.gain = {0};
+
+    for (int when = 4800; when < 5760; when += 120) { // At different moments of the wave.
+        CAPTURE(when);
+        AmpEffect effect(usualRate);
+        Tracks tracks(static_cast<int>(sound.size()));
+        tracks.put(0, sound);
+        run(effect, tracks, [&](int frame) { effect.follow(frame < when ? usual : changed, allTracks(all)); }, 120);
+        const auto loudestIn = [&](int start, int frames) {
+            return loudest(tracks.left(0).subspan(static_cast<std::size_t>(start), static_cast<std::size_t>(frames)));
+        };
+        const float before = loudestIn(when - 1920, 1920);
+        const float after = loudestIn(tracks.frames - 4800, 4800);
+        const double thump = inDecibels(loudestIn(when, 4800) / std::max(before, after));
+        const double soonAfter = inDecibels(loudestIn(when + 1440, 960) / after);
+        MESSAGE("values: ", inDecibels(before / fullLevel), " dB before, ", inDecibels(after / fullLevel),
+            " dB after, thump ", thump, " dB, soon after ", soonAfter, " dB");
+        CHECK(thump < 2);
+        CHECK(soonAfter > -1);
+    }
+}
+
 TEST_CASE("what automation slides has arrived soon after its last value, and what a person moves takes longer")
 {
     const auto soundAfter = [](int pieces, bool slides) {
