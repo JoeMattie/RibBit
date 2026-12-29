@@ -136,7 +136,7 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
         Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}}, TrackFilter{},
         Maximizer{.loudness = MaximizerLoudness{40}},
         TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}}, Gate{},
-        Tremolo{.speed = TremoloSpeed{35}, .shape = TremoloShape{60}}};
+        Tremolo{.speed = TremoloSpeed{35}, .shape = TremoloShape{60}}, Crusher{.volume = CrusherVolume{6}}};
     int count = 0;
     int heard = 0;
     for (std::size_t number = 0; number < effects.size(); ++number) {

@@ -294,6 +294,12 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .shape = TremoloShape(dice.from(TremoloShape::lowest, TremoloShape::highest)),
                 .stereo = TremoloStereo(dice.from(TremoloStereo::lowest, TremoloStereo::highest)),
                 .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
+            effect = Crusher{.bits = CrusherBits(dice.from(CrusherBits::lowest, CrusherBits::highest)),
+                .rate = CrusherRate(dice.from(CrusherRate::lowest, CrusherRate::highest)),
+                .tone = CrusherTone(dice.from(CrusherTone::lowest, CrusherTone::highest)),
+                .volume = CrusherVolume(dice.from(CrusherVolume::lowest, CrusherVolume::highest)),
+                .isOn = dice.oneIn(2)};
         else
             effect = Delay{.left = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
                 .right = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
@@ -637,6 +643,18 @@ std::string songWithTremolo()
         "depth": 85,
         "shape": 23,
         "stereo": 45
+      })");
+}
+
+std::string songWithCrusher()
+{
+    return songWithEffect(crusherVersion, R"("kind": "crusher",
+      "on": false,
+      "settings": {
+        "bits": 6,
+        "rate_hz": 11000,
+        "tone": 35,
+        "volume": -4.5
       })");
 }
 

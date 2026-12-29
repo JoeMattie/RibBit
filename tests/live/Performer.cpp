@@ -79,6 +79,10 @@ Effect randomEffect(std::mt19937& dice)
             TremoloDepth{pick(dice, TremoloDepth::lowest, TremoloDepth::highest)},
             TremoloShape{pick(dice, TremoloShape::lowest, TremoloShape::highest)},
             TremoloStereo{pick(dice, TremoloStereo::lowest, TremoloStereo::highest)}};
+    if (pick(dice, 0, 3) == 0)
+        return Crusher{CrusherBits{pick(dice, CrusherBits::lowest, CrusherBits::highest)},
+            CrusherRate{pick(dice, CrusherRate::lowest, CrusherRate::highest)}, CrusherTone{pick(dice, 0, 100)},
+            CrusherVolume{pick(dice, CrusherVolume::lowest, CrusherVolume::highest)}};
     if (pick(dice, 0, 3) == 0) {
         Eq eq;
         for (EqBand& band : eq.bands)

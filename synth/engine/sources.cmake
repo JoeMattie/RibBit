@@ -34,5 +34,6 @@ set(tests
     tests/TrackLockEditsTest.cpp
     tests/TrackLockTest.cpp
     tests/TremoloTest.cpp
+    tests/CrusherTest.cpp
     tests/TwoSongsTest.cpp
     tests/UndoInstrumentTest.cpp)

@@ -84,7 +84,7 @@ TEST_CASE("every setting of an effect that a note can change has words, in the s
             const auto name = place + std::string{control.kind} + "." + std::string{control.setting};
             CAPTURE(name);
             const ControlChanges changes{{name, control.stored(control.highest)}};
-            if (control.kind == "tremolo") { // The app has no box for it yet. This goes away when it gets one.
+            if (control.kind == "tremolo" || control.kind == "crusher") { // The app has no box for it yet.
                 CHECK(linesOf(changes).contains("newer"));
                 continue;
             }

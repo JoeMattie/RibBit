@@ -157,7 +157,7 @@ std::vector<Effect> allThatTracksGoThrough()
             .hold = GateHold{GateHold::lowest},
             .release = GateRelease{GateRelease::lowest}},
         Tremolo{.sync = false, .speed = TremoloSpeed{TremoloSpeed::highest}, .depth = TremoloDepth{100}},
-        TubeDrive{.drive = TubeDriveAmount{100}}};
+        Crusher{.bits = CrusherBits{1}, .rate = CrusherRate{1000}}, TubeDrive{.drive = TubeDriveAmount{100}}};
 }
 
 } // namespace
@@ -329,13 +329,14 @@ TEST_CASE("effects come and go while automation slides them just as they do at r
     const Reverb reverb{.length = ReverbLength{500}};
     const Gate gate{.threshold = GateThreshold{-6}};
     const Tremolo tremolo{.sync = false, .speed = TremoloSpeed{70}, .shape = TremoloShape{40}};
+    const Crusher crusher{.bits = CrusherBits{2}, .rate = CrusherRate{3000}, .tone = CrusherTone{40}};
     const auto off = [](auto effect) {
         effect.isOn = false;
         return effect;
     };
     const std::vector<Effect> oneAfterTheOther{delay, off(delay), delay, NoEffect{}, filter, off(filter), filter,
         reverb, off(reverb), reverb, filter, gate, off(gate), gate, filter, gate, tremolo, off(tremolo), tremolo,
-        filter, tremolo, delay, NoEffect{}, reverb, delay};
+        filter, tremolo, crusher, off(crusher), crusher, filter, crusher, delay, NoEffect{}, reverb, delay};
 
     // The slides stand still. So only their marks make a difference, if anything does.
     const auto wantedFor = [](const Song& song, bool slides) {
@@ -353,6 +354,8 @@ TEST_CASE("effects come and go while automation slides them just as they do at r
             settings = {&doors->threshold, &doors->attack, &doors->hold, &doors->release};
         else if (auto* waves = std::get_if<HeardTremolo>(&wanted.effects[0]))
             settings = {&waves->speed, &waves->depth, &waves->shape, &waves->stereo};
+        else if (auto* steps = std::get_if<HeardCrusher>(&wanted.effects[0]))
+            settings = {&steps->bits, &steps->rate, &steps->tone, &steps->volume};
         for (HeardValue* setting : settings)
             setting->slides = slides;
         return wanted;

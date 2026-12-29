@@ -13,8 +13,8 @@ using namespace iconsequence;
 
 namespace {
 
-const std::array<Effect, 11> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
-    Pumper{}, Gate{}, Tremolo{}, Maximizer{}};
+const std::array<Effect, 12> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
+    Pumper{}, Gate{}, Tremolo{}, Crusher{}, Maximizer{}};
 
 } // namespace
 
@@ -93,6 +93,8 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("tube_drive", "volume").stored(-9) == ControlValue(-4.5));
     CHECK(called("pumper", "speed_hz").stored(25) == ControlValue(2.5));
     CHECK(called("tremolo", "speed_hz").stored(47) == ControlValue(4.7));
+    CHECK(called("crusher", "rate_hz").stored(8000) == ControlValue(8000.0));
+    CHECK(called("crusher", "volume").stored(-7) == ControlValue(-3.5));
     CHECK(called("maximizer", "loudness").stored(13) == ControlValue(6.5));
     CHECK(called("maximizer", "ceiling").stored(-3) == ControlValue(-1.5));
 }
@@ -104,7 +106,7 @@ TEST_CASE("times of echoes and whole steps change on the step, and frequencies, 
         const bool isTime = std::set<std::string_view>{"left", "right", "gap_ms", "gap_steps", "speed_steps"}.contains(
             control.setting);
         const bool isFrequency = control.setting == "cutoff" || control.setting.ends_with("_cut")
-            || control.setting.ends_with(".frequency");
+            || control.setting.ends_with(".frequency") || control.setting == "rate_hz";
         const bool isSpeed = std::set<std::string_view>{"speed_hz", "attack_ms", "hold_ms", "release_ms"}.contains(
             control.setting);
         const bool isWidth = control.setting.ends_with(".q");

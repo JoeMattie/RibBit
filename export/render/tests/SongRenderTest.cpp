@@ -9,8 +9,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <cstdint>
 #include <memory>
+#include <numbers>
 #include <set>
 #include <span>
 #include <utility>
@@ -88,6 +90,21 @@ std::vector<float> playedLeft(const Song& song, double sampleRate, int frames)
     player.render(PlayableSong(std::make_shared<const Song>(song)), {left, right});
     left.erase(left.begin(), left.begin() + player.delayFrames(song.masterEffects));
     return left;
+}
+
+/// How loud this tone is while the note of heldNoteSong() is held.
+double levelOf(std::span<const float> sound, double hertz, double sampleRate)
+{
+    const auto framesIn = [&](double seconds) { return static_cast<std::size_t>(seconds * sampleRate); };
+    const auto middle = sound.subspan(framesIn(0.1), framesIn(0.3));
+    std::complex<double> sum;
+    for (std::size_t frame = 0; frame < middle.size(); ++frame) {
+        const double turns = (static_cast<double>(frame) + 0.5) / static_cast<double>(middle.size());
+        const double share = 1 - std::cos(2 * std::numbers::pi * turns); // So the ends of the part make no tones.
+        sum += share * middle[frame]
+            * std::polar(1.0, -2 * std::numbers::pi * hertz * static_cast<double>(frame) / sampleRate);
+    }
+    return 2 * std::abs(sum) / static_cast<double>(middle.size());
 }
 
 void checkEndMatchesPlayback(const Song& song, double sampleRate)
@@ -415,6 +432,45 @@ TEST_CASE("a render waits a moment for the tubes of a tube drive, and has every 
     const auto sound = renderedLeft(song, 48000);
     CHECK(sound != renderedLeft(dry, 48000));
     CHECK(sound.size() < renderedLeft(dry, 48000).size() + 24000);
+}
+
+TEST_CASE("a render has every sample of playback through a crusher, and waits only a moment for it")
+{
+    const Song dry = shortNoteInLastBlock();
+    Song song = dry;
+    constexpr Crusher rough{.bits = CrusherBits{1}, .rate = CrusherRate{2000}};
+    SUBCASE("in the rack")
+    {
+        song.effects[0] = rough;
+        song.tracks[0].sends[0] = Volume{100};
+    }
+    SUBCASE("on Master") { song.masterEffects[0] = rough; }
+    for (const double sampleRate : {44100.0, 48000.0}) {
+        CAPTURE(sampleRate);
+        checkEndMatchesPlayback(song, sampleRate);
+        const auto sound = renderedLeft(song, sampleRate);
+        CHECK(sound != renderedLeft(dry, sampleRate));
+        CHECK(sound.size() < renderedLeft(dry, sampleRate).size() + 24000);
+    }
+}
+
+TEST_CASE("a crusher takes as many samples a second in a file of any sample rate")
+{
+    constexpr double rate = 3000;
+    const double note = 440 * std::pow(2, (Note{}.pitch.value() - 69) / 12.0);
+    Song song = heldNoteSong(10);
+    song.instruments[0].controls["waveform"] = std::string("sine");
+    song.effects[0] = Crusher{.bits = CrusherBits{16}, .rate = CrusherRate{3000}, .tone = CrusherTone{100}};
+    song.tracks[0].sends[0] = Volume{100};
+    for (const double sampleRate : {44100.0, 48000.0}) {
+        CAPTURE(sampleRate);
+        const auto sound = renderedLeft(song, sampleRate);
+        const double level = levelOf(sound, note, sampleRate);
+        REQUIRE(level > 0.01);
+        // The tones that a sound gets when each of its samples stays until the next one.
+        for (const double hertz : {rate - note, rate + note})
+            CHECK(levelOf(sound, hertz, sampleRate) / level == doctest::Approx(note / hertz).epsilon(0.1));
+    }
 }
 
 TEST_CASE("echoes that ring for longer than the longest tail are faded out there")

@@ -563,6 +563,92 @@ TEST_CASE("a setting that a file lacks is as in a new tremolo, and the report na
     check("\"on\": false,", {}, [](Tremolo& tremolo) { tremolo.isOn = true; });
 }
 
+TEST_CASE("a song with a crusher opens, and is written back as it is")
+{
+    const std::string text = test::songWithCrusher();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    CHECK(song.song.effects[7]
+        == Effect{Crusher{CrusherBits{6}, CrusherRate{11000}, CrusherTone{35}, CrusherVolume{-9}, false}});
+}
+
+TEST_CASE("only a song with a crusher gets the number of that, also on Master")
+{
+    CHECK(crusherVersion > gateVersion);
+    CHECK(songFile.version >= crusherVersion);
+    Song song = opened(test::songWithGate()).song;
+    CHECK(has(textOfSong(song), numbered(gateVersion) + ","));
+    song.effects[3] = Crusher{.isOn = false};
+    CHECK(has(textOfSong(song), numbered(crusherVersion) + ","));
+    CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
+    song.effects[3] = NoEffect{};
+    song.masterEffects[1] = Crusher{.bits = CrusherBits{1}, .rate = CrusherRate{1000}};
+    const std::string text = textOfSong(song);
+    CHECK(has(text, numbered(crusherVersion) + ","));
+    CHECK(opened(text).song == song);
+}
+
+TEST_CASE("each rate of a crusher comes back from the file as it was, also one that no slider has")
+{
+    Song song = opened(test::songWithCrusher()).song;
+    std::vector<int> rates(crusherHertz.begin(), crusherHertz.end());
+    rates.push_back(7777);
+    int halves = CrusherVolume::lowest;
+    for (const int hertz : rates) {
+        song.effects[7] = Crusher{.rate = CrusherRate{hertz}, .volume = CrusherVolume{halves}};
+        halves = halves == CrusherVolume::highest ? CrusherVolume::lowest : halves + 1;
+        const OpenedSong again = opened(textOfSong(song));
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("the settings of a crusher that another program has written wrong are repaired")
+{
+    const Crusher good = std::get<Crusher>(opened(test::songWithCrusher()).song.effects[7]);
+    const auto check = [&](const std::string& right, const std::string& wrong, const std::string& name,
+                           const std::function<void(Crusher&)>& change) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithCrusher(), right, wrong));
+        Crusher expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == Lines{"FX 8: " + name});
+    };
+    check("\"bits\": 6", "\"bits\": 0", "bits", [](Crusher& crusher) { crusher.bits = CrusherBits{1}; });
+    check("\"bits\": 6", "\"bits\": \"few\"", "bits", [](Crusher& crusher) { crusher.bits = Crusher{}.bits; });
+    check("\"rate_hz\": 11000", "\"rate_hz\": 96000", "rate_hz",
+        [](Crusher& crusher) { crusher.rate = CrusherRate{48000}; });
+    check("\"rate_hz\": 11000", "\"rate_hz\": null", "rate_hz",
+        [](Crusher& crusher) { crusher.rate = Crusher{}.rate; });
+    check("\"tone\": 35", "\"tone\": 101", "tone", [](Crusher& crusher) { crusher.tone = CrusherTone{100}; });
+    check("\"volume\": -4.5", "\"volume\": -13.0", "volume",
+        [](Crusher& crusher) { crusher.volume = CrusherVolume{-24}; });
+    check("\"on\": false", "\"on\": \"no\"", "on", [](Crusher& crusher) { crusher.isOn = true; });
+}
+
+TEST_CASE("a setting that a file lacks is as in a new crusher, and the report names it")
+{
+    const Crusher good = std::get<Crusher>(opened(test::songWithCrusher()).song.effects[7]);
+    const auto check = [&](const std::string& leftOut, const Lines& repairs,
+                           const std::function<void(Crusher&)>& change) {
+        CAPTURE(leftOut);
+        const OpenedSong song = opened(with(test::songWithCrusher(), leftOut, ""));
+        Crusher expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == repairs);
+    };
+    const Crusher usual;
+    check("\"bits\": 6,", {"FX 8: bits missing"}, [&](Crusher& crusher) { crusher.bits = usual.bits; });
+    check("\"rate_hz\": 11000,", {"FX 8: rate_hz missing"}, [&](Crusher& crusher) { crusher.rate = usual.rate; });
+    check("\"tone\": 35,", {"FX 8: tone missing"}, [&](Crusher& crusher) { crusher.tone = usual.tone; });
+    check(",\n        \"volume\": -4.5", {"FX 8: volume missing"},
+        [&](Crusher& crusher) { crusher.volume = usual.volume; });
+    check("\"on\": false,", {}, [](Crusher& crusher) { crusher.isOn = true; });
+}
+
 TEST_CASE("a song with a gate opens, and is written back as it is")
 {
     const std::string text = test::songWithGate();

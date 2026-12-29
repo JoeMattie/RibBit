@@ -33,6 +33,7 @@ constexpr Compressor strong{.threshold = CompressorThreshold{-30}, .ratio = Comp
 constexpr TubeDrive dirty{.drive = TubeDriveAmount{80}};
 constexpr Gate atHalf{.threshold = GateThreshold{-6}, .hold = GateHold{GateHold::lowest}}; ///< Opens over about 0.4.
 constexpr Tremolo swaying{.steps = TremoloSteps{1}, .depth = TremoloDepth{100}, .shape = TremoloShape{100}};
+constexpr Crusher rough{.bits = CrusherBits{2}, .rate = CrusherRate{3000}};
 constexpr Maximizer calm{.loudness = MaximizerLoudness{0}}; ///< Lets everything here pass as it is, but late.
 constexpr Maximizer raised{.loudness = MaximizerLoudness{24}};
 constexpr int late = 144; ///< Each Maximizer, and 3 ms.
@@ -199,6 +200,15 @@ TEST_CASE("a tube drive makes the whole sound dirty, by the level that the chain
            == through(TubeDriveEffect(sampleRate, zeroDecibels), dirty, filtered(sound))));
 }
 
+TEST_CASE("a crusher makes the whole sound rough, by the level that the chain has for 0 dB")
+{
+    const Sound sound = tone(step);
+    const Sound crushed = through(CrusherEffect(sampleRate, zeroDecibels), rough, sound);
+    REQUIRE((crushed != through(CrusherEffect(sampleRate, zeroDecibels / 2), rough, sound)));
+    CHECK((Chain({rough}).play(sound) == crushed));
+    CHECK((Chain({rough, onlyHigh}).play(sound) == filtered(crushed)));
+}
+
 TEST_CASE("a gate opens and shuts for the whole sound, by the level that the chain has for 0 dB")
 {
     Sound sound = tone(step);
@@ -357,6 +367,7 @@ TEST_CASE("blocks of any size give the same sound")
     SUBCASE("with a tube drive") { first = dirty; }
     SUBCASE("with a gate") { first = atHalf; }
     SUBCASE("with a tremolo") { first = swaying; }
+    SUBCASE("with a crusher") { first = rough; }
     const Sound whole = playWith(longestBlock);
     for (const int blockFrames : {1, 37, 100})
         CHECK((playWith(blockFrames) == whole));
@@ -396,6 +407,8 @@ TEST_CASE("nothing jumps when an effect comes, goes, is switched over or makes w
                                   Gate{.threshold = GateThreshold{0}}, // Nothing here opens it.
                                   swaying,
                                   switchedOff(swaying),
+                                  rough,
+                                  switchedOff(rough),
                                   calm,
                                   raised,
                                   switchedOff(raised)};
