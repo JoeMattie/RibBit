@@ -186,6 +186,23 @@ juce::Image EffectShelf::pictureOf(size_t place)
     return card.createComponentSnapshot(card.getLocalBounds());
 }
 
+std::optional<int> EffectShelf::placeAt(juce::Point<int> point) const
+{
+    if (!isVisible() || !getLocalBounds().contains(point))
+        return {};
+    const auto onRow = row.getLocalPoint(this, point);
+    for (size_t place = 0; place < cards.size(); ++place)
+        if (isInRack(place) && cards[place]->getBounds().contains(onRow))
+            return static_cast<int>(place);
+    return {};
+}
+
+std::optional<int> EffectShelf::pressedBesideControls(const juce::MouseEvent& press) const
+{
+    const auto place = placeWith(*press.eventComponent);
+    return place && !isForControl(*press.eventComponent) ? std::optional{static_cast<int>(*place)} : std::nullopt;
+}
+
 void EffectShelf::resized()
 {
     Viewport::resized();
@@ -298,7 +315,7 @@ void EffectShelf::mouseDown(const juce::MouseEvent& event)
 {
     stopSliding();
     if (!isCurrentlyScrollingOnDrag()) // A second finger does not give the shelf back to the first.
-        row.setViewportIgnoreDragFlag(false);
+        row.setViewportIgnoreDragFlag(!isFinger(event) && pressedBesideControls(event));
     Viewport::mouseDown(event);
     // JUCE moves the keyboard before this. When it has stayed, its next step is not from this press.
     const bool hasTakenKeyboard = event.eventComponent->getMouseClickGrabsKeyboardFocus() &&

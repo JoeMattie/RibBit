@@ -10,6 +10,7 @@
 #include "LevelMeters.h"
 #include "MixerBoard.h"
 #include "RackChoice.h"
+#include "ReachOfDrag.h"
 #include "ReverbNeedles.h"
 #include "TonesOnShelf.h"
 #include "pedals/GrandTouringAmp.h"
@@ -34,7 +35,8 @@ namespace iconsequence {
 // The row above the settings names the effect that somebody touched last, and the preset that it has. The list of all
 // presets for it takes the place of the settings. It also shows where a preset goes that is being saved.
 //
-// An effect can be dragged from its place above a strip, or from its name beside the sends, to any other of these.
+// An effect can be dragged from its place above a strip, from its name beside the sends, and from its place on the
+// shelf, to any other of these. Held over the button of a rack, it brings that rack onto the shelf.
 //
 // An effect can have a large view. It takes the place of the sends to all others. Only one is open at a time. It stays
 // while a person uses other effects, also those of another rack, so that one can watch it meanwhile.
@@ -104,6 +106,8 @@ private:
     void move(const juce::Component& slider, const ControlName&, const ControlValue&);
     void putInto(int place, const Effect&);
     void putIntoStrip(int place, const Effect&);
+    std::optional<mixer::EffectDrag::Grip> gripOf(const juce::MouseEvent& press);
+    std::optional<int> placeAt(juce::Point<float> onScreen);
     std::optional<mixer::DraggedEffect> pickUp(int place);
     void showDrag(const mixer::DraggedEffect*);
     void drop(int from, int to);
@@ -194,11 +198,13 @@ private:
     using KindInPlace = std::pair<const mixer::EffectKind*, int>;
     std::map<KindInPlace, std::unique_ptr<mixer::LargeView>> largeViews; // Of each one that was open.
     std::optional<OpenView> open;
-    mixer::EffectDrag drag{board, {.placeAt = [this](juce::Point<int> point) { return board.placeAt(point); },
-                                   .pickUp = [this](int place) { return pickUp(place); },
-                                   .pictureOf = [this](int place) {
-                                       return shelf.pictureOf(static_cast<size_t>(place));
-                                   }}};
+    mixer::EffectDrag drag{{&board, &shelf}, {.gripOf = [this](const auto& press) { return gripOf(press); },
+                                              .placeAt = [this](auto onScreen) { return placeAt(onScreen); },
+                                              .pickUp = [this](int place) { return pickUp(place); },
+                                              .pictureOf = [this](int place) {
+                                                  return shelf.pictureOf(static_cast<size_t>(place));
+                                              }}};
+    mixer::ReachOfDrag reach{shelf, racks};
     Identity draggedIdentity; // In Song::effectIdentities.
 
     mixer::LevelMeters meters;

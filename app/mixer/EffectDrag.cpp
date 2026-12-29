@@ -3,6 +3,12 @@
 
 namespace iconsequence::mixer {
 
+namespace {
+constexpr int firstPixels = 10;       // Less than this is a click.
+constexpr int firstPixelsOfSwipe = 8; // From here on, JUCE slides the shelf.
+constexpr int holdMilliseconds = 300; // As for a block of the song.
+} // namespace
+
 class EffectDrag::Picture final : public juce::Component {
 public:
     explicit Picture(juce::Image imageToShow) : image(std::move(imageToShow))
@@ -19,7 +25,9 @@ public:
         constexpr int away = 12;
         const auto page = getParentComponent()->getLocalBounds();
         const bool fits = pointer.x + away + getWidth() <= page.getRight();
-        const juce::Point<int> corner{fits ? pointer.x + away : pointer.x - away - getWidth(), pointer.y + away};
+        const bool fitsBelow = pointer.y + away + getHeight() <= page.getBottom();
+        const juce::Point<int> corner{fits ? pointer.x + away : pointer.x - away - getWidth(),
+                                      fitsBelow ? pointer.y + away : pointer.y - away - getHeight()};
         setBounds(getLocalBounds().withPosition(corner).constrainedWithin(page));
     }
 
@@ -42,15 +50,17 @@ DraggedEffect::Role DraggedEffect::roleOf(int place) const
     return place == below ? Role::below : Role::canTake;
 }
 
-EffectDrag::EffectDrag(juce::Component& partWithPlaces, Places placesToUse)
-    : part(partWithPlaces), places(std::move(placesToUse)), escape(partWithPlaces, [this] { stop(); })
+EffectDrag::EffectDrag(std::vector<juce::Component*> partsWithPlaces, Places placesToUse)
+    : parts(std::move(partsWithPlaces)), places(std::move(placesToUse)), escape(*parts.front(), [this] { stop(); })
 {
-    part.addMouseListener(this, true);
+    for (auto* part : parts)
+        part->addMouseListener(this, true);
 }
 
 EffectDrag::~EffectDrag()
 {
-    part.removeMouseListener(this);
+    for (auto* part : parts)
+        part->removeMouseListener(this);
 }
 
 void EffectDrag::mouseDown(const juce::MouseEvent& event)
@@ -62,16 +72,22 @@ void EffectDrag::mouseDown(const juce::MouseEvent& event)
     if (!event.mods.isLeftButtonDown() || event.mods.isPopupMenu())
         return;
     holder = event.source;
-    pressed = places.placeAt(event.getEventRelativeTo(&part).getPosition());
+    pageOfPress = &pageAround(*event.eventComponent);
+    hand = event.eventComponent->localPointToGlobal(event.position);
+    pressed = places.gripOf(event);
+    if (pressed && pressed->needsHold)
+        hold.startTimer(holdMilliseconds);
 }
 
 void EffectDrag::mouseDrag(const juce::MouseEvent& event)
 {
-    constexpr int firstPixels = 10; // Less than this is a click.
     if (holder != event.source)
         return;
-    if (pressed && event.getDistanceFromDragStart() >= firstPixels)
-        begin(*std::exchange(pressed, std::nullopt));
+    const int moved = event.getDistanceFromDragStart();
+    if (pressed && pressed->needsHold && moved >= firstPixelsOfSwipe)
+        letGoOfGrip();
+    else if (pressed && !pressed->needsHold && moved >= firstPixels)
+        begin();
     if (!hasDragged)
         return;
     // Or a release on the button where the drag began would be a click.
@@ -81,21 +97,41 @@ void EffectDrag::mouseDrag(const juce::MouseEvent& event)
         follow(event);
 }
 
-void EffectDrag::begin(int place)
+void EffectDrag::begin()
 {
-    effect = places.pickUp(place);
+    const int place = pressed->place;
+    letGoOfGrip();
+    effect = pageOfPress != nullptr ? places.pickUp(place) : std::nullopt;
     if (!effect)
         return;
     hasDragged = true;
     picture = std::make_unique<Picture>(places.pictureOf(place));
-    pageAround(part).addAndMakeVisible(*picture);
+    pageOfPress->addAndMakeVisible(*picture);
     escape.pressed();
+    placesHaveMoved(); // A hand that holds it still sees that it has it.
+}
+
+void EffectDrag::letGoOfGrip()
+{
+    hold.stopTimer();
+    pressed.reset();
 }
 
 void EffectDrag::follow(const juce::MouseEvent& event)
 {
-    picture->hangAt(event.getEventRelativeTo(picture->getParentComponent()).getPosition());
-    effect->below = places.placeAt(event.getEventRelativeTo(&part).getPosition());
+    hand = event.eventComponent->localPointToGlobal(event.position);
+    placesHaveMoved();
+    if (effect)
+        onPointer(hand);
+}
+
+void EffectDrag::placesHaveMoved()
+{
+    if (!effect)
+        return;
+    if (picture->getParentComponent() != nullptr)
+        picture->hangAt(picture->getParentComponent()->getLocalPoint(nullptr, hand).roundToInt());
+    effect->below = places.placeAt(hand);
     onMove(&*effect);
 }
 
@@ -117,7 +153,7 @@ void EffectDrag::endPress()
 {
     stop();
     holder.reset();
-    pressed.reset();
+    letGoOfGrip();
     if (std::exchange(hasDragged, false))
         escape.released();
 }

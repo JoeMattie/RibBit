@@ -36,7 +36,8 @@ struct SongOnShelf {
 using ShelfPositions = std::map<Identity, SongOnShelf>;
 
 // The places of one rack side by side. When they need more room than there is, they slide sideways: with the bar below
-// them, with a drag beside the controls, and with the wheel. The keyboard takes them along.
+// them, with a drag beside the pedals, with the wheel, and with the swipe of a finger. The keyboard takes them along.
+// The mouse carries a pedal away instead, see EffectDrag, and so does a finger that has held it for a moment.
 //
 // A press on a control is only for that control. Over a slider, the wheel changes its value up and down, and slides the
 // shelf sideways. A flick goes on for a while, until a hand or anything else slides the shelf on purpose. A hand that
@@ -68,10 +69,14 @@ public:
         return isVisible() && card.isVisible() && getViewArea().intersects(card.getBounds());
     }
     juce::Image pictureOf(size_t place); // Of a whole pedal, also of one that is not in view or in another rack.
+    std::optional<int> placeAt(juce::Point<int>) const; // As in PlaceOfEffect.h. Empty beside all that are in view.
+    std::optional<int> pressedBesideControls(const juce::MouseEvent&) const; // The place, with an effect in it.
+    std::function<bool(const juce::MouseEvent&)> isFinger = [](const auto& event) { return event.source.isTouch(); };
     int position() const { return getViewPositionX(); }
     void slideTo(int position); // Or as far as there is something. It can come before the shelf has a size.
     void glideTo(size_t place); // Takes a moment, so that the eye can follow. It ends with all of it in view.
     std::function<void()> onSlide = [] {};
+    void takeFromHand(); // One that still drags the shelf has to press again.
 
     // The keyboard has come to an effect or changes it, a control of it was pressed or turned, or something beside its
     // controls was clicked. A drag there is for the shelf and touches none.
@@ -100,7 +105,6 @@ private:
     void glide();
     void stopSliding();
     void stopFlickOfDrag();
-    void takeFromHand();
     void letGoOfSliders();
     bool takeWheel(const juce::MouseEvent&, const juce::MouseWheelDetails&, bool isOverSlider);
     std::optional<bool> slidesWith(const juce::MouseEvent&, const juce::MouseWheelDetails&, bool isOverSlider);

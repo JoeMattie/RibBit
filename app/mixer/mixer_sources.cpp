@@ -37,6 +37,7 @@
 #include "PointInPlot.cpp"
 #include "RackButton.cpp"
 #include "RackChoice.cpp"
+#include "ReachOfDrag.cpp"
 #include "ReverbNeedles.cpp"
 #include "SentHistory.cpp"
 #include "SliderBox.cpp"

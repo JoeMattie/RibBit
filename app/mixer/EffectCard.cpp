@@ -384,6 +384,32 @@ void EffectCard::paint(juce::Graphics& g)
     g.drawText(title.nameOfKind, title.kind, juce::Justification::centredLeft, false);
 }
 
+void EffectCard::showDrag(DraggedEffect::Role roleNow, const juce::String& name)
+{
+    nameOfDragged = name;
+    if (std::exchange(role, roleNow) == roleNow)
+        return;
+    setAlpha(role == DraggedEffect::Role::old ? alphaOfOldPlace : 1.0f);
+    repaint();
+}
+
+void EffectCard::paintOverChildren(juce::Graphics& g)
+{
+    using Role = DraggedEffect::Role;
+    if (role != Role::canTake && role != Role::below)
+        return;
+    const auto edge = getLocalBounds().toFloat().reduced(look::size::outline / 2);
+    if (role == Role::below) {
+        g.setColour(look::colour::boxFill.withAlpha(0.9f));
+        g.fillRoundedRectangle(edge, look::size::corner);
+        g.setColour(look::colour::text);
+        g.setFont(look::font::readout());
+        g.drawText(nameOfDragged, getLocalBounds(), juce::Justification::centred);
+    }
+    g.setColour(look::colour::active);
+    g.drawRoundedRectangle(edge, look::size::corner, look::size::outline);
+}
+
 void EffectCard::paintPedal(juce::Graphics& g)
 {
     pedal->body.draw(g, {});

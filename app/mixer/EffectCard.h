@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EffectControls.h"
+#include "EffectDrag.h"
 #include "ListOfKinds.h"
 #include "pedals/EditButton.h"
 #include "pedals/FootSwitch.h"
@@ -43,6 +44,7 @@ public:
     void showEditInNote(bool); // An automation note changes a band that the pedal does not show.
     void focusEdit();
     void focusNearby(); // For when the keyboard comes from the card beside it. Return changes nothing there.
+    void showDrag(DraggedEffect::Role, const juce::String& nameOfDragged); // While an effect is on its way.
     void forgetInput(); // Forgets a drag, and closes the list. For another song, which they were not meant for.
 
     // Its title, such as FX 1 and Delay, and the room for both. Empty on a pedal without one. A kind that has no room
@@ -65,6 +67,7 @@ public:
     std::function<void(int band)> onChooseBand;   // By a hand on the slider for it.
 
     void paint(juce::Graphics&) override;
+    void paintOverChildren(juce::Graphics&) override;
     void resized() override;
 
 private:
@@ -108,6 +111,8 @@ private:
     RemoveButton takeOut;
     PlusButton plus;
     ListOfKinds list;
+    DraggedEffect::Role role = DraggedEffect::Role::none;
+    juce::String nameOfDragged;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectCard)
 };

@@ -116,6 +116,12 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
         }
     drag.onMove = [this](const mixer::DraggedEffect* effect) { showDrag(effect); };
     drag.onDrop = [this](int from, int to) { drop(from, to); };
+    drag.onPointer = [this](juce::Point<float> onScreen) { reach.pointAt(onScreen); };
+    reach.onSlide = [this] { drag.placesHaveMoved(); };
+    reach.onShowRack = [this](Rack rack) {
+        racks.onChoose(rack);
+        drag.placesHaveMoved();
+    };
     effectBar.onGoTo = [this](int place) {
         if (place == openEffect.place()) // With the arrows, the list goes along.
             showPresets(false);
@@ -731,6 +737,21 @@ void MixerPanel::putIntoStrip(int place, const Effect& effect)
         cards[place]->grabKeyboardFocus();
 }
 
+std::optional<mixer::EffectDrag::Grip> MixerPanel::gripOf(const juce::MouseEvent& press)
+{
+    using Grip = mixer::EffectDrag::Grip;
+    if (const auto place = shelf.pressedBesideControls(press))
+        return Grip{.place = *place, .needsHold = shelf.isFinger(press)};
+    const auto place = board.placeAt(press.getEventRelativeTo(&board).getPosition());
+    return place ? std::optional{Grip{.place = *place}} : std::nullopt;
+}
+
+std::optional<int> MixerPanel::placeAt(juce::Point<float> onScreen)
+{
+    const auto place = board.placeAt(board.getLocalPoint(nullptr, onScreen).roundToInt());
+    return place ? place : shelf.placeAt(shelf.getLocalPoint(nullptr, onScreen).roundToInt());
+}
+
 std::optional<mixer::DraggedEffect> MixerPanel::pickUp(int place)
 {
     showSong(); // The news of a change from elsewhere may still be on its way.
@@ -738,6 +759,7 @@ std::optional<mixer::DraggedEffect> MixerPanel::pickUp(int place)
     if (mixer::kindOf(effectIn(song, place)) == nullptr)
         return {};
     draggedIdentity = song.effectIdentities.value.at(static_cast<size_t>(place));
+    shelf.takeFromHand(); // It stays where it is, also below a finger.
     mixer::DraggedEffect effect{.from = place, .name = mixer::shortNameOf(effectIn(song, place))};
     for (int to = 0; to < allEffectPlaceCount; ++to)
         effect.takes.at(static_cast<size_t>(to)) = to != place && checkEffectMove(song, place, to).ok();
@@ -746,9 +768,13 @@ std::optional<mixer::DraggedEffect> MixerPanel::pickUp(int place)
 
 void MixerPanel::showDrag(const mixer::DraggedEffect* effect)
 {
+    using Role = mixer::DraggedEffect::Role;
+    if (effect == nullptr)
+        reach.stop();
     board.showDrag(effect);
     for (int place = 0; place < cards.size(); ++place)
-        cards[place]->setAlpha(effect != nullptr && effect->from == place ? mixer::alphaOfOldPlace : 1.0f);
+        cards[place]->showDrag(effect != nullptr ? effect->roleOf(place) : Role::none,
+                               effect != nullptr ? effect->name : juce::String{});
 }
 
 /// The shelf keeps the rack that it shows, so that a person can go on with the next effect of it.

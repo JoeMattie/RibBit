@@ -1,6 +1,7 @@
-// Effects are dragged with the mouse from their places above the faders, and from their names beside the sends, to any
+// Effects are dragged from their places above the faders, from their names beside the sends and from the shelf to any
 // other of these. Presses, movements and keys go the whole way through JUCE.
 
+#include "../TimeGoesBy.h"
 #include "PresetPage.h"
 #include "controls/DragOnto.h"
 #include "core/edit/MoveEffect.h"
@@ -28,11 +29,12 @@ struct DragPage : test::PresetPage {
         REQUIRE(found != nullptr);
         return board.getLocalArea(found, found->getLocalBounds());
     }
-    void moveTo(juce::Point<int> point)
+    void moveTo(const juce::Component& part, juce::Point<int> point)
     {
-        window.dragTo(board, point.toFloat(), time += 20);
+        window.dragTo(part, point.toFloat(), time += 20);
         settle();
     }
+    void moveTo(juce::Point<int> point) { moveTo(board, point); }
     void moveTo(int place) { moveTo(areaOf(place).getCentre()); }
     void pickUp(int place)
     {
@@ -46,6 +48,36 @@ struct DragPage : test::PresetPage {
         window.releaseAt(board, point.toFloat(), time += 20);
         settle();
     }
+    // On the shelf, where pedals and boxes have no control.
+    mixer::EffectCard& cardAt(int place) { return test::find<mixer::EffectCard>(page, mixer::nameOfPlace(place)); }
+    void pickUpFromShelf(int place)
+    {
+        window.pressAt(cardAt(place), test::besideControls, time += 1000);
+        settle();
+        moveTo(cardAt(place), test::besideControls.toInt().translated(6, 14));
+    }
+    void moveOntoShelf(int place)
+    {
+        const auto inView = shelf().getLocalArea(&cardAt(place), cardAt(place).getLocalBounds())
+                                .getIntersection(shelf().getLocalBounds());
+        REQUIRE_FALSE(inView.isEmpty());
+        lastPoint = inView.getCentre();
+        moveTo(shelf(), lastPoint);
+    }
+    void releaseOnShelf()
+    {
+        window.releaseAt(shelf(), lastPoint.toFloat(), time += 20);
+        settle();
+    }
+    juce::Component& buttonOf(const juce::String& rack) { return test::find(page, rack + " rack"); }
+    void holdOver(const juce::String& rack)
+    {
+        moveTo(buttonOf(rack), buttonOf(rack).getLocalBounds().getCentre());
+        test::letTimeGoBy(600);
+        settle();
+    }
+    juce::Point<int> lastPoint;
+
     void drag(int from, int to)
     {
         pickUp(from);
@@ -247,4 +279,199 @@ TEST_CASE("another song that comes into view ends the drag, and the release chan
     rig.moveTo(onEight + 1);
     rig.release(rig.areaOf(onEight + 1).getCentre());
     CHECK(rig.now() == before);
+}
+
+TEST_CASE("a pedal is dragged from the shelf to any other place, and any effect onto the shelf")
+{
+    DragPage rig;
+    const Song before = rig.now();
+    const auto isMoved = [&](int from, int to) {
+        Song expected = before;
+        REQUIRE(moveEffect(from, to).change(expected).ok());
+        return rig.now() == expected;
+    };
+    REQUIRE(rig.shelf().position() == 0);
+    SUBCASE("onto the pedal beside it")
+    {
+        rig.pickUpFromShelf(1);
+        rig.moveOntoShelf(0);
+        rig.releaseOnShelf();
+        CHECK(isMoved(1, 0));
+    }
+    SUBCASE("to a place above a fader")
+    {
+        rig.pickUpFromShelf(1);
+        rig.moveTo(onEight);
+        rig.release(rig.areaOf(onEight).getCentre());
+        CHECK(isMoved(1, onEight));
+    }
+    SUBCASE("from a name beside the sends onto a pedal")
+    {
+        rig.pickUp(4);
+        rig.moveOntoShelf(0);
+        rig.releaseOnShelf();
+        CHECK(isMoved(4, 0));
+    }
+    SUBCASE("onto an empty place of another rack")
+    {
+        rig.pickUpFromShelf(1);
+        rig.holdOver("Tracks 5-8");
+        REQUIRE(rig.shelf().rack() == Rack::group2);
+        rig.moveOntoShelf(onEight + 2);
+        rig.releaseOnShelf();
+        CHECK(isMoved(1, onEight + 2));
+        CHECK(rig.shelf().rack() == Rack::group2);
+    }
+    rig.undo();
+    CHECK(rig.now() == before);
+}
+
+TEST_CASE("a rack comes into view when an effect is held over its button for half a second")
+{
+    DragPage rig;
+    rig.pickUpFromShelf(1);
+    auto& button = rig.buttonOf("Master");
+    rig.moveTo(button, button.getLocalBounds().getCentre());
+    test::letTimeGoBy(400);
+    CHECK(rig.shelf().rack() == Rack::tracks);
+    SUBCASE("held on")
+    {
+        test::letTimeGoBy(200);
+        CHECK(rig.shelf().rack() == Rack::master);
+    }
+    SUBCASE("on the way to somewhere else")
+    {
+        rig.moveTo(rig.besideAllPlaces());
+        test::letTimeGoBy(200);
+        CHECK(rig.shelf().rack() == Rack::tracks);
+    }
+    SUBCASE("after Escape")
+    {
+        rig.type(juce::KeyPress::escapeKey);
+        test::letTimeGoBy(200);
+        CHECK(rig.shelf().rack() == Rack::tracks);
+    }
+}
+
+TEST_CASE("with a large view over the places, an effect reaches another rack by its button")
+{
+    DragPage rig;
+    rig.press("Edit FX 4");
+    REQUIRE(rig.isLargeViewOpen());
+    rig.press("FX 1-8 rack");
+    rig.shelf().slideTo(0);
+    const Song before = rig.now();
+    rig.pickUpFromShelf(1);
+    rig.holdOver("Master");
+    rig.moveOntoShelf(onMaster + 1);
+    rig.releaseOnShelf();
+    Song expected = before;
+    REQUIRE(moveEffect(1, onMaster + 1).change(expected).ok());
+    CHECK(rig.now() == expected);
+    CHECK(rig.isLargeViewOpen());
+}
+
+TEST_CASE("the shelf slides on while an effect is held at its left or right edge")
+{
+    DragPage rig;
+    auto& shelf = rig.shelf();
+    REQUIRE(shelf.canSlide());
+    const Song before = rig.now();
+    rig.pickUpFromShelf(1);
+    const int height = shelf.getHeight() / 2;
+    rig.moveTo(shelf, {shelf.getWidth() - 5, height});
+    CHECK(shelf.position() == 0);
+    test::letTimeGoBy(4000);
+    const int end = shelf.position();
+    CHECK(end + shelf.getWidth() == rig.cardAt(7).getRight());
+    rig.moveTo(shelf, {5, height});
+    test::letTimeGoBy(600);
+    CHECK(shelf.position() < end);
+    rig.moveTo(shelf, {shelf.getWidth() - 5, height});
+    test::letTimeGoBy(4000);
+    REQUIRE(shelf.position() == end);
+    rig.window.releaseAt(shelf, juce::Point{shelf.getWidth() - 5, height}.toFloat(), rig.time += 20);
+    rig.settle();
+    Song expected = before;
+    REQUIRE(moveEffect(1, 7).change(expected).ok());
+    CHECK(rig.now() == expected);
+}
+
+TEST_CASE("a finger slides the shelf, and carries a pedal that it has held for a moment")
+{
+    DragPage rig;
+    rig.shelf().isFinger = [](const auto&) { return true; };
+    const Song before = rig.now();
+    const int partsOfPage = rig.page.getNumChildComponents();
+    auto& card = rig.cardAt(1);
+    const auto start = rig.shelf().getLocalPoint(&card, test::besideControls);
+    rig.window.pressAt(rig.shelf(), start, rig.time += 1000);
+    SUBCASE("a swipe")
+    {
+        for (const float way : {20.0f, 60.0f, 100.0f})
+            rig.window.dragTo(rig.shelf(), start.translated(-way, 0), rig.time += 20);
+        test::letTimeGoBy(400);
+        CHECK(rig.shelf().position() > 50);
+        CHECK(rig.page.getNumChildComponents() == partsOfPage);
+        rig.window.releaseAt(rig.shelf(), start.translated(-100.0f, 0), rig.time += 20);
+        rig.settle();
+        CHECK(rig.now() == before);
+    }
+    SUBCASE("a pedal that it holds")
+    {
+        test::letTimeGoBy(400);
+        CHECK(rig.page.getNumChildComponents() == partsOfPage + 1); // The picture of the pedal.
+        rig.moveOntoShelf(0);
+        CHECK(rig.shelf().position() == 0);
+        rig.releaseOnShelf();
+        Song expected = before;
+        REQUIRE(moveEffect(1, 0).change(expected).ok());
+        CHECK(rig.now() == expected);
+    }
+    SUBCASE("a short touch")
+    {
+        rig.window.releaseAt(rig.shelf(), start, rig.time += 100);
+        rig.settle();
+        test::letTimeGoBy(400);
+        CHECK(rig.page.getNumChildComponents() == partsOfPage);
+        CHECK(rig.now() == before);
+        CHECK(rig.shown() == "FX 2 Filter");
+    }
+}
+
+TEST_CASE("on the shelf, the old place is dim, and each other one says whether the effect can come there")
+{
+    DragPage rig;
+    rig.putAt(onMaster, Maximizer{});
+    const auto look = [&rig](int place) {
+        auto& card = rig.cardAt(place);
+        juce::Image image{juce::Image::ARGB, card.getWidth(), card.getHeight(), true, juce::SoftwareImageType{}};
+        {
+            juce::Graphics g{image};
+            card.paintEntireComponent(g, false);
+        }
+        return image;
+    };
+    const auto pedal = look(0), empty = look(6);
+    SUBCASE("a Filter")
+    {
+        rig.pickUpFromShelf(1);
+        CHECK(rig.cardAt(1).getAlpha() < 0.5f);
+        const auto canTake = look(0);
+        CHECK_FALSE(isSame(canTake, pedal));
+        CHECK_FALSE(isSame(look(6), empty));
+        rig.moveOntoShelf(0);
+        CHECK_FALSE(isSame(look(0), canTake)); // It says what comes there.
+    }
+    SUBCASE("a Maximizer")
+    {
+        rig.press("Master rack");
+        rig.pickUpFromShelf(onMaster);
+        CHECK(isSame(look(0), pedal));
+        CHECK(isSame(look(6), empty));
+    }
+    rig.type(juce::KeyPress::escapeKey);
+    CHECK(rig.cardAt(1).getAlpha() == 1.0f);
+    CHECK(isSame(look(0), pedal));
+    CHECK(isSame(look(6), empty));
 }

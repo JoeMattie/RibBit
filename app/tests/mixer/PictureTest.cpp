@@ -313,7 +313,7 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
     keepToLookAt(page, "mixer-amp-on-master-1280x800");
 }
 
-TEST_CASE("a picture of the mixer while a delay is dragged from one strip to another")
+TEST_CASE("a picture of the mixer while a delay is dragged")
 {
     AppLook look;
     test::Rig rig;
@@ -331,13 +331,22 @@ TEST_CASE("a picture of the mixer while a delay is dragged from one strip to ano
     const auto& from = test::find<juce::Button>(page, "Show Tracks 13-16 FX 2 Delay, off");
     test::find<juce::Button>(page, "Show Tracks 13-16 FX 2 Delay, off").onClick();
     test::letTimeGoBy(300);
-    const auto& to = test::find<juce::Button>(page, "Add an effect to Tracks 5-8 FX 2");
     const auto time = juce::Time::currentTimeMillis();
     window.press(from, time);
     window.dragTo(from, from.getLocalBounds().getCentre().translated(0, 14).toFloat(), time + 20);
-    window.dragTo(to, to.getLocalBounds().getCentre().toFloat(), time + 40);
-    test::deliverMessages();
-    keepToLookAt(page, "mixer-drag", 2.0f);
+    const auto dragOnto = [&](const juce::Component& to, const juce::String& name) {
+        window.dragTo(to, to.getLocalBounds().getCentre().toFloat(), time + 40);
+        test::deliverMessages();
+        keepToLookAt(page, name, 2.0f);
+    };
+    SUBCASE("above a fader")
+    {
+        dragOnto(test::find<juce::Button>(page, "Add an effect to Tracks 5-8 FX 2"), "mixer-drag");
+    }
+    SUBCASE("on the shelf")
+    {
+        dragOnto(test::find<mixer::EffectCard>(page, "Tracks 13-16 FX 1"), "mixer-drag-on-shelf");
+    }
     window.release(from, time + 60);
 }
 
