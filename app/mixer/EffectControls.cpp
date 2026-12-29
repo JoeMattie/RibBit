@@ -58,8 +58,8 @@ std::unique_ptr<SliderBox> EffectControls::boxFor(const char* name, const Slider
 
 void EffectControls::add(const EffectSetting& setting, const juce::String& title, size_t placeOnPedal)
 {
-    const SliderBox::Range range{setting.lowest, setting.highest, setting.read(kind.usual), setting.perNotch,
-                                 setting.skew};
+    const auto usual = setting.afterDoubleClick.value_or(setting.read(kind.usual));
+    const SliderBox::Range range{setting.lowest, setting.highest, usual, setting.perNotch, setting.skew};
     auto* box = sliders.add(boxFor(setting.name, range, setting.text, placeOnPedal));
     box->setTitle(title);
     waysToChange.add(add(*box, setting.explanation, placeOnPedal));

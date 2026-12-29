@@ -28,6 +28,9 @@ struct EffectSetting {
 
     // For a setting whose tooltip depends on the effect: what it says now instead of the explanation, in sentences.
     juce::String (*explanationNow)(const Effect&) = nullptr;
+
+    // For a setting that does not go back to the amount with which the effect comes into the rack.
+    std::optional<int> afterDoubleClick = {};
 };
 
 // A button of an effect. It switches something on and off, or it is one of several of which only one is lit.
