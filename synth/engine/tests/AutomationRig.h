@@ -37,7 +37,10 @@ inline Song withoutAutomation(Song song)
 /// The song as a person makes it who sets these controls by hand. It is written without anything from the engine.
 inline Song setByHand(Song song, const Settings& settings)
 {
-    for (const auto& [name, value] : settings) {
+    for (const auto& [whole, value] : settings) {
+        const std::string ofMaster = "master.";
+        const bool isOnMaster = whole.starts_with(ofMaster + "effect.");
+        const std::string name = isOnMaster ? whole.substr(ofMaster.size()) : whole;
         const std::size_t dot = name.find_last_of('.');
         const std::string setting = name.substr(dot + 1);
         const std::string owner = name.substr(0, dot);
@@ -51,7 +54,8 @@ inline Song setByHand(Song song, const Settings& settings)
             const std::size_t kindEnd = ofPlace.find('.');
             const auto found = findEffectControl(ofPlace.substr(0, kindEnd), ofPlace.substr(kindEnd + 1));
             const EffectControl& control = effectControls()[found.value()];
-            control.write(song.effects.at(number), control.from(value).value());
+            Effect& effect = isOnMaster ? song.masterEffects.at(number) : song.effects.at(number);
+            control.write(effect, control.from(value).value());
             continue;
         }
         if (owner.starts_with("instrument")) {
@@ -87,6 +91,7 @@ public:
     {
         std::vector<float> left(static_cast<std::size_t>(frames));
         std::vector<float> right(left.size());
+        player->makeRoomFor(song.song()); // As the thread does that sends the song.
         const std::size_t before = allocationsOnThisThread();
         const std::size_t freedBefore = releasesOnThisThread();
         player->render(song, {left, right}, &times);
