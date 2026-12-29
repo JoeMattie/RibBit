@@ -25,6 +25,7 @@
 #include "MixerSlider.cpp"
 #include "PointInPlot.cpp"
 #include "RackButton.cpp"
+#include "RackChoice.cpp"
 #include "ReverbNeedles.cpp"
 #include "SliderBox.cpp"
 #include "SquashHistory.cpp"

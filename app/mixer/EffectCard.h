@@ -7,8 +7,7 @@
 
 namespace iconsequence::mixer {
 
-// One place of the rack: what stands there with its settings, or a large plus to put an effect there. Or one of Master,
-// which stands on the shelf only while there is an effect in it.
+// One place of a rack: what stands there with its settings, or a large plus to put an effect there.
 //
 // An effect that has a large view has the button Edit. A box stands alone beside that view, and the button leads back.
 // When an automation note changes what only the large view shows, Edit has the edge for that.
@@ -55,7 +54,7 @@ public:
 private:
     class PlusButton final : public juce::Button {
     public:
-        explicit PlusButton(const juce::String& placeName);
+        PlusButton(const juce::String& placeName, bool isMaster);
         void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
     };
 

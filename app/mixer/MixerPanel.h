@@ -5,6 +5,7 @@
 #include "LargeView.h"
 #include "LevelMeters.h"
 #include "MixerBoard.h"
+#include "RackChoice.h"
 #include "ReverbNeedles.h"
 #include "../grid/LineMotion.h"
 #include "../shell/LessMovement.h"
@@ -17,8 +18,11 @@ namespace iconsequence {
 // which effects there are, nor what kind each band of an EQ is, nor yet anything of four tracks together or about the
 // effects of Master.
 //
+// Only one rack of effects stands under the controls: FX 1 to 8, or the effects of Master. The mixer opens with the
+// first. From then on, each song that comes into view has the rack that somebody chose for it.
+//
 // An effect can have a large view. It takes the place of the sends to all others, and one with settings of its own also
-// the place of all other effects. Only one is open at a time.
+// the place of all other effects and of the choice between the racks. Only one is open at a time.
 class MixerPanel final : public juce::Component,
                          public PanelWithoutTitle,
                          public PanelOverGrid,
@@ -60,9 +64,9 @@ private:
     void move(const juce::Component& slider, const ControlName&, const ControlValue&);
     void putInto(int place, const Effect&);
     void putIntoMaster(int place, const Effect&);
-    void keepKeyboardAtMaster();
-    bool isOnShelf(int place) const;
-    int nearestOnShelf(int placeOnMaster) const;
+    void showRack(Rack);
+    void showEffect(int place);
+    void linkNames();
     void press(const ControlName&, const ControlValue&);
     void press(int place, const mixer::EffectButton&);
     void beginOrGoOn(const juce::Component& slider);
@@ -119,6 +123,8 @@ private:
     juce::OwnedArray<mixer::EffectCard> cards; // As in mixer::AllEffects. Each `place` here counts like that.
     std::vector<std::pair<mixer::SliderBox*, ControlName>> boxes; // In both parts, and what each of them moves.
     mixer::EffectShelf shelf;
+    mixer::RackChoice racks;
+    std::map<Identity, Rack> chosenRacks; // Of each song that was in view since the mixer opened.
 
     struct OpenView {
         mixer::LargeView& view;
