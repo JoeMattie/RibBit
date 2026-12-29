@@ -33,6 +33,7 @@ private:
     Hint hintOf(Point) const override;
     Reverb movedBy(Point, const Reverb& before, juce::Point<float> distance) const override;
     Reverb turnedBy(Point, int notches) const override;
+    Reverb steppedBy(Point, juce::Point<int> way) const override;
     Reverb usual() const override;
     Reverb withPointOf(Point, Reverb, const Reverb& other) const override;
 

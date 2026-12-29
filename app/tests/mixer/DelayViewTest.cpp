@@ -312,6 +312,46 @@ TEST_CASE("the wheel over one point of a view is a step to undo of its own, righ
     CHECK(rig.effect() == with(3, 4));
 }
 
+TEST_CASE("after a press on a point of a delay, the arrow keys move it as on the screen, and nothing else")
+{
+    DelayRig rig{with(4, 8)};
+    HiddenWindow window{rig.board()};
+    auto expected = rig.app.editor.song();
+    const auto isNow = [&](const Delay& delay) {
+        rig.deliverChanges();
+        expected.effects[3] = delay;
+        return rig.app.editor.song() == expected;
+    };
+    const auto press = [&](int key) { return window.getPeer()->handleKeyPress(juce::KeyPress{key}); };
+    const auto from = rig.at(EchoPoint::left), to = from.translated(slip + 2 * rig.stepWidth(), 0.0f);
+    window.pressAt(rig.picture(), from, 1000);
+    window.dragTo(rig.picture(), to, 1010);
+    CHECK(press(juce::KeyPress::upKey)); // The hand still holds it.
+    window.releaseAt(rig.picture(), to, 1020);
+    CHECK(isNow(with(6, 8)));
+    CHECK(rig.isRingAt(EchoPoint::left));
+    for (const int key : {juce::KeyPress::rightKey, juce::KeyPress::upKey, juce::KeyPress::upKey})
+        CHECK(press(key));
+    CHECK(isNow(with(7, 8, 30, 72)));
+    CHECK(press(juce::KeyPress::downKey));
+    CHECK(isNow(with(7, 8, 30, 71)));
+
+    const auto second = rig.at(EchoPoint::repeatsOfRight); // Below the middle, so down is away from it.
+    window.pressAt(rig.picture(), second, 3000);
+    window.releaseAt(rig.picture(), second, 3010);
+    CHECK(rig.isRingAt(EchoPoint::repeatsOfRight));
+    CHECK_FALSE(rig.isRingAt(EchoPoint::left));
+    for (const int key : {juce::KeyPress::downKey, juce::KeyPress::rightKey}) // It has no time of its own.
+        CHECK(press(key));
+    CHECK(isNow(with(7, 8, 31, 71)));
+    rig.undo();
+    CHECK(isNow(with(7, 8, 30, 71)));
+    rig.undo();
+    CHECK(isNow(with(6, 8)));
+    rig.undo();
+    CHECK(isNow(with(4, 8)));
+}
+
 TEST_CASE("a double-click on a point brings back what it stands for, and nothing else")
 {
     DelayRig rig{with(7, 9, 80, 20)};

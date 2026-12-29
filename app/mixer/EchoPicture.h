@@ -32,6 +32,7 @@ private:
     Hint hintOf(Point) const override;
     Delay movedBy(Point, const Delay& before, juce::Point<float> distance) const override;
     Delay turnedBy(Point, int notches) const override;
+    Delay steppedBy(Point, juce::Point<int> way) const override;
     Delay withPointOf(Point, Delay, const Delay& other) const override;
 
     // What is the same in many pictures. To work it out for each one would cost far more than all the rest.

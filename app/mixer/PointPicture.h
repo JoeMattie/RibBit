@@ -14,12 +14,12 @@ inline juce::String percentText(int amount)
 }
 
 // A picture of an effect with points that a hand can move. A point moves by as much as the hand does, but the first bit
-// in each direction does not count. So a tap moves nothing, and a drag to the side leaves the height alone. A click
-// with the right button is for a point that an automation note changes.
+// in each direction does not count. So a tap moves nothing, and a drag to the side leaves the height alone. The arrow
+// keys move the point that was pressed last. A click with the right button is for one that an automation note changes.
 //
 // `KindOfEffect` is one such as Delay, and `points` are all that the picture has.
 template <typename KindOfEffect, typename NameOfPoint, NameOfPoint... points>
-class PointPicture : public juce::Component, public juce::SettableTooltipClient {
+class PointPicture : public PictureWithPoints {
 public:
     using Kind = KindOfEffect;
     using Point = NameOfPoint;
@@ -99,6 +99,7 @@ public:
             return;
         // On a Mac, a click with Ctrl counts as one with the right button.
         held.emplace(Held{event.source.getIndex(), event.mods.isPopupMenu(), *there, shown});
+        chosen = *there;
         turned.reset();
         escape.pressed();
         onGrab(*there);
@@ -158,11 +159,7 @@ public:
         if (count == 0)
             return;
         const auto point = turned->point;
-        if (std::exchange(lastTurned, point) != point) {
-            onGrab(point); // Held for no time at all, it ends the step to undo before this one.
-            onLetGo();
-        }
-        change(point, turnedBy(point, count));
+        changeByStep(point, turnedBy(point, count));
     }
 
 protected:
@@ -177,6 +174,7 @@ protected:
     virtual Hint hintOf(Point) const = 0;
     virtual Kind movedBy(Point, const Kind& before, juce::Point<float> distance) const = 0;
     virtual Kind turnedBy(Point, int notches) const = 0;
+    virtual Kind steppedBy(Point, juce::Point<int> way) const = 0; // By the arrow keys. One to the right or up is 1.
     virtual Kind usual() const { return {}; } // What a double-click brings back.
     // The first of the two effects, only that what the point stands for is as in the other.
     virtual Kind withPointOf(Point, Kind, const Kind& other) const = 0;
@@ -193,6 +191,8 @@ protected:
     void paintPoint(juce::Graphics& g, Point point, float radius, const juce::String& letter = {}) const
     {
         point::drawEmpty(g, placeOf(point), radius, letter);
+        if (point == chosen && hasKeyboardFocus(false))
+            point::drawRing(g, placeOf(point), true);
         if (isInNote(point))
             point::drawInNote(g, placeOf(point));
     }
@@ -233,6 +233,25 @@ private:
         return getParentComponent() == nullptr ? std::nullopt : pointAt(place);
     }
 
+    void stepBy(juce::Point<int> way) final
+    {
+        if (held)
+            return; // By a hand, which goes on from where it began.
+        beforeMove();
+        if (getParentComponent() == nullptr) // The effect is gone.
+            return;
+        changeByStep(chosen, steppedBy(chosen, way));
+    }
+
+    void changeByStep(Point point, const Kind& now)
+    {
+        if (std::exchange(lastStepped, point) != point) {
+            onGrab(point); // Held for no time at all, it ends the step to undo before this one.
+            onLetGo();
+        }
+        change(point, now);
+    }
+
     void change(Point point, const Kind& now)
     {
         if (std::exchange(shown, now) == now)
@@ -255,11 +274,12 @@ private:
     Kind shown;
     std::array<bool, allPoints.size()> inNote{};
 
+    Point chosen = allPoints.front(); // For the arrow keys.
     std::optional<Held> held;
     EscapeWhileHeld escape{*this, [this] { takeBack(); }};
     WheelNotches notches;
     std::optional<Turned> turned;
-    std::optional<Point> lastTurned; // By the wheel. Each point is a step to undo of its own.
+    std::optional<Point> lastStepped; // By the wheel or a key. Each point is a step to undo of its own.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PointPicture)
 };

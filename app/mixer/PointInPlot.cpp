@@ -1,6 +1,29 @@
 #include "PointInPlot.h"
 
-namespace iconsequence::mixer::point {
+namespace iconsequence::mixer {
+
+// A slider takes no arrow key with Shift and the like either.
+bool PictureWithPoints::keyPressed(const juce::KeyPress& key)
+{
+    const auto wayOf = [&key](int back, int on) {
+        return key == juce::KeyPress{on} ? 1 : key == juce::KeyPress{back} ? -1 : 0;
+    };
+    const juce::Point way{wayOf(juce::KeyPress::leftKey, juce::KeyPress::rightKey),
+                          wayOf(juce::KeyPress::downKey, juce::KeyPress::upKey)};
+    if (way.isOrigin())
+        return false;
+    stepBy(way);
+    return true;
+}
+
+namespace point {
+
+Effect stepped(Effect effect, const EffectSetting& setting, int steps)
+{
+    if (steps != 0) // Or one between two steps would go to the nearer of them.
+        setting.write(effect, juce::jlimit(setting.lowest, setting.highest, setting.read(effect) + steps));
+    return effect;
+}
 
 namespace {
 juce::Font fontOf(const WordsBeside::Word& word)
@@ -23,10 +46,11 @@ void drawCircle(juce::Graphics& g, juce::Point<float> middle, juce::Colour colou
     g.drawEllipse(circle.reduced(0.75f), look::size::outline);
 }
 
-void drawRing(juce::Graphics& g, juce::Point<float> middle)
+void drawRing(juce::Graphics& g, juce::Point<float> middle, bool hasKeyboard)
 {
-    g.setColour(look::colour::text.withMultipliedAlpha(0.6f));
-    g.drawEllipse(juce::Rectangle<float>{28, 28}.withCentre(middle), look::size::outline);
+    g.setColour(hasKeyboard ? look::colour::focus : look::colour::text.withMultipliedAlpha(0.6f));
+    g.drawEllipse(juce::Rectangle<float>{28, 28}.withCentre(middle),
+                  hasKeyboard ? look::size::focusRing : look::size::outline);
 }
 
 void drawInNote(juce::Graphics& g, juce::Point<float> middle)
@@ -75,4 +99,5 @@ void WordsBeside::paint(juce::Graphics& g) const
     }
 }
 
-} // namespace iconsequence::mixer::point
+} // namespace point
+} // namespace iconsequence::mixer

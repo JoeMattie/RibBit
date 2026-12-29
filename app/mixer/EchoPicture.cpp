@@ -190,6 +190,17 @@ Delay EchoPicture::turnedBy(Point point, int notches) const
     return delay;
 }
 
+// As on the screen. The echoes of the right side hang down from the middle, so there a key down makes them longer.
+Delay EchoPicture::steppedBy(Point point, juce::Point<int> way) const
+{
+    const int longer = isOfLeft(point) ? way.y : -way.y;
+    if (isRepeats(point))
+        return turnedBy(point, longer);
+    auto delay = turnedBy(point, way.x);
+    delay.volume = point::nearest<Volume>(delay.volume.value() + longer);
+    return delay;
+}
+
 void EchoPicture::paint(juce::Graphics& g)
 {
     const auto ground = plot();

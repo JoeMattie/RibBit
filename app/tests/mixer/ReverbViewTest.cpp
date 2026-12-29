@@ -253,6 +253,44 @@ TEST_CASE("the wheel over the first point changes Gap as over its slider, and a 
     CHECK(rig.effect() == with(10, 3000, 70));
 }
 
+TEST_CASE("after a press on a point of a reverb, the arrow keys move it by the steps of its sliders")
+{
+    ReverbRig rig{with(100, 3000)};
+    HiddenWindow window{rig.board()};
+    const auto pressAll = [&](std::initializer_list<int> keys) {
+        for (const int key : keys)
+            CHECK(window.getPeer()->handleKeyPress(juce::KeyPress{key}));
+        rig.deliverChanges();
+    };
+    using Key = juce::KeyPress;
+    window.clickAt(rig.picture(), rig.at(WavePoint::begin), 1000);
+    CHECK(rig.isRingAt(WavePoint::begin));
+    pressAll({Key::rightKey, Key::upKey, Key::upKey, Key::downKey});
+    CHECK(rig.effect() == with(101, 3000, 71));
+    window.clickAt(rig.picture(), rig.at(WavePoint::end), 3000);
+    CHECK(rig.isRingAt(WavePoint::end));
+    CHECK_FALSE(rig.isRingAt(WavePoint::begin));
+    pressAll({Key::leftKey, Key::upKey}); // It has no height of its own.
+    CHECK(rig.effect() == with(101, 2900, 71));
+
+    Hand{rig.picture()}.turnWheel(rig.at(WavePoint::begin), 1);
+    pressAll({Key::rightKey}); // It still moves the one that was pressed.
+    CHECK(rig.effect() == with(106, 3000, 71));
+    for (const auto& earlier : {with(106, 2900, 71), with(101, 2900, 71), with(101, 3000, 71), with(100, 3000)}) {
+        rig.undo();
+        CHECK(rig.effect() == earlier);
+    }
+}
+
+TEST_CASE("with Sync, an arrow key moves the first point of a reverb by a tenth of a step")
+{
+    ReverbRig rig{inSteps(20)};
+    HiddenWindow window{rig.board()};
+    window.clickAt(rig.picture(), rig.at(WavePoint::begin), 1000);
+    CHECK(window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::rightKey}));
+    CHECK(rig.effect() == inSteps(21));
+}
+
 TEST_CASE("the first point lets go when Sync gives it another place, and goes on when Length changes")
 {
     ReverbRig rig{with(100, 1800)};

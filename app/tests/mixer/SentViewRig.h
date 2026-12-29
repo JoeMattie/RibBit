@@ -7,6 +7,11 @@
 
 namespace iconsequence::test {
 
+inline juce::Image drawn(juce::Component& picture)
+{
+    return picture.createComponentSnapshot(picture.getLocalBounds());
+}
+
 // The mixer with one effect in FX 4 that tracks send to. Its large view shows a picture of this kind.
 template <typename Picture>
 struct SentViewRig : MixerRig {
@@ -64,6 +69,11 @@ struct SentViewRig : MixerRig {
         return *pictureIfOpen();
     }
     juce::Point<float> at(typename Picture::Point point) { return picture().placeOf(point); }
+    bool isRingAt(typename Picture::Point point) // That of the keyboard.
+    {
+        const auto place = (at(point) - juce::Point{14.0f, 0.0f}).toInt();
+        return isNear(drawn(picture()).getPixelAt(place.x, place.y), look::colour::focus);
+    }
 
     Song before; // With the note.
 };
@@ -74,11 +84,6 @@ inline std::vector<std::string> namesIn(const ControlChanges& changes)
     for (const auto& [name, value] : changes)
         names.push_back(name);
     return names;
-}
-
-inline juce::Image drawn(juce::Component& picture)
-{
-    return picture.createComponentSnapshot(picture.getLocalBounds());
 }
 
 inline bool isSameIn(juce::Rectangle<int> pixels, const juce::Image& one, const juce::Image& other)

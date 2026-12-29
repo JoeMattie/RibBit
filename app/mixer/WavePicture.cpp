@@ -235,6 +235,15 @@ Reverb WavePicture::turnedBy(Point point, int notches) const
     return withAmount(effect(), id, slider.read(effect()) + notches * slider.perNotch);
 }
 
+// By the steps of the sliders.
+Reverb WavePicture::steppedBy(Point point, juce::Point<int> way) const
+{
+    if (point == Point::end)
+        return std::get<Reverb>(point::stepped(effect(), sliderOfReverb("length_ms"), way.x));
+    const auto withGap = point::stepped(effect(), sliderOfReverb(gapThatCounts(effect())), way.x);
+    return std::get<Reverb>(point::stepped(withGap, sliderOfReverb("volume"), way.y));
+}
+
 void WavePicture::paint(juce::Graphics& g)
 {
     const auto ground = plot();
