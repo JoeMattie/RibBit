@@ -17,6 +17,8 @@ set(sources
     EqEffect.cpp
     ExtraDelay.cpp
     FilterEffect.cpp
+    FilterFollower.cpp
+    FilterWobble.cpp
     FuzzEffect.cpp
     Fuzzes.cpp
     GateEffect.cpp
@@ -61,6 +63,8 @@ set(tests
     tests/EqEffectTest.cpp
     tests/ExtraDelayTest.cpp
     tests/FilterEffectTest.cpp
+    tests/FilterFollowerTest.cpp
+    tests/FilterWobbleTest.cpp
     tests/FuzzEffectTest.cpp
     tests/GateEffectTest.cpp
     tests/GroupEffectsTest.cpp

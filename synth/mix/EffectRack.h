@@ -58,8 +58,8 @@ public:
     /// on Send get what is left. `earlier` is what each track still plays of the song before, and goes through the
     /// effects of that song. `place` is that of the first frame, for the pumpers and tremolos. No step may begin after
     /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). `sidechains` is for the
-    /// compressors, the pumpers and the gates. A track that has gone through a tube drive, a fuzz or a crusher comes to
-    /// them a few samples late, but not all tracks do, so nothing waits for that.
+    /// compressors, pumpers, gates and filters. A track that has gone through a tube drive, a fuzz or a crusher comes
+    /// to them a few samples late, but not all tracks do, so nothing waits for that.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         const HeardRack& wanted,
@@ -142,7 +142,7 @@ public:
         }
         /// `zeroDecibels` is the level that a person sees as 0 dB. For tracks, it is fullLevel.
         Passage(double sampleRate, float zeroDecibels)
-            : filter(sampleRate)
+            : filter(sampleRate, zeroDecibels)
             , eq(sampleRate)
             , compressor(sampleRate, zeroDecibels)
             , tubeDrive(sampleRate, zeroDecibels)
@@ -182,7 +182,7 @@ public:
                 || crusher.isAnyUsed();
         }
         /// See EffectRack::goesBySteps().
-        bool goesBySteps() const { return pumper.hasTracks() || tremolo.hasTracks(); }
+        bool goesBySteps() const { return pumper.hasTracks() || tremolo.hasTracks() || filter.goesByPlace(); }
         /// The other ones hold no sound.
         bool isSilent() const
         {
@@ -191,7 +191,8 @@ public:
         }
         bool isAtRest() const
         {
-            return isSilent() && compressor.isAtRest() && pumper.isAtRest() && gate.isAtRest() && tremolo.isAtRest();
+            return isSilent() && filter.isAtRest() && compressor.isAtRest() && pumper.isAtRest() && gate.isAtRest()
+                && tremolo.isAtRest();
         }
 
         FilterEffect filter;

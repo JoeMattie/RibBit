@@ -116,6 +116,10 @@ void EffectChain::letThrough(StereoBlock sound,
         framesLate += framesLateAfter(wanted[number]);
         if (onScreen.gates != nullptr)
             onScreen.gates->show(onScreenNumber, opening.most, opening.last);
+        if (onScreen.cutoffs != nullptr) {
+            const float cutoff = place.passage.filter.cutoffNow();
+            onScreen.cutoffs->show(onScreenNumber, cutoff, cutoff);
+        }
         follow(place, wanted[number]);
         if (looksForPlayed && makesEchoes(wanted[number])) {
             std::ranges::fill(playedHere, 0.0f);

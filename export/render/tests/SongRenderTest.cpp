@@ -361,6 +361,57 @@ TEST_CASE("a render has every sample of playback through a pumper or a tremolo, 
     CHECK(sound != dry);
 }
 
+TEST_CASE("a render has every sample of playback through a filter with Wobble or Follow")
+{
+    Song song = heldNoteSong(1000);
+    song.shuffle = Shuffle{40};
+    TrackFilter filter{.wobble = Wobble{80}, .shape = TrackFilter::Shape::random, .steps = WobbleSteps{1}};
+    song.effects.fill(NoEffect{});
+    song.tracks[0].sends[0] = Volume{100};
+    SUBCASE("in the rack") { song.effects[0] = filter; }
+    SUBCASE("on Master, without Sync")
+    {
+        filter.sync = false;
+        song.masterEffects[0] = filter;
+    }
+    SUBCASE("in the rack, with Follow") { song.effects[0] = TrackFilter{.follow = Follow{100}}; }
+    checkEndMatchesPlayback(song, 48000);
+}
+
+TEST_CASE("a position that is exported alone has the part of a long sweep that it has in the song")
+{
+    Song song = songWithFourPatterns();
+    song.instruments[0].controls = {{"waveform", std::string("square")}, {"sustain", 100.0}};
+    song.order = inFirstRow({patternWithNumber(0), patternWithNumber(1), patternWithNumber(2)});
+    slotIn(song, 2, {0, 0}) = Note{};
+    song.effects.fill(NoEffect{});
+    song.effects[0] =
+        TrackFilter{.wobble = Wobble{100}, .shape = TrackFilter::Shape::ramp, .steps = WobbleSteps{128}};
+    song.tracks[0].sends[0] = Volume{100};
+    const auto soundOf = [&](std::optional<PositionRange> positions) {
+        std::vector<float> left;
+        const Status status = renderSong(song,
+            {.sampleRate = 48000, .longestTailSeconds = 0, .positions = positions}, [&](StereoBlock block) -> Status {
+                left.insert(left.end(), block.left.begin(), block.left.end());
+                return Done{};
+            });
+        REQUIRE(status.ok());
+        return left;
+    };
+    const std::vector<float> whole = soundOf({});
+    const std::vector<float> alone = soundOf(PositionRange{2, 2});
+    constexpr std::size_t length = stepCount * 6000;
+    REQUIRE(whole.size() == 3 * length);
+    REQUIRE(alone.size() == length);
+    float loudest = 0, difference = 0;
+    for (std::size_t frame = 0; frame < length; ++frame) {
+        loudest = std::max(loudest, std::abs(alone[frame]));
+        difference = std::max(difference, std::abs(alone[frame] - whole[2 * length + frame]));
+    }
+    CHECK(loudest > 0.01f);
+    CHECK(difference < 0.001f * loudest);
+}
+
 TEST_CASE("a render has every sample of playback through a gate, and does not wait until that is shut")
 {
     const Song dry = shortNoteInLastBlock();

@@ -184,6 +184,8 @@ public:
     void showGatesTo(WatchedPlaces& watched) { watchedGates = &watched; }
     /// And for how loud the sound is that goes into each effect with a picture of it.
     void showLoudnessInTo(WatchedPlaces& watched) { watchedLoudnessIn = &watched; }
+    /// And for where the cutoff of each filter stands.
+    void showCutoffsTo(WatchedPlaces& watched) { watchedCutoffs = &watched; }
     /// And for how loud the sound is that goes into each delay.
     void showDelaysTo(WatchedDelays& watched) { watchedDelays = &watched; }
     /// And for what the tracks send to the delay or the reverb that is on screen.
@@ -276,7 +278,7 @@ private:
         std::uint64_t lastCommand,
         const std::optional<ClicksApart>& clicks);
     bool followAutomation(const PlayableSong& song, int frameCount, bool stepHasBegun);
-    std::optional<PlaceInPattern> placeSince(const Song& song, int framesAgo) const;
+    std::optional<PlaceInPattern> placeSince(const PlayableSong& song, int framesAgo) const;
     MixSettings mixToHear(const PlayableSong& song, int frameCount, bool isAutomated);
     SidechainNotes notesFor(const MixSettings& settings, const Song& song, int frameCount);
     WatchedPlaces* compressorsToShow() const;
@@ -301,6 +303,7 @@ private:
     WatchedPlaces* watchedReverbs = nullptr;
     WatchedPlaces* watchedGates = nullptr;
     WatchedPlaces* watchedLoudnessIn = nullptr;
+    WatchedPlaces* watchedCutoffs = nullptr;
     WatchedDelays* watchedDelays = nullptr;
     WatchedSends* watchedSends = nullptr;
     WatchedRounds* watchedRounds = nullptr;

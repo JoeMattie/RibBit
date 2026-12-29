@@ -326,7 +326,8 @@ TEST_CASE("a song with a filter opens, and is written back as it is, with each t
         const OpenedSong song = opened(text);
         CHECK_FALSE(song.report.keepOriginal());
         CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
-        CHECK(song.song.effects[7] == Effect{TrackFilter{type, Cutoff{2345}, Resonance{67}, FilterGain{0}, false}});
+        CHECK(song.song.effects[7]
+            == Effect{TrackFilter{.type = type, .cutoff = Cutoff{2345}, .resonance = Resonance{67}, .isOn = false}});
     }
 }
 
@@ -351,7 +352,8 @@ TEST_CASE("the settings of a filter that another program has written wrong are r
         CHECK(song.song.effects[7] == Effect{expected});
         CHECK(song.report.repairs.kept() == Lines{"FX 8: " + name});
     };
-    const TrackFilter good{TrackFilter::Type::band, Cutoff{2345}, Resonance{67}, FilterGain{0}, false};
+    const TrackFilter good{
+        .type = TrackFilter::Type::band, .cutoff = Cutoff{2345}, .resonance = Resonance{67}, .isOn = false};
     TrackFilter usualType = good;
     usualType.type = TrackFilter::Type::low;
     check("\"type\": \"band\"", "\"type\": \"comb\"", "type", usualType);
@@ -366,6 +368,25 @@ TEST_CASE("the settings of a filter that another program has written wrong are r
     loudest.gain = FilterGain{FilterGain::highest};
     check("\"resonance\": 67", "\"resonance\": 67, \"gain\": 30", "gain", loudest);
     check("\"resonance\": 67", "\"resonance\": 67, \"gain\": \"loud\"", "gain", good);
+    check("\"resonance\": 67", "\"resonance\": 67, \"slope\": 36", "slope", good);
+    check("\"resonance\": 67", "\"resonance\": 67, \"slope\": \"steep\"", "slope", good);
+    TrackFilter wobbling = good;
+    wobbling.wobble = Wobble{Wobble::lowest};
+    check("\"resonance\": 67", "\"resonance\": 67, \"wobble\": -101", "wobble", wobbling);
+    check("\"resonance\": 67", "\"resonance\": 67, \"shape\": \"saw\"", "shape", good);
+    check("\"resonance\": 67", "\"resonance\": 67, \"sync\": 1", "sync", good);
+    TrackFilter slow = good;
+    slow.steps = WobbleSteps{128};
+    check("\"resonance\": 67", "\"resonance\": 67, \"speed_steps\": 200", "speed_steps", slow);
+    TrackFilter slowest = good;
+    slowest.speed = WobbleSpeed{WobbleSpeed::lowest};
+    check("\"resonance\": 67", "\"resonance\": 67, \"speed_hz\": 0", "speed_hz", slowest);
+    TrackFilter following = good;
+    following.follow = Follow{100};
+    check("\"resonance\": 67", "\"resonance\": 67, \"follow\": 200", "follow", following);
+    TrackFilter listening = good;
+    listening.sidechain = Sidechain{trackCount};
+    check("\"resonance\": 67", "\"resonance\": 67, \"sidechain\": 17", "sidechain", listening);
 }
 
 TEST_CASE("an effect gets a newer number only for what older apps do not know of it, wherever it stands")
@@ -376,12 +397,13 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     CHECK(std::min({duckVersion, pingPongVersion, tapeVersion, pumperSidechainVersion, pumperBassVersion,
               shimmerVersion})
         > sidechainVersion);
-    CHECK(std::min(gateRangeVersion, gateSidechainVersion)
+    CHECK(std::min({gateRangeVersion, gateSidechainVersion, filterSlopeVersion, filterWobbleVersion,
+              filterFollowVersion})
         > std::max({automatedSidechainVersion, pumperBassVersion, tapeVersion, partsOfStepVersion}));
     CHECK(songFile.version
         >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion, duckVersion, pingPongVersion,
             tapeVersion, pumperSidechainVersion, pumperBassVersion, gateRangeVersion, gateSidechainVersion,
-            shimmerVersion}));
+            shimmerVersion, filterSlopeVersion, filterWobbleVersion, filterFollowVersion}));
     const auto check = [](const Effect& effect, int number, bool isNew) {
         const Song plain = opened(test::sampleSong()).song;
         for (int rack = 0; rack < 3; ++rack) {
@@ -399,6 +421,19 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     };
     check(TrackFilter{.gain = FilterGain{1}}, filterGainVersion, true);
     check(TrackFilter{}, filterGainVersion, false);
+    check(TrackFilter{.slope = TrackFilter::Slope::of24}, filterSlopeVersion, true);
+    check(TrackFilter{.gain = FilterGain{1}}, filterSlopeVersion, false);
+    check(TrackFilter{.wobble = Wobble{-1}}, filterWobbleVersion, true);
+    for (const auto shape : {TrackFilter::Shape::ramp, TrackFilter::Shape::square, TrackFilter::Shape::random})
+        check(TrackFilter{.shape = shape}, filterWobbleVersion, true);
+    check(TrackFilter{.sync = false}, filterWobbleVersion, true);
+    check(TrackFilter{.speed = WobbleSpeed{777}}, filterWobbleVersion, true);
+    for (int place = 0; place < WobbleSteps::count; ++place) {
+        const WobbleSteps steps = WobbleSteps::at(place);
+        check(TrackFilter{.steps = steps}, filterWobbleVersion, steps != WobbleSteps{4});
+    }
+    check(TrackFilter{.follow = Follow{-1}}, filterFollowVersion, true);
+    check(TrackFilter{.sidechain = Sidechain{1}}, filterFollowVersion, true);
     check(TubeDrive{.volume = TubeDriveVolume{25}}, louderTubeDriveVersion, true);
     check(TubeDrive{.volume = TubeDriveVolume{24}}, louderTubeDriveVersion, false);
     check(Compressor{.mix = CompressorMix{99}}, sidechainVersion, true);
@@ -619,6 +654,22 @@ TEST_CASE("each tenth of a hertz of a pumper comes back from the file as it was"
     for (int tenths = PumperSpeed::lowest; tenths <= PumperSpeed::highest; ++tenths) {
         song.effects[7] = Pumper{.sync = tenths % 2 == 0, .speed = PumperSpeed{tenths}};
         const OpenedSong again = opened(textOfSong(song));
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("each Follow and each Sidechain of a filter comes back from the file, which has them only when they are set")
+{
+    Song song = opened(test::songWithFilter()).song;
+    for (int percent = Follow::lowest; percent <= Follow::highest; ++percent) {
+        CAPTURE(percent);
+        const int track = (percent + 100) % (trackCount + 1);
+        song.effects[7] = TrackFilter{.follow = Follow{percent}, .sidechain = Sidechain{track}};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, "\"follow\"") == (percent != 0));
+        CHECK(has(text, "\"sidechain\"") == (track > 0));
+        const OpenedSong again = opened(text);
         CHECK_FALSE(again.report.keepOriginal());
         CHECK(again.song == song);
     }

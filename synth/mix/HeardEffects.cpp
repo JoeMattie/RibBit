@@ -40,8 +40,8 @@ void writeTo(Value& setting, HeardValue value)
 {
     if constexpr (std::is_same_v<Value, HeardValue>)
         setting = {value.now / partsInOne, value.slides};
-    else if constexpr (std::is_same_v<Value, StepLength>)
-        setting = StepLength::at(static_cast<int>(value.now));
+    else if constexpr (requires { Value::at(0); }) // A time in steps, by its place in the list.
+        setting = Value::at(static_cast<int>(value.now));
     else // A switch, a choice or the number of a track.
         setting = static_cast<Value>(static_cast<int>(value.now));
 }
@@ -249,6 +249,14 @@ HeardFilter asHeard(const TrackFilter& filter)
         .cutoff = valueOf(filter.cutoff),
         .resonance = valueOf(filter.resonance),
         .gain = halvesOf(filter.gain),
+        .slope = filter.slope,
+        .wobble = valueOf(filter.wobble),
+        .shape = filter.shape,
+        .sync = filter.sync,
+        .steps = filter.steps,
+        .speed = {static_cast<float>(filter.speed.value()) / 100},
+        .follow = valueOf(filter.follow),
+        .sidechain = filter.sidechain,
         .isOn = filter.isOn};
 }
 

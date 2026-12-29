@@ -212,7 +212,10 @@ std::set<int> valuesAtSomeTime(const Song& song, int place, std::string_view set
 /// Whether the effect in this place goes by how loud all is that goes through it, as long as it has no Sidechain.
 bool hearsWhatGoesThrough(const Song& song, int place)
 {
-    return std::holds_alternative<Compressor>(effectAt(song, place));
+    const Effect& effect = effectAt(song, place);
+    const auto* filter = std::get_if<TrackFilter>(&effect);
+    return std::holds_alternative<Compressor>(effect)
+        || (filter != nullptr && valuesAtSomeTime(song, place, "follow", filter->follow.value()) != std::set{0});
 }
 
 /// For each place, the Sidechains that the effect there has at some time in the song. 0 is for what goes through it.
@@ -223,12 +226,14 @@ Sidechains sidechainsIn(const Song& song)
 {
     Sidechains all;
     for (int place = 0; place < allEffectPlaceCount; ++place) {
-        const Sidechain* inSong = sidechainOf(effectAt(song, place));
-        if (inSong == nullptr)
+        const Effect& effect = effectAt(song, place);
+        const Sidechain* inSong = sidechainOf(effect);
+        const bool hearsAll = hearsWhatGoesThrough(song, place);
+        if (inSong == nullptr || (std::holds_alternative<TrackFilter>(effect) && !hearsAll)) // One without Follow.
             continue;
         auto& found = all[static_cast<std::size_t>(place)];
         found = valuesAtSomeTime(song, place, "sidechain", inSong->value());
-        if (!hearsWhatGoesThrough(song, place))
+        if (!hearsAll)
             found.erase(0);
     }
     return all;

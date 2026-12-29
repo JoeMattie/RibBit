@@ -269,6 +269,12 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .cutoff = Cutoff(dice.from(Cutoff::lowest, Cutoff::highest)),
                 .resonance = Resonance(dice.from(Resonance::lowest, Resonance::highest)),
                 .gain = FilterGain(dice.from(FilterGain::lowest, FilterGain::highest)),
+                .slope = static_cast<TrackFilter::Slope>(dice.from(0, 1)),
+                .wobble = Wobble(dice.from(Wobble::lowest, Wobble::highest)),
+                .shape = static_cast<TrackFilter::Shape>(dice.from(0, 3)),
+                .sync = dice.oneIn(2),
+                .steps = WobbleSteps::at(dice.from(0, WobbleSteps::count - 1)),
+                .speed = WobbleSpeed(dice.from(WobbleSpeed::lowest, WobbleSpeed::highest)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Compressor{
