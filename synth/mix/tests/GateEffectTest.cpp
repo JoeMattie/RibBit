@@ -491,6 +491,17 @@ TEST_CASE("a broken sample stays alone")
     for (std::size_t side = 0; side < 4; ++side)
         after[side * frames + place] = 0;
     CHECK(after == soundWith(0));
+
+    const auto whileItShuts = [&](float sample) {
+        Sound sound = oneAfterTheOther(steady(-3, 0.1), steady(-40, 0.2));
+        sound[place + 2400] = sample;
+        return afterwards(sound, Settings{.release{200}});
+    };
+    after = whileItShuts(broken);
+    CHECK(std::isfinite(after[place + 2400]));
+    CHECK((after[place + 2400] == 0 || std::isfinite(broken)));
+    after[place + 2400] = 0;
+    CHECK(after == whileItShuts(0));
 }
 
 TEST_CASE("a setting outside of its range counts as the end of the range")

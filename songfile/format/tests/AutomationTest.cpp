@@ -172,10 +172,15 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         CAPTURE(control.setting);
         const std::string name = "effect.8." + std::string(control.kind) + "." + std::string(control.setting);
         const int numberOfAmount = control.kind == "eq" ? automatedBandsVersion : automatedSettingsVersion;
-        const int numberOfChange = control.words.empty() ? numberOfAmount : automatedSwitchesVersion;
-        const int numberOfPumper = control.kind == "pumper" ? pumperVersion : numberOfChange;
-        const int numberOfDrive = control.kind == "tube_drive" ? tubeDriveVersion : numberOfPumper;
-        const int wanted = control.kind == "maximizer" ? maximizerVersion : numberOfDrive;
+        int wanted = control.words.empty() ? numberOfAmount : automatedSwitchesVersion;
+        if (control.kind == "pumper")
+            wanted = pumperVersion;
+        if (control.kind == "tube_drive")
+            wanted = tubeDriveVersion;
+        if (control.kind == "gate")
+            wanted = gateVersion;
+        if (control.kind == "maximizer")
+            wanted = maximizerVersion;
         CHECK(numberOf(name, control.stored(control.highest)) == wanted);
     }
     CHECK(numberOf("effect.8.eq.band.6.gain", UnknownValue{"5"}) == automationVersion);
@@ -286,6 +291,8 @@ TEST_CASE("wrong values are moved into range, and a change that makes no sense i
              {R"("effect.3.eq.band.2.gain": -3.3)", {{"effect.3.eq.band.2.gain", -3.5}}},
              {R"("effect.3.eq.band.5.q": 0.1)", {{"effect.3.eq.band.5.q", 0.3}}},
              {R"("effect.3.eq.band.2.gain": "bell")", {}},
+             {R"("effect.3.gate.threshold": -60.6)", {{"effect.3.gate.threshold", -60.0}}},
+             {R"("effect.3.gate.hold_ms": 5)", {{"effect.3.gate.hold_ms", 10.0}}},
              {R"("effect.3.delay.left": "2_steps")", {}},
              {R"("effect.3.filter.on": 1)", {}},
              {R"("instrument.1.cutoff": "loud")", {}},
