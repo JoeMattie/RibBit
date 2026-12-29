@@ -204,6 +204,27 @@ TEST_CASE("the metronome and half speed count for both songs, also for one that 
     }
 }
 
+TEST_CASE("the direction counts for both songs, also for one that opens later")
+{
+    const Song silent = makeNewSong();
+    Rig rig(silent);
+    CHECK(rig.engine.setDirection(PlayDirection::backwards));
+    rig.openSecond(silent);
+    for (const auto& [direction, next] : {std::pair{PlayDirection::backwards, 4}, {PlayDirection::forwards, 6}}) {
+        CHECK(rig.engine.setDirection(direction));
+        for (const bool isSecond : {true, false}) {
+            CAPTURE(next);
+            CAPTURE(isSecond);
+            rig.engine.play({0, 5});
+            rig.sound.hear(rig.engine, blocksInStep);
+            CHECK(rig.engine.playhead().position.step == next);
+            rig.engine.stop();
+            rig.sound.hear(rig.engine);
+            rig.engine.changeSongs();
+        }
+    }
+}
+
 TEST_CASE("the meters show the song in view, and after a change only what it has sounded like since then")
 {
     const Song song = songWithNotes(40);

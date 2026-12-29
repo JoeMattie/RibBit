@@ -33,7 +33,8 @@ struct ColourRule {
 // gradient on a pattern, which is worked out from the colour of its notes.
 //
 // Two rules keep the app readable for everyone:
-//  1. Text on any surface has a contrast of at least 7:1, on `automation` 6.9:1, and on a lit MUTE 4.5:1 (tested).
+//  1. Text on any surface has a contrast of at least 7:1, on `automation` 6.9:1, and on a lit MUTE and `groupOutline`
+//     4.5:1 (tested).
 //     Notes and instrument colours have rules of their own: `textOnNote` and `textOn`.
 //  2. Colour never carries meaning alone. Pair it with a label, shape or fill.
 struct Skin {
@@ -58,6 +59,11 @@ struct Skin {
     juce::Colour textOnMute{0xff0a0303};
     juce::Colour soloOn{0xffffe83b}; // Only for SOLO
     juce::Colour textOnSolo{0xff0a0303};
+    // The outline around each four tracks, which is also the ground of their strip together. A lit MUTE on it is nearer
+    // to the words, because `muteOn` would hardly stand out there.
+    juce::Colour groupOutline = panel.interpolatedWith(outline, 0.73f);
+    juce::Colour muteOnGroup = muteOn.interpolatedWith(text, 0.33f);
+    juce::Colour textOnMuteOnGroup = textOnMute;
     juce::Colour mixerGreen = ribbitGreen; // The edge of the button, and two of its faders
     juce::Colour mixerPink{0xffff4b7d};    // These two only for the other faders
     juce::Colour mixerWhite{0xffe8edf2};

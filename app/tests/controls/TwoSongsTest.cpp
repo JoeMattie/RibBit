@@ -262,6 +262,23 @@ TEST_CASE("the page goes to the column that is heard when its song comes back, i
     CHECK(workspace.shownPlace() == expected);
 }
 
+TEST_CASE("with Reverse on, Play takes over with the pattern on screen, also from step 1 of the other song")
+{
+    TwoSongs rig;
+    Workspace& workspace = rig.workspace;
+    workspace.setReversed(true);
+    workspace.togglePlay();
+    rig.playStepByStep(3);
+    rig.change();
+    rig.run(1000);
+    REQUIRE(workspace.playhead().step == 0);
+    REQUIRE(workspace.shownPlace() == 0);
+    workspace.togglePlay();
+    rig.runSteps(1);
+    CHECK(workspace.isPlaying());
+    CHECK(workspace.playhead().place == 0);
+}
+
 TEST_CASE("Play in the song in view takes over at the end of the step that is heard")
 {
     TwoSongs rig;
