@@ -241,11 +241,37 @@ int MixerBoard::topOfName(int place) const
     return lineOfOutline + TrackStrip::aboveSends + aboveName;
 }
 
+juce::Rectangle<int> MixerBoard::areaOfName(int place) const
+{
+    return {0, topOfName(place), namesWidth, TrackStrip::sendStep - 3};
+}
+
+std::optional<int> MixerBoard::placeAt(juce::Point<int> point)
+{
+    for (int place = 0; place < effectPlaceCount; ++place)
+        if (isNameShown(place) && areaOfName(place).contains(point))
+            return place;
+    for (const auto rack : allRacks)
+        if (const auto* places = placesOf(rack))
+            if (const auto place = places->placeAt(places->getLocalPoint(this, point)))
+                return place;
+    return {};
+}
+
+void MixerBoard::showDrag(const DraggedEffect* effect)
+{
+    dragged = effect != nullptr ? std::optional{*effect} : std::nullopt;
+    for (const auto rack : allRacks)
+        if (auto* places = placesOf(rack))
+            places->showDrag(effect);
+    repaint(getLocalBounds().removeFromLeft(namesWidth));
+}
+
 void MixerBoard::placeLinks()
 {
     for (int place = 0; place < links.size(); ++place) {
-        links[place]->setVisible(areNamesLinks && (picture == nullptr || place == placeOfPicture));
-        links[place]->setBounds(0, topOfName(place), namesWidth, TrackStrip::sendStep - 3);
+        links[place]->setVisible(areNamesLinks && isNameShown(place));
+        links[place]->setBounds(areaOfName(place));
     }
     for (auto& [rack, link] : stripLinks) {
         const auto& strip = *stripOf(rack);
@@ -272,30 +298,44 @@ void MixerBoard::paint(juce::Graphics& g)
     g.drawText("Track", 0, topOfOutlines() + lineOfOutline, namesWidth, TrackStrip::aboveSends - 1,
                juce::Justification::centredLeft, false);
 
-    const auto drawName = [&g](const juce::String& text, int y, int x = 0) {
-        const juce::Rectangle<int> row{0, y, namesWidth, TrackStrip::sendStep - 3};
-        g.drawText(text, row.withTrimmedLeft(x), juce::Justification::centredLeft, false);
-    };
-    for (int place = 0; place < effectPlaceCount; ++place) {
-        if (picture != nullptr && place != placeOfPicture)
-            continue;
-        constexpr int widthOfNumber = 29;
-        const int y = topOfName(place);
-        const auto& effect = shownEffects[static_cast<size_t>(place)];
-        const auto name = shortNameOf(effect);
-        g.setColour(isSwitchedOn(effect) ? look::colour::text : look::colour::outline);
-        g.setFont(look::font::label().boldened());
-        drawName(nameOfPlace(place), y);
-        g.setFont(look::font::label());
-        drawName(name.isEmpty() ? "empty" : isSwitchedOn(effect) ? name : "off", y, widthOfNumber);
-    }
+    for (int place = 0; place < effectPlaceCount; ++place)
+        if (isNameShown(place))
+            drawName(g, place);
     if (picture != nullptr && rackOf(placeOfPicture) != Rack::tracks) {
         g.setColour(look::colour::text);
         g.setFont(look::font::label().boldened());
-        drawName(shortNameOfPlace(placeOfPicture), topOfName(placeOfPicture));
+        g.drawText(shortNameOfPlace(placeOfPicture), areaOfName(placeOfPicture), juce::Justification::centredLeft,
+                   false);
     }
     for (int row = 0; row < groups.size(); ++row)
         drawOutline(g, row);
+}
+
+void MixerBoard::drawName(juce::Graphics& g, int place) const
+{
+    using Role = DraggedEffect::Role;
+    constexpr int widthOfNumber = 29, aroundName = 3;
+    const auto role = dragged ? dragged->roleOf(place) : Role::none;
+    const bool canTake = role == Role::canTake || role == Role::below;
+    auto area = areaOfName(place);
+    if (canTake) {
+        const auto box = area.withTrimmedRight(1).toFloat().reduced(look::size::outline / 2);
+        g.setColour(role == Role::below ? look::colour::boxFill : look::colour::panel);
+        g.fillRoundedRectangle(box, look::size::corner / 2);
+        g.setColour(look::colour::active);
+        g.drawRoundedRectangle(box, look::size::corner / 2, look::size::outline);
+        area.removeFromLeft(aroundName);
+    }
+    const auto& effect = shownEffects[static_cast<size_t>(place)];
+    const bool isLit = role == Role::below || isSwitchedOn(effect);
+    const auto shortName = shortNameOf(effect);
+    const auto name = role == Role::below ? dragged->name : shortName.isEmpty() ? "empty" : isLit ? shortName : "off";
+    g.setColour((isLit ? look::colour::text : look::colour::outline)
+                    .withMultipliedAlpha(role == Role::old ? alphaOfOldPlace : 1.0f));
+    g.setFont(look::font::label().boldened());
+    g.drawText(nameOfPlace(place), area, juce::Justification::centredLeft, false);
+    g.setFont(look::font::label());
+    g.drawText(name, area.withTrimmedLeft(widthOfNumber), juce::Justification::centredLeft, false);
 }
 
 void MixerBoard::drawOutline(juce::Graphics& g, int row) const

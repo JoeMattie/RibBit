@@ -86,8 +86,9 @@ TEST_CASE("what is no touch of an effect leaves the row as it is")
     rig.clickAt(rig.card(2), besideControls);
     REQUIRE(rig.shown() == "FX 2 Filter");
 
-    SUBCASE("a drag that slides the shelf")
+    SUBCASE("a swipe that slides the shelf")
     {
+        rig.shelf().isFinger = [](const auto&) { return true; };
         const int before = rig.shelf().position();
         rig.dragToTheLeft(rig.card(3), besideControls);
         CHECK(rig.shelf().position() > before);

@@ -13,6 +13,7 @@ public:
     void show(Rack);
     void focusChosen();
     std::function<void(Rack)> onChoose; // Also the one that is chosen already.
+    std::optional<Rack> rackAt(juce::Point<int>) const;
 
     void resized() override;
 

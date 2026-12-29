@@ -57,6 +57,14 @@ void RackChoice::focusChosen()
             button->grabKeyboardFocus();
 }
 
+std::optional<Rack> RackChoice::rackAt(juce::Point<int> point) const
+{
+    for (int number = 0; number < rackCount; ++number)
+        if (buttons[number]->getBounds().contains(point))
+            return racksInRows[static_cast<size_t>(number)];
+    return {};
+}
+
 int RackChoice::width()
 {
     return buttonsInRow * (widthOfButton + betweenButtons) - betweenButtons;
