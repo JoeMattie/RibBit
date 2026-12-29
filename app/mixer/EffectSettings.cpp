@@ -130,6 +130,37 @@ EffectSetting frequency(const char* id, const char* name, const char* explanatio
     return result;
 }
 
+// A frequency with Off below its lowest, for a member that is empty when it is off.
+template <auto member>
+EffectSetting frequencyOrOff(const char* id, const char* name, const char* explanation)
+{
+    using Kind = decltype(kindWith(member));
+    using Frequency = typename decltype(valueIn(member))::value_type;
+    using Scale = Notches<Frequency>;
+    EffectSetting result{
+        id,
+        name,
+        explanation,
+        0,
+        Scale::highest() + 1,
+        [](const Effect& effect) {
+            const auto& chosen = std::get<Kind>(effect).*member;
+            return chosen ? Scale::of(*chosen) + 1 : 0;
+        },
+        [](Effect& effect, int place) {
+            auto& chosen = std::get<Kind>(effect).*member;
+            chosen.reset();
+            if (place > 0)
+                chosen = Frequency{Scale::frequencyAt(place - 1)};
+        },
+        [](int place) { return place == 0 ? juce::String{"Off"} : hertzText(Scale::frequencyAt(place - 1)); }};
+    result.exactText = [](const Effect& effect) {
+        const auto& chosen = std::get<Kind>(effect).*member;
+        return chosen ? hertzText(chosen->value()) : juce::String{"Off"};
+    };
+    return result;
+}
+
 // In milliseconds, about equally far apart for the ear. Each slider has those between its own ends. A song from
 // elsewhere can have any other one.
 constexpr std::array allTimes{1,   2,   3,   4,   5,   6,   7,    8,    9,    10,   12,   14,   16,  18,
@@ -426,6 +457,22 @@ EffectSetting crusherRate()
             [](int place) { return hertzText(crusherHertz[static_cast<size_t>(place)]); }};
 }
 
+bool hasFewerSamples(const Effect& effect)
+{
+    return nearestCrusherHertz(std::get<Crusher>(effect).rate.value()) < CrusherRate::highest;
+}
+
+bool isCrushing(const Effect& effect)
+{
+    return std::get<Crusher>(effect).bits.value() < CrusherBits::highest || hasFewerSamples(effect);
+}
+
+EffectSetting onlyWhile(bool (*counts)(const Effect&), EffectSetting setting)
+{
+    setting.counts = counts;
+    return setting;
+}
+
 EffectKind crusher()
 {
     EffectKind result{
@@ -437,8 +484,20 @@ EffectKind crusher()
                                       "Rate of 48 kHz it stays as it was",
                                       [](int count) { return juce::String{count}; })}},
             {{crusherRate()}},
-            {{setting<&Crusher::tone>(
-                "tone", "Tone", "How bright the crushed sound is. At 100% it keeps all of its sharp edges", percent)}},
+            {{onlyWhile(hasFewerSamples,
+                        setting<&Crusher::jitter>("jitter", "Jitter",
+                                                  "Shakes the samples, so the false tones of a low Rate turn into a "
+                                                  "soft noise. With a Rate of 48 kHz it changes nothing",
+                                                  percent))}},
+            {{onlyWhile(isCrushing,
+                        setting<&Crusher::tone>(
+                            "tone", "Tone", "How bright the crushed sound is. At 100% it keeps all of its sharp edges",
+                            percent))}},
+            {{onlyWhile(isCrushing,
+                        frequencyOrOff<&Crusher::cleanBass>(
+                            "clean_bass", "Clean bass",
+                            "Everything below this stays as it was, so a bass or a kick keeps its weight. Off, the "
+                            "whole sound gets crushed"))}},
             {{setting<&Crusher::volume>(
                 "volume", "Volume", "How loud it comes out. Bits alone hardly makes it louder or quieter", gainText)}},
         },

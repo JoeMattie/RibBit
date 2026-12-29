@@ -34,7 +34,7 @@ const juce::StringArray compressorSettingNames{"Threshold", "Ratio", "Attack", "
 const juce::StringArray tubeDriveSettingNames{"Drive", "Tone", "Volume"};
 const juce::StringArray ampSettingNames{"Gain", "Bass", "Mid", "Treble", "Volume"};
 const juce::StringArray fuzzSettingNames{"Drive", "Fuzz", "Tone", "Volume"};
-const juce::StringArray crusherSettingNames{"Bits", "Rate", "Tone", "Volume"};
+const juce::StringArray crusherSettingNames{"Bits", "Rate", "Jitter", "Tone", "Clean bass", "Volume"};
 const juce::StringArray pumperSettingNames{"Depth", "Attack", "Hold", "Release", "Shape", "Shift"}; // Beside Speed.
 const juce::StringArray gateSettingNames{"Threshold", "Attack", "Hold", "Release"};
 const juce::StringArray tremoloSettingNames{"Speed", "Depth", "Shape", "Stereo"};
@@ -730,7 +730,7 @@ TEST_CASE("a crusher from the list of the plus has its usual settings, and Undo 
         CHECK(rig.isShown(rig.setting(6, name, "Crusher")));
         texts.add(textOf(rig.setting(6, name, "Crusher")));
     }
-    CHECK(texts.joinIntoString(", ") == "4, 8 kHz, 70%, 0.0 dB");
+    CHECK(texts.joinIntoString(", ") == "4, 8 kHz, 0%, 70%, Off, 0.0 dB");
 
     rig.app.workspace.undo();
     rig.deliverChanges();
@@ -742,7 +742,12 @@ TEST_CASE("a crusher from the list of the plus has its usual settings, and Undo 
 TEST_CASE("each setting of a crusher changes only what it is called, and one drag is one step to undo")
 {
     EffectsRig rig;
-    const Crusher before{CrusherBits{6}, CrusherRate{11000}, CrusherTone{30}, CrusherVolume{-5}};
+    const Crusher before{.bits = CrusherBits{6},
+                         .rate = CrusherRate{11000},
+                         .jitter = CrusherJitter{20},
+                         .tone = CrusherTone{30},
+                         .cleanBass = CrusherBass{120},
+                         .volume = CrusherVolume{-5}};
     REQUIRE(rig.app.workspace.change(setEffect(0, before)));
     rig.deliverChanges();
     const auto check = [&](const juce::String& name, float way, const juce::String& text, const Crusher& expected) {
@@ -769,8 +774,16 @@ TEST_CASE("each setting of a crusher changes only what it is called, and one dra
     expected.rate = CrusherRate{1000};
     check("Rate", down, "1 kHz", expected);
     expected = before;
+    expected.jitter = CrusherJitter{100};
+    check("Jitter", up, "100%", expected);
+    expected = before;
     expected.tone = CrusherTone{100};
     check("Tone", up, "100%", expected);
+    expected = before;
+    expected.cleanBass = CrusherBass{500};
+    check("Clean bass", up, "500 Hz", expected);
+    expected.cleanBass = {};
+    check("Clean bass", down, "Off", expected);
     expected = before;
     expected.volume = CrusherVolume{48};
     check("Volume", up, "+24.0 dB", expected);
@@ -796,6 +809,51 @@ TEST_CASE("Rate of a crusher goes through round values, and shows the one that s
         rig.deliverChanges();
         CHECK(textOf(rate) == text);
         CHECK(rig.effect(2) == Effect{Crusher{.rate = CrusherRate{hertz}}});
+    }
+}
+
+TEST_CASE("Clean bass of a crusher goes from Off to its lowest, and shows a value between two steps as it is")
+{
+    EffectsRig rig;
+    REQUIRE(rig.app.workspace.change(setEffect(1, Crusher{})));
+    rig.deliverChanges();
+    auto& cleanBass = rig.setting(2, "Clean bass", "Crusher");
+    const auto isNow = [&](std::optional<CrusherBass> expected, const char* text) {
+        CHECK(rig.effect(2) == Effect{Crusher{.cleanBass = expected}});
+        CHECK(textOf(cleanBass) == text);
+    };
+    FaderMouse mouse{cleanBass};
+    mouse.turnWheel(1);
+    rig.deliverChanges();
+    isNow(CrusherBass{60}, "60 Hz");
+    mouse.turnWheel(-1);
+    rig.deliverChanges();
+    isNow({}, "Off");
+    REQUIRE(rig.app.workspace.change(setEffect(1, Crusher{.cleanBass = CrusherBass{123}}))); // From another program.
+    rig.deliverChanges();
+    isNow(CrusherBass{123}, "123 Hz");
+}
+
+TEST_CASE("a setting of a crusher is grey while it changes nothing, and has its amount when it counts again")
+{
+    EffectsRig rig;
+    struct Case {
+        int bits, hertz;
+        const char* grey;
+    };
+    for (const auto& [bits, hertz, grey] : {Case{16, 48000, "Jitter, Tone, Clean bass"}, Case{4, 48000, "Jitter"},
+                                            Case{16, 45000, ""}, Case{4, 8000, ""}}) {
+        CAPTURE(bits);
+        CAPTURE(hertz);
+        const Crusher crusher{.bits = CrusherBits{bits}, .rate = CrusherRate{hertz}, .jitter = CrusherJitter{40}};
+        REQUIRE(rig.app.workspace.change(setEffect(1, crusher)));
+        rig.deliverChanges();
+        juce::StringArray found;
+        for (const auto& name : crusherSettingNames)
+            if (!rig.setting(2, name, "Crusher").isEnabled())
+                found.add(name);
+        CHECK(found.joinIntoString(", ") == grey);
+        CHECK(textOf(rig.setting(2, "Jitter", "Crusher")) == "40%");
     }
 }
 

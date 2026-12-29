@@ -488,8 +488,11 @@ TEST_CASE("pictures of the pedal of the crusher, with little and with much crush
     test::Rig rig;
     PageView page{rig.model};
     REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
-    const Crusher little{.bits = CrusherBits{12}, .rate = CrusherRate{24000}, .tone = CrusherTone{100}};
-    const Crusher much{.bits = CrusherBits{1}, .rate = CrusherRate{1500}, .volume = CrusherVolume{-9}};
+    const Crusher little{
+        .bits = CrusherBits{12}, .rate = CrusherRate{24000}, .tone = CrusherTone{100}, .cleanBass = CrusherBass{120}};
+    const Crusher much{
+        .bits = CrusherBits{1}, .rate = CrusherRate{1500}, .jitter = CrusherJitter{60}, .volume = CrusherVolume{-9}};
+    const Crusher none{.bits = CrusherBits{16}, .rate = CrusherRate{48000}};
     for (const auto& command :
          {setEffect(0, Crusher{}), setEffect(1, Reverb{}), setSend(0, 0, Volume{100}), setSend(4, 0, Volume{60})})
         REQUIRE(rig.app.workspace.change(command));
@@ -500,7 +503,7 @@ TEST_CASE("pictures of the pedal of the crusher, with little and with much crush
     auto off = much;
     off.isOn = false;
     for (const auto& [name, crusher] :
-         {std::pair{"as-new", Crusher{}}, {"little", little}, {"much", much}, {"off", off}}) {
+         {std::pair{"as-new", Crusher{}}, {"none", none}, {"little", little}, {"much", much}, {"off", off}}) {
         REQUIRE(rig.app.workspace.change(setEffect(0, crusher)));
         test::deliverMessages();
         keepToLookAt(card, "crusher-alone-" + juce::String(name), 4.0f);

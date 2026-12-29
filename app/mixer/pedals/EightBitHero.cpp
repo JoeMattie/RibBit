@@ -3,17 +3,12 @@
 #include <PedalData.h>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 
 namespace iconsequence::mixer {
 
 namespace {
 const juce::Rectangle consoleGlass{24, 12, 100, 46};
-
-// The slots of the body, from left to right. Each row of the effect in effectKinds() stands in one of them.
-enum class ConsoleSlot { bits, rate, jitter, tone, cleanBass, volume };
-constexpr std::array slotsInUse{ConsoleSlot::bits, ConsoleSlot::rate, ConsoleSlot::tone, ConsoleSlot::volume};
 
 juce::Image crushed(const juce::Image& scene, const CrushedScreen& how)
 {
@@ -94,9 +89,9 @@ std::shared_ptr<const PedalDesign> eightBitHero()
         .footSwitch = {47, 84.5f},
         .lamp = {79, 84.5f},
     };
-    for (const auto slot : slotsInUse) {
+    for (int slot = 0; slot < 6; ++slot) {
         constexpr int first = 128, width = 60;
-        const juce::Rectangle field{first + width * static_cast<int>(slot), 0, width, 107};
+        const juce::Rectangle field{first + width * slot, 0, width, 107};
         const auto middle = static_cast<float>(field.getCentreX());
         design.sliders.push_back({.field = field,
                                   .lowest = {middle, 65.43f},

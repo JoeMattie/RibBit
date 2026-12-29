@@ -2305,7 +2305,11 @@ TEST_CASE("the screen of the crusher is drawn again only when its picture change
     };
     auto crusher = ConsoleRig::crusherOf(4, 8500);
     CHECK_FALSE(isDrawnFor(crusher)); // The squares are as large as they were.
+    crusher.jitter = CrusherJitter{50};
+    CHECK_FALSE(isDrawnFor(crusher));
     crusher.tone = CrusherTone{20};
+    CHECK_FALSE(isDrawnFor(crusher));
+    crusher.cleanBass = CrusherBass{120};
     CHECK_FALSE(isDrawnFor(crusher));
     crusher.volume = CrusherVolume{6};
     CHECK_FALSE(isDrawnFor(crusher));

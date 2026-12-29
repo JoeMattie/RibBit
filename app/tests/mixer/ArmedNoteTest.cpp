@@ -217,7 +217,7 @@ TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it
                 CHECK_FALSE(box.isInNote());
             }
     }
-    CHECK(notYet.joinIntoString(", ") == "Mix, Sidechain");
+    CHECK(notYet.joinIntoString(", ") == "Mix, Sidechain, Clean bass");
 }
 
 TEST_CASE("an armed note refuses Mix and Sidechain of a compressor, on the pedal and in the large view")
