@@ -33,7 +33,10 @@ public:
     void showOpening(float share); // How far a gate is open at this moment, from 0 for shut to 1.
     // Whether its small screen shows the sound that comes out, and how loud each tone of it is at this moment.
     // `isHeard` says whether there was anything in the last moment.
-    bool showsTones() const { return std::holds_alternative<Eq>(shown) && isSwitchedOn(shown); }
+    bool showsTones() const
+    {
+        return (std::holds_alternative<TrackFilter>(shown) || std::holds_alternative<Eq>(shown)) && isSwitchedOn(shown);
+    }
     void showTones(const HeardTones::Levels&, bool isHeard);
     bool hasFrog() const { return std::holds_alternative<Eq>(shown); }
     void openMouth(bool);
