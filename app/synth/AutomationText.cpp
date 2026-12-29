@@ -267,6 +267,8 @@ juce::String shortNameOf(const SettingInRack& inRack)
         return "Loud";
     if (name == "Sidechain")
         return "Side";
+    if (name == "Bass only")
+        return "Bass";
     return name.replace("High ", "Hi ")
         .replace("Low ", "Lo ")
         .replace("Gap sync", "Sync")

@@ -43,7 +43,7 @@ inline constexpr TubeDriveVolume oldTopOfTubeDrive{24};
 inline constexpr int eqTypesVersion = 26;
 /// Of a song with a compressor that has a Mix below 100% or a Sidechain, or with a note that changes one of them.
 inline constexpr int sidechainVersion = 27;
-/// The same for a pumper with a Sidechain.
+/// The same for a pumper with a Sidechain, or with a note that changes it.
 inline constexpr int pumperSidechainVersion = 27;
 /// The same for Bass only.
 inline constexpr int pumperBassVersion = 27;
@@ -80,7 +80,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 99;
+inline constexpr std::size_t effectControlCount = 101;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

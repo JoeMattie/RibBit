@@ -277,6 +277,14 @@ TEST_CASE("a silent track that a compressor or a pumper listens to works it in t
         listenFromNoteOn("master.effect.1.compressor.sidechain", 2);
         checkSilenced(true);
     }
+    SUBCASE("in the rack, from an automation note of a pumper on")
+    {
+        effectAt(song, 2) = Pumper{};
+        song.tracks[4].sends[2] = Volume{100};
+        checkSilenced(false);
+        listenFromNoteOn("effect.3.pumper.sidechain", 1);
+        checkSilenced(true);
+    }
     SUBCASE("for four tracks, from an automation note on that calls them its own")
     {
         listenIn(firstPlaceOf(Rack::group2), 0);

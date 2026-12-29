@@ -132,6 +132,8 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardPumper::release>,
     write<&HeardPumper::shape>,
     write<&HeardPumper::shift>,
+    write<&HeardPumper::sidechain>,
+    write<&HeardPumper::bassOnly>,
     write<&HeardGate::isOn>,
     write<&HeardGate::threshold>,
     write<&HeardGate::attack>,
