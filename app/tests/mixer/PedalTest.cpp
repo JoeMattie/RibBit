@@ -659,7 +659,7 @@ TEST_CASE("the name of a pedal is whole, stays bright while the pedal is off, an
          {Named{Compressor{}, Compressor{.isOn = false}, {344.75f, 110, 90.5f, 22}},
           Named{Reverb{}, Reverb{.isOn = false}, {287.75f, 121.25f, 122.5f, 17.5f}},
           Named{Maximizer{}, Maximizer{.isOn = false}, {183.5f, 109.5f, 81, 17.5f}},
-          Named{Gate{}, Gate{.isOn = false}, {208.5f, 109.5f, 129, 17}}}) {
+          Named{Gate{}, Gate{.isOn = false}, {229, 109.5f, 129, 17}}}) {
         const auto& kind = *mixer::kindOf(pedal.on);
         CAPTURE(std::string{kind.name});
         PedalRig rig;

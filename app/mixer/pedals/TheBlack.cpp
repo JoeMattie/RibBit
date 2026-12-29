@@ -65,7 +65,7 @@ std::shared_ptr<const PedalDesign> theBlack()
     };
     for (const int slot : {151, 208, 265, 322, 379, 436}) {
         const auto middle = static_cast<float>(slot);
-        design.sliders.push_back({.field = {slot - 28, 0, 57, 104},
+        design.sliders.push_back({.field = {slot - 28, 0, 57, 107},
                                   .lowest = {middle, 65.43f},
                                   .highest = {middle, 17.94f},
                                   .name = {slot - 28, 75, 56, 14},

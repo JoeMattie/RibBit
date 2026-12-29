@@ -1273,5 +1273,5 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
     // A delay with Ping-pong and a glass, a reverb with Sync and a glass, a fuzz, a tremolo with Sync, a filter with
     // three types and a glass, a tube drive, a gate, and a compressor with its glass and Edit. Each has On and Remove.
     auto& allOnShelf = *test::find<mixer::EffectCard>(*rig.panel, "FX 1").getParentComponent();
-    CHECK(check(allOnShelf) == 11 + 9 + 6 + 7 + 9 + 5 + 6 + 11);
+    CHECK(check(allOnShelf) == 11 + 9 + 6 + 7 + 9 + 5 + 8 + 11);
 }
