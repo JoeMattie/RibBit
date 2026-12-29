@@ -38,6 +38,9 @@ public:
     std::function<void()> takesLong; // The disk has not answered at once. Somebody may be waiting for it.
     std::function<void()> onLook;    // It has looked, or there is another choice.
     juce::String whyNotInUsual;      // Why nobody can choose a folder inside the usual one. Empty when that is fine.
+    // Nobody can choose the usual folder of this one either. Its list can show the folders in there as its own, and
+    // whoever renames one of them there would take these files along.
+    const ChosenFolder* otherList = nullptr;
     const Places& places() const { return now; }
 
     // Looks whether the chosen folder is there. A drive that takes too long counts as gone until it answers. `then`
