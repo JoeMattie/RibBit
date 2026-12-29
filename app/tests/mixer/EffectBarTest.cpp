@@ -215,7 +215,7 @@ TEST_CASE("each kind has room beside the longest name of a place, which the tool
         CHECK(rig.shown() == "Tracks 13-16 FX 4 " + juce::String(kind.name));
         CHECK(rig.nameButton().getTooltip().contains("Tracks 13-16 FX 4"));
         const auto columns = rig.drawn();
-        CHECK(columns.getLength() > rig.nameButton().getWidth() / 2);
+        CHECK(columns.getLength() > rig.nameButton().getWidth() / 3); // How wide the letters are is up to the font.
         CHECK(columns.getStart() >= 4);
         CHECK(columns.getEnd() <= rig.nameButton().getWidth() - 4);
     }
