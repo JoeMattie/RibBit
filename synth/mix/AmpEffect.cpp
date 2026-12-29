@@ -2,17 +2,28 @@
 
 #include "synth/mix/Headroom.h"
 
+#include <algorithm>
+
 namespace iconsequence {
+
+namespace {
+/// In decibels in a second. The tubes hold a large slow swing of a low note with much Gain. If the makeup rose faster
+/// than that swing dies away, there would be a thump. Slower, and the start of the next note would be lost.
+constexpr double makeupRise = 1400;
+} // namespace
 
 AmpEffect::AmpEffect(double sampleRateToUse) : AmpEffect(sampleRateToUse, fullLevel) {}
 
-AmpEffect::AmpEffect(double sampleRateToUse, float levelOfZero) : way(sampleRateToUse, levelOfZero)
+AmpEffect::AmpEffect(double sampleRateToUse, float levelOfZero)
+    : way(sampleRateToUse, levelOfZero)
+    , mostRise(static_cast<float>(makeupRise / sampleRateToUse))
 {
     gain.jumpTo(settings.gain.now);
     bass.jumpTo(settings.bass.now);
     mid.jumpTo(settings.mid.now);
     treble.jumpTo(settings.treble.now);
     volume.jumpTo(settings.volume.now);
+    makeup = makeupFor(gain.now());
     settled = knobsNow();
 }
 
@@ -41,13 +52,15 @@ void AmpEffect::arrive()
 {
     for (SmoothGain* value : {&gain, &bass, &mid, &treble, &volume})
         value->arrive();
+    makeup = makeupFor(gain.now());
     settled = knobsNow();
     way.arrive();
 }
 
 bool AmpEffect::isStill() const
 {
-    return gain.isStill() && bass.isStill() && mid.isStill() && treble.isStill() && volume.isStill();
+    return gain.isStill() && bass.isStill() && mid.isStill() && treble.isStill() && volume.isStill()
+        && makeup >= makeupFor(gain.now());
 }
 
 AmpKnobs AmpEffect::knobsNow() const
@@ -56,7 +69,8 @@ AmpKnobs AmpEffect::knobsNow() const
         .bass = bass.now(),
         .mid = mid.now(),
         .treble = treble.now(),
-        .volume = volume.now()});
+        .volume = volume.now(),
+        .makeup = makeup});
 }
 
 void AmpEffect::letThrough(const TrackBlocks& tracks)
@@ -65,6 +79,7 @@ void AmpEffect::letThrough(const TrackBlocks& tracks)
         if (!isStill()) {
             for (SmoothGain* value : {&gain, &bass, &mid, &treble, &volume})
                 value->next();
+            makeup = std::min(makeupFor(gain.now()), makeup + mostRise);
             settled = knobsNow();
         }
         return settled;

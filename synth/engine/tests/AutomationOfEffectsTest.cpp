@@ -68,7 +68,13 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
         Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}}, TrackFilter{},
         Maximizer{.loudness = MaximizerLoudness{40}},
         TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}}, Gate{},
-        Tremolo{.speed = TremoloSpeed{35}, .shape = TremoloShape{60}}, Fuzz{.volume = FuzzVolume{6}}};
+        Tremolo{.speed = TremoloSpeed{35}, .shape = TremoloShape{60}},
+        Amp{.gain = AmpGain{80},
+            .bass = AmpBass{90},
+            .mid = AmpMid{10},
+            .treble = AmpTreble{90},
+            .volume = AmpVolume{6}},
+        Fuzz{.volume = FuzzVolume{6}}};
     int count = 0;
     int heard = 0;
     for (std::size_t number = 0; number < effects.size(); ++number) {
@@ -93,6 +99,21 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
     }
     CHECK(count == static_cast<int>(effectControlCount));
     CHECK(heard == count - 3); // As in the rack. A tremolo has two kinds of Speed, too.
+}
+
+TEST_CASE("every setting of an amp changes on the first sample of its step in the same way")
+{
+    Song song = ringingSong();
+    song.effects[1] = Amp{.gain = AmpGain{80},
+        .bass = AmpBass{90},
+        .mid = AmpMid{10},
+        .treble = AmpTreble{90},
+        .volume = AmpVolume{6}};
+    song.tracks[0].sends[1] = Volume{100};
+    const std::vector<std::pair<std::string, ControlValue>> all{{"effect.2.amp.on", "off"}, {"effect.2.amp.gain", 30.0},
+        {"effect.2.amp.bass", 40.0}, {"effect.2.amp.mid", 70.0}, {"effect.2.amp.treble", 20.0},
+        {"effect.2.amp.volume", -4.5}};
+    CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()));
 }
 
 TEST_CASE("a note makes a band of an EQ a Pass, a Shelf or a Bell, and each sounds as if a hand had done it")

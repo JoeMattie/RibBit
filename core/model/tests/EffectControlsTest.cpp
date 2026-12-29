@@ -13,8 +13,8 @@ using namespace iconsequence;
 
 namespace {
 
-const std::array<Effect, 12> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
-    Pumper{}, Gate{}, Tremolo{}, Fuzz{}, Maximizer{}};
+const std::array<Effect, 13> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
+    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Maximizer{}};
 
 } // namespace
 
@@ -94,6 +94,7 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("tube_drive", "volume").stored(-9) == ControlValue(-4.5));
     CHECK(called("pumper", "speed_hz").stored(25) == ControlValue(2.5));
     CHECK(called("tremolo", "speed_hz").stored(47) == ControlValue(4.7));
+    CHECK(called("amp", "volume").stored(5) == ControlValue(2.5));
     CHECK(called("fuzz", "volume").stored(7) == ControlValue(3.5));
     CHECK(called("maximizer", "loudness").stored(13) == ControlValue(6.5));
     CHECK(called("maximizer", "ceiling").stored(-3) == ControlValue(-1.5));

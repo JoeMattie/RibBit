@@ -562,6 +562,7 @@ TEST_CASE("all that automation can move in the mixer moves, also after an edit, 
 {
     Effect second; // The rack has fewer places than there are kinds.
     SUBCASE("with a gate") { second = Gate{}; }
+    SUBCASE("with an amp") { second = Amp{}; }
     SUBCASE("with a fuzz") { second = Fuzz{}; }
     PlayingMixer rig;
     REQUIRE(rig.workspace.change(setEffect(0, Delay{})));

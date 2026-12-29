@@ -153,6 +153,8 @@ TEST_CASE("a song with effects and any damage gives a reason or a song that can 
     damageForAWhile(test::songWithEq(), withWrongValue);
     damageForAWhile(test::songWithTubeDrive(), damaged);
     damageForAWhile(test::songWithTubeDrive(), withWrongValue);
+    damageForAWhile(test::songWithAmp(), damaged);
+    damageForAWhile(test::songWithAmp(), withWrongValue);
     damageForAWhile(test::songWithFuzz(), damaged);
     damageForAWhile(test::songWithFuzz(), withWrongValue);
     damageForAWhile(test::songWithMasterEffects(), damaged);
