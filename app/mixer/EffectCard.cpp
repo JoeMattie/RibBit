@@ -242,6 +242,15 @@ void EffectCard::swimOn(double seconds)
     repaint(pedal->screen);
 }
 
+void EffectCard::shine(float light)
+{
+    constexpr float steps = 64; // Nobody sees less.
+    const auto seen = std::round(light * steps) / steps;
+    const bool isNew = !juce::exactlyEqual(std::exchange(sound.neon, seen), seen);
+    if (isNew && isSwitchedOn(shown) && pedal != nullptr && pedal->neon)
+        repaint(pedal->neon->glow);
+}
+
 void EffectCard::showOpening(float share)
 {
     constexpr float placesOfDoor = 92; // Half a page unit from one to the next, so a pixel on a sharp screen.
@@ -365,7 +374,7 @@ void EffectCard::paintPedal(juce::Graphics& g)
 {
     pedal->body.draw(g, {});
     if (pedal->neon && isSwitchedOn(shown) && g.clipRegionIntersects(pedal->neon->place))
-        pedal->neon->lit.draw(g, pedal->neon->place.getPosition().toFloat());
+        pedal->neon->lit.draw(g, pedal->neon->place.getPosition().toFloat(), sound.neon);
     if (g.clipRegionIntersects(pedal->screen)) {
         sound.pixels = grid::Pixels::under(*this, g);
         pedal->paintScreen(g, shown, sound);
