@@ -1,7 +1,6 @@
 #pragma once
 
 #include "core/model/EffectControls.h"
-#include "core/model/Racks.h"
 #include "pedals/PedalDesign.h"
 
 #include <vector>
@@ -60,8 +59,6 @@ struct EffectKind {
     // For an effect that has more to show than its place in the rack has room for. A box has the button Edit then, and
     // on a pedal its glass opens the view.
     std::unique_ptr<LargeView> (*makeLargeView)(AppContext&) = nullptr;
-    // The engine does not say yet what goes into one of Master or of four tracks, so its large view would stay empty.
-    bool isLargeOnlyWithSends = false;
     // All of controlsBehindEdit() in words, for "A right click takes ... out of the note". Null when there is nothing.
     const char* behindEdit = nullptr;
     int width = boxWidth;            // On the shelf.
@@ -69,11 +66,6 @@ struct EffectKind {
     // Null as long as it is only a box with rows.
     std::shared_ptr<const PedalDesign> (*pedal)() = [] { return std::shared_ptr<const PedalDesign>{}; };
 };
-
-inline bool opensLarge(const EffectKind& kind, Rack rack)
-{
-    return kind.makeLargeView != nullptr && (rack == Rack::tracks || !kind.isLargeOnlyWithSends);
-}
 
 // Whether a design has one place for each row of settings and for each button, all that is needed to draw them, and a
 // glass to open the large view of the effect, if there is one.
