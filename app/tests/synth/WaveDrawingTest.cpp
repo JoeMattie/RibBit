@@ -6,6 +6,7 @@
 #include "files/SynthRules.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
+#include "synth/OscillatorChoice.h"
 
 #include <array>
 #include <chrono>
@@ -337,6 +338,39 @@ TEST_CASE("a message says so when a drawing ends that waits behind a selected no
             CHECK(ear.message.contains("no name yet") == hasStroke);
             CHECK(rig->app.editor.song() == rig->before);
         }
+}
+
+TEST_CASE("a right click on a purple button 1 to 4 leaves an unfinished drawing as it is")
+{
+    for (const int number : {1, 2}) {
+        CAPTURE(number);
+        DrawingRig rig;
+        rig.instrument.switchOscillator(1, true);
+        rig.instrument.openOscillator(0);
+        auto& workspace = rig.app.workspace;
+        const SlotPosition place{0, 4};
+        const ControlChanges changes{{"instrument.1.cutoff", 700.0}, {"instrument.1.oscillator.2.tune", 7.0}};
+        workspace.showSide(PatternSide::automation);
+        REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), place, {.changes = changes})));
+        workspace.tapSlot(place);
+        rig.settle();
+        REQUIRE(rig.instrument.oscillator() == 0);
+        rig.drawNew();
+        rig.draw();
+        REQUIRE(rig.middleOfDrawing() == 10'000);
+
+        test::HiddenWindow window{*rig.page};
+        window.button = juce::ModifierKeys::rightButtonModifier;
+        window.click(*test::find<OscillatorChoice>(*rig.page, "Oscillator").getChildComponent(number - 1), 1'000'000);
+        rig.settle();
+        CHECK(workspace.shownAutomation().at(place).changes.size() == 1);
+        CHECK(rig.isDrawing());
+        REQUIRE(rig.drawnWave() != nullptr);
+        CHECK(rig.middleOfDrawing() == 10'000);
+        rig.save().onClick();
+        rig.settle();
+        CHECK(rig.drawnWave()->name == "Mine 1");
+    }
 }
 
 TEST_CASE("Undo from before the drawing opens the oscillator that it changes, and the drawing ends")
