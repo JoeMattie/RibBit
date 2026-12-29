@@ -79,7 +79,8 @@ juce::String panText(double pan)
 
 juce::String withUnitText(const juce::String& number, const juce::String& unit, double amount)
 {
-    const auto isOneOrLess = unit == "steps" && (number == "1" || amount == 0.5);
+    const auto isFraction = amount > 0 && amount < 1 && !number.containsChar('.'); // Such as "⅓", but not "0.3".
+    const auto isOneOrLess = unit == "steps" && (number == "1" || amount == 0.5 || isFraction);
     if (unit.isEmpty() || unit == "%")
         return number + unit;
     return number + " " + (isOneOrLess ? "step" : unit);
