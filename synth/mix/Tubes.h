@@ -1,6 +1,7 @@
 #pragma once
 
 #include "synth/mix/HalfBand.h"
+#include "synth/mix/SoftBend.h"
 
 #include <array>
 #include <cstddef>
@@ -70,8 +71,7 @@ public:
 private:
     struct Tube {
         Lanes rounded{}; ///< What goes in, without the steepest highs.
-        Lanes bent{};    ///< The same after gain and bias.
-        Lanes root{};    ///< Of 1 + bent * bent.
+        SoftBend bend;   ///< For the same after gain and bias.
     };
 
     /// What the filters between the tubes and in front of them hold.
