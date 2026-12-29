@@ -17,6 +17,7 @@ set(sources
     GroupEffects.cpp
     HeardEffects.cpp
     Limiter.cpp
+    Loudness.cpp
     Loudspeaker.cpp
     MaximizerEffect.cpp
     MaximizerPlace.cpp
@@ -51,6 +52,7 @@ set(tests
     tests/GateEffectTest.cpp
     tests/GroupEffectsTest.cpp
     tests/HeardEffectsTest.cpp
+    tests/LoudnessTest.cpp
     tests/MaximizerEffectTest.cpp
     tests/MixerTest.cpp
     tests/PeaksBetweenTest.cpp
