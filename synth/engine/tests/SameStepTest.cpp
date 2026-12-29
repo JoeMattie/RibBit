@@ -145,6 +145,29 @@ TEST_CASE("whatever an automation note changes in the mixer, a note on its step 
     CHECK(heardOnStepOfNote(song, all) >= static_cast<int>(all.size()) - 2);
 }
 
+TEST_CASE("a note on the step of a change also begins with the volume, MUTE and SOLO of its four tracks")
+{
+    Song song = emptySong();
+    TrackGroupSettings& four = song.trackGroups[0];
+    four.volume = Volume{50};
+    Changes all{{"track.1.volume", 20.0}, {"track.1.mute", "on"}, {"track.5.solo", "on"}};
+    int heard = 3;
+    SUBCASE("only the volume") {}
+    SUBCASE("SOLO, so the track stays open when another one gets it")
+    {
+        four.solo = true;
+        heard = 2;
+    }
+    SUBCASE("MUTE, so nothing opens the track")
+    {
+        four.mute = true;
+        song.tracks[0].mute = true;
+        all = {{"track.1.volume", 20.0}, {"track.1.mute", "off"}, {"track.1.solo", "on"}};
+        heard = 0;
+    }
+    CHECK(heardOnStepOfNote(song, all) == heard);
+}
+
 TEST_CASE("a note also has what an automation note on its step changes in the effects of Master")
 {
     std::vector<Effect> effects = oneOfEach();
