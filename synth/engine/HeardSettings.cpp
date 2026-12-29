@@ -473,6 +473,7 @@ void HeardSettings::MixWithSwitches::takeOver(const Song& song)
     switchesOfGroups = song.trackGroups;
     mix = {.faders = fadersOf(song),
         .rack = rackOf(song),
+        .groupEffects = groupEffectsOf(song),
         .masterEffects = chainOf(song.masterEffects)};
 }
 

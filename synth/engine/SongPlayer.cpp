@@ -9,7 +9,7 @@
 namespace iconsequence {
 
 // An export keeps a player on the stack of its thread. A Mac gives that 512 KB, and Windows gives a program 1 MB.
-static_assert(sizeof(SongPlayer) <= 24 * 1024);
+static_assert(sizeof(SongPlayer) <= 28 * 1024);
 
 namespace {
 
@@ -48,6 +48,13 @@ bool isGlide(const NoteEvent& event)
 bool goesByPlace(const Effect& effect)
 {
     return isSwitchedOn(effect) && (std::holds_alternative<Pumper>(effect) || std::holds_alternative<Tremolo>(effect));
+}
+
+bool hasEffectByPlace(const Song& song)
+{
+    const auto isIn = [](const auto& effects) { return std::ranges::any_of(effects, goesByPlace); };
+    return isIn(song.effects) || std::ranges::any_of(song.trackGroups, isIn, &TrackGroupSettings::effects)
+        || isIn(song.masterEffects);
 }
 
 Layer layerOf(const Touch& touch)
@@ -144,8 +151,7 @@ void SongPlayer::beginSlice(const Song& song)
 int SongPlayer::framesOfSlice(const PlayableSong& song, int framesLeft) const
 {
     std::int64_t most = std::min(sliceFrames, framesLeft);
-    const bool goesBySteps = !song.automation().isEmpty() || std::ranges::any_of(song.song().effects, goesByPlace)
-        || std::ranges::any_of(song.song().masterEffects, goesByPlace) || mixer.goesBySteps();
+    const bool goesBySteps = !song.automation().isEmpty() || hasEffectByPlace(song.song()) || mixer.goesBySteps();
     if (!goesBySteps || sequencer.state() != PlayState::playing)
         return static_cast<int>(most);
     const std::int64_t untilNextStep = sequencer.framesLeftInStep(song.song());
@@ -188,6 +194,7 @@ Levels SongPlayer::renderSlice(
         .compressors = compressorsToShow(),
         .compressor = hasNotes() ? watchedCompressor : nullptr,
         .reverbs = ifOnScreen(watchedReverbs),
+        .gates = ifOnScreen(watchedGates),
         .sends = watchedSends};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, song.song().masterVolume}); // So that automation never hides the click.
@@ -241,11 +248,13 @@ MixSettings SongPlayer::mixToHear(const PlayableSong& song, int frameCount, bool
         return {.faders = fadersOf(saved),
             .rack = rackOf(saved),
             .stepFrames = stepFrames,
-            .masterEffects = chainOf(saved.masterEffects)};
+            .masterEffects = chainOf(saved.masterEffects),
+            .groupEffects = groupEffectsOf(saved)};
     MixSettings settings{.faders = heard.mix().faders,
         .rack = heard.mix().rack,
         .stepFrames = stepFrames,
-        .masterEffects = heard.mix().masterEffects};
+        .masterEffects = heard.mix().masterEffects,
+        .groupEffects = heard.mix().groupEffects};
     const bool canSetOut = sequencer.state() == PlayState::playing && !song.automation().isEmpty()
         && framesInStep - frameCount >= framesPerSlide;
     const std::int64_t untilNextStep = canSetOut ? sequencer.framesLeftInStep(saved) + frameCount : framesAhead + 1;
@@ -255,9 +264,11 @@ MixSettings SongPlayer::mixToHear(const PlayableSong& song, int frameCount, bool
     const HeardSettings::Mix& next = heard.mixOfNextStep(song, sequencer);
     settings.rack = next.rack;
     settings.masterEffects = next.masterEffects;
+    settings.groupEffects = next.groupEffects;
     if (untilNextStep > mixer.framesOfQuickMoves()) {
         takeWaysIn(settings.rack, now.rack);
         takeWaysIn(settings.masterEffects, now.masterEffects);
+        takeWaysIn(settings.groupEffects, now.groupEffects);
         return settings;
     }
     settings.rack.sendsAreQuick = next.rack.sends != now.rack.sends;
@@ -271,7 +282,7 @@ void SongPlayer::noticeOtherSong(const Song& song)
 {
     if (playedSong && *playedSong != song.identity.value) {
         beginWithSavedSettings();
-        for (WatchedPlaces* watched : {watchedCompressors, watchedReverbs})
+        for (WatchedPlaces* watched : {watchedCompressors, watchedReverbs, watchedGates})
             if (watched != nullptr)
                 watched->clear(); // Or the next picture would still show the song before.
     }

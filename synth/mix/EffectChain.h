@@ -25,6 +25,7 @@ struct EffectsOnScreen {
     WatchedPlaces* compressors = nullptr;
     WatchedCompressor* compressor = nullptr;
     WatchedPlaces* reverbs = nullptr;
+    WatchedPlaces* gates = nullptr;
     WatchedSends* sends = nullptr; ///< Only of the rack.
 };
 
@@ -69,6 +70,10 @@ public:
     /// The next block has its settings at once, because the song starts again. As for EffectRack::startAfresh(),
     /// nothing jumps that something rings into. `ringsBefore` says whether the sound that goes in still rings.
     void startAfresh(bool ringsBefore);
+
+    /// The sound has not gone through here for some time, and does from now on. `isInMidSound` says whether it goes on
+    /// from there. Then a Maximizer comes as smoothly as if all of it had gone through here. The others always do.
+    void beginAgain(bool isInMidSound);
 
     /// See EffectRack::goesBySteps().
     bool goesBySteps() const;
@@ -146,13 +151,14 @@ private:
     };
 
     void follow(Place& place, const HeardEffect& wanted);
-    /// `shown` is for how much a compressor or a pumper takes away.
+    /// `shown` is for how much a compressor or a pumper takes away, and `shownDoors` for how far a gate is open.
     void letThroughPassage(Place& place,
         std::size_t onScreenNumber,
         StereoBlock sound,
         const std::optional<PlaceInPattern>& songPlace,
         const EffectsOnScreen& onScreen,
-        Squash* shown);
+        Squash* shown,
+        Opening* shownDoors);
     /// `loudestOfReverb` rises to its loudest sample, if there is one.
     void addEchoes(
         Place& place, const HeardEffect& wanted, StereoBlock sound, double stepFrames, float* loudestOfReverb);

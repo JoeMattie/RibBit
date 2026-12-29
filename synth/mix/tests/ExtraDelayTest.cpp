@@ -153,3 +153,54 @@ TEST_CASE("while it is silent, another time counts at once")
     delay.waitFor(432);
     CHECK((through(delay, tone(2000)) == late(tone(2000), 432)));
 }
+
+TEST_CASE("one that begins in the middle of a sound goes on without a gap or a jump, and then moves to its time")
+{
+    for (const int frames : {0, 144, longest}) {
+        CAPTURE(frames);
+        ExtraDelay delay(sampleRate, longest);
+        through(delay, tone(300));
+        delay.waitFor(288);
+        delay.beginInMidSound();
+        delay.waitFor(frames);
+        const Sound sound = through(delay, tone(6000));
+        const Sound asLate = late(tone(6000), frames);
+        CHECK(std::equal(sound.begin(), sound.begin() + frames, tone(6000).begin()));
+        CHECK((from(frames + moveFrames, sound) == from(frames + moveFrames, asLate)));
+        CHECK(steepest(sound) < 1.05f * steepest(tone(6000)));
+    }
+}
+
+TEST_CASE("it has more to come only as long as something waits in it")
+{
+    ExtraDelay delay(sampleRate, longest);
+    through(delay, tone(100));
+    CHECK_FALSE(delay.isInUse());
+    CHECK_FALSE(delay.hasMore());
+    CHECK_FALSE(delay.isSilent());
+    through(delay, Sound(longest + 1));
+    delay.waitFor(144);
+    CHECK(delay.isInUse());
+    through(delay, tone(100));
+    CHECK(delay.hasMore());
+    through(delay, Sound(143));
+    CHECK(delay.hasMore());
+    through(delay, Sound(1));
+    CHECK_FALSE(delay.hasMore());
+}
+
+TEST_CASE("what waits in it can be turned down or cleared")
+{
+    ExtraDelay delay(sampleRate, longest);
+    delay.waitFor(144);
+    through(delay, tone(1000));
+    ExtraDelay quieter = delay, cleared = delay;
+    quieter.turnDown(0.5f);
+    cleared.clear();
+    CHECK(cleared.isSilent());
+    Sound expected = through(delay, Sound(300));
+    for (float& sample : expected)
+        sample /= 2;
+    CHECK((through(quieter, Sound(300)) == expected));
+    CHECK((through(cleared, Sound(300)) == Sound(300)));
+}
