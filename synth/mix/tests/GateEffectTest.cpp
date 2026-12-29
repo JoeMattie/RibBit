@@ -660,29 +660,40 @@ TEST_CASE("it is at rest once the doors of all tracks that go through are shut")
     CHECK(effect.isAtRest());
 }
 
-TEST_CASE("when all tracks are turned down, the doors open and shut as before")
+TEST_CASE("when a track is turned down, its door opens and shuts as before, and so does the one beside it")
 {
-    const auto secondHalf = [](float gain) {
-        // From -3 to -27 dB and back, four times a second. So the door shuts and opens again in the second half.
-        const Sound sound = tone(110, 0.5,
-            [](double seconds) { return -15 + 12 * std::cos(2 * std::numbers::pi * 4 * seconds); });
+    constexpr float quieter = 0.5f; // A power of two, so that not even the last digit is another one.
+    // From -3 to -27 dB and back, four times a second. So the door shuts and opens again in the second half.
+    const Sound sound = tone(
+        110, 0.5, [](double seconds) { return -15 + 12 * std::cos(2 * std::numbers::pi * 4 * seconds); });
+    const auto secondHalves = [&](bool isQuieter) {
         GateEffect effect(sampleRate);
         Tracks tracks(framesIn(0.5));
         tracks.put(0, sound);
-        effect.follow(fastest, onlyFirst(all));
+        tracks.put(1, sound);
+        effect.follow(fastest, allTracks(all));
         effect.letThrough(tracks.part(0, 12000));
-        effect.turnDown(gain);
-        for (const std::span<float> side : {tracks.left(0), tracks.right(0)})
-            for (float& sample : side.subspan(12000))
-                sample *= gain;
+        if (isQuieter) {
+            std::array<float, trackCount> gains;
+            gains.fill(1);
+            gains[0] = quieter;
+            effect.turnDown(gains);
+            for (const std::span<float> side : {tracks.left(0), tracks.right(0)})
+                for (float& sample : side.subspan(12000))
+                    sample *= quieter;
+        }
         effect.letThrough(tracks.part(12000, 12000));
-        return Sound(tracks.left(0).begin() + 12000, tracks.left(0).end());
+        const auto endOf = [&](std::size_t track) {
+            const std::span<const float> end = tracks.left(track).subspan(12000);
+            return Sound(end.begin(), end.end());
+        };
+        return std::array{endOf(0), endOf(1)};
     };
-    Sound expected = secondHalf(1);
-    CHECK(std::ranges::count(expected, 0.0f) > 1000);
-    for (float& sample : expected)
-        sample *= 0.5f;
-    CHECK(secondHalf(0.5f) == expected);
+    auto expected = secondHalves(false);
+    CHECK(std::ranges::count(expected[1], 0.0f) > 1000);
+    for (float& sample : expected[0])
+        sample *= quieter;
+    CHECK(secondHalves(true) == expected);
 }
 
 TEST_CASE("silence does not hold a door open, also when all tracks are turned down to nothing")
@@ -692,7 +703,7 @@ TEST_CASE("silence does not hold a door open, also when all tracks are turned do
     tracks.fillWithNoise(0.3f);
     run(effect, tracks, Settings{}, allTracks(all));
     CHECK_FALSE(effect.isAtRest());
-    effect.turnDown(0);
+    effect.turnDown({});
     for (const StereoBlock& block : tracks.blocks())
         block.clear();
     run(effect, tracks, Settings{}, allTracks(all));
@@ -772,7 +783,7 @@ TEST_CASE("the gate takes no memory on the sound thread")
     effect.letThrough(blocks);
     effect.follow(Settings{.threshold{0}}, allTracks(1));
     effect.letThrough(blocks);
-    effect.turnDown(0.5f);
+    effect.turnDown({0.5f});
     effect.startAfresh();
     effect.leave();
     effect.letThrough(blocks);

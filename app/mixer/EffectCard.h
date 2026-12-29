@@ -21,7 +21,8 @@ public:
     bool hasRadar() const { return std::holds_alternative<Compressor>(shown); }
     bool hasStereo() const { return std::holds_alternative<Pumper>(shown); }
     void showSquashed(float decibels);          // How much quieter either of them makes the sound at this moment.
-    void danceTo(std::optional<int> halfSteps); // How far the song is in its pattern, for the dolphins of a pumper.
+    // How far the song is in its pattern, for the picture of a pumper. Empty for the one that rests.
+    void danceTo(std::optional<int> halfSteps);
     bool hasOcean() const { return std::holds_alternative<Reverb>(shown); }
     void showNeedle(float decibels); // How loud a reverb is at this moment, on its gauge.
     bool hasRacer() const { return std::holds_alternative<Maximizer>(shown); }
@@ -73,7 +74,7 @@ private:
     };
 
     bool isEmpty() const { return kindOf(shown) == nullptr; }
-    bool hasLargeView() const { return !isEmpty() && kindOf(shown)->makeLargeView != nullptr; }
+    bool hasLargeView() const { return !isEmpty() && opensLarge(*kindOf(shown), isMaster); }
     void changeKind();
     void nameEdit();
     void paintPedal(juce::Graphics&);
