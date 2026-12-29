@@ -10,6 +10,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <map>
@@ -77,12 +78,14 @@ TEST_CASE("every control is changed on the first sample of its step, exactly as 
     Song song = ringingSong();
     startArpeggiator(song.instruments[1]);
     std::vector<std::pair<std::string, ControlValue>> all{
-        {"track.2.volume", 25.0}, {"track.6.mute", "on"}, {"track.2.solo", "on"}, {"master.volume", 30.0}};
+        {"track.2.volume", 25.0}, {"track.6.mute", "on"}, {"track.2.solo", "on"}, {"master.volume", 30.0},
+        {"group.1.volume", 25.0}, {"group.2.mute", "on"}, {"group.1.solo", "on"}};
+    const std::size_t inMixer = all.size();
     for (const ControlInfo& info : controlTable())
         if (const std::string name = "instrument.2." + std::string(info.id);
             info.control != Control::arpeggio1 && ControlName::from(name)) // The root is always 0.
             all.emplace_back(name, anotherValue(info, song.instruments[1]));
-    REQUIRE(all.size() == controlCount - 4 + 4);
+    REQUIRE(all.size() == controlCount - 4 + inMixer);
 
     // All but the ones that do nothing here, such as the length in steps while Length is in ms.
     CHECK(heardWhenChanged(song, all) >= static_cast<int>(all.size()) - 8);
@@ -307,7 +310,9 @@ TEST_CASE("automation that changes nothing here gives the same samples as none")
 {
     const Song song = ringingSong();
     for (const Settings& changes : std::vector<Settings>{{},
-             {{"instrument.2.cutoff", 3000.0}, {"track.2.volume", 60.0}, {"track.6.mute", "off"}},
+             {{"instrument.2.cutoff", 3000.0}, {"track.2.volume", 60.0}, {"track.6.mute", "off"},
+                 {"group.1.volume", 100.0}, {"group.4.mute", "on"}, {"own_group.solo", "off"},
+                 {"group.1.send_1", 90.0}},
              {{"instrument.40.cutoff", 100.0}, {"own_instrument.4.cutoff", 100.0}},
              {{"instrument.2.oscillator.2.cutoff", 100.0}, {"own_instrument.2.oscillator.4.waveform", "pulse"}},
              {{"effect.1.chorus.depth", UnknownValue{"3"}}, {"instrument.1.later", 5.0}, {"instrument.1.waveform", "later"},
@@ -418,6 +423,8 @@ void checkAgainstHands(const Song& song, const PlayPosition& from, const PlayOpt
     }
     recordUntil(frames);
     CHECK(steps > 5);
+    for (Recorder* each : {&automated, &byHand}) // Automation may have set out for a step right after the end.
+        each->sound.resize(each->sound.size() - 2 * static_cast<std::size_t>(framesAhead));
     CHECK_FALSE(isSilence(automated.sound));
     CHECK(isSameButBefore(automated.sound, byHand.sound, stepsOfFaders, byHand.player->delayFrames()));
 }
@@ -454,6 +461,8 @@ Song randomAutomatedSong(std::mt19937& random, Mixing mixing)
             {"instrument.2.oscillator.2.width", 5.0 + below(45)},
             {"instrument.2.oscillator.2.waveform", below(2) ? "triangle" : "saw"},
             {"own_instrument.2.oscillator.4.cutoff", 200.0 + below(8000)}, {"instrument.2.sound_volume", below(200) / 100.0},
+            {"own_group.volume", below(101) * 1.0}, {"group.2.volume", below(101) * 1.0},
+            {"group.1.solo", below(3) ? "off" : "on"},
             {"master.effect.1.filter.cutoff", 300.0 + below(8000)},
             {"master.effect.1.filter.on", below(3) ? "on" : "off"},
             {"master.effect.2.eq.band.3.gain", below(12) * 1.0}, {"master.effect.3.delay.volume", below(101) * 1.0},
@@ -573,9 +582,11 @@ TEST_CASE("when a note names a control by its number and as its own, the own nam
 {
     Song song = ringingSong();
     song.patterns[0].automation[{2, 4}].changes = {{"instrument.1.cutoff", 500.0}, {"own_instrument.1.cutoff", 900.0},
-                                                   {"track.2.volume", 5.0}, {"own_track.2.volume", 80.0}};
+                                                   {"track.2.volume", 5.0}, {"own_track.2.volume", 80.0},
+                                                   {"group.1.volume", 5.0}, {"own_group.volume", 60.0}};
     Song expected = ringingSong();
-    expected.patterns[0].automation[{2, 4}].changes = {{"instrument.1.cutoff", 900.0}, {"track.2.volume", 80.0}};
+    expected.patterns[0].automation[{2, 4}].changes = {{"instrument.1.cutoff", 900.0}, {"track.2.volume", 80.0},
+                                                       {"group.1.volume", 60.0}};
     CHECK(isSame(played(song, 10 * framesInStep), played(expected, 10 * framesInStep)));
 }
 
@@ -590,12 +601,51 @@ TEST_CASE("own names mean the tracks of the row, so one pattern in two rows chan
     song.order[0].at(1) = song.order[0].at(0); // Tracks 1 and 2, and again on tracks 5 and 6.
     REQUIRE(findProblem(song) == std::nullopt);
     Song named = song;
-    song.patterns[0].automation[{0, 3}].changes = {{"own_instrument.2.cutoff", 300.0}, {"own_track.1.volume", 20.0}};
+    song.patterns[0].automation[{0, 3}].changes = {{"own_instrument.2.cutoff", 300.0}, {"own_track.1.volume", 20.0},
+                                                   {"own_group.volume", 50.0}};
     named.patterns[0].automation[{0, 3}].changes = {{"instrument.2.cutoff", 300.0}, {"instrument.6.cutoff", 300.0},
-                                                    {"track.1.volume", 20.0}, {"track.5.volume", 20.0}};
+                                                    {"track.1.volume", 20.0}, {"track.5.volume", 20.0},
+                                                    {"group.1.volume", 50.0}, {"group.2.volume", 50.0}};
+    Song onlyFirst = named;
+    onlyFirst.patterns[0].automation[{0, 3}].changes.erase("group.2.volume");
     const std::vector<float> sound = played(song, 10 * framesInStep);
     CHECK(isSame(sound, played(named, 10 * framesInStep)));
     CHECK(sound != played(withoutAutomation(song), 10 * framesInStep));
+    CHECK(sound != played(onlyFirst, 10 * framesInStep));
+}
+
+TEST_CASE("notes can hold MUTE of four tracks and of one of them at once, and none of the two ends the other")
+{
+    Song song = ringingSong();
+    auto& notes = song.patterns[0].automation;
+    notes[{0, 2}].changes = {{"group.1.mute", "on"}, {"track.1.mute", "on"}};
+    using Heard = std::array<bool, 3>; // Tracks 1 and 2, and track 6, which is not one of the four.
+    Heard afterOne{};
+    SUBCASE("that of the four ends first")
+    {
+        notes[{0, 14}].changes = {{"group.1.mute", "off"}};
+        notes[{0, 22}].changes = {{"track.1.mute", "off"}};
+        afterOne = {false, true, true};
+    }
+    SUBCASE("that of the one ends first")
+    {
+        notes[{0, 14}].changes = {{"track.1.mute", "off"}};
+        notes[{0, 22}].changes = {{"group.1.mute", "off"}};
+        afterOne = {false, false, true};
+    }
+
+    const auto same = playable(song);
+    Recorder recorder;
+    recorder.player->play({0, 0});
+    const auto heardDuring = [&](int step) {
+        recorder.record(*same, step * framesInStep - recorder.frames());
+        recorder.record(*same, framesInStep);
+        return Heard{recorder.levels.tracks[0] > 0, recorder.levels.tracks[1] > 0, recorder.levels.tracks[5] > 0};
+    };
+    CHECK(heardDuring(1) == Heard{true, true, true});
+    CHECK(heardDuring(12) == Heard{false, false, true});
+    CHECK(heardDuring(16) == afterOne);
+    CHECK(heardDuring(24) == Heard{true, true, true});
 }
 
 TEST_CASE("what a person changes while the song plays is heard at once, and holds until the next automation note")

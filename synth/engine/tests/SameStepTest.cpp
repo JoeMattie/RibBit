@@ -132,7 +132,8 @@ int heardOnStepOfNote(Song song, const Changes& all)
 TEST_CASE("whatever an automation note changes in the mixer, a note on its step has it from its first sample on")
 {
     Song song = emptySong();
-    Changes all{{"track.1.volume", 20.0}, {"track.1.mute", "on"}, {"track.2.solo", "on"}, {"master.volume", 20.0}};
+    Changes all{{"track.1.volume", 20.0}, {"track.1.mute", "on"}, {"track.2.solo", "on"}, {"master.volume", 20.0},
+        {"group.1.volume", 20.0}, {"group.1.mute", "on"}, {"group.2.solo", "on"}};
     const std::vector<Effect> rack = oneOfEach();
     for (std::size_t place = 0; place < rack.size(); ++place) {
         const std::string number = std::to_string(place + 1);
@@ -166,6 +167,39 @@ TEST_CASE("a note on the step of a change also begins with the volume, MUTE and 
         heard = 0;
     }
     CHECK(heardOnStepOfNote(song, all) == heard);
+}
+
+TEST_CASE("a note also has what an automation note on its step changes for four tracks together")
+{
+    Song song = emptySong();
+    Pattern last{.id = patternWithNumber(1)};
+    last.at({0, 9}) = Note{.pitch = Pitch{57}, .instrument = InstrumentNumber{2}};
+    song.patterns.push_back(last);
+    song.order.front().at(rowCount - 1) = last.id; // On track 13.
+    song.patterns[0].at({0, 9}) = Note{.pitch = Pitch{45}};
+    std::vector<Settings> ofNotes;
+    SUBCASE("in a new song")
+    {
+        ofNotes = {{{"group.1.volume", 20.0}, {"group.4.volume", 30.0}}, {{"group.1.mute", "on"}},
+            {{"group.4.mute", "on"}}, {{"group.1.solo", "on"}}, {{"group.4.solo", "on"}}};
+    }
+    SUBCASE("beside what the song itself has there")
+    {
+        song.trackGroups[0] = {.volume = Volume{60}, .mute = true};
+        song.trackGroups[3] = {.volume = Volume{70}, .solo = true};
+        ofNotes = {{{"track.13.volume", 50.0}, {"track.2.mute", "on"}}, {{"group.4.volume", 30.0}},
+            {{"group.4.mute", "on"}}, {{"group.1.mute", "off"}, {"group.4.solo", "off"}}};
+    }
+    constexpr int frames = 14 * framesInStep;
+    const std::vector<float> unchanged = played(song, frames);
+    for (const Settings& changes : ofNotes) {
+        CAPTURE(changes.begin()->first);
+        Song automated = song;
+        automated.patterns[0].automation[{1, 9}].changes = changes;
+        const std::vector<float> sound = played(automated, frames);
+        CHECK(isSame(sound, played(always(song, changes), frames)));
+        CHECK(sound != unchanged);
+    }
 }
 
 TEST_CASE("a note also has what an automation note on its step changes in the effects of Master")

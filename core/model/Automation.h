@@ -22,6 +22,7 @@ namespace iconsequence {
 ///   instrument.6.oscillator.2.cutoff   the same for one of its other oscillators, 2 to 4
 ///   track.3.volume            the fader of track 3, from 0 to 100, and track.3.mute and track.3.solo, "on" or "off"
 ///   track.3.send_5            what track 3 sends to FX 5, from 0 to 100, whatever effect stands there
+///   group.2.volume            the same for the second four tracks together, and group.2.mute and group.2.solo
 ///   master.volume             from 0 to 100
 ///   effect.5.filter.cutoff    a setting of the filter in FX 5, by its names in EffectControls.h. While something else
 ///                             stands there, it does nothing.
@@ -29,6 +30,7 @@ namespace iconsequence {
 ///   master.effect.2.eq.on     the same for an effect of Master, in its places 1 to 4
 ///   own_instrument.2.cutoff   the same for the second of the four tracks that the pattern stands on, and for the
 ///   own_track.2.volume        instrument with the number of that track. These go along to another row.
+///   own_group.volume          and for these four tracks together
 ///
 /// Numbers count from 1, as on screen. The own ones are for Instrument Track Lock Mode. A name that this app does not
 /// know comes from a newer one. It is kept, and does nothing.
@@ -48,12 +50,13 @@ struct AutomationNote {
 
 /// What a name in ControlChanges says.
 struct ControlName {
-    /// Automation notes cannot change four tracks together yet, so from() does not know a trackGroup.
-    enum class Owner { instrument, track, master, ownInstrument, ownTrack, effect, trackGroup, masterEffect };
+    enum class Owner {
+        instrument, track, master, ownInstrument, ownTrack, effect, masterEffect, trackGroup, ownTrackGroup
+    };
 
     Owner owner = Owner::master;
     /// Of the instrument, the track, the row of four tracks or the place of the effect, from 1. For the own ones, it
-    /// counts in the pattern. 0 for the master.
+    /// counts in the pattern. 0 for the master and for the four tracks of the pattern together.
     int number = 0;
     std::string setting; ///< Only that of an effect can have dots, as in "band.2.gain".
     int oscillator = 1; ///< Of an instrument, 1 to 4. Settings of the whole sound stand with the first.
@@ -61,7 +64,7 @@ struct ControlName {
 
     /// Empty when the name has another form. There is only one way to write each name, so two different names never mean
     /// the same thing. The setting may still be one that this app does not have. A few settings of an instrument have no
-    /// name, such as Chord and Roll, because automation notes cannot change them. Four tracks together have none.
+    /// name, such as Chord and Roll, because automation notes cannot change them.
     static std::optional<ControlName> from(std::string_view text);
     std::string text() const;
 
@@ -75,8 +78,10 @@ struct ControlName {
 
     /// What an own name means while the pattern plays in this row, which counts from 0. Other names stay as they are.
     ControlName inRow(int row) const;
-    /// The way back: the own name, when the control belongs to a track of this row or to the instrument of one.
+    /// The way back: the own name, when the control belongs to a track of this row, to the instrument of one or to all
+    /// four tracks.
     ControlName ownOf(int row) const;
+    bool isOwn() const;
 
     friend bool operator==(const ControlName&, const ControlName&) = default;
 };

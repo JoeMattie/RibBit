@@ -22,7 +22,7 @@ struct OwnerWord {
 };
 
 /// "master." comes after "master.effect.", which starts with it.
-constexpr std::array<OwnerWord, 8> ownerWords{{
+constexpr std::array<OwnerWord, 9> ownerWords{{
     {Owner::instrument, "instrument.", InstrumentNumber::highest},
     {Owner::track, "track.", trackCount},
     {Owner::masterEffect, "master.effect.", chainPlaceCount},
@@ -31,6 +31,7 @@ constexpr std::array<OwnerWord, 8> ownerWords{{
     {Owner::ownTrack, "own_track.", tracksInPattern},
     {Owner::effect, "effect.", effectPlaceCount},
     {Owner::trackGroup, "group.", rowCount},
+    {Owner::ownTrackGroup, "own_group.", 0},
 }};
 
 /// The first two make other notes, and the last one only keeps older chords as they were.
@@ -60,10 +61,7 @@ bool hasEmptyPart(std::string_view text)
 
 std::optional<ControlName> ControlName::from(std::string_view text)
 {
-    const auto starts = [&](const OwnerWord& word) {
-        return word.owner != Owner::trackGroup && text.starts_with(word.start); // Notes cannot change that one yet.
-    };
-    const auto word = std::ranges::find_if(ownerWords, starts);
+    const auto word = std::ranges::find_if(ownerWords, [&](const auto& each) { return text.starts_with(each.start); });
     if (word == ownerWords.end())
         return std::nullopt;
     std::string_view rest = text.substr(word->start.size());
@@ -128,8 +126,10 @@ std::optional<int> ControlName::placeOfEffect() const
 
 ControlName ControlName::inRow(int row) const
 {
-    if (owner != Owner::ownInstrument && owner != Owner::ownTrack)
+    if (!isOwn())
         return *this;
+    if (owner == Owner::ownTrackGroup)
+        return {.owner = Owner::trackGroup, .number = row + 1, .setting = setting};
     // In Instrument Track Lock Mode, an instrument has the number of its track.
     return {owner == Owner::ownInstrument ? Owner::instrument : Owner::track, row * tracksInPattern + number, setting,
             oscillator};
@@ -137,10 +137,17 @@ ControlName ControlName::inRow(int row) const
 
 ControlName ControlName::ownOf(int row) const
 {
+    if (owner == Owner::trackGroup && number == row + 1)
+        return {.owner = Owner::ownTrackGroup, .setting = setting};
     const int inPattern = number - row * tracksInPattern;
     if ((owner != Owner::instrument && owner != Owner::track) || inPattern < 1 || inPattern > tracksInPattern)
         return *this;
     return {owner == Owner::instrument ? Owner::ownInstrument : Owner::ownTrack, inPattern, setting, oscillator};
+}
+
+bool ControlName::isOwn() const
+{
+    return owner == Owner::ownInstrument || owner == Owner::ownTrack || owner == Owner::ownTrackGroup;
 }
 
 std::string nameOfSend(int place)
