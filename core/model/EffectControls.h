@@ -31,6 +31,11 @@ inline constexpr int tremoloVersion = 23;
 inline constexpr int automatedBandTypesVersion = 23;
 /// The same for an amp.
 inline constexpr int ampVersion = 25;
+/// The same for a filter with a Gain, and for a note that changes it.
+inline constexpr int filterGainVersion = 25;
+/// The same for a tube drive with a Volume above the one at which it ended before.
+inline constexpr int louderTubeDriveVersion = 25;
+inline constexpr TubeDriveVolume oldTopOfTubeDrive{24};
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
@@ -64,7 +69,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 78;
+inline constexpr std::size_t effectControlCount = 79;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

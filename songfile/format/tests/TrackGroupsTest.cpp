@@ -171,7 +171,7 @@ TEST_CASE("a song with effects for four tracks together opens, and is written ba
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
     Groups expected = inTheFile;
     expected[1].effects = {
-        TrackFilter{TrackFilter::Type::low, Cutoff{1234}, Resonance{56}, false}, NoEffect{}, NoEffect{},
+        TrackFilter{TrackFilter::Type::low, Cutoff{1234}, Resonance{56}, FilterGain{0}, false}, NoEffect{}, NoEffect{},
         Maximizer{MaximizerLoudness{19}, MaximizerCeiling{-6}, MaximizerRelease{234}}};
     CHECK(song.song.trackGroups == expected);
 }
