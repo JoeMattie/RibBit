@@ -279,14 +279,22 @@ TEST_CASE("no direct current comes out of the crusher")
 TEST_CASE("the two sides of a track are held at the same moments in the crusher")
 {
     const Sound sound = tone(Wave::saw, 2, 480, -6, 20);
-    CrusherEffect effect(usualRate);
-    Tracks tracks(static_cast<int>(sound.size()));
-    tracks.put(0, sound);
-    std::ranges::fill(tracks.right(0).first(1007), 0.0f); // It comes in later.
-    run(effect, tracks, Settings{.bits{allBits}}, allTracks(all));
+    const auto sidesWhenRightBeginsAt = [&](std::size_t frame) {
+        CrusherEffect effect(usualRate);
+        Tracks tracks(static_cast<int>(sound.size()));
+        tracks.put(0, sound);
+        std::ranges::fill(tracks.right(0).first(frame), 0.0f);
+        run(effect, tracks, Settings{.bits{allBits}}, allTracks(all));
+        return tracks;
+    };
+    Tracks later = sidesWhenRightBeginsAt(1007);
     for (std::size_t frame = 4800; frame < sound.size(); ++frame)
-        if (std::abs(tracks.left(0)[frame] - tracks.right(0)[frame]) > 0.02f * fullLevel)
+        if (std::abs(later.left(0)[frame] - later.right(0)[frame]) > 0.02f * fullLevel)
             FAIL("they differ at frame " << frame);
+
+    // The side that is there already goes on as if nothing had begun.
+    Tracks together = sidesWhenRightBeginsAt(0);
+    CHECK(std::ranges::equal(later.left(0), together.left(0)));
 }
 
 TEST_CASE("nothing comes out of the crusher in silence, and it is silent again soon after the last sound")
