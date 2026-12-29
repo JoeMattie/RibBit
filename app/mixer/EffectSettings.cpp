@@ -7,6 +7,7 @@
 #include "SentView.h"
 #include "WavePicture.h"
 #include "pedals/BoardEq.h"
+#include "pedals/ConsoleFuzz.h"
 #include "pedals/GlassDelay.h"
 #include "pedals/HotRodDrive.h"
 #include "pedals/OceanReverb.h"
@@ -345,7 +346,7 @@ EffectKind tubeDrive()
 
 EffectKind fuzz()
 {
-    return {
+    EffectKind kind{
         "Fuzz",
         Fuzz{},
         {
@@ -358,6 +359,9 @@ EffectKind fuzz()
                                      "How loud it comes out. More Drive alone hardly makes it louder", gainText)}},
         },
         "Tracks go through this effect"};
+    kind.width = consoleFuzzWidth;
+    kind.pedal = consoleFuzz;
+    return kind;
 }
 
 juce::String signedPercent(int amount)
