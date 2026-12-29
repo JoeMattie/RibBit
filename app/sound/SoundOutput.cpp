@@ -109,14 +109,15 @@ SoundStatus SoundOutput::status() const
 
 double SoundOutput::delaySeconds() const
 {
-    const auto* device = playingDevice();
-    return device != nullptr ? delay : 0;
+    return playingDevice() != nullptr ? delayOfDevice + seconds(source.delayFrames(), rateOfDevice) : 0;
 }
 
 void SoundOutput::measureDelay()
 {
-    if (auto* device = playingDevice())
-        delay = seconds(device->getOutputLatencyInSamples() + source.delayFrames(), device->getCurrentSampleRate());
+    if (auto* device = playingDevice()) {
+        rateOfDevice = device->getCurrentSampleRate();
+        delayOfDevice = seconds(device->getOutputLatencyInSamples(), rateOfDevice);
+    }
 }
 
 juce::AudioIODevice* SoundOutput::playingDevice() const

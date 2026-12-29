@@ -78,6 +78,7 @@ Tape::Tape(Song firstSong, double framesPerSecond)
 
 void Tape::change(const Song& changed)
 {
+    player.makeRoomFor(changed);
     playable = std::make_unique<const PlayableSong>(std::make_shared<const Song>(changed));
     song = changed;
 }
@@ -92,7 +93,7 @@ void Tape::record(int count, int blockFrames)
         for (const float level : levels.tracks)
             loudestTrack = std::max(loudestTrack, static_cast<double>(level));
     }
-    const int late = std::clamp(player.delayFrames() - frames, 0, count);
+    const int late = std::clamp(player.delayFrames(song.masterEffects) - frames, 0, count);
     left.insert(left.end(), newLeft.begin() + late, newLeft.end());
     right.insert(right.end(), newRight.begin() + late, newRight.end());
     frames += count;

@@ -11,6 +11,7 @@
 #include "synth/mix/ReverbEffect.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
+#include "synth/mix/TubeDriveEffect.h"
 #include "synth/mix/WatchedPlaces.h"
 #include "synth/voices/Leftovers.h"
 
@@ -22,18 +23,18 @@
 namespace iconsequence {
 
 /// The rack of effects that all tracks share. Each place gets a share of every track, and only what its effect makes
-/// of that comes back. Through a filter, an EQ, a compressor, a pumper and a gate, the tracks go themselves. Safe on
-/// the sound thread, apart from the constructor.
+/// of that comes back. Through a filter, an EQ, a compressor, a tube drive, a pumper and a gate, the tracks go
+/// themselves. Safe on the sound thread, apart from the constructor.
 class EffectRack {
 public:
     /// Allocates the memory for every kind of effect in every place. No block may be longer than `mostFrames`.
     EffectRack(double sampleRateToUse, int mostFrames);
 
-    /// Lets the tracks go through the filters, EQs, compressors, pumpers and gates, one after the other. Comes before
-    /// addTo(), so that the other effects get what is left. `earlier` is what each track still plays of the song
-    /// before, and goes through those of that song. `place` is that of the first frame, for the pumpers. No step may
-    /// begin after that frame. It is empty while the song stands still. The last three are for the screen, if there
-    /// is one.
+    /// Lets the tracks go through the filters, EQs, compressors, tube drives, pumpers and gates, one after the other.
+    /// Comes before addTo(), so that the other effects get what is left. `earlier` is what each track still plays of
+    /// the song before, and goes through those of that song. `place` is that of the first frame, for the pumpers. No
+    /// step may begin after that frame. It is empty while the song stands still. The last three are for the screen, if
+    /// there is one.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         const HeardRack& wanted,
@@ -50,13 +51,13 @@ public:
         double stepFrames,
         WatchedPlaces* watchedReverbs = nullptr);
 
-    /// Ends what still sounds in here with a short fade. This end keeps the master volume that it had, and comes from
-    /// addEndsTo(). What begins now sounds the same each time, also in an export.
-    void end(float masterGain);
+    /// Ends what still sounds in here with a short fade, and adds that end to `last`, which is shortFadeFrames() long.
+    /// False when there is none. What begins now sounds the same each time, also in an export.
+    bool end(StereoBlock last);
 
-    /// The same, because another song is opened. The next block starts with its settings instead of moving there.
-    void leaveSong(float masterGain);
-    void addEndsTo(StereoBlock out) { endsAfterMaster.addTo(out); }
+    /// The same, because another song is opened. The next block starts with its settings instead of moving there. The
+    /// tracks of the song before are as much quieter from now on as `masterGain` says.
+    bool leaveSong(StereoBlock last, float masterGain);
 
     /// The next block has its sends and amounts at once, because the song starts again and no track sounds. The
     /// compressors begin anew with it, and the gates shut. What rings goes on, and no amount jumps in what it goes
@@ -73,12 +74,26 @@ public:
     /// than the last sound.
     bool isAtRest() const;
 
-private:
     /// What the tracks go through in one place. When another kind of effect comes there, they still take a moment to
-    /// leave the one before.
+    /// leave the one before. An EffectChain has the same, for one sound instead of the tracks.
     struct Passage {
         explicit Passage(double sampleRate)
-            : filter(sampleRate), eq(sampleRate), compressor(sampleRate), pumper(sampleRate), gate(sampleRate)
+            : filter(sampleRate)
+            , eq(sampleRate)
+            , compressor(sampleRate)
+            , tubeDrive(sampleRate)
+            , pumper(sampleRate)
+            , gate(sampleRate)
+        {
+        }
+        /// `zeroDecibels` is the level that a person sees as 0 dB. For tracks, it is fullLevel.
+        Passage(double sampleRate, float zeroDecibels)
+            : filter(sampleRate)
+            , eq(sampleRate)
+            , compressor(sampleRate, zeroDecibels)
+            , tubeDrive(sampleRate, zeroDecibels)
+            , pumper(sampleRate)
+            , gate(sampleRate, zeroDecibels)
         {
         }
 
@@ -92,18 +107,25 @@ private:
             Squash* shown = nullptr,
             WatchedCompressor* watchedCompressor = nullptr);
         void turnDown(float gain);
+        /// Nothing of what has gone through rings on. A compressor goes on squashing as it does.
+        void forgetSound();
         void beginSteps() { eq.beginSteps(); }
+        /// Whether it bends what goes through, or goes by how loud all of that is. Two sounds that go through one by
+        /// one then do not add up to what both together would give.
+        bool needsWholeSound() const { return tubeDrive.isAnyUsed() || gate.isAnyUsed(); }
         /// A compressor, a pumper and a gate hold no sound.
-        bool isSilent() const { return filter.isSilent() && eq.isSilent(); }
+        bool isSilent() const { return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent(); }
         bool isAtRest() const { return isSilent() && compressor.isAtRest() && pumper.isAtRest() && gate.isAtRest(); }
 
         FilterEffect filter;
         EqEffect eq;
         CompressorEffect compressor;
+        TubeDriveEffect tubeDrive;
         PumperEffect pumper;
         GateEffect gate;
     };
 
+private:
     struct Place {
         explicit Place(double sampleRate)
             : delay(sampleRate), reverb(sampleRate), passage(sampleRate), passageOfSongBefore(sampleRate)
@@ -145,7 +167,6 @@ private:
     std::vector<float> ending;
     std::vector<float> silence;
     Leftovers leftovers;
-    Leftovers endsAfterMaster;
 };
 
 } // namespace iconsequence

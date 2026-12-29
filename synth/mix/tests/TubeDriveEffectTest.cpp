@@ -335,7 +335,8 @@ TEST_CASE("Drive goes from warm to really dirty")
     CHECK(warm[7] < -50);
     const auto dirty = harmonicsAt(Wave::sine, 100);
     CHECK(dirty[1] > -12);
-    CHECK(dirty[7] > -35);
+    CHECK(dirty[6] > -25); // The 8th is almost gone at this level, and those beside it are not.
+    CHECK(dirty[8] > -25);
 }
 
 TEST_CASE("a square wave gets warm too, though a tube alone would leave it square")
@@ -388,7 +389,7 @@ TEST_CASE("Drive changes the sound and hardly the loudness")
                 CAPTURE(static_cast<int>(wave));
                 CAPTURE(times);
                 CAPTURE(drive);
-                CHECK(std::abs(change) < 5); // The makeup fits our own sounds best, and not each plain wave.
+                CHECK(std::abs(change) < 4); // The makeup fits our own sounds best, and not each plain wave.
             }
         }
 }
@@ -591,6 +592,43 @@ TEST_CASE("what automation slides has arrived soon after its last value, and wha
     CHECK(soundAfter(100, false) != atRest);
 }
 
+TEST_CASE("while automation slides Drive, Tone and Volume without a pause, the sound changes evenly")
+{
+    constexpr int slideFrames = 9600; // 200 ms up, and as long down again.
+    const Sound sound = tone(Wave::sine, 1, 480, -6);
+    const auto settingsAt = [](float way) {
+        const bool slides = true;
+        return Settings{.drive{100 * way, slides}, .tone{100 * way, slides}, .volume{6 * way - 6, slides}};
+    };
+    const auto soundIn = [&](int cut) { // Each piece of a slide comes in two blocks when there is a cut.
+        TubeDriveEffect effect(usualRate);
+        Tracks tracks(static_cast<int>(sound.size()));
+        tracks.put(0, sound);
+        for (int done = 0; done < tracks.frames; done += framesPerSlide) {
+            const int in = (done + framesPerSlide) % (2 * slideFrames);
+            const float way = static_cast<float>(in < slideFrames ? in : 2 * slideFrames - in) / slideFrames;
+            const int frames = std::min(framesPerSlide, tracks.frames - done);
+            const int first = std::min(cut, frames);
+            effect.follow(settingsAt(way), allTracks(all));
+            if (first > 0)
+                effect.letThrough(tracks.part(done, first));
+            effect.follow(settingsAt(way), allTracks(all));
+            if (first < frames)
+                effect.letThrough(tracks.part(done + first, frames - first));
+        }
+        return Sound(tracks.left(0).begin(), tracks.left(0).end());
+    };
+    const Sound moving = soundIn(0);
+    CHECK(moving == soundIn(17));
+
+    float cornerAtRest = 0;
+    for (const float way : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f}) {
+        const Sound still = afterwards(sound, settingsAt(way));
+        cornerAtRest = std::max(cornerAtRest, sharpest(std::span(still).last(4800)));
+    }
+    CHECK(sharpest(moving) < 1.1f * cornerAtRest);
+}
+
 TEST_CASE("settings that change while no track goes through count at once")
 {
     const auto soundAfter = [](const Settings& start) {
@@ -672,6 +710,30 @@ TEST_CASE("a setting outside of its range counts as the end of the range")
         CHECK(isTheSame({.drive{high}}, {.drive{100}}));
         CHECK(isTheSame({.tone{high}}, {.tone{100}}));
         CHECK(isTheSame({.volume{high}}, {.volume{12}}));
+    }
+}
+
+TEST_CASE("an amount outside of its range counts as the end of the range, and does not stay")
+{
+    const Sound sound = tone(Wave::saw, 2, 480, -6, 20);
+    const auto soundWith = [&](float amount, bool isFirst) { // From the start or from the middle on, and then half.
+        const auto follow = [&](TubeDriveEffect& effect, int frame) {
+            const bool isOut = isFirst ? frame < 4800 : frame >= 2400 && frame < 4800;
+            effect.follow(Settings{.drive{80}}, allTracks(isOut ? amount : 0.5f));
+        };
+        return afterwards(sound, follow);
+    };
+    constexpr float infinite = std::numeric_limits<float>::infinity();
+    for (const bool isFirst : {true, false}) {
+        CAPTURE(isFirst);
+        for (const float low : {-3.0f, -infinite, std::numeric_limits<float>::quiet_NaN()}) {
+            CAPTURE(low);
+            CHECK(soundWith(low, isFirst) == soundWith(0, isFirst));
+        }
+        for (const float high : {5.0f, infinite}) {
+            CAPTURE(high);
+            CHECK(soundWith(high, isFirst) == soundWith(1, isFirst));
+        }
     }
 }
 

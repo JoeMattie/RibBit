@@ -27,6 +27,11 @@ bool usesEffects(const Song& song)
         || std::ranges::any_of(song.tracks, [](const TrackSettings& track) { return track.sends != noSends; });
 }
 
+bool hasMasterEffect(const Song& song)
+{
+    return song.masterEffects != ChainPlaces{};
+}
+
 int versionFor(const Effect& effect)
 {
     if (std::holds_alternative<Reverb>(effect))
@@ -37,10 +42,14 @@ int versionFor(const Effect& effect)
         return compressorVersion;
     if (std::holds_alternative<Eq>(effect))
         return eqVersion;
+    if (std::holds_alternative<TubeDrive>(effect))
+        return tubeDriveVersion;
     if (std::holds_alternative<Pumper>(effect))
         return pumperVersion;
     if (std::holds_alternative<Gate>(effect))
         return gateVersion;
+    if (std::holds_alternative<Maximizer>(effect))
+        return maximizerVersion;
     return effectsVersion;
 }
 
@@ -59,7 +68,7 @@ private:
     void writeSongFields(const Song& song);
     void writeShape();
     void writeTrack(const TrackSettings& track);
-    void writeEffects(const EffectPlaces& effects);
+    void writeEffects(std::span<const Effect> effects);
     void writeKind(std::string_view kind, bool isOn);
     void writeEffect(const NoEffect&) {}
     void writeEffect(const Delay& delay);
@@ -67,8 +76,10 @@ private:
     void writeEffect(const TrackFilter& filter);
     void writeEffect(const Compressor& compressor);
     void writeEffect(const Eq& eq);
+    void writeEffect(const TubeDrive& drive);
     void writeEffect(const Pumper& pumper);
     void writeEffect(const Gate& gate);
+    void writeEffect(const Maximizer& maximizer);
     void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed);
     void writeSavedSounds(const std::vector<Instrument>& sounds);
     void writeSoundFields(const Instrument& sound, bool arpIsPlayed);
@@ -143,6 +154,8 @@ void FileWriter::writeSong(const Song& song)
     json.name("master");
     json.beginObject();
     whole("volume", song.masterVolume.value());
+    if (hasMasterEffect(song))
+        writeEffects(song.masterEffects);
     json.endObject();
 
     json.name("instruments");
@@ -225,7 +238,7 @@ void FileWriter::writeTrack(const TrackSettings& track)
 }
 
 /// Only the places that hold something.
-void FileWriter::writeEffects(const EffectPlaces& effects)
+void FileWriter::writeEffects(std::span<const Effect> effects)
 {
     json.name("effects");
     json.beginList();
@@ -323,6 +336,18 @@ void FileWriter::writeEffect(const Eq& eq)
     json.endObject();
 }
 
+void FileWriter::writeEffect(const TubeDrive& drive)
+{
+    writeKind("tube_drive", drive.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("drive", drive.drive.value());
+    whole("tone", drive.tone.value());
+    json.name("volume");
+    json.number(drive.volume.value() / 2.0);
+    json.endObject();
+}
+
 void FileWriter::writeEffect(const Pumper& pumper)
 {
     writeKind("pumper", pumper.isOn);
@@ -350,6 +375,19 @@ void FileWriter::writeEffect(const Gate& gate)
     whole("attack_ms", gate.attack.value());
     whole("hold_ms", gate.hold.value());
     whole("release_ms", gate.release.value());
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Maximizer& maximizer)
+{
+    writeKind("maximizer", maximizer.isOn);
+    json.name("settings");
+    json.beginObject();
+    json.name("loudness");
+    json.number(maximizer.loudness.value() / 2.0);
+    json.name("ceiling");
+    json.number(maximizer.ceiling.value() / 2.0);
+    whole("release_ms", maximizer.release.value());
     json.endObject();
 }
 
@@ -679,6 +717,9 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
     if (usesEffects(song))
         for (const Effect& effect : song.effects)
             version = std::max(version, versionFor(effect));
+    if (hasMasterEffect(song))
+        for (const Effect& effect : song.masterEffects)
+            version = std::max({version, masterEffectsVersion, versionFor(effect)});
     FileWriter writer(rules);
     writer.beginFile(songFile, version);
     writer.writeSong(song);

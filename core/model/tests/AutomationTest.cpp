@@ -62,6 +62,13 @@ TEST_CASE("a name of another form is not one that this app knows")
     }
 }
 
+TEST_CASE("an effect on Master has names that no automation note knows yet")
+{
+    const ControlName name{.owner = Owner::masterEffect, .number = 2, .setting = "band.2.gain", .kind = "eq"};
+    CHECK(name.text() == "master.effect.2.eq.band.2.gain");
+    CHECK(ControlName::from(name.text()) == std::nullopt);
+}
+
 TEST_CASE("a send is called by the number of its place on screen, and by nothing else")
 {
     CHECK(nameOfSend(0) == "send_1");

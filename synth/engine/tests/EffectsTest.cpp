@@ -1,6 +1,7 @@
 // The rack of effects in the song that plays: what goes into it, and what ends the echoes.
 
 #include "synth/engine/SongPlayer.h"
+#include "synth/instruments/Presets.h"
 #include "tests/support/AllocationCount.h"
 #include "tests/support/Songs.h"
 
@@ -266,8 +267,9 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
     song.effects[3] = Compressor{.threshold = CompressorThreshold{-30}};
     song.effects[4] = Pumper{.sync = false};
     song.effects[5] = Pumper{};
-    song.effects[6] = Gate{};
-    std::fill_n(song.tracks[0].sends.begin() + 1, 6, Volume{50});
+    song.effects[6] = TubeDrive{.drive = TubeDriveAmount{10}};
+    song.effects[7] = Gate{};
+    std::fill_n(song.tracks[0].sends.begin() + 1, 7, Volume{50});
     automation[{2, 2}].changes = {{"effect.1.reverb.length_ms", 3000.0}, {"effect.2.delay.left", 2.0}};
     automation[{2, 8}] = {.changes = {{"effect.1.reverb.length_ms", 200.0}, {"effect.1.reverb.low_cut", 900.0},
                                       {"effect.1.reverb.gap_steps", 0.2}, {"effect.1.reverb.volume", 60.0},
@@ -279,9 +281,10 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
                                       {"effect.5.pumper.depth", 100.0}, {"effect.5.pumper.attack", 40.0},
                                       {"effect.5.pumper.shape", 90.0}, {"effect.6.pumper.speed_steps", 3.0},
                                       {"effect.6.pumper.hold", 30.0}, {"effect.6.pumper.release", 20.0},
-                                      {"effect.6.pumper.shift", -40.0}, {"effect.7.gate.threshold", -40.0},
-                                      {"effect.7.gate.attack_ms", 40.0}, {"effect.7.gate.hold_ms", 300.0},
-                                      {"effect.7.gate.release_ms", 900.0}},
+                                      {"effect.6.pumper.shift", -40.0}, {"effect.7.tube_drive.drive", 90.0},
+                                      {"effect.7.tube_drive.tone", 20.0}, {"effect.7.tube_drive.volume", -4.5},
+                                      {"effect.8.gate.threshold", -40.0}, {"effect.8.gate.attack_ms", 40.0},
+                                      {"effect.8.gate.hold_ms", 300.0}, {"effect.8.gate.release_ms", 900.0}},
                           .glide = true};
     const std::vector<float> whole = soundOf(song, 12 * step);
     CHECK(whole != soundOf(shortNoteWithEchoes(), 12 * step));
@@ -700,6 +703,11 @@ TEST_CASE("the first note has its effects as its automation note says from its f
         automated.patterns[0].automation[{0, 0}].changes = {
             {"effect.1.filter.cutoff", 300.0}, {"effect.1.filter.resonance", 70.0}};
     }
+    SUBCASE("a send through a tube drive")
+    {
+        byHand.effects[0] = TubeDrive{.drive = TubeDriveAmount{80}};
+        sendsByNote();
+    }
     SUBCASE("the settings of a pumper")
     {
         byHand.effects[0] = Pumper{.sync = false, .speed = PumperSpeed{65}, .depth = PumperDepth{100}};
@@ -863,6 +871,105 @@ TEST_CASE("a track goes through a filter and a compressor in the order of their 
     const std::vector<float> filterLast = soundOf(song, step);
     std::swap(song.effects[0], song.effects[1]);
     CHECK(soundOf(song, step) != filterLast);
+}
+
+TEST_CASE("a tube drive makes the tracks that go through it dirty, and changes no sample of the others")
+{
+    Song song = shortNoteWithEchoes();
+    song.effects.fill(NoEffect{});
+    const std::vector<float> dry = soundOf(song, 2 * step);
+    TubeDrive dirty{.drive = TubeDriveAmount{100}};
+    song.effects[4] = dirty;
+    song.tracks[1].sends[4] = Volume{100};
+    CHECK(soundOf(song, 2 * step) == dry);
+    song.tracks[0].sends[4] = Volume{100};
+    CHECK(soundOf(song, 2 * step) != dry);
+    dirty.isOn = false;
+    song.effects[4] = dirty;
+    CHECK(soundOf(song, 2 * step) == dry);
+}
+
+TEST_CASE("no bass or lead of the app loses more than 6 dB in a tube drive, down to a fader at 30%")
+{
+    constexpr int noteFrames = 3 * step;
+    constexpr int late = 96; // The limiter is 2 ms late.
+    constexpr std::array pitches{48, 60, 72};
+    const auto levelsOf = [&](const Song& song) { // Of each note, in decibels.
+        const std::vector<float> sound = soundOf(song, late + static_cast<int>(pitches.size()) * noteFrames);
+        std::array<double, pitches.size()> levels{};
+        for (std::size_t note = 0; note < levels.size(); ++note) {
+            const auto part = std::span(sound).subspan(late + note * noteFrames, noteFrames);
+            levels[note] = 10 * std::log10(std::inner_product(part.begin(), part.end(), part.begin(), 1e-20));
+        }
+        return levels;
+    };
+    const auto isMeant = [](const std::string& name) {
+        return name.find("Bass") != std::string::npos || name.find("Lead") != std::string::npos;
+    };
+    int count = 0;
+    for (const Preset& preset : builtInPresets()) {
+        if (!isMeant(preset.sound.name))
+            continue;
+        ++count;
+        CAPTURE(preset.sound.name);
+        Song song = makeNewSong();
+        song.instruments = {preset.sound};
+        song.effects.fill(NoEffect{});
+        for (std::size_t note = 0; note < pitches.size(); ++note)
+            slotIn(song, 0, {0, 3 * static_cast<int>(note)}) = Note{.pitch = Pitch{pitches[note]}};
+        for (const int fader : {100, 60, 30}) {
+            CAPTURE(fader);
+            song.tracks[0].volume = Volume{fader};
+            const auto before = levelsOf(song);
+            for (const int drive : {40, 100}) {
+                CAPTURE(drive);
+                Song driven = song;
+                driven.effects[0] = TubeDrive{.drive = TubeDriveAmount{drive}};
+                driven.tracks[0].sends[0] = Volume{100};
+                const auto after = levelsOf(driven);
+                for (std::size_t note = 0; note < pitches.size(); ++note) {
+                    CAPTURE(pitches[note]);
+                    CHECK(after[note] > before[note] - 6);
+                }
+            }
+        }
+    }
+    CHECK(count >= 6);
+}
+
+TEST_CASE("a track goes through a tube drive in the order of the places, and before all echoes")
+{
+    Song song = shortNoteWithEchoes();
+    const auto firstEcho = [&] {
+        const std::vector<float> sound = soundOf(song, 5 * step);
+        return loudest(std::span(sound).last(step));
+    };
+    const float before = firstEcho();
+    song.effects[1] = TubeDrive{.drive = TubeDriveAmount{100}, .volume = TubeDriveVolume{TubeDriveVolume::lowest}};
+    song.tracks[0].sends[1] = Volume{100};
+    CHECK(firstEcho() < 0.7f * before);
+    const std::vector<float> echoFirst = soundOf(song, 6 * step);
+    std::swap(song.effects[0], song.effects[1]);
+    CHECK(soundOf(song, 6 * step) == echoFirst);
+
+    song.effects[1] = TrackFilter{.cutoff = Cutoff{200}};
+    const std::vector<float> filterLast = soundOf(song, step);
+    std::swap(song.effects[0], song.effects[1]);
+    CHECK(soundOf(song, step) != filterLast);
+}
+
+TEST_CASE("each Play out of silence sounds the same through a tube drive")
+{
+    Song song = shortNoteWithEchoes();
+    song.effects[0] = TubeDrive{.drive = TubeDriveAmount{100}};
+    Playing playing(song);
+    playing.player.play(startOfSong(song));
+    const std::vector<float> first = playing.record(2 * step);
+    playing.player.stop();
+    playing.record(4 * step);
+    REQUIRE(playing.player.isSilent());
+    playing.player.play(startOfSong(song));
+    CHECK(playing.record(2 * step) == first);
 }
 
 TEST_CASE("each Play out of silence sounds the same, although a compressor takes long to let go")

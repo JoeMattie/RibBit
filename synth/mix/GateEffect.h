@@ -19,6 +19,7 @@ public:
     using Amounts = std::array<HeardValue, trackCount>;
 
     explicit GateEffect(double sampleRateToUse);
+    GateEffect(double sampleRateToUse, float levelOfZero);
 
     /// Counts for what comes next. It moves there without a click. A new GateEffect starts there at once, with all
     /// doors shut. The door of a track that comes in later is open at first, so that a sound that is there already does
@@ -33,6 +34,9 @@ public:
 
     /// All tracks are this much quieter from now on, and the doors open and shut as before.
     void turnDown(float gain);
+
+    /// If not, nobody can hear what changes in it.
+    bool isAnyUsed() const;
 
     /// Shuts all doors, and has its Threshold at once, as a new one does. The amounts still take their way. Only for a
     /// moment when nothing sounds in it, or it would click.
