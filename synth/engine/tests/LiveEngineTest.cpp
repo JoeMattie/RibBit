@@ -647,6 +647,8 @@ TEST_CASE("how loud the sound is that goes into a Tube drive goes to the screen 
     REQUIRE(editor.apply(setEffect(3, TubeDrive{})).ok());
     REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
     REQUIRE(editor.apply(setMasterEffect(1, TubeDrive{})).ok());
+    const int ofFirstFour = firstPlaceOf(rackOfGroup(0)) + 2;
+    REQUIRE(editor.apply(setEffectAt(ofFirstFour, TubeDrive{})).ok());
     Rig rig(editor);
     rig.engine.play({0, 0});
     rig.loudestOf(4800);
@@ -659,7 +661,8 @@ TEST_CASE("how loud the sound is that goes into a Tube drive goes to the screen 
     CHECK(allocationsOnThisThread() == before);
     CHECK(first[3] > 0.01f);
     CHECK(first[effectPlaceCount + 1] > 0.01f);
-    CHECK(std::ranges::count(first, 0.0f) == allEffectPlaceCount - 2);
+    CHECK(first[static_cast<std::size_t>(ofFirstFour)] > 0.01f);
+    CHECK(std::ranges::count(first, 0.0f) == allEffectPlaceCount - 3);
     CHECK(rig.engine.takeLoudnessIn() == first); // Another picture, before any new sound.
 
     rig.engine.stop();
