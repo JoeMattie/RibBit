@@ -41,6 +41,7 @@ struct HeardReverb {
     HeardValue highCut;
     HeardValue volume;
     HeardValue duck;
+    HeardValue shimmer;
     bool isOn = true;
     bool isFrozen = false;
 

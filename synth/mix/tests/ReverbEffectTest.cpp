@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <cstddef>
 #include <iterator>
 #include <numbers>
@@ -134,6 +135,20 @@ double brightness(std::span<const float> sound)
     for (std::size_t frame = 2; frame < sound.size(); ++frame)
         steps.push_back(sound[frame] - 2 * sound[frame - 1] + sound[frame - 2]);
     return level(steps);
+}
+
+/// How loud the tones next to this one are, in decibels.
+double levelAround(double hertz, std::span<const float> sound)
+{
+    const std::size_t window = framesIn(0.025);
+    std::vector<std::complex<double>> sums(1);
+    for (std::size_t frame = 0; frame < sound.size(); ++frame)
+        sums.push_back(sums.back() + static_cast<double>(sound[frame])
+                * std::polar(1.0, -2 * std::numbers::pi * hertz * static_cast<double>(frame) / sampleRate));
+    double energy = 0;
+    for (std::size_t frame = window; frame < sums.size(); ++frame)
+        energy += std::norm((sums[frame] - sums[frame - window]) / static_cast<double>(window));
+    return 10 * std::log10(2 * energy / static_cast<double>(sums.size() - window));
 }
 
 Reverb frozen(Reverb reverb)
@@ -634,6 +649,7 @@ TEST_CASE("blocks of any size give the same samples, however sounds, pauses and 
                               .lowCut = LowCut{roll(20, 1000)},
                               .highCut = HighCut{roll(200, 9000)},
                               .volume = Volume{roll(0, 100)},
+                              .shimmer = ShimmerAmount{number % 3 == 0 ? 0 : number},
                               .isFrozen = number % 7 == 3},
             roll(2000, 7000) * 1.0, isPause && number % 10 == 0 ? 1.2 : seconds, isPause});
     }
@@ -662,6 +678,12 @@ TEST_CASE("after an end it is like a new one, so that Play and an export give th
 {
     ReverbEffect used(sampleRate);
     SUBCASE("of a sound") { reverbOf(used, plain, noise(0.3)); }
+    SUBCASE("of one with Shimmer")
+    {
+        Reverb bright = plain;
+        bright.shimmer = ShimmerAmount{100};
+        reverbOf(used, bright, noise(0.5));
+    }
     SUBCASE("of one that is held")
     {
         reverbOf(used, plain, noise(0.3));
@@ -682,6 +704,7 @@ TEST_CASE("a held reverb is as loud and as bright after 30 seconds as after one"
     Reverb reverb{.highCut = HighCut{HighCut::highest}};
     SUBCASE("with a middle Length") {}
     SUBCASE("in the smallest room") { reverb.length = ReverbLength{ReverbLength::lowest}; }
+    SUBCASE("with Shimmer") { reverb.shimmer = ShimmerAmount{100}; }
     ReverbEffect effect(sampleRate);
     reverbOf(effect, reverb, noise(1));
     const Sound sound = reverbOf(effect, frozen(reverb), silent(31));
@@ -712,7 +735,10 @@ TEST_CASE("while a reverb is held, nothing new gets one, but what came before st
 TEST_CASE("a held reverb takes no notice of Length, Gap and the cuts, and rings out with them when it is let go")
 {
     const Reverb start{.length = ReverbLength{3000}};
-    const Reverb wanted{.length = ReverbLength{500}, .gap = ReverbGap{100}, .lowCut = LowCut{900}, .highCut = HighCut{900}};
+    const Reverb wanted{.length = ReverbLength{500},
+        .gap = ReverbGap{100},
+        .lowCut = LowCut{900},
+        .highCut = HighCut{900}};
     ReverbEffect one(sampleRate), other(sampleRate);
     for (ReverbEffect* effect : {&one, &other}) {
         reverbOf(*effect, start, noise(1));
@@ -736,11 +762,83 @@ TEST_CASE("a reverb that is held while it is empty stays silent, and has its rev
     CHECK(steepest(sound.left) < 2 * steepest(reverbOf(usual, plain, tone(100, 0.5)).left));
 }
 
+TEST_CASE("with Shimmer a tone comes back an octave higher too, and High cut also works on what has risen")
+{
+    const auto riseOf = [](int shimmer, int highCut) {
+        Reverb reverb = plain;
+        reverb.shimmer = ShimmerAmount{shimmer};
+        reverb.highCut = HighCut{highCut};
+        Sound sound = tone(1000, 1);
+        sound.append(silent(0.6));
+        const Sound heard = reverbOf(reverb, std::move(sound));
+        const auto tail = between(heard.left, 1.2, 1.6);
+        return levelAround(2000, tail) - levelAround(1000, tail);
+    };
+    const double none = riseOf(0, HighCut::highest);
+    const double some = riseOf(30, HighCut::highest);
+    const double all = riseOf(100, HighCut::highest);
+    CHECK(none < some - 10);
+    CHECK(some < all - 3);
+    CHECK(all > -10);
+    CHECK(riseOf(100, 1000) < all - 10);
+}
+
+TEST_CASE("Shimmer at 100% never gets louder and louder, and ends with every Length")
+{
+    for (const int milliseconds : {200, 1800, 5000}) {
+        CAPTURE(milliseconds);
+        Reverb reverb = plain;
+        reverb.length = ReverbLength{milliseconds};
+        reverb.shimmer = ShimmerAmount{100};
+        const double length = milliseconds / 1000.0;
+        Sound sound = noise(9);
+        sound.append(silent(2 * length + 0.2));
+        const Sound heard = reverbOf(reverb, std::move(sound));
+        for (const auto* side : {&heard.left, &heard.right}) {
+            const double steady = level(between(*side, 8, 9));
+            CHECK(steady > -15);
+            CHECK(steady < level(between(*side, 3, 4)) + 1);
+            CHECK(level(between(*side, 9 + length / 2, 9 + length / 2 + 0.1)) < steady - 15);
+            CHECK(level(between(*side, 9 + 2 * length, 9 + 2 * length + 0.1)) < steady - 60);
+        }
+    }
+}
+
+TEST_CASE("Shimmer rests while a reverb is held")
+{
+    Reverb bright = plain;
+    bright.shimmer = ShimmerAmount{100};
+    ReverbEffect one(sampleRate), other(sampleRate);
+    for (ReverbEffect* effect : {&one, &other}) {
+        reverbOf(*effect, plain, noise(0.5));
+        reverbOf(*effect, frozen(plain), silent(0.1));
+    }
+    CHECK(reverbOf(other, frozen(bright), silent(1)).left == reverbOf(one, frozen(plain), silent(1)).left);
+    CHECK(reverbOf(other, bright, silent(1)).left != reverbOf(one, plain, silent(1)).left);
+}
+
+TEST_CASE("Shimmer comes and goes without a jump")
+{
+    Reverb without = plain;
+    without.volume = Volume{70};
+    Reverb bright = without;
+    bright.shimmer = ShimmerAmount{100};
+    ReverbEffect still(sampleRate);
+    const float usual = steepest(reverbOf(still, bright, tone(100, 2, 0.5f)).left);
+    ReverbEffect effect(sampleRate);
+    Sound heard = reverbOf(effect, without, tone(100, 0.5, 0.5f));
+    for (const Reverb& reverb : {bright, without, frozen(bright), bright})
+        heard.append(reverbOf(effect, reverb, tone(100, 0.5, 0.5f)));
+    CHECK(steepest(heard.left) < 1.5f * usual);
+    CHECK(steepest(heard.right) < 1.5f * usual);
+}
+
 TEST_CASE("the longest settings fit at every sample rate")
 {
     const Reverb longest{.length = ReverbLength{ReverbLength::highest},
         .gapSync = true,
-        .gapSteps = ReverbGapSteps{ReverbGapSteps::highest}};
+        .gapSteps = ReverbGapSteps{ReverbGapSteps::highest},
+        .shimmer = ShimmerAmount{100}};
     for (const double rate : {8000.0, 44100.0, 96000.0, 192000.0}) {
         CAPTURE(rate);
         ReverbEffect effect(rate);
@@ -765,7 +863,9 @@ TEST_CASE("only the constructor takes memory")
     Sound out = silent(0.1);
     const std::size_t before = allocationsOnThisThread();
     for (const int milliseconds : {200, 5000, 1000}) {
-        const Reverb reverb{.length = ReverbLength{milliseconds}, .gap = ReverbGap{milliseconds / 20}};
+        const Reverb reverb{.length = ReverbLength{milliseconds},
+            .gap = ReverbGap{milliseconds / 20},
+            .shimmer = ShimmerAmount{milliseconds / 50}};
         effect.follow(asHeard(reverb), usualStep);
         effect.addTo({out.left, out.right}, {in.left, in.right});
     }

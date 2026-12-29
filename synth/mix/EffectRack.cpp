@@ -262,7 +262,7 @@ void EffectRack::addPartTo(StereoBlock out,
         if (watchedReverbs != nullptr && !std::holds_alternative<HeardAmp>(place.effect))
             watchedReverbs->show(number, loudest / fullLevel, loudest / fullLevel);
         if (watchedDelays != nullptr)
-            watchedDelays->show(number, intoDelay / fullLevel);
+            watchedDelays->show(number, intoDelay / fullLevel, place.delay.heldBack());
     }
     ways.addEndsTo(out);
 }

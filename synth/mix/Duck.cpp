@@ -62,7 +62,7 @@ float Duck::next(std::span<const float> played, std::size_t frame)
         listenTo(played[frame]);
         amount.next();
     }
-    return gain();
+    return 1 - heldBack();
 }
 
 void Duck::listenTo(float level)

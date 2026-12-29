@@ -215,6 +215,7 @@ HeardReverb asHeard(const Reverb& reverb)
         .highCut = valueOf(reverb.highCut),
         .volume = valueOf(reverb.volume),
         .duck = valueOf(reverb.duck),
+        .shimmer = valueOf(reverb.shimmer),
         .isOn = reverb.isOn,
         .isFrozen = reverb.isFrozen};
 }

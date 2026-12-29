@@ -29,11 +29,13 @@ public:
     /// in each frame, on its louder side. Without it, as for an end that is worked out at once, all stays as it is.
     float next(std::span<const float> played, std::size_t frame);
 
+    /// The share that goes away now, from 0 to 1.
+    float heldBack() const { return amount.now() * held; }
+
     /// Whether it has let go completely, as a new one has.
     bool isAtRest() const { return isOff() || (held == 0 && loudness.isNothing()); }
 
 private:
-    float gain() const { return 1 - amount.now() * held; }
     void listenTo(float level);
 
     int moveFrames;

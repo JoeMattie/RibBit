@@ -2,6 +2,7 @@
 
 #include "synth/mix/Duck.h"
 #include "synth/mix/HeardEffects.h"
+#include "synth/mix/OctaveUp.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/StereoBlock.h"
 
@@ -191,6 +192,7 @@ private:
     ReadLines rounds;   ///< One line for each echo that goes round.
     Sway sway;
     SlowTurns turns;
+    OctaveUp octave;
     std::array<Cut, 2> cuts;
     Sixteen dampened{};
     int quietFrames = 0;    ///< Since the last sample that can be heard.
