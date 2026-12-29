@@ -40,7 +40,7 @@ void writeTo(Value& setting, HeardValue value)
 {
     if constexpr (std::is_same_v<Value, HeardValue>)
         setting = {value.now / partsInOne, value.slides};
-    else // A switch or a choice.
+    else // A switch, a choice or the number of a track.
         setting = static_cast<Value>(static_cast<int>(value.now));
 }
 
@@ -116,6 +116,8 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardCompressor::attack>,
     write<&HeardCompressor::release>,
     write<&HeardCompressor::gain, 2>,
+    write<&HeardCompressor::mix>,
+    write<&HeardCompressor::sidechain>,
     write<&HeardTubeDrive::isOn>,
     write<&HeardTubeDrive::drive>,
     write<&HeardTubeDrive::tone>,

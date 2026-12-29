@@ -212,9 +212,10 @@ TEST_CASE("four tracks that are turned down to 0 make a file longer only where t
 TEST_CASE("a silent track that a compressor listens to works it in the file, as in playback")
 {
     Song song = twoRows();
-    const auto listenIn = [&song](int place) {
-        effectAt(song, place) = Compressor{
-            .threshold = CompressorThreshold{-36}, .ratio = CompressorRatio{40}, .sidechain = CompressorSidechain{1}};
+    const auto listenIn = [&song](int place, int sidechain = 1) {
+        effectAt(song, place) = Compressor{.threshold = CompressorThreshold{-36},
+            .ratio = CompressorRatio{40},
+            .sidechain = CompressorSidechain{sidechain}};
     };
     const auto check = [&song](bool isNeeded) {
         const Sound file = exported(song), played = playback(song, 0);
@@ -261,6 +262,23 @@ TEST_CASE("a silent track that a compressor listens to works it in the file, as 
         checkSilenced(true);
         std::get<Compressor>(song.masterEffects[0]).isOn = false;
         checkSilenced(false);
+    }
+    const auto listenFromNoteOn = [&song](const std::string& name, int track) {
+        song.patterns[1].automation[{0, 0}].changes[name] = static_cast<double>(track);
+    };
+    SUBCASE("on Master, from an automation note on")
+    {
+        listenIn(firstPlaceOf(Rack::master), 0);
+        listenFromNoteOn("master.effect.1.compressor.sidechain", 2);
+        checkSilenced(true);
+    }
+    SUBCASE("for four tracks, from an automation note on that calls them its own")
+    {
+        listenIn(firstPlaceOf(Rack::group2), 0);
+        listenFromNoteOn("own_group.effect.2.compressor.sidechain", 1); // There is none.
+        checkSilenced(false);
+        listenFromNoteOn("own_group.effect.1.compressor.sidechain", 1);
+        checkSilenced(true);
     }
 }
 
