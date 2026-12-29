@@ -629,6 +629,14 @@ TEST_CASE("nothing that happens to a pumper clicks, and it does not click by its
          })},
         {"speed", turn([](Pumper& pumper) { pumper.steps = PumperSteps{16}; })},
         {"without Sync", turn([](Pumper& pumper) { pumper.sync = false; })},
+        {"bass only", turn([](Pumper& pumper) { pumper.bassOnly = PumperBass{500}; })},
+        {"bass only at another frequency, and back", [&](Tape& tape) {
+             for (const int hertz : {60, 500}) {
+                 turn([=](Pumper& pumper) { pumper.bassOnly = PumperBass{hertz}; })(tape);
+                 tape.recordSeconds(0.13);
+             }
+             turn([](Pumper&) {})(tape);
+         }},
         {"sidechain", turn([](Pumper& pumper) { pumper.sidechain = Sidechain{1}; })},
         {"sidechain and back", [&](Tape& tape) {
              turn([](Pumper& pumper) { pumper.sidechain = Sidechain{1}; })(tape);

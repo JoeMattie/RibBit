@@ -152,7 +152,8 @@ public:
         /// The other ones hold no sound.
         bool isSilent() const
         {
-            return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent() && amp.isSilent() && fuzz.isSilent();
+            return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent() && pumper.isSilent() && amp.isSilent()
+                && fuzz.isSilent();
         }
         bool isAtRest() const
         {

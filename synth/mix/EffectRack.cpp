@@ -141,6 +141,7 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     arriveIfQuiet(compressor);
     isQuiet = isQuiet && tubeDrive.isSilent();
     arriveIfQuiet(tubeDrive);
+    isQuiet = isQuiet && pumper.isSilent();
     if (isQuiet)
         pumper.startAfresh();
     arriveIfQuiet(pumper);
@@ -177,8 +178,8 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     fuzz.letThrough(tracks);
 }
 
-/// A pumper and a tremolo go by the song or its notes and not by the sound, so they stay as they are. A compressor goes
-/// by all tracks together. So where a group is quieter, it lets go a little, with its Release.
+/// A pumper and a tremolo go by the song or its notes and not by the sound, so their gain stays as it is. A compressor
+/// goes by all tracks together. So where a group is quieter, it lets go a little, with its Release.
 void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>& groupGains)
 {
     std::array<float, trackCount> gains{};
@@ -188,6 +189,7 @@ void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>
     eq.turnDown(gains);
     compressor.turnDown(gain);
     tubeDrive.turnDown(gains);
+    pumper.turnDown(gains);
     gate.turnDown(gains);
     amp.turnDown(gains);
     fuzz.turnDown(gains);
@@ -197,6 +199,7 @@ void EffectRack::Passage::forgetSound()
 {
     filter.turnDown({});
     eq.turnDown({});
+    pumper.turnDown({});
 }
 
 void EffectRack::addTo(StereoBlock out,

@@ -1,6 +1,7 @@
 set(sources
     AmpEffect.cpp
     Amps.cpp
+    BassSplit.cpp
     CompressorEffect.cpp
     DelayEffect.cpp
     DucksByNotes.cpp
@@ -38,6 +39,7 @@ set(sources
 
 set(tests
     tests/AmpEffectTest.cpp
+    tests/BassSplitTest.cpp
     tests/CompressorEffectTest.cpp
     tests/DelayEffectTest.cpp
     tests/EffectChainTest.cpp
