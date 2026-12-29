@@ -4,6 +4,7 @@
 #include "../HiddenWindow.h"
 #include "EqRig.h"
 #include "PurpleEdge.h"
+#include "controls/DragOnto.h"
 #include "core/edit/AutomationCommands.h"
 #include "mixer/EqSettings.h"
 #include "mixer/pedals/BoardEq.h"
@@ -246,6 +247,25 @@ TEST_CASE("the large view of an EQ opens and closes with Edit and with the frog,
             rig.click(closes);
             CHECK_FALSE(rig.isOpen());
         }
+}
+
+TEST_CASE("a drag on the small screen or on the frog leaves the pedal in its place, and one beside them picks it up")
+{
+    const juce::ScopedValueSetter<bool (*)()> notLost{MouseCarry::isMouseLost, +[] { return false; }};
+    ScreenRig rig;
+    const auto frog = mixer::boardEq()->frog.getCentre().toFloat();
+    const juce::Point<float> besideControls{8, 8};
+    REQUIRE(rig.card().getComponentAt(besideControls) == &rig.card());
+    for (const auto& from : {besideControls, rig.point(3), besidePoints, frog}) {
+        CAPTURE(from.toString());
+        const auto to = from.translated(6, 14);
+        rig.press(from);
+        rig.dragTo(to);
+        const bool isPickedUp = rig.card().getAlpha() < 0.5f;
+        CHECK(isPickedUp == (from == besideControls));
+        rig.release(to);
+        CHECK(rig.card().getAlpha() == 1.0f);
+    }
 }
 
 TEST_CASE("the small screen takes no press while its EQ is off, and a drag ends when something switches it off")
