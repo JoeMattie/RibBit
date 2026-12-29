@@ -15,6 +15,7 @@ constexpr double sweetBelow = 1100;
 constexpr float usualMid = 50; // Of the slider, in percent. Sweet spot changes nothing there.
 constexpr float loudNote = 0.06f; // Notes above it are evened out. It is 24 dB below what counts as 0 dB.
 constexpr double secondsOfCalming = 0.3;
+constexpr double secondsOfHold = 0.015;
 constexpr double restSeconds = 0.2;
 
 float gainOf(float decibels)
@@ -82,6 +83,7 @@ AmpRates::AmpRates(double sampleRate)
     : momentsInFrame(HigherRate::momentsInFrame(sampleRate))
     , momentsInSecond(static_cast<double>(momentsInFrame) * sampleRate)
     , framesOfRest(static_cast<int>(restSeconds * sampleRate))
+    , framesOfHold(static_cast<int>(secondsOfHold * sampleRate))
     , calming(static_cast<float>(1 - std::exp(-1 / (secondsOfCalming * sampleRate))))
 {
     const auto step = [this](double hertz) { return stepAt(hertz, momentsInSecond); };
@@ -171,7 +173,7 @@ void Amps::Amplifier::letThrough(
     std::array<Lanes, mostFrames> room;
     if (designOf(model).evening != 0) {
         const std::span<Lanes> evened = std::span(room).first(sounds.size());
-        even(sounds, evened, knobs, rates.calming);
+        even(sounds, evened, knobs, rates);
         sounds = evened;
     }
     higherRate.letThrough(sounds, through, rates.momentsInFrame,
@@ -204,33 +206,48 @@ void Amps::Amplifier::startAnew(std::size_t lane, const AmpPair& knobs)
         {&loudest, &state.low, &state.first.rounded, &state.coupled, &state.second.rounded, &state.bass,
             &state.belowTreble, &state.midAndLower, &state.belowMid, &state.sweetAndLower, &state.belowSweet})
         (*each)[lane] = 0;
+    held[lane] = 0;
     state.first.bend.startAt(lane, knobs.knobs[place].firstBias);
     state.second.bend.startAt(lane, designOf(knobs.models[place]).secondBias);
     state.third.startAt(lane, 0);
 }
 
 /// It goes by the louder side of a track, so that no sound moves from one side to the other. It turns down at once, or
-/// the start of a note would stick out, and comes back slowly, or it would bend the low notes.
+/// the start of a note would stick out, holds the peak for a moment so cycles of a note do not ripple into false tones,
+/// and then comes back slowly, or it would bend the low notes.
 void Amps::Amplifier::even(
-    std::span<const Lanes> sounds, std::span<Lanes> evened, std::span<const AmpPair> knobs, float calming)
+    std::span<const Lanes> sounds, std::span<Lanes> evened, std::span<const AmpPair> knobs, const AmpRates& rates)
 {
     Lanes now = loudest;
+    std::array<int, laneCount> hold = held;
     for (std::size_t frame = 0; frame < sounds.size(); ++frame) {
         const float evening = knobs[frame].knobs[place].evening;
         const Lanes sound = sounds[frame];
         const Lanes before = now;
+        const std::array<int, laneCount> beforeHold = hold;
         Lanes result;
         for (std::size_t lane = 0; lane < laneCount; ++lane) {
             const std::size_t otherSide = lane ^ 1u;
             const float soFar = std::max(before[lane], before[otherSide]);
             const float loud = std::max(std::abs(sound[lane]), std::abs(sound[otherSide]));
-            now[lane] = std::max(loud, soFar - calming * soFar);
+            const int left = std::max(beforeHold[lane], beforeHold[otherSide]);
+            if (loud >= soFar) {
+                now[lane] = loud;
+                hold[lane] = rates.framesOfHold;
+            } else if (left > 0) {
+                now[lane] = soFar;
+                hold[lane] = left - 1;
+            } else {
+                now[lane] = soFar - rates.calming * soFar;
+                hold[lane] = 0;
+            }
             const float over = now[lane] / loudNote;
             result[lane] = sound[lane] / (1 - evening + evening * std::sqrt(1 + over * over));
         }
         evened[frame] = result;
     }
     loudest = now;
+    held = hold;
 }
 
 /// There are two or four moments for each of the knobs.

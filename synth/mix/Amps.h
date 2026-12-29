@@ -82,6 +82,7 @@ struct AmpRates {
     std::size_t momentsInFrame; ///< So often the tubes work for each sample.
     double momentsInSecond;
     int framesOfRest; ///< So long after the last sound, nothing is left that anybody could hear.
+    int framesOfHold; ///< So long a peak stands before it falls, where notes are evened out.
     float calming;    ///< The share by which a loud note counts for less with each frame, where notes are evened out.
     std::array<OfModel, Amp::modelCount> models;
 };
@@ -151,13 +152,14 @@ private:
         void startAnew(std::size_t lane, const AmpPair& knobs);
 
     private:
-        void even(
-            std::span<const Lanes> sounds, std::span<Lanes> evened, std::span<const AmpPair> knobs, float calming);
+        void even(std::span<const Lanes> sounds, std::span<Lanes> evened, std::span<const AmpPair> knobs,
+            const AmpRates& rates);
         void glow(std::span<Lanes> moments, std::span<const AmpPair> knobs, const AmpRates& rates);
 
         std::size_t place;
         int number = 0;
-        Lanes loudest{}; ///< Of the last notes, in both sides of a track.
+        Lanes loudest{};                    ///< Of the last notes, in both sides of a track.
+        std::array<int, laneCount> held{};  ///< Frames left before loudest begins to fall.
         HigherRate higherRate;
         State state;
         Loudspeaker speaker;
