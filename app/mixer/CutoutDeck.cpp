@@ -164,11 +164,14 @@ struct CacheKey {
     auto operator<=>(const CacheKey&) const = default;
 };
 
-std::map<CacheKey, CachedHole>& holeCache()
-{
-    static std::map<CacheKey, CachedHole> cache;
-    return cache;
-}
+// Holds the images until JUCE shuts down, before its native image backend does.
+class Holes final : private juce::DeletedAtShutdown {
+public:
+    ~Holes() override { clearSingletonInstance(); }
+    JUCE_DECLARE_SINGLETON_INLINE(Holes, false)
+
+    std::map<CacheKey, CachedHole> byKey;
+};
 
 CachedHole renderHoleImages(const Geometry& geom, const DeckPalette& palette, float scale)
 {
@@ -413,7 +416,7 @@ CachedHole renderHoleImages(const Geometry& geom, const DeckPalette& palette, fl
     };
 
     const auto applyGlassOverlayAndMarks = [&](Rgb rc, float w, float v, float inn, float segX, float gu) {
-        // Continuous glossy glass cover pane (70% reduced subtle shine per Louie).
+        // Continuous glossy glass cover pane with a restrained subtle shine.
         const float glassStreak =
             std::exp(-sq((gu - 0.34f) / 0.26f)) * 0.06f + std::exp(-sq((gu + 0.55f) / 0.14f)) * 0.02f;
         const float vNorm = (v - t0) / std::max(1.0f, t1 - t0);
@@ -539,7 +542,7 @@ const CachedHole& cachedHoleFor(const Geometry& geom, bool isStrip, float scale)
                        palette.face.getARGB(),
                        palette.wallTop.getARGB(),
                        isStrip};
-    auto& cache = holeCache();
+    auto& cache = Holes::getInstance()->byKey;
     if (const auto it = cache.find(key); it != cache.end())
         return it->second;
     if (cache.size() >= 16)
@@ -564,7 +567,7 @@ juce::Path slantedBand(const Geometry& geom, float w0, float w1, float vTop, flo
 
 DeckPalette deckPalette(bool isStrip)
 {
-    // Exact approved RibBit default skin values (matching final locked shaded-slate draw-hole-glass.py).
+    // RibBit default skin values for the shaded-slate cutout deck.
     if (look::colour::panel == look::Skin{}.panel && look::colour::groupOutline == look::Skin{}.groupOutline) {
         if (!isStrip) {
             return {.face = juce::Colour::fromRGB(34, 43, 56),
@@ -839,7 +842,7 @@ void paintRecessedFader(juce::Graphics& g, juce::Rectangle<float> holeBounds, bo
 
 void clearCache()
 {
-    holeCache().clear();
+    Holes::getInstance()->byKey.clear();
 }
 
 } // namespace iconsequence::mixer::CutoutDeck

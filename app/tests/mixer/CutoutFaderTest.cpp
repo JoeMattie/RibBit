@@ -12,6 +12,7 @@
 #include "mixer/GlassSign.h"
 #include "mixer/MixerBoard.h"
 #include "mixer/MixerPanel.h"
+#include "core/edit/AutomationCommands.h"
 #include "tests/support/Songs.h"
 
 using namespace iconsequence;
@@ -240,6 +241,120 @@ TEST_CASE("dragging vertically on the % box moves the fader even past its edges,
     }
 }
 
+namespace {
+constexpr SlotPosition forgottenNotePlace{5, 0};
+
+/// A mixer with an armed automation note, so that ending the arming changes the panel's armings count and makes
+/// MixerPanel::showSong() forget input on its next beforeMove().
+struct ArmedCutoutRig : MixerRig {
+    ArmedCutoutRig()
+    {
+        app.workspace.showSide(PatternSide::automation);
+        app.workspace.putAutomationNote(forgottenNotePlace);
+        app.workspace.setArmed(true);
+        REQUIRE(app.workspace.isArmed());
+        deliverChanges();
+    }
+};
+
+/// Track 3 has automation at step 3 (40%) and step 7 (20%), while the song stands at 80%.
+struct PlayingCutoutRig : MixerRig {
+    PlayingCutoutRig()
+    {
+        REQUIRE(workspace.moveControl(*ControlName::from("track.3.volume"), 80.0));
+        putNote(2, 40.0);
+        putNote(6, 20.0);
+        deliverChanges();
+    }
+
+    void putNote(int step, double volume)
+    {
+        const AutomationNote note{.changes = {{"track.3.volume", volume}}};
+        REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), {0, step}, note)));
+    }
+
+    void playTo(double step)
+    {
+        if (!workspace.isPlaying())
+            workspace.togglePlay();
+        while (played < step * framesPerStep) {
+            const int frames = std::min(framesPerStep, static_cast<int>(step * framesPerStep) - played);
+            run(frames);
+            played += frames;
+        }
+        deliverChanges();
+    }
+
+    Workspace& workspace = app.workspace;
+    int played = 0;
+};
+} // namespace
+
+TEST_CASE("a % box drag whose input is forgotten still releases the slider and its Escape key")
+{
+    for (const bool forgottenDuringPress : {true, false}) {
+        CAPTURE(forgottenDuringPress);
+        ArmedCutoutRig rig;
+        test::HiddenWindow window{rig.board()};
+        auto& board = static_cast<mixer::MixerBoard&>(rig.board());
+        auto& strip = *board.strips()[0];
+        int grabs = 0, letsGo = 0;
+        const auto grab = strip.onGrab;
+        const auto letGo = strip.onLetGo;
+        strip.onGrab = [&] {
+            ++grabs;
+            if (grab)
+                grab();
+        };
+        strip.onLetGo = [&] {
+            ++letsGo;
+            if (letGo)
+                letGo();
+        };
+
+        auto& number = rig.number("Track 1");
+        const auto centre = number.getLocalBounds().getCentre().toFloat();
+        const auto t0 = juce::Time::currentTimeMillis();
+        if (forgottenDuringPress)
+            rig.app.workspace.setArmed(false); // The panel hears of it in beforeMove(), during the press.
+        window.pressAt(number, centre, t0);
+        if (!forgottenDuringPress) {
+            window.dragTo(number, centre.translated(0.0f, -30.0f), t0 + 20);
+            board.forgetInput();
+        }
+        REQUIRE(grabs == 1);
+        window.dragTo(number, centre.translated(0.0f, -45.0f), t0 + 40);
+        window.releaseAt(number, centre.translated(0.0f, -45.0f), t0 + 60);
+
+        CHECK(letsGo == 1);
+        CHECK_FALSE(number.isBeingEdited());
+        // EscapeWhileHeld is not listening any more, so the window does not swallow Escape.
+        CHECK_FALSE(window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey}));
+    }
+}
+
+TEST_CASE("a % box drag forgotten while automation plays lets the next automation value show")
+{
+    PlayingCutoutRig rig;
+    test::HiddenWindow window{rig.board()};
+    auto& board = static_cast<mixer::MixerBoard&>(rig.board());
+    auto& number = rig.number("Track 3");
+    auto& fader = rig.fader("Track 3");
+    rig.playTo(2.5);
+    REQUIRE(fader.volume().value() == 40);
+
+    const auto centre = number.getLocalBounds().getCentre().toFloat();
+    const auto t0 = juce::Time::currentTimeMillis();
+    window.pressAt(number, centre, t0);
+    board.forgetInput();
+    window.dragTo(number, centre.translated(0.0f, -35.0f), t0 + 20);
+    window.releaseAt(number, centre.translated(0.0f, -35.0f), t0 + 40);
+
+    rig.playTo(6.5);
+    CHECK(fader.volume().value() == 20);
+    CHECK(number.getText() == "20%");
+}
+
 TEST_CASE("pictures of the cutout-hole backlit-glass mixer for visual inspection")
 {
     const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
@@ -281,7 +396,7 @@ TEST_CASE("pictures of the cutout-hole backlit-glass mixer for visual inspection
     test::find<juce::Button>(page, "Master rack").onClick();
     test::letTimeGoBy(300);
 
-    // Put representative live meter levels on all 21 meters (matching hole-glass/full-screen.png).
+    // Put representative live meter levels on all 21 meters.
     auto& board = [&]() -> mixer::MixerBoard& {
         mixer::MixerBoard* found = nullptr;
         const std::function<void(juce::Component&)> walk = [&](juce::Component& c) {
@@ -296,7 +411,7 @@ TEST_CASE("pictures of the cutout-hole backlit-glass mixer for visual inspection
         return *found;
     }();
     MeterPlaces live{};
-    // Square-law visual levels matching draw-hole-glass.py LEV/GL so the screenshot shows green, yellow, orange & red.
+    // Square-law visual levels so the screenshot shows the full green-to-red range.
     const std::array<float, 16> trVisual{0.62f, 0.80f, 0.38f, 0.55f, 0.60f, 0.00f, 0.30f, 0.70f,
                                          0.52f, 0.44f, 0.66f, 0.00f, 0.25f, 0.58f, 0.74f, 0.50f};
     const std::array<float, 4> grVisual{0.86f, 0.70f, 0.72f, 0.76f};

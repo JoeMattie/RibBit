@@ -35,7 +35,8 @@ public:
     juce::Rectangle<float> holeBoundsInParent() const;
     void setOnRimGlowChanged(std::function<void(juce::Rectangle<int>)>);
 
-    // Forgets a drag and a number that is being typed. For another song, which neither of them was meant for.
+    // Forgets the rest of a drag and a number that is being typed. For another song, which neither of them was meant for.
+    // A hand still on the digits gets its release, so the slider lets go of it.
     void forgetInput();
 
     // What the tooltips say about this volume, without a full stop. A note is a sentence of its own.
@@ -105,7 +106,7 @@ private:
     juce::String tooltipOfNumber; // While no note changes this.
     bool isInputOutdated = false; // It was meant for another amount, another note or another song.
     bool hasTyped = false;        // Or else the field still holds the amount that was there when it opened.
-    bool isDraggingNumber = false;
+    std::optional<juce::MouseInputSource> numberDragSource; // The hand dragging on the digits, until its release.
 
     HeardControls::Token handOnNumber;
 

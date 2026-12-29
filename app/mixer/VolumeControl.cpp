@@ -151,7 +151,6 @@ void VolumeControl::paintOverChildren(juce::Graphics& g)
 void VolumeControl::forgetInput()
 {
     isInputOutdated = true;
-    isDraggingNumber = false;
     slider->endDrag();
     number.hideEditor(true);
 }
@@ -201,23 +200,25 @@ void VolumeControl::useTypedNumber()
 
 void VolumeControl::mouseDown(const juce::MouseEvent& event)
 {
-    if (event.originalComponent == &number && !number.isBeingEdited() && !event.mods.isPopupMenu() &&
-        !number.rightClick.hasUsedPress()) {
-        isDraggingNumber = true;
-        slider->mouseDown(event.getEventRelativeTo(slider.get()));
-    }
+    if (event.originalComponent != &number || number.isBeingEdited() || event.mods.isPopupMenu() ||
+        number.rightClick.hasUsedPress() || numberDragSource)
+        return;
+    slider->mouseDown(event.getEventRelativeTo(slider.get()));
+    numberDragSource = event.source; // Also when forgetInput() ran inside mouseDown().
 }
 
 void VolumeControl::mouseDrag(const juce::MouseEvent& event)
 {
-    if (isDraggingNumber && event.originalComponent == &number && !number.isBeingEdited())
+    if (numberDragSource == event.source && event.originalComponent == &number && !number.isBeingEdited())
         slider->mouseDrag(event.getEventRelativeTo(slider.get()));
 }
 
 void VolumeControl::mouseUp(const juce::MouseEvent& event)
 {
-    if (event.originalComponent == &number && std::exchange(isDraggingNumber, false))
-        slider->mouseUp(event.getEventRelativeTo(slider.get()));
+    if (event.originalComponent != &number || numberDragSource != event.source)
+        return;
+    numberDragSource.reset();
+    slider->mouseUp(event.getEventRelativeTo(slider.get()));
 }
 
 // The wheel comes here from the digits. They turn the slider, but not while somebody types there.

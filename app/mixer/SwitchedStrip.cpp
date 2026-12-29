@@ -123,7 +123,7 @@ void SwitchedStrip::resized()
         const int top = extra - bottom;
         look::setMargins(button, {top, 0, bottom, besideStrip});
     };
-    // Leaves 7u below the % box, 6u between MUTE and SOLO, and 1u above the hole bottom (matching draw-hole-glass.py).
+    // Leaves 7u below the % box, 6u between MUTE and SOLO, and 1u above the hole bottom.
     place(mute, muteSpace, 2);
     place(solo, soloSpace, 4);
 }
