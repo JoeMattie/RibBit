@@ -61,7 +61,7 @@ void EqCurve::show(const Eq& eq)
         forgetInput(); // Or the hand would write over what came from elsewhere.
     if (underWheel && isAnother(underWheel->band))
         underWheel.reset();
-    setDescription(inWords(eq, inNote));
+    setDescription(inWords(shown, inNote)); // The end of the drag can have brought a newer one.
     workOut();
     repaint();
 }
