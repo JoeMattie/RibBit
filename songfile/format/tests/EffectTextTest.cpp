@@ -158,6 +158,11 @@ TEST_CASE("the preset of a compressor has its Mix but not its Sidechain, and an 
     CHECK(opened(byHand).preset == NamedEffect{"Tight", Compressor{.mix = CompressorMix{50}}});
 }
 
+TEST_CASE("the preset of a pumper has no Sidechain, so older apps open it too")
+{
+    CHECK(textOf({"Deep", Pumper{.sidechain = Sidechain{1}}}) == textOf({"Deep", Pumper{}}));
+}
+
 TEST_CASE("a preset of a newer version opens with what this one knows, and its file stays as it is")
 {
     const std::string text = textOf({"Deep", Pumper{}});

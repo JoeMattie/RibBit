@@ -166,7 +166,10 @@ Effect anyEffect(Dice& dice)
     if (dice.oneIn(3))
         return Fuzz{.fuzz = FuzzAmount{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
-        return Pumper{.sync = dice.oneIn(2), .depth = PumperDepth{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
+        return Pumper{.sync = dice.oneIn(2),
+            .depth = PumperDepth{dice.between(0, 100)},
+            .sidechain = Sidechain{dice.between(0, trackCount)},
+            .isOn = dice.oneIn(2)};
     if (dice.oneIn(3)) // Only Master takes it.
         return Maximizer{.loudness = MaximizerLoudness{dice.between(0, 48)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))

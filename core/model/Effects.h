@@ -52,7 +52,22 @@ inline bool isSwitchedOn(const Effect& effect)
     return std::visit([]([[maybe_unused]] const auto& kind) { return kind.isOn; }, effect); // NoEffect needs no object.
 }
 
-/// The settings that a preset of it has. A preset is always on. It does not say which track a compressor listens to,
+/// The track that this effect listens to. Null for a kind of effect that listens to none.
+template <typename AnyEffect>
+auto* sidechainOf(AnyEffect& effect)
+{
+    using Found = std::conditional_t<std::is_const_v<AnyEffect>, const Sidechain, Sidechain>;
+    return std::visit(
+        [](auto& kind) -> Found* {
+            if constexpr (requires { kind.sidechain; })
+                return &kind.sidechain;
+            else
+                return nullptr;
+        },
+        effect);
+}
+
+/// The settings that a preset of it has. A preset is always on. It does not say which track the effect listens to,
 /// because the same track plays something else in the next song.
 inline Effect settingsOfPreset(Effect effect)
 {
@@ -62,8 +77,8 @@ inline Effect settingsOfPreset(Effect effect)
                 kind.isOn = true;
         },
         effect);
-    if (auto* compressor = std::get_if<Compressor>(&effect))
-        compressor->sidechain = Compressor{}.sidechain;
+    if (Sidechain* sidechain = sidechainOf(effect))
+        *sidechain = Sidechain{0};
     return effect;
 }
 
