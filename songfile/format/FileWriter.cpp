@@ -91,6 +91,7 @@ public:
     void beginFile(const FileKind& kind, int version);
     void writeSong(const Song& song);
     void writeSound(const Instrument& sound);
+    void writePreset(const NamedEffect& preset);
 
     std::optional<std::string> finish();
 
@@ -274,6 +275,12 @@ void FileWriter::writeTrack(const TrackSettings& track)
         json.endList();
     }
     json.endObject();
+}
+
+void FileWriter::writePreset(const NamedEffect& preset)
+{
+    text("name", preset.name);
+    std::visit([this](const auto& effect) { writeEffect(effect); }, preset.settings);
 }
 
 /// From the top row of patterns down.
@@ -843,6 +850,15 @@ std::optional<std::string> writeFinishedSound(const Instrument& sound, const Sou
     FileWriter writer(rules);
     writer.beginFile(soundFile, versionFor(sound, soundFile, rules, false));
     writer.writeSound(sound);
+    return writer.finish();
+}
+
+std::optional<std::string> writeFinishedPreset(const NamedEffect& preset)
+{
+    const SoundRules none;
+    FileWriter writer(none);
+    writer.beginFile(effectFile, versionFor(preset.settings));
+    writer.writePreset(preset);
     return writer.finish();
 }
 

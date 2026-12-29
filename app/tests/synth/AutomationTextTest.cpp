@@ -23,7 +23,7 @@ juce::String linesOf(const ControlChanges& changes, const Song& song = {})
 TEST_CASE("the changes of an automation note in words")
 {
     const std::string on = "on", off = "off", steps = "8_steps", low = "low", never = "never", together = "all_at_once",
-                      pass = "pass";
+                      pass = "pass", shelf = "shelf";
     CHECK(linesOf({{"instrument.6.lfo_steps", steps}}) == "Instrument 6, LFO speed = 8 steps");
     CHECK(linesOf({{"instrument.6.length_steps", steps}}) == "Instrument 6, Length = 8 steps (1/2)");
     CHECK(linesOf({{"instrument.2.cutoff", 400.0}}) == "Instrument 2, Cutoff = 400 Hz");
@@ -52,7 +52,9 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.4.eq.band.2.gain", 3.5}}) == "FX 4 EQ, band 2 Gain = +3.5 dB");
     CHECK(linesOf({{"effect.4.eq.band.1.frequency", 82.0}}) == "FX 4 EQ, band 1 Frequency = 82 Hz");
     CHECK(linesOf({{"effect.4.eq.band.5.q", 1.7}}) == "FX 4 EQ, band 5 Q = 1.7");
-    CHECK(linesOf({{"effect.4.eq.band.1.type", pass}}) == "FX 4 EQ, band 1 Type = Pass");
+    CHECK(linesOf({{"effect.4.eq.band.1.type", pass}}) == "FX 4 EQ, band 1 Type = High pass");
+    CHECK(linesOf({{"effect.4.eq.band.5.type", pass}}) == "FX 4 EQ, band 5 Type = Low pass");
+    CHECK(linesOf({{"effect.4.eq.band.5.type", shelf}}) == "FX 4 EQ, band 5 Type = High shelf");
     CHECK(linesOf({{"effect.3.filter.type", low}}) == "FX 3 Filter, Type = Low");
     CHECK(linesOf({{"effect.3.filter.on", off}}) == "FX 3 Filter = Off");
     CHECK(linesOf({{"effect.8.reverb.gap_sync", on}}) == "FX 8 Reverb, Gap sync = On");
@@ -166,14 +168,14 @@ TEST_CASE("a note says when it changes the Gain of a band that has none")
 
     // A note that changes the type itself has the last word.
     const std::string pass = "pass", bell = "bell";
-    CHECK(
-        linesFor(EqBand::Type::shelf, {{"effect.4.eq.band.1.type", pass}}) ==
-        "FX 4 EQ, band 1 Type: Pass; FX 4 EQ, band 1 Gain: +3.0 dB (only with Shelf or Bell); FX 4 EQ, band 1 Q: 1.0");
+    CHECK(linesFor(EqBand::Type::shelf, {{"effect.4.eq.band.1.type", pass}}) ==
+          "FX 4 EQ, band 1 Type: High pass; FX 4 EQ, band 1 Gain: +3.0 dB (only with Shelf or Bell); "
+          "FX 4 EQ, band 1 Q: 1.0");
     CHECK(linesFor(EqBand::Type::pass, {{"effect.4.eq.band.1.type", bell}}) ==
           "FX 4 EQ, band 1 Type: Bell; FX 4 EQ, band 1 Gain: +3.0 dB; FX 4 EQ, band 1 Q: 1.0");
     // The type of another band is no reason.
     CHECK(linesFor(EqBand::Type::shelf, {{"effect.4.eq.band.5.type", pass}}) ==
-          "FX 4 EQ, band 1 Gain: +3.0 dB; FX 4 EQ, band 1 Q: 1.0; FX 4 EQ, band 5 Type: Pass");
+          "FX 4 EQ, band 1 Gain: +3.0 dB; FX 4 EQ, band 1 Q: 1.0; FX 4 EQ, band 5 Type: Low pass");
 }
 
 TEST_CASE("a note says that its Gain needs a Shelf or a Bell when another note makes a Pass of the band")

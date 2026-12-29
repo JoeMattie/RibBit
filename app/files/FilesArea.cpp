@@ -114,6 +114,12 @@ juce::Rectangle<int> FilesArea::titlePlace(juce::Rectangle<int> area)
     return area.reduced(spaceBeside, 0).withTrimmedTop(titleTop).withHeight(titleHeight);
 }
 
+juce::Rectangle<int> FilesArea::placeAboveButtons(juce::Rectangle<int> area)
+{
+    constexpr int edge = 1;
+    return area.withTrimmedBottom(spaceBelow + buttonHeight + gapBetweenButtons).reduced(spaceBeside, edge);
+}
+
 bool FilesArea::isShortcut(const juce::KeyPress& key) const
 {
     return actionOf(key) != nullptr || songs.isItsKey(key);

@@ -126,7 +126,7 @@ void begin(const Line& line, FolderNote& note)
 void addFolder(std::string_view name, FolderNote& note)
 {
     std::string folder = withOurSeparators(name);
-    if (!isInSongsOrSounds(folder) && staysInside(folder))
+    if (!isInPartOfHome(folder) && staysInside(folder))
         note.otherFolders.insert(std::move(folder));
 }
 
@@ -224,10 +224,10 @@ std::string folderOfName(std::string_view name)
     return std::string(name.substr(0, end == std::string_view::npos ? 0 : end));
 }
 
-bool isInSongsOrSounds(std::string_view name)
+bool isInPartOfHome(std::string_view name)
 {
     const std::string small = withSmallLetters(name.substr(0, name.find('/')));
-    return small == withSmallLetters(songsInHome) || small == withSmallLetters(soundsInHome);
+    return std::ranges::any_of(partsOfHome, [&](std::string_view part) { return small == withSmallLetters(part); });
 }
 
 std::string savedInLine(std::string_view folder)
@@ -363,7 +363,7 @@ bool noteSavedIn(Disk& disk, const fs::path& home, std::string_view name)
     FolderNote note;
     if (readFolderNote(disk, home, note) != DiskResult::done)
         return false;
-    return isInSongsOrSounds(folder) || note.otherFolders.contains(folder) ||
+    return isInPartOfHome(folder) || note.otherFolders.contains(folder) ||
            addToFolderNote(disk, home, savedInLine(folder)) == DiskResult::done;
 }
 
