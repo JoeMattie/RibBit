@@ -11,6 +11,7 @@
 #include "synth/mix/TrackBuffers.h"
 #include "synth/voices/Leftovers.h"
 
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <span>
@@ -83,9 +84,20 @@ struct MixSettings {
     HeardMaster masterEffects{};
     HeardGroups groupEffects{};
     std::optional<PlaceInPattern> place = std::nullopt; ///< See EffectRack::filter(). Also for Master.
+    SidechainNotes notes{};      ///< Also for Master.
     bool fadersAreQuick = false; ///< To get there just before a step. See Mixer::framesOfQuickMoves().
     EffectsOnScreen onScreen{}; ///< It changes nothing of the sound.
 };
+
+/// Looks at each effect that is wanted, in the order in which they are heard.
+template <typename Look>
+void forEachEffect(const MixSettings& settings, Look look)
+{
+    std::ranges::for_each(settings.rack.effects, look);
+    for (const HeardGroup& group : settings.groupEffects)
+        std::ranges::for_each(group, look);
+    std::ranges::for_each(settings.masterEffects, look);
+}
 
 /// Who keeps the result at or below -1 dBFS. When several mixes are added together, only the sum can be limited.
 enum class Limiting { byMixer, byCaller };

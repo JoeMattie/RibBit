@@ -270,6 +270,7 @@ private:
     bool followAutomation(const PlayableSong& song, int frameCount, bool stepHasBegun);
     std::optional<PlaceInPattern> placeSince(const Song& song, int framesAgo) const;
     MixSettings mixToHear(const PlayableSong& song, int frameCount, bool isAutomated);
+    SidechainNotes notesFor(const MixSettings& settings, const Song& song, int frameCount);
     WatchedPlaces* compressorsToShow() const;
     bool hasNotes() const
     {
@@ -298,6 +299,8 @@ private:
     HeardSettings heard; ///< Only for a song with automation.
     std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.
     int framesInStep = 0; ///< Since the step began that plays now. 0 while nothing plays.
+    std::uint32_t playsBegun = 0;
+    std::array<StepAhead, SidechainNotes::mostAhead> stepsAhead; ///< Room for the last slice.
     int framesAhead; ///< So long before a step, effects set out for what it changes. Faders and sends are quicker.
     Metronome metronome;
     std::optional<Identity> playedSong;

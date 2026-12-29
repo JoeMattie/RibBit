@@ -6,6 +6,7 @@
 #include "synth/mix/ShortFade.h"
 
 #include <algorithm>
+#include <cmath>
 #include <span>
 #include <variant>
 
@@ -32,6 +33,7 @@ EchoesOnInsert::EchoesOnInsert(double sampleRateToUse, int mostFrames)
     , fadeFrames(shortFadeFrames(sampleRateToUse))
     , places(effectPlaceCount)
     , incoming(2 * static_cast<std::size_t>(mostFrames))
+    , played(static_cast<std::size_t>(mostFrames))
     , together(2 * static_cast<std::size_t>(mostFrames))
     , ending(2 * static_cast<std::size_t>(fadeFrames))
     , silence(static_cast<std::size_t>(fadeFrames))
@@ -100,7 +102,7 @@ void EchoesOnInsert::follow(std::size_t number,
             track.amount.jumpTo(amount.now);
         else
             track.amount.follow(amount, moveFrames);
-        if (!hasRoom || (isNothing(track.amount) && !track.hasEchoes()))
+        if (!hasRoom || (isNothing(track.amount) && !track.hasEchoes() && !track.needsPlayed() && duckOf(wanted).now == 0))
             continue;
         if (const auto* delay = std::get_if<HeardDelay>(&wanted))
             track.delay.get()->follow(*delay, stepFrames);
@@ -116,8 +118,13 @@ bool EchoesOnInsert::arriveInSilence(std::size_t number, bool isQuiet)
     if (!isQuiet || !place.isInUse)
         return isQuiet;
     place.entrance.arrive();
-    for (Track& track : place.tracks)
+    for (Track& track : place.tracks) {
         track.amount.arrive();
+        if (!track.hasEchoes()) {
+            track.delay.clear();
+            track.reverb.clear();
+        }
+    }
     return std::ranges::none_of(place.tracks, &Track::isRinging);
 }
 
@@ -135,11 +142,15 @@ void EchoesOnInsert::letThrough(
         all.clear();
     LoudnessOfSides intoDelay;
     float loudest = 0;
+    float heldBack = 0;
     for (std::size_t each = 0; each < tracks.size(); ++each) {
         Track& track = place.tracks[each];
-        const bool isUsed = !place.isClosed() && goInto(track, place.entrance, tracks[each], in);
+        const bool isListening = track.hasRoomFor(place.kind) && track.needsPlayed();
+        const std::span<float> playedHere = isListening ? std::span(played).first(static_cast<std::size_t>(frames))
+                                                        : std::span<float>{};
+        const bool isUsed = goInto(track, place.entrance, tracks[each], in, playedHere);
         track.ends.addTo(tracks[each]);
-        if (!isUsed && !track.hasEchoes())
+        if (!isUsed && !track.hasEchoes() && !isListening)
             continue;
         if (!isUsed)
             in.clear();
@@ -148,9 +159,10 @@ void EchoesOnInsert::letThrough(
         if (place.kind == Kind::delay) {
             const LoudnessOfSides here = in.loudestOfSides();
             intoDelay = {std::max(intoDelay.left, here.left), std::max(intoDelay.right, here.right)};
-            track.delay.get()->addTo(tracks[each], in);
+            track.delay.get()->addTo(tracks[each], in, playedHere);
+            heldBack = std::max(heldBack, track.delay.get()->heldBack());
         } else {
-            track.reverb.get()->addTo(tracks[each], in, &loudest);
+            track.reverb.get()->addTo(tracks[each], in, playedHere, &loudest);
         }
     }
     for (int frame = 0; frame < frames; ++frame)
@@ -165,21 +177,33 @@ void EchoesOnInsert::letThrough(
         onScreen.reverbs->show(number, shown, shown);
     }
     if (onScreen.delays != nullptr)
-        onScreen.delays->show(number, intoDelay / fullLevel);
+        onScreen.delays->show(number, intoDelay / fullLevel, heldBack);
 }
 
 /// What the track gives to its echoes. False when that is nothing, and then `in` stays as it is. The entrance is the
-/// same one for every track.
-bool EchoesOnInsert::goInto(Track& track, SmoothGain entrance, StereoBlock sound, StereoBlock in)
+/// same one for every track. `playedHere` gets what the track sends without `entrance`, when a Duck listens.
+bool EchoesOnInsert::goInto(
+    Track& track, SmoothGain entrance, StereoBlock sound, StereoBlock in, std::span<float> playedHere)
 {
+    const bool isListening = !playedHere.empty();
+    if (isListening)
+        std::ranges::fill(playedHere, 0.0f);
     if (isNothing(track.amount))
         return false;
+    const bool isClosed = entrance.isStill() && entrance.now() == 0;
+    if (isClosed && !isListening)
+        return false;
     for (std::size_t frame = 0; frame < in.left.size(); ++frame) {
-        const float now = track.amount.next() * entrance.next();
-        in.left[frame] = now * sound.left[frame];
-        in.right[frame] = now * sound.right[frame];
+        const float amount = track.amount.next();
+        const float left = amount * sound.left[frame];
+        const float right = amount * sound.right[frame];
+        if (isListening)
+            playedHere[frame] = std::max(std::abs(left), std::abs(right));
+        const float open = entrance.next();
+        in.left[frame] = open * left;
+        in.right[frame] = open * right;
     }
-    return true;
+    return !isClosed;
 }
 
 /// Works out at once how the echoes go on without any new sound, and fades that.
@@ -187,8 +211,11 @@ void EchoesOnInsert::end(Place& place)
 {
     const StereoBlock last = twoSides(ending, fadeFrames);
     for (Track& track : place.tracks) {
-        if (!track.hasEchoes())
+        if (!track.hasEchoes()) {
+            track.delay.clear();
+            track.reverb.clear();
             continue;
+        }
         last.clear();
         const auto endOne = [&](auto* echoes) {
             if (echoes == nullptr)
@@ -247,6 +274,13 @@ bool EchoesOnInsert::isSilent() const
     return !isRinging() && std::ranges::all_of(places, [](const Place& place) {
         return std::ranges::all_of(
             place.tracks, [](const Track& track) { return track.endsOfSongBefore.isEmpty(); });
+    });
+}
+
+bool EchoesOnInsert::isAtRest() const
+{
+    return isSilent() && std::ranges::all_of(places, [](const Place& place) {
+        return std::ranges::all_of(place.tracks, &Track::isAtRest);
     });
 }
 

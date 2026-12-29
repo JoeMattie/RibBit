@@ -154,9 +154,13 @@ TEST_CASE("the word on the Sync of a tremolo goes up with its key when that is l
 namespace {
 constexpr float darkest = 0.15f; // Of the neon, at a Depth of 100%.
 
+Tremolo waveOf(TremoloSteps steps)
+{
+    return {.steps = steps, .depth = TremoloDepth{100}, .shape = TremoloShape{0}};
+}
 Tremolo waveOf(int steps)
 {
-    return {.steps = TremoloSteps{steps}, .depth = TremoloDepth{100}, .shape = TremoloShape{0}};
+    return waveOf(TremoloSteps{steps});
 }
 
 // The song plays with 4 steps a second.
@@ -221,6 +225,26 @@ TEST_CASE("the neon follows the wave up to three waves a second, every second wa
         CAPTURE(speed);
         for (const double waves : {0.0, 0.5, 1.0, 1.5})
             CHECK(lightAfter(waves * 10.0 / speed, withoutSync(speed), 0.25) == doctest::Approx(1));
+    }
+}
+
+TEST_CASE("the neon does the same with waves of a part of a step")
+{
+    struct Case {
+        TremoloSteps length;
+        double secondsOfStep;
+        int waves; // From one glow to the next. 0 when it only shines.
+    };
+    for (const auto& [length, secondsOfStep, waves] :
+         {Case{{4, 3}, 0.25, 1}, Case{{3, 2}, 0.25, 1}, Case{{1, 2}, 0.75, 1}, Case{{2, 3}, 0.25, 2},
+          Case{{8, 3}, 0.1, 2}, Case{{1, 3}, 0.75, 2}, Case{{1, 2}, 0.25, 0}, Case{{1, 4}, 0.5, 0}}) {
+        CAPTURE(length.inSteps());
+        CAPTURE(secondsOfStep);
+        const double glow = std::max(waves, 1) * length.of(secondsOfStep);
+        CHECK(lightAfter(0, waveOf(length), secondsOfStep) == doctest::Approx(1));
+        CHECK(lightAfter(glow / 2, waveOf(length), secondsOfStep) ==
+              doctest::Approx(waves == 0 ? 1 : darkest).epsilon(0.01));
+        CHECK(lightAfter(glow, waveOf(length), secondsOfStep) == doctest::Approx(1));
     }
 }
 

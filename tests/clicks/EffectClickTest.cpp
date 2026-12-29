@@ -55,11 +55,17 @@ Change turnDelay(const std::function<void(Delay&)>& change)
     });
 }
 
-/// The loudest sample above 8 kHz, in dBFS, when this happens while a sine is held and its echoes sound. Each change
-/// comes a little later in every run, so at other places in the wave.
-double worstClick(const Song& song, const Change& change, int pitch, bool songPlays = false)
+/// The loudest samples above 8 kHz.
+struct Highs {
+    double all = 0;  ///< From just before the change to the end.
+    double held = 0; ///< A quarter of a second of the note alone, before the change or at the end.
+};
+
+/// This happens while a sine is held and its echoes sound. Each change comes a little later in every run, so at other
+/// places in the wave.
+Highs highsAround(const Song& song, const Change& change, int pitch, bool songPlays = false)
 {
-    double worst = 0;
+    Highs highs;
     const int runs = IS_THREAD_CHECK ? 1 : 6;
     for (int run = 0; run < runs; ++run) {
         Tape tape(song);
@@ -71,13 +77,38 @@ double worstClick(const Song& song, const Change& change, int pitch, bool songPl
         change(tape);
         tape.recordSeconds(5 * stepSeconds);
         const auto until = static_cast<std::size_t>(tape.length() - tape.framesIn(0.01));
+        const auto quarter = static_cast<std::size_t>(tape.framesIn(2 * stepSeconds));
         for (const std::vector<float>* side : {&tape.left, &tape.right}) {
             const std::vector<double> rest = above8kHz(*side, tape.sampleRate);
-            for (std::size_t frame = from; frame < until; ++frame)
-                worst = std::max(worst, std::abs(rest[frame]));
+            const auto loudestIn = [&](std::size_t start, std::size_t end) {
+                double loudest = 0;
+                for (std::size_t frame = start; frame < end; ++frame)
+                    loudest = std::max(loudest, std::abs(rest[frame]));
+                return loudest;
+            };
+            highs.all = std::max(highs.all, loudestIn(from, until));
+            highs.held = std::max({highs.held, loudestIn(from - quarter, from), loudestIn(until - quarter, until)});
         }
     }
-    return decibels(worst);
+    return highs;
+}
+
+/// In dBFS.
+double worstClick(const Song& song, const Change& change, int pitch, bool songPlays = false)
+{
+    return decibels(highsAround(song, change, pitch, songPlays).all);
+}
+
+/// In dB. A setting of a Fuzz slides, and on the way a note can have a few more overtones than at both ends. On top of
+/// overtones of -46 dBFS, this is less than -60 dBFS.
+constexpr double mostAboveFuzz = 1;
+
+/// The overtones of a Fuzz can be louder than the limit while nothing happens. So this is how far a change stands above
+/// the limit or, when they are louder, above those of the note before the change and long after it. In dB.
+double clickAboveFuzz(const Song& song, const Change& change, int pitch)
+{
+    const Highs highs = highsAround(song, change, pitch);
+    return decibels(highs.all) - std::max(limit, decibels(highs.held));
 }
 
 struct Named {
@@ -106,6 +137,23 @@ TEST_CASE("nothing that happens to a delay clicks, at once or in its echoes")
              turnDelay([](Delay&) {})(tape);
          }},
         {"volume", turnDelay([](Delay& delay) { delay.volume = Volume{0}; })},
+        {"duck", turnDelay([](Delay& delay) { delay.duck = DuckAmount{100}; })},
+        {"duck and back", [](Tape& tape) {
+             turnDelay([](Delay& delay) { delay.duck = DuckAmount{100}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turnDelay([](Delay&) {})(tape);
+         }},
+        {"duck and taken out", [](Tape& tape) {
+             turnDelay([](Delay& delay) { delay.duck = DuckAmount{50}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             edit([](Song& song) { song.effects[0] = NoEffect{}; })(tape);
+         }},
+        {"ping-pong", turnDelay([](Delay& delay) { delay.pingPong = true; })},
+        {"ping-pong and back", [](Tape& tape) {
+             turnDelay([](Delay& delay) { delay.pingPong = true; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turnDelay([](Delay&) {})(tape);
+         }},
         {"off", turnDelay([](Delay& delay) { delay.isOn = false; })},
         {"off and on", [](Tape& tape) {
              turnDelay([](Delay& delay) { delay.isOn = false; })(tape);
@@ -146,6 +194,28 @@ TEST_CASE("nothing that happens to a delay clicks, at once or in its echoes")
         }
 }
 
+TEST_CASE("Tape that comes on or goes off does not click, at once or in the echoes")
+{
+    // For as long as it is on, it rounds loud peaks. That gives a loud and very high note overtones above 8 kHz, which
+    // are no click. So that note is soft here, and the limit for it as much lower.
+    Song soft = songWithEchoes();
+    soft.tracks[0].volume = Volume{8};
+    const double softer = decibels(8.0 / TrackSettings{}.volume.value());
+    const std::vector<Named> all{
+        {"on", turnDelay([](Delay& delay) { delay.tape = TapeAmount{100}; })},
+        {"on and off", [](Tape& tape) {
+             turnDelay([](Delay& delay) { delay.tape = TapeAmount{100}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turnDelay([](Delay&) {})(tape);
+         }},
+    };
+    for (const Named& each : all) {
+        CAPTURE(each.name);
+        CHECK(worstClick(songWithEchoes(), each.change, 60) < limit);
+        CHECK(worstClick(soft, each.change, 108) < limit + softer);
+    }
+}
+
 TEST_CASE("nothing that happens to a reverb clicks, at once or while it rings")
 {
     constexpr Reverb room{.length = ReverbLength{1500}, .highCut = HighCut{HighCut::highest}};
@@ -178,6 +248,12 @@ TEST_CASE("nothing that happens to a reverb clicks, at once or while it rings")
         {"low cut", turn([](Reverb& reverb) { reverb.lowCut = LowCut{LowCut::highest}; })},
         {"high cut", turn([](Reverb& reverb) { reverb.highCut = HighCut{HighCut::lowest}; })},
         {"volume", turn([](Reverb& reverb) { reverb.volume = Volume{0}; })},
+        {"duck", turn([](Reverb& reverb) { reverb.duck = DuckAmount{100}; })},
+        {"duck and back", [&](Tape& tape) {
+             turn([](Reverb& reverb) { reverb.duck = DuckAmount{100}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turn([](Reverb&) {})(tape);
+         }},
         {"taken out", edit([](Song& edited) { edited.effects[0] = NoEffect{}; })},
         {"off", turn([](Reverb& reverb) { reverb.isOn = false; })},
         {"off and on", [&](Tape& tape) {
@@ -308,13 +384,17 @@ TEST_CASE("nothing clicks when an effect goes from Insert on Send, back, or beco
     constexpr Reverb room{.length = ReverbLength{1500}, .highCut = HighCut{HighCut::highest}};
     constexpr TrackFilter dark{.cutoff = Cutoff{900}, .resonance = Resonance{0}};
     Song song = songWithEchoes();
-    song.effects = {room, dark, TubeDrive{}};
+    song.effects = {room, dark, TubeDrive{.drive = TubeDriveAmount{0}}};
     song.effectGoals[0] = ToEffect{1};
     song.effectsTurnedAround[1] = true;
     song.tracks[0].sends[1] = Volume{80};
     const auto onInsert = edit([](Song& edited) {
         edited.effectsTurnedAround = {};
         edited.effectGoals = {};
+    });
+    const auto intoTubeDrive = edit([](Song& edited) {
+        edited.effectsTurnedAround[2] = true;
+        edited.effectGoals[1] = ToEffect{2};
     });
     const auto becomes = [](const Effect& effect, bool isTurnedAround) {
         return edit([=](Song& edited) {
@@ -332,10 +412,7 @@ TEST_CASE("nothing clicks when an effect goes from Insert on Send, back, or beco
              tape.recordSeconds(0.007);
              tape.change(before);
          }},
-        {"into a tube drive that comes on Send", edit([](Song& edited) {
-             edited.effectsTurnedAround[2] = true;
-             edited.effectGoals[1] = ToEffect{2};
-         })},
+        {"into a tube drive that comes on Send", intoTubeDrive},
         {"to its own four tracks", edit([](Song& edited) { edited.effectGoals[1] = ToGroup{0}; })},
         {"off", edit([](Song& edited) { std::get<TrackFilter>(edited.effects[1]).isOn = false; })},
         {"off and on", [](Tape& tape) {
@@ -360,6 +437,12 @@ TEST_CASE("nothing clicks when an effect goes from Insert on Send, back, or beco
             CAPTURE(pitch);
             CHECK(worstClick(song, each.change, pitch) < limit);
         }
+    // With Drive on, its own overtones stay below 8 kHz only on low notes, as in the tube drive test below.
+    song.effects[2] = TubeDrive{};
+    for (const int pitch : {36, 48}) {
+        CAPTURE(pitch);
+        CHECK(worstClick(song, intoTubeDrive, pitch) < limit);
+    }
 }
 
 TEST_CASE("nothing that happens to a delay and a reverb on Insert clicks, also in what comes after them")
@@ -747,14 +830,14 @@ TEST_CASE("nothing that happens to a fuzz clicks")
         {"amount to 50", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{50}; })},
         {"drive to 0", turn([](Fuzz& fuzz) { fuzz.drive = FuzzDrive{0}; })},
         {"drive to 100", turn([](Fuzz& fuzz) { fuzz.drive = FuzzDrive{100}; })},
-        {"tight", turn([](Fuzz& fuzz) { fuzz.fuzz = FuzzAmount{0}; })},
+        {"rough", turn([](Fuzz& fuzz) { fuzz.fuzz = FuzzAmount{40}; })},
         {"torn", turn([](Fuzz& fuzz) { fuzz.fuzz = FuzzAmount{100}; })},
         {"dark", turn([](Fuzz& fuzz) { fuzz.tone = FuzzTone{0}; })},
         {"bright", turn([](Fuzz& fuzz) { fuzz.tone = FuzzTone{100}; })},
-        {"loud", turn([](Fuzz& fuzz) { fuzz.volume = FuzzVolume{24}; })}, // Any louder, and its overtones count.
+        {"loud", turn([](Fuzz& fuzz) { fuzz.volume = FuzzVolume{24}; })},
         {"quiet", turn([](Fuzz& fuzz) { fuzz.volume = FuzzVolume{FuzzVolume::lowest}; })},
         {"dragged", [&](Tape& tape) {
-             for (const int drive : {62, 70, 85, 100, 40, 5, 0, 30}) {
+             for (const int drive : {62, 70, 30, 0, 5, 40, 85, 100}) {
                  turn([=](Fuzz& fuzz) { fuzz.drive = FuzzDrive{drive}; })(tape);
                  tape.recordSeconds(0.011);
              }
@@ -780,13 +863,13 @@ TEST_CASE("nothing that happens to a fuzz clicks")
         for (const int pitch : {36, 48}) {
             CAPTURE(each.name);
             CAPTURE(pitch);
-            CHECK(worstClick(song, each.change, pitch) < limit);
+            CHECK(clickAboveFuzz(song, each.change, pitch) < mostAboveFuzz);
         }
-    // Only one of them here. Two in a row are brighter than the limit also when nothing happens to them.
+    // Only one of them here, and none before.
     const Change insteadOfDelay = edit([&](Song& edited) { edited.effects[0] = usualFuzz; });
     for (const int pitch : {36, 48}) {
         CAPTURE(pitch);
-        CHECK(worstClick(songWithEchoes(), insteadOfDelay, pitch) < limit);
+        CHECK(clickAboveFuzz(songWithEchoes(), insteadOfDelay, pitch) < mostAboveFuzz);
     }
 }
 
@@ -827,7 +910,22 @@ TEST_CASE("nothing that happens to a pumper clicks, and it does not click by its
              pumper.release = PumperRelease{100};
          })},
         {"speed", turn([](Pumper& pumper) { pumper.steps = PumperSteps{16}; })},
+        {"a quarter of a step", turn([](Pumper& pumper) { pumper.steps = PumperSteps{1, 4}; })},
         {"without Sync", turn([](Pumper& pumper) { pumper.sync = false; })},
+        {"bass only", turn([](Pumper& pumper) { pumper.bassOnly = PumperBass{500}; })},
+        {"bass only at another frequency, and back", [&](Tape& tape) {
+             for (const int hertz : {60, 500}) {
+                 turn([=](Pumper& pumper) { pumper.bassOnly = PumperBass{hertz}; })(tape);
+                 tape.recordSeconds(0.13);
+             }
+             turn([](Pumper&) {})(tape);
+         }},
+        {"sidechain", turn([](Pumper& pumper) { pumper.sidechain = Sidechain{1}; })},
+        {"sidechain and back", [&](Tape& tape) {
+             turn([](Pumper& pumper) { pumper.sidechain = Sidechain{1}; })(tape);
+             tape.recordSeconds(0.13); // A duck of its note is on its way.
+             turn([](Pumper&) {})(tape);
+         }},
         {"taken out", edit([](Song& edited) { edited.effects[1] = NoEffect{}; })},
         {"off and on", [&](Tape& tape) {
              turn([](Pumper& pumper) { pumper.isOn = false; })(tape);
@@ -890,6 +988,7 @@ TEST_CASE("nothing that happens to a tremolo clicks, and it does not click by it
         {"shape", turn([](Tremolo& tremolo) { tremolo.shape = TremoloShape{0}; })},
         {"stereo", turn([](Tremolo& tremolo) { tremolo.stereo = TremoloStereo{100}; })},
         {"speed", turn([](Tremolo& tremolo) { tremolo.steps = TremoloSteps{7}; })},
+        {"a quarter of a step", turn([](Tremolo& tremolo) { tremolo.steps = TremoloSteps{1, 4}; })},
         {"without Sync", turn([](Tremolo& tremolo) { tremolo.sync = false; })},
         {"taken out", put(NoEffect{})},
         {"off and on", inTurn(off, 0.002, put(strong))},
@@ -1187,9 +1286,9 @@ TEST_CASE("nothing that happens to a fuzz of Master clicks")
         CAPTURE(pitch);
         for (const Named& each : all) {
             CAPTURE(each.name);
-            CHECK(worstClick(song, each.change, pitch) < limit);
+            CHECK(clickAboveFuzz(song, each.change, pitch) < mostAboveFuzz);
         }
-        CHECK(worstClick(songWithEchoes(), put(Fuzz{}), pitch) < limit);
+        CHECK(clickAboveFuzz(songWithEchoes(), put(Fuzz{}), pitch) < mostAboveFuzz);
     }
 }
 

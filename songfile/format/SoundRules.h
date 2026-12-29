@@ -35,7 +35,7 @@ struct SettingRule {
     bool ofArpeggiator = false;
     std::vector<std::string> choices; ///< The ids, such as "square". Empty for a number.
     /// Those of the choices that came after releases that know the control. A file with one of them has a newer version
-    /// number, FileKind::laterSpeedVersion.
+    /// number: FileKind::laterSpeedVersion for the arpeggiator, and FileKind::quickLfoVersion for the LFO.
     std::vector<std::string> laterChoices{};
     ControlValue startingValue;       ///< For a new instrument, and for a setting that is not in Instrument::controls.
     /// For a file that lacks it: how a song sounded before the control existed. It never changes, also when a new

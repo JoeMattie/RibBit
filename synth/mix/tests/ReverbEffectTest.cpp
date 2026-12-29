@@ -264,7 +264,7 @@ TEST_CASE("it says how loud it is without what it is added to, and sounds the sa
         std::ranges::fill(heard.left, before);
         std::ranges::fill(heard.right, before);
         float most = 0;
-        effect.addTo({heard.left, heard.right}, {sound.left, sound.right}, &most);
+        effect.addTo({heard.left, heard.right}, {sound.left, sound.right}, {}, &most);
         CHECK(most > 0.01f);
         CHECK(most == loudest(alone));
         if (before == 0) {

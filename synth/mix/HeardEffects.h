@@ -26,6 +26,9 @@ struct HeardDelay {
     HeardValue repeats;
     HeardValue highCut;
     HeardValue volume;
+    HeardValue duck;
+    bool pingPong = false;
+    HeardValue tape;
     bool isOn = true;
 
     friend bool operator==(const HeardDelay&, const HeardDelay&) = default;
@@ -39,6 +42,7 @@ struct HeardReverb {
     HeardValue lowCut;
     HeardValue highCut;
     HeardValue volume;
+    HeardValue duck;
     bool isOn = true;
 
     friend bool operator==(const HeardReverb&, const HeardReverb&) = default;
@@ -96,7 +100,7 @@ struct HeardTubeDrive {
 
 struct HeardPumper {
     bool sync = true;
-    HeardValue steps; ///< It is rounded to whole ones.
+    PumperSteps steps = Pumper{}.steps;
     HeardValue speed; ///< In hertz, so no longer in tenths.
     HeardValue depth; ///< In percent, as all that follow.
     HeardValue attack;
@@ -104,6 +108,8 @@ struct HeardPumper {
     HeardValue release;
     HeardValue shape;
     HeardValue shift;
+    Sidechain sidechain{0}; ///< As in Pumper.
+    HeardValue bassOnly{0}; ///< In hertz. 0 is off.
     bool isOn = true;
 
     friend bool operator==(const HeardPumper&, const HeardPumper&) = default;
@@ -114,7 +120,8 @@ struct HeardAmp {
     HeardValue bass;
     HeardValue mid;
     HeardValue treble;
-    HeardValue volume; ///< In decibels.
+    HeardValue volume;    ///< In decibels.
+    HeardValue sweetSpot; ///< In hertz.
     bool isOn = true;
 
     friend bool operator==(const HeardAmp&, const HeardAmp&) = default;
@@ -151,7 +158,7 @@ struct HeardGate {
 
 struct HeardTremolo {
     bool sync = true;
-    HeardValue steps; ///< It is rounded to whole ones.
+    TremoloSteps steps = Tremolo{}.steps;
     HeardValue speed; ///< In hertz, so no longer in tenths.
     HeardValue depth; ///< In percent, as the next two.
     HeardValue shape;
@@ -187,6 +194,12 @@ inline bool goesHigher(const HeardEffect& effect)
 {
     return std::holds_alternative<HeardTubeDrive>(effect) || std::holds_alternative<HeardFuzz>(effect);
 }
+
+/// Whether it is a delay or a reverb that anything new is heard of: it is on, and its Volume is not 0.
+bool addsSound(const HeardEffect& effect);
+
+/// The Duck of a delay or a reverb. 0 for everything else.
+HeardValue duckOf(const HeardEffect& effect);
 
 /// Whether it turns down what goes through it, and has a picture of that.
 inline bool squashes(const HeardEffect& effect)
