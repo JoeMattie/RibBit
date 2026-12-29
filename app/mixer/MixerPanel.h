@@ -65,6 +65,8 @@ private:
     void move(const juce::Component& slider, const ControlName&, const ControlValue&);
     void putInto(int place, const Effect&);
     void keepKeyboardAtMaster();
+    bool isOnShelf(int place) const;
+    int nearestOnShelf(int placeOnMaster) const;
     void press(const ControlName&, const ControlValue&);
     void press(int place, const mixer::EffectButton&);
     void beginOrGoOn(const juce::Component& slider);
