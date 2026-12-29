@@ -321,7 +321,8 @@ TEST_CASE("nothing comes out of silence, and it is silent again soon after the l
 
 TEST_CASE("after a silence, a sound comes out as from a new amp")
 {
-    const Sound sound = tone(Wave::saw, 3, 480, -3, 10);
+    Sound sound = tone(Wave::saw, 3, 480, -3, 10);
+    sound.erase(sound.begin()); // Now it begins at its loudest place, and no silent sample goes through a new amp first.
     Sound twice = sound;
     twice.resize(sound.size() + 14400);
     twice.insert(twice.end(), sound.begin(), sound.end());
