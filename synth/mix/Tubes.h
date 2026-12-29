@@ -1,11 +1,12 @@
 #pragma once
 
 #include "synth/mix/HalfBand.h"
+#include "synth/mix/HigherRate.h"
+#include "synth/mix/LaneRests.h"
 #include "synth/mix/SoftBend.h"
 
 #include <array>
 #include <cstddef>
-#include <cstdint>
 #include <optional>
 #include <span>
 
@@ -32,8 +33,7 @@ struct TubeRates {
     /// In percent, and in decibels.
     TubeKnobs knobsFor(float drive, float tone, float volume) const;
 
-    /// How often the tubes work for each sample. At a rate that is high by itself, two times are enough.
-    bool isFourTimes;
+    std::size_t momentsInFrame; ///< So often the tubes work for each sample.
     double momentsInSecond;
     int framesOfRest; ///< So long after the last sound, nothing is left that anybody could hear.
     float lowStep;
@@ -52,7 +52,9 @@ struct TubeRates {
 /// steep.
 class Tubes {
 public:
-    static constexpr std::size_t mostFrames = 32;
+    static constexpr std::size_t mostFrames = HigherRate::mostFrames;
+    using Knobs = TubeKnobs;
+    using Rates = TubeRates;
 
     /// A few frames, each with all lanes. A sound of 1 is as loud as 0 dB. `inside` fades from the sound as it comes in
     /// to what goes through here. Of that, `amounts` is the share that the tubes get, and the rest goes past them.
@@ -84,36 +86,13 @@ private:
         Lanes direct{};
     };
 
-    /// Some frames of a stretch, in which no lane starts anew.
-    struct Part {
-        std::size_t start;
-        std::size_t frames;
-    };
-
-    Part listen(const Stretch& stretch, std::span<Lanes> heard, std::size_t start, std::size_t end, int framesOfRest);
     void glow(std::span<Lanes> moments, std::span<const Lanes> amounts, std::span<const TubeKnobs> knobs,
         const TubeRates& rates);
     void forget(std::size_t lane);
     static void warmUp(State& state, TubeKnobs knobs);
 
-    using Counts = std::array<std::int32_t, laneCount>;
-    Counts quietFrames = allQuiet(); ///< Since the last sound of each lane.
-    static constexpr std::int32_t longEnough = INT32_MAX / 2;
-    static constexpr Counts allQuiet()
-    {
-        Counts all{};
-        all.fill(longEnough);
-        return all;
-    }
-
-    // Each filter is used in one direction only, because it remembers what went through.
-    static constexpr HalfBand<6>::Turns steep{0.060422f, 0.216360f, 0.413179f, 0.604971f, 0.773179f, 0.924069f};
-    static constexpr HalfBand<3>::Turns gentle{0.077867f, 0.306107f, 0.702075f};
-    HalfBand<6> upToTwo{steep};
-    HalfBand<3> upToFour{gentle};
-    HalfBand<3> downToTwo{gentle};
-    HalfBand<6> downToOne{steep};
-
+    LaneRests rests;
+    HigherRate higherRate;
     std::optional<TubeKnobs> warmFor; ///< Empty when a lane has started anew.
     State state;
 };
