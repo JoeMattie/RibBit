@@ -429,6 +429,9 @@ TEST_CASE("pictures of the mixer with a tremolo beside other effects")
     }
     page.setSize(1280, 800);
     keepToLookAt(page, "mixer-tremolo-sharp-screen", 2.0f);
+    REQUIRE(rig.app.workspace.change(setMasterEffect(3, Tremolo{})));
+    test::letTimeGoBy(300);
+    keepToLookAt(page, "mixer-tremolo-on-master", 2.0f);
 }
 
 TEST_CASE("pictures of the pedal of the pumper, alone and on the page")

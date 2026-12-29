@@ -211,7 +211,8 @@ TEST_CASE("Escape brings back a setting of an effect exactly, also from between 
                                 CompressorRelease{678}, CompressorGain{15}};
     const TubeDrive drive{TubeDriveAmount{23}, TubeDriveTone{34}, TubeDriveVolume{-5}};
     const Gate gate{GateThreshold{-23}, GateAttack{43}, GateHold{123}, GateRelease{678}};
-    const Tremolo tremolo{.steps = TremoloSteps{3},
+    const Tremolo tremolo{.sync = false, // Two boxes are called Speed, and the rig finds the one in hertz.
+                          .speed = TremoloSpeed{65},
                           .depth = TremoloDepth{23},
                           .shape = TremoloShape{34},
                           .stereo = TremoloStereo{45}};

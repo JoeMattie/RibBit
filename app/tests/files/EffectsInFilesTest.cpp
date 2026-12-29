@@ -178,12 +178,12 @@ TEST_CASE("a tremolo from the mixer goes from side to side in the exported file,
     }
     const juce::String tremolo{isOnMaster ? "Master 1 Tremolo " : "FX 2 Tremolo "};
     Mixed rig{held};
-    REQUIRE(rig.app.workspace.change(isOnMaster ? setMasterEffect(0, Tremolo{}) : setEffect(1, Tremolo{})));
+    const Tremolo onceInABeat{.steps = TremoloSteps{4}};
+    REQUIRE(rig.app.workspace.change(isOnMaster ? setMasterEffect(0, onceInABeat) : setEffect(1, onceInABeat)));
     rig.settle();
     rig.press(rig.page(), "Mixer");
     if (!isOnMaster)
         rig.set("Track 1 send to FX 2", 100);
-    rig.set(tremolo + "Speed", 4);
     for (const char* name : {"Depth", "Shape", "Stereo"})
         rig.set(tremolo + name, 100);
     rig.press(rig.page(), "Mixer");
@@ -197,7 +197,7 @@ TEST_CASE("a tremolo from the mixer goes from side to side in the exported file,
     };
     constexpr float dither = 0.001f, clearlyHeard = 0.01f;
     constexpr int left = 0, right = 1;
-    for (const double beat : {0.0, 0.5, 1.0, 3.5}) { // One wave takes a beat, and each side has half of it.
+    for (const double beat : {0.0, 0.5, 1.0, 3.5}) { // Each side has half of a wave.
         CAPTURE(beat);
         CHECK(loudest(left, beat + 0.02, beat + 0.23) > clearlyHeard);
         CHECK(loudest(right, beat + 0.02, beat + 0.23) < dither);
