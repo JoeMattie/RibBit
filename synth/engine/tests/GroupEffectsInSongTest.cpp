@@ -152,6 +152,7 @@ TEST_CASE("effects of four tracks sound exactly as on Master when nothing else p
         effects = {Compressor{.threshold = CompressorThreshold{-36}}, TubeDrive{.drive = TubeDriveAmount{80}}};
     }
     SUBCASE("a pumper with a gate") { effects = {Pumper{}, Gate{.threshold = GateThreshold{-50}}}; }
+    SUBCASE("a tremolo") { effects = {Tremolo{.steps = TremoloSteps{3}}}; }
     SUBCASE("two maximizers") { effects = {Maximizer{}, NoEffect{}, NoEffect{}, calm}; }
     const Song dry = onlyRow(drySong(), 2);
     Song onMaster = dry;
@@ -159,6 +160,34 @@ TEST_CASE("effects of four tracks sound exactly as on Master when nothing else p
     const std::vector<float> expected = soundOf(onMaster);
     REQUIRE(difference(expected, soundOf(dry)) > 0.001f);
     CHECK(soundOf(withGroup(dry, 2, effects)) == expected);
+}
+
+TEST_CASE("a tremolo or a pumper on four tracks goes by the song exactly as one that each of the four goes through")
+{
+    Tremolo tremolo{.steps = TremoloSteps{3}, .depth = TremoloDepth{100}};
+    Effect effect;
+    SUBCASE("a tremolo with Sync") { effect = tremolo; }
+    SUBCASE("a tremolo without Sync")
+    {
+        tremolo.sync = false;
+        effect = tremolo;
+    }
+    SUBCASE("a pumper") { effect = Pumper{.steps = PumperSteps{3}, .depth = PumperDepth{100}}; }
+    Song dry = drySong();
+    dry.tempo = Tempo{Tempo::highest}; // Many steps begin within a block.
+    dry.shuffle = Shuffle{Shuffle::highest};
+    Song inRack = dry;
+    inRack.effects[0] = effect;
+    for (std::size_t track = 4; track < 8; ++track)
+        inRack.tracks[track].sends[0] = Volume{100};
+    const auto soundInLargeBlocks = [](const Song& song) {
+        Playing playing(song);
+        playing.play();
+        return playing.record(6 * step, 4096);
+    };
+    const std::vector<float> expected = soundInLargeBlocks(inRack);
+    REQUIRE(difference(expected, soundInLargeBlocks(dry)) > 0.001f);
+    CHECK(difference(soundInLargeBlocks(withGroup(dry, 1, {effect})), expected) <= rounding);
 }
 
 TEST_CASE("the effects of four tracks leave all other tracks as they are, and what these four send")

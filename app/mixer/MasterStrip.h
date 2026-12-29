@@ -8,8 +8,8 @@
 namespace iconsequence::mixer {
 
 // The strip of Master: the places for its own effects, and under them its volume. The whole song goes through them,
-// from the top one down. An empty place has a plus, which opens the list of effects. Any other says what stands there,
-// and leads to its pedal on the shelf.
+// from the top one down. An empty place has a plus, which opens the list of effects. Any other says what stands there.
+// Both lead to the place on the shelf.
 class MasterStrip final : public VolumeControl {
 public:
     MasterStrip();
@@ -17,9 +17,7 @@ public:
     void showEffects(const ChainPlaces&);
     // Not while a picture stands there. The name of the strip is right above the fader then.
     void showPlaces(bool);
-    bool showsPlaces() const { return places.getFirst()->isVisible(); }
-    void focusPlace(int place); // They count as in PlaceOfEffect.h, here and below.
-    bool hasFocusAt(int place) const;
+    bool hasFocusAt(int place) const; // They count as in PlaceOfEffect.h, here and below.
     void forgetInput(); // The list that a plus has opened as well.
 
     std::function<void(int place)> onShowEffect = [](int) {};

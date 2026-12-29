@@ -183,7 +183,8 @@ TEST_CASE("the rest of a drag of a send goes nowhere when its note is not armed 
 TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it out again")
 {
     for (const Effect& effect : std::vector<Effect>{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{},
-                                                    Compressor{}, TubeDrive{}, Gate{}}) {
+                                                    Compressor{}, TubeDrive{}, Gate{}, Tremolo{},
+                                                    Tremolo{.sync = false}}) {
         const auto& kind = *mixer::kindOf(effect);
         for (const auto& row : kind.rows)
             for (const auto& setting : row.settings) {
@@ -192,8 +193,7 @@ TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it
                 CAPTURE(kind.name);
                 CAPTURE(setting.id);
                 ArmedMixer rig{effect};
-                const juce::String title{setting.name};
-                auto& box = title == "Gap" ? gapOf(rig, 1) : rig.setting(1, title, kind.name);
+                auto& box = shownOf(rig, 1, setting.name, kind.name);
                 FaderMouse{box}.turnWheel(1);
                 rig.deliverChanges();
                 Effect moved = effect;
@@ -332,6 +332,15 @@ TEST_CASE("On, the types of a filter and Sync go into an armed note, also what i
     auto& speed = shownOf(pumper, 1, "Speed", "Pumper");
     CHECK(speed.getTextFromValue(speed.getValue()) == "2 Hz");
     pumper.checkSettingsStay();
+
+    ArmedMixer tremolo{Tremolo{}};
+    click(*tremolo.panel, "FX 1 on");
+    click(*tremolo.panel, "FX 1 Tremolo Speed sync");
+    tremolo.deliverChanges();
+    CHECK(tremolo.changes() == ControlChanges{{"effect.1.tremolo.on", off}, {"effect.1.tremolo.sync", off}});
+    auto& waves = shownOf(tremolo, 1, "Speed", "Tremolo");
+    CHECK(waves.getTextFromValue(waves.getValue()) == "5 Hz");
+    tremolo.checkSettingsStay();
 }
 
 TEST_CASE("which effects there are stays as it is while a note is armed, and RibBit says why")

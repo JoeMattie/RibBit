@@ -44,15 +44,15 @@ bool isGlide(const NoteEvent& event)
     return start && start->note.glide;
 }
 
-bool isPumperOn(const Effect& effect)
+/// Whether it follows the place in the song.
+bool goesByPlace(const Effect& effect)
 {
-    const auto* pumper = std::get_if<Pumper>(&effect);
-    return pumper && pumper->isOn;
+    return isSwitchedOn(effect) && (std::holds_alternative<Pumper>(effect) || std::holds_alternative<Tremolo>(effect));
 }
 
-bool hasPumperOn(const Song& song)
+bool hasEffectByPlace(const Song& song)
 {
-    const auto isIn = [](const auto& effects) { return std::ranges::any_of(effects, isPumperOn); };
+    const auto isIn = [](const auto& effects) { return std::ranges::any_of(effects, goesByPlace); };
     return isIn(song.effects) || std::ranges::any_of(song.trackGroups, isIn, &TrackGroupSettings::effects)
         || isIn(song.masterEffects);
 }
@@ -145,13 +145,13 @@ void SongPlayer::beginSlice(const Song& song)
     carryOutWaiting(song);
 }
 
-/// With automation or a pumper, every step begins with a slice, so that everything comes exactly on time. A pumper that
-/// has just been switched off or taken out needs that until it has let go. The mix also sets out for the next step at
-/// the beginning of a slice, and never in the first few frames of a step.
+/// With automation, a pumper or a tremolo, every step begins with a slice, so that everything comes exactly on time. An
+/// effect that has just been switched off or taken out needs that until no track goes through it any more. The mix also
+/// sets out for the next step at the beginning of a slice, and never in the first few frames of a step.
 int SongPlayer::framesOfSlice(const PlayableSong& song, int framesLeft) const
 {
     std::int64_t most = std::min(sliceFrames, framesLeft);
-    const bool goesBySteps = !song.automation().isEmpty() || hasPumperOn(song.song()) || mixer.goesBySteps();
+    const bool goesBySteps = !song.automation().isEmpty() || hasEffectByPlace(song.song()) || mixer.goesBySteps();
     if (!goesBySteps || sequencer.state() != PlayState::playing)
         return static_cast<int>(most);
     const std::int64_t untilNextStep = sequencer.framesLeftInStep(song.song());
