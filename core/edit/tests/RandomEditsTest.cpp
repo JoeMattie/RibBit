@@ -169,6 +169,7 @@ Effect anyEffect(Dice& dice)
         return Pumper{.sync = dice.oneIn(2),
             .depth = PumperDepth{dice.between(0, 100)},
             .sidechain = Sidechain{dice.between(0, trackCount)},
+            .bassOnly = dice.oneIn(2) ? std::optional(PumperBass{dice.between(60, 500)}) : std::nullopt,
             .isOn = dice.oneIn(2)};
     if (dice.oneIn(3)) // Only Master takes it.
         return Maximizer{.loudness = MaximizerLoudness{dice.between(0, 48)}, .isOn = dice.oneIn(2)};

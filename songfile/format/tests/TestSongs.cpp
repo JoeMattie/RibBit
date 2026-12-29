@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iterator>
 #include <numeric>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -298,6 +299,7 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .shape = PumperShape(dice.from(PumperShape::lowest, PumperShape::highest)),
                 .shift = PumperShift(dice.from(PumperShift::lowest, PumperShift::highest)),
                 .sidechain = Sidechain(dice.from(0, trackCount)),
+                .bassOnly = dice.oneIn(2) ? std::optional(PumperBass(dice.from(60, 500))) : std::nullopt,
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Gate{.threshold = GateThreshold(dice.from(GateThreshold::lowest, GateThreshold::highest)),

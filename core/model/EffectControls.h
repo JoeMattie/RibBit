@@ -45,6 +45,8 @@ inline constexpr int eqTypesVersion = 26;
 inline constexpr int sidechainVersion = 27;
 /// The same for a pumper with a Sidechain.
 inline constexpr int pumperSidechainVersion = 27;
+/// The same for Bass only.
+inline constexpr int pumperBassVersion = 27;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {

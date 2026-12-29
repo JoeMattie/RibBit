@@ -69,7 +69,9 @@ int versionFor(const Effect& effect)
     if (const auto* drive = std::get_if<TubeDrive>(&effect))
         return drive->volume > oldTopOfTubeDrive ? louderTubeDriveVersion : tubeDriveVersion;
     if (const auto* pumper = std::get_if<Pumper>(&effect))
-        return pumper->sidechain == Pumper{}.sidechain ? pumperVersion : pumperSidechainVersion;
+        return std::max({pumperVersion,
+            pumper->sidechain == Pumper{}.sidechain ? 0 : pumperSidechainVersion,
+            pumper->bassOnly ? pumperBassVersion : 0});
     if (std::holds_alternative<Gate>(effect))
         return gateVersion;
     if (std::holds_alternative<Tremolo>(effect))
@@ -457,6 +459,8 @@ void FileWriter::writeEffect(const Pumper& pumper)
     whole("shift", pumper.shift.value());
     if (pumper.sidechain != Pumper{}.sidechain) // Older apps do not know this field.
         whole("sidechain", pumper.sidechain.value());
+    if (pumper.bassOnly)
+        whole("bass_only", pumper.bassOnly->value());
     json.endObject();
 }
 
