@@ -71,6 +71,11 @@ struct ControlName {
     /// Of FX 1 to 8 or of Master.
     bool isOfEffect() const { return owner == Owner::effect || owner == Owner::masterEffect; }
 
+    /// A setting of an effect, by its names in EffectControls.h. The places of all racks count as in Racks.h.
+    static ControlName ofEffect(int place, std::string_view kind, std::string_view setting);
+    /// The way back. Empty for the name of anything else.
+    std::optional<int> placeOfEffect() const;
+
     /// What an own name means while the pattern plays in this row, which counts from 0. Other names stay as they are.
     ControlName inRow(int row) const;
     /// The way back: the own name, when the control belongs to a track of this row, to the instrument of one or to all
