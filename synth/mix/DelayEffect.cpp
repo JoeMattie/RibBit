@@ -40,8 +40,6 @@ void EchoLine::follow(const Settings& settings)
     repeats.follow(settings.repeats, fadeFrames);
     volume.follow(settings.volume, fadeFrames);
     brightness.follow(settings.brightness, fadeFrames);
-    if (isSilent())
-        arrive();
 }
 
 void EchoLine::addTo(std::span<float> out, std::span<const float> in, std::span<const float> gains)
@@ -51,6 +49,8 @@ void EchoLine::addTo(std::span<float> out, std::span<const float> in, std::span<
             continue;
         const float before = echo();
         take(in[frame], before);
+        if (isSilent())
+            arrive();
         const float share = nextVolume();
         out[frame] += (gains.empty() ? share : gains[frame] * share) * before; // Rounds as without `gains`.
     }
@@ -58,10 +58,15 @@ void EchoLine::addTo(std::span<float> out, std::span<const float> in, std::span<
 
 void EchoLine::clear()
 {
+    forgetSound();
+    arrive();
+}
+
+void EchoLine::forgetSound()
+{
     framesKept = 0;
     quietFrames = 0;
     dampened = 0;
-    arrive();
 }
 
 void EchoLine::arrive()
@@ -100,9 +105,9 @@ float EchoLine::echo(float later)
 
 void EchoLine::take(float sound, float before, float wear)
 {
-    if (staysSilent(sound + repeats.now() * before))
-        return;
     float coming = sound + repeats.next() * before;
+    if (staysSilent(coming))
+        return;
     if (wear > 0) {
         coming = roundedByTape(coming, wear);
         reach += mostLater;
@@ -116,7 +121,7 @@ void EchoLine::take(float sound, float before, float wear)
 
     quietFrames = std::abs(dampened) < silence ? quietFrames + 1 : 0;
     if (quietFrames >= reach)
-        clear();
+        forgetSound();
 }
 
 /// The sample that was written this many samples ago.
@@ -170,7 +175,16 @@ void DelayEffect::follow(const HeardDelay& delay, double stepFrames)
         wear.arrive();
         wobble.restart();
     }
+    arriveWhereSilent();
     duck.follow(delay.duck, isSilent());
+}
+
+/// With Ping-pong, a silent side still gets the echoes of the other one, so a jump of Repeats would click there.
+void DelayEffect::arriveWhereSilent()
+{
+    for (EchoLine* line : {&left, &right})
+        if (areApart() ? line->isSilent() : isSilent())
+            line->arrive();
 }
 
 void DelayEffect::addTo(StereoBlock out, StereoBlock in, std::span<const float> played)
@@ -193,8 +207,8 @@ void DelayEffect::addTo(StereoBlock out, StereoBlock in, std::span<const float> 
 
 void DelayEffect::addPart(StereoBlock out, StereoBlock in, std::span<const float> gains)
 {
-    const auto isOff = [](const SmoothGain& share) { return share.isStill() && share.now() == 0; };
-    if (!isOff(crossing) || !isOff(wear)) {
+    const bool isWorn = !wear.isStill() || wear.now() > 0;
+    if (!areApart() || isWorn) {
         addTogether(out, in, gains);
         return;
     }
@@ -218,6 +232,7 @@ void DelayEffect::addTogether(StereoBlock out, StereoBlock in, std::span<const f
         const float both = (in.left[frame] + in.right[frame]) / 2;
         left.take(stays * in.left[frame] + over * both, stays * ofLeft + over * ofRight, worn);
         right.take(stays * in.right[frame], stays * ofRight + over * ofLeft, worn);
+        arriveWhereSilent();
         const float gain = gains.empty() ? 1.0f : gains[frame];
         out.left[frame] += gain * left.nextVolume() * ofLeft; // Rounds as in EchoLine::addTo().
         out.right[frame] += gain * right.nextVolume() * ofRight;

@@ -194,6 +194,21 @@ TEST_CASE("nothing that happens to a delay clicks, at once or in its echoes")
         }
 }
 
+TEST_CASE("with Ping-pong, Repeats that jumps up from 0% does not click in the next echo on the other side")
+{
+    Delay delay = usual;
+    delay.repeats = Repeats{0};
+    delay.pingPong = true;
+    Song song = songWithEchoes();
+    song.effects[0] = delay;
+    delay.repeats = Repeats{60};
+    const Change more = edit([=](Song& changed) { changed.effects[0] = delay; });
+    for (const int pitch : {60, 108}) {
+        CAPTURE(pitch);
+        CHECK(worstClick(song, more, pitch) < limit);
+    }
+}
+
 TEST_CASE("Tape that comes on or goes off does not click, at once or in the echoes")
 {
     // For as long as it is on, it rounds loud peaks. That gives a loud and very high note overtones above 8 kHz, which

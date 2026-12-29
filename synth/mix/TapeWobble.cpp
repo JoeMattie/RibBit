@@ -15,8 +15,9 @@ struct Wave {
     double seconds; ///< To each side.
 };
 
-// The slow ones come from a reel that is not quite round, the fast ones from the motor. Together the pitch goes up and
-// down by about a third of a semitone at most.
+// The slow ones come from a reel that is not quite round, the fast ones from the motor. Together the pitch of the first
+// echo goes up and down by about a third of a semitone at most. Each repeat adds its own wobble to that. Where echoes
+// are 250 ms or more apart, it stays below half a semitone. At 125 ms it gets up to about 0.8, and at 62.5 ms to 1.5.
 constexpr std::array waves{Wave{0.6, 0.0022}, Wave{1.3, 0.0006}, Wave{6.7, 0.00005}, Wave{9.1, 0.00003}};
 constexpr double secondsOfRound = 10; // Then all of them are at the start of a wave again.
 
