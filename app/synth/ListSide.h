@@ -34,7 +34,8 @@ public:
 
     // Set all of these.
     std::function<void()> onDone, onNewFolder;
-    std::function<void(const Owned&)> onRename;
+    std::function<void()> onRename; // Also with nothing in hand: the news of a change may still be on its way.
+    std::function<void(const std::string& folder)> onRenameFolder;
     std::function<Status(const Owned&)> onDelete; // After the question. The side says what went wrong.
     std::function<std::optional<Owned>()> inHand; // What Rename and Delete are for now.
 

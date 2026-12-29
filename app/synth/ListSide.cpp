@@ -42,8 +42,10 @@ ListSide::ListSide(Texts itsTexts) : texts(std::move(itsTexts)), done(texts.done
     newFolder.onClick = [this] { onNewFolder(); };
     done.onClick = [this] { onDone(); };
     rename.onClick = [this] {
-        if (const auto owned = inHand())
-            onRename(*owned);
+        if (const auto owned = inHand(); owned && owned->isFolder())
+            onRenameFolder(owned->folder);
+        else
+            onRename();
     };
     remove.onClick = [this] { pressDelete(); };
 
