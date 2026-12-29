@@ -161,6 +161,14 @@ Song shortColumns(int count)
     return song;
 }
 
+/// One pattern in each.
+Song fourColumns()
+{
+    Song song = songWithFourPatterns();
+    song.order = inFirstRow({song.patterns[0].id, song.patterns[1].id, song.patterns[2].id, song.patterns[3].id});
+    return song;
+}
+
 } // namespace
 
 TEST_CASE("backwards, a song sounds like the same one written the other way round")
@@ -411,4 +419,40 @@ TEST_CASE("a new sample rate keeps the direction")
     Sequencer sequencer(24000);
     sequencer.carryOnFrom(old);
     CHECK(visits(sequencer, song, framesInStep) == std::vector<Visit>{{0, 0, 6}, {3000, 0, 5}});
+}
+
+TEST_CASE("backwards, Play begins at the end of a pattern, or where the playhead waits")
+{
+    constexpr auto backwards = PlayDirection::backwards;
+    Song song = fourColumns();
+    song.patterns[1].at({0, 12}) = PatternBreak{};
+    const PlayPosition shown{1, 0}, waiting{1, 7}, elsewhere{2, 7};
+    CHECK(choosePlayStart(PlayFrom::patternStart, shown, waiting, backwards) == PlayPosition{1, stepCount - 1});
+    CHECK(choosePlayStart(PlayFrom::whereItStopped, shown, waiting, backwards) == waiting);
+    CHECK(choosePlayStart(PlayFrom::whereItStopped, shown, elsewhere, backwards) == PlayPosition{1, stepCount - 1});
+
+    CHECK(firstOfPlay(song, waiting, {}, backwards) == waiting);
+    CHECK(firstOfPlay(song, {1, stepCount - 1}, {}, backwards) == PlayPosition{1, 11}); // Before the break.
+    CHECK(firstOfPlay(song, shown, {}, backwards) == shown);
+}
+
+TEST_CASE("backwards from the very first step, Play begins at the end of what plays")
+{
+    constexpr auto backwards = PlayDirection::backwards;
+    Song song = fourColumns();
+    const int last = static_cast<int>(song.order.size()) - 1;
+    const PlayPosition veryFirst{0, 0};
+    CHECK(firstOfPlay(song, veryFirst, {}, PlayDirection::forwards) == veryFirst);
+    CHECK(firstOfPlay(song, veryFirst, {}, backwards) == PlayPosition{last, stepCount - 1});
+    CHECK(firstOfPlay(song, veryFirst, {.repeatSong = false}, backwards) == PlayPosition{last, stepCount - 1});
+    CHECK(firstOfPlay(song, {1, 0}, {.loopPattern = true}, backwards) == PlayPosition{1, stepCount - 1});
+    const PlayOptions group{.loopPattern = true, .group = PlaceRange{1, 2}};
+    CHECK(firstOfPlay(song, {1, 0}, group, backwards) == PlayPosition{2, stepCount - 1});
+    CHECK(firstOfPlay(song, {2, 0}, group, backwards) == PlayPosition{2, 0});
+
+    song.patterns[0].at({0, 0}) = PatternBreak{}; // So the second one is the first that can play.
+    CHECK(firstOfPlay(song, {1, 0}, {}, backwards) == PlayPosition{last, stepCount - 1});
+    for (Pattern& pattern : song.patterns)
+        pattern.at({0, 0}) = PatternBreak{};
+    CHECK_FALSE(firstOfPlay(song, veryFirst, {}, backwards));
 }

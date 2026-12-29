@@ -4,6 +4,8 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <cmath>
 #include <functional>
 #include <utility>
 #include <vector>
@@ -64,6 +66,11 @@ public:
     {
         engine.setOptions({.loopPattern = true});
         sequencer.setOptions({.loopPattern = true});
+    }
+    void turn(PlayDirection direction)
+    {
+        engine.setDirection(direction);
+        sequencer.setDirection(direction);
     }
     void change(const Command& command)
     {
@@ -260,6 +267,77 @@ TEST_CASE("the line is at the left edge of a step exactly when its note is heard
                 scenario.halfASecondLater(session);
                 check(changeTime, scenarioSeconds);
             }
+        }
+}
+
+TEST_CASE("backwards, the line is at the right edge of a step exactly when its note is heard, and goes to the left")
+{
+    for (const int shuffle : {0, 67})
+        for (const auto& [blockFrames, delays] : devices)
+            for (const double delay : delays) {
+                CAPTURE(shuffle);
+                CAPTURE(blockFrames);
+                CAPTURE(delay);
+                const auto begin = [](Session& session, int amount) {
+                    session.change(setShuffle(Shuffle{amount}));
+                    session.turn(PlayDirection::backwards);
+                    session.play(at(second, 5)); // Over the edge between the two patterns.
+                };
+                Session known{blockFrames};
+                begin(known, shuffle);
+                known.runTo(scenarioSeconds);
+                const auto& visits = known.visits;
+                REQUIRE(visits.size() > 8);
+                CHECK(visits[6].position == at(first, stepCount - 1));
+
+                Session session{blockFrames, delay};
+                begin(session, shuffle);
+                for (std::size_t index = 0; index + 1 < visits.size(); ++index) {
+                    const auto& [position, start] = visits[index];
+                    for (const double part : {0.0, 0.25, 0.5, 0.9}) {
+                        const auto time = start + part * (visits[index + 1].start - start) + delay + momentLater;
+                        if (time >= scenarioSeconds)
+                            continue;
+                        CAPTURE(index);
+                        CAPTURE(part);
+                        CHECK(session.lineAt(time, position) ==
+                              doctest::Approx(position.step + 1 - part).epsilon(1e-3));
+                    }
+                }
+            }
+}
+
+TEST_CASE("after a turn, the line goes the other way from where it is, without a jump")
+{
+    constexpr double turnTime = 0.55, laterTurn = 1.0;
+    for (const int blockFrames : {32, 1200, 4096})
+        for (const double late : {0.0, 0.03}) {
+            CAPTURE(blockFrames);
+            CAPTURE(late);
+            const double delay = blockFrames / sampleRate + late; // As much as a device needs, or it would stop.
+            Session session{blockFrames, delay};
+            session.refreshTime = 0.002;
+            session.lateness = [&] { return late; };
+            session.play(at(first, 4));
+            session.runTo(delay + 0.1);
+            auto before = session.line();
+            double furthest = before, nearest = stepCount;
+            for (double time = delay + 0.1; time < 1.5; time += session.refreshTime) {
+                if (std::abs(time - turnTime) < session.refreshTime / 2)
+                    session.turn(PlayDirection::backwards);
+                if (std::abs(time - laterTurn) < session.refreshTime / 2)
+                    session.turn(PlayDirection::forwards);
+                session.runTo(time);
+                const auto now = session.line();
+                CHECK(std::abs(now - before) <= 2.1 * session.refreshTime / stepSeconds);
+                furthest = std::max(furthest, now);
+                nearest = time > turnTime + delay ? std::min(nearest, now) : nearest;
+                before = now;
+            }
+            CHECK(furthest > 8);
+            CHECK(furthest < 10);
+            CHECK(nearest < furthest - 2);
+            CHECK(before > nearest + 1);
         }
 }
 

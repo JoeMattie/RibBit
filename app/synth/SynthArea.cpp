@@ -16,6 +16,7 @@ SynthArea::SynthArea(AppContext& appContext)
     sound.onClick = [this] { openPage(SynthPage::Shows::sounds); };
     metronome.onClick = [&workspace = context.workspace] { workspace.setMetronomeOn(!workspace.isMetronomeOn()); };
     halfSpeed.onClick = [&workspace = context.workspace] { workspace.setHalfSpeed(!workspace.isAtHalfSpeed()); };
+    reverse.onClick = [&workspace = context.workspace] { workspace.setReversed(!workspace.isReversed()); };
     edit.onClick = [this] { openPage(SynthPage::Shows::controls); };
     edit.setTooltip("Opens every control of this instrument");
 
@@ -23,6 +24,7 @@ SynthArea::SynthArea(AppContext& appContext)
     addAndMakeVisible(sound);
     addAndMakeVisible(metronome);
     addAndMakeVisible(halfSpeed);
+    addAndMakeVisible(reverse);
     addAndMakeVisible(edit);
     context.songChanges.addChangeListener(this);
     context.ownPresets.changes.addChangeListener(this);
@@ -49,7 +51,7 @@ void SynthArea::resized()
     area.removeFromLeft(2 * look::size::gap);
     edit.setBounds(area.removeFromRight(editWidth));
     area.removeFromRight(look::size::gap);
-    for (auto* button : {&halfSpeed, &metronome}) {
+    for (auto* button : {&reverse, &halfSpeed, &metronome}) {
         button->setBounds(area.removeFromRight(switchWidth));
         area.removeFromRight(look::size::gap);
     }
@@ -64,6 +66,7 @@ void SynthArea::refresh()
     sound.showName(isOpen ? instrument.shownName() : "Choose a sound", "Shows all sounds to choose from");
     metronome.setOn(context.workspace.isMetronomeOn());
     halfSpeed.setOn(context.workspace.isAtHalfSpeed());
+    reverse.setOn(context.workspace.isReversed());
     edit.setEnabled(isOpen);
 }
 

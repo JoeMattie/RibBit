@@ -8,7 +8,8 @@
 namespace iconsequence::mixer {
 
 // The part of the mixer over the grid: the strips of all tracks, of each four of them together and of Master, with the
-// names of the places of the rack beside the sends. The picture of one effect can take the place of the sends to all
+// names of the places of the rack beside the sends. An outline runs around each four tracks and their strip together,
+// and is as wide as that strip behind it. The picture of one effect can take the place of the sends to all
 // others, and of the effects of Master and of each four tracks. All FX, above the fader of Master, is the way back from
 // it.
 class MixerBoard final : public juce::Component {
@@ -51,8 +52,10 @@ private:
     };
 
     void showWhereToDrag();
+    int topOfOutlines() const; // Below a picture, they begin with the names of the tracks.
     int topOfName(int place) const;
     juce::Rectangle<int> frame() const; // Empty for FX 1 to 8.
+    void drawOutline(juce::Graphics&, int row) const;
     void placeLinks();
 
     juce::OwnedArray<TrackStrip> tracks;

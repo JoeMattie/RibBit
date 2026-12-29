@@ -13,7 +13,8 @@
 namespace iconsequence {
 
 /// The sound of a Pumper. It ducks all that goes through by the place in the song alone and never listens to it, so
-/// each place sounds the same whenever it is played.
+/// each place sounds the same whenever it is played. When the song goes backwards, so does the duck: the sound is all
+/// the way down when the step of the beat begins, and then comes back as fast as it goes down forwards.
 ///
 /// Where it does nothing, it gives back the exact samples. It holds no sound, and nothing comes later than before. Safe
 /// on the sound thread.
