@@ -1,6 +1,7 @@
 set(sources
     ArpeggiatorUse.cpp
     AutomationRules.cpp
+    BandNames.cpp
     CleanText.cpp
     ColourText.cpp
     DrawnWaveText.cpp

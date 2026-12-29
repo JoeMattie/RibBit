@@ -9,6 +9,7 @@ namespace iconsequence::mixer {
 namespace {
 constexpr float betweenColumns = 2.0f;
 constexpr float dragForStepOfQ = 6.0f;
+constexpr float faintPoint = 0.45f; // The point of a band that is off, so that a person can find it again.
 
 juce::String titleOf(int band)
 {
@@ -20,9 +21,9 @@ juce::String inWords(const Eq& eq, const EqCurve::Bands& inNote)
 {
     juce::StringArray bands;
     for (const auto& band : eq.bands) {
-        const auto gain = band.type == EqBand::Type::pass ? juce::String{} : " " + gainText(band.gain);
+        const auto gain = hasGain(band.type) ? " " + gainText(band.gain) : juce::String{};
         const bool isInNote = inNote[static_cast<size_t>(bands.size())];
-        bands.add(titleOf(bands.size()) + " " + typeOf(eq, bands.size()) + " " + hertzText(band.frequency.value()) +
+        bands.add(titleOf(bands.size()) + " " + textOf(band.type) + " " + hertzText(band.frequency.value()) +
                   gain + (isInNote ? " changed by the note" : ""));
     }
     return bands.joinIntoString(", ");
@@ -94,12 +95,13 @@ void EqCurve::setSampleRate(double rate)
     repaint();
 }
 
-// At its frequency, a pass is as loud as its Q says.
+// At its frequency, a Low pass or a High pass is as loud as its Q says. A band that is off changes nothing.
 juce::Point<float> EqCurve::pointOf(int number) const
 {
     const auto& band = shown.bands[static_cast<size_t>(number)];
-    const double decibels =
-        band.type == EqBand::Type::pass ? 20 * std::log10(band.q.value() / 10.0) : band.gain.value() / 2.0;
+    if (isOff(number))
+        return plot().placeOf(band.frequency.value(), 0);
+    const double decibels = hasGain(band.type) ? band.gain.value() / 2.0 : 20 * std::log10(band.q.value() / 10.0);
     return plot().placeOf(band.frequency.value(), decibels);
 }
 
@@ -124,13 +126,17 @@ void EqCurve::mouseMove(const juce::MouseEvent& event)
     if (underWheel && underWheel->pointer.getDistanceFrom(event.position) >= point::slip)
         underWheel.reset(); // A turn of the wheel alone moves a mouse by a pixel or so.
     const auto band = bandAt(event.position);
-    setMouseCursor(band ? juce::MouseCursor::UpDownLeftRightResizeCursor : juce::MouseCursor::NormalCursor);
+    const bool canMove = band && !isOff(*band);
+    setMouseCursor(canMove ? juce::MouseCursor::UpDownLeftRightResizeCursor : juce::MouseCursor::NormalCursor);
     if (!band)
         return setTooltip({});
     const auto index = static_cast<size_t>(*band);
-    const bool hasGain = shown.bands[index].type != EqBand::Type::pass;
-    setTooltip(titleOf(*band) + ". Drag to change Frequency and " + (hasGain ? "Gain" : "Q") + "." +
-               (hasGain ? " The wheel, or a drag with the right button, changes Q." : "") +
+    if (!canMove)
+        return setTooltip(titleOf(*band) + " is off. Another Type on the pedal switches it on." +
+                          (inNote[index] ? howToTakeOutOfNote : ""));
+    const bool isForGain = hasGain(shown.bands[index].type);
+    setTooltip(titleOf(*band) + ". Drag to change Frequency and " + (isForGain ? "Gain" : "Q") + "." +
+               (isForGain ? " The wheel, or a drag with the right button, changes Q." : "") +
                (inNote[index] ? howToTakeOutOfNote : ""));
 }
 
@@ -170,16 +176,18 @@ void EqCurve::mouseDrag(const juce::MouseEvent& event)
 
 EqBand EqCurve::movedBy(EqBand band, juce::Point<float> distance) const
 {
+    if (band.type == EqBand::Type::off)
+        return band; // Its sliders are grey as well.
     if (held->isForWidth) {
         band.q = narrower(band.q, juce::roundToInt((distance.x - distance.y) / dragForStepOfQ)); // Right or up.
         return band;
     }
     band.frequency = point::timesHigher(band.frequency, plot().timesHigher(distance.x));
     const double louder = plot().decibelsLouder(-distance.y);
-    if (band.type == EqBand::Type::pass)
-        band.q = point::nearest<EqQ>(band.q.value() * juce::Decibels::decibelsToGain(louder));
-    else
+    if (hasGain(band.type))
         band.gain = point::nearest<EqGain>(band.gain.value() + 2 * louder);
+    else
+        band.q = point::nearest<EqQ>(band.q.value() * juce::Decibels::decibelsToGain(louder));
     return band;
 }
 
@@ -190,9 +198,11 @@ void EqCurve::stepBy(juce::Point<int> way)
     beforeMove();
     if (getParentComponent() == nullptr) // The EQ may be gone.
         return;
+    if (isOff(chosen))
+        return;
     const auto band = static_cast<size_t>(chosen);
     const auto& settings = eqBandSettings()[band];
-    const auto& gainOrQ = shown.bands[band].type == EqBand::Type::pass ? settings.q : settings.gain;
+    const auto& gainOrQ = hasGain(shown.bands[band].type) ? settings.gain : settings.q;
     const auto moved = point::stepped(point::stepped(shown, settings.frequency, way.x), gainOrQ, way.y);
     changeByStep(chosen, std::get<Eq>(moved).bands[band]);
 }
@@ -256,7 +266,7 @@ void EqCurve::mouseDoubleClick(const juce::MouseEvent& event)
     if (!band || getParentComponent() == nullptr) // The EQ may be gone.
         return;
     auto changed = shown.bands[static_cast<size_t>(*band)];
-    if (changed.type == EqBand::Type::pass)
+    if (!hasGain(changed.type))
         return; // Its gain counts for nothing, and comes back with another type.
     changed.gain = EqGain{0};
     lastStepped.reset(); // The wheel after this is another step to undo.
@@ -280,6 +290,8 @@ void EqCurve::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWhe
         return;
     const int band = underWheel->band;
     onTouch(band);
+    if (isOff(band))
+        return;
     auto changed = shown.bands[static_cast<size_t>(band)];
     changed.q = narrower(changed.q, turned);
     changeByStep(band, changed);
@@ -288,7 +300,7 @@ void EqCurve::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWhe
 void EqCurve::workOut()
 {
     columns.clear();
-    const auto filters = designEq(asHeard(shown), sampleRate);
+    const EqResponse response{asHeard(shown), sampleRate};
     const double highest = 0.499 * sampleRate; // Nothing above half of it can sound, so the curve ends there.
     const auto ground = plot();
     for (float x = 0; x < ground.area().getWidth() + betweenColumns; x += betweenColumns) {
@@ -296,8 +308,8 @@ void EqCurve::workOut()
         if (hertz > highest)
             break;
         auto& gains = columns.emplace_back();
-        std::transform(filters.begin(), filters.end(), gains.begin(),
-                       [&](const EqCoefficients& band) { return static_cast<float>(gainAt(band, hertz, sampleRate)); });
+        for (size_t band = 0; band < gains.size(); ++band)
+            gains[band] = static_cast<float>(response.gainAt(band, hertz));
     }
 }
 
@@ -350,7 +362,11 @@ void EqCurve::paintPoint(juce::Graphics& g, int band) const
     const auto middle = visiblePointOf(band);
     if (band == chosen)
         point::drawRing(g, middle, hasKeyboardFocus(false));
+    if (isOff(band))
+        g.beginTransparencyLayer(faintPoint);
     drawBandNumber(g, band, middle, band == chosen);
+    if (isOff(band))
+        g.endTransparencyLayer();
     if (inNote[static_cast<size_t>(band)])
         point::drawInNote(g, middle);
 }

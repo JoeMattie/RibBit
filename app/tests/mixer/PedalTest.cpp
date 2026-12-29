@@ -218,7 +218,7 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
             const auto& place = design->sliders.at(settings.empty() ? 0 : row++);
             for (size_t number = 0; number < settings.size(); ++number) {
                 const auto& setting = settings[number];
-                const int band = kind.bandCount > 0 ? static_cast<int>(number) : 0;
+                const int band = kind.bandCount > 0 ? kind.bandOf(number) : 0;
                 card.chooseBand(band);
                 if (!setting.isShown(effect))
                     continue;
@@ -887,7 +887,7 @@ TEST_CASE("the screen of the EQ shows how loud it makes each tone, up to what th
             return 20 * std::pow(1000, (static_cast<double>(column) + 0.5) / columns);
         };
         for (size_t column = 0; column < lit.size(); ++column) {
-            const double decibels = eqGainAt(asHeard(eq), hertzOf(column), rate);
+            const double decibels = EqResponse(asHeard(eq), rate).gainAt(hertzOf(column));
             CHECK(lit[column] == doctest::Approx(std::clamp(0.5 + decibels / 36, 0.0, 1.0)).epsilon(0.001));
         }
         CHECK((lit.size() == columns) == (rate > 40000));
