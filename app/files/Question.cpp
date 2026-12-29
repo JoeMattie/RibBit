@@ -49,20 +49,23 @@ juce::StringArray namesOf(const std::vector<std::filesystem::path>& paths)
 }
 
 // For a song, the storage offers another folder. Nobody can choose one for an own sound, so this says what helps there.
-juce::String reasonForSound(const Error& error)
+juce::String reasonForSound(const Error& error, const OwnWords& words = wordsForSounds)
 {
     const auto reason = toText(error.message);
+    const auto folder = "your " + juce::String{words.folderOnDisk} + " folder. ";
     if (reason.startsWith("Files cannot be saved safely on this drive."))
-        return "Files cannot be saved safely on the drive with your Sounds folder. A sound that a song uses is saved "
-               "with the song.";
+        return "Files cannot be saved safely on the drive with " + folder + words.inSongs;
     return reason.replace(toText(cannotSave(DiskResult::notAllowed).message), // It can come after other words.
-                          "The app may not write in your Sounds folder. Make the folder writable again first.");
+                          "The app may not write in " + folder + "Make the folder writable again first.");
 }
 
 juce::String reasonFor(const std::filesystem::path& file, const Error& error)
 {
-    const auto isSound = fileOf(file).hasFileExtension(toText(soundFile.ending));
-    return isSound ? reasonForSound(error) : toText(error.message);
+    if (fileOf(file).hasFileExtension(toText(soundFile.ending)))
+        return reasonForSound(error);
+    if (fileOf(file).hasFileExtension(toText(effectFile.ending)))
+        return reasonForSound(error, wordsForPresets);
+    return toText(error.message);
 }
 
 juce::String dayAndTime(juce::Time time)
@@ -1025,35 +1028,41 @@ Question saveEndedLater(const SaveEnd& end)
                      : message(fileName + " was not saved in the end.", reasonFor(end.file, end.error));
 }
 
-Question soundsNotRead(const Error& error)
+Question soundsNotRead(const Error& error, const OwnWords& words)
 {
-    return message("Your own sounds are not in the list.", toText(error.message));
+    const juce::String noun{words.noun};
+    return message("Your own " + noun + "s are not in the list.", toText(error.message));
 }
 
-Question soundsNotOpened(const juce::StringArray& filesAndReasons)
+Question soundsNotOpened(const juce::StringArray& filesAndReasons, const OwnWords& words)
 {
-    return message("Some of your own sounds could not be opened.",
+    const juce::String noun{words.noun};
+    return message("Some of your own " + noun + "s could not be opened.",
                    "The files stay as they are. The app mentions them again only if they work in between.",
                    filesAndReasons);
 }
 
-Question soundNotSaved(const juce::String& name, const Error& error)
+Question soundNotSaved(const juce::String& name, const Error& error, const OwnWords& words)
 {
-    return message("The sound " + quoted(name) + " was not saved as a file.",
-                   reasonForSound(error) +
-                       "\nThe sound stays in the list until the app closes. Save it once more to try again.");
+    const juce::String noun{words.noun};
+    return message("The " + noun + " " + quoted(name) + " was not saved as a file.",
+                   reasonForSound(error, words) + "\nThe " + noun +
+                       " stays in the list until the app closes. Save it once more to try again.");
 }
 
-Question soundNotSavedOver(const juce::String& name, const Error& error)
+Question soundNotSavedOver(const juce::String& name, const Error& error, const OwnWords& words)
 {
-    return message("The sound " + quoted(name) + " was not saved as a file.",
-                   reasonForSound(error) + "\nThe instrument keeps your change. Press Save to try again.");
+    const juce::String noun{words.noun};
+    return message("The " + noun + " " + quoted(name) + " was not saved as a file.",
+                   reasonForSound(error, words) + "\nThe " + juce::String{words.user} +
+                       " keeps your change. Press Save to try again.");
 }
 
-Question soundGotOtherName(const juce::String& name, const juce::String& newName)
+Question soundGotOtherName(const juce::String& name, const juce::String& newName, const OwnWords& words)
 {
-    return message("The new sound is called " + quoted(newName) + ".",
-                   "You already have a sound called " + quoted(name) + ", and it was not replaced.");
+    const juce::String noun{words.noun};
+    return message("The new " + noun + " is called " + quoted(newName) + ".",
+                   "You already have a " + noun + " called " + quoted(name) + ", and it was not replaced.");
 }
 
 Question overwriteSong(const juce::String& other, const juce::String& openSong, const juce::String& remark)
@@ -1071,9 +1080,10 @@ Question songNotRenamed(const juce::String& title, const Error& error)
     return message(quoted(title) + " was not renamed.", "Your song is saved under its old name. " + toText(error.message));
 }
 
-Question soundNotRenamed(const OwnPresetId& id, const Error& error)
+Question soundNotRenamed(const OwnPresetId& id, const Error& error, const OwnWords& words)
 {
-    return message("The sound " + nameWithFolder(id) + " was not renamed.", reasonForSound(error));
+    const juce::String noun{words.noun};
+    return message("The " + noun + " " + nameWithFolder(id, words) + " was not renamed.", reasonForSound(error, words));
 }
 
 Question folderNotMade(const juce::String& name, const Error& error)
@@ -1081,10 +1091,12 @@ Question folderNotMade(const juce::String& name, const Error& error)
     return message("The folder " + quoted(name) + " was not made.", toText(error.message));
 }
 
-Question soundNotMoved(const OwnPresetId& id, const std::string& folder, const Error& error)
+Question soundNotMoved(const OwnPresetId& id, const std::string& folder, const Error& error, const OwnWords& words)
 {
-    return message("The sound " + nameWithFolder(id) + " was not moved to " + shownFolderName(folder) + ".",
-                   reasonForSound(error));
+    const juce::String noun{words.noun};
+    return message("The " + noun + " " + nameWithFolder(id, words) + " was not moved to " +
+                       shownFolderName(folder, words) + ".",
+                   reasonForSound(error, words));
 }
 
 Question folderNotRenamed(const juce::String& name, const Error& error)
@@ -1092,29 +1104,34 @@ Question folderNotRenamed(const juce::String& name, const Error& error)
     return message("The folder " + quoted(name) + " was not renamed.", toText(error.message));
 }
 
-Question folderNotDeleted(const juce::String& name, const Error& error)
+Question folderNotDeleted(const juce::String& name, const Error& error, const OwnWords& words)
 {
+    const juce::String noun{words.noun};
     return message("The folder " + quoted(name) + " was not deleted.",
-                   toText(error.message) + "\nThe sounds in it that RibBit can read are deleted.");
+                   toText(error.message) + "\nThe " + noun + "s in it that RibBit can read are deleted.");
 }
 
-Question soundsStay(const juce::String& folder, const juce::StringArray& names, const Error& error)
+Question soundsStay(const juce::String& folder, const juce::StringArray& names, const Error& error,
+                    const OwnWords& words)
 {
-    const auto count = names.size() == 1 ? juce::String{"One sound"} : juce::String{names.size()} + " sounds";
+    const juce::String noun{words.noun};
+    const auto count = names.size() == 1 ? "One " + noun : juce::String{names.size()} + " " + noun + "s";
     return message(count + " of " + quoted(folder) + (names.size() == 1 ? " stays" : " stay") + " in there.",
-                   reasonForSound(error), names);
+                   reasonForSound(error, words), names);
 }
 
-Question soundNotDeleted(const OwnPresetId& id, const Error& error)
+Question soundNotDeleted(const OwnPresetId& id, const Error& error, const OwnWords& words)
 {
-    return message("The sound " + nameWithFolder(id) + " was not deleted.", toText(error.message));
+    const juce::String noun{words.noun};
+    return message("The " + noun + " " + nameWithFolder(id, words) + " was not deleted.", toText(error.message));
 }
 
-Question oldSoundStays(const juce::String& oldName, const juce::String& newName)
+Question oldSoundStays(const juce::String& oldName, const juce::String& newName, const OwnWords& words)
 {
+    const juce::String noun{words.noun};
     return message(
         "The file of " + quoted(oldName) + " stays.",
-        "The sound is saved as " + quoted(newName) +
+        "The " + noun + " is saved as " + quoted(newName) +
             ". The old file comes from a newer version, was damaged, or was changed by something else, so the "
             "app did not delete it.");
 }
@@ -1175,13 +1192,14 @@ Question oldFileOfSkinStays(const juce::String& name, const juce::String& newNam
                        "is.");
 }
 
-Question soundsWouldBeLost(const juce::StringArray& names, const Error& why)
+Question soundsWouldBeLost(const juce::StringArray& names, const Error& why, const OwnWords& words)
 {
+    const juce::String noun{words.noun};
     const auto isOne = names.size() == 1;
-    return {.title = isOne ? "The sound " + quoted(names[0]) + " is not saved as a file."
-                           : juce::String{"Some of your own sounds are not saved as files."},
-            .text = reasonForSound(why) + "\nIf you close the app now, " + (isOne ? "it is" : "they are") +
-                    " lost. Songs keep the sounds they use.",
+    return {.title = isOne ? "The " + noun + " " + quoted(names[0]) + " is not saved as a file."
+                           : "Some of your own " + noun + "s are not saved as files.",
+            .text = reasonForSound(why, words) + "\nIf you close the app now, " + (isOne ? "it is" : "they are") +
+                    " lost. Songs keep the " + noun + "s they use.",
             .lines = isOne ? juce::StringArray{} : names,
             .answers = {{"Try again"}, {"Cancel"}, {"Close anyway", true}},
             .escape = 1};

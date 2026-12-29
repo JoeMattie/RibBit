@@ -448,3 +448,54 @@ TEST_CASE("a turn that has begun ends when keys make a chord, whether it went in
         CHECK(rig.app.editor.song() == turned);
     }
 }
+
+TEST_CASE("the boxes of another instrument show its own pitches while a chord is held on the first one")
+{
+    HeldKeysRig rig;
+    rig.app.workspace.setWriting(false);
+    rig.instrument.addCopy();
+    const auto open = [&](int number) {
+        rig.instrument.open(number);
+        rig.settle();
+    };
+    open(1);
+    rig.press(55);
+    rig.press(59);
+    REQUIRE(rig.shown("arpeggio_2") == "+4 st");
+
+    open(2);
+    CHECK(rig.shownPitches() == pitchesOfSound);
+    CHECK(rig.tile("arpeggio_2")->getTitle() == "Arpeggiator Pitch 1");
+    rig.typeInto("arpeggio_2", "9");
+    CHECK(rig.shown("arpeggio_2") == "+9 st");
+    rig.instrument.setArpeggiator(false);
+    rig.settle();
+    CHECK_FALSE(rig.tile("arpeggio_2")->isEnabled());
+
+    open(1);
+    CHECK(rig.shown("arpeggio_2") == "+4 st"); // The keys are still down.
+    rig.letGo();
+    CHECK(rig.shownPitches() == pitchesOfSound);
+    rig.checkSoundIsAsBefore();
+}
+
+TEST_CASE("nobody can type into a box while it shows a chord that is held")
+{
+    HeldKeysRig rig;
+    rig.app.workspace.setWriting(false);
+    auto& box = *rig.tile("arpeggio_2");
+    typeKey(box, juce::KeyPress{juce::KeyPress::returnKey});
+    REQUIRE(box.isTyping());
+    rig.press(55);
+    CHECK(box.isTyping()); // One key is no chord.
+    rig.press(59);
+    CHECK_FALSE(box.isTyping());
+    for (const int key : {juce::KeyPress::returnKey, static_cast<int>('9')}) {
+        typeKey(box, juce::KeyPress{key, {}, static_cast<juce::juce_wchar>(key)});
+        CHECK_FALSE(box.isTyping());
+    }
+    rig.letGo();
+    typeKey(box, juce::KeyPress{juce::KeyPress::returnKey});
+    CHECK(box.isTyping());
+    rig.checkSoundIsAsBefore();
+}
