@@ -96,7 +96,7 @@ struct HeardTubeDrive {
 
 struct HeardPumper {
     bool sync = true;
-    HeardValue steps; ///< It is rounded to whole ones.
+    PumperSteps steps;
     HeardValue speed; ///< In hertz, so no longer in tenths.
     HeardValue depth; ///< In percent, as all that follow.
     HeardValue attack;
@@ -151,7 +151,7 @@ struct HeardGate {
 
 struct HeardTremolo {
     bool sync = true;
-    HeardValue steps; ///< It is rounded to whole ones.
+    TremoloSteps steps;
     HeardValue speed; ///< In hertz, so no longer in tenths.
     HeardValue depth; ///< In percent, as the next two.
     HeardValue shape;

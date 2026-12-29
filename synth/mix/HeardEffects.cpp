@@ -244,7 +244,7 @@ HeardTubeDrive asHeard(const TubeDrive& drive)
 HeardPumper asHeard(const Pumper& pumper)
 {
     return {.sync = pumper.sync,
-        .steps = valueOf(pumper.steps),
+        .steps = pumper.steps,
         .speed = {static_cast<float>(pumper.speed.value()) / 10},
         .depth = valueOf(pumper.depth),
         .attack = valueOf(pumper.attack),
@@ -294,7 +294,7 @@ HeardGate asHeard(const Gate& gate)
 HeardTremolo asHeard(const Tremolo& tremolo)
 {
     return {.sync = tremolo.sync,
-        .steps = valueOf(tremolo.steps),
+        .steps = tremolo.steps,
         .speed = {static_cast<float>(tremolo.speed.value()) / 10},
         .depth = valueOf(tremolo.depth),
         .shape = valueOf(tremolo.shape),

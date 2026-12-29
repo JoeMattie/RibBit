@@ -119,7 +119,7 @@ void PumperEffect::set(const HeardPumper& wanted)
     settings = wanted;
     // These count at once, and the gain takes its way from where it is.
     rounds.follow({.sync = wanted.sync,
-        .steps = static_cast<int>(std::lround(withinRange<PumperSteps>(wanted.steps).now)),
+        .twelfths = wanted.steps.twelfths(),
         .frames = sampleRate / static_cast<double>(withinRange<PumperSpeed>(wanted.speed, 10).now)});
     const Shares shares = sharesOf(wanted);
     depth.follow(shares.depth, moveFrames);

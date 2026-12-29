@@ -282,7 +282,7 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
                                       {"effect.4.compressor.attack_ms", 40.0}, {"effect.4.compressor.gain", 9.5},
                                       {"effect.4.compressor.release_ms", 900.0}, {"effect.5.pumper.speed_hz", 9.5},
                                       {"effect.5.pumper.depth", 100.0}, {"effect.5.pumper.attack", 40.0},
-                                      {"effect.5.pumper.shape", 90.0}, {"effect.6.pumper.speed_steps", 3.0},
+                                      {"effect.5.pumper.shape", 90.0}, {"effect.6.pumper.speed_steps", 1.0 / 3},
                                       {"effect.6.pumper.hold", 30.0}, {"effect.6.pumper.release", 20.0},
                                       {"effect.6.pumper.shift", -40.0}, {"effect.7.tube_drive.drive", 90.0},
                                       {"effect.7.tube_drive.tone", 20.0}, {"effect.7.tube_drive.volume", -4.5},
@@ -293,7 +293,7 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
                                       {"master.effect.2.tremolo.speed_hz", 13.5},
                                       {"master.effect.2.tremolo.depth", 100.0},
                                       {"master.effect.2.tremolo.shape", 90.0},
-                                      {"master.effect.3.tremolo.speed_steps", 3.0},
+                                      {"master.effect.3.tremolo.speed_steps", 0.75},
                                       {"master.effect.3.tremolo.stereo", 100.0}},
                           .glide = true};
     SUBCASE("with a tube drive") {}

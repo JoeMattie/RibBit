@@ -71,12 +71,12 @@ int versionFor(const Effect& effect)
         return hasLaterBand(*eq) ? eqTypesVersion : eqVersion;
     if (const auto* drive = std::get_if<TubeDrive>(&effect))
         return drive->volume > oldTopOfTubeDrive ? louderTubeDriveVersion : tubeDriveVersion;
-    if (std::holds_alternative<Pumper>(effect))
-        return pumperVersion;
+    if (const auto* pumper = std::get_if<Pumper>(&effect))
+        return pumper->steps.isWhole() ? pumperVersion : partsOfStepVersion;
     if (std::holds_alternative<Gate>(effect))
         return gateVersion;
-    if (std::holds_alternative<Tremolo>(effect))
-        return tremoloVersion;
+    if (const auto* tremolo = std::get_if<Tremolo>(&effect))
+        return tremolo->steps.isWhole() ? tremoloVersion : partsOfStepVersion;
     if (std::holds_alternative<Amp>(effect))
         return ampVersion;
     if (std::holds_alternative<Fuzz>(effect))
@@ -452,7 +452,7 @@ void FileWriter::writeEffect(const Pumper& pumper)
     json.name("settings");
     json.beginObject();
     flag("sync", pumper.sync);
-    whole("speed_steps", pumper.steps.value());
+    steps("speed_steps", pumper.steps);
     json.name("speed_hz");
     json.number(pumper.speed.value() / 10.0);
     whole("depth", pumper.depth.value());
@@ -482,7 +482,7 @@ void FileWriter::writeEffect(const Tremolo& tremolo)
     json.name("settings");
     json.beginObject();
     flag("sync", tremolo.sync);
-    whole("speed_steps", tremolo.steps.value());
+    steps("speed_steps", tremolo.steps);
     json.name("speed_hz");
     json.number(tremolo.speed.value() / 10.0);
     whole("depth", tremolo.depth.value());
