@@ -112,16 +112,12 @@ void Amps::letThrough(Stretch& stretch, std::span<const AmpKnobs> knobs, const A
         const Lanes awake = rests.awake(rates.framesOfRest);
         for (std::size_t frame = 0; frame < frames; ++frame) {
             const float loudness = knobsNow[frame].loudness;
-            const Lanes before = stretch.sounds[start + frame];
             const Lanes amount = stretch.amounts[start + frame];
             const Lanes clean = heard[frame];
             const Lanes amped = through[frame];
             Lanes result;
-            for (std::size_t lane = 0; lane < laneCount; ++lane) {
-                const float mixed
-                    = (1 - amount[lane]) * clean[lane] + amount[lane] * awake[lane] * loudness * amped[lane];
-                result[lane] = amount[lane] != 0 ? mixed : before[lane];
-            }
+            for (std::size_t lane = 0; lane < laneCount; ++lane)
+                result[lane] = (1 - amount[lane]) * clean[lane] + amount[lane] * awake[lane] * loudness * amped[lane];
             stretch.sounds[start + frame] = result;
         }
         start += frames;

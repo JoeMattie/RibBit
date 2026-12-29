@@ -329,6 +329,23 @@ TEST_CASE("after a silence, a sound comes out as from a new amp")
     CHECK(std::ranges::equal(std::span(after).first(sound.size()), std::span(after).last(sound.size())));
 }
 
+TEST_CASE("a track that leaves and comes back soon brings nothing along of what it played before")
+{
+    // Nothing has time to die away by itself.
+    const Sound sound = tone(Wave::saw, 3, 480, -3, 10);
+    const auto soundAfter = [&](float levelBefore) {
+        Sound both(7200, 0.0f);
+        for (std::size_t frame = 0; frame < both.size(); ++frame)
+            both[frame] = levelBefore * sound[frame % sound.size()];
+        both.insert(both.end(), sound.begin(), sound.end());
+        const Sound after = afterwards(both, [](AmpEffect& effect, int frame) {
+            effect.follow(Settings{.gain{90}}, allTracks(frame < 4800 || frame >= 7200 ? all : 0.0f));
+        });
+        return Sound(after.end() - static_cast<std::ptrdiff_t>(sound.size()), after.end());
+    };
+    CHECK(soundAfter(1) == soundAfter(0));
+}
+
 TEST_CASE("nothing rings on in amps that all tracks have left")
 {
     AmpEffect effect(usualRate);
@@ -494,12 +511,14 @@ TEST_CASE("settings that change while no track goes through count at once")
 {
     const auto soundAfter = [](const Settings& start) {
         AmpEffect effect(usualRate);
-        Tracks tracks(4800);
+        Tracks tracks(19200);
         tracks.fillWithNoise(0.3f);
         run(effect, tracks, [&](int frame) {
-            effect.follow(frame < 480 ? start : Settings{.gain{70}}, frame < 960 ? Amounts{} : allTracks(all));
+            const bool isIn = frame < 4800 || frame >= 14400;
+            effect.follow(frame < 9600 ? start : Settings{.gain{70}}, isIn ? allTracks(all) : Amounts{});
         });
-        return tracks.everything();
+        const std::span<const float> end = tracks.left(0).last(4800);
+        return Sound(end.begin(), end.end());
     };
     CHECK(soundAfter({.gain{0}, .bass{0}, .mid{0}, .treble{0}, .volume{12}}) == soundAfter({.gain{70}}));
 }
