@@ -278,6 +278,56 @@ TEST_CASE("at half speed a key counts for the step that is heard, also when the 
     }
 }
 
+TEST_CASE("while Reverse is on, nothing is recorded, and the app says so once")
+{
+    const juce::String why = "Record writes nothing while Reverse is on.";
+    RecordingRig rig(8);
+    Ear ear{rig.app.workspace};
+    rig.app.workspace.setReversed(true);
+    CHECK(ear.message.isEmpty());
+    rig.play();
+    CHECK(ear.message == why);
+    ear.message = {};
+    rig.goTo(300);
+    rig.touch(1, 48);
+    rig.goTo(600);
+    CHECK(rig.app.engine.playhead().state == PlayState::playing);
+    rig.lift(1);
+    rig.goTo(3000);
+    CHECK(rig.app.editor.song() == rig.before);
+    CHECK_FALSE(rig.app.workspace.isRecording());
+    CHECK(rig.app.workspace.isRecordOn());
+    CHECK(ear.message.isEmpty());
+
+    rig.app.workspace.setReversed(false); // Now it goes on by itself.
+    CHECK(rig.app.workspace.isRecording());
+    rig.touch(1, 48);
+    rig.goTo(3300);
+    rig.lift(1);
+    rig.goTo(4000);
+    CHECK(rig.app.editor.song() != rig.before);
+}
+
+TEST_CASE("Reverse during a recording ends it, and what is written so far is one Undo step")
+{
+    RecordingRig rig(8);
+    Ear ear{rig.app.workspace};
+    rig.play();
+    rig.goTo(260);
+    rig.touch(1, 48);
+    rig.goTo(400);
+    rig.app.workspace.setReversed(true);
+    CHECK(ear.message == "Record writes nothing while Reverse is on.");
+    CHECK_FALSE(rig.app.workspace.hasOpenTake());
+    const Song written = rig.app.editor.song();
+    CHECK(rig.noteAt(0, 2)->pitch == Pitch{48});
+    rig.lift(1);
+    rig.goTo(3000);
+    CHECK(rig.app.editor.song() == written);
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song() == rig.before);
+}
+
 TEST_CASE("old notes stay, except where a new one lands on one")
 {
     RecordingRig rig(8);

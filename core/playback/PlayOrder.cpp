@@ -116,10 +116,26 @@ std::optional<PlayPosition> firstPlayable(
     return nextPlayable(song, *place, options, direction);
 }
 
-PlayPosition choosePlayStart(PlayFrom from, const PlayPosition& shown, const std::optional<PlayPosition>& stoppedAt)
+PlayPosition choosePlayStart(PlayFrom from, const PlayPosition& shown, const std::optional<PlayPosition>& stoppedAt,
+    PlayDirection direction)
 {
     const bool samePlace = stoppedAt && stoppedAt->place == shown.place;
-    return from == PlayFrom::whereItStopped && samePlace ? *stoppedAt : shown;
+    if (from == PlayFrom::whereItStopped && samePlace)
+        return *stoppedAt;
+    return direction == PlayDirection::forwards ? shown : PlayPosition{shown.place, stepCount - 1};
+}
+
+std::optional<PlayPosition> firstOfPlay(
+    const Song& song, const PlayPosition& wanted, const PlayOptions& options, PlayDirection direction)
+{
+    const auto first = firstPlayable(song, wanted, options, direction);
+    if (!first || direction == PlayDirection::forwards)
+        return first;
+    const int place = first->place.value();
+    const bool isVeryFirst = first == nextPlayable(song, playingOrder(song, place, options).first, options);
+    auto goingRound = options;
+    goingRound.repeatSong = true;
+    return isVeryFirst ? nextPlayableAfter(song, place, goingRound, direction) : first;
 }
 
 } // namespace iconsequence

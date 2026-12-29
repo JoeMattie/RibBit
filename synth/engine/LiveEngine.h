@@ -139,6 +139,10 @@ public:
     /// plays. The song keeps its tempo, so no export has it. It counts for both songs.
     bool setHalfSpeed(bool isOn);
 
+    /// Backwards, the notes play in the other order, each with its normal sound. Forwards at first. It can change while
+    /// the song plays, and the playhead turns around where it is. No export has it. It counts for both songs.
+    bool setDirection(PlayDirection direction);
+
     /// Only this oscillator of its sound is heard from now on, whoever plays the note, or all of them again. Nothing at
     /// first. It belongs to what is heard here and not to the song, so no export has it. Unlike a command it always
     /// arrives, because nobody could see why something is silent. It counts for both songs, which share no sound.
@@ -360,6 +364,7 @@ private:
     // Screen's thread only, for a second song that is made later.
     bool hasMetronome = false;
     bool hasHalfSpeed = false;
+    PlayDirection heading = PlayDirection::forwards;
 
     /// So that a song, a second one and another sample rate never come at once. The sound thread stays away from it.
     std::mutex preparing;

@@ -18,6 +18,15 @@ bool isInSameRound(const StepCrossing& a, const StepCrossing& b)
 {
     return a.run == b.run && a.position.place == b.position.place;
 }
+
+// Whether the line, which is here, would have to go back for this crossing. After a turn, it goes on from where it is.
+bool wouldJumpBack(double shown, const StepCrossing& last, const StepCrossing& next, double time)
+{
+    if (last.direction != next.direction)
+        return true;
+    const auto ahead = shown - next.placeAt(time);
+    return (next.direction == PlayDirection::forwards ? ahead : -ahead) > 0;
+}
 } // namespace
 
 void LineMotion::update(LiveEngine& engine, Clock::time_point now, double delaySeconds)
@@ -38,12 +47,13 @@ void LineMotion::update(LiveEngine& engine, Clock::time_point now, double delayS
 
 void LineMotion::add(Crossings& crossings, StepCrossing crossing, Clock::time_point onGrid) const
 {
-    // When a block is late, the line may have passed the place where the tempo changed. It goes on from where it is.
+    // When a block is late, the line may have passed the place where the tempo or the direction changed. It goes on from
+    // where it is.
     const auto isRestOfStep =
         !crossings.empty() && crossings.back().run == crossing.run && crossing.start < crossings.back().end;
     if (isRestOfStep && crossing.start < heardUntil) {
         const auto shown = crossings.back().placeAt(heardUntil);
-        if (shown > crossing.placeAt(heardUntil)) {
+        if (wouldJumpBack(shown, crossings.back(), crossing, heardUntil)) {
             crossing.from = shown;
             crossing.start = heardUntil;
         }
@@ -79,10 +89,10 @@ const LineMotion::Visit* LineMotion::newestVisit() const
     return newest;
 }
 
-double LineMotion::stepsFromStart(const Crossings& crossings, const Playhead& heard) const
+double LineMotion::stepsFromStart(const Crossings& crossings, const Playhead& heard, PlayDirection direction) const
 {
     const auto* now = visitNow(crossings, heard);
-    return now ? now->position.step + now->placeAt(heardUntil) : heard.position.step;
+    return now ? now->position.step + now->placeAt(heardUntil) : lineOfEntry(heard.position.step, direction);
 }
 
 LineMotion::Step LineMotion::stepNow(const Playhead& heard) const
@@ -90,7 +100,7 @@ LineMotion::Step LineMotion::stepNow(const Playhead& heard) const
     const auto* now = visitNow(inView, heard);
     if (!now)
         return {.number = heard.position.step};
-    const double way = 1 - now->from;
+    const double way = std::abs(now->to() - now->from);
     return {.number = now->position.step,
             .over = now->placeAt(heardUntil),
             .seconds = way > 0 ? (now->end - now->start) / way : 0};

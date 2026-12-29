@@ -384,10 +384,10 @@ public:
     /// Whether the round record button is on. Off at first.
     bool isRecordOn() const { return recordOn; }
     void setRecordOn(bool);
-    /// Whether keys are written on the steps where they are heard: while the song plays with isWriting() and
+    /// Whether keys are written on the steps where they are heard: while the song plays forwards with isWriting() and
     /// isRecordOn(), and the notes are in view. All that changes the song from then on is one undo step, until the last
     /// note or stop that waits for its step is written.
-    bool isRecording() const { return playing && recordOn && writing && !showsBack(); }
+    bool isRecording() const { return wantsToRecord() && !reversed; }
     /// Whether every change to the song goes into the undo step of a recording now, also while its last note still waits.
     bool hasOpenTake() const { return take.has_value(); }
     /// Turns Record off and writes at once what still waits, where the song would go next. The music goes on.
@@ -530,6 +530,11 @@ public:
     /// first, also in the next run of the app. It is no part of the song.
     bool isAtHalfSpeed() const { return halfSpeed; }
     void setHalfSpeed(bool);
+    /// Whether the playhead goes from right to left. Each note has its normal sound. Off at first, also in the next run
+    /// of the app. It is no part of the song. Nothing can be recorded meanwhile.
+    bool isReversed() const { return reversed; }
+    void setReversed(bool);
+    PlayDirection direction() const { return reversed ? PlayDirection::backwards : PlayDirection::forwards; }
     /// What Loop repeats: the group or the place on screen. A right click copy leaves the loop in place during playback.
     std::optional<PlaceRange> loopedPlaces() const;
     bool keepsPlayingSectionInView() const { return loopBeforeCopy.has_value(); }
@@ -644,8 +649,10 @@ private:
     void endTakeAtOnce();
     bool isWritingKeys() const
     {
-        return writing && !gridIsCovered && !showsBack() && !isDragging() && !isCarrying() && !isRecording();
+        return writing && !gridIsCovered && !showsBack() && !isDragging() && !isCarrying() && !wantsToRecord();
     }
+    bool wantsToRecord() const { return playing && recordOn && writing && !showsBack(); }
+    void tellWhyNothingIsRecorded();
     bool isRecordingKeys() const { return isRecording() && !isDragging() && !isCarrying(); }
     bool showsBack() const { return sideInView == PatternSide::automation; }
     Press pressToWrite(const WaitingKeys::Key&, Press slidFrom);
@@ -856,6 +863,8 @@ private:
 
     bool metronomeOn = false;
     bool halfSpeed = false;
+    bool reversed = false;
+    bool isRecordingHeldBack = false; // By Reverse, and somebody has been told so.
     PlaybackOfSong background; // Of the song that is not in view. The engine has one there, also when we do not.
     std::optional<Identity> followedInHistory; // Plays on while Undo and Redo keep showing it.
     bool gridIsHeld = false;
