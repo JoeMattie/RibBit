@@ -113,6 +113,29 @@ TEST_CASE("the row names a preset by its settings, and says so when there is non
     }
 }
 
+TEST_CASE("the presets of the filter make up for the loudness that they take away")
+{
+    PresetPage rig;
+    const std::vector<std::pair<juce::String, int>> gains{
+        // In halves of a decibel.
+        {"Darker", 5},       {"Under water", 7}, {"Only bass", 4}, {"Thinner", 3},
+        {"Only treble", 15}, {"Telephone", 16},  {"Whistle", 14}};
+    rig.putEffect(6, mixer::kindOf(TrackFilter{})->usual);
+    REQUIRE(rig.shown() == "FX 6 Filter");
+    for (const auto& [name, gain] : gains) {
+        CAPTURE(name);
+        CHECK(rig.preset() == name);
+        CHECK(rig.slider("FX 6 Filter Gain").amount() == gain);
+        rig.press(arrowOn);
+    }
+    CHECK(rig.preset() == "Darker"); // Those were all.
+
+    // In a song from before there was a Gain, the same numbers are another sound.
+    rig.putEffect(7, TrackFilter{});
+    CHECK(rig.slider("FX 7 Filter Gain").amount() == 0);
+    CHECK(rig.preset() == "No preset");
+}
+
 TEST_CASE("an empty place has no preset to choose")
 {
     PresetPage rig;
