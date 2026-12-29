@@ -1,6 +1,8 @@
 // Nothing that happens to the effects may click, neither at once nor in the echoes that follow. The limit of -50 dBFS
 // comes from "Measuring clicks" in docs/spec/synth-proposal.md.
 
+#include "core/edit/MoveEffect.h"
+#include "core/model/Racks.h"
 #include "tests/clicks/Turn.h"
 #include "tests/sound/Measuring.h"
 #include "tests/sound/Tape.h"
@@ -1173,4 +1175,38 @@ TEST_CASE("nothing that happens to the effects of four tracks together clicks")
             CHECK(worstClick(songWithEchoes(), put(0, effect), pitch) < limit);
         }
     }
+}
+
+TEST_CASE("an effect that moves to another place, or changes places with another one, does not click")
+{
+    constexpr int onMaster = firstPlaceOf(Rack::master), onFourTracks = firstPlaceOf(Rack::group1);
+    Song song = songWithEchoes();
+    song.effects[1] = TrackFilter{.cutoff = Cutoff{400}, .resonance = Resonance{80}};
+    song.tracks[0].sends[1] = Volume{100};
+    effectAt(song, onMaster + 1) = Compressor{.threshold = CompressorThreshold{-30}, .attack = CompressorAttack{10}};
+    const auto move = [](int from, int to) {
+        return edit([=](Song& edited) { REQUIRE(moveEffect(from, to).change(edited).ok()); });
+    };
+    const std::vector<Named> all{
+        {"a delay among FX 1 to 8", move(0, 4)},
+        {"a filter among FX 1 to 8", move(1, 4)},
+        {"a swap among FX 1 to 8", move(0, 1)},
+        {"a delay to Master", move(0, onMaster + 2)},
+        {"a filter to Master", move(1, onMaster + 2)},
+        {"a filter to four tracks", move(1, onFourTracks)},
+        {"a compressor from Master", move(onMaster + 1, 4)},
+        {"a compressor from Master to four tracks", move(onMaster + 1, onFourTracks)},
+        {"a swap with one of Master", move(1, onMaster + 1)},
+        {"there and back", [&](Tape& tape) {
+             move(0, 4)(tape);
+             tape.recordSeconds(0.002);
+             move(4, 0)(tape);
+         }},
+    };
+    for (const Named& each : all)
+        for (const int pitch : {60, 108}) {
+            CAPTURE(each.name);
+            CAPTURE(pitch);
+            CHECK(worstClick(song, each.change, pitch, true) < limit);
+        }
 }
