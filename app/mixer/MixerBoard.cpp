@@ -84,7 +84,7 @@ MixerBoard::MixerBoard()
 
 void MixerBoard::addLinkOfStrip(Rack rack)
 {
-    const juce::BorderSize<int> margins{0, VolumeControl::besideStrip, 0, VolumeControl::besideStrip};
+    const juce::BorderSize<int> margins{lineOfOutline, VolumeControl::besideStrip, 0, VolumeControl::besideStrip};
     const auto added = stripLinks.try_emplace(rack, RackChoice::titleOf(rack), RackChoice::tooltipOf(rack), margins);
     auto& link = added.first->second;
     link.onClick = [this, rack] { onChooseRack(rack); };
@@ -240,7 +240,10 @@ void MixerBoard::placeLinks()
     }
     for (auto& [rack, link] : stripLinks) {
         const auto& strip = *stripOf(rack);
-        link.setBounds(strip.labelRow() + strip.getPosition());
+        auto area = (strip.labelRow() + strip.getPosition()).withTrimmedTop(-lineOfOutline);
+        if (picture == nullptr) // Down to the places. Below a picture, the fader can begin right there.
+            area.setBottom(strip.getY() + TrackStrip::aboveSends);
+        link.setBounds(area);
     }
 }
 
