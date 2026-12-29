@@ -2,6 +2,7 @@
 
 #include "songfile/format/ArpeggiatorUse.h"
 #include "songfile/format/AutomationRules.h"
+#include "songfile/format/BandNames.h"
 #include "songfile/format/ColourText.h"
 #include "songfile/format/DrawnWaveText.h"
 #include "songfile/format/FileKind.h"
@@ -43,6 +44,14 @@ bool usesTrackGroups(const Song& song)
     return song.trackGroups != Song{}.trackGroups;
 }
 
+bool hasLaterType(const Eq& eq)
+{
+    for (std::size_t band = 0; band < eq.bands.size(); ++band)
+        if (isLaterType(eq.bands[band].type, band))
+            return true;
+    return false;
+}
+
 int versionFor(const Effect& effect)
 {
     if (std::holds_alternative<Reverb>(effect))
@@ -51,8 +60,8 @@ int versionFor(const Effect& effect)
         return filter->gain == TrackFilter{}.gain ? filterVersion : filterGainVersion;
     if (std::holds_alternative<Compressor>(effect))
         return compressorVersion;
-    if (std::holds_alternative<Eq>(effect))
-        return eqVersion;
+    if (const auto* eq = std::get_if<Eq>(&effect))
+        return hasLaterType(*eq) ? eqTypesVersion : eqVersion;
     if (const auto* drive = std::get_if<TubeDrive>(&effect))
         return drive->volume > oldTopOfTubeDrive ? louderTubeDriveVersion : tubeDriveVersion;
     if (std::holds_alternative<Pumper>(effect))
@@ -389,9 +398,10 @@ void FileWriter::writeEffect(const Eq& eq)
     json.beginObject();
     json.name("bands");
     json.beginList();
-    for (const EqBand& band : eq.bands) {
+    for (std::size_t number = 0; number < eq.bands.size(); ++number) {
+        const EqBand& band = eq.bands[number];
         json.beginObject();
-        text("type", nameInFile(band.type));
+        text("type", nameInFile(band.type, number));
         whole("frequency", band.frequency.value());
         json.name("gain");
         json.number(band.gain.value() / 2.0);
@@ -655,7 +665,10 @@ void FileWriter::writeChanges(const ControlChanges& changes)
             break;
         const std::size_t before = json.size();
         json.name(control);
-        writeSetting(rule, value, before + mostUnknownAutomationBytes);
+        if (const auto* word = std::get_if<std::string>(&value))
+            json.text(wordInFile(control, *word));
+        else
+            writeSetting(rule, value, before + mostUnknownAutomationBytes);
         if (counts)
             unknownAutomationBytes += json.size() - before;
     }

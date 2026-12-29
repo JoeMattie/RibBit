@@ -9,11 +9,13 @@ namespace iconsequence {
 
 namespace {
 
+using Type = EqBand::Type;
+
 constexpr double highestTuning = 0.46; ///< In cycles per sample. Room for 20 kHz at 44.1 kHz.
 
-/// An analogue filter: what everybody expects of an EQ with these settings.
+/// An analogue filter: what everybody expects of an EQ with these settings. Only for a type that is one filter.
 struct Analogue {
-    EqShape shape;
+    Type type;
     double hertz;
     double decibels;
     double q;
@@ -24,17 +26,20 @@ struct Analogue {
         const std::complex<double> s(0, tone / hertz);
         const double a = std::pow(10, decibels / 40);
         const double width = std::sqrt(a) / q;
-        switch (shape) {
-        case EqShape::bell:
+        switch (type) {
+        case Type::bell:
             return std::norm((s * s + s * (a / q) + 1.0) / (s * s + s / (a * q) + 1.0));
-        case EqShape::lowShelf:
+        case Type::lowShelf:
             return std::norm(a * (s * s + s * width + a) / (a * s * s + s * width + 1.0));
-        case EqShape::highShelf:
+        case Type::highShelf:
             return std::norm(a * (a * s * s + s * width + 1.0) / (s * s + s * width + a));
-        case EqShape::highPass:
+        case Type::highPass:
             return std::norm(s * s / (s * s + s / q + 1.0));
-        case EqShape::lowPass:
+        case Type::lowPass:
             return std::norm(1.0 / (s * s + s / q + 1.0));
+        case Type::off:
+        case Type::bandPass:
+            break;
         }
         return 1;
     }
@@ -69,9 +74,9 @@ Biquad matched(const Analogue& wanted, double sampleRate)
 {
     // The formulas fit a bell and a low shelf that lift, and a high shelf that lowers. The opposite is the same filter
     // undone.
-    const bool isBellOrLow = wanted.shape == EqShape::bell || wanted.shape == EqShape::lowShelf;
+    const bool isBellOrLow = wanted.type == Type::bell || wanted.type == Type::lowShelf;
     const bool isUndone = (isBellOrLow && wanted.decibels < 0)
-        || (wanted.shape == EqShape::highShelf && wanted.decibels > 0);
+        || (wanted.type == Type::highShelf && wanted.decibels > 0);
     Analogue filter = wanted;
     if (isUndone)
         filter.decibels = -wanted.decibels;
@@ -79,11 +84,11 @@ Biquad matched(const Analogue& wanted, double sampleRate)
     const double a = std::pow(10, filter.decibels / 40);
     double poleHertz = filter.hertz;
     double poleQ = filter.q;
-    if (filter.shape == EqShape::bell)
+    if (filter.type == Type::bell)
         poleQ *= a;
-    else if (filter.shape == EqShape::lowShelf)
+    else if (filter.type == Type::lowShelf)
         poleHertz /= std::sqrt(a);
-    else if (filter.shape == EqShape::highShelf)
+    else if (filter.type == Type::highShelf)
         poleHertz *= std::sqrt(a);
     Biquad result = withPoles(poleHertz, poleQ, sampleRate);
 
@@ -94,14 +99,14 @@ Biquad matched(const Analogue& wanted, double sampleRate)
     const double poles1 = std::pow(1 - result.a1 + result.a2, 2);
     const double polesAtBand = poles0 * low + poles1 * high - 4 * result.a2 * middle;
 
-    if (filter.shape == EqShape::highPass) {
+    if (filter.type == Type::highPass) {
         result.b0 = filter.q * std::sqrt(polesAtBand) / (4 * high);
         result.b1 = -2 * result.b0;
         result.b2 = result.b0;
         return result;
     }
     const double zeros0 = poles0 * filter.powerAt(0);
-    if (filter.shape == EqShape::lowPass) {
+    if (filter.type == Type::lowPass) {
         const double zeros1 = std::max(0.0, (polesAtBand * filter.q * filter.q - zeros0 * low) / high);
         result.b0 = 0.5 * (std::sqrt(zeros0) + std::sqrt(zeros1));
         result.b1 = std::sqrt(zeros0) - result.b0;
@@ -130,18 +135,45 @@ EqCoefficients stable(const Biquad& filter)
         static_cast<float>(band), static_cast<float>(bottom)};
 }
 
-} // namespace
-
-EqShape shapeOf(EqBand::Type type, int band)
+/// What becomes of a tone, with its phase.
+std::complex<double> responseAt(const EqCoefficients& filter, double hertz, double sampleRate)
 {
-    const bool isLowest = band == 0;
-    const bool isHighest = band == Eq::bandCount - 1;
-    if (type == EqBand::Type::shelf && (isLowest || isHighest))
-        return isLowest ? EqShape::lowShelf : EqShape::highShelf;
-    if (type == EqBand::Type::pass && (isLowest || isHighest))
-        return isLowest ? EqShape::highPass : EqShape::lowPass;
-    return EqShape::bell;
+    const std::complex<double> s(0, std::tan(std::numbers::pi * hertz / sampleRate) / filter.tuning);
+    const std::complex<double> filtered = (static_cast<double>(filter.bandShare) * s + double{filter.lowShare})
+        / (s * s + static_cast<double>(filter.damping) * s + 1.0);
+    return double{filter.inputShare} + filtered;
 }
+
+EqCoefficients louderBy(const EqCoefficients& filter, float times)
+{
+    return {filter.tuning, filter.damping, times * filter.inputShare, times * filter.bandShare,
+        times * filter.lowShare};
+}
+
+/// A high pass and a low pass with the same Q, one below the frequency and one just as far above it. They stand so that
+/// the tones between them are as even as can be (Butterworth) and 3 dB softer at two edges. From one edge to the other
+/// it is `hertz` / `q`.
+EqFilters designBandPass(double hertz, double q, double sampleRate)
+{
+    const std::complex<double> half = std::polar(1.0, 0.75 * std::numbers::pi) / (2 * q);
+    const std::complex<double> pole = half + std::sqrt(half * half - 1.0);
+    const double away = std::abs(pole);
+    const double ownQ = away / (-2 * pole.real());
+    const double times = std::max(away, 1 / away);
+    const auto single = [&](Type type, double place) {
+        const double possible = std::min(place, highestTuning * sampleRate);
+        return stable(matched({.type = type, .hertz = possible, .decibels = 0, .q = ownQ}, sampleRate));
+    };
+    const EqCoefficients below = single(Type::highPass, hertz / times);
+    const EqCoefficients above = single(Type::lowPass, hertz * times);
+    // Together they leave the tone at `hertz` as loud as it is. Each takes half of what that needs, or the sound between
+    // the two could be very loud.
+    const double lift = std::abs(responseAt(below, hertz, sampleRate) * responseAt(above, hertz, sampleRate));
+    const auto share = static_cast<float>(1 / std::sqrt(lift));
+    return {.all = {louderBy(below, share), louderBy(above, share)}, .count = 2};
+}
+
+} // namespace
 
 EqCoefficients EqCoefficients::towards(const EqCoefficients& other, float share) const
 {
@@ -150,36 +182,61 @@ EqCoefficients EqCoefficients::towards(const EqCoefficients& other, float share)
         between(bandShare, other.bandShare), between(lowShare, other.lowShare)};
 }
 
-EqCoefficients designEqBand(EqShape shape, double hertz, double decibels, double q, double sampleRate)
+/// The lowest and the highest tones only stay or go, and what lifts a tone does it at the frequency of the filter.
+float EqCoefficients::mostLift() const
 {
+    const float atItsFrequency = std::hypot(inputShare + bandShare / damping, lowShare / damping);
+    return std::max({1.0f, std::abs(inputShare), std::abs(inputShare + lowShare), atItsFrequency});
+}
+
+std::size_t filterCountOf(EqBand::Type type)
+{
+    return type == Type::off ? 0 : type == Type::bandPass ? 2 : 1;
+}
+
+EqFilters designEqBand(EqBand::Type type, double hertz, double decibels, double q, double sampleRate)
+{
+    if (type == Type::off)
+        return {};
     const double possible = std::min(hertz, highestTuning * sampleRate);
-    return stable(matched({.shape = shape, .hertz = possible, .decibels = decibels, .q = q}, sampleRate));
+    if (type == Type::bandPass)
+        return designBandPass(possible, q, sampleRate);
+    return {.all = {stable(matched({.type = type, .hertz = possible, .decibels = decibels, .q = q}, sampleRate))},
+        .count = 1};
 }
 
-std::array<EqCoefficients, Eq::bandCount> designEq(const HeardEq& eq, double sampleRate)
+EqCoefficients designFilter(EqBand::Type type, double hertz, double decibels, double q, double sampleRate)
 {
-    std::array<EqCoefficients, Eq::bandCount> filters;
-    for (std::size_t number = 0; number < filters.size(); ++number) {
-        const HeardEqBand& band = eq.bands[number];
-        filters[number] = designEqBand(
-            shapeOf(band.type, static_cast<int>(number)), band.frequency.now, band.gain.now, band.q.now, sampleRate);
-    }
-    return filters;
+    return designEqBand(type, hertz, decibels, q, sampleRate).all.front();
 }
 
-double gainAt(const EqCoefficients& band, double hertz, double sampleRate)
+double gainAt(const EqCoefficients& filter, double hertz, double sampleRate)
 {
-    const std::complex<double> s(0, std::tan(std::numbers::pi * hertz / sampleRate) / band.tuning);
-    const std::complex<double> filtered = (static_cast<double>(band.bandShare) * s + double{band.lowShare})
-        / (s * s + static_cast<double>(band.damping) * s + 1.0);
-    return 10 * std::log10(std::norm(double{band.inputShare} + filtered));
+    return 10 * std::log10(std::norm(responseAt(filter, hertz, sampleRate)));
 }
 
-double eqGainAt(const HeardEq& eq, double hertz, double sampleRate)
+EqResponse::EqResponse(const HeardEq& eq, double sampleRateToUse)
+    : sampleRate(sampleRateToUse)
+{
+    std::ranges::transform(eq.bands, bands.begin(), [&](const HeardEqBand& band) {
+        return designEqBand(band.type, band.frequency.now, band.gain.now, band.q.now, sampleRate);
+    });
+}
+
+double EqResponse::gainAt(std::size_t band, double hertz) const
+{
+    const EqFilters& filters = bands[band];
+    double decibels = 0;
+    for (std::size_t number = 0; number < filters.count; ++number)
+        decibels += iconsequence::gainAt(filters.all[number], hertz, sampleRate);
+    return decibels;
+}
+
+double EqResponse::gainAt(double hertz) const
 {
     double decibels = 0;
-    for (const EqCoefficients& band : designEq(eq, sampleRate))
-        decibels += gainAt(band, hertz, sampleRate);
+    for (std::size_t band = 0; band < bands.size(); ++band)
+        decibels += gainAt(band, hertz);
     return decibels;
 }
 

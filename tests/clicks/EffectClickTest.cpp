@@ -214,7 +214,7 @@ TEST_CASE("nothing that happens to an EQ clicks")
         eq.bands[2] = third;
         return eq;
     };
-    constexpr EqBand noLows{.type = EqBand::Type::pass, .frequency = EqFrequency{200}, .q = EqQ{7}};
+    constexpr EqBand noLows{.type = EqBand::Type::highPass, .frequency = EqFrequency{200}, .q = EqQ{7}};
     constexpr EqBand louder{.frequency = EqFrequency{800}, .gain = EqGain{12}, .q = EqQ{20}};
     const Eq usualEq = eqWith(noLows, louder);
     Song song = songWithEchoes();
@@ -233,7 +233,12 @@ TEST_CASE("nothing that happens to an EQ clicks")
              edited.effects[2] = usualEq;
              edited.tracks[0].sends[2] = Volume{100};
          })},
-        {"shelf", turnTo(eqWith({.type = EqBand::Type::shelf, .gain = EqGain{EqGain::highest}}, louder))},
+        {"low shelf", turnTo(eqWith({.type = EqBand::Type::lowShelf, .gain = EqGain{EqGain::highest}}, louder))},
+        {"high shelf", turnTo(eqWith({.type = EqBand::Type::highShelf, .gain = EqGain{EqGain::lowest}}, louder))},
+        {"low pass", turnTo(eqWith({.type = EqBand::Type::lowPass, .frequency = EqFrequency{400}}, louder))},
+        {"band pass", turnTo(eqWith({.type = EqBand::Type::bandPass, .frequency = EqFrequency{400}}, louder))},
+        {"one band off", turnTo(eqWith({.type = EqBand::Type::off}, louder))},
+        {"every band another", turnTo(eqWith({.type = EqBand::Type::off}, {.type = EqBand::Type::bandPass}))},
         {"bell", turnTo(eqWith({.frequency = EqFrequency{200}, .gain = EqGain{EqGain::lowest}}, louder))},
         {"frequency up", withThird(EqFrequency{EqFrequency::highest}, EqGain{12}, EqQ{20})},
         {"frequency down", withThird(EqFrequency{EqFrequency::lowest}, EqGain{12}, EqQ{20})},

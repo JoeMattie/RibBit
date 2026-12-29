@@ -4,8 +4,7 @@
 
 namespace iconsequence::mixer {
 
-// What a person can set about one band of an EQ. The bands in the middle are always a bell. Their type counts for
-// nothing, and no automation note can hold it.
+// What a person can set about one band of an EQ.
 struct EqBandSettings {
     EffectSetting type, frequency, gain, q;
 };
@@ -18,9 +17,9 @@ std::vector<EffectRow> eqRows();
 // So many steps of the box for Q further up, or down below 0.
 EqQ narrower(EqQ, int steps);
 
-juce::String typeOf(const Eq&, int band); // In words, such as "High pass" and "Bell"
-juce::String hertzText(int hertz); // Such as "80 Hz" and "3.15 kHz"
-int asInText(int hertz);           // The nearest one that hertzText() says exactly.
-juce::String gainText(EqGain);     // Such as "+3.5 dB"
+juce::String textOf(EqBand::Type); // Such as "High pass"
+juce::String hertzText(int hertz);  // Such as "80 Hz" and "3.15 kHz"
+int asInText(int hertz);            // The nearest one that hertzText() says exactly.
+juce::String gainText(EqGain);      // Such as "+3.5 dB"
 
 } // namespace iconsequence::mixer

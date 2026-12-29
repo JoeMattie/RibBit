@@ -20,9 +20,9 @@ juce::String inWords(const Eq& eq, const EqCurve::Bands& inNote)
 {
     juce::StringArray bands;
     for (const auto& band : eq.bands) {
-        const auto gain = band.type == EqBand::Type::pass ? juce::String{} : " " + gainText(band.gain);
+        const auto gain = hasGain(band.type) ? " " + gainText(band.gain) : juce::String{};
         const bool isInNote = inNote[static_cast<size_t>(bands.size())];
-        bands.add(titleOf(bands.size()) + " " + typeOf(eq, bands.size()) + " " + hertzText(band.frequency.value()) +
+        bands.add(titleOf(bands.size()) + " " + textOf(band.type) + " " + hertzText(band.frequency.value()) +
                   gain + (isInNote ? " changed by the note" : ""));
     }
     return bands.joinIntoString(", ");
@@ -94,12 +94,11 @@ void EqCurve::setSampleRate(double rate)
     repaint();
 }
 
-// At its frequency, a pass is as loud as its Q says.
+// At its frequency, a Low pass or a High pass is as loud as its Q says.
 juce::Point<float> EqCurve::pointOf(int number) const
 {
     const auto& band = shown.bands[static_cast<size_t>(number)];
-    const double decibels =
-        band.type == EqBand::Type::pass ? 20 * std::log10(band.q.value() / 10.0) : band.gain.value() / 2.0;
+    const double decibels = hasGain(band.type) ? band.gain.value() / 2.0 : 20 * std::log10(band.q.value() / 10.0);
     return plot().placeOf(band.frequency.value(), decibels);
 }
 
@@ -128,9 +127,9 @@ void EqCurve::mouseMove(const juce::MouseEvent& event)
     if (!band)
         return setTooltip({});
     const auto index = static_cast<size_t>(*band);
-    const bool hasGain = shown.bands[index].type != EqBand::Type::pass;
-    setTooltip(titleOf(*band) + ". Drag to change Frequency and " + (hasGain ? "Gain" : "Q") + "." +
-               (hasGain ? " The wheel, or a drag with the right button, changes Q." : "") +
+    const bool isForGain = hasGain(shown.bands[index].type);
+    setTooltip(titleOf(*band) + ". Drag to change Frequency and " + (isForGain ? "Gain" : "Q") + "." +
+               (isForGain ? " The wheel, or a drag with the right button, changes Q." : "") +
                (inNote[index] ? howToTakeOutOfNote : ""));
 }
 
@@ -176,10 +175,10 @@ EqBand EqCurve::movedBy(EqBand band, juce::Point<float> distance) const
     }
     band.frequency = point::timesHigher(band.frequency, plot().timesHigher(distance.x));
     const double louder = plot().decibelsLouder(-distance.y);
-    if (band.type == EqBand::Type::pass)
-        band.q = point::nearest<EqQ>(band.q.value() * juce::Decibels::decibelsToGain(louder));
-    else
+    if (hasGain(band.type))
         band.gain = point::nearest<EqGain>(band.gain.value() + 2 * louder);
+    else
+        band.q = point::nearest<EqQ>(band.q.value() * juce::Decibels::decibelsToGain(louder));
     return band;
 }
 
@@ -192,7 +191,7 @@ void EqCurve::stepBy(juce::Point<int> way)
         return;
     const auto band = static_cast<size_t>(chosen);
     const auto& settings = eqBandSettings()[band];
-    const auto& gainOrQ = shown.bands[band].type == EqBand::Type::pass ? settings.q : settings.gain;
+    const auto& gainOrQ = hasGain(shown.bands[band].type) ? settings.gain : settings.q;
     const auto moved = point::stepped(point::stepped(shown, settings.frequency, way.x), gainOrQ, way.y);
     changeByStep(chosen, std::get<Eq>(moved).bands[band]);
 }
@@ -256,7 +255,7 @@ void EqCurve::mouseDoubleClick(const juce::MouseEvent& event)
     if (!band || getParentComponent() == nullptr) // The EQ may be gone.
         return;
     auto changed = shown.bands[static_cast<size_t>(*band)];
-    if (changed.type == EqBand::Type::pass)
+    if (!hasGain(changed.type))
         return; // Its gain counts for nothing, and comes back with another type.
     changed.gain = EqGain{0};
     lastStepped.reset(); // The wheel after this is another step to undo.
@@ -288,7 +287,7 @@ void EqCurve::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWhe
 void EqCurve::workOut()
 {
     columns.clear();
-    const auto filters = designEq(asHeard(shown), sampleRate);
+    const EqResponse response{asHeard(shown), sampleRate};
     const double highest = 0.499 * sampleRate; // Nothing above half of it can sound, so the curve ends there.
     const auto ground = plot();
     for (float x = 0; x < ground.area().getWidth() + betweenColumns; x += betweenColumns) {
@@ -296,8 +295,8 @@ void EqCurve::workOut()
         if (hertz > highest)
             break;
         auto& gains = columns.emplace_back();
-        std::transform(filters.begin(), filters.end(), gains.begin(),
-                       [&](const EqCoefficients& band) { return static_cast<float>(gainAt(band, hertz, sampleRate)); });
+        for (size_t band = 0; band < gains.size(); ++band)
+            gains[band] = static_cast<float>(response.gainAt(band, hertz));
     }
 }
 

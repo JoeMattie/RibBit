@@ -23,7 +23,7 @@ juce::String linesOf(const ControlChanges& changes, const Song& song = {})
 TEST_CASE("the changes of an automation note in words")
 {
     const std::string on = "on", off = "off", steps = "8_steps", low = "low", never = "never", together = "all_at_once",
-                      pass = "pass", shelf = "shelf";
+                      highPass = "high_pass", bandPass = "band_pass";
     CHECK(linesOf({{"instrument.6.lfo_steps", steps}}) == "Instrument 6, LFO speed = 8 steps");
     CHECK(linesOf({{"instrument.6.length_steps", steps}}) == "Instrument 6, Length = 8 steps (1/2)");
     CHECK(linesOf({{"instrument.2.cutoff", 400.0}}) == "Instrument 2, Cutoff = 400 Hz");
@@ -52,9 +52,9 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.4.eq.band.2.gain", 3.5}}) == "FX 4 EQ, band 2 Gain = +3.5 dB");
     CHECK(linesOf({{"effect.4.eq.band.1.frequency", 82.0}}) == "FX 4 EQ, band 1 Frequency = 82 Hz");
     CHECK(linesOf({{"effect.4.eq.band.5.q", 1.7}}) == "FX 4 EQ, band 5 Q = 1.7");
-    CHECK(linesOf({{"effect.4.eq.band.1.type", pass}}) == "FX 4 EQ, band 1 Type = High pass");
-    CHECK(linesOf({{"effect.4.eq.band.5.type", pass}}) == "FX 4 EQ, band 5 Type = Low pass");
-    CHECK(linesOf({{"effect.4.eq.band.5.type", shelf}}) == "FX 4 EQ, band 5 Type = High shelf");
+    CHECK(linesOf({{"effect.4.eq.band.1.type", highPass}}) == "FX 4 EQ, band 1 Type = High pass");
+    CHECK(linesOf({{"effect.4.eq.band.3.type", bandPass}}) == "FX 4 EQ, band 3 Type = Band pass");
+    CHECK(linesOf({{"effect.4.eq.band.5.type", off}}) == "FX 4 EQ, band 5 Type = Off");
     CHECK(linesOf({{"effect.3.filter.type", low}}) == "FX 3 Filter, Type = Low");
     CHECK(linesOf({{"effect.3.filter.on", off}}) == "FX 3 Filter = Off");
     CHECK(linesOf({{"effect.8.reverb.gap_sync", on}}) == "FX 8 Reverb, Gap sync = On");
@@ -83,7 +83,7 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"group.1.send_1", 40.0}}) == "Tracks 1-4, a control of a newer version = 40");
     CHECK(linesOf({{"track.2.send_9", 40.0}}) == "Track 2, a control of a newer version = 40");
     CHECK(linesOf({{"effect.2.chorus.volume", 40.0}}) == "FX 2, a control of a newer version = 40");
-    CHECK(linesOf({{"effect.2.eq.band.2.type", pass}}) == "FX 2, a control of a newer version = pass");
+    CHECK(linesOf({{"effect.2.eq.band.6.type", highPass}}) == "FX 2, a control of a newer version = high_pass");
     CHECK(linesOf({{"effect.2.eq.band.6.gain", 4.0}}) == "FX 2, a control of a newer version = 4");
     CHECK(linesOf({{"master.effect.2.chorus.volume", 40.0}}) == "Master 2, a control of a newer version = 40");
     CHECK(linesOf({{"master.effect.5.delay.volume", 40.0}}) == "Something of a newer version = 40");
@@ -169,19 +169,20 @@ TEST_CASE("a note says when it changes the Gain of a band that has none")
             lines.add(inOneLine(change));
         return lines.joinIntoString("; ");
     };
-    CHECK(linesFor(EqBand::Type::shelf) == "FX 4 EQ, band 1 Gain: +3.0 dB; FX 4 EQ, band 1 Q: 1.0");
-    CHECK(linesFor(EqBand::Type::pass) ==
+    CHECK(linesFor(EqBand::Type::lowShelf) == "FX 4 EQ, band 1 Gain: +3.0 dB; FX 4 EQ, band 1 Q: 1.0");
+    CHECK(linesFor(EqBand::Type::highPass) ==
           "FX 4 EQ, band 1 Gain: +3.0 dB (only with Shelf or Bell); FX 4 EQ, band 1 Q: 1.0");
 
     // A note that changes the type itself has the last word.
-    const std::string pass = "pass", bell = "bell";
-    CHECK(linesFor(EqBand::Type::shelf, {{"effect.4.eq.band.1.type", pass}}) ==
-          "FX 4 EQ, band 1 Type: High pass; FX 4 EQ, band 1 Gain: +3.0 dB (only with Shelf or Bell); "
-          "FX 4 EQ, band 1 Q: 1.0");
-    CHECK(linesFor(EqBand::Type::pass, {{"effect.4.eq.band.1.type", bell}}) ==
+    const std::string highPass = "high_pass", lowPass = "low_pass", bell = "bell";
+    CHECK(
+        linesFor(EqBand::Type::lowShelf, {{"effect.4.eq.band.1.type", highPass}}) ==
+        "FX 4 EQ, band 1 Type: High pass; FX 4 EQ, band 1 Gain: +3.0 dB (only with Shelf or Bell); "
+        "FX 4 EQ, band 1 Q: 1.0");
+    CHECK(linesFor(EqBand::Type::highPass, {{"effect.4.eq.band.1.type", bell}}) ==
           "FX 4 EQ, band 1 Type: Bell; FX 4 EQ, band 1 Gain: +3.0 dB; FX 4 EQ, band 1 Q: 1.0");
     // The type of another band is no reason.
-    CHECK(linesFor(EqBand::Type::shelf, {{"effect.4.eq.band.5.type", pass}}) ==
+    CHECK(linesFor(EqBand::Type::lowShelf, {{"effect.4.eq.band.5.type", lowPass}}) ==
           "FX 4 EQ, band 1 Gain: +3.0 dB; FX 4 EQ, band 1 Q: 1.0; FX 4 EQ, band 5 Type: Low pass");
 }
 
@@ -201,7 +202,7 @@ TEST_CASE("a note says that its Gain needs a Shelf or a Bell when another note m
     };
     const auto typeIn = [](const char* name, const char* type) { return ControlChanges{{name, std::string{type}}}; };
     CHECK(lineOf(gain) == plain);
-    changesOfOther = typeIn("effect.4.eq.band.1.type", "pass");
+    changesOfOther = typeIn("effect.4.eq.band.1.type", "high_pass");
     CHECK(lineOf(gain) == withRemark);
     auto withBell = gain;
     withBell["effect.4.eq.band.1.type"] = std::string{"bell"}; // This note says itself what the band is.
@@ -209,14 +210,14 @@ TEST_CASE("a note says that its Gain needs a Shelf or a Bell when another note m
 
     for (const auto* other : {"effect.4.eq.band.5.type", "effect.5.eq.band.1.type", "master.effect.4.eq.band.1.type"}) {
         CAPTURE(other);
-        changesOfOther = typeIn(other, "pass");
+        changesOfOther = typeIn(other, "high_pass");
         CHECK(lineOf(gain) == plain);
     }
     changesOfOther = typeIn("effect.4.eq.band.1.type", "bell");
     CHECK(lineOf(gain) == plain);
 
     // The song has a Pass, and the other note makes a Bell of it. The words are right before that note and after it.
-    std::get<Eq>(song.effects[3]).bands[0].type = EqBand::Type::pass;
+    std::get<Eq>(song.effects[3]).bands[0].type = EqBand::Type::highPass;
     CHECK(lineOf(gain) == withRemark);
 }
 
@@ -231,7 +232,7 @@ TEST_CASE("for the Gain in an EQ of four tracks, a note counts whose own names m
         REQUIRE(line.startsWith("Tracks 5-8 FX 1 EQ, band 1 Gain: +3.0 dB"));
         return line.endsWith("(only with Shelf or Bell)");
     };
-    const std::string pass = "pass";
+    const std::string pass = "high_pass";
     other = {{"group.2.effect.1.eq.band.1.type", pass}};
     CHECK(hasRemark());
     other = {{"group.3.effect.1.eq.band.1.type", pass}};
@@ -246,6 +247,35 @@ TEST_CASE("for the Gain in an EQ of four tracks, a note counts whose own names m
     CHECK(hasRemark());
     other = {{"own_group.effect.2.eq.band.1.type", pass}};
     CHECK_FALSE(hasRemark());
+}
+
+TEST_CASE("a note says when the band whose settings it changes is off, or another note switches it off")
+{
+    const ControlChanges three{
+        {"effect.4.eq.band.2.frequency", 500.0}, {"effect.4.eq.band.2.gain", 3.0}, {"effect.4.eq.band.2.q", 2.0}};
+    Song song;
+    song.effects[3] = Eq{};
+    song.patterns.resize(1);
+    const auto remarks = [&song](const ControlChanges& changes) {
+        juce::StringArray all;
+        for (const auto& change : textOf(changes, song))
+            all.add(change.remark);
+        return all;
+    };
+    const juce::StringArray none{"", "", ""};
+    const juce::StringArray whileOff{"not while Type is Off", "only with Shelf or Bell", "not while Type is Off"};
+    CHECK(remarks(three) == none);
+
+    song.patterns[0].automation[{2, 5}].changes = {{"effect.4.eq.band.2.type", std::string{"off"}}};
+    CHECK(remarks(three) == whileOff);
+    song.patterns[0].automation[{2, 5}].changes = {{"effect.4.eq.band.2.type", std::string{"low_pass"}}};
+    CHECK(remarks(three) == juce::StringArray{"", "only with Shelf or Bell", ""});
+    song.patterns[0].automation.clear();
+    std::get<Eq>(song.effects[3]).bands[1].type = EqBand::Type::off;
+    CHECK(remarks(three) == whileOff);
+    auto withBell = three;
+    withBell["effect.4.eq.band.2.type"] = std::string{"bell"};
+    CHECK(remarks(withBell) == juce::StringArray{"", "", "", ""});
 }
 
 TEST_CASE("a note says which of its Gaps counts only with Sync, and which only without")

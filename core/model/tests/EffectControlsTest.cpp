@@ -58,7 +58,7 @@ TEST_CASE("each setting has a name of its own that an automation note can hold")
     CHECK(names.size() == effectControlCount);
     CHECK(findEffectControl("filter", "volume") == std::nullopt);
     CHECK(findEffectControl("chorus", "volume") == std::nullopt);
-    CHECK(findEffectControl("eq", "band.2.type") == std::nullopt); // It has no choice.
+    CHECK(findEffectControl("eq", "band.6.type") == std::nullopt);
 }
 
 TEST_CASE("a note holds the number itself, as the song file does, and a word for a button")
@@ -97,8 +97,42 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("amp", "volume").stored(5) == ControlValue(2.5));
     CHECK(called("maximizer", "loudness").stored(13) == ControlValue(6.5));
     CHECK(called("maximizer", "ceiling").stored(-3) == ControlValue(-1.5));
-    const int pass = static_cast<int>(EqBand::Type::pass);
-    CHECK(called("eq", "band.5.type").stored(pass) == ControlValue(std::string("pass")));
+}
+
+TEST_CASE("a note can give each type to each band of an EQ, and the other bands stay as they are")
+{
+    using Type = EqBand::Type;
+    const std::vector<std::pair<Type, std::string>> all{{Type::off, "off"}, {Type::bell, "bell"},
+        {Type::lowPass, "low_pass"}, {Type::highPass, "high_pass"}, {Type::bandPass, "band_pass"},
+        {Type::lowShelf, "low_shelf"}, {Type::highShelf, "high_shelf"}};
+    for (std::size_t band = 0; band < Eq::bandCount; ++band) {
+        CAPTURE(band);
+        const std::string setting = "band." + std::to_string(band + 1) + ".type";
+        const EffectControl& control = effectControls()[findEffectControl("eq", setting).value()];
+        CHECK(control.lowest == 0);
+        CHECK(control.highest == static_cast<int>(all.size()) - 1);
+        for (const auto& [type, word] : all) {
+            CAPTURE(word);
+            const auto value = control.from(ControlValue(word));
+            REQUIRE(value);
+            CHECK(control.stored(*value) == ControlValue(word));
+            Eq expected;
+            expected.bands[band].type = type;
+            Effect changed = Eq{};
+            control.write(changed, *value);
+            CHECK(changed == Effect{expected});
+            CHECK(control.valueIn(changed) == *value);
+        }
+    }
+}
+
+TEST_CASE("a bell and the shelves have a gain, and no other type has one")
+{
+    using Type = EqBand::Type;
+    for (const Type type : {Type::bell, Type::lowShelf, Type::highShelf})
+        CHECK(hasGain(type));
+    for (const Type type : {Type::off, Type::lowPass, Type::highPass, Type::bandPass})
+        CHECK_FALSE(hasGain(type));
 }
 
 TEST_CASE("times of echoes and whole steps change on the step, and frequencies, speeds and a Q slide in octaves")

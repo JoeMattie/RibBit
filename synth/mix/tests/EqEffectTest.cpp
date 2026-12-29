@@ -24,6 +24,9 @@ using Amounts = EqEffect::Amounts;
 constexpr double sampleRate = 48000;
 constexpr float full = 1;
 
+constexpr std::array allTypes{Type::off, Type::bell, Type::lowPass, Type::highPass, Type::bandPass, Type::lowShelf,
+    Type::highShelf};
+
 Amounts allTracks(float amount)
 {
     Amounts amounts;
@@ -127,7 +130,7 @@ double level(std::span<const float> sound)
 /// How loud what lies above 4 kHz is.
 double levelOfHighs(Tracks& tracks)
 {
-    const HeardEq onlyHighs = withBand(0, band(Type::pass, 4000, 0, 0.7f));
+    const HeardEq onlyHighs = withBand(0, band(Type::highPass, 4000, 0, 0.7f));
     for (int time = 0; time < 4; ++time) {
         EqEffect cut(sampleRate);
         run(cut, tracks, onlyHighs);
@@ -144,6 +147,14 @@ TEST_CASE("with all bands at 0 dB, every sample stays as it is")
     fillWithNoise(tracks);
     const std::vector<float> before = tracks.all();
     SUBCASE("as in a new EQ") { run(effect, tracks, asHeard(Eq{})); }
+    SUBCASE("because a band is off, whatever its settings are")
+    {
+        run(effect, tracks, [&](int frame) {
+            const float hertz = 100 + static_cast<float>(frame) / 10;
+            HeardEq eq = withBand(1, band(Type::off, hertz, 18, 10));
+            effect.follow(withBand(3, band(Type::off, 300, hertz / 1000 - 12, 1), eq), allTracks(full));
+        });
+    }
     SUBCASE("while the bands move about")
     {
         run(effect, tracks, [&](int frame) {
@@ -176,13 +187,17 @@ TEST_CASE("a track that does not go through the EQ keeps its exact samples")
 
 TEST_CASE("every tone gets exactly as loud as the curve says")
 {
-    HeardEq everything = withBand(0, band(Type::pass, 60, 0, 1.5f));
+    HeardEq everything = withBand(0, band(Type::highPass, 60, 0, 1.5f));
     everything.bands[1] = band(Type::bell, 250, -7.5f, 3);
     everything.bands[2] = band(Type::bell, 1100, 18, 10);
     everything.bands[3] = band(Type::bell, 5000, -18, 0.3f);
-    everything.bands[4] = band(Type::shelf, 12000, 9, 0.7f);
-    const std::array eqs{everything, withBand(0, band(Type::shelf, 90, 12, 0.7f)),
-        withBand(4, band(Type::pass, 7000, 0, 0.7f)), withBand(2, band(Type::bell, 16000, 12, 2))};
+    everything.bands[4] = band(Type::highShelf, 12000, 9, 0.7f);
+    HeardEq inTheMiddle = withBand(1, band(Type::highPass, 90, 0, 0.7f));
+    inTheMiddle.bands[2] = band(Type::highShelf, 3000, -9, 2);
+    inTheMiddle.bands[3] = band(Type::off, 1000, 18, 1);
+    const std::array eqs{everything, inTheMiddle, withBand(0, band(Type::lowShelf, 90, 12, 0.7f)),
+        withBand(4, band(Type::lowPass, 7000, 0, 0.7f)), withBand(2, band(Type::bell, 16000, 12, 2)),
+        withBand(3, band(Type::bandPass, 900, 0, 0.4f)), withBand(1, band(Type::bandPass, 1100, 0, 6))};
     const std::array tones{40.0, 60.0, 110.0, 250.0, 700.0, 1100.0, 1300.0, 3000.0, 5000.0, 9000.0, 14000.0, 17000.0};
     for (const double rate : {44100.0, 48000.0, 96000.0})
         for (std::size_t number = 0; number < eqs.size(); ++number) {
@@ -196,7 +211,7 @@ TEST_CASE("every tone gets exactly as loud as the curve says")
                 CAPTURE(number);
                 CAPTURE(tones[track]);
                 const auto lastTenth = tracks.left(track).last(static_cast<std::size_t>(rate / 10));
-                CHECK(std::abs(level(lastTenth) - eqGainAt(eqs[number], tones[track], rate)) < 0.05);
+                CHECK(std::abs(level(lastTenth) - EqResponse(eqs[number], rate).gainAt(tones[track])) < 0.05);
             }
         }
 }
@@ -292,9 +307,8 @@ TEST_CASE("nothing clicks while a hand throws a band about")
     SUBCASE("in type")
     {
         somewhere = [&] {
-            const std::array types{Type::bell, Type::shelf, Type::pass};
-            const std::size_t number = dice() % 2 == 0 ? 0 : 4;
-            const Type type = types[dice() % 3];
+            const std::size_t number = dice() % 5;
+            const Type type = allTypes[dice() % allTypes.size()];
             return withBand(number, band(type, from(110, 440), 9, 1));
         };
     }
@@ -372,7 +386,7 @@ TEST_CASE("a band that automation slides is there in time, and one that a hand m
 
 TEST_CASE("settings that change while no track goes through count at once")
 {
-    const HeardEq before = withBand(0, band(Type::pass, 5000, 0, 5));
+    const HeardEq before = withBand(0, band(Type::highPass, 5000, 0, 5));
     const HeardEq after = withBand(2, band(Type::bell, 300, -12, 2));
     const auto soundAfter = [&](const HeardEq& start) {
         EqEffect effect(sampleRate);
@@ -408,6 +422,8 @@ TEST_CASE("it is silent some time after the last sound, and also after the longe
     };
     CHECK(secondsToRing(withBand(2, band(Type::bell, 1000, 6, 1))) < 0.1);
     CHECK(secondsToRing(withBand(1, band(Type::bell, 20, 18, 10))) < 7.5);
+    CHECK(secondsToRing(withBand(3, band(Type::bandPass, 1000, 0, 1))) < 0.1);
+    CHECK(secondsToRing(withBand(3, band(Type::bandPass, 20, 0, 10))) < 7.5);
 }
 
 TEST_CASE("a broken sample is soon gone, and no other track hears of it")
@@ -416,7 +432,8 @@ TEST_CASE("a broken sample is soon gone, and no other track hears of it")
     SUBCASE("not a number") { broken = std::numeric_limits<float>::quiet_NaN(); }
     SUBCASE("without end") { broken = -std::numeric_limits<float>::infinity(); }
     HeardEq eq = withBand(1, band(Type::bell, 110, 12, 1));
-    eq.bands[0] = band(Type::pass, 40, 0, 2);
+    eq.bands[0] = band(Type::highPass, 40, 0, 2);
+    eq.bands[3] = band(Type::bandPass, 1000, 0, 0.3f);
     Tracks usual(0.1), hurt(0.1);
     for (Tracks* tracks : {&usual, &hurt})
         fillWithNoise(*tracks);
@@ -469,47 +486,97 @@ TEST_CASE("what starts anew sounds the same, whatever came before")
 TEST_CASE("after a change of type, an EQ sounds exactly like one that always had it")
 {
     std::mt19937 dice(5);
-    int different = 0;
-    for (int time = 0; time < 50; ++time) {
-        const float hertz = 100 + static_cast<float>(dice() % 5000);
-        const float decibels = static_cast<float>(dice() % 37) - 18;
-        const HeardEq before = withBand(0, band(time % 2 == 0 ? Type::bell : Type::shelf, hertz, decibels, 1));
-        const HeardEq after = withBand(0, band(Type::pass, hertz, decibels, 1));
-        EqEffect changed(sampleRate), usual(sampleRate);
-        Tracks nothing(0.05), one(0.02), other(0.02);
-        changed.follow(before, allTracks(full));
-        changed.letThrough(nothing.part(0, 480));
-        run(changed, nothing, after);
-        fillWithNoise(one);
-        fillWithNoise(other);
-        run(changed, one, after);
-        run(usual, other, after);
-        different += one.all() == other.all() ? 0 : 1;
-    }
-    CHECK(different == 0);
+    for (const Type first : allTypes)
+        for (const Type second : allTypes) {
+            CAPTURE(static_cast<int>(first));
+            CAPTURE(static_cast<int>(second));
+            const float hertz = 100 + static_cast<float>(dice() % 5000);
+            const float decibels = static_cast<float>(dice() % 37) - 18;
+            const std::size_t number = dice() % 5;
+            const HeardEq before = withBand(number, band(first, hertz, decibels, 1));
+            const HeardEq after = withBand(number, band(second, hertz, decibels, 1));
+            EqEffect changed(sampleRate), usual(sampleRate);
+            Tracks nothing(0.05), one(0.02), other(0.02);
+            changed.follow(before, allTracks(full));
+            changed.letThrough(nothing.part(0, 480));
+            run(changed, nothing, after);
+            fillWithNoise(one);
+            fillWithNoise(other);
+            run(changed, one, after);
+            run(usual, other, after);
+            CHECK(one.all() == other.all());
+        }
 }
 
 TEST_CASE("a change of type under a tone does not click and ends on the new filter, also when it changes again")
 {
-    constexpr int start = 24000, soon = start + 240; // Before the first change is over.
-    const auto withType = [](Type type) { return withBand(0, band(type, 110, 9, 1)); };
-    for (const Type last : {Type::pass, Type::bell, Type::shelf}) {
-        CAPTURE(static_cast<int>(last));
-        EqEffect changed(sampleRate), usual(sampleRate);
-        Tracks one(1), other(1);
-        for (Tracks* tracks : {&one, &other})
-            fillWithTone(tracks->blocks()[0], 110, sampleRate, 0.25);
-        run(changed, one, [&](int frame) {
-            const Type type = frame < start ? Type::shelf : frame < soon ? Type::pass : last;
-            changed.follow(withType(type), allTracks(full));
-        }, 120);
-        run(usual, other, withType(last));
-        float furthest = 0;
-        for (std::size_t frame = 36000; frame < 48000; ++frame)
-            furthest = std::max(furthest, std::abs(one.left(0)[frame] - other.left(0)[frame]));
-        CHECK(furthest < 0.0001f);
-        CHECK(levelOfHighs(one) < -75);
+    constexpr int start = 12000, soon = start + 240; // Before the first change is over.
+    const auto withType = [](Type type) { return withBand(3, band(type, 110, 9, 1)); };
+    for (std::size_t last = 0; last < allTypes.size(); ++last) {
+        EqEffect usual(sampleRate);
+        Tracks other(0.6);
+        fillWithTone(other.blocks()[0], 110, sampleRate, 0.25);
+        run(usual, other, withType(allTypes[last]));
+        for (std::size_t first = 0; first < allTypes.size(); ++first) {
+            const Type between = allTypes[(first + last + 1) % allTypes.size()];
+            CAPTURE(first);
+            CAPTURE(static_cast<int>(between));
+            CAPTURE(last);
+            EqEffect changed(sampleRate);
+            Tracks one(0.6);
+            fillWithTone(one.blocks()[0], 110, sampleRate, 0.25);
+            run(changed, one, [&](int frame) {
+                const Type type = frame < start ? allTypes[first] : frame < soon ? between : allTypes[last];
+                changed.follow(withType(type), allTracks(full));
+            }, 120);
+            float furthest = 0;
+            for (std::size_t frame = 24000; frame < 28800; ++frame)
+                furthest = std::max(furthest, std::abs(one.left(0)[frame] - other.left(0)[frame]));
+            CHECK(furthest < 0.0001f);
+            CHECK(levelOfHighs(one) < -75);
+        }
     }
+}
+
+TEST_CASE("a band that is off for a while comes back with its settings, and without what it heard before")
+{
+    const HeardEqBand narrow = band(Type::bell, 60, 12, 10);
+    HeardEqBand off = narrow;
+    off.type = Type::off;
+    EqEffect effect(sampleRate), usual(sampleRate);
+    Tracks tone(0.5);
+    fillWithTone(tone.blocks()[0], 60);
+    run(effect, tone, withBand(2, narrow));
+    CHECK_FALSE(effect.isSilent());
+
+    Tracks more(0.1);
+    fillWithTone(more.blocks()[0], 60);
+    const std::vector<float> asItWas = more.all();
+    run(effect, more, withBand(2, off));
+    CHECK(effect.isSilent());
+    CHECK(std::ranges::equal(more.left(0).subspan(1000), std::span(asItWas).subspan(1000, 3800))); // It took 960.
+
+    Tracks nothing(0.1), one(0.1), other(0.1);
+    run(effect, nothing, withBand(2, narrow));
+    CHECK(loudest(nothing.left(0)) == 0.0f);
+    fillWithNoise(one);
+    fillWithNoise(other);
+    run(effect, one, withBand(2, narrow));
+    run(usual, other, withBand(2, narrow));
+    CHECK(one.all() == other.all());
+}
+
+TEST_CASE("a band that was off does not slide from where it stood")
+{
+    // It moves while it is off. With a slide from 200 Hz, the tone would be louder on the way.
+    EqEffect effect(sampleRate);
+    Tracks tracks(0.2);
+    fillWithTone(tracks.blocks()[0], 1500, sampleRate, 0.1);
+    run(effect, tracks, [&](int frame) {
+        const Type type = frame < 4800 ? Type::off : Type::bell;
+        effect.follow(withBand(2, band(type, frame < 4800 ? 200.0f : 12000.0f, 18, 10)), allTracks(full));
+    });
+    CHECK(loudest(tracks.left(0)) < 0.105f);
 }
 
 TEST_CASE("while Frequency and Q of a band slide at once, each moment is as loud as the curve says, also at 8 kHz")
@@ -536,7 +603,7 @@ TEST_CASE("while Frequency and Q of a band slide at once, each moment is as loud
             CAPTURE(start);
             const auto part = tracks.left(0).subspan(static_cast<std::size_t>(start), static_cast<std::size_t>(window));
             const double louder = level(part) + 20;
-            CHECK(std::abs(louder - eqGainAt(eqAt(start + window / 2.0), tone, rate)) < 1);
+            CHECK(std::abs(louder - EqResponse(eqAt(start + window / 2.0), rate).gainAt(tone)) < 1);
         }
     }
 }
@@ -635,7 +702,8 @@ TEST_CASE("the narrowest and loudest bands never grow by themselves, however fas
         const auto somewhere = [&](int) {
             const float hertz = dice() % 2 == 0 ? 20.0f : 20000.0f;
             const std::size_t number = dice() % 5;
-            effect.follow(withBand(number, band(Type::bell, hertz, 18, 10)), allTracks(full));
+            const Type type = dice() % 2 == 0 ? Type::bell : allTypes[dice() % allTypes.size()];
+            effect.follow(withBand(number, band(type, hertz, 18, 10)), allTracks(full));
         };
         run(effect, tracks, somewhere, static_cast<int>(rate / 200));
         const std::span<const float> sound = tracks.left(0);
@@ -659,9 +727,8 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
         while (done < tracks.frames) {
             HeardEq eq = asHeard(Eq{});
             for (HeardEqBand& one : eq.bands) {
-                const std::array types{Type::bell, Type::shelf, Type::pass};
                 const float decibels = dice() % 2 == 0 ? 0.0f : static_cast<float>(dice() % 37) - 18;
-                const Type type = types[dice() % 3];
+                const Type type = allTypes[dice() % allTypes.size()];
                 const float hertz = 20 + static_cast<float>(dice() % 17000);
                 one = band(type, hertz, decibels, 0.3f + static_cast<float>(dice() % 90) / 10);
                 one.frequency.slides = dice() % 2 == 0;
@@ -699,7 +766,7 @@ TEST_CASE("the EQ takes no memory on the sound thread")
     Tracks tracks(0.1);
     fillWithNoise(tracks);
     const TrackBlocks blocks = tracks.blocks();
-    const HeardEq usual = asHeard(Eq{}), other = withBand(0, band(Type::pass, 300, 0, 2));
+    const HeardEq usual = asHeard(Eq{}), other = withBand(0, band(Type::bandPass, 300, 0, 2));
     std::array<float, trackCount> half{};
     half.fill(0.5f);
     const std::size_t before = allocationsOnThisThread();

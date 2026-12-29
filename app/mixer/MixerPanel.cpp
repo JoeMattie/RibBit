@@ -194,10 +194,7 @@ void MixerPanel::connectSend(int track, int place)
 
 void MixerPanel::connectSetting(int place, const mixer::BoxOfSetting& each)
 {
-    const auto* found = mixer::controlOf(each.kind.usual, each.setting.id);
-    if (found == nullptr)
-        return; // The type of a band that has no choice. Its slider is never enabled.
-    const auto& control = *found;
+    const auto& control = *mixer::controlOf(each.kind.usual, each.setting.id);
     const auto valueIn = [place, &control](const Song& song) { return storedIn(effectIn(song, place), control); };
     const auto stored = [each, &control](int amount) {
         Effect effect = each.kind.usual;

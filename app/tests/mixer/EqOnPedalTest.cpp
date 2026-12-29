@@ -18,11 +18,11 @@ constexpr std::array namesOnPedal{"Type", "Freq", "Gain", "Q"};
 Eq mixedEq()
 {
     Eq eq;
-    eq.bands[0] = {.type = EqBand::Type::pass, .frequency = EqFrequency{100}, .gain = EqGain{0}, .q = EqQ{8}};
+    eq.bands[0] = {.type = EqBand::Type::highPass, .frequency = EqFrequency{100}, .gain = EqGain{0}, .q = EqQ{8}};
     eq.bands[1] = {.frequency = EqFrequency{300}, .gain = EqGain{4}, .q = EqQ{12}};
     eq.bands[2] = {.frequency = EqFrequency{900}, .gain = EqGain{-6}, .q = EqQ{15}};
     eq.bands[3] = {.frequency = EqFrequency{3000}, .gain = EqGain{8}, .q = EqQ{20}};
-    eq.bands[4] = {.type = EqBand::Type::shelf, .frequency = EqFrequency{8000}, .gain = EqGain{-10}, .q = EqQ{7}};
+    eq.bands[4] = {.type = EqBand::Type::highShelf, .frequency = EqFrequency{8000}, .gain = EqGain{-10}, .q = EqQ{7}};
     return eq;
 }
 
@@ -46,9 +46,8 @@ int bandInView(EqRig& rig)
 juce::Point<float> placeOfPoint(EqRig& rig, int band)
 {
     const auto shown = rig.eq().bands[static_cast<std::size_t>(band - 1)];
-    const bool isPass = shown.type == EqBand::Type::pass;
-    return rig.curve()->placeOf(shown.frequency.value(),
-                                isPass ? 20 * std::log10(shown.q.value() / 10.0) : shown.gain.value() / 2.0);
+    return rig.curve()->placeOf(shown.frequency.value(), hasGain(shown.type) ? shown.gain.value() / 2.0
+                                                                             : 20 * std::log10(shown.q.value() / 10.0));
 }
 
 void pressPoint(EqRig& rig, int band)
@@ -112,24 +111,41 @@ TEST_CASE("the pedal of an EQ shows one band at a time, and another one changes 
     CHECK(rig.app.editor.canRedo());
 }
 
-TEST_CASE("the bands 2 to 4 are always a bell, and Type is grey there and does nothing")
+TEST_CASE("a band that is off keeps its settings, and its sliders are grey and say so until another type comes")
 {
     EqRig rig;
     for (int band = 1; band <= Eq::bandCount; ++band) {
         CAPTURE(band);
-        const bool hasTypes = band == 1 || band == Eq::bandCount;
-        auto& type = rig.inHand(band, "Type");
-        CHECK(type.isEnabled() == hasTypes);
-        CHECK((type.getAlpha() < 1) == !hasTypes);
-        CHECK((type.getTooltip() == "This band is always a Bell. Bands 1 and 5 have other types.") == !hasTypes);
-        if (hasTypes)
-            continue;
-        CHECK(rig.wordsOf(band, "Type") == "Bell");
-        FaderMouse{type}.turnWheel(1);
-        FaderMouse{type}.drag(-60);
+        rig.change(mixedEq());
+        auto expected = mixedEq();
+        expected.bands[static_cast<std::size_t>(band - 1)].type = EqBand::Type::off;
+        FaderMouse{rig.inHand(band, "Type")}.turnWheel(-10); // Off is the lowest place.
         rig.deliverChanges();
-        CHECK(rig.eq() == Eq{});
-        CHECK(rig.wordsOf(band, "Type") == "Bell");
+        CHECK(rig.eq() == expected);
+        CHECK(rig.wordsOf(band, "Type") == "Off");
+        CHECK(rig.box(band, "Type").isEnabled());
+        CHECK(rig.box(band, "Type").getTooltip().startsWith("Changes nothing. The band keeps its settings.\nDrag"));
+        for (const auto* name : {"Freq", "Gain", "Q"}) {
+            CAPTURE(juce::String{name});
+            auto& slider = rig.inHand(band, name);
+            CHECK(rig.wordsOf(band, name) == "off");
+            CHECK(slider.getTooltip() == "This band is off. Another Type switches it on.");
+            CHECK_FALSE(slider.isEnabled());
+            CHECK(slider.getAlpha() < 1);
+            FaderMouse{slider}.turnWheel(1);
+            FaderMouse{slider}.drag(-60);
+        }
+        rig.deliverChanges();
+        CHECK(rig.eq() == expected);
+
+        rig.chooseType(band, "Bell");
+        expected.bands[static_cast<std::size_t>(band - 1)].type = EqBand::Type::bell;
+        CHECK(rig.eq() == expected);
+        for (const auto* name : {"Freq", "Gain", "Q"}) {
+            CAPTURE(juce::String{name});
+            CHECK(rig.wordsOf(band, name) != "off");
+            CHECK(rig.box(band, name).isEnabled());
+        }
     }
 }
 
@@ -147,14 +163,18 @@ TEST_CASE("the tooltip of Gain says which tones the band changes now, and why a 
     Eq eq;
     eq.bands[0] = {.type = EqBand::Type::bell, .frequency = EqFrequency{100}};
     eq.bands[1].frequency = EqFrequency{3150};
-    eq.bands[4].type = EqBand::Type::pass;
+    eq.bands[2].type = EqBand::Type::lowShelf;
+    eq.bands[3].type = EqBand::Type::bandPass;
+    eq.bands[4].type = EqBand::Type::lowPass;
     rig.change(eq);
     CHECK(tooltip(1) == "Makes the tones around 100 Hz louder or quieter." + how);
     CHECK(tooltip(2) == "Makes the tones around 3.15 kHz louder or quieter." + how);
+    CHECK(tooltip(3) == "Makes the tones below 1 kHz louder or quieter." + how);
+    CHECK(tooltip(4) == "A Band pass has no Gain. Another Type has one.");
     CHECK(tooltip(5) == "A Low pass has no Gain. Another Type has one.");
     CHECK(rig.box(5, "Gain").getAlpha() < 1);
 
-    eq.bands[4].type = EqBand::Type::shelf;
+    eq.bands[4].type = EqBand::Type::highShelf;
     rig.change(eq);
     CHECK(tooltip(5) == "Makes the tones above 10 kHz louder or quieter." + how);
     CHECK(rig.box(5, "Gain").getAlpha() == doctest::Approx(1));
@@ -395,13 +415,10 @@ TEST_CASE("only an EQ has bands that its pedal does not show")
         CHECK((kind.bandCount > 0) == isEq);
         CHECK(mixer::controlsOfOtherBands(kind.usual, 0).empty() == !isEq);
     }
-    constexpr std::size_t ofABell = 3, withType = 4; // The bands in the middle have no type to set.
     for (int band = 0; band < Eq::bandCount; ++band) {
         CAPTURE(band);
-        const bool hasTypes = band == 0 || band == Eq::bandCount - 1;
-        const auto all = 3 * ofABell + 2 * withType;
         const auto others = mixer::controlsOfOtherBands(Eq{}, band);
-        CHECK(others.size() == all - (hasTypes ? withType : ofABell));
+        CHECK(others.size() == namesOnPedal.size() * (Eq::bandCount - 1));
         const auto own = "band." + std::to_string(band + 1) + ".";
         CHECK(std::ranges::none_of(others, [&](const auto* each) { return each->setting.starts_with(own); }));
     }

@@ -55,7 +55,9 @@ constexpr EffectControl ofBand(std::string_view setting, SlideBy slides, int par
 
 constexpr std::array<std::string_view, 2> offAndOn{"off", "on"};
 constexpr std::array<std::string_view, 3> filterTypes{"low", "band", "high"}; // As in TrackFilter::Type.
-constexpr std::array<std::string_view, 3> bandTypes{"bell", "shelf", "pass"}; // As in EqBand::Type.
+/// As in EqBand::Type.
+constexpr std::array<std::string_view, 7> bandTypes{
+    "off", "bell", "low_pass", "high_pass", "band_pass", "low_shelf", "high_shelf"};
 
 template <const auto& words>
 constexpr int lastOf = static_cast<int>(words.size()) - 1;
@@ -90,12 +92,13 @@ constexpr EffectControl ofTremolo(std::string_view setting, SlideBy slides, int 
     return control<member>("tremolo", setting, slides, partsInOne, tremoloVersion);
 }
 
-/// Only the first and the last band of an EQ have a choice.
+/// A note could change the first and the last band earlier than the others.
 template <std::size_t band>
 constexpr EffectControl typeOfBand(std::string_view setting)
 {
-    static_assert(band == 0 || band + 1 == Eq::bandCount);
-    return {"eq", setting, 0, lastOf<bandTypes>, SlideBy::jump, automatedBandTypesVersion,
+    constexpr bool isAtAnEnd = band == 0 || band + 1 == Eq::bandCount;
+    return {"eq", setting, 0, lastOf<bandTypes>, SlideBy::jump,
+        isAtAnEnd ? automatedBandTypesVersion : eqTypesVersion,
         [](const Effect& effect) {
             const auto* found = std::get_if<Eq>(&effect);
             return found ? std::optional(static_cast<int>(found->bands[band].type)) : std::nullopt;
@@ -132,12 +135,15 @@ constexpr std::array<EffectControl, effectControlCount> all{
     ofBand<0, &EqBand::frequency>("band.1.frequency", SlideBy::octaves),
     ofBand<0, &EqBand::gain>("band.1.gain", SlideBy::even, 2),
     ofBand<0, &EqBand::q>("band.1.q", SlideBy::octaves, 10),
+    typeOfBand<1>("band.2.type"),
     ofBand<1, &EqBand::frequency>("band.2.frequency", SlideBy::octaves),
     ofBand<1, &EqBand::gain>("band.2.gain", SlideBy::even, 2),
     ofBand<1, &EqBand::q>("band.2.q", SlideBy::octaves, 10),
+    typeOfBand<2>("band.3.type"),
     ofBand<2, &EqBand::frequency>("band.3.frequency", SlideBy::octaves),
     ofBand<2, &EqBand::gain>("band.3.gain", SlideBy::even, 2),
     ofBand<2, &EqBand::q>("band.3.q", SlideBy::octaves, 10),
+    typeOfBand<3>("band.4.type"),
     ofBand<3, &EqBand::frequency>("band.4.frequency", SlideBy::octaves),
     ofBand<3, &EqBand::gain>("band.4.gain", SlideBy::even, 2),
     ofBand<3, &EqBand::q>("band.4.q", SlideBy::octaves, 10),

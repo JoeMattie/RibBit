@@ -3,13 +3,9 @@
 #include "synth/mix/HeardEffects.h"
 
 #include <array>
+#include <cstddef>
 
 namespace iconsequence {
-
-/// What a band does to the sound. For a shelf and a pass, its place among the bands says which side they count for.
-enum class EqShape { bell, lowShelf, highShelf, highPass, lowPass };
-
-EqShape shapeOf(EqBand::Type type, int band);
 
 /// The numbers of one filter in the form that stays stable while it moves. See EqBandFilter.
 struct EqCoefficients {
@@ -21,18 +17,46 @@ struct EqCoefficients {
 
     /// From this one at 0 to the other one at 1. Everything between two stable filters is stable, too.
     EqCoefficients towards(const EqCoefficients& other, float share) const;
+
+    /// The same filter while nobody hears it. The sound stays exactly as it is.
+    EqCoefficients unheard() const { return {.tuning = tuning, .damping = damping}; }
+
+    /// About how much louder it can make a tone, and never less than 1.
+    float mostLift() const;
 };
 
-EqCoefficients designEqBand(EqShape shape, double hertz, double decibels, double q, double sampleRate);
+/// What a band does to the sound: it goes through these filters, one after another.
+struct EqFilters {
+    static constexpr std::size_t most = 2;
 
-/// The filters of all bands.
-std::array<EqCoefficients, Eq::bandCount> designEq(const HeardEq& eq, double sampleRate);
+    std::array<EqCoefficients, most> all{};
+    std::size_t count = 0;
+};
 
-/// By how many decibels a band makes this tone louder. This is worked out from the very filter that sounds, for a
-/// picture of the curve. Only for tones above 0 Hz and below half of the sample rate.
-double gainAt(const EqCoefficients& band, double hertz, double sampleRate);
+/// How many filters a band of this type has.
+std::size_t filterCountOf(EqBand::Type type);
 
-/// The same for the whole EQ.
-double eqGainAt(const HeardEq& eq, double hertz, double sampleRate);
+EqFilters designEqBand(EqBand::Type type, double hertz, double decibels, double q, double sampleRate);
+
+/// The same for an effect that needs a single filter. Not for a Band pass, which is two of them.
+EqCoefficients designFilter(EqBand::Type type, double hertz, double decibels, double q, double sampleRate);
+
+/// By how many decibels a filter makes a tone louder. Only for tones above 0 Hz and below half of the sample rate.
+double gainAt(const EqCoefficients& filter, double hertz, double sampleRate);
+
+/// The same for an EQ. This is worked out from the very filters that sound, for a picture of the curve.
+class EqResponse {
+public:
+    EqResponse(const HeardEq& eq, double sampleRateToUse);
+
+    /// Of one band, which counts from 0.
+    double gainAt(std::size_t band, double hertz) const;
+    /// Of all together.
+    double gainAt(double hertz) const;
+
+private:
+    double sampleRate;
+    std::array<EqFilters, Eq::bandCount> bands;
+};
 
 } // namespace iconsequence
