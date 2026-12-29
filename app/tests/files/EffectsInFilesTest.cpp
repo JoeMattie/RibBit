@@ -23,6 +23,14 @@ Song oneShortNote()
     return song;
 }
 
+// The same, but it takes two seconds to fade out.
+Song oneLongNote()
+{
+    auto song = oneShortNote();
+    song.instruments.front().controls = {{"attack", 1.0}, {"decay", 2000.0}, {"sustain", 0.0}, {"release", 2000.0}};
+    return song;
+}
+
 struct Mixed : Exporting<PageRig> {
     using Exporting::Exporting;
 
@@ -175,6 +183,34 @@ TEST_CASE("a track that goes through a filter from the mixer is quieter in the e
     CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
 }
 
+TEST_CASE(
+    "a track that goes through a tube drive sounds dirty in the exported file, and just the same after Save and Open")
+{
+    Mixed without{oneShortNote()};
+    without.exportTo(without.wav);
+
+    Mixed unused{oneShortNote()};
+    REQUIRE(unused.app.workspace.change(setEffect(1, TubeDrive{})));
+    unused.exportTo(unused.wav); // The effect is there, but no track goes through it.
+    CHECK(bytesOf(unused.wav) == bytesOf(without.wav));
+
+    Mixed rig{oneShortNote()};
+    REQUIRE(rig.app.workspace.change(setEffect(1, TubeDrive{})));
+    rig.settle();
+    rig.press(rig.page(), "Mixer");
+    rig.set("Track 1 send to FX 2", 100);
+    rig.set("FX 2 Tube drive Drive", 100);
+    rig.set("FX 2 Tube drive Tone", 80);
+    rig.set("FX 2 Tube drive Volume", -12);
+    rig.press(rig.page(), "Mixer");
+    rig.exportTo(rig.wav);
+    CHECK(bytesOf(rig.wav) != bytesOf(without.wav));
+
+    Mixed later{savedAndOpened(rig.app.editor.song())};
+    later.exportTo(later.wav);
+    CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
+}
+
 TEST_CASE("a type of filter that only a newer version knows stays in the note, and the song sounds as without it")
 {
     const std::string cutoff{"effect.2.filter.cutoff"}, type{"effect.2.filter.type"}, notch{"notch"};
@@ -242,4 +278,59 @@ TEST_CASE("a type of filter that only a newer version knows stays in the note, a
     RealRig next{folders};
     openAndRead(next, copy);
     CHECK(changesIn(next) == ControlChanges{{cutoff, 800.0}, {"effect.2.filter.resonance", 40.0}, {type, notch}});
+}
+
+TEST_CASE("a sound through a gate from the mixer is over earlier in the exported file, also after Save and Open")
+{
+    Mixed without{oneLongNote()};
+    without.exportTo(without.wav);
+    const auto dry = readWav(without.wav);
+
+    bool isOnMaster = false;
+    SUBCASE("of a track")
+    {
+        Mixed unused{oneLongNote()};
+        REQUIRE(unused.app.workspace.change(setEffect(1, Gate{})));
+        unused.exportTo(unused.wav); // The effect is there, but no track goes through it.
+        CHECK(bytesOf(unused.wav) == bytesOf(without.wav));
+    }
+    SUBCASE("of Master")
+    {
+        isOnMaster = true;
+    }
+    const juce::String gate{isOnMaster ? "Master 1 Gate " : "FX 2 Gate "};
+    const int threshold = isOnMaster ? -23 : -14; // The same loudness, because 0 dB is 9 dB higher on Master.
+    Mixed rig{oneLongNote()};
+    REQUIRE(rig.app.workspace.change(isOnMaster ? setMasterEffect(0, Gate{}) : setEffect(1, Gate{})));
+    rig.settle();
+    rig.press(rig.page(), "Mixer");
+    if (!isOnMaster)
+        rig.set("Track 1 send to FX 2", 100);
+    rig.set(gate + "Threshold", threshold);
+    rig.set(gate + "Attack", 3);
+    rig.set(gate + "Hold", 8);
+    rig.set(gate + "Release", 8);
+    const Song& song = rig.app.editor.song();
+    CHECK((isOnMaster ? song.masterEffects[0] : song.effects[1]) ==
+          Effect{Gate{GateThreshold{threshold}, GateAttack{4}, GateHold{30}, GateRelease{30}}});
+    rig.press(rig.page(), "Mixer");
+    rig.exportTo(rig.wav);
+
+    // The note begins at -10 dB and loses 30 dB in each second. So it is 6 dB under Threshold after a third of one.
+    const auto wav = readWav(rig.wav);
+    constexpr float dither = 0.001f, clearlyHeard = 0.01f;
+    for (const int side : {0, 1}) {
+        const auto loudest = [side](const Wav& file, double from, double to) {
+            const auto frameAt = [&file](double seconds) { return static_cast<int>(seconds * file.sampleRate); };
+            REQUIRE(frameAt(to) <= file.sound.getNumSamples());
+            return file.sound.getMagnitude(side, frameAt(from), frameAt(to) - frameAt(from));
+        };
+        CHECK(loudest(wav, 0, 0.25) > 0.9f * loudest(dry, 0, 0.25));
+        CHECK(loudest(dry, 0.5, 0.6) > clearlyHeard);
+        CHECK(loudest(wav, 0.5, 0.6) < dither);
+    }
+
+    Mixed later{savedAndOpened(rig.app.editor.song())};
+    later.exportTo(later.wav);
+    CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
 }

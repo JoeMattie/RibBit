@@ -6,11 +6,13 @@ set(sources
     EqBandFilter.cpp
     EqDesign.cpp
     EqEffect.cpp
+    ExtraDelay.cpp
     FilterEffect.cpp
     GateEffect.cpp
     HeardEffects.cpp
     Limiter.cpp
     MaximizerEffect.cpp
+    MaximizerPlace.cpp
     Mixer.cpp
     PeaksBetween.cpp
     PumperEffect.cpp
@@ -18,7 +20,7 @@ set(sources
     ReverbEffect.cpp
     TubeDriveEffect.cpp
     Tubes.cpp
-    WatchedCompressor.cpp
+    WatchedPieces.cpp
     WatchedPlaces.cpp
     WatchedSound.cpp)
 
@@ -29,6 +31,7 @@ set(tests
     tests/EffectRackTest.cpp
     tests/EqDesignTest.cpp
     tests/EqEffectTest.cpp
+    tests/ExtraDelayTest.cpp
     tests/FilterEffectTest.cpp
     tests/GateEffectTest.cpp
     tests/HeardEffectsTest.cpp

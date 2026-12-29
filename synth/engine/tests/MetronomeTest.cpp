@@ -153,6 +153,18 @@ TEST_CASE("the metronome clicks on steps 1, 5, 9 and so on, and higher on step 1
     }
 }
 
+TEST_CASE("the metronome clicks when the screen shows the step, also while a maximizer brings the song later")
+{
+    Rig rig;
+    rig.change(setMasterEffect(1, Maximizer{}));
+    rig.engine.setMetronome(true);
+    rig.engine.play({0, 0});
+    rig.hear(16 * stepFrames);
+    CHECK(rig.engine.delayFrames() == 96 + 144); // The limiter and the maximizer.
+    CHECK(rig.clicks() == rig.clicksDue());
+    CHECK(rig.clicks().size() == 4);
+}
+
 TEST_CASE("the metronome is off at first, and silent while nothing plays")
 {
     Rig rig;

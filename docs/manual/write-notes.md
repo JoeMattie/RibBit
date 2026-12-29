@@ -29,6 +29,7 @@ Clicking a note selects it and moves the **Velocity** slider to that note's loud
 
 - With **Vel. to all** off, changing **Velocity** changes the note at the cursor and the value for new notes.
 - With **Vel. to all** on, changing **Velocity** changes every selected note and the value for new notes. For an arp note, changing one of its pitches in **ARPEGGIATOR** also changes that pitch on every selected arp note.
+- **Velocity** shows the note at the cursor whenever you come to another note, such as after **Paste** or **Undo**. While you type or record notes, it stays at the number that you chose.
 - A MIDI key brings its own velocity and does not change the slider for the next on-screen key.
 
 **Glide** is beside **Velocity**. It is lit when the note at the cursor is a glide note. Click **Glide** to turn glide on or off for that note. The note slides from the note before it on the same track over the sound's glide time. On the back of a pattern it belongs to the automation note at the cursor; see [Automation](automation.md#glide-an-automation-note). See [Notes, stops, and tails](notes-and-sound.md#glide-notes).

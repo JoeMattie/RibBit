@@ -956,6 +956,12 @@ TEST_CASE("each effect on Master is set and switched by itself, and Undo brings 
     CHECK(editor.undo()->label == "Effect");
     CHECK(editor.song() == before);
 
+    REQUIRE(editor.apply(setMasterEffect(0, Maximizer{})).ok());
+    CHECK(editor.song().masterEffects[0] == Effect{Maximizer{}});
+    CHECK_FALSE(editor.apply(setEffect(0, Maximizer{})).ok()); // It looks ahead, so it is only for Master.
+    CHECK(editor.song().effects == before.effects);
+    CHECK(editor.undo()->label == "Effect");
+
     CHECK_FALSE(editor.check(switchMasterEffect(0, true)).ok());
     for (const int noPlace : {-1, chainPlaceCount}) {
         CHECK_FALSE(editor.check(setMasterEffect(noPlace, NoEffect{})).ok());

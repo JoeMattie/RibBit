@@ -181,7 +181,8 @@ Levels SongPlayer::renderSlice(
         .onScreen = {.sound = watchedSound,
             .compressors = compressorsToShow(),
             .compressor = hasNotes() ? watchedCompressor : nullptr,
-            .reverbs = ifOnScreen(watchedReverbs)}};
+            .reverbs = ifOnScreen(watchedReverbs),
+            .sends = watchedSends}};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, saved.masterVolume}); // So that automation never hides the click.
 }

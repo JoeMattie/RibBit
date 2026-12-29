@@ -238,6 +238,29 @@ TEST_CASE("pictures of the mixer over a song that plays, with every kind of effe
     }
 }
 
+TEST_CASE("pictures of the mixer with a tube drive beside other effects")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    // One slider stands at the top of its slot, one in the middle and one at the bottom.
+    const TubeDrive dirty{TubeDriveAmount{100}, TubeDriveTone{50}, TubeDriveVolume{-24}};
+    for (const auto& command :
+         {setEffect(0, dirty), setEffect(1, Delay{}), setEffect(2, Reverb{}), setEffect(3, TubeDrive{.isOn = false}),
+          setSend(0, 0, Volume{100}), setSend(4, 0, Volume{60}), setSend(4, 1, Volume{35})})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    for (const auto& size : windowSizes) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "mixer-tube-drive-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+    page.setSize(1280, 800);
+    keepToLookAt(page, "mixer-tube-drive-sharp-screen", 2.0f);
+    keepToLookAt(test::find<mixer::EffectCard>(page, "FX 1"), "tube-drive-alone", 4.0f);
+    keepToLookAt(test::find<mixer::EffectCard>(page, "FX 4"), "tube-drive-alone-off", 4.0f);
+}
+
 TEST_CASE("the faint 0% beside an effect that no track uses can be read in every skin, and is paler than an amount")
 {
     AppLook look;
@@ -267,6 +290,31 @@ TEST_CASE("the faint 0% beside an effect that no track uses can be read in every
             keepToLookAt(page, "faint-zero-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y));
         }
     }
+}
+
+TEST_CASE("pictures of the mixer with a gate beside other effects")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    const Gate slow{GateThreshold{-30}, GateAttack{5}, GateHold{120}, GateRelease{700}};
+    for (const auto& command :
+         {setEffect(0, Compressor{}), setEffect(1, slow), setEffect(2, Gate{.isOn = false}), setEffect(3, Delay{}),
+          setEffect(4, Reverb{}), setSend(0, 1, Volume{100}), setSend(4, 1, Volume{60}), setSend(4, 3, Volume{35})})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    auto& threshold = test::find<juce::Slider>(page, "FX 2 Gate Threshold");
+    CHECK(layout::areaBounds().largePanel.contains(page.getLocalArea(&threshold, threshold.getLocalBounds())));
+    for (const auto& size : windowSizes) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "mixer-gate-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+    page.setSize(1280, 800);
+    keepToLookAt(page, "mixer-gate-sharp-screen", 2.0f);
+    test::find<juce::Button>(page, "Show FX 5").onClick(); // The reverb is out of view until then.
+    test::letTimeGoBy(300);
+    keepToLookAt(page, "mixer-gate-beside-a-reverb-1280x800");
 }
 
 TEST_CASE("pictures of the effects of Master, in its strip and on the shelf")

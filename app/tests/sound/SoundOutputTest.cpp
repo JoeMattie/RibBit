@@ -256,8 +256,11 @@ TEST_CASE("the delay counts how late the source plays too")
     CHECK(studio.output->delaySeconds() == doctest::Approx(0.022));
     CHECK(studio.output->status().delayMilliseconds == doctest::Approx(22));
 
+    // A Maximizer on Master can come and go at any time.
+    studio.source.framesLate = 240;
+    CHECK(studio.output->delaySeconds() == doctest::Approx(0.025));
+    CHECK(studio.output->status().delayMilliseconds == doctest::Approx(25));
     studio.source.framesLate = 0;
-    studio.check();
     CHECK(studio.output->delaySeconds() == doctest::Approx(0.020));
 
     LiveEngine engine;

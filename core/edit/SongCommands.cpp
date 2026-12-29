@@ -307,6 +307,8 @@ Command setSend(int track, int place, Volume amount)
 
 Command setEffect(int place, Effect effect)
 {
+    if (isOnlyForMaster(effect))
+        return {"Effect", std::nullopt, [](Song&) -> Status { return refused("This effect is only for Master."); }};
     return putEffect(&Song::effects, place, effect);
 }
 

@@ -8,7 +8,8 @@
 
 namespace iconsequence {
 
-/// How many decibels a compressor or a pumper takes away. The Gain of a compressor does not count.
+/// How many decibels a compressor, a pumper or a maximizer takes away. The Gain of the first and the Loudness of the
+/// last do not count.
 struct Squash {
     float most = 0; ///< While a block went through.
     float last = 0; ///< At its end.

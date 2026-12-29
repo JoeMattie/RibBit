@@ -16,22 +16,35 @@ public:
 
     juce::Component* getParentComponentForMenuOptions(const juce::PopupMenu::Options&) override { return &place; }
 
+    bool has(const juce::String& line)
+    {
+        return withLine(place, line, [](const juce::AccessibilityHandler&) { return true; });
+    }
+
     void choose(const juce::String& line)
     {
-        const std::function<bool(juce::Component&)> chooseIn = [&](juce::Component& parent) {
-            for (auto* child : parent.getChildren()) {
-                const auto reader = child->createAccessibilityHandler();
-                if (reader->getRole() == juce::AccessibilityRole::menuItem && reader->getTitle() == line)
-                    return reader->getActions().invoke(juce::AccessibilityActionType::press);
-                if (chooseIn(*child))
-                    return true;
-            }
-            return false;
-        };
-        REQUIRE_MESSAGE(chooseIn(place), "The list has no line ", line);
+        const bool isChosen = withLine(place, line, [](const juce::AccessibilityHandler& reader) {
+            return reader.getActions().invoke(juce::AccessibilityActionType::press);
+        });
+        REQUIRE_MESSAGE(isChosen, "The list has no line ", line);
     }
 
 private:
+    using Use = std::function<bool(const juce::AccessibilityHandler&)>;
+
+    // False when no list has it.
+    static bool withLine(juce::Component& parent, const juce::String& line, const Use& use)
+    {
+        for (auto* child : parent.getChildren()) {
+            const auto reader = child->createAccessibilityHandler();
+            if (reader->getRole() == juce::AccessibilityRole::menuItem && reader->getTitle() == line)
+                return use(*reader);
+            if (withLine(*child, line, use))
+                return true;
+        }
+        return false;
+    }
+
     juce::Component& place;
 };
 

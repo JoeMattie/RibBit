@@ -292,6 +292,39 @@ TEST_CASE("the compressor on screen is always one of the song in view")
     CHECK_FALSE(rig.engine.watchedCompressor().place().has_value());
 }
 
+TEST_CASE("the delay on screen is always one of the song in view")
+{
+    const auto withDelay = [](Song song) {
+        song.effects[3] = Delay{};
+        song.tracks[0].sends[3] = Volume{100};
+        return song;
+    };
+    const Song song = withDelay(songWithNotes(40));
+    Rig rig(song);
+    const auto isHeard = [&] {
+        rig.sound.hear(rig.engine, blocksInStep);
+        return std::ranges::any_of(
+            rig.engine.watchedSends().takeNew(), [](const SentPiece& piece) { return piece.left > 0; });
+    };
+    rig.engine.watchedSends().watch(3);
+    rig.engine.play(startOfSong(song));
+    CHECK(isHeard());
+
+    rig.openSecond(withDelay(songWithNotes(60)));
+    CHECK(rig.engine.watchedSends().place() == 3);
+    CHECK_FALSE(isHeard()); // Only the other one plays.
+    rig.engine.keyDown(0, Note{});
+    CHECK(isHeard());
+
+    rig.engine.changeSongs();
+    CHECK(rig.engine.watchedSends().place() == 3);
+    CHECK(rig.engine.watchedSends().takeNew().empty()); // Nothing from before.
+    CHECK(isHeard());
+    rig.engine.watchedSends().watch(std::nullopt);
+    rig.engine.changeSongs();
+    CHECK_FALSE(rig.engine.watchedSends().place().has_value());
+}
+
 TEST_CASE("how much the compressors squash and how loud the reverbs are is always that of the song in view")
 {
     const auto withBoth = [](Song song, std::size_t place) {
@@ -364,11 +397,15 @@ TEST_CASE("after any silence a song sounds just as if it had been worked out all
     }
     SUBCASE("with a pumper that lets go long after the last sound") { song.effects[0] = Pumper{}; }
     SUBCASE("with such a pumper on Master") { song.masterEffects[2] = Pumper{}; }
+    constexpr Gate slow{.threshold = GateThreshold{-60}, .hold = GateHold{1000}, .release = GateRelease{2000}};
+    SUBCASE("with a gate that shuts long after the last sound") { song.effects[0] = slow; }
+    SUBCASE("with such a gate on Master") { song.masterEffects[2] = slow; }
     SUBCASE("with a reverb") { song.effects[0] = Reverb{.length = ReverbLength{600}}; }
     SUBCASE("with a filter in the rack that rings for long")
     {
         song.effects[0] = TrackFilter{.cutoff = Cutoff{40}, .resonance = Resonance{100}};
     }
+    SUBCASE("with a tube drive") { song.effects[0] = TubeDrive{.drive = TubeDriveAmount{80}}; }
     SUBCASE("with an LFO")
     {
         song.instruments[0].controls["lfo_target"] = std::string("cutoff");
