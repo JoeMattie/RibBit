@@ -698,6 +698,50 @@ TEST_CASE("pictures of both names of an effect, in the list, in a tooltip and in
     page.setLookAndFeel(nullptr);
 }
 
+TEST_CASE("pictures of the row with the way of an effect, beside the longest names")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songForLargeViews()).ok());
+    const int last = firstPlaceOf(Rack::group4) + 3;
+    const auto& own = rig.app.ownEffects.of(Reverb{});
+    const auto longest = std::ranges::find(mixer::defaultPresetsFor(Reverb{}), "Thin and bright",
+                                           [](const mixer::EffectPreset& preset) { return preset.name; });
+    REQUIRE(longest != mixer::defaultPresetsFor(Reverb{}).end());
+    REQUIRE(rig.app.workspace.change(setEffectAt(last, Pumper{}))); // It has the longest name of all effects.
+    buttonWithText(page, "Mixer").onClick();
+    auto& bar = partOf<mixer::EffectBar>(page);
+    const auto keep = [&](const juce::String& name) {
+        test::letTimeGoBy(300);
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            const auto picture = "way-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y) + "-sharp";
+            keepToLookAt(page, picture, 2.0f);
+            keepToLookAt(bar, picture + "-row", 2.0f);
+        }
+    };
+    test::find<juce::Button>(page, "Next effect").onClick();
+    keep("reverb");
+    for (const auto& name : {"Thin and bright", "Choir in the big hall", "My favourite chorus lead",
+                             "Long tail for the last chorus and ending"}) {
+        auto id = std::get<Identity>(longest->id);
+        if (name != longest->name) {
+            REQUIRE(rig.app.ownEffects.of(Reverb{}).save({{name, longest->settings}}));
+            id = rig.app.ownEffects.pick(own.all().back().number, longest->settings);
+        }
+        REQUIRE(rig.app.workspace.change(chooseEffectPreset(1, longest->settings, id)));
+        keep(name);
+        REQUIRE(rig.app.workspace.change(chooseEffectPreset(1, Reverb{.volume = Volume{33}}, id)));
+        keep(juce::String{name} + "-changed");
+    }
+    test::find<juce::Button>(page, "Next effect").onClick();
+    keep("compressor");
+    test::find<juce::Button>(page, "Tracks 13-16 rack").onClick();
+    test::find<juce::Button>(page, "Show Tracks 13-16 FX 4 Dolphin Jumper (Pumper)").onClick();
+    keep("pumper-of-four-tracks");
+}
+
 TEST_CASE("pictures of the pedal of the maximizer, alone and on the page")
 {
     AppLook look;

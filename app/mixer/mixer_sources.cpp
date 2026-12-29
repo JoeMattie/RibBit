@@ -42,6 +42,7 @@
 #include "RackChoice.cpp"
 #include "ReachOfDrag.cpp"
 #include "ReverbNeedles.cpp"
+#include "RouteButton.cpp"
 #include "SentHistory.cpp"
 #include "SliderBox.cpp"
 #include "SquashHistory.cpp"

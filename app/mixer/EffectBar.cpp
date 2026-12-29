@@ -81,8 +81,8 @@ EffectBar::EffectBar(PanelHost& panels, const NamesInList& namesOfPresets)
     saveAs.onClick = [this] { onSaveAs(); };
     lineForPreset.onClose = [this] { lineHasClosed(namesPreset); };
     lineForFolder.onClose = [this] { lineHasClosed(namesFolder); };
-    for (auto* button : std::initializer_list<juce::Button*>{&previous, &name, &next, &previousPreset, &preset,
-                                                             &nextPreset, &save, &saveAs})
+    for (auto* button : std::initializer_list<juce::Button*>{&previous, &name, &next, &route, &previousPreset,
+                                                             &preset, &nextPreset, &save, &saveAs})
         addAndMakeVisible(button);
     addAndMakeVisible(hotkeys);
     addChildComponent(lineForPreset);
@@ -157,7 +157,8 @@ void EffectBar::showLine()
 {
     lineForFolder.setVisible(namesFolder);
     lineForPreset.setVisible(namesPreset && !namesFolder);
-    for (auto* button : std::initializer_list<juce::Button*>{&previousPreset, &preset, &nextPreset, &save, &saveAs})
+    for (auto* button :
+         std::initializer_list<juce::Button*>{&route, &previousPreset, &preset, &nextPreset, &save, &saveAs})
         button->setVisible(!isNaming());
     hotkeys.setVisible(!isNaming());
     resized();
@@ -168,6 +169,7 @@ void EffectBar::show(const Song& song, const State& state)
     const int place = shown = state.place;
     const auto& effect = effectIn(song, place);
     name.show(place, effect);
+    route.show(song, place);
     before = nextInRack(place, -1);
     after = nextInRack(place, 1);
     allow(previous, before.has_value());
@@ -191,7 +193,7 @@ void EffectBar::allow(juce::Button& button, bool isThereOne)
 
 void EffectBar::resized()
 {
-    constexpr int gapInGroup = 4, leftOfPreset = 326, presetWidth = 224;
+    constexpr int gapInGroup = 4, leftOfPreset = 422, presetWidth = 128;
     constexpr int gapBeforeSave = 9, saveWidth = 60, saveAsWidth = 78;
     auto area = getLocalBounds();
     const auto place = [&area](juce::Component& part, int width) {
@@ -203,6 +205,9 @@ void EffectBar::resized()
     place(next, look::size::touchTarget);
     for (auto* line : {&lineForPreset, &lineForFolder}) // They need that of the hotkeys as well.
         line->setBounds(area.withTrimmedLeft(look::size::gap));
+    route.setBounds(getLocalBounds()
+                        .withX(leftOfPreset - KeysField::width - RouteButton::width)
+                        .withWidth(RouteButton::width));
     hotkeys.setBounds(getLocalBounds().withX(leftOfPreset - KeysField::width).withWidth(KeysField::width));
     area = getLocalBounds().withTrimmedLeft(leftOfPreset);
     place(previousPreset, look::size::touchTarget);
